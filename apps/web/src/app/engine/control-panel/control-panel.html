@@ -1,0 +1,55 @@
+<ng-container *transloco="let t">
+  @if (!store.embedded()) {
+    <div class="row1">
+      <nav class="crumbs" [attr.aria-label]="t('engine.cp.breadcrumbs')">
+        <h1 class="title">{{ store.meta()?.label?.many | l }}</h1>
+      </nav>
+      <span class="spacer"></span>
+      @if (canCreate()) {
+        <button mat-flat-button type="button" class="new" [attr.data-testid]="tid.cp.new" (click)="create.emit()">
+          <mat-icon>add</mat-icon>{{ t('engine.cp.new') }}
+        </button>
+      }
+      @if (canImport() || canExport()) {
+        <button mat-icon-button type="button" [matMenuTriggerFor]="actions" [attr.aria-label]="t('engine.cp.actions')" [attr.data-testid]="tid.cp.actions">
+          <mat-icon>more_vert</mat-icon>
+        </button>
+        <mat-menu #actions="matMenu" xPosition="before">
+          @if (canImport()) {
+            <button mat-menu-item type="button" [attr.data-testid]="tid.cp.import" (click)="openImport()">
+              <mat-icon>upload_file</mat-icon>{{ t('engine.cp.import') }}
+            </button>
+          }
+          @if (canExport()) {
+            <button mat-menu-item type="button" [attr.data-testid]="tid.cp.export" (click)="openExport()">
+              <mat-icon>download</mat-icon>{{ t('engine.cp.export') }}
+            </button>
+          }
+        </mat-menu>
+      }
+    </div>
+  }
+
+  <div class="row2">
+    <div class="search" cdkOverlayOrigin #origin="cdkOverlayOrigin">
+      <ecms-search-bar class="bar" />
+      <button mat-icon-button type="button" class="toggle" [class.on]="panelOpen()" [attr.aria-expanded]="panelOpen()"
+        [attr.aria-label]="t('engine.cp.toggle')" [matTooltip]="t('engine.cp.toggle')" [attr.data-testid]="tid.cp.toggle" (click)="togglePanel()">
+        <mat-icon>tune</mat-icon>
+      </button>
+    </div>
+    <div class="tools">
+      @if (store.embedded() && canCreate()) {
+        <button mat-stroked-button type="button" [attr.data-testid]="tid.cp.new" (click)="create.emit()"><mat-icon>add</mat-icon>{{ t('engine.cp.new') }}</button>
+      }
+      <ecms-pager />
+      @if (!store.grouped()) { <ecms-column-chooser /> }
+    </div>
+  </div>
+
+  <ng-template cdkConnectedOverlay [cdkConnectedOverlayOrigin]="origin" [cdkConnectedOverlayOpen]="panelOpen() && !mobile()"
+    [cdkConnectedOverlayPositions]="positions" [cdkConnectedOverlayPush]="true" [cdkConnectedOverlayViewportMargin]="16"
+    (overlayOutsideClick)="closePanel()" (detach)="closePanel()" (overlayKeydown)="$event.code === 'Escape' && closePanel()">
+    <ecms-search-panel (closed)="closePanel()" />
+  </ng-template>
+</ng-container>

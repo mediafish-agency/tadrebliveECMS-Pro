@@ -1,0 +1,15 @@
+:host { display: block; min-inline-size: 0; --ecms-list-offset: 196px; }
+.progress { block-size: 4px; margin-inline: 20px; }
+.scroller {
+  margin-inline: 20px; margin-block-end: 20px; overflow: auto; max-block-size: calc(100dvh - var(--ecms-list-offset));
+  border: 1px solid var(--mat-sys-outline-variant); border-radius: 14px; background: var(--mat-sys-surface);
+  &:focus { outline: none; }
+}
+.empty { margin-inline: 20px; border-radius: 14px; background: var(--mat-sys-surface); border: 1px solid var(--mat-sys-outline-variant); }
+:host.embedded {
+  .progress, .scroller, .empty { margin-inline: 0; }
+  .scroller { max-block-size: none; overflow-y: visible; overflow-x: auto; }
+}
+@media (max-width: 599.98px) {
+  .progress, .scroller, .empty { margin-inline: 12px; }
+}

@@ -1,0 +1,59 @@
+<div class="box" *transloco="let t" (focusout)="onFocusOut($event)" [class.focused]="open()">
+  <mat-icon class="lead" aria-hidden="true">search</mat-icon>
+  <div class="chips" role="list" [attr.aria-label]="t('engine.cp.activeFacets')">
+    @for (c of chips(); track $index; let i = $index) {
+      <span class="chip" role="listitem" [attr.data-testid]="tid.cp.facet(i)">
+        <mat-icon class="chip-icon" aria-hidden="true">{{ c.icon }}</mat-icon>
+        @if (c.title) { <span class="chip-title">{{ c.title }}</span> }
+        <span class="chip-text">{{ c.text }}</span>
+        <button type="button" class="chip-x" [attr.aria-label]="t('engine.cp.removeFacet', { name: c.title || c.text })"
+          [attr.data-testid]="tid.cp.facetRemove(i)" (click)="store.removeFacet(i)">
+          <mat-icon aria-hidden="true">close</mat-icon>
+        </button>
+      </span>
+    }
+    <input #box type="search" class="input" role="combobox" autocomplete="off" enterkeyhint="search"
+      [attr.aria-expanded]="open() && suggestions().length > 0" [attr.aria-controls]="listboxId"
+      [attr.aria-activedescendant]="open() && suggestions().length ? listboxId + '-' + active() : null"
+      [attr.aria-label]="t('engine.cp.search')" [placeholder]="chips().length ? '' : t('engine.cp.search')"
+      [attr.data-testid]="tid.cp.search" (input)="onInput($event)" (keydown)="onKeydown($event)" (focus)="open.set(true)" />
+  </div>
+
+  @if (open() && suggestions().length) {
+    <ul class="suggest" role="listbox" [id]="listboxId" [attr.aria-label]="t('engine.cp.suggestions')">
+      @for (s of suggestions(); track $index; let i = $index) {
+        <li role="option" class="opt" [id]="listboxId + '-' + i" [class.active]="i === active()" [class.child]="s.kind === 'm2o'"
+          [attr.aria-selected]="i === active()" [attr.data-testid]="tid.cp.suggestion(i)"
+          (mousedown)="$event.preventDefault()" (mouseenter)="active.set(i)" (click)="pick(s)">
+          @switch (s.kind) {
+            @case ('field') {
+              @if (s.m2o) {
+                <button type="button" class="expand" tabindex="-1" [attr.aria-label]="t('engine.cp.expand')"
+                  [attr.aria-expanded]="isExpanded(s)" (click)="$event.stopPropagation(); toggleExpand(s)">
+                  @if (isLoadingExpand(s)) {
+                    <mat-progress-spinner diameter="14" mode="indeterminate" />
+                  } @else {
+                    <mat-icon class="rtl-flip" [class.down]="isExpanded(s)">chevron_right</mat-icon>
+                  }
+                </button>
+              } @else {
+                <span class="expand-ph" aria-hidden="true"></span>
+              }
+              <span class="pre">{{ t('engine.cp.searchIn', { field: s.label }) }}</span>
+              <bdi class="q">{{ term() }}</bdi>
+            }
+            @case ('m2o') {
+              <mat-icon class="mini" aria-hidden="true">subdirectory_arrow_left</mat-icon>
+              <span class="q">{{ s.option.display }}</span>
+            }
+            @case ('text') {
+              <span class="expand-ph" aria-hidden="true"></span>
+              <span class="pre">{{ t('engine.cp.searchAll') }}</span>
+              <bdi class="q">{{ term() }}</bdi>
+            }
+          }
+        </li>
+      }
+    </ul>
+  }
+</div>

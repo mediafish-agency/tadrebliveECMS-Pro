@@ -1,0 +1,104 @@
+import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { MatIconModule } from '@angular/material/icon';
+import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
+import { I18nService } from '../../core/i18n/i18n.service';
+import { useSymbolIcons } from './icons';
+
+/**
+ * Drag & drop (or click/Enter) file picker.
+ *   <ecms-file-drop accept=".xlsx,.csv" [maxSizeMb]="5" [testId]="TID.import.file" (file)="upload($event)" />
+ * testId goes on the hidden <input type=file> (Playwright setInputFiles).
+ */
+@Component({
+  selector: 'ecms-file-drop',
+  imports: [MatIconModule, TranslocoPipe],
+  providers: [provideTranslocoScope('engine')],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: `
+    :host { display: block; }
+    .zone { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; cursor: pointer;
+      padding-block: 32px; padding-inline: 16px; border-radius: 16px; border: 2px dashed var(--mat-sys-outline-variant);
+      background: var(--mat-sys-surface); color: var(--mat-sys-on-surface-variant); transition: border-color .15s, background .15s; }
+    .zone:hover, .zone:focus-visible { border-color: var(--mat-sys-primary); outline: none; }
+    .zone.over { border-color: var(--mat-sys-primary); background: var(--mat-sys-primary-container); color: var(--mat-sys-on-primary-container); }
+    .zone.disabled { opacity: .6; pointer-events: none; }
+    mat-icon { font-size: 40px; inline-size: 40px; block-size: 40px; color: var(--mat-sys-primary); }
+    strong { color: var(--mat-sys-on-surface); font: var(--mat-sys-title-small); }
+    .file { display: inline-flex; align-items: center; gap: 6px; margin-block-start: 6px; color: var(--mat-sys-on-surface); direction: ltr; unicode-bidi: isolate; }
+    .file mat-icon { font-size: 18px; inline-size: 18px; block-size: 18px; }
+    .err { color: var(--mat-sys-error); }
+    input { display: none; }
+  `,
+  template: `
+    <div class="zone" role="button" tabindex="0" [class.over]="over()" [class.disabled]="disabled()"
+      [attr.aria-label]="label() || ('engine.fileDrop.title' | transloco)"
+      (click)="browse()" (keydown.enter)="browse()" (keydown.space)="$event.preventDefault(); browse()"
+      (dragover)="onDragOver($event)" (dragleave)="over.set(false)" (drop)="onDrop($event)">
+      <mat-icon aria-hidden="true">upload_file</mat-icon>
+      <strong>{{ label() || ('engine.fileDrop.title' | transloco) }}</strong>
+      <span>{{ hint() || ('engine.fileDrop.hint' | transloco: { accept: acceptText(), size: maxSizeMb() }) }}</span>
+      @if (picked(); as f) { <span class="file"><mat-icon aria-hidden="true">description</mat-icon>{{ f }}</span> }
+      @if (error()) { <span class="err" role="alert">{{ error() }}</span> }
+      <input #picker type="file" [accept]="accept()" [attr.data-testid]="testId()" (change)="onPick($event)" />
+    </div>
+  `,
+})
+export class FileDrop {
+  readonly accept = input('');
+  readonly maxSizeMb = input(5);
+  readonly label = input('');
+  readonly hint = input('');
+  readonly disabled = input(false);
+  readonly testId = input<string | null>(null);
+  readonly file = output<File>();
+
+  private i18n = inject(I18nService);
+  protected readonly picker = viewChild.required<ElementRef<HTMLInputElement>>('picker');
+  protected readonly over = signal(false);
+  protected readonly picked = signal<string | null>(null);
+  protected readonly error = signal<string | null>(null);
+  protected readonly acceptText = computed(() => this.accept().split(',').map((s) => s.trim().replace(/^\./, '')).filter(Boolean).join(' / ') || '*');
+
+  constructor() {
+    useSymbolIcons();
+  }
+
+  protected browse(): void {
+    if (!this.disabled()) this.picker().nativeElement.click();
+  }
+
+  protected onDragOver(e: DragEvent): void {
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    this.over.set(true);
+  }
+
+  protected onDrop(e: DragEvent): void {
+    e.preventDefault();
+    this.over.set(false);
+    const f = e.dataTransfer?.files?.[0];
+    if (f) this.take(f);
+  }
+
+  protected onPick(e: Event): void {
+    const el = e.target as HTMLInputElement;
+    const f = el.files?.[0];
+    if (f) this.take(f);
+    el.value = '';
+  }
+
+  private take(f: File): void {
+    const exts = this.accept().split(',').map((s) => s.trim().toLowerCase()).filter((s) => s.startsWith('.'));
+    if (exts.length && !exts.some((x) => f.name.toLowerCase().endsWith(x))) {
+      this.error.set(this.i18n.t('engine.fileDrop.badType', { accept: this.acceptText() }));
+      return;
+    }
+    if (f.size > this.maxSizeMb() * 1024 * 1024) {
+      this.error.set(this.i18n.t('engine.fileDrop.tooBig', { size: this.maxSizeMb() }));
+      return;
+    }
+    this.error.set(null);
+    this.picked.set(f.name);
+    this.file.emit(f);
+  }
+}

@@ -1,0 +1,76 @@
+<ng-container *transloco="let t">
+  <div class="shell" [attr.data-testid]="tid.form.root" [attr.aria-busy]="store.loading()">
+    <header class="bar">
+      <nav class="crumbs" [attr.aria-label]="t('engine.cp.breadcrumbs')">
+        <a class="crumb" [routerLink]="listLink()">{{ store.meta()?.label?.many | l }}</a>
+        <mat-icon class="sep rtl-flip" aria-hidden="true">chevron_right</mat-icon>
+        <h1 class="cur">{{ store.isNew() ? t('engine.form.new') : store.displayName() }}</h1>
+        @if (store.archived()) { <span class="archived">{{ t('engine.form.archivedBadge') }}</span> }
+      </nav>
+
+      <div class="actions">
+        @if (store.canWrite() && !store.notFound()) {
+          <button mat-flat-button type="button" [class.ghost]="!showSave()" [disabled]="store.saving() || (!store.isNew() && !store.dirty())"
+            [attr.data-testid]="tid.form.save" (click)="save()" [matTooltip]="'Alt+S'">
+            <mat-icon>{{ store.saving() ? 'hourglass_top' : 'check' }}</mat-icon>{{ t('engine.form.save') }}
+          </button>
+          @if (showSave()) {
+            <button mat-button type="button" [attr.data-testid]="tid.form.discard" (click)="discard()">
+              <mat-icon>undo</mat-icon>{{ t('engine.form.discard') }}
+            </button>
+          }
+        }
+      </div>
+      <span class="spacer"></span>
+
+      @if (position(); as p) {
+        <div class="pager" role="group" [attr.aria-label]="t('engine.form.recordPager')">
+          <bdi class="pos">{{ p.index | num }} / {{ p.total | num }}</bdi>
+          <button mat-icon-button type="button" [disabled]="p.total < 2" [attr.aria-label]="t('engine.form.prevRecord')" (click)="step(-1)">
+            <mat-icon class="rtl-flip">chevron_left</mat-icon>
+          </button>
+          <button mat-icon-button type="button" [disabled]="p.total < 2" [attr.aria-label]="t('engine.form.nextRecord')" (click)="step(1)">
+            <mat-icon class="rtl-flip">chevron_right</mat-icon>
+          </button>
+        </div>
+      }
+
+      @if (store.canArchive() || store.canDelete()) {
+        <button mat-icon-button type="button" [matMenuTriggerFor]="more" [attr.aria-label]="t('engine.form.actions')"><mat-icon>more_vert</mat-icon></button>
+        <mat-menu #more="matMenu" xPosition="before">
+          @if (store.canArchive()) {
+            @if (store.archived()) {
+              <button mat-menu-item type="button" (click)="setActive(true)"><mat-icon>unarchive</mat-icon>{{ t('common.unarchive') }}</button>
+            } @else {
+              <button mat-menu-item type="button" (click)="setActive(false)"><mat-icon>archive</mat-icon>{{ t('common.archive') }}</button>
+            }
+          }
+          @if (store.canDelete()) {
+            <button mat-menu-item type="button" [attr.data-testid]="tid.form.delete" (click)="remove()">
+              <mat-icon>delete</mat-icon>{{ t('engine.form.delete') }}
+            </button>
+          }
+        </mat-menu>
+      }
+    </header>
+    <div class="progress" aria-hidden="true">@if (store.loading() || store.saving()) { <mat-progress-bar mode="indeterminate" /> }</div>
+
+    @if (store.notFound()) {
+      <ecms-empty-state icon="search_off" [title]="t('engine.form.notFound')" [message]="t('engine.form.notFoundHint')">
+        <a mat-stroked-button [routerLink]="listLink()">{{ t('engine.form.back') }}</a>
+      </ecms-empty-state>
+    } @else if (store.loadError()) {
+      <ecms-empty-state icon="cloud_off" [title]="t('engine.list.error')" [message]="t('errors.generic')">
+        <button mat-flat-button type="button" (click)="retry()"><mat-icon>refresh</mat-icon>{{ t('engine.list.retry') }}</button>
+      </ecms-empty-state>
+    } @else {
+      <div class="sheet" [class.loading]="store.loading() && !store.record()">
+        @if (hasStatus()) { <div class="status"><ecms-statusbar /></div> }
+        <div class="header-slot"><ng-content select="[formHeader]" /></div>
+        <form class="body" novalidate (submit)="$event.preventDefault()">
+          <ng-content />
+        </form>
+      </div>
+    }
+  </div>
+</ng-container>
