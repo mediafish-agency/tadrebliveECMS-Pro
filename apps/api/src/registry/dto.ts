@@ -39,6 +39,11 @@ export const NameSearchBody = z.object({
 });
 
 export const BULK_MAX = 10_000;
+/**
+ * Cap of a bulk request that writes record by record or holds row locks for a field update: bulk 'update'
+ * on any model, archive/unarchive on models with update hooks (422 bulk_too_large beyond it).
+ */
+export const BULK_PER_RECORD_MAX = 500;
 
 export const BulkBody = z.object({
   ids: z.array(z.number().int().positive()).max(BULK_MAX).optional(),

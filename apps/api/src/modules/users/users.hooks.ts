@@ -1,16 +1,16 @@
 import { randomBytes } from 'node:crypto';
 import { Injectable, type OnModuleInit } from '@nestjs/common';
-import { inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { normalizeEgMobile } from '@ecms/shared';
 import { apiError } from '../../core/http/errors.js';
-import { maybeCtx } from '../../core/tenancy/tenant-context.js';
+import { maybeCtx, maybeUser } from '../../core/tenancy/tenant-context.js';
 import { hashPassword } from '../../auth/password.js';
 import { invalidateUserCache } from '../../auth/user-cache.js';
-import { roles } from '../../db/tenant.schema.js';
+import { roles, users } from '../../db/tenant.schema.js';
 import type { TenantConn } from '../../db/types.js';
 import { registerHooks, type Values } from '../../registry/hooks.js';
-import { OWNER_ROLE_KEY, assertOwnersRemain } from './owners.js';
-import { normalizeLogin } from './users.service.js';
+import { OWNER_ROLE_KEY, assertOwnersRemain, ownerIdsAmong, ownerOnlyError } from './owners.js';
+import { normalizeLogin, revokeSessions } from './users.service.js';
 
 const systemRoleError = () =>
   apiError(409, 'system_role', { ar: 'ده دور أساسي في السيستم ومينفعش يتمسح أو يتغيّر مفتاحه', en: 'System roles cannot be deleted or re-keyed' });
@@ -33,6 +33,23 @@ function normalizeUserValues(values: Values): Values {
   return out;
 }
 
+/** Sign-in identity and access of an account: on an owner, only an owner (or that owner) may change them. */
+const OWNER_GUARDED = ['login', 'phone', 'email', 'active'] as const;
+
+/**
+ * 403 owner_only when a non-owner actor changes an owner's login/phone/email or archives/restores an owner
+ * (same rule as POST /api/users/:id/password: an admin must not be able to take over or lock out the owner).
+ */
+async function assertMayChangeOwner(tx: TenantConn, id: number, values: Values): Promise<void> {
+  const actor = maybeUser();
+  if (!actor || actor.isOwner || actor.id === id) return;
+  const keys = OWNER_GUARDED.filter((k) => k in values);
+  if (!keys.length) return;
+  const [cur] = await tx.select({ login: users.login, phone: users.phone, email: users.email, active: users.active }).from(users).where(eq(users.id, id));
+  if (!cur || keys.every((k) => (cur[k] ?? null) === (values[k] ?? null))) return;
+  if ((await ownerIdsAmong(tx, [id])).length) throw ownerOnlyError();
+}
+
 async function systemRoles(tx: TenantConn, ids: number[]) {
   if (ids.length === 0) return [];
   const rows = await tx.select({ id: roles.id, key: roles.key, isSystem: roles.isSystem }).from(roles).where(inArray(roles.id, ids));
@@ -42,7 +59,8 @@ async function systemRoles(tx: TenantConn, ids: number[]) {
 /**
  * Business hooks for users and roles, used by the generic engine (CRUD/bulk) and import:
  *  - user: a random (unusable) password hash when created without one, login/phone normalization,
- *    last-owner protection on archive/delete, auth-cache invalidation on change;
+ *    owner accounts editable/archivable by owners only, last-owner protection on archive/delete,
+ *    sessions revoked on deactivation, auth-cache invalidation on change;
  *  - role: system roles cannot be deleted/re-keyed, the owner role keeps `*`, cache invalidation.
  */
 @Injectable()
@@ -54,19 +72,26 @@ export class UsersHooks implements OnModuleInit {
         if (!out['passwordHash']) out['passwordHash'] = await hashPassword(randomBytes(24).toString('base64url'));
         return out;
       },
+      // also runs for archive/unarchive (values = {active}) — see setActive in registry/write-ops.ts
       async beforeUpdate(id, values, tx) {
-        if (values['active'] === false) await assertOwnersRemain(tx, [id]);
         const out = normalizeUserValues(values);
         delete out['passwordHash'];
         delete out['tokenVersion'];
         delete out['isOwner'];
+        await assertMayChangeOwner(tx, id, out);
+        if (out['active'] === false) await assertOwnersRemain(tx, [id]);
         return out;
       },
-      afterUpdate(row) {
+      async afterUpdate(row, changed, tx) {
+        // a deactivated account keeps no signed-in device (restoring it later must not revive old sessions)
+        if (changed['active'] === false) await revokeSessions(tx, row.id);
         invalidate(row.id);
       },
       async beforeDelete(ids, tx) {
+        const actor = maybeUser();
+        if (actor && !actor.isOwner && (await ownerIdsAmong(tx, ids)).some((id) => id !== actor.id)) throw ownerOnlyError();
         await assertOwnersRemain(tx, ids);
+        for (const id of ids) invalidate(id);
       },
     });
 

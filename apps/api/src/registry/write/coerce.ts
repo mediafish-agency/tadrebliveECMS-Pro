@@ -15,9 +15,20 @@ const fail = (code: WriteIssueCode): Coerced => ({ ok: false, code });
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+/** RFC 5321 path limit; checked before any pattern runs, so input size never reaches the regex engine. */
+export const EMAIL_MAX_LEN = 254;
+/**
+ * local@label.label…tld. Domain labels exclude '.', so there is exactly one way to split the domain and the
+ * match runs in linear time (the old `[^\s@]+\.[^\s@]{2,}` backtracked quadratically on long dot runs).
+ */
+export const EMAIL_RE = /^[^\s@]+@(?:[^\s@.]+\.)+[^\s@.]{2,}$/;
 const TRUE_WORDS = new Set(['true', '1', 'yes', 'y', 'نعم', 'اه', 'أه', 'ايوه', '✓']);
 const FALSE_WORDS = new Set(['false', '0', 'no', 'n', 'لا', 'لأ']);
+
+/** Linear-time email check (length first, then a backtracking-safe pattern). Expects a trimmed string. */
+export function isValidEmail(s: string): boolean {
+  return s.length <= EMAIL_MAX_LEN && EMAIL_RE.test(s);
+}
 
 /** Blank = absent, null, whitespace-only string. */
 export function isBlank(raw: unknown): boolean {
@@ -75,7 +86,8 @@ export function coerceWriteValue(key: string, f: FieldDef, raw: unknown): Coerce
     case 'email': {
       if (typeof raw !== 'string') return fail('invalid_type');
       const s = raw.trim().toLowerCase();
-      return EMAIL_RE.test(s) ? ok(s) : fail('invalid_email');
+      if (s.length > EMAIL_MAX_LEN) return fail('too_long');
+      return isValidEmail(s) ? ok(s) : fail('invalid_email');
     }
     case 'phone': {
       if (typeof raw !== 'string' && typeof raw !== 'number') return fail('invalid_type');

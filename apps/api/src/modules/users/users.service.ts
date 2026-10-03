@@ -4,6 +4,7 @@ import { e164ToLocal, normalizeEgMobile } from '@ecms/shared';
 import { apiError } from '../../core/http/errors.js';
 import { ctx, currentTenant, currentUser, runInTx } from '../../core/tenancy/tenant-context.js';
 import { generatePassword, hashPassword } from '../../auth/password.js';
+import { TenantSessionStore } from '../../auth/session-stores.js';
 import { invalidateUserCache } from '../../auth/user-cache.js';
 import { auditLog, roles, teachers, userRoles, userSettings, users } from '../../db/tenant.schema.js';
 import type { TenantConn } from '../../db/types.js';
@@ -33,6 +34,16 @@ function uniqueToHttp(e: unknown): never {
   const pgErr = (e && typeof e === 'object' && 'cause' in e ? (e as { cause: unknown }).cause : e) as { code?: string; constraint?: string } | null;
   if (pgErr?.code === '23505') throw pgErr.constraint?.includes('phone') ? err.phoneTaken() : err.loginTaken();
   throw e;
+}
+
+/** Revoke every refresh session (all devices) of a user, inside the caller's transaction. */
+export async function revokeSessions(tx: TenantConn, userId: number): Promise<void> {
+  await new TenantSessionStore(tx).revokeSubject(userId, new Date());
+}
+
+function sameIds(a: number[], b: number[]): boolean {
+  const set = new Set(a);
+  return a.length === b.length && b.every((id) => set.has(id));
 }
 
 /** Usernames are stored lowercase; a phone typed as login is stored in its local 01XXXXXXXXX form. */
@@ -95,12 +106,16 @@ export class UsersService {
       const before = await this.rolesOf(tx, userId);
       const hadOwner = before.roles.some((r) => r.key === OWNER_ROLE_KEY);
       const hasOwner = next.some((r) => r.key === OWNER_ROLE_KEY);
-      if (hadOwner !== hasOwner && !actor.isOwner) throw ownerOnlyError();
+      const changed = !sameIds(before.roleIds, next.map((r) => r.id));
+      // granting/removing the owner role, or changing an owner's other roles (which signs them out), is owner-only
+      if (changed && (hadOwner || hasOwner) && !actor.isOwner) throw ownerOnlyError();
       if (hadOwner && !hasOwner) await assertOwnersRemain(tx, [userId]);
 
       await tx.delete(userRoles).where(eq(userRoles.userId, userId));
       if (next.length) await tx.insert(userRoles).values(next.map((r) => ({ userId, roleId: r.id })));
       await tx.update(users).set({ isOwner: hasOwner, updatedBy: actor.id, updatedAt: sql`now()` }).where(eq(users.id, userId));
+      // a privilege change ends every signed-in device of that user (they sign in again with the new roles)
+      if (changed) await revokeSessions(tx, userId);
       await tx.insert(auditLog).values({
         userId: actor.id, model: 'user', recordId: userId, action: 'update', ip: ctx().ip ?? null,
         changes: { roles: [before.roles.map((r) => r.key), next.map((r) => r.key)] },
@@ -123,6 +138,8 @@ export class UsersService {
         .update(users)
         .set({ passwordHash, tokenVersion: sql`${users.tokenVersion} + 1`, failedLogins: 0, lockedUntil: null, updatedBy: actor.id, updatedAt: sql`now()` })
         .where(eq(users.id, userId));
+      // the reset is the kill switch for a lost phone / a dismissed employee: no old refresh token survives it
+      await revokeSessions(tx, userId);
       await tx.insert(auditLog).values({ userId: actor.id, model: 'user', recordId: userId, action: 'update', ip: ctx().ip ?? null, changes: { password: ['***', '***'] } });
     });
     invalidateUserCache(currentTenant().id, userId);
