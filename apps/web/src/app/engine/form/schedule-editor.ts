@@ -6,7 +6,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { TranslocoDirective } from '@jsverse/transloco';
-import { WEEKDAYS_EG_ORDER, WEEKDAY_LABELS, type ScheduleSlot } from '@ecms/shared';
+import { TID, WEEKDAYS_EG_ORDER, WEEKDAY_LABELS, type ScheduleSlot } from '@ecms/shared';
 import { LabelPipe } from '../../core/i18n/pipes';
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -34,19 +34,19 @@ const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
         <div class="row">
           <mat-form-field appearance="outline" subscriptSizing="dynamic" class="day">
             <mat-label>{{ t('engine.schedule.day') }}</mat-label>
-            <mat-select [value]="s.day" [disabled]="disabled()" (selectionChange)="update(i, { day: $event.value })">
+            <mat-select [value]="s.day" [disabled]="disabled()" (selectionChange)="update(i, { day: $event.value })" [attr.data-testid]="TID.schedule.day(i)">
               @for (d of days; track d) { <mat-option [value]="d">{{ dayLabel(d) | l }}</mat-option> }
             </mat-select>
           </mat-form-field>
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>{{ t('engine.schedule.start') }}</mat-label>
-            <input matInput type="time" [value]="s.start" [disabled]="disabled()" (change)="update(i, { start: timeOf($event) })" />
+            <input matInput type="time" [value]="s.start" [disabled]="disabled()" (change)="update(i, { start: timeOf($event) })" [attr.data-testid]="TID.schedule.start(i)" />
           </mat-form-field>
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>{{ t('engine.schedule.end') }}</mat-label>
-            <input matInput type="time" [value]="s.end" [disabled]="disabled()" (change)="update(i, { end: timeOf($event) })" />
+            <input matInput type="time" [value]="s.end" [disabled]="disabled()" (change)="update(i, { end: timeOf($event) })" [attr.data-testid]="TID.schedule.end(i)" />
           </mat-form-field>
-          <button mat-icon-button type="button" [disabled]="disabled()" [attr.aria-label]="t('engine.schedule.remove')" (click)="remove(i)">
+          <button mat-icon-button type="button" [disabled]="disabled()" [attr.aria-label]="t('engine.schedule.remove')" (click)="remove(i)" [attr.data-testid]="TID.schedule.remove(i)">
             <mat-icon>delete</mat-icon>
           </button>
           @if (invalid(s)) { <span class="bad" role="alert">{{ t('engine.schedule.invalid') }}</span> }
@@ -55,12 +55,13 @@ const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
         <p class="empty">{{ t('engine.schedule.empty') }}</p>
       }
       @if (!disabled()) {
-        <button mat-stroked-button type="button" (click)="add()"><mat-icon>add</mat-icon>{{ t('engine.schedule.add') }}</button>
+        <button mat-stroked-button type="button" (click)="add()" [attr.data-testid]="TID.schedule.add"><mat-icon>add</mat-icon>{{ t('engine.schedule.add') }}</button>
       }
     </ng-container>
   `,
 })
 export class ScheduleEditor implements ControlValueAccessor {
+  protected readonly TID = TID;
   readonly label = input('');
   protected readonly days = WEEKDAYS_EG_ORDER;
   protected readonly slots = signal<ScheduleSlot[]>([]);

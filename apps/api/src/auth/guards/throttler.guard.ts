@@ -1,4 +1,4 @@
-/** Rate limits keyed by host + client ip (global 300/min; login & refresh 10/min via @Throttle). */
+/** Rate limits keyed by host + client ip (global 300/min; login 10/min and refresh 120/min via @Throttle). */
 import { Injectable } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { normalizeHost } from '../../core/tenancy/host.js';

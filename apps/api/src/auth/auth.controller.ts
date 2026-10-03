@@ -11,7 +11,13 @@ import { assertSameOriginApiCall, clearRefreshCookie, readRefreshCookie, setRefr
 import { AnyHost, Public } from './decorators.js';
 import type { SessionMeta } from './refresh-tokens.js';
 
-const AUTH_LIMIT = { default: { limit: 10, ttl: 60_000 } };
+/** Password guessing: 10 logins / min per host + ip. */
+const LOGIN_LIMIT = { default: { limit: 10, ttl: 60_000 } };
+/**
+ * Every page load restores the session through /refresh, and a center's staff usually share one NAT ip, so this
+ * only guards against floods (refresh tokens are 256-bit random — nothing to guess). A 429 here logs the user out.
+ */
+const REFRESH_LIMIT = { default: { limit: 120, ttl: 60_000 } };
 
 const metaOf = (req: Request): SessionMeta => ({ ip: req.ip ?? null, userAgent: req.header('user-agent') ?? null });
 
@@ -21,7 +27,7 @@ export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
   @Public()
-  @Throttle(AUTH_LIMIT)
+  @Throttle(LOGIN_LIMIT)
   @Post('login')
   @HttpCode(200)
   async login(@Body(new ZodPipe(LoginSchema)) body: z.infer<typeof LoginSchema>, @Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<AuthResponse> {
@@ -29,7 +35,7 @@ export class AuthController {
   }
 
   @Public()
-  @Throttle(AUTH_LIMIT)
+  @Throttle(REFRESH_LIMIT)
   @Post('refresh')
   @HttpCode(200)
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<AuthResponse> {

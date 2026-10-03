@@ -1,26 +1,26 @@
 /** Group form override (F3): weekly schedule editor, enrollment dialog and session generation. */
 import { expect, type Page } from '@playwright/test';
 import { API, TID, WEEKDAY_LABELS, type EnrollResponse, type ScheduleSlot } from '@ecms/shared';
-import { chooseOption, pathIs } from './ui.js';
+import { allByTid, chooseOption, pathIs } from './ui.js';
 
 /**
- * Fills the `schedule` widget slot by slot. The widget has no dedicated test ids yet, so it is driven by
- * role: an «إضافة ميعاد» button appends a row, each row has a day select and start/end time inputs.
+ * Fills the `schedule` widget slot by slot: «إضافة ميعاد» (TID.schedule.add) appends a row, each row has a
+ * day select and start/end time inputs (TID.schedule.day/start/end(i)).
  */
 export async function setWeeklySchedule(page: Page, slots: ScheduleSlot[]): Promise<void> {
   const box = page.getByTestId(TID.form.field('schedule'));
   await expect(box).toBeVisible();
-  for (const slot of slots) {
-    const days = box.getByRole('combobox');
-    const before = await days.count();
-    await box.getByRole('button', { name: /إضافة|أضف|ميعاد|Add/ }).first().click();
-    await expect(days).toHaveCount(before + 1);
-    await days.nth(before).click();
+  const days = allByTid(box, TID.schedule.day);
+  const before = await days.count();
+  for (const [n, slot] of slots.entries()) {
+    const i = before + n;
+    await box.getByTestId(TID.schedule.add).click();
+    await expect(days).toHaveCount(i + 1);
+    await box.getByTestId(TID.schedule.day(i)).click();
     await chooseOption(page, WEEKDAY_LABELS[slot.day]!.ar);
-
-    const times = box.locator('input[type="time"], input[data-time], input[placeholder*=":"]');
-    await times.nth(before * 2).fill(slot.start);
-    await times.nth(before * 2 + 1).fill(slot.end);
+    await expect(box.getByTestId(TID.schedule.day(i))).toContainText(WEEKDAY_LABELS[slot.day]!.ar);
+    await box.getByTestId(TID.schedule.start(i)).fill(slot.start);
+    await box.getByTestId(TID.schedule.end(i)).fill(slot.end);
   }
 }
 

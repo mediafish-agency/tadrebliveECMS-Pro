@@ -26,7 +26,7 @@ const SCHEDULE = 'schedule';
             <div class="grid">
               @for (f of section.fields; track f) {
                 @if (f === SCHEDULE) {
-                  @if (scheduleCtrl(); as ctrl) { <ecms-schedule-editor class="wide" [formControl]="ctrl" /> }
+                  @if (scheduleCtrl(); as ctrl) { <ecms-schedule-editor class="wide" [formControl]="ctrl" [attr.data-testid]="TID.form.field(SCHEDULE)" /> }
                 } @else {
                   <ecms-field [name]="f" />
                 }

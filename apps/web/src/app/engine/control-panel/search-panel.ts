@@ -8,7 +8,6 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TID, type DateInterval, type FieldDef, type FilterDef, type RangeName } from '@ecms/shared';
-import { AuthService } from '../../core/auth/auth.service';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { LabelPipe } from '../../core/i18n/pipes';
@@ -35,7 +34,6 @@ interface GroupFieldView { field: string; def: FieldDef; intervals: DateInterval
 export class SearchPanel {
   protected readonly store = inject(ListStore);
   private dialog = inject(MatDialog);
-  private auth = inject(AuthService);
   private toast = inject(Toast);
   private confirm = inject(ConfirmService);
   private i18n = inject(I18nService);
@@ -72,7 +70,7 @@ export class SearchPanel {
   protected readonly favDefault = signal(false);
   protected readonly favShared = signal(false);
   protected readonly canShare = computed(() => this.store.favoritesApi.canShare());
-  protected readonly canSaveFavorites = computed(() => this.auth.can('saved-filter:create') || this.auth.can('saved-filter:read'));
+  protected readonly canSaveFavorites = computed(() => this.store.favoritesApi.available());
 
   protected filterOn(key: string): boolean {
     return isFilterActive(this.store.facets(), key);

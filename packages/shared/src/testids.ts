@@ -11,6 +11,7 @@ export const TID = {
   list: { table: 'list-table', row: (i: number) => `list-row-${i}`, group: (i: number) => `list-group-${i}`, selectAll: 'list-select-all', bulk: 'list-bulk', empty: 'list-empty', total: 'list-total' },
   form: { root: 'form-root', field: (name: string) => `field-${name}`, save: 'form-save', discard: 'form-discard', delete: 'form-delete', tab: (key: string) => `form-tab-${key}` },
   m2o: { option: (i: number) => `m2o-option-${i}` },
+  schedule: { add: 'schedule-add', day: (i: number) => `schedule-day-${i}`, start: (i: number) => `schedule-start-${i}`, end: (i: number) => `schedule-end-${i}`, remove: (i: number) => `schedule-remove-${i}` },
   import: {
     file: 'import-file', upload: 'import-upload', mappingRow: (i: number) => `import-map-${i}`, mappingSelect: (i: number) => `import-map-select-${i}`,
     validate: 'import-validate', validCount: 'import-valid-count', invalidCount: 'import-invalid-count', commit: 'import-commit', done: 'import-done',

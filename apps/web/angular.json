@@ -76,6 +76,7 @@
           "defaultConfiguration": "development",
           "options": {
             "proxyConfig": "proxy.conf.json",
+        "prebundle": { "exclude": ["@ecms/shared"] },
             "allowedHosts": [
               ".ecms.localhost",
               "ecms.localhost",

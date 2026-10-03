@@ -11,7 +11,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInput, MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
 import { EMPTY, merge, of, scan, switchMap } from 'rxjs';
 import { TID, isWritable, type FieldDef, type NationalIdInfo } from '@ecms/shared';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -40,6 +40,8 @@ const pad = (n: number) => String(n).padStart(2, '0');
     ReactiveFormsModule, CdkTextareaAutosize, MatChipsModule, MatDatepickerModule, MatFormFieldModule, MatIconModule, MatInputModule, MatSelectModule, MatSlideToggleModule,
     TranslocoPipe, LabelPipe, NumberInput, M2oAutocomplete, MoneyInput, NidInput, PhoneInput, ListCell, ScheduleEditor,
   ],
+  // fields are usually projected into custom forms, which provide their own scope: keep 'engine' for the widget itself
+  providers: [provideTranslocoScope('engine')],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[attr.data-testid]': 'testId()', '[class.wide]': 'wide()', '[class.display]': "widget() === 'display'" },
   styleUrl: './field.scss',

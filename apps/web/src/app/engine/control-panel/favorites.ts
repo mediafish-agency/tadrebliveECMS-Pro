@@ -3,6 +3,7 @@ import { firstValueFrom } from 'rxjs';
 import type { Domain, M2O } from '@ecms/shared';
 import { ModelApi } from '../../core/api/model-api.service';
 import { AuthService } from '../../core/auth/auth.service';
+import { AppContext } from '../../core/context/app-context';
 import type { Facet } from '../domain/facets';
 
 /** saved-filter record as returned by the generic API. */
@@ -37,12 +38,18 @@ const MODEL = 'saved-filter';
 export class FavoritesApi {
   private api = inject(ModelApi);
   private auth = inject(AuthService);
+  private ctx = inject(AppContext);
 
+  /** saved-filter is a center (tenant) model: the platform console has no favorites. */
   canRead(): boolean {
-    return this.auth.can(`${MODEL}:read`);
+    return !this.ctx.isPlatform() && this.auth.can(`${MODEL}:read`);
   }
   canShare(): boolean {
-    return this.auth.can(`${MODEL}:create`);
+    return !this.ctx.isPlatform() && this.auth.can(`${MODEL}:create`);
+  }
+  /** Favorites can be listed or saved by the current user (own favorites need read, center-wide ones create). */
+  available(): boolean {
+    return this.canRead() || this.canShare();
   }
   isMine(f: SavedFilter): boolean {
     return !!f.userId && f.userId.id === this.auth.user()?.id;
@@ -55,8 +62,8 @@ export class FavoritesApi {
     if (!this.canRead()) return [];
     const res = await firstValueFrom(
       this.api.search<Omit<SavedFilter, 'id'>>(MODEL, {
+        // the registry's default order (name asc); `name` is not a client-sortable field
         domain: ['model', '=', model],
-        order: 'name asc',
         limit: 200,
         fields: ['model', 'name', 'userId', 'facets', 'domain', 'groupBy', 'orderBy', 'columns', 'isDefault'],
       }),

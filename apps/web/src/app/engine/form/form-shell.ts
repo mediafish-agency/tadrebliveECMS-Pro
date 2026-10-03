@@ -37,7 +37,10 @@ export function provideFormStore() {
 @Component({
   selector: 'ecms-form-shell',
   imports: [RouterLink, MatButtonModule, MatIconModule, MatMenuModule, MatProgressBarModule, MatTooltipModule, TranslocoDirective, LabelPipe, NumPipe, EmptyState, Statusbar],
-  providers: [provideFormStore(), provideTranslocoScope('engine')],
+  // FormStore is shared with the projected content; the 'engine' i18n scope is for the shell's own view only —
+  // as a plain provider it would shadow the scope of custom forms (groups, students…) for their projected parts.
+  providers: [provideFormStore()],
+  viewProviders: [provideTranslocoScope('engine')],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown)': 'onKey($event)' },
   styleUrl: './form-shell.scss',

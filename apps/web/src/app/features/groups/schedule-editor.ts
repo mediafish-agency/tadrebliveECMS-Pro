@@ -6,7 +6,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { TranslocoDirective } from '@jsverse/transloco';
-import { WEEKDAYS_EG_ORDER, WEEKDAY_LABELS, type ScheduleSlot } from '@ecms/shared';
+import { TID, WEEKDAYS_EG_ORDER, WEEKDAY_LABELS, type ScheduleSlot } from '@ecms/shared';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
 
@@ -65,22 +65,22 @@ export function scheduleErrors(slots: ScheduleSlot[]): ValidationErrors | null {
         <div class="slot" [class.invalid]="badIndex() === i">
           <mat-form-field appearance="outline" subscriptSizing="dynamic" class="day">
             <mat-label>{{ t('groups.schedule.day') }}</mat-label>
-            <mat-select [value]="slot.day" (selectionChange)="patch(i, { day: $event.value })" [disabled]="disabled()">
+            <mat-select [value]="slot.day" (selectionChange)="patch(i, { day: $event.value })" [disabled]="disabled()" [attr.data-testid]="TID.schedule.day(i)">
               @for (d of days; track d) { <mat-option [value]="d">{{ dayLabel(d) }}</mat-option> }
             </mat-select>
           </mat-form-field>
           <mat-form-field appearance="outline" subscriptSizing="dynamic" class="time">
             <mat-label>{{ t('groups.schedule.from') }}</mat-label>
-            <input matInput type="time" step="300" dir="ltr" [value]="slot.start" [disabled]="disabled()"
+            <input matInput type="time" step="300" dir="ltr" [value]="slot.start" [disabled]="disabled()" [attr.data-testid]="TID.schedule.start(i)"
                    (change)="patch(i, { start: $any($event.target).value })" (blur)="touch()" />
           </mat-form-field>
           <mat-form-field appearance="outline" subscriptSizing="dynamic" class="time">
             <mat-label>{{ t('groups.schedule.to') }}</mat-label>
-            <input matInput type="time" step="300" dir="ltr" [value]="slot.end" [disabled]="disabled()"
+            <input matInput type="time" step="300" dir="ltr" [value]="slot.end" [disabled]="disabled()" [attr.data-testid]="TID.schedule.end(i)"
                    (change)="patch(i, { end: $any($event.target).value })" (blur)="touch()" />
           </mat-form-field>
           <span class="dur num">{{ duration(slot) }}</span>
-          <button mat-icon-button type="button" (click)="remove(i)" [disabled]="disabled()" [attr.aria-label]="t('groups.schedule.remove')">
+          <button mat-icon-button type="button" (click)="remove(i)" [disabled]="disabled()" [attr.aria-label]="t('groups.schedule.remove')" [attr.data-testid]="TID.schedule.remove(i)">
             <mat-icon>delete_outline</mat-icon>
           </button>
         </div>
@@ -88,7 +88,7 @@ export function scheduleErrors(slots: ScheduleSlot[]): ValidationErrors | null {
         <p class="empty">{{ t('groups.schedule.empty') }}</p>
       }
       @if (errorKey(); as k) { <p class="error" role="alert">{{ t('groups.schedule.' + k) }}</p> }
-      <button mat-stroked-button type="button" (click)="add()" [disabled]="disabled()">
+      <button mat-stroked-button type="button" (click)="add()" [disabled]="disabled()" [attr.data-testid]="TID.schedule.add">
         <mat-icon>add</mat-icon>{{ t('groups.schedule.add') }}
       </button>
     </div>
@@ -113,6 +113,7 @@ export function scheduleErrors(slots: ScheduleSlot[]): ValidationErrors | null {
 })
 export class ScheduleEditor implements ControlValueAccessor, Validator {
   private i18n = inject(I18nService);
+  protected readonly TID = TID;
   protected readonly days = WEEKDAYS_EG_ORDER;
   readonly slots = signal<ScheduleSlot[]>([]);
   readonly disabled = signal(false);
