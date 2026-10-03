@@ -48,6 +48,8 @@ test.describe('smoke @smoke', () => {
   test('export the students list @smoke', async ({ page }, testInfo) => {
     await signIn(page);
     await students.open();
+    // the export dialog disables «تصدير» for an empty list
+    test.skip((await students.total()) === 0, 'the center has no students to export');
     const download = await students.exportXlsx();
     const file = testInfo.outputPath(download.suggestedFilename() || 'students.xlsx');
     await download.saveAs(file);
