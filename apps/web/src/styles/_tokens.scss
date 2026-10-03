@@ -1,0 +1,39 @@
+// OWNER: F1. App-level design tokens (status colors, spacing on an 8px grid, radii, shell sizes).
+@mixin apply() {
+  :root {
+    --ecms-space-1: 4px;
+    --ecms-space-2: 8px;
+    --ecms-space-3: 12px;
+    --ecms-space-4: 16px;
+    --ecms-space-5: 24px;
+    --ecms-space-6: 32px;
+    --ecms-space-7: 48px;
+
+    --ecms-radius-s: 8px;
+    --ecms-radius-m: 12px;
+    --ecms-radius-l: 16px;
+    --ecms-radius-pill: 999px;
+
+    --ecms-topbar-h: 56px;
+    --ecms-sidebar-w: 256px;
+    --ecms-rail-w: 72px;
+    --ecms-page-max: 1280px;
+    --ecms-form-max: 1100px;
+
+    --ecms-outline: var(--mat-sys-outline-variant);
+    --ecms-elevation-1: 0 1px 2px rgb(0 0 0 / 6%), 0 1px 3px rgb(0 0 0 / 4%);
+    --ecms-elevation-2: 0 4px 16px rgb(0 0 0 / 8%);
+
+    /* Status colors: foreground + soft background, both schemes. */
+    --ecms-ok: light-dark(#1e7a3c, #7fd99a);
+    --ecms-ok-bg: light-dark(#e3f4e8, #12351f);
+    --ecms-warn: light-dark(#9a5b00, #ffc670);
+    --ecms-warn-bg: light-dark(#fff1d9, #3d2a05);
+    --ecms-bad: light-dark(#b3261e, #ffb4ab);
+    --ecms-bad-bg: light-dark(#fde7e5, #4a1512);
+    --ecms-info: light-dark(#1b4f8a, #a6c8ff);
+    --ecms-info-bg: light-dark(#e3edfa, #12294a);
+    --ecms-muted: light-dark(#5d5e63, #c6c6cc);
+    --ecms-muted-bg: light-dark(#eeeef3, #2e3035);
+  }
+}

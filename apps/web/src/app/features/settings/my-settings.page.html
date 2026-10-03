@@ -1,0 +1,96 @@
+<div class="page narrow">
+  <ecms-page-header icon="manage_accounts" [title]="'settings.me.title' | transloco" [subtitle]="'settings.me.subtitle' | transloco" />
+
+  <form [formGroup]="form" (ngSubmit)="save()" class="stack">
+    <section class="card">
+      <header class="section-header"><mat-icon>translate</mat-icon><h2>{{ 'settings.me.language' | transloco }}</h2></header>
+      <div class="opt-row">
+        <span class="opt-label">{{ 'settings.me.lang' | transloco }}</span>
+        <mat-button-toggle-group formControlName="lang" hideSingleSelectionIndicator [attr.data-testid]="TID.settings.lang">
+          <mat-button-toggle value="ar" data-testid="settings-lang-ar">العربية</mat-button-toggle>
+          <mat-button-toggle value="en" data-testid="settings-lang-en">English</mat-button-toggle>
+        </mat-button-toggle-group>
+      </div>
+      <div class="opt-row">
+        <span class="opt-label">
+          {{ 'settings.me.numerals' | transloco }}
+          <span class="muted small">{{ 'settings.me.numeralsHint' | transloco }}</span>
+        </span>
+        <mat-button-toggle-group formControlName="numerals" hideSingleSelectionIndicator>
+          <mat-button-toggle value="latn" class="num">{{ 'settings.me.latn' | transloco }}</mat-button-toggle>
+          <mat-button-toggle value="arab" class="num">{{ 'settings.me.arab' | transloco }}</mat-button-toggle>
+        </mat-button-toggle-group>
+      </div>
+    </section>
+
+    <section class="card">
+      <header class="section-header"><mat-icon>palette</mat-icon><h2>{{ 'settings.me.appearance' | transloco }}</h2></header>
+      <div class="opt-row">
+        <span class="opt-label">{{ 'settings.me.theme' | transloco }}</span>
+        <mat-button-toggle-group formControlName="theme" hideSingleSelectionIndicator>
+          <mat-button-toggle value="light"><mat-icon>light_mode</mat-icon> {{ 'settings.me.light' | transloco }}</mat-button-toggle>
+          <mat-button-toggle value="dark"><mat-icon>dark_mode</mat-icon> {{ 'settings.me.dark' | transloco }}</mat-button-toggle>
+          <mat-button-toggle value="system"><mat-icon>contrast</mat-icon> {{ 'settings.me.system' | transloco }}</mat-button-toggle>
+        </mat-button-toggle-group>
+      </div>
+      <div class="opt-row">
+        <span class="opt-label">{{ 'settings.me.density' | transloco }}</span>
+        <mat-button-toggle-group formControlName="density" hideSingleSelectionIndicator>
+          <mat-button-toggle value="comfortable">{{ 'settings.me.comfortable' | transloco }}</mat-button-toggle>
+          <mat-button-toggle value="compact">{{ 'settings.me.compact' | transloco }}</mat-button-toggle>
+        </mat-button-toggle-group>
+      </div>
+      <div class="opt-row">
+        <span class="opt-label">{{ 'settings.me.sidebar' | transloco }}</span>
+        <mat-slide-toggle formControlName="sidebarCollapsed" [attr.aria-label]="'settings.me.sidebar' | transloco" />
+      </div>
+    </section>
+
+    <section class="card">
+      <header class="section-header"><mat-icon>view_list</mat-icon><h2>{{ 'settings.me.lists' | transloco }}</h2></header>
+      <div class="form-grid">
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'settings.me.pageSize' | transloco }}</mat-label>
+          <mat-select formControlName="pageSize" data-testid="settings-page-size">
+            @for (n of pageSizes; track n) { <mat-option [value]="n"><span class="num">{{ n }}</span></mat-option> }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'settings.me.home' | transloco }}</mat-label>
+          <mat-select formControlName="home" data-testid="settings-home">
+            @for (h of homes(); track h.value) { <mat-option [value]="h.value">{{ h.label | transloco }}</mat-option> }
+          </mat-select>
+        </mat-form-field>
+      </div>
+    </section>
+
+    <div class="save-bar">
+      @if (state.dirty()) { <span class="muted small">{{ 'common.unsaved' | transloco }}</span> }
+      <span class="spacer"></span>
+      <button mat-button type="button" (click)="discard()" [disabled]="!state.dirty() || saving()">{{ 'common.discard' | transloco }}</button>
+      <button mat-flat-button type="submit" [disabled]="!state.dirty() || saving()" [attr.data-testid]="TID.settings.save">
+        @if (saving()) { <mat-spinner diameter="18" /> }
+        {{ 'common.save' | transloco }}
+      </button>
+    </div>
+  </form>
+
+  <section class="card">
+    <header class="section-header">
+      <mat-icon>lock</mat-icon>
+      <div>
+        <h2>{{ 'settings.me.password' | transloco }}</h2>
+        <div class="hint">{{ 'settings.me.passwordHint' | transloco }}</div>
+      </div>
+      <div class="actions">
+        <button mat-stroked-button type="button" (click)="changePassword()" data-testid="change-password">
+          <mat-icon>key</mat-icon>{{ 'settings.me.changePassword' | transloco }}
+        </button>
+      </div>
+    </header>
+    <div class="who">
+      <span class="strong">{{ auth.user()?.name }}</span>
+      <bdi dir="ltr" class="muted">{{ auth.user()?.login }}</bdi>
+    </div>
+  </section>
+</div>

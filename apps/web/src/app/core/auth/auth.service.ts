@@ -2,7 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { Observable, finalize, firstValueFrom, map, shareReplay } from 'rxjs';
-import { API, hasPerm, type AuthResponse, type LoginRequest, type SessionUser } from '@ecms/shared';
+import { API, hasPerm, type AuthResponse, type ChangePasswordRequest, type LoginRequest, type SessionUser } from '@ecms/shared';
 
 /**
  * OWNER: F1. Access token lives only in memory; the refresh token is an httpOnly host-only cookie
@@ -47,6 +47,15 @@ export class AuthService {
       shareReplay(1),
     );
     return this.inflight;
+  }
+
+  /** true if the user has at least one of the permissions. */
+  canAny(...permissions: string[]): boolean {
+    return permissions.some((p) => this.can(p));
+  }
+
+  async changePassword(body: ChangePasswordRequest): Promise<void> {
+    await firstValueFrom(this.http.post(API.auth.changePassword, body, { headers: { 'X-ECMS': '1' } }));
   }
 
   async logout(): Promise<void> {

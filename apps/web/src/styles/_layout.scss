@@ -1,0 +1,121 @@
+// OWNER: F1. Page container, cards, section headers, form grid. Shared by every feature page.
+@mixin apply() {
+  .page {
+    inline-size: 100%;
+    max-inline-size: var(--ecms-page-max);
+    margin-inline: auto;
+    padding: var(--ecms-space-5);
+    display: flex;
+    flex-direction: column;
+    gap: var(--ecms-space-4);
+  }
+  .page.narrow { max-inline-size: 880px; }
+  .page.form-page { max-inline-size: var(--ecms-form-max); }
+  @media (max-width: 599.98px) {
+    .page { padding: var(--ecms-space-4); }
+  }
+
+  .page-header {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--ecms-space-3);
+    min-block-size: 48px;
+    h1 { font-size: 22px; }
+    .subtitle { color: var(--mat-sys-on-surface-variant); font-size: 13px; }
+    .actions { margin-inline-start: auto; display: flex; gap: var(--ecms-space-2); flex-wrap: wrap; }
+  }
+
+  .card {
+    background: var(--mat-sys-surface);
+    border: 1px solid var(--ecms-outline);
+    border-radius: var(--ecms-radius-l);
+    padding: var(--ecms-space-5);
+  }
+  .card.flush { padding: 0; overflow: hidden; }
+  .card.tonal { background: var(--mat-sys-surface-container); border-color: transparent; }
+  @media (max-width: 599.98px) {
+    .card { padding: var(--ecms-space-4); border-radius: var(--ecms-radius-m); }
+  }
+
+  .section-header {
+    display: flex;
+    align-items: center;
+    gap: var(--ecms-space-2);
+    margin-block-end: var(--ecms-space-4);
+    h2 { font-size: 17px; }
+    h3 { font-size: 15px; }
+    .hint { color: var(--mat-sys-on-surface-variant); font-size: 13px; font-weight: 400; }
+    .actions { margin-inline-start: auto; display: flex; gap: var(--ecms-space-2); }
+    > mat-icon { color: var(--mat-sys-primary); }
+  }
+
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--ecms-space-4);
+    row-gap: var(--ecms-space-1);
+    > .span-2, > .full { grid-column: 1 / -1; }
+    mat-form-field { inline-size: 100%; }
+  }
+  .form-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  @media (max-width: 719.98px) {
+    .form-grid, .form-grid.cols-3 { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  .form-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--ecms-space-2);
+    padding-block-start: var(--ecms-space-3);
+    border-block-start: 1px solid var(--ecms-outline);
+    margin-block-start: var(--ecms-space-3);
+  }
+
+  .field-label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--mat-sys-on-surface-variant);
+    margin-block-end: var(--ecms-space-2);
+  }
+  .field-block { margin-block-end: var(--ecms-space-4); }
+
+  .divider { block-size: 1px; background: var(--ecms-outline); border: 0; margin-block: var(--ecms-space-4); }
+
+  .table-wrap { inline-size: 100%; overflow-x: auto; }
+  table.simple {
+    inline-size: 100%;
+    border-collapse: collapse;
+    th, td { padding: 10px 12px; text-align: start; border-block-end: 1px solid var(--ecms-outline); vertical-align: middle; }
+    th { font-weight: 600; font-size: 13px; color: var(--mat-sys-on-surface-variant); background: var(--mat-sys-surface-container-low); }
+    tbody tr:hover { background: var(--mat-sys-surface-container-lowest); }
+    td.actions { text-align: end; white-space: nowrap; }
+  }
+  html.compact table.simple :is(th, td) { padding-block: 6px; }
+
+  .kv {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: var(--ecms-space-2) var(--ecms-space-5);
+    dt { color: var(--mat-sys-on-surface-variant); }
+    dd { margin: 0; font-weight: 600; }
+  }
+
+  .notice {
+    display: flex;
+    gap: var(--ecms-space-3);
+    align-items: flex-start;
+    padding: var(--ecms-space-3) var(--ecms-space-4);
+    border-radius: var(--ecms-radius-m);
+    background: var(--ecms-info-bg);
+    color: var(--ecms-info);
+    &.warn { background: var(--ecms-warn-bg); color: var(--ecms-warn); }
+    &.bad { background: var(--ecms-bad-bg); color: var(--ecms-bad); }
+    &.ok { background: var(--ecms-ok-bg); color: var(--ecms-ok); }
+    > mat-icon { flex: none; }
+  }
+
+  .dialog-form { display: flex; flex-direction: column; gap: var(--ecms-space-1); min-inline-size: min(440px, 80vw); }
+  .dialog-form mat-form-field { inline-size: 100%; }
+}

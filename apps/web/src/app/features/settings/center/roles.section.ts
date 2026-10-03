@@ -1,0 +1,164 @@
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatDialog } from '@angular/material/dialog';
+import { MatIconModule } from '@angular/material/icon';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { TranslocoPipe } from '@jsverse/transloco';
+import { firstValueFrom } from 'rxjs';
+import { CRUD_ACTIONS, MODELS, SPECIAL_PERMS, type CrudAction, type L, type ModelDef } from '@ecms/shared';
+import { ModelApi } from '../../../core/api/model-api.service';
+import { Toast } from '../../../core/feedback/toast.service';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { RoleCreateDialog } from './role-create.dialog';
+import { ROLE_FIELDS, type RoleRow, isOwnerRole, roleLabel } from './roles.model';
+import { SettingsSection } from './settings-section';
+
+interface MatrixRow {
+  model: string;
+  label: L;
+  /** actions that make sense for the model (others are disabled) */
+  enabled: ReadonlySet<CrudAction>;
+}
+
+const MATRIX: readonly MatrixRow[] = Object.values(MODELS).map((m) => ({ model: m.name, label: m.label.many, enabled: applicableActions(m) }));
+
+function applicableActions(m: ModelDef): ReadonlySet<CrudAction> {
+  const s = new Set<CrudAction>(['read']);
+  if (m.crud?.create !== false) s.add('create');
+  if (m.crud?.update !== false) s.add('update');
+  if (m.crud?.delete !== false) s.add('delete');
+  if (m.importable) s.add('import');
+  if (m.exportable) s.add('export');
+  return s;
+}
+
+/** `student:*` → every CRUD permission of student (so the matrix can show and edit it). */
+function expandWildcards(perms: readonly string[]): Set<string> {
+  const out = new Set<string>();
+  for (const p of perms) {
+    const [model, action] = p.split(':');
+    if (action === '*' && model) for (const a of CRUD_ACTIONS) out.add(`${model}:${a}`);
+    else out.add(p);
+  }
+  return out;
+}
+
+/** Roles & permissions matrix (models × CRUD actions + special permissions). The owner role is read-only. */
+@Component({
+  selector: 'ecms-roles-section',
+  imports: [MatButtonModule, MatCheckboxModule, MatIconModule, MatProgressBarModule, TranslocoPipe, SettingsSection],
+  templateUrl: './roles.section.html',
+  styleUrl: './roles.section.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class RolesSection {
+  protected readonly i18n = inject(I18nService);
+  private models = inject(ModelApi);
+  private toast = inject(Toast);
+  private dialog = inject(MatDialog);
+  protected readonly actions = CRUD_ACTIONS;
+  protected readonly matrix = MATRIX;
+  protected readonly special = Object.entries(SPECIAL_PERMS).map(([key, label]) => ({ key, label }));
+  protected readonly roleLabel = roleLabel;
+
+  readonly roles = signal<RoleRow[]>([]);
+  readonly loading = signal(false);
+  readonly saving = signal(false);
+  readonly selectedId = signal<number | null>(null);
+  readonly draft = signal<ReadonlySet<string>>(new Set());
+  readonly selected = computed(() => this.roles().find((r) => r.id === this.selectedId()) ?? null);
+  readonly readOnly = computed(() => { const r = this.selected(); return !r || isOwnerRole(r); });
+  readonly original = computed(() => expandWildcards(this.selected()?.permissions ?? []));
+  readonly dirty = computed(() => {
+    const a = this.draft(), b = this.original();
+    return a.size !== b.size || [...a].some((p) => !b.has(p));
+  });
+
+  constructor() {
+    void this.load();
+  }
+
+  async load() {
+    this.loading.set(true);
+    try {
+      const r = await firstValueFrom(this.models.search<Omit<RoleRow, 'id'>>('role', { fields: ROLE_FIELDS, limit: 200 }));
+      this.roles.set(r.records.map((x) => ({ ...x, permissions: x.permissions ?? [] })));
+      const keep = this.roles().find((x) => x.id === this.selectedId()) ?? this.roles().find((x) => !isOwnerRole(x)) ?? this.roles()[0];
+      if (keep) this.select(keep);
+    } catch (e) {
+      this.toast.error(e);
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  select(r: RoleRow) {
+    this.selectedId.set(r.id);
+    this.draft.set(isOwnerRole(r) ? new Set(['*']) : expandWildcards(r.permissions));
+  }
+
+  has(perm: string): boolean {
+    const d = this.draft();
+    return d.has('*') || d.has(perm);
+  }
+
+  toggle(perm: string, on: boolean) {
+    if (this.readOnly()) return;
+    this.draft.update((d) => {
+      const next = new Set(d);
+      if (on) next.add(perm);
+      else next.delete(perm);
+      return next;
+    });
+  }
+
+  rowState(row: MatrixRow): 'all' | 'some' | 'none' {
+    const n = [...row.enabled].filter((a) => this.has(`${row.model}:${a}`)).length;
+    return n === 0 ? 'none' : n === row.enabled.size ? 'all' : 'some';
+  }
+
+  toggleRow(row: MatrixRow, on: boolean) {
+    for (const a of row.enabled) this.toggle(`${row.model}:${a}`, on);
+  }
+
+  columnState(action: CrudAction): 'all' | 'some' | 'none' {
+    const rows = MATRIX.filter((r) => r.enabled.has(action));
+    const n = rows.filter((r) => this.has(`${r.model}:${action}`)).length;
+    return n === 0 ? 'none' : n === rows.length ? 'all' : 'some';
+  }
+
+  toggleColumn(action: CrudAction, on: boolean) {
+    for (const r of MATRIX) if (r.enabled.has(action)) this.toggle(`${r.model}:${action}`, on);
+  }
+
+  discard() {
+    const r = this.selected();
+    if (r) this.select(r);
+  }
+
+  async save() {
+    const r = this.selected();
+    if (!r || this.readOnly()) return;
+    const permissions = [...this.draft()].sort();
+    this.saving.set(true);
+    try {
+      await firstValueFrom(this.models.update('role', r.id, { permissions }));
+      this.roles.update((list) => list.map((x) => (x.id === r.id ? { ...x, permissions } : x)));
+      this.toast.success(this.i18n.t('settings.saved'));
+    } catch (e) {
+      this.toast.error(e);
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  async create() {
+    const ref = this.dialog.open<RoleCreateDialog, void, RoleRow>(RoleCreateDialog, { direction: this.i18n.dir(), maxWidth: '96vw' });
+    const role = await firstValueFrom(ref.afterClosed());
+    if (!role) return;
+    this.roles.update((list) => [...list, role]);
+    this.select(role);
+    this.toast.success(this.i18n.t('settings.center.roles.created'));
+  }
+}

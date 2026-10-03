@@ -1,7 +1,13 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, type HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { API, type BootResponse, type TenantPublicInfo } from '@ecms/shared';
+import { API, type BootResponse, type L, type TenantPublicInfo } from '@ecms/shared';
+
+/** Why the host could not be booted. Values double as i18n keys under `errors.`. */
+export type BootErrorCode = 'tenant_not_found' | 'tenant_suspended' | 'tenant_unavailable' | 'network' | 'boot_failed';
+
+const PLATFORM_TITLE: L = { ar: 'لوحة تحكم المنصة', en: 'Platform console' };
+const PRODUCT_NAME: L = { ar: 'ECMS Pro', en: 'ECMS Pro' };
 
 /** Which host we're on (platform console vs a center) — loaded once at startup from GET /api/boot. */
 @Injectable({ providedIn: 'root' })
@@ -11,13 +17,50 @@ export class AppContext {
   readonly kind = computed(() => this.boot()?.kind ?? 'tenant');
   readonly isPlatform = computed(() => this.kind() === 'platform');
   readonly tenant = computed<TenantPublicInfo | null>(() => this.boot()?.tenant ?? null);
+  /** Boot error code (see BootErrorCode) or null when the host resolved fine. */
   readonly error = signal<string | null>(null);
+
+  /** Host of the platform console, also the base domain of center subdomains (`<slug>.<platformHost>`). */
+  readonly platformHost = computed(() => this.boot()?.platformHost ?? location.hostname.split('.').slice(-2).join('.'));
+  /** Bilingual display name of this host: center names, the platform console title, or the product name before boot. */
+  readonly displayName = computed<L>(() => {
+    const t = this.tenant();
+    if (t) return { ar: t.nameAr, en: t.nameEn || t.nameAr };
+    return this.boot()?.kind === 'platform' ? PLATFORM_TITLE : PRODUCT_NAME;
+  });
+  readonly logoUrl = computed(() => this.tenant()?.logoUrl ?? null);
+  readonly brand = computed(() => this.tenant()?.brand ?? null);
 
   async load(): Promise<void> {
     try {
       this.boot.set(await firstValueFrom(this.http.get<BootResponse>(API.boot)));
-    } catch (e: any) {
-      this.error.set(e?.error?.code ?? 'boot_failed');
+      this.error.set(null);
+    } catch (e: unknown) {
+      this.error.set(bootErrorCode(e as HttpErrorResponse));
     }
+  }
+
+  /** Live-update the public tenant info after the center settings change (name, logo, brand). */
+  patchTenant(patch: Partial<TenantPublicInfo>): void {
+    const b = this.boot();
+    if (b?.tenant) this.boot.set({ ...b, tenant: { ...b.tenant, ...patch } });
+  }
+
+  /** Public URL of a center by slug, keeping the current scheme/port (dev: http://x.ecms.localhost:4300). */
+  centerUrl(slug: string): string {
+    const port = location.port ? `:${location.port}` : '';
+    return `${location.protocol}//${slug}.${this.platformHost()}${port}`;
+  }
+}
+
+function bootErrorCode(e: HttpErrorResponse | undefined): BootErrorCode | string {
+  const code = (e?.error as { code?: string } | null)?.code;
+  if (code) return code;
+  switch (e?.status) {
+    case 0: return 'network';
+    case 404: return 'tenant_not_found';
+    case 423: return 'tenant_suspended';
+    case 503: return 'tenant_unavailable';
+    default: return 'boot_failed';
   }
 }

@@ -1,0 +1,17 @@
+.role-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-block-end: 16px; }
+.role-tab {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px;
+  border: 1px solid var(--ecms-outline); background: var(--mat-sys-surface); color: inherit; font: inherit; font-weight: 600; cursor: pointer;
+  &:hover { background: var(--mat-sys-surface-container-high); }
+  &.on { background: var(--mat-sys-secondary-container); color: var(--mat-sys-on-secondary-container); border-color: transparent; }
+}
+.matrix-wrap { border: 1px solid var(--ecms-outline); border-radius: 12px; max-block-size: 60vh; overflow: auto; }
+.matrix {
+  thead th { position: sticky; inset-block-start: 0; z-index: 1; }
+  .model-col { text-align: start; font-weight: 600; color: var(--mat-sys-on-surface); min-inline-size: 180px; white-space: nowrap; }
+  .cell { text-align: center; inline-size: 88px; padding-block: 4px; }
+  th.cell .small { font-weight: 600; }
+  .na { color: var(--mat-sys-outline); }
+}
+.special-title { margin-block: 20px 8px; font-size: 15px; }
+.special { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 12px; }
