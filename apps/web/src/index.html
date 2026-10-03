@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ar-EG" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <title>ECMS Pro — إدارة السناتر التعليمية</title>
+  <base href="/">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1B4F8A">
+  <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <script>
+    // Apply saved language/theme before Angular boots (no flash of wrong direction).
+    (function () { try {
+      var p = JSON.parse(localStorage.getItem('ecms.prefs') || '{}'); var h = document.documentElement;
+      if (p.lang === 'en') { h.lang = 'en'; h.dir = 'ltr'; }
+      if (p.theme === 'dark' || (p.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) h.classList.add('dark');
+      if (p.density === 'compact') h.classList.add('compact');
+    } catch (e) {} })();
+  </script>
+</head>
+<body class="mat-typography">
+  <ecms-root></ecms-root>
+</body>
+</html>

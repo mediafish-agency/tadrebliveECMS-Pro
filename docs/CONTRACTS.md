@@ -1,0 +1,82 @@
+# ECMS Pro — contracts for parallel implementation
+
+Read this first. `docs/PLAN.md` is the approved plan; `docs/design/*.md` are detailed specs (PLAN wins on conflict;
+THIS FILE wins over both on naming/paths). Everything named here already exists and compiles — implement behind it.
+
+## Toolchain (do not change)
+- Node **22.22.3**: prefix shell commands with `export PATH=$HOME/.nvm/versions/node/v22.22.3/bin:$PATH`.
+- TypeScript **6.0.3**, Angular **22.2.1**, Nest **12.1.2** (ESM), drizzle-orm 0.45.3, zod 4. **Never** run `npm install`/add deps,
+  never edit `package.json`, lockfile, `packages/shared/**`, `apps/api/src/db/*.schema.ts`, `apps/api/drizzle/**`. If you
+  truly need a change there, finish everything else and list the exact change in your final report.
+- API is **ESM**: relative imports MUST end in `.js` (`import { x } from './x.js'`). No `require`. Decorators via tsc.
+- Local DB: `docker compose up -d db` (Postgres 18 on **5433**, user `ecms_app` / `ecms_dev_pw`, platform DB `ecms_platform`).
+  Tenant test DB: `scripts/dev-tenant-db.sh <name> [--reset]` → `ecms_t_<name>` migrated + minimal seed (no users).
+- Local ports: API **3300** (`apps/api/.env`), web dev server **4300** (proxy `/api` → 3300, Host preserved).
+  Port 3000 on this machine is taken by another app. Dev hosts: `ecms.localhost` (platform), `<slug>.ecms.localhost` (center).
+- Build/test: `npm run build:shared` (already built), `npx tsc -p apps/api/tsconfig.json --noEmit`,
+  `npm run build -w @ecms/api`, `npx ng build --configuration development` (in apps/web), `npx vitest run`.
+
+## Shared package `@ecms/shared` (packages/shared/src) — READ-ONLY for agents
+- `model.ts` ModelDef/FieldDef (registry shape), `M2O {id, display}`; `query/domain.ts` Domain/Op/OPS_BY_TYPE + Search/ReadGroup/
+  NameSearch/Bulk/Export DTOs; `registry/*` all models (`MODELS`, `PLATFORM_MODELS`, `getModelDef`); `perms.ts` (`hasPerm`,
+  `SEEDED_ROLES`, `allPermissions`); `import.ts` (mapping DTOs, `suggestMapping`, `headerSignature`, limits);
+  `api.ts` all other DTOs (boot/auth/settings/attendance/billing/dashboard/platform); `routes.ts` (`API.*` URLs);
+  `testids.ts` (`TID.*` data-testid values); `eg/*` (phones, national ID, Arabic normalization, money, calendar).
+- Field keys are camelCase and equal Drizzle property names. Model names are kebab-case (`payment-plan`).
+- many2one values: API **returns** `{id, display}` objects (or null) in records; clients **send** plain ids.
+- Dates: `'YYYY-MM-DD'` strings; times `'HH:mm[:ss]'`; timestamps ISO strings; money = number.
+
+## API conventions (apps/api)
+- No global prefix: controllers use full paths, e.g. `@Controller('api/m')`, `@Controller('internal')`.
+- Request context: `core/tenancy/tenant-context.ts` — `ctx()`, `tdb()` (tenant conn or open tx), `pdb()`, `currentUser()`,
+  `currentTenant()`, `assertCan('student:read')`, `can()`, `runInTx(fn)`, `runWithContext()`. Never use REQUEST-scoped providers.
+- Auth decorators (`auth/decorators.ts`): `@Public()`, `@Can('payment','collect')`, `@PlatformApi()`, `@AnyHost()`.
+  Default route kind = tenant hosts only; default = authenticated. Global guards are A2's job.
+- Validation: `new ZodPipe(schema)` (`core/http/zod.pipe.ts`); errors: `throw apiError(409, 'group_full', {ar, en})`
+  (`core/http/errors.ts`). Error body shape = `ApiError` in shared.
+- Registry binding: `registry/model-registry.ts` → `bindingFor(model)` / `getBinding(name, scope)` → `{meta, table, columns, allColumns}`.
+  Engine queries alias the base table as **`t`** (computed `sql` fields reference `t.`).
+- Business hooks: `registry/hooks.ts` `registerHooks('student', {beforeCreate, afterCreate, beforeUpdate, afterUpdate, beforeDelete, afterImportRow})`.
+  The generic engine (A1) and import (A3) MUST call them inside the write transaction. Domain modules (A4) register them in `onModuleInit`.
+- Sequences: `db/sequences.ts` `nextSequence(tx, 'student'|'group'|'receipt'|'teacher', n)` → formatted codes.
+- Seed data: `db/seed-data.ts` (grades, plans, sequences) + `SEEDED_ROLES` from shared.
+- Passwords: `auth/password.ts` (`hashPassword`, `verifyPassword`, `generatePassword`) — scrypt, no native modules.
+- DB connections: `db/pg.ts` `baseConn()` (SSL per env), type parsers (numeric→number, date→string). Drizzle: always
+  `drizzle({ client, schema, casing: 'snake_case' })`.
+- Production DB facts: role `ecms_app` may only connect to databases named `ecms_*` (pg_hba). So `CREATE DATABASE` must be
+  issued over a connection to **ecms_platform** (never `postgres`). After creating a tenant DB: `REVOKE ALL ON DATABASE … FROM PUBLIC`.
+  DB TLS: `DB_SSL=require` + `DB_SSL_CA` → `ssl: {ca, checkServerIdentity: () => undefined}` (done in baseConn).
+- Caddy on-demand TLS calls `GET http://127.0.0.1:3000/internal/tls-ask?domain=<host>` (200 = issue cert). `/internal/*` is not proxied.
+- Stub modules with fixed class names are imported by `app.module.ts`; replace their bodies, do not rename.
+- Tests: vitest (`apps/api/test/**/*.spec.ts` or `src/**/*.spec.ts`). Helper `apps/api/test/helpers/tenant-ctx.ts`
+  (`devTenantDb(name)`, `withTenant(db, fn)`) runs code in a tenant context against a local DB.
+
+## Web conventions (apps/web, Angular 22)
+- Standalone components only, `ChangeDetectionStrategy.OnPush`, signals (`signal/computed/effect`, `input()/output()/model()`),
+  `@if/@for(track)`, zoneless (no zone.js), `inject()`. Typed Reactive Forms. Angular Material 22 (M3) + CDK only.
+- Core services (exist): `AppContext` (boot/kind/tenant), `AuthService` (`user()`, `can(perm)`, `login`, `logout`),
+  `I18nService` (`lang()`, `dir()`, `locale()`, `l(label)`, `t(key)`, `setLang`), `ModelApi` (generic engine client + `saveBlob`),
+  `UserPrefs` (`settings()`, `pageSize()`, `save()`), `Toast` (`success/info/error(err)`), pipes `money`, `num`, `appDate`, `phone`, `l`
+  (`core/i18n/pipes.ts`, export `I18N_PIPES`).
+- Transloco: `*transloco="let t"` / `TranslocoPipe`; core keys in `public/i18n/{ar,en}.json` (F1); feature scopes in
+  `public/i18n/<scope>/{ar,en}.json` owned by that feature's agent (use `provideTranslocoScope('<scope>')` in the component).
+  Model/field labels come from the registry (`| l`), NOT translation files. Arabic: standard labels, Egyptian colloquial messages.
+- RTL: logical CSS only (`margin-inline-start`, `inset-inline-end`, `text-align: start`); arrows get class `rtl-flip`;
+  phones/codes in `<bdi dir="ltr">`.
+- Every interactive element used by e2e gets `[attr.data-testid]="TID…"` from `@ecms/shared`.
+- Engine public API (F2 implements, F3 consumes): `<ecms-list-view model [domain] [embedded] [columns] [defaults] (rowOpen)>`,
+  `<ecms-form-shell model recordId [defaults]>` + `<ecms-field name>` + `inject(FormStore)`, `<ecms-form-view model recordId>`,
+  `shared/ui/*` widgets (see shared/ui/README.md). Custom forms register in `features/views.ts` `FORM_OVERRIDES` (F3).
+  Export dialog: `ExportDialogService.open(opts)` (F3 implements, F2's control panel calls).
+
+## Ownership (edit ONLY your paths; everything else is read-only)
+| ID | Paths |
+|---|---|
+| A1 api-engine | `apps/api/src/registry/**` (keep model-registry.ts & hooks.ts APIs), `apps/api/test/engine/**` |
+| A2 api-core | `apps/api/src/{core,auth,platform,cli,health}/**`, `apps/api/src/main.ts`, `apps/api/src/db/{migrator,platform-db,tenant-pools}.ts` (new files), `apps/api/test/core/**` |
+| A3 api-import-settings | `apps/api/src/import-export/**`, `apps/api/src/modules/{settings,users}/**`, `apps/api/test/import/**` |
+| A4 api-domain | `apps/api/src/modules/{groups,attendance,billing,dashboard}/**`, `apps/api/test/domain/**` |
+| F1 web-shell | `apps/web/src/app/{core,features/auth,features/settings,features/platform-admin}/**`, `apps/web/src/styles*`, `apps/web/src/index.html`, `apps/web/public/i18n/{ar,en}.json`, `apps/web/public/i18n/{settings,platform}/**` |
+| F2 web-engine | `apps/web/src/app/{engine/model-host.ts,engine/control-panel,engine/list,engine/form,engine/domain,shared}/**`, `apps/web/public/i18n/engine/**` |
+| F3 web-domain | `apps/web/src/app/{engine/import,engine/export,features/{views.ts,dashboard,students,groups,attendance,payments}}/**`, `apps/web/public/i18n/{import,attendance,payments,dashboard,students,groups}/**` |
+| Q1 qa | `e2e/**`, `playwright.config.ts`, `packages/shared/test/**`, `scripts/fixtures/**` |

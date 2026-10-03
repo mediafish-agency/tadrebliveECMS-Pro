@@ -1,0 +1,26 @@
+import { Module } from '@nestjs/common';
+import { TenancyModule } from './core/tenancy/tenancy.module.js';
+import { AuthModule } from './auth/auth.module.js';
+import { PlatformModule } from './platform/platform.module.js';
+import { HealthModule } from './health/health.module.js';
+import { RegistryModule } from './registry/registry.module.js';
+import { ImportExportModule } from './import-export/import-export.module.js';
+import { SettingsModule } from './modules/settings/settings.module.js';
+import { UsersModule } from './modules/users/users.module.js';
+import { GroupsModule } from './modules/groups/groups.module.js';
+import { AttendanceModule } from './modules/attendance/attendance.module.js';
+import { BillingModule } from './modules/billing/billing.module.js';
+import { DashboardModule } from './modules/dashboard/dashboard.module.js';
+
+/**
+ * Root module. Routes are declared with FULL paths on each controller ('api/...', 'internal/...'):
+ * there is no global prefix because Caddy's on-demand TLS calls GET /internal/tls-ask on 127.0.0.1.
+ */
+@Module({
+  imports: [
+    TenancyModule, AuthModule, PlatformModule, HealthModule,
+    RegistryModule, ImportExportModule, SettingsModule, UsersModule,
+    GroupsModule, AttendanceModule, BillingModule, DashboardModule,
+  ],
+})
+export class AppModule {}

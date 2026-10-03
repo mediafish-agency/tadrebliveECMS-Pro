@@ -1,0 +1,5 @@
+import { Module } from '@nestjs/common';
+
+/** OWNER: A2. Stub — replace with the real module (keep the class name). */
+@Module({})
+export class PlatformModule {}

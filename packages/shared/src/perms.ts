@@ -1,0 +1,72 @@
+import type { L } from './i18n.js';
+import { MODELS } from './registry/index.js';
+
+export const CRUD_ACTIONS = ['read', 'create', 'update', 'delete', 'import', 'export'] as const;
+export type CrudAction = (typeof CRUD_ACTIONS)[number];
+
+/** Permission strings: `${model}:${action}` plus the special ones below. `*` = everything. */
+export const SPECIAL_PERMS: Record<string, L> = {
+  'attendance:mark': { ar: 'تسجيل الحضور', en: 'Mark attendance' },
+  'payment:collect': { ar: 'تحصيل الفلوس', en: 'Collect payments' },
+  'payment:void': { ar: 'إلغاء إيصال', en: 'Void payments' },
+  'settings:center': { ar: 'إعدادات السنتر', en: 'Center settings' },
+  'users:manage': { ar: 'إدارة المستخدمين', en: 'Manage users' },
+  'report:finance': { ar: 'التقارير المالية', en: 'Finance reports' },
+};
+
+export const perm = (model: string, action: CrudAction | string): string => `${model}:${action}`;
+
+export function hasPerm(perms: readonly string[] | ReadonlySet<string>, p: string): boolean {
+  const has = (x: string) => (perms instanceof Set ? perms.has(x) : (perms as readonly string[]).includes(x));
+  return has('*') || has(p) || has(p.split(':')[0] + ':*');
+}
+
+/** All permission strings (for the role editor matrix). */
+export function allPermissions(): string[] {
+  const out: string[] = [];
+  for (const m of Object.keys(MODELS)) for (const a of CRUD_ACTIONS) out.push(perm(m, a));
+  return [...out, ...Object.keys(SPECIAL_PERMS)];
+}
+
+const readAll = (models: string[]) => models.map((m) => perm(m, 'read'));
+const BASE_READ = ['student', 'group', 'enrollment', 'session', 'attendance', 'teacher', 'subject', 'grade', 'room', 'payment-plan', 'saved-filter', 'import-template'];
+
+export interface RoleSeed {
+  key: string;
+  nameAr: string;
+  nameEn: string;
+  permissions: string[];
+}
+
+export const SEEDED_ROLES: RoleSeed[] = [
+  { key: 'owner', nameAr: 'مدير السنتر', nameEn: 'Owner', permissions: ['*'] },
+  {
+    key: 'admin', nameAr: 'مدير', nameEn: 'Administrator',
+    permissions: Object.keys(MODELS).flatMap((m) => CRUD_ACTIONS.map((a) => perm(m, a))).concat(['attendance:mark', 'payment:collect', 'payment:void', 'settings:center', 'users:manage', 'report:finance']),
+  },
+  {
+    key: 'secretary', nameAr: 'سكرتارية', nameEn: 'Secretary',
+    permissions: [
+      ...readAll([...BASE_READ, 'student-plan', 'installment', 'payment']),
+      ...['student', 'group', 'enrollment', 'session', 'saved-filter', 'import-template'].flatMap((m) => [perm(m, 'create'), perm(m, 'update')]),
+      'student:import', 'student:export', 'group:export', 'enrollment:import', 'attendance:export', 'saved-filter:delete',
+      'attendance:mark', 'attendance:update', 'payment:collect',
+    ],
+  },
+  {
+    key: 'accountant', nameAr: 'محاسب', nameEn: 'Accountant',
+    permissions: [
+      ...readAll([...BASE_READ, 'student-plan', 'installment', 'payment', 'audit-log']),
+      'payment:collect', 'payment:void', 'payment:export', 'installment:export', 'installment:update', 'student-plan:update',
+      'payment-plan:create', 'payment-plan:update', 'saved-filter:create', 'saved-filter:update', 'saved-filter:delete', 'report:finance',
+    ],
+  },
+  {
+    key: 'teacher', nameAr: 'مدرس', nameEn: 'Teacher',
+    permissions: [...readAll(['student', 'group', 'enrollment', 'session', 'attendance', 'saved-filter']), 'attendance:mark', 'attendance:update', 'session:update', 'saved-filter:create', 'saved-filter:delete'],
+  },
+  {
+    key: 'assistant', nameAr: 'مساعد', nameEn: 'Assistant',
+    permissions: [...readAll(['student', 'group', 'enrollment', 'session', 'attendance', 'saved-filter']), 'attendance:mark', 'saved-filter:create'],
+  },
+];

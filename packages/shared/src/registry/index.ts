@@ -1,0 +1,33 @@
+import type { ModelDef } from '../model.js';
+import { gradeModel, roomModel, subjectModel, teacherModel } from './master-data.js';
+import { studentModel } from './student.js';
+import { attendanceModel, enrollmentModel, groupModel, sessionModel } from './group.js';
+import { installmentModel, paymentModel, paymentPlanModel, studentPlanModel } from './billing.js';
+import { auditLogModel, importJobModel, importTemplateModel, roleModel, savedFilterModel, userModel } from './system.js';
+import { platformAdminModel, tenantDomainModel, tenantModel } from './platform.js';
+
+export * from './common.js';
+export * from './master-data.js';
+export * from './student.js';
+export * from './group.js';
+export * from './billing.js';
+export * from './system.js';
+export * from './platform.js';
+
+const byName = (list: ModelDef[]): Record<string, ModelDef> => Object.fromEntries(list.map((m) => [m.name, m]));
+
+/** Models served on center (tenant) hosts. */
+export const MODELS: Record<string, ModelDef> = byName([
+  studentModel, groupModel, enrollmentModel, sessionModel, attendanceModel,
+  paymentPlanModel, studentPlanModel, installmentModel, paymentModel,
+  teacherModel, subjectModel, gradeModel, roomModel,
+  userModel, roleModel, savedFilterModel, importTemplateModel, importJobModel, auditLogModel,
+]);
+
+/** Models served on the platform host (ecms.tadreb.live). */
+export const PLATFORM_MODELS: Record<string, ModelDef> = byName([tenantModel, tenantDomainModel, platformAdminModel]);
+
+export function getModelDef(name: string, scope: 'tenant' | 'platform' = 'tenant'): ModelDef | undefined {
+  const reg = scope === 'tenant' ? MODELS : PLATFORM_MODELS;
+  return Object.prototype.hasOwnProperty.call(reg, name) ? reg[name] : undefined;
+}

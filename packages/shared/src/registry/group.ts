@@ -1,0 +1,150 @@
+import type { ModelDef } from '../model.js';
+import { ACTIVE_FIELD, CREATED_AT, opt } from './common.js';
+
+export const groupModel: ModelDef = {
+  name: 'group', table: 'groups', scope: 'tenant', icon: 'groups',
+  label: { one: { ar: 'مجموعة', en: 'Group' }, many: { ar: 'المجموعات', en: 'Groups' } },
+  rec: 'name', order: 'id desc', archivable: true, searchText: true, importable: true, exportable: true,
+  upsertKeys: [['code'], ['name']],
+  recordRules: [{ role: 'teacher', domain: ['teacherId', '=', '$teacher_id'] }],
+  fields: {
+    code: { type: 'char', label: { ar: 'الكود', en: 'Code' }, readonly: true, search: true, sort: true, list: true, imp: true, exp: true },
+    name: { type: 'char', label: { ar: 'اسم المجموعة', en: 'Group name' }, required: true, search: true, sort: true, list: true, imp: true, exp: true, aliases: ['المجموعة', 'الاسم'] },
+    subjectId: { type: 'many2one', label: { ar: 'المادة', en: 'Subject' }, required: true, relation: { model: 'subject', display: 'nameAr', importKeys: ['code', 'nameAr', 'nameEn'] }, filter: true, groupBy: true, list: true, imp: true, exp: true },
+    teacherId: { type: 'many2one', label: { ar: 'المدرس', en: 'Teacher' }, required: true, relation: { model: 'teacher', display: 'nameAr', importKeys: ['code', 'nameAr', 'phone'] }, filter: true, groupBy: true, list: true, imp: true, exp: true },
+    gradeId: { type: 'many2one', label: { ar: 'الصف الدراسي', en: 'Grade' }, required: true, relation: { model: 'grade', display: 'nameAr', importKeys: ['nameAr', 'shortAr', 'nameEn'] }, filter: true, groupBy: true, list: true, imp: true, exp: true },
+    roomId: { type: 'many2one', label: { ar: 'القاعة', en: 'Room' }, relation: { model: 'room', display: 'name', importKeys: ['name'] }, filter: true, groupBy: true, list: 'optional', imp: true, exp: true },
+    capacity: { type: 'int', label: { ar: 'السعة', en: 'Capacity' }, required: true, default: 30, min: 1, list: 'optional', imp: true, exp: true },
+    enrolledCount: { type: 'int', label: { ar: 'المشتركين', en: 'Enrolled' }, sql: "(select count(*)::int from enrollments e where e.group_id = t.id and e.state = 'active')", sort: true, list: true },
+    seatsLeft: { type: 'int', label: { ar: 'الأماكن المتاحة', en: 'Seats left' }, sql: "(t.capacity - (select count(*)::int from enrollments e where e.group_id = t.id and e.state = 'active'))", filter: true, sort: true, list: 'optional' },
+    audience: {
+      type: 'selection', label: { ar: 'الفئة', en: 'Audience' }, filter: true, groupBy: true, imp: true, exp: true, default: 'mixed',
+      options: [opt('mixed', 'مختلط', 'Mixed'), opt('boys', 'بنين', 'Boys', undefined, ['ولاد']), opt('girls', 'بنات', 'Girls')],
+    },
+    schedule: { type: 'json', label: { ar: 'المواعيد', en: 'Schedule' }, widget: 'schedule' },
+    startDate: { type: 'date', label: { ar: 'تاريخ البداية', en: 'Start date' }, required: true, filter: true, sort: true, list: 'optional', imp: true, exp: true },
+    endDate: { type: 'date', label: { ar: 'تاريخ النهاية', en: 'End date' }, filter: true, sort: true, imp: true, exp: true },
+    defaultPlanId: { type: 'many2one', label: { ar: 'خطة الدفع', en: 'Payment plan' }, required: true, relation: { model: 'payment-plan', display: 'nameAr', importKeys: ['nameAr', 'nameEn'] }, filter: true, groupBy: true, list: 'optional', imp: true, exp: true, aliases: ['الخطة'] },
+    planAmount: { type: 'money', label: { ar: 'القيمة', en: 'Fee' }, sql: '(select p.amount from payment_plans p where p.id = t.default_plan_id)', sort: true, list: true },
+    state: {
+      type: 'selection', label: { ar: 'الحالة', en: 'State' }, required: true, default: 'active', filter: true, groupBy: true, list: true, imp: true, exp: true,
+      options: [opt('draft', 'تحت التجهيز', 'Draft', 'muted'), opt('active', 'شغالة', 'Running', 'ok'), opt('closed', 'خلصت', 'Closed', 'info')],
+    },
+    color: { type: 'char', label: { ar: 'اللون', en: 'Color' }, widget: 'color' },
+    notes: { type: 'text', label: { ar: 'ملاحظات', en: 'Notes' }, widget: 'textarea', imp: true, exp: true },
+    active: ACTIVE_FIELD,
+    createdAt: CREATED_AT,
+  },
+  filters: [
+    { key: 'running', group: 'state', label: { ar: 'شغالة', en: 'Running' }, domain: ['state', '=', 'active'] },
+    { key: 'has_seats', group: 'seats', label: { ar: 'فيها أماكن', en: 'Has seats' }, domain: ['seatsLeft', '>', 0] },
+    { key: 'mine', group: 'mine', label: { ar: 'مجموعاتي', en: 'My groups' }, domain: ['teacherId', '=', '$teacher_id'] },
+    { key: 'archived', group: 'archive', label: { ar: 'المؤرشف', en: 'Archived' }, domain: ['active', '=', false] },
+  ],
+  defaultFilters: ['running'],
+  form: [
+    { label: { ar: 'بيانات المجموعة', en: 'Group' }, fields: ['name', 'code', 'subjectId', 'teacherId', 'gradeId', 'roomId', 'capacity', 'audience', 'state'] },
+    { label: { ar: 'المواعيد', en: 'Schedule' }, fields: ['schedule', 'startDate', 'endDate'] },
+    { label: { ar: 'الحسابات', en: 'Billing' }, fields: ['defaultPlanId'] },
+    { label: { ar: 'أخرى', en: 'Other' }, fields: ['color', 'notes'] },
+  ],
+};
+
+export const ENROLLMENT_STATES = [
+  opt('active', 'مشترك', 'Active', 'ok'),
+  opt('waitlist', 'قائمة انتظار', 'Waitlist', 'warn'),
+  opt('suspended', 'موقوف', 'Suspended', 'warn'),
+  opt('withdrawn', 'انسحب', 'Withdrawn', 'muted'),
+  opt('completed', 'خلص', 'Completed', 'info'),
+];
+
+export const enrollmentModel: ModelDef = {
+  name: 'enrollment', table: 'enrollments', scope: 'tenant', icon: 'how_to_reg',
+  label: { one: { ar: 'اشتراك', en: 'Enrollment' }, many: { ar: 'الاشتراكات', en: 'Enrollments' } },
+  rec: 'id', order: 'id desc', importable: true, exportable: true,
+  upsertKeys: [['studentId', 'groupId']],
+  recordRules: [{ role: 'teacher', domain: ['teacherId', '=', '$teacher_id'] }],
+  fields: {
+    studentId: { type: 'many2one', label: { ar: 'الطالب', en: 'Student' }, required: true, relation: { model: 'student', display: 'nameAr', importKeys: ['code', 'nationalId', 'phone', 'nameAr'] }, filter: true, search: true, list: true, imp: true, exp: true, aliases: ['الطالب', 'اسم الطالب', 'كود الطالب'] },
+    groupId: { type: 'many2one', label: { ar: 'المجموعة', en: 'Group' }, required: true, relation: { model: 'group', display: 'name', importKeys: ['code', 'name'] }, filter: true, groupBy: true, search: true, list: true, imp: true, exp: true },
+    teacherId: { type: 'many2one', label: { ar: 'المدرس', en: 'Teacher' }, sql: '(select g.teacher_id from groups g where g.id = t.group_id)', relation: { model: 'teacher', display: 'nameAr', importKeys: [] }, filter: true, groupBy: true, list: 'optional', exp: true },
+    state: { type: 'selection', label: { ar: 'الحالة', en: 'State' }, options: ENROLLMENT_STATES, required: true, default: 'active', filter: true, groupBy: true, list: true, imp: true, exp: true },
+    startDate: { type: 'date', label: { ar: 'من', en: 'From' }, required: true, filter: true, sort: true, list: true, imp: true, exp: true },
+    endDate: { type: 'date', label: { ar: 'إلى', en: 'To' }, filter: true, sort: true, list: 'optional', imp: true, exp: true },
+    withdrawReason: { type: 'char', label: { ar: 'سبب الانسحاب', en: 'Withdraw reason' }, exp: true },
+    notes: { type: 'text', label: { ar: 'ملاحظات', en: 'Notes' }, widget: 'textarea', imp: true, exp: true },
+    createdAt: CREATED_AT,
+  },
+  filters: [
+    { key: 'active', group: 'state', label: { ar: 'مشترك', en: 'Active' }, domain: ['state', '=', 'active'] },
+    { key: 'waitlist', group: 'state', label: { ar: 'قائمة انتظار', en: 'Waitlist' }, domain: ['state', '=', 'waitlist'] },
+  ],
+  defaultFilters: ['active'],
+};
+
+export const ATTENDANCE_STATUS = [
+  opt('present', 'حاضر', 'Present', 'ok', ['ح', 'حضر', 'p']),
+  opt('absent', 'غايب', 'Absent', 'bad', ['غائب', 'غ', 'a']),
+  opt('late', 'متأخر', 'Late', 'warn', ['متاخر', 'l']),
+  opt('excused', 'بعذر', 'Excused', 'info', ['معتذر', 'e']),
+];
+
+export const sessionModel: ModelDef = {
+  name: 'session', table: 'classSessions', scope: 'tenant', icon: 'event',
+  label: { one: { ar: 'حصة', en: 'Session' }, many: { ar: 'الحصص', en: 'Sessions' } },
+  rec: 'date', order: 'date desc, startTime desc', exportable: true,
+  recordRules: [{ role: 'teacher', domain: ['teacherId', '=', '$teacher_id'] }],
+  fields: {
+    groupId: { type: 'many2one', label: { ar: 'المجموعة', en: 'Group' }, required: true, relation: { model: 'group', display: 'name', importKeys: ['code', 'name'] }, filter: true, groupBy: true, search: true, list: true, exp: true },
+    date: { type: 'date', label: { ar: 'التاريخ', en: 'Date' }, required: true, filter: true, sort: true, groupBy: ['day', 'week', 'month'], list: true, exp: true },
+    startTime: { type: 'time', label: { ar: 'من', en: 'From' }, required: true, sort: true, list: true, exp: true },
+    endTime: { type: 'time', label: { ar: 'إلى', en: 'To' }, required: true, list: true, exp: true },
+    startsAt: { type: 'datetime', label: { ar: 'يبدأ', en: 'Starts at' }, readonly: true, sort: true },
+    teacherId: { type: 'many2one', label: { ar: 'المدرس', en: 'Teacher' }, relation: { model: 'teacher', display: 'nameAr', importKeys: ['code', 'nameAr'] }, filter: true, groupBy: true, list: 'optional', exp: true },
+    roomId: { type: 'many2one', label: { ar: 'القاعة', en: 'Room' }, relation: { model: 'room', display: 'name', importKeys: ['name'] }, filter: true, groupBy: true, list: 'optional', exp: true },
+    kind: {
+      type: 'selection', label: { ar: 'النوع', en: 'Kind' }, default: 'regular', filter: true, groupBy: true, list: 'optional', exp: true,
+      options: [opt('regular', 'عادية', 'Regular'), opt('makeup', 'تعويضية', 'Make-up', 'info'), opt('exam', 'امتحان', 'Exam', 'warn'), opt('review', 'مراجعة', 'Review')],
+    },
+    state: {
+      type: 'selection', label: { ar: 'الحالة', en: 'State' }, default: 'scheduled', filter: true, groupBy: true, list: true, exp: true,
+      options: [opt('scheduled', 'مجدولة', 'Scheduled', 'muted'), opt('done', 'اتسجل الحضور', 'Done', 'ok'), opt('cancelled', 'اتلغت', 'Cancelled', 'bad')],
+    },
+    topic: { type: 'char', label: { ar: 'الموضوع', en: 'Topic' }, search: true, exp: true },
+    presentCount: { type: 'int', label: { ar: 'حضور', en: 'Present' }, sql: "(select count(*)::int from attendance a where a.session_id = t.id and a.status in ('present','late'))", list: true },
+    absentCount: { type: 'int', label: { ar: 'غياب', en: 'Absent' }, sql: "(select count(*)::int from attendance a where a.session_id = t.id and a.status = 'absent')", list: true },
+    notes: { type: 'text', label: { ar: 'ملاحظات', en: 'Notes' }, widget: 'textarea' },
+  },
+  filters: [
+    { key: 'today', group: 'date', label: { ar: 'النهارده', en: 'Today' }, domain: ['date', '=', '$today'] },
+    { key: 'this_week', group: 'date', label: { ar: 'الأسبوع ده', en: 'This week' }, domain: ['date', 'range', 'this_week'] },
+    { key: 'this_month', group: 'date', label: { ar: 'الشهر ده', en: 'This month' }, domain: ['date', 'range', 'this_month'] },
+    { key: 'pending', group: 'state', label: { ar: 'لسه ما اتسجلش حضور', en: 'Attendance pending' }, domain: ['state', '=', 'scheduled'] },
+  ],
+};
+
+export const attendanceModel: ModelDef = {
+  name: 'attendance', table: 'attendance', scope: 'tenant', icon: 'fact_check',
+  label: { one: { ar: 'حضور', en: 'Attendance' }, many: { ar: 'سجل الحضور', en: 'Attendance' } },
+  rec: 'id', order: 'sessionDate desc, id desc', exportable: true,
+  crud: { create: false, delete: false },
+  recordRules: [{ role: 'teacher', domain: ['teacherId', '=', '$teacher_id'] }],
+  fields: {
+    sessionDate: { type: 'date', label: { ar: 'التاريخ', en: 'Date' }, readonly: true, filter: true, sort: true, groupBy: ['day', 'week', 'month'], list: true, exp: true },
+    groupId: { type: 'many2one', label: { ar: 'المجموعة', en: 'Group' }, readonly: true, relation: { model: 'group', display: 'name', importKeys: ['code', 'name'] }, filter: true, groupBy: true, search: true, list: true, exp: true },
+    studentId: { type: 'many2one', label: { ar: 'الطالب', en: 'Student' }, readonly: true, relation: { model: 'student', display: 'nameAr', importKeys: ['code', 'nameAr'] }, filter: true, groupBy: true, search: true, list: true, exp: true },
+    sessionId: { type: 'many2one', label: { ar: 'الحصة', en: 'Session' }, readonly: true, relation: { model: 'session', display: 'date', importKeys: [] }, filter: true },
+    teacherId: { type: 'many2one', label: { ar: 'المدرس', en: 'Teacher' }, sql: '(select g.teacher_id from groups g where g.id = t.group_id)', relation: { model: 'teacher', display: 'nameAr', importKeys: [] }, filter: true, groupBy: true, list: 'optional', exp: true },
+    status: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, options: ATTENDANCE_STATUS, required: true, filter: true, groupBy: true, list: true, exp: true },
+    checkInAt: { type: 'datetime', label: { ar: 'وقت الحضور', en: 'Check-in' }, readonly: true, list: 'optional', exp: true },
+    markedBy: { type: 'many2one', label: { ar: 'سجّل بواسطة', en: 'Marked by' }, readonly: true, relation: { model: 'user', display: 'name', importKeys: [] }, filter: true, groupBy: true, exp: true },
+    note: { type: 'char', label: { ar: 'ملاحظة', en: 'Note' }, list: 'optional', exp: true },
+  },
+  filters: [
+    { key: 'today', group: 'date', label: { ar: 'النهارده', en: 'Today' }, domain: ['sessionDate', '=', '$today'] },
+    { key: 'this_week', group: 'date', label: { ar: 'الأسبوع ده', en: 'This week' }, domain: ['sessionDate', 'range', 'this_week'] },
+    { key: 'this_month', group: 'date', label: { ar: 'الشهر ده', en: 'This month' }, domain: ['sessionDate', 'range', 'this_month'] },
+    { key: 'absent', group: 'status', label: { ar: 'غياب', en: 'Absent' }, domain: ['status', '=', 'absent'] },
+    { key: 'late', group: 'status', label: { ar: 'تأخير', en: 'Late' }, domain: ['status', '=', 'late'] },
+  ],
+};

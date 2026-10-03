@@ -1,0 +1,26 @@
+/** data-testid values shared by the Angular app and Playwright e2e tests. */
+export const TID = {
+  login: { form: 'login-form', login: 'login-input', password: 'password-input', submit: 'login-submit', error: 'login-error' },
+  shell: { sidebar: 'shell-sidebar', langToggle: 'lang-toggle', userMenu: 'user-menu', logout: 'logout', nav: (key: string) => `nav-${key}` },
+  cp: {
+    search: 'cp-search', suggestion: (i: number) => `cp-suggestion-${i}`, facet: (i: number) => `cp-facet-${i}`, facetRemove: (i: number) => `cp-facet-remove-${i}`,
+    toggle: 'cp-toggle', filter: (key: string) => `cp-filter-${key}`, groupBy: (field: string) => `cp-groupby-${field}`,
+    saveFavorite: 'cp-save-favorite', favoriteName: 'cp-favorite-name', favoriteSubmit: 'cp-favorite-submit', favorite: (name: string) => `cp-favorite-${name}`,
+    pager: 'cp-pager', next: 'cp-next', prev: 'cp-prev', new: 'cp-new', actions: 'cp-actions', import: 'cp-import', export: 'cp-export',
+  },
+  list: { table: 'list-table', row: (i: number) => `list-row-${i}`, group: (i: number) => `list-group-${i}`, selectAll: 'list-select-all', bulk: 'list-bulk', empty: 'list-empty', total: 'list-total' },
+  form: { root: 'form-root', field: (name: string) => `field-${name}`, save: 'form-save', discard: 'form-discard', delete: 'form-delete', tab: (key: string) => `form-tab-${key}` },
+  m2o: { option: (i: number) => `m2o-option-${i}` },
+  import: {
+    file: 'import-file', upload: 'import-upload', mappingRow: (i: number) => `import-map-${i}`, mappingSelect: (i: number) => `import-map-select-${i}`,
+    validate: 'import-validate', validCount: 'import-valid-count', invalidCount: 'import-invalid-count', commit: 'import-commit', done: 'import-done',
+    saveTemplate: 'import-save-template', templateName: 'import-template-name', createdCount: 'import-created-count',
+  },
+  export: { dialog: 'export-dialog', submit: 'export-submit' },
+  group: { enroll: 'group-enroll', enrollSubmit: 'group-enroll-submit', generateSessions: 'group-generate-sessions' },
+  attendance: { card: (i: number) => `att-card-${i}`, allPresent: 'att-all-present', restAbsent: 'att-rest-absent', row: (studentId: number) => `att-row-${studentId}`, mark: (studentId: number, status: string) => `att-${studentId}-${status}`, saved: 'att-saved', scan: 'att-scan' },
+  payment: { collect: 'pay-collect', amount: 'pay-amount', method: 'pay-method', submit: 'pay-submit', receipt: 'pay-receipt', receiptNo: 'receipt-no' },
+  platform: { newCenter: 'platform-new-center', slug: 'tenant-slug', nameAr: 'tenant-name-ar', ownerName: 'tenant-owner-name', ownerPhone: 'tenant-owner-phone', create: 'tenant-create', status: 'tenant-status', password: 'tenant-password', open: 'tenant-open' },
+  settings: { save: 'settings-save', lang: 'settings-lang' },
+  dashboard: { kpi: (key: string) => `kpi-${key}` },
+} as const;

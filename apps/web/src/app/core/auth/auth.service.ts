@@ -1,0 +1,77 @@
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Router } from '@angular/router';
+import { Observable, finalize, firstValueFrom, map, shareReplay } from 'rxjs';
+import { API, hasPerm, type AuthResponse, type LoginRequest, type SessionUser } from '@ecms/shared';
+
+/**
+ * OWNER: F1. Access token lives only in memory; the refresh token is an httpOnly host-only cookie
+ * (so every center is isolated automatically). Public API below is a contract used by all features.
+ */
+@Injectable({ providedIn: 'root' })
+export class AuthService {
+  private http = inject(HttpClient);
+  private router = inject(Router);
+  readonly accessToken = signal<string | null>(null);
+  readonly user = signal<SessionUser | null>(null);
+  readonly isLoggedIn = computed(() => !!this.user());
+  private inflight: Observable<string> | null = null;
+
+  /** true if the current user has the permission (owner / '*' => always). */
+  can(permission: string): boolean {
+    const u = this.user();
+    return !!u && (u.isOwner || hasPerm(u.perms, permission));
+  }
+
+  async login(body: LoginRequest): Promise<SessionUser> {
+    const r = await firstValueFrom(this.http.post<AuthResponse>(API.auth.login, body, { headers: { 'X-ECMS': '1' } }));
+    this.accept(r);
+    return r.user;
+  }
+
+  /** Try a silent refresh at startup. Resolves to false when there is no valid session. */
+  async tryRestore(): Promise<boolean> {
+    try {
+      await firstValueFrom(this.refreshOnce());
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Single-flight refresh; emits the new access token. */
+  refreshOnce(): Observable<string> {
+    this.inflight ??= this.http.post<AuthResponse>(API.auth.refresh, {}, { headers: { 'X-ECMS': '1' } }).pipe(
+      map((r) => (this.accept(r), r.accessToken)),
+      finalize(() => (this.inflight = null)),
+      shareReplay(1),
+    );
+    return this.inflight;
+  }
+
+  async logout(): Promise<void> {
+    try { await firstValueFrom(this.http.post(API.auth.logout, {}, { headers: { 'X-ECMS': '1' } })); } catch { /* ignore */ }
+    this.clear();
+    await this.router.navigateByUrl('/login');
+  }
+
+  /** Session expired: clear and go to login keeping the return url. */
+  expire(): void {
+    this.clear();
+    void this.router.navigate(['/login'], { queryParams: { returnUrl: this.router.url } });
+  }
+
+  patchUser(patch: Partial<SessionUser>) {
+    const u = this.user();
+    if (u) this.user.set({ ...u, ...patch });
+  }
+
+  private accept(r: AuthResponse) {
+    this.accessToken.set(r.accessToken);
+    this.user.set(r.user);
+  }
+  private clear() {
+    this.accessToken.set(null);
+    this.user.set(null);
+  }
+}

@@ -1,0 +1,30 @@
+import type { Routes } from '@angular/router';
+import { authGuard, guestGuard } from './core/auth/auth.guard';
+
+/**
+ * One build serves every host. Platform-only and center-only screens guard themselves via AppContext.
+ * Route owners: F1 = shell/login/settings/platform, F2 = engine (/m/:model...), F3 = import/attendance/payments/dashboard.
+ */
+export const routes: Routes = [
+  { path: 'login', canActivate: [guestGuard], loadComponent: () => import('./features/auth/login.page').then((m) => m.LoginPage) },
+  { path: 'print/receipt/:id', canActivate: [authGuard], loadComponent: () => import('./features/payments/receipt.page').then((m) => m.ReceiptPage) },
+  {
+    path: '',
+    canActivate: [authGuard],
+    loadComponent: () => import('./core/layout/shell').then((m) => m.Shell),
+    children: [
+      { path: '', pathMatch: 'full', loadComponent: () => import('./features/dashboard/home.page').then((m) => m.HomePage) },
+      { path: 'm/:model/import', loadComponent: () => import('./engine/import/import-wizard.page').then((m) => m.ImportWizardPage) },
+      { path: 'm/:model/:id', loadComponent: () => import('./engine/model-host').then((m) => m.ModelFormHost) },
+      { path: 'm/:model', loadComponent: () => import('./engine/model-host').then((m) => m.ModelListHost) },
+      { path: 'attendance', loadComponent: () => import('./features/attendance/attendance-day.page').then((m) => m.AttendanceDayPage) },
+      { path: 'attendance/:sessionId', loadComponent: () => import('./features/attendance/attendance-sheet.page').then((m) => m.AttendanceSheetPage) },
+      { path: 'settings/me', loadComponent: () => import('./features/settings/my-settings.page').then((m) => m.MySettingsPage) },
+      { path: 'settings/center', redirectTo: 'settings/center/identity' },
+      { path: 'settings/center/:section', loadComponent: () => import('./features/settings/center-settings.page').then((m) => m.CenterSettingsPage) },
+      { path: 'centers/new', loadComponent: () => import('./features/platform-admin/create-center.page').then((m) => m.CreateCenterPage) },
+      { path: 'centers/:id', loadComponent: () => import('./features/platform-admin/center-detail.page').then((m) => m.CenterDetailPage) },
+    ],
+  },
+  { path: '**', redirectTo: '' },
+];

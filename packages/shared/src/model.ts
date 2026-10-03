@@ -1,0 +1,149 @@
+import type { L } from './i18n.js';
+import type { Domain } from './query/domain.js';
+
+/**
+ * Field types understood by the generic engine (API query compiler, import coercion,
+ * Angular list cells and form widgets).
+ */
+export type FieldType =
+  | 'char' | 'text' | 'int' | 'money' | 'decimal' | 'bool'
+  | 'date' | 'datetime' | 'time'
+  | 'selection' | 'many2one' | 'tags'
+  | 'phone' | 'nid' | 'email' | 'json';
+
+export type DateInterval = 'day' | 'week' | 'month' | 'year';
+export type BadgeColor = 'ok' | 'warn' | 'bad' | 'info' | 'muted';
+
+export interface SelectionOption {
+  value: string;
+  label: L;
+  color?: BadgeColor;
+  /** Extra spellings accepted by import (Arabic/English synonyms). */
+  aliases?: string[];
+}
+
+export interface RelationDef {
+  /** Target model name (registry key). */
+  model: string;
+  /** Field of the target model used as display name. */
+  display: string;
+  /** Target fields that import may match a cell value against (in order). */
+  importKeys: string[];
+  /** Optional domain restricting selectable records (many2one autocomplete). */
+  domain?: Domain;
+}
+
+export interface FieldDef {
+  type: FieldType;
+  label: L;
+  required?: boolean;
+  /** Not writable through the generic API (system/computed). */
+  readonly?: boolean;
+  default?: unknown;
+  /**
+   * Computed field: trusted SQL expression. The model's base table is ALWAYS aliased as `t`
+   * in engine queries, e.g. `(select count(*) from enrollments e where e.group_id = t.id)`.
+   * Computed fields are readonly; they may be filterable/sortable/groupable.
+   */
+  sql?: string;
+  /** Offered as a "Search <label> for: X" suggestion in the control panel (ilike leaf). */
+  search?: boolean;
+  /** Usable in domain leaves (allowed ops: OPS_BY_TYPE[type]). */
+  filter?: boolean;
+  /** Allowed in group-by. Date/datetime fields may list allowed intervals. */
+  groupBy?: boolean | DateInterval[];
+  sort?: boolean;
+  /** true = visible list column by default; 'optional' = available in the column chooser. */
+  list?: boolean | 'optional';
+  /** Aggregate shown in grouped rows / footers. */
+  agg?: 'sum' | 'avg';
+  /** Importable / exportable. */
+  imp?: boolean;
+  exp?: boolean;
+  /** Import header synonyms (any language). */
+  aliases?: string[];
+  options?: SelectionOption[];
+  relation?: RelationDef;
+  validator?: 'egMobile' | 'egPhone' | 'egNid' | 'email';
+  min?: number;
+  max?: number;
+  maxLen?: number;
+  /** Import-only pseudo-field handled by a model import hook (no DB column). */
+  virtual?: 'import';
+  /** UI hint for the form widget: 'textarea' | 'color' | 'schedule' | 'password' | ... */
+  widget?: string;
+}
+
+export interface FilterDef {
+  key: string;
+  label: L;
+  /** Filters in the same group are OR-ed; different groups are AND-ed (Odoo semantics). */
+  group: string;
+  domain: Domain;
+}
+
+export interface FormSection {
+  label?: L;
+  fields: string[];
+}
+
+export interface ModelDef {
+  /** Registry key, used in URLs (/api/m/:model) and permissions (`${name}:read`). kebab-case. */
+  name: string;
+  /** Export name of the Drizzle table in tenant.schema.ts / platform.schema.ts. */
+  table: string;
+  scope: 'tenant' | 'platform';
+  label: { one: L; many: L };
+  /** Display-name field (many2one display, breadcrumbs). */
+  rec: string;
+  /** Default order, e.g. 'id desc' or 'nameAr asc'. */
+  order: string;
+  icon?: string;
+  /** Table has an Odoo-style `active` boolean (archive instead of delete). */
+  archivable?: boolean;
+  /** Table has a generated, Arabic-normalized `search_text` column (trigram indexed). */
+  searchText?: boolean;
+  fields: Record<string, FieldDef>;
+  filters?: FilterDef[];
+  /** Filter keys applied when a list opens without URL state / default favorite. */
+  defaultFilters?: string[];
+  /** Candidate unique keys for import create-or-update. */
+  upsertKeys?: string[][];
+  importable?: boolean;
+  exportable?: boolean;
+  /** Generic CRUD switches (default: all true). false => only custom endpoints may write. */
+  crud?: { create?: boolean; update?: boolean; delete?: boolean };
+  /** Domain ANDed into every query for every user (e.g. own-or-shared favorites). */
+  baseDomain?: Domain;
+  /** Domain ANDed into every query when the user has `role` (and is not owner). */
+  recordRules?: { role: string; domain: Domain }[];
+  /** Generic form layout; custom forms may override in the web view-registry. */
+  form?: FormSection[];
+}
+
+/** many2one value as returned by the API in records. Writes send the plain id. */
+export interface M2O {
+  id: number;
+  display: string;
+}
+
+export type RecordData = Record<string, unknown> & { id: number };
+
+export function fieldEntries(m: ModelDef): [string, FieldDef][] {
+  return Object.entries(m.fields);
+}
+export function listFields(m: ModelDef): string[] {
+  return fieldEntries(m).filter(([, f]) => f.list === true).map(([k]) => k);
+}
+export function importFields(m: ModelDef): string[] {
+  return fieldEntries(m).filter(([, f]) => f.imp).map(([k]) => k);
+}
+export function exportFields(m: ModelDef): string[] {
+  return fieldEntries(m).filter(([, f]) => f.exp).map(([k]) => k);
+}
+export function searchFields(m: ModelDef): string[] {
+  return fieldEntries(m).filter(([, f]) => f.search).map(([k]) => k);
+}
+export function isWritable(f: FieldDef): boolean {
+  return !f.readonly && !f.sql && !f.virtual;
+}

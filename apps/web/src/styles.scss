@@ -1,0 +1,30 @@
+/* OWNER: F1 (theme). Global styles: Material M3 theme, Arabic font, logical-property utilities. */
+@use '@angular/material' as mat;
+@use '@fontsource-variable/cairo';
+@use 'material-symbols/rounded';
+
+html {
+  color-scheme: light;
+  @include mat.theme((
+    color: (primary: mat.$azure-palette, tertiary: mat.$orange-palette),
+    typography: ('Cairo Variable', sans-serif),
+    density: 0,
+  ));
+}
+html.dark { color-scheme: dark; }
+html.compact { @include mat.theme((density: -2)); }
+
+html, body { height: 100%; }
+body {
+  margin: 0;
+  font-family: 'Cairo Variable', system-ui, sans-serif;
+  line-height: 1.6;
+  font-size: 14px;
+  background: var(--mat-sys-surface-container-low);
+  color: var(--mat-sys-on-surface);
+}
+.material-symbols-rounded { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+[dir='rtl'] .rtl-flip { transform: scaleX(-1); }
+.ltr { direction: ltr; unicode-bidi: isolate; }
+.num { font-variant-numeric: tabular-nums; }
+.spacer { flex: 1 1 auto; }

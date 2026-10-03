@@ -1,0 +1,33 @@
+{
+  "name": "ecms-pro",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": ["packages/*", "apps/*"],
+  "engines": { "node": ">=22.22.3 <23" },
+  "scripts": {
+    "build:shared": "npm run build -w @ecms/shared",
+    "build:api": "npm run build -w @ecms/api",
+    "build:web": "npm run build -w @ecms/web",
+    "build": "npm run build:shared && npm run build:api && npm run build:web",
+    "typecheck": "npm run build:shared && tsc -p apps/api/tsconfig.json --noEmit",
+    "test": "vitest run",
+    "dev": "concurrently -k -n shared,api,web \"npm run watch -w @ecms/shared\" \"npm run dev -w @ecms/api\" \"npm run start -w @ecms/web\"",
+    "db:up": "docker compose up -d db",
+    "db:generate": "npm run db:generate -w @ecms/api",
+    "migrate": "npm run migrate -w @ecms/api",
+    "provision": "npm run provision -w @ecms/api",
+    "e2e": "playwright test",
+    "e2e:smoke": "playwright test --grep @smoke",
+    "release": "bash scripts/release.sh",
+    "deploy": "bash scripts/deploy.sh"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22.19.0",
+    "concurrently": "10.0.5",
+    "exceljs": "4.4.0",
+    "typescript": "6.0.3",
+    "vitest": "5.0.3"
+  }
+}
