@@ -100,7 +100,20 @@
       "primary": "Center link",
       "primaryHint": "Always available and cannot be changed",
       "custom": "Custom domain",
-      "customHint": "Want the center on your own domain? Add it here."
+      "customHint": "Want the center on your own domain? Add it here, then create the DNS records we show you.",
+      "verify": {
+        "title": "Verify",
+        "validUntil": "This code is valid until",
+        "step1": "Add this TXT record in your DNS panel. It proves the domain is yours.",
+        "step2": "Point the domain at your center link with a CNAME record",
+        "orA": "For a root domain (like example.com, with nothing before it), add an A record with this address instead of the CNAME:",
+        "step3": "Wait a little (up to an hour), then press “Verify”",
+        "name": "Name (host)",
+        "value": "Value",
+        "target": "Points to",
+        "panelHint": "If your DNS panel adds your domain automatically, enter only the part before it.",
+        "expiryHint": "If the code expires before you verify, add the domain again to get a new one."
+      }
     },
     "users": {
       "add": "New user",
