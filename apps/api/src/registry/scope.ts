@@ -1,0 +1,65 @@
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import type { Lang } from '@ecms/shared';
+import { apiError } from '../core/http/errors.js';
+import {
+  assertCan, ctx, currentUser, pdb, runInTx, tdb, type AuthUser,
+} from '../core/tenancy/tenant-context.js';
+import type { TenantConn } from '../db/types.js';
+import { bindingFor, type ModelBinding } from './model-registry.js';
+import type { QueryEnv } from './query/tokens.js';
+
+/**
+ * Connection used by the engine. Tenant and platform handles share the same query-builder API
+ * (select/insert/update/delete/execute/transaction); only the relational `db.query` typing differs,
+ * which the engine does not use.
+ */
+export type EngineConn = TenantConn;
+
+export type EngineAction = 'read' | 'create' | 'update' | 'delete' | 'export';
+
+export interface EngineScope {
+  kind: 'tenant' | 'platform';
+  binding: ModelBinding;
+  conn: EngineConn;
+  user: AuthUser;
+  env: QueryEnv;
+  lang: Lang;
+}
+
+const CRUD_DISABLED = { ar: 'العملية دي مش متاحة هنا', en: 'This operation is not available for this model' };
+
+/**
+ * Resolve model + connection + permission for the current request.
+ * Tenant hosts: `assertCan('<model>:<action>')`. Platform host: a platform admin must be signed in.
+ * Honors `meta.crud` switches (403 crud_disabled) and `exportable` for exports.
+ */
+export function openScope(model: string, action: EngineAction): EngineScope {
+  const c = ctx();
+  if (c.kind !== 'tenant' && c.kind !== 'platform') throw new NotFoundException({ code: 'model_not_found', details: { model } });
+  const binding = bindingFor(model);
+  const user = currentUser();
+  if (c.kind === 'tenant') {
+    assertCan(`${model}:${action}`);
+  } else if (user.kind !== 'platform') {
+    throw new ForbiddenException({ code: 'forbidden', details: { model } });
+  }
+  if ((action === 'create' || action === 'update' || action === 'delete') && binding.meta.crud?.[action] === false) {
+    throw apiError(403, 'crud_disabled', CRUD_DISABLED, { model, action });
+  }
+  if (action === 'export' && !binding.meta.exportable) throw apiError(403, 'crud_disabled', CRUD_DISABLED, { model, action });
+  const conn = c.kind === 'platform' ? (pdb() as unknown as EngineConn) : tdb();
+  return {
+    kind: c.kind,
+    binding,
+    conn,
+    user,
+    env: { now: new Date(), uid: user.id, teacherId: user.teacherId },
+    lang: c.lang,
+  };
+}
+
+/** Run `fn` in a write transaction of the scope's database; the callback gets a scope bound to the tx. */
+export async function inWriteTx<T>(s: EngineScope, fn: (w: EngineScope) => Promise<T>): Promise<T> {
+  if (s.kind === 'tenant') return runInTx((tx) => fn({ ...s, conn: tx }));
+  return s.conn.transaction((tx) => fn({ ...s, conn: tx as unknown as EngineConn }));
+}
