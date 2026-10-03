@@ -1,0 +1,29 @@
+[Unit]
+Description=ECMS Pro nightly database backups (pg_dump)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ecms
+Group=ecms
+EnvironmentFile=/etc/ecms/api.env
+Environment=HOME=/srv/ecms PGPASSFILE=/srv/ecms/.pgpass
+ExecStart=/usr/local/bin/ecms-backup.sh
+Nice=19
+IOSchedulingClass=idle
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/backups/ecms
+
+[Unit]
+Description=Run ECMS Pro backups daily at 00:30 UTC
+
+[Timer]
+OnCalendar=*-*-* 00:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

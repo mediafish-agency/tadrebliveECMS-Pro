@@ -1,0 +1,24 @@
+[Unit]
+Description=ECMS API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ecms
+Group=ecms
+WorkingDirectory=/srv/ecms/current/api
+EnvironmentFile=/etc/ecms/api.env
+ExecStart=/usr/bin/node --max-old-space-size=384 --enable-source-maps dist/main.js
+Restart=always
+RestartSec=3
+MemoryHigh=500M
+MemoryMax=650M
+LimitNOFILE=65536
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/ecms
+
+[Install]
+WantedBy=multi-user.target

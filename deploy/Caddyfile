@@ -1,0 +1,54 @@
+{
+	email admin@tadreb.live
+	on_demand_tls {
+		ask http://127.0.0.1:3000/internal/tls-ask
+	}
+}
+
+(ecms) {
+	encode zstd gzip
+
+	handle /api/* {
+		request_body {
+			max_size 12MB
+		}
+		reverse_proxy 127.0.0.1:3000
+	}
+
+	handle {
+		root * /srv/ecms/current/web
+		@hashed path_regexp hashed `-[0-9A-Z]{8}\.(js|css|woff2?)$`
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		@other not path_regexp `-[0-9A-Z]{8}\.(js|css|woff2?)$`
+		header @other Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+		-Server
+	}
+
+	log {
+		output file /var/log/caddy/ecms.log {
+			roll_size 20MiB
+			roll_keep 5
+		}
+	}
+}
+
+ecms.tadreb.live {
+	import ecms
+}
+
+https:// {
+	tls {
+		on_demand
+	}
+	import ecms
+}
