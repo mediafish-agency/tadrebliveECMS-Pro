@@ -6,7 +6,7 @@ Cereditional.txt
 *.pem
 
 # deps & builds
-node_modules/
+node_modules
 dist/
 .angular/
 .deploy/

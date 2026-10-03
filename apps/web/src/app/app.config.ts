@@ -11,6 +11,8 @@ import { TranslocoHttpLoader } from './core/i18n/transloco-loader';
 import { AppContext } from './core/context/app-context';
 import { AuthService } from './core/auth/auth.service';
 import { I18nService } from './core/i18n/i18n.service';
+import { ThemeService } from './core/theme/theme.service';
+import { UserPrefs } from './core/prefs/user-prefs.service';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -38,10 +40,13 @@ export const appConfig: ApplicationConfig = {
       const i18n = inject(I18nService);
       const ctx = inject(AppContext);
       const auth = inject(AuthService);
+      const prefs = inject(UserPrefs);
+      inject(ThemeService);
       await ctx.load();
       if (await auth.tryRestore()) {
         const lang = auth.user()?.settings?.lang;
         if (lang) i18n.setLang(lang);
+        prefs.applyUserSettings();
       }
     }),
   ],

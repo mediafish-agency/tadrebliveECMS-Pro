@@ -1,5 +1,7 @@
 import type { Routes } from '@angular/router';
 import { authGuard, guestGuard } from './core/auth/auth.guard';
+import { homeRedirectGuard } from './core/auth/home';
+import { unsavedChangesGuard } from './engine/form/pending-changes';
 
 /**
  * One build serves every host. Platform-only and center-only screens guard themselves via AppContext.
@@ -13,9 +15,9 @@ export const routes: Routes = [
     canActivate: [authGuard],
     loadComponent: () => import('./core/layout/shell').then((m) => m.Shell),
     children: [
-      { path: '', pathMatch: 'full', loadComponent: () => import('./features/dashboard/home.page').then((m) => m.HomePage) },
+      { path: '', pathMatch: 'full', canActivate: [homeRedirectGuard], loadComponent: () => import('./features/dashboard/home.page').then((m) => m.HomePage) },
       { path: 'm/:model/import', loadComponent: () => import('./engine/import/import-wizard.page').then((m) => m.ImportWizardPage) },
-      { path: 'm/:model/:id', loadComponent: () => import('./engine/model-host').then((m) => m.ModelFormHost) },
+      { path: 'm/:model/:id', canDeactivate: [unsavedChangesGuard], loadComponent: () => import('./engine/model-host').then((m) => m.ModelFormHost) },
       { path: 'm/:model', loadComponent: () => import('./engine/model-host').then((m) => m.ModelListHost) },
       { path: 'attendance', loadComponent: () => import('./features/attendance/attendance-day.page').then((m) => m.AttendanceDayPage) },
       { path: 'attendance/:sessionId', loadComponent: () => import('./features/attendance/attendance-sheet.page').then((m) => m.AttendanceSheetPage) },

@@ -7,7 +7,7 @@ export function parseMoney(raw: unknown): number | null {
   if (raw == null || raw === '') return null;
   if (typeof raw === 'number') return Number.isFinite(raw) ? round2(raw) : null;
   const s = toLatinDigits(String(raw))
-    .replace(/ج\.?\s?م\.?|جنيه(ا|ات)?|egp|le|l\.e\.?/gi, '')
+    .replace(/ج\.?\s?م\.?|جنيه(ات|ا)?|egp|le|l\.e\.?/gi, '')
     .replace(/,/g, '')
     .replace(/\s+/g, '')
     .trim();

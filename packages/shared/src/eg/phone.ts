@@ -13,7 +13,7 @@ export function toLocalEgPhone(raw: unknown): string | null {
   if (!s) return null;
   s = s.replace(/[^\d+]/g, '');
   s = s.replace(/^\+/, '').replace(/^00/, '');
-  if (/^20\d{9,10}$/.test(s)) s = '0' + s.slice(2);
+  if (/^20\d{8,10}$/.test(s)) s = '0' + s.slice(2);
   // Excel often drops the leading zero of mobiles
   if (/^1[0125]\d{8}$/.test(s)) s = '0' + s;
   return s;

@@ -1,3 +1,4 @@
+name: int
 # Local development database (PostgreSQL 18). Production DB lives on a dedicated server.
 services:
   db:

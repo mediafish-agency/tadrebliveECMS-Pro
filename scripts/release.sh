@@ -16,7 +16,7 @@ node -e '
   const fs = require("fs");
   const api = JSON.parse(fs.readFileSync("apps/api/package.json", "utf8"));
   const deps = { ...api.dependencies, "@ecms/shared": "file:./vendor/ecms-shared.tgz" };
-  fs.writeFileSync(".deploy/api/package.json", JSON.stringify({ name: "ecms-api", private: true, type: "module", dependencies: deps }, null, 2));
+  fs.writeFileSync(".deploy/api/package.json", JSON.stringify({ name: "ecms-api", version: "0.1.0+" + require("child_process").execSync("git rev-parse --short HEAD").toString().trim(), private: true, type: "module", dependencies: deps }, null, 2));
 '
 cp -r apps/api/dist apps/api/drizzle .deploy/api/
 (cd .deploy/api && npm install --omit=dev --no-audit --no-fund --ignore-scripts --loglevel=error)

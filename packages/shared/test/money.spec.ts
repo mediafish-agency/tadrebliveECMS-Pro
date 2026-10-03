@@ -29,7 +29,7 @@ describe('parseMoney', () => {
   });
 
   /** Known gap: the suffix regex tries «جنيها» before «جنيهات» and leaves a stray «ت». Reported upstream; un-skip once fixed. */
-  it.skip('accepts the plural «جنيهات»', () => {
+  it('accepts the plural «جنيهات»', () => {
     expect(parseMoney('٣٥٠ جنيهات')).toBe(350);
   });
 
