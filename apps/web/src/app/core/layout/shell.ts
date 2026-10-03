@@ -7,7 +7,6 @@ import { filter, map } from 'rxjs';
 import { TID } from '@ecms/shared';
 import { AppContext } from '../context/app-context';
 import { PLATFORM_HOME, landingUrl } from '../auth/home';
-import { I18nService } from '../i18n/i18n.service';
 import { UserPrefs } from '../prefs/user-prefs.service';
 import { ThemeService } from '../theme/theme.service';
 import { Toast } from '../feedback/toast.service';
@@ -59,7 +58,6 @@ export class Shell {
   private router = inject(Router);
   private ctx = inject(AppContext);
   private prefs = inject(UserPrefs);
-  private i18n = inject(I18nService);
   private toast = inject(Toast);
   private pageTitle = inject(PageTitle);
 
@@ -77,7 +75,7 @@ export class Shell {
     this.prefs.applyUserSettings(); // saved language + numerals of the signed-in user
     const destroyRef = inject(DestroyRef);
     this.router.events.pipe(filter((e) => e instanceof NavigationStart), takeUntilDestroyed(destroyRef)).subscribe((e) => {
-      this.pageTitle.set(this.menuTitle((e as NavigationStart).url));
+      this.pageTitle.setKey(this.menuTitleKey((e as NavigationStart).url));
     });
     // The shell is a route component, so it always exists before the NavigationEnd of the navigation that created it.
     this.router.events.pipe(filter((e) => e instanceof NavigationEnd), takeUntilDestroyed(destroyRef)).subscribe((e) => {
@@ -110,9 +108,8 @@ export class Shell {
     }
   }
 
-  private menuTitle(url: string): string {
+  private menuTitleKey(url: string): string | null {
     const path = url.split(/[?#]/)[0] || '/';
-    const item = matchMenuItem(this.ctx.isPlatform() ? PLATFORM_MENU : TENANT_MENU, path);
-    return item ? this.i18n.t(item.label) : '';
+    return matchMenuItem(this.ctx.isPlatform() ? PLATFORM_MENU : TENANT_MENU, path)?.label ?? null;
   }
 }

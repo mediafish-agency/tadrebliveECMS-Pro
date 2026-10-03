@@ -19,7 +19,14 @@ export class PageTitle {
   private i18n = inject(I18nService);
   private titleSvc = inject(Title);
 
-  readonly title = signal<string>('');
+  /** a literal title (page headers) … */
+  private readonly text = signal<string>('');
+  /** … or an i18n key (menu titles), translated reactively: translations may still be loading, or the language may change */
+  private readonly key = signal<string | null>(null);
+  readonly title = computed(() => {
+    const key = this.key();
+    return key ? this.i18n.t(key) : this.text();
+  });
   readonly crumbs = signal<readonly Crumb[]>([]);
   readonly documentTitle = computed(() => {
     const site = this.i18n.l(this.ctx.displayName());
@@ -31,7 +38,15 @@ export class PageTitle {
   }
 
   set(title: string, crumbs: readonly Crumb[] = []): void {
-    this.title.set(title);
+    this.key.set(null);
+    this.text.set(title);
+    this.crumbs.set(crumbs);
+  }
+
+  /** Title from an i18n key (e.g. the sidebar label `nav.students`). */
+  setKey(key: string | null, crumbs: readonly Crumb[] = []): void {
+    this.text.set('');
+    this.key.set(key);
     this.crumbs.set(crumbs);
   }
 }

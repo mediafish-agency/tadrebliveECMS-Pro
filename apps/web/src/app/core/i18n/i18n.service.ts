@@ -30,8 +30,13 @@ export class I18nService {
   readonly isRtl = computed(() => this.dir() === 'rtl');
   /** Intl locale used by every formatter. */
   readonly locale = computed(() => (this.lang() === 'ar' ? `ar-EG-u-nu-${this.numerals()}` : 'en-GB'));
+  /** bumped whenever a translation file (core or scope) arrives, so `t()` inside computed/effects re-evaluates */
+  private readonly loaded = signal(0);
 
   constructor() {
+    this.transloco.events$.subscribe((e) => {
+      if (e.type === 'translationLoadSuccess') this.loaded.update((n) => n + 1);
+    });
     effect(() => {
       const lang = this.lang();
       const dir = this.dir();
@@ -56,7 +61,10 @@ export class I18nService {
     if (!label) return '';
     return label[this.lang()] || label.ar || label.en;
   }
+  /** Translate a key; reactive (signals) to the language and to translation files loading. */
   t(key: string, params?: Record<string, unknown>): string {
+    this.lang();
+    this.loaded();
     return this.transloco.translate(key, params);
   }
 }
