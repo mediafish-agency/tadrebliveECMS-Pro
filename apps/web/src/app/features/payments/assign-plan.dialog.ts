@@ -13,7 +13,7 @@ import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { catchError, map, of } from 'rxjs';
 import {
   PLAN_TYPES, installmentModel, round2, studentPlanModel,
-  type AssignPlanRequest, type InstallmentPreview, type M2O, type SelectionOption,
+  type AssignPlanRequest, type M2O, type SelectionOption,
 } from '@ecms/shared';
 import { ModelApi } from '../../core/api/model-api.service';
 import { Toast } from '../../core/feedback/toast.service';
@@ -21,7 +21,8 @@ import { I18N_PIPES } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { RecordPicker, type PickedRecord } from '../students/record-picker';
 import { BillingApi } from './billing-api';
-import { cairoTodayDate, toIsoDate } from './dates';
+import { cairoTodayDate } from './dates';
+import { buildPlanRequest, planPreview, previewFor, type DiscountType, type PlanFormValue, type PlanPreview } from './plan-preview';
 
 export interface AssignPlanData {
   studentId: number;
@@ -33,7 +34,6 @@ export function openAssignPlan(dialog: MatDialog, data: AssignPlanData) {
   return dialog.open<AssignPlanDialog, AssignPlanData, boolean>(AssignPlanDialog, { data, width: '760px', maxWidth: '96vw' });
 }
 
-type DiscountType = NonNullable<AssignPlanRequest['discountType']>;
 const DISCOUNT_TYPES: SelectionOption[] = studentPlanModel.fields['discountType']?.options ?? [];
 const DISCOUNT_REASONS: SelectionOption[] = studentPlanModel.fields['discountReason']?.options ?? [];
 const KIND_OPTIONS: SelectionOption[] = installmentModel.fields['kind']?.options ?? [];
@@ -134,7 +134,7 @@ const KIND_OPTIONS: SelectionOption[] = installmentModel.fields['kind']?.options
         <button mat-stroked-button type="button" (click)="runPreview()" [disabled]="!plan() || busy()">
           <mat-icon>visibility</mat-icon>{{ t('payments.plan.preview') }}
         </button>
-        <button mat-flat-button type="button" (click)="confirm()" [disabled]="!plan() || busy()">
+        <button mat-flat-button type="button" (click)="confirm()" [disabled]="!canConfirm()">
           <mat-icon>check</mat-icon>{{ t('payments.plan.confirm') }}
         </button>
       </mat-dialog-actions>
@@ -167,8 +167,9 @@ export class AssignPlanDialog {
   protected readonly discountReasons = DISCOUNT_REASONS;
 
   readonly plan = signal<PickedRecord | null>(null);
-  readonly preview = signal<InstallmentPreview[] | null>(null);
   readonly busy = signal(false);
+  /** last server preview, tagged with the request it was generated for */
+  private readonly previewed = signal<PlanPreview | null>(null);
 
   readonly form = new FormGroup({
     enrollmentId: new FormControl<number | null>(this.data.enrollmentId ?? null),
@@ -178,6 +179,16 @@ export class AssignPlanDialog {
     discountReason: new FormControl<string | null>(null),
   });
   readonly discountType = toSignal(this.form.controls.discountType.valueChanges, { initialValue: 'none' as DiscountType });
+  private readonly formValue = toSignal<PlanFormValue, PlanFormValue>(this.form.valueChanges.pipe(map(() => this.form.getRawValue())), {
+    initialValue: this.form.getRawValue(),
+  });
+
+  /** what Confirm would send right now (plan picker + form) */
+  readonly request = computed<AssignPlanRequest | null>(() => buildPlanRequest(this.plan()?.id, this.formValue(), cairoTodayDate()));
+  /** the preview, only while it still matches the current plan / start date / discount / group */
+  readonly preview = computed(() => previewFor(this.previewed(), this.request()));
+  /** Confirm assigns exactly what was previewed: changing anything requires a new preview */
+  readonly canConfirm = computed(() => !this.busy() && this.preview() !== null);
 
   /** the student's active enrollments (a plan may be tied to one group) */
   readonly enrollments = toSignal(
@@ -196,11 +207,6 @@ export class AssignPlanDialog {
 
   readonly previewTotal = computed(() => round2((this.preview() ?? []).reduce((s, r) => s + r.amount - r.discountAmount, 0)));
 
-  constructor() {
-    // any change invalidates the preview
-    this.form.valueChanges.subscribe(() => this.preview.set(null));
-  }
-
   protected planSubtitle = (r: PickedRecord): string | null => {
     const type = PLAN_TYPES.find((o) => o.value === r['type']);
     const parts = [type ? this.i18n.l(type.label) : null, r['amount'] != null ? `${r['amount']} ج.م` : null];
@@ -212,28 +218,14 @@ export class AssignPlanDialog {
     return o ? this.i18n.l(o.label) : kind;
   }
 
-  private request(): AssignPlanRequest | null {
-    const plan = this.plan();
-    if (!plan) return null;
-    const v = this.form.getRawValue();
-    const hasDiscount = v.discountType !== 'none' && (v.discountValue ?? 0) > 0;
-    return {
-      planId: plan.id,
-      enrollmentId: v.enrollmentId,
-      startDate: toIsoDate(v.startDate) ?? toIsoDate(cairoTodayDate())!,
-      discountType: hasDiscount ? v.discountType : 'none',
-      discountValue: hasDiscount ? Number(v.discountValue) : 0,
-      discountReason: hasDiscount ? v.discountReason : null,
-    };
-  }
-
   runPreview() {
     const req = this.request();
-    if (!req) return;
+    if (!req || this.busy()) return;
     this.busy.set(true);
     this.billing.previewPlan({ ...req, studentId: this.data.studentId }).subscribe({
       next: (rows) => {
-        this.preview.set(rows);
+        // tagged with its request: if the inputs changed while it loaded, it is never shown as current
+        this.previewed.set(planPreview(req, rows));
         this.busy.set(false);
       },
       error: (e) => {
@@ -245,7 +237,7 @@ export class AssignPlanDialog {
 
   confirm() {
     const req = this.request();
-    if (!req) return;
+    if (!req || !this.canConfirm()) return;
     this.busy.set(true);
     this.billing.assignPlan(this.data.studentId, req).subscribe({
       next: () => {
