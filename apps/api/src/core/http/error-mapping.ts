@@ -1,0 +1,113 @@
+/**
+ * Turn anything thrown into the ApiError body {statusCode, code, message?, issues?, details?}.
+ * Pure (no Nest context) so it is unit-testable; the global filter only adds logging + the response.
+ */
+import { HttpException } from '@nestjs/common';
+import type { ApiError, L } from '@ecms/shared';
+import { ZodError } from 'zod';
+
+const CODE_BY_STATUS: Record<number, string> = {
+  400: 'bad_request', 401: 'unauthenticated', 403: 'forbidden', 404: 'not_found', 405: 'method_not_allowed',
+  409: 'conflict', 413: 'payload_too_large', 415: 'unsupported_media_type', 422: 'validation', 423: 'locked',
+  429: 'too_many_requests', 500: 'internal', 503: 'unavailable',
+};
+
+const MSG = {
+  conflict: { ar: 'القيمة دي متسجلة قبل كده', en: 'This value already exists' },
+  inUse: { ar: 'مينفعش تمسحه، فيه بيانات مرتبطة بيه', en: 'It is used by other records' },
+  invalid: { ar: 'فيه قيمة مش مظبوطة', en: 'Invalid value' },
+  required: { ar: 'فيه خانة مطلوبة فاضية', en: 'A required field is empty' },
+  timeout: { ar: 'العملية خدت وقت طويل، جرّب تاني', en: 'The operation took too long, try again' },
+  retry: { ar: 'حصل تعارض مع عملية تانية، جرّب تاني', en: 'Conflicting operation, please retry' },
+  internal: { ar: 'حصلت مشكلة، جرّب تاني', en: 'Something went wrong, try again' },
+  tooMany: { ar: 'محاولات كتير، استنى دقيقة وجرّب تاني', en: 'Too many attempts, wait a minute' },
+} satisfies Record<string, L>;
+
+export interface MappedError {
+  body: ApiError;
+  /** true when the error is unexpected and must be logged with its stack */
+  unexpected: boolean;
+}
+
+interface PgLikeError {
+  code: string;
+  constraint?: string;
+  column?: string;
+  table?: string;
+  detail?: string;
+}
+
+/** The pg DatabaseError, possibly wrapped by drizzle's DrizzleQueryError (`cause`). */
+export function findPgError(e: unknown): PgLikeError | null {
+  for (let cur: unknown = e, depth = 0; cur && depth < 4; cur = (cur as { cause?: unknown }).cause, depth++) {
+    const c = cur as Partial<PgLikeError> & { severity?: unknown };
+    if (typeof c.code === 'string' && /^[0-9A-Z]{5}$/.test(c.code) && (c.severity !== undefined || c.constraint !== undefined)) return c as PgLikeError;
+  }
+  return null;
+}
+
+const camel = (s: string) => s.replace(/_([a-z0-9])/g, (_, ch: string) => ch.toUpperCase());
+
+/** `Key (phone)=(+2010…) already exists.` → 'phone' (camelCased: field keys equal Drizzle property names). */
+export function fieldFromPgDetail(detail: string | undefined): string | undefined {
+  const m = detail?.match(/^Key \(([^)]+)\)=/);
+  if (!m?.[1]) return undefined;
+  const cols = m[1].split(',').map((s) => s.trim().replace(/^"|"$/g, ''));
+  return cols.length === 1 && /^[a-z_][a-z0-9_]*$/.test(cols[0]!) ? camel(cols[0]!) : undefined;
+}
+
+function mapPg(pg: PgLikeError): MappedError | null {
+  switch (pg.code) {
+    case '23505': {
+      const field = fieldFromPgDetail(pg.detail);
+      return { unexpected: false, body: { statusCode: 409, code: 'conflict', message: MSG.conflict, details: { constraint: pg.constraint, ...(field ? { field } : {}) }, ...(field ? { issues: [{ path: field, code: 'unique' }] } : {}) } };
+    }
+    case '23503':
+      return { unexpected: false, body: { statusCode: 409, code: 'in_use', message: MSG.inUse, details: { constraint: pg.constraint, table: pg.table } } };
+    case '23502': {
+      const field = pg.column ? camel(pg.column) : undefined;
+      return { unexpected: false, body: { statusCode: 422, code: 'validation', message: MSG.required, issues: field ? [{ path: field, code: 'required' }] : [], details: { column: pg.column } } };
+    }
+    case '23514':
+      return { unexpected: false, body: { statusCode: 422, code: 'check_violation', message: MSG.invalid, details: { constraint: pg.constraint } } };
+    case '22P02': case '22007': case '22008': case '22003': case '22001':
+      return { unexpected: false, body: { statusCode: 422, code: 'invalid_value', message: MSG.invalid } };
+    case '57014':
+      return { unexpected: true, body: { statusCode: 503, code: 'timeout', message: MSG.timeout } };
+    case '40001': case '40P01':
+      return { unexpected: false, body: { statusCode: 409, code: 'retry', message: MSG.retry } };
+    default:
+      return null;
+  }
+}
+
+function fromHttpException(e: HttpException): MappedError {
+  const status = e.getStatus();
+  const res = e.getResponse();
+  const fallbackCode = CODE_BY_STATUS[status] ?? (status >= 500 ? 'internal' : 'error');
+  if (typeof res === 'string') return { unexpected: status >= 500, body: { statusCode: status, code: fallbackCode, message: status === 429 ? MSG.tooMany : res } };
+  const r = res as Record<string, unknown>;
+  const body: ApiError = { statusCode: status, code: typeof r.code === 'string' ? r.code : fallbackCode };
+  const msg = r.message;
+  if (msg && typeof msg === 'object' && !Array.isArray(msg) && 'ar' in msg) body.message = msg as L;
+  else if (typeof msg === 'string') body.message = msg;
+  else if (Array.isArray(msg)) body.message = msg.join('; ');
+  if (status === 429 && (typeof r.code !== 'string' || !body.message)) body.message = MSG.tooMany;
+  if (Array.isArray(r.issues)) body.issues = r.issues as ApiError['issues'];
+  if (r.details && typeof r.details === 'object') body.details = r.details as Record<string, unknown>;
+  return { unexpected: status >= 500, body };
+}
+
+export function mapError(e: unknown): MappedError {
+  if (e instanceof HttpException) return fromHttpException(e);
+  if (e instanceof ZodError) {
+    return { unexpected: false, body: { statusCode: 422, code: 'validation', issues: e.issues.map((i) => ({ path: i.path.join('.'), code: i.message })) } };
+  }
+  const pg = findPgError(e);
+  const mapped = pg ? mapPg(pg) : null;
+  if (mapped) return mapped;
+  // body-parser / express errors carry a status (e.g. 413 entity.too.large, 400 bad JSON)
+  const s = (e as { status?: unknown; statusCode?: unknown } | null)?.status ?? (e as { statusCode?: unknown } | null)?.statusCode;
+  if (typeof s === 'number' && s >= 400 && s < 500) return { unexpected: false, body: { statusCode: s, code: CODE_BY_STATUS[s] ?? 'bad_request' } };
+  return { unexpected: true, body: { statusCode: 500, code: 'internal', message: MSG.internal } };
+}

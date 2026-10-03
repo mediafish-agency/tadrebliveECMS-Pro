@@ -1,0 +1,53 @@
+/** Pure helpers for host → context resolution (unit-tested in test/core/host.spec.ts). */
+import type { Lang } from '@ecms/shared';
+
+export type ContextKind = 'public' | 'platform' | 'tenant';
+
+const HOST_RE = /^[a-z0-9.-]{1,253}$/;
+
+/** Lowercase, strip port and trailing dots; null when it is not a plausible DNS name. */
+export function normalizeHost(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  let h = raw.trim().toLowerCase();
+  if (!h || h.startsWith('[')) return null; // IPv6 literals never map to a center
+  const colon = h.indexOf(':');
+  if (colon >= 0) {
+    if (!/^\d{1,5}$/.test(h.slice(colon + 1))) return null;
+    h = h.slice(0, colon);
+  }
+  h = h.replace(/\.+$/, '');
+  if (!HOST_RE.test(h) || h.startsWith('.') || h.startsWith('-') || h.includes('..')) return null;
+  return h;
+}
+
+/** Paths that skip tenant resolution entirely (deploy health check, Caddy's on-demand TLS ask). */
+export function isPublicPath(path: string): boolean {
+  const p = path.length > 1 ? path.replace(/\/+$/, '') : path;
+  return p === '/api/public/health' || p === '/internal' || p.startsWith('/internal/');
+}
+
+/** Which context a request runs in, before any DB lookup. 'tenant' still needs the domain lookup. */
+export function classifyRequest(path: string, host: string | null, platformHost: string): ContextKind {
+  if (isPublicPath(path)) return 'public';
+  if (host && host === platformHost.toLowerCase()) return 'platform';
+  return 'tenant';
+}
+
+/** 'en' when English is the client's first preference, else Arabic (primary language). */
+export function langFromHeader(header: string | null | undefined): Lang {
+  const first = (header ?? '').split(',')[0]?.trim().toLowerCase() ?? '';
+  return first === 'en' || first.startsWith('en-') ? 'en' : 'ar';
+}
+
+export function isLoopback(addr: string | null | undefined): boolean {
+  if (!addr) return false;
+  return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1' || addr.startsWith('127.');
+}
+
+/** Primary subdomain of a center: `<slug>.<TENANT_BASE_DOMAIN>`. */
+export const primaryDomainFor = (slug: string, baseDomain: string): string => `${slug}.${baseDomain.toLowerCase()}`;
+
+/** Public URL of a host (https in production; dev web server on 4300 otherwise). */
+export function publicUrl(host: string, production: boolean): string {
+  return production ? `https://${host}` : `http://${host}:4300`;
+}

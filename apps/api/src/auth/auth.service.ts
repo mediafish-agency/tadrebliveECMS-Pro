@@ -1,0 +1,121 @@
+/**
+ * Login / refresh / logout / me / change-password for whichever host the request is on
+ * (center users on a center host, platform admins on the platform host).
+ */
+import { ForbiddenException, HttpException, Injectable, UnauthorizedException } from '@nestjs/common';
+import type { AuthResponse, SessionUser } from '@ecms/shared';
+import { ctx, currentUser, type AuthUser } from '../core/tenancy/tenant-context.js';
+import { accountsFor, type Account, type AccountRepo } from './accounts.js';
+import { hashPassword, verifyPassword } from './password.js';
+import { RefreshTokens, type IssuedToken, type SessionMeta } from './refresh-tokens.js';
+import { ACCESS_TTL_SEC, TokenService } from './token.service.js';
+import { invalidatePlatformAdminCache, invalidateUserCache } from './user-cache.js';
+
+export interface AuthResult {
+  response: AuthResponse;
+  refresh: IssuedToken;
+}
+
+const MSG = {
+  badCredentials: { ar: 'رقم الموبايل/اسم المستخدم أو كلمة السر غلط', en: 'Wrong login or password' },
+  locked: { ar: 'الحساب اتقفل مؤقتًا بسبب محاولات كتير غلط، جرّب بعد ربع ساعة', en: 'Too many failed attempts, try again in 15 minutes' },
+  disabled: { ar: 'الحساب ده متوقف، كلّم مدير السنتر', en: 'This account is disabled' },
+  sessionEnded: { ar: 'الجلسة خلصت، سجّل دخول تاني', en: 'Your session ended, please sign in again' },
+  wrongCurrent: { ar: 'كلمة السر الحالية غلط', en: 'Current password is wrong' },
+};
+
+let dummyHash: Promise<string> | null = null;
+
+@Injectable()
+export class AuthService {
+  constructor(private readonly tokens: TokenService) {}
+
+  async login(login: string, password: string, meta: SessionMeta): Promise<AuthResult> {
+    const accounts = accountsFor(ctx());
+    const account = await accounts.findForLogin(login);
+    if (!account) {
+      // same work as a real check so response time does not reveal which logins exist
+      await verifyPassword(password, await (dummyHash ??= hashPassword('not-a-real-password')));
+      throw this.badCredentials();
+    }
+    if (account.lockedUntil && account.lockedUntil.getTime() > Date.now()) throw this.locked(account.lockedUntil);
+    if (!(await verifyPassword(password, account.passwordHash))) {
+      const { lockedUntil } = await accounts.recordFailure(account.id);
+      if (lockedUntil && lockedUntil.getTime() > Date.now()) throw this.locked(lockedUntil);
+      throw this.badCredentials();
+    }
+    if (!account.active) throw new ForbiddenException({ code: 'account_disabled', message: MSG.disabled });
+    await accounts.recordSuccess(account.id);
+    return this.startSession(accounts, account, meta);
+  }
+
+  async refresh(token: string | null, meta: SessionMeta): Promise<AuthResult> {
+    if (!token) throw this.sessionEnded('refresh_missing');
+    const accounts = accountsFor(ctx());
+    const refresh = new RefreshTokens(accounts.sessions());
+    const r = await refresh.rotate(token, meta);
+    if (!r.ok) throw this.sessionEnded(r.reason === 'reused' ? 'refresh_reused' : 'refresh_invalid');
+    const user = await accounts.loadAuthUser(r.subjectId);
+    if (!user) {
+      await refresh.revokeAll(r.subjectId);
+      throw this.sessionEnded('refresh_invalid');
+    }
+    return this.respond(accounts, user, { token: r.token, expiresAt: r.expiresAt, familyId: r.familyId });
+  }
+
+  async logout(token: string | null): Promise<void> {
+    if (!token) return;
+    await new RefreshTokens(accountsFor(ctx()).sessions()).revoke(token);
+  }
+
+  async me(): Promise<SessionUser> {
+    return accountsFor(ctx()).sessionUser(currentUser());
+  }
+
+  /** Verifies the current password, rotates every session and returns a fresh one for this device. */
+  async changePassword(current: string, next: string, meta: SessionMeta): Promise<AuthResult> {
+    const c = ctx();
+    const me = currentUser();
+    const accounts = accountsFor(c);
+    const account = await accounts.findById(me.id);
+    if (!account || !(await verifyPassword(current, account.passwordHash))) {
+      throw new HttpException({ statusCode: 422, code: 'validation', message: MSG.wrongCurrent, issues: [{ path: 'current', code: 'wrong_password' }] }, 422);
+    }
+    await accounts.setPassword(me.id, await hashPassword(next));
+    await new RefreshTokens(accounts.sessions()).revokeAll(me.id);
+    this.invalidate(accounts, me.id);
+    const fresh = await accounts.findById(me.id);
+    if (!fresh) throw this.sessionEnded('refresh_invalid');
+    return this.startSession(accounts, fresh, meta);
+  }
+
+  private async startSession(accounts: AccountRepo, account: Account, meta: SessionMeta): Promise<AuthResult> {
+    const user = await accounts.loadAuthUser(account.id);
+    if (!user) throw new ForbiddenException({ code: 'account_disabled', message: MSG.disabled });
+    const refresh = await new RefreshTokens(accounts.sessions()).issue(account.id, meta);
+    return this.respond(accounts, user, refresh);
+  }
+
+  private async respond(accounts: AccountRepo, user: AuthUser, refresh: IssuedToken): Promise<AuthResult> {
+    const accessToken = await this.tokens.signAccess(user.id, user.tokenVersion, accounts.audience);
+    ctx().user = user;
+    return { response: { accessToken, expiresIn: ACCESS_TTL_SEC, user: await accounts.sessionUser(user) }, refresh };
+  }
+
+  private invalidate(accounts: AccountRepo, userId: number): void {
+    if (accounts.cacheScope === 'platform') invalidatePlatformAdminCache(userId);
+    else invalidateUserCache(accounts.cacheScope, userId);
+  }
+
+  private badCredentials(): UnauthorizedException {
+    return new UnauthorizedException({ code: 'invalid_credentials', message: MSG.badCredentials });
+  }
+
+  private locked(until: Date): HttpException {
+    return new HttpException({ statusCode: 429, code: 'account_locked', message: MSG.locked, details: { until: until.toISOString() } }, 429);
+  }
+
+  private sessionEnded(code: string): UnauthorizedException {
+    return new UnauthorizedException({ code, message: MSG.sessionEnded });
+  }
+}
