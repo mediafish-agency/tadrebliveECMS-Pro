@@ -15,7 +15,7 @@
     "progressTitle": "Provisioning the center...", "progressHint": "Stay on this page, it takes a few seconds",
     "failedTitle": "Provisioning stopped", "retry": "Retry",
     "successTitle": "The center is ready 🎉", "successHint": "Send these details to the center owner",
-    "url": "Center link", "ownerLogin": "Login", "ownerPassword": "Password",
+    "status": "Status", "url": "Center link", "ownerLogin": "Login", "ownerPassword": "Password",
     "passwordOnce": "This password is shown only once — copy it now.",
     "copyAll": "Copy all details", "open": "Open center", "another": "Add another center", "details": "Center details",
     "shareText": "Hello {{name}} 👋\n{{center}} is ready on ECMS Pro\nLink: {{url}}\nLogin: {{login}}\nPassword: {{password}}"

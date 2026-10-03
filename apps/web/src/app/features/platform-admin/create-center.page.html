@@ -81,6 +81,12 @@
             </div>
           </div>
           <dl class="creds">
+            <dt>{{ 'platform.create.status' | transloco }}</dt>
+            <dd>
+              <span class="badge" [class]="statusOption()?.color ?? 'muted'" [attr.data-testid]="TID.platform.status" [attr.data-status]="status()?.status">
+                {{ statusOption() ? i18n.l(statusOption()!.label) : status()?.status }}
+              </span>
+            </dd>
             <dt>{{ 'platform.create.url' | transloco }}</dt>
             <dd>
               <a [href]="centerUrl()" target="_blank" rel="noopener" class="ltr strong" [attr.data-testid]="TID.platform.open">{{ centerUrl() }}</a>

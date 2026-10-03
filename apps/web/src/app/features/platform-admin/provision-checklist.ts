@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { TID, type ProvisionStatus, type ProvisionStep } from '@ecms/shared';
+import { type ProvisionStatus, type ProvisionStep } from '@ecms/shared';
 
 const ORDER: readonly ProvisionStep[] = ['database', 'migrations', 'seed', 'domain'];
 
@@ -11,7 +11,7 @@ const ORDER: readonly ProvisionStep[] = ['database', 'migrations', 'seed', 'doma
   selector: 'ecms-provision-checklist',
   imports: [MatIconModule, MatProgressSpinnerModule, TranslocoPipe],
   template: `
-    <ol class="steps" [attr.data-testid]="TID.platform.status" [attr.data-status]="status()?.status ?? 'provisioning'">
+    <ol class="steps" data-testid="tenant-steps" [attr.data-status]="status()?.status ?? 'provisioning'">
       @for (step of order; track step) {
         @let state = stateOf(step);
         <li class="step" [class]="state" [attr.data-step]="step" [attr.data-state]="state">
@@ -44,7 +44,6 @@ const ORDER: readonly ProvisionStep[] = ['database', 'migrations', 'seed', 'doma
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ProvisionChecklist {
-  protected readonly TID = TID;
   protected readonly order = ORDER;
   readonly status = input<ProvisionStatus | null>(null);
 

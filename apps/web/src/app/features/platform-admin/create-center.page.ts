@@ -11,7 +11,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
-import { RESERVED_SLUGS, TID, tenantModel, type CreateTenantRequest, type CreateTenantResponse, type ProvisionStatus } from '@ecms/shared';
+import { RESERVED_SLUGS, TENANT_STATUS, TID, tenantModel, type CreateTenantRequest, type CreateTenantResponse, type ProvisionStatus } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
 import { Toast } from '../../core/feedback/toast.service';
 import { egMobileValidator, slugValidator, slugify, toE164 } from '../../core/forms/eg-validators';
@@ -65,6 +65,8 @@ export class CreateCenterPage {
   readonly submitting = signal(false);
   readonly result = signal<CreateTenantResponse | null>(null);
   readonly status = signal<ProvisionStatus | null>(null);
+  /** Tenant status option (label + color) of the provisioned center. */
+  readonly statusOption = computed(() => TENANT_STATUS.find((o) => o.value === this.status()?.status) ?? null);
   readonly slugPreview = computed(() => `${this.slugValue() || 'slug'}.${this.ctx.platformHost()}`);
   readonly centerUrl = computed(() => {
     const r = this.result();

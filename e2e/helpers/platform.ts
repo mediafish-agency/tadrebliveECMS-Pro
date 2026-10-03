@@ -31,8 +31,12 @@ export function uniqueCenter(now: number = Date.now()): NewCenter {
 /** Moves a wizard forward until `testId` is visible (works for single-page forms and steppers). */
 async function reveal(page: Page, testId: string, maxSteps = 4): Promise<void> {
   const target = page.getByTestId(testId);
-  for (let step = 0; step < maxSteps && !(await target.isVisible()); step++) {
-    await page.getByRole('button', { name: /التالي|Next/ }).filter({ visible: true }).first().click();
+  const next = page.getByRole('button', { name: /التالي|Next/ }).filter({ visible: true }).first();
+  for (let step = 0; step <= maxSteps; step++) {
+    // wait until the page has rendered either the field or a «next» button (isVisible() does not wait)
+    await expect(target.or(next).first()).toBeVisible();
+    if (await target.isVisible()) return;
+    if (step < maxSteps) await next.click();
   }
   await expect(target).toBeVisible();
 }

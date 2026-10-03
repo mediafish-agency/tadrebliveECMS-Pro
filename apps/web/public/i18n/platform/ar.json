@@ -15,7 +15,7 @@
     "progressTitle": "بنجهّز السنتر...", "progressHint": "خليك في الصفحة، الموضوع بياخد ثواني",
     "failedTitle": "التجهيز وقف", "retry": "جرّب تاني",
     "successTitle": "السنتر جاهز 🎉", "successHint": "ابعت البيانات دي لمدير السنتر",
-    "url": "لينك السنتر", "ownerLogin": "اسم الدخول", "ownerPassword": "الباسورد",
+    "status": "الحالة", "url": "لينك السنتر", "ownerLogin": "اسم الدخول", "ownerPassword": "الباسورد",
     "passwordOnce": "الباسورد ده هيظهر مرة واحدة بس — انسخه دلوقتي.",
     "copyAll": "انسخ كل البيانات", "open": "افتح السنتر", "another": "إضافة سنتر تاني", "details": "تفاصيل السنتر",
     "shareText": "أهلاً {{name}} 👋\nسنتر {{center}} جاهز على ECMS Pro\nاللينك: {{url}}\nاسم الدخول: {{login}}\nالباسورد: {{password}}"
