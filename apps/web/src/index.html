@@ -4,11 +4,13 @@
   <meta charset="utf-8">
   <title>ECMS Pro — إدارة السناتر التعليمية</title>
   <base href="/">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#1B4F8A">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="ECMS Pro — إدارة السناتر التعليمية: الطلاب، المجموعات، الحضور والمدفوعات">
   <link rel="icon" type="image/x-icon" href="favicon.ico">
   <script>
-    // Apply saved language/theme before Angular boots (no flash of wrong direction).
+    // Apply saved language/theme/density before Angular boots (no flash of wrong direction or colors).
     (function () { try {
       var p = JSON.parse(localStorage.getItem('ecms.prefs') || '{}'); var h = document.documentElement;
       if (p.lang === 'en') { h.lang = 'en'; h.dir = 'ltr'; }
@@ -16,8 +18,23 @@
       if (p.density === 'compact') h.classList.add('compact');
     } catch (e) {} })();
   </script>
+  <style>
+    /* Boot splash (replaced when Angular renders <ecms-root>). */
+    .boot-splash { position: fixed; inset: 0; display: grid; place-items: center; background: #f3f3f9; font-family: system-ui, sans-serif; }
+    html.dark .boot-splash { background: #111317; color: #e2e2e8; }
+    .boot-splash .mark { inline-size: 56px; block-size: 56px; border-radius: 16px; background: #1B4F8A; color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 26px; margin-inline: auto; }
+    .boot-splash .bar { inline-size: 120px; block-size: 3px; margin: 20px auto 0; border-radius: 3px; background: rgb(27 79 138 / 20%); overflow: hidden; position: relative; }
+    .boot-splash .bar::after { content: ''; position: absolute; inset-block: 0; inline-size: 40%; background: #1B4F8A; animation: boot-slide 1s ease-in-out infinite; }
+    @keyframes boot-slide { from { inset-inline-start: -40%; } to { inset-inline-start: 100%; } }
+    @media (prefers-reduced-motion: reduce) { .boot-splash .bar::after { animation: none; } }
+  </style>
 </head>
 <body class="mat-typography">
-  <ecms-root></ecms-root>
+  <ecms-root>
+    <div class="boot-splash" aria-busy="true" aria-label="ECMS Pro">
+      <div><div class="mark">E</div><div class="bar"></div></div>
+    </div>
+  </ecms-root>
+  <noscript>البرنامج محتاج JavaScript يكون شغال — Please enable JavaScript.</noscript>
 </body>
 </html>

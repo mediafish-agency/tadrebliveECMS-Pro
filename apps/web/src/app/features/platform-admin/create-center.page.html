@@ -1,0 +1,129 @@
+<div class="page narrow">
+  <ecms-page-header icon="add_business" [title]="'platform.create.title' | transloco" [subtitle]="'platform.create.subtitle' | transloco" />
+
+  @if (!ctx.isPlatform()) {
+    <div class="notice warn"><mat-icon>info</mat-icon><span>{{ 'platform.platformOnly' | transloco }}</span></div>
+  } @else {
+    @switch (phase()) {
+      @case ('form') {
+        <form [formGroup]="form" (ngSubmit)="submit()" class="stack" novalidate>
+          <section class="card">
+            <header class="section-header"><mat-icon>domain</mat-icon><h2>{{ 'platform.create.center' | transloco }}</h2></header>
+            <div class="form-grid">
+              <mat-form-field appearance="outline">
+                <mat-label>{{ 'platform.create.nameAr' | transloco }}</mat-label>
+                <input matInput formControlName="nameAr" maxlength="120" [attr.data-testid]="TID.platform.nameAr" />
+                @if (form.controls.nameAr.invalid) { <mat-error>{{ 'errors.required' | transloco }}</mat-error> }
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>{{ 'platform.create.nameEn' | transloco }}</mat-label>
+                <input matInput formControlName="nameEn" dir="ltr" class="ltr" maxlength="120" data-testid="tenant-name-en" />
+                <mat-hint>{{ 'platform.create.nameEnHint' | transloco }}</mat-hint>
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>{{ 'platform.create.slug' | transloco }}</mat-label>
+                <input matInput formControlName="slug" dir="ltr" class="ltr" maxlength="31" autocapitalize="off" spellcheck="false"
+                       (input)="onSlugInput($event)" [attr.data-testid]="TID.platform.slug" />
+                <mat-hint>{{ 'platform.create.slugHint' | transloco }} <bdi dir="ltr" class="strong">{{ slugPreview() }}</bdi></mat-hint>
+                @if (form.controls.slug.invalid) { <mat-error>{{ slugError() | transloco }}</mat-error> }
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>{{ 'platform.create.plan' | transloco }}</mat-label>
+                <mat-select formControlName="plan" data-testid="tenant-plan">
+                  @for (p of plans; track p.value) { <mat-option [value]="p.value">{{ i18n.l(p.label) }}</mat-option> }
+                </mat-select>
+              </mat-form-field>
+            </div>
+          </section>
+
+          <section class="card">
+            <header class="section-header"><mat-icon>person</mat-icon><h2>{{ 'platform.create.owner' | transloco }}</h2></header>
+            <div class="form-grid">
+              <mat-form-field appearance="outline">
+                <mat-label>{{ 'platform.create.ownerName' | transloco }}</mat-label>
+                <input matInput formControlName="ownerName" maxlength="120" [attr.data-testid]="TID.platform.ownerName" />
+                @if (form.controls.ownerName.invalid) { <mat-error>{{ 'errors.required' | transloco }}</mat-error> }
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>{{ 'platform.create.ownerPhone' | transloco }}</mat-label>
+                <input matInput formControlName="ownerPhone" dir="ltr" class="ltr" inputmode="tel" placeholder="010 1234 5678"
+                       [attr.data-testid]="TID.platform.ownerPhone" />
+                <mat-hint>{{ 'platform.create.ownerPhoneHint' | transloco }}</mat-hint>
+                @if (form.controls.ownerPhone.invalid) {
+                  <mat-error>{{ (form.controls.ownerPhone.hasError('required') ? 'errors.required' : 'errors.phone_eg') | transloco }}</mat-error>
+                }
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>{{ 'platform.create.password' | transloco }} ({{ 'common.optional' | transloco }})</mat-label>
+                <input matInput formControlName="ownerPassword" dir="ltr" class="ltr" autocomplete="new-password" data-testid="tenant-owner-password" />
+                <mat-hint>{{ 'platform.create.passwordHint' | transloco }}</mat-hint>
+                @if (form.controls.ownerPassword.invalid) { <mat-error>{{ 'errors.weak_password' | transloco }}</mat-error> }
+              </mat-form-field>
+            </div>
+          </section>
+
+          <div class="submit-row">
+            <button mat-flat-button type="submit" [disabled]="submitting()" [attr.data-testid]="TID.platform.create">
+              @if (submitting()) { <mat-spinner diameter="18" /> } @else { <mat-icon>rocket_launch</mat-icon> }
+              {{ (submitting() ? 'platform.create.creating' : 'platform.create.submit') | transloco }}
+            </button>
+          </div>
+        </form>
+      }
+
+      @case ('done') {
+        <section class="card success" data-testid="tenant-ready">
+          <div class="hero">
+            <span class="hero-icon"><mat-icon class="icon-filled">celebration</mat-icon></span>
+            <div>
+              <h2>{{ 'platform.create.successTitle' | transloco }}</h2>
+              <p class="muted">{{ 'platform.create.successHint' | transloco }}</p>
+            </div>
+          </div>
+          <dl class="creds">
+            <dt>{{ 'platform.create.url' | transloco }}</dt>
+            <dd>
+              <a [href]="centerUrl()" target="_blank" rel="noopener" class="ltr strong" [attr.data-testid]="TID.platform.open">{{ centerUrl() }}</a>
+              <ecms-copy-button [value]="centerUrl()" />
+            </dd>
+            <dt>{{ 'platform.create.ownerLogin' | transloco }}</dt>
+            <dd><bdi dir="ltr" class="mono" data-testid="tenant-owner-login">{{ result()?.ownerLogin }}</bdi><ecms-copy-button [value]="result()?.ownerLogin ?? ''" /></dd>
+            <dt>{{ 'platform.create.ownerPassword' | transloco }}</dt>
+            <dd><bdi dir="ltr" class="mono strong" [attr.data-testid]="TID.platform.password">{{ result()?.ownerPassword }}</bdi><ecms-copy-button [value]="result()?.ownerPassword ?? ''" /></dd>
+          </dl>
+          <div class="notice warn"><mat-icon>visibility_lock</mat-icon><span>{{ 'platform.create.passwordOnce' | transloco }}</span></div>
+          <details class="steps-done">
+            <summary class="muted small">{{ 'platform.detail.provisioning' | transloco }}</summary>
+            <ecms-provision-checklist [status]="status()" />
+          </details>
+          <div class="form-actions">
+            <button mat-button type="button" (click)="another()" data-testid="tenant-another"><mat-icon>add</mat-icon>{{ 'platform.create.another' | transloco }}</button>
+            <a mat-stroked-button [routerLink]="['/m/tenant', result()?.tenantId]"><mat-icon>info</mat-icon>{{ 'platform.create.details' | transloco }}</a>
+            <button mat-stroked-button type="button" (click)="copyAll()" data-testid="tenant-copy-all"><mat-icon>content_copy</mat-icon>{{ 'platform.create.copyAll' | transloco }}</button>
+            <a mat-flat-button [href]="centerUrl()" target="_blank" rel="noopener"><mat-icon class="rtl-flip">open_in_new</mat-icon>{{ 'platform.create.open' | transloco }}</a>
+          </div>
+        </section>
+      }
+
+      @default {
+        <section class="card progress">
+          <header class="section-header">
+            @if (phase() === 'failed') { <mat-icon class="text-bad">error</mat-icon> } @else { <mat-spinner diameter="22" /> }
+            <div>
+              <h2>{{ (phase() === 'failed' ? 'platform.create.failedTitle' : 'platform.create.progressTitle') | transloco }}</h2>
+              <div class="hint"><bdi dir="ltr">{{ result()?.slug }}.{{ ctx.platformHost() }}</bdi></div>
+            </div>
+          </header>
+          <ecms-provision-checklist [status]="status()" />
+          @if (phase() === 'failed') {
+            <div class="form-actions">
+              <button mat-flat-button type="button" (click)="retry()" data-testid="tenant-retry"><mat-icon>refresh</mat-icon>{{ 'platform.create.retry' | transloco }}</button>
+            </div>
+          } @else {
+            <p class="muted small hint-line">{{ 'platform.create.progressHint' | transloco }}</p>
+          }
+        </section>
+      }
+    }
+  }
+</div>

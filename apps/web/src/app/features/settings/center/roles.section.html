@@ -1,0 +1,72 @@
+<ecms-settings-section icon="admin_panel_settings" [title]="'settings.center.sections.roles' | transloco"
+                       [hint]="'settings.center.hints.roles' | transloco" [savable]="!readOnly()"
+                       [dirty]="dirty()" [saving]="saving()" (save)="save()" (discard)="discard()">
+  <button sectionActions mat-stroked-button type="button" (click)="create()" data-testid="role-add">
+    <mat-icon>add</mat-icon>{{ 'settings.center.roles.add' | transloco }}
+  </button>
+  @if (loading()) { <mat-progress-bar mode="indeterminate" /> }
+
+  <div class="role-tabs" role="tablist">
+    @for (r of roles(); track r.id) {
+      <button type="button" role="tab" class="role-tab" [class.on]="r.id === selectedId()" [attr.aria-selected]="r.id === selectedId()"
+              (click)="select(r)" [attr.data-testid]="'role-' + r.key">
+        {{ i18n.l(roleLabel(r)) }}
+        @if (r.isSystem) { <span class="badge muted">{{ 'settings.center.roles.system' | transloco }}</span> }
+      </button>
+    }
+  </div>
+
+  @if (selected(); as role) {
+    @if (readOnly()) {
+      <div class="notice"><mat-icon>lock</mat-icon><span>{{ 'settings.center.roles.ownerReadOnly' | transloco }}</span></div>
+    } @else {
+      <div class="table-wrap matrix-wrap">
+        <table class="simple matrix" data-testid="perm-matrix">
+          <thead>
+            <tr>
+              <th class="model-col">{{ 'settings.center.roles.model' | transloco }}</th>
+              @for (a of actions; track a) {
+                <th class="cell">
+                  <mat-checkbox [checked]="columnState(a) === 'all'" [indeterminate]="columnState(a) === 'some'"
+                                (change)="toggleColumn(a, $event.checked)" [attr.aria-label]="'settings.center.roles.actions.' + a | transloco" />
+                  <div class="small">{{ 'settings.center.roles.actions.' + a | transloco }}</div>
+                </th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of matrix; track row.model) {
+              <tr>
+                <th scope="row" class="model-col">
+                  <mat-checkbox [checked]="rowState(row) === 'all'" [indeterminate]="rowState(row) === 'some'" (change)="toggleRow(row, $event.checked)">
+                    {{ i18n.l(row.label) }}
+                  </mat-checkbox>
+                </th>
+                @for (a of actions; track a) {
+                  <td class="cell">
+                    @if (row.enabled.has(a)) {
+                      <mat-checkbox [checked]="has(row.model + ':' + a)" (change)="toggle(row.model + ':' + a, $event.checked)"
+                                    [attr.data-testid]="'perm-' + row.model + '-' + a"
+                                    [attr.aria-label]="i18n.l(row.label) + ' — ' + ('settings.center.roles.actions.' + a | transloco)" />
+                    } @else { <span class="na" aria-hidden="true">—</span> }
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="special-title">{{ 'settings.center.roles.special' | transloco }}</h3>
+      <div class="special">
+        @for (p of special; track p.key) {
+          <mat-checkbox [checked]="has(p.key)" (change)="toggle(p.key, $event.checked)" [attr.data-testid]="'perm-' + p.key">
+            {{ i18n.l(p.label) }}
+          </mat-checkbox>
+        }
+      </div>
+    }
+  } @else if (!loading()) {
+    <p class="muted">{{ 'settings.center.roles.pick' | transloco }}</p>
+  }
+</ecms-settings-section>

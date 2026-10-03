@@ -1,4 +1,44 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSelectModule } from '@angular/material/select';
+import { TranslocoPipe } from '@jsverse/transloco';
+import { firstValueFrom } from 'rxjs';
+import { TENANT_STATUS, tenantModel, type ProvisionStatus, type TenantDomainInfo } from '@ecms/shared';
+import { ModelApi } from '../../core/api/model-api.service';
+import { AppContext } from '../../core/context/app-context';
+import { ConfirmService } from '../../core/feedback/confirm.dialog';
+import { Toast } from '../../core/feedback/toast.service';
+import { formState } from '../../core/forms/form-state';
+import { I18nService } from '../../core/i18n/i18n.service';
+import { AppDatePipe, PhonePipe } from '../../core/i18n/pipes';
+import { CopyButton } from '../../core/ui/copy-button';
+import { DomainList } from '../../core/ui/domain-list';
+import { PageHeader } from '../../core/ui/page-header';
+import { PLATFORM_SCOPE, PlatformApi, type TenantAction, type TenantRecord } from './platform-api';
+import { ProvisionChecklist } from './provision-checklist';
+
+const TENANT_FIELDS = ['slug', 'nameAr', 'nameEn', 'primaryDomain', 'status', 'plan', 'ownerName', 'ownerPhone', 'dbName', 'schemaVersion', 'migrationError', 'createdAt'];
+
+interface ActionDef {
+  action: TenantAction;
+  icon: string;
+  danger?: boolean;
+  /** statuses where the action is offered */
+  when: readonly ProvisionStatus['status'][];
+}
+
+const ACTIONS: readonly ActionDef[] = [
+  { action: 'migrate', icon: 'database_upload', when: ['active', 'suspended'] },
+  { action: 'retry', icon: 'refresh', when: ['failed'] },
+  { action: 'activate', icon: 'play_circle', when: ['suspended'] },
+  { action: 'suspend', icon: 'pause_circle', danger: true, when: ['active'] },
+];
 
 /**
  * OWNER: F1. Platform: one center (status, actions suspend/activate/retry/migrate, domains, provisioning log).
@@ -6,7 +46,13 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
  */
 @Component({
   selector: 'ecms-center-detail',
-  template: '<p style="padding:24px">CenterDetailPage — قريباً</p>',
+  imports: [
+    ReactiveFormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressBarModule, MatSelectModule,
+    TranslocoPipe, AppDatePipe, PhonePipe, CopyButton, DomainList, PageHeader, ProvisionChecklist,
+  ],
+  providers: [PLATFORM_SCOPE],
+  templateUrl: './center-detail.page.html',
+  styleUrl: './center-detail.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CenterDetailPage {
@@ -14,4 +60,206 @@ export class CenterDetailPage {
   readonly recordId = input<string | undefined>(undefined);
   /** from /centers/:id route */
   readonly id = input<string | undefined>(undefined);
+
+  protected readonly ctx = inject(AppContext);
+  protected readonly i18n = inject(I18nService);
+  protected readonly plans = tenantModel.fields['plan']?.options ?? [];
+  private models = inject(ModelApi);
+  private api = inject(PlatformApi);
+  private toast = inject(Toast);
+  private confirm = inject(ConfirmService);
+  private router = inject(Router);
+  private destroyed = false;
+
+  readonly key = computed(() => this.recordId() ?? this.id() ?? null);
+  readonly tenantId = computed(() => {
+    const k = Number(this.key());
+    return Number.isInteger(k) && k > 0 ? k : null;
+  });
+  readonly tenant = signal<TenantRecord | null>(null);
+  readonly status = signal<ProvisionStatus | null>(null);
+  readonly domains = signal<TenantDomainInfo[]>([]);
+  readonly loading = signal(false);
+  readonly notFound = signal(false);
+  readonly busyAction = signal<TenantAction | null>(null);
+  readonly busyDomain = signal<number | null>(null);
+  readonly addingDomain = signal(false);
+  readonly savingInfo = signal(false);
+
+  readonly statusOption = computed(() => TENANT_STATUS.find((o) => o.value === this.tenant()?.status) ?? null);
+  readonly actions = computed(() => {
+    const s = this.tenant()?.status;
+    return s ? ACTIONS.filter((a) => a.when.includes(s)) : [];
+  });
+  readonly url = computed(() => {
+    const t = this.tenant();
+    return t ? (t.primaryDomain ? `https://${t.primaryDomain}` : this.ctx.centerUrl(t.slug)) : '';
+  });
+  readonly showProvisioning = computed(() => {
+    const s = this.tenant()?.status;
+    return s === 'provisioning' || s === 'failed' || !!this.status()?.error;
+  });
+
+  readonly infoForm = inject(NonNullableFormBuilder).group({
+    nameAr: ['', [Validators.required, Validators.maxLength(120)]],
+    nameEn: [''],
+    plan: inject(NonNullableFormBuilder).control<'trial' | 'basic' | 'pro'>('trial'),
+  });
+  readonly infoState = formState(this.infoForm);
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
+    effect(() => {
+      const key = this.key();
+      untracked(() => {
+        if (key === 'new') void this.router.navigate(['/centers/new'], { replaceUrl: true });
+        else if (this.tenantId()) void this.load();
+        else if (key) this.notFound.set(true);
+      });
+    });
+  }
+
+  async load() {
+    const id = this.tenantId();
+    if (!id) return;
+    this.loading.set(true);
+    try {
+      const t = await firstValueFrom(this.models.get<Omit<TenantRecord, 'id'>>('tenant', id));
+      this.applyTenant(t);
+      this.notFound.set(false);
+      void this.loadDomains(id);
+      if (t.status === 'provisioning' || t.status === 'failed') void this.followStatus(id);
+    } catch (e) {
+      if ((e as { status?: number }).status === 404) this.notFound.set(true);
+      else this.toast.error(e);
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  private applyTenant(t: TenantRecord) {
+    this.tenant.set(t);
+    this.infoForm.reset({ nameAr: t.nameAr ?? '', nameEn: t.nameEn ?? '', plan: t.plan ?? 'trial' });
+  }
+
+  private async loadDomains(id: number) {
+    try {
+      this.domains.set(await firstValueFrom(this.api.domains(id)));
+    } catch {
+      this.domains.set([]);
+    }
+  }
+
+  /** Poll provisioning while it is running (1 s). */
+  private async followStatus(id: number) {
+    for (let i = 0; i < 180 && !this.destroyed; i++) {
+      try {
+        const s = await firstValueFrom(this.api.status(id));
+        this.status.set(s);
+        if (s.status !== 'provisioning') {
+          if (this.tenant()?.status !== s.status) await this.load();
+          return;
+        }
+      } catch {
+        return;
+      }
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
+
+  async run(def: ActionDef) {
+    const t = this.tenant();
+    if (!t) return;
+    const label = this.i18n.t(`platform.detail.${def.action}`);
+    const ok = await this.confirm.ask({
+      title: label,
+      message: `${t.nameAr}\n${this.i18n.t(`platform.detail.${def.action}Confirm`)}`,
+      danger: def.danger,
+      icon: def.icon,
+      confirmText: label,
+      typeToConfirm: def.action === 'suspend' ? t.slug : undefined,
+    });
+    if (!ok) return;
+    this.busyAction.set(def.action);
+    try {
+      const r = await firstValueFrom(this.api.action(t.id, def.action));
+      if (r && Array.isArray(r.steps)) this.status.set(r as ProvisionStatus);
+      this.toast.success(this.i18n.t('platform.detail.done'));
+      await this.load();
+    } catch (e) {
+      this.toast.error(e);
+    } finally {
+      this.busyAction.set(null);
+    }
+  }
+
+  async saveInfo() {
+    const t = this.tenant();
+    if (!t || this.infoForm.invalid) {
+      this.infoForm.markAllAsTouched();
+      return;
+    }
+    const v = this.infoForm.getRawValue();
+    this.savingInfo.set(true);
+    try {
+      await firstValueFrom(this.models.update('tenant', t.id, { nameAr: v.nameAr.trim(), nameEn: v.nameEn.trim() || null, plan: v.plan }));
+      this.applyTenant({ ...t, nameAr: v.nameAr.trim(), nameEn: v.nameEn.trim() || null, plan: v.plan });
+      this.toast.success(this.i18n.t('common.saved'));
+    } catch (e) {
+      this.toast.error(e);
+    } finally {
+      this.savingInfo.set(false);
+    }
+  }
+
+  discardInfo() {
+    const t = this.tenant();
+    if (t) this.applyTenant(t);
+  }
+
+  async addDomain(domain: string, list: DomainList) {
+    const t = this.tenant();
+    if (!t) return;
+    this.addingDomain.set(true);
+    try {
+      const d = await firstValueFrom(this.api.addDomain(t.id, domain));
+      this.domains.update((ds) => [...ds.filter((x) => x.id !== d.id), d]);
+      list.clear();
+      this.toast.success(this.i18n.t('domains.added'));
+    } catch (e) {
+      this.toast.error(e);
+    } finally {
+      this.addingDomain.set(false);
+    }
+  }
+
+  async verifyDomain(d: TenantDomainInfo) {
+    this.busyDomain.set(d.id);
+    try {
+      const r = await firstValueFrom(this.api.verifyDomain(d.id));
+      const next = { ...d, ...r };
+      this.domains.update((ds) => ds.map((x) => (x.id === d.id ? next : x)));
+      if (next.verifiedAt) this.toast.success(this.i18n.t('domains.verifiedOk'));
+      else this.toast.info(this.i18n.t('domains.notYet'));
+    } catch (e) {
+      this.toast.error(e, 'domains.notYet');
+    } finally {
+      this.busyDomain.set(null);
+    }
+  }
+
+  async removeDomain(d: TenantDomainInfo) {
+    const ok = await this.confirm.ask({ title: this.i18n.t('domains.deleteTitle'), message: `${d.domain}\n${this.i18n.t('domains.deleteConfirm')}`, danger: true, icon: 'link_off' });
+    if (!ok) return;
+    this.busyDomain.set(d.id);
+    try {
+      await firstValueFrom(this.api.deleteDomain(d.id));
+      this.domains.update((ds) => ds.filter((x) => x.id !== d.id));
+      this.toast.success(this.i18n.t('domains.removed'));
+    } catch (e) {
+      this.toast.error(e);
+    } finally {
+      this.busyDomain.set(null);
+    }
+  }
 }

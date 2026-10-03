@@ -1,0 +1,74 @@
+<div class="login">
+  <button mat-button type="button" class="lang" (click)="toggleLang()" [attr.data-testid]="TID.shell.langToggle">
+    <mat-icon>translate</mat-icon>{{ i18n.lang() === 'ar' ? 'English' : 'العربية' }}
+  </button>
+
+  <aside class="brand-pane" aria-hidden="true">
+    <div class="brand-inner">
+      <ecms-brand-mark [size]="88" />
+      <h2>{{ siteName() }}</h2>
+      <p>{{ 'app.tagline' | transloco }}</p>
+      @if (ctx.tenant()) {
+      <ul class="perks">
+        <li><mat-icon>groups</mat-icon><span>{{ 'nav.students' | transloco }} · {{ 'nav.groups' | transloco }}</span></li>
+        <li><mat-icon>fact_check</mat-icon><span>{{ 'nav.takeAttendance' | transloco }}</span></li>
+        <li><mat-icon>payments</mat-icon><span>{{ 'nav.payments' | transloco }} · {{ 'nav.installments' | transloco }}</span></li>
+      </ul>
+      }
+    </div>
+    <span class="powered">ECMS Pro</span>
+  </aside>
+
+  <main class="form-pane">
+    @if (ctx.error(); as code) {
+      <ecms-boot-error [code]="code" />
+    } @else {
+      <section class="panel">
+        <div class="mobile-brand">
+          <ecms-brand-mark [size]="56" />
+          <div class="strong">{{ siteName() }}</div>
+        </div>
+        <h1>{{ 'auth.welcome' | transloco }}</h1>
+        <p class="muted">{{ (ctx.isPlatform() ? 'auth.platformSubtitle' : 'auth.subtitle') | transloco }}</p>
+
+        <form [formGroup]="form" (ngSubmit)="submit()" [attr.data-testid]="TID.login.form" novalidate>
+          @if (error(); as msg) {
+            <div class="notice bad" role="alert" [attr.data-testid]="TID.login.error">
+              <mat-icon>error</mat-icon><span>{{ msg }}</span>
+            </div>
+          }
+
+          <mat-form-field appearance="outline">
+            <mat-label>{{ (ctx.isPlatform() ? 'auth.email' : 'auth.login') | transloco }}</mat-label>
+            <mat-icon matPrefix>{{ ctx.isPlatform() ? 'alternate_email' : 'person' }}</mat-icon>
+            <input matInput formControlName="login" dir="ltr" class="ltr" autocomplete="username" autocapitalize="off" spellcheck="false"
+                   [type]="ctx.isPlatform() ? 'email' : 'text'" [attr.inputmode]="ctx.isPlatform() ? 'email' : null"
+                   [attr.data-testid]="TID.login.login" autofocus />
+            @if (!ctx.isPlatform()) { <mat-hint>{{ 'auth.loginHint' | transloco }}</mat-hint> }
+            @if (form.controls.login.hasError('required')) { <mat-error>{{ 'auth.loginRequired' | transloco }}</mat-error> }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>{{ 'auth.password' | transloco }}</mat-label>
+            <mat-icon matPrefix>lock</mat-icon>
+            <input matInput formControlName="password" [type]="showPassword() ? 'text' : 'password'" dir="ltr" class="ltr"
+                   autocomplete="current-password" [attr.data-testid]="TID.login.password" />
+            <button mat-icon-button matSuffix type="button" (click)="showPassword.set(!showPassword())"
+                    [attr.aria-label]="(showPassword() ? 'auth.hidePassword' : 'auth.showPassword') | transloco"
+                    [attr.aria-pressed]="showPassword()" data-testid="password-toggle">
+              <mat-icon>{{ showPassword() ? 'visibility_off' : 'visibility' }}</mat-icon>
+            </button>
+            @if (form.controls.password.hasError('required')) { <mat-error>{{ 'auth.passwordRequired' | transloco }}</mat-error> }
+          </mat-form-field>
+
+          <button mat-flat-button type="submit" class="submit" [disabled]="busy()" [attr.data-testid]="TID.login.submit">
+            @if (busy()) { <mat-spinner diameter="20" /> <span>{{ 'auth.submitting' | transloco }}</span> }
+            @else { <span>{{ 'auth.submit' | transloco }}</span> }
+          </button>
+        </form>
+
+        <p class="forgot muted small">{{ (ctx.isPlatform() ? 'auth.platformForgot' : 'auth.forgot') | transloco }}</p>
+      </section>
+    }
+  </main>
+</div>
