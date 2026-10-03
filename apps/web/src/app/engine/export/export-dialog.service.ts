@@ -1,5 +1,8 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
 import type { Domain } from '@ecms/shared';
+import { I18nService } from '../../core/i18n/i18n.service';
+import { ExportDialog } from './export.dialog';
 
 export interface ExportDialogOptions {
   model: string;
@@ -16,5 +19,16 @@ export interface ExportDialogOptions {
 /** OWNER: F3. Opens the export dialog (scope, fields, format) and downloads the file. Called by F2's control panel. */
 @Injectable({ providedIn: 'root' })
 export class ExportDialogService {
-  open(_opts: ExportDialogOptions): void {}
+  private dialog = inject(MatDialog);
+  private i18n = inject(I18nService);
+
+  open(opts: ExportDialogOptions): void {
+    this.dialog.open(ExportDialog, {
+      data: opts,
+      width: '820px',
+      maxWidth: '96vw',
+      direction: this.i18n.dir(),
+      autoFocus: 'dialog',
+    });
+  }
 }

@@ -1,0 +1,57 @@
+import { Injectable, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Observable, catchError, map, of, shareReplay } from 'rxjs';
+import {
+  API, type AssignPlanRequest, type CenterSettings, type CollectPaymentRequest, type CollectPaymentResponse,
+  type InstallmentPreview, type ReceiptData, type StudentAccount,
+} from '@ecms/shared';
+
+export type PlanPreviewRequest = AssignPlanRequest & { studentId: number };
+
+/** Typed client for the billing endpoints (student account, plans, payments, receipts). */
+@Injectable({ providedIn: 'root' })
+export class BillingApi {
+  private http = inject(HttpClient);
+  private center$: Observable<CenterSettings | null> | null = null;
+
+  account(studentId: number): Observable<StudentAccount> {
+    return this.http.get<StudentAccount>(API.billing.account(studentId));
+  }
+
+  previewPlan(req: PlanPreviewRequest): Observable<InstallmentPreview[]> {
+    return this.http
+      .post<InstallmentPreview[] | { installments: InstallmentPreview[] }>(API.billing.previewPlan, req)
+      .pipe(map((r) => (Array.isArray(r) ? r : (r?.installments ?? []))));
+  }
+
+  assignPlan(studentId: number, req: AssignPlanRequest): Observable<unknown> {
+    return this.http.post(API.billing.assignPlan(studentId), req);
+  }
+
+  /** The Idempotency-Key makes retries / double clicks over slow links safe: the server returns the first result. */
+  collect(req: CollectPaymentRequest, idempotencyKey: string): Observable<CollectPaymentResponse> {
+    return this.http.post<CollectPaymentResponse>(API.billing.collect, req, { headers: { 'Idempotency-Key': idempotencyKey } });
+  }
+
+  receipt(paymentId: number): Observable<ReceiptData> {
+    return this.http.get<ReceiptData>(API.billing.receipt(paymentId));
+  }
+
+  /** Center settings (payment methods, WhatsApp templates…). Cached; null when the user may not read them. */
+  centerSettings(): Observable<CenterSettings | null> {
+    this.center$ ??= this.http.get<CenterSettings>(API.settings.center).pipe(
+      catchError(() => of(null)),
+      shareReplay({ bufferSize: 1, refCount: false }),
+    );
+    return this.center$;
+  }
+}
+
+/** A fresh idempotency key (crypto.randomUUID with a fallback for old browsers / insecure origins). */
+export function newIdempotencyKey(): string {
+  const c = globalThis.crypto as Crypto | undefined;
+  if (c?.randomUUID) return c.randomUUID();
+  const bytes = new Uint8Array(16);
+  c?.getRandomValues?.(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('') || `${Date.now()}-${Math.random()}`;
+}

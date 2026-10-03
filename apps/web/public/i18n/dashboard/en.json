@@ -1,0 +1,44 @@
+{
+  "greeting": {
+    "morning": "Good morning",
+    "evening": "Good evening",
+    "withName": "{{greeting}}, {{name}}"
+  },
+  "loadError": "Couldn't load the dashboard",
+  "quick": {
+    "label": "Shortcuts",
+    "newStudent": "New student",
+    "importStudents": "Import students",
+    "collect": "Collect",
+    "attendance": "Take attendance"
+  },
+  "kpi": {
+    "activeStudents": "Active students",
+    "newThisMonth": "+{{n}} this month",
+    "todaySessions": "Today's sessions",
+    "liveNow": "{{n}} live now",
+    "attendanceRate": "Attendance rate",
+    "last7Days": "Last 7 days",
+    "collectedMonth": "Collected this month",
+    "collectedToday": "Today {{amount}}",
+    "overdue": "Overdue",
+    "overdueStudents": "{{n}} students"
+  },
+  "sessions": {
+    "title": "Today's sessions",
+    "all": "All sessions",
+    "present": "Present / enrolled",
+    "mark": "Take attendance",
+    "empty": "No sessions today"
+  },
+  "overdue": {
+    "title": "Top overdue students",
+    "all": "All students",
+    "collect": "Collect",
+    "empty": "No overdue payments"
+  },
+  "chart": {
+    "title": "Collections, last 6 months",
+    "empty": "No collections yet"
+  }
+}

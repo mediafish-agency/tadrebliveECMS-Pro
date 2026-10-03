@@ -1,0 +1,104 @@
+<ng-container *transloco="let t">
+  <div class="toolbar no-print">
+    <button mat-flat-button type="button" (click)="print()" [disabled]="!data()">
+      <mat-icon>print</mat-icon>{{ t('payments.receipt.print') }}
+    </button>
+    <button mat-button type="button" (click)="i18n.toggle()">{{ i18n.lang() === 'ar' ? 'English' : 'عربي' }}</button>
+  </div>
+
+  @if (data(); as d) {
+    <article class="receipt" [class.thermal]="paper() === '80mm'" [class.void]="isVoid()">
+      <header class="head">
+        @if (d.center.logoUrl) { <img class="logo" [src]="d.center.logoUrl" alt="" /> }
+        <div class="center">
+          <h1>{{ centerName() }}</h1>
+          @if (d.center.phone) { <div class="sub"><bdi dir="ltr">{{ d.center.phone | phone }}</bdi></div> }
+          @if (d.center.address) { <div class="sub">{{ d.center.address }}</div> }
+        </div>
+      </header>
+
+      <h2 class="doc-title">{{ t('payments.receipt.title') }}</h2>
+
+      <dl class="meta">
+        <div>
+          <dt>{{ t('payments.receipt.no') }}</dt>
+          <dd><bdi dir="ltr" class="num strong" [attr.data-testid]="TID.payment.receiptNo">{{ d.payment.receiptNo }}</bdi></dd>
+        </div>
+        <div>
+          <dt>{{ t('payments.receipt.date') }}</dt>
+          <dd class="num">{{ d.payment.createdAt | appDate: 'datetime' }}</dd>
+        </div>
+        <div>
+          <dt>{{ t('payments.receipt.student') }}</dt>
+          <dd class="strong">{{ d.student.name }}</dd>
+        </div>
+        <div>
+          <dt>{{ t('payments.receipt.code') }}</dt>
+          <dd><bdi dir="ltr" class="num">{{ d.student.code }}</bdi></dd>
+        </div>
+      </dl>
+
+      @if (d.lines.length) {
+        <table class="lines">
+          <thead>
+            <tr><th>{{ t('payments.receipt.item') }}</th><th class="end">{{ t('payments.receipt.amount') }}</th></tr>
+          </thead>
+          <tbody>
+            @for (line of d.lines; track $index) {
+              <tr>
+                <td>
+                  {{ line.description }}
+                  @if (line.groupName) { <span class="muted">· {{ line.groupName }}</span> }
+                  @if (line.periodMonth) { <span class="muted">· {{ line.periodMonth | appDate: 'month' }}</span> }
+                </td>
+                <td class="end num">{{ line.amount | money }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+
+      <div class="total">
+        <span>{{ t('payments.receipt.total') }}</span>
+        <strong class="num">{{ d.payment.amount | money }}</strong>
+      </div>
+      <p class="words">{{ words() }}</p>
+
+      <dl class="meta compact">
+        <div>
+          <dt>{{ t('payments.receipt.method') }}</dt>
+          <dd>{{ method() }} @if (d.payment.reference) { <bdi dir="ltr" class="num">({{ d.payment.reference }})</bdi> }</dd>
+        </div>
+        <div>
+          <dt>{{ t('payments.receipt.remaining') }}</dt>
+          <dd class="num strong">{{ d.balanceAfter.totalOpen | money }}</dd>
+        </div>
+        @if (d.balanceAfter.credit > 0) {
+          <div>
+            <dt>{{ t('payments.receipt.credit') }}</dt>
+            <dd class="num">{{ d.balanceAfter.credit | money }}</dd>
+          </div>
+        }
+        @if (d.receivedBy) {
+          <div>
+            <dt>{{ t('payments.receipt.cashier') }}</dt>
+            <dd>{{ d.receivedBy }}</dd>
+          </div>
+        }
+      </dl>
+      @if (d.payment.notes) { <p class="notes">{{ d.payment.notes }}</p> }
+
+      <div class="signature">
+        <span>{{ t('payments.receipt.signature') }}</span>
+        <span class="line"></span>
+      </div>
+
+      @if (d.center.receiptFooter) { <footer class="footer">{{ d.center.receiptFooter }}</footer> }
+      @if (isVoid()) { <div class="stamp" aria-hidden="true">{{ t('payments.receipt.void') }}</div> }
+    </article>
+  } @else if (error()) {
+    <p class="state">{{ t('payments.receipt.notFound') }}</p>
+  } @else {
+    <div class="state"><mat-spinner diameter="36" /></div>
+  }
+</ng-container>

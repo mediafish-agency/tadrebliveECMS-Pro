@@ -1,0 +1,168 @@
+import { ChangeDetectionStrategy, Component, DestroyRef, booleanAttribute, computed, effect, inject, input, model, output, signal } from '@angular/core';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { MatAutocompleteModule } from '@angular/material/autocomplete';
+import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { catchError, debounceTime, distinctUntilChanged, of, switchMap, tap } from 'rxjs';
+import { TID, getModelDef, type Domain } from '@ecms/shared';
+import { ModelApi } from '../../core/api/model-api.service';
+import { I18nService } from '../../core/i18n/i18n.service';
+
+export type PickedRecord = Record<string, unknown> & { id: number };
+
+/** Display text of a record: its `rec` field (or an M2O's display), plus nothing else. */
+export function recordDisplay(model: string, r: PickedRecord | null | undefined): string {
+  if (!r) return '';
+  const rec = getModelDef(model)?.rec ?? 'name';
+  const v = r[rec] ?? r['display'] ?? r['name'];
+  if (v && typeof v === 'object' && 'display' in (v as object)) return String((v as { display: unknown }).display ?? '');
+  return v == null ? `#${r.id}` : String(v);
+}
+
+/**
+ * Searchable many2one picker over the generic engine (POST /api/m/:model/search), with an optional subtitle per
+ * option (e.g. group capacity «18/25»). Local to F3 features until the shared m2o widget lands.
+ *   <ecms-record-picker model="group" [fields]="['name','capacity']" [(value)]="group" [subtitle]="fn" />
+ */
+@Component({
+  selector: 'ecms-record-picker',
+  imports: [ReactiveFormsModule, MatAutocompleteModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule],
+  template: `
+    <mat-form-field appearance="outline" class="picker" subscriptSizing="dynamic">
+      <mat-label>{{ label() }}</mat-label>
+      <mat-icon matIconPrefix>search</mat-icon>
+      <input matInput [formControl]="ctrl" [matAutocomplete]="auto" [placeholder]="placeholder()"
+             [required]="required()" [attr.data-testid]="testid()" autocomplete="off" />
+      @if (loading()) {
+        <mat-spinner matIconSuffix diameter="18" />
+      } @else if (value() && !ctrl.disabled) {
+        <button matIconSuffix mat-icon-button type="button" (click)="clear()" [attr.aria-label]="clearLabel()">
+          <mat-icon>close</mat-icon>
+        </button>
+      }
+      <mat-autocomplete #auto="matAutocomplete" [displayWith]="displayFn" (optionSelected)="pick($event.option.value)">
+        @for (r of results(); track r.id; let i = $index) {
+          <mat-option [value]="r" [disabled]="optionDisabled()(r)" [attr.data-testid]="TID.m2o.option(i)">
+            <span class="opt">
+              <span class="opt-title">{{ display(r) }}</span>
+              @if (subtitle()(r); as s) { <small class="opt-sub">{{ s }}</small> }
+            </span>
+          </mat-option>
+        }
+        @if (!loading() && searched() && !results().length) {
+          <mat-option disabled>{{ emptyLabel() }}</mat-option>
+        }
+      </mat-autocomplete>
+      @if (hint()) { <mat-hint>{{ hint() }}</mat-hint> }
+    </mat-form-field>
+  `,
+  styles: `
+    :host { display: block; }
+    .picker { inline-size: 100%; }
+    .opt { display: flex; flex-direction: column; line-height: 1.3; padding-block: 4px; }
+    .opt-sub { color: var(--mat-sys-on-surface-variant); }
+  `,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class RecordPicker {
+  private api = inject(ModelApi);
+  private i18n = inject(I18nService);
+  protected readonly TID = TID;
+
+  readonly model = input.required<string>();
+  readonly fields = input<string[] | null>(null);
+  readonly domain = input<Domain | null>(null);
+  readonly label = input('');
+  readonly placeholder = input('');
+  readonly hint = input<string | null>(null);
+  readonly testid = input<string | null>(null);
+  readonly required = input(false, { transform: booleanAttribute });
+  readonly disabled = input(false, { transform: booleanAttribute });
+  /** keep the box empty after a pick (multi-select usage: parent collects picks) */
+  readonly clearOnPick = input(false, { transform: booleanAttribute });
+  readonly subtitle = input<(r: PickedRecord) => string | null>(() => null);
+  readonly optionDisabled = input<(r: PickedRecord) => boolean>(() => false);
+
+  readonly value = model<PickedRecord | null>(null);
+  readonly picked = output<PickedRecord>();
+
+  protected readonly ctrl = new FormControl<string | PickedRecord | null>(null);
+  protected readonly results = signal<PickedRecord[]>([]);
+  protected readonly loading = signal(false);
+  protected readonly searched = signal(false);
+  private readonly query = signal<string | null>(null);
+
+  protected readonly emptyLabel = computed(() => (this.i18n.lang() === 'ar' ? 'مفيش نتايج مطابقة' : 'No matches'));
+  protected readonly clearLabel = computed(() => (this.i18n.lang() === 'ar' ? 'مسح' : 'Clear'));
+  protected readonly displayFn = (v: string | PickedRecord | null): string => (v && typeof v === 'object' ? this.display(v) : (v ?? ''));
+
+  constructor() {
+    const destroyRef = inject(DestroyRef);
+    // typing → query; picking an option writes an object into the control (handled by pick()).
+    this.ctrl.valueChanges.pipe(takeUntilDestroyed(destroyRef)).subscribe((v) => {
+      if (typeof v === 'string') {
+        this.query.set(v);
+        if (this.value()) this.value.set(null);
+      }
+    });
+
+    toObservable(this.query)
+      .pipe(
+        debounceTime(250),
+        distinctUntilChanged(),
+        tap(() => this.loading.set(true)),
+        switchMap((q) =>
+          this.api
+            .search<Record<string, unknown>>(this.model(), {
+              search: q?.trim() || undefined,
+              domain: this.domain() ?? undefined,
+              limit: 10,
+              ...(this.fields() ? { fields: this.fields()! } : {}),
+            })
+            .pipe(catchError(() => of({ records: [] as PickedRecord[], total: 0 }))),
+        ),
+        takeUntilDestroyed(destroyRef),
+      )
+      .subscribe((r) => {
+        this.results.set(r.records as PickedRecord[]);
+        this.loading.set(false);
+        this.searched.set(true);
+      });
+
+    // external value → input text
+    effect(() => {
+      const v = this.value();
+      const cur = this.ctrl.value;
+      if (v && (typeof cur !== 'object' || cur?.id !== v.id)) this.ctrl.setValue(v, { emitEvent: false });
+      if (!v && cur && typeof cur === 'object') this.ctrl.setValue(null, { emitEvent: false });
+    });
+    effect(() => (this.disabled() ? this.ctrl.disable({ emitEvent: false }) : this.ctrl.enable({ emitEvent: false })));
+    // initial suggestions (first page) so the user can pick without typing
+    this.query.set('');
+  }
+
+  protected display(r: PickedRecord): string {
+    const base = recordDisplay(this.model(), r);
+    const code = typeof r['code'] === 'string' && r['code'] ? ` · ${r['code']}` : '';
+    return base + code;
+  }
+
+  protected pick(r: PickedRecord) {
+    this.picked.emit(r);
+    if (this.clearOnPick()) {
+      this.ctrl.setValue('', { emitEvent: false });
+      this.value.set(null);
+      return;
+    }
+    this.value.set(r);
+  }
+
+  clear() {
+    this.ctrl.setValue('');
+    this.value.set(null);
+  }
+}
