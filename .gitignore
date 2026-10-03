@@ -1,0 +1,25 @@
+# secrets / local
+Cereditional.txt
+.env
+.env.*
+!.env.example
+*.pem
+
+# deps & builds
+node_modules/
+dist/
+.angular/
+.deploy/
+coverage/
+*.tsbuildinfo
+.data/
+
+# e2e
+test-results/
+playwright-report/
+
+# os/editor
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
