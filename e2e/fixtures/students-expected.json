@@ -1,0 +1,161 @@
+{
+  "generatedBy": "scripts/fixtures/make-students-xlsx.mjs",
+  "file": "students.xlsx",
+  "sheet": "الطلاب",
+  "headerRow": 1,
+  "headers": [
+    "المحافظة",
+    "موبايل الطالب",
+    "رقم تليفون البيت ده",
+    "الاسم رباعي",
+    "النوع",
+    "موبايل ولي الأمر",
+    "المرحلة الدراسية",
+    "المدرسة",
+    "اسم ولي الأمر",
+    "صلة القرابة",
+    "ملاحظات"
+  ],
+  "columns": [
+    {
+      "index": 0,
+      "header": "المحافظة",
+      "field": "governorate",
+      "manual": false
+    },
+    {
+      "index": 1,
+      "header": "موبايل الطالب",
+      "field": "phone",
+      "manual": false
+    },
+    {
+      "index": 2,
+      "header": "رقم تليفون البيت ده",
+      "field": "whatsapp",
+      "manual": true
+    },
+    {
+      "index": 3,
+      "header": "الاسم رباعي",
+      "field": "nameAr",
+      "manual": false
+    },
+    {
+      "index": 4,
+      "header": "النوع",
+      "field": "gender",
+      "manual": false
+    },
+    {
+      "index": 5,
+      "header": "موبايل ولي الأمر",
+      "field": "guardianPhone",
+      "manual": false
+    },
+    {
+      "index": 6,
+      "header": "المرحلة الدراسية",
+      "field": "gradeId",
+      "manual": true
+    },
+    {
+      "index": 7,
+      "header": "المدرسة",
+      "field": "schoolName",
+      "manual": false
+    },
+    {
+      "index": 8,
+      "header": "اسم ولي الأمر",
+      "field": "guardianName",
+      "manual": false
+    },
+    {
+      "index": 9,
+      "header": "صلة القرابة",
+      "field": "guardianRelation",
+      "manual": false
+    },
+    {
+      "index": 10,
+      "header": "ملاحظات",
+      "field": "notes",
+      "manual": false
+    }
+  ],
+  "manualMappings": [
+    {
+      "index": 2,
+      "header": "رقم تليفون البيت ده",
+      "field": "whatsapp"
+    },
+    {
+      "index": 6,
+      "header": "المرحلة الدراسية",
+      "field": "gradeId"
+    }
+  ],
+  "rows": 30,
+  "valid": 29,
+  "invalid": 1,
+  "invalidRows": [
+    {
+      "row": 17,
+      "index": 15,
+      "name": "آية محمد صلاح الدين عطية",
+      "field": "phone",
+      "column": 1,
+      "header": "موبايل الطالب",
+      "value": "0131234567"
+    }
+  ],
+  "byGrade": {
+    "الصف الثالث الثانوي": 10,
+    "الصف الثاني الثانوي": 8,
+    "الصف الأول الثانوي": 7,
+    "الصف الثالث الإعدادي": 4
+  },
+  "search": {
+    "term": "محمد",
+    "field": "nameAr",
+    "filterKey": "no_group",
+    "groupBy": "gradeId",
+    "count": 9,
+    "groups": 4,
+    "byGrade": {
+      "الصف الثالث الثانوي": 5,
+      "الصف الأول الثانوي": 2,
+      "الصف الثاني الثانوي": 1,
+      "الصف الثالث الإعدادي": 1
+    },
+    "fullTextCount": 11
+  },
+  "enroll": {
+    "groupGrade": "الصف الثالث الثانوي",
+    "names": [
+      "أحمد محمد علي الشافعي",
+      "محمد عبد الرحمن السيد حسانين",
+      "مريم خالد عبد الله النجار",
+      "يوسف محمود حسن عبد العزيز",
+      "كريم هشام عادل منصور"
+    ],
+    "matchingSearch": 2
+  },
+  "payment": {
+    "payer": "أحمد محمد علي الشافعي",
+    "amount": 350
+  },
+  "export": {
+    "count": 7,
+    "names": [
+      "عمر أشرف محمد فؤاد",
+      "محمد إسلام رجب البنا",
+      "زياد أيمن محمد عبد اللطيف",
+      "إبراهيم محمد إبراهيم القاضي",
+      "منة الله محمد أنور الصاوي",
+      "آدم محمد السعيد بدوي",
+      "علي حسام الدين محمد شلبي"
+    ]
+  }
+}
