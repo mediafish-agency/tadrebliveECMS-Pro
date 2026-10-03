@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
+import { AttendanceController } from './attendance.controller.js';
 
-/** OWNER: A4. Stub — replace with the real module (keep the class name). */
-@Module({})
+/** OWNER: A4. Day cards, attendance sheet and batched save (with per-session charges). */
+@Module({ controllers: [AttendanceController] })
 export class AttendanceModule {}
