@@ -1,0 +1,42 @@
+/** GET /api/boot — which host this is (platform console or a center) + the center's public branding. */
+import { readFileSync } from 'node:fs';
+import { Controller, Get } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
+import type { BootResponse, TenantPublicInfo } from '@ecms/shared';
+import { eq } from 'drizzle-orm';
+import { env } from '../config/env.js';
+import { ctx } from '../core/tenancy/tenant-context.js';
+import { centerSettings } from '../db/tenant.schema.js';
+import { AnyHost, Public } from './decorators.js';
+
+function readVersion(): string {
+  if (process.env.ECMS_VERSION) return process.env.ECMS_VERSION;
+  try {
+    const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version?: string };
+    return pkg.version ?? 'dev';
+  } catch {
+    return 'dev';
+  }
+}
+const VERSION = readVersion();
+
+@Controller('api')
+export class BootController {
+  @Public()
+  @AnyHost()
+  @SkipThrottle()
+  @Get('boot')
+  async boot(): Promise<BootResponse> {
+    const c = ctx();
+    const base = { platformHost: env().PLATFORM_HOST, version: VERSION };
+    if (c.kind !== 'tenant' || !c.tenant || !c.db) return { kind: 'platform', tenant: null, ...base };
+    const t = c.tenant;
+    const [s] = await c.db.select({ nameAr: centerSettings.nameAr, nameEn: centerSettings.nameEn, logoUrl: centerSettings.logoUrl, brand: centerSettings.brand })
+      .from(centerSettings).where(eq(centerSettings.id, 1)).limit(1);
+    const tenant: TenantPublicInfo = {
+      id: t.id, slug: t.slug, nameAr: s?.nameAr ?? t.nameAr, nameEn: s?.nameEn ?? t.nameEn,
+      logoUrl: s?.logoUrl ?? null, brand: s?.brand ?? null, status: t.status,
+    };
+    return { kind: 'tenant', tenant, ...base };
+  }
+}

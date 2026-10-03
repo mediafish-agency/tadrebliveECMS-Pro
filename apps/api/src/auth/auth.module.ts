@@ -1,5 +1,35 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { JwtModule } from '@nestjs/jwt';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { env } from '../config/env.js';
+import { AuthController } from './auth.controller.js';
+import { AuthService } from './auth.service.js';
+import { BootController } from './boot.controller.js';
+import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
+import { PermissionsGuard } from './guards/permissions.guard.js';
+import { RouteKindGuard } from './guards/route-kind.guard.js';
+import { EcmsThrottlerGuard } from './guards/throttler.guard.js';
+import { TokenService } from './token.service.js';
 
-/** OWNER: A2. Stub — replace with the real module (keep the class name). */
-@Module({})
+/**
+ * Auth + RBAC. Global guards run in this order:
+ *   RouteKindGuard (404 on the wrong host kind) → throttler (host+ip) → JwtAuthGuard (skips @Public) → PermissionsGuard (@Can).
+ */
+@Module({
+  imports: [
+    JwtModule.registerAsync({ useFactory: () => ({ secret: env().JWT_SECRET, signOptions: { algorithm: 'HS256' }, verifyOptions: { algorithms: ['HS256'] } }) }),
+    ThrottlerModule.forRoot({ throttlers: [{ name: 'default', ttl: 60_000, limit: 300 }] }),
+  ],
+  controllers: [AuthController, BootController],
+  providers: [
+    TokenService,
+    AuthService,
+    { provide: APP_GUARD, useClass: RouteKindGuard },
+    { provide: APP_GUARD, useClass: EcmsThrottlerGuard },
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: PermissionsGuard },
+  ],
+  exports: [TokenService, AuthService],
+})
 export class AuthModule {}

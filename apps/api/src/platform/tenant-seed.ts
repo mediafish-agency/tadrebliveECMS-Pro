@@ -1,0 +1,45 @@
+/**
+ * Initial data of a new center database, in ONE transaction (all or nothing), idempotent:
+ * an existing center_settings row means the seed already ran.
+ */
+import { SEEDED_ROLES, e164ToLocal } from '@ecms/shared';
+import { eq } from 'drizzle-orm';
+import { SEED_GRADES, SEED_PLANS, SEED_SEQUENCES } from '../db/seed-data.js';
+import { centerSettings, grades, paymentPlans, roles, sequences, userRoles, userSettings, users } from '../db/tenant.schema.js';
+import type { TenantDb } from '../db/types.js';
+
+export interface OwnerSeed {
+  name: string;
+  /** E.164 (+201XXXXXXXXX); the login is the local form 01XXXXXXXXX */
+  phone: string;
+  passwordHash: string;
+}
+
+export interface SeedInput {
+  nameAr: string;
+  nameEn: string | null;
+  owner: OwnerSeed;
+}
+
+export async function seedTenant(db: TenantDb, input: SeedInput): Promise<{ seeded: boolean }> {
+  return db.transaction(async (tx) => {
+    const existing = await tx.select({ id: centerSettings.id }).from(centerSettings).where(eq(centerSettings.id, 1)).limit(1);
+    if (existing.length) return { seeded: false };
+
+    await tx.insert(roles).values(SEEDED_ROLES.map((r) => ({ key: r.key, nameAr: r.nameAr, nameEn: r.nameEn, permissions: r.permissions, isSystem: true }))).onConflictDoNothing();
+    const [ownerRole] = await tx.select({ id: roles.id }).from(roles).where(eq(roles.key, 'owner')).limit(1);
+
+    const login = e164ToLocal(input.owner.phone);
+    await tx.insert(users).values({ name: input.owner.name, login, phone: input.owner.phone, passwordHash: input.owner.passwordHash, isOwner: true }).onConflictDoNothing();
+    const [owner] = await tx.select({ id: users.id }).from(users).where(eq(users.login, login)).limit(1);
+    if (!owner || !ownerRole) throw new Error('seed: owner user/role missing');
+    await tx.insert(userRoles).values({ userId: owner.id, roleId: ownerRole.id }).onConflictDoNothing();
+    await tx.insert(userSettings).values({ userId: owner.id }).onConflictDoNothing();
+
+    await tx.insert(grades).values(SEED_GRADES);
+    const plans = await tx.insert(paymentPlans).values(SEED_PLANS).returning({ id: paymentPlans.id });
+    await tx.insert(sequences).values(SEED_SEQUENCES).onConflictDoNothing();
+    await tx.insert(centerSettings).values({ id: 1, nameAr: input.nameAr, nameEn: input.nameEn, phone: input.owner.phone, defaultPlanId: plans[0]?.id ?? null });
+    return { seeded: true };
+  });
+}

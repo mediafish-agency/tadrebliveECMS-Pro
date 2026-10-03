@@ -1,0 +1,68 @@
+/**
+ * Global middleware (every route): builds the request context and runs the rest of the pipeline inside
+ * AsyncLocalStorage (`als.run(ctx, next)`), so ctx()/tdb()/pdb() work in guards, pipes, controllers and services.
+ *   /api/public/health, /internal/*  → kind 'public' (no lookup)
+ *   PLATFORM_HOST                    → kind 'platform'
+ *   anything else                    → tenant_domains lookup (verified) + status / schema gate
+ */
+import { HttpException, Injectable, type NestMiddleware } from '@nestjs/common';
+import type { NextFunction, Request, Response } from 'express';
+import { env, isProd } from '../../config/env.js';
+import { latestSchemaVersion } from '../../db/migrator.js';
+import { platformDb } from '../../db/platform-db.js';
+import { tenantPools } from '../../db/tenant-pools.js';
+import { apiError } from '../http/errors.js';
+import { attachRequestLog, requestIdFor } from '../http/request-log.js';
+import { classifyRequest, langFromHeader, normalizeHost, primaryDomainFor } from './host.js';
+import { gateTenant } from './tenant-gate.js';
+import { als, type ReqCtx } from './tenant-context.js';
+import { TenantResolver } from './tenant-resolver.service.js';
+
+declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace Express {
+    interface Request {
+      /** Escape hatch for callback-style libraries: re-enter with als.run(req.ecms, …). */
+      ecms?: ReqCtx;
+    }
+  }
+}
+
+@Injectable()
+export class TenancyMiddleware implements NestMiddleware {
+  constructor(private readonly resolver: TenantResolver) {}
+
+  async use(req: Request, res: Response, next: NextFunction): Promise<void> {
+    const e = env();
+    const requestId = requestIdFor(req);
+    res.setHeader('X-Request-Id', requestId);
+    const host = this.effectiveHost(req);
+    const kind = classifyRequest(req.path, host, e.PLATFORM_HOST);
+    const c: ReqCtx = {
+      kind, tenant: null, db: null, platformDb: platformDb(),
+      lang: langFromHeader(req.headers['accept-language']), host: host ?? '', ip: req.ip, requestId,
+    };
+    attachRequestLog(req, res, c);
+
+    if (kind === 'tenant') {
+      if (!host) throw apiError(400, 'invalid_host', { ar: 'العنوان مش صحيح', en: 'Invalid host' });
+      const tenant = await this.resolver.resolve(host);
+      const rejection = gateTenant(tenant, latestSchemaVersion('tenant'));
+      if (rejection) throw new HttpException({ statusCode: rejection.status, code: rejection.code, message: rejection.message }, rejection.status);
+      c.tenant = tenant;
+      c.db = tenantPools().get(tenant!.dbName).db;
+    }
+    req.ecms = c;
+    als.run(c, next);
+  }
+
+  /** Normalized Host; outside production `X-Tenant-Slug` may pick a center (dev servers without subdomains). */
+  private effectiveHost(req: Request): string | null {
+    const host = normalizeHost(req.hostname);
+    const devSlug = !isProd() ? req.header('x-tenant-slug')?.trim().toLowerCase() : undefined;
+    if (devSlug && /^[a-z][a-z0-9-]{2,30}$/.test(devSlug) && host !== env().PLATFORM_HOST) {
+      return primaryDomainFor(devSlug, env().TENANT_BASE_DOMAIN);
+    }
+    return host;
+  }
+}
