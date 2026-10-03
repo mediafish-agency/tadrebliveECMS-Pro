@@ -7,8 +7,9 @@ import { cairoToday, type EnrollRequest, type EnrollResponse, type L, type Sched
 import type { TenantConn } from '../../db/types.js';
 import { enrollments } from '../../db/tenant.schema.js';
 import { apiError } from '../../core/http/errors.js';
+import type { DiscountType } from '../billing/billing.logic.js';
 import { maxDate } from '../billing/dates.js';
-import { createStudentPlan, loadTemplate } from '../billing/plans.js';
+import { closeEnrollmentPlans, createStudentPlan, loadTemplate } from '../billing/plans.js';
 import { loadCenter, one, pgArray, rows } from '../billing/sql.js';
 
 export interface LockedGroup {
@@ -35,16 +36,23 @@ export const MSG = {
   studentInactive: { ar: 'الطالب ده مش مستمر (موقوف أو منسحب)', en: 'Student is not active' },
 } satisfies Record<string, L>;
 
-/** Lock the group row (serializes enrollments of this group) and count its active enrollments. */
+/**
+ * Lock the group row (serializes enrollments of this group), THEN count its active enrollments.
+ * Two statements on purpose: under READ COMMITTED a statement's snapshot is taken when it starts, i.e. before it
+ * waits for the row lock, so a count inside the locking SELECT misses the enrollment committed by the transaction
+ * it waited for (two concurrent enrollments could both take the last seat). The second statement gets a fresh
+ * snapshot taken after the lock is held.
+ */
 export async function lockGroup(tx: TenantConn, groupId: number, excludeEnrollmentId: number | null = null): Promise<LockedGroup> {
-  const g = await one<LockedGroup>(tx, sql`
+  const g = await one<Omit<LockedGroup, 'activeCount'>>(tx, sql`
     select g.id, g.name, g.grade_id as "gradeId", g.capacity, g.state, g.active, g.start_date as "startDate", g.end_date as "endDate",
-      g.default_plan_id as "defaultPlanId", g.schedule,
-      (select count(*)::int from enrollments e where e.group_id = g.id and e.state = 'active'
-        ${excludeEnrollmentId ? sql`and e.id <> ${excludeEnrollmentId}` : sql``}) as "activeCount"
+      g.default_plan_id as "defaultPlanId", g.schedule
     from groups g where g.id = ${groupId} for update of g`);
   if (!g) throw apiError(404, 'group_not_found', { ar: 'المجموعة دي مش موجودة', en: 'Group not found' });
-  return g;
+  const c = await one<{ n: number }>(tx, sql`
+    select count(*)::int as n from enrollments e where e.group_id = ${groupId} and e.state = 'active'
+      ${excludeEnrollmentId ? sql`and e.id <> ${excludeEnrollmentId}` : sql``}`);
+  return { ...g, activeCount: c?.n ?? 0 };
 }
 
 export function assertGroupOpen(g: LockedGroup): void {
@@ -138,12 +146,77 @@ export async function enrollStudents(tx: TenantConn, groupId: number, req: Enrol
   return res;
 }
 
-/** Make sure an active enrollment has its plan (enrollment created by the generic engine / waitlist promotion). */
+interface EnrollmentBillingRow {
+  id: number;
+  studentId: number;
+  groupId: number;
+  state: string;
+  startDate: string;
+  endDate: string | null;
+  groupStartDate: string;
+  defaultPlanId: number;
+  hasPlan: boolean;
+  /** inserted by the current transaction (engine create / import) — not a promotion or reactivation */
+  createdNow: boolean;
+  /** terms of the enrollment's latest earlier plan (reactivation keeps the student's plan and discount) */
+  lastPlan: { planId: number | null; discountType: DiscountType; discountValue: number; discountReason: string | null; discountNote: string | null } | null;
+}
+
+/**
+ * First billable day when an existing enrollment becomes active (waitlist promotion, reactivation after a
+ * withdrawal/suspension): the activation day — never earlier than the enrollment's own start or the group's start.
+ */
+export const activationStartDate = (enrollmentStart: string, groupStart: string, today: string): string =>
+  maxDate([enrollmentStart, groupStart, today]);
+
+/**
+ * Make sure an active enrollment has its plan.
+ * - Enrollment created in this transaction (generic engine / import): billed from its start date as entered.
+ * - Waitlist promotion or reactivation: billed from the activation day (activationStartDate), not from the
+ *   original start date; a promoted waitlist entry also gets that start date (it starts now). A reactivated
+ *   enrollment keeps its previous plan and discount, and months already billed are skipped (createStudentPlan).
+ */
 export async function ensureEnrollmentPlan(tx: TenantConn, enrollmentId: number, userId: number | null): Promise<void> {
-  const e = await one<{ id: number; studentId: number; groupId: number; state: string; startDate: string; defaultPlanId: number; hasPlan: boolean }>(tx, sql`
-    select e.id, e.student_id as "studentId", e.group_id as "groupId", e.state, e.start_date as "startDate", g.default_plan_id as "defaultPlanId",
-      exists (select 1 from student_plans sp where sp.enrollment_id = e.id and sp.state = 'active') as "hasPlan"
+  const e = await one<EnrollmentBillingRow>(tx, sql`
+    select e.id, e.student_id as "studentId", e.group_id as "groupId", e.state, e.start_date as "startDate", e.end_date as "endDate",
+      g.start_date as "groupStartDate", g.default_plan_id as "defaultPlanId", e.created_at = now() as "createdNow",
+      exists (select 1 from student_plans sp where sp.enrollment_id = e.id and sp.state = 'active') as "hasPlan",
+      (select json_build_object('planId', sp.plan_id, 'discountType', sp.discount_type, 'discountValue', sp.discount_value::float8,
+          'discountReason', sp.discount_reason, 'discountNote', sp.discount_note)
+        from student_plans sp where sp.enrollment_id = e.id order by sp.id desc limit 1) as "lastPlan"
     from enrollments e join groups g on g.id = e.group_id where e.id = ${enrollmentId}`);
   if (!e || e.state !== 'active' || e.hasPlan) return;
-  await createStudentPlan(tx, { studentId: e.studentId, enrollmentId: e.id, planId: e.defaultPlanId, startDate: e.startDate }, userId, { fresh: true });
+
+  let startDate = e.startDate;
+  if (!e.createdNow) {
+    startDate = activationStartDate(e.startDate, e.groupStartDate, cairoToday());
+    if (!e.lastPlan && startDate !== e.startDate) {
+      // promoted from the waitlist: the enrollment starts now (rosters and the account follow start_date)
+      await tx.execute(sql`update enrollments set start_date = ${startDate}::date, updated_at = now() where id = ${e.id}`);
+    }
+  }
+  const last = e.lastPlan;
+  await createStudentPlan(tx, {
+    studentId: e.studentId,
+    enrollmentId: e.id,
+    planId: last?.planId ?? e.defaultPlanId,
+    startDate,
+    endDate: e.endDate && e.endDate >= startDate ? e.endDate : null,
+    discountType: last?.discountType ?? 'none',
+    discountValue: last?.discountValue ?? 0,
+    discountReason: last?.discountReason ?? null,
+    discountNote: last?.discountNote ?? null,
+  }, userId, { fresh: true });
+}
+
+/**
+ * Billing side of an enrollment update (the enrollment afterUpdate hook): billing runs only while the enrollment
+ * is active. Becoming active creates the plan (ensureEnrollmentPlan); any other state — withdrawn, suspended,
+ * completed, back to the waitlist — closes the plan and cancels the charges from today (or the day after the
+ * enrollment's end date when earlier), moving prepaid amounts to credit (closeEnrollmentPlans).
+ */
+export async function syncEnrollmentBilling(tx: TenantConn, enrollmentId: number, changed: Record<string, unknown>, userId: number | null): Promise<void> {
+  const state = changed['state'];
+  if (state === 'active') await ensureEnrollmentPlan(tx, enrollmentId, userId);
+  else if (typeof state === 'string') await closeEnrollmentPlans(tx, enrollmentId, cairoToday());
 }

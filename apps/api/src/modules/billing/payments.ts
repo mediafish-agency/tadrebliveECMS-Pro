@@ -17,6 +17,10 @@ const ERR = {
   paymentNotFound: () => apiError(404, 'payment_not_found', { ar: 'الإيصال ده مش موجود', en: 'Payment not found' }),
   alreadyVoid: () => apiError(409, 'already_void', { ar: 'الإيصال ده اتلغى قبل كده', en: 'This payment is already void' }),
   idempotency: () => apiError(409, 'idempotency_conflict', { ar: 'العملية دي اتسجلت قبل كده لطالب تاني', en: 'Idempotency key already used for another payment' }),
+  idempotencyMismatch: (fields: string[], receiptNo?: string) => apiError(409, 'idempotency_mismatch', {
+    ar: 'الدفعة دي اتسجلت قبل كده ببيانات مختلفة. افتح حساب الطالب واتأكد من الإيصال قبل ما تسجلها تاني',
+    en: 'A payment was already recorded with this Idempotency-Key and different details; check the student account before recording it again',
+  }, { fields, ...(receiptNo ? { receiptNo } : {}) }),
   futureDate: () => apiError(422, 'payment_date_future', { ar: 'تاريخ الدفع مينفعش يكون بعد النهارده', en: 'Payment date cannot be in the future' }),
   allocation: (code: string, installmentId?: number) =>
     apiError(422, code, { ar: 'توزيع المبلغ على الأقساط مش مظبوط، راجعه تاني', en: 'Invalid allocation of the amount' }, installmentId ? { installmentId } : undefined),
@@ -25,6 +29,75 @@ const ERR = {
 export interface Actor {
   userId: number | null;
   ip?: string | null;
+}
+
+/**
+ * What a collect request records, normalized. A request replayed with the same Idempotency-Key must carry the
+ * same fingerprint; otherwise it is a different payment (e.g. the amount was corrected after a lost response)
+ * and silently returning the old receipt would record the wrong amount. Free-text notes are not part of it.
+ */
+export interface PaymentFingerprint {
+  studentId: number;
+  amount: number;
+  method: string;
+  /** as sent (null = "today" at the time of the request) */
+  paymentDate: string | null;
+  reference: string | null;
+  enrollmentId: number | null;
+  /** manual allocations sorted by installment ([] = FIFO) */
+  allocations: { installmentId: number; amount: number }[];
+}
+
+export function paymentFingerprint(req: CollectPaymentRequest): PaymentFingerprint {
+  return {
+    studentId: req.studentId,
+    amount: round2(req.amount),
+    method: req.method,
+    paymentDate: req.paymentDate ?? null,
+    reference: req.reference?.trim() || null,
+    enrollmentId: req.enrollmentId ?? null,
+    allocations: (req.allocations ?? [])
+      .map((a) => ({ installmentId: a.installmentId, amount: round2(a.amount) }))
+      .sort((a, b) => a.installmentId - b.installmentId || a.amount - b.amount),
+  };
+}
+
+const sameAllocations = (a: readonly { installmentId: number; amount: number }[], b: readonly { installmentId: number; amount: number }[]): boolean =>
+  a.length === b.length && a.every((x, i) => x.installmentId === b[i]!.installmentId && round2(x.amount) === round2(b[i]!.amount));
+
+/**
+ * Fields of `req` that differ from the stored request ([] = same request). Fields missing from `stored` are not
+ * compared (payments recorded before fingerprints were kept only provide what the payment row holds).
+ */
+export function fingerprintDiff(stored: Partial<PaymentFingerprint>, req: PaymentFingerprint): (keyof PaymentFingerprint)[] {
+  const out: (keyof PaymentFingerprint)[] = [];
+  for (const k of Object.keys(req) as (keyof PaymentFingerprint)[]) {
+    if (stored[k] === undefined) continue;
+    const same = k === 'allocations' ? sameAllocations(stored.allocations!, req.allocations)
+      : k === 'amount' ? round2(stored.amount!) === req.amount
+      : stored[k] === req[k];
+    if (!same) out.push(k);
+  }
+  return out;
+}
+
+/** The fingerprint recorded with an existing payment (audit 'create' entry), or what its row still tells. */
+async function storedFingerprint(conn: TenantConn, paymentId: number, req: PaymentFingerprint): Promise<{ receiptNo: string; fp: Partial<PaymentFingerprint> }> {
+  const p = await one<{ receiptNo: string; studentId: number; amount: number; method: string; reference: string | null; paymentDate: string; request: PaymentFingerprint | null }>(conn, sql`
+    select p.receipt_no as "receiptNo", p.student_id as "studentId", p.amount::float8 as amount, p.method, p.reference,
+      p.payment_date as "paymentDate",
+      (select a.changes -> 'request' from audit_log a
+        where a.model = 'payment' and a.record_id = p.id and a.action = 'create' order by a.id limit 1) as request
+    from payments p where p.id = ${paymentId}`);
+  if (!p) throw ERR.paymentNotFound();
+  if (p.request && typeof p.request === 'object') return { receiptNo: p.receiptNo, fp: p.request };
+  return {
+    receiptNo: p.receiptNo,
+    fp: {
+      studentId: p.studentId, amount: p.amount, method: p.method, reference: p.reference?.trim() || null,
+      ...(req.paymentDate ? { paymentDate: p.paymentDate } : {}),
+    },
+  };
 }
 
 /** Rebuild the response of an existing payment (idempotent replay). */
@@ -49,11 +122,14 @@ export async function collectPayment(tx: TenantConn, req: CollectPaymentRequest,
   const [locked] = await lockStudents(tx, [req.studentId]);
   if (!locked) throw ERR.studentNotFound();
 
+  const fingerprint = paymentFingerprint(req);
   if (idempotencyKey) {
-    const prev = await one<{ id: number; studentId: number }>(tx, sql`
-      select id, student_id as "studentId" from payments where idempotency_key = ${idempotencyKey}`);
+    const prev = await one<{ id: number }>(tx, sql`select id from payments where idempotency_key = ${idempotencyKey}`);
     if (prev) {
-      if (prev.studentId !== req.studentId) throw ERR.idempotency();
+      // Same key: a retry of the same request gets the original result; a different request is refused.
+      const stored = await storedFingerprint(tx, prev.id, fingerprint);
+      const diff = fingerprintDiff(stored.fp, fingerprint);
+      if (diff.length) throw ERR.idempotencyMismatch(diff, diff.includes('studentId') ? undefined : stored.receiptNo);
       return paymentResult(tx, prev.id);
     }
   }
@@ -95,7 +171,11 @@ export async function collectPayment(tx: TenantConn, req: CollectPaymentRequest,
   await postAllocations(tx, result.allocations.map((a) => ({ ...a, paymentId })), false);
   await audit(tx, {
     userId: actor.userId, model: 'payment', recordId: paymentId, action: 'create', ip: actor.ip,
-    changes: { receiptNo, studentId: req.studentId, amount, method: req.method, allocations: result.allocations, unallocated: result.leftover },
+    changes: {
+      receiptNo, studentId: req.studentId, amount, method: req.method, allocations: result.allocations, unallocated: result.leftover,
+      // what the request asked for: an Idempotency-Key replay must match it (see fingerprintDiff)
+      request: fingerprint,
+    },
   });
 
   return { paymentId, receiptNo: receiptNo!, allocations: result.allocations, unallocated: result.leftover, balance: await studentBalance(tx, req.studentId) };
