@@ -1,0 +1,40 @@
+<ng-container *transloco="let t">
+  @if (store.meta(); as meta) {
+    <ecms-control-panel (create)="openNew()" />
+    @if (store.selectedCount() > 0) {
+      <ecms-bulk-bar (exportSel)="exportSelection()" />
+    }
+    <div class="progress" aria-hidden="true">
+      @if (store.loading() && !store.firstLoad()) { <mat-progress-bar mode="indeterminate" /> }
+    </div>
+
+    @if (store.error() && !store.loading()) {
+      <ecms-empty-state icon="cloud_off" [title]="t('engine.list.error')" [message]="t('errors.generic')">
+        <button mat-flat-button type="button" (click)="retry()"><mat-icon>refresh</mat-icon>{{ t('engine.list.retry') }}</button>
+      </ecms-empty-state>
+    } @else if (isEmpty()) {
+      <div class="empty" [attr.data-testid]="tid.list.empty">
+        @if (pristine()) {
+          <ecms-empty-state [icon]="meta.icon || 'inbox'" [title]="emptyTitle()" [message]="t('engine.list.emptyMessage')">
+            @if (store.can('create')) {
+              <button mat-flat-button type="button" (click)="openNew()"><mat-icon>add</mat-icon>{{ addLabel() }}</button>
+            }
+            @if (!store.embedded() && store.can('import')) {
+              <button mat-stroked-button type="button" (click)="openImport()"><mat-icon>upload_file</mat-icon>{{ t('engine.list.importExcel') }}</button>
+            }
+          </ecms-empty-state>
+        } @else {
+          <ecms-empty-state icon="search_off" [title]="t('engine.list.noMatch')" [message]="t('engine.list.noMatchHint')">
+            <button mat-stroked-button type="button" (click)="store.clearFacets()"><mat-icon>filter_alt_off</mat-icon>{{ t('engine.list.clearSearch') }}</button>
+          </ecms-empty-state>
+        }
+      </div>
+    } @else if (mobile() && !store.grouped()) {
+      <ecms-mobile-cards (open)="openRow($event)" />
+    } @else {
+      <div class="scroller" tabindex="-1">
+        <ecms-list-table (open)="openRow($event)" />
+      </div>
+    }
+  }
+</ng-container>

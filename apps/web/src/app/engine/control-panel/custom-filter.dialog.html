@@ -1,0 +1,91 @@
+<ng-container *transloco="let t">
+  <h2 mat-dialog-title>{{ t('engine.custom.title') }}</h2>
+  <mat-dialog-content>
+    @if (rows().length > 1) {
+      <mat-button-toggle-group class="match" [value]="matchAll()" (change)="matchAll.set($event.value)" [attr.aria-label]="t('engine.custom.match')">
+        <mat-button-toggle [value]="true">{{ t('engine.custom.matchAll') }}</mat-button-toggle>
+        <mat-button-toggle [value]="false">{{ t('engine.custom.matchAny') }}</mat-button-toggle>
+      </mat-button-toggle-group>
+    }
+    @for (r of rows(); track r.id) {
+      <div class="row">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="f-field">
+          <mat-label>{{ t('engine.custom.field') }}</mat-label>
+          <mat-select [value]="r.field" (selectionChange)="setField(r, $event.value)">
+            @for (f of fields; track f.key) { <mat-option [value]="f.key">{{ f.def.label | l }}</mat-option> }
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="f-op">
+          <mat-label>{{ t('engine.custom.op') }}</mat-label>
+          <mat-select [value]="r.op" (selectionChange)="setOp(r, $event.value)">
+            @for (o of ops(r); track o) { <mat-option [value]="o">{{ t('engine.ops.' + opSlug[o]) }}</mat-option> }
+          </mat-select>
+        </mat-form-field>
+
+        <div class="f-value">
+          @switch (kind(r)) {
+            @case ('none') {}
+            @case ('bool') {
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>{{ t('engine.custom.value') }}</mat-label>
+                <mat-select [value]="r.value" (selectionChange)="patch(r.id, { value: $event.value })">
+                  <mat-option [value]="true">{{ t('common.yes') }}</mat-option>
+                  <mat-option [value]="false">{{ t('common.no') }}</mat-option>
+                </mat-select>
+              </mat-form-field>
+            }
+            @case ('select') {
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>{{ t('engine.custom.value') }}</mat-label>
+                <mat-select [value]="r.value" [multiple]="multi(r)" (selectionChange)="patch(r.id, { value: $event.value })">
+                  @for (o of def(r).options ?? []; track o.value) { <mat-option [value]="o.value">{{ o.label | l }}</mat-option> }
+                </mat-select>
+              </mat-form-field>
+            }
+            @case ('range') {
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>{{ t('engine.custom.value') }}</mat-label>
+                <mat-select [value]="r.value" (selectionChange)="patch(r.id, { value: $event.value })">
+                  @for (p of ranges; track p) { <mat-option [value]="p">{{ t('engine.periods.' + p) }}</mat-option> }
+                </mat-select>
+              </mat-form-field>
+            }
+            @case ('m2o') {
+              <ecms-m2o-autocomplete [model]="def(r).relation!.model" [domain]="def(r).relation!.domain" [label]="t('engine.custom.value')"
+                [formControl]="r.m2o" (picked)="onM2oPicked(r, $event)" />
+            }
+            @default {
+              <div class="pair">
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>{{ multi(r) ? t('engine.custom.values') : t('engine.custom.value') }}</mat-label>
+                  <input matInput [type]="kind(r) === 'date' ? 'date' : kind(r) === 'time' ? 'time' : 'text'"
+                    [attr.inputmode]="kind(r) === 'number' ? 'decimal' : null" [value]="r.value ?? ''"
+                    (input)="patch(r.id, { value: inputValue($event) })" />
+                </mat-form-field>
+                @if (r.op === 'between') {
+                  <span class="to">{{ t('engine.custom.to') }}</span>
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                    <mat-label>{{ t('engine.custom.value') }}</mat-label>
+                    <input matInput [type]="kind(r) === 'date' ? 'date' : kind(r) === 'time' ? 'time' : 'text'"
+                      [attr.inputmode]="kind(r) === 'number' ? 'decimal' : null" [value]="r.value2 ?? ''"
+                      (input)="patch(r.id, { value2: inputValue($event) })" />
+                  </mat-form-field>
+                }
+              </div>
+            }
+          }
+        </div>
+
+        <button mat-icon-button type="button" class="rm" [disabled]="rows().length < 2" [attr.aria-label]="t('engine.custom.removeRow')" (click)="removeRow(r)">
+          <mat-icon>delete</mat-icon>
+        </button>
+      </div>
+    }
+    <button mat-button type="button" (click)="addRow()"><mat-icon>add</mat-icon>{{ t('engine.custom.addRow') }}</button>
+  </mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button mat-button type="button" mat-dialog-close>{{ t('common.cancel') }}</button>
+    <button mat-flat-button type="button" [disabled]="!valid()" (click)="apply()">{{ t('engine.custom.apply') }}</button>
+  </mat-dialog-actions>
+</ng-container>
