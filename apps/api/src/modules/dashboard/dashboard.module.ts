@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
+import { DashboardController } from './dashboard.controller.js';
 
-/** OWNER: A4. Stub — replace with the real module (keep the class name). */
-@Module({})
+/** OWNER: A4. KPIs, today's sessions, overdue list, collections chart. */
+@Module({ controllers: [DashboardController] })
 export class DashboardModule {}

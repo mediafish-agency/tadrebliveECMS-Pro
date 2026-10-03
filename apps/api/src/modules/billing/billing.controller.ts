@@ -1,0 +1,76 @@
+import { Body, Controller, Get, Headers, HttpCode, Param, ParseIntPipe, Post } from '@nestjs/common';
+import type { z } from 'zod';
+import type { CollectPaymentResponse, InstallmentPreview, ReceiptData, StudentAccount } from '@ecms/shared';
+import { Can } from '../../auth/decorators.js';
+import { ZodPipe } from '../../core/http/zod.pipe.js';
+import { apiError } from '../../core/http/errors.js';
+import { ctx, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
+import { actor, assertCanAny } from './access.js';
+import { receiptData, studentAccount } from './account.js';
+import { AssignPlanSchema, CollectPaymentSchema, IdempotencyKeySchema, PreviewPlanSchema, VoidPaymentSchema } from './billing.schemas.js';
+import { lockStudents, studentBalance } from './ledger.js';
+import { collectPayment, voidPayment, type VoidResult } from './payments.js';
+import { createStudentPlan, previewPlan } from './plans.js';
+
+const PLAN_PERMS = ['student-plan:create', 'payment:collect'];
+
+@Controller('api')
+export class BillingController {
+  /** POST /api/plans/preview — installments a plan would generate (nothing is saved). */
+  @Post('plans/preview')
+  @HttpCode(200)
+  preview(@Body(new ZodPipe(PreviewPlanSchema)) body: z.infer<typeof PreviewPlanSchema>): Promise<InstallmentPreview[]> {
+    assertCanAny(...PLAN_PERMS);
+    return previewPlan(tdb(), body);
+  }
+
+  /** POST /api/students/:studentId/plans — assign a plan (closes the enrollment's previous active plan). */
+  @Post('students/:studentId/plans')
+  assignPlan(@Param('studentId', ParseIntPipe) studentId: number, @Body(new ZodPipe(AssignPlanSchema)) body: z.infer<typeof AssignPlanSchema>) {
+    assertCanAny(...PLAN_PERMS);
+    const { userId } = actor();
+    return runInTx(async (tx) => {
+      const [found] = await lockStudents(tx, [studentId]);
+      if (!found) throw apiError(404, 'student_not_found', { ar: 'الطالب ده مش موجود', en: 'Student not found' });
+      const created = await createStudentPlan(tx, { ...body, studentId }, userId);
+      return { ...created, balance: await studentBalance(tx, studentId) };
+    });
+  }
+
+  /** GET /api/students/:studentId/account — plans, installments (with pay status), payments, balance. */
+  @Get('students/:studentId/account')
+  account(@Param('studentId', ParseIntPipe) studentId: number): Promise<StudentAccount> {
+    assertCanAny('installment:read', 'payment:read', 'payment:collect', 'student-plan:read');
+    return studentAccount(tdb(), studentId, ctx().lang);
+  }
+
+  /** POST /api/payments — collect (Idempotency-Key header makes retries safe). */
+  @Post('payments')
+  @Can('payment', 'collect')
+  collect(
+    @Body(new ZodPipe(CollectPaymentSchema)) body: z.infer<typeof CollectPaymentSchema>,
+    @Headers('idempotency-key') rawKey?: string,
+  ): Promise<CollectPaymentResponse> {
+    assertCanAny('payment:collect');
+    const key = new ZodPipe(IdempotencyKeySchema).transform(rawKey ?? null);
+    const who = actor();
+    return runInTx((tx) => collectPayment(tx, body, key, who));
+  }
+
+  /** POST /api/payments/:id/void — reopen the installments, keep the receipt number. */
+  @Post('payments/:id/void')
+  @HttpCode(200)
+  @Can('payment', 'void')
+  void(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(VoidPaymentSchema)) body: z.infer<typeof VoidPaymentSchema>): Promise<VoidResult> {
+    assertCanAny('payment:void');
+    const who = actor();
+    return runInTx((tx) => voidPayment(tx, id, body.reason, who));
+  }
+
+  /** GET /api/payments/:id/receipt — data for the printable Arabic receipt. */
+  @Get('payments/:id/receipt')
+  receipt(@Param('id', ParseIntPipe) id: number): Promise<ReceiptData> {
+    assertCanAny('payment:read', 'payment:collect');
+    return receiptData(tdb(), id, ctx().lang);
+  }
+}

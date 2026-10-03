@@ -1,0 +1,25 @@
+/** Request-level access helpers shared by the domain modules (groups, attendance, billing, dashboard). */
+import { ForbiddenException } from '@nestjs/common';
+import { can, currentUser, maybeCtx } from '../../core/tenancy/tenant-context.js';
+
+/** 403 unless the user has at least one of the permissions. */
+export function assertCanAny(...perms: string[]): void {
+  currentUser();
+  if (!perms.some((p) => can(p))) throw new ForbiddenException({ code: 'forbidden', details: { permission: perms.join('|') } });
+}
+
+/**
+ * Teacher record rule (same as the registry's `teacherId = $teacher_id` rule for role 'teacher'):
+ * returns the teacher id the user is limited to, -1 for a teacher user without a linked teacher,
+ * or null when the user is not limited.
+ */
+export function teacherScope(): number | null {
+  const u = currentUser();
+  if (u.isOwner || !u.roles.includes('teacher')) return null;
+  return u.teacherId ?? -1;
+}
+
+export function actor(): { userId: number | null; ip: string | null } {
+  const c = maybeCtx();
+  return { userId: c?.user?.id ?? null, ip: c?.ip ?? null };
+}
