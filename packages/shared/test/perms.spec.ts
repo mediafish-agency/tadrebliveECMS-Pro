@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest';
+import { MODELS } from '../src/registry/index.js';
+import { CRUD_ACTIONS, SEEDED_ROLES, SPECIAL_PERMS, allPermissions, hasPerm, perm } from '../src/perms.js';
+
+const role = (key: string): string[] => {
+  const r = SEEDED_ROLES.find((x) => x.key === key);
+  if (!r) throw new Error(`seeded role ${key} missing`);
+  return r.permissions;
+};
+
+describe('hasPerm', () => {
+  it('grants everything to "*"', () => {
+    expect(hasPerm(['*'], 'student:delete')).toBe(true);
+    expect(hasPerm(['*'], 'users:manage')).toBe(true);
+  });
+
+  it('matches exact permissions only', () => {
+    const perms = ['student:read', 'student:create'];
+    expect(hasPerm(perms, 'student:read')).toBe(true);
+    expect(hasPerm(perms, 'student:delete')).toBe(false);
+    expect(hasPerm(perms, 'group:read')).toBe(false);
+  });
+
+  it('supports per-model wildcards', () => {
+    expect(hasPerm(['payment:*'], 'payment:void')).toBe(true);
+    expect(hasPerm(['payment:*'], 'student:read')).toBe(false);
+  });
+
+  it('accepts a Set as well as an array', () => {
+    const set = new Set(['attendance:mark']);
+    expect(hasPerm(set, 'attendance:mark')).toBe(true);
+    expect(hasPerm(set, 'attendance:read')).toBe(false);
+    expect(hasPerm(new Set(['*']), 'anything:else')).toBe(true);
+  });
+
+  it('denies everything for an empty list', () => {
+    expect(hasPerm([], 'student:read')).toBe(false);
+  });
+
+  it('does not treat a prefix as a wildcard', () => {
+    expect(hasPerm(['student:read'], 'student:readx')).toBe(false);
+    expect(hasPerm(['student'], 'student:read')).toBe(false);
+  });
+});
+
+describe('allPermissions', () => {
+  const all = allPermissions();
+
+  it('covers every model × CRUD action plus the special permissions', () => {
+    expect(all).toHaveLength(Object.keys(MODELS).length * CRUD_ACTIONS.length + Object.keys(SPECIAL_PERMS).length);
+    expect(all).toContain(perm('student', 'import'));
+    expect(all).toContain('payment:collect');
+  });
+
+  it('has no duplicates', () => {
+    expect(new Set(all).size).toBe(all.length);
+  });
+});
+
+describe('SEEDED_ROLES', () => {
+  const known = new Set([...allPermissions(), '*']);
+
+  it('only reference known permissions', () => {
+    for (const r of SEEDED_ROLES) {
+      const unknown = r.permissions.filter((p) => !known.has(p));
+      expect(unknown, r.key).toEqual([]);
+    }
+  });
+
+  it('give the owner everything and keep money away from teachers', () => {
+    expect(role('owner')).toEqual(['*']);
+    expect(hasPerm(role('teacher'), 'attendance:mark')).toBe(true);
+    expect(hasPerm(role('teacher'), 'payment:collect')).toBe(false);
+    expect(hasPerm(role('assistant'), 'payment:read')).toBe(false);
+  });
+
+  it('let the secretary import students and collect but not void payments', () => {
+    expect(hasPerm(role('secretary'), 'student:import')).toBe(true);
+    expect(hasPerm(role('secretary'), 'payment:collect')).toBe(true);
+    expect(hasPerm(role('secretary'), 'payment:void')).toBe(false);
+  });
+
+  it('let the accountant void payments without touching students', () => {
+    expect(hasPerm(role('accountant'), 'payment:void')).toBe(true);
+    expect(hasPerm(role('accountant'), 'student:update')).toBe(false);
+  });
+});

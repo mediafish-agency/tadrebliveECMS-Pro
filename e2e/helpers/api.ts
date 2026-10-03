@@ -1,0 +1,75 @@
+/**
+ * Read-only API access for assertions and id lookups (the UI drives every write).
+ * Uses the access token captured at login; on expiry it refreshes inside the page, where the
+ * host-only refresh cookie lives, exactly like the app's own interceptor.
+ */
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import {
+  API,
+  type AuthResponse,
+  type Domain,
+  type RecordData,
+  type SearchRequest,
+  type SearchResponse,
+} from '@ecms/shared';
+
+export class ApiSession {
+  private constructor(
+    private readonly page: Page,
+    private readonly request: APIRequestContext,
+    readonly baseUrl: string,
+    private token: string,
+  ) {}
+
+  static fromLogin(page: Page, baseUrl: string, auth: AuthResponse): ApiSession {
+    return new ApiSession(page, page.request, baseUrl, auth.accessToken);
+  }
+
+  async search<T extends Record<string, unknown> = RecordData>(model: string, body: SearchRequest = {}): Promise<SearchResponse<T>> {
+    return this.post<SearchResponse<T>>(API.search(model), body);
+  }
+
+  async count(model: string, domain?: Domain, search?: string): Promise<number> {
+    const res = await this.search(model, { ...(domain ? { domain } : {}), ...(search ? { search } : {}), limit: 1, fields: ['id'] });
+    return res.total;
+  }
+
+  /** The single record matching `domain`; fails the test when there is none or more than one. */
+  async one<T extends Record<string, unknown> = RecordData>(model: string, domain: Domain, fields?: string[]): Promise<T & { id: number }> {
+    const res = await this.search<T>(model, { domain, limit: 2, fields });
+    expect(res.total, `${model} matching ${JSON.stringify(domain)}`).toBe(1);
+    return res.records[0]!;
+  }
+
+  async get<T extends Record<string, unknown> = RecordData>(model: string, id: number): Promise<T & { id: number }> {
+    return this.send<T & { id: number }>('GET', API.record(model, id));
+  }
+
+  post<T>(path: string, body: unknown): Promise<T> {
+    return this.send<T>('POST', path, body);
+  }
+
+  private async send<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+    const call = () => this.request.fetch(this.baseUrl + path, { method, data: body, headers: this.headers() });
+    let res = await call();
+    if (res.status() === 401) {
+      await this.refresh();
+      res = await call();
+    }
+    expect(res.ok(), `${method} ${path} → ${res.status()} ${await res.text()}`).toBe(true);
+    return (await res.json()) as T;
+  }
+
+  private headers(): Record<string, string> {
+    return { Authorization: `Bearer ${this.token}`, 'Accept-Language': 'ar' };
+  }
+
+  private async refresh(): Promise<void> {
+    const auth = await this.page.evaluate(async (url) => {
+      const r = await fetch(url, { method: 'POST', credentials: 'same-origin' });
+      return r.ok ? ((await r.json()) as { accessToken: string }) : null;
+    }, API.auth.refresh);
+    if (!auth) throw new Error('session refresh failed');
+    this.token = auth.accessToken;
+  }
+}
