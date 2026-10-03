@@ -1,0 +1,44 @@
+{
+  "greeting": {
+    "morning": "صباح الخير",
+    "evening": "مساء الخير",
+    "withName": "{{greeting}} يا {{name}}"
+  },
+  "loadError": "ماقدرناش نجيب بيانات الرئيسية",
+  "quick": {
+    "label": "اختصارات",
+    "newStudent": "طالب جديد",
+    "importStudents": "استيراد طلاب",
+    "collect": "تحصيل",
+    "attendance": "سجّل الحضور"
+  },
+  "kpi": {
+    "activeStudents": "الطلاب النشطين",
+    "newThisMonth": "+{{n}} الشهر ده",
+    "todaySessions": "حصص النهارده",
+    "liveNow": "{{n}} شغالة دلوقتي",
+    "attendanceRate": "نسبة الحضور",
+    "last7Days": "آخر 7 أيام",
+    "collectedMonth": "المحصّل الشهر ده",
+    "collectedToday": "النهارده {{amount}}",
+    "overdue": "المتأخرات",
+    "overdueStudents": "على {{n}} طالب"
+  },
+  "sessions": {
+    "title": "حصص النهارده",
+    "all": "كل الحصص",
+    "present": "حاضر / مشترك",
+    "mark": "سجّل الحضور",
+    "empty": "مفيش حصص النهارده"
+  },
+  "overdue": {
+    "title": "أكتر الطلاب متأخرين في الدفع",
+    "all": "كل الطلاب",
+    "collect": "تحصيل",
+    "empty": "مفيش متأخرات — كله دافع"
+  },
+  "chart": {
+    "title": "التحصيل آخر 6 شهور",
+    "empty": "لسه مفيش تحصيل متسجل"
+  }
+}

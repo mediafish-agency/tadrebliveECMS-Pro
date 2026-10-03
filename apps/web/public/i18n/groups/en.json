@@ -1,0 +1,34 @@
+{
+  "saveFirst": "Save the group first to enroll students and generate sessions",
+  "header": { "newTitle": "New group", "enroll": "Enroll students", "generate": "Generate sessions" },
+  "tabs": { "students": "Enrolled students", "sessions": "Upcoming sessions" },
+  "schedule": {
+    "title": "Weekly schedule",
+    "day": "Day",
+    "from": "From",
+    "to": "To",
+    "add": "Add a slot",
+    "remove": "Remove slot",
+    "empty": "No slots yet — add a day and time",
+    "badTime": "Enter a valid time (HH:mm)",
+    "badOrder": "The end time must be after the start time",
+    "overlap": "Two slots overlap on the same day"
+  },
+  "enroll": {
+    "title": "Enroll students in the group",
+    "students": "Students",
+    "studentsHint": "Search by name, code or mobile and add several students",
+    "selected": "Selected students: {{n}}",
+    "overCapacity": "More students than free seats ({{free}}) — extra ones are rejected unless you allow the waitlist",
+    "startDate": "Enrollment start date",
+    "plan": "Different payment plan (optional)",
+    "planDefault": "Leave empty to use the group's plan: {{name}}",
+    "waitlist": "If the group is full, put them on the waitlist",
+    "submit": "Enroll ({{n}})",
+    "success": "{{n}} students enrolled ✓",
+    "resultOk": "Enrolled {{enrolled}} · waitlisted {{waitlisted}}",
+    "errors": "Not enrolled:",
+    "warnings": "Notes:"
+  },
+  "sessions": { "generated": "Sessions generated ✓", "generatedN": "{{n}} new sessions generated ✓" }
+}

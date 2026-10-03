@@ -1,0 +1,123 @@
+<section class="page" *transloco="let t">
+  <header class="hero">
+    <div>
+      <h1>
+        @if (userName()) { {{ t('dashboard.greeting.withName', { greeting: t(greetingKey()), name: userName() }) }} }
+        @else { {{ t(greetingKey()) }} }
+      </h1>
+      <p class="sub">
+        @if (centerName()) { <strong>{{ centerName() }}</strong> · }
+        {{ clock().date | appDate: 'weekday' }}
+      </p>
+    </div>
+    <nav class="quick" [attr.aria-label]="t('dashboard.quick.label')">
+      @if (canCreateStudent()) {
+        <a mat-flat-button routerLink="/m/student/new"><mat-icon>person_add</mat-icon>{{ t('dashboard.quick.newStudent') }}</a>
+      }
+      @if (canImport()) {
+        <a mat-stroked-button routerLink="/m/student/import"><mat-icon>upload_file</mat-icon>{{ t('dashboard.quick.importStudents') }}</a>
+      }
+      @if (canCollect()) {
+        <button mat-stroked-button type="button" (click)="collect()" [attr.data-testid]="TID.payment.collect">
+          <mat-icon>payments</mat-icon>{{ t('dashboard.quick.collect') }}
+        </button>
+      }
+      <a mat-stroked-button routerLink="/attendance"><mat-icon>fact_check</mat-icon>{{ t('dashboard.quick.attendance') }}</a>
+    </nav>
+  </header>
+
+  @if (dashboard.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+
+  @if (dashboard.error() && !data()) {
+    <ecms-empty-state icon="cloud_off" [title]="t('dashboard.loadError')" [message]="''">
+      <button mat-flat-button type="button" (click)="dashboard.reload()">{{ t('attendance.retry') }}</button>
+    </ecms-empty-state>
+  }
+
+  @if (data(); as d) {
+    <div class="kpis">
+      @for (k of kpis(); track k.key) {
+        @if (k.link) {
+          <a class="kpi-link" [routerLink]="k.link">
+            <ecms-kpi-card [label]="t('dashboard.kpi.' + k.label)" [value]="k.value" [icon]="k.icon" [tone]="k.tone"
+              [hint]="k.hint ? t('dashboard.kpi.' + k.hint.key, k.hint.params) : null" [attr.data-testid]="TID.dashboard.kpi(k.key)" />
+          </a>
+        } @else {
+          <ecms-kpi-card [label]="t('dashboard.kpi.' + k.label)" [value]="k.value" [icon]="k.icon" [tone]="k.tone"
+              [hint]="k.hint ? t('dashboard.kpi.' + k.hint.key, k.hint.params) : null" [attr.data-testid]="TID.dashboard.kpi(k.key)" />
+        }
+      }
+    </div>
+
+    <div class="cols">
+      <section class="panel sessions">
+        <header class="panel-head">
+          <h2>{{ t('dashboard.sessions.title') }}</h2>
+          <a mat-button routerLink="/attendance">{{ t('dashboard.sessions.all') }}<mat-icon iconPositionEnd class="rtl-flip">chevron_right</mat-icon></a>
+        </header>
+        @if (sessions().length) {
+          <ul class="rows">
+            @for (s of sessions(); track s.id) {
+              <li class="row" [class]="'row phase-' + s.phase">
+                <span class="time num"><bdi>{{ s.startTime | appDate: 'time' }}</bdi></span>
+                <span class="stripe" [style.background]="s.color || null" aria-hidden="true"></span>
+                <div class="info">
+                  <strong>{{ s.groupName }}</strong>
+                  <span class="meta">
+                    {{ s.subject }}@if (s.teacher) { · {{ s.teacher }} }@if (s.room) { · {{ s.room }} }
+                  </span>
+                </div>
+                <span class="phase">{{ t('attendance.phase.' + s.phase) }}</span>
+                <span class="count num" [attr.title]="t('dashboard.sessions.present')">{{ s.present | num }}/{{ s.enrolled | num }}</span>
+                <a mat-stroked-button class="mark" [routerLink]="['/attendance', s.id]">
+                  <mat-icon>how_to_reg</mat-icon>{{ t('dashboard.sessions.mark') }}
+                </a>
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="empty">{{ t('dashboard.sessions.empty') }}</p>
+        }
+      </section>
+
+      <section class="panel overdue">
+        <header class="panel-head">
+          <h2>{{ t('dashboard.overdue.title') }}</h2>
+          <a mat-button routerLink="/m/student">{{ t('dashboard.overdue.all') }}<mat-icon iconPositionEnd class="rtl-flip">chevron_right</mat-icon></a>
+        </header>
+        @if (d.topOverdue.length) {
+          <ol class="rows">
+            @for (o of d.topOverdue; track o.studentId) {
+              <li class="row">
+                <div class="info">
+                  <a class="name" [routerLink]="['/m/student', o.studentId]">{{ o.name }}</a>
+                  <span class="meta">
+                    <bdi dir="ltr" class="num">{{ o.code }}</bdi>
+                    @if (o.phone) { · <bdi dir="ltr" class="num">{{ o.phone | phone }}</bdi> }
+                  </span>
+                </div>
+                <strong class="amount num">{{ o.overdue | money }}</strong>
+                @if (canCollect()) {
+                  <button mat-stroked-button type="button" (click)="collect(o)"><mat-icon>payments</mat-icon>{{ t('dashboard.overdue.collect') }}</button>
+                }
+              </li>
+            }
+          </ol>
+        } @else {
+          <p class="empty ok"><mat-icon>verified</mat-icon>{{ t('dashboard.overdue.empty') }}</p>
+        }
+      </section>
+    </div>
+
+    <section class="panel chart">
+      <header class="panel-head">
+        <h2>{{ t('dashboard.chart.title') }}</h2>
+      </header>
+      @if (d.collectionsByMonth.length) {
+        <ecms-collections-chart [data]="d.collectionsByMonth" [caption]="t('dashboard.chart.title')" />
+      } @else {
+        <p class="empty">{{ t('dashboard.chart.empty') }}</p>
+      }
+    </section>
+  }
+</section>

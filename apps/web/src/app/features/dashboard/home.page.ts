@@ -1,9 +1,116 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { RouterLink } from '@angular/router';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
+import { MatIconModule } from '@angular/material/icon';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
+import { API, TID, type DashboardData } from '@ecms/shared';
+import { AuthService } from '../../core/auth/auth.service';
+import { AppContext } from '../../core/context/app-context';
+import { I18N_PIPES, MoneyPipe, NumPipe } from '../../core/i18n/pipes';
+import { I18nService } from '../../core/i18n/i18n.service';
+import { EmptyState } from '../../shared/ui/empty-state';
+import { KpiCard } from '../../shared/ui/kpi-card';
+import { injectCairoClock, sessionPhase } from '../attendance/session-phase';
+import { openReceivePayment } from '../payments/receive-payment.dialog';
+import { CollectionsChart } from './collections-chart';
 
-/** OWNER: F3. Stub — replace with the real implementation (keep class name, file path and selector). */
+type Tone = 'primary' | 'ok' | 'warn' | 'bad' | 'info';
+
+/** The API may report the rate as a fraction (0..1) or a percentage (0..100). */
+function toPercent(rate: number | null): number | null {
+  if (rate === null || !Number.isFinite(rate)) return null;
+  return Math.round(rate <= 1 ? rate * 100 : rate);
+}
+/** label / hint are keys under dashboard.kpi.* (translated in the template) */
+interface Kpi {
+  key: string;
+  label: string;
+  value: string;
+  icon: string;
+  tone: Tone;
+  hint: { key: string; params: Record<string, unknown> } | null;
+  link: string | null;
+}
+
+/** Home dashboard: greeting, KPI cards, today's sessions, top overdue students, collections chart, quick actions. */
 @Component({
   selector: 'ecms-home',
-  template: '<p style="padding:24px">HomePage — قريباً</p>',
+  imports: [
+    RouterLink, MatButtonModule, MatIconModule, MatProgressBarModule, TranslocoDirective, KpiCard, EmptyState, CollectionsChart, ...I18N_PIPES,
+  ],
+  providers: [provideTranslocoScope('dashboard', 'attendance'), MoneyPipe, NumPipe],
+  templateUrl: './home.page.html',
+  styleUrl: './home.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class HomePage {}
+export class HomePage {
+  private http = inject(HttpClient);
+  private dialog = inject(MatDialog);
+  private auth = inject(AuthService);
+  private ctx = inject(AppContext);
+  private i18n = inject(I18nService);
+  private money = inject(MoneyPipe);
+  private num = inject(NumPipe);
+  protected readonly TID = TID;
+  protected readonly clock = injectCairoClock();
+
+  readonly dashboard = rxResource({ stream: () => this.http.get<DashboardData>(API.dashboard) });
+  readonly data = computed(() => (this.dashboard.hasValue() ? this.dashboard.value() : null));
+
+  readonly canCollect = computed(() => this.auth.can('payment:collect'));
+  readonly canCreateStudent = computed(() => this.auth.can('student:create'));
+  readonly canImport = computed(() => this.auth.can('student:import'));
+
+  readonly userName = computed(() => this.auth.user()?.name?.split(/\s+/)[0] ?? '');
+  /** translation key; translated in the template so it updates once the scope file is loaded */
+  readonly greetingKey = computed(() => (Number(this.clock().time.slice(0, 2)) < 12 ? 'dashboard.greeting.morning' : 'dashboard.greeting.evening'));
+  readonly centerName = computed(() => {
+    const t = this.ctx.tenant();
+    if (!t) return '';
+    return this.i18n.lang() === 'en' && t.nameEn ? t.nameEn : t.nameAr;
+  });
+
+  readonly kpis = computed<Kpi[]>(() => {
+    const d = this.data();
+    if (!d) return [];
+    const live = d.todaySessions.filter((s) => sessionPhase(s, this.clock()) === 'live').length;
+    const rate = toPercent(d.attendanceRate7d);
+    const n = (v: number) => this.num.transform(v);
+    return [
+      {
+        key: 'activeStudents', label: 'activeStudents', value: n(d.activeStudents), icon: 'school', tone: 'primary', link: '/m/student',
+        hint: d.newStudentsThisMonth ? { key: 'newThisMonth', params: { n: n(d.newStudentsThisMonth) } } : null,
+      },
+      {
+        key: 'todaySessions', label: 'todaySessions', value: n(d.todaySessions.length), icon: 'event', tone: 'info', link: '/attendance',
+        hint: live ? { key: 'liveNow', params: { n: n(live) } } : null,
+      },
+      {
+        key: 'attendanceRate', label: 'attendanceRate', value: rate === null ? '—' : `${n(rate)}%`, icon: 'fact_check',
+        tone: rate !== null && rate < 75 ? 'warn' : 'ok', hint: { key: 'last7Days', params: {} }, link: null,
+      },
+      {
+        key: 'collectedMonth', label: 'collectedMonth', value: this.money.transform(d.collectedThisMonth), icon: 'payments', tone: 'ok',
+        hint: { key: 'collectedToday', params: { amount: this.money.transform(d.collectedToday) } }, link: '/m/payment',
+      },
+      {
+        key: 'overdue', label: 'overdue', value: this.money.transform(d.overdueAmount), icon: 'warning', tone: d.overdueAmount > 0 ? 'bad' : 'ok',
+        hint: d.overdueStudents ? { key: 'overdueStudents', params: { n: n(d.overdueStudents) } } : null, link: '/m/installment',
+      },
+    ];
+  });
+
+  readonly sessions = computed(() =>
+    (this.data()?.todaySessions ?? []).map((s) => ({ ...s, phase: sessionPhase(s, this.clock()) })).sort((a, b) => a.startTime.localeCompare(b.startTime)),
+  );
+
+  collect(student?: { studentId: number; name: string; overdue: number }) {
+    openReceivePayment(this.dialog, student ? { studentId: student.studentId, studentName: student.name, amount: student.overdue } : {})
+      .afterClosed()
+      .subscribe((r) => r && this.dashboard.reload());
+  }
+}

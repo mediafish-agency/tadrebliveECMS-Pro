@@ -1,0 +1,69 @@
+<ng-container *transloco="let t">
+  <mat-tab-group class="tabs" [selectedIndex]="tabIndex()" (selectedIndexChange)="onTab($event)" mat-stretch-tabs="false" animationDuration="150ms">
+    <mat-tab>
+      <ng-template mat-tab-label><span [attr.data-testid]="TID.form.tab('basic')">{{ t('students.tabs.basic') }}</span></ng-template>
+      <div class="pane">
+        @for (section of basicSections(); track $index) {
+          <fieldset class="section">
+            @if (section.label) { <legend>{{ section.label | l }}</legend> }
+            <div class="grid">
+              @for (f of section.fields; track f) { <ecms-field [name]="f" /> }
+            </div>
+          </fieldset>
+        }
+      </div>
+    </mat-tab>
+
+    <mat-tab>
+      <ng-template mat-tab-label><span [attr.data-testid]="TID.form.tab('guardian')">{{ t('students.tabs.guardian') }}</span></ng-template>
+      <div class="pane">
+        <div class="grid">
+          @for (f of guardianFields(); track f) { <ecms-field [name]="f" /> }
+        </div>
+        <p class="muted hint"><mat-icon>info</mat-icon>{{ t('students.guardianHint') }}</p>
+      </div>
+    </mat-tab>
+
+    @if (saved()) {
+      <mat-tab>
+        <ng-template mat-tab-label><span [attr.data-testid]="TID.form.tab('groups')">{{ t('students.tabs.groups') }}</span></ng-template>
+        <div class="pane">
+          <div class="toolbar">
+            <button mat-flat-button type="button" (click)="addToGroup()" [attr.data-testid]="TID.group.enroll">
+              <mat-icon>group_add</mat-icon>{{ t('students.groups.add') }}
+            </button>
+          </div>
+          @for (v of [state.version()]; track v) {
+            <ecms-list-view model="enrollment" [embedded]="true" [domain]="enrollmentDomain()"
+              [columns]="['groupId', 'teacherId', 'state', 'startDate']" [defaults]="{ studentId: state.studentId() }" />
+          }
+        </div>
+      </mat-tab>
+
+      <mat-tab>
+        <ng-template mat-tab-label><span [attr.data-testid]="TID.form.tab('attendance')">{{ t('students.tabs.attendance') }}</span></ng-template>
+        <div class="pane">
+          <div class="chips">
+            @for (s of attendanceStatuses; track s.value) {
+              <span class="chip" [class]="'chip ' + s.value"><span>{{ s.label | l }}</span><strong class="num">{{ count(s.value) | num }}</strong></span>
+            }
+            @if (state.attendanceRate() !== null) {
+              <span class="chip rate"><span>{{ t('students.attendance.rate') }}</span><strong class="num">{{ state.attendanceRate() | num }}%</strong></span>
+            }
+          </div>
+          @for (v of [state.version()]; track v) {
+            <ecms-list-view model="attendance" [embedded]="true" [domain]="attendanceDomain()" [columns]="['sessionDate', 'groupId', 'status', 'note']" />
+          }
+        </div>
+      </mat-tab>
+
+      <mat-tab>
+        <ng-template mat-tab-label><span [attr.data-testid]="TID.form.tab('billing')">{{ t('students.tabs.billing') }}</span></ng-template>
+        <div class="pane">
+          <ecms-student-billing />
+        </div>
+      </mat-tab>
+    }
+  </mat-tab-group>
+  @if (!saved()) { <p class="muted hint"><mat-icon>info</mat-icon>{{ t('students.saveFirst') }}</p> }
+</ng-container>

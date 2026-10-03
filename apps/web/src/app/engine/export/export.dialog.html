@@ -1,0 +1,92 @@
+<ng-container *transloco="let t">
+  <h2 mat-dialog-title class="title">
+    <mat-icon>file_download</mat-icon>
+    {{ t('import.export.title', { model: (meta?.label?.many | l) }) }}
+  </h2>
+  <mat-dialog-content class="content" [attr.data-testid]="TID.export.dialog">
+    <section>
+      <h3>{{ t('import.export.scope') }}</h3>
+      <mat-radio-group class="scope" [value]="scope()" (change)="scope.set($event.value)">
+        <mat-radio-button value="selected" [disabled]="!selectedCount">
+          {{ t('import.export.scopeSelected', { n: (selectedCount | num) }) }}
+        </mat-radio-button>
+        <mat-radio-button value="all">{{ t('import.export.scopeAll', { n: (opts.total | num) }) }}</mat-radio-button>
+      </mat-radio-group>
+    </section>
+
+    <section>
+      <div class="fields-head">
+        <h3>{{ t('import.export.fields') }}</h3>
+        <button mat-button type="button" (click)="reset()"><mat-icon>restart_alt</mat-icon>{{ t('import.export.reset') }}</button>
+      </div>
+      <div class="lists" cdkDropListGroup>
+        <div class="list-box">
+          <div class="list-title">
+            <span>{{ t('import.export.available') }}</span>
+            <button mat-button type="button" (click)="addAll()" [disabled]="!available().length">{{ t('import.export.addAll') }}</button>
+          </div>
+          <ul class="list" cdkDropList [cdkDropListData]="'available'" (cdkDropListDropped)="drop($event)">
+            @for (f of available(); track f.key) {
+              <li class="item" cdkDrag [cdkDragData]="f">
+                <span class="label">{{ f.label | l }}</span>
+                <button mat-icon-button type="button" class="act" (click)="add(f.key)" [attr.aria-label]="(f.label | l)">
+                  <mat-icon class="rtl-flip">arrow_forward</mat-icon>
+                </button>
+                <div *cdkDragPlaceholder class="item placeholder"></div>
+              </li>
+            }
+          </ul>
+        </div>
+
+        <div class="list-box chosen">
+          <div class="list-title">
+            <span>{{ t('import.export.chosen') }}</span>
+            <button mat-button type="button" (click)="removeAll()" [disabled]="!chosen().length">{{ t('import.export.removeAll') }}</button>
+          </div>
+          <ol class="list" cdkDropList [cdkDropListData]="'chosen'" (cdkDropListDropped)="drop($event)">
+            @for (f of chosenFields(); track f.key; let i = $index) {
+              <li class="item" cdkDrag [cdkDragData]="f">
+                <mat-icon class="handle" aria-hidden="true">drag_indicator</mat-icon>
+                <span class="idx num">{{ i + 1 }}</span>
+                <span class="label">{{ f.label | l }}</span>
+                <button mat-icon-button type="button" class="act" (click)="remove(f.key)" [attr.aria-label]="(f.label | l)">
+                  <mat-icon>close</mat-icon>
+                </button>
+                <div *cdkDragPlaceholder class="item placeholder"></div>
+              </li>
+            } @empty {
+              <li class="empty">{{ t('import.export.noFields') }}</li>
+            }
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <section class="row">
+      <div>
+        <h3>{{ t('import.export.mode') }}</h3>
+        <mat-radio-group class="stack" [value]="mode()" (change)="mode.set($event.value)">
+          <mat-radio-button value="readable">{{ t('import.export.readable') }}</mat-radio-button>
+          <mat-radio-button value="keys">{{ t('import.export.keys') }}</mat-radio-button>
+        </mat-radio-group>
+      </div>
+      <div>
+        <h3>{{ t('import.export.format') }}</h3>
+        <mat-button-toggle-group [value]="format()" (change)="format.set($event.value)" [hideSingleSelectionIndicator]="true">
+          <mat-button-toggle value="xlsx">Excel (.xlsx)</mat-button-toggle>
+          <mat-button-toggle value="csv">CSV</mat-button-toggle>
+        </mat-button-toggle-group>
+        <p class="muted">{{ t('import.export.cap') }}</p>
+      </div>
+    </section>
+    @if (busy()) { <mat-progress-bar mode="indeterminate" /> }
+  </mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button mat-button type="button" mat-dialog-close>{{ t('common.cancel') }}</button>
+    <button mat-flat-button type="button" (click)="submit()" [disabled]="!chosen().length || busy() || !count()" [attr.data-testid]="TID.export.submit">
+      <mat-icon>{{ busy() ? 'hourglass_top' : 'download' }}</mat-icon>
+      {{ busy() ? t('import.export.exporting') : t('import.export.submit') }}
+      @if (!busy()) { <span class="num">({{ count() | num }})</span> }
+    </button>
+  </mat-dialog-actions>
+</ng-container>
