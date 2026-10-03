@@ -24,7 +24,7 @@ REL=$1; PREV=$(readlink -f /srv/ecms/current || true)
 ln -sfn "$REL" /srv/ecms/current
 systemctl restart ecms-api
 for i in $(seq 1 30); do
-  if curl -fsS http://127.0.0.1:3000/api/public/health >/dev/null; then
+  if curl -fs http://127.0.0.1:3000/api/public/health >/dev/null 2>&1; then
     ls -1dt /srv/ecms/releases/2* 2>/dev/null | tail -n +6 | xargs -r rm -rf
     echo "healthy: $(cat "$REL/VERSION")"; exit 0
   fi
