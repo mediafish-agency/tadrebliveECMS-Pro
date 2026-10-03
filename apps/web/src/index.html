@@ -5,12 +5,14 @@
   <title>ECMS Pro — إدارة السناتر التعليمية</title>
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#1B4F8A">
+  <meta name="theme-color" content="#2B2B2B">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="ECMS Pro — إدارة السناتر التعليمية: الطلاب، المجموعات، الحضور والمدفوعات">
+  <meta name="description" content="ECMS Pro — إدارة السناتر التعليمية: الطلاب، المجموعات، الحضور والمدفوعات. Powered by tadreb.live">
   <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <link rel="icon" type="image/svg+xml" href="brand/mark.svg">
+  <link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
   <script>
-    // Apply saved language/theme/density before Angular boots (no flash of wrong direction or colors).
+    // Apply saved language/density before Angular boots (no flash of wrong direction).
     (function () { try {
       var p = JSON.parse(localStorage.getItem('ecms.prefs') || '{}'); var h = document.documentElement;
       if (p.lang === 'en') { h.lang = 'en'; h.dir = 'ltr'; }
@@ -19,20 +21,27 @@
     } catch (e) {} })();
   </script>
   <style>
-    /* Boot splash (replaced when Angular renders <ecms-root>). */
-    .boot-splash { position: fixed; inset: 0; display: grid; place-items: center; background: #f3f3f9; font-family: system-ui, sans-serif; }
-    html.dark .boot-splash { background: #111317; color: #e2e2e8; }
-    .boot-splash .mark { inline-size: 56px; block-size: 56px; border-radius: 16px; background: #1B4F8A; color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 26px; margin-inline: auto; }
-    .boot-splash .bar { inline-size: 120px; block-size: 3px; margin: 20px auto 0; border-radius: 3px; background: rgb(27 79 138 / 20%); overflow: hidden; position: relative; }
-    .boot-splash .bar::after { content: ''; position: absolute; inset-block: 0; inline-size: 40%; background: #1B4F8A; animation: boot-slide 1s ease-in-out infinite; }
+    /* Boot splash in tadreb.live colors (replaced when Angular renders <ecms-root>). */
+    .boot-splash { position: fixed; inset: 0; display: grid; place-items: center; background: #f7f6f3; }
+    html.dark .boot-splash { background: #1e1e1e; }
+    .boot-splash .mark { inline-size: 64px; block-size: 64px; margin-inline: auto; }
+    .boot-splash .bar { inline-size: 120px; block-size: 3px; margin: 22px auto 0; border-radius: 3px; background: rgb(220 0 34 / 16%); overflow: hidden; position: relative; }
+    .boot-splash .bar::after { content: ''; position: absolute; inset-block: 0; inline-size: 40%; background: #dc0022; animation: boot-slide 1s ease-in-out infinite; }
     @keyframes boot-slide { from { inset-inline-start: -40%; } to { inset-inline-start: 100%; } }
     @media (prefers-reduced-motion: reduce) { .boot-splash .bar::after { animation: none; } }
   </style>
 </head>
-<body class="mat-typography">
+<body>
+  <script>
+    // Taiga reads the theme from <body tuiTheme>; set it before first paint.
+    (function () { try {
+      var p = JSON.parse(localStorage.getItem('ecms.prefs') || '{}');
+      if (p.theme === 'dark' || (p.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) document.body.setAttribute('tuiTheme', 'dark');
+    } catch (e) {} })();
+  </script>
   <ecms-root>
     <div class="boot-splash" aria-busy="true" aria-label="ECMS Pro">
-      <div><div class="mark">E</div><div class="bar"></div></div>
+      <div><img class="mark" src="brand/mark.svg" alt=""><div class="bar"></div></div>
     </div>
   </ecms-root>
   <noscript>البرنامج محتاج JavaScript يكون شغال — Please enable JavaScript.</noscript>

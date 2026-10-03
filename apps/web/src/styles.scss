@@ -1,16 +1,22 @@
-/* OWNER: F1. Global styles entry: Material M3 theme, Cairo font, tokens, layout primitives, feedback, print. */
-@use '@fontsource-variable/cairo';
+/* Global styles entry. Taiga UI theme (.less) is loaded first by angular.json; this file layers the tadreb.live identity. */
+@use '@fontsource-variable/rubik';
 @use 'material-symbols/rounded';
+@use 'styles/taiga';
 @use 'styles/theme';
 @use 'styles/tokens';
 @use 'styles/base';
 @use 'styles/layout';
 @use 'styles/feedback';
+@use 'styles/signal';
+@use 'styles/motion';
 @use 'styles/print';
 
+@include taiga.apply();
 @include theme.apply();
 @include tokens.apply();
 @include base.apply();
 @include layout.apply();
 @include feedback.apply();
+@include signal.apply();
+@include motion.apply();
 @include print.apply();

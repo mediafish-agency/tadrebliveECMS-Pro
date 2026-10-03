@@ -1,44 +1,19 @@
-// OWNER: F1. Material 3 theme: Nile-blue primary + amber tertiary (generated palettes), Cairo Variable,
-// light/dark through `color-scheme` (light-dark() tokens), comfortable/compact density, center brand palettes.
+// TRANSITIONAL: Angular Material theme kept only until every screen is migrated to Taiga UI (removed in Phase D).
+// Uses the tadreb.live red + Rubik so not-yet-migrated screens already match the new identity.
 @use '@angular/material' as mat;
-@use 'theme-colors' as nile;
 
-$font: ('Cairo Variable', 'Cairo', system-ui, sans-serif);
-$typography: (
-  plain-family: $font,
-  brand-family: $font,
-  bold-weight: 700,
-  medium-weight: 600,
-  regular-weight: 400,
-);
-
-/** Alternative center brands (center settings → identity → brand). Default = nile. */
-$brands: (
-  'teal': mat.$cyan-palette,
-  'green': mat.$green-palette,
-  'violet': mat.$violet-palette,
-  'rose': mat.$rose-palette,
-  'azure': mat.$azure-palette,
-);
+$font: ('Rubik Variable', 'Rubik', system-ui, sans-serif);
 
 @mixin apply() {
   html {
     color-scheme: light;
     @include mat.theme((
-      color: (primary: nile.$primary-palette, tertiary: nile.$tertiary-palette, theme-type: color-scheme),
-      typography: $typography,
+      color: (primary: mat.$red-palette, tertiary: mat.$orange-palette, theme-type: color-scheme),
+      typography: (plain-family: $font, brand-family: $font, bold-weight: 600, medium-weight: 500, regular-weight: 400),
       density: -1,
     ));
-    // Exact brand blue for the light scheme (tone 40 of the generated palette is a touch lighter).
-    @include mat.theme-overrides((primary: light-dark(#1b4f8a, #a6c8ff)));
+    @include mat.theme-overrides((primary: light-dark(#dc0022, #ff8090), surface: light-dark(#ffffff, #1e1e1e)));
   }
-
   html.dark { color-scheme: dark; }
   html.compact { @include mat.theme((density: -2)); }
-
-  @each $name, $palette in $brands {
-    html.brand-#{$name} {
-      @include mat.theme((color: (primary: $palette, tertiary: nile.$tertiary-palette, theme-type: color-scheme)));
-    }
-  }
 }

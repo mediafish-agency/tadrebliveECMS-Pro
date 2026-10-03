@@ -7,7 +7,7 @@ export PATH=$HOME/.nvm/versions/node/v22.22.3/bin:$PATH
 
 npm run build:shared
 rm -rf apps/api/dist && npm run build:api
-(cd apps/web && npx ng build --configuration production)
+(cd apps/web && node ../../scripts/sync-taiga-icons.mjs && npx ng build --configuration production)
 
 rm -rf .deploy && mkdir -p .deploy/api/vendor .deploy/web
 npm pack -w @ecms/shared --pack-destination .deploy/api/vendor >/dev/null

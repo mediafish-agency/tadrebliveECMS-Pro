@@ -8,6 +8,8 @@ import { unsavedChangesGuard } from './engine/form/pending-changes';
  * Route owners: F1 = shell/login/settings/platform, F2 = engine (/m/:model...), F3 = import/attendance/payments/dashboard.
  */
 export const routes: Routes = [
+  // DEV-ONLY design system showcase (docs/DESIGN.md); not linked anywhere.
+  { path: 'design', loadComponent: () => import('./features/design/design-showcase.page').then((m) => m.DesignShowcasePage) },
   { path: 'login', canActivate: [guestGuard], loadComponent: () => import('./features/auth/login.page').then((m) => m.LoginPage) },
   { path: 'print/receipt/:id', canActivate: [authGuard], loadComponent: () => import('./features/payments/receipt.page').then((m) => m.ReceiptPage) },
   {
