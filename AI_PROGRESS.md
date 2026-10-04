@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-04 19:00. **Rounds 1 and 2 are COMPLETE and deployed.** Polish pass running: workflow `ecms-polish` (wf_d9216b29-401), worktrees ~/ecms-wt/p1 (auth refresh 204) and ~/ecms-wt/p2 (UI polish) → review → merge → deploy.
+> Read this first when resuming. Last updated: 2026-10-04 19:30. Rounds 1–2 + polish COMPLETE and deployed (25ff35a). Round 3 starting (downloads, WhatsApp reminders, 12h time).
 
 ## 1. Original task and final objectives
 - **Round 1:** a SaaS for Egyptian education centers.
@@ -68,15 +68,8 @@
 - `scripts/dev/{seed-demo.py,screens.mjs}`
 
 ## 5. Outstanding issues (minor, not blocking)
-- Pre-login pages log one 401 from `/api/auth/refresh` when there is no session. The API could answer 204 instead.
-- `engine/form/schedule-editor.ts` (generic json schedule widget) still tracks FormGroups by identity, so it may emit NG0956.
-- Time inputs show a 24h clock (16:00), while summaries use 12h (4:00 م).
-- Plan-type badges still use status colors.
-- Inline text links are about 20px tall on mobile.
-- The Arabic label of the multi-chip field is 1.9px short.
-- Desktop: Windows/macOS builds untested (the workflow exists); unsigned; Shift-at-launch not detected on Wayland.
-- `screens.mjs --browser webkit` fails inside the VS Code snap environment. Run it from a clean shell.
-- Local docker DB contains many `e2e-*` test centers. They are harmless; reset with `docker compose down -v` if wanted.
+- RESOLVED 2026-10-04 (polish pass, deployed 25ff35a): pre-login 401 (refresh now 204 without cookie), schedule-editor NG0956, decorative badge colors, 44px mobile link targets, Arabic chip label clipping; plus: retried-401 ends the session, validation errors after idle no longer log out.
+- Open: time format (→ round 3: 12h ص/م everywhere); desktop builds unsigned; Shift-at-launch on Wayland; screens.mjs webkit in VS Code snap env; many local e2e-* centers (harmless).
 
 ## 6. Round 3 (user-approved 2026-10-04): desktop downloads, WhatsApp reminders, 12-hour time with ص/م
 - Desktop installers BUILT: GitHub run 37214980647 (Windows NSIS+MSI, macOS universal DMG) + local Linux deb/AppImage → collected in `/mnt/D/tadrebliveECMS-Pro/dist-desktop/` (+ SHA256SUMS, gitignored). Next: host at https://ecms.tadreb.live/downloads (+ download page/links).
