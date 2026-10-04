@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-04 22:40. **Round 3 WEB deployed: 7860ce3** (WhatsApp reminders + 12h ص/م time + polish). Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts; installers kept in dist-desktop/, not published; Caddy /downloads route live but empty → 204). CRITICAL FIX shipped: production CSP blocked inline scripts → full stylesheet stayed media=print (broken UI since the Taiga deploy); boot scripts now in public/boot/*.js and inlineCritical=false. Next: hotfix group form (m2o fields blank + form dirty on /m/group/:id).
+> Read this first when resuming. Last updated: 2026-10-04 23:15. **PRODUCTION = bb8c0a2** (round 3 web: WhatsApp reminders + 12h ص/م time; CSP fix; many2one display hotfix). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts; installers in dist-desktop/, not published; e2e/download.spec skipped while paused). Nothing in progress.
 
 ## 1. Original task and final objectives
 - **Round 1:** a SaaS for Egyptian education centers.
@@ -105,6 +105,8 @@ cd apps/desktop && npm run build:linux                    # desktop .deb/AppImag
   - Never restart the shared DB server.
 
 ## 8. Testing and verification results (final)
+- **2026-10-04 hotfix bb8c0a2:** many2one inputs were blank on existing records (Taiga tuiValue re-read an empty DOM value after the content query resolved; nonStrictControlEffect then nulled the combobox) → m2o-autocomplete writes `inner` only after first render + guard against non-user clears; e2e/m2o-display.spec.ts; prod: group form names 3/3 loads, no Save, 0 console errors, smoke 2/2, RSS 169 MB.
+- **Always verify production in a real browser after deploy** (local dev has no CSP; that hid a broken prod UI once).
 - **2026-10-04 round 3 web:** vitest 72 files / 773 tests; full e2e (incl. WhatsApp step, zero console errors) green; time-input e2e 21/21 (run with E2E_BASE_URL=http://uidemo.ecms.localhost:4300 — the default demo host does not exist locally); local migrate --all 68 centers 0 failed; prod: pre-deploy backup OK, deploy 9e9b683 then CSP fix 7860ce3, smoke 2/2, 0 console errors, RSS ~146 MB. Lesson: verify production with a real browser after every deploy (local dev has no CSP).
 - **Unit tests:** `vitest` 56 files, 587 passed, 1 skipped. `tsc` clean.
 - **Build:** production web build has no warnings; initial bundle is 874.8 kB raw / 204.5 kB transferred.
