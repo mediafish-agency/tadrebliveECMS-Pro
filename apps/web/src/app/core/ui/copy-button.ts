@@ -1,19 +1,20 @@
 import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
 import { Clipboard } from '@angular/cdk/clipboard';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
-import { MatTooltipModule } from '@angular/material/tooltip';
+import { TuiButton, TuiHint } from '@taiga-ui/core';
 import { I18nService } from '../i18n/i18n.service';
 
 /** Icon button that copies `value` and flashes a check mark. */
 @Component({
   selector: 'ecms-copy-button',
-  imports: [MatButtonModule, MatIconModule, MatTooltipModule],
+  imports: [TuiButton, TuiHint],
   template: `
-    <button mat-icon-button type="button" (click)="copy()" [matTooltip]="copied() ? i18n.t('common.copied') : i18n.t('common.copy')"
-      [attr.aria-label]="i18n.t('common.copy')" [attr.data-testid]="testId()">
-      <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-    </button>
+    <button tuiIconButton type="button" appearance="flat" size="xs" [iconStart]="copied() ? '@font.check' : '@font.content_copy'"
+            [class.done]="copied()" (click)="copy()" [tuiHint]="copied() ? i18n.t('common.copied') : i18n.t('common.copy')"
+            [attr.data-testid]="testId()">{{ i18n.t('common.copy') }}</button>
+  `,
+  styles: `
+    :host { display: inline-flex; flex: none; }
+    .done { color: var(--ecms-ok); }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

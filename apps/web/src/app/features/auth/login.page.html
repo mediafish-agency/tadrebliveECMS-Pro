@@ -1,74 +1,115 @@
-<div class="login">
-  <button mat-button type="button" class="lang" (click)="toggleLang()" [attr.data-testid]="TID.shell.langToggle">
-    <mat-icon>translate</mat-icon>{{ i18n.lang() === 'ar' ? 'English' : 'العربية' }}
-  </button>
-
-  <aside class="brand-pane" aria-hidden="true">
-    <div class="brand-inner">
-      <ecms-brand-mark [size]="88" />
-      <h2>{{ siteName() }}</h2>
-      <p>{{ 'app.tagline' | transloco }}</p>
-      @if (ctx.tenant()) {
-      <ul class="perks">
-        <li><mat-icon>groups</mat-icon><span>{{ 'nav.students' | transloco }} · {{ 'nav.groups' | transloco }}</span></li>
-        <li><mat-icon>fact_check</mat-icon><span>{{ 'nav.takeAttendance' | transloco }}</span></li>
-        <li><mat-icon>payments</mat-icon><span>{{ 'nav.payments' | transloco }} · {{ 'nav.installments' | transloco }}</span></li>
-      </ul>
-      }
+@if (ctx.error(); as code) {
+  <!-- Host could not boot (unknown / suspended / provisioning center, network): friendly full-page state. -->
+  <div class="state-page ecms-canvas">
+    <div class="state-top">
+      <button tuiButton type="button" appearance="flat" size="s" iconStart="@font.translate" (click)="toggleLang()"
+              [attr.data-testid]="TID.shell.langToggle">{{ i18n.lang() === 'ar' ? 'English' : 'العربية' }}</button>
     </div>
-    <span class="powered">ECMS Pro</span>
-  </aside>
+    <ecms-boot-error class="enter" [code]="code" />
+    <ng-container *ngTemplateOutlet="powered" />
+  </div>
+} @else {
+  <div class="login">
+    <aside class="hero" tuiTheme="dark">
+      <svg class="hero-chevron" viewBox="0 0 320 520" aria-hidden="true" focusable="false">
+        <path d="M16 16 L304 260 L16 504 L118 260 Z" />
+      </svg>
 
-  <main class="form-pane">
-    @if (ctx.error(); as code) {
-      <ecms-boot-error [code]="code" />
-    } @else {
-      <section class="panel">
+      <div class="hero-brand">
+        @if (ctx.tenant()) {
+          <ecms-brand-mark [size]="44" />
+          <span class="hero-name">{{ siteName() }}</span>
+        } @else {
+          <img class="hero-mark" src="brand/mark.svg" alt="" width="44" height="44" />
+          <span class="hero-name ltr-name">ECMS <b>Pro</b></span>
+        }
+      </div>
+
+      <div class="hero-body">
+        <p class="hero-kicker">{{ (ctx.isPlatform() ? 'auth.hero.platformKicker' : 'auth.hero.kicker') | transloco }}</p>
+        <h2 class="hero-tagline">{{ (ctx.isPlatform() ? 'auth.hero.platformTagline' : 'auth.hero.tagline') | transloco }}</h2>
+        <ul class="perks stagger">
+          @for (p of perks(); track p.key) {
+            <li>
+              <span class="perk-ico"><tui-icon [icon]="'@font.' + p.icon" /></span>
+              <span>{{ p.key | transloco }}</span>
+            </li>
+          }
+        </ul>
+      </div>
+
+      <p class="hero-foot">ECMS Pro · {{ 'app.tagline' | transloco }}</p>
+    </aside>
+
+    <main class="pane ecms-canvas">
+      <div class="pane-top">
+        <button tuiButton type="button" appearance="flat" size="s" iconStart="@font.translate" (click)="toggleLang()"
+                [attr.data-testid]="TID.shell.langToggle">{{ i18n.lang() === 'ar' ? 'English' : 'العربية' }}</button>
+      </div>
+
+      <section class="panel enter">
         <div class="mobile-brand">
-          <ecms-brand-mark [size]="56" />
-          <div class="strong">{{ siteName() }}</div>
+          @if (ctx.tenant()) { <ecms-brand-mark [size]="52" /> } @else { <img src="brand/mark.svg" alt="" width="52" height="52" /> }
+          <span class="mobile-name">{{ ctx.tenant() ? siteName() : 'ECMS Pro' }}</span>
         </div>
-        <h1>{{ 'auth.welcome' | transloco }}</h1>
-        <p class="muted">{{ (ctx.isPlatform() ? 'auth.platformSubtitle' : 'auth.subtitle') | transloco }}</p>
+
+        <h1 class="title">{{ 'auth.welcome' | transloco }}</h1>
+        <p class="subtitle">{{ (ctx.isPlatform() ? 'auth.platformSubtitle' : 'auth.subtitle') | transloco }}</p>
 
         <form [formGroup]="form" (ngSubmit)="submit()" [attr.data-testid]="TID.login.form" novalidate>
           @if (error(); as msg) {
             <div class="notice bad" role="alert" [attr.data-testid]="TID.login.error">
-              <mat-icon>error</mat-icon><span>{{ msg }}</span>
+              <tui-icon icon="@font.error" /><span>{{ msg }}</span>
             </div>
           }
 
-          <mat-form-field appearance="outline">
-            <mat-label>{{ (ctx.isPlatform() ? 'auth.email' : 'auth.login') | transloco }}</mat-label>
-            <mat-icon matPrefix>{{ ctx.isPlatform() ? 'alternate_email' : 'person' }}</mat-icon>
-            <input matInput formControlName="login" dir="ltr" class="ltr" autocomplete="username" autocapitalize="off" spellcheck="false"
-                   [type]="ctx.isPlatform() ? 'email' : 'text'" [attr.inputmode]="ctx.isPlatform() ? 'email' : null"
-                   [attr.data-testid]="TID.login.login" autofocus />
-            @if (!ctx.isPlatform()) { <mat-hint>{{ 'auth.loginHint' | transloco }}</mat-hint> }
-            @if (form.controls.login.hasError('required')) { <mat-error>{{ 'auth.loginRequired' | transloco }}</mat-error> }
-          </mat-form-field>
+          <div class="field">
+            <tui-textfield [iconStart]="ctx.isPlatform() ? '@font.alternate_email' : '@font.person'">
+              <label tuiLabel>{{ (ctx.isPlatform() ? 'auth.email' : 'auth.login') | transloco }}</label>
+              <input tuiInput formControlName="login" dir="ltr" class="ltr" autocomplete="username" autocapitalize="off" spellcheck="false"
+                     [type]="ctx.isPlatform() ? 'email' : 'text'" [attr.inputmode]="ctx.isPlatform() ? 'email' : null"
+                     [attr.data-testid]="TID.login.login" autofocus />
+            </tui-textfield>
+            @if (loginError(); as key) {
+              <tui-error [error]="key | transloco" />
+            } @else if (!ctx.isPlatform()) {
+              <small class="field-hint">{{ 'auth.loginHint' | transloco }}</small>
+            }
+          </div>
 
-          <mat-form-field appearance="outline">
-            <mat-label>{{ 'auth.password' | transloco }}</mat-label>
-            <mat-icon matPrefix>lock</mat-icon>
-            <input matInput formControlName="password" [type]="showPassword() ? 'text' : 'password'" dir="ltr" class="ltr"
-                   autocomplete="current-password" [attr.data-testid]="TID.login.password" />
-            <button mat-icon-button matSuffix type="button" (click)="showPassword.set(!showPassword())"
-                    [attr.aria-label]="(showPassword() ? 'auth.hidePassword' : 'auth.showPassword') | transloco"
-                    [attr.aria-pressed]="showPassword()" data-testid="password-toggle">
-              <mat-icon>{{ showPassword() ? 'visibility_off' : 'visibility' }}</mat-icon>
-            </button>
-            @if (form.controls.password.hasError('required')) { <mat-error>{{ 'auth.passwordRequired' | transloco }}</mat-error> }
-          </mat-form-field>
+          <div class="field">
+            <tui-textfield iconStart="@font.lock">
+              <label tuiLabel>{{ 'auth.password' | transloco }}</label>
+              <input tuiInput formControlName="password" [type]="showPassword() ? 'text' : 'password'" dir="ltr" class="ltr"
+                     autocomplete="current-password" [attr.data-testid]="TID.login.password" />
+              <button tuiIconButton type="button" appearance="icon" size="xs" class="eye"
+                      [iconStart]="showPassword() ? '@font.visibility_off' : '@font.visibility'"
+                      (click)="showPassword.set(!showPassword())" [attr.aria-pressed]="showPassword()"
+                      data-testid="password-toggle">{{ (showPassword() ? 'auth.hidePassword' : 'auth.showPassword') | transloco }}</button>
+            </tui-textfield>
+            @if (passwordError(); as key) { <tui-error [error]="key | transloco" /> }
+          </div>
 
-          <button mat-flat-button type="submit" class="submit" [disabled]="busy()" [attr.data-testid]="TID.login.submit">
-            @if (busy()) { <mat-spinner diameter="20" /> <span>{{ 'auth.submitting' | transloco }}</span> }
-            @else { <span>{{ 'auth.submit' | transloco }}</span> }
+          <button tuiButton type="submit" appearance="accent" size="l" class="submit" [loading]="busy()"
+                  [attr.data-testid]="TID.login.submit">
+            {{ 'auth.submit' | transloco }}
           </button>
         </form>
 
-        <p class="forgot muted small">{{ (ctx.isPlatform() ? 'auth.platformForgot' : 'auth.forgot') | transloco }}</p>
+        <p class="forgot">
+          <tui-icon icon="@font.help" />
+          <span>{{ (ctx.isPlatform() ? 'auth.platformForgot' : 'auth.forgot') | transloco }}</span>
+        </p>
       </section>
-    }
-  </main>
-</div>
+
+      <ng-container *ngTemplateOutlet="powered" />
+    </main>
+  </div>
+}
+
+<ng-template #powered>
+  <footer class="powered">
+    <span>Powered by</span>
+    <img [src]="theme.isDark() ? 'brand/tadreb-live-light.png' : 'brand/tadreb-live.png'" alt="tadreb.live" width="96" height="18" />
+  </footer>
+</ng-template>

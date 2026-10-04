@@ -1,10 +1,7 @@
 import { type ApplicationConfig, inject, isDevMode, provideAppInitializer, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
 import { provideRouter, withComponentInputBinding, withRouterConfig } from '@angular/router';
-import { provideDateFnsAdapter } from '@angular/material-date-fns-adapter';
-import { MAT_DATE_LOCALE } from '@angular/material/core';
 import { provideTransloco } from '@jsverse/transloco';
-import { arEG } from 'date-fns/locale';
 import { routes } from './app.routes';
 import { apiInterceptor } from './core/api/api.interceptor';
 import { TranslocoHttpLoader } from './core/i18n/transloco-loader';
@@ -32,11 +29,6 @@ export const appConfig: ApplicationConfig = {
       },
       loader: TranslocoHttpLoader,
     }),
-    provideDateFnsAdapter({
-      parse: { dateInput: ['dd/MM/yyyy', 'd/M/yyyy', 'yyyy-MM-dd'] },
-      display: { dateInput: 'dd/MM/yyyy', monthYearLabel: 'LLL yyyy', dateA11yLabel: 'PPP', monthYearA11yLabel: 'LLLL yyyy' },
-    }),
-    { provide: MAT_DATE_LOCALE, useValue: arEG },
     // Boot: host context (platform vs center) → silent session restore → language.
     provideAppInitializer(async () => {
       const i18n = inject(I18nService);

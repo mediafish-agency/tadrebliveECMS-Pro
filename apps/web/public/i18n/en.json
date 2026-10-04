@@ -119,6 +119,18 @@
         "title": "Something went wrong",
         "message": "The system cannot start right now. Please try again shortly."
       }
+    },
+    "hero": {
+      "kicker": "Education center management",
+      "tagline": "Everything in your center… in one place",
+      "students": "Student files and groups",
+      "attendance": "Daily attendance in one tap",
+      "payments": "Payments and dues, always up to date",
+      "platformKicker": "Platform console",
+      "platformTagline": "Every center… in one console",
+      "platformCreate": "Launch a new center in a minute",
+      "platformDomains": "Domains and center links",
+      "platformHealth": "Keep an eye on every center"
     }
   },
   "errors": {

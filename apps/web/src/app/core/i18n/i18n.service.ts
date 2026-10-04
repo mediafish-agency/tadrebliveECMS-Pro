@@ -1,8 +1,6 @@
 import { DOCUMENT, Injectable, computed, effect, inject, signal } from '@angular/core';
 import { Directionality, type Direction } from '@angular/cdk/bidi';
-import { DateAdapter } from '@angular/material/core';
 import { TranslocoService } from '@jsverse/transloco';
-import { arEG, enGB } from 'date-fns/locale';
 import type { L, Lang } from '@ecms/shared';
 
 const PREFS_KEY = 'ecms.prefs';
@@ -15,14 +13,14 @@ export function writeLocalPrefs(patch: Record<string, unknown>): void {
 
 /**
  * Language / direction / numerals. Arabic (ar-EG, RTL) is the default.
- * Switching is live: <html lang dir>, CDK Directionality, Transloco and the DateAdapter locale.
+ * Switching is live: <html lang dir> (Taiga reads RTL from it), CDK Directionality and Transloco.
+ * Taiga's own texts follow `lang()` through TUI_LANGUAGE (core/ui/taiga.providers.ts).
  */
 @Injectable({ providedIn: 'root' })
 export class I18nService {
   private doc = inject(DOCUMENT);
   private transloco = inject(TranslocoService);
   private bidi = inject(Directionality);
-  private dates = inject(DateAdapter, { optional: true });
 
   readonly lang = signal<Lang>(readLocalPrefs()['lang'] === 'en' ? 'en' : 'ar');
   readonly numerals = signal<'latn' | 'arab'>(readLocalPrefs()['numerals'] === 'arab' ? 'arab' : 'latn');
@@ -49,7 +47,6 @@ export class I18nService {
         b.change.emit(dir);
       }
       this.transloco.setActiveLang(lang);
-      this.dates?.setLocale(lang === 'ar' ? arEG : enGB);
       writeLocalPrefs({ lang, numerals: this.numerals() });
     });
   }

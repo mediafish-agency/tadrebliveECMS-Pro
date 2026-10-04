@@ -23,7 +23,7 @@ export function formState(control: AbstractControl): FormState {
   };
 }
 
-/** Error key → core i18n key for <mat-error>. */
+/** Error key → core i18n key (for hand-written error text; Taiga's <tui-error> uses tuiValidationErrorsProvider). */
 export function errorKey(control: AbstractControl | null | undefined): string | null {
   const e = control?.errors;
   if (!e) return null;

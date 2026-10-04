@@ -1,19 +1,18 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { TuiButton, TuiIcon } from '@taiga-ui/core';
+import { TuiButtonLoading } from '@taiga-ui/kit';
 import { TID } from '@ecms/shared';
 
 /** Card frame for one center-settings section: header + projected form + discard/save bar. */
 @Component({
   selector: 'ecms-settings-section',
-  imports: [MatButtonModule, MatIconModule, MatProgressSpinnerModule, TranslocoPipe],
+  imports: [TranslocoPipe, TuiButton, TuiIcon, TuiButtonLoading],
   template: `
     <section class="card">
       <header class="section-header">
-        <mat-icon>{{ icon() }}</mat-icon>
-        <div>
+        <span class="section-icon"><tui-icon [icon]="'@font.' + icon()" /></span>
+        <div class="heads">
           <h2>{{ title() }}</h2>
           @if (hint()) { <div class="hint">{{ hint() }}</div> }
         </div>
@@ -22,19 +21,28 @@ import { TID } from '@ecms/shared';
       <ng-content />
       @if (savable()) {
         <div class="form-actions">
-          @if (dirty()) { <span class="muted small unsaved">{{ 'common.unsaved' | transloco }}</span> }
-          <button mat-button type="button" (click)="discard.emit()" [disabled]="!dirty() || saving()">{{ 'common.discard' | transloco }}</button>
-          <button mat-flat-button type="button" (click)="save.emit()" [disabled]="!dirty() || saving()" [attr.data-testid]="TID.settings.save">
-            @if (saving()) { <mat-spinner diameter="18" /> }
-            {{ 'common.save' | transloco }}
+          @if (dirty()) {
+            <span class="unsaved"><span class="dot" aria-hidden="true"></span>{{ 'common.unsaved' | transloco }}</span>
+          }
+          <button tuiButton type="button" appearance="flat" (click)="discard.emit()" [disabled]="!dirty() || saving()">
+            {{ 'common.discard' | transloco }}
           </button>
+          <button tuiButton type="button" appearance="accent" iconStart="@font.check" (click)="save.emit()" [disabled]="!dirty()"
+                  [loading]="saving()" [attr.data-testid]="TID.settings.save">{{ 'common.save' | transloco }}</button>
         </div>
       }
     </section>
   `,
   styles: `
-    .unsaved { margin-inline-end: auto; align-self: center; }
-    mat-spinner { display: inline-block; margin-inline-end: 6px; vertical-align: middle; --mat-progress-spinner-active-indicator-color: currentColor; }
+    :host { display: block; }
+    .heads { min-inline-size: 0; display: flex; flex-direction: column; gap: 2px; }
+    .unsaved { margin-inline-end: auto; display: inline-flex; align-items: center; gap: 8px; color: var(--ecms-text-2); font-size: 13px; }
+    .dot { inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--ecms-warn); }
+    @media (max-width: 599.98px) {
+      .section-header { flex-wrap: wrap; }
+      .section-header .actions { inline-size: 100%; margin-inline-start: 0; }
+      .unsaved { inline-size: 100%; }
+    }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

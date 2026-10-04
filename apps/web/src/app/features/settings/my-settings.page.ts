@@ -1,13 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatButtonToggleModule } from '@angular/material/button-toggle';
-import { MatDialog } from '@angular/material/dialog';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatIconModule } from '@angular/material/icon';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { MatSelectModule } from '@angular/material/select';
-import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { TuiButton, TuiDataList, TuiDropdown, TuiIcon, TuiLabel, TuiTextfield } from '@taiga-ui/core';
+import { TuiAvatar, TuiButtonLoading, TuiChevron, TuiSegmented, TuiSelect, TuiSwitch } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TID, type Lang, type UserSettings } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
@@ -17,6 +11,8 @@ import { formState } from '../../core/forms/form-state';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { PAGE_SIZES, UserPrefs } from '../../core/prefs/user-prefs.service';
 import { PageHeader } from '../../core/ui/page-header';
+import { EcmsDialogs } from '../../core/ui/dialogs';
+import { initialsOf } from '../../core/layout/user-menu';
 import { SETTINGS_SCOPE } from './center/center-section.base';
 import { ChangePasswordDialog } from './change-password.dialog';
 
@@ -48,8 +44,8 @@ const buildForm = (fb: NonNullableFormBuilder) =>
 @Component({
   selector: 'ecms-my-settings',
   imports: [
-    ReactiveFormsModule, MatButtonModule, MatButtonToggleModule, MatFormFieldModule, MatIconModule, MatProgressSpinnerModule,
-    MatSelectModule, MatSlideToggleModule, TranslocoPipe, PageHeader,
+    ReactiveFormsModule, TranslocoPipe, TuiButton, TuiDataList, TuiDropdown, TuiIcon, TuiLabel, TuiTextfield, TuiAvatar, TuiButtonLoading,
+    TuiChevron, TuiSegmented, TuiSelect, TuiSwitch, PageHeader,
   ],
   providers: [SETTINGS_SCOPE],
   templateUrl: './my-settings.page.html',
@@ -64,11 +60,17 @@ export class MySettingsPage {
   private prefs = inject(UserPrefs);
   private toast = inject(Toast);
   private i18n = inject(I18nService);
-  private dialog = inject(MatDialog);
+  private dialogs = inject(EcmsDialogs);
 
   readonly form = buildForm(inject(NonNullableFormBuilder));
   readonly state = formState(this.form);
   readonly saving = signal(false);
+  readonly initials = computed(() => initialsOf(this.auth.user()?.name ?? ''));
+  readonly homeLabel = (v: string | null) => {
+    const h = this.homes().find((x) => x.value === v);
+    return h ? this.i18n.t(h.label) : '';
+  };
+  readonly pageSizeLabel = (n: number | null) => (n ? String(n) : '');
   readonly homes = computed(() => {
     this.auth.user();
     return (this.ctx.isPlatform() ? PLATFORM_HOMES : TENANT_HOMES).filter((h) => !h.perm || this.auth.can(h.perm));
@@ -116,6 +118,6 @@ export class MySettingsPage {
   }
 
   changePassword() {
-    this.dialog.open(ChangePasswordDialog, { direction: this.i18n.dir(), width: '460px', maxWidth: '96vw' });
+    void this.dialogs.open<boolean>(ChangePasswordDialog, { label: this.i18n.t('settings.me.pwd.title'), size: 's' });
   }
 }

@@ -1,96 +1,101 @@
-<div class="page narrow">
-  <ecms-page-header icon="manage_accounts" [title]="'settings.me.title' | transloco" [subtitle]="'settings.me.subtitle' | transloco" />
+<div class="page narrow enter">
+  <ecms-page-header [title]="'settings.me.title' | transloco" [subtitle]="'settings.me.subtitle' | transloco" />
+
+  <section class="card profile">
+    <span tuiAvatar size="l" class="avatar" aria-hidden="true">{{ initials() }}</span>
+    <div class="who">
+      <span class="who-name">{{ auth.user()?.name }}</span>
+      <span class="who-login"><bdi dir="ltr">{{ auth.user()?.login }}</bdi></span>
+    </div>
+    <button tuiButton type="button" appearance="secondary" size="m" iconStart="@font.key" (click)="changePassword()" data-testid="change-password">
+      {{ 'settings.me.changePassword' | transloco }}
+    </button>
+  </section>
 
   <form [formGroup]="form" (ngSubmit)="save()" class="stack">
     <section class="card">
-      <header class="section-header"><mat-icon>translate</mat-icon><h2>{{ 'settings.me.language' | transloco }}</h2></header>
+      <header class="section-header">
+        <span class="section-icon"><tui-icon icon="@font.translate" /></span>
+        <h2>{{ 'settings.me.language' | transloco }}</h2>
+      </header>
       <div class="opt-row">
-        <span class="opt-label">{{ 'settings.me.lang' | transloco }}</span>
-        <mat-button-toggle-group formControlName="lang" hideSingleSelectionIndicator [attr.data-testid]="TID.settings.lang">
-          <mat-button-toggle value="ar" data-testid="settings-lang-ar">العربية</mat-button-toggle>
-          <mat-button-toggle value="en" data-testid="settings-lang-en">English</mat-button-toggle>
-        </mat-button-toggle-group>
+        <span class="opt-label" id="lbl-lang">{{ 'settings.me.lang' | transloco }}</span>
+        <tui-segmented size="s" aria-labelledby="lbl-lang" [attr.data-testid]="TID.settings.lang">
+          <label><input type="radio" formControlName="lang" value="ar" data-testid="settings-lang-ar" /><span lang="ar">العربية</span></label>
+          <label><input type="radio" formControlName="lang" value="en" data-testid="settings-lang-en" /><span lang="en">English</span></label>
+        </tui-segmented>
       </div>
       <div class="opt-row">
-        <span class="opt-label">
+        <span class="opt-label" id="lbl-num">
           {{ 'settings.me.numerals' | transloco }}
-          <span class="muted small">{{ 'settings.me.numeralsHint' | transloco }}</span>
+          <span class="opt-hint">{{ 'settings.me.numeralsHint' | transloco }}</span>
         </span>
-        <mat-button-toggle-group formControlName="numerals" hideSingleSelectionIndicator>
-          <mat-button-toggle value="latn" class="num">{{ 'settings.me.latn' | transloco }}</mat-button-toggle>
-          <mat-button-toggle value="arab" class="num">{{ 'settings.me.arab' | transloco }}</mat-button-toggle>
-        </mat-button-toggle-group>
+        <tui-segmented size="s" aria-labelledby="lbl-num">
+          <label><input type="radio" formControlName="numerals" value="latn" /><span class="num">{{ 'settings.me.latn' | transloco }}</span></label>
+          <label><input type="radio" formControlName="numerals" value="arab" /><span class="num">{{ 'settings.me.arab' | transloco }}</span></label>
+        </tui-segmented>
       </div>
     </section>
 
     <section class="card">
-      <header class="section-header"><mat-icon>palette</mat-icon><h2>{{ 'settings.me.appearance' | transloco }}</h2></header>
+      <header class="section-header">
+        <span class="section-icon"><tui-icon icon="@font.palette" /></span>
+        <h2>{{ 'settings.me.appearance' | transloco }}</h2>
+      </header>
       <div class="opt-row">
-        <span class="opt-label">{{ 'settings.me.theme' | transloco }}</span>
-        <mat-button-toggle-group formControlName="theme" hideSingleSelectionIndicator>
-          <mat-button-toggle value="light"><mat-icon>light_mode</mat-icon> {{ 'settings.me.light' | transloco }}</mat-button-toggle>
-          <mat-button-toggle value="dark"><mat-icon>dark_mode</mat-icon> {{ 'settings.me.dark' | transloco }}</mat-button-toggle>
-          <mat-button-toggle value="system"><mat-icon>contrast</mat-icon> {{ 'settings.me.system' | transloco }}</mat-button-toggle>
-        </mat-button-toggle-group>
+        <span class="opt-label" id="lbl-theme">{{ 'settings.me.theme' | transloco }}</span>
+        <tui-segmented size="s" aria-labelledby="lbl-theme">
+          <label><input type="radio" formControlName="theme" value="light" data-testid="settings-theme-light" /><tui-icon icon="@font.light_mode" />{{ 'settings.me.light' | transloco }}</label>
+          <label><input type="radio" formControlName="theme" value="dark" data-testid="settings-theme-dark" /><tui-icon icon="@font.dark_mode" />{{ 'settings.me.dark' | transloco }}</label>
+          <label><input type="radio" formControlName="theme" value="system" data-testid="settings-theme-system" /><tui-icon icon="@font.contrast" />{{ 'settings.me.system' | transloco }}</label>
+        </tui-segmented>
       </div>
       <div class="opt-row">
-        <span class="opt-label">{{ 'settings.me.density' | transloco }}</span>
-        <mat-button-toggle-group formControlName="density" hideSingleSelectionIndicator>
-          <mat-button-toggle value="comfortable">{{ 'settings.me.comfortable' | transloco }}</mat-button-toggle>
-          <mat-button-toggle value="compact">{{ 'settings.me.compact' | transloco }}</mat-button-toggle>
-        </mat-button-toggle-group>
+        <span class="opt-label" id="lbl-density">{{ 'settings.me.density' | transloco }}</span>
+        <tui-segmented size="s" aria-labelledby="lbl-density">
+          <label><input type="radio" formControlName="density" value="comfortable" />{{ 'settings.me.comfortable' | transloco }}</label>
+          <label><input type="radio" formControlName="density" value="compact" />{{ 'settings.me.compact' | transloco }}</label>
+        </tui-segmented>
       </div>
-      <div class="opt-row">
+      <label class="opt-row switch-row">
         <span class="opt-label">{{ 'settings.me.sidebar' | transloco }}</span>
-        <mat-slide-toggle formControlName="sidebarCollapsed" [attr.aria-label]="'settings.me.sidebar' | transloco" />
-      </div>
+        <input tuiSwitch type="checkbox" formControlName="sidebarCollapsed" data-testid="settings-sidebar" />
+      </label>
     </section>
 
     <section class="card">
-      <header class="section-header"><mat-icon>view_list</mat-icon><h2>{{ 'settings.me.lists' | transloco }}</h2></header>
+      <header class="section-header">
+        <span class="section-icon"><tui-icon icon="@font.view_list" /></span>
+        <h2>{{ 'settings.me.lists' | transloco }}</h2>
+      </header>
       <div class="form-grid">
-        <mat-form-field appearance="outline">
-          <mat-label>{{ 'settings.me.pageSize' | transloco }}</mat-label>
-          <mat-select formControlName="pageSize" data-testid="settings-page-size">
-            @for (n of pageSizes; track n) { <mat-option [value]="n"><span class="num">{{ n }}</span></mat-option> }
-          </mat-select>
-        </mat-form-field>
-        <mat-form-field appearance="outline">
-          <mat-label>{{ 'settings.me.home' | transloco }}</mat-label>
-          <mat-select formControlName="home" data-testid="settings-home">
-            @for (h of homes(); track h.value) { <mat-option [value]="h.value">{{ h.label | transloco }}</mat-option> }
-          </mat-select>
-        </mat-form-field>
+        <tui-textfield tuiChevron [stringify]="pageSizeLabel">
+          <label tuiLabel>{{ 'settings.me.pageSize' | transloco }}</label>
+          <input tuiSelect formControlName="pageSize" data-testid="settings-page-size" />
+          <tui-data-list *tuiDropdown>
+            @for (n of pageSizes; track n) { <button tuiOption type="button" [value]="n"><span class="num">{{ n }}</span></button> }
+          </tui-data-list>
+        </tui-textfield>
+        <tui-textfield tuiChevron [stringify]="homeLabel">
+          <label tuiLabel>{{ 'settings.me.home' | transloco }}</label>
+          <input tuiSelect formControlName="home" data-testid="settings-home" />
+          <tui-data-list *tuiDropdown>
+            @for (h of homes(); track h.value) { <button tuiOption type="button" [value]="h.value">{{ h.label | transloco }}</button> }
+          </tui-data-list>
+        </tui-textfield>
       </div>
     </section>
 
-    <div class="save-bar">
-      @if (state.dirty()) { <span class="muted small">{{ 'common.unsaved' | transloco }}</span> }
+    <div class="save-bar" [class.dirty]="state.dirty()">
+      @if (state.dirty()) {
+        <span class="unsaved"><span class="dot" aria-hidden="true"></span>{{ 'common.unsaved' | transloco }}</span>
+      } @else {
+        <span class="saved-note"><tui-icon icon="@font.cloud_done" />{{ 'settings.me.upToDate' | transloco }}</span>
+      }
       <span class="spacer"></span>
-      <button mat-button type="button" (click)="discard()" [disabled]="!state.dirty() || saving()">{{ 'common.discard' | transloco }}</button>
-      <button mat-flat-button type="submit" [disabled]="!state.dirty() || saving()" [attr.data-testid]="TID.settings.save">
-        @if (saving()) { <mat-spinner diameter="18" /> }
-        {{ 'common.save' | transloco }}
-      </button>
+      <button tuiButton type="button" appearance="flat" (click)="discard()" [disabled]="!state.dirty() || saving()">{{ 'common.discard' | transloco }}</button>
+      <button tuiButton type="submit" appearance="accent" iconStart="@font.check" [disabled]="!state.dirty()" [loading]="saving()"
+              [attr.data-testid]="TID.settings.save">{{ 'common.save' | transloco }}</button>
     </div>
   </form>
-
-  <section class="card">
-    <header class="section-header">
-      <mat-icon>lock</mat-icon>
-      <div>
-        <h2>{{ 'settings.me.password' | transloco }}</h2>
-        <div class="hint">{{ 'settings.me.passwordHint' | transloco }}</div>
-      </div>
-      <div class="actions">
-        <button mat-stroked-button type="button" (click)="changePassword()" data-testid="change-password">
-          <mat-icon>key</mat-icon>{{ 'settings.me.changePassword' | transloco }}
-        </button>
-      </div>
-    </header>
-    <div class="who">
-      <span class="strong">{{ auth.user()?.name }}</span>
-      <bdi dir="ltr" class="muted">{{ auth.user()?.login }}</bdi>
-    </div>
-  </section>
 </div>

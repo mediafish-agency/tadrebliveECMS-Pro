@@ -36,7 +36,8 @@
       "confirm": "Repeat new password",
       "hint": "At least 8 characters",
       "done": "Password changed ✓"
-    }
+    },
+    "upToDate": "All settings are saved"
   },
   "center": {
     "title": "Center settings",
@@ -52,7 +53,7 @@
       "roles": "Roles & permissions"
     },
     "hints": {
-      "identity": "Center name, logo and brand color",
+      "identity": "Center name and logo",
       "contact": "Phones and address printed on receipts",
       "finance": "Receipts, payment methods and overdue rules",
       "academic": "Academic year, working days and sessions",
@@ -141,7 +142,8 @@
       "resetConfirm": "Generate a new password for this user? The old one will stop working.",
       "rolesSaved": "Roles saved ✓",
       "deactivateConfirm": "This user will not be able to sign in until re-enabled. Continue?",
-      "empty": "No users yet"
+      "empty": "No users yet",
+      "shareHint": "Share these sign-in details with the user"
     },
     "roles": {
       "add": "New role",
@@ -164,6 +166,7 @@
         "export": "Export"
       },
       "created": "Role created ✓"
-    }
+    },
+    "previewHint": "This is how the center name appears at the top of every page"
   }
 }

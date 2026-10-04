@@ -1,17 +1,24 @@
 .role-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-block-end: 16px; }
-.role-tab {
-  display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px;
-  border: 1px solid var(--ecms-outline); background: var(--ecms-surface); color: inherit; font: inherit; font-weight: 600; cursor: pointer;
-  &:hover { background: var(--ecms-surface-3); }
-  &.on { background: var(--ecms-ink-soft); color: var(--ecms-text); border-color: transparent; }
-}
-.matrix-wrap { border: 1px solid var(--ecms-outline); border-radius: 12px; max-block-size: 60vh; overflow: auto; }
+.role-tab { cursor: pointer; }
+.role-tab tui-icon { font-size: 16px; }
+.sys { opacity: .7; font-weight: 400; }
+
+.matrix-wrap { border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m); max-block-size: 60vh; overflow: auto; }
 .matrix {
   thead th { position: sticky; inset-block-start: 0; z-index: 1; }
-  .model-col { text-align: start; font-weight: 600; color: var(--ecms-text); min-inline-size: 180px; white-space: nowrap; }
-  .cell { text-align: center; inline-size: 88px; padding-block: 4px; }
-  th.cell .small { font-weight: 600; }
-  .na { color: var(--ecms-border-strong); }
+  .model-col { text-align: start; font-weight: 500; color: var(--ecms-text); min-inline-size: 180px; white-space: nowrap; }
+  tbody th.model-col { background: var(--ecms-surface); }
+  .cell { text-align: center; inline-size: 88px; padding-block: 8px; }
+  td.cell input { vertical-align: middle; }
+  .na { color: var(--ecms-text-3); }
 }
-.special-title { margin-block: 20px 8px; font-size: 15px; }
-.special { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 12px; }
+.col-head { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; font-size: 12px; font-weight: 500; }
+.row-head { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; }
+
+.special-title { margin-block: 24px 12px; font-size: 15px; font-weight: 600; }
+.special { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 8px; }
+.special-item {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer;
+  border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m);
+  &:has(input:checked) { border-color: var(--ecms-border-strong); background: var(--ecms-surface-2); }
+}

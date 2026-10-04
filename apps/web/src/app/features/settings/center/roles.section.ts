@@ -1,15 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
-import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatDialog } from '@angular/material/dialog';
-import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { TuiButton, TuiCheckbox, TuiIcon } from '@taiga-ui/core';
+import { TuiChip, TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import { CRUD_ACTIONS, MODELS, SPECIAL_PERMS, type CrudAction, type L, type ModelDef } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { Toast } from '../../../core/feedback/toast.service';
 import { I18nService } from '../../../core/i18n/i18n.service';
+import { EcmsDialogs } from '../../../core/ui/dialogs';
 import { RoleCreateDialog } from './role-create.dialog';
 import { ROLE_FIELDS, type RoleRow, isOwnerRole, roleLabel } from './roles.model';
 import { SettingsSection } from './settings-section';
@@ -47,7 +45,7 @@ function expandWildcards(perms: readonly string[]): Set<string> {
 /** Roles & permissions matrix (models × CRUD actions + special permissions). The owner role is read-only. */
 @Component({
   selector: 'ecms-roles-section',
-  imports: [MatButtonModule, MatCheckboxModule, MatIconModule, MatProgressBarModule, TranslocoPipe, SettingsSection],
+  imports: [TranslocoPipe, TuiButton, TuiCheckbox, TuiIcon, TuiChip, TuiSkeleton, SettingsSection],
   templateUrl: './roles.section.html',
   styleUrl: './roles.section.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -56,11 +54,12 @@ export class RolesSection {
   protected readonly i18n = inject(I18nService);
   private models = inject(ModelApi);
   private toast = inject(Toast);
-  private dialog = inject(MatDialog);
+  private dialogs = inject(EcmsDialogs);
   protected readonly actions = CRUD_ACTIONS;
   protected readonly matrix = MATRIX;
   protected readonly special = Object.entries(SPECIAL_PERMS).map(([key, label]) => ({ key, label }));
   protected readonly roleLabel = roleLabel;
+  protected readonly isOwner = isOwnerRole;
 
   readonly roles = signal<RoleRow[]>([]);
   readonly loading = signal(false);
@@ -154,8 +153,7 @@ export class RolesSection {
   }
 
   async create() {
-    const ref = this.dialog.open<RoleCreateDialog, void, RoleRow>(RoleCreateDialog, { direction: this.i18n.dir(), maxWidth: '96vw' });
-    const role = await firstValueFrom(ref.afterClosed());
+    const role = await this.dialogs.open<RoleRow>(RoleCreateDialog, { label: this.i18n.t('settings.center.roles.add'), size: 's' });
     if (!role) return;
     this.roles.update((list) => [...list, role]);
     this.select(role);

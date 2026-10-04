@@ -1,12 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import type { CenterSettings } from '@ecms/shared';
-import { BRANDS, DEFAULT_BRAND, brandKey } from '../../../core/theme/brands';
+import { DEFAULT_BRAND } from '../../../core/theme/brands';
 import { formState } from '../../../core/forms/form-state';
 import { CenterSectionBase } from './center-section.base';
 import { SettingsSection } from './settings-section';
@@ -16,97 +14,96 @@ const buildForm = (fb: NonNullableFormBuilder) =>
     nameAr: ['', [Validators.required, Validators.maxLength(120)]],
     nameEn: [''],
     logoUrl: ['', [Validators.pattern(/^(https?:\/\/|\/).+/)]],
+    /** legacy palette key: no longer editable (fixed tadreb.live identity); sent back unchanged */
     brand: [DEFAULT_BRAND],
   });
 type IdentityForm = ReturnType<typeof buildForm>;
 
 @Component({
   selector: 'ecms-identity-section',
-  imports: [ReactiveFormsModule, MatFormFieldModule, MatIconModule, MatInputModule, TranslocoPipe, SettingsSection],
+  imports: [ReactiveFormsModule, TranslocoPipe, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield, SettingsSection],
   template: `
     <ecms-settings-section icon="badge" [title]="'settings.center.sections.identity' | transloco" [hint]="'settings.center.hints.identity' | transloco"
                            [dirty]="state.dirty()" [saving]="store.saving()" (save)="save()" (discard)="discard()">
       <form class="form-grid" [formGroup]="form" (ngSubmit)="save()">
-        <mat-form-field appearance="outline">
-          <mat-label>{{ 'settings.center.nameAr' | transloco }}</mat-label>
-          <input matInput formControlName="nameAr" maxlength="120" data-testid="settings-name-ar" />
-          @if (form.controls.nameAr.invalid) { <mat-error>{{ errorKey(form.controls.nameAr) ?? '' | transloco }}</mat-error> }
-        </mat-form-field>
-        <mat-form-field appearance="outline">
-          <mat-label>{{ 'settings.center.nameEn' | transloco }}</mat-label>
-          <input matInput formControlName="nameEn" dir="ltr" class="ltr" maxlength="120" />
-        </mat-form-field>
-        <mat-form-field appearance="outline" class="span-2">
-          <mat-label>{{ 'settings.center.logoUrl' | transloco }}</mat-label>
-          <mat-icon matPrefix>image</mat-icon>
-          <input matInput formControlName="logoUrl" dir="ltr" class="ltr" type="url" placeholder="https://…" />
-          <mat-hint>{{ 'settings.center.logoHint' | transloco }}</mat-hint>
-          @if (form.controls.logoUrl.invalid) { <mat-error>{{ 'errors.validation' | transloco }}</mat-error> }
-        </mat-form-field>
-
-        <div class="span-2 field-block">
-          <span class="field-label">{{ 'settings.center.brand' | transloco }}</span>
-          <div class="swatches" role="radiogroup" [attr.aria-label]="'settings.center.brand' | transloco">
-            @for (b of brands; track b.key) {
-              <button type="button" class="swatch" role="radio" [attr.aria-checked]="brand() === b.key" [class.on]="brand() === b.key"
-                      (click)="pickBrand(b.key)" [attr.data-testid]="'brand-' + b.key">
-                <span class="dot" [style.background]="b.swatch">@if (brand() === b.key) { <mat-icon>check</mat-icon> }</span>
-                <span>{{ i18n.l(b.label) }}</span>
-              </button>
-            }
-          </div>
+        <div class="field">
+          <tui-textfield>
+            <label tuiLabel>{{ 'settings.center.nameAr' | transloco }}</label>
+            <input tuiInput formControlName="nameAr" maxlength="120" data-testid="settings-name-ar" />
+          </tui-textfield>
+          <tui-error formControlName="nameAr" />
+        </div>
+        <div class="field">
+          <tui-textfield>
+            <label tuiLabel>{{ 'settings.center.nameEn' | transloco }}</label>
+            <input tuiInput formControlName="nameEn" dir="ltr" class="ltr" maxlength="120" />
+          </tui-textfield>
+        </div>
+        <div class="field span-2">
+          <tui-textfield iconStart="@font.image">
+            <label tuiLabel>{{ 'settings.center.logoUrl' | transloco }}</label>
+            <input tuiInput formControlName="logoUrl" dir="ltr" class="ltr" type="url" placeholder="https://…" />
+          </tui-textfield>
+          <tui-error formControlName="logoUrl" />
+          <small class="field-hint">{{ 'settings.center.logoHint' | transloco }}</small>
         </div>
 
-        <div class="span-2 preview">
+        <div class="span-2">
           <span class="field-label">{{ 'settings.center.preview' | transloco }}</span>
-          <div class="preview-card">
-            @if (logo()) { <img [src]="logo()" alt="" /> } @else { <span class="tile" [style.background]="brandSwatch()">{{ initial() }}</span> }
-            <div>
-              <div class="strong">{{ name() }}</div>
-              <div class="muted small">{{ nameEnValue() }}</div>
+          <div class="preview" aria-hidden="true">
+            <div class="preview-bar">
+              @if (logo() && !broken()) {
+                <img [src]="logo()" alt="" (error)="broken.set(true)" (load)="broken.set(false)" />
+              } @else {
+                <span class="tile">{{ initial() }}</span>
+              }
+              <div class="names">
+                <div class="name">{{ name() || ('settings.center.nameAr' | transloco) }}</div>
+                @if (nameEnValue()) { <div class="name-en"><bdi dir="ltr">{{ nameEnValue() }}</bdi></div> }
+              </div>
             </div>
+            <p class="preview-hint"><tui-icon icon="@font.info" />{{ 'settings.center.previewHint' | transloco }}</p>
           </div>
         </div>
       </form>
     </ecms-settings-section>
   `,
   styles: `
-    .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
-    .swatch {
-      display: inline-flex; align-items: center; gap: 8px; padding-block: 6px; padding-inline: 6px 14px;
-      border: 1px solid var(--ecms-outline); border-radius: 999px; background: var(--ecms-surface); color: inherit; font: inherit; cursor: pointer;
+    .preview { display: flex; flex-direction: column; gap: 8px; }
+    .preview-bar {
+      display: flex; align-items: center; gap: 12px; padding: 12px 16px; max-inline-size: 480px;
+      background: var(--ecms-surface); border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m);
+      box-shadow: var(--ecms-elevation-1);
     }
-    .swatch.on { border-color: var(--ecms-signal); background: var(--ecms-signal-soft); color: var(--ecms-signal-ink); }
-    .dot { display: grid; place-items: center; inline-size: 26px; block-size: 26px; border-radius: 50%; color: #fff; }
-    .dot mat-icon { font-size: 18px; inline-size: 18px; block-size: 18px; }
-    .preview-card { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px; background: var(--ecms-surface-2); max-inline-size: 420px; }
-    .preview-card img { inline-size: 48px; block-size: 48px; object-fit: contain; border-radius: 10px; background: var(--ecms-surface); }
-    .tile { display: grid; place-items: center; inline-size: 48px; block-size: 48px; border-radius: 10px; color: #fff; font-weight: 800; font-size: 22px; }
+    .preview-bar img { inline-size: 40px; block-size: 40px; object-fit: contain; border-radius: 10px; background: var(--ecms-surface-2); flex: none; }
+    .tile {
+      display: grid; place-items: center; inline-size: 40px; block-size: 40px; border-radius: 10px; flex: none;
+      background: var(--ecms-ink); color: var(--ecms-on-ink); font-weight: 600; font-size: 18px;
+    }
+    .names { min-inline-size: 0; }
+    .name { font-weight: 600; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .name-en { color: var(--ecms-text-2); font-size: 12px; text-align: start; }
+    .preview-hint { display: flex; align-items: center; gap: 6px; color: var(--ecms-text-3); font-size: 12px; }
+    .preview-hint tui-icon { font-size: 16px; }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IdentitySection extends CenterSectionBase<IdentityForm> {
-  readonly brands = BRANDS;
   readonly form = buildForm(inject(NonNullableFormBuilder));
   readonly state = formState(this.form);
   private value = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
-  readonly brand = computed(() => this.value().brand ?? DEFAULT_BRAND);
-  readonly brandSwatch = computed(() => BRANDS.find((b) => b.key === this.brand())?.swatch ?? BRANDS[0]!.swatch);
+  readonly broken = signal(false);
   readonly logo = computed(() => (this.value().logoUrl ?? '').trim());
   readonly name = computed(() => (this.value().nameAr ?? '').trim());
   readonly nameEnValue = computed(() => (this.value().nameEn ?? '').trim());
   readonly initial = computed(() => this.name()[0] ?? 'E');
 
-  pickBrand(key: string) {
-    this.form.controls.brand.setValue(key);
-    this.form.controls.brand.markAsDirty();
-  }
-
   protected fromSettings(s: CenterSettings) {
-    return { nameAr: s.nameAr ?? '', nameEn: s.nameEn ?? '', logoUrl: s.logoUrl ?? '', brand: brandKey(s.brand) };
+    return { nameAr: s.nameAr ?? '', nameEn: s.nameEn ?? '', logoUrl: s.logoUrl ?? '', brand: s.brand ?? DEFAULT_BRAND };
   }
 
   protected toPatch(v: ReturnType<IdentityForm['getRawValue']>): Partial<CenterSettings> {
-    return { nameAr: v.nameAr.trim(), nameEn: v.nameEn.trim() || null, logoUrl: v.logoUrl.trim() || null, brand: v.brand };
+    // `brand` is intentionally not sent: the palette is fixed now and the stored value stays as it is.
+    return { nameAr: v.nameAr.trim(), nameEn: v.nameEn.trim() || null, logoUrl: v.logoUrl.trim() || null };
   }
 }

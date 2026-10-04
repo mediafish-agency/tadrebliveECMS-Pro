@@ -1,60 +1,69 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
-import { MatMenuModule } from '@angular/material/menu';
-import { MatDividerModule } from '@angular/material/divider';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { TuiDataList, TuiDropdown, TuiIcon } from '@taiga-ui/core';
+import { TuiAvatar } from '@taiga-ui/kit';
 import { TID } from '@ecms/shared';
 import { AppContext } from '../context/app-context';
 import { AuthService } from '../auth/auth.service';
 
-/** OWNER: F1. Avatar button + menu: إعداداتي, إعدادات السنتر, خروج. */
+/** OWNER: F1. Avatar button + Taiga dropdown: إعداداتي, إعدادات السنتر, خروج. */
 @Component({
   selector: 'ecms-user-menu',
-  imports: [RouterLink, MatButtonModule, MatIconModule, MatMenuModule, MatDividerModule, TranslocoPipe],
+  imports: [RouterLink, TranslocoPipe, TuiAvatar, TuiDataList, TuiDropdown, TuiIcon],
   template: `
-    <button type="button" class="trigger" [matMenuTriggerFor]="menu" [attr.data-testid]="TID.shell.userMenu"
-            [attr.aria-label]="'shell.userMenu' | transloco">
-      <span class="avatar" aria-hidden="true">{{ initials() }}</span>
+    <button type="button" class="trigger" [tuiDropdown]="menu" [(tuiDropdownOpen)]="open" tuiDropdownAlign="end"
+            [attr.data-testid]="TID.shell.userMenu" [attr.aria-label]="'shell.userMenu' | transloco" [class.open]="open()">
+      <span tuiAvatar size="s" class="avatar" aria-hidden="true">{{ initials() }}</span>
       <span class="name">{{ user()?.name }}</span>
-      <mat-icon class="chev">expand_more</mat-icon>
+      <tui-icon icon="@font.expand_more" class="chev" />
     </button>
-    <mat-menu #menu="matMenu" xPosition="before">
-      <div class="who" role="presentation">
-        <div class="strong">{{ user()?.name }}</div>
-        <div class="muted small"><bdi dir="ltr">{{ user()?.login }}</bdi></div>
+    <ng-template #menu>
+      <div class="who">
+        <span tuiAvatar size="m" class="avatar big" aria-hidden="true">{{ initials() }}</span>
+        <div class="who-text">
+          <div class="who-name">{{ user()?.name }}</div>
+          <span class="who-login"><bdi dir="ltr">{{ user()?.login }}</bdi></span>
+        </div>
       </div>
-      <mat-divider />
-      <a mat-menu-item routerLink="/settings/me" data-testid="menu-my-settings">
-        <mat-icon>manage_accounts</mat-icon><span>{{ 'nav.mySettings' | transloco }}</span>
-      </a>
-      @if (showCenterSettings()) {
-        <a mat-menu-item routerLink="/settings/center" data-testid="menu-center-settings">
-          <mat-icon>settings</mat-icon><span>{{ 'nav.centerSettings' | transloco }}</span>
+      <tui-data-list [attr.aria-label]="'shell.userMenu' | transloco">
+        <a tuiOption iconStart="@font.manage_accounts" routerLink="/settings/me" data-testid="menu-my-settings" (click)="close()">
+          {{ 'nav.mySettings' | transloco }}
         </a>
-      }
-      <mat-divider />
-      <button mat-menu-item type="button" (click)="logout()" [attr.data-testid]="TID.shell.logout">
-        <mat-icon class="rtl-flip">logout</mat-icon><span>{{ 'shell.logout' | transloco }}</span>
-      </button>
-    </mat-menu>
+        @if (showCenterSettings()) {
+          <a tuiOption iconStart="@font.settings" routerLink="/settings/center" data-testid="menu-center-settings" (click)="close()">
+            {{ 'nav.centerSettings' | transloco }}
+          </a>
+        }
+        <hr class="sep" />
+        <button tuiOption type="button" iconStart="@font.logout" class="logout" (click)="logout()" [attr.data-testid]="TID.shell.logout">
+          {{ 'shell.logout' | transloco }}
+        </button>
+      </tui-data-list>
+    </ng-template>
   `,
   styles: `
     .trigger {
-      display: inline-flex; align-items: center; gap: 8px; padding-block: 4px; padding-inline: 4px 8px;
-      border: 1px solid var(--ecms-outline); border-radius: var(--ecms-radius-pill); background: transparent;
+      display: inline-flex; align-items: center; gap: 8px; block-size: 42px; padding-block: 0; padding-inline: 4px 10px;
+      border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-pill); background: transparent;
       color: inherit; font: inherit; cursor: pointer;
+      transition: background-color var(--ecms-dur) var(--ecms-ease), border-color var(--ecms-dur) var(--ecms-ease);
     }
-    .trigger:hover { background: var(--ecms-surface-3); }
-    .avatar {
-      display: grid; place-items: center; inline-size: 32px; block-size: 32px; border-radius: 50%;
-      background: var(--ecms-signal); color: var(--ecms-on-signal); font-weight: 700; font-size: 13px;
+    .trigger:hover, .trigger.open { background: var(--ecms-surface-2); border-color: var(--ecms-border-strong); }
+    .avatar { background: var(--ecms-ink); color: var(--ecms-on-ink); font-weight: 600; }
+    .name { max-inline-size: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+    .chev { font-size: 20px; color: var(--ecms-text-2); transition: transform var(--ecms-dur) var(--ecms-ease); }
+    .trigger.open .chev { transform: rotate(180deg); }
+    .who { display: flex; align-items: center; gap: 12px; padding: 14px 16px 10px; min-inline-size: 240px; }
+    .who-text { display: flex; flex-direction: column; min-inline-size: 0; }
+    .who-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .who-login { color: var(--ecms-text-2); font-size: 12px; text-align: start; }
+    .logout::before { transform: scaleX(var(--tui-inline, 1)); }
+    .sep { border: 0; block-size: 1px; background: var(--ecms-border); margin: 4px 0; }
+    @media (max-width: 599.98px) {
+      .name, .chev { display: none; }
+      .trigger { padding: 0; border: 0; block-size: 36px; }
     }
-    .name { max-inline-size: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-    .chev { font-size: 20px; inline-size: 20px; block-size: 20px; }
-    .who { padding: 8px 16px 12px; min-inline-size: 200px; }
-    @media (max-width: 599.98px) { .name, .chev { display: none; } .trigger { padding: 2px; border: 0; } }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -62,6 +71,7 @@ export class UserMenu {
   protected readonly TID = TID;
   private auth = inject(AuthService);
   private ctx = inject(AppContext);
+  readonly open = signal(false);
   readonly user = this.auth.user;
   readonly initials = computed(() => initialsOf(this.user()?.name ?? ''));
   readonly showCenterSettings = computed(() => {
@@ -69,7 +79,12 @@ export class UserMenu {
     return !this.ctx.isPlatform() && this.auth.canAny('settings:center', 'users:manage');
   });
 
+  close() {
+    this.open.set(false);
+  }
+
   logout() {
+    this.open.set(false);
     void this.auth.logout();
   }
 }
@@ -78,6 +93,6 @@ export class UserMenu {
 export function initialsOf(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (!parts.length) return '?';
-  if (/[\u0600-\u06FF]/.test(parts[0]!)) return parts[0]![0]!;
+  if (/[؀-ۿ]/.test(parts[0]!)) return parts[0]![0]!;
   return (parts.length === 1 ? parts[0]!.slice(0, 2) : parts[0]![0]! + parts[1]![0]!).toUpperCase();
 }

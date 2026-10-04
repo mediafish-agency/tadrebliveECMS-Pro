@@ -5,7 +5,6 @@
   :root {
     --tui-typography-family-text: 'Rubik Variable', 'Rubik', system-ui, sans-serif;
     --tui-typography-family-display: 'Rubik Variable', 'Rubik', system-ui, sans-serif;
-    --tui-font-icon: 'Material Symbols Rounded';
     --tui-theme-color: #2b2b2b; // navigation header/aside
     --tui-radius-xs: 0.375rem;
     --tui-radius-s: 0.5rem;
@@ -68,11 +67,30 @@
     color: var(--tui-text-primary);
   }
 
-  // Material Symbols through Taiga's `@font.<name>` icons (<tui-icon icon="@font.edit"/>, iconStart="@font.add").
-  [tuiIcons][data-icon-start='font']::before,
-  [tuiIcons][data-icon-end='font']::after,
-  tui-icon[data-icon='font']::before {
-    font-feature-settings: 'liga';
-    font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+  // Stepper: step labels read as neutral text (Taiga paints inactive steps with the red link color);
+  // the current step's number is the signal.
+  [tuiStep][tuiAppearance][data-appearance='action'] {
+    color: var(--tui-text-secondary);
+  }
+  [tuiStep]._active > [tuiAvatar][tuiAppearance] {
+    background: var(--tui-background-accent-2);
+    color: var(--tui-text-primary-on-accent-2);
+  }
+
+  // Dialogs: use the phone's width (Taiga keeps a 2.5rem margin on every side by default).
+  @media (max-width: 599.98px) {
+    tui-root tui-dialog[data-appearance~='taiga'][data-size] {
+      margin: 1rem 0.75rem;
+      max-inline-size: calc(100vw - 1.5rem);
+      padding: 1.25rem;
+      border-radius: var(--ecms-radius-l);
+    }
+  }
+
+  // LTR values (phones, codes, emails) in an RTL page: Taiga pads the input with logical properties, which resolve
+  // against the input's own `dir`. Mirror them back so the start icon / end decorations keep their room.
+  [dir='rtl'] tui-textfield [tuiInput][dir='ltr'] {
+    padding-inline-start: var(--t-space-end);
+    padding-inline-end: calc(var(--t-start) + var(--t-padding));
   }
 }

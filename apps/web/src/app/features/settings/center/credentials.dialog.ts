@@ -1,9 +1,8 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import { CopyButton } from '../../../core/ui/copy-button';
+import { dialogContext } from '../../../core/ui/dialogs';
 import { SETTINGS_SCOPE } from './center-section.base';
 
 export interface CredentialsData {
@@ -12,37 +11,46 @@ export interface CredentialsData {
   password: string | null;
 }
 
-/** Shows a login + one-time password with copy buttons. */
+/** Shows a login + one-time password with copy buttons. Open with `label: data.title`. */
 @Component({
   selector: 'ecms-credentials-dialog',
-  imports: [MatDialogModule, MatButtonModule, MatIconModule, TranslocoPipe, CopyButton],
+  imports: [TranslocoPipe, TuiButton, TuiIcon, CopyButton],
   providers: [SETTINGS_SCOPE],
   template: `
-    <h2 mat-dialog-title class="row"><mat-icon class="text-ok">task_alt</mat-icon>{{ data.title }}</h2>
-    <mat-dialog-content>
-      <dl class="creds">
+    <div class="done"><tui-icon icon="@font.task_alt" /><span>{{ 'settings.center.users.shareHint' | transloco }}</span></div>
+    <dl class="creds">
+      <div class="row">
         <dt>{{ 'settings.center.users.login' | transloco }}</dt>
         <dd><bdi dir="ltr" class="mono" data-testid="issued-login">{{ data.login }}</bdi><ecms-copy-button [value]="data.login" /></dd>
-        @if (data.password) {
-          <dt>{{ 'settings.center.users.password' | transloco }}</dt>
-          <dd><bdi dir="ltr" class="mono strong" data-testid="issued-password">{{ data.password }}</bdi><ecms-copy-button [value]="data.password" /></dd>
-        }
-      </dl>
+      </div>
       @if (data.password) {
-        <div class="notice warn"><mat-icon>visibility_lock</mat-icon><span>{{ 'settings.center.users.passwordOnce' | transloco }}</span></div>
+        <div class="row">
+          <dt>{{ 'settings.center.users.password' | transloco }}</dt>
+          <dd><bdi dir="ltr" class="mono secret" data-testid="issued-password">{{ data.password }}</bdi><ecms-copy-button [value]="data.password" /></dd>
+        </div>
       }
-    </mat-dialog-content>
-    <mat-dialog-actions align="end">
-      <button mat-flat-button type="button" mat-dialog-close>{{ 'common.close' | transloco }}</button>
-    </mat-dialog-actions>
+    </dl>
+    @if (data.password) {
+      <div class="notice warn"><tui-icon icon="@font.visibility_lock" /><span>{{ 'settings.center.users.passwordOnce' | transloco }}</span></div>
+    }
+    <div class="dialog-actions">
+      <button tuiButton type="button" appearance="accent" (click)="ctx.close()" data-testid="credentials-close">{{ 'common.close' | transloco }}</button>
+    </div>
   `,
   styles: `
-    .creds { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; align-items: center; margin: 0 0 16px; }
-    dt { color: var(--ecms-text-2); }
-    dd { margin: 0; display: flex; align-items: center; gap: 4px; font-size: 16px; }
+    .done { display: flex; align-items: center; gap: 8px; color: var(--ecms-ok); font-weight: 500; margin-block-end: 16px; }
+    .done tui-icon { font-size: 22px; }
+    .creds { margin: 0 0 16px; border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m); overflow: hidden; }
+    .row { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: center; gap: 12px; padding: 10px 14px; }
+    .row + .row { border-block-start: 1px solid var(--ecms-border); }
+    dt { color: var(--ecms-text-2); font-size: 13px; }
+    dd { margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 4px; min-inline-size: 0; font-size: 16px; }
+    .secret { font-weight: 600; letter-spacing: 0.04em; }
+    .mono { overflow-wrap: anywhere; }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CredentialsDialog {
-  readonly data = inject<CredentialsData>(MAT_DIALOG_DATA);
+  protected readonly ctx = dialogContext<CredentialsData, void>();
+  readonly data = this.ctx.data;
 }

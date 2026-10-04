@@ -1,68 +1,99 @@
-<div class="page">
+<div class="page enter">
   @if (!ctx.isPlatform()) {
-    <div class="notice warn"><mat-icon>info</mat-icon><span>{{ 'platform.platformOnly' | transloco }}</span></div>
+    <div class="notice warn"><tui-icon icon="@font.info" /><span>{{ 'platform.platformOnly' | transloco }}</span></div>
   } @else if (notFound()) {
-    <div class="card empty-hint" data-testid="tenant-not-found">
-      <mat-icon>travel_explore</mat-icon>
+    <div class="card empty-hint not-found" data-testid="tenant-not-found">
+      <tui-icon icon="@font.travel_explore" />
       <p>{{ 'platform.detail.notFound' | transloco }}</p>
-      <a mat-stroked-button routerLink="/m/tenant">{{ 'nav.centers' | transloco }}</a>
+      <a tuiButton appearance="secondary" iconStart="@font.arrow_back" class="back" routerLink="/m/tenant">{{ 'nav.centers' | transloco }}</a>
     </div>
   } @else {
-    @if (loading() && !tenant()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (loading() && !tenant()) {
+      <div class="skeleton-head">
+        <span class="skeleton sk-title"></span>
+        <span class="skeleton sk-sub"></span>
+      </div>
+      <div class="grid">
+        <div class="col"><div class="card"><span class="skeleton sk-block"></span></div><div class="card"><span class="skeleton sk-block short"></span></div></div>
+        <div class="col"><div class="card"><span class="skeleton sk-block short"></span></div></div>
+      </div>
+    }
     @if (tenant(); as t) {
-      <nav class="crumbs small muted"><a routerLink="/m/tenant">{{ 'nav.centers' | transloco }}</a><mat-icon class="rtl-flip">chevron_right</mat-icon><span>{{ t.nameAr }}</span></nav>
-      <ecms-page-header icon="domain" [title]="t.nameAr" [subtitle]="t.nameEn">
-        <span class="badge" [class]="statusOption()?.color ?? 'muted'" data-testid="tenant-status-badge" [attr.data-status]="t.status">
+      <nav class="crumbs" [attr.aria-label]="'nav.centers' | transloco">
+        <a routerLink="/m/tenant">{{ 'nav.centers' | transloco }}</a>
+        <tui-icon icon="@font.chevron_right" class="rtl-flip" />
+        <span aria-current="page">{{ t.nameAr }}</span>
+      </nav>
+      <ecms-page-header [title]="t.nameAr" [subtitle]="t.nameEn">
+        <span tuiBadge tuiStatus size="l" [appearance]="statusAppearance()" data-testid="tenant-status-badge" [attr.data-status]="t.status">
           {{ statusOption() ? i18n.l(statusOption()!.label) : t.status }}
         </span>
         @if (t.status === 'active') {
-          <a mat-stroked-button [href]="url()" target="_blank" rel="noopener" data-testid="tenant-open-link">
-            <mat-icon class="rtl-flip">open_in_new</mat-icon>{{ 'platform.detail.open' | transloco }}
+          <a tuiButton appearance="secondary" iconStart="@font.open_in_new" [href]="url()" target="_blank" rel="noopener" data-testid="tenant-open-link">
+            {{ 'platform.detail.open' | transloco }}
           </a>
         }
       </ecms-page-header>
-      @if (loading()) { <mat-progress-bar mode="indeterminate" /> }
+      @if (loading()) { <progress tuiProgressBar size="xs" class="loading"></progress> }
 
       <div class="grid">
         <div class="col">
           <section class="card">
-            <header class="section-header"><mat-icon>info</mat-icon><h2>{{ 'platform.detail.info' | transloco }}</h2></header>
+            <header class="section-header">
+              <span class="section-icon"><tui-icon icon="@font.info" /></span>
+              <h2>{{ 'platform.detail.info' | transloco }}</h2>
+            </header>
             <dl class="kv">
               <dt>{{ 'platform.detail.slug' | transloco }}</dt><dd><bdi dir="ltr" class="mono">{{ t.slug }}</bdi></dd>
               <dt>{{ 'platform.detail.domain' | transloco }}</dt>
-              <dd class="row"><a class="ltr" [href]="url()" target="_blank" rel="noopener">{{ t.primaryDomain ?? url() }}</a><ecms-copy-button [value]="url()" /></dd>
+              <dd class="link-row"><a [href]="url()" target="_blank" rel="noopener"><bdi dir="ltr">{{ t.primaryDomain ?? url() }}</bdi></a><ecms-copy-button [value]="url()" /></dd>
               <dt>{{ 'platform.detail.owner' | transloco }}</dt><dd>{{ t.ownerName ?? '—' }}</dd>
-              <dt>{{ 'platform.detail.ownerPhone' | transloco }}</dt><dd><bdi dir="ltr">{{ (t.ownerPhone | phone) || '—' }}</bdi></dd>
+              <dt>{{ 'platform.detail.ownerPhone' | transloco }}</dt><dd><bdi dir="ltr" class="num">{{ (t.ownerPhone | phone) || '—' }}</bdi></dd>
               <dt>{{ 'platform.detail.db' | transloco }}</dt><dd><bdi dir="ltr" class="mono">{{ t.dbName ?? '—' }}</bdi></dd>
               <dt>{{ 'platform.detail.schemaVersion' | transloco }}</dt><dd class="num">{{ t.schemaVersion ?? '—' }}</dd>
-              <dt>{{ 'platform.detail.createdAt' | transloco }}</dt><dd>{{ t.createdAt | appDate: 'datetime' }}</dd>
+              <dt>{{ 'platform.detail.createdAt' | transloco }}</dt><dd class="num">{{ (t.createdAt | appDate: 'datetime') || '—' }}</dd>
             </dl>
             @if (t.migrationError) {
-              <div class="notice bad mig"><mat-icon>error</mat-icon><div><div class="strong">{{ 'platform.detail.migrationError' | transloco }}</div><span class="mono">{{ t.migrationError }}</span></div></div>
+              <div class="notice bad mig">
+                <tui-icon icon="@font.error" />
+                <div><div class="strong">{{ 'platform.detail.migrationError' | transloco }}</div><span class="mono" dir="auto">{{ t.migrationError }}</span></div>
+              </div>
             }
           </section>
 
           <section class="card">
-            <header class="section-header"><mat-icon>edit</mat-icon><h2>{{ 'platform.detail.edit' | transloco }}</h2></header>
-            <form class="form-grid" [formGroup]="infoForm" (ngSubmit)="saveInfo()">
-              <mat-form-field appearance="outline">
-                <mat-label>{{ 'platform.create.nameAr' | transloco }}</mat-label>
-                <input matInput formControlName="nameAr" maxlength="120" />
-                @if (infoForm.controls.nameAr.invalid) { <mat-error>{{ 'errors.required' | transloco }}</mat-error> }
-              </mat-form-field>
-              <mat-form-field appearance="outline">
-                <mat-label>{{ 'platform.create.nameEn' | transloco }}</mat-label>
-                <input matInput formControlName="nameEn" dir="ltr" class="ltr" maxlength="120" />
-              </mat-form-field>
-              <mat-form-field appearance="outline">
-                <mat-label>{{ 'platform.detail.plan' | transloco }}</mat-label>
-                <mat-select formControlName="plan">
-                  @for (p of plans; track p.value) { <mat-option [value]="p.value">{{ i18n.l(p.label) }}</mat-option> }
-                </mat-select>
-              </mat-form-field>
+            <header class="section-header">
+              <span class="section-icon"><tui-icon icon="@font.edit" /></span>
+              <h2>{{ 'platform.detail.edit' | transloco }}</h2>
+            </header>
+            <form class="form-grid" [formGroup]="infoForm" (ngSubmit)="saveInfo()" novalidate>
+              <div class="field">
+                <tui-textfield>
+                  <label tuiLabel>{{ 'platform.create.nameAr' | transloco }}</label>
+                  <input tuiInput formControlName="nameAr" maxlength="120" data-testid="tenant-edit-name-ar" />
+                </tui-textfield>
+                <tui-error formControlName="nameAr" />
+              </div>
+              <div class="field">
+                <tui-textfield>
+                  <label tuiLabel>{{ 'platform.create.nameEn' | transloco }}</label>
+                  <input tuiInput formControlName="nameEn" dir="ltr" class="ltr" maxlength="120" />
+                </tui-textfield>
+              </div>
+              <div class="field">
+                <tui-textfield tuiChevron [stringify]="planLabel">
+                  <label tuiLabel>{{ 'platform.detail.plan' | transloco }}</label>
+                  <input tuiSelect formControlName="plan" data-testid="tenant-edit-plan" />
+                  <tui-data-list *tuiDropdown>
+                    @for (p of plans; track p.value) { <button tuiOption type="button" [value]="p.value">{{ i18n.l(p.label) }}</button> }
+                  </tui-data-list>
+                </tui-textfield>
+              </div>
               <div class="span-2 form-actions">
-                <button mat-button type="button" (click)="discardInfo()" [disabled]="!infoState.dirty() || savingInfo()">{{ 'common.discard' | transloco }}</button>
-                <button mat-flat-button type="submit" [disabled]="!infoState.dirty() || savingInfo()">{{ 'common.save' | transloco }}</button>
+                <button tuiButton type="button" appearance="flat" (click)="discardInfo()" [disabled]="!infoState.dirty() || savingInfo()">{{ 'common.discard' | transloco }}</button>
+                <button tuiButton type="submit" appearance="accent" iconStart="@font.check" [disabled]="!infoState.dirty()" [loading]="savingInfo()">
+                  {{ 'common.save' | transloco }}
+                </button>
               </div>
             </form>
           </section>
@@ -71,28 +102,37 @@
         <div class="col">
           @if (actions().length) {
             <section class="card">
-              <header class="section-header"><mat-icon>bolt</mat-icon><h2>{{ 'platform.detail.danger' | transloco }}</h2></header>
+              <header class="section-header">
+                <span class="section-icon"><tui-icon icon="@font.bolt" /></span>
+                <h2>{{ 'platform.detail.danger' | transloco }}</h2>
+              </header>
               <div class="actions-list">
                 @for (a of actions(); track a.action) {
-                  <button [attr.data-testid]="'tenant-action-' + a.action" type="button" (click)="run(a)" [disabled]="busyAction() !== null"
-                          [class.danger]="a.danger" mat-stroked-button>
-                    <mat-icon>{{ a.icon }}</mat-icon>{{ 'platform.detail.' + a.action | transloco }}
+                  <button tuiButton type="button" [appearance]="a.danger ? 'secondary-destructive' : 'secondary'" [iconStart]="'@font.' + a.icon"
+                          (click)="run(a)" [disabled]="busyAction() !== null && busyAction() !== a.action" [loading]="busyAction() === a.action"
+                          [attr.data-testid]="'tenant-action-' + a.action">
+                    {{ 'platform.detail.' + a.action | transloco }}
                   </button>
                 }
               </div>
-              @if (busyAction()) { <mat-progress-bar mode="indeterminate" /> }
             </section>
           }
 
           @if (showProvisioning()) {
             <section class="card">
-              <header class="section-header"><mat-icon>checklist</mat-icon><h2>{{ 'platform.detail.provisioning' | transloco }}</h2></header>
+              <header class="section-header">
+                <span class="section-icon"><tui-icon icon="@font.checklist" /></span>
+                <h2>{{ 'platform.detail.provisioning' | transloco }}</h2>
+              </header>
               <ecms-provision-checklist [status]="status()" />
             </section>
           }
 
           <section class="card">
-            <header class="section-header"><mat-icon>language</mat-icon><h2>{{ 'platform.detail.domains' | transloco }}</h2></header>
+            <header class="section-header">
+              <span class="section-icon"><tui-icon icon="@font.language" /></span>
+              <h2>{{ 'platform.detail.domains' | transloco }}</h2>
+            </header>
             <ecms-domain-list #domainList [domains]="domains()" [busyId]="busyDomain()" [adding]="addingDomain()" [cnameTarget]="null"
                               (add)="addDomain($event, domainList)" (verify)="verifyDomain($event)" (remove)="removeDomain($event)" />
             @for (d of pendingDomains(); track d.id) {

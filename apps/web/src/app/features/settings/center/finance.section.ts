@@ -1,17 +1,13 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { MatButtonToggleModule } from '@angular/material/button-toggle';
-import { MatChipsModule } from '@angular/material/chips';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
-import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
+import { TuiChevron, TuiInputNumber, TuiSegmented, TuiSelect, TuiSwitch, TuiTextarea } from '@taiga-ui/kit';
 import { firstValueFrom } from 'rxjs';
 import { PAYMENT_METHODS, type CenterSettings, type L } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { formState } from '../../../core/forms/form-state';
+import { CheckChips } from '../../../core/ui/check-chips';
 import { CenterSectionBase } from './center-section.base';
 import { SettingsSection } from './settings-section';
 
@@ -20,7 +16,7 @@ const buildForm = (fb: NonNullableFormBuilder) =>
     receiptPrefix: ['', [Validators.maxLength(10)]],
     receiptFooter: ['', [Validators.maxLength(300)]],
     receiptPaper: fb.control<'a5' | '80mm'>('a5'),
-    graceDays: [0, [Validators.required, Validators.min(0), Validators.max(90)]],
+    graceDays: fb.control<number | null>(0, [Validators.required, Validators.min(0), Validators.max(90)]),
     paymentMethods: fb.control<string[]>(['cash']),
     showPiasters: [false],
     defaultPlanId: fb.control<number | null>(null),
@@ -30,68 +26,84 @@ type FinanceForm = ReturnType<typeof buildForm>;
 @Component({
   selector: 'ecms-finance-section',
   imports: [
-    ReactiveFormsModule, MatButtonToggleModule, MatChipsModule, MatFormFieldModule, MatIconModule, MatInputModule, MatSelectModule,
-    MatSlideToggleModule, TranslocoPipe, SettingsSection,
+    ReactiveFormsModule, TranslocoPipe, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield, TuiChevron,
+    TuiInputNumber, TuiSegmented, TuiSelect, TuiSwitch, TuiTextarea, CheckChips, SettingsSection,
   ],
   template: `
     <ecms-settings-section icon="account_balance_wallet" [title]="'settings.center.sections.finance' | transloco"
                            [hint]="'settings.center.hints.finance' | transloco"
                            [dirty]="state.dirty()" [saving]="store.saving()" (save)="save()" (discard)="discard()">
       <form class="form-grid" [formGroup]="form" (ngSubmit)="save()">
-        <div class="span-2 notice"><mat-icon>payments</mat-icon><span>{{ 'settings.center.currency' | transloco }}</span></div>
+        <div class="span-2 notice muted"><tui-icon icon="@font.payments" /><span>{{ 'settings.center.currency' | transloco }}</span></div>
 
-        <mat-form-field appearance="outline">
-          <mat-label>{{ 'settings.center.receiptPrefix' | transloco }}</mat-label>
-          <input matInput formControlName="receiptPrefix" dir="ltr" class="ltr" maxlength="10" />
-          <mat-hint>{{ 'settings.center.receiptPrefixHint' | transloco }}</mat-hint>
-        </mat-form-field>
-        <div class="field-block">
-          <span class="field-label">{{ 'settings.center.receiptPaper' | transloco }}</span>
-          <mat-button-toggle-group formControlName="receiptPaper" hideSingleSelectionIndicator>
-            <mat-button-toggle value="a5">{{ 'settings.center.paperA5' | transloco }}</mat-button-toggle>
-            <mat-button-toggle value="80mm">{{ 'settings.center.paper80' | transloco }}</mat-button-toggle>
-          </mat-button-toggle-group>
+        <div class="field">
+          <tui-textfield>
+            <label tuiLabel>{{ 'settings.center.receiptPrefix' | transloco }}</label>
+            <input tuiInput formControlName="receiptPrefix" dir="ltr" class="ltr" maxlength="10" autocapitalize="characters" />
+          </tui-textfield>
+          <small class="field-hint">{{ 'settings.center.receiptPrefixHint' | transloco }}</small>
         </div>
-        <mat-form-field appearance="outline" class="span-2">
-          <mat-label>{{ 'settings.center.receiptFooter' | transloco }}</mat-label>
-          <textarea matInput formControlName="receiptFooter" rows="2" maxlength="300"></textarea>
-          <mat-hint>{{ 'settings.center.receiptFooterHint' | transloco }}</mat-hint>
-        </mat-form-field>
+        <div class="field">
+          <span class="field-label" id="paper-label">{{ 'settings.center.receiptPaper' | transloco }}</span>
+          <tui-segmented class="segmented" aria-labelledby="paper-label">
+            <label><input type="radio" formControlName="receiptPaper" value="a5" />{{ 'settings.center.paperA5' | transloco }}</label>
+            <label><input type="radio" formControlName="receiptPaper" value="80mm" />{{ 'settings.center.paper80' | transloco }}</label>
+          </tui-segmented>
+        </div>
+        <div class="field span-2">
+          <tui-textfield>
+            <label tuiLabel>{{ 'settings.center.receiptFooter' | transloco }}</label>
+            <textarea tuiTextarea formControlName="receiptFooter" [min]="2" [max]="4" maxlength="300"></textarea>
+          </tui-textfield>
+          <small class="field-hint">{{ 'settings.center.receiptFooterHint' | transloco }}</small>
+        </div>
 
-        <mat-form-field appearance="outline">
-          <mat-label>{{ 'settings.center.graceDays' | transloco }}</mat-label>
-          <input matInput type="number" formControlName="graceDays" min="0" max="90" class="num" />
-          <span matTextSuffix>{{ 'settings.center.days' | transloco }}</span>
-          <mat-hint>{{ 'settings.center.graceDaysHint' | transloco }}</mat-hint>
-          @if (form.controls.graceDays.invalid) { <mat-error>{{ 'errors.validation' | transloco }}</mat-error> }
-        </mat-form-field>
-        <mat-form-field appearance="outline">
-          <mat-label>{{ 'settings.center.defaultPlan' | transloco }}</mat-label>
-          <mat-select formControlName="defaultPlanId">
-            <mat-option [value]="null">{{ 'settings.center.noPlan' | transloco }}</mat-option>
-            @for (p of plans(); track p.id) { <mat-option [value]="p.id">{{ i18n.l(p.label) }}</mat-option> }
-          </mat-select>
-        </mat-form-field>
+        <div class="field">
+          <tui-textfield>
+            <label tuiLabel>{{ 'settings.center.graceDays' | transloco }}</label>
+            <input tuiInputNumber formControlName="graceDays" [min]="0" [max]="90" [postfix]="' ' + ('settings.center.days' | transloco)" />
+          </tui-textfield>
+          <tui-error formControlName="graceDays" />
+          <small class="field-hint">{{ 'settings.center.graceDaysHint' | transloco }}</small>
+        </div>
+        <div class="field">
+          <tui-textfield tuiChevron [stringify]="planName">
+            <label tuiLabel>{{ 'settings.center.defaultPlan' | transloco }}</label>
+            <input tuiSelect formControlName="defaultPlanId" [placeholder]="'settings.center.noPlan' | transloco" />
+            <tui-data-list *tuiDropdown>
+              <button tuiOption type="button" [value]="null">{{ 'settings.center.noPlan' | transloco }}</button>
+              @for (p of plans(); track p.id) { <button tuiOption type="button" [value]="p.id">{{ i18n.l(p.label) }}</button> }
+            </tui-data-list>
+          </tui-textfield>
+        </div>
 
-        <div class="span-2 field-block">
+        <div class="field span-2">
           <span class="field-label">{{ 'settings.center.paymentMethods' | transloco }}</span>
-          <mat-chip-listbox formControlName="paymentMethods" multiple [attr.aria-label]="'settings.center.paymentMethods' | transloco">
-            @for (m of methods; track m.value) { <mat-chip-option [value]="m.value">{{ i18n.l(m.label) }}</mat-chip-option> }
-          </mat-chip-listbox>
+          <ecms-check-chips formControlName="paymentMethods" [options]="methodOptions()" [label]="'settings.center.paymentMethods' | transloco"
+                            testIdPrefix="pay-method-" />
         </div>
-        <div class="span-2">
-          <mat-slide-toggle formControlName="showPiasters">{{ 'settings.center.showPiasters' | transloco }}</mat-slide-toggle>
-        </div>
+        <label class="span-2 switch-row">
+          <input tuiSwitch type="checkbox" formControlName="showPiasters" />
+          <span>{{ 'settings.center.showPiasters' | transloco }}</span>
+        </label>
       </form>
     </ecms-settings-section>
+  `,
+  styles: `
+    .segmented { inline-size: fit-content; max-inline-size: 100%; }
+    .switch-row { display: inline-flex; align-items: center; gap: 12px; cursor: pointer; inline-size: fit-content; }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class FinanceSection extends CenterSectionBase<FinanceForm> {
-  readonly methods = PAYMENT_METHODS;
   readonly form = buildForm(inject(NonNullableFormBuilder));
   readonly state = formState(this.form);
   readonly plans = signal<{ id: number; label: L }[]>([]);
+  readonly methodOptions = computed(() => PAYMENT_METHODS.map((m) => ({ value: m.value as string, label: this.i18n.l(m.label) })));
+  readonly planName = (id: number | null) => {
+    const p = this.plans().find((x) => x.id === id);
+    return p ? this.i18n.l(p.label) : '';
+  };
   private models = inject(ModelApi);
 
   constructor() {

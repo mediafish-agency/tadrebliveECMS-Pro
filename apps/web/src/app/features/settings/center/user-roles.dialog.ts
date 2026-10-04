@@ -1,12 +1,11 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
-import { MatButtonModule } from '@angular/material/button';
-import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { TuiButton, TuiCheckbox, TuiIcon, TuiLabel } from '@taiga-ui/core';
+import { TuiButtonLoading, TuiSkeleton } from '@taiga-ui/kit';
 import { firstValueFrom } from 'rxjs';
 import { Toast } from '../../../core/feedback/toast.service';
 import { I18nService } from '../../../core/i18n/i18n.service';
+import { dialogContext } from '../../../core/ui/dialogs';
 import { SettingsApi } from '../settings-api';
 import { SETTINGS_SCOPE } from './center-section.base';
 import { type RoleRow, isOwnerRole, roleLabel } from './roles.model';
@@ -20,37 +19,49 @@ export interface UserRolesData {
 /** Edit the roles of one user (PUT /api/users/:id/roles). Closes with true when saved. */
 @Component({
   selector: 'ecms-user-roles-dialog',
-  imports: [MatDialogModule, MatButtonModule, MatCheckboxModule, MatProgressBarModule, TranslocoPipe],
+  imports: [TranslocoPipe, TuiButton, TuiCheckbox, TuiIcon, TuiLabel, TuiButtonLoading, TuiSkeleton],
   providers: [SETTINGS_SCOPE],
   template: `
-    <h2 mat-dialog-title>{{ 'settings.center.users.editRoles' | transloco }} — {{ data.userName }}</h2>
-    <mat-dialog-content>
-      @if (loading()) { <mat-progress-bar mode="indeterminate" /> }
-      <div class="roles">
-        @for (r of roles; track r.id) {
-          <mat-checkbox [checked]="selected().has(r.id)" (change)="toggle(r.id, $event.checked)" [disabled]="loading()">
-            {{ i18n.l(roleLabel(r)) }}
-          </mat-checkbox>
-        }
-      </div>
-      @if (error()) { <div class="text-bad small">{{ 'settings.center.users.rolesRequired' | transloco }}</div> }
-    </mat-dialog-content>
-    <mat-dialog-actions align="end">
-      <button mat-button type="button" mat-dialog-close>{{ 'common.cancel' | transloco }}</button>
-      <button mat-flat-button type="button" (click)="save()" [disabled]="busy() || loading()" data-testid="user-roles-save">{{ 'common.save' | transloco }}</button>
-    </mat-dialog-actions>
+    <p class="who"><tui-icon icon="@font.person" /><span>{{ data.userName }}</span></p>
+    <div class="roles" role="group" [attr.aria-label]="'settings.center.users.roles' | transloco">
+      @for (r of roles; track r.id) {
+        <label tuiLabel class="role" [tuiSkeleton]="loading()">
+          <input tuiCheckbox type="checkbox" [checked]="selected().has(r.id)" (change)="toggle(r.id, $any($event.target).checked)"
+                 [disabled]="loading()" [attr.data-testid]="'user-role-' + r.key" />
+          {{ i18n.l(roleLabel(r)) }}
+        </label>
+      }
+    </div>
+    @if (error()) {
+      <div class="roles-error" role="alert"><tui-icon icon="@font.error" />{{ 'settings.center.users.rolesRequired' | transloco }}</div>
+    }
+    <div class="dialog-actions">
+      <button tuiButton type="button" appearance="secondary" (click)="ctx.dismiss()" [disabled]="busy()">{{ 'common.cancel' | transloco }}</button>
+      <button tuiButton type="button" appearance="accent" (click)="save()" [disabled]="loading()" [loading]="busy()" data-testid="user-roles-save">
+        {{ 'common.save' | transloco }}
+      </button>
+    </div>
   `,
-  styles: `.roles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; min-inline-size: min(420px, 80vw); }`,
+  styles: `
+    .who { display: flex; align-items: center; gap: 8px; margin-block-end: 16px; color: var(--ecms-text-2); }
+    .who tui-icon { font-size: 18px; }
+    .roles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .role { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 10px 12px; border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m); }
+    .role:has(input:checked) { border-color: var(--ecms-border-strong); background: var(--ecms-surface-2); }
+    .roles-error { display: flex; align-items: center; gap: 6px; margin-block-start: 12px; color: var(--ecms-bad); font-size: 13px; }
+    .roles-error tui-icon { font-size: 18px; }
+    @media (max-width: 479.98px) { .roles { grid-template-columns: minmax(0, 1fr); } }
+  `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class UserRolesDialog {
-  readonly data = inject<UserRolesData>(MAT_DIALOG_DATA);
+  protected readonly ctx = dialogContext<UserRolesData, boolean>();
+  readonly data = this.ctx.data;
   readonly roles = this.data.roles.filter((r) => !isOwnerRole(r));
   protected readonly i18n = inject(I18nService);
   protected readonly roleLabel = roleLabel;
   private api = inject(SettingsApi);
   private toast = inject(Toast);
-  private ref = inject<MatDialogRef<UserRolesDialog, boolean>>(MatDialogRef);
   readonly selected = signal<ReadonlySet<number>>(new Set());
   readonly loading = signal(true);
   readonly busy = signal(false);
@@ -74,19 +85,22 @@ export class UserRolesDialog {
   }
 
   async save() {
+    if (this.busy()) return;
     if (!this.selected().size) {
       this.error.set(true);
       return;
     }
     this.busy.set(true);
+    this.ctx.busy(true);
     try {
       await firstValueFrom(this.api.setUserRoles(this.data.userId, [...this.selected()]));
       this.toast.success(this.i18n.t('settings.center.users.rolesSaved'));
-      this.ref.close(true);
+      this.ctx.close(true);
     } catch (e) {
       this.toast.error(e);
     } finally {
       this.busy.set(false);
+      this.ctx.busy(false);
     }
   }
 }

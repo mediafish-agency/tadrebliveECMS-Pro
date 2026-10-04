@@ -1,23 +1,5 @@
-// OWNER: F1. Toasts (MatSnackBar panelClass), status badges/chips, empty/loading helpers.
-@use '@angular/material' as mat;
-
+// OWNER: F1. Status badges, empty/loading helpers. Toasts are Taiga notifications (core/feedback/toast.service.ts).
 @mixin apply() {
-  .toast-ok {
-    @include mat.snack-bar-overrides((
-      container-color: var(--ecms-ok),
-      supporting-text-color: light-dark(#ffffff, #0b2915),
-      button-color: light-dark(#ffffff, #0b2915),
-    ));
-  }
-  .toast-error {
-    @include mat.snack-bar-overrides((
-      container-color: var(--ecms-bad),
-      supporting-text-color: var(--ecms-on-signal),
-      button-color: var(--ecms-on-signal),
-    ));
-  }
-  .mat-mdc-snack-bar-container .mat-mdc-snackbar-surface { font-family: inherit; }
-
   .badge {
     display: inline-flex;
     align-items: center;
@@ -25,12 +7,12 @@
     padding: 2px 10px;
     border-radius: var(--ecms-radius-pill);
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
     line-height: 20px;
     white-space: nowrap;
     background: var(--ecms-muted-bg);
     color: var(--ecms-muted);
-    mat-icon { font-size: 16px; inline-size: 16px; block-size: 16px; }
+    tui-icon { font-size: 16px; }
     &.ok { background: var(--ecms-ok-bg); color: var(--ecms-ok); }
     &.warn { background: var(--ecms-warn-bg); color: var(--ecms-warn); }
     &.bad { background: var(--ecms-bad-bg); color: var(--ecms-bad); }
@@ -46,8 +28,9 @@
     padding: var(--ecms-space-6) var(--ecms-space-4);
     text-align: center;
     color: var(--ecms-text-2);
-    mat-icon { font-size: 40px; inline-size: 40px; block-size: 40px; opacity: .6; }
+    > tui-icon { font-size: 40px; color: var(--ecms-text-3); }
   }
+  .empty-hint:not(td) { display: flex; flex-direction: column; align-items: center; gap: var(--ecms-space-2); }
 
   .loading-block {
     display: grid;

@@ -27,7 +27,7 @@ export interface ConfirmOptions {
       background: var(--ecms-ink-soft); color: var(--ecms-text); font-size: 22px; }
     .ico.danger { background: var(--ecms-bad-bg); color: var(--ecms-bad); }
     h2 { font: var(--tui-typography-heading-h6); margin: 0; }
-    p { margin: 0 0 16px; color: var(--ecms-text-2); }
+    p { margin: 0 0 16px; color: var(--ecms-text-2); white-space: pre-line; overflow-wrap: anywhere; }
     .actions { display: flex; justify-content: flex-end; gap: 8px; margin-block-start: 20px; }
   `,
   template: `
@@ -38,14 +38,15 @@ export interface ConfirmOptions {
     @if (o.message) { <p>{{ o.message }}</p> }
     @if (o.typeToConfirm) {
       <tui-textfield>
-        <label tuiLabel>{{ typeHint() }} «{{ o.typeToConfirm }}»</label>
-        <input tuiInput dir="ltr" [value]="typed()" (input)="typed.set($any($event.target).value)" />
+        <label tuiLabel>{{ typeHint() }} <bdi dir="ltr">{{ o.typeToConfirm }}</bdi></label>
+        <input tuiInput dir="ltr" class="ltr" [value]="typed()" (input)="typed.set($any($event.target).value)" autocomplete="off"
+               spellcheck="false" data-testid="confirm-type" />
       </tui-textfield>
     }
     <div class="actions">
-      <button tuiButton type="button" appearance="secondary" size="m" (click)="ctx.close(false)">{{ o.cancelText ?? cancelLabel() }}</button>
+      <button tuiButton type="button" appearance="secondary" size="m" (click)="ctx.close(false)" data-testid="confirm-cancel">{{ o.cancelText ?? cancelLabel() }}</button>
       <button tuiButton type="button" size="m" [appearance]="o.danger ? 'primary-destructive' : 'accent'" [disabled]="!canConfirm()"
-              (click)="ctx.close(true)">{{ o.confirmText ?? confirmLabel() }}</button>
+              (click)="ctx.close(true)" data-testid="confirm-ok">{{ o.confirmText ?? confirmLabel() }}</button>
     </div>
   `,
 })
