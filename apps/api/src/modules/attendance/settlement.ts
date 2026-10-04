@@ -41,17 +41,20 @@ export const sessionCancelled = () =>
   apiError(409, 'session_cancelled', { ar: 'الحصة دي اتلغت، مينفعش نسجل فيها حضور', en: 'This session was cancelled' });
 
 /**
- * Per-session plans: a chargeable status creates (or reopens) the session charge; any other status
- * cancels it and returns its allocations to credit. Then credit is applied for the touched students.
- * Returns how many charges were created or reopened.
+ * Per-session plans: a chargeable status creates (or reopens) the session charge — only for a member (the plan of an
+ * enrollment in this group running on the session date). An existing charge is cancelled, its allocations going back
+ * to credit, when its mark is no longer chargeable or the student no longer qualifies (now a guest: free). Then credit
+ * is applied for the touched students. Returns how many charges were created or reopened.
  */
 export async function settleSessionCharges(tx: TenantConn, s: Pick<SessionRef, 'id' | 'groupId' | 'date'>, marks: readonly Mark[]): Promise<number> {
   if (!marks.length) return 0;
   // Student row lock BEFORE any installment is touched (same rule as collectPayment): otherwise a payment
   // allocating to a charge we are about to cancel leaves its allocation on a cancelled row (or deadlocks).
   await lockStudents(tx, marks.map((m) => m.studentId));
-  // Only members are charged: the plan of an enrollment in THIS group that is active on the session date. A guest
-  // (a make-up visit from another group, or a member whose enrollment is paused / withdrawn) is a free visit.
+  const studentIds = pgArray(marks.map((m) => m.studentId));
+  // CREATING charges: only members — the plan of an enrollment in THIS group that is active on the session date. A
+  // guest (a make-up visit from another group, or a member whose enrollment is paused / withdrawn / not running on
+  // that date) is a free visit.
   const plans = await rows<PerSessionPlan>(tx, sql`
     select sp.id, sp.student_id as "studentId", sp.enrollment_id as "enrollmentId", sp.amount::float8 as amount,
       sp.discount_type as "discountType", sp.discount_value::float8 as "discountValue", sp.chargeable_statuses as "chargeableStatuses"
@@ -60,16 +63,19 @@ export async function settleSessionCharges(tx: TenantConn, s: Pick<SessionRef, '
       and (e.end_date is null or e.end_date >= ${s.date}::date)
       and sp.state = 'active' and sp.type = 'per_session' and sp.start_date <= ${s.date}::date
       and (sp.end_date is null or sp.end_date >= ${s.date}::date)
-      and sp.student_id = any(${pgArray(marks.map((m) => m.studentId))}::int[])`);
-  if (!plans.length) return 0;
+      and sp.student_id = any(${studentIds}::int[])`);
+  // RELEASING: from what is charged now, whatever qualifies today (the enrollment's dates or state may have changed
+  // since the charge was made: an end date moved earlier, a start date moved later).
+  const existing = await rows<{ id: number; studentId: number; chargeableStatuses: string[] | null }>(tx, sql`
+    select i.id, i.student_id as "studentId", sp.chargeable_statuses as "chargeableStatuses"
+    from installments i left join student_plans sp on sp.id = i.student_plan_id
+    where i.student_id = any(${studentIds}::int[]) and i.state in ('open', 'paid') and i.session_id = ${s.id} and i.kind = 'session'`);
+  if (!plans.length && !existing.length) return 0;
 
   const planOf = new Map(plans.map((p) => [p.studentId, p]));
-  const charge: PerSessionPlan[] = [];
-  const release: PerSessionPlan[] = [];
-  for (const m of marks) {
-    const p = planOf.get(m.studentId);
-    if (p) (p.chargeableStatuses.includes(m.status) ? charge : release).push(p);
-  }
+  const statusOf = new Map(marks.map((m) => [m.studentId, m.status]));
+  const charge = [...planOf.values()].filter((p) => p.chargeableStatuses.includes(statusOf.get(p.studentId)!));
+  const release = existing.filter((i) => !planOf.has(i.studentId) || !(i.chargeableStatuses ?? []).includes(statusOf.get(i.studentId)!));
 
   let created: { id: number; studentId: number }[] = [];
   if (charge.length) {
@@ -94,15 +100,10 @@ export async function settleSessionCharges(tx: TenantConn, s: Pick<SessionRef, '
 
   let released: number[] = [];
   if (release.length) {
-    const open = await rows<{ id: number }>(tx, sql`
-      select id from installments
-      where session_id = ${s.id} and student_plan_id = any(${pgArray(release.map((p) => p.id))}::int[]) and state in ('open', 'paid')`);
-    if (open.length) {
-      released = await cancelCharges(tx, open.map((o) => o.id), 'attendance changed');
-      await tx.execute(sql`
-        update attendance set charge_id = null
-        where session_id = ${s.id} and student_id = any(${pgArray(release.map((p) => p.studentId))}::int[])`);
-    }
+    released = await cancelCharges(tx, release.map((i) => i.id), 'attendance changed');
+    await tx.execute(sql`
+      update attendance set charge_id = null
+      where session_id = ${s.id} and student_id = any(${pgArray(release.map((i) => i.studentId))}::int[])`);
   }
 
   await applyCredit(tx, [...created.map((c) => c.studentId), ...released]);

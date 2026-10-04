@@ -141,7 +141,7 @@ describe.skipIf(!dbUp)('domain flow (tenant DB ecms_t_a4)', () => {
       const saved = await runInTx((tx) => saveAttendance(tx, session!.id, [
         { studentId: a, status: 'present' }, { studentId: b, status: 'absent', note: 'عيان' }, { studentId: c, status: 'late' },
       ], null, 1));
-      expect(saved).toEqual({ saved: 3, charged: 0 });
+      expect(saved).toEqual({ saved: 3, charged: 0, rejected: [] });
       await runInTx((tx) => saveAttendance(tx, session!.id, [{ studentId: b, status: 'excused' }], null, 1));
 
       const after = await attendanceSheet(tdb(), session!.id, null, 'ar');
@@ -207,7 +207,7 @@ describe.skipIf(!dbUp)('domain flow (tenant DB ecms_t_a4)', () => {
 
       const [session] = await tdb().select().from(classSessions).where(eq(classSessions.groupId, g2.id)).orderBy(classSessions.date).limit(1);
       const present = await runInTx((tx) => saveAttendance(tx, session!.id, [{ studentId: sid, status: 'present' }], null, 1));
-      expect(present).toEqual({ saved: 1, charged: 1 });
+      expect(present).toEqual({ saved: 1, charged: 1, rejected: [] });
       let bal = await studentBalance(tdb(), sid);
       expect(bal.credit).toBe(20);
       const [charge] = await tdb().select().from(installments).where(sql`${installments.sessionId} = ${session!.id} and ${installments.studentId} = ${sid}`);

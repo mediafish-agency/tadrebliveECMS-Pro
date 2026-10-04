@@ -12,8 +12,8 @@
  */
 import { sql, type SQL } from 'drizzle-orm';
 import {
-  GUEST_WARNING_CODES, toLatinDigits, weekdayOf,
-  type GuestCheckResponse, type GuestConflict, type GuestMarkedElsewhere, type GuestOwnGroup,
+  GUEST_WARNING_CODES, cairoToday, toLatinDigits, weekdayOf,
+  type GuestCheckResponse, type RejectedMark, type GuestConflict, type GuestMarkedElsewhere, type GuestOwnGroup,
   type GuestWarningCode, type Lang, type L, type OverlapSession, type ParallelSession,
 } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
@@ -26,18 +26,11 @@ export const GUEST_MSG = {
   studentNotFound: { ar: 'الطالب ده مش موجود', en: 'Student not found' },
   studentArchived: { ar: 'الطالب ده متأرشف، رجّعه من الأرشيف الأول', en: 'This student is archived' },
   studentInactive: { ar: 'الطالب ده مش مستمر (موقوف أو منسحب أو اتخرج)', en: 'This student is not active' },
-  guestUnconfirmed: {
-    ar: 'فيه طالب مش من المجموعة دي، أكّد إنه ضيف الأول',
-    en: 'A student who is not in this group must be confirmed as a guest first',
-  },
 } satisfies Record<string, L>;
 
 export const studentNotFound = () => apiError(404, 'student_not_found', GUEST_MSG.studentNotFound);
-export const studentArchived = (studentIds?: number[]) =>
-  apiError(409, 'student_archived', GUEST_MSG.studentArchived, studentIds ? { studentIds } : undefined);
-export const studentInactive = (studentIds?: number[]) =>
-  apiError(409, 'student_inactive', GUEST_MSG.studentInactive, studentIds ? { studentIds } : undefined);
-export const guestUnconfirmed = (studentIds: number[]) => apiError(409, 'guest_unconfirmed', GUEST_MSG.guestUnconfirmed, { studentIds });
+export const studentArchived = () => apiError(409, 'student_archived', GUEST_MSG.studentArchived);
+export const studentInactive = () => apiError(409, 'student_inactive', GUEST_MSG.studentInactive);
 
 const gradeName = (lang: Lang): SQL => (lang === 'en' ? sql`coalesce(gr.name_en, gr.name_ar)` : sql`coalesce(gr.short_ar, gr.name_ar)`);
 
@@ -121,27 +114,33 @@ interface StudentRow {
   active: boolean;
 }
 
-/** Scan text / typed code → the code as stored: Arabic-Indic digits read as Latin, trimmed (matched case-insensitively). */
+/** Scan text / typed code → the code as stored: Arabic-Indic digits read as Latin, trimmed. */
 export const normalizeCode = (raw: string): string => toLatinDigits(raw).trim();
 
-function findStudent(conn: TenantConn, q: { studentId?: number; code?: string }, lang: Lang): Promise<StudentRow | undefined> {
-  const where = q.studentId != null ? sql`st.id = ${q.studentId}` : sql`lower(st.code) = lower(${normalizeCode(q.code ?? '')})`;
-  return one<StudentRow>(conn, sql`
+/** By id, or by code: the exact code first (unique index), then case-insensitively («st00012» typed for ST00012). */
+async function findStudent(conn: TenantConn, q: { studentId?: number; code?: string }, lang: Lang): Promise<StudentRow | undefined> {
+  const find = (where: SQL) => one<StudentRow>(conn, sql`
     select st.id, st.code, ${lang === 'en' ? sql`coalesce(st.name_en, st.name_ar)` : sql`st.name_ar`} as name, st.name_ar as "nameAr",
       st.phone, st.guardian_phone as "guardianPhone", st.guardian_name as "guardianName", st.whatsapp,
       st.grade_id as "gradeId", ${gradeName(lang)} as grade, st.status, st.active
     from students st left join grades gr on gr.id = st.grade_id
     where ${where}
     order by st.id limit 1`);
+  if (q.studentId != null) return find(sql`st.id = ${q.studentId}`);
+  const code = normalizeCode(q.code ?? '');
+  return (await find(sql`st.code = ${code}`)) ?? find(sql`lower(st.code) = lower(${code})`);
 }
 
 /**
  * GET /api/sessions/:id/guest-check — the student (by id, or by code / scan text) and what the user should know before
  * marking them on this session as a guest. 404 unknown session (or outside the teacher's scope) / student; 409
  * cancelled session, archived or inactive student. A member gets `memberState: 'member'` and no warnings.
+ * `contacts`: the user may read students (`student:read`) — otherwise the phones and guardian name are null, exactly
+ * like the sheet's rows.
  */
 export async function guestCheck(
   conn: TenantConn, sessionId: number, q: { studentId?: number; code?: string }, teacherId: number | null, lang: Lang,
+  opts: { contacts: boolean } = { contacts: true },
 ): Promise<GuestCheckResponse> {
   const cur = await one<CurrentSession>(conn, sql`
     select s.id, s.group_id as "groupId", s.date, to_char(s.start_time, 'HH24:MI') as "startTime",
@@ -157,7 +156,8 @@ export async function guestCheck(
   if (!st) throw studentNotFound();
   if (!st.active) throw studentArchived();
   if (st.status !== 'active') throw studentInactive();
-  const { gradeId: studentGradeId, status: _s, active: _a, ...student } = st;
+  const { gradeId: studentGradeId, status: _s, active: _a, ...found } = st;
+  const student = opts.contacts ? found : { ...found, phone: null, guardianPhone: null, guardianName: null, whatsapp: null };
   const target = { subject: cur.subject, grade: cur.grade };
 
   // the enrollment in this group that says most: running on the session date, then open ones, then the latest
@@ -196,8 +196,10 @@ export async function guestCheck(
         and ${enrolledOnDate(sql`x.group_id`)}
       order by x.start_time, g.name, x.id`),
     // time_conflict: a weekly slot of one of the student's groups on this date whose session is not generated yet
-    // (same rules as ensureSessionsForDate: active group running on the date, not a holiday, no session on the slot)
-    rows<ScopedRow<GuestConflict>>(conn, sql`
+    // (same rules as ensureSessionsForDate: active group running on the date, not a holiday, no session on the slot).
+    // Only today and later: past days are history (generation never back-fills them; today's schedule says nothing
+    // about what a group did then).
+    cur.date < cairoToday() ? Promise.resolve([]) : rows<ScopedRow<GuestConflict>>(conn, sql`
       select ${teacherId === null ? sql`true` : sql`g.teacher_id = ${teacherId}`} as "inScope", null::int as "sessionId", g.id as "groupId",
         g.name as "groupName", ${cur.date}::date as "date", to_char((sl->>'start')::time, 'HH24:MI') as "startTime",
         to_char((sl->>'end')::time, 'HH24:MI') as "endTime", ${subjectName(lang)} as subject, ${teacherName(lang)} as teacher,
@@ -273,25 +275,26 @@ interface GuestRow {
 /**
  * Sheet save guard (inside the save transaction, after the session row lock): a mark for a student who is not a member
  * of the session's group on its date and has no mark on this session yet is a NEW guest. New guests that are archived
- * or not active are refused (409 student_archived / student_inactive), and the others must be in `confirmed`
- * (409 guest_unconfirmed) — a mistyped scan never adds a stray student. Re-saving a sheet with existing guests passes.
+ * or not active are refused (student_archived / student_inactive), and the others must be in `confirmed`
+ * (guest_unconfirmed) — a mistyped scan never adds a stray student. Re-saving a sheet with existing guests passes.
+ * Returns the refused marks; the caller saves the rest (one bad row never blocks the sheet).
  */
-export async function assertGuestsAllowed(
+export async function rejectedGuests(
   tx: TenantConn, s: { id: number; groupId: number; date: string }, studentIds: readonly number[], confirmed: ReadonlySet<number>,
-): Promise<void> {
-  if (!studentIds.length) return;
+): Promise<RejectedMark[]> {
+  if (!studentIds.length) return [];
   const list = await rows<GuestRow>(tx, sql`
     select st.id, st.active, st.status,
       exists (select 1 from enrollments e where e.group_id = ${s.groupId} and e.student_id = st.id and e.state = 'active'
         and e.start_date <= ${s.date}::date and (e.end_date is null or e.end_date >= ${s.date}::date)) as member,
       exists (select 1 from attendance a where a.session_id = ${s.id} and a.student_id = st.id) as marked
     from students st where st.id = any(${pgArray(studentIds)}::int[])`);
-  const fresh = list.filter((r) => !r.member && !r.marked);
-  if (!fresh.length) return;
-  const archived = fresh.filter((r) => !r.active).map((r) => r.id);
-  if (archived.length) throw studentArchived(archived);
-  const inactive = fresh.filter((r) => r.status !== 'active').map((r) => r.id);
-  if (inactive.length) throw studentInactive(inactive);
-  const unconfirmed = fresh.filter((r) => !confirmed.has(r.id)).map((r) => r.id);
-  if (unconfirmed.length) throw guestUnconfirmed(unconfirmed);
+  const out: RejectedMark[] = [];
+  for (const r of list) {
+    if (r.member || r.marked) continue;
+    if (!r.active) out.push({ studentId: r.id, code: 'student_archived' });
+    else if (r.status !== 'active') out.push({ studentId: r.id, code: 'student_inactive' });
+    else if (!confirmed.has(r.id)) out.push({ studentId: r.id, code: 'guest_unconfirmed' });
+  }
+  return out.sort((a, b) => a.studentId - b.studentId);
 }

@@ -8,7 +8,7 @@ import type { AttendanceMark, AttendanceSheet, AttendanceSheetRow, Lang, SaveAtt
 import type { TenantConn } from '../../db/types.js';
 import { loadCenter, one, pgArray, rows, toIso } from '../billing/sql.js';
 import { ensureSessionsForDate } from '../groups/sessions.js';
-import { assertGuestsAllowed, parallelSessions } from './guests.js';
+import { parallelSessions, rejectedGuests } from './guests.js';
 import { sessionCards, teacherFilter, toCard } from './session-cards.js';
 import { sessionCancelled, sessionNotFound as notFound, settleSessionCharges } from './settlement.js';
 
@@ -19,7 +19,15 @@ export async function dayCards(conn: TenantConn, date: string, teacherId: number
   return cards.map(toCard);
 }
 
-export async function attendanceSheet(conn: TenantConn, sessionId: number, teacherId: number | null, lang: Lang): Promise<AttendanceSheet> {
+/** What the user may see on the sheet besides the roster: phones / guardian (`student:read`), balances (canSeeBalances). */
+export interface SheetVisibility {
+  contacts: boolean;
+  balances: boolean;
+}
+
+export async function attendanceSheet(
+  conn: TenantConn, sessionId: number, teacherId: number | null, lang: Lang, see: SheetVisibility = { contacts: true, balances: true },
+): Promise<AttendanceSheet> {
   const [card] = await sessionCards(conn, sql`s.id = ${sessionId} and ${teacherFilter(teacherId)}`, lang);
   if (!card) throw notFound();
   const [center, parallel, sheetRows] = await Promise.all([
@@ -34,13 +42,16 @@ export async function attendanceSheet(conn: TenantConn, sessionId: number, teach
       marks as (select a.student_id, a.status, a.note, a.check_in_at, a.enrollment_id from attendance a where a.session_id = ${sessionId}),
       ids as (select student_id from enr union select student_id from marks)
       select st.id as "studentId", st.code, ${lang === 'en' ? sql`coalesce(st.name_en, st.name_ar)` : sql`st.name_ar`} as name, st.name_ar as "nameAr",
-        st.phone, st.guardian_phone as "guardianPhone", st.guardian_name as "guardianName", st.whatsapp, coalesce(enr.enrollment_id, m.enrollment_id) as "enrollmentId",
-        m.status, m.note, m.check_in_at as "checkInAt", coalesce(b.due_now, 0)::float8 as "balanceDue", (enr.student_id is null) as guest
+        ${see.contacts
+          ? sql`st.phone, st.guardian_phone as "guardianPhone", st.guardian_name as "guardianName", st.whatsapp,`
+          : sql`null as phone, null as "guardianPhone", null as "guardianName", null as whatsapp,`}
+        coalesce(enr.enrollment_id, m.enrollment_id) as "enrollmentId", m.status, m.note, m.check_in_at as "checkInAt",
+        ${see.balances ? sql`coalesce((select b.due_now from student_balances b where b.student_id = st.id), 0)::float8` : sql`0::float8`} as "balanceDue",
+        (enr.student_id is null) as guest
       from ids
       join students st on st.id = ids.student_id
       left join enr on enr.student_id = st.id
       left join marks m on m.student_id = st.id
-      left join student_balances b on b.student_id = st.id
       order by guest, st.name_ar`),
   ]);
   const { teacherId: _t, topic, startsAt, ...session } = card;
@@ -67,8 +78,9 @@ function dedupe(marks: readonly AttendanceMark[]): AttendanceMark[] {
 }
 
 /**
- * PUT /api/sessions/:id/attendance. `guestsConfirmed`: students the user confirmed as guests on the sheet; a NEW
- * non-member without it is refused (409 guest_unconfirmed), see assertGuestsAllowed. Guests are never charged.
+ * PUT /api/sessions/:id/attendance. `guestsConfirmed`: students the user confirmed as guests on the sheet. A NEW
+ * non-member without it (or archived / inactive) is not saved and comes back in `rejected` (rejectedGuests); every
+ * other mark is saved. Guests are never charged.
  */
 export async function saveAttendance(
   tx: TenantConn, sessionId: number, input: readonly AttendanceMark[], teacherId: number | null, userId: number | null,
@@ -81,9 +93,12 @@ export async function saveAttendance(
   if (teacherId !== null && s.groupTeacherId !== teacherId && s.teacherId !== teacherId) throw notFound();
   if (s.state === 'cancelled') throw sessionCancelled();
 
-  const marks = dedupe(input);
-  if (!marks.length) return { saved: 0, charged: 0 };
-  await assertGuestsAllowed(tx, s, marks.map((m) => m.studentId), new Set(guestsConfirmed));
+  const all = dedupe(input);
+  if (!all.length) return { saved: 0, charged: 0, rejected: [] };
+  const rejected = await rejectedGuests(tx, s, all.map((m) => m.studentId), new Set(guestsConfirmed));
+  const refused = new Set(rejected.map((r) => r.studentId));
+  const marks = all.filter((m) => !refused.has(m.studentId));
+  if (!marks.length) return { saved: 0, charged: 0, rejected };
   const saved = await rows<{ studentId: number; status: string }>(tx, sql`
     insert into attendance (session_id, student_id, enrollment_id, group_id, session_date, status, check_in_at, marked_by, note, updated_at)
     select ${sessionId}, v.student_id,
@@ -105,5 +120,5 @@ export async function saveAttendance(
 
   await tx.execute(sql`update class_sessions set state = 'done', attendance_taken_at = now() where id = ${sessionId}`);
   const charged = await settleSessionCharges(tx, s, saved);
-  return { saved: saved.length, charged };
+  return { saved: saved.length, charged, rejected };
 }

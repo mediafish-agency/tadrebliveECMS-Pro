@@ -301,13 +301,28 @@ export interface SaveAttendanceRequest {
   marks: AttendanceMark[];
   /**
    * Students the user confirmed as guests (not members of the session's group) on this sheet. A mark for a non-member
-   * who is not listed here and has no mark on this session yet is refused with 409 `guest_unconfirmed`.
+   * who is not listed here and has no mark on this session yet is not saved: it comes back in `rejected` as
+   * `guest_unconfirmed` (the other marks are saved).
    */
   guestsConfirmed?: number[];
 }
+/** Why a mark was not saved: a NEW guest (a non-member with no mark on the session yet) the server refuses. */
+export type RejectedMarkCode = 'guest_unconfirmed' | 'student_archived' | 'student_inactive';
+export interface RejectedMark {
+  studentId: number;
+  code: RejectedMarkCode;
+}
 export interface SaveAttendanceResponse {
+  /** marks saved */
   saved: number;
+  /** per-session charges created or reopened */
   charged: number;
+  /**
+   * Marks NOT saved — every other mark of the batch is. The save never fails as a whole for these (no 409): a member
+   * withdrawn while the sheet was open (`guest_unconfirmed`) or a confirmed guest archived / deactivated before the
+   * first save must not block the rest of the sheet. Always present (empty when everything was saved).
+   */
+  rejected: RejectedMark[];
 }
 
 /* ------------------------------------------------------------------ billing */

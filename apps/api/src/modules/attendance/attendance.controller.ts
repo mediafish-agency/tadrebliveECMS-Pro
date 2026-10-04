@@ -1,9 +1,9 @@
 import { Body, Controller, Get, Param, ParseIntPipe, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
-import { cairoToday, type AttendanceSheet, type GuestCheckResponse, type SaveAttendanceResponse, type SessionCard } from '@ecms/shared';
+import { cairoToday, canSeeBalances, type AttendanceSheet, type GuestCheckResponse, type SaveAttendanceResponse, type SessionCard } from '@ecms/shared';
 import { Can } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
-import { ctx, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
+import { can, ctx, currentUser, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import { actor, assertCanAny, teacherScope } from '../billing/access.js';
 import { ymdSchema } from '../billing/billing.schemas.js';
 import { attendanceSheet, dayCards, saveAttendance } from './attendance.service.js';
@@ -40,7 +40,8 @@ export class AttendanceController {
   @Get('sessions/:sessionId/sheet')
   sheet(@Param('sessionId', ParseIntPipe) sessionId: number): Promise<AttendanceSheet> {
     assertCanAny('attendance:mark', 'attendance:read', 'session:read');
-    return attendanceSheet(tdb(), sessionId, teacherScope(), ctx().lang);
+    // phones / guardian only with student:read; balances never for teachers (canSeeBalances)
+    return attendanceSheet(tdb(), sessionId, teacherScope(), ctx().lang, { contacts: can('student:read'), balances: canSeeBalances(currentUser()) });
   }
 
   /**
@@ -53,7 +54,7 @@ export class AttendanceController {
     @Param('sessionId', ParseIntPipe) sessionId: number, @Query(new ZodPipe(GuestCheckQuerySchema)) q: z.infer<typeof GuestCheckQuerySchema>,
   ): Promise<GuestCheckResponse> {
     assertCanAny('attendance:mark');
-    return guestCheck(tdb(), sessionId, q, teacherScope(), ctx().lang);
+    return guestCheck(tdb(), sessionId, q, teacherScope(), ctx().lang, { contacts: can('student:read') });
   }
 
   /** PUT /api/sessions/:sessionId/attendance — one batched upsert for the whole sheet. */

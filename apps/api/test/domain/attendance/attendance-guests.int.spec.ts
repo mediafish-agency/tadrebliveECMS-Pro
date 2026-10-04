@@ -17,6 +17,8 @@ import { AttendanceController } from '../../../src/modules/attendance/attendance
 import { attendanceSheet, saveAttendance } from '../../../src/modules/attendance/attendance.service.js';
 import { guestCheck } from '../../../src/modules/attendance/guests.js';
 import { generateSessions } from '../../../src/modules/groups/sessions.js';
+import { collectPayment } from '../../../src/modules/billing/payments.js';
+import { studentBalance } from '../../../src/modules/billing/ledger.js';
 import {
   RUN, basics, createGroup, createStudents, createTeacher, engine, enroll, failure, openDomainDb, roleUser, sessionCharges, sessionOn, today,
   type Basics,
@@ -262,18 +264,137 @@ describe.skipIf(!up)('attendance guests (another group\'s student)', () => {
       // (assertCanAny throws before any promise exists)
       expect(await failure(withTenant(db, async () => controller.guestCheck(sid, { studentId: s! }), roleUser('accountant', 9303)))).toMatchObject({ status: 403 });
     });
+
+    it('teacher scope also masks markedElsewhere and schedule-slot conflicts', async () => {
+      const far = addDays(today, 61);
+      const mine = await group();
+      const theirs = await group(); // another teacher: the student's own group (no session on `far` yet)
+      const visited = await group(); // another teacher: the student visited it as a guest on day1
+      const [s] = await createStudents(db, b, 1);
+      await enroll(db, theirs.id, [s!]);
+      await save(await sessionId(visited.id), [{ studentId: s!, status: 'present' }], [s!]);
+      const teacher = roleUser('teacher', 9311, mine.teacherId);
+
+      const mineSession = await sessionId(mine.id);
+      const r = await withTenant(db, () => controller.guestCheck(mineSession, { studentId: s! }), teacher) as GuestCheckResponse;
+      expect(r.markedElsewhere).toEqual([{
+        hidden: true, sessionId: null, groupId: null, groupName: null, subject: null, teacher: null, room: null,
+        date: day1, startTime: '16:00', endTime: '18:00', status: 'present',
+      }]);
+
+      await withTenant(db, () => runInTx((tx) => generateSessions(tx, mine.id, { from: far, to: far })));
+      const slot = await withTenant(db, async () => controller.guestCheck(await sessionId(mine.id, far), { studentId: s! }), teacher) as GuestCheckResponse;
+      expect(slot.conflicts).toEqual([{
+        source: 'schedule', hidden: true, sessionId: null, groupId: null, groupName: null, subject: null, teacher: null, room: null,
+        date: far, startTime: '16:00', endTime: '18:00',
+      }]);
+      for (const name of [theirs.name, visited.name]) expect(JSON.stringify([r, slot])).not.toContain(name);
+    });
+
+    it('schedule slots: not on a holiday, not where a moved session left its placeholder, not on past dates', async () => {
+      const far = addDays(today, 62);
+      const g = await group();
+      const own = await group();
+      const [s] = await createStudents(db, b, 1);
+      await enroll(db, own.id, [s!]);
+      await withTenant(db, () => runInTx((tx) => generateSessions(tx, g.id, { from: far, to: far })));
+      const target = await sessionId(g.id, far);
+      expect((await check(target, { studentId: s! })).conflicts).toEqual([expect.objectContaining({ source: 'schedule', groupId: own.id })]);
+
+      // a center holiday on that date: the own group does not meet
+      const before = (await db.execute(sql`select holidays from center_settings where id = 1`)).rows[0] as { holidays: string[] };
+      await db.execute(sql`update center_settings set holidays = array_append(holidays, ${far}::date) where id = 1`);
+      try {
+        expect((await check(target, { studentId: s! })).conflicts).toEqual([]);
+      } finally {
+        await db.execute(sql`update center_settings set holidays = array_remove(holidays, ${far}::date) where id = 1`);
+      }
+      expect(((await db.execute(sql`select holidays from center_settings where id = 1`)).rows[0] as { holidays: string[] }).holidays)
+        .toEqual(before.holidays);
+
+      // the own group's session on that date was moved to 19:00: its cancelled placeholder holds the 16:00 slot
+      await withTenant(db, () => runInTx((tx) => generateSessions(tx, own.id, { from: far, to: far })));
+      const moved = await sessionId(own.id, far);
+      await withTenant(db, () => engine.update('session', moved, { startTime: '19:00', endTime: '21:00' }));
+      expect(await sessionOn(db, own.id, far, '16:00')).toMatchObject({ state: 'cancelled' });
+      expect((await check(target, { studentId: s! })).conflicts).toEqual([]);
+
+      // a past date: today's weekly schedule says nothing about it (only real sessions count)
+      const past = addDays(today, -3);
+      const pastG = await group();
+      const pastOwn = await group({ startDate: addDays(today, -10) });
+      const [p] = await createStudents(db, b, 1);
+      await enroll(db, pastOwn.id, [p!]);
+      await db.execute(sql`update enrollments set start_date = ${addDays(today, -10)}::date where id = ${await enrollmentId(p!, pastOwn.id)}`);
+      const pastSession = ((await db.execute(sql`
+        insert into class_sessions (group_id, date, start_time, end_time, teacher_id) values (${pastG.id}, ${past}::date, '16:00', '18:00', ${pastG.teacherId})
+        returning id`)).rows[0] as { id: number }).id;
+      expect((await check(pastSession, { studentId: p! })).conflicts).toEqual([]);
+      await db.execute(sql`
+        insert into class_sessions (group_id, date, start_time, end_time, teacher_id) values (${pastOwn.id}, ${past}::date, '16:00', '18:00', ${pastOwn.teacherId})`);
+      expect((await check(pastSession, { studentId: p! })).conflicts).toEqual([expect.objectContaining({ source: 'session', groupId: pastOwn.id })]);
+    });
+
+    it('contacts only with student:read (guest check and sheet alike); balances never for teachers', async () => {
+      const g = await group();
+      const [member, guest] = await createStudents(db, b, 2);
+      await db.execute(sql`update students set phone = '+201001234567', guardian_phone = '+201111234567', guardian_name = 'ولي أمر', whatsapp = '+201001234567' where id in (${member!}, ${guest!})`);
+      await enroll(db, g.id, [member!]); // monthly plan: owes the first month
+      const sid = await sessionId(g.id);
+      const markerOnly = { ...roleUser('assistant', 9321), perms: new Set(['attendance:mark']) };
+      const contacts = { phone: null, guardianPhone: null, guardianName: null, whatsapp: null };
+
+      const blind = await withTenant(db, () => controller.guestCheck(sid, { studentId: guest! }), markerOnly) as GuestCheckResponse;
+      expect(blind.student).toMatchObject(contacts);
+      const sheetBlind = await withTenant(db, () => controller.sheet(sid), markerOnly);
+      expect(sheetBlind.rows.find((r) => r.studentId === member!)).toMatchObject({ ...contacts, balanceDue: 0 });
+
+      const full = await withTenant(db, () => controller.guestCheck(sid, { studentId: guest! })) as GuestCheckResponse;
+      expect(full.student).toMatchObject({ phone: '+201001234567', guardianName: 'ولي أمر' });
+      const due = ((await db.execute(sql`select coalesce(due_now, 0)::float8 as d from student_balances where student_id = ${member!}`)).rows[0] as { d: number } | undefined)?.d ?? 0;
+      expect(due).toBeGreaterThan(0);
+      const ownerSheet = await withTenant(db, () => controller.sheet(sid));
+      expect(ownerSheet.rows.find((r) => r.studentId === member!)).toMatchObject({ phone: '+201001234567', balanceDue: due });
+      // a teacher reads students but never money
+      const teacherSheet = await withTenant(db, () => controller.sheet(sid), roleUser('teacher', 9322, g.teacherId));
+      expect(teacherSheet.rows.find((r) => r.studentId === member!)).toMatchObject({ phone: '+201001234567', balanceDue: 0 });
+    });
+
+    it('code lookup: exact code first, then case-insensitive', async () => {
+      const g = await group();
+      const [s] = await createStudents(db, b, 1);
+      const code = ((await db.execute(sql`select code from students where id = ${s!}`)).rows[0] as { code: string }).code;
+      expect((await check(await sessionId(g.id), { code })).student.id).toBe(s!);
+      expect((await check(await sessionId(g.id), { code: code.toLowerCase() })).student.id).toBe(s!);
+    });
   });
 
-  describe('PUT attendance: guestsConfirmed', () => {
-    it('a non-member who is not confirmed → 409 guest_unconfirmed, nothing saved', async () => {
+  describe('PUT attendance: guestsConfirmed, rejected marks', () => {
+    it('a non-member who is not confirmed is not saved (rejected guest_unconfirmed); the rest of the sheet is', async () => {
       const g = await group();
       const [member, stray] = await createStudents(db, b, 2);
       await enroll(db, g.id, [member!]);
       const sid = await sessionId(g.id);
-      const r = await failure(save(sid, [{ studentId: member!, status: 'present' }, { studentId: stray!, status: 'present' }]));
-      expect(r).toMatchObject({ status: 409, code: 'guest_unconfirmed' });
-      const n = await db.execute(sql`select count(*)::int as n from attendance where session_id = ${sid}`);
-      expect((n.rows[0] as { n: number }).n).toBe(0);
+      const r = await save(sid, [{ studentId: member!, status: 'present' }, { studentId: stray!, status: 'present' }]);
+      expect(r).toEqual({ saved: 1, charged: 0, rejected: [{ studentId: stray!, code: 'guest_unconfirmed' }] });
+      const marks = await db.execute(sql`select student_id as "studentId" from attendance where session_id = ${sid}`);
+      expect(marks.rows).toEqual([{ studentId: member! }]);
+    });
+
+    it('a member withdrawn before the autosave lands: the others are saved, they come back rejected', async () => {
+      const g = await group();
+      const [a, c] = await createStudents(db, b, 2);
+      await enroll(db, g.id, [a!, c!]);
+      const sid = await sessionId(g.id);
+      const eid = await enrollmentId(c!, g.id);
+      await withTenant(db, () => engine.update('enrollment', eid, { state: 'withdrawn' }));
+      const r = await save(sid, [{ studentId: a!, status: 'present' }, { studentId: c!, status: 'present' }]);
+      expect(r).toEqual({ saved: 1, charged: 0, rejected: [{ studentId: c!, code: 'guest_unconfirmed' }] });
+      // nothing at all to save: no error either, and the session is not marked done
+      const g2 = await group();
+      const sid2 = await sessionId(g2.id);
+      expect(await save(sid2, [{ studentId: c!, status: 'present' }])).toEqual({ saved: 0, charged: 0, rejected: [{ studentId: c!, code: 'guest_unconfirmed' }] });
+      expect(await sessionOn(db, g2.id, day1)).toMatchObject({ state: 'scheduled' });
     });
 
     it('a confirmed guest is saved for free (per-session plans), members are charged; re-saving the sheet needs no confirmation', async () => {
@@ -285,7 +406,7 @@ describe.skipIf(!up)('attendance guests (another group\'s student)', () => {
       const sid = await sessionId(g.id);
 
       const saved = await save(sid, [{ studentId: member!, status: 'present' }, { studentId: guest!, status: 'present' }], [guest!]);
-      expect(saved).toEqual({ saved: 2, charged: 1 });
+      expect(saved).toEqual({ saved: 2, charged: 1, rejected: [] });
       expect(await sessionCharges(db, sid, member!)).toMatchObject([{ state: 'open', residual: 80 }]);
       expect(await sessionCharges(db, sid, guest!)).toEqual([]);
       const row = (await db.execute(sql`
@@ -294,7 +415,7 @@ describe.skipIf(!up)('attendance guests (another group\'s student)', () => {
 
       // the whole sheet again (the client always sends every mark), without guestsConfirmed: fine, still free
       const again = await save(sid, [{ studentId: member!, status: 'late' }, { studentId: guest!, status: 'late' }]);
-      expect(again.saved).toBe(2);
+      expect(again).toEqual({ saved: 2, charged: 0, rejected: [] });
       expect(await sessionCharges(db, sid, guest!)).toEqual([]);
       const sheet = await withTenant(db, () => attendanceSheet(tdb(), sid, null, 'ar'));
       expect(sheet.rows.find((x) => x.studentId === guest!)).toMatchObject({ guest: true, status: 'late' });
@@ -308,19 +429,73 @@ describe.skipIf(!up)('attendance guests (another group\'s student)', () => {
       // legacy data: the enrollment is paused but its plan was never closed
       await db.execute(sql`update enrollments set state = 'suspended' where id = ${await enrollmentId(s!, g.id)}`);
       const sid = await sessionId(g.id);
-      expect(await failure(save(sid, [{ studentId: s!, status: 'present' }]))).toMatchObject({ status: 409, code: 'guest_unconfirmed' });
-      expect(await save(sid, [{ studentId: s!, status: 'present' }], [s!])).toEqual({ saved: 1, charged: 0 });
+      expect(await save(sid, [{ studentId: s!, status: 'present' }])).toMatchObject({ saved: 0, rejected: [{ studentId: s!, code: 'guest_unconfirmed' }] });
+      expect(await save(sid, [{ studentId: s!, status: 'present' }], [s!])).toEqual({ saved: 1, charged: 0, rejected: [] });
       expect(await sessionCharges(db, sid, s!)).toEqual([]);
     });
 
-    it('archived / inactive students are refused as new guests, even when confirmed', async () => {
+    it('archived / inactive new guests are rejected even when confirmed; the member next to them is saved', async () => {
       const g = await group();
-      const [archived, inactive] = await createStudents(db, b, 2);
+      const [member, archived, inactive] = await createStudents(db, b, 3);
+      await enroll(db, g.id, [member!]);
       await db.execute(sql`update students set active = false where id = ${archived!}`);
       await db.execute(sql`update students set status = 'suspended' where id = ${inactive!}`);
       const sid = await sessionId(g.id);
-      expect(await failure(save(sid, [{ studentId: archived!, status: 'present' }], [archived!]))).toMatchObject({ status: 409, code: 'student_archived' });
-      expect(await failure(save(sid, [{ studentId: inactive!, status: 'present' }], [inactive!]))).toMatchObject({ status: 409, code: 'student_inactive' });
+      const r = await save(sid, [
+        { studentId: member!, status: 'present' }, { studentId: archived!, status: 'present' }, { studentId: inactive!, status: 'present' },
+      ], [archived!, inactive!]);
+      expect(r).toEqual({
+        saved: 1, charged: 0,
+        rejected: [{ studentId: archived!, code: 'student_archived' }, { studentId: inactive!, code: 'student_inactive' }].sort((x, y) => x.studentId - y.studentId),
+      });
+    });
+  });
+
+  describe('per-session charges follow who qualifies (release path)', () => {
+    async function charged(): Promise<{ g: number; sid: number; s: number; eid: number }> {
+      const g = await group({ defaultPlanId: b.perSessionPlanId });
+      const [s] = await createStudents(db, b, 1);
+      await enroll(db, g.id, [s!]);
+      const sid = await sessionId(g.id, addDays(today, 2));
+      expect(await save(sid, [{ studentId: s!, status: 'present' }])).toEqual({ saved: 1, charged: 1, rejected: [] });
+      expect(await sessionCharges(db, sid, s!)).toMatchObject([{ state: 'open', residual: 80 }]);
+      return { g: g.id, sid, s: s!, eid: await enrollmentId(s!, g.id) };
+    }
+
+    it('members are still charged normally: present charges, absent releases (paid part to credit), present again reopens', async () => {
+      const { sid, s } = await charged();
+      await withTenant(db, () => runInTx((tx) => collectPayment(tx, { studentId: s, amount: 80, method: 'cash' }, null, { userId: 1, ip: null })));
+      expect(await sessionCharges(db, sid, s)).toMatchObject([{ state: 'paid' }]);
+      expect(await save(sid, [{ studentId: s, status: 'absent' }])).toMatchObject({ saved: 1, charged: 0 });
+      expect(await sessionCharges(db, sid, s)).toMatchObject([{ state: 'cancelled', paidAmount: 0 }]);
+      expect(await withTenant(db, () => studentBalance(tdb(), s))).toMatchObject({ credit: 80 });
+      expect(await save(sid, [{ studentId: s, status: 'late' }])).toMatchObject({ charged: 1 });
+      expect(await sessionCharges(db, sid, s)).toMatchObject([{ state: 'paid', paidAmount: 80 }]);
+    });
+
+    it('the enrollment end date moved before the session (state and plan still active): correcting to absent releases the charge', async () => {
+      const { sid, s, eid } = await charged();
+      await db.execute(sql`update enrollments set end_date = ${addDays(today, 1)}::date where id = ${eid}`);
+      // the student is no longer on the roster that day, but the existing mark re-saves without confirmation
+      expect(await save(sid, [{ studentId: s, status: 'absent' }])).toEqual({ saved: 1, charged: 0, rejected: [] });
+      expect(await sessionCharges(db, sid, s)).toMatchObject([{ state: 'cancelled' }]);
+    });
+
+    it('the enrollment start date moved after the session: even a present mark is now a free visit', async () => {
+      const { sid, s, eid } = await charged();
+      await db.execute(sql`update enrollments set start_date = ${addDays(today, 3)}::date where id = ${eid}`);
+      expect(await save(sid, [{ studentId: s, status: 'present' }])).toEqual({ saved: 1, charged: 0, rejected: [] });
+      expect(await sessionCharges(db, sid, s)).toMatchObject([{ state: 'cancelled' }]);
+    });
+
+    it('the generic engine edit (attendance log) releases the same way', async () => {
+      const { sid, s, eid } = await charged();
+      await db.execute(sql`update enrollments set end_date = ${addDays(today, 1)}::date where id = ${eid}`);
+      const aid = ((await db.execute(sql`select id from attendance where session_id = ${sid} and student_id = ${s}`)).rows[0] as { id: number }).id;
+      await withTenant(db, () => engine.update('attendance', aid, { status: 'absent' }));
+      expect(await sessionCharges(db, sid, s)).toMatchObject([{ state: 'cancelled' }]);
+      const link = (await db.execute(sql`select charge_id as "chargeId" from attendance where id = ${aid}`)).rows[0];
+      expect(link).toEqual({ chargeId: null });
     });
   });
 });

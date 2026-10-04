@@ -30,6 +30,14 @@ export const REMINDER_SEND_PERM = 'reminder:send';
  */
 export const DUES_READ_PERMS: readonly string[] = ['payment:read', 'installment:read', 'payment:collect', 'report:finance'];
 
+/**
+ * May see students' balances (what they owe) outside the billing screens — the attendance sheet's «عليه …» tag: one of
+ * DUES_READ_PERMS and not teacher-limited (teachers never see money; same rule as the dashboard's finance KPIs).
+ */
+export function canSeeBalances(u: PermUser | null | undefined): boolean {
+  return !!u && !isTeacherLimited(u) && DUES_READ_PERMS.some((p) => userCan(u, p));
+}
+
 export function canSendReminders(u: PermUser | null | undefined): boolean {
   return userCan(u, REMINDER_SEND_PERM);
 }
