@@ -6,6 +6,8 @@ import { TuiChip } from '@taiga-ui/kit';
 export interface CheckChipOption<T> {
   value: T;
   label: string;
+  /** data-testid of this option's checkbox (default: testIdPrefix + value) */
+  testId?: string;
 }
 
 /**
@@ -53,6 +55,8 @@ export class CheckChips<T extends string | number = string> implements ControlVa
   protected onTouched: () => void = () => undefined;
 
   protected testId(v: T): string | null {
+    const own = this.options().find((o) => o.value === v)?.testId;
+    if (own) return own;
     const prefix = this.testIdPrefix();
     return prefix ? `${prefix}${v}` : null;
   }

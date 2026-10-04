@@ -31,8 +31,8 @@
               @for (a of actions; track a) {
                 <th class="cell">
                   <label class="col-head">
-                    <input tuiCheckbox type="checkbox" size="s" [checked]="columnState(a) === 'all'" [indeterminate]="columnState(a) === 'some'"
-                           (change)="toggleColumn(a, $any($event.target).checked)" />
+                    <input tuiCheckbox type="checkbox" size="s" [ngModel]="columnState(a)" [ngModelOptions]="{ standalone: true }"
+                           (ngModelChange)="toggleColumn(a, $event)" />
                     <span>{{ 'settings.center.roles.actions.' + a | transloco }}</span>
                   </label>
                 </th>
@@ -44,16 +44,16 @@
               <tr>
                 <th scope="row" class="model-col">
                   <label class="row-head">
-                    <input tuiCheckbox type="checkbox" size="s" [checked]="rowState(row) === 'all'" [indeterminate]="rowState(row) === 'some'"
-                           (change)="toggleRow(row, $any($event.target).checked)" />
+                    <input tuiCheckbox type="checkbox" size="s" [ngModel]="rowState(row)" [ngModelOptions]="{ standalone: true }"
+                           (ngModelChange)="toggleRow(row, $event)" />
                     <span>{{ i18n.l(row.label) }}</span>
                   </label>
                 </th>
                 @for (a of actions; track a) {
                   <td class="cell">
                     @if (row.enabled.has(a)) {
-                      <input tuiCheckbox type="checkbox" size="s" [checked]="has(row.model + ':' + a)"
-                             (change)="toggle(row.model + ':' + a, $any($event.target).checked)"
+                      <input tuiCheckbox type="checkbox" size="s" [ngModel]="has(row.model + ':' + a)" [ngModelOptions]="{ standalone: true }"
+                             (ngModelChange)="toggle(row.model + ':' + a, $event)"
                              [attr.data-testid]="'perm-' + row.model + '-' + a"
                              [attr.aria-label]="i18n.l(row.label) + ' — ' + ('settings.center.roles.actions.' + a | transloco)" />
                     } @else { <span class="na" aria-hidden="true">—</span> }
@@ -69,7 +69,7 @@
       <div class="special">
         @for (p of special; track p.key) {
           <label class="special-item">
-            <input tuiCheckbox type="checkbox" [checked]="has(p.key)" (change)="toggle(p.key, $any($event.target).checked)"
+            <input tuiCheckbox type="checkbox" [ngModel]="has(p.key)" [ngModelOptions]="{ standalone: true }" (ngModelChange)="toggle(p.key, $event)"
                    [attr.data-testid]="'perm-' + p.key" />
             <span>{{ i18n.l(p.label) }}</span>
           </label>
