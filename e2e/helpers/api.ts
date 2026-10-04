@@ -1,6 +1,7 @@
 /**
- * Read-only API access for assertions and id lookups (the UI drives every write).
- * Uses the access token captured at login; on expiry it refreshes inside the page, where the
+ * API access for assertions and id lookups, and for setting up data a spec does not test through the UI
+ * (`post`, e.g. attendance-guest.spec.ts creates its groups and students this way). The flow under test is always
+ * driven through the UI. Uses the access token captured at login; on expiry it refreshes inside the page, where the
  * host-only refresh cookie lives, exactly like the app's own interceptor.
  */
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
@@ -49,12 +50,17 @@ export class ApiSession {
     return this.send<T>('POST', path, body);
   }
 
+  /** PATCH a record through the generic engine (test setup), e.g. `patch(API.record('enrollment', 7), { state: 'withdrawn' })`. */
+  patch<T>(path: string, body: unknown): Promise<T> {
+    return this.send<T>('PATCH', path, body);
+  }
+
   /** GET a JSON endpoint, e.g. `getJson(`${API.reminders.history}?studentId=7`)`. */
   getJson<T>(path: string): Promise<T> {
     return this.send<T>('GET', path);
   }
 
-  private async send<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  private async send<T>(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown): Promise<T> {
     const call = () => this.request.fetch(this.baseUrl + path, { method, data: body, headers: this.headers() });
     let res = await call();
     if (res.status() === 401) {
