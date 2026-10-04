@@ -7,7 +7,7 @@
  *   E2E_PLATFORM_EMAIL=… E2E_PLATFORM_PASSWORD=… npm run e2e
  */
 import { expect, test } from '@playwright/test';
-import { API, TID, and, cairoToday, studentModel, weekdayOf, type M2O, type ScheduleSlot } from '@ecms/shared';
+import { TID, and, cairoToday, studentModel, weekdayOf, type M2O, type ScheduleSlot } from '@ecms/shared';
 import { ApiSession } from './helpers/api.js';
 import { markAttendance, openAttendanceSheet } from './helpers/attendance.js';
 import { loginAs, switchLanguage } from './helpers/auth.js';
@@ -19,7 +19,7 @@ import { ImportWizard } from './helpers/importer.js';
 import { ListPage } from './helpers/list.js';
 import { collectPayment, expectReceiptNumber } from './helpers/payments.js';
 import { createCenter, uniqueCenter } from './helpers/platform.js';
-import { allByTid, isPath } from './helpers/ui.js';
+import { allByTid } from './helpers/ui.js';
 import { readFirstSheet } from './helpers/xlsx.js';
 
 /** Group taught on Saturday and Tuesday at 4 pm (JS weekdays: 6 = Sat, 2 = Tue). */
@@ -40,10 +40,10 @@ test('center lifecycle: provision → import → search → group → attendance
   await page.addInitScript(() => {
     window.print = () => undefined;
   });
-  // the app must not log errors on the way (receipt popups included); the session probe's 401 before logging in is expected
+  // the app must not log any error on the way (receipt popups and pre-login pages included: no session = 204, not a 401)
   const consoleErrors: string[] = [];
   page.context().on('console', (m) => {
-    if (m.type() === 'error' && !isPath(m.location().url, API.auth.refresh)) consoleErrors.push(`${m.page()?.url()}: ${m.text()}`);
+    if (m.type() === 'error') consoleErrors.push(`${m.page()?.url()}: ${m.text()}`);
   });
   page.context().on('weberror', (e) => consoleErrors.push(`${e.page()?.url()}: ${e.error().message}`));
 

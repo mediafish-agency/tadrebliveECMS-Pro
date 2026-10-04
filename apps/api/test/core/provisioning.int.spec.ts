@@ -173,6 +173,9 @@ describe.skipIf(!up)('provisioning + auth (integration)', () => {
 
   it('rotates the refresh token and detects reuse', async () => {
     expect((await call('POST', '/api/auth/refresh', { host: CENTER, cookie: ownerCookie })).status).toBe(403); // X-ECMS header missing
+    const anonymous = await call('POST', '/api/auth/refresh', { host: CENTER, ecms: true });
+    expect(anonymous.status).toBe(204); // no cookie at all: no session (a pre-login page load), not an error
+    expect(anonymous.cookies).toEqual([]);
 
     const r1 = await call<AuthResponse>('POST', '/api/auth/refresh', { host: CENTER, cookie: ownerCookie, ecms: true });
     expect(r1.status).toBe(200);

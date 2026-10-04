@@ -97,6 +97,3 @@ export const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, 
 
 /** Path part of a response URL matches exactly (ignores host, port and query). */
 export const pathIs = (url: string, path: string): boolean => new URL(url).pathname === path;
-
-/** Like `pathIs`, for URLs that may be empty or relative (console message locations). */
-export const isPath = (url: string, path: string): boolean => URL.canParse(url) && pathIs(url, path);

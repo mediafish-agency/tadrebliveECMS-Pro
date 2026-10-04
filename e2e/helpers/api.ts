@@ -66,8 +66,9 @@ export class ApiSession {
 
   private async refresh(): Promise<void> {
     const auth = await this.page.evaluate(async (url) => {
-      const r = await fetch(url, { method: 'POST', credentials: 'same-origin' });
-      return r.ok ? ((await r.json()) as { accessToken: string }) : null;
+      // the API's CSRF check wants X-ECMS; 204 = no refresh cookie in this page, 401 = the session ended
+      const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'X-ECMS': '1' } });
+      return r.status === 200 ? ((await r.json()) as { accessToken: string }) : null;
     }, API.auth.refresh);
     if (!auth) throw new Error('session refresh failed');
     this.token = auth.accessToken;

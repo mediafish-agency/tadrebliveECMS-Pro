@@ -19,6 +19,12 @@ export function clearRefreshCookie(res: Response): void {
   res.clearCookie(refreshCookieName(), cookieOptions());
 }
 
+/** true when the request carries a refresh cookie at all, whatever its value (empty, oversized, expired, revoked…). */
+export function hasRefreshCookie(req: Request): boolean {
+  const jar = req.cookies as Record<string, unknown> | undefined;
+  return !!jar && Object.hasOwn(jar, refreshCookieName());
+}
+
 export function readRefreshCookie(req: Request): string | null {
   const v = (req.cookies as Record<string, unknown> | undefined)?.[refreshCookieName()];
   return typeof v === 'string' && v.length > 0 && v.length <= 200 ? v : null;

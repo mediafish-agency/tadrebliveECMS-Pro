@@ -201,6 +201,7 @@ Angular imports the registry at compile time; the API binds it to Drizzle column
 - Access token: a 15-minute HS256 JWT `{sub, aud, ver}`, held in memory on the client.
 - Refresh token: random, stored as a sha256 hash, rotated on every use (a reused token revokes the whole family), 30 days.
 - The refresh cookie is the **host-only** `__Host-ecms_rt`, which isolates each center automatically.
+- `POST /api/auth/refresh` (every page load restores the session through it): 200 with a rotated cookie for a valid session; **204** (no body, no Set-Cookie) when the request has no refresh cookie at all, i.e. nobody is signed in on this browser; 401 (and the cookie is cleared) for a cookie that is present but empty, unknown, expired, revoked or reused.
 
 **Login** takes an Egyptian mobile number or a username. Throttling: 10/min for login and refresh, 300/min overall. Helmet is on. There is no CORS, because everything is same-origin.
 
