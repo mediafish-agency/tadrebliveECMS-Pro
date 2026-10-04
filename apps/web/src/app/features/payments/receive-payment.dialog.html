@@ -153,7 +153,7 @@
       </mat-dialog-content>
 
       <mat-dialog-actions align="end">
-        <button mat-button type="button" (click)="close()">{{ t('common.cancel') }}</button>
+        <button mat-button type="button" (click)="close()" [disabled]="pending()">{{ t('common.cancel') }}</button>
         <button mat-flat-button type="submit" class="submit" [disabled]="pending() || !student() || !amountValid() || !canCollect()"
                 [attr.data-testid]="TID.payment.submit">
           <mat-icon>{{ pending() ? 'hourglass_top' : 'payments' }}</mat-icon>

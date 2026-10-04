@@ -9,6 +9,7 @@ import {
 import { ModelApi, saveBlob } from '../../core/api/model-api.service';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { mergeTemplateMapping } from './template-mapping';
 
 export interface ImportField {
   key: string;
@@ -173,12 +174,14 @@ export class ImportStore {
     this.validation.set(null);
   }
 
-  /** Apply a saved template's mapping/options (matched by header text, falling back to column index). */
+  /**
+   * Apply a saved template's mapping/options. Templates are stored by normalized header text, so they are matched
+   * on the current headers; columns the template does not know keep their current mapping.
+   */
   applyTemplate(id: number) {
     const tpl = this.upload()?.templates.find((t) => t.id === id);
-    this.run('template', this.api.get<{ mapping?: ImportMapping | null; options?: Partial<ImportOptions> | null }>('import-template', id), (r) => {
-      const cols = this.columns().map((c) => c.index);
-      this.mapping.set(this.normalize(r.mapping ?? {}, cols));
+    this.run('template', this.api.get<{ mapping?: unknown; options?: Partial<ImportOptions> | null }>('import-template', id), (r) => {
+      this.mapping.set(mergeTemplateMapping(this.mapping(), this.columns(), r.mapping, this.fieldByKey()));
       if (r.options) this.options.set({ ...DEFAULT_IMPORT_OPTIONS, ...r.options });
       this.appliedTemplate.set(tpl ?? { id, name: `#${id}` });
       this.validation.set(null);

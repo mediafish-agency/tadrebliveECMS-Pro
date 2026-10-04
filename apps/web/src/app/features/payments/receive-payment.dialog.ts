@@ -1,3 +1,4 @@
+import { ESCAPE, hasModifierKey } from '@angular/cdk/keycodes';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -10,10 +11,10 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
-import { catchError, of, switchMap } from 'rxjs';
+import { catchError, filter, merge, of, switchMap } from 'rxjs';
 import {
   PAYMENT_METHODS, TID, installmentModel, parseMoney, round2,
-  type CollectPaymentResponse, type InstallmentRow, type SelectionOption, type StudentAccount,
+  type CollectPaymentRequest, type CollectPaymentResponse, type InstallmentRow, type SelectionOption, type StudentAccount,
 } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { Toast } from '../../core/feedback/toast.service';
@@ -21,6 +22,7 @@ import { I18N_PIPES } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { RecordPicker, type PickedRecord } from '../students/record-picker';
 import { BillingApi, newIdempotencyKey } from './billing-api';
+import { CollectSubmission } from './collect-submission';
 import { cairoTodayDate, toIsoDate } from './dates';
 import { previewFifo } from './fifo';
 
@@ -31,12 +33,17 @@ export interface ReceivePaymentData {
   amount?: number | null;
 }
 
-/** Opens the receive-payment dialog; resolves to the collect response (or undefined when closed without paying). */
+/**
+ * Opens the receive-payment dialog; resolves to the last payment recorded in it (also after «collect from another
+ * student»), or undefined when it was closed without paying. Esc / backdrop are handled by the dialog itself so it
+ * cannot be dismissed while a payment is being sent.
+ */
 export function openReceivePayment(dialog: MatDialog, data: ReceivePaymentData = {}) {
   return dialog.open<ReceivePaymentDialog, ReceivePaymentData, CollectPaymentResponse | undefined>(ReceivePaymentDialog, {
     data,
     width: '760px',
     maxWidth: '96vw',
+    disableClose: true,
     autoFocus: data.studentId ? 'input[inputmode=decimal]' : 'first-tabbable',
   });
 }
@@ -72,9 +79,9 @@ export class ReceivePaymentDialog {
   );
   readonly account = signal<StudentAccount | null>(null);
   readonly loadingAccount = signal(false);
-  readonly pending = signal(false);
-  readonly result = signal<CollectPaymentResponse | null>(null);
-  private idempotencyKey = newIdempotencyKey();
+  private readonly submission = new CollectSubmission<CollectPaymentResponse>(newIdempotencyKey);
+  readonly pending = this.submission.pending;
+  readonly result = this.submission.result;
 
   readonly form = new FormGroup({
     amount: new FormControl(this.data.amount ? String(this.data.amount) : '', { nonNullable: true, validators: [Validators.required] }),
@@ -105,6 +112,21 @@ export class ReceivePaymentDialog {
 
   constructor() {
     const destroyRef = inject(DestroyRef);
+
+    // Esc / backdrop go through close(): ignored while a payment is in flight, and they return the payment result
+    this.ref.disableClose = true;
+    merge(
+      this.ref.backdropClick(),
+      this.ref.keydownEvents().pipe(filter((e) => e.keyCode === ESCAPE && !hasModifierKey(e))),
+    )
+      .pipe(takeUntilDestroyed(destroyRef))
+      .subscribe((e) => {
+        e.preventDefault();
+        this.close();
+      });
+    // closed some other way (navigation) while sending: the request still completes; say so instead of staying silent
+    destroyRef.onDestroy(() => this.submission.detach());
+
     toObservable(this.student)
       .pipe(
         switchMap((s) => {
@@ -149,29 +171,18 @@ export class ReceivePaymentDialog {
     const s = this.student();
     if (!s || !this.amountValid() || this.pending() || !this.canCollect()) return;
     const v = this.form.getRawValue();
-    this.pending.set(true);
-    this.billing
-      .collect(
-        {
-          studentId: s.id,
-          amount: this.amount(),
-          method: v.method,
-          reference: this.needsReference() ? v.reference.trim() || null : null,
-          paymentDate: toIsoDate(v.paymentDate) ?? undefined,
-          notes: v.notes.trim() || null,
-        },
-        this.idempotencyKey,
-      )
-      .subscribe({
-        next: (r) => {
-          this.pending.set(false);
-          this.result.set(r);
-        },
-        error: (e) => {
-          this.pending.set(false);
-          this.toast.error(e);
-        },
-      });
+    const body: CollectPaymentRequest = {
+      studentId: s.id,
+      amount: this.amount(),
+      method: v.method,
+      reference: this.needsReference() ? v.reference.trim() || null : null,
+      paymentDate: toIsoDate(v.paymentDate) ?? undefined,
+      notes: v.notes.trim() || null,
+    };
+    this.submission.submit((key) => this.billing.collect(body, key), {
+      error: (e) => this.toast.error(e),
+      late: (r) => this.toast.success(`${this.i18n.t('payments.collect.success')} · ${this.i18n.t('payments.collect.receiptNo')} ${r.receiptNo}`),
+    });
   }
 
   printReceipt() {
@@ -181,13 +192,14 @@ export class ReceivePaymentDialog {
 
   /** Reset for the next student; a new collection gets a new idempotency key. */
   another() {
-    this.result.set(null);
+    if (!this.submission.next()) return;
     this.student.set(null);
-    this.idempotencyKey = newIdempotencyKey();
     this.form.reset({ amount: '', method: this.methods()[0]?.value ?? 'cash', reference: '', paymentDate: cairoTodayDate(), notes: '' });
   }
 
+  /** Cancel / Close / Esc / backdrop. Refused while a payment is being sent; returns the last recorded payment. */
   close() {
-    this.ref.close(this.result() ?? undefined);
+    if (!this.submission.canClose()) return;
+    this.ref.close(this.submission.closeValue());
   }
 }
