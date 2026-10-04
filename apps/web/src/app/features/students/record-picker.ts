@@ -29,7 +29,7 @@ export function recordDisplay(model: string, r: PickedRecord | null | undefined)
   selector: 'ecms-record-picker',
   imports: [ReactiveFormsModule, TuiChevron, TuiComboBox, TuiDataList, TuiDropdown, TuiLabel, TuiLoader, TuiTextfield],
   template: `
-    <tui-textfield tuiChevron iconStart="@font.search" class="picker" [stringify]="displayFn" [identityMatcher]="sameId">
+    <tui-textfield tuiChevron iconStart="@tui.search" class="picker" [stringify]="displayFn" [identityMatcher]="sameId">
       @if (label()) { <label tuiLabel>{{ label() }}</label> }
       <input tuiComboBox [formControl]="ctrl" [placeholder]="placeholder()" [required]="required()" [attr.data-testid]="testid()"
              autocomplete="off" (input)="onType($any($event.target).value)" />

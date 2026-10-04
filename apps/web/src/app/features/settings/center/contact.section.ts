@@ -25,18 +25,18 @@ type ContactForm = ReturnType<typeof buildForm>;
     TuiTextarea, SettingsSection,
   ],
   template: `
-    <ecms-settings-section icon="call" [title]="'settings.center.sections.contact' | transloco" [hint]="'settings.center.hints.contact' | transloco"
+    <ecms-settings-section icon="phone" [title]="'settings.center.sections.contact' | transloco" [hint]="'settings.center.hints.contact' | transloco"
                            [dirty]="state.dirty()" [saving]="store.saving()" (save)="save()" (discard)="discard()">
       <form class="form-grid" [formGroup]="form" (ngSubmit)="save()">
         <div class="field">
-          <tui-textfield iconStart="@font.call">
+          <tui-textfield iconStart="@tui.phone">
             <label tuiLabel>{{ 'settings.center.phone' | transloco }}</label>
             <input tuiInput formControlName="phone" dir="ltr" class="ltr" inputmode="tel" placeholder="02 2345 6789" />
           </tui-textfield>
           <tui-error formControlName="phone" />
         </div>
         <div class="field">
-          <tui-textfield iconStart="@font.chat">
+          <tui-textfield iconStart="@tui.message-circle">
             <label tuiLabel>{{ 'settings.center.whatsapp' | transloco }}</label>
             <input tuiInput formControlName="whatsapp" dir="ltr" class="ltr" inputmode="tel" placeholder="010 1234 5678" />
           </tui-textfield>

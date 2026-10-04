@@ -63,7 +63,7 @@ interface SlotRow extends ScheduleRow { form: SlotForm }
   template: `
     <div class="editor" *transloco="let t">
       <div class="head">
-        <span class="title"><tui-icon icon="@font.calendar_month" aria-hidden="true" />{{ t('groups.schedule.title') }}</span>
+        <span class="title"><tui-icon icon="@tui.calendar-days" aria-hidden="true" />{{ t('groups.schedule.title') }}</span>
         @if (summary()) { <span class="summary">{{ summary() }}</span> }
       </div>
       @for (row of rows(); track row.id; let i = $index) {
@@ -80,19 +80,19 @@ interface SlotRow extends ScheduleRow { form: SlotForm }
             <ecms-time-input formControlName="end" [label]="t('groups.schedule.to')" [showError]="false" [testId]="TID.schedule.end(i)" />
           </div>
           <span class="dur num" [class.none]="!duration(slots()[i])">{{ duration(slots()[i]) || '—' }}</span>
-          <button tuiIconButton appearance="secondary-destructive" size="s" type="button" iconStart="@font.delete" class="remove"
+          <button tuiIconButton appearance="secondary-destructive" size="s" type="button" iconStart="@tui.trash-2" class="remove"
                   (click)="remove(i)" [disabled]="disabled()" [attr.data-testid]="TID.schedule.remove(i)">{{ t('groups.schedule.remove') }}</button>
         </div>
       } @empty {
         <div class="empty">
-          <span class="empty-icon" aria-hidden="true"><tui-icon icon="@font.event_busy" /></span>
+          <span class="empty-icon" aria-hidden="true"><tui-icon icon="@tui.calendar-x" /></span>
           <span>{{ t('groups.schedule.empty') }}</span>
         </div>
       }
       @if (errorKey(); as k) {
-        <p class="error" role="alert"><tui-icon icon="@font.error" aria-hidden="true" />{{ t('groups.schedule.' + k) }}</p>
+        <p class="error" role="alert"><tui-icon icon="@tui.circle-alert" aria-hidden="true" />{{ t('groups.schedule.' + k) }}</p>
       }
-      <button tuiButton appearance="secondary" size="s" type="button" iconStart="@font.add" class="add" (click)="add()" [disabled]="disabled()"
+      <button tuiButton appearance="secondary" size="s" type="button" iconStart="@tui.plus" class="add" (click)="add()" [disabled]="disabled()"
               [attr.data-testid]="TID.schedule.add">
         {{ t('groups.schedule.add') }}
       </button>
@@ -106,7 +106,7 @@ interface SlotRow extends ScheduleRow { form: SlotForm }
     }
     .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ecms-space-1) var(--ecms-space-3); }
     .title { display: inline-flex; align-items: center; gap: var(--ecms-space-2); font-weight: 600;
-      tui-icon { font-size: 30px; color: var(--ecms-text-3); align-self: center; } }
+      tui-icon { font-size: 22px; color: var(--ecms-text-3); align-self: center; } }
     .summary { color: var(--ecms-text-2); font: var(--tui-typography-body-s); font-variant-numeric: tabular-nums; }
     .slot {
       display: grid; grid-template-columns: minmax(150px, 1.4fr) minmax(250px, 2fr) 72px auto; align-items: center;
@@ -119,9 +119,9 @@ interface SlotRow extends ScheduleRow { form: SlotForm }
     .dur.none { color: var(--ecms-text-3); }
     .empty { display: flex; align-items: center; gap: var(--ecms-space-3); color: var(--ecms-text-2); }
     .empty-icon { display: grid; place-items: center; inline-size: 36px; block-size: 36px; border-radius: var(--ecms-radius-m);
-      background: var(--ecms-ink-soft); color: var(--ecms-text-3); flex: none; tui-icon { font-size: 30px; } }
+      background: var(--ecms-ink-soft); color: var(--ecms-text-3); flex: none; tui-icon { font-size: 20px; } }
     .error { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--ecms-bad); font: var(--tui-typography-body-s);
-      tui-icon { font-size: 27px; } }
+      tui-icon { font-size: 20px; } }
     .add { align-self: flex-start; }
     /* the 4-column row needs ~680px: switch to the stacked layout below that (not only on phones) */
     @media (max-width: 679.98px) {

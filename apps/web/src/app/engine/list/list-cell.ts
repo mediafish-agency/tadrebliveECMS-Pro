@@ -45,13 +45,13 @@ const isM2O = (v: unknown): v is M2O => typeof v === 'object' && v !== null && '
           <span class="phone">
             <bdi dir="ltr">{{ $any(v) | phone }}</bdi>
             <a class="wa" [href]="'https://wa.me/' + wa()" target="_blank" rel="noopener" [attr.aria-label]="'engine.list.whatsapp' | transloco"
-              (click.stop)="0"><tui-icon icon="@font.chat" /></a>
+              (click.stop)="0"><tui-icon icon="@tui.message-circle" /></a>
           </span>
         }
         @case ('selection') { <ecms-status-badge [value]="$any(v)" [options]="def().options ?? []" /> }
         @case ('many2one') { <bdi class="trunc">{{ m2o() }}</bdi> }
         @case ('bool') {
-          <tui-icon class="bool" [class.on]="!!v" [class.off]="!v" [icon]="v ? '@font.check_circle' : '@font.remove'"
+          <tui-icon class="bool" [class.on]="!!v" [class.off]="!v" [icon]="v ? '@tui.circle-check' : '@tui.minus'"
             role="img" [attr.aria-label]="(v ? 'common.yes' : 'common.no') | transloco" />
         }
         @case ('date') { <bdi class="num">{{ $any(v) | appDate }}</bdi> }

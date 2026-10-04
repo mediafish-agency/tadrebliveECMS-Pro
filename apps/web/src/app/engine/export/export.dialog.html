@@ -8,14 +8,14 @@
         <span class="choice-text">
           <span class="choice-title">{{ t('import.export.scopeSelected', { n: (selectedCount | num) }) }}</span>
         </span>
-        <tui-icon icon="@font.checklist" class="choice-icon" aria-hidden="true" />
+        <tui-icon icon="@tui.list-checks" class="choice-icon" aria-hidden="true" />
       </label>
       <label tuiLabel class="choice" [class.on]="scope() === 'all'">
         <input tuiRadio type="radio" name="export-scope" value="all" [ngModel]="scope()" (ngModelChange)="scope.set($event)" />
         <span class="choice-text">
           <span class="choice-title">{{ t('import.export.scopeAll', { n: (opts.total | num) }) }}</span>
         </span>
-        <tui-icon icon="@font.select_all" class="choice-icon" aria-hidden="true" />
+        <tui-icon icon="@tui.square-dashed" class="choice-icon" aria-hidden="true" />
       </label>
     </div>
   </section>
@@ -24,7 +24,7 @@
   <section class="block">
     <div class="fields-head">
       <h3 class="block-title">{{ t('import.export.fields') }}</h3>
-      <button tuiButton appearance="flat" size="xs" type="button" iconStart="@font.restart_alt" (click)="reset()">{{ t('import.export.reset') }}</button>
+      <button tuiButton appearance="flat" size="xs" type="button" iconStart="@tui.rotate-ccw" (click)="reset()">{{ t('import.export.reset') }}</button>
     </div>
     <div class="lists" cdkDropListGroup>
       <div class="list-box">
@@ -36,11 +36,11 @@
           @for (f of available(); track f.key) {
             <li class="item" cdkDrag [cdkDragData]="f">
               <span class="label">{{ f.label | l }}</span>
-              <button tuiIconButton appearance="flat" size="xs" type="button" class="act fwd" iconStart="@font.arrow_forward" (click)="add(f.key)">{{ f.label | l }}</button>
+              <button tuiIconButton appearance="flat" size="xs" type="button" class="act fwd" iconStart="@tui.arrow-right" (click)="add(f.key)">{{ f.label | l }}</button>
               <div *cdkDragPlaceholder class="item placeholder"></div>
             </li>
           } @empty {
-            <li class="empty"><tui-icon icon="@font.done_all" aria-hidden="true" /></li>
+            <li class="empty"><tui-icon icon="@tui.check-check" aria-hidden="true" /></li>
           }
         </ul>
       </div>
@@ -55,15 +55,15 @@
             <li class="item" cdkDrag [cdkDragData]="f">
               <span class="handle" cdkDragHandle tabindex="0" role="button" [attr.aria-label]="f.label | l"
                     (keydown.arrowUp.prevent)="move(f.key, -1)" (keydown.arrowDown.prevent)="move(f.key, 1)">
-                <tui-icon icon="@font.drag_indicator" />
+                <tui-icon icon="@tui.grip-vertical" />
               </span>
               <span class="idx num">{{ i + 1 }}</span>
               <span class="label">{{ f.label | l }}</span>
-              <button tuiIconButton appearance="flat" size="xs" type="button" class="act" iconStart="@font.close" (click)="remove(f.key)">{{ f.label | l }}</button>
+              <button tuiIconButton appearance="flat" size="xs" type="button" class="act" iconStart="@tui.x" (click)="remove(f.key)">{{ f.label | l }}</button>
               <div *cdkDragPlaceholder class="item placeholder"></div>
             </li>
           } @empty {
-            <li class="empty warn"><tui-icon icon="@font.info" aria-hidden="true" />{{ t('import.export.noFields') }}</li>
+            <li class="empty warn"><tui-icon icon="@tui.info" aria-hidden="true" />{{ t('import.export.noFields') }}</li>
           }
         </ol>
       </div>
@@ -88,8 +88,8 @@
     <div>
       <h3 class="block-title">{{ t('import.export.format') }}</h3>
       <tui-segmented size="s" class="formats" [activeItemIndex]="formatIndex()" (activeItemIndexChange)="setFormat($event)">
-        <button type="button"><tui-icon icon="@font.table_view" class="seg-icon" />Excel (.xlsx)</button>
-        <button type="button"><tui-icon icon="@font.csv" class="seg-icon" />CSV</button>
+        <button type="button"><tui-icon icon="@tui.table" class="seg-icon" />Excel (.xlsx)</button>
+        <button type="button"><tui-icon icon="@tui.file-spreadsheet" class="seg-icon" />CSV</button>
       </tui-segmented>
       <p class="hint">{{ t('import.export.cap') }}</p>
     </div>
@@ -97,7 +97,7 @@
 
   <footer class="actions">
     <button tuiButton appearance="secondary" type="button" (click)="ctx.dismiss()">{{ t('common.cancel') }}</button>
-    <button tuiButton appearance="accent" type="button" iconStart="@font.download" [loading]="busy()" (click)="submit()"
+    <button tuiButton appearance="accent" type="button" iconStart="@tui.download" [loading]="busy()" (click)="submit()"
             [disabled]="!chosen().length || !count()" [attr.data-testid]="TID.export.submit">
       <span>{{ t('import.export.submit') }} <bdi class="num">({{ count() | num }})</bdi></span>
     </button>

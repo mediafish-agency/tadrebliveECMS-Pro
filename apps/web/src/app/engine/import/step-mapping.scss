@@ -11,7 +11,7 @@
 .file-icon {
   display: grid; place-items: center; inline-size: 40px; block-size: 40px; border-radius: var(--ecms-radius-s); flex: none;
   background: var(--ecms-surface); color: var(--ecms-text-2);
-  tui-icon { font-size: 33px; }
+  tui-icon { font-size: 24px; }
 }
 .file-info { display: flex; flex-direction: column; min-inline-size: 0; }
 .file-info strong { overflow-wrap: anywhere; }
@@ -53,7 +53,7 @@
   max-inline-size: 160px; min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; font: var(--tui-typography-ui-s);
   padding: 1px 8px; border-radius: 6px; background: var(--ecms-surface-3); color: var(--ecms-text-2);
 }
-.arrow { color: var(--ecms-text-3); font-size: 30px; justify-self: center; transform: scaleX(var(--tui-inline, 1)); }
+.arrow { color: var(--ecms-text-3); font-size: 22px; justify-self: center; transform: scaleX(var(--tui-inline, 1)); }
 .dst { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2); min-inline-size: 0; }
 .field-pick { flex: 1 1 200px; min-inline-size: 0; }
 .lookup { flex: 0 1 170px; min-inline-size: 140px; }

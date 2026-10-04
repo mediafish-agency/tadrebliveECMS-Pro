@@ -6,19 +6,19 @@
       </nav>
       <span class="spacer"></span>
       @if (canImport() || canExport()) {
-        <button tuiIconButton type="button" appearance="flat" iconStart="@font.more_vert" [tuiHint]="actionsOpen() ? null : t('engine.cp.actions')"
+        <button tuiIconButton type="button" appearance="flat" iconStart="@tui.ellipsis-vertical" [tuiHint]="actionsOpen() ? null : t('engine.cp.actions')"
           [tuiDropdown]="actions" [(tuiDropdownOpen)]="actionsOpen" tuiDropdownAlign="end" [attr.data-testid]="tid.cp.actions">
           {{ t('engine.cp.actions') }}
         </button>
         <ng-template #actions>
           <tui-data-list size="m">
             @if (canImport()) {
-              <button tuiOption type="button" iconStart="@font.upload_file" [attr.data-testid]="tid.cp.import" (click)="openImport()">
+              <button tuiOption type="button" iconStart="@tui.file-up" [attr.data-testid]="tid.cp.import" (click)="openImport()">
                 {{ t('engine.cp.import') }}
               </button>
             }
             @if (canExport()) {
-              <button tuiOption type="button" iconStart="@font.download" [attr.data-testid]="tid.cp.export" (click)="openExport()">
+              <button tuiOption type="button" iconStart="@tui.download" [attr.data-testid]="tid.cp.export" (click)="openExport()">
                 {{ t('engine.cp.export') }}
               </button>
             }
@@ -26,7 +26,7 @@
         </ng-template>
       }
       @if (canCreate()) {
-        <button tuiButton type="button" appearance="accent" iconStart="@font.add" class="new" [attr.data-testid]="tid.cp.new" (click)="create.emit()">
+        <button tuiButton type="button" appearance="accent" iconStart="@tui.plus" class="new" [attr.data-testid]="tid.cp.new" (click)="create.emit()">
           {{ t('engine.cp.new') }}
         </button>
       }
@@ -37,7 +37,7 @@
     <div class="search" [class.open]="panelOpen() || sheetOpen()">
       <ecms-search-bar class="bar" />
       <span class="divider" aria-hidden="true"></span>
-      <button tuiIconButton type="button" size="s" class="toggle" iconStart="@font.tune"
+      <button tuiIconButton type="button" size="s" class="toggle" iconStart="@tui.sliders-horizontal"
         [appearance]="panelOpen() || sheetOpen() ? 'secondary' : 'flat'" [attr.aria-expanded]="panelOpen() || sheetOpen()"
         [tuiHint]="mobile() || panelOpen() ? null : t('engine.cp.toggle')" [attr.data-testid]="tid.cp.toggle"
         [tuiDropdown]="panel" [(tuiDropdownOpen)]="panelOpen" [tuiDropdownEnabled]="!mobile()" tuiDropdownAlign="end"
@@ -48,7 +48,7 @@
     </div>
     <div class="tools">
       @if (store.embedded() && canCreate()) {
-        <button tuiButton type="button" appearance="secondary" size="s" iconStart="@font.add" [attr.data-testid]="tid.cp.new" (click)="create.emit()">
+        <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.plus" [attr.data-testid]="tid.cp.new" (click)="create.emit()">
           {{ t('engine.cp.new') }}
         </button>
       }

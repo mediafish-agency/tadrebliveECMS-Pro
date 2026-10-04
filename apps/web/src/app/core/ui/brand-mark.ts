@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 import { AppContext } from '../context/app-context';
 import { I18nService } from '../i18n/i18n.service';
 
-/** Center logo, or a charcoal tile with the center's initial (platform / no center: the app mark). */
+/** Center logo, or a charcoal tile with the center's initial (platform / no center: the red chevron app mark). */
 @Component({
   selector: 'ecms-brand-mark',
   template: `
@@ -18,7 +18,7 @@ import { I18nService } from '../i18n/i18n.service';
   styles: `
     :host { display: inline-flex; flex: none; }
     img { object-fit: contain; border-radius: 10px; background: var(--ecms-surface-2); }
-    img.mark { background: none; border-radius: 22%; }
+    img.mark { background: none; border-radius: 0; } /* the red chevron, no tile */
     .tile {
       display: grid; place-items: center; border-radius: 10px; font-weight: 600; line-height: 1;
       background: var(--ecms-ink); color: var(--ecms-on-ink);

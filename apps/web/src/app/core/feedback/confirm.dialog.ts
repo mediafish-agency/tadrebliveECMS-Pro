@@ -10,7 +10,7 @@ export interface ConfirmOptions {
   cancelText?: string;
   /** red confirm button + warning icon */
   danger?: boolean;
-  /** Material Symbols name */
+  /** Lucide icon name without the `@tui.` prefix (e.g. 'trash-2') */
   icon?: string;
   /** user must type this exact text to enable the confirm button (e.g. a center slug) */
   typeToConfirm?: string;
@@ -23,16 +23,16 @@ export interface ConfirmOptions {
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .head { display: flex; align-items: center; gap: 12px; margin-block-end: 12px; }
-    .ico { inline-size: 40px; block-size: 40px; border-radius: 12px; display: grid; place-items: center; flex: none;
-      background: var(--ecms-ink-soft); color: var(--ecms-text); font-size: 22px; }
+    .ico { inline-size: 40px; block-size: 40px; border-radius: var(--ecms-radius-m); display: grid; place-items: center; flex: none;
+      background: var(--ecms-ink-soft); color: var(--ecms-text); font-size: 20px; }
     .ico.danger { background: var(--ecms-bad-bg); color: var(--ecms-bad); }
-    h2 { font: var(--tui-typography-heading-h6); margin: 0; }
+    h2 { font: var(--ecms-font-heading); font-size: 17px; margin: 0; }
     p { margin: 0 0 16px; color: var(--ecms-text-2); white-space: pre-line; overflow-wrap: anywhere; }
     .actions { display: flex; justify-content: flex-end; gap: 8px; margin-block-start: 20px; }
   `,
   template: `
     <div class="head">
-      <span class="ico" [class.danger]="o.danger"><tui-icon [icon]="'@font.' + (o.icon ?? (o.danger ? 'warning' : 'help'))" /></span>
+      <span class="ico" [class.danger]="o.danger"><tui-icon [icon]="'@tui.' + (o.icon ?? (o.danger ? 'triangle-alert' : 'circle-help'))" /></span>
       <h2>{{ o.title }}</h2>
     </div>
     @if (o.message) { <p>{{ o.message }}</p> }

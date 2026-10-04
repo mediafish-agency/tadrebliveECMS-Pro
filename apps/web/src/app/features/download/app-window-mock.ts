@@ -66,7 +66,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
     .body { display: grid; grid-template-columns: 22% 1fr; block-size: 240px; }
     .side { display: flex; flex-direction: column; gap: 9px; padding: 12px 10px; background: var(--ecms-sidebar-bg); }
-    .side img { border-radius: 6px; margin-block-end: 6px; }
+    .side img { margin-block-end: 6px; }
     .nav { position: relative; display: block; block-size: 9px; border-radius: 3px; background: rgb(255 255 255 / 14%); }
     .nav.on { background: rgb(255 255 255 / 30%); }
     .nav.on::before {
@@ -107,7 +107,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
       padding: 9px 12px; border: 1px solid var(--ecms-border); border-radius: 12px; background: var(--ecms-surface);
       box-shadow: var(--ecms-elevation-2); max-inline-size: 78%;
     }
-    .picker img { flex: none; border-radius: 6px; }
+    .picker img { flex: none; }
     .host { font-size: 12px; font-weight: 500; color: var(--ecms-text); min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
     .ok {
       flex: none; inline-size: 18px; block-size: 18px; border-radius: 50%; background: var(--ecms-ok-bg); position: relative;

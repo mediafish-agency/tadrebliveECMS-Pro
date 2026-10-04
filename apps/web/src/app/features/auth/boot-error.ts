@@ -5,11 +5,11 @@ import { TuiButton, TuiIcon } from '@taiga-ui/core';
 const KNOWN = ['tenant_not_found', 'tenant_suspended', 'tenant_unavailable', 'network', 'boot_failed'] as const;
 type Code = (typeof KNOWN)[number];
 const ICONS: Record<Code, string> = {
-  tenant_not_found: 'travel_explore',
-  tenant_suspended: 'pause_circle',
+  tenant_not_found: 'search-x',
+  tenant_suspended: 'circle-pause',
   tenant_unavailable: 'construction',
-  network: 'wifi_off',
-  boot_failed: 'error',
+  network: 'wifi-off',
+  boot_failed: 'circle-alert',
 };
 const TONE: Record<Code, 'info' | 'warn' | 'bad'> = {
   tenant_not_found: 'info',
@@ -25,13 +25,13 @@ const TONE: Record<Code, 'info' | 'warn' | 'bad'> = {
   imports: [TranslocoPipe, TuiButton, TuiIcon],
   template: `
     <section class="boot-error" role="alert" data-testid="boot-error" [attr.data-code]="key()">
-      <img class="mark" src="brand/mark.svg" alt="ECMS Pro" width="48" height="48" />
+      <img class="mark" src="brand/mark.svg" alt="ECMS Pro" width="40" height="40" />
       <div class="card">
-        <span class="icon" [class]="tone()"><tui-icon [icon]="'@font.' + icon()" /></span>
+        <span class="icon" [class]="tone()"><tui-icon [icon]="'@tui.' + icon()" /></span>
         <h1>{{ 'auth.boot.' + key() + '.title' | transloco }}</h1>
         <p>{{ 'auth.boot.' + key() + '.message' | transloco }}</p>
         @if (retryable()) {
-          <button tuiButton type="button" appearance="accent" iconStart="@font.refresh" (click)="reload()">
+          <button tuiButton type="button" appearance="accent" iconStart="@tui.refresh-cw" (click)="reload()">
             {{ 'common.reload' | transloco }}
           </button>
         }
@@ -41,16 +41,16 @@ const TONE: Record<Code, 'info' | 'warn' | 'bad'> = {
   styles: `
     :host { display: block; inline-size: 100%; max-inline-size: 480px; }
     .boot-error { display: flex; flex-direction: column; align-items: center; gap: var(--ecms-space-5); }
-    .mark { inline-size: 48px; block-size: 48px; border-radius: 12px; }
+    .mark { inline-size: 40px; block-size: 40px; }
     .card {
       display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--ecms-space-3);
       inline-size: 100%; padding: var(--ecms-space-6) var(--ecms-space-5);
-      background: var(--ecms-surface); border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-l);
+      background: var(--ecms-surface); border-radius: var(--ecms-radius-xl);
       box-shadow: var(--ecms-elevation-2);
     }
     .icon {
       display: grid; place-items: center; inline-size: 72px; block-size: 72px; border-radius: 20px; margin-block-end: var(--ecms-space-2);
-      tui-icon { font-size: 36px; }
+      tui-icon { font-size: 32px; }
     }
     .icon.info { background: var(--ecms-info-bg); color: var(--ecms-info); }
     .icon.warn { background: var(--ecms-warn-bg); color: var(--ecms-warn); }

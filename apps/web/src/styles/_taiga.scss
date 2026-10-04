@@ -1,56 +1,80 @@
-// Taiga UI 5 theme overrides — tadreb.live identity: charcoal #444444 + signal red #DC0022, Rubik.
+// Taiga UI 5 theme sheet — tadreb.live identity: charcoal + signal red, Rubik. The brand colours live once in
+// styles/_tokens.scss (--ecms-charcoal, --ecms-ink-strong, --ecms-red*) and Taiga's --tui-* palette is mapped from them.
 // accent-1 (charcoal) = default buttons / checked controls / focus ring  → "focused" never looks "invalid".
 // accent-2 (red)      = the ONE primary CTA per screen (appearance="accent"), links, signals.
 @mixin apply() {
   :root {
     --tui-typography-family-text: 'Rubik Variable', 'Rubik', system-ui, sans-serif;
     --tui-typography-family-display: 'Rubik Variable', 'Rubik', system-ui, sans-serif;
-    --tui-theme-color: #2b2b2b; // navigation header/aside
+    // Headings: Rubik reads best at 600 (Taiga's default is bold), and Arabic needs ~1.3 lines for its dots and marks.
+    --tui-typography-heading-h1: 600 calc(var(--tui-font-offset) + 2.5rem) / 1.2 var(--tui-typography-family-display);
+    --tui-typography-heading-h2: 600 calc(var(--tui-font-offset) + 2rem) / 1.25 var(--tui-typography-family-display);
+    --tui-typography-heading-h3: 600 calc(var(--tui-font-offset) + 1.75rem) / 1.3 var(--tui-typography-family-display);
+    --tui-typography-heading-h4: 600 calc(var(--tui-font-offset) + 1.5rem) / 1.33 var(--tui-typography-family-display);
+    --tui-typography-heading-h5: 600 calc(var(--tui-font-offset) + 1.25rem) / 1.4 var(--tui-typography-family-display);
+    --tui-typography-heading-h6: 600 calc(var(--tui-font-offset) + 1.0625rem) / 1.45 var(--tui-typography-family-display);
+    --tui-theme-color: var(--ecms-ink-strong); // navigation header/aside
+    // controls are small, containers round (cards/dialogs 16px = --ecms-radius-l)
     --tui-radius-xs: 0.375rem;
     --tui-radius-s: 0.5rem;
     --tui-radius-m: 0.625rem;
-    --tui-radius-l: 0.875rem;
+    --tui-radius-l: 1rem;
+    --tui-radius-xl: 1.25rem;
+    // Lucide icons are strokes (non-scaling): 1.75px keeps 16–24px glyphs crisp next to Rubik's 400–500 weights
+    --tui-stroke-width: 0.109375rem;
+  }
+
+  // Taiga's shadows follow the app's softer elevation scale (floating cards, dropdowns, hints, dialogs). Declared on
+  // every theme root so they re-resolve inside tuiTheme="dark" islands.
+  :root,
+  [tuiTheme] {
+    --tui-shadow-small: var(--ecms-elevation-1);
+    --tui-shadow-small-hover: var(--ecms-elevation-2);
+    --tui-shadow-medium: var(--ecms-elevation-2);
+    --tui-shadow-medium-hover: var(--ecms-elevation-3);
+    --tui-shadow-popup: var(--ecms-elevation-3);
   }
 
   @media screen {
     :root,
     [tuiTheme='light'] {
       --tui-background-base: #ffffff;
-      --tui-background-base-alt: #f7f6f3;
+      --tui-background-base-alt: #f5f4f1;
       --tui-background-neutral-1: rgba(68, 68, 68, 0.06);
       --tui-background-neutral-1-hover: rgba(68, 68, 68, 0.1);
       --tui-background-neutral-1-pressed: rgba(68, 68, 68, 0.14);
-      --tui-background-accent-1: #444444;
+      --tui-background-accent-1: var(--ecms-charcoal);
       --tui-background-accent-1-hover: #555555;
       --tui-background-accent-1-pressed: #2e2e2e;
       --tui-text-primary-on-accent-1: #ffffff;
-      --tui-background-accent-2: #dc0022;
-      --tui-background-accent-2-hover: #c4001f;
-      --tui-background-accent-2-pressed: #a3001a;
+      --tui-background-accent-2: var(--ecms-red);
+      --tui-background-accent-2-hover: var(--ecms-red-hover);
+      --tui-background-accent-2-pressed: var(--ecms-red-pressed);
       --tui-text-primary-on-accent-2: #ffffff;
-      --tui-background-accent-opposite: #2b2b2b;
-      --tui-text-primary: #2b2b2b;
+      --tui-background-accent-opposite: var(--ecms-ink-strong);
+      --tui-text-primary: var(--ecms-ink-strong);
       --tui-text-secondary: rgba(43, 43, 43, 0.7);
       --tui-text-tertiary: rgba(43, 43, 43, 0.5);
-      --tui-text-action: #c4001f;
-      --tui-text-action-hover: #dc0022;
+      --tui-text-action: var(--ecms-red-hover);
+      --tui-text-action-hover: var(--ecms-red);
       --tui-border-normal: rgba(68, 68, 68, 0.14);
       --tui-border-hover: rgba(68, 68, 68, 0.26);
-      --tui-border-focus: rgba(68, 68, 68, 0.64);
+      --tui-border-focus: rgba(43, 43, 43, 0.72);
       --tui-service-selection-background: rgba(220, 0, 34, 0.14);
     }
 
+    // dark layers go lighter as they rise: canvas #171717 → card #1f1f1f → menus/dialogs #2a2a2a
     [tuiTheme='dark'] {
-      --tui-background-base: #1e1e1e;
-      --tui-background-base-alt: #262626;
-      --tui-background-elevation-1: #262626;
-      --tui-background-elevation-2: #2c2c2c;
-      --tui-background-elevation-3: #333333;
+      --tui-background-base: #1f1f1f;
+      --tui-background-base-alt: #171717;
+      --tui-background-elevation-1: #242424;
+      --tui-background-elevation-2: #262626;
+      --tui-background-elevation-3: #2a2a2a;
       --tui-background-accent-1: #ececec;
       --tui-background-accent-1-hover: #ffffff;
       --tui-background-accent-1-pressed: #d0d0d0;
       --tui-text-primary-on-accent-1: #1e1e1e;
-      --tui-background-accent-2: #dc0022;
+      --tui-background-accent-2: var(--ecms-red);
       --tui-background-accent-2-hover: #f0294a;
       --tui-background-accent-2-pressed: #b5001c;
       --tui-text-primary-on-accent-2: #ffffff;
@@ -135,6 +159,12 @@
     }
   }
 
+  // Dialogs: a 20px sheet with 24px padding (Taiga draws 24/28) on the overlay layer.
+  tui-root tui-dialog[data-appearance~='taiga'][data-size] {
+    border-radius: var(--ecms-radius-xl);
+    padding: var(--ecms-space-5);
+    box-shadow: var(--ecms-elevation-3);
+  }
   // Dialogs: use the phone's width (Taiga keeps a 2.5rem margin on every side by default).
   @media (max-width: 599.98px) {
     tui-root tui-dialog[data-appearance~='taiga'][data-size] {
@@ -143,6 +173,38 @@
       padding: 1.25rem;
       border-radius: var(--ecms-radius-l);
     }
+  }
+
+  // Inputs: flat (Taiga adds a small drop shadow), a hairline that darkens on hover; Taiga's 2px charcoal focus ring
+  // and the red invalid outline stay as they are. Doubled attribute: Taiga's appearance styles load after ours.
+  [tuiAppearance][data-appearance='textfield'][data-appearance='textfield'] {
+    box-shadow: none;
+
+    @media (hover: hover) {
+      &:hover:not([data-focus='true'], :focus-within, [data-mode~='invalid'], [data-mode~='readonly']) {
+        outline-color: var(--tui-border-hover);
+      }
+    }
+  }
+
+  // Lucide glyphs fill more of their box than the old icon font did: a bare <tui-icon> defaults to 20px (Taiga: 24px)
+  // so inline icons sit with 14px text. Component styles that size an icon still win (higher specificity).
+  html tui-icon {
+    font-size: 1.25rem;
+  }
+
+  // TuiCell titles: Taiga's ui-s/ui-xs lines (16/15px) are tight for Arabic marks above and dots below; 1.4 lines.
+  // Doubled attribute: the cell size rule ([tuiCell][data-size='m'] [tuiTitle]) is injected after ours at runtime.
+  [tuiCell][data-size][data-size] :is([tuiTitle], [tuiSubtitle]) {
+    line-height: 1.4;
+  }
+
+  // Keyboard focus: Taiga draws a 2px ring *inside* buttons, which nearly disappears on the red CTA. Interactive
+  // surfaces get the same outside charcoal ring as every other control (--ecms-focus; never the red of "invalid").
+  // Doubled attribute: Taiga injects its styles after ours at runtime with the same specificity.
+  :is([tuiButton], [tuiIconButton], [tuiChip], [tuiCell], [tuiCardLarge], [tuiLink])[tuiAppearance][tuiAppearance]:focus-visible {
+    outline: 2px solid var(--ecms-focus);
+    outline-offset: 2px;
   }
 
   // LTR values (phones, codes, emails) in an RTL page: Taiga pads the input with logical properties, which resolve

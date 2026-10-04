@@ -106,7 +106,7 @@
     }
     @default {
       @if (c) {
-        <tui-textfield [iconStart]="widget() === 'email' ? '@font.alternate_email' : ''">
+        <tui-textfield [iconStart]="widget() === 'email' ? '@tui.at-sign' : ''">
           <label tuiLabel>{{ caption() }}@if (required()) {<span class="req" aria-hidden="true">*</span>}</label>
           <input tuiInput [formControl]="c" [required]="required()" [attr.maxlength]="f.maxLen ?? null"
             [type]="widget() === 'email' ? 'email' : widget() === 'password' ? 'password' : 'text'"

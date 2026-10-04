@@ -44,7 +44,7 @@ const OPEN_GROUPS: Domain = ['state', '!=', 'closed'];
       @if (seats(); as s) {
         <div class="seats" [class.full]="s.full">
           <div class="seats-row">
-            <tui-icon [icon]="s.full ? '@font.event_busy' : '@font.event_seat'" aria-hidden="true" />
+            <tui-icon [icon]="s.full ? '@tui.calendar-x' : '@tui.armchair'" aria-hidden="true" />
             <span>{{ s.full ? t('students.enroll.full', { capacity: s.capacity }) : t('students.enroll.seats', { enrolled: s.enrolled, capacity: s.capacity, free: s.free }) }}</span>
           </div>
           @if (s.capacity > 0) { <progress tuiProgressBar size="xs" [max]="s.capacity" [value]="s.enrolled" class="meter"></progress> }
@@ -57,14 +57,14 @@ const OPEN_GROUPS: Domain = ['state', '!=', 'closed'];
         }
       }
       @if (errors().length) {
-        <div tuiNotification appearance="negative" size="m" icon="@font.error" role="alert">
+        <div tuiNotification appearance="negative" size="m" icon="@tui.circle-alert" role="alert">
           <ul class="errors">@for (m of errors(); track $index) { <li>{{ m | l }}</li> }</ul>
         </div>
       }
 
       <footer class="actions">
         <button tuiButton appearance="secondary" type="button" (click)="ctx.dismiss()" [disabled]="busy()">{{ t('common.cancel') }}</button>
-        <button tuiButton appearance="accent" type="button" iconStart="@font.group_add" [loading]="busy()" (click)="submit()" [disabled]="!canSubmit()">
+        <button tuiButton appearance="accent" type="button" iconStart="@tui.user-plus" [loading]="busy()" (click)="submit()" [disabled]="!canSubmit()">
           {{ t('students.enroll.submit') }}
         </button>
       </footer>
@@ -78,7 +78,7 @@ const OPEN_GROUPS: Domain = ['state', '!=', 'closed'];
     .seats { display: flex; flex-direction: column; gap: var(--ecms-space-2); padding: var(--ecms-space-3); border-radius: var(--ecms-radius-m);
       background: var(--ecms-ok-bg); color: var(--ecms-ok); font-weight: 500; }
     .seats.full { background: var(--ecms-bad-bg); color: var(--ecms-bad); }
-    .seats-row { display: flex; align-items: center; gap: var(--ecms-space-2); tui-icon { font-size: 30px; } }
+    .seats-row { display: flex; align-items: center; gap: var(--ecms-space-2); tui-icon { font-size: 22px; } }
     .meter { inline-size: 100%; color: currentColor; }
     .check { display: flex; align-items: center; gap: var(--ecms-space-2); }
     .errors { margin: 0; padding-inline-start: 18px; }

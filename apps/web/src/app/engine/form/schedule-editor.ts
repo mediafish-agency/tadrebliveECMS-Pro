@@ -43,7 +43,7 @@ interface SlotRow extends ScheduleRow { form: SlotForm }
   `,
   template: `
     <ng-container *transloco="let t">
-      @if (label()) { <div class="head"><tui-icon icon="@font.calendar_month" aria-hidden="true" />{{ label() }}</div> }
+      @if (label()) { <div class="head"><tui-icon icon="@tui.calendar-days" aria-hidden="true" />{{ label() }}</div> }
       <div class="rows">
         @for (row of rows(); track row.id; let i = $index) {
           <div class="row" [formGroup]="row.form">
@@ -58,7 +58,7 @@ interface SlotRow extends ScheduleRow { form: SlotForm }
               <ecms-time-input formControlName="start" [label]="t('engine.schedule.start')" [showError]="false" [testId]="TID.schedule.start(i)" />
               <ecms-time-input formControlName="end" [label]="t('engine.schedule.end')" [showError]="false" [testId]="TID.schedule.end(i)" />
             </div>
-            <button tuiIconButton type="button" appearance="flat" iconStart="@font.delete" [disabled]="disabled()"
+            <button tuiIconButton type="button" appearance="flat" iconStart="@tui.trash-2" [disabled]="disabled()"
               [attr.data-testid]="TID.schedule.remove(i)" (click)="remove(i)">{{ t('engine.schedule.remove') }}</button>
             @if (invalid(i); as why) { <span class="bad" role="alert">{{ t(why === 'time' ? 'engine.errors.time' : 'engine.schedule.invalid') }}</span> }
           </div>
@@ -67,7 +67,7 @@ interface SlotRow extends ScheduleRow { form: SlotForm }
         }
       </div>
       @if (!disabled()) {
-        <button tuiButton type="button" appearance="secondary" size="s" iconStart="@font.add" class="add" [attr.data-testid]="TID.schedule.add" (click)="add()">
+        <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.plus" class="add" [attr.data-testid]="TID.schedule.add" (click)="add()">
           {{ t('engine.schedule.add') }}
         </button>
       }

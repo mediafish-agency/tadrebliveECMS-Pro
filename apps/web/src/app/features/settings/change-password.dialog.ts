@@ -24,24 +24,24 @@ const sameAsNext = (c: AbstractControl): ValidationErrors | null => {
   template: `
     <form class="dialog-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
       <div class="field">
-        <tui-textfield iconStart="@font.lock">
+        <tui-textfield iconStart="@tui.lock">
           <label tuiLabel>{{ 'settings.me.pwd.current' | transloco }}</label>
           <input tuiInput formControlName="current" [type]="show() ? 'text' : 'password'" dir="ltr" class="ltr" autocomplete="current-password" data-testid="pwd-current" />
         </tui-textfield>
         <tui-error formControlName="current" />
       </div>
       <div class="field">
-        <tui-textfield iconStart="@font.key">
+        <tui-textfield iconStart="@tui.key-round">
           <label tuiLabel>{{ 'settings.me.pwd.next' | transloco }}</label>
           <input tuiInput formControlName="next" [type]="show() ? 'text' : 'password'" dir="ltr" class="ltr" autocomplete="new-password" data-testid="pwd-next" />
-          <button tuiIconButton type="button" appearance="icon" size="xs" [iconStart]="show() ? '@font.visibility_off' : '@font.visibility'"
+          <button tuiIconButton type="button" appearance="icon" size="xs" [iconStart]="show() ? '@tui.eye-off' : '@tui.eye'"
                   (click)="show.set(!show())" [attr.aria-pressed]="show()">{{ (show() ? 'auth.hidePassword' : 'auth.showPassword') | transloco }}</button>
         </tui-textfield>
         @if (nextError(); as key) { <tui-error [error]="key | transloco" /> }
         @else { <small class="field-hint">{{ 'settings.me.pwd.hint' | transloco }}</small> }
       </div>
       <div class="field">
-        <tui-textfield iconStart="@font.key">
+        <tui-textfield iconStart="@tui.key-round">
           <label tuiLabel>{{ 'settings.me.pwd.confirm' | transloco }}</label>
           <input tuiInput formControlName="confirm" [type]="show() ? 'text' : 'password'" dir="ltr" class="ltr" autocomplete="new-password" data-testid="pwd-confirm" />
         </tui-textfield>

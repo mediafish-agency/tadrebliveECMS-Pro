@@ -24,28 +24,28 @@ const NO_COLUMN = ALL - 1;
       @if (store.validation(); as v) {
         <div class="kpis stagger">
           <div class="kpi ok">
-            <span class="kpi-icon" aria-hidden="true"><tui-icon icon="@font.check_circle" /></span>
+            <span class="kpi-icon" aria-hidden="true"><tui-icon icon="@tui.circle-check" /></span>
             <span class="kpi-label">{{ t('import.review.valid') }}</span>
             <strong class="kpi-value num" [attr.data-testid]="TID.import.validCount">{{ v.valid | num }}</strong>
           </div>
           <div class="kpi" [class.signal]="v.invalid > 0">
-            <span class="kpi-icon" aria-hidden="true"><tui-icon [icon]="v.invalid ? '@font.error' : '@font.task_alt'" /></span>
+            <span class="kpi-icon" aria-hidden="true"><tui-icon [icon]="v.invalid ? '@tui.circle-alert' : '@tui.circle-check-big'" /></span>
             <span class="kpi-label">{{ t('import.review.invalid') }}</span>
             <strong class="kpi-value num" [attr.data-testid]="TID.import.invalidCount">{{ v.invalid | num }}</strong>
           </div>
           <div class="kpi">
-            <span class="kpi-icon" aria-hidden="true"><tui-icon icon="@font.add_circle" /></span>
+            <span class="kpi-icon" aria-hidden="true"><tui-icon icon="@tui.circle-plus" /></span>
             <span class="kpi-label">{{ t('import.review.toCreate') }}</span>
             <strong class="kpi-value num">{{ v.toCreate | num }}</strong>
           </div>
           <div class="kpi">
-            <span class="kpi-icon" aria-hidden="true"><tui-icon icon="@font.sync" /></span>
+            <span class="kpi-icon" aria-hidden="true"><tui-icon icon="@tui.refresh-ccw" /></span>
             <span class="kpi-label">{{ t('import.review.toUpdate') }}</span>
             <strong class="kpi-value num">{{ v.toUpdate | num }}</strong>
           </div>
         </div>
 
-        <div tuiNotification size="m" [appearance]="v.invalid ? 'warning' : 'positive'" [icon]="v.invalid ? '@font.warning' : '@font.check_circle'">
+        <div tuiNotification size="m" [appearance]="v.invalid ? 'warning' : 'positive'" [icon]="v.invalid ? '@tui.triangle-alert' : '@tui.circle-check'">
           {{ t('import.review.summary', { valid: (v.valid | num), invalid: (v.invalid | num) }) }}
         </div>
 
@@ -55,7 +55,7 @@ const NO_COLUMN = ALL - 1;
               <h3>{{ t('import.review.errorsTitle') }}</h3>
               <span tuiChip size="xs" appearance="negative" class="num">{{ v.invalid | num }}</span>
               <span class="spacer"></span>
-              <button tuiButton appearance="secondary" size="s" type="button" iconStart="@font.download"
+              <button tuiButton appearance="secondary" size="s" type="button" iconStart="@tui.download"
                       [loading]="store.busy() === 'download'" (click)="store.downloadErrors()">
                 {{ t('import.review.downloadErrors') }}
               </button>
@@ -69,7 +69,7 @@ const NO_COLUMN = ALL - 1;
                   @for (c of errorColumns(); track c.key) { <button tuiOption type="button" [value]="c.key">{{ c.label }}</button> }
                 </tui-data-list>
               </tui-textfield>
-              <tui-textfield class="search" iconStart="@font.search">
+              <tui-textfield class="search" iconStart="@tui.search">
                 <label tuiLabel>{{ t('common.search') }}</label>
                 <input tuiInput [ngModel]="text()" (ngModelChange)="text.set($event ?? '')" autocomplete="off" />
               </tui-textfield>
@@ -88,7 +88,7 @@ const NO_COLUMN = ALL - 1;
                       <td class="num num-col">{{ e.row | num }}</td>
                       <td class="col-name">{{ columnLabel(e) }}</td>
                       <td class="value" dir="auto">{{ display(e.value) }}</td>
-                      <td class="msg"><tui-icon icon="@font.error" class="msg-icon" aria-hidden="true" />{{ e.message | l }}</td>
+                      <td class="msg"><tui-icon icon="@tui.circle-alert" class="msg-icon" aria-hidden="true" />{{ e.message | l }}</td>
                     </tr>
                   } @empty {
                     <tr><td colspan="4" class="empty">{{ t('import.review.noMatch') }}</td></tr>
@@ -110,18 +110,18 @@ const NO_COLUMN = ALL - 1;
         }
 
         <footer class="actions">
-          <button tuiButton appearance="flat" type="button" iconStart="@font.arrow_back" class="back" (click)="store.step.set(1)"
+          <button tuiButton appearance="flat" type="button" iconStart="@tui.arrow-left" class="back" (click)="store.step.set(1)"
                   [disabled]="store.busy() === 'commit'">
             {{ t('import.review.backToMapping') }}
           </button>
           <span class="spacer"></span>
           @if (v.invalid > 0) {
-            <button tuiButton appearance="accent" type="button" iconStart="@font.playlist_add_check" [loading]="store.busy() === 'commit'"
+            <button tuiButton appearance="accent" type="button" iconStart="@tui.list-todo" [loading]="store.busy() === 'commit'"
                     (click)="store.commit(true)" [disabled]="!v.valid || (!!store.busy() && store.busy() !== 'commit')" [attr.data-testid]="TID.import.commit">
               {{ t('import.review.commitValid', { n: (v.valid | num) }) }}
             </button>
           } @else {
-            <button tuiButton appearance="accent" type="button" iconStart="@font.file_download_done" [loading]="store.busy() === 'commit'"
+            <button tuiButton appearance="accent" type="button" iconStart="@tui.file-check" [loading]="store.busy() === 'commit'"
                     (click)="store.commit(false)" [disabled]="!v.valid || (!!store.busy() && store.busy() !== 'commit')" [attr.data-testid]="TID.import.commit">
               {{ t('import.review.commit', { n: (v.valid | num) }) }}
             </button>
@@ -148,7 +148,7 @@ const NO_COLUMN = ALL - 1;
     .kpi-icon {
       grid-area: icon; display: grid; place-items: center; inline-size: 40px; block-size: 40px; border-radius: var(--ecms-radius-m);
       background: var(--ecms-ink-soft); color: var(--ecms-text-2);
-      tui-icon { font-size: 33px; }
+      tui-icon { font-size: 24px; }
     }
     .kpi.ok .kpi-icon { background: var(--ecms-ok-bg); color: var(--ecms-ok); }
     .kpi.ok::after { background: var(--ecms-ok); }
@@ -183,7 +183,7 @@ const NO_COLUMN = ALL - 1;
     .col-name { font-weight: 500; white-space: nowrap; }
     .value { min-inline-size: 120px; max-inline-size: 240px; overflow-wrap: anywhere; color: var(--ecms-text-2); }
     .msg { color: var(--ecms-bad); min-inline-size: 200px; }
-    .msg-icon { font-size: 24px; margin-inline-end: 6px; vertical-align: -3px; }
+    .msg-icon { font-size: 18px; margin-inline-end: 6px; vertical-align: -3px; }
     .empty { text-align: center; color: var(--ecms-text-2); padding: var(--ecms-space-5); }
     .note { margin: 0; color: var(--ecms-text-2); font: var(--tui-typography-body-s); }
 
@@ -199,7 +199,7 @@ const NO_COLUMN = ALL - 1;
       .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .kpi { padding: var(--ecms-space-3); }
       .kpi-value { font-size: 24px; }
-      .kpi-icon { inline-size: 32px; block-size: 32px; tui-icon { font-size: 27px; } }
+      .kpi-icon { inline-size: 32px; block-size: 32px; tui-icon { font-size: 20px; } }
       .errors { padding: var(--ecms-space-3); }
       .col-filter, .search { flex: 1 1 100%; }
       .actions { flex-direction: column-reverse; align-items: stretch; .spacer { display: none; } }

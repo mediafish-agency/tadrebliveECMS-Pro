@@ -4,13 +4,13 @@
       <h2 class="dlg-title">{{ t('payments.collect.title') }}</h2>
       @if (student(); as s) { <p class="dlg-sub"><bdi class="trunc">{{ studentName(s) }}</bdi></p> }
     </div>
-    <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@font.close" class="dlg-x"
+    <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@tui.x" class="dlg-x"
             (click)="close()" [disabled]="pending()">{{ t('common.close') }}</button>
   </header>
 
   @if (result(); as r) {
     <section class="success" role="status">
-      <span class="success-ico" aria-hidden="true"><tui-icon icon="@font.check" /></span>
+      <span class="success-ico" aria-hidden="true"><tui-icon icon="@tui.check" /></span>
       <h3 class="success-title">{{ t('payments.collect.success') }}</h3>
       <p class="success-amount num">{{ paidAmount() | money }}</p>
       <p class="success-receipt">
@@ -31,15 +31,15 @@
     </section>
     <footer class="actions">
       <button tuiButton type="button" appearance="flat" (click)="close()">{{ t('common.close') }}</button>
-      <button tuiButton type="button" appearance="secondary" iconStart="@font.person_add" (click)="another()">{{ t('payments.collect.another') }}</button>
-      <button tuiButton type="button" appearance="accent" iconStart="@font.print" (click)="printReceipt()" [attr.data-testid]="TID.payment.receipt">
+      <button tuiButton type="button" appearance="secondary" iconStart="@tui.user-plus" (click)="another()">{{ t('payments.collect.another') }}</button>
+      <button tuiButton type="button" appearance="accent" iconStart="@tui.printer" (click)="printReceipt()" [attr.data-testid]="TID.payment.receipt">
         {{ t('payments.collect.print') }}
       </button>
     </footer>
   } @else {
     <form class="body" [formGroup]="form" (ngSubmit)="submit()" novalidate>
       @if (!canCollect()) {
-        <p class="notice bad" role="alert"><tui-icon icon="@font.block" />{{ t('payments.collect.noPerm') }}</p>
+        <p class="notice bad" role="alert"><tui-icon icon="@tui.ban" />{{ t('payments.collect.noPerm') }}</p>
       }
 
       <ecms-record-picker
@@ -123,7 +123,7 @@
         <section class="col-preview" aria-live="polite">
           <h3 class="sec-title">{{ t('payments.collect.allocation') }}</h3>
           @if (!student()) {
-            <p class="placeholder"><tui-icon icon="@font.person_search" />{{ t('payments.collect.pickStudent') }}</p>
+            <p class="placeholder"><tui-icon icon="@tui.user-search" />{{ t('payments.collect.pickStudent') }}</p>
           } @else if (loadingAccount()) {
             <div class="alloc-skel" aria-hidden="true">
               @for (i of [1, 2, 3]; track i) { <span [tuiSkeleton]="true">— — — — — — — —</span> }
@@ -146,9 +146,9 @@
                 }
               </ol>
             } @else if (!preview().openBefore) {
-              <p class="placeholder"><tui-icon icon="@font.savings" />{{ t('payments.collect.noOpen') }}</p>
+              <p class="placeholder"><tui-icon icon="@tui.piggy-bank" />{{ t('payments.collect.noOpen') }}</p>
             } @else {
-              <p class="placeholder"><tui-icon icon="@font.keyboard" />{{ t('payments.collect.typeAmount') }}</p>
+              <p class="placeholder"><tui-icon icon="@tui.keyboard" />{{ t('payments.collect.typeAmount') }}</p>
             }
 
             <div class="after">
@@ -161,7 +161,7 @@
               <div class="after-row total" [class.due]="remainingAfter() > 0" [class.clear]="remainingAfter() <= 0">
                 <span>{{ t('payments.collect.remainingAfter') }}</span>
                 <strong class="num">
-                  @if (remainingAfter() <= 0) { <tui-icon icon="@font.check_circle" /> }
+                  @if (remainingAfter() <= 0) { <tui-icon icon="@tui.circle-check" /> }
                   {{ remainingAfter() | money }}
                 </strong>
               </div>
@@ -172,7 +172,7 @@
 
       @if (mismatch(); as m) {
         <section class="mismatch" role="alert">
-          <tui-icon icon="@font.report" class="mismatch-ico" />
+          <tui-icon icon="@tui.octagon-alert" class="mismatch-ico" />
           <div class="mismatch-body">
             <strong>{{ t('payments.collect.mismatchTitle') }}</strong>
             <p>{{ t('payments.collect.mismatchBody') }}</p>
@@ -189,11 +189,11 @@
             </dl>
             <div class="mismatch-actions">
               @if (student(); as s) {
-                <a tuiButton appearance="secondary" size="s" iconStart="@font.open_in_new" [href]="'/m/student/' + s.id" target="_blank" rel="noopener">
+                <a tuiButton appearance="secondary" size="s" iconStart="@tui.external-link" [href]="'/m/student/' + s.id" target="_blank" rel="noopener">
                   {{ t('payments.collect.openAccount') }}
                 </a>
               }
-              <button tuiButton type="button" appearance="flat" size="s" iconStart="@font.add_card" (click)="recordAsNew()">
+              <button tuiButton type="button" appearance="flat" size="s" iconStart="@tui.credit-card" (click)="recordAsNew()">
                 {{ t('payments.collect.recordNew') }}
               </button>
             </div>
@@ -203,7 +203,7 @@
 
       <footer class="actions">
         <button tuiButton type="button" appearance="secondary" (click)="close()" [disabled]="pending()">{{ t('common.cancel') }}</button>
-        <button tuiButton type="submit" appearance="accent" class="submit" iconStart="@font.payments" [loading]="pending()"
+        <button tuiButton type="submit" appearance="accent" class="submit" iconStart="@tui.banknote" [loading]="pending()"
                 [disabled]="!canSubmit()" [attr.data-testid]="TID.payment.submit">
           {{ t('payments.collect.submit') }}
           @if (amountValid()) { <bdi class="num submit-amount">{{ amount() | money }}</bdi> }

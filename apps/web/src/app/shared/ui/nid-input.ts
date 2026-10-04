@@ -34,7 +34,7 @@ export const EG_NID_MASK: MaskitoOptions = { mask: /^\d{0,14}$/ };
     .ok tui-icon { font-size: 16px; }
   `,
   template: `
-    <tui-textfield iconStart="@font.badge" [invalid]="bridge.invalid()">
+    <tui-textfield iconStart="@tui.id-card" [invalid]="bridge.invalid()">
       @if (label()) { <label tuiLabel>{{ label() }}@if (required()) {<span class="req" aria-hidden="true">*</span>}</label> }
       <input tuiInput inputmode="numeric" dir="ltr" autocomplete="off" [maskito]="mask"
         [value]="display()" [disabled]="bridge.disabled()" [required]="required()" placeholder="2XXXXXXXXXXXXX"
@@ -44,7 +44,7 @@ export const EG_NID_MASK: MaskitoOptions = { mask: /^\d{0,14}$/ };
     @if (info(); as i) {
       @if (!bridge.showError()) {
         <small class="ok" role="status">
-          <tui-icon icon="@font.verified" aria-hidden="true" />
+          <tui-icon icon="@tui.badge-check" aria-hidden="true" />
           {{ 'engine.nid.born' | transloco }} <bdi>{{ i.birthdate | appDate }}</bdi> · {{ (i.gender === 'male' ? 'engine.nid.male' : 'engine.nid.female') | transloco }}
         </small>
       }

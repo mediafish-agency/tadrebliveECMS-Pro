@@ -24,12 +24,12 @@ import type { RowOpenEvent } from './list-table';
     :host { display: flex; flex-direction: column; gap: var(--ecms-space-2); padding-block-end: var(--ecms-space-4); }
     .card {
       position: relative; display: flex; align-items: center; gap: var(--ecms-space-3); inline-size: 100%;
-      padding-block: 12px; padding-inline: 16px 10px; border-radius: var(--ecms-radius-l); text-align: start;
-      background: var(--ecms-surface); border: 1px solid var(--ecms-border); color: inherit; font: inherit; cursor: pointer;
+      padding-block: 12px; padding-inline: 16px 10px; border: 0; border-radius: var(--ecms-radius-l); text-align: start;
+      background: var(--ecms-surface); box-shadow: var(--ecms-elevation-1); color: inherit; font: inherit; cursor: pointer;
       transition: background var(--ecms-dur) var(--ecms-ease), box-shadow var(--ecms-dur) var(--ecms-ease);
     }
     .card::before {
-      content: ''; position: absolute; inset-block: 14px; inset-inline-start: -1px; inline-size: 3px;
+      content: ''; position: absolute; inset-block: 14px; inset-inline-start: 0; inline-size: 3px;
       border-start-end-radius: 3px; border-end-end-radius: 3px; background: transparent; transition: background var(--ecms-dur);
     }
     .card:active, .card:focus-visible { background: var(--ecms-surface-2); outline: none; }
@@ -41,9 +41,9 @@ import type { RowOpenEvent } from './list-table';
     .line ecms-cell { flex: 1; }
     .side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; max-inline-size: 45%; }
     .money { font-weight: 600; color: var(--ecms-text); font-variant-numeric: tabular-nums; }
-    .chev { flex: none; font-size: 20px; color: var(--ecms-text-3); transform: scaleX(var(--tui-inline, 1)); }
+    .chev { flex: none; font-size: 18px; color: var(--ecms-text-3); transform: scaleX(var(--tui-inline, 1)); }
     .skel { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: var(--ecms-radius-l);
-      background: var(--ecms-surface); border: 1px solid var(--ecms-border); }
+      background: var(--ecms-surface); box-shadow: var(--ecms-elevation-1); }
     .skel span { display: block; block-size: 12px; border-radius: 6px; }
 
     /* grouped: header rows between the cards */
@@ -86,21 +86,21 @@ import type { RowOpenEvent } from './list-table';
                 [style.margin-inline-start.px]="r.depth * 16" [attr.data-testid]="r.depth === 0 ? tid.list.group($index) : null"
                 (click)="store.groups.toggle(r)">
                 @if (r.loading) { <tui-loader size="xs" class="gchev" /> }
-                @else { <tui-icon class="gchev" [class.down]="r.expanded" icon="@font.chevron_right" aria-hidden="true" /> }
+                @else { <tui-icon class="gchev" [class.down]="r.expanded" icon="@tui.chevron-right" aria-hidden="true" /> }
                 <bdi class="gname trunc">{{ groupLabel(r.row) || t('engine.list.none') }}</bdi>
                 <span class="count">{{ r.row.count | num }}</span>
                 @if (money(); as m) {
                   @let s = sum(r.row, m.key);
                   @if (s !== null) { <bdi class="agg">{{ s | money }}</bdi> }
                 }
-                @if (r.error) { <tui-icon class="err" icon="@font.error" role="img" [attr.aria-label]="t('engine.list.error')" /> }
+                @if (r.error) { <tui-icon class="err" icon="@tui.circle-alert" role="img" [attr.aria-label]="t('engine.list.error')" /> }
               </button>
             }
             @case ('record') {
               <ng-container *ngTemplateOutlet="card; context: { $implicit: r.record, ids: r.ids, index: r.index, testid: null }" />
             }
             @case ('more') {
-              <button tuiButton type="button" appearance="flat" size="s" class="more" iconStart="@font.expand_more" [loading]="r.loading" (click)="more(r)">
+              <button tuiButton type="button" appearance="flat" size="s" class="more" iconStart="@tui.chevron-down" [loading]="r.loading" (click)="more(r)">
                 {{ t('engine.list.loadMore', { loaded: r.loaded, total: r.total }) }}
               </button>
             }
@@ -128,7 +128,7 @@ import type { RowOpenEvent } from './list-table';
               @if (status(); as s) { <ecms-status-badge [value]="$any(rec[s.key])" [options]="s.def.options ?? []" /> }
             </span>
           }
-          <tui-icon class="chev" icon="@font.chevron_right" aria-hidden="true" />
+          <tui-icon class="chev" icon="@tui.chevron-right" aria-hidden="true" />
         </button>
       </ng-template>
     </ng-container>

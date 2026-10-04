@@ -22,12 +22,12 @@ import { SettingsSection } from './settings-section';
   selector: 'ecms-domain-section',
   imports: [TuiIcon, TranslocoPipe, CopyButton, DomainList, DomainVerificationSteps, SettingsSection],
   template: `
-    <ecms-settings-section icon="language" [title]="'settings.center.sections.domain' | transloco"
+    <ecms-settings-section icon="globe" [title]="'settings.center.sections.domain' | transloco"
                            [hint]="'settings.center.hints.domain' | transloco" [savable]="false">
       <div class="primary">
         <span class="field-label">{{ 'settings.center.domain.primary' | transloco }}</span>
         <div class="link-box">
-          <span class="link-ico" aria-hidden="true"><tui-icon icon="@font.link" /></span>
+          <span class="link-ico" aria-hidden="true"><tui-icon icon="@tui.link" /></span>
           <a class="host" [href]="primaryUrl()" target="_blank" rel="noopener" data-testid="center-primary-domain"><bdi dir="ltr">{{ primaryHost() }}</bdi></a>
           <ecms-copy-button [value]="primaryUrl()" />
         </div>
@@ -128,7 +128,7 @@ export class DomainSection {
   }
 
   async remove(d: TenantDomainInfo) {
-    const ok = await this.confirm.ask({ title: this.i18n.t('domains.deleteTitle'), message: `${d.domain}\n${this.i18n.t('domains.deleteConfirm')}`, danger: true, icon: 'link_off' });
+    const ok = await this.confirm.ask({ title: this.i18n.t('domains.deleteTitle'), message: `${d.domain}\n${this.i18n.t('domains.deleteConfirm')}`, danger: true, icon: 'unlink' });
     if (!ok) return;
     this.busyId.set(d.id);
     try {

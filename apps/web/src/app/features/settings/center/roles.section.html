@@ -1,7 +1,7 @@
-<ecms-settings-section icon="admin_panel_settings" [title]="'settings.center.sections.roles' | transloco"
+<ecms-settings-section icon="shield-user" [title]="'settings.center.sections.roles' | transloco"
                        [hint]="'settings.center.hints.roles' | transloco" [savable]="!readOnly()"
                        [dirty]="dirty()" [saving]="saving()" (save)="save()" (discard)="discard()">
-  <button sectionActions tuiButton type="button" appearance="secondary" iconStart="@font.add" (click)="create()" data-testid="role-add">
+  <button sectionActions tuiButton type="button" appearance="secondary" iconStart="@tui.plus" (click)="create()" data-testid="role-add">
     {{ 'settings.center.roles.add' | transloco }}
   </button>
 
@@ -12,7 +12,7 @@
     @for (r of roles(); track r.id) {
       <button tuiChip type="button" role="tab" class="role-tab" [appearance]="r.id === selectedId() ? 'primary' : 'neutral'"
               [attr.aria-selected]="r.id === selectedId()" (click)="select(r)" [attr.data-testid]="'role-' + r.key">
-        @if (isOwner(r)) { <tui-icon icon="@font.lock" /> }
+        @if (isOwner(r)) { <tui-icon icon="@tui.lock" /> }
         {{ i18n.l(roleLabel(r)) }}
         @if (r.isSystem) { <span class="sys">· {{ 'settings.center.roles.system' | transloco }}</span> }
       </button>
@@ -21,7 +21,7 @@
 
   @if (selected(); as role) {
     @if (readOnly()) {
-      <div class="notice muted"><tui-icon icon="@font.lock" /><span>{{ 'settings.center.roles.ownerReadOnly' | transloco }}</span></div>
+      <div class="notice muted"><tui-icon icon="@tui.lock" /><span>{{ 'settings.center.roles.ownerReadOnly' | transloco }}</span></div>
     } @else {
       <div class="table-wrap matrix-wrap">
         <table class="simple matrix" data-testid="perm-matrix">
@@ -77,6 +77,6 @@
       </div>
     }
   } @else if (!loading()) {
-    <div class="empty-hint"><tui-icon icon="@font.admin_panel_settings" /><span>{{ 'settings.center.roles.pick' | transloco }}</span></div>
+    <div class="empty-hint"><tui-icon icon="@tui.shield-user" /><span>{{ 'settings.center.roles.pick' | transloco }}</span></div>
   }
 </ecms-settings-section>

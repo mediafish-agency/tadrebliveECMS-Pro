@@ -15,7 +15,7 @@ import { ImportStore } from './import-store';
     @if (store.result(); as r) {
       <div class="wrap" *transloco="let t" [attr.data-testid]="TID.import.done">
         <span class="hero" [class.partial]="r.failed > 0" aria-hidden="true">
-          <tui-icon [icon]="r.failed ? '@font.rule' : '@font.task_alt'" />
+          <tui-icon [icon]="r.failed ? '@tui.list-check' : '@tui.circle-check-big'" />
         </span>
         <h2>{{ r.failed ? t('import.done.partial') : t('import.done.title') }}</h2>
         <p class="file">{{ store.upload()?.fileName }}</p>
@@ -29,11 +29,11 @@ import { ImportStore } from './import-store';
 
         <div class="actions">
           @if (r.failed > 0) {
-            <button tuiButton appearance="secondary" type="button" iconStart="@font.download" [loading]="store.busy() === 'download'"
+            <button tuiButton appearance="secondary" type="button" iconStart="@tui.download" [loading]="store.busy() === 'download'"
                     (click)="store.downloadErrors()">{{ t('import.review.downloadErrors') }}</button>
           }
-          <button tuiButton appearance="secondary" type="button" iconStart="@font.upload_file" (click)="store.reset()">{{ t('import.done.another') }}</button>
-          <a tuiButton appearance="accent" iconStart="@font.list" [routerLink]="['/m', store.model()]">{{ t('import.done.backToList') }}</a>
+          <button tuiButton appearance="secondary" type="button" iconStart="@tui.file-up" (click)="store.reset()">{{ t('import.done.another') }}</button>
+          <a tuiButton appearance="accent" iconStart="@tui.list" [routerLink]="['/m', store.model()]">{{ t('import.done.backToList') }}</a>
         </div>
       </div>
     }

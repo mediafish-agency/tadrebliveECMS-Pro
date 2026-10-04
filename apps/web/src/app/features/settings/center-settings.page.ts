@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { TuiButton, TuiIcon } from '@taiga-ui/core';
-import { TuiProgress } from '@taiga-ui/kit';
+import { TuiButton, TuiCell, TuiIcon, TuiTitle, tuiCellOptionsProvider } from '@taiga-ui/core';
+import { TuiAvatar, TuiProgress } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AppContext } from '../../core/context/app-context';
 import { AuthService } from '../../core/auth/auth.service';
@@ -25,42 +25,42 @@ interface SectionDef {
 }
 
 const SECTIONS: readonly SectionDef[] = [
-  { key: 'identity', icon: 'badge', perm: 'settings:center' },
-  { key: 'contact', icon: 'call', perm: 'settings:center' },
-  { key: 'whatsapp', icon: 'chat', perm: 'settings:center' },
-  { key: 'finance', icon: 'account_balance_wallet', perm: 'settings:center' },
-  { key: 'academic', icon: 'calendar_month', perm: 'settings:center' },
-  { key: 'domain', icon: 'language', perm: 'settings:center' },
-  { key: 'users', icon: 'group', perm: 'users:manage' },
-  { key: 'roles', icon: 'admin_panel_settings', perm: 'users:manage' },
+  { key: 'identity', icon: 'id-card', perm: 'settings:center' },
+  { key: 'contact', icon: 'phone', perm: 'settings:center' },
+  { key: 'whatsapp', icon: 'message-circle', perm: 'settings:center' },
+  { key: 'finance', icon: 'wallet', perm: 'settings:center' },
+  { key: 'academic', icon: 'calendar-days', perm: 'settings:center' },
+  { key: 'domain', icon: 'globe', perm: 'settings:center' },
+  { key: 'users', icon: 'users-round', perm: 'users:manage' },
+  { key: 'roles', icon: 'shield-user', perm: 'users:manage' },
 ];
 
-/** OWNER: F1. /settings/center/:section — vertical tabs, one card per section. */
+/** OWNER: F1. /settings/center/:section — vertical tabs (TuiCell rows), one card per section. */
 @Component({
   selector: 'ecms-center-settings',
   imports: [
-    RouterLink, TranslocoPipe, TuiButton, TuiIcon, TuiProgress, PageHeader,
+    RouterLink, TranslocoPipe, TuiAvatar, TuiButton, TuiCell, TuiIcon, TuiProgress, TuiTitle, PageHeader,
     IdentitySection, ContactSection, WhatsappSection, FinanceSection, AcademicSection, DomainSection, UsersSection, RolesSection,
   ],
-  providers: [CenterSettingsStore, SETTINGS_SCOPE],
+  providers: [CenterSettingsStore, SETTINGS_SCOPE, tuiCellOptionsProvider({ size: 'm' })],
   template: `
     <div class="page enter">
       <ecms-page-header [title]="'settings.center.title' | transloco" [subtitle]="'settings.center.subtitle' | transloco" />
 
       @if (ctx.isPlatform()) {
-        <div class="notice"><tui-icon icon="@font.info" /><span>{{ 'settings.center.platformOnly' | transloco }}</span></div>
+        <div class="notice"><tui-icon icon="@tui.info" /><span>{{ 'settings.center.platformOnly' | transloco }}</span></div>
       } @else if (!sections().length) {
-        <div class="card empty-hint"><tui-icon icon="@font.block" /><span>{{ 'common.notAllowed' | transloco }}</span></div>
+        <div class="card empty-hint"><tui-icon icon="@tui.ban" /><span>{{ 'common.notAllowed' | transloco }}</span></div>
       } @else {
         <div class="layout">
           <nav class="tabs" [attr.aria-label]="'settings.center.title' | transloco">
             @for (s of sections(); track s.key) {
-              <a class="tab" [routerLink]="['/settings/center', s.key]" [class.on]="s.key === current()" [class.signal-notch]="s.key === current()"
+              <a tuiCell class="tab" [routerLink]="['/settings/center', s.key]" [class.on]="s.key === current()" [class.signal-notch]="s.key === current()"
                  replaceUrl [attr.aria-current]="s.key === current() ? 'page' : null" [attr.data-testid]="'settings-tab-' + s.key">
-                <span class="tab-ico"><tui-icon [icon]="'@font.' + s.icon" [class.icon-filled]="s.key === current()" /></span>
-                <span class="tab-text">
+                <span class="tab-ico" size="s" [round]="false" [tuiAvatar]="'@tui.' + s.icon" aria-hidden="true"></span>
+                <span tuiTitle class="tab-text">
                   <span class="tab-title">{{ 'settings.center.sections.' + s.key | transloco }}</span>
-                  <span class="tab-hint">{{ 'settings.center.hints.' + s.key | transloco }}</span>
+                  <span tuiSubtitle class="tab-hint">{{ 'settings.center.hints.' + s.key | transloco }}</span>
                 </span>
               </a>
             }
@@ -71,9 +71,9 @@ const SECTIONS: readonly SectionDef[] = [
             }
             @if (needsSettings() && store.loadError() && !store.loading()) {
               <div class="notice bad">
-                <tui-icon icon="@font.cloud_off" />
+                <tui-icon icon="@tui.cloud-off" />
                 <span class="grow">{{ 'errors.generic' | transloco }}</span>
-                <button tuiButton type="button" appearance="secondary" size="s" iconStart="@font.refresh" (click)="store.load()">{{ 'common.retry' | transloco }}</button>
+                <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.refresh-cw" (click)="store.load()">{{ 'common.retry' | transloco }}</button>
               </div>
             }
             @switch (current()) {
@@ -95,38 +95,37 @@ const SECTIONS: readonly SectionDef[] = [
     .layout { display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: 24px; align-items: start; }
     .tabs {
       display: flex; flex-direction: column; gap: 2px; position: sticky; inset-block-start: 16px; padding: 8px;
-      background: var(--ecms-surface); border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-l);
+      background: var(--ecms-surface); border-radius: var(--ecms-radius-l); box-shadow: var(--ecms-elevation-1);
     }
+    /* TuiCell rows: avatar tile + title/subtitle; the current one is a filled row with the red notch */
     .tab {
-      display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--ecms-radius-m); text-decoration: none;
-      color: var(--ecms-text-2); transition: background-color var(--ecms-dur) var(--ecms-ease), color var(--ecms-dur) var(--ecms-ease);
+      border-radius: var(--ecms-radius-m); text-decoration: none; color: var(--ecms-text-2);
+      transition: background-color var(--ecms-dur) var(--ecms-ease), color var(--ecms-dur) var(--ecms-ease);
     }
     .tab:hover { background: var(--ecms-surface-2); color: var(--ecms-text); }
     .tab.on { background: var(--ecms-surface-2); color: var(--ecms-text); }
+    .tab:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: -2px; }
     .tab.signal-notch::before { inset-inline-start: -8px; }
-    .tab-ico {
-      display: grid; place-items: center; flex: none; inline-size: 34px; block-size: 34px; border-radius: var(--ecms-radius-s);
-      background: var(--ecms-surface-2); color: var(--ecms-text-2);
-      tui-icon { font-size: 20px; }
-    }
+    .tab-ico { align-self: center; background: var(--ecms-surface-2); color: var(--ecms-text-2); }
     .tab.on .tab-ico { background: var(--ecms-ink); color: var(--ecms-on-ink); }
-    .tab-text { display: flex; flex-direction: column; min-inline-size: 0; line-height: 1.35; }
-    .tab-title { font-weight: 500; }
-    .tab-hint { font-size: 12px; color: var(--ecms-text-3); min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
+    .tab-text { min-inline-size: 0; }
+    .tab-title { font-weight: 500; line-height: 1.4; }
+    /* block, not Taiga's flex subtitle: an ellipsis needs a block box (a flex container's text never gets one) */
+    .tab .tab-hint { display: block; color: var(--ecms-text-3); line-height: 1.4; min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
     .body { min-inline-size: 0; display: flex; flex-direction: column; gap: 12px; }
     .loading { inline-size: 100%; color: var(--ecms-ink); }
     .grow { flex: 1; align-self: center; }
     @media (max-width: 959.98px) {
       .layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
       .tabs {
-        flex-direction: row; overflow-x: auto; position: static; padding: 0; gap: 8px; background: none; border: 0;
+        flex-direction: row; overflow-x: auto; position: static; padding: 0; gap: 8px; background: none; border: 0; box-shadow: none;
         scrollbar-width: none; margin-inline: -16px; padding-inline: 16px;
       }
-      .tab { flex: none; padding-block: 6px; padding-inline: 6px 14px; border-radius: var(--ecms-radius-pill); border: 1px solid var(--ecms-border); background: var(--ecms-surface); }
+      .tab { flex: none; min-block-size: 44px; box-sizing: border-box; padding-block: 6px; padding-inline: 6px 14px; border-radius: var(--ecms-radius-pill); border: 1px solid var(--ecms-border); background: var(--ecms-surface); }
       .tab.signal-notch::before { display: none; }
       .tab.on { border-color: var(--ecms-ink); }
-      .tab-ico { inline-size: 28px; block-size: 28px; border-radius: 50%; tui-icon { font-size: 16px; } }
-      .tab-hint { display: none; }
+      .tab .tab-ico { --t-size: 28px; border-radius: 50%; }
+      .tab .tab-hint { display: none; }
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -1,17 +1,17 @@
 <div class="billing" *transloco="let t">
   <div class="toolbar">
     <h3 class="pane-title">{{ t('students.tabs.billing') }}</h3>
-    <button tuiButton appearance="secondary" type="button" iconStart="@font.request_quote" (click)="assignPlan()">
+    <button tuiButton appearance="secondary" type="button" iconStart="@tui.hand-coins" (click)="assignPlan()">
       {{ t('students.billing.assignPlan') }}
     </button>
-    <button tuiButton appearance="accent" type="button" iconStart="@font.payments" (click)="collect()" [disabled]="!canCollect()"
+    <button tuiButton appearance="accent" type="button" iconStart="@tui.banknote" (click)="collect()" [disabled]="!canCollect()"
             [attr.data-testid]="TID.payment.collect">
       {{ t('students.billing.collect') }}
     </button>
   </div>
 
   @if (state.account.error()) {
-    <div tuiNotification appearance="negative" size="m" icon="@font.cloud_off" role="alert">{{ t('students.billing.loadError') }}</div>
+    <div tuiNotification appearance="negative" size="m" icon="@tui.cloud-off" role="alert">{{ t('students.billing.loadError') }}</div>
   }
 
   @if (account(); as acc) {
@@ -32,7 +32,7 @@
 
     <!-- plans -->
     <section class="block">
-      <h4 class="block-title"><tui-icon icon="@font.request_quote" aria-hidden="true" />{{ t('students.billing.plans') }}</h4>
+      <h4 class="block-title"><tui-icon icon="@tui.hand-coins" aria-hidden="true" />{{ t('students.billing.plans') }}</h4>
       @if (acc.plans.length) {
         <div class="plans">
           @for (p of acc.plans; track p.id) {
@@ -56,7 +56,7 @@
         </div>
       } @else {
         <div class="empty">
-          <span class="empty-icon" aria-hidden="true"><tui-icon icon="@font.request_quote" /></span>
+          <span class="empty-icon" aria-hidden="true"><tui-icon icon="@tui.hand-coins" /></span>
           <span>{{ t('students.billing.noPlans') }}</span>
         </div>
       }
@@ -64,7 +64,7 @@
 
     <!-- installments -->
     <section class="block">
-      <h4 class="block-title"><tui-icon icon="@font.event_note" aria-hidden="true" />{{ t('students.billing.installments') }}</h4>
+      <h4 class="block-title"><tui-icon icon="@tui.calendar-range" aria-hidden="true" />{{ t('students.billing.installments') }}</h4>
       @if (installments().length) {
         <div class="table-wrap stack-sm">
           <table class="ecms-table dues">
@@ -99,7 +99,7 @@
         </div>
       } @else {
         <div class="empty">
-          <span class="empty-icon" aria-hidden="true"><tui-icon icon="@font.event_available" /></span>
+          <span class="empty-icon" aria-hidden="true"><tui-icon icon="@tui.calendar-check" /></span>
           <span>{{ t('students.billing.noInstallments') }}</span>
         </div>
       }
@@ -107,7 +107,7 @@
 
     <!-- payments -->
     <section class="block">
-      <h4 class="block-title"><tui-icon icon="@font.receipt_long" aria-hidden="true" />{{ t('students.billing.payments') }}</h4>
+      <h4 class="block-title"><tui-icon icon="@tui.receipt-text" aria-hidden="true" />{{ t('students.billing.payments') }}</h4>
       @if (acc.payments.length) {
         <div class="table-wrap stack-sm">
           <table class="ecms-table pays">
@@ -127,7 +127,7 @@
                   <td class="c-method">{{ method(p.method) }}</td>
                   <td class="c-status"><ecms-status-badge [value]="p.state" [options]="PAYMENT_STATE" /></td>
                   <td class="c-more end">
-                    <a tuiIconButton appearance="flat" size="xs" iconStart="@font.print" [href]="'/print/receipt/' + p.id" target="_blank" rel="noopener"
+                    <a tuiIconButton appearance="flat" size="xs" iconStart="@tui.printer" [href]="'/print/receipt/' + p.id" target="_blank" rel="noopener"
                        [tuiHint]="t('students.billing.printReceipt')">{{ t('students.billing.printReceipt') }}</a>
                   </td>
                 </tr>
@@ -137,7 +137,7 @@
         </div>
       } @else {
         <div class="empty">
-          <span class="empty-icon" aria-hidden="true"><tui-icon icon="@font.receipt_long" /></span>
+          <span class="empty-icon" aria-hidden="true"><tui-icon icon="@tui.receipt-text" /></span>
           <span>{{ t('students.billing.noPayments') }}</span>
         </div>
       }

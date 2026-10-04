@@ -1,13 +1,13 @@
 <section class="page reminders enter" *transloco="let t">
   <ecms-page-header [title]="t('reminders.title')" [subtitle]="t('reminders.subtitle')">
     @if (canEditTemplates() && access.canSend()) {
-      <a tuiButton appearance="flat" size="s" iconStart="@font.edit_note" routerLink="/settings/center/whatsapp">{{ t('reminders.editTemplates') }}</a>
+      <a tuiButton appearance="flat" size="s" iconStart="@tui.notebook-pen" routerLink="/settings/center/whatsapp">{{ t('reminders.editTemplates') }}</a>
     }
   </ecms-page-header>
 
   @if (!access.canSend()) {
     <div class="panel">
-      <ecms-empty-state icon="block" [title]="t('reminders.notAllowed')" [message]="t('reminders.notAllowedHint')" />
+      <ecms-empty-state icon="ban" [title]="t('reminders.notAllowed')" [message]="t('reminders.notAllowedHint')" />
     </div>
   } @else {
     <tui-tabs class="tabs" role="tablist" [activeItemIndex]="tabIndex()" (activeItemIndexChange)="selectTab($event)">
@@ -25,12 +25,12 @@
             @if (isToday()) { <span class="today-chip">{{ t('common.today') }}</span> }
           </div>
           <nav class="daynav" [attr.aria-label]="t('reminders.day.navLabel')">
-            <button tuiIconButton type="button" appearance="secondary" size="s" iconStart="@font.chevron_left" class="rtl-flip-icon"
+            <button tuiIconButton type="button" appearance="secondary" size="s" iconStart="@tui.chevron-left" class="rtl-flip-icon"
                     [tuiHint]="t('reminders.day.prev')" (click)="go(-1)">{{ t('reminders.day.prev') }}</button>
             <button tuiButton type="button" appearance="secondary" size="s" (click)="today()" [disabled]="isToday()">{{ t('common.today') }}</button>
-            <button tuiIconButton type="button" appearance="secondary" size="s" iconStart="@font.chevron_right" class="rtl-flip-icon"
+            <button tuiIconButton type="button" appearance="secondary" size="s" iconStart="@tui.chevron-right" class="rtl-flip-icon"
                     [tuiHint]="t('reminders.day.next')" (click)="go(1)">{{ t('reminders.day.next') }}</button>
-            <button tuiIconButton type="button" appearance="secondary" size="s" iconStart="@font.calendar_month"
+            <button tuiIconButton type="button" appearance="secondary" size="s" iconStart="@tui.calendar-days"
                     [tuiHint]="t('reminders.day.pick')" [tuiDropdown]="calendar" [(tuiDropdownOpen)]="pickerOpen">{{ t('reminders.day.pick') }}</button>
             <ng-template #calendar><tui-calendar [value]="day()" (dayClick)="pick($event)" /></ng-template>
           </nav>
@@ -49,8 +49,8 @@
 
       @if (loadError()) {
         <div class="panel">
-          <ecms-empty-state icon="cloud_off" [title]="t('reminders.loadError')" message="">
-            <button tuiButton type="button" appearance="secondary" iconStart="@font.refresh" (click)="reload()">{{ t('reminders.retry') }}</button>
+          <ecms-empty-state icon="cloud-off" [title]="t('reminders.loadError')" message="">
+            <button tuiButton type="button" appearance="secondary" iconStart="@tui.refresh-cw" (click)="reload()">{{ t('reminders.retry') }}</button>
           </ecms-empty-state>
         </div>
       } @else if (loading() && !items().length) {
@@ -60,9 +60,9 @@
       } @else if (!items().length) {
         <div class="panel">
           @if (tab() === 'absence') {
-            <ecms-empty-state icon="event_available" [title]="t('reminders.empty.absence')" [message]="t('reminders.empty.absenceHint')" />
+            <ecms-empty-state icon="calendar-check" [title]="t('reminders.empty.absence')" [message]="t('reminders.empty.absenceHint')" />
           } @else {
-            <ecms-empty-state icon="savings" [title]="t('reminders.empty.' + scope())" [message]="t('reminders.empty.dueHint')" />
+            <ecms-empty-state icon="piggy-bank" [title]="t('reminders.empty.' + scope())" [message]="t('reminders.empty.dueHint')" />
           }
         </div>
       } @else {
@@ -97,7 +97,7 @@
                     <span class="sub">
                       <bdi dir="ltr" class="num">{{ item.code }}</bdi>
                       @if (item.guardianName) {
-                        <span class="guardian"><tui-icon icon="@font.family_restroom" /><bdi class="trunc">{{ item.guardianName }}</bdi></span>
+                        <span class="guardian"><tui-icon icon="@tui.contact-round" /><bdi class="trunc">{{ item.guardianName }}</bdi></span>
                       }
                     </span>
                   </div>
@@ -108,14 +108,14 @@
                     <bdi dir="ltr" class="num tel">{{ item.phone | phone }}</bdi>
                     <span class="src">{{ t('reminders.phoneOf.' + item.phoneSource) }}</span>
                   } @else {
-                    <span class="nophone"><tui-icon icon="@font.phone_disabled" />{{ t('reminders.noPhone') }}</span>
+                    <span class="nophone"><tui-icon icon="@tui.phone-off" />{{ t('reminders.noPhone') }}</span>
                   }
                 </div>
 
                 <div class="ctx">
                   @if (item.absence; as a) {
                     <bdi class="trunc group">{{ a.groupName }}</bdi>
-                    <span class="num time"><tui-icon icon="@font.schedule" /><bdi>{{ a.startTime | appDate: 'time' }}</bdi></span>
+                    <span class="num time"><tui-icon icon="@tui.clock" /><bdi>{{ a.startTime | appDate: 'time' }}</bdi></span>
                   }
                   @if (item.due; as d) {
                     @if (d.overdue > 0) {
@@ -133,7 +133,7 @@
                 <div class="act">
                   @if (item.lastSentAt; as at) {
                     <span class="sent-chip" [class.not-logged]="item.notLogged" [attr.data-testid]="TID.reminders.sent(item.key)">
-                      <tui-icon [icon]="item.notLogged ? '@font.sync_problem' : '@font.done_all'" />
+                      <tui-icon [icon]="item.notLogged ? '@tui.refresh-cw-off' : '@tui.check-check'" />
                       @if (sentToday(at)) {
                         {{ t('reminders.sentAt', { time: (at | appDate: 'time') }) }}
                       } @else {
@@ -143,13 +143,13 @@
                     </span>
                   }
                   @if (item.link; as link) {
-                    <a tuiButton size="s" [appearance]="item.lastSentAt ? 'flat' : 'secondary'" iconStart="@font.send" class="send rtl-flip-icon"
+                    <a tuiButton size="s" [appearance]="item.lastSentAt ? 'flat' : 'secondary'" iconStart="@tui.send-horizontal" class="send rtl-flip-icon"
                        [href]="link" target="_blank" rel="noopener noreferrer" (click)="send(item, $event)" (auxclick)="sendAux(item, $event)"
                        [attr.data-testid]="TID.reminders.send(item.key)">
                       {{ item.lastSentAt ? t('reminders.sendAgain') : t('reminders.send') }}
                     </a>
                   } @else {
-                    <button tuiButton type="button" size="s" appearance="secondary" iconStart="@font.send" class="send rtl-flip-icon" disabled
+                    <button tuiButton type="button" size="s" appearance="secondary" iconStart="@tui.send-horizontal" class="send rtl-flip-icon" disabled
                             [attr.data-testid]="TID.reminders.send(item.key)">{{ t('reminders.send') }}</button>
                   }
                 </div>
@@ -157,18 +157,18 @@
                 <!-- the name is the message itself (an aria-label would hide it); aria-expanded says it opens -->
                 <button type="button" class="msg" [class.open]="expanded().has(item.key)" [attr.aria-expanded]="expanded().has(item.key)"
                         (click)="toggleMessage(item.key)">
-                  <tui-icon icon="@font.chat" class="msg-ico" /><span class="sr-only">{{ t('reminders.messageSr') }}</span><span class="msg-text" dir="auto">{{ item.message }}</span>
+                  <tui-icon icon="@tui.message-circle" class="msg-ico" /><span class="sr-only">{{ t('reminders.messageSr') }}</span><span class="msg-text" dir="auto">{{ item.message }}</span>
                 </button>
 
                 @if (!item.phone) {
                   <p class="blocked-hint">
-                    <tui-icon icon="@font.info" />
+                    <tui-icon icon="@tui.info" />
                     <span>{{ t('reminders.noPhoneHint') }}</span>
                     <a class="to-student" [routerLink]="['/m/student', item.studentId]">{{ t('reminders.openStudent') }}</a>
                   </p>
                 } @else if (item.tooLong) {
                   <p class="blocked-hint">
-                    <tui-icon icon="@font.warning" />
+                    <tui-icon icon="@tui.triangle-alert" />
                     <span>{{ t('reminders.tooLong', { n: (item.message.length | num), max: (messageMax | num) }) }}</span>
                     @if (canEditTemplates()) {
                       <a class="to-student" routerLink="/settings/center/whatsapp">{{ t('reminders.editTemplates') }}</a>
@@ -180,7 +180,7 @@
           </ol>
         } @else {
           <div class="panel">
-            <ecms-empty-state icon="task_alt" [title]="t('reminders.empty.allSent')" message="" />
+            <ecms-empty-state icon="circle-check-big" [title]="t('reminders.empty.allSent')" message="" />
           </div>
         }
       }
@@ -199,11 +199,11 @@
               </span>
             }
             @case ('selectionDone') {
-              <span class="q-next done"><tui-icon icon="@font.task_alt" />{{ t('reminders.queue.selectionDone') }}</span>
+              <span class="q-next done"><tui-icon icon="@tui.circle-check-big" />{{ t('reminders.queue.selectionDone') }}</span>
               <span class="q-meta">{{ t('reminders.queue.rest', { n: (q.rest | num) }) }}</span>
             }
             @case ('blocked') {
-              <span class="q-next blocked"><tui-icon icon="@font.info" />{{ t('reminders.queue.blocked') }}</span>
+              <span class="q-next blocked"><tui-icon icon="@tui.info" />{{ t('reminders.queue.blocked') }}</span>
               <span class="q-meta">
                 @if (q.noPhone) { {{ t('reminders.queue.noPhone', { n: (q.noPhone | num) }) }} }
                 @if (q.noPhone && q.tooLong) { · }
@@ -211,20 +211,20 @@
               </span>
             }
             @default {
-              <span class="q-next done"><tui-icon icon="@font.task_alt" />{{ t('reminders.queue.done') }}</span>
+              <span class="q-next done"><tui-icon icon="@tui.circle-check-big" />{{ t('reminders.queue.done') }}</span>
               <span class="q-meta">{{ t('reminders.queue.hint') }}</span>
             }
           }
         </div>
         @if (next(); as n) {
-          <a tuiButton appearance="accent" iconStart="@font.send" class="q-btn rtl-flip-icon" [href]="n.link" target="_blank" rel="noopener noreferrer"
+          <a tuiButton appearance="accent" iconStart="@tui.send-horizontal" class="q-btn rtl-flip-icon" [href]="n.link" target="_blank" rel="noopener noreferrer"
              (click)="send(n, $event)" (auxclick)="sendAux(n, $event)" [tuiHint]="t('reminders.queue.hint')"
              [attr.data-testid]="TID.reminders.queue">{{ t('reminders.queue.next') }}</a>
         } @else if (q.kind === 'selectionDone') {
-          <button tuiButton type="button" appearance="secondary" iconStart="@font.playlist_play" class="q-btn" (click)="clearSelection()"
+          <button tuiButton type="button" appearance="secondary" iconStart="@tui.list-video" class="q-btn" (click)="clearSelection()"
                   [attr.data-testid]="TID.reminders.queueContinue">{{ t('reminders.queue.continue') }}</button>
         } @else {
-          <button tuiButton type="button" appearance="accent" iconStart="@font.send" class="q-btn rtl-flip-icon" disabled
+          <button tuiButton type="button" appearance="accent" iconStart="@tui.send-horizontal" class="q-btn rtl-flip-icon" disabled
                   [attr.data-testid]="TID.reminders.queue">{{ t('reminders.queue.next') }}</button>
         }
       </footer>

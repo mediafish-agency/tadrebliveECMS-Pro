@@ -16,7 +16,7 @@
     /* Boot splash in tadreb.live colors (replaced when Angular renders <ecms-root>). */
     .boot-splash { position: fixed; inset: 0; display: grid; place-items: center; background: #f7f6f3; }
     html.dark .boot-splash { background: #262626; }
-    .boot-splash .mark { inline-size: 64px; block-size: 64px; margin-inline: auto; }
+    .boot-splash .mark { display: block; inline-size: 48px; block-size: 48px; margin-inline: auto; }
     .boot-splash .bar { inline-size: 120px; block-size: 3px; margin: 22px auto 0; border-radius: 3px; background: rgb(220 0 34 / 16%); overflow: hidden; position: relative; }
     .boot-splash .bar::after { content: ''; position: absolute; inset-block: 0; inline-size: 40%; background: #dc0022; animation: boot-slide 1s ease-in-out infinite; }
     @keyframes boot-slide { from { inset-inline-start: -40%; } to { inset-inline-start: 100%; } }
@@ -30,7 +30,6 @@
       <div><img class="mark" src="brand/mark.svg" alt=""><div class="bar"></div></div>
     </div>
   </ecms-root>
-  <script src="boot/icons.js"></script>
   <noscript>البرنامج محتاج JavaScript يكون شغال — Please enable JavaScript.</noscript>
 </body>
 </html>

@@ -39,9 +39,9 @@ tui-segmented tui-icon { font-size: 18px; }
   padding: var(--ecms-space-3) var(--ecms-space-4);
   border-radius: var(--ecms-radius-l);
   background: var(--ecms-surface);
-  border: 1px solid var(--ecms-border);
-  transition: box-shadow var(--ecms-dur) var(--ecms-ease), border-color var(--ecms-dur) var(--ecms-ease);
-  &.dirty { box-shadow: var(--ecms-elevation-2); border-color: var(--ecms-border-strong); }
+  box-shadow: var(--ecms-elevation-1);
+  transition: box-shadow var(--ecms-dur) var(--ecms-ease);
+  &.dirty { box-shadow: var(--ecms-elevation-3); }
 }
 .unsaved, .saved-note { display: inline-flex; align-items: center; gap: var(--ecms-space-2); font-size: 13px; color: var(--ecms-text-2); }
 .saved-note tui-icon { font-size: 18px; color: var(--ecms-text-3); }

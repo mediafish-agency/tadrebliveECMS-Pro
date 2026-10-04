@@ -24,8 +24,8 @@
   overflow: clip visible; // Arabic descenders paint below the line box (see .truncate in styles/_base.scss)
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: var(--tui-typography-heading-h6);
-  font-weight: 500;
+  font: var(--ecms-font-title);
+  font-weight: 400;
   color: var(--ecms-text-2);
   text-decoration: none;
   &:hover, &:focus-visible { color: var(--ecms-link); text-decoration: underline; text-underline-offset: 4px; }
@@ -53,12 +53,13 @@
   .line { position: absolute; inset: 0; inline-size: 100%; block-size: 2px; color: var(--ecms-ink); }
 }
 
+// the record sheet: one raised card (16px, elevation ring)
 .sheet {
   padding-block: var(--ecms-space-5);
   padding-inline: var(--ecms-space-5);
   background: var(--ecms-surface);
-  border: 1px solid var(--ecms-border);
   border-radius: var(--ecms-radius-l);
+  box-shadow: var(--ecms-elevation-1);
 }
 .sheet.hidden { display: none; }
 .status { display: flex; justify-content: flex-end; margin-block-end: var(--ecms-space-4); }
@@ -75,7 +76,7 @@
 .bone-field span + span { block-size: 40px; border-radius: var(--tui-radius-m); }
 
 // generic form view: sections are cards of their own
-:host(.sectioned) .sheet.main { padding: 0; background: none; border: 0; border-radius: 0; }
+:host(.sectioned) .sheet.main { padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
 :host(.sectioned) .body { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
 
 @media (max-width: 719.98px) {
@@ -83,8 +84,8 @@
 }
 @media (max-width: 599.98px) {
   .shell { padding-block: var(--ecms-space-4) var(--ecms-space-5); padding-inline: 12px; }
-  .crumb { font: var(--tui-typography-ui-m); font-weight: 500; }
-  .cur { font: var(--tui-typography-heading-h6); font-weight: 600; }
+  .crumb { font: var(--ecms-font-heading); font-weight: 400; }
+  .cur { font: var(--ecms-font-heading); font-size: 17px; }
   // Discard / Save get their own row on phones; the ⋮ alone stays next to the title
   .bar:has(.actions:not(.clean)) .crumbs { flex-basis: 100%; }
   .ghost { display: none; }

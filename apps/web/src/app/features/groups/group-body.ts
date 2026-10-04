@@ -23,7 +23,7 @@ type GroupTab = 'students' | 'sessions';
       <div class="sections">
         @for (section of sections(); track $index) {
           <fieldset class="section">
-            @if (section.label) { <legend class="signal-underline">{{ section.label | l }}</legend> }
+            @if (section.label) { <legend>{{ section.label | l }}</legend> }
             <div class="grid">
               @for (f of section.fields; track f) {
                 @if (f === SCHEDULE) {
@@ -41,9 +41,9 @@ type GroupTab = 'students' | 'sessions';
         <section class="related">
           <tui-tabs class="tabs" role="tablist" [activeItemIndex]="tabIndex()" (activeItemIndexChange)="tab.set(tabs[$event] ?? 'students')">
             <button tuiTab type="button" role="tab" id="group-tab-students" [attr.aria-selected]="tab() === 'students'" aria-controls="group-tabpanel"
-              iconStart="@font.groups" [attr.data-testid]="TID.form.tab('students')">{{ t('groups.tabs.students') }}</button>
+              iconStart="@tui.users" [attr.data-testid]="TID.form.tab('students')">{{ t('groups.tabs.students') }}</button>
             <button tuiTab type="button" role="tab" id="group-tab-sessions" [attr.aria-selected]="tab() === 'sessions'" aria-controls="group-tabpanel"
-              iconStart="@font.event_upcoming" [attr.data-testid]="TID.form.tab('sessions')">{{ t('groups.tabs.sessions') }}</button>
+              iconStart="@tui.calendar-clock" [attr.data-testid]="TID.form.tab('sessions')">{{ t('groups.tabs.sessions') }}</button>
           </tui-tabs>
           <div class="pane" id="group-tabpanel" role="tabpanel" [attr.aria-labelledby]="'group-tab-' + tab()">
             @if (tab() === 'students') {
@@ -56,7 +56,7 @@ type GroupTab = 'students' | 'sessions';
           </div>
         </section>
       } @else {
-        <div tuiNotification appearance="neutral" size="s" icon="@font.info" class="hint">{{ t('groups.saveFirst') }}</div>
+        <div tuiNotification appearance="neutral" size="s" icon="@tui.info" class="hint">{{ t('groups.saveFirst') }}</div>
       }
     </ng-container>
   `,
@@ -64,7 +64,7 @@ type GroupTab = 'students' | 'sessions';
     :host { display: block; }
     .sections { display: flex; flex-direction: column; gap: var(--ecms-space-4); padding-block: var(--ecms-space-2); }
     .section { border: 0; margin: 0; padding: 0; min-inline-size: 0;
-      legend { padding: 0 0 6px; margin-block-end: var(--ecms-space-3); font: var(--tui-typography-ui-m); font-weight: 600; color: var(--ecms-text); } }
+      legend { padding: 0; margin-block-end: var(--ecms-space-3); font: var(--ecms-font-subheading); color: var(--ecms-text); } }
     .section + .section { border-block-start: 1px solid var(--ecms-border); padding-block-start: var(--ecms-space-4); }
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ecms-space-1) var(--ecms-space-4); }
     .wide { grid-column: 1 / -1; }

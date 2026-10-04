@@ -30,11 +30,11 @@ type FinanceForm = ReturnType<typeof buildForm>;
     TuiInputNumber, TuiSegmented, TuiSelect, TuiSwitch, TuiTextarea, CheckChips, SettingsSection,
   ],
   template: `
-    <ecms-settings-section icon="account_balance_wallet" [title]="'settings.center.sections.finance' | transloco"
+    <ecms-settings-section icon="wallet" [title]="'settings.center.sections.finance' | transloco"
                            [hint]="'settings.center.hints.finance' | transloco"
                            [dirty]="state.dirty()" [saving]="store.saving()" (save)="save()" (discard)="discard()">
       <form class="form-grid" [formGroup]="form" (ngSubmit)="save()">
-        <div class="span-2 notice muted"><tui-icon icon="@font.payments" /><span>{{ 'settings.center.currency' | transloco }}</span></div>
+        <div class="span-2 notice muted"><tui-icon icon="@tui.banknote" /><span>{{ 'settings.center.currency' | transloco }}</span></div>
 
         <div class="field">
           <tui-textfield>

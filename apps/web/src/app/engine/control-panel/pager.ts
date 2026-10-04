@@ -19,7 +19,7 @@ import { ListStore } from '../list/list-store';
     }
     .range.static { cursor: default; }
     button.range:hover { background: var(--ecms-surface-3); }
-    button.range:focus-visible { background: var(--ecms-surface-3); outline: 2px solid var(--ecms-ink); outline-offset: -2px; }
+    button.range:focus-visible { background: var(--ecms-surface-3); outline: 2px solid var(--ecms-focus); outline-offset: -2px; }
     .total { color: var(--ecms-text-2); font-weight: 400; }
     input {
       inline-size: 10ch; block-size: 32px; padding-inline: 6px; border: 1px solid var(--tui-border-focus); border-radius: var(--ecms-radius-s);
@@ -47,9 +47,9 @@ import { ListStore } from '../list/list-store';
         </button>
       }
       @if (!store.grouped()) {
-        <button tuiIconButton type="button" appearance="flat" size="s" class="rtl-flip" iconStart="@font.chevron_left"
+        <button tuiIconButton type="button" appearance="flat" size="s" class="rtl-flip" iconStart="@tui.chevron-left"
           [disabled]="store.total() <= store.limit()" [attr.data-testid]="tid.cp.prev" (click)="store.prev()">{{ t('engine.cp.prev') }}</button>
-        <button tuiIconButton type="button" appearance="flat" size="s" class="rtl-flip" iconStart="@font.chevron_right"
+        <button tuiIconButton type="button" appearance="flat" size="s" class="rtl-flip" iconStart="@tui.chevron-right"
           [disabled]="store.total() <= store.limit()" [attr.data-testid]="tid.cp.next" (click)="store.next()">{{ t('engine.cp.next') }}</button>
       }
     </ng-container>

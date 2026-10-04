@@ -3,7 +3,7 @@
     <!-- file bar: file / sheet / header row / saved templates -->
     <section class="filebar">
       <div class="file">
-        <span class="file-icon" aria-hidden="true"><tui-icon icon="@font.description" /></span>
+        <span class="file-icon" aria-hidden="true"><tui-icon icon="@tui.file-text" /></span>
         <div class="file-info">
           <strong>{{ up.fileName }}</strong>
           <span class="meta">{{ t('import.upload.rows', { n: (up.rowCount | num), cols: (up.columns.length | num) }) }}</span>
@@ -25,7 +25,7 @@
                  (blur)="applyHeaderRow(up)" (keydown.enter)="applyHeaderRow(up)" [disabled]="!!store.busy()" />
         </tui-textfield>
         @if (up.templates.length) {
-          <tui-textfield tuiChevron class="tpl" iconStart="@font.bookmarks" [stringify]="templateNameOf()">
+          <tui-textfield tuiChevron class="tpl" iconStart="@tui.bookmark" [stringify]="templateNameOf()">
             <label tuiLabel>{{ t('import.mapping.useTemplate') }}</label>
             <input tuiSelect [ngModel]="store.appliedTemplate()?.id ?? null" (ngModelChange)="onTemplate($event)" [disabled]="!!store.busy()" />
             <tui-data-list *tuiDropdown>
@@ -38,19 +38,19 @@
     @if (store.busy() === 'sheet' || store.busy() === 'template') { <progress tuiProgressBar size="xs" class="busy"></progress> }
 
     @if (store.appliedTemplate(); as tp) {
-      <div tuiNotification appearance="info" size="s" icon="@font.bookmark_added">{{ t('import.mapping.templateApplied', { name: tp.name }) }}</div>
+      <div tuiNotification appearance="info" size="s" icon="@tui.bookmark-check">{{ t('import.mapping.templateApplied', { name: tp.name }) }}</div>
     }
 
     <!-- required fields status -->
     @if (store.missingRequired().length) {
-      <div tuiNotification appearance="negative" size="m" icon="@font.error" role="alert" class="missing">
+      <div tuiNotification appearance="negative" size="m" icon="@tui.circle-alert" role="alert" class="missing">
         <span>{{ t('import.mapping.missing') }}</span>
         <span class="chips">
           @for (f of store.missingRequired(); track f.key) { <span tuiChip size="xs" appearance="negative">{{ f.label | l }}</span> }
         </span>
       </div>
     } @else {
-      <div tuiNotification appearance="positive" size="s" icon="@font.check_circle">{{ t('import.mapping.allRequired', { n: (store.mappedCount() | num) }) }}</div>
+      <div tuiNotification appearance="positive" size="s" icon="@tui.circle-check">{{ t('import.mapping.allRequired', { n: (store.mappedCount() | num) }) }}</div>
     }
 
     <!-- one row per file column -->
@@ -72,7 +72,7 @@
                 @for (s of col.samples.slice(0, 3); track $index) { <span class="sample" dir="auto">{{ s || '—' }}</span> }
               </span>
             </div>
-            <tui-icon class="arrow" icon="@font.arrow_forward" aria-hidden="true" />
+            <tui-icon class="arrow" icon="@tui.arrow-right" aria-hidden="true" />
             <div class="dst">
               <tui-textfield tuiChevron class="field-pick" [stringify]="fieldName()" (focusout)="resync(col)">
                 <label tuiLabel>{{ t('import.mapping.field') }}</label>
@@ -102,11 +102,11 @@
             </div>
             <div class="status">
               @if (!e) {
-                <span tuiChip size="xs" appearance="neutral" iconStart="@font.block" [tuiHint]="t('import.mapping.skipped')">{{ t('import.mapping.chipSkip') }}</span>
+                <span tuiChip size="xs" appearance="neutral" iconStart="@tui.ban" [tuiHint]="t('import.mapping.skipped')">{{ t('import.mapping.chipSkip') }}</span>
               } @else if ((e.confidence ?? 1) >= 1) {
-                <span tuiChip size="xs" appearance="positive" iconStart="@font.check" [tuiHint]="t('import.mapping.exact')">{{ t('import.mapping.chipExact') }}</span>
+                <span tuiChip size="xs" appearance="positive" iconStart="@tui.check" [tuiHint]="t('import.mapping.exact')">{{ t('import.mapping.chipExact') }}</span>
               } @else {
-                <span tuiChip size="xs" appearance="warning" iconStart="@font.help" [tuiHint]="t('import.mapping.guess')">{{ t('import.mapping.chipGuess') }}</span>
+                <span tuiChip size="xs" appearance="warning" iconStart="@tui.circle-help" [tuiHint]="t('import.mapping.guess')">{{ t('import.mapping.chipGuess') }}</span>
               }
               @if (f?.required) { <span tuiChip size="xs" appearance="neutral" class="req-chip">{{ t('import.mapping.required') }}</span> }
             </div>
@@ -155,28 +155,28 @@
       </div>
 
       <div class="template">
-        <tui-textfield class="tpl-name" iconStart="@font.bookmark">
+        <tui-textfield class="tpl-name" iconStart="@tui.bookmark">
           <label tuiLabel>{{ t('import.mapping.templateName') }}</label>
           <input tuiInput [ngModel]="templateDraft()" (ngModelChange)="templateDraft.set($event)" (keydown.enter)="saveTemplate()"
                  [attr.data-testid]="TID.import.templateName" autocomplete="off" />
         </tui-textfield>
-        <button tuiButton appearance="secondary" type="button" iconStart="@font.bookmark_add" (click)="saveTemplate()"
+        <button tuiButton appearance="secondary" type="button" iconStart="@tui.bookmark-plus" (click)="saveTemplate()"
                 [disabled]="!templateDraft().trim()" [attr.data-testid]="TID.import.saveTemplate">
           {{ t('import.mapping.saveTemplate') }}
         </button>
         @if (store.templateName(); as name) {
-          <span tuiChip size="s" appearance="info" iconStart="@font.schedule" class="pending">
+          <span tuiChip size="s" appearance="info" iconStart="@tui.clock" class="pending">
             {{ t('import.mapping.templatePending', { name }) }}
-            <button tuiIconButton type="button" size="xs" appearance="icon" iconStart="@font.close" (click)="store.templateName.set(null)">{{ t('common.cancel') }}</button>
+            <button tuiIconButton type="button" size="xs" appearance="icon" iconStart="@tui.x" (click)="store.templateName.set(null)">{{ t('common.cancel') }}</button>
           </span>
         }
       </div>
     </section>
 
     <footer class="actions">
-      <button tuiButton appearance="flat" type="button" iconStart="@font.arrow_back" class="back" (click)="store.step.set(0)">{{ t('common.back') }}</button>
+      <button tuiButton appearance="flat" type="button" iconStart="@tui.arrow-left" class="back" (click)="store.step.set(0)">{{ t('common.back') }}</button>
       <span class="spacer"></span>
-      <button tuiButton appearance="accent" type="button" iconStart="@font.fact_check" [loading]="store.busy() === 'validate'"
+      <button tuiButton appearance="accent" type="button" iconStart="@tui.clipboard-check" [loading]="store.busy() === 'validate'"
               (click)="store.validate()" [disabled]="!store.canValidate() || (!!store.busy() && store.busy() !== 'validate')"
               [attr.data-testid]="TID.import.validate">
         {{ t('import.mapping.validate') }}

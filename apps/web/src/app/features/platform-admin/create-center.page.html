@@ -2,7 +2,7 @@
   <ecms-page-header [title]="'platform.create.title' | transloco" [subtitle]="'platform.create.subtitle' | transloco" />
 
   @if (!ctx.isPlatform()) {
-    <div class="notice warn"><tui-icon icon="@font.info" /><span>{{ 'platform.platformOnly' | transloco }}</span></div>
+    <div class="notice warn"><tui-icon icon="@tui.info" /><span>{{ 'platform.platformOnly' | transloco }}</span></div>
   } @else {
     <tui-stepper class="wizard-steps" [activeItemIndex]="stepIndex()" aria-hidden="true">
       <button tuiStep type="button" tabindex="-1" [stepState]="stepIndex() > 0 ? 'pass' : 'normal'"><span class="step-label">{{ 'platform.create.stepDetails' | transloco }}</span></button>
@@ -17,7 +17,7 @@
         <form [formGroup]="form" (ngSubmit)="submit()" class="stack" novalidate>
           <section class="card">
             <header class="section-header">
-              <span class="section-icon"><tui-icon icon="@font.domain" /></span>
+              <span class="section-icon"><tui-icon icon="@tui.building-2" /></span>
               <div><h2>{{ 'platform.create.center' | transloco }}</h2></div>
             </header>
             <div class="form-grid">
@@ -36,7 +36,7 @@
                 <small class="field-hint">{{ 'platform.create.nameEnHint' | transloco }}</small>
               </div>
               <div class="field">
-                <tui-textfield iconStart="@font.link">
+                <tui-textfield iconStart="@tui.link">
                   <label tuiLabel>{{ 'platform.create.slug' | transloco }}</label>
                   <input tuiInput formControlName="slug" dir="ltr" class="ltr" maxlength="31" autocapitalize="off" autocomplete="off" spellcheck="false"
                          (input)="onSlugInput($event)" [attr.data-testid]="TID.platform.slug" />
@@ -46,7 +46,7 @@
                 } @else {
                   <small class="field-hint">{{ 'platform.create.slugHint' | transloco }}</small>
                 }
-                <div class="url-preview"><tui-icon icon="@font.public" /><bdi dir="ltr">{{ slugPreview() }}</bdi></div>
+                <div class="url-preview"><tui-icon icon="@tui.globe" /><bdi dir="ltr">{{ slugPreview() }}</bdi></div>
               </div>
               <div class="field">
                 <tui-textfield tuiChevron [stringify]="planLabel">
@@ -62,7 +62,7 @@
 
           <section class="card">
             <header class="section-header">
-              <span class="section-icon"><tui-icon icon="@font.person" /></span>
+              <span class="section-icon"><tui-icon icon="@tui.user" /></span>
               <div><h2>{{ 'platform.create.owner' | transloco }}</h2></div>
             </header>
             <div class="form-grid">
@@ -74,7 +74,7 @@
                 <tui-error formControlName="ownerName" />
               </div>
               <div class="field">
-                <tui-textfield iconStart="@font.smartphone">
+                <tui-textfield iconStart="@tui.smartphone">
                   <label tuiLabel>{{ 'platform.create.ownerPhone' | transloco }}</label>
                   <input tuiInput formControlName="ownerPhone" dir="ltr" class="ltr" inputmode="tel" placeholder="010 1234 5678"
                          [attr.data-testid]="TID.platform.ownerPhone" />
@@ -86,7 +86,7 @@
                 }
               </div>
               <div class="field">
-                <tui-textfield iconStart="@font.key">
+                <tui-textfield iconStart="@tui.key-round">
                   <label tuiLabel>{{ 'platform.create.password' | transloco }} ({{ 'common.optional' | transloco }})</label>
                   <input tuiInput formControlName="ownerPassword" dir="ltr" class="ltr" autocomplete="new-password" data-testid="tenant-owner-password" />
                 </tui-textfield>
@@ -100,7 +100,7 @@
           </section>
 
           <div class="submit-row">
-            <button tuiButton type="submit" appearance="accent" size="l" iconStart="@font.rocket_launch" [loading]="submitting()"
+            <button tuiButton type="submit" appearance="accent" size="l" iconStart="@tui.rocket" [loading]="submitting()"
                     [attr.data-testid]="TID.platform.create">{{ 'platform.create.submit' | transloco }}</button>
           </div>
         </form>
@@ -109,7 +109,7 @@
       @case ('done') {
         <section class="card success" data-testid="tenant-ready">
           <div class="hero">
-            <span class="hero-icon"><tui-icon icon="@font.celebration" class="icon-filled" /></span>
+            <span class="hero-icon"><tui-icon icon="@tui.party-popper" /></span>
             <div>
               <h2>{{ 'platform.create.successTitle' | transloco }}</h2>
               <p class="muted">{{ 'platform.create.successHint' | transloco }}</p>
@@ -140,20 +140,20 @@
               <dd><bdi dir="ltr" class="mono secret" [attr.data-testid]="TID.platform.password">{{ result()?.ownerPassword }}</bdi><ecms-copy-button [value]="result()?.ownerPassword ?? ''" /></dd>
             </div>
           </dl>
-          <div class="notice warn"><tui-icon icon="@font.visibility_lock" /><span>{{ 'platform.create.passwordOnce' | transloco }}</span></div>
+          <div class="notice warn"><tui-icon icon="@tui.lock-keyhole" /><span>{{ 'platform.create.passwordOnce' | transloco }}</span></div>
           <details class="steps-done">
             <summary>{{ 'platform.detail.provisioning' | transloco }}</summary>
             <ecms-provision-checklist [status]="status()" />
           </details>
           <div class="form-actions">
-            <button tuiButton type="button" appearance="flat" iconStart="@font.add" class="another" (click)="another()" data-testid="tenant-another">
+            <button tuiButton type="button" appearance="flat" iconStart="@tui.plus" class="another" (click)="another()" data-testid="tenant-another">
               {{ 'platform.create.another' | transloco }}
             </button>
-            <a tuiButton appearance="secondary" iconStart="@font.info" [routerLink]="['/m/tenant', result()?.tenantId]">{{ 'platform.create.details' | transloco }}</a>
-            <button tuiButton type="button" appearance="secondary" iconStart="@font.content_copy" (click)="copyAll()" data-testid="tenant-copy-all">
+            <a tuiButton appearance="secondary" iconStart="@tui.info" [routerLink]="['/m/tenant', result()?.tenantId]">{{ 'platform.create.details' | transloco }}</a>
+            <button tuiButton type="button" appearance="secondary" iconStart="@tui.copy" (click)="copyAll()" data-testid="tenant-copy-all">
               {{ 'platform.create.copyAll' | transloco }}
             </button>
-            <a tuiButton appearance="accent" iconStart="@font.open_in_new" class="open" [href]="centerUrl()" target="_blank" rel="noopener"
+            <a tuiButton appearance="accent" iconStart="@tui.external-link" class="open" [href]="centerUrl()" target="_blank" rel="noopener"
                [attr.data-testid]="TID.platform.open">{{ 'platform.create.open' | transloco }}</a>
           </div>
         </section>
@@ -163,7 +163,7 @@
         <section class="card progress" [class.failed]="phase() === 'failed'">
           <header class="section-header">
             <span class="section-icon state-icon">
-              @if (phase() === 'failed') { <tui-icon icon="@font.error" /> } @else { <tui-loader size="m" /> }
+              @if (phase() === 'failed') { <tui-icon icon="@tui.circle-alert" /> } @else { <tui-loader size="m" /> }
             </span>
             <div>
               <h2>{{ (phase() === 'failed' ? 'platform.create.failedTitle' : 'platform.create.progressTitle') | transloco }}</h2>
@@ -173,12 +173,12 @@
           <ecms-provision-checklist [status]="status()" />
           @if (phase() === 'failed') {
             <div class="form-actions">
-              <button tuiButton type="button" appearance="accent" iconStart="@font.refresh" (click)="retry()" data-testid="tenant-retry">
+              <button tuiButton type="button" appearance="accent" iconStart="@tui.refresh-cw" (click)="retry()" data-testid="tenant-retry">
                 {{ 'platform.create.retry' | transloco }}
               </button>
             </div>
           } @else {
-            <p class="hint-line"><tui-icon icon="@font.schedule" />{{ 'platform.create.progressHint' | transloco }}</p>
+            <p class="hint-line"><tui-icon icon="@tui.clock" />{{ 'platform.create.progressHint' | transloco }}</p>
           }
         </section>
       }

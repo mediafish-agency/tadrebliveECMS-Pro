@@ -1,6 +1,5 @@
 /* Global styles entry. Taiga UI theme (.less) is loaded first by angular.json; this file layers the tadreb.live identity. */
 @use '@fontsource-variable/rubik';
-@use 'styles/icons';
 @use 'styles/taiga';
 @use 'styles/tokens';
 @use 'styles/base';
@@ -10,7 +9,6 @@
 @use 'styles/motion';
 @use 'styles/print';
 
-@include icons.apply();
 @include taiga.apply();
 @include tokens.apply();
 @include base.apply();

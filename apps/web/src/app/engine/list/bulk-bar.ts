@@ -30,7 +30,7 @@ import { ListStore } from './list-store';
   `,
   template: `
     <ng-container *transloco="let t">
-      <tui-icon class="lead" icon="@font.check_box" aria-hidden="true" />
+      <tui-icon class="lead" icon="@tui.square-check" aria-hidden="true" />
       <span class="count" role="status">
         @if (store.allMatching()) { {{ t('engine.list.allSelected', { total: (store.total() | num) }) }} }
         @else { {{ t('engine.list.selected', { n: (store.selection().size | num) }) }} }
@@ -43,21 +43,21 @@ import { ListStore } from './list-store';
       <button tuiLink type="button" class="clear" (click)="store.clearSelection()">{{ t('engine.list.clearSelection') }}</button>
       <span class="spacer"></span>
       @if (hasActions()) {
-        <button tuiButton type="button" appearance="secondary" size="s" iconStart="@font.bolt" tuiChevron
+        <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.zap" tuiChevron
           [tuiDropdown]="menu" [(tuiDropdownOpen)]="menuOpen" tuiDropdownAlign="end" [attr.data-testid]="tid.list.bulk">
           {{ t('engine.list.bulk') }}
         </button>
         <ng-template #menu>
           <tui-data-list size="m">
             @if (canArchive()) {
-              <button tuiOption type="button" iconStart="@font.archive" (click)="run('archive')">{{ t('common.archive') }}</button>
-              <button tuiOption type="button" iconStart="@font.unarchive" (click)="run('unarchive')">{{ t('common.unarchive') }}</button>
+              <button tuiOption type="button" iconStart="@tui.archive" (click)="run('archive')">{{ t('common.archive') }}</button>
+              <button tuiOption type="button" iconStart="@tui.archive-restore" (click)="run('unarchive')">{{ t('common.unarchive') }}</button>
             }
             @if (canExport()) {
-              <button tuiOption type="button" iconStart="@font.download" (click)="menuOpen.set(false); exportSel.emit()">{{ t('common.export') }}</button>
+              <button tuiOption type="button" iconStart="@tui.download" (click)="menuOpen.set(false); exportSel.emit()">{{ t('common.export') }}</button>
             }
             @if (canDelete()) {
-              <button tuiOption type="button" class="danger" iconStart="@font.delete" (click)="run('delete')">{{ t('common.delete') }}</button>
+              <button tuiOption type="button" class="danger" iconStart="@tui.trash-2" (click)="run('delete')">{{ t('common.delete') }}</button>
             }
           </tui-data-list>
         </ng-template>
@@ -86,7 +86,7 @@ export class BulkBar {
     const ok = await this.confirm.ask({
       title: this.i18n.t(key, { n }),
       danger: action === 'delete',
-      icon: action === 'delete' ? 'delete' : action === 'archive' ? 'archive' : 'unarchive',
+      icon: action === 'delete' ? 'trash-2' : action === 'archive' ? 'archive' : 'archive-restore',
       confirmText: this.i18n.t(action === 'delete' ? 'common.delete' : action === 'archive' ? 'common.archive' : 'common.unarchive'),
     });
     if (!ok) return;

@@ -31,7 +31,7 @@ import type { RoleRow } from './roles.model';
         </tui-textfield>
       </div>
       <div class="field">
-        <tui-textfield iconStart="@font.key">
+        <tui-textfield iconStart="@tui.key-round">
           <label tuiLabel>{{ 'settings.center.roles.key' | transloco }}</label>
           <input tuiInput formControlName="key" dir="ltr" class="ltr" maxlength="30" autocapitalize="off" spellcheck="false" data-testid="role-key" />
         </tui-textfield>

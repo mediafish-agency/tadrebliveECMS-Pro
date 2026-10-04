@@ -24,8 +24,7 @@ Display widgets:
   (red + red value for `tone="bad"`), `value=null` shows a skeleton; projected content under the hint.
 - `<ecms-file-drop accept=".xlsx,.csv" [maxSizeMb]="5" [testId] (file)>` — drag & drop / click / keyboard.
 - `ConfirmService.ask({title, message, danger})` → `Promise<boolean>` (re-export of `core/feedback/confirm.dialog`).
-- `symbolIcon('school')` → `'@font.school'` for `<tui-icon [icon]>` / `[iconStart]` (Material Symbols Rounded).
-  `useSymbolIcons()` is a deprecated no-op kept for old call sites.
+- `symbolIcon('graduation-cap')` → `'@tui.graduation-cap'` for `<tui-icon [icon]>` / `[iconStart]` (Lucide line icons, Taiga's `@tui.*` set).
 
 Validators for your own controls: `shared/forms/validators.ts` (`egMobileValidator`, `egPhoneValidator`, `egNidValidator`,
 `emailValidator`, `validatorsFor(fieldDef)`), messages: `shared/forms/errors.ts` `errorText(errors, i18n)`.

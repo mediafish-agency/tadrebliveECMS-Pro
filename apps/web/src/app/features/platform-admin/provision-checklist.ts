@@ -4,7 +4,7 @@ import { TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { type ProvisionStatus, type ProvisionStep } from '@ecms/shared';
 
 const ORDER: readonly ProvisionStep[] = ['database', 'migrations', 'seed', 'domain'];
-const ICONS: Record<ProvisionStep, string> = { database: 'database', migrations: 'schema', seed: 'grass', domain: 'language' };
+const ICONS: Record<ProvisionStep, string> = { database: 'database', migrations: 'workflow', seed: 'sprout', domain: 'globe' };
 
 /** Live provisioning steps: database → migrations → seed → domain (vertical timeline). */
 @Component({
@@ -18,10 +18,10 @@ const ICONS: Record<ProvisionStep, string> = { database: 'database', migrations:
           <span class="rail" aria-hidden="true">
             <span class="mark">
               @switch (state) {
-                @case ('done') { <tui-icon icon="@font.check" /> }
+                @case ('done') { <tui-icon icon="@tui.check" /> }
                 @case ('running') { <tui-loader size="s" class="spin" /> }
-                @case ('failed') { <tui-icon icon="@font.close" /> }
-                @default { <tui-icon [icon]="'@font.' + icons[step]" /> }
+                @case ('failed') { <tui-icon icon="@tui.x" /> }
+                @default { <tui-icon [icon]="'@tui.' + icons[step]" /> }
               }
             </span>
             @if (!last) { <span class="line"></span> }
@@ -34,7 +34,7 @@ const ICONS: Record<ProvisionStep, string> = { database: 'database', migrations:
       }
     </ol>
     @if (status()?.error; as err) {
-      <div class="notice bad err" role="alert"><tui-icon icon="@font.error" /><span class="mono" dir="auto">{{ err }}</span></div>
+      <div class="notice bad err" role="alert"><tui-icon icon="@tui.circle-alert" /><span class="mono" dir="auto">{{ err }}</span></div>
     }
   `,
   styles: `

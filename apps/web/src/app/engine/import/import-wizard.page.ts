@@ -29,7 +29,7 @@ import { ImportStepUpload } from './step-upload';
     <section class="wizard ecms-canvas" *transloco="let t">
       <div class="inner enter">
         <header class="head">
-          <a tuiIconButton appearance="flat" size="s" class="back" iconStart="@font.arrow_back" [routerLink]="['/m', model()]">{{ t('common.back') }}</a>
+          <a tuiIconButton appearance="flat" size="s" class="back" iconStart="@tui.arrow-left" [routerLink]="['/m', model()]">{{ t('common.back') }}</a>
           <div class="titles">
             <h1 class="signal-title">{{ t('import.title', { model: modelLabel() }) }}</h1>
             <p class="subtitle">{{ t('import.subtitle') }}</p>
@@ -37,7 +37,7 @@ import { ImportStepUpload } from './step-upload';
         </header>
 
         @if (!store.meta()?.importable) {
-          <div class="panel"><ecms-empty-state icon="block" [title]="t('import.notImportable')" [message]="''" /></div>
+          <div class="panel"><ecms-empty-state icon="ban" [title]="t('import.notImportable')" [message]="''" /></div>
         } @else if (!canImport()) {
           <div class="panel"><ecms-empty-state icon="lock" [title]="t('import.noPerm')" [message]="''" /></div>
         } @else {
@@ -77,7 +77,7 @@ import { ImportStepUpload } from './step-upload';
     .stepper ::ng-deep [tuiStep]:not(._active):not(:disabled):hover { color: var(--ecms-text); }
     .stepper ::ng-deep [tuiStep]:disabled { opacity: 1; color: var(--ecms-text-3); }
     .panel {
-      background: var(--ecms-surface); border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-l);
+      background: var(--ecms-surface); border-radius: var(--ecms-radius-l); box-shadow: var(--ecms-elevation-1);
       padding: var(--ecms-space-5);
     }
     @media (max-width: 599.98px) {

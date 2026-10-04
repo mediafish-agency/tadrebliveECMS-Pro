@@ -2,7 +2,7 @@ import type { ModelDef } from '../model.js';
 import { ACTIVE_FIELD, CREATED_AT, opt } from './common.js';
 
 export const userModel: ModelDef = {
-  name: 'user', table: 'users', scope: 'tenant', icon: 'badge',
+  name: 'user', table: 'users', scope: 'tenant', icon: 'id-card',
   label: { one: { ar: 'مستخدم', en: 'User' }, many: { ar: 'المستخدمين', en: 'Users' } },
   rec: 'name', order: 'name asc', archivable: true, exportable: true,
   fields: {
@@ -19,7 +19,7 @@ export const userModel: ModelDef = {
 };
 
 export const roleModel: ModelDef = {
-  name: 'role', table: 'roles', scope: 'tenant', icon: 'admin_panel_settings',
+  name: 'role', table: 'roles', scope: 'tenant', icon: 'shield-user',
   label: { one: { ar: 'دور', en: 'Role' }, many: { ar: 'الأدوار والصلاحيات', en: 'Roles' } },
   rec: 'nameAr', order: 'id asc',
   fields: {
@@ -50,7 +50,7 @@ export const savedFilterModel: ModelDef = {
 };
 
 export const importTemplateModel: ModelDef = {
-  name: 'import-template', table: 'importTemplates', scope: 'tenant', icon: 'upload_file',
+  name: 'import-template', table: 'importTemplates', scope: 'tenant', icon: 'file-up',
   label: { one: { ar: 'قالب استيراد', en: 'Import template' }, many: { ar: 'قوالب الاستيراد', en: 'Import templates' } },
   rec: 'name', order: 'name asc',
   fields: {
@@ -83,7 +83,7 @@ export const importJobModel: ModelDef = {
 };
 
 export const auditLogModel: ModelDef = {
-  name: 'audit-log', table: 'auditLog', scope: 'tenant', icon: 'policy',
+  name: 'audit-log', table: 'auditLog', scope: 'tenant', icon: 'scroll-text',
   label: { one: { ar: 'سجل تغيير', en: 'Audit entry' }, many: { ar: 'سجل التغييرات', en: 'Audit log' } },
   rec: 'id', order: 'at desc',
   crud: { create: false, update: false, delete: false },

@@ -47,7 +47,7 @@
   cursor: pointer;
   transition: background var(--ecms-dur) var(--ecms-ease);
   &:hover { background: var(--ecms-surface-2); }
-  &:focus-visible { background: var(--ecms-surface-2); outline: 2px solid var(--ecms-ink); outline-offset: -2px; }
+  &:focus-visible { background: var(--ecms-surface-2); outline: 2px solid var(--ecms-focus); outline-offset: -2px; }
   // active entry: the signal notch on the inline-start edge + a check
   &.on { font-weight: 600; background: var(--ecms-surface-2); box-shadow: inset calc(3px * var(--tui-inline, 1)) 0 0 var(--ecms-signal); }
   &.small { min-block-size: 32px; padding-inline-start: 26px; font-size: 13px; }

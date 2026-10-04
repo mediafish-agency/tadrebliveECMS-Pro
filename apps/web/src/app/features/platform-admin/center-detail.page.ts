@@ -31,10 +31,10 @@ interface ActionDef {
 }
 
 const ACTIONS: readonly ActionDef[] = [
-  { action: 'migrate', icon: 'database_upload', when: ['active', 'suspended'] },
-  { action: 'retry', icon: 'refresh', when: ['failed'] },
-  { action: 'activate', icon: 'play_circle', when: ['suspended'] },
-  { action: 'suspend', icon: 'pause_circle', danger: true, when: ['active'] },
+  { action: 'migrate', icon: 'database-zap', when: ['active', 'suspended'] },
+  { action: 'retry', icon: 'refresh-cw', when: ['failed'] },
+  { action: 'activate', icon: 'circle-play', when: ['suspended'] },
+  { action: 'suspend', icon: 'circle-pause', danger: true, when: ['active'] },
 ];
 
 /**
@@ -256,7 +256,7 @@ export class CenterDetailPage {
   }
 
   async removeDomain(d: TenantDomainInfo) {
-    const ok = await this.confirm.ask({ title: this.i18n.t('domains.deleteTitle'), message: `${d.domain}\n${this.i18n.t('domains.deleteConfirm')}`, danger: true, icon: 'link_off' });
+    const ok = await this.confirm.ask({ title: this.i18n.t('domains.deleteTitle'), message: `${d.domain}\n${this.i18n.t('domains.deleteConfirm')}`, danger: true, icon: 'unlink' });
     if (!ok) return;
     this.busyDomain.set(d.id);
     try {

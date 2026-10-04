@@ -23,7 +23,7 @@ code { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; 
   color: inherit;
   text-decoration: none;
   border-radius: var(--ecms-radius-s);
-  img { border-radius: 8px; flex: none; box-shadow: 0 0 0 1px var(--ecms-border); } // the charcoal mark stays visible in dark mode
+  img { flex: none; } // the red chevron mark reads on light and dark surfaces alike
 }
 .brand-name { font-size: 17px; font-weight: 500; letter-spacing: -0.01em; white-space: nowrap; b { font-weight: 700; } }
 .spacer { flex: 1 1 auto; }
@@ -111,8 +111,8 @@ code { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; 
   max-inline-size: 460px;
   padding: var(--ecms-space-5);
   background: var(--ecms-surface);
-  border: 1px solid var(--ecms-border);
   border-radius: var(--ecms-radius-l);
+  box-shadow: var(--ecms-elevation-1);
   h2 { font-size: 18px; font-weight: 600; }
   p { margin-block-start: var(--ecms-space-1); color: var(--ecms-text-2); line-height: 1.7; }
 }
@@ -127,8 +127,8 @@ code { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; 
 
 @mixin card {
   background: var(--ecms-surface);
-  border: 1px solid var(--ecms-border);
   border-radius: var(--ecms-radius-l);
+  box-shadow: var(--ecms-elevation-1);
 }
 
 /* every installer, per OS */

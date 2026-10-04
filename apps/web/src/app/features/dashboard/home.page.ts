@@ -2,8 +2,10 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { HttpClient } from '@angular/common/http';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { TuiButton, TuiIcon } from '@taiga-ui/core';
+import { TuiButton, TuiIcon, TuiTitle } from '@taiga-ui/core';
 import { TuiAvatar, TuiSkeleton } from '@taiga-ui/kit';
+import { TuiCardLarge, TuiHeader } from '@taiga-ui/layout';
+import { ECMS_CARD_OPTIONS } from '../../core/ui/card-options';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { API, TID, type DashboardData } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
@@ -38,9 +40,9 @@ interface Kpi {
 @Component({
   selector: 'ecms-home',
   imports: [
-    RouterLink, TuiAvatar, TuiButton, TuiIcon, TuiSkeleton, TranslocoDirective, KpiCard, EmptyState, CollectionsChart, ...I18N_PIPES,
+    RouterLink, TuiAvatar, TuiButton, TuiCardLarge, TuiHeader, TuiIcon, TuiSkeleton, TuiTitle, TranslocoDirective, KpiCard, EmptyState, CollectionsChart, ...I18N_PIPES,
   ],
-  providers: [provideTranslocoScope('dashboard', 'attendance'), MoneyPipe, NumPipe],
+  providers: [provideTranslocoScope('dashboard', 'attendance'), MoneyPipe, NumPipe, ECMS_CARD_OPTIONS],
   host: { class: 'ecms-canvas' },
   templateUrl: './home.page.html',
   styleUrl: './home.page.scss',
@@ -84,23 +86,23 @@ export class HomePage {
     // (attendance below 75 %), and red only on the money-overdue tile when something is actually overdue.
     return [
       {
-        key: 'activeStudents', label: 'activeStudents', value: n(d.activeStudents), icon: 'school', tone: 'primary', link: '/m/student',
+        key: 'activeStudents', label: 'activeStudents', value: n(d.activeStudents), icon: 'graduation-cap', tone: 'primary', link: '/m/student',
         hint: d.newStudentsThisMonth ? { key: 'newThisMonth', params: { n: n(d.newStudentsThisMonth) } } : null,
       },
       {
-        key: 'todaySessions', label: 'todaySessions', value: n(d.todaySessions.length), icon: 'event', tone: 'primary', link: '/attendance',
+        key: 'todaySessions', label: 'todaySessions', value: n(d.todaySessions.length), icon: 'calendar', tone: 'primary', link: '/attendance',
         hint: live ? { key: 'liveNow', params: { n: n(live) } } : null,
       },
       {
-        key: 'attendanceRate', label: 'attendanceRate', value: rate === null ? '—' : `${n(rate)}%`, icon: 'fact_check',
+        key: 'attendanceRate', label: 'attendanceRate', value: rate === null ? '—' : `${n(rate)}%`, icon: 'clipboard-check',
         tone: rate !== null && rate < 75 ? 'warn' : 'primary', hint: { key: 'last7Days', params: {} }, link: null,
       },
       {
-        key: 'collectedMonth', label: 'collectedMonth', value: this.money.transform(d.collectedThisMonth), icon: 'payments', tone: 'primary',
+        key: 'collectedMonth', label: 'collectedMonth', value: this.money.transform(d.collectedThisMonth), icon: 'banknote', tone: 'primary',
         hint: { key: 'collectedToday', params: { amount: this.money.transform(d.collectedToday) } }, link: '/m/payment',
       },
       {
-        key: 'overdue', label: 'overdue', value: this.money.transform(d.overdueAmount), icon: 'pending_actions',
+        key: 'overdue', label: 'overdue', value: this.money.transform(d.overdueAmount), icon: 'clock-alert',
         tone: d.overdueAmount > 0 ? 'bad' : 'primary',
         hint: d.overdueStudents ? { key: 'overdueStudents', params: { n: n(d.overdueStudents) } } : null, link: '/m/installment',
       },

@@ -8,7 +8,7 @@ import { I18nService } from '../i18n/i18n.service';
   selector: 'ecms-copy-button',
   imports: [TuiButton, TuiHint],
   template: `
-    <button tuiIconButton type="button" appearance="flat" size="xs" [iconStart]="copied() ? '@font.check' : '@font.content_copy'"
+    <button tuiIconButton type="button" appearance="flat" size="xs" [iconStart]="copied() ? '@tui.check' : '@tui.copy'"
             [class.done]="copied()" (click)="copy()" [tuiHint]="copied() ? i18n.t('common.copied') : i18n.t('common.copy')"
             [attr.data-testid]="testId()">{{ i18n.t('common.copy') }}</button>
   `,

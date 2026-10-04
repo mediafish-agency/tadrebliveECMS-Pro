@@ -41,7 +41,7 @@ export const pendingVerifications = (domains: readonly DomainWithVerification[])
     @if (records(); as v) {
       <section class="verify" [attr.data-testid]="'domain-verification-' + domain().domain">
         <header class="head">
-          <span class="head-ico" aria-hidden="true"><tui-icon icon="@font.dns" /></span>
+          <span class="head-ico" aria-hidden="true"><tui-icon icon="@tui.server" /></span>
           <div class="head-text">
             <div class="title">{{ 'settings.center.domain.verify.title' | transloco }} <bdi dir="ltr" class="ltr">{{ domain().domain }}</bdi></div>
             <div class="muted small">{{ 'settings.center.domain.verify.validUntil' | transloco }} {{ v.expiresAt | appDate: 'datetime' }}</div>
@@ -100,7 +100,7 @@ export const pendingVerifications = (domains: readonly DomainWithVerification[])
           <li><div class="step-title">{{ 'settings.center.domain.verify.step3' | transloco }}</div></li>
         </ol>
 
-        <p class="muted small foot"><tui-icon icon="@font.info" /><span>{{ 'settings.center.domain.verify.panelHint' | transloco }} {{ 'settings.center.domain.verify.expiryHint' | transloco }}</span></p>
+        <p class="muted small foot"><tui-icon icon="@tui.info" /><span>{{ 'settings.center.domain.verify.panelHint' | transloco }} {{ 'settings.center.domain.verify.expiryHint' | transloco }}</span></p>
       </section>
     }
   `,

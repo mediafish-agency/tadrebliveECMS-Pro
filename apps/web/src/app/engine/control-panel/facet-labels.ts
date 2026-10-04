@@ -34,8 +34,8 @@ export function facetView(f: Facet, meta: ModelDef, i18n: TextSource): FacetView
     case 'text':
       return { icon: 'search', title: null, text: f.values.join(or) };
     case 'filter':
-      return { icon: 'filter_alt', title: null, text: f.items.map((i) => filterItemLabel(meta, i, i18n)).join(or) };
+      return { icon: 'funnel', title: null, text: f.items.map((i) => filterItemLabel(meta, i, i18n)).join(or) };
     case 'groupBy':
-      return { icon: 'account_tree', title: null, text: f.fields.map((g) => groupSpecLabel(meta, g, i18n)).join(' › ') };
+      return { icon: 'network', title: null, text: f.fields.map((g) => groupSpecLabel(meta, g, i18n)).join(' › ') };
   }
 }

@@ -5,44 +5,68 @@
 .bar .title { display: flex; flex-direction: column; }
 .bar small { color: var(--ecms-text-3); font-size: 12px; }
 .spacer { flex: 1; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 20px; }
-.card {
-  background: var(--ecms-surface); border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-l);
-  padding: 20px; display: flex; flex-direction: column; gap: 16px;
-  transition: box-shadow var(--ecms-dur) var(--ecms-ease), transform var(--ecms-dur) var(--ecms-ease);
-  &:hover { box-shadow: var(--ecms-elevation-2); }
-}
-.card.wide { grid-column: 1 / -1; }
-h3 { margin: 0; font: var(--tui-typography-heading-h6); }
+/* dense: narrow cards fill the holes next to the narrow ones before a full-width card */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); grid-auto-flow: row dense; gap: 20px; align-items: start; }
+/* every section is a TuiCardLarge (compact, floating); body text back to the app's 14px */
+.card { font: var(--ecms-font-body); background: var(--ecms-surface); }
+.wide { grid-column: 1 / -1; }
+.head h3 { font: var(--ecms-font-heading); }
 .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 14px 18px; }
 .checks { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
 .value { font-size: 11px; color: var(--ecms-text-3); white-space: pre-wrap; max-inline-size: 100%; overflow: auto; }
 .loader-box { block-size: 56px; display: grid; place-items: center; color: var(--ecms-text-3); }
 .skel { inline-size: 160px; }
+.person { background: var(--ecms-ink); color: var(--ecms-on-ink); }
+
+/* surfaces + type scale */
+.layers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 16px; border-radius: var(--ecms-radius-l); background: var(--ecms-canvas); }
+.layer { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 16px; min-block-size: 84px; small { color: var(--ecms-text-3); font: var(--ecms-font-caption); } }
+.layer.base { border: 1px dashed var(--ecms-border-strong); border-radius: var(--ecms-radius-m); }
+.layer.raised { background: var(--ecms-surface); border-radius: var(--ecms-radius-l); box-shadow: var(--ecms-elevation-1); }
+.layer.overlay { background: var(--ecms-overlay); border-radius: var(--ecms-radius-xl); box-shadow: var(--ecms-elevation-3); }
+.type { display: flex; flex-direction: column; gap: 6px; }
+.t-display { font: var(--ecms-font-display); }
+.t-title { font: var(--ecms-font-title); }
+.t-heading { font: var(--ecms-font-heading); }
+.t-body { font: var(--ecms-font-body); }
+.t-label { font: var(--ecms-font-label); color: var(--ecms-text-2); }
+.t-caption { font: var(--ecms-font-caption); color: var(--ecms-text-3); }
+
+/* icons */
+.icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 4px; }
+.ico-cell {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px; border-radius: var(--ecms-radius-m);
+  tui-icon { font-size: 20px; }
+  small { font-size: 10px; color: var(--ecms-text-3); max-inline-size: 100%; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
+  &:hover { background: var(--ecms-surface-2); }
+}
+.s16 { font-size: 16px; }
+.s20 { font-size: 20px; }
+
+/* settings rows */
+.cells { display: flex; flex-direction: column; gap: 2px; }
+.cell { border-radius: var(--ecms-radius-m); color: inherit; text-decoration: none; }
+a.cell:hover { background: var(--ecms-surface-2); }
+.cell-ico { background: var(--ecms-surface-2); color: var(--ecms-text-2); }
+.cell-chev { font-size: 16px; color: var(--ecms-text-3); }
+
 .table-wrap { overflow: auto; border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m); }
 .ecms-table {
   inline-size: 100%; border-collapse: collapse; font-size: 14px;
-  th { text-align: start; font-weight: 500; color: var(--ecms-text-2); background: var(--ecms-surface-2); padding: 10px 14px; white-space: nowrap; }
+  th { text-align: start; font: var(--ecms-font-label); color: var(--ecms-text-2); background: var(--ecms-surface-2); padding: 10px 14px; white-space: nowrap; }
   td { padding: 12px 14px; border-block-start: 1px solid var(--ecms-border); }
   .num { text-align: end; font-variant-numeric: tabular-nums; }
   tbody tr { position: relative; transition: background var(--ecms-dur); }
   tbody tr:hover { background: var(--ecms-surface-2); }
   tbody tr:hover td:first-child, tbody tr.active-row td:first-child { box-shadow: inset calc(3px * var(--tui-inline, 1)) 0 0 var(--ecms-signal); }
 }
-.kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 16px; background: transparent; border: 0; padding: 0; }
-.kpi {
-  background: var(--ecms-surface); border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-l); padding: 18px 20px;
-  display: flex; flex-direction: column; gap: 6px; position: relative; overflow: hidden;
-  &::after { content: ''; position: absolute; inset-inline-start: 20px; inset-block-end: 0; inline-size: 36px; block-size: 3px; background: var(--ecms-ink); border-radius: 3px 3px 0 0; }
-  &.signal::after { background: var(--ecms-signal); }
-}
-.kpi-label { color: var(--ecms-text-2); font-size: 13px; }
-.kpi-value { font-size: 30px; font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; small { font-size: 14px; color: var(--ecms-text-3); } }
-.kpi.signal .kpi-value { color: var(--ecms-signal); }
-.kpi-hint { color: var(--ecms-text-3); font-size: 12px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 16px; background: none; }
 .powered { display: flex; align-items: center; justify-content: center; gap: 10px; margin-block-start: 40px; color: var(--ecms-text-3); font-size: 12px;
   img { block-size: 18px; } }
 .logo-dark { display: none; }
 :host-context([tuiTheme='dark']) .logo-light { display: none; }
 :host-context([tuiTheme='dark']) .logo-dark { display: inline; }
+@media (max-width: 599.98px) {
+  .layers { grid-template-columns: minmax(0, 1fr); }
+}

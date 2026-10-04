@@ -8,27 +8,27 @@
           @else if (loadingFirst()) { <span class="title-skel" [tuiSkeleton]="true">— — — — — —</span> }
           @else { <bdi class="name">{{ store.displayName() }}</bdi> }
         </h1>
-        @if (store.archived()) { <span tuiBadge appearance="neutral" size="m" iconStart="@font.inventory_2" class="archived">{{ t('engine.form.archivedBadge') }}</span> }
+        @if (store.archived()) { <span tuiBadge appearance="neutral" size="m" iconStart="@tui.package" class="archived">{{ t('engine.form.archivedBadge') }}</span> }
       </nav>
 
       <div class="tools">
         @if (position(); as p) {
           <div class="pager" role="group" [attr.aria-label]="t('engine.form.recordPager')">
             <bdi class="pos">{{ p.index | num }} / {{ p.total | num }}</bdi>
-            <button tuiIconButton type="button" appearance="flat" size="s" class="rtl-flip" iconStart="@font.chevron_left"
+            <button tuiIconButton type="button" appearance="flat" size="s" class="rtl-flip" iconStart="@tui.chevron-left"
               [disabled]="p.total < 2" (click)="step(-1)">{{ t('engine.form.prevRecord') }}</button>
-            <button tuiIconButton type="button" appearance="flat" size="s" class="rtl-flip" iconStart="@font.chevron_right"
+            <button tuiIconButton type="button" appearance="flat" size="s" class="rtl-flip" iconStart="@tui.chevron-right"
               [disabled]="p.total < 2" (click)="step(1)">{{ t('engine.form.nextRecord') }}</button>
           </div>
         }
         @if (store.canWrite() && !store.notFound()) {
           <div class="actions" [class.clean]="!showSave()">
             @if (showSave()) {
-              <button tuiButton type="button" appearance="secondary" iconStart="@font.undo" [attr.data-testid]="tid.form.discard" (click)="discard()">
+              <button tuiButton type="button" appearance="secondary" iconStart="@tui.undo-2" [attr.data-testid]="tid.form.discard" (click)="discard()">
                 {{ t('engine.form.discard') }}
               </button>
             }
-            <button tuiButton type="button" appearance="accent" iconStart="@font.check" class="save" [class.ghost]="!showSave()"
+            <button tuiButton type="button" appearance="accent" iconStart="@tui.check" class="save" [class.ghost]="!showSave()"
               [loading]="store.saving()" [disabled]="!store.isNew() && !store.dirty()" [attr.aria-hidden]="!showSave() || null"
               [tuiHint]="showSave() ? 'Alt+S' : null" [attr.data-testid]="tid.form.save" (click)="save()">
               {{ t('engine.form.save') }}
@@ -36,19 +36,19 @@
           </div>
         }
         @if (store.canArchive() || store.canDelete()) {
-          <button tuiIconButton type="button" appearance="flat" iconStart="@font.more_vert"
+          <button tuiIconButton type="button" appearance="flat" iconStart="@tui.ellipsis-vertical"
             [tuiDropdown]="more" [(tuiDropdownOpen)]="moreOpen" tuiDropdownAlign="end">{{ t('engine.form.actions') }}</button>
           <ng-template #more>
             <tui-data-list size="m">
               @if (store.canArchive()) {
                 @if (store.archived()) {
-                  <button tuiOption type="button" iconStart="@font.unarchive" (click)="setActive(true)">{{ t('common.unarchive') }}</button>
+                  <button tuiOption type="button" iconStart="@tui.archive-restore" (click)="setActive(true)">{{ t('common.unarchive') }}</button>
                 } @else {
-                  <button tuiOption type="button" iconStart="@font.archive" (click)="setActive(false)">{{ t('common.archive') }}</button>
+                  <button tuiOption type="button" iconStart="@tui.archive" (click)="setActive(false)">{{ t('common.archive') }}</button>
                 }
               }
               @if (store.canDelete()) {
-                <button tuiOption type="button" class="danger" iconStart="@font.delete" [attr.data-testid]="tid.form.delete" (click)="remove()">
+                <button tuiOption type="button" class="danger" iconStart="@tui.trash-2" [attr.data-testid]="tid.form.delete" (click)="remove()">
                   {{ t('engine.form.delete') }}
                 </button>
               }
@@ -63,14 +63,14 @@
 
     @if (store.notFound()) {
       <div class="sheet">
-        <ecms-empty-state icon="search_off" [title]="t('engine.form.notFound')" [message]="t('engine.form.notFoundHint')">
-          <a tuiButton appearance="secondary" iconStart="@font.arrow_back" class="back" [routerLink]="listLink()">{{ t('engine.form.back') }}</a>
+        <ecms-empty-state icon="search-x" [title]="t('engine.form.notFound')" [message]="t('engine.form.notFoundHint')">
+          <a tuiButton appearance="secondary" iconStart="@tui.arrow-left" class="back" [routerLink]="listLink()">{{ t('engine.form.back') }}</a>
         </ecms-empty-state>
       </div>
     } @else if (store.loadError()) {
       <div class="sheet">
-        <ecms-empty-state icon="cloud_off" [title]="t('engine.list.error')" [message]="t('errors.generic')">
-          <button tuiButton type="button" appearance="secondary" iconStart="@font.refresh" (click)="retry()">{{ t('engine.list.retry') }}</button>
+        <ecms-empty-state icon="cloud-off" [title]="t('engine.list.error')" [message]="t('errors.generic')">
+          <button tuiButton type="button" appearance="secondary" iconStart="@tui.refresh-cw" (click)="retry()">{{ t('engine.list.retry') }}</button>
         </ecms-empty-state>
       </div>
     } @else {
