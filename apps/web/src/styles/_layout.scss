@@ -47,7 +47,7 @@
     h3 { font-size: 15px; }
     .hint { color: var(--ecms-text-2); font-size: 13px; font-weight: 400; }
     .actions { margin-inline-start: auto; display: flex; gap: var(--ecms-space-2); flex-wrap: wrap; }
-    // Icon chip in front of a section title (<span class="section-icon"><tui-icon icon="@font.x"/></span>).
+    // Icon chip in front of a section title (<span class="section-icon"><tui-icon icon="@tui.…"/></span>).
     > .section-icon {
       display: grid;
       place-items: center;
