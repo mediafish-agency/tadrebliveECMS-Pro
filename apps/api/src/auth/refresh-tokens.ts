@@ -4,6 +4,8 @@
  * - Every refresh revokes the presented token and issues a successor in the same family.
  * - Presenting an already-rotated token revokes the whole family (theft signal) — except within a short
  *   grace window while the family still has a live successor (two tabs refreshing at the same moment).
+ * - A family id records the subject's token_version at sign-in (`<uuid>.v<n>`, see newFamilyId), so a
+ *   later credential reset (token_version bump) ends every older family even if a row was not revoked.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
@@ -46,6 +48,28 @@ export type RotateResult =
 export const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex');
 export const newRefreshToken = (): string => randomBytes(32).toString('base64url');
 
+const FAMILY_VERSION_RE = /\.v(\d{1,10})$/;
+
+/** New family id stamped with the subject's token_version at sign-in (kept by every rotation of the family). */
+export function newFamilyId(tokenVersion: number): string {
+  return `${randomUUID()}.v${tokenVersion}`;
+}
+
+/** token_version a family was issued for; null for legacy (unstamped) families. */
+export function familyTokenVersion(familyId: string): number | null {
+  const m = FAMILY_VERSION_RE.exec(familyId);
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * True when the family was issued before the subject's current token_version (password reset, CLI reset…):
+ * such a refresh token must not mint new access tokens. Legacy families are judged by revocation alone.
+ */
+export function isStaleFamily(familyId: string, currentTokenVersion: number): boolean {
+  const v = familyTokenVersion(familyId);
+  return v !== null && v !== currentTokenVersion;
+}
+
 export class RefreshTokens {
   constructor(private readonly store: RefreshStore, private readonly now: () => Date = () => new Date()) {}
 
@@ -81,6 +105,11 @@ export class RefreshTokens {
   /** Password change / deactivation: kill every session of the subject. */
   revokeAll(subjectId: number): Promise<void> {
     return this.store.revokeSubject(subjectId, this.now());
+  }
+
+  /** End one family (e.g. a family issued before the subject's current token_version). */
+  revokeFamily(familyId: string): Promise<void> {
+    return this.store.revokeFamily(familyId, this.now());
   }
 
   private async onRevokedPresented(s: RefreshSession, now: Date, meta: SessionMeta): Promise<RotateResult> {

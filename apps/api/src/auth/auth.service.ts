@@ -7,7 +7,7 @@ import type { AuthResponse, SessionUser } from '@ecms/shared';
 import { ctx, currentUser, type AuthUser } from '../core/tenancy/tenant-context.js';
 import { accountsFor, type Account, type AccountRepo } from './accounts.js';
 import { hashPassword, verifyPassword } from './password.js';
-import { RefreshTokens, type IssuedToken, type SessionMeta } from './refresh-tokens.js';
+import { RefreshTokens, isStaleFamily, newFamilyId, type IssuedToken, type SessionMeta } from './refresh-tokens.js';
 import { ACCESS_TTL_SEC, TokenService } from './token.service.js';
 import { invalidatePlatformAdminCache, invalidateUserCache } from './user-cache.js';
 
@@ -60,6 +60,11 @@ export class AuthService {
       await refresh.revokeAll(r.subjectId);
       throw this.sessionEnded('refresh_invalid');
     }
+    if (isStaleFamily(r.familyId, user.tokenVersion)) {
+      // signed in before a password reset / credential change: that login is over
+      await refresh.revokeFamily(r.familyId);
+      throw this.sessionEnded('refresh_invalid');
+    }
     return this.respond(accounts, user, { token: r.token, expiresAt: r.expiresAt, familyId: r.familyId });
   }
 
@@ -92,7 +97,7 @@ export class AuthService {
   private async startSession(accounts: AccountRepo, account: Account, meta: SessionMeta): Promise<AuthResult> {
     const user = await accounts.loadAuthUser(account.id);
     if (!user) throw new ForbiddenException({ code: 'account_disabled', message: MSG.disabled });
-    const refresh = await new RefreshTokens(accounts.sessions()).issue(account.id, meta);
+    const refresh = await new RefreshTokens(accounts.sessions()).issue(account.id, meta, newFamilyId(user.tokenVersion));
     return this.respond(accounts, user, refresh);
   }
 

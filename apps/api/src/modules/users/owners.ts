@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, or, sql } from 'drizzle-orm';
 import { apiError } from '../../core/http/errors.js';
 import { roles, userRoles, users } from '../../db/tenant.schema.js';
 import type { TenantConn } from '../../db/types.js';
@@ -45,4 +45,16 @@ export async function isOwnerUser(db: TenantConn, userId: number): Promise<boole
     .where(and(eq(users.id, userId), eq(roles.key, OWNER_ROLE_KEY)))
     .limit(1);
   return !!row;
+}
+
+/**
+ * Which of `userIds` are owners (owner role or the is_owner flag, active or not).
+ * Used to keep owner accounts out of reach of non-owner admins on every write path.
+ */
+export async function ownerIdsAmong(db: TenantConn, userIds: number[]): Promise<number[]> {
+  if (!userIds.length) return [];
+  const hasOwnerRole = sql`exists (select 1 from ${userRoles} inner join ${roles} on ${roles.id} = ${userRoles.roleId}
+    where ${userRoles.userId} = ${users.id} and ${roles.key} = ${OWNER_ROLE_KEY})`;
+  const rows = await db.select({ id: users.id }).from(users).where(and(inArray(users.id, userIds), or(eq(users.isOwner, true), hasOwnerRole)));
+  return rows.map((r) => r.id);
 }

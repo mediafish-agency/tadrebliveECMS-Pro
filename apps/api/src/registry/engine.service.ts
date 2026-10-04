@@ -5,7 +5,7 @@ import {
   type BulkRequest, type BulkResponse, type M2O, type NameSearchRequest, type ReadGroupRequest, type ReadGroupResponse, type RecordData, type SearchRequest, type SearchResponse,
 } from '@ecms/shared';
 import { apiError } from '../core/http/errors.js';
-import { BULK_MAX } from './dto.js';
+import { BULK_MAX, BULK_PER_RECORD_MAX } from './dto.js';
 import { domainMentions, sqlAnd } from './query/domain-compiler.js';
 import { baseColumn, fieldExpr } from './query/fields.js';
 import {
@@ -19,7 +19,7 @@ import { NOT_FOUND, countWhere, matchingIds, readOne, readOneOr404, searchRecord
 import { inWriteTx, openScope, type EngineAction, type EngineScope } from './scope.js';
 import { mapWriteError } from './write/pg-errors.js';
 import { validateWrite } from './write/validator.js';
-import { deleteRecords, insertRecord, lockRows, setActive, updateRecord } from './write-ops.js';
+import { deleteRecords, hasUpdateHooks, insertRecord, lockRows, setActive, updateRecord, updateRecords } from './write-ops.js';
 
 export const SEARCH_DEFAULT_LIMIT = 80;
 export const SEARCH_MAX_LIMIT = 200;
@@ -110,9 +110,9 @@ export class EngineService {
     const s = openScope(model, 'delete');
     await this.guard(s, 'delete', () => inWriteTx(s, async (w) => {
       const archivable = !!w.binding.meta.archivable && 'active' in w.binding.allColumns;
-      const old = (await lockRows(w, [id], archivable ? ['active'] : [])).get(id);
-      if (!old) throw apiError(404, 'not_found', NOT_FOUND, { model, id });
-      if (archivable) await setActive(w, [id], false);
+      const locked = await lockRows(w, [id], archivable ? ['active'] : []);
+      if (!locked.has(id)) throw apiError(404, 'not_found', NOT_FOUND, { model, id });
+      if (archivable) await setActive(w, [id], false, locked);
       else await deleteRecords(w, [id]);
     }));
   }
@@ -129,20 +129,20 @@ export class EngineService {
       throw apiError(422, 'validation', { ar: 'مفيش حاجة تتعدل', en: 'Nothing to update' }, { issues: [] });
     }
     const ids = await this.bulkIds(s, req);
+    // a bounded transaction: per-record work (hooks) and every bulk 'update' hold row locks for the whole request
+    const perRecord = req.action === 'update' || (req.action !== 'delete' && hasUpdateHooks(s));
+    if (perRecord && ids.length > BULK_PER_RECORD_MAX) {
+      throw apiError(422, 'bulk_too_large', {
+        ar: `العدد كبير أوي (${ids.length})، الحد ${BULK_PER_RECORD_MAX} في المرة الواحدة`,
+        en: `Too many records (${ids.length}); at most ${BULK_PER_RECORD_MAX} per request`,
+      }, { total: ids.length, max: BULK_PER_RECORD_MAX });
+    }
     const affected = await this.guard(s, req.action === 'delete' ? 'delete' : 'write', () => inWriteTx(s, async (w) => {
       switch (req.action) {
         case 'archive': return (await setActive(w, ids, false)).length;
         case 'unarchive': return (await setActive(w, ids, true)).length;
         case 'delete': return (await deleteRecords(w, ids)).length;
-        case 'update': {
-          const locked = await lockRows(w, ids, Object.keys(values));
-          let n = 0;
-          for (const id of ids) {
-            const old = locked.get(id);
-            if (old && (await updateRecord(w, old, values))) n++;
-          }
-          return n;
-        }
+        case 'update': return updateRecords(w, await lockRows(w, ids, Object.keys(values)), ids, values);
       }
     }));
     return { affected };
