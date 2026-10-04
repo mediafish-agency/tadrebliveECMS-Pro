@@ -5,7 +5,8 @@
 .bar .title { display: flex; flex-direction: column; }
 .bar small { color: var(--ecms-text-3); font-size: 12px; }
 .spacer { flex: 1; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 20px; align-items: start; }
+/* dense: narrow cards fill the holes next to the narrow ones before a full-width card */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); grid-auto-flow: row dense; gap: 20px; align-items: start; }
 /* every section is a TuiCardLarge (compact, floating); body text back to the app's 14px */
 .card { font: var(--ecms-font-body); background: var(--ecms-surface); }
 .wide { grid-column: 1 / -1; }
