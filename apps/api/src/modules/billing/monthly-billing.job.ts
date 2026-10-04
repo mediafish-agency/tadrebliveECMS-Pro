@@ -3,7 +3,8 @@
  * It runs a few seconds after startup, then checks every 15 minutes whether the Cairo date changed; on a new date it
  * walks the centers two at a time through the shared tenant pools (a lease per center, never a pool of its own).
  * In each center it first cancels months billed ahead by an older version (cancelFutureMonths), then bills.
- * A center that fails, or is not migrated yet, does not stop the others and is retried at the next check.
+ * A center that fails does not stop the others and is retried at the next check. A center on another schema version
+ * (not migrated yet) is skipped: the deploy restarts the API after migrating, and the next run takes it.
  * Off under tests (they call tick()). The screens that show or collect money due bill a missing month themselves
  * (refreshMonthlyCharges), so the job only has to be timely.
  */
@@ -41,7 +42,7 @@ export interface MonthlyBillingRun extends CenterResult {
   date: string;
   centers: number;
   failed: CenterFailure[];
-  /** active centers whose schema is behind (retried at the next check) */
+  /** active centers on another schema version, skipped */
   notReady: number;
 }
 
@@ -78,7 +79,7 @@ export class MonthlyBillingJob implements OnModuleInit, OnModuleDestroy {
   private timer: NodeJS.Timeout | null = null;
   /** Cairo date of the last run */
   private lastDate: string | null = null;
-  /** centers to run again at the next check (failed, or not migrated yet) */
+  /** centers that failed: run again at the next check */
   private readonly retry = new Set<number>();
   private running: Promise<MonthlyBillingRun | null> | null = null;
   private stopped = false;
@@ -140,9 +141,9 @@ export class MonthlyBillingJob implements OnModuleInit, OnModuleDestroy {
     const targets = newDay ? list : list.filter((t) => this.retry.has(t.id));
     this.lastDate = date;
     this.retry.clear();
+    // only centers on this code's schema (never one migrated by another version)
     const latest = latestSchemaVersion('tenant');
-    const ready = targets.filter((t) => t.schemaVersion >= latest);
-    for (const t of targets) if (t.schemaVersion < latest) this.retry.add(t.id);
+    const ready = targets.filter((t) => t.schemaVersion === latest);
 
     const r = await billCenters(ready, (t) => this.billCenter(t, date), CONCURRENCY, () => this.stopped);
     for (const f of r.failed) this.retry.add(f.id);
@@ -152,7 +153,7 @@ export class MonthlyBillingJob implements OnModuleInit, OnModuleDestroy {
     const failed = r.failed.length ? ` — failed: ${r.failed.map((f) => `${f.slug} (${f.error})`).join('; ')}` : '';
     const line = `monthly charges ${date}: ${run.centers} center(s), ${run.billed} month(s) billed, ${r.failed.length} failed`
       + `${run.cancelled ? `, ${run.cancelled} month(s) billed ahead cancelled` : ''}`
-      + `${run.notReady ? `, ${run.notReady} not migrated yet` : ''}${failed}`;
+      + `${run.notReady ? `, ${run.notReady} skipped (other schema version)` : ''}${failed}`;
     if (r.failed.length) this.log.warn(line);
     else this.log.log(line);
     return run;

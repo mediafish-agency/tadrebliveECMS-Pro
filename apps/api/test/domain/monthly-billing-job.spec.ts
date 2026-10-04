@@ -1,6 +1,6 @@
 /**
  * MonthlyBillingJob (no database): one run per Cairo date, two centers at a time, a failing center isolated and
- * retried at the next check, centers not migrated yet skipped and retried, never two runs at once, off under tests.
+ * retried at the next check, centers on another schema version skipped, never two runs at once, off under tests.
  */
 import { describe, expect, it } from 'vitest';
 import { latestSchemaVersion } from '../../src/db/migrator.js';
@@ -80,13 +80,13 @@ describe('MonthlyBillingJob', () => {
     expect(await job.tick(new Date('2026-11-01T23:30:00Z'))).toMatchObject({ date: '2026-11-02', centers: 3 });
   });
 
-  it('skips a center that is not migrated yet and retries it', async () => {
-    const job = new FakeJob([center(1), center(2, LATEST - 1)]);
-    expect(await job.tick(at('2026-12-01'))).toMatchObject({ centers: 1, notReady: 1 });
+  it('skips a center on another schema version (the run after its migration takes it)', async () => {
+    const job = new FakeJob([center(1), center(2, LATEST - 1), center(3, LATEST + 1)]);
+    expect(await job.tick(at('2026-12-01'))).toMatchObject({ centers: 1, notReady: 2 });
     expect(job.calls).toEqual(['c1@2026-12-01']);
-    job.list = [center(1), center(2)];
-    expect(await job.tick(at('2026-12-01'))).toMatchObject({ centers: 1, notReady: 0 });
-    expect(job.calls).toEqual(['c1@2026-12-01', 'c2@2026-12-01']);
+    job.list = [center(1), center(2), center(3)];
+    expect(await job.tick(at('2026-12-01', 12))).toBeNull(); // not retried within the day
+    expect(await job.tick(at('2026-12-02'))).toMatchObject({ centers: 3, notReady: 0 });
   });
 
   it('never runs twice at once, and a failed listing of the centers is retried', async () => {
