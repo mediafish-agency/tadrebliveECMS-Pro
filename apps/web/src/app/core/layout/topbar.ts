@@ -11,14 +11,15 @@ import { Toast } from '../feedback/toast.service';
 import { BrandMark } from '../ui/brand-mark';
 import { UserMenu } from './user-menu';
 
-/** OWNER: F1. White 60px app bar: menu toggle, center logo + name, ع/EN, theme, user menu. */
+/** OWNER: F1. White 60px app bar: sidebar/drawer toggle, center logo + name, ع/EN, theme, user menu. */
 @Component({
   selector: 'ecms-topbar',
   imports: [RouterLink, TranslocoPipe, TuiButton, TuiHint, BrandMark, UserMenu],
   host: { class: 'ecms-topbar', '[class.platform]': 'ctx.isPlatform()' },
   template: `
-    <button tuiIconButton type="button" appearance="flat" size="s" class="toggle" [class.rtl-flip]="menuOpen()"
-            [iconStart]="menuOpen() ? '@tui.panel-left-close' : '@tui.menu'" (click)="menuToggle.emit()"
+    <!-- desktop: collapse/expand the sidebar panel (the panel glyph mirrors with the sidebar in RTL); phones: the drawer -->
+    <button tuiIconButton type="button" appearance="flat" size="s" class="toggle" [class.rtl-flip]="!mobile()"
+            [iconStart]="mobile() ? '@tui.menu' : menuOpen() ? '@tui.panel-left-close' : '@tui.panel-left-open'" (click)="menuToggle.emit()"
             aria-controls="app-sidebar" [attr.aria-expanded]="menuOpen()" [tuiHint]="'shell.toggleMenu' | transloco"
             data-testid="shell-menu-toggle">{{ 'shell.toggleMenu' | transloco }}</button>
 
@@ -49,18 +50,20 @@ import { UserMenu } from './user-menu';
     :host {
       display: flex; align-items: center; gap: 8px; flex: none;
       block-size: var(--ecms-topbar-h); padding-inline: 12px 16px;
-      background: var(--ecms-surface); border-block-end: 1px solid var(--ecms-border);
+      background: var(--ecms-surface); box-shadow: inset 0 -1px 0 var(--ecms-border);
       position: relative; z-index: 3;
     }
+    .toggle { color: var(--ecms-text-2); }
     .brand {
       display: flex; align-items: center; gap: 10px; min-inline-size: 0;
       text-decoration: none; color: inherit; padding-inline: 4px; border-radius: var(--ecms-radius-s);
     }
-    .name { font-weight: 600; font-size: 16px; letter-spacing: -0.01em; min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
+    .name { font: var(--ecms-font-heading); min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
     .spacer { flex: 1 1 auto; }
     .tools { display: flex; align-items: center; gap: 4px; flex: none; }
-    .lang { min-inline-size: 40px; font-weight: 600; padding-inline: 10px; }
-    .sep { inline-size: 1px; block-size: 24px; background: var(--ecms-border); margin-inline: 6px; }
+    .lang { min-inline-size: 40px; font-weight: 500; padding-inline: 10px; }
+    .theme { color: var(--ecms-text-2); }
+    .sep { inline-size: 1px; block-size: 24px; background: var(--ecms-border); margin-inline: 8px; }
     @media (max-width: 599.98px) {
       :host { padding-inline: 8px; gap: 4px; }
       .sep { display: none; }
@@ -77,6 +80,8 @@ import { UserMenu } from './user-menu';
 })
 export class Topbar {
   readonly menuOpen = input(false);
+  /** phone/tablet layout: the toggle opens the drawer (hamburger) instead of collapsing the sidebar */
+  readonly mobile = input(false);
   readonly menuToggle = output<void>();
   protected readonly TID = TID;
   protected readonly ctx = inject(AppContext);

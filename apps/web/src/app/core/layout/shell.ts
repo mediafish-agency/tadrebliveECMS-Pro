@@ -41,7 +41,7 @@ const MOBILE_QUERY = '(max-width: 959.98px)';
       <div class="ecms-backdrop" [class.on]="mobileOpen()" (click)="closeDrawer()" aria-hidden="true"></div>
     }
     <div class="ecms-main">
-      <ecms-topbar [menuOpen]="menuOpen()" (menuToggle)="toggleMenu()" />
+      <ecms-topbar [menuOpen]="menuOpen()" [mobile]="isMobile()" (menuToggle)="toggleMenu()" />
       <main id="main" tabindex="-1" class="ecms-canvas">
         <router-outlet />
       </main>

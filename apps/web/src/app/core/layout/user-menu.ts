@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { TuiDataList, TuiDropdown, TuiIcon } from '@taiga-ui/core';
+import { TuiCell, TuiDataList, TuiDropdown, TuiIcon, TuiTitle } from '@taiga-ui/core';
 import { TuiAvatar } from '@taiga-ui/kit';
 import { TID } from '@ecms/shared';
 import { AppContext } from '../context/app-context';
@@ -13,7 +13,7 @@ import { DESKTOP_DOWNLOADS_ENABLED } from './menu';
 /** OWNER: F1. Avatar button + Taiga dropdown: إعداداتي, إعدادات السنتر, تطبيق الكمبيوتر (not inside the desktop app), خروج. */
 @Component({
   selector: 'ecms-user-menu',
-  imports: [RouterLink, TranslocoPipe, TuiAvatar, TuiDataList, TuiDropdown, TuiIcon, LoginPipe],
+  imports: [RouterLink, TranslocoPipe, TuiAvatar, TuiCell, TuiDataList, TuiDropdown, TuiIcon, TuiTitle, LoginPipe],
   template: `
     <button type="button" class="trigger" [tuiDropdown]="menu" [(tuiDropdownOpen)]="open" tuiDropdownAlign="end"
             [attr.data-testid]="TID.shell.userMenu" [attr.aria-label]="'shell.userMenu' | transloco" [class.open]="open()">
@@ -22,11 +22,11 @@ import { DESKTOP_DOWNLOADS_ENABLED } from './menu';
       <tui-icon icon="@tui.chevron-down" class="chev" />
     </button>
     <ng-template #menu>
-      <div class="who">
+      <div tuiCell="m" class="who">
         <span tuiAvatar size="m" class="avatar big" aria-hidden="true">{{ initials() }}</span>
-        <div class="who-text">
-          <div class="who-name">{{ user()?.name }}</div>
-          <span class="who-login"><bdi dir="ltr">{{ user()?.login | login }}</bdi></span>
+        <div tuiTitle>
+          <span class="who-name">{{ user()?.name }}</span>
+          <span tuiSubtitle class="who-login"><bdi dir="ltr">{{ user()?.login | login }}</bdi></span>
         </div>
       </div>
       <tui-data-list [attr.aria-label]="'shell.userMenu' | transloco">
@@ -52,20 +52,21 @@ import { DESKTOP_DOWNLOADS_ENABLED } from './menu';
   `,
   styles: `
     .trigger {
-      display: inline-flex; align-items: center; gap: 8px; block-size: 42px; padding-block: 0; padding-inline: 4px 10px;
-      border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-pill); background: transparent;
+      display: inline-flex; align-items: center; gap: 8px; block-size: 40px; padding-block: 0; padding-inline: 4px 8px;
+      border: 0; border-radius: var(--ecms-radius-pill); background: transparent;
       color: inherit; font: inherit; cursor: pointer;
-      transition: background-color var(--ecms-dur) var(--ecms-ease), border-color var(--ecms-dur) var(--ecms-ease);
+      transition: background-color var(--ecms-dur) var(--ecms-ease);
     }
-    .trigger:hover, .trigger.open { background: var(--ecms-surface-2); border-color: var(--ecms-border-strong); }
+    .trigger:hover, .trigger.open { background: var(--ecms-surface-2); }
+    .trigger:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: 2px; }
     .avatar { background: var(--ecms-ink); color: var(--ecms-on-ink); font-weight: 600; }
     .name { max-inline-size: 160px; min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-    .chev { font-size: 20px; color: var(--ecms-text-2); transition: transform var(--ecms-dur) var(--ecms-ease); }
+    .chev { font-size: 16px; color: var(--ecms-text-3); transition: transform var(--ecms-dur) var(--ecms-ease); }
     .trigger.open .chev { transform: rotate(180deg); }
-    .who { display: flex; align-items: center; gap: 12px; padding: 14px 16px 10px; min-inline-size: 240px; }
-    .who-text { display: flex; flex-direction: column; min-inline-size: 0; }
+    /* the signed-in person as a TuiCell (avatar + title + subtitle) above the menu options */
+    .who { min-inline-size: 248px; margin: 4px 0 2px; }
     .who-name { font-weight: 600; min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
-    .who-login { color: var(--ecms-text-2); font-size: 12px; text-align: start; }
+    .who-login { text-align: start; }
     .logout::before { transform: scaleX(var(--tui-inline, 1)); }
     .sep { border: 0; block-size: 1px; background: var(--ecms-border); margin: 4px 0; }
     @media (max-width: 599.98px) {
