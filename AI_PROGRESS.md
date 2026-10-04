@@ -78,7 +78,13 @@
 - `screens.mjs --browser webkit` fails inside the VS Code snap environment. Run it from a clean shell.
 - Local docker DB contains many `e2e-*` test centers. They are harmless; reset with `docker compose down -v` if wanted.
 
-## 6. Possible next steps (not requested yet)
+## 6. Round 3 (user-approved 2026-10-04): desktop downloads, WhatsApp reminders, 12-hour time with ص/م
+- Desktop installers BUILT: GitHub run 37214980647 (Windows NSIS+MSI, macOS universal DMG) + local Linux deb/AppImage → collected in `/mnt/D/tadrebliveECMS-Pro/dist-desktop/` (+ SHA256SUMS, gitignored). Next: host at https://ecms.tadreb.live/downloads (+ download page/links).
+- WhatsApp reminders: Reminders screen (absences + payments due), template settings section, send log (no double messages), wa.me one-tap; WhatsApp Business API later.
+- Time: custom 12h time input with ص/م everywhere (value stays 'HH:mm').
+- Sequencing: merge polish pass (p1/p2) first, then a round-3 workflow (downloads / WhatsApp / time input) → review → deploy.
+
+## 6b. Other possible next steps (not requested yet)
 1. Host the desktop installers for download, e.g. `/downloads` on the VPS, or trigger the GitHub workflow for Windows.
 2. Code-signing certificates for Windows and macOS.
 3. WhatsApp/SMS reminders, QR student cards, teacher payroll, guardian portal (round-1 fast-follow list).
