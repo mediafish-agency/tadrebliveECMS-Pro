@@ -4,6 +4,7 @@ export * from './kpi-card';
 export * from './phone-input';
 export * from './nid-input';
 export * from './money-input';
+export * from './time-input';
 export * from './m2o-autocomplete';
 export * from './file-drop';
 export * from './confirm-dialog';

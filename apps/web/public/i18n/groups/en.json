@@ -10,7 +10,7 @@
     "add": "Add a slot",
     "remove": "Remove slot",
     "empty": "No slots yet — add a day and time",
-    "badTime": "Enter a valid time (HH:mm)",
+    "badTime": "Invalid time — type it like 4:30 or 1630",
     "badOrder": "The end time must be after the start time",
     "overlap": "Two slots overlap on the same day"
   },

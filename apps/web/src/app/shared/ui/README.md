@@ -13,6 +13,7 @@ Taiga/Maskito masks see them (`shared/forms/latin-digits.ts`).
 | `<ecms-phone-input>` | `phone-input.ts` `PhoneInput` | E.164 `+201XXXXXXXXX` \| partial digits while typing \| null | Maskito EG mask (`EG_MOBILE_MASK`, `EG_PHONE_MASK` with `[allowLandline]`), shows `010 1234 5678`; `+20`/`0020` paste normalized; LTR digits |
 | `<ecms-nid-input>` | `nid-input.ts` `NidInput` | 14-digit string \| null | `(parsed)` → `NationalIdInfo` (birthdate, gender, governorate); shows the parsed birthdate under the field |
 | `<ecms-money-input>` | `money-input.ts` `MoneyInput` | number \| null (EGP) | `tuiInputNumber`, postfix ` ج.م` / ` EGP`, `[min]` (default 0) |
+| `<ecms-time-input>` | `time-input.ts` `TimeInput` | `'HH:mm'` (24h) \| the typed text when it is not a time \| null | plain LTR text + ص \| م / AM \| PM toggle, **parse on commit** (blur / Enter / toggle / a·p·ص·م keys → `commitTime12` → `parseTime12`, rules in docs/DESIGN.md «Time parsing»: «1430» = 14:30, «130» = 1:30, «16» = 16:00, «4 م» = 16:00, 01–12 keep the toggle); no mask, the text is never rewritten while focused; ↑/↓ `[step]` minutes; 44×44 toggle options on phones; `[defaultPeriod]` (pm), `[readonly]`, `[showError]`; validator `time24Validator` (key `time`); logic in `shared/forms/time12.ts` |
 | `<ecms-m2o-autocomplete model="group" [domain]>` | `m2o-autocomplete.ts` `M2oAutocomplete` | id \| null | `TuiComboBox` fed by name_search (250 ms debounce), cleaner when not required, `[initial]` M2O display, `(picked)` M2O \| null; options carry `TID.m2o.option(i)` |
 
 Display widgets:

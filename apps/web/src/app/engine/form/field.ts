@@ -7,7 +7,7 @@ import {
 } from '@taiga-ui/core';
 import type { TuiStringHandler } from '@taiga-ui/cdk';
 import {
-  TuiChevron, TuiInputChip, TuiInputColor, TuiInputDate, TuiInputNumber, TuiInputTime, TuiSelect, TuiSwitch, TuiTextarea,
+  TuiChevron, TuiInputChip, TuiInputColor, TuiInputDate, TuiInputNumber, TuiSelect, TuiSwitch, TuiTextarea,
 } from '@taiga-ui/kit';
 import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
 import { EMPTY, merge, of, scan, switchMap } from 'rxjs';
@@ -21,6 +21,7 @@ import { M2oAutocomplete } from '../../shared/ui/m2o-autocomplete';
 import { MoneyInput } from '../../shared/ui/money-input';
 import { NidInput } from '../../shared/ui/nid-input';
 import { PhoneInput } from '../../shared/ui/phone-input';
+import { TimeInput } from '../../shared/ui/time-input';
 import { ListCell } from '../list/list-cell';
 import { FormStore } from './form-store';
 import { ScheduleEditor } from './schedule-editor';
@@ -42,8 +43,8 @@ const DECIMAL_FORMAT: Partial<TuiNumberFormatSettings> = { maximumFractionDigits
   imports: [
     ReactiveFormsModule, TranslocoPipe, LabelPipe,
     TuiCalendar, TuiDataList, TuiDropdown, TuiError, TuiInput, TuiLabel, TuiNumberFormat, TuiTextfield,
-    TuiChevron, TuiInputChip, TuiInputColor, TuiInputDate, TuiInputNumber, TuiInputTime, TuiSelect, TuiSwitch, TuiTextarea,
-    M2oAutocomplete, MoneyInput, NidInput, PhoneInput, ListCell, ScheduleEditor,
+    TuiChevron, TuiInputChip, TuiInputColor, TuiInputDate, TuiInputNumber, TuiSelect, TuiSwitch, TuiTextarea,
+    M2oAutocomplete, MoneyInput, NidInput, PhoneInput, TimeInput, ListCell, ScheduleEditor,
   ],
   // fields are usually projected into custom forms, which provide their own scope: keep 'engine' for the widget itself
   providers: [provideTranslocoScope('engine')],

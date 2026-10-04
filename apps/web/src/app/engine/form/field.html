@@ -53,13 +53,7 @@
       }
     }
     @case ('time') {
-      @if (c) {
-        <tui-textfield>
-          <label tuiLabel>{{ caption() }}@if (required()) {<span class="req" aria-hidden="true">*</span>}</label>
-          <input tuiInputTime dir="ltr" [formControl]="c" [required]="required()" />
-        </tui-textfield>
-        <tui-error [error]="shownError()" />
-      }
+      @if (c) { <ecms-time-input [formControl]="c" [label]="caption()" [required]="required()" /> }
     }
     @case ('selection') {
       @if (c) {

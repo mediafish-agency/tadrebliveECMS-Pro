@@ -1,11 +1,12 @@
 /** Group form override (F3): weekly schedule editor, enrollment dialog and session generation. */
 import { expect, type Page } from '@playwright/test';
 import { API, TID, WEEKDAY_LABELS, type EnrollResponse, type ScheduleSlot } from '@ecms/shared';
-import { allByTid, chooseOption, pathIs, pickSuggestion } from './ui.js';
+import { allByTid, chooseOption, fillTime, pathIs, pickSuggestion } from './ui.js';
 
 /**
  * Fills the `schedule` widget slot by slot: «إضافة ميعاد» (TID.schedule.add) appends a row, each row has a
- * day select and start/end time inputs (TID.schedule.day/start/end(i)).
+ * day select and start/end time inputs (TID.schedule.day/start/end(i)). Times are stored 'HH:mm'; `fillTime` writes the
+ * period with the time and commits it (blur), so a morning slot ('09:00') is not read in the field's default م.
  */
 export async function setWeeklySchedule(page: Page, slots: ScheduleSlot[]): Promise<void> {
   const box = page.getByTestId(TID.form.field('schedule'));
@@ -19,8 +20,8 @@ export async function setWeeklySchedule(page: Page, slots: ScheduleSlot[]): Prom
     await box.getByTestId(TID.schedule.day(i)).click();
     await chooseOption(page, WEEKDAY_LABELS[slot.day]!.ar);
     await expect(box.getByTestId(TID.schedule.day(i))).toHaveValue(WEEKDAY_LABELS[slot.day]!.ar);
-    await box.getByTestId(TID.schedule.start(i)).fill(slot.start);
-    await box.getByTestId(TID.schedule.end(i)).fill(slot.end);
+    await fillTime(box.getByTestId(TID.schedule.start(i)), slot.start);
+    await fillTime(box.getByTestId(TID.schedule.end(i)), slot.end);
   }
 }
 

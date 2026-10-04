@@ -97,3 +97,19 @@ export const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, 
 
 /** Path part of a response URL matches exactly (ignores host, port and query). */
 export const pathIs = (url: string, path: string): boolean => new URL(url).pathname === path;
+
+/**
+ * Sets an `<ecms-time-input>` (located by its native input, e.g. `getByTestId(TID.schedule.start(0))`) to a stored
+ * 'HH:mm'. The field reads its text on commit (blur, Enter): `fill('16:00')` + blur stores '16:00', but an hour of 01–12
+ * alone takes the ص/م toggle's period (docs/DESIGN.md, «Time parsing»), so the text carries its period («09:00 am»,
+ * «16:00 pm»: a written period wins, and may agree with a 24-hour hour). Waits for the canonical «hh:mm» + toggle.
+ */
+export async function fillTime(input: Locator, hhmm: string): Promise<void> {
+  const [h, m] = hhmm.split(':').map(Number) as [number, number];
+  const period = h < 12 ? 'am' : 'pm';
+  await input.fill(`${hhmm} ${period}`);
+  await input.blur();
+  await expect(input).toHaveValue(`${String(h % 12 || 12).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
+  const host = input.locator('xpath=ancestor::ecms-time-input[1]');
+  await expect(host.locator(`[data-period="${period}"]`)).toHaveAttribute('aria-checked', 'true');
+}
