@@ -9,18 +9,21 @@ import { StatusBadge } from '../../shared/ui/status-badge';
 
 const isM2O = (v: unknown): v is M2O => typeof v === 'object' && v !== null && 'display' in v;
 
-/** One list cell rendered by field type. */
+/** One list cell rendered by field type. Free text and many2one names are <bdi class="trunc">: an Arabic name in the
+ * English UI lines up with the column and truncates at its own logical end. */
 @Component({
   selector: 'ecms-cell',
   imports: [TuiChip, TuiIcon, TranslocoPipe, StatusBadge, AppDatePipe, MoneyPipe, NumPipe, PhonePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
-    :host { display: block; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    :host { display: block; min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
     .num { font-variant-numeric: tabular-nums; }
     .neg { color: var(--ecms-bad); }
     .phone { display: inline-flex; align-items: center; gap: 6px; }
-    .wa { display: inline-grid; place-items: center; inline-size: 26px; block-size: 26px; border-radius: 50%; color: var(--ecms-ok); text-decoration: none;
-      opacity: .75; transition: opacity var(--ecms-dur), background var(--ecms-dur); }
+    .wa { position: relative; display: inline-grid; place-items: center; inline-size: 26px; block-size: 26px; border-radius: 50%; color: var(--ecms-ok);
+      text-decoration: none; opacity: .75; transition: opacity var(--ecms-dur), background var(--ecms-dur); }
+    /* phones: a 44px touch target around the small round icon */
+    @media (max-width: 599.98px) { .wa::after { content: ''; position: absolute; inset: -9px; } }
     .wa:hover, .wa:focus-visible { opacity: 1; background: var(--ecms-ok-bg); outline: none; }
     .wa tui-icon { font-size: 17px; }
     .bool { font-size: 20px; vertical-align: middle; }
@@ -46,7 +49,7 @@ const isM2O = (v: unknown): v is M2O => typeof v === 'object' && v !== null && '
           </span>
         }
         @case ('selection') { <ecms-status-badge [value]="$any(v)" [options]="def().options ?? []" /> }
-        @case ('many2one') { {{ m2o() }} }
+        @case ('many2one') { <bdi class="trunc">{{ m2o() }}</bdi> }
         @case ('bool') {
           <tui-icon class="bool" [class.on]="!!v" [class.off]="!v" [icon]="v ? '@font.check_circle' : '@font.remove'"
             role="img" [attr.aria-label]="(v ? 'common.yes' : 'common.no') | transloco" />
@@ -58,7 +61,7 @@ const isM2O = (v: unknown): v is M2O => typeof v === 'object' && v !== null && '
         @case ('nid') { <bdi dir="ltr" class="num">{{ v }}</bdi> }
         @case ('email') { <bdi dir="ltr">{{ v }}</bdi> }
         @case ('json') { <span class="muted">…</span> }
-        @default { {{ v }} }
+        @default { <bdi class="trunc">{{ v }}</bdi> }
       }
     }
   `,

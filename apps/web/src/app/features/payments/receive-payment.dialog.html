@@ -1,9 +1,8 @@
 <ng-container *transloco="let t">
   <header class="dlg-head">
-    <span class="dlg-ico" aria-hidden="true"><tui-icon icon="@font.payments" /></span>
     <div class="dlg-titles">
       <h2 class="dlg-title">{{ t('payments.collect.title') }}</h2>
-      @if (student(); as s) { <p class="dlg-sub">{{ studentName(s) }}</p> }
+      @if (student(); as s) { <p class="dlg-sub"><bdi class="trunc">{{ studentName(s) }}</bdi></p> }
     </div>
     <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@font.close" class="dlg-x"
             (click)="close()" [disabled]="pending()">{{ t('common.close') }}</button>
@@ -134,7 +133,7 @@
               <ol class="alloc">
                 @for (line of preview().lines; track line.installment.id) {
                   <li class="alloc-row">
-                    <strong class="a-item">{{ installmentLabel(line.installment) }}</strong>
+                    <strong class="a-item"><bdi class="trunc">{{ installmentLabel(line.installment) }}</bdi></strong>
                     <span class="a-applied"><small>{{ t('payments.collect.colApplied') }}</small> <b class="num">{{ line.applied | money }}</b></span>
                     <small class="a-meta">
                       @if (line.installment.periodMonth) { {{ line.installment.periodMonth | appDate: 'month' }} · }
@@ -203,7 +202,7 @@
       }
 
       <footer class="actions">
-        <button tuiButton type="button" appearance="flat" (click)="close()" [disabled]="pending()">{{ t('common.cancel') }}</button>
+        <button tuiButton type="button" appearance="secondary" (click)="close()" [disabled]="pending()">{{ t('common.cancel') }}</button>
         <button tuiButton type="submit" appearance="accent" class="submit" iconStart="@font.payments" [loading]="pending()"
                 [disabled]="!canSubmit()" [attr.data-testid]="TID.payment.submit">
           {{ t('payments.collect.submit') }}

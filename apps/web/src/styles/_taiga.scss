@@ -77,6 +77,56 @@
     color: var(--tui-text-primary-on-accent-2);
   }
 
+  // Arabic legibility: an <input> clips its text to its line box, and Taiga's 16px line on a 14px font cuts the dots
+  // under ي ب ج («علي» renders as «على»). A taller line fixes it, but Chrome ignores line-height on an input with a
+  // fixed height, so the height becomes a minimum (same 44/40/32px box; the line is centred where the text was).
+  tui-textfield:not([multi]) > input:not([type='checkbox'], [type='radio']) {
+    line-height: 1.6;
+    block-size: auto;
+    min-block-size: var(--t-height);
+  }
+
+  // Touch targets on phones (≥ 44px): compact icon buttons keep their look and get Taiga's own hitbox recipe, an
+  // invisible ::after (icon-only buttons never draw an end icon). Compact text buttons grow to the m height (40px).
+  @media (max-width: 599.98px) {
+    [tuiIconButton]:is([data-size='xs'], [data-size='s']):not([data-icon-end]) {
+      overflow: visible;
+
+      &::after {
+        content: '';
+        position: absolute;
+        display: block !important;
+        inline-size: max(100%, 44px);
+        block-size: max(100%, 44px);
+        margin: 0;
+        background: transparent;
+        mask: none;
+      }
+    }
+
+    // doubled attribute: Taiga injects its own button styles after ours at runtime with the same specificity
+    [tuiButton][tuiButton][data-size='s'] {
+      --t-size: var(--tui-height-m);
+    }
+  }
+
+  // Dialogs: one header recipe for Taiga's own label and our custom headers (.dlg-head): the h5 title at 600, and a flat
+  // charcoal × in the top inline-end corner (Taiga draws a filled round one).
+  tui-root tui-dialog[data-appearance][data-size] > header {
+    font: var(--tui-typography-heading-h5);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  tui-root tui-dialog > [tuiButtonX][data-appearance] {
+    border-radius: var(--tui-radius-m) !important; // Taiga sets --t-radius: 100% inline
+    background: transparent;
+    color: var(--tui-text-primary);
+
+    &:hover {
+      background: var(--tui-background-neutral-1-hover);
+    }
+  }
+
   // Dialogs: use the phone's width (Taiga keeps a 2.5rem margin on every side by default).
   @media (max-width: 599.98px) {
     tui-root tui-dialog[data-appearance~='taiga'][data-size] {

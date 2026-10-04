@@ -8,7 +8,7 @@
 
 .row1 { display: flex; align-items: center; gap: var(--ecms-space-2); min-block-size: 44px; }
 .crumbs { min-inline-size: 0; }
-.title { margin: 0; color: var(--ecms-text); max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.title { margin: 0; color: var(--ecms-text); max-inline-size: 100%; min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
 .spacer { flex: 1; }
 
 .row2 { display: flex; align-items: center; gap: var(--ecms-space-2) var(--ecms-space-3); flex-wrap: wrap; }
@@ -49,5 +49,6 @@
 @media (max-width: 599.98px) {
   .row1 { min-block-size: 40px; }
   .search { flex-basis: 100%; }
+  .toggle[tuiIconButton] { --t-size: var(--tui-height-m); } // 40px touch target inside the 44px search field
   .tools { inline-size: 100%; justify-content: flex-end; }
 }

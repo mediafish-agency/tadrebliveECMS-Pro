@@ -78,7 +78,38 @@
 .skel-block { block-size: 140px; border-radius: var(--ecms-radius-l); }
 
 @media (max-width: 599.98px) {
-  .toolbar { .pane-title { flex-basis: 100%; } button { flex: 1 1 0; } }
+  /* both actions share a row when their labels fit (Arabic), otherwise each takes a full-width row (English):
+     a label is never clipped at the card edge */
+  .toolbar { .pane-title { flex-basis: 100%; } button { flex: 1 1 auto; } }
+
+  /* dues and payments: one compact row-card per line instead of a 7-column table scrolling sideways inside the card.
+       dues:      item      · status        payments: receipt no      · amount
+                  due date  · remaining                date · method   · status */
+  .table-wrap.stack-sm {
+    inline-size: auto; overflow: visible;
+    table, tbody { display: block; }
+    thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    tbody tr {
+      display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px var(--ecms-space-3);
+      padding: 12px 14px; border-block-start: 1px solid var(--ecms-border);
+    }
+    tbody tr:first-child { border-block-start: 0; }
+    td { display: block; padding: 0; border: 0; white-space: normal; min-inline-size: 0; }
+    .c-more { display: none; }
+    .c-item { grid-column: 1; grid-row: 1; }
+    .c-due { grid-column: 1; grid-row: 2; color: var(--ecms-text-2); }
+    .c-amount { grid-column: 2; grid-row: 2; }
+    .c-status { grid-column: 2; grid-row: 1; justify-self: end; }
+    td[data-label]::before { content: attr(data-label) ' '; color: var(--ecms-text-3); font-weight: 400; }
+    tbody tr:hover td:first-child, tbody tr.overdue td:first-child { box-shadow: none; }
+    tbody tr.overdue { box-shadow: inset calc(3px * var(--tui-inline, 1)) 0 0 var(--ecms-signal); }
+  }
+  .table-wrap.stack-sm .pays {
+    .c-amount { grid-row: 1; }
+    .c-due { grid-row: 2; }
+    .c-method { grid-column: 1; grid-row: 3; color: var(--ecms-text-2); }
+    .c-status { grid-row: 2 / span 2; align-self: end; }
+  }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kpi { padding: var(--ecms-space-3); dd { font-size: 18px; } }
 }

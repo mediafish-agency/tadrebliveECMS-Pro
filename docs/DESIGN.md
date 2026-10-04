@@ -26,6 +26,7 @@ Background on the Taiga API: `docs/design/taiga-migration.md`.
 - **"Powered by tadreb.live"** appears in the sidebar footer, login footer, receipt footer and desktop picker.
   - On light surfaces use `brand/tadreb-live.png`; on dark surfaces use `brand/tadreb-live-light.png`.
   - Show it at 16–20px height, with "Powered by" in `--ecms-text-3` at 12px.
+  - The lockup is always `dir="ltr"` («Powered by [tadreb.live]» in English reading order, also in the Arabic UI).
 - **App mark:** `brand/mark.svg` (red chevron on a charcoal square). Used for the favicon, the boot splash and the desktop icon.
 
 ## 2. Tokens (use only these in component styles; no hex colors, no `--mat-*`)
@@ -35,7 +36,7 @@ Background on the Taiga API: `docs/design/taiga-migration.md`.
 | page background | `--ecms-canvas` |
 | card / sheet | `--ecms-surface` |
 | subtle fill (table header, hover) | `--ecms-surface-2`, `--ecms-surface-3` |
-| text | `--ecms-text`, `--ecms-text-2` (secondary), `--ecms-text-3` (hints) |
+| text | `--ecms-text`, `--ecms-text-2` (secondary), `--ecms-text-3` (hints; 66% ink in light = 4.5:1, AA for 11–12px) |
 | borders | `--ecms-border`, `--ecms-border-strong` |
 | charcoal emphasis | `--ecms-ink`, `--ecms-on-ink`, `--ecms-ink-soft` |
 | red signal | `--ecms-signal`, `--ecms-on-signal`, `--ecms-signal-soft`, `--ecms-signal-ink` |
@@ -77,6 +78,12 @@ All of these follow dark mode automatically, because they re-resolve on `[tuiThe
   - Nothing else animates beyond Taiga's own transitions. Everything is disabled under reduced motion.
 - **Mirroring:** use only logical CSS (`margin-inline-start`, `inset-inline-end`, `text-align: start`, `border-start-start-radius`). For mirrored transforms use `scaleX(var(--tui-inline, 1))`.
 - **Direction-neutral values:** phones, codes, receipt numbers and amounts inside text go in `<bdi dir="ltr">`. Inputs for phone, code, email and national ID get `dir="ltr"`.
+- **Truncating user data** (names, group titles, m2o values): `<bdi class="trunc">…</bdi>` (global, `styles/_base.scss`). The box shrinks to its text, so it sits on the page's start edge in both languages, and an Arabic name in the English UI is cut at its own logical end («أحمد محمد…», not «…مد محمد علي»). Do not use `unicode-bidi: plaintext; text-align: match-parent` for this: Chromium computes `match-parent` as `start` of the text's own direction, so Arabic data floats to the right in the English UI.
+- **Arabic descenders:** the dots under ي ب ج reach about 0.42em below the baseline, below the line box of Taiga's tight line-heights (16/14, 28/24). Single-line ellipsis therefore uses `overflow: clip visible` (x clipped, y visible), never `overflow: hidden`; add `min-inline-size: 0` on flex items (`clip` is not a scroll container). Text inputs get a 1.6 line and a minimum height in `styles/_taiga.scss` (Chrome ignores line-height on a fixed-height input).
+- **Dates and times:** always through `appDate` (`dd/mm/yyyy` in both languages, the same order as `tuiInputDate`; the pipe strips the RLM marks Intl ar-EG inserts). Times on display surfaces are 12h (`appDate: 'time'`: «4:00 م» / «4:00 pm»); only the `tuiInputTime` fields stay 24h for typing.
+- **Logins:** `{{ user.login | login }}` inside `<bdi dir="ltr">` (a mobile number shows as «010 0000 0009», an email as typed).
+- **Language switch:** «English» / «العربية» with `@font.translate` everywhere (top bar icon-only on phones).
+- **Touch targets (≤ 599px):** at least 44px. Compact icon buttons (`size="xs|s"`) get an invisible hitbox globally; compact text buttons grow to 40px; clustered controls (top bar, pager, filter toggle) use 40px buttons. Custom small links need their own `::after` hitbox (see `.wa` in `list-cell.ts`).
 
 ## 4. Component recipes (Taiga UI 5.26)
 **Import rules:**
@@ -104,7 +111,7 @@ All of these follow dark mode automatically, because they re-resolve on `[tuiThe
 | Tabs | `<tui-tabs role="tablist" [(activeItemIndex)]="tab"><button tuiTab type="button" role="tab" [attr.aria-selected]="…" aria-controls="…">…</button></tui-tabs>` + `@switch` inside `role="tabpanel"` (Taiga adds no tab ARIA itself) |
 | Stepper | `<tui-stepper [(activeItemIndex)]="step"><button tuiStep [stepState]="'pass'">…</button></tui-stepper>` |
 | Dropdown menu | `<button tuiButton appearance="secondary" tuiChevron [tuiDropdown]="menu" [(tuiDropdownOpen)]="open">…</button><ng-template #menu><tui-data-list><button tuiOption iconStart="@font.download" (click)="…">…</button></tui-data-list></ng-template>` |
-| Status badge | `<span tuiBadge tuiStatus appearance="positive\|negative\|warning\|info\|neutral">مستمر</span>`. Shared: `<ecms-status-badge [value] [options]>` |
+| Status badge | `<span tuiBadge tuiStatus appearance="positive\|negative\|warning\|info\|neutral">مستمر</span>`. Shared: `<ecms-status-badge [value] [options]>`. Registry option colours are for **states** only; an option without a colour (payment method, title, gender) renders as a plain neutral chip without the status dot |
 | Chip | `<span tuiChip size="s">رياضيات</span>` |
 | Avatar | `<span tuiAvatar size="s">{{ initials }}</span>` |
 | Skeleton | `[tuiSkeleton]="loading()"` |
@@ -121,10 +128,17 @@ All of these follow dark mode automatically, because they re-resolve on `[tuiThe
   - Inside the dialog component: `readonly ctx = dialogContext<Data, Result>()`, then `ctx.data`, `ctx.close(result)`, `ctx.dismiss()`.
   - While a request is in flight, open with `dismissible: false`, or guard Esc via the component state.
   - Footer layout: `.actions { display:flex; justify-content:flex-end; gap:8px }`. Cancel is `secondary`; confirm is `accent`, or `primary-destructive` for destructive confirms.
+  - Header: one recipe. Pass `label` and let Taiga draw it (h5, 600) with its × (restyled flat charcoal in `styles/_taiga.scss`). A dialog that needs a subtitle or its own close guard (`closable: false`) draws `.dlg-head` (h5 title + optional subtitle) and puts its flat `size="s"` × at `position:absolute; inset-block-start:1rem; inset-inline-end:1rem`, exactly where Taiga's sits. No icon chips in dialog headers.
   - File: `core/ui/dialogs.ts`.
 - **Confirm:** `await inject(ConfirmService).ask({ title, message, danger, icon, typeToConfirm })` returns a boolean. Import from `core/feedback/confirm.dialog` (also re-exported from `shared/ui/confirm-dialog`).
 - **Busy dialogs:** `ctx.busy(true)` while a request runs blocks Esc, overlay click and ×; `ctx.busy(false)` afterwards. Footers use the global `.dialog-actions` class.
 - **Toasts:** `inject(Toast).success(msg) | info(msg) | error(err)`. `error()` understands `ApiError`. File: `core/feedback/toast.service.ts`.
+
+## 5b. Lists
+- One add action per screen: an embedded list whose host page has its own add button (student «إضافة لمجموعة», group «تسجيل طلاب») gets `[createAction]="false"`.
+- A model created by its own page (centers → `/centers/new`) is listed in `CREATE_ROUTES` (`features/views.ts`), so its list keeps the accent «+ جديد».
+- The search placeholder names what the model's search covers: `engine.cp.searchBy.<model>` (falls back to «بحث…»).
+- Phones: records render as cards (`mobile-cards.ts`), grouped lists too (group header rows + cards). Wide tables inside cards (student billing) stack into row-cards at ≤ 599px.
 
 ## 6. Icons
 - The icon font is a **540 KB static instance** (`styles/fonts/material-symbols-rounded-fill.woff2`, FILL axis kept) generated from `material-symbols`; regenerate with the fonttools command in `styles/_icons.scss` after upgrading the package. **Never** `@use 'material-symbols/rounded'` (it brings back the 5.4 MB variable font that showed ligature words in WebKit).

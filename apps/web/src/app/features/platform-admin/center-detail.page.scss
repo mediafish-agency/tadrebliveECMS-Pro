@@ -8,7 +8,7 @@
   a { color: inherit; text-decoration: none; }
   a:hover { color: var(--ecms-link); text-decoration: underline; }
   tui-icon { font-size: 18px; color: var(--ecms-text-3); }
-  span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  span { min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
 }
 .loading { inline-size: 100%; color: var(--ecms-ink); }
 .grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--ecms-space-4); align-items: start; }

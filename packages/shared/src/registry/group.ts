@@ -27,7 +27,7 @@ export const groupModel: ModelDef = {
     defaultPlanId: { type: 'many2one', label: { ar: 'خطة الدفع', en: 'Payment plan' }, required: true, relation: { model: 'payment-plan', display: 'nameAr', importKeys: ['nameAr', 'nameEn'] }, filter: true, groupBy: true, list: 'optional', imp: true, exp: true, aliases: ['الخطة'] },
     planAmount: { type: 'money', label: { ar: 'القيمة', en: 'Fee' }, sql: '(select p.amount from payment_plans p where p.id = t.default_plan_id)', sort: true, list: true },
     state: {
-      type: 'selection', label: { ar: 'الحالة', en: 'State' }, required: true, default: 'active', filter: true, groupBy: true, list: true, imp: true, exp: true,
+      type: 'selection', label: { ar: 'الحالة', en: 'Status' }, required: true, default: 'active', filter: true, groupBy: true, list: true, imp: true, exp: true, aliases: ['State'],
       options: [opt('draft', 'تحت التجهيز', 'Draft', 'muted'), opt('active', 'شغالة', 'Running', 'ok'), opt('closed', 'خلصت', 'Closed', 'info')],
     },
     color: { type: 'char', label: { ar: 'اللون', en: 'Color' }, widget: 'color' },
@@ -68,7 +68,7 @@ export const enrollmentModel: ModelDef = {
     studentId: { type: 'many2one', label: { ar: 'الطالب', en: 'Student' }, required: true, relation: { model: 'student', display: 'nameAr', importKeys: ['code', 'nationalId', 'phone', 'nameAr'] }, filter: true, search: true, list: true, imp: true, exp: true, aliases: ['الطالب', 'اسم الطالب', 'كود الطالب'] },
     groupId: { type: 'many2one', label: { ar: 'المجموعة', en: 'Group' }, required: true, relation: { model: 'group', display: 'name', importKeys: ['code', 'name'] }, filter: true, groupBy: true, search: true, list: true, imp: true, exp: true },
     teacherId: { type: 'many2one', label: { ar: 'المدرس', en: 'Teacher' }, sql: '(select g.teacher_id from groups g where g.id = t.group_id)', relation: { model: 'teacher', display: 'nameAr', importKeys: [] }, filter: true, groupBy: true, list: 'optional', exp: true },
-    state: { type: 'selection', label: { ar: 'الحالة', en: 'State' }, options: ENROLLMENT_STATES, required: true, default: 'active', filter: true, groupBy: true, list: true, imp: true, exp: true },
+    state: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, options: ENROLLMENT_STATES, required: true, default: 'active', filter: true, groupBy: true, list: true, imp: true, exp: true, aliases: ['State'] },
     startDate: { type: 'date', label: { ar: 'من', en: 'From' }, required: true, filter: true, sort: true, list: true, imp: true, exp: true },
     endDate: { type: 'date', label: { ar: 'إلى', en: 'To' }, filter: true, sort: true, list: 'optional', imp: true, exp: true },
     withdrawReason: { type: 'char', label: { ar: 'سبب الانسحاب', en: 'Withdraw reason' }, exp: true },
@@ -107,7 +107,7 @@ export const sessionModel: ModelDef = {
       options: [opt('regular', 'عادية', 'Regular'), opt('makeup', 'تعويضية', 'Make-up', 'info'), opt('exam', 'امتحان', 'Exam', 'warn'), opt('review', 'مراجعة', 'Review')],
     },
     state: {
-      type: 'selection', label: { ar: 'الحالة', en: 'State' }, default: 'scheduled', filter: true, groupBy: true, list: true, exp: true,
+      type: 'selection', label: { ar: 'الحالة', en: 'Status' }, default: 'scheduled', filter: true, groupBy: true, list: true, exp: true,
       options: [opt('scheduled', 'مجدولة', 'Scheduled', 'muted'), opt('done', 'اتسجل الحضور', 'Done', 'ok'), opt('cancelled', 'اتلغت', 'Cancelled', 'bad')],
     },
     topic: { type: 'char', label: { ar: 'الموضوع', en: 'Topic' }, search: true, exp: true },

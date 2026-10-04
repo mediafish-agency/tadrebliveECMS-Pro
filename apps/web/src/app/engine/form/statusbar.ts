@@ -25,6 +25,11 @@ import { FormStore } from './form-store';
     button.on { background: var(--ecms-ink); color: var(--ecms-on-ink); font-weight: 600; box-shadow: var(--ecms-elevation-1); }
     button.on::before { content: ''; inline-size: 6px; block-size: 6px; border-radius: 50%; background: currentColor; }
     button:disabled { cursor: default; }
+    /* phones: an even grid instead of a wrapped row (4 states → 2×2, up to 3 → one row), 40px touch targets */
+    @media (max-width: 599.98px) {
+      :host { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); inline-size: 100%; }
+      button { justify-content: center; min-block-size: 40px; padding-inline: 8px; }
+    }
   `,
   template: `
     @if (field(); as f) {
@@ -34,7 +39,7 @@ import { FormStore } from './form-store';
       }
     }
   `,
-  host: { role: 'radiogroup', '[attr.aria-label]': 'ariaLabel()' },
+  host: { role: 'radiogroup', '[attr.aria-label]': 'ariaLabel()', '[style.--cols]': 'cols()' },
 })
 export class Statusbar {
   private store = inject(FormStore);
@@ -53,6 +58,11 @@ export class Statusbar {
     return !!f && isWritable(f.def) && this.store.canWrite();
   });
   protected readonly ariaLabel = computed(() => this.i18n.l(this.field()?.def.label));
+  /** phone grid columns: 1–3 states in one row, 4 as 2×2, more in rows of 3 */
+  protected readonly cols = computed(() => {
+    const n = this.field()?.def.options?.length ?? 1;
+    return n <= 3 ? n : n === 4 ? 2 : 3;
+  });
 
   protected pick(key: string, value: string): void {
     if (this.current() !== value) this.store.setValue(key, value);

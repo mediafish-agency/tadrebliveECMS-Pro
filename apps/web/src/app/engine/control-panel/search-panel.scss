@@ -57,7 +57,7 @@
 .item.on .check { visibility: visible; }
 .lead { flex: none; font-size: 18px; color: var(--ecms-text-2); }
 .action .lead { color: inherit; }
-.grow { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grow { flex: 1; min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
 .chev { flex: none; font-size: 20px; color: var(--ecms-text-3); transition: transform var(--ecms-dur) var(--ecms-ease); &.open { transform: rotate(180deg); } }
 .sub { padding-block-end: 4px; }
 

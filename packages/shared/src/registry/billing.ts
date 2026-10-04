@@ -8,12 +8,14 @@ export const PLAN_TYPES = [
   opt('installments', 'أقساط', 'Installments', 'muted', ['تقسيط', 'اقساط']),
 ];
 
+// A payment method is a fact, not a state: no status colour (red would read as a failed payment). The badge renders
+// these as plain neutral chips without a status dot.
 export const PAYMENT_METHODS = [
-  opt('cash', 'كاش', 'Cash', 'ok', ['نقدي', 'نقدا', 'كاش']),
-  opt('vodafone_cash', 'فودافون كاش', 'Vodafone Cash', 'bad', ['فودافون', 'محفظة']),
-  opt('instapay', 'إنستاباي', 'InstaPay', 'info', ['انستاباي', 'instapay']),
-  opt('bank_transfer', 'تحويل بنكي', 'Bank transfer', 'muted', ['تحويل', 'بنك']),
-  opt('card', 'فيزا', 'Card', 'muted', ['كارت', 'visa']),
+  opt('cash', 'كاش', 'Cash', undefined, ['نقدي', 'نقدا', 'كاش']),
+  opt('vodafone_cash', 'فودافون كاش', 'Vodafone Cash', undefined, ['فودافون', 'محفظة']),
+  opt('instapay', 'إنستاباي', 'InstaPay', undefined, ['انستاباي', 'instapay']),
+  opt('bank_transfer', 'تحويل بنكي', 'Bank transfer', undefined, ['تحويل', 'بنك']),
+  opt('card', 'فيزا', 'Card', undefined, ['كارت', 'visa']),
   opt('other', 'أخرى', 'Other'),
 ];
 
@@ -73,7 +75,7 @@ export const studentPlanModel: ModelDef = {
     },
     discountNote: { type: 'char', label: { ar: 'ملاحظة الخصم', en: 'Discount note' } },
     state: {
-      type: 'selection', label: { ar: 'الحالة', en: 'State' }, filter: true, groupBy: true, list: true, exp: true,
+      type: 'selection', label: { ar: 'الحالة', en: 'Status' }, filter: true, groupBy: true, list: true, exp: true,
       options: [opt('active', 'شغالة', 'Active', 'ok'), opt('paused', 'متوقفة', 'Paused', 'warn'), opt('closed', 'مقفولة', 'Closed', 'info'), opt('cancelled', 'ملغية', 'Cancelled', 'muted')],
     },
     createdAt: CREATED_AT,
@@ -106,7 +108,7 @@ export const installmentModel: ModelDef = {
       sql: "(case when t.state = 'cancelled' or t.state = 'waived' then 'cancelled' when t.residual <= 0 then 'paid' when t.due_date + coalesce((select c.grace_days from center_settings c where c.id = 1), 0) < current_date then 'overdue' when t.paid_amount > 0 then 'partial' when t.due_date <= current_date then 'due' else 'upcoming' end)",
     },
     state: {
-      type: 'selection', label: { ar: 'الحالة', en: 'State' }, readonly: true, filter: true, groupBy: true, exp: true,
+      type: 'selection', label: { ar: 'الحالة', en: 'Status' }, readonly: true, filter: true, groupBy: true, exp: true,
       options: [opt('open', 'مفتوح', 'Open', 'warn'), opt('paid', 'مدفوع', 'Paid', 'ok'), opt('waived', 'متسامح فيه', 'Waived', 'muted'), opt('cancelled', 'ملغي', 'Cancelled', 'muted')],
     },
     note: { type: 'char', label: { ar: 'ملاحظة', en: 'Note' }, list: 'optional', exp: true },
@@ -133,7 +135,7 @@ export const paymentModel: ModelDef = {
     reference: { type: 'char', label: { ar: 'رقم العملية', en: 'Reference' }, readonly: true, search: true, list: 'optional', exp: true },
     receivedBy: { type: 'many2one', label: { ar: 'استلمها', en: 'Received by' }, readonly: true, relation: { model: 'user', display: 'name', importKeys: [] }, filter: true, groupBy: true, list: 'optional', exp: true },
     unallocatedAmount: { type: 'money', label: { ar: 'رصيد زيادة', en: 'Unallocated' }, readonly: true, agg: 'sum', list: 'optional', exp: true },
-    state: { type: 'selection', label: { ar: 'الحالة', en: 'State' }, readonly: true, filter: true, groupBy: true, list: true, exp: true, options: [opt('posted', 'متسجلة', 'Posted', 'ok'), opt('void', 'ملغية', 'Void', 'bad')] },
+    state: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, readonly: true, filter: true, groupBy: true, list: true, exp: true, options: [opt('posted', 'متسجلة', 'Posted', 'ok'), opt('void', 'ملغية', 'Void', 'bad')] },
     voidReason: { type: 'char', label: { ar: 'سبب الإلغاء', en: 'Void reason' }, readonly: true, exp: true },
     voidedAt: { type: 'datetime', label: { ar: 'وقت الإلغاء', en: 'Voided at' }, readonly: true },
     notes: { type: 'text', label: { ar: 'ملاحظات', en: 'Notes' }, readonly: true, exp: true },

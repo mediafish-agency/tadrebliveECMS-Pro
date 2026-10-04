@@ -5,7 +5,7 @@
     <span tuiAvatar size="l" class="avatar" aria-hidden="true">{{ initials() }}</span>
     <div class="who">
       <span class="who-name">{{ auth.user()?.name }}</span>
-      <span class="who-login"><bdi dir="ltr">{{ auth.user()?.login }}</bdi></span>
+      <span class="who-login"><bdi dir="ltr">{{ auth.user()?.login | login }}</bdi></span>
     </div>
     <button tuiButton type="button" appearance="secondary" size="m" iconStart="@font.key" (click)="changePassword()" data-testid="change-password">
       {{ 'settings.me.changePassword' | transloco }}

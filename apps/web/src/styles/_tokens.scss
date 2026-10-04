@@ -66,7 +66,8 @@
     --ecms-surface-3: var(--tui-background-neutral-1-hover);
     --ecms-text: var(--tui-text-primary);
     --ecms-text-2: var(--tui-text-secondary);
-    --ecms-text-3: var(--tui-text-tertiary);
+    // hints are 11–12px: Taiga's tertiary (50% ink) is only 3:1 on white/canvas; 66% ink keeps ≥ 4.5:1 (WCAG AA)
+    --ecms-text-3: rgba(43, 43, 43, 0.66);
     --ecms-border: var(--tui-border-normal);
     --ecms-border-strong: var(--tui-border-hover);
     --ecms-outline: var(--ecms-border); // legacy alias (codemod output); prefer --ecms-border
@@ -82,6 +83,7 @@
   }
 
   [tuiTheme='dark'] {
+    --ecms-text-3: var(--tui-text-tertiary); // 6.8:1 on the dark surfaces
     --ecms-ink-soft: rgba(255, 255, 255, 0.08);
     --ecms-signal-soft: rgba(220, 0, 34, 0.18);
     --ecms-signal-ink: #ff8090;

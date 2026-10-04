@@ -16,6 +16,7 @@ import { RecordNav } from '../domain/record-nav';
 import { LIST_QUERY_KEYS, encodeJson } from '../domain/url-state';
 import { ExportDialogService } from '../export/export-dialog.service';
 import { BulkBar } from './bulk-bar';
+import { CREATE_ROUTES } from '../../features/views';
 import { ListStore } from './list-store';
 import { ListTable, type RowOpenEvent } from './list-table';
 import { MobileCards } from './mobile-cards';
@@ -35,6 +36,8 @@ const urlKey = (get: (k: string) => unknown) =>
  *   - columns: override visible columns
  *   - (rowOpen): emitted on row click; when not bound, navigates to /m/:model/:id
  *   - defaults: extra default values passed to "New" (embedded) via query params (?defaults=base64url(JSON))
+ *   - [createAction]="false": the host page has its own add action («إضافة لمجموعة», «تسجيل طلاب»), so the list shows
+ *     no «+ جديد» of its own (control panel, empty state, Alt+N)
  */
 @Component({
   selector: 'ecms-list-view',
@@ -51,6 +54,7 @@ export class ListView {
   readonly embedded = input(false);
   readonly columns = input<string[] | null>(null);
   readonly defaults = input<Record<string, unknown> | null>(null);
+  readonly createAction = input(true);
   /** any value; each change re-runs the search in place (embedded lists after an action changed their records) */
   readonly refresh = input<unknown>(null);
   /** EventEmitter (instead of output()) so the list can tell whether a parent listens (`observed`). */
@@ -84,6 +88,7 @@ export class ListView {
   protected readonly addLabel = computed(() => this.copy.t('engine.list.add', { one: this.i18n.l(this.store.meta()?.label.one) }));
 
   constructor() {
+    effect(() => this.store.createAction.set(this.createAction()));
     // (re)initialise when the inputs change (deep compare: literal arrays in parents are new objects)
     let lastKey = '';
     effect(() => {
@@ -148,6 +153,11 @@ export class ListView {
   }
 
   protected openNew(): void {
+    const route = CREATE_ROUTES[this.store.modelName()];
+    if (route) {
+      void this.router.navigateByUrl(route);
+      return;
+    }
     const defaults = this.defaults();
     void this.router.navigate(['/m', this.store.modelName(), 'new'], {
       queryParams: defaults && Object.keys(defaults).length ? { defaults: encodeJson(defaults) } : {},

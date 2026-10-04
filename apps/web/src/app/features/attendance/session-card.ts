@@ -19,7 +19,7 @@ import { PHASE_ICON, type SessionPhase } from './session-phase';
         </span>
         <span class="time num"><bdi>{{ session().startTime | appDate: 'time' }} – {{ session().endTime | appDate: 'time' }}</bdi></span>
       </div>
-      <h3 class="group">{{ session().groupName }}</h3>
+      <h3 class="group"><bdi class="trunc">{{ session().groupName }}</bdi></h3>
       <div class="meta">
         @if (session().subject) { <span><tui-icon icon="@font.menu_book" />{{ session().subject }}</span> }
         @if (session().teacher) { <span><tui-icon icon="@font.person" />{{ session().teacher }}</span> }
@@ -61,8 +61,8 @@ import { PHASE_ICON, type SessionPhase } from './session-phase';
     .phase-done .group, .phase-done .time { color: var(--ecms-text-2); }
     .phase-cancelled .group { text-decoration: line-through; color: var(--ecms-text-2); }
     .time { font-weight: 600; font-size: 13px; white-space: nowrap; }
-    .group { margin: 0; font: var(--tui-typography-heading-h6); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-      unicode-bidi: plaintext; text-align: match-parent; }
+    /* the group name is a <bdi class="trunc">: start-aligned with the card in both languages, cut at its own logical end */
+    .group { margin: 0; font: var(--tui-typography-heading-h6); font-weight: 600; min-inline-size: 0; }
     .meta { display: flex; flex-wrap: wrap; gap: 4px var(--ecms-space-4); color: var(--ecms-text-2); font-size: 13px; }
     .meta span { display: inline-flex; align-items: center; gap: 4px; min-inline-size: 0; }
     .meta tui-icon { font-size: 16px; color: var(--ecms-text-3); }

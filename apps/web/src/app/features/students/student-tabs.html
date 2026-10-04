@@ -36,7 +36,7 @@
           </button>
         </div>
         <ecms-list-view model="enrollment" [embedded]="true" [domain]="enrollmentDomain()" [refresh]="state.version()"
-          [columns]="['groupId', 'teacherId', 'state', 'startDate']" [defaults]="{ studentId: state.studentId() }" />
+          [columns]="['groupId', 'teacherId', 'state', 'startDate']" [defaults]="{ studentId: state.studentId() }" [createAction]="false" />
       }
 
       @case ('attendance') {

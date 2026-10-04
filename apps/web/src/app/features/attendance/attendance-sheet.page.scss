@@ -93,7 +93,8 @@ h1 { margin: 0; }
   background: var(--ecms-ink-soft); color: var(--ecms-text); font-weight: 600; font-size: 14px;
 }
 .names { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; flex: 1; }
-.name { font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; text-align: match-parent; }
+// a <bdi class="trunc">: next to the avatar in both languages, cut at the name's own logical end
+.name { font-weight: 600; font-size: 15px; }
 .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--ecms-space-2); font-size: 12px; color: var(--ecms-text-2); }
 .code { letter-spacing: 0.02em; }
 .tag {

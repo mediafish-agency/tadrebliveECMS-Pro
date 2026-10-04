@@ -75,7 +75,7 @@
                 <div class="tl-rail" aria-hidden="true"><span class="tl-dot" [style.--group]="s.color || null"></span></div>
                 <div class="tl-card">
                   <div class="tl-top">
-                    <strong class="tl-name">{{ s.groupName }}</strong>
+                    <bdi class="tl-name trunc">{{ s.groupName }}</bdi>
                     <span class="phase"><tui-icon [icon]="'@font.' + phaseIcon[s.phase]" />{{ t('attendance.phase.' + s.phase) }}</span>
                   </div>
                   @if (s.subject || s.teacher || s.room) {
@@ -114,7 +114,7 @@
                 <li class="debtor">
                   <span tuiAvatar size="s" class="av" aria-hidden="true">{{ initials(o.name) }}</span>
                   <div class="info">
-                    <a class="name" [routerLink]="['/m/student', o.studentId]">{{ o.name }}</a>
+                    <a class="name trunc" dir="auto" [routerLink]="['/m/student', o.studentId]">{{ o.name }}</a>
                     <span class="meta">
                       <bdi dir="ltr" class="num">{{ o.code }}</bdi>
                       @if (o.phone) { <span aria-hidden="true">·</span> <bdi dir="ltr" class="num">{{ o.phone | phone }}</bdi> }

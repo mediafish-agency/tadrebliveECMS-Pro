@@ -74,9 +74,9 @@ ecms-kpi-card[data-tone='bad'] { --tone: var(--ecms-signal); --tone-soft: var(--
 .tl:hover .tl-card { background: var(--ecms-surface-2); }
 .phase-live .tl-card { background: var(--ecms-surface-2); box-shadow: inset 0 0 0 1px var(--ecms-border); }
 .tl-top { display: flex; align-items: center; gap: var(--ecms-space-2); min-inline-size: 0; }
-.tl-name { flex: 1; min-inline-size: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-name { flex: 0 1 auto; font-weight: 600; }
 .phase {
-  flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 0 8px 0 6px; border-radius: var(--ecms-radius-pill);
+  flex: none; margin-inline-start: auto; display: inline-flex; align-items: center; gap: 4px; padding: 0 8px 0 6px; border-radius: var(--ecms-radius-pill);
   font-size: 12px; font-weight: 600; line-height: 22px; background: var(--ecms-muted-bg); color: var(--ecms-muted);
   tui-icon { font-size: 14px; }
 }
@@ -85,7 +85,7 @@ ecms-kpi-card[data-tone='bad'] { --tone: var(--ecms-signal); --tone-soft: var(--
 .phase-cancelled .phase { background: var(--ecms-bad-bg); color: var(--ecms-bad); }
 .phase-done .tl-name, .phase-done .tl-time, .phase-cancelled .tl-name { color: var(--ecms-text-2); }
 .phase-cancelled .tl-name { text-decoration: line-through; }
-.meta { font-size: 12px; color: var(--ecms-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta { font-size: 12px; color: var(--ecms-text-2); min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
 .tl-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--ecms-space-2); margin-block-start: var(--ecms-space-1); }
 .count { display: inline-flex; align-items: center; gap: 4px; color: var(--ecms-text-2); font-size: 13px; tui-icon { font-size: 16px; color: var(--ecms-text-3); } }
 
@@ -99,9 +99,9 @@ ecms-kpi-card[data-tone='bad'] { --tone: var(--ecms-signal); --tone-soft: var(--
 }
 .av { background: var(--ecms-ink-soft); color: var(--ecms-text); font-weight: 600; }
 .info { display: flex; flex-direction: column; min-inline-size: 0; }
-.name { color: var(--ecms-text); font-weight: 600; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-// user-entered names truncate at their own logical end (Arabic names in the English UI too)
-.name, .tl-name { unicode-bidi: plaintext; text-align: match-parent; }
+// user-entered names are .trunc + dir="auto" (<bdi>): they line up with the page's start edge and truncate at their own
+// logical end (Arabic names in the English UI too)
+.name { color: var(--ecms-text); font-weight: 600; text-decoration: none; }
 .name:hover { color: var(--ecms-link); text-decoration: underline; }
 .info .meta { display: flex; gap: 4px; }
 .due { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }

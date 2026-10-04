@@ -30,12 +30,13 @@ import { UserMenu } from './user-menu';
     <span class="spacer"></span>
 
     <div class="tools">
-      <button tuiButton type="button" appearance="flat" size="s" class="lang" (click)="toggleLang()"
+      <!-- the same «English» / «العربية» + translate icon as the login page, settings and the receipt (icon only on phones) -->
+      <button tuiButton type="button" appearance="flat" size="s" class="lang" iconStart="@font.translate" (click)="toggleLang()"
               [attr.data-testid]="TID.shell.langToggle" [tuiHint]="'shell.switchLanguage' | transloco"
               [attr.aria-label]="'shell.switchLanguage' | transloco" [attr.lang]="i18n.lang() === 'ar' ? 'en' : 'ar'">
-        {{ i18n.lang() === 'ar' ? 'EN' : 'ع' }}
+        <span class="lang-label">{{ i18n.lang() === 'ar' ? 'English' : 'العربية' }}</span>
       </button>
-      <button tuiIconButton type="button" appearance="flat" size="s" (click)="toggleTheme()" data-testid="theme-toggle"
+      <button tuiIconButton type="button" appearance="flat" size="s" class="theme" (click)="toggleTheme()" data-testid="theme-toggle"
               [iconStart]="theme.isDark() ? '@font.light_mode' : '@font.dark_mode'"
               [tuiHint]="(theme.isDark() ? 'shell.lightMode' : 'shell.darkMode') | transloco">
         {{ (theme.isDark() ? 'shell.lightMode' : 'shell.darkMode') | transloco }}
@@ -55,15 +56,21 @@ import { UserMenu } from './user-menu';
       display: flex; align-items: center; gap: 10px; min-inline-size: 0;
       text-decoration: none; color: inherit; padding-inline: 4px; border-radius: var(--ecms-radius-s);
     }
-    .name { font-weight: 600; font-size: 16px; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .name { font-weight: 600; font-size: 16px; letter-spacing: -0.01em; min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
     .spacer { flex: 1 1 auto; }
     .tools { display: flex; align-items: center; gap: 4px; flex: none; }
-    .lang { min-inline-size: 40px; font-weight: 600; font-size: 15px; padding-inline: 10px; }
+    .lang { min-inline-size: 40px; font-weight: 600; padding-inline: 10px; }
     .sep { inline-size: 1px; block-size: 24px; background: var(--ecms-border); margin-inline: 6px; }
     @media (max-width: 599.98px) {
       :host { padding-inline: 8px; gap: 4px; }
       .sep { display: none; }
       .name { font-size: 15px; }
+      /* 40px touch targets (the global hitbox adds 2px around each) */
+      .toggle[tuiIconButton], .theme[tuiIconButton], .lang[tuiButton] { --t-size: var(--tui-height-m); }
+      .lang { padding-inline: 0; inline-size: var(--tui-height-m); }
+      .lang-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      .tools { gap: 2px; }
+      .brand { min-block-size: 44px; }
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

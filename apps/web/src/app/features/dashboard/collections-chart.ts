@@ -71,7 +71,7 @@ interface Bar {
     }
     .value.shown { visibility: visible; }
     .axis { display: flex; gap: var(--ecms-space-2); padding-block-start: var(--ecms-space-2); }
-    .month { flex: 1 1 0; min-inline-size: 0; text-align: center; font-size: 12px; color: var(--ecms-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .month { flex: 1 1 0; min-inline-size: 0; text-align: center; font-size: 12px; color: var(--ecms-text-2); overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
     .month.current { color: var(--ecms-text); font-weight: 600; }
     .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     @media (max-width: 599.98px) { .plot, .axis { gap: var(--ecms-space-1); } .plot { block-size: 170px; } .value { font-size: 11px; } }

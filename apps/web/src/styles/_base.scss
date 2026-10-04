@@ -50,7 +50,17 @@
   .muted { color: var(--ecms-text-2); }
   .small { font-size: 12px; }
   .strong { font-weight: 700; }
-  .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  // Single-line ellipsis. `overflow: clip visible` (x clipped, y visible) instead of `hidden`: Arabic descenders (the
+  // dots under ي ب ج) reach ~0.42em below the baseline, below the line box of tight line-heights, and `hidden` cuts
+  // them off («علي» → «على»). `clip` is not a scroll container, so flex items need the explicit min-inline-size: 0.
+  .truncate { overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; }
+  // A truncating data value (a name that may be Arabic in the English UI, or Latin in the Arabic one): use it on a
+  // <bdi> (dir="auto"). The box shrinks to its text, so it lines up with the page's start edge, and when it is too
+  // long it cuts at the text's own logical end («أحمد محمد…» rather than «…مد محمد علي»).
+  .trunc {
+    display: inline-block; vertical-align: top; inline-size: fit-content; max-inline-size: 100%; min-inline-size: 0;
+    overflow: clip visible; text-overflow: ellipsis; white-space: nowrap;
+  }
   .row { display: flex; align-items: center; gap: var(--ecms-space-2); }
   .row-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2); }
   .stack { display: flex; flex-direction: column; gap: var(--ecms-space-3); }

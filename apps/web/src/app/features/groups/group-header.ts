@@ -89,7 +89,8 @@ const STATE_OPTIONS = groupModel.fields['state']?.options ?? [];
     .actions { display: flex; flex-wrap: wrap; gap: var(--ecms-space-2); }
     @media (max-width: 599.98px) {
       .side, .seats, .actions { inline-size: 100%; }
-      .actions button { flex: 1 1 0; }
+      /* side by side when both labels fit, otherwise one full-width row each: a label is never clipped */
+      .actions button { flex: 1 1 auto; }
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

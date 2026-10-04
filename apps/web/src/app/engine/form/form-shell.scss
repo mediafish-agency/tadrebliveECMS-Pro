@@ -21,7 +21,7 @@
 .crumb {
   flex: none;
   max-inline-size: 40%;
-  overflow: hidden;
+  overflow: clip visible; // Arabic descenders paint below the line box (see .truncate in styles/_base.scss)
   text-overflow: ellipsis;
   white-space: nowrap;
   font: var(--tui-typography-heading-h6);
@@ -31,9 +31,10 @@
   &:hover, &:focus-visible { color: var(--ecms-link); text-decoration: underline; text-underline-offset: 4px; }
 }
 .cur { margin: 0; min-inline-size: 0; color: var(--ecms-text); }
-// the signal-title chevron doubles as the breadcrumb separator; long names truncate
-.cur { overflow: hidden; }
-.name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+// the signal-title chevron doubles as the breadcrumb separator; long names truncate. .name is a <bdi>: an Arabic
+// name in the English UI cuts at its own logical end.
+.cur { overflow: clip visible; }
+.name { min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
 .title-skel { display: inline-block; min-inline-size: 160px; border-radius: 6px; }
 .archived { flex: none; }
 

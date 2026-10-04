@@ -1,16 +1,13 @@
 :host { display: block; }
 
 /* ---------- header ---------- */
-.dlg-head { display: flex; align-items: center; gap: var(--ecms-space-3); margin-block-end: var(--ecms-space-5); }
-.dlg-ico {
-  flex: none; display: grid; place-items: center; inline-size: 44px; block-size: 44px; border-radius: var(--ecms-radius-m);
-  background: var(--ecms-ink); color: var(--ecms-on-ink); font-size: 24px;
-}
+/* the shared dialog header recipe (styles/_taiga.scss «Dialogs»): title + subtitle, × in the corner like Taiga's own */
+.dlg-head { display: flex; align-items: center; gap: var(--ecms-space-3); margin-block-end: var(--ecms-space-5); padding-inline-end: 2.5rem; }
 .dlg-titles { flex: 1; min-inline-size: 0; }
 .dlg-title { margin: 0; font: var(--tui-typography-heading-h5); font-weight: 600; letter-spacing: -0.01em; }
-.dlg-sub { margin: 0; color: var(--ecms-text-2); font: var(--tui-typography-body-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  unicode-bidi: plaintext; text-align: match-parent; }
-.dlg-x { flex: none; align-self: flex-start; }
+// user-entered names are <bdi class="trunc">: they line up with the page's start edge and cut at their own logical end
+.dlg-sub { margin: 0; color: var(--ecms-text-2); font: var(--tui-typography-body-s); min-inline-size: 0; }
+.dlg-x { position: absolute; inset-block-start: 1rem; inset-inline-end: 1rem; }
 
 /* ---------- form ---------- */
 .body { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
@@ -83,7 +80,7 @@
   border-block-end: 1px solid var(--ecms-border);
   &:first-child { padding-block-start: 0; }
 }
-.a-item { font-weight: 500; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; text-align: match-parent; }
+.a-item { font-weight: 500; font-size: 14px; min-inline-size: 0; }
 .a-applied {
   display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 6px; color: var(--ecms-ok); text-align: end; white-space: nowrap;
   small { font-size: 12px; font-weight: 500; }

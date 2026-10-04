@@ -37,6 +37,14 @@ export class NumPipe implements PipeTransform {
 }
 
 /**
+ * Intl's ar-EG puts a RIGHT-TO-LEFT MARK after each «/», which turns «04/10/2026» into «2026/10/04» on screen in the
+ * Arabic UI, while the date inputs (tuiInputDate) show dd/mm/yyyy. Without the marks the digits and slashes form one
+ * number run, so every date reads «04/10/2026» in both languages.
+ */
+const BIDI_MARKS = /[\u200e\u200f\u061c]/g;
+const plain = (s: string): string => s.replace(BIDI_MARKS, '');
+
+/**
  * Dates: 'YYYY-MM-DD' (date-only) or ISO datetime. Formats in Africa/Cairo.
  * Usage: {{ d | appDate }} {{ d | appDate:'datetime' }} {{ d | appDate:'time' }} {{ d | appDate:'month' }}
  */
@@ -52,11 +60,11 @@ export class AppDatePipe implements PipeTransform {
     if (isNaN(d.getTime())) return String(v);
     const loc = this.i18n.locale();
     switch (mode) {
-      case 'datetime': return df(loc, { day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(d);
-      case 'time': return df(loc, { hour: 'numeric', minute: '2-digit' }).format(d);
+      case 'datetime': return plain(df(loc, { day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(d));
+      case 'time': return plain(df(loc, { hour: 'numeric', minute: '2-digit' }).format(d));
       case 'month': return df(loc, { month: 'long', year: 'numeric' }).format(d);
       case 'weekday': return df(loc, { weekday: 'long', day: 'numeric', month: 'long' }).format(d);
-      default: return df(loc, { day: '2-digit', month: '2-digit', year: 'numeric' }).format(d);
+      default: return plain(df(loc, { day: '2-digit', month: '2-digit', year: 'numeric' }).format(d));
     }
   }
 }
@@ -71,6 +79,20 @@ export class PhonePipe implements PipeTransform {
   }
 }
 
+/**
+ * A login name: a mobile number shows in the phone format («010 0000 0009», as in the Mobile column), anything else
+ * (an email) as typed. Wrap in <bdi dir="ltr">. Usage: {{ user.login | login }}
+ */
+@Pipe({ name: 'login', pure: false })
+export class LoginPipe implements PipeTransform {
+  private i18n = inject(I18nService);
+  transform(v: string | null | undefined): string {
+    if (!v || !/^\+?[\d\s-]{8,}$/.test(v.trim())) return v ?? '';
+    const s = formatEgPhone(v);
+    return this.i18n.lang() === 'ar' && this.i18n.numerals() === 'arab' ? toArabicDigits(s) : s;
+  }
+}
+
 /** Bilingual label → current language. Usage: {{ field.label | l }} */
 @Pipe({ name: 'l', pure: false })
 export class LabelPipe implements PipeTransform {
@@ -80,4 +102,4 @@ export class LabelPipe implements PipeTransform {
   }
 }
 
-export const I18N_PIPES = [MoneyPipe, NumPipe, AppDatePipe, PhonePipe, LabelPipe] as const;
+export const I18N_PIPES = [MoneyPipe, NumPipe, AppDatePipe, PhonePipe, LoginPipe, LabelPipe] as const;

@@ -52,7 +52,7 @@ export function recordDisplay(model: string, r: PickedRecord | null | undefined)
     .picker { inline-size: 100%; }
     .spin { margin-inline-end: 4px; }
     .opt { display: flex; flex-direction: column; line-height: 1.35; padding-block: 2px; min-inline-size: 0; }
-    .opt-title { overflow: hidden; text-overflow: ellipsis; }
+    .opt-title { min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; }
     .opt-sub { color: var(--ecms-text-2); font: var(--tui-typography-body-s); }
     .hint { color: var(--ecms-text-2); font: var(--tui-typography-body-s); padding-inline: 4px; }
   `,

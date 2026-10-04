@@ -4,9 +4,9 @@
       <nav class="crumbs" [attr.aria-label]="t('engine.cp.breadcrumbs')">
         <a class="crumb" [routerLink]="listLink()">{{ store.meta()?.label?.many | l }}</a>
         <h1 class="signal-title cur">
-          @if (store.isNew()) { <span class="name">{{ t('engine.form.new') }}</span> }
+          @if (store.isNew()) { <bdi class="name">{{ t('engine.form.new') }}</bdi> }
           @else if (loadingFirst()) { <span class="title-skel" [tuiSkeleton]="true">— — — — — —</span> }
-          @else { <span class="name">{{ store.displayName() }}</span> }
+          @else { <bdi class="name">{{ store.displayName() }}</bdi> }
         </h1>
         @if (store.archived()) { <span tuiBadge appearance="neutral" size="m" iconStart="@font.inventory_2" class="archived">{{ t('engine.form.archivedBadge') }}</span> }
       </nav>

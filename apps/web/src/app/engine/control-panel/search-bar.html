@@ -16,7 +16,7 @@
     <input #box type="search" class="input" role="combobox" autocomplete="off" enterkeyhint="search"
       [attr.aria-expanded]="open() && suggestions().length > 0" [attr.aria-controls]="listboxId"
       [attr.aria-activedescendant]="open() && suggestions().length ? listboxId + '-' + active() : null"
-      [attr.aria-label]="t('engine.cp.search')" [placeholder]="chips().length ? '' : t('engine.cp.search')"
+      [attr.aria-label]="t('engine.cp.search')" [placeholder]="chips().length ? '' : t(placeholderKey())"
       [attr.data-testid]="tid.cp.search" (input)="onInput($event)" (keydown)="onKeydown($event)" (focus)="open.set(true)" />
   </div>
 

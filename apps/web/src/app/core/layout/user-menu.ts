@@ -6,11 +6,12 @@ import { TuiAvatar } from '@taiga-ui/kit';
 import { TID } from '@ecms/shared';
 import { AppContext } from '../context/app-context';
 import { AuthService } from '../auth/auth.service';
+import { LoginPipe } from '../i18n/pipes';
 
 /** OWNER: F1. Avatar button + Taiga dropdown: إعداداتي, إعدادات السنتر, خروج. */
 @Component({
   selector: 'ecms-user-menu',
-  imports: [RouterLink, TranslocoPipe, TuiAvatar, TuiDataList, TuiDropdown, TuiIcon],
+  imports: [RouterLink, TranslocoPipe, TuiAvatar, TuiDataList, TuiDropdown, TuiIcon, LoginPipe],
   template: `
     <button type="button" class="trigger" [tuiDropdown]="menu" [(tuiDropdownOpen)]="open" tuiDropdownAlign="end"
             [attr.data-testid]="TID.shell.userMenu" [attr.aria-label]="'shell.userMenu' | transloco" [class.open]="open()">
@@ -23,7 +24,7 @@ import { AuthService } from '../auth/auth.service';
         <span tuiAvatar size="m" class="avatar big" aria-hidden="true">{{ initials() }}</span>
         <div class="who-text">
           <div class="who-name">{{ user()?.name }}</div>
-          <span class="who-login"><bdi dir="ltr">{{ user()?.login }}</bdi></span>
+          <span class="who-login"><bdi dir="ltr">{{ user()?.login | login }}</bdi></span>
         </div>
       </div>
       <tui-data-list [attr.aria-label]="'shell.userMenu' | transloco">
@@ -51,18 +52,19 @@ import { AuthService } from '../auth/auth.service';
     }
     .trigger:hover, .trigger.open { background: var(--ecms-surface-2); border-color: var(--ecms-border-strong); }
     .avatar { background: var(--ecms-ink); color: var(--ecms-on-ink); font-weight: 600; }
-    .name { max-inline-size: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+    .name { max-inline-size: 160px; min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
     .chev { font-size: 20px; color: var(--ecms-text-2); transition: transform var(--ecms-dur) var(--ecms-ease); }
     .trigger.open .chev { transform: rotate(180deg); }
     .who { display: flex; align-items: center; gap: 12px; padding: 14px 16px 10px; min-inline-size: 240px; }
     .who-text { display: flex; flex-direction: column; min-inline-size: 0; }
-    .who-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .who-name { font-weight: 600; min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
     .who-login { color: var(--ecms-text-2); font-size: 12px; text-align: start; }
     .logout::before { transform: scaleX(var(--tui-inline, 1)); }
     .sep { border: 0; block-size: 1px; background: var(--ecms-border); margin: 4px 0; }
     @media (max-width: 599.98px) {
       .name, .chev { display: none; }
-      .trigger { padding: 0; border: 0; block-size: 36px; }
+      /* a 44px touch target around the 32px avatar */
+      .trigger { justify-content: center; padding: 0; border: 0; block-size: 44px; min-inline-size: 44px; }
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

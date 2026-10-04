@@ -26,6 +26,11 @@ import { ListStore } from '../list/list-store';
       text-align: center; font: inherit; font-variant-numeric: tabular-nums; background: var(--ecms-surface); color: var(--ecms-text); direction: ltr;
       outline: none; box-shadow: 0 0 0 1px var(--tui-border-focus);
     }
+    /* phones: 40px touch targets */
+    @media (max-width: 599.98px) {
+      .range, input { block-size: 40px; }
+      [tuiIconButton] { --t-size: var(--tui-height-m); }
+    }
   `,
   template: `
     <ng-container *transloco="let t">

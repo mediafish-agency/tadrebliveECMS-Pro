@@ -81,7 +81,7 @@ export class HomePage {
     const rate = toPercent(d.attendanceRate7d);
     const n = (v: number) => this.num.transform(v);
     // Signal discipline: neutral tiles are charcoal ('primary'); status colours only where they signal something
-    // (attendance below 75 %), and red only on the money-overdue tile.
+    // (attendance below 75 %), and red only on the money-overdue tile when something is actually overdue.
     return [
       {
         key: 'activeStudents', label: 'activeStudents', value: n(d.activeStudents), icon: 'school', tone: 'primary', link: '/m/student',
@@ -100,7 +100,8 @@ export class HomePage {
         hint: { key: 'collectedToday', params: { amount: this.money.transform(d.collectedToday) } }, link: '/m/payment',
       },
       {
-        key: 'overdue', label: 'overdue', value: this.money.transform(d.overdueAmount), icon: 'pending_actions', tone: 'bad',
+        key: 'overdue', label: 'overdue', value: this.money.transform(d.overdueAmount), icon: 'pending_actions',
+        tone: d.overdueAmount > 0 ? 'bad' : 'primary',
         hint: d.overdueStudents ? { key: 'overdueStudents', params: { n: n(d.overdueStudents) } } : null, link: '/m/installment',
       },
     ];

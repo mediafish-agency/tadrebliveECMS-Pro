@@ -47,7 +47,7 @@ export class ControlPanel {
   protected readonly actionsOpen = signal(false);
   protected readonly mobile = toSignal(inject(BreakpointObserver).observe('(max-width: 599.98px)').pipe(map((r) => r.matches)), { initialValue: false });
 
-  protected readonly canCreate = computed(() => this.store.can('create'));
+  protected readonly canCreate = computed(() => this.store.createAction() && this.store.can('create'));
   protected readonly canImport = computed(() => !this.store.embedded() && this.store.can('import'));
   protected readonly canExport = computed(() => this.store.can('export'));
   protected readonly activeCount = computed(() => this.store.facets().length);

@@ -66,8 +66,8 @@
     <section class="block">
       <h4 class="block-title"><tui-icon icon="@font.event_note" aria-hidden="true" />{{ t('students.billing.installments') }}</h4>
       @if (installments().length) {
-        <div class="table-wrap">
-          <table class="ecms-table">
+        <div class="table-wrap stack-sm">
+          <table class="ecms-table dues">
             <thead>
               <tr>
                 <th>{{ t('students.billing.colDue') }}</th><th>{{ t('students.billing.colItem') }}</th>
@@ -79,18 +79,19 @@
             <tbody>
               @for (i of installments(); track i.id) {
                 <tr [class.muted-row]="i.payStatus === 'cancelled'" [class.overdue]="i.payStatus === 'overdue'">
-                  <td class="num nowrap">{{ i.dueDate | appDate }}</td>
-                  <td class="item">
+                  <td class="c-due num nowrap" [attr.data-label]="t('students.billing.colDue')">{{ i.dueDate | appDate }}</td>
+                  <td class="c-item item">
                     <span>{{ kind(i) }}</span>
                     @if (i.groupName || i.periodMonth) {
-                      <small>{{ i.groupName }}@if (i.groupName && i.periodMonth) { · }@if (i.periodMonth) { {{ i.periodMonth | appDate: 'month' }} }</small>
+                      <small>@if (i.groupName) { <bdi>{{ i.groupName }}</bdi> }@if (i.groupName && i.periodMonth) { · }@if (i.periodMonth) { {{ i.periodMonth | appDate: 'month' }} }</small>
                     }
                   </td>
-                  <td class="end num">{{ i.amount | money }}</td>
-                  <td class="end num">{{ i.discountAmount ? (i.discountAmount | money) : '—' }}</td>
-                  <td class="end num">{{ i.paidAmount | money }}</td>
-                  <td class="end num strong" [class.due]="i.residual > 0 && i.payStatus === 'overdue'">{{ i.residual | money }}</td>
-                  <td><ecms-status-badge [value]="i.payStatus" [options]="PAY_STATUS" /></td>
+                  <td class="c-more end num">{{ i.amount | money }}</td>
+                  <td class="c-more end num">{{ i.discountAmount ? (i.discountAmount | money) : '—' }}</td>
+                  <td class="c-more end num">{{ i.paidAmount | money }}</td>
+                  <td class="c-amount end num strong" [class.due]="i.residual > 0 && i.payStatus === 'overdue'"
+                      [attr.data-label]="t('students.billing.colRemaining')">{{ i.residual | money }}</td>
+                  <td class="c-status"><ecms-status-badge [value]="i.payStatus" [options]="PAY_STATUS" /></td>
                 </tr>
               }
             </tbody>
@@ -108,8 +109,8 @@
     <section class="block">
       <h4 class="block-title"><tui-icon icon="@font.receipt_long" aria-hidden="true" />{{ t('students.billing.payments') }}</h4>
       @if (acc.payments.length) {
-        <div class="table-wrap">
-          <table class="ecms-table">
+        <div class="table-wrap stack-sm">
+          <table class="ecms-table pays">
             <thead>
               <tr>
                 <th>{{ t('students.billing.colReceipt') }}</th><th>{{ t('students.billing.colDate') }}</th>
@@ -120,12 +121,12 @@
             <tbody>
               @for (p of acc.payments; track p.id) {
                 <tr [class.muted-row]="p.state === 'void'">
-                  <td><a class="receipt num" [href]="'/print/receipt/' + p.id" target="_blank" rel="noopener"><bdi dir="ltr">{{ p.receiptNo }}</bdi></a></td>
-                  <td class="num nowrap">{{ p.paymentDate | appDate }}</td>
-                  <td class="end num strong">{{ p.amount | money }}</td>
-                  <td>{{ method(p.method) }}</td>
-                  <td><ecms-status-badge [value]="p.state" [options]="PAYMENT_STATE" /></td>
-                  <td class="end">
+                  <td class="c-item"><a class="receipt num" [href]="'/print/receipt/' + p.id" target="_blank" rel="noopener"><bdi dir="ltr">{{ p.receiptNo }}</bdi></a></td>
+                  <td class="c-due num nowrap">{{ p.paymentDate | appDate }}</td>
+                  <td class="c-amount end num strong">{{ p.amount | money }}</td>
+                  <td class="c-method">{{ method(p.method) }}</td>
+                  <td class="c-status"><ecms-status-badge [value]="p.state" [options]="PAYMENT_STATE" /></td>
+                  <td class="c-more end">
                     <a tuiIconButton appearance="flat" size="xs" iconStart="@font.print" [href]="'/print/receipt/' + p.id" target="_blank" rel="noopener"
                        [tuiHint]="t('students.billing.printReceipt')">{{ t('students.billing.printReceipt') }}</a>
                   </td>

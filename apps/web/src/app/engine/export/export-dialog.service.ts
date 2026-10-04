@@ -31,9 +31,12 @@ export class ExportDialogService {
 
   private async show(opts: ExportDialogOptions) {
     const many = getModelDef(opts.model)?.label.many;
+    // sentence case like every other dialog title: «Export students» («Receive payment», «New center»)
+    const name = many ? this.i18n.l(many) : opts.model;
+    const model = this.i18n.lang() === 'en' ? name.toLowerCase() : name;
     // the title lives in the lazily loaded 'import' scope: load it before the dialog header renders
     const label = await firstValueFrom(
-      this.transloco.selectTranslate<string>('export.title', { model: many ? this.i18n.l(many) : opts.model }, 'import').pipe(
+      this.transloco.selectTranslate<string>('export.title', { model }, 'import').pipe(
         take(1),
         catchError(() => of('')),
       ),

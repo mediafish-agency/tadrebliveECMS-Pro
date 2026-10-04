@@ -7,7 +7,7 @@ import { TuiButton, TuiDataList, TuiDropdown, TuiIcon, TuiLabel, TuiTextfield } 
 import { TuiChevron, TuiInputTime, TuiSelect } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TID, WEEKDAYS_EG_ORDER, WEEKDAY_LABELS, type ScheduleSlot } from '@ecms/shared';
-import { I18N_PIPES } from '../../core/i18n/pipes';
+import { AppDatePipe, I18N_PIPES } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -62,6 +62,7 @@ const sameSlot = (a: ScheduleSlot, b: ScheduleSlot) => a.day === b.day && a.star
     TranslocoDirective, ...I18N_PIPES,
   ],
   providers: [
+    AppDatePipe,
     { provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => ScheduleEditor), multi: true },
     { provide: NG_VALIDATORS, useExisting: forwardRef(() => ScheduleEditor), multi: true },
   ],
@@ -144,6 +145,7 @@ const sameSlot = (a: ScheduleSlot, b: ScheduleSlot) => a.day === b.day && a.star
 })
 export class ScheduleEditor implements ControlValueAccessor, Validator {
   private i18n = inject(I18nService);
+  private date = inject(AppDatePipe);
   protected readonly TID = TID;
   protected readonly days = WEEKDAYS_EG_ORDER;
   /** editable rows (Taiga controls) — the CVA value is derived from them */
@@ -164,11 +166,15 @@ export class ScheduleEditor implements ControlValueAccessor, Validator {
     const e = this.errors();
     return e ? ((e['scheduleTime'] ?? e['scheduleOrder'] ?? e['scheduleOverlap']) as number) : -1;
   });
-  /** «السبت 16:00–18:00 · الثلاثاء 16:00–18:00» */
+  /**
+   * «السبت 4:00 م – 6:00 م · الثلاثاء 4:00 م – 6:00 م»: the same 12h clock (م/ص, am/pm) as the sessions list, the
+   * dashboard timeline and the attendance cards (the time inputs themselves stay 24h for typing).
+   */
   protected readonly summary = computed(() => {
     const s = [...this.slots()].filter((x) => TIME_RE.test(x.start) && TIME_RE.test(x.end));
     s.sort((a, b) => egOrder(a.day) - egOrder(b.day) || a.start.localeCompare(b.start));
-    return s.map((x) => `${this.dayLabel(x.day)} ${x.start}–${x.end}`).join(' · ');
+    const time = (v: string) => this.date.transform(v, 'time');
+    return s.map((x) => `${this.dayLabel(x.day)} ${time(x.start)} – ${time(x.end)}`).join(' · ');
   });
   protected readonly dayName = computed(() => {
     this.i18n.lang();

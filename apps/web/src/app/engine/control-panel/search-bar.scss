@@ -18,8 +18,10 @@
 .chip { flex: none; max-inline-size: 100%; gap: 4px; padding-inline-end: 2px; font-weight: 400; }
 .chip-icon { flex: none; font-size: 16px; color: var(--ecms-text-2); }
 .chip-title { font-weight: 600; &::after { content: ':'; } }
-.chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-inline-size: 32ch; }
+.chip-text { min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; max-inline-size: 32ch; }
 .chip-x { flex: none; }
+// phones: let the × keep its 44px hitbox (styles/_taiga.scss) beyond the 24px glyph instead of clipping it to the chip
+@media (max-width: 599.98px) { .chip { overflow: visible; } }
 
 .input {
   flex: 1 1 120px;
@@ -53,7 +55,7 @@
     &.child { padding-inline-start: 40px; }
   }
   .pre { color: var(--ecms-text-2); white-space: nowrap; }
-  .q { font-weight: 600; color: var(--ecms-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .q { font-weight: 600; color: var(--ecms-text); min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
   .expand, .expand-ph { flex: none; display: grid; place-items: center; inline-size: 28px; block-size: 28px; }
   .expand {
     padding: 0;

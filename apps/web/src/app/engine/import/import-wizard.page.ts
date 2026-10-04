@@ -5,6 +5,7 @@ import { TuiStepper } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { AuthService } from '../../core/auth/auth.service';
+import { I18nService } from '../../core/i18n/i18n.service';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { ImportStore } from './import-store';
 import { ImportStepDone } from './step-done';
@@ -30,7 +31,7 @@ import { ImportStepUpload } from './step-upload';
         <header class="head">
           <a tuiIconButton appearance="flat" size="s" class="back" iconStart="@font.arrow_back" [routerLink]="['/m', model()]">{{ t('common.back') }}</a>
           <div class="titles">
-            <h1 class="signal-title">{{ t('import.title', { model: (store.meta()?.label?.many | l) }) }}</h1>
+            <h1 class="signal-title">{{ t('import.title', { model: modelLabel() }) }}</h1>
             <p class="subtitle">{{ t('import.subtitle') }}</p>
           </div>
         </header>
@@ -91,11 +92,17 @@ import { ImportStepUpload } from './step-upload';
 export class ImportWizardPage {
   protected store = inject(ImportStore);
   private auth = inject(AuthService);
+  private i18n = inject(I18nService);
   protected readonly steps = ['upload', 'mapping', 'review', 'done'] as const;
 
   /** route param */
   readonly model = input.required<string>();
   readonly canImport = computed(() => this.auth.can(`${this.model()}:import`));
+  /** «Import students from Excel»: sentence case in English, like the other titles */
+  protected readonly modelLabel = computed(() => {
+    const name = this.i18n.l(this.store.meta()?.label?.many);
+    return this.i18n.lang() === 'en' ? name.toLowerCase() : name;
+  });
   /** highest step index the user may open (completed steps + the next one) */
   protected readonly reachable = computed(() => (this.store.result() ? 3 : this.store.validation() ? 2 : this.store.upload() ? 1 : 0));
 

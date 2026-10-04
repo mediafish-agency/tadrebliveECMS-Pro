@@ -16,6 +16,7 @@ import {
 import { canDo, defaultColumns, optionalColumns, resolveModel, statusField, type ModelAction } from '../domain/model-meta';
 import { cycleSort, parseApiOrder, toApiOrder, type SortSpec } from '../domain/order';
 import { listUrlParams, readListUrl } from '../domain/url-state';
+import { CREATE_ROUTES } from '../../features/views';
 import { GroupTree } from './group-tree';
 
 export type ListRecord = Record<string, unknown> & { id: number };
@@ -43,6 +44,8 @@ export class ListStore {
   readonly modelName = signal('');
   readonly meta = signal<ModelDef | null>(null);
   readonly embedded = signal(false);
+  /** false when the host page offers its own add action for this list (no competing «+ جديد») */
+  readonly createAction = signal(true);
   readonly fixedDomain = signal<Domain | null>(null);
   readonly columnsOverride = signal<string[] | null>(null);
 
@@ -137,7 +140,10 @@ export class ListStore {
 
   can(action: ModelAction): boolean {
     const m = this.meta();
-    return !!m && canDo(this.auth, m, action);
+    if (!m) return false;
+    // a model with its own creation page (centers → /centers/new) keeps the list's «+ جديد»
+    if (action === 'create' && CREATE_ROUTES[m.name]) return this.auth.can(`${m.name}:create`);
+    return canDo(this.auth, m, action);
   }
 
   /* ------------------------------------------------------------------ init */

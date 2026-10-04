@@ -45,7 +45,7 @@
     "colReceipt": "Receipt #",
     "colDate": "Date",
     "colMethod": "Method",
-    "colState": "State",
+    "colState": "Status",
     "printReceipt": "Print receipt"
   }
 }

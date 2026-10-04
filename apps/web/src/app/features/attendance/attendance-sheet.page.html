@@ -84,7 +84,7 @@
             <div class="who">
               <span class="avatar" aria-hidden="true">{{ initials(row.name) }}</span>
               <div class="names">
-                <span class="name">{{ row.name }}</span>
+                <bdi class="name trunc">{{ row.name }}</bdi>
                 <span class="sub">
                   <bdi dir="ltr" class="num code">{{ row.code }}</bdi>
                   @if (row.guest) { <span class="tag info"><tui-icon icon="@font.swap_horiz" />{{ t('attendance.sheet.guest') }}</span> }

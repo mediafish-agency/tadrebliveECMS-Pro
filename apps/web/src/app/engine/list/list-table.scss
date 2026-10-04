@@ -104,7 +104,7 @@ tr.grp {
   transition: transform var(--ecms-dur) var(--ecms-ease);
   &.down { transform: rotate(90deg); }
 }
-.gname { overflow: hidden; text-overflow: ellipsis; }
+.gname { min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; }
 .count {
   display: inline-block;
   min-inline-size: 24px;

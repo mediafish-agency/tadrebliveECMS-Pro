@@ -44,7 +44,6 @@ const KIND_OPTIONS: SelectionOption[] = installmentModel.fields['kind']?.options
   template: `
     <ng-container *transloco="let t">
       <header class="dlg-head">
-        <span class="dlg-ico" aria-hidden="true"><tui-icon icon="@font.event_repeat" /></span>
         <h2 class="dlg-title">{{ t('payments.plan.title') }}</h2>
         <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@font.close" class="dlg-x"
                 (click)="dismiss()" [disabled]="busy()">{{ t('common.close') }}</button>
@@ -136,7 +135,7 @@ const KIND_OPTIONS: SelectionOption[] = installmentModel.fields['kind']?.options
       </section>
 
       <footer class="actions">
-        <button tuiButton type="button" appearance="flat" (click)="dismiss()" [disabled]="busy()">{{ t('common.cancel') }}</button>
+        <button tuiButton type="button" appearance="secondary" (click)="dismiss()" [disabled]="busy()">{{ t('common.cancel') }}</button>
         <button tuiButton type="button" appearance="secondary" iconStart="@font.visibility" (click)="runPreview()" [disabled]="!plan() || busy()">
           {{ t('payments.plan.preview') }}
         </button>
@@ -149,11 +148,10 @@ const KIND_OPTIONS: SelectionOption[] = installmentModel.fields['kind']?.options
   `,
   styles: `
     :host { display: block; }
-    .dlg-head { display: flex; align-items: center; gap: var(--ecms-space-3); margin-block-end: var(--ecms-space-5); }
-    .dlg-ico { flex: none; display: grid; place-items: center; inline-size: 44px; block-size: 44px; border-radius: var(--ecms-radius-m);
-      background: var(--ecms-ink); color: var(--ecms-on-ink); font-size: 24px; }
+    /* the shared dialog header recipe (styles/_taiga.scss «Dialogs»): title, and × in the corner like Taiga's own */
+    .dlg-head { display: flex; align-items: center; gap: var(--ecms-space-3); margin-block-end: var(--ecms-space-5); padding-inline-end: 2.5rem; }
     .dlg-title { flex: 1; min-inline-size: 0; margin: 0; font: var(--tui-typography-heading-h5); font-weight: 600; letter-spacing: -0.01em; }
-    .dlg-x { flex: none; align-self: flex-start; }
+    .dlg-x { position: absolute; inset-block-start: 1rem; inset-inline-end: 1rem; }
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ecms-space-3) var(--ecms-space-4); }
     .wide { grid-column: 1 / -1; }
     .preview { margin-block-start: var(--ecms-space-5); }

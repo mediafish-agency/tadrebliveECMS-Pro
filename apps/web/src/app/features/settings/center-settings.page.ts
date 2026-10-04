@@ -109,7 +109,7 @@ const SECTIONS: readonly SectionDef[] = [
     .tab.on .tab-ico { background: var(--ecms-ink); color: var(--ecms-on-ink); }
     .tab-text { display: flex; flex-direction: column; min-inline-size: 0; line-height: 1.35; }
     .tab-title { font-weight: 500; }
-    .tab-hint { font-size: 12px; color: var(--ecms-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tab-hint { font-size: 12px; color: var(--ecms-text-3); min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
     .body { min-inline-size: 0; display: flex; flex-direction: column; gap: 12px; }
     .loading { inline-size: 100%; color: var(--ecms-ink); }
     .grow { flex: 1; align-self: center; }

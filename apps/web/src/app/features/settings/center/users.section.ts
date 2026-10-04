@@ -8,7 +8,7 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
 import { Toast } from '../../../core/feedback/toast.service';
 import { I18nService } from '../../../core/i18n/i18n.service';
-import { AppDatePipe, PhonePipe } from '../../../core/i18n/pipes';
+import { AppDatePipe, LoginPipe, PhonePipe } from '../../../core/i18n/pipes';
 import { initialsOf } from '../../../core/layout/user-menu';
 import { EcmsDialogs } from '../../../core/ui/dialogs';
 import { type IssuedCredentials, SettingsApi } from '../settings-api';
@@ -32,7 +32,7 @@ interface UserRow {
 @Component({
   selector: 'ecms-users-section',
   imports: [
-    TranslocoPipe, TuiButton, TuiDataList, TuiDropdown, TuiIcon, TuiAvatar, TuiBadge, TuiSkeleton, TuiStatus, AppDatePipe, PhonePipe,
+    TranslocoPipe, TuiButton, TuiDataList, TuiDropdown, TuiIcon, TuiAvatar, TuiBadge, TuiSkeleton, TuiStatus, AppDatePipe, LoginPipe, PhonePipe,
     SettingsSection,
   ],
   template: `
@@ -74,7 +74,7 @@ interface UserRow {
                         <span class="name">{{ u.name }}</span>
                         @if (u.isOwner) { <span tuiBadge size="s" appearance="neutral" class="owner-badge">{{ 'settings.center.users.owner' | transloco }}</span> }
                       </div>
-                      <span class="login"><bdi dir="ltr">{{ u.login }}</bdi></span>
+                      <span class="login"><bdi dir="ltr">{{ u.login | login }}</bdi></span>
                     </div>
                   </div>
                 </td>
@@ -122,7 +122,7 @@ interface UserRow {
     .avatar.owner { background: var(--ecms-ink); color: var(--ecms-on-ink); }
     .who-text { display: flex; flex-direction: column; min-inline-size: 0; }
     .name-line { display: flex; align-items: center; gap: 8px; }
-    .name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+    .name { font-weight: 500; min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; }
     .login { color: var(--ecms-text-3); font-size: 12px; text-align: start; }
     .act-col { inline-size: 48px; }
     tr.inactive .who, tr.inactive .num { opacity: .55; }

@@ -48,7 +48,7 @@ type GroupTab = 'students' | 'sessions';
           <div class="pane" id="group-tabpanel" role="tabpanel" [attr.aria-labelledby]="'group-tab-' + tab()">
             @if (tab() === 'students') {
               <ecms-list-view model="enrollment" [embedded]="true" [domain]="state.enrollmentDomain()" [refresh]="state.version()"
-                [columns]="['studentId', 'state', 'startDate']" [defaults]="{ groupId: state.groupId() }" />
+                [columns]="['studentId', 'state', 'startDate']" [defaults]="{ groupId: state.groupId() }" [createAction]="false" />
             } @else {
               <ecms-list-view model="session" [embedded]="true" [domain]="state.upcomingSessionsDomain()" [refresh]="state.version()"
                 [columns]="['date', 'startTime', 'endTime', 'state', 'presentCount', 'absentCount']" />

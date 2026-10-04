@@ -18,7 +18,7 @@
       <div class="panel" [attr.data-testid]="tid.list.empty">
         @if (pristine()) {
           <ecms-empty-state [icon]="meta.icon || 'inbox'" [title]="emptyTitle()" [message]="t('engine.list.emptyMessage')">
-            @if (store.can('create')) {
+            @if (store.createAction() && store.can('create')) {
               <button tuiButton type="button" appearance="secondary" iconStart="@font.add" (click)="openNew()">{{ addLabel() }}</button>
             }
             @if (!store.embedded() && store.can('import')) {
@@ -31,7 +31,7 @@
           </ecms-empty-state>
         }
       </div>
-    } @else if (mobile() && !store.grouped()) {
+    } @else if (mobile()) {
       <ecms-mobile-cards (open)="openRow($event)" />
     } @else {
       <div class="scroller" tabindex="-1">

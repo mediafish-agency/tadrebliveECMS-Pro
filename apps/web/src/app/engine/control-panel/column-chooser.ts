@@ -16,6 +16,7 @@ import { ListStore } from '../list/list-store';
     .opt { gap: 10px; }
     .opt input { flex: none; }
     hr { margin-block: 4px; border: 0; border-block-start: 1px solid var(--ecms-border); }
+    @media (max-width: 599.98px) { [tuiIconButton] { --t-size: var(--tui-height-m); } } /* 40px touch target */
   `,
   template: `
     <ng-container *transloco="let t">

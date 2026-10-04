@@ -46,7 +46,7 @@ import { PLATFORM_MENU, TENANT_MENU, visibleMenu } from './menu';
       }
     </nav>
 
-    <footer class="foot">
+    <footer class="foot" dir="ltr">
       <span class="powered">Powered by</span>
       <img src="brand/tadreb-live-light.png" alt="tadreb.live" class="tadreb" width="96" height="18" />
     </footer>
@@ -63,13 +63,13 @@ import { PLATFORM_MENU, TENANT_MENU, visibleMenu } from './menu';
     .product-text { display: flex; flex-direction: column; min-inline-size: 0; line-height: 1.25; }
     .product-name { font-size: 16px; font-weight: 500; letter-spacing: -0.01em; white-space: nowrap; direction: ltr; text-align: start; }
     .product-name b { font-weight: 700; }
-    .product-tag { font-size: 11px; color: var(--ecms-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .product-tag { font-size: 11px; color: var(--ecms-text-3); white-space: nowrap; min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; }
 
     .nav { flex: 1; min-block-size: 0; overflow-y: auto; overflow-x: hidden; padding: 12px 12px 16px; scrollbar-color: var(--ecms-sidebar-line) transparent; }
     .group { display: flex; flex-direction: column; gap: 2px; }
     .section-title {
       padding: 18px 12px 6px; font-size: 12px; font-weight: 500; letter-spacing: .02em;
-      color: var(--ecms-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      color: var(--ecms-text-3); white-space: nowrap; min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis;
     }
     .section-sep { block-size: 1px; background: var(--ecms-sidebar-line); margin: 12px 8px; }
 
@@ -85,14 +85,25 @@ import { PLATFORM_MENU, TENANT_MENU, visibleMenu } from './menu';
     .item.signal-notch::before { inset-inline-start: -12px; inset-block: 25%; }
     .ico { font-size: 22px; flex: none; }
     .item.active .ico { color: var(--ecms-text); }
-    .label { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .label { flex: 1; min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
     :host-context(html.compact) .item { min-block-size: 36px; }
+    /* short desktop viewports (1440×900): the whole menu, down to «الإدارة», fits without a hidden scroll */
+    @media (min-width: 600px) and (max-height: 959.98px) {
+      .item { min-block-size: 38px; }
+      .section-title { padding-block: 10px 4px; }
+    }
+    /* phones (drawer): 44px touch targets in every density */
+    @media (max-width: 599.98px) {
+      .item, :host-context(html.compact) .item { min-block-size: 44px; }
+    }
 
+    /* dir="ltr": «Powered by [tadreb.live]» reads in English order in the Arabic UI too (as on the receipt) */
     .foot {
       flex: none; display: flex; align-items: center; gap: 8px; padding: 14px 20px;
       border-block-start: 1px solid var(--ecms-sidebar-line); color: var(--ecms-text-3); font-size: 12px;
     }
     .tadreb { block-size: 18px; inline-size: auto; }
+    :host-context(html[dir='rtl']) .foot { justify-content: flex-end; } /* still on the page's start (right) edge */
 
     /* Icon rail */
     :host(.rail) .product { padding-inline: 0; justify-content: center; }

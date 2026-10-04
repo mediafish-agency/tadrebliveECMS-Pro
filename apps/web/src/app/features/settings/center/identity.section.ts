@@ -81,7 +81,7 @@ type IdentityForm = ReturnType<typeof buildForm>;
       background: var(--ecms-ink); color: var(--ecms-on-ink); font-weight: 600; font-size: 18px;
     }
     .names { min-inline-size: 0; }
-    .name { font-weight: 600; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .name { font-weight: 600; font-size: 16px; min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
     .name-en { color: var(--ecms-text-2); font-size: 12px; text-align: start; }
     .preview-hint { display: flex; align-items: center; gap: 6px; color: var(--ecms-text-3); font-size: 12px; }
     .preview-hint tui-icon { font-size: 16px; }
