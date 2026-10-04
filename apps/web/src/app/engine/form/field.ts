@@ -1,24 +1,22 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, viewChild, viewChildren } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { COMMA, ENTER } from '@angular/cdk/keycodes';
-import { CdkTextareaAutosize } from '@angular/cdk/text-field';
-import type { ErrorStateMatcher } from '@angular/material/core';
-import { MatChipGrid, MatChipsModule, type MatChipInputEvent } from '@angular/material/chips';
-import { MatDatepickerModule } from '@angular/material/datepicker';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatIconModule } from '@angular/material/icon';
-import { MatInput, MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
-import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import {
+  TuiCalendar, TuiDataList, TuiDropdown, TuiError, TuiInput, TuiLabel, TuiNumberFormat, TuiTextfield,
+  type TuiNumberFormatSettings,
+} from '@taiga-ui/core';
+import type { TuiStringHandler } from '@taiga-ui/cdk';
+import {
+  TuiChevron, TuiInputChip, TuiInputColor, TuiInputDate, TuiInputNumber, TuiInputTime, TuiSelect, TuiSwitch, TuiTextarea,
+} from '@taiga-ui/kit';
 import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
 import { EMPTY, merge, of, scan, switchMap } from 'rxjs';
 import { TID, isWritable, type FieldDef, type NationalIdInfo } from '@ecms/shared';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { LabelPipe } from '../../core/i18n/pipes';
 import { errorText } from '../../shared/forms/errors';
+import { useLatinDigits } from '../../shared/forms/latin-digits';
 import { EngineText } from '../../shared/i18n/engine-text';
-import { NumberInput } from '../../shared/forms/number-input';
 import { M2oAutocomplete } from '../../shared/ui/m2o-autocomplete';
 import { MoneyInput } from '../../shared/ui/money-input';
 import { NidInput } from '../../shared/ui/nid-input';
@@ -31,14 +29,21 @@ type Widget =
   | 'char' | 'textarea' | 'number' | 'money' | 'bool' | 'date' | 'time' | 'selection' | 'm2o' | 'tags'
   | 'phone' | 'nid' | 'email' | 'schedule' | 'color' | 'password' | 'display';
 
-const pad = (n: number) => String(n).padStart(2, '0');
+const INT_FORMAT: Partial<TuiNumberFormatSettings> = { maximumFractionDigits: 0 };
+const DECIMAL_FORMAT: Partial<TuiNumberFormatSettings> = { maximumFractionDigits: 4 };
 
-/** OWNER: F2. Renders label + widget + errors for a registry field of the enclosing FormStore. <ecms-field name="phone" /> */
+/**
+ * OWNER: F2. Renders label + Taiga widget + error for a registry field of the enclosing FormStore.
+ *   <ecms-field name="phone" />   ·   <ecms-field name="notes" label="…" [readonly]="true" />
+ * The host carries data-testid = TID.form.field(name); the native <input> inside is what tests type into.
+ */
 @Component({
   selector: 'ecms-field',
   imports: [
-    ReactiveFormsModule, CdkTextareaAutosize, MatChipsModule, MatDatepickerModule, MatFormFieldModule, MatIconModule, MatInputModule, MatSelectModule, MatSlideToggleModule,
-    TranslocoPipe, LabelPipe, NumberInput, M2oAutocomplete, MoneyInput, NidInput, PhoneInput, ListCell, ScheduleEditor,
+    ReactiveFormsModule, TranslocoPipe, LabelPipe,
+    TuiCalendar, TuiDataList, TuiDropdown, TuiError, TuiInput, TuiLabel, TuiNumberFormat, TuiTextfield,
+    TuiChevron, TuiInputChip, TuiInputColor, TuiInputDate, TuiInputNumber, TuiInputTime, TuiSelect, TuiSwitch, TuiTextarea,
+    M2oAutocomplete, MoneyInput, NidInput, PhoneInput, ListCell, ScheduleEditor,
   ],
   // fields are usually projected into custom forms, which provide their own scope: keep 'engine' for the widget itself
   providers: [provideTranslocoScope('engine')],
@@ -56,9 +61,10 @@ export class FieldWidget {
   protected readonly store = inject(FormStore);
   private i18n = inject(I18nService);
   private copy = inject(EngineText);
-  private readonly inputs = viewChildren(MatInput);
-  private readonly chipGrid = viewChild(MatChipGrid);
-  protected readonly separators = [ENTER, COMMA] as const;
+  protected readonly intFormat = INT_FORMAT;
+  protected readonly decimalFormat = DECIMAL_FORMAT;
+  /** tags: Enter, Latin or Arabic comma */
+  protected readonly tagSeparator = /[,،]/;
 
   protected readonly def = computed<FieldDef | null>(() => this.store.meta()?.fields[this.name()] ?? null);
   protected readonly control = computed(() => {
@@ -120,81 +126,19 @@ export class FieldWidget {
     this.tick();
     return errorText(this.control()?.errors, this.copy);
   });
-
-  protected readonly matcher: ErrorStateMatcher = {
-    isErrorState: () => {
-      const c = this.control();
-      return !!c && c.invalid && (c.touched || c.dirty);
-    },
-  };
-
-  protected readonly tags = computed(() => {
+  /** the message under the field: shown once the control is touched (blur, save attempt, 422 response) */
+  protected readonly shownError = computed(() => {
     this.tick();
-    const v = this.control()?.value;
-    return Array.isArray(v) ? (v as unknown[]).map(String) : [];
+    const c = this.control();
+    return c && c.invalid && c.touched ? this.error() || null : null;
   });
 
-  protected readonly dateValue = computed(() => {
-    this.tick();
-    const v = this.control()?.value;
-    if (typeof v !== 'string') return null;
-    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v);
-    return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
-  });
-
-  protected readonly timeValue = computed(() => {
-    this.tick();
-    const v = this.control()?.value;
-    return typeof v === 'string' ? v.slice(0, 5) : '';
-  });
+  /** selection / tags label for a stored value */
+  protected readonly optionLabel: TuiStringHandler<unknown> = (value) =>
+    this.i18n.l(this.def()?.options?.find((o) => o.value === value)?.label) || String(value ?? '');
 
   constructor() {
-    // date/time/tags inputs have no NgControl of their own: keep their error state in sync with the store control
-    effect(() => {
-      this.tick();
-      for (const i of this.inputs()) i.updateErrorState();
-      this.chipGrid()?.updateErrorState();
-    });
-  }
-
-  protected onDate(d: Date | null): void {
-    const c = this.control();
-    if (!c) return;
-    c.setValue(d && !Number.isNaN(d.getTime()) ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` : null);
-    c.markAsDirty();
-  }
-
-  protected onTime(e: Event): void {
-    const c = this.control();
-    if (!c) return;
-    const v = (e.target as HTMLInputElement).value;
-    c.setValue(v ? v.slice(0, 5) : null);
-    c.markAsDirty();
-  }
-
-  protected touch(): void {
-    this.control()?.markAsTouched();
-  }
-
-  protected addTag(e: MatChipInputEvent): void {
-    const v = e.value.trim();
-    const c = this.control();
-    if (v && c && !this.tags().includes(v)) {
-      c.setValue([...this.tags(), v]);
-      c.markAsDirty();
-    }
-    e.chipInput.clear();
-  }
-
-  protected removeTag(t: string): void {
-    const c = this.control();
-    if (!c) return;
-    c.setValue(this.tags().filter((x) => x !== t));
-    c.markAsDirty();
-  }
-
-  protected optionLabel(value: string): string {
-    return this.i18n.l(this.def()?.options?.find((o) => o.value === value)?.label) || value;
+    useLatinDigits();
   }
 
   /** National ID → fill birthdate / gender / governorate of the same form when they are still empty. */

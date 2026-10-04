@@ -1,23 +1,23 @@
-<table class="tbl" *transloco="let t" [attr.data-testid]="tid.list.table" [attr.aria-busy]="store.loading()" [attr.aria-rowcount]="store.total()">
+<table class="ecms-table" *transloco="let t" [attr.data-testid]="tid.list.table" [attr.aria-busy]="store.loading()" [attr.aria-rowcount]="store.total()">
   <thead>
     <tr>
       @if (selectable()) {
         <th class="sel" scope="col">
-          <mat-checkbox [checked]="store.pageFullySelected()" [indeterminate]="store.selection().size > 0 && !store.pageFullySelected()"
-            [disabled]="store.grouped() || !store.records().length" [aria-label]="t('engine.list.selectPage')"
-            [attr.data-testid]="tid.list.selectAll" (change)="store.togglePage()" />
+          <input tuiCheckbox type="checkbox" size="s" [ngModel]="pageState()" [ngModelOptions]="{ standalone: true }"
+            [disabled]="store.grouped() || !store.records().length" [attr.aria-label]="t('engine.list.selectPage')"
+            [attr.data-testid]="tid.list.selectAll" (ngModelChange)="store.togglePage()" />
         </th>
       }
       @for (c of cols(); track c.key) {
-        <th scope="col" [class.end]="c.end" [class.sortable]="c.sortable" [attr.aria-sort]="ariaSort(c)">
+        <th scope="col" [class.end]="c.end" [class.sortable]="c.sortable" [class.sorted]="!!c.sort" [attr.aria-sort]="ariaSort(c)">
           @if (c.sortable) {
             <button type="button" class="sort" (click)="sort(c, $event)" [attr.title]="t('engine.list.sortHint')">
-              <span>{{ c.def.label | l }}</span>
-              <mat-icon class="arrow" [class.hidden]="!c.sort" aria-hidden="true">{{ c.sort === 'desc' ? 'arrow_downward' : 'arrow_upward' }}</mat-icon>
+              <span class="th-label">{{ c.def.label | l }}</span>
+              <tui-icon class="arrow" [class.hidden]="!c.sort" [icon]="c.sort === 'desc' ? '@font.arrow_downward' : '@font.arrow_upward'" aria-hidden="true" />
               @if (c.sortIndex) { <sup class="idx">{{ c.sortIndex }}</sup> }
             </button>
           } @else {
-            <span class="plain">{{ c.def.label | l }}</span>
+            <span class="th-label">{{ c.def.label | l }}</span>
           }
         </th>
       }
@@ -27,27 +27,32 @@
     @if (store.firstLoad()) {
       @for (i of skeleton; track i) {
         <tr class="skel" aria-hidden="true">
-          @if (selectable()) { <td class="sel"><span class="bone box"></span></td> }
-          @for (c of cols(); track c.key) { <td><span class="bone" [style.inline-size.%]="40 + ((i * 17 + $index * 23) % 50)"></span></td> }
+          @if (selectable()) { <td class="sel"><span class="bone box" [tuiSkeleton]="true"></span></td> }
+          @for (c of cols(); track c.key) {
+            <td [class.end]="c.end"><span class="bone" [tuiSkeleton]="true" [style.inline-size.%]="40 + ((i * 17 + $index * 23) % 50)">&nbsp;</span></td>
+          }
         </tr>
       }
     } @else if (store.grouped()) {
       @for (r of store.groups.rows(); track $index) {
         @switch (r.kind) {
           @case ('group') {
-            <tr class="grp" [class.open]="r.expanded" tabindex="0" role="row" [attr.aria-expanded]="r.expanded" [attr.aria-level]="r.depth + 1"
-              [attr.data-testid]="r.depth === 0 ? tid.list.group($index) : null"
+            <tr class="grp" [class.open]="r.expanded" [class.nested]="r.depth > 0" tabindex="0" role="row" [attr.aria-expanded]="r.expanded"
+              [attr.aria-level]="r.depth + 1" [attr.data-testid]="r.depth === 0 ? tid.list.group($index) : null"
               (click)="store.groups.toggle(r)" (keydown)="activateKey($event) && store.groups.toggle(r)">
               @if (selectable()) { <td class="sel"></td> }
               @for (c of cols(); track c.key; let first = $first) {
                 <td [class.end]="c.end">
                   @if (first) {
-                    <span class="glabel" [style.padding-inline-start.px]="r.depth * 20">
-                      @if (r.loading) { <mat-progress-spinner diameter="16" mode="indeterminate" /> }
-                      @else { <mat-icon class="chev rtl-flip" [class.down]="r.expanded" aria-hidden="true">chevron_right</mat-icon> }
+                    <span class="glabel" [style.padding-inline-start.px]="r.depth * 22">
+                      @if (r.loading) {
+                        <tui-loader size="xs" class="gicon" />
+                      } @else {
+                        <tui-icon class="gicon chev" [class.down]="r.expanded" icon="@font.chevron_right" aria-hidden="true" />
+                      }
                       <span class="gname">{{ groupLabel(r.row) || t('engine.list.none') }}</span>
                       <span class="count">{{ r.row.count | num }}</span>
-                      @if (r.error) { <mat-icon class="err" [attr.aria-label]="t('engine.list.error')">error</mat-icon> }
+                      @if (r.error) { <tui-icon class="err" icon="@font.error" role="img" [attr.aria-label]="t('engine.list.error')" /> }
                     </span>
                   } @else if (c.def.agg === 'sum' && sum(r.row, c.key) !== null) {
                     <span class="agg">{{ c.def.type === 'money' ? (sum(r.row, c.key) | money) : (sum(r.row, c.key) | num) }}</span>
@@ -60,12 +65,13 @@
             <tr class="rec" tabindex="0" [class.selected]="store.selection().has(r.record.id)"
               (click)="openGrouped(r)" (keydown)="activateKey($event) && openGrouped(r)">
               @if (selectable()) {
-                <td class="sel" (click)="$event.stopPropagation()">
-                  <mat-checkbox [checked]="store.selection().has(r.record.id)" [aria-label]="t('engine.list.selectRow')" (change)="store.toggleRow(r.record.id)" />
+                <td class="sel" (click.stop)="0">
+                  <input tuiCheckbox type="checkbox" size="s" [ngModel]="store.selection().has(r.record.id)" [ngModelOptions]="{ standalone: true }"
+                    [attr.aria-label]="t('engine.list.selectRow')" (ngModelChange)="store.toggleRow(r.record.id)" />
                 </td>
               }
               @for (c of cols(); track c.key; let first = $first) {
-                <td [class.end]="c.end" [style.padding-inline-start.px]="first ? 12 + r.depth * 20 : null">
+                <td [class.end]="c.end" [style.padding-inline-start.px]="first ? 14 + (r.depth) * 22 : null">
                   <ecms-cell [def]="c.def" [value]="r.record[c.key]" />
                 </td>
               }
@@ -74,7 +80,8 @@
           @case ('more') {
             <tr class="more">
               <td [attr.colspan]="cols().length + (selectable() ? 1 : 0)">
-                <button type="button" class="more-btn" [style.margin-inline-start.px]="r.depth * 20" (click)="more(r)">
+                <button tuiButton type="button" appearance="flat" size="xs" class="more-btn" iconStart="@font.expand_more"
+                  [style.margin-inline-start.px]="r.depth * 22" [loading]="r.loading" (click)="more(r)">
                   {{ t('engine.list.loadMore', { loaded: r.loaded, total: r.total }) }}
                 </button>
               </td>
@@ -87,8 +94,9 @@
         <tr class="rec" tabindex="0" [class.selected]="store.selection().has(rec.id)" [attr.data-testid]="tid.list.row(i)"
           (click)="openFlat(rec, i)" (keydown)="activateKey($event) && openFlat(rec, i)">
           @if (selectable()) {
-            <td class="sel" (click)="$event.stopPropagation()">
-              <mat-checkbox [checked]="store.selection().has(rec.id)" [aria-label]="t('engine.list.selectRow')" (change)="store.toggleRow(rec.id)" />
+            <td class="sel" (click.stop)="0">
+              <input tuiCheckbox type="checkbox" size="s" [ngModel]="store.selection().has(rec.id)" [ngModelOptions]="{ standalone: true }"
+                [attr.aria-label]="t('engine.list.selectRow')" (ngModelChange)="store.toggleRow(rec.id)" />
             </td>
           }
           @for (c of cols(); track c.key) {

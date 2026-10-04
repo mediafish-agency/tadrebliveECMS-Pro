@@ -1,14 +1,9 @@
-import { ChangeDetectionStrategy, Component, ViewContainerRef, computed, inject, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, output, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { BreakpointObserver } from '@angular/cdk/layout';
-import { CdkConnectedOverlay, CdkOverlayOrigin, type ConnectedPosition } from '@angular/cdk/overlay';
 import { Router } from '@angular/router';
-import { MatBadgeModule } from '@angular/material/badge';
-import { MatBottomSheet } from '@angular/material/bottom-sheet';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
-import { MatMenuModule } from '@angular/material/menu';
-import { MatTooltipModule } from '@angular/material/tooltip';
+import { TuiButton, TuiDataList, TuiDropdown, TuiHint } from '@taiga-ui/core';
+import { TuiSheetDialog } from '@taiga-ui/addon-mobile/components/sheet-dialog';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { map } from 'rxjs';
 import { TID } from '@ecms/shared';
@@ -21,17 +16,14 @@ import { Pager } from './pager';
 import { SearchBar } from './search-bar';
 import { SearchPanel } from './search-panel';
 
-const PANEL_POSITIONS: ConnectedPosition[] = [
-  { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 6 },
-  { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: 6 },
-];
-
-/** Odoo-like control panel: breadcrumbs, New, ⋮ (import/export), search + facets, ▾ panel, pager, columns. */
+/**
+ * Odoo-like control panel: title (.signal-title), the ONE accent «جديد», ⋮ (import/export), search + facet chips,
+ * ▾ Filters | Group by | Favorites (Taiga dropdown on desktop, bottom sheet on phones), pager, columns.
+ */
 @Component({
   selector: 'ecms-control-panel',
   imports: [
-    CdkConnectedOverlay, CdkOverlayOrigin, MatBadgeModule, MatButtonModule, MatIconModule, MatMenuModule, MatTooltipModule,
-    TranslocoDirective, LabelPipe, SearchBar, SearchPanel, Pager, ColumnChooser,
+    TuiButton, TuiDataList, TuiDropdown, TuiHint, TuiSheetDialog, TranslocoDirective, LabelPipe, SearchBar, SearchPanel, Pager, ColumnChooser,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.embedded]': 'store.embedded()', '(document:keydown)': 'onKey($event)' },
@@ -42,16 +34,17 @@ export class ControlPanel {
   protected readonly store = inject(ListStore);
   private router = inject(Router);
   private exporter = inject(ExportDialogService);
-  private sheet = inject(MatBottomSheet);
-  private vcr = inject(ViewContainerRef);
   private i18n = inject(I18nService);
   protected readonly tid = TID;
-  protected readonly positions = PANEL_POSITIONS;
   /** "New" pressed (the list decides where to go — embedded lists pass defaults) */
   readonly create = output<void>();
 
   private readonly searchBar = viewChild(SearchBar);
+  /** desktop: the ▾ dropdown */
   protected readonly panelOpen = signal(false);
+  /** phones: the same panel as a bottom sheet */
+  protected readonly sheetOpen = signal(false);
+  protected readonly actionsOpen = signal(false);
   protected readonly mobile = toSignal(inject(BreakpointObserver).observe('(max-width: 599.98px)').pipe(map((r) => r.matches)), { initialValue: false });
 
   protected readonly canCreate = computed(() => this.store.can('create'));
@@ -59,14 +52,9 @@ export class ControlPanel {
   protected readonly canExport = computed(() => this.store.can('export'));
   protected readonly activeCount = computed(() => this.store.facets().length);
 
-  protected togglePanel(): void {
-    if (this.mobile()) {
-      const ref = this.sheet.open(SearchPanel, { viewContainerRef: this.vcr, direction: this.i18n.dir(), panelClass: 'ecms-search-sheet' });
-      const sub = ref.instance.closed.subscribe(() => ref.dismiss());
-      ref.afterDismissed().subscribe(() => sub.unsubscribe());
-      return;
-    }
-    this.panelOpen.update((v) => !v);
+  /** The dropdown toggles itself on desktop (tuiDropdownOpen); phones get the sheet. */
+  protected onToggle(): void {
+    if (this.mobile()) this.sheetOpen.update((v) => !v);
   }
 
   protected closePanel(): void {
@@ -74,10 +62,12 @@ export class ControlPanel {
   }
 
   protected openImport(): void {
+    this.actionsOpen.set(false);
     void this.router.navigate(['/m', this.store.modelName(), 'import']);
   }
 
   protected openExport(): void {
+    this.actionsOpen.set(false);
     this.exporter.open(this.store.exportOptions());
   }
 

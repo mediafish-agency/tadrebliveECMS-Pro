@@ -21,6 +21,7 @@
     "noGroups": "Nothing to group by here",
     "groupLimit": "Up to two grouping levels",
     "saveCurrent": "Save current search",
+    "favHint": "It appears under Favorites with the current search, filters and grouping",
     "favName": "Search name",
     "favDefault": "Open by default for me",
     "favShare": "Share with the center",

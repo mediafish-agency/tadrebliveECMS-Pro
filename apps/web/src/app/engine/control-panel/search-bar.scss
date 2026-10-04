@@ -1,58 +1,71 @@
-:host { display: block; min-inline-size: 0; position: relative; }
+:host { display: block; min-inline-size: 0; }
 
-.box {
-  display: flex; align-items: center; gap: 6px; min-block-size: 40px;
-  padding-inline: 10px 6px; border-radius: 12px;
-  background: var(--ecms-surface); border: 1px solid var(--ecms-border);
-  transition: border-color .15s, box-shadow .15s;
-  &.focused, &:focus-within { border-color: var(--ecms-signal); box-shadow: 0 0 0 1px var(--ecms-signal); }
-}
-.lead { color: var(--ecms-text-2); flex: none; font-size: 20px; inline-size: 20px; block-size: 20px; }
+// borderless: the control panel's .search wrapper draws the field
+.box { display: flex; align-items: center; gap: 8px; min-block-size: 42px; }
+.lead { flex: none; font-size: 20px; color: var(--ecms-text-2); }
 
 .chips {
-  flex: 1; min-inline-size: 0; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding-block: 4px;
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-block: 6px;
   @media (max-width: 599.98px) { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 }
-.chip {
-  display: inline-flex; align-items: center; gap: 4px; max-inline-size: 100%; flex: none;
-  padding-inline: 8px 2px; block-size: 28px; border-radius: 8px;
-  background: var(--ecms-ink-soft); color: var(--ecms-text); font-size: 13px;
-}
-.chip-icon { font-size: 16px; inline-size: 16px; block-size: 16px; }
-.chip-title { font-weight: 700; &::after { content: ':'; } }
+
+.chip { flex: none; max-inline-size: 100%; gap: 4px; padding-inline-end: 2px; font-weight: 400; }
+.chip-icon { flex: none; font-size: 16px; color: var(--ecms-text-2); }
+.chip-title { font-weight: 600; &::after { content: ':'; } }
 .chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-inline-size: 32ch; }
-.chip-x {
-  display: grid; place-items: center; inline-size: 24px; block-size: 24px; border: 0; border-radius: 6px; padding: 0;
-  background: transparent; color: inherit; cursor: pointer;
-  mat-icon { font-size: 16px; inline-size: 16px; block-size: 16px; }
-  &:hover, &:focus-visible { background: color-mix(in srgb, currentColor 14%, transparent); outline: none; }
-}
+.chip-x { flex: none; }
+
 .input {
-  flex: 1 1 120px; min-inline-size: 120px; border: 0; outline: 0; background: transparent;
-  font: inherit; color: var(--ecms-text); block-size: 30px;
-  &::placeholder { color: var(--ecms-text-2); }
+  flex: 1 1 120px;
+  min-inline-size: 120px;
+  block-size: 30px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--ecms-text);
+  &::placeholder { color: var(--ecms-text-3); }
   &::-webkit-search-cancel-button { display: none; }
 }
 
-.suggest {
-  position: absolute; z-index: 20; inset-inline: 0; inset-block-start: calc(100% + 4px);
-  margin: 0; padding-block: 6px; padding-inline: 0; list-style: none;
-  background: var(--ecms-surface-2); border-radius: 12px;
-  box-shadow: var(--ecms-elevation-2); max-block-size: min(60vh, 420px); overflow-y: auto;
+// suggestions: declared in this template (so emulated styles apply) but rendered in Taiga's dropdown portal
+.ecms-suggest {
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  .opt {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-block-size: 40px;
+    padding-inline: 6px 14px;
+    border-radius: var(--ecms-radius-s);
+    color: var(--ecms-text);
+    cursor: pointer;
+    &.active { background: var(--ecms-surface-2); box-shadow: inset calc(3px * var(--tui-inline, 1)) 0 0 var(--ecms-signal); }
+    &.child { padding-inline-start: 40px; }
+  }
+  .pre { color: var(--ecms-text-2); white-space: nowrap; }
+  .q { font-weight: 600; color: var(--ecms-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .expand, .expand-ph { flex: none; display: grid; place-items: center; inline-size: 28px; block-size: 28px; }
+  .expand {
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ecms-text-2);
+    cursor: pointer;
+    &:hover { background: var(--ecms-surface-3); color: var(--ecms-text); }
+  }
+  .chev { font-size: 20px; transform: scaleX(var(--tui-inline, 1)); transition: transform var(--ecms-dur) var(--ecms-ease); }
+  .chev.down { transform: rotate(90deg); }
+  .mini { font-size: 18px; color: var(--ecms-text-3); }
+  .child .mini { transform: scaleX(var(--tui-inline, 1)); }
 }
-.opt {
-  display: flex; align-items: center; gap: 6px; min-block-size: 40px; padding-inline: 8px 16px; cursor: pointer;
-  &.active { background: var(--ecms-surface-3); }
-  &.child { padding-inline-start: 40px; }
-}
-.pre { color: var(--ecms-text-2); white-space: nowrap; }
-.q { font-weight: 700; color: var(--ecms-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.expand, .expand-ph { flex: none; inline-size: 28px; block-size: 28px; }
-.expand {
-  display: grid; place-items: center; border: 0; padding: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer;
-  &:hover { background: var(--ecms-surface-3); }
-  mat-icon { font-size: 20px; inline-size: 20px; block-size: 20px; transition: transform .15s; }
-  mat-icon.down { transform: rotate(90deg); }
-}
-.mini { font-size: 18px; inline-size: 18px; block-size: 18px; color: var(--ecms-text-2); }
-:host-context([dir='rtl']) .mini { transform: scaleX(-1); }

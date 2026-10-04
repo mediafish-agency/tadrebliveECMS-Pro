@@ -1,91 +1,157 @@
-<ng-container *transloco="let t">
-  <h2 mat-dialog-title>{{ t('engine.custom.title') }}</h2>
-  <mat-dialog-content>
-    @if (rows().length > 1) {
-      <mat-button-toggle-group class="match" [value]="matchAll()" (change)="matchAll.set($event.value)" [attr.aria-label]="t('engine.custom.match')">
-        <mat-button-toggle [value]="true">{{ t('engine.custom.matchAll') }}</mat-button-toggle>
-        <mat-button-toggle [value]="false">{{ t('engine.custom.matchAny') }}</mat-button-toggle>
-      </mat-button-toggle-group>
-    }
-    @for (r of rows(); track r.id) {
-      <div class="row">
-        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="f-field">
-          <mat-label>{{ t('engine.custom.field') }}</mat-label>
-          <mat-select [value]="r.field" (selectionChange)="setField(r, $event.value)">
-            @for (f of fields; track f.key) { <mat-option [value]="f.key">{{ f.def.label | l }}</mat-option> }
-          </mat-select>
-        </mat-form-field>
+<div class="body" *transloco="let t">
+  @if (views().length > 1) {
+    <div class="match">
+      <span class="match-label">{{ t('engine.custom.match') }}</span>
+      <tui-segmented size="s" [(activeItemIndex)]="matchIndex">
+        <button type="button">{{ t('engine.custom.matchAll') }}</button>
+        <button type="button">{{ t('engine.custom.matchAny') }}</button>
+      </tui-segmented>
+    </div>
+  }
 
-        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="f-op">
-          <mat-label>{{ t('engine.custom.op') }}</mat-label>
-          <mat-select [value]="r.op" (selectionChange)="setOp(r, $event.value)">
-            @for (o of ops(r); track o) { <mat-option [value]="o">{{ t('engine.ops.' + opSlug[o]) }}</mat-option> }
-          </mat-select>
-        </mat-form-field>
+  <div class="rows">
+    @for (v of views(); track v.row.id) {
+      <div class="row">
+        <tui-textfield tuiChevron class="f-field" [stringify]="fieldLabel">
+          <label tuiLabel>{{ t('engine.custom.field') }}</label>
+          <input tuiSelect [formControl]="v.row.field" />
+          <tui-data-list *tuiDropdown>
+            @for (k of fieldKeys; track k) { <button tuiOption type="button" [value]="k">{{ fieldLabel(k) }}</button> }
+          </tui-data-list>
+        </tui-textfield>
+
+        <tui-textfield tuiChevron class="f-op" [stringify]="opLabel">
+          <label tuiLabel>{{ t('engine.custom.op') }}</label>
+          <input tuiSelect [formControl]="v.row.op" />
+          <tui-data-list *tuiDropdown>
+            @for (o of v.ops; track o) { <button tuiOption type="button" [value]="o">{{ t('engine.ops.' + opSlug[o]) }}</button> }
+          </tui-data-list>
+        </tui-textfield>
 
         <div class="f-value">
-          @switch (kind(r)) {
-            @case ('none') {}
+          @switch (v.kind) {
+            @case ('none') {
+              <span class="none" aria-hidden="true">—</span>
+            }
             @case ('bool') {
-              <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>{{ t('engine.custom.value') }}</mat-label>
-                <mat-select [value]="r.value" (selectionChange)="patch(r.id, { value: $event.value })">
-                  <mat-option [value]="true">{{ t('common.yes') }}</mat-option>
-                  <mat-option [value]="false">{{ t('common.no') }}</mat-option>
-                </mat-select>
-              </mat-form-field>
+              <tui-textfield tuiChevron [stringify]="boolLabel">
+                <label tuiLabel>{{ t('engine.custom.value') }}</label>
+                <input tuiSelect [formControl]="v.row.value" />
+                <tui-data-list *tuiDropdown>
+                  <button tuiOption type="button" [value]="true">{{ t('common.yes') }}</button>
+                  <button tuiOption type="button" [value]="false">{{ t('common.no') }}</button>
+                </tui-data-list>
+              </tui-textfield>
             }
             @case ('select') {
-              <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>{{ t('engine.custom.value') }}</mat-label>
-                <mat-select [value]="r.value" [multiple]="multi(r)" (selectionChange)="patch(r.id, { value: $event.value })">
-                  @for (o of def(r).options ?? []; track o.value) { <mat-option [value]="o.value">{{ o.label | l }}</mat-option> }
-                </mat-select>
-              </mat-form-field>
+              @if (v.multi) {
+                <tui-textfield multi tuiChevron [stringify]="v.optLabel">
+                  <label tuiLabel>{{ t('engine.custom.values') }}</label>
+                  <input tuiInputChip tuiSelectLike [formControl]="v.row.value" />
+                  <tui-input-chip *tuiItem />
+                  <tui-data-list *tuiDropdown>
+                    <tui-opt-group tuiMultiSelectGroup>
+                      @for (o of v.def.options ?? []; track o.value) { <button tuiOption type="button" [value]="o.value">{{ o.label | l }}</button> }
+                    </tui-opt-group>
+                  </tui-data-list>
+                </tui-textfield>
+              } @else {
+                <tui-textfield tuiChevron [stringify]="v.optLabel">
+                  <label tuiLabel>{{ t('engine.custom.value') }}</label>
+                  <input tuiSelect [formControl]="v.row.value" />
+                  <tui-data-list *tuiDropdown>
+                    @for (o of v.def.options ?? []; track o.value) { <button tuiOption type="button" [value]="o.value">{{ o.label | l }}</button> }
+                  </tui-data-list>
+                </tui-textfield>
+              }
             }
             @case ('range') {
-              <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>{{ t('engine.custom.value') }}</mat-label>
-                <mat-select [value]="r.value" (selectionChange)="patch(r.id, { value: $event.value })">
-                  @for (p of ranges; track p) { <mat-option [value]="p">{{ t('engine.periods.' + p) }}</mat-option> }
-                </mat-select>
-              </mat-form-field>
+              <tui-textfield tuiChevron [stringify]="rangeLabel">
+                <label tuiLabel>{{ t('engine.custom.value') }}</label>
+                <input tuiSelect [formControl]="v.row.value" />
+                <tui-data-list *tuiDropdown>
+                  @for (p of ranges; track p) { <button tuiOption type="button" [value]="p">{{ t('engine.periods.' + p) }}</button> }
+                </tui-data-list>
+              </tui-textfield>
             }
             @case ('m2o') {
-              <ecms-m2o-autocomplete [model]="def(r).relation!.model" [domain]="def(r).relation!.domain" [label]="t('engine.custom.value')"
-                [formControl]="r.m2o" (picked)="onM2oPicked(r, $event)" />
+              <ecms-m2o-autocomplete [model]="v.def.relation!.model" [domain]="v.def.relation!.domain" [label]="t('engine.custom.value')"
+                [formControl]="v.row.m2o" (picked)="onM2oPicked(v.row, $event)" />
             }
-            @default {
+            @case ('date') {
               <div class="pair">
-                <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                  <mat-label>{{ multi(r) ? t('engine.custom.values') : t('engine.custom.value') }}</mat-label>
-                  <input matInput [type]="kind(r) === 'date' ? 'date' : kind(r) === 'time' ? 'time' : 'text'"
-                    [attr.inputmode]="kind(r) === 'number' ? 'decimal' : null" [value]="r.value ?? ''"
-                    (input)="patch(r.id, { value: inputValue($event) })" />
-                </mat-form-field>
-                @if (r.op === 'between') {
+                <tui-textfield>
+                  <label tuiLabel>{{ t('engine.custom.value') }}</label>
+                  <input tuiInputDate [formControl]="v.row.value" />
+                  <tui-calendar *tuiDropdown />
+                </tui-textfield>
+                @if (v.row.op.value === 'between') {
                   <span class="to">{{ t('engine.custom.to') }}</span>
-                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                    <mat-label>{{ t('engine.custom.value') }}</mat-label>
-                    <input matInput [type]="kind(r) === 'date' ? 'date' : kind(r) === 'time' ? 'time' : 'text'"
-                      [attr.inputmode]="kind(r) === 'number' ? 'decimal' : null" [value]="r.value2 ?? ''"
-                      (input)="patch(r.id, { value2: inputValue($event) })" />
-                  </mat-form-field>
+                  <tui-textfield>
+                    <label tuiLabel>{{ t('engine.custom.value') }}</label>
+                    <input tuiInputDate [formControl]="v.row.value2" />
+                    <tui-calendar *tuiDropdown />
+                  </tui-textfield>
                 }
               </div>
+            }
+            @case ('time') {
+              <div class="pair">
+                <tui-textfield>
+                  <label tuiLabel>{{ t('engine.custom.value') }}</label>
+                  <input tuiInputTime [formControl]="v.row.value" />
+                </tui-textfield>
+                @if (v.row.op.value === 'between') {
+                  <span class="to">{{ t('engine.custom.to') }}</span>
+                  <tui-textfield>
+                    <label tuiLabel>{{ t('engine.custom.value') }}</label>
+                    <input tuiInputTime [formControl]="v.row.value2" />
+                  </tui-textfield>
+                }
+              </div>
+            }
+            @case ('number') {
+              @if (v.multi) {
+                <tui-textfield>
+                  <label tuiLabel>{{ t('engine.custom.values') }}</label>
+                  <input tuiInput dir="ltr" inputmode="decimal" [formControl]="v.row.value" />
+                </tui-textfield>
+              } @else {
+                <div class="pair">
+                  <tui-textfield>
+                    <label tuiLabel>{{ t('engine.custom.value') }}</label>
+                    <input tuiInputNumber [formControl]="v.row.value" />
+                  </tui-textfield>
+                  @if (v.row.op.value === 'between') {
+                    <span class="to">{{ t('engine.custom.to') }}</span>
+                    <tui-textfield>
+                      <label tuiLabel>{{ t('engine.custom.value') }}</label>
+                      <input tuiInputNumber [formControl]="v.row.value2" />
+                    </tui-textfield>
+                  }
+                </div>
+              }
+            }
+            @default {
+              <tui-textfield>
+                <label tuiLabel>{{ v.multi ? t('engine.custom.values') : t('engine.custom.value') }}</label>
+                <input tuiInput autocomplete="off" [formControl]="v.row.value" />
+              </tui-textfield>
             }
           }
         </div>
 
-        <button mat-icon-button type="button" class="rm" [disabled]="rows().length < 2" [attr.aria-label]="t('engine.custom.removeRow')" (click)="removeRow(r)">
-          <mat-icon>delete</mat-icon>
+        <button tuiIconButton type="button" appearance="flat" class="rm" iconStart="@font.delete" [disabled]="views().length < 2" (click)="removeRow(v.row)">
+          {{ t('engine.custom.removeRow') }}
         </button>
       </div>
     }
-    <button mat-button type="button" (click)="addRow()"><mat-icon>add</mat-icon>{{ t('engine.custom.addRow') }}</button>
-  </mat-dialog-content>
-  <mat-dialog-actions align="end">
-    <button mat-button type="button" mat-dialog-close>{{ t('common.cancel') }}</button>
-    <button mat-flat-button type="button" [disabled]="!valid()" (click)="apply()">{{ t('engine.custom.apply') }}</button>
-  </mat-dialog-actions>
-</ng-container>
+  </div>
+
+  <button tuiButton type="button" appearance="flat" size="s" iconStart="@font.add" class="add" (click)="addRow()">{{ t('engine.custom.addRow') }}</button>
+
+  <div class="actions">
+    <button tuiButton type="button" appearance="secondary" (click)="ctx.dismiss()">{{ t('common.cancel') }}</button>
+    <button tuiButton type="button" appearance="accent" iconStart="@font.filter_alt" [disabled]="!valid()" (click)="apply()">{{ t('engine.custom.apply') }}</button>
+  </div>
+</div>

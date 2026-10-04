@@ -1,55 +1,55 @@
 <div class="panel" *transloco="let t" role="dialog" [attr.aria-label]="t('engine.cp.toggle')">
   <!-- Filters -->
   <section class="col" aria-labelledby="sp-filters">
-    <h3 id="sp-filters"><mat-icon aria-hidden="true">filter_alt</mat-icon>{{ t('engine.cp.filters') }}</h3>
+    <h3 class="col-title" id="sp-filters"><tui-icon icon="@font.filter_alt" aria-hidden="true" />{{ t('engine.cp.filters') }}</h3>
     @for (g of filterGroups(); track g.group; let last = $last) {
       @for (f of g.filters; track f.key) {
         <button type="button" class="item" role="menuitemcheckbox" [attr.aria-checked]="filterOn(f.key)" [class.on]="filterOn(f.key)"
           [attr.data-testid]="tid.cp.filter(f.key)" (click)="toggleFilter(f)">
-          <mat-icon class="check" aria-hidden="true">{{ filterOn(f.key) ? 'check' : '' }}</mat-icon>
-          <span>{{ f.label | l }}</span>
+          <tui-icon class="check" icon="@font.check" aria-hidden="true" />
+          <span class="grow">{{ f.label | l }}</span>
         </button>
       }
-      @if (!last || dateFields().length) { <mat-divider /> }
+      @if (!last || dateFields().length) { <hr class="sep" /> }
     }
     @for (d of dateFields(); track d.field) {
       <button type="button" class="item" [class.on]="dateFieldActive(d.field)" [attr.aria-expanded]="openDate() === d.field"
         (click)="openDate.set(openDate() === d.field ? null : d.field)">
-        <mat-icon class="check" aria-hidden="true">{{ dateFieldActive(d.field) ? 'check' : '' }}</mat-icon>
+        <tui-icon class="check" icon="@font.check" aria-hidden="true" />
         <span class="grow">{{ d.def.label | l }}</span>
-        <mat-icon class="chev" [class.open]="openDate() === d.field" aria-hidden="true">expand_more</mat-icon>
+        <tui-icon class="chev" [class.open]="openDate() === d.field" icon="@font.expand_more" aria-hidden="true" />
       </button>
       @if (openDate() === d.field) {
         <div class="sub" role="group" [attr.aria-label]="d.def.label | l">
           @for (p of periods; track p) {
             <button type="button" class="item small" role="menuitemcheckbox" [attr.aria-checked]="periodOn(d.field, p)" [class.on]="periodOn(d.field, p)"
               [attr.data-testid]="tid.cp.filter('date:' + d.field + ':' + p)" (click)="togglePeriod(d.field, p)">
-              <mat-icon class="check" aria-hidden="true">{{ periodOn(d.field, p) ? 'check' : '' }}</mat-icon>
-              <span>{{ t('engine.periods.' + p) }}</span>
+              <tui-icon class="check" icon="@font.check" aria-hidden="true" />
+              <span class="grow">{{ t('engine.periods.' + p) }}</span>
             </button>
           }
         </div>
       }
     }
-    @if (filterGroups().length || dateFields().length) { <mat-divider /> }
+    @if (filterGroups().length || dateFields().length) { <hr class="sep" /> }
     <button type="button" class="item action" (click)="openCustomFilter()">
-      <mat-icon aria-hidden="true">add</mat-icon><span>{{ t('engine.cp.customFilter') }}</span>
+      <tui-icon class="lead" icon="@font.add" aria-hidden="true" /><span class="grow">{{ t('engine.cp.customFilter') }}</span>
     </button>
   </section>
 
   <!-- Group by -->
   <section class="col" aria-labelledby="sp-groupby">
-    <h3 id="sp-groupby"><mat-icon aria-hidden="true">account_tree</mat-icon>{{ t('engine.cp.groupBy') }}</h3>
+    <h3 class="col-title" id="sp-groupby"><tui-icon icon="@font.account_tree" aria-hidden="true" />{{ t('engine.cp.groupBy') }}</h3>
     @for (g of groupFields(); track g.field) {
       <button type="button" class="item" role="menuitemcheckbox" [attr.aria-checked]="groupOn(g.field)" [class.on]="groupOn(g.field)"
         [attr.data-testid]="tid.cp.groupBy(g.field)" (click)="toggleGroup(g)">
-        <mat-icon class="check" aria-hidden="true">{{ groupOn(g.field) ? 'check' : '' }}</mat-icon>
+        <tui-icon class="check" icon="@font.check" aria-hidden="true" />
         <span class="grow">{{ g.def.label | l }}</span>
       </button>
       @if (g.intervals.length) {
         <div class="intervals" role="group" [attr.aria-label]="g.def.label | l">
           @for (iv of g.intervals; track iv) {
-            <button type="button" class="pill" [class.on]="groupOn(g.field, iv)" [attr.aria-pressed]="groupOn(g.field, iv)"
+            <button tuiChip type="button" size="xs" [appearance]="groupOn(g.field, iv) ? 'primary' : 'neutral'" [attr.aria-pressed]="groupOn(g.field, iv)"
               [attr.data-testid]="tid.cp.groupBy(g.field + ':' + iv)" (click)="toggleGroup(g, iv)">{{ t('engine.intervals.' + iv) }}</button>
           }
         </div>
@@ -62,43 +62,27 @@
 
   <!-- Favorites -->
   <section class="col" aria-labelledby="sp-favs">
-    <h3 id="sp-favs"><mat-icon aria-hidden="true">star</mat-icon>{{ t('engine.cp.favorites') }}</h3>
+    <h3 class="col-title" id="sp-favs"><tui-icon icon="@font.star" aria-hidden="true" />{{ t('engine.cp.favorites') }}</h3>
     @for (f of store.favorites(); track f.id) {
       <div class="fav">
-        <button type="button" class="item grow" [attr.data-testid]="tid.cp.favorite(f.name)" (click)="applyFavorite(f)">
-          <mat-icon class="check" aria-hidden="true">{{ f.isDefault ? 'star' : (f.userId ? 'bookmark' : 'groups') }}</mat-icon>
+        <button type="button" class="item" [attr.data-testid]="tid.cp.favorite(f.name)" (click)="applyFavorite(f)">
+          <tui-icon class="lead" [icon]="f.isDefault ? '@font.star' : f.userId ? '@font.bookmark' : '@font.groups'" aria-hidden="true" />
           <span class="grow">{{ f.name }}</span>
         </button>
         @if (canDelete(f)) {
-          <button mat-icon-button type="button" class="del" [attr.aria-label]="t('engine.cp.favDelete') + ' ' + f.name" (click)="deleteFavorite(f, $event)">
-            <mat-icon>delete</mat-icon>
+          <button tuiIconButton type="button" appearance="flat" size="xs" class="del" iconStart="@font.delete" (click.stop)="deleteFavorite(f)">
+            {{ t('engine.cp.favDelete') }} {{ f.name }}
           </button>
         }
       </div>
     } @empty {
       <p class="muted">{{ t('engine.cp.favEmpty') }}</p>
     }
-    <mat-divider />
     @if (canSaveFavorites()) {
-      <button type="button" class="item action" [attr.aria-expanded]="showSave()" [attr.data-testid]="tid.cp.saveFavorite" (click)="showSave.set(!showSave())">
-        <mat-icon aria-hidden="true">bookmark_add</mat-icon><span class="grow">{{ t('engine.cp.saveCurrent') }}</span>
-        <mat-icon class="chev" [class.open]="showSave()" aria-hidden="true">expand_more</mat-icon>
+      <hr class="sep" />
+      <button type="button" class="item action" [attr.data-testid]="tid.cp.saveFavorite" (click)="openSaveFavorite()">
+        <tui-icon class="lead" icon="@font.bookmark_add" aria-hidden="true" /><span class="grow">{{ t('engine.cp.saveCurrent') }}</span>
       </button>
-      @if (showSave()) {
-        <form class="save" (submit)="$event.preventDefault(); saveFavorite()">
-          <mat-form-field appearance="outline" subscriptSizing="dynamic">
-            <mat-label>{{ t('engine.cp.favName') }}</mat-label>
-            <input matInput required maxlength="80" [value]="favName()" (input)="onNameInput($event)" [attr.data-testid]="tid.cp.favoriteName" />
-          </mat-form-field>
-          <mat-checkbox [checked]="favDefault()" (change)="favDefault.set($event.checked)">{{ t('engine.cp.favDefault') }}</mat-checkbox>
-          @if (canShare()) {
-            <mat-checkbox [checked]="favShared()" (change)="favShared.set($event.checked)">{{ t('engine.cp.favShare') }}</mat-checkbox>
-          }
-          <button mat-flat-button type="submit" [disabled]="!favName().trim() || saving()" [attr.data-testid]="tid.cp.favoriteSubmit">
-            {{ t('engine.cp.favSave') }}
-          </button>
-        </form>
-      }
     }
   </section>
 </div>

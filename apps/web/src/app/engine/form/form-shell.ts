@@ -1,10 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
-import { MatMenuModule } from '@angular/material/menu';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatTooltipModule } from '@angular/material/tooltip';
+import { TuiButton, TuiDataList, TuiDropdown, TuiHint } from '@taiga-ui/core';
+import { TuiBadge, TuiButtonLoading, TuiProgress, TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { TID } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
@@ -12,7 +9,6 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { LabelPipe, NumPipe } from '../../core/i18n/pipes';
 import { ConfirmService } from '../../shared/ui/confirm-dialog';
 import { EmptyState } from '../../shared/ui/empty-state';
-import { useSymbolIcons } from '../../shared/ui/icons';
 import { statusField } from '../domain/model-meta';
 import { RecordNav } from '../domain/record-nav';
 import { decodeJson } from '../domain/url-state';
@@ -25,7 +21,8 @@ export function provideFormStore() {
 }
 
 /**
- * OWNER: F2. Frame for custom forms: breadcrumbs, save/discard/delete, record pager, statusbar.
+ * OWNER: F2. Frame for custom forms: breadcrumbs › .signal-title, record pager, Discard (secondary) / Save (the accent CTA),
+ * ⋮ archive/delete, statusbar. Add class="sectioned" when the content brings its own section cards.
  * PUBLIC CONTRACT (used by F3):
  *   <ecms-form-shell model="student" [recordId]="recordId()">
  *     <div formHeader>…stat buttons…</div>
@@ -36,13 +33,16 @@ export function provideFormStore() {
  */
 @Component({
   selector: 'ecms-form-shell',
-  imports: [RouterLink, MatButtonModule, MatIconModule, MatMenuModule, MatProgressBarModule, MatTooltipModule, TranslocoDirective, LabelPipe, NumPipe, EmptyState, Statusbar],
+  imports: [
+    RouterLink, TuiBadge, TuiButton, TuiButtonLoading, TuiDataList, TuiDropdown, TuiHint, TuiProgress, TuiSkeleton,
+    TranslocoDirective, LabelPipe, NumPipe, EmptyState, Statusbar,
+  ],
   // FormStore is shared with the projected content; the 'engine' i18n scope is for the shell's own view only —
   // as a plain provider it would shadow the scope of custom forms (groups, students…) for their projected parts.
   providers: [provideFormStore()],
   viewProviders: [provideTranslocoScope('engine')],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(document:keydown)': 'onKey($event)' },
+  host: { class: 'ecms-canvas enter', '(document:keydown)': 'onKey($event)' },
   styleUrl: './form-shell.scss',
   templateUrl: './form-shell.html',
 })
@@ -66,9 +66,12 @@ export class FormShell {
     return !!m && !!statusField(m);
   });
   protected readonly showSave = computed(() => this.store.canWrite() && (this.store.isNew() || this.store.dirty()));
+  /** first load of an existing record: skeleton instead of empty fields */
+  protected readonly loadingFirst = computed(() => this.store.loading() && !this.store.record() && !this.store.isNew());
+  protected readonly skeleton = [0, 1, 2, 3, 4, 5];
+  protected readonly moreOpen = signal(false);
 
   constructor() {
-    useSymbolIcons();
     effect(() => {
       const model = this.model();
       const raw = this.recordId();
@@ -107,6 +110,7 @@ export class FormShell {
   }
 
   protected async remove(): Promise<void> {
+    this.moreOpen.set(false);
     const ok = await this.confirm.ask({
       title: this.i18n.t('engine.form.confirmDelete'),
       message: this.store.displayName(),
@@ -124,6 +128,7 @@ export class FormShell {
   }
 
   protected async setActive(active: boolean): Promise<void> {
+    this.moreOpen.set(false);
     try {
       await this.store.setActive(active);
       this.toast.success(this.i18n.t(active ? 'engine.form.unarchived' : 'engine.form.archived'));

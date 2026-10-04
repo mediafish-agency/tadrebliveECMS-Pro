@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { MatIconModule } from '@angular/material/icon';
 import { isWritable } from '@ecms/shared';
+import { I18nService } from '../../core/i18n/i18n.service';
 import { LabelPipe } from '../../core/i18n/pipes';
 import { statusField } from '../domain/model-meta';
 import { FormStore } from './form-store';
@@ -8,16 +8,22 @@ import { FormStore } from './form-store';
 /** Odoo-style statusbar for the model's `state`/`status` selection field; click a step to change it (then save). */
 @Component({
   selector: 'ecms-statusbar',
-  imports: [MatIconModule, LabelPipe],
+  imports: [LabelPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
-    :host { display: flex; flex-wrap: wrap; gap: 0; border-radius: 10px; overflow: hidden; border: 1px solid var(--ecms-border); max-inline-size: 100%; }
-    button { position: relative; border: 0; background: var(--ecms-surface); color: var(--ecms-text-2); font: inherit; font-size: 13px;
-      padding-block: 6px; padding-inline: 14px; cursor: pointer; white-space: nowrap; }
-    button + button { border-inline-start: 1px solid var(--ecms-border); }
-    button:hover:not(:disabled) { background: var(--ecms-surface-3); }
-    button:focus-visible { outline: 2px solid var(--ecms-signal); outline-offset: -2px; }
-    button.on { background: var(--ecms-signal); color: var(--ecms-on-signal); font-weight: 700; }
+    :host {
+      display: inline-flex; flex-wrap: wrap; max-inline-size: 100%; padding: 3px; gap: 2px;
+      border-radius: var(--ecms-radius-m); background: var(--ecms-surface-2); box-shadow: inset 0 0 0 1px var(--ecms-border);
+    }
+    button {
+      display: inline-flex; align-items: center; gap: 6px; min-block-size: 30px; padding-inline: 12px; border: 0;
+      border-radius: 9px; background: transparent; color: var(--ecms-text-2); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer;
+      transition: background var(--ecms-dur) var(--ecms-ease), color var(--ecms-dur) var(--ecms-ease);
+    }
+    button:hover:not(:disabled):not(.on) { background: var(--ecms-surface-3); color: var(--ecms-text); }
+    button:focus-visible { outline: 2px solid var(--ecms-ink); outline-offset: 1px; }
+    button.on { background: var(--ecms-ink); color: var(--ecms-on-ink); font-weight: 600; box-shadow: var(--ecms-elevation-1); }
+    button.on::before { content: ''; inline-size: 6px; block-size: 6px; border-radius: 50%; background: currentColor; }
     button:disabled { cursor: default; }
   `,
   template: `
@@ -32,6 +38,7 @@ import { FormStore } from './form-store';
 })
 export class Statusbar {
   private store = inject(FormStore);
+  private i18n = inject(I18nService);
   protected readonly field = computed(() => {
     const m = this.store.meta();
     const key = m ? statusField(m) : null;
@@ -45,7 +52,7 @@ export class Statusbar {
     const f = this.field();
     return !!f && isWritable(f.def) && this.store.canWrite();
   });
-  protected readonly ariaLabel = computed(() => this.field()?.def.label.ar ?? '');
+  protected readonly ariaLabel = computed(() => this.i18n.l(this.field()?.def.label));
 
   protected pick(key: string, value: string): void {
     if (this.current() !== value) this.store.setValue(key, value);

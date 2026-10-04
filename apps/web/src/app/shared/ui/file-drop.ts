@@ -1,8 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output, signal, viewChild } from '@angular/core';
-import { MatIconModule } from '@angular/material/icon';
+import { TuiIcon } from '@taiga-ui/core';
 import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { useSymbolIcons } from './icons';
 
 /**
  * Drag & drop (or click/Enter) file picker.
@@ -11,21 +10,26 @@ import { useSymbolIcons } from './icons';
  */
 @Component({
   selector: 'ecms-file-drop',
-  imports: [MatIconModule, TranslocoPipe],
+  imports: [TuiIcon, TranslocoPipe],
   providers: [provideTranslocoScope('engine')],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host { display: block; }
-    .zone { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; cursor: pointer;
-      padding-block: 32px; padding-inline: 16px; border-radius: 16px; border: 2px dashed var(--ecms-border);
-      background: var(--ecms-surface); color: var(--ecms-text-2); transition: border-color .15s, background .15s; }
-    .zone:hover, .zone:focus-visible { border-color: var(--ecms-signal); outline: none; }
+    .zone { display: flex; flex-direction: column; align-items: center; gap: var(--ecms-space-2); text-align: center; cursor: pointer;
+      padding-block: var(--ecms-space-6); padding-inline: var(--ecms-space-4); border-radius: var(--ecms-radius-l);
+      border: 1.5px dashed var(--ecms-border-strong); background: var(--ecms-surface); color: var(--ecms-text-2);
+      transition: border-color var(--ecms-dur) var(--ecms-ease), background var(--ecms-dur) var(--ecms-ease); }
+    .zone:hover, .zone:focus-visible { border-color: var(--ecms-ink); background: var(--ecms-surface-2); outline: none; }
     .zone.over { border-color: var(--ecms-signal); background: var(--ecms-signal-soft); color: var(--ecms-signal-ink); }
     .zone.disabled { opacity: .6; pointer-events: none; }
-    mat-icon { font-size: 40px; inline-size: 40px; block-size: 40px; color: var(--ecms-signal); }
-    strong { color: var(--ecms-text); font: var(--tui-typography-ui-l); }
-    .file { display: inline-flex; align-items: center; gap: 6px; margin-block-start: 6px; color: var(--ecms-text); direction: ltr; unicode-bidi: isolate; }
-    .file mat-icon { font-size: 18px; inline-size: 18px; block-size: 18px; }
+    .badge { display: grid; place-items: center; inline-size: 52px; block-size: 52px; border-radius: 16px;
+      background: var(--ecms-surface-2); color: var(--ecms-text); margin-block-end: var(--ecms-space-1); }
+    .badge tui-icon { font-size: 28px; }
+    .zone.over .badge { background: var(--ecms-surface); color: var(--ecms-signal); }
+    strong { color: var(--ecms-text); font: var(--tui-typography-ui-l); font-weight: 500; }
+    .file { display: inline-flex; align-items: center; gap: 6px; margin-block-start: var(--ecms-space-1); padding-block: 4px; padding-inline: 10px;
+      border-radius: var(--ecms-radius-pill); background: var(--ecms-surface-2); color: var(--ecms-text); direction: ltr; unicode-bidi: isolate; }
+    .file tui-icon { font-size: 18px; }
     .err { color: var(--ecms-bad); }
     input { display: none; }
   `,
@@ -34,10 +38,10 @@ import { useSymbolIcons } from './icons';
       [attr.aria-label]="label() || ('engine.fileDrop.title' | transloco)"
       (click)="browse()" (keydown.enter)="browse()" (keydown.space)="$event.preventDefault(); browse()"
       (dragover)="onDragOver($event)" (dragleave)="over.set(false)" (drop)="onDrop($event)">
-      <mat-icon aria-hidden="true">upload_file</mat-icon>
+      <span class="badge" aria-hidden="true"><tui-icon icon="@font.upload_file" /></span>
       <strong>{{ label() || ('engine.fileDrop.title' | transloco) }}</strong>
       <span>{{ hint() || ('engine.fileDrop.hint' | transloco: { accept: acceptText(), size: maxSizeMb() }) }}</span>
-      @if (picked(); as f) { <span class="file"><mat-icon aria-hidden="true">description</mat-icon>{{ f }}</span> }
+      @if (picked(); as f) { <span class="file"><tui-icon icon="@font.description" aria-hidden="true" />{{ f }}</span> }
       @if (error()) { <span class="err" role="alert">{{ error() }}</span> }
       <input #picker type="file" [accept]="accept()" [attr.data-testid]="testId()" (change)="onPick($event)" />
     </div>
@@ -58,10 +62,6 @@ export class FileDrop {
   protected readonly picked = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly acceptText = computed(() => this.accept().split(',').map((s) => s.trim().replace(/^\./, '')).filter(Boolean).join(' / ') || '*');
-
-  constructor() {
-    useSymbolIcons();
-  }
 
   protected browse(): void {
     if (!this.disabled()) this.picker().nativeElement.click();

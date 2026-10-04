@@ -11,24 +11,29 @@ interface SectionView {
   fields: string[];
 }
 
-/** OWNER: F2. Generic form built from ModelDef.form (or all writable fields). <ecms-form-view model="teacher" recordId="new" /> */
+/** OWNER: F2. Generic form built from ModelDef.form (or all writable fields), one card per section (2 columns → 1 on phones).
+ *  <ecms-form-view model="teacher" recordId="new" /> */
 @Component({
   selector: 'ecms-form-view',
   imports: [LabelPipe, FormShell, FieldWidget],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host { display: block; }
-    .section + .section { margin-block-start: 20px; padding-block-start: 16px; border-block-start: 1px solid var(--ecms-border); }
-    h2 { margin: 0 0 12px; font: var(--tui-typography-ui-l); color: var(--ecms-signal); letter-spacing: .01em; }
-    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; }
+    .section {
+      padding-block: var(--ecms-space-5); padding-inline: var(--ecms-space-5);
+      background: var(--ecms-surface); border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-l);
+    }
+    .section-title { margin: 0 0 var(--ecms-space-4); font: var(--tui-typography-heading-h6); font-weight: 600; color: var(--ecms-text); }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ecms-space-4) var(--ecms-space-5); align-items: start; }
     .grid ecms-field.wide { grid-column: 1 / -1; }
     @media (max-width: 719.98px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 599.98px) { .section { padding-block: var(--ecms-space-4); padding-inline: var(--ecms-space-4); } }
   `,
   template: `
-    <ecms-form-shell [model]="model()" [recordId]="recordId()" [defaults]="defaults()">
+    <ecms-form-shell class="sectioned" [model]="model()" [recordId]="recordId()" [defaults]="defaults()">
       @for (s of sections(); track $index) {
         <section class="section" [attr.aria-label]="s.label ? (s.label | l) : null">
-          @if (s.label) { <h2>{{ s.label | l }}</h2> }
+          @if (s.label) { <h2 class="section-title signal-underline">{{ s.label | l }}</h2> }
           <div class="grid">
             @for (f of s.fields; track f) { <ecms-field [name]="f" /> }
           </div>

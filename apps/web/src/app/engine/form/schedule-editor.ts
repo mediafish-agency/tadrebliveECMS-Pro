@@ -1,61 +1,73 @@
-import { ChangeDetectionStrategy, Component, input, signal } from '@angular/core';
-import { NG_VALUE_ACCESSOR, type ControlValueAccessor } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, signal } from '@angular/core';
+import { FormArray, FormControl, FormGroup, NG_VALUE_ACCESSOR, ReactiveFormsModule, type ControlValueAccessor } from '@angular/forms';
+import type { TuiStringHandler } from '@taiga-ui/cdk';
+import { TuiButton, TuiDataList, TuiDropdown, TuiIcon, TuiLabel, TuiTextfield } from '@taiga-ui/core';
+import { TuiChevron, TuiInputTime, TuiSelect } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TID, WEEKDAYS_EG_ORDER, WEEKDAY_LABELS, type ScheduleSlot } from '@ecms/shared';
-import { LabelPipe } from '../../core/i18n/pipes';
+import { I18nService } from '../../core/i18n/i18n.service';
+import { useLatinDigits } from '../../shared/forms/latin-digits';
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-/** json widget 'schedule': weekly slots (day Sat→Fri + start/end HH:mm). Value: ScheduleSlot[]. */
+type SlotForm = FormGroup<{ day: FormControl<number>; start: FormControl<string | null>; end: FormControl<string | null> }>;
+
+/** json widget 'schedule': weekly slots (day Sat→Fri + start/end HH:mm) on Taiga select/time inputs. Value: ScheduleSlot[]. */
 @Component({
   selector: 'ecms-schedule-editor',
-  imports: [MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatSelectModule, TranslocoDirective, LabelPipe],
+  imports: [ReactiveFormsModule, TranslocoDirective, TuiButton, TuiChevron, TuiDataList, TuiDropdown, TuiIcon, TuiInputTime, TuiLabel, TuiSelect, TuiTextfield],
   providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: ScheduleEditor, multi: true }],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host { display: block; }
-    .head { display: flex; align-items: center; gap: 8px; margin-block-end: 6px; color: var(--ecms-text-2); font: var(--tui-typography-ui-m); }
-    .row { display: grid; grid-template-columns: minmax(120px, 1.3fr) 1fr 1fr auto; gap: 8px; align-items: center; margin-block-end: 6px; }
-    mat-form-field { inline-size: 100%; }
-    input[type='time'] { direction: ltr; }
-    .empty { color: var(--ecms-text-2); margin-block: 4px 8px; }
-    .bad { color: var(--ecms-bad); font-size: 12px; grid-column: 1 / -1; margin-block-start: -4px; }
-    @media (max-width: 599.98px) { .row { grid-template-columns: 1fr 1fr auto; } .row .day { grid-column: 1 / -1; } }
+    .head { display: flex; align-items: center; gap: 8px; margin-block-end: var(--ecms-space-2); color: var(--ecms-text-2); font-size: 13px; }
+    .head tui-icon { font-size: 18px; }
+    .rows { display: flex; flex-direction: column; gap: var(--ecms-space-2); }
+    .row { display: grid; grid-template-columns: minmax(130px, 1.3fr) minmax(100px, 1fr) minmax(100px, 1fr) auto; gap: var(--ecms-space-2); align-items: center; }
+    .empty {
+      margin: 0 0 var(--ecms-space-2); padding: var(--ecms-space-3) var(--ecms-space-4); border-radius: var(--ecms-radius-m);
+      border: 1px dashed var(--ecms-border-strong); color: var(--ecms-text-2); text-align: center;
+    }
+    .bad { grid-column: 1 / -1; margin-block-start: -4px; color: var(--ecms-bad); font-size: 12px; }
+    .add { margin-block-start: var(--ecms-space-3); }
+    @media (max-width: 599.98px) {
+      .row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+      .row .day { grid-column: 1 / -1; }
+    }
   `,
   template: `
     <ng-container *transloco="let t">
-      @if (label()) { <div class="head">{{ label() }}</div> }
-      @for (s of slots(); track $index; let i = $index) {
-        <div class="row">
-          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="day">
-            <mat-label>{{ t('engine.schedule.day') }}</mat-label>
-            <mat-select [value]="s.day" [disabled]="disabled()" (selectionChange)="update(i, { day: $event.value })" [attr.data-testid]="TID.schedule.day(i)">
-              @for (d of days; track d) { <mat-option [value]="d">{{ dayLabel(d) | l }}</mat-option> }
-            </mat-select>
-          </mat-form-field>
-          <mat-form-field appearance="outline" subscriptSizing="dynamic">
-            <mat-label>{{ t('engine.schedule.start') }}</mat-label>
-            <input matInput type="time" [value]="s.start" [disabled]="disabled()" (change)="update(i, { start: timeOf($event) })" [attr.data-testid]="TID.schedule.start(i)" />
-          </mat-form-field>
-          <mat-form-field appearance="outline" subscriptSizing="dynamic">
-            <mat-label>{{ t('engine.schedule.end') }}</mat-label>
-            <input matInput type="time" [value]="s.end" [disabled]="disabled()" (change)="update(i, { end: timeOf($event) })" [attr.data-testid]="TID.schedule.end(i)" />
-          </mat-form-field>
-          <button mat-icon-button type="button" [disabled]="disabled()" [attr.aria-label]="t('engine.schedule.remove')" (click)="remove(i)" [attr.data-testid]="TID.schedule.remove(i)">
-            <mat-icon>delete</mat-icon>
-          </button>
-          @if (invalid(s)) { <span class="bad" role="alert">{{ t('engine.schedule.invalid') }}</span> }
-        </div>
-      } @empty {
-        <p class="empty">{{ t('engine.schedule.empty') }}</p>
-      }
+      @if (label()) { <div class="head"><tui-icon icon="@font.calendar_month" aria-hidden="true" />{{ label() }}</div> }
+      <div class="rows">
+        @for (g of rows.controls; track g; let i = $index) {
+          <div class="row" [formGroup]="g">
+            <tui-textfield tuiChevron class="day" [stringify]="dayLabel">
+              <label tuiLabel>{{ t('engine.schedule.day') }}</label>
+              <input tuiSelect formControlName="day" [attr.data-testid]="TID.schedule.day(i)" />
+              <tui-data-list *tuiDropdown>
+                @for (d of days; track d) { <button tuiOption type="button" [value]="d">{{ dayLabel(d) }}</button> }
+              </tui-data-list>
+            </tui-textfield>
+            <tui-textfield>
+              <label tuiLabel>{{ t('engine.schedule.start') }}</label>
+              <input tuiInputTime dir="ltr" formControlName="start" [attr.data-testid]="TID.schedule.start(i)" />
+            </tui-textfield>
+            <tui-textfield>
+              <label tuiLabel>{{ t('engine.schedule.end') }}</label>
+              <input tuiInputTime dir="ltr" formControlName="end" [attr.data-testid]="TID.schedule.end(i)" />
+            </tui-textfield>
+            <button tuiIconButton type="button" appearance="flat" iconStart="@font.delete" [disabled]="disabled()"
+              [attr.data-testid]="TID.schedule.remove(i)" (click)="remove(i)">{{ t('engine.schedule.remove') }}</button>
+            @if (invalid(i)) { <span class="bad" role="alert">{{ t('engine.schedule.invalid') }}</span> }
+          </div>
+        } @empty {
+          <p class="empty">{{ t('engine.schedule.empty') }}</p>
+        }
+      </div>
       @if (!disabled()) {
-        <button mat-stroked-button type="button" (click)="add()" [attr.data-testid]="TID.schedule.add"><mat-icon>add</mat-icon>{{ t('engine.schedule.add') }}</button>
+        <button tuiButton type="button" appearance="secondary" size="s" iconStart="@font.add" class="add" [attr.data-testid]="TID.schedule.add" (click)="add()">
+          {{ t('engine.schedule.add') }}
+        </button>
       }
     </ng-container>
   `,
@@ -63,22 +75,38 @@ const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 export class ScheduleEditor implements ControlValueAccessor {
   protected readonly TID = TID;
   readonly label = input('');
+  private i18n = inject(I18nService);
   protected readonly days = WEEKDAYS_EG_ORDER;
+  protected readonly rows = new FormArray<SlotForm>([]);
   protected readonly slots = signal<ScheduleSlot[]>([]);
   protected readonly disabled = signal(false);
+  private writing = false;
   private onChange: (v: ScheduleSlot[]) => void = () => {};
   private onTouched: () => void = () => {};
 
-  protected dayLabel(d: number) {
-    return WEEKDAY_LABELS[d]!;
+  protected readonly dayLabel: TuiStringHandler<number> = (d) => (d === null || d === undefined ? '' : this.i18n.l(WEEKDAY_LABELS[d]));
+
+  constructor() {
+    useLatinDigits();
+    const sub = this.rows.valueChanges.subscribe(() => {
+      if (!this.writing) this.emit();
+    });
+    inject(DestroyRef).onDestroy(() => sub.unsubscribe());
   }
 
-  protected invalid(s: ScheduleSlot): boolean {
-    return !TIME_RE.test(s.start) || !TIME_RE.test(s.end) || s.end <= s.start;
+  protected invalid(i: number): boolean {
+    const s = this.slots()[i];
+    return !!s && (!TIME_RE.test(s.start) || !TIME_RE.test(s.end) || s.end <= s.start);
   }
 
   writeValue(v: unknown): void {
-    this.slots.set(Array.isArray(v) ? (v as ScheduleSlot[]).map((s) => ({ ...s, start: String(s.start ?? '').slice(0, 5), end: String(s.end ?? '').slice(0, 5) })) : []);
+    const list = Array.isArray(v) ? (v as ScheduleSlot[]) : [];
+    this.writing = true;
+    this.rows.clear({ emitEvent: false });
+    for (const s of list) this.rows.push(this.group({ ...s, start: String(s.start ?? '').slice(0, 5), end: String(s.end ?? '').slice(0, 5) }), { emitEvent: false });
+    if (this.disabled()) this.rows.disable({ emitEvent: false });
+    this.writing = false;
+    this.slots.set(this.current());
   }
   registerOnChange(fn: (v: ScheduleSlot[]) => void): void {
     this.onChange = fn;
@@ -88,10 +116,8 @@ export class ScheduleEditor implements ControlValueAccessor {
   }
   setDisabledState(d: boolean): void {
     this.disabled.set(d);
-  }
-
-  protected timeOf(e: Event): string {
-    return (e.target as HTMLInputElement).value.slice(0, 5);
+    if (d) this.rows.disable({ emitEvent: false });
+    else this.rows.enable({ emitEvent: false });
   }
 
   protected add(): void {
@@ -99,18 +125,27 @@ export class ScheduleEditor implements ControlValueAccessor {
     const next: ScheduleSlot = last
       ? { day: WEEKDAYS_EG_ORDER[(WEEKDAYS_EG_ORDER.indexOf(last.day as (typeof WEEKDAYS_EG_ORDER)[number]) + 2) % 7]!, start: last.start, end: last.end }
       : { day: 6, start: '16:00', end: '17:30' };
-    this.emit([...this.slots(), next]);
-  }
-
-  protected update(i: number, patch: Partial<ScheduleSlot>): void {
-    this.emit(this.slots().map((s, j) => (j === i ? { ...s, ...patch } : s)));
+    this.rows.push(this.group(next));
   }
 
   protected remove(i: number): void {
-    this.emit(this.slots().filter((_, j) => j !== i));
+    this.rows.removeAt(i);
   }
 
-  private emit(v: ScheduleSlot[]): void {
+  private group(s: ScheduleSlot): SlotForm {
+    return new FormGroup({
+      day: new FormControl(s.day, { nonNullable: true }),
+      start: new FormControl<string | null>(s.start || null),
+      end: new FormControl<string | null>(s.end || null),
+    });
+  }
+
+  private current(): ScheduleSlot[] {
+    return this.rows.getRawValue().map((r) => ({ day: r.day, start: r.start ?? '', end: r.end ?? '' }));
+  }
+
+  private emit(): void {
+    const v = this.current();
     this.slots.set(v);
     this.onChange(v);
     this.onTouched();

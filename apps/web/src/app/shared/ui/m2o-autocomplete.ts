@@ -1,12 +1,8 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, type OnInit, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, type OnInit, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import type { ControlValueAccessor } from '@angular/forms';
-import { MatAutocompleteModule, type MatAutocompleteSelectedEvent } from '@angular/material/autocomplete';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatIconModule } from '@angular/material/icon';
-import { MatInput, MatInputModule } from '@angular/material/input';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { FormControl, ReactiveFormsModule, type ControlValueAccessor } from '@angular/forms';
+import { TuiDataList, TuiDropdown, TuiError, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
+import { TuiChevron, TuiComboBox } from '@taiga-ui/kit';
 import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
 import { Subject, catchError, debounceTime, distinctUntilChanged, firstValueFrom, of, switchMap, tap } from 'rxjs';
 import { TID, type Domain, type M2O } from '@ecms/shared';
@@ -16,51 +12,47 @@ import { resolveModel } from '../../engine/domain/model-meta';
 import { EngineText } from '../i18n/engine-text';
 import { ControlBridge } from '../forms/control-bridge';
 import { errorText } from '../forms/errors';
-import { useSymbolIcons } from './icons';
+import { useLatinDigits } from '../forms/latin-digits';
 
 const isM2O = (v: unknown): v is M2O => typeof v === 'object' && v !== null && 'id' in v && 'display' in v;
 
 /**
- * many2one picker. Value: record id | null (also accepts an {id, display} object in writeValue).
- * Searches with name_search (debounced 250 ms); emits (picked) with {id, display} or null on clear.
+ * many2one picker on Taiga UI (TuiComboBox fed by the server's name_search, 250 ms debounce).
+ * Value: record id | null (writeValue also accepts an {id, display} object). Emits (picked) with {id, display},
+ * or null when cleared. Typing without picking snaps back to the current record when the field loses focus.
  *   <ecms-m2o-autocomplete formControlName="groupId" model="group" [domain]="['state','=','active']" label="المجموعة" />
  */
 @Component({
   selector: 'ecms-m2o-autocomplete',
-  imports: [MatAutocompleteModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, TranslocoPipe],
+  imports: [ReactiveFormsModule, TuiChevron, TuiComboBox, TuiDataList, TuiDropdown, TuiError, TuiLabel, TuiLoader, TuiTextfield, TranslocoPipe],
   providers: [provideTranslocoScope('engine')],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host { display: block; }
-    mat-form-field { inline-size: 100%; }
-    .spin { margin-inline: 8px; }
+    .req { color: var(--ecms-text-3); margin-inline-start: 2px; }
+    .hint { display: block; margin-block-start: 4px; color: var(--ecms-text-3); font-size: 12px; }
+    .state { display: flex; align-items: center; justify-content: center; gap: 8px; min-block-size: 40px; padding-inline: 12px; color: var(--ecms-text-2); }
   `,
   template: `
-    <mat-form-field appearance="outline" subscriptSizing="dynamic">
-      @if (label()) { <mat-label>{{ label() }}</mat-label> }
-      <input matInput autocomplete="off" [matAutocomplete]="auto"
-        [value]="text()" [disabled]="bridge.disabled()" [required]="required()" [placeholder]="placeholder() || ('engine.m2o.placeholder' | transloco)"
-        [errorStateMatcher]="bridge.matcher" [attr.data-testid]="testId()" [attr.aria-label]="label()"
-        (input)="onType($event)" (focus)="onFocus()" (blur)="onTouched()" />
-      @if (loading()) {
-        <mat-progress-spinner matIconSuffix class="spin" diameter="18" mode="indeterminate" />
-      } @else if (current() && !bridge.disabled()) {
-        <button matIconSuffix mat-icon-button type="button" (click)="clear()" [attr.aria-label]="'engine.m2o.clear' | transloco">
-          <mat-icon>close</mat-icon>
-        </button>
-      }
-      <mat-autocomplete #auto="matAutocomplete" [displayWith]="displayWith" (optionSelected)="onPick($event)" (closed)="onClosed()">
+    <tui-textfield tuiChevron [stringify]="stringify" [identityMatcher]="sameRecord" [tuiTextfieldCleaner]="!required()"
+      [invalid]="bridge.invalid()" (focusout)="onFocusOut($event)">
+      @if (label()) { <label tuiLabel>{{ label() }}@if (required()) {<span class="req" aria-hidden="true">*</span>}</label> }
+      <input tuiComboBox autocomplete="off" [strict]="false" [formControl]="inner"
+        [placeholder]="placeholder() || ('engine.m2o.placeholder' | transloco)"
+        [attr.data-testid]="testId()" [attr.aria-label]="label()" (input)="onType($event)" (focus)="onFocus()" (blur)="onTouched()" />
+      <tui-data-list *tuiDropdown [emptyContent]="empty">
         @for (o of options(); track o.id; let i = $index) {
-          <mat-option [value]="o" [attr.data-testid]="tid.m2o.option(i)">{{ o.display }}</mat-option>
-        } @empty {
-          @if (!loading() && searched()) {
-            <mat-option disabled>{{ 'engine.m2o.noResults' | transloco }}</mat-option>
-          }
+          <button tuiOption type="button" [value]="o" [attr.data-testid]="tid.m2o.option(i)">{{ o.display }}</button>
         }
-      </mat-autocomplete>
-      @if (hint()) { <mat-hint>{{ hint() }}</mat-hint> }
-      <mat-error>{{ error() }}</mat-error>
-    </mat-form-field>
+      </tui-data-list>
+    </tui-textfield>
+    <ng-template #empty>
+      <div class="state">
+        @if (loading()) { <tui-loader size="s" /> } @else { {{ (searched() ? 'engine.m2o.noResults' : 'engine.m2o.placeholder') | transloco }} }
+      </div>
+    </ng-template>
+    @if (hint() && !bridge.showError()) { <small class="hint">{{ hint() }}</small> }
+    <tui-error [error]="bridge.showError() ? error() : null" />
   `,
 })
 export class M2oAutocomplete implements ControlValueAccessor, OnInit {
@@ -79,27 +71,29 @@ export class M2oAutocomplete implements ControlValueAccessor, OnInit {
 
   protected readonly tid = TID;
   protected readonly bridge = new ControlBridge(this);
-  private readonly matInput = viewChild(MatInput);
   private api = inject(ModelApi);
   private ctx = inject(AppContext);
   private copy = inject(EngineText);
   private destroyRef = inject(DestroyRef);
 
+  /** the combobox's own control: an M2O when a record is chosen, the typed text while searching */
+  protected readonly inner = new FormControl<M2O | string | null>(null);
   protected readonly current = signal<M2O | null>(null);
-  protected readonly text = signal('');
   protected readonly options = signal<M2O[]>([]);
   protected readonly loading = signal(false);
   protected readonly searched = signal(false);
   protected readonly error = computed(() => errorText(this.bridge.errors(), this.copy));
+  protected readonly stringify = (v: M2O | string | null): string => (typeof v === 'string' ? v : (v?.display ?? ''));
+  protected readonly sameRecord = (a: M2O | string | null, b: M2O | string | null): boolean =>
+    isM2O(a) && isM2O(b) ? a.id === b.id : a === b;
   private readonly terms = new Subject<string>();
   /** id written by the form whose display is not known yet (resolved from [initial] or fetched) */
   private readonly pendingId = signal<number | null>(null);
   private onChange: (v: number | null) => void = () => {};
   protected onTouched: () => void = () => {};
-  protected readonly displayWith = (o: M2O | string | null) => (typeof o === 'string' ? o : (o?.display ?? ''));
 
   constructor() {
-    useSymbolIcons();
+    useLatinDigits();
     // writeValue() may run before the parent updated [initial]: resolve after inputs settle
     effect(() => {
       const id = this.pendingId();
@@ -112,6 +106,8 @@ export class M2oAutocomplete implements ControlValueAccessor, OnInit {
         else void this.resolveDisplay(id);
       });
     });
+    effect(() => (this.bridge.disabled() ? this.inner.disable({ emitEvent: false }) : this.inner.enable({ emitEvent: false })));
+    this.inner.valueChanges.pipe(takeUntilDestroyed()).subscribe((v) => this.onInner(v));
     this.terms
       .pipe(
         debounceTime(250),
@@ -130,7 +126,6 @@ export class M2oAutocomplete implements ControlValueAccessor, OnInit {
   }
 
   ngOnInit(): void {
-    this.bridge.watch(() => [this.matInput()]);
     this.bridge.init();
   }
 
@@ -156,38 +151,38 @@ export class M2oAutocomplete implements ControlValueAccessor, OnInit {
   }
 
   protected onType(e: Event): void {
-    const q = (e.target as HTMLInputElement).value;
-    this.text.set(q);
-    this.terms.next(q.trim());
+    this.terms.next((e.target as HTMLInputElement).value.trim());
   }
 
   protected onFocus(): void {
-    if (!this.searched()) this.terms.next(this.current() ? '' : this.text().trim());
+    if (!this.searched()) this.terms.next(this.current() ? '' : this.stringify(this.inner.value).trim());
   }
 
-  protected onPick(e: MatAutocompleteSelectedEvent): void {
-    const o = e.option.value as M2O;
-    this.setCurrent(o);
-    this.onChange(o.id);
-    this.picked.emit(o);
+  /** the user typed without picking and left the field: show the current record again */
+  protected onFocusOut(e: FocusEvent): void {
+    const to = e.relatedTarget as HTMLElement | null;
+    if (to && (to.closest('tui-dropdown') || (e.currentTarget as HTMLElement).contains(to))) return;
+    if (typeof this.inner.value === 'string') this.inner.setValue(this.current(), { emitEvent: false });
   }
 
-  protected onClosed(): void {
-    // typed without picking: an emptied box clears the value, anything else snaps back to the current display
-    if (!this.text().trim() && this.current()) return this.clear();
-    this.text.set(this.current()?.display ?? '');
-  }
-
-  protected clear(): void {
-    this.setCurrent(null);
-    this.onChange(null);
-    this.picked.emit(null);
-    this.terms.next('');
+  private onInner(v: M2O | string | null): void {
+    if (isM2O(v)) {
+      if (v.id === this.current()?.id) return;
+      this.current.set(v);
+      this.onChange(v.id);
+      this.picked.emit(v);
+    } else if (v === null || v === '') {
+      if (!this.current()) return;
+      this.current.set(null);
+      this.onChange(null);
+      this.picked.emit(null);
+    }
+    // a string is the search text being typed: nothing is committed until an option is picked
   }
 
   private setCurrent(v: M2O | null): void {
     this.current.set(v);
-    this.text.set(v?.display ?? '');
+    this.inner.setValue(v, { emitEvent: false });
   }
 
   private async resolveDisplay(id: number): Promise<void> {

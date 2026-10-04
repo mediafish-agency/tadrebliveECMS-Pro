@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { TuiButton, TuiDropdown, TuiIcon, TuiLoader } from '@taiga-ui/core';
+import { TuiChip } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import { TID, toLatinDigits, type M2O } from '@ecms/shared';
@@ -19,10 +18,10 @@ type Suggestion = FieldSuggestion | M2oSuggestion | TextSuggestion;
 const DIGITISH = /^[\d\s+()-]+$/;
 const M2O_MATCHES = 8;
 
-/** Search box with facet chips and «دوّر في <field> على: …» suggestions (Odoo-like). */
+/** Search box with facet chips (Taiga chips) and «دوّر في <field> على: …» suggestions in a Taiga dropdown (Odoo-like). */
 @Component({
   selector: 'ecms-search-bar',
-  imports: [MatButtonModule, MatIconModule, MatProgressSpinnerModule, TranslocoDirective],
+  imports: [TuiButton, TuiChip, TuiDropdown, TuiIcon, TuiLoader, TranslocoDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './search-bar.scss',
   templateUrl: './search-bar.html',

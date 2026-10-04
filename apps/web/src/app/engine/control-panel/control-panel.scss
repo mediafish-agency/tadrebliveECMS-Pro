@@ -1,18 +1,53 @@
-:host { display: flex; flex-direction: column; gap: 10px; padding-block: 16px 8px; padding-inline: 20px; }
-:host.embedded { padding: 0 0 8px; gap: 6px; }
-.row1 { display: flex; align-items: center; gap: 8px; min-block-size: 40px; }
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ecms-space-3);
+  margin-block-end: var(--ecms-space-3);
+}
+:host.embedded { gap: var(--ecms-space-2); margin-block-end: var(--ecms-space-2); }
+
+.row1 { display: flex; align-items: center; gap: var(--ecms-space-2); min-block-size: 44px; }
 .crumbs { min-inline-size: 0; }
-.title { margin: 0; font: var(--tui-typography-heading-h5); font-weight: 700; color: var(--ecms-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.title { margin: 0; color: var(--ecms-text); max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .spacer { flex: 1; }
-.new mat-icon { margin-inline-end: 4px; }
-.row2 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.search { flex: 1 1 420px; min-inline-size: 0; display: flex; align-items: center; gap: 4px; }
+
+.row2 { display: flex; align-items: center; gap: var(--ecms-space-2) var(--ecms-space-3); flex-wrap: wrap; }
+
+// the search field: chips + input (ecms-search-bar) + the ▾ panel toggle, drawn as one Taiga-like textfield
+.search {
+  flex: 1 1 420px;
+  min-inline-size: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-block-size: 44px;
+  padding-inline: 12px 4px;
+  background: var(--ecms-surface);
+  border: 1px solid var(--ecms-border);
+  border-radius: var(--ecms-radius-m);
+  box-shadow: var(--ecms-elevation-1);
+  transition: border-color var(--ecms-dur) var(--ecms-ease), box-shadow var(--ecms-dur) var(--ecms-ease);
+  &:hover { border-color: var(--ecms-border-strong); }
+  &:focus-within, &.open { border-color: var(--tui-border-focus); box-shadow: 0 0 0 1px var(--tui-border-focus); }
+}
 .bar { flex: 1; min-inline-size: 0; }
-.toggle.on { background: var(--ecms-ink-soft); color: var(--ecms-text); }
+.divider { flex: none; inline-size: 1px; block-size: 24px; background: var(--ecms-border); }
+.toggle { position: relative; flex: none; }
+.dot {
+  position: absolute;
+  inset-block-start: 5px;
+  inset-inline-end: 5px;
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 50%;
+  background: var(--ecms-signal);
+  box-shadow: 0 0 0 2px var(--ecms-surface);
+}
+
 .tools { display: flex; align-items: center; gap: 4px; margin-inline-start: auto; }
+
 @media (max-width: 599.98px) {
-  :host { padding-inline: 12px; }
+  .row1 { min-block-size: 40px; }
   .search { flex-basis: 100%; }
   .tools { inline-size: 100%; justify-content: flex-end; }
-  .title { font: var(--tui-typography-heading-h5); font-weight: 700; }
 }

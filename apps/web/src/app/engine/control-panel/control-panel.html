@@ -2,54 +2,66 @@
   @if (!store.embedded()) {
     <div class="row1">
       <nav class="crumbs" [attr.aria-label]="t('engine.cp.breadcrumbs')">
-        <h1 class="title">{{ store.meta()?.label?.many | l }}</h1>
+        <h1 class="signal-title title">{{ store.meta()?.label?.many | l }}</h1>
       </nav>
       <span class="spacer"></span>
-      @if (canCreate()) {
-        <button mat-flat-button type="button" class="new" [attr.data-testid]="tid.cp.new" (click)="create.emit()">
-          <mat-icon>add</mat-icon>{{ t('engine.cp.new') }}
-        </button>
-      }
       @if (canImport() || canExport()) {
-        <button mat-icon-button type="button" [matMenuTriggerFor]="actions" [attr.aria-label]="t('engine.cp.actions')" [attr.data-testid]="tid.cp.actions">
-          <mat-icon>more_vert</mat-icon>
+        <button tuiIconButton type="button" appearance="flat" iconStart="@font.more_vert" [tuiHint]="actionsOpen() ? null : t('engine.cp.actions')"
+          [tuiDropdown]="actions" [(tuiDropdownOpen)]="actionsOpen" tuiDropdownAlign="end" [attr.data-testid]="tid.cp.actions">
+          {{ t('engine.cp.actions') }}
         </button>
-        <mat-menu #actions="matMenu" xPosition="before">
-          @if (canImport()) {
-            <button mat-menu-item type="button" [attr.data-testid]="tid.cp.import" (click)="openImport()">
-              <mat-icon>upload_file</mat-icon>{{ t('engine.cp.import') }}
-            </button>
-          }
-          @if (canExport()) {
-            <button mat-menu-item type="button" [attr.data-testid]="tid.cp.export" (click)="openExport()">
-              <mat-icon>download</mat-icon>{{ t('engine.cp.export') }}
-            </button>
-          }
-        </mat-menu>
+        <ng-template #actions>
+          <tui-data-list size="m">
+            @if (canImport()) {
+              <button tuiOption type="button" iconStart="@font.upload_file" [attr.data-testid]="tid.cp.import" (click)="openImport()">
+                {{ t('engine.cp.import') }}
+              </button>
+            }
+            @if (canExport()) {
+              <button tuiOption type="button" iconStart="@font.download" [attr.data-testid]="tid.cp.export" (click)="openExport()">
+                {{ t('engine.cp.export') }}
+              </button>
+            }
+          </tui-data-list>
+        </ng-template>
+      }
+      @if (canCreate()) {
+        <button tuiButton type="button" appearance="accent" iconStart="@font.add" class="new" [attr.data-testid]="tid.cp.new" (click)="create.emit()">
+          {{ t('engine.cp.new') }}
+        </button>
       }
     </div>
   }
 
   <div class="row2">
-    <div class="search" cdkOverlayOrigin #origin="cdkOverlayOrigin">
+    <div class="search" [class.open]="panelOpen() || sheetOpen()">
       <ecms-search-bar class="bar" />
-      <button mat-icon-button type="button" class="toggle" [class.on]="panelOpen()" [attr.aria-expanded]="panelOpen()"
-        [attr.aria-label]="t('engine.cp.toggle')" [matTooltip]="t('engine.cp.toggle')" [attr.data-testid]="tid.cp.toggle" (click)="togglePanel()">
-        <mat-icon>tune</mat-icon>
+      <span class="divider" aria-hidden="true"></span>
+      <button tuiIconButton type="button" size="s" class="toggle" iconStart="@font.tune"
+        [appearance]="panelOpen() || sheetOpen() ? 'secondary' : 'flat'" [attr.aria-expanded]="panelOpen() || sheetOpen()"
+        [tuiHint]="mobile() || panelOpen() ? null : t('engine.cp.toggle')" [attr.data-testid]="tid.cp.toggle"
+        [tuiDropdown]="panel" [(tuiDropdownOpen)]="panelOpen" [tuiDropdownEnabled]="!mobile()" tuiDropdownAlign="end"
+        [tuiDropdownMaxHeight]="560" (click)="onToggle()">
+        {{ t('engine.cp.toggle') }}
+        @if (activeCount()) { <span class="dot" aria-hidden="true"></span> }
       </button>
     </div>
     <div class="tools">
       @if (store.embedded() && canCreate()) {
-        <button mat-stroked-button type="button" [attr.data-testid]="tid.cp.new" (click)="create.emit()"><mat-icon>add</mat-icon>{{ t('engine.cp.new') }}</button>
+        <button tuiButton type="button" appearance="secondary" size="s" iconStart="@font.add" [attr.data-testid]="tid.cp.new" (click)="create.emit()">
+          {{ t('engine.cp.new') }}
+        </button>
       }
       <ecms-pager />
       @if (!store.grouped()) { <ecms-column-chooser /> }
     </div>
   </div>
 
-  <ng-template cdkConnectedOverlay [cdkConnectedOverlayOrigin]="origin" [cdkConnectedOverlayOpen]="panelOpen() && !mobile()"
-    [cdkConnectedOverlayPositions]="positions" [cdkConnectedOverlayPush]="true" [cdkConnectedOverlayViewportMargin]="16"
-    (overlayOutsideClick)="closePanel()" (detach)="closePanel()" (overlayKeydown)="$event.code === 'Escape' && closePanel()">
+  <ng-template #panel>
     <ecms-search-panel (closed)="closePanel()" />
+  </ng-template>
+
+  <ng-template [(tuiSheetDialog)]="sheetOpen" [tuiSheetDialogOptions]="{ label: t('engine.cp.toggle') }">
+    <ecms-search-panel (closed)="sheetOpen.set(false)" />
   </ng-template>
 </ng-container>

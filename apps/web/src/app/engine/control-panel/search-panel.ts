@@ -1,45 +1,42 @@
 import { ChangeDetectionStrategy, Component, computed, inject, output, signal } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
-import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatDialog } from '@angular/material/dialog';
-import { MatDividerModule } from '@angular/material/divider';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
+import { TuiButton, TuiIcon } from '@taiga-ui/core';
+import { TuiChip } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TID, type DateInterval, type FieldDef, type FilterDef, type RangeName } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { LabelPipe } from '../../core/i18n/pipes';
+import { EcmsDialogs } from '../../core/ui/dialogs';
 import { ConfirmService } from '../../shared/ui/confirm-dialog';
 import {
   DATE_PERIODS, dateFilterGroup, dateFilterKey, groupBySpecs, groupIntervals, isFilterActive, isGroupable, type FilterItem,
 } from '../domain/facets';
 import { ListStore } from '../list/list-store';
 import { CustomFilterDialog, type CustomFilterData } from './custom-filter.dialog';
+import { FavoriteDialog, type FavoriteDialogData } from './favorite.dialog';
 import type { SavedFilter } from './favorites';
 
 interface FilterGroupView { group: string; filters: FilterDef[] }
 interface DateFieldView { field: string; def: FieldDef }
 interface GroupFieldView { field: string; def: FieldDef; intervals: DateInterval[] }
 
-/** ▾ panel: Filters | Group by | Favorites (overlay on desktop, bottom sheet on phones). */
+/** ▾ panel: Filters | Group by | Favorites (Taiga dropdown on desktop, bottom sheet on phones). */
 @Component({
   selector: 'ecms-search-panel',
-  imports: [MatButtonModule, MatCheckboxModule, MatDividerModule, MatFormFieldModule, MatIconModule, MatInputModule, TranslocoDirective, LabelPipe],
+  imports: [TuiButton, TuiChip, TuiIcon, TranslocoDirective, LabelPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './search-panel.scss',
   templateUrl: './search-panel.html',
 })
 export class SearchPanel {
   protected readonly store = inject(ListStore);
-  private dialog = inject(MatDialog);
+  private dialogs = inject(EcmsDialogs);
   private toast = inject(Toast);
   private confirm = inject(ConfirmService);
   private i18n = inject(I18nService);
   protected readonly tid = TID;
   protected readonly periods = DATE_PERIODS;
-  /** asks the host (overlay / bottom sheet) to close */
+  /** asks the host (dropdown / bottom sheet) to close */
   readonly closed = output<void>();
 
   protected readonly filterGroups = computed<FilterGroupView[]>(() => {
@@ -63,13 +60,6 @@ export class SearchPanel {
   protected readonly activeGroups = computed(() => groupBySpecs(this.store.facets()));
   protected readonly openDate = signal<string | null>(null);
 
-  // favorites
-  protected readonly saving = signal(false);
-  protected readonly showSave = signal(false);
-  protected readonly favName = signal('');
-  protected readonly favDefault = signal(false);
-  protected readonly favShared = signal(false);
-  protected readonly canShare = computed(() => this.store.favoritesApi.canShare());
   protected readonly canSaveFavorites = computed(() => this.store.favoritesApi.available());
 
   protected filterOn(key: string): boolean {
@@ -105,20 +95,30 @@ export class SearchPanel {
     this.store.toggleGroupBy(iv ? { field: g.field, interval: iv } : { field: g.field });
   }
 
-  protected openCustomFilter(): void {
+  protected async openCustomFilter(): Promise<void> {
     const meta = this.store.meta();
     if (!meta) return;
-    const ref = this.dialog.open<CustomFilterDialog, CustomFilterData, FilterItem | undefined>(CustomFilterDialog, {
-      data: { meta },
-      width: '640px',
-      maxWidth: 'calc(100vw - 32px)',
-      direction: this.i18n.dir(),
-      autoFocus: 'first-tabbable',
-    });
-    ref.afterClosed().subscribe((item) => {
-      if (item) this.store.addCustomFilter(item);
-    });
+    const store = this.store; // the panel itself closes (and is destroyed) while the dialog is open
     this.closed.emit();
+    const item = await this.dialogs.open<FilterItem, CustomFilterData>(CustomFilterDialog, {
+      data: { meta },
+      label: this.i18n.t('engine.custom.title'),
+      size: 'l',
+    });
+    if (item) store.addCustomFilter(item);
+  }
+
+  protected openSaveFavorite(): void {
+    const store = this.store;
+    this.closed.emit();
+    void this.dialogs.open<boolean, FavoriteDialogData>(FavoriteDialog, {
+      data: {
+        canShare: store.favoritesApi.canShare(),
+        save: (name, isDefault, shared) => store.saveFavorite(name, isDefault, shared),
+      },
+      label: this.i18n.t('engine.cp.saveCurrent'),
+      size: 's',
+    });
   }
 
   protected applyFavorite(f: SavedFilter): void {
@@ -130,37 +130,20 @@ export class SearchPanel {
     return this.store.favoritesApi.canDelete(f);
   }
 
-  protected async deleteFavorite(f: SavedFilter, e: Event): Promise<void> {
-    e.stopPropagation();
-    const ok = await this.confirm.ask({ title: this.i18n.t('engine.cp.favDeleteConfirm', { name: f.name }), danger: true, confirmText: this.i18n.t('common.delete') });
+  protected async deleteFavorite(f: SavedFilter): Promise<void> {
+    const store = this.store;
+    const ok = await this.confirm.ask({
+      title: this.i18n.t('engine.cp.favDeleteConfirm', { name: f.name }),
+      danger: true,
+      icon: 'bookmark_remove',
+      confirmText: this.i18n.t('common.delete'),
+    });
     if (!ok) return;
     try {
-      await this.store.deleteFavorite(f);
+      await store.deleteFavorite(f);
       this.toast.success(this.i18n.t('engine.cp.favDeleted'));
     } catch (err) {
       this.toast.error(err);
     }
-  }
-
-  protected async saveFavorite(): Promise<void> {
-    const name = this.favName().trim();
-    if (!name || this.saving()) return;
-    this.saving.set(true);
-    try {
-      await this.store.saveFavorite(name, this.favDefault(), this.favShared() && this.canShare());
-      this.toast.success(this.i18n.t('engine.cp.favSaved'));
-      this.favName.set('');
-      this.favDefault.set(false);
-      this.favShared.set(false);
-      this.showSave.set(false);
-    } catch (err) {
-      this.toast.error(err);
-    } finally {
-      this.saving.set(false);
-    }
-  }
-
-  protected onNameInput(e: Event): void {
-    this.favName.set((e.target as HTMLInputElement).value);
   }
 }

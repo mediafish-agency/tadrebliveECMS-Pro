@@ -1,37 +1,38 @@
-import { ChangeDetectionStrategy, Component, type OnInit, computed, inject, input, viewChild, signal } from '@angular/core';
-import type { ControlValueAccessor } from '@angular/forms';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInput, MatInputModule } from '@angular/material/input';
-import { parseMoney, toLatinDigits } from '@ecms/shared';
+import { ChangeDetectionStrategy, Component, DestroyRef, type OnInit, computed, effect, inject, input } from '@angular/core';
+import { FormControl, ReactiveFormsModule, type ControlValueAccessor } from '@angular/forms';
+import { TuiError, TuiLabel, TuiNumberFormat, TuiTextfield, type TuiNumberFormatSettings } from '@taiga-ui/core';
+import { TuiInputNumber } from '@taiga-ui/kit';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { EngineText } from '../i18n/engine-text';
 import { ControlBridge } from '../forms/control-bridge';
 import { errorText } from '../forms/errors';
+import { useLatinDigits } from '../forms/latin-digits';
 
-const grouping = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+/** Whole pounds or piasters: 1,250 · 1,250.5 · 1,250.75 */
+export const MONEY_FORMAT: Partial<TuiNumberFormatSettings> = { maximumFractionDigits: 2 };
 
-/** Amount in EGP. Value: number | null. Accepts Arabic digits and separators; shows "ج.م" / "EGP" suffix. */
+/**
+ * Amount in EGP on Taiga UI (tuiInputNumber, postfix " ج.م" / " EGP", tabular digits, Arabic digits accepted).
+ * Value: number | null.   <ecms-money-input formControlName="fee" label="الشهرية" />
+ */
 @Component({
   selector: 'ecms-money-input',
-  imports: [MatFormFieldModule, MatInputModule],
+  imports: [ReactiveFormsModule, TuiError, TuiInputNumber, TuiLabel, TuiNumberFormat, TuiTextfield],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host { display: block; }
-    mat-form-field { inline-size: 100%; }
-    input { direction: ltr; text-align: end; font-variant-numeric: tabular-nums; }
-    .cur { color: var(--ecms-text-2); padding-inline: 4px; }
+    input { font-variant-numeric: tabular-nums; }
+    .req { color: var(--ecms-text-3); margin-inline-start: 2px; }
+    .hint { display: block; margin-block-start: 4px; color: var(--ecms-text-3); font-size: 12px; }
   `,
   template: `
-    <mat-form-field appearance="outline" subscriptSizing="dynamic">
-      @if (label()) { <mat-label>{{ label() }}</mat-label> }
-      <input matInput inputmode="decimal" dir="ltr" autocomplete="off"
-        [value]="display()" [disabled]="bridge.disabled()" [required]="required()" placeholder="0"
-        [errorStateMatcher]="bridge.matcher" [attr.data-testid]="testId()" [attr.aria-label]="label()"
-        (input)="onInput($event)" (blur)="onBlur()" />
-      <span matTextSuffix class="cur">{{ currency() }}</span>
-      @if (hint()) { <mat-hint>{{ hint() }}</mat-hint> }
-      <mat-error>{{ error() }}</mat-error>
-    </mat-form-field>
+    <tui-textfield [invalid]="bridge.invalid()">
+      @if (label()) { <label tuiLabel>{{ label() }}@if (required()) {<span class="req" aria-hidden="true">*</span>}</label> }
+      <input tuiInputNumber [formControl]="inner" [min]="min()" [postfix]="postfix()" [tuiNumberFormat]="format"
+        placeholder="0" autocomplete="off" [attr.data-testid]="testId()" [attr.aria-label]="label()" (blur)="onTouched()" />
+    </tui-textfield>
+    @if (hint() && !bridge.showError()) { <small class="hint">{{ hint() }}</small> }
+    <tui-error [error]="bridge.showError() ? error() : null" />
   `,
 })
 export class MoneyInput implements ControlValueAccessor, OnInit {
@@ -39,26 +40,33 @@ export class MoneyInput implements ControlValueAccessor, OnInit {
   readonly hint = input<string | null>(null);
   readonly required = input(false);
   readonly testId = input<string | null>(null);
+  /** smallest accepted amount (0 = no negative amounts) */
+  readonly min = input<number>(0);
 
   protected readonly bridge = new ControlBridge(this);
-  private readonly matInput = viewChild(MatInput);
   private i18n = inject(I18nService);
   private copy = inject(EngineText);
-  protected readonly display = signal('');
-  protected readonly currency = computed(() => (this.i18n.lang() === 'ar' ? 'ج.م' : 'EGP'));
+  protected readonly format = MONEY_FORMAT;
+  protected readonly inner = new FormControl<number | null>(null);
+  protected readonly postfix = computed(() => (this.i18n.lang() === 'ar' ? ' ج.م' : ' EGP'));
   protected readonly error = computed(() => errorText(this.bridge.errors(), this.copy));
-  private value: number | null = null;
   private onChange: (v: number | null) => void = () => {};
-  private onTouched: () => void = () => {};
+  protected onTouched: () => void = () => {};
+
+  constructor() {
+    useLatinDigits();
+    const sub = this.inner.valueChanges.subscribe((v) => this.onChange(v ?? null));
+    inject(DestroyRef).onDestroy(() => sub.unsubscribe());
+    effect(() => (this.bridge.disabled() ? this.inner.disable({ emitEvent: false }) : this.inner.enable({ emitEvent: false })));
+  }
 
   ngOnInit(): void {
-    this.bridge.watch(() => [this.matInput()]);
     this.bridge.init();
   }
 
   writeValue(v: unknown): void {
-    this.value = v === null || v === undefined || v === '' ? null : Number(v);
-    this.display.set(this.value === null || Number.isNaN(this.value) ? '' : grouping.format(this.value));
+    const n = v === null || v === undefined || v === '' ? null : Number(v);
+    this.inner.setValue(n === null || Number.isNaN(n) ? null : n, { emitEvent: false });
   }
   registerOnChange(fn: (v: number | null) => void): void {
     this.onChange = fn;
@@ -68,22 +76,5 @@ export class MoneyInput implements ControlValueAccessor, OnInit {
   }
   setDisabledState(d: boolean): void {
     this.bridge.disabled.set(d);
-  }
-
-  protected onInput(e: Event): void {
-    const el = e.target as HTMLInputElement;
-    // keep digits, one decimal point and grouping commas; Arabic digits/separators are converted
-    let s = toLatinDigits(el.value).replace(/[^\d.,]/g, '');
-    const dot = s.indexOf('.');
-    if (dot >= 0) s = s.slice(0, dot + 1) + s.slice(dot + 1).replace(/[.,]/g, '').slice(0, 2);
-    if (s !== el.value) el.value = s;
-    this.display.set(s);
-    this.value = parseMoney(s);
-    this.onChange(this.value);
-  }
-
-  protected onBlur(): void {
-    if (this.value !== null) this.display.set(grouping.format(this.value));
-    this.onTouched();
   }
 }

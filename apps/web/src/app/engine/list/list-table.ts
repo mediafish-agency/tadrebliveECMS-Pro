@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, output } from '@angular/core';
-import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatIconModule } from '@angular/material/icon';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { FormsModule } from '@angular/forms';
+import { TuiButton, TuiCheckbox, TuiIcon, TuiLoader } from '@taiga-ui/core';
+import { TuiButtonLoading, TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TID, type FieldDef, type GroupRow } from '@ecms/shared';
 import { LabelPipe, MoneyPipe, NumPipe } from '../../core/i18n/pipes';
@@ -20,10 +20,12 @@ interface Column { key: string; def: FieldDef; end: boolean; sortable: boolean; 
 
 const END_ALIGNED = new Set(['money', 'int', 'decimal']);
 
-/** Native <table>: sticky header, sortable headers (shift = multi), selection, grouped rows. */
+/** Native <table class="ecms-table">: sticky header, sortable headers (shift = multi), Taiga checkboxes, grouped rows with counts/sums. */
 @Component({
   selector: 'ecms-list-table',
-  imports: [MatCheckboxModule, MatIconModule, MatProgressSpinnerModule, TranslocoDirective, LabelPipe, MoneyPipe, NumPipe, ListCell],
+  imports: [
+    FormsModule, TuiButton, TuiButtonLoading, TuiCheckbox, TuiIcon, TuiLoader, TuiSkeleton, TranslocoDirective, LabelPipe, MoneyPipe, NumPipe, ListCell,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './list-table.scss',
   templateUrl: './list-table.html',
@@ -46,6 +48,10 @@ export class ListTable {
   });
 
   protected readonly selectable = computed(() => !this.store.embedded() || this.store.can('delete') || this.store.can('update'));
+  /** select-all checkbox: checked · indeterminate (null) · unchecked */
+  protected readonly pageState = computed<boolean | null>(() =>
+    this.store.pageFullySelected() ? true : this.store.selection().size > 0 ? null : false,
+  );
 
   protected sort(c: Column, e: MouseEvent): void {
     if (c.sortable) this.store.sortBy(c.key, e.shiftKey);
