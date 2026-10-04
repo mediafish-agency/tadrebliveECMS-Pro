@@ -39,11 +39,13 @@ type GroupTab = 'students' | 'sessions';
 
       @if (state.groupId()) {
         <section class="related">
-          <tui-tabs class="tabs" [activeItemIndex]="tabIndex()" (activeItemIndexChange)="tab.set(tabs[$event] ?? 'students')">
-            <button tuiTab type="button" iconStart="@font.groups" [attr.data-testid]="TID.form.tab('students')">{{ t('groups.tabs.students') }}</button>
-            <button tuiTab type="button" iconStart="@font.event_upcoming" [attr.data-testid]="TID.form.tab('sessions')">{{ t('groups.tabs.sessions') }}</button>
+          <tui-tabs class="tabs" role="tablist" [activeItemIndex]="tabIndex()" (activeItemIndexChange)="tab.set(tabs[$event] ?? 'students')">
+            <button tuiTab type="button" role="tab" id="group-tab-students" [attr.aria-selected]="tab() === 'students'" aria-controls="group-tabpanel"
+              iconStart="@font.groups" [attr.data-testid]="TID.form.tab('students')">{{ t('groups.tabs.students') }}</button>
+            <button tuiTab type="button" role="tab" id="group-tab-sessions" [attr.aria-selected]="tab() === 'sessions'" aria-controls="group-tabpanel"
+              iconStart="@font.event_upcoming" [attr.data-testid]="TID.form.tab('sessions')">{{ t('groups.tabs.sessions') }}</button>
           </tui-tabs>
-          <div class="pane" role="tabpanel" [attr.aria-label]="t('groups.tabs.' + tab())">
+          <div class="pane" id="group-tabpanel" role="tabpanel" [attr.aria-labelledby]="'group-tab-' + tab()">
             @for (v of [state.version()]; track v) {
               @if (tab() === 'students') {
                 <ecms-list-view model="enrollment" [embedded]="true" [domain]="state.enrollmentDomain()"

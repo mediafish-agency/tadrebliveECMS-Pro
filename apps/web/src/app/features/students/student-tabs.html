@@ -1,11 +1,12 @@
 <ng-container *transloco="let t">
-  <tui-tabs class="tabs" [activeItemIndex]="tabIndex()" (activeItemIndexChange)="onTab($event)">
+  <tui-tabs class="tabs" role="tablist" [activeItemIndex]="tabIndex()" (activeItemIndexChange)="onTab($event)">
     @for (tab of tabs(); track tab) {
-      <button tuiTab type="button" [iconStart]="icons[tab]" [attr.data-testid]="TID.form.tab(tab)">{{ t('students.tabs.' + tab) }}</button>
+      <button tuiTab type="button" role="tab" [id]="'student-tab-' + tab" [attr.aria-selected]="tab === current()" aria-controls="student-tabpanel"
+        [iconStart]="icons[tab]" [attr.data-testid]="TID.form.tab(tab)">{{ t('students.tabs.' + tab) }}</button>
     }
   </tui-tabs>
 
-  <div class="pane" role="tabpanel" [attr.aria-label]="t('students.tabs.' + current())">
+  <div class="pane" id="student-tabpanel" role="tabpanel" [attr.aria-labelledby]="'student-tab-' + current()">
     @switch (current()) {
       @case ('basic') {
         @for (section of basicSections(); track $index) {
