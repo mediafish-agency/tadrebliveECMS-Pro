@@ -60,7 +60,7 @@ interface SlotRow extends ScheduleRow { form: SlotForm }
             </div>
             <button tuiIconButton type="button" appearance="flat" iconStart="@font.delete" [disabled]="disabled()"
               [attr.data-testid]="TID.schedule.remove(i)" (click)="remove(i)">{{ t('engine.schedule.remove') }}</button>
-            @if (invalid(i)) { <span class="bad" role="alert">{{ t('engine.schedule.invalid') }}</span> }
+            @if (invalid(i); as why) { <span class="bad" role="alert">{{ t(why === 'time' ? 'engine.errors.time' : 'engine.schedule.invalid') }}</span> }
           </div>
         } @empty {
           <p class="empty">{{ t('engine.schedule.empty') }}</p>
@@ -92,9 +92,12 @@ export class ScheduleEditor implements ControlValueAccessor {
     useLatinDigits();
   }
 
-  protected invalid(i: number): boolean {
+  /** what is wrong with row i: a time that is not one («12:60» typed), an end not after the start, or nothing */
+  protected invalid(i: number): 'time' | 'order' | null {
     const s = this.slots()[i];
-    return !!s && (!TIME_RE.test(s.start) || !TIME_RE.test(s.end) || s.end <= s.start);
+    if (!s) return null;
+    if (!TIME_RE.test(s.start) || !TIME_RE.test(s.end)) return 'time';
+    return s.end <= s.start ? 'order' : null;
   }
 
   writeValue(v: unknown): void {

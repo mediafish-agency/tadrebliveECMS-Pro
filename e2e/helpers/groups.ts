@@ -5,8 +5,8 @@ import { allByTid, chooseOption, fillTime, pathIs, pickSuggestion } from './ui.j
 
 /**
  * Fills the `schedule` widget slot by slot: «إضافة ميعاد» (TID.schedule.add) appends a row, each row has a
- * day select and start/end time inputs (TID.schedule.day/start/end(i)). Times are stored 'HH:mm'; `fillTime` also sets
- * the ص/م toggle, so a morning slot ('09:00') is not read as the field's default م.
+ * day select and start/end time inputs (TID.schedule.day/start/end(i)). Times are stored 'HH:mm'; `fillTime` writes the
+ * period with the time and commits it (blur), so a morning slot ('09:00') is not read in the field's default م.
  */
 export async function setWeeklySchedule(page: Page, slots: ScheduleSlot[]): Promise<void> {
   const box = page.getByTestId(TID.form.field('schedule'));

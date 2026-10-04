@@ -17,12 +17,6 @@ export interface Time12 {
   period: DayPeriod;
 }
 
-/** Typed or pasted text read as a time: 'hh:mm' (01–12) plus the period when the text decides it (null = the field's). */
-export interface ParsedTime {
-  text: string;
-  period: DayPeriod | null;
-}
-
 const pad = (n: number): string => String(n).padStart(2, '0');
 
 /** The period toggle's labels: ص / م in Arabic, AM / PM in English (spoken: صباحًا / مساءً). */
@@ -60,76 +54,102 @@ export function from12(text: string, period: DayPeriod): string | null {
   return `${pad((h % 12) + (period === 'pm' ? 12 : 0))}:${m[2]}`;
 }
 
-const AM_WORD = /^(a|am|ص|صباح\S*|الصبح|صبح\S*)$/;
-const PM_WORD = /^(p|pm|م|مسا\S*|بالليل|ليل\S*|ال?[ظض]هر\S*|[ظض]هر\S*|ال?عصر\S*)$/;
+/** Arabic short vowels (tanween…) and the tatweel: «صباحًا» / «مساءً» are read as «صباحا» / «مساء». */
+const HARAKAT = /[\u0640\u064B-\u065F\u0670]/g;
+const AM_WORD = /^(a|am|ص|صباح|صباحا)$/;
+const PM_WORD = /^(p|pm|م|مسا|مساء|مساءا)$/;
 
-/** A period word on its own: 'p', 'PM', 'p.m.', 'م', 'مساءً', 'ص', 'صباحًا'… → am/pm, anything else → null. */
+/** A period marker on its own, any case: a / am / a.m. / ص / صباح / صباحًا → am · p / pm / p.m. / م / مساء / مساءً → pm · else null. */
 export function periodOf(word: string): DayPeriod | null {
-  const w = word.trim().toLowerCase().replace(/[.\s]/g, '');
+  const w = word.toLowerCase().replace(HARAKAT, '').replace(/[.\s]/g, '');
   if (!w) return null;
   if (AM_WORD.test(w)) return 'am';
   if (PM_WORD.test(w)) return 'pm';
   return null;
 }
 
+/** Invisible direction marks that come along when a shown time («٤:٣٠ م») is copied and pasted back. */
+const BIDI_MARKS = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+
+/** The separators a time may carry between hour and minutes (all optional): «:», «.», the Arabic decimal «٫», spaces. */
+const SEP = /[:.\u066B\s]+/;
+
 /**
- * Free text typed or pasted into a time field → 12h 'hh:mm' plus the period when the text decides it:
- *   '16:00' → 04:00 م (24h clock) · '4:00 pm' / '4 م' / '٤:٣٠ ص' → the period written · '00:15' → 12:15 ص
- *   '9:15' / '12:00' → period left to the field (null) · '1630' → 04:30 م · one minute digit is the tens ('4:3' → 04:30).
- * Not a time ('25:00', '4:60', '13:00 ص', 'abc') → null.
+ * THE time parser: what the user typed, pasted or filled into a time field → 'HH:mm' (24h), or null when it is not a time
+ * (empty text included; the field treats an empty text as no value). `period` is the ص/م toggle's current state. Rules
+ * (docs/DESIGN.md, «Time parsing», one test per rule in time12.spec.ts):
+ *  1. Arabic-Indic (٠–٩) and Persian (۰–۹) digits read as 0–9; invisible direction marks are dropped.
+ *  2. Separators «:» «.» «٫» « » are optional («4:30» = «4.30» = «4 30» = «430»); one at the very start or end is ignored.
+ *  3. A marker before or after the digits, any case — ص / صباحا / am / a (a.m.) or م / مساء / pm / p (p.m.) — wins over
+ *     the toggle. Two markers, or any other letters → not a time.
+ *  4. Without a separator: 1–2 digits are the hour (h:00), 3 digits are h:mm («130» = 1:30, «945» = 9:45), 4 digits are
+ *     hh:mm («1430» = 14:30, «0930» = 09:30); 5 or more → not a time. With one: 1–2 hour digits, exactly 2 minute digits
+ *     («4:3» → not a time); seconds after them are dropped («16:00:00» = 16:00).
+ *  5. Hour 13–23 or 0/00 is the 24-hour clock and sets the period itself («16» = 16:00, «00:30» = 00:30). A marker
+ *     that contradicts it («16:00 ص», «00:30 م») → not a time.
+ *  6. Hour 1–12 without a marker is the 12-hour clock in the toggle's period («09:30» → 09:30 ص / 21:30 م; «12:15» →
+ *     00:15 ص / 12:15 م).
+ *  7. Minutes 00–59; hour 24 and above, minutes 60 and above → not a time («24:00», «12:60»).
  */
-export function parseTimeText(raw: string): ParsedTime | null {
-  const s = toLatinDigits(raw).trim().toLowerCase();
-  const m = /^(\d{1,2})(?:\s*[:.]\s*(\d{1,2}))?\s*(\D*)$/.exec(s) ?? /^(\d{1,2})(\d{2})\s*(\D*)$/.exec(s);
+export function parseTime12(raw: string, period: DayPeriod): string | null {
+  const s = toLatinDigits(String(raw ?? '')).replace(BIDI_MARKS, '').trim();
+  // [marker] digits-and-separators [marker]: the middle starts and ends with a digit
+  const m = /^(\D*?)(\d(?:[\d:.\s]*\d)?)(\D*)$/.exec(s);
   if (!m) return null;
-  let h = Number(m[1]);
-  const mm = m[2] === undefined || m[2] === '' ? 0 : m[2].length === 1 ? Number(m[2]) * 10 : Number(m[2]);
-  const word = (m[3] ?? '').trim();
-  let period: DayPeriod | null = null;
-  if (word) {
-    period = periodOf(word);
-    if (!period) return null;
+  const strip = (x: string): string => x.replace(new RegExp(SEP.source, 'g'), '');
+  const before = strip(m[1]!);
+  const after = strip(m[3]!);
+  if (before && after) return null;
+  const word = before || after;
+  const marker = word ? periodOf(word) : null;
+  if (word && !marker) return null;
+
+  const parts = m[2]!.split(SEP);
+  let hh: string;
+  let mm: string;
+  if (parts.length === 1) {
+    const d = parts[0]!;
+    if (d.length <= 2) [hh, mm] = [d, '00'];
+    else if (d.length === 3) [hh, mm] = [d.slice(0, 1), d.slice(1)];
+    else if (d.length === 4) [hh, mm] = [d.slice(0, 2), d.slice(2)];
+    else return null;
+  } else if (parts[0]!.length <= 2 && parts[1]!.length === 2 && (parts.length === 2 || (parts.length === 3 && /^[0-5]\d$/.test(parts[2]!)))) {
+    [hh, mm] = parts as [string, string]; // «16:00:00» (the API's and the exports' seconds) is 16:00
+  } else {
+    return null;
   }
-  if (mm > 59 || h > 23) return null;
-  if (h > 12) {
-    if (period === 'am') return null;
-    h -= 12;
-    period = 'pm';
-  } else if (h === 0) {
-    if (period === 'pm') return null;
-    h = 12;
-    period = 'am';
+  const h = Number(hh);
+  const min = Number(mm);
+  if (min > 59 || h > 23) return null;
+
+  if (h === 0 || h > 12) {
+    // the 24-hour clock: the hour says the period; a marker may only agree with it
+    if (marker && marker !== (h === 0 ? 'am' : 'pm')) return null;
+    return `${pad(h)}:${pad(min)}`;
   }
-  return { text: `${pad(h)}:${pad(mm)}`, period };
+  const p = marker ?? period;
+  return `${pad((h % 12) + (p === 'pm' ? 12 : 0))}:${pad(min)}`;
+}
+
+/** A time field after a commit: what it shows (canonical «hh:mm», or the text kept as typed), its period, and its value. */
+export interface TimeCommit {
+  text: string;
+  period: DayPeriod;
+  /** 'HH:mm'; null for an empty field; the typed text (Latin digits) when it is not a time, so the `time` validator flags it */
+  value: string | null;
 }
 
 /**
- * A typed hour (1–2 digits) → the 12h hour text plus the period when the hour decides it: '4' → 04 · '12' → 12 (period
- * left to the toggle) · '00' → 12 ص · '13'…'23' → 01…11 م (24h). Not an hour ('0', '24', 'x') → null.
+ * The time input's commit (blur, Enter, the ص/م toggle, a/p keys): `parseTime12(text, period)`, then
+ *   a time → «hh:mm» (01–12, Latin digits) + its period · empty → '' + `period`, value null ·
+ *   not a time → the text exactly as typed + `period`, value = that text (never a guessed time).
  */
-export function hourOf(h: string): ParsedTime | null {
-  if (!/^\d{1,2}$/.test(h)) return null;
-  const n = Number(h);
-  if (h.length === 2 && n === 0) return { text: '12', period: 'am' };
-  if (n >= 1 && n <= 12) return { text: pad(n), period: null };
-  if (h.length === 2 && n >= 13 && n <= 23) return { text: pad(n - 12), period: 'pm' };
-  return null;
-}
-
-/**
- * Leaving a half-typed field (blur, ↑/↓): '4' / '04' / '04:' → 04:00 · '04:3' → 04:30 · '4:30' → 04:30. An hour that only
- * exists on the 24h clock is read as one: '13' → 01:00 م · '00' → 12:00 ص. The period is null when the toggle keeps
- * deciding; unreadable text ('0', '0:30', 'ab') comes back as is, so the validator flags it.
- */
-export function settleTime12(text: string): ParsedTime {
-  const s = toLatinDigits(text).trim();
-  const m = /^(\d{1,2})(?::(\d{0,2}))?$/.exec(s);
-  const h = m ? hourOf(m[1]!) : null;
-  if (!m || !h) return { text, period: null };
-  const mm = m[2] ?? '';
-  const minutes = mm.length === 2 ? mm : mm.length === 1 ? `${mm}0` : '00';
-  if (Number(minutes) > 59) return { text, period: null };
-  return { text: `${h.text}:${minutes}`, period: h.period };
+export function commitTime12(text: string, period: DayPeriod): TimeCommit {
+  if (!text.trim()) return { text: '', period, value: null };
+  const v = parseTime12(text, period);
+  if (v === null) return { text, period, value: toLatinDigits(text).trim() };
+  const t = to12(v)!;
+  return { text: t.text, period: t.period, value: v };
 }
 
 /**
