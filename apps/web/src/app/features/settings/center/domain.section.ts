@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild
 import { MatIconModule } from '@angular/material/icon';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
-import type { TenantDomainInfo } from '@ecms/shared';
+import type { ApiError, TenantDomainInfo } from '@ecms/shared';
 import { AppContext } from '../../../core/context/app-context';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
 import { Toast } from '../../../core/feedback/toast.service';
@@ -10,12 +10,17 @@ import { I18nService } from '../../../core/i18n/i18n.service';
 import { CopyButton } from '../../../core/ui/copy-button';
 import { DomainList } from '../../../core/ui/domain-list';
 import { SettingsApi } from '../settings-api';
+import { DomainVerificationSteps, pendingVerifications, type DomainWithVerification } from './domain-verification';
 import { SettingsSection } from './settings-section';
 
-/** Center link (`<slug>.<base>`) + custom domains with DNS verification. */
+/**
+ * Center link (`<slug>.<base>`) + custom domains with DNS verification. A custom domain is verified by a TXT
+ * record carrying its own token plus a CNAME to this center's link (or an A record); the steps are shown per
+ * pending domain (DomainVerificationSteps), so the list's generic CNAME how-to is turned off.
+ */
 @Component({
   selector: 'ecms-domain-section',
-  imports: [MatIconModule, TranslocoPipe, CopyButton, DomainList, SettingsSection],
+  imports: [MatIconModule, TranslocoPipe, CopyButton, DomainList, DomainVerificationSteps, SettingsSection],
   template: `
     <ecms-settings-section icon="language" [title]="'settings.center.sections.domain' | transloco"
                            [hint]="'settings.center.hints.domain' | transloco" [savable]="false">
@@ -32,8 +37,11 @@ import { SettingsSection } from './settings-section';
       <hr class="divider" />
       <span class="field-label">{{ 'settings.center.domain.custom' | transloco }}</span>
       <p class="muted small hint">{{ 'settings.center.domain.customHint' | transloco }}</p>
-      <ecms-domain-list [domains]="customDomains()" [busyId]="busyId()" [adding]="adding()" [cnameTarget]="ctx.platformHost()"
+      <ecms-domain-list [domains]="customDomains()" [busyId]="busyId()" [adding]="adding()" [cnameTarget]="null"
                         (add)="add($event)" (verify)="verify($event)" (remove)="remove($event)" />
+      @for (d of pending(); track d.id) {
+        <ecms-domain-verification [domain]="d" />
+      }
     </ecms-settings-section>
   `,
   styles: `
@@ -56,7 +64,7 @@ export class DomainSection {
   private confirm = inject(ConfirmService);
   private list = viewChild(DomainList);
 
-  readonly domains = signal<TenantDomainInfo[]>([]);
+  readonly domains = signal<DomainWithVerification[]>([]);
   readonly busyId = signal<number | null>(null);
   readonly adding = signal(false);
   readonly primaryHost = computed(() => {
@@ -65,6 +73,7 @@ export class DomainSection {
   });
   readonly primaryUrl = computed(() => `https://${this.primaryHost()}`);
   readonly customDomains = computed(() => this.domains().filter((d) => d.kind === 'custom'));
+  readonly pending = computed(() => pendingVerifications(this.customDomains()));
 
   constructor() {
     void this.load();
@@ -102,6 +111,8 @@ export class DomainSection {
       else this.toast.info(this.i18n.t('domains.notYet'));
     } catch (e) {
       this.toast.error(e, 'domains.notYet');
+      // the claim expired and was dropped by the server: show the list as it is now
+      if ((e as { error?: ApiError })?.error?.code === 'domain_claim_expired') void this.load();
     } finally {
       this.busyId.set(null);
     }

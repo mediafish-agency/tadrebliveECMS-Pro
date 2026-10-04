@@ -27,6 +27,13 @@ export const tenants = pgTable('tenants', {
   updatedAt: ts().notNull().defaultNow(),
 });
 
+/**
+ * A host a center answers on. Custom domains start as a pending claim (verified_at null) with a random
+ * verify_token; the claim is verified once DNS proves that the domain's owner backs THIS center
+ * (TXT `_ecms-verify.<domain>` = `ecms-verify=<token>`, see platform/dns-check.ts). Several centers may hold a
+ * pending claim on the same domain (one each); only one verified row per domain can exist. verify_token is null
+ * for primary subdomains (auto-verified) and for rows created before tokens existed (assigned on first use).
+ */
 export const tenantDomains = pgTable('tenant_domains', {
   id: integer().primaryKey().generatedByDefaultAsIdentity(),
   tenantId: integer().notNull().references(() => tenants.id, { onDelete: 'cascade' }),
@@ -34,8 +41,13 @@ export const tenantDomains = pgTable('tenant_domains', {
   kind: text().$type<'subdomain' | 'custom'>().notNull().default('subdomain'),
   isPrimary: boolean().notNull().default(false),
   verifiedAt: ts(),
+  verifyToken: text(),
   createdAt: ts().notNull().defaultNow(),
-}, (t) => [uniqueIndex('tenant_domains_domain_uq').on(t.domain), index('tenant_domains_tenant_idx').on(t.tenantId)]);
+}, (t) => [
+  uniqueIndex('tenant_domains_verified_domain_uq').on(t.domain).where(sql`${t.verifiedAt} is not null`),
+  uniqueIndex('tenant_domains_domain_tenant_uq').on(t.domain, t.tenantId),
+  index('tenant_domains_tenant_idx').on(t.tenantId),
+]);
 
 export const platformAdmins = pgTable('platform_admins', {
   id: integer().primaryKey().generatedByDefaultAsIdentity(),

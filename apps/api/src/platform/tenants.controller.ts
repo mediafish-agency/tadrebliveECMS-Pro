@@ -1,10 +1,10 @@
 /** Platform console API (platform host only, platform admins). */
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post } from '@nestjs/common';
-import type { CreateTenantResponse, ProvisionStatus, TenantDomainInfo } from '@ecms/shared';
+import type { CreateTenantResponse, ProvisionStatus } from '@ecms/shared';
 import type { z } from 'zod';
 import { PlatformApi } from '../auth/decorators.js';
 import { ZodPipe } from '../core/http/zod.pipe.js';
-import { DomainsService } from './domains.service.js';
+import { DomainsService, type DomainInfo } from './domains.service.js';
 import { TenantsService, type TenantListItem } from './tenants.service.js';
 import { AddDomainSchema, CreateTenantSchema, type CreateTenantInput } from './validation.js';
 
@@ -53,12 +53,12 @@ export class TenantsController {
   }
 
   @Get(':id/domains')
-  listDomains(@Param('id', ParseIntPipe) id: number): Promise<TenantDomainInfo[]> {
+  listDomains(@Param('id', ParseIntPipe) id: number): Promise<DomainInfo[]> {
     return this.domains.list(id);
   }
 
   @Post(':id/domains')
-  addDomain(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(AddDomainSchema)) body: z.infer<typeof AddDomainSchema>): Promise<TenantDomainInfo> {
+  addDomain(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(AddDomainSchema)) body: z.infer<typeof AddDomainSchema>): Promise<DomainInfo> {
     return this.domains.add(id, body.domain);
   }
 }
@@ -70,7 +70,7 @@ export class PlatformDomainsController {
 
   @Post(':id/verify')
   @HttpCode(200)
-  verify(@Param('id', ParseIntPipe) id: number): Promise<TenantDomainInfo> {
+  verify(@Param('id', ParseIntPipe) id: number): Promise<DomainInfo> {
     return this.domains.verify(id);
   }
 

@@ -9,7 +9,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
-import { TENANT_STATUS, tenantModel, type ProvisionStatus, type TenantDomainInfo } from '@ecms/shared';
+import { TENANT_STATUS, tenantModel, type ApiError, type ProvisionStatus, type TenantDomainInfo } from '@ecms/shared';
 import { ModelApi } from '../../core/api/model-api.service';
 import { AppContext } from '../../core/context/app-context';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
@@ -20,6 +20,7 @@ import { AppDatePipe, PhonePipe } from '../../core/i18n/pipes';
 import { CopyButton } from '../../core/ui/copy-button';
 import { DomainList } from '../../core/ui/domain-list';
 import { PageHeader } from '../../core/ui/page-header';
+import { DomainVerificationSteps, pendingVerifications, type DomainWithVerification } from '../settings/center/domain-verification';
 import { PLATFORM_SCOPE, PlatformApi, type TenantAction, type TenantRecord } from './platform-api';
 import { ProvisionChecklist } from './provision-checklist';
 
@@ -48,7 +49,7 @@ const ACTIONS: readonly ActionDef[] = [
   selector: 'ecms-center-detail',
   imports: [
     ReactiveFormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressBarModule, MatSelectModule,
-    TranslocoPipe, AppDatePipe, PhonePipe, CopyButton, DomainList, PageHeader, ProvisionChecklist,
+    TranslocoPipe, AppDatePipe, PhonePipe, CopyButton, DomainList, DomainVerificationSteps, PageHeader, ProvisionChecklist,
   ],
   providers: [PLATFORM_SCOPE],
   templateUrl: './center-detail.page.html',
@@ -78,7 +79,9 @@ export class CenterDetailPage {
   });
   readonly tenant = signal<TenantRecord | null>(null);
   readonly status = signal<ProvisionStatus | null>(null);
-  readonly domains = signal<TenantDomainInfo[]>([]);
+  readonly domains = signal<DomainWithVerification[]>([]);
+  /** pending custom domains with their DNS instructions (TXT token + CNAME to the center's own link) */
+  readonly pendingDomains = computed(() => pendingVerifications(this.domains()));
   readonly loading = signal(false);
   readonly notFound = signal(false);
   readonly busyAction = signal<TenantAction | null>(null);
@@ -243,6 +246,9 @@ export class CenterDetailPage {
       else this.toast.info(this.i18n.t('domains.notYet'));
     } catch (e) {
       this.toast.error(e, 'domains.notYet');
+      // the claim expired and was dropped by the server: show the list as it is now
+      const id = this.tenantId();
+      if ((e as { error?: ApiError })?.error?.code === 'domain_claim_expired' && id) void this.loadDomains(id);
     } finally {
       this.busyDomain.set(null);
     }

@@ -93,8 +93,11 @@
 
           <section class="card">
             <header class="section-header"><mat-icon>language</mat-icon><h2>{{ 'platform.detail.domains' | transloco }}</h2></header>
-            <ecms-domain-list #domainList [domains]="domains()" [busyId]="busyDomain()" [adding]="addingDomain()" [cnameTarget]="ctx.platformHost()"
+            <ecms-domain-list #domainList [domains]="domains()" [busyId]="busyDomain()" [adding]="addingDomain()" [cnameTarget]="null"
                               (add)="addDomain($event, domainList)" (verify)="verifyDomain($event)" (remove)="removeDomain($event)" />
+            @for (d of pendingDomains(); track d.id) {
+              <ecms-domain-verification [domain]="d" />
+            }
           </section>
         </div>
       </div>
