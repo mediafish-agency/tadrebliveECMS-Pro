@@ -1,6 +1,6 @@
 {
   "saveFirst": "Save the group first to enroll students and generate sessions",
-  "header": { "newTitle": "New group", "enroll": "Enroll students", "generate": "Generate sessions" },
+  "header": { "newTitle": "New group", "enroll": "Enroll students", "seats": "Seats", "generate": "Generate sessions" },
   "tabs": { "students": "Enrolled students", "sessions": "Upcoming sessions" },
   "schedule": {
     "title": "Weekly schedule",
@@ -16,6 +16,7 @@
   },
   "enroll": {
     "title": "Enroll students in the group",
+    "free": "{{n}} seats left",
     "students": "Students",
     "studentsHint": "Search by name, code or mobile and add several students",
     "selected": "Selected students: {{n}}",

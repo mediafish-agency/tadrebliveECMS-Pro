@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { MatIconModule } from '@angular/material/icon';
-import { MatTabsModule } from '@angular/material/tabs';
+import { TuiNotification } from '@taiga-ui/core';
+import { TuiTabs } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TID, groupModel, type FormSection, type ScheduleSlot } from '@ecms/shared';
 import { I18N_PIPES } from '../../core/i18n/pipes';
@@ -12,17 +12,18 @@ import { GroupFormState } from './group-form.state';
 import { ScheduleEditor, normalizeSchedule } from './schedule-editor';
 
 const SCHEDULE = 'schedule';
+type GroupTab = 'students' | 'sessions';
 
 /** Group form body: registry sections (schedule via ScheduleEditor) + enrolled students / upcoming sessions once saved. */
 @Component({
   selector: 'ecms-group-body',
-  imports: [ReactiveFormsModule, MatIconModule, MatTabsModule, TranslocoDirective, FieldWidget, ListView, ScheduleEditor, ...I18N_PIPES],
+  imports: [ReactiveFormsModule, TuiNotification, TuiTabs, TranslocoDirective, FieldWidget, ListView, ScheduleEditor, ...I18N_PIPES],
   template: `
     <ng-container *transloco="let t">
       <div class="sections">
         @for (section of sections(); track $index) {
           <fieldset class="section">
-            @if (section.label) { <legend>{{ section.label | l }}</legend> }
+            @if (section.label) { <legend class="signal-underline">{{ section.label | l }}</legend> }
             <div class="grid">
               @for (f of section.fields; track f) {
                 @if (f === SCHEDULE) {
@@ -37,43 +38,41 @@ const SCHEDULE = 'schedule';
       </div>
 
       @if (state.groupId()) {
-        <mat-tab-group class="tabs" mat-stretch-tabs="false" animationDuration="150ms">
-          <mat-tab>
-            <ng-template mat-tab-label><span [attr.data-testid]="TID.form.tab('students')">{{ t('groups.tabs.students') }}</span></ng-template>
-            <div class="pane">
-              @for (v of [state.version()]; track v) {
+        <section class="related">
+          <tui-tabs class="tabs" [activeItemIndex]="tabIndex()" (activeItemIndexChange)="tab.set(tabs[$event] ?? 'students')">
+            <button tuiTab type="button" iconStart="@font.groups" [attr.data-testid]="TID.form.tab('students')">{{ t('groups.tabs.students') }}</button>
+            <button tuiTab type="button" iconStart="@font.event_upcoming" [attr.data-testid]="TID.form.tab('sessions')">{{ t('groups.tabs.sessions') }}</button>
+          </tui-tabs>
+          <div class="pane" role="tabpanel" [attr.aria-label]="t('groups.tabs.' + tab())">
+            @for (v of [state.version()]; track v) {
+              @if (tab() === 'students') {
                 <ecms-list-view model="enrollment" [embedded]="true" [domain]="state.enrollmentDomain()"
                   [columns]="['studentId', 'state', 'startDate']" [defaults]="{ groupId: state.groupId() }" />
-              }
-            </div>
-          </mat-tab>
-          <mat-tab>
-            <ng-template mat-tab-label><span [attr.data-testid]="TID.form.tab('sessions')">{{ t('groups.tabs.sessions') }}</span></ng-template>
-            <div class="pane">
-              @for (v of [state.version()]; track v) {
+              } @else {
                 <ecms-list-view model="session" [embedded]="true" [domain]="state.upcomingSessionsDomain()"
                   [columns]="['date', 'startTime', 'endTime', 'state', 'presentCount', 'absentCount']" />
               }
-            </div>
-          </mat-tab>
-        </mat-tab-group>
+            }
+          </div>
+        </section>
       } @else {
-        <p class="hint"><mat-icon>info</mat-icon>{{ t('groups.saveFirst') }}</p>
+        <div tuiNotification appearance="neutral" size="s" icon="@font.info" class="hint">{{ t('groups.saveFirst') }}</div>
       }
     </ng-container>
   `,
   styles: `
     :host { display: block; }
-    .sections { display: flex; flex-direction: column; gap: 12px; padding-block: 8px; }
-    .section { border: 0; margin: 0; padding: 0;
-      legend { padding: 0; margin-block-end: 8px; font-weight: 700; font-size: .95rem; color: var(--ecms-signal); } }
-    .section + .section { border-block-start: 1px solid var(--ecms-border); padding-block-start: 12px; }
-    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; }
+    .sections { display: flex; flex-direction: column; gap: var(--ecms-space-4); padding-block: var(--ecms-space-2); }
+    .section { border: 0; margin: 0; padding: 0; min-inline-size: 0;
+      legend { padding: 0 0 6px; margin-block-end: var(--ecms-space-3); font: var(--tui-typography-ui-m); font-weight: 600; color: var(--ecms-text); } }
+    .section + .section { border-block-start: 1px solid var(--ecms-border); padding-block-start: var(--ecms-space-4); }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ecms-space-1) var(--ecms-space-4); }
     .wide { grid-column: 1 / -1; }
-    @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
-    .tabs { margin-block-start: 16px; }
-    .pane { padding-block: 12px; }
-    .hint { display: flex; align-items: center; gap: 6px; color: var(--ecms-text-2); font-size: .85rem; }
+    @media (max-width: 720px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+    .related { margin-block-start: var(--ecms-space-5); }
+    .tabs { box-shadow: inset 0 -1px 0 var(--ecms-border); }
+    .pane { padding-block: var(--ecms-space-4); }
+    .hint { margin-block-start: var(--ecms-space-4); }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -82,6 +81,9 @@ export class GroupBody {
   protected state = inject(GroupFormState);
   protected readonly TID = TID;
   protected readonly SCHEDULE = SCHEDULE;
+  protected readonly tabs: readonly GroupTab[] = ['students', 'sessions'];
+  protected readonly tab = signal<GroupTab>('students');
+  protected readonly tabIndex = computed(() => this.tabs.indexOf(this.tab()));
 
   protected readonly sections = computed<FormSection[]>(() => this.store.meta()?.form ?? groupModel.form ?? []);
   /** the FormStore's `schedule` control (created here when the generic builder does not provide one) */

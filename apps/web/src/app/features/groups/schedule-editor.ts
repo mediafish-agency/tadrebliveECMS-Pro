@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, forwardRef, inject, signal } from '@angular/core';
-import { type AbstractControl, type ControlValueAccessor, NG_VALIDATORS, NG_VALUE_ACCESSOR, type ValidationErrors, type Validator } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
+import {
+  FormControl, FormGroup, ReactiveFormsModule, type AbstractControl, type ControlValueAccessor, NG_VALIDATORS, NG_VALUE_ACCESSOR,
+  type ValidationErrors, type Validator,
+} from '@angular/forms';
+import { TuiButton, TuiDataList, TuiDropdown, TuiIcon, TuiLabel, TuiTextfield } from '@taiga-ui/core';
+import { TuiChevron, TuiInputTime, TuiSelect } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TID, WEEKDAYS_EG_ORDER, WEEKDAY_LABELS, type ScheduleSlot } from '@ecms/shared';
 import { I18N_PIPES } from '../../core/i18n/pipes';
@@ -43,14 +43,21 @@ export function scheduleErrors(slots: ScheduleSlot[]): ValidationErrors | null {
   return Object.keys(errors).length ? errors : null;
 }
 
+type SlotForm = FormGroup<{ day: FormControl<number>; start: FormControl<string | null>; end: FormControl<string | null> }>;
+/** one editable row: its form (UI state) + the original slot (keeps extra keys such as roomId) */
+interface SlotRow { form: SlotForm; base: ScheduleSlot }
+
 /**
  * Weekly schedule editor for groups.schedule (json `[{day, start, end}]`). A ControlValueAccessor + Validator:
  *   <ecms-schedule-editor [formControl]="ctrl" />
- * Days are listed Saturday-first (Egyptian week), times are 24h 'HH:mm'.
+ * Days are listed Saturday-first (Egyptian week), times are 24h 'HH:mm' (Taiga InputTime).
  */
 @Component({
   selector: 'ecms-schedule-editor',
-  imports: [MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatSelectModule, TranslocoDirective, ...I18N_PIPES],
+  imports: [
+    ReactiveFormsModule, TuiButton, TuiChevron, TuiDataList, TuiDropdown, TuiIcon, TuiInputTime, TuiLabel, TuiSelect, TuiTextfield,
+    TranslocoDirective, ...I18N_PIPES,
+  ],
   providers: [
     { provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => ScheduleEditor), multi: true },
     { provide: NG_VALIDATORS, useExisting: forwardRef(() => ScheduleEditor), multi: true },
@@ -58,56 +65,77 @@ export function scheduleErrors(slots: ScheduleSlot[]): ValidationErrors | null {
   template: `
     <div class="editor" *transloco="let t">
       <div class="head">
-        <span class="title">{{ t('groups.schedule.title') }}</span>
+        <span class="title"><tui-icon icon="@font.calendar_month" aria-hidden="true" />{{ t('groups.schedule.title') }}</span>
         @if (summary()) { <span class="summary">{{ summary() }}</span> }
       </div>
-      @for (slot of slots(); track $index; let i = $index) {
-        <div class="slot" [class.invalid]="badIndex() === i">
-          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="day">
-            <mat-label>{{ t('groups.schedule.day') }}</mat-label>
-            <mat-select [value]="slot.day" (selectionChange)="patch(i, { day: $event.value })" [disabled]="disabled()" [attr.data-testid]="TID.schedule.day(i)">
-              @for (d of days; track d) { <mat-option [value]="d">{{ dayLabel(d) }}</mat-option> }
-            </mat-select>
-          </mat-form-field>
-          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="time">
-            <mat-label>{{ t('groups.schedule.from') }}</mat-label>
-            <input matInput type="time" step="300" dir="ltr" [value]="slot.start" [disabled]="disabled()" [attr.data-testid]="TID.schedule.start(i)"
-                   (change)="patch(i, { start: $any($event.target).value })" (blur)="touch()" />
-          </mat-form-field>
-          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="time">
-            <mat-label>{{ t('groups.schedule.to') }}</mat-label>
-            <input matInput type="time" step="300" dir="ltr" [value]="slot.end" [disabled]="disabled()" [attr.data-testid]="TID.schedule.end(i)"
-                   (change)="patch(i, { end: $any($event.target).value })" (blur)="touch()" />
-          </mat-form-field>
-          <span class="dur num">{{ duration(slot) }}</span>
-          <button mat-icon-button type="button" (click)="remove(i)" [disabled]="disabled()" [attr.aria-label]="t('groups.schedule.remove')" [attr.data-testid]="TID.schedule.remove(i)">
-            <mat-icon>delete_outline</mat-icon>
-          </button>
+      @for (row of rows(); track row; let i = $index) {
+        <div class="slot" [class.invalid]="badIndex() === i" [formGroup]="row.form">
+          <tui-textfield tuiChevron class="day" [stringify]="dayName()">
+            <label tuiLabel>{{ t('groups.schedule.day') }}</label>
+            <input tuiSelect formControlName="day" [attr.data-testid]="TID.schedule.day(i)" />
+            <tui-data-list *tuiDropdown>
+              @for (d of days; track d) { <button tuiOption type="button" [value]="d">{{ dayLabel(d) }}</button> }
+            </tui-data-list>
+          </tui-textfield>
+          <tui-textfield class="time">
+            <label tuiLabel>{{ t('groups.schedule.from') }}</label>
+            <input tuiInputTime formControlName="start" [attr.data-testid]="TID.schedule.start(i)" />
+          </tui-textfield>
+          <tui-textfield class="time">
+            <label tuiLabel>{{ t('groups.schedule.to') }}</label>
+            <input tuiInputTime formControlName="end" [attr.data-testid]="TID.schedule.end(i)" />
+          </tui-textfield>
+          <span class="dur num" [class.none]="!duration(slots()[i])">{{ duration(slots()[i]) || '—' }}</span>
+          <button tuiIconButton appearance="secondary-destructive" size="s" type="button" iconStart="@font.delete" class="remove"
+                  (click)="remove(i)" [disabled]="disabled()" [attr.data-testid]="TID.schedule.remove(i)">{{ t('groups.schedule.remove') }}</button>
         </div>
       } @empty {
-        <p class="empty">{{ t('groups.schedule.empty') }}</p>
+        <div class="empty">
+          <span class="empty-icon" aria-hidden="true"><tui-icon icon="@font.event_busy" /></span>
+          <span>{{ t('groups.schedule.empty') }}</span>
+        </div>
       }
-      @if (errorKey(); as k) { <p class="error" role="alert">{{ t('groups.schedule.' + k) }}</p> }
-      <button mat-stroked-button type="button" (click)="add()" [disabled]="disabled()" [attr.data-testid]="TID.schedule.add">
-        <mat-icon>add</mat-icon>{{ t('groups.schedule.add') }}
+      @if (errorKey(); as k) {
+        <p class="error" role="alert"><tui-icon icon="@font.error" aria-hidden="true" />{{ t('groups.schedule.' + k) }}</p>
+      }
+      <button tuiButton appearance="secondary" size="s" type="button" iconStart="@font.add" class="add" (click)="add()" [disabled]="disabled()"
+              [attr.data-testid]="TID.schedule.add">
+        {{ t('groups.schedule.add') }}
       </button>
     </div>
   `,
   styles: `
     :host { display: block; }
-    .editor { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; border: 1px solid var(--ecms-border);
-      background: var(--ecms-surface); }
-    .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
-    .title { font-weight: 700; }
-    .summary { color: var(--ecms-text-2); font-size: .875rem; }
-    .slot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px; border-radius: 10px; }
-    .slot.invalid { background: color-mix(in srgb, var(--ecms-bad) 8%, transparent); }
-    .day { flex: 1 1 150px; }
-    .time { flex: 0 1 130px; }
-    .dur { min-inline-size: 64px; color: var(--ecms-text-2); font-size: .85rem; }
-    .empty { margin: 0; color: var(--ecms-text-2); }
-    .error { margin: 0; color: var(--ecms-bad); font-size: .875rem; }
-    button[mat-stroked-button] { align-self: flex-start; }
+    .editor {
+      display: flex; flex-direction: column; gap: var(--ecms-space-3); padding: var(--ecms-space-4); border-radius: var(--ecms-radius-l);
+      border: 1px solid var(--ecms-border); background: var(--ecms-surface);
+    }
+    .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ecms-space-1) var(--ecms-space-3); }
+    .title { display: inline-flex; align-items: center; gap: var(--ecms-space-2); font-weight: 600;
+      tui-icon { font-size: 30px; color: var(--ecms-text-3); align-self: center; } }
+    .summary { color: var(--ecms-text-2); font: var(--tui-typography-body-s); font-variant-numeric: tabular-nums; }
+    .slot {
+      display: grid; grid-template-columns: minmax(150px, 1.4fr) minmax(110px, 1fr) minmax(110px, 1fr) 72px auto; align-items: center;
+      gap: var(--ecms-space-2); padding: var(--ecms-space-1); border-radius: var(--ecms-radius-m);
+      transition: background var(--ecms-dur) var(--ecms-ease);
+    }
+    .slot.invalid { background: var(--ecms-bad-bg); box-shadow: inset calc(3px * var(--tui-inline, 1)) 0 0 var(--ecms-bad); }
+    .dur { color: var(--ecms-text-2); font: var(--tui-typography-body-s); text-align: center; white-space: nowrap; }
+    .dur.none { color: var(--ecms-text-3); }
+    .empty { display: flex; align-items: center; gap: var(--ecms-space-3); color: var(--ecms-text-2); }
+    .empty-icon { display: grid; place-items: center; inline-size: 36px; block-size: 36px; border-radius: var(--ecms-radius-m);
+      background: var(--ecms-ink-soft); color: var(--ecms-text-3); flex: none; tui-icon { font-size: 30px; } }
+    .error { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--ecms-bad); font: var(--tui-typography-body-s);
+      tui-icon { font-size: 27px; } }
+    .add { align-self: flex-start; }
+    @media (max-width: 599.98px) {
+      .editor { padding: var(--ecms-space-3); }
+      .slot { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 64px; padding-block: var(--ecms-space-2);
+        border-block-end: 1px dashed var(--ecms-border); border-radius: 0; }
+      .day { grid-column: 1 / 3; }
+      .dur { grid-column: 3; grid-row: 1; }
+      .remove { grid-column: 3; grid-row: 2; justify-self: center; }
+    }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -115,6 +143,8 @@ export class ScheduleEditor implements ControlValueAccessor, Validator {
   private i18n = inject(I18nService);
   protected readonly TID = TID;
   protected readonly days = WEEKDAYS_EG_ORDER;
+  /** editable rows (Taiga controls) — the CVA value is derived from them */
+  protected readonly rows = signal<SlotRow[]>([]);
   readonly slots = signal<ScheduleSlot[]>([]);
   readonly disabled = signal(false);
   private onChange: (v: ScheduleSlot[]) => void = () => undefined;
@@ -131,10 +161,15 @@ export class ScheduleEditor implements ControlValueAccessor, Validator {
     const e = this.errors();
     return e ? ((e['scheduleTime'] ?? e['scheduleOrder'] ?? e['scheduleOverlap']) as number) : -1;
   });
-  /** «السبت والتلات · 4:00 م – 6:00 م» */
+  /** «السبت 16:00–18:00 · الثلاثاء 16:00–18:00» */
   protected readonly summary = computed(() => {
-    const s = [...this.slots()].sort((a, b) => egOrder(a.day) - egOrder(b.day) || a.start.localeCompare(b.start));
+    const s = [...this.slots()].filter((x) => TIME_RE.test(x.start) && TIME_RE.test(x.end));
+    s.sort((a, b) => egOrder(a.day) - egOrder(b.day) || a.start.localeCompare(b.start));
     return s.map((x) => `${this.dayLabel(x.day)} ${x.start}–${x.end}`).join(' · ');
+  });
+  protected readonly dayName = computed(() => {
+    this.i18n.lang();
+    return (d: number | null): string => (d === null || d === undefined ? '' : this.dayLabel(d));
   });
 
   protected dayLabel(d: number): string {
@@ -142,8 +177,8 @@ export class ScheduleEditor implements ControlValueAccessor, Validator {
     return l ? this.i18n.l(l) : String(d);
   }
 
-  protected duration(s: ScheduleSlot): string {
-    if (!TIME_RE.test(s.start) || !TIME_RE.test(s.end)) return '';
+  protected duration(s: ScheduleSlot | undefined): string {
+    if (!s || !TIME_RE.test(s.start) || !TIME_RE.test(s.end)) return '';
     const m = toMin(s.end) - toMin(s.start);
     if (m <= 0) return '';
     const h = Math.floor(m / 60);
@@ -158,22 +193,38 @@ export class ScheduleEditor implements ControlValueAccessor, Validator {
     // next weekday not used yet, in Egyptian order (e.g. Sat → Sun …)
     const used = new Set(list.map((s) => s.day));
     const day = list.length ? (WEEKDAYS_EG_ORDER.find((d) => egOrder(d) > egOrder(last.day) && !used.has(d)) ?? last.day) : DEFAULT_SLOT.day;
-    this.commit([...list, { day, start: last.start, end: last.end }]);
+    const start = TIME_RE.test(last.start) ? last.start : DEFAULT_SLOT.start;
+    const end = TIME_RE.test(last.end) ? last.end : DEFAULT_SLOT.end;
+    this.rows.update((rows) => [...rows, this.makeRow({ day, start, end })]);
+    this.commit();
   }
 
   remove(i: number) {
-    this.commit(this.slots().filter((_, k) => k !== i));
+    this.rows.update((rows) => rows.filter((_, k) => k !== i));
+    this.commit();
   }
 
-  patch(i: number, change: Partial<ScheduleSlot>) {
-    this.commit(this.slots().map((s, k) => (k === i ? { ...s, ...change } : s)));
+  private makeRow(base: ScheduleSlot): SlotRow {
+    const form: SlotForm = new FormGroup({
+      day: new FormControl(base.day, { nonNullable: true }),
+      start: new FormControl<string | null>(base.start || null),
+      end: new FormControl<string | null>(base.end || null),
+    });
+    if (this.disabled()) form.disable({ emitEvent: false });
+    // the group lives exactly as long as its row, so the subscription needs no teardown
+    form.valueChanges.subscribe(() => this.commit());
+    return { form, base };
   }
 
-  touch() {
-    this.onTouched();
+  private snapshot(): ScheduleSlot[] {
+    return this.rows().map(({ form, base }) => {
+      const v = form.getRawValue();
+      return { ...base, day: v.day ?? base.day, start: v.start ?? '', end: v.end ?? '' };
+    });
   }
 
-  private commit(next: ScheduleSlot[]) {
+  private commit() {
+    const next = this.snapshot();
     this.slots.set(next);
     this.onChange(next);
     this.onTouched();
@@ -182,7 +233,9 @@ export class ScheduleEditor implements ControlValueAccessor, Validator {
 
   /* ControlValueAccessor */
   writeValue(v: unknown): void {
-    this.slots.set(normalizeSchedule(v));
+    const list = normalizeSchedule(v);
+    this.rows.set(list.map((s) => this.makeRow(s)));
+    this.slots.set(list);
   }
   registerOnChange(fn: (v: ScheduleSlot[]) => void): void {
     this.onChange = fn;
@@ -192,6 +245,10 @@ export class ScheduleEditor implements ControlValueAccessor, Validator {
   }
   setDisabledState(d: boolean): void {
     this.disabled.set(d);
+    for (const { form } of this.rows()) {
+      if (d) form.disable({ emitEvent: false });
+      else form.enable({ emitEvent: false });
+    }
   }
 
   /* Validator */

@@ -1,17 +1,15 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { CdkDrag, CdkDragDrop, CdkDragPlaceholder, CdkDropList, CdkDropListGroup, moveItemInArray } from '@angular/cdk/drag-drop';
-import { MatButtonModule } from '@angular/material/button';
-import { MatButtonToggleModule } from '@angular/material/button-toggle';
-import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
-import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatRadioModule } from '@angular/material/radio';
+import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDragPlaceholder, CdkDropList, CdkDropListGroup, moveItemInArray } from '@angular/cdk/drag-drop';
+import { FormsModule } from '@angular/forms';
+import { TuiButton, TuiIcon, TuiLabel, TuiRadio } from '@taiga-ui/core';
+import { TuiButtonLoading, TuiSegmented } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { TID, getModelDef, listFields, type ExportRequest, type L } from '@ecms/shared';
 import { ModelApi, saveBlob } from '../../core/api/model-api.service';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { dialogContext } from '../../core/ui/dialogs';
 import type { ExportDialogOptions } from './export-dialog.service';
 
 interface ExportField { key: string; label: L }
@@ -19,12 +17,14 @@ type Scope = 'selected' | 'all';
 type Mode = 'readable' | 'keys';
 type Format = ExportRequest['format'];
 
+const FORMATS: Format[] = ['xlsx', 'csv'];
+
 /** Export dialog: scope (selected / all matching), two-list field picker with drag-drop ordering, mode and format. */
 @Component({
   selector: 'ecms-export-dialog',
   imports: [
-    CdkDropListGroup, CdkDropList, CdkDrag, CdkDragPlaceholder, MatButtonModule, MatButtonToggleModule, MatDialogModule, MatIconModule,
-    MatProgressBarModule, MatRadioModule, TranslocoDirective, ...I18N_PIPES,
+    CdkDropListGroup, CdkDropList, CdkDrag, CdkDragHandle, CdkDragPlaceholder, FormsModule, TuiButton, TuiButtonLoading, TuiIcon,
+    TuiLabel, TuiRadio, TuiSegmented, TranslocoDirective, ...I18N_PIPES,
   ],
   providers: [provideTranslocoScope('import')],
   templateUrl: './export.dialog.html',
@@ -32,13 +32,14 @@ type Format = ExportRequest['format'];
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ExportDialog {
-  protected opts = inject<ExportDialogOptions>(MAT_DIALOG_DATA);
-  private ref = inject(MatDialogRef<ExportDialog>);
+  protected readonly ctx = dialogContext<ExportDialogOptions, boolean>();
+  protected readonly opts = this.ctx.data;
   private api = inject(ModelApi);
   private toast = inject(Toast);
   private i18n = inject(I18nService);
   protected readonly TID = TID;
   protected readonly CHOSEN = 'chosen';
+  protected readonly formats = FORMATS;
 
   protected readonly meta = getModelDef(this.opts.model) ?? null;
   /** every exportable field, registry order */
@@ -60,6 +61,7 @@ export class ExportDialog {
     return this.exportable.filter((f) => !picked.has(f.key));
   });
   readonly count = computed(() => (this.scope() === 'selected' ? this.selectedCount : this.opts.total));
+  protected readonly formatIndex = computed(() => FORMATS.indexOf(this.format()));
 
   /** visible list columns that are exportable; else the model's default list columns; else everything */
   private defaultFields(): string[] {
@@ -81,6 +83,17 @@ export class ExportDialog {
   remove(key: string) {
     this.chosen.update((list) => list.filter((k) => k !== key));
   }
+  /** keyboard reorder (↑ / ↓ on the handle) */
+  move(key: string, delta: number) {
+    this.chosen.update((list) => {
+      const from = list.indexOf(key);
+      const to = from + delta;
+      if (from < 0 || to < 0 || to >= list.length) return list;
+      const next = [...list];
+      moveItemInArray(next, from, to);
+      return next;
+    });
+  }
   addAll() {
     this.chosen.update((list) => [...list, ...this.available().map((f) => f.key)]);
   }
@@ -89,6 +102,11 @@ export class ExportDialog {
   }
   reset() {
     this.chosen.set(this.defaultFields());
+  }
+
+  protected setFormat(index: number) {
+    const f = FORMATS[index];
+    if (f) this.format.set(f);
   }
 
   /** drag-drop: reorder inside «هتتصدّر», or move between the two lists */
@@ -128,7 +146,7 @@ export class ExportDialog {
         saveBlob(file);
         this.busy.set(false);
         this.toast.success(this.i18n.t('import.export.done'));
-        this.ref.close(true);
+        this.ctx.close(true);
       },
       error: (e) => {
         this.busy.set(false);

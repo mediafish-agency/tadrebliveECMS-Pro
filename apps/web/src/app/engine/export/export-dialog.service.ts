@@ -1,7 +1,9 @@
 import { Injectable, inject } from '@angular/core';
-import { MatDialog } from '@angular/material/dialog';
-import type { Domain } from '@ecms/shared';
+import { TranslocoService } from '@jsverse/transloco';
+import { catchError, firstValueFrom, of, take } from 'rxjs';
+import { getModelDef, type Domain } from '@ecms/shared';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { EcmsDialogs } from '../../core/ui/dialogs';
 import { ExportDialog } from './export.dialog';
 
 export interface ExportDialogOptions {
@@ -19,16 +21,23 @@ export interface ExportDialogOptions {
 /** OWNER: F3. Opens the export dialog (scope, fields, format) and downloads the file. Called by F2's control panel. */
 @Injectable({ providedIn: 'root' })
 export class ExportDialogService {
-  private dialog = inject(MatDialog);
+  private dialogs = inject(EcmsDialogs);
+  private transloco = inject(TranslocoService);
   private i18n = inject(I18nService);
 
   open(opts: ExportDialogOptions): void {
-    this.dialog.open(ExportDialog, {
-      data: opts,
-      width: '820px',
-      maxWidth: '96vw',
-      direction: this.i18n.dir(),
-      autoFocus: 'dialog',
-    });
+    void this.show(opts);
+  }
+
+  private async show(opts: ExportDialogOptions) {
+    const many = getModelDef(opts.model)?.label.many;
+    // the title lives in the lazily loaded 'import' scope: load it before the dialog header renders
+    const label = await firstValueFrom(
+      this.transloco.selectTranslate<string>('export.title', { model: many ? this.i18n.l(many) : opts.model }, 'import').pipe(
+        take(1),
+        catchError(() => of('')),
+      ),
+    );
+    await this.dialogs.open<boolean, ExportDialogOptions>(ExportDialog, { data: opts, label, size: 'l' });
   }
 }

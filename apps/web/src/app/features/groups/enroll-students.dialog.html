@@ -1,81 +1,93 @@
-<ng-container *transloco="let t">
-  <h2 mat-dialog-title>
-    {{ t('groups.enroll.title') }}
-    @if (data.groupName) { <small class="muted">· {{ data.groupName }}</small> }
-  </h2>
-  <mat-dialog-content class="content">
-    <ecms-record-picker model="student" [fields]="['nameAr', 'code', 'phone', 'gradeId']" [label]="t('groups.enroll.students')"
-      [placeholder]="t('groups.enroll.studentsHint')" [subtitle]="studentSubtitle" [optionDisabled]="alreadyPicked"
-      [clearOnPick]="true" (picked)="add($event)" />
+<div class="content" *transloco="let t">
+  @if (data.groupName) {
+    <p class="group"><tui-icon icon="@font.groups" aria-hidden="true" /><strong>{{ data.groupName }}</strong>
+      @if (data.seatsLeft != null) { <span class="free num">· {{ t('groups.enroll.free', { n: data.seatsLeft }) }}</span> }
+    </p>
+  }
 
-    <div class="picked">
-      <span class="count">{{ t('groups.enroll.selected', { n: students().length }) }}</span>
-      <mat-chip-set>
+  <ecms-record-picker model="student" [fields]="['nameAr', 'code', 'phone', 'gradeId']" [label]="t('groups.enroll.students')"
+    [placeholder]="t('groups.enroll.studentsHint')" [subtitle]="studentSubtitle" [optionDisabled]="alreadyPicked"
+    [clearOnPick]="true" (picked)="add($event)" />
+
+  <div class="picked">
+    <span class="count">{{ t('groups.enroll.selected', { n: students().length }) }}</span>
+    @if (students().length) {
+      <div class="chips">
         @for (s of students(); track s.id) {
-          <mat-chip (removed)="remove(s.id)">
+          <span tuiChip size="s" appearance="neutral" class="chip">
             {{ display(s) }}
-            <button matChipRemove [attr.aria-label]="display(s)"><mat-icon>cancel</mat-icon></button>
-          </mat-chip>
+            <button tuiIconButton type="button" size="xs" appearance="icon" iconStart="@font.close" (click)="remove(s.id)">{{ display(s) }}</button>
+          </span>
         }
-      </mat-chip-set>
-    </div>
-    @if (overCapacity()) {
-      <p class="warn"><mat-icon>warning</mat-icon>{{ t('groups.enroll.overCapacity', { free: data.seatsLeft }) }}</p>
+      </div>
+    } @else {
+      <div class="none"><tui-icon icon="@font.person_search" aria-hidden="true" />{{ t('groups.enroll.studentsHint') }}</div>
     }
+  </div>
+  @if (overCapacity()) {
+    <div tuiNotification appearance="warning" size="s" icon="@font.warning">{{ t('groups.enroll.overCapacity', { free: data.seatsLeft }) }}</div>
+  }
 
-    <form [formGroup]="form" class="grid">
-      <mat-form-field appearance="outline">
-        <mat-label>{{ t('groups.enroll.startDate') }}</mat-label>
-        <input matInput [matDatepicker]="dp" formControlName="startDate" />
-        <mat-datepicker-toggle matIconSuffix [for]="dp" />
-        <mat-datepicker #dp />
-      </mat-form-field>
+  <form [formGroup]="form" class="grid">
+    <tui-textfield>
+      <label tuiLabel>{{ t('groups.enroll.startDate') }}</label>
+      <input tuiInputDate formControlName="startDate" />
+      <tui-calendar *tuiDropdown />
+    </tui-textfield>
 
-      <ecms-record-picker model="payment-plan" [fields]="['nameAr', 'type', 'amount']" [label]="t('groups.enroll.plan')"
-        [hint]="data.defaultPlan ? t('groups.enroll.planDefault', { name: data.defaultPlan.display }) : null" [(value)]="plan" />
+    <ecms-record-picker model="payment-plan" [fields]="['nameAr', 'type', 'amount']" [label]="t('groups.enroll.plan')"
+      [hint]="data.defaultPlan ? t('groups.enroll.planDefault', { name: data.defaultPlan.display }) : null" [(value)]="plan" />
 
-      <mat-form-field appearance="outline">
-        <mat-label>{{ t('payments.plan.discountType') }}</mat-label>
-        <mat-select formControlName="discountType">
-          @for (o of discountTypes; track o.value) { <mat-option [value]="o.value">{{ o.label | l }}</mat-option> }
-        </mat-select>
-      </mat-form-field>
-      @if (discountType() !== 'none') {
-        <mat-form-field appearance="outline">
-          <mat-label>{{ t('payments.plan.discountValue') }}</mat-label>
-          <input matInput type="number" min="0" formControlName="discountValue" dir="ltr" />
-          <span matTextSuffix>{{ discountType() === 'percent' ? '%' : t('payments.collect.egp') }}</span>
-        </mat-form-field>
-        <mat-form-field appearance="outline">
-          <mat-label>{{ t('payments.plan.discountReason') }}</mat-label>
-          <mat-select formControlName="discountReason">
-            <mat-option [value]="null">—</mat-option>
-            @for (o of discountReasons; track o.value) { <mat-option [value]="o.value">{{ o.label | l }}</mat-option> }
-          </mat-select>
-        </mat-form-field>
+    <tui-textfield tuiChevron [stringify]="discountTypeName()">
+      <label tuiLabel>{{ t('payments.plan.discountType') }}</label>
+      <input tuiSelect formControlName="discountType" />
+      <tui-data-list *tuiDropdown>
+        @for (o of discountTypes; track o.value) { <button tuiOption type="button" [value]="o.value">{{ o.label | l }}</button> }
+      </tui-data-list>
+    </tui-textfield>
+    @if (discountType() !== 'none') {
+      <tui-textfield>
+        <label tuiLabel>{{ t('payments.plan.discountValue') }}</label>
+        <input tuiInputNumber formControlName="discountValue" [min]="0" [postfix]="discountPostfix()" />
+      </tui-textfield>
+      <tui-textfield tuiChevron [stringify]="discountReasonName()">
+        <label tuiLabel>{{ t('payments.plan.discountReason') }}</label>
+        <input tuiSelect formControlName="discountReason" />
+        <tui-data-list *tuiDropdown>
+          <button tuiOption type="button" [value]="NO_REASON">—</button>
+          @for (o of discountReasons; track o.value) { <button tuiOption type="button" [value]="o.value">{{ o.label | l }}</button> }
+        </tui-data-list>
+      </tui-textfield>
+    }
+    <label tuiLabel class="check">
+      <input tuiCheckbox type="checkbox" formControlName="waitlist" />
+      {{ t('groups.enroll.waitlist') }}
+    </label>
+  </form>
+
+  @if (result(); as r) {
+    <section class="result" aria-live="polite">
+      <p class="ok-line"><tui-icon icon="@font.check_circle" aria-hidden="true" />{{ t('groups.enroll.resultOk', { enrolled: r.enrolled.length, waitlisted: r.waitlisted.length }) }}</p>
+      @if (errorLines().length) {
+        <div tuiNotification appearance="negative" size="m" icon="@font.error">
+          <strong>{{ t('groups.enroll.errors') }}</strong>
+          <ul class="lines">@for (l of errorLines(); track $index) { <li><strong>{{ l.name }}</strong>: {{ l.message | l }}</li> }</ul>
+        </div>
       }
-      <mat-checkbox formControlName="waitlist" class="wide">{{ t('groups.enroll.waitlist') }}</mat-checkbox>
-    </form>
+      @if (warningLines().length) {
+        <div tuiNotification appearance="warning" size="m" icon="@font.warning">
+          <strong>{{ t('groups.enroll.warnings') }}</strong>
+          <ul class="lines">@for (l of warningLines(); track $index) { <li><strong>{{ l.name }}</strong>: {{ l.message | l }}</li> }</ul>
+        </div>
+      }
+    </section>
+  }
 
-    @if (result(); as r) {
-      <section class="result" aria-live="polite">
-        <p class="ok-line"><mat-icon>check_circle</mat-icon>{{ t('groups.enroll.resultOk', { enrolled: r.enrolled.length, waitlisted: r.waitlisted.length }) }}</p>
-        @if (errorLines().length) {
-          <h4 class="bad">{{ t('groups.enroll.errors') }}</h4>
-          <ul class="lines bad">@for (l of errorLines(); track $index) { <li><strong>{{ l.name }}</strong>: {{ l.message | l }}</li> }</ul>
-        }
-        @if (warningLines().length) {
-          <h4 class="warn">{{ t('groups.enroll.warnings') }}</h4>
-          <ul class="lines warn">@for (l of warningLines(); track $index) { <li><strong>{{ l.name }}</strong>: {{ l.message | l }}</li> }</ul>
-        }
-      </section>
-    }
-    @if (busy()) { <mat-progress-bar mode="indeterminate" /> }
-  </mat-dialog-content>
-  <mat-dialog-actions align="end">
-    <button mat-button type="button" (click)="close()">{{ result() ? t('common.close') : t('common.cancel') }}</button>
-    <button mat-flat-button type="button" (click)="submit()" [disabled]="!students().length || busy()" [attr.data-testid]="TID.group.enrollSubmit">
-      <mat-icon>how_to_reg</mat-icon>{{ t('groups.enroll.submit', { n: students().length }) }}
+  <footer class="actions">
+    <button tuiButton appearance="secondary" type="button" (click)="close()" [disabled]="busy()">{{ result() ? t('common.close') : t('common.cancel') }}</button>
+    <button tuiButton appearance="accent" type="button" iconStart="@font.how_to_reg" [loading]="busy()" (click)="submit()"
+            [disabled]="!students().length" [attr.data-testid]="TID.group.enrollSubmit">
+      {{ t('groups.enroll.submit', { n: students().length }) }}
     </button>
-  </mat-dialog-actions>
-</ng-container>
+  </footer>
+</div>

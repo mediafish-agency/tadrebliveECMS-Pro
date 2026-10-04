@@ -1,11 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
-import { MatDialog } from '@angular/material/dialog';
-import { MatIconModule } from '@angular/material/icon';
-import { MatTabsModule } from '@angular/material/tabs';
+import { TuiButton, TuiIcon, TuiNotification } from '@taiga-ui/core';
+import { TuiTabs } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { ATTENDANCE_STATUS, TID, studentModel, type AttendanceStatus, type Domain, type FormSection } from '@ecms/shared';
 import { I18N_PIPES } from '../../core/i18n/pipes';
+import { I18nService } from '../../core/i18n/i18n.service';
+import { EcmsDialogs } from '../../core/ui/dialogs';
 import { FieldWidget } from '../../engine/form/field';
 import { FormStore } from '../../engine/form/form-store';
 import { ListView } from '../../engine/list/list-view';
@@ -15,10 +15,18 @@ import { STUDENT_TABS, StudentFormState, type StudentTab } from './student-form.
 
 const GUARDIAN_FIELDS = new Set(['guardianName', 'guardianPhone', 'guardianRelation']);
 
+const TAB_ICONS: Record<StudentTab, string> = {
+  basic: '@font.badge',
+  guardian: '@font.family_restroom',
+  groups: '@font.groups',
+  attendance: '@font.fact_check',
+  billing: '@font.payments',
+};
+
 /** Student form body: البيانات الأساسية · ولي الأمر · المجموعات · الحضور · خطة الدفع والمدفوعات (relation tabs only once saved). */
 @Component({
   selector: 'ecms-student-tabs',
-  imports: [MatButtonModule, MatIconModule, MatTabsModule, TranslocoDirective, FieldWidget, ListView, StudentBilling, ...I18N_PIPES],
+  imports: [TuiButton, TuiIcon, TuiNotification, TuiTabs, TranslocoDirective, FieldWidget, ListView, StudentBilling, ...I18N_PIPES],
   templateUrl: './student-tabs.html',
   styleUrl: './student-tabs.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -26,9 +34,11 @@ const GUARDIAN_FIELDS = new Set(['guardianName', 'guardianPhone', 'guardianRelat
 export class StudentTabs {
   protected state = inject(StudentFormState);
   private store = inject(FormStore);
-  private dialog = inject(MatDialog);
+  private dialogs = inject(EcmsDialogs);
+  private i18n = inject(I18nService);
   protected readonly TID = TID;
   protected readonly attendanceStatuses = ATTENDANCE_STATUS;
+  protected readonly icons = TAB_ICONS;
 
   private readonly sections = computed<FormSection[]>(() => this.store.meta()?.form ?? studentModel.form ?? []);
   /** all sections except the guardian one */
@@ -38,6 +48,8 @@ export class StudentTabs {
   protected readonly saved = computed(() => this.state.studentId() !== null);
   protected readonly tabs = computed<readonly StudentTab[]>(() => (this.saved() ? STUDENT_TABS : STUDENT_TABS.slice(0, 2)));
   protected readonly tabIndex = computed(() => Math.max(0, this.tabs().indexOf(this.state.tab())));
+  /** the tab actually shown (falls back to «البيانات الأساسية» when the stored tab is not available yet) */
+  protected readonly current = computed(() => this.tabs()[this.tabIndex()] ?? 'basic');
 
   protected readonly enrollmentDomain = this.state.enrollmentDomain;
   protected readonly attendanceDomain = computed<Domain | null>(() => this.state.enrollmentDomain());
@@ -55,12 +67,13 @@ export class StudentTabs {
     const id = this.state.studentId();
     if (!id) return;
     const name = this.store.record()?.['nameAr'];
-    openEnrollInGroup(this.dialog, { studentId: id, studentName: typeof name === 'string' ? name : null })
-      .afterClosed()
-      .subscribe((ok) => {
-        if (!ok) return;
-        this.state.refresh();
-        void this.store.reload();
-      });
+    void openEnrollInGroup(this.dialogs, this.i18n.t('students.enroll.title'), {
+      studentId: id,
+      studentName: typeof name === 'string' ? name : null,
+    }).then((ok) => {
+      if (!ok) return;
+      this.state.refresh();
+      void this.store.reload();
+    });
   }
 }

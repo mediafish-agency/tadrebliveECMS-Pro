@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { MatIconModule } from '@angular/material/icon';
+import { TuiIcon } from '@taiga-ui/core';
+import { TuiAvatar, TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { STUDENT_STATUS } from '@ecms/shared';
 import { I18N_PIPES } from '../../core/i18n/pipes';
-import { I18nService } from '../../core/i18n/i18n.service';
 import { FormStore } from '../../engine/form/form-store';
 import { StatusBadge } from '../../shared/ui/status-badge';
 import { StudentFormState } from './student-form.state';
@@ -14,81 +14,104 @@ export function initials(name: string | null | undefined): string {
   return parts.slice(0, 2).map((p) => p.charAt(0)).join(' ') || '؟';
 }
 
-/** Student form header: avatar initials, name, code, status badge and stat buttons (groups · attendance % · dues). */
+/** Student form header: avatar initials, name, code, status badge and stat chips (groups · attendance % · dues). */
 @Component({
   selector: 'ecms-student-header',
-  imports: [MatIconModule, TranslocoDirective, StatusBadge, ...I18N_PIPES],
+  imports: [TuiAvatar, TuiIcon, TuiSkeleton, TranslocoDirective, StatusBadge, ...I18N_PIPES],
   template: `
     <div class="header" *transloco="let t">
       <div class="identity">
-        <span class="avatar" aria-hidden="true">{{ avatar() }}</span>
+        <span tuiAvatar size="l" class="avatar" [class.new]="!state.studentId()" aria-hidden="true">
+          @if (state.studentId()) { {{ avatar() }} } @else { <tui-icon icon="@font.person_add" /> }
+        </span>
         <div class="names">
-          <h2 class="name">{{ name() || (state.studentId() ? '' : t('students.header.newTitle')) }}</h2>
+          <h2 class="name" [tuiSkeleton]="loading()">{{ name() || (state.studentId() ? '—' : t('students.header.newTitle')) }}</h2>
           <div class="sub">
             @if (code()) { <bdi dir="ltr" class="code num">{{ code() }}</bdi> }
-            @if (status()) { <ecms-status-badge [value]="status()" [options]="statusOptions">{{ statusLabel() }}</ecms-status-badge> }
+            @if (status()) { <ecms-status-badge [value]="status()" [options]="statusOptions" /> }
           </div>
         </div>
       </div>
       @if (state.studentId()) {
-        <div class="stats">
-          <button type="button" class="stat" (click)="state.tab.set('groups')">
-            <mat-icon>groups</mat-icon>
-            <span class="v num">{{ groupsCount() | num }}</span>
-            <span class="k">{{ t('students.header.groups') }}</span>
+        <div class="stats stagger">
+          <button type="button" class="stat" [class.on]="state.tab() === 'groups'" (click)="state.tab.set('groups')">
+            <span class="stat-icon" aria-hidden="true"><tui-icon icon="@font.groups" /></span>
+            <span class="stat-body">
+              <span class="v num">{{ groupsCount() | num }}</span>
+              <span class="k">{{ t('students.header.groups') }}</span>
+            </span>
           </button>
-          <button type="button" class="stat" (click)="state.tab.set('attendance')">
-            <mat-icon>fact_check</mat-icon>
-            <span class="v num"><bdi>{{ state.attendanceRate() === null ? '—' : (state.attendanceRate()! | num) + '%' }}</bdi></span>
-            <span class="k">{{ t('students.header.attendance') }}</span>
+          <button type="button" class="stat" [class.on]="state.tab() === 'attendance'" (click)="state.tab.set('attendance')">
+            <span class="stat-icon" aria-hidden="true"><tui-icon icon="@font.fact_check" /></span>
+            <span class="stat-body">
+              <span class="v num" [tuiSkeleton]="state.attendance.isLoading()"><bdi>{{ state.attendanceRate() === null ? '—' : (state.attendanceRate()! | num) + '%' }}</bdi></span>
+              <span class="k">{{ t('students.header.attendance') }}</span>
+            </span>
           </button>
-          <button type="button" class="stat" [class.bad]="due() > 0" (click)="state.tab.set('billing')">
-            <mat-icon>account_balance_wallet</mat-icon>
-            <span class="v num">{{ due() | money }}</span>
-            <span class="k">{{ due() > 0 ? t('students.header.due') : t('students.header.noDue') }}</span>
+          <button type="button" class="stat" [class.signal]="due() > 0" [class.on]="state.tab() === 'billing'" (click)="state.tab.set('billing')">
+            <span class="stat-icon" aria-hidden="true"><tui-icon icon="@font.account_balance_wallet" /></span>
+            <span class="stat-body">
+              <span class="v num" [tuiSkeleton]="state.account.isLoading() && !state.account.hasValue()">{{ due() | money }}</span>
+              <span class="k">{{ due() > 0 ? t('students.header.due') : t('students.header.noDue') }}</span>
+            </span>
           </button>
         </div>
       }
     </div>
   `,
   styles: `
-    .header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-    .identity { display: flex; align-items: center; gap: 12px; min-inline-size: 0; }
-    .avatar {
-      flex: none; display: grid; place-items: center; inline-size: 56px; block-size: 56px; border-radius: 50%;
-      background: var(--ecms-signal-soft); color: var(--ecms-signal-ink); font-size: 1.2rem; font-weight: 700;
+    .header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ecms-space-4); }
+    .identity { display: flex; align-items: center; gap: var(--ecms-space-3); min-inline-size: 0; flex: 1 1 260px; }
+    .avatar { flex: none; background: var(--ecms-ink); color: var(--ecms-on-ink); font-weight: 600; letter-spacing: 0.02em; }
+    .avatar.new { background: var(--ecms-ink-soft); color: var(--ecms-text-2); tui-icon { font-size: 40px; } }
+    .names { min-inline-size: 0; display: flex; flex-direction: column; gap: 4px; }
+    .name { margin: 0; font: var(--tui-typography-heading-h5); font-weight: 600; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+    .sub { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2); color: var(--ecms-text-2); }
+    .code {
+      font: var(--tui-typography-ui-s); font-weight: 500; letter-spacing: 0.04em; padding: 1px 8px; border-radius: 6px;
+      background: var(--ecms-surface-2); color: var(--ecms-text-2);
     }
-    .names { min-inline-size: 0; }
-    .name { margin: 0; font-size: 1.3rem; overflow-wrap: anywhere; }
-    .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--ecms-text-2); }
-    .stats { display: flex; flex-wrap: wrap; gap: 8px; }
+    .stats { display: flex; flex-wrap: wrap; gap: var(--ecms-space-2); }
     .stat {
-      display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; column-gap: 8px; align-items: center;
-      padding: 6px 14px; border-radius: 12px; border: 1px solid var(--ecms-border); background: var(--ecms-surface);
-      color: inherit; font: inherit; cursor: pointer; text-align: start; min-block-size: 48px;
-      mat-icon { grid-row: span 2; color: var(--ecms-signal); }
-      .v { font-weight: 700; font-size: 1.05rem; line-height: 1.2; }
-      .k { font-size: .75rem; color: var(--ecms-text-2); }
-      &:hover { border-color: var(--ecms-signal); }
-      &.bad mat-icon, &.bad .v { color: var(--ecms-bad); }
+      display: flex; align-items: center; gap: var(--ecms-space-2); min-block-size: 52px; min-inline-size: 132px;
+      padding-block: 6px; padding-inline: 8px 14px; border-radius: var(--ecms-radius-m);
+      border: 1px solid var(--ecms-border); background: var(--ecms-surface);
+      color: inherit; font: inherit; cursor: pointer; text-align: start;
+      transition: border-color var(--ecms-dur) var(--ecms-ease), box-shadow var(--ecms-dur) var(--ecms-ease);
+      &:hover { border-color: var(--ecms-border-strong); box-shadow: var(--ecms-elevation-1); }
+      &.on { border-color: var(--ecms-ink); }
+    }
+    .stat-icon {
+      display: grid; place-items: center; inline-size: 36px; block-size: 36px; border-radius: var(--ecms-radius-s); flex: none;
+      background: var(--ecms-ink-soft); color: var(--ecms-text-2);
+      tui-icon { font-size: 30px; }
+    }
+    .stat-body { display: flex; flex-direction: column; min-inline-size: 0; }
+    .v { font-weight: 600; font-size: 17px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+    .k { font: var(--tui-typography-ui-s); color: var(--ecms-text-2); white-space: nowrap; }
+    /* money due: the red signal */
+    .stat.signal .v { color: var(--ecms-signal); }
+    .stat.signal .stat-icon { background: var(--ecms-signal-soft); color: var(--ecms-signal); }
+    @media (max-width: 599.98px) {
+      .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); inline-size: 100%; }
+      .stat { flex-direction: column; align-items: flex-start; min-inline-size: 0; padding: var(--ecms-space-2); gap: 6px; }
+      .stat-icon { inline-size: 28px; block-size: 28px; tui-icon { font-size: 24px; } }
+      .k { white-space: normal; }
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class StudentHeader {
   private store = inject(FormStore);
-  private i18n = inject(I18nService);
   protected state = inject(StudentFormState);
   protected readonly statusOptions = STUDENT_STATUS;
 
   private readonly record = computed(() => this.store.record());
-  protected readonly name = computed(() => String(this.record()?.['nameAr'] ?? ''));
+  protected readonly loading = computed(() => this.store.loading() && !this.record());
+  /** live form value first, so a new student's header follows what is typed */
+  protected readonly name = computed(() => String(this.store.values()['nameAr'] ?? this.record()?.['nameAr'] ?? '').trim());
   protected readonly code = computed(() => String(this.record()?.['code'] ?? ''));
   protected readonly status = computed(() => (this.record()?.['status'] as string | undefined) ?? null);
-  protected readonly statusLabel = computed(() => {
-    const o = STUDENT_STATUS.find((s) => s.value === this.status());
-    return o ? this.i18n.l(o.label) : '';
-  });
   protected readonly avatar = computed(() => initials(this.name()));
   protected readonly groupsCount = computed(() => Number(this.record()?.['groupsCount'] ?? 0));
   protected readonly due = computed(() => this.state.balance()?.dueNow ?? Number(this.record()?.['balanceDue'] ?? 0));

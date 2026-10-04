@@ -1,69 +1,74 @@
 <ng-container *transloco="let t">
-  <mat-tab-group class="tabs" [selectedIndex]="tabIndex()" (selectedIndexChange)="onTab($event)" mat-stretch-tabs="false" animationDuration="150ms">
-    <mat-tab>
-      <ng-template mat-tab-label><span [attr.data-testid]="TID.form.tab('basic')">{{ t('students.tabs.basic') }}</span></ng-template>
-      <div class="pane">
+  <tui-tabs class="tabs" [activeItemIndex]="tabIndex()" (activeItemIndexChange)="onTab($event)">
+    @for (tab of tabs(); track tab) {
+      <button tuiTab type="button" [iconStart]="icons[tab]" [attr.data-testid]="TID.form.tab(tab)">{{ t('students.tabs.' + tab) }}</button>
+    }
+  </tui-tabs>
+
+  <div class="pane" role="tabpanel" [attr.aria-label]="t('students.tabs.' + current())">
+    @switch (current()) {
+      @case ('basic') {
         @for (section of basicSections(); track $index) {
           <fieldset class="section">
-            @if (section.label) { <legend>{{ section.label | l }}</legend> }
+            @if (section.label) { <legend class="signal-underline">{{ section.label | l }}</legend> }
             <div class="grid">
               @for (f of section.fields; track f) { <ecms-field [name]="f" /> }
             </div>
           </fieldset>
         }
-      </div>
-    </mat-tab>
+      }
 
-    <mat-tab>
-      <ng-template mat-tab-label><span [attr.data-testid]="TID.form.tab('guardian')">{{ t('students.tabs.guardian') }}</span></ng-template>
-      <div class="pane">
-        <div class="grid">
-          @for (f of guardianFields(); track f) { <ecms-field [name]="f" /> }
-        </div>
-        <p class="muted hint"><mat-icon>info</mat-icon>{{ t('students.guardianHint') }}</p>
-      </div>
-    </mat-tab>
-
-    @if (saved()) {
-      <mat-tab>
-        <ng-template mat-tab-label><span [attr.data-testid]="TID.form.tab('groups')">{{ t('students.tabs.groups') }}</span></ng-template>
-        <div class="pane">
-          <div class="toolbar">
-            <button mat-flat-button type="button" (click)="addToGroup()" [attr.data-testid]="TID.group.enroll">
-              <mat-icon>group_add</mat-icon>{{ t('students.groups.add') }}
-            </button>
+      @case ('guardian') {
+        <fieldset class="section">
+          <div class="grid">
+            @for (f of guardianFields(); track f) { <ecms-field [name]="f" /> }
           </div>
-          @for (v of [state.version()]; track v) {
-            <ecms-list-view model="enrollment" [embedded]="true" [domain]="enrollmentDomain()"
-              [columns]="['groupId', 'teacherId', 'state', 'startDate']" [defaults]="{ studentId: state.studentId() }" />
+        </fieldset>
+        <div tuiNotification appearance="info" size="s" icon="@font.chat">{{ t('students.guardianHint') }}</div>
+      }
+
+      @case ('groups') {
+        <div class="toolbar">
+          <h3 class="pane-title">{{ t('students.tabs.groups') }}</h3>
+          <button tuiButton appearance="secondary" size="s" type="button" iconStart="@font.group_add" (click)="addToGroup()" [attr.data-testid]="TID.group.enroll">
+            {{ t('students.groups.add') }}
+          </button>
+        </div>
+        @for (v of [state.version()]; track v) {
+          <ecms-list-view model="enrollment" [embedded]="true" [domain]="enrollmentDomain()"
+            [columns]="['groupId', 'teacherId', 'state', 'startDate']" [defaults]="{ studentId: state.studentId() }" />
+        }
+      }
+
+      @case ('attendance') {
+        <div class="att stagger">
+          @for (s of attendanceStatuses; track s.value) {
+            <div class="att-chip" [attr.data-tone]="s.color ?? 'muted'">
+              <span class="dot" aria-hidden="true"></span>
+              <span class="att-label">{{ s.label | l }}</span>
+              <strong class="num">{{ count(s.value) | num }}</strong>
+            </div>
+          }
+          @if (state.attendanceRate() !== null) {
+            <div class="att-chip rate">
+              <tui-icon icon="@font.percent" aria-hidden="true" />
+              <span class="att-label">{{ t('students.attendance.rate') }}</span>
+              <strong class="num"><bdi>{{ state.attendanceRate() | num }}%</bdi></strong>
+            </div>
           }
         </div>
-      </mat-tab>
+        @for (v of [state.version()]; track v) {
+          <ecms-list-view model="attendance" [embedded]="true" [domain]="attendanceDomain()" [columns]="['sessionDate', 'groupId', 'status', 'note']" />
+        }
+      }
 
-      <mat-tab>
-        <ng-template mat-tab-label><span [attr.data-testid]="TID.form.tab('attendance')">{{ t('students.tabs.attendance') }}</span></ng-template>
-        <div class="pane">
-          <div class="chips">
-            @for (s of attendanceStatuses; track s.value) {
-              <span class="chip" [class]="'chip ' + s.value"><span>{{ s.label | l }}</span><strong class="num">{{ count(s.value) | num }}</strong></span>
-            }
-            @if (state.attendanceRate() !== null) {
-              <span class="chip rate"><span>{{ t('students.attendance.rate') }}</span><strong class="num">{{ state.attendanceRate() | num }}%</strong></span>
-            }
-          </div>
-          @for (v of [state.version()]; track v) {
-            <ecms-list-view model="attendance" [embedded]="true" [domain]="attendanceDomain()" [columns]="['sessionDate', 'groupId', 'status', 'note']" />
-          }
-        </div>
-      </mat-tab>
-
-      <mat-tab>
-        <ng-template mat-tab-label><span [attr.data-testid]="TID.form.tab('billing')">{{ t('students.tabs.billing') }}</span></ng-template>
-        <div class="pane">
-          <ecms-student-billing />
-        </div>
-      </mat-tab>
+      @case ('billing') {
+        <ecms-student-billing />
+      }
     }
-  </mat-tab-group>
-  @if (!saved()) { <p class="muted hint"><mat-icon>info</mat-icon>{{ t('students.saveFirst') }}</p> }
+  </div>
+
+  @if (!saved()) {
+    <div tuiNotification appearance="neutral" size="s" icon="@font.info" class="save-first">{{ t('students.saveFirst') }}</div>
+  }
 </ng-container>
