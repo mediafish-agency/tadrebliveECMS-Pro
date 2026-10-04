@@ -149,10 +149,8 @@ export class UsersSection {
   /** user id whose actions menu is open */
   readonly menuFor = signal<number | null>(null);
   readonly me = () => this.auth.user()?.id ?? 0;
-
-  constructor() {
-    void this.load();
-  }
+  /** the first load: «add» waits for it, the new-user dialog lists the roles */
+  private readonly ready = this.load();
 
   async load() {
     this.loading.set(true);
@@ -171,6 +169,7 @@ export class UsersSection {
   }
 
   async create() {
+    await this.ready;
     const creds = await this.dialogs.open<IssuedCredentials, RoleRow[]>(UserCreateDialog, {
       data: this.roles(), label: this.i18n.t('settings.center.users.createTitle'), size: 'm',
     });
