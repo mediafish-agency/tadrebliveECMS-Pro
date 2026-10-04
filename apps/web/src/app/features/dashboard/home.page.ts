@@ -2,9 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { HttpClient } from '@angular/common/http';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { TuiButton, TuiIcon } from '@taiga-ui/core';
+import { TuiAvatar, TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { API, TID, type DashboardData } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
@@ -13,7 +12,7 @@ import { I18N_PIPES, MoneyPipe, NumPipe } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { KpiCard } from '../../shared/ui/kpi-card';
-import { injectCairoClock, sessionPhase } from '../attendance/session-phase';
+import { PHASE_ICON, injectCairoClock, sessionPhase } from '../attendance/session-phase';
 import { PaymentDialogs } from '../payments/payment-dialogs';
 import { CollectionsChart } from './collections-chart';
 
@@ -39,9 +38,10 @@ interface Kpi {
 @Component({
   selector: 'ecms-home',
   imports: [
-    RouterLink, MatButtonModule, MatIconModule, MatProgressBarModule, TranslocoDirective, KpiCard, EmptyState, CollectionsChart, ...I18N_PIPES,
+    RouterLink, TuiAvatar, TuiButton, TuiIcon, TuiSkeleton, TranslocoDirective, KpiCard, EmptyState, CollectionsChart, ...I18N_PIPES,
   ],
   providers: [provideTranslocoScope('dashboard', 'attendance'), MoneyPipe, NumPipe],
+  host: { class: 'ecms-canvas' },
   templateUrl: './home.page.html',
   styleUrl: './home.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -55,6 +55,7 @@ export class HomePage {
   private money = inject(MoneyPipe);
   private num = inject(NumPipe);
   protected readonly TID = TID;
+  protected readonly phaseIcon = PHASE_ICON;
   protected readonly clock = injectCairoClock();
 
   readonly dashboard = rxResource({ stream: () => this.http.get<DashboardData>(API.dashboard) });
@@ -79,29 +80,42 @@ export class HomePage {
     const live = d.todaySessions.filter((s) => sessionPhase(s, this.clock()) === 'live').length;
     const rate = toPercent(d.attendanceRate7d);
     const n = (v: number) => this.num.transform(v);
+    // Signal discipline: neutral tiles are charcoal ('primary'); status colours only where they signal something
+    // (attendance below 75 %), and red only on the money-overdue tile.
     return [
       {
         key: 'activeStudents', label: 'activeStudents', value: n(d.activeStudents), icon: 'school', tone: 'primary', link: '/m/student',
         hint: d.newStudentsThisMonth ? { key: 'newThisMonth', params: { n: n(d.newStudentsThisMonth) } } : null,
       },
       {
-        key: 'todaySessions', label: 'todaySessions', value: n(d.todaySessions.length), icon: 'event', tone: 'info', link: '/attendance',
+        key: 'todaySessions', label: 'todaySessions', value: n(d.todaySessions.length), icon: 'event', tone: 'primary', link: '/attendance',
         hint: live ? { key: 'liveNow', params: { n: n(live) } } : null,
       },
       {
         key: 'attendanceRate', label: 'attendanceRate', value: rate === null ? '—' : `${n(rate)}%`, icon: 'fact_check',
-        tone: rate !== null && rate < 75 ? 'warn' : 'ok', hint: { key: 'last7Days', params: {} }, link: null,
+        tone: rate !== null && rate < 75 ? 'warn' : 'primary', hint: { key: 'last7Days', params: {} }, link: null,
       },
       {
-        key: 'collectedMonth', label: 'collectedMonth', value: this.money.transform(d.collectedThisMonth), icon: 'payments', tone: 'ok',
+        key: 'collectedMonth', label: 'collectedMonth', value: this.money.transform(d.collectedThisMonth), icon: 'payments', tone: 'primary',
         hint: { key: 'collectedToday', params: { amount: this.money.transform(d.collectedToday) } }, link: '/m/payment',
       },
       {
-        key: 'overdue', label: 'overdue', value: this.money.transform(d.overdueAmount), icon: 'warning', tone: d.overdueAmount > 0 ? 'bad' : 'ok',
+        key: 'overdue', label: 'overdue', value: this.money.transform(d.overdueAmount), icon: 'pending_actions', tone: 'bad',
         hint: d.overdueStudents ? { key: 'overdueStudents', params: { n: n(d.overdueStudents) } } : null, link: '/m/installment',
       },
     ];
   });
+
+  /** placeholders for the KPI row while the dashboard loads */
+  protected readonly kpiSkeleton = ['activeStudents', 'todaySessions', 'attendanceRate', 'collectedMonth', 'overdue'];
+
+  /** total of the charted months (chart card header) */
+  readonly chartTotal = computed(() => (this.data()?.collectionsByMonth ?? []).reduce((s, m) => s + m.amount, 0));
+
+  /** «أحمد محمد» → «أم» (avatar initials) */
+  protected initials(name: string): string {
+    return name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w.charAt(0)).join('');
+  }
 
   readonly sessions = computed(() =>
     (this.data()?.todaySessions ?? []).map((s) => ({ ...s, phase: sessionPhase(s, this.clock()) })).sort((a, b) => a.startTime.localeCompare(b.startTime)),

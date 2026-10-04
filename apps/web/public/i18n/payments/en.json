@@ -31,7 +31,25 @@
     "print": "Print receipt",
     "another": "Collect from another student",
     "invalidAmount": "Enter an amount greater than zero",
-    "noPerm": "You are not allowed to collect payments"
+    "noPerm": "You are not allowed to collect payments",
+    "account": "Student account",
+    "pickStudent": "Pick a student to see their account and where the amount goes",
+    "mismatchTitle": "This payment was already recorded with different details",
+    "mismatchBody": "A receipt was issued for this same operation before its response reached this screen. Check the student account first: restoring the original details shows the recorded receipt; if this really is another payment, record it as a new one.",
+    "mismatchReceipt": "Recorded receipt",
+    "mismatchFields": "What differs",
+    "openAccount": "Open student account",
+    "recordNew": "It's another payment — record it",
+    "fields": {
+      "studentId": "Student",
+      "amount": "Amount",
+      "method": "Method",
+      "paymentDate": "Payment date",
+      "reference": "Reference",
+      "enrollmentId": "Group",
+      "allocations": "Allocation",
+      "other": "Other details"
+    }
   },
   "receipt": {
     "title": "Payment receipt",
@@ -49,7 +67,8 @@
     "cashier": "Received by",
     "signature": "Signature",
     "void": "VOID",
-    "notFound": "This receipt does not exist or you cannot view it"
+    "notFound": "This receipt does not exist or you cannot view it",
+    "paper": "Paper"
   },
   "plan": {
     "assign": "Assign plan",

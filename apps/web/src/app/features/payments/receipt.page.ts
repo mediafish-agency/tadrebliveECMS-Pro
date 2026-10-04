@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, DOCUMENT, DestroyRef, booleanAttribute, computed, effect, inject, input, signal } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { TuiButton } from '@taiga-ui/core';
+import { TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { PAYMENT_METHODS, TID, type ReceiptData } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18N_PIPES } from '../../core/i18n/pipes';
+import { AppDatePipe, I18N_PIPES } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { EmptyState } from '../../shared/ui/empty-state';
 import { amountToArabicWords } from './amount-words';
 import { BillingApi } from './billing-api';
 
@@ -18,8 +18,8 @@ const PAGE_STYLE_ID = 'ecms-receipt-page-size';
  */
 @Component({
   selector: 'ecms-receipt',
-  imports: [MatButtonModule, MatIconModule, MatProgressSpinnerModule, TranslocoDirective, ...I18N_PIPES],
-  providers: [provideTranslocoScope('payments')],
+  imports: [TuiButton, TuiSkeleton, TranslocoDirective, EmptyState, ...I18N_PIPES],
+  providers: [provideTranslocoScope('payments'), AppDatePipe],
   templateUrl: './receipt.page.html',
   styleUrl: './receipt.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -28,6 +28,7 @@ export class ReceiptPage {
   private billing = inject(BillingApi);
   private toast = inject(Toast);
   private doc = inject(DOCUMENT);
+  private datePipe = inject(AppDatePipe);
   protected i18n = inject(I18nService);
   protected readonly TID = TID;
 
@@ -55,6 +56,12 @@ export class ReceiptPage {
     if (!c) return '';
     return this.i18n.lang() === 'en' && c.nameEn ? c.nameEn : c.nameAr;
   });
+
+  /** group / period of a line, minus what its description already says (the server often includes both) */
+  protected lineExtras(line: ReceiptData['lines'][number]): string {
+    const month = line.periodMonth ? this.datePipe.transform(line.periodMonth.length === 7 ? `${line.periodMonth}-01` : line.periodMonth, 'month') : '';
+    return [line.groupName ?? '', month].filter((x) => x && !line.description.includes(x)).join(' · ');
+  }
 
   constructor() {
     effect((onCleanup) => {

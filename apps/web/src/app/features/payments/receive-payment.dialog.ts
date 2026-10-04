@@ -1,30 +1,26 @@
-import { ESCAPE, hasModifierKey } from '@angular/cdk/keycodes';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatButtonToggleModule } from '@angular/material/button-toggle';
-import { MatDatepickerModule } from '@angular/material/datepicker';
-import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { TuiButton, TuiCalendar, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
+import { TuiButtonLoading, TuiInputDate, TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
-import { catchError, filter, merge, of, switchMap } from 'rxjs';
+import { catchError, of, switchMap } from 'rxjs';
 import {
-  PAYMENT_METHODS, TID, installmentModel, parseMoney, round2,
+  PAYMENT_METHODS, TID, cairoToday, installmentModel, parseMoney, round2,
   type CollectPaymentRequest, type CollectPaymentResponse, type InstallmentRow, type SelectionOption, type StudentAccount,
 } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18N_PIPES } from '../../core/i18n/pipes';
+import { I18N_PIPES, MoneyPipe } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { dialogContext } from '../../core/ui/dialogs';
+import { isoToDay } from '../../core/ui/taiga.providers';
 import { RecordPicker, type PickedRecord } from '../students/record-picker';
 import { BillingApi, newIdempotencyKey } from './billing-api';
 import { CollectSubmission } from './collect-submission';
-import { cairoTodayDate, toIsoDate } from './dates';
+import { routeDismissThrough } from './dialog-guard';
 import { previewFifo } from './fifo';
+import { paymentMismatch, type PaymentMismatch } from './payment-mismatch';
 
 export interface ReceivePaymentData {
   studentId?: number | null;
@@ -33,44 +29,34 @@ export interface ReceivePaymentData {
   amount?: number | null;
 }
 
-/**
- * Opens the receive-payment dialog; resolves to the last payment recorded in it (also after «collect from another
- * student»), or undefined when it was closed without paying. Esc / backdrop are handled by the dialog itself so it
- * cannot be dismissed while a payment is being sent.
- */
-export function openReceivePayment(dialog: MatDialog, data: ReceivePaymentData = {}) {
-  return dialog.open<ReceivePaymentDialog, ReceivePaymentData, CollectPaymentResponse | undefined>(ReceivePaymentDialog, {
-    data,
-    width: '760px',
-    maxWidth: '96vw',
-    disableClose: true,
-    autoFocus: data.studentId ? 'input[inputmode=decimal]' : 'first-tabbable',
-  });
-}
-
 const KIND_OPTIONS = installmentModel.fields['kind']?.options ?? [];
+/** request fields that have a label under payments.collect.fields.* */
+const MISMATCH_FIELDS = ['studentId', 'amount', 'method', 'paymentDate', 'reference', 'enrollmentId', 'allocations'];
 
 /**
  * تحصيل دفعة: student, big amount, method, reference, date, notes; live FIFO allocation preview over the
  * student's open installments and «الباقي بعد الدفع». POST /api/payments with an Idempotency-Key.
+ * Opened through PaymentDialogs. Esc / backdrop / × go through close(): refused while the payment is being sent,
+ * and the dialog always resolves with the last payment it recorded.
  */
 @Component({
   selector: 'ecms-receive-payment-dialog',
   imports: [
-    ReactiveFormsModule, MatDialogModule, MatButtonModule, MatButtonToggleModule, MatDatepickerModule, MatFormFieldModule,
-    MatIconModule, MatInputModule, MatProgressBarModule, TranslocoDirective, RecordPicker, ...I18N_PIPES,
+    ReactiveFormsModule, TuiButton, TuiButtonLoading, TuiCalendar, TuiError, TuiIcon, TuiInput, TuiInputDate, TuiLabel, TuiSkeleton,
+    TuiTextfield, TranslocoDirective, RecordPicker, ...I18N_PIPES,
   ],
-  providers: [provideTranslocoScope('payments')],
+  providers: [provideTranslocoScope('payments'), MoneyPipe],
   templateUrl: './receive-payment.dialog.html',
   styleUrl: './receive-payment.dialog.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ReceivePaymentDialog {
-  private data = inject<ReceivePaymentData | null>(MAT_DIALOG_DATA, { optional: true }) ?? {};
-  private ref = inject(MatDialogRef<ReceivePaymentDialog, CollectPaymentResponse | undefined>);
+  private readonly ctx = dialogContext<ReceivePaymentData | null | undefined, CollectPaymentResponse | undefined>();
+  private readonly data: ReceivePaymentData = this.ctx.data ?? {};
   private billing = inject(BillingApi);
   private toast = inject(Toast);
   private auth = inject(AuthService);
+  private money = inject(MoneyPipe);
   protected i18n = inject(I18nService);
   protected readonly TID = TID;
 
@@ -82,12 +68,18 @@ export class ReceivePaymentDialog {
   private readonly submission = new CollectSubmission<CollectPaymentResponse>(newIdempotencyKey);
   readonly pending = this.submission.pending;
   readonly result = this.submission.result;
+  /** amount of the payment on the success screen */
+  readonly paidAmount = signal(0);
+  /** the server already recorded a different payment with this idempotency key */
+  readonly mismatch = signal<PaymentMismatch | null>(null);
 
+  protected readonly today = isoToDay(cairoToday());
   readonly form = new FormGroup({
-    amount: new FormControl(this.data.amount ? String(this.data.amount) : '', { nonNullable: true, validators: [Validators.required] }),
+    amount: new FormControl(this.data.amount ? String(round2(this.data.amount)) : '', { nonNullable: true, validators: [Validators.required] }),
     method: new FormControl('cash', { nonNullable: true }),
     reference: new FormControl('', { nonNullable: true }),
-    paymentDate: new FormControl<Date>(cairoTodayDate(), { nonNullable: true }),
+    /** 'YYYY-MM-DD' (tuiInputDate value transformer) */
+    paymentDate: new FormControl<string | null>(cairoToday()),
     notes: new FormControl('', { nonNullable: true }),
   });
 
@@ -97,6 +89,7 @@ export class ReceivePaymentDialog {
   readonly amountValid = computed(() => this.amount() > 0);
   readonly canCollect = computed(() => this.auth.can('payment:collect'));
   readonly needsReference = computed(() => this.method() !== 'cash');
+  readonly canSubmit = computed(() => !!this.student() && this.amountValid() && this.canCollect() && !this.pending());
 
   private readonly enabledMethods = toSignal(this.billing.centerSettings(), { initialValue: null });
   readonly methods = computed<SelectionOption[]>(() => {
@@ -112,18 +105,7 @@ export class ReceivePaymentDialog {
 
   constructor() {
     const destroyRef = inject(DestroyRef);
-
-    // Esc / backdrop go through close(): ignored while a payment is in flight, and they return the payment result
-    this.ref.disableClose = true;
-    merge(
-      this.ref.backdropClick(),
-      this.ref.keydownEvents().pipe(filter((e) => e.keyCode === ESCAPE && !hasModifierKey(e))),
-    )
-      .pipe(takeUntilDestroyed(destroyRef))
-      .subscribe((e) => {
-        e.preventDefault();
-        this.close();
-      });
+    routeDismissThrough(this.ctx, () => this.close());
     // closed some other way (navigation) while sending: the request still completes; say so instead of staying silent
     destroyRef.onDestroy(() => this.submission.detach());
 
@@ -142,6 +124,9 @@ export class ReceivePaymentDialog {
         this.loadingAccount.set(false);
       });
 
+    // nothing can be edited while the payment is being sent
+    effect(() => (this.pending() ? this.form.disable({ emitEvent: false }) : this.form.enable({ emitEvent: false })));
+
     // keep the chosen method valid when the center restricts methods
     effect(() => {
       const values = this.methods().map((m) => m.value);
@@ -149,10 +134,15 @@ export class ReceivePaymentDialog {
     });
   }
 
+  protected studentName(r: PickedRecord): string {
+    const name = r['nameAr'] ?? r['name'] ?? r['display'];
+    return typeof name === 'string' && name ? name : `#${r.id}`;
+  }
+
   protected studentSubtitle = (r: PickedRecord): string | null => {
     const parts = [r['code'], r['phone']].filter((x): x is string => typeof x === 'string' && !!x);
     const due = Number(r['balanceDue'] ?? 0);
-    if (due > 0) parts.push(`${this.i18n.lang() === 'ar' ? 'عليه' : 'Due'} ${due}`);
+    if (due > 0) parts.push(`${this.i18n.lang() === 'ar' ? 'عليه' : 'Due'} ${this.money.transform(due)}`);
     return parts.join(' · ') || null;
   };
 
@@ -163,26 +153,46 @@ export class ReceivePaymentDialog {
     return parts.join(' · ');
   }
 
+  protected fieldKey(field: string): string {
+    return `payments.collect.fields.${MISMATCH_FIELDS.includes(field) ? field : 'other'}`;
+  }
+
   protected fill(amount: number | null | undefined) {
     if (amount && amount > 0) this.form.controls.amount.setValue(String(round2(amount)));
   }
 
   submit() {
     const s = this.student();
-    if (!s || !this.amountValid() || this.pending() || !this.canCollect()) return;
+    this.form.controls.amount.markAsTouched();
+    if (!s || !this.canSubmit()) return;
+    // after a mismatch, sending the original details again (same key) returns the receipt already recorded
+    this.mismatch.set(null);
     const v = this.form.getRawValue();
     const body: CollectPaymentRequest = {
       studentId: s.id,
       amount: this.amount(),
       method: v.method,
       reference: this.needsReference() ? v.reference.trim() || null : null,
-      paymentDate: toIsoDate(v.paymentDate) ?? undefined,
+      paymentDate: v.paymentDate ?? undefined,
       notes: v.notes.trim() || null,
     };
+    this.paidAmount.set(body.amount);
     this.submission.submit((key) => this.billing.collect(body, key), {
-      error: (e) => this.toast.error(e),
+      error: (e) => {
+        const m = paymentMismatch(e);
+        if (m) this.mismatch.set(m);
+        else this.toast.error(e);
+      },
       late: (r) => this.toast.success(`${this.i18n.t('payments.collect.success')} · ${this.i18n.t('payments.collect.receiptNo')} ${r.receiptNo}`),
     });
+  }
+
+  /**
+   * After a 409 idempotency_mismatch the cashier checked the account and confirms this is really another payment:
+   * a new idempotency key, so the next «تحصيل» records it as a new payment.
+   */
+  recordAsNew() {
+    if (this.submission.next()) this.mismatch.set(null);
   }
 
   printReceipt() {
@@ -193,13 +203,14 @@ export class ReceivePaymentDialog {
   /** Reset for the next student; a new collection gets a new idempotency key. */
   another() {
     if (!this.submission.next()) return;
+    this.mismatch.set(null);
     this.student.set(null);
-    this.form.reset({ amount: '', method: this.methods()[0]?.value ?? 'cash', reference: '', paymentDate: cairoTodayDate(), notes: '' });
+    this.form.reset({ amount: '', method: this.methods()[0]?.value ?? 'cash', reference: '', paymentDate: cairoToday(), notes: '' });
   }
 
-  /** Cancel / Close / Esc / backdrop. Refused while a payment is being sent; returns the last recorded payment. */
+  /** Cancel / Close / × / Esc / backdrop. Refused while a payment is being sent; returns the last recorded payment. */
   close() {
     if (!this.submission.canClose()) return;
-    this.ref.close(this.submission.closeValue());
+    this.ctx.close(this.submission.closeValue());
   }
 }

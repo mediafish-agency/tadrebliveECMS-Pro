@@ -3,11 +3,8 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { MatTooltipModule } from '@angular/material/tooltip';
+import { TuiButton, TuiHint, TuiIcon, TuiLoader } from '@taiga-ui/core';
+import { TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { ATTENDANCE_STATUS, TID, whatsappNumber, type AttendanceSheetRow, type AttendanceStatus } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
@@ -32,13 +29,12 @@ interface ScanFeedback { kind: 'ok' | 'warn' | 'bad'; text: string }
 @Component({
   selector: 'ecms-attendance-sheet',
   imports: [
-    RouterLink, MatButtonModule, MatIconModule, MatProgressBarModule, MatProgressSpinnerModule, MatTooltipModule,
-    TranslocoDirective, EmptyState, ...I18N_PIPES,
+    RouterLink, TuiButton, TuiHint, TuiIcon, TuiLoader, TuiSkeleton, TranslocoDirective, EmptyState, ...I18N_PIPES,
   ],
   providers: [provideTranslocoScope('attendance'), AttendanceSheetStore],
   templateUrl: './attendance-sheet.page.html',
   styleUrl: './attendance-sheet.page.scss',
-  host: { '(window:beforeunload)': 'onBeforeUnload($event)' },
+  host: { class: 'ecms-canvas', '(window:beforeunload)': 'onBeforeUnload($event)' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AttendanceSheetPage {
@@ -57,8 +53,16 @@ export class AttendanceSheetPage {
   private readonly scanInput = viewChild<ElementRef<HTMLInputElement>>('scan');
   readonly feedback = signal<ScanFeedback | null>(null);
   readonly flashId = signal<number | null>(null);
-  readonly canMark = computed(() => this.auth.can('attendance:mark'));
+  /** may record attendance at all (permission) */
+  readonly mayMark = computed(() => this.auth.can('attendance:mark'));
+  /** marking is open: permission, and the session is not cancelled (the server refuses marks on a cancelled session) */
+  readonly canMark = computed(() => this.mayMark() && !this.store.locked());
   readonly session = computed(() => this.store.sheet()?.session ?? null);
+  /** share of the roster already marked (header progress) */
+  readonly markedPct = computed(() => {
+    const n = this.store.rows().length;
+    return n ? Math.round(((n - this.store.counts().unmarked) / n) * 100) : 0;
+  });
   private readonly center = toSignal(this.billing.centerSettings(), { initialValue: null });
   private feedbackTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -74,6 +78,12 @@ export class AttendanceSheetPage {
     });
   }
 
+  /** «أحمد محمد» → «أم» (avatar initials) */
+  protected initials(name: string): string {
+    const words = name.trim().split(/\s+/).filter(Boolean);
+    return words.slice(0, 2).map((w) => w.charAt(0)).join('');
+  }
+
   protected label(status: AttendanceStatus): string {
     const o = ATTENDANCE_STATUS.find((s) => s.value === status);
     return o ? this.i18n.l(o.label) : status;
@@ -83,7 +93,8 @@ export class AttendanceSheetPage {
     const code = input.value;
     input.value = '';
     if (!code.trim()) return;
-    if (!this.canMark()) return this.say('bad', this.i18n.t('attendance.sheet.noPerm'));
+    if (!this.mayMark()) return this.say('bad', this.i18n.t('attendance.sheet.noPerm'));
+    if (this.store.locked()) return this.say('bad', this.i18n.t('attendance.sheet.cancelled'));
     const r = this.store.scan(code);
     if (!r) return this.say('bad', this.i18n.t('attendance.sheet.scanNotFound', { code: code.trim() }));
     const params = { name: r.row.name, status: this.label(r.status) };
@@ -113,10 +124,12 @@ export class AttendanceSheetPage {
   }
 
   protected allPresent(e: MouseEvent) {
+    if (!this.canMark()) return;
     this.store.markAllPresent();
     if (e.detail > 0) this.focusScan();
   }
   protected restAbsent(e: MouseEvent) {
+    if (!this.canMark()) return;
     this.store.markRestAbsent();
     if (e.detail > 0) this.focusScan();
   }

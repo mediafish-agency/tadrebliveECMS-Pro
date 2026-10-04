@@ -1,26 +1,33 @@
 import { Injectable, inject } from '@angular/core';
-import { MatDialog } from '@angular/material/dialog';
-import { firstValueFrom } from 'rxjs';
 import type { CollectPaymentResponse } from '@ecms/shared';
-import { openAssignPlan, type AssignPlanData } from './assign-plan.dialog';
-import { openReceivePayment, type ReceivePaymentData } from './receive-payment.dialog';
+import { EcmsDialogs } from '../../core/ui/dialogs';
+import { AssignPlanDialog, type AssignPlanData } from './assign-plan.dialog';
+import { ReceivePaymentDialog, type ReceivePaymentData } from './receive-payment.dialog';
 
 /**
  * STABLE API for the payment dialogs (used by students/* and dashboard). Callers never depend on the dialog
- * implementation (Material today, Taiga after the migration — only this file's internals change).
+ * implementation (Taiga UI dialogs through EcmsDialogs; only this file's internals change).
+ *
+ * Both dialogs draw their own title (their translation scope may not be loaded yet when they open) and close
+ * button: Esc, the backdrop and × go through the component, which refuses to close while a request is in flight.
  */
 @Injectable({ providedIn: 'root' })
 export class PaymentDialogs {
-  private readonly dialog = inject(MatDialog);
+  private readonly dialogs = inject(EcmsDialogs);
 
   /** Receive-payment dialog; resolves to the last payment recorded in it, or null when closed without paying. */
   async receivePayment(data: ReceivePaymentData = {}): Promise<CollectPaymentResponse | null> {
-    return (await firstValueFrom(openReceivePayment(this.dialog, data).afterClosed())) ?? null;
+    const r = await this.dialogs.open<CollectPaymentResponse | undefined, ReceivePaymentData>(ReceivePaymentDialog, {
+      data,
+      size: 'l',
+      closable: false,
+    });
+    return r ?? null;
   }
 
   /** Assign-plan dialog; resolves true when a plan was assigned. */
   async assignPlan(data: AssignPlanData): Promise<boolean> {
-    return (await firstValueFrom(openAssignPlan(this.dialog, data).afterClosed())) === true;
+    return (await this.dialogs.open<boolean, AssignPlanData>(AssignPlanDialog, { data, size: 'l', closable: false })) === true;
   }
 }
 
