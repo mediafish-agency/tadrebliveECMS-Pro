@@ -9,10 +9,13 @@ import { nextSequence } from '../../db/sequences.js';
 import { apiError } from '../../core/http/errors.js';
 import { maybeUser } from '../../core/tenancy/tenant-context.js';
 import { registerHooks, type Values } from '../../registry/hooks.js';
-import { addOpeningBalance, closeEnrollmentPlans } from '../billing/plans.js';
+import { minDate } from '../billing/dates.js';
+import { addOpeningBalance, closeBillingAfter } from '../billing/plans.js';
 import { one } from '../billing/sql.js';
-import { MSG, assertGroupOpen, defaultStartDate, enrollStudents, ensureEnrollmentPlan, lockGroup } from './enrollment.js';
+import { attendanceHooks } from '../attendance/attendance.hooks.js';
+import { MSG, assertGroupOpen, defaultStartDate, enrollStudents, ensureEnrollmentPlan, lockGroup, syncEnrollmentBilling } from './enrollment.js';
 import { SCHEDULE_MESSAGES, validateSchedule } from './schedule.js';
+import { reassignFutureSessions, sessionHooks } from './session-hooks.js';
 import { generateSessions, loadGroupSchedule, pruneFutureSessions } from './sessions.js';
 
 const empty = (v: unknown) => v === undefined || v === null || v === '';
@@ -83,9 +86,15 @@ async function groupBeforeCreate(values: Values, tx: TenantConn): Promise<Values
   return v;
 }
 
-function groupBeforeUpdate(_id: number, values: Values): Values {
+async function groupBeforeUpdate(id: number, values: Values, tx: TenantConn): Promise<Values> {
   const v = checkSchedule(values);
   checkDates(v);
+  const teacherId = idOf(v['teacherId']);
+  if (teacherId) {
+    const cur = await one<{ teacherId: number | null }>(tx, sql`select teacher_id as "teacherId" from groups where id = ${id} for update`);
+    // upcoming sessions follow the group's teacher (the stored value is the one being replaced)
+    if (cur && cur.teacherId !== teacherId) await reassignFutureSessions(tx, id, cur.teacherId, teacherId);
+  }
   return v;
 }
 
@@ -104,6 +113,11 @@ async function groupAfterUpdate(row: { id: number }, changed: Values, tx: Tenant
   const live = g.state === 'active' && g.active;
   if (reshaped || !live) await pruneFutureSessions(tx, row.id, today);
   if (live && g.schedule.length) await generateSessions(tx, row.id);
+  // Closed, or ending earlier: no month is billed after the group's last day (paid parts become credit).
+  // A later end date cancels nothing: no monthly charge exists after the old end.
+  const lastDay = 'state' in changed && g.state === 'closed' ? minDate([g.endDate ?? today, today])
+    : 'endDate' in changed ? g.endDate : null;
+  if (lastDay) await closeBillingAfter(tx, { groupId: row.id, after: lastDay });
 }
 
 /* ------------------------------------------------------------------ enrollment */
@@ -132,9 +146,8 @@ async function enrollmentBeforeUpdate(id: number, values: Values, tx: TenantConn
 }
 
 async function enrollmentAfterUpdate(row: { id: number }, changed: Values, tx: TenantConn): Promise<void> {
-  const state = changed['state'];
-  if (state === 'active') await ensureEnrollmentPlan(tx, row.id, uid());
-  else if (state === 'withdrawn' || state === 'completed') await closeEnrollmentPlans(tx, row.id, cairoToday());
+  // active → plan created from the activation day; any other state → plan closed, prepaid charges to credit
+  await syncEnrollmentBilling(tx, row.id, changed, uid());
 }
 
 let registered = false;
@@ -157,4 +170,6 @@ export function registerDomainHooks(): void {
     beforeUpdate: enrollmentBeforeUpdate,
     afterUpdate: enrollmentAfterUpdate,
   });
+  registerHooks('session', sessionHooks);
+  registerHooks('attendance', attendanceHooks);
 }

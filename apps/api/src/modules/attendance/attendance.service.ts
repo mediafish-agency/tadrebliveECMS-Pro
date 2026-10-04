@@ -7,11 +7,10 @@ import { sql } from 'drizzle-orm';
 import type { AttendanceMark, AttendanceSheet, AttendanceSheetRow, Lang, SaveAttendanceResponse, SessionCard } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
 import { apiError } from '../../core/http/errors.js';
-import { sessionCharge, type DiscountType } from '../billing/billing.logic.js';
-import { applyCredit, cancelCharges } from '../billing/ledger.js';
 import { loadCenter, one, pgArray, rows, toIso } from '../billing/sql.js';
 import { ensureSessionsForDate } from '../groups/sessions.js';
 import { sessionCards, teacherFilter, toCard } from './session-cards.js';
+import { sessionCancelled, settleSessionCharges } from './settlement.js';
 
 const notFound = () => apiError(404, 'session_not_found', { ar: 'الحصة دي مش موجودة', en: 'Session not found' });
 
@@ -61,16 +60,6 @@ interface LockedSession {
   teacherId: number | null;
 }
 
-interface PerSessionPlan {
-  id: number;
-  studentId: number;
-  enrollmentId: number | null;
-  amount: number;
-  discountType: DiscountType;
-  discountValue: number;
-  chargeableStatuses: string[];
-}
-
 /** Last mark per student wins (a double tap in the UI must not fail the batch). */
 function dedupe(marks: readonly AttendanceMark[]): AttendanceMark[] {
   const m = new Map<number, AttendanceMark>();
@@ -86,9 +75,7 @@ export async function saveAttendance(
     from class_sessions s join groups g on g.id = s.group_id where s.id = ${sessionId} for update of s`);
   if (!s) throw notFound();
   if (teacherId !== null && s.groupTeacherId !== teacherId && s.teacherId !== teacherId) throw notFound();
-  if (s.state === 'cancelled') {
-    throw apiError(409, 'session_cancelled', { ar: 'الحصة دي اتلغت، مينفعش نسجل فيها حضور', en: 'This session was cancelled' });
-  }
+  if (s.state === 'cancelled') throw sessionCancelled();
 
   const marks = dedupe(input);
   if (!marks.length) return { saved: 0, charged: 0 };
@@ -114,65 +101,4 @@ export async function saveAttendance(
   await tx.execute(sql`update class_sessions set state = 'done', attendance_taken_at = now() where id = ${sessionId}`);
   const charged = await settleSessionCharges(tx, s, saved);
   return { saved: saved.length, charged };
-}
-
-/**
- * Per-session plans: a chargeable status creates (or reopens) the session charge; any other status
- * cancels it and returns its allocations to credit. Then credit is applied for the touched students.
- */
-async function settleSessionCharges(tx: TenantConn, s: LockedSession, marks: readonly { studentId: number; status: string }[]): Promise<number> {
-  if (!marks.length) return 0;
-  const plans = await rows<PerSessionPlan>(tx, sql`
-    select sp.id, sp.student_id as "studentId", sp.enrollment_id as "enrollmentId", sp.amount::float8 as amount,
-      sp.discount_type as "discountType", sp.discount_value::float8 as "discountValue", sp.chargeable_statuses as "chargeableStatuses"
-    from student_plans sp join enrollments e on e.id = sp.enrollment_id
-    where e.group_id = ${s.groupId} and sp.state = 'active' and sp.type = 'per_session' and sp.start_date <= ${s.date}::date
-      and (sp.end_date is null or sp.end_date >= ${s.date}::date)
-      and sp.student_id = any(${pgArray(marks.map((m) => m.studentId))}::int[])`);
-  if (!plans.length) return 0;
-
-  const planOf = new Map(plans.map((p) => [p.studentId, p]));
-  const charge: PerSessionPlan[] = [];
-  const release: PerSessionPlan[] = [];
-  for (const m of marks) {
-    const p = planOf.get(m.studentId);
-    if (p) (p.chargeableStatuses.includes(m.status) ? charge : release).push(p);
-  }
-
-  let created: { id: number; studentId: number }[] = [];
-  if (charge.length) {
-    const amounts = charge.map((p) => sessionCharge(p.amount, { type: p.discountType, value: p.discountValue }));
-    created = await rows(tx, sql`
-      insert into installments (student_plan_id, student_id, enrollment_id, group_id, kind, seq_no, session_id, due_date, amount, discount_amount)
-      select v.plan_id, v.student_id, v.enrollment_id, ${s.groupId}, 'session', 1, ${s.id}, ${s.date}::date, v.amount, v.discount
-      from unnest(${pgArray(charge.map((p) => p.id))}::int[], ${pgArray(charge.map((p) => p.studentId))}::int[],
-                  ${pgArray(charge.map((p) => p.enrollmentId))}::int[], ${pgArray(amounts.map((a) => a.amount))}::numeric[],
-                  ${pgArray(amounts.map((a) => a.discountAmount))}::numeric[]) as v(plan_id, student_id, enrollment_id, amount, discount)
-      on conflict (student_plan_id, session_id) where session_id is not null do update set
-        state = 'open', paid_amount = 0, amount = excluded.amount, discount_amount = excluded.discount_amount, note = null
-      where installments.state = 'cancelled'
-      returning id, student_id as "studentId"`);
-    if (created.length) {
-      await tx.execute(sql`
-        update attendance a set charge_id = v.id
-        from unnest(${pgArray(created.map((c) => c.id))}::int[], ${pgArray(created.map((c) => c.studentId))}::int[]) as v(id, student_id)
-        where a.session_id = ${s.id} and a.student_id = v.student_id`);
-    }
-  }
-
-  let released: number[] = [];
-  if (release.length) {
-    const open = await rows<{ id: number }>(tx, sql`
-      select id from installments
-      where session_id = ${s.id} and student_plan_id = any(${pgArray(release.map((p) => p.id))}::int[]) and state in ('open', 'paid')`);
-    if (open.length) {
-      released = await cancelCharges(tx, open.map((o) => o.id), 'attendance changed');
-      await tx.execute(sql`
-        update attendance set charge_id = null
-        where session_id = ${s.id} and student_id = any(${pgArray(release.map((p) => p.studentId))}::int[])`);
-    }
-  }
-
-  await applyCredit(tx, [...created.map((c) => c.studentId), ...released]);
-  return created.length;
 }
