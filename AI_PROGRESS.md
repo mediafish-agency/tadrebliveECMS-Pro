@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-04 19:30. Rounds 1–2 + polish COMPLETE and deployed (25ff35a). Round 3 starting (downloads, WhatsApp reminders, 12h time).
+> Read this first when resuming. Last updated: 2026-10-04 19:30. Rounds 1–2 + polish COMPLETE and deployed (25ff35a). Round 3 RUNNING: workflow `ecms-round3` (wf_922ddd0b-fab), worktrees ~/ecms-wt/{dl,wa,tm} (branches r3-dl, r3-wa, r3-tm). After it: merge dl→tm→wa into int (resolve app.routes/menu conflicts), gates + full e2e, apply Caddy /downloads block on VPS + run scripts/publish-desktop.sh --yes, deploy, prod smoke.
 
 ## 1. Original task and final objectives
 - **Round 1:** a SaaS for Egyptian education centers.
