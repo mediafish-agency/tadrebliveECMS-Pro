@@ -1,0 +1,236 @@
+<div class="dl-page" *transloco="let t" data-testid="download-page" [attr.data-state]="state()" [attr.data-os]="os">
+  <header class="bar">
+    <a class="brand" routerLink="/" [attr.aria-label]="'ECMS Pro · ' + t('nav.home')">
+      <img src="brand/mark.svg" alt="" width="32" height="32" />
+      <span class="brand-name" dir="ltr">ECMS <b>Pro</b></span>
+    </a>
+    <span class="spacer"></span>
+    <button tuiButton type="button" appearance="flat" size="s" class="lang" iconStart="@font.translate" (click)="toggleLang()"
+            [attr.data-testid]="TID.shell.langToggle" [tuiHint]="t('shell.switchLanguage')"
+            [attr.aria-label]="t('shell.switchLanguage')" [attr.lang]="i18n.lang() === 'ar' ? 'en' : 'ar'">
+      <span class="lang-label">{{ i18n.lang() === 'ar' ? 'English' : 'العربية' }}</span>
+    </button>
+    <button tuiIconButton type="button" appearance="flat" size="s" class="theme" (click)="toggleTheme()" data-testid="theme-toggle"
+            [iconStart]="theme.isDark() ? '@font.light_mode' : '@font.dark_mode'"
+            [tuiHint]="t(theme.isDark() ? 'shell.lightMode' : 'shell.darkMode')">
+      {{ t(theme.isDark() ? 'shell.lightMode' : 'shell.darkMode') }}
+    </button>
+    <!-- icon only on phones (the label stays its accessible name; the hint shows it on hover) -->
+    @let toApp = t(auth.isLoggedIn() ? 'download.backToApp' : 'download.signIn');
+    <a tuiButton appearance="secondary" size="s" class="to-app" routerLink="/" data-testid="download-open-app"
+       [iconStart]="auth.isLoggedIn() ? '@font.space_dashboard' : '@font.login'"
+       [attr.aria-label]="toApp" [tuiHint]="phone() ? toApp : ''">
+      <span class="to-app-label">{{ toApp }}</span>
+    </a>
+  </header>
+
+  <main class="content">
+    <!-- Hero: the pitch + the one accent button for this device, and the app window -->
+    <section class="hero enter">
+      <div class="pitch">
+        <p class="kicker"><span class="kicker-mark" aria-hidden="true"></span>ECMS Pro · {{ t('download.kicker') }}</p>
+        <h1 class="headline">{{ t('download.title') }}</h1>
+        <p class="lead">{{ t('download.lead') }}</p>
+
+        @if (inDesktopApp) {
+          <div class="notice ok in-app"><tui-icon icon="@font.check_circle" /><span>{{ t('download.inApp') }}</span></div>
+        }
+
+        @switch (state()) {
+          @case ('loading') {
+            <div class="cta" aria-busy="true">
+              <span class="sk-btn" [tuiSkeleton]="true">{{ t('download.cta.windows') }}</span>
+              <span class="cta-meta" [tuiSkeleton]="true">0.0.0 · 00 MB</span>
+            </div>
+          }
+          @case ('ready') {
+            @if (primary(); as f) {
+              <div class="cta">
+                <a tuiButton appearance="accent" size="l" class="primary" iconStart="@font.download" [href]="f.url" download
+                   data-testid="download-primary" [attr.data-os]="f.os" [attr.data-kind]="f.kind">
+                  {{ t('download.cta.' + ctaKey(f)) }}
+                </a>
+                <p class="cta-meta">
+                  <span>{{ t('download.kind.' + f.kind) }}</span><span class="dot" aria-hidden="true"></span>
+                  <span class="num">{{ size(f) }}</span><span class="dot" aria-hidden="true"></span>
+                  <span>{{ t('download.version', { version: data()?.version }) }}</span>
+                </p>
+                @if (alternative(); as alt) {
+                  <p class="alt">
+                    <span>{{ t('download.alt.appimage') }}</span>
+                    <span class="alt-get">
+                      <a tuiLink [href]="alt.url" download data-testid="download-alt" [attr.data-kind]="alt.kind">{{ t('download.alt.get') }}</a>
+                      <span class="dot" aria-hidden="true"></span><bdi class="num">{{ size(alt) }}</bdi>
+                    </span>
+                  </p>
+                }
+                <button tuiLink type="button" class="other" (click)="scrollToAll()" data-testid="download-other">{{ t('download.otherSystems') }}</button>
+              </div>
+            } @else {
+              <div class="cta">
+                <div class="notice muted"><tui-icon [icon]="os === 'mobile' ? '@font.smartphone' : '@font.devices'" />
+                  <span>{{ t(os === 'mobile' ? 'download.mobileNote' : 'download.unknownNote') }}</span></div>
+                <button tuiButton type="button" appearance="secondary" iconStart="@font.expand_more" (click)="scrollToAll()" data-testid="download-see-all">{{ t('download.seeAll') }}</button>
+              </div>
+            }
+          }
+          @case ('soon') {
+            <div class="soon" data-testid="download-soon" role="status">
+              <span tuiBadge appearance="neutral" size="l" class="soon-badge" iconStart="@font.schedule">{{ t('download.soon.badge') }}</span>
+              <div>
+                <h2>{{ t('download.soon.title') }}</h2>
+                <p>{{ t('download.soon.message') }}</p>
+              </div>
+              @if (!inDesktopApp) {
+                <a tuiButton appearance="secondary" size="m" routerLink="/" iconStart="@font.open_in_browser">{{ t('download.openApp') }}</a>
+              }
+            </div>
+          }
+          @case ('error') {
+            <div class="cta">
+              <div class="notice bad" role="alert"><tui-icon icon="@font.wifi_off" /><span>{{ t('download.error') }}</span></div>
+              <button tuiButton type="button" appearance="secondary" iconStart="@font.refresh" (click)="reload()" data-testid="download-retry">
+                {{ t('common.retry') }}
+              </button>
+            </div>
+          }
+        }
+      </div>
+      <ecms-app-window-mock class="art" [host]="centerHost() ?? 'demo.ecms.tadreb.live'" />
+    </section>
+
+    @if (state() === 'ready' && data(); as m) {
+      <!-- Every installer, the visitor's OS first -->
+      <section class="block" id="all" aria-labelledby="all-title">
+        <header class="block-head">
+          <h2 class="signal-title" id="all-title">{{ t('download.all.title') }}</h2>
+          <p class="release num">
+            {{ t('download.version', { version: m.version }) }}
+            @if (m.publishedAt) { <span class="dot" aria-hidden="true"></span>{{ t('download.publishedOn', { date: (m.publishedAt | appDate) }) }} }
+          </p>
+        </header>
+        <div class="os-grid stagger">
+          @for (g of groups(); track g.os) {
+            <article class="os-card" [class.mine]="g.os === os" [attr.data-testid]="'download-os-' + g.os">
+              <header class="os-head">
+                <span class="os-ico"><tui-icon [icon]="'@font.' + osIcon[g.os]" /></span>
+                <h3>{{ t('download.os.' + g.os) }}</h3>
+                @if (g.os === os) { <span tuiBadge appearance="neutral" size="s" class="mine-badge">{{ t('download.all.yours') }}</span> }
+              </header>
+              <ul class="files">
+                @for (f of g.files; track f.url) {
+                  @let key = fileKey().get(f.url);
+                  <li class="file" [attr.data-testid]="'download-file-' + key">
+                    <div class="file-top">
+                      <div class="file-what">
+                        <strong>{{ t('download.kind.' + f.kind) }} @if (f.arch) { <bdi class="arch" dir="ltr">{{ f.arch }}</bdi> }</strong>
+                        <small>{{ t('download.kindHint.' + f.kind) }}</small>
+                      </div>
+                      <!-- named by OS, file type, architecture (two DMGs, say) and size -->
+                      <a tuiButton appearance="secondary" size="s" iconStart="@font.download" class="get" [href]="f.url" download
+                         [attr.data-testid]="'download-get-' + key"
+                         [attr.aria-label]="t(f.arch ? 'download.all.downloadArch' : 'download.all.download',
+                                              { os: t('download.os.' + f.os), ext: ext[f.kind], arch: f.arch, size: size(f) })">
+                        <span class="num">{{ size(f) }}</span>
+                      </a>
+                    </div>
+                    <div class="file-meta">
+                      <span class="fname"><span class="sr-only">{{ t('download.all.file') }} </span><code dir="ltr">{{ f.name }}</code></span>
+                      <span class="sha">
+                        <span class="sha-label" dir="ltr">SHA-256</span>
+                        <code dir="ltr" [title]="f.sha256">{{ short(f.sha256) }}</code>
+                        <ecms-copy-button [value]="f.sha256" [testId]="'download-sha-' + key" />
+                      </span>
+                    </div>
+                  </li>
+                }
+              </ul>
+            </article>
+          }
+        </div>
+      </section>
+
+      <!-- Install notes per OS (unsigned builds: SmartScreen / Gatekeeper) -->
+      <section class="block" aria-labelledby="install-title">
+        <header class="block-head">
+          <h2 class="signal-title" id="install-title">{{ t('download.install.title') }}</h2>
+        </header>
+        <div class="notice warn unsigned"><tui-icon icon="@font.verified_user" /><span>{{ t('download.install.unsigned') }}</span></div>
+        <div class="notes">
+          @for (o of noteOrder(); track o) {
+            <article class="note" [class.mine]="o === os" [attr.data-testid]="'download-notes-' + o">
+              <h3><tui-icon [icon]="'@font.' + osIcon[o]" />{{ t('download.os.' + o) }}</h3>
+              @switch (o) {
+                @case ('windows') {
+                  <ol>
+                    <li>{{ t('download.install.windows.step1') }} @if (firstOf().exe; as f) { <code dir="ltr">{{ f.name }}</code> }</li>
+                    <li>{{ t('download.install.windows.step2') }}</li>
+                    <li>{{ t('download.install.windows.step3') }}</li>
+                  </ol>
+                }
+                @case ('macos') {
+                  <ol>
+                    <li>{{ t('download.install.macos.step1') }}</li>
+                    <li>{{ t('download.install.macos.step2') }}</li>
+                    <li>{{ t('download.install.macos.step3') }}</li>
+                  </ol>
+                  <p class="cmd-label">{{ t('download.install.macos.damaged') }}</p>
+                  <div class="cmd"><code dir="ltr">xattr -cr "/Applications/ECMS Pro.app"</code><ecms-copy-button value='xattr -cr "/Applications/ECMS Pro.app"' /></div>
+                }
+                @case ('linux') {
+                  @if (firstOf().deb; as f) {
+                    <p class="cmd-label">{{ t('download.install.linux.deb') }}</p>
+                    <div class="cmd"><code dir="ltr">sudo apt install ./{{ f.name }}</code><ecms-copy-button [value]="'sudo apt install ./' + f.name" /></div>
+                  }
+                  @if (firstOf().appimage; as f) {
+                    <p class="cmd-label">{{ t('download.install.linux.appimage') }}</p>
+                    <div class="cmd"><code dir="ltr">chmod +x {{ f.name }} &amp;&amp; ./{{ f.name }}</code><ecms-copy-button [value]="'chmod +x ' + f.name + ' && ./' + f.name" /></div>
+                    <!-- the AppImage runtime needs FUSE 2, which recent Ubuntu/Debian no longer install by default -->
+                    <p class="cmd-label" data-testid="download-fuse">{{ t('download.install.linux.fuse') }}</p>
+                    <div class="cmd"><code dir="ltr">sudo apt install libfuse2t64</code><ecms-copy-button value="sudo apt install libfuse2t64" /></div>
+                    <p class="cmd-note">{{ t('download.install.linux.fuseOther') }}</p>
+                  }
+                }
+              }
+            </article>
+          }
+        </div>
+        <details class="verify">
+          <summary><tui-icon icon="@font.fingerprint" />{{ t('download.install.verify.title') }}</summary>
+          <p>{{ t('download.install.verify.hint') }}</p>
+          <dl dir="ltr">
+            <dt>{{ t('download.os.windows') }}</dt><dd><code>certutil -hashfile &lt;file&gt; SHA256</code></dd>
+            <dt>{{ t('download.os.macos') }}</dt><dd><code>shasum -a 256 &lt;file&gt;</code></dd>
+            <dt>{{ t('download.os.linux') }}</dt><dd><code>sha256sum &lt;file&gt;</code></dd>
+          </dl>
+        </details>
+      </section>
+    }
+
+    <!-- How it works: pick the center once -->
+    <section class="block" aria-labelledby="how-title">
+      <header class="block-head">
+        <h2 class="signal-title" id="how-title">{{ t('download.how.title') }}</h2>
+      </header>
+      <ol class="steps stagger">
+        <li class="step"><span class="step-n num">1</span><tui-icon icon="@font.download" class="step-ico" />
+          <h3>{{ t('download.how.step1.title') }}</h3><p>{{ t('download.how.step1.text') }}</p></li>
+        <li class="step"><span class="step-n num">2</span><tui-icon icon="@font.storefront" class="step-ico" />
+          <h3>{{ t('download.how.step2.title') }}</h3><p>{{ t('download.how.step2.text') }}</p>
+          @if (centerHost(); as host) {
+            <p class="your-center">{{ t('download.how.yourCenter') }}
+              <span class="host-pill"><bdi dir="ltr">{{ host }}</bdi><ecms-copy-button [value]="host" testId="download-copy-host" /></span></p>
+          }
+        </li>
+        <li class="step"><span class="step-n num">3</span><tui-icon icon="@font.rocket_launch" class="step-ico" />
+          <h3>{{ t('download.how.step3.title') }}</h3><p>{{ t('download.how.step3.text') }}</p></li>
+      </ol>
+      <p class="tip" data-testid="download-switch-tip"><tui-icon icon="@font.keyboard" /><span>{{ t('download.how.switch') }}</span></p>
+    </section>
+  </main>
+
+  <footer class="powered" dir="ltr">
+    <span>Powered by</span>
+    <img [src]="theme.isDark() ? 'brand/tadreb-live-light.png' : 'brand/tadreb-live.png'" alt="tadreb.live" width="96" height="18" />
+  </footer>
+</div>

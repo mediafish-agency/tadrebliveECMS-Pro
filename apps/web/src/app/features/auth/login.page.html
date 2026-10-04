@@ -102,6 +102,11 @@
         </p>
       </section>
 
+      @if (!inDesktopApp) {
+        <a tuiLink class="get-app" routerLink="/download" iconStart="@font.install_desktop" data-testid="login-download-link">
+          {{ 'auth.getDesktopApp' | transloco }}
+        </a>
+      }
       <ng-container *ngTemplateOutlet="powered" />
     </main>
   </div>

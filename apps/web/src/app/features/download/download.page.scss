@@ -1,0 +1,356 @@
+:host { display: block; min-block-size: 100dvh; }
+
+/* not the global `.page` (its padding would double the 16px gutters the bar and content keep themselves) */
+.dl-page { display: flex; flex-direction: column; min-block-size: 100dvh; }
+.num { font-variant-numeric: tabular-nums; }
+code { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 12.5px; }
+.dot { inline-size: 4px; block-size: 4px; border-radius: 50%; background: var(--ecms-text-3); flex: none; }
+
+/* ---------- Top bar ---------- */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--ecms-space-1);
+  inline-size: min(100% - 2 * var(--ecms-space-4), 1180px);
+  margin-inline: auto;
+  padding-block: var(--ecms-space-3);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 44px;
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--ecms-radius-s);
+  img { border-radius: 8px; flex: none; box-shadow: 0 0 0 1px var(--ecms-border); } // the charcoal mark stays visible in dark mode
+}
+.brand-name { font-size: 17px; font-weight: 500; letter-spacing: -0.01em; white-space: nowrap; b { font-weight: 700; } }
+.spacer { flex: 1 1 auto; }
+.lang { font-weight: 600; padding-inline: 10px; }
+.to-app { margin-inline-start: var(--ecms-space-2); }
+
+/* ---------- Content ---------- */
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 64px;
+  inline-size: min(100% - 2 * var(--ecms-space-4), 1180px);
+  margin-inline: auto;
+  padding-block: var(--ecms-space-4) var(--ecms-space-7);
+}
+
+/* Hero: pitch + the app window */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  align-items: center;
+  gap: clamp(32px, 5vw, 72px);
+  padding-block: var(--ecms-space-6) 0;
+}
+.pitch { display: flex; flex-direction: column; align-items: flex-start; min-inline-size: 0; }
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--ecms-text-2);
+}
+.kicker-mark {
+  inline-size: 9px;
+  block-size: 14px;
+  background: var(--ecms-signal);
+  clip-path: polygon(0 0, 100% 50%, 0 100%, 34% 50%);
+  transform: scaleX(var(--tui-inline, 1));
+  flex: none;
+}
+.headline {
+  margin-block: var(--ecms-space-3) var(--ecms-space-4);
+  font-size: clamp(34px, 4.4vw, 54px);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.lead { max-inline-size: 46ch; font-size: 17px; line-height: 1.75; color: var(--ecms-text-2); text-wrap: pretty; }
+.in-app { margin-block-start: var(--ecms-space-5); }
+
+.cta { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ecms-space-3); margin-block-start: var(--ecms-space-6); }
+.primary { min-inline-size: 280px; font-size: 16px; }
+.sk-btn { display: inline-block; min-inline-size: 280px; block-size: var(--tui-height-l); border-radius: var(--ecms-radius-m); }
+.cta-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 13px;
+  color: var(--ecms-text-2);
+}
+.other { font-size: 14px; }
+/* «another distribution? Get the AppImage · 80.4 MB»: wraps between its parts, never inside one */
+.alt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--ecms-space-2);
+  font-size: 13px;
+  color: var(--ecms-text-2);
+  line-height: 1.6;
+  a { font-weight: 500; }
+}
+.alt-get { display: inline-flex; align-items: center; gap: var(--ecms-space-2); white-space: nowrap; }
+.cta .notice { max-inline-size: 46ch; }
+
+.soon {
+  display: grid;
+  justify-items: start;
+  gap: var(--ecms-space-3);
+  margin-block-start: var(--ecms-space-6);
+  max-inline-size: 460px;
+  padding: var(--ecms-space-5);
+  background: var(--ecms-surface);
+  border: 1px solid var(--ecms-border);
+  border-radius: var(--ecms-radius-l);
+  h2 { font-size: 18px; font-weight: 600; }
+  p { margin-block-start: var(--ecms-space-1); color: var(--ecms-text-2); line-height: 1.7; }
+}
+
+.art { min-inline-size: 0; }
+
+/* ---------- Sections ---------- */
+.block { display: flex; flex-direction: column; gap: var(--ecms-space-5); scroll-margin-block-start: var(--ecms-space-5); }
+.block-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--ecms-space-2) var(--ecms-space-4); }
+.block-head .signal-title { font-size: 22px; }
+.release { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; color: var(--ecms-text-2); }
+
+@mixin card {
+  background: var(--ecms-surface);
+  border: 1px solid var(--ecms-border);
+  border-radius: var(--ecms-radius-l);
+}
+
+/* every installer, per OS */
+.os-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: var(--ecms-space-4); align-items: start; }
+.os-card {
+  @include card;
+  padding: var(--ecms-space-4) var(--ecms-space-5) var(--ecms-space-2);
+  transition: box-shadow var(--ecms-dur) var(--ecms-ease), border-color var(--ecms-dur) var(--ecms-ease);
+  &:hover { box-shadow: var(--ecms-elevation-2); }
+  &.mine { border-color: var(--ecms-border-strong); box-shadow: var(--ecms-elevation-2); }
+}
+.os-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ecms-space-3);
+  padding-block-end: var(--ecms-space-3);
+  h3 { font-size: 17px; font-weight: 600; }
+}
+.os-ico, .note h3 tui-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 38px;
+  block-size: 38px;
+  border-radius: var(--ecms-radius-m);
+  background: var(--ecms-surface-2);
+  color: var(--ecms-text);
+  font-size: 22px;
+  tui-icon { font-size: 22px; }
+}
+.mine-badge { margin-inline-start: auto; }
+
+.files { list-style: none; margin: 0; padding: 0; }
+.file { padding-block: var(--ecms-space-3); border-block-start: 1px solid var(--ecms-border); }
+.file-top { display: flex; align-items: center; justify-content: space-between; gap: var(--ecms-space-3); }
+.file-what {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  strong { display: inline-flex; align-items: center; gap: var(--ecms-space-2); font-weight: 600; }
+  small { font-size: 12px; color: var(--ecms-text-2); }
+}
+.arch {
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--ecms-surface-2);
+  color: var(--ecms-text-2);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.get { flex: none; }
+.file-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px var(--ecms-space-4);
+  margin-block-start: var(--ecms-space-2);
+  color: var(--ecms-text-3);
+  font-size: 12px;
+}
+.fname { min-inline-size: 0; overflow-wrap: anywhere; code { color: var(--ecms-text-2); font-size: 12px; } }
+.sha { display: inline-flex; align-items: center; gap: 6px; code { color: var(--ecms-text-2); font-size: 12px; } }
+.sha-label { font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; }
+
+/* install notes */
+.unsigned { align-self: stretch; }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: var(--ecms-space-4); align-items: start; }
+.note {
+  @include card;
+  padding: var(--ecms-space-4) var(--ecms-space-5) var(--ecms-space-5);
+  &.mine { border-color: var(--ecms-border-strong); }
+  h3 { display: flex; align-items: center; gap: var(--ecms-space-3); font-size: 17px; font-weight: 600; margin-block-end: var(--ecms-space-3); }
+  ol { margin: 0; padding-inline-start: 1.3em; display: flex; flex-direction: column; gap: var(--ecms-space-2); line-height: 1.7; }
+  li::marker { color: var(--ecms-text-3); font-weight: 600; }
+  li code {
+    display: inline-block;
+    margin-block-start: 2px;
+    padding: 0 6px;
+    border-radius: 6px;
+    background: var(--ecms-surface-2);
+    overflow-wrap: anywhere;
+  }
+}
+.cmd-label { margin-block: var(--ecms-space-3) var(--ecms-space-2); font-size: 13px; color: var(--ecms-text-2); line-height: 1.6; }
+.cmd {
+  display: flex;
+  align-items: center;
+  gap: var(--ecms-space-2);
+  padding-block: 4px;
+  padding-inline: var(--ecms-space-3) 4px;
+  border: 1px solid var(--ecms-border);
+  border-radius: var(--ecms-radius-m);
+  background: var(--ecms-surface-2);
+  // long file names wrap (phones) instead of hiding behind a scroll; the copy button gives the exact command
+  code { flex: 1; min-inline-size: 0; padding-block: 6px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+}
+
+.cmd-note { margin-block-start: var(--ecms-space-2); font-size: 12px; color: var(--ecms-text-2); line-height: 1.6; overflow-wrap: anywhere; }
+
+.verify {
+  @include card;
+  padding: var(--ecms-space-3) var(--ecms-space-5);
+  summary {
+    display: flex;
+    align-items: center;
+    gap: var(--ecms-space-2);
+    min-block-size: 40px;
+    font-weight: 500;
+    cursor: pointer;
+    list-style: none;
+    &::-webkit-details-marker { display: none; }
+    // a down chevron (physical borders on purpose: it must not mirror in RTL)
+    &::after {
+      content: '';
+      margin-inline-start: auto;
+      inline-size: 8px;
+      block-size: 8px;
+      border-bottom: 2px solid var(--ecms-text-2);
+      border-right: 2px solid var(--ecms-text-2);
+      transform: rotate(45deg);
+      transition: transform var(--ecms-dur) var(--ecms-ease);
+    }
+    tui-icon { font-size: 20px; color: var(--ecms-text-2); }
+  }
+  &[open] summary::after { transform: rotate(-135deg); }
+  p { margin-block: var(--ecms-space-1) var(--ecms-space-3); color: var(--ecms-text-2); }
+  dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--ecms-space-2) var(--ecms-space-4); margin: 0 0 var(--ecms-space-2); }
+  dt { color: var(--ecms-text-2); }
+  dd { margin: 0; overflow-wrap: anywhere; }
+}
+
+/* how it works */
+.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ecms-space-4); }
+.step {
+  @include card;
+  position: relative;
+  overflow: hidden;
+  padding: var(--ecms-space-5);
+  h3 { margin-block: var(--ecms-space-4) var(--ecms-space-1); font-size: 17px; font-weight: 600; }
+  p { color: var(--ecms-text-2); line-height: 1.7; }
+}
+.step-n {
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-end: 16px;
+  font-size: 64px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ecms-text);
+  opacity: 0.07;
+}
+.step-ico {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: var(--ecms-radius-m);
+  background: var(--ecms-ink);
+  color: var(--ecms-on-ink);
+  font-size: 24px;
+}
+.your-center { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2); margin-block-start: var(--ecms-space-3); font-size: 13px; }
+.host-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-inline-size: 100%;
+  padding-block: 2px;
+  padding-inline: var(--ecms-space-3) 2px;
+  border-radius: var(--ecms-radius-pill);
+  background: var(--ecms-surface-2);
+  color: var(--ecms-text);
+  font-weight: 500;
+  bdi { min-inline-size: 0; overflow-wrap: anywhere; }
+}
+.tip {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ecms-space-2);
+  font-size: 13px;
+  color: var(--ecms-text-2);
+  line-height: 1.6;
+  tui-icon { flex: none; font-size: 18px; color: var(--ecms-text-3); margin-block-start: 1px; }
+}
+
+.powered {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ecms-space-2);
+  margin-block-start: auto;
+  padding-block: var(--ecms-space-5);
+  border-block-start: 1px solid var(--ecms-border);
+  color: var(--ecms-text-3);
+  font-size: 12px;
+  img { block-size: 18px; inline-size: auto; }
+}
+
+/* ---------- Narrow screens ---------- */
+@media (max-width: 959.98px) {
+  .content { gap: 48px; }
+  .hero { grid-template-columns: minmax(0, 1fr); gap: var(--ecms-space-6); padding-block-start: var(--ecms-space-4); }
+  .art { inline-size: min(100%, 560px); justify-self: center; }
+  .steps { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 599.98px) {
+  .bar { gap: 2px; }
+  /* «English» / «العربية» and «تسجيل الدخول» / «رجوع للسيستم» collapse to their icons, like the app's top bar
+     (a 320px phone has no room for the longer labels); 40px buttons (+ global hitbox) */
+  .lang, .to-app { padding-inline: 0; inline-size: var(--tui-height-m); }
+  .lang-label, .to-app-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .lang[tuiButton], .theme[tuiIconButton], .to-app[tuiButton] { --t-size: var(--tui-height-m); }
+  .to-app { margin-inline-start: var(--ecms-space-1); }
+  .headline { font-size: 34px; }
+  .lead { font-size: 16px; }
+  .cta { align-items: stretch; align-self: stretch; }
+  .primary, .sk-btn { min-inline-size: 0; inline-size: 100%; }
+  .other { align-self: center; }
+  .alt { justify-content: center; text-align: center; }
+  .soon { padding: var(--ecms-space-4); }
+  .os-card, .note, .verify { padding-inline: var(--ecms-space-4); }
+  .step { padding: var(--ecms-space-4); }
+}

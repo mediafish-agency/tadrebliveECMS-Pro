@@ -69,7 +69,8 @@
       "master": "Master data",
       "admin": "Administration",
       "platform": "Platform"
-    }
+    },
+    "desktopApp": "Desktop app"
   },
   "shell": {
     "navigation": "Main navigation",
@@ -131,7 +132,8 @@
       "platformCreate": "Launch a new center in a minute",
       "platformDomains": "Domains and center links",
       "platformHealth": "Keep an eye on every center"
-    }
+    },
+    "getDesktopApp": "Get the desktop app"
   },
   "errors": {
     "generic": "Something went wrong, please try again",

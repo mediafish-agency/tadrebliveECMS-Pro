@@ -69,7 +69,8 @@
       "master": "البيانات الأساسية",
       "admin": "الإدارة",
       "platform": "المنصة"
-    }
+    },
+    "desktopApp": "تطبيق الكمبيوتر"
   },
   "shell": {
     "navigation": "القائمة الرئيسية",
@@ -131,7 +132,8 @@
       "platformCreate": "إضافة سنتر جديد في دقيقة",
       "platformDomains": "الدومينات واللينكات",
       "platformHealth": "متابعة حالة كل سنتر"
-    }
+    },
+    "getDesktopApp": "حمّل تطبيق الكمبيوتر"
   },
   "errors": {
     "generic": "حصلت مشكلة، جرّب تاني",

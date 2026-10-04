@@ -11,6 +11,9 @@ export const routes: Routes = [
   // DEV-ONLY design system showcase (docs/DESIGN.md); not linked anywhere.
   { path: 'design', loadComponent: () => import('./features/design/design-showcase.page').then((m) => m.DesignShowcasePage) },
   { path: 'login', canActivate: [guestGuard], loadComponent: () => import('./features/auth/login.page').then((m) => m.LoginPage) },
+  // Public «تطبيق الكمبيوتر» page on every host (platform and centers), signed in or not: reads /downloads/manifest.json.
+  { path: 'download', loadComponent: () => import('./features/download/download.page').then((m) => m.DownloadPage) },
+  { path: 'downloads', redirectTo: 'download' }, // the installers' folder itself (Caddy serves only /downloads/<file>)
   { path: 'print/receipt/:id', canActivate: [authGuard], loadComponent: () => import('./features/payments/receipt.page').then((m) => m.ReceiptPage) },
   {
     path: '',

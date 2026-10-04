@@ -116,6 +116,14 @@ form { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
   tui-icon { flex: none; font-size: 18px; color: var(--ecms-text-3); margin-block-start: 2px; }
 }
 
+/* «حمّل تطبيق الكمبيوتر» → /download (a tuiLink: the global 44px hitbox applies on phones) */
+.get-app {
+  align-self: center;
+  margin-block-start: var(--ecms-space-5);
+  font-size: 13px;
+  font-weight: 500;
+}
+
 .powered {
   display: flex;
   align-items: center;

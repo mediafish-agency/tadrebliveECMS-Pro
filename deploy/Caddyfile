@@ -15,6 +15,22 @@
 		reverse_proxy 127.0.0.1:3000
 	}
 
+	# Desktop installers + manifest.json (uploaded by scripts/publish-desktop.sh), on every host; the /download page
+	# reads /downloads/manifest.json. Installers are attachments; the manifest stays a normal JSON response.
+	handle_path /downloads/* {
+		root * /srv/ecms/downloads
+		@installer path_regexp installer `(?i)\.(exe|msi|dmg|deb|appimage)$`
+		header @installer Content-Disposition attachment
+		header Cache-Control "public, max-age=300"
+		# nothing published yet: 204 instead of a 404, so the page shows «قريباً» without a console error
+		@nomanifest {
+			path /manifest.json
+			not file
+		}
+		respond @nomanifest 204
+		file_server
+	}
+
 	handle {
 		root * /srv/ecms/current/web
 		@hashed path_regexp hashed `-[0-9A-Z]{8}\.(js|css|woff2?)$`

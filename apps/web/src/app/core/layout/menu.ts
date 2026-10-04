@@ -15,6 +15,8 @@ export interface MenuItem {
   exact?: boolean;
   /** data-testid override (default `nav-<key>`) */
   testId?: string;
+  /** browser only: hidden inside the desktop app (e.g. the «تطبيق الكمبيوتر» download page) */
+  webOnly?: boolean;
 }
 
 export interface MenuSection {
@@ -85,14 +87,15 @@ export const PLATFORM_MENU: readonly MenuSection[] = [
     items: [
       { key: 'platform-admin', label: 'nav.platformAdmins', icon: 'shield_person', link: '/m/platform-admin' },
       { key: 'me', label: 'nav.mySettings', icon: 'manage_accounts', link: '/settings/me' },
+      { key: 'download', label: 'nav.desktopApp', icon: 'install_desktop', link: '/download', webOnly: true },
     ],
   },
 ];
 
-/** Drop items the user may not see, then empty sections. */
-export function visibleMenu(sections: readonly MenuSection[], can: (perm: string) => boolean): MenuSection[] {
+/** Drop items the user may not see (and browser-only items inside the desktop app), then empty sections. */
+export function visibleMenu(sections: readonly MenuSection[], can: (perm: string) => boolean, opts: { desktopApp?: boolean } = {}): MenuSection[] {
   return sections
-    .map((s) => ({ ...s, items: s.items.filter((i) => !i.perms?.length || i.perms.some(can)) }))
+    .map((s) => ({ ...s, items: s.items.filter((i) => (!i.perms?.length || i.perms.some(can)) && !(opts.desktopApp && i.webOnly)) }))
     .filter((s) => s.items.length > 0);
 }
 
