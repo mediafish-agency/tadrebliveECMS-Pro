@@ -1,30 +1,40 @@
-import { ChangeDetectionStrategy, Component, booleanAttribute, input, output, signal } from '@angular/core';
-import { MatIconModule } from '@angular/material/icon';
+import { ChangeDetectionStrategy, Component, DestroyRef, booleanAttribute, effect, inject, input, output } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { TuiIcon } from '@taiga-ui/core';
+import { TuiFiles, type TuiFileLike } from '@taiga-ui/kit';
 
-/** Drag-and-drop / click-to-browse zone for one file. Projected content is the caption. */
+/**
+ * Drag-and-drop / click-to-browse zone for one file (Taiga `tuiInputFiles`). Projected content is the caption.
+ * Emits every picked/dropped file; type and size checks are the caller's job.
+ */
 @Component({
   selector: 'ecms-file-drop-zone',
-  imports: [MatIconModule],
+  imports: [ReactiveFormsModule, TuiFiles, TuiIcon],
   template: `
-    <label class="zone" [class.over]="over()" [class.busy]="busy()"
-           (dragenter)="onDrag($event, true)" (dragover)="onDrag($event, true)" (dragleave)="onDrag($event, false)" (drop)="onDrop($event)">
-      <input type="file" class="sr-only" [accept]="accept()" [disabled]="busy()" [attr.data-testid]="testid()" (change)="onPick($event)" />
-      <mat-icon class="icon">{{ busy() ? 'hourglass_top' : 'upload_file' }}</mat-icon>
-      <ng-content />
+    <label tuiInputFiles class="zone" [class.busy]="busy()">
+      <input tuiInputFiles [accept]="accept()" [maxFileSize]="maxFileSize" [formControl]="ctrl" [attr.data-testid]="testid()" />
+      <ng-template>
+        <span class="badge" aria-hidden="true"><tui-icon [icon]="busy() ? '@font.hourglass_top' : '@font.upload_file'" /></span>
+      </ng-template>
+      <span class="caption"><ng-content /></span>
     </label>
   `,
   styles: `
     :host { display: block; }
-    .zone {
-      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center;
-      min-block-size: 180px; padding: 24px; border-radius: 16px; cursor: pointer;
-      border: 2px dashed var(--ecms-border-strong); background: var(--ecms-surface); transition: background-color .15s, border-color .15s;
+    .zone { min-block-size: 200px; gap: var(--ecms-space-3); padding: var(--ecms-space-6) var(--ecms-space-5); }
+    /* rest state is neutral; Taiga turns the border red on hover / drag-over (the signal) */
+    .zone input { border-color: var(--ecms-border-strong); border-width: 1.5px; border-radius: var(--ecms-radius-l); }
+    .zone._dragged .badge, .zone:hover .badge { background: var(--ecms-signal-soft); color: var(--ecms-signal); }
+    .zone.busy { cursor: progress; }
+    .zone.busy input { cursor: progress; }
+    .badge {
+      order: -1; display: grid; place-items: center; inline-size: 56px; block-size: 56px; border-radius: var(--ecms-radius-l);
+      background: var(--ecms-ink-soft); color: var(--ecms-text);
+      transition: background var(--ecms-dur) var(--ecms-ease), color var(--ecms-dur) var(--ecms-ease);
     }
-    .zone:hover, .zone.over { border-color: var(--ecms-signal); background: color-mix(in srgb, var(--ecms-signal) 6%, var(--ecms-surface)); }
-    .zone:focus-within { outline: 3px solid color-mix(in srgb, var(--ecms-signal) 40%, transparent); outline-offset: 2px; }
-    .zone.busy { cursor: progress; opacity: .7; }
-    .icon { font-size: 44px; inline-size: 44px; block-size: 44px; color: var(--ecms-signal); }
-    .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .badge tui-icon { font-size: 42px; }
+    .caption { display: flex; flex-direction: column; align-items: center; gap: var(--ecms-space-1); }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -33,22 +43,18 @@ export class FileDropZone {
   readonly busy = input(false, { transform: booleanAttribute });
   readonly testid = input<string | null>(null);
   readonly file = output<File>();
-  protected readonly over = signal(false);
 
-  protected onDrag(e: DragEvent, over: boolean) {
-    e.preventDefault();
-    this.over.set(over && !this.busy());
-  }
-  protected onDrop(e: DragEvent) {
-    e.preventDefault();
-    this.over.set(false);
-    const f = e.dataTransfer?.files?.[0];
-    if (f && !this.busy()) this.file.emit(f);
-  }
-  protected onPick(e: Event) {
-    const el = e.target as HTMLInputElement;
-    const f = el.files?.[0];
-    if (f) this.file.emit(f);
-    el.value = '';
+  /** size limits are checked (and explained) by the caller */
+  protected readonly maxFileSize = Number.MAX_SAFE_INTEGER;
+  protected readonly ctrl = new FormControl<TuiFileLike | null>(null);
+
+  constructor() {
+    this.ctrl.valueChanges.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((f) => {
+      if (!(f instanceof File)) return;
+      this.file.emit(f);
+      // one-shot: picking the same file again must emit again
+      this.ctrl.setValue(null, { emitEvent: false });
+    });
+    effect(() => (this.busy() ? this.ctrl.disable({ emitEvent: false }) : this.ctrl.enable({ emitEvent: false })));
   }
 }

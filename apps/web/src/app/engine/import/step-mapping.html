@@ -1,164 +1,186 @@
 <div class="wrap" *transloco="let t">
   @if (store.upload(); as up) {
-    <!-- file bar: sheet / header row / saved templates -->
-    <div class="filebar">
+    <!-- file bar: file / sheet / header row / saved templates -->
+    <section class="filebar">
       <div class="file">
-        <mat-icon>description</mat-icon>
+        <span class="file-icon" aria-hidden="true"><tui-icon icon="@font.description" /></span>
         <div class="file-info">
           <strong>{{ up.fileName }}</strong>
-          <span class="muted">{{ t('import.upload.rows', { n: (up.rowCount | num), cols: (up.columns.length | num) }) }}</span>
+          <span class="meta">{{ t('import.upload.rows', { n: (up.rowCount | num), cols: (up.columns.length | num) }) }}</span>
         </div>
       </div>
-      @if (up.sheets.length > 1) {
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
-          <mat-label>{{ t('import.upload.sheet') }}</mat-label>
-          <mat-select [value]="up.sheet" (selectionChange)="store.changeSheet($event.value, up.headerRow)" [disabled]="!!store.busy()">
-            @for (s of up.sheets; track s) { <mat-option [value]="s">{{ s }}</mat-option> }
-          </mat-select>
-        </mat-form-field>
-      }
-      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="narrow">
-        <mat-label>{{ t('import.upload.headerRow') }}</mat-label>
-        <input matInput type="number" min="1" max="50" dir="ltr" [value]="up.headerRow" #hr
-               (change)="onHeaderRow(hr.value, up.sheet)" [disabled]="!!store.busy()" />
-      </mat-form-field>
-      @if (up.templates.length) {
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
-          <mat-label>{{ t('import.mapping.useTemplate') }}</mat-label>
-          <mat-select [value]="store.appliedTemplate()?.id ?? null" (selectionChange)="store.applyTemplate($event.value)">
-            @for (tp of up.templates; track tp.id) { <mat-option [value]="tp.id">{{ tp.name }}</mat-option> }
-          </mat-select>
-        </mat-form-field>
-      }
-    </div>
-    @if (store.busy() === 'sheet' || store.busy() === 'template') { <mat-progress-bar mode="indeterminate" /> }
+      <div class="file-controls">
+        @if (up.sheets.length > 1) {
+          <tui-textfield tuiChevron class="sheet" [stringify]="sheetName">
+            <label tuiLabel>{{ t('import.upload.sheet') }}</label>
+            <input tuiSelect [ngModel]="up.sheet" (ngModelChange)="onSheet($event, up)" [disabled]="!!store.busy()" />
+            <tui-data-list *tuiDropdown>
+              @for (s of up.sheets; track s) { <button tuiOption type="button" [value]="s">{{ s }}</button> }
+            </tui-data-list>
+          </tui-textfield>
+        }
+        <tui-textfield class="header-row" [tuiHint]="t('import.upload.headerRowHint')">
+          <label tuiLabel>{{ t('import.upload.headerRow') }}</label>
+          <input tuiInputNumber dir="ltr" [min]="1" [max]="50" [ngModel]="headerDraft()" (ngModelChange)="headerDraft.set($event)"
+                 (blur)="applyHeaderRow(up)" (keydown.enter)="applyHeaderRow(up)" [disabled]="!!store.busy()" />
+        </tui-textfield>
+        @if (up.templates.length) {
+          <tui-textfield tuiChevron class="tpl" iconStart="@font.bookmarks" [stringify]="templateNameOf()">
+            <label tuiLabel>{{ t('import.mapping.useTemplate') }}</label>
+            <input tuiSelect [ngModel]="store.appliedTemplate()?.id ?? null" (ngModelChange)="onTemplate($event)" [disabled]="!!store.busy()" />
+            <tui-data-list *tuiDropdown>
+              @for (tp of up.templates; track tp.id) { <button tuiOption type="button" [value]="tp.id">{{ tp.name }}</button> }
+            </tui-data-list>
+          </tui-textfield>
+        }
+      </div>
+    </section>
+    @if (store.busy() === 'sheet' || store.busy() === 'template') { <progress tuiProgressBar size="xs" class="busy"></progress> }
+
     @if (store.appliedTemplate(); as tp) {
-      <p class="banner info"><mat-icon>bookmark_added</mat-icon>{{ t('import.mapping.templateApplied', { name: tp.name }) }}</p>
+      <div tuiNotification appearance="info" size="s" icon="@font.bookmark_added">{{ t('import.mapping.templateApplied', { name: tp.name }) }}</div>
     }
 
-    <!-- missing required fields -->
+    <!-- required fields status -->
     @if (store.missingRequired().length) {
-      <div class="missing" role="alert">
-        <mat-icon>error</mat-icon>
+      <div tuiNotification appearance="negative" size="m" icon="@font.error" role="alert" class="missing">
         <span>{{ t('import.mapping.missing') }}</span>
-        @for (f of store.missingRequired(); track f.key) { <span class="chip bad">{{ f.label | l }}</span> }
+        <span class="chips">
+          @for (f of store.missingRequired(); track f.key) { <span tuiChip size="xs" appearance="negative">{{ f.label | l }}</span> }
+        </span>
       </div>
     } @else {
-      <p class="banner ok"><mat-icon>check_circle</mat-icon>{{ t('import.mapping.allRequired', { n: (store.mappedCount() | num) }) }}</p>
+      <div tuiNotification appearance="positive" size="s" icon="@font.check_circle">{{ t('import.mapping.allRequired', { n: (store.mappedCount() | num) }) }}</div>
     }
 
     <!-- one row per file column -->
-    <ol class="cols">
-      @for (col of store.columns(); track col.index) {
-        @let e = entry(col);
-        @let f = fieldOf(col);
-        <li class="col" [class.skipped]="!e" [attr.data-testid]="TID.import.mappingRow(col.index)">
-          <div class="src">
-            <span class="header">{{ col.header || t('import.mapping.noHeader', { n: col.index + 1 }) }}</span>
-            <span class="samples">
-              @for (s of col.samples.slice(0, 3); track $index) { <span class="sample" dir="auto">{{ s || '—' }}</span> }
-            </span>
-          </div>
-          <mat-icon class="arrow rtl-flip" aria-hidden="true">arrow_forward</mat-icon>
-          <div class="dst">
-            <mat-form-field appearance="outline" subscriptSizing="dynamic" class="field-select">
-              <mat-label>{{ t('import.mapping.field') }}</mat-label>
-              <mat-select [value]="e?.field ?? SKIP" (selectionChange)="onField(col, $event.value)" [attr.data-testid]="TID.import.mappingSelect(col.index)">
-                <mat-option [value]="SKIP"><em>{{ t('import.mapping.skip') }}</em></mat-option>
-                @for (opt of store.fields(); track opt.key) {
-                  <mat-option [value]="opt.key" [disabled]="usedElsewhere(opt, col)">
-                    {{ opt.label | l }}@if (opt.required) { <span class="req"> *</span> }
-                  </mat-option>
-                }
-              </mat-select>
-            </mat-form-field>
-            @if (f && f.lookupKeys.length) {
-              <mat-form-field appearance="outline" subscriptSizing="dynamic" class="lookup">
-                <mat-label>{{ t('import.mapping.lookup') }}</mat-label>
-                <mat-select [value]="e?.lookupKey ?? SKIP" (selectionChange)="onLookup(col, $event.value)">
-                  <mat-option [value]="SKIP">{{ t('import.mapping.lookupAuto') }}</mat-option>
-                  @for (k of f.lookupKeys; track k.key) { <mat-option [value]="k.key">{{ k.label | l }}</mat-option> }
-                </mat-select>
-              </mat-form-field>
-            }
-            <span class="confidence">
-              @if (!e) {
-                <mat-icon class="muted" [matTooltip]="t('import.mapping.skipped')">block</mat-icon>
-              } @else if ((e.confidence ?? 1) >= 1) {
-                <mat-icon class="ok" [matTooltip]="t('import.mapping.exact')">check_circle</mat-icon>
-              } @else {
-                <mat-icon class="warn" [matTooltip]="t('import.mapping.guess')">help</mat-icon>
+    <section class="mapping" [attr.aria-label]="t('import.steps.mapping')">
+      <div class="map-head" aria-hidden="true">
+        <span>{{ t('import.mapping.colFile') }}</span>
+        <span></span>
+        <span>{{ t('import.mapping.colField') }}</span>
+        <span class="end">{{ t('import.mapping.colStatus') }}</span>
+      </div>
+      <ol class="cols">
+        @for (col of store.columns(); track col.index) {
+          @let e = entry(col);
+          @let f = fieldOf(col);
+          <li class="col" [class.skipped]="!e" [attr.data-testid]="TID.import.mappingRow(col.index)">
+            <div class="src">
+              <span class="header">{{ col.header || t('import.mapping.noHeader', { n: col.index + 1 }) }}</span>
+              <span class="samples">
+                @for (s of col.samples.slice(0, 3); track $index) { <span class="sample" dir="auto">{{ s || '—' }}</span> }
+              </span>
+            </div>
+            <tui-icon class="arrow" icon="@font.arrow_forward" aria-hidden="true" />
+            <div class="dst">
+              <tui-textfield tuiChevron class="field-pick" [stringify]="fieldName()" (focusout)="resync(col)">
+                <label tuiLabel>{{ t('import.mapping.field') }}</label>
+                <input tuiComboBox [formControl]="ctrl(col)" autocomplete="off" [attr.data-testid]="TID.import.mappingSelect(col.index)" />
+                <tui-data-list *tuiDropdown class="field-list">
+                  @for (k of fieldKeys() | tuiFilterByInput; track k) {
+                    <button tuiOption type="button" [value]="k" [disabled]="usedElsewhere(k, col)" [class.skip-opt]="k === SKIP">
+                      <span class="opt">
+                        <span class="opt-label">{{ fieldName()(k) }}</span>
+                        @if (k !== SKIP && isRequired(k)) { <span class="req-dot" aria-hidden="true" [title]="t('import.mapping.required')">*</span> }
+                      </span>
+                    </button>
+                  }
+                </tui-data-list>
+              </tui-textfield>
+              @if (f && f.lookupKeys.length) {
+                <tui-textfield tuiChevron class="lookup" [stringify]="lookupNames().get(f.key)!">
+                  <label tuiLabel>{{ t('import.mapping.lookup') }}</label>
+                  <input tuiSelect [ngModel]="e?.lookupKey ?? AUTO" (ngModelChange)="onLookup(col, $event)" />
+                  <tui-data-list *tuiDropdown>
+                    <button tuiOption type="button" [value]="AUTO">{{ t('import.mapping.lookupAuto') }}</button>
+                    @for (k of f.lookupKeys; track k.key) { <button tuiOption type="button" [value]="k.key">{{ k.label | l }}</button> }
+                  </tui-data-list>
+                </tui-textfield>
               }
-            </span>
-          </div>
-        </li>
-      }
-    </ol>
+              @if (f) { <span class="sr-only">{{ f.label | l }}</span> }
+            </div>
+            <div class="status">
+              @if (!e) {
+                <span tuiChip size="xs" appearance="neutral" iconStart="@font.block" [tuiHint]="t('import.mapping.skipped')">{{ t('import.mapping.chipSkip') }}</span>
+              } @else if ((e.confidence ?? 1) >= 1) {
+                <span tuiChip size="xs" appearance="positive" iconStart="@font.check" [tuiHint]="t('import.mapping.exact')">{{ t('import.mapping.chipExact') }}</span>
+              } @else {
+                <span tuiChip size="xs" appearance="warning" iconStart="@font.help" [tuiHint]="t('import.mapping.guess')">{{ t('import.mapping.chipGuess') }}</span>
+              }
+              @if (f?.required) { <span tuiChip size="xs" appearance="neutral" class="req-chip">{{ t('import.mapping.required') }}</span> }
+            </div>
+          </li>
+        }
+      </ol>
+    </section>
 
     <!-- options -->
     <section class="options">
-      <h3>{{ t('import.options.title') }}</h3>
+      <h3 class="signal-underline">{{ t('import.options.title') }}</h3>
       <div class="opt-grid">
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
-          <mat-label>{{ t('import.options.upsertKey') }}</mat-label>
-          <mat-select [value]="store.options().upsertKey ?? SKIP" (selectionChange)="onUpsert($event.value)">
-            <mat-option [value]="SKIP">{{ t('import.options.createOnly') }}</mat-option>
+        <tui-textfield tuiChevron [stringify]="upsertName()">
+          <label tuiLabel>{{ t('import.options.upsertKey') }}</label>
+          <input tuiSelect [ngModel]="store.options().upsertKey ?? CREATE" (ngModelChange)="onUpsert($event)" />
+          <tui-data-list *tuiDropdown>
+            <button tuiOption type="button" [value]="CREATE">{{ t('import.options.createOnly') }}</button>
             @for (u of store.upsertChoices(); track u.value) {
-              <mat-option [value]="u.value">{{ t('import.options.matchBy', { keys: u.label }) }}</mat-option>
+              <button tuiOption type="button" [value]="u.value">{{ t('import.options.matchBy', { keys: u.label }) }}</button>
             }
-          </mat-select>
-        </mat-form-field>
+          </tui-data-list>
+        </tui-textfield>
         @if (store.options().upsertKey) {
-          <mat-form-field appearance="outline" subscriptSizing="dynamic">
-            <mat-label>{{ t('import.options.onExisting') }}</mat-label>
-            <mat-select [value]="store.options().onExisting" (selectionChange)="store.setOption('onExisting', $event.value)">
-              @for (o of onExistingChoices; track o) { <mat-option [value]="o">{{ t('import.options.existing.' + o) }}</mat-option> }
-            </mat-select>
-          </mat-form-field>
+          <tui-textfield tuiChevron [stringify]="existingName()">
+            <label tuiLabel>{{ t('import.options.onExisting') }}</label>
+            <input tuiSelect [ngModel]="store.options().onExisting" (ngModelChange)="$event && store.setOption('onExisting', $event)" />
+            <tui-data-list *tuiDropdown>
+              @for (o of onExistingChoices; track o) { <button tuiOption type="button" [value]="o">{{ t('import.options.existing.' + o) }}</button> }
+            </tui-data-list>
+          </tui-textfield>
         }
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
-          <mat-label>{{ t('import.options.dateOrder') }}</mat-label>
-          <mat-select [value]="store.options().dateOrder" (selectionChange)="store.setOption('dateOrder', $event.value)">
-            @for (o of dateOrders; track o) { <mat-option [value]="o">{{ t('import.options.date.' + o) }}</mat-option> }
-          </mat-select>
-        </mat-form-field>
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
-          <mat-label>{{ t('import.options.onError') }}</mat-label>
-          <mat-select [value]="store.options().onError" (selectionChange)="store.setOption('onError', $event.value)">
-            @for (o of onErrorChoices; track o) { <mat-option [value]="o">{{ t('import.options.error.' + o) }}</mat-option> }
-          </mat-select>
-        </mat-form-field>
+        <tui-textfield tuiChevron [stringify]="dateName()">
+          <label tuiLabel>{{ t('import.options.dateOrder') }}</label>
+          <input tuiSelect [ngModel]="store.options().dateOrder" (ngModelChange)="$event && store.setOption('dateOrder', $event)" />
+          <tui-data-list *tuiDropdown>
+            @for (o of dateOrders; track o) { <button tuiOption type="button" [value]="o">{{ t('import.options.date.' + o) }}</button> }
+          </tui-data-list>
+        </tui-textfield>
+        <tui-textfield tuiChevron [stringify]="errorName()">
+          <label tuiLabel>{{ t('import.options.onError') }}</label>
+          <input tuiSelect [ngModel]="store.options().onError" (ngModelChange)="$event && store.setOption('onError', $event)" />
+          <tui-data-list *tuiDropdown>
+            @for (o of onErrorChoices; track o) { <button tuiOption type="button" [value]="o">{{ t('import.options.error.' + o) }}</button> }
+          </tui-data-list>
+        </tui-textfield>
       </div>
 
       <div class="template">
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
-          <mat-label>{{ t('import.mapping.templateName') }}</mat-label>
-          <input matInput [ngModel]="templateDraft()" (ngModelChange)="templateDraft.set($event)" (keydown.enter)="saveTemplate()"
+        <tui-textfield class="tpl-name" iconStart="@font.bookmark">
+          <label tuiLabel>{{ t('import.mapping.templateName') }}</label>
+          <input tuiInput [ngModel]="templateDraft()" (ngModelChange)="templateDraft.set($event)" (keydown.enter)="saveTemplate()"
                  [attr.data-testid]="TID.import.templateName" autocomplete="off" />
-        </mat-form-field>
-        <button mat-stroked-button type="button" (click)="saveTemplate()" [disabled]="!templateDraft().trim()" [attr.data-testid]="TID.import.saveTemplate">
-          <mat-icon>bookmark_add</mat-icon>{{ t('import.mapping.saveTemplate') }}
+        </tui-textfield>
+        <button tuiButton appearance="secondary" type="button" iconStart="@font.bookmark_add" (click)="saveTemplate()"
+                [disabled]="!templateDraft().trim()" [attr.data-testid]="TID.import.saveTemplate">
+          {{ t('import.mapping.saveTemplate') }}
         </button>
         @if (store.templateName(); as name) {
-          <span class="chip info">
+          <span tuiChip size="s" appearance="info" iconStart="@font.schedule" class="pending">
             {{ t('import.mapping.templatePending', { name }) }}
-            <button type="button" class="chip-x" (click)="store.templateName.set(null)" [attr.aria-label]="t('common.cancel')">×</button>
+            <button tuiIconButton type="button" size="xs" appearance="icon" iconStart="@font.close" (click)="store.templateName.set(null)">{{ t('common.cancel') }}</button>
           </span>
         }
       </div>
     </section>
 
-    <div class="actions">
-      <button mat-button type="button" (click)="store.step.set(0)">
-        <mat-icon class="rtl-flip">arrow_back</mat-icon>{{ t('common.back') }}
-      </button>
+    <footer class="actions">
+      <button tuiButton appearance="flat" type="button" iconStart="@font.arrow_back" class="back" (click)="store.step.set(0)">{{ t('common.back') }}</button>
       <span class="spacer"></span>
-      <button mat-flat-button type="button" (click)="store.validate()" [disabled]="!store.canValidate() || !!store.busy()"
+      <button tuiButton appearance="accent" type="button" iconStart="@font.fact_check" [loading]="store.busy() === 'validate'"
+              (click)="store.validate()" [disabled]="!store.canValidate() || (!!store.busy() && store.busy() !== 'validate')"
               [attr.data-testid]="TID.import.validate">
-        <mat-icon>{{ store.busy() === 'validate' ? 'hourglass_top' : 'fact_check' }}</mat-icon>
-        {{ store.busy() === 'validate' ? t('import.mapping.validating') : t('import.mapping.validate') }}
+        {{ t('import.mapping.validate') }}
       </button>
-    </div>
-    @if (store.busy() === 'validate') { <mat-progress-bar mode="indeterminate" /> }
+    </footer>
   }
 </div>

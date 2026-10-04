@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { TuiButton, TuiIcon, TuiNotification } from '@taiga-ui/core';
+import { TuiButtonLoading } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { IMPORT_LIMITS, TID } from '@ecms/shared';
 import { I18N_PIPES } from '../../core/i18n/pipes';
@@ -11,60 +10,77 @@ import { ImportStore } from './import-store';
 /** Step 1 — رفع الملف: drop/browse a file (.xlsx/.csv ≤ 5 MB), upload it, or download the Excel template. */
 @Component({
   selector: 'ecms-import-step-upload',
-  imports: [MatButtonModule, MatIconModule, MatProgressBarModule, TranslocoDirective, FileDropZone, ...I18N_PIPES],
+  imports: [TuiButton, TuiButtonLoading, TuiIcon, TuiNotification, TranslocoDirective, FileDropZone, ...I18N_PIPES],
   template: `
     <div class="wrap" *transloco="let t">
       <ecms-file-drop-zone accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
         [busy]="store.busy() === 'upload'" [testid]="TID.import.file" (file)="store.pickFile($event)">
-        <strong>{{ t('import.upload.drop') }}</strong>
-        <span class="muted">{{ t('import.upload.limits', { mb: maxMb, rows: (maxRows | num) }) }}</span>
+        <strong class="drop">{{ t('import.upload.drop') }}</strong>
+        <span class="limits">{{ t('import.upload.limits', { mb: maxMb, rows: (maxRows | num) }) }}</span>
       </ecms-file-drop-zone>
 
-      @if (store.fileError(); as err) { <p class="error" role="alert">{{ err }}</p> }
+      @if (store.fileError(); as err) {
+        <div tuiNotification appearance="negative" size="m" icon="@font.error" role="alert">{{ err }}</div>
+      }
 
       @if (store.staged(); as f) {
         <div class="file">
-          <mat-icon>description</mat-icon>
+          <span class="file-icon" aria-hidden="true"><tui-icon icon="@font.description" /></span>
           <div class="file-info">
             <strong>{{ f.name }}</strong>
-            <span class="muted num">{{ (f.size / 1024 | num: 0) }} KB</span>
+            <span class="meta num"><bdi>{{ (f.size / 1024 | num: 0) }} KB</bdi></span>
           </div>
-          <button mat-flat-button type="button" (click)="store.uploadStaged()" [disabled]="!!store.busy()" [attr.data-testid]="TID.import.upload">
-            <mat-icon>cloud_upload</mat-icon>{{ store.busy() === 'upload' ? t('import.upload.uploading') : t('import.upload.upload') }}
+          <button tuiButton appearance="accent" type="button" iconStart="@font.cloud_upload" [loading]="store.busy() === 'upload'"
+                  [disabled]="!!store.busy() && store.busy() !== 'upload'" (click)="store.uploadStaged()" [attr.data-testid]="TID.import.upload">
+            {{ t('import.upload.upload') }}
           </button>
         </div>
-        @if (store.busy() === 'upload') { <mat-progress-bar mode="indeterminate" /> }
       } @else if (store.upload(); as up) {
-        <div class="file">
-          <mat-icon>task</mat-icon>
+        <div class="file done">
+          <span class="file-icon" aria-hidden="true"><tui-icon icon="@font.task" /></span>
           <div class="file-info">
             <strong>{{ up.fileName }}</strong>
-            <span class="muted">{{ t('import.upload.rows', { n: (up.rowCount | num), cols: (up.columns.length | num) }) }}</span>
+            <span class="meta">{{ t('import.upload.rows', { n: (up.rowCount | num), cols: (up.columns.length | num) }) }}</span>
           </div>
-          <button mat-flat-button type="button" (click)="store.step.set(1)">
-            {{ t('import.next') }}<mat-icon iconPositionEnd class="rtl-flip">arrow_forward</mat-icon>
+          <button tuiButton appearance="accent" type="button" iconEnd="@font.arrow_forward" class="next" (click)="store.step.set(1)">
+            {{ t('import.next') }}
           </button>
         </div>
       }
 
-      <div class="row">
-        <button mat-stroked-button type="button" (click)="store.downloadTemplate()" [disabled]="store.busy() === 'download'">
-          <mat-icon>download</mat-icon>{{ t('import.upload.template') }}
+      <div class="template">
+        <button tuiButton appearance="secondary" size="s" type="button" iconStart="@font.download"
+                [loading]="store.busy() === 'download'" (click)="store.downloadTemplate()">
+          {{ t('import.upload.template') }}
         </button>
-        <span class="muted">{{ t('import.upload.templateHint') }}</span>
+        <span class="hint">{{ t('import.upload.templateHint') }}</span>
       </div>
     </div>
   `,
   styles: `
-    .wrap { display: flex; flex-direction: column; gap: 16px; padding-block: 8px; }
-    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-    .muted { color: var(--ecms-text-2); font-size: .875rem; }
-    .error { margin: 0; padding: 8px 12px; border-radius: 10px; color: var(--ecms-bad);
-      background: color-mix(in srgb, var(--ecms-bad) 10%, transparent); }
-    .file { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 10px 12px; border-radius: 12px;
-      background: var(--ecms-surface-2); }
-    .file-info { display: flex; flex-direction: column; flex: 1; min-inline-size: 0; }
+    .wrap { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
+    .drop { font: var(--tui-typography-body-l); font-weight: 600; color: var(--ecms-text); }
+    .limits { color: var(--ecms-text-2); font: var(--tui-typography-body-s); }
+    .file {
+      display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-3);
+      padding: var(--ecms-space-3) var(--ecms-space-4); border-radius: var(--ecms-radius-m);
+      border: 1px solid var(--ecms-border); background: var(--ecms-surface-2);
+    }
+    .file-icon {
+      display: grid; place-items: center; inline-size: 40px; block-size: 40px; border-radius: var(--ecms-radius-s); flex: none;
+      background: var(--ecms-surface); color: var(--ecms-text-2);
+      tui-icon { font-size: 33px; }
+    }
+    .file.done .file-icon { color: var(--ecms-ok); background: var(--ecms-ok-bg); }
+    .file-info { display: flex; flex-direction: column; flex: 1 1 180px; min-inline-size: 0; }
     .file-info strong { overflow-wrap: anywhere; }
+    .meta { color: var(--ecms-text-2); font: var(--tui-typography-body-s); }
+    .next::after { transform: scaleX(var(--tui-inline, 1)); }
+    .template { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2) var(--ecms-space-3); }
+    .hint { color: var(--ecms-text-2); font: var(--tui-typography-body-s); }
+    @media (max-width: 599.98px) {
+      .file button { inline-size: 100%; }
+    }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

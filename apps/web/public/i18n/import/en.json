@@ -20,6 +20,13 @@
     "headerRowHint": "Row number that holds the column titles"
   },
   "mapping": {
+    "colFile": "File column",
+    "colField": "Field in the app",
+    "colStatus": "Status",
+    "chipSkip": "Skipped",
+    "chipExact": "Matched",
+    "chipGuess": "Guess",
+    "required": "Required",
     "field": "Field",
     "skip": "Ignore this column",
     "lookup": "Match by",

@@ -1,41 +1,50 @@
 <div class="billing" *transloco="let t">
   <div class="toolbar">
-    <button mat-flat-button type="button" (click)="collect()" [disabled]="!canCollect()" [attr.data-testid]="TID.payment.collect">
-      <mat-icon>payments</mat-icon>{{ t('students.billing.collect') }}
+    <h3 class="pane-title">{{ t('students.tabs.billing') }}</h3>
+    <button tuiButton appearance="secondary" type="button" iconStart="@font.request_quote" (click)="assignPlan()">
+      {{ t('students.billing.assignPlan') }}
     </button>
-    <button mat-stroked-button type="button" (click)="assignPlan()">
-      <mat-icon>request_quote</mat-icon>{{ t('students.billing.assignPlan') }}
+    <button tuiButton appearance="accent" type="button" iconStart="@font.payments" (click)="collect()" [disabled]="!canCollect()"
+            [attr.data-testid]="TID.payment.collect">
+      {{ t('students.billing.collect') }}
     </button>
   </div>
 
-  @if (state.account.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-  @if (state.account.error()) { <p class="error">{{ t('students.billing.loadError') }}</p> }
+  @if (state.account.error()) {
+    <div tuiNotification appearance="negative" size="m" icon="@font.cloud_off" role="alert">{{ t('students.billing.loadError') }}</div>
+  }
 
   @if (account(); as acc) {
     <!-- balance summary -->
-    <dl class="summary">
-      <div [class.bad]="acc.balance.dueNow > 0"><dt>{{ t('students.billing.dueNow') }}</dt><dd class="num">{{ acc.balance.dueNow | money }}</dd></div>
-      <div [class.bad]="acc.balance.overdue > 0"><dt>{{ t('students.billing.overdue') }}</dt><dd class="num">{{ acc.balance.overdue | money }}</dd></div>
-      <div><dt>{{ t('students.billing.totalOpen') }}</dt><dd class="num">{{ acc.balance.totalOpen | money }}</dd></div>
-      <div [class.ok]="acc.balance.credit > 0"><dt>{{ t('students.billing.credit') }}</dt><dd class="num">{{ acc.balance.credit | money }}</dd></div>
-      <div><dt>{{ t('students.billing.nextDue') }}</dt><dd class="num">{{ acc.balance.nextDue ? (acc.balance.nextDue | appDate) : '—' }}</dd></div>
+    <dl class="kpis stagger">
+      <div class="kpi" [class.signal]="acc.balance.dueNow > 0">
+        <dt>{{ t('students.billing.dueNow') }}</dt><dd class="num"><bdi>{{ acc.balance.dueNow | money }}</bdi></dd>
+      </div>
+      <div class="kpi" [class.signal]="acc.balance.overdue > 0">
+        <dt>{{ t('students.billing.overdue') }}</dt><dd class="num"><bdi>{{ acc.balance.overdue | money }}</bdi></dd>
+      </div>
+      <div class="kpi"><dt>{{ t('students.billing.totalOpen') }}</dt><dd class="num"><bdi>{{ acc.balance.totalOpen | money }}</bdi></dd></div>
+      <div class="kpi" [class.ok]="acc.balance.credit > 0">
+        <dt>{{ t('students.billing.credit') }}</dt><dd class="num"><bdi>{{ acc.balance.credit | money }}</bdi></dd>
+      </div>
+      <div class="kpi"><dt>{{ t('students.billing.nextDue') }}</dt><dd class="num small">{{ acc.balance.nextDue ? (acc.balance.nextDue | appDate) : '—' }}</dd></div>
     </dl>
 
     <!-- plans -->
-    <section>
-      <h3>{{ t('students.billing.plans') }}</h3>
+    <section class="block">
+      <h4 class="block-title"><tui-icon icon="@font.request_quote" aria-hidden="true" />{{ t('students.billing.plans') }}</h4>
       @if (acc.plans.length) {
         <div class="plans">
           @for (p of acc.plans; track p.id) {
             <article class="plan">
               <header>
-                <strong>{{ p.plan?.display || planType(p['type']) }}</strong>
-                <ecms-status-badge [value]="str(p['state'])" [options]="PLAN_STATE">{{ opt(PLAN_STATE, p['state']) }}</ecms-status-badge>
+                <strong class="plan-name">{{ p.plan?.display || planType(p['type']) }}</strong>
+                <ecms-status-badge [value]="str(p['state'])" [options]="PLAN_STATE" />
               </header>
               <dl>
                 <div><dt>{{ t('students.billing.type') }}</dt><dd>{{ planType(p['type']) }}</dd></div>
                 @if (p.group) { <div><dt>{{ t('students.billing.group') }}</dt><dd>{{ p.group.display }}</dd></div> }
-                <div><dt>{{ t('students.billing.amount') }}</dt><dd class="num">{{ num(p['amount']) | money }}</dd></div>
+                <div><dt>{{ t('students.billing.amount') }}</dt><dd class="num strong"><bdi>{{ num(p['amount']) | money }}</bdi></dd></div>
                 @if (discountText(p); as d) { <div><dt>{{ t('students.billing.discount') }}</dt><dd>{{ d }}</dd></div> }
                 <div>
                   <dt>{{ t('students.billing.period') }}</dt>
@@ -46,16 +55,19 @@
           }
         </div>
       } @else {
-        <p class="muted">{{ t('students.billing.noPlans') }}</p>
+        <div class="empty">
+          <span class="empty-icon" aria-hidden="true"><tui-icon icon="@font.request_quote" /></span>
+          <span>{{ t('students.billing.noPlans') }}</span>
+        </div>
       }
     </section>
 
     <!-- installments -->
-    <section>
-      <h3>{{ t('students.billing.installments') }}</h3>
+    <section class="block">
+      <h4 class="block-title"><tui-icon icon="@font.event_note" aria-hidden="true" />{{ t('students.billing.installments') }}</h4>
       @if (installments().length) {
         <div class="table-wrap">
-          <table>
+          <table class="ecms-table">
             <thead>
               <tr>
                 <th>{{ t('students.billing.colDue') }}</th><th>{{ t('students.billing.colItem') }}</th>
@@ -66,54 +78,56 @@
             </thead>
             <tbody>
               @for (i of installments(); track i.id) {
-                <tr [class.muted-row]="i.payStatus === 'cancelled'">
-                  <td class="num">{{ i.dueDate | appDate }}</td>
-                  <td>
-                    {{ kind(i) }}
-                    @if (i.groupName) { <small>· {{ i.groupName }}</small> }
-                    @if (i.periodMonth) { <small>· {{ i.periodMonth | appDate: 'month' }}</small> }
+                <tr [class.muted-row]="i.payStatus === 'cancelled'" [class.overdue]="i.payStatus === 'overdue'">
+                  <td class="num nowrap">{{ i.dueDate | appDate }}</td>
+                  <td class="item">
+                    <span>{{ kind(i) }}</span>
+                    @if (i.groupName || i.periodMonth) {
+                      <small>{{ i.groupName }}@if (i.groupName && i.periodMonth) { · }@if (i.periodMonth) { {{ i.periodMonth | appDate: 'month' }} }</small>
+                    }
                   </td>
                   <td class="end num">{{ i.amount | money }}</td>
                   <td class="end num">{{ i.discountAmount ? (i.discountAmount | money) : '—' }}</td>
                   <td class="end num">{{ i.paidAmount | money }}</td>
-                  <td class="end num strong">{{ i.residual | money }}</td>
-                  <td><ecms-status-badge [value]="i.payStatus" [options]="PAY_STATUS">{{ opt(PAY_STATUS, i.payStatus) }}</ecms-status-badge></td>
+                  <td class="end num strong" [class.due]="i.residual > 0 && i.payStatus === 'overdue'">{{ i.residual | money }}</td>
+                  <td><ecms-status-badge [value]="i.payStatus" [options]="PAY_STATUS" /></td>
                 </tr>
               }
             </tbody>
           </table>
         </div>
       } @else {
-        <p class="muted">{{ t('students.billing.noInstallments') }}</p>
+        <div class="empty">
+          <span class="empty-icon" aria-hidden="true"><tui-icon icon="@font.event_available" /></span>
+          <span>{{ t('students.billing.noInstallments') }}</span>
+        </div>
       }
     </section>
 
     <!-- payments -->
-    <section>
-      <h3>{{ t('students.billing.payments') }}</h3>
+    <section class="block">
+      <h4 class="block-title"><tui-icon icon="@font.receipt_long" aria-hidden="true" />{{ t('students.billing.payments') }}</h4>
       @if (acc.payments.length) {
         <div class="table-wrap">
-          <table>
+          <table class="ecms-table">
             <thead>
               <tr>
                 <th>{{ t('students.billing.colReceipt') }}</th><th>{{ t('students.billing.colDate') }}</th>
                 <th class="end">{{ t('students.billing.colAmount') }}</th><th>{{ t('students.billing.colMethod') }}</th>
-                <th>{{ t('students.billing.colState') }}</th><th></th>
+                <th>{{ t('students.billing.colState') }}</th><th class="end"><span class="sr-only">{{ t('students.billing.printReceipt') }}</span></th>
               </tr>
             </thead>
             <tbody>
               @for (p of acc.payments; track p.id) {
                 <tr [class.muted-row]="p.state === 'void'">
-                  <td><bdi dir="ltr" class="num">{{ p.receiptNo }}</bdi></td>
-                  <td class="num">{{ p.paymentDate | appDate }}</td>
+                  <td><a class="receipt num" [href]="'/print/receipt/' + p.id" target="_blank" rel="noopener"><bdi dir="ltr">{{ p.receiptNo }}</bdi></a></td>
+                  <td class="num nowrap">{{ p.paymentDate | appDate }}</td>
                   <td class="end num strong">{{ p.amount | money }}</td>
                   <td>{{ method(p.method) }}</td>
-                  <td><ecms-status-badge [value]="p.state" [options]="PAYMENT_STATE">{{ opt(PAYMENT_STATE, p.state) }}</ecms-status-badge></td>
+                  <td><ecms-status-badge [value]="p.state" [options]="PAYMENT_STATE" /></td>
                   <td class="end">
-                    <a mat-icon-button [href]="'/print/receipt/' + p.id" target="_blank" rel="noopener"
-                       [attr.aria-label]="t('students.billing.printReceipt')">
-                      <mat-icon>receipt_long</mat-icon>
-                    </a>
+                    <a tuiIconButton appearance="flat" size="xs" iconStart="@font.print" [href]="'/print/receipt/' + p.id" target="_blank" rel="noopener"
+                       [tuiHint]="t('students.billing.printReceipt')">{{ t('students.billing.printReceipt') }}</a>
                   </td>
                 </tr>
               }
@@ -121,8 +135,22 @@
           </table>
         </div>
       } @else {
-        <p class="muted">{{ t('students.billing.noPayments') }}</p>
+        <div class="empty">
+          <span class="empty-icon" aria-hidden="true"><tui-icon icon="@font.receipt_long" /></span>
+          <span>{{ t('students.billing.noPayments') }}</span>
+        </div>
       }
     </section>
+  } @else if (state.account.isLoading()) {
+    <!-- skeleton while the account loads -->
+    <div class="kpis" aria-busy="true">
+      @for (i of [1, 2, 3, 4, 5]; track i) {
+        <div class="kpi"><dt [tuiSkeleton]="true">—————</dt><dd [tuiSkeleton]="true">000 ج.م</dd></div>
+      }
+    </div>
+    <div class="block" aria-hidden="true">
+      <div class="skel-line" [tuiSkeleton]="true"></div>
+      <div class="skel-block" [tuiSkeleton]="true"></div>
+    </div>
   }
 </div>

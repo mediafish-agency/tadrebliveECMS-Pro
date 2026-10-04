@@ -1,22 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatChipsModule } from '@angular/material/chips';
-import { MatDatepickerModule } from '@angular/material/datepicker';
-import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatSelectModule } from '@angular/material/select';
+import { TuiButton, TuiCalendar, TuiCheckbox, TuiDataList, TuiDropdown, TuiIcon, TuiLabel, TuiNotification, TuiTextfield } from '@taiga-ui/core';
+import { TuiButtonLoading, TuiChevron, TuiChip, TuiInputDate, TuiInputNumber, TuiSelect } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
-import { TID, studentPlanModel, type EnrollRequest, type EnrollResponse, type L, type M2O, type SelectionOption } from '@ecms/shared';
+import { TID, cairoToday, studentPlanModel, type EnrollRequest, type EnrollResponse, type L, type M2O, type SelectionOption } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { cairoTodayDate, toIsoDate } from '../payments/dates';
+import { EcmsDialogs, dialogContext } from '../../core/ui/dialogs';
 import { RecordPicker, recordDisplay, type PickedRecord } from '../students/record-picker';
 import { GroupsApi } from './groups-api';
 
@@ -27,13 +19,16 @@ export interface EnrollStudentsData {
   seatsLeft?: number | null;
 }
 
-export function openEnrollStudents(dialog: MatDialog, data: EnrollStudentsData) {
-  return dialog.open<EnrollStudentsDialog, EnrollStudentsData, boolean>(EnrollStudentsDialog, { data, width: '720px', maxWidth: '96vw' });
+/** Opens «تسجيل طلاب»; resolves true when at least one student was enrolled / wait-listed. `label` is the translated title. */
+export async function openEnrollStudents(dialogs: EcmsDialogs, label: string, data: EnrollStudentsData): Promise<boolean> {
+  return (await dialogs.open<boolean, EnrollStudentsData>(EnrollStudentsDialog, { data, label, size: 'l' })) === true;
 }
 
 type DiscountType = NonNullable<EnrollRequest['discountType']>;
 const DISCOUNT_TYPES: SelectionOption[] = studentPlanModel.fields['discountType']?.options ?? [];
 const DISCOUNT_REASONS: SelectionOption[] = studentPlanModel.fields['discountReason']?.options ?? [];
+/** «no reason» option value (Taiga selects reopen on empty values) */
+const NO_REASON = '__none__';
 
 interface ResultLine { name: string; message: L }
 
@@ -41,8 +36,8 @@ interface ResultLine { name: string; message: L }
 @Component({
   selector: 'ecms-enroll-students-dialog',
   imports: [
-    ReactiveFormsModule, MatButtonModule, MatCheckboxModule, MatChipsModule, MatDatepickerModule, MatDialogModule, MatFormFieldModule,
-    MatIconModule, MatInputModule, MatProgressBarModule, MatSelectModule, TranslocoDirective, RecordPicker, ...I18N_PIPES,
+    ReactiveFormsModule, TuiButton, TuiButtonLoading, TuiCalendar, TuiCheckbox, TuiChevron, TuiChip, TuiDataList, TuiDropdown, TuiIcon,
+    TuiInputDate, TuiInputNumber, TuiLabel, TuiNotification, TuiSelect, TuiTextfield, TranslocoDirective, RecordPicker, ...I18N_PIPES,
   ],
   providers: [provideTranslocoScope('groups', 'payments')],
   templateUrl: './enroll-students.dialog.html',
@@ -50,14 +45,15 @@ interface ResultLine { name: string; message: L }
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class EnrollStudentsDialog {
-  protected data = inject<EnrollStudentsData>(MAT_DIALOG_DATA);
-  private ref = inject(MatDialogRef<EnrollStudentsDialog, boolean>);
+  protected readonly ctx = dialogContext<EnrollStudentsData, boolean>();
+  protected readonly data = this.ctx.data;
   private groups = inject(GroupsApi);
   private toast = inject(Toast);
   private i18n = inject(I18nService);
   protected readonly TID = TID;
   protected readonly discountTypes = DISCOUNT_TYPES;
   protected readonly discountReasons = DISCOUNT_REASONS;
+  protected readonly NO_REASON = NO_REASON;
 
   readonly students = signal<PickedRecord[]>([]);
   readonly plan = signal<PickedRecord | null>(null);
@@ -65,10 +61,11 @@ export class EnrollStudentsDialog {
   readonly result = signal<EnrollResponse | null>(null);
 
   readonly form = new FormGroup({
-    startDate: new FormControl<Date>(cairoTodayDate(), { nonNullable: true }),
+    /** 'YYYY-MM-DD' (Taiga InputDate keeps ISO strings through the app-wide transformer) */
+    startDate: new FormControl<string | null>(cairoToday()),
     discountType: new FormControl<DiscountType>('none', { nonNullable: true }),
     discountValue: new FormControl<number | null>(null),
-    discountReason: new FormControl<string | null>(null),
+    discountReason: new FormControl<string>(NO_REASON, { nonNullable: true }),
     waitlist: new FormControl(false, { nonNullable: true }),
   });
   readonly discountType = toSignal(this.form.controls.discountType.valueChanges, { initialValue: 'none' as DiscountType });
@@ -79,6 +76,18 @@ export class EnrollStudentsDialog {
   });
   readonly errorLines = computed<ResultLine[]>(() => (this.result()?.errors ?? []).map((e) => ({ name: this.nameOf(e.studentId), message: e.message })));
   readonly warningLines = computed<ResultLine[]>(() => (this.result()?.warnings ?? []).map((e) => ({ name: this.nameOf(e.studentId), message: e.message })));
+
+  protected readonly optionLabel = computed(() => {
+    this.i18n.lang();
+    return (list: SelectionOption[]) => (v: string | null): string => {
+      if (!v || v === NO_REASON) return v === NO_REASON ? '—' : '';
+      const o = list.find((x) => x.value === v);
+      return o ? this.i18n.l(o.label) : v;
+    };
+  });
+  protected readonly discountTypeName = computed(() => this.optionLabel()(DISCOUNT_TYPES));
+  protected readonly discountReasonName = computed(() => this.optionLabel()(DISCOUNT_REASONS));
+  protected readonly discountPostfix = computed(() => (this.discountType() === 'percent' ? ' %' : this.i18n.lang() === 'ar' ? ' ج.م' : ' EGP'));
 
   protected studentSubtitle = (r: PickedRecord): string | null => {
     const parts = [r['code'], r['phone']].filter((x): x is string => typeof x === 'string' && !!x);
@@ -104,12 +113,13 @@ export class EnrollStudentsDialog {
     if (!this.students().length || this.busy()) return;
     const v = this.form.getRawValue();
     const discount = v.discountType !== 'none' && (v.discountValue ?? 0) > 0;
+    const reason = v.discountReason === NO_REASON ? null : v.discountReason;
     const req: EnrollRequest = {
       studentIds: this.students().map((s) => s.id),
-      startDate: toIsoDate(v.startDate) ?? undefined,
+      startDate: v.startDate ?? undefined,
       waitlist: v.waitlist,
       discountType: discount ? v.discountType : 'none',
-      ...(discount ? { discountValue: Number(v.discountValue), discountReason: v.discountReason } : {}),
+      ...(discount ? { discountValue: Number(v.discountValue), discountReason: reason } : {}),
       ...(this.plan() ? { planId: this.plan()!.id } : {}),
     };
     this.busy.set(true);
@@ -119,7 +129,7 @@ export class EnrollStudentsDialog {
         const done = r.enrolled.length + r.waitlisted.length;
         if (!r.errors.length && !r.warnings.length) {
           this.toast.success(this.i18n.t('groups.enroll.success', { n: done }));
-          this.ref.close(done > 0);
+          this.ctx.close(done > 0);
           return;
         }
         // keep only the students that failed so the user can fix and retry
@@ -136,7 +146,7 @@ export class EnrollStudentsDialog {
 
   close() {
     const r = this.result();
-    this.ref.close(!!r && r.enrolled.length + r.waitlisted.length > 0);
+    this.ctx.close(!!r && r.enrolled.length + r.waitlisted.length > 0);
   }
 
   /** names of every student picked in this dialog (successful ones leave the chip list) */

@@ -1,12 +1,8 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, booleanAttribute, computed, effect, inject, input, model, output, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { MatAutocompleteModule } from '@angular/material/autocomplete';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { TuiDataList, TuiDropdown, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
+import { TuiChevron, TuiComboBox } from '@taiga-ui/kit';
 import { catchError, debounceTime, distinctUntilChanged, of, switchMap, tap } from 'rxjs';
 import { TID, getModelDef, type Domain } from '@ecms/shared';
 import { ModelApi } from '../../core/api/model-api.service';
@@ -24,47 +20,41 @@ export function recordDisplay(model: string, r: PickedRecord | null | undefined)
 }
 
 /**
- * Searchable many2one picker over the generic engine (POST /api/m/:model/search), with an optional subtitle per
- * option (e.g. group capacity «18/25»). Local to F3 features until the shared m2o widget lands.
+ * Searchable many2one picker over the generic engine (POST /api/m/:model/search) on Taiga's ComboBox, with an optional
+ * subtitle per option (e.g. group capacity «18/25»). Server search is debounced (250 ms); the first page is offered
+ * before typing.
  *   <ecms-record-picker model="group" [fields]="['name','capacity']" [(value)]="group" [subtitle]="fn" />
  */
 @Component({
   selector: 'ecms-record-picker',
-  imports: [ReactiveFormsModule, MatAutocompleteModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule],
+  imports: [ReactiveFormsModule, TuiChevron, TuiComboBox, TuiDataList, TuiDropdown, TuiLabel, TuiLoader, TuiTextfield],
   template: `
-    <mat-form-field appearance="outline" class="picker" subscriptSizing="dynamic">
-      <mat-label>{{ label() }}</mat-label>
-      <mat-icon matIconPrefix>search</mat-icon>
-      <input matInput [formControl]="ctrl" [matAutocomplete]="auto" [placeholder]="placeholder()"
-             [required]="required()" [attr.data-testid]="testid()" autocomplete="off" />
-      @if (loading()) {
-        <mat-spinner matIconSuffix diameter="18" />
-      } @else if (value() && !ctrl.disabled) {
-        <button matIconSuffix mat-icon-button type="button" (click)="clear()" [attr.aria-label]="clearLabel()">
-          <mat-icon>close</mat-icon>
-        </button>
-      }
-      <mat-autocomplete #auto="matAutocomplete" [displayWith]="displayFn" (optionSelected)="pick($event.option.value)">
+    <tui-textfield tuiChevron iconStart="@font.search" class="picker" [stringify]="displayFn" [identityMatcher]="sameId">
+      @if (label()) { <label tuiLabel>{{ label() }}</label> }
+      <input tuiComboBox [formControl]="ctrl" [placeholder]="placeholder()" [required]="required()" [attr.data-testid]="testid()"
+             autocomplete="off" (input)="onType($any($event.target).value)" />
+      @if (loading()) { <tui-loader size="s" class="spin" /> }
+      <tui-data-list *tuiDropdown [emptyContent]="loading() ? loadingLabel() : emptyLabel()">
         @for (r of results(); track r.id; let i = $index) {
-          <mat-option [value]="r" [disabled]="optionDisabled()(r)" [attr.data-testid]="TID.m2o.option(i)">
+          <button tuiOption type="button" [value]="r" [disabled]="optionDisabled()(r)" [attr.data-testid]="TID.m2o.option(i)">
             <span class="opt">
               <span class="opt-title">{{ display(r) }}</span>
               @if (subtitle()(r); as s) { <small class="opt-sub">{{ s }}</small> }
             </span>
-          </mat-option>
+          </button>
         }
-        @if (!loading() && searched() && !results().length) {
-          <mat-option disabled>{{ emptyLabel() }}</mat-option>
-        }
-      </mat-autocomplete>
-      @if (hint()) { <mat-hint>{{ hint() }}</mat-hint> }
-    </mat-form-field>
+      </tui-data-list>
+    </tui-textfield>
+    @if (hint()) { <small class="hint">{{ hint() }}</small> }
   `,
   styles: `
-    :host { display: block; }
+    :host { display: flex; flex-direction: column; gap: 4px; min-inline-size: 0; }
     .picker { inline-size: 100%; }
-    .opt { display: flex; flex-direction: column; line-height: 1.3; padding-block: 4px; }
-    .opt-sub { color: var(--ecms-text-2); }
+    .spin { margin-inline-end: 4px; }
+    .opt { display: flex; flex-direction: column; line-height: 1.35; padding-block: 2px; min-inline-size: 0; }
+    .opt-title { overflow: hidden; text-overflow: ellipsis; }
+    .opt-sub { color: var(--ecms-text-2); font: var(--tui-typography-body-s); }
+    .hint { color: var(--ecms-text-2); font: var(--tui-typography-body-s); padding-inline: 4px; }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -90,23 +80,25 @@ export class RecordPicker {
   readonly value = model<PickedRecord | null>(null);
   readonly picked = output<PickedRecord>();
 
-  protected readonly ctrl = new FormControl<string | PickedRecord | null>(null);
+  protected readonly ctrl = new FormControl<PickedRecord | null>(null);
   protected readonly results = signal<PickedRecord[]>([]);
   protected readonly loading = signal(false);
   protected readonly searched = signal(false);
   private readonly query = signal<string | null>(null);
 
   protected readonly emptyLabel = computed(() => (this.i18n.lang() === 'ar' ? 'مفيش نتايج مطابقة' : 'No matches'));
-  protected readonly clearLabel = computed(() => (this.i18n.lang() === 'ar' ? 'مسح' : 'Clear'));
-  protected readonly displayFn = (v: string | PickedRecord | null): string => (v && typeof v === 'object' ? this.display(v) : (v ?? ''));
+  protected readonly loadingLabel = computed(() => (this.i18n.lang() === 'ar' ? 'بندوّر…' : 'Searching…'));
+  protected readonly displayFn = (v: PickedRecord | string | null): string => (v && typeof v === 'object' ? this.display(v) : (v ?? ''));
+  protected readonly sameId = (a: PickedRecord | null, b: PickedRecord | null): boolean => !!a && !!b && a.id === b.id;
 
   constructor() {
     const destroyRef = inject(DestroyRef);
-    // typing → query; picking an option writes an object into the control (handled by pick()).
+    // a picked option writes the record into the control; typing (no match yet) writes null
     this.ctrl.valueChanges.pipe(takeUntilDestroyed(destroyRef)).subscribe((v) => {
-      if (typeof v === 'string') {
-        this.query.set(v);
-        if (this.value()) this.value.set(null);
+      if (v && typeof v === 'object') {
+        if (v.id !== this.value()?.id) this.pick(v);
+      } else if (this.value()) {
+        this.value.set(null);
       }
     });
 
@@ -133,12 +125,12 @@ export class RecordPicker {
         this.searched.set(true);
       });
 
-    // external value → input text
+    // external value → control
     effect(() => {
       const v = this.value();
       const cur = this.ctrl.value;
-      if (v && (typeof cur !== 'object' || cur?.id !== v.id)) this.ctrl.setValue(v, { emitEvent: false });
-      if (!v && cur && typeof cur === 'object') this.ctrl.setValue(null, { emitEvent: false });
+      if (v && cur?.id !== v.id) this.ctrl.setValue(v, { emitEvent: false });
+      if (!v && cur) this.ctrl.setValue(null, { emitEvent: false });
     });
     effect(() => (this.disabled() ? this.ctrl.disable({ emitEvent: false }) : this.ctrl.enable({ emitEvent: false })));
     // initial suggestions (first page) so the user can pick without typing
@@ -151,18 +143,28 @@ export class RecordPicker {
     return base + code;
   }
 
+  protected onType(text: string) {
+    // the shown text of a picked record is not a search
+    const v = this.ctrl.value;
+    if (v && typeof v === 'object' && this.display(v) === text) return;
+    this.query.set(text);
+  }
+
   protected pick(r: PickedRecord) {
     this.picked.emit(r);
     if (this.clearOnPick()) {
-      this.ctrl.setValue('', { emitEvent: false });
       this.value.set(null);
+      this.query.set('');
+      // after the ComboBox has finished taking the option (it stores it right after notifying the form)
+      queueMicrotask(() => this.ctrl.setValue(null, { emitEvent: false }));
       return;
     }
-    this.value.set(r);
+    if (this.value()?.id !== r.id) this.value.set(r);
   }
 
   clear() {
-    this.ctrl.setValue('');
+    this.ctrl.setValue(null);
     this.value.set(null);
+    this.query.set('');
   }
 }

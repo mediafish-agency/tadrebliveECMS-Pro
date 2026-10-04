@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { TuiButton, TuiHint, TuiIcon, TuiNotification } from '@taiga-ui/core';
+import { TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
 import {
   PAYMENT_METHODS, PAY_STATUS, PLAN_TYPES, TID, installmentModel, paymentModel, studentPlanModel,
@@ -13,7 +12,6 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { FormStore } from '../../engine/form/form-store';
 import { StatusBadge } from '../../shared/ui/status-badge';
 import { PaymentDialogs } from '../payments/payment-dialogs';
-import { m2o } from '../groups/groups-api';
 import { StudentFormState } from './student-form.state';
 
 const KIND = installmentModel.fields['kind']?.options ?? [];
@@ -24,7 +22,7 @@ const PAYMENT_STATE = paymentModel.fields['state']?.options ?? [];
 /** «خطة الدفع والمدفوعات» tab: balance summary, plan cards, installments, payments (+ receipts), assign plan / collect. */
 @Component({
   selector: 'ecms-student-billing',
-  imports: [MatButtonModule, MatIconModule, MatProgressBarModule, TranslocoDirective, StatusBadge, ...I18N_PIPES],
+  imports: [TuiButton, TuiHint, TuiIcon, TuiNotification, TuiSkeleton, TranslocoDirective, StatusBadge, ...I18N_PIPES],
   templateUrl: './student-billing.html',
   styleUrl: './student-billing.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -39,7 +37,6 @@ export class StudentBilling {
   protected readonly PAY_STATUS = PAY_STATUS;
   protected readonly PLAN_STATE = PLAN_STATE;
   protected readonly PAYMENT_STATE = PAYMENT_STATE;
-  protected readonly m2o = m2o;
 
   readonly account = computed(() => (this.state.account.hasValue() ? this.state.account.value() : null));
   readonly canCollect = computed(() => this.auth.can('payment:collect'));
@@ -84,5 +81,4 @@ export class StudentBilling {
     if (!id) return;
     void this.paymentDialogs.assignPlan({ studentId: id }).then((ok) => ok && this.state.refresh());
   }
-
 }

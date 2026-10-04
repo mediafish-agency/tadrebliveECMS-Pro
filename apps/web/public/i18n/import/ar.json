@@ -20,6 +20,13 @@
     "headerRowHint": "رقم الصف اللي فيه أسماء الأعمدة"
   },
   "mapping": {
+    "colFile": "عمود في الملف",
+    "colField": "الحقل في البرنامج",
+    "colStatus": "الحالة",
+    "chipSkip": "متجاهَل",
+    "chipExact": "مؤكد",
+    "chipGuess": "تخمين",
+    "required": "مطلوب",
     "field": "الحقل",
     "skip": "تجاهل العمود ده",
     "lookup": "ندوّر بـ",
