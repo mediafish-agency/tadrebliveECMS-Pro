@@ -32,7 +32,7 @@ export const EG_MOBILE_MASK: MaskitoOptions = {
 @Component({
   selector: 'ecms-design-showcase',
   imports: [
-    JsonPipe, ReactiveFormsModule, TuiButton, TuiCalendar, TuiDataList, TuiDropdown, TuiError, TuiHint, TuiIcon, TuiInput, TuiLabel,
+    JsonPipe, ReactiveFormsModule, TuiButton, TuiCalendar, TuiDataList, TuiDropdown, TuiError, TuiHint, TuiInput, TuiLabel,
     TuiLoader, TuiTextfield, TuiCheckbox, TuiRadio, TuiFilterByInputPipe, TuiAvatar, TuiBadge, TuiButtonLoading, TuiChevron, TuiChip,
     TuiComboBox, TuiDataListWrapper, TuiFiles, TuiInputDate, TuiInputNumber, TuiInputTime, TuiPagination, TuiProgress,
     TuiSegmented, TuiSelect, TuiSkeleton, TuiStatus, TuiStepper, TuiSwitch, TuiTabs, MaskitoDirective,

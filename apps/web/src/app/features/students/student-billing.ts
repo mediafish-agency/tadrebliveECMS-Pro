@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { TranslocoDirective } from '@jsverse/transloco';
@@ -13,8 +12,7 @@ import { I18N_PIPES } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { FormStore } from '../../engine/form/form-store';
 import { StatusBadge } from '../../shared/ui/status-badge';
-import { openAssignPlan } from '../payments/assign-plan.dialog';
-import { openReceivePayment } from '../payments/receive-payment.dialog';
+import { PaymentDialogs } from '../payments/payment-dialogs';
 import { m2o } from '../groups/groups-api';
 import { StudentFormState } from './student-form.state';
 
@@ -34,7 +32,7 @@ const PAYMENT_STATE = paymentModel.fields['state']?.options ?? [];
 export class StudentBilling {
   protected state = inject(StudentFormState);
   private form = inject(FormStore);
-  private dialog = inject(MatDialog);
+  private paymentDialogs = inject(PaymentDialogs);
   private auth = inject(AuthService);
   private i18n = inject(I18nService);
   protected readonly TID = TID;
@@ -76,15 +74,15 @@ export class StudentBilling {
     const id = this.state.studentId();
     if (!id) return;
     const name = this.form.record()?.['nameAr'];
-    openReceivePayment(this.dialog, { studentId: id, studentName: typeof name === 'string' ? name : null, amount: this.state.balance()?.dueNow || null })
-      .afterClosed()
-      .subscribe((r) => r && this.state.refresh());
+    void this.paymentDialogs
+      .receivePayment({ studentId: id, studentName: typeof name === 'string' ? name : null, amount: this.state.balance()?.dueNow || null })
+      .then((r) => r && this.state.refresh());
   }
 
   assignPlan() {
     const id = this.state.studentId();
     if (!id) return;
-    openAssignPlan(this.dialog, { studentId: id }).afterClosed().subscribe((ok) => ok && this.state.refresh());
+    void this.paymentDialogs.assignPlan({ studentId: id }).then((ok) => ok && this.state.refresh());
   }
 
 }

@@ -3,7 +3,6 @@ import { HttpClient } from '@angular/common/http';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
-import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
@@ -15,7 +14,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { KpiCard } from '../../shared/ui/kpi-card';
 import { injectCairoClock, sessionPhase } from '../attendance/session-phase';
-import { openReceivePayment } from '../payments/receive-payment.dialog';
+import { PaymentDialogs } from '../payments/payment-dialogs';
 import { CollectionsChart } from './collections-chart';
 
 type Tone = 'primary' | 'ok' | 'warn' | 'bad' | 'info';
@@ -49,7 +48,7 @@ interface Kpi {
 })
 export class HomePage {
   private http = inject(HttpClient);
-  private dialog = inject(MatDialog);
+  private paymentDialogs = inject(PaymentDialogs);
   private auth = inject(AuthService);
   private ctx = inject(AppContext);
   private i18n = inject(I18nService);
@@ -109,8 +108,8 @@ export class HomePage {
   );
 
   collect(student?: { studentId: number; name: string; overdue: number }) {
-    openReceivePayment(this.dialog, student ? { studentId: student.studentId, studentName: student.name, amount: student.overdue } : {})
-      .afterClosed()
-      .subscribe((r) => r && this.dashboard.reload());
+    void this.paymentDialogs
+      .receivePayment(student ? { studentId: student.studentId, studentName: student.name, amount: student.overdue } : {})
+      .then((r) => r && this.dashboard.reload());
   }
 }
