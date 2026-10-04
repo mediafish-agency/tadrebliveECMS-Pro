@@ -18,7 +18,7 @@ export async function setWeeklySchedule(page: Page, slots: ScheduleSlot[]): Prom
     await expect(days).toHaveCount(i + 1);
     await box.getByTestId(TID.schedule.day(i)).click();
     await chooseOption(page, WEEKDAY_LABELS[slot.day]!.ar);
-    await expect(box.getByTestId(TID.schedule.day(i))).toContainText(WEEKDAY_LABELS[slot.day]!.ar);
+    await expect(box.getByTestId(TID.schedule.day(i))).toHaveValue(WEEKDAY_LABELS[slot.day]!.ar);
     await box.getByTestId(TID.schedule.start(i)).fill(slot.start);
     await box.getByTestId(TID.schedule.end(i)).fill(slot.end);
   }

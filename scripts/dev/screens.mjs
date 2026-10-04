@@ -18,6 +18,13 @@ for (const c of combos) {
   const key = `${c.lang}-${c.theme}-${c.tag}`; if (only && !only.includes(key)) continue;
   const ctx = await browser.newContext({ viewport: { width: c.w, height: c.h }, reducedMotion: 'reduce', locale: c.lang === 'ar' ? 'ar-EG' : 'en-US', timezoneId: 'Africa/Cairo' });
   await ctx.addInitScript(([l, t]) => localStorage.setItem('ecms.prefs', JSON.stringify({ lang: l, theme: t })), [c.lang, c.theme]);
+  // Signed-in users' saved settings override local prefs: rewrite them per combo in auth responses (nothing is saved server-side).
+  await ctx.route(/\/api\/auth\/(login|refresh|me)$/, async (route) => {
+    const res = await route.fetch(); let body = await res.text();
+    try { const j = JSON.parse(body); const u = j.user ?? j; if (u && u.settings) { u.settings.lang = c.lang; u.settings.theme = c.theme; } body = JSON.stringify(j); } catch {}
+    await route.fulfill({ response: res, body });
+  });
+  await ctx.route(/\/api\/settings\/me$/, (route) => (route.request().method() === 'PATCH' ? route.fulfill({ status: 200, body: '{}' }) : route.continue()));
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error' && !/401|Unauthorized/.test(m.text())) { errors++; console.log(`  [console ${key}] ${m.text().slice(0, 160)}`); } });
   page.on('pageerror', (e) => { errors++; console.log(`  [pageerror ${key}] ${String(e).slice(0, 160)}`); });

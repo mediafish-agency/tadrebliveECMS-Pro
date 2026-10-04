@@ -98,7 +98,7 @@ All of these follow dark mode automatically, because they re-resolve on `[tuiThe
 | Date (`'YYYY-MM-DD'` value) | `<tui-textfield><label tuiLabel>…</label><input tuiInputDate formControlName="d"/><tui-calendar *tuiDropdown/></tui-textfield>`. The value transformer is global (`core/ui/taiga.providers.ts`). Weeks start Saturday; format dd/mm/yyyy |
 | Time (`'HH:mm'`) | `<input tuiInputTime formControlName="t"/>` inside `tui-textfield` |
 | Money | `<input tuiInputNumber [min]="0" postfix=" ج.م" formControlName="amount"/>` |
-| Egyptian mobile | `<input tuiInput dir="ltr" inputmode="tel" [maskito]="EG_MOBILE_MASK" …/>` plus the `egPhone` validator (`normalizeEgMobile`). The stored value is normalized to E.164 by the widget |
+| Egyptian mobile (never `type="tel"` — Taiga then flips the whole field to LTR) | `<input tuiInput dir="ltr" inputmode="tel" [maskito]="EG_MOBILE_MASK" …/>` plus the `egPhone` validator (`normalizeEgMobile`). The stored value is normalized to E.164 by the widget |
 | Checkbox / switch / radio | `<label tuiLabel><input tuiCheckbox type="checkbox" …/> نشط</label>`, `tuiSwitch`, `tuiRadio` |
 | Segmented | `<tui-segmented size="s"><button type="button">…</button>…</tui-segmented>` (`[(activeItemIndex)]`) |
 | Tabs | `<tui-tabs [(activeItemIndex)]="tab"><button tuiTab type="button">…</button></tui-tabs>` + `@switch` |
@@ -113,6 +113,7 @@ All of these follow dark mode automatically, because they re-resolve on `[tuiThe
 | Pagination | `<tui-pagination [length]="pages" [(index)]="page"/>` |
 | File input | `<label tuiInputFiles><input tuiInputFiles accept=".xlsx,.csv" [formControl]="file"/></label>` |
 | Table | Native `<table class="ecms-table">` (sticky header, red start-edge bar on hover/active). Optional `tuiTable` sorting from `@taiga-ui/addon-table` |
+| Multi-select chips | `<ecms-check-chips formControlName="workingDays" [options]="…"/>` (`core/ui/check-chips.ts`, toggle chips bound to a string/number array) |
 | Side navigation | `TuiNavigation` (`header[tuiNavigationHeader]`, `aside[tuiNavigationAside]`, `[tuiAsideItem]`, `main[tuiNavigationMain]`); aside background is `--tui-theme-color` (charcoal) |
 
 ## 5. Dialogs, confirm, notifications (adapters, so never use raw Taiga services in features)
@@ -122,9 +123,12 @@ All of these follow dark mode automatically, because they re-resolve on `[tuiThe
   - Footer layout: `.actions { display:flex; justify-content:flex-end; gap:8px }`. Cancel is `secondary`; confirm is `accent`, or `primary-destructive` for destructive confirms.
   - File: `core/ui/dialogs.ts`.
 - **Confirm:** `await inject(ConfirmService).ask({ title, message, danger, icon, typeToConfirm })` returns a boolean. Import from `core/feedback/confirm.dialog` (also re-exported from `shared/ui/confirm-dialog`).
+- **Busy dialogs:** `ctx.busy(true)` while a request runs blocks Esc, overlay click and ×; `ctx.busy(false)` afterwards. Footers use the global `.dialog-actions` class.
 - **Toasts:** `inject(Toast).success(msg) | info(msg) | error(err)`. `error()` understands `ApiError`. File: `core/feedback/toast.service.ts`.
 
 ## 6. Icons
+- The icon font is a **540 KB static instance** (`styles/fonts/material-symbols-rounded-fill.woff2`, FILL axis kept) generated from `material-symbols`; regenerate with the fonttools command in `styles/_icons.scss` after upgrading the package. **Never** `@use 'material-symbols/rounded'` (it brings back the 5.4 MB variable font that showed ligature words in WebKit).
+- `index.html` preloads the font and keeps icon names transparent until `html.icons-ready`; icon names are hidden from accessible names. `.icon-filled` works on `tui-icon` and `iconStart` hosts.
 - Material Symbols Rounded through Taiga's font-icon mode. Write `icon="@font.<name>"` and `iconStart="@font.<name>"`.
 - Standalone: `<tui-icon icon="@font.school" />` (import `TuiIcon`).
 - Directional icons (`arrow_forward`, `chevron_left` and similar) need `class="rtl-flip"`, or use logical chevrons.

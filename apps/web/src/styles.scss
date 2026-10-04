@@ -2,7 +2,6 @@
 @use '@fontsource-variable/rubik';
 @use 'styles/icons';
 @use 'styles/taiga';
-@use 'styles/theme';
 @use 'styles/tokens';
 @use 'styles/base';
 @use 'styles/layout';
@@ -13,7 +12,6 @@
 
 @include icons.apply();
 @include taiga.apply();
-@include theme.apply();
 @include tokens.apply();
 @include base.apply();
 @include layout.apply();
