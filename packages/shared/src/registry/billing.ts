@@ -1,11 +1,12 @@
 import type { ModelDef } from '../model.js';
 import { ACTIVE_FIELD, CREATED_AT, opt } from './common.js';
 
+// A plan type is a kind, not a state: no status colour (green/amber would read as paid/due). Plain neutral chips.
 export const PLAN_TYPES = [
-  opt('monthly', 'شهري', 'Monthly', 'info', ['شهرية', 'اشتراك شهري']),
-  opt('per_session', 'بالحصة', 'Per session', 'warn', ['حصة', 'بالحصه']),
-  opt('full_course', 'الكورس كامل', 'Full course', 'ok', ['كورس', 'ترم']),
-  opt('installments', 'أقساط', 'Installments', 'muted', ['تقسيط', 'اقساط']),
+  opt('monthly', 'شهري', 'Monthly', undefined, ['شهرية', 'اشتراك شهري']),
+  opt('per_session', 'بالحصة', 'Per session', undefined, ['حصة', 'بالحصه']),
+  opt('full_course', 'الكورس كامل', 'Full course', undefined, ['كورس', 'ترم']),
+  opt('installments', 'أقساط', 'Installments', undefined, ['تقسيط', 'اقساط']),
 ];
 
 // A payment method is a fact, not a state: no status colour (red would read as a failed payment). The badge renders

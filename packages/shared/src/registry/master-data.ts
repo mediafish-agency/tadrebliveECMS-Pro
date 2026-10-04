@@ -12,11 +12,12 @@ export const gradeModel: ModelDef = {
     nameEn: { type: 'char', label: { ar: 'الاسم بالإنجليزي', en: 'Name (EN)' }, search: true, list: 'optional', imp: true, exp: true },
     stage: {
       type: 'selection', label: { ar: 'المرحلة', en: 'Stage' }, required: true, filter: true, groupBy: true, list: true, imp: true, exp: true,
+      // a school stage is a category, not a state: no status colour
       options: [
-        opt('kg', 'رياض أطفال', 'Kindergarten', 'muted', ['حضانة', 'kg']),
-        opt('primary', 'ابتدائي', 'Primary', 'info', ['الابتدائية', 'ابتدائية']),
-        opt('preparatory', 'إعدادي', 'Preparatory', 'warn', ['الاعدادية', 'اعدادي']),
-        opt('secondary', 'ثانوي', 'Secondary', 'ok', ['الثانوية', 'ثانوي']),
+        opt('kg', 'رياض أطفال', 'Kindergarten', undefined, ['حضانة', 'kg']),
+        opt('primary', 'ابتدائي', 'Primary', undefined, ['الابتدائية', 'ابتدائية']),
+        opt('preparatory', 'إعدادي', 'Preparatory', undefined, ['الاعدادية', 'اعدادي']),
+        opt('secondary', 'ثانوي', 'Secondary', undefined, ['الثانوية', 'ثانوي']),
         opt('university', 'جامعي', 'University'),
         opt('other', 'أخرى', 'Other'),
       ],

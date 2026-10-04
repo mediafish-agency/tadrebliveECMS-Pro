@@ -104,7 +104,8 @@ export const sessionModel: ModelDef = {
     roomId: { type: 'many2one', label: { ar: 'القاعة', en: 'Room' }, relation: { model: 'room', display: 'name', importKeys: ['name'] }, filter: true, groupBy: true, list: 'optional', exp: true },
     kind: {
       type: 'selection', label: { ar: 'النوع', en: 'Kind' }, default: 'regular', filter: true, groupBy: true, list: 'optional', exp: true,
-      options: [opt('regular', 'عادية', 'Regular'), opt('makeup', 'تعويضية', 'Make-up', 'info'), opt('exam', 'امتحان', 'Exam', 'warn'), opt('review', 'مراجعة', 'Review')],
+      // a session kind is a category, not a state (the state field carries the colour)
+      options: [opt('regular', 'عادية', 'Regular'), opt('makeup', 'تعويضية', 'Make-up'), opt('exam', 'امتحان', 'Exam'), opt('review', 'مراجعة', 'Review')],
     },
     state: {
       type: 'selection', label: { ar: 'الحالة', en: 'Status' }, default: 'scheduled', filter: true, groupBy: true, list: true, exp: true,
