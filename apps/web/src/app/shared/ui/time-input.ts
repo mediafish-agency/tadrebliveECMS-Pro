@@ -10,7 +10,7 @@ import { ControlBridge } from '../forms/control-bridge';
 import { errorText } from '../forms/errors';
 import { useLatinDigits } from '../forms/latin-digits';
 import { time12MaskOptions } from '../forms/time12-mask';
-import { PERIOD_LABELS, cairoHhmm, completeTime12, from12, periodOf, stepTime, to12, type DayPeriod } from '../forms/time12';
+import { PERIOD_LABELS, cairoHhmm, from12, periodOf, settleTime12, stepTime, to12, type DayPeriod } from '../forms/time12';
 import { time24Validator } from '../forms/validators';
 
 const PERIODS: readonly DayPeriod[] = ['am', 'pm'];
@@ -19,9 +19,11 @@ const PERIODS: readonly DayPeriod[] = ['am', 'pm'];
  * Time of day on the 12-hour clock: an LTR «hh:mm» field (Maskito) and a compact ص | م (AM | PM) toggle inside one Taiga
  * textfield. Value: 'HH:mm' (24h) | null; half-typed text is passed on as typed so the validator flags it.
  *   <ecms-time-input formControlName="start" label="من" [testId]="TID.schedule.start(i)" />
- * Typing a 24h time («16:00», «16») or a written period («4:00 pm», «4 م») converts to 04:00 + م; ↑/↓ step the minutes by
- * `step` (5); a/p or ص/م set the period; Arabic-Indic digits are accepted. An empty field takes `defaultPeriod` (م: centers
- * teach in the afternoon and evening). `testId` lands on the native <input>, so e2e `fill('16:00')` works.
+ * Typing is 12-hour («1:30», «130», «2:00», «12:15», «9» — rules in `shared/forms/time12-mask.ts`); an hour that only
+ * exists on the 24h clock («16», «13:», «00») or a written period («4:00 pm», «4 م») converts and sets the period, while
+ * 01–12 keep the toggle. ↑/↓ step the minutes by `step` (5); a/p or ص/م set the period; Arabic-Indic digits are accepted.
+ * An empty field takes `defaultPeriod` (م: centers teach in the afternoon and evening). `testId` lands on the native
+ * <input>, so e2e `fill('16:00')` works (use a 13–23 hour, or set the period, for an unambiguous value).
  */
 @Component({
   selector: 'ecms-time-input',
@@ -106,10 +108,20 @@ export class TimeInput implements ControlValueAccessor, OnInit {
   private readonly chosen = signal<DayPeriod | null>(null);
   protected readonly period = computed<DayPeriod>(() => this.chosen() ?? this.defaultPeriod());
   protected readonly labels = computed(() => PERIOD_LABELS[this.i18n.lang()]);
-  protected readonly groupLabel = computed(() => (this.i18n.lang() === 'ar' ? 'صباحًا أو مساءً' : 'AM or PM'));
+  /** «من: صباحًا أو مساءً» — the field's label first, so a screen reader knows which time the toggle belongs to */
+  protected readonly groupLabel = computed(() => {
+    const what = this.i18n.lang() === 'ar' ? 'صباحًا أو مساءً' : 'AM or PM';
+    return this.label() ? `${this.label()}: ${what}` : what;
+  });
   protected readonly error = computed(() => errorText(this.bridge.errors(), this.copy));
-  /** Maskito: 12h 'hh:mm'; a 24h time or a written period sets the period (read back in onInput) */
-  protected readonly mask = time12MaskOptions((p) => this.chosen.set(p));
+  /**
+   * Maskito: 12h 'hh:mm'; a 24h hour or a written period sets the period. The text change that usually comes with it
+   * emits from onInput; a period word on its own («م» from a phone keyboard) changes no text, so emit after the event.
+   */
+  protected readonly mask = time12MaskOptions((p) => {
+    this.chosen.set(p);
+    setTimeout(() => this.emit());
+  });
   /** the last value sent to (or received from) the form, so unchanged edits are not re-emitted */
   private last: string | null = null;
   private onChange: (v: string | null) => void = () => {};
@@ -120,7 +132,8 @@ export class TimeInput implements ControlValueAccessor, OnInit {
   }
 
   ngOnInit(): void {
-    this.bridge.init([time24Validator]);
+    // detach: a custom-filter row keeps its control when the field changes from a time to, say, a name
+    this.bridge.init([time24Validator], { detachOnDestroy: true });
   }
 
   writeValue(v: unknown): void {
@@ -153,9 +166,10 @@ export class TimeInput implements ControlValueAccessor, OnInit {
   }
 
   protected onBlur(): void {
-    const done = completeTime12(this.text());
-    if (done !== this.text()) {
-      this.text.set(done);
+    const done = settleTime12(this.text());
+    if (done.text !== this.text() || done.period) {
+      this.text.set(done.text);
+      if (done.period) this.chosen.set(done.period);
       this.emit();
     }
     this.onTouched();
@@ -165,7 +179,8 @@ export class TimeInput implements ControlValueAccessor, OnInit {
     if (this.readonly() || this.bridge.disabled()) return;
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       e.preventDefault();
-      const now = from12(completeTime12(this.text()), this.period());
+      const done = settleTime12(this.text());
+      const now = from12(done.text, done.period ?? this.period());
       // an empty (or unreadable) field starts at the next step after the current time in Cairo
       const next = now === null ? stepTime(cairoHhmm(new Date()), 1, this.step()) : stepTime(now, e.key === 'ArrowUp' ? 1 : -1, this.step());
       const t = to12(next)!;
@@ -183,12 +198,21 @@ export class TimeInput implements ControlValueAccessor, OnInit {
     }
   }
 
-  /** A segment picks its period; in the compact toggle (the other segment hidden) the active one flips it. */
+  /**
+   * A segment picks its period; in the compact toggle (the other segment hidden) the active one flips it. Enter/Space on
+   * the compact toggle hides the focused segment, so the focus moves to the one that shows up (a pointer click keeps the
+   * focus where it was: mousedown is prevented).
+   */
   protected onPeriodClick(p: DayPeriod, e: Event): void {
+    const button = e.currentTarget as HTMLElement;
+    const group = button.parentElement;
     const other: DayPeriod = p === 'am' ? 'pm' : 'am';
-    const otherButton = (e.currentTarget as HTMLElement).parentElement?.querySelector(`[data-period="${other}"]`);
+    const otherButton = group?.querySelector<HTMLElement>(`[data-period="${other}"]`);
     const compact = !!otherButton && otherButton.getClientRects().length === 0;
-    this.choose(compact && p === this.period() ? other : p);
+    const next = compact && p === this.period() ? other : p;
+    const focused = button.ownerDocument.activeElement === button;
+    this.choose(next);
+    if (focused && next !== p) this.focusPeriod(group, next);
   }
 
   /** ← → ↑ ↓ inside the ص | م radio group switch the period (roving focus). */
@@ -197,9 +221,12 @@ export class TimeInput implements ControlValueAccessor, OnInit {
     e.preventDefault();
     const next: DayPeriod = this.period() === 'am' ? 'pm' : 'am';
     this.choose(next);
-    const group = e.currentTarget as HTMLElement;
-    // after the render: the compact toggle only shows the active segment
-    afterNextRender(() => group.querySelector<HTMLElement>(`[data-period="${next}"]`)?.focus(), { injector: this.injector });
+    this.focusPeriod(e.currentTarget as HTMLElement, next);
+  }
+
+  /** after the render: the compact toggle only shows the active segment */
+  private focusPeriod(group: HTMLElement | null, p: DayPeriod): void {
+    afterNextRender(() => group?.querySelector<HTMLElement>(`[data-period="${p}"]`)?.focus(), { injector: this.injector });
   }
 
   protected choose(p: DayPeriod): void {

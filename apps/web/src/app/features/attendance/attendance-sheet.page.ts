@@ -10,7 +10,6 @@ import { ATTENDANCE_STATUS, TID, whatsappNumber, type AttendanceSheetRow, type A
 import { AuthService } from '../../core/auth/auth.service';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { formatTime12 } from '../../shared/forms/time12';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { BillingApi } from '../payments/billing-api';
 import { AttendanceSheetStore, STATUS_ORDER } from './attendance-sheet.store';
@@ -140,7 +139,7 @@ export class AttendanceSheetPage {
     const phone = whatsappNumber(row.guardianPhone ?? row.phone);
     if (!phone) return null;
     const s = this.session();
-    const vars: Record<string, string> = { student: row.name, group: s?.groupName ?? '', date: s?.date ?? '', time: formatTime12(s?.startTime, { lang: this.i18n.lang() }) };
+    const vars: Record<string, string> = { student: row.name, group: s?.groupName ?? '', date: s?.date ?? '', time: s?.startTime?.slice(0, 5) ?? '' };
     const tpl = this.center()?.waAbsenceTemplate;
     const text = tpl ? tpl.replace(/\{\{?\s*(\w+)\s*\}?\}/g, (m, k: string) => vars[k] ?? m) : this.i18n.t('attendance.sheet.waAbsence', vars);
     return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;

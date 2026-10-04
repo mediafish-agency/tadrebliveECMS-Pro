@@ -104,25 +104,32 @@ export function parseTimeText(raw: string): ParsedTime | null {
 }
 
 /**
- * A 24h-only hour at the start of the field (00 or 13–23, e.g. from typing «16» or pasting «16:00») → the 12h text with
- * its period; the rest of the text is kept as typed ('16:3' → '04:3' م). Anything else → null (already 12h).
+ * A typed hour (1–2 digits) → the 12h hour text plus the period when the hour decides it: '4' → 04 · '12' → 12 (period
+ * left to the toggle) · '00' → 12 ص · '13'…'23' → 01…11 م (24h). Not an hour ('0', '24', 'x') → null.
  */
-export function hours24To12(text: string): Time12 | null {
-  const m = /^(\d\d)(.*)$/.exec(text);
-  if (!m) return null;
-  const h = Number(m[1]);
-  if (h === 0) return { text: `12${m[2]}`, period: 'am' };
-  if (h >= 13 && h <= 23) return { text: `${pad(h - 12)}${m[2]}`, period: 'pm' };
+export function hourOf(h: string): ParsedTime | null {
+  if (!/^\d{1,2}$/.test(h)) return null;
+  const n = Number(h);
+  if (h.length === 2 && n === 0) return { text: '12', period: 'am' };
+  if (n >= 1 && n <= 12) return { text: pad(n), period: null };
+  if (h.length === 2 && n >= 13 && n <= 23) return { text: pad(n - 12), period: 'pm' };
   return null;
 }
 
-/** Leaving a half-typed field: '4' / '04' / '04:' → '04:00', '04:3' → '04:30'; complete or unreadable text is returned as is. */
-export function completeTime12(text: string): string {
-  const m = /^(\d{1,2})(?::(\d?))?$/.exec(toLatinDigits(text).trim());
-  if (!m) return text;
-  const h = Number(m[1]);
-  if (h < 1 || h > 12) return text;
-  return `${pad(h)}:${m[2] ? `${m[2]}0` : '00'}`;
+/**
+ * Leaving a half-typed field (blur, ↑/↓): '4' / '04' / '04:' → 04:00 · '04:3' → 04:30 · '4:30' → 04:30. An hour that only
+ * exists on the 24h clock is read as one: '13' → 01:00 م · '00' → 12:00 ص. The period is null when the toggle keeps
+ * deciding; unreadable text ('0', '0:30', 'ab') comes back as is, so the validator flags it.
+ */
+export function settleTime12(text: string): ParsedTime {
+  const s = toLatinDigits(text).trim();
+  const m = /^(\d{1,2})(?::(\d{0,2}))?$/.exec(s);
+  const h = m ? hourOf(m[1]!) : null;
+  if (!m || !h) return { text, period: null };
+  const mm = m[2] ?? '';
+  const minutes = mm.length === 2 ? mm : mm.length === 1 ? `${mm}0` : '00';
+  if (Number(minutes) > 59) return { text, period: null };
+  return { text: `${h.text}:${minutes}`, period: h.period };
 }
 
 /**
