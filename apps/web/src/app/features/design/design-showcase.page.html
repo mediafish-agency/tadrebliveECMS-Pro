@@ -11,39 +11,8 @@
   </header>
 
   <main class="grid stagger">
-    <!-- Page header: TuiHeader + TuiTitle (what <ecms-page-header> renders) -->
-    <section tuiCardLarge="compact" appearance="floating" class="card wide">
-      <header tuiHeader class="head">
-        <h3 tuiTitle>رأس الصفحة <span tuiSubtitle>TuiHeader · TuiTitle · tuiSubtitle · tuiAccessories</span></h3>
-      </header>
-      <ecms-page-header title="الطلاب" subtitle="٢٤٨ طالب مستمر في ١٢ مجموعة">
-        <button tuiButton appearance="secondary" type="button" iconStart="@tui.file-up">استيراد</button>
-        <button tuiButton appearance="accent" type="button" iconStart="@tui.plus">طالب جديد</button>
-      </ecms-page-header>
-    </section>
-
-    <!-- Surfaces, elevation, radii, type scale -->
-    <section tuiCardLarge="compact" appearance="floating" class="card wide">
-      <header tuiHeader class="head">
-        <h3 tuiTitle>الأسطح والخطوط <span tuiSubtitle>canvas → raised (16px) → overlay (20px) · Rubik</span></h3>
-      </header>
-      <div class="layers">
-        <div class="layer base"><b>base</b><small dir="ltr">--ecms-canvas</small></div>
-        <div class="layer raised"><b>raised</b><small dir="ltr">--ecms-surface · elevation-1</small></div>
-        <div class="layer overlay"><b>overlay</b><small dir="ltr">--ecms-overlay · elevation-3</small></div>
-      </div>
-      <div class="type">
-        <span class="t-display">مساء الخير يا أحمد</span>
-        <span class="t-title">الطلاب · Students</span>
-        <span class="t-heading">حصص النهارده · Today's sessions</span>
-        <span class="t-body">نص عادي ١٤px بارتفاع ١٫٦ عشان النقط تحت ي ب ج متتقطعش.</span>
-        <span class="t-label">عنوان حقل · Field label</span>
-        <span class="t-caption">ملاحظة صغيرة · Caption</span>
-      </div>
-    </section>
-
     <!-- Buttons -->
-    <section tuiCardLarge="compact" appearance="floating" class="card">
+    <section tuiCardLarge class="card">
       <header tuiHeader class="head"><h3 tuiTitle>الأزرار <span tuiSubtitle>زرار أحمر واحد بس في الشاشة</span></h3></header>
       <div class="row">
         <button tuiButton appearance="accent" type="button" iconStart="@tui.plus">طالب جديد</button>
@@ -56,23 +25,8 @@
       </div>
     </section>
 
-    <!-- Icons: Lucide (@tui.*), directional ones mirror in RTL -->
-    <section tuiCardLarge="compact" appearance="floating" class="card">
-      <header tuiHeader class="head"><h3 tuiTitle>الأيقونات <span tuiSubtitle>Lucide · &#64;tui.* · 16 / 20 / 24px</span></h3></header>
-      <div class="icons">
-        @for (i of icons; track i) {
-          <span class="ico-cell"><tui-icon [icon]="'@tui.' + i" /><small dir="ltr">{{ i }}</small></span>
-        }
-      </div>
-      <div class="row">
-        <tui-icon icon="@tui.users" class="s16" /><tui-icon icon="@tui.users" class="s20" /><tui-icon icon="@tui.users" />
-        <span class="muted small">← RTL</span>
-        <tui-icon icon="@tui.arrow-left" class="rtl-flip" /><tui-icon icon="@tui.chevron-right" class="rtl-flip" />
-      </div>
-    </section>
-
     <!-- Form fields -->
-    <section tuiCardLarge="compact" appearance="floating" class="card wide" [formGroup]="form">
+    <section tuiCardLarge class="card wide" [formGroup]="form">
       <header tuiHeader class="head"><h3 tuiTitle>الحقول</h3></header>
       <div class="fields">
         <div>
@@ -135,6 +89,52 @@
       </div>
     </section>
 
+    <!-- Page header: TuiHeader + TuiTitle (what <ecms-page-header> renders) -->
+    <section tuiCardLarge class="card wide">
+      <header tuiHeader class="head">
+        <h3 tuiTitle>رأس الصفحة <span tuiSubtitle>TuiHeader · TuiTitle · tuiSubtitle · tuiAccessories</span></h3>
+      </header>
+      <ecms-page-header title="الطلاب" subtitle="٢٤٨ طالب مستمر في ١٢ مجموعة">
+        <button tuiButton appearance="secondary" type="button" iconStart="@tui.file-up">استيراد</button>
+        <button tuiButton appearance="accent" type="button" iconStart="@tui.plus">طالب جديد</button>
+      </ecms-page-header>
+    </section>
+
+    <!-- Surfaces, elevation, radii, type scale -->
+    <section tuiCardLarge class="card wide">
+      <header tuiHeader class="head">
+        <h3 tuiTitle>الأسطح والخطوط <span tuiSubtitle>canvas → raised (16px) → overlay (20px) · Rubik</span></h3>
+      </header>
+      <div class="layers">
+        <div class="layer base"><b>base</b><small dir="ltr">--ecms-canvas</small></div>
+        <div class="layer raised"><b>raised</b><small dir="ltr">--ecms-surface · elevation-1</small></div>
+        <div class="layer overlay"><b>overlay</b><small dir="ltr">--ecms-overlay · elevation-3</small></div>
+      </div>
+      <div class="type">
+        <span class="t-display">مساء الخير يا أحمد</span>
+        <span class="t-title">الطلاب · Students</span>
+        <span class="t-heading">حصص النهارده · Today's sessions</span>
+        <span class="t-body">نص عادي ١٤px بارتفاع ١٫٦ عشان النقط تحت ي ب ج متتقطعش.</span>
+        <span class="t-label">عنوان حقل · Field label</span>
+        <span class="t-caption">ملاحظة صغيرة · Caption</span>
+      </div>
+    </section>
+
+    <!-- Icons: Lucide (@tui.*), directional ones mirror in RTL -->
+    <section tuiCardLarge class="card">
+      <header tuiHeader class="head"><h3 tuiTitle>الأيقونات <span tuiSubtitle>Lucide · &#64;tui.* · 16 / 20 / 24px</span></h3></header>
+      <div class="icons">
+        @for (i of icons; track i) {
+          <span class="ico-cell"><tui-icon [icon]="'@tui.' + i" /><small dir="ltr">{{ i }}</small></span>
+        }
+      </div>
+      <div class="row">
+        <tui-icon icon="@tui.users" class="s16" /><tui-icon icon="@tui.users" class="s20" /><tui-icon icon="@tui.users" />
+        <span class="muted small">← RTL</span>
+        <tui-icon icon="@tui.arrow-left" class="rtl-flip" /><tui-icon icon="@tui.chevron-right" class="rtl-flip" />
+      </div>
+    </section>
+
     <!-- KPI tiles: <ecms-kpi-card> (TuiAvatar icon), red only for money due -->
     <section class="wide kpis">
       <ecms-kpi-card label="الطلاب النشطين" value="248" icon="graduation-cap" hint="+12 الشهر ده" />
@@ -144,20 +144,20 @@
     </section>
 
     <!-- Settings rows: TuiCell + TuiAvatar + TuiTitle -->
-    <section tuiCardLarge="compact" appearance="floating" class="card">
+    <section tuiCardLarge class="card">
       <header tuiHeader class="head"><h3 tuiTitle>صفوف الإعدادات <span tuiSubtitle>TuiCell · TuiAvatar · TuiBadgeNotification</span></h3></header>
       <div class="cells">
-        <a tuiCell="m" class="cell" href="#" (click)="$event.preventDefault()">
+        <a tuiCell class="cell" href="#" (click.prevent)="0">
           <span [tuiAvatar]="'@tui.id-card'" size="s" [round]="false" class="cell-ico"></span>
           <span tuiTitle>الهوية <span tuiSubtitle>اسم السنتر واللوجو</span></span>
           <tui-icon icon="@tui.chevron-right" class="cell-chev rtl-flip" />
         </a>
-        <a tuiCell="m" class="cell" href="#" (click)="$event.preventDefault()">
+        <a tuiCell class="cell" href="#" (click.prevent)="0">
           <span [tuiAvatar]="'@tui.message-circle'" size="s" [round]="false" class="cell-ico"></span>
           <span tuiTitle>رسائل واتساب <span tuiSubtitle>نص رسايل الغياب والمصاريف</span></span>
           <tui-badge-notification size="s">3</tui-badge-notification>
         </a>
-        <div tuiCell="m" class="cell">
+        <div tuiCell class="cell">
           <span tuiAvatar size="s" class="person">أم</span>
           <span tuiTitle>أحمد محمد <span tuiSubtitle><bdi dir="ltr">010 1234 5678</bdi></span></span>
           <span tuiBadge tuiStatus appearance="positive">مستمر</span>
@@ -166,7 +166,7 @@
     </section>
 
     <!-- Empty state: TuiBlockStatus inside <ecms-empty-state> -->
-    <section tuiCardLarge="compact" appearance="floating" class="card">
+    <section tuiCardLarge class="card">
       <header tuiHeader class="head"><h3 tuiTitle>الحالة الفاضية <span tuiSubtitle>TuiBlockStatus</span></h3></header>
       <ecms-empty-state icon="users" title="مفيش طلاب لسه" message="ضيف أول طالب أو استورد شيت إكسل.">
         <button tuiButton appearance="secondary" size="s" type="button" iconStart="@tui.plus">طالب جديد</button>
@@ -174,7 +174,7 @@
     </section>
 
     <!-- Segmented, tabs, stepper -->
-    <section tuiCardLarge="compact" appearance="floating" class="card">
+    <section tuiCardLarge class="card">
       <header tuiHeader class="head"><h3 tuiTitle>التنقل</h3></header>
       <tui-segmented size="s">
         <button type="button">القائمة</button>
@@ -197,7 +197,7 @@
     </section>
 
     <!-- Feedback -->
-    <section tuiCardLarge="compact" appearance="floating" class="card">
+    <section tuiCardLarge class="card">
       <header tuiHeader class="head"><h3 tuiTitle>التنبيهات والحوارات</h3></header>
       <div class="row">
         <button tuiButton appearance="accent" size="s" type="button" (click)="openDialog()">افتح حوار</button>
@@ -217,7 +217,7 @@
     </section>
 
     <!-- Badges, chips, avatar, skeleton -->
-    <section tuiCardLarge="compact" appearance="floating" class="card">
+    <section tuiCardLarge class="card">
       <header tuiHeader class="head"><h3 tuiTitle>الحالات</h3></header>
       <div class="row">
         <span tuiBadge tuiStatus appearance="positive">حاضر</span>
@@ -232,7 +232,7 @@
     </section>
 
     <!-- Table -->
-    <section tuiCardLarge="compact" appearance="floating" class="card wide">
+    <section tuiCardLarge class="card wide">
       <header tuiHeader class="head"><h3 tuiTitle>الجداول</h3></header>
       <div class="table-wrap">
         <table class="ecms-table">
@@ -247,7 +247,7 @@
     </section>
 
     <!-- Files -->
-    <section tuiCardLarge="compact" appearance="floating" class="card">
+    <section tuiCardLarge class="card">
       <header tuiHeader class="head"><h3 tuiTitle>الملفات</h3></header>
       <label tuiInputFiles>
         <input tuiInputFiles accept=".xlsx,.csv" [formControl]="form.controls.file" />

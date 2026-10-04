@@ -27,7 +27,7 @@
   </header>
 
   @if (dashboard.error() && !data()) {
-    <div tuiCardLarge="compact" appearance="floating" class="panel">
+    <div tuiCardLarge class="panel">
       <ecms-empty-state icon="cloud-off" [title]="t('dashboard.loadError')" message="">
         <button tuiButton type="button" appearance="secondary" iconStart="@tui.refresh-cw" (click)="dashboard.reload()">{{ t('attendance.retry') }}</button>
       </ecms-empty-state>
@@ -54,7 +54,7 @@
     </div>
 
     <div class="cols">
-      <section tuiCardLarge="compact" appearance="floating" class="panel sessions" [attr.aria-busy]="!data()">
+      <section tuiCardLarge class="panel sessions" [attr.aria-busy]="!data()">
         <header tuiHeader class="panel-head">
           <h2 tuiTitle class="ttl">
             {{ t('dashboard.sessions.title') }}
@@ -104,7 +104,7 @@
         }
       </section>
 
-      <section tuiCardLarge="compact" appearance="floating" class="panel overdue" [attr.aria-busy]="!data()">
+      <section tuiCardLarge class="panel overdue" [attr.aria-busy]="!data()">
         <header tuiHeader class="panel-head">
           <h2 tuiTitle class="ttl">{{ t('dashboard.overdue.title') }}</h2>
           <div tuiAccessories><a class="more nudge-chevron" routerLink="/m/student">{{ t('dashboard.overdue.all') }}<span class="chevron" aria-hidden="true"></span></a></div>
@@ -144,7 +144,7 @@
       </section>
     </div>
 
-    <section tuiCardLarge="compact" appearance="floating" class="panel chart" [attr.aria-busy]="!data()">
+    <section tuiCardLarge class="panel chart" [attr.aria-busy]="!data()">
       <header tuiHeader class="panel-head">
         <h2 tuiTitle class="ttl">{{ t('dashboard.chart.title') }}</h2>
         @if (data()?.collectionsByMonth?.length) {

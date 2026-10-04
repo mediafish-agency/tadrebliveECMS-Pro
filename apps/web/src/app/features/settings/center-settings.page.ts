@@ -55,7 +55,7 @@ const SECTIONS: readonly SectionDef[] = [
         <div class="layout">
           <nav class="tabs" [attr.aria-label]="'settings.center.title' | transloco">
             @for (s of sections(); track s.key) {
-              <a tuiCell="m" class="tab" [routerLink]="['/settings/center', s.key]" [class.on]="s.key === current()" [class.signal-notch]="s.key === current()"
+              <a tuiCell class="tab" [routerLink]="['/settings/center', s.key]" [class.on]="s.key === current()" [class.signal-notch]="s.key === current()"
                  replaceUrl [attr.aria-current]="s.key === current() ? 'page' : null" [attr.data-testid]="'settings-tab-' + s.key">
                 <span class="tab-ico" size="s" [round]="false" [tuiAvatar]="'@tui.' + s.icon" aria-hidden="true"></span>
                 <span tuiTitle class="tab-text">
