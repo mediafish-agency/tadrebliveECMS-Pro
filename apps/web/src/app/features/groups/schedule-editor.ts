@@ -123,7 +123,8 @@ interface SlotRow extends ScheduleRow { form: SlotForm }
     .error { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--ecms-bad); font: var(--tui-typography-body-s);
       tui-icon { font-size: 27px; } }
     .add { align-self: flex-start; }
-    @media (max-width: 599.98px) {
+    /* the 4-column row needs ~680px: switch to the stacked layout below that (not only on phones) */
+    @media (max-width: 679.98px) {
       .editor { padding: var(--ecms-space-3); }
       /* day · duration · delete on the first line, the two times share the full width below */
       .slot { grid-template-columns: minmax(0, 1fr) 56px auto; padding-block: var(--ecms-space-2);

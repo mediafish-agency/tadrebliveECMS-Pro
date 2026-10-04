@@ -83,7 +83,12 @@ function collectConsoleErrors(page: Page): string[] {
   return errors;
 }
 
+/** mirrors DESKTOP_DOWNLOADS_ENABLED in apps/web/src/app/core/layout/menu.ts (links hidden while downloads are paused) */
+const DESKTOP_LINKS = false;
+
 test.describe('desktop downloads page', () => {
+  // the whole feature is paused for the web-only release: re-enable with DESKTOP_DOWNLOADS_ENABLED (and re-check this suite)
+  test.skip(!DESKTOP_LINKS, 'desktop downloads are paused (DESKTOP_DOWNLOADS_ENABLED = false)');
   test('Windows visitor: the .exe on the accent button, every installer listed with size and SHA-256', async ({ page }) => {
     const errors = collectConsoleErrors(page);
     await emulateOs(page, 'windows');
@@ -262,6 +267,7 @@ test.describe('desktop downloads page', () => {
   });
 
   test('the login page links to /download, except inside the desktop app', async ({ page }) => {
+    test.skip(!DESKTOP_LINKS, 'desktop downloads are paused (DESKTOP_DOWNLOADS_ENABLED = false)');
     await stubManifest(page, MANIFEST);
     await page.goto(`${ENV.baseUrl}/login`);
     const link = page.getByTestId('login-download-link');
@@ -277,6 +283,7 @@ test.describe('desktop downloads page', () => {
   });
 
   test('platform console: sidebar + user menu link to /download', async ({ page }) => {
+    test.skip(!DESKTOP_LINKS, 'desktop downloads are paused (DESKTOP_DOWNLOADS_ENABLED = false)');
     test.skip(!ENV.platformEmail || !ENV.platformPassword, 'set E2E_PLATFORM_EMAIL and E2E_PLATFORM_PASSWORD');
     await stubManifest(page, MANIFEST);
     await loginAs(page, ENV.platformUrl, ENV.platformEmail!, ENV.platformPassword!);

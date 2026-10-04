@@ -42,7 +42,8 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
     </div>
   `,
   styles: `
-    :host { position: relative; display: block; isolation: isolate; padding-block: 18px 30px; padding-inline: 8px 26px; }
+    :host { position: relative; display: block; isolation: isolate; padding-block: 18px 30px; padding-inline: 8px 26px;
+      overflow-x: clip; /* the decorative chevron must never make the page scroll sideways */ }
 
     /* the login hero's oversized outline chevron, peeking from behind the window */
     .chev {

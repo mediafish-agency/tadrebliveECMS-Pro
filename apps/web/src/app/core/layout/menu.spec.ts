@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { PLATFORM_MENU, TENANT_MENU, visibleMenu } from './menu';
+import { DESKTOP_DOWNLOADS_ENABLED, PLATFORM_MENU, TENANT_MENU, visibleMenu } from './menu';
 
 const keys = (sections: ReturnType<typeof visibleMenu>) => sections.flatMap((s) => s.items.map((i) => i.key));
 
-describe('visibleMenu: the «تطبيق الكمبيوتر» link', () => {
+describe.skipIf(!DESKTOP_DOWNLOADS_ENABLED)('visibleMenu: the «تطبيق الكمبيوتر» link', () => {
   it('shows in the platform console sidebar in a browser', () => {
     expect(keys(visibleMenu(PLATFORM_MENU, () => true))).toContain('download');
     expect(keys(visibleMenu(PLATFORM_MENU, () => true, { desktopApp: false }))).toContain('download');
@@ -19,5 +19,14 @@ describe('visibleMenu: the «تطبيق الكمبيوتر» link', () => {
 
   it('still applies permissions', () => {
     expect(keys(visibleMenu(TENANT_MENU, () => false))).toEqual(['home']);
+  });
+});
+
+describe.skipIf(DESKTOP_DOWNLOADS_ENABLED)('visibleMenu while desktop downloads are paused', () => {
+  it('has no download item anywhere (web and desktop)', () => {
+    for (const desktopApp of [false, true]) {
+      expect(keys(visibleMenu(PLATFORM_MENU, () => true, { desktopApp }))).not.toContain('download');
+      expect(keys(visibleMenu(TENANT_MENU, () => true, { desktopApp }))).not.toContain('download');
+    }
   });
 });

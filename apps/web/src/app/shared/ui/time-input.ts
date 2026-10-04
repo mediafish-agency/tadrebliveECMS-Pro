@@ -176,9 +176,15 @@ export class TimeInput implements ControlValueAccessor, OnInit {
     this.bridge.disabled.set(d);
   }
 
-  /** typing, paste, fill(): the text is kept exactly as it is; nothing is read until the commit */
+  /**
+   * typing, paste, fill(): the text is kept exactly as it is (it is only rewritten to «hh:mm» on commit), but as soon as
+   * it reads as a time the form gets the value — so the form is dirty and Save shows from the first keystroke.
+   */
   protected onInput(e: Event): void {
-    this.text.set((e.target as HTMLInputElement).value);
+    const text = (e.target as HTMLInputElement).value;
+    this.text.set(text);
+    const v = parseTime12(text, this.period());
+    if (v) this.emit(v);
   }
 
   protected onBlur(): void {

@@ -8,6 +8,7 @@ import { AppContext } from '../context/app-context';
 import { IS_DESKTOP_APP } from '../context/desktop-shell';
 import { AuthService } from '../auth/auth.service';
 import { LoginPipe } from '../i18n/pipes';
+import { DESKTOP_DOWNLOADS_ENABLED } from './menu';
 
 /** OWNER: F1. Avatar button + Taiga dropdown: إعداداتي, إعدادات السنتر, تطبيق الكمبيوتر (not inside the desktop app), خروج. */
 @Component({
@@ -37,7 +38,7 @@ import { LoginPipe } from '../i18n/pipes';
             {{ 'nav.centerSettings' | transloco }}
           </a>
         }
-        @if (!inDesktopApp) {
+        @if (showDesktopLink) {
           <a tuiOption iconStart="@font.install_desktop" routerLink="/download" data-testid="menu-download" (click)="close()">
             {{ 'nav.desktopApp' | transloco }}
           </a>
@@ -81,6 +82,8 @@ export class UserMenu {
   private ctx = inject(AppContext);
   /** the desktop app doesn't advertise itself */
   protected readonly inDesktopApp = inject(IS_DESKTOP_APP);
+  /** download links: only when installers are published, and never inside the desktop app itself */
+  protected readonly showDesktopLink = DESKTOP_DOWNLOADS_ENABLED && !this.inDesktopApp;
   readonly open = signal(false);
   readonly user = this.auth.user;
   readonly initials = computed(() => initialsOf(this.user()?.name ?? ''));

@@ -102,7 +102,7 @@
         </p>
       </section>
 
-      @if (!inDesktopApp) {
+      @if (showDesktopLink) {
         <a tuiLink class="get-app" routerLink="/download" iconStart="@font.install_desktop" data-testid="login-download-link">
           {{ 'auth.getDesktopApp' | transloco }}
         </a>

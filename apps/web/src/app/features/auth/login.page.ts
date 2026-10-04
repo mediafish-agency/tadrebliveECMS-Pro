@@ -21,6 +21,7 @@ import { PageTitle } from '../../core/layout/page-title.service';
 import { BrandMark } from '../../core/ui/brand-mark';
 import { cleanDigits } from '../../core/forms/eg-validators';
 import { BootError } from './boot-error';
+import { DESKTOP_DOWNLOADS_ENABLED } from '../../core/layout/menu';
 
 interface Perk {
   icon: string;
@@ -59,6 +60,8 @@ export class LoginPage {
   protected readonly theme = inject(ThemeService);
   /** the desktop app hides «حمّل تطبيق الكمبيوتر» (it is the app) */
   protected readonly inDesktopApp = inject(IS_DESKTOP_APP);
+  /** download links: only when installers are published, and never inside the desktop app itself */
+  protected readonly showDesktopLink = DESKTOP_DOWNLOADS_ENABLED && !this.inDesktopApp;
   private auth = inject(AuthService);
   private prefs = inject(UserPrefs);
   private toast = inject(Toast);

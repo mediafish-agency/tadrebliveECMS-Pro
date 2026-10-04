@@ -1,6 +1,12 @@
 import { TID } from '@ecms/shared';
 
 /**
+ * Desktop app downloads are paused (web-only release): no /download links anywhere while this is false.
+ * The /download page and the Caddy /downloads route stay in place; flip to true once installers are published.
+ */
+export const DESKTOP_DOWNLOADS_ENABLED = false;
+
+/**
  * OWNER: F1. Sidebar navigation. Labels are core i18n keys (`nav.*`); visibility is permission-aware
  * (`perms`: the item shows when the user has ANY of them; no perms = always visible).
  */
@@ -88,7 +94,7 @@ export const PLATFORM_MENU: readonly MenuSection[] = [
     items: [
       { key: 'platform-admin', label: 'nav.platformAdmins', icon: 'shield_person', link: '/m/platform-admin' },
       { key: 'me', label: 'nav.mySettings', icon: 'manage_accounts', link: '/settings/me' },
-      { key: 'download', label: 'nav.desktopApp', icon: 'install_desktop', link: '/download', webOnly: true },
+      ...(DESKTOP_DOWNLOADS_ENABLED ? [{ key: 'download', label: 'nav.desktopApp', icon: 'install_desktop', link: '/download', webOnly: true }] : []),
     ],
   },
 ];
