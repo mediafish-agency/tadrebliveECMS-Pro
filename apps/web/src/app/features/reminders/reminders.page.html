@@ -222,7 +222,7 @@
              [attr.data-testid]="TID.reminders.queue">{{ t('reminders.queue.next') }}</a>
         } @else if (q.kind === 'selectionDone') {
           <button tuiButton type="button" appearance="secondary" iconStart="@font.playlist_play" class="q-btn" (click)="clearSelection()"
-                  [attr.data-testid]="TID.reminders.queue">{{ t('reminders.queue.continue') }}</button>
+                  [attr.data-testid]="TID.reminders.queueContinue">{{ t('reminders.queue.continue') }}</button>
         } @else {
           <button tuiButton type="button" appearance="accent" iconStart="@font.send" class="q-btn rtl-flip-icon" disabled
                   [attr.data-testid]="TID.reminders.queue">{{ t('reminders.queue.next') }}</button>

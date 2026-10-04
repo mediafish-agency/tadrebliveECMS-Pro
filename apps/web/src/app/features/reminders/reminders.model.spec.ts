@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { REMINDER_MESSAGE_MAX, type AbsenceReminderRow, type AttendanceSheetRow, type DueReminderRow } from '@ecms/shared';
 import {
-  absenceItem, absenceItems, canSend, dueItems, pruneSelection, queueOf, queueStatus, selectionState, sheetAbsenceRow, visibleItems, withSent,
+  absenceItem, absenceItems, canSend, dueItems, pruneSelection, queueOf, queueStatus, selectionState, sheetAbsenceRow, sheetReminderItems,
+  visibleItems, withSent,
 } from './reminders.model';
 
 const absence = (studentId: number, v: Partial<AbsenceReminderRow> = {}): AbsenceReminderRow => ({
@@ -148,5 +149,59 @@ describe('the attendance sheet message', () => {
     expect(sheetAbsenceRow(sheetRow({ guardianPhone: '01012345678' }), session)).toMatchObject({ phone: '+201012345678', phoneSource: 'guardian' });
     expect(sheetAbsenceRow(sheetRow({ whatsapp: '01266677788' }), session)).toMatchObject({ phone: '+201266677788', phoneSource: 'student' });
     expect(sheetAbsenceRow(sheetRow({ phone: null }), session)).toMatchObject({ phone: null, phoneSource: null });
+  });
+});
+
+describe('the session time in a WhatsApp message is 12-hour Arabic on both screens', () => {
+  // the API sends times as 'HH24:MI' ('16:00'); a guardian reads «4:00 م», never «16:00»
+  const session = { id: 9, groupId: 3, groupName: 'فيزياء', date: '2026-10-03', startTime: '16:00', state: 'done' as const };
+  const sheetRow: AttendanceSheetRow = {
+    studentId: 7, code: 'ST7', name: 'Youssef Ahmed', nameAr: 'يوسف أحمد', phone: null, guardianPhone: '01012345678', guardianName: 'أحمد',
+    whatsapp: null, enrollmentId: 1, status: 'absent', note: null, checkInAt: null, balanceDue: 0, guest: false,
+  };
+  const timeOnly = { template: 'الساعة {time}', name: 'X' };
+
+  it('/reminders (absenceItems)', () => {
+    const [item] = absenceItems([absence(1, { startTime: '16:00' })], center);
+    expect(item!.message).toContain('الساعة 4:00 م.');
+    expect(item!.message).not.toContain('16:00');
+    expect(absenceItems([absence(1, { startTime: '16:00' })], timeOnly)[0]!.message).toBe('الساعة 4:00 م');
+  });
+
+  it('the attendance sheet (sheetReminderItems)', () => {
+    const item = sheetReminderItems([sheetRow], new Set([7]), session, center).get(7)!;
+    expect(item.message).toContain('الساعة 4:00 م.');
+    expect(item.message).not.toContain('16:00');
+    expect(sheetReminderItems([sheetRow], new Set([7]), session, timeOnly).get(7)!.message).toBe('الساعة 4:00 م');
+    // the same text /reminders renders for that absence
+    expect(item.message).toBe(absenceItems([{ ...sheetAbsenceRow(sheetRow, session), lastSentAt: null }], center)[0]!.message);
+  });
+});
+
+describe('sheetReminderItems (the attendance sheet links)', () => {
+  const session = { id: 9, groupId: 3, groupName: 'فيزياء', date: '2026-10-03', startTime: '16:00', state: 'scheduled' as const };
+  const row = (studentId: number, v: Partial<AttendanceSheetRow> = {}): AttendanceSheetRow => ({
+    studentId, code: `ST${studentId}`, name: `S${studentId}`, nameAr: `طالب ${studentId}`, phone: null,
+    guardianPhone: `0101234567${studentId}`, guardianName: null, whatsapp: null, enrollmentId: studentId, status: 'absent', note: null,
+    checkInAt: null, balanceDue: 0, guest: false, ...v,
+  });
+
+  it('one item per saved absent mark only', () => {
+    const items = sheetReminderItems([row(1), row(2), row(3)], new Set([1, 3]), session, center);
+    expect([...items.keys()]).toEqual([1, 3]);
+    expect(items.get(1)).toMatchObject({ key: 'a-9-1', phone: '+201012345671', ref: { sessionId: 9, date: '2026-10-03' } });
+    expect(items.get(1)!.link).not.toBeNull();
+  });
+
+  it('nothing on a cancelled session', () => {
+    expect(sheetReminderItems([row(1)], new Set([1]), { ...session, state: 'cancelled' }, center).size).toBe(0);
+  });
+
+  it('keeps a saved absence that cannot be messaged (no mobile / text too long), without a link, so the sheet says why', () => {
+    const items = sheetReminderItems(
+      [row(1, { guardianPhone: '0223456789' }), row(2, { nameAr: 'غ'.repeat(REMINDER_MESSAGE_MAX + 1) })], new Set([1, 2]), session, center,
+    );
+    expect(items.get(1)).toMatchObject({ phone: null, link: null, tooLong: false });
+    expect(items.get(2)).toMatchObject({ phone: '+201012345672', link: null, tooLong: true });
   });
 });

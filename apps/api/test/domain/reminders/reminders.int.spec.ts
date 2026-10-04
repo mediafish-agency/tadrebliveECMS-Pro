@@ -7,7 +7,9 @@
 import 'reflect-metadata';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { addDays, type AbsenceReminderRow, type DueReminderRow } from '@ecms/shared';
+import {
+  absenceReminderVars, addDays, reminderTemplate, renderTemplate, type AbsenceReminderRow, type DueReminderRow,
+} from '@ecms/shared';
 import { devTenantDb, withTenant } from '../../helpers/tenant-ctx.js';
 import { runInTx, tdb } from '../../../src/core/tenancy/tenant-context.js';
 import { installments, students } from '../../../src/db/tenant.schema.js';
@@ -166,6 +168,27 @@ describe.skipIf(!up)(`WhatsApp reminders (tenant DB ecms_t_${DB})`, () => {
     // too long: a clear error, nothing stored (and nothing cut)
     expect(await log({ studentId: s[0], phone: mobile(1), message: 'غ'.repeat(2001) })).toMatchObject({ status: 422, code: 'message_too_long' });
     expect(await count()).toBe(before);
+  });
+
+  it('refuses (422) an absence reminder about a cancelled session, and never lists its absences', async () => {
+    const [{ state }] = (await db.execute(sql`select state from class_sessions where id = ${g1Session}`)).rows as [{ state: string }];
+    await db.execute(sql`update class_sessions set state = 'cancelled' where id = ${g1Session}`);
+    try {
+      const body = parse({ kind: 'absence', studentId: s[0], phone: mobile(1), message: 'غاب', ref: { sessionId: g1Session } });
+      expect(await failure(withTenant(db, () => logReminder(tdb(), body, { teacherId: null, userId: 1 }))))
+        .toMatchObject({ status: 422, code: 'session_cancelled' });
+      expect(mine(await withTenant(db, () => absenceRows(tdb(), date, null))).map((r) => r.sessionId)).toEqual([g2Session]);
+    } finally {
+      await db.execute(sql`update class_sessions set state = ${state} where id = ${g1Session}`);
+    }
+  });
+
+  it('a listed absence renders {time} in 12-hour Arabic, never the 24-hour column', async () => {
+    const [row] = mine(await withTenant(db, () => absenceRows(tdb(), date, null))).filter((r) => r.studentId === s[0]);
+    expect(row!.startTime).toBe('16:00');
+    const vars = absenceReminderVars(row!, 'سنتر');
+    expect(vars['time']).toBe('4:00 م');
+    expect(renderTemplate(reminderTemplate('absence', null), vars)).toContain('الساعة 4:00 م.');
   });
 
   it('lists money due: overdue past the grace days vs everything due, with the oldest date and next installment', async () => {

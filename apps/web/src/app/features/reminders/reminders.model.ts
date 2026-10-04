@@ -81,6 +81,25 @@ export function sheetAbsenceRow(
   };
 }
 
+/** The session fields the attendance sheet's reminders need. */
+export type SheetReminderSession = Pick<SessionCard, 'id' | 'groupId' | 'groupName' | 'date' | 'startTime' | 'state'>;
+
+/**
+ * The attendance sheet's WhatsApp reminders, built exactly like /reminders (`absenceItem`): one per SAVED absent mark
+ * (the API records reminders of saved absences only), none at all on a cancelled session (it has no absences to report;
+ * the API refuses them). Rows without a link (no mobile number, text over the limit) are kept so the sheet says why.
+ */
+export function sheetReminderItems(
+  rows: readonly AttendanceSheetRow[], savedAbsent: ReadonlySet<number>, session: SheetReminderSession, center: ReminderCenter,
+): Map<number, ReminderItem> {
+  const out = new Map<number, ReminderItem>();
+  if (session.state === 'cancelled' || !savedAbsent.size) return out;
+  for (const row of rows) {
+    if (savedAbsent.has(row.studentId)) out.set(row.studentId, absenceItem(sheetAbsenceRow(row, session), center));
+  }
+  return out;
+}
+
 /** A reminder sent from this screen: when, and whether POST /api/reminders/log recorded it. */
 export interface SentMark {
   at: string;

@@ -6,7 +6,7 @@ import { RouterLink } from '@angular/router';
 import { TuiButton, TuiHint, TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
-import { ATTENDANCE_STATUS, TID, type AttendanceSheetRow, type AttendanceStatus } from '@ecms/shared';
+import { ATTENDANCE_STATUS, REMINDER_MESSAGE_MAX, TID, type AttendanceSheetRow, type AttendanceStatus } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { AppContext } from '../../core/context/app-context';
 import { I18N_PIPES } from '../../core/i18n/pipes';
@@ -15,7 +15,7 @@ import { Toast } from '../../core/feedback/toast.service';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { BillingApi } from '../payments/billing-api';
 import { ReminderAccess, RemindersApi } from '../reminders/reminders-api';
-import { absenceItem, sheetAbsenceRow, type ReminderItem } from '../reminders/reminders.model';
+import { sheetReminderItems, type ReminderItem } from '../reminders/reminders.model';
 import { AttendanceSheetStore, STATUS_ORDER } from './attendance-sheet.store';
 
 const STATUS_KEY_CODES: Record<string, AttendanceStatus> = {
@@ -35,7 +35,7 @@ interface ScanFeedback { kind: 'ok' | 'warn' | 'bad'; text: string }
   imports: [
     RouterLink, TuiButton, TuiHint, TuiIcon, TuiLoader, TuiSkeleton, TranslocoDirective, EmptyState, ...I18N_PIPES,
   ],
-  providers: [provideTranslocoScope('attendance'), AttendanceSheetStore],
+  providers: [provideTranslocoScope('attendance', 'reminders'), AttendanceSheetStore],
   templateUrl: './attendance-sheet.page.html',
   styleUrl: './attendance-sheet.page.scss',
   host: { class: 'ecms-canvas', '(window:beforeunload)': 'onBeforeUnload($event)' },
@@ -147,23 +147,21 @@ export class AttendanceSheetPage {
 
   /**
    * The WhatsApp absence reminder of every SAVED absent mark (not one only marked here: the API records reminders of
-   * saved absences only), built exactly like /reminders: the Arabic name and 12h Arabic time whatever the UI language,
-   * the center template or the default, the guardian's mobile first. No entry without a number or over the length limit.
+   * saved absences only), built exactly like /reminders (`sheetReminderItems` → `absenceItem`: the shared template
+   * renderer, the Arabic name and 12h Arabic time whatever the UI language, the guardian's mobile first). Nothing on a
+   * cancelled session. An item without a link (no mobile, text too long) shows the same hint as /reminders.
    */
   readonly waItems = computed<ReadonlyMap<number, ReminderItem>>(() => {
     const s = this.session();
-    const saved = this.store.savedAbsent();
-    const out = new Map<number, ReminderItem>();
-    if (!s || !saved.size) return out;
+    if (!s || this.store.locked()) return new Map();
     const c = this.center();
     const center = { template: c?.waAbsenceTemplate ?? null, name: c?.nameAr || this.app.tenant()?.nameAr || '' };
-    for (const row of this.store.rows()) {
-      if (!saved.has(row.studentId)) continue;
-      const item = absenceItem(sheetAbsenceRow(row, s), center);
-      if (item.link) out.set(row.studentId, item);
-    }
-    return out;
+    return sheetReminderItems(this.store.rows(), this.store.savedAbsent(), s, center);
   });
+  /** the blocked hint links to the student page (to add a mobile) / the WhatsApp templates (to shorten the text) */
+  readonly canOpenStudent = computed(() => this.auth.can('student:read'));
+  readonly canEditTemplates = computed(() => this.auth.can('settings:center'));
+  protected readonly messageMax = REMINDER_MESSAGE_MAX;
 
   /**
    * The link opens WhatsApp by itself (click, keyboard or middle click); record the reminder when the user may send
@@ -171,6 +169,10 @@ export class AttendanceSheetPage {
    */
   protected logWhatsapp(item: ReminderItem, e?: MouseEvent) {
     if (e && e.type === 'auxclick' && e.button !== 1) return;
+    if (!item.link || this.store.locked()) {
+      e?.preventDefault();
+      return;
+    }
     this.waSent.update((set) => new Set(set).add(item.studentId));
     if (!item.phone || !this.reminderAccess.canSend()) return;
     this.reminders.log({ kind: 'absence', studentId: item.studentId, phone: item.phone, message: item.message, ref: item.ref }).subscribe({

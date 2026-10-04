@@ -185,7 +185,10 @@ test('center lifecycle: provision → import → search → group → attendance
     const wa = page.getByTestId(TID.attendance.whatsapp(absent));
     await expect(wa).toBeVisible();
     await expect(wa).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(new URL((await wa.getAttribute('href'))!).searchParams.get('text')).toContain(STUDENTS.enroll.names[4]!);
+    const text = new URL((await wa.getAttribute('href'))!).searchParams.get('text')!;
+    expect(text).toContain(STUDENTS.enroll.names[4]!);
+    // the session time as a guardian reads it: 12-hour Arabic («4:00 م»), never 24-hour
+    expect(text).toMatch(/الساعة \d{1,2}:\d{2} [صم]\./);
     await expect(page.locator('[data-testid^="att-wa-"]')).toHaveCount(1);
 
     expect(await api.count('attendance', ['sessionId', '=', session.id])).toBe(ids.length);

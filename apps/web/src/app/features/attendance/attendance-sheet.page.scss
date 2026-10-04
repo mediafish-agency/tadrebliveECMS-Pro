@@ -105,6 +105,14 @@ h1 { margin: 0; }
   &.info { background: var(--ecms-info-bg); color: var(--ecms-info); }
 }
 .wa { flex: none; color: var(--ecms-ok) !important; }
+/* a saved absence that cannot be messaged (no mobile / text over the limit): the /reminders blocked hint */
+.wa-blocked {
+  flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--ecms-space-2); margin: 0;
+  color: var(--ecms-text-2); font-size: 12px;
+  tui-icon { font-size: 16px; color: var(--ecms-warn); }
+}
+.wa-fix { position: relative; color: var(--ecms-link); font-weight: 500; text-decoration: none; }
+.wa-fix:hover { text-decoration: underline; }
 
 /* BIG segmented status control: حاضر / متأخر / بعذر / غايب (≥ 48px targets, keys 1-4) */
 .seg {
@@ -169,5 +177,6 @@ h1 { margin: 0; }
   .opt { padding-inline: 2px; font-size: 13px; }
   .opt-ico, .key { display: none; }
   .hint { display: none; }
+  .wa-fix::after { content: ''; position: absolute; inset: 50% auto auto 50%; inline-size: max(100%, 44px); block-size: 44px; transform: translate(-50%, -50%); }
 }
 @media (prefers-reduced-motion: reduce) { .row, .opt, .marked span { transition: none; } }

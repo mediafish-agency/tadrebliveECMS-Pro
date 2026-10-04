@@ -102,6 +102,9 @@ const phoneNotStudent = () => apiError(422, 'reminder_phone_mismatch', {
 const notAbsent = () => apiError(422, 'student_not_absent', {
   ar: 'الطالب ده مش متسجل غايب في الحصة دي', en: 'This student is not marked absent in this session',
 });
+const sessionCancelled = () => apiError(422, 'session_cancelled', {
+  ar: 'الحصة دي اتلغت، مفيش غياب نبلغ عنه', en: 'This session was cancelled, there is no absence to report',
+});
 const nothingDue = () => apiError(422, 'nothing_due', { ar: 'الطالب ده مش عليه فلوس مستحقة دلوقتي', en: 'This student owes nothing right now' });
 
 interface StudentPhones {
@@ -114,9 +117,10 @@ interface StudentPhones {
 /**
  * Record a reminder that was just sent (the exact text). Refused (422) unless it is about something real:
  * the number is one of the student's (guardian mobile, WhatsApp or mobile); an absence reminder points at a session
- * the user may see (teacher record rule, 404 otherwise) in which the student is marked absent (the date is taken
- * from the session); a dues reminder is about a student who owes money now (only their own installments are kept
- * as its ref). A text over REMINDER_MESSAGE_MAX is refused, never cut.
+ * the user may see (teacher record rule, 404 otherwise) that was not cancelled (a cancelled session has no absences;
+ * /reminders and the sheet never offer one) and in which the student is marked absent (the date is taken from the
+ * session); a dues reminder is about a student who owes money now (only their own installments are kept as its ref).
+ * A text over REMINDER_MESSAGE_MAX is refused, never cut.
  */
 export async function logReminder(
   conn: TenantConn, input: LogReminderInput, opts: { teacherId: number | null; userId: number | null; sender?: ReminderSender },
@@ -130,13 +134,14 @@ export async function logReminder(
 
   let ref: ReminderRef = {};
   if (input.kind === 'absence') {
-    const s = await one<{ id: number; date: string; absent: boolean }>(conn, sql`
-      select s.id, s.date, exists (
+    const s = await one<{ id: number; date: string; cancelled: boolean; absent: boolean }>(conn, sql`
+      select s.id, s.date, s.state = 'cancelled' as cancelled, exists (
         select 1 from attendance a where a.session_id = s.id and a.student_id = ${input.studentId} and a.status = 'absent'
       ) as absent
       from class_sessions s join groups g on g.id = s.group_id
       where s.id = ${input.ref.sessionId!} and ${teacherFilter(opts.teacherId)}`);
     if (!s) throw sessionNotFound();
+    if (s.cancelled) throw sessionCancelled();
     if (!s.absent) throw notAbsent();
     ref = { sessionId: s.id, date: s.date };
   } else {
