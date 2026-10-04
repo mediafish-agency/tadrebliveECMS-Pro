@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, type OnInit, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, type OnInit, afterNextRender, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule, type ControlValueAccessor } from '@angular/forms';
 import { TuiDataList, TuiDropdown, TuiError, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
@@ -35,7 +35,7 @@ const isM2O = (v: unknown): v is M2O => typeof v === 'object' && v !== null && '
   `,
   template: `
     <tui-textfield tuiChevron [stringify]="stringify" [identityMatcher]="sameRecord" [tuiTextfieldCleaner]="!required()"
-      [invalid]="bridge.invalid()" (focusout)="onFocusOut($event)">
+      [invalid]="bridge.invalid()" (focusin)="interacting = true" (pointerdown)="interacting = true" (focusout)="onFocusOut($event)">
       @if (label()) { <label tuiLabel>{{ label() }}@if (required()) {<span class="req" aria-hidden="true">*</span>}</label> }
       <input tuiComboBox autocomplete="off" [strict]="false" [formControl]="inner"
         [placeholder]="placeholder() || ('engine.m2o.placeholder' | transloco)"
@@ -90,10 +90,27 @@ export class M2oAutocomplete implements ControlValueAccessor, OnInit {
   /** id written by the form whose display is not known yet (resolved from [initial] or fetched) */
   private readonly pendingId = signal<number | null>(null);
   private onChange: (v: number | null) => void = () => {};
+  /**
+   * true while the user is in the field (focus or pointer). Only then may an empty combobox value clear the record:
+   * a null the combobox pushes on its own (e.g. while its text settles) must not blank the record or dirty the form.
+   */
+  protected interacting = false;
   protected onTouched: () => void = () => {};
+  /**
+   * false until the first render. Taiga's <tui-textfield> keeps the input text in a signal (tuiValue) that is bound to
+   * the <input> only once its content query resolves, after the first effects pass; it then re-reads the still-empty
+   * DOM value. A record written into the combobox before that is wiped: the text becomes '' and the non-strict
+   * combobox (nonStrictControlEffect) pushes null. So the record reaches `inner` only after the first render.
+   */
+  private textReady = false;
 
   constructor() {
     useLatinDigits();
+    // the textfield's text is bound to the <input> by now: show the record written before the first render
+    afterNextRender(() => {
+      this.textReady = true;
+      this.inner.setValue(this.current(), { emitEvent: false });
+    });
     // writeValue() may run before the parent updated [initial]: resolve after inputs settle
     effect(() => {
       const id = this.pendingId();
@@ -162,6 +179,7 @@ export class M2oAutocomplete implements ControlValueAccessor, OnInit {
   protected onFocusOut(e: FocusEvent): void {
     const to = e.relatedTarget as HTMLElement | null;
     if (to && (to.closest('tui-dropdown') || (e.currentTarget as HTMLElement).contains(to))) return;
+    this.interacting = false;
     if (typeof this.inner.value === 'string') this.inner.setValue(this.current(), { emitEvent: false });
   }
 
@@ -173,6 +191,16 @@ export class M2oAutocomplete implements ControlValueAccessor, OnInit {
       this.picked.emit(v);
     } else if (v === null || v === '') {
       if (!this.current()) return;
+      if (!this.interacting) {
+        // not the user (the combobox settling its own state): keep the record and write it back once the combobox's
+        // onChange has returned — TuiControl stores the new value only after notifying the form, so a synchronous
+        // write-back would be dropped and leave the input blank
+        const keep = this.current();
+        queueMicrotask(() => {
+          if (this.current() === keep) this.inner.setValue(keep, { emitEvent: false });
+        });
+        return;
+      }
       this.current.set(null);
       this.onChange(null);
       this.picked.emit(null);
@@ -182,7 +210,7 @@ export class M2oAutocomplete implements ControlValueAccessor, OnInit {
 
   private setCurrent(v: M2O | null): void {
     this.current.set(v);
-    this.inner.setValue(v, { emitEvent: false });
+    if (this.textReady) this.inner.setValue(v, { emitEvent: false });
   }
 
   private async resolveDisplay(id: number): Promise<void> {
