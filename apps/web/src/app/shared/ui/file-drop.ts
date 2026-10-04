@@ -24,7 +24,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
     .zone.disabled { opacity: .6; pointer-events: none; }
     .badge { display: grid; place-items: center; inline-size: 52px; block-size: 52px; border-radius: 16px;
       background: var(--ecms-surface-2); color: var(--ecms-text); margin-block-end: var(--ecms-space-1); }
-    .badge tui-icon { font-size: 28px; }
+    .badge tui-icon { font-size: 22px; }
     .zone.over .badge { background: var(--ecms-surface); color: var(--ecms-signal); }
     strong { color: var(--ecms-text); font: var(--tui-typography-ui-l); font-weight: 500; }
     .file { display: inline-flex; align-items: center; gap: 6px; margin-block-start: var(--ecms-space-1); padding-block: 4px; padding-inline: 10px;

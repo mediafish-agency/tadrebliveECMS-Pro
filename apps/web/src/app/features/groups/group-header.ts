@@ -74,7 +74,7 @@ const STATE_OPTIONS = groupModel.fields['state']?.options ?? [];
       font: var(--tui-typography-ui-s); font-weight: 500; letter-spacing: 0.04em; padding: 1px 8px; border-radius: 6px;
       background: var(--ecms-surface-2); color: var(--ecms-text-2);
     }
-    .meta { display: inline-flex; align-items: center; gap: 4px; font: var(--tui-typography-body-s); tui-icon { font-size: 24px; color: var(--ecms-text-3); } }
+    .meta { display: inline-flex; align-items: center; gap: 4px; font: var(--tui-typography-body-s); tui-icon { font-size: 18px; color: var(--ecms-text-3); } }
     .side { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-3); }
     .seats {
       display: flex; flex-direction: column; gap: 6px; min-inline-size: 150px; padding: var(--ecms-space-2) var(--ecms-space-3);
@@ -84,7 +84,7 @@ const STATE_OPTIONS = groupModel.fields['state']?.options ?? [];
       &.full strong { color: var(--ecms-bad); }
     }
     .seats-row { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums;
-      tui-icon { font-size: 27px; color: var(--ecms-text-3); } strong { font-size: 16px; } }
+      tui-icon { font-size: 22px; color: var(--ecms-text-3); } strong { font-size: 16px; } }
     .seats-k { color: var(--ecms-text-2); font: var(--tui-typography-body-s); }
     .actions { display: flex; flex-wrap: wrap; gap: var(--ecms-space-2); }
     @media (max-width: 599.98px) {

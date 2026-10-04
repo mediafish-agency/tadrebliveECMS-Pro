@@ -45,12 +45,12 @@ const TONE: Record<Code, 'info' | 'warn' | 'bad'> = {
     .card {
       display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--ecms-space-3);
       inline-size: 100%; padding: var(--ecms-space-6) var(--ecms-space-5);
-      background: var(--ecms-surface); border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-l);
+      background: var(--ecms-surface); border-radius: var(--ecms-radius-xl);
       box-shadow: var(--ecms-elevation-2);
     }
     .icon {
       display: grid; place-items: center; inline-size: 72px; block-size: 72px; border-radius: 20px; margin-block-end: var(--ecms-space-2);
-      tui-icon { font-size: 36px; }
+      tui-icon { font-size: 32px; }
     }
     .icon.info { background: var(--ecms-info-bg); color: var(--ecms-info); }
     .icon.warn { background: var(--ecms-warn-bg); color: var(--ecms-warn); }

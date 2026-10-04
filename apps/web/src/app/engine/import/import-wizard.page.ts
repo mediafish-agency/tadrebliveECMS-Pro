@@ -77,7 +77,7 @@ import { ImportStepUpload } from './step-upload';
     .stepper ::ng-deep [tuiStep]:not(._active):not(:disabled):hover { color: var(--ecms-text); }
     .stepper ::ng-deep [tuiStep]:disabled { opacity: 1; color: var(--ecms-text-3); }
     .panel {
-      background: var(--ecms-surface); border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-l);
+      background: var(--ecms-surface); border-radius: var(--ecms-radius-l); box-shadow: var(--ecms-elevation-1);
       padding: var(--ecms-space-5);
     }
     @media (max-width: 599.98px) {

@@ -148,7 +148,7 @@ const NO_COLUMN = ALL - 1;
     .kpi-icon {
       grid-area: icon; display: grid; place-items: center; inline-size: 40px; block-size: 40px; border-radius: var(--ecms-radius-m);
       background: var(--ecms-ink-soft); color: var(--ecms-text-2);
-      tui-icon { font-size: 33px; }
+      tui-icon { font-size: 24px; }
     }
     .kpi.ok .kpi-icon { background: var(--ecms-ok-bg); color: var(--ecms-ok); }
     .kpi.ok::after { background: var(--ecms-ok); }
@@ -183,7 +183,7 @@ const NO_COLUMN = ALL - 1;
     .col-name { font-weight: 500; white-space: nowrap; }
     .value { min-inline-size: 120px; max-inline-size: 240px; overflow-wrap: anywhere; color: var(--ecms-text-2); }
     .msg { color: var(--ecms-bad); min-inline-size: 200px; }
-    .msg-icon { font-size: 24px; margin-inline-end: 6px; vertical-align: -3px; }
+    .msg-icon { font-size: 18px; margin-inline-end: 6px; vertical-align: -3px; }
     .empty { text-align: center; color: var(--ecms-text-2); padding: var(--ecms-space-5); }
     .note { margin: 0; color: var(--ecms-text-2); font: var(--tui-typography-body-s); }
 
@@ -199,7 +199,7 @@ const NO_COLUMN = ALL - 1;
       .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .kpi { padding: var(--ecms-space-3); }
       .kpi-value { font-size: 24px; }
-      .kpi-icon { inline-size: 32px; block-size: 32px; tui-icon { font-size: 27px; } }
+      .kpi-icon { inline-size: 32px; block-size: 32px; tui-icon { font-size: 20px; } }
       .errors { padding: var(--ecms-space-3); }
       .col-filter, .search { flex: 1 1 100%; }
       .actions { flex-direction: column-reverse; align-items: stretch; .spacer { display: none; } }

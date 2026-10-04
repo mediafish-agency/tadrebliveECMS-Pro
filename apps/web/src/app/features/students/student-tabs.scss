@@ -26,7 +26,7 @@
   &[data-tone='warn'] { --c: var(--ecms-warn); --bg: var(--ecms-warn-bg); }
   &[data-tone='info'] { --c: var(--ecms-info); --bg: var(--ecms-info-bg); }
   &[data-tone='bad'] { --c: var(--ecms-bad); --bg: var(--ecms-bad-bg); }
-  &.rate { --c: var(--ecms-text); --bg: transparent; border: 1px solid var(--ecms-border); tui-icon { font-size: 27px; color: var(--ecms-text-2); } }
+  &.rate { --c: var(--ecms-text); --bg: transparent; border: 1px solid var(--ecms-border); tui-icon { font-size: 22px; color: var(--ecms-text-2); } }
 }
 
 .save-first { margin-block-start: var(--ecms-space-2); }

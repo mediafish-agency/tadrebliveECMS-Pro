@@ -69,7 +69,7 @@ import { ImportStore } from './import-store';
     .file-icon {
       display: grid; place-items: center; inline-size: 40px; block-size: 40px; border-radius: var(--ecms-radius-s); flex: none;
       background: var(--ecms-surface); color: var(--ecms-text-2);
-      tui-icon { font-size: 33px; }
+      tui-icon { font-size: 24px; }
     }
     .file.done .file-icon { color: var(--ecms-ok); background: var(--ecms-ok-bg); }
     .file-info { display: flex; flex-direction: column; flex: 1 1 180px; min-inline-size: 0; }

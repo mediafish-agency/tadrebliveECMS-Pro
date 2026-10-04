@@ -33,7 +33,7 @@ import { TuiFiles, type TuiFileLike } from '@taiga-ui/kit';
       background: var(--ecms-ink-soft); color: var(--ecms-text);
       transition: background var(--ecms-dur) var(--ecms-ease), color var(--ecms-dur) var(--ecms-ease);
     }
-    .badge tui-icon { font-size: 42px; }
+    .badge tui-icon { font-size: 32px; }
     .caption { display: flex; flex-direction: column; align-items: center; gap: var(--ecms-space-1); }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

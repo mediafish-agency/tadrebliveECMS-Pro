@@ -78,7 +78,7 @@ const OPEN_GROUPS: Domain = ['state', '!=', 'closed'];
     .seats { display: flex; flex-direction: column; gap: var(--ecms-space-2); padding: var(--ecms-space-3); border-radius: var(--ecms-radius-m);
       background: var(--ecms-ok-bg); color: var(--ecms-ok); font-weight: 500; }
     .seats.full { background: var(--ecms-bad-bg); color: var(--ecms-bad); }
-    .seats-row { display: flex; align-items: center; gap: var(--ecms-space-2); tui-icon { font-size: 30px; } }
+    .seats-row { display: flex; align-items: center; gap: var(--ecms-space-2); tui-icon { font-size: 22px; } }
     .meter { inline-size: 100%; color: currentColor; }
     .check { display: flex; align-items: center; gap: var(--ecms-space-2); }
     .errors { margin: 0; padding-inline-start: 18px; }

@@ -2,7 +2,7 @@
 .group {
   display: flex; align-items: center; gap: var(--ecms-space-2); margin: 0; padding: var(--ecms-space-2) var(--ecms-space-3);
   border-radius: var(--ecms-radius-m); background: var(--ecms-surface-2);
-  tui-icon { font-size: 30px; color: var(--ecms-text-3); }
+  tui-icon { font-size: 22px; color: var(--ecms-text-3); }
   .free { color: var(--ecms-text-2); font: var(--tui-typography-body-s); }
 }
 .picked { display: flex; flex-direction: column; gap: var(--ecms-space-2); }
@@ -12,13 +12,13 @@
 .none {
   display: flex; align-items: center; gap: var(--ecms-space-2); padding: var(--ecms-space-3); border-radius: var(--ecms-radius-m);
   border: 1px dashed var(--ecms-border-strong); color: var(--ecms-text-3); font: var(--tui-typography-body-s);
-  tui-icon { font-size: 30px; }
+  tui-icon { font-size: 22px; }
 }
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ecms-space-3) var(--ecms-space-4); align-items: start; }
 .wide { grid-column: 1 / -1; }
 .check { display: flex; align-items: center; gap: var(--ecms-space-2); align-self: center; min-block-size: 44px; }
 .result { display: flex; flex-direction: column; gap: var(--ecms-space-2); }
-.ok-line { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--ecms-ok); font-weight: 600; tui-icon { font-size: 30px; } }
+.ok-line { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--ecms-ok); font-weight: 600; tui-icon { font-size: 20px; } }
 .lines { margin: 4px 0 0; padding-inline-start: 18px; font: var(--tui-typography-body-s); }
 .actions {
   display: flex; justify-content: flex-end; gap: var(--ecms-space-2);

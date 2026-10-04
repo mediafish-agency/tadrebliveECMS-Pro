@@ -63,7 +63,7 @@ export function initials(name: string | null | undefined): string {
     .header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ecms-space-4); }
     .identity { display: flex; align-items: center; gap: var(--ecms-space-3); min-inline-size: 0; flex: 1 1 260px; }
     .avatar { flex: none; background: var(--ecms-ink); color: var(--ecms-on-ink); font-weight: 600; letter-spacing: 0.02em; }
-    .avatar.new { background: var(--ecms-ink-soft); color: var(--ecms-text-2); tui-icon { font-size: 40px; } }
+    .avatar.new { background: var(--ecms-ink-soft); color: var(--ecms-text-2); tui-icon { font-size: 28px; } }
     .names { min-inline-size: 0; display: flex; flex-direction: column; gap: 4px; }
     .name { margin: 0; font: var(--tui-typography-heading-h5); font-weight: 600; letter-spacing: -0.01em; overflow-wrap: anywhere; }
     .sub { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2); color: var(--ecms-text-2); }
@@ -84,7 +84,7 @@ export function initials(name: string | null | undefined): string {
     .stat-icon {
       display: grid; place-items: center; inline-size: 36px; block-size: 36px; border-radius: var(--ecms-radius-s); flex: none;
       background: var(--ecms-ink-soft); color: var(--ecms-text-2);
-      tui-icon { font-size: 30px; }
+      tui-icon { font-size: 20px; }
     }
     .stat-body { display: flex; flex-direction: column; min-inline-size: 0; }
     .v { font-weight: 600; font-size: 17px; line-height: 1.25; font-variant-numeric: tabular-nums; }
@@ -95,7 +95,7 @@ export function initials(name: string | null | undefined): string {
     @media (max-width: 599.98px) {
       .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); inline-size: 100%; }
       .stat { flex-direction: column; align-items: flex-start; min-inline-size: 0; padding: var(--ecms-space-2); gap: 6px; }
-      .stat-icon { inline-size: 28px; block-size: 28px; tui-icon { font-size: 24px; } }
+      .stat-icon { inline-size: 28px; block-size: 28px; tui-icon { font-size: 18px; } }
       .k { white-space: normal; }
     }
   `,

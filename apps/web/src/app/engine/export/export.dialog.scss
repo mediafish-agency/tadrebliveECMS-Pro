@@ -17,7 +17,7 @@
 }
 .choice-text { flex: 1; min-inline-size: 0; }
 .choice-title { font-weight: 500; }
-.choice-icon { color: var(--ecms-text-3); font-size: 33px; }
+.choice-icon { color: var(--ecms-text-3); font-size: 24px; }
 
 /* two lists */
 .fields-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ecms-space-2); }
@@ -51,7 +51,7 @@
 .handle {
   display: grid; place-items: center; inline-size: 24px; block-size: 28px; border-radius: 6px; color: var(--ecms-text-3);
   cursor: grab; flex: none;
-  tui-icon { font-size: 30px; }
+  tui-icon { font-size: 22px; }
   &:hover, &:focus-visible { color: var(--ecms-text); background: var(--ecms-surface-3); }
 }
 .idx {
@@ -62,8 +62,8 @@
 .empty {
   display: flex; align-items: center; justify-content: center; gap: var(--ecms-space-2); padding: var(--ecms-space-6) var(--ecms-space-2);
   text-align: center; color: var(--ecms-text-3);
-  tui-icon { font-size: 33px; }
-  &.warn { font: var(--tui-typography-body-s); color: var(--ecms-warn); flex-direction: column; tui-icon { font-size: 33px; } }
+  tui-icon { font-size: 24px; }
+  &.warn { font: var(--tui-typography-body-s); color: var(--ecms-warn); flex-direction: column; tui-icon { font-size: 24px; } }
 }
 
 .cdk-drag-preview {
@@ -77,7 +77,7 @@
 .radios { display: flex; flex-direction: column; gap: var(--ecms-space-2); }
 .radio { display: flex; align-items: center; gap: var(--ecms-space-2); }
 .formats { align-self: flex-start; }
-.seg-icon { font-size: 27px; margin-inline-end: 4px; }
+.seg-icon { font-size: 20px; margin-inline-end: 4px; }
 
 .actions {
   display: flex; justify-content: flex-end; gap: var(--ecms-space-2);

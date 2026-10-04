@@ -2,8 +2,8 @@
   pointer-events: none;
   padding: var(--ecms-space-2) var(--ecms-space-3);
   background: var(--ecms-surface);
-  border: 1px solid var(--ecms-border);
   border-radius: var(--ecms-radius-l);
+  box-shadow: var(--ecms-elevation-1);
   overflow-x: auto;
 }
 
@@ -50,7 +50,7 @@
   .hero-icon {
     display: grid; place-items: center; inline-size: 56px; block-size: 56px; border-radius: 18px; flex: none;
     background: var(--ecms-ok-bg); color: var(--ecms-ok);
-    tui-icon { font-size: 30px; }
+    tui-icon { font-size: 24px; }
   }
 }
 .creds { margin: 0; border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m); overflow: hidden; }
