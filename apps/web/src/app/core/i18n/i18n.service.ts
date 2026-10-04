@@ -62,6 +62,9 @@ export class I18nService {
   t(key: string, params?: Record<string, unknown>): string {
     this.lang();
     this.loaded();
+    // until the language file arrives every key is "missing": render nothing (`loaded` re-runs callers) instead of the raw key
+    const active = this.transloco.getActiveLang();
+    if (Object.keys(this.transloco.getTranslation(active)).length === 0) return '';
     return this.transloco.translate(key, params);
   }
 }

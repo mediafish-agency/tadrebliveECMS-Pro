@@ -44,8 +44,11 @@ export function scheduleErrors(slots: ScheduleSlot[]): ValidationErrors | null {
 }
 
 type SlotForm = FormGroup<{ day: FormControl<number>; start: FormControl<string | null>; end: FormControl<string | null> }>;
-/** one editable row: its form (UI state) + the original slot (keeps extra keys such as roomId) */
-interface SlotRow { form: SlotForm; base: ScheduleSlot }
+/** one editable row: a stable id (for @for), its form (UI state) + the original slot (keeps extra keys such as roomId) */
+interface SlotRow { id: number; form: SlotForm; base: ScheduleSlot }
+let nextRowId = 0;
+
+const sameSlot = (a: ScheduleSlot, b: ScheduleSlot) => a.day === b.day && a.start === b.start && a.end === b.end;
 
 /**
  * Weekly schedule editor for groups.schedule (json `[{day, start, end}]`). A ControlValueAccessor + Validator:
@@ -68,7 +71,7 @@ interface SlotRow { form: SlotForm; base: ScheduleSlot }
         <span class="title"><tui-icon icon="@font.calendar_month" aria-hidden="true" />{{ t('groups.schedule.title') }}</span>
         @if (summary()) { <span class="summary">{{ summary() }}</span> }
       </div>
-      @for (row of rows(); track row; let i = $index) {
+      @for (row of rows(); track row.id; let i = $index) {
         <div class="slot" [class.invalid]="badIndex() === i" [formGroup]="row.form">
           <tui-textfield tuiChevron class="day" [stringify]="dayName()">
             <label tuiLabel>{{ t('groups.schedule.day') }}</label>
@@ -213,7 +216,7 @@ export class ScheduleEditor implements ControlValueAccessor, Validator {
     if (this.disabled()) form.disable({ emitEvent: false });
     // the group lives exactly as long as its row, so the subscription needs no teardown
     form.valueChanges.subscribe(() => this.commit());
-    return { form, base };
+    return { id: nextRowId++, form, base };
   }
 
   private snapshot(): ScheduleSlot[] {
@@ -234,7 +237,13 @@ export class ScheduleEditor implements ControlValueAccessor, Validator {
   /* ControlValueAccessor */
   writeValue(v: unknown): void {
     const list = normalizeSchedule(v);
-    this.rows.set(list.map((s) => this.makeRow(s)));
+    const current = this.snapshot();
+    // the form writes the saved record back after every save: keep the rows (DOM, focus) when the slots did not change
+    if (list.length === current.length && list.every((s, i) => sameSlot(s, current[i]!))) {
+      this.rows.update((rows) => rows.map((row, i) => ({ ...row, base: list[i]! })));
+    } else {
+      this.rows.set(list.map((s) => this.makeRow(s)));
+    }
     this.slots.set(list);
   }
   registerOnChange(fn: (v: ScheduleSlot[]) => void): void {

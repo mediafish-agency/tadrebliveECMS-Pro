@@ -51,6 +51,8 @@ export class ListView {
   readonly embedded = input(false);
   readonly columns = input<string[] | null>(null);
   readonly defaults = input<Record<string, unknown> | null>(null);
+  /** any value; each change re-runs the search in place (embedded lists after an action changed their records) */
+  readonly refresh = input<unknown>(null);
   /** EventEmitter (instead of output()) so the list can tell whether a parent listens (`observed`). */
   @Output() readonly rowOpen = new EventEmitter<Record<string, unknown> & { id: number }>();
 
@@ -93,6 +95,17 @@ export class ListView {
       if (key === lastKey) return;
       lastKey = key;
       untracked(() => void this.store.init({ model, embedded, domain, columns, query: embedded ? null : this.route.snapshot.queryParamMap }));
+    });
+
+    // parent asked for fresh data (keeps filters, page and selection; the first value is the initial load)
+    let firstRefresh = true;
+    effect(() => {
+      this.refresh();
+      if (firstRefresh) {
+        firstRefresh = false;
+        return;
+      }
+      untracked(() => this.store.reload());
     });
 
     // state → URL (replaceUrl, only when it changed)

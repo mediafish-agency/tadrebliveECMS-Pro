@@ -64,7 +64,7 @@ THIS FILE wins over both on naming/paths). Everything named here already exists 
 - RTL: logical CSS only (`margin-inline-start`, `inset-inline-end`, `text-align: start`); arrows get class `rtl-flip`;
   phones/codes in `<bdi dir="ltr">`.
 - Every interactive element used by e2e gets `[attr.data-testid]="TID…"` from `@ecms/shared`.
-- Engine public API (F2 implements, F3 consumes): `<ecms-list-view model [domain] [embedded] [columns] [defaults] (rowOpen)>`,
+- Engine public API (F2 implements, F3 consumes): `<ecms-list-view model [domain] [embedded] [columns] [defaults] [refresh] (rowOpen)>` (each new `refresh` value reloads in place),
   `<ecms-form-shell model recordId [defaults]>` + `<ecms-field name>` + `inject(FormStore)`, `<ecms-form-view model recordId>`,
   `shared/ui/*` widgets (see shared/ui/README.md). Custom forms register in `features/views.ts` `FORM_OVERRIDES` (F3).
   Export dialog: `ExportDialogService.open(opts)` (F3 implements, F2's control panel calls).

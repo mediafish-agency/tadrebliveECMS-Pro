@@ -35,10 +35,8 @@
             {{ t('students.groups.add') }}
           </button>
         </div>
-        @for (v of [state.version()]; track v) {
-          <ecms-list-view model="enrollment" [embedded]="true" [domain]="enrollmentDomain()"
-            [columns]="['groupId', 'teacherId', 'state', 'startDate']" [defaults]="{ studentId: state.studentId() }" />
-        }
+        <ecms-list-view model="enrollment" [embedded]="true" [domain]="enrollmentDomain()" [refresh]="state.version()"
+          [columns]="['groupId', 'teacherId', 'state', 'startDate']" [defaults]="{ studentId: state.studentId() }" />
       }
 
       @case ('attendance') {
@@ -58,9 +56,8 @@
             </div>
           }
         </div>
-        @for (v of [state.version()]; track v) {
-          <ecms-list-view model="attendance" [embedded]="true" [domain]="attendanceDomain()" [columns]="['sessionDate', 'groupId', 'status', 'note']" />
-        }
+        <ecms-list-view model="attendance" [embedded]="true" [domain]="attendanceDomain()" [refresh]="state.version()"
+          [columns]="['sessionDate', 'groupId', 'status', 'note']" />
       }
 
       @case ('billing') {
