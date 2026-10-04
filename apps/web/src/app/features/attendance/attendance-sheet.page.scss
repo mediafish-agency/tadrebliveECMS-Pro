@@ -37,6 +37,10 @@ h1 { margin: 0; }
   display: flex; align-items: center; gap: var(--ecms-space-2); margin: 0; padding: 10px var(--ecms-space-4); border-radius: var(--ecms-radius-m);
   font-weight: 500;
   &.bad { background: var(--ecms-bad-bg); color: var(--ecms-bad); }
+  &.info { background: var(--ecms-info-bg); color: var(--ecms-info); font-weight: 500; flex-wrap: wrap; tui-icon { flex: none; } }
+  .par-list { min-inline-size: 0; }
+  .par { position: relative; color: inherit; font-weight: 600; }
+  .par-time { font-weight: 400; color: var(--ecms-text-2); margin-inline-start: 4px; }
 }
 
 /* ---------- scan + bulk (sticky) ---------- */
@@ -103,6 +107,14 @@ h1 { margin: 0; }
   tui-icon { font-size: 14px; }
   &.due { background: var(--ecms-signal-soft); color: var(--ecms-signal-ink); }
   &.info { background: var(--ecms-info-bg); color: var(--ecms-info); }
+  // a guest added on this sheet: its warnings in a tooltip (focusable icon)
+  .warn-ico { color: var(--ecms-warn); margin-inline-start: 2px; border: 0; font-size: 14px; }
+}
+/* a mark the server did not save */
+.rejected {
+  flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--ecms-space-2); margin: 0;
+  color: var(--ecms-bad); font-size: 12px; font-weight: 500;
+  tui-icon { font-size: 16px; }
 }
 .wa { flex: none; color: var(--ecms-ok) !important; }
 /* a saved absence that cannot be messaged (no mobile / text over the limit): the /reminders blocked hint */
@@ -171,6 +183,8 @@ h1 { margin: 0; }
   .count { min-inline-size: 0; align-items: center; padding: 6px 2px; dt { font-size: 11px; } dt tui-icon { display: none; } dd { font-size: 18px; } }
   .bulk { flex: 1 1 100%; }
   .bulk button { flex: 1; }
+  .bulk .b-guest { flex-basis: 100%; }
+  .notice .par::after { content: ''; position: absolute; inset: 50% auto auto 50%; inline-size: max(100%, 44px); block-size: 44px; transform: translate(-50%, -50%); }
   .enter-key { display: none; }
   .row { padding: var(--ecms-space-3); }
   .seg { flex-basis: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); }

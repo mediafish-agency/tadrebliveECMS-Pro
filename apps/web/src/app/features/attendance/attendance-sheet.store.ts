@@ -1,6 +1,7 @@
 import { DestroyRef, Injectable, inject } from '@angular/core';
 import { AuthService } from '../../core/auth/auth.service';
 import { Toast } from '../../core/feedback/toast.service';
+import { I18nService } from '../../core/i18n/i18n.service';
 import { AttendanceApi } from './attendance-api';
 import { AttendanceSheetState } from './attendance-sheet.state';
 
@@ -15,10 +16,15 @@ export class AttendanceSheetStore extends AttendanceSheetState {
   constructor() {
     const auth = inject(AuthService);
     const toast = inject(Toast);
+    const i18n = inject(I18nService);
     super({
       api: inject(AttendanceApi),
       currentUser: () => auth.user()?.id ?? null,
       onSaveFailed: (e) => toast.error(e),
+      // one toast for the whole batch; the rows themselves say why and offer the fix
+      onRejected: (_rejected, rows) => toast.error({
+        message: i18n.t('attendance.sheet.rejected', { names: rows.map((r) => r.name).join(i18n.lang() === 'ar' ? '، ' : ', ') }),
+      }),
     });
     // leaving the page (navigation, logout, session expiry): send pending marks once and stop every timer
     inject(DestroyRef).onDestroy(() => this.dispose());

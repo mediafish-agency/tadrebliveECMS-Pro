@@ -1,9 +1,11 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
-import { API, type AttendanceSheet, type SaveAttendanceRequest, type SaveAttendanceResponse, type SessionCard } from '@ecms/shared';
+import {
+  API, type AttendanceSheet, type GuestCheckResponse, type SaveAttendanceRequest, type SaveAttendanceResponse, type SessionCard,
+} from '@ecms/shared';
 
-/** Attendance endpoints: day overview, session sheet, batched save. */
+/** Attendance endpoints: day overview, session sheet, batched save, guest check. */
 @Injectable({ providedIn: 'root' })
 export class AttendanceApi {
   private http = inject(HttpClient);
@@ -20,6 +22,12 @@ export class AttendanceApi {
 
   save(sessionId: number, body: SaveAttendanceRequest): Observable<SaveAttendanceResponse> {
     return this.http.put<SaveAttendanceResponse>(API.attendance.save(sessionId), body);
+  }
+
+  /** A student who is not on the sheet (by id from the picker, or by the scanned / typed code): member or guest, warnings. */
+  guestCheck(sessionId: number, q: { studentId: number } | { code: string }): Observable<GuestCheckResponse> {
+    const params: Record<string, string> = 'studentId' in q ? { studentId: String(q.studentId) } : { code: q.code };
+    return this.http.get<GuestCheckResponse>(API.attendance.guestCheck(sessionId), { params });
   }
 }
 

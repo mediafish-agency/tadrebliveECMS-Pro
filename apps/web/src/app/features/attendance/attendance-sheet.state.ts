@@ -2,7 +2,8 @@ import { computed, signal } from '@angular/core';
 import type { Observable } from 'rxjs';
 import {
   toLatinDigits,
-  type AttendanceSheet, type AttendanceSheetRow, type AttendanceStatus, type SaveAttendanceRequest, type SaveAttendanceResponse,
+  type AttendanceSheet, type AttendanceSheetRow, type AttendanceStatus, type GuestWarningCode, type RejectedMark,
+  type RejectedMarkCode, type SaveAttendanceRequest, type SaveAttendanceResponse,
 } from '@ecms/shared';
 
 export const STATUS_ORDER: readonly AttendanceStatus[] = ['present', 'late', 'excused', 'absent'] as const;
@@ -32,6 +33,8 @@ export interface AttendanceSheetDeps {
   onSaveFailed?: (error: unknown) => void;
   /** who is signed in (null when signed out); marks are never sent once this differs from the user who loaded the sheet */
   currentUser?: () => unknown;
+  /** a save left some marks out (`rejected`, the rest was saved): tell the user once, with the rows concerned */
+  onRejected?: (rejected: readonly RejectedMark[], rows: readonly AttendanceSheetRow[]) => void;
 }
 
 /** HTTP status of an HttpErrorResponse-like error, null for anything else. */
@@ -82,6 +85,18 @@ export class AttendanceSheetState {
   readonly savedOnce = signal(false);
   /** an automatic retry is scheduled after a transient failure */
   readonly retrying = signal(false);
+  /**
+   * Students added to this sheet as guests (another group's student, confirmed in the guest dialog). Sent with every
+   * save as `guestsConfirmed`: the API does not save a new non-member without it (`rejected`: guest_unconfirmed).
+   */
+  readonly guestsConfirmed = signal<ReadonlySet<number>>(new Set());
+  /** the guest-check warnings of each guest added here (the row's guest tag shows them) */
+  readonly guestWarnings = signal<ReadonlyMap<number, readonly GuestWarningCode[]>>(new Map());
+  /**
+   * Rows whose mark the server did not save (a member withdrawn meanwhile, a guest archived before the first save…).
+   * Their mark is dropped and they take no new marks; a guest_unconfirmed row can be confirmed as a guest (addGuest).
+   */
+  readonly rejected = signal<ReadonlyMap<number, RejectedMarkCode>>(new Map());
 
   private timer: ReturnType<typeof setTimeout> | null = null;
   private attempt = 0;
@@ -123,9 +138,15 @@ export class AttendanceSheetState {
     if (this.disposed) return;
     const previous = this.sessionId();
     if (previous !== null && previous !== sessionId) {
-      // switching sheets: pending marks belong to the previous session, send them there (once)
+      // switching sheets: pending marks belong to the previous session, send them there (once) — then forget that
+      // sheet, so nothing scanned before the new one arrives is marked on the old roster and sent to the new session
       this.flush(previous);
       this.resetSaveState();
+      this.sheet.set(null);
+      this.marks.set({});
+      this.dirty.set(new Set());
+      this.guestsConfirmed.set(new Set());
+      this.guestWarnings.set(new Map());
     }
     this.owner = this.deps.currentUser?.();
     this.sessionId.set(sessionId);
@@ -137,6 +158,7 @@ export class AttendanceSheetState {
         this.sheet.set(sheet);
         this.marks.set(Object.fromEntries(sheet.rows.map((r) => [r.studentId, r.status])));
         this.dirty.set(new Set());
+        this.rejected.set(new Map());
         this.loading.set(false);
       },
       error: (e) => {
@@ -167,12 +189,40 @@ export class AttendanceSheetState {
     this.apply(this.rows().filter((r) => !m[r.studentId]).map((r) => [r.studentId, 'absent']));
   }
 
-  /** Scanner / typed code → present, or late after startsAt + lateAfterMin. Returns null when the code is not on the sheet. */
+  /**
+   * Scanner / typed code → present, or late after startsAt + lateAfterMin. Returns null when the code is not on the
+   * sheet — or its row was rejected by the server: the caller then runs the guest check for it again.
+   */
   scan(raw: string, now: Date = new Date()): ScanResult | null {
     const code = toLatinDigits(raw).trim().toLowerCase();
     if (!code) return null;
     const row = this.rows().find((r) => r.code?.toLowerCase() === code);
-    if (!row) return null;
+    if (!row || this.rejected().has(row.studentId)) return null;
+    return this.checkIn(row, now);
+  }
+
+  /**
+   * A student after the guest check: a guest (`row.guest`, confirmed by the user) or a member the loaded sheet did not
+   * list yet. Appended to the roster (an existing row — e.g. one rejected as guest_unconfirmed — becomes a guest row) and
+   * checked in like a scan (present, or late).
+   */
+  addGuest(row: AttendanceSheetRow, warnings: readonly GuestWarningCode[] = [], now: Date = new Date()): ScanResult | null {
+    const sheet = this.sheet();
+    if (!sheet || this.disposed) return null;
+    const existing = sheet.rows.find((r) => r.studentId === row.studentId);
+    const target = existing && row.guest && !existing.guest ? { ...existing, guest: true } : (existing ?? row);
+    if (target !== existing) {
+      this.sheet.set({ ...sheet, rows: existing ? sheet.rows.map((r) => (r === existing ? target : r)) : [...sheet.rows, target] });
+    }
+    if (row.guest) {
+      this.guestsConfirmed.update((set) => new Set(set).add(row.studentId));
+      this.guestWarnings.update((map) => new Map(map).set(row.studentId, [...warnings]));
+    }
+    if (this.rejected().has(row.studentId)) this.rejected.update((map) => withoutKeys(map, [row.studentId]));
+    return this.checkIn(target, now);
+  }
+
+  private checkIn(row: AttendanceSheetRow, now: Date): ScanResult {
     const status = this.isLate(now) ? 'late' : 'present';
     const current = this.status(row.studentId);
     // a second scan never downgrades an existing present/late/excused mark
@@ -211,8 +261,10 @@ export class AttendanceSheetState {
     if (!changes.length || this.disposed) return;
     const next = { ...this.marks() };
     const dirty = new Set(this.dirty());
+    const rejected = this.rejected();
     for (const [id, status] of changes) {
-      if (next[id] === status) continue;
+      // the server did not take this student's mark: it would only be refused again
+      if (next[id] === status || rejected.has(id)) continue;
       next[id] = status;
       dirty.add(id);
     }
@@ -282,15 +334,19 @@ export class AttendanceSheetState {
     const marks = Object.entries(sent)
       .filter((e): e is [string, AttendanceStatus] => !!e[1])
       .map(([id, status]) => ({ studentId: Number(id), status, note: notes.get(Number(id)) ?? null }));
+    const guests = [...this.guestsConfirmed()];
+    const body: SaveAttendanceRequest = guests.length ? { marks, guestsConfirmed: guests } : { marks };
     this.saving.set(true);
     this.saveError.set(null);
     this.retrying.set(false);
-    this.deps.api.save(sessionId, { marks }).subscribe({
-      next: () => {
+    this.deps.api.save(sessionId, body).subscribe({
+      next: (res) => {
         this.saving.set(false);
         if (this.sessionId() !== sessionId) return; // a flush for a sheet we already left
         this.savedOnce.set(true);
         this.attempt = 0;
+        const refused = res?.rejected ?? [];
+        if (refused.length) this.dropRejected(refused);
         // only clear what was actually sent; marks changed meanwhile stay dirty and are re-sent
         const current = this.marks();
         const remaining = new Set([...this.dirty()].filter((id) => current[id] !== sent[id]));
@@ -322,9 +378,36 @@ export class AttendanceSheetState {
     });
   }
 
+  /**
+   * The server saved everything but these marks: drop them (they are not on the server) and flag their rows. A guest
+   * that was refused (archived / inactive) is no longer a confirmed guest.
+   */
+  private dropRejected(refused: readonly RejectedMark[]) {
+    const ids = refused.map((r) => r.studentId);
+    const marks = { ...this.marks() };
+    for (const id of ids) marks[id] = null;
+    this.marks.set(marks);
+    this.dirty.set(new Set([...this.dirty()].filter((id) => !ids.includes(id))));
+    this.rejected.update((map) => {
+      const next = new Map(map);
+      for (const r of refused) next.set(r.studentId, r.code);
+      return next;
+    });
+    if (ids.some((id) => this.guestsConfirmed().has(id))) {
+      this.guestsConfirmed.update((set) => new Set([...set].filter((id) => !ids.includes(id))));
+    }
+    this.deps.onRejected?.(refused, this.rows().filter((r) => ids.includes(r.studentId)));
+  }
+
   /** The server says the session was cancelled after the sheet was loaded: show it as cancelled. */
   private markCancelled() {
     const sheet = this.sheet();
     if (sheet && sheet.session.state !== 'cancelled') this.sheet.set({ ...sheet, session: { ...sheet.session, state: 'cancelled' } });
   }
+}
+
+function withoutKeys<K, V>(map: ReadonlyMap<K, V>, keys: readonly K[]): ReadonlyMap<K, V> {
+  const next = new Map(map);
+  for (const k of keys) next.delete(k);
+  return next;
 }

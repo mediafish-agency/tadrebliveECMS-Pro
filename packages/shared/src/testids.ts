@@ -19,7 +19,24 @@ export const TID = {
   },
   export: { dialog: 'export-dialog', submit: 'export-submit' },
   group: { enroll: 'group-enroll', enrollSubmit: 'group-enroll-submit', generateSessions: 'group-generate-sessions' },
-  attendance: { card: (i: number) => `att-card-${i}`, allPresent: 'att-all-present', restAbsent: 'att-rest-absent', row: (studentId: number) => `att-row-${studentId}`, mark: (studentId: number, status: string) => `att-${studentId}-${status}`, saved: 'att-saved', scan: 'att-scan', whatsapp: (studentId: number) => `att-wa-${studentId}`, whatsappBlocked: (studentId: number) => `att-blocked-wa-${studentId}` },
+  attendance: { card: (i: number) => `att-card-${i}`, allPresent: 'att-all-present', restAbsent: 'att-rest-absent', row: (studentId: number) => `att-row-${studentId}`, mark: (studentId: number, status: string) => `att-${studentId}-${status}`, saved: 'att-saved', scan: 'att-scan', whatsapp: (studentId: number) => `att-wa-${studentId}`, whatsappBlocked: (studentId: number) => `att-blocked-wa-${studentId}`,
+    /** «+ طالب من مجموعة تانية» (toolbar) */
+    addGuest: 'att-add-guest',
+    /** the student picker inside the guest dialog (native input) */
+    guestPicker: 'att-guest-picker',
+    guestDialog: 'att-guest-dialog', guestConfirm: 'att-guest-confirm', guestCancel: 'att-guest-cancel',
+    /** one warning of the guest dialog, by GuestWarningCode */
+    guestWarning: (code: string) => `att-guest-warning-${code}`,
+    /** the guest tag of a row (a guest added on this sheet also gets the warning icon, TID guestWarnings) */
+    guestTag: (studentId: number) => `att-guest-tag-${studentId}`,
+    /** the focusable warning icon (tooltip) on the guest tag of a guest added on this sheet */
+    guestWarnings: (studentId: number) => `att-guest-warnings-${studentId}`,
+    /** «الحصة دي شغالة مع مجموعات: …» */
+    parallelNotice: 'att-parallel-notice',
+    /** a row whose mark the server did not save (SaveAttendanceResponse.rejected), and its «سجّله ضيف» fix */
+    rejected: (studentId: number) => `att-rejected-${studentId}`,
+    rejectedFix: (studentId: number) => `att-fix-guest-${studentId}`,
+  },
   payment: { collect: 'pay-collect', amount: 'pay-amount', method: 'pay-method', submit: 'pay-submit', receipt: 'pay-receipt', receiptNo: 'receipt-no' },
   platform: { newCenter: 'platform-new-center', slug: 'tenant-slug', nameAr: 'tenant-name-ar', ownerName: 'tenant-owner-name', ownerPhone: 'tenant-owner-phone', create: 'tenant-create', status: 'tenant-status', password: 'tenant-password', open: 'tenant-open' },
   settings: { save: 'settings-save', lang: 'settings-lang' },
