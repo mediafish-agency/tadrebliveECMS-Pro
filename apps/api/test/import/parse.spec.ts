@@ -40,8 +40,8 @@ describe('CSV reading', () => {
     expect(detectDelimiter('a,b\n"1,5",2')).toBe(',');
     expect(detectDelimiter('a\tb\n1\t2')).toBe('\t');
   });
-  it('keeps spreadsheet row numbers and skips blank rows', () => {
-    const sheet = readCsv(Buffer.from('الاسم,الموبايل\nمحمد,010\n,\nعلي,011\n', 'utf8'), 1);
+  it('keeps spreadsheet row numbers and skips blank rows', async () => {
+    const sheet = await readCsv(Buffer.from('الاسم,الموبايل\nمحمد,010\n,\nعلي,011\n', 'utf8'), 1);
     expect(sheet.headers).toEqual(['الاسم', 'الموبايل']);
     expect(sheet.rows.map((r) => r.rowNo)).toEqual([2, 4]);
   });

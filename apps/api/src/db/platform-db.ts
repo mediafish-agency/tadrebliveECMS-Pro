@@ -1,14 +1,17 @@
 /**
  * Control-plane database (ecms_platform): one small process-wide pool (max 3).
  * Used by the tenancy resolver, auth (platform admins), provisioning and the CLIs.
+ * Every connection carries an 'error' listener (see guardPoolClients), so a connection dropped inside a
+ * transaction rejects that query instead of crashing the process.
  */
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { env } from '../config/env.js';
 import { baseConn, pg } from './pg.js';
 import * as platformSchema from './platform.schema.js';
+import { guardPoolClients } from './tenant-pools.js';
 import type { PlatformDb } from './types.js';
 
-const PLATFORM_POOL_MAX = 3;
+export const PLATFORM_POOL_MAX = 3;
 
 interface PlatformHandle {
   pool: pg.Pool;
@@ -27,7 +30,7 @@ function open(): PlatformHandle {
     keepAlive: true,
     application_name: 'ecms-platform',
   });
-  pool.on('error', (err) => console.warn(JSON.stringify({ level: 'warn', msg: 'platform pool error', err: err.message })));
+  guardPoolClients(pool, 'platform'); // pool AND per-connection 'error' listeners: a dropped connection must not crash the API
   return { pool, db: drizzle({ client: pool, schema: platformSchema, casing: 'snake_case' }) };
 }
 

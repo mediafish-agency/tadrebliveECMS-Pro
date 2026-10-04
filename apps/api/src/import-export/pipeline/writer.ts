@@ -7,6 +7,7 @@ import type { ModelBinding } from '../../registry/model-registry.js';
 import { getHooks, type ModelHooks, type Row, type Values } from '../../registry/hooks.js';
 import type { TenantConn } from '../../db/types.js';
 import { rowError, rowMsg } from '../import-messages.js';
+import { CODE_SEQUENCES, type CodeSource, codesInTransaction } from './codes.js';
 import type { PreparedRow } from './row-pipeline.js';
 
 export interface WriteOutcome {
@@ -16,23 +17,30 @@ export interface WriteOutcome {
 }
 
 /** Loosely typed drizzle handles: the table is only known at runtime (registry binding). */
-type AnyInsert = { values(v: Values[]): { returning(): Promise<Row[]> } };
-type AnyUpdate = { set(v: Record<string, unknown>): { from(s: SQL): { where(w: SQL): Promise<unknown> }; where(w: SQL): { returning(): Promise<Row[]> } } };
+type Returning = PromiseLike<unknown> & { returning(): Promise<Row[]> };
+type AnyInsert = { values(v: Values[]): Returning };
+type AnyUpdate = { set(v: Record<string, unknown>): { from(s: SQL): { where(w: SQL): Returning }; where(w: SQL): Returning } };
 
 const hasCreateHooks = (h: ModelHooks) => !!(h.beforeCreate || h.afterCreate || h.afterImportRow);
-const hasUpdateHooks = (h: ModelHooks) => !!(h.beforeUpdate || h.afterUpdate || h.afterImportRow);
 
 /**
- * Writes validated rows of one chunk. The fast path writes the whole chunk inside one savepoint
- * (multi-row INSERT / UPDATE … FROM (VALUES …) when the model has no hooks). If anything fails,
- * the savepoint is rolled back and rows are retried one by one, each in its own savepoint, so a
- * bad row is reported precisely and never leaves partial writes behind.
+ * Writes validated rows of one chunk. The fast path writes the whole chunk inside one savepoint: the codes of
+ * the new rows are drawn with ONE nextSequence(…, n), then one multi-row INSERT (beforeCreate hooks that need the
+ * database only for the code run in memory first) and one UPDATE … FROM (VALUES …); per-row hooks
+ * (afterCreate / afterImportRow) run after. Only models whose hooks depend on the rows written before them
+ * (an enrollment checks the group's free seats) are written one row at a time. If anything fails, the
+ * savepoint is rolled back and rows are retried one by one, each in its own savepoint, so a bad row is
+ * reported precisely and never leaves partial writes behind.
  */
 export class ChunkWriter {
   private readonly hooks: ModelHooks;
+  /** counter of the model's `code`, when the import must fill it in */
+  private readonly seq: string | null;
 
-  constructor(private readonly binding: ModelBinding, private readonly userId: number | null) {
+  constructor(private readonly binding: ModelBinding, private readonly userId: number | null, private readonly codes: CodeSource = codesInTransaction) {
     this.hooks = getHooks(binding.meta.name);
+    const seq = CODE_SEQUENCES[binding.meta.name];
+    this.seq = seq && binding.allColumns['code'] ? seq : null;
   }
 
   async write(rows: PreparedRow[], tx: TenantConn): Promise<WriteOutcome> {
@@ -57,15 +65,56 @@ export class ChunkWriter {
   private async writeAll(rows: PreparedRow[], tx: TenantConn): Promise<WriteOutcome> {
     const creates = rows.filter((r) => r.action === 'create');
     const updates = rows.filter((r) => r.action === 'update');
-    if (creates.length) {
-      if (hasCreateHooks(this.hooks)) for (const r of creates) await this.createOne(r, tx);
-      else await this.insertMany(creates, tx);
-    }
-    if (updates.length) {
-      if (hasUpdateHooks(this.hooks)) for (const r of updates) await this.updateOne(r, tx);
-      else await this.updateMany(updates, tx);
-    }
+    if (creates.length) await this.createAll(creates, tx);
+    if (updates.length) await this.updateAll(updates, tx);
     return { created: creates.length, updated: updates.length, errors: [] };
+  }
+
+  private async createAll(rows: PreparedRow[], tx: TenantConn): Promise<void> {
+    const values = rows.map((r) => this.stamp(this.writable(r.values), true));
+    await this.assignCodes(values, tx);
+    const h = this.hooks;
+    if (!hasCreateHooks(h)) {
+      await this.insertBuilder(tx).values(values).returning();
+      return;
+    }
+    if (h.beforeCreate && !this.seq) {
+      // a hook that depends on the rows written before it: one row at a time
+      for (let i = 0; i < rows.length; i++) await this.createOne(values[i]!, rows[i]!, tx);
+      return;
+    }
+    const ready: Values[] = [];
+    for (const v of values) ready.push(h.beforeCreate ? await h.beforeCreate(v, tx) : v);
+    const inserted = await this.insertBuilder(tx).values(ready).returning();
+    if (inserted.length !== ready.length) throw new Error('insert returned a different number of rows');
+    // RETURNING follows the VALUES order; match by the (unique) code when there is one, to be safe
+    const byCode = this.seq ? new Map(inserted.map((row) => [row['code'], row])) : null;
+    for (let i = 0; i < rows.length; i++) {
+      const row = byCode?.get(ready[i]!['code']) ?? inserted[i]!;
+      await h.afterCreate?.(row, tx);
+      await h.afterImportRow?.(row, rows[i]!.virtuals, tx);
+    }
+  }
+
+  private async updateAll(rows: PreparedRow[], tx: TenantConn): Promise<void> {
+    const h = this.hooks;
+    if (h.beforeUpdate || h.afterUpdate) {
+      for (const r of rows) await this.updateOne(r, tx);
+      return;
+    }
+    const updated = await this.updateMany(rows, tx, !!h.afterImportRow);
+    if (!h.afterImportRow) return;
+    const byId = new Map(updated.map((row) => [Number(row.id), row]));
+    for (const r of rows) await h.afterImportRow(byId.get(r.existingId!) ?? { id: r.existingId! }, r.virtuals, tx);
+  }
+
+  /** Fill in the empty codes of a chunk's new rows with one reservation of the whole block. */
+  private async assignCodes(values: Values[], tx: TenantConn): Promise<void> {
+    if (!this.seq) return;
+    const missing = values.filter((v) => v['code'] == null || v['code'] === '');
+    if (missing.length === 0) return;
+    const codes = await this.codes.take(tx, this.seq, missing.length);
+    missing.forEach((v, i) => (v['code'] = codes[i]));
   }
 
   /** Stored, writable values only (readonly key fields such as `code` are used for matching only). */
@@ -95,12 +144,8 @@ export class ChunkWriter {
     return tx.update(this.binding.table) as unknown as AnyUpdate;
   }
 
-  private async insertMany(rows: PreparedRow[], tx: TenantConn): Promise<void> {
-    await this.insertBuilder(tx).values(rows.map((r) => this.stamp(this.writable(r.values), true))).returning();
-  }
-
-  private async createOne(r: PreparedRow, tx: TenantConn): Promise<void> {
-    let values = this.stamp(this.writable(r.values), true);
+  private async createOne(stamped: Values, r: PreparedRow, tx: TenantConn): Promise<void> {
+    let values = stamped;
     if (this.hooks.beforeCreate) values = await this.hooks.beforeCreate(values, tx);
     const [row] = await this.insertBuilder(tx).values([values]).returning();
     if (!row) throw new Error('insert returned no row');
@@ -123,11 +168,11 @@ export class ChunkWriter {
    * One statement for the chunk: UPDATE t SET c = coalesce(v.c, t.c) FROM (VALUES …) v WHERE t.id = v.id.
    * Blank cells are NULL in VALUES, so they keep the stored value.
    */
-  private async updateMany(rows: PreparedRow[], tx: TenantConn): Promise<void> {
+  private async updateMany(rows: PreparedRow[], tx: TenantConn, wantRows: boolean): Promise<Row[]> {
     const prepared = rows.map((r) => ({ id: r.existingId!, values: this.writable(r.values) }));
     const keys = [...new Set(prepared.flatMap((p) => Object.keys(p.values)))];
     const idCol = this.binding.allColumns['id']!;
-    if (keys.length === 0) return;
+    if (keys.length === 0) return [];
     const cols = keys.map((k, i) => ({ key: k, col: this.binding.columns[k] as PgColumn, alias: `c${i}` }));
     const tuples = prepared.map(
       (p) => sql`(${p.id}::int, ${sql.join(cols.map((c) => sql`${p.values[c.key] ?? null}::${sql.raw(c.col.getSQLType())}`), sql`, `)})`,
@@ -135,10 +180,13 @@ export class ChunkWriter {
     const set: Record<string, unknown> = {};
     for (const c of cols) set[c.key] = sql`coalesce(${sql.raw(`v.${c.alias}`)}, ${c.col})`;
     const aliases = ['id', ...cols.map((c) => c.alias)].join(', ');
-    await this.updateBuilder(tx)
+    const q = this.updateBuilder(tx)
       .set(this.stamp(set, false))
       .from(sql`(values ${sql.join(tuples, sql`, `)}) as v(${sql.raw(aliases)})`)
       .where(sql`${idCol} = v.id`);
+    if (wantRows) return q.returning();
+    await q;
+    return [];
   }
 }
 

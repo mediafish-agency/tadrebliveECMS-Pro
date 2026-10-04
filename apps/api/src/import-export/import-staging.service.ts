@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { ImportUploadResponse, ModelDef } from '@ecms/shared';
 import { IMPORT_LIMITS, suggestMapping } from '@ecms/shared';
 import { assertCan, currentTenant, currentUser, tdb } from '../core/tenancy/tenant-context.js';
+import { Semaphore } from '../registry/export/semaphore.js';
 import { importableModel, loadJob } from './import-access.js';
 import { importHttpError } from './import-messages.js';
 import { cellToText } from './parse/cell.js';
@@ -20,6 +21,8 @@ export interface UploadedFileLike {
 }
 
 const SAMPLE_ROWS = 5;
+/** Parses allowed to wait for the parse slot; more get 429 (each waiting upload holds its file in memory). */
+const PARSE_QUEUE_MAX = 4;
 
 /**
  * busboy decodes multipart file names as latin1, so UTF-8 (Arabic) names arrive as mojibake.
@@ -48,6 +51,12 @@ function detectKind(file: UploadedFileLike, name: string): SourceKind {
 /** Upload → parse → stage as NDJSON → suggest a mapping (saved template first). */
 @Injectable()
 export class ImportStagingService {
+  /**
+   * One parse at a time per process: parsing is bounded (see SheetCollector / XLSX_LIMITS) but a full sheet is
+   * still tens of MB of work, and the production VPS has 1 GB of RAM for every center.
+   */
+  private readonly parseGate = new Semaphore(1);
+
   constructor(private readonly store: ImportStore) {}
 
   async upload(modelName: string, file: UploadedFileLike | undefined, opts: { sheet?: string; headerRow?: number }): Promise<ImportUploadResponse> {
@@ -100,8 +109,9 @@ export class ImportStagingService {
     return this.describe(model, next, parsed);
   }
 
-  private parse(kind: SourceKind, buffer: Buffer, sheet: string | undefined, headerRow: number): Promise<ParsedSheet> | ParsedSheet {
-    return kind === 'xlsx' ? readXlsx(buffer, sheet, headerRow) : readCsv(buffer, headerRow);
+  private parse(kind: SourceKind, buffer: Buffer, sheet: string | undefined, headerRow: number): Promise<ParsedSheet> {
+    if (this.parseGate.queued >= PARSE_QUEUE_MAX) throw importHttpError.serverBusy();
+    return this.parseGate.run(() => (kind === 'xlsx' ? readXlsx(buffer, sheet, headerRow) : readCsv(buffer, headerRow)));
   }
 
   private async describe(model: ModelDef, meta: ImportJobMeta, parsed: ParsedSheet): Promise<ImportUploadResponse> {

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { Injectable } from '@nestjs/common';
@@ -31,9 +31,19 @@ export interface ImportJobMeta {
   committedAt: string | null;
 }
 
+/** Appends row errors to a job's error file (NDJSON, in row order). */
+export interface ErrorFileWriter {
+  append(errors: ImportRowError[]): Promise<void>;
+  close(): Promise<void>;
+}
+
+/** Lines written per filesystem call. */
+const WRITE_BATCH = 500;
+
 /**
  * On-disk staging of import jobs: IMPORT_DIR/<tenantSlug>/<jobId>/{meta.json, source.<ext>,
- * rows.ndjson, errors.json}. Nothing but headers and samples stays in memory.
+ * rows.ndjson, errors.ndjson}. Rows and errors are written and read line by line: nothing but headers,
+ * samples and the chunk at hand stays in memory.
  */
 @Injectable()
 export class ImportStore {
@@ -68,8 +78,14 @@ export class ImportStore {
   }
 
   async writeRows(slug: string, jobId: string, sheet: ParsedSheet): Promise<void> {
-    const body = sheet.rows.map((r) => encodeRow(r.rowNo, r.cells)).join('\n');
-    await writeFile(join(this.dir(slug, jobId), 'rows.ndjson'), body ? body + '\n' : '');
+    const fh = await open(join(this.dir(slug, jobId), 'rows.ndjson'), 'w');
+    try {
+      for (let i = 0; i < sheet.rows.length; i += WRITE_BATCH) {
+        await fh.write(sheet.rows.slice(i, i + WRITE_BATCH).map((r) => encodeRow(r.rowNo, r.cells) + '\n').join(''));
+      }
+    } finally {
+      await fh.close();
+    }
   }
 
   async saveMeta(meta: ImportJobMeta): Promise<void> {
@@ -88,29 +104,54 @@ export class ImportStore {
   }
 
   /** Stream the staged rows in chunks of `size`. */
-  async *chunks(meta: ImportJobMeta, size: number): AsyncGenerator<DataRow[]> {
-    const rl = createInterface({ input: createReadStream(join(this.dir(meta.tenantSlug, meta.jobId), 'rows.ndjson'), 'utf8'), crlfDelay: Infinity });
-    let batch: DataRow[] = [];
-    for await (const line of rl) {
-      if (!line) continue;
-      batch.push(decodeRow(line));
-      if (batch.length >= size) {
-        yield batch;
-        batch = [];
-      }
-    }
-    if (batch.length) yield batch;
+  chunks(meta: ImportJobMeta, size: number): AsyncGenerator<DataRow[]> {
+    return ndjsonChunks(join(this.dir(meta.tenantSlug, meta.jobId), 'rows.ndjson'), size, decodeRow);
   }
 
+  /**
+   * Start a new error file for the job. It replaces the previous run's when closed (written aside, then renamed),
+   * so a download running meanwhile reads one complete file or the other.
+   */
+  async openErrors(meta: ImportJobMeta): Promise<ErrorFileWriter> {
+    const path = join(this.dir(meta.tenantSlug, meta.jobId), 'errors.ndjson');
+    const fh = await open(`${path}.tmp`, 'w');
+    return {
+      async append(errors) {
+        for (let i = 0; i < errors.length; i += WRITE_BATCH) {
+          await fh.write(errors.slice(i, i + WRITE_BATCH).map((e) => JSON.stringify(e) + '\n').join(''));
+        }
+      },
+      async close() {
+        await fh.close();
+        await rename(`${path}.tmp`, path);
+      },
+    };
+  }
+
+  /** Replace the job's error file with `errors` (sorted by row). */
   async saveErrors(meta: ImportJobMeta, errors: ImportRowError[]): Promise<void> {
-    await writeFile(join(this.dir(meta.tenantSlug, meta.jobId), 'errors.json'), JSON.stringify(errors));
+    const out = await this.openErrors(meta);
+    try {
+      await out.append(errors);
+    } finally {
+      await out.close();
+    }
   }
 
-  async errors(meta: ImportJobMeta): Promise<ImportRowError[]> {
+  /** Stream the job's row errors (row order) in chunks of `size`; nothing when the job has none. */
+  async *errorChunks(meta: ImportJobMeta, size: number): AsyncGenerator<ImportRowError[]> {
     try {
-      return JSON.parse(await readFile(join(this.dir(meta.tenantSlug, meta.jobId), 'errors.json'), 'utf8')) as ImportRowError[];
+      yield* ndjsonChunks(join(this.dir(meta.tenantSlug, meta.jobId), 'errors.ndjson'), size, (line) => JSON.parse(line) as ImportRowError);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+    }
+  }
+
+  async hasErrors(meta: ImportJobMeta): Promise<boolean> {
+    try {
+      return (await stat(join(this.dir(meta.tenantSlug, meta.jobId), 'errors.ndjson'))).size > 0;
     } catch {
-      return [];
+      return false;
     }
   }
 
@@ -149,5 +190,26 @@ export class ImportStore {
       }
     }
     return removed;
+  }
+}
+
+/** Read an NDJSON file line by line, `size` decoded lines at a time. */
+async function* ndjsonChunks<T>(path: string, size: number, decode: (line: string) => T): AsyncGenerator<T[]> {
+  const input = createReadStream(path, 'utf8');
+  const rl = createInterface({ input, crlfDelay: Infinity });
+  try {
+    let batch: T[] = [];
+    for await (const line of rl) {
+      if (!line) continue;
+      batch.push(decode(line));
+      if (batch.length >= size) {
+        yield batch;
+        batch = [];
+      }
+    }
+    if (batch.length) yield batch;
+  } finally {
+    rl.close();
+    input.destroy();
   }
 }
