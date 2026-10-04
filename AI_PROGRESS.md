@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-04 21:15. Rounds 1–2 + polish deployed (25ff35a). Round 3 in final fix: workflow `ecms-round3-fix2` (wf_ffad4306-c7f). r3-wa APPROVED; r3-dl + r3-tm (12h time reworked to parse-on-commit) being fixed/re-reviewed. Caddy /downloads block is LIVE on the VPS (backup kept; manifest → 204 until published). Next: merge dl→tm→wa into int (attendance-sheet.page.ts may conflict between tm/wa — keep wa's shared renderTemplate version), gates + e2e, deploy, `bash scripts/publish-desktop.sh --yes`, prod smoke.
+> Read this first when resuming. Last updated: 2026-10-04 22:40. **Round 3 WEB deployed: 7860ce3** (WhatsApp reminders + 12h ص/م time + polish). Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts; installers kept in dist-desktop/, not published; Caddy /downloads route live but empty → 204). CRITICAL FIX shipped: production CSP blocked inline scripts → full stylesheet stayed media=print (broken UI since the Taiga deploy); boot scripts now in public/boot/*.js and inlineCritical=false. Next: hotfix group form (m2o fields blank + form dirty on /m/group/:id).
 
 ## 1. Original task and final objectives
 - **Round 1:** a SaaS for Egyptian education centers.
@@ -105,6 +105,7 @@ cd apps/desktop && npm run build:linux                    # desktop .deb/AppImag
   - Never restart the shared DB server.
 
 ## 8. Testing and verification results (final)
+- **2026-10-04 round 3 web:** vitest 72 files / 773 tests; full e2e (incl. WhatsApp step, zero console errors) green; time-input e2e 21/21 (run with E2E_BASE_URL=http://uidemo.ecms.localhost:4300 — the default demo host does not exist locally); local migrate --all 68 centers 0 failed; prod: pre-deploy backup OK, deploy 9e9b683 then CSP fix 7860ce3, smoke 2/2, 0 console errors, RSS ~146 MB. Lesson: verify production with a real browser after every deploy (local dev has no CSP).
 - **Unit tests:** `vitest` 56 files, 587 passed, 1 skipped. `tsc` clean.
 - **Build:** production web build has no warnings; initial bundle is 874.8 kB raw / 204.5 kB transferred.
 - **End-to-end (local):** full flow green. Covers provisioning, import with mapping, search/filter/group-by, group, enrollment, attendance, payment, receipt, export, and the English switch. Fails on any console error. Passed 5+ times in a row. Smoke test (local) 2/2.
