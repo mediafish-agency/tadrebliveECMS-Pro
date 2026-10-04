@@ -32,7 +32,7 @@ import { symbolIcon } from './icons';
   `,
 })
 export class EmptyState {
-  /** Material Symbols name, e.g. 'inbox' */
+  /** Lucide icon name without the `@tui.` prefix, e.g. 'inbox' */
   readonly icon = input('inbox');
   readonly title = input('');
   readonly message = input('');

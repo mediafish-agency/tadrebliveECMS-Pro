@@ -11,7 +11,7 @@ import { PLATFORM_MENU, TENANT_MENU, visibleMenu } from './menu';
 /**
  * OWNER: F1. Sidebar content on the charcoal surface (the host <aside> is a tuiTheme="dark" island):
  * product mark, grouped navigation (full 264px or a 72px icon rail with hints), "Powered by tadreb.live" footer.
- * Active item: red notch on the inline-start edge (.signal-notch, mirrored in RTL) + filled icon.
+ * Active item: red notch on the inline-start edge (.signal-notch, mirrored in RTL) + bolder icon stroke.
  */
 @Component({
   selector: 'ecms-sidebar',
@@ -39,7 +39,7 @@ import { PLATFORM_MENU, TENANT_MENU, visibleMenu } from './menu';
                #rla="routerLinkActive" [attr.aria-current]="rla.isActive ? 'page' : null"
                [tuiHint]="rail() ? (item.label | transloco) : ''" tuiHintDirection="end"
                [attr.data-testid]="item.testId ?? TID.shell.nav(item.key)" (click)="navigate.emit()">
-              <tui-icon class="ico" [icon]="'@tui.' + item.icon" [class.icon-filled]="rla.isActive" />
+              <tui-icon class="ico" [icon]="'@tui.' + item.icon" />
               <span class="label">{{ item.label | transloco }}</span>
             </a>
           }

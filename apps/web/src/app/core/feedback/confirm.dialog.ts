@@ -10,7 +10,7 @@ export interface ConfirmOptions {
   cancelText?: string;
   /** red confirm button + warning icon */
   danger?: boolean;
-  /** Material Symbols name */
+  /** Lucide icon name without the `@tui.` prefix (e.g. 'trash-2') */
   icon?: string;
   /** user must type this exact text to enable the confirm button (e.g. a center slug) */
   typeToConfirm?: string;

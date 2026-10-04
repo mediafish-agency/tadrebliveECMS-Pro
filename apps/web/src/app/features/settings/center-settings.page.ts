@@ -57,7 +57,7 @@ const SECTIONS: readonly SectionDef[] = [
             @for (s of sections(); track s.key) {
               <a class="tab" [routerLink]="['/settings/center', s.key]" [class.on]="s.key === current()" [class.signal-notch]="s.key === current()"
                  replaceUrl [attr.aria-current]="s.key === current() ? 'page' : null" [attr.data-testid]="'settings-tab-' + s.key">
-                <span class="tab-ico"><tui-icon [icon]="'@tui.' + s.icon" [class.icon-filled]="s.key === current()" /></span>
+                <span class="tab-ico"><tui-icon [icon]="'@tui.' + s.icon" /></span>
                 <span class="tab-text">
                   <span class="tab-title">{{ 'settings.center.sections.' + s.key | transloco }}</span>
                   <span class="tab-hint">{{ 'settings.center.hints.' + s.key | transloco }}</span>
