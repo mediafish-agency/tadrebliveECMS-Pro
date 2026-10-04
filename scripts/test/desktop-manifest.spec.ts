@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -106,11 +106,13 @@ describe('publish-desktop.sh', () => {
   });
 
   /**
-   * `--yes` against stand-ins for rsync (logs, uploads nothing) and curl (answers $FAKE_LIVE, or fails when unset):
-   * the run must only succeed when the live manifest announces the staged version + publishedAt.
+   * `--yes` against stand-ins for rsync and curl. The rsync stand-in logs its arguments and uploads nothing, unless
+   * $REAL_RSYNC is set: then it runs the real rsync with «nobody@publish.invalid:<path>» as a local <path> (no ssh).
+   * The curl stand-in answers $FAKE_LIVE, or fails when it is unset.
    */
   describe.skipIf(process.platform === 'win32')('after the upload', () => {
     const PUBLISHED_AT = '2026-10-04T19:12:00.000Z';
+    const REAL_RSYNC = spawnSync('sh', ['-c', 'command -v rsync'], { encoding: 'utf8' }).stdout.trim();
     let dir: string;
     let src: string;
     let stage: string;
@@ -124,20 +126,30 @@ describe('publish-desktop.sh', () => {
       for (const d of [src, bin]) mkdirSync(d);
       writeFileSync(join(src, 'ECMS Pro_0.1.0_x64-setup.exe'), 'exe');
       writeFileSync(join(src, 'ECMS Pro_0.1.0_amd64.AppImage'), 'appimage');
-      writeFileSync(join(bin, 'rsync'), '#!/bin/sh\necho "rsync $*" >>"$FAKE_LOG"\n');
+      writeFileSync(
+        join(bin, 'rsync'),
+        [
+          '#!/bin/sh',
+          'echo "rsync $*" >>"$FAKE_LOG"',
+          '[ -n "$REAL_RSYNC" ] || exit 0',
+          // something lands in the staging folder after the script checked it (the filters must keep it off the server)
+          'if [ -n "$FAKE_LATE" ] && [ ! -e "$FAKE_LATE/leak.txt" ]; then echo secret >"$FAKE_LATE/leak.txt"; mkdir -p "$FAKE_LATE/ecms-pro-dir"; echo x >"$FAKE_LATE/ecms-pro-dir/inner"; fi',
+          'for a do',
+          '  shift',
+          '  case $a in --rsync-path=*) ;; nobody@publish.invalid:*) set -- "$@" "${a#nobody@publish.invalid:}" ;; *) set -- "$@" "$a" ;; esac',
+          'done',
+          'exec "$REAL_RSYNC" "$@"',
+          '',
+        ].join('\n'),
+      );
       writeFileSync(join(bin, 'curl'), '#!/bin/sh\n[ -n "$FAKE_LIVE" ] || { echo "curl: (22) 404" >&2; exit 22; }\ncat "$FAKE_LIVE"\n');
       chmodSync(join(bin, 'rsync'), 0o755);
       chmodSync(join(bin, 'curl'), 0o755);
     });
     afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-    const publish = (live: string | null) => {
-      let liveFile = '';
-      if (live !== null) {
-        liveFile = join(dir, 'live.json');
-        writeFileSync(liveFile, live);
-      }
-      return spawnSync('bash', [PUBLISH, src, '--yes', '--published-at', PUBLISHED_AT], {
+    const run = (args: string[], env: Record<string, string>) =>
+      spawnSync('bash', [PUBLISH, src, ...args], {
         cwd: ROOT,
         encoding: 'utf8',
         env: {
@@ -147,9 +159,19 @@ describe('publish-desktop.sh', () => {
           DEPLOY_HOST: 'nobody@publish.invalid',
           PUBLIC_URL: 'https://publish.invalid',
           FAKE_LOG: join(dir, 'rsync.log'),
-          FAKE_LIVE: liveFile,
+          REAL_RSYNC: '',
+          FAKE_LIVE: '',
+          FAKE_LATE: '',
+          ...env,
         },
       });
+    const publish = (live: string | null) => {
+      let liveFile = '';
+      if (live !== null) {
+        liveFile = join(dir, 'live.json');
+        writeFileSync(liveFile, live);
+      }
+      return run(['--yes', '--published-at', PUBLISHED_AT], { FAKE_LIVE: liveFile });
     };
     const staged = () => readFileSync(join(stage, 'manifest.json'), 'utf8');
 
@@ -175,6 +197,46 @@ describe('publish-desktop.sh', () => {
         expect(run.status, String(live)).toBe(1);
         expect(run.stderr).toContain(`announces «${got}», not «0.1.0 ${PUBLISHED_AT}»`);
       }
+    });
+
+    it('refuses a staging folder that holds anything but ecms-pro-* files, SHA256SUMS and manifest.json', () => {
+      const foreign: Array<[string, (path: string) => void]> = [
+        ['notes.txt', (p) => writeFileSync(p, 'x')],
+        ['.env', (p) => writeFileSync(p, 'SECRET=1')],
+        ['ecms-pro-old', (p) => mkdirSync(p)], // a folder, even with an allowed name
+        ['ecms-pro-link.exe', (p) => symlinkSync(join(dir, 'live.json'), p)],
+      ];
+      for (const [name, make] of foreign) {
+        const folder = mkdtempSync(join(dir, 'stage-'));
+        writeFileSync(join(folder, 'SHA256SUMS'), '');
+        make(join(folder, name));
+        writeFileSync(join(dir, 'rsync.log'), '');
+        for (const mode of [['--yes'], ['--dry-run']]) {
+          const r = run(mode, { STAGE_DIR: folder });
+          expect(r.status, `${name} ${mode}`).toBe(1);
+          expect(r.stderr).toContain(`refusing STAGE_DIR ${folder}`);
+          expect(r.stderr).toContain(`  ${name}\n`);
+        }
+        // nothing staged, nothing uploaded, nothing removed
+        expect(readdirSync(folder).sort(), name).toEqual(['SHA256SUMS', name].sort());
+        expect(readFileSync(join(dir, 'rsync.log'), 'utf8')).toBe('');
+      }
+    });
+
+    it.skipIf(!REAL_RSYNC)('uploads only the published names and prunes only older installers (real rsync)', () => {
+      const folder = join(dir, 'stage-real');
+      const remote = join(dir, 'remote');
+      mkdirSync(remote);
+      writeFileSync(join(remote, 'ecms-pro-0.0.9-x64-setup.exe'), 'older'); // the previous release: pruned
+      writeFileSync(join(remote, 'robots.txt'), 'kept'); // not ours: left alone
+      const live = join(remote, 'manifest.json'); // the stand-in curl serves what was just uploaded
+      const r = run(['--yes', '--published-at', PUBLISHED_AT], { STAGE_DIR: folder, DOWNLOADS_DIR: remote, REAL_RSYNC, FAKE_LIVE: live, FAKE_LATE: folder });
+      expect(r.stderr).toBe('');
+      expect(r.status).toBe(0);
+      expect(existsSync(join(folder, 'leak.txt'))).toBe(true); // the late arrival really was in the staging folder
+      expect(readdirSync(remote).sort()).toEqual(['SHA256SUMS', 'ecms-pro-0.1.0-amd64.AppImage', 'ecms-pro-0.1.0-x64-setup.exe', 'manifest.json', 'robots.txt']);
+      expect(readFileSync(join(remote, 'ecms-pro-0.1.0-x64-setup.exe'), 'utf8')).toBe('exe');
+      expect(JSON.parse(readFileSync(live, 'utf8'))).toMatchObject({ version: '0.1.0', publishedAt: PUBLISHED_AT });
     });
   });
 });

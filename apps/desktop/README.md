@@ -109,7 +109,7 @@ The builds are unsigned. Add signing certificates (Windows Authenticode, Apple D
 
 ### Publish (download page)
 Collect every bundle in one folder (default `/mnt/D/tadrebliveECMS-Pro/dist-desktop/`, plus its `SHA256SUMS`), then:
-- `bash scripts/publish-desktop.sh` is a dry run. It stages ASCII names (`ecms-pro-<version>-<arch>…`), `SHA256SUMS` and `manifest.json` in `.deploy-downloads/` and prints the upload plan.
+- `bash scripts/publish-desktop.sh` is a dry run. It stages ASCII names (`ecms-pro-<version>-<arch>…`), `SHA256SUMS` and `manifest.json` in `.deploy-downloads/` and prints the upload plan. A `STAGE_DIR` that holds anything else (a folder, a symlink, any other file) is refused, and every upload is filtered to those names, so `--delete` never touches anything else in the remote folder.
 - `bash scripts/publish-desktop.sh --yes` uploads to `/srv/ecms/downloads` on the VPS. Installers go first, then `manifest.json`, then older versions are pruned. Last, it fetches the live `manifest.json` and fails unless it announces the version and `publishedAt` just staged.
 
 Caddy serves the folder at `/downloads/*` on every host (`deploy/Caddyfile`). The public page `/download` («تطبيق الكمبيوتر») reads `/downloads/manifest.json`, picks the installer for the visitor's OS and shows «قريباً» until something is published.

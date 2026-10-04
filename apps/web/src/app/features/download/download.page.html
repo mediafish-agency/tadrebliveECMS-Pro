@@ -6,7 +6,8 @@
     </a>
     <span class="spacer"></span>
     <button tuiButton type="button" appearance="flat" size="s" class="lang" iconStart="@font.translate" (click)="toggleLang()"
-            [attr.data-testid]="TID.shell.langToggle" [attr.aria-label]="t('shell.switchLanguage')" [attr.lang]="i18n.lang() === 'ar' ? 'en' : 'ar'">
+            [attr.data-testid]="TID.shell.langToggle" [tuiHint]="t('shell.switchLanguage')"
+            [attr.aria-label]="t('shell.switchLanguage')" [attr.lang]="i18n.lang() === 'ar' ? 'en' : 'ar'">
       <span class="lang-label">{{ i18n.lang() === 'ar' ? 'English' : 'العربية' }}</span>
     </button>
     <button tuiIconButton type="button" appearance="flat" size="s" class="theme" (click)="toggleTheme()" data-testid="theme-toggle"
@@ -14,9 +15,12 @@
             [tuiHint]="t(theme.isDark() ? 'shell.lightMode' : 'shell.darkMode')">
       {{ t(theme.isDark() ? 'shell.lightMode' : 'shell.darkMode') }}
     </button>
+    <!-- icon only on phones (the label stays its accessible name; the hint shows it on hover) -->
+    @let toApp = t(auth.isLoggedIn() ? 'download.backToApp' : 'download.signIn');
     <a tuiButton appearance="secondary" size="s" class="to-app" routerLink="/" data-testid="download-open-app"
-       [iconStart]="auth.isLoggedIn() ? '@font.space_dashboard' : '@font.login'">
-      {{ t(auth.isLoggedIn() ? 'download.backToApp' : 'download.signIn') }}
+       [iconStart]="auth.isLoggedIn() ? '@font.space_dashboard' : '@font.login'"
+       [attr.aria-label]="toApp" [tuiHint]="phone() ? toApp : ''">
+      <span class="to-app-label">{{ toApp }}</span>
     </a>
   </header>
 
@@ -115,24 +119,27 @@
               </header>
               <ul class="files">
                 @for (f of g.files; track f.url) {
-                  <li class="file" [attr.data-testid]="'download-file-' + f.kind">
+                  @let key = fileKey().get(f.url);
+                  <li class="file" [attr.data-testid]="'download-file-' + key">
                     <div class="file-top">
                       <div class="file-what">
                         <strong>{{ t('download.kind.' + f.kind) }} @if (f.arch) { <bdi class="arch" dir="ltr">{{ f.arch }}</bdi> }</strong>
                         <small>{{ t('download.kindHint.' + f.kind) }}</small>
                       </div>
+                      <!-- named by OS, file type, architecture (two DMGs, say) and size -->
                       <a tuiButton appearance="secondary" size="s" iconStart="@font.download" class="get" [href]="f.url" download
-                         [attr.data-testid]="'download-get-' + f.kind"
-                         [attr.aria-label]="t('download.all.download', { os: t('download.os.' + f.os), ext: ext[f.kind], size: size(f) })">
+                         [attr.data-testid]="'download-get-' + key"
+                         [attr.aria-label]="t(f.arch ? 'download.all.downloadArch' : 'download.all.download',
+                                              { os: t('download.os.' + f.os), ext: ext[f.kind], arch: f.arch, size: size(f) })">
                         <span class="num">{{ size(f) }}</span>
                       </a>
                     </div>
                     <div class="file-meta">
-                      <code class="fname" dir="ltr" [attr.aria-label]="t('download.all.file')">{{ f.name }}</code>
+                      <span class="fname"><span class="sr-only">{{ t('download.all.file') }} </span><code dir="ltr">{{ f.name }}</code></span>
                       <span class="sha">
                         <span class="sha-label" dir="ltr">SHA-256</span>
                         <code dir="ltr" [title]="f.sha256">{{ short(f.sha256) }}</code>
-                        <ecms-copy-button [value]="f.sha256" [testId]="'download-sha-' + f.kind" />
+                        <ecms-copy-button [value]="f.sha256" [testId]="'download-sha-' + key" />
                       </span>
                     </div>
                   </li>

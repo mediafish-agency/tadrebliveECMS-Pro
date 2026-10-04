@@ -168,6 +168,23 @@ export function groupByOs(manifest: DesktopManifest | null, first: DetectedOs = 
   return order.map((os) => ({ os, files: manifest.files.filter((f) => f.os === os) })).filter((g) => g.files.length > 0);
 }
 
+/**
+ * A key per installer, unique within the manifest (test ids): «<kind>-<arch>» (`dmg-aarch64` and `dmg-x64` side by
+ * side), «<kind>» without an arch; a repeat gets «-2», «-3»… (a setup .exe and a plain .exe of one arch). By URL.
+ */
+export function fileKeys(files: readonly DesktopFile[]): ReadonlyMap<string, string> {
+  const keys = new Map<string, string>();
+  const used = new Set<string>();
+  for (const f of files) {
+    const base = f.arch ? `${f.kind}-${f.arch.toLowerCase()}` : f.kind;
+    let key = base;
+    for (let n = 2; used.has(key); n++) key = `${base}-${n}`;
+    used.add(key);
+    keys.set(f.url, key);
+  }
+  return keys;
+}
+
 export type SizeUnit = 'KB' | 'MB' | 'GB';
 
 /** 2563446 → {value: 2.4, unit: 'MB'} (binary units, as Windows Explorer shows them; one decimal below 100). */

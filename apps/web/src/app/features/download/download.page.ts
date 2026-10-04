@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, DOCUMENT, computed, inject } from '@angular/core';
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
-import { rxResource } from '@angular/core/rxjs-interop';
+import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiButton, TuiHint, TuiIcon, TuiLink } from '@taiga-ui/core';
@@ -24,6 +25,7 @@ import {
   alternativeFile,
   ctaKey,
   detectOs,
+  fileKeys,
   groupByOs,
   parseManifest,
   primaryFile,
@@ -68,6 +70,8 @@ export class DownloadPage {
   private toast = inject(Toast);
   private readonly win = inject(DOCUMENT).defaultView;
 
+  /** ≤ 599px: the top bar's «Sign in» / «Back to the system» is an icon button (with a hint) */
+  protected readonly phone = toSignal(inject(BreakpointObserver).observe('(max-width: 599.98px)').pipe(map((r) => r.matches)), { initialValue: false });
   /** the visitor's device, read once (it doesn't change while the page is open) */
   readonly os = detectOs(this.win?.navigator as NavigatorLike | undefined);
 
@@ -91,6 +95,8 @@ export class DownloadPage {
   /** Linux: the AppImage (any distribution) under the Ubuntu/Debian button */
   readonly alternative = computed(() => alternativeFile(this.data(), this.primary()));
   readonly groups = computed(() => groupByOs(this.data(), this.os));
+  /** test-id key per installer URL: `dmg-aarch64`, `dmg-x64`… */
+  readonly fileKey = computed(() => fileKeys(this.data()?.files ?? []));
   readonly firstOf = computed(() => {
     const files = this.data()?.files ?? [];
     const of = (kind: DesktopFile['kind']) => files.find((f) => f.kind === kind) ?? null;

@@ -191,7 +191,7 @@ code { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; 
   color: var(--ecms-text-3);
   font-size: 12px;
 }
-.fname { min-inline-size: 0; overflow-wrap: anywhere; color: var(--ecms-text-2); font-size: 12px; }
+.fname { min-inline-size: 0; overflow-wrap: anywhere; code { color: var(--ecms-text-2); font-size: 12px; } }
 .sha { display: inline-flex; align-items: center; gap: 6px; code { color: var(--ecms-text-2); font-size: 12px; } }
 .sha-label { font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; }
 
@@ -338,10 +338,11 @@ code { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; 
 }
 @media (max-width: 599.98px) {
   .bar { gap: 2px; }
-  /* «English» / «العربية» collapses to its icon, like the app's top bar; 40px buttons (+ global hitbox) */
-  .lang { padding-inline: 0; inline-size: var(--tui-height-m); }
-  .lang-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .lang[tuiButton], .theme[tuiIconButton] { --t-size: var(--tui-height-m); }
+  /* «English» / «العربية» and «تسجيل الدخول» / «رجوع للسيستم» collapse to their icons, like the app's top bar
+     (a 320px phone has no room for the longer labels); 40px buttons (+ global hitbox) */
+  .lang, .to-app { padding-inline: 0; inline-size: var(--tui-height-m); }
+  .lang-label, .to-app-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .lang[tuiButton], .theme[tuiIconButton], .to-app[tuiButton] { --t-size: var(--tui-height-m); }
   .to-app { margin-inline-start: var(--ecms-space-1); }
   .headline { font-size: 34px; }
   .lead { font-size: 16px; }

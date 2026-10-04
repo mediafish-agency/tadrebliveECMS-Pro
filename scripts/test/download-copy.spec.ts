@@ -34,10 +34,12 @@ describe('download page copy', () => {
     expect(get(COPY.en, 'cta.deb')).toMatch(/Ubuntu\/Debian/);
   });
 
-  it('names OS, file type and size in the «كل النسخ» screen-reader label', () => {
+  it('names OS, file type (+ architecture when known) and size in the «كل النسخ» screen-reader label', () => {
     for (const lang of ['ar', 'en'] as const) {
       const label = get(COPY[lang], 'all.download') ?? '';
       for (const param of ['{{os}}', '{{ext}}', '{{size}}']) expect(label, lang).toContain(param);
+      const withArch = get(COPY[lang], 'all.downloadArch') ?? '';
+      for (const param of ['{{os}}', '{{ext}}', '{{arch}}', '{{size}}']) expect(withArch, lang).toContain(param);
     }
   });
 

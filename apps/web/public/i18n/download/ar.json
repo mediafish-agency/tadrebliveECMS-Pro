@@ -32,7 +32,8 @@
     "title": "كل النسخ",
     "yours": "جهازك",
     "download": "تحميل {{os}} {{ext}} – {{size}}",
-    "file": "اسم الملف"
+    "downloadArch": "تحميل {{os}} {{ext}} ({{arch}}) – {{size}}",
+    "file": "اسم الملف:"
   },
   "os": {
     "windows": "ويندوز",

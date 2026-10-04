@@ -6,6 +6,7 @@ import {
   alternativeFile,
   ctaKey,
   detectOs,
+  fileKeys,
   groupByOs,
   parseManifest,
   primaryFile,
@@ -162,6 +163,36 @@ describe('primaryFile / groupByOs', () => {
     const m = parseManifest(manifest([file('dmg'), file('deb')])) as DesktopManifest;
     expect(groupByOs(m, 'windows').map((g) => [g.os, g.files.map((f) => f.kind)])).toEqual([['macos', ['dmg']], ['linux', ['deb']]]);
     expect(groupByOs(null)).toEqual([]);
+  });
+});
+
+describe('fileKeys', () => {
+  it('tells two installers of one kind apart by architecture', () => {
+    const m = parseManifest(
+      manifest([
+        file('dmg', { arch: 'aarch64', name: 'ecms-pro-0.1.0-aarch64.dmg', url: '/downloads/ecms-pro-0.1.0-aarch64.dmg' }),
+        file('dmg', { arch: 'x64', name: 'ecms-pro-0.1.0-x64.dmg', url: '/downloads/ecms-pro-0.1.0-x64.dmg' }),
+        file('exe', { arch: 'x64' }),
+      ]),
+    ) as DesktopManifest;
+    expect([...fileKeys(m.files).entries()]).toEqual([
+      ['/downloads/ecms-pro-0.1.0.exe', 'exe-x64'],
+      ['/downloads/ecms-pro-0.1.0-aarch64.dmg', 'dmg-aarch64'],
+      ['/downloads/ecms-pro-0.1.0-x64.dmg', 'dmg-x64'],
+    ]);
+  });
+
+  it('is just the kind without an arch, and stays unique when kind and arch repeat', () => {
+    const m = parseManifest(
+      manifest([
+        file('exe', { arch: 'x64', name: 'ecms-pro-0.1.0-x64-setup.exe', url: '/downloads/ecms-pro-0.1.0-x64-setup.exe' }),
+        file('exe', { arch: 'X64', name: 'ecms-pro-0.1.0-x64.exe', url: '/downloads/ecms-pro-0.1.0-x64.exe' }),
+        file('deb'),
+        file('deb', { url: 'https://cdn.example/ecms-pro-0.1.0.deb' }),
+      ]),
+    ) as DesktopManifest;
+    expect([...fileKeys(m.files).values()]).toEqual(['exe-x64', 'exe-x64-2', 'deb', 'deb-2']);
+    expect(fileKeys([]).size).toBe(0);
   });
 });
 

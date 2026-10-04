@@ -8,7 +8,7 @@
 #   --dry-run     the default: stage and print what would be uploaded; nothing leaves this machine
 #   --yes         upload for real (installers first, manifest.json next, then prune older versions)
 # Env: DEPLOY_HOST (root@162.243.84.124), DOWNLOADS_DIR (/srv/ecms/downloads), PUBLIC_URL (https://ecms.tadreb.live),
-#      STAGE_DIR (<repo>/.deploy-downloads)
+#      STAGE_DIR (<repo>/.deploy-downloads; refused unless it holds only ecms-pro-* files, SHA256SUMS and manifest.json)
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
 export PATH=$HOME/.nvm/versions/node/v22.22.3/bin:$PATH
@@ -37,15 +37,39 @@ done
 ((DRY)) && APPLY=0 # --dry-run always wins
 [[ -d "$SRC" ]] || { echo "no such folder: $SRC" >&2; exit 1; }
 
+# The staging folder is mirrored onto a public folder (and pruned with --delete): a STAGE_DIR pointed at the repo or
+# $HOME must not publish (or overwrite) a thing. Only regular files with the published names may be in it.
+check_stage() {
+  [[ -e "$STAGE" ]] || return 0
+  [[ -d "$STAGE" ]] || { echo "STAGE_DIR is not a folder: $STAGE" >&2; exit 1; }
+  local entry name foreign=()
+  shopt -s nullglob dotglob
+  for entry in "$STAGE"/*; do
+    name=${entry##*/}
+    if [[ -L "$entry" || ! -f "$entry" ]] || [[ "$name" != ecms-pro-* && "$name" != SHA256SUMS && "$name" != manifest.json ]]; then
+      foreign+=("$name")
+    fi
+  done
+  shopt -u nullglob dotglob
+  if ((${#foreign[@]})); then
+    echo "refusing STAGE_DIR $STAGE: it may only hold ecms-pro-* files, SHA256SUMS and manifest.json, not:" >&2
+    printf '  %s\n' "${foreign[@]}" >&2
+    exit 1
+  fi
+}
+check_stage
 echo "→ stage $SRC → $STAGE"
 node scripts/desktop-manifest.mjs "$SRC" "$STAGE" "${MANIFEST_ARGS[@]}"
+check_stage
 
 # -rtp + --chmod: world-readable files owned by the remote user (root), whatever the local modes are;
 # --delay-updates: each batch appears at once (no half-written installer under its final name).
 RSYNC=(rsync -rtp --chmod=D755,F644 --delay-updates --human-readable --itemize-changes --rsync-path="mkdir -p '$DEST' && rsync")
-STEP_FILES=("${RSYNC[@]}" --exclude manifest.json "$STAGE/" "$HOST:$DEST/")
+# only the published names go up (no folders), and --delete only prunes those names: anything else in $DEST stays put
+ONLY=(--exclude='*/' --include='/ecms-pro-*' --include=/SHA256SUMS --include=/manifest.json --exclude='*')
+STEP_FILES=("${RSYNC[@]}" --exclude=/manifest.json "${ONLY[@]}" "$STAGE/" "$HOST:$DEST/")
 STEP_MANIFEST=("${RSYNC[@]}" "$STAGE/manifest.json" "$HOST:$DEST/manifest.json")
-STEP_PRUNE=("${RSYNC[@]}" --delete "$STAGE/" "$HOST:$DEST/")
+STEP_PRUNE=("${RSYNC[@]}" --delete "${ONLY[@]}" "$STAGE/" "$HOST:$DEST/")
 
 if ((!APPLY)); then
   echo

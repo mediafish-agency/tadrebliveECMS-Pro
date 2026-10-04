@@ -32,7 +32,8 @@
     "title": "All downloads",
     "yours": "Your device",
     "download": "Download {{os}} {{ext}} – {{size}}",
-    "file": "File name"
+    "downloadArch": "Download {{os}} {{ext}} ({{arch}}) – {{size}}",
+    "file": "File name:"
   },
   "os": {
     "windows": "Windows",
