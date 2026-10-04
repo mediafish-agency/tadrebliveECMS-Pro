@@ -12,7 +12,7 @@
     white-space: nowrap;
     background: var(--ecms-muted-bg);
     color: var(--ecms-muted);
-    tui-icon { font-size: 16px; }
+    tui-icon { font-size: 14px; }
     &.ok { background: var(--ecms-ok-bg); color: var(--ecms-ok); }
     &.warn { background: var(--ecms-warn-bg); color: var(--ecms-warn); }
     &.bad { background: var(--ecms-bad-bg); color: var(--ecms-bad); }

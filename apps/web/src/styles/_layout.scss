@@ -4,15 +4,18 @@
     inline-size: 100%;
     max-inline-size: var(--ecms-page-max);
     margin-inline: auto;
-    padding: var(--ecms-space-5);
+    padding: var(--ecms-space-5) var(--ecms-space-6) var(--ecms-space-6);
     display: flex;
     flex-direction: column;
-    gap: var(--ecms-space-4);
+    gap: var(--ecms-space-5);
   }
   .page.narrow { max-inline-size: 880px; }
   .page.form-page { max-inline-size: var(--ecms-form-max); }
+  @media (max-width: 959.98px) {
+    .page { padding: var(--ecms-space-5); }
+  }
   @media (max-width: 599.98px) {
-    .page { padding: var(--ecms-space-4); }
+    .page { padding: var(--ecms-space-4); gap: var(--ecms-space-4); }
   }
 
   .page-header {
@@ -21,19 +24,20 @@
     flex-wrap: wrap;
     gap: var(--ecms-space-3);
     min-block-size: 48px;
-    h1 { font-size: 22px; }
-    .subtitle { color: var(--ecms-text-2); font-size: 13px; }
+    h1 { font: var(--ecms-font-title); }
+    .subtitle { color: var(--ecms-text-2); font: var(--ecms-font-label); font-weight: 400; }
     .actions { margin-inline-start: auto; display: flex; gap: var(--ecms-space-2); flex-wrap: wrap; align-items: center; }
   }
 
+  // Raised surface: white card on the warm canvas, 16px radius; its edge is the elevation ring (no border).
   .card {
     background: var(--ecms-surface);
-    border: 1px solid var(--ecms-border);
     border-radius: var(--ecms-radius-l);
+    box-shadow: var(--ecms-elevation-1);
     padding: var(--ecms-space-5);
   }
   .card.flush { padding: 0; overflow: hidden; }
-  .card.tonal { background: var(--ecms-surface-2); border-color: transparent; }
+  .card.tonal { background: var(--ecms-surface-2); border-color: transparent; box-shadow: none; }
   @media (max-width: 599.98px) {
     .card { padding: var(--ecms-space-4); }
   }
@@ -43,9 +47,9 @@
     align-items: center;
     gap: var(--ecms-space-3);
     margin-block-end: var(--ecms-space-4);
-    h2 { font: var(--tui-typography-heading-h6); font-size: 17px; font-weight: 600; }
-    h3 { font-size: 15px; }
-    .hint { color: var(--ecms-text-2); font-size: 13px; font-weight: 400; }
+    h2 { font: var(--ecms-font-heading); }
+    h3 { font: var(--ecms-font-subheading); }
+    .hint { color: var(--ecms-text-2); font: var(--ecms-font-label); font-weight: 400; }
     .actions { margin-inline-start: auto; display: flex; gap: var(--ecms-space-2); flex-wrap: wrap; }
     // Icon chip in front of a section title (<span class="section-icon"><tui-icon icon="@tui.…"/></span>).
     > .section-icon {
@@ -57,7 +61,7 @@
       border-radius: var(--ecms-radius-m);
       background: var(--ecms-surface-2);
       color: var(--ecms-text);
-      tui-icon { font-size: 20px; }
+      tui-icon { font-size: 18px; }
     }
     > tui-icon { color: var(--ecms-text-2); }
   }
@@ -76,7 +80,7 @@
   }
   // One field = textfield + error/hint stacked (<div class="field">…<tui-error/><small class="field-hint"/></div>).
   .field { display: flex; flex-direction: column; gap: var(--ecms-space-1); min-inline-size: 0; }
-  .field-hint { color: var(--ecms-text-3); font-size: 12px; line-height: 1.5; }
+  .field-hint { color: var(--ecms-text-3); font: var(--ecms-font-caption); }
 
   .form-actions {
     display: flex;
@@ -91,8 +95,7 @@
 
   .field-label {
     display: block;
-    font-size: 13px;
-    font-weight: 500;
+    font: var(--ecms-font-label);
     color: var(--ecms-text-2);
     margin-block-end: var(--ecms-space-2);
   }
@@ -105,7 +108,7 @@
     inline-size: 100%;
     border-collapse: collapse;
     th, td { padding: 10px 12px; text-align: start; border-block-end: 1px solid var(--ecms-border); vertical-align: middle; }
-    th { font-weight: 500; font-size: 13px; color: var(--ecms-text-2); background: var(--ecms-surface-2); white-space: nowrap; }
+    th { font: var(--ecms-font-label); color: var(--ecms-text-2); background: var(--ecms-surface-2); white-space: nowrap; }
     tbody tr { transition: background-color var(--ecms-dur) var(--ecms-ease); }
     tbody tr:hover { background: var(--ecms-surface-2); }
     tbody tr:hover > :first-child { box-shadow: inset calc(3px * var(--tui-inline, 1)) 0 0 var(--ecms-signal); }
@@ -139,7 +142,7 @@
     &.bad { background: var(--ecms-bad-bg); color: var(--ecms-bad); }
     &.ok { background: var(--ecms-ok-bg); color: var(--ecms-ok); }
     &.muted { background: var(--ecms-surface-2); color: var(--ecms-text-2); }
-    > tui-icon { flex: none; font-size: 20px; margin-block-start: 1px; }
+    > tui-icon { flex: none; font-size: 18px; margin-block-start: 2px; }
   }
 
   .dialog-form { display: flex; flex-direction: column; gap: var(--ecms-space-4); min-inline-size: 0; }
