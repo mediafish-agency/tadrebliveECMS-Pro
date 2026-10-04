@@ -1,18 +1,16 @@
 /**
  * Attendance (كشف الحضور): day cards, the sheet of one session, and the batched save.
- * Save = one transaction: a single INSERT … SELECT FROM unnest(...) ON CONFLICT DO UPDATE, the session
- * marked done, then per-session plan charges (create / reopen / cancel) and credit application.
+ * Save = one transaction: the guest guard (guests.ts), a single INSERT … SELECT FROM unnest(...) ON CONFLICT DO UPDATE,
+ * the session marked done, then per-session plan charges (create / reopen / cancel) and credit application.
  */
 import { sql } from 'drizzle-orm';
 import type { AttendanceMark, AttendanceSheet, AttendanceSheetRow, Lang, SaveAttendanceResponse, SessionCard } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
-import { apiError } from '../../core/http/errors.js';
 import { loadCenter, one, pgArray, rows, toIso } from '../billing/sql.js';
 import { ensureSessionsForDate } from '../groups/sessions.js';
+import { assertGuestsAllowed, parallelSessions } from './guests.js';
 import { sessionCards, teacherFilter, toCard } from './session-cards.js';
-import { sessionCancelled, settleSessionCharges } from './settlement.js';
-
-const notFound = () => apiError(404, 'session_not_found', { ar: 'الحصة دي مش موجودة', en: 'Session not found' });
+import { sessionCancelled, sessionNotFound as notFound, settleSessionCharges } from './settlement.js';
 
 /** Cards for one day; missing sessions of active groups are generated first (idempotent). */
 export async function dayCards(conn: TenantConn, date: string, teacherId: number | null, lang: Lang): Promise<SessionCard[]> {
@@ -24,8 +22,9 @@ export async function dayCards(conn: TenantConn, date: string, teacherId: number
 export async function attendanceSheet(conn: TenantConn, sessionId: number, teacherId: number | null, lang: Lang): Promise<AttendanceSheet> {
   const [card] = await sessionCards(conn, sql`s.id = ${sessionId} and ${teacherFilter(teacherId)}`, lang);
   if (!card) throw notFound();
-  const [center, sheetRows] = await Promise.all([
+  const [center, parallel, sheetRows] = await Promise.all([
     loadCenter(conn),
+    parallelSessions(conn, sessionId, teacherId, lang, 'filter'),
     rows<AttendanceSheetRow & { checkInAt: Date | string | null }>(conn, sql`
       with enr as (
         select e.id as enrollment_id, e.student_id from enrollments e
@@ -46,7 +45,7 @@ export async function attendanceSheet(conn: TenantConn, sessionId: number, teach
   ]);
   const { teacherId: _t, topic, startsAt, ...session } = card;
   return {
-    session: { ...session, topic, startsAt: toIso(startsAt)!, lateAfterMin: center.lateAfterMin },
+    session: { ...session, topic, startsAt: toIso(startsAt)!, lateAfterMin: center.lateAfterMin, parallel },
     rows: sheetRows.map((r) => ({ ...r, checkInAt: toIso(r.checkInAt) })),
   };
 }
@@ -67,8 +66,13 @@ function dedupe(marks: readonly AttendanceMark[]): AttendanceMark[] {
   return [...m.values()];
 }
 
+/**
+ * PUT /api/sessions/:id/attendance. `guestsConfirmed`: students the user confirmed as guests on the sheet; a NEW
+ * non-member without it is refused (409 guest_unconfirmed), see assertGuestsAllowed. Guests are never charged.
+ */
 export async function saveAttendance(
   tx: TenantConn, sessionId: number, input: readonly AttendanceMark[], teacherId: number | null, userId: number | null,
+  guestsConfirmed: readonly number[] = [],
 ): Promise<SaveAttendanceResponse> {
   const s = await one<LockedSession>(tx, sql`
     select s.id, s.group_id as "groupId", s.date, s.state, g.teacher_id as "groupTeacherId", s.teacher_id as "teacherId"
@@ -79,6 +83,7 @@ export async function saveAttendance(
 
   const marks = dedupe(input);
   if (!marks.length) return { saved: 0, charged: 0 };
+  await assertGuestsAllowed(tx, s, marks.map((m) => m.studentId), new Set(guestsConfirmed));
   const saved = await rows<{ studentId: number; status: string }>(tx, sql`
     insert into attendance (session_id, student_id, enrollment_id, group_id, session_date, status, check_in_at, marked_by, note, updated_at)
     select ${sessionId}, v.student_id,

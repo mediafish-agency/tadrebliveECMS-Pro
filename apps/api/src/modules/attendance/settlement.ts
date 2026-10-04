@@ -35,6 +35,8 @@ interface PerSessionPlan {
   chargeableStatuses: string[];
 }
 
+export const sessionNotFound = () => apiError(404, 'session_not_found', { ar: 'الحصة دي مش موجودة', en: 'Session not found' });
+
 export const sessionCancelled = () =>
   apiError(409, 'session_cancelled', { ar: 'الحصة دي اتلغت، مينفعش نسجل فيها حضور', en: 'This session was cancelled' });
 
@@ -48,11 +50,15 @@ export async function settleSessionCharges(tx: TenantConn, s: Pick<SessionRef, '
   // Student row lock BEFORE any installment is touched (same rule as collectPayment): otherwise a payment
   // allocating to a charge we are about to cancel leaves its allocation on a cancelled row (or deadlocks).
   await lockStudents(tx, marks.map((m) => m.studentId));
+  // Only members are charged: the plan of an enrollment in THIS group that is active on the session date. A guest
+  // (a make-up visit from another group, or a member whose enrollment is paused / withdrawn) is a free visit.
   const plans = await rows<PerSessionPlan>(tx, sql`
     select sp.id, sp.student_id as "studentId", sp.enrollment_id as "enrollmentId", sp.amount::float8 as amount,
       sp.discount_type as "discountType", sp.discount_value::float8 as "discountValue", sp.chargeable_statuses as "chargeableStatuses"
     from student_plans sp join enrollments e on e.id = sp.enrollment_id
-    where e.group_id = ${s.groupId} and sp.state = 'active' and sp.type = 'per_session' and sp.start_date <= ${s.date}::date
+    where e.group_id = ${s.groupId} and e.state = 'active' and e.start_date <= ${s.date}::date
+      and (e.end_date is null or e.end_date >= ${s.date}::date)
+      and sp.state = 'active' and sp.type = 'per_session' and sp.start_date <= ${s.date}::date
       and (sp.end_date is null or sp.end_date >= ${s.date}::date)
       and sp.student_id = any(${pgArray(marks.map((m) => m.studentId))}::int[])`);
   if (!plans.length) return 0;

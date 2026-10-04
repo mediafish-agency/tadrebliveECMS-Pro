@@ -4,11 +4,13 @@ import type { Lang, SessionCard } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
 import { rows } from '../billing/sql.js';
 
-const teacherName = (lang: Lang): SQL => lang === 'en'
+/** Teacher display name with title (alias t = teachers). */
+export const teacherName = (lang: Lang): SQL => lang === 'en'
   ? sql`case t.title when 'mr' then 'Mr. ' when 'ms' then 'Ms. ' when 'dr' then 'Dr. ' else '' end || coalesce(t.name_en, t.name_ar)`
   : sql`case t.title when 'mr' then 'مستر ' when 'ms' then 'ميس ' when 'dr' then 'د. ' else '' end || t.name_ar`;
 
-const subjectName = (lang: Lang): SQL => (lang === 'en' ? sql`coalesce(sub.name_en, sub.name_ar)` : sql`sub.name_ar`);
+/** Subject name in the UI language (alias sub = subjects). */
+export const subjectName = (lang: Lang): SQL => (lang === 'en' ? sql`coalesce(sub.name_en, sub.name_ar)` : sql`sub.name_ar`);
 
 /** Restrict to one teacher's sessions (own group or substitute); null = everything. */
 export const teacherFilter = (teacherId: number | null): SQL =>
