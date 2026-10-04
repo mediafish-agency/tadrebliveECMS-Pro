@@ -1,27 +1,22 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatDatepickerModule } from '@angular/material/datepicker';
-import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatSelectModule } from '@angular/material/select';
+import { TuiButton, TuiCalendar, TuiDataList, TuiIcon, TuiLabel, TuiTextfield } from '@taiga-ui/core';
+import { TuiButtonLoading, TuiChevron, TuiInputDate, TuiInputNumber, TuiSelect, TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { catchError, map, of } from 'rxjs';
 import {
-  PLAN_TYPES, installmentModel, round2, studentPlanModel,
+  PLAN_TYPES, cairoToday, installmentModel, round2, studentPlanModel,
   type AssignPlanRequest, type M2O, type SelectionOption,
 } from '@ecms/shared';
 import { ModelApi } from '../../core/api/model-api.service';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18N_PIPES } from '../../core/i18n/pipes';
+import { I18N_PIPES, MoneyPipe } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { dialogContext } from '../../core/ui/dialogs';
 import { RecordPicker, type PickedRecord } from '../students/record-picker';
 import { BillingApi } from './billing-api';
-import { cairoTodayDate } from './dates';
+import { routeDismissThrough } from './dialog-guard';
 import { buildPlanRequest, planPreview, previewFor, type DiscountType, type PlanFormValue, type PlanPreview } from './plan-preview';
 
 export interface AssignPlanData {
@@ -30,77 +25,87 @@ export interface AssignPlanData {
   enrollmentId?: number | null;
 }
 
-export function openAssignPlan(dialog: MatDialog, data: AssignPlanData) {
-  return dialog.open<AssignPlanDialog, AssignPlanData, boolean>(AssignPlanDialog, { data, width: '760px', maxWidth: '96vw' });
-}
-
 const DISCOUNT_TYPES: SelectionOption[] = studentPlanModel.fields['discountType']?.options ?? [];
 const DISCOUNT_REASONS: SelectionOption[] = studentPlanModel.fields['discountReason']?.options ?? [];
 const KIND_OPTIONS: SelectionOption[] = installmentModel.fields['kind']?.options ?? [];
 
-/** تعيين خطة: plan template + start date + discount → server preview of the installments → confirm. */
+/**
+ * تعيين خطة: plan template + start date + discount → server preview of the installments → confirm.
+ * Opened through PaymentDialogs; resolves true once a plan was assigned. Esc / backdrop / × are refused while a
+ * request is in flight.
+ */
 @Component({
   selector: 'ecms-assign-plan-dialog',
   imports: [
-    ReactiveFormsModule, MatButtonModule, MatDatepickerModule, MatDialogModule, MatFormFieldModule, MatIconModule, MatInputModule,
-    MatProgressBarModule, MatSelectModule, TranslocoDirective, RecordPicker, ...I18N_PIPES,
+    ReactiveFormsModule, TuiButton, TuiButtonLoading, TuiCalendar, TuiChevron, TuiDataList, TuiIcon, TuiInputDate, TuiInputNumber,
+    TuiLabel, TuiSelect, TuiSkeleton, TuiTextfield, TranslocoDirective, RecordPicker, ...I18N_PIPES,
   ],
-  providers: [provideTranslocoScope('payments')],
+  providers: [provideTranslocoScope('payments'), MoneyPipe],
   template: `
     <ng-container *transloco="let t">
-      <h2 mat-dialog-title>{{ t('payments.plan.title') }}</h2>
-      <mat-dialog-content>
-        <form [formGroup]="form" class="grid">
-          <ecms-record-picker class="wide" model="payment-plan" [fields]="['nameAr', 'nameEn', 'type', 'amount', 'installmentsCount']"
-            [label]="t('payments.plan.plan')" [subtitle]="planSubtitle" [(value)]="plan" required />
+      <header class="dlg-head">
+        <span class="dlg-ico" aria-hidden="true"><tui-icon icon="@font.event_repeat" /></span>
+        <h2 class="dlg-title">{{ t('payments.plan.title') }}</h2>
+        <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@font.close" class="dlg-x"
+                (click)="dismiss()" [disabled]="busy()">{{ t('common.close') }}</button>
+      </header>
 
-          <mat-form-field appearance="outline">
-            <mat-label>{{ t('payments.plan.enrollment') }}</mat-label>
-            <mat-select formControlName="enrollmentId">
-              <mat-option [value]="null">{{ t('payments.plan.noEnrollment') }}</mat-option>
-              @for (e of enrollments(); track e.id) { <mat-option [value]="e.id">{{ e.display }}</mat-option> }
-            </mat-select>
-          </mat-form-field>
+      <form [formGroup]="form" class="grid" (ngSubmit)="runPreview()">
+        <ecms-record-picker class="wide" model="payment-plan" [fields]="['nameAr', 'nameEn', 'type', 'amount', 'installmentsCount']"
+          [label]="t('payments.plan.plan')" [subtitle]="planSubtitle" [(value)]="plan" required />
 
-          <mat-form-field appearance="outline">
-            <mat-label>{{ t('payments.plan.startDate') }}</mat-label>
-            <input matInput [matDatepicker]="dp" formControlName="startDate" />
-            <mat-datepicker-toggle matIconSuffix [for]="dp" />
-            <mat-datepicker #dp />
-          </mat-form-field>
+        <tui-textfield tuiChevron [stringify]="enrollmentName">
+          <label tuiLabel>{{ t('payments.plan.enrollment') }}</label>
+          <input tuiSelect formControlName="enrollmentId" />
+          <tui-data-list *tuiDropdown>
+            <button tuiOption type="button" [value]="null">{{ t('payments.plan.noEnrollment') }}</button>
+            @for (e of enrollments(); track e.id) { <button tuiOption type="button" [value]="e.id">{{ e.display }}</button> }
+          </tui-data-list>
+        </tui-textfield>
 
-          <mat-form-field appearance="outline">
-            <mat-label>{{ t('payments.plan.discountType') }}</mat-label>
-            <mat-select formControlName="discountType">
-              @for (o of discountTypes; track o.value) { <mat-option [value]="o.value">{{ o.label | l }}</mat-option> }
-            </mat-select>
-          </mat-form-field>
+        <tui-textfield>
+          <label tuiLabel>{{ t('payments.plan.startDate') }}</label>
+          <input tuiInputDate formControlName="startDate" />
+          <tui-calendar *tuiDropdown />
+        </tui-textfield>
 
-          @if (discountType() !== 'none') {
-            <mat-form-field appearance="outline">
-              <mat-label>{{ t('payments.plan.discountValue') }}</mat-label>
-              <input matInput type="number" min="0" formControlName="discountValue" dir="ltr" />
-              <span matTextSuffix>{{ discountType() === 'percent' ? '%' : t('payments.collect.egp') }}</span>
-            </mat-form-field>
-            <mat-form-field appearance="outline">
-              <mat-label>{{ t('payments.plan.discountReason') }}</mat-label>
-              <mat-select formControlName="discountReason">
-                <mat-option [value]="null">—</mat-option>
-                @for (o of discountReasons; track o.value) { <mat-option [value]="o.value">{{ o.label | l }}</mat-option> }
-              </mat-select>
-            </mat-form-field>
-          }
-        </form>
+        <tui-textfield tuiChevron [stringify]="discountTypeName">
+          <label tuiLabel>{{ t('payments.plan.discountType') }}</label>
+          <input tuiSelect formControlName="discountType" />
+          <tui-data-list *tuiDropdown>
+            @for (o of discountTypes; track o.value) { <button tuiOption type="button" [value]="o.value">{{ o.label | l }}</button> }
+          </tui-data-list>
+        </tui-textfield>
 
-        @if (busy()) { <mat-progress-bar mode="indeterminate" /> }
+        @if (discountType() !== 'none') {
+          <tui-textfield>
+            <label tuiLabel>{{ t('payments.plan.discountValue') }}</label>
+            <input tuiInputNumber formControlName="discountValue" [min]="0" [max]="discountType() === 'percent' ? 100 : null"
+                   [postfix]="discountType() === 'percent' ? ' %' : ' ' + t('payments.collect.egp')" />
+          </tui-textfield>
+          <tui-textfield tuiChevron [stringify]="discountReasonName">
+            <label tuiLabel>{{ t('payments.plan.discountReason') }}</label>
+            <input tuiSelect formControlName="discountReason" />
+            <tui-data-list *tuiDropdown>
+              <button tuiOption type="button" [value]="null">—</button>
+              @for (o of discountReasons; track o.value) { <button tuiOption type="button" [value]="o.value">{{ o.label | l }}</button> }
+            </tui-data-list>
+          </tui-textfield>
+        }
+      </form>
 
-        @if (preview(); as rows) {
+      <section class="preview" aria-live="polite">
+        @if (busy() && !preview()) {
+          <div class="skel" aria-hidden="true">
+            @for (i of [1, 2, 3, 4]; track i) { <span [tuiSkeleton]="true">— — — — — — — — — — — —</span> }
+          </div>
+        } @else if (preview(); as rows) {
           @if (rows.length) {
             <div class="table-wrap">
-              <table>
+              <table class="ecms-table">
                 <thead>
                   <tr>
-                    <th>{{ t('payments.plan.colSeq') }}</th><th>{{ t('payments.plan.colKind') }}</th><th>{{ t('payments.plan.colDue') }}</th>
+                    <th class="num">{{ t('payments.plan.colSeq') }}</th><th>{{ t('payments.plan.colKind') }}</th><th>{{ t('payments.plan.colDue') }}</th>
                     <th class="end">{{ t('payments.plan.colAmount') }}</th><th class="end">{{ t('payments.plan.colDiscount') }}</th>
                     <th class="end">{{ t('payments.plan.colNet') }}</th>
                   </tr>
@@ -108,11 +113,11 @@ const KIND_OPTIONS: SelectionOption[] = installmentModel.fields['kind']?.options
                 <tbody>
                   @for (r of rows; track $index) {
                     <tr>
-                      <td class="num">{{ r.seqNo }}</td>
+                      <td class="num muted">{{ r.seqNo | num }}</td>
                       <td>{{ kindLabel(r.kind) }} @if (r.periodMonth) { <small>· {{ r.periodMonth | appDate: 'month' }}</small> }</td>
                       <td class="num">{{ r.dueDate | appDate }}</td>
                       <td class="end num">{{ r.amount | money }}</td>
-                      <td class="end num">{{ r.discountAmount | money }}</td>
+                      <td class="end num muted">{{ r.discountAmount | money }}</td>
                       <td class="end num strong">{{ r.amount - r.discountAmount | money }}</td>
                     </tr>
                   }
@@ -123,45 +128,69 @@ const KIND_OPTIONS: SelectionOption[] = installmentModel.fields['kind']?.options
               </table>
             </div>
           } @else {
-            <p class="muted">{{ t('payments.plan.previewEmpty') }}</p>
+            <p class="placeholder"><tui-icon icon="@font.info" />{{ t('payments.plan.previewEmpty') }}</p>
           }
         } @else {
-          <p class="muted">{{ t('payments.plan.previewHint') }}</p>
+          <p class="placeholder"><tui-icon icon="@font.visibility" />{{ t('payments.plan.previewHint') }}</p>
         }
-      </mat-dialog-content>
-      <mat-dialog-actions align="end">
-        <button mat-button type="button" mat-dialog-close>{{ t('common.cancel') }}</button>
-        <button mat-stroked-button type="button" (click)="runPreview()" [disabled]="!plan() || busy()">
-          <mat-icon>visibility</mat-icon>{{ t('payments.plan.preview') }}
+      </section>
+
+      <footer class="actions">
+        <button tuiButton type="button" appearance="flat" (click)="dismiss()" [disabled]="busy()">{{ t('common.cancel') }}</button>
+        <button tuiButton type="button" appearance="secondary" iconStart="@font.visibility" (click)="runPreview()" [disabled]="!plan() || busy()">
+          {{ t('payments.plan.preview') }}
         </button>
-        <button mat-flat-button type="button" (click)="confirm()" [disabled]="!canConfirm()">
-          <mat-icon>check</mat-icon>{{ t('payments.plan.confirm') }}
+        <button tuiButton type="button" appearance="accent" iconStart="@font.check" (click)="confirm()" [disabled]="!canConfirm()"
+                [loading]="busy() && !!preview()">
+          {{ t('payments.plan.confirm') }}
         </button>
-      </mat-dialog-actions>
+      </footer>
     </ng-container>
   `,
   styles: `
-    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; padding-block-start: 8px; }
-    .wide { grid-column: 1 / -1; margin-block-end: 12px; }
-    @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
-    .table-wrap { overflow-x: auto; margin-block-start: 8px; }
-    table { inline-size: 100%; border-collapse: collapse; font-size: 0.875rem; }
-    th, td { padding: 6px 8px; text-align: start; border-block-end: 1px solid var(--ecms-border); white-space: nowrap; }
-    th { color: var(--ecms-text-2); font-weight: 600; }
-    tfoot td { font-weight: 700; border-block-end: 0; }
+    :host { display: block; }
+    .dlg-head { display: flex; align-items: center; gap: var(--ecms-space-3); margin-block-end: var(--ecms-space-5); }
+    .dlg-ico { flex: none; display: grid; place-items: center; inline-size: 44px; block-size: 44px; border-radius: var(--ecms-radius-m);
+      background: var(--ecms-ink); color: var(--ecms-on-ink); font-size: 24px; }
+    .dlg-title { flex: 1; min-inline-size: 0; margin: 0; font: var(--tui-typography-heading-h5); font-weight: 600; letter-spacing: -0.01em; }
+    .dlg-x { flex: none; align-self: flex-start; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ecms-space-3) var(--ecms-space-4); }
+    .wide { grid-column: 1 / -1; }
+    .preview { margin-block-start: var(--ecms-space-5); }
+    .skel { display: flex; flex-direction: column; gap: var(--ecms-space-2); span { display: block; border-radius: var(--ecms-radius-s); } }
+    .placeholder { display: flex; align-items: flex-start; gap: var(--ecms-space-2); margin: 0; padding: var(--ecms-space-4);
+      border-radius: var(--ecms-radius-m); background: var(--ecms-surface-2); color: var(--ecms-text-2); font: var(--tui-typography-body-s);
+      tui-icon { flex: none; font-size: 20px; color: var(--ecms-text-3); } }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m); }
+    .ecms-table { inline-size: 100%; border-collapse: collapse; font-size: 14px; }
+    th { text-align: start; font-weight: 500; color: var(--ecms-text-2); background: var(--ecms-surface-2); padding: 10px 12px; white-space: nowrap; }
+    td { padding: 10px 12px; border-block-start: 1px solid var(--ecms-border); white-space: nowrap; }
+    tfoot td { font-weight: 600; background: var(--ecms-surface-2); }
     .end { text-align: end; }
-    .strong { font-weight: 700; }
-    small, .muted { color: var(--ecms-text-2); }
+    .num { font-variant-numeric: tabular-nums; }
+    .strong { font-weight: 600; }
+    .muted, small { color: var(--ecms-text-2); }
+    .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ecms-space-2); margin-block-start: var(--ecms-space-5);
+      padding-block-start: var(--ecms-space-4); border-block-start: 1px solid var(--ecms-border); }
+    @media (max-width: 599.98px) {
+      .grid { grid-template-columns: minmax(0, 1fr); }
+      .actions > * { flex: 1 1 auto; }
+      ::ng-deep tui-dialog:has(> ecms-assign-plan-dialog) {
+        margin: var(--ecms-space-2) !important; max-inline-size: calc(100vw - var(--ecms-space-4)) !important;
+        padding: var(--ecms-space-4) !important; border-radius: var(--ecms-radius-l) !important;
+      }
+    }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AssignPlanDialog {
-  private data = inject<AssignPlanData>(MAT_DIALOG_DATA);
-  private ref = inject(MatDialogRef<AssignPlanDialog, boolean>);
+  private readonly ctx = dialogContext<AssignPlanData, boolean>();
+  private readonly data = this.ctx.data;
   private billing = inject(BillingApi);
   private api = inject(ModelApi);
   private toast = inject(Toast);
   private i18n = inject(I18nService);
+  private money = inject(MoneyPipe);
 
   protected readonly discountTypes = DISCOUNT_TYPES;
   protected readonly discountReasons = DISCOUNT_REASONS;
@@ -173,7 +202,8 @@ export class AssignPlanDialog {
 
   readonly form = new FormGroup({
     enrollmentId: new FormControl<number | null>(this.data.enrollmentId ?? null),
-    startDate: new FormControl<Date>(cairoTodayDate(), { nonNullable: true }),
+    /** 'YYYY-MM-DD' (tuiInputDate value transformer) */
+    startDate: new FormControl<string | null>(cairoToday()),
     discountType: new FormControl<DiscountType>('none', { nonNullable: true }),
     discountValue: new FormControl<number | null>(null),
     discountReason: new FormControl<string | null>(null),
@@ -184,7 +214,7 @@ export class AssignPlanDialog {
   });
 
   /** what Confirm would send right now (plan picker + form) */
-  readonly request = computed<AssignPlanRequest | null>(() => buildPlanRequest(this.plan()?.id, this.formValue(), cairoTodayDate()));
+  readonly request = computed<AssignPlanRequest | null>(() => buildPlanRequest(this.plan()?.id, this.formValue(), cairoToday()));
   /** the preview, only while it still matches the current plan / start date / discount / group */
   readonly preview = computed(() => previewFor(this.previewed(), this.request()));
   /** Confirm assigns exactly what was previewed: changing anything requires a new preview */
@@ -207,15 +237,28 @@ export class AssignPlanDialog {
 
   readonly previewTotal = computed(() => round2((this.preview() ?? []).reduce((s, r) => s + r.amount - r.discountAmount, 0)));
 
+  protected readonly enrollmentName = (id: number | null): string =>
+    id === null ? this.i18n.t('payments.plan.noEnrollment') : (this.enrollments().find((e) => e.id === id)?.display ?? `#${id}`);
+  protected readonly discountTypeName = (v: string | null): string => this.optionLabel(DISCOUNT_TYPES, v);
+  protected readonly discountReasonName = (v: string | null): string => (v ? this.optionLabel(DISCOUNT_REASONS, v) : '');
+
+  constructor() {
+    routeDismissThrough(this.ctx, () => this.dismiss());
+  }
+
   protected planSubtitle = (r: PickedRecord): string | null => {
     const type = PLAN_TYPES.find((o) => o.value === r['type']);
-    const parts = [type ? this.i18n.l(type.label) : null, r['amount'] != null ? `${r['amount']} ج.م` : null];
+    const parts = [type ? this.i18n.l(type.label) : null, r['amount'] != null ? this.money.transform(Number(r['amount'])) : null];
     return parts.filter(Boolean).join(' · ') || null;
   };
 
   protected kindLabel(kind: string): string {
-    const o = KIND_OPTIONS.find((k) => k.value === kind);
-    return o ? this.i18n.l(o.label) : kind;
+    return this.optionLabel(KIND_OPTIONS, kind);
+  }
+
+  private optionLabel(options: SelectionOption[], value: string | null): string {
+    const o = options.find((k) => k.value === value);
+    return o ? this.i18n.l(o.label) : (value ?? '');
   }
 
   runPreview() {
@@ -243,12 +286,17 @@ export class AssignPlanDialog {
       next: () => {
         this.busy.set(false);
         this.toast.success(this.i18n.t('payments.plan.assigned'));
-        this.ref.close(true);
+        this.ctx.close(true);
       },
       error: (e) => {
         this.busy.set(false);
         this.toast.error(e);
       },
     });
+  }
+
+  /** Cancel / × / Esc / backdrop — refused while a preview or the assignment is in flight. */
+  dismiss() {
+    if (!this.busy()) this.ctx.close(false);
   }
 }

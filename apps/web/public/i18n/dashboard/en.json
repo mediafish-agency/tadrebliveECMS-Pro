@@ -39,6 +39,7 @@
   },
   "chart": {
     "title": "Collections, last 6 months",
-    "empty": "No collections yet"
+    "empty": "No collections yet",
+    "total": "Total"
   }
 }

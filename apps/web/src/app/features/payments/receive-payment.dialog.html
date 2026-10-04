@@ -1,167 +1,215 @@
 <ng-container *transloco="let t">
-  <h2 mat-dialog-title class="title">
-    <mat-icon>payments</mat-icon>
-    {{ t('payments.collect.title') }}
-  </h2>
+  <header class="dlg-head">
+    <span class="dlg-ico" aria-hidden="true"><tui-icon icon="@font.payments" /></span>
+    <div class="dlg-titles">
+      <h2 class="dlg-title">{{ t('payments.collect.title') }}</h2>
+      @if (student(); as s) { <p class="dlg-sub">{{ studentName(s) }}</p> }
+    </div>
+    <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@font.close" class="dlg-x"
+            (click)="close()" [disabled]="pending()">{{ t('common.close') }}</button>
+  </header>
 
   @if (result(); as r) {
-    <mat-dialog-content class="success">
-      <mat-icon class="success-icon">check_circle</mat-icon>
-      <p class="success-title">{{ t('payments.collect.success') }}</p>
-      <p class="success-sub">
-        {{ t('payments.collect.receiptNo') }} <bdi dir="ltr" class="num">{{ r.receiptNo }}</bdi>
-        · <strong class="num">{{ amount() | money }}</strong>
+    <section class="success" role="status">
+      <span class="success-ico" aria-hidden="true"><tui-icon icon="@font.check" /></span>
+      <h3 class="success-title">{{ t('payments.collect.success') }}</h3>
+      <p class="success-amount num">{{ paidAmount() | money }}</p>
+      <p class="success-receipt">
+        {{ t('payments.collect.receiptNo') }} <bdi dir="ltr" class="num receipt-no">{{ r.receiptNo }}</bdi>
       </p>
-      <dl class="balance-row">
-        <div><dt>{{ t('payments.collect.remainingAfter') }}</dt><dd class="num">{{ r.balance.totalOpen | money }}</dd></div>
+      <dl class="success-balance">
+        <div>
+          <dt>{{ t('payments.collect.remainingAfter') }}</dt>
+          <dd class="num" [class.due]="r.balance.totalOpen > 0">{{ r.balance.totalOpen | money }}</dd>
+        </div>
         @if (r.balance.credit > 0) {
-          <div><dt>{{ t('payments.collect.credit') }}</dt><dd class="num">{{ r.balance.credit | money }}</dd></div>
+          <div>
+            <dt>{{ t('payments.collect.credit') }}</dt>
+            <dd class="num ok">{{ r.balance.credit | money }}</dd>
+          </div>
         }
       </dl>
-    </mat-dialog-content>
-    <mat-dialog-actions align="end">
-      <button mat-button type="button" (click)="close()">{{ t('common.close') }}</button>
-      <button mat-stroked-button type="button" (click)="another()">
-        <mat-icon>person_add</mat-icon>{{ t('payments.collect.another') }}
+    </section>
+    <footer class="actions">
+      <button tuiButton type="button" appearance="flat" (click)="close()">{{ t('common.close') }}</button>
+      <button tuiButton type="button" appearance="secondary" iconStart="@font.person_add" (click)="another()">{{ t('payments.collect.another') }}</button>
+      <button tuiButton type="button" appearance="accent" iconStart="@font.print" (click)="printReceipt()" [attr.data-testid]="TID.payment.receipt">
+        {{ t('payments.collect.print') }}
       </button>
-      <button mat-flat-button type="button" (click)="printReceipt()" [attr.data-testid]="TID.payment.receipt">
-        <mat-icon>print</mat-icon>{{ t('payments.collect.print') }}
-      </button>
-    </mat-dialog-actions>
+    </footer>
   } @else {
-    <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
-      <mat-dialog-content class="content">
-        @if (!canCollect()) {
-          <p class="notice bad"><mat-icon>block</mat-icon>{{ t('payments.collect.noPerm') }}</p>
-        }
+    <form class="body" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      @if (!canCollect()) {
+        <p class="notice bad" role="alert"><tui-icon icon="@font.block" />{{ t('payments.collect.noPerm') }}</p>
+      }
 
-        <ecms-record-picker
-          model="student"
-          [fields]="['nameAr', 'code', 'phone', 'balanceDue']"
-          [label]="t('payments.collect.student')"
-          [placeholder]="t('payments.collect.studentHint')"
-          [subtitle]="studentSubtitle"
-          [(value)]="student"
-          required />
+      <ecms-record-picker
+        model="student"
+        [fields]="['nameAr', 'code', 'phone', 'balanceDue']"
+        [label]="t('payments.collect.student')"
+        [placeholder]="t('payments.collect.studentHint')"
+        [subtitle]="studentSubtitle"
+        [(value)]="student"
+        [disabled]="pending()"
+        required />
 
-        @if (loadingAccount()) { <mat-progress-bar mode="indeterminate" /> }
+      @if (loadingAccount()) {
+        <div class="stats" aria-hidden="true">
+          @for (i of [1, 2, 3]; track i) { <span class="stat" [tuiSkeleton]="true"><span>—</span><strong>0000</strong></span> }
+        </div>
+      } @else if (balance(); as b) {
+        <div class="stats" role="group" [attr.aria-label]="t('payments.collect.account')">
+          <button type="button" class="stat" [class.due]="b.dueNow > 0" (click)="fill(b.dueNow)" [disabled]="b.dueNow <= 0 || pending()">
+            <span>{{ t('payments.collect.dueNow') }}</span><strong class="num">{{ b.dueNow | money }}</strong>
+          </button>
+          <button type="button" class="stat" [class.due]="b.overdue > 0" (click)="fill(b.overdue)" [disabled]="b.overdue <= 0 || pending()">
+            <span>{{ t('payments.collect.overdue') }}</span><strong class="num">{{ b.overdue | money }}</strong>
+          </button>
+          <button type="button" class="stat" (click)="fill(b.totalOpen)" [disabled]="b.totalOpen <= 0 || pending()">
+            <span>{{ t('payments.collect.totalOpen') }}</span><strong class="num">{{ b.totalOpen | money }}</strong>
+          </button>
+          @if (b.credit > 0) {
+            <span class="stat ok"><span>{{ t('payments.collect.credit') }}</span><strong class="num">{{ b.credit | money }}</strong></span>
+          }
+        </div>
+      }
 
-        @if (balance(); as b) {
-          <div class="chips">
-            <button type="button" class="stat" [class.bad]="b.dueNow > 0" (click)="fill(b.dueNow)" [disabled]="b.dueNow <= 0">
-              <span>{{ t('payments.collect.dueNow') }}</span><strong class="num">{{ b.dueNow | money }}</strong>
-            </button>
-            <button type="button" class="stat" [class.bad]="b.overdue > 0" (click)="fill(b.overdue)" [disabled]="b.overdue <= 0">
-              <span>{{ t('payments.collect.overdue') }}</span><strong class="num">{{ b.overdue | money }}</strong>
-            </button>
-            <button type="button" class="stat" (click)="fill(b.totalOpen)" [disabled]="b.totalOpen <= 0">
-              <span>{{ t('payments.collect.totalOpen') }}</span><strong class="num">{{ b.totalOpen | money }}</strong>
-            </button>
-            @if (b.credit > 0) {
-              <span class="stat ok"><span>{{ t('payments.collect.credit') }}</span><strong class="num">{{ b.credit | money }}</strong></span>
-            }
+      <div class="cols">
+        <div class="col-form">
+          <div class="field">
+            <tui-textfield class="amount-field" tuiTextfieldSize="l">
+              <label tuiLabel>{{ t('payments.collect.amount') }}</label>
+              <input tuiInput formControlName="amount" inputmode="decimal" dir="ltr" autocomplete="off" class="amount-input"
+                     [attr.data-testid]="TID.payment.amount" />
+              <span class="suffix">{{ t('payments.collect.egp') }}</span>
+            </tui-textfield>
+            <tui-error [error]="form.controls.amount.touched && !amountValid() ? t('payments.collect.invalidAmount') : null" />
           </div>
-        }
 
-        <div class="grid">
-          <mat-form-field appearance="outline" class="amount">
-            <mat-label>{{ t('payments.collect.amount') }}</mat-label>
-            <input matInput formControlName="amount" inputmode="decimal" dir="ltr" autocomplete="off"
-                   [attr.data-testid]="TID.payment.amount" />
-            <span matTextSuffix>{{ t('payments.collect.egp') }}</span>
-            @if (form.controls.amount.touched && !amountValid()) {
-              <mat-error>{{ t('payments.collect.invalidAmount') }}</mat-error>
-            }
-          </mat-form-field>
-
-          <mat-form-field appearance="outline">
-            <mat-label>{{ t('payments.collect.date') }}</mat-label>
-            <input matInput [matDatepicker]="dp" formControlName="paymentDate" />
-            <mat-datepicker-toggle matIconSuffix [for]="dp" />
-            <mat-datepicker #dp />
-          </mat-form-field>
-
-          <div class="method">
-            <span class="field-label">{{ t('payments.collect.method') }}</span>
-            <mat-button-toggle-group formControlName="method" [attr.data-testid]="TID.payment.method" [hideSingleSelectionIndicator]="true">
+          <fieldset class="methods">
+            <legend class="field-label">{{ t('payments.collect.method') }}</legend>
+            <div class="seg" role="radiogroup" [attr.aria-label]="t('payments.collect.method')" [attr.data-testid]="TID.payment.method">
               @for (m of methods(); track m.value) {
-                <mat-button-toggle [value]="m.value" [attr.data-testid]="'pay-method-' + m.value">{{ m.label | l }}</mat-button-toggle>
+                <label class="seg-opt" [class.on]="method() === m.value">
+                  <input type="radio" name="method" formControlName="method" [value]="m.value" [attr.data-testid]="'pay-method-' + m.value" />
+                  <span>{{ m.label | l }}</span>
+                </label>
               }
-            </mat-button-toggle-group>
-          </div>
+            </div>
+          </fieldset>
 
           @if (needsReference()) {
-            <mat-form-field appearance="outline">
-              <mat-label>{{ t('payments.collect.reference') }}</mat-label>
-              <input matInput formControlName="reference" dir="ltr" autocomplete="off" />
-              <mat-hint>{{ t('payments.collect.referenceHint') }}</mat-hint>
-            </mat-form-field>
+            <div class="field">
+              <tui-textfield>
+                <label tuiLabel>{{ t('payments.collect.reference') }}</label>
+                <input tuiInput formControlName="reference" dir="ltr" autocomplete="off" class="ltr" />
+              </tui-textfield>
+              <small class="hint">{{ t('payments.collect.referenceHint') }}</small>
+            </div>
           }
 
-          <mat-form-field appearance="outline" class="wide">
-            <mat-label>{{ t('payments.collect.notes') }}</mat-label>
-            <input matInput formControlName="notes" autocomplete="off" />
-          </mat-form-field>
+          <div class="pair">
+            <tui-textfield>
+              <label tuiLabel>{{ t('payments.collect.date') }}</label>
+              <input tuiInputDate formControlName="paymentDate" [max]="today" />
+              <tui-calendar *tuiDropdown />
+            </tui-textfield>
+            <tui-textfield>
+              <label tuiLabel>{{ t('payments.collect.notes') }}</label>
+              <input tuiInput formControlName="notes" autocomplete="off" />
+            </tui-textfield>
+          </div>
         </div>
 
-        @if (student() && account()) {
-          <section class="allocation" aria-live="polite">
-            <h3>{{ t('payments.collect.allocation') }}</h3>
-            @if (preview().lines.length) {
-              <div class="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>{{ t('payments.collect.colItem') }}</th>
-                      <th>{{ t('payments.collect.colDue') }}</th>
-                      <th class="end">{{ t('payments.collect.colOpen') }}</th>
-                      <th class="end">{{ t('payments.collect.colApplied') }}</th>
-                      <th class="end">{{ t('payments.collect.colRemaining') }}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (line of preview().lines; track line.installment.id) {
-                      <tr>
-                        <td>
-                          {{ installmentLabel(line.installment) }}
-                          @if (line.installment.periodMonth) { <small>· {{ line.installment.periodMonth | appDate: 'month' }}</small> }
-                        </td>
-                        <td class="num">{{ line.installment.dueDate | appDate }}</td>
-                        <td class="end num">{{ line.installment.residual | money }}</td>
-                        <td class="end num ok">{{ line.applied | money }}</td>
-                        <td class="end num" [class.bad]="line.remaining > 0">{{ line.remaining | money }}</td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-            } @else if (!preview().openBefore) {
-              <p class="muted">{{ t('payments.collect.noOpen') }}</p>
-            } @else {
-              <p class="muted">{{ t('payments.collect.typeAmount') }}</p>
-            }
-            <div class="totals">
-              @if (preview().unallocated > 0) {
-                <span class="pill info">{{ t('payments.collect.unallocated') }}: <strong class="num">{{ preview().unallocated | money }}</strong></span>
-              }
-              <span class="pill" [class.bad]="remainingAfter() > 0" [class.ok]="remainingAfter() <= 0">
-                {{ t('payments.collect.remainingAfter') }}: <strong class="num">{{ remainingAfter() | money }}</strong>
-              </span>
+        <section class="col-preview" aria-live="polite">
+          <h3 class="sec-title">{{ t('payments.collect.allocation') }}</h3>
+          @if (!student()) {
+            <p class="placeholder"><tui-icon icon="@font.person_search" />{{ t('payments.collect.pickStudent') }}</p>
+          } @else if (loadingAccount()) {
+            <div class="alloc-skel" aria-hidden="true">
+              @for (i of [1, 2, 3]; track i) { <span [tuiSkeleton]="true">— — — — — — — —</span> }
             </div>
-          </section>
-        }
-      </mat-dialog-content>
+          } @else if (account()) {
+            @if (preview().lines.length) {
+              <ol class="alloc">
+                @for (line of preview().lines; track line.installment.id) {
+                  <li class="alloc-row">
+                    <strong class="a-item">{{ installmentLabel(line.installment) }}</strong>
+                    <span class="a-applied"><small>{{ t('payments.collect.colApplied') }}</small> <b class="num">{{ line.applied | money }}</b></span>
+                    <small class="a-meta">
+                      @if (line.installment.periodMonth) { {{ line.installment.periodMonth | appDate: 'month' }} · }
+                      {{ t('payments.collect.colDue') }} <span class="num">{{ line.installment.dueDate | appDate }}</span>
+                    </small>
+                    <small class="a-left" [class.due]="line.remaining > 0">
+                      {{ t('payments.collect.colRemaining') }} <span class="num">{{ line.remaining | money }}</span>
+                    </small>
+                  </li>
+                }
+              </ol>
+            } @else if (!preview().openBefore) {
+              <p class="placeholder"><tui-icon icon="@font.savings" />{{ t('payments.collect.noOpen') }}</p>
+            } @else {
+              <p class="placeholder"><tui-icon icon="@font.keyboard" />{{ t('payments.collect.typeAmount') }}</p>
+            }
 
-      <mat-dialog-actions align="end">
-        <button mat-button type="button" (click)="close()" [disabled]="pending()">{{ t('common.cancel') }}</button>
-        <button mat-flat-button type="submit" class="submit" [disabled]="pending() || !student() || !amountValid() || !canCollect()"
-                [attr.data-testid]="TID.payment.submit">
-          <mat-icon>{{ pending() ? 'hourglass_top' : 'payments' }}</mat-icon>
-          @if (pending()) { {{ t('payments.collect.submitting') }} } @else {
-            {{ t('payments.collect.submit') }} @if (amountValid()) { <span class="num">{{ amount() | money }}</span> }
+            <div class="after">
+              @if (preview().unallocated > 0) {
+                <div class="after-row credit">
+                  <span>{{ t('payments.collect.unallocated') }}</span>
+                  <strong class="num">{{ preview().unallocated | money }}</strong>
+                </div>
+              }
+              <div class="after-row total" [class.due]="remainingAfter() > 0" [class.clear]="remainingAfter() <= 0">
+                <span>{{ t('payments.collect.remainingAfter') }}</span>
+                <strong class="num">
+                  @if (remainingAfter() <= 0) { <tui-icon icon="@font.check_circle" /> }
+                  {{ remainingAfter() | money }}
+                </strong>
+              </div>
+            </div>
           }
+        </section>
+      </div>
+
+      @if (mismatch(); as m) {
+        <section class="mismatch" role="alert">
+          <tui-icon icon="@font.report" class="mismatch-ico" />
+          <div class="mismatch-body">
+            <strong>{{ t('payments.collect.mismatchTitle') }}</strong>
+            <p>{{ t('payments.collect.mismatchBody') }}</p>
+            <dl>
+              @if (m.receiptNo) {
+                <div><dt>{{ t('payments.collect.mismatchReceipt') }}</dt><dd><bdi dir="ltr" class="num receipt-no">{{ m.receiptNo }}</bdi></dd></div>
+              }
+              @if (m.fields.length) {
+                <div>
+                  <dt>{{ t('payments.collect.mismatchFields') }}</dt>
+                  <dd>@for (f of m.fields; track f; let last = $last) { {{ t(fieldKey(f)) }}@if (!last) {<span>، </span>} }</dd>
+                </div>
+              }
+            </dl>
+            <div class="mismatch-actions">
+              @if (student(); as s) {
+                <a tuiButton appearance="secondary" size="s" iconStart="@font.open_in_new" [href]="'/m/student/' + s.id" target="_blank" rel="noopener">
+                  {{ t('payments.collect.openAccount') }}
+                </a>
+              }
+              <button tuiButton type="button" appearance="flat" size="s" iconStart="@font.add_card" (click)="recordAsNew()">
+                {{ t('payments.collect.recordNew') }}
+              </button>
+            </div>
+          </div>
+        </section>
+      }
+
+      <footer class="actions">
+        <button tuiButton type="button" appearance="flat" (click)="close()" [disabled]="pending()">{{ t('common.cancel') }}</button>
+        <button tuiButton type="submit" appearance="accent" class="submit" iconStart="@font.payments" [loading]="pending()"
+                [disabled]="!canSubmit()" [attr.data-testid]="TID.payment.submit">
+          {{ t('payments.collect.submit') }}
+          @if (amountValid()) { <bdi class="num submit-amount">{{ amount() | money }}</bdi> }
         </button>
-      </mat-dialog-actions>
+      </footer>
     </form>
   }
 </ng-container>

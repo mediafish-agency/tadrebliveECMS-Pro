@@ -1,122 +1,162 @@
-<section class="page" *transloco="let t">
+<section class="page dash enter" *transloco="let t">
   <header class="hero">
-    <div>
-      <h1>
+    <div class="hello">
+      <h1 class="signal-title">
         @if (userName()) { {{ t('dashboard.greeting.withName', { greeting: t(greetingKey()), name: userName() }) }} }
         @else { {{ t(greetingKey()) }} }
       </h1>
       <p class="sub">
-        @if (centerName()) { <strong>{{ centerName() }}</strong> · }
-        {{ clock().date | appDate: 'weekday' }}
+        @if (centerName()) { <strong class="center">{{ centerName() }}</strong><span class="sep" aria-hidden="true"></span> }
+        <span>{{ clock().date | appDate: 'weekday' }}</span>
       </p>
     </div>
     <nav class="quick" [attr.aria-label]="t('dashboard.quick.label')">
-      @if (canCreateStudent()) {
-        <a mat-flat-button routerLink="/m/student/new"><mat-icon>person_add</mat-icon>{{ t('dashboard.quick.newStudent') }}</a>
-      }
-      @if (canImport()) {
-        <a mat-stroked-button routerLink="/m/student/import"><mat-icon>upload_file</mat-icon>{{ t('dashboard.quick.importStudents') }}</a>
-      }
       @if (canCollect()) {
-        <button mat-stroked-button type="button" (click)="collect()" [attr.data-testid]="TID.payment.collect">
-          <mat-icon>payments</mat-icon>{{ t('dashboard.quick.collect') }}
+        <button tuiButton type="button" appearance="accent" iconStart="@font.payments" (click)="collect()" [attr.data-testid]="TID.payment.collect">
+          {{ t('dashboard.quick.collect') }}
         </button>
       }
-      <a mat-stroked-button routerLink="/attendance"><mat-icon>fact_check</mat-icon>{{ t('dashboard.quick.attendance') }}</a>
+      @if (canCreateStudent()) {
+        <a tuiButton [appearance]="canCollect() ? 'secondary' : 'accent'" iconStart="@font.person_add" routerLink="/m/student/new">{{ t('dashboard.quick.newStudent') }}</a>
+      }
+      @if (canImport()) {
+        <a tuiButton appearance="secondary" iconStart="@font.upload_file" routerLink="/m/student/import">{{ t('dashboard.quick.importStudents') }}</a>
+      }
+      <a tuiButton appearance="secondary" iconStart="@font.fact_check" routerLink="/attendance">{{ t('dashboard.quick.attendance') }}</a>
     </nav>
   </header>
 
-  @if (dashboard.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-
   @if (dashboard.error() && !data()) {
-    <ecms-empty-state icon="cloud_off" [title]="t('dashboard.loadError')" [message]="''">
-      <button mat-flat-button type="button" (click)="dashboard.reload()">{{ t('attendance.retry') }}</button>
-    </ecms-empty-state>
-  }
-
-  @if (data(); as d) {
-    <div class="kpis">
-      @for (k of kpis(); track k.key) {
-        @if (k.link) {
-          <a class="kpi-link" [routerLink]="k.link">
+    <div class="panel">
+      <ecms-empty-state icon="cloud_off" [title]="t('dashboard.loadError')" message="">
+        <button tuiButton type="button" appearance="secondary" iconStart="@font.refresh" (click)="dashboard.reload()">{{ t('attendance.retry') }}</button>
+      </ecms-empty-state>
+    </div>
+  } @else {
+    <div class="kpis stagger">
+      @if (data()) {
+        @for (k of kpis(); track k.key) {
+          @if (k.link) {
+            <a class="kpi-link" [routerLink]="k.link">
+              <ecms-kpi-card [label]="t('dashboard.kpi.' + k.label)" [value]="k.value" [icon]="k.icon" [tone]="k.tone"
+                [hint]="k.hint ? t('dashboard.kpi.' + k.hint.key, k.hint.params) : null" [attr.data-testid]="TID.dashboard.kpi(k.key)" />
+            </a>
+          } @else {
             <ecms-kpi-card [label]="t('dashboard.kpi.' + k.label)" [value]="k.value" [icon]="k.icon" [tone]="k.tone"
               [hint]="k.hint ? t('dashboard.kpi.' + k.hint.key, k.hint.params) : null" [attr.data-testid]="TID.dashboard.kpi(k.key)" />
-          </a>
-        } @else {
-          <ecms-kpi-card [label]="t('dashboard.kpi.' + k.label)" [value]="k.value" [icon]="k.icon" [tone]="k.tone"
-              [hint]="k.hint ? t('dashboard.kpi.' + k.hint.key, k.hint.params) : null" [attr.data-testid]="TID.dashboard.kpi(k.key)" />
+          }
+        }
+      } @else {
+        @for (k of kpiSkeleton; track k) {
+          <ecms-kpi-card [label]="t('dashboard.kpi.' + k)" [value]="null" icon="hourglass_empty" tone="primary" />
         }
       }
     </div>
 
     <div class="cols">
-      <section class="panel sessions">
+      <section class="panel sessions" [attr.aria-busy]="!data()">
         <header class="panel-head">
           <h2>{{ t('dashboard.sessions.title') }}</h2>
-          <a mat-button routerLink="/attendance">{{ t('dashboard.sessions.all') }}<mat-icon iconPositionEnd class="rtl-flip">chevron_right</mat-icon></a>
+          @if (sessions().length) { <span class="badge num">{{ sessions().length | num }}</span> }
+          <a class="more nudge-chevron" routerLink="/attendance">{{ t('dashboard.sessions.all') }}<span class="chevron" aria-hidden="true"></span></a>
         </header>
-        @if (sessions().length) {
-          <ul class="rows">
+        @if (!data()) {
+          <div class="sk-list" aria-hidden="true">
+            @for (i of [1, 2, 3]; track i) { <span class="sk sk-tl" [tuiSkeleton]="true">—</span> }
+          </div>
+        } @else if (sessions().length) {
+          <ol class="timeline">
             @for (s of sessions(); track s.id) {
-              <li class="row" [class]="'row phase-' + s.phase">
-                <span class="time num"><bdi>{{ s.startTime | appDate: 'time' }}</bdi></span>
-                <span class="stripe" [style.background]="s.color || null" aria-hidden="true"></span>
-                <div class="info">
-                  <strong>{{ s.groupName }}</strong>
-                  <span class="meta">
-                    {{ s.subject }}@if (s.teacher) { · {{ s.teacher }} }@if (s.room) { · {{ s.room }} }
-                  </span>
+              <li [class]="'tl phase-' + s.phase">
+                <div class="tl-time num">
+                  <bdi>{{ s.startTime | appDate: 'time' }}</bdi>
+                  <small><bdi>{{ s.endTime | appDate: 'time' }}</bdi></small>
                 </div>
-                <span class="phase">{{ t('attendance.phase.' + s.phase) }}</span>
-                <span class="count num" [attr.title]="t('dashboard.sessions.present')">{{ s.present | num }}/{{ s.enrolled | num }}</span>
-                <a mat-stroked-button class="mark" [routerLink]="['/attendance', s.id]">
-                  <mat-icon>how_to_reg</mat-icon>{{ t('dashboard.sessions.mark') }}
-                </a>
-              </li>
-            }
-          </ul>
-        } @else {
-          <p class="empty">{{ t('dashboard.sessions.empty') }}</p>
-        }
-      </section>
-
-      <section class="panel overdue">
-        <header class="panel-head">
-          <h2>{{ t('dashboard.overdue.title') }}</h2>
-          <a mat-button routerLink="/m/student">{{ t('dashboard.overdue.all') }}<mat-icon iconPositionEnd class="rtl-flip">chevron_right</mat-icon></a>
-        </header>
-        @if (d.topOverdue.length) {
-          <ol class="rows">
-            @for (o of d.topOverdue; track o.studentId) {
-              <li class="row">
-                <div class="info">
-                  <a class="name" [routerLink]="['/m/student', o.studentId]">{{ o.name }}</a>
-                  <span class="meta">
-                    <bdi dir="ltr" class="num">{{ o.code }}</bdi>
-                    @if (o.phone) { · <bdi dir="ltr" class="num">{{ o.phone | phone }}</bdi> }
-                  </span>
+                <div class="tl-rail" aria-hidden="true"><span class="tl-dot" [style.--group]="s.color || null"></span></div>
+                <div class="tl-card">
+                  <div class="tl-top">
+                    <strong class="tl-name">{{ s.groupName }}</strong>
+                    <span class="phase"><tui-icon [icon]="'@font.' + phaseIcon[s.phase]" />{{ t('attendance.phase.' + s.phase) }}</span>
+                  </div>
+                  @if (s.subject || s.teacher || s.room) {
+                    <span class="meta">
+                      {{ s.subject }}@if (s.teacher) { · {{ s.teacher }} }@if (s.room) { · {{ s.room }} }
+                    </span>
+                  }
+                  <div class="tl-foot">
+                    <span class="count" [attr.title]="t('dashboard.sessions.present')">
+                      <tui-icon icon="@font.group" /><span class="num">{{ s.present | num }} / {{ s.enrolled | num }}</span>
+                    </span>
+                    @if (s.phase !== 'cancelled') {
+                      <a tuiButton appearance="secondary" size="s" iconStart="@font.how_to_reg" [routerLink]="['/attendance', s.id]">
+                        {{ t('dashboard.sessions.mark') }}
+                      </a>
+                    }
+                  </div>
                 </div>
-                <strong class="amount num">{{ o.overdue | money }}</strong>
-                @if (canCollect()) {
-                  <button mat-stroked-button type="button" (click)="collect(o)"><mat-icon>payments</mat-icon>{{ t('dashboard.overdue.collect') }}</button>
-                }
               </li>
             }
           </ol>
         } @else {
-          <p class="empty ok"><mat-icon>verified</mat-icon>{{ t('dashboard.overdue.empty') }}</p>
+          <p class="empty"><span class="empty-ico"><tui-icon icon="@font.event_available" /></span>{{ t('dashboard.sessions.empty') }}</p>
+        }
+      </section>
+
+      <section class="panel overdue" [attr.aria-busy]="!data()">
+        <header class="panel-head">
+          <h2>{{ t('dashboard.overdue.title') }}</h2>
+          <a class="more nudge-chevron" routerLink="/m/student">{{ t('dashboard.overdue.all') }}<span class="chevron" aria-hidden="true"></span></a>
+        </header>
+        @if (data(); as d) {
+          @if (d.topOverdue.length) {
+            <ol class="debtors">
+              @for (o of d.topOverdue; track o.studentId) {
+                <li class="debtor">
+                  <span tuiAvatar size="s" class="av" aria-hidden="true">{{ initials(o.name) }}</span>
+                  <div class="info">
+                    <a class="name" [routerLink]="['/m/student', o.studentId]">{{ o.name }}</a>
+                    <span class="meta">
+                      <bdi dir="ltr" class="num">{{ o.code }}</bdi>
+                      @if (o.phone) { <span aria-hidden="true">·</span> <bdi dir="ltr" class="num">{{ o.phone | phone }}</bdi> }
+                    </span>
+                  </div>
+                  <div class="due">
+                    <strong class="amount num">{{ o.overdue | money }}</strong>
+                    @if (canCollect()) {
+                      <button tuiButton type="button" appearance="secondary" size="s" iconStart="@font.payments" (click)="collect(o)">
+                        {{ t('dashboard.overdue.collect') }}
+                      </button>
+                    }
+                  </div>
+                </li>
+              }
+            </ol>
+          } @else {
+            <p class="empty ok"><span class="empty-ico"><tui-icon icon="@font.verified" /></span>{{ t('dashboard.overdue.empty') }}</p>
+          }
+        } @else {
+          <div class="sk-list" aria-hidden="true">
+            @for (i of [1, 2, 3, 4]; track i) { <span class="sk sk-row" [tuiSkeleton]="true">—</span> }
+          </div>
         }
       </section>
     </div>
 
-    <section class="panel chart">
+    <section class="panel chart" [attr.aria-busy]="!data()">
       <header class="panel-head">
         <h2>{{ t('dashboard.chart.title') }}</h2>
+        @if (data()?.collectionsByMonth?.length) {
+          <span class="chart-total"><span>{{ t('dashboard.chart.total') }}</span> <strong class="num">{{ chartTotal() | money }}</strong></span>
+        }
       </header>
-      @if (d.collectionsByMonth.length) {
-        <ecms-collections-chart [data]="d.collectionsByMonth" [caption]="t('dashboard.chart.title')" />
+      @if (data(); as d) {
+        @if (d.collectionsByMonth.length) {
+          <ecms-collections-chart [data]="d.collectionsByMonth" [caption]="t('dashboard.chart.title')" />
+        } @else {
+          <p class="empty"><span class="empty-ico"><tui-icon icon="@font.bar_chart" /></span>{{ t('dashboard.chart.empty') }}</p>
+        }
       } @else {
-        <p class="empty">{{ t('dashboard.chart.empty') }}</p>
+        <span class="sk sk-chart" [tuiSkeleton]="true" aria-hidden="true">—</span>
       }
     </section>
   }

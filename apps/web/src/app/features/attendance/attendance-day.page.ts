@@ -1,17 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
-import { MatButtonModule } from '@angular/material/button';
-import { MatDatepickerModule } from '@angular/material/datepicker';
-import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatTooltipModule } from '@angular/material/tooltip';
+import { TuiDay } from '@taiga-ui/cdk';
+import { TuiButton, TuiCalendar, TuiDropdown, TuiHint } from '@taiga-ui/core';
+import { TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { TID, addDays } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18N_PIPES } from '../../core/i18n/pipes';
+import { dayToIso, isoToDay } from '../../core/ui/taiga.providers';
 import { EmptyState } from '../../shared/ui/empty-state';
-import { fromIsoDate, toIsoDate } from '../payments/dates';
 import { AttendanceApi } from './attendance-api';
 import { SessionCardView } from './session-card';
 import { injectCairoClock, sessionPhase } from './session-phase';
@@ -21,60 +19,94 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** /attendance?date=YYYY-MM-DD — the day's sessions as cards (جاية / شغالة دلوقتي / خلصت), click → sheet. */
 @Component({
   selector: 'ecms-attendance-day',
-  imports: [MatButtonModule, MatDatepickerModule, MatIconModule, MatProgressBarModule, MatTooltipModule, TranslocoDirective, SessionCardView, EmptyState, ...I18N_PIPES],
+  imports: [TuiButton, TuiCalendar, TuiDropdown, TuiHint, TuiSkeleton, TranslocoDirective, SessionCardView, EmptyState, ...I18N_PIPES],
   providers: [provideTranslocoScope('attendance')],
+  host: { class: 'ecms-canvas' },
   template: `
-    <section class="page" *transloco="let t">
+    <section class="page enter" *transloco="let t">
       <header class="head">
         <div class="titles">
-          <h1>{{ t('attendance.day.title') }}</h1>
-          <p class="date">{{ date() | appDate: 'weekday' }}</p>
+          <h1 class="signal-title">{{ t('attendance.day.title') }}</h1>
+          <p class="date">
+            <span>{{ date() | appDate: 'weekday' }}</span>
+            @if (isToday()) { <span class="today-chip">{{ t('common.today') }}</span> }
+          </p>
         </div>
         <nav class="nav" [attr.aria-label]="t('attendance.day.navLabel')">
-          <button mat-icon-button type="button" (click)="go(-1)" [matTooltip]="t('attendance.day.prev')" [attr.aria-label]="t('attendance.day.prev')">
-            <mat-icon class="rtl-flip">chevron_left</mat-icon>
-          </button>
-          <button mat-stroked-button type="button" (click)="today()" [disabled]="isToday()">{{ t('common.today') }}</button>
-          <button mat-icon-button type="button" (click)="go(1)" [matTooltip]="t('attendance.day.next')" [attr.aria-label]="t('attendance.day.next')">
-            <mat-icon class="rtl-flip">chevron_right</mat-icon>
-          </button>
-          <input class="picker-input" [matDatepicker]="dp" [value]="dateObj()" (dateChange)="pick($event.value)" tabindex="-1" aria-hidden="true" />
-          <mat-datepicker-toggle [for]="dp" [attr.aria-label]="t('attendance.day.pick')" [matTooltip]="t('attendance.day.pick')" />
-          <mat-datepicker #dp />
+          <button tuiIconButton type="button" appearance="secondary" iconStart="@font.chevron_left" class="rtl-flip-icon"
+                  [tuiHint]="t('attendance.day.prev')" (click)="go(-1)">{{ t('attendance.day.prev') }}</button>
+          <button tuiButton type="button" appearance="secondary" (click)="today()" [disabled]="isToday()">{{ t('common.today') }}</button>
+          <button tuiIconButton type="button" appearance="secondary" iconStart="@font.chevron_right" class="rtl-flip-icon"
+                  [tuiHint]="t('attendance.day.next')" (click)="go(1)">{{ t('attendance.day.next') }}</button>
+          <button tuiIconButton type="button" appearance="secondary" iconStart="@font.calendar_month"
+                  [tuiHint]="t('attendance.day.pick')" [tuiDropdown]="calendar" [(tuiDropdownOpen)]="pickerOpen">{{ t('attendance.day.pick') }}</button>
+          <ng-template #calendar>
+            <tui-calendar [value]="day()" (dayClick)="pick($event)" />
+          </ng-template>
         </nav>
       </header>
 
-      @if (sessions.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-
       @if (sessions.error()) {
-        <ecms-empty-state icon="cloud_off" [title]="t('attendance.day.loadError')" [message]="''">
-          <button mat-flat-button type="button" (click)="sessions.reload()">{{ t('attendance.retry') }}</button>
-        </ecms-empty-state>
+        <div class="panel">
+          <ecms-empty-state icon="cloud_off" [title]="t('attendance.day.loadError')" message="">
+            <button tuiButton type="button" appearance="secondary" iconStart="@font.refresh" (click)="sessions.reload()">{{ t('attendance.retry') }}</button>
+          </ecms-empty-state>
+        </div>
+      } @else if (sessions.isLoading() && !list().length) {
+        <div class="grid" aria-busy="true">
+          @for (i of [1, 2, 3]; track i) {
+            <div class="sk-card">
+              <span class="sk sk-chip" [tuiSkeleton]="true">—</span>
+              <span class="sk sk-title" [tuiSkeleton]="true">—</span>
+              <span class="sk sk-line" [tuiSkeleton]="true">—</span>
+              <span class="sk sk-bar" [tuiSkeleton]="true">—</span>
+            </div>
+          }
+        </div>
       } @else if (list().length) {
         <p class="summary">
-          {{ t('attendance.day.summary', { n: list().length }) }}
-          @if (liveCount()) { · <strong class="live">{{ t('attendance.day.liveNow', { n: liveCount() }) }}</strong> }
+          <span>{{ t('attendance.day.summary', { n: list().length }) }}</span>
+          @if (liveCount()) { <span class="live"><span class="live-dot" aria-hidden="true"></span>{{ t('attendance.day.liveNow', { n: liveCount() }) }}</span> }
         </p>
-        <div class="grid">
+        <div class="grid stagger">
           @for (s of list(); track s.id; let i = $index) {
             <ecms-session-card [session]="s" [phase]="phases()[i]!" [testid]="TID.attendance.card(i)" />
           }
         </div>
-      } @else if (!sessions.isLoading()) {
-        <ecms-empty-state icon="event_available" [title]="t('attendance.day.empty')" [message]="t('attendance.day.emptyHint')" />
+      } @else {
+        <div class="panel">
+          <ecms-empty-state icon="event_available" [title]="t('attendance.day.empty')" [message]="t('attendance.day.emptyHint')" />
+        </div>
       }
     </section>
   `,
   styles: `
-    .page { padding: 16px; max-inline-size: 1200px; margin-inline: auto; }
-    .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-block-end: 12px; }
-    h1 { margin: 0; font-size: 1.4rem; }
-    .date { margin: 0; color: var(--ecms-text-2); }
-    .nav { display: flex; align-items: center; gap: 4px; }
-    .picker-input { inline-size: 0; block-size: 0; padding: 0; border: 0; opacity: 0; position: absolute; pointer-events: none; }
-    .summary { color: var(--ecms-text-2); margin: 0 0 12px; }
-    .live { color: #1b5e20; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; }
+    :host { display: block; min-block-size: 100%; }
+    .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ecms-space-3) var(--ecms-space-4); }
+    .titles { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
+    h1 { margin: 0; }
+    .date { display: flex; align-items: center; gap: var(--ecms-space-2); margin: 0; color: var(--ecms-text-2); padding-inline-start: 19px; }
+    .today-chip { padding: 0 var(--ecms-space-2); border-radius: var(--ecms-radius-pill); background: var(--ecms-ink-soft); color: var(--ecms-text);
+      font-size: 12px; font-weight: 500; line-height: 22px; }
+    .nav { display: flex; align-items: center; gap: var(--ecms-space-2); }
+    .rtl-flip-icon::before { transform: scaleX(var(--tui-inline, 1)); }
+    .summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2) var(--ecms-space-4); margin: 0; color: var(--ecms-text-2); }
+    .live { display: inline-flex; align-items: center; gap: 6px; color: var(--ecms-ok); font-weight: 600; }
+    .live-dot { inline-size: 8px; block-size: 8px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 3px var(--ecms-ok-bg); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--ecms-space-4); }
+    .panel { background: var(--ecms-surface); border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-l); }
+    .sk-card { display: flex; flex-direction: column; gap: var(--ecms-space-3); padding: var(--ecms-space-4) var(--ecms-space-5);
+      background: var(--ecms-surface); border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-l); }
+    .sk { display: block; border-radius: var(--ecms-radius-s); }
+    .sk-chip { inline-size: 96px; block-size: 22px; border-radius: var(--ecms-radius-pill); }
+    .sk-title { inline-size: 60%; block-size: 22px; }
+    .sk-line { inline-size: 80%; block-size: 14px; }
+    .sk-bar { block-size: 8px; border-radius: var(--ecms-radius-pill); }
+    @media (max-width: 599.98px) {
+      .head { flex-direction: column; align-items: stretch; }
+      .nav { justify-content: space-between; }
+      .nav > button[tuiButton] { flex: 1; }
+    }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -92,7 +124,8 @@ export class AttendanceDayPage {
     return d && ISO_DATE.test(d) ? d : this.clock().date;
   });
   readonly isToday = computed(() => this.date() === this.clock().date);
-  readonly dateObj = computed(() => fromIsoDate(this.date()));
+  readonly day = computed(() => isoToDay(this.date()));
+  protected readonly pickerOpen = signal(false);
 
   readonly sessions = rxResource({ params: () => this.date(), stream: ({ params }) => this.api.day(params) });
   readonly list = computed(() => (this.sessions.hasValue() ? this.sessions.value() : []));
@@ -105,8 +138,9 @@ export class AttendanceDayPage {
   today() {
     this.navigate(null);
   }
-  pick(d: Date | null) {
-    const v = toIsoDate(d);
+  pick(d: TuiDay | null) {
+    this.pickerOpen.set(false);
+    const v = dayToIso(d);
     if (v) this.navigate(v);
   }
   private navigate(date: string | null) {

@@ -1,59 +1,77 @@
-<section class="page" *transloco="let t">
-  @if (store.loading() && !store.sheet()) { <mat-progress-bar mode="indeterminate" /> }
-
+<section class="page sheet" *transloco="let t">
   @if (store.loadError() && !store.sheet()) {
-    <ecms-empty-state icon="cloud_off" [title]="t('attendance.sheet.loadError')" [message]="''">
-      <a mat-stroked-button routerLink="/attendance">{{ t('attendance.sheet.backToDay') }}</a>
-    </ecms-empty-state>
+    <div class="panel">
+      <ecms-empty-state icon="cloud_off" [title]="t('attendance.sheet.loadError')" message="">
+        <a tuiButton appearance="secondary" iconStart="@font.arrow_back" class="back-btn" routerLink="/attendance">{{ t('attendance.sheet.backToDay') }}</a>
+      </ecms-empty-state>
+    </div>
+  } @else if (!session()) {
+    <!-- loading: skeleton header + rows -->
+    <div class="sk-head" aria-busy="true">
+      <span class="sk sk-title" [tuiSkeleton]="true">—</span>
+      <span class="sk sk-meta" [tuiSkeleton]="true">—</span>
+    </div>
+    <span class="sk sk-scan" [tuiSkeleton]="true">—</span>
+    <div class="rows">
+      @for (i of [1, 2, 3, 4, 5]; track i) { <span class="sk sk-row" [tuiSkeleton]="true">—</span> }
+    </div>
   }
 
   @if (session(); as s) {
-    <header class="head">
-      <a mat-icon-button [routerLink]="['/attendance']" [queryParams]="{ date: s.date }" [attr.aria-label]="t('attendance.sheet.backToDay')">
-        <mat-icon class="rtl-flip">arrow_back</mat-icon>
-      </a>
+    <header class="head enter">
+      <a tuiIconButton appearance="flat" size="s" iconStart="@font.arrow_back" class="back rtl-flip-icon" [routerLink]="['/attendance']"
+         [queryParams]="{ date: s.date }" [tuiHint]="t('attendance.sheet.backToDay')">{{ t('attendance.sheet.backToDay') }}</a>
       <div class="titles">
-        <h1>{{ s.groupName }}</h1>
+        <h1 class="signal-title">{{ s.groupName }}</h1>
         <p class="meta">
-          @if (s.subject) { <span>{{ s.subject }}</span> }
-          @if (s.teacher) { <span><mat-icon>person</mat-icon>{{ s.teacher }}</span> }
-          <span><mat-icon>event</mat-icon>{{ s.date | appDate: 'weekday' }}</span>
-          <span class="num"><mat-icon>schedule</mat-icon><bdi>{{ s.startTime | appDate: 'time' }} – {{ s.endTime | appDate: 'time' }}</bdi></span>
-          @if (s.room) { <span><mat-icon>meeting_room</mat-icon>{{ s.room }}</span> }
+          @if (s.subject) { <span><tui-icon icon="@font.menu_book" />{{ s.subject }}</span> }
+          @if (s.teacher) { <span><tui-icon icon="@font.person" />{{ s.teacher }}</span> }
+          <span><tui-icon icon="@font.event" />{{ s.date | appDate: 'weekday' }}</span>
+          <span class="num"><tui-icon icon="@font.schedule" /><bdi>{{ s.startTime | appDate: 'time' }} – {{ s.endTime | appDate: 'time' }}</bdi></span>
+          @if (s.room) { <span><tui-icon icon="@font.meeting_room" />{{ s.room }}</span> }
         </p>
       </div>
-      <dl class="counts" aria-live="polite">
-        @for (st of statuses; track st) {
-          <div [class]="'count ' + st"><dt>{{ label(st) }}</dt><dd class="num">{{ store.counts()[st] | num }}</dd></div>
-        }
-        <div class="count unmarked"><dt>{{ t('attendance.sheet.unmarked') }}</dt><dd class="num">{{ store.counts().unmarked | num }}</dd></div>
-      </dl>
+      <div class="counts-wrap">
+        <dl class="counts" aria-live="polite">
+          @for (st of statuses; track st) {
+            <div [class]="'count ' + st"><dt><tui-icon [icon]="'@font.' + statusIcon[st]" />{{ label(st) }}</dt><dd class="num">{{ store.counts()[st] | num }}</dd></div>
+          }
+          <div class="count unmarked"><dt><tui-icon icon="@font.radio_button_unchecked" />{{ t('attendance.sheet.unmarked') }}</dt><dd class="num">{{ store.counts().unmarked | num }}</dd></div>
+        </dl>
+        <div class="marked" role="progressbar" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="markedPct()">
+          <span [style.inline-size.%]="markedPct()"></span>
+        </div>
+      </div>
     </header>
+
+    @if (store.locked()) {
+      <p class="notice bad" role="status"><tui-icon icon="@font.event_busy" />{{ t('attendance.sheet.cancelled') }}</p>
+    }
 
     <div class="toolbar">
       <label class="scan" [class.disabled]="!canMark()">
-        <mat-icon>qr_code_scanner</mat-icon>
+        <tui-icon icon="@font.qr_code_scanner" class="scan-ico" />
         <input #scan type="text" inputmode="text" autocomplete="off" enterkeyhint="done" dir="auto"
                [placeholder]="t('attendance.sheet.scanPlaceholder')" [attr.aria-label]="t('attendance.sheet.scanPlaceholder')"
                [attr.data-testid]="TID.attendance.scan" [disabled]="!canMark()"
                (keydown.enter)="onScan(scan)" />
+        <kbd class="enter-key" aria-hidden="true">Enter ↵</kbd>
       </label>
       <div class="bulk">
-        <button mat-stroked-button type="button" class="b-present" (click)="allPresent($event)" [disabled]="!canMark()"
-                [attr.data-testid]="TID.attendance.allPresent">
-          <mat-icon>done_all</mat-icon>{{ t('attendance.sheet.allPresent') }}
+        <button tuiButton type="button" appearance="secondary" iconStart="@font.done_all" class="b-present" (click)="allPresent($event)"
+                [disabled]="!canMark() || !store.rows().length" [attr.data-testid]="TID.attendance.allPresent">
+          {{ t('attendance.sheet.allPresent') }}
         </button>
-        <button mat-stroked-button type="button" class="b-absent" (click)="restAbsent($event)" [disabled]="!canMark() || !store.counts().unmarked"
-                [attr.data-testid]="TID.attendance.restAbsent">
-          <mat-icon>person_off</mat-icon>{{ t('attendance.sheet.restAbsent') }}
+        <button tuiButton type="button" appearance="secondary" iconStart="@font.person_off" class="b-absent" (click)="restAbsent($event)"
+                [disabled]="!canMark() || !store.counts().unmarked" [attr.data-testid]="TID.attendance.restAbsent">
+          {{ t('attendance.sheet.restAbsent') }}
         </button>
       </div>
     </div>
     @if (feedback(); as f) {
-      <p class="feedback" [class]="'feedback ' + f.kind" role="status">{{ f.text }}</p>
-    }
-    @if (s.state === 'cancelled') {
-      <p class="notice"><mat-icon>event_busy</mat-icon>{{ t('attendance.sheet.cancelled') }}</p>
+      <p [class]="'feedback ' + f.kind" role="status">
+        <tui-icon [icon]="f.kind === 'ok' ? '@font.check_circle' : f.kind === 'warn' ? '@font.info' : '@font.error'" />{{ f.text }}
+      </p>
     }
 
     @if (store.rows().length) {
@@ -64,20 +82,20 @@
               [attr.data-testid]="TID.attendance.row(row.studentId)" (keydown)="onRowKey($event, row, i)"
               [attr.aria-label]="row.name + ' — ' + (st ? label(st) : t('attendance.sheet.unmarked'))">
             <div class="who">
-              <span class="avatar" aria-hidden="true">{{ row.name.trim().charAt(0) }}</span>
+              <span class="avatar" aria-hidden="true">{{ initials(row.name) }}</span>
               <div class="names">
                 <span class="name">{{ row.name }}</span>
                 <span class="sub">
                   <bdi dir="ltr" class="num code">{{ row.code }}</bdi>
-                  @if (row.guest) { <span class="tag info">{{ t('attendance.sheet.guest') }}</span> }
+                  @if (row.guest) { <span class="tag info"><tui-icon icon="@font.swap_horiz" />{{ t('attendance.sheet.guest') }}</span> }
                   @if (row.balanceDue > 0) {
-                    <span class="tag bad">{{ t('attendance.sheet.owes', { amount: (row.balanceDue | money) }) }}</span>
+                    <span class="tag due"><tui-icon icon="@font.payments" />{{ t('attendance.sheet.owes', { amount: (row.balanceDue | money) }) }}</span>
                   }
                 </span>
               </div>
               @if (st === 'absent' && whatsappLink(row); as wa) {
-                <a mat-icon-button class="wa" [href]="wa" target="_blank" rel="noopener" [matTooltip]="t('attendance.sheet.whatsapp')"
-                   [attr.aria-label]="t('attendance.sheet.whatsapp')"><mat-icon>chat</mat-icon></a>
+                <a tuiIconButton appearance="flat" size="s" iconStart="@font.chat" class="wa" [href]="wa" target="_blank" rel="noopener"
+                   [tuiHint]="t('attendance.sheet.whatsapp')">{{ t('attendance.sheet.whatsapp') }}</a>
               }
             </div>
             <div class="seg" role="radiogroup" [attr.aria-label]="row.name">
@@ -85,40 +103,42 @@
                 <button type="button" role="radio" [class]="'opt ' + option" [class.on]="st === option" [attr.aria-checked]="st === option"
                         [disabled]="!canMark()" tabindex="-1" (click)="setStatus(row, option, $event)"
                         [attr.data-testid]="TID.attendance.mark(row.studentId, option)">
-                  <mat-icon>{{ statusIcon[option] }}</mat-icon>
+                  <tui-icon [icon]="'@font.' + statusIcon[option]" class="opt-ico" />
                   <span class="opt-label">{{ label(option) }}</span>
-                  <kbd class="key num">{{ k + 1 }}</kbd>
+                  <kbd class="key num" aria-hidden="true">{{ k + 1 }}</kbd>
                 </button>
               }
             </div>
           </li>
         }
       </ol>
-      <p class="hint">{{ t('attendance.sheet.keysHint') }}</p>
+      <p class="hint"><tui-icon icon="@font.keyboard" />{{ t('attendance.sheet.keysHint') }}</p>
     } @else {
-      <ecms-empty-state icon="group_off" [title]="t('attendance.sheet.empty')" [message]="t('attendance.sheet.emptyHint')" />
+      <div class="panel">
+        <ecms-empty-state icon="group_off" [title]="t('attendance.sheet.empty')" [message]="t('attendance.sheet.emptyHint')" />
+      </div>
     }
 
     <footer class="savebar" [attr.data-state]="store.state()" aria-live="polite">
       @switch (store.state()) {
         @case ('saving') {
-          <mat-spinner diameter="18" /><span>{{ t('attendance.sheet.saving') }}</span>
+          <tui-loader size="s" [inheritColor]="true" /><span>{{ t('attendance.sheet.saving') }}</span>
         }
         @case ('dirty') {
-          <mat-icon>edit_note</mat-icon><span>{{ t('attendance.sheet.unsaved', { n: store.dirtyCount() }) }}</span>
+          <tui-icon icon="@font.edit_note" /><span>{{ t('attendance.sheet.unsaved', { n: (store.dirtyCount() | num) }) }}</span>
           <span class="spacer"></span>
-          <button mat-button type="button" (click)="store.saveNow()">{{ t('attendance.sheet.saveNow') }}</button>
+          <button tuiButton type="button" appearance="accent" size="s" iconStart="@font.save" (click)="store.saveNow()">{{ t('attendance.sheet.saveNow') }}</button>
         }
         @case ('error') {
-          <mat-icon>sync_problem</mat-icon><span>{{ t('attendance.sheet.saveError', { n: store.dirtyCount() }) }}</span>
+          <tui-icon icon="@font.sync_problem" /><span>{{ t('attendance.sheet.saveError', { n: (store.dirtyCount() | num) }) }}</span>
           <span class="spacer"></span>
-          <button mat-flat-button type="button" (click)="store.saveNow()">{{ t('attendance.retry') }}</button>
+          <button tuiButton type="button" appearance="accent" size="s" iconStart="@font.refresh" (click)="store.saveNow()">{{ t('attendance.retry') }}</button>
         }
         @case ('saved') {
-          <mat-icon>cloud_done</mat-icon><span [attr.data-testid]="TID.attendance.saved">{{ t('attendance.sheet.saved') }}</span>
+          <tui-icon icon="@font.cloud_done" /><span [attr.data-testid]="TID.attendance.saved">{{ t('attendance.sheet.saved') }}</span>
         }
         @default {
-          <mat-icon>touch_app</mat-icon><span>{{ t('attendance.sheet.idle') }}</span>
+          <tui-icon icon="@font.touch_app" /><span>{{ t('attendance.sheet.idle') }}</span>
         }
       }
     </footer>
