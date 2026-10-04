@@ -4,7 +4,7 @@
  */
 import { expect, type Locator, type Page } from '@playwright/test';
 import { API, TID, getModelDef, type FieldDef } from '@ecms/shared';
-import { fillIn, selectOption } from './ui.js';
+import { fillIn, pickSuggestion, selectOption } from './ui.js';
 
 /** `YYYY-MM-DD` → the `dd/MM/yyyy` the date inputs parse. */
 export const toDmy = (iso: string): string => iso.split('-').reverse().join('/');
@@ -83,11 +83,7 @@ export class FormPage {
   }
 
   private async pickRelation(box: Locator, text: string): Promise<void> {
-    const input = box.getByRole('combobox').or(box.locator('input')).first();
-    await input.fill(text);
-    const first = this.page.getByTestId(TID.m2o.option(0));
-    await expect(first).toContainText(text);
-    await first.click();
+    await pickSuggestion(this.page, box.getByRole('combobox').or(box.locator('input')).first(), text);
   }
 
   private def(name: string): FieldDef {

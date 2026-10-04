@@ -1,7 +1,7 @@
 /** Group form override (F3): weekly schedule editor, enrollment dialog and session generation. */
 import { expect, type Page } from '@playwright/test';
 import { API, TID, WEEKDAY_LABELS, type EnrollResponse, type ScheduleSlot } from '@ecms/shared';
-import { allByTid, chooseOption, pathIs } from './ui.js';
+import { allByTid, chooseOption, pathIs, pickSuggestion } from './ui.js';
 
 /**
  * Fills the `schedule` widget slot by slot: «إضافة ميعاد» (TID.schedule.add) appends a row, each row has a
@@ -34,11 +34,7 @@ export async function enrollStudents(page: Page, names: string[]): Promise<Enrol
   await expect(dialog).toBeVisible();
 
   for (const name of names) {
-    const input = dialog.getByRole('combobox').first();
-    await input.fill(name);
-    const option = page.getByTestId(TID.m2o.option(0));
-    await expect(option).toContainText(name);
-    await option.click();
+    await pickSuggestion(page, dialog.getByRole('combobox').first(), name);
     await expect(dialog).toContainText(name);
   }
 

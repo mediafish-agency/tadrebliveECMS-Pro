@@ -1,6 +1,6 @@
 /** Small, framework-agnostic locator helpers shared by the page objects. */
 import { expect, type Locator, type Page } from '@playwright/test';
-import { toLatinDigits } from '@ecms/shared';
+import { TID, toLatinDigits } from '@ecms/shared';
 
 /** A TID factory such as `TID.list.row` (index) or `TID.cp.filter` (key). */
 type TidFactory = (arg: never) => string;
@@ -47,7 +47,7 @@ export async function fillIn(locator: Locator, value: string): Promise<void> {
 }
 
 /**
- * Picks an option from an open mat-select / mat-autocomplete / listbox overlay. A string label prefers
+ * Picks an option (role=option) from an open Taiga data list (tuiSelect / ComboBox dropdown). A string label prefers
  * the exact option («كاش» rather than «فودافون كاش») and falls back to a contains match.
  */
 export async function chooseOption(page: Page, label: string | RegExp): Promise<void> {
@@ -55,9 +55,11 @@ export async function chooseOption(page: Page, label: string | RegExp): Promise<
   await expect(loose.first()).toBeVisible();
   const exact = typeof label === 'string' ? page.getByRole('option', { name: label, exact: true }) : loose;
   await ((await exact.count()) > 0 ? exact : loose).first().click();
+  // single-choice lists close on pick: wait out the leave animation so the next dropdown's options are the only ones
+  await expect(loose).toHaveCount(0);
 }
 
-/** Opens a select-like control (mat-select, native select or combobox wrapper) and picks an option by label. */
+/** Opens a select-like control (tuiSelect / ComboBox textfield, or a native select) and picks an option by label. */
 export async function selectOption(page: Page, control: Locator, label: string): Promise<void> {
   const isNative = await control.evaluate((el) => el instanceof HTMLSelectElement);
   const nested = control.locator('select');
@@ -68,6 +70,19 @@ export async function selectOption(page: Page, control: Locator, label: string):
   const combobox = control.getByRole('combobox').first();
   await ((await combobox.count()) > 0 ? combobox : control).click();
   await chooseOption(page, label);
+}
+
+/**
+ * Types into a many2one / record picker (Taiga ComboBox fed by a debounced server search) and picks the first
+ * suggestion, which must contain `text` (stale results from the previous search are waited out). Resolves once
+ * the dropdown has finished its leave animation, so the next picker never sees two option lists at once.
+ */
+export async function pickSuggestion(page: Page, input: Locator, text: string): Promise<void> {
+  await input.fill(text);
+  const first = page.getByTestId(TID.m2o.option(0));
+  await expect(first).toContainText(text);
+  await first.click();
+  await expect(allByTid(page, TID.m2o.option)).toHaveCount(0);
 }
 
 /** Clicks only when the element is currently shown (optional UI such as a dismissible hint). */
@@ -82,3 +97,6 @@ export const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, 
 
 /** Path part of a response URL matches exactly (ignores host, port and query). */
 export const pathIs = (url: string, path: string): boolean => new URL(url).pathname === path;
+
+/** Like `pathIs`, for URLs that may be empty or relative (console message locations). */
+export const isPath = (url: string, path: string): boolean => URL.canParse(url) && pathIs(url, path);

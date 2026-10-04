@@ -81,8 +81,10 @@ export class ListPage {
     await expect.poll(() => this.total(), { message: `${this.model} list total` }).toBe(expected);
   }
 
+  /** Opens a record by clicking a plain cell of its row (the row's center may be a WhatsApp link or a checkbox). */
   async openRow(index: number): Promise<number> {
-    await this.rows.nth(index).click();
+    const interactive = this.page.locator('a, button, input, [role=checkbox]');
+    await this.rows.nth(index).locator('td').filter({ hasNot: interactive }).first().click();
     await this.page.waitForURL(new RegExp(`/m/${this.model}/\\d+`));
     await expect(this.page.getByTestId(TID.form.root)).toBeVisible();
     return Number(new URL(this.page.url()).pathname.split('/').pop());
@@ -99,14 +101,27 @@ export class ListPage {
     return download;
   }
 
-  private async openPanel(): Promise<void> {
-    const anyEntry = allByTid(this.page, TID.cp.filter).or(allByTid(this.page, TID.cp.groupBy)).first();
-    if (!(await anyEntry.isVisible())) await this.page.getByTestId(TID.cp.toggle).click();
-    await expect(anyEntry).toBeVisible();
+  /** Any entry of the ▾ panel (Filters | Group by). */
+  private get panelEntries(): Locator {
+    return allByTid(this.page, TID.cp.filter).or(allByTid(this.page, TID.cp.groupBy));
   }
 
+  /**
+   * Opens the ▾ panel (a Taiga dropdown, or a bottom sheet on phones). The toggle's aria-expanded is the
+   * source of truth: a panel that is still fading out after Escape is visible but about to be detached.
+   */
+  private async openPanel(): Promise<void> {
+    const toggle = this.page.getByTestId(TID.cp.toggle);
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(this.panelEntries.first()).toBeVisible();
+  }
+
+  /** Escape closes the panel; wait until its leave animation has removed it from the DOM. */
   private async closePanel(): Promise<void> {
     await this.page.keyboard.press('Escape');
+    await expect(this.page.getByTestId(TID.cp.toggle)).toHaveAttribute('aria-expanded', 'false');
+    await expect(this.panelEntries).toHaveCount(0);
     await this.waitForResults();
   }
 }
