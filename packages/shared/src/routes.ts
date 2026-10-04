@@ -25,7 +25,13 @@ export const API = {
   settings: { me: '/api/settings/me', center: '/api/settings/center', domains: '/api/settings/domains', verifyDomain: (id: number) => `/api/settings/domains/${id}/verify` },
   users: { password: (id: number) => `/api/users/${id}/password`, roles: (id: number) => `/api/users/${id}/roles` },
   groups: { enroll: (id: number) => `/api/groups/${id}/enroll`, generateSessions: (id: number) => `/api/groups/${id}/sessions/generate` },
-  attendance: { day: '/api/attendance/day', sheet: (sessionId: number) => `/api/sessions/${sessionId}/sheet`, save: (sessionId: number) => `/api/sessions/${sessionId}/attendance` },
+  attendance: {
+    day: '/api/attendance/day',
+    sheet: (sessionId: number) => `/api/sessions/${sessionId}/sheet`,
+    save: (sessionId: number) => `/api/sessions/${sessionId}/attendance`,
+    /** GET ?studentId=… or ?code=… (GuestCheckResponse) */
+    guestCheck: (sessionId: number) => `/api/sessions/${sessionId}/guest-check`,
+  },
   billing: {
     previewPlan: '/api/plans/preview',
     assignPlan: (studentId: number) => `/api/students/${studentId}/plans`,

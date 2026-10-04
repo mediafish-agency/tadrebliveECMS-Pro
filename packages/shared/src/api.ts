@@ -186,8 +186,110 @@ export interface AttendanceSheetRow {
 }
 
 export interface AttendanceSheet {
-  session: SessionCard & { topic: string | null; startsAt: string; lateAfterMin: number };
+  session: SessionCard & {
+    topic: string | null;
+    startsAt: string;
+    lateAfterMin: number;
+    /**
+     * Other groups' sessions running at the same time (same date, overlapping times, not cancelled) with the same
+     * teacher or the same room: «الحصة دي شغالة مع مجموعات: …». A teacher-limited user only gets the ones in their scope.
+     */
+    parallel: ParallelSession[];
+  };
   rows: AttendanceSheetRow[];
+}
+
+/**
+ * Another session (or a weekly slot whose session is not generated yet) overlapping the one being marked.
+ * Outside a teacher-limited user's scope it is `hidden`: ids, group name, subject, teacher and room are null
+ * (the UI says «مجموعة تانية»), only the date and times are given.
+ */
+export interface OverlapSession {
+  /** null when hidden, or for a weekly slot without a session yet */
+  sessionId: number | null;
+  /** null when hidden */
+  groupId: number | null;
+  /** null when hidden */
+  groupName: string | null;
+  hidden: boolean;
+  date: string;
+  /** 'HH:mm' */
+  startTime: string;
+  /** 'HH:mm' */
+  endTime: string;
+  subject: string | null;
+  teacher: string | null;
+  room: string | null;
+}
+
+/** A parallel session: same date, overlapping times, the same (effective) teacher and/or room. */
+export interface ParallelSession extends OverlapSession {
+  sameTeacher: boolean;
+  sameRoom: boolean;
+}
+
+/** One of the student's own groups' sessions overlapping this one (`time_conflict`). */
+export interface GuestConflict extends OverlapSession {
+  /** 'session' = a generated session; 'schedule' = a weekly slot on a date whose session is not generated yet */
+  source: 'session' | 'schedule';
+}
+
+/** An overlapping session the same day where the student is already marked present / late (`already_marked_elsewhere`). */
+export interface GuestMarkedElsewhere extends OverlapSession {
+  status: AttendanceStatus;
+}
+
+/** One of the student's own active groups, compared with the session's group. */
+export interface GuestOwnGroup {
+  /** null when hidden */
+  groupId: number | null;
+  /** null when hidden («مجموعة تانية») */
+  name: string | null;
+  hidden: boolean;
+  subject: string | null;
+  grade: string | null;
+  sameSubject: boolean;
+  sameGrade: boolean;
+}
+
+export const GUEST_WARNING_CODES = [
+  'not_enrolled', 'inactive_member', 'time_conflict', 'already_marked_elsewhere', 'other_subject', 'other_grade', 'parallel_session',
+] as const;
+export type GuestWarningCode = (typeof GUEST_WARNING_CODES)[number];
+
+export type GuestMemberState = 'member' | 'inactive_member' | 'not_member';
+
+/**
+ * GET /api/sessions/:id/guest-check?studentId=… | ?code=… — may this student be marked on the session as a guest
+ * (free make-up visit), and what should the user know first. A member gets `memberState: 'member'` and nothing else
+ * (just mark them). Never carries money.
+ */
+export interface GuestCheckResponse {
+  student: {
+    id: number;
+    code: string;
+    /** in the UI language */
+    name: string;
+    nameAr: string;
+    phone: string | null;
+    guardianPhone: string | null;
+    guardianName: string | null;
+    whatsapp: string | null;
+    /** the student's own grade */
+    grade: string | null;
+  };
+  memberState: GuestMemberState;
+  /** state of the student's enrollment in this group when `inactive_member` ('active' = not running on the session date) */
+  enrollmentState: 'active' | 'waitlist' | 'suspended' | 'withdrawn' | 'completed' | null;
+  /** the session's group, for the subject / grade warnings */
+  target: { subject: string | null; grade: string | null };
+  /** the student's own active groups (this one excluded) */
+  groups: GuestOwnGroup[];
+  conflicts: GuestConflict[];
+  markedElsewhere: GuestMarkedElsewhere[];
+  parallelSessions: ParallelSession[];
+  /** in GUEST_WARNING_CODES order; empty for a member */
+  warnings: GuestWarningCode[];
 }
 
 export interface AttendanceMark {
@@ -197,6 +299,11 @@ export interface AttendanceMark {
 }
 export interface SaveAttendanceRequest {
   marks: AttendanceMark[];
+  /**
+   * Students the user confirmed as guests (not members of the session's group) on this sheet. A mark for a non-member
+   * who is not listed here and has no mark on this session yet is refused with 409 `guest_unconfirmed`.
+   */
+  guestsConfirmed?: number[];
 }
 export interface SaveAttendanceResponse {
   saved: number;
