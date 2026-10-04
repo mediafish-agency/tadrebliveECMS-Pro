@@ -123,6 +123,21 @@ describe('apiInterceptor: 401 → refresh → retry', () => {
     expect(h.auth.isLoggedIn()).toBe(true);
   });
 
+  it('a refreshed retry that is rejected again (401, e.g. revoked token) ends the session', async () => {
+    const h = harness();
+    h.auth.accessToken.set('old-token');
+    h.backend.push(fails(401), fails(401));
+    const res = h.run('/api/m/student');
+    await tick();
+    h.settleRefresh(0, 200);
+    const e = (await res.then(() => null, (x: unknown) => x)) as HttpErrorResponse;
+    expect(e.status).toBe(401);
+    expect(h.sent).toHaveLength(2); // retried once, no loop
+    expect(h.http.post).toHaveBeenCalledTimes(1);
+    expect(h.auth.accessToken()).toBeNull();
+    expect(h.router.navigate).toHaveBeenCalledWith(['/login'], { queryParams: { returnUrl: '/students' } });
+  });
+
   it('parallel 401s share one refresh', async () => {
     const h = harness();
     h.backend.push(fails(401), fails(401), ok({ n: 1 }), ok({ n: 2 }));

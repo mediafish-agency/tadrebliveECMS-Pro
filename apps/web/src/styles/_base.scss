@@ -31,6 +31,11 @@
         position: absolute;
         inset: min(0px, (100% - 44px) / 2);
         margin: 0; // Taiga spaces a link's ::after icon with a margin
+        // Taiga's [tuiIcons]::after (TuiLink) is display: var(--t-icon-end) (none without an end icon) and paints
+        // currentColor through a mask: force an invisible, displayed box.
+        display: block;
+        background: none;
+        mask: none;
       }
     }
   }

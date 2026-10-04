@@ -21,7 +21,15 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
           auth.expire();
           return throwError(() => (err instanceof NoSessionError ? e : err));
         }),
-        switchMap((token) => next(withAuth(token))),
+        switchMap((token) =>
+          next(withAuth(token)).pipe(
+            // the freshly refreshed token was rejected too (e.g. revoked) → the session is over
+            catchError((retryErr: HttpErrorResponse) => {
+              if (retryErr.status === 401) auth.expire();
+              return throwError(() => retryErr);
+            }),
+          ),
+        ),
       );
     }),
   );
