@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-04 11:20 — Phase A deployed; starting Phase C (screen migration to Taiga).
+> Read this first when resuming. Last updated: 2026-10-04 11:30 — Phase A deployed; Phase C running (4 migration agents).
 
 ## 1. Original task and final objectives
 - **Original request:** a SaaS for Egyptian education centers.
@@ -29,8 +29,8 @@
 | Phase | Status |
 |---|---|
 | A: fix 38 review findings | **DONE — deployed to production 2026-10-04 (build a40f76e)** |
-| B: design foundation (Taiga + Rubik + brand) | **DONE**, tag `design-foundation` on branch `design` |
-| C: migrate all screens Material → Taiga | **not started** (prompts ready; see §6) |
+| B: design foundation (Taiga + Rubik + brand) | **DONE**, merged into int (+ codemod --mat-sys → --ecms in 66 files) |
+| C: migrate all screens Material → Taiga | **RUNNING** — workflow `ecms-ui-migration` (run wf_06074a6d-227), worktrees ~/ecms-wt/r1..r4 (branches mig-r1..r4), dev ports 4321-4324 |
 | D1: Tauri desktop shell | **DONE** on branch `desk` (8fffd6c): Linux .deb 3.4 MB + AppImage built; Windows/macOS via `.github/workflows/desktop.yml` (manual). Merge needs root workspaces `"!apps/desktop"` |
 | D: integrate, e2e, visual QA, deploy | not started |
 
@@ -80,6 +80,8 @@
    - Deploy, then the production smoke test.
 
 ## 7. Commands to resume
+- If Phase C was interrupted: inspect each ~/ecms-wt/r{1..4} (git status / log int..HEAD), resume with a new agent per worktree continuing from its uncommitted work (ownership: r1 core+auth+settings+platform+styles; r2 engine control-panel/list/form/domain + shared; r3 import/export + students/groups; r4 attendance/payments/dashboard + views.ts). Then merge r2→r1→r3→r4 into int, remove @angular/material, update e2e selectors, screenshot QA, deploy.
+- Local demo center for screenshots: http://uidemo.ecms.localhost:<port> login 01000000009 / UiDemo2026x (seed: `python3 scripts/dev/seed-demo.py uidemo 01000000009 UiDemo2026x`). Screenshot tool: `node scripts/dev/screens.mjs --base … --login … --password … --out … <routes>`.
 ```bash
 export PATH=$HOME/.nvm/versions/node/v22.22.3/bin:$PATH
 cd ~/ecms-wt/int
