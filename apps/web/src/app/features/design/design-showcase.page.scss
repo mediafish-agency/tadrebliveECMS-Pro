@@ -8,7 +8,7 @@
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 20px; align-items: start; }
 /* every section is a TuiCardLarge (compact, floating); body text back to the app's 14px */
 .card { font: var(--ecms-font-body); background: var(--ecms-surface); }
-.card.wide { grid-column: 1 / -1; }
+.wide { grid-column: 1 / -1; }
 .head h3 { font: var(--ecms-font-heading); }
 .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 14px 18px; }

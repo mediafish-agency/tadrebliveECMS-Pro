@@ -110,17 +110,18 @@ const SECTIONS: readonly SectionDef[] = [
     .tab.on .tab-ico { background: var(--ecms-ink); color: var(--ecms-on-ink); }
     .tab-text { min-inline-size: 0; }
     .tab-title { font-weight: 500; line-height: 1.4; }
-    .tab-hint { color: var(--ecms-text-3); line-height: 1.4; min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
+    /* block, not Taiga's flex subtitle: an ellipsis needs a block box (a flex container's text never gets one) */
+    .tab .tab-hint { display: block; color: var(--ecms-text-3); line-height: 1.4; min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
     .body { min-inline-size: 0; display: flex; flex-direction: column; gap: 12px; }
     .loading { inline-size: 100%; color: var(--ecms-ink); }
     .grow { flex: 1; align-self: center; }
     @media (max-width: 959.98px) {
       .layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
       .tabs {
-        flex-direction: row; overflow-x: auto; position: static; padding: 0; gap: 8px; background: none; border: 0;
+        flex-direction: row; overflow-x: auto; position: static; padding: 0; gap: 8px; background: none; border: 0; box-shadow: none;
         scrollbar-width: none; margin-inline: -16px; padding-inline: 16px;
       }
-      .tab { flex: none; padding-block: 6px; padding-inline: 6px 14px; border-radius: var(--ecms-radius-pill); border: 1px solid var(--ecms-border); background: var(--ecms-surface); }
+      .tab { flex: none; min-block-size: 44px; box-sizing: border-box; padding-block: 6px; padding-inline: 6px 14px; border-radius: var(--ecms-radius-pill); border: 1px solid var(--ecms-border); background: var(--ecms-surface); }
       .tab.signal-notch::before { display: none; }
       .tab.on { border-color: var(--ecms-ink); }
       .tab .tab-ico { --t-size: 28px; border-radius: 50%; }
