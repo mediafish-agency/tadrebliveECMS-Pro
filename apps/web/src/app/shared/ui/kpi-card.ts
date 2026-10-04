@@ -1,63 +1,53 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { TuiIcon } from '@taiga-ui/core';
-import { TuiSkeleton } from '@taiga-ui/kit';
+import { TuiAvatar, TuiSkeleton } from '@taiga-ui/kit';
 import { symbolIcon } from './icons';
 
 /**
- * Dashboard KPI tile (docs/DESIGN.md KPI recipe): label, big tabular value, hint and a short accent bar on the
- * inline-start edge. tone="bad" is the red signal variant (overdue / money due). value null = skeleton.
+ * Dashboard KPI tile (docs/DESIGN.md KPI recipe): label, big tabular value, hint, and the metric's icon in a square
+ * TuiAvatar. A raised card (16px, elevation ring); wrapped in a link it lifts on hover (the dashboard does that).
+ * tone="bad" is the red signal variant (overdue / money due): red value and icon tile. value null = skeleton.
  * Projected content goes under the hint (e.g. a sparkline).
  *   <ecms-kpi-card label="المحصّل الشهر ده" [value]="amount | money" icon="banknote" tone="ok" hint="+12% عن الشهر اللي فات" />
  */
 @Component({
   selector: 'ecms-kpi-card',
-  imports: [TuiIcon, TuiSkeleton],
+  imports: [TuiAvatar, TuiSkeleton],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[attr.data-tone]': 'tone()', role: 'group', '[attr.aria-label]': 'label()', '[attr.aria-busy]': 'value() === null' },
   styles: `
     :host {
-      --tone: var(--ecms-text-2); --tone-bg: var(--ecms-surface-2); --bar: var(--ecms-ink);
-      position: relative; display: block; overflow: hidden; min-inline-size: 0;
+      --tone: var(--ecms-text-2); --tone-bg: var(--ecms-surface-2);
+      position: relative; display: block; min-inline-size: 0;
       container-type: inline-size; /* the value scales with the tile (cqi), not the viewport */
-      padding-block: 18px 20px; padding-inline: 20px;
-      background: var(--ecms-surface); border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-l);
-      transition: box-shadow var(--ecms-dur) var(--ecms-ease);
-    }
-    :host:hover { box-shadow: var(--ecms-elevation-2); }
-    /* the showcase accent: a short charcoal bar on the inline-start bottom edge, red for money due / overdue */
-    :host::after {
-      content: ''; position: absolute; inset-inline-start: 20px; inset-block-end: 0; inline-size: 36px; block-size: 3px;
-      border-start-start-radius: 3px; border-start-end-radius: 3px; background: var(--bar);
+      padding: var(--ecms-space-4) var(--ecms-space-5) var(--ecms-space-5);
+      background: var(--ecms-surface); border-radius: var(--ecms-radius-l); box-shadow: var(--ecms-elevation-1);
+      transition: box-shadow var(--ecms-dur) var(--ecms-ease), transform var(--ecms-dur) var(--ecms-ease);
     }
     :host([data-tone='ok']) { --tone: var(--ecms-ok); --tone-bg: var(--ecms-ok-bg); }
     :host([data-tone='warn']) { --tone: var(--ecms-warn); --tone-bg: var(--ecms-warn-bg); }
     :host([data-tone='info']) { --tone: var(--ecms-info); --tone-bg: var(--ecms-info-bg); }
-    :host([data-tone='bad']) { --tone: var(--ecms-signal); --tone-bg: var(--ecms-signal-soft); --bar: var(--ecms-signal); }
-    .tile { display: flex; flex-direction: column; gap: 6px; min-inline-size: 0; }
-    /* top-aligned: a label that wraps to two lines keeps the icon chip level with the other tiles' */
-    .top { display: flex; align-items: flex-start; gap: var(--ecms-space-2); min-inline-size: 0; }
-    .label { padding-block-start: 5px; }
-    .label { flex: 1; min-inline-size: 0; color: var(--ecms-text-2); font-size: 13px; line-height: 1.4; }
-    .icon {
-      flex: none; display: grid; place-items: center; inline-size: 30px; block-size: 30px; border-radius: 9px;
-      background: var(--tone-bg); color: var(--tone);
-    }
-    .icon tui-icon { font-size: 18px; }
-    /* one line, never broken inside the amount or the currency («EGP 2,40|0», «ج.|م.»): the size shrinks from 30px so
-       that --chars characters (≈ 0.56em each in Rubik 500 tabular) fit the tile's width */
+    :host([data-tone='bad']) { --tone: var(--ecms-signal); --tone-bg: var(--ecms-signal-soft); }
+    .tile { flex: 1; display: flex; flex-direction: column; gap: var(--ecms-space-1); min-inline-size: 0; }
+    /* top-aligned: a label that wraps to two lines keeps the icon level with the other tiles' */
+    .top { display: flex; align-items: flex-start; gap: var(--ecms-space-2); min-inline-size: 0; margin-block-end: var(--ecms-space-2); }
+    .label { flex: 1; min-inline-size: 0; padding-block-start: 6px; color: var(--ecms-text-2); font: var(--ecms-font-label); }
+    .icon { background: var(--tone-bg); color: var(--tone); }
+    /* one line, never broken inside the amount or the currency («EGP 2,40|0», «ج.|م.»): the size shrinks from 28px so
+       that --chars characters (≈ 0.56em each in Rubik 600 tabular) fit the tile's width */
     .value {
-      display: block; font-size: clamp(16px, calc(100cqi / (var(--chars, 6) * 0.56)), 30px); font-weight: 500; line-height: 1.2; letter-spacing: -0.02em; color: var(--ecms-text);
-      font-variant-numeric: tabular-nums; white-space: nowrap;
+      display: block; font: var(--ecms-font-kpi); font-size: clamp(16px, calc(100cqi / (var(--chars, 6) * 0.58)), 28px);
+      color: var(--ecms-text); font-variant-numeric: tabular-nums; white-space: nowrap;
     }
+    :host-context(html[lang='en']) .value { letter-spacing: -0.02em; }
     :host([data-tone='bad']) .value { color: var(--ecms-signal); }
-    .value.loading { align-self: flex-start; font-size: 26px; border-radius: var(--ecms-radius-s); }
-    .hint { display: block; color: var(--ecms-text-3); font-size: 12px; line-height: 1.4; }
+    .value.loading { align-self: flex-start; font-size: 24px; border-radius: var(--ecms-radius-s); }
+    .hint { display: block; color: var(--ecms-text-3); font: var(--ecms-font-caption); }
   `,
   template: `
     <div class="tile">
       <div class="top">
         <span class="label">{{ label() }}</span>
-        @if (icon()) { <span class="icon" aria-hidden="true"><tui-icon [icon]="glyph()" /></span> }
+        @if (icon()) { <span class="icon" [tuiAvatar]="glyph()" size="s" [round]="false" aria-hidden="true"></span> }
       </div>
       @if (value() === null) {
         <span class="value loading" [tuiSkeleton]="true">000,000</span>
