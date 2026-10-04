@@ -83,7 +83,7 @@ All of these follow dark mode automatically, because they re-resolve on `[tuiThe
 - **Dates and times:** always through `appDate` (`dd/mm/yyyy` in both languages, the same order as `tuiInputDate`; the pipe strips the RLM marks Intl ar-EG inserts). Times on display surfaces are 12h (`appDate: 'time'`: «4:00 م» / «4:00 pm»); only the `tuiInputTime` fields stay 24h for typing.
 - **Logins:** `{{ user.login | login }}` inside `<bdi dir="ltr">` (a mobile number shows as «010 0000 0009», an email as typed).
 - **Language switch:** «English» / «العربية» with `@font.translate` everywhere (top bar icon-only on phones).
-- **Touch targets (≤ 599px):** at least 44px. Compact icon buttons (`size="xs|s"`) get an invisible hitbox globally; compact text buttons grow to 40px; clustered controls (top bar, pager, filter toggle) use 40px buttons. Custom small links need their own `::after` hitbox (see `.wa` in `list-cell.ts`).
+- **Touch targets (≤ 599px):** at least 44px. Compact icon buttons (`size="xs|s"`) get an invisible hitbox globally; compact text buttons grow to 40px; clustered controls (top bar, pager, filter toggle) use 40px buttons. Inline text links (breadcrumbs `.crumbs a`, `a.more` «كل الحصص», `a.receipt`, `a.host`, `a.url`, `.link-row a`, `[tuiLink]`) get a centred invisible 44px `::after` hitbox globally (`styles/_base.scss`); add a new text link's class there. Other custom small links need their own `::after` hitbox (see `.wa` in `list-cell.ts`).
 
 ## 4. Component recipes (Taiga UI 5.26)
 **Import rules:**
@@ -111,7 +111,7 @@ All of these follow dark mode automatically, because they re-resolve on `[tuiThe
 | Tabs | `<tui-tabs role="tablist" [(activeItemIndex)]="tab"><button tuiTab type="button" role="tab" [attr.aria-selected]="…" aria-controls="…">…</button></tui-tabs>` + `@switch` inside `role="tabpanel"` (Taiga adds no tab ARIA itself) |
 | Stepper | `<tui-stepper [(activeItemIndex)]="step"><button tuiStep [stepState]="'pass'">…</button></tui-stepper>` |
 | Dropdown menu | `<button tuiButton appearance="secondary" tuiChevron [tuiDropdown]="menu" [(tuiDropdownOpen)]="open">…</button><ng-template #menu><tui-data-list><button tuiOption iconStart="@font.download" (click)="…">…</button></tui-data-list></ng-template>` |
-| Status badge | `<span tuiBadge tuiStatus appearance="positive\|negative\|warning\|info\|neutral">مستمر</span>`. Shared: `<ecms-status-badge [value] [options]>`. Registry option colours are for **states** only; an option without a colour (payment method, title, gender) renders as a plain neutral chip without the status dot |
+| Status badge | `<span tuiBadge tuiStatus appearance="positive\|negative\|warning\|info\|neutral">مستمر</span>`. Shared: `<ecms-status-badge [value] [options]>`. Registry option colours are for **states** only; an option without a colour (payment method, plan type, grade stage, session kind, center plan, title, gender) renders as a plain neutral chip without the status dot (`packages/shared/test/registry-colors.spec.ts` keeps colours on `status`/`state`/`payStatus` fields only) |
 | Chip | `<span tuiChip size="s">رياضيات</span>` |
 | Avatar | `<span tuiAvatar size="s">{{ initials }}</span>` |
 | Skeleton | `[tuiSkeleton]="loading()"` |

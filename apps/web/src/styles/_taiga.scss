@@ -86,6 +86,14 @@
     min-block-size: var(--t-height);
   }
 
+  // The same descenders in the label of a multi field (TuiInputChip, e.g. «وسوم»): Taiga zeroes its padding, so the
+  // ellipsis box (overflow: hidden) ends exactly at the 1.25 line and cuts ~2px off ي ج و. Room below the text inside
+  // the box, taken back from the margin under it: the label's outer size, its text position and the truncation stay.
+  tui-textfield[multi][multi][multi]._with-label > .t-items > label[tuiLabel][tuiLabel] {
+    padding-block-end: 0.25em;
+    margin-block-end: calc(var(--t-height) / 2 - var(--t-vertical) - 0.875em);
+  }
+
   // Touch targets on phones (≥ 44px): compact icon buttons keep their look and get Taiga's own hitbox recipe, an
   // invisible ::after (icon-only buttons never draw an end icon). Compact text buttons grow to the m height (40px).
   @media (max-width: 599.98px) {

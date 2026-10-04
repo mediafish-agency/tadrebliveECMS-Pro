@@ -15,6 +15,26 @@
   html[lang='en'] body { line-height: 1.5; }
 
   a { color: var(--ecms-link); }
+
+  // Touch targets on phones (≥ 44px) for inline text links: breadcrumbs, «كل الحصص» / «كل الطلاب» (.more), receipt
+  // numbers in tables, domain links and Taiga text links. Same recipe as the compact icon buttons in _taiga.scss: an
+  // invisible ::after hitbox centred on the link (at least 44 × 44px), so the text, its line box and the layout stay
+  // exactly as they are. Taiga links that draw an end icon or a chevron in their ::after keep it.
+  @media (max-width: 599.98px) {
+    :is(.crumbs a, a.more, a.receipt, a.host, a.url, .link-row a, [tuiLink]:not([data-icon-end], [tuiChevron])) {
+      position: relative;
+
+      // each side moves out by half of what the link lacks (top/bottom resolve against its height, the sides against
+      // its width), so the box stays centred in RTL and LTR alike
+      &::after {
+        content: '';
+        position: absolute;
+        inset: min(0px, (100% - 44px) / 2);
+        margin: 0; // Taiga spaces a link's ::after icon with a margin
+      }
+    }
+  }
+
   h1, h2, h3, h4 { margin: 0; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; }
   p { margin: 0; }
 

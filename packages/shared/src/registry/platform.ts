@@ -20,7 +20,7 @@ export const tenantModel: ModelDef = {
     nameEn: { type: 'char', label: { ar: 'الاسم بالإنجليزي', en: 'Name (EN)' }, search: true, list: 'optional', exp: true },
     primaryDomain: { type: 'char', label: { ar: 'الدومين', en: 'Domain' }, sql: '(select d.domain from tenant_domains d where d.tenant_id = t.id and d.is_primary limit 1)', list: true, exp: true },
     status: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, options: TENANT_STATUS, readonly: true, filter: true, groupBy: true, list: true, exp: true },
-    plan: { type: 'selection', label: { ar: 'الباقة', en: 'Plan' }, filter: true, groupBy: true, list: true, exp: true, options: [opt('trial', 'تجريبي', 'Trial', 'muted'), opt('basic', 'أساسي', 'Basic', 'info'), opt('pro', 'احترافي', 'Pro', 'ok')] },
+    plan: { type: 'selection', label: { ar: 'الباقة', en: 'Plan' }, filter: true, groupBy: true, list: true, exp: true, options: [opt('trial', 'تجريبي', 'Trial'), opt('basic', 'أساسي', 'Basic'), opt('pro', 'احترافي', 'Pro')] }, // a tier, not a state: no colour
     ownerName: { type: 'char', label: { ar: 'اسم المدير', en: 'Owner' }, search: true, list: 'optional', exp: true },
     ownerPhone: { type: 'phone', label: { ar: 'موبايل المدير', en: 'Owner mobile' }, validator: 'egMobile', search: true, list: 'optional', exp: true },
     dbName: { type: 'char', label: { ar: 'قاعدة البيانات', en: 'Database' }, readonly: true, list: 'optional' },

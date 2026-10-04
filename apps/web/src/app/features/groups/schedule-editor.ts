@@ -9,6 +9,7 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import { TID, WEEKDAYS_EG_ORDER, WEEKDAY_LABELS, type ScheduleSlot } from '@ecms/shared';
 import { AppDatePipe, I18N_PIPES } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { nextRowId, normalizeSchedule, reconcileRows, type ScheduleRow } from '../../shared/forms/schedule-slots';
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DEFAULT_SLOT: ScheduleSlot = { day: 6, start: '16:00', end: '18:00' };
@@ -16,13 +17,8 @@ const DEFAULT_SLOT: ScheduleSlot = { day: 6, start: '16:00', end: '18:00' };
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const egOrder = (d: number) => WEEKDAYS_EG_ORDER.indexOf(d as (typeof WEEKDAYS_EG_ORDER)[number]);
 
-/** Sanitize whatever the API/JSON holds into ScheduleSlot[] (sorted Saturday-first, then by start time). */
-export function normalizeSchedule(v: unknown): ScheduleSlot[] {
-  if (!Array.isArray(v)) return [];
-  return v
-    .filter((s): s is ScheduleSlot => !!s && typeof s === 'object' && Number.isInteger((s as ScheduleSlot).day))
-    .map((s) => ({ ...s, start: String(s.start ?? '').slice(0, 5), end: String(s.end ?? '').slice(0, 5) }));
-}
+/** re-exported: group-body seeds its schedule control with it */
+export { normalizeSchedule };
 
 /** Problems of a schedule: bad times, end ≤ start, overlapping slots on the same day. */
 export function scheduleErrors(slots: ScheduleSlot[]): ValidationErrors | null {
@@ -45,10 +41,7 @@ export function scheduleErrors(slots: ScheduleSlot[]): ValidationErrors | null {
 
 type SlotForm = FormGroup<{ day: FormControl<number>; start: FormControl<string | null>; end: FormControl<string | null> }>;
 /** one editable row: a stable id (for @for), its form (UI state) + the original slot (keeps extra keys such as roomId) */
-interface SlotRow { id: number; form: SlotForm; base: ScheduleSlot }
-let nextRowId = 0;
-
-const sameSlot = (a: ScheduleSlot, b: ScheduleSlot) => a.day === b.day && a.start === b.start && a.end === b.end;
+interface SlotRow extends ScheduleRow { form: SlotForm }
 
 /**
  * Weekly schedule editor for groups.schedule (json `[{day, start, end}]`). A ControlValueAccessor + Validator:
@@ -222,7 +215,7 @@ export class ScheduleEditor implements ControlValueAccessor, Validator {
     if (this.disabled()) form.disable({ emitEvent: false });
     // the group lives exactly as long as its row, so the subscription needs no teardown
     form.valueChanges.subscribe(() => this.commit());
-    return { id: nextRowId++, form, base };
+    return { id: nextRowId(), form, base };
   }
 
   private snapshot(): ScheduleSlot[] {
@@ -243,13 +236,8 @@ export class ScheduleEditor implements ControlValueAccessor, Validator {
   /* ControlValueAccessor */
   writeValue(v: unknown): void {
     const list = normalizeSchedule(v);
-    const current = this.snapshot();
     // the form writes the saved record back after every save: keep the rows (DOM, focus) when the slots did not change
-    if (list.length === current.length && list.every((s, i) => sameSlot(s, current[i]!))) {
-      this.rows.update((rows) => rows.map((row, i) => ({ ...row, base: list[i]! })));
-    } else {
-      this.rows.set(list.map((s) => this.makeRow(s)));
-    }
+    this.rows.set(reconcileRows(this.rows(), this.snapshot(), list, (s) => this.makeRow(s)));
     this.slots.set(list);
   }
   registerOnChange(fn: (v: ScheduleSlot[]) => void): void {
