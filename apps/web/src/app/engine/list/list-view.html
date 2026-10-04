@@ -10,8 +10,8 @@
 
     @if (store.error() && !store.loading()) {
       <div class="panel">
-        <ecms-empty-state icon="cloud_off" [title]="t('engine.list.error')" [message]="t('errors.generic')">
-          <button tuiButton type="button" appearance="secondary" iconStart="@font.refresh" (click)="retry()">{{ t('engine.list.retry') }}</button>
+        <ecms-empty-state icon="cloud-off" [title]="t('engine.list.error')" [message]="t('errors.generic')">
+          <button tuiButton type="button" appearance="secondary" iconStart="@tui.refresh-cw" (click)="retry()">{{ t('engine.list.retry') }}</button>
         </ecms-empty-state>
       </div>
     } @else if (isEmpty()) {
@@ -19,15 +19,15 @@
         @if (pristine()) {
           <ecms-empty-state [icon]="meta.icon || 'inbox'" [title]="emptyTitle()" [message]="t('engine.list.emptyMessage')">
             @if (store.createAction() && store.can('create')) {
-              <button tuiButton type="button" appearance="secondary" iconStart="@font.add" (click)="openNew()">{{ addLabel() }}</button>
+              <button tuiButton type="button" appearance="secondary" iconStart="@tui.plus" (click)="openNew()">{{ addLabel() }}</button>
             }
             @if (!store.embedded() && store.can('import')) {
-              <button tuiButton type="button" appearance="secondary" iconStart="@font.upload_file" (click)="openImport()">{{ t('engine.list.importExcel') }}</button>
+              <button tuiButton type="button" appearance="secondary" iconStart="@tui.file-up" (click)="openImport()">{{ t('engine.list.importExcel') }}</button>
             }
           </ecms-empty-state>
         } @else {
-          <ecms-empty-state icon="search_off" [title]="t('engine.list.noMatch')" [message]="t('engine.list.noMatchHint')">
-            <button tuiButton type="button" appearance="secondary" iconStart="@font.filter_alt_off" (click)="store.clearFacets()">{{ t('engine.list.clearSearch') }}</button>
+          <ecms-empty-state icon="search-x" [title]="t('engine.list.noMatch')" [message]="t('engine.list.noMatchHint')">
+            <button tuiButton type="button" appearance="secondary" iconStart="@tui.funnel-x" (click)="store.clearFacets()">{{ t('engine.list.clearSearch') }}</button>
           </ecms-empty-state>
         }
       </div>

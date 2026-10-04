@@ -20,36 +20,36 @@ import { ImportStore } from './import-store';
       </ecms-file-drop-zone>
 
       @if (store.fileError(); as err) {
-        <div tuiNotification appearance="negative" size="m" icon="@font.error" role="alert">{{ err }}</div>
+        <div tuiNotification appearance="negative" size="m" icon="@tui.circle-alert" role="alert">{{ err }}</div>
       }
 
       @if (store.staged(); as f) {
         <div class="file">
-          <span class="file-icon" aria-hidden="true"><tui-icon icon="@font.description" /></span>
+          <span class="file-icon" aria-hidden="true"><tui-icon icon="@tui.file-text" /></span>
           <div class="file-info">
             <strong>{{ f.name }}</strong>
             <span class="meta num"><bdi>{{ (f.size / 1024 | num: 0) }} KB</bdi></span>
           </div>
-          <button tuiButton appearance="accent" type="button" iconStart="@font.cloud_upload" [loading]="store.busy() === 'upload'"
+          <button tuiButton appearance="accent" type="button" iconStart="@tui.cloud-upload" [loading]="store.busy() === 'upload'"
                   [disabled]="!!store.busy() && store.busy() !== 'upload'" (click)="store.uploadStaged()" [attr.data-testid]="TID.import.upload">
             {{ t('import.upload.upload') }}
           </button>
         </div>
       } @else if (store.upload(); as up) {
         <div class="file done">
-          <span class="file-icon" aria-hidden="true"><tui-icon icon="@font.task" /></span>
+          <span class="file-icon" aria-hidden="true"><tui-icon icon="@tui.file-check" /></span>
           <div class="file-info">
             <strong>{{ up.fileName }}</strong>
             <span class="meta">{{ t('import.upload.rows', { n: (up.rowCount | num), cols: (up.columns.length | num) }) }}</span>
           </div>
-          <button tuiButton appearance="accent" type="button" iconEnd="@font.arrow_forward" class="next" (click)="store.step.set(1)">
+          <button tuiButton appearance="accent" type="button" iconEnd="@tui.arrow-right" class="next" (click)="store.step.set(1)">
             {{ t('import.next') }}
           </button>
         </div>
       }
 
       <div class="template">
-        <button tuiButton appearance="secondary" size="s" type="button" iconStart="@font.download"
+        <button tuiButton appearance="secondary" size="s" type="button" iconStart="@tui.download"
                 [loading]="store.busy() === 'download'" (click)="store.downloadTemplate()">
           {{ t('import.upload.template') }}
         </button>

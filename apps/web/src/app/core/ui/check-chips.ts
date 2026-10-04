@@ -24,7 +24,7 @@ export interface CheckChipOption<T> {
         <input type="checkbox" class="native" [checked]="has(o.value)" [disabled]="disabled()"
                (change)="toggle(o.value, $any($event.target).checked)" (blur)="onTouched()"
                [attr.data-testid]="testId(o.value)" />
-        <tui-icon [icon]="has(o.value) ? '@font.check' : '@font.add'" class="mark" />
+        <tui-icon [icon]="has(o.value) ? '@tui.check' : '@tui.plus'" class="mark" />
         {{ o.label }}
       </label>
     }

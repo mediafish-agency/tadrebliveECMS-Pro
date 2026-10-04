@@ -16,11 +16,11 @@ import { STUDENT_TABS, StudentFormState, type StudentTab } from './student-form.
 const GUARDIAN_FIELDS = new Set(['guardianName', 'guardianPhone', 'guardianRelation']);
 
 const TAB_ICONS: Record<StudentTab, string> = {
-  basic: '@font.badge',
-  guardian: '@font.family_restroom',
-  groups: '@font.groups',
-  attendance: '@font.fact_check',
-  billing: '@font.payments',
+  basic: '@tui.id-card',
+  guardian: '@tui.contact-round',
+  groups: '@tui.users',
+  attendance: '@tui.clipboard-check',
+  billing: '@tui.banknote',
 };
 
 /** Student form body: البيانات الأساسية · ولي الأمر · المجموعات · الحضور · خطة الدفع والمدفوعات (relation tabs only once saved). */

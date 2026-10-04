@@ -53,7 +53,7 @@ export function provideEcmsTaiga(): Array<Provider | EnvironmentProviders> {
       dayType: (d: TuiDay) => (d.dayOfWeek(false) === 5 ? 'weekend' : 'weekday'), // Friday off
     }),
     tuiNumberFormatProvider({ thousandSeparator: ',', decimalSeparator: '.' }),
-    tuiInputDateOptionsProvider({ icon: '@font.calendar_month', valueTransformer: new IsoDateTransformer() }),
+    tuiInputDateOptionsProvider({ icon: '@tui.calendar-days', valueTransformer: new IsoDateTransformer() }),
     tuiTextfieldOptionsProvider({ cleaner: signal(false), size: signal<'s' | 'm' | 'l'>('m') }),
     tuiButtonOptionsProvider({ size: 'm' }),
     // Messages are Transloco signals: they update when translations load and when the language changes.

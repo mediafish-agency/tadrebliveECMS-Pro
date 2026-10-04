@@ -13,7 +13,7 @@
           @if (c.sortable) {
             <button type="button" class="sort" (click)="sort(c, $event)" [attr.title]="t('engine.list.sortHint')">
               <span class="th-label">{{ c.def.label | l }}</span>
-              <tui-icon class="arrow" [class.hidden]="!c.sort" [icon]="c.sort === 'desc' ? '@font.arrow_downward' : '@font.arrow_upward'" aria-hidden="true" />
+              <tui-icon class="arrow" [class.hidden]="!c.sort" [icon]="c.sort === 'desc' ? '@tui.arrow-down' : '@tui.arrow-up'" aria-hidden="true" />
               @if (c.sortIndex) { <sup class="idx">{{ c.sortIndex }}</sup> }
             </button>
           } @else {
@@ -48,11 +48,11 @@
                       @if (r.loading) {
                         <tui-loader size="xs" class="gicon" />
                       } @else {
-                        <tui-icon class="gicon chev" [class.down]="r.expanded" icon="@font.chevron_right" aria-hidden="true" />
+                        <tui-icon class="gicon chev" [class.down]="r.expanded" icon="@tui.chevron-right" aria-hidden="true" />
                       }
                       <span class="gname">{{ groupLabel(r.row) || t('engine.list.none') }}</span>
                       <span class="count">{{ r.row.count | num }}</span>
-                      @if (r.error) { <tui-icon class="err" icon="@font.error" role="img" [attr.aria-label]="t('engine.list.error')" /> }
+                      @if (r.error) { <tui-icon class="err" icon="@tui.circle-alert" role="img" [attr.aria-label]="t('engine.list.error')" /> }
                     </span>
                   } @else if (c.def.agg === 'sum' && sum(r.row, c.key) !== null) {
                     <span class="agg">{{ c.def.type === 'money' ? (sum(r.row, c.key) | money) : (sum(r.row, c.key) | num) }}</span>
@@ -80,7 +80,7 @@
           @case ('more') {
             <tr class="more">
               <td [attr.colspan]="cols().length + (selectable() ? 1 : 0)">
-                <button tuiButton type="button" appearance="flat" size="xs" class="more-btn" iconStart="@font.expand_more"
+                <button tuiButton type="button" appearance="flat" size="xs" class="more-btn" iconStart="@tui.chevron-down"
                   [style.margin-inline-start.px]="r.depth * 22" [loading]="r.loading" (click)="more(r)">
                   {{ t('engine.list.loadMore', { loaded: r.loaded, total: r.total }) }}
                 </button>

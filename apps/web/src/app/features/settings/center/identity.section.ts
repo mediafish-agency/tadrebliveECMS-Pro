@@ -23,7 +23,7 @@ type IdentityForm = ReturnType<typeof buildForm>;
   selector: 'ecms-identity-section',
   imports: [ReactiveFormsModule, TranslocoPipe, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield, SettingsSection],
   template: `
-    <ecms-settings-section icon="badge" [title]="'settings.center.sections.identity' | transloco" [hint]="'settings.center.hints.identity' | transloco"
+    <ecms-settings-section icon="id-card" [title]="'settings.center.sections.identity' | transloco" [hint]="'settings.center.hints.identity' | transloco"
                            [dirty]="state.dirty()" [saving]="store.saving()" (save)="save()" (discard)="discard()">
       <form class="form-grid" [formGroup]="form" (ngSubmit)="save()">
         <div class="field">
@@ -40,7 +40,7 @@ type IdentityForm = ReturnType<typeof buildForm>;
           </tui-textfield>
         </div>
         <div class="field span-2">
-          <tui-textfield iconStart="@font.image">
+          <tui-textfield iconStart="@tui.image">
             <label tuiLabel>{{ 'settings.center.logoUrl' | transloco }}</label>
             <input tuiInput formControlName="logoUrl" dir="ltr" class="ltr" type="url" placeholder="https://…" />
           </tui-textfield>
@@ -62,7 +62,7 @@ type IdentityForm = ReturnType<typeof buildForm>;
                 @if (nameEnValue()) { <div class="name-en"><bdi dir="ltr">{{ nameEnValue() }}</bdi></div> }
               </div>
             </div>
-            <p class="preview-hint"><tui-icon icon="@font.info" />{{ 'settings.center.previewHint' | transloco }}</p>
+            <p class="preview-hint"><tui-icon icon="@tui.info" />{{ 'settings.center.previewHint' | transloco }}</p>
           </div>
         </div>
       </form>

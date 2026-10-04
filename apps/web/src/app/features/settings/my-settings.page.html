@@ -7,7 +7,7 @@
       <span class="who-name">{{ auth.user()?.name }}</span>
       <span class="who-login"><bdi dir="ltr">{{ auth.user()?.login | login }}</bdi></span>
     </div>
-    <button tuiButton type="button" appearance="secondary" size="m" iconStart="@font.key" (click)="changePassword()" data-testid="change-password">
+    <button tuiButton type="button" appearance="secondary" size="m" iconStart="@tui.key-round" (click)="changePassword()" data-testid="change-password">
       {{ 'settings.me.changePassword' | transloco }}
     </button>
   </section>
@@ -15,7 +15,7 @@
   <form [formGroup]="form" (ngSubmit)="save()" class="stack">
     <section class="card">
       <header class="section-header">
-        <span class="section-icon"><tui-icon icon="@font.translate" /></span>
+        <span class="section-icon"><tui-icon icon="@tui.languages" /></span>
         <h2>{{ 'settings.me.language' | transloco }}</h2>
       </header>
       <div class="opt-row">
@@ -39,15 +39,15 @@
 
     <section class="card">
       <header class="section-header">
-        <span class="section-icon"><tui-icon icon="@font.palette" /></span>
+        <span class="section-icon"><tui-icon icon="@tui.palette" /></span>
         <h2>{{ 'settings.me.appearance' | transloco }}</h2>
       </header>
       <div class="opt-row">
         <span class="opt-label" id="lbl-theme">{{ 'settings.me.theme' | transloco }}</span>
         <tui-segmented size="s" aria-labelledby="lbl-theme">
-          <label><input type="radio" formControlName="theme" value="light" data-testid="settings-theme-light" /><tui-icon icon="@font.light_mode" />{{ 'settings.me.light' | transloco }}</label>
-          <label><input type="radio" formControlName="theme" value="dark" data-testid="settings-theme-dark" /><tui-icon icon="@font.dark_mode" />{{ 'settings.me.dark' | transloco }}</label>
-          <label><input type="radio" formControlName="theme" value="system" data-testid="settings-theme-system" /><tui-icon icon="@font.contrast" />{{ 'settings.me.system' | transloco }}</label>
+          <label><input type="radio" formControlName="theme" value="light" data-testid="settings-theme-light" /><tui-icon icon="@tui.sun" />{{ 'settings.me.light' | transloco }}</label>
+          <label><input type="radio" formControlName="theme" value="dark" data-testid="settings-theme-dark" /><tui-icon icon="@tui.moon" />{{ 'settings.me.dark' | transloco }}</label>
+          <label><input type="radio" formControlName="theme" value="system" data-testid="settings-theme-system" /><tui-icon icon="@tui.contrast" />{{ 'settings.me.system' | transloco }}</label>
         </tui-segmented>
       </div>
       <div class="opt-row">
@@ -65,7 +65,7 @@
 
     <section class="card">
       <header class="section-header">
-        <span class="section-icon"><tui-icon icon="@font.view_list" /></span>
+        <span class="section-icon"><tui-icon icon="@tui.list" /></span>
         <h2>{{ 'settings.me.lists' | transloco }}</h2>
       </header>
       <div class="form-grid">
@@ -90,11 +90,11 @@
       @if (state.dirty()) {
         <span class="unsaved"><span class="dot" aria-hidden="true"></span>{{ 'common.unsaved' | transloco }}</span>
       } @else {
-        <span class="saved-note"><tui-icon icon="@font.cloud_done" />{{ 'settings.me.upToDate' | transloco }}</span>
+        <span class="saved-note"><tui-icon icon="@tui.cloud-check" />{{ 'settings.me.upToDate' | transloco }}</span>
       }
       <span class="spacer"></span>
       <button tuiButton type="button" appearance="flat" (click)="discard()" [disabled]="!state.dirty() || saving()">{{ 'common.discard' | transloco }}</button>
-      <button tuiButton type="submit" appearance="accent" iconStart="@font.check" [disabled]="!state.dirty()" [loading]="saving()"
+      <button tuiButton type="submit" appearance="accent" iconStart="@tui.check" [disabled]="!state.dirty()" [loading]="saving()"
               [attr.data-testid]="TID.settings.save">{{ 'common.save' | transloco }}</button>
     </div>
   </form>

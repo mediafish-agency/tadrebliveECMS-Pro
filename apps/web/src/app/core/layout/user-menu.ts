@@ -19,7 +19,7 @@ import { DESKTOP_DOWNLOADS_ENABLED } from './menu';
             [attr.data-testid]="TID.shell.userMenu" [attr.aria-label]="'shell.userMenu' | transloco" [class.open]="open()">
       <span tuiAvatar size="s" class="avatar" aria-hidden="true">{{ initials() }}</span>
       <span class="name">{{ user()?.name }}</span>
-      <tui-icon icon="@font.expand_more" class="chev" />
+      <tui-icon icon="@tui.chevron-down" class="chev" />
     </button>
     <ng-template #menu>
       <div class="who">
@@ -30,21 +30,21 @@ import { DESKTOP_DOWNLOADS_ENABLED } from './menu';
         </div>
       </div>
       <tui-data-list [attr.aria-label]="'shell.userMenu' | transloco">
-        <a tuiOption iconStart="@font.manage_accounts" routerLink="/settings/me" data-testid="menu-my-settings" (click)="close()">
+        <a tuiOption iconStart="@tui.user-cog" routerLink="/settings/me" data-testid="menu-my-settings" (click)="close()">
           {{ 'nav.mySettings' | transloco }}
         </a>
         @if (showCenterSettings()) {
-          <a tuiOption iconStart="@font.settings" routerLink="/settings/center" data-testid="menu-center-settings" (click)="close()">
+          <a tuiOption iconStart="@tui.settings" routerLink="/settings/center" data-testid="menu-center-settings" (click)="close()">
             {{ 'nav.centerSettings' | transloco }}
           </a>
         }
         @if (showDesktopLink) {
-          <a tuiOption iconStart="@font.install_desktop" routerLink="/download" data-testid="menu-download" (click)="close()">
+          <a tuiOption iconStart="@tui.monitor-down" routerLink="/download" data-testid="menu-download" (click)="close()">
             {{ 'nav.desktopApp' | transloco }}
           </a>
         }
         <hr class="sep" />
-        <button tuiOption type="button" iconStart="@font.logout" class="logout" (click)="logout()" [attr.data-testid]="TID.shell.logout">
+        <button tuiOption type="button" iconStart="@tui.log-out" class="logout" (click)="logout()" [attr.data-testid]="TID.shell.logout">
           {{ 'shell.logout' | transloco }}
         </button>
       </tui-data-list>

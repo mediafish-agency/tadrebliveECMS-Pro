@@ -38,7 +38,7 @@ import {
 
 type PageState = 'loading' | 'ready' | 'soon' | 'error';
 
-const OS_ICON: Readonly<Record<DesktopOs, string>> = { windows: 'desktop_windows', macos: 'laptop_mac', linux: 'terminal' };
+const OS_ICON: Readonly<Record<DesktopOs, string>> = { windows: 'monitor', macos: 'laptop', linux: 'terminal' };
 
 /**
  * Public «تطبيق الكمبيوتر» page (/download, no sign-in, every host): hero with the app window, the installer for the

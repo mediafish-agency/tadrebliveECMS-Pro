@@ -81,7 +81,7 @@ export const EG_PHONE_MASK: MaskitoOptions = {
     .hint { display: block; margin-block-start: 4px; color: var(--ecms-text-3); font-size: 12px; }
   `,
   template: `
-    <tui-textfield [iconStart]="allowLandline() ? '@font.call' : '@font.smartphone'" [invalid]="bridge.invalid()">
+    <tui-textfield [iconStart]="allowLandline() ? '@tui.phone' : '@tui.smartphone'" [invalid]="bridge.invalid()">
       @if (label()) { <label tuiLabel>{{ label() }}@if (required()) {<span class="req" aria-hidden="true">*</span>}</label> }
       <input tuiInput inputmode="tel" dir="ltr" autocomplete="tel" [maskito]="mask()"
         [value]="display()" [disabled]="bridge.disabled()" [required]="required()" [placeholder]="placeholder()"

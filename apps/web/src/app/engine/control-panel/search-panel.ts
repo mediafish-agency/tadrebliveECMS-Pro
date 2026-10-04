@@ -135,7 +135,7 @@ export class SearchPanel {
     const ok = await this.confirm.ask({
       title: this.i18n.t('engine.cp.favDeleteConfirm', { name: f.name }),
       danger: true,
-      icon: 'bookmark_remove',
+      icon: 'bookmark-minus',
       confirmText: this.i18n.t('common.delete'),
     });
     if (!ok) return;

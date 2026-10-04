@@ -9,7 +9,7 @@ export const STUDENT_STATUS = [
 ];
 
 export const studentModel: ModelDef = {
-  name: 'student', table: 'students', scope: 'tenant', icon: 'school',
+  name: 'student', table: 'students', scope: 'tenant', icon: 'graduation-cap',
   label: { one: { ar: 'طالب', en: 'Student' }, many: { ar: 'الطلاب', en: 'Students' } },
   rec: 'nameAr', order: 'id desc', archivable: true, searchText: true, importable: true, exportable: true,
   upsertKeys: [['code'], ['nationalId'], ['phone'], ['nameAr', 'guardianPhone']],

@@ -27,7 +27,7 @@
     --tui-font-icon: 'Material Symbols Rounded';
   }
 
-  // Taiga font icons: <tui-icon icon="@font.edit"/>, iconStart="@font.add" (core resolver puts the name in ::before content).
+  // Taiga font icons: <tui-icon icon="@tui.pencil"/>, iconStart="@tui.plus" (core resolver puts the name in ::before content).
   [tuiIcons][data-icon-start='font']::before,
   [tuiIcons][data-icon-end='font']::after {
     font-feature-settings: 'liga', 'rlig';

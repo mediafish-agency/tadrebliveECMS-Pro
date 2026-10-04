@@ -1,6 +1,6 @@
 <div class="content" *transloco="let t">
   @if (data.groupName) {
-    <p class="group"><tui-icon icon="@font.groups" aria-hidden="true" /><strong>{{ data.groupName }}</strong>
+    <p class="group"><tui-icon icon="@tui.users" aria-hidden="true" /><strong>{{ data.groupName }}</strong>
       @if (data.seatsLeft != null) { <span class="free num">· {{ t('groups.enroll.free', { n: data.seatsLeft }) }}</span> }
     </p>
   }
@@ -16,16 +16,16 @@
         @for (s of students(); track s.id) {
           <span tuiChip size="s" appearance="neutral" class="chip">
             {{ display(s) }}
-            <button tuiIconButton type="button" size="xs" appearance="icon" iconStart="@font.close" (click)="remove(s.id)">{{ display(s) }}</button>
+            <button tuiIconButton type="button" size="xs" appearance="icon" iconStart="@tui.x" (click)="remove(s.id)">{{ display(s) }}</button>
           </span>
         }
       </div>
     } @else {
-      <div class="none"><tui-icon icon="@font.person_search" aria-hidden="true" />{{ t('groups.enroll.studentsHint') }}</div>
+      <div class="none"><tui-icon icon="@tui.user-search" aria-hidden="true" />{{ t('groups.enroll.studentsHint') }}</div>
     }
   </div>
   @if (overCapacity()) {
-    <div tuiNotification appearance="warning" size="s" icon="@font.warning">{{ t('groups.enroll.overCapacity', { free: data.seatsLeft }) }}</div>
+    <div tuiNotification appearance="warning" size="s" icon="@tui.triangle-alert">{{ t('groups.enroll.overCapacity', { free: data.seatsLeft }) }}</div>
   }
 
   <form [formGroup]="form" class="grid">
@@ -67,15 +67,15 @@
 
   @if (result(); as r) {
     <section class="result" aria-live="polite">
-      <p class="ok-line"><tui-icon icon="@font.check_circle" aria-hidden="true" />{{ t('groups.enroll.resultOk', { enrolled: r.enrolled.length, waitlisted: r.waitlisted.length }) }}</p>
+      <p class="ok-line"><tui-icon icon="@tui.circle-check" aria-hidden="true" />{{ t('groups.enroll.resultOk', { enrolled: r.enrolled.length, waitlisted: r.waitlisted.length }) }}</p>
       @if (errorLines().length) {
-        <div tuiNotification appearance="negative" size="m" icon="@font.error">
+        <div tuiNotification appearance="negative" size="m" icon="@tui.circle-alert">
           <strong>{{ t('groups.enroll.errors') }}</strong>
           <ul class="lines">@for (l of errorLines(); track $index) { <li><strong>{{ l.name }}</strong>: {{ l.message | l }}</li> }</ul>
         </div>
       }
       @if (warningLines().length) {
-        <div tuiNotification appearance="warning" size="m" icon="@font.warning">
+        <div tuiNotification appearance="warning" size="m" icon="@tui.triangle-alert">
           <strong>{{ t('groups.enroll.warnings') }}</strong>
           <ul class="lines">@for (l of warningLines(); track $index) { <li><strong>{{ l.name }}</strong>: {{ l.message | l }}</li> }</ul>
         </div>
@@ -85,7 +85,7 @@
 
   <footer class="actions">
     <button tuiButton appearance="secondary" type="button" (click)="close()" [disabled]="busy()">{{ result() ? t('common.close') : t('common.cancel') }}</button>
-    <button tuiButton appearance="accent" type="button" iconStart="@font.how_to_reg" [loading]="busy()" (click)="submit()"
+    <button tuiButton appearance="accent" type="button" iconStart="@tui.user-check" [loading]="busy()" (click)="submit()"
             [disabled]="!students().length" [attr.data-testid]="TID.group.enrollSubmit">
       {{ t('groups.enroll.submit', { n: students().length }) }}
     </button>

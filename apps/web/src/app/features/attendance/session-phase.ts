@@ -39,4 +39,4 @@ export function injectCairoClock(): Signal<CairoNow> {
   return now.asReadonly();
 }
 
-export const PHASE_ICON: Record<SessionPhase, string> = { upcoming: 'schedule', live: 'radio_button_checked', done: 'task_alt', cancelled: 'event_busy' };
+export const PHASE_ICON: Record<SessionPhase, string> = { upcoming: 'clock', live: 'circle-dot', done: 'circle-check-big', cancelled: 'calendar-x' };

@@ -25,14 +25,14 @@ interface SectionDef {
 }
 
 const SECTIONS: readonly SectionDef[] = [
-  { key: 'identity', icon: 'badge', perm: 'settings:center' },
-  { key: 'contact', icon: 'call', perm: 'settings:center' },
-  { key: 'whatsapp', icon: 'chat', perm: 'settings:center' },
-  { key: 'finance', icon: 'account_balance_wallet', perm: 'settings:center' },
-  { key: 'academic', icon: 'calendar_month', perm: 'settings:center' },
-  { key: 'domain', icon: 'language', perm: 'settings:center' },
-  { key: 'users', icon: 'group', perm: 'users:manage' },
-  { key: 'roles', icon: 'admin_panel_settings', perm: 'users:manage' },
+  { key: 'identity', icon: 'id-card', perm: 'settings:center' },
+  { key: 'contact', icon: 'phone', perm: 'settings:center' },
+  { key: 'whatsapp', icon: 'message-circle', perm: 'settings:center' },
+  { key: 'finance', icon: 'wallet', perm: 'settings:center' },
+  { key: 'academic', icon: 'calendar-days', perm: 'settings:center' },
+  { key: 'domain', icon: 'globe', perm: 'settings:center' },
+  { key: 'users', icon: 'users-round', perm: 'users:manage' },
+  { key: 'roles', icon: 'shield-user', perm: 'users:manage' },
 ];
 
 /** OWNER: F1. /settings/center/:section — vertical tabs, one card per section. */
@@ -48,16 +48,16 @@ const SECTIONS: readonly SectionDef[] = [
       <ecms-page-header [title]="'settings.center.title' | transloco" [subtitle]="'settings.center.subtitle' | transloco" />
 
       @if (ctx.isPlatform()) {
-        <div class="notice"><tui-icon icon="@font.info" /><span>{{ 'settings.center.platformOnly' | transloco }}</span></div>
+        <div class="notice"><tui-icon icon="@tui.info" /><span>{{ 'settings.center.platformOnly' | transloco }}</span></div>
       } @else if (!sections().length) {
-        <div class="card empty-hint"><tui-icon icon="@font.block" /><span>{{ 'common.notAllowed' | transloco }}</span></div>
+        <div class="card empty-hint"><tui-icon icon="@tui.ban" /><span>{{ 'common.notAllowed' | transloco }}</span></div>
       } @else {
         <div class="layout">
           <nav class="tabs" [attr.aria-label]="'settings.center.title' | transloco">
             @for (s of sections(); track s.key) {
               <a class="tab" [routerLink]="['/settings/center', s.key]" [class.on]="s.key === current()" [class.signal-notch]="s.key === current()"
                  replaceUrl [attr.aria-current]="s.key === current() ? 'page' : null" [attr.data-testid]="'settings-tab-' + s.key">
-                <span class="tab-ico"><tui-icon [icon]="'@font.' + s.icon" [class.icon-filled]="s.key === current()" /></span>
+                <span class="tab-ico"><tui-icon [icon]="'@tui.' + s.icon" [class.icon-filled]="s.key === current()" /></span>
                 <span class="tab-text">
                   <span class="tab-title">{{ 'settings.center.sections.' + s.key | transloco }}</span>
                   <span class="tab-hint">{{ 'settings.center.hints.' + s.key | transloco }}</span>
@@ -71,9 +71,9 @@ const SECTIONS: readonly SectionDef[] = [
             }
             @if (needsSettings() && store.loadError() && !store.loading()) {
               <div class="notice bad">
-                <tui-icon icon="@font.cloud_off" />
+                <tui-icon icon="@tui.cloud-off" />
                 <span class="grow">{{ 'errors.generic' | transloco }}</span>
-                <button tuiButton type="button" appearance="secondary" size="s" iconStart="@font.refresh" (click)="store.load()">{{ 'common.retry' | transloco }}</button>
+                <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.refresh-cw" (click)="store.load()">{{ 'common.retry' | transloco }}</button>
               </div>
             }
             @switch (current()) {

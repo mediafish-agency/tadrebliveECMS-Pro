@@ -7,7 +7,7 @@
     </div>
     <span class="spacer"></span>
     <button tuiButton appearance="secondary" size="s" type="button" (click)="i18n.toggle()">{{ isRtl() ? 'English' : 'عربي' }}</button>
-    <button tuiIconButton appearance="secondary" size="s" type="button" [iconStart]="theme.isDark() ? '@font.light_mode' : '@font.dark_mode'" (click)="theme.toggle()">theme</button>
+    <button tuiIconButton appearance="secondary" size="s" type="button" [iconStart]="theme.isDark() ? '@tui.sun' : '@tui.moon'" (click)="theme.toggle()">theme</button>
   </header>
 
   <main class="grid stagger">
@@ -15,13 +15,13 @@
     <section class="card">
       <h3 class="signal-underline">الأزرار</h3>
       <div class="row">
-        <button tuiButton appearance="accent" type="button" iconStart="@font.add">طالب جديد</button>
+        <button tuiButton appearance="accent" type="button" iconStart="@tui.plus">طالب جديد</button>
         <button tuiButton appearance="primary" type="button">حفظ كمسودة</button>
-        <button tuiButton appearance="secondary" type="button" iconStart="@font.upload_file">استيراد</button>
+        <button tuiButton appearance="secondary" type="button" iconStart="@tui.file-up">استيراد</button>
         <button tuiButton appearance="flat" type="button">إلغاء</button>
-        <button tuiButton appearance="secondary-destructive" type="button" iconStart="@font.delete" (click)="ask()">حذف</button>
+        <button tuiButton appearance="secondary-destructive" type="button" iconStart="@tui.trash-2" (click)="ask()">حذف</button>
         <button tuiButton appearance="accent" type="button" [loading]="saving()" (click)="save()">حفظ</button>
-        <button tuiIconButton appearance="flat" type="button" iconStart="@font.edit" tuiHint="تعديل">تعديل</button>
+        <button tuiIconButton appearance="flat" type="button" iconStart="@tui.pencil" tuiHint="تعديل">تعديل</button>
       </div>
     </section>
 
@@ -37,7 +37,7 @@
           <tui-error formControlName="nameAr" />
         </div>
         <div>
-          <tui-textfield iconStart="@font.smartphone">
+          <tui-textfield iconStart="@tui.smartphone">
             <label tuiLabel>موبايل الطالب</label>
             <input tuiInput formControlName="phone" dir="ltr" inputmode="tel" [maskito]="mobileMask" placeholder="010 1234 5678" />
           </tui-textfield>
@@ -122,9 +122,9 @@
         <button tuiButton appearance="secondary" size="s" type="button" tuiChevron [tuiDropdown]="menu" [(tuiDropdownOpen)]="menuOpen">إجراءات</button>
         <ng-template #menu>
           <tui-data-list>
-            <button tuiOption type="button" iconStart="@font.upload_file" (click)="menuOpen.set(false)">استيراد</button>
-            <button tuiOption type="button" iconStart="@font.download" (click)="menuOpen.set(false)">تصدير</button>
-            <button tuiOption type="button" iconStart="@font.archive" (click)="menuOpen.set(false)">أرشفة</button>
+            <button tuiOption type="button" iconStart="@tui.file-up" (click)="menuOpen.set(false)">استيراد</button>
+            <button tuiOption type="button" iconStart="@tui.download" (click)="menuOpen.set(false)">تصدير</button>
+            <button tuiOption type="button" iconStart="@tui.archive" (click)="menuOpen.set(false)">أرشفة</button>
           </tui-data-list>
         </ng-template>
       </div>

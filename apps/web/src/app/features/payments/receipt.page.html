@@ -1,9 +1,9 @@
 <ng-container *transloco="let t">
   <nav class="toolbar no-print" [attr.aria-label]="t('payments.receipt.title')">
-    <button tuiButton type="button" appearance="accent" iconStart="@font.print" (click)="print()" [disabled]="!data()">
+    <button tuiButton type="button" appearance="accent" iconStart="@tui.printer" (click)="print()" [disabled]="!data()">
       {{ t('payments.receipt.print') }}
     </button>
-    <button tuiButton type="button" appearance="secondary" iconStart="@font.translate" (click)="i18n.toggle()">
+    <button tuiButton type="button" appearance="secondary" iconStart="@tui.languages" (click)="i18n.toggle()">
       {{ i18n.lang() === 'ar' ? 'English' : 'العربية' }}
     </button>
     @if (data()) {
@@ -95,7 +95,7 @@
     </article>
   } @else if (error()) {
     <div class="receipt state" tuiTheme="light">
-      <ecms-empty-state icon="receipt_long" [title]="t('payments.receipt.notFound')" message="" />
+      <ecms-empty-state icon="receipt-text" [title]="t('payments.receipt.notFound')" message="" />
     </div>
   } @else {
     <div class="receipt skeleton" tuiTheme="light" aria-busy="true">

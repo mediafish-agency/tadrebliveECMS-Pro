@@ -22,21 +22,21 @@ import { type RoleRow, isOwnerRole, roleLabel } from './roles.model';
   template: `
     <form class="dialog-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
       <div class="field">
-        <tui-textfield iconStart="@font.person">
+        <tui-textfield iconStart="@tui.user">
           <label tuiLabel>{{ 'settings.center.users.name' | transloco }}</label>
           <input tuiInput formControlName="name" maxlength="120" data-testid="user-name" />
         </tui-textfield>
         <tui-error formControlName="name" />
       </div>
       <div class="field">
-        <tui-textfield iconStart="@font.smartphone">
+        <tui-textfield iconStart="@tui.smartphone">
           <label tuiLabel>{{ 'settings.center.users.phone' | transloco }}</label>
           <input tuiInput formControlName="phone" dir="ltr" class="ltr" inputmode="tel" placeholder="010 1234 5678" data-testid="user-phone" />
         </tui-textfield>
         <tui-error formControlName="phone" />
       </div>
       <div class="field">
-        <tui-textfield iconStart="@font.key">
+        <tui-textfield iconStart="@tui.key-round">
           <label tuiLabel>{{ 'settings.center.users.password' | transloco }} ({{ 'common.optional' | transloco }})</label>
           <input tuiInput formControlName="password" dir="ltr" class="ltr" autocomplete="new-password" data-testid="user-password" />
         </tui-textfield>
@@ -59,13 +59,13 @@ import { type RoleRow, isOwnerRole, roleLabel } from './roles.model';
           }
         </div>
         @if (rolesError()) {
-          <div class="roles-error" role="alert"><tui-icon icon="@font.error" />{{ 'settings.center.users.rolesRequired' | transloco }}</div>
+          <div class="roles-error" role="alert"><tui-icon icon="@tui.circle-alert" />{{ 'settings.center.users.rolesRequired' | transloco }}</div>
         }
       </fieldset>
 
       <div class="dialog-actions">
         <button tuiButton type="button" appearance="secondary" (click)="ctx.dismiss()" [disabled]="busy()">{{ 'common.cancel' | transloco }}</button>
-        <button tuiButton type="submit" appearance="accent" iconStart="@font.person_add" [loading]="busy()" data-testid="user-create-submit">
+        <button tuiButton type="submit" appearance="accent" iconStart="@tui.user-plus" [loading]="busy()" data-testid="user-create-submit">
           {{ 'common.save' | transloco }}
         </button>
       </div>

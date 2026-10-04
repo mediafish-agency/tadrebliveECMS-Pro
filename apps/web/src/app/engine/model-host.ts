@@ -41,8 +41,8 @@ const HOST_STYLES = `
       }
     } @else {
       <ng-container *transloco="let t">
-        <ecms-empty-state icon="travel_explore" [title]="t('engine.notFound.title')" [message]="t('engine.notFound.message')">
-          <a tuiButton appearance="secondary" iconStart="@font.home" routerLink="/">{{ t('engine.notFound.home') }}</a>
+        <ecms-empty-state icon="search-x" [title]="t('engine.notFound.title')" [message]="t('engine.notFound.message')">
+          <a tuiButton appearance="secondary" iconStart="@tui.house" routerLink="/">{{ t('engine.notFound.home') }}</a>
         </ecms-empty-state>
       </ng-container>
     }
@@ -64,8 +64,8 @@ export class ModelListHost {
   template: `
     @if (!known()) {
       <ng-container *transloco="let t">
-        <ecms-empty-state icon="travel_explore" [title]="t('engine.notFound.title')" [message]="t('engine.notFound.message')">
-          <a tuiButton appearance="secondary" iconStart="@font.home" routerLink="/">{{ t('engine.notFound.home') }}</a>
+        <ecms-empty-state icon="search-x" [title]="t('engine.notFound.title')" [message]="t('engine.notFound.message')">
+          <a tuiButton appearance="secondary" iconStart="@tui.house" routerLink="/">{{ t('engine.notFound.home') }}</a>
         </ecms-empty-state>
       </ng-container>
     } @else if (hasOverride()) {

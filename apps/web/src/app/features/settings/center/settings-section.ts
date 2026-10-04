@@ -11,7 +11,7 @@ import { TID } from '@ecms/shared';
   template: `
     <section class="card">
       <header class="section-header">
-        <span class="section-icon"><tui-icon [icon]="'@font.' + icon()" /></span>
+        <span class="section-icon"><tui-icon [icon]="'@tui.' + icon()" /></span>
         <div class="heads">
           <h2>{{ title() }}</h2>
           @if (hint()) { <div class="hint">{{ hint() }}</div> }
@@ -27,7 +27,7 @@ import { TID } from '@ecms/shared';
           <button tuiButton type="button" appearance="flat" (click)="discard.emit()" [disabled]="!dirty() || saving()">
             {{ 'common.discard' | transloco }}
           </button>
-          <button tuiButton type="button" appearance="accent" iconStart="@font.check" (click)="save.emit()" [disabled]="!dirty()"
+          <button tuiButton type="button" appearance="accent" iconStart="@tui.check" (click)="save.emit()" [disabled]="!dirty()"
                   [loading]="saving()" [attr.data-testid]="TID.settings.save">{{ 'common.save' | transloco }}</button>
         </div>
       }
@@ -48,7 +48,7 @@ import { TID } from '@ecms/shared';
 })
 export class SettingsSection {
   protected readonly TID = TID;
-  readonly icon = input('tune');
+  readonly icon = input('sliders-horizontal');
   readonly title = input.required<string>();
   readonly hint = input<string | null>(null);
   readonly savable = input(true);

@@ -20,7 +20,7 @@ import { ListStore } from '../list/list-store';
   `,
   template: `
     <ng-container *transloco="let t">
-      <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@font.view_column" [tuiHint]="open() ? null : t('engine.cp.columns')"
+      <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@tui.columns-3" [tuiHint]="open() ? null : t('engine.cp.columns')"
         [tuiDropdown]="menu" [(tuiDropdownOpen)]="open" tuiDropdownAlign="end">
         {{ t('engine.cp.columns') }}
       </button>
@@ -36,7 +36,7 @@ import { ListStore } from '../list/list-store';
             }
           </tui-opt-group>
           <hr />
-          <button tuiOption type="button" iconStart="@font.restart_alt" (click)="reset()">{{ t('engine.cp.columnsReset') }}</button>
+          <button tuiOption type="button" iconStart="@tui.rotate-ccw" (click)="reset()">{{ t('engine.cp.columnsReset') }}</button>
         </tui-data-list>
       </ng-template>
     </ng-container>

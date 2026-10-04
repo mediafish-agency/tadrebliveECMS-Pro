@@ -2,7 +2,7 @@ import type { ModelDef } from '../model.js';
 import { ACTIVE_FIELD, CREATED_AT, opt } from './common.js';
 
 export const groupModel: ModelDef = {
-  name: 'group', table: 'groups', scope: 'tenant', icon: 'groups',
+  name: 'group', table: 'groups', scope: 'tenant', icon: 'users',
   label: { one: { ar: 'مجموعة', en: 'Group' }, many: { ar: 'المجموعات', en: 'Groups' } },
   rec: 'name', order: 'id desc', archivable: true, searchText: true, importable: true, exportable: true,
   upsertKeys: [['code'], ['name']],
@@ -59,7 +59,7 @@ export const ENROLLMENT_STATES = [
 ];
 
 export const enrollmentModel: ModelDef = {
-  name: 'enrollment', table: 'enrollments', scope: 'tenant', icon: 'how_to_reg',
+  name: 'enrollment', table: 'enrollments', scope: 'tenant', icon: 'user-check',
   label: { one: { ar: 'اشتراك', en: 'Enrollment' }, many: { ar: 'الاشتراكات', en: 'Enrollments' } },
   rec: 'id', order: 'id desc', importable: true, exportable: true,
   upsertKeys: [['studentId', 'groupId']],
@@ -90,7 +90,7 @@ export const ATTENDANCE_STATUS = [
 ];
 
 export const sessionModel: ModelDef = {
-  name: 'session', table: 'classSessions', scope: 'tenant', icon: 'event',
+  name: 'session', table: 'classSessions', scope: 'tenant', icon: 'calendar',
   label: { one: { ar: 'حصة', en: 'Session' }, many: { ar: 'الحصص', en: 'Sessions' } },
   rec: 'date', order: 'date desc, startTime desc', exportable: true,
   recordRules: [{ role: 'teacher', domain: ['teacherId', '=', '$teacher_id'] }],
@@ -125,7 +125,7 @@ export const sessionModel: ModelDef = {
 };
 
 export const attendanceModel: ModelDef = {
-  name: 'attendance', table: 'attendance', scope: 'tenant', icon: 'fact_check',
+  name: 'attendance', table: 'attendance', scope: 'tenant', icon: 'clipboard-check',
   label: { one: { ar: 'حضور', en: 'Attendance' }, many: { ar: 'سجل الحضور', en: 'Attendance' } },
   rec: 'id', order: 'sessionDate desc, id desc', exportable: true,
   crud: { create: false, delete: false },

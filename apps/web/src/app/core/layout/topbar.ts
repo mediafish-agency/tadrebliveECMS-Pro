@@ -18,7 +18,7 @@ import { UserMenu } from './user-menu';
   host: { class: 'ecms-topbar', '[class.platform]': 'ctx.isPlatform()' },
   template: `
     <button tuiIconButton type="button" appearance="flat" size="s" class="toggle" [class.rtl-flip]="menuOpen()"
-            [iconStart]="menuOpen() ? '@font.menu_open' : '@font.menu'" (click)="menuToggle.emit()"
+            [iconStart]="menuOpen() ? '@tui.panel-left-close' : '@tui.menu'" (click)="menuToggle.emit()"
             aria-controls="app-sidebar" [attr.aria-expanded]="menuOpen()" [tuiHint]="'shell.toggleMenu' | transloco"
             data-testid="shell-menu-toggle">{{ 'shell.toggleMenu' | transloco }}</button>
 
@@ -31,13 +31,13 @@ import { UserMenu } from './user-menu';
 
     <div class="tools">
       <!-- the same «English» / «العربية» + translate icon as the login page, settings and the receipt (icon only on phones) -->
-      <button tuiButton type="button" appearance="flat" size="s" class="lang" iconStart="@font.translate" (click)="toggleLang()"
+      <button tuiButton type="button" appearance="flat" size="s" class="lang" iconStart="@tui.languages" (click)="toggleLang()"
               [attr.data-testid]="TID.shell.langToggle" [tuiHint]="'shell.switchLanguage' | transloco"
               [attr.aria-label]="'shell.switchLanguage' | transloco" [attr.lang]="i18n.lang() === 'ar' ? 'en' : 'ar'">
         <span class="lang-label">{{ i18n.lang() === 'ar' ? 'English' : 'العربية' }}</span>
       </button>
       <button tuiIconButton type="button" appearance="flat" size="s" class="theme" (click)="toggleTheme()" data-testid="theme-toggle"
-              [iconStart]="theme.isDark() ? '@font.light_mode' : '@font.dark_mode'"
+              [iconStart]="theme.isDark() ? '@tui.sun' : '@tui.moon'"
               [tuiHint]="(theme.isDark() ? 'shell.lightMode' : 'shell.darkMode') | transloco">
         {{ (theme.isDark() ? 'shell.lightMode' : 'shell.darkMode') | transloco }}
       </button>

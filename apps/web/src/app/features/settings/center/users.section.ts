@@ -36,8 +36,8 @@ interface UserRow {
     SettingsSection,
   ],
   template: `
-    <ecms-settings-section icon="group" [title]="'settings.center.sections.users' | transloco" [hint]="'settings.center.hints.users' | transloco" [savable]="false">
-      <button sectionActions tuiButton type="button" appearance="accent" iconStart="@font.person_add" (click)="create()" data-testid="user-add">
+    <ecms-settings-section icon="users-round" [title]="'settings.center.sections.users' | transloco" [hint]="'settings.center.hints.users' | transloco" [savable]="false">
+      <button sectionActions tuiButton type="button" appearance="accent" iconStart="@tui.user-plus" (click)="create()" data-testid="user-add">
         {{ 'settings.center.users.add' | transloco }}
       </button>
 
@@ -89,14 +89,14 @@ interface UserRow {
                 </td>
                 <td class="actions">
                   @if (!u.isOwner && u.id !== me()) {
-                    <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@font.more_vert"
+                    <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@tui.ellipsis-vertical"
                             [tuiDropdown]="menu" [tuiDropdownOpen]="menuFor() === u.id" (tuiDropdownOpenChange)="menuFor.set($event ? u.id : null)"
                             tuiDropdownAlign="end" [attr.data-testid]="'user-actions-' + u.id">{{ 'common.actions' | transloco }}</button>
                     <ng-template #menu>
                       <tui-data-list>
-                        <button tuiOption type="button" iconStart="@font.admin_panel_settings" (click)="editRoles(u)">{{ 'settings.center.users.editRoles' | transloco }}</button>
-                        <button tuiOption type="button" iconStart="@font.key" (click)="resetPassword(u)">{{ 'settings.center.users.resetPassword' | transloco }}</button>
-                        <button tuiOption type="button" [iconStart]="u.active ? '@font.block' : '@font.check_circle'" [class.danger]="u.active" (click)="setActive(u, !u.active)">
+                        <button tuiOption type="button" iconStart="@tui.shield-user" (click)="editRoles(u)">{{ 'settings.center.users.editRoles' | transloco }}</button>
+                        <button tuiOption type="button" iconStart="@tui.key-round" (click)="resetPassword(u)">{{ 'settings.center.users.resetPassword' | transloco }}</button>
+                        <button tuiOption type="button" [iconStart]="u.active ? '@tui.ban' : '@tui.circle-check'" [class.danger]="u.active" (click)="setActive(u, !u.active)">
                           {{ (u.active ? 'settings.center.users.deactivate' : 'settings.center.users.activate') | transloco }}
                         </button>
                       </tui-data-list>
@@ -106,7 +106,7 @@ interface UserRow {
               </tr>
             } @empty {
               @if (!loading()) {
-                <tr><td colspan="5"><div class="empty-hint"><tui-icon icon="@font.group_off" /><span>{{ 'settings.center.users.empty' | transloco }}</span></div></td></tr>
+                <tr><td colspan="5"><div class="empty-hint"><tui-icon icon="@tui.user-x" /><span>{{ 'settings.center.users.empty' | transloco }}</span></div></td></tr>
               }
             }
           </tbody>
@@ -188,7 +188,7 @@ export class UsersSection {
 
   async resetPassword(u: UserRow) {
     this.menuFor.set(null);
-    const ok = await this.confirm.ask({ title: this.i18n.t('settings.center.users.resetTitle'), message: this.i18n.t('settings.center.users.resetConfirm'), icon: 'key' });
+    const ok = await this.confirm.ask({ title: this.i18n.t('settings.center.users.resetTitle'), message: this.i18n.t('settings.center.users.resetConfirm'), icon: 'key-round' });
     if (!ok) return;
     try {
       const creds = await firstValueFrom(this.api.resetPassword(u.id));
@@ -201,7 +201,7 @@ export class UsersSection {
   async setActive(u: UserRow, active: boolean) {
     this.menuFor.set(null);
     if (!active) {
-      const ok = await this.confirm.ask({ title: this.i18n.t('settings.center.users.deactivate'), message: this.i18n.t('settings.center.users.deactivateConfirm'), danger: true, icon: 'block' });
+      const ok = await this.confirm.ask({ title: this.i18n.t('settings.center.users.deactivate'), message: this.i18n.t('settings.center.users.deactivateConfirm'), danger: true, icon: 'ban' });
       if (!ok) return;
     }
     try {

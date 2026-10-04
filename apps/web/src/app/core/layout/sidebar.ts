@@ -39,7 +39,7 @@ import { PLATFORM_MENU, TENANT_MENU, visibleMenu } from './menu';
                #rla="routerLinkActive" [attr.aria-current]="rla.isActive ? 'page' : null"
                [tuiHint]="rail() ? (item.label | transloco) : ''" tuiHintDirection="end"
                [attr.data-testid]="item.testId ?? TID.shell.nav(item.key)" (click)="navigate.emit()">
-              <tui-icon class="ico" [icon]="'@font.' + item.icon" [class.icon-filled]="rla.isActive" />
+              <tui-icon class="ico" [icon]="'@tui.' + item.icon" [class.icon-filled]="rla.isActive" />
               <span class="label">{{ item.label | transloco }}</span>
             </a>
           }

@@ -30,7 +30,7 @@ export const PAY_STATUS = [
 ];
 
 export const paymentPlanModel: ModelDef = {
-  name: 'payment-plan', table: 'paymentPlans', scope: 'tenant', icon: 'request_quote',
+  name: 'payment-plan', table: 'paymentPlans', scope: 'tenant', icon: 'hand-coins',
   label: { one: { ar: 'خطة دفع', en: 'Payment plan' }, many: { ar: 'خطط الدفع', en: 'Payment plans' } },
   rec: 'nameAr', order: 'nameAr asc', archivable: true, importable: true, exportable: true,
   upsertKeys: [['nameAr']],
@@ -51,7 +51,7 @@ export const paymentPlanModel: ModelDef = {
 };
 
 export const studentPlanModel: ModelDef = {
-  name: 'student-plan', table: 'studentPlans', scope: 'tenant', icon: 'contract',
+  name: 'student-plan', table: 'studentPlans', scope: 'tenant', icon: 'file-signature',
   label: { one: { ar: 'خطة طالب', en: 'Student plan' }, many: { ar: 'خطط الطلاب', en: 'Student plans' } },
   rec: 'id', order: 'id desc', exportable: true,
   crud: { create: false, delete: false },
@@ -84,7 +84,7 @@ export const studentPlanModel: ModelDef = {
 };
 
 export const installmentModel: ModelDef = {
-  name: 'installment', table: 'installments', scope: 'tenant', icon: 'receipt_long',
+  name: 'installment', table: 'installments', scope: 'tenant', icon: 'receipt-text',
   label: { one: { ar: 'مستحق', en: 'Installment' }, many: { ar: 'المستحقات', en: 'Installments' } },
   rec: 'id', order: 'dueDate asc, id asc', exportable: true,
   crud: { create: false, delete: false },
@@ -123,7 +123,7 @@ export const installmentModel: ModelDef = {
 };
 
 export const paymentModel: ModelDef = {
-  name: 'payment', table: 'payments', scope: 'tenant', icon: 'payments',
+  name: 'payment', table: 'payments', scope: 'tenant', icon: 'banknote',
   label: { one: { ar: 'دفعة', en: 'Payment' }, many: { ar: 'المدفوعات', en: 'Payments' } },
   rec: 'receiptNo', order: 'paymentDate desc, id desc', exportable: true,
   crud: { create: false, update: false, delete: false },

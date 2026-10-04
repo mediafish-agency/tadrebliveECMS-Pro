@@ -38,10 +38,10 @@ import { I18nService } from '../../core/i18n/i18n.service';
       [attr.aria-label]="label() || ('engine.fileDrop.title' | transloco)"
       (click)="browse()" (keydown.enter)="browse()" (keydown.space)="$event.preventDefault(); browse()"
       (dragover)="onDragOver($event)" (dragleave)="over.set(false)" (drop)="onDrop($event)">
-      <span class="badge" aria-hidden="true"><tui-icon icon="@font.upload_file" /></span>
+      <span class="badge" aria-hidden="true"><tui-icon icon="@tui.file-up" /></span>
       <strong>{{ label() || ('engine.fileDrop.title' | transloco) }}</strong>
       <span>{{ hint() || ('engine.fileDrop.hint' | transloco: { accept: acceptText(), size: maxSizeMb() }) }}</span>
-      @if (picked(); as f) { <span class="file"><tui-icon icon="@font.description" aria-hidden="true" />{{ f }}</span> }
+      @if (picked(); as f) { <span class="file"><tui-icon icon="@tui.file-text" aria-hidden="true" />{{ f }}</span> }
       @if (error()) { <span class="err" role="alert">{{ error() }}</span> }
       <input #picker type="file" [accept]="accept()" [attr.data-testid]="testId()" (change)="onPick($event)" />
     </div>

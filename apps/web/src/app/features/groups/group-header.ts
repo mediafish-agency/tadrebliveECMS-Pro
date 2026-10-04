@@ -23,15 +23,15 @@ const STATE_OPTIONS = groupModel.fields['state']?.options ?? [];
   template: `
     <div class="header" *transloco="let t">
       <div class="identity">
-        <span tuiAvatar="@font.groups" size="l" class="swatch" [round]="false" [class.tinted]="!!color()"
+        <span tuiAvatar="@tui.users" size="l" class="swatch" [round]="false" [class.tinted]="!!color()"
               [style.--swatch]="color()" aria-hidden="true"></span>
         <div class="names">
           <h2 class="name" [tuiSkeleton]="loading()">{{ name() || (state.groupId() ? '—' : t('groups.header.newTitle')) }}</h2>
           <div class="sub">
             @if (code()) { <bdi dir="ltr" class="code num">{{ code() }}</bdi> }
             @if (stateValue()) { <ecms-status-badge [value]="stateValue()" [options]="stateOptions" /> }
-            @if (subject()) { <span class="meta"><tui-icon icon="@font.menu_book" aria-hidden="true" />{{ subject() }}</span> }
-            @if (teacher()) { <span class="meta"><tui-icon icon="@font.person" aria-hidden="true" />{{ teacher() }}</span> }
+            @if (subject()) { <span class="meta"><tui-icon icon="@tui.book-open" aria-hidden="true" />{{ subject() }}</span> }
+            @if (teacher()) { <span class="meta"><tui-icon icon="@tui.user" aria-hidden="true" />{{ teacher() }}</span> }
           </div>
         </div>
       </div>
@@ -40,7 +40,7 @@ const STATE_OPTIONS = groupModel.fields['state']?.options ?? [];
           @if (seats(); as s) {
             <div class="seats" [class.full]="s.full" [attr.aria-label]="t('groups.header.seats')">
               <div class="seats-row">
-                <tui-icon icon="@font.event_seat" aria-hidden="true" />
+                <tui-icon icon="@tui.armchair" aria-hidden="true" />
                 <bdi class="num"><strong>{{ s.enrolled | num }}</strong>/{{ s.capacity | num }}</bdi>
                 <span class="seats-k">{{ t('groups.header.seats') }}</span>
               </div>
@@ -48,11 +48,11 @@ const STATE_OPTIONS = groupModel.fields['state']?.options ?? [];
             </div>
           }
           <div class="actions">
-            <button tuiButton appearance="secondary" type="button" iconStart="@font.event_repeat" [loading]="generating()"
+            <button tuiButton appearance="secondary" type="button" iconStart="@tui.calendar-sync" [loading]="generating()"
                     (click)="generate()" [attr.data-testid]="TID.group.generateSessions">
               {{ t('groups.header.generate') }}
             </button>
-            <button tuiButton appearance="secondary" type="button" iconStart="@font.group_add" (click)="enroll()" [disabled]="!canEnroll()"
+            <button tuiButton appearance="secondary" type="button" iconStart="@tui.user-plus" (click)="enroll()" [disabled]="!canEnroll()"
                     [attr.data-testid]="TID.group.enroll">
               {{ t('groups.header.enroll') }}
             </button>

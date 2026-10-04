@@ -25,13 +25,13 @@
             @for (f of guardianFields(); track f) { <ecms-field [name]="f" /> }
           </div>
         </fieldset>
-        <div tuiNotification appearance="info" size="s" icon="@font.chat">{{ t('students.guardianHint') }}</div>
+        <div tuiNotification appearance="info" size="s" icon="@tui.message-circle">{{ t('students.guardianHint') }}</div>
       }
 
       @case ('groups') {
         <div class="toolbar">
           <h3 class="pane-title">{{ t('students.tabs.groups') }}</h3>
-          <button tuiButton appearance="secondary" size="s" type="button" iconStart="@font.group_add" (click)="addToGroup()" [attr.data-testid]="TID.group.enroll">
+          <button tuiButton appearance="secondary" size="s" type="button" iconStart="@tui.user-plus" (click)="addToGroup()" [attr.data-testid]="TID.group.enroll">
             {{ t('students.groups.add') }}
           </button>
         </div>
@@ -50,7 +50,7 @@
           }
           @if (state.attendanceRate() !== null) {
             <div class="att-chip rate">
-              <tui-icon icon="@font.percent" aria-hidden="true" />
+              <tui-icon icon="@tui.percent" aria-hidden="true" />
               <span class="att-label">{{ t('students.attendance.rate') }}</span>
               <strong class="num"><bdi>{{ state.attendanceRate() | num }}%</bdi></strong>
             </div>
@@ -67,6 +67,6 @@
   </div>
 
   @if (!saved()) {
-    <div tuiNotification appearance="neutral" size="s" icon="@font.info" class="save-first">{{ t('students.saveFirst') }}</div>
+    <div tuiNotification appearance="neutral" size="s" icon="@tui.info" class="save-first">{{ t('students.saveFirst') }}</div>
   }
 </ng-container>

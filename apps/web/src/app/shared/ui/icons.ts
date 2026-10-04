@@ -1,11 +1,11 @@
 /**
  * Icons are Material Symbols Rounded rendered through Taiga UI's font-icon mode (see docs/DESIGN.md §6):
- *   <tui-icon [icon]="symbolIcon('school')" />   ·   <button tuiButton [iconStart]="symbolIcon(name)">
+ *   <tui-icon [icon]="symbolIcon('graduation-cap')" />   ·   <button tuiButton [iconStart]="symbolIcon(name)">
  * Registry/meta icon names are bare symbol names ('school'); this helper adds the `@font.` prefix.
  */
 export function symbolIcon(name: string | null | undefined, fallback = 'circle'): string {
   const n = (name || fallback).trim();
-  return n.startsWith('@') ? n : `@font.${n}`;
+  return n.startsWith('@') ? n : `@tui.${n}`;
 }
 
 /**

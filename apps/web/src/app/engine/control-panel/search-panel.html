@@ -1,12 +1,12 @@
 <div class="panel" *transloco="let t" role="dialog" [attr.aria-label]="t('engine.cp.toggle')">
   <!-- Filters -->
   <section class="col" aria-labelledby="sp-filters">
-    <h3 class="col-title" id="sp-filters"><tui-icon icon="@font.filter_alt" aria-hidden="true" />{{ t('engine.cp.filters') }}</h3>
+    <h3 class="col-title" id="sp-filters"><tui-icon icon="@tui.funnel" aria-hidden="true" />{{ t('engine.cp.filters') }}</h3>
     @for (g of filterGroups(); track g.group; let last = $last) {
       @for (f of g.filters; track f.key) {
         <button type="button" class="item" role="menuitemcheckbox" [attr.aria-checked]="filterOn(f.key)" [class.on]="filterOn(f.key)"
           [attr.data-testid]="tid.cp.filter(f.key)" (click)="toggleFilter(f)">
-          <tui-icon class="check" icon="@font.check" aria-hidden="true" />
+          <tui-icon class="check" icon="@tui.check" aria-hidden="true" />
           <span class="grow">{{ f.label | l }}</span>
         </button>
       }
@@ -15,16 +15,16 @@
     @for (d of dateFields(); track d.field) {
       <button type="button" class="item" [class.on]="dateFieldActive(d.field)" [attr.aria-expanded]="openDate() === d.field"
         (click)="openDate.set(openDate() === d.field ? null : d.field)">
-        <tui-icon class="check" icon="@font.check" aria-hidden="true" />
+        <tui-icon class="check" icon="@tui.check" aria-hidden="true" />
         <span class="grow">{{ d.def.label | l }}</span>
-        <tui-icon class="chev" [class.open]="openDate() === d.field" icon="@font.expand_more" aria-hidden="true" />
+        <tui-icon class="chev" [class.open]="openDate() === d.field" icon="@tui.chevron-down" aria-hidden="true" />
       </button>
       @if (openDate() === d.field) {
         <div class="sub" role="group" [attr.aria-label]="d.def.label | l">
           @for (p of periods; track p) {
             <button type="button" class="item small" role="menuitemcheckbox" [attr.aria-checked]="periodOn(d.field, p)" [class.on]="periodOn(d.field, p)"
               [attr.data-testid]="tid.cp.filter('date:' + d.field + ':' + p)" (click)="togglePeriod(d.field, p)">
-              <tui-icon class="check" icon="@font.check" aria-hidden="true" />
+              <tui-icon class="check" icon="@tui.check" aria-hidden="true" />
               <span class="grow">{{ t('engine.periods.' + p) }}</span>
             </button>
           }
@@ -33,17 +33,17 @@
     }
     @if (filterGroups().length || dateFields().length) { <hr class="sep" /> }
     <button type="button" class="item action" (click)="openCustomFilter()">
-      <tui-icon class="lead" icon="@font.add" aria-hidden="true" /><span class="grow">{{ t('engine.cp.customFilter') }}</span>
+      <tui-icon class="lead" icon="@tui.plus" aria-hidden="true" /><span class="grow">{{ t('engine.cp.customFilter') }}</span>
     </button>
   </section>
 
   <!-- Group by -->
   <section class="col" aria-labelledby="sp-groupby">
-    <h3 class="col-title" id="sp-groupby"><tui-icon icon="@font.account_tree" aria-hidden="true" />{{ t('engine.cp.groupBy') }}</h3>
+    <h3 class="col-title" id="sp-groupby"><tui-icon icon="@tui.network" aria-hidden="true" />{{ t('engine.cp.groupBy') }}</h3>
     @for (g of groupFields(); track g.field) {
       <button type="button" class="item" role="menuitemcheckbox" [attr.aria-checked]="groupOn(g.field)" [class.on]="groupOn(g.field)"
         [attr.data-testid]="tid.cp.groupBy(g.field)" (click)="toggleGroup(g)">
-        <tui-icon class="check" icon="@font.check" aria-hidden="true" />
+        <tui-icon class="check" icon="@tui.check" aria-hidden="true" />
         <span class="grow">{{ g.def.label | l }}</span>
       </button>
       @if (g.intervals.length) {
@@ -62,15 +62,15 @@
 
   <!-- Favorites -->
   <section class="col" aria-labelledby="sp-favs">
-    <h3 class="col-title" id="sp-favs"><tui-icon icon="@font.star" aria-hidden="true" />{{ t('engine.cp.favorites') }}</h3>
+    <h3 class="col-title" id="sp-favs"><tui-icon icon="@tui.star" aria-hidden="true" />{{ t('engine.cp.favorites') }}</h3>
     @for (f of store.favorites(); track f.id) {
       <div class="fav">
         <button type="button" class="item" [attr.data-testid]="tid.cp.favorite(f.name)" (click)="applyFavorite(f)">
-          <tui-icon class="lead" [icon]="f.isDefault ? '@font.star' : f.userId ? '@font.bookmark' : '@font.groups'" aria-hidden="true" />
+          <tui-icon class="lead" [icon]="f.isDefault ? '@tui.star' : f.userId ? '@tui.bookmark' : '@tui.users'" aria-hidden="true" />
           <span class="grow">{{ f.name }}</span>
         </button>
         @if (canDelete(f)) {
-          <button tuiIconButton type="button" appearance="flat" size="xs" class="del" iconStart="@font.delete" (click.stop)="deleteFavorite(f)">
+          <button tuiIconButton type="button" appearance="flat" size="xs" class="del" iconStart="@tui.trash-2" (click.stop)="deleteFavorite(f)">
             {{ t('engine.cp.favDelete') }} {{ f.name }}
           </button>
         }
@@ -81,7 +81,7 @@
     @if (canSaveFavorites()) {
       <hr class="sep" />
       <button type="button" class="item action" [attr.data-testid]="tid.cp.saveFavorite" (click)="openSaveFavorite()">
-        <tui-icon class="lead" icon="@font.bookmark_add" aria-hidden="true" /><span class="grow">{{ t('engine.cp.saveCurrent') }}</span>
+        <tui-icon class="lead" icon="@tui.bookmark-plus" aria-hidden="true" /><span class="grow">{{ t('engine.cp.saveCurrent') }}</span>
       </button>
     }
   </section>

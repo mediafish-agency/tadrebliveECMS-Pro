@@ -36,7 +36,7 @@ type AcademicForm = ReturnType<typeof buildForm>;
     TuiInputDate, TuiInputNumber, TuiSelect, CheckChips, SettingsSection,
   ],
   template: `
-    <ecms-settings-section icon="calendar_month" [title]="'settings.center.sections.academic' | transloco"
+    <ecms-settings-section icon="calendar-days" [title]="'settings.center.sections.academic' | transloco"
                            [hint]="'settings.center.hints.academic' | transloco"
                            [dirty]="state.dirty()" [saving]="store.saving()" (save)="save()" (discard)="discard()">
       <form class="form-grid" [formGroup]="form" (ngSubmit)="save()">

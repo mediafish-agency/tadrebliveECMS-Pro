@@ -17,7 +17,7 @@ export interface CredentialsData {
   imports: [TranslocoPipe, TuiButton, TuiIcon, CopyButton],
   providers: [SETTINGS_SCOPE],
   template: `
-    <div class="done"><tui-icon icon="@font.task_alt" /><span>{{ 'settings.center.users.shareHint' | transloco }}</span></div>
+    <div class="done"><tui-icon icon="@tui.circle-check-big" /><span>{{ 'settings.center.users.shareHint' | transloco }}</span></div>
     <dl class="creds">
       <div class="row">
         <dt>{{ 'settings.center.users.login' | transloco }}</dt>
@@ -31,7 +31,7 @@ export interface CredentialsData {
       }
     </dl>
     @if (data.password) {
-      <div class="notice warn"><tui-icon icon="@font.visibility_lock" /><span>{{ 'settings.center.users.passwordOnce' | transloco }}</span></div>
+      <div class="notice warn"><tui-icon icon="@tui.lock-keyhole" /><span>{{ 'settings.center.users.passwordOnce' | transloco }}</span></div>
     }
     <div class="dialog-actions">
       <button tuiButton type="button" appearance="accent" (click)="ctx.close()" data-testid="credentials-close">{{ 'common.close' | transloco }}</button>

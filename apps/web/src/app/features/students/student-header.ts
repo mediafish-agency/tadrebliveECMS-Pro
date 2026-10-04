@@ -22,7 +22,7 @@ export function initials(name: string | null | undefined): string {
     <div class="header" *transloco="let t">
       <div class="identity">
         <span tuiAvatar size="l" class="avatar" [class.new]="!state.studentId()" aria-hidden="true">
-          @if (state.studentId()) { {{ avatar() }} } @else { <tui-icon icon="@font.person_add" /> }
+          @if (state.studentId()) { {{ avatar() }} } @else { <tui-icon icon="@tui.user-plus" /> }
         </span>
         <div class="names">
           <h2 class="name" [tuiSkeleton]="loading()">{{ name() || (state.studentId() ? '—' : t('students.header.newTitle')) }}</h2>
@@ -35,21 +35,21 @@ export function initials(name: string | null | undefined): string {
       @if (state.studentId()) {
         <div class="stats stagger">
           <button type="button" class="stat" [class.on]="state.tab() === 'groups'" (click)="state.tab.set('groups')">
-            <span class="stat-icon" aria-hidden="true"><tui-icon icon="@font.groups" /></span>
+            <span class="stat-icon" aria-hidden="true"><tui-icon icon="@tui.users" /></span>
             <span class="stat-body">
               <span class="v num">{{ groupsCount() | num }}</span>
               <span class="k">{{ t('students.header.groups') }}</span>
             </span>
           </button>
           <button type="button" class="stat" [class.on]="state.tab() === 'attendance'" (click)="state.tab.set('attendance')">
-            <span class="stat-icon" aria-hidden="true"><tui-icon icon="@font.fact_check" /></span>
+            <span class="stat-icon" aria-hidden="true"><tui-icon icon="@tui.clipboard-check" /></span>
             <span class="stat-body">
               <span class="v num" [tuiSkeleton]="state.attendance.isLoading()"><bdi>{{ state.attendanceRate() === null ? '—' : (state.attendanceRate()! | num) + '%' }}</bdi></span>
               <span class="k">{{ t('students.header.attendance') }}</span>
             </span>
           </button>
           <button type="button" class="stat" [class.signal]="due() > 0" [class.on]="state.tab() === 'billing'" (click)="state.tab.set('billing')">
-            <span class="stat-icon" aria-hidden="true"><tui-icon icon="@font.account_balance_wallet" /></span>
+            <span class="stat-icon" aria-hidden="true"><tui-icon icon="@tui.wallet" /></span>
             <span class="stat-body">
               <span class="v num" [tuiSkeleton]="state.account.isLoading() && !state.account.hasValue()">{{ due() | money }}</span>
               <span class="k">{{ due() > 0 ? t('students.header.due') : t('students.header.noDue') }}</span>

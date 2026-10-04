@@ -15,7 +15,7 @@ import { TuiFiles, type TuiFileLike } from '@taiga-ui/kit';
     <label tuiInputFiles class="zone" [class.busy]="busy()">
       <input tuiInputFiles [accept]="accept()" [maxFileSize]="maxFileSize" [formControl]="ctrl" [attr.data-testid]="testid()" />
       <ng-template>
-        <span class="badge" aria-hidden="true"><tui-icon [icon]="busy() ? '@font.hourglass_top' : '@font.upload_file'" /></span>
+        <span class="badge" aria-hidden="true"><tui-icon [icon]="busy() ? '@tui.hourglass' : '@tui.file-up'" /></span>
       </ng-template>
       <span class="caption"><ng-content /></span>
     </label>

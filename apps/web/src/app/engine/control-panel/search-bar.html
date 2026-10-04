@@ -1,13 +1,13 @@
 <div class="box" *transloco="let t" (focusout)="onFocusOut($event)"
   [tuiDropdown]="suggest" [tuiDropdownManual]="open() && suggestions().length > 0" tuiDropdownLimitWidth="fixed" [tuiDropdownMaxHeight]="420">
-  <tui-icon class="lead" icon="@font.search" aria-hidden="true" />
+  <tui-icon class="lead" icon="@tui.search" aria-hidden="true" />
   <div class="chips" role="list" [attr.aria-label]="t('engine.cp.activeFacets')">
     @for (c of chips(); track $index; let i = $index) {
       <span tuiChip size="s" appearance="neutral" class="chip" role="listitem" [attr.data-testid]="tid.cp.facet(i)">
-        <tui-icon class="chip-icon" [icon]="'@font.' + c.icon" aria-hidden="true" />
+        <tui-icon class="chip-icon" [icon]="'@tui.' + c.icon" aria-hidden="true" />
         @if (c.title) { <span class="chip-title">{{ c.title }}</span> }
         <span class="chip-text">{{ c.text }}</span>
-        <button tuiIconButton type="button" appearance="icon" size="xs" iconStart="@font.close" class="chip-x"
+        <button tuiIconButton type="button" appearance="icon" size="xs" iconStart="@tui.x" class="chip-x"
           [attr.data-testid]="tid.cp.facetRemove(i)" (click)="store.removeFacet(i)">
           {{ t('engine.cp.removeFacet', { name: c.title || c.text }) }}
         </button>
@@ -34,7 +34,7 @@
                   @if (isLoadingExpand(s)) {
                     <tui-loader size="xs" />
                   } @else {
-                    <tui-icon class="chev" [class.down]="isExpanded(s)" icon="@font.chevron_right" />
+                    <tui-icon class="chev" [class.down]="isExpanded(s)" icon="@tui.chevron-right" />
                   }
                 </button>
               } @else {
@@ -44,11 +44,11 @@
               <bdi class="q">{{ term() }}</bdi>
             }
             @case ('m2o') {
-              <tui-icon class="mini" icon="@font.subdirectory_arrow_left" aria-hidden="true" />
+              <tui-icon class="mini" icon="@tui.corner-down-left" aria-hidden="true" />
               <span class="q">{{ s.option.display }}</span>
             }
             @case ('text') {
-              <span class="expand-ph" aria-hidden="true"><tui-icon class="mini" icon="@font.search" /></span>
+              <span class="expand-ph" aria-hidden="true"><tui-icon class="mini" icon="@tui.search" /></span>
               <span class="pre">{{ t('engine.cp.searchAll') }}</span>
               <bdi class="q">{{ term() }}</bdi>
             }

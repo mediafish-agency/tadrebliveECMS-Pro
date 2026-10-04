@@ -45,7 +45,7 @@ export interface FavoriteDialogData {
       </div>
       <div class="actions">
         <button tuiButton type="button" appearance="secondary" [disabled]="saving()" (click)="ctx.dismiss()">{{ t('common.cancel') }}</button>
-        <button tuiButton type="submit" appearance="accent" iconStart="@font.bookmark_add" [loading]="saving()" [attr.data-testid]="tid.cp.favoriteSubmit">
+        <button tuiButton type="submit" appearance="accent" iconStart="@tui.bookmark-plus" [loading]="saving()" [attr.data-testid]="tid.cp.favoriteSubmit">
           {{ t('engine.cp.favSave') }}
         </button>
       </div>

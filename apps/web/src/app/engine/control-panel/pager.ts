@@ -47,9 +47,9 @@ import { ListStore } from '../list/list-store';
         </button>
       }
       @if (!store.grouped()) {
-        <button tuiIconButton type="button" appearance="flat" size="s" class="rtl-flip" iconStart="@font.chevron_left"
+        <button tuiIconButton type="button" appearance="flat" size="s" class="rtl-flip" iconStart="@tui.chevron-left"
           [disabled]="store.total() <= store.limit()" [attr.data-testid]="tid.cp.prev" (click)="store.prev()">{{ t('engine.cp.prev') }}</button>
-        <button tuiIconButton type="button" appearance="flat" size="s" class="rtl-flip" iconStart="@font.chevron_right"
+        <button tuiIconButton type="button" appearance="flat" size="s" class="rtl-flip" iconStart="@tui.chevron-right"
           [disabled]="store.total() <= store.limit()" [attr.data-testid]="tid.cp.next" (click)="store.next()">{{ t('engine.cp.next') }}</button>
       }
     </ng-container>

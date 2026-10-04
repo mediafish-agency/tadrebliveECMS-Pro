@@ -10,13 +10,13 @@ export class Toast {
   private i18n = inject(I18nService);
 
   success(message: string) {
-    this.notify.open(message, { appearance: 'positive', icon: '@font.check_circle', autoClose: 2500 } as never).subscribe();
+    this.notify.open(message, { appearance: 'positive', icon: '@tui.circle-check', autoClose: 2500 } as never).subscribe();
   }
   info(message: string) {
-    this.notify.open(message, { appearance: 'info', icon: '@font.info', autoClose: 3500 } as never).subscribe();
+    this.notify.open(message, { appearance: 'info', icon: '@tui.info', autoClose: 3500 } as never).subscribe();
   }
   error(err: unknown, fallbackKey = 'errors.generic') {
-    this.notify.open(this.message(err, fallbackKey), { appearance: 'negative', icon: '@font.error', autoClose: 6000 } as never).subscribe();
+    this.notify.open(this.message(err, fallbackKey), { appearance: 'negative', icon: '@tui.circle-alert', autoClose: 6000 } as never).subscribe();
   }
   /** Best human message for an HttpErrorResponse / ApiError. */
   message(err: unknown, fallbackKey = 'errors.generic'): string {

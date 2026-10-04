@@ -22,7 +22,7 @@ const STATUS_KEY_CODES: Record<string, AttendanceStatus> = {
   Digit1: 'present', Numpad1: 'present', Digit2: 'late', Numpad2: 'late',
   Digit3: 'excused', Numpad3: 'excused', Digit4: 'absent', Numpad4: 'absent',
 };
-const STATUS_ICON: Record<AttendanceStatus, string> = { present: 'check_circle', late: 'schedule', excused: 'assignment_late', absent: 'cancel' };
+const STATUS_ICON: Record<AttendanceStatus, string> = { present: 'circle-check', late: 'clock', excused: 'clipboard-pen', absent: 'circle-x' };
 
 interface ScanFeedback { kind: 'ok' | 'warn' | 'bad'; text: string }
 

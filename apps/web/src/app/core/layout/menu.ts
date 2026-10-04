@@ -37,40 +37,40 @@ const read = (model: string) => [`${model}:read`];
 export const TENANT_MENU: readonly MenuSection[] = [
   {
     key: 'main', label: null,
-    items: [{ key: 'home', label: 'nav.home', icon: 'space_dashboard', link: '/', exact: true }],
+    items: [{ key: 'home', label: 'nav.home', icon: 'layout-dashboard', link: '/', exact: true }],
   },
   {
     key: 'students', label: 'nav.sections.students',
     items: [
-      { key: 'student', label: 'nav.students', icon: 'school', link: '/m/student', perms: read('student') },
-      { key: 'enrollment', label: 'nav.enrollments', icon: 'how_to_reg', link: '/m/enrollment', perms: read('enrollment') },
+      { key: 'student', label: 'nav.students', icon: 'graduation-cap', link: '/m/student', perms: read('student') },
+      { key: 'enrollment', label: 'nav.enrollments', icon: 'user-check', link: '/m/enrollment', perms: read('enrollment') },
     ],
   },
   {
     key: 'groups', label: 'nav.sections.groups',
     items: [
-      { key: 'group', label: 'nav.groups', icon: 'groups', link: '/m/group', perms: read('group') },
-      { key: 'session', label: 'nav.sessions', icon: 'event', link: '/m/session', perms: read('session') },
-      { key: 'attendance', label: 'nav.takeAttendance', icon: 'fact_check', link: '/attendance', perms: ['attendance:mark'] },
-      { key: 'attendance-log', label: 'nav.attendanceLog', icon: 'checklist', link: '/m/attendance', perms: read('attendance') },
-      { key: 'reminders', label: 'nav.reminders', icon: 'chat', link: '/reminders', perms: ['reminder:send'] },
+      { key: 'group', label: 'nav.groups', icon: 'users', link: '/m/group', perms: read('group') },
+      { key: 'session', label: 'nav.sessions', icon: 'calendar', link: '/m/session', perms: read('session') },
+      { key: 'attendance', label: 'nav.takeAttendance', icon: 'clipboard-check', link: '/attendance', perms: ['attendance:mark'] },
+      { key: 'attendance-log', label: 'nav.attendanceLog', icon: 'list-checks', link: '/m/attendance', perms: read('attendance') },
+      { key: 'reminders', label: 'nav.reminders', icon: 'message-circle', link: '/reminders', perms: ['reminder:send'] },
     ],
   },
   {
     key: 'finance', label: 'nav.sections.finance',
     items: [
-      { key: 'payment', label: 'nav.payments', icon: 'payments', link: '/m/payment', perms: read('payment') },
-      { key: 'installment', label: 'nav.installments', icon: 'receipt_long', link: '/m/installment', perms: read('installment') },
-      { key: 'payment-plan', label: 'nav.paymentPlans', icon: 'request_quote', link: '/m/payment-plan', perms: read('payment-plan') },
+      { key: 'payment', label: 'nav.payments', icon: 'banknote', link: '/m/payment', perms: read('payment') },
+      { key: 'installment', label: 'nav.installments', icon: 'receipt-text', link: '/m/installment', perms: read('installment') },
+      { key: 'payment-plan', label: 'nav.paymentPlans', icon: 'hand-coins', link: '/m/payment-plan', perms: read('payment-plan') },
     ],
   },
   {
     key: 'master', label: 'nav.sections.master',
     items: [
-      { key: 'teacher', label: 'nav.teachers', icon: 'person_book', link: '/m/teacher', perms: read('teacher') },
-      { key: 'subject', label: 'nav.subjects', icon: 'menu_book', link: '/m/subject', perms: read('subject') },
-      { key: 'grade', label: 'nav.grades', icon: 'stairs', link: '/m/grade', perms: read('grade') },
-      { key: 'room', label: 'nav.rooms', icon: 'meeting_room', link: '/m/room', perms: read('room') },
+      { key: 'teacher', label: 'nav.teachers', icon: 'book-user', link: '/m/teacher', perms: read('teacher') },
+      { key: 'subject', label: 'nav.subjects', icon: 'book-open', link: '/m/subject', perms: read('subject') },
+      { key: 'grade', label: 'nav.grades', icon: 'layers', link: '/m/grade', perms: read('grade') },
+      { key: 'room', label: 'nav.rooms', icon: 'door-open', link: '/m/room', perms: read('room') },
     ],
   },
   {
@@ -85,16 +85,16 @@ export const PLATFORM_MENU: readonly MenuSection[] = [
   {
     key: 'centers', label: null,
     items: [
-      { key: 'tenant', label: 'nav.centers', icon: 'domain', link: '/m/tenant' },
-      { key: 'new-center', label: 'nav.newCenter', icon: 'add_business', link: '/centers/new', testId: TID.platform.newCenter },
+      { key: 'tenant', label: 'nav.centers', icon: 'building-2', link: '/m/tenant' },
+      { key: 'new-center', label: 'nav.newCenter', icon: 'house-plus', link: '/centers/new', testId: TID.platform.newCenter },
     ],
   },
   {
     key: 'platform', label: 'nav.sections.platform',
     items: [
-      { key: 'platform-admin', label: 'nav.platformAdmins', icon: 'shield_person', link: '/m/platform-admin' },
-      { key: 'me', label: 'nav.mySettings', icon: 'manage_accounts', link: '/settings/me' },
-      ...(DESKTOP_DOWNLOADS_ENABLED ? [{ key: 'download', label: 'nav.desktopApp', icon: 'install_desktop', link: '/download', webOnly: true }] : []),
+      { key: 'platform-admin', label: 'nav.platformAdmins', icon: 'shield-user', link: '/m/platform-admin' },
+      { key: 'me', label: 'nav.mySettings', icon: 'user-cog', link: '/settings/me' },
+      ...(DESKTOP_DOWNLOADS_ENABLED ? [{ key: 'download', label: 'nav.desktopApp', icon: 'monitor-down', link: '/download', webOnly: true }] : []),
     ],
   },
 ];

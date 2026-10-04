@@ -7,7 +7,7 @@ import { symbolIcon } from './icons';
  * Dashboard KPI tile (docs/DESIGN.md KPI recipe): label, big tabular value, hint and a short accent bar on the
  * inline-start edge. tone="bad" is the red signal variant (overdue / money due). value null = skeleton.
  * Projected content goes under the hint (e.g. a sparkline).
- *   <ecms-kpi-card label="المحصّل الشهر ده" [value]="amount | money" icon="payments" tone="ok" hint="+12% عن الشهر اللي فات" />
+ *   <ecms-kpi-card label="المحصّل الشهر ده" [value]="amount | money" icon="banknote" tone="ok" hint="+12% عن الشهر اللي فات" />
  */
 @Component({
   selector: 'ecms-kpi-card',
@@ -72,9 +72,9 @@ import { symbolIcon } from './icons';
 export class KpiCard {
   readonly label = input('');
   readonly value = input<string | number | null>(null);
-  readonly icon = input('insights');
+  readonly icon = input('chart-line');
   readonly tone = input<'primary' | 'ok' | 'warn' | 'bad' | 'info'>('primary');
   readonly hint = input<string | null>(null);
-  protected readonly glyph = computed(() => symbolIcon(this.icon(), 'insights'));
+  protected readonly glyph = computed(() => symbolIcon(this.icon(), 'chart-line'));
   protected readonly chars = computed(() => Math.max(String(this.value() ?? '').length, 4));
 }

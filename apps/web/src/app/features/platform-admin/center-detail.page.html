@@ -1,11 +1,11 @@
 <div class="page enter">
   @if (!ctx.isPlatform()) {
-    <div class="notice warn"><tui-icon icon="@font.info" /><span>{{ 'platform.platformOnly' | transloco }}</span></div>
+    <div class="notice warn"><tui-icon icon="@tui.info" /><span>{{ 'platform.platformOnly' | transloco }}</span></div>
   } @else if (notFound()) {
     <div class="card empty-hint not-found" data-testid="tenant-not-found">
-      <tui-icon icon="@font.travel_explore" />
+      <tui-icon icon="@tui.search-x" />
       <p>{{ 'platform.detail.notFound' | transloco }}</p>
-      <a tuiButton appearance="secondary" iconStart="@font.arrow_back" class="back" routerLink="/m/tenant">{{ 'nav.centers' | transloco }}</a>
+      <a tuiButton appearance="secondary" iconStart="@tui.arrow-left" class="back" routerLink="/m/tenant">{{ 'nav.centers' | transloco }}</a>
     </div>
   } @else {
     @if (loading() && !tenant()) {
@@ -21,7 +21,7 @@
     @if (tenant(); as t) {
       <nav class="crumbs" [attr.aria-label]="'nav.centers' | transloco">
         <a routerLink="/m/tenant">{{ 'nav.centers' | transloco }}</a>
-        <tui-icon icon="@font.chevron_right" class="rtl-flip" />
+        <tui-icon icon="@tui.chevron-right" class="rtl-flip" />
         <span aria-current="page">{{ t.nameAr }}</span>
       </nav>
       <ecms-page-header [title]="t.nameAr" [subtitle]="t.nameEn">
@@ -29,7 +29,7 @@
           {{ statusOption() ? i18n.l(statusOption()!.label) : t.status }}
         </span>
         @if (t.status === 'active') {
-          <a tuiButton appearance="secondary" iconStart="@font.open_in_new" [href]="url()" target="_blank" rel="noopener" data-testid="tenant-open-link">
+          <a tuiButton appearance="secondary" iconStart="@tui.external-link" [href]="url()" target="_blank" rel="noopener" data-testid="tenant-open-link">
             {{ 'platform.detail.open' | transloco }}
           </a>
         }
@@ -40,7 +40,7 @@
         <div class="col">
           <section class="card">
             <header class="section-header">
-              <span class="section-icon"><tui-icon icon="@font.info" /></span>
+              <span class="section-icon"><tui-icon icon="@tui.info" /></span>
               <h2>{{ 'platform.detail.info' | transloco }}</h2>
             </header>
             <dl class="kv">
@@ -55,7 +55,7 @@
             </dl>
             @if (t.migrationError) {
               <div class="notice bad mig">
-                <tui-icon icon="@font.error" />
+                <tui-icon icon="@tui.circle-alert" />
                 <div><div class="strong">{{ 'platform.detail.migrationError' | transloco }}</div><span class="mono" dir="auto">{{ t.migrationError }}</span></div>
               </div>
             }
@@ -63,7 +63,7 @@
 
           <section class="card">
             <header class="section-header">
-              <span class="section-icon"><tui-icon icon="@font.edit" /></span>
+              <span class="section-icon"><tui-icon icon="@tui.pencil" /></span>
               <h2>{{ 'platform.detail.edit' | transloco }}</h2>
             </header>
             <form class="form-grid" [formGroup]="infoForm" (ngSubmit)="saveInfo()" novalidate>
@@ -91,7 +91,7 @@
               </div>
               <div class="span-2 form-actions">
                 <button tuiButton type="button" appearance="flat" (click)="discardInfo()" [disabled]="!infoState.dirty() || savingInfo()">{{ 'common.discard' | transloco }}</button>
-                <button tuiButton type="submit" appearance="accent" iconStart="@font.check" [disabled]="!infoState.dirty()" [loading]="savingInfo()">
+                <button tuiButton type="submit" appearance="accent" iconStart="@tui.check" [disabled]="!infoState.dirty()" [loading]="savingInfo()">
                   {{ 'common.save' | transloco }}
                 </button>
               </div>
@@ -103,12 +103,12 @@
           @if (actions().length) {
             <section class="card">
               <header class="section-header">
-                <span class="section-icon"><tui-icon icon="@font.bolt" /></span>
+                <span class="section-icon"><tui-icon icon="@tui.zap" /></span>
                 <h2>{{ 'platform.detail.danger' | transloco }}</h2>
               </header>
               <div class="actions-list">
                 @for (a of actions(); track a.action) {
-                  <button tuiButton type="button" [appearance]="a.danger ? 'secondary-destructive' : 'secondary'" [iconStart]="'@font.' + a.icon"
+                  <button tuiButton type="button" [appearance]="a.danger ? 'secondary-destructive' : 'secondary'" [iconStart]="'@tui.' + a.icon"
                           (click)="run(a)" [disabled]="busyAction() !== null && busyAction() !== a.action" [loading]="busyAction() === a.action"
                           [attr.data-testid]="'tenant-action-' + a.action">
                     {{ 'platform.detail.' + a.action | transloco }}
@@ -121,7 +121,7 @@
           @if (showProvisioning()) {
             <section class="card">
               <header class="section-header">
-                <span class="section-icon"><tui-icon icon="@font.checklist" /></span>
+                <span class="section-icon"><tui-icon icon="@tui.list-checks" /></span>
                 <h2>{{ 'platform.detail.provisioning' | transloco }}</h2>
               </header>
               <ecms-provision-checklist [status]="status()" />
@@ -130,7 +130,7 @@
 
           <section class="card">
             <header class="section-header">
-              <span class="section-icon"><tui-icon icon="@font.language" /></span>
+              <span class="section-icon"><tui-icon icon="@tui.globe" /></span>
               <h2>{{ 'platform.detail.domains' | transloco }}</h2>
             </header>
             <ecms-domain-list #domainList [domains]="domains()" [busyId]="busyDomain()" [adding]="addingDomain()" [cnameTarget]="null"

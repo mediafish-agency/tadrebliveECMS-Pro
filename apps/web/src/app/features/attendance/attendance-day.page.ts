@@ -33,12 +33,12 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
           </p>
         </div>
         <nav class="nav" [attr.aria-label]="t('attendance.day.navLabel')">
-          <button tuiIconButton type="button" appearance="secondary" iconStart="@font.chevron_left" class="rtl-flip-icon"
+          <button tuiIconButton type="button" appearance="secondary" iconStart="@tui.chevron-left" class="rtl-flip-icon"
                   [tuiHint]="t('attendance.day.prev')" (click)="go(-1)">{{ t('attendance.day.prev') }}</button>
           <button tuiButton type="button" appearance="secondary" (click)="today()" [disabled]="isToday()">{{ t('common.today') }}</button>
-          <button tuiIconButton type="button" appearance="secondary" iconStart="@font.chevron_right" class="rtl-flip-icon"
+          <button tuiIconButton type="button" appearance="secondary" iconStart="@tui.chevron-right" class="rtl-flip-icon"
                   [tuiHint]="t('attendance.day.next')" (click)="go(1)">{{ t('attendance.day.next') }}</button>
-          <button tuiIconButton type="button" appearance="secondary" iconStart="@font.calendar_month"
+          <button tuiIconButton type="button" appearance="secondary" iconStart="@tui.calendar-days"
                   [tuiHint]="t('attendance.day.pick')" [tuiDropdown]="calendar" [(tuiDropdownOpen)]="pickerOpen">{{ t('attendance.day.pick') }}</button>
           <ng-template #calendar>
             <tui-calendar [value]="day()" (dayClick)="pick($event)" />
@@ -48,8 +48,8 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
       @if (sessions.error()) {
         <div class="panel">
-          <ecms-empty-state icon="cloud_off" [title]="t('attendance.day.loadError')" message="">
-            <button tuiButton type="button" appearance="secondary" iconStart="@font.refresh" (click)="sessions.reload()">{{ t('attendance.retry') }}</button>
+          <ecms-empty-state icon="cloud-off" [title]="t('attendance.day.loadError')" message="">
+            <button tuiButton type="button" appearance="secondary" iconStart="@tui.refresh-cw" (click)="sessions.reload()">{{ t('attendance.retry') }}</button>
           </ecms-empty-state>
         </div>
       } @else if (sessions.isLoading() && !list().length) {
@@ -75,7 +75,7 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
         </div>
       } @else {
         <div class="panel">
-          <ecms-empty-state icon="event_available" [title]="t('attendance.day.empty')" [message]="t('attendance.day.emptyHint')" />
+          <ecms-empty-state icon="calendar-check" [title]="t('attendance.day.empty')" [message]="t('attendance.day.emptyHint')" />
         </div>
       }
     </section>

@@ -10,7 +10,7 @@ export const TENANT_STATUS = [
 ];
 
 export const tenantModel: ModelDef = {
-  name: 'tenant', table: 'tenants', scope: 'platform', icon: 'domain',
+  name: 'tenant', table: 'tenants', scope: 'platform', icon: 'building-2',
   label: { one: { ar: 'سنتر', en: 'Center' }, many: { ar: 'السناتر', en: 'Centers' } },
   rec: 'nameAr', order: 'id desc', exportable: true,
   crud: { create: false, delete: false },
@@ -36,7 +36,7 @@ export const tenantModel: ModelDef = {
 };
 
 export const tenantDomainModel: ModelDef = {
-  name: 'tenant-domain', table: 'tenantDomains', scope: 'platform', icon: 'language',
+  name: 'tenant-domain', table: 'tenantDomains', scope: 'platform', icon: 'globe',
   label: { one: { ar: 'دومين', en: 'Domain' }, many: { ar: 'الدومينات', en: 'Domains' } },
   rec: 'domain', order: 'id desc',
   crud: { create: false, update: false, delete: false },
@@ -50,7 +50,7 @@ export const tenantDomainModel: ModelDef = {
 };
 
 export const platformAdminModel: ModelDef = {
-  name: 'platform-admin', table: 'platformAdmins', scope: 'platform', icon: 'shield_person',
+  name: 'platform-admin', table: 'platformAdmins', scope: 'platform', icon: 'shield-user',
   label: { one: { ar: 'مدير منصة', en: 'Platform admin' }, many: { ar: 'مديرين المنصة', en: 'Platform admins' } },
   rec: 'name', order: 'id asc', archivable: true,
   crud: { create: false, delete: false },

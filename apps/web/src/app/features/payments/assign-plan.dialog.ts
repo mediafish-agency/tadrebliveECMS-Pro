@@ -45,7 +45,7 @@ const KIND_OPTIONS: SelectionOption[] = installmentModel.fields['kind']?.options
     <ng-container *transloco="let t">
       <header class="dlg-head">
         <h2 class="dlg-title">{{ t('payments.plan.title') }}</h2>
-        <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@font.close" class="dlg-x"
+        <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@tui.x" class="dlg-x"
                 (click)="dismiss()" [disabled]="busy()">{{ t('common.close') }}</button>
       </header>
 
@@ -127,19 +127,19 @@ const KIND_OPTIONS: SelectionOption[] = installmentModel.fields['kind']?.options
               </table>
             </div>
           } @else {
-            <p class="placeholder"><tui-icon icon="@font.info" />{{ t('payments.plan.previewEmpty') }}</p>
+            <p class="placeholder"><tui-icon icon="@tui.info" />{{ t('payments.plan.previewEmpty') }}</p>
           }
         } @else {
-          <p class="placeholder"><tui-icon icon="@font.visibility" />{{ t('payments.plan.previewHint') }}</p>
+          <p class="placeholder"><tui-icon icon="@tui.eye" />{{ t('payments.plan.previewHint') }}</p>
         }
       </section>
 
       <footer class="actions">
         <button tuiButton type="button" appearance="secondary" (click)="dismiss()" [disabled]="busy()">{{ t('common.cancel') }}</button>
-        <button tuiButton type="button" appearance="secondary" iconStart="@font.visibility" (click)="runPreview()" [disabled]="!plan() || busy()">
+        <button tuiButton type="button" appearance="secondary" iconStart="@tui.eye" (click)="runPreview()" [disabled]="!plan() || busy()">
           {{ t('payments.plan.preview') }}
         </button>
-        <button tuiButton type="button" appearance="accent" iconStart="@font.check" (click)="confirm()" [disabled]="!canConfirm()"
+        <button tuiButton type="button" appearance="accent" iconStart="@tui.check" (click)="confirm()" [disabled]="!canConfirm()"
                 [loading]="busy() && !!preview()">
           {{ t('payments.plan.confirm') }}
         </button>

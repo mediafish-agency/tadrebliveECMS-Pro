@@ -29,14 +29,14 @@ interface Perk {
 }
 
 const CENTER_PERKS: readonly Perk[] = [
-  { icon: 'school', key: 'auth.hero.students' },
-  { icon: 'fact_check', key: 'auth.hero.attendance' },
-  { icon: 'payments', key: 'auth.hero.payments' },
+  { icon: 'graduation-cap', key: 'auth.hero.students' },
+  { icon: 'clipboard-check', key: 'auth.hero.attendance' },
+  { icon: 'banknote', key: 'auth.hero.payments' },
 ];
 const PLATFORM_PERKS: readonly Perk[] = [
-  { icon: 'add_business', key: 'auth.hero.platformCreate' },
-  { icon: 'language', key: 'auth.hero.platformDomains' },
-  { icon: 'monitor_heart', key: 'auth.hero.platformHealth' },
+  { icon: 'house-plus', key: 'auth.hero.platformCreate' },
+  { icon: 'globe', key: 'auth.hero.platformDomains' },
+  { icon: 'activity', key: 'auth.hero.platformHealth' },
 ];
 
 /**

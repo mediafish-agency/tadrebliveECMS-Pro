@@ -135,17 +135,17 @@
           }
         </div>
 
-        <button tuiIconButton type="button" appearance="flat" class="rm" iconStart="@font.delete" [disabled]="views().length < 2" (click)="removeRow(v.row)">
+        <button tuiIconButton type="button" appearance="flat" class="rm" iconStart="@tui.trash-2" [disabled]="views().length < 2" (click)="removeRow(v.row)">
           {{ t('engine.custom.removeRow') }}
         </button>
       </div>
     }
   </div>
 
-  <button tuiButton type="button" appearance="flat" size="s" iconStart="@font.add" class="add" (click)="addRow()">{{ t('engine.custom.addRow') }}</button>
+  <button tuiButton type="button" appearance="flat" size="s" iconStart="@tui.plus" class="add" (click)="addRow()">{{ t('engine.custom.addRow') }}</button>
 
   <div class="actions">
     <button tuiButton type="button" appearance="secondary" (click)="ctx.dismiss()">{{ t('common.cancel') }}</button>
-    <button tuiButton type="button" appearance="accent" iconStart="@font.filter_alt" [disabled]="!valid()" (click)="apply()">{{ t('engine.custom.apply') }}</button>
+    <button tuiButton type="button" appearance="accent" iconStart="@tui.funnel" [disabled]="!valid()" (click)="apply()">{{ t('engine.custom.apply') }}</button>
   </div>
 </div>

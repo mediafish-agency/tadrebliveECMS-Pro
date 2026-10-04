@@ -41,9 +41,9 @@ type GroupTab = 'students' | 'sessions';
         <section class="related">
           <tui-tabs class="tabs" role="tablist" [activeItemIndex]="tabIndex()" (activeItemIndexChange)="tab.set(tabs[$event] ?? 'students')">
             <button tuiTab type="button" role="tab" id="group-tab-students" [attr.aria-selected]="tab() === 'students'" aria-controls="group-tabpanel"
-              iconStart="@font.groups" [attr.data-testid]="TID.form.tab('students')">{{ t('groups.tabs.students') }}</button>
+              iconStart="@tui.users" [attr.data-testid]="TID.form.tab('students')">{{ t('groups.tabs.students') }}</button>
             <button tuiTab type="button" role="tab" id="group-tab-sessions" [attr.aria-selected]="tab() === 'sessions'" aria-controls="group-tabpanel"
-              iconStart="@font.event_upcoming" [attr.data-testid]="TID.form.tab('sessions')">{{ t('groups.tabs.sessions') }}</button>
+              iconStart="@tui.calendar-clock" [attr.data-testid]="TID.form.tab('sessions')">{{ t('groups.tabs.sessions') }}</button>
           </tui-tabs>
           <div class="pane" id="group-tabpanel" role="tabpanel" [attr.aria-labelledby]="'group-tab-' + tab()">
             @if (tab() === 'students') {
@@ -56,7 +56,7 @@ type GroupTab = 'students' | 'sessions';
           </div>
         </section>
       } @else {
-        <div tuiNotification appearance="neutral" size="s" icon="@font.info" class="hint">{{ t('groups.saveFirst') }}</div>
+        <div tuiNotification appearance="neutral" size="s" icon="@tui.info" class="hint">{{ t('groups.saveFirst') }}</div>
       }
     </ng-container>
   `,

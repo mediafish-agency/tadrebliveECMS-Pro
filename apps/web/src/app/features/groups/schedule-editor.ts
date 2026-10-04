@@ -63,7 +63,7 @@ interface SlotRow extends ScheduleRow { form: SlotForm }
   template: `
     <div class="editor" *transloco="let t">
       <div class="head">
-        <span class="title"><tui-icon icon="@font.calendar_month" aria-hidden="true" />{{ t('groups.schedule.title') }}</span>
+        <span class="title"><tui-icon icon="@tui.calendar-days" aria-hidden="true" />{{ t('groups.schedule.title') }}</span>
         @if (summary()) { <span class="summary">{{ summary() }}</span> }
       </div>
       @for (row of rows(); track row.id; let i = $index) {
@@ -80,19 +80,19 @@ interface SlotRow extends ScheduleRow { form: SlotForm }
             <ecms-time-input formControlName="end" [label]="t('groups.schedule.to')" [showError]="false" [testId]="TID.schedule.end(i)" />
           </div>
           <span class="dur num" [class.none]="!duration(slots()[i])">{{ duration(slots()[i]) || '—' }}</span>
-          <button tuiIconButton appearance="secondary-destructive" size="s" type="button" iconStart="@font.delete" class="remove"
+          <button tuiIconButton appearance="secondary-destructive" size="s" type="button" iconStart="@tui.trash-2" class="remove"
                   (click)="remove(i)" [disabled]="disabled()" [attr.data-testid]="TID.schedule.remove(i)">{{ t('groups.schedule.remove') }}</button>
         </div>
       } @empty {
         <div class="empty">
-          <span class="empty-icon" aria-hidden="true"><tui-icon icon="@font.event_busy" /></span>
+          <span class="empty-icon" aria-hidden="true"><tui-icon icon="@tui.calendar-x" /></span>
           <span>{{ t('groups.schedule.empty') }}</span>
         </div>
       }
       @if (errorKey(); as k) {
-        <p class="error" role="alert"><tui-icon icon="@font.error" aria-hidden="true" />{{ t('groups.schedule.' + k) }}</p>
+        <p class="error" role="alert"><tui-icon icon="@tui.circle-alert" aria-hidden="true" />{{ t('groups.schedule.' + k) }}</p>
       }
-      <button tuiButton appearance="secondary" size="s" type="button" iconStart="@font.add" class="add" (click)="add()" [disabled]="disabled()"
+      <button tuiButton appearance="secondary" size="s" type="button" iconStart="@tui.plus" class="add" (click)="add()" [disabled]="disabled()"
               [attr.data-testid]="TID.schedule.add">
         {{ t('groups.schedule.add') }}
       </button>

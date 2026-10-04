@@ -2,7 +2,7 @@ import type { ModelDef } from '../model.js';
 import { ACTIVE_FIELD, opt } from './common.js';
 
 export const gradeModel: ModelDef = {
-  name: 'grade', table: 'grades', scope: 'tenant', icon: 'school',
+  name: 'grade', table: 'grades', scope: 'tenant', icon: 'graduation-cap',
   label: { one: { ar: 'صف دراسي', en: 'Grade' }, many: { ar: 'الصفوف الدراسية', en: 'Grades' } },
   rec: 'nameAr', order: 'sequence asc', archivable: true, importable: true, exportable: true,
   upsertKeys: [['nameAr']],
@@ -30,7 +30,7 @@ export const gradeModel: ModelDef = {
 };
 
 export const subjectModel: ModelDef = {
-  name: 'subject', table: 'subjects', scope: 'tenant', icon: 'menu_book',
+  name: 'subject', table: 'subjects', scope: 'tenant', icon: 'book-open',
   label: { one: { ar: 'مادة', en: 'Subject' }, many: { ar: 'المواد', en: 'Subjects' } },
   rec: 'nameAr', order: 'nameAr asc', archivable: true, importable: true, exportable: true,
   upsertKeys: [['code'], ['nameAr']],
@@ -44,7 +44,7 @@ export const subjectModel: ModelDef = {
 };
 
 export const teacherModel: ModelDef = {
-  name: 'teacher', table: 'teachers', scope: 'tenant', icon: 'person_book',
+  name: 'teacher', table: 'teachers', scope: 'tenant', icon: 'book-user',
   label: { one: { ar: 'مدرس', en: 'Teacher' }, many: { ar: 'المدرسين', en: 'Teachers' } },
   rec: 'nameAr', order: 'nameAr asc', archivable: true, searchText: true, importable: true, exportable: true,
   upsertKeys: [['code'], ['phone']],
@@ -70,7 +70,7 @@ export const teacherModel: ModelDef = {
 };
 
 export const roomModel: ModelDef = {
-  name: 'room', table: 'rooms', scope: 'tenant', icon: 'meeting_room',
+  name: 'room', table: 'rooms', scope: 'tenant', icon: 'door-open',
   label: { one: { ar: 'قاعة', en: 'Room' }, many: { ar: 'القاعات', en: 'Rooms' } },
   rec: 'name', order: 'name asc', archivable: true, importable: true, exportable: true,
   upsertKeys: [['name']],

@@ -86,21 +86,21 @@ import type { RowOpenEvent } from './list-table';
                 [style.margin-inline-start.px]="r.depth * 16" [attr.data-testid]="r.depth === 0 ? tid.list.group($index) : null"
                 (click)="store.groups.toggle(r)">
                 @if (r.loading) { <tui-loader size="xs" class="gchev" /> }
-                @else { <tui-icon class="gchev" [class.down]="r.expanded" icon="@font.chevron_right" aria-hidden="true" /> }
+                @else { <tui-icon class="gchev" [class.down]="r.expanded" icon="@tui.chevron-right" aria-hidden="true" /> }
                 <bdi class="gname trunc">{{ groupLabel(r.row) || t('engine.list.none') }}</bdi>
                 <span class="count">{{ r.row.count | num }}</span>
                 @if (money(); as m) {
                   @let s = sum(r.row, m.key);
                   @if (s !== null) { <bdi class="agg">{{ s | money }}</bdi> }
                 }
-                @if (r.error) { <tui-icon class="err" icon="@font.error" role="img" [attr.aria-label]="t('engine.list.error')" /> }
+                @if (r.error) { <tui-icon class="err" icon="@tui.circle-alert" role="img" [attr.aria-label]="t('engine.list.error')" /> }
               </button>
             }
             @case ('record') {
               <ng-container *ngTemplateOutlet="card; context: { $implicit: r.record, ids: r.ids, index: r.index, testid: null }" />
             }
             @case ('more') {
-              <button tuiButton type="button" appearance="flat" size="s" class="more" iconStart="@font.expand_more" [loading]="r.loading" (click)="more(r)">
+              <button tuiButton type="button" appearance="flat" size="s" class="more" iconStart="@tui.chevron-down" [loading]="r.loading" (click)="more(r)">
                 {{ t('engine.list.loadMore', { loaded: r.loaded, total: r.total }) }}
               </button>
             }
@@ -128,7 +128,7 @@ import type { RowOpenEvent } from './list-table';
               @if (status(); as s) { <ecms-status-badge [value]="$any(rec[s.key])" [options]="s.def.options ?? []" /> }
             </span>
           }
-          <tui-icon class="chev" icon="@font.chevron_right" aria-hidden="true" />
+          <tui-icon class="chev" icon="@tui.chevron-right" aria-hidden="true" />
         </button>
       </ng-template>
     </ng-container>

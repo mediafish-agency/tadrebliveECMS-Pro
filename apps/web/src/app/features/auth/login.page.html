@@ -2,7 +2,7 @@
   <!-- Host could not boot (unknown / suspended / provisioning center, network): friendly full-page state. -->
   <div class="state-page ecms-canvas">
     <div class="state-top">
-      <button tuiButton type="button" appearance="flat" size="s" iconStart="@font.translate" (click)="toggleLang()"
+      <button tuiButton type="button" appearance="flat" size="s" iconStart="@tui.languages" (click)="toggleLang()"
               [attr.data-testid]="TID.shell.langToggle">{{ i18n.lang() === 'ar' ? 'English' : 'العربية' }}</button>
     </div>
     <ecms-boot-error class="enter" [code]="code" />
@@ -31,7 +31,7 @@
         <ul class="perks stagger">
           @for (p of perks(); track p.key) {
             <li>
-              <span class="perk-ico"><tui-icon [icon]="'@font.' + p.icon" /></span>
+              <span class="perk-ico"><tui-icon [icon]="'@tui.' + p.icon" /></span>
               <span>{{ p.key | transloco }}</span>
             </li>
           }
@@ -43,7 +43,7 @@
 
     <main class="pane ecms-canvas">
       <div class="pane-top">
-        <button tuiButton type="button" appearance="flat" size="s" iconStart="@font.translate" (click)="toggleLang()"
+        <button tuiButton type="button" appearance="flat" size="s" iconStart="@tui.languages" (click)="toggleLang()"
                 [attr.data-testid]="TID.shell.langToggle">{{ i18n.lang() === 'ar' ? 'English' : 'العربية' }}</button>
       </div>
 
@@ -59,12 +59,12 @@
         <form [formGroup]="form" (ngSubmit)="submit()" [attr.data-testid]="TID.login.form" novalidate>
           @if (error(); as msg) {
             <div class="notice bad" role="alert" [attr.data-testid]="TID.login.error">
-              <tui-icon icon="@font.error" /><span>{{ msg }}</span>
+              <tui-icon icon="@tui.circle-alert" /><span>{{ msg }}</span>
             </div>
           }
 
           <div class="field">
-            <tui-textfield [iconStart]="ctx.isPlatform() ? '@font.alternate_email' : '@font.person'">
+            <tui-textfield [iconStart]="ctx.isPlatform() ? '@tui.at-sign' : '@tui.user'">
               <label tuiLabel>{{ (ctx.isPlatform() ? 'auth.email' : 'auth.login') | transloco }}</label>
               <input tuiInput formControlName="login" dir="ltr" class="ltr" autocomplete="username" autocapitalize="off" spellcheck="false"
                      [type]="ctx.isPlatform() ? 'email' : 'text'" [attr.inputmode]="ctx.isPlatform() ? 'email' : null"
@@ -78,12 +78,12 @@
           </div>
 
           <div class="field">
-            <tui-textfield iconStart="@font.lock">
+            <tui-textfield iconStart="@tui.lock">
               <label tuiLabel>{{ 'auth.password' | transloco }}</label>
               <input tuiInput formControlName="password" [type]="showPassword() ? 'text' : 'password'" dir="ltr" class="ltr"
                      autocomplete="current-password" [attr.data-testid]="TID.login.password" />
               <button tuiIconButton type="button" appearance="icon" size="xs" class="eye"
-                      [iconStart]="showPassword() ? '@font.visibility_off' : '@font.visibility'"
+                      [iconStart]="showPassword() ? '@tui.eye-off' : '@tui.eye'"
                       (click)="showPassword.set(!showPassword())" [attr.aria-pressed]="showPassword()"
                       data-testid="password-toggle">{{ (showPassword() ? 'auth.hidePassword' : 'auth.showPassword') | transloco }}</button>
             </tui-textfield>
@@ -97,13 +97,13 @@
         </form>
 
         <p class="forgot">
-          <tui-icon icon="@font.help" />
+          <tui-icon icon="@tui.circle-help" />
           <span>{{ (ctx.isPlatform() ? 'auth.platformForgot' : 'auth.forgot') | transloco }}</span>
         </p>
       </section>
 
       @if (showDesktopLink) {
-        <a tuiLink class="get-app" routerLink="/download" iconStart="@font.install_desktop" data-testid="login-download-link">
+        <a tuiLink class="get-app" routerLink="/download" iconStart="@tui.monitor-down" data-testid="login-download-link">
           {{ 'auth.getDesktopApp' | transloco }}
         </a>
       }

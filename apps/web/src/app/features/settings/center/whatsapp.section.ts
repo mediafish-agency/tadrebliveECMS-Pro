@@ -35,14 +35,14 @@ type WhatsappForm = ReturnType<typeof buildForm>;
   selector: 'ecms-whatsapp-section',
   imports: [ReactiveFormsModule, TranslocoPipe, TuiButton, TuiChip, TuiIcon, TuiLabel, TuiTextarea, TuiTextfield, LabelPipe, NumPipe, SettingsSection],
   template: `
-    <ecms-settings-section icon="chat" [title]="'settings.center.sections.whatsapp' | transloco" [hint]="'settings.center.hints.whatsapp' | transloco"
+    <ecms-settings-section icon="message-circle" [title]="'settings.center.sections.whatsapp' | transloco" [hint]="'settings.center.hints.whatsapp' | transloco"
                            [dirty]="state.dirty()" [saving]="store.saving()" (save)="save()" (discard)="discard()">
       <form class="templates" [formGroup]="form" (ngSubmit)="save()">
         @for (k of kinds; track k) {
           <section class="tpl" [attr.aria-labelledby]="'wa-tpl-' + k">
             <header class="tpl-head">
               <h3 [id]="'wa-tpl-' + k">{{ 'settings.center.waTemplates.' + k | transloco }}</h3>
-              <button tuiButton type="button" appearance="flat" size="s" iconStart="@font.restart_alt" (click)="reset(k)"
+              <button tuiButton type="button" appearance="flat" size="s" iconStart="@tui.rotate-ccw" (click)="reset(k)"
                       [disabled]="isDefault()[k]" [attr.data-testid]="'wa-reset-' + k">{{ 'settings.center.waTemplates.reset' | transloco }}</button>
             </header>
 
@@ -51,7 +51,7 @@ type WhatsappForm = ReturnType<typeof buildForm>;
               @for (p of placeholders[k]; track p.key) {
                 <button tuiChip type="button" size="s" class="ph" (mousedown)="$event.preventDefault()" (click)="insert(k, p.key, ta)"
                         [attr.data-testid]="'wa-ph-' + k + '-' + p.key">
-                  <tui-icon icon="@font.add" class="ph-ico" />{{ p.label | l }}
+                  <tui-icon icon="@tui.plus" class="ph-ico" />{{ p.label | l }}
                 </button>
               }
             </div>
@@ -64,20 +64,20 @@ type WhatsappForm = ReturnType<typeof buildForm>;
               </tui-textfield>
               @if (unknown()[k].length) {
                 <p class="warn" role="status">
-                  <tui-icon icon="@font.warning" />
+                  <tui-icon icon="@tui.triangle-alert" />
                   <span>{{ 'settings.center.waTemplates.unknown' | transloco: { list: unknownText(k) } }}</span>
                 </p>
               } @else if (form.controls[control[k]].hasError('required')) {
-                <p class="warn" role="status"><tui-icon icon="@font.warning" /><span>{{ 'settings.center.waTemplates.empty' | transloco }}</span></p>
+                <p class="warn" role="status"><tui-icon icon="@tui.triangle-alert" /><span>{{ 'settings.center.waTemplates.empty' | transloco }}</span></p>
               }
             </div>
 
             <figure class="preview">
-              <figcaption><tui-icon icon="@font.visibility" />{{ 'settings.center.waTemplates.preview' | transloco }}</figcaption>
+              <figcaption><tui-icon icon="@tui.eye" />{{ 'settings.center.waTemplates.preview' | transloco }}</figcaption>
               <div class="bubble" dir="auto" [attr.data-testid]="'wa-preview-' + k">{{ previews()[k] }}</div>
               @if (tooLong()[k]) {
                 <p class="warn" role="status" [attr.data-testid]="'wa-too-long-' + k">
-                  <tui-icon icon="@font.warning" />
+                  <tui-icon icon="@tui.triangle-alert" />
                   <span>{{ 'settings.center.waTemplates.tooLong' | transloco: { n: (previews()[k].length | num), max: (messageMax | num) } }}</span>
                 </p>
               }

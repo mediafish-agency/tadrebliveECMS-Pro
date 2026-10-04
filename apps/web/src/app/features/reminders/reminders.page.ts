@@ -24,7 +24,7 @@ import {
 } from './reminders.model';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-const TAB_ICONS: Record<ReminderKind, string> = { absence: '@font.person_off', due: '@font.payments' };
+const TAB_ICONS: Record<ReminderKind, string> = { absence: '@tui.user-x', due: '@tui.banknote' };
 
 /**
  * /reminders?tab=absence|due&date=YYYY-MM-DD&scope=due|overdue — رسائل واتساب لأولياء الأمور.

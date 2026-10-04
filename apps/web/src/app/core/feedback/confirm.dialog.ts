@@ -32,7 +32,7 @@ export interface ConfirmOptions {
   `,
   template: `
     <div class="head">
-      <span class="ico" [class.danger]="o.danger"><tui-icon [icon]="'@font.' + (o.icon ?? (o.danger ? 'warning' : 'help'))" /></span>
+      <span class="ico" [class.danger]="o.danger"><tui-icon [icon]="'@tui.' + (o.icon ?? (o.danger ? 'triangle-alert' : 'circle-help'))" /></span>
       <h2>{{ o.title }}</h2>
     </div>
     @if (o.message) { <p>{{ o.message }}</p> }

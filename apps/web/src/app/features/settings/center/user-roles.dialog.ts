@@ -22,7 +22,7 @@ export interface UserRolesData {
   imports: [TranslocoPipe, TuiButton, TuiCheckbox, TuiIcon, TuiLabel, TuiButtonLoading, TuiSkeleton],
   providers: [SETTINGS_SCOPE],
   template: `
-    <p class="who"><tui-icon icon="@font.person" /><span>{{ data.userName }}</span></p>
+    <p class="who"><tui-icon icon="@tui.user" /><span>{{ data.userName }}</span></p>
     <div class="roles" role="group" [attr.aria-label]="'settings.center.users.roles' | transloco">
       @for (r of roles; track r.id) {
         <label tuiLabel class="role" [tuiSkeleton]="loading()">
@@ -33,7 +33,7 @@ export interface UserRolesData {
       }
     </div>
     @if (error()) {
-      <div class="roles-error" role="alert"><tui-icon icon="@font.error" />{{ 'settings.center.users.rolesRequired' | transloco }}</div>
+      <div class="roles-error" role="alert"><tui-icon icon="@tui.circle-alert" />{{ 'settings.center.users.rolesRequired' | transloco }}</div>
     }
     <div class="dialog-actions">
       <button tuiButton type="button" appearance="secondary" (click)="ctx.dismiss()" [disabled]="busy()">{{ 'common.cancel' | transloco }}</button>

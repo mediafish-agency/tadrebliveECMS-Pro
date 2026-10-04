@@ -5,11 +5,11 @@ import { TuiButton, TuiIcon } from '@taiga-ui/core';
 const KNOWN = ['tenant_not_found', 'tenant_suspended', 'tenant_unavailable', 'network', 'boot_failed'] as const;
 type Code = (typeof KNOWN)[number];
 const ICONS: Record<Code, string> = {
-  tenant_not_found: 'travel_explore',
-  tenant_suspended: 'pause_circle',
+  tenant_not_found: 'search-x',
+  tenant_suspended: 'circle-pause',
   tenant_unavailable: 'construction',
-  network: 'wifi_off',
-  boot_failed: 'error',
+  network: 'wifi-off',
+  boot_failed: 'circle-alert',
 };
 const TONE: Record<Code, 'info' | 'warn' | 'bad'> = {
   tenant_not_found: 'info',
@@ -27,11 +27,11 @@ const TONE: Record<Code, 'info' | 'warn' | 'bad'> = {
     <section class="boot-error" role="alert" data-testid="boot-error" [attr.data-code]="key()">
       <img class="mark" src="brand/mark.svg" alt="ECMS Pro" width="40" height="40" />
       <div class="card">
-        <span class="icon" [class]="tone()"><tui-icon [icon]="'@font.' + icon()" /></span>
+        <span class="icon" [class]="tone()"><tui-icon [icon]="'@tui.' + icon()" /></span>
         <h1>{{ 'auth.boot.' + key() + '.title' | transloco }}</h1>
         <p>{{ 'auth.boot.' + key() + '.message' | transloco }}</p>
         @if (retryable()) {
-          <button tuiButton type="button" appearance="accent" iconStart="@font.refresh" (click)="reload()">
+          <button tuiButton type="button" appearance="accent" iconStart="@tui.refresh-cw" (click)="reload()">
             {{ 'common.reload' | transloco }}
           </button>
         }

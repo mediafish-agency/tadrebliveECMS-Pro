@@ -22,7 +22,7 @@ import { CopyButton } from './copy-button';
     <ul class="domains" data-testid="domain-list">
       @for (d of sorted(); track d.id) {
         <li class="domain" [attr.data-testid]="'domain-' + d.domain">
-          <span class="kind" aria-hidden="true"><tui-icon [icon]="d.kind === 'custom' ? '@font.language' : '@font.link'" /></span>
+          <span class="kind" aria-hidden="true"><tui-icon [icon]="d.kind === 'custom' ? '@tui.globe' : '@tui.link'" /></span>
           <div class="main">
             <a class="host" [href]="'https://' + d.domain" target="_blank" rel="noopener"><bdi dir="ltr">{{ d.domain }}</bdi></a>
             <div class="meta">
@@ -40,11 +40,11 @@ import { CopyButton } from './copy-button';
             <ecms-copy-button [value]="d.domain" />
             @if (d.kind === 'custom') {
               @if (!d.verifiedAt) {
-                <button tuiButton type="button" appearance="secondary" size="s" iconStart="@font.verified" (click)="verify.emit(d)"
+                <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.badge-check" (click)="verify.emit(d)"
                         [loading]="busyId() === d.id" [disabled]="busyId() !== null && busyId() !== d.id"
                         [attr.data-testid]="'domain-verify-' + d.id">{{ 'domains.verify' | transloco }}</button>
               }
-              <button tuiIconButton type="button" appearance="secondary-destructive" size="s" iconStart="@font.delete"
+              <button tuiIconButton type="button" appearance="secondary-destructive" size="s" iconStart="@tui.trash-2"
                       (click)="remove.emit(d)" [disabled]="busyId() === d.id" [tuiHint]="'domains.deleteTitle' | transloco"
                       [attr.data-testid]="'domain-delete-' + d.id">{{ 'domains.deleteTitle' | transloco }}</button>
             }
@@ -52,7 +52,7 @@ import { CopyButton } from './copy-button';
         </li>
       } @empty {
         <li class="empty">
-          <tui-icon icon="@font.public" />
+          <tui-icon icon="@tui.globe" />
           <span>{{ 'domains.empty' | transloco }}</span>
         </li>
       }
@@ -61,21 +61,21 @@ import { CopyButton } from './copy-button';
     @if (canAdd()) {
       <form class="add" [formGroup]="form" (ngSubmit)="submit()">
         <div class="field">
-          <tui-textfield iconStart="@font.add_link">
+          <tui-textfield iconStart="@tui.link">
             <label tuiLabel>{{ 'domains.add' | transloco }}</label>
             <input tuiInput formControlName="domain" dir="ltr" class="ltr" [placeholder]="'domains.placeholder' | transloco"
                    autocapitalize="off" autocomplete="off" spellcheck="false" data-testid="domain-input" />
           </tui-textfield>
           <tui-error formControlName="domain" />
         </div>
-        <button tuiButton type="submit" appearance="secondary" iconStart="@font.add" [loading]="adding()" data-testid="domain-add">
+        <button tuiButton type="submit" appearance="secondary" iconStart="@tui.plus" [loading]="adding()" data-testid="domain-add">
           {{ 'common.add' | transloco }}
         </button>
       </form>
 
       @if (cnameTarget()) {
         <div class="notice howto">
-          <tui-icon icon="@font.help" />
+          <tui-icon icon="@tui.circle-help" />
           <div>
             <div class="strong">{{ 'domains.howTo' | transloco }}</div>
             <ol>

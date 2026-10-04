@@ -12,24 +12,24 @@
     </div>
     <nav class="quick" [attr.aria-label]="t('dashboard.quick.label')">
       @if (canCollect()) {
-        <button tuiButton type="button" appearance="accent" iconStart="@font.payments" (click)="collect()" [attr.data-testid]="TID.payment.collect">
+        <button tuiButton type="button" appearance="accent" iconStart="@tui.banknote" (click)="collect()" [attr.data-testid]="TID.payment.collect">
           {{ t('dashboard.quick.collect') }}
         </button>
       }
       @if (canCreateStudent()) {
-        <a tuiButton [appearance]="canCollect() ? 'secondary' : 'accent'" iconStart="@font.person_add" routerLink="/m/student/new">{{ t('dashboard.quick.newStudent') }}</a>
+        <a tuiButton [appearance]="canCollect() ? 'secondary' : 'accent'" iconStart="@tui.user-plus" routerLink="/m/student/new">{{ t('dashboard.quick.newStudent') }}</a>
       }
       @if (canImport()) {
-        <a tuiButton appearance="secondary" iconStart="@font.upload_file" routerLink="/m/student/import">{{ t('dashboard.quick.importStudents') }}</a>
+        <a tuiButton appearance="secondary" iconStart="@tui.file-up" routerLink="/m/student/import">{{ t('dashboard.quick.importStudents') }}</a>
       }
-      <a tuiButton appearance="secondary" iconStart="@font.fact_check" routerLink="/attendance">{{ t('dashboard.quick.attendance') }}</a>
+      <a tuiButton appearance="secondary" iconStart="@tui.clipboard-check" routerLink="/attendance">{{ t('dashboard.quick.attendance') }}</a>
     </nav>
   </header>
 
   @if (dashboard.error() && !data()) {
     <div class="panel">
-      <ecms-empty-state icon="cloud_off" [title]="t('dashboard.loadError')" message="">
-        <button tuiButton type="button" appearance="secondary" iconStart="@font.refresh" (click)="dashboard.reload()">{{ t('attendance.retry') }}</button>
+      <ecms-empty-state icon="cloud-off" [title]="t('dashboard.loadError')" message="">
+        <button tuiButton type="button" appearance="secondary" iconStart="@tui.refresh-cw" (click)="dashboard.reload()">{{ t('attendance.retry') }}</button>
       </ecms-empty-state>
     </div>
   } @else {
@@ -48,7 +48,7 @@
         }
       } @else {
         @for (k of kpiSkeleton; track k) {
-          <ecms-kpi-card [label]="t('dashboard.kpi.' + k)" [value]="null" icon="hourglass_empty" tone="primary" />
+          <ecms-kpi-card [label]="t('dashboard.kpi.' + k)" [value]="null" icon="hourglass" tone="primary" />
         }
       }
     </div>
@@ -76,7 +76,7 @@
                 <div class="tl-card">
                   <div class="tl-top">
                     <bdi class="tl-name trunc">{{ s.groupName }}</bdi>
-                    <span class="phase"><tui-icon [icon]="'@font.' + phaseIcon[s.phase]" />{{ t('attendance.phase.' + s.phase) }}</span>
+                    <span class="phase"><tui-icon [icon]="'@tui.' + phaseIcon[s.phase]" />{{ t('attendance.phase.' + s.phase) }}</span>
                   </div>
                   @if (s.subject || s.teacher || s.room) {
                     <span class="meta">
@@ -85,10 +85,10 @@
                   }
                   <div class="tl-foot">
                     <span class="count" [attr.title]="t('dashboard.sessions.present')">
-                      <tui-icon icon="@font.group" /><span class="num">{{ s.present | num }} / {{ s.enrolled | num }}</span>
+                      <tui-icon icon="@tui.users-round" /><span class="num">{{ s.present | num }} / {{ s.enrolled | num }}</span>
                     </span>
                     @if (s.phase !== 'cancelled') {
-                      <a tuiButton appearance="secondary" size="s" iconStart="@font.how_to_reg" [routerLink]="['/attendance', s.id]">
+                      <a tuiButton appearance="secondary" size="s" iconStart="@tui.user-check" [routerLink]="['/attendance', s.id]">
                         {{ t('dashboard.sessions.mark') }}
                       </a>
                     }
@@ -98,7 +98,7 @@
             }
           </ol>
         } @else {
-          <p class="empty"><span class="empty-ico"><tui-icon icon="@font.event_available" /></span>{{ t('dashboard.sessions.empty') }}</p>
+          <p class="empty"><span class="empty-ico"><tui-icon icon="@tui.calendar-check" /></span>{{ t('dashboard.sessions.empty') }}</p>
         }
       </section>
 
@@ -123,7 +123,7 @@
                   <div class="due">
                     <strong class="amount num">{{ o.overdue | money }}</strong>
                     @if (canCollect()) {
-                      <button tuiButton type="button" appearance="secondary" size="s" iconStart="@font.payments" (click)="collect(o)">
+                      <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.banknote" (click)="collect(o)">
                         {{ t('dashboard.overdue.collect') }}
                       </button>
                     }
@@ -132,7 +132,7 @@
               }
             </ol>
           } @else {
-            <p class="empty ok"><span class="empty-ico"><tui-icon icon="@font.verified" /></span>{{ t('dashboard.overdue.empty') }}</p>
+            <p class="empty ok"><span class="empty-ico"><tui-icon icon="@tui.badge-check" /></span>{{ t('dashboard.overdue.empty') }}</p>
           }
         } @else {
           <div class="sk-list" aria-hidden="true">
@@ -153,7 +153,7 @@
         @if (d.collectionsByMonth.length) {
           <ecms-collections-chart [data]="d.collectionsByMonth" [caption]="t('dashboard.chart.title')" />
         } @else {
-          <p class="empty"><span class="empty-ico"><tui-icon icon="@font.bar_chart" /></span>{{ t('dashboard.chart.empty') }}</p>
+          <p class="empty"><span class="empty-ico"><tui-icon icon="@tui.chart-column" /></span>{{ t('dashboard.chart.empty') }}</p>
         }
       } @else {
         <span class="sk sk-chart" [tuiSkeleton]="true" aria-hidden="true">—</span>

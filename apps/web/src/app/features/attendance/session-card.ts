@@ -15,15 +15,15 @@ import { PHASE_ICON, type SessionPhase } from './session-phase';
        [class]="'phase-' + phase()" [style.--group]="session().color || null" *transloco="let t">
       <div class="top">
         <span class="phase">
-          <tui-icon [icon]="'@font.' + phaseIcon()" />{{ t('attendance.phase.' + phase()) }}
+          <tui-icon [icon]="'@tui.' + phaseIcon()" />{{ t('attendance.phase.' + phase()) }}
         </span>
         <span class="time num"><bdi>{{ session().startTime | appDate: 'time' }} – {{ session().endTime | appDate: 'time' }}</bdi></span>
       </div>
       <h3 class="group"><bdi class="trunc">{{ session().groupName }}</bdi></h3>
       <div class="meta">
-        @if (session().subject) { <span><tui-icon icon="@font.menu_book" />{{ session().subject }}</span> }
-        @if (session().teacher) { <span><tui-icon icon="@font.person" />{{ session().teacher }}</span> }
-        @if (session().room) { <span><tui-icon icon="@font.meeting_room" />{{ session().room }}</span> }
+        @if (session().subject) { <span><tui-icon icon="@tui.book-open" />{{ session().subject }}</span> }
+        @if (session().teacher) { <span><tui-icon icon="@tui.user" />{{ session().teacher }}</span> }
+        @if (session().room) { <span><tui-icon icon="@tui.door-open" />{{ session().room }}</span> }
       </div>
       <div class="foot">
         <div class="progress" role="progressbar" [attr.aria-valuenow]="session().present" aria-valuemin="0" [attr.aria-valuemax]="session().enrolled"
