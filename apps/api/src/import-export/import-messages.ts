@@ -73,11 +73,18 @@ export const importHttpError = {
       ar: `الملف كبير أوي — أقصى حجم ${IMPORT_LIMITS.maxBytes / 1024 / 1024} ميجا. قسّمه على كذا ملف`,
       en: `File too large — max ${IMPORT_LIMITS.maxBytes / 1024 / 1024} MB. Split it into several files`,
     }),
-  tooManyRows: (rows: number) =>
+  /** Raised while reading, as soon as data row maxRows + 1 shows up (the file is not read to the end). */
+  tooManyRows: () =>
     apiError(422, 'too_many_rows', {
-      ar: `الملف فيه ${rows} صف — أقصى عدد ${IMPORT_LIMITS.maxRows} صف في المرة. قسّمه على كذا ملف`,
-      en: `The file has ${rows} rows — the limit is ${IMPORT_LIMITS.maxRows} per import. Split it into several files`,
-    }, { rows, max: IMPORT_LIMITS.maxRows }),
+      ar: `الملف فيه أكتر من ${IMPORT_LIMITS.maxRows} صف — ده أقصى عدد في المرة. قسّمه على كذا ملف`,
+      en: `The file has more than ${IMPORT_LIMITS.maxRows} rows — the limit per import. Split it into several files`,
+    }, { max: IMPORT_LIMITS.maxRows }),
+  /** Too much to read: a zip that inflates past the limits, or a sheet full of empty formatted rows/cells. */
+  fileTooComplex: () =>
+    apiError(422, 'file_too_complex', {
+      ar: 'الملف فيه بيانات أو تنسيقات أكتر من المسموح (ممكن صفوف أو أعمدة فاضية متنسّقة) — انسخ البيانات بس في ملف جديد وارفعه',
+      en: 'The file holds more data or formatting than an import allows (possibly empty formatted rows or columns) — copy just the data into a new file and upload that',
+    }),
   tooManyColumns: (cols: number) =>
     apiError(422, 'too_many_columns', {
       ar: `الملف فيه ${cols} عمود — أقصى عدد ${IMPORT_LIMITS.maxColumns} عمود`,

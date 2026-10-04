@@ -1,9 +1,10 @@
 import {
   type ArgumentsHost, Body, Catch, Controller, type ExceptionFilter, Get, HttpCode, Param, PayloadTooLargeException, Post, Query,
-  StreamableFile, UploadedFile, UseFilters, UseInterceptors,
+  Res, StreamableFile, UploadedFile, UseFilters, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
+import type { Response } from 'express';
 import multer from 'multer';
 import type { ImportCommitResponse, ImportUploadResponse, ImportValidateResponse } from '@ecms/shared';
 import { IMPORT_LIMITS } from '@ecms/shared';
@@ -76,8 +77,9 @@ export class ImportController {
     return this.runner.commit(jobId, body);
   }
 
+  /** Streamed straight into the response (it can hold up to IMPORT_LIMITS.maxRows rows). */
   @Get('import/:jobId/errors.xlsx')
-  async errors(@Param('jobId') jobId: string, @Query(new ZodPipe(TemplateQuerySchema)) q: { lang?: 'ar' | 'en' }): Promise<StreamableFile> {
-    return xlsxFile(await this.files.errorFile(jobId, q.lang));
+  errors(@Param('jobId') jobId: string, @Query(new ZodPipe(TemplateQuerySchema)) q: { lang?: 'ar' | 'en' }, @Res() res: Response): Promise<void> {
+    return this.files.errorFile(jobId, q.lang, res);
   }
 }

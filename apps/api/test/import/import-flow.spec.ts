@@ -5,6 +5,8 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
+import type { Response } from 'express';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import ExcelJS from 'exceljs';
 import { eq, inArray, like } from 'drizzle-orm';
@@ -18,6 +20,7 @@ import { ImportStore } from '../../src/import-export/store/import-store.js';
 import { ImportStagingService } from '../../src/import-export/import-staging.service.js';
 import { ImportRunnerService } from '../../src/import-export/import-runner.service.js';
 import { ImportFilesService } from '../../src/import-export/import-files.service.js';
+import { ExportService } from '../../src/registry/export.service.js';
 import { devTenantDb, withTenant } from '../helpers/tenant-ctx.js';
 
 const NAME = process.env['ECMS_IMPORT_TEST_DB'] ?? 'a3';
@@ -47,6 +50,22 @@ async function xlsx(rows: unknown[][]): Promise<Buffer> {
 }
 
 const file = (buffer: Buffer, originalname = 'طلاب.xlsx') => ({ buffer, originalname, size: buffer.length });
+
+/** Run a streamed download into an in-memory response; resolves with the body and headers. */
+async function download(fn: (res: Response) => Promise<void>): Promise<{ body: Buffer; headers: Record<string, string> }> {
+  const stream = new PassThrough();
+  const chunks: Buffer[] = [];
+  stream.on('data', (c: Buffer) => chunks.push(c));
+  const headers: Record<string, string> = {};
+  const res = Object.assign(stream, {
+    headersSent: false,
+    status: () => res,
+    setHeader: (k: string, v: string) => (headers[k.toLowerCase()] = String(v)),
+    removeHeader: (k: string) => delete headers[k.toLowerCase()],
+  }) as unknown as Response;
+  await fn(res);
+  return { body: Buffer.concat(chunks), headers };
+}
 const opts = (o: Partial<ImportOptions>): ImportOptions => ({ ...DEFAULT_IMPORT_OPTIONS, ...o });
 
 describe.skipIf(!ready)('import flow (tenant DB)', () => {
@@ -55,7 +74,7 @@ describe.skipIf(!ready)('import flow (tenant DB)', () => {
   const store = new ImportStore();
   const staging = new ImportStagingService(store);
   const runner = new ImportRunnerService(store);
-  const files = new ImportFilesService(store);
+  const files = new ImportFilesService(store, new ExportService());
   const run = Date.now().toString(36);
   const uniqPhone = (i: number) => `010${String(Date.now() + i).slice(-8)}`;
 
@@ -118,9 +137,10 @@ describe.skipIf(!ready)('import flow (tenant DB)', () => {
       expect(job).toMatchObject({ model: 'student', fileName: 'طلاب.xlsx', rows: 5, created: 4, failed: 1, status: 'partial' });
 
       // error file: «سبب الخطأ» + original columns, only the failing row
-      const errFile = await files.errorFile(up.jobId, 'ar');
+      const errFile = await download((res) => files.errorFile(up.jobId, 'ar', res));
+      expect(errFile.headers['content-disposition']).toContain('attachment');
       const wb = new ExcelJS.Workbook();
-      await wb.xlsx.load(errFile.buffer as unknown as ArrayBuffer);
+      await wb.xlsx.load(errFile.body as unknown as ArrayBuffer);
       const ws = wb.worksheets[0]!;
       expect(ws.getRow(1).getCell(1).value).toBe('سبب الخطأ');
       expect(ws.rowCount).toBe(2);
