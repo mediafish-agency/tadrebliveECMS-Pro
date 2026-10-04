@@ -2,7 +2,8 @@ import { computed, signal } from '@angular/core';
 import type { Observable } from 'rxjs';
 import {
   toLatinDigits,
-  type AttendanceSheet, type AttendanceSheetRow, type AttendanceStatus, type SaveAttendanceRequest, type SaveAttendanceResponse,
+  type AttendanceSheet, type AttendanceSheetRow, type AttendanceStatus, type GuestWarningCode, type SaveAttendanceRequest,
+  type SaveAttendanceResponse,
 } from '@ecms/shared';
 
 export const STATUS_ORDER: readonly AttendanceStatus[] = ['present', 'late', 'excused', 'absent'] as const;
@@ -82,6 +83,13 @@ export class AttendanceSheetState {
   readonly savedOnce = signal(false);
   /** an automatic retry is scheduled after a transient failure */
   readonly retrying = signal(false);
+  /**
+   * Students added to this sheet as guests (another group's student, confirmed in the guest dialog). Sent with every
+   * save as `guestsConfirmed`: the API refuses a new non-member without it (409 guest_unconfirmed).
+   */
+  readonly guestsConfirmed = signal<ReadonlySet<number>>(new Set());
+  /** the guest-check warnings of each guest added here (the row's guest tag shows them) */
+  readonly guestWarnings = signal<ReadonlyMap<number, readonly GuestWarningCode[]>>(new Map());
 
   private timer: ReturnType<typeof setTimeout> | null = null;
   private attempt = 0;
@@ -126,6 +134,8 @@ export class AttendanceSheetState {
       // switching sheets: pending marks belong to the previous session, send them there (once)
       this.flush(previous);
       this.resetSaveState();
+      this.guestsConfirmed.set(new Set());
+      this.guestWarnings.set(new Map());
     }
     this.owner = this.deps.currentUser?.();
     this.sessionId.set(sessionId);
@@ -173,6 +183,27 @@ export class AttendanceSheetState {
     if (!code) return null;
     const row = this.rows().find((r) => r.code?.toLowerCase() === code);
     if (!row) return null;
+    return this.checkIn(row, now);
+  }
+
+  /**
+   * A student who was not on the sheet, after the guest check: a guest (`row.guest`, confirmed by the user) or a member
+   * the loaded sheet did not list yet. Appended to the roster and checked in like a scan (present, or late). A student
+   * already on the sheet is just checked in.
+   */
+  addGuest(row: AttendanceSheetRow, warnings: readonly GuestWarningCode[] = [], now: Date = new Date()): ScanResult | null {
+    const sheet = this.sheet();
+    if (!sheet || this.disposed) return null;
+    const existing = this.rows().find((r) => r.studentId === row.studentId);
+    if (!existing) this.sheet.set({ ...sheet, rows: [...sheet.rows, row] });
+    if (row.guest && !existing) {
+      this.guestsConfirmed.update((set) => new Set(set).add(row.studentId));
+      this.guestWarnings.update((map) => new Map(map).set(row.studentId, [...warnings]));
+    }
+    return this.checkIn(existing ?? row, now);
+  }
+
+  private checkIn(row: AttendanceSheetRow, now: Date): ScanResult {
     const status = this.isLate(now) ? 'late' : 'present';
     const current = this.status(row.studentId);
     // a second scan never downgrades an existing present/late/excused mark
@@ -282,10 +313,12 @@ export class AttendanceSheetState {
     const marks = Object.entries(sent)
       .filter((e): e is [string, AttendanceStatus] => !!e[1])
       .map(([id, status]) => ({ studentId: Number(id), status, note: notes.get(Number(id)) ?? null }));
+    const guests = [...this.guestsConfirmed()];
+    const body: SaveAttendanceRequest = guests.length ? { marks, guestsConfirmed: guests } : { marks };
     this.saving.set(true);
     this.saveError.set(null);
     this.retrying.set(false);
-    this.deps.api.save(sessionId, { marks }).subscribe({
+    this.deps.api.save(sessionId, body).subscribe({
       next: () => {
         this.saving.set(false);
         if (this.sessionId() !== sessionId) return; // a flush for a sheet we already left

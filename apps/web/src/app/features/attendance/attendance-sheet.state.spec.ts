@@ -7,6 +7,7 @@ const SHEET: AttendanceSheet = {
   session: {
     id: 5, groupId: 1, groupName: 'G', subject: null, teacher: null, room: null, date: '2026-10-03', startTime: '16:00:00', endTime: '18:00:00',
     state: 'scheduled', enrolled: 2, present: 0, absent: 0, color: null, topic: null, startsAt: '2026-10-03T13:00:00Z', lateAfterMin: 10,
+    parallel: [],
   },
   rows: [1, 2].map((id) => ({
     studentId: id, code: `S${id}`, name: `Student ${id}`, nameAr: `طالب ${id}`, phone: null, guardianPhone: null, enrollmentId: id, status: null, note: null,
@@ -199,5 +200,57 @@ describe('saved absent marks (the WhatsApp link)', () => {
     const state = new AttendanceSheetState({ api: { sheet: () => of(structuredClone(sheet)), save: () => of({ saved: 0, charged: 0 }) } });
     state.load(5);
     expect([...state.savedAbsent()]).toEqual([2]);
+  });
+});
+
+describe('guests (a student from another group)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const guestRow = (id: number) => ({ ...SHEET.rows[0]!, studentId: id, code: `G${id}`, name: `Guest ${id}`, enrollmentId: null, guest: true });
+  const before = new Date('2026-10-03T13:05:00Z'); // within lateAfterMin
+  const after = new Date('2026-10-03T13:30:00Z');
+
+  it('addGuest appends the row, checks it in like a scan and sends it with guestsConfirmed', () => {
+    const { state, puts, ok } = harness();
+    const r = state.addGuest(guestRow(9), ['not_enrolled', 'time_conflict'], before);
+    expect(r).toMatchObject({ status: 'present', repeated: false });
+    expect(state.rows().map((x) => x.studentId)).toEqual([1, 2, 9]);
+    expect(state.guestWarnings().get(9)).toEqual(['not_enrolled', 'time_conflict']);
+    expect(state.counts().present).toBe(1);
+    vi.advanceTimersByTime(1000);
+    expect(puts[0]!.body).toEqual({ marks: [{ studentId: 9, status: 'present', note: null }], guestsConfirmed: [9] });
+    ok(0);
+    // later saves of the whole sheet keep confirming the guest
+    state.mark(1, 'absent');
+    vi.advanceTimersByTime(1000);
+    expect(puts[1]!.body.guestsConfirmed).toEqual([9]);
+  });
+
+  it('late after startsAt + lateAfterMin; a second add never duplicates the row nor downgrades the mark', () => {
+    const { state } = harness();
+    expect(state.addGuest(guestRow(9), [], after)).toMatchObject({ status: 'late', repeated: false });
+    expect(state.addGuest(guestRow(9), [], after)).toMatchObject({ status: 'late', repeated: true });
+    expect(state.rows().filter((x) => x.studentId === 9)).toHaveLength(1);
+  });
+
+  it('a member missing from the loaded sheet is added without guestsConfirmed; a student on the sheet is just checked in', () => {
+    const { state, puts } = harness();
+    state.addGuest({ ...guestRow(7), guest: false }, [], before);
+    state.addGuest({ ...guestRow(1), guest: true }, ['not_enrolled'], before);
+    expect(state.rows().map((x) => x.studentId)).toEqual([1, 2, 7]);
+    expect(state.guestsConfirmed().size).toBe(0);
+    vi.advanceTimersByTime(1000);
+    expect(puts[0]!.body).not.toHaveProperty('guestsConfirmed');
+    expect(puts[0]!.body.marks.map((m) => m.studentId).sort()).toEqual([1, 7]);
+  });
+
+  it('opening another sheet flushes the guest to its own session, then forgets it', () => {
+    const { state, puts } = harness();
+    state.addGuest(guestRow(9), [], before);
+    state.load(6);
+    expect(puts[0]).toMatchObject({ sessionId: 5, body: { guestsConfirmed: [9] } });
+    expect(state.guestsConfirmed().size).toBe(0);
+    expect(state.guestWarnings().size).toBe(0);
   });
 });

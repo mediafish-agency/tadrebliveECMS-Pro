@@ -1,22 +1,28 @@
 import {
-  ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, input, signal, viewChild,
+  ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { TuiButton, TuiHint, TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
-import { ATTENDANCE_STATUS, REMINDER_MESSAGE_MAX, TID, type AttendanceSheetRow, type AttendanceStatus } from '@ecms/shared';
+import {
+  ATTENDANCE_STATUS, REMINDER_MESSAGE_MAX, TID, type AttendanceSheetRow, type AttendanceStatus, type GuestCheckResponse,
+} from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { AppContext } from '../../core/context/app-context';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { Toast } from '../../core/feedback/toast.service';
+import { EcmsDialogs } from '../../core/ui/dialogs';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { BillingApi } from '../payments/billing-api';
 import { ReminderAccess, RemindersApi } from '../reminders/reminders-api';
 import { sheetReminderItems, type ReminderItem } from '../reminders/reminders.model';
+import { AttendanceApi } from './attendance-api';
+import { apiErrorCode, httpStatus } from './attendance-sheet.state';
 import { AttendanceSheetStore, STATUS_ORDER } from './attendance-sheet.store';
+import { openGuestDialog } from './guest.dialog';
 
 const STATUS_KEY_CODES: Record<string, AttendanceStatus> = {
   Digit1: 'present', Numpad1: 'present', Digit2: 'late', Numpad2: 'late',
@@ -29,6 +35,8 @@ interface ScanFeedback { kind: 'ok' | 'warn' | 'bad'; text: string }
 /**
  * /attendance/:sessionId — كشف الحضور. Always-focused scan box, big segmented buttons per student (keys 1-4),
  * bulk actions, 1 s debounced batched autosave with a sticky status bar, WhatsApp link for absentees.
+ * A student who is not on the sheet (scan miss, or «طالب من مجموعة تانية») goes through the guest check and its
+ * confirmation dialog, then joins the sheet as a guest (a free make-up visit).
  */
 @Component({
   selector: 'ecms-attendance-sheet',
@@ -50,7 +58,10 @@ export class AttendanceSheetPage {
   private reminderAccess = inject(ReminderAccess);
   private toast = inject(Toast);
   private app = inject(AppContext);
+  private api = inject(AttendanceApi);
+  private dialogs = inject(EcmsDialogs);
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private injector = inject(Injector);
   protected readonly TID = TID;
   protected readonly statuses = STATUS_ORDER;
   protected readonly statusIcon = STATUS_ICON;
@@ -73,6 +84,18 @@ export class AttendanceSheetPage {
   });
   private readonly center = toSignal(this.billing.centerSettings(), { initialValue: null });
   private feedbackTimer: ReturnType<typeof setTimeout> | null = null;
+  /** a guest check or the guest dialog is open: one at a time */
+  readonly guestBusy = signal(false);
+  /** the guest tag tooltip of each guest added on this sheet: its warnings */
+  readonly guestHints = computed(() => {
+    const out = new Map<number, string>();
+    for (const [id, codes] of this.store.guestWarnings()) {
+      if (codes.length) out.set(id, codes.map((c) => this.i18n.t(`attendance.guest.w.${c}.title`)).join(' • '));
+    }
+    return out;
+  });
+  /** «، » / «, » between the group names of the parallel-sessions notice */
+  readonly listSep = computed(() => (this.i18n.lang() === 'ar' ? '، ' : ', '));
 
   constructor() {
     effect(() => {
@@ -104,11 +127,75 @@ export class AttendanceSheetPage {
     if (!this.mayMark()) return this.say('bad', this.i18n.t('attendance.sheet.noPerm'));
     if (this.store.locked()) return this.say('bad', this.i18n.t('attendance.sheet.cancelled'));
     const r = this.store.scan(code);
-    if (!r) return this.say('bad', this.i18n.t('attendance.sheet.scanNotFound', { code: code.trim() }));
+    if (!r) return this.scanGuest(code.trim());
     const params = { name: r.row.name, status: this.label(r.status) };
     if (r.repeated) this.say('warn', this.i18n.t('attendance.sheet.scanRepeated', params));
     else this.say(r.status === 'late' ? 'warn' : 'ok', this.i18n.t('attendance.sheet.scanOk', params));
     this.highlight(r.row.studentId);
+  }
+
+  /** A code that is not on the sheet: maybe another group's student → guest check → confirmation dialog. */
+  private scanGuest(code: string) {
+    const sessionId = this.store.sessionId();
+    if (!sessionId) return;
+    if (this.guestBusy()) return this.say('warn', this.i18n.t('attendance.guest.busy'));
+    this.guestBusy.set(true);
+    this.api.guestCheck(sessionId, { code }).subscribe({
+      next: async (check) => {
+        try {
+          if (this.store.sessionId() !== sessionId) return;
+          if (check.memberState === 'member') return this.applyGuest(check);
+          const confirmed = await openGuestDialog(this.dialogs, this.i18n.t('attendance.guest.title'), {
+            sessionId, check, onSheet: this.onSheet(),
+          });
+          if (confirmed && this.store.sessionId() === sessionId) this.applyGuest(confirmed);
+        } finally {
+          this.guestBusy.set(false);
+          this.focusScan();
+        }
+      },
+      error: (e) => {
+        this.guestBusy.set(false);
+        const unknown = (httpStatus(e) === 404 && apiErrorCode(e) === 'student_not_found') || httpStatus(e) === 422;
+        this.say('bad', unknown ? this.i18n.t('attendance.sheet.scanNotFound', { code }) : this.toast.message(e));
+      },
+    });
+  }
+
+  /** «طالب من مجموعة تانية»: pick a student, check, confirm. */
+  protected async addGuest() {
+    const sessionId = this.store.sessionId();
+    if (!sessionId || !this.canMark() || this.guestBusy()) return;
+    this.guestBusy.set(true);
+    try {
+      const confirmed = await openGuestDialog(this.dialogs, this.i18n.t('attendance.guest.title'), { sessionId, onSheet: this.onSheet() });
+      if (confirmed && this.store.sessionId() === sessionId) this.applyGuest(confirmed);
+    } finally {
+      this.guestBusy.set(false);
+      this.focusScan();
+    }
+  }
+
+  /** A checked student joins the sheet (a guest, or a member the loaded sheet did not list) and is checked in like a scan. */
+  private applyGuest(c: GuestCheckResponse) {
+    if (!this.canMark()) return;
+    const { student } = c;
+    const row: AttendanceSheetRow = {
+      studentId: student.id, code: student.code, name: student.name, nameAr: student.nameAr, phone: student.phone,
+      guardianPhone: student.guardianPhone, guardianName: student.guardianName, whatsapp: student.whatsapp,
+      enrollmentId: null, status: null, note: null, checkInAt: null, balanceDue: 0, guest: c.memberState !== 'member',
+    };
+    const r = this.store.addGuest(row, c.warnings);
+    if (!r) return;
+    const params = { name: r.row.name, status: this.label(r.status) };
+    if (r.repeated) this.say('warn', this.i18n.t('attendance.sheet.scanRepeated', params));
+    else if (row.guest) this.say('ok', this.i18n.t('attendance.guest.added', params));
+    else this.say(r.status === 'late' ? 'warn' : 'ok', this.i18n.t('attendance.sheet.scanOk', params));
+    this.highlight(r.row.studentId);
+  }
+
+  private onSheet(): ReadonlySet<number> {
+    return new Set(this.store.rows().map((r) => r.studentId));
   }
 
   protected setStatus(row: AttendanceSheetRow, status: AttendanceStatus, e?: MouseEvent) {
@@ -198,8 +285,10 @@ export class AttendanceSheetPage {
 
   private highlight(studentId: number) {
     this.flashId.set(studentId);
-    const el = this.host.nativeElement.querySelector<HTMLElement>(`[data-testid="${TID.attendance.row(studentId)}"]`);
-    el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    const scroll = () => this.host.nativeElement.querySelector<HTMLElement>(`[data-testid="${TID.attendance.row(studentId)}"]`)
+      ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    // a row added just now (guest) exists after the next render
+    afterNextRender(scroll, { injector: this.injector });
     setTimeout(() => this.flashId() === studentId && this.flashId.set(null), 1600);
   }
 

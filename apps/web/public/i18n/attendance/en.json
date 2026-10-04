@@ -39,6 +39,63 @@
     "noPerm": "You are not allowed to mark attendance",
     "scanNotFound": "Code “{{code}}” is not on this sheet",
     "scanRepeated": "{{name}} is already marked ({{status}})",
-    "scanOk": "OK: {{name}} — {{status}}"
+    "scanOk": "OK: {{name}} — {{status}}",
+    "addGuest": "Student from another group",
+    "parallel": "This session runs together with:"
+  },
+  "guest": {
+    "title": "Add a student from another group",
+    "pick": "Student",
+    "pickPlaceholder": "Type the student name, code or mobile",
+    "pickHint": "A student who is not on this sheet joins as a guest (a free make-up session)",
+    "onSheet": "On the sheet",
+    "checking": "Checking the student…",
+    "warningsLabel": "Before you add them",
+    "confirm": "Add as guest",
+    "free": "Guest visits are free: this session is not charged to them.",
+    "otherGroup": "Another group",
+    "openSheet": "Open its sheet",
+    "fromSchedule": "from the group schedule",
+    "sameTeacher": "same teacher",
+    "sameRoom": "same room",
+    "added": "Added as guest: {{name}} — {{status}}",
+    "busy": "Wait, still checking the previous student",
+    "inactive": {
+      "suspended": "Their enrollment in this group is paused",
+      "withdrawn": "They withdrew from this group",
+      "waitlist": "Still on the waitlist of this group",
+      "completed": "They completed this group",
+      "active": "Their enrollment in this group does not cover this date"
+    },
+    "w": {
+      "not_enrolled": {
+        "title": "Not enrolled in this group",
+        "detail": "They join this session only, as a guest; they are not enrolled in the group."
+      },
+      "inactive_member": {
+        "title": "Enrollment in this group is not running",
+        "detail": "They join this session as a guest; the enrollment stays as it is."
+      },
+      "time_conflict": {
+        "title": "Has a session at the same time",
+        "detail": "Their own group has an overlapping session:"
+      },
+      "already_marked_elsewhere": {
+        "title": "Already marked present in another session at this time",
+        "detail": "Make sure that mark is not a mistake:"
+      },
+      "other_subject": {
+        "title": "A subject they do not take",
+        "detail": "This group is {{subject}}; they are not enrolled in it in any group."
+      },
+      "other_grade": {
+        "title": "Another grade",
+        "detail": "This group is for {{grade}}; the student is in {{own}}."
+      },
+      "parallel_session": {
+        "title": "This session runs with other groups",
+        "detail": "Same teacher or room at the same time; the student may belong to one of them:"
+      }
+    }
   }
 }

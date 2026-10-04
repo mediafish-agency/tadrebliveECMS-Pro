@@ -47,6 +47,24 @@
     @if (store.locked()) {
       <p class="notice bad" role="status"><tui-icon icon="@font.event_busy" />{{ t('attendance.sheet.cancelled') }}</p>
     }
+    <!-- other groups' sessions at the same time with the same teacher or room (in the user's scope) -->
+    @if (s.parallel.length) {
+      <p class="notice info" role="note" [attr.data-testid]="TID.attendance.parallelNotice">
+        <tui-icon icon="@tui.users" />
+        <span>{{ t('attendance.sheet.parallel') }}</span>
+        <span class="par-list">
+          @for (p of s.parallel; track $index; let last = $last) {
+            @if (p.sessionId) {
+              <a class="par" [routerLink]="['/attendance', p.sessionId]"><bdi>{{ p.groupName }}</bdi></a>
+            } @else {
+              <bdi class="par">{{ p.groupName ?? t('attendance.guest.otherGroup') }}</bdi>
+            }
+            <bdi class="num par-time">({{ p.startTime | appDate: 'time' }} – {{ p.endTime | appDate: 'time' }})</bdi>
+            @if (!last) { <span>{{ listSep() }}</span> }
+          }
+        </span>
+      </p>
+    }
 
     <div class="toolbar">
       <label class="scan" [class.disabled]="!canMark()">
@@ -65,6 +83,10 @@
         <button tuiButton type="button" appearance="secondary" iconStart="@font.person_off" class="b-absent" (click)="restAbsent($event)"
                 [disabled]="!canMark() || !store.counts().unmarked" [attr.data-testid]="TID.attendance.restAbsent">
           {{ t('attendance.sheet.restAbsent') }}
+        </button>
+        <button tuiButton type="button" appearance="secondary" iconStart="@tui.user-plus" class="b-guest" (click)="addGuest()"
+                [disabled]="!canMark() || guestBusy()" [attr.data-testid]="TID.attendance.addGuest">
+          {{ t('attendance.sheet.addGuest') }}
         </button>
       </div>
     </div>
@@ -88,7 +110,18 @@
                 <bdi class="name trunc">{{ row.name }}</bdi>
                 <span class="sub">
                   <bdi dir="ltr" class="num code">{{ row.code }}</bdi>
-                  @if (row.guest) { <span class="tag info"><tui-icon icon="@font.swap_horiz" />{{ t('attendance.sheet.guest') }}</span> }
+                  @if (row.guest) {
+                    @let hint = guestHints().get(row.studentId);
+                    @if (hint) {
+                      <!-- added on this sheet: the guest check's warnings -->
+                      <span class="tag info guest-warn" [tuiHint]="hint" [attr.aria-label]="t('attendance.sheet.guest') + ': ' + hint"
+                            [attr.data-testid]="TID.attendance.guestTag(row.studentId)">
+                        <tui-icon icon="@font.swap_horiz" />{{ t('attendance.sheet.guest') }}<tui-icon icon="@tui.triangle-alert" class="warn-ico" />
+                      </span>
+                    } @else {
+                      <span class="tag info" [attr.data-testid]="TID.attendance.guestTag(row.studentId)"><tui-icon icon="@font.swap_horiz" />{{ t('attendance.sheet.guest') }}</span>
+                    }
+                  }
                   @if (row.balanceDue > 0) {
                     <span class="tag due"><tui-icon icon="@font.payments" />{{ t('attendance.sheet.owes', { amount: (row.balanceDue | money) }) }}</span>
                   }
