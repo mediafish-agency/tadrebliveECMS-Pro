@@ -103,6 +103,11 @@ test('center users: create with two roles, change them; roles matrix: toggle a p
   const ids = (keys: string[]): number[] => keys.map(roleId).toSorted((a, b) => a - b);
 
   const userId = await test.step(`add «${USER.name}» as ${FIRST.join(' + ')}`, async () => {
+    // «add» is shown before the roles have loaded: a click then must still get a dialog that lists them
+    await page.route((url) => pathIs(url.toString(), API.search('role')), async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      await route.continue();
+    }, { times: 1 });
     await page.goto(`${center.url}/settings/center/users`);
     await page.getByTestId(SET.userAdd).click();
     const dialog = page.getByRole('dialog');
