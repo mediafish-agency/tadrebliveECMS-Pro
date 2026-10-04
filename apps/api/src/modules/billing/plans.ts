@@ -8,7 +8,7 @@ import type { TenantConn } from '../../db/types.js';
 import { installments, paymentPlans, studentPlans } from '../../db/tenant.schema.js';
 import { apiError } from '../../core/http/errors.js';
 import {
-  DEFAULT_MONTHS, MAX_MONTHS, generateInstallments, type DiscountType, type PlanSnapshot, type PlanType, type PlannedInstallment,
+  DEFAULT_MONTHS, MAX_MONTHS, generateInstallments, type DiscountType, type PlanSnapshot, type PlannedInstallment,
 } from './billing.logic.js';
 import { addMonths, minDate, monthStart } from './dates.js';
 import { applyCredit, cancelCharges, lockStudents } from './ledger.js';
@@ -42,8 +42,6 @@ export interface PlanPrefetch {
   academicYearEnd?: string | null;
   /** brand-new enrollment: there is no previous plan to close */
   fresh?: boolean;
-  /** today (Cairo) — monthly charges are created up to this month (tests pin it) */
-  asOf?: string;
 }
 
 export async function loadTemplate(conn: TenantConn, planId: number): Promise<PlanTemplate> {
@@ -77,7 +75,6 @@ function snapshotOf(plan: PlanTemplate): PlanSnapshot {
 
 async function planInstallments(
   conn: TenantConn, input: PreviewInput, plan: PlanTemplate, enr: EnrollmentInfo | null, academicYearEnd?: string | null,
-  asOf: string = cairoToday(),
 ): Promise<PlannedInstallment[]> {
   const yearEnd = academicYearEnd !== undefined ? academicYearEnd : (await loadCenter(conn)).academicYearEnd;
   return generateInstallments(snapshotOf(plan), {
@@ -88,7 +85,7 @@ async function planInstallments(
     academicYearEnd: yearEnd,
     groupEndDate: enr?.groupEndDate ?? null,
     scheduleDays: enr?.schedule.map((s) => s.day) ?? [],
-    asOf,
+    asOf: cairoToday(), // monthly: up to the current month; ensureMonthlyCharges adds the next ones
   });
 }
 
@@ -211,7 +208,7 @@ export async function createStudentPlan(
     updatedBy: userId,
   }).returning({ id: studentPlans.id });
 
-  let planned = await planInstallments(tx, input, plan, enr, pre.academicYearEnd, pre.asOf);
+  let planned = await planInstallments(tx, input, plan, enr, pre.academicYearEnd);
   // Plan change, re-enrollment, reactivation: never bill a month (or the registration fee) twice for the same
   // student and group — the new plan starts from the first period that is not billed yet.
   if (enr) planned = withoutBilled(planned, await billedSoFar(tx, input.studentId, enr.groupId));
@@ -408,7 +405,6 @@ interface PlanForMonths {
   studentId: number;
   enrollmentId: number | null;
   groupId: number | null;
-  type: PlanType;
   amount: number;
   dueDay: number;
   startDate: string;
@@ -457,9 +453,8 @@ export async function ensureMonthlyCharges(tx: TenantConn, opts: EnsureMonthlyOp
   if (!missing.length) return 0;
 
   const plans = await rows<PlanForMonths>(tx, sql`
-    select sp.id, sp.student_id as "studentId", sp.enrollment_id as "enrollmentId", e.group_id as "groupId", sp.type,
-      sp.amount::float8 as amount, sp.due_day as "dueDay", sp.start_date as "startDate", sp.end_date as "endDate",
-      e.end_date as "enrollmentEndDate", g.end_date as "groupEndDate",
+    select sp.id, sp.student_id as "studentId", sp.enrollment_id as "enrollmentId", e.group_id as "groupId", sp.amount::float8 as amount,
+      sp.due_day as "dueDay", sp.start_date as "startDate", sp.end_date as "endDate", e.end_date as "enrollmentEndDate", g.end_date as "groupEndDate",
       (select c.academic_year_end from center_settings c where c.id = 1) as "academicYearEnd", g.schedule,
       sp.discount_type as "discountType", sp.discount_value::float8 as "discountValue", pp.prorate_first_month as "prorateFirstMonth"
     from student_plans sp
@@ -491,7 +486,7 @@ export async function ensureMonthlyCharges(tx: TenantConn, opts: EnsureMonthlyOp
   for (const m of missing) {
     const p = byPlan.get(m.planId);
     const row = p ? monthsOf(p).get(m.periodMonth) : undefined;
-    if (!p || !row || p.type !== 'monthly') continue; // the lookup and the generator follow the same rules; guard only
+    if (!p || !row) continue; // the lookup and the generator follow the same rules: a guard only
     if (m.reopenId) {
       reopen.push({ id: m.reopenId, row });
     } else {
