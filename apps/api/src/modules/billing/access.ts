@@ -1,5 +1,6 @@
 /** Request-level access helpers shared by the domain modules (groups, attendance, billing, dashboard). */
 import { ForbiddenException } from '@nestjs/common';
+import { isTeacherLimited } from '@ecms/shared';
 import { can, currentUser, maybeCtx } from '../../core/tenancy/tenant-context.js';
 
 /** 403 unless the user has at least one of the permissions. */
@@ -15,7 +16,7 @@ export function assertCanAny(...perms: string[]): void {
  */
 export function teacherScope(): number | null {
   const u = currentUser();
-  if (u.isOwner || !u.roles.includes('teacher')) return null;
+  if (!isTeacherLimited(u)) return null;
   return u.teacherId ?? -1;
 }
 

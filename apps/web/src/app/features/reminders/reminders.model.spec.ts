@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { AbsenceReminderRow, DueReminderRow } from '@ecms/shared';
-import { absenceItems, dueItems, pruneSelection, queueOf, selectionState, visibleItems, withSent } from './reminders.model';
+import { REMINDER_MESSAGE_MAX, type AbsenceReminderRow, type AttendanceSheetRow, type DueReminderRow } from '@ecms/shared';
+import {
+  absenceItem, absenceItems, canSend, dueItems, pruneSelection, queueOf, queueStatus, selectionState, sheetAbsenceRow, visibleItems, withSent,
+} from './reminders.model';
 
 const absence = (studentId: number, v: Partial<AbsenceReminderRow> = {}): AbsenceReminderRow => ({
   studentId, studentName: `طالب ${studentId}`, code: `ST${studentId}`, guardianName: null, phone: `+2010000000${String(studentId).padStart(2, '0')}`,
@@ -48,9 +50,9 @@ describe('queue mode', () => {
   });
 
   it('advances once a row is marked sent locally', () => {
-    const after = withSent(items, new Map([['a-9-1', '2026-10-03T14:00:00Z']]));
+    const after = withSent(items, new Map([['a-9-1', { at: '2026-10-03T14:00:00Z', logged: true }]]));
     expect(queueOf(after, new Set()).map((i) => i.studentId)).toEqual([4, 5]);
-    expect(after.find((i) => i.studentId === 1)!.lastSentAt).toBe('2026-10-03T14:00:00Z');
+    expect(after.find((i) => i.studentId === 1)).toMatchObject({ lastSentAt: '2026-10-03T14:00:00Z', notLogged: false });
     expect(withSent(items, new Map())).toBe(items);
   });
 
@@ -67,5 +69,84 @@ describe('queue mode', () => {
 
   it('drops selections of rows that are gone or cannot be sent', () => {
     expect([...pruneSelection(items, new Set(['a-9-1', 'a-9-3', 'a-7-7']))]).toEqual(['a-9-1']);
+  });
+});
+
+describe('a chat that was opened but not recorded', () => {
+  it('stays sent (the queue moves on) and is flagged, never rolled back to unsent', () => {
+    const items = absenceItems([absence(1), absence(4)], center);
+    const after = withSent(items, new Map([['a-9-1', { at: '2026-10-03T14:00:00Z', logged: false }]]));
+    expect(after[0]).toMatchObject({ lastSentAt: '2026-10-03T14:00:00Z', notLogged: true });
+    expect(queueOf(after, new Set()).map((i) => i.studentId)).toEqual([4]);
+  });
+});
+
+describe('message length', () => {
+  const long = { template: '{student} '.repeat(1), name: 'X' };
+  it('a text over REMINDER_MESSAGE_MAX gets no link (checked before anything opens) and is not queued or selectable', () => {
+    const name = 'غ'.repeat(REMINDER_MESSAGE_MAX + 1);
+    const [item] = absenceItems([absence(1, { studentName: name })], long);
+    expect(item).toMatchObject({ tooLong: true, link: null, phone: '+201000000001' });
+    expect(canSend(item!)).toBe(false);
+    expect(queueOf([item!], new Set())).toEqual([]);
+    const [ok] = absenceItems([absence(1, { studentName: 'غ'.repeat(REMINDER_MESSAGE_MAX) })], long);
+    expect(ok).toMatchObject({ tooLong: false });
+    expect(ok!.link).not.toBeNull();
+  });
+});
+
+describe('queueStatus (the queue bar)', () => {
+  const rows = [absence(1), absence(2), absence(3, { phone: null, phoneSource: null }), absence(4)];
+  const sentAll = (keys: string[]) => new Map(keys.map((k) => [k, { at: '2026-10-03T14:00:00Z', logged: true }]));
+
+  it('names the next row and how many are left', () => {
+    const s = queueStatus(absenceItems(rows, center), new Set());
+    expect(s).toMatchObject({ kind: 'next', remaining: 3 });
+    expect(s.next!.studentId).toBe(1);
+  });
+
+  it('says the selection is done (not «all sent») while other rows are still unsent', () => {
+    const items = withSent(absenceItems(rows, center), sentAll(['a-9-2']));
+    expect(queueStatus(items, new Set(['a-9-2']))).toMatchObject({ kind: 'selectionDone', rest: 2, next: null });
+  });
+
+  it('says nothing is sendable when only rows without a number (or with a too-long text) are left', () => {
+    const items = withSent(absenceItems(rows, center), sentAll(['a-9-1', 'a-9-2', 'a-9-4']));
+    expect(queueStatus(items, new Set())).toMatchObject({ kind: 'blocked', noPhone: 1, tooLong: 0 });
+    const none = absenceItems([absence(5, { phone: null, phoneSource: null })], center);
+    expect(queueStatus(none, new Set())).toMatchObject({ kind: 'blocked', noPhone: 1 });
+    const long = absenceItems([absence(6, { studentName: 'غ'.repeat(REMINDER_MESSAGE_MAX + 1) })], center);
+    expect(queueStatus(long, new Set())).toMatchObject({ kind: 'blocked', noPhone: 0, tooLong: 1 });
+  });
+
+  it('says «all sent» only when every row was sent', () => {
+    const items = withSent(absenceItems(rows.filter((r) => r.phone), center), sentAll(['a-9-1', 'a-9-2', 'a-9-4']));
+    expect(queueStatus(items, new Set())).toMatchObject({ kind: 'done' });
+    expect(queueStatus(items, new Set(['a-9-1']))).toMatchObject({ kind: 'done' });
+  });
+});
+
+describe('the attendance sheet message', () => {
+  const sheetRow = (v: Partial<AttendanceSheetRow> = {}): AttendanceSheetRow => ({
+    studentId: 7, code: 'ST7', name: 'Youssef Ahmed', nameAr: 'يوسف أحمد', phone: '01198765432', guardianPhone: '0223456789', guardianName: 'أحمد',
+    whatsapp: null, enrollmentId: 1, status: 'absent', note: null, checkInAt: null, balanceDue: 0, guest: false, ...v,
+  });
+  const session = { id: 9, groupId: 3, groupName: 'فيزياء', date: '2026-10-03', startTime: '16:30' };
+
+  it('always uses the Arabic name and the Arabic 12h time, exactly like /reminders', () => {
+    const row = sheetAbsenceRow(sheetRow(), session);
+    expect(row).toMatchObject({ studentName: 'يوسف أحمد', phone: '+201198765432', phoneSource: 'student', sessionId: 9, startTime: '16:30' });
+    const item = absenceItem(row, center);
+    expect(item.message).toContain('بغياب يوسف أحمد عن حصة فيزياء يوم السبت 03/10/2026 الساعة 4:30 م.');
+    expect(item.message).not.toContain('Youssef');
+    expect(item).toMatchObject({ key: 'a-9-7', ref: { sessionId: 9, date: '2026-10-03' } });
+    // the same text /reminders renders for that absence
+    expect(item.message).toBe(absenceItems([{ ...row, lastSentAt: null }], center)[0]!.message);
+  });
+
+  it('prefers the guardian mobile, then the student\'s WhatsApp number', () => {
+    expect(sheetAbsenceRow(sheetRow({ guardianPhone: '01012345678' }), session)).toMatchObject({ phone: '+201012345678', phoneSource: 'guardian' });
+    expect(sheetAbsenceRow(sheetRow({ whatsapp: '01266677788' }), session)).toMatchObject({ phone: '+201266677788', phoneSource: 'student' });
+    expect(sheetAbsenceRow(sheetRow({ phone: null }), session)).toMatchObject({ phone: null, phoneSource: null });
   });
 });

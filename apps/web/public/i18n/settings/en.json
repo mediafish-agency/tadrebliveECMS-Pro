@@ -178,7 +178,8 @@
       "preview": "Preview with sample data",
       "reset": "Restore the default text",
       "unknown": "These fields are unknown and will stay as written: {{list}}",
-      "empty": "Write the message, or restore the default text"
+      "empty": "Write the message, or restore the default text",
+      "tooLong": "With the sample data the message has {{n}} characters, more than the {{max}} allowed — messages this long cannot be sent, shorten the text"
     }
   }
 }

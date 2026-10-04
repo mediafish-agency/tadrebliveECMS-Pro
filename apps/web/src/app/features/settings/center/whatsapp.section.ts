@@ -6,10 +6,10 @@ import { TuiIcon, TuiLabel, TuiButton, TuiTextfield } from '@taiga-ui/core';
 import { TuiChip, TuiTextarea } from '@taiga-ui/kit';
 import { map, startWith } from 'rxjs';
 import {
-  DEFAULT_REMINDER_TEMPLATES, REMINDER_KINDS, REMINDER_PLACEHOLDERS, reminderTemplate, renderTemplate, sampleReminderVars, unknownPlaceholders,
-  type CenterSettings, type ReminderKind,
+  DEFAULT_REMINDER_TEMPLATES, REMINDER_KINDS, REMINDER_MESSAGE_MAX, REMINDER_PLACEHOLDERS, reminderTemplate, reminderTooLong, renderTemplate,
+  sampleReminderVars, unknownPlaceholders, type CenterSettings, type ReminderKind,
 } from '@ecms/shared';
-import { LabelPipe } from '../../../core/i18n/pipes';
+import { LabelPipe, NumPipe } from '../../../core/i18n/pipes';
 import { formState } from '../../../core/forms/form-state';
 import { CenterSectionBase } from './center-section.base';
 import { SettingsSection } from './settings-section';
@@ -33,7 +33,7 @@ type WhatsappForm = ReturnType<typeof buildForm>;
  */
 @Component({
   selector: 'ecms-whatsapp-section',
-  imports: [ReactiveFormsModule, TranslocoPipe, TuiButton, TuiChip, TuiIcon, TuiLabel, TuiTextarea, TuiTextfield, LabelPipe, SettingsSection],
+  imports: [ReactiveFormsModule, TranslocoPipe, TuiButton, TuiChip, TuiIcon, TuiLabel, TuiTextarea, TuiTextfield, LabelPipe, NumPipe, SettingsSection],
   template: `
     <ecms-settings-section icon="chat" [title]="'settings.center.sections.whatsapp' | transloco" [hint]="'settings.center.hints.whatsapp' | transloco"
                            [dirty]="state.dirty()" [saving]="store.saving()" (save)="save()" (discard)="discard()">
@@ -75,6 +75,12 @@ type WhatsappForm = ReturnType<typeof buildForm>;
             <figure class="preview">
               <figcaption><tui-icon icon="@font.visibility" />{{ 'settings.center.waTemplates.preview' | transloco }}</figcaption>
               <div class="bubble" dir="auto" [attr.data-testid]="'wa-preview-' + k">{{ previews()[k] }}</div>
+              @if (tooLong()[k]) {
+                <p class="warn" role="status" [attr.data-testid]="'wa-too-long-' + k">
+                  <tui-icon icon="@font.warning" />
+                  <span>{{ 'settings.center.waTemplates.tooLong' | transloco: { n: (previews()[k].length | num), max: (messageMax | num) } }}</span>
+                </p>
+              }
             </figure>
           </section>
         }
@@ -115,6 +121,7 @@ export class WhatsappSection extends CenterSectionBase<WhatsappForm> {
   protected readonly placeholders = REMINDER_PLACEHOLDERS;
   protected readonly control = CONTROL;
   protected readonly max = TEMPLATE_MAX;
+  protected readonly messageMax = REMINDER_MESSAGE_MAX;
   private readonly injector = inject(Injector);
   readonly form = buildForm(inject(NonNullableFormBuilder));
   readonly state = formState(this.form);
@@ -127,6 +134,11 @@ export class WhatsappSection extends CenterSectionBase<WhatsappForm> {
     const out = {} as Record<ReminderKind, string>;
     for (const k of REMINDER_KINDS) out[k] = renderTemplate(reminderTemplate(k, v[CONTROL[k]]), sampleReminderVars(k, this.centerName()));
     return out;
+  });
+  /** the text filled with the sample data is over REMINDER_MESSAGE_MAX: real messages would be refused (never cut) */
+  readonly tooLong = computed(() => {
+    const p = this.previews();
+    return { absence: reminderTooLong(p.absence), due: reminderTooLong(p.due) };
   });
   readonly unknown = computed(() => {
     const v = this.values();

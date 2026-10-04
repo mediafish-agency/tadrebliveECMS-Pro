@@ -165,7 +165,10 @@ export type AttendanceStatus = 'present' | 'absent' | 'late' | 'excused';
 export interface AttendanceSheetRow {
   studentId: number;
   code: string;
+  /** in the UI language (English name in the English UI when there is one) */
   name: string;
+  /** always the Arabic name: messages to guardians (WhatsApp) are written in Arabic whatever the UI language */
+  nameAr: string;
   phone: string | null;
   guardianPhone: string | null;
   /** for the {guardian} placeholder of the WhatsApp absence message */

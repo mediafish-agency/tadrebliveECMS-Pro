@@ -19,7 +19,7 @@ export const TID = {
   },
   export: { dialog: 'export-dialog', submit: 'export-submit' },
   group: { enroll: 'group-enroll', enrollSubmit: 'group-enroll-submit', generateSessions: 'group-generate-sessions' },
-  attendance: { card: (i: number) => `att-card-${i}`, allPresent: 'att-all-present', restAbsent: 'att-rest-absent', row: (studentId: number) => `att-row-${studentId}`, mark: (studentId: number, status: string) => `att-${studentId}-${status}`, saved: 'att-saved', scan: 'att-scan' },
+  attendance: { card: (i: number) => `att-card-${i}`, allPresent: 'att-all-present', restAbsent: 'att-rest-absent', row: (studentId: number) => `att-row-${studentId}`, mark: (studentId: number, status: string) => `att-${studentId}-${status}`, saved: 'att-saved', scan: 'att-scan', whatsapp: (studentId: number) => `att-wa-${studentId}` },
   payment: { collect: 'pay-collect', amount: 'pay-amount', method: 'pay-method', submit: 'pay-submit', receipt: 'pay-receipt', receiptNo: 'receipt-no' },
   platform: { newCenter: 'platform-new-center', slug: 'tenant-slug', nameAr: 'tenant-name-ar', ownerName: 'tenant-owner-name', ownerPhone: 'tenant-owner-phone', create: 'tenant-create', status: 'tenant-status', password: 'tenant-password', open: 'tenant-open' },
   settings: { save: 'settings-save', lang: 'settings-lang' },

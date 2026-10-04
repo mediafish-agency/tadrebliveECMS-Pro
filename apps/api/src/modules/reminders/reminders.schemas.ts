@@ -25,7 +25,9 @@ export const LogReminderSchema = z.object({
     if (!n) c.addIssue({ code: 'custom', message: 'invalid_mobile' });
     return n ?? '';
   }),
-  message: z.string().trim().min(1).max(REMINDER_MESSAGE_MAX),
+  // longer than REMINDER_MESSAGE_MAX → 422 message_too_long from the service (a clear error; nothing is cut); this cap
+  // only bounds the body
+  message: z.string().trim().min(1).max(REMINDER_MESSAGE_MAX * 4),
   ref: z.object({
     sessionId: id.optional(),
     date: ymdSchema.optional(),

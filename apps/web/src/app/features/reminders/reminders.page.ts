@@ -6,10 +6,11 @@ import { TuiDay } from '@taiga-ui/cdk';
 import { TuiButton, TuiCalendar, TuiCheckbox, TuiDropdown, TuiHint, TuiIcon } from '@taiga-ui/core';
 import { TuiSegmented, TuiSkeleton, TuiSwitch, TuiTabs } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
-import { TID, addDays, type DueReminderScope, type ReminderKind } from '@ecms/shared';
+import { REMINDER_MESSAGE_MAX, TID, addDays, type DueReminderScope, type ReminderKind } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
 import { AuthService } from '../../core/auth/auth.service';
 import { Toast } from '../../core/feedback/toast.service';
+import { I18nService } from '../../core/i18n/i18n.service';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { PageHeader } from '../../core/ui/page-header';
 import { dayToIso, isoToDay } from '../../core/ui/taiga.providers';
@@ -18,7 +19,8 @@ import { BillingApi } from '../payments/billing-api';
 import { cairoNow, injectCairoClock } from '../attendance/session-phase';
 import { ReminderAccess, RemindersApi } from './reminders-api';
 import {
-  absenceItems, canSend, dueItems, isSent, pruneSelection, queueOf, selectionState, visibleItems, withSent, type ReminderItem,
+  absenceItems, canSend, dueItems, isSent, pruneSelection, queueStatus, selectionState, visibleItems, withSent,
+  type ReminderItem, type SentMark,
 } from './reminders.model';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -27,8 +29,9 @@ const TAB_ICONS: Record<ReminderKind, string> = { absence: '@font.person_off', d
 /**
  * /reminders?tab=absence|due&date=YYYY-MM-DD&scope=due|overdue — رسائل واتساب لأولياء الأمور.
  * Every «ابعت واتساب» is a plain link to wa.me (opens WhatsApp in a new tab, or the system browser in the desktop app)
- * and records the message through POST /api/reminders/log. Browsers block several popups at once, so queue mode
- * («ابعت للي بعده») opens one chat per tap, walking the selected (or all) rows that were not sent yet.
+ * and records the message through POST /api/reminders/log (left click, keyboard, and middle click / new tab).
+ * Browsers block several popups at once, so queue mode («ابعت للي بعده») opens one chat per tap, walking the selected
+ * (or all) rows that were not sent yet. A text over REMINDER_MESSAGE_MAX gets no link at all (checked before opening).
  */
 @Component({
   selector: 'ecms-reminders',
@@ -49,8 +52,10 @@ export class RemindersPage {
   private toast = inject(Toast);
   private app = inject(AppContext);
   private auth = inject(AuthService);
+  private i18n = inject(I18nService);
   protected readonly access = inject(ReminderAccess);
   protected readonly TID = TID;
+  protected readonly messageMax = REMINDER_MESSAGE_MAX;
   protected readonly tabIcons = TAB_ICONS;
   private readonly clock = injectCairoClock();
 
@@ -74,8 +79,8 @@ export class RemindersPage {
 
   readonly unsentOnly = signal(false);
   readonly selected = signal<ReadonlySet<string>>(new Set());
-  /** reminders sent from this screen: key → sentAt (until the list reloads from the server) */
-  private readonly sent = signal<ReadonlyMap<string, string>>(new Map());
+  /** reminders sent from this screen: key → when, and whether it was recorded (until the list reloads from the server) */
+  private readonly sent = signal<ReadonlyMap<string, SentMark>>(new Map());
   /** messages shown in full */
   readonly expanded = signal<ReadonlySet<string>>(new Set());
 
@@ -105,8 +110,8 @@ export class RemindersPage {
   });
   readonly visible = computed(() => visibleItems(this.items(), this.unsentOnly()));
   readonly sentCount = computed(() => this.items().filter(isSent).length);
-  readonly queue = computed(() => queueOf(this.visible(), this.selected()));
-  readonly next = computed(() => this.queue()[0] ?? null);
+  readonly queue = computed(() => queueStatus(this.visible(), this.selected()));
+  readonly next = computed(() => this.queue().next);
   readonly selection = computed(() => selectionState(this.visible(), this.selected()));
   /** select-all checkbox value: null = some (Taiga shows a null model as indeterminate) */
   readonly allChecked = computed(() => ({ all: true, none: false, some: null })[this.selection()]);
@@ -164,6 +169,10 @@ export class RemindersPage {
   toggleAll() {
     this.selected.set(this.selection() === 'all' ? new Set() : new Set(this.visible().filter(canSend).map((i) => i.key)));
   }
+  /** «كمّل الباقي»: the selected rows are done, walk every other unsent row. */
+  clearSelection() {
+    this.selected.set(new Set());
+  }
   toggleMessage(key: string) {
     const next = new Set(this.expanded());
     if (next.has(key)) next.delete(key);
@@ -175,26 +184,32 @@ export class RemindersPage {
 
   /**
    * Click on a wa.me link (row button or queue button): the browser opens the chat itself (the link's default
-   * action), we record it. Marked sent right away so the queue moves on; rolled back if the log fails.
+   * action), we record it. Marked sent right away so the queue moves on. The chat is already open when the log
+   * answers, so a failed log keeps the row as sent, flagged «ماتسجلتش», with a toast saying why.
    */
-  send(item: ReminderItem) {
-    if (!item.phone || !item.link) return;
-    const previous = this.sent().get(item.key);
-    this.setSent(item.key, new Date().toISOString());
+  send(item: ReminderItem, e?: Event) {
+    if (!item.phone || !item.link || item.tooLong) {
+      e?.preventDefault();
+      return;
+    }
+    const at = new Date().toISOString();
+    this.setSent(item.key, { at, logged: true });
     this.api.log({ kind: item.kind, studentId: item.studentId, phone: item.phone, message: item.message, ref: item.ref }).subscribe({
-      next: (entry) => this.setSent(item.key, entry.sentAt),
-      error: (e) => {
-        this.setSent(item.key, previous ?? null);
-        this.toast.error(e, 'reminders.logError');
+      next: (entry) => this.setSent(item.key, { at: entry.sentAt, logged: true }),
+      error: (err) => {
+        this.setSent(item.key, { at, logged: false });
+        this.toast.error({ message: this.i18n.t('reminders.logError', { reason: this.toast.message(err) }) });
       },
     });
   }
 
-  private setSent(key: string, at: string | null) {
-    const next = new Map(this.sent());
-    if (at) next.set(key, at);
-    else next.delete(key);
-    this.sent.set(next);
+  /** Middle click opens the link in a new tab without a click event: record it too. */
+  sendAux(item: ReminderItem, e: MouseEvent) {
+    if (e.button === 1) this.send(item, e);
+  }
+
+  private setSent(key: string, mark: SentMark) {
+    this.sent.set(new Map(this.sent()).set(key, mark));
   }
 
   /* ---------------------------------------------------------------- view helpers */

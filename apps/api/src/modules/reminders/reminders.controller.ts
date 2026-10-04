@@ -4,7 +4,7 @@ import { Can } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { tdb } from '../../core/tenancy/tenant-context.js';
 import { actor, teacherScope } from '../billing/access.js';
-import { assertDuesReminders, assertReminders } from './reminders.access.js';
+import { assertDuesReminders, assertReminders, mayRemindDues } from './reminders.access.js';
 import {
   AbsencesQuerySchema, DuesQuerySchema, HistoryQuerySchema, LogReminderSchema,
   type AbsencesQuery, type DuesQuery, type HistoryQuery, type LogReminderInput,
@@ -38,10 +38,13 @@ export class RemindersController {
     return logReminder(tdb(), body, { teacherId: teacherScope(), userId: actor().userId });
   }
 
-  /** GET /api/reminders/history?studentId=&limit= — newest first. */
+  /**
+   * GET /api/reminders/history?studentId=&limit= — newest first. Money reminders only for users who may see money due
+   * (same rule as /dues); a teacher-limited user sees the absences of their own sessions only.
+   */
   @Get('history')
   history(@Query(new ZodPipe(HistoryQuerySchema)) q: HistoryQuery): Promise<ReminderLogEntry[]> {
     assertReminders();
-    return reminderHistory(tdb(), q.studentId, q.limit, teacherScope());
+    return reminderHistory(tdb(), q.studentId, q.limit, { teacherId: teacherScope(), dues: mayRemindDues() });
   }
 }

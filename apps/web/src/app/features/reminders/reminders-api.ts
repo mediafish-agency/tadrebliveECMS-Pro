@@ -2,11 +2,12 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import type { Observable } from 'rxjs';
 import {
-  API, type AbsenceReminderRow, type DueReminderRow, type DueReminderScope, type LogReminderRequest, type ReminderLogEntry,
+  API, canSendDueReminders, canSendReminders,
+  type AbsenceReminderRow, type DueReminderRow, type DueReminderScope, type LogReminderRequest, type ReminderLogEntry,
 } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 
-/** WhatsApp reminders endpoints: absences of a day, money due, the send log and a student's history. */
+/** WhatsApp reminders endpoints: absences of a day, money due and the send log. */
 @Injectable({ providedIn: 'root' })
 export class RemindersApi {
   private http = inject(HttpClient);
@@ -22,25 +23,18 @@ export class RemindersApi {
   log(body: LogReminderRequest): Observable<ReminderLogEntry> {
     return this.http.post<ReminderLogEntry>(API.reminders.log, body);
   }
-
-  history(studentId: number, limit = 20): Observable<ReminderLogEntry[]> {
-    return this.http.get<ReminderLogEntry[]>(API.reminders.history, { params: { studentId, limit } });
-  }
 }
 
-/** Mirrors the API rules: `reminder:send`, and money due also needs a money permission and no teacher limit. */
+/** The API's rules (shared with it through @ecms/shared): `reminder:send`; money due also needs a money permission and no teacher limit. */
 @Injectable({ providedIn: 'root' })
 export class ReminderAccess {
   private auth = inject(AuthService);
 
   canSend(): boolean {
-    return this.auth.can('reminder:send');
+    return canSendReminders(this.auth.user());
   }
 
   canSendDues(): boolean {
-    const u = this.auth.user();
-    if (!u || !this.canSend()) return false;
-    const teacherLimited = !u.isOwner && u.roles.includes('teacher');
-    return !teacherLimited && ['payment:read', 'installment:read', 'payment:collect', 'report:finance'].some((p) => this.auth.can(p));
+    return canSendDueReminders(this.auth.user());
   }
 }

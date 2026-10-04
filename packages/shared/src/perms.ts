@@ -22,6 +22,26 @@ export function hasPerm(perms: readonly string[] | ReadonlySet<string>, p: strin
   return has('*') || has(p) || has(p.split(':')[0] + ':*');
 }
 
+/** The parts of a signed-in user the permission rules look at (SessionUser on the web, AuthUser on the API). */
+export interface PermUser {
+  isOwner: boolean;
+  roles: readonly string[];
+  perms: readonly string[] | ReadonlySet<string>;
+}
+
+/** Owner, or has the permission (`*`, exact, or `model:*`). */
+export function userCan(u: PermUser | null | undefined, p: string): boolean {
+  return !!u && (u.isOwner || hasPerm(u.perms, p));
+}
+
+/**
+ * Teacher record rule (the registry's `teacherId = $teacher_id` rule for role 'teacher'): a non-owner with the
+ * 'teacher' role only sees their own groups' sessions and records, and never money.
+ */
+export function isTeacherLimited(u: Pick<PermUser, 'isOwner' | 'roles'>): boolean {
+  return !u.isOwner && u.roles.includes('teacher');
+}
+
 /** All permission strings (for the role editor matrix). */
 export function allPermissions(): string[] {
   const out: string[] = [];

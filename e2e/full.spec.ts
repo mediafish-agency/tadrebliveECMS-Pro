@@ -181,6 +181,12 @@ test('center lifecycle: provision → import → search → group → attendance
     await openAttendanceSheet(page, center.url, session.id);
     await expect(page.getByTestId(TID.attendance.row(absent))).toBeVisible();
     await markAttendance(page, session.id, ids, { [absent]: 'absent' });
+    // the sheet offers WhatsApp for the saved absent mark only, with the Arabic message
+    const wa = page.getByTestId(TID.attendance.whatsapp(absent));
+    await expect(wa).toBeVisible();
+    await expect(wa).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(new URL((await wa.getAttribute('href'))!).searchParams.get('text')).toContain(STUDENTS.enroll.names[4]!);
+    await expect(page.locator('[data-testid^="att-wa-"]')).toHaveCount(1);
 
     expect(await api.count('attendance', ['sessionId', '=', session.id])).toBe(ids.length);
     expect(await api.count('attendance', and(['sessionId', '=', session.id], ['status', '=', 'absent']))).toBe(1);

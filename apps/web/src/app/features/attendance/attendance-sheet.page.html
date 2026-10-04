@@ -93,9 +93,11 @@
                   }
                 </span>
               </div>
-              @if (st === 'absent' && whatsapp(row); as wa) {
+              <!-- saved absent marks only (waItems) -->
+              @if (waItems().get(row.studentId); as wa) {
                 <a tuiIconButton appearance="flat" size="s" [iconStart]="waSent().has(row.studentId) ? '@font.mark_chat_read' : '@font.chat'" class="wa"
-                   [href]="wa.link" target="_blank" rel="noopener" (click)="logWhatsapp(row, wa)"
+                   [href]="wa.link" target="_blank" rel="noopener noreferrer" (click)="logWhatsapp(wa)" (auxclick)="logWhatsapp(wa, $event)"
+                   [attr.data-testid]="TID.attendance.whatsapp(row.studentId)"
                    [tuiHint]="waSent().has(row.studentId) ? t('attendance.sheet.whatsappSent') : t('attendance.sheet.whatsapp')">{{ t('attendance.sheet.whatsapp') }}</a>
               }
             </div>

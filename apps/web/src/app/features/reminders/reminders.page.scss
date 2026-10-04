@@ -43,8 +43,9 @@
   &:hover { --bar: var(--ecms-signal); }
   &.picked { border-color: var(--ecms-border-strong); --bar: var(--ecms-ink); }
   &.is-sent { --bar: var(--ecms-ok); }
-  &.no-phone { grid-template-areas: 'pick who phone ctx act' '. msg msg msg msg' '. hint hint hint hint'; }
-  &.no-phone .who, &.no-phone .ctx, &.no-phone .msg { opacity: .72; }
+  // no number, or a text over the limit: not sendable, with a hint row saying why
+  &.blocked { grid-template-areas: 'pick who phone ctx act' '. msg msg msg msg' '. hint hint hint hint'; }
+  &.blocked .who, &.blocked .ctx, &.blocked .msg { opacity: .72; }
 }
 .pick { grid-area: pick; display: grid; place-items: center; }
 .who { grid-area: who; display: flex; align-items: center; gap: var(--ecms-space-3); min-inline-size: 0; }
@@ -77,6 +78,8 @@
   display: inline-flex; align-items: center; gap: 4px; padding-inline: 6px var(--ecms-space-2); border-radius: var(--ecms-radius-pill);
   background: var(--ecms-ok-bg); color: var(--ecms-ok); font-size: 12px; font-weight: 600; line-height: 24px; white-space: nowrap;
   tui-icon { font-size: 16px; }
+  // sent, but POST /api/reminders/log failed: the chat was opened, our record is missing
+  &.not-logged { background: var(--ecms-warn-bg); color: var(--ecms-warn); }
 }
 .send { white-space: nowrap; }
 
@@ -96,7 +99,7 @@
 }
 .msg.open .msg-text { display: block; -webkit-line-clamp: unset; line-clamp: none; }
 
-.nophone-hint {
+.blocked-hint {
   grid-area: hint; display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--ecms-space-2); margin: 0;
   color: var(--ecms-text-2); font-size: 12px;
   tui-icon { font-size: 16px; color: var(--ecms-warn); }
@@ -117,6 +120,7 @@
 .q-text { flex: 1; display: flex; flex-direction: column; gap: 1px; min-inline-size: 0; }
 .q-next { display: flex; align-items: center; gap: 6px; font-weight: 600; min-inline-size: 0; white-space: nowrap; }
 .q-next.done { color: var(--ecms-ok); tui-icon { font-size: 20px; } }
+.q-next.blocked { color: var(--ecms-text-2); tui-icon { font-size: 20px; color: var(--ecms-warn); } }
 .q-name { min-inline-size: 0; }
 .q-meta { font-size: 12px; color: var(--ecms-text-2); }
 .q-btn { flex: none; }
@@ -129,7 +133,7 @@
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas: 'pick who act' '. phone ctx' '. msg msg';
   }
-  .item.no-phone { grid-template-areas: 'pick who act' '. phone ctx' '. msg msg' '. hint hint'; }
+  .item.blocked { grid-template-areas: 'pick who act' '. phone ctx' '. msg msg' '. hint hint'; }
 }
 @media (max-width: 599.98px) {
   .toolbar { gap: var(--ecms-space-2); }
@@ -144,7 +148,7 @@
     padding: var(--ecms-space-3);
     column-gap: var(--ecms-space-3);
   }
-  .item.no-phone { grid-template-areas: 'pick who' '. phone' '. ctx' '. msg' '. hint' '. act'; }
+  .item.blocked { grid-template-areas: 'pick who' '. phone' '. ctx' '. msg' '. hint' '. act'; }
   .phone { flex-direction: row; align-items: baseline; gap: var(--ecms-space-2); }
   // 44px touch targets around the small checkboxes / switch (docs/DESIGN.md §3)
   .pick { position: relative; }

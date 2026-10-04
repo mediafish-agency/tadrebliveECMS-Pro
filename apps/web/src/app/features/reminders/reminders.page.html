@@ -83,7 +83,7 @@
         @if (visible().length) {
           <ol class="list">
             @for (item of visible(); track item.key) {
-              <li class="item" [class.is-sent]="item.lastSentAt" [class.no-phone]="!item.link" [class.picked]="selected().has(item.key)"
+              <li class="item" [class.is-sent]="item.lastSentAt" [class.blocked]="!item.link" [class.picked]="selected().has(item.key)"
                   [attr.data-testid]="TID.reminders.row(item.key)">
                 <label class="pick">
                   <input tuiCheckbox type="checkbox" size="s" [ngModel]="selected().has(item.key)" [disabled]="!item.link"
@@ -132,18 +132,20 @@
 
                 <div class="act">
                   @if (item.lastSentAt; as at) {
-                    <span class="sent-chip" [attr.data-testid]="TID.reminders.sent(item.key)">
-                      <tui-icon icon="@font.done_all" />
+                    <span class="sent-chip" [class.not-logged]="item.notLogged" [attr.data-testid]="TID.reminders.sent(item.key)">
+                      <tui-icon [icon]="item.notLogged ? '@font.sync_problem' : '@font.done_all'" />
                       @if (sentToday(at)) {
                         {{ t('reminders.sentAt', { time: (at | appDate: 'time') }) }}
                       } @else {
                         {{ t('reminders.sentOn', { date: (at | appDate) }) }}
                       }
+                      @if (item.notLogged) { <span class="nl">· {{ t('reminders.notLogged') }}</span> }
                     </span>
                   }
                   @if (item.link; as link) {
                     <a tuiButton size="s" [appearance]="item.lastSentAt ? 'flat' : 'secondary'" iconStart="@font.send" class="send rtl-flip-icon"
-                       [href]="link" target="_blank" rel="noopener noreferrer" (click)="send(item)" [attr.data-testid]="TID.reminders.send(item.key)">
+                       [href]="link" target="_blank" rel="noopener noreferrer" (click)="send(item, $event)" (auxclick)="sendAux(item, $event)"
+                       [attr.data-testid]="TID.reminders.send(item.key)">
                       {{ item.lastSentAt ? t('reminders.sendAgain') : t('reminders.send') }}
                     </a>
                   } @else {
@@ -152,16 +154,25 @@
                   }
                 </div>
 
+                <!-- the name is the message itself (an aria-label would hide it); aria-expanded says it opens -->
                 <button type="button" class="msg" [class.open]="expanded().has(item.key)" [attr.aria-expanded]="expanded().has(item.key)"
-                        [attr.aria-label]="t('reminders.message')" (click)="toggleMessage(item.key)">
-                  <tui-icon icon="@font.chat" class="msg-ico" /><span class="msg-text" dir="auto">{{ item.message }}</span>
+                        (click)="toggleMessage(item.key)">
+                  <tui-icon icon="@font.chat" class="msg-ico" /><span class="sr-only">{{ t('reminders.messageSr') }}</span><span class="msg-text" dir="auto">{{ item.message }}</span>
                 </button>
 
-                @if (!item.link) {
-                  <p class="nophone-hint">
+                @if (!item.phone) {
+                  <p class="blocked-hint">
                     <tui-icon icon="@font.info" />
                     <span>{{ t('reminders.noPhoneHint') }}</span>
                     <a class="to-student" [routerLink]="['/m/student', item.studentId]">{{ t('reminders.openStudent') }}</a>
+                  </p>
+                } @else if (item.tooLong) {
+                  <p class="blocked-hint">
+                    <tui-icon icon="@font.warning" />
+                    <span>{{ t('reminders.tooLong', { n: (item.message.length | num), max: (messageMax | num) }) }}</span>
+                    @if (canEditTemplates()) {
+                      <a class="to-student" routerLink="/settings/center/whatsapp">{{ t('reminders.editTemplates') }}</a>
+                    }
                   </p>
                 }
               </li>
@@ -176,22 +187,42 @@
     </div>
 
     @if (items().length) {
-      <footer class="queuebar" aria-live="polite">
+      @let q = queue();
+      <footer class="queuebar" aria-live="polite" [attr.data-state]="q.kind">
         <div class="q-text">
-          @if (next(); as n) {
-            <span class="q-next">{{ t('reminders.queue.upNext') }} <bdi class="trunc q-name">{{ n.studentName }}</bdi></span>
-            <span class="q-meta">
-              {{ t('reminders.queue.remaining', { n: (queue().length | num) }) }}
-              @if (selected().size) { · {{ t('reminders.queue.selected', { n: (selected().size | num) }) }} }
-            </span>
-          } @else {
-            <span class="q-next done"><tui-icon icon="@font.task_alt" />{{ t('reminders.queue.done') }}</span>
-            <span class="q-meta">{{ t('reminders.queue.hint') }}</span>
+          @switch (q.kind) {
+            @case ('next') {
+              <span class="q-next">{{ t('reminders.queue.upNext') }} <bdi class="trunc q-name">{{ q.next?.studentName }}</bdi></span>
+              <span class="q-meta">
+                {{ t('reminders.queue.remaining', { n: (q.remaining | num) }) }}
+                @if (selected().size) { · {{ t('reminders.queue.selected', { n: (selected().size | num) }) }} }
+              </span>
+            }
+            @case ('selectionDone') {
+              <span class="q-next done"><tui-icon icon="@font.task_alt" />{{ t('reminders.queue.selectionDone') }}</span>
+              <span class="q-meta">{{ t('reminders.queue.rest', { n: (q.rest | num) }) }}</span>
+            }
+            @case ('blocked') {
+              <span class="q-next blocked"><tui-icon icon="@font.info" />{{ t('reminders.queue.blocked') }}</span>
+              <span class="q-meta">
+                @if (q.noPhone) { {{ t('reminders.queue.noPhone', { n: (q.noPhone | num) }) }} }
+                @if (q.noPhone && q.tooLong) { · }
+                @if (q.tooLong) { {{ t('reminders.queue.tooLong', { n: (q.tooLong | num) }) }} }
+              </span>
+            }
+            @default {
+              <span class="q-next done"><tui-icon icon="@font.task_alt" />{{ t('reminders.queue.done') }}</span>
+              <span class="q-meta">{{ t('reminders.queue.hint') }}</span>
+            }
           }
         </div>
         @if (next(); as n) {
           <a tuiButton appearance="accent" iconStart="@font.send" class="q-btn rtl-flip-icon" [href]="n.link" target="_blank" rel="noopener noreferrer"
-             (click)="send(n)" [tuiHint]="t('reminders.queue.hint')" [attr.data-testid]="TID.reminders.queue">{{ t('reminders.queue.next') }}</a>
+             (click)="send(n, $event)" (auxclick)="sendAux(n, $event)" [tuiHint]="t('reminders.queue.hint')"
+             [attr.data-testid]="TID.reminders.queue">{{ t('reminders.queue.next') }}</a>
+        } @else if (q.kind === 'selectionDone') {
+          <button tuiButton type="button" appearance="secondary" iconStart="@font.playlist_play" class="q-btn" (click)="clearSelection()"
+                  [attr.data-testid]="TID.reminders.queue">{{ t('reminders.queue.continue') }}</button>
         } @else {
           <button tuiButton type="button" appearance="accent" iconStart="@font.send" class="q-btn rtl-flip-icon" disabled
                   [attr.data-testid]="TID.reminders.queue">{{ t('reminders.queue.next') }}</button>

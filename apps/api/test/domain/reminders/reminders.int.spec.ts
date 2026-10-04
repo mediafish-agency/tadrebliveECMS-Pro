@@ -4,6 +4,7 @@
  * absences of a date (+ teacher record rule, phone fallback, lastSentAt per session), money due (overdue vs due,
  * 7-day window), the log endpoint's validation and the history. Skipped when the DB or the table is missing.
  */
+import 'reflect-metadata';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { addDays, type AbsenceReminderRow, type DueReminderRow } from '@ecms/shared';
@@ -11,9 +12,10 @@ import { devTenantDb, withTenant } from '../../helpers/tenant-ctx.js';
 import { runInTx, tdb } from '../../../src/core/tenancy/tenant-context.js';
 import { installments, students } from '../../../src/db/tenant.schema.js';
 import { registerDomainHooks } from '../../../src/modules/groups/domain-hooks.js';
-import { saveAttendance } from '../../../src/modules/attendance/attendance.service.js';
+import { attendanceSheet, saveAttendance } from '../../../src/modules/attendance/attendance.service.js';
 import { teacherScope } from '../../../src/modules/billing/access.js';
 import { assertDuesReminders, assertReminders } from '../../../src/modules/reminders/reminders.access.js';
+import { RemindersController } from '../../../src/modules/reminders/reminders.controller.js';
 import { LogReminderSchema, type LogReminderInput } from '../../../src/modules/reminders/reminders.schemas.js';
 import { absenceRows, dueRows, logReminder, reminderHistory } from '../../../src/modules/reminders/reminders.service.js';
 import type { ReminderSender } from '../../../src/modules/reminders/reminder-senders.js';
@@ -90,6 +92,15 @@ describe.skipIf(!up)(`WhatsApp reminders (tenant DB ecms_t_${DB})`, () => {
     expect(mine(await withTenant(db, () => absenceRows(tdb(), addDays(date, 1), null)))).toEqual([]);
   });
 
+  it('the attendance sheet carries the Arabic name for the WhatsApp message, also in the English UI', async () => {
+    await db.update(students).set({ nameEn: `Reminder student ${RUN}` }).where(sql`id = ${s[0]!}`);
+    const sheet = await withTenant(db, () => attendanceSheet(tdb(), g1Session, null, 'en'));
+    const row = sheet.rows.find((r) => r.studentId === s[0])!;
+    expect(row).toMatchObject({ name: `Reminder student ${RUN}`, nameAr: `طالب تذكير ${RUN} 1`, guardianName: 'محمود سعيد', status: 'absent' });
+    const ar = await withTenant(db, () => attendanceSheet(tdb(), g1Session, null, 'ar'));
+    expect(ar.rows.find((r) => r.studentId === s[0])).toMatchObject({ name: `طالب تذكير ${RUN} 1`, nameAr: `طالب تذكير ${RUN} 1` });
+  });
+
   it('limits a teacher to the absences of their own sessions', async () => {
     const teacher = roleUser('teacher', 9301, t1);
     const list = mine(await withTenant(db, () => absenceRows(tdb(), date, teacherScope()), teacher));
@@ -127,9 +138,34 @@ describe.skipIf(!up)(`WhatsApp reminders (tenant DB ecms_t_${DB})`, () => {
     expect(issues({ ...ok, phone: '0223456789' })).toEqual(['phone:invalid_mobile']);
     expect(issues({ ...ok, kind: 'absence' })).toEqual(['ref.sessionId:session_required']);
     expect(issues({ ...ok, message: '   ' }).map((x) => x.split(':')[0])).toEqual(['message']);
-    expect(issues({ ...ok, message: 'x'.repeat(2001) }).map((x) => x.split(':')[0])).toEqual(['message']);
+    // over REMINDER_MESSAGE_MAX: refused by the service with a clear 422 (below); the schema only bounds the body
+    expect(issues({ ...ok, message: 'x'.repeat(2001) })).toEqual([]);
+    expect(issues({ ...ok, message: 'x'.repeat(8001) }).map((x) => x.split(':')[0])).toEqual(['message']);
     expect(issues({ ...ok, ref: { foo: 1 } }).length).toBeGreaterThan(0);
     expect(issues({ ...ok, extra: true }).length).toBeGreaterThan(0);
+  });
+
+  it('refuses (422) a reminder that is not about a real absence or a number of the student, and never cuts a long text', async () => {
+    const count = async () => ((await db.execute(sql`select count(*)::int as n from reminder_log where student_id = any(${sql.param(s)}::int[])`)).rows[0] as { n: number }).n;
+    const before = await count();
+    const log = (v: Record<string, unknown>) =>
+      failure(withTenant(db, () => logReminder(tdb(), parse({ kind: 'absence', message: 'غاب', ref: { sessionId: g1Session }, ...v }), { teacherId: null, userId: 1 })));
+    // s4 was present in that session
+    expect(await log({ studentId: s[3], phone: mobile(4) })).toMatchObject({ status: 422, code: 'student_not_absent' });
+    // s5 was absent, but in another session
+    expect(await log({ studentId: s[4], phone: mobile(5) })).toMatchObject({ status: 422, code: 'student_not_absent' });
+    // another student's number / a number the student does not have
+    expect(await log({ studentId: s[0], phone: mobile(4) })).toMatchObject({ status: 422, code: 'reminder_phone_mismatch' });
+    expect(await log({ studentId: s[2], phone: mobile(1) })).toMatchObject({ status: 422, code: 'reminder_phone_mismatch' });
+    // the student's own mobile is fine when the guardian only has a landline (s2), in any format
+    await withTenant(db, () => logReminder(tdb(), parse({
+      kind: 'absence', studentId: s[1], phone: `0${mobile(2).slice(3)}`, message: 'غاب', ref: { sessionId: g1Session },
+    }), { teacherId: null, userId: 1 }));
+    expect(await count()).toBe(before + 1);
+    await db.execute(sql`delete from reminder_log where student_id = ${s[1]!}`);
+    // too long: a clear error, nothing stored (and nothing cut)
+    expect(await log({ studentId: s[0], phone: mobile(1), message: 'غ'.repeat(2001) })).toMatchObject({ status: 422, code: 'message_too_long' });
+    expect(await count()).toBe(before);
   });
 
   it('lists money due: overdue past the grace days vs everything due, with the oldest date and next installment', async () => {
@@ -153,12 +189,20 @@ describe.skipIf(!up)(`WhatsApp reminders (tenant DB ecms_t_${DB})`, () => {
     expect(due[1]).toMatchObject({ dueNow: 200, overdue: 0, oldestDueDate: today, nextDue: null, installmentIds: [i2!], phoneSource: 'student' });
   });
 
+  it('refuses (422) a dues reminder for a student who owes nothing now', async () => {
+    // s5 has no installments at all
+    const body = parse({ kind: 'due', studentId: s[4], phone: mobile(5), message: 'مصاريف', ref: {} });
+    expect(await failure(withTenant(db, () => logReminder(tdb(), body, { teacherId: null, userId: 1 })))).toMatchObject({ status: 422, code: 'nothing_due' });
+  });
+
   it('counts a dues reminder as sent for 7 days and keeps the installments it was about', async () => {
     const accountant = roleUser('accountant', 9304);
     const [{ installmentIds }] = mine(await withTenant(db, () => dueRows(tdb(), 'overdue'))) as [DueReminderRow];
+    const [foreign] = mine(await withTenant(db, () => dueRows(tdb(), 'due'))).filter((r) => r.studentId === s[1]).flatMap((r) => r.installmentIds);
     const entry = await withTenant(db, () => logReminder(tdb(), parse({
-      kind: 'due', studentId: s[0], phone: mobile(1), message: 'مصاريف', ref: { installmentIds: [...installmentIds, ...installmentIds] },
+      kind: 'due', studentId: s[0], phone: mobile(1), message: 'مصاريف', ref: { installmentIds: [...installmentIds, foreign!, ...installmentIds] },
     }), { teacherId: null, userId: 9304 }), accountant);
+    // deduplicated, and another student's installment is not kept
     expect(entry.ref).toEqual({ installmentIds });
     expect(mine(await withTenant(db, () => dueRows(tdb(), 'overdue')))[0]!.lastSentAt).toBe(entry.sentAt);
 
@@ -177,12 +221,27 @@ describe.skipIf(!up)(`WhatsApp reminders (tenant DB ecms_t_${DB})`, () => {
   });
 
   it('returns a student\'s history newest first; a teacher sees only absences of their own sessions', async () => {
-    const all = await withTenant(db, () => reminderHistory(tdb(), s[0]!, 20, null));
+    const all = await withTenant(db, () => reminderHistory(tdb(), s[0]!, 20, { teacherId: null, dues: true }));
+    // the dues reminder was moved 8 days back above
     expect(all.map((e) => e.kind)).toEqual(['absence', 'due']);
     expect(all[0]).toMatchObject({ studentId: s[0], ref: { sessionId: g1Session } });
-    expect(await withTenant(db, () => reminderHistory(tdb(), s[0]!, 1, null))).toHaveLength(1);
-    expect((await withTenant(db, () => reminderHistory(tdb(), s[0]!, 20, t1))).map((e) => e.kind)).toEqual(['absence']);
-    expect(await withTenant(db, () => reminderHistory(tdb(), s[0]!, 20, t2))).toEqual([]);
+    expect(await withTenant(db, () => reminderHistory(tdb(), s[0]!, 1, { teacherId: null, dues: true }))).toHaveLength(1);
+    expect((await withTenant(db, () => reminderHistory(tdb(), s[0]!, 20, { teacherId: null, dues: false }))).map((e) => e.kind)).toEqual(['absence']);
+    // a teacher never sees money, even if the flag says otherwise
+    expect((await withTenant(db, () => reminderHistory(tdb(), s[0]!, 20, { teacherId: t1, dues: true }))).map((e) => e.kind)).toEqual(['absence']);
+    expect(await withTenant(db, () => reminderHistory(tdb(), s[0]!, 20, { teacherId: t2, dues: false }))).toEqual([]);
+  });
+
+  it('GET /history hides money reminders from users who may not see money due (same rule as /dues)', async () => {
+    const history = (user: ReturnType<typeof roleUser>) =>
+      withTenant(db, async () => (await new RemindersController().history({ studentId: s[0]!, limit: 20 })).map((e) => e.kind), user);
+    expect(await history(roleUser('accountant', 9311))).toEqual(['absence', 'due']);
+    expect(await history(roleUser('secretary', 9312))).toEqual(['absence', 'due']);
+    const sendOnly = { ...roleUser('assistant', 9313), perms: new Set(['reminder:send', 'student:read']) };
+    expect(await history(sendOnly)).toEqual(['absence']);
+    const teacherWithMoney = { ...roleUser('teacher', 9314, t1), perms: new Set(['reminder:send', 'payment:read']) };
+    expect(await history(teacherWithMoney)).toEqual(['absence']);
+    expect(await failure(history(roleUser('assistant', 9315)))).toMatchObject({ status: 403 });
   });
 
   it('keeps money reminders away from teachers and from roles without a money permission', async () => {
@@ -199,7 +258,7 @@ describe.skipIf(!up)(`WhatsApp reminders (tenant DB ecms_t_${DB})`, () => {
 
   it('deleting a student removes their reminder log', async () => {
     const lone = await student(9, { guardianPhone: mobile(9) });
-    await withTenant(db, () => logReminder(tdb(), parse({ kind: 'due', studentId: lone, phone: mobile(9), message: 'x', ref: {} }), { teacherId: null, userId: 1 }));
+    await db.execute(sql`insert into reminder_log (kind, student_id, phone, message) values ('due', ${lone}, ${mobile(9)}, 'x')`);
     await db.delete(students).where(sql`id = ${lone}`);
     const left = await db.execute(sql`select count(*)::int as n from reminder_log where student_id = ${lone}`);
     expect(left.rows[0]).toEqual({ n: 0 });

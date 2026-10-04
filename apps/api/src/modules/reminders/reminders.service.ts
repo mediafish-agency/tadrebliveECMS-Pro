@@ -6,12 +6,12 @@
  */
 import { sql } from 'drizzle-orm';
 import {
-  DUE_REMINDER_WINDOW_DAYS, reminderPhone,
+  DUE_REMINDER_WINDOW_DAYS, REMINDER_MESSAGE_MAX, normalizeEgMobile, reminderPhone, reminderTooLong,
   type AbsenceReminderRow, type DueReminderRow, type DueReminderScope, type ReminderLogEntry, type ReminderRef,
 } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
 import { apiError } from '../../core/http/errors.js';
-import { one, rows, toIso } from '../billing/sql.js';
+import { one, pgArray, rows, toIso } from '../billing/sql.js';
 import { teacherFilter } from '../attendance/session-cards.js';
 import type { LogReminderInput } from './reminders.schemas.js';
 import { waLinkSender, type ReminderSender } from './reminder-senders.js';
@@ -34,7 +34,10 @@ function withPhone<T extends PhoneCols>(r: T): Omit<T, keyof PhoneCols> & Pick<A
 
 type AbsenceSqlRow = Omit<AbsenceReminderRow, 'phone' | 'phoneSource' | 'lastSentAt'> & PhoneCols & { lastSentAt: Date | string | null };
 
-/** Absent marks on `date` (cancelled sessions excluded); a teacher-limited user sees their own sessions only. */
+/**
+ * Absent marks of the sessions on `date` (cancelled sessions excluded); a teacher-limited user sees their own sessions
+ * only. Filters on the session's date (class_sessions_date_idx), then joins its marks.
+ */
 export async function absenceRows(conn: TenantConn, date: string, teacherId: number | null): Promise<AbsenceReminderRow[]> {
   const list = await rows<AbsenceSqlRow>(conn, sql`
     select a.student_id as "studentId", st.name_ar as "studentName", st.code, st.guardian_name as "guardianName",
@@ -42,11 +45,11 @@ export async function absenceRows(conn: TenantConn, date: string, teacherId: num
       s.group_id as "groupId", g.name as "groupName", s.id as "sessionId", s.date, to_char(s.start_time, 'HH24:MI') as "startTime",
       (select max(r.sent_at) from reminder_log r
         where r.kind = 'absence' and r.student_id = a.student_id and r.ref->>'sessionId' = s.id::text) as "lastSentAt"
-    from attendance a
-    join class_sessions s on s.id = a.session_id
+    from class_sessions s
     join groups g on g.id = s.group_id
+    join attendance a on a.session_id = s.id
     join students st on st.id = a.student_id
-    where a.session_date = ${date}::date and a.status = 'absent' and s.state <> 'cancelled' and ${teacherFilter(teacherId)}
+    where s.date = ${date}::date and s.state <> 'cancelled' and a.status = 'absent' and ${teacherFilter(teacherId)}
     order by s.start_time, g.name, s.id, st.name_ar, st.id
     limit ${MAX_ROWS}`);
   return list.map((r) => ({ ...withPhone(r), lastSentAt: toIso(r.lastSentAt) }));
@@ -89,28 +92,65 @@ const toEntry = (r: LogSqlRow): ReminderLogEntry => ({ ...r, ref: (r.ref ?? {}) 
 
 const studentNotFound = () => apiError(404, 'student_not_found', { ar: 'الطالب ده مش موجود', en: 'Student not found' });
 const sessionNotFound = () => apiError(404, 'session_not_found', { ar: 'الحصة دي مش موجودة', en: 'Session not found' });
+const messageTooLong = () => apiError(422, 'message_too_long', {
+  ar: `الرسالة أطول من ${REMINDER_MESSAGE_MAX} حرف — قصّر نص الرسالة من إعدادات السنتر`,
+  en: `The message is longer than ${REMINDER_MESSAGE_MAX} characters — shorten the text in the center settings`,
+}, { max: REMINDER_MESSAGE_MAX });
+const phoneNotStudent = () => apiError(422, 'reminder_phone_mismatch', {
+  ar: 'الرقم ده مش من أرقام الطالب أو ولي أمره', en: 'This number is not one of the student\'s or guardian\'s numbers',
+});
+const notAbsent = () => apiError(422, 'student_not_absent', {
+  ar: 'الطالب ده مش متسجل غايب في الحصة دي', en: 'This student is not marked absent in this session',
+});
+const nothingDue = () => apiError(422, 'nothing_due', { ar: 'الطالب ده مش عليه فلوس مستحقة دلوقتي', en: 'This student owes nothing right now' });
+
+interface StudentPhones {
+  id: number;
+  guardianPhone: string | null;
+  phone: string | null;
+  whatsapp: string | null;
+}
 
 /**
- * Record a reminder that was just sent (the exact text). An absence reminder must point at a session the user may
- * see (teacher record rule); the absence date is taken from the session.
+ * Record a reminder that was just sent (the exact text). Refused (422) unless it is about something real:
+ * the number is one of the student's (guardian mobile, WhatsApp or mobile); an absence reminder points at a session
+ * the user may see (teacher record rule, 404 otherwise) in which the student is marked absent (the date is taken
+ * from the session); a dues reminder is about a student who owes money now (only their own installments are kept
+ * as its ref). A text over REMINDER_MESSAGE_MAX is refused, never cut.
  */
 export async function logReminder(
   conn: TenantConn, input: LogReminderInput, opts: { teacherId: number | null; userId: number | null; sender?: ReminderSender },
 ): Promise<ReminderLogEntry> {
-  const student = await one<{ id: number }>(conn, sql`select id from students where id = ${input.studentId}`);
+  const student = await one<StudentPhones>(conn, sql`
+    select id, guardian_phone as "guardianPhone", phone, whatsapp from students where id = ${input.studentId}`);
   if (!student) throw studentNotFound();
+  if (reminderTooLong(input.message)) throw messageTooLong();
+  const numbers = [student.guardianPhone, student.whatsapp, student.phone].map((p) => normalizeEgMobile(p)).filter(Boolean);
+  if (!numbers.includes(input.phone)) throw phoneNotStudent();
 
   let ref: ReminderRef = {};
   if (input.kind === 'absence') {
-    const s = await one<{ id: number; date: string }>(conn, sql`
-      select s.id, s.date from class_sessions s join groups g on g.id = s.group_id
+    const s = await one<{ id: number; date: string; absent: boolean }>(conn, sql`
+      select s.id, s.date, exists (
+        select 1 from attendance a where a.session_id = s.id and a.student_id = ${input.studentId} and a.status = 'absent'
+      ) as absent
+      from class_sessions s join groups g on g.id = s.group_id
       where s.id = ${input.ref.sessionId!} and ${teacherFilter(opts.teacherId)}`);
     if (!s) throw sessionNotFound();
+    if (!s.absent) throw notAbsent();
     ref = { sessionId: s.id, date: s.date };
   } else {
+    const ids = [...new Set(input.ref.installmentIds ?? [])];
+    const due = await one<{ dueNow: number; ids: number[] }>(conn, sql`
+      select coalesce((select b.due_now from student_balances b where b.student_id = ${input.studentId}), 0)::float8 as "dueNow",
+        coalesce((select array_agg(i.id order by i.id) from installments i
+          where i.student_id = ${input.studentId} and i.id = any(${pgArray(ids)}::int[])), '{}'::int[]) as ids`);
+    if (!due || !(due.dueNow > 0)) throw nothingDue();
+    const own = new Set(due.ids);
+    const installmentIds = ids.filter((i) => own.has(i));
     ref = {
       ...(input.ref.date ? { date: input.ref.date } : {}),
-      ...(input.ref.installmentIds?.length ? { installmentIds: [...new Set(input.ref.installmentIds)] } : {}),
+      ...(installmentIds.length ? { installmentIds } : {}),
     };
   }
 
@@ -133,13 +173,17 @@ export async function logReminder(
 }
 
 /**
- * A student's reminders, newest first. A teacher-limited user only sees absence reminders of their own sessions
- * (no money).
+ * A student's reminders, newest first. Money reminders ('due', with amounts in the text) only when `dues` (the user
+ * may see money due: canSendDueReminders); a teacher-limited user only sees absence reminders of their own sessions.
  */
-export async function reminderHistory(conn: TenantConn, studentId: number, limit: number, teacherId: number | null): Promise<ReminderLogEntry[]> {
-  const scope = teacherId === null ? sql`true` : sql`r.kind = 'absence' and exists (
+export async function reminderHistory(
+  conn: TenantConn, studentId: number, limit: number, opts: { teacherId: number | null; dues: boolean },
+): Promise<ReminderLogEntry[]> {
+  const kinds = opts.dues && opts.teacherId === null ? sql`true` : sql`r.kind = 'absence'`;
+  const sessions = opts.teacherId === null ? sql`true` : sql`exists (
     select 1 from class_sessions s join groups g on g.id = s.group_id
-    where s.id::text = r.ref->>'sessionId' and ${teacherFilter(teacherId)})`;
+    where s.id::text = r.ref->>'sessionId' and ${teacherFilter(opts.teacherId)})`;
+  const scope = sql`${kinds} and ${sessions}`;
   const list = await rows<LogSqlRow>(conn, sql`
     select r.id, r.kind, r.student_id as "studentId", r.phone, r.message, r.ref, r.channel,
       r.sent_by as "sentBy", u.name as "sentByName", r.sent_at as "sentAt"

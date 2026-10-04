@@ -9,11 +9,35 @@ import type { L } from './i18n.js';
 import type { AbsenceReminderRow, DueReminderRow, ReminderKind, ReminderPhoneSource } from './api.js';
 import { WEEKDAY_LABELS, weekdayOf } from './eg/calendar.js';
 import { normalizeEgMobile, whatsappNumber } from './eg/phone.js';
+import { isTeacherLimited, userCan, type PermUser } from './perms.js';
 
 export const REMINDER_KINDS: readonly ReminderKind[] = ['absence', 'due'];
 
 /** Longest text a reminder may carry (WhatsApp allows far more; a reminder is a few lines). */
 export const REMINDER_MESSAGE_MAX = 2000;
+
+/** The rendered text is too long to send (the API refuses it with 422 message_too_long; nothing is cut silently). */
+export const reminderTooLong = (message: string): boolean => message.trim().length > REMINDER_MESSAGE_MAX;
+
+/* ------------------------------------------------------------------ who may send what (API + web) */
+
+/** Sending any reminder (and reading the absences list / the send log). */
+export const REMINDER_SEND_PERM = 'reminder:send';
+
+/**
+ * A money-due reminder shows what a student owes, so besides `reminder:send` it needs one of these (reading a
+ * balance = reading payments, installments or the finance reports), and is never open to a teacher-limited user.
+ */
+export const DUES_READ_PERMS: readonly string[] = ['payment:read', 'installment:read', 'payment:collect', 'report:finance'];
+
+export function canSendReminders(u: PermUser | null | undefined): boolean {
+  return userCan(u, REMINDER_SEND_PERM);
+}
+
+/** May see money-due reminders: the /dues list, POST log kind 'due', and 'due' rows of a student's history. */
+export function canSendDueReminders(u: PermUser | null | undefined): boolean {
+  return !!u && canSendReminders(u) && !isTeacherLimited(u) && DUES_READ_PERMS.some((p) => userCan(u, p));
+}
 
 export interface ReminderPlaceholder {
   /** written in a template as `{key}` (`{{key}}` works too) */

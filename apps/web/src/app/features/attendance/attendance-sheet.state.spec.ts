@@ -9,7 +9,7 @@ const SHEET: AttendanceSheet = {
     state: 'scheduled', enrolled: 2, present: 0, absent: 0, color: null, topic: null, startsAt: '2026-10-03T13:00:00Z', lateAfterMin: 10,
   },
   rows: [1, 2].map((id) => ({
-    studentId: id, code: `S${id}`, name: `Student ${id}`, phone: null, guardianPhone: null, enrollmentId: id, status: null, note: null,
+    studentId: id, code: `S${id}`, name: `Student ${id}`, nameAr: `طالب ${id}`, phone: null, guardianPhone: null, enrollmentId: id, status: null, note: null,
     checkInAt: null, balanceDue: 0, guest: false,
   })),
 };
@@ -171,5 +171,33 @@ describe('attendance autosave (#33)', () => {
     state.mark(2, 'late');
     vi.advanceTimersByTime(1000);
     expect(puts).toHaveLength(3);
+  });
+});
+
+describe('saved absent marks (the WhatsApp link)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('an absent mark counts only once the server has it, and stops counting as soon as it changes', () => {
+    const { state, puts, ok } = harness();
+    expect([...state.savedAbsent()]).toEqual([]);
+    state.mark(1, 'absent');
+    expect([...state.savedAbsent()]).toEqual([]); // only marked here
+    vi.advanceTimersByTime(1000);
+    expect(puts).toHaveLength(1);
+    expect([...state.savedAbsent()]).toEqual([]); // the save is in flight
+    ok(0);
+    expect([...state.savedAbsent()]).toEqual([1]);
+    state.mark(1, 'present');
+    expect([...state.savedAbsent()]).toEqual([]);
+    state.mark(1, 'absent'); // back to absent, but not saved again yet
+    expect([...state.savedAbsent()]).toEqual([]);
+  });
+
+  it('absent marks loaded with the sheet are saved', () => {
+    const sheet: AttendanceSheet = { ...SHEET, rows: SHEET.rows.map((r) => ({ ...r, status: r.studentId === 2 ? 'absent' : 'present' })) };
+    const state = new AttendanceSheetState({ api: { sheet: () => of(structuredClone(sheet)), save: () => of({ saved: 0, charged: 0 }) } });
+    state.load(5);
+    expect([...state.savedAbsent()]).toEqual([2]);
   });
 });

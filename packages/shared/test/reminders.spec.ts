@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_REMINDER_TEMPLATES, REMINDER_PLACEHOLDERS, absenceReminderVars, dueReminderVars, reminderAmount, reminderDate, reminderKey,
+  DEFAULT_REMINDER_TEMPLATES, DUES_READ_PERMS, REMINDER_MESSAGE_MAX, REMINDER_PLACEHOLDERS, absenceReminderVars, canSendDueReminders,
+  canSendReminders, reminderTooLong, dueReminderVars, reminderAmount, reminderDate, reminderKey,
   reminderPhone, reminderTemplate, reminderTime, reminderWeekday, renderTemplate, sampleReminderVars, unknownPlaceholders, whatsappLink,
 } from '../src/reminders.js';
-import { SEEDED_ROLES, hasPerm } from '../src/perms.js';
+import { SEEDED_ROLES, hasPerm, isTeacherLimited, type PermUser } from '../src/perms.js';
 
 describe('renderTemplate', () => {
   it('fills {key} and {{key}} placeholders, with or without inner spaces', () => {
@@ -137,5 +138,37 @@ describe('reminder:send permission', () => {
   it('is seeded for admin, secretary and accountant, not teachers or assistants', () => {
     for (const key of ['admin', 'secretary', 'accountant', 'owner']) expect(hasPerm(role(key), 'reminder:send'), key).toBe(true);
     for (const key of ['teacher', 'assistant']) expect(hasPerm(role(key), 'reminder:send'), key).toBe(false);
+  });
+});
+
+describe('who may send reminders (shared by the API guards and the web)', () => {
+  const user = (roles: string[], perms: string[], isOwner = false): PermUser => ({ isOwner, roles, perms });
+  const seeded = (key: string) => user([key], SEEDED_ROLES.find((r) => r.key === key)!.permissions);
+
+  it('absences need reminder:send; the owner always may', () => {
+    expect(canSendReminders(user(['owner'], [], true))).toBe(true);
+    expect(canSendReminders(seeded('secretary'))).toBe(true);
+    expect(canSendReminders(seeded('assistant'))).toBe(false);
+    expect(canSendReminders(user(['x'], ['reminder:*']))).toBe(true);
+    expect(canSendReminders(null)).toBe(false);
+  });
+
+  it('money due also needs a money permission and is never open to a teacher-limited user', () => {
+    expect(DUES_READ_PERMS).toEqual(['payment:read', 'installment:read', 'payment:collect', 'report:finance']);
+    for (const key of ['admin', 'secretary', 'accountant']) expect(canSendDueReminders(seeded(key)), key).toBe(true);
+    expect(canSendDueReminders(user(['owner'], [], true))).toBe(true);
+    expect(canSendDueReminders(user(['clerk'], ['reminder:send']))).toBe(false);
+    for (const p of DUES_READ_PERMS) expect(canSendDueReminders(user(['clerk'], ['reminder:send', p])), p).toBe(true);
+    expect(canSendDueReminders(user(['clerk'], ['payment:read']))).toBe(false);
+    expect(canSendDueReminders(user(['teacher'], ['reminder:send', 'payment:read']))).toBe(false);
+    // an owner who also has the teacher role is not limited
+    expect(isTeacherLimited({ isOwner: true, roles: ['teacher'] })).toBe(false);
+    expect(isTeacherLimited({ isOwner: false, roles: ['secretary', 'teacher'] })).toBe(true);
+  });
+
+  it('a text longer than REMINDER_MESSAGE_MAX is too long (surrounding spaces do not count)', () => {
+    expect(reminderTooLong('غ'.repeat(REMINDER_MESSAGE_MAX))).toBe(false);
+    expect(reminderTooLong(` ${'غ'.repeat(REMINDER_MESSAGE_MAX)}\n`)).toBe(false);
+    expect(reminderTooLong('غ'.repeat(REMINDER_MESSAGE_MAX + 1))).toBe(true);
   });
 });
