@@ -4,6 +4,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiHint, TuiIcon } from '@taiga-ui/core';
 import { TID } from '@ecms/shared';
 import { AppContext } from '../context/app-context';
+import { IS_DESKTOP_APP } from '../context/desktop-shell';
 import { AuthService } from '../auth/auth.service';
 import { PLATFORM_MENU, TENANT_MENU, visibleMenu } from './menu';
 
@@ -124,9 +125,10 @@ export class Sidebar {
   protected readonly TID = TID;
   private ctx = inject(AppContext);
   private auth = inject(AuthService);
+  private desktopApp = inject(IS_DESKTOP_APP);
   protected readonly isPlatform = this.ctx.isPlatform;
   readonly sections = computed(() => {
     this.auth.user(); // re-evaluate when the session/permissions change
-    return visibleMenu(this.ctx.isPlatform() ? PLATFORM_MENU : TENANT_MENU, (p) => this.auth.can(p));
+    return visibleMenu(this.ctx.isPlatform() ? PLATFORM_MENU : TENANT_MENU, (p) => this.auth.can(p), { desktopApp: this.desktopApp });
   });
 }

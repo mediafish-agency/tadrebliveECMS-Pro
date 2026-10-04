@@ -5,10 +5,11 @@ import { TuiDataList, TuiDropdown, TuiIcon } from '@taiga-ui/core';
 import { TuiAvatar } from '@taiga-ui/kit';
 import { TID } from '@ecms/shared';
 import { AppContext } from '../context/app-context';
+import { IS_DESKTOP_APP } from '../context/desktop-shell';
 import { AuthService } from '../auth/auth.service';
 import { LoginPipe } from '../i18n/pipes';
 
-/** OWNER: F1. Avatar button + Taiga dropdown: إعداداتي, إعدادات السنتر, خروج. */
+/** OWNER: F1. Avatar button + Taiga dropdown: إعداداتي, إعدادات السنتر, تطبيق الكمبيوتر (not inside the desktop app), خروج. */
 @Component({
   selector: 'ecms-user-menu',
   imports: [RouterLink, TranslocoPipe, TuiAvatar, TuiDataList, TuiDropdown, TuiIcon, LoginPipe],
@@ -34,6 +35,11 @@ import { LoginPipe } from '../i18n/pipes';
         @if (showCenterSettings()) {
           <a tuiOption iconStart="@font.settings" routerLink="/settings/center" data-testid="menu-center-settings" (click)="close()">
             {{ 'nav.centerSettings' | transloco }}
+          </a>
+        }
+        @if (!inDesktopApp) {
+          <a tuiOption iconStart="@font.install_desktop" routerLink="/download" data-testid="menu-download" (click)="close()">
+            {{ 'nav.desktopApp' | transloco }}
           </a>
         }
         <hr class="sep" />
@@ -73,6 +79,8 @@ export class UserMenu {
   protected readonly TID = TID;
   private auth = inject(AuthService);
   private ctx = inject(AppContext);
+  /** the desktop app doesn't advertise itself */
+  protected readonly inDesktopApp = inject(IS_DESKTOP_APP);
   readonly open = signal(false);
   readonly user = this.auth.user;
   readonly initials = computed(() => initialsOf(this.user()?.name ?? ''));

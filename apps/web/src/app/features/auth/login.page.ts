@@ -2,14 +2,15 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import type { HttpErrorResponse } from '@angular/common/http';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
+import { TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLink, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading } from '@taiga-ui/kit';
 import { map } from 'rxjs';
 import { TID } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
+import { IS_DESKTOP_APP } from '../../core/context/desktop-shell';
 import { AuthService } from '../../core/auth/auth.service';
 import { isSafeReturnUrl, landingUrl } from '../../core/auth/home';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -37,12 +38,15 @@ const PLATFORM_PERKS: readonly Perk[] = [
   { icon: 'monitor_heart', key: 'auth.hero.platformHealth' },
 ];
 
-/** OWNER: F1. Sign-in for centers (mobile/username) and the platform console (email). Split screen; full-page boot states. */
+/**
+ * OWNER: F1. Sign-in for centers (mobile/username) and the platform console (email). Split screen; full-page boot states;
+ * «حمّل تطبيق الكمبيوتر» (/download) above the footer, except inside the desktop app.
+ */
 @Component({
   selector: 'ecms-login-page',
   imports: [
-    NgTemplateOutlet, ReactiveFormsModule, TranslocoPipe, TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield, TuiButtonLoading,
-    BrandMark, BootError,
+    NgTemplateOutlet, ReactiveFormsModule, RouterLink, TranslocoPipe, TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLink, TuiTextfield,
+    TuiButtonLoading, BrandMark, BootError,
   ],
   templateUrl: './login.page.html',
   styleUrl: './login.page.scss',
@@ -53,6 +57,8 @@ export class LoginPage {
   protected readonly ctx = inject(AppContext);
   protected readonly i18n = inject(I18nService);
   protected readonly theme = inject(ThemeService);
+  /** the desktop app hides «حمّل تطبيق الكمبيوتر» (it is the app) */
+  protected readonly inDesktopApp = inject(IS_DESKTOP_APP);
   private auth = inject(AuthService);
   private prefs = inject(UserPrefs);
   private toast = inject(Toast);

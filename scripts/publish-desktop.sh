@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Publish the desktop installers: stage ASCII-safe copies + SHA256SUMS + manifest.json (scripts/desktop-manifest.mjs),
+# then rsync them to /srv/ecms/downloads on the app VPS. Caddy serves that folder at /downloads/* on every host
+# (deploy/Caddyfile), and the «تطبيق الكمبيوتر» page (/download) reads /downloads/manifest.json.
+#
+# Usage: scripts/publish-desktop.sh [SRC_DIR] [--yes | --dry-run] [--published-at <ISO>]
+#   SRC_DIR       Tauri bundles + SHA256SUMS (default: /mnt/D/tadrebliveECMS-Pro/dist-desktop)
+#   --dry-run     the default: stage and print what would be uploaded; nothing leaves this machine
+#   --yes         upload for real (installers first, manifest.json next, then prune older versions)
+# Env: DEPLOY_HOST (root@162.243.84.124), DOWNLOADS_DIR (/srv/ecms/downloads), PUBLIC_URL (https://ecms.tadreb.live)
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
+export PATH=$HOME/.nvm/versions/node/v22.22.3/bin:$PATH
+
+HOST=${DEPLOY_HOST:-root@162.243.84.124}
+DEST=${DOWNLOADS_DIR:-/srv/ecms/downloads}
+PUBLIC_URL=${PUBLIC_URL:-https://ecms.tadreb.live}
+STAGE=$ROOT/.deploy-downloads
+SRC=/mnt/D/tadrebliveECMS-Pro/dist-desktop
+APPLY=0
+DRY=0
+MANIFEST_ARGS=()
+
+usage() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; }
+while (($#)); do
+  case "$1" in
+    --yes) APPLY=1 ;;
+    --dry-run | -n) DRY=1 ;;
+    --published-at) MANIFEST_ARGS+=(--published-at "${2:?--published-at needs a value}"); shift ;;
+    -h | --help) usage; exit 0 ;;
+    -*) echo "unknown option $1" >&2; usage >&2; exit 2 ;;
+    *) SRC=$1 ;;
+  esac
+  shift
+done
+((DRY)) && APPLY=0 # --dry-run always wins
+[[ -d "$SRC" ]] || { echo "no such folder: $SRC" >&2; exit 1; }
+
+echo "→ stage $SRC → $STAGE"
+node scripts/desktop-manifest.mjs "$SRC" "$STAGE" "${MANIFEST_ARGS[@]}"
+
+# -rtp + --chmod: world-readable files owned by the remote user (root), whatever the local modes are;
+# --delay-updates: each batch appears at once (no half-written installer under its final name).
+RSYNC=(rsync -rtp --chmod=D755,F644 --delay-updates --human-readable --itemize-changes --rsync-path="mkdir -p '$DEST' && rsync")
+STEP_FILES=("${RSYNC[@]}" --exclude manifest.json "$STAGE/" "$HOST:$DEST/")
+STEP_MANIFEST=("${RSYNC[@]}" "$STAGE/manifest.json" "$HOST:$DEST/manifest.json")
+STEP_PRUNE=("${RSYNC[@]}" --delete "$STAGE/" "$HOST:$DEST/")
+
+if ((!APPLY)); then
+  echo
+  echo "DRY RUN — nothing was uploaded. Staged:"
+  ls -l "$STAGE"
+  echo
+  echo "manifest.json:"
+  cat "$STAGE/manifest.json"
+  echo
+  echo "With --yes this runs, in order:"
+  printf '  %q' "${STEP_FILES[@]}"; echo
+  printf '  %q' "${STEP_MANIFEST[@]}"; echo
+  printf '  %q' "${STEP_PRUNE[@]}"; echo
+  exit 0
+fi
+
+echo "→ 1/3 installers + SHA256SUMS → $HOST:$DEST"
+"${STEP_FILES[@]}"
+echo "→ 2/3 manifest.json (the download page switches to the new version)"
+"${STEP_MANIFEST[@]}"
+echo "→ 3/3 prune older versions"
+"${STEP_PRUNE[@]}"
+
+echo "→ check $PUBLIC_URL/downloads/manifest.json"
+if curl -fsS --max-time 15 "$PUBLIC_URL/downloads/manifest.json" | grep -q '"version"'; then
+  echo "✓ published: $PUBLIC_URL/download"
+else
+  echo "! uploaded, but $PUBLIC_URL/downloads/manifest.json is not served yet (is the /downloads/* block in the live Caddyfile?)" >&2
+  exit 1
+fi

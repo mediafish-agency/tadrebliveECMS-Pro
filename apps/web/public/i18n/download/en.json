@@ -1,0 +1,96 @@
+{
+  "title": "Desktop app",
+  "kicker": "For Windows, macOS and Linux",
+  "lead": "Your center's system in its own window: it opens straight on your center, with no browser, tabs or addresses to remember.",
+  "cta": {
+    "windows": "Download for Windows",
+    "macos": "Download for macOS",
+    "linux": "Download for Linux"
+  },
+  "version": "Version {{version}}",
+  "publishedOn": "Released {{date}}",
+  "otherSystems": "Other systems",
+  "seeAll": "All downloads",
+  "mobileNote": "The app is for computers only. On your phone, keep using the system in the browser.",
+  "unknownNote": "We couldn't tell your operating system; pick the right download below.",
+  "inApp": "You're using the desktop app right now ✓",
+  "openApp": "Open the system",
+  "signIn": "Sign in",
+  "backToApp": "Back to the system",
+  "soon": {
+    "badge": "Soon",
+    "title": "The desktop app is coming soon",
+    "message": "We're preparing the Windows, macOS and Linux versions. Until then, keep using the system in your browser."
+  },
+  "error": "We couldn't load the downloads. Check your connection and try again.",
+  "all": {
+    "title": "All downloads",
+    "yours": "Your device",
+    "download": "Download {{size}}",
+    "file": "File name"
+  },
+  "os": {
+    "windows": "Windows",
+    "macos": "macOS",
+    "linux": "Linux"
+  },
+  "kind": {
+    "exe": "Installer",
+    "msi": "MSI package",
+    "dmg": "Disk image (DMG)",
+    "deb": "DEB package",
+    "appimage": "AppImage"
+  },
+  "kindHint": {
+    "exe": "Easiest · Windows 10 and 11",
+    "msi": "For rolling out to many PCs at once",
+    "dmg": "Apple Silicon and Intel · macOS 10.15 or later",
+    "deb": "Ubuntu, Debian and Mint",
+    "appimage": "Any Linux distribution, no install"
+  },
+  "unit": {
+    "KB": "KB",
+    "MB": "MB",
+    "GB": "GB"
+  },
+  "install": {
+    "title": "How to install",
+    "unsigned": "These builds aren't code-signed yet, so Windows and macOS ask once on the first run. Only download the app from this page.",
+    "windows": {
+      "step1": "Open the file you downloaded:",
+      "step2": "If you see “Windows protected your PC” (SmartScreen), click “More info” → “Run anyway”.",
+      "step3": "It installs in seconds without admin rights; find ECMS Pro in the Start menu."
+    },
+    "macos": {
+      "step1": "Open the DMG and drag ECMS Pro into Applications.",
+      "step2": "First run only: right-click (or Control-click) ECMS Pro, choose “Open”, then “Open” again.",
+      "step3": "On macOS 15 or later: if there's no “Open” button, go to System Settings → Privacy & Security and click “Open Anyway”.",
+      "damaged": "If macOS says the app is “damaged”, open Terminal and run:"
+    },
+    "linux": {
+      "deb": "Ubuntu and Debian: open a terminal in your Downloads folder and run:",
+      "appimage": "AppImage on any distribution: make it executable and run it:"
+    },
+    "verify": {
+      "title": "Check the download (optional)",
+      "hint": "Compare the output with the SHA-256 next to the file under “All downloads”."
+    }
+  },
+  "how": {
+    "title": "How it works",
+    "step1": {
+      "title": "Download and install",
+      "text": "One small file; installing takes seconds."
+    },
+    "step2": {
+      "title": "Pick your center once",
+      "text": "Type your center's name (like demo) or its address; the app checks it and remembers it."
+    },
+    "step3": {
+      "title": "Open and get to work",
+      "text": "Every launch opens your center in its own window. Your data lives on the server, so every update reaches you by itself."
+    },
+    "yourCenter": "This center's address:",
+    "switch": "Need another center? Hold Shift while starting the app, or use File → Switch center."
+  }
+}
