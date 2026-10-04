@@ -2,6 +2,10 @@
  * Session generation from the group schedule. Idempotent: the unique (group_id, date, start_time)
  * index + ON CONFLICT DO NOTHING, one multi-row INSERT per call. starts_at is computed in SQL as
  * Cairo local time so Egypt's daylight saving time is handled.
+ *
+ * Generation only ever fills today and later: past days are history (a schedule change must not add
+ * sessions the group never held). A slot that already has a session in any state — including a cancelled
+ * one, or the cancelled placeholder a moved session leaves behind (session-hooks.ts) — is never re-created.
  */
 import { sql } from 'drizzle-orm';
 import { addDays, cairoToday, weekdayOf, type ScheduleSlot } from '@ecms/shared';
@@ -22,26 +26,27 @@ interface GroupSchedule {
   teacherId: number;
 }
 
-export async function loadGroupSchedule(conn: TenantConn, groupId: number): Promise<GroupSchedule> {
+/** The group's schedule row; `lock` takes a share lock (waits for, then sees, a concurrent close or reshape). */
+export async function loadGroupSchedule(conn: TenantConn, groupId: number, lock = false): Promise<GroupSchedule> {
   const g = await one<GroupSchedule>(conn, sql`
     select id, state, active, schedule, start_date as "startDate", end_date as "endDate", room_id as "roomId", teacher_id as "teacherId"
-    from groups where id = ${groupId}`);
+    from groups where id = ${groupId} ${lock ? sql`for share` : sql``}`);
   if (!g) throw apiError(404, 'group_not_found', { ar: 'المجموعة دي مش موجودة', en: 'Group not found' });
   return g;
 }
 
 /**
- * Generate the group's sessions between max(group start, from ?? today) and
+ * Generate the group's sessions between max(group start, today, from) and
  * min(group end, to ?? today + center horizon). Returns how many were created.
  */
 export async function generateSessions(tx: TenantConn, groupId: number, range: { from?: string; to?: string } = {}): Promise<number> {
-  const g = await loadGroupSchedule(tx, groupId);
+  const g = await loadGroupSchedule(tx, groupId, true);
   if (g.state !== 'active' || !g.active) {
     throw apiError(409, 'group_not_active', { ar: 'فعّل المجموعة الأول علشان نطلّع الحصص', en: 'Activate the group first to generate sessions' });
   }
   const center = await loadCenter(tx);
   const today = cairoToday();
-  const from = maxDate([g.startDate, range.from ?? today]);
+  const from = maxDate([g.startDate, today, range.from ?? today]);
   let to = range.to ?? addDays(today, center.sessionHorizonDays);
   if (g.endDate && g.endDate < to) to = g.endDate;
   const cap = addDays(from, MAX_RANGE_DAYS);
@@ -61,9 +66,12 @@ export async function generateSessions(tx: TenantConn, groupId: number, range: {
 
 /**
  * Make sure every active group meeting on `date` has its session row (attendance screen / dashboard).
- * One statement for all groups; optionally limited to one teacher's groups.
+ * One statement for all groups; optionally limited to one teacher's groups. Past dates are left as they are.
+ * Only groups with a missing slot are share-locked (the usual call locks nothing): a group being closed or
+ * reshaped right now is waited for and then skipped, so no session appears on a group that just closed.
  */
 export async function ensureSessionsForDate(conn: TenantConn, date: string, teacherId: number | null = null): Promise<number> {
+  if (date < cairoToday()) return 0;
   const created = await rows<{ id: number }>(conn, sql`
     insert into class_sessions (group_id, date, start_time, end_time, starts_at, room_id, teacher_id)
     select g.id, ${date}::date, (s->>'start')::time, (s->>'end')::time,
@@ -76,17 +84,30 @@ export async function ensureSessionsForDate(conn: TenantConn, date: string, teac
       and g.start_date <= ${date}::date and (g.end_date is null or g.end_date >= ${date}::date)
       and not exists (select 1 from center_settings c where c.id = 1 and ${date}::date = any(c.holidays))
       ${teacherId != null ? sql`and g.teacher_id = ${teacherId}` : sql``}
+      and not exists (
+        select 1 from class_sessions x where x.group_id = g.id and x.date = ${date}::date and x.start_time = (s->>'start')::time)
+    for share of g
     on conflict (group_id, date, start_time) do nothing
     returning id`);
   return created.length;
 }
 
-/** Delete the group's not-yet-taken sessions from `from` on (schedule/date change, group closed). */
+/** Start of the note on the cancelled placeholder a moved session leaves on its schedule slot. */
+export const MOVED_NOTE = 'الحصة اتنقلت';
+
+export const movedNote = (date: string, start: string): string => `${MOVED_NOTE} ليوم ${date} الساعة ${start}`;
+
+/**
+ * Delete the group's not-yet-taken sessions from `from` on (schedule/date change, group closed), with the
+ * placeholders of moved sessions: the future is rebuilt from the schedule. Sessions cancelled on purpose stay.
+ */
 export async function pruneFutureSessions(tx: TenantConn, groupId: number, from: string): Promise<number> {
   const deleted = await rows<{ id: number }>(tx, sql`
     delete from class_sessions s
-    where s.group_id = ${groupId} and s.date >= ${from}::date and s.state = 'scheduled'
+    where s.group_id = ${groupId} and s.date >= ${from}::date
+      and (s.state = 'scheduled' or (s.state = 'cancelled' and s.notes like ${`${MOVED_NOTE}%`}))
       and not exists (select 1 from attendance a where a.session_id = s.id)
+      and not exists (select 1 from installments i where i.session_id = s.id and i.state <> 'cancelled')
     returning s.id`);
   return deleted.length;
 }
