@@ -7,7 +7,7 @@ import type { z } from 'zod';
 import { ZodPipe } from '../core/http/zod.pipe.js';
 import { AuthService, type AuthResult } from './auth.service.js';
 import { ChangePasswordSchema, LoginSchema } from './auth.schemas.js';
-import { assertSameOriginApiCall, clearRefreshCookie, readRefreshCookie, setRefreshCookie } from './cookies.js';
+import { assertSameOriginApiCall, clearRefreshCookie, hasRefreshCookie, readRefreshCookie, setRefreshCookie } from './cookies.js';
 import { AnyHost, Public } from './decorators.js';
 import type { SessionMeta } from './refresh-tokens.js';
 
@@ -34,12 +34,21 @@ export class AuthController {
     return this.withCookie(res, await this.auth.login(body.login, body.password, metaOf(req)));
   }
 
+  /**
+   * 200 + a rotated cookie for a valid session. No refresh cookie at all means nobody is signed in on this browser
+   * (every pre-login page load asks): 204, no body, no Set-Cookie — an answer, not an error the browser would log.
+   * A cookie that is present but empty / unknown / expired / revoked / reused stays a 401 and is cleared.
+   */
   @Public()
   @Throttle(REFRESH_LIMIT)
   @Post('refresh')
   @HttpCode(200)
-  async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<AuthResponse> {
+  async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<AuthResponse | undefined> {
     assertSameOriginApiCall(req);
+    if (!hasRefreshCookie(req)) {
+      res.status(204).setHeader('Cache-Control', 'no-store');
+      return undefined;
+    }
     try {
       return this.withCookie(res, await this.auth.refresh(readRefreshCookie(req), metaOf(req)));
     } catch (e) {

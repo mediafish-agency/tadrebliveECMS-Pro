@@ -4,6 +4,14 @@ import { Router } from '@angular/router';
 import { Observable, finalize, firstValueFrom, map, shareReplay } from 'rxjs';
 import { API, hasPerm, type AuthResponse, type ChangePasswordRequest, type LoginRequest, type SessionUser } from '@ecms/shared';
 
+/** /api/auth/refresh answered 204: this browser has no refresh cookie, so there is no session to restore. */
+export class NoSessionError extends Error {
+  override readonly name = 'NoSessionError';
+  constructor() {
+    super('no session');
+  }
+}
+
 /**
  * OWNER: F1. Access token lives only in memory; the refresh token is an httpOnly host-only cookie
  * (so every center is isolated automatically). Public API below is a contract used by all features.
@@ -29,7 +37,10 @@ export class AuthService {
     return r.user;
   }
 
-  /** Try a silent refresh at startup. Resolves to false when there is no valid session. */
+  /**
+   * Try a silent refresh at startup. Resolves to false when there is no session (204: no refresh cookie, the usual
+   * pre-login page load) or it ended (401); never throws.
+   */
   async tryRestore(): Promise<boolean> {
     try {
       await firstValueFrom(this.refreshOnce());
@@ -39,10 +50,17 @@ export class AuthService {
     }
   }
 
-  /** Single-flight refresh; emits the new access token. */
+  /**
+   * Single-flight refresh; emits the new access token. Errors with {@link NoSessionError} when the server has no
+   * session for this browser (204: no refresh cookie at all), or with the HTTP error (401: the session ended).
+   */
   refreshOnce(): Observable<string> {
-    this.inflight ??= this.http.post<AuthResponse>(API.auth.refresh, {}, { headers: { 'X-ECMS': '1' } }).pipe(
-      map((r) => (this.accept(r), r.accessToken)),
+    this.inflight ??= this.http.post<AuthResponse>(API.auth.refresh, {}, { headers: { 'X-ECMS': '1' }, observe: 'response' }).pipe(
+      map((res) => {
+        if (res.status === 204 || !res.body) throw new NoSessionError();
+        this.accept(res.body);
+        return res.body.accessToken;
+      }),
       finalize(() => (this.inflight = null)),
       shareReplay(1),
     );

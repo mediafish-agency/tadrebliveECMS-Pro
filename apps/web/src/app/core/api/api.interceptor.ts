@@ -1,10 +1,10 @@
 import { type HttpErrorResponse, type HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { catchError, switchMap, throwError } from 'rxjs';
-import { AuthService } from '../auth/auth.service';
+import { AuthService, NoSessionError } from '../auth/auth.service';
 import { I18nService } from '../i18n/i18n.service';
 
-/** Adds Bearer token + Accept-Language to /api calls; refreshes once on 401. */
+/** Adds Bearer token + Accept-Language to /api calls; on a 401 refreshes once and retries with the new token. */
 export const apiInterceptor: HttpInterceptorFn = (req, next) => {
   if (!req.url.startsWith('/api')) return next(req);
   const auth = inject(AuthService);
@@ -15,11 +15,13 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
     catchError((e: HttpErrorResponse) => {
       if (e.status !== 401 || req.url.startsWith('/api/auth/') || req.url === '/api/boot') return throwError(() => e);
       return auth.refreshOnce().pipe(
-        switchMap((token) => next(withAuth(token))),
+        // no session left (204: no refresh cookie; 401: it ended) → login page; the caller still gets this request's 401.
+        // Only a failed refresh does that: an error of the retried request (422, 409…) is the caller's to show.
         catchError((err) => {
           auth.expire();
-          return throwError(() => err);
+          return throwError(() => (err instanceof NoSessionError ? e : err));
         }),
+        switchMap((token) => next(withAuth(token))),
       );
     }),
   );
