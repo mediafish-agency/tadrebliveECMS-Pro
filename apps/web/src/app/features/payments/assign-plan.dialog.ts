@@ -31,6 +31,7 @@ const KIND_OPTIONS: SelectionOption[] = installmentModel.fields['kind']?.options
 
 /**
  * تعيين خطة: plan template + start date + discount → server preview of the installments → confirm.
+ * A monthly plan's preview lists its months up to the current one; later months are added as they start.
  * Opened through PaymentDialogs; resolves true once a plan was assigned. Esc / backdrop / × are refused while a
  * request is in flight.
  */
@@ -126,8 +127,9 @@ const KIND_OPTIONS: SelectionOption[] = installmentModel.fields['kind']?.options
                 </tfoot>
               </table>
             </div>
+            @if (monthly()) { <p class="note">{{ t('payments.plan.monthsNote') }}</p> }
           } @else {
-            <p class="placeholder"><tui-icon icon="@font.info" />{{ t('payments.plan.previewEmpty') }}</p>
+            <p class="placeholder"><tui-icon icon="@font.info" />{{ t(monthly() ? 'payments.plan.previewEmptyMonthly' : 'payments.plan.previewEmpty') }}</p>
           }
         } @else {
           <p class="placeholder"><tui-icon icon="@font.visibility" />{{ t('payments.plan.previewHint') }}</p>
@@ -168,6 +170,7 @@ const KIND_OPTIONS: SelectionOption[] = installmentModel.fields['kind']?.options
     .num { font-variant-numeric: tabular-nums; }
     .strong { font-weight: 600; }
     .muted, small { color: var(--ecms-text-2); }
+    .note { margin: var(--ecms-space-2) 0 0; color: var(--ecms-text-2); font: var(--tui-typography-body-s); }
     .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ecms-space-2); margin-block-start: var(--ecms-space-5);
       padding-block-start: var(--ecms-space-4); border-block-start: 1px solid var(--ecms-border); }
     @media (max-width: 599.98px) {
@@ -234,6 +237,8 @@ export class AssignPlanDialog {
   );
 
   readonly previewTotal = computed(() => round2((this.preview() ?? []).reduce((s, r) => s + r.amount - r.discountAmount, 0)));
+  /** a monthly plan: the preview lists the months up to now, each later month is added when it starts */
+  readonly monthly = computed(() => this.plan()?.['type'] === 'monthly');
 
   protected readonly enrollmentName = (id: number | null): string =>
     id === null ? this.i18n.t('payments.plan.noEnrollment') : (this.enrollments().find((e) => e.id === id)?.display ?? `#${id}`);

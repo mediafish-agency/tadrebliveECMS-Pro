@@ -18,7 +18,9 @@
   &.signal dd { color: var(--ecms-signal); }
   &.signal::after { background: var(--ecms-signal); }
   &.ok dd { color: var(--ecms-ok); }
+  .kpi-hint { color: var(--ecms-text-2); font: var(--tui-typography-body-s); }
 }
+.note { margin: 0; color: var(--ecms-text-2); font: var(--tui-typography-body-s); }
 
 .block { display: flex; flex-direction: column; gap: var(--ecms-space-3); }
 .block-title {

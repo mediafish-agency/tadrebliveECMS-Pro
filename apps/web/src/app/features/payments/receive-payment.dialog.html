@@ -19,7 +19,10 @@
       <dl class="success-balance">
         <div>
           <dt>{{ t('payments.collect.remainingAfter') }}</dt>
-          <dd class="num" [class.due]="r.balance.totalOpen > 0">{{ r.balance.totalOpen | money }}</dd>
+          <dd class="num" [class.due]="r.balance.dueNow > 0">{{ r.balance.dueNow | money }}</dd>
+          @if (r.balance.totalOpen > r.balance.dueNow) {
+            <dd class="later">{{ t('payments.collect.notDueYet', { amount: (r.balance.totalOpen - r.balance.dueNow | money) }) }}</dd>
+          }
         </div>
         @if (r.balance.credit > 0) {
           <div>
@@ -59,14 +62,16 @@
       } @else if (balance(); as b) {
         <div class="stats" role="group" [attr.aria-label]="t('payments.collect.account')">
           <button type="button" class="stat" [class.due]="b.dueNow > 0" (click)="fill(b.dueNow)" [disabled]="b.dueNow <= 0 || pending()">
-            <span>{{ t('payments.collect.dueNow') }}</span><strong class="num">{{ b.dueNow | money }}</strong>
+            <span>{{ t('payments.collect.dueToday') }}</span><strong class="num">{{ b.dueNow | money }}</strong>
           </button>
           <button type="button" class="stat" [class.due]="b.overdue > 0" (click)="fill(b.overdue)" [disabled]="b.overdue <= 0 || pending()">
             <span>{{ t('payments.collect.overdue') }}</span><strong class="num">{{ b.overdue | money }}</strong>
           </button>
-          <button type="button" class="stat" (click)="fill(b.totalOpen)" [disabled]="b.totalOpen <= 0 || pending()">
-            <span>{{ t('payments.collect.totalOpen') }}</span><strong class="num">{{ b.totalOpen | money }}</strong>
-          </button>
+          @if (b.totalOpen > b.dueNow) {
+            <button type="button" class="stat" (click)="fill(b.totalOpen)" [disabled]="pending()">
+              <span>{{ t('payments.collect.withUpcoming') }}</span><strong class="num">{{ b.totalOpen | money }}</strong>
+            </button>
+          }
           @if (b.credit > 0) {
             <span class="stat ok"><span>{{ t('payments.collect.credit') }}</span><strong class="num">{{ b.credit | money }}</strong></span>
           }
@@ -158,6 +163,12 @@
                   <strong class="num">{{ preview().unallocated | money }}</strong>
                 </div>
               }
+              @if (preview().unallocated > 0 && (balance()?.credit ?? 0) > 0) {
+                <div class="after-row credit">
+                  <span>{{ t('payments.collect.creditAfter') }}</span>
+                  <strong class="num">{{ creditAfter() | money }}</strong>
+                </div>
+              }
               <div class="after-row total" [class.due]="remainingAfter() > 0" [class.clear]="remainingAfter() <= 0">
                 <span>{{ t('payments.collect.remainingAfter') }}</span>
                 <strong class="num">
@@ -165,6 +176,9 @@
                   {{ remainingAfter() | money }}
                 </strong>
               </div>
+              @if (laterAfter() > 0) {
+                <p class="later">{{ t('payments.collect.notDueYet', { amount: (laterAfter() | money) }) }}</p>
+              }
             </div>
           }
         </section>

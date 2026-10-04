@@ -3,7 +3,7 @@ import { TuiButton, TuiHint, TuiIcon, TuiNotification } from '@taiga-ui/core';
 import { TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
 import {
-  PAYMENT_METHODS, PAY_STATUS, PLAN_TYPES, TID, installmentModel, paymentModel, studentPlanModel,
+  PAYMENT_METHODS, PAY_STATUS, PLAN_TYPES, TID, installmentModel, paymentModel, round2, studentPlanModel,
   type InstallmentRow, type SelectionOption,
 } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
@@ -19,7 +19,10 @@ const PLAN_STATE = studentPlanModel.fields['state']?.options ?? [];
 const DISCOUNT_REASON = studentPlanModel.fields['discountReason']?.options ?? [];
 const PAYMENT_STATE = paymentModel.fields['state']?.options ?? [];
 
-/** «خطة الدفع والمدفوعات» tab: balance summary, plan cards, installments, payments (+ receipts), assign plan / collect. */
+/**
+ * «خطة الدفع والمدفوعات» tab: balance summary (due up to today, overdue, credit, next due), plan cards, installments,
+ * payments (+ receipts), assign plan / collect. Monthly charges are billed up to the current month only.
+ */
 @Component({
   selector: 'ecms-student-billing',
   imports: [TuiButton, TuiHint, TuiIcon, TuiNotification, TuiSkeleton, TranslocoDirective, StatusBadge, ...I18N_PIPES],
@@ -40,6 +43,13 @@ export class StudentBilling {
 
   readonly account = computed(() => (this.state.account.hasValue() ? this.state.account.value() : null));
   readonly canCollect = computed(() => this.auth.can('payment:collect'));
+  /** open but due after today: this month before its due day, later course installments */
+  readonly notDueYet = computed(() => {
+    const b = this.account()?.balance;
+    return b ? Math.max(0, round2(b.totalOpen - b.dueNow)) : 0;
+  });
+  /** a monthly plan bills each month when it starts (the note under the dues) */
+  readonly hasMonthlyPlan = computed(() => (this.account()?.plans ?? []).some((p) => p['type'] === 'monthly' && p['state'] === 'active'));
   /** newest first, cancelled last */
   readonly installments = computed(() =>
     [...(this.account()?.installments ?? [])].sort(

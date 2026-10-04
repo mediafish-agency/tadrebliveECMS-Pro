@@ -16,18 +16,22 @@
 
   @if (account(); as acc) {
     <!-- balance summary -->
+    <!-- monthly charges exist up to the current month: «due up to today», credit waiting for the next months -->
     <dl class="kpis stagger">
       <div class="kpi" [class.signal]="acc.balance.dueNow > 0">
-        <dt>{{ t('students.billing.dueNow') }}</dt><dd class="num"><bdi>{{ acc.balance.dueNow | money }}</bdi></dd>
+        <dt>{{ t('students.billing.dueToday') }}</dt><dd class="num"><bdi>{{ acc.balance.dueNow | money }}</bdi></dd>
       </div>
       <div class="kpi" [class.signal]="acc.balance.overdue > 0">
         <dt>{{ t('students.billing.overdue') }}</dt><dd class="num"><bdi>{{ acc.balance.overdue | money }}</bdi></dd>
       </div>
-      <div class="kpi"><dt>{{ t('students.billing.totalOpen') }}</dt><dd class="num"><bdi>{{ acc.balance.totalOpen | money }}</bdi></dd></div>
       <div class="kpi" [class.ok]="acc.balance.credit > 0">
         <dt>{{ t('students.billing.credit') }}</dt><dd class="num"><bdi>{{ acc.balance.credit | money }}</bdi></dd>
+        @if (acc.balance.credit > 0) { <small class="kpi-hint">{{ t('students.billing.creditHint') }}</small> }
       </div>
-      <div class="kpi"><dt>{{ t('students.billing.nextDue') }}</dt><dd class="num small">{{ acc.balance.nextDue ? (acc.balance.nextDue | appDate) : '—' }}</dd></div>
+      <div class="kpi">
+        <dt>{{ t('students.billing.nextDue') }}</dt><dd class="num small">{{ acc.balance.nextDue ? (acc.balance.nextDue | appDate) : '—' }}</dd>
+        @if (notDueYet() > 0) { <small class="kpi-hint">{{ t('students.billing.notDueYet', { amount: (notDueYet() | money) }) }}</small> }
+      </div>
     </dl>
 
     <!-- plans -->
@@ -65,6 +69,7 @@
     <!-- installments -->
     <section class="block">
       <h4 class="block-title"><tui-icon icon="@font.event_note" aria-hidden="true" />{{ t('students.billing.installments') }}</h4>
+      @if (hasMonthlyPlan()) { <p class="note">{{ t('students.billing.monthsNote') }}</p> }
       @if (installments().length) {
         <div class="table-wrap stack-sm">
           <table class="ecms-table dues">
@@ -145,7 +150,7 @@
   } @else if (state.account.isLoading()) {
     <!-- skeleton while the account loads -->
     <div class="kpis" aria-busy="true">
-      @for (i of [1, 2, 3, 4, 5]; track i) {
+      @for (i of [1, 2, 3, 4]; track i) {
         <div class="kpi"><dt [tuiSkeleton]="true">—————</dt><dd [tuiSkeleton]="true">000 ج.م</dd></div>
       }
     </div>
