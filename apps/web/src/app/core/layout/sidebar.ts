@@ -19,7 +19,7 @@ import { PLATFORM_MENU, TENANT_MENU, visibleMenu } from './menu';
   host: { '[class.rail]': 'rail()' },
   template: `
     <a class="product" routerLink="/" (click)="navigate.emit()" [attr.aria-label]="'ECMS Pro · ' + ('nav.home' | transloco)">
-      <img class="mark" src="brand/mark.svg" alt="" width="32" height="32" />
+      <img class="mark" src="brand/mark.svg" alt="" width="28" height="28" />
       <span class="product-text">
         <span class="product-name">ECMS <b>Pro</b></span>
         <span class="product-tag">{{ (isPlatform() ? 'shell.platformBadge' : 'app.tagline') | transloco }}</span>
@@ -60,7 +60,7 @@ import { PLATFORM_MENU, TENANT_MENU, visibleMenu } from './menu';
       block-size: var(--ecms-topbar-h); padding-inline: 20px; text-decoration: none; color: inherit;
       border-block-end: 1px solid var(--ecms-sidebar-line);
     }
-    .mark { inline-size: 32px; block-size: 32px; flex: none; border-radius: 8px; box-shadow: 0 0 0 1px var(--ecms-sidebar-line); }
+    .mark { inline-size: 28px; block-size: 28px; flex: none; } /* red chevron straight on the charcoal surface */
     .product-text { display: flex; flex-direction: column; min-inline-size: 0; line-height: 1.25; }
     .product-name { font-size: 16px; font-weight: 500; letter-spacing: -0.01em; white-space: nowrap; direction: ltr; text-align: start; }
     .product-name b { font-weight: 700; }

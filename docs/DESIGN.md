@@ -27,7 +27,8 @@ Background on the Taiga API: `docs/design/taiga-migration.md`.
   - On light surfaces use `brand/tadreb-live.png`; on dark surfaces use `brand/tadreb-live-light.png`.
   - Show it at 16–20px height, with "Powered by" in `--ecms-text-3` at 12px.
   - The lockup is always `dir="ltr"` («Powered by [tadreb.live]» in English reading order, also in the Arabic UI).
-- **App mark:** `brand/mark.svg` (red chevron on a charcoal square). Used for the favicon, the boot splash and the desktop icon.
+- **App mark:** `brand/mark.svg`: the sharp red `#DC0022` chevron alone, on a transparent background (no tile). It reads on light and charcoal surfaces alike, so it is never boxed, rounded or shadowed. Sizes: 28px in the sidebar, 40px on the login and error pages, 48px on the boot splash. It is a logo, so it is never mirrored in RTL.
+  - Rasters: `brand/mark-{192,512,1024}.png` and `favicon.ico` (16/32/48) are transparent; `brand/apple-touch-icon.png` (180) is the chevron on an opaque white tile inside the safe zone.
 
 ## 2. Tokens (use only these in component styles; no hex colors, no `--mat-*`)
 

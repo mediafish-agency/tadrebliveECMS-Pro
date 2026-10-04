@@ -25,7 +25,7 @@ const TONE: Record<Code, 'info' | 'warn' | 'bad'> = {
   imports: [TranslocoPipe, TuiButton, TuiIcon],
   template: `
     <section class="boot-error" role="alert" data-testid="boot-error" [attr.data-code]="key()">
-      <img class="mark" src="brand/mark.svg" alt="ECMS Pro" width="48" height="48" />
+      <img class="mark" src="brand/mark.svg" alt="ECMS Pro" width="40" height="40" />
       <div class="card">
         <span class="icon" [class]="tone()"><tui-icon [icon]="'@font.' + icon()" /></span>
         <h1>{{ 'auth.boot.' + key() + '.title' | transloco }}</h1>
@@ -41,7 +41,7 @@ const TONE: Record<Code, 'info' | 'warn' | 'bad'> = {
   styles: `
     :host { display: block; inline-size: 100%; max-inline-size: 480px; }
     .boot-error { display: flex; flex-direction: column; align-items: center; gap: var(--ecms-space-5); }
-    .mark { inline-size: 48px; block-size: 48px; border-radius: 12px; }
+    .mark { inline-size: 40px; block-size: 40px; }
     .card {
       display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--ecms-space-3);
       inline-size: 100%; padding: var(--ecms-space-6) var(--ecms-space-5);
