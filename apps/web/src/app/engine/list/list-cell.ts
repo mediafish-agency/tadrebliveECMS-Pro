@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import { MatIconModule } from '@angular/material/icon';
+import { TuiIcon } from '@taiga-ui/core';
+import { TuiChip } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { whatsappNumber, type FieldDef, type M2O } from '@ecms/shared';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -11,22 +12,22 @@ const isM2O = (v: unknown): v is M2O => typeof v === 'object' && v !== null && '
 /** One list cell rendered by field type. */
 @Component({
   selector: 'ecms-cell',
-  imports: [MatIconModule, TranslocoPipe, StatusBadge, AppDatePipe, MoneyPipe, NumPipe, PhonePipe],
+  imports: [TuiChip, TuiIcon, TranslocoPipe, StatusBadge, AppDatePipe, MoneyPipe, NumPipe, PhonePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host { display: block; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .num { font-variant-numeric: tabular-nums; }
     .neg { color: var(--ecms-bad); }
     .phone { display: inline-flex; align-items: center; gap: 6px; }
-    .wa { display: inline-grid; place-items: center; inline-size: 26px; block-size: 26px; border-radius: 50%; color: #1a8f4c; text-decoration: none; }
-    .wa:hover, .wa:focus-visible { background: color-mix(in srgb, #25d366 18%, transparent); outline: none; }
-    .wa mat-icon { font-size: 18px; inline-size: 18px; block-size: 18px; }
-    .bool { font-size: 20px; inline-size: 20px; block-size: 20px; vertical-align: middle; }
-    .bool.on { color: var(--ecms-signal); }
+    .wa { display: inline-grid; place-items: center; inline-size: 26px; block-size: 26px; border-radius: 50%; color: var(--ecms-ok); text-decoration: none;
+      opacity: .75; transition: opacity var(--ecms-dur), background var(--ecms-dur); }
+    .wa:hover, .wa:focus-visible { opacity: 1; background: var(--ecms-ok-bg); outline: none; }
+    .wa tui-icon { font-size: 17px; }
+    .bool { font-size: 20px; vertical-align: middle; }
+    .bool.on { color: var(--ecms-ok); }
     .bool.off { color: var(--ecms-border-strong); }
-    .tag { display: inline-block; padding-inline: 8px; margin-inline-end: 4px; border-radius: 6px; font-size: 12px;
-      background: var(--ecms-surface-3); color: var(--ecms-text-2); }
-    .muted { color: var(--ecms-border-strong); }
+    .tags { display: inline-flex; gap: 4px; }
+    .muted { color: var(--ecms-text-3); }
   `,
   template: `
     @let v = value();
@@ -41,18 +42,19 @@ const isM2O = (v: unknown): v is M2O => typeof v === 'object' && v !== null && '
           <span class="phone">
             <bdi dir="ltr">{{ $any(v) | phone }}</bdi>
             <a class="wa" [href]="'https://wa.me/' + wa()" target="_blank" rel="noopener" [attr.aria-label]="'engine.list.whatsapp' | transloco"
-              (click)="$event.stopPropagation()"><mat-icon>chat</mat-icon></a>
+              (click.stop)="0"><tui-icon icon="@font.chat" /></a>
           </span>
         }
         @case ('selection') { <ecms-status-badge [value]="$any(v)" [options]="def().options ?? []" /> }
         @case ('many2one') { {{ m2o() }} }
         @case ('bool') {
-          <mat-icon class="bool" [class.on]="!!v" [class.off]="!v" [attr.aria-label]="(v ? 'common.yes' : 'common.no') | transloco">{{ v ? 'check_circle' : 'remove' }}</mat-icon>
+          <tui-icon class="bool" [class.on]="!!v" [class.off]="!v" [icon]="v ? '@font.check_circle' : '@font.remove'"
+            role="img" [attr.aria-label]="(v ? 'common.yes' : 'common.no') | transloco" />
         }
         @case ('date') { <bdi class="num">{{ $any(v) | appDate }}</bdi> }
         @case ('datetime') { <bdi class="num">{{ $any(v) | appDate: 'datetime' }}</bdi> }
         @case ('time') { <bdi class="num">{{ $any(v) | appDate: 'time' }}</bdi> }
-        @case ('tags') { @for (t of tags(); track t) { <span class="tag">{{ t }}</span> } }
+        @case ('tags') { <span class="tags">@for (t of tags(); track t) { <span tuiChip size="xxs" appearance="neutral">{{ t }}</span> }</span> }
         @case ('nid') { <bdi dir="ltr" class="num">{{ v }}</bdi> }
         @case ('email') { <bdi dir="ltr">{{ v }}</bdi> }
         @case ('json') { <span class="muted">…</span> }

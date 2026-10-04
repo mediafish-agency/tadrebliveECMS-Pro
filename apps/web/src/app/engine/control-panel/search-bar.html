@@ -1,14 +1,15 @@
-<div class="box" *transloco="let t" (focusout)="onFocusOut($event)" [class.focused]="open()">
-  <mat-icon class="lead" aria-hidden="true">search</mat-icon>
+<div class="box" *transloco="let t" (focusout)="onFocusOut($event)"
+  [tuiDropdown]="suggest" [tuiDropdownManual]="open() && suggestions().length > 0" tuiDropdownLimitWidth="fixed" [tuiDropdownMaxHeight]="420">
+  <tui-icon class="lead" icon="@font.search" aria-hidden="true" />
   <div class="chips" role="list" [attr.aria-label]="t('engine.cp.activeFacets')">
     @for (c of chips(); track $index; let i = $index) {
-      <span class="chip" role="listitem" [attr.data-testid]="tid.cp.facet(i)">
-        <mat-icon class="chip-icon" aria-hidden="true">{{ c.icon }}</mat-icon>
+      <span tuiChip size="s" appearance="neutral" class="chip" role="listitem" [attr.data-testid]="tid.cp.facet(i)">
+        <tui-icon class="chip-icon" [icon]="'@font.' + c.icon" aria-hidden="true" />
         @if (c.title) { <span class="chip-title">{{ c.title }}</span> }
         <span class="chip-text">{{ c.text }}</span>
-        <button type="button" class="chip-x" [attr.aria-label]="t('engine.cp.removeFacet', { name: c.title || c.text })"
+        <button tuiIconButton type="button" appearance="icon" size="xs" iconStart="@font.close" class="chip-x"
           [attr.data-testid]="tid.cp.facetRemove(i)" (click)="store.removeFacet(i)">
-          <mat-icon aria-hidden="true">close</mat-icon>
+          {{ t('engine.cp.removeFacet', { name: c.title || c.text }) }}
         </button>
       </span>
     }
@@ -19,21 +20,21 @@
       [attr.data-testid]="tid.cp.search" (input)="onInput($event)" (keydown)="onKeydown($event)" (focus)="open.set(true)" />
   </div>
 
-  @if (open() && suggestions().length) {
-    <ul class="suggest" role="listbox" [id]="listboxId" [attr.aria-label]="t('engine.cp.suggestions')">
+  <ng-template #suggest>
+    <ul class="ecms-suggest" role="listbox" [id]="listboxId" [attr.aria-label]="t('engine.cp.suggestions')">
       @for (s of suggestions(); track $index; let i = $index) {
         <li role="option" class="opt" [id]="listboxId + '-' + i" [class.active]="i === active()" [class.child]="s.kind === 'm2o'"
           [attr.aria-selected]="i === active()" [attr.data-testid]="tid.cp.suggestion(i)"
-          (mousedown)="$event.preventDefault()" (mouseenter)="active.set(i)" (click)="pick(s)">
+          (mousedown.prevent)="0" (mouseenter)="active.set(i)" (click)="pick(s)">
           @switch (s.kind) {
             @case ('field') {
               @if (s.m2o) {
                 <button type="button" class="expand" tabindex="-1" [attr.aria-label]="t('engine.cp.expand')"
-                  [attr.aria-expanded]="isExpanded(s)" (click)="$event.stopPropagation(); toggleExpand(s)">
+                  [attr.aria-expanded]="isExpanded(s)" (click.stop)="toggleExpand(s)">
                   @if (isLoadingExpand(s)) {
-                    <mat-progress-spinner diameter="14" mode="indeterminate" />
+                    <tui-loader size="xs" />
                   } @else {
-                    <mat-icon class="rtl-flip" [class.down]="isExpanded(s)">chevron_right</mat-icon>
+                    <tui-icon class="chev" [class.down]="isExpanded(s)" icon="@font.chevron_right" />
                   }
                 </button>
               } @else {
@@ -43,11 +44,11 @@
               <bdi class="q">{{ term() }}</bdi>
             }
             @case ('m2o') {
-              <mat-icon class="mini" aria-hidden="true">subdirectory_arrow_left</mat-icon>
+              <tui-icon class="mini" icon="@font.subdirectory_arrow_left" aria-hidden="true" />
               <span class="q">{{ s.option.display }}</span>
             }
             @case ('text') {
-              <span class="expand-ph" aria-hidden="true"></span>
+              <span class="expand-ph" aria-hidden="true"><tui-icon class="mini" icon="@font.search" /></span>
               <span class="pre">{{ t('engine.cp.searchAll') }}</span>
               <bdi class="q">{{ term() }}</bdi>
             }
@@ -55,5 +56,5 @@
         </li>
       }
     </ul>
-  }
+  </ng-template>
 </div>

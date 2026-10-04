@@ -1,45 +1,131 @@
+// .ecms-table recipe from the design showcase: sticky header, red inline-start bar on hover / focus / selected rows,
+// tabular numbers aligned to the end. Logical properties only; the bar mirrors through --tui-inline.
 :host { display: block; }
-.tbl { inline-size: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
-thead th {
-  position: sticky; inset-block-start: 0; z-index: 2; background: var(--ecms-surface-2);
-  text-align: start; font-weight: 600; color: var(--ecms-text-2); white-space: nowrap;
-  block-size: 42px; padding-inline: 12px; border-block-end: 1px solid var(--ecms-border);
-  &.end { text-align: end; }
+
+.ecms-table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
 }
+
+thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  block-size: 44px;
+  padding-block: 0;
+  padding-inline: 14px;
+  text-align: start;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--ecms-text-2);
+  // opaque: rows scroll under the sticky header
+  background-color: var(--ecms-surface);
+  background-image: linear-gradient(var(--ecms-surface-2), var(--ecms-surface-2));
+  border-block-end: 1px solid var(--ecms-border);
+  &.end { text-align: end; }
+  &.sorted { color: var(--ecms-text); }
+}
+
+.th-label { vertical-align: middle; }
 .sort {
-  display: inline-flex; align-items: center; gap: 2px; border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer;
-  &:hover, &:focus-visible { color: var(--ecms-text); outline: none; }
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  &:hover { color: var(--ecms-text); }
+  &:focus-visible { color: var(--ecms-text); outline: 2px solid var(--ecms-ink); outline-offset: 4px; border-radius: 4px; }
 }
 th.end .sort { flex-direction: row-reverse; }
-.arrow { font-size: 16px; inline-size: 16px; block-size: 16px; color: var(--ecms-signal); &.hidden { visibility: hidden; } }
-.sort:hover .arrow.hidden { visibility: visible; opacity: .4; }
-.idx { font-size: 10px; color: var(--ecms-signal); }
+.arrow {
+  font-size: 16px;
+  color: var(--ecms-text);
+  &.hidden { visibility: hidden; }
+}
+.sort:hover .arrow.hidden { visibility: visible; opacity: .35; }
+.idx { font-size: 10px; color: var(--ecms-text-2); }
+
 td {
-  block-size: 44px; padding-inline: 12px; border-block-end: 1px solid var(--ecms-border);
-  max-inline-size: 320px; vertical-align: middle;
-  &.end { text-align: end; }
+  block-size: 48px;
+  padding-block: 0;
+  padding-inline: 14px;
+  max-inline-size: 320px;
+  vertical-align: middle;
+  border-block-end: 1px solid var(--ecms-border);
+  &.end { text-align: end; font-variant-numeric: tabular-nums; }
 }
-:host-context(html.compact) td { block-size: 36px; }
-.sel { inline-size: 48px; padding-inline: 4px; text-align: center; }
-tr.rec { cursor: pointer; background: var(--ecms-surface); transition: background .1s;
-  &:hover { background: var(--ecms-canvas); }
-  &:focus-visible { outline: 2px solid var(--ecms-signal); outline-offset: -2px; }
-  &.selected { background: color-mix(in srgb, var(--ecms-signal) 8%, var(--ecms-surface)); }
+tbody tr:last-child td { border-block-end: 0; }
+:host-context(html.compact) td { block-size: 38px; }
+
+.sel {
+  inline-size: 44px;
+  padding-inline: 14px 4px;
+  text-align: start;
+  input { vertical-align: middle; }
 }
-tr.grp { cursor: pointer; background: var(--ecms-canvas); font-weight: 600;
+
+// record rows: hover / keyboard focus / selection → the signal bar on the inline-start edge
+tr.rec {
+  cursor: pointer;
+  background: var(--ecms-surface);
+  transition: background var(--ecms-dur) var(--ecms-ease);
   &:hover { background: var(--ecms-surface-2); }
-  &:focus-visible { outline: 2px solid var(--ecms-signal); outline-offset: -2px; }
+  &:focus-visible { outline: none; background: var(--ecms-surface-2); }
+  &.selected { background: var(--ecms-ink-soft); }
+  &:hover td:first-child,
+  &:focus-visible td:first-child,
+  &.selected td:first-child { box-shadow: inset calc(3px * var(--tui-inline, 1)) 0 0 var(--ecms-signal); }
 }
-.glabel { display: inline-flex; align-items: center; gap: 6px; }
-.chev { font-size: 20px; inline-size: 20px; block-size: 20px; transition: transform .15s; &.down { transform: rotate(90deg); } }
-.count { display: inline-block; min-inline-size: 22px; padding-inline: 6px; border-radius: 999px; text-align: center; font-size: 12px;
-  background: var(--ecms-ink-soft); color: var(--ecms-text); font-variant-numeric: tabular-nums; }
-.agg { font-variant-numeric: tabular-nums; }
-.err { color: var(--ecms-bad); font-size: 18px; inline-size: 18px; block-size: 18px; }
-.more td { background: var(--ecms-surface); }
-.more-btn { border: 0; background: transparent; color: var(--ecms-signal); font: inherit; cursor: pointer; padding-block: 6px; }
-.skel td { background: var(--ecms-surface); }
-.bone { display: inline-block; block-size: 12px; inline-size: 60%; border-radius: 6px; background: var(--ecms-surface-3);
-  animation: pulse 1.2s ease-in-out infinite; &.box { inline-size: 18px; block-size: 18px; border-radius: 4px; } }
-@keyframes pulse { 50% { opacity: .45; } }
-@media (prefers-reduced-motion: reduce) { .bone { animation: none; } }
+
+// group rows
+tr.grp {
+  cursor: pointer;
+  font-weight: 500;
+  background-color: var(--ecms-surface);
+  background-image: linear-gradient(var(--ecms-surface-2), var(--ecms-surface-2));
+  &.nested { background-image: none; }
+  &:hover { background-image: linear-gradient(var(--ecms-surface-3), var(--ecms-surface-3)); }
+  &:focus-visible { outline: none; background-image: linear-gradient(var(--ecms-surface-3), var(--ecms-surface-3)); }
+  &:hover td:first-child,
+  &:focus-visible td:first-child { box-shadow: inset calc(3px * var(--tui-inline, 1)) 0 0 var(--ecms-ink); }
+}
+.glabel { display: inline-flex; align-items: center; gap: 8px; min-inline-size: 0; }
+.gicon { flex: none; }
+.chev {
+  font-size: 20px;
+  color: var(--ecms-text-2);
+  transform: scaleX(var(--tui-inline, 1));
+  transition: transform var(--ecms-dur) var(--ecms-ease);
+  &.down { transform: rotate(90deg); }
+}
+.gname { overflow: hidden; text-overflow: ellipsis; }
+.count {
+  display: inline-block;
+  min-inline-size: 24px;
+  padding-inline: 8px;
+  border-radius: var(--ecms-radius-pill);
+  background: var(--ecms-surface);
+  box-shadow: inset 0 0 0 1px var(--ecms-border);
+  color: var(--ecms-text-2);
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 500;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.agg { font-weight: 600; font-variant-numeric: tabular-nums; }
+.err { color: var(--ecms-bad); font-size: 18px; }
+
+tr.more td { background: var(--ecms-surface); block-size: 40px; }
+.more-btn { color: var(--ecms-link); }
+
+// skeleton rows
+tr.skel td { background: var(--ecms-surface); }
+.bone { display: inline-block; inline-size: 60%; block-size: 12px; border-radius: 6px; vertical-align: middle; }
+.bone.box { inline-size: 16px; block-size: 16px; border-radius: 4px; }

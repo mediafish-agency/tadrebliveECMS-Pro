@@ -1,41 +1,22 @@
-import { ChangeDetectorRef, DestroyRef, effect, inject, signal } from '@angular/core';
+import { ChangeDetectorRef, DestroyRef, inject, signal } from '@angular/core';
 import { NgControl, type AbstractControl, type ValidatorFn } from '@angular/forms';
-import type { ErrorStateMatcher } from '@angular/material/core';
-
-/** Material controls whose error state must be refreshed manually (no NgControl of their own). */
-export interface ErrorStateTarget {
-  updateErrorState(): void;
-}
 
 /**
- * Glue for custom form controls that render their own <mat-form-field>:
+ * Glue for custom form controls that wrap their own Taiga textfield:
  *  - registers the host component as the value accessor of the outer NgControl (no NG_VALUE_ACCESSOR cycle),
  *  - mirrors the outer control state into signals (OnPush/zoneless friendly),
- *  - exposes an ErrorStateMatcher driven by the OUTER control (so <mat-error> shows its errors).
+ *  - tells the inner `<tui-textfield [invalid]>` / `<tui-error [error]>` when to show the OUTER control's errors.
  */
 export class ControlBridge {
   readonly ngControl = inject(NgControl, { self: true, optional: true });
   /** bumps on every value/status/touched change of the outer control */
   readonly tick = signal(0);
   readonly disabled = signal(false);
-  readonly matcher: ErrorStateMatcher = { isErrorState: () => this.showError() };
   private cdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
 
-  private targets: () => readonly (ErrorStateTarget | undefined)[] = () => [];
-
   constructor(accessor: NonNullable<NgControl['valueAccessor']>) {
     if (this.ngControl) this.ngControl.valueAccessor = accessor;
-    // MatInput only refreshes errorState by itself when it has its own NgControl
-    effect(() => {
-      this.tick();
-      for (const t of this.targets()) t?.updateErrorState();
-    });
-  }
-
-  /** Inner Material inputs (viewChild signals) whose error state follows the outer control. */
-  watch(targets: () => readonly (ErrorStateTarget | undefined)[]): void {
-    this.targets = targets;
   }
 
   get control(): AbstractControl | null {
@@ -58,9 +39,16 @@ export class ControlBridge {
     this.destroyRef.onDestroy(() => sub.unsubscribe());
   }
 
+  /** Invalid and touched (blurred, or touched by FormStore.save / a 422 response). Reactive through tick. */
   showError(): boolean {
+    this.tick();
     const c = this.control;
-    return !!c && c.invalid && (c.touched || c.dirty);
+    return !!c && c.invalid && c.touched;
+  }
+
+  /** `[invalid]` binding for `<tui-textfield>`: true while an error is shown, otherwise null (Taiga decides). */
+  invalid(): true | null {
+    return this.showError() ? true : null;
   }
 
   /** Current errors of the outer control (reactive through tick). */

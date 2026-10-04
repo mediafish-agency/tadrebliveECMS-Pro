@@ -2,30 +2,32 @@
   @if (store.meta(); as meta) {
     <ecms-control-panel (create)="openNew()" />
     @if (store.selectedCount() > 0) {
-      <ecms-bulk-bar (exportSel)="exportSelection()" />
+      <ecms-bulk-bar class="bulk" (exportSel)="exportSelection()" />
     }
     <div class="progress" aria-hidden="true">
-      @if (store.loading() && !store.firstLoad()) { <mat-progress-bar mode="indeterminate" /> }
+      @if (store.loading() && !store.firstLoad()) { <progress tuiProgressBar size="xs" class="bar"></progress> }
     </div>
 
     @if (store.error() && !store.loading()) {
-      <ecms-empty-state icon="cloud_off" [title]="t('engine.list.error')" [message]="t('errors.generic')">
-        <button mat-flat-button type="button" (click)="retry()"><mat-icon>refresh</mat-icon>{{ t('engine.list.retry') }}</button>
-      </ecms-empty-state>
+      <div class="panel">
+        <ecms-empty-state icon="cloud_off" [title]="t('engine.list.error')" [message]="t('errors.generic')">
+          <button tuiButton type="button" appearance="secondary" iconStart="@font.refresh" (click)="retry()">{{ t('engine.list.retry') }}</button>
+        </ecms-empty-state>
+      </div>
     } @else if (isEmpty()) {
-      <div class="empty" [attr.data-testid]="tid.list.empty">
+      <div class="panel" [attr.data-testid]="tid.list.empty">
         @if (pristine()) {
           <ecms-empty-state [icon]="meta.icon || 'inbox'" [title]="emptyTitle()" [message]="t('engine.list.emptyMessage')">
             @if (store.can('create')) {
-              <button mat-flat-button type="button" (click)="openNew()"><mat-icon>add</mat-icon>{{ addLabel() }}</button>
+              <button tuiButton type="button" appearance="secondary" iconStart="@font.add" (click)="openNew()">{{ addLabel() }}</button>
             }
             @if (!store.embedded() && store.can('import')) {
-              <button mat-stroked-button type="button" (click)="openImport()"><mat-icon>upload_file</mat-icon>{{ t('engine.list.importExcel') }}</button>
+              <button tuiButton type="button" appearance="secondary" iconStart="@font.upload_file" (click)="openImport()">{{ t('engine.list.importExcel') }}</button>
             }
           </ecms-empty-state>
         } @else {
           <ecms-empty-state icon="search_off" [title]="t('engine.list.noMatch')" [message]="t('engine.list.noMatchHint')">
-            <button mat-stroked-button type="button" (click)="store.clearFacets()"><mat-icon>filter_alt_off</mat-icon>{{ t('engine.list.clearSearch') }}</button>
+            <button tuiButton type="button" appearance="secondary" iconStart="@font.filter_alt_off" (click)="store.clearFacets()">{{ t('engine.list.clearSearch') }}</button>
           </ecms-empty-state>
         }
       </div>

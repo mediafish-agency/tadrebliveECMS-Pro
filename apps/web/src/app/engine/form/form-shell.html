@@ -3,71 +3,88 @@
     <header class="bar">
       <nav class="crumbs" [attr.aria-label]="t('engine.cp.breadcrumbs')">
         <a class="crumb" [routerLink]="listLink()">{{ store.meta()?.label?.many | l }}</a>
-        <mat-icon class="sep rtl-flip" aria-hidden="true">chevron_right</mat-icon>
-        <h1 class="cur">{{ store.isNew() ? t('engine.form.new') : store.displayName() }}</h1>
-        @if (store.archived()) { <span class="archived">{{ t('engine.form.archivedBadge') }}</span> }
+        <h1 class="signal-title cur">
+          @if (store.isNew()) { <span class="name">{{ t('engine.form.new') }}</span> }
+          @else if (loadingFirst()) { <span class="title-skel" [tuiSkeleton]="true">— — — — — —</span> }
+          @else { <span class="name">{{ store.displayName() }}</span> }
+        </h1>
+        @if (store.archived()) { <span tuiBadge appearance="neutral" size="m" iconStart="@font.inventory_2" class="archived">{{ t('engine.form.archivedBadge') }}</span> }
       </nav>
 
-      <div class="actions">
+      <div class="tools">
+        @if (position(); as p) {
+          <div class="pager" role="group" [attr.aria-label]="t('engine.form.recordPager')">
+            <bdi class="pos">{{ p.index | num }} / {{ p.total | num }}</bdi>
+            <button tuiIconButton type="button" appearance="flat" size="s" class="rtl-flip" iconStart="@font.chevron_left"
+              [disabled]="p.total < 2" (click)="step(-1)">{{ t('engine.form.prevRecord') }}</button>
+            <button tuiIconButton type="button" appearance="flat" size="s" class="rtl-flip" iconStart="@font.chevron_right"
+              [disabled]="p.total < 2" (click)="step(1)">{{ t('engine.form.nextRecord') }}</button>
+          </div>
+        }
         @if (store.canWrite() && !store.notFound()) {
-          <button mat-flat-button type="button" [class.ghost]="!showSave()" [disabled]="store.saving() || (!store.isNew() && !store.dirty())"
-            [attr.data-testid]="tid.form.save" (click)="save()" [matTooltip]="'Alt+S'">
-            <mat-icon>{{ store.saving() ? 'hourglass_top' : 'check' }}</mat-icon>{{ t('engine.form.save') }}
-          </button>
-          @if (showSave()) {
-            <button mat-button type="button" [attr.data-testid]="tid.form.discard" (click)="discard()">
-              <mat-icon>undo</mat-icon>{{ t('engine.form.discard') }}
+          <div class="actions" [class.clean]="!showSave()">
+            @if (showSave()) {
+              <button tuiButton type="button" appearance="secondary" iconStart="@font.undo" [attr.data-testid]="tid.form.discard" (click)="discard()">
+                {{ t('engine.form.discard') }}
+              </button>
+            }
+            <button tuiButton type="button" appearance="accent" iconStart="@font.check" class="save" [class.ghost]="!showSave()"
+              [loading]="store.saving()" [disabled]="!store.isNew() && !store.dirty()" [attr.aria-hidden]="!showSave() || null"
+              [tuiHint]="showSave() ? 'Alt+S' : null" [attr.data-testid]="tid.form.save" (click)="save()">
+              {{ t('engine.form.save') }}
             </button>
-          }
+          </div>
+        }
+        @if (store.canArchive() || store.canDelete()) {
+          <button tuiIconButton type="button" appearance="flat" iconStart="@font.more_vert"
+            [tuiDropdown]="more" [(tuiDropdownOpen)]="moreOpen" tuiDropdownAlign="end">{{ t('engine.form.actions') }}</button>
+          <ng-template #more>
+            <tui-data-list size="m">
+              @if (store.canArchive()) {
+                @if (store.archived()) {
+                  <button tuiOption type="button" iconStart="@font.unarchive" (click)="setActive(true)">{{ t('common.unarchive') }}</button>
+                } @else {
+                  <button tuiOption type="button" iconStart="@font.archive" (click)="setActive(false)">{{ t('common.archive') }}</button>
+                }
+              }
+              @if (store.canDelete()) {
+                <button tuiOption type="button" class="danger" iconStart="@font.delete" [attr.data-testid]="tid.form.delete" (click)="remove()">
+                  {{ t('engine.form.delete') }}
+                </button>
+              }
+            </tui-data-list>
+          </ng-template>
         }
       </div>
-      <span class="spacer"></span>
-
-      @if (position(); as p) {
-        <div class="pager" role="group" [attr.aria-label]="t('engine.form.recordPager')">
-          <bdi class="pos">{{ p.index | num }} / {{ p.total | num }}</bdi>
-          <button mat-icon-button type="button" [disabled]="p.total < 2" [attr.aria-label]="t('engine.form.prevRecord')" (click)="step(-1)">
-            <mat-icon class="rtl-flip">chevron_left</mat-icon>
-          </button>
-          <button mat-icon-button type="button" [disabled]="p.total < 2" [attr.aria-label]="t('engine.form.nextRecord')" (click)="step(1)">
-            <mat-icon class="rtl-flip">chevron_right</mat-icon>
-          </button>
-        </div>
-      }
-
-      @if (store.canArchive() || store.canDelete()) {
-        <button mat-icon-button type="button" [matMenuTriggerFor]="more" [attr.aria-label]="t('engine.form.actions')"><mat-icon>more_vert</mat-icon></button>
-        <mat-menu #more="matMenu" xPosition="before">
-          @if (store.canArchive()) {
-            @if (store.archived()) {
-              <button mat-menu-item type="button" (click)="setActive(true)"><mat-icon>unarchive</mat-icon>{{ t('common.unarchive') }}</button>
-            } @else {
-              <button mat-menu-item type="button" (click)="setActive(false)"><mat-icon>archive</mat-icon>{{ t('common.archive') }}</button>
-            }
-          }
-          @if (store.canDelete()) {
-            <button mat-menu-item type="button" [attr.data-testid]="tid.form.delete" (click)="remove()">
-              <mat-icon>delete</mat-icon>{{ t('engine.form.delete') }}
-            </button>
-          }
-        </mat-menu>
-      }
     </header>
-    <div class="progress" aria-hidden="true">@if (store.loading() || store.saving()) { <mat-progress-bar mode="indeterminate" /> }</div>
+    <div class="progress" aria-hidden="true">
+      @if (store.loading() || store.saving()) { <progress tuiProgressBar size="xs" class="line"></progress> }
+    </div>
 
     @if (store.notFound()) {
-      <ecms-empty-state icon="search_off" [title]="t('engine.form.notFound')" [message]="t('engine.form.notFoundHint')">
-        <a mat-stroked-button [routerLink]="listLink()">{{ t('engine.form.back') }}</a>
-      </ecms-empty-state>
+      <div class="sheet">
+        <ecms-empty-state icon="search_off" [title]="t('engine.form.notFound')" [message]="t('engine.form.notFoundHint')">
+          <a tuiButton appearance="secondary" iconStart="@font.arrow_back" class="back" [routerLink]="listLink()">{{ t('engine.form.back') }}</a>
+        </ecms-empty-state>
+      </div>
     } @else if (store.loadError()) {
-      <ecms-empty-state icon="cloud_off" [title]="t('engine.list.error')" [message]="t('errors.generic')">
-        <button mat-flat-button type="button" (click)="retry()"><mat-icon>refresh</mat-icon>{{ t('engine.list.retry') }}</button>
-      </ecms-empty-state>
+      <div class="sheet">
+        <ecms-empty-state icon="cloud_off" [title]="t('engine.list.error')" [message]="t('errors.generic')">
+          <button tuiButton type="button" appearance="secondary" iconStart="@font.refresh" (click)="retry()">{{ t('engine.list.retry') }}</button>
+        </ecms-empty-state>
+      </div>
     } @else {
-      <div class="sheet" [class.loading]="store.loading() && !store.record()">
+      @if (loadingFirst()) {
+        <div class="sheet skeleton" aria-hidden="true">
+          @for (i of skeleton; track i) {
+            <div class="bone-field"><span [tuiSkeleton]="true" [style.inline-size.%]="30 + (i * 13) % 40">&nbsp;</span><span [tuiSkeleton]="true">&nbsp;</span></div>
+          }
+        </div>
+      }
+      <div class="sheet main" [class.hidden]="loadingFirst()">
         @if (hasStatus()) { <div class="status"><ecms-statusbar /></div> }
         <div class="header-slot"><ng-content select="[formHeader]" /></div>
-        <form class="body" novalidate (submit)="$event.preventDefault()">
+        <form class="body" novalidate (submit.prevent)="0">
           <ng-content />
         </form>
       </div>

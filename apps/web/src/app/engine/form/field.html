@@ -18,9 +18,10 @@
     }
     @case ('bool') {
       @if (c) {
-        <div class="toggle">
-          <mat-slide-toggle [formControl]="c">{{ caption() }}</mat-slide-toggle>
-        </div>
+        <label class="toggle">
+          <input tuiSwitch type="checkbox" [formControl]="c" />
+          <span class="toggle-label">{{ caption() }}</span>
+        </label>
       }
     }
     @case ('m2o') {
@@ -42,79 +43,83 @@
       @if (c) { <ecms-schedule-editor [formControl]="c" [label]="caption()" /> }
     }
     @case ('date') {
-      <mat-form-field appearance="outline" subscriptSizing="dynamic">
-        <mat-label>{{ caption() }}</mat-label>
-        <input matInput [matDatepicker]="dp" [value]="dateValue()" [required]="required()" [errorStateMatcher]="matcher" placeholder="dd/mm/yyyy"
-          [disabled]="!!c?.disabled" (dateChange)="onDate($event.value)" (blur)="touch()" />
-        <mat-datepicker-toggle matIconSuffix [for]="dp" />
-        <mat-datepicker #dp />
-        <mat-error>{{ error() }}</mat-error>
-      </mat-form-field>
+      @if (c) {
+        <tui-textfield>
+          <label tuiLabel>{{ caption() }}@if (required()) {<span class="req" aria-hidden="true">*</span>}</label>
+          <input tuiInputDate [formControl]="c" [required]="required()" />
+          <tui-calendar *tuiDropdown />
+        </tui-textfield>
+        <tui-error [error]="shownError()" />
+      }
     }
     @case ('time') {
-      <mat-form-field appearance="outline" subscriptSizing="dynamic">
-        <mat-label>{{ caption() }}</mat-label>
-        <input matInput type="time" class="ltr-in" [value]="timeValue()" [required]="required()" [errorStateMatcher]="matcher"
-          [disabled]="!!c?.disabled" (change)="onTime($event)" (blur)="touch()" />
-        <mat-error>{{ error() }}</mat-error>
-      </mat-form-field>
+      @if (c) {
+        <tui-textfield>
+          <label tuiLabel>{{ caption() }}@if (required()) {<span class="req" aria-hidden="true">*</span>}</label>
+          <input tuiInputTime dir="ltr" [formControl]="c" [required]="required()" />
+        </tui-textfield>
+        <tui-error [error]="shownError()" />
+      }
     }
     @case ('selection') {
       @if (c) {
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
-          <mat-label>{{ caption() }}</mat-label>
-          <mat-select [formControl]="c" [required]="required()">
-            @if (!required()) { <mat-option [value]="null">—</mat-option> }
-            @for (o of f.options ?? []; track o.value) { <mat-option [value]="o.value">{{ o.label | l }}</mat-option> }
-          </mat-select>
-          <mat-error>{{ error() }}</mat-error>
-        </mat-form-field>
+        <tui-textfield tuiChevron [stringify]="optionLabel" [tuiTextfieldCleaner]="!required()">
+          <label tuiLabel>{{ caption() }}@if (required()) {<span class="req" aria-hidden="true">*</span>}</label>
+          <input tuiSelect [formControl]="c" [required]="required()" />
+          <tui-data-list *tuiDropdown>
+            @for (o of f.options ?? []; track o.value) { <button tuiOption type="button" [value]="o.value">{{ o.label | l }}</button> }
+          </tui-data-list>
+        </tui-textfield>
+        <tui-error [error]="shownError()" />
       }
     }
     @case ('tags') {
-      <mat-form-field appearance="outline" subscriptSizing="dynamic">
-        <mat-label>{{ caption() }}</mat-label>
-        <mat-chip-grid #grid [errorStateMatcher]="matcher" [required]="required()" [disabled]="!!c?.disabled" [attr.aria-label]="caption()">
-          @for (tg of tags(); track tg) {
-            <mat-chip-row (removed)="removeTag(tg)">
-              {{ f.options ? optionLabel(tg) : tg }}
-              <button matChipRemove type="button" [attr.aria-label]="('engine.form.removeTag' | transloco) + ' ' + tg"><mat-icon>cancel</mat-icon></button>
-            </mat-chip-row>
-          }
-          <input [matChipInputFor]="grid" [matChipInputSeparatorKeyCodes]="separators" [matChipInputAddOnBlur]="true"
-            (matChipInputTokenEnd)="addTag($event)" (blur)="touch()" [placeholder]="'engine.form.addTag' | transloco" />
-        </mat-chip-grid>
-        <mat-error>{{ error() }}</mat-error>
-      </mat-form-field>
+      @if (c) {
+        <tui-textfield multi [stringify]="optionLabel">
+          <label tuiLabel>{{ caption() }}@if (required()) {<span class="req" aria-hidden="true">*</span>}</label>
+          <input tuiInputChip [formControl]="c" [separator]="tagSeparator" [placeholder]="'engine.form.addTag' | transloco" />
+          <tui-input-chip *tuiItem />
+        </tui-textfield>
+        <tui-error [error]="shownError()" />
+      }
     }
     @case ('number') {
       @if (c) {
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
-          <mat-label>{{ caption() }}</mat-label>
-          <input matInput ecmsNumber [integer]="f.type === 'int'" class="num-in" [formControl]="c" [required]="required()" />
-          <mat-error>{{ error() }}</mat-error>
-        </mat-form-field>
+        <tui-textfield>
+          <label tuiLabel>{{ caption() }}@if (required()) {<span class="req" aria-hidden="true">*</span>}</label>
+          <input tuiInputNumber [formControl]="c" [min]="f.min" [max]="f.max" [tuiNumberFormat]="f.type === 'int' ? intFormat : decimalFormat" />
+        </tui-textfield>
+        <tui-error [error]="shownError()" />
       }
     }
     @case ('textarea') {
       @if (c) {
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
-          <mat-label>{{ caption() }}</mat-label>
-          <textarea matInput rows="3" cdkTextareaAutosize [formControl]="c" [required]="required()" [attr.maxlength]="f.maxLen ?? null"></textarea>
-          <mat-error>{{ error() }}</mat-error>
-        </mat-form-field>
+        <tui-textfield>
+          <label tuiLabel>{{ caption() }}@if (required()) {<span class="req" aria-hidden="true">*</span>}</label>
+          <textarea tuiTextarea [min]="3" [max]="10" [formControl]="c" [attr.maxlength]="f.maxLen ?? null"></textarea>
+        </tui-textfield>
+        <tui-error [error]="shownError()" />
+      }
+    }
+    @case ('color') {
+      @if (c) {
+        <tui-textfield>
+          <label tuiLabel>{{ caption() }}@if (required()) {<span class="req" aria-hidden="true">*</span>}</label>
+          <input tuiInputColor dir="ltr" [formControl]="c" />
+        </tui-textfield>
+        <tui-error [error]="shownError()" />
       }
     }
     @default {
       @if (c) {
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
-          <mat-label>{{ caption() }}</mat-label>
-          <input matInput [formControl]="c" [required]="required()" [attr.maxlength]="f.maxLen ?? null"
-            [type]="widget() === 'email' ? 'email' : widget() === 'password' ? 'password' : widget() === 'color' ? 'color' : 'text'"
-            [class.ltr-in]="widget() === 'email' || widget() === 'color'" [attr.dir]="widget() === 'email' ? 'ltr' : null"
+        <tui-textfield [iconStart]="widget() === 'email' ? '@font.alternate_email' : ''">
+          <label tuiLabel>{{ caption() }}@if (required()) {<span class="req" aria-hidden="true">*</span>}</label>
+          <input tuiInput [formControl]="c" [required]="required()" [attr.maxlength]="f.maxLen ?? null"
+            [type]="widget() === 'email' ? 'email' : widget() === 'password' ? 'password' : 'text'"
+            [attr.dir]="widget() === 'email' ? 'ltr' : null" [attr.inputmode]="widget() === 'email' ? 'email' : null"
             [attr.autocomplete]="widget() === 'email' ? 'email' : widget() === 'password' ? 'new-password' : 'off'" />
-          <mat-error>{{ error() }}</mat-error>
-        </mat-form-field>
+        </tui-textfield>
+        <tui-error [error]="shownError()" />
       }
     }
   }

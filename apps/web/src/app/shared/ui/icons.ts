@@ -1,11 +1,17 @@
-import { inject } from '@angular/core';
-import { MatIconRegistry } from '@angular/material/icon';
+/**
+ * Icons are Material Symbols Rounded rendered through Taiga UI's font-icon mode (see docs/DESIGN.md §6):
+ *   <tui-icon [icon]="symbolIcon('school')" />   ·   <button tuiButton [iconStart]="symbolIcon(name)">
+ * Registry/meta icon names are bare symbol names ('school'); this helper adds the `@font.` prefix.
+ */
+export function symbolIcon(name: string | null | undefined, fallback = 'circle'): string {
+  const n = (name || fallback).trim();
+  return n.startsWith('@') ? n : `@font.${n}`;
+}
 
 /**
- * The app ships the Material Symbols Rounded font (styles.scss). Make <mat-icon>ligature</mat-icon> use it.
- * Idempotent; call from the constructor of components that render icons.
+ * @deprecated Kept for source compatibility with code written for Angular Material's icon registry.
+ * Taiga UI resolves `@font.<name>` icons by itself, so there is nothing to register any more.
  */
 export function useSymbolIcons(): void {
-  const registry = inject(MatIconRegistry);
-  if (registry.getDefaultFontSetClass()[0] !== 'material-symbols-rounded') registry.setDefaultFontSetClass('material-symbols-rounded');
+  /* no-op */
 }

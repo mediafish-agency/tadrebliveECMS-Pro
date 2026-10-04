@@ -1,8 +1,7 @@
 import { ChangeDetectionStrategy, Component, type Type, computed, inject, input, resource } from '@angular/core';
 import { NgComponentOutlet } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { MatButtonModule } from '@angular/material/button';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { TuiButton, TuiLoader } from '@taiga-ui/core';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { AppContext } from '../core/context/app-context';
 import { FORM_OVERRIDES } from '../features/views';
@@ -21,12 +20,20 @@ function ensureUnsavedGuard(route: ActivatedRoute): void {
   if (cfg && !cfg.canDeactivate?.includes(unsavedChangesGuard)) cfg.canDeactivate = [...(cfg.canDeactivate ?? []), unsavedChangesGuard];
 }
 
+/** 404 / lazy-loading states sit on the page canvas like the pages they stand in for. */
+const HOST_STYLES = `
+  :host { display: block; }
+  ecms-empty-state { min-block-size: calc(100dvh - var(--ecms-topbar-h)); justify-content: center; }
+  .loading { display: grid; place-items: center; min-block-size: calc(100dvh - var(--ecms-topbar-h)); }
+`;
+
 /** OWNER: F2. Route host for /m/:model — renders <ecms-list-view [model]> (404 state for unknown models). */
 @Component({
   selector: 'ecms-model-list-host',
-  imports: [RouterLink, MatButtonModule, TranslocoDirective, EmptyState, ListView],
+  imports: [RouterLink, TuiButton, TranslocoDirective, EmptyState, ListView],
   providers: [provideTranslocoScope('engine')],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: HOST_STYLES,
   template: `
     @if (known()) {
       @for (m of [model()]; track m) {
@@ -35,7 +42,7 @@ function ensureUnsavedGuard(route: ActivatedRoute): void {
     } @else {
       <ng-container *transloco="let t">
         <ecms-empty-state icon="travel_explore" [title]="t('engine.notFound.title')" [message]="t('engine.notFound.message')">
-          <a mat-flat-button routerLink="/">{{ t('engine.notFound.home') }}</a>
+          <a tuiButton appearance="secondary" iconStart="@font.home" routerLink="/">{{ t('engine.notFound.home') }}</a>
         </ecms-empty-state>
       </ng-container>
     }
@@ -50,14 +57,15 @@ export class ModelListHost {
 /** OWNER: F2. Route host for /m/:model/:id ('new' | id) — FORM_OVERRIDES[model] or generic <ecms-form-view>. */
 @Component({
   selector: 'ecms-model-form-host',
-  imports: [NgComponentOutlet, RouterLink, MatButtonModule, MatProgressBarModule, TranslocoDirective, EmptyState, FormView],
+  imports: [NgComponentOutlet, RouterLink, TuiButton, TuiLoader, TranslocoDirective, EmptyState, FormView],
   providers: [provideTranslocoScope('engine')],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: HOST_STYLES,
   template: `
     @if (!known()) {
       <ng-container *transloco="let t">
         <ecms-empty-state icon="travel_explore" [title]="t('engine.notFound.title')" [message]="t('engine.notFound.message')">
-          <a mat-flat-button routerLink="/">{{ t('engine.notFound.home') }}</a>
+          <a tuiButton appearance="secondary" iconStart="@font.home" routerLink="/">{{ t('engine.notFound.home') }}</a>
         </ecms-empty-state>
       </ng-container>
     } @else if (hasOverride()) {
@@ -66,7 +74,7 @@ export class ModelListHost {
       } @else if (override.error()) {
         <ecms-form-view [model]="model()" [recordId]="id()" />
       } @else {
-        <mat-progress-bar mode="indeterminate" />
+        <div class="loading"><tui-loader size="l" /></div>
       }
     } @else {
       @for (m of [model()]; track m) {

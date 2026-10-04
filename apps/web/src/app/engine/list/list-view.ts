@@ -2,16 +2,14 @@ import { ChangeDetectionStrategy, Component, DestroyRef, EventEmitter, Output, c
 import { toSignal } from '@angular/core/rxjs-interop';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { ActivatedRoute, Router, type Params } from '@angular/router';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { TuiButton } from '@taiga-ui/core';
+import { TuiProgress } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { map } from 'rxjs';
 import { TID, type Domain } from '@ecms/shared';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { EngineText } from '../../shared/i18n/engine-text';
 import { EmptyState } from '../../shared/ui/empty-state';
-import { useSymbolIcons } from '../../shared/ui/icons';
 import { ControlPanel } from '../control-panel/control-panel';
 import { defaultFacets } from '../domain/facets';
 import { RecordNav } from '../domain/record-nav';
@@ -40,10 +38,10 @@ const urlKey = (get: (k: string) => unknown) =>
  */
 @Component({
   selector: 'ecms-list-view',
-  imports: [MatButtonModule, MatIconModule, MatProgressBarModule, TranslocoDirective, EmptyState, ControlPanel, BulkBar, ListTable, MobileCards],
+  imports: [TuiButton, TuiProgress, TranslocoDirective, EmptyState, ControlPanel, BulkBar, ListTable, MobileCards],
   providers: [ListStore, provideTranslocoScope('engine')],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '[class.embedded]': 'embedded()' },
+  host: { '[class.embedded]': 'embedded()', '[class.ecms-canvas]': '!embedded()', '[class.enter]': '!embedded()' },
   styleUrl: './list-view.scss',
   templateUrl: './list-view.html',
 })
@@ -84,7 +82,6 @@ export class ListView {
   protected readonly addLabel = computed(() => this.copy.t('engine.list.add', { one: this.i18n.l(this.store.meta()?.label.one) }));
 
   constructor() {
-    useSymbolIcons();
     // (re)initialise when the inputs change (deep compare: literal arrays in parents are new objects)
     let lastKey = '';
     effect(() => {

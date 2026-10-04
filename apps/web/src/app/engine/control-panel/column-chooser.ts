@@ -1,9 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
-import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatIconModule } from '@angular/material/icon';
-import { MatMenuModule } from '@angular/material/menu';
-import { MatTooltipModule } from '@angular/material/tooltip';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { TuiButton, TuiCheckbox, TuiDataList, TuiDropdown, TuiHint } from '@taiga-ui/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LabelPipe } from '../../core/i18n/pipes';
 import { defaultColumns } from '../domain/model-meta';
@@ -12,30 +9,41 @@ import { ListStore } from '../list/list-store';
 /** Optional list columns (registry `list: true | 'optional'`), saved per user & model in UserPrefs.listPrefs. */
 @Component({
   selector: 'ecms-column-chooser',
-  imports: [MatButtonModule, MatCheckboxModule, MatIconModule, MatMenuModule, MatTooltipModule, TranslocoDirective, LabelPipe],
+  imports: [FormsModule, TuiButton, TuiCheckbox, TuiDataList, TuiDropdown, TuiHint, TranslocoDirective, LabelPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
-    .opt { display: block; padding-inline: 12px; min-inline-size: 220px; }
-    .reset { inline-size: 100%; justify-content: flex-start; }
+    .menu { min-inline-size: 240px; }
+    .opt { gap: 10px; }
+    .opt input { flex: none; }
+    hr { margin-block: 4px; border: 0; border-block-start: 1px solid var(--ecms-border); }
   `,
   template: `
     <ng-container *transloco="let t">
-      <button mat-icon-button type="button" [matMenuTriggerFor]="menu" [attr.aria-label]="t('engine.cp.columns')" [matTooltip]="t('engine.cp.columns')">
-        <mat-icon>view_column</mat-icon>
+      <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@font.view_column" [tuiHint]="open() ? null : t('engine.cp.columns')"
+        [tuiDropdown]="menu" [(tuiDropdownOpen)]="open" tuiDropdownAlign="end">
+        {{ t('engine.cp.columns') }}
       </button>
-      <mat-menu #menu="matMenu" xPosition="before">
-        @for (c of options(); track c.key) {
-          <div class="opt" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
-            <mat-checkbox [checked]="c.on" [disabled]="c.on && visibleCount() === 1" (change)="toggle(c.key)">{{ c.label | l }}</mat-checkbox>
-          </div>
-        }
-        <button mat-menu-item type="button" (click)="reset()"><mat-icon>restart_alt</mat-icon>{{ t('engine.cp.columnsReset') }}</button>
-      </mat-menu>
+      <ng-template #menu>
+        <tui-data-list size="s" class="menu" [attr.aria-label]="t('engine.cp.columns')">
+          <tui-opt-group [label]="t('engine.cp.columns')">
+            @for (c of options(); track c.key) {
+              <label tuiOption class="opt">
+                <input tuiCheckbox type="checkbox" size="s" [ngModel]="c.on" [ngModelOptions]="{ standalone: true }"
+                  [disabled]="c.on && visibleCount() === 1" (ngModelChange)="toggle(c.key)" />
+                {{ c.label | l }}
+              </label>
+            }
+          </tui-opt-group>
+          <hr />
+          <button tuiOption type="button" iconStart="@font.restart_alt" (click)="reset()">{{ t('engine.cp.columnsReset') }}</button>
+        </tui-data-list>
+      </ng-template>
     </ng-container>
   `,
 })
 export class ColumnChooser {
   protected readonly store = inject(ListStore);
+  protected readonly open = signal(false);
   protected readonly visibleCount = computed(() => this.store.columns().length);
   protected readonly options = computed(() => {
     const m = this.store.meta();
@@ -53,5 +61,6 @@ export class ColumnChooser {
   protected reset(): void {
     const m = this.store.meta();
     if (m) void this.store.setColumns(defaultColumns(m));
+    this.open.set(false);
   }
 }

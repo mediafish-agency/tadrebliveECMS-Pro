@@ -1,30 +1,92 @@
-:host { display: block; min-inline-size: 0; }
-.shell { padding-block: 12px 32px; padding-inline: 20px; }
-.bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-block-size: 48px; max-inline-size: 1100px; margin-inline: auto; }
-.crumbs { display: flex; align-items: center; gap: 4px; min-inline-size: 0; flex: 0 1 auto; }
-.crumb { color: var(--ecms-signal); text-decoration: none; font: var(--tui-typography-heading-h6); white-space: nowrap;
-  &:hover { text-decoration: underline; } }
-.sep { color: var(--ecms-border-strong); font-size: 20px; inline-size: 20px; block-size: 20px; flex: none; }
-.cur { margin: 0; font: var(--tui-typography-heading-h5); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.archived { padding-inline: 8px; border-radius: 6px; font-size: 12px; background: var(--ecms-bad-bg); color: var(--ecms-bad); }
-.actions { display: flex; align-items: center; gap: 6px; }
-.ghost { visibility: hidden; }
-.spacer { flex: 1; }
-.pager { display: inline-flex; align-items: center; gap: 2px; }
-.pos { font-variant-numeric: tabular-nums; color: var(--ecms-text-2); padding-inline: 4px; }
-.progress { block-size: 4px; max-inline-size: 1100px; margin-inline: auto; }
-.sheet {
-  max-inline-size: 1100px; margin-inline: auto; margin-block-start: 8px; padding-block: 20px; padding-inline: 24px;
-  background: var(--ecms-surface); border: 1px solid var(--ecms-border); border-radius: 16px;
-  transition: opacity .15s;
-  &.loading { opacity: .55; pointer-events: none; }
+// Record page root: warm canvas, a header bar (breadcrumb › title, record pager, Discard / Save / ⋮) and the sheet.
+// Default sheet = one card around custom-form content. <ecms-form-shell class="sectioned"> (generic form view) lets
+// each section render as its own card instead.
+:host { display: block; min-inline-size: 0; min-block-size: calc(100dvh - var(--ecms-topbar-h)); }
+
+.shell {
+  max-inline-size: var(--ecms-form-max);
+  margin-inline: auto;
+  padding-block: var(--ecms-space-5) var(--ecms-space-6);
+  padding-inline: var(--ecms-space-5);
 }
-.status { display: flex; justify-content: flex-end; margin-block-end: 12px; }
+
+.bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ecms-space-2) var(--ecms-space-3);
+  min-block-size: 48px;
+}
+.crumbs { display: flex; align-items: center; gap: 10px; flex: 1 1 0; min-inline-size: 0; }
+.crumb {
+  flex: none;
+  max-inline-size: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--tui-typography-heading-h6);
+  font-weight: 500;
+  color: var(--ecms-text-2);
+  text-decoration: none;
+  &:hover, &:focus-visible { color: var(--ecms-link); text-decoration: underline; text-underline-offset: 4px; }
+}
+.cur { margin: 0; min-inline-size: 0; color: var(--ecms-text); }
+// the signal-title chevron doubles as the breadcrumb separator; long names truncate
+.cur { overflow: hidden; }
+.name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.title-skel { display: inline-block; min-inline-size: 160px; border-radius: 6px; }
+.archived { flex: none; }
+
+.tools { display: flex; align-items: center; gap: var(--ecms-space-2); margin-inline-start: auto; }
+.pager { display: inline-flex; align-items: center; gap: 2px; }
+.pos { padding-inline: 6px; color: var(--ecms-text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.actions { display: flex; align-items: center; gap: var(--ecms-space-2); }
+.ghost { visibility: hidden; }
+.actions.clean { margin-inline-start: -8px; }
+.danger { color: var(--ecms-bad); }
+
+.progress {
+  position: relative;
+  block-size: 2px;
+  margin-block: var(--ecms-space-2) var(--ecms-space-3);
+  .line { position: absolute; inset: 0; inline-size: 100%; block-size: 2px; color: var(--ecms-ink); }
+}
+
+.sheet {
+  padding-block: var(--ecms-space-5);
+  padding-inline: var(--ecms-space-5);
+  background: var(--ecms-surface);
+  border: 1px solid var(--ecms-border);
+  border-radius: var(--ecms-radius-l);
+}
+.sheet.hidden { display: none; }
+.status { display: flex; justify-content: flex-end; margin-block-end: var(--ecms-space-4); }
 .header-slot:empty { display: none; }
-.header-slot { margin-block-end: 12px; }
+.header-slot { margin-block-end: var(--ecms-space-4); }
+
+.skeleton {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ecms-space-4) var(--ecms-space-5);
+}
+.bone-field { display: flex; flex-direction: column; gap: 8px; }
+.bone-field span { display: block; block-size: 14px; border-radius: 6px; }
+.bone-field span + span { block-size: 40px; border-radius: var(--tui-radius-m); }
+
+// generic form view: sections are cards of their own
+:host(.sectioned) .sheet.main { padding: 0; background: none; border: 0; border-radius: 0; }
+:host(.sectioned) .body { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
+
+@media (max-width: 719.98px) {
+  .skeleton { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 599.98px) {
-  .shell { padding-inline: 8px; }
-  .sheet { padding-inline: 12px; border-radius: 12px; }
+  .shell { padding-block: var(--ecms-space-4) var(--ecms-space-5); padding-inline: 12px; }
+  .crumb { font: var(--tui-typography-ui-m); font-weight: 500; }
+  .cur { font: var(--tui-typography-heading-h6); font-weight: 600; }
+  // Discard / Save get their own row on phones; the ⋮ alone stays next to the title
+  .bar:has(.actions:not(.clean)) .crumbs { flex-basis: 100%; }
+  .ghost { display: none; }
+  .sheet { padding-block: var(--ecms-space-4); padding-inline: var(--ecms-space-4); }
   .status { justify-content: flex-start; overflow-x: auto; }
-  .cur { font: var(--tui-typography-heading-h6); font-weight: 700; }
 }

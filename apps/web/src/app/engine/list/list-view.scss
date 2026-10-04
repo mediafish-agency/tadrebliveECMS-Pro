@@ -1,15 +1,44 @@
-:host { display: block; min-inline-size: 0; --ecms-list-offset: 196px; }
-.progress { block-size: 4px; margin-inline: 20px; }
+// Page root of /m/:model (non-embedded): warm canvas + page gutters; embedded lists sit flush in their host form.
+:host {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  --ecms-list-offset: 216px;
+}
+:host(:not(.embedded)) {
+  min-block-size: calc(100dvh - var(--ecms-topbar-h));
+  padding-block: var(--ecms-space-5) var(--ecms-space-5);
+  padding-inline: var(--ecms-space-5);
+}
+
+.bulk { margin-block-end: var(--ecms-space-2); }
+
+.progress {
+  position: relative;
+  block-size: 2px;
+  margin-block-end: 6px;
+  .bar { position: absolute; inset: 0; inline-size: 100%; block-size: 2px; color: var(--ecms-ink); }
+}
+
 .scroller {
-  margin-inline: 20px; margin-block-end: 20px; overflow: auto; max-block-size: calc(100dvh - var(--ecms-list-offset));
-  border: 1px solid var(--ecms-border); border-radius: 14px; background: var(--ecms-surface);
+  overflow: auto;
+  max-block-size: calc(100dvh - var(--ecms-list-offset));
+  background: var(--ecms-surface);
+  border: 1px solid var(--ecms-border);
+  border-radius: var(--ecms-radius-l);
   &:focus { outline: none; }
 }
-.empty { margin-inline: 20px; border-radius: 14px; background: var(--ecms-surface); border: 1px solid var(--ecms-border); }
-:host.embedded {
-  .progress, .scroller, .empty { margin-inline: 0; }
+
+.panel {
+  background: var(--ecms-surface);
+  border: 1px solid var(--ecms-border);
+  border-radius: var(--ecms-radius-l);
+}
+
+:host(.embedded) {
   .scroller { max-block-size: none; overflow-y: visible; overflow-x: auto; }
 }
+
 @media (max-width: 599.98px) {
-  .progress, .scroller, .empty { margin-inline: 12px; }
+  :host(:not(.embedded)) { padding-block: var(--ecms-space-4); padding-inline: 12px; }
 }

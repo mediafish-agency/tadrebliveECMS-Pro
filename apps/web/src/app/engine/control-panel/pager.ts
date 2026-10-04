@@ -1,49 +1,51 @@
 import { ChangeDetectionStrategy, Component, ElementRef, inject, signal, viewChild } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
-import { MatTooltipModule } from '@angular/material/tooltip';
+import { TuiButton, TuiHint } from '@taiga-ui/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TID, toLatinDigits } from '@ecms/shared';
 import { NumPipe } from '../../core/i18n/pipes';
 import { ListStore } from '../list/list-store';
 
-/** «1-80 / 230» with prev/next; click the range to type another one (e.g. 1-200). */
+/** «1-80 / 230» with prev/next (Taiga icon buttons); click the range to type another one (e.g. 1-200). */
 @Component({
   selector: 'ecms-pager',
-  imports: [MatButtonModule, MatIconModule, MatTooltipModule, TranslocoDirective, NumPipe],
+  imports: [TuiButton, TuiHint, TranslocoDirective, NumPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
-    .range { border: 0; background: transparent; font: inherit; color: var(--ecms-text); cursor: text;
-      padding-inline: 6px; block-size: 32px; border-radius: 8px; font-variant-numeric: tabular-nums; }
-    .range.static { cursor: default; display: inline-flex; align-items: center; }
-    button.range:hover, button.range:focus-visible { background: var(--ecms-surface-3); outline: none; }
-    .total { color: var(--ecms-text-2); }
-    input { inline-size: 9ch; block-size: 28px; border: 1px solid var(--ecms-signal); border-radius: 6px; text-align: center;
-      font: inherit; background: var(--ecms-surface); color: var(--ecms-text); direction: ltr; }
+    .range {
+      display: inline-flex; align-items: center; block-size: 32px; padding-inline: 8px; border: 0; border-radius: var(--ecms-radius-s);
+      background: transparent; color: var(--ecms-text); font: inherit; font-weight: 500; cursor: text; font-variant-numeric: tabular-nums;
+      transition: background var(--ecms-dur) var(--ecms-ease);
+    }
+    .range.static { cursor: default; }
+    button.range:hover { background: var(--ecms-surface-3); }
+    button.range:focus-visible { background: var(--ecms-surface-3); outline: 2px solid var(--ecms-ink); outline-offset: -2px; }
+    .total { color: var(--ecms-text-2); font-weight: 400; }
+    input {
+      inline-size: 10ch; block-size: 32px; padding-inline: 6px; border: 1px solid var(--tui-border-focus); border-radius: var(--ecms-radius-s);
+      text-align: center; font: inherit; font-variant-numeric: tabular-nums; background: var(--ecms-surface); color: var(--ecms-text); direction: ltr;
+      outline: none; box-shadow: 0 0 0 1px var(--tui-border-focus);
+    }
   `,
   template: `
     <ng-container *transloco="let t">
       @if (editing()) {
-        <input #edit [value]="store.rangeFrom() + '-' + store.rangeTo()" [attr.aria-label]="t('engine.cp.pageRange')"
+        <input #edit inputmode="numeric" [value]="store.rangeFrom() + '-' + store.rangeTo()" [attr.aria-label]="t('engine.cp.pageRange')"
           (keydown.enter)="commit($event)" (keydown.escape)="editing.set(false)" (blur)="commit($event)" />
-        <span class="total">/ <bdi>{{ store.total() | num }}</bdi></span>
+        <span class="range static total">/&nbsp;<bdi>{{ store.total() | num }}</bdi></span>
       } @else if (store.grouped()) {
         <span class="range static" [attr.data-testid]="tid.cp.pager"><bdi dir="ltr" class="total" [attr.data-testid]="tid.list.total">{{ store.total() | num }}</bdi></span>
       } @else {
-        <button type="button" class="range" [attr.data-testid]="tid.cp.pager" [attr.aria-label]="t('engine.cp.pageRange')" (click)="startEdit()">
+        <button type="button" class="range" [attr.data-testid]="tid.cp.pager" [attr.aria-label]="t('engine.cp.pageRange')" [tuiHint]="t('engine.cp.pageRange')"
+          (click)="startEdit()">
           <bdi dir="ltr">{{ store.rangeFrom() | num }}-{{ store.rangeTo() | num }} <span class="total">/ <span [attr.data-testid]="tid.list.total">{{ store.total() | num }}</span></span></bdi>
         </button>
       }
       @if (!store.grouped()) {
-      <button mat-icon-button type="button" [disabled]="store.total() <= store.limit()" [attr.aria-label]="t('engine.cp.prev')" [matTooltip]="t('engine.cp.prev')"
-        [attr.data-testid]="tid.cp.prev" (click)="store.prev()">
-        <mat-icon class="rtl-flip">chevron_left</mat-icon>
-      </button>
-      <button mat-icon-button type="button" [disabled]="store.total() <= store.limit()" [attr.aria-label]="t('engine.cp.next')" [matTooltip]="t('engine.cp.next')"
-        [attr.data-testid]="tid.cp.next" (click)="store.next()">
-        <mat-icon class="rtl-flip">chevron_right</mat-icon>
-      </button>
+        <button tuiIconButton type="button" appearance="flat" size="s" class="rtl-flip" iconStart="@font.chevron_left"
+          [disabled]="store.total() <= store.limit()" [attr.data-testid]="tid.cp.prev" (click)="store.prev()">{{ t('engine.cp.prev') }}</button>
+        <button tuiIconButton type="button" appearance="flat" size="s" class="rtl-flip" iconStart="@font.chevron_right"
+          [disabled]="store.total() <= store.limit()" [attr.data-testid]="tid.cp.next" (click)="store.next()">{{ t('engine.cp.next') }}</button>
       }
     </ng-container>
   `,

@@ -1,24 +1,30 @@
 # shared/ui (OWNER: F2)
-Reusable widgets (standalone, OnPush). Import from `shared/ui` (barrel `index.ts`) or the file directly.
+Reusable widgets on Taiga UI 5 (standalone, OnPush), styled with the "Signal" tokens (docs/DESIGN.md).
+Import from `shared/ui` (barrel `index.ts`) or the file directly.
 
 Form controls are ControlValueAccessors usable with `formControlName` / `[formControl]`. Each renders its own
-`<mat-form-field appearance="outline">` (inputs `label`, `hint`, `required`, `testId`) and shows the OUTER control's errors
-(Arabic messages from `shared/forms/errors.ts`). They add their own validator to the outer control.
+`<tui-textfield>` (inputs `label`, `hint`, `required`, `testId`), shows the OUTER control's errors in a `<tui-error>`
+once the control is touched (messages from `shared/forms/errors.ts`), and adds its own validator to the outer control.
+`testId` lands on the native `<input>`. Arabic-Indic digits typed or pasted are converted to Latin digits before the
+Taiga/Maskito masks see them (`shared/forms/latin-digits.ts`).
 
 | Selector | File / class | Value | Extras |
 |---|---|---|---|
-| `<ecms-phone-input>` | `phone-input.ts` `PhoneInput` | E.164 `+201XXXXXXXXX` \| partial digits while typing \| null | `[allowLandline]`; displays `010 1234 5678`; Arabic digits, `+20`/`0020` paste; dir=ltr |
-| `<ecms-nid-input>` | `nid-input.ts` `NidInput` | 14-digit string \| null | `(parsed)` → `NationalIdInfo` (birthdate, gender, governorate) |
-| `<ecms-money-input>` | `money-input.ts` `MoneyInput` | number \| null (EGP) | ج.م / EGP suffix, Arabic digits |
-| `<ecms-m2o-autocomplete model="group" [domain]>` | `m2o-autocomplete.ts` `M2oAutocomplete` | id \| null | name_search (250 ms debounce), clear button, `[initial]` M2O display, `(picked)` M2O \| null |
+| `<ecms-phone-input>` | `phone-input.ts` `PhoneInput` | E.164 `+201XXXXXXXXX` \| partial digits while typing \| null | Maskito EG mask (`EG_MOBILE_MASK`, `EG_PHONE_MASK` with `[allowLandline]`), shows `010 1234 5678`; `+20`/`0020` paste normalized; LTR digits |
+| `<ecms-nid-input>` | `nid-input.ts` `NidInput` | 14-digit string \| null | `(parsed)` → `NationalIdInfo` (birthdate, gender, governorate); shows the parsed birthdate under the field |
+| `<ecms-money-input>` | `money-input.ts` `MoneyInput` | number \| null (EGP) | `tuiInputNumber`, postfix ` ج.م` / ` EGP`, `[min]` (default 0) |
+| `<ecms-m2o-autocomplete model="group" [domain]>` | `m2o-autocomplete.ts` `M2oAutocomplete` | id \| null | `TuiComboBox` fed by name_search (250 ms debounce), cleaner when not required, `[initial]` M2O display, `(picked)` M2O \| null; options carry `TID.m2o.option(i)` |
 
 Display widgets:
-- `<ecms-status-badge [value] [options]>` — pill colored by the registry option color.
+- `<ecms-status-badge [value] [options]>` — `TuiBadge` + `TuiStatus` colored by the registry option color (ok/warn/bad/info/muted);
+  projected content replaces the automatic label.
 - `<ecms-empty-state icon title message>` + projected action buttons.
-- `<ecms-kpi-card label value icon tone hint>` — `value=null` shows a skeleton; projected content under the hint.
+- `<ecms-kpi-card label value icon tone hint>` — showcase KPI tile: big tabular value, short charcoal accent bar
+  (red + red value for `tone="bad"`), `value=null` shows a skeleton; projected content under the hint.
 - `<ecms-file-drop accept=".xlsx,.csv" [maxSizeMb]="5" [testId] (file)>` — drag & drop / click / keyboard.
-- `ConfirmService.ask({title, message, danger})` → `Promise<boolean>`.
-- `useSymbolIcons()` — call in a component constructor so `<mat-icon>` uses Material Symbols Rounded.
+- `ConfirmService.ask({title, message, danger})` → `Promise<boolean>` (re-export of `core/feedback/confirm.dialog`).
+- `symbolIcon('school')` → `'@font.school'` for `<tui-icon [icon]>` / `[iconStart]` (Material Symbols Rounded).
+  `useSymbolIcons()` is a deprecated no-op kept for old call sites.
 
 Validators for your own controls: `shared/forms/validators.ts` (`egMobileValidator`, `egPhoneValidator`, `egNidValidator`,
 `emailValidator`, `validatorsFor(fieldDef)`), messages: `shared/forms/errors.ts` `errorText(errors, i18n)`.
