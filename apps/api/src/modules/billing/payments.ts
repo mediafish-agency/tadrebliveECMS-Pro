@@ -10,6 +10,7 @@ import { nextSequence } from '../../db/sequences.js';
 import { apiError } from '../../core/http/errors.js';
 import { allocate, validateManualAllocations, type AllocationResult } from './billing.logic.js';
 import { applyCredit, audit, lockStudents, openItems, postAllocations, studentBalance } from './ledger.js';
+import { ensureMonthlyCharges } from './plans.js';
 import { isUniqueViolation, one, rows } from './sql.js';
 
 const ERR = {
@@ -134,7 +135,11 @@ export async function collectPayment(tx: TenantConn, req: CollectPaymentRequest,
     }
   }
 
+  // a month that started since the last daily run is billed first (and paid by the student's credit, if any)
+  await ensureMonthlyCharges(tx, { studentId: req.studentId, asOf: today });
   const amount = round2(req.amount);
+  // FIFO over what is billed so far: monthly charges exist up to the current month, so money paid ahead of
+  // them stays credit (leftover) and pays each next month when it is added
   const open = await openItems(tx, [req.studentId], req.enrollmentId ?? null);
   let result: AllocationResult;
   if (req.allocations?.length) {

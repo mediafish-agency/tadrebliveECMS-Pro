@@ -21,7 +21,7 @@ import { receiptData, studentAccount } from '../../src/modules/billing/account.j
 import { studentBalance } from '../../src/modules/billing/ledger.js';
 import { dashboard } from '../../src/modules/dashboard/dashboard.service.js';
 
-const { db, pool } = devTenantDb('a4');
+const { db, pool } = devTenantDb(process.env['ECMS_DOMAIN_TEST_DB'] ?? 'a4');
 const dbUp = await pool.query('select 1 from center_settings limit 1').then(() => true, () => false);
 const actor = { userId: 1, ip: null };
 const today = cairoToday();
@@ -113,9 +113,10 @@ describe.skipIf(!dbUp)('domain flow (tenant DB ecms_t_a4)', () => {
       const wait = await runInTx((tx) => enrollStudents(tx, groupId, { studentIds: [studentIds[3]!], waitlist: true }, 1));
       expect(wait.waitlisted).toEqual([studentIds[3]]);
 
+      // monthly plans bill up to the current month: the group runs two more months, they are added when they start
       const inst = await tdb().select().from(installments).where(eq(installments.studentId, studentIds[0]!));
-      expect(inst.length).toBeGreaterThanOrEqual(2);
-      expect(inst.every((i) => i.kind === 'monthly' && i.amount === 300 && i.groupId === groupId)).toBe(true);
+      expect(inst).toHaveLength(1);
+      expect(inst[0]).toMatchObject({ kind: 'monthly', amount: 300, groupId, periodMonth: `${today.slice(0, 7)}-01`, dueDate: today });
       const none = await tdb().select().from(installments).where(eq(installments.studentId, studentIds[3]!));
       expect(none).toEqual([]);
     });
@@ -157,15 +158,16 @@ describe.skipIf(!dbUp)('domain flow (tenant DB ecms_t_a4)', () => {
     });
   });
 
-  it('collects 350 EGP (FIFO, idempotent), prints the receipt, then voids it', async () => {
+  it('collects 350 EGP (FIFO, idempotent; what is not due yet stays credit), prints the receipt, then voids it', async () => {
     await withTenant(db, async () => {
       const sid = studentIds[0]!;
       const key = `test-${run}-collect`;
       const req = { studentId: sid, amount: 350, method: 'cash' };
       const paid = await runInTx((tx) => collectPayment(tx, req, key, actor));
       expect(paid.receiptNo).toMatch(/^RC-\d{4}-\d{6}$/);
-      expect(paid.allocations.map((x) => x.amount)).toEqual([300, 50]);
-      expect(paid.unallocated).toBe(0);
+      expect(paid.allocations.map((x) => x.amount)).toEqual([300]);
+      expect(paid.unallocated).toBe(50);
+      expect(paid.balance).toMatchObject({ dueNow: 0, totalOpen: 0, credit: 50 });
 
       const replay = await runInTx((tx) => collectPayment(tx, req, key, actor));
       expect(replay.paymentId).toBe(paid.paymentId);
@@ -175,17 +177,21 @@ describe.skipIf(!dbUp)('domain flow (tenant DB ecms_t_a4)', () => {
       const receipt = await receiptData(tdb(), paid.paymentId, 'ar');
       expect(receipt.lines).toHaveLength(2);
       expect(receipt.lines[0]!.description).toMatch(/^شهرية .+ \d{4} — رياضيات تالتة ثانوي/);
+      expect(receipt.lines[1]).toMatchObject({ amount: 50, periodMonth: null });
+      expect(receipt.balanceAfter).toMatchObject({ dueNow: 0, credit: 50 });
       expect(receipt.student.code).toMatch(/^ST/);
 
       const account = await studentAccount(tdb(), sid, 'ar');
+      expect(account.installments).toHaveLength(1);
       expect(account.installments[0]!.payStatus).toBe('paid');
-      expect(account.installments[1]!.paidAmount).toBe(50);
+      expect(account.balance.credit).toBe(50);
       expect(account.payments[0]!.receiptNo).toBe(paid.receiptNo);
 
       const voided = await runInTx((tx) => voidPayment(tx, paid.paymentId, 'اتسجل بالغلط', actor));
       expect(voided).toMatchObject({ state: 'void', receiptNo: paid.receiptNo });
       const reopened = await tdb().select().from(installments).where(eq(installments.studentId, sid)).orderBy(installments.dueDate);
       expect(reopened.every((i) => i.paidAmount === 0 && i.state === 'open')).toBe(true);
+      expect(await studentBalance(tdb(), sid)).toMatchObject({ dueNow: 300, credit: 0 });
       await expect(runInTx((tx) => voidPayment(tx, paid.paymentId, 'تاني', actor))).rejects.toMatchObject({ response: { code: 'already_void' } });
     });
   });

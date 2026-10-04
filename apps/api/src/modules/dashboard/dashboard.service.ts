@@ -7,6 +7,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import { addDays, cairoToday, type DashboardData, type Lang } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
 import { addMonths, monthStart } from '../billing/dates.js';
+import { refreshMonthlyCharges } from '../billing/plans.js';
 import { one, rows } from '../billing/sql.js';
 import { sessionCards, teacherFilter, toCard } from '../attendance/session-cards.js';
 import { ensureSessionsForDate } from '../groups/sessions.js';
@@ -89,6 +90,8 @@ async function collectionsByMonth(conn: TenantConn, today: string): Promise<Dash
 export async function dashboard(conn: TenantConn, scope: DashboardScope, lang: Lang): Promise<DashboardData> {
   const today = cairoToday();
   await ensureSessionsForDate(conn, today, scope.teacherId);
+  // money due includes the month that started today even before the daily job ran
+  if (scope.finance) await refreshMonthlyCharges(conn, { asOf: today });
   const noMoney = Promise.resolve(undefined);
   const [k, sessions, money, overdue, months] = await Promise.all([
     kpis(conn, today, scope.teacherId),

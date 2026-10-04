@@ -11,6 +11,7 @@ import {
 } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
 import { apiError } from '../../core/http/errors.js';
+import { refreshMonthlyCharges } from '../billing/plans.js';
 import { one, pgArray, rows, toIso } from '../billing/sql.js';
 import { teacherFilter } from '../attendance/session-cards.js';
 import type { LogReminderInput } from './reminders.schemas.js';
@@ -62,6 +63,7 @@ type DueSqlRow = Omit<DueReminderRow, 'phone' | 'phoneSource' | 'lastSentAt'> & 
  * 'overdue' = past the center's grace days, 'due' = due today or earlier. Biggest overdue first.
  */
 export async function dueRows(conn: TenantConn, scope: DueReminderScope): Promise<DueReminderRow[]> {
+  await refreshMonthlyCharges(conn); // a month that started today is due even before the daily job ran
   const list = await rows<DueSqlRow>(conn, sql`
     select st.id as "studentId", st.name_ar as "studentName", st.code, st.guardian_name as "guardianName",
       st.guardian_phone as "guardianPhone", st.phone as "studentPhone", st.whatsapp as "studentWhatsapp",

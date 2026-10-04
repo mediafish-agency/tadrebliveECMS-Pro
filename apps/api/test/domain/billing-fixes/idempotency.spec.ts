@@ -8,7 +8,7 @@ import { tdb } from '../../../src/core/tenancy/tenant-context.js';
 import { payments } from '../../../src/db/tenant.schema.js';
 import { enrollStudents } from '../../../src/modules/groups/enrollment.js';
 import { collectPayment, fingerprintDiff, paymentFingerprint } from '../../../src/modules/billing/payments.js';
-import { M0, actor, charges, dbUp, inTenant, inTx, makeStudent, makeWorld, pool } from './world.js';
+import { M0, actor, charges, dbUp, inTenant, inTx, makeStudent, makeWorld, month, pool } from './world.js';
 
 afterAll(() => pool.end());
 
@@ -85,7 +85,8 @@ describe.skipIf(!dbUp)('Idempotency-Key replay (#24)', () => {
   it('manual allocations replayed identically (any order) return the original payment', async () => {
     const w = await makeWorld();
     const sid = await makeStudent(w.gradeId);
-    await inTx((tx) => enrollStudents(tx, w.groupId, { studentIds: [sid], startDate: M0 }, 1));
+    // from last month: two open months (monthly charges are billed up to the current month)
+    await inTx((tx) => enrollStudents(tx, w.groupId, { studentIds: [sid], startDate: month(-1) }, 1));
     const [a, b] = (await charges(sid, w.groupId)).filter((c) => c.state === 'open');
     const key = `fx-idem-m-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const allocations = [{ installmentId: a!.id, amount: 100 }, { installmentId: b!.id, amount: 50 }];

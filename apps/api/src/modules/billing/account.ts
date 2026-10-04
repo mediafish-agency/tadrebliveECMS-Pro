@@ -4,6 +4,7 @@ import type { InstallmentRow, Lang, ReceiptData, StudentAccount } from '@ecms/sh
 import type { TenantConn } from '../../db/types.js';
 import { apiError } from '../../core/http/errors.js';
 import { studentBalance } from './ledger.js';
+import { refreshMonthlyCharges } from './plans.js';
 import { CREDIT_LINE, VOID_LINE, describeLine } from './receipt-text.js';
 import { loadCenter, one, rows, toIso } from './sql.js';
 
@@ -19,6 +20,7 @@ const PAY_STATUS_SQL = sql`case
 export async function studentAccount(conn: TenantConn, studentId: number, lang: Lang): Promise<StudentAccount> {
   const exists = await one<{ id: number }>(conn, sql`select id from students where id = ${studentId}`);
   if (!exists) throw apiError(404, 'student_not_found', { ar: 'الطالب ده مش موجود', en: 'Student not found' });
+  await refreshMonthlyCharges(conn, { studentId });
   const planName = lang === 'en' ? sql`coalesce(pp.name_en, pp.name_ar)` : sql`pp.name_ar`;
 
   const [plans, installments, pays, balance] = await Promise.all([

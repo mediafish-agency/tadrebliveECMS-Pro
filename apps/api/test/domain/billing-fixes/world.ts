@@ -9,10 +9,11 @@ import { runInTx, tdb } from '../../../src/core/tenancy/tenant-context.js';
 import { groups, paymentPlans, students, subjects, teachers } from '../../../src/db/tenant.schema.js';
 import type { TenantConn } from '../../../src/db/types.js';
 import { addMonths, monthStart } from '../../../src/modules/billing/dates.js';
+import { ensureMonthlyCharges } from '../../../src/modules/billing/plans.js';
 import { one, rows } from '../../../src/modules/billing/sql.js';
 import { devTenantDb, withTenant } from '../../helpers/tenant-ctx.js';
 
-export const { db, pool } = devTenantDb('a4');
+export const { db, pool } = devTenantDb(process.env['ECMS_DOMAIN_TEST_DB'] ?? 'a4');
 export const dbUp = await pool.query('select 1 from center_settings limit 1').then(() => true, () => false);
 
 export const actor = { userId: 1, ip: null };
@@ -101,6 +102,16 @@ export function perPeriod(cs: readonly Charge[]): Record<string, number> {
   const out: Record<string, number> = {};
   for (const c of live(cs)) if (c.kind === 'monthly') out[c.periodMonth!] = (out[c.periodMonth!] ?? 0) + 1;
   return out;
+}
+
+/**
+ * Monthly charges are billed up to the current month: bill these students' months up to month(n), as the daily
+ * job will when they start. Returns the months billed. (Per student: other specs share the database.)
+ */
+export async function billAhead(studentIds: readonly number[], n: number): Promise<number> {
+  let billed = 0;
+  for (const studentId of studentIds) billed += await inTx((tx) => ensureMonthlyCharges(tx, { studentId, asOf: month(n) }));
+  return billed;
 }
 
 export const enrollmentIdOf = (studentId: number, groupId: number, state = 'active'): Promise<number> =>

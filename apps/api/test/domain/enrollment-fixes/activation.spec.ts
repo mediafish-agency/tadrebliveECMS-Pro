@@ -10,6 +10,7 @@ import { tdb } from '../../../src/core/tenancy/tenant-context.js';
 import { EngineService } from '../../../src/registry/engine.service.js';
 import { registerDomainHooks } from '../../../src/modules/groups/domain-hooks.js';
 import { activationStartDate, enrollStudents } from '../../../src/modules/groups/enrollment.js';
+import { ensureMonthlyCharges } from '../../../src/modules/billing/plans.js';
 import { one } from '../../../src/modules/billing/sql.js';
 import { M0, charges, dbUp, enrollmentIdOf, inTenant, inTx, live, makeStudent, makeWorld, month, perPeriod, pool } from '../billing-fixes/world.js';
 
@@ -58,6 +59,8 @@ describe.skipIf(!dbUp)('activation bills from the activation day (#10)', () => {
 
     await inTenant(() => engine.update('enrollment', eid, { state: 'withdrawn' }));
     await inTenant(() => engine.update('enrollment', eid, { state: 'active' }));
+    // the months already billed stay; the reactivated plan bills next month when it starts
+    await inTx((tx) => ensureMonthlyCharges(tx, { studentId: sid, asOf: month(1) }));
 
     const after = await charges(sid, w.groupId);
     const counts = perPeriod(after);
@@ -67,6 +70,7 @@ describe.skipIf(!dbUp)('activation bills from the activation day (#10)', () => {
     expect(added.length).toBeGreaterThan(0);
     expect(added.every((c) => c.dueDate >= today && c.periodMonth! >= M0), JSON.stringify(added)).toBe(true);
     expect(added.every((c) => c.discountAmount === 30)).toBe(true);
+    expect(added.some((c) => c.periodMonth === month(1))).toBe(true);
     const plan = await inTenant(() => one<{ discountType: string; discountValue: number; startDate: string }>(tdb(), sql`
       select discount_type as "discountType", discount_value::float8 as "discountValue", start_date as "startDate"
       from student_plans where enrollment_id = ${eid} and state = 'active'`));
