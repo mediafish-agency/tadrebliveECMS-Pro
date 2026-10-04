@@ -46,6 +46,7 @@
     "sections": {
       "identity": "Identity",
       "contact": "Contact",
+      "whatsapp": "WhatsApp messages",
       "finance": "Finance",
       "academic": "Academic",
       "domain": "Domain",
@@ -55,6 +56,7 @@
     "hints": {
       "identity": "Center name and logo",
       "contact": "Phones and address printed on receipts",
+      "whatsapp": "Texts of the absence and fees reminders to guardians",
       "finance": "Receipts, payment methods and overdue rules",
       "academic": "Academic year, working days and sessions",
       "domain": "Center link and custom domain",
@@ -167,6 +169,17 @@
       },
       "created": "Role created ✓"
     },
-    "previewHint": "This is how the center name appears at the top of every page"
+    "previewHint": "This is how the center name appears at the top of every page",
+    "waTemplates": {
+      "absence": "Absence message",
+      "due": "Fees message",
+      "text": "Message text",
+      "placeholders": "Click a field to insert it at the cursor — it is filled with the student's data when sending",
+      "preview": "Preview with sample data",
+      "reset": "Restore the default text",
+      "unknown": "These fields are unknown and will stay as written: {{list}}",
+      "empty": "Write the message, or restore the default text",
+      "tooLong": "With the sample data the message has {{n}} characters, more than the {{max}} allowed — messages this long cannot be sent, shorten the text"
+    }
   }
 }

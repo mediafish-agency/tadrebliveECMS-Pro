@@ -35,6 +35,12 @@ export const API = {
     receipt: (paymentId: number) => `/api/payments/${paymentId}/receipt`,
   },
   dashboard: '/api/dashboard',
+  reminders: {
+    absences: '/api/reminders/absences',
+    dues: '/api/reminders/dues',
+    log: '/api/reminders/log',
+    history: '/api/reminders/history',
+  },
   platform: {
     tenants: '/api/platform/tenants',
     tenantStatus: (id: number) => `/api/platform/tenants/${id}/status`,

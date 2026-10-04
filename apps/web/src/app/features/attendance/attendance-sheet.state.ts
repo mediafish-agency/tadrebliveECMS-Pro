@@ -98,6 +98,15 @@ export class AttendanceSheetState {
     return c;
   });
   readonly dirtyCount = computed(() => this.dirty().size);
+  /**
+   * Students whose absent mark is saved on the server (loaded that way, or sent and acknowledged, and not changed
+   * since). A WhatsApp absence reminder is only offered for these: the API records reminders of saved absences only.
+   */
+  readonly savedAbsent = computed<ReadonlySet<number>>(() => {
+    const m = this.marks();
+    const d = this.dirty();
+    return new Set(this.rows().filter((r) => m[r.studentId] === 'absent' && !d.has(r.studentId)).map((r) => r.studentId));
+  });
   /** the session is cancelled: the server refuses attendance for it */
   readonly locked = computed(() => this.sheet()?.session.state === 'cancelled');
   /** 'error' = not saved and an automatic retry is coming; a permanent failure shows as 'dirty' (save manually) */

@@ -7,7 +7,7 @@
  *   E2E_PLATFORM_EMAIL=… E2E_PLATFORM_PASSWORD=… npm run e2e
  */
 import { expect, test } from '@playwright/test';
-import { TID, and, cairoToday, studentModel, weekdayOf, type M2O, type ScheduleSlot } from '@ecms/shared';
+import { API, TID, and, cairoToday, studentModel, weekdayOf, type M2O, type ReminderLogEntry, type ScheduleSlot } from '@ecms/shared';
 import { ApiSession } from './helpers/api.js';
 import { markAttendance, openAttendanceSheet } from './helpers/attendance.js';
 import { loginAs, switchLanguage } from './helpers/auth.js';
@@ -18,6 +18,7 @@ import { enrollStudents, generateSessions, setWeeklySchedule } from './helpers/g
 import { ImportWizard } from './helpers/importer.js';
 import { ListPage } from './helpers/list.js';
 import { collectPayment, expectReceiptNumber } from './helpers/payments.js';
+import { sendAbsenceReminder, stubWhatsApp } from './helpers/reminders.js';
 import { createCenter, uniqueCenter } from './helpers/platform.js';
 import { allByTid } from './helpers/ui.js';
 import { readFirstSheet } from './helpers/xlsx.js';
@@ -163,7 +164,7 @@ test('center lifecycle: provision → import → search → group → attendance
     return new Map(students.records.map((s) => [s.nameAr, s.id]));
   });
 
-  await test.step('generate sessions and take attendance', async () => {
+  const absence = await test.step('generate sessions and take attendance', async () => {
     await generateSessions(page, groupId);
     const sessions = await api.search<{ date: string }>('session', {
       domain: and(['groupId', '=', groupId], ['date', '>=', today]),
@@ -180,9 +181,33 @@ test('center lifecycle: provision → import → search → group → attendance
     await openAttendanceSheet(page, center.url, session.id);
     await expect(page.getByTestId(TID.attendance.row(absent))).toBeVisible();
     await markAttendance(page, session.id, ids, { [absent]: 'absent' });
+    // the sheet offers WhatsApp for the saved absent mark only, with the Arabic message
+    const wa = page.getByTestId(TID.attendance.whatsapp(absent));
+    await expect(wa).toBeVisible();
+    await expect(wa).toHaveAttribute('rel', 'noopener noreferrer');
+    const text = new URL((await wa.getAttribute('href'))!).searchParams.get('text')!;
+    expect(text).toContain(STUDENTS.enroll.names[4]!);
+    // the session time as a guardian reads it: 12-hour Arabic («4:00 م»), never 24-hour
+    expect(text).toMatch(/الساعة \d{1,2}:\d{2} [صم]\./);
+    await expect(page.locator('[data-testid^="att-wa-"]')).toHaveCount(1);
 
     expect(await api.count('attendance', ['sessionId', '=', session.id])).toBe(ids.length);
     expect(await api.count('attendance', and(['sessionId', '=', session.id], ['status', '=', 'absent']))).toBe(1);
+    return { sessionId: session.id, date: session.date, studentId: absent, name: STUDENTS.enroll.names[4]! };
+  });
+
+  await test.step(`WhatsApp the guardian of «${absence.name}» from /reminders: wa.me opens, the message is logged`, async () => {
+    await stubWhatsApp(page);
+    const { url, entry } = await sendAbsenceReminder(page, center.url, absence.date, absence.sessionId, absence.studentId);
+    expect(url.hostname).toBe('wa.me');
+    expect(url.pathname).toMatch(/^\/201[0125]\d{8}$/);
+    expect(url.searchParams.get('text')).toContain(absence.name);
+    expect(entry).toMatchObject({ kind: 'absence', studentId: absence.studentId, channel: 'wa_link', ref: { sessionId: absence.sessionId, date: absence.date } });
+    expect(entry.message).toBe(url.searchParams.get('text'));
+    expect(`+${url.pathname.slice(1)}`).toBe(entry.phone);
+
+    const history = await api.getJson<ReminderLogEntry[]>(`${API.reminders.history}?studentId=${absence.studentId}`);
+    expect(history.map((h) => h.id)).toEqual([entry.id]);
   });
 
   await test.step(`collect ${STUDENTS.payment.amount} EGP and open the receipt`, async () => {

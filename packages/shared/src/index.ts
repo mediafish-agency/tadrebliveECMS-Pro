@@ -6,5 +6,6 @@ export * from './registry/index.js';
 export * from './perms.js';
 export * from './import.js';
 export * from './api.js';
+export * from './reminders.js';
 export * from './routes.js';
 export * from './testids.js';

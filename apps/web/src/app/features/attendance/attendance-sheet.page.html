@@ -78,6 +78,7 @@
       <ol class="rows">
         @for (row of store.rows(); track row.studentId; let i = $index) {
           @let st = store.marks()[row.studentId] ?? null;
+          @let wa = waItems().get(row.studentId);
           <li class="row" tabindex="0" [class.flash]="flashId() === row.studentId" [attr.data-status]="st"
               [attr.data-testid]="TID.attendance.row(row.studentId)" (keydown)="onRowKey($event, row, i)"
               [attr.aria-label]="row.name + ' — ' + (st ? label(st) : t('attendance.sheet.unmarked'))">
@@ -93,9 +94,12 @@
                   }
                 </span>
               </div>
-              @if (st === 'absent' && whatsappLink(row); as wa) {
-                <a tuiIconButton appearance="flat" size="s" iconStart="@font.chat" class="wa" [href]="wa" target="_blank" rel="noopener"
-                   [tuiHint]="t('attendance.sheet.whatsapp')">{{ t('attendance.sheet.whatsapp') }}</a>
+              <!-- saved absent marks only, never on a cancelled session (waItems) -->
+              @if (wa?.link) {
+                <a tuiIconButton appearance="flat" size="s" [iconStart]="waSent().has(row.studentId) ? '@font.mark_chat_read' : '@font.chat'" class="wa"
+                   [href]="wa.link" target="_blank" rel="noopener noreferrer" (click)="logWhatsapp(wa, $event)" (auxclick)="logWhatsapp(wa, $event)"
+                   [attr.data-testid]="TID.attendance.whatsapp(row.studentId)"
+                   [tuiHint]="waSent().has(row.studentId) ? t('attendance.sheet.whatsappSent') : t('attendance.sheet.whatsapp')">{{ t('attendance.sheet.whatsapp') }}</a>
               }
             </div>
             <div class="seg" role="radiogroup" [attr.aria-label]="row.name">
@@ -109,6 +113,24 @@
                 </button>
               }
             </div>
+            <!-- no WhatsApp link: say why, exactly like /reminders -->
+            @if (wa && !wa.link) {
+              <p class="wa-blocked" [attr.data-testid]="TID.attendance.whatsappBlocked(row.studentId)">
+                @if (!wa.phone) {
+                  <tui-icon icon="@font.info" />
+                  <span>{{ t('reminders.noPhoneHint') }}</span>
+                  @if (canOpenStudent()) {
+                    <a class="wa-fix" [routerLink]="['/m/student', row.studentId]">{{ t('reminders.openStudent') }}</a>
+                  }
+                } @else {
+                  <tui-icon icon="@font.warning" />
+                  <span>{{ t('reminders.tooLong', { n: (wa.message.length | num), max: (messageMax | num) }) }}</span>
+                  @if (canEditTemplates()) {
+                    <a class="wa-fix" routerLink="/settings/center/whatsapp">{{ t('reminders.editTemplates') }}</a>
+                  }
+                }
+              </p>
+            }
           </li>
         }
       </ol>

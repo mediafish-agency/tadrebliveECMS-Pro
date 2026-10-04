@@ -49,6 +49,11 @@ export class ApiSession {
     return this.send<T>('POST', path, body);
   }
 
+  /** GET a JSON endpoint, e.g. `getJson(`${API.reminders.history}?studentId=7`)`. */
+  getJson<T>(path: string): Promise<T> {
+    return this.send<T>('GET', path);
+  }
+
   private async send<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
     const call = () => this.request.fetch(this.baseUrl + path, { method, data: body, headers: this.headers() });
     let res = await call();

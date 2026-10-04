@@ -47,6 +47,7 @@ export const TENANT_MENU: readonly MenuSection[] = [
       { key: 'session', label: 'nav.sessions', icon: 'event', link: '/m/session', perms: read('session') },
       { key: 'attendance', label: 'nav.takeAttendance', icon: 'fact_check', link: '/attendance', perms: ['attendance:mark'] },
       { key: 'attendance-log', label: 'nav.attendanceLog', icon: 'checklist', link: '/m/attendance', perms: read('attendance') },
+      { key: 'reminders', label: 'nav.reminders', icon: 'chat', link: '/reminders', perms: ['reminder:send'] },
     ],
   },
   {

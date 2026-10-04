@@ -165,9 +165,16 @@ export type AttendanceStatus = 'present' | 'absent' | 'late' | 'excused';
 export interface AttendanceSheetRow {
   studentId: number;
   code: string;
+  /** in the UI language (English name in the English UI when there is one) */
   name: string;
+  /** always the Arabic name: messages to guardians (WhatsApp) are written in Arabic whatever the UI language */
+  nameAr: string;
   phone: string | null;
   guardianPhone: string | null;
+  /** for the {guardian} placeholder of the WhatsApp absence message */
+  guardianName?: string | null;
+  /** the student's own WhatsApp number (WhatsApp absence message when the guardian has no mobile) */
+  whatsapp?: string | null;
   enrollmentId: number | null;
   /** null = not marked yet */
   status: AttendanceStatus | null;
@@ -290,6 +297,92 @@ export interface DashboardData {
   overdueStudents: number;
   topOverdue: { studentId: number; name: string; code: string; phone: string | null; overdue: number }[];
   collectionsByMonth: { month: string; amount: number }[];
+}
+
+/* ------------------------------------------------------------------ reminders (WhatsApp to guardians) */
+export type ReminderKind = 'absence' | 'due';
+/**
+ * How a reminder left the center: 'wa_link' = a person tapped a wa.me link (WhatsApp opens with the text ready);
+ * 'wa_api' is reserved for a WhatsApp Business API sender (server-side delivery).
+ */
+export type ReminderChannel = 'wa_link' | 'wa_api';
+/** Whose number a reminder goes to: the guardian's, else the student's own. */
+export type ReminderPhoneSource = 'guardian' | 'student';
+/** GET /api/reminders/dues?scope= — 'overdue' = past the grace days, 'due' = anything due today or earlier. */
+export type DueReminderScope = 'overdue' | 'due';
+/** A dues reminder counts as "sent" for this many days (the list shows it as sent, the queue skips it). */
+export const DUE_REMINDER_WINDOW_DAYS = 7;
+
+/** GET /api/reminders/absences?date= — one absent mark on that date. */
+export interface AbsenceReminderRow {
+  studentId: number;
+  studentName: string;
+  code: string;
+  guardianName: string | null;
+  /** E.164 mobile: the guardian's, else the student's; null = no number WhatsApp can reach */
+  phone: string | null;
+  phoneSource: ReminderPhoneSource | null;
+  groupId: number;
+  groupName: string;
+  sessionId: number;
+  date: string;
+  /** 'HH:mm' */
+  startTime: string;
+  /** last reminder about this absence (this session), ISO timestamp */
+  lastSentAt: string | null;
+}
+
+/** GET /api/reminders/dues?scope= — one student with money due. */
+export interface DueReminderRow {
+  studentId: number;
+  studentName: string;
+  code: string;
+  guardianName: string | null;
+  phone: string | null;
+  phoneSource: ReminderPhoneSource | null;
+  /** due today or earlier */
+  dueNow: number;
+  /** due past the center's grace days */
+  overdue: number;
+  /** next installment date after today (null = nothing upcoming) */
+  nextDue: string | null;
+  /** oldest unpaid due date (today or earlier) */
+  oldestDueDate: string | null;
+  /** the open installments that are due now (recorded as the reminder's ref) */
+  installmentIds: number[];
+  /** last dues reminder within the last DUE_REMINDER_WINDOW_DAYS days, ISO timestamp */
+  lastSentAt: string | null;
+}
+
+/** What a reminder was about. */
+export interface ReminderRef {
+  sessionId?: number;
+  date?: string;
+  installmentIds?: number[];
+}
+
+/** POST /api/reminders/log — record a reminder that was just sent (the rendered text is stored as sent). */
+export interface LogReminderRequest {
+  kind: ReminderKind;
+  studentId: number;
+  /** E.164 */
+  phone: string;
+  message: string;
+  ref: ReminderRef;
+}
+
+/** POST /api/reminders/log answer and GET /api/reminders/history?studentId=&limit= rows (newest first). */
+export interface ReminderLogEntry {
+  id: number;
+  kind: ReminderKind;
+  studentId: number;
+  phone: string;
+  message: string;
+  ref: ReminderRef;
+  channel: ReminderChannel;
+  sentBy: number | null;
+  sentByName: string | null;
+  sentAt: string;
 }
 
 /* ------------------------------------------------------------------ platform */

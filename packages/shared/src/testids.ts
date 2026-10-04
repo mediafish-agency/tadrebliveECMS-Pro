@@ -19,9 +19,19 @@ export const TID = {
   },
   export: { dialog: 'export-dialog', submit: 'export-submit' },
   group: { enroll: 'group-enroll', enrollSubmit: 'group-enroll-submit', generateSessions: 'group-generate-sessions' },
-  attendance: { card: (i: number) => `att-card-${i}`, allPresent: 'att-all-present', restAbsent: 'att-rest-absent', row: (studentId: number) => `att-row-${studentId}`, mark: (studentId: number, status: string) => `att-${studentId}-${status}`, saved: 'att-saved', scan: 'att-scan' },
+  attendance: { card: (i: number) => `att-card-${i}`, allPresent: 'att-all-present', restAbsent: 'att-rest-absent', row: (studentId: number) => `att-row-${studentId}`, mark: (studentId: number, status: string) => `att-${studentId}-${status}`, saved: 'att-saved', scan: 'att-scan', whatsapp: (studentId: number) => `att-wa-${studentId}`, whatsappBlocked: (studentId: number) => `att-blocked-wa-${studentId}` },
   payment: { collect: 'pay-collect', amount: 'pay-amount', method: 'pay-method', submit: 'pay-submit', receipt: 'pay-receipt', receiptNo: 'receipt-no' },
   platform: { newCenter: 'platform-new-center', slug: 'tenant-slug', nameAr: 'tenant-name-ar', ownerName: 'tenant-owner-name', ownerPhone: 'tenant-owner-phone', create: 'tenant-create', status: 'tenant-status', password: 'tenant-password', open: 'tenant-open' },
   settings: { save: 'settings-save', lang: 'settings-lang' },
   dashboard: { kpi: (key: string) => `kpi-${key}` },
+  /** `key` = reminderKey(kind, studentId, sessionId) */
+  reminders: {
+    tab: (kind: string) => `rem-tab-${kind}`, row: (key: string) => `rem-row-${key}`, send: (key: string) => `rem-send-${key}`,
+    sent: (key: string) => `rem-sent-${key}`, select: (key: string) => `rem-select-${key}`,
+    /** the «ابعت للي بعده» send-next link (disabled button when nothing is left) */
+    queue: 'rem-queue',
+    /** «كمّل الباقي»: the selection is done, walk the other unsent rows */
+    queueContinue: 'rem-queue-continue',
+    unsentOnly: 'rem-unsent-only', scope: (scope: string) => `rem-scope-${scope}`,
+  },
 } as const;

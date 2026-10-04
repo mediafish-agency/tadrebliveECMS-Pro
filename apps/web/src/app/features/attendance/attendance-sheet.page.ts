@@ -6,12 +6,16 @@ import { RouterLink } from '@angular/router';
 import { TuiButton, TuiHint, TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
-import { ATTENDANCE_STATUS, TID, whatsappNumber, type AttendanceSheetRow, type AttendanceStatus } from '@ecms/shared';
+import { ATTENDANCE_STATUS, REMINDER_MESSAGE_MAX, TID, type AttendanceSheetRow, type AttendanceStatus } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
+import { AppContext } from '../../core/context/app-context';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { Toast } from '../../core/feedback/toast.service';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { BillingApi } from '../payments/billing-api';
+import { ReminderAccess, RemindersApi } from '../reminders/reminders-api';
+import { sheetReminderItems, type ReminderItem } from '../reminders/reminders.model';
 import { AttendanceSheetStore, STATUS_ORDER } from './attendance-sheet.store';
 
 const STATUS_KEY_CODES: Record<string, AttendanceStatus> = {
@@ -31,7 +35,7 @@ interface ScanFeedback { kind: 'ok' | 'warn' | 'bad'; text: string }
   imports: [
     RouterLink, TuiButton, TuiHint, TuiIcon, TuiLoader, TuiSkeleton, TranslocoDirective, EmptyState, ...I18N_PIPES,
   ],
-  providers: [provideTranslocoScope('attendance'), AttendanceSheetStore],
+  providers: [provideTranslocoScope('attendance', 'reminders'), AttendanceSheetStore],
   templateUrl: './attendance-sheet.page.html',
   styleUrl: './attendance-sheet.page.scss',
   host: { class: 'ecms-canvas', '(window:beforeunload)': 'onBeforeUnload($event)' },
@@ -42,6 +46,10 @@ export class AttendanceSheetPage {
   private auth = inject(AuthService);
   private i18n = inject(I18nService);
   private billing = inject(BillingApi);
+  private reminders = inject(RemindersApi);
+  private reminderAccess = inject(ReminderAccess);
+  private toast = inject(Toast);
+  private app = inject(AppContext);
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly TID = TID;
   protected readonly statuses = STATUS_ORDER;
@@ -134,15 +142,42 @@ export class AttendanceSheetPage {
     if (e.detail > 0) this.focusScan();
   }
 
-  /** wa.me link to the guardian (or the student) with the center's absence template. */
-  protected whatsappLink(row: AttendanceSheetRow): string | null {
-    const phone = whatsappNumber(row.guardianPhone ?? row.phone);
-    if (!phone) return null;
+  /** students messaged on WhatsApp from this sheet (until it is reloaded) */
+  readonly waSent = signal<ReadonlySet<number>>(new Set());
+
+  /**
+   * The WhatsApp absence reminder of every SAVED absent mark (not one only marked here: the API records reminders of
+   * saved absences only), built exactly like /reminders (`sheetReminderItems` → `absenceItem`: the shared template
+   * renderer, the Arabic name and 12h Arabic time whatever the UI language, the guardian's mobile first). Nothing on a
+   * cancelled session. An item without a link (no mobile, text too long) shows the same hint as /reminders.
+   */
+  readonly waItems = computed<ReadonlyMap<number, ReminderItem>>(() => {
     const s = this.session();
-    const vars: Record<string, string> = { student: row.name, group: s?.groupName ?? '', date: s?.date ?? '', time: s?.startTime?.slice(0, 5) ?? '' };
-    const tpl = this.center()?.waAbsenceTemplate;
-    const text = tpl ? tpl.replace(/\{\{?\s*(\w+)\s*\}?\}/g, (m, k: string) => vars[k] ?? m) : this.i18n.t('attendance.sheet.waAbsence', vars);
-    return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+    if (!s || this.store.locked()) return new Map();
+    const c = this.center();
+    const center = { template: c?.waAbsenceTemplate ?? null, name: c?.nameAr || this.app.tenant()?.nameAr || '' };
+    return sheetReminderItems(this.store.rows(), this.store.savedAbsent(), s, center);
+  });
+  /** the blocked hint links to the student page (to add a mobile) / the WhatsApp templates (to shorten the text) */
+  readonly canOpenStudent = computed(() => this.auth.can('student:read'));
+  readonly canEditTemplates = computed(() => this.auth.can('settings:center'));
+  protected readonly messageMax = REMINDER_MESSAGE_MAX;
+
+  /**
+   * The link opens WhatsApp by itself (click, keyboard or middle click); record the reminder when the user may send
+   * reminders (the log needs `reminder:send`). A failed log keeps the row as messaged and says so.
+   */
+  protected logWhatsapp(item: ReminderItem, e?: MouseEvent) {
+    if (e && e.type === 'auxclick' && e.button !== 1) return;
+    if (!item.link || this.store.locked()) {
+      e?.preventDefault();
+      return;
+    }
+    this.waSent.update((set) => new Set(set).add(item.studentId));
+    if (!item.phone || !this.reminderAccess.canSend()) return;
+    this.reminders.log({ kind: 'absence', studentId: item.studentId, phone: item.phone, message: item.message, ref: item.ref }).subscribe({
+      error: (err) => this.toast.error({ message: this.i18n.t('attendance.sheet.whatsappNotLogged', { reason: this.toast.message(err) }) }),
+    });
   }
 
   protected onBeforeUnload(e: BeforeUnloadEvent) {

@@ -11,6 +11,7 @@ import { GroupsModule } from './modules/groups/groups.module.js';
 import { AttendanceModule } from './modules/attendance/attendance.module.js';
 import { BillingModule } from './modules/billing/billing.module.js';
 import { DashboardModule } from './modules/dashboard/dashboard.module.js';
+import { RemindersModule } from './modules/reminders/reminders.module.js';
 
 /**
  * Root module. Routes are declared with FULL paths on each controller ('api/...', 'internal/...'):
@@ -20,7 +21,7 @@ import { DashboardModule } from './modules/dashboard/dashboard.module.js';
   imports: [
     TenancyModule, AuthModule, PlatformModule, HealthModule,
     RegistryModule, ImportExportModule, SettingsModule, UsersModule,
-    GroupsModule, AttendanceModule, BillingModule, DashboardModule,
+    GroupsModule, AttendanceModule, BillingModule, DashboardModule, RemindersModule,
   ],
 })
 export class AppModule {}
