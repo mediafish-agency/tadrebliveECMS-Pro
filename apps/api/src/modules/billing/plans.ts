@@ -437,15 +437,31 @@ export interface EnsureMonthlyOptions {
  */
 export async function ensureMonthlyCharges(tx: TenantConn, opts: EnsureMonthlyOptions = {}): Promise<number> {
   const asOf = opts.asOf ?? cairoToday();
-  let scope: readonly number[];
-  if (opts.studentId !== undefined) {
-    scope = [opts.studentId];
-  } else {
-    // a whole center on the 1st of a month looks at every plan: its series-per-plan estimate is far above the
-    // real cost and would make Postgres JIT-compile the lookup (~10x slower)
-    await tx.execute(sql`set local jit = off`);
-    scope = await studentsToBill(tx, asOf);
-  }
+  return billMonths(tx, asOf, opts.studentId !== undefined ? [opts.studentId] : await studentsToBill(tx, asOf));
+}
+
+/** Above this many students the month-by-month lookup is left to the transaction (with JIT off). */
+const LOOKUP_FIRST_MAX = 50;
+
+/**
+ * Lazy form of ensureMonthlyCharges for the screens that show or collect money due (like ensureSessionsForDate):
+ * one cheap lookup, and a transaction only when a month is missing (the daily job has not run yet).
+ */
+export async function refreshMonthlyCharges(conn: TenantConn, opts: EnsureMonthlyOptions = {}): Promise<number> {
+  const asOf = opts.asOf ?? cairoToday();
+  const scope = opts.studentId !== undefined ? [opts.studentId] : await studentsToBill(conn, asOf);
+  if (!scope.length) return 0;
+  // the usual case — a few students, e.g. one whose month is billed by an earlier plan: no transaction
+  if (scope.length <= LOOKUP_FIRST_MAX && !(await missingMonths(conn, asOf, scope)).length) return 0;
+  return conn.transaction((tx) => billMonths(tx as unknown as TenantConn, asOf, scope));
+}
+
+/** ensureMonthlyCharges for these students. */
+async function billMonths(tx: TenantConn, asOf: string, scope: readonly number[]): Promise<number> {
+  if (!scope.length) return 0;
+  // a whole center on the 1st of a month: the series-per-plan estimate is far above the real cost and would make
+  // Postgres JIT-compile the lookup (~10x slower)
+  if (scope.length > LOOKUP_FIRST_MAX) await tx.execute(sql`set local jit = off`);
   const found = await missingMonths(tx, asOf, scope);
   if (!found.length) return 0;
   const locked = await lockStudents(tx, found.map((f) => f.studentId));
@@ -513,19 +529,6 @@ export async function ensureMonthlyCharges(tx: TenantConn, opts: EnsureMonthlyOp
   // money paid ahead (credit) pays the new months
   if (billed.length) await applyCredit(tx, billed.map((b) => b.studentId));
   return billed.length;
-}
-
-/**
- * Lazy form of ensureMonthlyCharges for the screens that show or collect money due (like ensureSessionsForDate):
- * one cheap lookup, and a transaction only when a month may be missing (the daily job has not run yet).
- */
-export async function refreshMonthlyCharges(conn: TenantConn, opts: EnsureMonthlyOptions = {}): Promise<number> {
-  const asOf = opts.asOf ?? cairoToday();
-  const due = opts.studentId !== undefined
-    ? (await missingMonths(conn, asOf, [opts.studentId])).length > 0
-    : (await studentsToBill(conn, asOf)).length > 0;
-  if (!due) return 0;
-  return conn.transaction((tx) => ensureMonthlyCharges(tx as unknown as TenantConn, { ...opts, asOf }));
 }
 
 /**
