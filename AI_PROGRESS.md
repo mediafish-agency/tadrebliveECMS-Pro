@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-04 (after a session-limit interruption).
+> Read this first when resuming. Last updated: 2026-10-04 10:35 (resume workflow running: fx-ops, fx-sessions, desktop).
 
 ## 1. Original task and final objectives
 - **Original request:** a SaaS for Egyptian education centers.
@@ -38,10 +38,10 @@
 
 | Branch | Findings | State |
 |---|---|---|
-| `fx-auth` | 2, 3/7, 6, 38 | committed `f69cef5` (gates not yet re-verified by the lead) |
-| `fx-billing` | 9, 10, 19, 21, 23, 24, 26 | committed `2c906ef`, green |
-| `fx-domains` | 15/18 (+ platform migration `0001_domain_verification.sql`) | committed `31ced41`, green |
-| `fx-web` | 27, 29, 30, 31, 32, 33 | committed `6d3e719`, green (adds `apps/web/src/**/*.spec.ts` to vitest) |
+| `fx-auth` | 2, 3/7, 6, 38 | committed `f69cef5` — **MERGED into int** |
+| `fx-billing` | 9, 10, 19, 21, 23, 24, 26 | committed `2c906ef` — **MERGED into int** |
+| `fx-domains` | 15/18 (+ platform migration `0001_domain_verification.sql`) | committed `31ced41` — **MERGED into int** |
+| `fx-web` | 27, 29, 30, 31, 32, 33 | committed `6d3e719` — **MERGED into int** (adds `apps/web/src/**/*.spec.ts` to vitest) |
 | `fx-sessions` | 4, 8/11/17, 16, 20, 22, 25, 26 (hook side) | **UNCOMMITTED, interrupted.** The worktree also holds 9 STRAY fx-auth files (auth/*, users/*, registry/{dto,engine.service,write-ops,write/coerce}). They must NOT be committed on fx-sessions; fx-auth has the real versions. |
 | `fx-ops` | 1/12 (critical import parsing), 5/14, 13, 34, 35, 36, 37 | **UNCOMMITTED, interrupted.** Pools, tls-ask and export slot started; import parsing (#1), error file (#34) and sequence batching (#35) not done |
 
@@ -99,6 +99,8 @@ E2E_BASE_URL=https://demo.ecms.tadreb.live E2E_LOGIN=01000000001 E2E_PASSWORD=�
 ```
 
 ## 8. Testing and verification results
+- **2026-10-04, int after merging fx-auth/billing/domains/web:** tsc clean; vitest 46/46 files (530 tests, 1 skip) green twice; full e2e passed (20.6 s). One transient failure in provisioning.int.spec when other agents used the same local DB at the same time; passes in isolation and on reruns.
+- The local docker DB stops after a machine reboot: run `docker compose up -d db` in int before testing.
 - **Round 1:** 421 unit tests pass; the full e2e passes twice locally (about 20 s); production smoke test passed; production API RSS is 136 MB.
 - **Review:** 38 confirmed findings (1 critical, 13 high); 10 refuted.
 - **Phase B:** the `/design` showcase was rendered in AR/EN × light/dark × desktop/mobile. RTL, Rubik for Arabic, dark mode and reactive Arabic validation messages were verified. The production build is 230 kB transferred.
