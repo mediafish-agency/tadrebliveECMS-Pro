@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { TuiButton, TuiCheckbox, TuiIcon } from '@taiga-ui/core';
 import { TuiChip, TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
@@ -42,10 +43,13 @@ function expandWildcards(perms: readonly string[]): Set<string> {
   return out;
 }
 
-/** Roles & permissions matrix (models × CRUD actions + special permissions). The owner role is read-only. */
+/**
+ * Roles & permissions matrix (models × CRUD actions + special permissions). The owner role is read-only.
+ * Every tuiCheckbox is bound through [ngModel]: without an NgControl Taiga renders it disabled.
+ */
 @Component({
   selector: 'ecms-roles-section',
-  imports: [TranslocoPipe, TuiButton, TuiCheckbox, TuiIcon, TuiChip, TuiSkeleton, SettingsSection],
+  imports: [FormsModule, TranslocoPipe, TuiButton, TuiCheckbox, TuiIcon, TuiChip, TuiSkeleton, SettingsSection],
   templateUrl: './roles.section.html',
   styleUrl: './roles.section.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -112,19 +116,21 @@ export class RolesSection {
     });
   }
 
-  rowState(row: MatrixRow): 'all' | 'some' | 'none' {
+  /** Row header checkbox: all / none / `null` = some (shown indeterminate). */
+  rowState(row: MatrixRow): boolean | null {
     const n = [...row.enabled].filter((a) => this.has(`${row.model}:${a}`)).length;
-    return n === 0 ? 'none' : n === row.enabled.size ? 'all' : 'some';
+    return n === 0 ? false : n === row.enabled.size ? true : null;
   }
 
   toggleRow(row: MatrixRow, on: boolean) {
     for (const a of row.enabled) this.toggle(`${row.model}:${a}`, on);
   }
 
-  columnState(action: CrudAction): 'all' | 'some' | 'none' {
+  /** Column header checkbox: all / none / `null` = some (shown indeterminate). */
+  columnState(action: CrudAction): boolean | null {
     const rows = MATRIX.filter((r) => r.enabled.has(action));
     const n = rows.filter((r) => this.has(`${r.model}:${action}`)).length;
-    return n === 0 ? 'none' : n === rows.length ? 'all' : 'some';
+    return n === 0 ? false : n === rows.length ? true : null;
   }
 
   toggleColumn(action: CrudAction, on: boolean) {

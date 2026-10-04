@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiCheckbox, TuiIcon, TuiLabel } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiSkeleton } from '@taiga-ui/kit';
@@ -19,15 +20,16 @@ export interface UserRolesData {
 /** Edit the roles of one user (PUT /api/users/:id/roles). Closes with true when saved. */
 @Component({
   selector: 'ecms-user-roles-dialog',
-  imports: [TranslocoPipe, TuiButton, TuiCheckbox, TuiIcon, TuiLabel, TuiButtonLoading, TuiSkeleton],
+  imports: [FormsModule, TranslocoPipe, TuiButton, TuiCheckbox, TuiIcon, TuiLabel, TuiButtonLoading, TuiSkeleton],
   providers: [SETTINGS_SCOPE],
   template: `
     <p class="who"><tui-icon icon="@font.person" /><span>{{ data.userName }}</span></p>
     <div class="roles" role="group" [attr.aria-label]="'settings.center.users.roles' | transloco">
       @for (r of roles; track r.id) {
         <label tuiLabel class="role" [tuiSkeleton]="loading()">
-          <input tuiCheckbox type="checkbox" [checked]="selected().has(r.id)" (change)="toggle(r.id, $any($event.target).checked)"
-                 [disabled]="loading()" [attr.data-testid]="'user-role-' + r.key" />
+          <!-- tuiCheckbox needs an NgControl: without one Taiga renders it disabled; [disabled] goes to the NgModel -->
+          <input tuiCheckbox type="checkbox" [ngModel]="selected().has(r.id)" [ngModelOptions]="{ standalone: true }"
+                 (ngModelChange)="toggle(r.id, $event)" [disabled]="loading()" [attr.data-testid]="'user-role-' + r.key" />
           {{ i18n.l(roleLabel(r)) }}
         </label>
       }
