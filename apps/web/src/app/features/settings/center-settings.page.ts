@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { TuiButton, TuiCell, TuiIcon, TuiTitle } from '@taiga-ui/core';
+import { TuiButton, TuiCell, TuiIcon, TuiTitle, tuiCellOptionsProvider } from '@taiga-ui/core';
 import { TuiAvatar, TuiProgress } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AppContext } from '../../core/context/app-context';
@@ -42,7 +42,7 @@ const SECTIONS: readonly SectionDef[] = [
     RouterLink, TranslocoPipe, TuiAvatar, TuiButton, TuiCell, TuiIcon, TuiProgress, TuiTitle, PageHeader,
     IdentitySection, ContactSection, WhatsappSection, FinanceSection, AcademicSection, DomainSection, UsersSection, RolesSection,
   ],
-  providers: [CenterSettingsStore, SETTINGS_SCOPE],
+  providers: [CenterSettingsStore, SETTINGS_SCOPE, tuiCellOptionsProvider({ size: 'm' })],
   template: `
     <div class="page enter">
       <ecms-page-header [title]="'settings.center.title' | transloco" [subtitle]="'settings.center.subtitle' | transloco" />

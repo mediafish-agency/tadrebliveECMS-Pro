@@ -4,7 +4,7 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { TuiDay } from '@taiga-ui/cdk';
 import {
   TuiButton, TuiCalendar, TuiCell, TuiDataList, TuiDropdown, TuiError, TuiHint, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfield,
-  TuiCheckbox, TuiRadio, TuiFilterByInputPipe, TuiTitle,
+  TuiCheckbox, TuiRadio, TuiFilterByInputPipe, TuiTitle, tuiCellOptionsProvider,
 } from '@taiga-ui/core';
 import {
   TuiAvatar, TuiBadge, TuiBadgeNotification, TuiButtonLoading, TuiChevron, TuiChip, TuiComboBox, TuiDataListWrapper, TuiFiles,
@@ -12,6 +12,7 @@ import {
   TuiSwitch, TuiTabs,
 } from '@taiga-ui/kit';
 import { TuiCardLarge, TuiHeader } from '@taiga-ui/layout';
+import { ECMS_CARD_OPTIONS } from '../../core/ui/card-options';
 import { MaskitoDirective } from '@maskito/angular';
 import type { MaskitoOptions } from '@maskito/core';
 import { normalizeEgMobile } from '@ecms/shared';
@@ -43,6 +44,7 @@ export const EG_MOBILE_MASK: MaskitoOptions = {
     TuiProgress, TuiSegmented, TuiSelect, TuiSkeleton, TuiStatus, TuiStepper, TuiSwitch, TuiTabs, TuiCardLarge, TuiHeader,
     MaskitoDirective, TimeInput, EmptyState, KpiCard, PageHeader,
   ],
+  providers: [ECMS_CARD_OPTIONS, tuiCellOptionsProvider({ size: 'm' })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './design-showcase.page.html',
   styleUrl: './design-showcase.page.scss',

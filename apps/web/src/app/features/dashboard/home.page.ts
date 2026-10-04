@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { TuiButton, TuiIcon, TuiTitle } from '@taiga-ui/core';
 import { TuiAvatar, TuiSkeleton } from '@taiga-ui/kit';
 import { TuiCardLarge, TuiHeader } from '@taiga-ui/layout';
+import { ECMS_CARD_OPTIONS } from '../../core/ui/card-options';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { API, TID, type DashboardData } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
@@ -41,7 +42,7 @@ interface Kpi {
   imports: [
     RouterLink, TuiAvatar, TuiButton, TuiCardLarge, TuiHeader, TuiIcon, TuiSkeleton, TuiTitle, TranslocoDirective, KpiCard, EmptyState, CollectionsChart, ...I18N_PIPES,
   ],
-  providers: [provideTranslocoScope('dashboard', 'attendance'), MoneyPipe, NumPipe],
+  providers: [provideTranslocoScope('dashboard', 'attendance'), MoneyPipe, NumPipe, ECMS_CARD_OPTIONS],
   host: { class: 'ecms-canvas' },
   templateUrl: './home.page.html',
   styleUrl: './home.page.scss',

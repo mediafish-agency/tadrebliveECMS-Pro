@@ -1,11 +1,10 @@
 import { computed, inject, signal, type EnvironmentProviders, type Provider } from '@angular/core';
 import { TuiDay, TuiDayOfWeek, TuiValueTransformer } from '@taiga-ui/cdk';
 import {
-  provideTaiga, tuiButtonOptionsProvider, tuiCalendarOptionsProvider, tuiCellOptionsProvider, tuiDateFormatProvider,
-  tuiNumberFormatProvider, tuiTextfieldOptionsProvider, tuiValidationErrorsProvider,
+  provideTaiga, tuiButtonOptionsProvider, tuiCalendarOptionsProvider, tuiDateFormatProvider, tuiNumberFormatProvider,
+  tuiTextfieldOptionsProvider, tuiValidationErrorsProvider,
 } from '@taiga-ui/core';
 import { tuiInputDateOptionsProvider } from '@taiga-ui/kit';
-import { tuiCardOptionsProvider } from '@taiga-ui/layout';
 import { TUI_LANGUAGE, type TuiLanguage } from '@taiga-ui/i18n';
 import { TUI_ARABIC_LANGUAGE } from '@taiga-ui/i18n/languages/arabic';
 import { TUI_ENGLISH_LANGUAGE } from '@taiga-ui/i18n/languages/english';
@@ -57,10 +56,6 @@ export function provideEcmsTaiga(): Array<Provider | EnvironmentProviders> {
     tuiInputDateOptionsProvider({ icon: '@tui.calendar-days', valueTransformer: new IsoDateTransformer() }),
     tuiTextfieldOptionsProvider({ cleaner: signal(false), size: signal<'s' | 'm' | 'l'>('m') }),
     tuiButtonOptionsProvider({ size: 'm' }),
-    // the app's card and row recipes (docs/DESIGN.md §4): a bare tuiCardLarge is a compact floating card (16px radius,
-    // 20px padding, the elevation ring), a bare tuiCell is the m row (settings tabs, the user menu card)
-    tuiCardOptionsProvider({ space: 'compact', appearance: 'floating' }),
-    tuiCellOptionsProvider({ size: 'm' }),
     // Messages are Transloco signals: they update when translations load and when the language changes.
     // Keys are validator error keys: Angular's built-ins + core/forms/eg-validators (phone_eg, slug, domain).
     tuiValidationErrorsProvider(() => ({

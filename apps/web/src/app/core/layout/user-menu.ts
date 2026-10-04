@@ -22,7 +22,7 @@ import { DESKTOP_DOWNLOADS_ENABLED } from './menu';
       <tui-icon icon="@tui.chevron-down" class="chev" />
     </button>
     <ng-template #menu>
-      <div tuiCell class="who">
+      <div tuiCell="m" class="who">
         <span tuiAvatar size="m" class="avatar big" aria-hidden="true">{{ initials() }}</span>
         <div tuiTitle>
           <span class="who-name">{{ user()?.name }}</span>
