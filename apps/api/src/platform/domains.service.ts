@@ -23,6 +23,7 @@ import { TenantResolver } from '../core/tenancy/tenant-resolver.service.js';
 import { platformDb } from '../db/platform-db.js';
 import { tenantDomains, tenants } from '../db/platform.schema.js';
 import { platformAuditLog } from './audit.js';
+import { forgetTlsDenial } from './tls-ask.controller.js';
 import { checkDomainDns, systemDns, verifyRecordName, verifyRecordValue, type DnsLookup } from './dns-check.js';
 import { customDomainProblem } from './validation.js';
 
@@ -179,6 +180,7 @@ export class DomainsService {
     if (!row) return toInfo(await this.find(claim.id), await this.hints(claim.tenantId)); // verified concurrently (same claim)
     this.resolver.invalidateHost(row.domain);
     this.resolver.invalidateTenant(row.tenantId);
+    forgetTlsDenial(row.domain); // a cached "no certificate" answer must not delay HTTPS for the newly verified domain
     await platformAuditLog('domain.verified', row.tenantId, { domain: row.domain });
     return toInfo(row, await this.hints(row.tenantId));
   }

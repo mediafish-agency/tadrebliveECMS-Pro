@@ -20,6 +20,7 @@ import { tenantPools } from '../db/tenant-pools.js';
 import type { TenantRecord } from '../db/types.js';
 import type { pg } from '../db/pg.js';
 import { platformAuditLog } from './audit.js';
+import { forgetTlsDenial } from './tls-ask.controller.js';
 import { seedTenant, type OwnerSeed } from './tenant-seed.js';
 
 export const PROVISION_STEPS: readonly ProvisionStep[] = ['database', 'migrations', 'seed', 'domain'];
@@ -78,6 +79,7 @@ export class ProvisioningService {
       }).where(eq(tenants.id, t.id)).returning();
       this.resolver.invalidateTenant(t.id);
       this.resolver.invalidateHost(domain);
+      forgetTlsDenial(domain); // HTTPS for the new center's subdomain right away
       await platformAuditLog('tenant.provisioned', t.id, { slug: t.slug });
       return done!;
     } catch (e) {
