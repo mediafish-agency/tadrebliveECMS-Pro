@@ -1,5 +1,6 @@
 import { Pipe, type PipeTransform, inject } from '@angular/core';
-import { formatEgPhone, toArabicDigits, type L } from '@ecms/shared';
+import { formatEgPhone, toArabicDigits, toLatinDigits, type L } from '@ecms/shared';
+import { TIME24_RE, cairoHhmm, formatTime12 } from '../../shared/forms/time12';
 import { I18nService } from './i18n.service';
 
 const fmtCache = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat>();
@@ -45,27 +46,31 @@ const BIDI_MARKS = /[\u200e\u200f\u061c]/g;
 const plain = (s: string): string => s.replace(BIDI_MARKS, '');
 
 /**
- * Dates: 'YYYY-MM-DD' (date-only) or ISO datetime. Formats in Africa/Cairo.
- * Usage: {{ d | appDate }} {{ d | appDate:'datetime' }} {{ d | appDate:'time' }} {{ d | appDate:'month' }}
+ * Dates: 'YYYY-MM-DD' (date-only), 'HH:mm[:ss]' (time of day) or ISO datetime. Formats in Africa/Cairo.
+ * Times are always the 12-hour clock: «4:00 م» / «4:00 PM» (`formatTime12`, the same as the time inputs' ص/م toggle).
+ * Usage: {{ d | appDate }} {{ d | appDate:'datetime' }} {{ t | appDate:'time' }} {{ d | appDate:'month' }}
  */
 @Pipe({ name: 'appDate', pure: false })
 export class AppDatePipe implements PipeTransform {
   private i18n = inject(I18nService);
   transform(v: string | Date | null | undefined, mode: 'date' | 'datetime' | 'time' | 'month' | 'weekday' = 'date'): string {
     if (!v) return '';
-    let d: Date;
-    if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) d = new Date(v + 'T12:00:00Z');
-    else if (typeof v === 'string' && /^\d{2}:\d{2}(:\d{2})?$/.test(v)) d = new Date(`1970-01-01T${v.slice(0, 5)}:00+02:00`);
-    else d = new Date(v);
+    if (typeof v === 'string' && TIME24_RE.test(toLatinDigits(v))) return mode === 'time' ? this.time(v) : String(v);
+    const d = typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(v + 'T12:00:00Z') : new Date(v);
     if (isNaN(d.getTime())) return String(v);
     const loc = this.i18n.locale();
+    const date = () => plain(df(loc, { day: '2-digit', month: '2-digit', year: 'numeric' }).format(d));
     switch (mode) {
-      case 'datetime': return plain(df(loc, { day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(d));
-      case 'time': return plain(df(loc, { hour: 'numeric', minute: '2-digit' }).format(d));
+      case 'datetime': return `${date()}${this.i18n.lang() === 'ar' ? '، ' : ', '}${this.time(cairoHhmm(d))}`;
+      case 'time': return this.time(cairoHhmm(d));
       case 'month': return df(loc, { month: 'long', year: 'numeric' }).format(d);
       case 'weekday': return df(loc, { weekday: 'long', day: 'numeric', month: 'long' }).format(d);
-      default: return plain(df(loc, { day: '2-digit', month: '2-digit', year: 'numeric' }).format(d));
+      default: return date();
     }
+  }
+
+  private time(hhmm: string): string {
+    return formatTime12(hhmm, { lang: this.i18n.lang(), arabicDigits: this.i18n.numerals() === 'arab' });
   }
 }
 

@@ -8,7 +8,7 @@ import {
 } from '@taiga-ui/core';
 import {
   TuiAvatar, TuiBadge, TuiButtonLoading, TuiChevron, TuiChip, TuiComboBox, TuiDataListWrapper, TuiFiles, TuiInputDate,
-  TuiInputNumber, TuiInputTime, TuiPagination, TuiProgress, TuiSegmented, TuiSelect, TuiSkeleton, TuiStatus, TuiStepper,
+  TuiInputNumber, TuiPagination, TuiProgress, TuiSegmented, TuiSelect, TuiSkeleton, TuiStatus, TuiStepper,
   TuiSwitch, TuiTabs,
 } from '@taiga-ui/kit';
 import { MaskitoDirective } from '@maskito/angular';
@@ -19,6 +19,7 @@ import { ThemeService } from '../../core/theme/theme.service';
 import { Toast } from '../../core/feedback/toast.service';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
 import { EcmsDialogs } from '../../core/ui/dialogs';
+import { TimeInput } from '../../shared/ui/time-input';
 import { ShowcaseDialog } from './showcase-dialog';
 
 interface Opt { id: number; name: string }
@@ -34,8 +35,8 @@ export const EG_MOBILE_MASK: MaskitoOptions = {
   imports: [
     JsonPipe, ReactiveFormsModule, TuiButton, TuiCalendar, TuiDataList, TuiDropdown, TuiError, TuiHint, TuiInput, TuiLabel,
     TuiLoader, TuiTextfield, TuiCheckbox, TuiRadio, TuiFilterByInputPipe, TuiAvatar, TuiBadge, TuiButtonLoading, TuiChevron, TuiChip,
-    TuiComboBox, TuiDataListWrapper, TuiFiles, TuiInputDate, TuiInputNumber, TuiInputTime, TuiPagination, TuiProgress,
-    TuiSegmented, TuiSelect, TuiSkeleton, TuiStatus, TuiStepper, TuiSwitch, TuiTabs, MaskitoDirective,
+    TuiComboBox, TuiDataListWrapper, TuiFiles, TuiInputDate, TuiInputNumber, TuiPagination, TuiProgress,
+    TuiSegmented, TuiSelect, TuiSkeleton, TuiStatus, TuiStepper, TuiSwitch, TuiTabs, MaskitoDirective, TimeInput,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './design-showcase.page.html',

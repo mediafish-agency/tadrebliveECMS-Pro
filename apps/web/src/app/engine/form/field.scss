@@ -31,7 +31,7 @@
 }
 .toggle-label { color: var(--ecms-text); }
 
-// LTR values (email, colour, time) inside an RTL textfield: Taiga pads the input by ITS own direction, so swap the sides
+// LTR values (email, colour) inside an RTL textfield: Taiga pads the input by ITS own direction, so swap the sides
 :host-context([dir='rtl']) [tuiInput][dir='ltr'] {
   text-align: end;
   padding-inline-start: var(--t-space-end);

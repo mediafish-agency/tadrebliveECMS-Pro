@@ -95,7 +95,15 @@ export async function ensureSessionsForDate(conn: TenantConn, date: string, teac
 /** Start of the note on the cancelled placeholder a moved session leaves on its schedule slot. */
 export const MOVED_NOTE = 'الحصة اتنقلت';
 
-export const movedNote = (date: string, start: string): string => `${MOVED_NOTE} ليوم ${date} الساعة ${start}`;
+/** 'HH:mm[:ss]' → «4:00 م» (the 12-hour clock with ص/م the app shows everywhere); anything else as is. */
+export function arTime12(hhmm: string): string {
+  const m = /^(\d{1,2}):(\d{2})/.exec(hhmm);
+  if (!m) return hhmm;
+  const h = Number(m[1]);
+  return `${h % 12 || 12}:${m[2]} ${h < 12 ? 'ص' : 'م'}`;
+}
+
+export const movedNote = (date: string, start: string): string => `${MOVED_NOTE} ليوم ${date} الساعة ${arTime12(start)}`;
 
 /**
  * Delete the group's not-yet-taken sessions from `from` on (schedule/date change, group closed), with the

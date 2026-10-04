@@ -97,16 +97,10 @@
             }
             @case ('time') {
               <div class="pair">
-                <tui-textfield>
-                  <label tuiLabel>{{ t('engine.custom.value') }}</label>
-                  <input tuiInputTime [formControl]="v.row.value" />
-                </tui-textfield>
+                <ecms-time-input [formControl]="v.row.value" [label]="t('engine.custom.value')" />
                 @if (v.row.op.value === 'between') {
                   <span class="to">{{ t('engine.custom.to') }}</span>
-                  <tui-textfield>
-                    <label tuiLabel>{{ t('engine.custom.value') }}</label>
-                    <input tuiInputTime [formControl]="v.row.value2" />
-                  </tui-textfield>
+                  <ecms-time-input [formControl]="v.row.value2" [label]="t('engine.custom.value')" />
                 }
               </div>
             }

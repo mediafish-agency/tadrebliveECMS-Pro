@@ -2,12 +2,13 @@ import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angu
 import { FormControl, FormGroup, NG_VALUE_ACCESSOR, ReactiveFormsModule, type ControlValueAccessor } from '@angular/forms';
 import type { TuiStringHandler } from '@taiga-ui/cdk';
 import { TuiButton, TuiDataList, TuiDropdown, TuiIcon, TuiLabel, TuiTextfield } from '@taiga-ui/core';
-import { TuiChevron, TuiInputTime, TuiSelect } from '@taiga-ui/kit';
+import { TuiChevron, TuiSelect } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TID, WEEKDAYS_EG_ORDER, WEEKDAY_LABELS, type ScheduleSlot } from '@ecms/shared';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { useLatinDigits } from '../../shared/forms/latin-digits';
 import { nextRowId, normalizeSchedule, reconcileRows, type ScheduleRow } from '../../shared/forms/schedule-slots';
+import { TimeInput } from '../../shared/ui/time-input';
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -15,10 +16,10 @@ type SlotForm = FormGroup<{ day: FormControl<number>; start: FormControl<string 
 /** one editable row: a stable id (for @for), its form (UI state) + the original slot (keeps extra keys such as roomId) */
 interface SlotRow extends ScheduleRow { form: SlotForm }
 
-/** json widget 'schedule': weekly slots (day Sat→Fri + start/end HH:mm) on Taiga select/time inputs. Value: ScheduleSlot[]. */
+/** json widget 'schedule': weekly slots (day Sat→Fri + start/end 'HH:mm', typed on the 12h ecms-time-input). Value: ScheduleSlot[]. */
 @Component({
   selector: 'ecms-schedule-editor',
-  imports: [ReactiveFormsModule, TranslocoDirective, TuiButton, TuiChevron, TuiDataList, TuiDropdown, TuiIcon, TuiInputTime, TuiLabel, TuiSelect, TuiTextfield],
+  imports: [ReactiveFormsModule, TranslocoDirective, TimeInput, TuiButton, TuiChevron, TuiDataList, TuiDropdown, TuiIcon, TuiLabel, TuiSelect, TuiTextfield],
   providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: ScheduleEditor, multi: true }],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
@@ -26,7 +27,8 @@ interface SlotRow extends ScheduleRow { form: SlotForm }
     .head { display: flex; align-items: center; gap: 8px; margin-block-end: var(--ecms-space-2); color: var(--ecms-text-2); font-size: 13px; }
     .head tui-icon { font-size: 18px; }
     .rows { display: flex; flex-direction: column; gap: var(--ecms-space-2); }
-    .row { display: grid; grid-template-columns: minmax(130px, 1.3fr) minmax(100px, 1fr) minmax(100px, 1fr) auto; gap: var(--ecms-space-2); align-items: center; }
+    .row { display: grid; grid-template-columns: minmax(130px, 1.3fr) minmax(250px, 2fr) auto; gap: var(--ecms-space-2); align-items: center; }
+    .times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ecms-space-2); }
     .empty {
       margin: 0 0 var(--ecms-space-2); padding: var(--ecms-space-3) var(--ecms-space-4); border-radius: var(--ecms-radius-m);
       border: 1px dashed var(--ecms-border-strong); color: var(--ecms-text-2); text-align: center;
@@ -34,8 +36,9 @@ interface SlotRow extends ScheduleRow { form: SlotForm }
     .bad { grid-column: 1 / -1; margin-block-start: -4px; color: var(--ecms-bad); font-size: 12px; }
     .add { margin-block-start: var(--ecms-space-3); }
     @media (max-width: 599.98px) {
-      .row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
-      .row .day { grid-column: 1 / -1; }
+      /* day · delete on the first line, the two times share the full width below */
+      .row { grid-template-columns: minmax(0, 1fr) auto; }
+      .times { grid-column: 1 / -1; grid-row: 2; }
     }
   `,
   template: `
@@ -51,14 +54,10 @@ interface SlotRow extends ScheduleRow { form: SlotForm }
                 @for (d of days; track d) { <button tuiOption type="button" [value]="d">{{ dayLabel(d) }}</button> }
               </tui-data-list>
             </tui-textfield>
-            <tui-textfield>
-              <label tuiLabel>{{ t('engine.schedule.start') }}</label>
-              <input tuiInputTime dir="ltr" formControlName="start" [attr.data-testid]="TID.schedule.start(i)" />
-            </tui-textfield>
-            <tui-textfield>
-              <label tuiLabel>{{ t('engine.schedule.end') }}</label>
-              <input tuiInputTime dir="ltr" formControlName="end" [attr.data-testid]="TID.schedule.end(i)" />
-            </tui-textfield>
+            <div class="times">
+              <ecms-time-input formControlName="start" [label]="t('engine.schedule.start')" [showError]="false" [testId]="TID.schedule.start(i)" />
+              <ecms-time-input formControlName="end" [label]="t('engine.schedule.end')" [showError]="false" [testId]="TID.schedule.end(i)" />
+            </div>
             <button tuiIconButton type="button" appearance="flat" iconStart="@font.delete" [disabled]="disabled()"
               [attr.data-testid]="TID.schedule.remove(i)" (click)="remove(i)">{{ t('engine.schedule.remove') }}</button>
             @if (invalid(i)) { <span class="bad" role="alert">{{ t('engine.schedule.invalid') }}</span> }

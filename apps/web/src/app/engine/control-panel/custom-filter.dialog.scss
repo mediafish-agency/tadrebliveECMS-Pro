@@ -14,7 +14,7 @@
 }
 .f-value { min-inline-size: 0; }
 .none { display: flex; align-items: center; block-size: 48px; padding-inline: 12px; color: var(--ecms-text-3); }
-.pair { display: flex; align-items: center; gap: var(--ecms-space-2); tui-textfield { flex: 1; min-inline-size: 0; } }
+.pair { display: flex; align-items: center; gap: var(--ecms-space-2); tui-textfield, ecms-time-input { flex: 1; min-inline-size: 0; } }
 .to { flex: none; color: var(--ecms-text-2); font-size: 13px; }
 .rm { margin-block-start: 4px; }
 .add { align-self: flex-start; }

@@ -5,7 +5,7 @@ import {
 } from '@taiga-ui/core';
 import type { TuiStringHandler } from '@taiga-ui/cdk';
 import {
-  TuiChevron, TuiInputChip, TuiInputDate, TuiInputNumber, TuiInputTime, TuiMultiSelect, TuiSegmented, TuiSelect,
+  TuiChevron, TuiInputChip, TuiInputDate, TuiInputNumber, TuiMultiSelect, TuiSegmented, TuiSelect,
 } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { merge, type Subscription } from 'rxjs';
@@ -14,7 +14,9 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { LabelPipe } from '../../core/i18n/pipes';
 import { dialogContext } from '../../core/ui/dialogs';
 import { useLatinDigits } from '../../shared/forms/latin-digits';
+import { TIME24_RE, formatTime12 } from '../../shared/forms/time12';
 import { M2oAutocomplete } from '../../shared/ui/m2o-autocomplete';
+import { TimeInput } from '../../shared/ui/time-input';
 import type { FilterItem } from '../domain/facets';
 
 export interface CustomFilterData {
@@ -61,9 +63,9 @@ let rowSeq = 0;
 @Component({
   selector: 'ecms-custom-filter-dialog',
   imports: [
-    ReactiveFormsModule, TranslocoDirective, LabelPipe, M2oAutocomplete,
+    ReactiveFormsModule, TranslocoDirective, LabelPipe, M2oAutocomplete, TimeInput,
     TuiButton, TuiCalendar, TuiDataList, TuiDropdown, TuiInput, TuiLabel, TuiSelectLike, TuiTextfield,
-    TuiChevron, TuiInputChip, TuiInputDate, TuiInputNumber, TuiInputTime, TuiMultiSelect, TuiSegmented, TuiSelect,
+    TuiChevron, TuiInputChip, TuiInputDate, TuiInputNumber, TuiMultiSelect, TuiSegmented, TuiSelect,
   ],
   providers: [provideTranslocoScope('engine')],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -218,7 +220,10 @@ export class CustomFilterDialog {
       const n = Number(toLatinDigits(String(v ?? '')).replace(/,/g, ''));
       return v === null || v === '' || Number.isNaN(n) ? null : n;
     };
-    const conv = (v: unknown) => (kind === 'number' ? num(v) : v === '' || v === undefined ? null : v);
+    const conv = (v: unknown) =>
+      kind === 'number' ? num(v)
+      : kind === 'time' ? (TIME24_RE.test(String(v ?? '')) ? v : null) // half-typed times keep the row incomplete
+      : v === '' || v === undefined ? null : v;
     if (op === 'between') {
       const a = conv(r.value.value);
       const b = conv(r.value2.value);
@@ -243,6 +248,7 @@ export class CustomFilterDialog {
       if (kind === 'select') return this.i18n.l(def.options?.find((o) => o.value === v)?.label) || String(v);
       if (kind === 'bool') return this.i18n.t(v ? 'common.yes' : 'common.no');
       if (kind === 'range') return this.i18n.t(`engine.periods.${String(v)}`);
+      if (kind === 'time') return formatTime12(String(v), { lang: this.i18n.lang(), arabicDigits: this.i18n.numerals() === 'arab' }) || String(v);
       return String(v);
     };
     let value = '';

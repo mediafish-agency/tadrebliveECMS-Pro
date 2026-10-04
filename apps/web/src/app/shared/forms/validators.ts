@@ -1,5 +1,6 @@
 import type { AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
 import { isValidNationalId, normalizeEgMobile, normalizeEgPhone, type FieldDef } from '@ecms/shared';
+import { TIME24_RE } from './time12';
 
 const empty = (v: unknown) => v === null || v === undefined || v === '';
 
@@ -14,6 +15,10 @@ export const egPhoneValidator: ValidatorFn = (c: AbstractControl): ValidationErr
 /** Egyptian national ID (14 digits, century, date, governorate). Error key: nid_eg */
 export const egNidValidator: ValidatorFn = (c: AbstractControl): ValidationErrors | null =>
   empty(c.value) || isValidNationalId(c.value) ? null : { nid_eg: true };
+
+/** A time of day 'HH:mm' (24h; the API's 'HH:mm:ss' passes), e.g. from <ecms-time-input>. Error key: time */
+export const time24Validator: ValidatorFn = (c: AbstractControl): ValidationErrors | null =>
+  empty(c.value) || TIME24_RE.test(String(c.value)) ? null : { time: true };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export const emailValidator: ValidatorFn = (c: AbstractControl): ValidationErrors | null =>
@@ -35,6 +40,7 @@ export function validatorsFor(f: FieldDef): ValidatorFn[] {
   else if (v === 'egPhone') out.push(egPhoneValidator);
   else if (v === 'egNid') out.push(egNidValidator);
   else if (v === 'email') out.push(emailValidator);
+  if (f.type === 'time') out.push(time24Validator);
   if (f.maxLen) {
     const max = f.maxLen;
     out.push((c) => (typeof c.value === 'string' && c.value.length > max ? { maxlength: { requiredLength: max } } : null));

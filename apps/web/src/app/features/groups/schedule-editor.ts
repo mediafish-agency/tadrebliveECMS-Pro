@@ -4,12 +4,13 @@ import {
   type ValidationErrors, type Validator,
 } from '@angular/forms';
 import { TuiButton, TuiDataList, TuiDropdown, TuiIcon, TuiLabel, TuiTextfield } from '@taiga-ui/core';
-import { TuiChevron, TuiInputTime, TuiSelect } from '@taiga-ui/kit';
+import { TuiChevron, TuiSelect } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TID, WEEKDAYS_EG_ORDER, WEEKDAY_LABELS, type ScheduleSlot } from '@ecms/shared';
 import { AppDatePipe, I18N_PIPES } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { nextRowId, normalizeSchedule, reconcileRows, type ScheduleRow } from '../../shared/forms/schedule-slots';
+import { TimeInput } from '../../shared/ui/time-input';
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DEFAULT_SLOT: ScheduleSlot = { day: 6, start: '16:00', end: '18:00' };
@@ -46,12 +47,12 @@ interface SlotRow extends ScheduleRow { form: SlotForm }
 /**
  * Weekly schedule editor for groups.schedule (json `[{day, start, end}]`). A ControlValueAccessor + Validator:
  *   <ecms-schedule-editor [formControl]="ctrl" />
- * Days are listed Saturday-first (Egyptian week), times are 24h 'HH:mm' (Taiga InputTime).
+ * Days are listed Saturday-first (Egyptian week); times are stored 'HH:mm' (24h) and typed on the 12h ecms-time-input (ص/م).
  */
 @Component({
   selector: 'ecms-schedule-editor',
   imports: [
-    ReactiveFormsModule, TuiButton, TuiChevron, TuiDataList, TuiDropdown, TuiIcon, TuiInputTime, TuiLabel, TuiSelect, TuiTextfield,
+    ReactiveFormsModule, TimeInput, TuiButton, TuiChevron, TuiDataList, TuiDropdown, TuiIcon, TuiLabel, TuiSelect, TuiTextfield,
     TranslocoDirective, ...I18N_PIPES,
   ],
   providers: [
@@ -74,14 +75,10 @@ interface SlotRow extends ScheduleRow { form: SlotForm }
               @for (d of days; track d) { <button tuiOption type="button" [value]="d">{{ dayLabel(d) }}</button> }
             </tui-data-list>
           </tui-textfield>
-          <tui-textfield class="time">
-            <label tuiLabel>{{ t('groups.schedule.from') }}</label>
-            <input tuiInputTime formControlName="start" [attr.data-testid]="TID.schedule.start(i)" />
-          </tui-textfield>
-          <tui-textfield class="time">
-            <label tuiLabel>{{ t('groups.schedule.to') }}</label>
-            <input tuiInputTime formControlName="end" [attr.data-testid]="TID.schedule.end(i)" />
-          </tui-textfield>
+          <div class="times">
+            <ecms-time-input formControlName="start" [label]="t('groups.schedule.from')" [showError]="false" [testId]="TID.schedule.start(i)" />
+            <ecms-time-input formControlName="end" [label]="t('groups.schedule.to')" [showError]="false" [testId]="TID.schedule.end(i)" />
+          </div>
           <span class="dur num" [class.none]="!duration(slots()[i])">{{ duration(slots()[i]) || '—' }}</span>
           <button tuiIconButton appearance="secondary-destructive" size="s" type="button" iconStart="@font.delete" class="remove"
                   (click)="remove(i)" [disabled]="disabled()" [attr.data-testid]="TID.schedule.remove(i)">{{ t('groups.schedule.remove') }}</button>
@@ -112,11 +109,12 @@ interface SlotRow extends ScheduleRow { form: SlotForm }
       tui-icon { font-size: 30px; color: var(--ecms-text-3); align-self: center; } }
     .summary { color: var(--ecms-text-2); font: var(--tui-typography-body-s); font-variant-numeric: tabular-nums; }
     .slot {
-      display: grid; grid-template-columns: minmax(150px, 1.4fr) minmax(110px, 1fr) minmax(110px, 1fr) 72px auto; align-items: center;
+      display: grid; grid-template-columns: minmax(150px, 1.4fr) minmax(250px, 2fr) 72px auto; align-items: center;
       gap: var(--ecms-space-2); padding: var(--ecms-space-1); border-radius: var(--ecms-radius-m);
       transition: background var(--ecms-dur) var(--ecms-ease);
     }
     .slot.invalid { background: var(--ecms-bad-bg); box-shadow: inset calc(3px * var(--tui-inline, 1)) 0 0 var(--ecms-bad); }
+    .times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ecms-space-2); }
     .dur { color: var(--ecms-text-2); font: var(--tui-typography-body-s); text-align: center; white-space: nowrap; }
     .dur.none { color: var(--ecms-text-3); }
     .empty { display: flex; align-items: center; gap: var(--ecms-space-3); color: var(--ecms-text-2); }
@@ -127,11 +125,12 @@ interface SlotRow extends ScheduleRow { form: SlotForm }
     .add { align-self: flex-start; }
     @media (max-width: 599.98px) {
       .editor { padding: var(--ecms-space-3); }
-      .slot { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 64px; padding-block: var(--ecms-space-2);
+      /* day · duration · delete on the first line, the two times share the full width below */
+      .slot { grid-template-columns: minmax(0, 1fr) 56px auto; padding-block: var(--ecms-space-2);
         border-block-end: 1px dashed var(--ecms-border); border-radius: 0; }
-      .day { grid-column: 1 / 3; }
-      .dur { grid-column: 3; grid-row: 1; }
-      .remove { grid-column: 3; grid-row: 2; justify-self: center; }
+      .times { grid-column: 1 / -1; grid-row: 2; }
+      .dur { grid-column: 2; grid-row: 1; }
+      .remove { grid-column: 3; grid-row: 1; }
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -160,8 +159,8 @@ export class ScheduleEditor implements ControlValueAccessor, Validator {
     return e ? ((e['scheduleTime'] ?? e['scheduleOrder'] ?? e['scheduleOverlap']) as number) : -1;
   });
   /**
-   * «السبت 4:00 م – 6:00 م · الثلاثاء 4:00 م – 6:00 م»: the same 12h clock (م/ص, am/pm) as the sessions list, the
-   * dashboard timeline and the attendance cards (the time inputs themselves stay 24h for typing).
+   * «السبت 4:00 م – 6:00 م · الثلاثاء 4:00 م – 6:00 م»: the same 12h clock (ص/م, AM/PM) as the time inputs, the sessions
+   * list, the dashboard timeline and the attendance cards.
    */
   protected readonly summary = computed(() => {
     const s = [...this.slots()].filter((x) => TIME_RE.test(x.start) && TIME_RE.test(x.end));

@@ -1,10 +1,10 @@
 import { computed, inject, signal, type EnvironmentProviders, type Provider } from '@angular/core';
-import { TuiDay, TuiDayOfWeek, TuiTime, TuiValueTransformer } from '@taiga-ui/cdk';
+import { TuiDay, TuiDayOfWeek, TuiValueTransformer } from '@taiga-ui/cdk';
 import {
   provideTaiga, tuiButtonOptionsProvider, tuiCalendarOptionsProvider, tuiDateFormatProvider, tuiNumberFormatProvider,
   tuiTextfieldOptionsProvider, tuiValidationErrorsProvider,
 } from '@taiga-ui/core';
-import { tuiInputDateOptionsProvider, tuiInputTimeOptionsProvider } from '@taiga-ui/kit';
+import { tuiInputDateOptionsProvider } from '@taiga-ui/kit';
 import { TUI_LANGUAGE, type TuiLanguage } from '@taiga-ui/i18n';
 import { TUI_ARABIC_LANGUAGE } from '@taiga-ui/i18n/languages/arabic';
 import { TUI_ENGLISH_LANGUAGE } from '@taiga-ui/i18n/languages/english';
@@ -25,28 +25,17 @@ export function isoToDay(v: string | null | false | undefined): TuiDay | null {
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? TuiDay.jsonParse(s) : null;
 }
 export const dayToIso = (d: TuiDay | null | undefined): string | null => (d ? d.toJSON() : null);
-/** 'HH:mm[:ss]' ⇄ TuiTime */
-export function hhmmToTime(v: string | null | undefined): TuiTime | null {
-  if (!v) return null;
-  const s = toLatinDigits(String(v));
-  return /^\d{1,2}:\d{2}/.test(s) ? TuiTime.fromString(s.slice(0, 5)) : null;
-}
-export const timeToHhmm = (t: TuiTime | null | undefined): string | null => (t ? t.toString('HH:MM') : null);
 
 /** Form control value 'YYYY-MM-DD' | null ⇄ component value TuiDay | null. */
 export class IsoDateTransformer extends TuiValueTransformer<TuiDay | null, string | null> {
   fromControlValue(v: string | null): TuiDay | null { return isoToDay(v); }
   toControlValue(d: TuiDay | null): string | null { return dayToIso(d); }
 }
-/** Form control value 'HH:mm' | null ⇄ component value TuiTime | null. */
-export class HhmmTimeTransformer extends TuiValueTransformer<TuiTime | null, string | null> {
-  fromControlValue(v: string | null): TuiTime | null { return hhmmToTime(v); }
-  toControlValue(t: TuiTime | null): string | null { return timeToHhmm(t); }
-}
 
 /**
  * All Taiga UI root configuration for the app: RTL comes from <html dir> (set by I18nService),
  * language follows I18nService.lang(), week starts Saturday, dates dd/mm/yyyy, values stay ISO strings.
+ * Times are not Taiga's: `<ecms-time-input>` (shared/ui/time-input.ts) takes 12h with ص/م and keeps 'HH:mm' values.
  */
 export function provideEcmsTaiga(): Array<Provider | EnvironmentProviders> {
   return [
@@ -65,7 +54,6 @@ export function provideEcmsTaiga(): Array<Provider | EnvironmentProviders> {
     }),
     tuiNumberFormatProvider({ thousandSeparator: ',', decimalSeparator: '.' }),
     tuiInputDateOptionsProvider({ icon: '@font.calendar_month', valueTransformer: new IsoDateTransformer() }),
-    tuiInputTimeOptionsProvider({ mode: 'HH:MM', icon: '@font.schedule', valueTransformer: new HhmmTimeTransformer() }),
     tuiTextfieldOptionsProvider({ cleaner: signal(false), size: signal<'s' | 'm' | 'l'>('m') }),
     tuiButtonOptionsProvider({ size: 'm' }),
     // Messages are Transloco signals: they update when translations load and when the language changes.
