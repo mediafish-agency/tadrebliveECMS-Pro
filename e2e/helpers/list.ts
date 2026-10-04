@@ -49,7 +49,10 @@ export class ListPage {
     const suggestions = allByTid(this.page, TID.cp.suggestion);
     await expect(suggestions.first()).toBeVisible();
     if (field) {
-      await suggestions.filter({ hasText: this.label(field) }).first().click();
+      // the UI language is the signed-in user's saved preference: accept the label in either language
+      const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const either = new RegExp(`${esc(this.label(field, 'ar'))}|${esc(this.label(field, 'en'))}`);
+      await suggestions.filter({ hasText: either }).first().click();
     } else {
       await box.press('Enter');
     }
