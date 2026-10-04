@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-04 23:15. **PRODUCTION = bb8c0a2** (round 3 web: WhatsApp reminders + 12h ص/م time; CSP fix; many2one display hotfix). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts; installers in dist-desktop/, not published; e2e/download.spec skipped while paused). Nothing in progress.
+> Read this first when resuming. Last updated: 2026-10-04 23:15. **PRODUCTION = bb8c0a2** (round 3 web: WhatsApp reminders + 12h ص/م time; CSP fix; many2one display hotfix). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts; installers in dist-desktop/, not published; e2e/download.spec skipped while paused). **IN PROGRESS: round 4** (see §6c).
 
 ## 1. Original task and final objectives
 - **Round 1:** a SaaS for Egyptian education centers.
@@ -76,6 +76,17 @@
 - WhatsApp reminders: Reminders screen (absences + payments due), template settings section, send log (no double messages), wa.me one-tap; WhatsApp Business API later.
 - Time: custom 12h time input with ص/م everywhere (value stays 'HH:mm').
 - Sequencing: merge polish pass (p1/p2) first, then a round-3 workflow (downloads / WhatsApp / time input) → review → deploy.
+
+## 6c. Round 4 (user-approved 2026-10-04): IN PROGRESS
+Plan: `~/.claude/plans/use-info-in-cereditional-txt-robust-nest.md`. User decisions: dues = "credit, then auto-apply"; guest attendance = free make-up; icons = Lucide line icons.
+| Branch / worktree (`~/ecms-wt/<name>`) | Task | Status |
+|---|---|---|
+| `r4-bill` | Monthly dues only from the start month to the current month; the next month is added automatically (daily job + lazy ensure); tenant migration 0002 cancels future unpaid months (paid part → رصيد); course installments unchanged | started |
+| `r4-roles` | Roles not selectable in "add user" (Taiga TuiCheckbox is inert without NgControl) + user-roles dialog + permission matrix | started |
+| `r4-guest` | Attendance for a student from another group: guest-check API (time conflict, parallel session, other subject/grade), confirm dialog, `guestsConfirmed` guard, free | started |
+| `r4-ui` | New app icon (red chevron alone) + Material Symbols → Lucide (`@tui.*`) + modern Taiga pass (taiga-ui MCP + skill) | started |
+Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; guest 3303/4303 `r4guest`; ui 3304/4304 `r4ui` (int stays 3300/4300, `a4`).
+Then: merge into `int` → re-run Lucide codemod → gates → backup → deploy → production browser check.
 
 ## 6b. Other possible next steps (not requested yet)
 1. Host the desktop installers for download, e.g. `/downloads` on the VPS, or trigger the GitHub workflow for Windows.
