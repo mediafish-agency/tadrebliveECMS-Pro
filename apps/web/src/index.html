@@ -11,15 +11,7 @@
   <link rel="icon" type="image/x-icon" href="favicon.ico">
   <link rel="icon" type="image/svg+xml" href="brand/mark.svg">
   <link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
-  <script>
-    // Apply saved language/density before Angular boots (no flash of wrong direction).
-    (function () { try {
-      var p = JSON.parse(localStorage.getItem('ecms.prefs') || '{}'); var h = document.documentElement;
-      if (p.lang === 'en') { h.lang = 'en'; h.dir = 'ltr'; }
-      if (p.theme === 'dark' || (p.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) h.classList.add('dark');
-      if (p.density === 'compact') h.classList.add('compact');
-    } catch (e) {} })();
-  </script>
+  <script src="boot/prefs.js"></script>
   <style>
     /* Boot splash in tadreb.live colors (replaced when Angular renders <ecms-root>). */
     .boot-splash { position: fixed; inset: 0; display: grid; place-items: center; background: #f7f6f3; }
@@ -32,34 +24,13 @@
   </style>
 </head>
 <body>
-  <script>
-    // Taiga reads the theme from <body tuiTheme>; set it before first paint.
-    (function () { try {
-      var p = JSON.parse(localStorage.getItem('ecms.prefs') || '{}');
-      if (p.theme === 'dark' || (p.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) document.body.setAttribute('tuiTheme', 'dark');
-    } catch (e) {} })();
-  </script>
+  <script src="boot/theme.js"></script>
   <ecms-root>
     <div class="boot-splash" aria-busy="true" aria-label="ECMS Pro">
       <div><img class="mark" src="brand/mark.svg" alt=""><div class="bar"></div></div>
     </div>
   </ecms-root>
-  <script>
-    // Icon font gate (styles/_icons.scss): Material Symbols ligature names stay transparent until the icon font has
-    // loaded, so a slow link shows empty icon slots instead of words (WebKit gives up on font-display:block after 3 s).
-    // Calling load() here also starts the download before Angular renders the first icon.
-    (function () {
-      var h = document.documentElement, fonts = document.fonts, tries = 0;
-      function ready() { h.classList.add('icons-ready'); }
-      if (!fonts || !fonts.forEach) return ready();
-      (function poll() {
-        var face = null;
-        fonts.forEach(function (f) { if (f.family.replace(/["']/g, '') === 'Material Symbols Rounded') face = f; });
-        if (face) return void face.load().then(ready, function () { /* keep icons hidden rather than show words */ });
-        if (++tries < 200) setTimeout(poll, 50); else ready(); // no @font-face at all: never hide icons
-      })();
-    })();
-  </script>
+  <script src="boot/icons.js"></script>
   <noscript>البرنامج محتاج JavaScript يكون شغال — Please enable JavaScript.</noscript>
 </body>
 </html>
