@@ -1,6 +1,7 @@
 :host { display: block; min-block-size: 100dvh; }
 
-.page { display: flex; flex-direction: column; min-block-size: 100dvh; }
+/* not the global `.page` (its padding would double the 16px gutters the bar and content keep themselves) */
+.dl-page { display: flex; flex-direction: column; min-block-size: 100dvh; }
 .num { font-variant-numeric: tabular-nums; }
 code { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 12.5px; }
 .dot { inline-size: 4px; block-size: 4px; border-radius: 50%; background: var(--ecms-text-3); flex: none; }
@@ -88,6 +89,18 @@ code { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; 
   color: var(--ecms-text-2);
 }
 .other { font-size: 14px; }
+/* «another distribution? Get the AppImage · 80.4 MB»: wraps between its parts, never inside one */
+.alt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--ecms-space-2);
+  font-size: 13px;
+  color: var(--ecms-text-2);
+  line-height: 1.6;
+  a { font-weight: 500; }
+}
+.alt-get { display: inline-flex; align-items: center; gap: var(--ecms-space-2); white-space: nowrap; }
 .cta .notice { max-inline-size: 46ch; }
 
 .soon {
@@ -215,6 +228,8 @@ code { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; 
   code { flex: 1; min-inline-size: 0; padding-block: 6px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
 }
 
+.cmd-note { margin-block-start: var(--ecms-space-2); font-size: 12px; color: var(--ecms-text-2); line-height: 1.6; overflow-wrap: anywhere; }
+
 .verify {
   @include card;
   padding: var(--ecms-space-3) var(--ecms-space-5);
@@ -333,6 +348,7 @@ code { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; 
   .cta { align-items: stretch; align-self: stretch; }
   .primary, .sk-btn { min-inline-size: 0; inline-size: 100%; }
   .other { align-self: center; }
+  .alt { justify-content: center; text-align: center; }
   .soon { padding: var(--ecms-space-4); }
   .os-card, .note, .verify { padding-inline: var(--ecms-space-4); }
   .step { padding: var(--ecms-space-4); }

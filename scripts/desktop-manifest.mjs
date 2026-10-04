@@ -7,6 +7,9 @@
 //   srcDir           Tauri bundles («ECMS Pro_0.1.0_x64-setup.exe» …) and optionally their SHA256SUMS (checked)
 //   outDir           staging folder: renamed installers + SHA256SUMS + manifest.json (stale ecms-pro-* files removed)
 //   --manifest-only  write only <outDir>/manifest.json (e.g. into apps/web/public/downloads/ for a local preview)
+//        node scripts/desktop-manifest.mjs --stamp < manifest.json
+//   prints «<version> <publishedAt>» of a manifest (exit 1 when stdin is not one); publish-desktop.sh compares the
+//   live manifest with the staged one this way after the upload.
 // The manifest shape is parsed by apps/web/src/app/features/download/desktop-manifest.ts (keep them in sync).
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
@@ -99,6 +102,26 @@ export function parseSha256Sums(text) {
   return sums;
 }
 
+/**
+ * «0.1.0 2026-10-04T19:12:00.000Z» for a manifest's JSON text: which release it announces. Null when the text is not a
+ * manifest (an HTML fallback page, an empty 204 body, a truncated download…).
+ * @param {string} text
+ * @returns {string | null}
+ */
+export function releaseStamp(text) {
+  let m;
+  try {
+    m = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof m !== 'object' || m === null || Array.isArray(m)) return null;
+  const { version, publishedAt } = m;
+  if (typeof version !== 'string' || !version || typeof publishedAt !== 'string' || !publishedAt) return null;
+  if (/\s/.test(version) || /\s/.test(publishedAt)) return null;
+  return `${version} ${publishedAt}`;
+}
+
 /** @param {Manifest} manifest */
 export const sha256SumsText = (manifest) => manifest.files.map((f) => `${f.sha256}  ${f.name}`).join('\n') + '\n';
 
@@ -127,7 +150,17 @@ function human(bytes) {
   return bytes >= 1024 ** 2 ? `${(bytes / 1024 ** 2).toFixed(1)} MB` : `${(bytes / 1024).toFixed(0)} KB`;
 }
 
+/** `--stamp`: stdin (a manifest) → its release stamp on stdout, exit 1 when it is not a manifest. */
+async function stamp() {
+  let text = '';
+  for await (const chunk of process.stdin) text += chunk;
+  const s = releaseStamp(text);
+  if (!s) throw new Error('stdin is not a desktop manifest');
+  console.log(s);
+}
+
 async function main(argv) {
+  if (argv[0] === '--stamp' && argv.length === 1) return stamp();
   const args = [];
   const opt = { manifestOnly: false, publishedAt: undefined };
   for (let i = 0; i < argv.length; i++) {

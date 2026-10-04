@@ -19,7 +19,10 @@ import { Toast } from '../../core/feedback/toast.service';
 import { CopyButton } from '../../core/ui/copy-button';
 import { AppWindowMock } from './app-window-mock';
 import {
+  KIND_EXT,
   MANIFEST_URL,
+  alternativeFile,
+  ctaKey,
   detectOs,
   groupByOs,
   parseManifest,
@@ -52,6 +55,9 @@ const OS_ICON: Readonly<Record<DesktopOs, string>> = { windows: 'desktop_windows
 export class DownloadPage {
   protected readonly TID = TID;
   protected readonly osIcon = OS_ICON;
+  protected readonly ext = KIND_EXT;
+  /** the big button's label: `download.cta.<windows|macos|deb|appimage>` */
+  protected readonly ctaKey = ctaKey;
   protected readonly i18n = inject(I18nService);
   protected readonly theme = inject(ThemeService);
   protected readonly ctx = inject(AppContext);
@@ -82,6 +88,8 @@ export class DownloadPage {
   });
   readonly data = computed(() => (this.manifest.hasValue() ? this.manifest.value() : null));
   readonly primary = computed(() => primaryFile(this.data(), this.os));
+  /** Linux: the AppImage (any distribution) under the Ubuntu/Debian button */
+  readonly alternative = computed(() => alternativeFile(this.data(), this.primary()));
   readonly groups = computed(() => groupByOs(this.data(), this.os));
   readonly firstOf = computed(() => {
     const files = this.data()?.files ?? [];

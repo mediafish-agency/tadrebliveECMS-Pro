@@ -34,6 +34,8 @@ export const MANIFEST_URL = '/downloads/manifest.json';
 export const OS_ORDER: readonly DesktopOs[] = ['windows', 'macos', 'linux'];
 export const KIND_ORDER: readonly InstallerKind[] = ['exe', 'msi', 'dmg', 'deb', 'appimage'];
 export const KIND_OS: Readonly<Record<InstallerKind, DesktopOs>> = { exe: 'windows', msi: 'windows', dmg: 'macos', deb: 'linux', appimage: 'linux' };
+/** The file extension of each kind, as the published names spell it (screen-reader labels: «تحميل ويندوز .exe – 2.4 ميجا»). */
+export const KIND_EXT: Readonly<Record<InstallerKind, string>> = { exe: '.exe', msi: '.msi', dmg: '.dmg', deb: '.deb', appimage: '.AppImage' };
 /** The installer each OS gets on the big button, in order of preference. */
 const PREFERRED: Readonly<Record<DesktopOs, readonly InstallerKind[]>> = {
   windows: ['exe', 'msi'],
@@ -44,6 +46,8 @@ const PREFERRED: Readonly<Record<DesktopOs, readonly InstallerKind[]>> = {
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const SHA256 = /^[0-9a-f]{64}$/i;
 const VERSION = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,39}$/;
+/** Published file names are ASCII-safe (the same rule as scripts/desktop-manifest.mjs); anything else is a broken entry. */
+const FILE_NAME = /^[A-Za-z0-9._-]+$/;
 
 /** Same-origin `/downloads/…` paths, or absolute https URLs (a CDN later). Nothing else may become an href. */
 function safeUrl(v: unknown): string | null {
@@ -63,7 +67,7 @@ function parseFile(v: unknown): DesktopFile | null {
   if (!kind || !KIND_ORDER.includes(kind)) return null;
   // the OS is implied by the kind; a contradicting entry is a broken manifest line, not a guess to make
   if (v['os'] !== undefined && v['os'] !== KIND_OS[kind]) return null;
-  const name = typeof v['name'] === 'string' ? v['name'].trim() : '';
+  const name = typeof v['name'] === 'string' && FILE_NAME.test(v['name']) ? v['name'] : '';
   const url = safeUrl(v['url']);
   const bytes = v['bytes'];
   const sha = v['sha256'];
@@ -136,6 +140,20 @@ export function primaryFile(manifest: DesktopManifest | null, os: DetectedOs): D
     if (f) return f;
   }
   return null;
+}
+
+/**
+ * The label key (under `download.cta.`) of the big button: the OS, except on Linux, where a .deb only installs on
+ * Ubuntu/Debian and the AppImage is the one for every distribution.
+ */
+export function ctaKey(file: DesktopFile): DesktopOs | 'deb' | 'appimage' {
+  return file.kind === 'deb' || file.kind === 'appimage' ? file.kind : file.os;
+}
+
+/** The second choice under the big button: the AppImage (any Linux) when the button offers the Ubuntu/Debian .deb. */
+export function alternativeFile(manifest: DesktopManifest | null, primary: DesktopFile | null): DesktopFile | null {
+  if (!manifest || primary?.kind !== 'deb') return null;
+  return manifest.files.find((f) => f.kind === 'appimage') ?? null;
 }
 
 export interface OsGroup {

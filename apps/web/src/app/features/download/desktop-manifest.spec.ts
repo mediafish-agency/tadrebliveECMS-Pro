@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { isDesktopShell } from '../../core/context/desktop-shell';
-import { detectOs, groupByOs, parseManifest, primaryFile, shortSha, sizeParts, type DesktopManifest } from './desktop-manifest';
+import {
+  KIND_EXT,
+  KIND_ORDER,
+  alternativeFile,
+  ctaKey,
+  detectOs,
+  groupByOs,
+  parseManifest,
+  primaryFile,
+  shortSha,
+  sizeParts,
+  type DesktopManifest,
+} from './desktop-manifest';
 
 const SHA = (c: string) => c.repeat(64);
 const file = (kind: string, patch: Record<string, unknown> = {}) => ({
@@ -56,6 +68,13 @@ describe('parseManifest', () => {
     const m = parseManifest(manifest([file('exe', { sha256: SHA('B'), arch: 'x64', os: undefined })], { publishedAt: 'yesterday' }));
     expect(m?.files[0]).toMatchObject({ os: 'windows', sha256: SHA('b'), arch: 'x64' });
     expect(m?.publishedAt).toBeNull();
+  });
+
+  it('drops entries whose name is not ASCII-safe (the publish script never writes one)', () => {
+    const names = ['ecms-pro-0.1.0-x64-setup.exe', 'ECMS Pro_0.1.0_x64-setup.exe', '../../etc/passwd', 'a/b.exe', 'برنامج.exe', ' x.exe', 'x.exe\n', '', 'ok_1.2-3.AppImage'];
+    const m = parseManifest(manifest(names.map((name, i) => file('exe', { name, url: `/downloads/f${i}.exe` }))));
+    expect(m?.files.map((f) => f.name)).toEqual(['ecms-pro-0.1.0-x64-setup.exe', 'ok_1.2-3.AppImage']);
+    expect(parseManifest(manifest([file('exe', { name: 42 })]))).toBeNull();
   });
 
   it('dedupes entries pointing at the same URL', () => {
@@ -114,6 +133,27 @@ describe('primaryFile / groupByOs', () => {
     expect(primaryFile(m, 'windows')?.kind).toBe('msi');
     expect(primaryFile(m, 'linux')?.kind).toBe('appimage');
     expect(primaryFile(m, 'macos')).toBeNull();
+  });
+
+  it('labels the Linux button by what the file installs on: Ubuntu/Debian for the .deb, any Linux for the AppImage', () => {
+    expect(full.files.map((f) => [f.kind, ctaKey(f)])).toEqual([
+      ['exe', 'windows'], ['msi', 'windows'], ['dmg', 'macos'], ['deb', 'deb'], ['appimage', 'appimage'],
+    ]);
+  });
+
+  it('offers the AppImage under the .deb button, and nothing as a second choice elsewhere', () => {
+    expect(alternativeFile(full, primaryFile(full, 'linux'))?.kind).toBe('appimage');
+    expect(alternativeFile(full, primaryFile(full, 'windows'))).toBeNull();
+    expect(alternativeFile(full, primaryFile(full, 'macos'))).toBeNull();
+    expect(alternativeFile(full, null)).toBeNull();
+    const debOnly = parseManifest(manifest([file('deb')])) as DesktopManifest;
+    expect(alternativeFile(debOnly, primaryFile(debOnly, 'linux'))).toBeNull();
+    const appImageOnly = parseManifest(manifest([file('appimage')])) as DesktopManifest;
+    expect(alternativeFile(appImageOnly, primaryFile(appImageOnly, 'linux'))).toBeNull(); // it is the button itself
+  });
+
+  it('knows every kind’s file extension (the «كل النسخ» screen-reader labels)', () => {
+    expect(KIND_ORDER.map((k) => KIND_EXT[k])).toEqual(['.exe', '.msi', '.dmg', '.deb', '.AppImage']);
   });
 
   it('lists the visitor’s OS first and skips OSes without installers', () => {

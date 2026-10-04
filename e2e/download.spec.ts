@@ -24,12 +24,12 @@ const MANIFEST = {
     file('linux', 'appimage', 'ecms-pro-0.1.0-amd64.AppImage', 84_335_096, 'e'),
   ],
 };
-type Os = 'windows' | 'macos';
+type Os = 'windows' | 'macos' | 'linux';
 
-/** Pretend to be a Windows / macOS browser (Client Hints + legacy platform), whatever OS runs the tests. */
+/** Pretend to be a Windows / macOS / Linux browser (Client Hints + legacy platform), whatever OS runs the tests. */
 async function emulateOs(page: Page, os: Os): Promise<void> {
   await page.addInitScript((o) => {
-    const [hint, platform] = o === 'windows' ? ['Windows', 'Win32'] : ['macOS', 'MacIntel'];
+    const [hint, platform] = { windows: ['Windows', 'Win32'], macos: ['macOS', 'MacIntel'], linux: ['Linux', 'Linux x86_64'] }[o];
     Object.defineProperty(Navigator.prototype, 'userAgentData', { configurable: true, get: () => ({ platform: hint, mobile: false }) });
     Object.defineProperty(Navigator.prototype, 'platform', { configurable: true, get: () => platform });
     Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { configurable: true, get: () => 0 });
@@ -76,6 +76,12 @@ test.describe('desktop downloads page', () => {
     }
     await expect(page.getByTestId('download-get-exe')).toContainText('2.4');
     await expect(page.getByTestId('download-get-appimage')).toContainText('80.4');
+    // the size-only buttons are named by OS + file type + size for screen readers
+    await expect(page.getByRole('link', { name: 'تحميل ويندوز .exe – 2.4 ميجا', exact: true })).toHaveAttribute('href', MANIFEST.files[0]!.url);
+    await expect(page.getByRole('link', { name: 'تحميل لينكس .AppImage – 80.4 ميجا', exact: true })).toHaveAttribute('href', MANIFEST.files[4]!.url);
+    // no Linux-only second choice under the Windows button; the «switch center» tip gives the real shortcut
+    await expect(page.getByTestId('download-alt')).toHaveCount(0);
+    await expect(page.getByTestId('download-switch-tip')).toContainText('Ctrl+Shift+O');
     // the visitor's OS is listed first and marked
     await expect(page.locator('[data-testid^="download-os-"]').first()).toHaveAttribute('data-testid', 'download-os-windows');
     await expect(page.getByTestId('download-notes-windows')).toContainText('تشغيل على أي حال');
@@ -100,6 +106,47 @@ test.describe('desktop downloads page', () => {
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
     await expect(primary).toHaveText(/Download for macOS/);
     await expect(page.getByTestId('download-notes-macos')).toContainText('Open Anyway');
+    expect(errors).toEqual([]);
+  });
+
+  test('Linux visitor: the .deb is labelled Ubuntu/Debian, the AppImage is offered for any distribution (needs FUSE 2)', async ({ page }) => {
+    const errors = collectConsoleErrors(page);
+    await emulateOs(page, 'linux');
+    await stubManifest(page, MANIFEST);
+    await page.goto(`${ENV.baseUrl}/download`);
+
+    const primary = page.getByTestId('download-primary');
+    await expect(primary).toHaveAttribute('data-kind', 'deb');
+    await expect(primary).toHaveText(/تحميل لأوبونتو\/ديبيان/);
+    const alt = page.getByTestId('download-alt');
+    await expect(alt).toHaveAttribute('href', '/downloads/ecms-pro-0.1.0-amd64.AppImage');
+    await expect(alt).toContainText('AppImage');
+    await expect(page.getByTestId('download-notes-linux')).toContainText('sudo apt install ./ecms-pro-0.1.0-amd64.deb');
+    await expect(page.getByTestId('download-fuse')).toContainText('FUSE 2');
+    await expect(page.getByTestId('download-notes-linux')).toContainText('sudo apt install libfuse2t64');
+
+    await page.getByTestId(TID.shell.langToggle).click();
+    await expect(primary).toHaveText(/Download for Ubuntu\/Debian/);
+    await expect(alt).toHaveText(/Get the AppImage/);
+    await expect(page.getByRole('link', { name: 'Download Linux .deb – 3.4 MB', exact: true })).toHaveAttribute('href', MANIFEST.files[3]!.url);
+    expect(errors).toEqual([]);
+  });
+
+  test('phone: 16px side gutters and no sideways scroll', async ({ page }) => {
+    const errors = collectConsoleErrors(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await emulateOs(page, 'windows');
+    await stubManifest(page, MANIFEST);
+    await page.goto(`${ENV.baseUrl}/download`);
+    await expect(page.getByTestId('download-page')).toHaveAttribute('data-state', 'ready');
+
+    for (const sel of ['header.bar', 'main.content']) {
+      const box = await page.locator(sel).boundingBox();
+      expect(box, sel).not.toBeNull();
+      expect(Math.round(box!.x), `${sel} start gutter`).toBe(16);
+      expect(Math.round(390 - box!.x - box!.width), `${sel} end gutter`).toBe(16);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     expect(errors).toEqual([]);
   });
 

@@ -1,4 +1,4 @@
-<div class="page" *transloco="let t" data-testid="download-page" [attr.data-state]="state()" [attr.data-os]="os">
+<div class="dl-page" *transloco="let t" data-testid="download-page" [attr.data-state]="state()" [attr.data-os]="os">
   <header class="bar">
     <a class="brand" routerLink="/" [attr.aria-label]="'ECMS Pro · ' + t('nav.home')">
       <img src="brand/mark.svg" alt="" width="32" height="32" />
@@ -44,13 +44,22 @@
               <div class="cta">
                 <a tuiButton appearance="accent" size="l" class="primary" iconStart="@font.download" [href]="f.url" download
                    data-testid="download-primary" [attr.data-os]="f.os" [attr.data-kind]="f.kind">
-                  {{ t('download.cta.' + f.os) }}
+                  {{ t('download.cta.' + ctaKey(f)) }}
                 </a>
                 <p class="cta-meta">
                   <span>{{ t('download.kind.' + f.kind) }}</span><span class="dot" aria-hidden="true"></span>
                   <span class="num">{{ size(f) }}</span><span class="dot" aria-hidden="true"></span>
                   <span>{{ t('download.version', { version: data()?.version }) }}</span>
                 </p>
+                @if (alternative(); as alt) {
+                  <p class="alt">
+                    <span>{{ t('download.alt.appimage') }}</span>
+                    <span class="alt-get">
+                      <a tuiLink [href]="alt.url" download data-testid="download-alt" [attr.data-kind]="alt.kind">{{ t('download.alt.get') }}</a>
+                      <span class="dot" aria-hidden="true"></span><bdi class="num">{{ size(alt) }}</bdi>
+                    </span>
+                  </p>
+                }
                 <button tuiLink type="button" class="other" (click)="scrollToAll()" data-testid="download-other">{{ t('download.otherSystems') }}</button>
               </div>
             } @else {
@@ -113,7 +122,8 @@
                         <small>{{ t('download.kindHint.' + f.kind) }}</small>
                       </div>
                       <a tuiButton appearance="secondary" size="s" iconStart="@font.download" class="get" [href]="f.url" download
-                         [attr.data-testid]="'download-get-' + f.kind">
+                         [attr.data-testid]="'download-get-' + f.kind"
+                         [attr.aria-label]="t('download.all.download', { os: t('download.os.' + f.os), ext: ext[f.kind], size: size(f) })">
                         <span class="num">{{ size(f) }}</span>
                       </a>
                     </div>
@@ -168,6 +178,10 @@
                   @if (firstOf().appimage; as f) {
                     <p class="cmd-label">{{ t('download.install.linux.appimage') }}</p>
                     <div class="cmd"><code dir="ltr">chmod +x {{ f.name }} &amp;&amp; ./{{ f.name }}</code><ecms-copy-button [value]="'chmod +x ' + f.name + ' && ./' + f.name" /></div>
+                    <!-- the AppImage runtime needs FUSE 2, which recent Ubuntu/Debian no longer install by default -->
+                    <p class="cmd-label" data-testid="download-fuse">{{ t('download.install.linux.fuse') }}</p>
+                    <div class="cmd"><code dir="ltr">sudo apt install libfuse2t64</code><ecms-copy-button value="sudo apt install libfuse2t64" /></div>
+                    <p class="cmd-note">{{ t('download.install.linux.fuseOther') }}</p>
                   }
                 }
               }
@@ -204,7 +218,7 @@
         <li class="step"><span class="step-n num">3</span><tui-icon icon="@font.rocket_launch" class="step-ico" />
           <h3>{{ t('download.how.step3.title') }}</h3><p>{{ t('download.how.step3.text') }}</p></li>
       </ol>
-      <p class="tip"><tui-icon icon="@font.keyboard" /><span>{{ t('download.how.switch') }}</span></p>
+      <p class="tip" data-testid="download-switch-tip"><tui-icon icon="@font.keyboard" /><span>{{ t('download.how.switch') }}</span></p>
     </section>
   </main>
 

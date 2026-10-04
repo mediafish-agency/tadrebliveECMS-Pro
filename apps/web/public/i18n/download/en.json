@@ -5,7 +5,12 @@
   "cta": {
     "windows": "Download for Windows",
     "macos": "Download for macOS",
-    "linux": "Download for Linux"
+    "deb": "Download for Ubuntu/Debian",
+    "appimage": "Download for Linux (AppImage)"
+  },
+  "alt": {
+    "appimage": "Fedora, Arch or another distribution?",
+    "get": "Get the AppImage"
   },
   "version": "Version {{version}}",
   "publishedOn": "Released {{date}}",
@@ -26,7 +31,7 @@
   "all": {
     "title": "All downloads",
     "yours": "Your device",
-    "download": "Download {{size}}",
+    "download": "Download {{os}} {{ext}} – {{size}}",
     "file": "File name"
   },
   "os": {
@@ -69,7 +74,9 @@
     },
     "linux": {
       "deb": "Ubuntu and Debian: open a terminal in your Downloads folder and run:",
-      "appimage": "AppImage on any distribution: make it executable and run it:"
+      "appimage": "AppImage on any distribution: make it executable and run it:",
+      "fuse": "If it doesn't start and mentions FUSE or libfuse.so.2, install FUSE\u00a02 (Ubuntu 24.04 or later):",
+      "fuseOther": "On Ubuntu 22.04, Debian 12 or older use libfuse2 instead of libfuse2t64; on Fedora: sudo dnf install fuse-libs."
     },
     "verify": {
       "title": "Check the download (optional)",
@@ -91,6 +98,6 @@
       "text": "Every launch opens your center in its own window. Your data lives on the server, so every update reaches you by itself."
     },
     "yourCenter": "This center's address:",
-    "switch": "Need another center? Hold Shift while starting the app, or use File → Switch center."
+    "switch": "Need another center? Hold Shift while starting the app, or press Ctrl+Shift+O inside it (Cmd+Shift+O on a Mac)."
   }
 }

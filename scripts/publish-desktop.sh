@@ -3,11 +3,12 @@
 # then rsync them to /srv/ecms/downloads on the app VPS. Caddy serves that folder at /downloads/* on every host
 # (deploy/Caddyfile), and the «تطبيق الكمبيوتر» page (/download) reads /downloads/manifest.json.
 #
-# Usage: scripts/publish-desktop.sh [SRC_DIR] [--yes | --dry-run] [--published-at <ISO>]
+# Usage: bash scripts/publish-desktop.sh [SRC_DIR] [--yes | --dry-run] [--published-at <ISO>]
 #   SRC_DIR       Tauri bundles + SHA256SUMS (default: /mnt/D/tadrebliveECMS-Pro/dist-desktop)
 #   --dry-run     the default: stage and print what would be uploaded; nothing leaves this machine
 #   --yes         upload for real (installers first, manifest.json next, then prune older versions)
-# Env: DEPLOY_HOST (root@162.243.84.124), DOWNLOADS_DIR (/srv/ecms/downloads), PUBLIC_URL (https://ecms.tadreb.live)
+# Env: DEPLOY_HOST (root@162.243.84.124), DOWNLOADS_DIR (/srv/ecms/downloads), PUBLIC_URL (https://ecms.tadreb.live),
+#      STAGE_DIR (<repo>/.deploy-downloads)
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
 export PATH=$HOME/.nvm/versions/node/v22.22.3/bin:$PATH
@@ -15,13 +16,13 @@ export PATH=$HOME/.nvm/versions/node/v22.22.3/bin:$PATH
 HOST=${DEPLOY_HOST:-root@162.243.84.124}
 DEST=${DOWNLOADS_DIR:-/srv/ecms/downloads}
 PUBLIC_URL=${PUBLIC_URL:-https://ecms.tadreb.live}
-STAGE=$ROOT/.deploy-downloads
+STAGE=${STAGE_DIR:-$ROOT/.deploy-downloads}
 SRC=/mnt/D/tadrebliveECMS-Pro/dist-desktop
 APPLY=0
 DRY=0
 MANIFEST_ARGS=()
 
-usage() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; }
 while (($#)); do
   case "$1" in
     --yes) APPLY=1 ;;
@@ -68,10 +69,16 @@ echo "→ 2/3 manifest.json (the download page switches to the new version)"
 echo "→ 3/3 prune older versions"
 "${STEP_PRUNE[@]}"
 
+# The live manifest must announce exactly the release just staged (version + publishedAt): any manifest is not enough
+# (an older one still cached, or the SPA's index.html when Caddy has no /downloads/* block).
 echo "→ check $PUBLIC_URL/downloads/manifest.json"
-if curl -fsS --max-time 15 "$PUBLIC_URL/downloads/manifest.json" | grep -q '"version"'; then
-  echo "✓ published: $PUBLIC_URL/download"
+want=$(node scripts/desktop-manifest.mjs --stamp <"$STAGE/manifest.json")
+live=$(curl -fsS --max-time 15 -H 'Cache-Control: no-cache' "$PUBLIC_URL/downloads/manifest.json") || live=''
+got=$(printf '%s' "$live" | node scripts/desktop-manifest.mjs --stamp 2>/dev/null) || got='(no manifest)'
+if [[ "$got" == "$want" ]]; then
+  echo "✓ published $want: $PUBLIC_URL/download"
 else
-  echo "! uploaded, but $PUBLIC_URL/downloads/manifest.json is not served yet (is the /downloads/* block in the live Caddyfile?)" >&2
+  echo "! uploaded, but $PUBLIC_URL/downloads/manifest.json announces «$got», not «$want»" >&2
+  echo "  (a cached copy, or the /downloads/* block missing from the live Caddyfile?)" >&2
   exit 1
 fi
