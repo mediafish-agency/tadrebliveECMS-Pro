@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal, type DestroyRef } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TuiButton, TuiIcon, TuiLoader, TuiNotification } from '@taiga-ui/core';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
@@ -34,10 +34,13 @@ export const GUEST_WARNING_UI: Record<GuestWarningCode, { icon: string; tone: 'w
 
 /**
  * «إضافة طالب من مجموعة تانية»: resolves with the confirmed guest check (or a member's check: just mark them), null when
- * cancelled. Without `check` it starts with a student picker. `label` is the translated title.
+ * cancelled — or when `destroyRef` (the page) is destroyed, which closes it. Without `check` it starts with a student
+ * picker. `label` is the translated title.
  */
-export function openGuestDialog(dialogs: EcmsDialogs, label: string, data: GuestDialogData): Promise<GuestCheckResponse | null> {
-  return dialogs.open<GuestCheckResponse, GuestDialogData>(GuestDialog, { data, label, size: 'm' });
+export function openGuestDialog(
+  dialogs: EcmsDialogs, label: string, data: GuestDialogData, destroyRef?: DestroyRef,
+): Promise<GuestCheckResponse | null> {
+  return dialogs.open<GuestCheckResponse, GuestDialogData>(GuestDialog, { data, label, size: 'm', destroyRef });
 }
 
 const ACTIVE_STUDENTS: Domain = ['status', '=', 'active'];

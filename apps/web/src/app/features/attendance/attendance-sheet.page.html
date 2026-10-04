@@ -101,6 +101,7 @@
         @for (row of store.rows(); track row.studentId; let i = $index) {
           @let st = store.marks()[row.studentId] ?? null;
           @let wa = waItems().get(row.studentId);
+          @let rej = store.rejected().get(row.studentId);
           <li class="row" tabindex="0" [class.flash]="flashId() === row.studentId" [attr.data-status]="st"
               [attr.data-testid]="TID.attendance.row(row.studentId)" (keydown)="onRowKey($event, row, i)"
               [attr.aria-label]="row.name + ' — ' + (st ? label(st) : t('attendance.sheet.unmarked'))">
@@ -113,10 +114,12 @@
                   @if (row.guest) {
                     @let hint = guestHints().get(row.studentId);
                     @if (hint) {
-                      <!-- added on this sheet: the guest check's warnings -->
-                      <span class="tag info guest-warn" [tuiHint]="hint" [attr.aria-label]="t('attendance.sheet.guest') + ': ' + hint"
-                            [attr.data-testid]="TID.attendance.guestTag(row.studentId)">
-                        <tui-icon icon="@font.swap_horiz" />{{ t('attendance.sheet.guest') }}<tui-icon icon="@tui.triangle-alert" class="warn-ico" />
+                      <!-- added on this sheet: the guest check's warnings, in a tooltip that opens on hover, keyboard focus or tap -->
+                      <span class="tag info" [attr.data-testid]="TID.attendance.guestTag(row.studentId)">
+                        <tui-icon icon="@font.swap_horiz" />{{ t('attendance.sheet.guest') }}
+                        <tui-icon icon="@tui.triangle-alert" class="warn-ico" [tuiTooltip]="hint" role="button"
+                                  [attr.aria-label]="t('attendance.guest.warningsLabel') + ': ' + hint"
+                                  [attr.data-testid]="TID.attendance.guestWarnings(row.studentId)" />
                       </span>
                     } @else {
                       <span class="tag info" [attr.data-testid]="TID.attendance.guestTag(row.studentId)"><tui-icon icon="@font.swap_horiz" />{{ t('attendance.sheet.guest') }}</span>
@@ -138,7 +141,7 @@
             <div class="seg" role="radiogroup" [attr.aria-label]="row.name">
               @for (option of statuses; track option; let k = $index) {
                 <button type="button" role="radio" [class]="'opt ' + option" [class.on]="st === option" [attr.aria-checked]="st === option"
-                        [disabled]="!canMark()" tabindex="-1" (click)="setStatus(row, option, $event)"
+                        [disabled]="!canMark() || !!rej" tabindex="-1" (click)="setStatus(row, option, $event)"
                         [attr.data-testid]="TID.attendance.mark(row.studentId, option)">
                   <tui-icon [icon]="'@font.' + statusIcon[option]" class="opt-ico" />
                   <span class="opt-label">{{ label(option) }}</span>
@@ -146,6 +149,19 @@
                 </button>
               }
             </div>
+            <!-- the server did not save this row's mark (SaveAttendanceResponse.rejected): say why, offer the fix -->
+            @if (rej) {
+              <p class="rejected" role="status" [attr.data-testid]="TID.attendance.rejected(row.studentId)">
+                <tui-icon icon="@tui.circle-alert" />
+                <span>{{ rejectedReason(rej) }}</span>
+                @if (rej === 'guest_unconfirmed' && canMark()) {
+                  <button tuiButton type="button" size="xs" appearance="secondary" iconStart="@tui.user-plus" (click)="fixRejected(row)"
+                          [disabled]="guestBusy()" [attr.data-testid]="TID.attendance.rejectedFix(row.studentId)">
+                    {{ t('attendance.sheet.rejectedFix') }}
+                  </button>
+                }
+              </p>
+            }
             <!-- no WhatsApp link: say why, exactly like /reminders -->
             @if (wa && !wa.link) {
               <p class="wa-blocked" [attr.data-testid]="TID.attendance.whatsappBlocked(row.studentId)">

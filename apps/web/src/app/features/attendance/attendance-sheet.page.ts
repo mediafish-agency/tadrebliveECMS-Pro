@@ -1,10 +1,12 @@
+import { DOCUMENT } from '@angular/common';
 import {
-  ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, viewChild,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal,
+  viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { TuiButton, TuiHint, TuiIcon, TuiLoader } from '@taiga-ui/core';
-import { TuiSkeleton } from '@taiga-ui/kit';
+import { TuiSkeleton, TuiTooltip } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import {
   ATTENDANCE_STATUS, REMINDER_MESSAGE_MAX, TID, type AttendanceSheetRow, type AttendanceStatus, type GuestCheckResponse,
@@ -22,13 +24,15 @@ import { sheetReminderItems, type ReminderItem } from '../reminders/reminders.mo
 import { AttendanceApi } from './attendance-api';
 import { apiErrorCode, httpStatus } from './attendance-sheet.state';
 import { AttendanceSheetStore, STATUS_ORDER } from './attendance-sheet.store';
-import { openGuestDialog } from './guest.dialog';
+import { openGuestDialog, type GuestDialogData } from './guest.dialog';
 
 const STATUS_KEY_CODES: Record<string, AttendanceStatus> = {
   Digit1: 'present', Numpad1: 'present', Digit2: 'late', Numpad2: 'late',
   Digit3: 'excused', Numpad3: 'excused', Digit4: 'absent', Numpad4: 'absent',
 };
 const STATUS_ICON: Record<AttendanceStatus, string> = { present: 'check_circle', late: 'schedule', excused: 'assignment_late', absent: 'cancel' };
+/** keystrokes closer than this are a scanner, not a person (see captureScan) */
+const SCAN_KEY_GAP_MS = 60;
 
 interface ScanFeedback { kind: 'ok' | 'warn' | 'bad'; text: string }
 
@@ -41,7 +45,7 @@ interface ScanFeedback { kind: 'ok' | 'warn' | 'bad'; text: string }
 @Component({
   selector: 'ecms-attendance-sheet',
   imports: [
-    RouterLink, TuiButton, TuiHint, TuiIcon, TuiLoader, TuiSkeleton, TranslocoDirective, EmptyState, ...I18N_PIPES,
+    RouterLink, TuiButton, TuiHint, TuiIcon, TuiLoader, TuiSkeleton, TuiTooltip, TranslocoDirective, EmptyState, ...I18N_PIPES,
   ],
   providers: [provideTranslocoScope('attendance', 'reminders'), AttendanceSheetStore],
   templateUrl: './attendance-sheet.page.html',
@@ -62,6 +66,8 @@ export class AttendanceSheetPage {
   private dialogs = inject(EcmsDialogs);
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
   private injector = inject(Injector);
+  private destroyRef = inject(DestroyRef);
+  private destroyed = false;
   protected readonly TID = TID;
   protected readonly statuses = STATUS_ORDER;
   protected readonly statusIcon = STATUS_ICON;
@@ -86,6 +92,11 @@ export class AttendanceSheetPage {
   private feedbackTimer: ReturnType<typeof setTimeout> | null = null;
   /** a guest check or the guest dialog is open: one at a time */
   readonly guestBusy = signal(false);
+  /** codes scanned while a guest check / dialog was busy: handled one by one once it is done */
+  private readonly pendingScans: string[] = [];
+  /** keystrokes of a scan typed while the guest dialog holds the focus (captureScan) */
+  private keyBuffer = '';
+  private lastKeyAt = 0;
   /** the guest tag tooltip of each guest added on this sheet: its warnings */
   readonly guestHints = computed(() => {
     const out = new Map<number, string>();
@@ -107,6 +118,19 @@ export class AttendanceSheetPage {
     effect(() => {
       if (this.store.sheet()) queueMicrotask(() => this.focusScan());
     });
+    const doc = inject(DOCUMENT);
+    const capture = (e: KeyboardEvent) => this.captureScan(e);
+    doc.addEventListener('keydown', capture, true);
+    this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
+      this.pendingScans.length = 0;
+      doc.removeEventListener('keydown', capture, true);
+    });
+  }
+
+  /** why the server did not save a row's mark (shown on the row) */
+  protected rejectedReason(code: string): string {
+    return this.i18n.t(`attendance.sheet.rejectedReason.${code}`);
   }
 
   /** «أحمد محمد» → «أم» (avatar initials) */
@@ -123,41 +147,50 @@ export class AttendanceSheetPage {
   protected onScan(input: HTMLInputElement) {
     const code = input.value;
     input.value = '';
-    if (!code.trim()) return;
+    this.handleScan(code);
+  }
+
+  /** One scanned / typed code: mark it, or (not on the sheet) run the guest check — after the one in progress, if any. */
+  private handleScan(raw: string) {
+    const code = raw.trim();
+    if (!code || this.destroyed) return;
     if (!this.mayMark()) return this.say('bad', this.i18n.t('attendance.sheet.noPerm'));
     if (this.store.locked()) return this.say('bad', this.i18n.t('attendance.sheet.cancelled'));
     const r = this.store.scan(code);
-    if (!r) return this.scanGuest(code.trim());
-    const params = { name: r.row.name, status: this.label(r.status) };
-    if (r.repeated) this.say('warn', this.i18n.t('attendance.sheet.scanRepeated', params));
-    else this.say(r.status === 'late' ? 'warn' : 'ok', this.i18n.t('attendance.sheet.scanOk', params));
-    this.highlight(r.row.studentId);
+    if (r) {
+      const params = { name: r.row.name, status: this.label(r.status) };
+      if (r.repeated) this.say('warn', this.i18n.t('attendance.sheet.scanRepeated', params));
+      else this.say(r.status === 'late' ? 'warn' : 'ok', this.i18n.t('attendance.sheet.scanOk', params));
+      this.highlight(r.row.studentId);
+      return;
+    }
+    if (this.guestBusy()) {
+      this.pendingScans.push(code);
+      return this.say('warn', this.i18n.t('attendance.guest.queued', { code }));
+    }
+    this.runGuestCheck({ code }, code);
   }
 
-  /** A code that is not on the sheet: maybe another group's student → guest check → confirmation dialog. */
-  private scanGuest(code: string) {
+  /** Not on the sheet (or rejected by the server): guest check → member: mark; otherwise the confirmation dialog. */
+  private runGuestCheck(q: { code: string } | { studentId: number }, code: string) {
     const sessionId = this.store.sessionId();
     if (!sessionId) return;
-    if (this.guestBusy()) return this.say('warn', this.i18n.t('attendance.guest.busy'));
     this.guestBusy.set(true);
-    this.api.guestCheck(sessionId, { code }).subscribe({
+    this.api.guestCheck(sessionId, q).subscribe({
       next: async (check) => {
         try {
           if (this.store.sessionId() !== sessionId) return;
           if (check.memberState === 'member') return this.applyGuest(check);
-          const confirmed = await openGuestDialog(this.dialogs, this.i18n.t('attendance.guest.title'), {
-            sessionId, check, onSheet: this.onSheet(),
-          });
+          const confirmed = await this.openGuest({ sessionId, check, onSheet: this.onSheet() });
           if (confirmed && this.store.sessionId() === sessionId) this.applyGuest(confirmed);
         } finally {
-          this.guestBusy.set(false);
-          this.focusScan();
+          this.guestDone();
         }
       },
       error: (e) => {
-        this.guestBusy.set(false);
         const unknown = (httpStatus(e) === 404 && apiErrorCode(e) === 'student_not_found') || httpStatus(e) === 422;
         this.say('bad', unknown ? this.i18n.t('attendance.sheet.scanNotFound', { code }) : this.toast.message(e));
+        this.guestDone();
       },
     });
   }
@@ -168,12 +201,64 @@ export class AttendanceSheetPage {
     if (!sessionId || !this.canMark() || this.guestBusy()) return;
     this.guestBusy.set(true);
     try {
-      const confirmed = await openGuestDialog(this.dialogs, this.i18n.t('attendance.guest.title'), { sessionId, onSheet: this.onSheet() });
+      const confirmed = await this.openGuest({ sessionId, onSheet: this.onSheet() });
       if (confirmed && this.store.sessionId() === sessionId) this.applyGuest(confirmed);
     } finally {
-      this.guestBusy.set(false);
-      this.focusScan();
+      this.guestDone();
     }
+  }
+
+  /** A row the server did not save as guest_unconfirmed (e.g. withdrawn meanwhile): check it again, confirm it as a guest. */
+  protected fixRejected(row: AttendanceSheetRow) {
+    if (!this.canMark() || this.guestBusy()) return;
+    this.runGuestCheck({ studentId: row.studentId }, row.code);
+  }
+
+  private openGuest(data: GuestDialogData): Promise<GuestCheckResponse | null> {
+    // closed with the page (navigation, logout): its result would land on a sheet that is gone
+    return openGuestDialog(this.dialogs, this.i18n.t('attendance.guest.title'), data, this.destroyRef);
+  }
+
+  /** The guest check / dialog is over: back to the scanner, then the next code scanned meanwhile. */
+  private guestDone() {
+    this.guestBusy.set(false);
+    this.keyBuffer = '';
+    if (this.destroyed) return;
+    this.focusScan();
+    const next = this.pendingScans.shift();
+    if (next) this.handleScan(next);
+  }
+
+  /**
+   * The guest dialog traps the focus, so a scanner's keystrokes (fast, ending with Enter) would land in it — and its
+   * Enter would press the focused button. While a guest check or dialog is open, outside text fields (the dialog's
+   * student picker types normally), keystrokes coming faster than SCAN_KEY_GAP_MS apart are collected instead and the
+   * code is handled like a scan: marked right away, or queued when it needs a guest check too. A person pressing Enter
+   * or Space on a button is not affected (Enter after a pause, or with nothing collected, goes through).
+   */
+  private captureScan(e: KeyboardEvent) {
+    if (!this.guestBusy() || e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target as HTMLElement | null;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    const now = performance.now();
+    const fast = now - this.lastKeyAt <= SCAN_KEY_GAP_MS;
+    if (e.key === 'Enter') {
+      const code = fast ? this.keyBuffer : '';
+      this.keyBuffer = '';
+      if (!code) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.handleScan(code);
+      return;
+    }
+    if (e.key.length !== 1 || (e.key === ' ' && !(fast && this.keyBuffer))) {
+      this.keyBuffer = '';
+      return;
+    }
+    this.keyBuffer = fast ? this.keyBuffer + e.key : e.key;
+    this.lastKeyAt = now;
+    e.preventDefault();
+    e.stopPropagation();
   }
 
   /** A checked student joins the sheet (a guest, or a member the loaded sheet did not list) and is checked in like a scan. */
@@ -194,8 +279,10 @@ export class AttendanceSheetPage {
     this.highlight(r.row.studentId);
   }
 
+  /** students the picker offers as already on the sheet (a rejected row can be picked again) */
   private onSheet(): ReadonlySet<number> {
-    return new Set(this.store.rows().map((r) => r.studentId));
+    const rejected = this.store.rejected();
+    return new Set(this.store.rows().map((r) => r.studentId).filter((id) => !rejected.has(id)));
   }
 
   protected setStatus(row: AttendanceSheetRow, status: AttendanceStatus, e?: MouseEvent) {

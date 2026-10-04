@@ -107,9 +107,14 @@ h1 { margin: 0; }
   tui-icon { font-size: 14px; }
   &.due { background: var(--ecms-signal-soft); color: var(--ecms-signal-ink); }
   &.info { background: var(--ecms-info-bg); color: var(--ecms-info); }
-  // a guest added on this sheet: its warnings in a tooltip
-  &.guest-warn { cursor: help; }
-  .warn-ico { color: var(--ecms-warn); margin-inline-start: 2px; }
+  // a guest added on this sheet: its warnings in a tooltip (focusable icon)
+  .warn-ico { color: var(--ecms-warn); margin-inline-start: 2px; border: 0; font-size: 14px; }
+}
+/* a mark the server did not save */
+.rejected {
+  flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--ecms-space-2); margin: 0;
+  color: var(--ecms-bad); font-size: 12px; font-weight: 500;
+  tui-icon { font-size: 16px; }
 }
 .wa { flex: none; color: var(--ecms-ok) !important; }
 /* a saved absence that cannot be messaged (no mobile / text over the limit): the /reminders blocked hint */

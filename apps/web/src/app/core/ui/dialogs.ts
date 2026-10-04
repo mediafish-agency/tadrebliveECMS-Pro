@@ -1,4 +1,5 @@
-import { Injectable, Injector, inject, signal, type Type, type WritableSignal } from '@angular/core';
+import { Injectable, Injector, inject, signal, type DestroyRef, type Type, type WritableSignal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TuiDialogService, type TuiDialogContext } from '@taiga-ui/core';
 import { PolymorpheusComponent, injectContext } from '@taiga-ui/polymorpheus';
 import { defer, firstValueFrom, of } from 'rxjs';
@@ -16,6 +17,8 @@ export interface DialogOpenOptions<D> {
   closable?: boolean;
   /** injector for component-scoped providers (default: the caller's root injector) */
   injector?: Injector;
+  /** close the dialog (resolving null) when this is destroyed — e.g. the page that opened it */
+  destroyRef?: DestroyRef;
 }
 
 /** Extra context field: while true, Esc / overlay / × do not close the dialog (see `dialogContext().busy`). */
@@ -39,17 +42,16 @@ export class EcmsDialogs {
     const busy = signal(false);
     // Evaluated on every Esc / overlay click / × click: a dialog with a request in flight stays open.
     const unlessBusy = defer(() => of(!busy()));
-    return firstValueFrom(
-      this.tui.open<R>(content, {
-        data: opts.data as never,
-        label: opts.label ?? '',
-        size: size as never,
-        dismissible: opts.dismissible === false ? false : unlessBusy,
-        closable: opts.closable === false ? false : unlessBusy,
-        ecmsBusy: busy,
-      } as never),
-      { defaultValue: null },
-    );
+    const dialog$ = this.tui.open<R>(content, {
+      data: opts.data as never,
+      label: opts.label ?? '',
+      size: size as never,
+      dismissible: opts.dismissible === false ? false : unlessBusy,
+      closable: opts.closable === false ? false : unlessBusy,
+      ecmsBusy: busy,
+    } as never);
+    // unsubscribing closes a Taiga dialog
+    return firstValueFrom(opts.destroyRef ? dialog$.pipe(takeUntilDestroyed(opts.destroyRef)) : dialog$, { defaultValue: null });
   }
 }
 
