@@ -21,7 +21,7 @@ import { FormStore } from './form-store';
       transition: background var(--ecms-dur) var(--ecms-ease), color var(--ecms-dur) var(--ecms-ease);
     }
     button:hover:not(:disabled):not(.on) { background: var(--ecms-surface-3); color: var(--ecms-text); }
-    button:focus-visible { outline: 2px solid var(--ecms-ink); outline-offset: 1px; }
+    button:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: 1px; }
     button.on { background: var(--ecms-ink); color: var(--ecms-on-ink); font-weight: 600; box-shadow: var(--ecms-elevation-1); }
     button.on::before { content: ''; inline-size: 6px; block-size: 6px; border-radius: 50%; background: currentColor; }
     button:disabled { cursor: default; }

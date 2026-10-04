@@ -88,7 +88,7 @@
   padding: var(--ecms-space-2) var(--ecms-space-3); border: 0; border-radius: var(--ecms-radius-m); border-start-start-radius: 4px;
   background: var(--ecms-surface-2); color: var(--ecms-text-2); font: inherit; font-size: 13px; line-height: 1.6; text-align: start; cursor: pointer;
   &:hover { color: var(--ecms-text); }
-  &:focus-visible { outline: 2px solid var(--ecms-ink); outline-offset: 1px; }
+  &:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: 1px; }
 }
 .msg-ico { flex: none; font-size: 16px; margin-block-start: 3px; color: var(--ecms-text-3); }
 .msg-text {

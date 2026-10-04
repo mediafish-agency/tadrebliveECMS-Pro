@@ -25,9 +25,9 @@
   padding-inline: 14px;
   border-radius: var(--tui-radius-m);
   background: var(--ecms-surface);
-  box-shadow: inset 0 0 0 1px var(--ecms-border);
+  box-shadow: inset 0 0 0 1px var(--tui-border-normal);
   cursor: pointer;
-  &:hover { box-shadow: inset 0 0 0 1px var(--ecms-border-strong); }
+  &:hover { box-shadow: inset 0 0 0 1px var(--tui-border-hover); }
 }
 .toggle-label { color: var(--ecms-text); }
 

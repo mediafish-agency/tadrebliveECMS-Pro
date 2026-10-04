@@ -11,7 +11,7 @@
       @case ('basic') {
         @for (section of basicSections(); track $index) {
           <fieldset class="section">
-            @if (section.label) { <legend class="signal-underline">{{ section.label | l }}</legend> }
+            @if (section.label) { <legend>{{ section.label | l }}</legend> }
             <div class="grid">
               @for (f of section.fields; track f) { <ecms-field [name]="f" /> }
             </div>

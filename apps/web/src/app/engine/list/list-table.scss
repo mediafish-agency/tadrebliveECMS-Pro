@@ -13,12 +13,12 @@ thead th {
   position: sticky;
   inset-block-start: 0;
   z-index: 2;
-  block-size: 44px;
+  block-size: 42px;
   padding-block: 0;
   padding-inline: 14px;
   text-align: start;
   white-space: nowrap;
-  font-weight: 500;
+  font: var(--ecms-font-label);
   color: var(--ecms-text-2);
   // opaque: rows scroll under the sticky header
   background-color: var(--ecms-surface);
@@ -40,11 +40,11 @@ thead th {
   color: inherit;
   cursor: pointer;
   &:hover { color: var(--ecms-text); }
-  &:focus-visible { color: var(--ecms-text); outline: 2px solid var(--ecms-ink); outline-offset: 4px; border-radius: 4px; }
+  &:focus-visible { color: var(--ecms-text); outline: 2px solid var(--ecms-focus); outline-offset: 4px; border-radius: var(--ecms-radius-xs); }
 }
 th.end .sort { flex-direction: row-reverse; }
 .arrow {
-  font-size: 16px;
+  font-size: 14px;
   color: var(--ecms-text);
   &.hidden { visibility: hidden; }
 }

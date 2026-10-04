@@ -23,7 +23,7 @@ type GroupTab = 'students' | 'sessions';
       <div class="sections">
         @for (section of sections(); track $index) {
           <fieldset class="section">
-            @if (section.label) { <legend class="signal-underline">{{ section.label | l }}</legend> }
+            @if (section.label) { <legend>{{ section.label | l }}</legend> }
             <div class="grid">
               @for (f of section.fields; track f) {
                 @if (f === SCHEDULE) {
@@ -64,7 +64,7 @@ type GroupTab = 'students' | 'sessions';
     :host { display: block; }
     .sections { display: flex; flex-direction: column; gap: var(--ecms-space-4); padding-block: var(--ecms-space-2); }
     .section { border: 0; margin: 0; padding: 0; min-inline-size: 0;
-      legend { padding: 0 0 6px; margin-block-end: var(--ecms-space-3); font: var(--tui-typography-ui-m); font-weight: 600; color: var(--ecms-text); } }
+      legend { padding: 0; margin-block-end: var(--ecms-space-3); font: var(--ecms-font-subheading); color: var(--ecms-text); } }
     .section + .section { border-block-start: 1px solid var(--ecms-border); padding-block-start: var(--ecms-space-4); }
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ecms-space-1) var(--ecms-space-4); }
     .wide { grid-column: 1 / -1; }

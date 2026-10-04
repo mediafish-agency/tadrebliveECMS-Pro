@@ -23,15 +23,16 @@
   min-block-size: 44px;
   padding-inline: 12px 4px;
   background: var(--ecms-surface);
-  border: 1px solid var(--ecms-border);
+  // the same edge and focus as a Taiga textfield (the control border, not the card ring)
+  border: 1px solid var(--tui-border-normal);
   border-radius: var(--ecms-radius-m);
-  box-shadow: var(--ecms-elevation-1);
   transition: border-color var(--ecms-dur) var(--ecms-ease), box-shadow var(--ecms-dur) var(--ecms-ease);
-  &:hover { border-color: var(--ecms-border-strong); }
+  &:hover { border-color: var(--tui-border-hover); }
   &:focus-within, &.open { border-color: var(--tui-border-focus); box-shadow: 0 0 0 1px var(--tui-border-focus); }
 }
 .bar { flex: 1; min-inline-size: 0; }
-.divider { flex: none; inline-size: 1px; block-size: 24px; background: var(--ecms-border); }
+// margin 0: the global .divider (styles/_layout.scss) adds 24px above and below, which made the field 74px tall
+.divider { flex: none; inline-size: 1px; block-size: 24px; margin: 0; background: var(--tui-border-normal); }
 .toggle { position: relative; flex: none; }
 .dot {
   position: absolute;

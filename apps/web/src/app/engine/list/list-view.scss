@@ -20,23 +20,26 @@
   .bar { position: absolute; inset: 0; inline-size: 100%; block-size: 2px; color: var(--ecms-ink); }
 }
 
+// raised card (16px, elevation ring) around the table / the empty state
 .scroller {
   overflow: auto;
   max-block-size: calc(100dvh - var(--ecms-list-offset));
   background: var(--ecms-surface);
-  border: 1px solid var(--ecms-border);
   border-radius: var(--ecms-radius-l);
+  box-shadow: var(--ecms-elevation-1);
   &:focus { outline: none; }
 }
 
 .panel {
   background: var(--ecms-surface);
-  border: 1px solid var(--ecms-border);
   border-radius: var(--ecms-radius-l);
+  box-shadow: var(--ecms-elevation-1);
 }
 
 :host(.embedded) {
-  .scroller { max-block-size: none; overflow-y: visible; overflow-x: auto; }
+  // inside a form card: a hairline frame, not a second raised card
+  .scroller { max-block-size: none; overflow-y: visible; overflow-x: auto; box-shadow: none; border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m); }
+  .panel { box-shadow: none; border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m); }
 }
 
 @media (max-width: 599.98px) {

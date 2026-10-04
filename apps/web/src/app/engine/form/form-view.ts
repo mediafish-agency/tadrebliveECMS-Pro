@@ -21,9 +21,9 @@ interface SectionView {
     :host { display: block; }
     .section {
       padding-block: var(--ecms-space-5); padding-inline: var(--ecms-space-5);
-      background: var(--ecms-surface); border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-l);
+      background: var(--ecms-surface); border-radius: var(--ecms-radius-l); box-shadow: var(--ecms-elevation-1);
     }
-    .section-title { margin: 0 0 var(--ecms-space-4); font: var(--tui-typography-heading-h6); font-weight: 600; color: var(--ecms-text); }
+    .section-title { margin: 0 0 var(--ecms-space-4); font: var(--ecms-font-heading); color: var(--ecms-text); }
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ecms-space-4) var(--ecms-space-5); align-items: start; }
     .grid ecms-field.wide { grid-column: 1 / -1; }
     @media (max-width: 719.98px) { .grid { grid-template-columns: minmax(0, 1fr); } }
@@ -33,7 +33,7 @@ interface SectionView {
     <ecms-form-shell class="sectioned" [model]="model()" [recordId]="recordId()" [defaults]="defaults()">
       @for (s of sections(); track $index) {
         <section class="section" [attr.aria-label]="s.label ? (s.label | l) : null">
-          @if (s.label) { <h2 class="section-title signal-underline">{{ s.label | l }}</h2> }
+          @if (s.label) { <h2 class="section-title">{{ s.label | l }}</h2> }
           <div class="grid">
             @for (f of s.fields; track f) { <ecms-field [name]="f" /> }
           </div>
