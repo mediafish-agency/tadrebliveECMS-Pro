@@ -1,4 +1,4 @@
-# ECMS Pro design system: "Signal" (tadreb.live identity, Taiga UI 5, Rubik)
+# ECMS Pro design system: "Signal" (tadreb.live identity, Taiga UI 5, Rubik, Lucide)
 
 This file is binding for every UI change. The live reference is the dev-only route **`/design`** (`features/design/design-showcase.page.*`). Every recipe below is rendered there in AR/EN and light/dark. When in doubt, copy from the showcase.
 Background on the Taiga API: `docs/design/taiga-migration.md`.
@@ -8,21 +8,24 @@ Background on the Taiga API: `docs/design/taiga-migration.md`.
   - **Charcoal** `#444444` (ink `#2B2B2B`).
   - **Signal red** `#DC0022` (hover `#C4001F`, pressed `#A3001A`).
 - **Font:** **Rubik Variable** (`@fontsource-variable/rubik`) for everything, Arabic and Latin, UI and print.
-  - Headings: weight 600, tracking −0.01em.
-  - Body: 14px, line-height 1.6.
+  - Headings: weight 600; tracking −0.01em in English only (Arabic is never tracked).
+  - Body: 14px, line-height 1.6 (1.5 in English).
+  - Type scale tokens (use them, not ad-hoc sizes): `--ecms-font-display` 28 · `-title` 22 (page h1) · `-heading` 16 (card/section h2) · `-subheading` 14 · `-body` 14 · `-label` 13/500 (field labels, table headers, KPI labels) · `-caption` 12 · `-overline` 12/500 (sidebar sections) · `-kpi` 28/600. Taiga's `--tui-typography-heading-h1…h6` are re-declared at 600 with ~1.3 lines so Arabic marks never touch.
   - Numbers: `font-variant-numeric: tabular-nums`.
-- **Red is a signal, never wallpaper.** It is allowed only on:
+- **Red is a signal, never wallpaper.** Charcoal and neutrals carry the UI; red marks only an **active state**, the **primary CTA** or an **alert**:
   - the **one** primary CTA per screen (`appearance="accent"`): جديد, حفظ, تحصيل, دخول, استيراد
   - links
-  - the active nav item notch, the active row bar, and page-title chevrons (`.signal-title`)
-  - KPI accents on money-due or overdue values
+  - the active nav item notch, the active / hovered row bar, and page-title chevrons (`.signal-title`)
+  - money-due or overdue values (KPI `tone="bad"`: red value + red icon tile)
   - the stepper's current step
+  - **Not** decoration: the red section underline (`.signal-underline`) is retired (kept as a no-bar class for old markup).
 - **Neutral by default.** `appearance="secondary"` and `"flat"` render in charcoal (overridden in `styles/_taiga.scss`).
 - **Destructive actions:**
   - Inline delete or archive: `appearance="secondary-destructive"`.
   - The final confirm inside a confirm dialog: `primary-destructive`, which `ConfirmService` handles for you.
-- **Canvas:** warm paper `--ecms-canvas` with a faint dot-grid. Add the `.ecms-canvas` class on page roots or the shell main area.
-- **Cards:** `--ecms-surface`, 1px `--ecms-border`, radius `--ecms-radius-l` (14px), soft shadow on hover only (`--ecms-elevation-2`).
+- **Layered surfaces:** **base** = warm paper `--ecms-canvas` (calm, no texture; `.ecms-canvas` on page roots / the shell main area) → **raised** = `--ecms-surface` cards → **overlay** = `--ecms-overlay` menus, dialogs, sheets. In dark mode the layers get lighter as they rise (#171717 → #1f1f1f → #2a2a2a).
+- **Cards:** `--ecms-surface`, radius `--ecms-radius-l` (**16px**), `box-shadow: var(--ecms-elevation-1)`: the elevation token carries a hairline ring, so a raised card has **no border**. Interactive cards (links) lift to `--ecms-elevation-2` on hover. Boxes *inside* a card keep a 1px `--ecms-border` hairline and `--ecms-radius-m`. Prefer Taiga's `tuiCardLarge="compact" appearance="floating"` with a `tuiHeader` for new cards (the dashboard panels and `/design` do).
+- **Dialogs:** 20px sheet (`--ecms-radius-xl`), 24px padding, `--ecms-elevation-3` (global in `styles/_taiga.scss`).
 - **"Powered by tadreb.live"** appears in the sidebar footer, login footer, receipt footer and desktop picker.
   - On light surfaces use `brand/tadreb-live.png`; on dark surfaces use `brand/tadreb-live-light.png`.
   - Show it at 16–20px height, with "Powered by" in `--ecms-text-3` at 12px.
@@ -34,18 +37,22 @@ Background on the Taiga API: `docs/design/taiga-migration.md`.
 
 | Purpose | Token |
 |---|---|
-| page background | `--ecms-canvas` |
-| card / sheet | `--ecms-surface` |
+| page background (base) | `--ecms-canvas` |
+| card / sheet (raised) | `--ecms-surface` |
+| menus, dialogs (overlay) | `--ecms-overlay` |
 | subtle fill (table header, hover) | `--ecms-surface-2`, `--ecms-surface-3` |
 | text | `--ecms-text`, `--ecms-text-2` (secondary), `--ecms-text-3` (hints; 66% ink in light = 4.5:1, AA for 11–12px) |
-| borders | `--ecms-border`, `--ecms-border-strong` |
+| borders | `--ecms-border` (hairline inside cards), `--ecms-border-strong`; controls use Taiga's `--tui-border-normal` |
+| elevation | `--ecms-elevation-1` (resting card) · `-2` (hover) · `-3` (overlay), each = `--ecms-ring` + soft shadow; Taiga's `--tui-shadow-*` map onto them |
+| focus | `--ecms-focus` (2px ring, 2px offset; charcoal, white-ish in dark — never red) |
 | charcoal emphasis | `--ecms-ink`, `--ecms-on-ink`, `--ecms-ink-soft` |
 | red signal | `--ecms-signal`, `--ecms-on-signal`, `--ecms-signal-soft`, `--ecms-signal-ink` |
 | links | `--ecms-link` |
 | status (always pair with an icon) | `--ecms-{ok,warn,bad,info,muted}` + `-bg` |
-| spacing / radius | `--ecms-space-1..7` (4,8,12,16,24,32,48), `--ecms-radius-{s,m,l,pill}` |
-| motion | `--ecms-ease`, `--ecms-dur` |
-| type | `font: var(--tui-typography-heading-h4…h6 \| body-l/m/s \| ui-m/s)` |
+| spacing (4/8 rhythm) | `--ecms-space-1..7` (4, 8, 12, 16, 24, 32, 48) |
+| radius | `--ecms-radius-xs` 6 · `-s` 8 · `-m` 10 (inputs, buttons, tiles) · `-l` 16 (cards) · `-xl` 20 (dialogs, hero sheets) · `-pill` |
+| motion | `--ecms-ease`, `--ecms-dur` (200ms) |
+| type | `font: var(--ecms-font-display \| title \| heading \| subheading \| body \| label \| caption \| overline \| kpi)`; Taiga's `--tui-typography-*` inside Taiga components |
 
 All of these follow dark mode automatically, because they re-resolve on `[tuiTheme]`.
 
@@ -69,8 +76,8 @@ All of these follow dark mode automatically, because they re-resolve on `[tuiThe
 - `--mat-sys-title-*` / `headline-*` / `label-*` → `--tui-typography-heading-h6` / `h5` / `ui-s`
 
 ## 3. Layout and motifs (global classes in `styles/_signal.scss`, `_layout.scss`, `_motion.scss`)
-- **Page title:** `<h1 class="signal-title">الطلاب</h1>`. It shows a red chevron that mirrors in RTL.
-- **Section header underline:** `.signal-underline`.
+- **Page title:** `<ecms-page-header [title] [subtitle]>actions</ecms-page-header>` (a `tuiHeader` with a `tuiTitle` group and `tuiAccessories`), or `<h1 class="signal-title">الطلاب</h1>` inside custom bars. The red chevron is the app mark's own polygon and mirrors in RTL.
+- **Section headers:** `.section-header` (`h2` = `--ecms-font-heading`, optional `.section-icon` tile). No red underline.
 - **Active nav item:** `.signal-notch`. **Active or hovered table row:** red bar on the inline-start edge (see `.ecms-table` in the showcase).
 - **Decorative chevron:** `<span class="chevron" aria-hidden="true"></span>`. Add `.nudge-chevron` to the parent for the hover nudge.
 - **Motion:**
@@ -98,7 +105,7 @@ All of these follow dark mode automatically, because they re-resolve on `[tuiThe
   - **Not a time:** the text stays exactly as typed, the field shows «الوقت مش مظبوط» (the `time` validator: the form value is that text, never a guessed time, so the form cannot be saved until it is fixed). **Empty → null.**
   - **Keys:** ↑/↓ step a valid time by `[step]` minutes (5), across noon and midnight (11:55 ص ↑ → 12:00 م; 11:55 م ↑ → 12:00 ص); on text that is not a time they do nothing. a/p and ص/م (typed or from a phone keyboard) press the toggle — other letters are not typed; the «m» of «pm» is dropped. Pressing the toggle commits the text in the pressed period (a 24-hour hour keeps its own).
 - **Logins:** `{{ user.login | login }}` inside `<bdi dir="ltr">` (a mobile number shows as «010 0000 0009», an email as typed).
-- **Language switch:** «English» / «العربية» with `@font.translate` everywhere (top bar icon-only on phones).
+- **Language switch:** «English» / «العربية» with `@tui.languages` everywhere (top bar icon-only on phones).
 - **Touch targets (≤ 599px):** at least 44px. Compact icon buttons (`size="xs|s"`) get an invisible hitbox globally; compact text buttons grow to 40px; clustered controls (top bar, pager, filter toggle) use 40px buttons. Inline text links (breadcrumbs `.crumbs a`, `a.more` «كل الحصص», `a.receipt`, `a.host`, `a.url`, `.link-row a`, `[tuiLink]`) get a centred invisible 44px `::after` hitbox globally (`styles/_base.scss`); add a new text link's class there. Other custom small links need their own `::after` hitbox (see `.wa` in `list-cell.ts`).
 
 ## 4. Component recipes (Taiga UI 5.26)
@@ -106,14 +113,15 @@ All of these follow dark mode automatically, because they re-resolve on `[tuiThe
 - Import standalone pieces individually: `TuiButton`, `TuiTextfield`, `TuiInput`, `TuiLabel` and so on.
 - `@taiga-ui/core` provides: `TuiButton`, `TuiIcon`, `TuiTextfield`, `TuiInput`, `TuiLabel`, `TuiError`, `TuiDataList`, `TuiDropdown`, `TuiHint`, `TuiLoader`, `TuiCheckbox`, `TuiRadio`, `TuiCalendar`, `TuiFilterByInputPipe`.
 - `@taiga-ui/kit` provides: `TuiSelect`, `TuiComboBox`, `TuiChevron`, `TuiDataListWrapper`, `TuiInputDate`, `TuiInputNumber`, `TuiSwitch`, `TuiSegmented`, `TuiTabs`, `TuiStepper`, `TuiPagination`, `TuiBadge`, `TuiStatus`, `TuiChip`, `TuiAvatar`, `TuiSkeleton`, `TuiProgress`, `TuiFiles`, `TuiButtonLoading`, `TuiInputChip`, `TuiTooltip`.
-- `@taiga-ui/layout` provides `TuiNavigation`. `@taiga-ui/addon-table` provides `TuiTable` and `TuiReorder`.
+- `@taiga-ui/layout` provides `TuiHeader`, `TuiCardLarge`, `TuiBlockStatus`, `TuiNavigation`. `@taiga-ui/addon-table` provides `TuiTable` and `TuiReorder`.
+- `@taiga-ui/core` also provides `TuiTitle` and `TuiCell`; `@taiga-ui/kit` also provides `TuiBadgeNotification`.
 
 | Need | Recipe |
 |---|---|
-| Primary CTA | `<button tuiButton appearance="accent" iconStart="@font.add">طالب جديد</button>` |
+| Primary CTA | `<button tuiButton appearance="accent" iconStart="@tui.plus">طالب جديد</button>` |
 | Secondary / cancel | `appearance="secondary"`, `appearance="flat"` (both charcoal) |
 | Delete / archive | `appearance="secondary-destructive"` |
-| Icon button | `<button tuiIconButton appearance="flat" iconStart="@font.edit" tuiHint="تعديل">تعديل</button>`. The text is the a11y label |
+| Icon button | `<button tuiIconButton appearance="flat" iconStart="@tui.pencil" tuiHint="تعديل">تعديل</button>`. The text is the a11y label |
 | Busy button | `[loading]="saving()"` (import `TuiButtonLoading`) |
 | Text field + error | `<tui-textfield><label tuiLabel>الاسم</label><input tuiInput formControlName="nameAr"/></tui-textfield><tui-error formControlName="nameAr"/>` |
 | Select (ids) | `<tui-textfield tuiChevron [stringify]="labelOf"><label tuiLabel>…</label><input tuiSelect formControlName="x"/><tui-data-list *tuiDropdown>@for(o of opts;track o.id){<button tuiOption [value]="o.id">{{o.name}}</button>}</tui-data-list></tui-textfield>` |
@@ -126,10 +134,16 @@ All of these follow dark mode automatically, because they re-resolve on `[tuiThe
 | Segmented | `<tui-segmented size="s"><button type="button">…</button>…</tui-segmented>` (`[(activeItemIndex)]`) |
 | Tabs | `<tui-tabs role="tablist" [(activeItemIndex)]="tab"><button tuiTab type="button" role="tab" [attr.aria-selected]="…" aria-controls="…">…</button></tui-tabs>` + `@switch` inside `role="tabpanel"` (Taiga adds no tab ARIA itself) |
 | Stepper | `<tui-stepper [(activeItemIndex)]="step"><button tuiStep [stepState]="'pass'">…</button></tui-stepper>` |
-| Dropdown menu | `<button tuiButton appearance="secondary" tuiChevron [tuiDropdown]="menu" [(tuiDropdownOpen)]="open">…</button><ng-template #menu><tui-data-list><button tuiOption iconStart="@font.download" (click)="…">…</button></tui-data-list></ng-template>` |
+| Dropdown menu | `<button tuiButton appearance="secondary" tuiChevron [tuiDropdown]="menu" [(tuiDropdownOpen)]="open">…</button><ng-template #menu><tui-data-list><button tuiOption iconStart="@tui.download" (click)="…">…</button></tui-data-list></ng-template>` |
 | Status badge | `<span tuiBadge tuiStatus appearance="positive\|negative\|warning\|info\|neutral">مستمر</span>`. Shared: `<ecms-status-badge [value] [options]>`. Registry option colours are for **states** only; an option without a colour (payment method, plan type, grade stage, session kind, center plan, title, gender) renders as a plain neutral chip without the status dot (`packages/shared/test/registry-colors.spec.ts` keeps colours on `status`/`state`/`payStatus` fields only) |
 | Chip | `<span tuiChip size="s">رياضيات</span>` |
-| Avatar | `<span tuiAvatar size="s">{{ initials }}</span>` |
+| Avatar | `<span tuiAvatar size="s">{{ initials }}</span>` (people: charcoal `--ecms-ink`); icon tile: `<span [tuiAvatar]="'@tui.banknote'" size="s" [round]="false"></span>` |
+| Page / card header | `<header tuiHeader><hgroup tuiTitle><h2>…</h2><p tuiSubtitle>…</p></hgroup><div tuiAccessories>…</div></header>` (`TuiHeader` from layout, `TuiTitle` from core; `tuiSubtitle`/`tuiAccessories` are plain attributes) |
+| Content card | `<section tuiCardLarge="compact" appearance="floating">` + a `tuiHeader` (16px radius, 20px padding; set `font: var(--ecms-font-body)` on it, Taiga's card text is 16px) |
+| KPI tile | `<ecms-kpi-card label value icon tone hint>` (raised card, TuiAvatar icon tile; `tone="bad"` = red value for money due); wrap in a link to make it lift on hover |
+| List-style rows | `<a tuiCell="m"><span [tuiAvatar]="'@tui.id-card'" size="s" [round]="false"></span><span tuiTitle>عنوان<span tuiSubtitle>وصف</span></span></a>` (settings tabs, the user menu card) |
+| Empty / error state | `<ecms-empty-state icon="users" title message>actions</ecms-empty-state>` (Taiga `TuiBlockStatus` with an icon tile in the top slot) |
+| Count badge | `<tui-badge-notification size="s">3</tui-badge-notification>` |
 | Skeleton | `[tuiSkeleton]="loading()"` |
 | Loader | `<tui-loader [loading]="busy()" [overlay]="true">…</tui-loader>` |
 | Progress | `<progress tuiProgressBar max="100" [value]="pct" size="s"></progress>` |
@@ -137,7 +151,7 @@ All of these follow dark mode automatically, because they re-resolve on `[tuiThe
 | File input | `<label tuiInputFiles><input tuiInputFiles accept=".xlsx,.csv" [formControl]="file"/></label>` |
 | Table | Native `<table class="ecms-table">` (sticky header, red start-edge bar on hover/active). Optional `tuiTable` sorting from `@taiga-ui/addon-table` |
 | Multi-select chips | `<ecms-check-chips formControlName="workingDays" [options]="…"/>` (`core/ui/check-chips.ts`, toggle chips bound to a string/number array) |
-| Side navigation | `TuiNavigation` (`header[tuiNavigationHeader]`, `aside[tuiNavigationAside]`, `[tuiAsideItem]`, `main[tuiNavigationMain]`); aside background is `--tui-theme-color` (charcoal) |
+| Side navigation | The app shell (`core/layout/shell.ts` + `sidebar.ts`): a charcoal `tuiTheme="dark"` island with 40px rows (10px radius, red notch + 2px icon stroke on the active row), a 72px icon rail on desktop and an inert-when-closed drawer on phones. It keeps its own markup instead of `TuiNavigation` because of the rail, the drawer focus handling and the e2e test ids; the top bar toggle is `@tui.panel-left-close/open` (mirrored in RTL) on desktop and `@tui.menu` on phones |
 
 ## 5. Dialogs, confirm, notifications (adapters, so never use raw Taiga services in features)
 - **Dialog:** `inject(EcmsDialogs).open<Result, Data>(MyDialog, { data, label: i18n.t('…'), size: 's'|'m'|'l', dismissible })` returns `Promise<Result | null>`.
@@ -166,12 +180,11 @@ All of these follow dark mode automatically, because they re-resolve on `[tuiThe
 - Templates are edited at `/settings/center/whatsapp`; a text equal to the default is stored as `null`.
 
 ## 6. Icons
-- The icon font is a **540 KB static instance** (`styles/fonts/material-symbols-rounded-fill.woff2`, FILL axis kept) generated from `material-symbols`; regenerate with the fonttools command in `styles/_icons.scss` after upgrading the package. **Never** `@use 'material-symbols/rounded'` (it brings back the 5.4 MB variable font that showed ligature words in WebKit).
-- `index.html` preloads the font and keeps icon names transparent until `html.icons-ready`; icon names are hidden from accessible names. `.icon-filled` works on `tui-icon` and `iconStart` hosts.
-- Material Symbols Rounded through Taiga's font-icon mode. Write `icon="@font.<name>"` and `iconStart="@font.<name>"`.
-- Standalone: `<tui-icon icon="@font.school" />` (import `TuiIcon`).
-- Directional icons (`arrow_forward`, `chevron_left` and similar) need `class="rtl-flip"`, or use logical chevrons.
-- Taiga's own internal icons (`@tui.*`) are copied by `scripts/sync-taiga-icons.mjs`, which runs automatically before build and serve.
+- **Lucide line icons**, Taiga's own `@tui.*` set (user decision, round 4). Write `icon="@tui.<name>"` / `iconStart="@tui.<name>"`; standalone `<tui-icon icon="@tui.graduation-cap" />` (import `TuiIcon`). The SVGs are copied from `@taiga-ui/icons` to `/assets/taiga-ui/icons` by `scripts/sync-taiga-icons.mjs` (before every build and serve) and load as same-origin CSS masks (production CSP `img-src 'self'`). No icon font, no loading gate.
+- Registry, menu and icon-map entries store **bare** Lucide names (`icon: 'graduation-cap'`); templates add the prefix (`'@tui.' + item.icon`) or use `symbolIcon(name)` (`shared/ui/icons.ts`).
+- Names are chosen by meaning; the reviewed Material → Lucide map is `scripts/codemod-lucide.map.mjs` (student `graduation-cap`, group `users`, attendance `clipboard-check`, payment `banknote`, installment `receipt-text`, plan `hand-coins`, WhatsApp `message-circle`, scan `scan-line` …). After merging an older branch run `node scripts/codemod-lucide.mjs` (`--check` exits 1 if anything is still Material).
+- Stroke: `--tui-stroke-width` is 1.75px globally (crisp at 16–24px next to Rubik); an active nav icon goes to 2px. Size with `font-size` (16 in chips and badges, 18–20 in rows and tiles, 24 at most).
+- Directional icons (`arrow-left`, `chevron-right`, `log-out`, `send-horizontal`, `panel-left-close` …) mirror in RTL: `class="rtl-flip"` on a `tui-icon` or icon-only button, or `::before { transform: scaleX(var(--tui-inline, 1)) }` for an `iconStart` (`::after` for `iconEnd`). Logos (the app mark) never mirror.
 
 ## 7. Forms and validation
 - Validation messages come from `tuiValidationErrorsProvider`, wired to Transloco: `errors.required`, `email`, `egPhone`, `egNid`, `min`, `max`, `maxlength`, `pattern`.
