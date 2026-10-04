@@ -5,7 +5,9 @@
 import { describe, expect, it } from 'vitest';
 import { latestSchemaVersion } from '../../src/db/migrator.js';
 import type { TenantRecord } from '../../src/db/types.js';
+import type { TenantConn } from '../../src/db/types.js';
 import { MonthlyBillingJob, billCenters, monthlyBillingJobEnabled, type CenterResult } from '../../src/modules/billing/monthly-billing.job.js';
+import { refreshMonthlyChargesQuietly } from '../../src/modules/billing/plans.js';
 
 const LATEST = latestSchemaVersion('tenant');
 const center = (id: number, schemaVersion = LATEST) => ({ id, slug: `c${id}`, dbName: `ecms_t_c${id}`, status: 'active', schemaVersion }) as TenantRecord;
@@ -42,7 +44,7 @@ describe('billCenters', () => {
       return { billed: 10, cancelled: t.id === 5 ? 1 : 0 };
     }, 2);
     expect(peak).toBe(2);
-    expect(r).toEqual({ billed: 40, cancelled: 1, failed: [{ id: 2, slug: 'c2', error: 'db down' }] });
+    expect(r).toEqual({ billed: 40, cancelled: 1, credited: 0, failed: [{ id: 2, slug: 'c2', error: 'db down' }] });
   });
 
   it('stops taking new centers once stopped (shutdown)', async () => {
@@ -103,5 +105,12 @@ describe('MonthlyBillingJob', () => {
     expect(await down.tick(at('2027-01-02'))).toBeNull();
     up = true;
     expect(await down.tick(at('2027-01-02'))).toMatchObject({ centers: 1 });
+  });
+});
+
+describe('refreshMonthlyChargesQuietly', () => {
+  it('a read screen still loads when billing the month fails (logged; the job bills it later)', async () => {
+    const broken = { execute: () => Promise.reject(new Error('deadlock detected')) } as unknown as TenantConn;
+    expect(await refreshMonthlyChargesQuietly(broken, { asOf: '2026-11-01' })).toBe(0);
   });
 });

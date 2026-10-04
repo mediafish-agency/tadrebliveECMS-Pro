@@ -9,6 +9,7 @@ import { enrollments } from '../../db/tenant.schema.js';
 import { apiError } from '../../core/http/errors.js';
 import type { DiscountType } from '../billing/billing.logic.js';
 import { maxDate } from '../billing/dates.js';
+import { lockStudents } from '../billing/ledger.js';
 import { closeEnrollmentPlans, createStudentPlan, loadTemplate } from '../billing/plans.js';
 import { loadCenter, one, pgArray, rows } from '../billing/sql.js';
 
@@ -125,6 +126,8 @@ export async function enrollStudents(tx: TenantConn, groupId: number, req: Enrol
   if (actives.length) {
     const planId = req.planId ?? g.defaultPlanId;
     const [template, center] = await Promise.all([loadTemplate(tx, planId), loadCenter(tx)]);
+    // all the students first, in id order (like every money movement): no deadlock with a whole-center monthly run
+    await lockStudents(tx, actives.map((e) => e.studentId));
     for (const e of actives) {
       await createStudentPlan(tx, {
         studentId: e.studentId,

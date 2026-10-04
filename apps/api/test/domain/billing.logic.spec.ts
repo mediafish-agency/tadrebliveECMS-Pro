@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  allocate, clampDueDay, discountFor, distributeCredit, generateInstallments, payStatus, prorateFirstMonth, sessionCharge, splitEven,
-  validateManualAllocations, type GenerateOptions, type PlanSnapshot,
+  allocate, clampDueDay, discountFor, distributeCredit, generateInstallments, monthlyRunEnd, payStatus, prorateFirstMonth, sessionCharge,
+  splitEven, validateManualAllocations, type GenerateOptions, type PlanSnapshot,
 } from '../../src/modules/billing/billing.logic.js';
 import { addMonths } from '../../src/modules/billing/dates.js';
 
@@ -122,6 +122,15 @@ describe('generateInstallments — monthly, up to the current month', () => {
     expect(all.filter((i) => i.kind === 'monthly').map((i) => [i.amount, i.discountAmount])).toEqual([
       [167, 16.7], [300, 30], [300, 30], [300, 30], [300, 30],
     ]);
+  });
+  it('monthlyRunEnd: the last day the plan runs, and generation as of a later date stops there', () => {
+    expect(monthlyRunEnd({ startDate: '2026-10-04' })).toBe('2027-07-31'); // 10 months
+    expect(monthlyRunEnd({ startDate: '2026-10-04', groupEndDate: '2027-01-20', academicYearEnd: '2027-06-30' })).toBe('2027-01-20');
+    expect(monthlyRunEnd({ startDate: '2026-10-04', academicYearEnd: '2026-06-30' })).toBe('2027-07-31'); // stale year ignored
+    expect(monthlyRunEnd({ startDate: '2026-10-04', groupEndDate: '2030-01-01' })).toBe('2028-09-30'); // 24 months
+    expect(monthlyRunEnd({ startDate: '2026-10-04', enrollmentEndDate: '2026-12-15' })).toBe('2026-12-15');
+    const o = { startDate: '2026-10-04', groupEndDate: '2027-01-20' };
+    expect(generateInstallments(plan({}), { ...o, endDate: monthlyRunEnd(o), asOf: '2028-01-01' })).toEqual(whole(plan({}), o));
   });
   it('course installments and the full course keep their whole schedule', () => {
     const inst = generateInstallments(plan({ type: 'installments', amount: 2700, installmentsCount: 3 }), { startDate: '2026-10-04', asOf: '2026-10-04' });

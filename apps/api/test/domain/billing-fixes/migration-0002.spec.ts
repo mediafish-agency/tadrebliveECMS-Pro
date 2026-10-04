@@ -3,7 +3,8 @@
  * the previous version billed them up front — are cancelled and what was paid on them goes back to the paying
  * payments as credit: for every payment, amount = its allocations + unallocated before and after. The current and
  * past months, course installments and void payments are not touched, a second run changes nothing, and each
- * cancelled month is billed again (the same row, reopened) when it starts, paid by the credit.
+ * cancelled month is billed again (the same row, reopened) when it starts, paid by the credit. A closed plan's later
+ * months stay, and an active plan without an end gets the end of the run it was billed for.
  * The statement covers the whole database, so it runs in a transaction that is rolled back.
  */
 import { readFileSync } from 'node:fs';
@@ -12,9 +13,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import type { TenantConn } from '../../../src/db/types.js';
 import { collectPayment, voidPayment } from '../../../src/modules/billing/payments.js';
-import { FUTURE_MONTH_NOTE, cancelFutureMonths, ensureMonthlyCharges } from '../../../src/modules/billing/plans.js';
+import { FUTURE_MONTH_NOTE, cancelFutureMonths, ensureMonthlyCharges, spendReleasedCredit } from '../../../src/modules/billing/plans.js';
 import { pgArray, rows } from '../../../src/modules/billing/sql.js';
 import { enrollStudents } from '../../../src/modules/groups/enrollment.js';
+import { addDays } from '@ecms/shared';
 import { M0, actor, billAhead, charges, dbUp, inTx, makeStudent, makeWorld, month, pool, today, type World } from './world.js';
 
 afterAll(() => pool.end());
@@ -62,8 +64,11 @@ const credit = (pays: PaymentRow[], sid: number) => pays.filter((p) => p.student
 describe.skipIf(!dbUp)('tenant migration 0002: monthly charges up to the current month', () => {
   let w: World;
   let inst: World;
-  /** fully prepaid ahead, partly prepaid, manual allocation to future months, course installments, a void payment */
-  let A: number, B: number, C: number, D: number, E: number;
+  /**
+   * fully prepaid ahead (a plan without an end, as the previous version assigned them), partly prepaid, manual
+   * allocation to future months, course installments, a void payment, a plan closed from a later date
+   */
+  let A: number, B: number, C: number, D: number, E: number, F: number;
   let all: number[];
   let manual: number;
   let voided: number;
@@ -72,17 +77,19 @@ describe.skipIf(!dbUp)('tenant migration 0002: monthly charges up to the current
     w = await makeWorld();
     inst = await makeWorld({ plan: { amount: 2700, type: 'installments' } });
     await inTx((tx) => tx.execute(sql`update payment_plans set installments_count = 3 where id = ${inst.planId}`));
-    [A, B, C, D, E] = [
+    [A, B, C, D, E, F] = [
       await makeStudent(w.gradeId), await makeStudent(w.gradeId), await makeStudent(w.gradeId), await makeStudent(w.gradeId), await makeStudent(w.gradeId),
+      await makeStudent(w.gradeId),
     ];
-    all = [A, B, C, D, E];
-    await inTx((tx) => enrollStudents(tx, w.groupId, { studentIds: [A, B, E], startDate: M0 }, 1));
+    all = [A, B, C, D, E, F];
+    await inTx((tx) => enrollStudents(tx, w.groupId, { studentIds: [A, B, E, F], startDate: M0 }, 1));
     await inTx((tx) => enrollStudents(tx, w.groupId, { studentIds: [C], startDate: month(-1) }, 1));
     await inTx((tx) => enrollStudents(tx, inst.groupId, { studentIds: [D], startDate: M0 }, 1));
     // what the previous version billed up front: the next months already exist
-    await billAhead([A, B], 3);
+    await billAhead([A, B, F], 3);
     await billAhead([C], 2);
     await billAhead([E], 1);
+    await inTx((tx) => tx.execute(sql`update student_plans set end_date = null where student_id = ${A}`));
 
     const pay = (studentId: number, amount: number, allocations?: { installmentId: number; amount: number }[]) =>
       inTx((tx) => collectPayment(tx, { studentId, amount, method: 'cash', ...(allocations ? { allocations } : {}) }, null, actor));
@@ -96,6 +103,8 @@ describe.skipIf(!dbUp)('tenant migration 0002: monthly charges up to the current
     voided = (await pay(E, 300)).paymentId; // M0
     await pay(E, 300); // M+1
     await inTx((tx) => voidPayment(tx, voided, 'test', actor)); // M0 open again
+    await pay(F, 900); // M0..M+2; then the plan is closed from a later date (its later months stay billed)
+    await inTx((tx) => tx.execute(sql`update student_plans set state = 'closed' where student_id = ${F}`));
   });
 
   it('cancels the future months, returns what was paid on them as credit, keeps every payment balanced', async () => {
@@ -108,12 +117,15 @@ describe.skipIf(!dbUp)('tenant migration 0002: monthly charges up to the current
       const [pays, insts] = [await paymentsOf(tx, all), await installmentsOf(tx, all)];
       expectBalanced(pays, insts);
 
-      const future = insts.filter((i) => i.kind === 'monthly' && i.periodMonth! > M0);
+      const future = insts.filter((i) => i.kind === 'monthly' && i.periodMonth! > M0 && i.studentId !== F);
       expect(future.length).toBe(3 + 3 + 2 + 1);
       expect(future.every((i) => i.state === 'cancelled' && i.paidAmount === 0 && i.allocated === 0 && i.note === FUTURE_MONTH_NOTE)).toBe(true);
       // the current and past months, and the course installments, are untouched
-      const kept = (list: InstRow[]) => list.filter((i) => !(i.kind === 'monthly' && i.periodMonth! > M0));
+      const kept = (list: InstRow[]) => list.filter((i) => !(i.kind === 'monthly' && i.periodMonth! > M0 && i.studentId !== F));
       expect(kept(insts)).toEqual(kept(insts0));
+      expect(insts.filter((i) => i.studentId === F && i.periodMonth! > M0).map((i) => [i.state, i.paidAmount])).toEqual([
+        ['paid', 300], ['paid', 300], ['open', 0],
+      ]);
       expect(insts.filter((i) => i.studentId === D)).toEqual(insts0.filter((i) => i.studentId === D));
       expect(insts.filter((i) => i.studentId === D).map((i) => [i.kind, i.paidAmount])).toEqual([['installment', 900], ['installment', 100], ['installment', 0]]);
 
@@ -123,7 +135,11 @@ describe.skipIf(!dbUp)('tenant migration 0002: monthly charges up to the current
         const onCharges = insts.filter((i) => i.studentId === sid).reduce((s, i) => s + i.paidAmount, 0);
         expect(onCharges + credit(pays, sid), `student ${sid}`).toBeCloseTo(paid, 2);
       }
-      expect([A, B, C, D, E].map((sid) => credit(pays, sid))).toEqual([900, 150, 500, 0, 300]);
+      expect([A, B, C, D, E, F].map((sid) => credit(pays, sid))).toEqual([900, 150, 500, 0, 300, 0]);
+      // A's plan (no end) now ends with the run it was billed for; B's kept the end it was assigned with
+      const ends = await rows<{ studentId: number; endDate: string | null }>(tx, sql`
+        select student_id as "studentId", end_date as "endDate" from student_plans where student_id = any(${pgArray([A, B])}::int[]) order by student_id`);
+      expect(ends.map((e) => e.endDate)).toEqual([addDays(month(4), -1), addDays(month(6), -1)]);
       expect(pays.find((p) => p.id === manual)).toMatchObject({ allocated: 0, unallocated: 500 });
       // the void payment is left as it was
       expect(pays.find((p) => p.id === voided)).toEqual(pays0.find((p) => p.id === voided));
@@ -163,15 +179,31 @@ describe.skipIf(!dbUp)('tenant migration 0002: monthly charges up to the current
     });
   });
 
+  it('the daily job spends released credit on charges still open (oldest first) — once', async () => {
+    await rolledBack(async (tx) => {
+      await migrate(tx);
+      expect(await spendReleasedCredit(tx)).toBeGreaterThanOrEqual(3);
+      const [pays, insts] = [await paymentsOf(tx, all), await installmentsOf(tx, all)];
+      expectBalanced(pays, insts);
+      // C: last month's rest + this month; E: this month (open again after the void); A and B have nothing open
+      expect([A, B, C, D, E, F].map((sid) => credit(pays, sid))).toEqual([900, 150, 0, 0, 0, 0]);
+      expect(insts.filter((i) => [C, E].includes(i.studentId) && i.kind === 'monthly' && i.periodMonth! <= M0).every((i) => i.state === 'paid')).toBe(true);
+      await spendReleasedCredit(tx);
+      expect(await paymentsOf(tx, all)).toEqual(pays);
+    });
+  });
+
   it("the daily job's cancelFutureMonths does the same for months billed ahead by an older version (and spends the credit)", async () => {
     await rolledBack(async (tx) => {
       expect(await cancelFutureMonths(tx, today)).toBeGreaterThanOrEqual(9);
       const [pays, insts] = [await paymentsOf(tx, all), await installmentsOf(tx, all)];
       expectBalanced(pays, insts);
-      expect(insts.filter((i) => i.kind === 'monthly' && i.periodMonth! > M0).every((i) => i.state === 'cancelled' && i.note === FUTURE_MONTH_NOTE)).toBe(true);
+      const future = insts.filter((i) => i.kind === 'monthly' && i.periodMonth! > M0);
+      expect(future.filter((i) => i.studentId !== F).every((i) => i.state === 'cancelled' && i.note === FUTURE_MONTH_NOTE)).toBe(true);
+      expect(future.filter((i) => i.studentId === F).every((i) => i.state !== 'cancelled')).toBe(true); // closed plan
       // the released money pays what is open now (C: last month's rest + this month; E: this month, open again
       // after the void); what nothing needs stays credit (A, B)
-      expect([A, B, C, D, E].map((sid) => credit(pays, sid))).toEqual([900, 150, 0, 0, 0]);
+      expect([A, B, C, D, E, F].map((sid) => credit(pays, sid))).toEqual([900, 150, 0, 0, 0, 0]);
       // a second run changes nothing (for these students: other specs may be billing ahead right now)
       await cancelFutureMonths(tx, today);
       expect(await paymentsOf(tx, all)).toEqual(pays);

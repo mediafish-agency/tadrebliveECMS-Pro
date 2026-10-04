@@ -14,7 +14,7 @@ import { studentAccount } from '../../../src/modules/billing/account.js';
 import { studentBalance } from '../../../src/modules/billing/ledger.js';
 import { collectPayment } from '../../../src/modules/billing/payments.js';
 import {
-  createStudentPlan, ensureMonthlyCharges, missingMonths, refreshMonthlyCharges, studentsToBill,
+  createStudentPlan, ensureMonthlyCharges, missingMonths, previewPlan, refreshMonthlyCharges, studentsToBill,
 } from '../../../src/modules/billing/plans.js';
 import { one } from '../../../src/modules/billing/sql.js';
 import { enrollStudents } from '../../../src/modules/groups/enrollment.js';
@@ -159,6 +159,36 @@ describe.skipIf(!dbUp)('monthly charges up to the current month', () => {
     const ours = [byPlan, byEnrollment, byGroup, closedPlan, inClosed];
     expect(await inTenant(() => missingMonths(tdb(), month(4), ours))).toEqual([]);
     expect((await inTenant(() => studentsToBill(tdb(), month(4)))).filter((s) => ours.includes(s))).toEqual([]);
+  });
+
+  it('a new plan keeps the end of its run: a group extended later does not bill past it (an earlier end still stops it)', async () => {
+    const w = await makeWorld({ endDate: addDays(month(2), -1) }); // last month: next month
+    const sid = await makeStudent(w.gradeId);
+    await inTx((tx) => enrollStudents(tx, w.groupId, { studentIds: [sid], startDate: M0 }, 1));
+    const plan = await inTenant(() => one<{ endDate: string }>(tdb(), sql`select end_date as "endDate" from student_plans where student_id = ${sid}`));
+    expect(plan!.endDate).toBe(addDays(month(2), -1));
+    await inTx((tx) => tx.execute(sql`update groups set end_date = ${addDays(month(8), -1)}::date where id = ${w.groupId}`));
+    expect(await billAhead([sid], 4)).toBe(1); // next month only
+    expect((await monthly(sid, w.groupId)).map((c) => c.periodMonth)).toEqual([M0, month(1)]);
+
+    const open = await makeWorld({ endDate: null });
+    const other = await makeStudent(open.gradeId);
+    await inTx((tx) => enrollStudents(tx, open.groupId, { studentIds: [other], startDate: M0 }, 1));
+    const run = await inTenant(() => one<{ endDate: string }>(tdb(), sql`select end_date as "endDate" from student_plans where student_id = ${other}`));
+    expect(run!.endDate).toBe(addDays(month(DEFAULT_MONTHS), -1)); // no end anywhere: DEFAULT_MONTHS months
+  });
+
+  it('a monthly plan cannot be changed from a later month (its months in between would not be billed)', async () => {
+    const w = await makeWorld();
+    const sid = await makeStudent(w.gradeId);
+    await inTx((tx) => enrollStudents(tx, w.groupId, { studentIds: [sid], startDate: M0 }, 1));
+    const enrollmentId = await enrollmentIdOf(sid, w.groupId);
+    const later = { studentId: sid, enrollmentId, planId: w.planId, startDate: addDays(month(1), 4) };
+    const refused = (p: Promise<unknown>) => p.then(() => null, (e: { getResponse?: () => { code?: string } }) => e.getResponse?.()?.code);
+    expect(await refused(inTenant(() => previewPlan(tdb(), later)))).toBe('plan_change_later_month');
+    expect(await refused(inTx((tx) => createStudentPlan(tx, later, 1)))).toBe('plan_change_later_month');
+    // from this month it is a plain plan change
+    expect(await refused(inTx((tx) => createStudentPlan(tx, { ...later, startDate: addDays(M0, 1) }, 1)))).toBeNull();
   });
 
   it('no end: the plan runs DEFAULT_MONTHS months; a far end: at most MAX_MONTHS; the academic year ends it too', async () => {

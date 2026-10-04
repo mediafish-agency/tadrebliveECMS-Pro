@@ -101,6 +101,21 @@ function effectiveEnd(opts: GenerateOptions): string | null {
   return ends.length ? minDate(ends) : null;
 }
 
+/**
+ * Last day a monthly plan runs: the earliest plan / enrollment / group / academic-year end that is not before the
+ * start, else the end of its DEFAULT_MONTHS-th month; never past its MAX_MONTHS-th month. Stored as the plan's end
+ * when it is assigned without one, so later changes (a new academic year, a group extended) never bill past months
+ * the plan did not cover; an earlier end still stops it.
+ */
+export function monthlyRunEnd(opts: Omit<GenerateOptions, 'asOf'>): string {
+  const first = monthStart(opts.startDate);
+  const end = effectiveEnd(opts as GenerateOptions);
+  const months = end ? MAX_MONTHS : Math.min(MAX_MONTHS, Math.max(1, opts.defaultMonths ?? DEFAULT_MONTHS));
+  const { y, m } = parseYmd(addMonths(first, months - 1));
+  const lastDay = ymd(y, m, daysInMonth(y, m));
+  return end && end < lastDay ? end : lastDay;
+}
+
 function monthly(plan: PlanSnapshot, opts: GenerateOptions): PlannedInstallment[] {
   const first = monthStart(opts.startDate);
   const end = effectiveEnd(opts);
