@@ -1,9 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
-import { MatTooltipModule } from '@angular/material/tooltip';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { TuiButton, TuiHint } from '@taiga-ui/core';
 import { TID } from '@ecms/shared';
 import { AppContext } from '../context/app-context';
 import { I18nService } from '../i18n/i18n.service';
@@ -13,50 +11,60 @@ import { Toast } from '../feedback/toast.service';
 import { BrandMark } from '../ui/brand-mark';
 import { UserMenu } from './user-menu';
 
-/** OWNER: F1. 56px app bar: menu toggle, center logo + name, ع/EN, theme, user menu. */
+/** OWNER: F1. White 60px app bar: menu toggle, center logo + name, ع/EN, theme, user menu. */
 @Component({
   selector: 'ecms-topbar',
-  imports: [RouterLink, MatButtonModule, MatIconModule, MatTooltipModule, TranslocoPipe, BrandMark, UserMenu],
+  imports: [RouterLink, TranslocoPipe, TuiButton, TuiHint, BrandMark, UserMenu],
   host: { class: 'ecms-topbar', '[class.platform]': 'ctx.isPlatform()' },
   template: `
-    <button mat-icon-button type="button" (click)="menuToggle.emit()" [attr.aria-label]="'shell.toggleMenu' | transloco"
-            [matTooltip]="'shell.toggleMenu' | transloco" data-testid="shell-menu-toggle">
-      <mat-icon>{{ menuOpen() ? 'menu_open' : 'menu' }}</mat-icon>
-    </button>
+    <button tuiIconButton type="button" appearance="flat" size="s" class="toggle" [class.rtl-flip]="menuOpen()"
+            [iconStart]="menuOpen() ? '@font.menu_open' : '@font.menu'" (click)="menuToggle.emit()"
+            aria-controls="app-sidebar" [attr.aria-expanded]="menuOpen()" [tuiHint]="'shell.toggleMenu' | transloco"
+            data-testid="shell-menu-toggle">{{ 'shell.toggleMenu' | transloco }}</button>
+
     <a class="brand" routerLink="/" [attr.aria-label]="'nav.home' | transloco">
-      <ecms-brand-mark [size]="36" />
-      <span class="names">
-        <span class="name">{{ ctx.isPlatform() ? 'ECMS Pro' : i18n.l(ctx.displayName()) }}</span>
-        @if (ctx.isPlatform()) { <span class="tag">{{ 'shell.platformBadge' | transloco }}</span> }
-      </span>
+      <ecms-brand-mark [size]="34" />
+      <span class="name">{{ i18n.l(ctx.displayName()) }}</span>
     </a>
+
     <span class="spacer"></span>
-    <button mat-button type="button" class="lang" (click)="toggleLang()" [attr.data-testid]="TID.shell.langToggle"
-            [matTooltip]="'shell.switchLanguage' | transloco" [attr.aria-label]="'shell.switchLanguage' | transloco">
-      {{ i18n.lang() === 'ar' ? 'EN' : 'ع' }}
-    </button>
-    <button mat-icon-button type="button" (click)="toggleTheme()" data-testid="theme-toggle"
-            [matTooltip]="(theme.isDark() ? 'shell.lightMode' : 'shell.darkMode') | transloco"
-            [attr.aria-label]="(theme.isDark() ? 'shell.lightMode' : 'shell.darkMode') | transloco">
-      <mat-icon>{{ theme.isDark() ? 'light_mode' : 'dark_mode' }}</mat-icon>
-    </button>
-    <ecms-user-menu />
+
+    <div class="tools">
+      <button tuiButton type="button" appearance="flat" size="s" class="lang" (click)="toggleLang()"
+              [attr.data-testid]="TID.shell.langToggle" [tuiHint]="'shell.switchLanguage' | transloco"
+              [attr.aria-label]="'shell.switchLanguage' | transloco" [attr.lang]="i18n.lang() === 'ar' ? 'en' : 'ar'">
+        {{ i18n.lang() === 'ar' ? 'EN' : 'ع' }}
+      </button>
+      <button tuiIconButton type="button" appearance="flat" size="s" (click)="toggleTheme()" data-testid="theme-toggle"
+              [iconStart]="theme.isDark() ? '@font.light_mode' : '@font.dark_mode'"
+              [tuiHint]="(theme.isDark() ? 'shell.lightMode' : 'shell.darkMode') | transloco">
+        {{ (theme.isDark() ? 'shell.lightMode' : 'shell.darkMode') | transloco }}
+      </button>
+      <span class="sep" aria-hidden="true"></span>
+      <ecms-user-menu />
+    </div>
   `,
   styles: `
     :host {
-      display: flex; align-items: center; gap: 4px; block-size: var(--ecms-topbar-h); padding-inline: 8px 12px;
-      background: var(--ecms-surface); border-block-end: 1px solid var(--ecms-outline); position: relative; z-index: 3;
+      display: flex; align-items: center; gap: 8px; flex: none;
+      block-size: var(--ecms-topbar-h); padding-inline: 12px 16px;
+      background: var(--ecms-surface); border-block-end: 1px solid var(--ecms-border);
+      position: relative; z-index: 3;
     }
-    :host(.platform) { box-shadow: inset 0 3px 0 var(--ecms-ink); }
-    .brand { display: flex; align-items: center; gap: 10px; min-inline-size: 0; text-decoration: none; color: inherit; padding-inline: 4px; }
-    .names { display: flex; align-items: center; gap: 8px; min-inline-size: 0; }
-    .name { font-weight: 700; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .tag {
-      font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px;
-      background: var(--ecms-ink-soft); color: var(--ecms-text);
+    .brand {
+      display: flex; align-items: center; gap: 10px; min-inline-size: 0;
+      text-decoration: none; color: inherit; padding-inline: 4px; border-radius: var(--ecms-radius-s);
     }
-    .lang { min-inline-size: 44px; font-weight: 700; font-size: 15px; }
-    @media (max-width: 599.98px) { .tag { display: none; } .name { font-size: 15px; } }
+    .name { font-weight: 600; font-size: 16px; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .spacer { flex: 1 1 auto; }
+    .tools { display: flex; align-items: center; gap: 4px; flex: none; }
+    .lang { min-inline-size: 40px; font-weight: 600; font-size: 15px; padding-inline: 10px; }
+    .sep { inline-size: 1px; block-size: 24px; background: var(--ecms-border); margin-inline: 6px; }
+    @media (max-width: 599.98px) {
+      :host { padding-inline: 8px; gap: 4px; }
+      .sep { display: none; }
+      .name { font-size: 15px; }
+    }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

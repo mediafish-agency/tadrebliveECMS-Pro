@@ -1,24 +1,27 @@
 <ecms-settings-section icon="admin_panel_settings" [title]="'settings.center.sections.roles' | transloco"
                        [hint]="'settings.center.hints.roles' | transloco" [savable]="!readOnly()"
                        [dirty]="dirty()" [saving]="saving()" (save)="save()" (discard)="discard()">
-  <button sectionActions mat-stroked-button type="button" (click)="create()" data-testid="role-add">
-    <mat-icon>add</mat-icon>{{ 'settings.center.roles.add' | transloco }}
+  <button sectionActions tuiButton type="button" appearance="secondary" iconStart="@font.add" (click)="create()" data-testid="role-add">
+    {{ 'settings.center.roles.add' | transloco }}
   </button>
-  @if (loading()) { <mat-progress-bar mode="indeterminate" /> }
 
-  <div class="role-tabs" role="tablist">
+  <div class="role-tabs" role="tablist" [attr.aria-label]="'settings.center.sections.roles' | transloco">
+    @if (loading() && !roles().length) {
+      @for (i of [1, 2, 3, 4]; track i) { <span tuiChip class="role-tab" [tuiSkeleton]="true">دور المستخدم</span> }
+    }
     @for (r of roles(); track r.id) {
-      <button type="button" role="tab" class="role-tab" [class.on]="r.id === selectedId()" [attr.aria-selected]="r.id === selectedId()"
-              (click)="select(r)" [attr.data-testid]="'role-' + r.key">
+      <button tuiChip type="button" role="tab" class="role-tab" [appearance]="r.id === selectedId() ? 'primary' : 'neutral'"
+              [attr.aria-selected]="r.id === selectedId()" (click)="select(r)" [attr.data-testid]="'role-' + r.key">
+        @if (isOwner(r)) { <tui-icon icon="@font.lock" /> }
         {{ i18n.l(roleLabel(r)) }}
-        @if (r.isSystem) { <span class="badge muted">{{ 'settings.center.roles.system' | transloco }}</span> }
+        @if (r.isSystem) { <span class="sys">· {{ 'settings.center.roles.system' | transloco }}</span> }
       </button>
     }
   </div>
 
   @if (selected(); as role) {
     @if (readOnly()) {
-      <div class="notice"><mat-icon>lock</mat-icon><span>{{ 'settings.center.roles.ownerReadOnly' | transloco }}</span></div>
+      <div class="notice muted"><tui-icon icon="@font.lock" /><span>{{ 'settings.center.roles.ownerReadOnly' | transloco }}</span></div>
     } @else {
       <div class="table-wrap matrix-wrap">
         <table class="simple matrix" data-testid="perm-matrix">
@@ -27,9 +30,11 @@
               <th class="model-col">{{ 'settings.center.roles.model' | transloco }}</th>
               @for (a of actions; track a) {
                 <th class="cell">
-                  <mat-checkbox [checked]="columnState(a) === 'all'" [indeterminate]="columnState(a) === 'some'"
-                                (change)="toggleColumn(a, $event.checked)" [attr.aria-label]="'settings.center.roles.actions.' + a | transloco" />
-                  <div class="small">{{ 'settings.center.roles.actions.' + a | transloco }}</div>
+                  <label class="col-head">
+                    <input tuiCheckbox type="checkbox" size="s" [checked]="columnState(a) === 'all'" [indeterminate]="columnState(a) === 'some'"
+                           (change)="toggleColumn(a, $any($event.target).checked)" />
+                    <span>{{ 'settings.center.roles.actions.' + a | transloco }}</span>
+                  </label>
                 </th>
               }
             </tr>
@@ -38,16 +43,19 @@
             @for (row of matrix; track row.model) {
               <tr>
                 <th scope="row" class="model-col">
-                  <mat-checkbox [checked]="rowState(row) === 'all'" [indeterminate]="rowState(row) === 'some'" (change)="toggleRow(row, $event.checked)">
-                    {{ i18n.l(row.label) }}
-                  </mat-checkbox>
+                  <label class="row-head">
+                    <input tuiCheckbox type="checkbox" size="s" [checked]="rowState(row) === 'all'" [indeterminate]="rowState(row) === 'some'"
+                           (change)="toggleRow(row, $any($event.target).checked)" />
+                    <span>{{ i18n.l(row.label) }}</span>
+                  </label>
                 </th>
                 @for (a of actions; track a) {
                   <td class="cell">
                     @if (row.enabled.has(a)) {
-                      <mat-checkbox [checked]="has(row.model + ':' + a)" (change)="toggle(row.model + ':' + a, $event.checked)"
-                                    [attr.data-testid]="'perm-' + row.model + '-' + a"
-                                    [attr.aria-label]="i18n.l(row.label) + ' — ' + ('settings.center.roles.actions.' + a | transloco)" />
+                      <input tuiCheckbox type="checkbox" size="s" [checked]="has(row.model + ':' + a)"
+                             (change)="toggle(row.model + ':' + a, $any($event.target).checked)"
+                             [attr.data-testid]="'perm-' + row.model + '-' + a"
+                             [attr.aria-label]="i18n.l(row.label) + ' — ' + ('settings.center.roles.actions.' + a | transloco)" />
                     } @else { <span class="na" aria-hidden="true">—</span> }
                   </td>
                 }
@@ -60,13 +68,15 @@
       <h3 class="special-title">{{ 'settings.center.roles.special' | transloco }}</h3>
       <div class="special">
         @for (p of special; track p.key) {
-          <mat-checkbox [checked]="has(p.key)" (change)="toggle(p.key, $event.checked)" [attr.data-testid]="'perm-' + p.key">
-            {{ i18n.l(p.label) }}
-          </mat-checkbox>
+          <label class="special-item">
+            <input tuiCheckbox type="checkbox" [checked]="has(p.key)" (change)="toggle(p.key, $any($event.target).checked)"
+                   [attr.data-testid]="'perm-' + p.key" />
+            <span>{{ i18n.l(p.label) }}</span>
+          </label>
         }
       </div>
     }
   } @else if (!loading()) {
-    <p class="muted">{{ 'settings.center.roles.pick' | transloco }}</p>
+    <div class="empty-hint"><tui-icon icon="@font.admin_panel_settings" /><span>{{ 'settings.center.roles.pick' | transloco }}</span></div>
   }
 </ecms-settings-section>

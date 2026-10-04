@@ -1,37 +1,37 @@
 import { ChangeDetectionStrategy, Component, effect, inject, input } from '@angular/core';
-import { MatIconModule } from '@angular/material/icon';
 import { PageTitle } from '../layout/page-title.service';
 
 /**
- * Page title row: icon + title (+ subtitle) and projected actions on the end side.
+ * Page title row: signal title (red chevron, mirrored in RTL) + subtitle, projected actions on the end side.
  * Also sets the document/breadcrumb title through PageTitle.
- *   <ecms-page-header icon="settings" [title]="…" [subtitle]="…"><button …>…</button></ecms-page-header>
+ *   <ecms-page-header [title]="…" [subtitle]="…"><button …>…</button></ecms-page-header>
  */
 @Component({
   selector: 'ecms-page-header',
-  imports: [MatIconModule],
   template: `
     <header class="page-header">
-      @if (icon()) { <span class="icon-tile"><mat-icon>{{ icon() }}</mat-icon></span> }
       <div class="titles">
-        <h1>{{ title() }}</h1>
-        @if (subtitle()) { <div class="subtitle">{{ subtitle() }}</div> }
+        <h1 class="signal-title">{{ title() }}</h1>
+        @if (subtitle()) { <p class="subtitle">{{ subtitle() }}</p> }
       </div>
       <div class="actions"><ng-content /></div>
     </header>
   `,
   styles: `
-    .titles { display: flex; flex-direction: column; min-inline-size: 0; }
-    .icon-tile {
-      display: grid; place-items: center; inline-size: 40px; block-size: 40px; border-radius: 12px;
-      background: var(--ecms-signal-soft); color: var(--ecms-signal-ink);
-    }
+    :host { display: block; }
+    .page-header { align-items: flex-end; }
+    .titles { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
+    h1 { font-size: 22px; line-height: 1.3; overflow-wrap: anywhere; }
+    .subtitle { padding-inline-start: 19px; }
+    .actions:empty { display: none; }
+    @media (max-width: 599.98px) { h1 { font-size: 19px; } }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PageHeader {
   readonly title = input.required<string>();
   readonly subtitle = input<string | null>(null);
+  /** @deprecated kept for API compatibility; the signal chevron replaces page icons. */
   readonly icon = input<string | null>(null);
 
   constructor() {

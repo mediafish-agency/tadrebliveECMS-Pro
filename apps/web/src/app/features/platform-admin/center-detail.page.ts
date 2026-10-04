@@ -1,12 +1,8 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatSelectModule } from '@angular/material/select';
+import { TuiButton, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
+import { TuiBadge, TuiButtonLoading, TuiChevron, TuiProgress, TuiSelect, TuiStatus } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import { TENANT_STATUS, tenantModel, type ApiError, type ProvisionStatus, type TenantDomainInfo } from '@ecms/shared';
@@ -21,7 +17,7 @@ import { CopyButton } from '../../core/ui/copy-button';
 import { DomainList } from '../../core/ui/domain-list';
 import { PageHeader } from '../../core/ui/page-header';
 import { DomainVerificationSteps, pendingVerifications, type DomainWithVerification } from '../settings/center/domain-verification';
-import { PLATFORM_SCOPE, PlatformApi, type TenantAction, type TenantRecord } from './platform-api';
+import { PLATFORM_SCOPE, PlatformApi, statusAppearance, type TenantAction, type TenantRecord } from './platform-api';
 import { ProvisionChecklist } from './provision-checklist';
 
 const TENANT_FIELDS = ['slug', 'nameAr', 'nameEn', 'primaryDomain', 'status', 'plan', 'ownerName', 'ownerPhone', 'dbName', 'schemaVersion', 'migrationError', 'createdAt'];
@@ -48,8 +44,8 @@ const ACTIONS: readonly ActionDef[] = [
 @Component({
   selector: 'ecms-center-detail',
   imports: [
-    ReactiveFormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressBarModule, MatSelectModule,
-    TranslocoPipe, AppDatePipe, PhonePipe, CopyButton, DomainList, DomainVerificationSteps, PageHeader, ProvisionChecklist,
+    ReactiveFormsModule, RouterLink, TranslocoPipe, TuiButton, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield,
+    TuiBadge, TuiButtonLoading, TuiChevron, TuiProgress, TuiSelect, TuiStatus, AppDatePipe, PhonePipe, CopyButton, DomainList, DomainVerificationSteps, PageHeader, ProvisionChecklist,
   ],
   providers: [PLATFORM_SCOPE],
   templateUrl: './center-detail.page.html',
@@ -90,6 +86,11 @@ export class CenterDetailPage {
   readonly savingInfo = signal(false);
 
   readonly statusOption = computed(() => TENANT_STATUS.find((o) => o.value === this.tenant()?.status) ?? null);
+  readonly statusAppearance = computed(() => statusAppearance(this.statusOption()?.color));
+  readonly planLabel = (v: string | null) => {
+    const p = this.plans.find((x) => x.value === v);
+    return p ? this.i18n.l(p.label) : '';
+  };
   readonly actions = computed(() => {
     const s = this.tenant()?.status;
     return s ? ACTIONS.filter((a) => a.when.includes(s)) : [];

@@ -1,13 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import type { HttpErrorResponse } from '@angular/common/http';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
+import { TuiButtonLoading } from '@taiga-ui/kit';
+import { map } from 'rxjs';
 import { TID } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
 import { AuthService } from '../../core/auth/auth.service';
@@ -21,12 +21,28 @@ import { BrandMark } from '../../core/ui/brand-mark';
 import { cleanDigits } from '../../core/forms/eg-validators';
 import { BootError } from './boot-error';
 
-/** OWNER: F1. Sign-in for centers (mobile/username) and the platform console (email). */
+interface Perk {
+  icon: string;
+  key: string;
+}
+
+const CENTER_PERKS: readonly Perk[] = [
+  { icon: 'school', key: 'auth.hero.students' },
+  { icon: 'fact_check', key: 'auth.hero.attendance' },
+  { icon: 'payments', key: 'auth.hero.payments' },
+];
+const PLATFORM_PERKS: readonly Perk[] = [
+  { icon: 'add_business', key: 'auth.hero.platformCreate' },
+  { icon: 'language', key: 'auth.hero.platformDomains' },
+  { icon: 'monitor_heart', key: 'auth.hero.platformHealth' },
+];
+
+/** OWNER: F1. Sign-in for centers (mobile/username) and the platform console (email). Split screen; full-page boot states. */
 @Component({
   selector: 'ecms-login-page',
   imports: [
-    ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule,
-    TranslocoPipe, BrandMark, BootError,
+    NgTemplateOutlet, ReactiveFormsModule, TranslocoPipe, TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield, TuiButtonLoading,
+    BrandMark, BootError,
   ],
   templateUrl: './login.page.html',
   styleUrl: './login.page.scss',
@@ -36,6 +52,7 @@ export class LoginPage {
   protected readonly TID = TID;
   protected readonly ctx = inject(AppContext);
   protected readonly i18n = inject(I18nService);
+  protected readonly theme = inject(ThemeService);
   private auth = inject(AuthService);
   private prefs = inject(UserPrefs);
   private toast = inject(Toast);
@@ -50,10 +67,23 @@ export class LoginPage {
   readonly error = signal<string | null>(null);
   readonly showPassword = signal(false);
   readonly siteName = computed(() => this.i18n.l(this.ctx.displayName()));
+  readonly perks = computed(() => (this.ctx.isPlatform() ? PLATFORM_PERKS : CENTER_PERKS));
   private langChanged = false;
 
+  /** re-evaluates the field errors below on every form event (touched / value / status) */
+  private readonly formTick = toSignal(this.form.events.pipe(map((_, i) => i)), { initialValue: -1 });
+  readonly loginError = computed(() => {
+    this.formTick();
+    const c = this.form.controls.login;
+    return c.touched && c.hasError('required') ? 'auth.loginRequired' : null;
+  });
+  readonly passwordError = computed(() => {
+    this.formTick();
+    const c = this.form.controls.password;
+    return c.touched && c.hasError('required') ? 'auth.passwordRequired' : null;
+  });
+
   constructor() {
-    inject(ThemeService);
     inject(PageTitle).set('');
   }
 

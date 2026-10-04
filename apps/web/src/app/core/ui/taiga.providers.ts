@@ -69,15 +69,22 @@ export function provideEcmsTaiga(): Array<Provider | EnvironmentProviders> {
     tuiTextfieldOptionsProvider({ cleaner: signal(false), size: signal<'s' | 'm' | 'l'>('m') }),
     tuiButtonOptionsProvider({ size: 'm' }),
     // Messages are Transloco signals: they update when translations load and when the language changes.
+    // Keys are validator error keys: Angular's built-ins + core/forms/eg-validators (phone_eg, slug, domain).
     tuiValidationErrorsProvider(() => ({
       required: translateSignal('errors.required'),
       email: translateSignal('errors.email'),
       egPhone: translateSignal('errors.phone_eg'),
+      phone_eg: translateSignal('errors.phone_eg'),
       egNid: translateSignal('errors.nid_eg'),
       min: translateSignal('errors.min'),
       max: translateSignal('errors.max'),
+      minlength: translateSignal('errors.minLength'),
       maxlength: translateSignal('errors.maxlength'),
       pattern: translateSignal('errors.validation'),
+      slug: translateSignal('errors.slug'),
+      reserved: translateSignal('errors.slug_reserved'),
+      domain: translateSignal('errors.domain'),
+      mismatch: translateSignal('errors.passwordMismatch'),
     })),
   ];
 }

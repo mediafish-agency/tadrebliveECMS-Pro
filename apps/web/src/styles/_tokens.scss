@@ -45,6 +45,15 @@
 
     --ecms-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
     --ecms-dur: 220ms;
+
+    // App shell: charcoal sidebar (always a dark surface, also in light mode) + white top bar.
+    --ecms-sidebar-bg: #2b2b2b;
+    --ecms-sidebar-line: rgba(255, 255, 255, 0.08);
+  }
+
+  // Declared on <body> (TUI_DARK_MODE target) and not on [tuiTheme]: the sidebar is itself a tuiTheme="dark" island.
+  body[tuiTheme='dark'] {
+    --ecms-sidebar-bg: #171717;
   }
 
   // Semantic tokens are declared on every theme root so they re-resolve when <body tuiTheme="dark"> flips Taiga's vars.
@@ -60,6 +69,7 @@
     --ecms-text-3: var(--tui-text-tertiary);
     --ecms-border: var(--tui-border-normal);
     --ecms-border-strong: var(--tui-border-hover);
+    --ecms-outline: var(--ecms-border); // legacy alias (codemod output); prefer --ecms-border
     --ecms-ink: var(--tui-background-accent-1);            // charcoal (white-ish in dark)
     --ecms-on-ink: var(--tui-text-primary-on-accent-1);
     --ecms-ink-soft: rgba(68, 68, 68, 0.08);

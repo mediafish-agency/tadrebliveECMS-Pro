@@ -3,9 +3,9 @@
   @media print {
     html, body { background: #fff !important; color: #000 !important; }
     html { color-scheme: light; }
-    .no-print, .mat-sidenav, .ecms-topbar, .mat-mdc-snack-bar-container, .cdk-overlay-container { display: none !important; }
-    .mat-sidenav-content { margin: 0 !important; }
-    .mat-sidenav-container { background: #fff !important; }
+    .no-print, .ecms-sidebar, .ecms-topbar, .ecms-backdrop, tui-notifications, tui-alerts { display: none !important; }
+    .ecms-shell, .ecms-main { display: block !important; block-size: auto !important; overflow: visible !important; }
+    .ecms-canvas { background: #fff !important; }
     .card { border-color: #ccc; box-shadow: none; break-inside: avoid; }
     .page { max-inline-size: none; padding: 0; }
     a { color: inherit; text-decoration: none; }

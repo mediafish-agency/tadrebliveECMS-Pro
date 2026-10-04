@@ -1,6 +1,9 @@
 import type { L } from '@ecms/shared';
 
-/** Center brand palettes (compiled as `html.brand-<key>` in styles/_theme.scss). `nile` is the default theme. */
+/**
+ * Legacy center brand palettes. The UI now always uses the fixed tadreb.live identity (charcoal + signal red),
+ * so these values are no longer applied or offered; the `brand` setting is kept on the server untouched.
+ */
 export interface BrandOption {
   key: string;
   label: L;

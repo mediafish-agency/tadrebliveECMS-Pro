@@ -1,10 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
-import { MatDialog } from '@angular/material/dialog';
-import { MatIconModule } from '@angular/material/icon';
-import { MatMenuModule } from '@angular/material/menu';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { TuiButton, TuiDataList, TuiDropdown, TuiIcon } from '@taiga-ui/core';
+import { TuiAvatar, TuiBadge, TuiSkeleton, TuiStatus } from '@taiga-ui/kit';
 import { firstValueFrom } from 'rxjs';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -12,6 +9,8 @@ import { ConfirmService } from '../../../core/feedback/confirm.dialog';
 import { Toast } from '../../../core/feedback/toast.service';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { AppDatePipe, PhonePipe } from '../../../core/i18n/pipes';
+import { initialsOf } from '../../../core/layout/user-menu';
+import { EcmsDialogs } from '../../../core/ui/dialogs';
 import { type IssuedCredentials, SettingsApi } from '../settings-api';
 import { CredentialsDialog, type CredentialsData } from './credentials.dialog';
 import { ROLE_FIELDS, type RoleRow } from './roles.model';
@@ -32,61 +31,83 @@ interface UserRow {
 /** Center users: list, create (one-time password), roles, password reset, enable/disable. */
 @Component({
   selector: 'ecms-users-section',
-  imports: [MatButtonModule, MatIconModule, MatMenuModule, MatProgressBarModule, TranslocoPipe, AppDatePipe, PhonePipe, SettingsSection],
+  imports: [
+    TranslocoPipe, TuiButton, TuiDataList, TuiDropdown, TuiIcon, TuiAvatar, TuiBadge, TuiSkeleton, TuiStatus, AppDatePipe, PhonePipe,
+    SettingsSection,
+  ],
   template: `
     <ecms-settings-section icon="group" [title]="'settings.center.sections.users' | transloco" [hint]="'settings.center.hints.users' | transloco" [savable]="false">
-      <button sectionActions mat-flat-button type="button" (click)="create()" data-testid="user-add">
-        <mat-icon>person_add</mat-icon>{{ 'settings.center.users.add' | transloco }}
+      <button sectionActions tuiButton type="button" appearance="accent" iconStart="@font.person_add" (click)="create()" data-testid="user-add">
+        {{ 'settings.center.users.add' | transloco }}
       </button>
-      @if (loading()) { <mat-progress-bar mode="indeterminate" /> }
+
       <div class="table-wrap">
-        <table class="simple" data-testid="users-table">
+        <table class="simple users" data-testid="users-table" [attr.aria-busy]="loading()">
           <thead>
             <tr>
               <th>{{ 'settings.center.users.name' | transloco }}</th>
-              <th>{{ 'settings.center.users.login' | transloco }}</th>
               <th class="hide-sm">{{ 'settings.center.users.phone' | transloco }}</th>
-              <th class="hide-sm">{{ 'settings.center.users.lastLogin' | transloco }}</th>
+              <th class="hide-md">{{ 'settings.center.users.lastLogin' | transloco }}</th>
               <th>{{ 'settings.center.users.status' | transloco }}</th>
-              <th><span class="sr-only">{{ 'common.actions' | transloco }}</span></th>
+              <th class="act-col"><span class="sr-only">{{ 'common.actions' | transloco }}</span></th>
             </tr>
           </thead>
           <tbody>
+            @if (loading() && !users().length) {
+              @for (i of skeletonRows; track i) {
+                <tr class="skel">
+                  <td><div class="who"><span tuiAvatar size="s" [tuiSkeleton]="true"></span><span [tuiSkeleton]="true">مستخدم السنتر</span></div></td>
+                  <td class="hide-sm"><span [tuiSkeleton]="true">010 0000 0000</span></td>
+                  <td class="hide-md"><span [tuiSkeleton]="true">01/01/2026</span></td>
+                  <td><span [tuiSkeleton]="true">نشط</span></td>
+                  <td></td>
+                </tr>
+              }
+            }
             @for (u of users(); track u.id) {
               <tr [class.inactive]="!u.active">
                 <td>
-                  <span class="strong">{{ u.name }}</span>
-                  @if (u.isOwner) { <span class="badge info owner">{{ 'settings.center.users.owner' | transloco }}</span> }
+                  <div class="who">
+                    <span tuiAvatar size="s" class="avatar" [class.owner]="u.isOwner" aria-hidden="true">{{ initials(u.name) }}</span>
+                    <div class="who-text">
+                      <div class="name-line">
+                        <span class="name">{{ u.name }}</span>
+                        @if (u.isOwner) { <span tuiBadge size="s" appearance="neutral" class="owner-badge">{{ 'settings.center.users.owner' | transloco }}</span> }
+                      </div>
+                      <span class="login"><bdi dir="ltr">{{ u.login }}</bdi></span>
+                    </div>
+                  </div>
                 </td>
-                <td><bdi dir="ltr" class="mono">{{ u.login }}</bdi></td>
-                <td class="hide-sm"><bdi dir="ltr">{{ u.phone | phone }}</bdi></td>
-                <td class="hide-sm muted">
+                <td class="hide-sm num"><bdi dir="ltr">{{ (u.phone | phone) || '—' }}</bdi></td>
+                <td class="hide-md muted">
                   @if (u.lastLoginAt) { {{ u.lastLoginAt | appDate: 'datetime' }} } @else { {{ 'settings.center.users.never' | transloco }} }
                 </td>
                 <td>
-                  <span class="badge" [class.ok]="u.active" [class.muted]="!u.active">
+                  <span tuiBadge tuiStatus size="m" [appearance]="u.active ? 'positive' : 'neutral'">
                     {{ (u.active ? 'settings.center.users.active' : 'settings.center.users.inactive') | transloco }}
                   </span>
                 </td>
                 <td class="actions">
                   @if (!u.isOwner && u.id !== me()) {
-                    <button mat-icon-button type="button" [matMenuTriggerFor]="menu" [attr.aria-label]="'common.actions' | transloco"
-                            [attr.data-testid]="'user-actions-' + u.id">
-                      <mat-icon>more_vert</mat-icon>
-                    </button>
-                    <mat-menu #menu="matMenu" xPosition="before">
-                      <button mat-menu-item type="button" (click)="editRoles(u)"><mat-icon>admin_panel_settings</mat-icon>{{ 'settings.center.users.editRoles' | transloco }}</button>
-                      <button mat-menu-item type="button" (click)="resetPassword(u)"><mat-icon>key</mat-icon>{{ 'settings.center.users.resetPassword' | transloco }}</button>
-                      <button mat-menu-item type="button" (click)="setActive(u, !u.active)">
-                        <mat-icon>{{ u.active ? 'block' : 'check_circle' }}</mat-icon>
-                        {{ (u.active ? 'settings.center.users.deactivate' : 'settings.center.users.activate') | transloco }}
-                      </button>
-                    </mat-menu>
+                    <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@font.more_vert"
+                            [tuiDropdown]="menu" [tuiDropdownOpen]="menuFor() === u.id" (tuiDropdownOpenChange)="menuFor.set($event ? u.id : null)"
+                            tuiDropdownAlign="end" [attr.data-testid]="'user-actions-' + u.id">{{ 'common.actions' | transloco }}</button>
+                    <ng-template #menu>
+                      <tui-data-list>
+                        <button tuiOption type="button" iconStart="@font.admin_panel_settings" (click)="editRoles(u)">{{ 'settings.center.users.editRoles' | transloco }}</button>
+                        <button tuiOption type="button" iconStart="@font.key" (click)="resetPassword(u)">{{ 'settings.center.users.resetPassword' | transloco }}</button>
+                        <button tuiOption type="button" [iconStart]="u.active ? '@font.block' : '@font.check_circle'" [class.danger]="u.active" (click)="setActive(u, !u.active)">
+                          {{ (u.active ? 'settings.center.users.deactivate' : 'settings.center.users.activate') | transloco }}
+                        </button>
+                      </tui-data-list>
+                    </ng-template>
                   }
                 </td>
               </tr>
             } @empty {
-              @if (!loading()) { <tr><td colspan="6" class="empty-hint">{{ 'settings.center.users.empty' | transloco }}</td></tr> }
+              @if (!loading()) {
+                <tr><td colspan="5"><div class="empty-hint"><tui-icon icon="@font.group_off" /><span>{{ 'settings.center.users.empty' | transloco }}</span></div></td></tr>
+              }
             }
           </tbody>
         </table>
@@ -94,25 +115,39 @@ interface UserRow {
     </ecms-settings-section>
   `,
   styles: `
-    .owner { margin-inline-start: 8px; }
-    td { white-space: nowrap; }
-    tr.inactive td { opacity: .6; }
-    @media (max-width: 719.98px) { .hide-sm { display: none; } }
+    .table-wrap { border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m); }
+    .users td { white-space: nowrap; }
+    .who { display: flex; align-items: center; gap: 10px; min-inline-size: 0; }
+    .avatar { background: var(--ecms-surface-3); color: var(--ecms-text); font-weight: 600; flex: none; }
+    .avatar.owner { background: var(--ecms-ink); color: var(--ecms-on-ink); }
+    .who-text { display: flex; flex-direction: column; min-inline-size: 0; }
+    .name-line { display: flex; align-items: center; gap: 8px; }
+    .name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+    .login { color: var(--ecms-text-3); font-size: 12px; text-align: start; }
+    .act-col { inline-size: 48px; }
+    tr.inactive .who, tr.inactive .num { opacity: .55; }
+    .danger { color: var(--ecms-bad); }
+    @media (max-width: 959.98px) { .hide-md { display: none; } }
+    @media (max-width: 599.98px) { .hide-sm { display: none; } .owner-badge { display: none; } }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class UsersSection {
   private models = inject(ModelApi);
   private api = inject(SettingsApi);
-  private dialog = inject(MatDialog);
+  private dialogs = inject(EcmsDialogs);
   private confirm = inject(ConfirmService);
   private toast = inject(Toast);
   private i18n = inject(I18nService);
   private auth = inject(AuthService);
 
+  protected readonly skeletonRows = [1, 2, 3];
+  protected readonly initials = initialsOf;
   readonly users = signal<UserRow[]>([]);
   readonly roles = signal<RoleRow[]>([]);
   readonly loading = signal(false);
+  /** user id whose actions menu is open */
+  readonly menuFor = signal<number | null>(null);
   readonly me = () => this.auth.user()?.id ?? 0;
 
   constructor() {
@@ -136,20 +171,23 @@ export class UsersSection {
   }
 
   async create() {
-    const ref = this.dialog.open<UserCreateDialog, RoleRow[], IssuedCredentials>(UserCreateDialog, { data: this.roles(), direction: this.i18n.dir(), maxWidth: '96vw' });
-    const creds = await firstValueFrom(ref.afterClosed());
+    const creds = await this.dialogs.open<IssuedCredentials, RoleRow[]>(UserCreateDialog, {
+      data: this.roles(), label: this.i18n.t('settings.center.users.createTitle'), size: 'm',
+    });
     if (!creds) return;
     this.showCredentials(this.i18n.t('settings.center.users.createdTitle'), creds);
     void this.load();
   }
 
   editRoles(u: UserRow) {
-    this.dialog.open<UserRolesDialog, UserRolesData, boolean>(UserRolesDialog, {
-      data: { userId: u.id, userName: u.name, roles: this.roles() }, direction: this.i18n.dir(), maxWidth: '96vw',
+    this.menuFor.set(null);
+    void this.dialogs.open<boolean, UserRolesData>(UserRolesDialog, {
+      data: { userId: u.id, userName: u.name, roles: this.roles() }, label: this.i18n.t('settings.center.users.editRoles'), size: 'm',
     });
   }
 
   async resetPassword(u: UserRow) {
+    this.menuFor.set(null);
     const ok = await this.confirm.ask({ title: this.i18n.t('settings.center.users.resetTitle'), message: this.i18n.t('settings.center.users.resetConfirm'), icon: 'key' });
     if (!ok) return;
     try {
@@ -161,8 +199,9 @@ export class UsersSection {
   }
 
   async setActive(u: UserRow, active: boolean) {
+    this.menuFor.set(null);
     if (!active) {
-      const ok = await this.confirm.ask({ title: this.i18n.t('settings.center.users.deactivate'), message: this.i18n.t('settings.center.users.deactivateConfirm'), danger: true });
+      const ok = await this.confirm.ask({ title: this.i18n.t('settings.center.users.deactivate'), message: this.i18n.t('settings.center.users.deactivateConfirm'), danger: true, icon: 'block' });
       if (!ok) return;
     }
     try {
@@ -175,8 +214,10 @@ export class UsersSection {
   }
 
   private showCredentials(title: string, creds: IssuedCredentials) {
-    this.dialog.open<CredentialsDialog, CredentialsData>(CredentialsDialog, {
-      data: { title, login: creds.login, password: creds.password }, direction: this.i18n.dir(), disableClose: !!creds.password, maxWidth: '96vw',
+    void this.dialogs.open<void, CredentialsData>(CredentialsDialog, {
+      data: { title, login: creds.login, password: creds.password }, label: title, size: 's',
+      // a one-time password must not be lost to a stray Esc / overlay click
+      dismissible: !creds.password, closable: !creds.password,
     });
   }
 }

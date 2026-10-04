@@ -1,18 +1,19 @@
 import { DOCUMENT, DestroyRef, Injectable, computed, effect, inject, signal } from '@angular/core';
-import { MatIconRegistry } from '@angular/material/icon';
 import { TUI_DARK_MODE } from '@taiga-ui/core';
 import type { UserSettings } from '@ecms/shared';
 import { AppContext } from '../context/app-context';
 import { AuthService } from '../auth/auth.service';
 import { readLocalPrefs, writeLocalPrefs } from '../i18n/i18n.service';
 import { UserPrefs } from '../prefs/user-prefs.service';
-import { BRANDS, brandKey } from './brands';
+import { brandKey } from './brands';
 
 type Theme = UserSettings['theme'];
 type Density = UserSettings['density'];
 
 /**
- * OWNER: F1. Applies theme (light/dark/system), density and the center brand palette as classes on <html>.
+ * OWNER: F1. Applies theme (light/dark/system) and density.
+ * Dark mode drives Taiga through TUI_DARK_MODE (<body tuiTheme="dark">); `html.dark` / `html.compact` stay for
+ * the boot splash and density-aware styles. The tadreb.live identity is fixed: center brand palettes are no longer applied.
  * Signed in → follows the user's saved settings; signed out → follows the local (pre-boot) prefs.
  */
 @Injectable({ providedIn: 'root' })
@@ -29,12 +30,10 @@ export class ThemeService {
   readonly theme = computed<Theme>(() => (this.auth.isLoggedIn() ? this.prefs.settings().theme : this.guestTheme()));
   readonly density = computed<Density>(() => (this.auth.isLoggedIn() ? this.prefs.settings().density : this.guestDensity()));
   readonly isDark = computed(() => this.theme() === 'dark' || (this.theme() === 'system' && this.systemDark()));
+  /** @deprecated The center brand palette is no longer applied (fixed tadreb.live identity). Kept for API compatibility. */
   readonly brand = computed(() => brandKey(this.ctx.brand()));
 
   constructor() {
-    // <mat-icon> ligatures render with the self-hosted Material Symbols (Rounded) font.
-    inject(MatIconRegistry).setDefaultFontSetClass('material-symbols-rounded');
-
     const mq = this.doc.defaultView?.matchMedia?.('(prefers-color-scheme: dark)');
     if (mq) {
       this.systemDark.set(mq.matches);
@@ -51,8 +50,7 @@ export class ThemeService {
       const cl = this.doc.documentElement.classList;
       cl.toggle('dark', this.isDark());
       cl.toggle('compact', this.density() === 'compact');
-      const brand = this.brand();
-      for (const b of BRANDS) cl.toggle(`brand-${b.key}`, b.key === brand && b.key !== 'nile');
+      this.doc.documentElement.style.colorScheme = this.isDark() ? 'dark' : 'light';
     });
   }
 

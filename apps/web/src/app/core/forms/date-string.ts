@@ -1,4 +1,4 @@
-/** Date-only values travel as 'YYYY-MM-DD' strings; the Material datepicker works with Date objects. */
+/** Date-only values travel as 'YYYY-MM-DD' strings; these helpers convert to/from Date objects. */
 export function toDate(value: string | null | undefined): Date | null {
   if (!value || !/^\d{4}-\d{2}-\d{2}/.test(value)) return null;
   const [y, m, d] = value.slice(0, 10).split('-').map(Number) as [number, number, number];

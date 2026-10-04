@@ -1,7 +1,7 @@
-import { Injectable, Injector, inject, type Type } from '@angular/core';
+import { Injectable, Injector, inject, signal, type Type, type WritableSignal } from '@angular/core';
 import { TuiDialogService, type TuiDialogContext } from '@taiga-ui/core';
 import { PolymorpheusComponent, injectContext } from '@taiga-ui/polymorpheus';
-import { firstValueFrom } from 'rxjs';
+import { defer, firstValueFrom, of } from 'rxjs';
 
 export type DialogSize = 's' | 'm' | 'l' | 'fullscreen' | 'page' | 'auto';
 
@@ -10,12 +10,17 @@ export interface DialogOpenOptions<D> {
   /** dialog title (already translated) */
   label?: string;
   size?: DialogSize;
-  /** Esc / overlay click closes (default true). Set false while a request is in flight. */
+  /** Esc / overlay click closes (default true). Set false while a request is in flight, or use ctx.busy(). */
   dismissible?: boolean;
   /** show the × button (default true) */
   closable?: boolean;
   /** injector for component-scoped providers (default: the caller's root injector) */
   injector?: Injector;
+}
+
+/** Extra context field: while true, Esc / overlay / × do not close the dialog (see `dialogContext().busy`). */
+interface EcmsDialogExtras {
+  ecmsBusy?: WritableSignal<boolean>;
 }
 
 /**
@@ -31,26 +36,34 @@ export class EcmsDialogs {
   open<R = unknown, D = unknown>(component: Type<unknown>, opts: DialogOpenOptions<D> = {}): Promise<R | null> {
     const content = new PolymorpheusComponent(component, opts.injector ?? this.injector);
     const size = opts.size === 'auto' ? null : (opts.size ?? 'm');
+    const busy = signal(false);
+    // Evaluated on every Esc / overlay click / × click: a dialog with a request in flight stays open.
+    const unlessBusy = defer(() => of(!busy()));
     return firstValueFrom(
       this.tui.open<R>(content, {
         data: opts.data as never,
         label: opts.label ?? '',
         size: size as never,
-        dismissible: opts.dismissible ?? true,
-        closable: opts.closable ?? true,
-      }),
+        dismissible: opts.dismissible === false ? false : unlessBusy,
+        closable: opts.closable === false ? false : unlessBusy,
+        ecmsBusy: busy,
+      } as never),
       { defaultValue: null },
     );
   }
 }
 
-/** Inside a dialog component: `readonly ctx = dialogContext<Data, Result>();` → ctx.data, ctx.close(r), ctx.dismiss() */
+/**
+ * Inside a dialog component: `readonly ctx = dialogContext<Data, Result>();`
+ *   ctx.data, ctx.close(r), ctx.dismiss(), ctx.busy(true|false) (blocks Esc/overlay/× while a request runs).
+ */
 export function dialogContext<D = undefined, R = void>() {
-  const ctx = injectContext<TuiDialogContext<R, D>>();
+  const ctx = injectContext<TuiDialogContext<R, D> & EcmsDialogExtras>();
   return {
     get data(): D { return ctx.data as D; },
     close: (result: R) => ctx.completeWith(result),
     dismiss: () => ctx.$implicit.complete(),
+    busy: (value: boolean) => ctx.ecmsBusy?.set(value),
     raw: ctx,
   };
 }

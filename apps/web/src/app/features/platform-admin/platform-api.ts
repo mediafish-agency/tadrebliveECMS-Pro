@@ -54,3 +54,14 @@ export class PlatformApi {
     return this.http.delete<void>(API.platform.domain(domainId));
   }
 }
+
+/** Shared status-option colors (ok / warn / bad / info / muted) → tuiBadge tuiStatus appearances. */
+export function statusAppearance(color: string | null | undefined): string {
+  switch (color) {
+    case 'ok': return 'positive';
+    case 'warn': return 'warning';
+    case 'bad': return 'negative';
+    case 'info': return 'info';
+    default: return 'neutral';
+  }
+}

@@ -3,12 +3,8 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { type AbstractControl, NonNullableFormBuilder, ReactiveFormsModule, type ValidationErrors, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Clipboard } from '@angular/cdk/clipboard';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { MatSelectModule } from '@angular/material/select';
+import { TuiButton, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
+import { TuiBadge, TuiButtonLoading, TuiChevron, TuiSelect, TuiStatus, TuiStepper } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import { RESERVED_SLUGS, TENANT_STATUS, TID, tenantModel, type CreateTenantRequest, type CreateTenantResponse, type ProvisionStatus } from '@ecms/shared';
@@ -18,7 +14,7 @@ import { egMobileValidator, slugValidator, slugify, toE164 } from '../../core/fo
 import { I18nService } from '../../core/i18n/i18n.service';
 import { CopyButton } from '../../core/ui/copy-button';
 import { PageHeader } from '../../core/ui/page-header';
-import { PLATFORM_SCOPE, PlatformApi } from './platform-api';
+import { PLATFORM_SCOPE, PlatformApi, statusAppearance } from './platform-api';
 import { ProvisionChecklist } from './provision-checklist';
 
 type Phase = 'form' | 'provisioning' | 'failed' | 'done';
@@ -31,8 +27,8 @@ const MAX_POLLS = 180;
 @Component({
   selector: 'ecms-create-center',
   imports: [
-    ReactiveFormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule,
-    MatSelectModule, TranslocoPipe, CopyButton, PageHeader, ProvisionChecklist,
+    ReactiveFormsModule, RouterLink, TranslocoPipe, TuiButton, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLoader,
+    TuiTextfield, TuiBadge, TuiButtonLoading, TuiChevron, TuiSelect, TuiStatus, TuiStepper, CopyButton, PageHeader, ProvisionChecklist,
   ],
   providers: [PLATFORM_SCOPE],
   templateUrl: './create-center.page.html',
@@ -68,6 +64,14 @@ export class CreateCenterPage {
   /** Tenant status option (label + color) of the provisioned center. */
   readonly statusOption = computed(() => TENANT_STATUS.find((o) => o.value === this.status()?.status) ?? null);
   readonly slugPreview = computed(() => `${this.slugValue() || 'slug'}.${this.ctx.platformHost()}`);
+  /** wizard header: 0 = details, 1 = provisioning, 2 = ready */
+  readonly stepIndex = computed(() => ({ form: 0, provisioning: 1, failed: 1, done: 2 })[this.phase()]);
+  readonly planLabel = (v: string | null) => {
+    const p = this.plans.find((x) => x.value === v);
+    return p ? this.i18n.l(p.label) : '';
+  };
+  /** tenant status color → Taiga status appearance */
+  readonly statusAppearance = computed(() => statusAppearance(this.statusOption()?.color));
   readonly centerUrl = computed(() => {
     const r = this.result();
     return r?.url || this.status()?.url || (r ? `https://${r.slug}.${this.ctx.platformHost()}` : '');
@@ -179,3 +183,4 @@ export class CreateCenterPage {
 }
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+

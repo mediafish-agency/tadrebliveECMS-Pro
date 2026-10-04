@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { MatIconModule } from '@angular/material/icon';
+import { TuiIcon } from '@taiga-ui/core';
 import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
 import type { TenantDomainInfo } from '@ecms/shared';
 import { AppDatePipe } from '../../../core/i18n/pipes';
@@ -35,13 +35,13 @@ export const pendingVerifications = (domains: readonly DomainWithVerification[])
  */
 @Component({
   selector: 'ecms-domain-verification',
-  imports: [MatIconModule, TranslocoPipe, AppDatePipe, CopyButton],
+  imports: [TuiIcon, TranslocoPipe, AppDatePipe, CopyButton],
   providers: [provideTranslocoScope('settings')],
   template: `
     @if (records(); as v) {
       <section class="verify" [attr.data-testid]="'domain-verification-' + domain().domain">
         <header class="head">
-          <mat-icon>dns</mat-icon>
+          <span class="head-ico" aria-hidden="true"><tui-icon icon="@font.dns" /></span>
           <div class="head-text">
             <div class="title">{{ 'settings.center.domain.verify.title' | transloco }} <bdi dir="ltr" class="ltr">{{ domain().domain }}</bdi></div>
             <div class="muted small">{{ 'settings.center.domain.verify.validUntil' | transloco }} {{ v.expiresAt | appDate: 'datetime' }}</div>
@@ -100,7 +100,7 @@ export const pendingVerifications = (domains: readonly DomainWithVerification[])
           <li><div class="step-title">{{ 'settings.center.domain.verify.step3' | transloco }}</div></li>
         </ol>
 
-        <p class="muted small foot"><mat-icon>info</mat-icon><span>{{ 'settings.center.domain.verify.panelHint' | transloco }} {{ 'settings.center.domain.verify.expiryHint' | transloco }}</span></p>
+        <p class="muted small foot"><tui-icon icon="@font.info" /><span>{{ 'settings.center.domain.verify.panelHint' | transloco }} {{ 'settings.center.domain.verify.expiryHint' | transloco }}</span></p>
       </section>
     }
   `,
@@ -108,14 +108,15 @@ export const pendingVerifications = (domains: readonly DomainWithVerification[])
     :host { display: block; container-type: inline-size; }
     .verify {
       margin-block-start: var(--ecms-space-3); padding: var(--ecms-space-4); border-radius: var(--ecms-radius-m);
-      border: 1px solid var(--ecms-outline); border-inline-start: 4px solid var(--ecms-warn); background: var(--ecms-surface);
+      border: 1px solid var(--ecms-border); border-inline-start: 4px solid var(--ecms-warn); background: var(--ecms-surface);
     }
     .head { display: flex; gap: var(--ecms-space-3); align-items: flex-start; }
-    .head > mat-icon { color: var(--ecms-warn); flex: none; }
+    .head-ico { display: grid; place-items: center; flex: none; inline-size: 32px; block-size: 32px; border-radius: var(--ecms-radius-s); background: var(--ecms-warn-bg); color: var(--ecms-warn); }
+    .head-ico tui-icon { font-size: 18px; }
     .head-text { min-inline-size: 0; display: flex; flex-direction: column; gap: 2px; }
-    .title { font-weight: 700; overflow-wrap: anywhere; }
+    .title { font-weight: 600; overflow-wrap: anywhere; }
     .steps { margin: var(--ecms-space-3) 0 0; padding-inline-start: 22px; display: flex; flex-direction: column; gap: var(--ecms-space-3); }
-    .steps > li::marker { font-weight: 700; color: var(--ecms-signal); }
+    .steps > li::marker { font-weight: 600; color: var(--ecms-text-2); }
     .step-title { font-weight: 600; margin-block-end: var(--ecms-space-2); }
     .record {
       display: flex; gap: var(--ecms-space-3); align-items: flex-start; padding: var(--ecms-space-2) var(--ecms-space-3);
@@ -123,7 +124,7 @@ export const pendingVerifications = (domains: readonly DomainWithVerification[])
     }
     .type {
       flex: none; min-inline-size: 52px; text-align: center; padding: 2px 8px; margin-block-start: 6px; border-radius: var(--ecms-radius-pill);
-      font: 700 12px/20px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--ecms-signal-soft); color: var(--ecms-signal-ink);
+      font: 600 12px/20px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--ecms-ink-soft); color: var(--ecms-text);
     }
     dl { margin: 0; flex: 1; min-inline-size: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: var(--ecms-space-1) var(--ecms-space-4); }
     .cell { min-inline-size: 0; }
@@ -135,7 +136,7 @@ export const pendingVerifications = (domains: readonly DomainWithVerification[])
     }
     .alt { margin-block-start: var(--ecms-space-2); display: flex; flex-direction: column; gap: var(--ecms-space-1); }
     .foot { display: flex; gap: var(--ecms-space-2); align-items: flex-start; margin: var(--ecms-space-3) 0 0; }
-    .foot mat-icon { font-size: 18px; inline-size: 18px; block-size: 18px; flex: none; }
+    .foot tui-icon { font-size: 18px; flex: none; }
     /* narrow hosts (phone, or the platform console's side column): record type above its fields */
     @container (max-width: 520px) {
       .verify { padding: var(--ecms-space-3); }

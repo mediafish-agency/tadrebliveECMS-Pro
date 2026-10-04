@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
-import { MatIconModule } from '@angular/material/icon';
+import { TuiIcon } from '@taiga-ui/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import type { ApiError, TenantDomainInfo } from '@ecms/shared';
@@ -20,23 +20,25 @@ import { SettingsSection } from './settings-section';
  */
 @Component({
   selector: 'ecms-domain-section',
-  imports: [MatIconModule, TranslocoPipe, CopyButton, DomainList, DomainVerificationSteps, SettingsSection],
+  imports: [TuiIcon, TranslocoPipe, CopyButton, DomainList, DomainVerificationSteps, SettingsSection],
   template: `
     <ecms-settings-section icon="language" [title]="'settings.center.sections.domain' | transloco"
                            [hint]="'settings.center.hints.domain' | transloco" [savable]="false">
       <div class="primary">
         <span class="field-label">{{ 'settings.center.domain.primary' | transloco }}</span>
         <div class="link-box">
-          <mat-icon>link</mat-icon>
-          <a class="ltr strong" [href]="primaryUrl()" target="_blank" rel="noopener" data-testid="center-primary-domain">{{ primaryHost() }}</a>
+          <span class="link-ico" aria-hidden="true"><tui-icon icon="@font.link" /></span>
+          <a class="host" [href]="primaryUrl()" target="_blank" rel="noopener" data-testid="center-primary-domain"><bdi dir="ltr">{{ primaryHost() }}</bdi></a>
           <ecms-copy-button [value]="primaryUrl()" />
         </div>
-        <p class="muted small">{{ 'settings.center.domain.primaryHint' | transloco }}</p>
+        <p class="field-hint">{{ 'settings.center.domain.primaryHint' | transloco }}</p>
       </div>
 
       <hr class="divider" />
-      <span class="field-label">{{ 'settings.center.domain.custom' | transloco }}</span>
-      <p class="muted small hint">{{ 'settings.center.domain.customHint' | transloco }}</p>
+      <div class="custom-head">
+        <span class="field-label">{{ 'settings.center.domain.custom' | transloco }}</span>
+        <p class="field-hint">{{ 'settings.center.domain.customHint' | transloco }}</p>
+      </div>
       <ecms-domain-list [domains]="customDomains()" [busyId]="busyId()" [adding]="adding()" [cnameTarget]="null"
                         (add)="add($event)" (verify)="verify($event)" (remove)="remove($event)" />
       @for (d of pending(); track d.id) {
@@ -45,14 +47,21 @@ import { SettingsSection } from './settings-section';
     </ecms-settings-section>
   `,
   styles: `
+    .primary { display: flex; flex-direction: column; gap: 4px; }
+    .primary .field-label { margin-block-end: 4px; }
     .link-box {
-      display: flex; align-items: center; gap: 8px; padding-block: 6px; padding-inline: 12px 6px; border-radius: 12px;
-      background: var(--ecms-surface-2); max-inline-size: 560px;
-      a { flex: 1; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
-      mat-icon { color: var(--ecms-signal); }
+      display: flex; align-items: center; gap: 10px; padding-block: 8px; padding-inline: 8px; border-radius: var(--ecms-radius-m);
+      background: var(--ecms-surface-2); border: 1px solid var(--ecms-border); max-inline-size: 560px;
     }
-    .primary p { margin-block-start: 6px; }
-    .hint { margin-block: -4px 12px; }
+    .link-ico {
+      display: grid; place-items: center; flex: none; inline-size: 32px; block-size: 32px; border-radius: var(--ecms-radius-s);
+      background: var(--ecms-surface); color: var(--ecms-text-2);
+      tui-icon { font-size: 18px; }
+    }
+    .host { flex: 1; min-inline-size: 0; color: var(--ecms-link); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+    .host:hover { text-decoration: underline; }
+    .custom-head { margin-block-end: 12px; }
+    .custom-head .field-label { margin-block-end: 2px; }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
