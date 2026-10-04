@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-04 19:30. Rounds 1–2 + polish COMPLETE and deployed (25ff35a). Round 3 RUNNING: workflow `ecms-round3` (wf_922ddd0b-fab), worktrees ~/ecms-wt/{dl,wa,tm} (branches r3-dl, r3-wa, r3-tm). After it: merge dl→tm→wa into int (resolve app.routes/menu conflicts), gates + full e2e, apply Caddy /downloads block on VPS + run scripts/publish-desktop.sh --yes, deploy, prod smoke.
+> Read this first when resuming. Last updated: 2026-10-04 21:15. Rounds 1–2 + polish deployed (25ff35a). Round 3 in final fix: workflow `ecms-round3-fix2` (wf_ffad4306-c7f). r3-wa APPROVED; r3-dl + r3-tm (12h time reworked to parse-on-commit) being fixed/re-reviewed. Caddy /downloads block is LIVE on the VPS (backup kept; manifest → 204 until published). Next: merge dl→tm→wa into int (attendance-sheet.page.ts may conflict between tm/wa — keep wa's shared renderTemplate version), gates + e2e, deploy, `bash scripts/publish-desktop.sh --yes`, prod smoke.
 
 ## 1. Original task and final objectives
 - **Round 1:** a SaaS for Egyptian education centers.
