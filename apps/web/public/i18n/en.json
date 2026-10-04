@@ -148,7 +148,11 @@
     "domain_taken": "This domain is already in use",
     "dns_not_ready": "DNS is not ready yet, try again later",
     "minLength": "Too short",
-    "passwordMismatch": "Passwords do not match"
+    "passwordMismatch": "Passwords do not match",
+    "email": "Invalid email address",
+    "min": "Value is below the minimum",
+    "max": "Value is above the maximum",
+    "maxlength": "Text is too long"
   },
   "domains": {
     "title": "Domains",

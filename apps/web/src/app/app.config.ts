@@ -12,11 +12,13 @@ import { AppContext } from './core/context/app-context';
 import { AuthService } from './core/auth/auth.service';
 import { I18nService } from './core/i18n/i18n.service';
 import { ThemeService } from './core/theme/theme.service';
+import { provideEcmsTaiga } from './core/ui/taiga.providers';
 import { UserPrefs } from './core/prefs/user-prefs.service';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
+    ...provideEcmsTaiga(),
     provideRouter(routes, withComponentInputBinding(), withRouterConfig({ paramsInheritanceStrategy: 'always' })),
     provideHttpClient(withFetch(), withInterceptors([apiInterceptor])),
     provideTransloco({

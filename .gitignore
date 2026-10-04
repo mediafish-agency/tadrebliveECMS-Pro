@@ -23,3 +23,6 @@ playwright-report/
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# generated (scripts/sync-taiga-icons.mjs)
+apps/web/public/assets/taiga-ui/

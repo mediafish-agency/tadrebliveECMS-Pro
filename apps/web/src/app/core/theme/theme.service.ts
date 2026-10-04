@@ -1,5 +1,6 @@
 import { DOCUMENT, DestroyRef, Injectable, computed, effect, inject, signal } from '@angular/core';
 import { MatIconRegistry } from '@angular/material/icon';
+import { TUI_DARK_MODE } from '@taiga-ui/core';
 import type { UserSettings } from '@ecms/shared';
 import { AppContext } from '../context/app-context';
 import { AuthService } from '../auth/auth.service';
@@ -41,6 +42,10 @@ export class ThemeService {
       mq.addEventListener('change', onChange);
       inject(DestroyRef).onDestroy(() => mq.removeEventListener('change', onChange));
     }
+
+    // Taiga reads <body tuiTheme>; TUI_DARK_MODE drives it.
+    const tuiDark = inject(TUI_DARK_MODE);
+    effect(() => tuiDark.set(this.isDark()));
 
     effect(() => {
       const cl = this.doc.documentElement.classList;

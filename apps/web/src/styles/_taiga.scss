@@ -1,0 +1,78 @@
+// Taiga UI 5 theme overrides — tadreb.live identity: charcoal #444444 + signal red #DC0022, Rubik.
+// accent-1 (charcoal) = default buttons / checked controls / focus ring  → "focused" never looks "invalid".
+// accent-2 (red)      = the ONE primary CTA per screen (appearance="accent"), links, signals.
+@mixin apply() {
+  :root {
+    --tui-typography-family-text: 'Rubik Variable', 'Rubik', system-ui, sans-serif;
+    --tui-typography-family-display: 'Rubik Variable', 'Rubik', system-ui, sans-serif;
+    --tui-font-icon: 'Material Symbols Rounded';
+    --tui-theme-color: #2b2b2b; // navigation header/aside
+    --tui-radius-xs: 0.375rem;
+    --tui-radius-s: 0.5rem;
+    --tui-radius-m: 0.625rem;
+    --tui-radius-l: 0.875rem;
+  }
+
+  @media screen {
+    :root,
+    [tuiTheme='light'] {
+      --tui-background-base: #ffffff;
+      --tui-background-base-alt: #f7f6f3;
+      --tui-background-neutral-1: rgba(68, 68, 68, 0.06);
+      --tui-background-neutral-1-hover: rgba(68, 68, 68, 0.1);
+      --tui-background-neutral-1-pressed: rgba(68, 68, 68, 0.14);
+      --tui-background-accent-1: #444444;
+      --tui-background-accent-1-hover: #555555;
+      --tui-background-accent-1-pressed: #2e2e2e;
+      --tui-text-primary-on-accent-1: #ffffff;
+      --tui-background-accent-2: #dc0022;
+      --tui-background-accent-2-hover: #c4001f;
+      --tui-background-accent-2-pressed: #a3001a;
+      --tui-text-primary-on-accent-2: #ffffff;
+      --tui-background-accent-opposite: #2b2b2b;
+      --tui-text-primary: #2b2b2b;
+      --tui-text-secondary: rgba(43, 43, 43, 0.7);
+      --tui-text-tertiary: rgba(43, 43, 43, 0.5);
+      --tui-text-action: #c4001f;
+      --tui-text-action-hover: #dc0022;
+      --tui-border-normal: rgba(68, 68, 68, 0.14);
+      --tui-border-hover: rgba(68, 68, 68, 0.26);
+      --tui-border-focus: rgba(68, 68, 68, 0.64);
+      --tui-service-selection-background: rgba(220, 0, 34, 0.14);
+    }
+
+    [tuiTheme='dark'] {
+      --tui-background-base: #1e1e1e;
+      --tui-background-base-alt: #262626;
+      --tui-background-elevation-1: #262626;
+      --tui-background-elevation-2: #2c2c2c;
+      --tui-background-elevation-3: #333333;
+      --tui-background-accent-1: #ececec;
+      --tui-background-accent-1-hover: #ffffff;
+      --tui-background-accent-1-pressed: #d0d0d0;
+      --tui-text-primary-on-accent-1: #1e1e1e;
+      --tui-background-accent-2: #dc0022;
+      --tui-background-accent-2-hover: #f0294a;
+      --tui-background-accent-2-pressed: #b5001c;
+      --tui-text-primary-on-accent-2: #ffffff;
+      --tui-text-action: #ff5a6e;
+      --tui-text-action-hover: #ff8090;
+      --tui-theme-color: #161616;
+    }
+  }
+
+  // Signal discipline: neutral buttons are charcoal, red is reserved for appearance="accent" (the one CTA),
+  // links and signals. Use appearance="secondary-destructive" for delete actions.
+  [tuiAppearance][data-appearance='secondary'],
+  [tuiAppearance][data-appearance='flat'] {
+    color: var(--tui-text-primary);
+  }
+
+  // Material Symbols through Taiga's `@font.<name>` icons (<tui-icon icon="@font.edit"/>, iconStart="@font.add").
+  [tuiIcons][data-icon-start='font']::before,
+  [tuiIcons][data-icon-end='font']::after,
+  tui-icon[data-icon='font']::before {
+    font-feature-settings: 'liga';
+    font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+  }
+}

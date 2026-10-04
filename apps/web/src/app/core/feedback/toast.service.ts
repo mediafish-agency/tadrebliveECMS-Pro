@@ -1,22 +1,22 @@
 import { Injectable, inject } from '@angular/core';
-import { MatSnackBar } from '@angular/material/snack-bar';
+import { TuiNotificationService } from '@taiga-ui/core';
 import type { ApiError } from '@ecms/shared';
 import { I18nService } from '../i18n/i18n.service';
 
-/** Snackbar notifications. error() understands ApiError bodies ({code, message:{ar,en}}). */
+/** Notifications (Taiga UI). error() understands ApiError bodies ({code, message:{ar,en}}). */
 @Injectable({ providedIn: 'root' })
 export class Toast {
-  private snack = inject(MatSnackBar);
+  private notify = inject(TuiNotificationService);
   private i18n = inject(I18nService);
 
   success(message: string) {
-    this.snack.open(message, undefined, { duration: 2500, panelClass: 'toast-ok', direction: this.i18n.dir() });
+    this.notify.open(message, { appearance: 'positive', icon: '@font.check_circle', autoClose: 2500 } as never).subscribe();
   }
   info(message: string) {
-    this.snack.open(message, undefined, { duration: 3500, direction: this.i18n.dir() });
+    this.notify.open(message, { appearance: 'info', icon: '@font.info', autoClose: 3500 } as never).subscribe();
   }
   error(err: unknown, fallbackKey = 'errors.generic') {
-    this.snack.open(this.message(err, fallbackKey), this.i18n.lang() === 'ar' ? 'تمام' : 'OK', { duration: 6000, panelClass: 'toast-error', direction: this.i18n.dir() });
+    this.notify.open(this.message(err, fallbackKey), { appearance: 'negative', icon: '@font.error', autoClose: 6000 } as never).subscribe();
   }
   /** Best human message for an HttpErrorResponse / ApiError. */
   message(err: unknown, fallbackKey = 'errors.generic'): string {

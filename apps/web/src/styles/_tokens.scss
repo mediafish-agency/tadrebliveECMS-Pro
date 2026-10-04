@@ -1,4 +1,5 @@
-// OWNER: F1. App-level design tokens (status colors, spacing on an 8px grid, radii, shell sizes).
+// App design tokens. Components use ONLY --ecms-* (and --tui-* typography); never --mat-sys-*.
+// See docs/DESIGN.md for the --mat-sys-* → --ecms-* mapping used by the migration.
 @mixin apply() {
   :root {
     --ecms-space-1: 4px;
@@ -11,29 +12,80 @@
 
     --ecms-radius-s: 8px;
     --ecms-radius-m: 12px;
-    --ecms-radius-l: 16px;
+    --ecms-radius-l: 14px;
     --ecms-radius-pill: 999px;
 
-    --ecms-topbar-h: 56px;
-    --ecms-sidebar-w: 256px;
+    --ecms-topbar-h: 60px;
+    --ecms-sidebar-w: 264px;
     --ecms-rail-w: 72px;
-    --ecms-page-max: 1280px;
+    --ecms-page-max: 1320px;
     --ecms-form-max: 1100px;
 
-    --ecms-outline: var(--mat-sys-outline-variant);
-    --ecms-elevation-1: 0 1px 2px rgb(0 0 0 / 6%), 0 1px 3px rgb(0 0 0 / 4%);
-    --ecms-elevation-2: 0 4px 16px rgb(0 0 0 / 8%);
+    // brand
+    --ecms-charcoal: #444444;
+    --ecms-ink-strong: #2b2b2b;
+    --ecms-red: #dc0022;
+    --ecms-red-hover: #c4001f;
+    --ecms-red-pressed: #a3001a;
 
-    /* Status colors: foreground + soft background, both schemes. */
-    --ecms-ok: light-dark(#1e7a3c, #7fd99a);
-    --ecms-ok-bg: light-dark(#e3f4e8, #12351f);
-    --ecms-warn: light-dark(#9a5b00, #ffc670);
-    --ecms-warn-bg: light-dark(#fff1d9, #3d2a05);
-    --ecms-bad: light-dark(#b3261e, #ffb4ab);
-    --ecms-bad-bg: light-dark(#fde7e5, #4a1512);
-    --ecms-info: light-dark(#1b4f8a, #a6c8ff);
-    --ecms-info-bg: light-dark(#e3edfa, #12294a);
-    --ecms-muted: light-dark(#5d5e63, #c6c6cc);
-    --ecms-muted-bg: light-dark(#eeeef3, #2e3035);
+    --ecms-elevation-1: 0 1px 2px rgb(30 30 30 / 6%), 0 1px 3px rgb(30 30 30 / 4%);
+    --ecms-elevation-2: 0 10px 30px -12px rgb(30 30 30 / 22%);
+
+    // status: foreground + soft background (always pair with an icon)
+    --ecms-ok: #18794e;
+    --ecms-ok-bg: #e6f4ec;
+    --ecms-warn: #9a5b00;
+    --ecms-warn-bg: #fff2dc;
+    --ecms-bad: #c4001f;
+    --ecms-bad-bg: #fde8eb;
+    --ecms-info: #2b5c8a;
+    --ecms-info-bg: #e7eff8;
+    --ecms-muted: #5f5f5f;
+    --ecms-muted-bg: rgba(68, 68, 68, 0.08);
+
+    --ecms-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+    --ecms-dur: 220ms;
+  }
+
+  // Semantic tokens are declared on every theme root so they re-resolve when <body tuiTheme="dark"> flips Taiga's vars.
+  :root,
+  [tuiTheme] {
+    // semantic (follow Taiga light/dark)
+    --ecms-canvas: var(--tui-background-base-alt);
+    --ecms-surface: var(--tui-background-base);
+    --ecms-surface-2: var(--tui-background-neutral-1);
+    --ecms-surface-3: var(--tui-background-neutral-1-hover);
+    --ecms-text: var(--tui-text-primary);
+    --ecms-text-2: var(--tui-text-secondary);
+    --ecms-text-3: var(--tui-text-tertiary);
+    --ecms-border: var(--tui-border-normal);
+    --ecms-border-strong: var(--tui-border-hover);
+    --ecms-ink: var(--tui-background-accent-1);            // charcoal (white-ish in dark)
+    --ecms-on-ink: var(--tui-text-primary-on-accent-1);
+    --ecms-ink-soft: rgba(68, 68, 68, 0.08);
+    --ecms-signal: var(--tui-background-accent-2);          // red
+    --ecms-on-signal: var(--tui-text-primary-on-accent-2);
+    --ecms-signal-soft: rgba(220, 0, 34, 0.08);
+    --ecms-signal-ink: #a3001a;
+    --ecms-link: var(--tui-text-action);
+
+  }
+
+  [tuiTheme='dark'] {
+    --ecms-ink-soft: rgba(255, 255, 255, 0.08);
+    --ecms-signal-soft: rgba(220, 0, 34, 0.18);
+    --ecms-signal-ink: #ff8090;
+    --ecms-elevation-1: 0 1px 2px rgb(0 0 0 / 40%);
+    --ecms-elevation-2: 0 12px 32px -12px rgb(0 0 0 / 60%);
+    --ecms-ok: #6fd39c;
+    --ecms-ok-bg: #12301f;
+    --ecms-warn: #ffc670;
+    --ecms-warn-bg: #3a2906;
+    --ecms-bad: #ff8090;
+    --ecms-bad-bg: #431018;
+    --ecms-info: #9cc4ee;
+    --ecms-info-bg: #13283f;
+    --ecms-muted: #bdbdbd;
+    --ecms-muted-bg: rgba(255, 255, 255, 0.08);
   }
 }
