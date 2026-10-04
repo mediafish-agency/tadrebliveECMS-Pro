@@ -19,7 +19,7 @@ const grouping = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
     :host { display: block; }
     mat-form-field { inline-size: 100%; }
     input { direction: ltr; text-align: end; font-variant-numeric: tabular-nums; }
-    .cur { color: var(--mat-sys-on-surface-variant); padding-inline: 4px; }
+    .cur { color: var(--ecms-text-2); padding-inline: 4px; }
   `,
   template: `
     <mat-form-field appearance="outline" subscriptSizing="dynamic">

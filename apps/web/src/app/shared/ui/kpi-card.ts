@@ -14,10 +14,10 @@ import { useSymbolIcons } from './icons';
   host: { '[attr.data-tone]': 'tone()', role: 'group', '[attr.aria-label]': 'label()' },
   styles: `
     :host {
-      --tone: var(--mat-sys-primary); --tone-soft: var(--mat-sys-primary-container); --tone-on: var(--mat-sys-on-primary-container);
+      --tone: var(--ecms-signal); --tone-soft: var(--ecms-signal-soft); --tone-on: var(--ecms-signal-ink);
       display: flex; flex-direction: column; gap: 6px; min-inline-size: 0;
-      padding: 16px; border-radius: 16px; background: var(--mat-sys-surface);
-      border: 1px solid var(--mat-sys-outline-variant); position: relative; overflow: hidden;
+      padding: 16px; border-radius: 16px; background: var(--ecms-surface);
+      border: 1px solid var(--ecms-border); position: relative; overflow: hidden;
     }
     :host::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: 4px; background: var(--tone); }
     :host([data-tone='ok']) { --tone: light-dark(#1d7a3c, #8fd6a3); --tone-soft: light-dark(#e3f4e8, #17351f); --tone-on: light-dark(#1d6b35, #8fd6a3); }
@@ -25,11 +25,11 @@ import { useSymbolIcons } from './icons';
     :host([data-tone='bad']) { --tone: light-dark(#c4320a, #f4a29b); --tone-soft: light-dark(#fde4e2, #401614); --tone-on: light-dark(#b42318, #f4a29b); }
     :host([data-tone='info']) { --tone: light-dark(#1b4f8a, #9cc3ee); --tone-soft: light-dark(#e2ecf9, #13283f); --tone-on: light-dark(#1b4f8a, #9cc3ee); }
     .top { display: flex; align-items: center; gap: 10px; }
-    .label { flex: 1; min-inline-size: 0; color: var(--mat-sys-on-surface-variant); font: var(--mat-sys-label-large); }
+    .label { flex: 1; min-inline-size: 0; color: var(--ecms-text-2); font: var(--tui-typography-ui-m); }
     .icon { inline-size: 40px; block-size: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--tone-soft); color: var(--tone-on); flex: none; }
-    .value { font: var(--mat-sys-headline-small); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--mat-sys-on-surface); min-block-size: 36px; overflow-wrap: anywhere; }
-    .hint { color: var(--mat-sys-on-surface-variant); font: var(--mat-sys-body-small); }
-    .skeleton { block-size: 28px; inline-size: 60%; border-radius: 8px; background: var(--mat-sys-surface-container-high); animation: pulse 1.2s ease-in-out infinite; }
+    .value { font: var(--tui-typography-heading-h5); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ecms-text); min-block-size: 36px; overflow-wrap: anywhere; }
+    .hint { color: var(--ecms-text-2); font: var(--tui-typography-body-s); }
+    .skeleton { block-size: 28px; inline-size: 60%; border-radius: 8px; background: var(--ecms-surface-3); animation: pulse 1.2s ease-in-out infinite; }
     @keyframes pulse { 50% { opacity: .45; } }
     @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
   `,

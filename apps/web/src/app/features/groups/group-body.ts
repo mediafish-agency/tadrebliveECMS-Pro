@@ -66,14 +66,14 @@ const SCHEDULE = 'schedule';
     :host { display: block; }
     .sections { display: flex; flex-direction: column; gap: 12px; padding-block: 8px; }
     .section { border: 0; margin: 0; padding: 0;
-      legend { padding: 0; margin-block-end: 8px; font-weight: 700; font-size: .95rem; color: var(--mat-sys-primary); } }
-    .section + .section { border-block-start: 1px solid var(--mat-sys-outline-variant); padding-block-start: 12px; }
+      legend { padding: 0; margin-block-end: 8px; font-weight: 700; font-size: .95rem; color: var(--ecms-signal); } }
+    .section + .section { border-block-start: 1px solid var(--ecms-border); padding-block-start: 12px; }
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; }
     .wide { grid-column: 1 / -1; }
     @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
     .tabs { margin-block-start: 16px; }
     .pane { padding-block: 12px; }
-    .hint { display: flex; align-items: center; gap: 6px; color: var(--mat-sys-on-surface-variant); font-size: .85rem; }
+    .hint { display: flex; align-items: center; gap: 6px; color: var(--ecms-text-2); font-size: .85rem; }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

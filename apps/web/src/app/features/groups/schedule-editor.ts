@@ -95,18 +95,18 @@ export function scheduleErrors(slots: ScheduleSlot[]): ValidationErrors | null {
   `,
   styles: `
     :host { display: block; }
-    .editor { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; border: 1px solid var(--mat-sys-outline-variant);
-      background: var(--mat-sys-surface); }
+    .editor { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; border: 1px solid var(--ecms-border);
+      background: var(--ecms-surface); }
     .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
     .title { font-weight: 700; }
-    .summary { color: var(--mat-sys-on-surface-variant); font-size: .875rem; }
+    .summary { color: var(--ecms-text-2); font-size: .875rem; }
     .slot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px; border-radius: 10px; }
-    .slot.invalid { background: color-mix(in srgb, var(--mat-sys-error) 8%, transparent); }
+    .slot.invalid { background: color-mix(in srgb, var(--ecms-bad) 8%, transparent); }
     .day { flex: 1 1 150px; }
     .time { flex: 0 1 130px; }
-    .dur { min-inline-size: 64px; color: var(--mat-sys-on-surface-variant); font-size: .85rem; }
-    .empty { margin: 0; color: var(--mat-sys-on-surface-variant); }
-    .error { margin: 0; color: var(--mat-sys-error); font-size: .875rem; }
+    .dur { min-inline-size: 64px; color: var(--ecms-text-2); font-size: .85rem; }
+    .empty { margin: 0; color: var(--ecms-text-2); }
+    .error { margin: 0; color: var(--ecms-bad); font-size: .875rem; }
     button[mat-stroked-button] { align-self: flex-start; }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

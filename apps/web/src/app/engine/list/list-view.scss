@@ -2,10 +2,10 @@
 .progress { block-size: 4px; margin-inline: 20px; }
 .scroller {
   margin-inline: 20px; margin-block-end: 20px; overflow: auto; max-block-size: calc(100dvh - var(--ecms-list-offset));
-  border: 1px solid var(--mat-sys-outline-variant); border-radius: 14px; background: var(--mat-sys-surface);
+  border: 1px solid var(--ecms-border); border-radius: 14px; background: var(--ecms-surface);
   &:focus { outline: none; }
 }
-.empty { margin-inline: 20px; border-radius: 14px; background: var(--mat-sys-surface); border: 1px solid var(--mat-sys-outline-variant); }
+.empty { margin-inline: 20px; border-radius: 14px; background: var(--ecms-surface); border: 1px solid var(--ecms-border); }
 :host.embedded {
   .progress, .scroller, .empty { margin-inline: 0; }
   .scroller { max-block-size: none; overflow-y: visible; overflow-x: auto; }

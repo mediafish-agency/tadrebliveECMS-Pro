@@ -84,11 +84,11 @@ const SECTIONS: readonly SectionDef[] = [
     .tabs { display: flex; flex-direction: column; gap: 4px; position: sticky; inset-block-start: 16px; }
     .tab {
       display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 14px; text-decoration: none;
-      color: var(--mat-sys-on-surface-variant); border: 1px solid transparent;
+      color: var(--ecms-text-2); border: 1px solid transparent;
     }
-    .tab:hover { background: var(--mat-sys-surface-container-high); }
-    .tab.on { background: var(--mat-sys-surface); border-color: var(--ecms-outline); color: var(--mat-sys-on-surface); }
-    .tab.on mat-icon { color: var(--mat-sys-primary); }
+    .tab:hover { background: var(--ecms-surface-3); }
+    .tab.on { background: var(--ecms-surface); border-color: var(--ecms-outline); color: var(--ecms-text); }
+    .tab.on mat-icon { color: var(--ecms-signal); }
     .tab-text { display: flex; flex-direction: column; min-inline-size: 0; }
     .tab-title { font-weight: 700; }
     .tab-hint { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

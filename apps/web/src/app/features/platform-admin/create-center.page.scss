@@ -18,10 +18,10 @@
   }
   .creds {
     display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 20px; align-items: center; margin: 0;
-    padding: 16px; border-radius: 12px; background: var(--mat-sys-surface-container);
-    dt { color: var(--mat-sys-on-surface-variant); }
+    padding: 16px; border-radius: 12px; background: var(--ecms-surface-2);
+    dt { color: var(--ecms-text-2); }
     dd { margin: 0; display: flex; align-items: center; gap: 4px; min-inline-size: 0; font-size: 15px; overflow-wrap: anywhere; }
-    a { color: var(--mat-sys-primary); }
+    a { color: var(--ecms-signal); }
   }
   .form-actions { flex-wrap: wrap; }
 }

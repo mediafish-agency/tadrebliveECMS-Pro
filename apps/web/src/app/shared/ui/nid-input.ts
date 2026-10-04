@@ -26,7 +26,7 @@ import { useSymbolIcons } from './icons';
     mat-form-field { inline-size: 100%; }
     input { direction: ltr; font-variant-numeric: tabular-nums; letter-spacing: .06em; }
     :host-context([dir='rtl']) input { text-align: end; }
-    .ok { color: var(--mat-sys-primary); }
+    .ok { color: var(--ecms-signal); }
   `,
   template: `
     <mat-form-field appearance="outline" subscriptSizing="dynamic">

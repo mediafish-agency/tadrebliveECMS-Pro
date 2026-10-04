@@ -98,9 +98,9 @@ import { CopyButton } from './copy-button';
     .domains { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
     .domain {
       display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--ecms-outline);
-      border-radius: 12px; background: var(--mat-sys-surface);
+      border-radius: 12px; background: var(--ecms-surface);
     }
-    .kind { color: var(--mat-sys-primary); }
+    .kind { color: var(--ecms-signal); }
     .main { flex: 1; min-inline-size: 0; display: flex; flex-direction: column; gap: 4px; }
     .host { font-weight: 700; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
     .host:hover { text-decoration: underline; }
@@ -113,7 +113,7 @@ import { CopyButton } from './copy-button';
     .howto { margin-block-start: 12px; }
     .howto ol { margin: 6px 0 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 6px; }
     .target { display: inline-flex; align-items: center; gap: 2px; margin-inline-start: 4px; }
-    code { background: var(--mat-sys-surface); padding: 2px 8px; border-radius: 6px; font-size: 13px; }
+    code { background: var(--ecms-surface); padding: 2px 8px; border-radius: 6px; font-size: 13px; }
     mat-spinner { display: inline-block; margin-inline-end: 6px; vertical-align: middle; --mat-progress-spinner-active-indicator-color: currentColor; }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

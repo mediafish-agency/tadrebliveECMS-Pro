@@ -17,16 +17,16 @@ import { useSymbolIcons } from './icons';
   styles: `
     :host { display: block; }
     .zone { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; cursor: pointer;
-      padding-block: 32px; padding-inline: 16px; border-radius: 16px; border: 2px dashed var(--mat-sys-outline-variant);
-      background: var(--mat-sys-surface); color: var(--mat-sys-on-surface-variant); transition: border-color .15s, background .15s; }
-    .zone:hover, .zone:focus-visible { border-color: var(--mat-sys-primary); outline: none; }
-    .zone.over { border-color: var(--mat-sys-primary); background: var(--mat-sys-primary-container); color: var(--mat-sys-on-primary-container); }
+      padding-block: 32px; padding-inline: 16px; border-radius: 16px; border: 2px dashed var(--ecms-border);
+      background: var(--ecms-surface); color: var(--ecms-text-2); transition: border-color .15s, background .15s; }
+    .zone:hover, .zone:focus-visible { border-color: var(--ecms-signal); outline: none; }
+    .zone.over { border-color: var(--ecms-signal); background: var(--ecms-signal-soft); color: var(--ecms-signal-ink); }
     .zone.disabled { opacity: .6; pointer-events: none; }
-    mat-icon { font-size: 40px; inline-size: 40px; block-size: 40px; color: var(--mat-sys-primary); }
-    strong { color: var(--mat-sys-on-surface); font: var(--mat-sys-title-small); }
-    .file { display: inline-flex; align-items: center; gap: 6px; margin-block-start: 6px; color: var(--mat-sys-on-surface); direction: ltr; unicode-bidi: isolate; }
+    mat-icon { font-size: 40px; inline-size: 40px; block-size: 40px; color: var(--ecms-signal); }
+    strong { color: var(--ecms-text); font: var(--tui-typography-ui-l); }
+    .file { display: inline-flex; align-items: center; gap: 6px; margin-block-start: 6px; color: var(--ecms-text); direction: ltr; unicode-bidi: isolate; }
     .file mat-icon { font-size: 18px; inline-size: 18px; block-size: 18px; }
-    .err { color: var(--mat-sys-error); }
+    .err { color: var(--ecms-bad); }
     input { display: none; }
   `,
   template: `

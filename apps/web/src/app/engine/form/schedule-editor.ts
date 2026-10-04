@@ -19,12 +19,12 @@ const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host { display: block; }
-    .head { display: flex; align-items: center; gap: 8px; margin-block-end: 6px; color: var(--mat-sys-on-surface-variant); font: var(--mat-sys-label-large); }
+    .head { display: flex; align-items: center; gap: 8px; margin-block-end: 6px; color: var(--ecms-text-2); font: var(--tui-typography-ui-m); }
     .row { display: grid; grid-template-columns: minmax(120px, 1.3fr) 1fr 1fr auto; gap: 8px; align-items: center; margin-block-end: 6px; }
     mat-form-field { inline-size: 100%; }
     input[type='time'] { direction: ltr; }
-    .empty { color: var(--mat-sys-on-surface-variant); margin-block: 4px 8px; }
-    .bad { color: var(--mat-sys-error); font-size: 12px; grid-column: 1 / -1; margin-block-start: -4px; }
+    .empty { color: var(--ecms-text-2); margin-block: 4px 8px; }
+    .bad { color: var(--ecms-bad); font-size: 12px; grid-column: 1 / -1; margin-block-start: -4px; }
     @media (max-width: 599.98px) { .row { grid-template-columns: 1fr 1fr auto; } .row .day { grid-column: 1 / -1; } }
   `,
   template: `

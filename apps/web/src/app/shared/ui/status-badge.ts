@@ -10,7 +10,7 @@ import { LabelPipe } from '../../core/i18n/pipes';
   host: { '[attr.data-tone]': 'tone()', '[class.empty]': '!option() && !value()' },
   styles: `
     :host {
-      --tone-bg: var(--mat-sys-surface-container-high); --tone-fg: var(--mat-sys-on-surface-variant);
+      --tone-bg: var(--ecms-surface-3); --tone-fg: var(--ecms-text-2);
       display: inline-flex; align-items: center; gap: 6px; max-inline-size: 100%;
       padding-block: 2px; padding-inline: 10px; border-radius: 999px;
       background: var(--tone-bg); color: var(--tone-fg);
@@ -22,7 +22,7 @@ import { LabelPipe } from '../../core/i18n/pipes';
     :host([data-tone='warn']) { --tone-bg: light-dark(#fff1d6, #3d2c0b); --tone-fg: light-dark(#8a5300, #f2c26b); }
     :host([data-tone='bad']) { --tone-bg: light-dark(#fde4e2, #401614); --tone-fg: light-dark(#b42318, #f4a29b); }
     :host([data-tone='info']) { --tone-bg: light-dark(#e2ecf9, #13283f); --tone-fg: light-dark(#1b4f8a, #9cc3ee); }
-    :host([data-tone='muted']) { --tone-bg: var(--mat-sys-surface-container-high); --tone-fg: var(--mat-sys-on-surface-variant); }
+    :host([data-tone='muted']) { --tone-bg: var(--ecms-surface-3); --tone-fg: var(--ecms-text-2); }
     span { overflow: hidden; text-overflow: ellipsis; }
   `,
   template: `<span>@if (option(); as o) { {{ o.label | l }} } @else { {{ value() }} }</span><ng-content />`,

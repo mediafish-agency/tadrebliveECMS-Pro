@@ -80,23 +80,23 @@ function barPath(x: number, y: number, w: number, h: number): string {
     :host { display: block; }
     .chart { position: relative; block-size: 220px; }
     .plot { inline-size: 100%; block-size: 200px; display: block; overflow: visible; }
-    .baseline { stroke: var(--mat-sys-outline-variant); stroke-width: 1; vector-effect: non-scaling-stroke; }
-    .bar { fill: color-mix(in srgb, var(--mat-sys-primary) 55%, var(--mat-sys-surface)); transition: fill .12s; }
-    .bar.latest { fill: var(--mat-sys-primary); }
-    .bar.active { fill: color-mix(in srgb, var(--mat-sys-primary) 80%, var(--mat-sys-on-surface)); }
+    .baseline { stroke: var(--ecms-border); stroke-width: 1; vector-effect: non-scaling-stroke; }
+    .bar { fill: color-mix(in srgb, var(--ecms-signal) 55%, var(--ecms-surface)); transition: fill .12s; }
+    .bar.latest { fill: var(--ecms-signal); }
+    .bar.active { fill: color-mix(in srgb, var(--ecms-signal) 80%, var(--ecms-text)); }
     .hit { fill: transparent; }
     .labels, .focusables { position: absolute; inset: 0; pointer-events: none; }
     .month, .value, .focus-target { position: absolute; transform: translateX(-50%); white-space: nowrap; }
     :host-context([dir='rtl']) .month, :host-context([dir='rtl']) .value, :host-context([dir='rtl']) .focus-target,
     :host-context([dir='rtl']) .tooltip { transform: translateX(50%); }
-    .month { inset-block-end: 0; font-size: .75rem; color: var(--mat-sys-on-surface-variant); }
-    .value { font-size: .75rem; font-weight: 700; color: var(--mat-sys-on-surface); }
+    .month { inset-block-end: 0; font-size: .75rem; color: var(--ecms-text-2); }
+    .value { font-size: .75rem; font-weight: 700; color: var(--ecms-text); }
     .focus-target { inset-block-start: 0; inline-size: 40px; block-size: 200px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
-    .focus-target:focus-visible { opacity: 1; background: transparent; outline: 2px solid var(--mat-sys-primary); border-radius: 6px; }
+    .focus-target:focus-visible { opacity: 1; background: transparent; outline: 2px solid var(--ecms-signal); border-radius: 6px; }
     .tooltip {
       position: absolute; inset-block-start: 0; transform: translateX(-50%); pointer-events: none; z-index: 1;
       display: flex; flex-direction: column; align-items: center; padding: 4px 10px; border-radius: 8px;
-      background: var(--mat-sys-inverse-surface); color: var(--mat-sys-inverse-on-surface); font-size: .8rem; box-shadow: 0 4px 12px rgb(0 0 0 / 18%);
+      background: var(--ecms-ink); color: var(--ecms-on-ink); font-size: .8rem; box-shadow: 0 4px 12px rgb(0 0 0 / 18%);
     }
     .tt-month { opacity: .85; }
     .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

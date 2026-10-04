@@ -18,8 +18,8 @@ interface SectionView {
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host { display: block; }
-    .section + .section { margin-block-start: 20px; padding-block-start: 16px; border-block-start: 1px solid var(--mat-sys-outline-variant); }
-    h2 { margin: 0 0 12px; font: var(--mat-sys-title-small); color: var(--mat-sys-primary); letter-spacing: .01em; }
+    .section + .section { margin-block-start: 20px; padding-block-start: 16px; border-block-start: 1px solid var(--ecms-border); }
+    h2 { margin: 0 0 12px; font: var(--tui-typography-ui-l); color: var(--ecms-signal); letter-spacing: .01em; }
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; }
     .grid ecms-field.wide { grid-column: 1 / -1; }
     @media (max-width: 719.98px) { .grid { grid-template-columns: minmax(0, 1fr); } }

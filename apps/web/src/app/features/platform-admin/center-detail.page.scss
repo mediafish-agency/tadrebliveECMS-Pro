@@ -8,14 +8,14 @@
 .grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
 .col { display: flex; flex-direction: column; gap: 16px; min-inline-size: 0; }
 .kv dd { overflow-wrap: anywhere; min-inline-size: 0; }
-.kv a { color: var(--mat-sys-primary); }
+.kv a { color: var(--ecms-signal); }
 .mig { margin-block-start: 16px; .mono { overflow-wrap: anywhere; } }
 .actions-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
   button { justify-content: flex-start; }
-  .danger { --mat-button-outlined-label-text-color: var(--mat-sys-error); --mat-button-outlined-outline-color: var(--mat-sys-error); }
+  .danger { --mat-button-outlined-label-text-color: var(--ecms-bad); --mat-button-outlined-outline-color: var(--ecms-bad); }
 }
 .form-actions { margin-block-start: 0; }
 @media (max-width: 959.98px) { .grid { grid-template-columns: minmax(0, 1fr); } }

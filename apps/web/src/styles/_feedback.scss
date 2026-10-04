@@ -11,9 +11,9 @@
   }
   .toast-error {
     @include mat.snack-bar-overrides((
-      container-color: var(--mat-sys-error),
-      supporting-text-color: var(--mat-sys-on-error),
-      button-color: var(--mat-sys-on-error),
+      container-color: var(--ecms-bad),
+      supporting-text-color: var(--ecms-on-signal),
+      button-color: var(--ecms-on-signal),
     ));
   }
   .mat-mdc-snack-bar-container .mat-mdc-snackbar-surface { font-family: inherit; }
@@ -45,7 +45,7 @@
   .empty-hint {
     padding: var(--ecms-space-6) var(--ecms-space-4);
     text-align: center;
-    color: var(--mat-sys-on-surface-variant);
+    color: var(--ecms-text-2);
     mat-icon { font-size: 40px; inline-size: 40px; block-size: 40px; opacity: .6; }
   }
 
@@ -56,7 +56,7 @@
   }
 
   .skeleton {
-    background: linear-gradient(90deg, var(--mat-sys-surface-container) 25%, var(--mat-sys-surface-container-high) 50%, var(--mat-sys-surface-container) 75%);
+    background: linear-gradient(90deg, var(--ecms-surface-2) 25%, var(--ecms-surface-3) 50%, var(--ecms-surface-2) 75%);
     background-size: 200% 100%;
     animation: ecms-shimmer 1.4s infinite;
     border-radius: var(--ecms-radius-s);

@@ -56,21 +56,21 @@ export function initials(name: string | null | undefined): string {
     .identity { display: flex; align-items: center; gap: 12px; min-inline-size: 0; }
     .avatar {
       flex: none; display: grid; place-items: center; inline-size: 56px; block-size: 56px; border-radius: 50%;
-      background: var(--mat-sys-primary-container); color: var(--mat-sys-on-primary-container); font-size: 1.2rem; font-weight: 700;
+      background: var(--ecms-signal-soft); color: var(--ecms-signal-ink); font-size: 1.2rem; font-weight: 700;
     }
     .names { min-inline-size: 0; }
     .name { margin: 0; font-size: 1.3rem; overflow-wrap: anywhere; }
-    .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--mat-sys-on-surface-variant); }
+    .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--ecms-text-2); }
     .stats { display: flex; flex-wrap: wrap; gap: 8px; }
     .stat {
       display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; column-gap: 8px; align-items: center;
-      padding: 6px 14px; border-radius: 12px; border: 1px solid var(--mat-sys-outline-variant); background: var(--mat-sys-surface);
+      padding: 6px 14px; border-radius: 12px; border: 1px solid var(--ecms-border); background: var(--ecms-surface);
       color: inherit; font: inherit; cursor: pointer; text-align: start; min-block-size: 48px;
-      mat-icon { grid-row: span 2; color: var(--mat-sys-primary); }
+      mat-icon { grid-row: span 2; color: var(--ecms-signal); }
       .v { font-weight: 700; font-size: 1.05rem; line-height: 1.2; }
-      .k { font-size: .75rem; color: var(--mat-sys-on-surface-variant); }
-      &:hover { border-color: var(--mat-sys-primary); }
-      &.bad mat-icon, &.bad .v { color: var(--mat-sys-error); }
+      .k { font-size: .75rem; color: var(--ecms-text-2); }
+      &:hover { border-color: var(--ecms-signal); }
+      &.bad mat-icon, &.bad .v { color: var(--ecms-bad); }
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

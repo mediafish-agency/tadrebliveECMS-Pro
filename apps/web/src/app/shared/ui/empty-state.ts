@@ -10,10 +10,10 @@ import { useSymbolIcons } from './icons';
   styles: `
     :host { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding-block: 48px; padding-inline: 16px; }
     .icon { inline-size: 72px; block-size: 72px; border-radius: 50%; display: grid; place-items: center;
-      background: var(--mat-sys-secondary-container); color: var(--mat-sys-on-secondary-container); margin-block-end: 8px; }
+      background: var(--ecms-ink-soft); color: var(--ecms-text); margin-block-end: 8px; }
     .icon mat-icon { font-size: 36px; inline-size: 36px; block-size: 36px; }
-    h2 { margin: 0; font: var(--mat-sys-title-medium); color: var(--mat-sys-on-surface); }
-    p { margin: 0; max-inline-size: 46ch; color: var(--mat-sys-on-surface-variant); }
+    h2 { margin: 0; font: var(--tui-typography-heading-h6); color: var(--ecms-text); }
+    p { margin: 0; max-inline-size: 46ch; color: var(--ecms-text-2); }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-block-start: 12px; }
     .actions:empty { display: none; }
   `,

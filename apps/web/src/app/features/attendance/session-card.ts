@@ -34,28 +34,28 @@ import { PHASE_ICON, type SessionPhase } from './session-phase';
   styles: `
     :host { display: block; }
     .card {
-      --accent: var(--mat-sys-primary);
+      --accent: var(--ecms-signal);
       display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; block-size: 100%; box-sizing: border-box;
-      border-radius: 16px; border: 1px solid var(--mat-sys-outline-variant); border-inline-start: 6px solid var(--accent);
-      background: var(--mat-sys-surface); color: inherit; text-decoration: none; transition: box-shadow .15s, transform .15s;
+      border-radius: 16px; border: 1px solid var(--ecms-border); border-inline-start: 6px solid var(--accent);
+      background: var(--ecms-surface); color: inherit; text-decoration: none; transition: box-shadow .15s, transform .15s;
     }
     .card:hover, .card:focus-visible { box-shadow: 0 4px 14px rgb(0 0 0 / 10%); transform: translateY(-1px); outline: none; }
     .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .phase { display: inline-flex; align-items: center; gap: 4px; font-size: .8rem; font-weight: 600; padding: 2px 10px; border-radius: 999px;
-      background: var(--mat-sys-surface-container-high); }
+      background: var(--ecms-surface-3); }
     .phase mat-icon { font-size: 16px; inline-size: 16px; block-size: 16px; }
     .phase-live .phase { background: color-mix(in srgb, #2e7d32 16%, transparent); color: #1b5e20; }
     .phase-live .phase mat-icon { animation: pulse 1.4s infinite; }
-    .phase-done .phase { color: var(--mat-sys-on-surface-variant); }
+    .phase-done .phase { color: var(--ecms-text-2); }
     .phase-cancelled { opacity: .6; }
     .phase-cancelled .group { text-decoration: line-through; }
     .time { font-weight: 600; }
     .group { margin: 0; font-size: 1.05rem; }
-    .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--mat-sys-on-surface-variant); font-size: .85rem; }
+    .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--ecms-text-2); font-size: .85rem; }
     .meta span { display: inline-flex; align-items: center; gap: 4px; }
     .meta mat-icon { font-size: 16px; inline-size: 16px; block-size: 16px; }
     .progress { display: flex; align-items: center; gap: 10px; margin-block-start: auto; padding-block-start: 6px; }
-    .bar { flex: 1; block-size: 8px; border-radius: 999px; background: var(--mat-sys-surface-container-highest); overflow: hidden; }
+    .bar { flex: 1; block-size: 8px; border-radius: 999px; background: var(--ecms-surface-3); overflow: hidden; }
     .bar span { display: block; block-size: 100%; background: #2e7d32; border-radius: inherit; }
     .count { font-size: .8rem; white-space: nowrap; }
     @keyframes pulse { 50% { opacity: .35; } }

@@ -51,12 +51,12 @@ const STATE_OPTIONS = groupModel.fields['state']?.options ?? [];
     .header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
     .identity { display: flex; align-items: center; gap: 12px; min-inline-size: 0; }
     .swatch { flex: none; display: grid; place-items: center; inline-size: 52px; block-size: 52px; border-radius: 14px;
-      background: var(--mat-sys-primary-container); color: var(--mat-sys-on-primary-container); }
+      background: var(--ecms-signal-soft); color: var(--ecms-signal-ink); }
     .name { margin: 0; font-size: 1.3rem; overflow-wrap: anywhere; }
-    .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--mat-sys-on-surface-variant); }
+    .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--ecms-text-2); }
     .seats { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: #2e7d32;
       mat-icon { font-size: 18px; inline-size: 18px; block-size: 18px; } }
-    .seats.full { color: var(--mat-sys-error); }
+    .seats.full { color: var(--ecms-bad); }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -33,10 +33,10 @@ const ORDER: readonly ProvisionStep[] = ['database', 'migrations', 'seed', 'doma
   `,
   styles: `
     .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-    .step { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; color: var(--mat-sys-on-surface-variant); }
+    .step { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; color: var(--ecms-text-2); }
     .mark { display: grid; place-items: center; inline-size: 28px; block-size: 28px; }
-    .step.done { color: var(--mat-sys-on-surface); .mark { color: var(--ecms-ok); } }
-    .step.running { background: var(--ecms-info-bg); color: var(--mat-sys-on-surface); font-weight: 700; }
+    .step.done { color: var(--ecms-text); .mark { color: var(--ecms-ok); } }
+    .step.running { background: var(--ecms-info-bg); color: var(--ecms-text); font-weight: 700; }
     .step.failed { background: var(--ecms-bad-bg); color: var(--ecms-bad); font-weight: 700; }
     .err { margin-block-start: 12px; }
     .err .mono { overflow-wrap: anywhere; }

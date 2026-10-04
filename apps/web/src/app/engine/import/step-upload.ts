@@ -58,11 +58,11 @@ import { ImportStore } from './import-store';
   styles: `
     .wrap { display: flex; flex-direction: column; gap: 16px; padding-block: 8px; }
     .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-    .muted { color: var(--mat-sys-on-surface-variant); font-size: .875rem; }
-    .error { margin: 0; padding: 8px 12px; border-radius: 10px; color: var(--mat-sys-error);
-      background: color-mix(in srgb, var(--mat-sys-error) 10%, transparent); }
+    .muted { color: var(--ecms-text-2); font-size: .875rem; }
+    .error { margin: 0; padding: 8px 12px; border-radius: 10px; color: var(--ecms-bad);
+      background: color-mix(in srgb, var(--ecms-bad) 10%, transparent); }
     .file { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 10px 12px; border-radius: 12px;
-      background: var(--mat-sys-surface-container); }
+      background: var(--ecms-surface-2); }
     .file-info { display: flex; flex-direction: column; flex: 1; min-inline-size: 0; }
     .file-info strong { overflow-wrap: anywhere; }
   `,

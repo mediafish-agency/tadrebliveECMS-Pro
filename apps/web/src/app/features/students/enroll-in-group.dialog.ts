@@ -60,11 +60,11 @@ const OPEN_GROUPS: Domain = ['state', '!=', 'closed'];
   `,
   styles: `
     .content { display: flex; flex-direction: column; gap: 10px; padding-block-start: 8px; }
-    .muted { margin: 0; color: var(--mat-sys-on-surface-variant); }
+    .muted { margin: 0; color: var(--ecms-text-2); }
     .seats { display: flex; align-items: center; gap: 6px; margin: 0; color: #2e7d32; font-weight: 600; }
-    .seats.full { color: var(--mat-sys-error); }
-    .errors { margin: 0; padding: 8px 12px; padding-inline-start: 28px; border-radius: 10px; color: var(--mat-sys-error);
-      background: color-mix(in srgb, var(--mat-sys-error) 10%, transparent); }
+    .seats.full { color: var(--ecms-bad); }
+    .errors { margin: 0; padding: 8px 12px; padding-inline-start: 28px; border-radius: 10px; color: var(--ecms-bad);
+      background: color-mix(in srgb, var(--ecms-bad) 10%, transparent); }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

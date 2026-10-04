@@ -37,11 +37,11 @@ import { ImportStore } from './import-store';
     .hero { font-size: 56px; inline-size: 56px; block-size: 56px; color: #2e7d32; &.partial { color: #b26a00; } }
     h3 { margin: 0; font-size: 1.25rem; }
     .stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 0;
-      div { min-inline-size: 110px; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--mat-sys-outline-variant); background: var(--mat-sys-surface); }
-      dt { font-size: .8rem; color: var(--mat-sys-on-surface-variant); }
+      div { min-inline-size: 110px; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--ecms-border); background: var(--ecms-surface); }
+      dt { font-size: .8rem; color: var(--ecms-text-2); }
       dd { margin: 0; font-size: 1.5rem; font-weight: 700; }
       .ok dd { color: #2e7d32; }
-      .bad dd { color: var(--mat-sys-error); } }
+      .bad dd { color: var(--ecms-bad); } }
     .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

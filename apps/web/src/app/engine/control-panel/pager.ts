@@ -14,13 +14,13 @@ import { ListStore } from '../list/list-store';
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
-    .range { border: 0; background: transparent; font: inherit; color: var(--mat-sys-on-surface); cursor: text;
+    .range { border: 0; background: transparent; font: inherit; color: var(--ecms-text); cursor: text;
       padding-inline: 6px; block-size: 32px; border-radius: 8px; font-variant-numeric: tabular-nums; }
     .range.static { cursor: default; display: inline-flex; align-items: center; }
-    button.range:hover, button.range:focus-visible { background: var(--mat-sys-surface-container-high); outline: none; }
-    .total { color: var(--mat-sys-on-surface-variant); }
-    input { inline-size: 9ch; block-size: 28px; border: 1px solid var(--mat-sys-primary); border-radius: 6px; text-align: center;
-      font: inherit; background: var(--mat-sys-surface); color: var(--mat-sys-on-surface); direction: ltr; }
+    button.range:hover, button.range:focus-visible { background: var(--ecms-surface-3); outline: none; }
+    .total { color: var(--ecms-text-2); }
+    input { inline-size: 9ch; block-size: 28px; border: 1px solid var(--ecms-signal); border-radius: 6px; text-align: center;
+      font: inherit; background: var(--ecms-surface); color: var(--ecms-text); direction: ltr; }
   `,
   template: `
     <ng-container *transloco="let t">

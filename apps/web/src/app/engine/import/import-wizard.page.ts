@@ -65,7 +65,7 @@ import { ImportStepUpload } from './step-upload';
     .page { padding: 16px; max-inline-size: 1100px; margin-inline: auto; }
     .head { display: flex; align-items: flex-start; gap: 8px; margin-block-end: 8px; }
     h1 { margin: 0; font-size: 1.35rem; }
-    .muted { margin: 0; color: var(--mat-sys-on-surface-variant); }
+    .muted { margin: 0; color: var(--ecms-text-2); }
     .stepper { background: transparent; }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

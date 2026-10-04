@@ -2,20 +2,20 @@
 .shell { padding-block: 12px 32px; padding-inline: 20px; }
 .bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-block-size: 48px; max-inline-size: 1100px; margin-inline: auto; }
 .crumbs { display: flex; align-items: center; gap: 4px; min-inline-size: 0; flex: 0 1 auto; }
-.crumb { color: var(--mat-sys-primary); text-decoration: none; font: var(--mat-sys-title-medium); white-space: nowrap;
+.crumb { color: var(--ecms-signal); text-decoration: none; font: var(--tui-typography-heading-h6); white-space: nowrap;
   &:hover { text-decoration: underline; } }
-.sep { color: var(--mat-sys-outline); font-size: 20px; inline-size: 20px; block-size: 20px; flex: none; }
-.cur { margin: 0; font: var(--mat-sys-title-large); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.archived { padding-inline: 8px; border-radius: 6px; font-size: 12px; background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); }
+.sep { color: var(--ecms-border-strong); font-size: 20px; inline-size: 20px; block-size: 20px; flex: none; }
+.cur { margin: 0; font: var(--tui-typography-heading-h5); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.archived { padding-inline: 8px; border-radius: 6px; font-size: 12px; background: var(--ecms-bad-bg); color: var(--ecms-bad); }
 .actions { display: flex; align-items: center; gap: 6px; }
 .ghost { visibility: hidden; }
 .spacer { flex: 1; }
 .pager { display: inline-flex; align-items: center; gap: 2px; }
-.pos { font-variant-numeric: tabular-nums; color: var(--mat-sys-on-surface-variant); padding-inline: 4px; }
+.pos { font-variant-numeric: tabular-nums; color: var(--ecms-text-2); padding-inline: 4px; }
 .progress { block-size: 4px; max-inline-size: 1100px; margin-inline: auto; }
 .sheet {
   max-inline-size: 1100px; margin-inline: auto; margin-block-start: 8px; padding-block: 20px; padding-inline: 24px;
-  background: var(--mat-sys-surface); border: 1px solid var(--mat-sys-outline-variant); border-radius: 16px;
+  background: var(--ecms-surface); border: 1px solid var(--ecms-border); border-radius: 16px;
   transition: opacity .15s;
   &.loading { opacity: .55; pointer-events: none; }
 }
@@ -26,5 +26,5 @@
   .shell { padding-inline: 8px; }
   .sheet { padding-inline: 12px; border-radius: 12px; }
   .status { justify-content: flex-start; overflow-x: auto; }
-  .cur { font: var(--mat-sys-title-medium); font-weight: 700; }
+  .cur { font: var(--tui-typography-heading-h6); font-weight: 700; }
 }

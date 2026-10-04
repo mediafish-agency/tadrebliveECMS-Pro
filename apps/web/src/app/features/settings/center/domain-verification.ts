@@ -108,30 +108,30 @@ export const pendingVerifications = (domains: readonly DomainWithVerification[])
     :host { display: block; container-type: inline-size; }
     .verify {
       margin-block-start: var(--ecms-space-3); padding: var(--ecms-space-4); border-radius: var(--ecms-radius-m);
-      border: 1px solid var(--ecms-outline); border-inline-start: 4px solid var(--ecms-warn); background: var(--mat-sys-surface-container-lowest);
+      border: 1px solid var(--ecms-outline); border-inline-start: 4px solid var(--ecms-warn); background: var(--ecms-surface);
     }
     .head { display: flex; gap: var(--ecms-space-3); align-items: flex-start; }
     .head > mat-icon { color: var(--ecms-warn); flex: none; }
     .head-text { min-inline-size: 0; display: flex; flex-direction: column; gap: 2px; }
     .title { font-weight: 700; overflow-wrap: anywhere; }
     .steps { margin: var(--ecms-space-3) 0 0; padding-inline-start: 22px; display: flex; flex-direction: column; gap: var(--ecms-space-3); }
-    .steps > li::marker { font-weight: 700; color: var(--mat-sys-primary); }
+    .steps > li::marker { font-weight: 700; color: var(--ecms-signal); }
     .step-title { font-weight: 600; margin-block-end: var(--ecms-space-2); }
     .record {
       display: flex; gap: var(--ecms-space-3); align-items: flex-start; padding: var(--ecms-space-2) var(--ecms-space-3);
-      border-radius: var(--ecms-radius-s); background: var(--mat-sys-surface-container);
+      border-radius: var(--ecms-radius-s); background: var(--ecms-surface-2);
     }
     .type {
       flex: none; min-inline-size: 52px; text-align: center; padding: 2px 8px; margin-block-start: 6px; border-radius: var(--ecms-radius-pill);
-      font: 700 12px/20px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--mat-sys-primary-container); color: var(--mat-sys-on-primary-container);
+      font: 700 12px/20px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--ecms-signal-soft); color: var(--ecms-signal-ink);
     }
     dl { margin: 0; flex: 1; min-inline-size: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: var(--ecms-space-1) var(--ecms-space-4); }
     .cell { min-inline-size: 0; }
-    dt { font-size: 12px; color: var(--mat-sys-on-surface-variant); }
+    dt { font-size: 12px; color: var(--ecms-text-2); }
     dd { margin: 0; display: flex; align-items: center; gap: 2px; min-inline-size: 0; }
     code {
       flex: 1; min-inline-size: 0; word-break: break-all; padding: 4px 8px; border-radius: 6px; font-size: 13px;
-      background: var(--mat-sys-surface); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      background: var(--ecms-surface); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
     .alt { margin-block-start: var(--ecms-space-2); display: flex; flex-direction: column; gap: var(--ecms-space-1); }
     .foot { display: flex; gap: var(--ecms-space-2); align-items: flex-start; margin: var(--ecms-space-3) 0 0; }

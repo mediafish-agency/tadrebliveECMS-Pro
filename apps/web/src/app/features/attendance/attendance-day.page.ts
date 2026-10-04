@@ -69,10 +69,10 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
     .page { padding: 16px; max-inline-size: 1200px; margin-inline: auto; }
     .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-block-end: 12px; }
     h1 { margin: 0; font-size: 1.4rem; }
-    .date { margin: 0; color: var(--mat-sys-on-surface-variant); }
+    .date { margin: 0; color: var(--ecms-text-2); }
     .nav { display: flex; align-items: center; gap: 4px; }
     .picker-input { inline-size: 0; block-size: 0; padding: 0; border: 0; opacity: 0; position: absolute; pointer-events: none; }
-    .summary { color: var(--mat-sys-on-surface-variant); margin: 0 0 12px; }
+    .summary { color: var(--ecms-text-2); margin: 0 0 12px; }
     .live { color: #1b5e20; }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; }
   `,

@@ -18,12 +18,12 @@ import { MatIconModule } from '@angular/material/icon';
     .zone {
       display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center;
       min-block-size: 180px; padding: 24px; border-radius: 16px; cursor: pointer;
-      border: 2px dashed var(--mat-sys-outline); background: var(--mat-sys-surface); transition: background-color .15s, border-color .15s;
+      border: 2px dashed var(--ecms-border-strong); background: var(--ecms-surface); transition: background-color .15s, border-color .15s;
     }
-    .zone:hover, .zone.over { border-color: var(--mat-sys-primary); background: color-mix(in srgb, var(--mat-sys-primary) 6%, var(--mat-sys-surface)); }
-    .zone:focus-within { outline: 3px solid color-mix(in srgb, var(--mat-sys-primary) 40%, transparent); outline-offset: 2px; }
+    .zone:hover, .zone.over { border-color: var(--ecms-signal); background: color-mix(in srgb, var(--ecms-signal) 6%, var(--ecms-surface)); }
+    .zone:focus-within { outline: 3px solid color-mix(in srgb, var(--ecms-signal) 40%, transparent); outline-offset: 2px; }
     .zone.busy { cursor: progress; opacity: .7; }
-    .icon { font-size: 44px; inline-size: 44px; block-size: 44px; color: var(--mat-sys-primary); }
+    .icon { font-size: 44px; inline-size: 44px; block-size: 44px; color: var(--ecms-signal); }
     .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

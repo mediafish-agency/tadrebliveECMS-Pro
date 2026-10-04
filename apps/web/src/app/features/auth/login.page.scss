@@ -5,7 +5,7 @@
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
   min-block-size: 100dvh;
-  background: var(--mat-sys-surface);
+  background: var(--ecms-surface);
 }
 
 .lang {
@@ -23,11 +23,11 @@
   justify-content: center;
   padding: 48px;
   overflow: hidden;
-  color: var(--mat-sys-on-primary);
+  color: var(--ecms-on-signal);
   background:
     radial-gradient(circle at 15% 20%, rgb(255 255 255 / 14%) 0 120px, transparent 121px),
     radial-gradient(circle at 85% 85%, rgb(255 255 255 / 10%) 0 180px, transparent 181px),
-    linear-gradient(160deg, var(--mat-sys-primary), color-mix(in srgb, var(--mat-sys-primary) 70%, #000));
+    linear-gradient(160deg, var(--ecms-signal), color-mix(in srgb, var(--ecms-signal) 70%, #000));
 
   .brand-inner { display: flex; flex-direction: column; gap: 12px; max-inline-size: 420px; }
   h2 { font-size: 30px; font-weight: 800; margin-block-start: 12px; }
@@ -80,11 +80,11 @@ form {
 .forgot { margin-block-start: 20px; text-align: center; }
 
 @media (max-width: 959.98px) {
-  .login { grid-template-columns: minmax(0, 1fr); background: var(--mat-sys-surface-container-low); }
+  .login { grid-template-columns: minmax(0, 1fr); background: var(--ecms-canvas); }
   .brand-pane { display: none; }
   .form-pane { padding-block-start: 64px; }
   .panel {
-    background: var(--mat-sys-surface);
+    background: var(--ecms-surface);
     border: 1px solid var(--ecms-outline);
     border-radius: var(--ecms-radius-l);
     padding: 24px;

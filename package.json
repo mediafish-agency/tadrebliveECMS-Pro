@@ -5,7 +5,8 @@
   "type": "module",
   "workspaces": [
     "packages/*",
-    "apps/*"
+    "apps/*",
+    "!apps/desktop"
   ],
   "engines": {
     "node": ">=22.22.3 <23"

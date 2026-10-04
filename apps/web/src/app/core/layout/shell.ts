@@ -40,9 +40,9 @@ import { Topbar } from './topbar';
   `,
   styles: `
     :host { display: flex; flex-direction: column; block-size: 100dvh; overflow: hidden; }
-    .frame { flex: 1; min-block-size: 0; background: var(--mat-sys-surface-container-low); }
+    .frame { flex: 1; min-block-size: 0; background: var(--ecms-canvas); }
     .sidenav {
-      inline-size: var(--ecms-sidebar-w); background: var(--mat-sys-surface); transition: inline-size .2s ease;
+      inline-size: var(--ecms-sidebar-w); background: var(--ecms-surface); transition: inline-size .2s ease;
       --mat-sidenav-container-divider-color: var(--ecms-outline);
     }
     .sidenav.mat-drawer-side { --mat-sidenav-container-shape: 0; }

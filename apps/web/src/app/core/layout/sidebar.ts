@@ -38,18 +38,18 @@ import { PLATFORM_MENU, TENANT_MENU, visibleMenu } from './menu';
     .nav.rail { padding-inline: 8px; align-items: stretch; }
     .section-title {
       padding: 16px 12px 6px; font-size: 12px; font-weight: 700; letter-spacing: .02em;
-      color: var(--mat-sys-on-surface-variant);
+      color: var(--ecms-text-2);
     }
     .section-sep { block-size: 1px; background: var(--ecms-outline); margin: 10px 8px; }
     .item {
       display: flex; align-items: center; gap: 12px; min-block-size: 44px; padding-inline: 14px;
-      border-radius: var(--ecms-radius-pill); color: var(--mat-sys-on-surface-variant); text-decoration: none;
+      border-radius: var(--ecms-radius-pill); color: var(--ecms-text-2); text-decoration: none;
       font-weight: 600; transition: background-color .15s ease, color .15s ease;
     }
     .rail .item { justify-content: center; padding-inline: 0; }
-    .item:hover { background: var(--mat-sys-surface-container-high); color: var(--mat-sys-on-surface); }
-    .item.active { background: var(--mat-sys-secondary-container); color: var(--mat-sys-on-secondary-container); }
-    .item.active mat-icon { color: var(--mat-sys-primary); }
+    .item:hover { background: var(--ecms-surface-3); color: var(--ecms-text); }
+    .item.active { background: var(--ecms-ink-soft); color: var(--ecms-text); }
+    .item.active mat-icon { color: var(--ecms-signal); }
     .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     :host-context(html.compact) .item { min-block-size: 38px; }
     .foot { padding: 12px 24px 16px; border-block-start: 1px solid var(--ecms-outline); }

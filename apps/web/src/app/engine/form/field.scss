@@ -1,9 +1,9 @@
 :host { display: block; min-inline-size: 0; }
 mat-form-field { inline-size: 100%; }
 .ro { display: flex; flex-direction: column; gap: 2px; padding-block: 6px; padding-inline: 4px; min-block-size: 52px; }
-.ro-label { font: var(--mat-sys-label-medium); color: var(--mat-sys-on-surface-variant); }
-.ro-value { min-block-size: 24px; display: flex; align-items: center; gap: 6px; color: var(--mat-sys-on-surface); }
-.muted { color: var(--mat-sys-outline); }
+.ro-label { font: var(--tui-typography-ui-s); color: var(--ecms-text-2); }
+.ro-value { min-block-size: 24px; display: flex; align-items: center; gap: 6px; color: var(--ecms-text); }
+.muted { color: var(--ecms-border-strong); }
 .toggle { display: flex; align-items: center; min-block-size: 56px; padding-inline: 4px; }
 .num-in { text-align: end; font-variant-numeric: tabular-nums; }
 .ltr-in { direction: ltr; }

@@ -16,17 +16,17 @@ const isM2O = (v: unknown): v is M2O => typeof v === 'object' && v !== null && '
   styles: `
     :host { display: block; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .num { font-variant-numeric: tabular-nums; }
-    .neg { color: var(--mat-sys-error); }
+    .neg { color: var(--ecms-bad); }
     .phone { display: inline-flex; align-items: center; gap: 6px; }
     .wa { display: inline-grid; place-items: center; inline-size: 26px; block-size: 26px; border-radius: 50%; color: #1a8f4c; text-decoration: none; }
     .wa:hover, .wa:focus-visible { background: color-mix(in srgb, #25d366 18%, transparent); outline: none; }
     .wa mat-icon { font-size: 18px; inline-size: 18px; block-size: 18px; }
     .bool { font-size: 20px; inline-size: 20px; block-size: 20px; vertical-align: middle; }
-    .bool.on { color: var(--mat-sys-primary); }
-    .bool.off { color: var(--mat-sys-outline); }
+    .bool.on { color: var(--ecms-signal); }
+    .bool.off { color: var(--ecms-border-strong); }
     .tag { display: inline-block; padding-inline: 8px; margin-inline-end: 4px; border-radius: 6px; font-size: 12px;
-      background: var(--mat-sys-surface-container-high); color: var(--mat-sys-on-surface-variant); }
-    .muted { color: var(--mat-sys-outline); }
+      background: var(--ecms-surface-3); color: var(--ecms-text-2); }
+    .muted { color: var(--ecms-border-strong); }
   `,
   template: `
     @let v = value();

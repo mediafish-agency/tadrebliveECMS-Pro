@@ -24,7 +24,7 @@ import { PageTitle } from '../layout/page-title.service';
     .titles { display: flex; flex-direction: column; min-inline-size: 0; }
     .icon-tile {
       display: grid; place-items: center; inline-size: 40px; block-size: 40px; border-radius: 12px;
-      background: var(--mat-sys-primary-container); color: var(--mat-sys-on-primary-container);
+      background: var(--ecms-signal-soft); color: var(--ecms-signal-ink);
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

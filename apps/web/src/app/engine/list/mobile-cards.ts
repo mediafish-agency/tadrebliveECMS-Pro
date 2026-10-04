@@ -16,16 +16,16 @@ import type { RowOpenEvent } from './list-table';
   styles: `
     :host { display: flex; flex-direction: column; gap: 8px; padding-inline: 12px; padding-block-end: 16px; }
     .card { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; text-align: start; inline-size: 100%;
-      background: var(--mat-sys-surface); border: 1px solid var(--mat-sys-outline-variant); color: inherit; font: inherit; cursor: pointer; }
-    .card:active { background: var(--mat-sys-surface-container); }
-    .card:focus-visible { outline: 2px solid var(--mat-sys-primary); }
+      background: var(--ecms-surface); border: 1px solid var(--ecms-border); color: inherit; font: inherit; cursor: pointer; }
+    .card:active { background: var(--ecms-surface-2); }
+    .card:focus-visible { outline: 2px solid var(--ecms-signal); }
     .body { flex: 1; min-inline-size: 0; display: flex; flex-direction: column; gap: 2px; }
     .name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .line { display: flex; gap: 6px; color: var(--mat-sys-on-surface-variant); font-size: 13px; min-inline-size: 0; }
+    .line { display: flex; gap: 6px; color: var(--ecms-text-2); font-size: 13px; min-inline-size: 0; }
     .line .k { flex: none; }
     .line ecms-cell { flex: 1; }
-    .chev { color: var(--mat-sys-outline); flex: none; }
-    .skel { block-size: 72px; border-radius: 14px; background: var(--mat-sys-surface-container-high); animation: pulse 1.2s ease-in-out infinite; }
+    .chev { color: var(--ecms-border-strong); flex: none; }
+    .skel { block-size: 72px; border-radius: 14px; background: var(--ecms-surface-3); animation: pulse 1.2s ease-in-out infinite; }
     @keyframes pulse { 50% { opacity: .45; } }
   `,
   template: `

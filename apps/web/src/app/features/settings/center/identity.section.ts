@@ -74,13 +74,13 @@ type IdentityForm = ReturnType<typeof buildForm>;
     .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
     .swatch {
       display: inline-flex; align-items: center; gap: 8px; padding-block: 6px; padding-inline: 6px 14px;
-      border: 1px solid var(--ecms-outline); border-radius: 999px; background: var(--mat-sys-surface); color: inherit; font: inherit; cursor: pointer;
+      border: 1px solid var(--ecms-outline); border-radius: 999px; background: var(--ecms-surface); color: inherit; font: inherit; cursor: pointer;
     }
-    .swatch.on { border-color: var(--mat-sys-primary); background: var(--mat-sys-primary-container); color: var(--mat-sys-on-primary-container); }
+    .swatch.on { border-color: var(--ecms-signal); background: var(--ecms-signal-soft); color: var(--ecms-signal-ink); }
     .dot { display: grid; place-items: center; inline-size: 26px; block-size: 26px; border-radius: 50%; color: #fff; }
     .dot mat-icon { font-size: 18px; inline-size: 18px; block-size: 18px; }
-    .preview-card { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px; background: var(--mat-sys-surface-container); max-inline-size: 420px; }
-    .preview-card img { inline-size: 48px; block-size: 48px; object-fit: contain; border-radius: 10px; background: var(--mat-sys-surface); }
+    .preview-card { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px; background: var(--ecms-surface-2); max-inline-size: 420px; }
+    .preview-card img { inline-size: 48px; block-size: 48px; object-fit: contain; border-radius: 10px; background: var(--ecms-surface); }
     .tile { display: grid; place-items: center; inline-size: 48px; block-size: 48px; border-radius: 10px; color: #fff; font-weight: 800; font-size: 22px; }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

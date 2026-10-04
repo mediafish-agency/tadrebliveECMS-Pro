@@ -46,10 +46,10 @@ import { AuthService } from '../auth/auth.service';
       border: 1px solid var(--ecms-outline); border-radius: var(--ecms-radius-pill); background: transparent;
       color: inherit; font: inherit; cursor: pointer;
     }
-    .trigger:hover { background: var(--mat-sys-surface-container-high); }
+    .trigger:hover { background: var(--ecms-surface-3); }
     .avatar {
       display: grid; place-items: center; inline-size: 32px; block-size: 32px; border-radius: 50%;
-      background: var(--mat-sys-primary); color: var(--mat-sys-on-primary); font-weight: 700; font-size: 13px;
+      background: var(--ecms-signal); color: var(--ecms-on-signal); font-weight: 700; font-size: 13px;
     }
     .name { max-inline-size: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
     .chev { font-size: 20px; inline-size: 20px; block-size: 20px; }

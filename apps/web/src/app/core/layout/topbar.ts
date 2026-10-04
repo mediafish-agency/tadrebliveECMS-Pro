@@ -45,15 +45,15 @@ import { UserMenu } from './user-menu';
   styles: `
     :host {
       display: flex; align-items: center; gap: 4px; block-size: var(--ecms-topbar-h); padding-inline: 8px 12px;
-      background: var(--mat-sys-surface); border-block-end: 1px solid var(--ecms-outline); position: relative; z-index: 3;
+      background: var(--ecms-surface); border-block-end: 1px solid var(--ecms-outline); position: relative; z-index: 3;
     }
-    :host(.platform) { box-shadow: inset 0 3px 0 var(--mat-sys-tertiary); }
+    :host(.platform) { box-shadow: inset 0 3px 0 var(--ecms-ink); }
     .brand { display: flex; align-items: center; gap: 10px; min-inline-size: 0; text-decoration: none; color: inherit; padding-inline: 4px; }
     .names { display: flex; align-items: center; gap: 8px; min-inline-size: 0; }
     .name { font-weight: 700; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .tag {
       font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px;
-      background: var(--mat-sys-tertiary-container); color: var(--mat-sys-on-tertiary-container);
+      background: var(--ecms-ink-soft); color: var(--ecms-text);
     }
     .lang { min-inline-size: 44px; font-weight: 700; font-size: 15px; }
     @media (max-width: 599.98px) { .tag { display: none; } .name { font-size: 15px; } }

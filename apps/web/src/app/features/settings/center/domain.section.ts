@@ -47,9 +47,9 @@ import { SettingsSection } from './settings-section';
   styles: `
     .link-box {
       display: flex; align-items: center; gap: 8px; padding-block: 6px; padding-inline: 12px 6px; border-radius: 12px;
-      background: var(--mat-sys-surface-container); max-inline-size: 560px;
+      background: var(--ecms-surface-2); max-inline-size: 560px;
       a { flex: 1; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
-      mat-icon { color: var(--mat-sys-primary); }
+      mat-icon { color: var(--ecms-signal); }
     }
     .primary p { margin-block-start: 6px; }
     .hint { margin-block: -4px 12px; }

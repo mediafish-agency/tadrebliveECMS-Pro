@@ -64,7 +64,7 @@ export function recordDisplay(model: string, r: PickedRecord | null | undefined)
     :host { display: block; }
     .picker { inline-size: 100%; }
     .opt { display: flex; flex-direction: column; line-height: 1.3; padding-block: 4px; }
-    .opt-sub { color: var(--mat-sys-on-surface-variant); }
+    .opt-sub { color: var(--ecms-text-2); }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

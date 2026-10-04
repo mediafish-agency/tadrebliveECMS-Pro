@@ -18,7 +18,7 @@ import { ListStore } from './list-store';
   styles: `
     :host { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-inline: 20px; margin-block-end: 8px;
       padding-block: 6px; padding-inline: 14px 6px; border-radius: 12px;
-      background: var(--mat-sys-primary-container); color: var(--mat-sys-on-primary-container); }
+      background: var(--ecms-signal-soft); color: var(--ecms-signal-ink); }
     .count { font-weight: 700; }
     .link { border: 0; background: transparent; color: inherit; text-decoration: underline; font: inherit; cursor: pointer; padding: 0; }
     .spacer { flex: 1; }

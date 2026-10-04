@@ -146,12 +146,12 @@ const KIND_OPTIONS: SelectionOption[] = installmentModel.fields['kind']?.options
     @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
     .table-wrap { overflow-x: auto; margin-block-start: 8px; }
     table { inline-size: 100%; border-collapse: collapse; font-size: 0.875rem; }
-    th, td { padding: 6px 8px; text-align: start; border-block-end: 1px solid var(--mat-sys-outline-variant); white-space: nowrap; }
-    th { color: var(--mat-sys-on-surface-variant); font-weight: 600; }
+    th, td { padding: 6px 8px; text-align: start; border-block-end: 1px solid var(--ecms-border); white-space: nowrap; }
+    th { color: var(--ecms-text-2); font-weight: 600; }
     tfoot td { font-weight: 700; border-block-end: 0; }
     .end { text-align: end; }
     .strong { font-weight: 700; }
-    small, .muted { color: var(--mat-sys-on-surface-variant); }
+    small, .muted { color: var(--ecms-text-2); }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

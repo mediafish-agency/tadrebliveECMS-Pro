@@ -15,12 +15,12 @@ import { I18nService } from '../i18n/i18n.service';
   `,
   styles: `
     :host { display: inline-flex; flex: none; }
-    img { object-fit: contain; border-radius: 10px; background: var(--mat-sys-surface-container); }
+    img { object-fit: contain; border-radius: 10px; background: var(--ecms-surface-2); }
     .tile {
       display: grid; place-items: center; border-radius: 10px; font-weight: 800;
-      background: var(--mat-sys-primary); color: var(--mat-sys-on-primary);
+      background: var(--ecms-signal); color: var(--ecms-on-signal);
     }
-    .tile.platform { background: var(--mat-sys-tertiary); color: var(--mat-sys-on-tertiary); }
+    .tile.platform { background: var(--ecms-ink); color: var(--ecms-on-ink); }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

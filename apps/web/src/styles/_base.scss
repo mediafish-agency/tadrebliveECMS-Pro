@@ -52,7 +52,7 @@
   }
   ::-webkit-scrollbar-track { background: transparent; }
 
-  ::selection { background: var(--mat-sys-primary-container); color: var(--mat-sys-on-primary-container); }
+  ::selection { background: var(--ecms-signal-soft); color: var(--ecms-signal-ink); }
 
   // Bidi helpers
   [dir='rtl'] .rtl-flip { transform: scaleX(-1); }
@@ -63,7 +63,7 @@
   // Utilities
   .num { font-variant-numeric: tabular-nums; }
   .spacer { flex: 1 1 auto; }
-  .muted { color: var(--mat-sys-on-surface-variant); }
+  .muted { color: var(--ecms-text-2); }
   .small { font-size: 12px; }
   .strong { font-weight: 700; }
   .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

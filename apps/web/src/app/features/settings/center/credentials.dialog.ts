@@ -38,7 +38,7 @@ export interface CredentialsData {
   `,
   styles: `
     .creds { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; align-items: center; margin: 0 0 16px; }
-    dt { color: var(--mat-sys-on-surface-variant); }
+    dt { color: var(--ecms-text-2); }
     dd { margin: 0; display: flex; align-items: center; gap: 4px; font-size: 16px; }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
