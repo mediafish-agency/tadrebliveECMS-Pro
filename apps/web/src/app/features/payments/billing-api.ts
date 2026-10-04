@@ -37,13 +37,22 @@ export class BillingApi {
     return this.http.get<ReceiptData>(API.billing.receipt(paymentId));
   }
 
-  /** Center settings (payment methods, WhatsApp templates…). Cached; null when the user may not read them. */
-  centerSettings(): Observable<CenterSettings | null> {
+  /**
+   * Center settings (payment methods, WhatsApp templates…). Cached; `fresh` fetches them again (and refreshes the
+   * cache). null when the user may not read them.
+   */
+  centerSettings(opts: { fresh?: boolean } = {}): Observable<CenterSettings | null> {
+    if (opts.fresh) this.center$ = null;
     this.center$ ??= this.http.get<CenterSettings>(API.settings.center).pipe(
       catchError(() => of(null)),
       shareReplay({ bufferSize: 1, refCount: false }),
     );
     return this.center$;
+  }
+
+  /** Forget the cached center settings (they were just edited). */
+  invalidateCenterSettings(): void {
+    this.center$ = null;
   }
 }
 

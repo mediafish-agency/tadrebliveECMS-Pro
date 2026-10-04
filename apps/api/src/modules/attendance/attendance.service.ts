@@ -35,7 +35,7 @@ export async function attendanceSheet(conn: TenantConn, sessionId: number, teach
       marks as (select a.student_id, a.status, a.note, a.check_in_at, a.enrollment_id from attendance a where a.session_id = ${sessionId}),
       ids as (select student_id from enr union select student_id from marks)
       select st.id as "studentId", st.code, ${lang === 'en' ? sql`coalesce(st.name_en, st.name_ar)` : sql`st.name_ar`} as name,
-        st.phone, st.guardian_phone as "guardianPhone", coalesce(enr.enrollment_id, m.enrollment_id) as "enrollmentId",
+        st.phone, st.guardian_phone as "guardianPhone", st.guardian_name as "guardianName", st.whatsapp, coalesce(enr.enrollment_id, m.enrollment_id) as "enrollmentId",
         m.status, m.note, m.check_in_at as "checkInAt", coalesce(b.due_now, 0)::float8 as "balanceDue", (enr.student_id is null) as guest
       from ids
       join students st on st.id = ids.student_id

@@ -16,9 +16,10 @@ import { FinanceSection } from './center/finance.section';
 import { IdentitySection } from './center/identity.section';
 import { RolesSection } from './center/roles.section';
 import { UsersSection } from './center/users.section';
+import { WhatsappSection } from './center/whatsapp.section';
 
 interface SectionDef {
-  key: 'identity' | 'contact' | 'finance' | 'academic' | 'domain' | 'users' | 'roles';
+  key: 'identity' | 'contact' | 'whatsapp' | 'finance' | 'academic' | 'domain' | 'users' | 'roles';
   icon: string;
   perm: string;
 }
@@ -26,6 +27,7 @@ interface SectionDef {
 const SECTIONS: readonly SectionDef[] = [
   { key: 'identity', icon: 'badge', perm: 'settings:center' },
   { key: 'contact', icon: 'call', perm: 'settings:center' },
+  { key: 'whatsapp', icon: 'chat', perm: 'settings:center' },
   { key: 'finance', icon: 'account_balance_wallet', perm: 'settings:center' },
   { key: 'academic', icon: 'calendar_month', perm: 'settings:center' },
   { key: 'domain', icon: 'language', perm: 'settings:center' },
@@ -38,7 +40,7 @@ const SECTIONS: readonly SectionDef[] = [
   selector: 'ecms-center-settings',
   imports: [
     RouterLink, TranslocoPipe, TuiButton, TuiIcon, TuiProgress, PageHeader,
-    IdentitySection, ContactSection, FinanceSection, AcademicSection, DomainSection, UsersSection, RolesSection,
+    IdentitySection, ContactSection, WhatsappSection, FinanceSection, AcademicSection, DomainSection, UsersSection, RolesSection,
   ],
   providers: [CenterSettingsStore, SETTINGS_SCOPE],
   template: `
@@ -77,6 +79,7 @@ const SECTIONS: readonly SectionDef[] = [
             @switch (current()) {
               @case ('identity') { <ecms-identity-section /> }
               @case ('contact') { <ecms-contact-section /> }
+              @case ('whatsapp') { <ecms-whatsapp-section /> }
               @case ('finance') { <ecms-finance-section /> }
               @case ('academic') { <ecms-academic-section /> }
               @case ('domain') { <ecms-domain-section /> }

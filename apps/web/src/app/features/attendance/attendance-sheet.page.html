@@ -93,9 +93,10 @@
                   }
                 </span>
               </div>
-              @if (st === 'absent' && whatsappLink(row); as wa) {
-                <a tuiIconButton appearance="flat" size="s" iconStart="@font.chat" class="wa" [href]="wa" target="_blank" rel="noopener"
-                   [tuiHint]="t('attendance.sheet.whatsapp')">{{ t('attendance.sheet.whatsapp') }}</a>
+              @if (st === 'absent' && whatsapp(row); as wa) {
+                <a tuiIconButton appearance="flat" size="s" [iconStart]="waSent().has(row.studentId) ? '@font.mark_chat_read' : '@font.chat'" class="wa"
+                   [href]="wa.link" target="_blank" rel="noopener" (click)="logWhatsapp(row, wa)"
+                   [tuiHint]="waSent().has(row.studentId) ? t('attendance.sheet.whatsappSent') : t('attendance.sheet.whatsapp')">{{ t('attendance.sheet.whatsapp') }}</a>
               }
             </div>
             <div class="seg" role="radiogroup" [attr.aria-label]="row.name">

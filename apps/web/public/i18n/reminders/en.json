@@ -1,0 +1,42 @@
+{
+  "title": "WhatsApp reminders",
+  "subtitle": "Remind guardians about absences and fees with a ready-made WhatsApp message",
+  "editTemplates": "Edit message texts",
+  "notAllowed": "You may not send WhatsApp reminders",
+  "notAllowedHint": "Ask the center owner for the «Send WhatsApp reminders» permission",
+  "tabs": { "absence": "Absences", "due": "Fees" },
+  "day": { "navLabel": "Move between days", "prev": "Previous day", "next": "Next day", "pick": "Pick a day" },
+  "scope": { "label": "Who to show", "due": "All due", "overdue": "Overdue only" },
+  "unsentOnly": "Not sent yet",
+  "selectAll": "Select all",
+  "summary": { "absence": "Absences: {{n}}", "due": "Owing: {{n}}", "sent": "Sent: {{n}}" },
+  "phoneOf": { "guardian": "Guardian's number", "student": "Student's number" },
+  "noPhone": "No mobile number",
+  "noPhoneHint": "Add the guardian's or the student's mobile to message them",
+  "openStudent": "Open the student",
+  "due": { "overdue": "overdue", "dueNow": "due", "since": "Due since {{date}}" },
+  "message": "Message — click to read it all",
+  "send": "Send on WhatsApp",
+  "sendAgain": "Send again",
+  "sentAt": "Sent {{time}}",
+  "sentOn": "Sent {{date}}",
+  "queue": {
+    "next": "Send the next one",
+    "upNext": "Next:",
+    "remaining": "{{n}} left",
+    "selected": "{{n}} selected",
+    "done": "All sent",
+    "hint": "Each click opens WhatsApp for one guardian — browsers block opening several messages at once"
+  },
+  "empty": {
+    "absence": "No absences on this day",
+    "absenceHint": "Absences show up here as soon as they are marked on the attendance sheet",
+    "overdue": "Nobody has overdue fees",
+    "due": "Nobody has fees due",
+    "dueHint": "Fees show up here once an installment falls due unpaid",
+    "allSent": "All sent ✓"
+  },
+  "loadError": "Could not load the list",
+  "retry": "Try again",
+  "logError": "WhatsApp opened, but the message was not recorded — try again"
+}

@@ -24,4 +24,10 @@ export const TID = {
   platform: { newCenter: 'platform-new-center', slug: 'tenant-slug', nameAr: 'tenant-name-ar', ownerName: 'tenant-owner-name', ownerPhone: 'tenant-owner-phone', create: 'tenant-create', status: 'tenant-status', password: 'tenant-password', open: 'tenant-open' },
   settings: { save: 'settings-save', lang: 'settings-lang' },
   dashboard: { kpi: (key: string) => `kpi-${key}` },
+  /** `key` = reminderKey(kind, studentId, sessionId) */
+  reminders: {
+    tab: (kind: string) => `rem-tab-${kind}`, row: (key: string) => `rem-row-${key}`, send: (key: string) => `rem-send-${key}`,
+    sent: (key: string) => `rem-sent-${key}`, select: (key: string) => `rem-select-${key}`, queue: 'rem-queue', unsentOnly: 'rem-unsent-only',
+    scope: (scope: string) => `rem-scope-${scope}`,
+  },
 } as const;

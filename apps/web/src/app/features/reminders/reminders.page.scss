@@ -1,0 +1,158 @@
+:host { display: block; min-block-size: 100%; }
+
+.reminders { max-inline-size: 1160px; padding-block-end: 0; }
+.panel { background: var(--ecms-surface); border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-l); }
+.rtl-flip-icon::before { transform: scaleX(var(--tui-inline, 1)); }
+
+.tabs { align-self: flex-start; max-inline-size: 100%; }
+.panel-body { display: flex; flex-direction: column; gap: var(--ecms-space-3); min-inline-size: 0; }
+
+/* ---------- toolbar: day navigation / scope + «لسه ما اتبعتش» ---------- */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2) var(--ecms-space-4); }
+.when { display: flex; align-items: center; gap: var(--ecms-space-2); min-inline-size: 0; font-weight: 600; }
+.today-chip {
+  padding: 0 var(--ecms-space-2); border-radius: var(--ecms-radius-pill); background: var(--ecms-ink-soft); color: var(--ecms-text);
+  font-size: 12px; font-weight: 500; line-height: 22px;
+}
+.daynav { display: flex; align-items: center; gap: var(--ecms-space-2); }
+.unsent {
+  margin-inline-start: auto; display: inline-flex; align-items: center; gap: var(--ecms-space-2); color: var(--ecms-text-2);
+  font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap;
+}
+
+/* ---------- list header ---------- */
+.listhead {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2) var(--ecms-space-4); padding-inline: var(--ecms-space-4);
+  color: var(--ecms-text-2); font-size: 13px;
+}
+.pick-all { display: inline-flex; align-items: center; gap: var(--ecms-space-2); font-weight: 500; color: var(--ecms-text); cursor: pointer; }
+.counts { display: inline-flex; flex-wrap: wrap; gap: var(--ecms-space-1) var(--ecms-space-2); margin-inline-start: auto; }
+.dot { color: var(--ecms-text-3); }
+
+/* ---------- rows ---------- */
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ecms-space-2); }
+.item {
+  --bar: transparent;
+  display: grid; align-items: center; gap: var(--ecms-space-2) var(--ecms-space-4);
+  grid-template-columns: auto minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.2fr) auto;
+  grid-template-areas: 'pick who phone ctx act' '. msg msg msg msg';
+  padding: var(--ecms-space-3) var(--ecms-space-4); border-radius: var(--ecms-radius-l);
+  background: var(--ecms-surface); border: 1px solid var(--ecms-border);
+  box-shadow: inset calc(4px * var(--tui-inline, 1)) 0 0 var(--bar);
+  transition: box-shadow var(--ecms-dur) var(--ecms-ease), border-color var(--ecms-dur) var(--ecms-ease);
+  &:hover { --bar: var(--ecms-signal); }
+  &.picked { border-color: var(--ecms-border-strong); --bar: var(--ecms-ink); }
+  &.is-sent { --bar: var(--ecms-ok); }
+  &.no-phone { grid-template-areas: 'pick who phone ctx act' '. msg msg msg msg' '. hint hint hint hint'; }
+  &.no-phone .who, &.no-phone .ctx, &.no-phone .msg { opacity: .72; }
+}
+.pick { grid-area: pick; display: grid; place-items: center; }
+.who { grid-area: who; display: flex; align-items: center; gap: var(--ecms-space-3); min-inline-size: 0; }
+.avatar {
+  flex: none; display: grid; place-items: center; inline-size: 36px; block-size: 36px; border-radius: 50%;
+  background: var(--ecms-ink-soft); color: var(--ecms-text); font-weight: 600; font-size: 13px;
+}
+.names { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
+.name { font-weight: 600; font-size: 15px; }
+.sub {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--ecms-space-2); font-size: 12px; color: var(--ecms-text-2); min-inline-size: 0;
+}
+.guardian { display: inline-flex; align-items: center; gap: 3px; min-inline-size: 0; max-inline-size: 100%; tui-icon { font-size: 14px; color: var(--ecms-text-3); } }
+
+.phone { grid-area: phone; display: flex; flex-direction: column; gap: 1px; min-inline-size: 0; }
+.tel { font-weight: 500; letter-spacing: .01em; }
+.src { font-size: 12px; color: var(--ecms-text-3); }
+.nophone { display: inline-flex; align-items: center; gap: 4px; color: var(--ecms-warn); font-size: 13px; font-weight: 500; tui-icon { font-size: 16px; } }
+
+.ctx { grid-area: ctx; display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--ecms-space-3); min-inline-size: 0; font-size: 13px; color: var(--ecms-text-2); }
+.group { color: var(--ecms-text); font-weight: 500; }
+.time { display: inline-flex; align-items: center; gap: 3px; tui-icon { font-size: 15px; color: var(--ecms-text-3); } }
+.amt { display: inline-flex; align-items: baseline; gap: 4px; font-weight: 600; color: var(--ecms-text); small { font-weight: 400; color: var(--ecms-text-2); font-size: 12px; } }
+// money past due: red is a signal here (docs/DESIGN.md: KPI accents on money-due or overdue values)
+.amt.overdue { color: var(--ecms-signal); }
+.since { font-size: 12px; color: var(--ecms-text-3); }
+
+.act { grid-area: act; display: flex; align-items: center; justify-content: flex-end; gap: var(--ecms-space-2); flex-wrap: wrap; }
+.sent-chip {
+  display: inline-flex; align-items: center; gap: 4px; padding-inline: 6px var(--ecms-space-2); border-radius: var(--ecms-radius-pill);
+  background: var(--ecms-ok-bg); color: var(--ecms-ok); font-size: 12px; font-weight: 600; line-height: 24px; white-space: nowrap;
+  tui-icon { font-size: 16px; }
+}
+.send { white-space: nowrap; }
+
+.msg {
+  grid-area: msg; display: flex; align-items: flex-start; gap: var(--ecms-space-2); inline-size: 100%; min-inline-size: 0; margin: 0;
+  padding: var(--ecms-space-2) var(--ecms-space-3); border: 0; border-radius: var(--ecms-radius-m); border-start-start-radius: 4px;
+  background: var(--ecms-surface-2); color: var(--ecms-text-2); font: inherit; font-size: 13px; line-height: 1.6; text-align: start; cursor: pointer;
+  &:hover { color: var(--ecms-text); }
+  &:focus-visible { outline: 2px solid var(--ecms-ink); outline-offset: 1px; }
+}
+.msg-ico { flex: none; font-size: 16px; margin-block-start: 3px; color: var(--ecms-text-3); }
+.msg-text {
+  min-inline-size: 0; white-space: pre-line; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: clip;
+  // descenders of the last visible Arabic line
+  padding-block-end: 2px;
+}
+.msg.open .msg-text { display: block; -webkit-line-clamp: unset; line-clamp: none; }
+
+.nophone-hint {
+  grid-area: hint; display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--ecms-space-2); margin: 0;
+  color: var(--ecms-text-2); font-size: 12px;
+  tui-icon { font-size: 16px; color: var(--ecms-warn); }
+}
+.to-student { position: relative; color: var(--ecms-link); font-weight: 500; text-decoration: none; }
+.to-student:hover { text-decoration: underline; }
+@media (max-width: 599.98px) {
+  .to-student::after { content: ''; position: absolute; inset: 50% auto auto 50%; inline-size: max(100%, 44px); block-size: 44px; transform: translate(-50%, -50%); }
+}
+
+/* ---------- queue bar (one chat per tap) ---------- */
+.queuebar {
+  position: sticky; inset-block-end: var(--ecms-space-3); z-index: 3; display: flex; align-items: center; gap: var(--ecms-space-3);
+  margin-block: var(--ecms-space-1) var(--ecms-space-4); padding: var(--ecms-space-2) var(--ecms-space-2) var(--ecms-space-2) var(--ecms-space-4);
+  min-block-size: 60px; border-radius: var(--ecms-radius-l); background: var(--ecms-surface); border: 1px solid var(--ecms-border);
+  box-shadow: var(--ecms-elevation-2);
+}
+.q-text { flex: 1; display: flex; flex-direction: column; gap: 1px; min-inline-size: 0; }
+.q-next { display: flex; align-items: center; gap: 6px; font-weight: 600; min-inline-size: 0; white-space: nowrap; }
+.q-next.done { color: var(--ecms-ok); tui-icon { font-size: 20px; } }
+.q-name { min-inline-size: 0; }
+.q-meta { font-size: 12px; color: var(--ecms-text-2); }
+.q-btn { flex: none; }
+
+/* ---------- loading ---------- */
+.sk-item { display: block; block-size: 92px; border-radius: var(--ecms-radius-l); }
+
+@media (max-width: 959.98px) {
+  .item {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'pick who act' '. phone ctx' '. msg msg';
+  }
+  .item.no-phone { grid-template-areas: 'pick who act' '. phone ctx' '. msg msg' '. hint hint'; }
+}
+@media (max-width: 599.98px) {
+  .toolbar { gap: var(--ecms-space-2); }
+  .when { flex: 1 1 100%; }
+  .daynav { flex: 1 1 100%; justify-content: space-between; > button[tuiButton] { flex: 1; } }
+  .scope { flex: 1 1 auto; }
+  .unsent { margin-inline-start: 0; }
+  .listhead { padding-inline: var(--ecms-space-1); }
+  .item {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: 'pick who' '. phone' '. ctx' '. msg' '. act';
+    padding: var(--ecms-space-3);
+    column-gap: var(--ecms-space-3);
+  }
+  .item.no-phone { grid-template-areas: 'pick who' '. phone' '. ctx' '. msg' '. hint' '. act'; }
+  .phone { flex-direction: row; align-items: baseline; gap: var(--ecms-space-2); }
+  // 44px touch targets around the small checkboxes / switch (docs/DESIGN.md §3)
+  .pick { position: relative; }
+  .pick::after { content: ''; position: absolute; inset: 50% auto auto 50%; inline-size: 44px; block-size: 44px; transform: translate(-50%, -50%); }
+  .pick-all, .unsent { min-block-size: 44px; }
+  .act { justify-content: space-between; }
+  .act .send { flex: 1 1 auto; }
+  .queuebar { padding-inline-start: var(--ecms-space-3); gap: var(--ecms-space-2); }
+  .q-btn { max-inline-size: 55%; }
+}
+@media (prefers-reduced-motion: reduce) { .item { transition: none; } }

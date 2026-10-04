@@ -398,6 +398,24 @@ export const paymentAllocations = pgTable('payment_allocations', {
   amount: money().notNull(),
 }, (t) => [uniqueIndex('payment_allocations_uq').on(t.paymentId, t.installmentId), index('payment_allocations_inst_idx').on(t.installmentId)]);
 
+/* ------------------------------------------------------------------ reminders */
+/**
+ * Every WhatsApp reminder sent to a guardian (absence / money due), with the exact text. `channel` is how it left:
+ * 'wa_link' = a person tapped a wa.me link; a WhatsApp Business API sender would write 'wa_api' rows.
+ */
+export const reminderLog = pgTable('reminder_log', {
+  id: id(),
+  kind: text().$type<'absence' | 'due'>().notNull(),
+  studentId: integer().notNull().references(() => students.id, { onDelete: 'cascade' }),
+  phone: text().notNull(),
+  message: text().notNull(),
+  /** { sessionId?, date?, installmentIds? } */
+  ref: jsonb().$type<{ sessionId?: number; date?: string; installmentIds?: number[] }>().notNull().default({}),
+  channel: text().$type<'wa_link' | 'wa_api'>().notNull().default('wa_link'),
+  sentBy: integer(),
+  sentAt: ts().notNull().defaultNow(),
+}, (t) => [index('reminder_log_kind_student_sent_idx').on(t.kind, t.studentId, t.sentAt.desc())]);
+
 /* ------------------------------------------------------------------ import & audit */
 export const importTemplates = pgTable('import_templates', {
   id: id(),

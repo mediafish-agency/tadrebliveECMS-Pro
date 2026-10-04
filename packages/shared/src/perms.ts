@@ -12,6 +12,7 @@ export const SPECIAL_PERMS: Record<string, L> = {
   'settings:center': { ar: 'إعدادات السنتر', en: 'Center settings' },
   'users:manage': { ar: 'إدارة المستخدمين', en: 'Manage users' },
   'report:finance': { ar: 'التقارير المالية', en: 'Finance reports' },
+  'reminder:send': { ar: 'إرسال رسائل واتساب', en: 'Send WhatsApp reminders' },
 };
 
 export const perm = (model: string, action: CrudAction | string): string => `${model}:${action}`;
@@ -42,7 +43,7 @@ export const SEEDED_ROLES: RoleSeed[] = [
   { key: 'owner', nameAr: 'مدير السنتر', nameEn: 'Owner', permissions: ['*'] },
   {
     key: 'admin', nameAr: 'مدير', nameEn: 'Administrator',
-    permissions: Object.keys(MODELS).flatMap((m) => CRUD_ACTIONS.map((a) => perm(m, a))).concat(['attendance:mark', 'payment:collect', 'payment:void', 'settings:center', 'users:manage', 'report:finance']),
+    permissions: Object.keys(MODELS).flatMap((m) => CRUD_ACTIONS.map((a) => perm(m, a))).concat(['attendance:mark', 'payment:collect', 'payment:void', 'settings:center', 'users:manage', 'report:finance', 'reminder:send']),
   },
   {
     key: 'secretary', nameAr: 'سكرتارية', nameEn: 'Secretary',
@@ -50,7 +51,7 @@ export const SEEDED_ROLES: RoleSeed[] = [
       ...readAll([...BASE_READ, 'student-plan', 'installment', 'payment']),
       ...['student', 'group', 'enrollment', 'session', 'saved-filter', 'import-template'].flatMap((m) => [perm(m, 'create'), perm(m, 'update')]),
       'student:import', 'student:export', 'group:export', 'enrollment:import', 'attendance:export', 'saved-filter:delete',
-      'attendance:mark', 'attendance:update', 'payment:collect',
+      'attendance:mark', 'attendance:update', 'payment:collect', 'reminder:send',
     ],
   },
   {
@@ -59,6 +60,7 @@ export const SEEDED_ROLES: RoleSeed[] = [
       ...readAll([...BASE_READ, 'student-plan', 'installment', 'payment', 'audit-log']),
       'payment:collect', 'payment:void', 'payment:export', 'installment:export', 'installment:update', 'student-plan:update',
       'payment-plan:create', 'payment-plan:update', 'saved-filter:create', 'saved-filter:update', 'saved-filter:delete', 'report:finance',
+      'reminder:send',
     ],
   },
   {

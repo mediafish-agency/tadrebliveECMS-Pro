@@ -1,0 +1,202 @@
+<section class="page reminders enter" *transloco="let t">
+  <ecms-page-header [title]="t('reminders.title')" [subtitle]="t('reminders.subtitle')">
+    @if (canEditTemplates() && access.canSend()) {
+      <a tuiButton appearance="flat" size="s" iconStart="@font.edit_note" routerLink="/settings/center/whatsapp">{{ t('reminders.editTemplates') }}</a>
+    }
+  </ecms-page-header>
+
+  @if (!access.canSend()) {
+    <div class="panel">
+      <ecms-empty-state icon="block" [title]="t('reminders.notAllowed')" [message]="t('reminders.notAllowedHint')" />
+    </div>
+  } @else {
+    <tui-tabs class="tabs" role="tablist" [activeItemIndex]="tabIndex()" (activeItemIndexChange)="selectTab($event)">
+      @for (k of tabs(); track k) {
+        <button tuiTab type="button" role="tab" [id]="'rem-tab-' + k" [attr.aria-selected]="k === tab()" aria-controls="rem-panel"
+                [iconStart]="tabIcons[k]" [attr.data-testid]="TID.reminders.tab(k)">{{ t('reminders.tabs.' + k) }}</button>
+      }
+    </tui-tabs>
+
+    <div class="panel-body" id="rem-panel" role="tabpanel" [attr.aria-labelledby]="'rem-tab-' + tab()">
+      <div class="toolbar">
+        @if (tab() === 'absence') {
+          <div class="when">
+            <span class="when-day">{{ date() | appDate: 'weekday' }}</span>
+            @if (isToday()) { <span class="today-chip">{{ t('common.today') }}</span> }
+          </div>
+          <nav class="daynav" [attr.aria-label]="t('reminders.day.navLabel')">
+            <button tuiIconButton type="button" appearance="secondary" size="s" iconStart="@font.chevron_left" class="rtl-flip-icon"
+                    [tuiHint]="t('reminders.day.prev')" (click)="go(-1)">{{ t('reminders.day.prev') }}</button>
+            <button tuiButton type="button" appearance="secondary" size="s" (click)="today()" [disabled]="isToday()">{{ t('common.today') }}</button>
+            <button tuiIconButton type="button" appearance="secondary" size="s" iconStart="@font.chevron_right" class="rtl-flip-icon"
+                    [tuiHint]="t('reminders.day.next')" (click)="go(1)">{{ t('reminders.day.next') }}</button>
+            <button tuiIconButton type="button" appearance="secondary" size="s" iconStart="@font.calendar_month"
+                    [tuiHint]="t('reminders.day.pick')" [tuiDropdown]="calendar" [(tuiDropdownOpen)]="pickerOpen">{{ t('reminders.day.pick') }}</button>
+            <ng-template #calendar><tui-calendar [value]="day()" (dayClick)="pick($event)" /></ng-template>
+          </nav>
+        } @else {
+          <tui-segmented size="s" class="scope" [activeItemIndex]="scope() === 'due' ? 0 : 1" [attr.aria-label]="t('reminders.scope.label')">
+            <button type="button" (click)="setScope('due')" [attr.data-testid]="TID.reminders.scope('due')">{{ t('reminders.scope.due') }}</button>
+            <button type="button" (click)="setScope('overdue')" [attr.data-testid]="TID.reminders.scope('overdue')">{{ t('reminders.scope.overdue') }}</button>
+          </tui-segmented>
+        }
+        <label class="unsent">
+          <input tuiSwitch type="checkbox" size="s" [ngModel]="unsentOnly()" (ngModelChange)="unsentOnly.set($event)"
+                 [attr.data-testid]="TID.reminders.unsentOnly" />
+          {{ t('reminders.unsentOnly') }}
+        </label>
+      </div>
+
+      @if (loadError()) {
+        <div class="panel">
+          <ecms-empty-state icon="cloud_off" [title]="t('reminders.loadError')" message="">
+            <button tuiButton type="button" appearance="secondary" iconStart="@font.refresh" (click)="reload()">{{ t('reminders.retry') }}</button>
+          </ecms-empty-state>
+        </div>
+      } @else if (loading() && !items().length) {
+        <div class="list" aria-busy="true">
+          @for (i of [1, 2, 3, 4]; track i) { <span class="sk-item" [tuiSkeleton]="true">—</span> }
+        </div>
+      } @else if (!items().length) {
+        <div class="panel">
+          @if (tab() === 'absence') {
+            <ecms-empty-state icon="event_available" [title]="t('reminders.empty.absence')" [message]="t('reminders.empty.absenceHint')" />
+          } @else {
+            <ecms-empty-state icon="savings" [title]="t('reminders.empty.' + scope())" [message]="t('reminders.empty.dueHint')" />
+          }
+        </div>
+      } @else {
+        <div class="listhead">
+          @if (selectable()) {
+            <label class="pick-all">
+              <input tuiCheckbox type="checkbox" size="s" [ngModel]="allChecked()" (ngModelChange)="toggleAll()" />
+              {{ t('reminders.selectAll') }}
+            </label>
+          }
+          <span class="counts">
+            <span>{{ t('reminders.summary.' + tab(), { n: (items().length | num) }) }}</span>
+            <span class="dot" aria-hidden="true">·</span>
+            <span>{{ t('reminders.summary.sent', { n: (sentCount() | num) }) }}</span>
+          </span>
+        </div>
+
+        @if (visible().length) {
+          <ol class="list">
+            @for (item of visible(); track item.key) {
+              <li class="item" [class.is-sent]="item.lastSentAt" [class.no-phone]="!item.link" [class.picked]="selected().has(item.key)"
+                  [attr.data-testid]="TID.reminders.row(item.key)">
+                <label class="pick">
+                  <input tuiCheckbox type="checkbox" size="s" [ngModel]="selected().has(item.key)" [disabled]="!item.link"
+                         (ngModelChange)="toggle(item.key)" [attr.aria-label]="item.studentName" [attr.data-testid]="TID.reminders.select(item.key)" />
+                </label>
+
+                <div class="who">
+                  <span class="avatar" aria-hidden="true">{{ initials(item.studentName) }}</span>
+                  <div class="names">
+                    <bdi class="name trunc">{{ item.studentName }}</bdi>
+                    <span class="sub">
+                      <bdi dir="ltr" class="num">{{ item.code }}</bdi>
+                      @if (item.guardianName) {
+                        <span class="guardian"><tui-icon icon="@font.family_restroom" /><bdi class="trunc">{{ item.guardianName }}</bdi></span>
+                      }
+                    </span>
+                  </div>
+                </div>
+
+                <div class="phone">
+                  @if (item.phone) {
+                    <bdi dir="ltr" class="num tel">{{ item.phone | phone }}</bdi>
+                    <span class="src">{{ t('reminders.phoneOf.' + item.phoneSource) }}</span>
+                  } @else {
+                    <span class="nophone"><tui-icon icon="@font.phone_disabled" />{{ t('reminders.noPhone') }}</span>
+                  }
+                </div>
+
+                <div class="ctx">
+                  @if (item.absence; as a) {
+                    <bdi class="trunc group">{{ a.groupName }}</bdi>
+                    <span class="num time"><tui-icon icon="@font.schedule" /><bdi>{{ a.startTime | appDate: 'time' }}</bdi></span>
+                  }
+                  @if (item.due; as d) {
+                    @if (d.overdue > 0) {
+                      <span class="amt overdue num"><bdi>{{ d.overdue | money }}</bdi> <small>{{ t('reminders.due.overdue') }}</small></span>
+                    }
+                    @if (d.dueNow > d.overdue) {
+                      <span class="amt num"><bdi>{{ d.dueNow | money }}</bdi> <small>{{ t('reminders.due.dueNow') }}</small></span>
+                    }
+                    @if (d.oldestDueDate) {
+                      <span class="since num">{{ t('reminders.due.since', { date: (d.oldestDueDate | appDate) }) }}</span>
+                    }
+                  }
+                </div>
+
+                <div class="act">
+                  @if (item.lastSentAt; as at) {
+                    <span class="sent-chip" [attr.data-testid]="TID.reminders.sent(item.key)">
+                      <tui-icon icon="@font.done_all" />
+                      @if (sentToday(at)) {
+                        {{ t('reminders.sentAt', { time: (at | appDate: 'time') }) }}
+                      } @else {
+                        {{ t('reminders.sentOn', { date: (at | appDate) }) }}
+                      }
+                    </span>
+                  }
+                  @if (item.link; as link) {
+                    <a tuiButton size="s" [appearance]="item.lastSentAt ? 'flat' : 'secondary'" iconStart="@font.send" class="send rtl-flip-icon"
+                       [href]="link" target="_blank" rel="noopener noreferrer" (click)="send(item)" [attr.data-testid]="TID.reminders.send(item.key)">
+                      {{ item.lastSentAt ? t('reminders.sendAgain') : t('reminders.send') }}
+                    </a>
+                  } @else {
+                    <button tuiButton type="button" size="s" appearance="secondary" iconStart="@font.send" class="send rtl-flip-icon" disabled
+                            [attr.data-testid]="TID.reminders.send(item.key)">{{ t('reminders.send') }}</button>
+                  }
+                </div>
+
+                <button type="button" class="msg" [class.open]="expanded().has(item.key)" [attr.aria-expanded]="expanded().has(item.key)"
+                        [attr.aria-label]="t('reminders.message')" (click)="toggleMessage(item.key)">
+                  <tui-icon icon="@font.chat" class="msg-ico" /><span class="msg-text" dir="auto">{{ item.message }}</span>
+                </button>
+
+                @if (!item.link) {
+                  <p class="nophone-hint">
+                    <tui-icon icon="@font.info" />
+                    <span>{{ t('reminders.noPhoneHint') }}</span>
+                    <a class="to-student" [routerLink]="['/m/student', item.studentId]">{{ t('reminders.openStudent') }}</a>
+                  </p>
+                }
+              </li>
+            }
+          </ol>
+        } @else {
+          <div class="panel">
+            <ecms-empty-state icon="task_alt" [title]="t('reminders.empty.allSent')" message="" />
+          </div>
+        }
+      }
+    </div>
+
+    @if (items().length) {
+      <footer class="queuebar" aria-live="polite">
+        <div class="q-text">
+          @if (next(); as n) {
+            <span class="q-next">{{ t('reminders.queue.upNext') }} <bdi class="trunc q-name">{{ n.studentName }}</bdi></span>
+            <span class="q-meta">
+              {{ t('reminders.queue.remaining', { n: (queue().length | num) }) }}
+              @if (selected().size) { · {{ t('reminders.queue.selected', { n: (selected().size | num) }) }} }
+            </span>
+          } @else {
+            <span class="q-next done"><tui-icon icon="@font.task_alt" />{{ t('reminders.queue.done') }}</span>
+            <span class="q-meta">{{ t('reminders.queue.hint') }}</span>
+          }
+        </div>
+        @if (next(); as n) {
+          <a tuiButton appearance="accent" iconStart="@font.send" class="q-btn rtl-flip-icon" [href]="n.link" target="_blank" rel="noopener noreferrer"
+             (click)="send(n)" [tuiHint]="t('reminders.queue.hint')" [attr.data-testid]="TID.reminders.queue">{{ t('reminders.queue.next') }}</a>
+        } @else {
+          <button tuiButton type="button" appearance="accent" iconStart="@font.send" class="q-btn rtl-flip-icon" disabled
+                  [attr.data-testid]="TID.reminders.queue">{{ t('reminders.queue.next') }}</button>
+        }
+      </footer>
+    }
+  }
+</section>

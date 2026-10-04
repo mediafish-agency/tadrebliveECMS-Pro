@@ -6,12 +6,17 @@ import { RouterLink } from '@angular/router';
 import { TuiButton, TuiHint, TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
-import { ATTENDANCE_STATUS, TID, whatsappNumber, type AttendanceSheetRow, type AttendanceStatus } from '@ecms/shared';
+import {
+  ATTENDANCE_STATUS, TID, absenceReminderVars, reminderPhone, reminderTemplate, renderTemplate, whatsappLink,
+  type AttendanceSheetRow, type AttendanceStatus,
+} from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { Toast } from '../../core/feedback/toast.service';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { BillingApi } from '../payments/billing-api';
+import { ReminderAccess, RemindersApi } from '../reminders/reminders-api';
 import { AttendanceSheetStore, STATUS_ORDER } from './attendance-sheet.store';
 
 const STATUS_KEY_CODES: Record<string, AttendanceStatus> = {
@@ -42,6 +47,9 @@ export class AttendanceSheetPage {
   private auth = inject(AuthService);
   private i18n = inject(I18nService);
   private billing = inject(BillingApi);
+  private reminders = inject(RemindersApi);
+  private reminderAccess = inject(ReminderAccess);
+  private toast = inject(Toast);
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly TID = TID;
   protected readonly statuses = STATUS_ORDER;
@@ -134,15 +142,30 @@ export class AttendanceSheetPage {
     if (e.detail > 0) this.focusScan();
   }
 
-  /** wa.me link to the guardian (or the student) with the center's absence template. */
-  protected whatsappLink(row: AttendanceSheetRow): string | null {
-    const phone = whatsappNumber(row.guardianPhone ?? row.phone);
-    if (!phone) return null;
+  /** students messaged on WhatsApp from this sheet (until it is reloaded) */
+  readonly waSent = signal<ReadonlySet<number>>(new Set());
+
+  /** The absence message (center template or the default) and its wa.me link, to the guardian or else the student. */
+  protected whatsapp(row: AttendanceSheetRow): { phone: string; message: string; link: string } | null {
+    const { phone } = reminderPhone(row.guardianPhone, row.phone, row.whatsapp);
     const s = this.session();
-    const vars: Record<string, string> = { student: row.name, group: s?.groupName ?? '', date: s?.date ?? '', time: s?.startTime?.slice(0, 5) ?? '' };
-    const tpl = this.center()?.waAbsenceTemplate;
-    const text = tpl ? tpl.replace(/\{\{?\s*(\w+)\s*\}?\}/g, (m, k: string) => vars[k] ?? m) : this.i18n.t('attendance.sheet.waAbsence', vars);
-    return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+    if (!phone || !s) return null;
+    const center = this.center();
+    const message = renderTemplate(
+      reminderTemplate('absence', center?.waAbsenceTemplate),
+      absenceReminderVars({ studentName: row.name, guardianName: row.guardianName ?? null, groupName: s.groupName, date: s.date, startTime: s.startTime }, center?.nameAr ?? ''),
+    );
+    const link = whatsappLink(phone, message);
+    return link ? { phone, message, link } : null;
+  }
+
+  /** The link opens WhatsApp by itself; record the reminder when the user may send reminders (the log needs `reminder:send`). */
+  protected logWhatsapp(row: AttendanceSheetRow, wa: { phone: string; message: string }) {
+    const s = this.session();
+    this.waSent.update((set) => new Set(set).add(row.studentId));
+    if (!s || !this.reminderAccess.canSend()) return;
+    this.reminders.log({ kind: 'absence', studentId: row.studentId, phone: wa.phone, message: wa.message, ref: { sessionId: s.id, date: s.date } })
+      .subscribe({ error: (e) => this.toast.error(e) });
   }
 
   protected onBeforeUnload(e: BeforeUnloadEvent) {

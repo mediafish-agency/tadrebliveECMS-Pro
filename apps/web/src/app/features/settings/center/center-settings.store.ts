@@ -4,6 +4,7 @@ import type { CenterSettings } from '@ecms/shared';
 import { AppContext } from '../../../core/context/app-context';
 import { Toast } from '../../../core/feedback/toast.service';
 import { I18nService } from '../../../core/i18n/i18n.service';
+import { BillingApi } from '../../payments/billing-api';
 import { SettingsApi } from '../settings-api';
 
 /** Page-scoped state of the center settings singleton (provided by CenterSettingsPage). */
@@ -13,6 +14,7 @@ export class CenterSettingsStore {
   private ctx = inject(AppContext);
   private toast = inject(Toast);
   private i18n = inject(I18nService);
+  private billing = inject(BillingApi);
 
   readonly settings = signal<CenterSettings | null>(null);
   readonly loading = signal(false);
@@ -39,6 +41,7 @@ export class CenterSettingsStore {
       const saved = await firstValueFrom(this.api.saveCenter(patch));
       const next = { ...(this.settings() ?? ({} as CenterSettings)), ...patch, ...(saved ?? {}) } as CenterSettings;
       this.settings.set(next);
+      this.billing.invalidateCenterSettings();
       this.ctx.patchTenant({ nameAr: next.nameAr, nameEn: next.nameEn, logoUrl: next.logoUrl, brand: next.brand });
       this.toast.success(this.i18n.t('settings.saved'));
       return true;

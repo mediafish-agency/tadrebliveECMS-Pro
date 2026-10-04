@@ -140,6 +140,11 @@ All of these follow dark mode automatically, because they re-resolve on `[tuiThe
 - The search placeholder names what the model's search covers: `engine.cp.searchBy.<model>` (falls back to «بحث…»).
 - Phones: records render as cards (`mobile-cards.ts`), grouped lists too (group header rows + cards). Wide tables inside cards (student billing) stack into row-cards at ≤ 599px.
 
+## 5c. WhatsApp reminders
+- A WhatsApp message is a plain `<a [href]="whatsappLink(phone, text)" target="_blank" rel="noopener noreferrer" (click)="log()">`: the browser opens the chat itself (the desktop app hands it to the system browser), so it is never popup-blocked. Never `window.open` several chats at once; walk a list one tap at a time (the «ابعت للي بعده» queue on `/reminders`).
+- Text = `renderTemplate(reminderTemplate(kind, centerTemplate), absenceReminderVars(…) | dueReminderVars(…))` from `@ecms/shared` (Egyptian Arabic defaults, always Arabic for guardians). Number = `reminderPhone(guardianPhone, phone, whatsapp)` (guardian mobile first). Record every send with `RemindersApi.log` (`features/reminders/reminders-api.ts`) when `ReminderAccess.canSend()`.
+- Templates are edited at `/settings/center/whatsapp`; a text equal to the default is stored as `null`.
+
 ## 6. Icons
 - The icon font is a **540 KB static instance** (`styles/fonts/material-symbols-rounded-fill.woff2`, FILL axis kept) generated from `material-symbols`; regenerate with the fonttools command in `styles/_icons.scss` after upgrading the package. **Never** `@use 'material-symbols/rounded'` (it brings back the 5.4 MB variable font that showed ligature words in WebKit).
 - `index.html` preloads the font and keeps icon names transparent until `html.icons-ready`; icon names are hidden from accessible names. `.icon-filled` works on `tui-icon` and `iconStart` hosts.
