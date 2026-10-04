@@ -27,7 +27,7 @@
   </header>
 
   @if (dashboard.error() && !data()) {
-    <div class="panel">
+    <div tuiCardLarge="compact" appearance="floating" class="panel">
       <ecms-empty-state icon="cloud-off" [title]="t('dashboard.loadError')" message="">
         <button tuiButton type="button" appearance="secondary" iconStart="@tui.refresh-cw" (click)="dashboard.reload()">{{ t('attendance.retry') }}</button>
       </ecms-empty-state>
@@ -54,11 +54,13 @@
     </div>
 
     <div class="cols">
-      <section class="panel sessions" [attr.aria-busy]="!data()">
-        <header class="panel-head">
-          <h2>{{ t('dashboard.sessions.title') }}</h2>
-          @if (sessions().length) { <span class="badge num">{{ sessions().length | num }}</span> }
-          <a class="more nudge-chevron" routerLink="/attendance">{{ t('dashboard.sessions.all') }}<span class="chevron" aria-hidden="true"></span></a>
+      <section tuiCardLarge="compact" appearance="floating" class="panel sessions" [attr.aria-busy]="!data()">
+        <header tuiHeader class="panel-head">
+          <h2 tuiTitle class="ttl">
+            {{ t('dashboard.sessions.title') }}
+            @if (sessions().length) { <span class="badge num">{{ sessions().length | num }}</span> }
+          </h2>
+          <div tuiAccessories><a class="more nudge-chevron" routerLink="/attendance">{{ t('dashboard.sessions.all') }}<span class="chevron" aria-hidden="true"></span></a></div>
         </header>
         @if (!data()) {
           <div class="sk-list" aria-hidden="true">
@@ -102,10 +104,10 @@
         }
       </section>
 
-      <section class="panel overdue" [attr.aria-busy]="!data()">
-        <header class="panel-head">
-          <h2>{{ t('dashboard.overdue.title') }}</h2>
-          <a class="more nudge-chevron" routerLink="/m/student">{{ t('dashboard.overdue.all') }}<span class="chevron" aria-hidden="true"></span></a>
+      <section tuiCardLarge="compact" appearance="floating" class="panel overdue" [attr.aria-busy]="!data()">
+        <header tuiHeader class="panel-head">
+          <h2 tuiTitle class="ttl">{{ t('dashboard.overdue.title') }}</h2>
+          <div tuiAccessories><a class="more nudge-chevron" routerLink="/m/student">{{ t('dashboard.overdue.all') }}<span class="chevron" aria-hidden="true"></span></a></div>
         </header>
         @if (data(); as d) {
           @if (d.topOverdue.length) {
@@ -142,11 +144,11 @@
       </section>
     </div>
 
-    <section class="panel chart" [attr.aria-busy]="!data()">
-      <header class="panel-head">
-        <h2>{{ t('dashboard.chart.title') }}</h2>
+    <section tuiCardLarge="compact" appearance="floating" class="panel chart" [attr.aria-busy]="!data()">
+      <header tuiHeader class="panel-head">
+        <h2 tuiTitle class="ttl">{{ t('dashboard.chart.title') }}</h2>
         @if (data()?.collectionsByMonth?.length) {
-          <span class="chart-total"><span>{{ t('dashboard.chart.total') }}</span> <strong class="num">{{ chartTotal() | money }}</strong></span>
+          <div tuiAccessories class="chart-total"><span>{{ t('dashboard.chart.total') }}</span> <strong class="num">{{ chartTotal() | money }}</strong></div>
         }
       </header>
       @if (data(); as d) {

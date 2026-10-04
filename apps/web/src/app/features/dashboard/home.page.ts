@@ -2,8 +2,9 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { HttpClient } from '@angular/common/http';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { TuiButton, TuiIcon } from '@taiga-ui/core';
+import { TuiButton, TuiIcon, TuiTitle } from '@taiga-ui/core';
 import { TuiAvatar, TuiSkeleton } from '@taiga-ui/kit';
+import { TuiCardLarge, TuiHeader } from '@taiga-ui/layout';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { API, TID, type DashboardData } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
@@ -38,7 +39,7 @@ interface Kpi {
 @Component({
   selector: 'ecms-home',
   imports: [
-    RouterLink, TuiAvatar, TuiButton, TuiIcon, TuiSkeleton, TranslocoDirective, KpiCard, EmptyState, CollectionsChart, ...I18N_PIPES,
+    RouterLink, TuiAvatar, TuiButton, TuiCardLarge, TuiHeader, TuiIcon, TuiSkeleton, TuiTitle, TranslocoDirective, KpiCard, EmptyState, CollectionsChart, ...I18N_PIPES,
   ],
   providers: [provideTranslocoScope('dashboard', 'attendance'), MoneyPipe, NumPipe],
   host: { class: 'ecms-canvas' },
