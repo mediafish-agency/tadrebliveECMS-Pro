@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-04 11:30 — Phase A deployed; Phase C running (4 migration agents).
+> Read this first when resuming. Last updated: 2026-10-04 15:10 — Phase C merged (Material removed); Phase D QA running.
 
 ## 1. Original task and final objectives
 - **Original request:** a SaaS for Egyptian education centers.
@@ -30,9 +30,9 @@
 |---|---|
 | A: fix 38 review findings | **DONE — deployed to production 2026-10-04 (build a40f76e)** |
 | B: design foundation (Taiga + Rubik + brand) | **DONE**, merged into int (+ codemod --mat-sys → --ecms in 66 files) |
-| C: migrate all screens Material → Taiga | **RUNNING** — workflow `ecms-ui-migration` (run wf_06074a6d-227), worktrees ~/ecms-wt/r1..r4 (branches mig-r1..r4), dev ports 4321-4324 |
+| C: migrate all screens Material → Taiga | **DONE** — mig-r1..r4 merged into int; Angular Material fully removed (prod initial 204 kB transferred) |
 | D1: Tauri desktop shell | **DONE** on branch `desk` (8fffd6c): Linux .deb 3.4 MB + AppImage built; Windows/macOS via `.github/workflows/desktop.yml` (manual). Merge needs root workspaces `"!apps/desktop"` |
-| D: integrate, e2e, visual QA, deploy | not started |
+| D: integrate, e2e, visual QA, deploy | **RUNNING** — workflow `ecms-ui-qa` (run wf_c9559693-0f2): e2e fixer + design critic → visual fixer; then lead verifies, deploys, builds desktop |
 
 ## 3. Phase A (review fixes) branch status. Worktrees are under `~/ecms-wt/`; branches have the same names.
 
@@ -80,6 +80,7 @@
    - Deploy, then the production smoke test.
 
 ## 7. Commands to resume
+- If Phase D QA was interrupted: check `git log int` for fix(e2e)/fix(ui) commits; rerun the full e2e; continue fixing; then deploy (`bash scripts/deploy.sh`), prod smoke, rebuild desktop (`cd apps/desktop && npm run build:linux`).
 - If Phase C was interrupted: inspect each ~/ecms-wt/r{1..4} (git status / log int..HEAD), resume with a new agent per worktree continuing from its uncommitted work (ownership: r1 core+auth+settings+platform+styles; r2 engine control-panel/list/form/domain + shared; r3 import/export + students/groups; r4 attendance/payments/dashboard + views.ts). Then merge r2→r1→r3→r4 into int, remove @angular/material, update e2e selectors, screenshot QA, deploy.
 - Local demo center for screenshots: http://uidemo.ecms.localhost:<port> login 01000000009 / UiDemo2026x (seed: `python3 scripts/dev/seed-demo.py uidemo 01000000009 UiDemo2026x`). Screenshot tool: `node scripts/dev/screens.mjs --base … --login … --password … --out … <routes>`.
 ```bash
@@ -96,6 +97,7 @@ E2E_BASE_URL=https://demo.ecms.tadreb.live E2E_LOGIN=01000000001 E2E_PASSWORD=�
 ```
 
 ## 8. Testing and verification results
+- **2026-10-04 Phase C merged:** tsc clean; vitest 56 files / 587 tests; prod build 873 kB raw / 204 kB transferred initial. Full e2e: passes provisioning + login + import, failed at group-by (Taiga dropdown re-render) → being fixed by the QA workflow.
 - **2026-10-04 Phase A final:** all 6 fix branches merged; tsc clean; vitest 55 files / 584 tests green; full e2e passed (19.8 s, 0 API errors); deployed a40f76e (migrations: platform 0001_domain_verification, demo center OK); prod RSS 126 MB, 0 errors; prod smoke passed.
 - Known: Material Symbols icon font (5.4 MB variable woff2) shows ligature words instead of icons in WebKitGTK (Linux desktop app) — fix during Phase C (verify with Playwright webkit).
 - **2026-10-04, int after merging fx-auth/billing/domains/web:** tsc clean; vitest 46/46 files (530 tests, 1 skip) green twice; full e2e passed (20.6 s). One transient failure in provisioning.int.spec when other agents used the same local DB at the same time; passes in isolation and on reruns.
