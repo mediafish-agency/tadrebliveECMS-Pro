@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>ECMS Pro</title>
+  <link rel="icon" href="brand/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <div class="shell" id="shell" data-view="loading">
+    <aside class="brand" aria-hidden="true">
+      <div class="brand-top">
+        <img class="brand-mark" src="brand/mark.svg" alt="" width="56" height="56">
+        <span class="brand-name" lang="en" dir="ltr">ECMS Pro</span>
+      </div>
+      <div class="brand-copy">
+        <p class="brand-kicker" data-i18n="brandKicker"></p>
+        <p class="brand-line" data-i18n="brandLine"></p>
+      </div>
+      <svg class="brand-chevron" viewBox="0 0 512 512" focusable="false">
+        <path d="M188 136 L340 256 L188 376" fill="none" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </aside>
+
+    <main class="panel">
+      <header class="panel-bar">
+        <button type="button" class="lang" id="lang" data-i18n="langSwitch" data-i18n-attr="aria-label:langSwitchLabel"></button>
+      </header>
+
+      <!-- Reopening the saved center -->
+      <section class="connecting" id="connecting" aria-live="polite">
+        <span class="spinner spinner-lg" aria-hidden="true"></span>
+        <p class="connecting-title" id="connecting-title"></p>
+        <p class="connecting-host ltr" id="connecting-host" dir="ltr"></p>
+        <button type="button" class="btn btn-secondary" id="cancel" data-i18n="chooseAnother"></button>
+      </section>
+
+      <!-- Picker -->
+      <section class="picker" id="picker">
+        <h1 class="signal-title" data-i18n="title"></h1>
+        <p class="lead" data-i18n="lead"></p>
+
+        <form id="form" novalidate autocomplete="off">
+          <label class="field-label" for="address" data-i18n="addressLabel"></label>
+          <div class="field">
+            <input id="address" name="address" type="text" dir="ltr" inputmode="url" spellcheck="false"
+                   autocapitalize="off" autocorrect="off" enterkeyhint="go" maxlength="300"
+                   aria-describedby="preview error" required>
+          </div>
+          <p class="preview" id="preview" aria-live="polite"></p>
+
+          <div class="alert" id="error" role="alert" hidden>
+            <span class="alert-icon" aria-hidden="true">!</span>
+            <div class="alert-body">
+              <p class="alert-text" id="error-text"></p>
+              <p class="alert-host" id="error-host" dir="ltr"></p>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-accent" id="submit">
+            <span class="spinner" aria-hidden="true"></span>
+            <span class="btn-label" id="submit-label" data-i18n="open"></span>
+          </button>
+        </form>
+
+        <section class="recent" id="recent" hidden aria-labelledby="recent-title">
+          <h2 class="recent-title signal-underline" id="recent-title" data-i18n="recentTitle"></h2>
+          <ul class="recent-list" id="recent-list"></ul>
+        </section>
+
+        <p class="tip" data-i18n="tip"></p>
+      </section>
+
+      <footer class="powered" dir="ltr">
+        <span data-i18n="poweredBy"></span>
+        <img class="powered-logo powered-light" src="brand/tadreb-live.png" alt="tadreb.live" width="96" height="18">
+        <img class="powered-logo powered-dark" src="brand/tadreb-live-light.png" alt="tadreb.live" width="96" height="18">
+        <span class="version ltr" id="version" dir="ltr"></span>
+      </footer>
+    </main>
+  </div>
+
+  <template id="recent-item">
+    <li class="recent-item">
+      <button type="button" class="recent-open">
+        <span class="avatar" aria-hidden="true"></span>
+        <span class="recent-text">
+          <span class="recent-name"></span>
+          <span class="recent-host" dir="ltr"></span>
+        </span>
+        <span class="chevron" aria-hidden="true"></span>
+      </button>
+      <button type="button" class="recent-remove" aria-label="">
+        <span aria-hidden="true">×</span>
+      </button>
+    </li>
+  </template>
+</body>
+</html>
