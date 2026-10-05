@@ -4,7 +4,9 @@ import type { CollectPaymentResponse, InstallmentPreview, ReceiptData, StudentAc
 import { Can } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { apiError } from '../../core/http/errors.js';
-import { ctx, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
+import { ctx, currentTenant, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
+import { afterCommit } from '../notifications/bus.js';
+import { lmsWake } from '../lms/lms-wake.js';
 import { actor, assertCanAny } from './access.js';
 import { receiptData, studentAccount } from './account.js';
 import { AssignPlanSchema, CollectPaymentSchema, IdempotencyKeySchema, PreviewPlanSchema, VoidPaymentSchema } from './billing.schemas.js';
@@ -54,7 +56,12 @@ export class BillingController {
     assertCanAny('payment:collect');
     const key = new ZodPipe(IdempotencyKeySchema).transform(rawKey ?? null);
     const who = actor();
-    return runInTx((tx) => collectPayment(tx, body, key, who));
+    const tenant = currentTenant();
+    return runInTx(async (tx) => {
+      const r = await collectPayment(tx, body, key, who);
+      afterCommit(() => lmsWake(tenant)); // a hint: the LMS worker looks at the money it may have settled
+      return r;
+    });
   }
 
   /** POST /api/payments/:id/void — reopen the installments, keep the receipt number. */
@@ -64,7 +71,12 @@ export class BillingController {
   void(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(VoidPaymentSchema)) body: z.infer<typeof VoidPaymentSchema>): Promise<VoidResult> {
     assertCanAny('payment:void');
     const who = actor();
-    return runInTx((tx) => voidPayment(tx, id, body.reason, who));
+    const tenant = currentTenant();
+    return runInTx(async (tx) => {
+      const r = await voidPayment(tx, id, body.reason, who);
+      afterCommit(() => lmsWake(tenant));
+      return r;
+    });
   }
 
   /** GET /api/payments/:id/receipt — data for the printable Arabic receipt. */

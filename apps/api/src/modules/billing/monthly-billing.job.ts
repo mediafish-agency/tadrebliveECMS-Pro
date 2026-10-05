@@ -10,7 +10,7 @@
  * (not migrated yet) is skipped: the deploy restarts the API after migrating, and the next run takes it.
  * Off under tests (they call tick()). The screens that show or collect money due bill a missing month themselves
  * (refreshMonthlyCharges), so the job only has to be timely. After billing, the center's daily notifications run on the
- * same pool (notifications/digests.ts, best-effort).
+ * same pool (notifications/digests.ts, best-effort), then the registered daily hooks (registerDailyCenterHook).
  */
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
@@ -55,6 +55,17 @@ export interface MonthlyBillingRun extends CenterResult {
   failed: CenterFailure[];
   /** active centers on another schema version, skipped */
   notReady: number;
+}
+
+/**
+ * Extra per-center daily work run after the daily notifications, on the same short-lived pool, best-effort (an error
+ * is logged and never marks the center as failed). Other modules register here (the LMS daily pass); billing knows
+ * nothing about them.
+ */
+export type DailyCenterHook = (db: TenantDb, t: TenantRecord, asOf: string) => Promise<void>;
+const dailyHooks: DailyCenterHook[] = [];
+export function registerDailyCenterHook(fn: DailyCenterHook): void {
+  if (!dailyHooks.includes(fn)) dailyHooks.push(fn);
 }
 
 /** The job never runs on its own under tests (vitest sets VITEST, NODE_ENV=test). */
@@ -145,6 +156,7 @@ export class MonthlyBillingJob implements OnModuleInit, OnModuleDestroy {
         const credited = await spendReleasedCredit(db);
         const billed = await refreshMonthlyCharges(db, { asOf });
         await this.notifyDaily(db, t, asOf, billed);
+        await this.runDailyHooks(db, t, asOf);
         return { cancelled, credited, billed };
       });
     } finally {
@@ -161,6 +173,17 @@ export class MonthlyBillingJob implements OnModuleInit, OnModuleDestroy {
       await dailyNotifications(db, t, asOf, { billed });
     } catch (e) {
       this.log.warn(`daily notifications ${t.slug}: ${errorText(e)}`);
+    }
+  }
+
+  /** The registered per-center hooks (registerDailyCenterHook), each best-effort. */
+  protected async runDailyHooks(db: TenantDb, t: TenantRecord, asOf: string): Promise<void> {
+    for (const hook of dailyHooks) {
+      try {
+        await hook(db, t, asOf);
+      } catch (e) {
+        this.log.warn(`daily hook ${t.slug}: ${errorText(e)}`);
+      }
     }
   }
 

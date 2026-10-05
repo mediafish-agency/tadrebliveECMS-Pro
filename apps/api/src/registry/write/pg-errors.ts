@@ -36,12 +36,13 @@ const IN_USE = { ar: 'لا يمكن حذف هذا السجل لارتباطه ب
 /**
  * Map database constraint errors of a write to API errors:
  * 23505 unique → 422 duplicate on the field; 23503 on insert/update → 422 invalid_reference;
- * 23503 on delete → 409 in_use. Returns undefined for anything else (re-throw the original).
+ * 23503 / 23001 (ON DELETE RESTRICT) on delete → 409 in_use. Returns undefined for anything else (re-throw the original).
  */
 export function mapWriteError(b: ModelBinding, e: unknown, op: 'write' | 'delete'): HttpException | undefined {
   const err = pgError(e);
   if (!err) return undefined;
-  if (err.code === '23503' && op === 'delete') return apiError(409, 'in_use', IN_USE, { model: b.meta.name });
+  // 23503 foreign_key_violation; 23001 restrict_violation (ON DELETE RESTRICT: students with money / LMS rows)
+  if ((err.code === '23503' || err.code === '23001') && op === 'delete') return apiError(409, 'in_use', IN_USE, { model: b.meta.name });
   if (err.code === '23503' || err.code === '23505') {
     const field = fieldFromError(b, err);
     const code = err.code === '23505' ? 'duplicate' : 'invalid_reference';

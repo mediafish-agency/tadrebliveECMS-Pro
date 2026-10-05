@@ -38,6 +38,10 @@ export interface Audience {
   scope?: AudienceScope;
   /** default true: the user who caused the event is not told about it */
   excludeActor?: boolean;
+  /** never a teacher-limited user, whatever the category (e.g. LMS events: canSyncLms refuses them) */
+  excludeTeacherLimited?: boolean;
+  /** AND: among the matched users, only these (tests on a shared database) */
+  onlyUserIds?: readonly number[];
 }
 
 /** Teacher-limited (perms.ts isTeacherLimited) in SQL: not owner and holds the role `teacher`. */
@@ -99,7 +103,8 @@ export function recipientsSql(a: Audience, category: NotifCategory, actorId: num
   if (!match) return null;
   const where: SQL[] = [sql`u.active`, match];
   if (a.excludeActor !== false && actorId != null) where.push(sql`u.id <> ${actorId}::int`);
-  if (category === 'money') where.push(sql`not ${TEACHER_LIMITED_SQL}`);
+  if (category === 'money' || a.excludeTeacherLimited) where.push(sql`not ${TEACHER_LIMITED_SQL}`);
+  if (a.onlyUserIds) where.push(sql`u.id = any(${pgArray(ids(a.onlyUserIds))}::int[])`);
   if (category === 'attendance' || category === 'groups') {
     where.push(sql`(not ${TEACHER_LIMITED_SQL} or u.teacher_id in ${scopeTeachers(a.scope)})`);
   }
