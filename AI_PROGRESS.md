@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-04 23:15. **PRODUCTION = bb8c0a2** (round 3 web: WhatsApp reminders + 12h ص/م time; CSP fix; many2one display hotfix). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts; installers in dist-desktop/, not published; e2e/download.spec skipped while paused). **IN PROGRESS: round 4** (see §6c).
+> Read this first when resuming. Last updated: 2026-10-05 12:05. **PRODUCTION = 8935e28** (round 4: modern Taiga redesign + Lucide icons + red chevron mark; roles fix; current-month monthly billing; guest attendance with warnings). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). Nothing in progress.
 
 ## 1. Original task and final objectives
 - **Round 1:** a SaaS for Egyptian education centers.
@@ -77,7 +77,7 @@
 - Time: custom 12h time input with ص/م everywhere (value stays 'HH:mm').
 - Sequencing: merge polish pass (p1/p2) first, then a round-3 workflow (downloads / WhatsApp / time input) → review → deploy.
 
-## 6c. Round 4 (user-approved 2026-10-04): IN PROGRESS
+## 6c. Round 4 (user-approved 2026-10-04): DEPLOYED 2026-10-05 (8935e28)
 Plan: `~/.claude/plans/use-info-in-cereditional-txt-robust-nest.md`. User decisions: dues = "credit, then auto-apply"; guest attendance = free make-up; icons = Lucide line icons.
 | Branch / worktree (`~/ecms-wt/<name>`) | Task | Status |
 |---|---|---|
@@ -86,7 +86,7 @@ Plan: `~/.claude/plans/use-info-in-cereditional-txt-robust-nest.md`. User decisi
 | `r4-guest` | Attendance for a student from another group: guest-check API (time conflict, parallel session, other subject/grade), confirm dialog, `guestsConfirmed` guard, free | DONE 2866e7f (review fixes: partial saves with `rejected[]`, settlement release path, a11y hint, scans during dialog, teachers see no money), MERGED (53452aa) |
 | `r4-ui` | New app icon (red chevron alone) + Material Symbols → Lucide (`@tui.*`) + modern Taiga pass (taiga-ui MCP + skill) | DONE a571a8b, MERGED (1458086); re-run `node scripts/codemod-lucide.mjs` after every merge (`--check` exits 1 if anything left) |
 Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; guest 3303/4303 `r4guest`; ui 3304/4304 `r4ui` (int stays 3300/4300, `a4`).
-**Gates on int ac18228 (2026-10-05): vitest 77 files / 843 passed; local migrate --all 131 centers 0 failed; e2e full + users-roles + attendance-guest 3/3, time-input + m2o + smoke 24/24; job sweep over 131 centers peaks at 6 DB connections. Production impact of 0002 (read-only count): demo 18 future unpaid months, 0 EGP prepaid; ibrahiemel-tatawy 0 installments.** NEXT: deploy. Then: merge r4-bill after its review → re-run Lucide codemod → full gates (vitest, e2e incl. users-roles / attendance-guest) → `ssh root@162.243.84.124 systemctl start ecms-backup` → `bash scripts/deploy.sh` (runs tenant migration 0002) → production browser check. User asked (2026-10-05) to ship ALL of round 4 to production.
+**Deployed 8935e28 2026-10-05 11:55 local:** pre-deploy backup OK (/var/backups/ecms/2026-10-05), migrate 2 centers 0 failed, healthy; MonthlyBilling 2 centers 0 failed; demo: 18 future months cancelled (Nov 2026–Jul 2027), Oct stays paid, plan end frozen 2027-07-31, payment invariant 0 broken; prod smoke 2/2; screenshot matrix (AR/EN, light/dark, desk/mobile) 0 console errors under prod CSP; favicon/mark/apple-touch served = new build; RSS 120 MB. Deferred: receipt reprints render live allocations (r4 review #7); first-month proration reads the live template (TODO(r5)); plan change to a later month returns 422 by design. **Gates on int ac18228 (2026-10-05): vitest 77 files / 843 passed; local migrate --all 131 centers 0 failed; e2e full + users-roles + attendance-guest 3/3, time-input + m2o + smoke 24/24; job sweep over 131 centers peaks at 6 DB connections. Production impact of 0002 (read-only count): demo 18 future unpaid months, 0 EGP prepaid; ibrahiemel-tatawy 0 installments.** Release flow used: merge → `node scripts/codemod-lucide.mjs` → gates → `ssh root@162.243.84.124 systemctl start ecms-backup` → `bash scripts/deploy.sh` → production browser check. Git in the ext4 worktrees needs `git -c safe.directory='*' …` (the common .git on /mnt/D is root-owned).
 
 ## 6b. Other possible next steps (not requested yet)
 1. Host the desktop installers for download, e.g. `/downloads` on the VPS, or trigger the GitHub workflow for Windows.
