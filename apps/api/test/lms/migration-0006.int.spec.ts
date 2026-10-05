@@ -60,9 +60,14 @@ async function group(c: Client, code: string): Promise<number> {
   );
 }
 
-/** The queued pairs ('<student>:<YYYY-MM-DD>'), then empties the queue so the next step starts clean. */
+/**
+ * The queued pairs ('<student>:<YYYY-MM-DD>') of this spec's students (codes 'LMS-T…'), then empties them so the next
+ * step starts clean. Only ours: other specs on the shared database (lms.int.spec.ts keeps the integration enabled while
+ * it runs) commit queue rows of their own students at any time.
+ */
 async function drain(c: Client): Promise<string[]> {
-  const r = await c.query<{ k: string }>("delete from lms_queue returning student_id || ':' || period_month::text as k");
+  const r = await c.query<{ k: string }>(`delete from lms_queue where student_id in (select id from students where code like 'LMS-T%')
+    returning student_id || ':' || period_month::text as k`);
   return r.rows.map((x) => x.k).sort();
 }
 
