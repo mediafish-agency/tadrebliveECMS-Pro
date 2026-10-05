@@ -39,7 +39,7 @@ describe.skipIf(!up)('attendance guests (another group\'s student)', () => {
     b = await basics(db);
     const g = await db.execute(sql`select id from grades where short_ar in ('الثاني الثانوي', 'تانية ثانوي') limit 1`);
     otherGradeId = (g.rows[0] as { id: number }).id;
-    const [s] = await db.insert(subjects).values({ nameAr: `مادة تانية ${RUN}`, code: `S2${RUN}` }).returning({ id: subjects.id });
+    const [s] = await db.insert(subjects).values({ nameAr: `مادة أخرى ${RUN}`, code: `S2${RUN}` }).returning({ id: subjects.id });
     otherSubjectId = s!.id;
   });
   afterAll(() => end());
@@ -228,7 +228,7 @@ describe.skipIf(!up)('attendance guests (another group\'s student)', () => {
       expect(await failure(check(cancelled, { studentId: archived! }))).toMatchObject({ status: 409, code: 'session_cancelled' });
     });
 
-    it('teacher scope: another teacher\'s groups are «مجموعة تانية» (no ids, names, subject, teacher, room); sheet parallel is filtered', async () => {
+    it('teacher scope: another teacher\'s groups are «مجموعة أخرى» (no ids, names, subject, teacher, room); sheet parallel is filtered', async () => {
       const r1 = await room();
       const mine = await group({ roomId: r1 });
       const theirs = await group(); // the student's own group, another teacher, same time

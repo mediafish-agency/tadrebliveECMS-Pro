@@ -91,7 +91,7 @@ describe.skipIf(!ready)('users & settings (tenant DB)', () => {
       expect(await db.select().from(userRoles).where(eq(userRoles.userId, res.id))).toHaveLength(1);
       expect(await db.select().from(userSettings).where(eq(userSettings.userId, res.id))).toHaveLength(1);
 
-      await expect(svc.create({ name: 'تاني', login: p, roleIds: [] })).rejects.toMatchObject({ status: 409 });
+      await expect(svc.create({ name: 'مستخدم آخر', login: p, roleIds: [] })).rejects.toMatchObject({ status: 409 });
     });
   });
 

@@ -192,7 +192,7 @@ describe.skipIf(!dbUp)('domain flow (tenant DB ecms_t_a4)', () => {
       const reopened = await tdb().select().from(installments).where(eq(installments.studentId, sid)).orderBy(installments.dueDate);
       expect(reopened.every((i) => i.paidAmount === 0 && i.state === 'open')).toBe(true);
       expect(await studentBalance(tdb(), sid)).toMatchObject({ dueNow: 300, credit: 0 });
-      await expect(runInTx((tx) => voidPayment(tx, paid.paymentId, 'تاني', actor))).rejects.toMatchObject({ response: { code: 'already_void' } });
+      await expect(runInTx((tx) => voidPayment(tx, paid.paymentId, 'مرة أخرى', actor))).rejects.toMatchObject({ response: { code: 'already_void' } });
     });
   });
 

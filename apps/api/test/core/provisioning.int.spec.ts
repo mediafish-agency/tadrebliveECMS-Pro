@@ -116,7 +116,7 @@ describe.skipIf(!up)('provisioning + auth (integration)', () => {
 
     const res = await call<CreateTenantResponse>('POST', '/api/platform/tenants', {
       host: PLATFORM, token: platformToken,
-      body: { slug: SLUG, nameAr: 'سنتر الاختبار', nameEn: 'Test Center', ownerName: 'مدير الاختبار', ownerPhone: '+20 10 1234 5678', ownerPassword: OWNER_PASSWORD },
+      body: { slug: SLUG, nameAr: 'مركز الاختبار', nameEn: 'Test Center', ownerName: 'مدير الاختبار', ownerPhone: '+20 10 1234 5678', ownerPassword: OWNER_PASSWORD },
     });
     expect(res.status).toBe(201);
     created = res.body;
@@ -146,7 +146,7 @@ describe.skipIf(!up)('provisioning + auth (integration)', () => {
 
   it('owner logs in on the center host by phone (any format) and gets the boot info', async () => {
     const boot = await call<{ kind: string; tenant: { slug: string; nameAr: string } }>('GET', '/api/boot', { host: CENTER });
-    expect(boot.body).toMatchObject({ kind: 'tenant', tenant: { slug: SLUG, nameAr: 'سنتر الاختبار' } });
+    expect(boot.body).toMatchObject({ kind: 'tenant', tenant: { slug: SLUG, nameAr: 'مركز الاختبار' } });
 
     const bad = await call<{ code: string }>('POST', '/api/auth/login', { host: CENTER, body: { login: '01012345678', password: 'wrong-password' } });
     expect(bad.status).toBe(401);
