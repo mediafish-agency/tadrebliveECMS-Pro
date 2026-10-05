@@ -1,4 +1,4 @@
-/** Human text for receipt lines (pure): «شهرية أكتوبر 2026 — رياضيات تالتة ثانوي». */
+/** Human text for receipt lines (pure): «رسوم شهر أكتوبر 2026 — رياضيات الثالث الثانوي». */
 import type { Lang } from '@ecms/shared';
 import { parseYmd } from './dates.js';
 
@@ -27,13 +27,13 @@ export interface LineSource {
 }
 
 const KIND_TEXT: Record<string, Record<Lang, (s: LineSource) => string>> = {
-  monthly: { ar: (s) => `شهرية ${monthLabel(s.periodMonth ?? s.dueDate, 'ar')}`, en: (s) => `Monthly fee ${monthLabel(s.periodMonth ?? s.dueDate, 'en')}` },
+  monthly: { ar: (s) => `رسوم شهر ${monthLabel(s.periodMonth ?? s.dueDate, 'ar')}`, en: (s) => `Monthly fee ${monthLabel(s.periodMonth ?? s.dueDate, 'en')}` },
   session: { ar: (s) => `حصة ${dmy(s.dueDate)}`, en: (s) => `Session ${dmy(s.dueDate)}` },
   installment: { ar: (s) => `القسط رقم ${s.seqNo}`, en: (s) => `Installment #${s.seqNo}` },
-  full: { ar: () => 'الكورس كامل', en: () => 'Full course' },
-  registration: { ar: () => 'رسوم الاشتراك', en: () => 'Registration fee' },
+  full: { ar: () => 'الدورة كاملة', en: () => 'Full course' },
+  registration: { ar: () => 'رسوم التسجيل', en: () => 'Registration fee' },
   opening: { ar: () => 'رصيد سابق', en: () => 'Opening balance' },
-  extra: { ar: (s) => s.note || 'مصروفات إضافية', en: (s) => s.note || 'Extra charge' },
+  extra: { ar: (s) => s.note || 'رسوم إضافية', en: (s) => s.note || 'Extra charge' },
 };
 
 export function describeLine(s: LineSource, lang: Lang): string {

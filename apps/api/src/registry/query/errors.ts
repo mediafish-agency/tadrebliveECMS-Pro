@@ -16,16 +16,16 @@ export type QueryErrorCode =
   | 'group_by_invalid';
 
 const MESSAGES: Record<QueryErrorCode, L> = {
-  domain_invalid: { ar: 'الفلتر مش مظبوط', en: 'Invalid filter' },
-  domain_too_deep: { ar: 'الفلتر متداخل أكتر من اللازم', en: 'Filter is nested too deeply' },
-  domain_too_many_leaves: { ar: 'الفلتر فيه شروط كتير أوي', en: 'Filter has too many conditions' },
-  domain_too_many_values: { ar: 'القيم المختارة كتير أوي', en: 'Too many values in one condition' },
-  field_unknown: { ar: 'الحقل ده مش موجود', en: 'Unknown field' },
-  op_not_allowed: { ar: 'العملية دي مش مسموحة على الحقل ده', en: 'Operator not allowed for this field' },
-  value_invalid: { ar: 'القيمة مش مظبوطة', en: 'Invalid value' },
-  token_unknown: { ar: 'متغير مش معروف في الفلتر', en: 'Unknown filter token' },
-  order_invalid: { ar: 'الترتيب ده مش مسموح', en: 'Invalid sort order' },
-  group_by_invalid: { ar: 'التجميع ده مش مسموح', en: 'Invalid group-by' },
+  domain_invalid: { ar: 'التصفية غير صحيحة', en: 'Invalid filter' },
+  domain_too_deep: { ar: 'التصفية متداخلة أكثر من اللازم', en: 'Filter is nested too deeply' },
+  domain_too_many_leaves: { ar: 'التصفية تحتوي على شروط أكثر من اللازم', en: 'Filter has too many conditions' },
+  domain_too_many_values: { ar: 'عدد القيم المختارة كبير جدًا', en: 'Too many values in one condition' },
+  field_unknown: { ar: 'هذا الحقل غير موجود', en: 'Unknown field' },
+  op_not_allowed: { ar: 'هذه العملية غير مسموح بها على هذا الحقل', en: 'Operator not allowed for this field' },
+  value_invalid: { ar: 'القيمة غير صحيحة', en: 'Invalid value' },
+  token_unknown: { ar: 'متغير غير معروف في التصفية', en: 'Unknown filter token' },
+  order_invalid: { ar: 'هذا الترتيب غير مسموح به', en: 'Invalid sort order' },
+  group_by_invalid: { ar: 'هذا التجميع غير مسموح به', en: 'Invalid group-by' },
 };
 
 /** 400 with a stable `code` and the offending bits in `details` (never echoes SQL). */

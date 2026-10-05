@@ -103,6 +103,11 @@ export function suggestMapping(model: ModelDef, headers: string[]): ImportMappin
       keys: [key, f.label.ar, f.label.en, ...(f.aliases ?? [])].map(normalizeHeader).filter(Boolean),
     }));
   const ignored = new Set(IMPORT_IGNORED_HEADERS.map(normalizeHeader));
+  // A column of our own export that is not importable (computed money, created on, …) is never guessed into another
+  // field by a partial match (e.g. «المتأخرات» is not «متأخرات سابقة»).
+  const notImportable = new Set(
+    Object.values(model.fields).filter((f) => !f.imp).flatMap((f) => [f.label.ar, f.label.en]).map(normalizeHeader).filter(Boolean),
+  );
   const used = new Set<string>();
   const out: ImportMapping = {};
   // pass 1: exact matches; pass 2: partial (contains) matches
@@ -111,6 +116,7 @@ export function suggestMapping(model: ModelDef, headers: string[]): ImportMappin
       if (out[index]) return;
       const nh = normalizeHeader(h ?? '');
       if (!nh || ignored.has(nh)) return;
+      if (pass === 2 && notImportable.has(nh)) return;
       for (const c of candidates) {
         if (used.has(c.field)) continue;
         const hit = pass === 1 ? c.keys.includes(nh) : c.keys.some((k) => k.length >= 3 && (nh.includes(k) || k.includes(nh)));

@@ -32,10 +32,21 @@ const anyOf = (expr: SQL, values: string[]): SQL => sql`${expr} = any(${sql.para
 
 export type RelationHit = { id: number } | { error: 'not_found' | 'ambiguous' };
 
+const valueAliasCache = new WeakMap<object, Map<string, string>>();
+/** The target's importValueAliases keyed by the Arabic-normalized former spelling. */
+function valueAliases(target: ModelBinding): Map<string, string> | null {
+  const raw = target.meta.importValueAliases;
+  if (!raw) return null;
+  let m = valueAliasCache.get(raw);
+  if (!m) valueAliasCache.set(raw, (m = new Map(Object.entries(raw).map(([from, to]) => [normalizeArabic(cleanName(from)), to]))));
+  return m;
+}
+
 /**
  * Resolve many2one cell values with ONE query: rows of the target whose any lookup key matches,
  * then pick per value in key order (first key with exactly one hit wins; >1 hit = ambiguous).
- * Archived targets are ignored.
+ * A value that matches nothing is retried as its current spelling when the target lists it in
+ * importValueAliases (old seeded names such as «تالتة ثانوي»). Archived targets are ignored.
  */
 export async function resolveRelation(db: TenantConn, target: ModelBinding, keys: string[], rawValues: string[]): Promise<Map<string, RelationHit>> {
   const out = new Map<string, RelationHit>();
@@ -46,28 +57,30 @@ export async function resolveRelation(db: TenantConn, target: ModelBinding, keys
     for (const v of distinct) out.set(v, { error: 'not_found' });
     return out;
   }
+  const aliases = valueAliases(target);
+  const aliasOf = (v: string): string | undefined => aliases?.get(normalizeArabic(cleanName(v)));
+  const queried = [...new Set([...distinct, ...distinct.map(aliasOf).filter((a): a is string => !!a)])];
   const selects = cols.map((c, i) => sql`${keyExpr(c.col, c.def)} as ${sql.raw(`k${i}`)}`);
-  const conds = cols.map((c) => anyOf(keyExpr(c.col, c.def), distinct.map((v) => keyValue(c.def, v))));
+  const conds = cols.map((c) => anyOf(keyExpr(c.col, c.def), queried.map((v) => keyValue(c.def, v))));
   const activeCol = target.allColumns['active'];
   const where = activeCol ? sql`(${sql.join(conds, sql` or `)}) and ${activeCol} = true` : sql.join(conds, sql` or `);
   const idCol = target.allColumns['id']!;
   const res = await db.execute(sql`select ${idCol} as id, ${sql.join(selects, sql`, `)} from ${target.table} where ${where}`);
   const rows = res.rows as Record<string, unknown>[];
 
-  for (const v of distinct) {
-    let hit: RelationHit = { error: 'not_found' };
+  const pick = (v: string): RelationHit => {
     for (let i = 0; i < cols.length; i++) {
       const want = keyValue(cols[i]!.def, v);
       const ids = new Set(rows.filter((r) => r[`k${i}`] === want).map((r) => Number(r['id'])));
-      if (ids.size === 1) {
-        hit = { id: [...ids][0]! };
-        break;
-      }
-      if (ids.size > 1) {
-        hit = { error: 'ambiguous' };
-        break;
-      }
+      if (ids.size === 1) return { id: [...ids][0]! };
+      if (ids.size > 1) return { error: 'ambiguous' };
     }
+    return { error: 'not_found' };
+  };
+  for (const v of distinct) {
+    let hit = pick(v);
+    const alias = 'error' in hit && hit.error === 'not_found' ? aliasOf(v) : undefined;
+    if (alias) hit = pick(alias);
     out.set(v, hit);
   }
   return out;

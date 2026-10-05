@@ -45,7 +45,7 @@ export class TenancyMiddleware implements NestMiddleware {
     attachRequestLog(req, res, c);
 
     if (kind === 'tenant') {
-      if (!host) throw apiError(400, 'invalid_host', { ar: 'العنوان مش صحيح', en: 'Invalid host' });
+      if (!host) throw apiError(400, 'invalid_host', { ar: 'العنوان غير صحيح', en: 'Invalid host' });
       const tenant = await this.resolver.resolve(host);
       const rejection = gateTenant(tenant, latestSchemaVersion('tenant'));
       if (rejection) throw new HttpException({ statusCode: rejection.status, code: rejection.code, message: rejection.message }, rejection.status);

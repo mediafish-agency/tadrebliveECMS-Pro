@@ -92,22 +92,22 @@ interface LogSqlRow extends Omit<ReminderLogEntry, 'sentAt'> {
 
 const toEntry = (r: LogSqlRow): ReminderLogEntry => ({ ...r, ref: (r.ref ?? {}) as ReminderRef, sentAt: toIso(r.sentAt)! });
 
-const studentNotFound = () => apiError(404, 'student_not_found', { ar: 'الطالب ده مش موجود', en: 'Student not found' });
-const sessionNotFound = () => apiError(404, 'session_not_found', { ar: 'الحصة دي مش موجودة', en: 'Session not found' });
+const studentNotFound = () => apiError(404, 'student_not_found', { ar: 'هذا الطالب غير موجود', en: 'Student not found' });
+const sessionNotFound = () => apiError(404, 'session_not_found', { ar: 'هذه الحصة غير موجودة', en: 'Session not found' });
 const messageTooLong = () => apiError(422, 'message_too_long', {
-  ar: `الرسالة أطول من ${REMINDER_MESSAGE_MAX} حرف — قصّر نص الرسالة من إعدادات السنتر`,
+  ar: `الرسالة أطول من المسموح به (الحد الأقصى لعدد الأحرف: ${REMINDER_MESSAGE_MAX}) — اختصر نص الرسالة من إعدادات المركز`,
   en: `The message is longer than ${REMINDER_MESSAGE_MAX} characters — shorten the text in the center settings`,
 }, { max: REMINDER_MESSAGE_MAX });
 const phoneNotStudent = () => apiError(422, 'reminder_phone_mismatch', {
-  ar: 'الرقم ده مش من أرقام الطالب أو ولي أمره', en: 'This number is not one of the student\'s or guardian\'s numbers',
+  ar: 'هذا الرقم ليس من أرقام الطالب أو ولي أمره', en: 'This number is not one of the student\'s or guardian\'s numbers',
 });
 const notAbsent = () => apiError(422, 'student_not_absent', {
-  ar: 'الطالب ده مش متسجل غايب في الحصة دي', en: 'This student is not marked absent in this session',
+  ar: 'هذا الطالب غير مسجل غائبًا في هذه الحصة', en: 'This student is not marked absent in this session',
 });
 const sessionCancelled = () => apiError(422, 'session_cancelled', {
-  ar: 'الحصة دي اتلغت، مفيش غياب نبلغ عنه', en: 'This session was cancelled, there is no absence to report',
+  ar: 'تم إلغاء هذه الحصة، فلا يوجد غياب للإبلاغ عنه', en: 'This session was cancelled, there is no absence to report',
 });
-const nothingDue = () => apiError(422, 'nothing_due', { ar: 'الطالب ده مش عليه فلوس مستحقة دلوقتي', en: 'This student owes nothing right now' });
+const nothingDue = () => apiError(422, 'nothing_due', { ar: 'لا توجد مستحقات على هذا الطالب حاليًا', en: 'This student owes nothing right now' });
 
 interface StudentPhones {
   id: number;
@@ -164,7 +164,7 @@ export async function logReminder(
   const sender = opts.sender ?? waLinkSender;
   const delivery = await sender.deliver({ kind: input.kind, studentId: input.studentId, phone: input.phone, message: input.message });
   if (delivery.status === 'failed') {
-    throw apiError(502, 'reminder_not_sent', { ar: 'الرسالة ما اتبعتتش، جرّب تاني', en: 'The message could not be sent, try again' });
+    throw apiError(502, 'reminder_not_sent', { ar: 'تعذّر إرسال الرسالة. حاول مرة أخرى.', en: 'The message could not be sent, try again' });
   }
 
   const row = await one<LogSqlRow>(conn, sql`

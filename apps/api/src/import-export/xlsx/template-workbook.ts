@@ -22,8 +22,8 @@ const EXAMPLES: Record<string, L> = {
   schoolName: { ar: 'مدرسة الشهيد أحمد زويل الثانوية', en: 'Ahmed Zewail Secondary School' },
   area: { ar: 'مدينة نصر', en: 'Nasr City' },
   address: { ar: '12 شارع عباس العقاد', en: '12 Abbas El Akkad St.' },
-  name: { ar: 'فيزياء تالتة ثانوي - سبت وتلات', en: 'Physics S3 - Sat/Tue' },
-  tags: { ar: 'متفوق، أخوات', en: 'top, siblings' },
+  name: { ar: 'فيزياء الثالث الثانوي - السبت والثلاثاء', en: 'Physics S3 - Sat/Tue' },
+  tags: { ar: 'متفوق، إخوة', en: 'top, siblings' },
 };
 const PHONE_EXAMPLES: Record<string, string> = { phone: '01012345678', whatsapp: '01112345678', guardianPhone: '01223456789' };
 
@@ -31,15 +31,15 @@ const TYPE_HINT: Partial<Record<FieldDef['type'], L>> = {
   char: { ar: 'نص', en: 'Text' },
   text: { ar: 'نص طويل', en: 'Long text' },
   int: { ar: 'رقم صحيح', en: 'Whole number' },
-  money: { ar: 'مبلغ بالجنيه — أرقام بس (ممكن تكتب ج.م)', en: 'Amount in EGP — digits only' },
+  money: { ar: 'مبلغ بالجنيه — بالأرقام فقط (يمكن إضافة ج.م)', en: 'Amount in EGP — digits only' },
   decimal: { ar: 'رقم', en: 'Number' },
   bool: { ar: 'نعم / لا', en: 'Yes / No' },
-  date: { ar: 'تاريخ: يوم/شهر/سنة زي 25/09/2010', en: 'Date: day/month/year e.g. 25/09/2010' },
-  time: { ar: 'وقت زي 16:30 أو 4:30 م', en: 'Time e.g. 16:30' },
-  phone: { ar: 'موبايل مصري 11 رقم (010/011/012/015) — ممكن بـ +20', en: 'Egyptian mobile, 11 digits (010/011/012/015)' },
-  nid: { ar: '14 رقم — تاريخ الميلاد والنوع والمحافظة بيتملوا منه لوحدهم', en: '14 digits — birth date, gender and governorate are filled from it' },
-  tags: { ar: 'كذا قيمة بينهم فاصلة (،)', en: 'Several values separated by commas' },
-  email: { ar: 'إيميل', en: 'Email' },
+  date: { ar: 'تاريخ: يوم/شهر/سنة، مثل 25/09/2010', en: 'Date: day/month/year e.g. 25/09/2010' },
+  time: { ar: 'وقت، مثل 16:30 أو 4:30 م', en: 'Time e.g. 16:30' },
+  phone: { ar: 'رقم محمول مصري من 11 رقمًا (010/011/012/015) — يمكن كتابته بـ +20', en: 'Egyptian mobile, 11 digits (010/011/012/015)' },
+  nid: { ar: '14 رقمًا — يُستخرج منه تاريخ الميلاد والنوع والمحافظة تلقائيًا', en: '14 digits — birth date, gender and governorate are filled from it' },
+  tags: { ar: 'قيمة أو أكثر تفصل بينها فاصلة (،)', en: 'Several values separated by commas' },
+  email: { ar: 'بريد إلكتروني', en: 'Email' },
 };
 
 function exampleFor(key: string, f: FieldDef, lang: Lang, list: string[] | undefined): string | number {
@@ -76,10 +76,9 @@ function allowedHint(f: FieldDef, lang: Lang): string {
   if (f.type === 'many2one' && f.relation) {
     const target = getModelDef(f.relation.model);
     const keys = (f.relation.importKeys.length ? f.relation.importKeys : [f.relation.display]).map((k) => tr(target?.fields[k]?.label, lang) || k);
-    const name = target ? tr(target.label.one, lang) : f.relation.model;
     return lang === 'ar'
-      ? `لازم ${name} يكون متسجل في السيستم — اكتب ${keys.join(' أو ')}`
-      : `The ${name} must already exist — use its ${keys.join(' or ')}`;
+      ? `قيمة مسجلة مسبقًا في «${target ? tr(target.label.many, lang) : f.relation.model}» — اكتب: ${keys.join(' أو ')}`
+      : `The ${target ? tr(target.label.one, lang) : f.relation.model} must already exist — use its ${keys.join(' or ')}`;
   }
   return tr(TYPE_HINT[f.type], lang);
 }
@@ -112,7 +111,7 @@ export async function buildTemplateWorkbook(model: ModelDef, lang: Lang, relatio
   fields.forEach(([, f], i) => (header.getCell(i + 1).fill = isRequiredForImport(f) ? REQUIRED_FILL : HEADER_FILL));
   const example = ws.addRow(fields.map(([key, f]) => exampleFor(key, f, lang, listsByField.get(key))));
   example.font = { italic: true, color: { argb: 'FF808080' } };
-  ws.getCell('A2').note = lang === 'ar' ? 'ده صف مثال — امسحه قبل ما ترفع الملف' : 'Example row — delete it before uploading';
+  ws.getCell('A2').note = lang === 'ar' ? 'هذا صف مثال — احذفه قبل رفع الملف' : 'Example row — delete it before uploading';
 
   // text format for phone / national ID columns keeps leading zeros
   fields.forEach(([, f], i) => {
@@ -133,8 +132,8 @@ export async function buildTemplateWorkbook(model: ModelDef, lang: Lang, relatio
       formulae: [`${LISTS_SHEET}!$${letter}$1:$${letter}$${values.length}`],
       showErrorMessage: true,
       errorStyle: 'warning',
-      errorTitle: lang === 'ar' ? 'قيمة مش في القائمة' : 'Not in the list',
-      error: lang === 'ar' ? 'اختار من القائمة لو سمحت' : 'Please pick a value from the list',
+      errorTitle: lang === 'ar' ? 'قيمة غير موجودة في القائمة' : 'Not in the list',
+      error: lang === 'ar' ? 'من فضلك اختر قيمة من القائمة' : 'Please pick a value from the list',
     };
     (ws as unknown as { dataValidations: { add(range: string, v: ExcelJS.DataValidation): void } }).dataValidations.add(`${target}2:${target}${VALIDATED_ROWS}`, dv);
   });
@@ -143,11 +142,11 @@ export async function buildTemplateWorkbook(model: ModelDef, lang: Lang, relatio
   instructions.columns = [{ width: 28 }, { width: 10 }, { width: 80 }];
   const notes = lang === 'ar'
     ? [
-      `استيراد ${tr(model.label.many, lang)} — إزاي تملى الملف`,
-      '• امسح صف المثال (الصف الرمادي) قبل ما ترفع الملف.',
-      '• الأعمدة اللي عليها * لازم تتملى لكل صف.',
-      '• ممكن تغيّر ترتيب الأعمدة أو تشيل اللي مش محتاجه — هنربطها تاني وقت الرفع.',
-      `• أقصى عدد ${IMPORT_LIMITS.maxRows} صف في الملف الواحد.`,
+      `${tr(model.label.many, lang)}: طريقة ملء ملف الاستيراد`,
+      '• احذف صف المثال (الصف الرمادي) قبل رفع الملف.',
+      '• الأعمدة المميزة بعلامة * يجب ملؤها في كل صف.',
+      '• يمكنك تغيير ترتيب الأعمدة أو حذف ما لا تحتاج إليه — يُعاد ربطها عند الرفع.',
+      `• الحد الأقصى لعدد الصفوف في الملف الواحد: ${IMPORT_LIMITS.maxRows}.`,
     ]
     : [
       `Importing ${tr(model.label.many, lang)} — how to fill this file`,
@@ -165,7 +164,7 @@ export async function buildTemplateWorkbook(model: ModelDef, lang: Lang, relatio
   ih.font = HEADER_FONT;
   ih.eachCell((c) => (c.fill = HEADER_FILL));
   for (const [, f] of fields) {
-    const yes = lang === 'ar' ? 'أيوه' : 'Yes';
+    const yes = lang === 'ar' ? 'نعم' : 'Yes';
     instructions.addRow([tr(f.label, lang), isRequiredForImport(f) ? yes : '', allowedHint(f, lang)]).alignment = { wrapText: true, vertical: 'top' };
   }
   return workbookBuffer(wb);

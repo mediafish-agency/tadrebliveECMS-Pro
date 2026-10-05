@@ -26,7 +26,7 @@ export interface EngineScope {
   lang: Lang;
 }
 
-const CRUD_DISABLED = { ar: 'العملية دي مش متاحة هنا', en: 'This operation is not available for this model' };
+const CRUD_DISABLED = { ar: 'هذه العملية غير متاحة هنا', en: 'This operation is not available for this model' };
 
 /**
  * Resolve model + connection + permission for the current request.

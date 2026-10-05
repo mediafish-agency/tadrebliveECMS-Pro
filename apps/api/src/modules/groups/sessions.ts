@@ -31,7 +31,7 @@ export async function loadGroupSchedule(conn: TenantConn, groupId: number, lock 
   const g = await one<GroupSchedule>(conn, sql`
     select id, state, active, schedule, start_date as "startDate", end_date as "endDate", room_id as "roomId", teacher_id as "teacherId"
     from groups where id = ${groupId} ${lock ? sql`for share` : sql``}`);
-  if (!g) throw apiError(404, 'group_not_found', { ar: 'المجموعة دي مش موجودة', en: 'Group not found' });
+  if (!g) throw apiError(404, 'group_not_found', { ar: 'هذه المجموعة غير موجودة', en: 'Group not found' });
   return g;
 }
 
@@ -42,7 +42,7 @@ export async function loadGroupSchedule(conn: TenantConn, groupId: number, lock 
 export async function generateSessions(tx: TenantConn, groupId: number, range: { from?: string; to?: string } = {}): Promise<number> {
   const g = await loadGroupSchedule(tx, groupId, true);
   if (g.state !== 'active' || !g.active) {
-    throw apiError(409, 'group_not_active', { ar: 'فعّل المجموعة الأول علشان نطلّع الحصص', en: 'Activate the group first to generate sessions' });
+    throw apiError(409, 'group_not_active', { ar: 'فعّل المجموعة أولًا لتوليد الحصص', en: 'Activate the group first to generate sessions' });
   }
   const center = await loadCenter(tx);
   const today = cairoToday();
@@ -93,6 +93,10 @@ export async function ensureSessionsForDate(conn: TenantConn, date: string, teac
 }
 
 /** Start of the note on the cancelled placeholder a moved session leaves on its schedule slot. */
+/**
+ * Stored marker (class_sessions.notes of the cancelled original of a moved session), matched with LIKE below: keep it
+ * byte-identical. It is deliberately colloquial — rows already written carry it (docs/ARABIC-STYLE.md, «Never change»).
+ */
 export const MOVED_NOTE = 'الحصة اتنقلت';
 
 /** 'HH:mm[:ss]' → «4:00 م» (the 12-hour clock with ص/م the app shows everywhere); anything else as is. */

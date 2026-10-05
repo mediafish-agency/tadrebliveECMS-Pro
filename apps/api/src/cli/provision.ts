@@ -1,5 +1,5 @@
 /**
- * node --env-file=.env dist/cli/provision.js --slug demo --name-ar "سنتر النور" [--name-en "Al Nour"]
+ * node --env-file=.env dist/cli/provision.js --slug demo --name-ar "مركز النور" [--name-en "Al Nour"]
  *      --owner-name "أحمد" --owner-phone 01012345678 [--owner-password …]
  * Creates the center synchronously and prints its URL and the owner's credentials (shown once).
  */

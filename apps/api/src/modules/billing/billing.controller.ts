@@ -31,7 +31,7 @@ export class BillingController {
     const { userId } = actor();
     return runInTx(async (tx) => {
       const [found] = await lockStudents(tx, [studentId]);
-      if (!found) throw apiError(404, 'student_not_found', { ar: 'الطالب ده مش موجود', en: 'Student not found' });
+      if (!found) throw apiError(404, 'student_not_found', { ar: 'هذا الطالب غير موجود', en: 'Student not found' });
       const created = await createStudentPlan(tx, { ...body, studentId }, userId);
       return { ...created, balance: await studentBalance(tx, studentId) };
     });

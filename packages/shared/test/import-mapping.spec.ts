@@ -57,6 +57,23 @@ describe('suggestMapping — student model', () => {
     for (const e of Object.values(m)) if (e) expect(studentModel.fields[e.field]?.imp, e.field).toBe(true);
   });
 
+  it('still auto-maps the column titles used before the formal-Arabic rename (files customers already have)', () => {
+    // «موبايل الطالب» is now «رقم محمول الطالب»: the old title stays an alias, so old files map exactly as before
+    expect(studentModel.fields['phone']!.label.ar).toBe('رقم محمول الطالب');
+    const headers = ['موبايل الطالب', 'موبايل ولي الأمر', 'الاسم بالإنجليزي', 'عرفتنا منين', 'رصيد سابق (عليه)'];
+    const m = suggestMapping(studentModel, headers);
+    expect(fields(m, headers.length)).toEqual(['phone', 'guardianPhone', 'nameEn', 'source', 'openingBalance']);
+    expect(Object.values(m).every((e) => e?.confidence === 1)).toBe(true);
+    // and the new titles of our own export / template
+    const now = ['رقم محمول الطالب', 'رقم محمول ولي الأمر', 'الاسم بالإنجليزية', 'مصدر التعرف على المركز', 'متأخرات سابقة'];
+    expect(fields(suggestMapping(studentModel, now), now.length)).toEqual(['phone', 'guardianPhone', 'nameEn', 'source', 'openingBalance']);
+  });
+
+  it('never guesses an exported, non-importable column into another field', () => {
+    // «المتأخرات» (computed) partially matches «متأخرات سابقة» (opening balance): it must stay unmapped
+    expect(fields(suggestMapping(studentModel, ['المستحق', 'المتأخرات', 'الرصيد', 'تاريخ الإنشاء']), 4)).toEqual([null, null, null, null]);
+  });
+
   it('returns an entry for every column', () => {
     const m = suggestMapping(studentModel, ['a', 'b', 'c']);
     expect(Object.keys(m)).toEqual(['0', '1', '2']);

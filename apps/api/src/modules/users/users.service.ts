@@ -14,17 +14,17 @@ import type { CreateUserBody, CreateUserResponse, SetPasswordResponse, UserRoles
 type RoleRow = { id: number; key: string; nameAr: string; nameEn: string | null };
 
 const err = {
-  loginRequired: () => apiError(422, 'login_required', { ar: 'لازم تكتب اسم دخول أو رقم موبايل', en: 'A login or a mobile number is required' }),
+  loginRequired: () => apiError(422, 'login_required', { ar: 'يجب إدخال اسم مستخدم أو رقم محمول', en: 'A login or a mobile number is required' }),
   invalidMobile: () =>
-    apiError(422, 'invalid_mobile', { ar: 'رقم الموبايل مش صحيح — لازم 11 رقم ويبدأ بـ 010/011/012/015', en: 'Invalid mobile number' }),
+    apiError(422, 'invalid_mobile', { ar: 'رقم المحمول غير صحيح — يجب أن يتكون من 11 رقمًا ويبدأ بـ 010/011/012/015', en: 'Invalid mobile number' }),
   invalidLogin: () =>
-    apiError(422, 'invalid_login', { ar: 'اسم الدخول لازم يكون حروف إنجليزي وأرقام بس (من غير مسافات)', en: 'Login may only contain latin letters, digits and . _ - @' }),
-  loginTaken: () => apiError(409, 'login_taken', { ar: 'اسم الدخول ده مستخدم قبل كده', en: 'This login is already taken' }),
-  phoneTaken: () => apiError(409, 'phone_taken', { ar: 'رقم الموبايل ده متسجل لمستخدم تاني', en: 'This mobile number belongs to another user' }),
-  teacherLinked: () => apiError(409, 'teacher_linked', { ar: 'المدرس ده مربوط بمستخدم تاني', en: 'This teacher is already linked to another user' }),
-  teacherNotFound: () => apiError(422, 'invalid_teacher', { ar: 'المدرس ده مش موجود', en: 'Teacher not found' }),
-  invalidRoles: () => apiError(422, 'invalid_roles', { ar: 'فيه دور مش موجود في الاختيارات', en: 'Unknown role' }),
-  userNotFound: () => apiError(404, 'user_not_found', { ar: 'المستخدم ده مش موجود', en: 'User not found' }),
+    apiError(422, 'invalid_login', { ar: 'يجب أن يتكون اسم المستخدم من حروف إنجليزية وأرقام فقط (بدون مسافات)', en: 'Login may only contain latin letters, digits and . _ - @' }),
+  loginTaken: () => apiError(409, 'login_taken', { ar: 'اسم المستخدم هذا مستخدم بالفعل', en: 'This login is already taken' }),
+  phoneTaken: () => apiError(409, 'phone_taken', { ar: 'رقم المحمول هذا مسجل لمستخدم آخر', en: 'This mobile number belongs to another user' }),
+  teacherLinked: () => apiError(409, 'teacher_linked', { ar: 'هذا المدرس مرتبط بمستخدم آخر', en: 'This teacher is already linked to another user' }),
+  teacherNotFound: () => apiError(422, 'invalid_teacher', { ar: 'هذا المدرس غير موجود', en: 'Teacher not found' }),
+  invalidRoles: () => apiError(422, 'invalid_roles', { ar: 'أحد الأدوار المختارة غير موجود', en: 'Unknown role' }),
+  userNotFound: () => apiError(404, 'user_not_found', { ar: 'هذا المستخدم غير موجود', en: 'User not found' }),
 };
 
 const LOGIN_RE = /^[a-z0-9._@+-]{3,64}$/;

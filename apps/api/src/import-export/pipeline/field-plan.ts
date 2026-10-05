@@ -35,15 +35,15 @@ export function buildFieldPlan(model: ModelDef, headers: string[], mapping: Impo
     if (!entry) continue;
     const index = Number(rawIndex);
     if (!Number.isInteger(index) || index < 0 || index >= headers.length) {
-      throw importHttpError.badMapping('فيه عمود في الربط مش موجود في الملف', 'Mapping references a column that does not exist', { column: rawIndex });
+      throw importHttpError.badMapping('يشير الربط إلى عمود غير موجود في الملف', 'Mapping references a column that does not exist', { column: rawIndex });
     }
     const def = model.fields[entry.field];
     if (!def || !def.imp) {
-      throw importHttpError.badMapping(`الحقل «${entry.field}» مينفعش يتستورد`, `Field "${entry.field}" cannot be imported`, { field: entry.field });
+      throw importHttpError.badMapping(`لا يمكن استيراد الحقل «${entry.field}»`, `Field "${entry.field}" cannot be imported`, { field: entry.field });
     }
     if (byField.has(entry.field)) {
       throw importHttpError.badMapping(
-        `«${def.label.ar}» مربوط بأكتر من عمود — اختار عمود واحد بس`,
+        `الحقل «${def.label.ar}» مربوط بأكثر من عمود — اختر عمودًا واحدًا فقط`,
         `"${def.label.en}" is mapped to more than one column`,
         { field: entry.field },
       );
@@ -52,10 +52,10 @@ export function buildFieldPlan(model: ModelDef, headers: string[], mapping: Impo
     if (def.type === 'many2one') {
       const rel = def.relation;
       const target = rel ? getModelDef(rel.model) : undefined;
-      if (!rel || !target) throw importHttpError.badMapping('الربط ده مش متاح', 'Relation is not importable', { field: entry.field });
+      if (!rel || !target) throw importHttpError.badMapping('هذا الربط غير متاح', 'Relation is not importable', { field: entry.field });
       if (entry.lookupKey) {
         if (!rel.importKeys.includes(entry.lookupKey)) {
-          throw importHttpError.badMapping('طريقة البحث المختارة مش متاحة للحقل ده', 'Lookup key not allowed for this field', { field: entry.field, lookupKey: entry.lookupKey });
+          throw importHttpError.badMapping('طريقة البحث المختارة غير متاحة لهذا الحقل', 'Lookup key not allowed for this field', { field: entry.field, lookupKey: entry.lookupKey });
         }
         lookupKeys = [entry.lookupKey];
       } else {
@@ -67,7 +67,7 @@ export function buildFieldPlan(model: ModelDef, headers: string[], mapping: Impo
     byField.set(entry.field, col);
   }
   if (columns.length === 0) {
-    throw importHttpError.badMapping('اربط عمود واحد على الأقل بحقل', 'Map at least one column to a field');
+    throw importHttpError.badMapping('اربط عمودًا واحدًا على الأقل بحقل', 'Map at least one column to a field');
   }
   return { model, columns, byField, upsertKey: resolveUpsertKey(model, byField, options) };
 }
@@ -77,13 +77,13 @@ function resolveUpsertKey(model: ModelDef, byField: Map<string, MappedColumn>, o
   const key = options.upsertKey.split('+').map((k) => k.trim()).filter(Boolean);
   const allowed = model.upsertKeys ?? [];
   if (!allowed.some((k) => sameSet(k, key))) {
-    throw importHttpError.badMapping('مفتاح المطابقة ده مش متاح للشاشة دي', 'This upsert key is not allowed for this model', { upsertKey: options.upsertKey });
+    throw importHttpError.badMapping('مفتاح المطابقة هذا غير متاح لهذه الشاشة', 'This upsert key is not allowed for this model', { upsertKey: options.upsertKey });
   }
   const missing = key.filter((k) => !byField.has(k));
   if (missing.length) {
     const labels = missing.map((k) => model.fields[k]?.label ?? { ar: k, en: k });
     throw importHttpError.badMapping(
-      `عشان نحدّث الموجود لازم تربط عمود لـ ${labels.map((l) => `«${l.ar}»`).join(' و ')}`,
+      `لتحديث السجلات الموجودة يجب ربط عمود بـ ${labels.map((l) => `«${l.ar}»`).join(' و')}`,
       `To update existing records map a column to ${labels.map((l) => l.en).join(' and ')}`,
       { missing },
     );

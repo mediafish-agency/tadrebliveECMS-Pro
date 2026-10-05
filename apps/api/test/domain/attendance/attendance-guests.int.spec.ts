@@ -37,7 +37,7 @@ describe.skipIf(!up)('attendance guests (another group\'s student)', () => {
 
   beforeAll(async () => {
     b = await basics(db);
-    const g = await db.execute(sql`select id from grades where short_ar = 'تانية ثانوي' limit 1`);
+    const g = await db.execute(sql`select id from grades where short_ar in ('الثاني الثانوي', 'تانية ثانوي') limit 1`);
     otherGradeId = (g.rows[0] as { id: number }).id;
     const [s] = await db.insert(subjects).values({ nameAr: `مادة تانية ${RUN}`, code: `S2${RUN}` }).returning({ id: subjects.id });
     otherSubjectId = s!.id;

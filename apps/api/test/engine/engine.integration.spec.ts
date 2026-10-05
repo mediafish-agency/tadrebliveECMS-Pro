@@ -78,8 +78,8 @@ afterAll(async () => {
 describe(`generic engine on ecms_t_${DB_NAME}`, () => {
   it('name_search finds grades by Arabic short names', async (t) => {
     need(t);
-    const g1 = await run(() => engine.nameSearch('grade', { q: 'اولي ثانوي' }));
-    const g2 = await run(() => engine.nameSearch('grade', { q: 'تانية ثانوي', limit: 1 }));
+    const g1 = await run(() => engine.nameSearch('grade', { q: 'الاول الثانوى' }));
+    const g2 = await run(() => engine.nameSearch('grade', { q: 'الثاني الثانوي', limit: 1 }));
     expect(g1[0]?.display).toBe('الصف الأول الثانوي');
     grade1 = g1[0]!;
     grade2 = g2[0]!;
@@ -212,7 +212,7 @@ describe(`generic engine on ecms_t_${DB_NAME}`, () => {
     expect(headers['x-export-rows']).toBe('3');
     expect(ws.views[0]).toMatchObject({ rightToLeft: true, state: 'frozen', ySplit: 1 });
     expect(ws.rowCount).toBe(4);
-    expect(ws.getRow(1).values).toEqual([undefined, 'كود الطالب', 'اسم الطالب', 'موبايل الطالب', 'الصف الدراسي', 'الحالة', 'تاريخ الالتحاق', 'عليه']);
+    expect(ws.getRow(1).values).toEqual([undefined, 'كود الطالب', 'اسم الطالب', 'رقم محمول الطالب', 'الصف الدراسي', 'الحالة', 'تاريخ الالتحاق', 'المستحق']);
     const first = ws.getRow(2);
     expect(first.getCell(2).value).toBe('أحمد محمود');
     expect(ws.getRow(3).getCell(3).value).toBe('01298765432');

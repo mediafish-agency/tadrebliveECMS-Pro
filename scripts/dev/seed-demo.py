@@ -54,10 +54,10 @@ perSession = first('payment-plan', ['type', '=', 'per_session'])
 g3 = first('grade', ['nameAr', 'ilike', 'الثالث الثانوي'])
 g1 = first('grade', ['nameAr', 'ilike', 'الأول الثانوي'])
 start = (today - datetime.timedelta(days=40)).isoformat()
-grpA = call('POST', '/api/m/group', {'name': 'رياضيات تالتة ثانوي — سبت/تلات', 'subjectId': math['id'], 'teacherId': t1['id'], 'gradeId': g3['id'],
+grpA = call('POST', '/api/m/group', {'name': 'رياضيات الثالث الثانوي — السبت/الثلاثاء', 'subjectId': math['id'], 'teacherId': t1['id'], 'gradeId': g3['id'],
   'roomId': room['id'], 'capacity': 30, 'startDate': start, 'defaultPlanId': monthly['id'], 'state': 'active', 'color': '#DC0022',
   'schedule': [{'day': 6, 'start': '16:00', 'end': '18:00'}, {'day': 2, 'start': '16:00', 'end': '18:00'}, {'day': today.isoweekday() % 7, 'start': '18:30', 'end': '20:00'}]})
-grpB = call('POST', '/api/m/group', {'name': 'فيزياء أولى ثانوي — حد/أربع', 'subjectId': phys['id'], 'teacherId': t2['id'], 'gradeId': g1['id'],
+grpB = call('POST', '/api/m/group', {'name': 'فيزياء الأول الثانوي — الأحد/الأربعاء', 'subjectId': phys['id'], 'teacherId': t2['id'], 'gradeId': g1['id'],
   'capacity': 20, 'startDate': start, 'defaultPlanId': perSession['id'], 'state': 'active',
   'schedule': [{'day': 0, 'start': '14:00', 'end': '15:30'}, {'day': 3, 'start': '14:00', 'end': '15:30'}, {'day': today.isoweekday() % 7, 'start': '12:00', 'end': '13:30'}]})
 students = call('POST', '/api/m/student/search', {'limit': 30, 'order': 'id asc'})['records']

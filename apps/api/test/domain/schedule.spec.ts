@@ -35,8 +35,8 @@ describe('sessionOccurrences', () => {
 
 describe('receipt line text', () => {
   it('monthly line in Arabic and English', () => {
-    const src = { kind: 'monthly', seqNo: 1, periodMonth: '2026-10-01', dueDate: '2026-10-01', groupName: 'رياضيات تالتة ثانوي' };
-    expect(describeLine(src, 'ar')).toBe('شهرية أكتوبر 2026 — رياضيات تالتة ثانوي');
+    const src = { kind: 'monthly', seqNo: 1, periodMonth: '2026-10-01', dueDate: '2026-10-01', groupName: 'رياضيات الثالث الثانوي' };
+    expect(describeLine(src, 'ar')).toBe('رسوم شهر أكتوبر 2026 — رياضيات الثالث الثانوي');
     expect(describeLine({ ...src, groupName: 'Math' }, 'en')).toBe('Monthly fee October 2026 — Math');
   });
   it('other kinds', () => {

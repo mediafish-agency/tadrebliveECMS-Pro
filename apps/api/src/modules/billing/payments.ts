@@ -14,17 +14,17 @@ import { ensureMonthlyCharges } from './plans.js';
 import { isUniqueViolation, one, rows } from './sql.js';
 
 const ERR = {
-  studentNotFound: () => apiError(404, 'student_not_found', { ar: 'الطالب ده مش موجود', en: 'Student not found' }),
-  paymentNotFound: () => apiError(404, 'payment_not_found', { ar: 'الإيصال ده مش موجود', en: 'Payment not found' }),
-  alreadyVoid: () => apiError(409, 'already_void', { ar: 'الإيصال ده اتلغى قبل كده', en: 'This payment is already void' }),
-  idempotency: () => apiError(409, 'idempotency_conflict', { ar: 'العملية دي اتسجلت قبل كده لطالب تاني', en: 'Idempotency key already used for another payment' }),
+  studentNotFound: () => apiError(404, 'student_not_found', { ar: 'هذا الطالب غير موجود', en: 'Student not found' }),
+  paymentNotFound: () => apiError(404, 'payment_not_found', { ar: 'هذا الإيصال غير موجود', en: 'Payment not found' }),
+  alreadyVoid: () => apiError(409, 'already_void', { ar: 'تم إلغاء هذا الإيصال من قبل', en: 'This payment is already void' }),
+  idempotency: () => apiError(409, 'idempotency_conflict', { ar: 'تم تسجيل هذه العملية من قبل لطالب آخر', en: 'Idempotency key already used for another payment' }),
   idempotencyMismatch: (fields: string[], receiptNo?: string) => apiError(409, 'idempotency_mismatch', {
-    ar: 'الدفعة دي اتسجلت قبل كده ببيانات مختلفة. افتح حساب الطالب واتأكد من الإيصال قبل ما تسجلها تاني',
+    ar: 'تم تسجيل هذه الدفعة من قبل ببيانات مختلفة. افتح حساب الطالب وتأكد من الإيصال قبل تسجيلها مرة أخرى',
     en: 'A payment was already recorded with this Idempotency-Key and different details; check the student account before recording it again',
   }, { fields, ...(receiptNo ? { receiptNo } : {}) }),
-  futureDate: () => apiError(422, 'payment_date_future', { ar: 'تاريخ الدفع مينفعش يكون بعد النهارده', en: 'Payment date cannot be in the future' }),
+  futureDate: () => apiError(422, 'payment_date_future', { ar: 'لا يمكن أن يكون تاريخ الدفع بعد اليوم', en: 'Payment date cannot be in the future' }),
   allocation: (code: string, installmentId?: number) =>
-    apiError(422, code, { ar: 'توزيع المبلغ على الأقساط مش مظبوط، راجعه تاني', en: 'Invalid allocation of the amount' }, installmentId ? { installmentId } : undefined),
+    apiError(422, code, { ar: 'توزيع المبلغ على الأقساط غير صحيح، راجعه مرة أخرى', en: 'Invalid allocation of the amount' }, installmentId ? { installmentId } : undefined),
 };
 
 export interface Actor {

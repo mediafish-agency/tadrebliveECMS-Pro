@@ -49,7 +49,7 @@ export class GroupsController {
     return runInTx(async (tx) => {
       if (scope !== null) {
         const g = await loadGroupSchedule(tx, groupId);
-        if (g.teacherId !== scope) throw apiError(404, 'group_not_found', { ar: 'المجموعة دي مش موجودة', en: 'Group not found' });
+        if (g.teacherId !== scope) throw apiError(404, 'group_not_found', { ar: 'هذه المجموعة غير موجودة', en: 'Group not found' });
       }
       return { created: await generateSessions(tx, groupId, body ?? {}) };
     });

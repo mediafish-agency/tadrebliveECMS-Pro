@@ -5,42 +5,48 @@ import { ACTIVE_FIELD, CREATED_AT, opt } from './common.js';
 export const PLAN_TYPES = [
   opt('monthly', 'شهري', 'Monthly', undefined, ['شهرية', 'اشتراك شهري']),
   opt('per_session', 'بالحصة', 'Per session', undefined, ['حصة', 'بالحصه']),
-  opt('full_course', 'الكورس كامل', 'Full course', undefined, ['كورس', 'ترم']),
+  opt('full_course', 'الدورة كاملة', 'Full course', undefined, ['الكورس كامل', 'كورس', 'ترم']),
   opt('installments', 'أقساط', 'Installments', undefined, ['تقسيط', 'اقساط']),
 ];
 
 // A payment method is a fact, not a state: no status colour (red would read as a failed payment). The badge renders
 // these as plain neutral chips without a status dot.
 export const PAYMENT_METHODS = [
-  opt('cash', 'كاش', 'Cash', undefined, ['نقدي', 'نقدا', 'كاش']),
+  opt('cash', 'نقدًا', 'Cash', undefined, ['نقدي', 'نقدا', 'كاش']),
   opt('vodafone_cash', 'فودافون كاش', 'Vodafone Cash', undefined, ['فودافون', 'محفظة']),
   opt('instapay', 'إنستاباي', 'InstaPay', undefined, ['انستاباي', 'instapay']),
   opt('bank_transfer', 'تحويل بنكي', 'Bank transfer', undefined, ['تحويل', 'بنك']),
-  opt('card', 'فيزا', 'Card', undefined, ['كارت', 'visa']),
+  opt('card', 'بطاقة بنكية', 'Card', undefined, ['فيزا', 'كارت', 'visa']),
   opt('other', 'أخرى', 'Other'),
 ];
 
 export const PAY_STATUS = [
   opt('paid', 'مدفوع', 'Paid', 'ok'),
-  opt('overdue', 'متأخر', 'Overdue', 'bad'),
+  opt('overdue', 'متأخر في السداد', 'Overdue', 'bad'),
   opt('partial', 'جزئي', 'Partial', 'warn'),
   opt('due', 'مستحق', 'Due', 'warn'),
-  opt('upcoming', 'جاي', 'Upcoming', 'muted'),
-  opt('cancelled', 'ملغي', 'Cancelled', 'muted'),
+  opt('upcoming', 'قادم', 'Upcoming', 'muted'),
+  opt('cancelled', 'ملغى', 'Cancelled', 'muted'),
 ];
+
+/** Payment-plan names seeded in colloquial Arabic before tenant migration 0003 → today's names (see LEGACY_GRADE_NAMES). */
+export const LEGACY_PLAN_NAMES: Readonly<Record<string, string>> = {
+  'الكورس كامل': 'الدورة كاملة',
+};
 
 export const paymentPlanModel: ModelDef = {
   name: 'payment-plan', table: 'paymentPlans', scope: 'tenant', icon: 'hand-coins',
   label: { one: { ar: 'خطة دفع', en: 'Payment plan' }, many: { ar: 'خطط الدفع', en: 'Payment plans' } },
   rec: 'nameAr', order: 'nameAr asc', archivable: true, importable: true, exportable: true,
   upsertKeys: [['nameAr']],
+  importValueAliases: LEGACY_PLAN_NAMES,
   fields: {
     nameAr: { type: 'char', label: { ar: 'اسم الخطة', en: 'Name (AR)' }, required: true, search: true, sort: true, list: true, imp: true, exp: true },
-    nameEn: { type: 'char', label: { ar: 'الاسم بالإنجليزي', en: 'Name (EN)' }, search: true, list: 'optional', imp: true, exp: true },
+    nameEn: { type: 'char', label: { ar: 'الاسم بالإنجليزية', en: 'Name (EN)' }, search: true, list: 'optional', imp: true, exp: true, aliases: ['الاسم بالإنجليزي'] },
     type: { type: 'selection', label: { ar: 'النوع', en: 'Type' }, options: PLAN_TYPES, required: true, filter: true, groupBy: true, list: true, imp: true, exp: true },
     amount: { type: 'money', label: { ar: 'القيمة', en: 'Amount' }, required: true, min: 0, sort: true, list: true, imp: true, exp: true },
     installmentsCount: { type: 'int', label: { ar: 'عدد الأقساط', en: 'Installments' }, min: 1, max: 36, default: 1, list: 'optional', imp: true, exp: true },
-    intervalMonths: { type: 'int', label: { ar: 'كل كام شهر', en: 'Every (months)' }, min: 1, max: 12, default: 1, imp: true, exp: true },
+    intervalMonths: { type: 'int', label: { ar: 'الفترة بين الدفعات (بالأشهر)', en: 'Every (months)' }, min: 1, max: 12, default: 1, imp: true, exp: true, aliases: ['كل كام شهر'] },
     registrationFee: { type: 'money', label: { ar: 'رسوم التسجيل', en: 'Registration fee' }, min: 0, default: 0, list: 'optional', imp: true, exp: true },
     dueDay: { type: 'int', label: { ar: 'يوم الاستحقاق', en: 'Due day' }, min: 1, max: 28, default: 1, imp: true, exp: true },
     chargeableStatuses: { type: 'tags', label: { ar: 'الحالات المحسوبة (بالحصة)', en: 'Chargeable statuses' }, default: ['present', 'late'] },
@@ -63,7 +69,7 @@ export const studentPlanModel: ModelDef = {
     type: { type: 'selection', label: { ar: 'النوع', en: 'Type' }, options: PLAN_TYPES, readonly: true, filter: true, groupBy: true, list: true, exp: true },
     amount: { type: 'money', label: { ar: 'القيمة', en: 'Amount' }, readonly: true, list: true, exp: true },
     installmentsCount: { type: 'int', label: { ar: 'عدد الأقساط', en: 'Installments' }, readonly: true },
-    intervalMonths: { type: 'int', label: { ar: 'كل كام شهر', en: 'Every (months)' }, readonly: true },
+    intervalMonths: { type: 'int', label: { ar: 'الفترة بين الدفعات (بالأشهر)', en: 'Every (months)' }, readonly: true },
     dueDay: { type: 'int', label: { ar: 'يوم الاستحقاق', en: 'Due day' }, readonly: true },
     registrationFee: { type: 'money', label: { ar: 'رسوم التسجيل', en: 'Registration fee' }, readonly: true },
     startDate: { type: 'date', label: { ar: 'من', en: 'Start' }, readonly: true, filter: true, sort: true, list: true, exp: true },
@@ -72,12 +78,12 @@ export const studentPlanModel: ModelDef = {
     discountValue: { type: 'decimal', label: { ar: 'قيمة الخصم', en: 'Discount' }, list: 'optional', exp: true },
     discountReason: {
       type: 'selection', label: { ar: 'سبب الخصم', en: 'Discount reason' }, filter: true, groupBy: true, exp: true,
-      options: [opt('siblings', 'خصم أخوات', 'Siblings'), opt('orphan', 'يتيم', 'Orphan'), opt('excellence', 'تفوق', 'Excellence'), opt('staff', 'أبناء العاملين', 'Staff'), opt('other', 'أخرى', 'Other')],
+      options: [opt('siblings', 'خصم الإخوة', 'Siblings'), opt('orphan', 'يتيم', 'Orphan'), opt('excellence', 'تفوق', 'Excellence'), opt('staff', 'أبناء العاملين', 'Staff'), opt('other', 'أخرى', 'Other')],
     },
     discountNote: { type: 'char', label: { ar: 'ملاحظة الخصم', en: 'Discount note' } },
     state: {
       type: 'selection', label: { ar: 'الحالة', en: 'Status' }, filter: true, groupBy: true, list: true, exp: true,
-      options: [opt('active', 'شغالة', 'Active', 'ok'), opt('paused', 'متوقفة', 'Paused', 'warn'), opt('closed', 'مقفولة', 'Closed', 'info'), opt('cancelled', 'ملغية', 'Cancelled', 'muted')],
+      options: [opt('active', 'سارية', 'Active', 'ok'), opt('paused', 'متوقفة', 'Paused', 'warn'), opt('closed', 'مغلقة', 'Closed', 'info'), opt('cancelled', 'ملغاة', 'Cancelled', 'muted')],
     },
     createdAt: CREATED_AT,
   },
@@ -95,7 +101,7 @@ export const installmentModel: ModelDef = {
     enrollmentId: { type: 'many2one', label: { ar: 'الاشتراك', en: 'Enrollment' }, readonly: true, relation: { model: 'enrollment', display: 'id', importKeys: [] }, filter: true },
     kind: {
       type: 'selection', label: { ar: 'النوع', en: 'Kind' }, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true,
-      options: [opt('registration', 'رسوم تسجيل', 'Registration'), opt('monthly', 'شهرية', 'Monthly'), opt('session', 'حصة', 'Session'), opt('installment', 'قسط', 'Installment'), opt('full', 'كورس كامل', 'Full course'), opt('extra', 'إضافي', 'Extra'), opt('opening', 'رصيد سابق', 'Opening balance')],
+      options: [opt('registration', 'رسوم تسجيل', 'Registration'), opt('monthly', 'رسوم شهرية', 'Monthly'), opt('session', 'حصة', 'Session'), opt('installment', 'قسط', 'Installment'), opt('full', 'الدورة كاملة', 'Full course'), opt('extra', 'إضافي', 'Extra'), opt('opening', 'رصيد سابق', 'Opening balance')],
     },
     seqNo: { type: 'int', label: { ar: 'رقم القسط', en: '#' }, readonly: true },
     periodMonth: { type: 'date', label: { ar: 'عن شهر', en: 'For month' }, readonly: true, filter: true, groupBy: ['month'], list: 'optional', exp: true },
@@ -103,21 +109,21 @@ export const installmentModel: ModelDef = {
     amount: { type: 'money', label: { ar: 'المبلغ', en: 'Amount' }, readonly: true, agg: 'sum', list: true, exp: true },
     discountAmount: { type: 'money', label: { ar: 'الخصم', en: 'Discount' }, readonly: true, agg: 'sum', list: 'optional', exp: true },
     paidAmount: { type: 'money', label: { ar: 'المدفوع', en: 'Paid' }, readonly: true, agg: 'sum', list: true, exp: true },
-    residual: { type: 'money', label: { ar: 'الباقي', en: 'Remaining' }, readonly: true, filter: true, sort: true, agg: 'sum', list: true, exp: true },
+    residual: { type: 'money', label: { ar: 'المتبقي', en: 'Remaining' }, readonly: true, filter: true, sort: true, agg: 'sum', list: true, exp: true },
     payStatus: {
       type: 'selection', label: { ar: 'حالة الدفع', en: 'Payment status' }, options: PAY_STATUS, filter: true, groupBy: true, list: true, exp: true,
       sql: "(case when t.state = 'cancelled' or t.state = 'waived' then 'cancelled' when t.residual <= 0 then 'paid' when t.due_date + coalesce((select c.grace_days from center_settings c where c.id = 1), 0) < current_date then 'overdue' when t.paid_amount > 0 then 'partial' when t.due_date <= current_date then 'due' else 'upcoming' end)",
     },
     state: {
       type: 'selection', label: { ar: 'الحالة', en: 'Status' }, readonly: true, filter: true, groupBy: true, exp: true,
-      options: [opt('open', 'مفتوح', 'Open', 'warn'), opt('paid', 'مدفوع', 'Paid', 'ok'), opt('waived', 'متسامح فيه', 'Waived', 'muted'), opt('cancelled', 'ملغي', 'Cancelled', 'muted')],
+      options: [opt('open', 'مفتوح', 'Open', 'warn'), opt('paid', 'مدفوع', 'Paid', 'ok'), opt('waived', 'معفى', 'Waived', 'muted'), opt('cancelled', 'ملغى', 'Cancelled', 'muted')],
     },
     note: { type: 'char', label: { ar: 'ملاحظة', en: 'Note' }, list: 'optional', exp: true },
   },
   filters: [
-    { key: 'open', group: 'state', label: { ar: 'لسه ما اتدفعش', en: 'Unpaid' }, domain: ['residual', '>', 0] },
-    { key: 'overdue', group: 'pay', label: { ar: 'متأخر', en: 'Overdue' }, domain: ['payStatus', '=', 'overdue'] },
-    { key: 'due_month', group: 'date', label: { ar: 'مستحق الشهر ده', en: 'Due this month' }, domain: ['dueDate', 'range', 'this_month'] },
+    { key: 'open', group: 'state', label: { ar: 'غير مدفوع', en: 'Unpaid' }, domain: ['residual', '>', 0] },
+    { key: 'overdue', group: 'pay', label: { ar: 'متأخر في السداد', en: 'Overdue' }, domain: ['payStatus', '=', 'overdue'] },
+    { key: 'due_month', group: 'date', label: { ar: 'مستحق هذا الشهر', en: 'Due this month' }, domain: ['dueDate', 'range', 'this_month'] },
   ],
   defaultFilters: ['open'],
 };
@@ -134,20 +140,20 @@ export const paymentModel: ModelDef = {
     amount: { type: 'money', label: { ar: 'المبلغ', en: 'Amount' }, readonly: true, filter: true, sort: true, agg: 'sum', list: true, exp: true },
     method: { type: 'selection', label: { ar: 'طريقة الدفع', en: 'Method' }, options: PAYMENT_METHODS, readonly: true, filter: true, groupBy: true, list: true, exp: true },
     reference: { type: 'char', label: { ar: 'رقم العملية', en: 'Reference' }, readonly: true, search: true, list: 'optional', exp: true },
-    receivedBy: { type: 'many2one', label: { ar: 'استلمها', en: 'Received by' }, readonly: true, relation: { model: 'user', display: 'name', importKeys: [] }, filter: true, groupBy: true, list: 'optional', exp: true },
-    unallocatedAmount: { type: 'money', label: { ar: 'رصيد زيادة', en: 'Unallocated' }, readonly: true, agg: 'sum', list: 'optional', exp: true },
-    state: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, readonly: true, filter: true, groupBy: true, list: true, exp: true, options: [opt('posted', 'متسجلة', 'Posted', 'ok'), opt('void', 'ملغية', 'Void', 'bad')] },
+    receivedBy: { type: 'many2one', label: { ar: 'المستلم', en: 'Received by' }, readonly: true, relation: { model: 'user', display: 'name', importKeys: [] }, filter: true, groupBy: true, list: 'optional', exp: true },
+    unallocatedAmount: { type: 'money', label: { ar: 'رصيد غير مخصص', en: 'Unallocated' }, readonly: true, agg: 'sum', list: 'optional', exp: true },
+    state: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, readonly: true, filter: true, groupBy: true, list: true, exp: true, options: [opt('posted', 'مسجلة', 'Posted', 'ok'), opt('void', 'ملغاة', 'Void', 'bad')] },
     voidReason: { type: 'char', label: { ar: 'سبب الإلغاء', en: 'Void reason' }, readonly: true, exp: true },
     voidedAt: { type: 'datetime', label: { ar: 'وقت الإلغاء', en: 'Voided at' }, readonly: true },
     notes: { type: 'text', label: { ar: 'ملاحظات', en: 'Notes' }, readonly: true, exp: true },
     createdAt: CREATED_AT,
   },
   filters: [
-    { key: 'today', group: 'date', label: { ar: 'النهارده', en: 'Today' }, domain: ['paymentDate', '=', '$today'] },
-    { key: 'this_month', group: 'date', label: { ar: 'الشهر ده', en: 'This month' }, domain: ['paymentDate', 'range', 'this_month'] },
-    { key: 'last_month', group: 'date', label: { ar: 'الشهر اللي فات', en: 'Last month' }, domain: ['paymentDate', 'range', 'last_month'] },
-    { key: 'posted', group: 'state', label: { ar: 'متسجلة', en: 'Posted' }, domain: ['state', '=', 'posted'] },
-    { key: 'void', group: 'state', label: { ar: 'ملغية', en: 'Void' }, domain: ['state', '=', 'void'] },
+    { key: 'today', group: 'date', label: { ar: 'اليوم', en: 'Today' }, domain: ['paymentDate', '=', '$today'] },
+    { key: 'this_month', group: 'date', label: { ar: 'هذا الشهر', en: 'This month' }, domain: ['paymentDate', 'range', 'this_month'] },
+    { key: 'last_month', group: 'date', label: { ar: 'الشهر الماضي', en: 'Last month' }, domain: ['paymentDate', 'range', 'last_month'] },
+    { key: 'posted', group: 'state', label: { ar: 'مسجلة', en: 'Posted' }, domain: ['state', '=', 'posted'] },
+    { key: 'void', group: 'state', label: { ar: 'ملغاة', en: 'Void' }, domain: ['state', '=', 'void'] },
   ],
   defaultFilters: ['posted'],
 };

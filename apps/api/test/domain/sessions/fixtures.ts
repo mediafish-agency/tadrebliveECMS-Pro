@@ -4,7 +4,7 @@
  * the domain hooks registered, users of the seeded roles, and small builders. Every spec skips itself
  * when the database is not reachable.
  */
-import { eq, sql } from 'drizzle-orm';
+import { inArray, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { SEEDED_ROLES, cairoToday, type ScheduleSlot } from '@ecms/shared';
 import { devTenantDb, testOwner, withTenant } from '../../helpers/tenant-ctx.js';
@@ -58,7 +58,8 @@ export interface Basics {
 
 export function basics(db: TenantDb): Promise<Basics> {
   return withTenant(db, () => runInTx(async (tx) => {
-    const [g] = await tx.select({ id: grades.id }).from(grades).where(eq(grades.shortAr, 'تالتة ثانوي')).limit(1);
+    // the seeded «الثالث الثانوي» (named «تالتة ثانوي» in a dev DB created before tenant migration 0003)
+    const [g] = await tx.select({ id: grades.id }).from(grades).where(inArray(grades.shortAr, ['الثالث الثانوي', 'تالتة ثانوي'])).limit(1);
     const [s] = await tx.insert(subjects).values({ nameAr: `مادة ${RUN}`, code: `S${RUN}` }).returning({ id: subjects.id });
     const [m] = await tx.insert(paymentPlans).values({ nameAr: `شهري ${RUN}`, type: 'monthly', amount: 300, dueDay: 1 }).returning({ id: paymentPlans.id });
     const [p] = await tx.insert(paymentPlans).values({ nameAr: `حصة ${RUN}`, type: 'per_session', amount: 80 }).returning({ id: paymentPlans.id });

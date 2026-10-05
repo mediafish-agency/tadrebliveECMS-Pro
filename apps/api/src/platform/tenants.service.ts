@@ -30,8 +30,8 @@ export interface TenantListItem {
 }
 
 const MSG = {
-  slugTaken: { ar: 'الاسم المختصر ده متاخد، اختار غيره', en: 'This slug is already taken' },
-  badState: { ar: 'مينفعش تعمل كده والسنتر في الحالة دي', en: 'Not allowed in the current center status' },
+  slugTaken: { ar: 'هذا الاسم المختصر مستخدم بالفعل، اختر اسمًا آخر', en: 'This slug is already taken' },
+  badState: { ar: 'لا يمكن تنفيذ هذا الإجراء والمركز في حالته الحالية', en: 'Not allowed in the current center status' },
 };
 
 @Injectable()

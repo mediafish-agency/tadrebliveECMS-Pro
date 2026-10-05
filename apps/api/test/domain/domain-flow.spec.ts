@@ -5,7 +5,7 @@
  * Skipped automatically when the database is not reachable.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import { addDays, cairoToday } from '@ecms/shared';
 import { devTenantDb, withTenant } from '../helpers/tenant-ctx.js';
 import { runInTx, tdb } from '../../src/core/tenancy/tenant-context.js';
@@ -48,7 +48,7 @@ describe.skipIf(!dbUp)('domain flow (tenant DB ecms_t_a4)', () => {
   beforeAll(async () => {
     registerDomainHooks();
     await withTenant(db, () => runInTx(async (tx) => {
-      const [g] = await tx.select({ id: grades.id }).from(grades).where(eq(grades.shortAr, 'تالتة ثانوي')).limit(1);
+      const [g] = await tx.select({ id: grades.id }).from(grades).where(inArray(grades.shortAr, ['الثالث الثانوي', 'تالتة ثانوي'])).limit(1); // «تالتة ثانوي» before migration 0003
       gradeId = g!.id;
       [{ id: subjectId }] = await tx.insert(subjects).values({ nameAr: `رياضيات ${run}`, code: `MATH${run}` }).returning({ id: subjects.id }) as [{ id: number }];
       [{ id: monthlyPlanId }] = await tx.insert(paymentPlans).values({ nameAr: `شهري ${run}`, type: 'monthly', amount: 300, dueDay: 1 }).returning({ id: paymentPlans.id }) as [{ id: number }];
@@ -71,7 +71,7 @@ describe.skipIf(!dbUp)('domain flow (tenant DB ecms_t_a4)', () => {
         .rejects.toMatchObject({ response: { code: 'invalid_schedule' } });
 
       const group = await createVia('group', tx, {
-        name: `رياضيات تالتة ثانوي ${run}`, subjectId, teacherId, gradeId, capacity: 3,
+        name: `رياضيات الثالث الثانوي ${run}`, subjectId, teacherId, gradeId, capacity: 3,
         schedule: [{ day: 6, start: '16:00', end: '18:00' }, { day: 2, start: '16:00', end: '18:00' }],
         startDate: today, endDate: addDays(today, 60), defaultPlanId: monthlyPlanId, state: 'active',
       }, async (v) => (await tx.insert(groups).values(v as typeof groups.$inferInsert).returning())[0]!);
@@ -152,7 +152,7 @@ describe.skipIf(!dbUp)('domain flow (tenant DB ecms_t_a4)', () => {
 
       const cards = await dayCards(tdb(), session!.date, null, 'ar');
       const card = cards.find((x) => x.id === session!.id)!;
-      expect(card).toMatchObject({ enrolled: 3, present: 2, absent: 0, startTime: '16:00', endTime: '18:00', teacher: 'مستر أحمد سمير' });
+      expect(card).toMatchObject({ enrolled: 3, present: 2, absent: 0, startTime: '16:00', endTime: '18:00', teacher: 'أ. أحمد سمير' });
       const theirs = await dayCards(tdb(), session!.date, -1, 'ar');
       expect(theirs.find((x) => x.id === session!.id)).toBeUndefined();
     });
@@ -176,7 +176,7 @@ describe.skipIf(!dbUp)('domain flow (tenant DB ecms_t_a4)', () => {
 
       const receipt = await receiptData(tdb(), paid.paymentId, 'ar');
       expect(receipt.lines).toHaveLength(2);
-      expect(receipt.lines[0]!.description).toMatch(/^شهرية .+ \d{4} — رياضيات تالتة ثانوي/);
+      expect(receipt.lines[0]!.description).toMatch(/^رسوم شهر .+ \d{4} — رياضيات الثالث الثانوي/);
       expect(receipt.lines[1]).toMatchObject({ amount: 50, periodMonth: null });
       expect(receipt.balanceAfter).toMatchObject({ dueNow: 0, credit: 50 });
       expect(receipt.student.code).toMatch(/^ST/);
@@ -187,7 +187,7 @@ describe.skipIf(!dbUp)('domain flow (tenant DB ecms_t_a4)', () => {
       expect(account.balance.credit).toBe(50);
       expect(account.payments[0]!.receiptNo).toBe(paid.receiptNo);
 
-      const voided = await runInTx((tx) => voidPayment(tx, paid.paymentId, 'اتسجل بالغلط', actor));
+      const voided = await runInTx((tx) => voidPayment(tx, paid.paymentId, 'سُجّلت بالخطأ', actor));
       expect(voided).toMatchObject({ state: 'void', receiptNo: paid.receiptNo });
       const reopened = await tdb().select().from(installments).where(eq(installments.studentId, sid)).orderBy(installments.dueDate);
       expect(reopened.every((i) => i.paidAmount === 0 && i.state === 'open')).toBe(true);

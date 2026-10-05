@@ -78,17 +78,17 @@ const expiredClaim = (): SQL => and(
 )!;
 
 const MSG = {
-  invalid: { ar: 'اسم الدومين مش صحيح', en: 'Invalid domain name' },
-  reserved: { ar: 'الدومين ده محجوز للمنصة', en: 'This domain is reserved by the platform' },
-  taken: { ar: 'الدومين ده متسجل لسنتر تاني', en: 'This domain is already in use' },
-  primary: { ar: 'مينفعش تمسح الدومين الأساسي', en: 'The primary domain cannot be removed' },
+  invalid: { ar: 'اسم النطاق غير صحيح', en: 'Invalid domain name' },
+  reserved: { ar: 'هذا النطاق محجوز للمنصة', en: 'This domain is reserved by the platform' },
+  taken: { ar: 'هذا النطاق مسجل لمركز آخر', en: 'This domain is already in use' },
+  primary: { ar: 'لا يمكن حذف النطاق الأساسي', en: 'The primary domain cannot be removed' },
   txtMissing: {
-    ar: 'لسه مش لاقيين سجل الـ TXT بتاع التحقق. اتأكد من الاسم والقيمة بالظبط واستنى شوية وجرّب تاني',
+    ar: 'لم يُعثر على سجل TXT الخاص بالتحقق بعد. تأكد من الاسم والقيمة بدقة، ثم انتظر قليلًا وحاول مرة أخرى.',
     en: 'The verification TXT record was not found yet. Check its exact name and value, then try again shortly',
   },
-  notPointed: { ar: 'سجل التحقق تمام، بس الدومين لسه مش متوجّه علينا. راجع سجل الـ CNAME أو الـ A واستنى شوية', en: 'The TXT record is fine, but the domain does not point to us yet; check its CNAME or A record' },
+  notPointed: { ar: 'سجل التحقق صحيح، لكن النطاق لم يُوجَّه إلى المنصة بعد. راجع سجل CNAME أو سجل A، ثم انتظر قليلًا.', en: 'The TXT record is fine, but the domain does not point to us yet; check its CNAME or A record' },
   expired: {
-    ar: `مهلة التحقق من الدومين ده خلصت (${PENDING_CLAIM_TTL_HOURS} ساعة). ضيفه تاني وهتاخد كود تحقق جديد`,
+    ar: `انتهت مهلة التحقق من هذا النطاق (المهلة بالساعات: ${PENDING_CLAIM_TTL_HOURS}). أضفه مرة أخرى لتحصل على رمز تحقق جديد`,
     en: `This domain claim expired after ${PENDING_CLAIM_TTL_HOURS} hours. Add the domain again to get a new verification code`,
   },
 };

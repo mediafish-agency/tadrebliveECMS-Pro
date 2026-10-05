@@ -5,10 +5,10 @@ export const WEEK_START = 6;
 export const WEEKDAYS_EG_ORDER = [6, 0, 1, 2, 3, 4, 5] as const;
 export const WEEKDAY_LABELS: Record<number, L & { short: L }> = {
   6: { ar: 'السبت', en: 'Saturday', short: { ar: 'سبت', en: 'Sat' } },
-  0: { ar: 'الأحد', en: 'Sunday', short: { ar: 'حد', en: 'Sun' } },
-  1: { ar: 'الاثنين', en: 'Monday', short: { ar: 'اتنين', en: 'Mon' } },
-  2: { ar: 'الثلاثاء', en: 'Tuesday', short: { ar: 'تلات', en: 'Tue' } },
-  3: { ar: 'الأربعاء', en: 'Wednesday', short: { ar: 'أربع', en: 'Wed' } },
+  0: { ar: 'الأحد', en: 'Sunday', short: { ar: 'أحد', en: 'Sun' } },
+  1: { ar: 'الاثنين', en: 'Monday', short: { ar: 'اثنين', en: 'Mon' } },
+  2: { ar: 'الثلاثاء', en: 'Tuesday', short: { ar: 'ثلاثاء', en: 'Tue' } },
+  3: { ar: 'الأربعاء', en: 'Wednesday', short: { ar: 'أربعاء', en: 'Wed' } },
   4: { ar: 'الخميس', en: 'Thursday', short: { ar: 'خميس', en: 'Thu' } },
   5: { ar: 'الجمعة', en: 'Friday', short: { ar: 'جمعة', en: 'Fri' } },
 };

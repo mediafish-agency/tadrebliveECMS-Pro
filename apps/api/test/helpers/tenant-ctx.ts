@@ -23,7 +23,7 @@ export function withTenant<T>(db: TenantDb, fn: () => Promise<T>, user: AuthUser
   const platformPool = new pg.Pool({ ...conn, database: 'ecms_platform', max: 1 });
   const c: ReqCtx = {
     kind: 'tenant',
-    tenant: { id: 1, slug: 'test', nameAr: 'سنتر تجربة', dbName: 'ecms_t_test' } as TenantRecord,
+    tenant: { id: 1, slug: 'test', nameAr: 'مركز تجريبي', dbName: 'ecms_t_test' } as TenantRecord,
     db,
     platformDb: drizzle({ client: platformPool, schema: platformSchema, casing: 'snake_case' }) as PlatformDb,
     user,

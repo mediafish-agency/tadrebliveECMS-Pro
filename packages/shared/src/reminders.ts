@@ -1,5 +1,6 @@
 /**
- * WhatsApp reminders to guardians: placeholders, the Egyptian Arabic default templates and a pure renderer.
+ * WhatsApp reminders to guardians: placeholders, the default templates (formal Arabic, as a school writes to a parent)
+ * and a pure renderer.
  * The web app renders the text it opens in WhatsApp (wa.me) and the API stores that exact text; a future
  * WhatsApp Business API sender renders on the server with the same functions.
  *
@@ -31,7 +32,7 @@ export const REMINDER_SEND_PERM = 'reminder:send';
 export const DUES_READ_PERMS: readonly string[] = ['payment:read', 'installment:read', 'payment:collect', 'report:finance'];
 
 /**
- * May see students' balances (what they owe) outside the billing screens — the attendance sheet's «عليه …» tag: one of
+ * May see students' balances (what they owe) outside the billing screens — the attendance sheet's amount-due tag: one of
  * DUES_READ_PERMS and not teacher-limited (teachers never see money; same rule as the dashboard's finance KPIs).
  */
 export function canSeeBalances(u: PermUser | null | undefined): boolean {
@@ -58,14 +59,14 @@ export interface ReminderPlaceholder {
 const P = {
   student: { key: 'student', label: { ar: 'اسم الطالب', en: 'Student name' }, sample: 'يوسف أحمد محمود' },
   guardian: { key: 'guardian', label: { ar: 'اسم ولي الأمر', en: 'Guardian name' }, sample: 'أحمد محمود' },
-  group: { key: 'group', label: { ar: 'المجموعة', en: 'Group' }, sample: 'رياضيات تالتة ثانوي' },
+  group: { key: 'group', label: { ar: 'المجموعة', en: 'Group' }, sample: 'رياضيات الثالث الثانوي' },
   day: { key: 'day', label: { ar: 'اليوم', en: 'Weekday' }, sample: 'السبت' },
   date: { key: 'date', label: { ar: 'التاريخ', en: 'Date' }, sample: '04/10/2026' },
   time: { key: 'time', label: { ar: 'الساعة', en: 'Time' }, sample: '4:00 م' },
-  center: { key: 'center', label: { ar: 'اسم السنتر', en: 'Center name' }, sample: 'سنتر النور' },
+  center: { key: 'center', label: { ar: 'اسم المركز', en: 'Center name' }, sample: 'مركز النور' },
   amount: { key: 'amount', label: { ar: 'المبلغ المستحق', en: 'Amount due' }, sample: '350 جنيه' },
   overdue: { key: 'overdue', label: { ar: 'المبلغ المتأخر', en: 'Overdue amount' }, sample: '350 جنيه' },
-  dueDate: { key: 'due_date', label: { ar: 'مستحق من يوم', en: 'Due since' }, sample: '01/10/2026' },
+  dueDate: { key: 'due_date', label: { ar: 'تاريخ الاستحقاق', en: 'Due since' }, sample: '01/10/2026' },
 } satisfies Record<string, ReminderPlaceholder>;
 
 /** The placeholders each kind of message understands, in the order the settings chips show them. */
@@ -77,15 +78,17 @@ export const REMINDER_PLACEHOLDERS: Record<ReminderKind, readonly ReminderPlaceh
 /** Used when the center has not written its own template (center_settings.wa*Template is empty). */
 export const DEFAULT_REMINDER_TEMPLATES: Record<ReminderKind, string> = {
   absence: [
-    'السلام عليكم يا فندم،',
-    'بنبلغ حضرتك بغياب {student} عن حصة {group} يوم {day} {date} الساعة {time}.',
-    'ياريت تطمنونا، ولو في أي ظرف بلغونا.',
+    'السيد ولي أمر الطالب المحترم،',
+    'السلام عليكم ورحمة الله وبركاته،',
+    'نحيط سيادتكم علمًا بغياب {student} عن حصة {group} يوم {day} {date} الساعة {time}.',
+    'نرجو التكرم بالتواصل معنا للاطمئنان، وإفادتنا بأي ظرف طارئ.',
     '{center}',
   ].join('\n'),
   due: [
-    'السلام عليكم يا فندم،',
-    'بنفكّر حضرتك إن على {student} مصاريف مستحقة بقيمة {amount} من يوم {due_date}.',
-    'ياريت تتفضلوا بالدفع في أقرب وقت، ولو دفعتوا خلاص فمتشكرين جدًا ومعلش على الإزعاج.',
+    'السيد ولي أمر الطالب المحترم،',
+    'السلام عليكم ورحمة الله وبركاته،',
+    'نود تذكير سيادتكم بأن مستحقات {student} البالغة {amount} واجبة السداد منذ {due_date}.',
+    'نرجو التكرم بالسداد في أقرب وقت، وإن كنتم قد سددتم بالفعل فنشكركم ونعتذر عن الإزعاج.',
     '{center}',
   ].join('\n'),
 };

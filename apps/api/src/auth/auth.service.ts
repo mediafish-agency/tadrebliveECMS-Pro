@@ -17,11 +17,11 @@ export interface AuthResult {
 }
 
 const MSG = {
-  badCredentials: { ar: 'رقم الموبايل/اسم المستخدم أو كلمة السر غلط', en: 'Wrong login or password' },
-  locked: { ar: 'الحساب اتقفل مؤقتًا بسبب محاولات كتير غلط، جرّب بعد ربع ساعة', en: 'Too many failed attempts, try again in 15 minutes' },
-  disabled: { ar: 'الحساب ده متوقف، كلّم مدير السنتر', en: 'This account is disabled' },
-  sessionEnded: { ar: 'الجلسة خلصت، سجّل دخول تاني', en: 'Your session ended, please sign in again' },
-  wrongCurrent: { ar: 'كلمة السر الحالية غلط', en: 'Current password is wrong' },
+  badCredentials: { ar: 'رقم المحمول أو اسم المستخدم أو كلمة المرور غير صحيح', en: 'Wrong login or password' },
+  locked: { ar: 'تم إيقاف الحساب مؤقتًا بسبب تكرار المحاولات الخاطئة. حاول مرة أخرى بعد ربع ساعة.', en: 'Too many failed attempts, try again in 15 minutes' },
+  disabled: { ar: 'هذا الحساب موقوف. تواصل مع إدارة المركز.', en: 'This account is disabled' },
+  sessionEnded: { ar: 'انتهت الجلسة. سجّل الدخول مرة أخرى.', en: 'Your session ended, please sign in again' },
+  wrongCurrent: { ar: 'كلمة المرور الحالية غير صحيحة', en: 'Current password is wrong' },
 };
 
 let dummyHash: Promise<string> | null = null;
