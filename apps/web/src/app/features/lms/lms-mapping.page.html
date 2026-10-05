@@ -1,0 +1,129 @@
+<section class="page lms-map enter" *transloco="let t" [attr.data-testid]="TID.lms.mapping.page">
+  <ecms-page-header [title]="t('lms.mapping.title')" [subtitle]="subtitle()">
+    @if (lms.canManage()) {
+      <a tuiButton appearance="flat" size="s" iconStart="@tui.settings" routerLink="/settings/center/lms">{{ t('lms.mapping.settings') }}</a>
+    }
+  </ecms-page-header>
+
+  @if (!lms.allowed()) {
+    <div class="card"><ecms-empty-state icon="ban" [title]="t('lms.common.notAllowed')" [message]="t('lms.common.notAllowedHint')" /></div>
+  } @else if (failure() === 'not_configured') {
+    <div class="card">
+      <ecms-empty-state icon="plug" [title]="t('lms.mapping.notConfigured')" [message]="t('lms.mapping.notConfiguredHint')">
+        @if (lms.canManage()) {
+          <a tuiButton appearance="accent" iconStart="@tui.settings" routerLink="/settings/center/lms">{{ t('lms.mapping.openSettings') }}</a>
+        }
+      </ecms-empty-state>
+    </div>
+  } @else if (failure() === 'error' && !data()) {
+    <div class="card">
+      <ecms-empty-state icon="cloud-off" [title]="t('lms.common.loadError')" [message]="t('lms.common.loadErrorHint')">
+        <button tuiButton type="button" appearance="secondary" iconStart="@tui.refresh-cw" (click)="load()">{{ t('lms.common.retry') }}</button>
+      </ecms-empty-state>
+    </div>
+  } @else if (!grid()) {
+    <div class="card flush" aria-busy="true">
+      @for (i of [1, 2, 3, 4, 5]; track i) {
+        <div class="sk-row"><span [tuiSkeleton]="true" class="sk-head">— — — — —</span>@for (j of [1, 2, 3, 4]; track j) { <span [tuiSkeleton]="true" class="sk-cell">— — —</span> }</div>
+      }
+    </div>
+  } @else {
+    @let gr = grid()!;
+    <div class="intro">
+      <p class="hint">{{ canEdit() ? t('lms.mapping.hint') : t('lms.mapping.readOnly') }}</p>
+      <ul class="legend" [attr.aria-label]="t('lms.mapping.legend')">
+        <li><span class="cell demo" data-state="mapped"><span class="course">{{ t('lms.mapping.legendCourse') }}</span></span></li>
+        <li><span class="cell demo" data-state="none"><tui-icon icon="@tui.ban" />{{ t('lms.cell.none') }}</span></li>
+        <li><span class="cell demo" data-state="unmapped"><tui-icon icon="@tui.plus" />{{ t('lms.cell.pick') }}</span></li>
+        <li class="legend-wait"><span tuiBadge appearance="warning" size="s">{{ 3 | num }}</span>{{ t('lms.mapping.legendWaiting') }}</li>
+      </ul>
+    </div>
+
+    @if (waitingTotal() > 0) {
+      <div class="notice warn" role="status">
+        <tui-icon icon="@tui.triangle-alert" />
+        <span>{{ t('lms.mapping.waitingNotice', { count: (waitingTotal() | num) }) }}</span>
+      </div>
+    }
+
+    @if (!gr.grades.length) {
+      <div class="card"><ecms-empty-state icon="layers" [title]="t('lms.mapping.noGrades')" [message]="t('lms.mapping.noGradesHint')" /></div>
+    } @else {
+      <div class="card flush grid-card" [class.busy]="loading()">
+        <div class="scroller" tabindex="0" role="region" [attr.aria-label]="t('lms.mapping.title')" [attr.data-testid]="TID.lms.mapping.grid">
+          <table class="grid">
+            <thead>
+              <tr>
+                <th scope="col" class="corner">{{ t('lms.mapping.grade') }}</th>
+                @for (m of gr.months; track m) {
+                  <th scope="col" class="month" [class.now]="m === currentMonth" [attr.data-testid]="TID.lms.mapping.month(m)"
+                      [attr.aria-current]="m === currentMonth ? 'date' : null">
+                    <span class="m-name">{{ monthShort(m) }}</span>
+                    <span class="m-year">{{ year(m) }}</span>
+                  </th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (g of gr.grades; track g.id) {
+                @let open = expanded().has(g.id);
+                <tr class="grade" [class.open]="open">
+                  <th scope="row" class="row-head">
+                    <span class="g-name"><bdi class="trunc">{{ gradeName(g) }}</bdi></span>
+                    @if (g.subjects.length) {
+                      <button type="button" class="expand" [attr.aria-expanded]="open" (click)="toggle(g)" [attr.data-testid]="TID.lms.mapping.expand(g.id)">
+                        <tui-icon [icon]="open ? '@tui.chevron-up' : '@tui.chevron-down'" />
+                        <span>{{ t('lms.mapping.bySubject') }}</span>
+                        @if (g.hasOverrides) { <span class="dot" aria-hidden="true"></span> }
+                      </button>
+                    }
+                  </th>
+                  @for (c of g.cells; track c.key.periodMonth) {
+                    <td [class.now]="c.key.periodMonth === currentMonth">
+                      <ng-container *ngTemplateOutlet="cellTpl; context: { $implicit: c, g: g, s: null }" />
+                    </td>
+                  }
+                </tr>
+                @if (open) {
+                  @for (s of g.subjects; track s.id) {
+                    <tr class="subject" [class.last]="$last">
+                      <th scope="row" class="row-head sub">
+                        <tui-icon icon="@tui.corner-down-right" class="rtl-flip branch" aria-hidden="true" />
+                        <bdi class="trunc">{{ subjectName(s) }}</bdi>
+                      </th>
+                      @for (c of s.cells; track c.key.periodMonth) {
+                        <td [class.now]="c.key.periodMonth === currentMonth">
+                          <ng-container *ngTemplateOutlet="cellTpl; context: { $implicit: c, g: g, s: s }" />
+                        </td>
+                      }
+                    </tr>
+                  }
+                }
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    }
+  }
+
+  <ng-template #cellTpl let-c let-g="g" let-s="s">
+    <button type="button" class="cell" [attr.data-state]="c.state" [disabled]="!canEdit()" (click)="open(c, g, s)"
+            [attr.aria-label]="cellTitle(c, g, s)" [tuiHint]="c.state === 'mapped' ? cellTitle(c, g, s) : null"
+            [attr.data-testid]="TID.lms.mapping.cell(g.id, c.key.periodMonth, s?.id)">
+      @switch (c.state) {
+        @case ('mapped') {
+          <span class="course"><bdi>{{ chip(c)?.course }}</bdi></span>
+          @if (chip(c)?.group) { <span class="group"><bdi>{{ chip(c)?.group }}</bdi></span> }
+        }
+        @case ('none') { <tui-icon icon="@tui.ban" /><span class="label">{{ t('lms.cell.none') }}</span> }
+        @case ('inherited') { <span class="label">{{ t('lms.cell.inherited') }}</span> }
+        @default { <tui-icon icon="@tui.plus" /><span class="label">{{ t('lms.cell.pick') }}</span> }
+      }
+      @if (c.waiting) {
+        <span tuiBadge appearance="warning" size="s" class="wait"
+              [attr.data-testid]="TID.lms.mapping.waiting(g.id, c.key.periodMonth, s?.id)">{{ c.waiting | num }}</span>
+      }
+    </button>
+  </ng-template>
+</section>

@@ -65,13 +65,17 @@
     "centers": "المراكز",
     "newCenter": "إضافة مركز",
     "platformAdmins": "مديرو المنصة",
+    "lmsSubscriptions": "اشتراكات المنصة",
+    "lmsCourses": "ربط الدورات",
+    "lmsSettings": "إعدادات المنصة",
     "sections": {
       "students": "الطلاب",
       "groups": "المجموعات والحضور",
       "finance": "الحسابات",
       "master": "البيانات الأساسية",
       "admin": "الإدارة",
-      "platform": "المنصة"
+      "platform": "المنصة",
+      "lms": "المنصة التعليمية"
     },
     "desktopApp": "تطبيق الكمبيوتر",
     "favorites": "المفضلة",

@@ -29,6 +29,10 @@ export const routes: Routes = [
       { path: 'attendance', loadComponent: () => import('./features/attendance/attendance-day.page').then((m) => m.AttendanceDayPage) },
       { path: 'attendance/:sessionId', loadComponent: () => import('./features/attendance/attendance-sheet.page').then((m) => m.AttendanceSheetPage) },
       { path: 'reminders', loadComponent: () => import('./features/reminders/reminders.page').then((m) => m.RemindersPage) },
+      // LMS integration (docs/LMS.md): «ربط الدورات بالصفوف» and «اشتراكات المنصة»; the pages check lms:manage / lms:sync
+      { path: 'lms', pathMatch: 'full', redirectTo: 'lms/subscriptions' },
+      { path: 'lms/courses', loadComponent: () => import('./features/lms/lms-mapping.page').then((m) => m.LmsMappingPage) },
+      { path: 'lms/subscriptions', loadComponent: () => import('./features/lms/lms-subscriptions.page').then((m) => m.LmsSubscriptionsPage) },
       // a center user's notifications (the platform console has none)
       {
         path: 'notifications',

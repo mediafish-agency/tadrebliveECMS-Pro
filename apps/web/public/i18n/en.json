@@ -65,13 +65,17 @@
     "centers": "Centers",
     "newCenter": "New center",
     "platformAdmins": "Platform admins",
+    "lmsSubscriptions": "LMS subscriptions",
+    "lmsCourses": "Courses by grade",
+    "lmsSettings": "LMS settings",
     "sections": {
       "students": "Students",
       "groups": "Groups & attendance",
       "finance": "Finance",
       "master": "Master data",
       "admin": "Administration",
-      "platform": "Platform"
+      "platform": "Platform",
+      "lms": "LMS"
     },
     "desktopApp": "Desktop app",
     "favorites": "Favorites",

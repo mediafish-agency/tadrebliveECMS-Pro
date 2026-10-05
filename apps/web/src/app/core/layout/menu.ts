@@ -1,4 +1,4 @@
-import { TID, type NavBadgeKey } from '@ecms/shared';
+import { TID, canManageLms, canSyncLms, userCan, type NavBadgeKey, type PermUser } from '@ecms/shared';
 
 /**
  * Desktop app downloads are paused (web-only release): no /download links anywhere while this is false.
@@ -85,6 +85,15 @@ export const TENANT_MENU: readonly MenuSection[] = [
     ],
   },
   {
+    // LMS integration (docs/LMS.md); lms:* is never granted to a teacher-limited user (navCan)
+    key: 'lms', label: 'nav.sections.lms', icon: 'monitor-play',
+    items: [
+      { key: 'lms-subscriptions', label: 'nav.lmsSubscriptions', icon: 'monitor-check', link: '/lms/subscriptions', perms: ['lms:sync'] },
+      { key: 'lms-courses', label: 'nav.lmsCourses', icon: 'link-2', link: '/lms/courses', perms: ['lms:manage'] },
+      { key: 'lms-settings', label: 'nav.lmsSettings', icon: 'settings-2', link: '/settings/center/lms', perms: ['lms:manage'] },
+    ],
+  },
+  {
     key: 'admin', label: 'nav.sections.admin', icon: 'shield-check',
     items: [
       { key: 'settings', label: 'nav.centerSettings', icon: 'settings', link: '/settings/center', perms: ['settings:center', 'users:manage'] },
@@ -112,6 +121,14 @@ export const PLATFORM_MENU: readonly MenuSection[] = [
 ];
 
 const allowed = (perms: readonly string[] | undefined, can: (perm: string) => boolean) => !perms?.length || perms.some(can);
+
+/**
+ * The menu's permission check for a signed-in user: `lms:manage` / `lms:sync` go through canManageLms / canSyncLms
+ * (never a teacher-limited user, whatever the roles grant), everything else through `userCan`.
+ */
+export function navCan(user: PermUser | null | undefined): (perm: string) => boolean {
+  return (perm) => (perm === 'lms:manage' ? canManageLms(user) : perm === 'lms:sync' ? canSyncLms(user) : userCan(user, perm));
+}
 
 /**
  * Two-level filter: drop sections the user may not see, then items (permissions; browser-only items inside the

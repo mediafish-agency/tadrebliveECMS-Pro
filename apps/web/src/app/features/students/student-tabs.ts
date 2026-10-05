@@ -11,6 +11,8 @@ import { FormStore } from '../../engine/form/form-store';
 import { ListView } from '../../engine/list/list-view';
 import { openEnrollInGroup } from './enroll-in-group.dialog';
 import type { EffectiveStatus } from './student-form.state';
+import { LmsStatusService } from '../lms/lms-status.service';
+import { StudentLmsPanel } from '../lms/student-lms-panel';
 import { StudentBilling } from './student-billing';
 import { STUDENT_TABS, StudentFormState, type StudentTab } from './student-form.state';
 
@@ -22,12 +24,13 @@ const TAB_ICONS: Record<StudentTab, string> = {
   groups: '@tui.users',
   attendance: '@tui.clipboard-check',
   billing: '@tui.banknote',
+  lms: '@tui.monitor-play',
 };
 
 /** Student form body: البيانات الأساسية · ولي الأمر · المجموعات · الحضور · خطة الدفع والمدفوعات (relation tabs only once saved). */
 @Component({
   selector: 'ecms-student-tabs',
-  imports: [TuiButton, TuiIcon, TuiNotification, TuiTabs, TranslocoDirective, FieldWidget, ListView, StudentBilling, ...I18N_PIPES],
+  imports: [TuiButton, TuiIcon, TuiNotification, TuiTabs, TranslocoDirective, FieldWidget, ListView, StudentBilling, StudentLmsPanel, ...I18N_PIPES],
   templateUrl: './student-tabs.html',
   styleUrl: './student-tabs.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -37,6 +40,7 @@ export class StudentTabs {
   private store = inject(FormStore);
   private dialogs = inject(EcmsDialogs);
   private i18n = inject(I18nService);
+  private lms = inject(LmsStatusService);
   protected readonly TID = TID;
   protected readonly attendanceStatuses = EFFECTIVE_ATTENDANCE_STATUS;
   protected readonly icons = TAB_ICONS;
@@ -47,7 +51,15 @@ export class StudentTabs {
   protected readonly guardianFields = computed(() => this.sections().flatMap((s) => s.fields.filter((f) => GUARDIAN_FIELDS.has(f))));
 
   protected readonly saved = computed(() => this.state.studentId() !== null);
-  protected readonly tabs = computed<readonly StudentTab[]>(() => (this.saved() ? STUDENT_TABS : STUDENT_TABS.slice(0, 2)));
+  /** «المنصة»: lms:sync (never teacher-limited) while the LMS integration is enabled */
+  protected readonly showLms = computed(() => this.lms.canSync() && this.lms.enabled());
+  protected readonly tabs = computed<readonly StudentTab[]>(() =>
+    this.saved() ? STUDENT_TABS.filter((t) => t !== 'lms' || this.showLms()) : STUDENT_TABS.slice(0, 2),
+  );
+  protected readonly studentName = computed(() => {
+    const n = this.store.record()?.['nameAr'];
+    return typeof n === 'string' ? n : null;
+  });
   protected readonly tabIndex = computed(() => Math.max(0, this.tabs().indexOf(this.state.tab())));
   /** the tab actually shown (falls back to «البيانات الأساسية» when the stored tab is not available yet) */
   protected readonly current = computed(() => this.tabs()[this.tabIndex()] ?? 'basic');
