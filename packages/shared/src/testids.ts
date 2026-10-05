@@ -1,7 +1,31 @@
 /** data-testid values shared by the Angular app and Playwright e2e tests. */
 export const TID = {
   login: { form: 'login-form', login: 'login-input', password: 'password-input', submit: 'login-submit', error: 'login-error' },
-  shell: { sidebar: 'shell-sidebar', langToggle: 'lang-toggle', userMenu: 'user-menu', logout: 'logout', nav: (key: string) => `nav-${key}` },
+  shell: {
+    sidebar: 'shell-sidebar', langToggle: 'lang-toggle', userMenu: 'user-menu', logout: 'logout', nav: (key: string) => `nav-${key}`,
+    /** an accordion section of the side menu (its toggle button), by MenuSection key */
+    navGroup: (key: string) => `nav-group-${key}`,
+    /** the footer's Collapse / Expand item (desktop) and the Favorites group toggle */
+    navCollapse: 'nav-collapse', navFavorites: 'nav-favorites',
+    /** a favorite (pin) in the Favorites group, by position */
+    navPin: (i: number) => `nav-pin-${i}`,
+    /** a menu item's count badge, by MenuItem key */
+    navBadge: (key: string) => `nav-badge-${key}`,
+  },
+  /** in-app notifications: the topbar bell + panel, the /notifications page, «إعداداتي» prefs, the announcements composer */
+  notif: {
+    bell: 'notif-bell', bellBadge: 'notif-bell-badge', panel: 'notif-panel',
+    /** one notification row (panel and page), by NotificationItem.id */
+    item: (id: number) => `notif-item-${id}`,
+    markAllRead: 'notif-mark-all-read', viewAll: 'notif-view-all', page: 'notif-page', filterUnread: 'notif-filter-unread',
+    /** a category chip on the page, by NotifCategory */
+    category: (c: string) => `notif-category-${c}`,
+    /** the mute switch of a MutableCategory, and the desktop-popups switch («إعداداتي» → «الإشعارات») */
+    prefsMute: (c: string) => `notif-mute-${c}`, prefsDesktop: 'notif-desktop',
+    announceTitle: 'announce-title', announceBody: 'announce-body', announceAudience: 'announce-audience', announceSend: 'announce-send',
+  },
+  /** the pin-to-Favorites toggle (page headers, list titles) */
+  pin: { toggle: 'pin-toggle' },
   cp: {
     search: 'cp-search', suggestion: (i: number) => `cp-suggestion-${i}`, facet: (i: number) => `cp-facet-${i}`, facetRemove: (i: number) => `cp-facet-remove-${i}`,
     toggle: 'cp-toggle', filter: (key: string) => `cp-filter-${key}`, groupBy: (field: string) => `cp-groupby-${field}`,

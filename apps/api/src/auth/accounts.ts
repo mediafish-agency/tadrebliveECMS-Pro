@@ -3,7 +3,7 @@
  * so login / refresh / guards are written once. Pick one with accountsFor(ctx()).
  */
 import { UnauthorizedException } from '@nestjs/common';
-import { e164ToLocal, normalizeEgMobile, DEFAULT_USER_SETTINGS, type SessionUser, type UserSettings } from '@ecms/shared';
+import { e164ToLocal, normalizeEgMobile, normalizeUserSettings, type SessionUser, type UserSettings } from '@ecms/shared';
 import { eq, or, sql } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import { platformAdmins } from '../db/platform.schema.js';
@@ -47,16 +47,6 @@ const failureSet = (failed: { failedLogins: PgColumn }) => ({
   failedLogins: sql`case when ${failed.failedLogins} + 1 >= ${MAX_FAILED_LOGINS} then 0 else ${failed.failedLogins} + 1 end`,
   lockedUntil: sql`case when ${failed.failedLogins} + 1 >= ${MAX_FAILED_LOGINS} then now() + make_interval(mins => ${LOCK_MINUTES}) else null end`,
 });
-
-function mergeSettings(row: Partial<UserSettings> | null | undefined): UserSettings {
-  const out: UserSettings = { ...DEFAULT_USER_SETTINGS };
-  if (!row) return out;
-  for (const k of Object.keys(DEFAULT_USER_SETTINGS) as (keyof UserSettings)[]) {
-    const v = row[k];
-    if (v !== undefined && v !== null) (out as unknown as Record<string, unknown>)[k] = v;
-  }
-  return out;
-}
 
 /* ------------------------------------------------------------------ center users */
 export class TenantAccounts implements AccountRepo {
@@ -117,7 +107,7 @@ export class TenantAccounts implements AccountRepo {
     ]);
     return {
       id: user.id, name: user.name, login: u?.login ?? '', kind: 'tenant', isOwner: user.isOwner,
-      roles: user.roles, perms: [...user.perms], teacherId: user.teacherId, settings: mergeSettings(s),
+      roles: user.roles, perms: [...user.perms], teacherId: user.teacherId, settings: normalizeUserSettings(s),
     };
   }
 
@@ -169,7 +159,7 @@ export class PlatformAccounts implements AccountRepo {
     const [a] = await this.db.select({ email: platformAdmins.email, settings: platformAdmins.settings }).from(platformAdmins).where(eq(platformAdmins.id, user.id)).limit(1);
     return {
       id: user.id, name: user.name, login: a?.email ?? '', kind: 'platform', isOwner: true, roles: user.roles,
-      perms: ['*'], teacherId: null, settings: mergeSettings(a?.settings as Partial<UserSettings> | undefined),
+      perms: ['*'], teacherId: null, settings: normalizeUserSettings(a?.settings as Partial<UserSettings> | undefined),
     };
   }
 

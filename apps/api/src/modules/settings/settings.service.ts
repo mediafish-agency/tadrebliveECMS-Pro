@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { eq, inArray, sql } from 'drizzle-orm';
 import type { CenterSettings, UserSettings } from '@ecms/shared';
-import { DEFAULT_USER_SETTINGS } from '@ecms/shared';
+import { mergeUserSettings as mergeShared, normalizeUserSettings } from '@ecms/shared';
 import { apiError } from '../../core/http/errors.js';
 import { ctx, currentTenant, currentUser, pdb, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import { invalidateUserCache } from '../../auth/user-cache.js';
@@ -31,25 +31,20 @@ export function toCenterSettings(r: CenterRow): CenterSettings {
   };
 }
 
-function toUserSettings(stored: Partial<UserSettings> | null | undefined): UserSettings {
-  return { ...DEFAULT_USER_SETTINGS, ...(stored ?? {}), listPrefs: { ...(stored?.listPrefs ?? {}) } };
-}
-
+/** Missing / null fields (older rows, platform JSON, `nav` stored as '{}') take the defaults. */
 function fromRow(r: UserSettingsRow | undefined): UserSettings {
-  if (!r) return toUserSettings(null);
+  if (!r) return normalizeUserSettings(null);
   const { userId: _u, updatedAt: _t, ...rest } = r;
-  return toUserSettings(rest);
+  return normalizeUserSettings(rest);
 }
 
-/** Apply a PATCH: plain fields replace, listPrefs merges per model (null deletes). */
+/**
+ * Apply a PATCH: plain fields replace, listPrefs merges per model (null deletes), notificationPrefs per field,
+ * nav.open per key (null deletes; the oldest keys past NOTIF_LIMITS.navOpenKeysMax are dropped), nav.pins replaces.
+ * Each key is a user_settings column of the same name (patchMine writes them all).
+ */
 export function mergeUserSettings(current: UserSettings, patch: UserSettingsPatch): UserSettings {
-  const { listPrefs, ...rest } = patch;
-  const prefs = { ...current.listPrefs };
-  for (const [model, p] of Object.entries(listPrefs ?? {})) {
-    if (p === null) delete prefs[model];
-    else prefs[model] = p;
-  }
-  return { ...current, ...rest, listPrefs: prefs };
+  return mergeShared(current, patch);
 }
 
 const diff = (before: Record<string, unknown>, after: Record<string, unknown>, keys: readonly string[]) => {
@@ -68,7 +63,7 @@ export class SettingsService {
     const user = currentUser();
     if (ctx().kind === 'platform') {
       const [row] = await pdb().select({ settings: platformAdmins.settings }).from(platformAdmins).where(eq(platformAdmins.id, user.id));
-      return toUserSettings(row?.settings as Partial<UserSettings> | undefined);
+      return normalizeUserSettings(row?.settings as Partial<UserSettings> | undefined);
     }
     const [row] = await tdb().select().from(userSettings).where(eq(userSettings.userId, user.id));
     return fromRow(row);
@@ -81,7 +76,7 @@ export class SettingsService {
       return db.transaction(async (tx) => {
         const [row] = await tx.select({ settings: platformAdmins.settings }).from(platformAdmins).where(eq(platformAdmins.id, user.id)).for('update');
         if (!row) throw apiError(404, 'user_not_found');
-        const next = mergeUserSettings(toUserSettings(row.settings as Partial<UserSettings>), patch);
+        const next = mergeUserSettings(normalizeUserSettings(row.settings as Partial<UserSettings>), patch);
         await tx.update(platformAdmins).set({ settings: next as unknown as Record<string, unknown> }).where(eq(platformAdmins.id, user.id));
         return next;
       });

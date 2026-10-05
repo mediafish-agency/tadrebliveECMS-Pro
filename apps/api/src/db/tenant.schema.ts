@@ -7,6 +7,7 @@
  * hand-edited migration drizzle/tenant/0000_*.sql (prepended / appended to generated DDL).
  */
 import { sql } from 'drizzle-orm';
+import type { NavPrefs, NotifCategory, NotificationPrefs, NotifKind, NotifParams, NotifSeverity } from '@ecms/shared';
 import {
   bigint, boolean, check, date, index, integer, jsonb, numeric, pgTable, primaryKey, smallint, text, time, timestamp, uniqueIndex,
 } from 'drizzle-orm/pg-core';
@@ -76,6 +77,9 @@ export const userSettings = pgTable('user_settings', {
   home: text().notNull().default('/'),
   sidebarCollapsed: boolean().notNull().default(false),
   listPrefs: jsonb().$type<Record<string, { columns?: string[]; order?: string }>>().notNull().default({}),
+  notificationPrefs: jsonb().$type<NotificationPrefs>().notNull().default({ muted: [], desktop: false }),
+  /** side menu { open, pins }; '{}' = defaults (normalizeUserSettings) */
+  nav: jsonb().$type<Partial<NavPrefs>>().notNull().default({}),
   updatedAt: ts().notNull().defaultNow(),
 });
 
@@ -423,6 +427,42 @@ export const reminderLog = pgTable('reminder_log', {
   sentBy: integer(),
   sentAt: ts().notNull().defaultNow(),
 }, (t) => [index('reminder_log_kind_student_sent_idx').on(t.kind, t.studentId, t.sentAt.desc())]);
+
+/* ------------------------------------------------------------------ notifications */
+/**
+ * One event (kind + params; announcements also title + body). Who got it lives in notification_receipts.
+ * `ref` = ids of what it is about (for producers' lookups / cleanup), `dedupe_key` makes scheduled producers
+ * idempotent (INSERT … ON CONFLICT DO NOTHING). Rows older than NOTIF_LIMITS.retentionDays are deleted.
+ */
+export const notifications = pgTable('notifications', {
+  id: bigint({ mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+  kind: text().$type<NotifKind>().notNull(),
+  category: text().$type<NotifCategory>().notNull(),
+  severity: text().$type<NotifSeverity>().notNull().default('info'),
+  params: jsonb().$type<NotifParams>().notNull().default({}),
+  title: text(),
+  body: text(),
+  link: text(),
+  ref: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+  actorId: integer(),
+  dedupeKey: text(),
+  createdAt: ts().notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('notifications_dedupe_uq').on(t.dedupeKey).where(sql`${t.dedupeKey} is not null`),
+  index('notifications_created_idx').on(t.createdAt),
+]);
+
+/** Per-recipient state; `category` is copied from the notification so unread counts per category need no join. */
+export const notificationReceipts = pgTable('notification_receipts', {
+  userId: integer().notNull().references(() => users.id, { onDelete: 'cascade' }),
+  notificationId: bigint({ mode: 'number' }).notNull().references(() => notifications.id, { onDelete: 'cascade' }),
+  category: text().$type<NotifCategory>().notNull(),
+  readAt: ts(),
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.notificationId] }),
+  index('notification_receipts_unread_idx').on(t.userId, t.notificationId).where(sql`${t.readAt} is null`),
+  index('notification_receipts_notification_idx').on(t.notificationId),
+]);
 
 /* ------------------------------------------------------------------ import & audit */
 export const importTemplates = pgTable('import_templates', {

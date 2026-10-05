@@ -1,22 +1,50 @@
 import { z } from 'zod';
-import { GOVERNORATES, PAYMENT_METHODS, normalizeEgMobile, normalizeEgPhone } from '@ecms/shared';
+import { GOVERNORATES, MUTABLE_CATEGORIES, NOTIF_LIMITS, PAYMENT_METHODS, normalizeEgMobile, normalizeEgPhone } from '@ecms/shared';
 
 const listPref = z.object({
   columns: z.array(z.string().max(64)).max(100).optional(),
   order: z.string().max(200).optional(),
 }).strict();
 
-/** PATCH /api/settings/me — partial UserSettings. `listPrefs` merges per model (null removes a model). */
+// in-app route only (no protocol-relative / external redirects; a backslash counts as a slash in browsers)
+const inAppPath = (max: number, code: string) => z.string().max(max).regex(/^\/(?![/\\])[^\s\\]*$/, code);
+const unique = <T>(a: T[]) => new Set(a).size === a.length;
+
+const notificationPrefs = z.object({
+  muted: z.array(z.enum(MUTABLE_CATEGORIES)).max(MUTABLE_CATEGORIES.length).refine(unique, 'duplicate_categories'),
+  desktop: z.boolean(),
+}).partial().strict();
+
+const navPin = z.object({
+  id: z.string().min(1).max(40),
+  url: inAppPath(NOTIF_LIMITS.pinUrlMax, 'invalid_url'),
+  label: z.string().trim().min(1).max(NOTIF_LIMITS.pinLabelMax),
+  icon: z.string().regex(/^[a-z0-9-]{1,40}$/, 'invalid_icon'),
+  kind: z.enum(['page', 'filter']),
+}).strict();
+
+const nav = z.object({
+  /** menu section key → open; null forgets the key */
+  open: z.record(z.string().regex(/^[A-Za-z0-9_-]{1,40}$/, 'invalid_key'), z.boolean().nullable())
+    .refine((o) => Object.keys(o).length <= NOTIF_LIMITS.navOpenKeysMax, 'too_many_keys'),
+  pins: z.array(navPin).max(NOTIF_LIMITS.pinsMax).refine((p) => unique(p.map((x) => x.id)), 'duplicate_pins'),
+}).partial().strict();
+
+/**
+ * PATCH /api/settings/me — partial UserSettings. `listPrefs` merges per model (null removes a model),
+ * `notificationPrefs` per field, `nav.open` per key (null removes a key); `nav.pins` replaces the list.
+ */
 export const UserSettingsPatchSchema = z.object({
   lang: z.enum(['ar', 'en']),
   numerals: z.enum(['latn', 'arab']),
   theme: z.enum(['light', 'dark', 'system']),
   density: z.enum(['comfortable', 'compact']),
   pageSize: z.number().int().min(10).max(200),
-  // in-app route only (no protocol-relative / external redirects)
-  home: z.string().max(200).regex(/^\/(?!\/)[^\s]*$/, 'invalid_home'),
+  home: inAppPath(200, 'invalid_home'),
   sidebarCollapsed: z.boolean(),
   listPrefs: z.record(z.string().max(64), listPref.nullable()),
+  notificationPrefs,
+  nav,
 }).partial().strict();
 export type UserSettingsPatch = z.infer<typeof UserSettingsPatchSchema>;
 

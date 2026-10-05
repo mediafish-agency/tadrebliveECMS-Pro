@@ -45,6 +45,33 @@ describe('settings schemas & merge (pure)', () => {
     expect(UserSettingsPatchSchema.safeParse({ home: '/attendance' }).success).toBe(true);
     expect(UserSettingsPatchSchema.safeParse({ admin: true }).success).toBe(false);
   });
+  it('limits notificationPrefs and nav (menu state, favorites)', () => {
+    const ok = (v: unknown) => UserSettingsPatchSchema.safeParse(v).success;
+    const pin = (over: Record<string, unknown> = {}) => ({ id: 'p1', url: '/m/student?q=abc', label: 'طلاب الثالث', icon: 'graduation-cap', kind: 'filter', ...over });
+    expect(ok({ notificationPrefs: { muted: ['money', 'system'], desktop: true } })).toBe(true);
+    expect(ok({ notificationPrefs: { desktop: false } })).toBe(true);
+    expect(ok({ notificationPrefs: { muted: ['account'] } })).toBe(false);
+    expect(ok({ notificationPrefs: { muted: ['money', 'money'] } })).toBe(false);
+    expect(ok({ notificationPrefs: { sound: true } })).toBe(false);
+
+    expect(ok({ nav: { open: { students: true, finance: null } } })).toBe(true);
+    expect(ok({ nav: { open: Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`g${i}`, true])) } })).toBe(false);
+    expect(ok({ nav: { open: { ['x'.repeat(41)]: true } } })).toBe(false);
+    expect(ok({ nav: { open: { 'a b': true } } })).toBe(false);
+    expect(ok({ nav: { pins: [pin()] } })).toBe(true);
+    expect(ok({ nav: { pins: Array.from({ length: 12 }, (_, i) => pin({ id: `p${i}` })) } })).toBe(true);
+    expect(ok({ nav: { pins: Array.from({ length: 13 }, (_, i) => pin({ id: `p${i}` })) } })).toBe(false);
+    expect(ok({ nav: { pins: [pin(), pin()] } })).toBe(false);
+    for (const url of ['//evil.example', 'https://evil.example', '/\\evil.example', '/a\\b', '/a b', `/${'x'.repeat(500)}`]) {
+      expect(ok({ nav: { pins: [pin({ url })] } }), url).toBe(false);
+    }
+    expect(ok({ nav: { pins: [pin({ id: 'x'.repeat(41) })] } })).toBe(false);
+    expect(ok({ nav: { pins: [pin({ label: 'x'.repeat(61) })] } })).toBe(false);
+    expect(ok({ nav: { pins: [pin({ icon: '@tui.pin' })] } })).toBe(false);
+    expect(ok({ nav: { pins: [pin({ kind: 'report' })] } })).toBe(false);
+    expect(ok({ nav: { pins: [pin({ extra: 1 })] } })).toBe(false);
+    expect(ok({ home: '/\\evil.example' })).toBe(false);
+  });
   it('normalizes center phones and validates ranges', () => {
     const ok = CenterSettingsPatchSchema.safeParse({ phone: '٠٢٢٣٤٥٦٧٨٩', whatsapp: '01012345678', workingDays: [6, 0, 1] });
     expect(ok.success && ok.data).toMatchObject({ phone: '+20223456789', whatsapp: '+201012345678' });
@@ -134,6 +161,15 @@ describe.skipIf(!ready)('users & settings (tenant DB)', () => {
       const s = await settings.patchMine({ pageSize: 40, listPrefs: { group: { order: 'name asc' } } });
       expect(s).toMatchObject({ lang: 'en', pageSize: 40, listPrefs: { student: { columns: ['code', 'nameAr'] }, group: { order: 'name asc' } } });
       expect(await settings.getMine()).toEqual(s);
+
+      // notificationPrefs + nav persist in their columns and merge like the shared mergeUserSettings
+      const pin = { id: 'p1', url: '/m/student?q=x', label: 'طلاب', icon: 'graduation-cap', kind: 'filter' as const };
+      await settings.patchMine({ notificationPrefs: { muted: ['money'] }, nav: { open: { students: true }, pins: [pin] } });
+      const n = await settings.patchMine({ notificationPrefs: { desktop: true }, nav: { open: { finance: false } } });
+      expect(n).toMatchObject({ notificationPrefs: { muted: ['money'], desktop: true }, nav: { open: { students: true, finance: false }, pins: [pin] } });
+      expect(await settings.getMine()).toEqual(n);
+      const [row] = await db.select().from(userSettings).where(eq(userSettings.userId, u.id));
+      expect(row).toMatchObject({ notificationPrefs: n.notificationPrefs, nav: n.nav });
     }, { ...testOwner, id: u.id });
 
     await withTenant(db, async () => {
