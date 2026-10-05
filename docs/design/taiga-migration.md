@@ -249,12 +249,12 @@ To avoid a flash of the wrong theme, add the pre-boot check as the first element
 **Switching at runtime.** `TUI_LANGUAGE` is `InjectionToken<Signal<TuiLanguage>>`, and every consumer reads it through `computed()`. The `computed` factory in §1.3 therefore switches live with `I18nService.lang()`.
 - I don't recommend `tuiLanguageSwitcher`/`TuiLanguageSwitcherService`. They keep a separate `localStorage['tuiLanguage']` and lazy-load chunks.
 
-**Partial override** (Egyptian wording; type `TuiLanguage` is flat):
+**Partial override** (the app's wording, `docs/ARABIC-STYLE.md`; type `TuiLanguage` is flat):
 
 ```ts
 const TUI_AR: TuiLanguage = {
   ...TUI_ARABIC_LANGUAGE,
-  nothingFoundMessage: 'مفيش نتائج',
+  nothingFoundMessage: 'لا توجد نتائج',
   inputFileTexts: { ...TUI_ARABIC_LANGUAGE.inputFileTexts, drop: 'اسحب الملف هنا' },
 };
 ```

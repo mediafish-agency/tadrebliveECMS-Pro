@@ -1,5 +1,7 @@
 # ECMS Pro: Angular 22 frontend spec
 
+> **Arabic copy:** the Arabic examples in this file predate `docs/ARABIC-STYLE.md` (owner's rule, 2026-10-05), and some are colloquial. All Arabic is now Modern Standard Arabic with Egyptian terms; where an example here disagrees, the style guide and its glossary win.
+
 ## 0. Verified stack and UI kit decision
 
 - **@angular/\* 22.2.1** (22.0.0 published 2026-06-03): zoneless is the default (`zone.js` is now an optional peer) and OnPush is the default (the old default is renamed `Eager`). `resource`, `httpResource` and Signal Forms are stable. It needs TypeScript 6.0.x and Node 22 or newer (local 22.22 and VPS 22.22.1 both work). Use `@angular/build` (esbuild), because webpack is deprecated.
@@ -265,16 +267,16 @@ apps/web/
 - Field and model labels are **not** in the translation files; they come from `/meta` as `{ar,en}`.
 - Avoid plurals (Arabic has 6 forms). Write the copy so the count works in any form: `الطلاب المختارين: {{n}}`.
 
-**Tone:**
-- Labels and menus use clean standard Arabic: الطلاب, المجموعات, الحضور, المدفوعات.
-- Short messages use Egyptian Arabic:
-  - Search placeholder: `دوّر بالاسم أو الموبايل أو الكود…`
-  - No results: `مفيش نتايج مطابقة`
-  - Saved: `اتحفظ`
-  - Generic error: `حصلت مشكلة، جرّب تاني`
-  - Session expired: `الجلسة خلصت، سجّل دخول تاني`
-  - Delete confirm: `متأكد إنك عايز تحذف {{n}} سجل؟ مش هتقدر ترجّعهم`
-  - Required field: `الحقل ده مطلوب`
+**Tone:** Egyptian Modern Standard Arabic everywhere, labels and messages alike; no colloquial. Rules and glossary: `docs/ARABIC-STYLE.md`.
+- Labels and menus: الطلاب, المجموعات, الحضور, المدفوعات.
+- Short messages, for example:
+  - Search placeholder: `اكتب الاسم أو رقم المحمول أو الكود للبحث…`
+  - No results: `لا توجد نتائج مطابقة`
+  - Saved: `تم الحفظ`
+  - Generic error: `حدث خطأ. حاول مرة أخرى.`
+  - Session expired: `انتهت الجلسة. سجّل الدخول مرة أخرى.`
+  - Delete confirm: `هل تريد حذف {{n}} من السجلات؟ لا يمكن التراجع عن الحذف.`
+  - Required field: `هذا الحقل مطلوب`
 
 **Direction switch:**
 - `I18nService` updates `<html lang dir>`, the root CDK `Directionality` (`valueSignal.set` + `change.emit`), Transloco and the DateAdapter locale.

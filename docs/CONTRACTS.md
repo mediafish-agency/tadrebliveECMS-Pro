@@ -60,7 +60,8 @@ THIS FILE wins over both on naming/paths). Everything named here already exists 
   (`core/i18n/pipes.ts`, export `I18N_PIPES`).
 - Transloco: `*transloco="let t"` / `TranslocoPipe`; core keys in `public/i18n/{ar,en}.json` (F1); feature scopes in
   `public/i18n/<scope>/{ar,en}.json` owned by that feature's agent (use `provideTranslocoScope('<scope>')` in the component).
-  Model/field labels come from the registry (`| l`), NOT translation files. Arabic: standard labels, Egyptian colloquial messages.
+  Model/field labels come from the registry (`| l`), NOT translation files. Arabic: Egyptian Modern Standard Arabic for labels
+  and messages alike, no colloquial; rules and glossary in `docs/ARABIC-STYLE.md`.
 - RTL: logical CSS only (`margin-inline-start`, `inset-inline-end`, `text-align: start`); arrows get class `rtl-flip`;
   phones/codes in `<bdi dir="ltr">`.
 - Every interactive element used by e2e gets `[attr.data-testid]="TID…"` from `@ecms/shared`.
