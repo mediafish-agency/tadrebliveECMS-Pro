@@ -43,6 +43,13 @@
       "when": 1791209270306,
       "tag": "0005_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1791223663170,
+      "tag": "0006_lms_integration",
+      "breakpoints": true
     }
   ]
 }

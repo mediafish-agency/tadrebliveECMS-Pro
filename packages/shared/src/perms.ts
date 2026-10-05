@@ -14,6 +14,10 @@ export const SPECIAL_PERMS: Record<string, L> = {
   'report:finance': { ar: 'التقارير المالية', en: 'Finance reports' },
   'reminder:send': { ar: 'إرسال رسائل واتساب', en: 'Send WhatsApp reminders' },
   'announcement:send': { ar: 'إرسال الإعلانات', en: 'Send announcements' },
+  /** LMS keys, environment, instance, catalog and course mappings (docs/LMS.md) */
+  'lms:manage': { ar: 'إدارة التكامل مع المنصة التعليمية', en: 'Manage the LMS integration' },
+  /** LMS subscription actions (retry, skip), «رقم حساب المنصة», account lookup */
+  'lms:sync': { ar: 'متابعة اشتراكات المنصة', en: 'Follow up LMS subscriptions' },
 };
 
 export const perm = (model: string, action: CrudAction | string): string => `${model}:${action}`;
@@ -43,6 +47,22 @@ export function isTeacherLimited(u: Pick<PermUser, 'isOwner' | 'roles'>): boolea
   return !u.isOwner && u.roles.includes('teacher');
 }
 
+/**
+ * LMS integration (lms.ts): `lms:manage` = keys, environment, mappings; `lms:sync` = subscriptions and student accounts.
+ * Teacher-limited users never get either, whatever their roles say (defense in depth: credentials trigger billable
+ * actions on the LMS).
+ */
+export function canManageLms(u: PermUser | null | undefined): boolean {
+  return !!u && !isTeacherLimited(u) && userCan(u, 'lms:manage');
+}
+export function canSyncLms(u: PermUser | null | undefined): boolean {
+  return !!u && !isTeacherLimited(u) && userCan(u, 'lms:sync');
+}
+/** GET API.lms.status / mappings: either LMS permission. */
+export function canSeeLms(u: PermUser | null | undefined): boolean {
+  return canManageLms(u) || canSyncLms(u);
+}
+
 /** All permission strings (for the role editor matrix). */
 export function allPermissions(): string[] {
   const out: string[] = [];
@@ -64,7 +84,7 @@ export const SEEDED_ROLES: RoleSeed[] = [
   { key: 'owner', nameAr: 'المالك', nameEn: 'Owner', permissions: ['*'] },
   {
     key: 'admin', nameAr: 'مدير المركز', nameEn: 'Administrator',
-    permissions: Object.keys(MODELS).flatMap((m) => CRUD_ACTIONS.map((a) => perm(m, a))).concat(['attendance:mark', 'payment:collect', 'payment:void', 'settings:center', 'users:manage', 'report:finance', 'reminder:send', 'announcement:send']),
+    permissions: Object.keys(MODELS).flatMap((m) => CRUD_ACTIONS.map((a) => perm(m, a))).concat(['attendance:mark', 'payment:collect', 'payment:void', 'settings:center', 'users:manage', 'report:finance', 'reminder:send', 'announcement:send', 'lms:manage', 'lms:sync']),
   },
   {
     key: 'secretary', nameAr: 'السكرتير', nameEn: 'Secretary',
@@ -73,6 +93,7 @@ export const SEEDED_ROLES: RoleSeed[] = [
       ...['student', 'group', 'enrollment', 'session', 'saved-filter', 'import-template'].flatMap((m) => [perm(m, 'create'), perm(m, 'update')]),
       'student:import', 'student:export', 'group:export', 'enrollment:import', 'attendance:export', 'saved-filter:delete',
       'attendance:mark', 'attendance:update', 'payment:collect', 'reminder:send',
+      'lms:sync', 'lms-subscription:read',
     ],
   },
   {
@@ -81,7 +102,7 @@ export const SEEDED_ROLES: RoleSeed[] = [
       ...readAll([...BASE_READ, 'student-plan', 'installment', 'payment', 'audit-log']),
       'payment:collect', 'payment:void', 'payment:export', 'installment:export', 'installment:update', 'student-plan:update',
       'payment-plan:create', 'payment-plan:update', 'saved-filter:create', 'saved-filter:update', 'saved-filter:delete', 'report:finance',
-      'reminder:send',
+      'reminder:send', 'lms:sync', 'lms-subscription:read',
     ],
   },
   {

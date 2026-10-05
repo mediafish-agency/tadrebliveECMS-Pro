@@ -335,6 +335,27 @@
           "many": "مستخدمون جدد: {{count}}"
         }
       },
+      "lms": {
+        "sync_failed": {
+          "title": "تعذّرت المزامنة مع المنصة التعليمية",
+          "body": "{{studentName}}، {{month}}، {{courseName}}: {{reason}}",
+          "many": "اشتراكات تعذّرت مزامنتها: {{count}}"
+        },
+        "mapping_missing": {
+          "title": "صفوف بلا دورة على المنصة: {{count}}",
+          "body": "{{month}}: {{grades}}"
+        },
+        "no_account": {
+          "title": "لا يوجد حساب على المنصة",
+          "body": "{{studentName}}، {{month}}، {{courseName}}",
+          "many": "طلاب بلا حساب على المنصة: {{count}}"
+        },
+        "access_revoked": {
+          "title": "تم سحب الوصول إلى الدورة",
+          "body": "{{studentName}}، {{month}}: {{outcome}}",
+          "many": "اشتراكات منصة أُلغيت أو أُوقفت: {{count}}"
+        }
+      },
       "account": {
         "roles_changed": {
           "title": "تم تغيير أدوارك",

@@ -7,7 +7,10 @@
  * hand-edited migration drizzle/tenant/0000_*.sql (prepended / appended to generated DDL).
  */
 import { sql } from 'drizzle-orm';
-import type { NavPrefs, NotifCategory, NotificationPrefs, NotifKind, NotifParams, NotifSeverity } from '@ecms/shared';
+import type {
+  LmsAccountSource, LmsCourseMeta, LmsEnvironment, LmsOp, LmsSubscriptionType, LmsSyncStatus, NavPrefs, NotifCategory, NotificationPrefs, NotifKind,
+  NotifParams, NotifSeverity,
+} from '@ecms/shared';
 import {
   bigint, boolean, check, date, index, integer, jsonb, numeric, pgTable, primaryKey, smallint, text, time, timestamp, uniqueIndex,
 } from 'drizzle-orm/pg-core';
@@ -377,6 +380,8 @@ export const installments = pgTable('installments', {
   uniqueIndex('installments_plan_session_uq').on(t.studentPlanId, t.sessionId).where(sql`${t.sessionId} is not null`),
   uniqueIndex('installments_plan_seq_uq').on(t.studentPlanId, t.seqNo).where(sql`${t.kind} = 'installment'`),
   index('installments_student_state_due_idx').on(t.studentId, t.state, t.dueDate),
+  /** LMS reconcile: the monthly installments of (student, month) */
+  index('installments_month_student_idx').on(t.periodMonth, t.studentId).where(sql`${t.kind} = 'monthly'`),
   check('installments_amount_chk', sql`${t.amount} >= 0`),
 ]);
 
@@ -462,6 +467,187 @@ export const notificationReceipts = pgTable('notification_receipts', {
   primaryKey({ columns: [t.userId, t.notificationId] }),
   index('notification_receipts_unread_idx').on(t.userId, t.notificationId).where(sql`${t.readAt} is null`),
   index('notification_receipts_notification_idx').on(t.notificationId),
+]);
+
+/* ------------------------------------------------------------------ LMS integration (docs/LMS.md, @ecms/shared lms.ts) */
+/**
+ * The center's LMS connection (singleton, row id 1 inserted by migration 0006). Its own table, never center_settings:
+ * GET /api/settings/center has no permission check. `secret_enc` = secret-box `v1.{kid}.{iv}.{tag}.{ct}` (AES-256-GCM,
+ * AAD bound to the tenant DB name); the plain secret is never stored, logged or returned. `paused_reason` = an
+ * LmsPausedReason while the center's LMS calls are paused (401 / 403).
+ */
+export const lmsSettings = pgTable('lms_settings', {
+  id: smallint().primaryKey().default(1),
+  enabled: boolean().notNull().default(false),
+  environment: text().$type<LmsEnvironment>().notNull().default('test'),
+  publicKey: text(),
+  secretEnc: text(),
+  secretUpdatedAt: ts(),
+  instanceId: integer(),
+  instanceName: text(),
+  /** first month that syncs ('YYYY-MM-01') */
+  syncFromMonth: day(),
+  pausedReason: text(),
+  pausedAt: ts(),
+  lastTestAt: ts(),
+  lastTestOk: boolean(),
+  /** 'ok' or an LmsErrorCode */
+  lastTestCode: text(),
+  updatedAt: ts().notNull().defaultNow(),
+  updatedBy: integer(),
+}, (t) => [
+  check('lms_settings_singleton', sql`${t.id} = 1`),
+  check('lms_settings_environment_chk', sql`${t.environment} in ('test', 'production')`),
+  check('lms_settings_sync_from_chk', sql`extract(day from ${t.syncFromMonth}) = 1`),
+]);
+
+/**
+ * (grade, month[, subject]) → LMS course + group, per (environment, instance) so test fixture ids never apply in
+ * production. `lms_course_id` null = «بدون دورة» (explicitly no course). A subject row wins over the grade-wide row
+ * (subject_id null). Names / meta are snapshots taken when saved.
+ */
+export const lmsCourseMap = pgTable('lms_course_map', {
+  id: id(),
+  gradeId: integer().notNull().references(() => grades.id, { onDelete: 'cascade' }),
+  periodMonth: day().notNull(),
+  subjectId: integer().references(() => subjects.id, { onDelete: 'cascade' }),
+  environment: text().$type<LmsEnvironment>().notNull(),
+  instanceId: integer().notNull(),
+  lmsCourseId: integer(),
+  lmsGroupId: integer(),
+  courseName: text(),
+  groupName: text(),
+  courseMeta: jsonb().$type<LmsCourseMeta>(),
+  ...std,
+}, (t) => [
+  uniqueIndex('lms_course_map_slot_uq').on(t.gradeId, t.periodMonth, t.environment, t.instanceId, sql`coalesce(${t.subjectId}, 0)`),
+  check('lms_course_map_month_chk', sql`extract(day from ${t.periodMonth}) = 1`),
+  check('lms_course_map_environment_chk', sql`${t.environment} in ('test', 'production')`),
+  check('lms_course_map_group_chk', sql`${t.lmsGroupId} is null or ${t.lmsCourseId} is not null`),
+]);
+
+/**
+ * A student's LMS account: the manual «رقم حساب المنصة» (always wins, never filled automatically) and the cached auto
+ * match (valid only while auto_identifier / auto_environment / auto_instance_id still match). Outside `students` on
+ * purpose: the engine exposes every students column and teachers can read students.
+ */
+export const lmsStudentAccounts = pgTable('lms_student_accounts', {
+  studentId: integer().primaryKey().references(() => students.id, { onDelete: 'cascade' }),
+  manualAccountNumber: text(),
+  autoAccountNumber: text(),
+  autoSource: text().$type<Exclude<LmsAccountSource, 'manual'>>(),
+  autoIdentifier: text(),
+  autoEnvironment: text().$type<LmsEnvironment>(),
+  autoInstanceId: integer(),
+  checkedAt: ts(),
+  updatedAt: ts().notNull().defaultNow(),
+  updatedBy: integer(),
+}, (t) => [
+  check('lms_student_accounts_manual_chk', sql`${t.manualAccountNumber} ~ '^[0-9]{6,20}$'`),
+  check('lms_student_accounts_source_chk', sql`${t.autoSource} in ('phone', 'guardian', 'nid')`),
+]);
+
+/**
+ * One row per (student, month, environment, instance, slot_key) — the uniqueness that prevents double subscriptions
+ * (slot_key = lmsSlotKey(): the mapping slot, never an installment / payment / plan / group / course id).
+ * Reconcile owns `desired` and the sources; the worker owns the API columns (status, subscription, op_*, retry, lease)
+ * and writes them only `WHERE lock_token = $token`. Write protocol: the intent (op, op_key, op_params, in_doubt) is
+ * saved before every LMS call; an in-doubt row is resent with the same key (`ecms-{tenant}-{row}-{op_seq}`).
+ */
+export const lmsSubscriptions = pgTable('lms_subscriptions', {
+  id: id(),
+  studentId: integer().notNull().references(() => students.id, { onDelete: 'restrict' }),
+  periodMonth: day().notNull(),
+  environment: text().$type<LmsEnvironment>().notNull(),
+  instanceId: integer().notNull(),
+  slotKey: text().notNull(),
+  gradeId: integer(),
+  subjectId: integer(),
+  /** lms_course_map.id the course was taken from (no FK: a cleared mapping leaves the row as it is) */
+  mappingId: integer(),
+  lmsCourseId: integer(),
+  lmsGroupId: integer(),
+  courseName: text(),
+  lmsGroupName: text(),
+  /** the month is settled: the row should be subscribed */
+  desired: boolean().notNull().default(true),
+  status: text().$type<LmsSyncStatus>().notNull().default('pending'),
+  statusReason: text(),
+  accountNumber: text(),
+  accountSource: text().$type<LmsAccountSource>(),
+  subscriptionId: bigint({ mode: 'number' }),
+  subscriptionType: text().$type<LmsSubscriptionType>(),
+  startDate: day(),
+  endDate: day(),
+  subscribedAt: ts(),
+  /** a 409 named our own subscription and the row took it over */
+  adopted: boolean().notNull().default(false),
+  /* write protocol */
+  opSeq: integer().notNull().default(0),
+  op: text().$type<LmsOp>(),
+  opKey: text(),
+  opParams: jsonb().$type<Record<string, unknown>>(),
+  inDoubt: boolean().notNull().default(false),
+  doubtSince: ts(),
+  /* retry */
+  attempts: integer().notNull().default(0),
+  nextAttemptAt: ts(),
+  lastAttemptAt: ts(),
+  /** last LMS result code ('200', '409', …) or a transport failure kind */
+  lastCode: text(),
+  lastError: text(),
+  /* lease (a claimed row; no transaction is held during HTTP) */
+  lockedUntil: ts(),
+  lockToken: text(),
+  /* sources (reconcile) */
+  sourceGroupIds: integer().array().notNull().default(sql`'{}'::integer[]`),
+  sourceInstallmentIds: integer().array().notNull().default(sql`'{}'::integer[]`),
+  notifiedAt: ts(),
+  createdAt: ts().notNull().defaultNow(),
+  updatedAt: ts().notNull().defaultNow(),
+}, (t) => [
+  // also serves the student_id lookups and the students FK check (leading column)
+  uniqueIndex('lms_subscriptions_slot_uq').on(t.studentId, t.periodMonth, t.environment, t.instanceId, t.slotKey),
+  index('lms_subscriptions_due_idx').on(t.nextAttemptAt).where(sql`${t.nextAttemptAt} is not null`),
+  index('lms_subscriptions_status_month_idx').on(t.status, t.periodMonth),
+  index('lms_subscriptions_subscription_idx').on(t.subscriptionId).where(sql`${t.subscriptionId} is not null`),
+  check('lms_subscriptions_month_chk', sql`extract(day from ${t.periodMonth}) = 1`),
+  check('lms_subscriptions_environment_chk', sql`${t.environment} in ('test', 'production')`),
+  check('lms_subscriptions_status_chk', sql`${t.status} in ('pending', 'no_mapping', 'no_account', 'ambiguous', 'active', 'removing', 'removed', 'suspended', 'conflict', 'failed', 'disabled')`),
+  check('lms_subscriptions_op_chk', sql`${t.op} in ('create', 'suspend', 'unsuspend', 'remove')`),
+  check('lms_subscriptions_account_source_chk', sql`${t.accountSource} in ('manual', 'phone', 'guardian', 'nid')`),
+  check('lms_subscriptions_subscription_type_chk', sql`${t.subscriptionType} in ('fixed_duration', 'subscribe_duration')`),
+]);
+
+/**
+ * Dirty set of (student, month) to reconcile. Filled by the installments triggers (migration 0006,
+ * ecms_lms_enqueue()) on every money path, by mapping / account edits and by the daily safety pass. No FKs.
+ */
+export const lmsQueue = pgTable('lms_queue', {
+  studentId: integer().notNull(),
+  periodMonth: day().notNull(),
+  dueAt: ts().notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.studentId, t.periodMonth] })]);
+
+/** One row per LMS API call: no personal data (no identifiers, names or account payloads). Purged after 180 days. */
+export const lmsEvents = pgTable('lms_events', {
+  id: bigint({ mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+  /** lms_subscriptions.id (null for get_instances / get_catalog / lookups) */
+  rowId: integer(),
+  /** the LMS callname */
+  op: text().notNull(),
+  opKey: text(),
+  /** LMS result.code; null on a transport failure */
+  code: integer(),
+  /** 'ok' | 'error' | 'transport' */
+  outcome: text().notNull(),
+  message: text(),
+  ms: integer(),
+  replayed: boolean().notNull().default(false),
+  at: ts().notNull().defaultNow(),
+}, (t) => [
+  index('lms_events_at_idx').on(t.at),
+  index('lms_events_row_idx').on(t.rowId).where(sql`${t.rowId} is not null`),
 ]);
 
 /* ------------------------------------------------------------------ import & audit */

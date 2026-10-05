@@ -75,6 +75,66 @@ export const TID = {
   platform: { newCenter: 'platform-new-center', slug: 'tenant-slug', nameAr: 'tenant-name-ar', ownerName: 'tenant-owner-name', ownerPhone: 'tenant-owner-phone', create: 'tenant-create', status: 'tenant-status', password: 'tenant-password', open: 'tenant-open' },
   settings: { save: 'settings-save', lang: 'settings-lang' },
   dashboard: { kpi: (key: string) => `kpi-${key}` },
+  /**
+   * LMS integration (features/lms, settings section «المنصة التعليمية», student tab «المنصة»). `month` is a
+   * periodMonth ('YYYY-MM-01'; only 'YYYY-MM' is used), `status` an LmsSyncStatus.
+   */
+  lms: {
+    /** center settings → «المنصة التعليمية» */
+    settings: {
+      section: 'lms-settings', publicKey: 'lms-public-key', secret: 'lms-secret',
+      /** «تغيير المفتاح السري» (shown instead of the secret field when one is saved) */
+      changeSecret: 'lms-change-secret',
+      /** a segment of the environment control, by LmsEnvironment */
+      environment: (env: string) => `lms-env-${env}`,
+      test: 'lms-test', testResult: 'lms-test-result', instance: 'lms-instance', enabled: 'lms-enabled', syncFrom: 'lms-sync-from',
+      save: 'lms-save', pausedNotice: 'lms-paused-notice', serverKeyNotice: 'lms-server-key-notice',
+      /** the confirm dialog before switching to production: its confirm button */
+      confirmProduction: 'lms-confirm-production', mappingLink: 'lms-mapping-link',
+    },
+    /** «ربط الدورات بالصفوف» (/lms/courses) */
+    mapping: {
+      page: 'lms-mapping-page', grid: 'lms-mapping-grid', refreshCatalog: 'lms-catalog-refresh',
+      /** a cell (course chip): grade-wide, or a subject override row's cell */
+      cell: (gradeId: number, month: string, subjectId?: number | null) => `lms-cell-${gradeId}-${month.slice(0, 7)}${subjectId ? `-s${subjectId}` : ''}`,
+      /** the waiting-count badge of a cell */
+      waiting: (gradeId: number, month: string, subjectId?: number | null) => `lms-waiting-${gradeId}-${month.slice(0, 7)}${subjectId ? `-s${subjectId}` : ''}`,
+      /** «تخصيص حسب المادة»: expand a grade row into its subject rows */
+      expand: (gradeId: number) => `lms-grade-expand-${gradeId}`,
+      month: (month: string) => `lms-month-${month.slice(0, 7)}`,
+    },
+    /** the course picker dialog */
+    picker: {
+      dialog: 'lms-picker', search: 'lms-picker-search', course: (courseId: number) => `lms-picker-course-${courseId}`,
+      group: (groupId: number) => `lms-picker-group-${groupId}`, noCourse: 'lms-picker-no-course',
+      /** where to apply: 'month' (this cell) | 'rest' (this and the remaining months) | 'grades' (every grade, this month) */
+      scope: (scope: string) => `lms-picker-scope-${scope}`,
+      activeWarning: 'lms-picker-active-warning', clear: 'lms-picker-clear', confirm: 'lms-picker-confirm', cancel: 'lms-picker-cancel',
+    },
+    /** student tab «المنصة» */
+    student: {
+      tab: 'lms-student-tab', account: 'lms-account', accountSave: 'lms-account-save', accountClear: 'lms-account-clear',
+      autoMatch: 'lms-auto-match', lookup: 'lms-lookup',
+      /** a subscription row of the tab, and its retry button, by row id */
+      row: (id: number) => `lms-row-${id}`, retry: (id: number) => `lms-row-retry-${id}`,
+    },
+    /** «بحث في المنصة» → candidates dialog */
+    resolve: {
+      dialog: 'lms-resolve', identifier: 'lms-resolve-identifier', search: 'lms-resolve-search',
+      candidate: (accountNumber: string) => `lms-candidate-${accountNumber}`, use: (accountNumber: string) => `lms-candidate-use-${accountNumber}`,
+    },
+    /** «اشتراكات المنصة» (/lms/subscriptions) and the row form */
+    subscriptions: {
+      page: 'lms-subscriptions-page',
+      /** a summary chip: an LmsSyncStatus or 'attention' («تحتاج متابعة») */
+      summary: (key: string) => `lms-summary-${key}`,
+      retryFailed: 'lms-retry-failed', retry: 'lms-sub-retry', skip: 'lms-sub-skip', resolveAccount: 'lms-sub-resolve', openStudent: 'lms-sub-open-student',
+      /** the confirm-in-doubt dialog's confirm button */
+      confirmInDoubt: 'lms-confirm-in-doubt',
+    },
+    /** a status chip (anywhere), by LmsSyncStatus */
+    status: (status: string) => `lms-status-${status}`,
+  },
   /** `key` = reminderKey(kind, studentId, sessionId) */
   reminders: {
     tab: (kind: string) => `rem-tab-${kind}`, row: (key: string) => `rem-row-${key}`, send: (key: string) => `rem-send-${key}`,

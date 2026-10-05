@@ -135,5 +135,18 @@ Example from the owner: «رقم المحمول». Not the Gulf «رقم الج�
 | Import | ورقة العمل، المطابقة بـ، للإضافة / للتحديث، تمت الإضافة / تم التحديث / تم التخطي / تعذّر الاستيراد | الشيت |
 | File sizes | ميجابايت / كيلوبايت / جيجابايت | ميجا، كيلو |
 | Dialog | نافذة | حوار |
+| The LMS (integration, menu section) | المنصة التعليمية / المنصة | الـ LMS، السيستم التعليمي |
+| LMS instance (site) | الموقع التعليمي | الإنستانس |
+| Course (on the LMS) | الدورة / الدورات | الكورس |
+| LMS subscription (≠ «الاشتراك» = enrollment in a group) | اشتراك المنصة / اشتراكات المنصة | الاشتراك (alone, for the LMS) |
+| LMS account number | رقم حساب المنصة | رقم الأكونت |
+| Public / secret key | المفتاح العام / المفتاح السري | الـ Public key، الباسورد |
+| Test / production environment | البيئة التجريبية / البيئة الفعلية (التجريبية / الفعلية) | التست، اللايف |
+| Test connection | اختبار الاتصال | جرّب الاتصال |
+| Course mapping page / no course | ربط الدورات بالصفوف / بدون دورة | ربط الكورسات |
+| Per-subject override | تخصيص حسب المادة | |
+| LMS sync statuses | قيد المزامنة، لا توجد دورة مرتبطة، لا يوجد حساب على المنصة، أكثر من حساب، مشترك، جارٍ الإلغاء، أُلغي الاشتراك، موقوف، مشترك مسبقًا، تعذّرت المزامنة، مُستبعَد | متزامن، مفيش حساب |
+| Needs attention / retry / skip | تحتاج متابعة / إعادة المحاولة / تخطي | |
+| Search the LMS for an account | بحث في المنصة | |
 
 When a term is missing here, choose the word an Egyptian ministry or school letter would use. Report the choice so that it can be added to this glossary.
