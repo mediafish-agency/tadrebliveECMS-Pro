@@ -17,7 +17,7 @@ function methodLabel(method: string): string {
 }
 
 /**
- * From the student form: «تحصيل دفعة» → amount + method → submit, then «اطبع الإيصال».
+ * From the student form: «تحصيل دفعة» → amount + method → submit, then «طباعة الإيصال».
  * The collect button may live in the header or on the «خطة الدفع والمدفوعات» tab.
  */
 export async function collectPayment(page: Page, amount: number, method = 'cash'): Promise<Collected> {
