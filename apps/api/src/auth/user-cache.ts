@@ -31,8 +31,29 @@ function invalidateScope(scope: CacheScope, userId?: number): void {
   for (const key of cache.keys()) if (key.startsWith(prefix)) cache.delete(key);
 }
 
+/** Called after a center user's cached principal was dropped (userId undefined = every user of the center). */
+export type UserInvalidatedListener = (tenantId: number, userId: number | undefined) => void;
+
+const listeners = new Set<UserInvalidatedListener>();
+
+/**
+ * Listen to invalidateUserCache (e.g. the notification hub re-checks the live streams of that user: a deactivated
+ * account, a password reset or sessions revoked end them). Returns the unsubscribe function.
+ */
+export function onUserInvalidated(listener: UserInvalidatedListener): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 export function invalidateUserCache(tenantId: number, userId?: number): void {
   invalidateScope(tenantId, userId);
+  for (const l of listeners) {
+    try {
+      l(tenantId, userId);
+    } catch {
+      // a listener never breaks the write that invalidated the cache
+    }
+  }
 }
 
 export function invalidatePlatformAdminCache(adminId?: number): void {
