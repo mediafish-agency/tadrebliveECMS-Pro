@@ -12,12 +12,16 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import type { TenantConn } from '../../../src/db/types.js';
+import { studentAccount } from '../../../src/modules/billing/account.js';
+import { postAllocations } from '../../../src/modules/billing/ledger.js';
 import { collectPayment, voidPayment } from '../../../src/modules/billing/payments.js';
-import { FUTURE_MONTH_NOTE, cancelFutureMonths, ensureMonthlyCharges, spendReleasedCredit } from '../../../src/modules/billing/plans.js';
+import {
+  FUTURE_MONTH_NOTE, cancelFutureMonths, createStudentPlan, ensureMonthlyCharges, missingMonths, spendReleasedCredit, studentsToBill,
+} from '../../../src/modules/billing/plans.js';
 import { pgArray, rows } from '../../../src/modules/billing/sql.js';
 import { enrollStudents } from '../../../src/modules/groups/enrollment.js';
 import { addDays } from '@ecms/shared';
-import { M0, actor, billAhead, charges, dbUp, inTx, makeStudent, makeWorld, month, pool, today, type World } from './world.js';
+import { M0, actor, billAhead, charges, dbUp, enrollmentIdOf, inTx, makeStudent, makeWorld, month, pool, today, type World } from './world.js';
 
 afterAll(() => pool.end());
 
@@ -69,6 +73,13 @@ describe.skipIf(!dbUp)('tenant migration 0002: monthly charges up to the current
    * allocation to future months, course installments, a void payment, a plan closed from a later date
    */
   let A: number, B: number, C: number, D: number, E: number, F: number;
+  /**
+   * Plans as the previous version left them, billed up to an end that is earlier than what the settings say now:
+   * an explicit end later than the months it generated (L1), no monthly row at all after a plan change (L2),
+   * no end and an academic year that now ends later (L3), no end and a group that now runs longer (L4).
+   */
+  let L1: number, L2: number, L3: number, L4: number;
+  let legacy: number[];
   let all: number[];
   let manual: number;
   let voided: number;
@@ -105,6 +116,28 @@ describe.skipIf(!dbUp)('tenant migration 0002: monthly charges up to the current
     await inTx((tx) => voidPayment(tx, voided, 'test', actor)); // M0 open again
     await pay(F, 900); // M0..M+2; then the plan is closed from a later date (its later months stay billed)
     await inTx((tx) => tx.execute(sql`update student_plans set state = 'closed' where student_id = ${F}`));
+
+    const old = await makeWorld({ startDate: month(-6), endDate: addDays(month(9), -1) });
+    [L1, L2, L3, L4] = [await makeStudent(old.gradeId), await makeStudent(old.gradeId), await makeStudent(old.gradeId), await makeStudent(old.gradeId)];
+    legacy = [L1, L2, L3, L4];
+    await inTx((tx) => enrollStudents(tx, old.groupId, { studentIds: [L1], startDate: month(-4) }, 1));
+    await inTx((tx) => enrollStudents(tx, old.groupId, { studentIds: [L2], startDate: month(-3) }, 1));
+    await inTx((tx) => enrollStudents(tx, old.groupId, { studentIds: [L3, L4], startDate: month(-2) }, 1));
+    // L2: the plan changed on the 20th of its first month — that month stays on the closed plan
+    const e2 = await enrollmentIdOf(L2, old.groupId);
+    await inTx((tx) => createStudentPlan(tx, { studentId: L2, enrollmentId: e2, planId: old.planId, startDate: addDays(month(-3), 19) }, 1));
+    await inTx(async (tx) => {
+      const onlyUpTo = (sid: number, last: string) => tx.execute(sql`
+        delete from installments i using student_plans sp
+        where sp.id = i.student_plan_id and sp.state = 'active' and i.student_id = ${sid} and i.kind = 'monthly' and i.period_month > ${last}::date`);
+      await onlyUpTo(L1, month(-2)); // cut at the academic-year end of the time
+      await tx.execute(sql`update student_plans set end_date = ${addDays(month(3), -1)}::date where student_id = ${L1} and state = 'active'`);
+      await onlyUpTo(L2, month(-4)); // every month of the new plan was billed by the old one
+      await onlyUpTo(L3, month(-1));
+      await onlyUpTo(L4, month(-1));
+      await tx.execute(sql`update student_plans set end_date = null where student_id = any(${pgArray([L2, L3, L4])}::int[]) and state = 'active'`);
+    });
+    all = [...all, ...legacy];
   });
 
   it('cancels the future months, returns what was paid on them as credit, keeps every payment balanced', async () => {
@@ -136,10 +169,10 @@ describe.skipIf(!dbUp)('tenant migration 0002: monthly charges up to the current
         expect(onCharges + credit(pays, sid), `student ${sid}`).toBeCloseTo(paid, 2);
       }
       expect([A, B, C, D, E, F].map((sid) => credit(pays, sid))).toEqual([900, 150, 500, 0, 300, 0]);
-      // A's plan (no end) now ends with the run it was billed for; B's kept the end it was assigned with
+      // A (no end) and B (assigned with the group's end) now end with the run they were billed for
       const ends = await rows<{ studentId: number; endDate: string | null }>(tx, sql`
         select student_id as "studentId", end_date as "endDate" from student_plans where student_id = any(${pgArray([A, B])}::int[]) order by student_id`);
-      expect(ends.map((e) => e.endDate)).toEqual([addDays(month(4), -1), addDays(month(6), -1)]);
+      expect(ends.map((e) => e.endDate)).toEqual([addDays(month(4), -1), addDays(month(4), -1)]);
       expect(pays.find((p) => p.id === manual)).toMatchObject({ allocated: 0, unallocated: 500 });
       // the void payment is left as it was
       expect(pays.find((p) => p.id === voided)).toEqual(pays0.find((p) => p.id === voided));
@@ -151,11 +184,36 @@ describe.skipIf(!dbUp)('tenant migration 0002: monthly charges up to the current
     });
   });
 
+  it('legacy plans never bill a month the previous version did not (explicit end, no row, later academic year, longer group)', async () => {
+    await rolledBack(async (tx) => {
+      await tx.execute(sql`update center_settings set academic_year_end = ${addDays(month(9), -1)}::date where id = 1`);
+      // before: the explicit end alone would bill L1's last month and this month at once
+      expect((await missingMonths(tx, today, [L1])).map((m) => m.periodMonth)).toEqual([month(-1), M0]);
+
+      await migrate(tx);
+      const ends = await rows<{ studentId: number; endDate: string }>(tx, sql`
+        select student_id as "studentId", end_date as "endDate" from student_plans
+        where student_id = any(${pgArray(legacy)}::int[]) and state = 'active' order by student_id`);
+      expect(ends.map((e) => e.endDate)).toEqual([month(-1), month(-2), M0, M0].map((m) => addDays(m, -1)));
+      // nothing before the current month is missing for any plan of this spec — and nothing at all for the legacy ones
+      expect((await missingMonths(tx, today, all)).filter((m) => m.periodMonth < M0)).toEqual([]);
+      expect(await missingMonths(tx, today, legacy)).toEqual([]);
+      expect(await missingMonths(tx, month(6), legacy)).toEqual([]);
+      expect(await studentsToBill(tx, month(6))).not.toEqual(expect.arrayContaining([L1]));
+      // a plan the old process assigns during the deploy (no end) follows the same rule without the migration
+      await tx.execute(sql`update student_plans set end_date = null where student_id = ${L4} and state = 'active'`);
+      expect(await missingMonths(tx, month(6), [L4])).toEqual([]);
+    });
+  });
+
   it('a cancelled month is billed again when it starts — the same row, paid by the credit', async () => {
     await rolledBack(async (tx) => {
       await migrate(tx);
       const before = await installmentsOf(tx, all);
       const row = (list: InstRow[], sid: number, m: string) => list.find((i) => i.studentId === sid && i.periodMonth === m)!;
+      // the account does not list the cancelled future months (noise); money never goes on a charge that is not open
+      expect((await studentAccount(tx, A, 'ar')).installments.map((i) => i.periodMonth)).toEqual([M0]);
+      await expect(postAllocations(tx, [{ paymentId: manual, installmentId: row(before, C, month(1)).id, amount: 1 }], true)).rejects.toThrow(/not open/);
       // something else cancelled B's M+2: that month is not billed again
       await tx.execute(sql`update installments set note = 'group ended' where id = ${row(before, B, month(2)).id}`);
 

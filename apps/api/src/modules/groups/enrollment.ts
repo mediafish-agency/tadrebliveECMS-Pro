@@ -118,6 +118,9 @@ export async function enrollStudents(tx: TenantConn, groupId: number, req: Enrol
   }
   if (!toInsert.length) return res;
 
+  // the students in id order before anything else touches them (the insert's foreign-key locks included), like every
+  // money movement: no deadlock with a whole-center monthly run
+  await lockStudents(tx, toInsert.map((t) => t.studentId));
   const created = await tx.insert(enrollments).values(toInsert.map((t) => ({
     studentId: t.studentId, groupId, state: t.state, startDate, createdBy: userId, updatedBy: userId,
   }))).returning({ id: enrollments.id, studentId: enrollments.studentId, state: enrollments.state });
@@ -126,8 +129,6 @@ export async function enrollStudents(tx: TenantConn, groupId: number, req: Enrol
   if (actives.length) {
     const planId = req.planId ?? g.defaultPlanId;
     const [template, center] = await Promise.all([loadTemplate(tx, planId), loadCenter(tx)]);
-    // all the students first, in id order (like every money movement): no deadlock with a whole-center monthly run
-    await lockStudents(tx, actives.map((e) => e.studentId));
     for (const e of actives) {
       await createStudentPlan(tx, {
         studentId: e.studentId,

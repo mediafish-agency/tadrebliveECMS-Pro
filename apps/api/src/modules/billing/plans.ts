@@ -76,9 +76,9 @@ function snapshotOf(plan: PlanTemplate): PlanSnapshot {
 }
 
 /**
- * Generation options of a plan assignment. A monthly plan assigned without an end gets its run's end
- * (monthlyRunEnd) as its own end: it is stored with the plan, so a later academic year or a longer group never
- * bills months the plan did not cover (an earlier end still stops it).
+ * Generation options of a plan assignment. A monthly plan's end is its run's end (monthlyRunEnd — the earliest of
+ * the end it was given and the enrollment / group / academic-year end, else 10 months): it is stored with the plan,
+ * so a later academic year or a longer group never bills months the plan did not cover (an earlier end still stops it).
  */
 async function planOptions(
   conn: TenantConn, input: PreviewInput, plan: PlanTemplate, enr: EnrollmentInfo | null, academicYearEnd?: string | null,
@@ -94,7 +94,7 @@ async function planOptions(
     scheduleDays: enr?.schedule.map((s) => s.day) ?? [],
     asOf: cairoToday(), // monthly: up to the current month; ensureMonthlyCharges adds the next ones
   };
-  if (plan.type === 'monthly' && !opts.endDate) opts.endDate = monthlyRunEnd(opts);
+  if (plan.type === 'monthly') opts.endDate = monthlyRunEnd(opts);
   return opts;
 }
 
@@ -357,11 +357,23 @@ export interface MissingMonth {
 }
 
 /**
+ * The end of the run the previous version billed for a plan stored without an end (it generated every month up
+ * front): the last day of its last generated month, or of its start month when it has none (every month it covered
+ * was billed by another plan, e.g. a mid-month plan change). Migration 0002 stores it; a plan assigned by the old
+ * process during a deploy gets it here. Plans assigned by this version always have an end (monthlyRunEnd).
+ * (SQL expression over `sp` = student_plans.)
+ */
+const LEGACY_RUN_END = sql`(coalesce(
+  (select max(l.period_month) from installments l where l.student_plan_id = sp.id and l.kind = 'monthly'),
+  date_trunc('month', sp.start_date::timestamp)::date) + interval '1 month' - interval '1 day')::date`;
+
+/**
  * Active monthly plans (optionally of some students) with the run of months they bill by `asOf` — from the start
  * month to `last`: `asOf`'s month, or earlier when the plan's run ends (at the earliest plan / enrollment / group /
- * academic-year end that is not before the start, else after DEFAULT_MONTHS; at most MAX_MONTHS — the rules of
- * generateInstallments). A plan whose enrollment is no longer active, or whose group is closed, bills no further
- * month. Columns: id, student_id, group_id, first, last (last < first: nothing is due yet).
+ * academic-year end that is not before the start — LEGACY_RUN_END for a plan without an end —, else after
+ * DEFAULT_MONTHS; at most MAX_MONTHS: the rules of generateInstallments). A plan whose enrollment is no longer
+ * active, or whose group is closed, bills no further month. Columns: id, student_id, group_id, first, last
+ * (last < first: nothing is due yet).
  */
 function monthlyRuns(asOf: string, studentIds?: readonly number[]): SQL {
   const current = monthStart(asOf);
@@ -373,6 +385,7 @@ function monthlyRuns(asOf: string, studentIds?: readonly number[]): SQL {
       select sp.id, sp.student_id, e.group_id, date_trunc('month', sp.start_date::timestamp)::date as first,
         least(
           case when sp.end_date >= sp.start_date then sp.end_date end,
+          case when sp.end_date is null then ${LEGACY_RUN_END} end,
           case when e.end_date >= sp.start_date then e.end_date end,
           case when g.end_date >= sp.start_date then g.end_date end,
           case when c.academic_year_end >= sp.start_date then c.academic_year_end end) as stop
@@ -388,18 +401,27 @@ function monthlyRuns(asOf: string, studentIds?: readonly number[]): SQL {
 
 /**
  * Students that may have a month to bill by `asOf`: one of their active monthly plans does not have its latest due
- * month (the month that just started, a reopenable FUTURE_MONTH_NOTE month, a month an extended end makes due).
- * One probe per plan — the cheap check run on every whole-center read; missingMonths then looks at those students
- * month by month (a month billed by another plan of the same group is not missing).
+ * month (the month that just started, a reopenable FUTURE_MONTH_NOTE month), and no other plan bills that month for
+ * the student in that group (a plan changed mid-month). Two probes per plan — the cheap check of a whole-center run;
+ * missingMonths then looks at those students month by month.
  */
 export async function studentsToBill(conn: TenantConn, asOf: string): Promise<number[]> {
+  // the plans without their latest month first (one index probe each, usually none), then the other-plan check on
+  // those only — over every plan it would hash the whole installments table
   const r = await rows<{ studentId: number }>(conn, sql`
-    select distinct r.student_id as "studentId"
-    from (${monthlyRuns(asOf)}) r
-    where r.last >= r.first and not exists (
-      select 1 from installments o
-      where o.student_plan_id = r.id and o.kind = 'monthly' and o.period_month = r.last
-        and not (o.state = 'cancelled' and o.note is not distinct from ${FUTURE_MONTH_NOTE}))`);
+    with c as materialized (
+      select r.student_id, r.group_id, r.last
+      from (${monthlyRuns(asOf)}) r
+      where r.last >= r.first and not exists (
+        select 1 from installments o
+        where o.student_plan_id = r.id and o.kind = 'monthly' and o.period_month = r.last
+          and not (o.state = 'cancelled' and o.note is not distinct from ${FUTURE_MONTH_NOTE}))
+    )
+    select distinct c.student_id as "studentId" from c
+    where not exists (
+      select 1 from installments x
+      where x.student_id = c.student_id and x.group_id = c.group_id and x.kind = 'monthly' and x.period_month = c.last
+        and x.state <> 'cancelled')`);
   return r.map((x) => x.studentId);
 }
 
@@ -519,9 +541,11 @@ async function billMonths(tx: TenantConn, asOf: string, scope: readonly number[]
   const missing = await missingMonths(tx, asOf, locked);
   if (!missing.length) return 0;
 
+  // TODO(r5): snapshot prorate_first_month on student_plans — the first month reads the live template's flag here
   const plans = await rows<PlanForMonths>(tx, sql`
     select sp.id, sp.student_id as "studentId", sp.enrollment_id as "enrollmentId", e.group_id as "groupId", sp.amount::float8 as amount,
-      sp.due_day as "dueDay", sp.start_date as "startDate", sp.end_date as "endDate", e.end_date as "enrollmentEndDate", g.end_date as "groupEndDate",
+      sp.due_day as "dueDay", sp.start_date as "startDate", coalesce(sp.end_date, ${LEGACY_RUN_END}) as "endDate",
+      e.end_date as "enrollmentEndDate", g.end_date as "groupEndDate",
       (select c.academic_year_end from center_settings c where c.id = 1) as "academicYearEnd", g.schedule,
       sp.discount_type as "discountType", sp.discount_value::float8 as "discountValue", pp.prorate_first_month as "prorateFirstMonth"
     from student_plans sp
@@ -575,6 +599,7 @@ async function billMonths(tx: TenantConn, asOf: string, scope: readonly number[]
                   ${pgArray(reopen.map((r) => r.row.amount))}::numeric[], ${pgArray(reopen.map((r) => r.row.discountAmount))}::numeric[])
         as v(id, due_date, amount, discount_amount)
       where i.id = v.id and i.state = 'cancelled' and i.note = ${FUTURE_MONTH_NOTE}
+        and i.paid_amount = 0 and not exists (select 1 from payment_allocations pa where pa.installment_id = i.id)
       returning i.student_id as "studentId"`));
   }
   // money paid ahead (credit) pays the new months

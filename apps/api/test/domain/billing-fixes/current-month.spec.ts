@@ -178,6 +178,43 @@ describe.skipIf(!dbUp)('monthly charges up to the current month', () => {
     expect(run!.endDate).toBe(addDays(month(DEFAULT_MONTHS), -1)); // no end anywhere: DEFAULT_MONTHS months
   });
 
+  it('an end given with the plan is kept only if it is earlier than the run (group end here)', async () => {
+    const w = await makeWorld({ endDate: addDays(month(2), -1) });
+    const sid = await makeStudent(w.gradeId);
+    await inTx((tx) => enrollStudents(tx, w.groupId, { studentIds: [sid], startDate: M0 }, 1));
+    const enrollmentId = await enrollmentIdOf(sid, w.groupId);
+    await inTx((tx) => createStudentPlan(tx, { studentId: sid, enrollmentId, planId: w.planId, startDate: M0, endDate: addDays(month(8), -1) }, 1));
+    const plan = await inTenant(() => one<{ endDate: string }>(tdb(), sql`
+      select end_date as "endDate" from student_plans where student_id = ${sid} and state = 'active'`));
+    expect(plan!.endDate).toBe(addDays(month(2), -1));
+  });
+
+  it('pause / resume: a paused plan bills nothing; resuming bills its months up to now within its run (as the old version had them)', async () => {
+    const w = await makeWorld({ endDate: addDays(month(3), -1) });
+    const sid = await makeStudent(w.gradeId);
+    await inTx((tx) => enrollStudents(tx, w.groupId, { studentIds: [sid], startDate: M0 }, 1));
+    const enrollmentId = await enrollmentIdOf(sid, w.groupId);
+    const setState = (state: string) => inTx((tx) => tx.execute(sql`update student_plans set state = ${state} where enrollment_id = ${enrollmentId}`));
+    await setState('paused');
+    expect(await billAhead([sid], 2)).toBe(0);
+    await setState('active');
+    // the previous version generated every month at assignment and pausing changed nothing: M+1 and M+2 were billed
+    expect(await billAhead([sid], 2)).toBe(2);
+    expect(await billAhead([sid], 6)).toBe(0); // never past the plan's end (the group's last month)
+    expect((await monthly(sid, w.groupId)).map((c) => c.periodMonth)).toEqual([M0, month(1), month(2)]);
+  });
+
+  it("the cheap check does not keep flagging a student whose month is billed by another plan (mid-month plan change)", async () => {
+    const w = await makeWorld();
+    const sid = await makeStudent(w.gradeId);
+    await inTx((tx) => enrollStudents(tx, w.groupId, { studentIds: [sid], startDate: M0 }, 1));
+    const enrollmentId = await enrollmentIdOf(sid, w.groupId);
+    await inTx((tx) => createStudentPlan(tx, { studentId: sid, enrollmentId, planId: w.planId, startDate: addDays(M0, 1) }, 1));
+    expect((await monthly(sid, w.groupId)).map((c) => c.periodMonth)).toEqual([M0]); // on the old plan
+    expect(await inTenant(() => studentsToBill(tdb(), today))).not.toContain(sid);
+    expect(await billAhead([sid], 1)).toBe(1); // next month: the new plan
+  });
+
   it('a monthly plan cannot be changed from a later month (its months in between would not be billed)', async () => {
     const w = await makeWorld();
     const sid = await makeStudent(w.gradeId);
