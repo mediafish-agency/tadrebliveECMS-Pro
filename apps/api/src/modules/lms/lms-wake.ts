@@ -8,8 +8,9 @@
  *   CENTERS_AT_ONCE centers at once overall. It uses the center's open pool when there is one
  *   (TenantPools.leaseIfOpen: never opens or warms a shared pool); otherwise — wake-ups only — a short pool of its own
  *   (max 1 connection, closed right after), so the LMS work adds at most CENTERS_AT_ONCE connections.
- * The drain itself (lms-worker.ts drainCenter) is registered by the worker module (registerLmsDrainer), so this file
- * has no import of it.
+ * After a drain, a per-center timer wakes the center when its next row falls due (scheduleWake), so backoff attempts and
+ * the end of the unpaid grace happen on time in idle centers too. The drain itself (lms-worker.ts drainCenter) is
+ * registered by the worker module (registerLmsDrainer), so this file has no import of it.
  */
 import { Logger } from '@nestjs/common';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -110,7 +111,10 @@ export async function runCenter(tenant: TenantRecord, o: RunCenterOptions): Prom
     if (!(await isLmsEnabled(conn, tenant.id))) return false;
     if (o.precheck && !(await o.precheck(conn))) return false;
     const c: ReqCtx = { kind: 'tenant', tenant, db, platformDb: platformDb(), lang: 'ar', host: '' };
-    await runWithContext(c, () => drainer!(conn, tenant));
+    const res = await runWithContext(c, () => drainer!(conn, tenant));
+    // the next row falls due later: wake this center then, even if nobody uses it meanwhile
+    const next = (res as { nextDueAt?: Date | null } | undefined)?.nextDueAt;
+    if (next instanceof Date) scheduleWake(tenant, next);
     return true;
   } catch (e) {
     log.warn(`lms sync (${tenant.slug}): ${errorText(e)}`);
@@ -128,11 +132,45 @@ export async function runCenter(tenant: TenantRecord, o: RunCenterOptions): Prom
   }
 }
 
-/** Shutdown: no new wake-ups; pending debounces are dropped. */
+/* ------------------------------------------------------------------ timed wake-ups (idle centers) */
+
+/** at most this many centers with a timer; a center far in the future is re-armed every MAX_DELAY_MS */
+const MAX_TIMERS = 1000;
+const MIN_DELAY_MS = 1_000;
+const MAX_DELAY_MS = 6 * 3_600_000;
+const dueTimers = new Map<number, { at: number; t: NodeJS.Timeout }>();
+
+/**
+ * Wake the center when its next row falls due (a backoff, a recheck, the end of the unpaid grace), so retries happen on
+ * time even when nobody uses the center (the sweep only looks at centers in use). One timer per center (the earliest
+ * wins), bounded in number and length, unref'd, dropped on shutdown.
+ */
+export function scheduleWake(tenant: TenantRecord, at: Date): void {
+  if (stopped || !wakeEnabled() || !drainer) return;
+  const delay = Math.min(MAX_DELAY_MS, Math.max(MIN_DELAY_MS, at.getTime() - Date.now()));
+  const fireAt = Date.now() + delay;
+  const cur = dueTimers.get(tenant.id);
+  if (cur && cur.at <= fireAt) return;
+  if (cur) clearTimeout(cur.t);
+  else if (dueTimers.size >= MAX_TIMERS) return;
+  const t = setTimeout(() => {
+    dueTimers.delete(tenant.id);
+    void runCenter(tenant, { openOwnPool: true });
+  }, delay);
+  t.unref();
+  dueTimers.set(tenant.id, { at: fireAt, t });
+}
+
+/** When the center's timed wake-up fires (tests / diagnostics). */
+export const scheduledWakeAt = (tenantId: number): number | null => dueTimers.get(tenantId)?.at ?? null;
+
+/** Shutdown: no new wake-ups; pending debounces and timers are dropped. */
 export function stopLmsWake(): void {
   stopped = true;
   for (const t of timers.values()) clearTimeout(t);
   timers.clear();
+  for (const d of dueTimers.values()) clearTimeout(d.t);
+  dueTimers.clear();
 }
 
 /** Tests: back to the initial state. */
@@ -140,6 +178,8 @@ export function resetLmsWakeForTests(): void {
   stopped = false;
   for (const t of timers.values()) clearTimeout(t);
   timers.clear();
+  for (const d of dueTimers.values()) clearTimeout(d.t);
+  dueTimers.clear();
   inFlight.clear();
   again.clear();
 }

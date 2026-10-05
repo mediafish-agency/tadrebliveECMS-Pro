@@ -3,21 +3,25 @@
  * current (environment, instance), one LMS call at a time.
  *
  * Per batch, rows are CLAIMED (UPDATE … WHERE id IN (SELECT … FOR UPDATE SKIP LOCKED) with a 3-minute lease and a
- * token): no transaction is held during HTTP, and two drains never work the same row. Per row:
- *   1. decide(row) (lms-state.ts, pure);
- *   2. persist the intent BEFORE the call — op, op_key, op_params, in_doubt = true — `WHERE lock_token = $token AND
- *      desired = $expected` (no row back → the month changed meanwhile: no call);
+ * token; worked in next_attempt_at, month, id order): no transaction is held during HTTP, and two drains never work
+ * the same row. Per row:
+ *   1. decide(row) (lms-state.ts, pure, on the database clock);
+ *   2. persist the intent BEFORE the call — op, op_key, op_params (with the key fingerprint), in_doubt = true —
+ *      `WHERE lock_token = $token AND desired = $expected` (no row back → the month changed meanwhile: no call);
  *   3. the call; 4. the result, written `WHERE lock_token = $token` (API columns only, never desired / sources);
  *   5. one lms_events row per call (no personal data).
- * A write whose answer was lost stays in doubt and is resent with the same key. A 401 / 403 pauses the center
- * (lms_settings.paused_reason): no calls until the settings are saved, a test succeeds, or the 30-minute probe
- * (get_instances) passes. Budget per drain: DRAIN_BUDGET_MS or DRAIN_MAX_CALLS calls. Notifications are delivered at
- * the end, outside any transaction.
+ * A write whose answer was lost stays in doubt and is resent with the same key; answers that never reached the LMS
+ * ledger (401 / 403 / 400 / JSON-RPC error / transport) never clear an earlier doubt. A 401 / 403 pauses the center
+ * (lms_settings.paused_reason): no calls until the settings are saved, a test succeeds, or the 30-minute probe passes.
+ * A saved secret that no longer opens pauses it too (lms_secret_unreadable, told once). While the integration is
+ * disabled, the money-relevant rows of the scope (an unpaid live subscription, a write in doubt) are still worked.
+ * Budget per drain: DRAIN_BUDGET_MS or DRAIN_MAX_CALLS calls. Notifications are delivered at the end, outside any
+ * transaction; the result says when the next row falls due (the wake-up timer of idle centers).
  */
 import { randomUUID } from 'node:crypto';
 import { Logger } from '@nestjs/common';
 import { sql, type SQL } from 'drizzle-orm';
-import { LMS_TIMING, lmsOpKey, parseLmsSlotKey, type LmsOp } from '@ecms/shared';
+import { LMS_ERRORS, LMS_TIMING, lmsOpKey, parseLmsSlotKey, type LmsOp } from '@ecms/shared';
 import { secretBox } from '../../core/crypto/secret-box.js';
 import { lmsSubscriptions } from '../../db/tenant.schema.js';
 import type { TenantConn, TenantRecord } from '../../db/types.js';
@@ -25,13 +29,13 @@ import { pgArray, rows } from '../billing/sql.js';
 import { resolveAccount, studentFacts } from './lms-accounts.js';
 import { LmsTransportError, type LmsCallResult, type LmsClient } from './lms-client.js';
 import { lmsErrorCodeOf } from './lms-errors.js';
-import { emptyBatch, flushNotifications, type NotifyBatch, type RowRef } from './lms-notify.js';
+import { emptyBatch, failedReason, flushNotifications, type NotifyBatch, type RowRef } from './lms-notify.js';
 import { monthMappings, reconcileQueued, resolveSlot } from './lms-reconcile.js';
-import { lmsClient, lmsShutdownSignal, lmsTiming, recordEvents, type ClientContext } from './lms-runtime.js';
-import { credentialsOf, loadSettings } from './lms-settings.js';
+import { REVOCATION_SQL, lmsClient, lmsKeyFingerprint, lmsShutdownSignal, lmsTiming, recordEvents, type ClientContext } from './lms-runtime.js';
+import { loadSettings, tryCredentials } from './lms-settings.js';
 import {
   backoffSec, createResult, decide, removeResult, suspendResult, unsuspendResult, waitingRecheckSec,
-  type OpAnswer, type ResultOf, type RowState, type SlotTarget,
+  type AnswerContext, type OpAnswer, type ResultOf, type RowState, type SlotTarget,
 } from './lms-state.js';
 import type { SubscriptionRowDb } from './lms-subscriptions.js';
 import { registerLmsDrainer } from './lms-wake.js';
@@ -63,7 +67,9 @@ export interface DrainResult {
   /** LMS calls made */
   calls: number;
   paused: boolean;
-  skipped: null | 'disabled' | 'key_missing' | 'not_configured' | 'paused';
+  skipped: null | 'disabled' | 'key_missing' | 'not_configured' | 'paused' | 'secret_unreadable';
+  /** when the next row / queue pair falls due (null: nothing scheduled) — the idle-center wake-up */
+  nextDueAt: Date | null;
 }
 
 const keyMissingWarned = new Set<number>();
@@ -77,21 +83,43 @@ interface Drain {
   scope: Scope;
   token: string;
   client: LmsClient;
+  keyFp: string;
   calls: NonNullable<ClientContext['calls']>;
   callCount: number;
   graceSec: number;
   batch: NotifyBatch;
   paused: boolean;
+  /** integration disabled: only the money-relevant rows (REVOCATION_SQL) are worked */
+  revocationsOnly: boolean;
   current: { rowId: number | null };
+}
+
+/** The next due time of the scope (rows and queue; only these students when given), on the database clock. */
+async function nextDue(db: TenantConn, scope: Scope, queue: boolean, studentIds?: readonly number[]): Promise<Date | null> {
+  const only = studentIds ? sql`and student_id = any(${pgArray(studentIds)}::int[])` : sql``;
+  const r = await rows<{ next: Date | string | null }>(db, sql`
+    select least(
+      (select min(next_attempt_at) from lms_subscriptions where environment = ${scope.environment} and instance_id = ${scope.instanceId}
+        and next_attempt_at is not null ${only}),
+      ${queue ? sql`(select min(due_at) from lms_queue where true ${only})` : sql`null::timestamptz`}) as next`);
+  const v = r[0]?.next;
+  return v ? new Date(v) : null;
 }
 
 /** Work a center (see the file comment). Never throws for LMS failures. */
 export async function drainCenter(db: TenantConn, tenant: TenantRecord, o: DrainOptions = {}): Promise<DrainResult> {
-  const out: DrainResult = { reconciled: 0, processed: 0, calls: 0, paused: false, skipped: null };
+  const out: DrainResult = { reconciled: 0, processed: 0, calls: 0, paused: false, skipped: null, nextDueAt: null };
   const s = await loadSettings(db);
-  if (!s.enabled || s.instanceId == null) return { ...out, skipped: 'disabled' };
+  if (s.instanceId == null) return { ...out, skipped: 'disabled' };
+  const scope: Scope = { environment: s.environment, instanceId: s.instanceId };
+  const revocationsOnly = !s.enabled;
+  if (revocationsOnly) {
+    const left = await rows<{ n: number }>(db, sql`select count(*)::int as n from lms_subscriptions r
+      where r.environment = ${scope.environment} and r.instance_id = ${scope.instanceId} and ${REVOCATION_SQL}`);
+    if (!left[0]?.n) return { ...out, skipped: 'disabled' };
+  }
   const graceSec = o.offGraceSec ?? lmsTiming().offGraceSec;
-  out.reconciled = await reconcileQueued(db, s, { studentIds: o.studentIds, offGraceSec: graceSec });
+  if (!revocationsOnly) out.reconciled = await reconcileQueued(db, s, { studentIds: o.studentIds, offGraceSec: graceSec });
 
   if (!secretBox().ready) {
     if (!keyMissingWarned.has(tenant.id)) {
@@ -100,27 +128,39 @@ export async function drainCenter(db: TenantConn, tenant: TenantRecord, o: Drain
     }
     return { ...out, skipped: 'key_missing' };
   }
-  let creds;
-  try {
-    creds = credentialsOf(s, tenant);
-  } catch {
-    return { ...out, skipped: 'not_configured' };
+  const c = tryCredentials(s, tenant);
+  if (!c.ok) {
+    if (c.why !== 'unreadable') return { ...out, skipped: c.why === 'key_missing' ? 'key_missing' : 'not_configured' };
+    // a saved secret that no longer opens (another server key, a copied value): paused and told once per saved secret
+    const batch = emptyBatch();
+    if (s.pausedReason !== 'lms_secret_unreadable') {
+      await db.execute(sql`update lms_settings set paused_reason = 'lms_secret_unreadable', paused_at = now() where id = 1`);
+      log.warn(`LMS sync paused for ${tenant.slug}: the saved secret cannot be read`);
+    }
+    batch.paused = 'lms_secret_unreadable';
+    batch.pausedKey = `lms-secret-unreadable:${s.secretUpdatedAt ? new Date(s.secretUpdatedAt).getTime() : 0}`;
+    await flushNotifications(db, tenant, batch);
+    return { ...out, paused: true, skipped: 'secret_unreadable' };
   }
   const calls: NonNullable<ClientContext['calls']> = [];
   const current = { rowId: null as number | null };
-  const client = lmsClient(creds, { tenant, calls, rowId: () => current.rowId });
+  const client = lmsClient(c.creds, { tenant, calls, rowId: () => current.rowId });
   const d: Drain = {
-    db, tenant, scope: { environment: s.environment, instanceId: s.instanceId }, token: randomUUID(), client, calls, callCount: 0,
-    graceSec, batch: emptyBatch(), paused: false, current,
+    db, tenant, scope, token: randomUUID(), client, keyFp: lmsKeyFingerprint(c.creds.publicKey), calls, callCount: 0, graceSec,
+    batch: emptyBatch(), paused: false, revocationsOnly, current,
   };
   const flushEvents = async () => {
     d.callCount += calls.length;
     await recordEvents(db, calls.splice(0)).catch((e: unknown) => log.warn(`lms_events: ${(e as Error).message}`));
   };
 
-  if (s.pausedReason) {
+  if (s.pausedReason === 'lms_secret_unreadable') {
+    // the secret opens again (the server key came back)
+    await db.execute(sql`update lms_settings set paused_reason = null, paused_at = null where id = 1 and paused_reason = 'lms_secret_unreadable'`);
+  } else if (s.pausedReason) {
     const since = Math.max(lastProbe.get(tenant.id) ?? 0, s.pausedAt ? new Date(s.pausedAt).getTime() : 0);
-    if (!o.probe && Date.now() - since < LMS_TIMING.pauseProbeMin * 60_000) return { ...out, paused: true, skipped: 'paused' };
+    const probeAt = since + LMS_TIMING.pauseProbeMin * 60_000;
+    if (!o.probe && Date.now() < probeAt) return { ...out, paused: true, skipped: 'paused', nextDueAt: new Date(probeAt) };
     lastProbe.set(tenant.id, Date.now());
     let ok = false;
     try {
@@ -130,7 +170,7 @@ export async function drainCenter(db: TenantConn, tenant: TenantRecord, o: Drain
       if (!(e instanceof LmsTransportError)) throw e;
     }
     await flushEvents();
-    if (!ok) return { ...out, calls: d.callCount, paused: true, skipped: 'paused' };
+    if (!ok) return { ...out, calls: d.callCount, paused: true, skipped: 'paused', nextDueAt: new Date(Date.now() + LMS_TIMING.pauseProbeMin * 60_000) };
     await db.execute(sql`update lms_settings set paused_reason = null, paused_at = null where id = 1`);
     log.log(`LMS sync resumed for ${tenant.slug}`);
   }
@@ -141,6 +181,7 @@ export async function drainCenter(db: TenantConn, tenant: TenantRecord, o: Drain
   const handled = new Map<number, number>();
   const signal = lmsShutdownSignal();
   const stop = () => d.paused || signal.aborted || Date.now() - started >= budget || d.callCount >= maxCalls;
+  let leftover = false;
   try {
     outer: while (!stop()) {
       const claimed = await claim(d, o.studentIds);
@@ -149,6 +190,7 @@ export async function drainCenter(db: TenantConn, tenant: TenantRecord, o: Drain
         const row = claimed[i]!;
         if (stop()) {
           await release(d, claimed.slice(i).map((r) => r.id));
+          leftover = true;
           break outer;
         }
         const n = (handled.get(row.id) ?? 0) + 1;
@@ -173,23 +215,30 @@ export async function drainCenter(db: TenantConn, tenant: TenantRecord, o: Drain
   } finally {
     await flushNotifications(db, tenant, d.batch);
   }
-  return { ...out, calls: d.callCount, paused: d.paused };
+  const next = d.paused ? new Date(Date.now() + LMS_TIMING.pauseProbeMin * 60_000) : leftover ? new Date(Date.now() + 5_000) : await nextDue(db, scope, !revocationsOnly, o.studentIds);
+  return { ...out, calls: d.callCount, paused: d.paused, nextDueAt: next };
 }
 
 registerLmsDrainer((db, tenant) => drainCenter(db, tenant));
 
 /* ------------------------------------------------------------------ claiming and writing */
 
+const ORDER = (a: SubscriptionRowDb, b: SubscriptionRowDb): number =>
+  new Date(a.nextAttemptAt ?? 0).getTime() - new Date(b.nextAttemptAt ?? 0).getTime() || a.periodMonth.localeCompare(b.periodMonth) || a.id - b.id;
+
 async function claim(d: Drain, studentIds?: readonly number[]): Promise<SubscriptionRowDb[]> {
-  const only = studentIds ? sql`and student_id = any(${pgArray(studentIds)}::int[])` : sql``;
-  return d.db.update(lmsSubscriptions).set({ lockedUntil: LEASE as unknown as Date, lockToken: d.token })
+  const only = studentIds ? sql`and r.student_id = any(${pgArray(studentIds)}::int[])` : sql``;
+  const money = d.revocationsOnly ? sql`and ${REVOCATION_SQL}` : sql``;
+  const got = await d.db.update(lmsSubscriptions).set({ lockedUntil: LEASE as unknown as Date, lockToken: d.token })
     .where(sql`${lmsSubscriptions.id} in (
-      select id from lms_subscriptions
-      where environment = ${d.scope.environment} and instance_id = ${d.scope.instanceId} and next_attempt_at <= now()
-        and (locked_until is null or locked_until < now()) ${only}
-      order by next_attempt_at, id limit ${CLAIM_BATCH}
+      select r.id from lms_subscriptions r
+      where r.environment = ${d.scope.environment} and r.instance_id = ${d.scope.instanceId} and r.next_attempt_at <= now()
+        and (r.locked_until is null or r.locked_until < now()) ${only} ${money}
+      order by r.next_attempt_at, r.period_month, r.id limit ${CLAIM_BATCH}
       for update skip locked)`)
     .returning();
+  // RETURNING does not keep the subquery's order
+  return got.sort(ORDER);
 }
 
 async function release(d: Drain, ids: readonly number[]): Promise<void> {
@@ -224,12 +273,18 @@ async function queuePair(d: Drain, row: Pick<SubscriptionRowDb, 'studentId' | 'p
 const rowState = (r: SubscriptionRowDb): RowState => ({
   id: r.id, status: r.status, statusReason: r.statusReason ?? null, desired: r.desired, slotKey: r.slotKey, periodMonth: r.periodMonth,
   inDoubt: r.inDoubt, op: r.op ?? null, opKey: r.opKey ?? null, opSeq: r.opSeq, attempts: r.attempts, subscriptionId: r.subscriptionId ?? null,
-  subscribedAt: r.subscribedAt ?? null, doubtSince: r.doubtSince ?? null, adopted: r.adopted,
+  subscribedAt: r.subscribedAt ?? null, doubtSince: r.doubtSince ?? null, adopted: r.adopted, keyFp: r.keyFp ?? null,
+  opKeyFp: typeof r.opParams?.['keyFp'] === 'string' ? (r.opParams['keyFp'] as string) : null,
 });
 
 const refOf = (r: SubscriptionRowDb, courseName?: string | null): RowRef => ({
   rowId: r.id, studentId: r.studentId, periodMonth: r.periodMonth, courseName: courseName ?? r.courseName ?? null,
 });
+
+async function dbNowMs(d: Drain): Promise<number> {
+  const r = await rows<{ ms: number }>(d.db, sql`select (extract(epoch from now()) * 1000)::float8 as ms`);
+  return r[0]?.ms ?? Date.now();
+}
 
 /* ------------------------------------------------------------------ one row */
 
@@ -270,13 +325,17 @@ async function createWait(d: Drain, row: SubscriptionRowDb, courseId: number, gr
   return Math.max(0, r[0]?.wait ?? 0);
 }
 
-/** Production: another live, desired row of the student holds the same subscription (a fixed-duration share). */
+/**
+ * Production: another live, desired row holds the same subscription — of the same student (a fixed-duration share)
+ * or on the same LMS account (siblings sharing an account): releasing this month must not take it from them.
+ */
 async function sharedHolder(d: Drain, row: SubscriptionRowDb): Promise<boolean> {
   if (d.scope.environment !== 'production' || row.subscriptionId == null) return false;
   const r = await rows<{ id: number }>(d.db, sql`
     select id from lms_subscriptions
-    where id <> ${row.id} and student_id = ${row.studentId} and subscription_id = ${row.subscriptionId} and desired
-      and status in ('active', 'suspended') and environment = ${d.scope.environment} and instance_id = ${d.scope.instanceId}
+    where id <> ${row.id} and subscription_id = ${row.subscriptionId} and desired and status in ('active', 'suspended')
+      and (student_id = ${row.studentId} or (account_number is not null and account_number = ${row.accountNumber}))
+      and environment = ${d.scope.environment} and instance_id = ${d.scope.instanceId}
     limit 1`);
   return r.length > 0;
 }
@@ -292,8 +351,14 @@ async function processRow(d: Drain, claimed: SubscriptionRowDb, depth = 0): Prom
     .where(sql`${lmsSubscriptions.id} = ${claimed.id} and ${lmsSubscriptions.lockToken} = ${d.token}`).returning();
   if (!row) return;
   const decision = decide(rowState(row), {
-    nowMs: Date.now(), mapping: await slotTarget(d, row), shared: await sharedHolder(d, row), lifecycleWaitSec: await lifecycleWait(d, row),
+    nowMs: await dbNowMs(d), mapping: await slotTarget(d, row), shared: await sharedHolder(d, row),
+    lifecycleWaitSec: await lifecycleWait(d, row), keyFp: d.keyFp,
   });
+  // integration disabled: only the money-relevant work (revocations, writes in doubt)
+  if (d.revocationsOnly && (decision.kind === 'create' || decision.kind === 'recreate' || decision.kind === 'unsuspend')) {
+    await write(d, row, sql`next_attempt_at = null`);
+    return;
+  }
   switch (decision.kind) {
     case 'idle':
       await write(d, row, sql`next_attempt_at = null`);
@@ -308,13 +373,14 @@ async function processRow(d: Drain, claimed: SubscriptionRowDb, depth = 0): Prom
     case 'local':
       await write(d, row, sql`status = ${decision.status}, status_reason = ${decision.reason}, next_attempt_at = null`);
       if (decision.requeue) await queuePair(d, row);
+      if (decision.notify) d.batch.failed.push({ ...refOf(row), reason: failedReason({ reason: decision.reason }) });
       await fixNext(d, row.id);
       return;
     case 'recreate': {
       // a new subscription for a wanted month whose subscription was removed: a new operation (new key)
       const ok = await d.db.execute(sql`update lms_subscriptions set status = 'pending', status_reason = null, op_seq = op_seq + 1, op = null,
         op_key = null, op_params = null, subscription_id = null, subscription_type = null, start_date = null, end_date = null, subscribed_at = null,
-        adopted = false, attempts = 0, updated_at = now() where id = ${row.id} and lock_token = ${d.token}`);
+        adopted = false, key_fp = null, attempts = 0, updated_at = now() where id = ${row.id} and lock_token = ${d.token} and not in_doubt`);
       if ((ok.rowCount ?? 0) === 0 || depth > 0) return;
       const again = await reload(d, row.id);
       if (again) await processRow(d, again, depth + 1);
@@ -358,11 +424,13 @@ interface Intent {
 
 /** Persist the intent before the call. Returns the row as it now is, or null (the month changed meanwhile: no call). */
 async function persistIntent(d: Drain, row: SubscriptionRowDb, i: Intent): Promise<SubscriptionRowDb | null> {
+  // a new operation never starts while an earlier write is in doubt (its key would be lost)
+  const guard = i.resend ? sql`` : sql`and not in_doubt`;
   const r = await d.db.execute(sql`
     update lms_subscriptions set op = ${i.op}, op_seq = ${i.opSeq}, op_key = ${i.key}, op_params = ${JSON.stringify(i.params)}::jsonb,
       in_doubt = true, doubt_since = ${i.resend ? sql`coalesce(doubt_since, now())` : sql`now()`}, attempts = attempts + 1,
       last_attempt_at = now(), locked_until = ${LEASE}, updated_at = now() ${i.extra ? sql`, ${i.extra}` : sql``}
-    where id = ${row.id} and lock_token = ${d.token} ${i.desired === undefined ? sql`` : sql`and desired = ${i.desired}`}
+    where id = ${row.id} and lock_token = ${d.token} ${guard} ${i.desired === undefined ? sql`` : sql`and desired = ${i.desired}`}
     returning id`);
   if (!r.rowCount) {
     await d.db.execute(sql`update lms_subscriptions set locked_until = null, lock_token = null, next_attempt_at = now()
@@ -384,8 +452,10 @@ async function applyResult(d: Drain, row: SubscriptionRowDb, res: ResultOf): Pro
   if (p.endDate !== undefined) parts.push(sql`end_date = ${p.endDate}::date`);
   if (p.subscribedAt !== undefined) parts.push(p.subscribedAt === 'now' ? sql`subscribed_at = now()` : sql`subscribed_at = null`);
   if (p.adopted !== undefined) parts.push(sql`adopted = ${p.adopted}`);
+  if (p.stampKey) parts.push(sql`key_fp = ${d.keyFp}`);
   if (p.attempts !== undefined) parts.push(sql`attempts = ${p.attempts}`);
-  if (p.bumpSeq) parts.push(sql`op_seq = op_seq + 1, op_key = null, op_params = null`);
+  // op_seq never moves while the row stays in doubt
+  if (p.bumpSeq && !p.inDoubt) parts.push(sql`op_seq = op_seq + 1, op_key = null, op_params = null`);
   parts.push(sql`in_doubt = ${p.inDoubt}`, p.inDoubt ? sql`doubt_since = coalesce(doubt_since, now())` : sql`doubt_since = null`);
   parts.push(p.nextSec === null ? sql`next_attempt_at = null` : sql`next_attempt_at = now() + make_interval(secs => ${p.nextSec})`);
   parts.push(sql`last_code = ${p.lastCode}, last_error = ${p.lastError ? p.lastError.slice(0, 500) : null}`);
@@ -405,16 +475,19 @@ async function applyResult(d: Drain, row: SubscriptionRowDb, res: ResultOf): Pro
     await d.db.execute(sql`update lms_student_accounts set auto_account_number = null, auto_source = null, auto_identifier = null,
       auto_environment = null, auto_instance_id = null, checked_at = now() where student_id = ${row.studentId}`);
   }
-  if (e.bug) log.error(`LMS ${e.bug} on row ${row.id} (${d.tenant.slug}): a new key is used`);
+  if (e.bug) log.error(`LMS ${e.bug} on row ${row.id} (${d.tenant.slug})`);
   if (e.notify) {
     const ref = refOf(row);
-    if (e.notify.kind === 'no_account') d.batch.noAccount.push(ref);
-    else if (e.notify.kind === 'sync_failed') d.batch.failed.push({ ...ref, code: e.notify.code });
-    else d.batch.revoked.push({ ...ref, action: e.notify.action, billable: e.notify.billable, opKey: row.opKey ?? null });
+    switch (e.notify.kind) {
+      case 'no_account': d.batch.noAccount.push(ref); break;
+      case 'sync_failed': d.batch.failed.push({ ...ref, reason: failedReason(e.notify) }); break;
+      case 'stuck': d.batch.stuck.push({ ...ref, opKey: row.opKey ?? null }); break;
+      case 'access_revoked': d.batch.revoked.push({ ...ref, action: e.notify.action, billable: e.notify.billable, opKey: row.opKey ?? null }); break;
+    }
   }
 }
 
-/** A failed lookup / account step without an LMS write: backoff (or pause). */
+/** A failed lookup / account step without an LMS write: backoff (or pause). The row is not in doubt here. */
 async function lookupFailed(d: Drain, row: SubscriptionRowDb, a: OpAnswer): Promise<void> {
   if (a.kind === 'outcome' && (a.outcome.kind === 'auth' || a.outcome.kind === 'forbidden')) {
     await applyResult(d, row, { patch: { inDoubt: row.inDoubt, nextSec: 0, lastCode: String(a.outcome.code), lastError: a.outcome.message }, effects: { pause: a.outcome.kind === 'auth' ? 'lms_auth_failed' : 'lms_forbidden' } });
@@ -425,13 +498,13 @@ async function lookupFailed(d: Drain, row: SubscriptionRowDb, a: OpAnswer): Prom
   const code = a.kind === 'transport' ? a.detail : String(a.outcome.code);
   if (delay === null) {
     await write(d, row, sql`status = 'failed', attempts = ${attempts}, next_attempt_at = null, last_code = ${code}`);
-    d.batch.failed.push({ ...refOf(row), code: a.kind === 'outcome' ? lmsErrorCodeOf(a.outcome) : 'lms_unreachable' });
+    d.batch.failed.push({ ...refOf(row), reason: LMS_ERRORS[a.kind === 'outcome' ? lmsErrorCodeOf(a.outcome) : 'lms_unreachable'].message });
     return;
   }
   await write(d, row, sql`attempts = ${attempts}, next_attempt_at = now() + make_interval(secs => ${delay}), last_attempt_at = now(), last_code = ${code}`);
 }
 
-/** The row's next key: a new operation takes op_seq + 1 once the row has used a key. */
+/** The row's next key: a new operation takes op_seq + 1 once the row has used a key (never while in doubt). */
 const nextSeq = (row: SubscriptionRowDb): number => (row.opKey ? row.opSeq + 1 : row.opSeq);
 
 async function createFlow(d: Drain, row: SubscriptionRowDb, target: SlotTarget & { courseId: number }): Promise<void> {
@@ -448,8 +521,9 @@ async function createFlow(d: Drain, row: SubscriptionRowDb, target: SlotTarget &
   if (acct.kind === 'none' || acct.kind === 'ambiguous') {
     const status = acct.kind === 'none' ? 'no_account' : 'ambiguous';
     const times = row.status === status ? row.attempts + 1 : 1;
-    const delay = waitingRecheckSec(times, row.periodMonth, Date.now());
-    await write(d, row, sql`status = ${status}, status_reason = null, attempts = ${times}, last_attempt_at = now(), last_code = null,
+    const delay = waitingRecheckSec(times, row.periodMonth, await dbNowMs(d));
+    const reason = acct.kind === 'ambiguous' ? (acct.reason ?? null) : null;
+    await write(d, row, sql`status = ${status}, status_reason = ${reason}, attempts = ${times}, last_attempt_at = now(), last_code = null,
       last_error = null, account_number = null, account_source = null,
       next_attempt_at = ${delay === null ? sql`null` : sql`now() + make_interval(secs => ${delay})`}`);
     if (acct.kind === 'none') d.batch.noAccount.push(refOf(row, target.courseName));
@@ -462,7 +536,7 @@ async function createFlow(d: Drain, row: SubscriptionRowDb, target: SlotTarget &
   }
   const opSeq = nextSeq(row);
   const key = lmsOpKey(d.tenant.id, row.id, opSeq);
-  const params = { instanceId: d.scope.instanceId, accountNumber: acct.accountNumber, courseId: target.courseId, groupId: target.groupId };
+  const params = { instanceId: d.scope.instanceId, accountNumber: acct.accountNumber, courseId: target.courseId, groupId: target.groupId, keyFp: d.keyFp };
   const held = await persistIntent(d, row, {
     op: 'create', opSeq, key, params, resend: false, desired: true,
     extra: sql`status = 'pending', mapping_id = ${target.mappingId}, lms_course_id = ${target.courseId}, lms_group_id = ${target.groupId}::int,
@@ -470,42 +544,45 @@ async function createFlow(d: Drain, row: SubscriptionRowDb, target: SlotTarget &
       account_source = ${acct.source}`,
   });
   if (!held) return;
-  await sendCreate(d, held, key, params);
+  await sendCreate(d, held, key, params, { prior: false, nowMs: await dbNowMs(d) });
 }
 
-async function sendCreate(d: Drain, row: SubscriptionRowDb, key: string, params: { instanceId: number; accountNumber: string; courseId: number; groupId: number | null }): Promise<void> {
-  const a = await answerOf(() => d.client.createSubscription({ ...params, idempotencyKey: key }));
+async function sendCreate(d: Drain, row: SubscriptionRowDb, key: string, params: { instanceId: number; accountNumber: string; courseId: number; groupId: number | null }, c: AnswerContext): Promise<void> {
+  const a = await answerOf(() => d.client.createSubscription({
+    instanceId: params.instanceId, accountNumber: params.accountNumber, courseId: params.courseId, groupId: params.groupId, idempotencyKey: key,
+  }));
   let heldByOther = false;
   if (a.kind === 'outcome' && a.outcome.kind === 'ok' && a.replayed) {
-    const sub = (a.data ?? {})['subscription_id'];
     // a collapse only joins writes of the same LMS account (its natural key): rows of this student / account
+    const sub = (a.data ?? {})['subscription_id'];
     const r = await rows<{ id: number }>(d.db, sql`select id from lms_subscriptions where id <> ${row.id} and subscription_id = ${sub as number}
       and (student_id = ${row.studentId} or account_number = ${params.accountNumber})
       and environment = ${d.scope.environment} and instance_id = ${d.scope.instanceId} and op_key is distinct from ${key} limit 1`);
     heldByOther = r.length > 0;
   }
-  await applyResult(d, row, createResult(rowState(row), a, heldByOther));
+  await applyResult(d, row, createResult(rowState(row), a, heldByOther, c));
 }
 
 async function lifecycleFlow(d: Drain, row: SubscriptionRowDb, op: 'remove' | 'suspend' | 'unsuspend', followUp = false): Promise<void> {
   const opSeq = nextSeq(row);
   const key = lmsOpKey(d.tenant.id, row.id, opSeq);
-  const params = { subscriptionId: row.subscriptionId! };
+  const params = { subscriptionId: row.subscriptionId!, keyFp: d.keyFp };
   const held = await persistIntent(d, row, { op, opSeq, key, params, resend: false, desired: op === 'unsuspend' });
   if (!held) return;
-  await sendLifecycle(d, held, op, key, params.subscriptionId, followUp);
+  await sendLifecycle(d, held, op, key, params.subscriptionId, followUp, { prior: false, nowMs: await dbNowMs(d) });
 }
 
-async function sendLifecycle(d: Drain, row: SubscriptionRowDb, op: 'remove' | 'suspend' | 'unsuspend', key: string, subscriptionId: number, followUp: boolean): Promise<void> {
+async function sendLifecycle(d: Drain, row: SubscriptionRowDb, op: 'remove' | 'suspend' | 'unsuspend', key: string, subscriptionId: number, followUp: boolean, c: AnswerContext): Promise<void> {
   const input = { subscriptionId, idempotencyKey: key };
   const a = await answerOf(() => (op === 'remove' ? d.client.remove(input) : op === 'suspend' ? d.client.suspend(input) : d.client.unsuspend(input)));
-  const res = op === 'remove' ? removeResult(rowState(row), a) : op === 'suspend' ? suspendResult(rowState(row), a) : unsuspendResult(rowState(row), a);
+  const st = rowState(row);
+  const res = op === 'remove' ? removeResult(st, a, c) : op === 'suspend' ? suspendResult(st, a, c) : unsuspendResult(st, a, c);
   await applyResult(d, row, res);
   if (res.effects.followUp === 'suspend' && !followUp && !d.paused) {
     // remove refused (billed / window passed): suspend now, on the row we still hold
     const [again] = await d.db.update(lmsSubscriptions).set({ lockedUntil: LEASE as unknown as Date, lockToken: d.token })
       .where(sql`${lmsSubscriptions.id} = ${row.id} and (${lmsSubscriptions.lockToken} is null or ${lmsSubscriptions.lockToken} = ${d.token})`).returning();
-    if (again && !again.desired) await lifecycleFlow(d, again, 'suspend', true);
+    if (again && !again.desired && !again.inDoubt) await lifecycleFlow(d, again, 'suspend', true);
     else if (again) await write(d, again, sql`next_attempt_at = now()`);
   }
 }
@@ -517,10 +594,11 @@ async function resendFlow(d: Drain, row: SubscriptionRowDb): Promise<void> {
   const params = (row.opParams ?? {}) as Record<string, unknown>;
   const held = await persistIntent(d, row, { op, opSeq: row.opSeq, key, params, resend: true });
   if (!held) return;
+  const c: AnswerContext = { prior: true, nowMs: await dbNowMs(d) };
   if (op === 'create') {
-    await sendCreate(d, held, key, params as { instanceId: number; accountNumber: string; courseId: number; groupId: number | null });
+    await sendCreate(d, held, key, params as { instanceId: number; accountNumber: string; courseId: number; groupId: number | null }, c);
   } else {
-    await sendLifecycle(d, held, op, key, Number(params['subscriptionId']), false);
+    await sendLifecycle(d, held, op, key, Number(params['subscriptionId']), false, c);
   }
 }
 

@@ -116,7 +116,7 @@ export class LmsController {
   @Put('students/:id/account')
   account(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(LmsAccountUpdateSchema)) body: z.infer<typeof LmsAccountUpdateSchema>): Promise<LmsStudentLms> {
     assertSyncLms();
-    return setManualAccount(currentTenant(), id, body.accountNumber, actor());
+    return setManualAccount(currentTenant(), id, body.accountNumber, actor(), body.force === true);
   }
 
   /** POST /api/lms/students/:id/lookup — candidates from the LMS; nothing is stored. */
@@ -125,6 +125,6 @@ export class LmsController {
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   lookup(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(LmsLookupSchema)) body: z.infer<typeof LmsLookupSchema>): Promise<LmsLookupResult> {
     assertSyncLms();
-    return lookupAccounts(currentTenant(), id, body?.identifier);
+    return lookupAccounts(currentTenant(), id, body?.identifier, actor());
   }
 }

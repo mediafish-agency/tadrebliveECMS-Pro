@@ -79,16 +79,22 @@ worker: claim due rows (FOR UPDATE SKIP LOCKED + lease, no transaction during HT
 | `pending` | 409 with `subscription_id` null | `conflict` |
 | `pending` | 409 "More than one account" / 404 "No student account" | `ambiguous` / `no_account` (auto match cleared) |
 | `pending` | 400 / 404 course, group or instance; course not supported; group required | `failed`, notify `lms.sync_failed` |
-| `pending` | 500 / 502, timeout, network, non-JSON, HTTP ≠ 200 | `pending` with backoff; `failed` after the last attempt |
+| `pending` | 500 / 502, timeout, network, non-JSON, HTTP ≠ 200 | `pending` with backoff (same key); `failed` after the last attempt, still in doubt |
+| any write in doubt | 401 / 403 / 400 / JSON-RPC error (answered before the LMS ledger) | stays in doubt, same key; never a new key while in doubt |
+| create in doubt | older than 20 h (24 h once staff confirmed) | `failed` (`in_doubt_expired`), never resent automatically; a confirmed retry resends the same key under 24 h, a new key after |
 | `no_mapping` | a mapping is saved for the slot | row replaced by a `pending` row |
 | `no_account` / `ambiguous` | manual number, recheck timer, staff retry | `pending` |
 | `failed` | staff retry, or the slot's mapping is fixed | `pending` |
 | `active` | unsettled (after the grace); not shared / shared | `removing` / `removed` (local) |
 | `conflict` | unsettled | `removed` (local) |
-| `removing` | remove 200 / 404 | `removed`, notify `lms.access_revoked` (not billable) |
+| `removing` | remove 200 | `removed`, notify `lms.access_revoked` (not billable) |
+| `removing` / `suspended` | remove / suspend / unsuspend 404 | `failed` (`not_found_on_lms`, attention); never taken for a removal |
+| sticky row | created under other developer keys (`key_fp`) | `failed` (`key_changed`), no call |
+| `removing` / `suspended` | 5xx / transport | retried forever, same key: backoff, then every 6 h, then daily; told once after 24 h |
+| `removing` / `suspended` | 400 | retried through the backoff, then `failed` (`lms_rejected`) |
 | `removing` | remove 409 billed / window passed (or older than 8 days), then suspend 200 or 409 already suspended | `suspended`, notify `lms.access_revoked` (billable) |
 | `removing` | settled again before the call | `active` |
-| `suspended` | settled again: unsuspend 200 / 409 not suspended; unsuspend 404 | `active`; `removed` then `pending` |
+| `suspended` | settled again: unsuspend 200 / 409 not suspended | `active` |
 | `removed` | settled again | `pending` (`op_seq+1`) |
 | untouched rows | integration disabled, staff «تخطي» | `disabled` (re-derived when re-enabled / retried) |
 
@@ -96,7 +102,23 @@ worker: claim due rows (FOR UPDATE SKIP LOCKED + lease, no transaction during HT
 
 **Pause**: an LMS 401 or 403 sets `lms_settings.paused_reason` (`lms_auth_failed` / `lms_forbidden`). All LMS calls
 for the center stop (reconcile still runs), `get_instances` probes every 30 min, and at most one `lms.sync_failed`
-is sent per day. Saving the settings or a successful connection test un-pauses.
+is sent per day. Saving the settings or a successful connection test un-pauses. A saved secret that no longer opens
+pauses it too (`lms_secret_unreadable`, told once per saved secret) until the secret is entered again.
+
+**Staff retry** (`lmsCanRetry`): the retryable statuses, and any live row whose LMS side still differs from the month
+(`lmsNeedsSync`: an unpaid `active` / `removing`, a paid `suspended` / `removing` / `removed`). A `failed` row that
+still holds its subscription goes back to the live status its op started from.
+
+**Accounts**: an auto match is `ambiguous` when the account number is already another student's (manual, auto or a
+subscription row: `account_in_use`), or when it came through a mobile several students share without a national-ID
+match (`shared_phone`). A manual number another student holds answers 409 `lms_account_in_use` unless `force`.
+
+**Disable / scope switch**: while disabled, the scope's money-relevant rows (an unpaid live subscription, a write in
+doubt) are still worked. Changing the environment or instance while such rows are left answers 409
+`lms_pending_revocations` unless `confirmPendingRevocations`.
+
+**Idle centers**: after each drain a per-center timer wakes it when its next row falls due; the daily pass also re-arms
+any row whose LMS side differs from the month and has no next attempt.
 
 **Scope**: rows, mappings and the auto-match cache belong to one (environment, instance). Switching from test to
 production (confirmed with `confirmProduction`) freezes the old rows; the list's default filter «الإعداد الحالي»
@@ -160,6 +182,8 @@ It answers from fixtures before the idempotency layer: instance 1001 (and 1002),
 
 ## Tests
 
+- Migration `0007_lms_key_fingerprint`: `lms_subscriptions.key_fp`, the fingerprint of the developer key a
+  subscription was created / adopted with.
 - `apps/api/test/lms/migration-0006.int.spec.ts`: the triggers (full / partial / disabled / 100% discount / cancel /
   delete / group change / moved month) and the idempotent role data.
 - `apps/api/test/lms/registry.int.spec.ts`: the `lms-subscription` model through the engine.

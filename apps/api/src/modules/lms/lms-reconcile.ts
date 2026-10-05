@@ -85,7 +85,6 @@ export async function monthMappings(conn: TenantConn, scope: { environment: stri
 const STICKY_STATUSES: ReadonlySet<LmsSyncStatus> = new Set(['active', 'suspended', 'conflict', 'removing']);
 export const isSticky = (r: Pick<SubscriptionRowDb, 'subscriptionId' | 'inDoubt' | 'status'>): boolean =>
   r.subscriptionId != null || r.inDoubt || STICKY_STATUSES.has(r.status);
-const leased = (r: Pick<SubscriptionRowDb, 'lockedUntil'>, nowMs: number): boolean => !!r.lockedUntil && new Date(r.lockedUntil).getTime() > nowMs;
 
 /** Reconcile the due queued pairs. Returns the number of pairs reconciled. A pair that fails stays queued. */
 export async function reconcileQueued(db: TenantConn, s: LmsSettingsRow, o: ReconcileOptions): Promise<number> {
@@ -108,12 +107,12 @@ export async function reconcileQueued(db: TenantConn, s: LmsSettingsRow, o: Reco
 
 /** One (student, month), inside a transaction (see the file comment). */
 export async function reconcilePair(tx: TenantConn, s: LmsSettingsRow, studentId: number, month: string, o: Pick<ReconcileOptions, 'offGraceSec'>): Promise<void> {
-  const locked = await lockStudents(tx, [studentId]);
+  // a busy student (a long money transaction) must not hold the worker: give up after 5 s, the pair stays queued
   await tx.execute(sql`set local lock_timeout = '5s'`);
+  const locked = await lockStudents(tx, [studentId]);
   await tx.execute(sql`delete from lms_queue where student_id = ${studentId} and period_month = ${month}::date`);
   if (!locked.length || !s.enabled || s.instanceId == null) return;
   const scope = { environment: s.environment, instanceId: s.instanceId };
-  const nowMs = Date.now();
 
   const settled = await rows<Settled>(tx, sql`
     select i.id, i.group_id as "groupId", coalesce(g.grade_id, st.grade_id) as "gradeId", g.subject_id as "subjectId"
@@ -121,9 +120,14 @@ export async function reconcilePair(tx: TenantConn, s: LmsSettingsRow, studentId
     where i.student_id = ${studentId} and i.period_month = ${month}::date and i.kind = 'monthly'
       and i.state in ('open', 'paid') and i.residual <= 0
     order by i.id`);
-  const existing = await tx.select().from(lmsSubscriptions)
+  // leases are judged on the database clock (the worker sets them with now())
+  const locks = await tx.select({ row: lmsSubscriptions, leased: sql<boolean>`coalesce(${lmsSubscriptions.lockedUntil} > now(), false)` })
+    .from(lmsSubscriptions)
     .where(sql`student_id = ${studentId} and period_month = ${month}::date and environment = ${scope.environment} and instance_id = ${scope.instanceId}`)
     .for('update');
+  const existing = locks.map((x) => x.row);
+  const leasedIds = new Set(locks.filter((x) => x.leased).map((x) => x.row.id));
+  const leased = (r: Pick<SubscriptionRowDb, 'id'>): boolean => leasedIds.has(r.id);
   const grades = [...new Set(settled.map((x) => x.gradeId).filter((x): x is number => x != null))];
   const maps = grades.length ? await monthMappings(tx, scope, month, grades) : [];
   const canCreate = !!s.syncFromMonth && month >= s.syncFromMonth;
@@ -156,7 +160,7 @@ export async function reconcilePair(tx: TenantConn, s: LmsSettingsRow, studentId
   for (const r of existing) {
     const items = byRow.get(r.id);
     const want = !!items?.length;
-    const held = leased(r, nowMs) || r.inDoubt;
+    const held = leased(r) || r.inDoubt;
     if (isSticky(r)) {
       const sources = want ? sql`source_group_ids = ${pgArray(groupsOf(items!))}::int[], source_installment_ids = ${pgArray(items!.map((x) => x.id))}::int[],` : sql``;
       if (want === r.desired) {
@@ -185,7 +189,7 @@ export async function reconcilePair(tx: TenantConn, s: LmsSettingsRow, studentId
     }
     // an untouched row
     if (!want) {
-      if (leased(r, nowMs)) await tx.execute(sql`update lms_subscriptions set desired = false, updated_at = now() where id = ${r.id}`);
+      if (leased(r)) await tx.execute(sql`update lms_subscriptions set desired = false, updated_at = now() where id = ${r.id}`);
       else await tx.execute(sql`delete from lms_subscriptions where id = ${r.id}`);
       continue;
     }

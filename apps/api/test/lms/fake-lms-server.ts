@@ -41,16 +41,18 @@
  *                      ambiguousAccountNumbers?: string[]}
  *   POST /__clock     {advanceSec}       move the fake clock (removal window, 120 s collapse, 24 h keys)
  *   POST /__billed    {subscriptionId}   the month of that subscription is billed (remove → 409 billed)
- *   POST /__fail      {callname?, mode: 'http'|'nonjson'|'drop'|'delay'|'timeout'|'network', applied?: boolean,
- *                      delayMs?: number, times?: number}
+ *   POST /__fail      {callname?, mode: 'http'|'nonjson'|'drop'|'delay'|'timeout'|'network'|'rpc'|'answer', applied?: boolean,
+ *                      delayMs?: number, times?: number, code?: number, message?: string}
  *                     the next matching call(s) fail; `applied: true` runs the call first (the LMS acted, the
- *                     answer was lost). Over HTTP 'timeout' and 'network' behave like 'drop' (socket closed).
+ *                     answer was lost). Over HTTP 'timeout' and 'network' behave like 'drop' (socket closed). 'rpc'
+ *                     answers a JSON-RPC error; 'answer' answers {code, message} as a business error without running
+ *                     anything (the gateway's 401 / 403 / 400, before the idempotency ledger).
  *   GET  /__health                       {ok: true}
  */
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 
-export type FakeMode = 'http' | 'nonjson' | 'drop' | 'delay' | 'timeout' | 'network';
+export type FakeMode = 'http' | 'nonjson' | 'drop' | 'delay' | 'timeout' | 'network' | 'rpc' | 'answer';
 
 export interface FakeFault {
   callname?: string;
@@ -60,6 +62,9 @@ export interface FakeFault {
   delayMs?: number;
   /** how many calls it applies to (default 1) */
   times?: number;
+  /** mode 'answer': this business error instead (answered before the idempotency ledger, like a 401 / 403 / 400) */
+  code?: number;
+  message?: string;
 }
 
 export interface FakeAccountSeed {
@@ -286,6 +291,22 @@ export class FakeLms {
     return f;
   }
 
+  /** A business error answered before the ledger (fault mode 'answer'): recorded as a call, nothing runs. */
+  answerOf(body: unknown, f: FakeFault): Record<string, unknown> {
+    const rpc = (body ?? {}) as { id?: unknown; params?: Record<string, unknown> };
+    const p = rpc.params ?? {};
+    const environment = typeof p['environment'] === 'string' ? p['environment'] : null;
+    const env = err(f.code ?? 400, f.message ?? 'Invalid request.');
+    env.environment = environment === 'test' || environment === 'production' ? environment : null;
+    env.schema_version = '2.0';
+    this.calls.push({
+      at: new Date(this.now()).toISOString(), callname: String(p['callname'] ?? ''), environment,
+      data: typeof p['data'] === 'object' && p['data'] ? { ...(p['data'] as Record<string, unknown>) } : {}, code: env.code, replayed: false,
+      message: env.message ?? null,
+    });
+    return { jsonrpc: '2.0', id: rpc.id ?? null, result: env };
+  }
+
   /**
    * Handle one JSON-RPC request body (already parsed) with its Authorization header. Returns the JSON-RPC response.
    */
@@ -498,6 +519,11 @@ export class FakeLms {
   }
 }
 
+/** A JSON-RPC error answer (a malformed request on the LMS side: nothing ran). */
+export function fakeRpcError(body: unknown): Record<string, unknown> {
+  return { jsonrpc: '2.0', id: (body as { id?: unknown })?.id ?? null, error: { code: -32600, message: 'Invalid Request' } };
+}
+
 /* ------------------------------------------------------------------ HTTP server (e2e) */
 
 function readBody(req: IncomingMessage): Promise<string> {
@@ -577,6 +603,8 @@ export function startFakeLmsServer(port: number, fake: FakeLms = new FakeLms()):
           const answer = !fault || fault.applied || fault.mode === 'delay' ? fake.handle(body, req.headers.authorization ?? null) : null;
           if (fault && fault.mode !== 'delay') {
             if (fault.mode === 'http') return send(res, 502, 'Bad Gateway');
+            if (fault.mode === 'rpc') return send(res, 200, fakeRpcError(body));
+            if (fault.mode === 'answer') return send(res, 200, fake.answerOf(body, fault));
             if (fault.mode === 'nonjson') return send(res, 200, '<html>maintenance</html>');
             res.destroy();
             return;

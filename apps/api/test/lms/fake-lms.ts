@@ -3,7 +3,7 @@
  * (`new LmsClient(creds, { fetch: fake.fetch })`, or drainCenter(…, { fetch })). Faults (`fake.faults.push(...)`) make
  * a call time out / fail after (or before) it ran, like a lost answer. The clock is `fake.advance(sec)`.
  */
-import { FakeLms, type FakeFault } from './fake-lms-server.js';
+import { FakeLms, fakeRpcError, type FakeFault } from './fake-lms-server.js';
 
 export { FakeLms, type FakeFault };
 
@@ -40,6 +40,8 @@ export function fakeLms(lms: FakeLms = new FakeLms()): InProcessFake {
         case 'network':
         case 'drop': throw new TypeError('fetch failed');
         case 'http': return new Response('Bad Gateway', { status: 502 });
+        case 'rpc': return Response.json(fakeRpcError(body));
+        case 'answer': return Response.json(lms.answerOf(body, fault));
         case 'nonjson': return new Response('<html>maintenance</html>', { status: 200, headers: { 'content-type': 'text/html' } });
       }
     }

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   ACADEMIC_MONTHS_MAX, LMS_ATTENTION_STATUSES, LMS_ERRORS, LMS_ERROR_CODES, LMS_LIVE_STATUSES, LMS_REQUEST_ERROR_CODES, LMS_RETRYABLE_STATUSES,
   LMS_SKIPPABLE_STATUSES, LMS_STICKY_STATUSES, LMS_SYNC_STATUSES, LMS_SYNC_STATUS_KEYS, LMS_TONE_BADGE, academicMonths, firstOfMonth,
-  isFirstOfMonth, isLmsSyncStatus, lmsOpKey, lmsPublicKeyHint, lmsSlotKey, parseLmsSlotKey, shiftMonth,
+  LMS_STATUS_REASONS, LMS_TIMING, isFirstOfMonth, isLmsSyncStatus, lmsCanRetry, lmsNeedsSync, lmsOpKey, lmsPublicKeyHint, lmsSlotKey,
+  parseLmsSlotKey, shiftMonth,
 } from '../src/lms.js';
 import { MODELS, lmsSubscriptionModel } from '../src/registry/index.js';
 import { SEEDED_ROLES, SPECIAL_PERMS, canManageLms, canSeeLms, canSyncLms, hasPerm, type PermUser } from '../src/perms.js';
@@ -89,6 +90,29 @@ describe('sync statuses', () => {
     expect(MODELS['lms-subscription']).toBe(lmsSubscriptionModel);
     expect(lmsSubscriptionModel.crud).toEqual({ create: false, update: false, delete: false });
     expect(lmsSubscriptionModel.filters!.find((f) => f.key === 'attention')!.domain).toEqual(['status', 'in', [...LMS_ATTENTION_STATUSES]]);
+  });
+});
+
+describe('staff actions and timing', () => {
+  it('lmsCanRetry: the retryable statuses, skipped rows, and live rows whose LMS side differs from the month', () => {
+    for (const status of LMS_RETRYABLE_STATUSES.filter((x) => x !== 'disabled')) expect(lmsCanRetry({ status, desired: true }), status).toBe(true);
+    expect(lmsCanRetry({ status: 'disabled', statusReason: 'skipped', desired: true })).toBe(true);
+    expect(lmsCanRetry({ status: 'disabled', statusReason: 'no_course', desired: true })).toBe(false);
+    expect(lmsCanRetry({ status: 'active', desired: true })).toBe(false);
+    expect(lmsCanRetry({ status: 'active', desired: false })).toBe(true);
+    expect(lmsCanRetry({ status: 'removing', desired: false })).toBe(true);
+    expect(lmsCanRetry({ status: 'suspended', desired: true })).toBe(true);
+    expect(lmsCanRetry({ status: 'suspended', desired: false })).toBe(false);
+    expect(lmsCanRetry({ status: 'conflict', desired: true })).toBe(false);
+    expect(lmsNeedsSync({ status: 'removed', desired: true })).toBe(true);
+  });
+
+  it('in-doubt windows sit inside the LMS key memory; the new status reasons are bilingual', () => {
+    expect(LMS_TIMING.inDoubtConfirmHours).toBeLessThan(LMS_TIMING.inDoubtForgetHours);
+    expect(LMS_TIMING.backoffSec.reduce((a, b) => a + b, 0) / 3600).toBeLessThan(LMS_TIMING.inDoubtConfirmHours);
+    for (const k of ['in_doubt_expired', 'in_doubt_confirmed', 'not_found_on_lms', 'key_changed', 'lms_rejected', 'account_in_use', 'shared_phone'] as const) {
+      expect(LMS_STATUS_REASONS[k].ar && LMS_STATUS_REASONS[k].en, k).toBeTruthy();
+    }
   });
 });
 

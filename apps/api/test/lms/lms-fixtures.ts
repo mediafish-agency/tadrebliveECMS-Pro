@@ -116,7 +116,8 @@ export async function lmsRows(studentIds: readonly number[]): Promise<Record<str
     select id, student_id as "studentId", period_month as "periodMonth", environment, instance_id as "instanceId", slot_key as "slotKey",
       status, status_reason as "statusReason", desired, subscription_id as "subscriptionId", lms_course_id as "courseId",
       lms_group_id as "groupId", in_doubt as "inDoubt", op, op_key as "opKey", op_seq as "opSeq", attempts, adopted,
-      account_number as "accountNumber", account_source as "accountSource", next_attempt_at as "nextAttemptAt",
+      account_number as "accountNumber", account_source as "accountSource", next_attempt_at as "nextAttemptAt", last_code as "lastCode",
+      key_fp as "keyFp",
       source_installment_ids as "sources"
     from lms_subscriptions where student_id = any(${pgArray(studentIds)}::int[]) order by student_id, period_month, id`);
   return r.rows as Record<string, unknown>[];
