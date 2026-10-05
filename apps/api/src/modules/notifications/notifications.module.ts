@@ -11,8 +11,9 @@ import { watchSignOuts } from './stream-auth.js';
 /**
  * In-app notifications: the after-commit bus (bus.ts), recipients in SQL (audience.ts / deliver.ts), the live hub
  * (hub.ts) behind GET /api/notifications/stream, the REST endpoints, announcements, the «attendance not taken» sweep
- * and the daily pass (digests.ts, run by the monthly-billing job). On shutdown every stream gets `bye shutdown`
- * (main.ts also sets forceCloseConnections, so app.close() never waits for an open stream).
+ * and the daily pass (digests.ts, run by the monthly-billing job). On shutdown (destroy hooks run before the HTTP
+ * server closes) every stream gets `bye shutdown` and ends, new streams are refused, and the server then drains the
+ * ordinary requests in flight (core/http/drain.ts).
  */
 @Module({
   imports: [AuthModule],
@@ -24,6 +25,7 @@ export class NotificationsModule implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit(): void {
     const hub = notificationHub();
+    hub.resume();
     this.unsubscribe.push(watchSignOuts(hub), hub.onBadges(invalidateBadgeCache));
   }
 

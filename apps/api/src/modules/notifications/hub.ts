@@ -51,6 +51,8 @@ export interface HubOptions {
   /** a token expiring within this window gets `reauth` and its stream ends */
   reauthWithinMs: number;
   badgesDebounceMs: number;
+  /** after `bye shutdown` + end, a stream still not flushed by then has its socket destroyed */
+  shutdownGraceMs: number;
   now: () => number;
   random: () => number;
 }
@@ -63,6 +65,7 @@ export const HUB_DEFAULTS: HubOptions = {
   maxBufferBytes: 64 * 1024,
   reauthWithinMs: 60_000,
   badgesDebounceMs: 10_000,
+  shutdownGraceMs: 200,
   now: () => Date.now(),
   random: () => Math.random(),
 };
@@ -88,7 +91,7 @@ export function sseFrame<K extends NotifStreamEventName>(event: K, data: NotifSt
 
 export const PING_FRAME = ': ping\n\n';
 
-export type OpenResult = { ok: true; stream: HubStream; evicted: HubStream | null } | { ok: false; reason: 'tenant' | 'process' };
+export type OpenResult = { ok: true; stream: HubStream; evicted: HubStream | null } | { ok: false; reason: 'tenant' | 'process' | 'closing' };
 
 interface TenantStreams {
   tenant: TenantRecord | null;
@@ -104,6 +107,8 @@ export class NotificationHub {
   private ticker: NodeJS.Timeout | null = null;
   private readonly badgeTimers = new Map<number, NodeJS.Timeout>();
   private readonly badgeListeners = new Set<(tenantId: number) => void>();
+  /** false between closeAll() (shutdown) and resume(): new streams are refused */
+  private accepting = true;
 
   constructor(options: Partial<HubOptions> = {}) {
     this.o = { ...HUB_DEFAULTS, ...options };
@@ -136,6 +141,7 @@ export class NotificationHub {
    * stream is closed (bye limit); a full center or process refuses (the caller answers 503 stream_busy).
    */
   open(p: { tenant: TenantRecord; userId: number; tokenVersion: number; expiresAt: number; sink: StreamSink }): OpenResult {
+    if (!this.accepting) return { ok: false, reason: 'closing' }; // shutting down: a new stream would hold the close
     const t = this.tenants.get(p.tenant.id);
     const mine = t?.users.get(p.userId) ?? [];
     let evicted: HubStream | null = null;
@@ -250,10 +256,20 @@ export class NotificationHub {
       // the socket is gone already
     }
     this.end(stream);
-    if (reason === 'slow' && !stream.sink.writableFinished && stream.sink.destroy) {
-      // a client that stopped reading would keep the socket (and its 64 KB) forever
-      detached(() => setTimeout(() => stream.sink.destroy?.(), 5_000)).unref();
-    }
+    // a client that stopped reading would keep the socket (and its buffer) forever; at shutdown it would hold the close
+    if (reason === 'slow') this.destroyUnlessFlushed(stream, 5_000);
+    else if (reason === 'shutdown') this.destroyUnlessFlushed(stream, this.o.shutdownGraceMs);
+  }
+
+  /**
+   * Destroy the stream's socket after `ms` unless its response finished flushing by then. A finished response no
+   * longer owns its socket (it may already carry another request on the same keep-alive connection): left alone.
+   */
+  private destroyUnlessFlushed(stream: HubStream, ms: number): void {
+    if (!stream.sink.destroy || stream.sink.writableFinished) return;
+    detached(() => setTimeout(() => {
+      if (!stream.sink.writableFinished) stream.sink.destroy?.();
+    }, ms)).unref();
   }
 
   /** The client went away (request 'close'): forget the stream, write nothing. */
@@ -279,14 +295,23 @@ export class NotificationHub {
     return list.length;
   }
 
-  /** Shutdown (deploy / restart): `bye shutdown` with a jittered retry to every stream, timers stopped. */
+  /**
+   * Shutdown (deploy / restart): `bye shutdown` with a jittered retry to every stream, then end (sockets not flushed
+   * within shutdownGraceMs are destroyed); new streams are refused until resume(); timers stopped.
+   */
   closeAll(reason: NotifByeReason = 'shutdown'): number {
+    this.accepting = false;
     let n = 0;
     for (const id of [...this.tenants.keys()]) n += this.closeTenant(id, reason);
     for (const timer of this.badgeTimers.values()) clearTimeout(timer);
     this.badgeTimers.clear();
     this.stopTicker();
     return n;
+  }
+
+  /** Accept streams again (module init; closeAll stops accepting). */
+  resume(): void {
+    this.accepting = true;
   }
 
   /** One heartbeat: `: ping` to every ready stream, `reauth` + end for tokens expiring within the window. */

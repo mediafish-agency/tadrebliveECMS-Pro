@@ -2,8 +2,8 @@
  * GET /api/notifications/stream — the live channel (SSE read with fetch + `Authorization: Bearer`, not EventSource).
  * The global guards run first, so a missing / expired token answers 401 JSON and a suspended center 423 JSON.
  *
- *   1. caps (hub.open): the user's 5th stream closes their oldest (bye limit); a full center (200) or process (1000)
- *      answers 503 stream_busy;
+ *   1. caps (hub.open): the user's 5th stream closes their oldest (bye limit); a full center (200) or process (1000),
+ *      or a server shutting down, answers 503 stream_busy;
  *   2. headers: text/event-stream, no-cache / no-transform, X-Accel-Buffering: no, flushed at once;
  *   3. the access token's expiry (the ticker sends `reauth` within 60 s of it);
  *   4. `hello {unread, lastId}`, then — with Last-Event-ID — what was missed (≤ 50, `replay: true`);
@@ -16,7 +16,7 @@ import { bearerToken } from '../../auth/guards/jwt-auth.guard.js';
 import { ACCESS_TTL_SEC, TokenService } from '../../auth/token.service.js';
 import { apiError } from '../../core/http/errors.js';
 import { currentTenant, currentUser, tdb } from '../../core/tenancy/tenant-context.js';
-import { notificationHub, replayPayload, sseFrame, type HubStream } from './hub.js';
+import { notificationHub, replayPayload, retryMsFor, sseFrame, type HubStream } from './hub.js';
 import { helloState, missedSince } from './notifications.service.js';
 
 const BUSY: L = {
@@ -48,7 +48,11 @@ export class NotificationsStreamController {
     const hub = notificationHub();
 
     const opened = hub.open({ tenant, userId: user.id, tokenVersion: user.tokenVersion, expiresAt, sink: res });
-    if (!opened.ok) throw apiError(503, 'stream_busy', BUSY, { retryMs: STREAM_BUSY_RETRY_MS, scope: opened.reason });
+    if (!opened.ok) {
+      // a full center / process: try again in a minute (polling meanwhile); shutting down: like `bye shutdown`
+      const retryMs = opened.reason === 'closing' ? retryMsFor('shutdown') : STREAM_BUSY_RETRY_MS;
+      throw apiError(503, 'stream_busy', BUSY, { retryMs, scope: opened.reason });
+    }
     const stream = opened.stream;
     res.on('close', () => hub.drop(stream));
 
