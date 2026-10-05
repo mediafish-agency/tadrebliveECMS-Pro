@@ -2,6 +2,7 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
+import { drainOnClose } from './drain.js';
 
 export function configureApp(app: NestExpressApplication): NestExpressApplication {
   // Caddy runs on the same box: trust X-Forwarded-* only from loopback (req.hostname / req.ip).
@@ -11,5 +12,7 @@ export function configureApp(app: NestExpressApplication): NestExpressApplicatio
   app.use(cookieParser());
   app.useBodyParser('json', { limit: '1mb' });
   app.enableShutdownHooks();
+  // app.close() waits for the requests in flight, never for idle keep-alive connections (see drain.ts)
+  drainOnClose(app.getHttpServer());
   return app;
 }

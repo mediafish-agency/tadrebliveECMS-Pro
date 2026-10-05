@@ -25,6 +25,14 @@ export async function openNotifDb(): Promise<{ db: TenantDb; end: () => Promise<
   const o = await openDomainDb();
   if (!o.up) return o;
   const migrated = await o.db.execute(sql`select to_regclass('notification_receipts') is not null as ok`).then((r) => (r.rows[0] as { ok: boolean }).ok, () => false);
+  if (migrated) {
+    // a fresh dev DB (scripts/dev-tenant-db.sh) has no roles: the seeded ones, as a provisioned center has them
+    for (const r of SEEDED_ROLES) {
+      await o.db.execute(sql`
+        insert into roles (key, name_ar, name_en, permissions, is_system) values (${r.key}, ${r.nameAr}, ${r.nameEn}, ${pgArray(r.permissions)}::text[], true)
+        on conflict (key) do nothing`);
+    }
+  }
   return { ...o, up: migrated };
 }
 

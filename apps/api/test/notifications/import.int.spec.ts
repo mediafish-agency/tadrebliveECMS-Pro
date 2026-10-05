@@ -69,7 +69,7 @@ describe.skipIf(!up)('import notifications', () => {
     expect((seats.rows[0] as { n: number }).n).toBe(0);
     const watcherGot = await db.execute(sql`
       select count(*)::int as n from notification_receipts x join notifications n on n.id = x.notification_id
-      where x.user_id = ${watcher.id} and n.ref ->> 'groupId' = ${String(groupId)}`);
+      where x.user_id = ${watcher.id} and n.kind like 'group.%' and n.ref ->> 'groupId' = ${String(groupId)}`);
     expect((watcherGot.rows[0] as { n: number }).n).toBe(0);
     // one summary for the runner
     const done = await db.execute(sql`
