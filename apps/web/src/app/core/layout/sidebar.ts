@@ -34,7 +34,7 @@ const EXACT_URL: IsActiveMatchOptions = { paths: 'exact', queryParams: 'exact', 
  * OWNER: F1. The side menu: Taiga's Navigation aside (`aside[tuiNavigationAside]`, a tuiTheme="dark" island on the
  * charcoal --tui-theme-color = --ecms-sidebar-bg) with the brand in its header, top-level items, one accordion
  * (`tui-aside-group`) per titled menu section, and a footer with Favorites, Collapse/Expand (desktop) and
- * «Powered by tadreb.live». Collapsed (desktop rail) the groups open as hover sub-menus (TuiAsideGroup's own dropdown).
+ * the tadreb.live logo (no «Powered by» text in the menu; the owner's call). Collapsed (desktop rail) the groups open as hover sub-menus (TuiAsideGroup's own dropdown).
  * Phones: the same aside, always expanded, as the shell's off-canvas drawer (drawer CSS here, behaviour in shell.ts).
  *
  * Taiga 5.26 pitfalls handled here (docs/DESIGN.md §4 «Side navigation»):
@@ -143,10 +143,9 @@ const EXACT_URL: IsActiveMatchOptions = { paths: 'exact', queryParams: 'exact', 
           </button>
         }
         @if (expanded()) {
-          <!-- dir="ltr": «Powered by [tadreb.live]» reads in English order in the Arabic UI too (as on the receipt) -->
-          <div class="powered" dir="ltr">
-            <span>Powered by</span>
-            <img src="brand/tadreb-live-light.png" alt="tadreb.live" class="tadreb" width="96" height="18" />
+          <!-- the logo alone (no «Powered by» text in the menu); the alt still names the credit for screen readers -->
+          <div class="powered">
+            <img src="brand/tadreb-live-light.png" alt="Powered by tadreb.live" class="tadreb" width="96" height="18" />
           </div>
         }
       </footer>
@@ -219,7 +218,7 @@ const EXACT_URL: IsActiveMatchOptions = { paths: 'exact', queryParams: 'exact', 
     .dot { position: absolute; inset-block-start: 7px; inset-inline-start: 31px; pointer-events: none; }
     .head .dot:not(.on) { display: none; }
 
-    /* ── footer: Favorites, Collapse, Powered by ── */
+    /* ── footer: Favorites, Collapse, the tadreb.live logo ── */
     .foot::before { display: none; } /* Taiga's spacer: the nav column already pushes the footer down */
     .foot { flex: none; margin-inline: -12px; padding: 8px 12px 0; box-shadow: inset 0 1px var(--ecms-sidebar-line); }
     .pin { position: relative; }
@@ -234,7 +233,6 @@ const EXACT_URL: IsActiveMatchOptions = { paths: 'exact', queryParams: 'exact', 
       display: flex; align-items: center; gap: 8px; padding: 10px 8px 4px;
       color: var(--ecms-text-3); font-size: 12px; white-space: nowrap; overflow: hidden;
     }
-    :host-context(html[dir='rtl']) .powered { justify-content: flex-end; } /* still on the page's start (right) edge */
     .tadreb { block-size: 18px; inline-size: auto; }
 
     :host-context(html.compact) .aside .item { --t-size: 2.25rem; }
