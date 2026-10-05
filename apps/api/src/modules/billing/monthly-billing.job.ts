@@ -1,7 +1,9 @@
 /**
  * Bills each month as it starts (ensureMonthlyCharges) in every active center — an in-process job, no cron.
  * It runs a few seconds after startup, then checks every 15 minutes whether the Cairo date changed; on a new date it
- * walks the centers two at a time through the shared tenant pools (a lease per center, never a pool of its own).
+ * walks the centers two at a time, each through a small connection of its own that is closed right after (never the
+ * shared tenant pools: a sweep over every center would fill their LRU, evict the pools live requests use and keep up to
+ * 3 idle connections per center open for minutes, on a database server shared with other clients).
  * In each center it first cancels months billed ahead by an older version (cancelFutureMonths), spends credit the
  * migration released while older charges are open (spendReleasedCredit), then bills.
  * A center that fails does not stop the others and is retried at the next check. A center on another schema version
@@ -11,13 +13,16 @@
  */
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { cairoToday } from '@ecms/shared';
 import { runWithContext, type ReqCtx } from '../../core/tenancy/tenant-context.js';
 import { errorText, latestSchemaVersion } from '../../db/migrator.js';
+import { baseConn, pg } from '../../db/pg.js';
 import { platformDb } from '../../db/platform-db.js';
 import { tenants } from '../../db/platform.schema.js';
-import { tenantPools } from '../../db/tenant-pools.js';
-import type { TenantRecord } from '../../db/types.js';
+import { guardPoolClients } from '../../db/tenant-pools.js';
+import * as tenantSchema from '../../db/tenant.schema.js';
+import type { TenantDb, TenantRecord } from '../../db/types.js';
 import { maxDate } from './dates.js';
 import { cancelFutureMonths, refreshMonthlyCharges, spendReleasedCredit } from './plans.js';
 
@@ -119,21 +124,27 @@ export class MonthlyBillingJob implements OnModuleInit, OnModuleDestroy {
     return platformDb().select().from(tenants).where(eq(tenants.status, 'active'));
   }
 
-  /** One center, through its shared pool: drop months billed ahead by an older version, then bill the started ones. */
+  /** One center, through a short-lived pool of its own: drop months billed ahead by an older version, then bill the started ones. */
   protected async billCenter(t: TenantRecord, date: string): Promise<CenterResult> {
     // a run that started before midnight reaches this center after it: never bill as of yesterday (that would cancel
     // the new month's charges as "future")
     const asOf = maxDate([date, cairoToday()]);
-    const lease = tenantPools().lease(t.dbName);
+    // max 2: a transaction plus one read beside it, at most CONCURRENCY × 2 connections for the whole sweep
+    const pool = new pg.Pool({
+      ...baseConn(), database: t.dbName, max: 2, idleTimeoutMillis: 1_000, connectionTimeoutMillis: 8_000,
+      application_name: 'ecms-billing-job', query_timeout: 60_000,
+    });
+    guardPoolClients(pool, 'billing-job', { dbName: t.dbName });
     try {
-      const c: ReqCtx = { kind: 'tenant', tenant: t, db: lease.db, platformDb: platformDb(), lang: 'ar', host: '' };
+      const db: TenantDb = drizzle({ client: pool, schema: tenantSchema, casing: 'snake_case' });
+      const c: ReqCtx = { kind: 'tenant', tenant: t, db, platformDb: platformDb(), lang: 'ar', host: '' };
       return await runWithContext(c, async () => {
-        const cancelled = await cancelFutureMonths(lease.db, asOf);
-        const credited = await spendReleasedCredit(lease.db);
-        return { cancelled, credited, billed: await refreshMonthlyCharges(lease.db, { asOf }) };
+        const cancelled = await cancelFutureMonths(db, asOf);
+        const credited = await spendReleasedCredit(db);
+        return { cancelled, credited, billed: await refreshMonthlyCharges(db, { asOf }) };
       });
     } finally {
-      lease.release();
+      await pool.end().catch(() => undefined);
     }
   }
 
