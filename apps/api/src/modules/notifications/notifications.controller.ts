@@ -2,7 +2,8 @@
  * The current user's notifications (center hosts; any signed-in user; own receipts only) and the menu badges,
  * plus the center's announcements (`announcement:send`).
  */
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import type { z } from 'zod';
 import type { AnnouncementRow, NavBadges, NotificationPage, NotificationPoll, NotificationReadResponse } from '@ecms/shared';
 import { Can } from '../../auth/decorators.js';
@@ -11,7 +12,7 @@ import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { currentTenant, currentUser, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import { createAnnouncement, listAnnouncements } from './announcements.js';
 import { notificationHub } from './hub.js';
-import { AnnouncementSchema, ListQuerySchema, PollQuerySchema, ReadAllSchema } from './notifications.schemas.js';
+import { AnnouncementSchema, IdParamSchema, ListQuerySchema, PollQuerySchema, ReadAllSchema } from './notifications.schemas.js';
 import { listNotifications, markAllRead, markRead, navBadges, pollNotifications, removeNotification } from './notifications.service.js';
 
 const notFound = () => apiError(404, 'notification_not_found', { ar: 'هذا الإشعار غير موجود', en: 'Notification not found' });
@@ -26,12 +27,14 @@ export class NotificationsController {
 
   /** GET /api/notifications/poll?after= — the fallback while the stream is down. */
   @Get('poll')
+  @SkipThrottle() // every 60 s per tab while the stream is down: cheap, never counted against the office's IP
   poll(@Query(new ZodPipe(PollQuerySchema)) q: z.infer<typeof PollQuerySchema>): Promise<NotificationPoll> {
     return pollNotifications(tdb(), currentUser().id, q.after ?? 0);
   }
 
   /** GET /api/notifications/badges — menu counts the user may see (cached 30 s per center and scope). */
   @Get('badges')
+  @SkipThrottle() // refetched after each `badges` hint (cached 30 s, single-flight)
   badges(): Promise<NavBadges> {
     return navBadges(tdb(), currentTenant().id, currentUser());
   }
@@ -39,7 +42,7 @@ export class NotificationsController {
   /** POST /api/notifications/:id/read */
   @Post(':id/read')
   @HttpCode(200)
-  async read(@Param('id', ParseIntPipe) id: number): Promise<NotificationReadResponse> {
+  async read(@Param('id', new ZodPipe(IdParamSchema)) id: number): Promise<NotificationReadResponse> {
     const user = currentUser();
     const r = await markRead(tdb(), user.id, id);
     if (!r) throw notFound();
@@ -61,7 +64,7 @@ export class NotificationsController {
   /** DELETE /api/notifications/:id — removes it from the user's list (204, also when it was already gone). */
   @Delete(':id')
   @HttpCode(204)
-  async remove(@Param('id', ParseIntPipe) id: number): Promise<void> {
+  async remove(@Param('id', new ZodPipe(IdParamSchema)) id: number): Promise<void> {
     const user = currentUser();
     const r = await removeNotification(tdb(), user.id, id);
     if (r?.wasUnread) notificationHub().read(currentTenant().id, user.id, { ids: [id] });

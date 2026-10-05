@@ -88,10 +88,12 @@ export class AuthService {
     }
     await accounts.setPassword(me.id, await hashPassword(next));
     await new RefreshTokens(accounts.sessions()).revokeAll(me.id);
-    this.invalidate(accounts, me.id);
     const fresh = await accounts.findById(me.id);
     if (!fresh) throw this.sessionEnded('refresh_invalid');
-    return this.startSession(accounts, fresh, meta);
+    const result = await this.startSession(accounts, fresh, meta);
+    // after this device's new session exists: listeners (the live notification streams) see the final state
+    this.invalidate(accounts, me.id);
+    return result;
   }
 
   private async startSession(accounts: AccountRepo, account: Account, meta: SessionMeta): Promise<AuthResult> {

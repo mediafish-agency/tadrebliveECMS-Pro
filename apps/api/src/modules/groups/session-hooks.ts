@@ -167,7 +167,7 @@ async function sessionAfterUpdate(row: Row, changed: Values, tx: TenantConn): Pr
     else if (old.state === 'cancelled') await resettleSession(tx, row.id);
   }
   // moved / cancelled / another teacher: told to the teachers involved
-  await notify(await sessionChanged(tx, old, now));
+  await notify(sessionChanged(old, now));
 }
 
 async function sessionBeforeDelete(ids: number[], tx: TenantConn): Promise<void> {

@@ -11,9 +11,11 @@ import { runInTx } from '../../src/core/tenancy/tenant-context.js';
 import type { TenantDb, TenantRecord } from '../../src/db/types.js';
 import { addOpeningBalance } from '../../src/modules/billing/plans.js';
 import { MonthlyBillingJob } from '../../src/modules/billing/monthly-billing.job.js';
-import { dailyNotifications, deliverNotTaken, purgeNotifications } from '../../src/modules/notifications/digests.js';
+import { dailyNotifications, deliverSessionDigests, purgeNotifications } from '../../src/modules/notifications/digests.js';
+import { saveAttendance } from '../../src/modules/attendance/attendance.service.js';
+import { enrollStudents } from '../../src/modules/groups/enrollment.js';
 import { withTenant } from '../helpers/tenant-ctx.js';
-import { basics, createGroup, today, type Basics } from '../domain/sessions/fixtures.js';
+import { basics, createGroup, createStudents, today, type Basics } from '../domain/sessions/fixtures.js';
 import { RUN, TEST_TENANT, countNotifications, mkStudent, mkTeacher, mkUser, openNotifDb, receivers, keepActive, type TestUser } from './fixtures.js';
 
 const { db, end, up } = await openNotifDb();
@@ -75,17 +77,24 @@ describe.skipIf(!up)('daily notifications', () => {
     expect(await countNotifications(db, sql`n.dedupe_key = ${`monthly-billing:${quiet}`}`)).toBe(0);
   });
 
-  it("catch-up: yesterday's untaken session, once, with the sweep's key", async () => {
-    const groupId = await createGroup(db, b, { teacherId, schedule: [] });
+  it("catch-up: yesterday's sessions (not taken, absences), once each, with the sweep's keys", async () => {
+    const groupId = await createGroup(db, b, { teacherId, schedule: [], startDate: addDays(today, -3) });
     const yesterday = addDays(today, -1);
-    const sid = ((await db.execute(sql`
+    const at = (start: string, end: string) => db.execute(sql`
       insert into class_sessions (group_id, date, start_time, end_time, starts_at, teacher_id)
-      values (${groupId}, ${yesterday}::date, '10:00', '11:00', (${yesterday}::date + '10:00'::time) at time zone 'Africa/Cairo', ${teacherId})
-      returning id`)).rows[0] as { id: number }).id;
-    const d = await deliverNotTaken(db, { date: yesterday });
-    expect(d.filter((x) => x.userId === teacherUser.id).map((x) => x.item.params['sessionId'])).toContain(sid);
-    expect(await deliverNotTaken(db, { date: yesterday })).toEqual([]);
-    expect(await countNotifications(db, sql`n.dedupe_key = ${`att-missing:${sid}`}`)).toBe(1);
+      values (${groupId}, ${yesterday}::date, ${start}::time, ${end}::time, (${yesterday}::date + ${start}::time) at time zone 'Africa/Cairo', ${teacherId})
+      returning id`).then((r) => (r.rows[0] as { id: number }).id);
+    const untaken = await at('10:00', '11:00');
+    const absent = await at('12:00', '13:00');
+    const studs = await createStudents(db, b, 2);
+    await withTenant(db, () => runInTx((tx) => enrollStudents(tx, groupId, { studentIds: studs, startDate: addDays(today, -3) }, 1)));
+    await withTenant(db, () => runInTx((tx) => saveAttendance(tx, absent, studs.map((studentId) => ({ studentId, status: 'absent' as const })), null, null)));
+    const only = { sessionIds: [untaken, absent] };
+    const d = await deliverSessionDigests(db, { date: yesterday }, only);
+    const mine = d.filter((x) => x.userId === teacherUser.id).map((x) => [x.item.kind, x.item.params['sessionId'], x.item.params['count'] ?? null]);
+    expect(mine.sort()).toEqual([['attendance.absences', absent, 2], ['attendance.not_taken', untaken, null]]);
+    expect(await deliverSessionDigests(db, { date: yesterday }, only)).toEqual([]);
+    expect(await countNotifications(db, sql`n.dedupe_key in (${`att-missing:${untaken}`}, ${`absences:${absent}`})`)).toBe(2);
   });
 
   it('retention: old notifications and old orphans go, the rest stays', async () => {
@@ -102,11 +111,14 @@ describe.skipIf(!up)('daily notifications', () => {
     const orphanOld = await mk('2 days', 'import.done', false);
     const orphanNew = await mk('1 hour', 'import.done', false);
     const announcement = await mk('2 days', 'announcement', false);
+    // nobody holds it, but its dedupe key must stay armed until the retention
+    const keyed = await mk('2 days', 'import.done', false);
+    await db.execute(sql`update notifications set dedupe_key = ${`retention-test:${RUN}`} where id = ${keyed}`);
     const r = await purgeNotifications(db);
     expect(r.old).toBeGreaterThanOrEqual(1);
     expect(r.orphans).toBeGreaterThanOrEqual(1);
     const left = (await db.execute(sql`select id from notifications where ref ->> 'retention' = ${RUN} order by id`)).rows.map((x) => (x as { id: number }).id);
-    expect(left).toEqual([recent, orphanNew, announcement]);
+    expect(left).toEqual([recent, orphanNew, announcement, keyed]);
     expect(left).not.toContain(old);
     expect(left).not.toContain(orphanOld);
     const receipts = await db.execute(sql`select count(*)::int as n from notification_receipts where notification_id = ${old}`);

@@ -49,13 +49,14 @@ let seq = 0;
  * user_settings.notification_prefs, `session` adds a live refresh session row (as after a sign-in).
  */
 export async function mkUser(
-  db: TenantDb, roles: string[], o: { teacherId?: number | null; active?: boolean; muted?: string[]; session?: boolean; name?: string } = {},
+  db: TenantDb, roles: string[],
+  o: { teacherId?: number | null; active?: boolean; muted?: string[]; session?: boolean; name?: string; passwordHash?: string } = {},
 ): Promise<TestUser> {
   const login = `nt-${RUN}-${++seq}`;
   const owner = roles.includes('owner');
   const r = await db.execute(sql`
     insert into users (name, login, password_hash, is_owner, teacher_id, active)
-    values (${o.name ?? login}, ${login}, 'x', ${owner}, ${o.teacherId ?? null}::int, ${o.active ?? true}) returning id`);
+    values (${o.name ?? login}, ${login}, ${o.passwordHash ?? 'x'}, ${owner}, ${o.teacherId ?? null}::int, ${o.active ?? true}) returning id`);
   const id = (r.rows[0] as { id: number }).id;
   if (roles.length) {
     await db.execute(sql`insert into user_roles (user_id, role_id) select ${id}, id from roles where key = any(${pgArray(roles)}::text[])`);

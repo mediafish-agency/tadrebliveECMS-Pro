@@ -46,8 +46,8 @@ export interface NotifyState {
   pending: unknown[];
   /** > 0 inside withNotificationsSuppressed(): nothing is queued or delivered */
   suppressed: number;
-  /** a menu-badge hint was requested in this transaction */
-  badges: boolean;
+  /** menu-badge hints requested in this transaction (false = none; the bus owns the shape) */
+  badges: false | object;
 }
 
 export const als = new AsyncLocalStorage<ReqCtx>();
@@ -95,15 +95,20 @@ export function assertCan(permission: string): void {
 }
 
 /**
- * Work run at the end of the OUTERMOST runInTx, before its commit, inside a savepoint of the transaction. It returns
- * an optional callback that runs only after the commit succeeded (e.g. publish to the live notification hub).
- * A flusher that throws is logged and rolled back to its savepoint: it never rolls back the business write.
+ * Work run at the end of the OUTERMOST runInTx, before its commit. It returns an optional callback that runs only
+ * after the commit succeeded (e.g. publish to the live notification hub). A flusher that has SQL to run (`hasDbWork`)
+ * runs inside a savepoint of the transaction: if it throws, it is logged and rolled back to that savepoint — it never
+ * rolls back the business write. A flusher without SQL this time (only callbacks) runs without a savepoint.
  */
-export type BeforeCommitFlusher = (tx: TenantConn, c: ReqCtx) => Promise<(() => void) | void>;
+export interface BeforeCommitFlusher {
+  /** true when flush() will run SQL for this context (then it gets a savepoint); false = callbacks only */
+  hasDbWork(c: ReqCtx): boolean;
+  flush(tx: TenantConn, c: ReqCtx): Promise<(() => void) | void>;
+}
 
 const flushers: BeforeCommitFlusher[] = [];
 
-/** Register a before-commit flusher (idempotent per function). The core never imports the modules that register. */
+/** Register a before-commit flusher (idempotent per object). The core never imports the modules that register. */
 export function registerBeforeCommit(flusher: BeforeCommitFlusher): void {
   if (!flushers.includes(flusher)) flushers.push(flusher);
 }
@@ -111,7 +116,7 @@ export function registerBeforeCommit(flusher: BeforeCommitFlusher): void {
 const logFlushError = (what: string, e: unknown): void =>
   console.warn(JSON.stringify({ level: 'warn', msg: what, err: e instanceof Error ? e.message : String(e) }));
 
-const hasPending = (c: ReqCtx): boolean => !!c.notify && (c.notify.pending.length > 0 || c.notify.badges);
+const hasPending = (c: ReqCtx): boolean => !!c.notify && (c.notify.pending.length > 0 || c.notify.badges !== false);
 
 /** Nothing queued in a transaction that rolled back may be delivered later. */
 function discardPending(c: ReqCtx): void {
@@ -122,9 +127,9 @@ function discardPending(c: ReqCtx): void {
 
 async function runFlushers(c: ReqCtx, tx: TenantConn, after: (() => void)[]): Promise<void> {
   if (!flushers.length || !hasPending(c)) return;
-  for (const flush of flushers) {
+  for (const f of flushers) {
     try {
-      const done = await tx.transaction(async (sp) => flush(sp as unknown as TenantConn, c));
+      const done = f.hasDbWork(c) ? await tx.transaction(async (sp) => f.flush(sp as unknown as TenantConn, c)) : await f.flush(tx, c);
       if (done) after.push(done);
     } catch (e) {
       logFlushError('before-commit flush failed (business write kept)', e);

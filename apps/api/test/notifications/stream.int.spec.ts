@@ -7,7 +7,10 @@
  *  - Last-Event-ID replays what was missed (`replay: true`);
  *  - a 5th stream of a user closes the oldest (`bye limit`);
  *  - `reauth` near the token's expiry;
- *  - a password reset (sessions revoked) closes the user's streams (`bye signed_out`), a settings change does not;
+ *  - a password changed or reset → `reauth` (the client's refresh decides): the device that changed its own password
+ *    reconnects with its new token and the bell keeps working; a deactivated account → `bye signed_out`; a settings
+ *    change → nothing;
+ *  - ids and cursors out of range answer 422 (never 500); the poll cursor never skips a notification;
  *  - no pool connection is checked out while the streams are idle;
  *  - app.close() with streams open AND a slow ordinary request in flight: the request completes (200), the streams
  *    get `bye shutdown`, and the close finishes within 5 s (no forceCloseConnections: requests drain, streams end).
@@ -28,6 +31,8 @@ import { runWithContext, tdb, type ReqCtx } from '../../src/core/tenancy/tenant-
 import { AuthModule } from '../../src/auth/auth.module.js';
 import { Public } from '../../src/auth/decorators.js';
 import { TokenService } from '../../src/auth/token.service.js';
+import { hashPassword } from '../../src/auth/password.js';
+import { invalidateUserCache } from '../../src/auth/user-cache.js';
 import { pg } from '../../src/db/pg.js';
 import * as platformSchema from '../../src/db/platform.schema.js';
 import type { PlatformDb } from '../../src/db/types.js';
@@ -36,7 +41,7 @@ import { notificationHub } from '../../src/modules/notifications/hub.js';
 import { NotificationsModule } from '../../src/modules/notifications/notifications.module.js';
 import { UsersModule } from '../../src/modules/users/users.module.js';
 import { SettingsModule } from '../../src/modules/settings/settings.module.js';
-import { devTenantDb } from '../helpers/tenant-ctx.js';
+import { devTenantDb, withTenant } from '../helpers/tenant-ctx.js';
 import { DB_NAME, TEST_TENANT, keepActive, mkStudent, mkUser, openNotifDb, type TestUser } from './fixtures.js';
 
 const { up, end } = await openNotifDb();
@@ -253,10 +258,11 @@ describe('notification stream (SSE over fetch)', () => {
     expect([p2.status, p3.status]).toEqual([201, 201]);
     const again = await openStream(tokenB, item.id);
     expect((await again.next()).event).toBe('hello');
-    const r1 = await again.next(mine);
-    const r2 = await again.next(mine);
-    expect([r1, r2].map((e) => (e.data as { replay?: boolean }).replay)).toEqual([true, true]);
-    expect([r1, r2].map((e) => (e.data as { item: Item }).item.params['amount'])).toEqual([10, 20]);
+    // what was missed, oldest first, as replays (the cursor overlap may send the last one seen again: the client dedupes)
+    const replays: NotifStreamEvent[] = [];
+    while (!replays.some((e) => (e.data as { item: Item }).item.params['amount'] === 20)) replays.push(await again.next(mine));
+    expect(replays.every((e) => (e.data as { replay?: boolean }).replay === true)).toBe(true);
+    expect(replays.map((e) => (e.data as { item: Item }).item.params['amount']).filter((a) => a !== 75)).toEqual([10, 20]);
 
     // read-all in another tab: this stream hears it
     const readAll = await call('POST', '/api/notifications/read-all', tokenB, {});
@@ -301,7 +307,7 @@ describe('notification stream (SSE over fetch)', () => {
     await s.ended;
   });
 
-  it('a password reset (every session revoked) closes the user\'s streams; a settings change does not', async (t) => {
+  it('a settings change leaves the stream alone; a reset password → reauth; a deactivated account → bye signed_out', async (t) => {
     need(t);
     const target = await mkUser(db, ['secretary'], { session: true });
     const token = await sign(target);
@@ -315,11 +321,77 @@ describe('notification stream (SSE over fetch)', () => {
 
     const reset = await call('POST', `/api/users/${target.id}/password`, await sign(admin), { password: 'Another#2026x' });
     expect(reset.status).toBe(200);
-    // the reset notification arrives first, then the stream ends
+    // the reset notification arrives first; then reauth: the client's refresh decides (revoked here: it signs out)
     const n = await s.next((e) => e.event === 'notification');
     expect((n.data as { item: { kind: string } }).item.kind).toBe('account.password_reset');
-    expect((await s.next((e) => e.event === 'bye')).data).toEqual({ reason: 'signed_out', retryMs: 0 });
+    expect((await s.next((e) => e.event === 'reauth' || e.event === 'bye')).event).toBe('reauth');
     await s.ended;
+
+    const other = await mkUser(db, ['secretary'], { session: true });
+    const s2 = await openStream(await sign(other));
+    await s2.next((e) => e.event === 'hello');
+    await db.execute(sql`update users set active = false where id = ${other.id}`);
+    await withTenant(db, async () => invalidateUserCache(TEST_TENANT.id, other.id)); // as the user hooks do after an archive
+    expect((await s2.next((e) => e.event === 'bye')).data).toEqual({ reason: 'signed_out', retryMs: 0 });
+    await s2.ended;
+  });
+
+  it('changing my own password: this device gets reauth, reconnects with its new token, and the bell keeps working', async (t) => {
+    need(t);
+    const me = await mkUser(db, ['accountant'], { session: true, passwordHash: await hashPassword('Old#2026-pass') });
+    const s = await openStream(await sign(me));
+    await s.next((e) => e.event === 'hello');
+    const changed = await call('POST', '/api/auth/change-password', await sign(me), { current: 'Old#2026-pass', next: 'New#2026-pass' });
+    expect(changed.status).toBe(200);
+    expect((await s.next((e) => e.event === 'reauth' || e.event === 'bye')).event).toBe('reauth');
+    await s.ended;
+
+    const fresh = (changed.json as { accessToken: string }).accessToken;
+    const again = await openStream(fresh);
+    expect(again.status).toBe(200);
+    await again.next((e) => e.event === 'hello');
+    const pay = await call('POST', '/api/payments', await sign(secretary), { studentId: student, amount: 3, method: 'cash' });
+    expect(pay.status).toBe(201);
+    const live = await again.next((e) => e.event === 'notification' && (e.data as { item: { params: Record<string, unknown> } }).item.params['paymentId'] === (pay.json as { paymentId: number }).paymentId);
+    expect((live.data as { replay?: boolean }).replay).toBeUndefined();
+    again.close();
+  });
+
+  it('ids and cursors out of range: 422, never a 500; the poll cursor continues from what it returned', async (t) => {
+    need(t);
+    const token = await sign(accountant);
+    for (const [method, path] of [
+      ['POST', '/api/notifications/99999999999999999999/read'], ['DELETE', '/api/notifications/99999999999999999999'],
+      ['POST', '/api/notifications/0/read'], ['GET', '/api/notifications?before=1e30'], ['GET', '/api/notifications/poll?after=abc'],
+      ['GET', '/api/notifications/poll?after=99999999999999999999'],
+    ] as const) {
+      expect((await call(method, path, token)).status, `${method} ${path}`).toBe(422);
+    }
+    expect((await call('POST', `/api/notifications/${Number.MAX_SAFE_INTEGER}/read`, token)).status).toBe(404);
+
+    const first = await call('GET', '/api/notifications/poll', token);
+    const page = first.json as { items: { id: number }[]; lastId: number; unread: number };
+    expect(page.lastId).toBe(Math.max(0, ...page.items.map((i) => i.id)));
+    const pay = await call('POST', '/api/payments', await sign(secretary), { studentId: student, amount: 4, method: 'cash' });
+    const next = (await call('GET', `/api/notifications/poll?after=${page.lastId}`, token)).json as { items: { id: number; params: Record<string, unknown> }[]; lastId: number };
+    const mine = next.items.find((i) => i.params['paymentId'] === (pay.json as { paymentId: number }).paymentId);
+    expect(mine).toBeTruthy();
+    expect(next.lastId).toBe(Math.max(page.lastId, ...next.items.map((i) => i.id)));
+  });
+
+  it('poll / badges are not counted against the per-host+IP throttle (a whole office behind one address)', async (t) => {
+    need(t);
+    const token = await sign(accountant);
+    let limited = 0;
+    for (const path of ['poll', 'badges']) {
+      // the global throttle counts per route: 310 > its 300 / min
+      for (let i = 0; i < 31; i++) {
+        const batch = await Promise.all(Array.from({ length: 10 }, () =>
+          fetch(`${base}/api/notifications/${path}`, { headers: { authorization: `Bearer ${token}` } }).then((r) => r.status)));
+        limited += batch.filter((x) => x === 429).length;
+      }
+    }
+    expect(limited).toBe(0);
   });
 
   it('idle streams hold no database connection', async (t) => {

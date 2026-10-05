@@ -9,6 +9,7 @@ import { invalidateUserCache } from '../../auth/user-cache.js';
 import { roles, users } from '../../db/tenant.schema.js';
 import type { TenantConn } from '../../db/types.js';
 import { registerHooks, type Values } from '../../registry/hooks.js';
+import { dropHiddenReceipts } from '../notifications/notifications.service.js';
 import { OWNER_ROLE_KEY, assertOwnersRemain, ownerIdsAmong, ownerOnlyError } from './owners.js';
 import { normalizeLogin, revokeSessions } from './users.service.js';
 
@@ -106,7 +107,9 @@ export class UsersHooks implements OnModuleInit {
         }
         return values;
       },
-      afterUpdate() {
+      async afterUpdate(row, _changed, tx) {
+        // its holders who are teacher-limited keep no money notification
+        await dropHiddenReceipts(tx, { roleId: row.id });
         invalidate();
       },
       async beforeDelete(ids, tx) {

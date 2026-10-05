@@ -36,9 +36,47 @@ export interface HubStream {
   readonly expiresAt: number;
   readonly openedAt: number;
   readonly sink: StreamSink;
+  /** which menu badges the user sees (badge hints go only to streams that care); undefined = every hint */
+  readonly see?: StreamSee;
   closed: boolean;
   /** frames held back until the stream is ready (hello + replay written first) */
-  held: { frame: string; notificationId?: number }[] | null;
+  held: { frame: string; item?: NotificationItem }[] | null;
+  /** notifications with an id up to this were counted in `hello` (sent with replay: true, never counted twice) */
+  replayUpTo: number;
+}
+
+/** What a stream's user sees in the menu badges (from their permissions when the stream opened). */
+export interface StreamSee {
+  /** canSeeBalances: «المستحقات» */
+  money: boolean;
+  /** attendance:mark: «تسجيل الحضور» */
+  attendance: boolean;
+  /** a teacher-limited user's teacher id (only their own sessions count); null = not limited */
+  teacherId: number | null;
+}
+
+/**
+ * Which badge counts may have changed: `money` (what students owe), `attendance` = sessions of these teachers
+ * (group's or session's teacher; true = any session).
+ */
+export interface BadgeHint {
+  money?: boolean;
+  attendance?: true | readonly (number | null)[];
+}
+
+export function mergeBadgeHints(a: BadgeHint | null, b: BadgeHint): BadgeHint {
+  if (!a) return { ...b };
+  const att = a.attendance === true || b.attendance === true ? true
+    : a.attendance || b.attendance ? [...new Set([...(a.attendance || []), ...(b.attendance || [])])] : undefined;
+  return { ...(a.money || b.money ? { money: true } : {}), ...(att ? { attendance: att } : {}) };
+}
+
+/** Does a stream's user see a badge this hint is about? */
+export function wantsHint(see: StreamSee | undefined, hint: BadgeHint): boolean {
+  if (!see) return true;
+  if (hint.money && see.money) return true;
+  if (!hint.attendance || !see.attendance) return false;
+  return see.teacherId === null || hint.attendance === true || hint.attendance.includes(see.teacherId);
 }
 
 export interface HubOptions {
@@ -106,6 +144,8 @@ export class NotificationHub {
   private seq = 0;
   private ticker: NodeJS.Timeout | null = null;
   private readonly badgeTimers = new Map<number, NodeJS.Timeout>();
+  /** hints collected per center during the debounce window */
+  private readonly badgeHints = new Map<number, BadgeHint>();
   private readonly badgeListeners = new Set<(tenantId: number) => void>();
   /** false between closeAll() (shutdown) and resume(): new streams are refused */
   private accepting = true;
@@ -140,7 +180,7 @@ export class NotificationHub {
    * Register a new stream (not ready yet: frames are held until ready()). Past the per-user cap the user's oldest
    * stream is closed (bye limit); a full center or process refuses (the caller answers 503 stream_busy).
    */
-  open(p: { tenant: TenantRecord; userId: number; tokenVersion: number; expiresAt: number; sink: StreamSink }): OpenResult {
+  open(p: { tenant: TenantRecord; userId: number; tokenVersion: number; expiresAt: number; sink: StreamSink; see?: StreamSee }): OpenResult {
     if (!this.accepting) return { ok: false, reason: 'closing' }; // shutting down: a new stream would hold the close
     const t = this.tenants.get(p.tenant.id);
     const mine = t?.users.get(p.userId) ?? [];
@@ -155,7 +195,7 @@ export class NotificationHub {
     }
     const stream: HubStream = {
       id: ++this.seq, tenantId: p.tenant.id, userId: p.userId, tokenVersion: p.tokenVersion, expiresAt: p.expiresAt,
-      openedAt: this.o.now(), sink: p.sink, closed: false, held: [],
+      openedAt: this.o.now(), sink: p.sink, see: p.see, closed: false, held: [], replayUpTo: 0,
     };
     let entry = this.tenants.get(p.tenant.id);
     if (!entry) this.tenants.set(p.tenant.id, (entry = { tenant: p.tenant, users: new Map(), count: 0 }));
@@ -171,26 +211,33 @@ export class NotificationHub {
 
   /**
    * The stream's opening frames (hello, replay) were written: send what was held meanwhile, minus the notifications
-   * the replay already carried.
+   * the replay already carried. Notifications up to `lastId` (hello's) were counted in hello's unread total: they go
+   * out with `replay: true` (from now on too), so the client never counts them twice.
    */
-  ready(stream: HubStream, replayed: ReadonlySet<number> = new Set()): void {
+  ready(stream: HubStream, replayed: ReadonlySet<number> = new Set(), lastId = 0): void {
     const held = stream.held ?? [];
     stream.held = null;
+    stream.replayUpTo = lastId;
     for (const h of held) {
-      if (h.notificationId !== undefined && replayed.has(h.notificationId)) continue;
-      this.write(stream, h.frame);
+      if (!h.item) this.write(stream, h.frame);
+      else if (!replayed.has(h.item.id)) this.write(stream, this.notificationFrame(stream, h.item));
     }
+  }
+
+  private notificationFrame(stream: HubStream, item: NotificationItem): string {
+    return sseFrame('notification', item.id <= stream.replayUpTo ? { item, replay: true } : { item }, item.id);
   }
 
   /** Write one event to one stream (held while not ready; a slow client is dropped). */
   send<K extends NotifStreamEventName>(stream: HubStream, event: K, data: NotifStreamPayloads[K], id?: number): void {
     const frame = sseFrame(event, data, id);
     if (stream.held) {
-      stream.held.push(event === 'notification' && id != null ? { frame, notificationId: id } : { frame });
+      const item = event === 'notification' ? (data as NotifStreamPayloads['notification']).item : undefined;
+      stream.held.push(item ? { frame, item } : { frame });
       if (stream.held.reduce((n, h) => n + h.frame.length, 0) > this.o.maxBufferBytes) this.close(stream, 'slow');
       return;
     }
-    this.write(stream, frame);
+    this.write(stream, event === 'notification' ? this.notificationFrame(stream, (data as NotifStreamPayloads['notification']).item) : frame);
   }
 
   /** Raw write with the backpressure rule. */
@@ -221,13 +268,19 @@ export class NotificationHub {
     for (const s of this.streams(tenantId, userId)) this.send(s, 'read', payload);
   }
 
-  /** Menu badge counts of the center may have changed: one `badges` event per debounce window. */
-  badges(tenantId: number): void {
+  /**
+   * Menu badge counts may have changed: one `badges` event per center per debounce window, only to the streams whose
+   * user sees a badge the collected hints are about. Without a hint: every stream (e.g. a role change).
+   */
+  badges(tenantId: number, hint: BadgeHint = { money: true, attendance: true }): void {
+    this.badgeHints.set(tenantId, mergeBadgeHints(this.badgeHints.get(tenantId) ?? null, hint));
     if (this.badgeTimers.has(tenantId)) return;
     const timer = detached(() => setTimeout(() => {
       this.badgeTimers.delete(tenantId);
+      const collected = this.badgeHints.get(tenantId) ?? hint;
+      this.badgeHints.delete(tenantId);
       for (const l of this.badgeListeners) l(tenantId);
-      for (const s of this.streams(tenantId)) this.send(s, 'badges', {});
+      for (const s of this.streams(tenantId)) if (wantsHint(s.see, collected)) this.send(s, 'badges', {});
     }, this.o.badgesDebounceMs));
     timer.unref();
     this.badgeTimers.set(tenantId, timer);
@@ -292,6 +345,7 @@ export class NotificationHub {
     const timer = this.badgeTimers.get(tenantId);
     if (timer) clearTimeout(timer);
     this.badgeTimers.delete(tenantId);
+    this.badgeHints.delete(tenantId);
     return list.length;
   }
 
@@ -305,6 +359,7 @@ export class NotificationHub {
     for (const id of [...this.tenants.keys()]) n += this.closeTenant(id, reason);
     for (const timer of this.badgeTimers.values()) clearTimeout(timer);
     this.badgeTimers.clear();
+    this.badgeHints.clear();
     this.stopTicker();
     return n;
   }

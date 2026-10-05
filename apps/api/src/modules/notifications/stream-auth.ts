@@ -2,9 +2,10 @@
  * Signed-out streams: invalidateUserCache (deactivation, password reset, roles changed, sessions revoked, settings…)
  * makes the hub re-check the open streams of that user (of the whole center when no user is given) once the change
  * committed, with ONE query:
- *   - account gone / deactivated, or no live refresh session left (every device signed out) → `bye signed_out`;
- *   - token_version changed but a session is live (e.g. the user changed their own password on this device) →
- *     `reauth` (the client refreshes; a stale login then fails to refresh and signs out on its own);
+ *   - account gone or deactivated → `bye signed_out` (no reconnect);
+ *   - token_version changed (password changed or reset) or no live refresh session left (sessions revoked, roles
+ *     changed) → `reauth`: the client refreshes, and the refresh decides — the device that changed its own password
+ *     holds the new session and reconnects; a revoked device fails to refresh and signs out;
  *   - anything else (a settings change, another role's permissions) → nothing.
  */
 import { Logger } from '@nestjs/common';
@@ -39,10 +40,10 @@ export async function recheckStreams(conn: TenantConn, tenantId: number, userId?
   let n = 0;
   for (const s of streams) {
     const u = by.get(s.userId);
-    if (!u || !u.active || !u.hasSession) {
+    if (!u || !u.active) {
       hub.close(s, 'signed_out');
       n++;
-    } else if (u.tokenVersion !== s.tokenVersion) {
+    } else if (u.tokenVersion !== s.tokenVersion || !u.hasSession) {
       hub.reauth(s);
       n++;
     }

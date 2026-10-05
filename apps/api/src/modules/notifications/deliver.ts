@@ -4,7 +4,7 @@
  * (user_id, notification) pairs the live hub sends. A dedupe key already used delivers nothing (scheduled producers
  * are idempotent across ticks and restarts).
  */
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import { NOTIF_KINDS, type NotifCategory, type NotificationItem, type NotifKind, type NotifParams, type NotifSeverity } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
 import { rows, toIso } from '../billing/sql.js';
@@ -14,6 +14,11 @@ import { recipientsSql, type Audience } from './audience.js';
 export interface NotifEvent {
   kind: NotifKind;
   params?: NotifParams;
+  /**
+   * A SQL expression giving a jsonb object merged over `params` inside the delivery statement (display names the
+   * producer did not load: a primary-key subquery instead of a read of its own); null / missing rows add nothing.
+   */
+  paramsSql?: SQL;
   /** announcements only */
   title?: string | null;
   body?: string | null;
@@ -71,6 +76,11 @@ export function toDeliveries(list: DeliveredRow[]): Delivery[] {
   });
 }
 
+/** The params column of an event: its JSON, merged with what `paramsSql` reads. */
+export const paramsExpr = (ev: Pick<NotifEvent, 'params' | 'paramsSql'>): SQL => ev.paramsSql
+  ? sql`(${JSON.stringify(ev.params ?? {})}::jsonb || coalesce(${ev.paramsSql}, '{}'::jsonb))`
+  : sql`${JSON.stringify(ev.params ?? {})}::jsonb`;
+
 /** Insert one event and its receipts on `conn` (a transaction / savepoint, or a pool for jobs). */
 export async function deliver(conn: TenantConn, ev: NotifEvent, actorId: number | null = ev.actorId ?? null): Promise<Delivery[]> {
   const def = NOTIF_KINDS[ev.kind];
@@ -80,7 +90,7 @@ export async function deliver(conn: TenantConn, ev: NotifEvent, actorId: number 
     with rcpt as materialized (${recipients}),
     n as (
       insert into notifications (kind, category, severity, params, title, body, link, ref, actor_id, dedupe_key)
-      select ${ev.kind}, ${def.category}, ${def.severity}, ${JSON.stringify(ev.params ?? {})}::jsonb, ${ev.title ?? null}, ${ev.body ?? null},
+      select ${ev.kind}, ${def.category}, ${def.severity}, ${paramsExpr(ev)}, ${ev.title ?? null}, ${ev.body ?? null},
         ${ev.link ?? null}, ${JSON.stringify(ev.ref ?? {})}::jsonb, ${actorId}::int, ${ev.dedupeKey ?? null}
       where exists (select 1 from rcpt)
       on conflict (dedupe_key) where dedupe_key is not null do nothing
