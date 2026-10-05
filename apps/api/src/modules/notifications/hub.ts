@@ -10,8 +10,12 @@
  * debounced per center (one `badges` event per 10 s at most).
  */
 import { NOTIF_LIMITS, type NotifByeReason, type NotifStreamEventName, type NotifStreamPayloads, type NotificationItem } from '@ecms/shared';
+import { als } from '../../core/tenancy/tenant-context.js';
 import type { TenantRecord } from '../../db/types.js';
 import type { Delivery } from './deliver.js';
+
+/** Process-wide timers must not keep the request context they were created in alive (AsyncLocalStorage). */
+const detached = <T>(fn: () => T): T => als.exit(fn);
 
 /** What the hub writes to (an Express Response in production, a fake in unit tests). */
 export interface StreamSink {
@@ -214,11 +218,11 @@ export class NotificationHub {
   /** Menu badge counts of the center may have changed: one `badges` event per debounce window. */
   badges(tenantId: number): void {
     if (this.badgeTimers.has(tenantId)) return;
-    const timer = setTimeout(() => {
+    const timer = detached(() => setTimeout(() => {
       this.badgeTimers.delete(tenantId);
       for (const l of this.badgeListeners) l(tenantId);
       for (const s of this.streams(tenantId)) this.send(s, 'badges', {});
-    }, this.o.badgesDebounceMs);
+    }, this.o.badgesDebounceMs));
     timer.unref();
     this.badgeTimers.set(tenantId, timer);
   }
@@ -248,7 +252,7 @@ export class NotificationHub {
     this.end(stream);
     if (reason === 'slow' && !stream.sink.writableFinished && stream.sink.destroy) {
       // a client that stopped reading would keep the socket (and its 64 KB) forever
-      setTimeout(() => stream.sink.destroy?.(), 5_000).unref();
+      detached(() => setTimeout(() => stream.sink.destroy?.(), 5_000)).unref();
     }
   }
 
@@ -324,7 +328,7 @@ export class NotificationHub {
 
   private startTicker(): void {
     if (this.ticker) return;
-    this.ticker = setInterval(() => this.tick(), this.o.heartbeatMs);
+    this.ticker = detached(() => setInterval(() => this.tick(), this.o.heartbeatMs));
     this.ticker.unref();
   }
 
