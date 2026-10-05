@@ -31,7 +31,7 @@ const PHONE_QUERY = '(max-width: 599.98px)';
   template: `
     <tui-badged-content class="wrap">
       @if (badge(); as b) {
-        <tui-badge-notification tuiSlot="top" size="s" dir="ltr" class="badge" [attr.data-testid]="TID.notif.bellBadge" aria-hidden="true">{{ b }}</tui-badge-notification>
+        <tui-badge-notification tuiSlot="top" size="s" dir="ltr" class="bell-count" [attr.data-testid]="TID.notif.bellBadge" aria-hidden="true">{{ b }}</tui-badge-notification>
       }
       <button tuiIconButton type="button" appearance="flat" size="s" class="bell" iconStart="@tui.bell"
               [tuiDropdown]="phone() ? null : panel" [tuiDropdownOpen]="open()" (tuiDropdownOpenChange)="setOpen($event)" [tuiDropdownEnabled]="!phone()"
@@ -60,14 +60,14 @@ const PHONE_QUERY = '(max-width: 599.98px)';
         <div class="list" role="list">
           @if (!store.recentLoaded() && !rows().length) {
             @for (i of skeleton; track i) {
-              <div tuiCell="m" class="row" role="listitem">
+              <div tuiCell="m" class="item-row" role="listitem">
                 <span tuiAvatar size="s" [round]="false" [tuiSkeleton]="true"></span>
                 <span tuiTitle><span [tuiSkeleton]="true">تم تحصيل دفعة جديدة</span><span tuiSubtitle [tuiSkeleton]="true">يوسف أحمد: 300 ج.م.</span></span>
               </div>
             }
           } @else {
             @for (row of rows(); track row.item.id) {
-              <button tuiCell="m" type="button" class="row" role="listitem" [class.unread]="!row.item.readAt" (click)="openItem(row.item)"
+              <button tuiCell="m" type="button" class="item-row" role="listitem" [class.unread]="!row.item.readAt" (click)="openItem(row.item)"
                       [attr.data-testid]="TID.notif.item(row.item.id)">
                 <span class="tile" [attr.data-severity]="row.text.severity" [tuiAvatar]="row.text.icon" size="s" [round]="false" aria-hidden="true"></span>
                 <span tuiTitle class="text">
@@ -81,7 +81,7 @@ const PHONE_QUERY = '(max-width: 599.98px)';
               <div class="empty">
                 <span class="empty-ico" aria-hidden="true"><tui-icon icon="@tui.bell-off" /></span>
                 <strong>{{ 'notif.empty' | transloco }}</strong>
-                <span class="empty-hint">{{ 'notif.emptyHint' | transloco }}</span>
+                <span class="empty-note">{{ 'notif.emptyHint' | transloco }}</span>
               </div>
             }
           }
@@ -98,7 +98,7 @@ const PHONE_QUERY = '(max-width: 599.98px)';
     :host { display: inline-flex; }
     .wrap { --t-radius: var(--ecms-radius-m); }
     .bell { color: var(--ecms-text-2); }
-    .badge { pointer-events: none; font-variant-numeric: tabular-nums; }
+    .bell-count { pointer-events: none; font-variant-numeric: tabular-nums; }
 
     .panel { inline-size: min(400px, calc(100vw - 32px)); display: flex; flex-direction: column; }
     .head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px 16px; }
@@ -112,13 +112,13 @@ const PHONE_QUERY = '(max-width: 599.98px)';
     .offer-text { flex: 1; min-inline-size: 0; }
     .offer-btn { flex: none; font-weight: 500; }
     .list { display: flex; flex-direction: column; gap: 2px; padding: 0 8px; max-block-size: min(480px, 60vh); overflow-y: auto; }
-    .row {
+    .item-row {
       inline-size: 100%; box-sizing: border-box; border-radius: var(--ecms-radius-m); text-align: start; align-items: flex-start;
       position: relative; padding-inline-end: 28px; color: var(--ecms-text);
     }
-    button.row { cursor: pointer; transition: background-color var(--ecms-dur) var(--ecms-ease); }
-    button.row:hover { background: var(--ecms-surface-2); }
-    button.row:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: -2px; }
+    button.item-row { cursor: pointer; transition: background-color var(--ecms-dur) var(--ecms-ease); }
+    button.item-row:hover { background: var(--ecms-surface-2); }
+    button.item-row:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: -2px; }
     .tile { flex: none; background: var(--ecms-muted-bg); color: var(--ecms-muted); }
     .tile[data-severity='info'] { background: var(--ecms-info-bg); color: var(--ecms-info); }
     .tile[data-severity='success'] { background: var(--ecms-ok-bg); color: var(--ecms-ok); }
@@ -126,7 +126,7 @@ const PHONE_QUERY = '(max-width: 599.98px)';
     .tile[data-severity='danger'] { background: var(--ecms-bad-bg); color: var(--ecms-bad); }
     .text { min-inline-size: 0; gap: 2px; }
     .title { font-weight: 400; line-height: 1.45; overflow-wrap: anywhere; }
-    .row.unread .title { font-weight: 600; }
+    .item-row.unread .title { font-weight: 600; }
     .body { display: block; color: var(--ecms-text-2); line-height: 1.45; overflow-wrap: anywhere; }
     .time { display: block; color: var(--ecms-text-3); font: var(--ecms-font-caption); }
     .dot {
@@ -135,7 +135,7 @@ const PHONE_QUERY = '(max-width: 599.98px)';
     }
     .empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 16px 24px; text-align: center; }
     .empty-ico { display: grid; place-items: center; inline-size: 48px; block-size: 48px; border-radius: 16px; background: var(--ecms-surface-2); color: var(--ecms-text-2); font-size: 22px; margin-block-end: 4px; }
-    .empty-hint { color: var(--ecms-text-2); font: var(--ecms-font-caption); max-inline-size: 30ch; }
+    .empty-note { color: var(--ecms-text-2); font: var(--ecms-font-caption); max-inline-size: 30ch; }
     .foot { padding: 8px 12px 12px; border-block-start: 1px solid var(--ecms-border); margin-block-start: 8px; }
     .view-all { inline-size: 100%; }
     @media (max-width: 599.98px) {

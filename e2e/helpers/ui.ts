@@ -121,3 +121,30 @@ export const bidiFree = (s: string | null | undefined): string => (s ?? '').repl
 export async function expectTextContains(locator: Locator, expected: string): Promise<void> {
   await expect.poll(async () => bidiFree(await locator.textContent())).toContain(expected);
 }
+
+/**
+ * Tracks the page's requests so a test can wait until it has settled. `waitForLoadState('networkidle')` never resolves
+ * in a signed-in center: the notifications stream (`API.notifications.stream`, a long-lived fetch) is always open.
+ * Create it before the navigation whose requests should count: `const net = watchNetwork(page); …; await net.quiet();`
+ */
+export function watchNetwork(page: Page, ignore: RegExp = /\/api\/notifications\/stream(\?|$)/): { quiet(ms?: number, timeout?: number): Promise<void> } {
+  const inflight = new Set<unknown>();
+  let last = Date.now();
+  const counts = (url: string) => !ignore.test(url);
+  page.on('request', (r) => {
+    if (!counts(r.url())) return;
+    inflight.add(r);
+    last = Date.now();
+  });
+  const done = (r: { url(): string }) => {
+    if (inflight.delete(r)) last = Date.now();
+  };
+  page.on('requestfinished', done);
+  page.on('requestfailed', done);
+  return {
+    /** resolves once no counted request has been open for `ms` (like networkidle's 500 ms) */
+    async quiet(ms = 500, timeout = 15_000): Promise<void> {
+      await expect.poll(() => inflight.size === 0 && Date.now() - last >= ms, { timeout, intervals: [100] }).toBe(true);
+    },
+  };
+}

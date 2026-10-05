@@ -61,7 +61,7 @@ const CATEGORY_ICON: Record<NotifCategory, string> = {
         } @else if (loading() && !rows().length) {
           <div class="list" aria-busy="true">
             @for (i of skeleton; track i) {
-              <div tuiCell="m" class="row">
+              <div tuiCell="m" class="item-row">
                 <span tuiAvatar size="s" [round]="false" [tuiSkeleton]="true"></span>
                 <span tuiTitle><span [tuiSkeleton]="true">تم تحصيل دفعة جديدة من الطالب</span><span tuiSubtitle [tuiSkeleton]="true">يوسف أحمد كامل: 300 ج.م.</span></span>
               </div>
@@ -76,7 +76,7 @@ const CATEGORY_ICON: Record<NotifCategory, string> = {
         } @else {
           <div class="list" role="list">
             @for (row of rows(); track row.item.id) {
-              <div tuiCell="m" class="row" role="listitem" [class.unread]="!row.item.readAt" [attr.data-testid]="TID.notif.item(row.item.id)">
+              <div tuiCell="m" class="item-row" role="listitem" [class.unread]="!row.item.readAt" [attr.data-testid]="TID.notif.item(row.item.id)">
                 <span class="tile" [attr.data-severity]="row.text.severity" [tuiAvatar]="row.text.icon" size="s" [round]="false" aria-hidden="true"></span>
                 <span tuiTitle class="text">
                   <button type="button" class="open" (click)="openItem(row.item)">{{ row.text.title }}</button>
@@ -98,7 +98,7 @@ const CATEGORY_ICON: Record<NotifCategory, string> = {
             }
           </div>
           @if (nextBefore()) {
-            <div class="more">
+            <div class="load-more">
               <button tuiButton type="button" appearance="secondary" size="m" iconStart="@tui.chevrons-down" [loading]="loadingMore()" (click)="more()">
                 {{ 'notif.page.more' | transloco }}
               </button>
@@ -120,14 +120,14 @@ const CATEGORY_ICON: Record<NotifCategory, string> = {
     .chip:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: 2px; }
 
     .list { display: flex; flex-direction: column; border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m); overflow: clip; }
-    .row {
+    .item-row {
       position: relative; align-items: flex-start; padding-inline: 12px; color: var(--ecms-text);
       border-block-end: 1px solid var(--ecms-border); transition: background-color var(--ecms-dur) var(--ecms-ease);
     }
-    .row:last-child { border-block-end: 0; }
-    .row:hover { background: var(--ecms-surface-2); }
-    .row.unread { background: color-mix(in srgb, var(--ecms-surface-2) 55%, transparent); }
-    .row.unread:hover { background: var(--ecms-surface-2); }
+    .item-row:last-child { border-block-end: 0; }
+    .item-row:hover { background: var(--ecms-surface-2); }
+    .item-row.unread { background: color-mix(in srgb, var(--ecms-surface-2) 55%, transparent); }
+    .item-row.unread:hover { background: var(--ecms-surface-2); }
     .tile { flex: none; background: var(--ecms-muted-bg); color: var(--ecms-muted); }
     .tile[data-severity='info'] { background: var(--ecms-info-bg); color: var(--ecms-info); }
     .tile[data-severity='success'] { background: var(--ecms-ok-bg); color: var(--ecms-ok); }
@@ -140,21 +140,21 @@ const CATEGORY_ICON: Record<NotifCategory, string> = {
     }
     .open::after { content: ''; position: absolute; inset: 0; }
     .open:focus-visible::after { outline: 2px solid var(--ecms-focus); outline-offset: -2px; border-radius: var(--ecms-radius-s); }
-    .row.unread .open { font-weight: 600; }
+    .item-row.unread .open { font-weight: 600; }
     .body { display: block; color: var(--ecms-text-2); line-height: 1.45; overflow-wrap: anywhere; }
     .meta { display: flex; flex-wrap: wrap; gap: 6px; color: var(--ecms-text-3); font: var(--ecms-font-caption); }
     .actions { position: relative; z-index: 1; display: flex; align-items: center; gap: 2px; flex: none; align-self: center; }
     .act { color: var(--ecms-text-2); }
     .dot { inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--ecms-ink); margin-inline: 6px; }
-    .more { display: flex; justify-content: center; }
+    .load-more { display: flex; justify-content: center; }
     .grow { flex: 1; align-self: center; }
     @media (max-width: 599.98px) {
       .seg { inline-size: 100%; }
       .seg > button { flex: 1; }
       .chips { flex-wrap: nowrap; overflow-x: auto; margin-inline: -16px; padding-inline: 16px; scrollbar-width: none; }
       .chip { flex: none; min-block-size: 36px; }
-      .row { padding-inline: 10px 4px; }
-      .more button { inline-size: 100%; }
+      .item-row { padding-inline: 10px 4px; }
+      .load-more button { inline-size: 100%; }
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
