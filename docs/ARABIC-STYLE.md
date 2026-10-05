@@ -112,5 +112,23 @@ Example from the owner: «رقم المحمول». Not the Gulf «رقم الج�
 | Link / domain / logo | الرابط / النطاق (الدومين) / الشعار | اللينك، اللوجو |
 | Dark / light mode | الوضع الداكن / الوضع الفاتح | |
 | Today / this month / now | اليوم / هذا الشهر / الآن | النهارده، الشهر ده، دلوقتي |
+| Server / system / internet | الخادم / النظام / الإنترنت | السيرفر، السيستم، النت |
+| Owner (role, badge) / "ask someone in charge" | المالك / «إدارة المركز» | مدير السنتر |
+| Verification code (DNS) | الرمز | الكود (only «كود الطالب») |
+| Fees reminder | رسالة المستحقات | المصاريف |
+| Loading / searching | جارٍ التحميل… / جارٍ البحث… | بندوّر |
+| Full group / seats left | مكتملة / الأماكن المتاحة: {{n}} | كاملة، فاضل |
+| Session phase | قادمة / جارية الآن / انتهت / ملغاة | جاية، شغالة دلوقتي، خلصت، اتلغت |
+| Overdue badge | متأخر في السداد | متأخر في الدفع |
+| Amount owed on a row | «المستحق: {{amount}}» | «عليه» |
+| Not marked yet / the rest absent | لم يُسجَّل بعد / الباقون غائبون | لسه، الباقي غايب |
+| Guest: confirm / rejected-row fix / withdrawn | إضافة إلى الكشف / تسجيل من خارج المجموعة / منسحب من هذه المجموعة | سجّله ضيف، انسحب |
+| Generic error / irreversible | «حدث خطأ. حاول مرة أخرى.» / «لا يمكن التراجع عن ذلك.» | حصلت مشكلة |
+| Same teacher / room / time | المدرس نفسه / القاعة نفسها / في الوقت نفسه | نفس المدرس |
+| Appointment(s) in a schedule | موعد / مواعيد | ميعاد |
+| Active-students KPI | الطلاب المستمرون | الطلاب النشطين |
+| Import | ورقة العمل، المطابقة بـ، للإضافة / للتحديث، تمت الإضافة / تم التحديث / تم التخطي / تعذّر الاستيراد | الشيت |
+| File sizes | ميجابايت / كيلوبايت / جيجابايت | ميجا، كيلو |
+| Dialog | نافذة | حوار |
 
 When a term is missing here, choose the word an Egyptian ministry or school letter would use. Report the choice so that it can be added to this glossary.
