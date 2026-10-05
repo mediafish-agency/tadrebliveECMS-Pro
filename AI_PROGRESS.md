@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-05 12:45. **PRODUCTION = 78e857f** (round 4 + numbers read left to right in the Arabic UI). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). **IN PROGRESS (2026-10-05): remove-guest button on the attendance sheet** (branch r4-guest; DELETE /api/sessions/:id/attendance/:studentId for non-members only; see §6e).
+> Read this first when resuming. Last updated: 2026-10-05 12:45. **PRODUCTION = ffc70cc** (round 4 + numbers left to right + remove a guest from the attendance sheet). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). Nothing in progress.
 
 ## 1. Original task and final objectives
 - **Round 1:** a SaaS for Egyptian education centers.
@@ -93,9 +93,11 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
 - Fix: `ltrNumber()` (`apps/web/src/app/core/i18n/ltr-number.ts`): LRI…PDI isolate + LRM fences between digit runs; a gap with Arabic letters (ج.م., م) is its own RLI isolate. Used by the money / num / phone / login / appDate pipes in the Arabic UI. `num: 0 : 'signed'` / `num: 2 : 'percent'` put «+»/«%» inside the number. Multi-number counters are `<bdi dir="ltr">`; generic number inputs `dir="ltr"`. `toLatinDigits` drops bidi controls (copy-paste). e2e text with numbers: `expectTextContains()` (e2e/helpers/ui.ts). Rule documented in docs/DESIGN.md. `scripts/dev/screens.mjs --numerals arab`.
 - Verified in production with Arabic-Indic digits (pixel positions in Chromium): 154/154 phones, 80/80 amounts and the pager left to right; smoke 2/2; 0 console errors. Local: vitest 848 passed; e2e full/users-roles/attendance-guest 3/3, time-input/m2o/smoke 24/24.
 
-## 6e. Remove a guest from the attendance sheet (user request 2026-10-05): IN PROGRESS
+## 6e. Remove a guest from the attendance sheet (user request 2026-10-05): DEPLOYED ffc70cc
 - Owner: «in the row for a guest student I need a button to remove it if I need to redo the action».
-- Plan: API `DELETE /api/sessions/:id/attendance/:studentId` (guests only; member → 409 member_not_removable; releases any charge via settlement, deletes the mark, audited); web: ✕ on guest rows (unsaved → local remove; saved → confirm → DELETE); tests + e2e; then gates → backup → deploy → prod check.
+- API `DELETE /api/sessions/:sessionId/attendance/:studentId` (attendance:mark + teacher scope): guest only (member → 409 member_not_removable, cancelled session → 409), idempotent 204; one tx with the save's lock order; releases any live charge (cancelCharges → credit), deletes the row, writes an audit_log row (attendance delete).
+- Web: red «شيله» button (tuiButton xs secondary-destructive, @tui.user-minus; hint/aria «شيله من الكشف»; TID.attendance.guestRemove(id)) on guest rows only; unsaved guest → removed locally; saved → confirm → flush pending saves → DELETE → row removed; Toast «اتشال من الكشف».
+- Gates: vitest 856 passed; e2e attendance-guest (incl. remove saved + remove unsaved) / full / users-roles 3/3, time-input/m2o/smoke 24/24; prod: backup OK, deploy healthy, demo session 31 shows «شيله» on both guest rows, smoke 2/2, 0 console errors.
 
 ## 6b. Other possible next steps (not requested yet)
 1. Host the desktop installers for download, e.g. `/downloads` on the VPS, or trigger the GitHub workflow for Windows.
