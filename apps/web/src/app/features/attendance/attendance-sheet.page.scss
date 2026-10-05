@@ -110,6 +110,9 @@ h1 { margin: 0; }
   // a guest added on this sheet: its warnings in a tooltip (focusable icon)
   .warn-ico { color: var(--ecms-warn); margin-inline-start: 2px; border: 0; font-size: 14px; }
 }
+/* «شيله من الكشف» on a guest row: a quiet icon next to the guest tag (44px hitbox on phones, styles/_taiga.scss) */
+.guest-remove { flex: none; }
+
 /* a mark the server did not save */
 .rejected {
   flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--ecms-space-2); margin: 0;

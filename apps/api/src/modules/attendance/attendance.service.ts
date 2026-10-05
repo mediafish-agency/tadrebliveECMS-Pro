@@ -1,16 +1,18 @@
 /**
- * Attendance (كشف الحضور): day cards, the sheet of one session, and the batched save.
+ * Attendance (كشف الحضور): day cards, the sheet of one session, the batched save, and taking a guest off the sheet.
  * Save = one transaction: the guest guard (guests.ts), a single INSERT … SELECT FROM unnest(...) ON CONFLICT DO UPDATE,
  * the session marked done, then per-session plan charges (create / reopen / cancel) and credit application.
  */
 import { sql } from 'drizzle-orm';
 import type { AttendanceMark, AttendanceSheet, AttendanceSheetRow, Lang, SaveAttendanceResponse, SessionCard } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
+import { apiError } from '../../core/http/errors.js';
+import { applyCredit, audit, lockStudents } from '../billing/ledger.js';
 import { loadCenter, one, pgArray, rows, toIso } from '../billing/sql.js';
 import { ensureSessionsForDate } from '../groups/sessions.js';
 import { parallelSessions, rejectedGuests } from './guests.js';
 import { sessionCards, teacherFilter, toCard } from './session-cards.js';
-import { sessionCancelled, sessionNotFound as notFound, settleSessionCharges } from './settlement.js';
+import { releaseMarkCharges, sessionCancelled, sessionNotFound as notFound, settleSessionCharges } from './settlement.js';
 
 /** Cards for one day; missing sessions of active groups are generated first (idempotent). */
 export async function dayCards(conn: TenantConn, date: string, teacherId: number | null, lang: Lang): Promise<SessionCard[]> {
@@ -70,6 +72,59 @@ interface LockedSession {
   teacherId: number | null;
 }
 
+/** The session row, locked (first in the lock order); 404 outside the teacher's scope, 409 when cancelled. */
+async function lockSession(tx: TenantConn, sessionId: number, teacherId: number | null): Promise<LockedSession> {
+  const s = await one<LockedSession>(tx, sql`
+    select s.id, s.group_id as "groupId", s.date, s.state, g.teacher_id as "groupTeacherId", s.teacher_id as "teacherId"
+    from class_sessions s join groups g on g.id = s.group_id where s.id = ${sessionId} for update of s`);
+  if (!s) throw notFound();
+  if (teacherId !== null && s.groupTeacherId !== teacherId && s.teacherId !== teacherId) throw notFound();
+  if (s.state === 'cancelled') throw sessionCancelled();
+  return s;
+}
+
+export const memberNotRemovable = () => apiError(409, 'member_not_removable', {
+  ar: 'الطالب ده مشترك في المجموعة، مينفعش يتشال من الكشف. سجّله غايب.',
+  en: 'This student is enrolled in the group and cannot be removed from the sheet; mark them absent instead',
+});
+
+/**
+ * DELETE /api/sessions/:id/attendance/:studentId — take a GUEST off the sheet (added by mistake): one transaction under
+ * the save's locks (session row → the attendance row → the student). A member of the group on the session date (the
+ * sheet's member rule) is never removed: 409 member_not_removable (mark them absent). No mark on the session: nothing to
+ * do (idempotent). Any charge tied to the mark is released first (paid parts back to credit, charge_id cleared), then
+ * the row is deleted and the freed credit applied. Audited (audit_log 'attendance' delete: the row itself is gone).
+ * Returns whether a mark was removed.
+ */
+export async function removeGuestMark(
+  tx: TenantConn, sessionId: number, studentId: number, teacherId: number | null, actor: { userId: number | null; ip: string | null },
+): Promise<boolean> {
+  const s = await lockSession(tx, sessionId, teacherId);
+  const member = await one<{ yes: boolean }>(tx, sql`
+    select true as yes from enrollments e
+    where e.group_id = ${s.groupId} and e.student_id = ${studentId} and e.state = 'active'
+      and e.start_date <= ${s.date}::date and (e.end_date is null or e.end_date >= ${s.date}::date)
+    limit 1`);
+  if (member) throw memberNotRemovable();
+  const mark = await one<{ id: number; status: string; note: string | null; checkInAt: Date | string | null; markedBy: number | null }>(tx, sql`
+    select id, status, note, check_in_at as "checkInAt", marked_by as "markedBy"
+    from attendance where session_id = ${s.id} and student_id = ${studentId} for update`);
+  if (!mark) return false;
+
+  await lockStudents(tx, [studentId]);
+  const released = await releaseMarkCharges(tx, s.id, studentId);
+  await tx.execute(sql`delete from attendance where id = ${mark.id}`);
+  if (released.students.length) await applyCredit(tx, released.students);
+  await audit(tx, {
+    userId: actor.userId, model: 'attendance', recordId: mark.id, action: 'delete', ip: actor.ip,
+    changes: {
+      sessionId: s.id, studentId, status: mark.status, note: mark.note, checkInAt: toIso(mark.checkInAt), markedBy: mark.markedBy,
+      guest: true, chargesCancelled: released.cancelled,
+    },
+  });
+  return true;
+}
+
 /** Last mark per student wins (a double tap in the UI must not fail the batch). */
 function dedupe(marks: readonly AttendanceMark[]): AttendanceMark[] {
   const m = new Map<number, AttendanceMark>();
@@ -86,12 +141,7 @@ export async function saveAttendance(
   tx: TenantConn, sessionId: number, input: readonly AttendanceMark[], teacherId: number | null, userId: number | null,
   guestsConfirmed: readonly number[] = [],
 ): Promise<SaveAttendanceResponse> {
-  const s = await one<LockedSession>(tx, sql`
-    select s.id, s.group_id as "groupId", s.date, s.state, g.teacher_id as "groupTeacherId", s.teacher_id as "teacherId"
-    from class_sessions s join groups g on g.id = s.group_id where s.id = ${sessionId} for update of s`);
-  if (!s) throw notFound();
-  if (teacherId !== null && s.groupTeacherId !== teacherId && s.teacherId !== teacherId) throw notFound();
-  if (s.state === 'cancelled') throw sessionCancelled();
+  const s = await lockSession(tx, sessionId, teacherId);
 
   const all = dedupe(input);
   if (!all.length) return { saved: 0, charged: 0, rejected: [] };

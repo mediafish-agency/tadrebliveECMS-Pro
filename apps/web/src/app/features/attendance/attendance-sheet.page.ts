@@ -6,7 +6,7 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { TuiButton, TuiHint, TuiIcon, TuiLoader } from '@taiga-ui/core';
-import { TuiSkeleton, TuiTooltip } from '@taiga-ui/kit';
+import { TuiButtonLoading, TuiSkeleton, TuiTooltip } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import {
   ATTENDANCE_STATUS, REMINDER_MESSAGE_MAX, TID, type AttendanceSheetRow, type AttendanceStatus, type GuestCheckResponse,
@@ -15,6 +15,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { AppContext } from '../../core/context/app-context';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { ConfirmService } from '../../core/feedback/confirm.dialog';
 import { Toast } from '../../core/feedback/toast.service';
 import { EcmsDialogs } from '../../core/ui/dialogs';
 import { EmptyState } from '../../shared/ui/empty-state';
@@ -45,7 +46,8 @@ interface ScanFeedback { kind: 'ok' | 'warn' | 'bad'; text: string }
 @Component({
   selector: 'ecms-attendance-sheet',
   imports: [
-    RouterLink, TuiButton, TuiHint, TuiIcon, TuiLoader, TuiSkeleton, TuiTooltip, TranslocoDirective, EmptyState, ...I18N_PIPES,
+    RouterLink, TuiButton, TuiButtonLoading, TuiHint, TuiIcon, TuiLoader, TuiSkeleton, TuiTooltip, TranslocoDirective, EmptyState,
+    ...I18N_PIPES,
   ],
   providers: [provideTranslocoScope('attendance', 'reminders'), AttendanceSheetStore],
   templateUrl: './attendance-sheet.page.html',
@@ -61,6 +63,7 @@ export class AttendanceSheetPage {
   private reminders = inject(RemindersApi);
   private reminderAccess = inject(ReminderAccess);
   private toast = inject(Toast);
+  private confirm = inject(ConfirmService);
   private app = inject(AppContext);
   private api = inject(AttendanceApi);
   private dialogs = inject(EcmsDialogs);
@@ -92,6 +95,8 @@ export class AttendanceSheetPage {
   private feedbackTimer: ReturnType<typeof setTimeout> | null = null;
   /** a guest check or the guest dialog is open: one at a time */
   readonly guestBusy = signal(false);
+  /** the guest being taken off the sheet on the server (its remove button waits) */
+  readonly removingId = signal<number | null>(null);
   /** codes scanned while a guest check / dialog was busy: handled one by one once it is done */
   private readonly pendingScans: string[] = [];
   /** keystrokes of a scan typed while the guest dialog holds the focus (captureScan) */
@@ -209,6 +214,46 @@ export class AttendanceSheetPage {
   }
 
   /** A row the server did not save as guest_unconfirmed (e.g. withdrawn meanwhile): check it again, confirm it as a guest. */
+  /**
+   * «شيله من الكشف» on a guest row (added by mistake). An unsaved guest goes at once, here only; a saved one after a
+   * confirm, through the server (DELETE; pending marks are saved first). Focus: a keyboard user lands on the next row
+   * (or the previous one, or the scan box), a pointer goes back to the scanner — like the status buttons.
+   */
+  protected async removeGuest(row: AttendanceSheetRow, index: number, e?: MouseEvent) {
+    if (!this.canMark() || !row.guest || this.removingId() !== null) return;
+    const byKeyboard = !e || e.detail === 0;
+    const removed = () => {
+      this.toast.success(this.i18n.t('attendance.sheet.guestRemoved', { name: row.name }));
+      this.focusAfterRemoval(index, byKeyboard);
+    };
+    if (this.store.removeUnsavedGuest(row.studentId)) return removed();
+    const ok = await this.confirm.ask({
+      title: this.i18n.t('attendance.sheet.guestRemoveTitle', { name: row.name }),
+      message: this.i18n.t('attendance.sheet.guestRemoveBody'),
+      confirmText: this.i18n.t('attendance.sheet.guestRemoveOk'),
+      danger: true,
+      icon: 'user-minus',
+    });
+    if (!ok) return;
+    this.removingId.set(row.studentId);
+    try {
+      await this.store.removeSavedGuest(row.studentId);
+      removed();
+    } catch (err) {
+      this.toast.error(err);
+    } finally {
+      this.removingId.set(null);
+    }
+  }
+
+  private focusAfterRemoval(index: number, byKeyboard: boolean) {
+    afterNextRender(() => {
+      const rows = this.host.nativeElement.querySelectorAll<HTMLElement>('.row');
+      if (byKeyboard && rows.length) rows.item(Math.min(index, rows.length - 1)).focus();
+      else this.focusScan();
+    }, { injector: this.injector });
+  }
+
   protected fixRejected(row: AttendanceSheetRow) {
     if (!this.canMark() || this.guestBusy()) return;
     this.runGuestCheck({ studentId: row.studentId }, row.code);

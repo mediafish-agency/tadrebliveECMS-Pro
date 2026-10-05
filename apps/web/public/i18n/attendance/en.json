@@ -48,7 +48,13 @@
       "student_archived": "Not saved: this student was archived.",
       "student_inactive": "Not saved: this student is no longer active."
     },
-    "rejectedFix": "Add as guest"
+    "rejectedFix": "Add as guest",
+    "guestRemoveShort": "Remove",
+    "guestRemove": "Remove from this sheet",
+    "guestRemoveTitle": "Remove {{name}} from this session’s sheet?",
+    "guestRemoveBody": "They are a guest, not enrolled in the group; their attendance for this session is deleted.",
+    "guestRemoveOk": "Remove",
+    "guestRemoved": "Removed from the sheet: {{name}}"
   },
   "guest": {
     "title": "Add a student from another group",

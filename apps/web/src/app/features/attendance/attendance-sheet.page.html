@@ -124,6 +124,14 @@
                     } @else {
                       <span class="tag info" [attr.data-testid]="TID.attendance.guestTag(row.studentId)"><tui-icon icon="@tui.arrow-left-right" />{{ t('attendance.sheet.guest') }}</span>
                     }
+                    <!-- a guest added by mistake can be taken off the sheet (members never: mark them absent) -->
+                    @if (canMark()) {
+                      <button tuiButton type="button" appearance="secondary-destructive" size="xs" iconStart="@tui.user-minus" class="guest-remove"
+                              [tuiHint]="t('attendance.sheet.guestRemove')" [attr.aria-label]="t('attendance.sheet.guestRemove')"
+                              [loading]="removingId() === row.studentId" [disabled]="removingId() !== null"
+                              (click)="removeGuest(row, i, $event)"
+                              [attr.data-testid]="TID.attendance.guestRemove(row.studentId)">{{ t('attendance.sheet.guestRemoveShort') }}</button>
+                    }
                   }
                   @if (row.balanceDue > 0) {
                     <span class="tag due"><tui-icon icon="@tui.banknote" />{{ t('attendance.sheet.owes', { amount: (row.balanceDue | money) }) }}</span>

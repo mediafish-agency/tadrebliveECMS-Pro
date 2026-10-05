@@ -7,10 +7,12 @@
  * time_conflict (12-hour time), «سجّله ضيف» adds the row, the autosave confirms the guest; the scanned student is then
  * confirmed too, while a member scanned with the dialog open is still marked (the dialog holds the focus); the warnings
  * tooltip opens from the keyboard; a member withdrawn while the sheet is open is not saved (the row says why) until
- * «سجّله ضيف» confirms them; every guest is still there after a reload. Fails on any console error.
+ * «سجّله ضيف» confirms them; every guest is still there after a reload. «شيله من الكشف» takes a saved guest off after a
+ * confirm (DELETE; gone after a reload too, the counters follow), and a guest added by mistake goes before it is ever
+ * saved without a confirm or a request. Fails on any console error.
  *   E2E_PLATFORM_URL=http://ecms.localhost:4303 E2E_PLATFORM_EMAIL=… E2E_PLATFORM_PASSWORD=… npx playwright test e2e/attendance-guest.spec.ts
  */
-import { expect, test, type Response } from '@playwright/test';
+import { expect, test, type Page, type Request, type Response } from '@playwright/test';
 import {
   API, TID, and, cairoToday, type RecordData, type SaveAttendanceRequest, type SaveAttendanceResponse, type ScheduleSlot,
 } from '@ecms/shared';
@@ -19,11 +21,25 @@ import { openAttendanceSheet } from './helpers/attendance.js';
 import { loginAs } from './helpers/auth.js';
 import { ENV } from './helpers/env.js';
 import { createCenter, uniqueCenter } from './helpers/platform.js';
-import { expectTextContains, pathIs, pickSuggestion } from './helpers/ui.js';
+import { expectTextContains, pathIs, pickSuggestion, readCount } from './helpers/ui.js';
 
 const DAILY: ScheduleSlot[] = [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, start: '16:00', end: '18:00' }));
 const GROUPS = { sheet: 'فيزيا منى', own: 'فيزيا سامح', parallel: 'فيزيا منى التانية' };
 const STUDENTS = { member: 'يوسف أحمد كامل', guest: 'مريم سامي فؤاد', scanned: 'عمر خالد يسري', leaving: 'هالة محمود سعيد' };
+
+/** The sheet header's counters (حاضر / متأخر / بعذر / غايب / لسه) as numbers. */
+async function sheetCounts(page: Page): Promise<Record<'present' | 'late' | 'excused' | 'absent' | 'unmarked', number>> {
+  const read = (key: string) => readCount(page.locator(`.counts .count.${key} dd`));
+  return { present: await read('present'), late: await read('late'), excused: await read('excused'), absent: await read('absent'), unmarked: await read('unmarked') };
+}
+
+/** Everyone on the sheet is checked in (present or late, by the clock) and nobody is left unmarked. */
+async function expectCheckedIn(page: Page, n: number): Promise<void> {
+  await expect.poll(async () => {
+    const c = await sheetCounts(page);
+    return { checkedIn: c.present + c.late, excused: c.excused, absent: c.absent, unmarked: c.unmarked };
+  }).toEqual({ checkedIn: n, excused: 0, absent: 0, unmarked: 0 });
+}
 
 test('attendance: a student from another group joins the sheet as a guest after the warnings', async ({ page }) => {
   test.skip(!ENV.platformEmail || !ENV.platformPassword, 'set E2E_PLATFORM_EMAIL and E2E_PLATFORM_PASSWORD to run this flow');
@@ -192,6 +208,53 @@ test('attendance: a student from another group joins the sheet as a guest after 
     expect(await api.count('attendance', and(['sessionId', '=', sessionId], ['studentId', '=', students.scanned.id]))).toBe(1);
     await expect(page.getByTestId(TID.attendance.guestTag(students.leaving.id))).toBeVisible();
     expect(await api.count('attendance', ['sessionId', '=', sessionId])).toBe(4);
+    await expectCheckedIn(page, 4);
+  });
+
+  await test.step('«شيله من الكشف» on a saved guest: confirm, DELETE, the row and its count go (also after a reload)', async () => {
+    await expect(page.getByTestId(TID.attendance.guestRemove(students.member.id))).toHaveCount(0); // members: mark them absent
+    const deleted = page.waitForResponse((r: Response) => r.request().method() === 'DELETE'
+      && pathIs(r.url(), API.attendance.removeGuest(sessionId, students.guest.id)));
+    await page.getByTestId(TID.attendance.guestRemove(students.guest.id)).click();
+    await expect(page.getByRole('dialog')).toContainText(STUDENTS.guest);
+    await page.getByTestId('confirm-ok').click();
+    expect((await deleted).status()).toBe(204);
+    await expect(page.getByTestId(TID.attendance.row(students.guest.id))).toHaveCount(0);
+    await expectCheckedIn(page, 3);
+
+    await page.reload();
+    await expect(page.getByTestId(TID.attendance.row(students.member.id))).toBeVisible();
+    await expect(page.getByTestId(TID.attendance.row(students.guest.id))).toHaveCount(0);
+    await expectCheckedIn(page, 3);
+    expect(await api.count('attendance', and(['sessionId', '=', sessionId], ['studentId', '=', students.guest.id]))).toBe(0);
+    expect(await api.count('attendance', ['sessionId', '=', sessionId])).toBe(3);
+  });
+
+  await test.step('a guest added by mistake goes before it is ever saved: no confirm, no request', async () => {
+    const sent: string[] = [];
+    const watch = (r: Request): void => {
+      const url = r.url();
+      if (pathIs(url, API.attendance.save(sessionId)) || pathIs(url, API.attendance.removeGuest(sessionId, students.guest.id))) sent.push(r.method());
+    };
+    page.on('request', watch);
+    try {
+      await page.getByTestId(TID.attendance.addGuest).click();
+      await pickSuggestion(page, page.getByTestId(TID.attendance.guestPicker), STUDENTS.guest);
+      await expect(page.getByTestId(TID.attendance.guestWarning('not_enrolled'))).toBeVisible();
+      await page.getByTestId(TID.attendance.guestConfirm).click();
+      await expect(page.getByTestId(TID.attendance.row(students.guest.id))).toBeVisible();
+      await expectCheckedIn(page, 4);
+      // within the 1 s autosave delay: the guest never reached the server, so it just goes
+      await page.getByTestId(TID.attendance.guestRemove(students.guest.id)).click();
+      await expect(page.getByTestId(TID.attendance.row(students.guest.id))).toHaveCount(0);
+      await expect(page.getByTestId('confirm-ok')).toHaveCount(0);
+      await expectCheckedIn(page, 3);
+      await page.waitForTimeout(1_500); // past the autosave delay: nothing left to send
+      expect(sent).toEqual([]);
+    } finally {
+      page.off('request', watch);
+    }
+    expect(await api.count('attendance', ['sessionId', '=', sessionId])).toBe(3);
   });
 
   expect(consoleErrors).toEqual([]);
