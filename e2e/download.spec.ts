@@ -7,6 +7,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { API, TID } from '@ecms/shared';
 import { loginAs } from './helpers/auth.js';
+import { navItem } from './helpers/nav.js';
 import { ENV } from './helpers/env.js';
 
 const SHA = (c: string): string => c.repeat(64);
@@ -287,7 +288,7 @@ test.describe('desktop downloads page', () => {
     test.skip(!ENV.platformEmail || !ENV.platformPassword, 'set E2E_PLATFORM_EMAIL and E2E_PLATFORM_PASSWORD');
     await stubManifest(page, MANIFEST);
     await loginAs(page, ENV.platformUrl, ENV.platformEmail!, ENV.platformPassword!);
-    await expect(page.getByTestId(TID.shell.nav('download'))).toBeVisible();
+    await expect(await navItem(page, 'download')).toBeVisible(); // inside the «المنصة» accordion group
     await page.getByTestId(TID.shell.userMenu).click();
     await page.getByTestId('menu-download').click();
     await expect(page).toHaveURL(/\/download$/);
