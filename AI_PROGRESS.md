@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-05 12:45. **PRODUCTION = ffc70cc** (round 4 + numbers left to right + remove a guest from the attendance sheet). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). Nothing in progress.
+> Read this first when resuming. Last updated: 2026-10-05 12:45. **PRODUCTION = ffc70cc** (round 4 + numbers left to right + remove a guest from the attendance sheet). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). **IN PROGRESS (2026-10-05): all Arabic → Egyptian Modern Standard Arabic (فصحى, Egyptian terms)** — style guide docs/ARABIC-STYLE.md; branches ar-1..ar-4 (see §6f).
 
 ## 1. Original task and final objectives
 - **Round 1:** a SaaS for Egyptian education centers.
@@ -98,6 +98,12 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
 - API `DELETE /api/sessions/:sessionId/attendance/:studentId` (attendance:mark + teacher scope): guest only (member → 409 member_not_removable, cancelled session → 409), idempotent 204; one tx with the save's lock order; releases any live charge (cancelCharges → credit), deletes the row, writes an audit_log row (attendance delete).
 - Web: red «شيله» button (tuiButton xs secondary-destructive, @tui.user-minus; hint/aria «شيله من الكشف»; TID.attendance.guestRemove(id)) on guest rows only; unsaved guest → removed locally; saved → confirm → flush pending saves → DELETE → row removed; Toast «اتشال من الكشف».
 - Gates: vitest 856 passed; e2e attendance-guest (incl. remove saved + remove unsaved) / full / users-roles 3/3, time-input/m2o/smoke 24/24; prod: backup OK, deploy healthy, demo session 31 shows «شيله» on both guest rows, smoke 2/2, 0 console errors.
+
+## 6f. Arabic: colloquial → Egyptian MSA (user request 2026-10-05): IN PROGRESS
+- Owner: «change Arabic strings from Egyptian colloquial to Egyptian fusha, using Egyptian terms (e.g. رقم المحمول, not رقم الجوال)».
+- Style guide + glossary: `docs/ARABIC-STYLE.md` (binding for all future strings).
+- Split (disjoint files, one worktree each): ar-1 `~/ecms-wt/r4-bill` (web i18n: root ar.json, engine, settings, platform, download); ar-2 `~/ecms-wt/r4-roles` (web i18n: attendance, payments, import, students, dashboard, groups, reminders); ar-3 `~/ecms-wt/r4-guest` (packages/shared, apps/api incl. seeds + tenant migration 0003 for untouched seeded defaults, scripts/dev seeds); ar-4 `~/ecms-wt/r4-ui` (inline Arabic in apps/web/src TS/HTML, docs). Each updates the e2e/spec literals for the strings it changes.
+- Keep byte-identical: the installment marker note «اتلغى: الشهور بتتحسب لحد الشهر الحالي».
 
 ## 6b. Other possible next steps (not requested yet)
 1. Host the desktop installers for download, e.g. `/downloads` on the VPS, or trigger the GitHub workflow for Windows.

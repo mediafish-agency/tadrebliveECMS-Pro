@@ -1,0 +1,116 @@
+# Arabic UI language: Egyptian Modern Standard Arabic
+
+**Rule (owner, 2026-10-05):** all Arabic in ECMS Pro is Modern Standard Arabic (الفصحى), written with the terms
+Egyptians use in formal writing (schools, ministries, banks). No colloquial (عامية) anywhere: UI, server messages,
+validation, WhatsApp templates, seed data, Excel templates.
+
+Example from the owner: «رقم المحمول». Not the Gulf «رقم الجوال», and not the colloquial «الموبايل».
+
+## Style
+
+1. **Grammar is MSA.** Common replacements:
+
+   | Colloquial | Formal |
+   |---|---|
+   | مش | ليس / لا / غير |
+   | ده / دي / دول | هذا / هذه / هؤلاء |
+   | اللي | الذي / التي / الذين |
+   | عايز | تريد |
+   | لسه | لم … بعد / ما زال |
+   | إيه | ما / ماذا |
+   | فين | أين |
+   | كده | هكذا / بذلك |
+   | دلوقتي | الآن |
+   | النهارده | اليوم |
+   | بكرة | غدًا |
+   | امبارح | أمس |
+   | تاني / تانية | آخر / أخرى، أو ثانٍ / ثانية |
+   | عشان | لكي / لأن / من أجل |
+   | مفيش | لا يوجد / لا توجد |
+   | خلاص | تم |
+   | برضه / كمان | أيضًا |
+   | إزاي | كيف |
+   | زي | مثل |
+   | بتاع | الخاص بـ |
+   | حاجة | شيء / عنصر |
+   | ممكن | يمكن / يمكنك |
+   | لازم | يجب |
+
+   - The future prefix هـ becomes سـ / سوف («هيتم» → «سيتم»).
+   - The progressive prefix بـ becomes the plain present tense («بيتحفظ» → «يُحفظ»).
+   - Passive اتـ becomes «تم + مصدر» or a real passive («اتحفظ» → «تم الحفظ»).
+2. **Buttons, menu items, tabs, column and field labels use the verbal noun (مصدر) or a plain noun.** Examples: حفظ، إلغاء، إضافة، تعديل، حذف، إزالة، تصدير، استيراد، بحث، تحصيل، طباعة، إغلاق، رجوع، التالي، السابق، تأكيد، إرسال، نسخ، تحديث، «تسجيل الحضور».
+3. **Instructions, placeholders and hints use the imperative singular:** أدخل، اختر، اكتب، اضغط، امسح. Example: «اكتب الاسم أو الكود للبحث».
+4. **Confirmations are questions:** «هل تريد حذف هذا الطالب؟». The confirming button is a verbal noun: «حذف».
+5. **Success messages:** «تم الحفظ»، «تمت الإضافة»، «تم تسجيل الحضور»، «تم إرسال الرسالة».
+6. **Errors are short, polite and specific, and never blame the user.**
+   - «تعذّر الحفظ. حاول مرة أخرى.»
+   - «هذا الحقل مطلوب»
+   - «رقم المحمول غير صحيح»
+   - «تم إلغاء هذه الحصة، ولا يمكن تسجيل الحضور فيها»
+7. **Empty states:** «لا توجد بيانات»، «لا توجد حصص في هذا اليوم», followed by a one-line hint when useful.
+8. **Address the user in the masculine singular,** the standard UI convention. Prefer neutral wording where it reads naturally. Students are «الطالب» (generic).
+9. **Orthography.**
+   - Correct hamzat al-qatʿ: إضافة، إلغاء، أخرى، إعدادات، الأسبوع، إرسال.
+   - Hamzat al-waṣl takes no hamza: اسم، استيراد، استخدام، اختيار، انتظار، اشتراك.
+   - Write ى and ي correctly: على، إلى، مستوى.
+   - Use tanween only where it is needed: أيضًا، تلقائيًا، شكرًا.
+   - Use Arabic punctuation: «،» «؛» «؟».
+   - Keep the «…» quotation style used in the app.
+10. **Keep strings as short as the UI needs.** Greeting: «صباح الخير، {{name}}» / «مساء الخير، {{name}}».
+11. **Never change:**
+    - `{{placeholders}}`, HTML and markup, i18n keys
+    - brand names (ECMS Pro, tadreb.live, واتساب), ص / م, «ج.م»
+    - Arabic text stored in the database that the code matches on, notably the installment note «اتلغى: الشهور بتتحسب لحد الشهر الحالي» (billing migration 0002 and `plans.ts`). It is a marker: keep the code constant byte-identical.
+
+## Glossary: Egyptian formal terms
+
+| Concept | Use | Avoid |
+|---|---|---|
+| Mobile phone | المحمول، رقم المحمول | الجوال، الموبايل |
+| Student mobile | رقم محمول الطالب | موبايل الطالب |
+| Guardian | ولي الأمر | |
+| Guardian mobile | رقم محمول ولي الأمر | موبايل ولي الأمر |
+| Landline | الهاتف الأرضي | التليفون |
+| National ID | الرقم القومي | رقم الهوية |
+| Governorate / district | المحافظة / المنطقة | |
+| The education center (tenant) | المركز (المركز التعليمي) | السنتر |
+| Center settings / manager / owner | إعدادات المركز / مدير المركز / مالك المركز | إعدادات السنتر |
+| Teacher(s) | المدرس / المدرسون (المدرسين) | |
+| Class group | المجموعة | |
+| Class session | الحصة / الحصص | المحاضرة |
+| Attendance / take attendance / register | الحضور / تسجيل الحضور / كشف الحضور | |
+| Present / late / excused / absent | حاضر / متأخر / بعذر (غائب بعذر) / غائب | غايب |
+| Not marked yet | لم يُسجَّل بعد | لسه |
+| Guest (student from another group) | طالب من مجموعة أخرى | من مجموعة تانية |
+| Remove from the sheet | إزالة من الكشف | شيله |
+| Subject | المادة | |
+| Grade / stage | الصف الدراسي / المرحلة (رياض الأطفال، الابتدائية، الإعدادية، الثانوية) | السنة |
+| KG levels | رياض الأطفال – المستوى الأول / الثاني (KG1 / KG2) | روضة أولى / تانية |
+| Short grade names | الأول الابتدائي، الثاني الإعدادي، الثالث الثانوي | أولى / تانية / تالتة ابتدائي |
+| Track (علمي / أدبي) | الشعبة | |
+| Academic year / term | العام الدراسي / الفصل الدراسي | السنة الدراسية |
+| Room | القاعة | |
+| Payment(s) / collect | الدفعة / المدفوعات / تحصيل | |
+| Receipt | الإيصال | |
+| Dues / amount due | المستحقات / المبلغ المستحق («المستحق: ٣٠٠ ج.م») | عليه |
+| Credit balance | الرصيد | |
+| Installment(s) / payment plan | القسط / الأقساط / خطة الدفع | |
+| Plan types | اشتراك شهري، بالحصة، الدورة كاملة، تقسيط على 3 دفعات | الكورس كامل |
+| Registration fee / discount / overdue | رسوم التسجيل / الخصم / المتأخرات | |
+| Enrollment (student in a group) | الاشتراك / الاشتراكات | |
+| Student status | مستمر، موقوف، متخرج، منسحب | اتخرج، انسحب |
+| Import / export / Excel file | استيراد / تصدير / ملف إكسل | |
+| Reminder messages | رسائل التذكير | |
+| User / role / permission | المستخدم / الدور / الصلاحية | |
+| Roles | المالك، مدير المركز، السكرتير، المحاسب، المدرس | |
+| Log in / log out | تسجيل الدخول / تسجيل الخروج | |
+| Password / username | كلمة المرور / اسم المستخدم | الباسورد، كلمة السر |
+| Filters / group by / favorites | التصفية / التجميع حسب / المفضلة | الفلاتر |
+| Home | الرئيسية | |
+| Student code / card / scan | كود الطالب / بطاقة الطالب / امسح البطاقة | الكارت |
+| Link / domain / logo | الرابط / النطاق (الدومين) / الشعار | اللينك، اللوجو |
+| Dark / light mode | الوضع الداكن / الوضع الفاتح | |
+| Today / this month / now | اليوم / هذا الشهر / الآن | النهارده، الشهر ده، دلوقتي |
+
+When a term is missing here, choose the word an Egyptian ministry or school letter would use. Report the choice so that it can be added to this glossary.
