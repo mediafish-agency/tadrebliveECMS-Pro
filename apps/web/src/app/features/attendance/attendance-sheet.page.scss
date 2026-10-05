@@ -1,7 +1,7 @@
 :host { display: block; min-block-size: 100%; }
 
 .sheet { max-inline-size: 1040px; padding-block-end: 0; gap: var(--ecms-space-3); }
-.panel { background: var(--ecms-surface); border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-l); }
+.panel { background: var(--ecms-surface); border-radius: var(--ecms-radius-l); box-shadow: var(--ecms-elevation-1); }
 .rtl-flip-icon::before, .back-btn::before { transform: scaleX(var(--tui-inline, 1)); }
 
 /* ---------- header ---------- */

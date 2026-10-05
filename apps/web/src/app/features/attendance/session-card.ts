@@ -41,13 +41,13 @@ import { PHASE_ICON, type SessionPhase } from './session-phase';
       --group: var(--ecms-ink);
       position: relative; display: flex; flex-direction: column; gap: var(--ecms-space-2); block-size: 100%;
       padding: var(--ecms-space-4) var(--ecms-space-5); padding-inline-start: calc(var(--ecms-space-5) + 2px);
-      border-radius: var(--ecms-radius-l); border: 1px solid var(--ecms-border); background: var(--ecms-surface);
+      border-radius: var(--ecms-radius-l); background: var(--ecms-surface); box-shadow: var(--ecms-elevation-1);
       color: inherit; text-decoration: none; overflow: hidden;
-      transition: box-shadow var(--ecms-dur) var(--ecms-ease), border-color var(--ecms-dur) var(--ecms-ease);
+      transition: box-shadow var(--ecms-dur) var(--ecms-ease);
     }
     .card::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: 4px; background: var(--group); }
-    .card:hover { box-shadow: var(--ecms-elevation-2); border-color: var(--ecms-border-strong); }
-    .card:focus-visible { outline: 2px solid var(--ecms-signal); outline-offset: 2px; }
+    .card:hover { box-shadow: var(--ecms-elevation-2); }
+    .card:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: 2px; }
     .top { display: flex; justify-content: space-between; align-items: center; gap: var(--ecms-space-2); }
     .phase {
       display: inline-flex; align-items: center; gap: 4px; padding: 0 10px 0 8px; border-radius: var(--ecms-radius-pill);

@@ -94,9 +94,9 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
     .live { display: inline-flex; align-items: center; gap: 6px; color: var(--ecms-ok); font-weight: 600; }
     .live-dot { inline-size: 8px; block-size: 8px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 3px var(--ecms-ok-bg); }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--ecms-space-4); }
-    .panel { background: var(--ecms-surface); border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-l); }
+    .panel { background: var(--ecms-surface); border-radius: var(--ecms-radius-l); box-shadow: var(--ecms-elevation-1); }
     .sk-card { display: flex; flex-direction: column; gap: var(--ecms-space-3); padding: var(--ecms-space-4) var(--ecms-space-5);
-      background: var(--ecms-surface); border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-l); }
+      background: var(--ecms-surface); border-radius: var(--ecms-radius-l); box-shadow: var(--ecms-elevation-1); }
     .sk { display: block; border-radius: var(--ecms-radius-s); }
     .sk-chip { inline-size: 96px; block-size: 22px; border-radius: var(--ecms-radius-pill); }
     .sk-title { inline-size: 60%; block-size: 22px; }
