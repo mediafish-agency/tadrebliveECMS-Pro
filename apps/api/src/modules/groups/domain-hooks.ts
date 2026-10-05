@@ -13,6 +13,7 @@ import { minDate } from '../billing/dates.js';
 import { addOpeningBalance, closeBillingAfter } from '../billing/plans.js';
 import { one } from '../billing/sql.js';
 import { attendanceHooks } from '../attendance/attendance.hooks.js';
+import { noteEnrollmentCapacity } from '../notifications/events.js';
 import { MSG, assertGroupOpen, defaultStartDate, enrollStudents, ensureEnrollmentPlan, lockGroup, syncEnrollmentBilling } from './enrollment.js';
 import { SCHEDULE_MESSAGES, validateSchedule } from './schedule.js';
 import { reassignFutureSessions, sessionHooks } from './session-hooks.js';
@@ -133,6 +134,7 @@ async function enrollmentBeforeCreate(values: Values, tx: TenantConn): Promise<V
 
 async function enrollmentAfterCreate(row: { id: number }, tx: TenantConn): Promise<void> {
   await ensureEnrollmentPlan(tx, row.id, uid());
+  await noteEnrollmentCapacity(tx, row.id, 'created');
 }
 
 async function enrollmentBeforeUpdate(id: number, values: Values, tx: TenantConn): Promise<Values> {
@@ -148,6 +150,7 @@ async function enrollmentBeforeUpdate(id: number, values: Values, tx: TenantConn
 async function enrollmentAfterUpdate(row: { id: number }, changed: Values, tx: TenantConn): Promise<void> {
   // active → plan created from the activation day; any other state → plan closed, prepaid charges to credit
   await syncEnrollmentBilling(tx, row.id, changed, uid());
+  if (changed['state'] === 'active') await noteEnrollmentCapacity(tx, row.id, 'activated');
 }
 
 let registered = false;

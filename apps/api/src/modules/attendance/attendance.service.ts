@@ -10,6 +10,8 @@ import { apiError } from '../../core/http/errors.js';
 import { applyCredit, audit, lockStudents } from '../billing/ledger.js';
 import { loadCenter, one, pgArray, rows, toIso } from '../billing/sql.js';
 import { ensureSessionsForDate } from '../groups/sessions.js';
+import { notify, notifyBadges } from '../notifications/bus.js';
+import { attendanceSaved } from '../notifications/events.js';
 import { parallelSessions, rejectedGuests } from './guests.js';
 import { sessionCoverage, suggestLessonNo } from './lessons.js';
 import { sessionCards, teacherFilter, toCard } from './session-cards.js';
@@ -127,6 +129,7 @@ export async function removeGuestMark(
       guest: true, chargesCancelled: released.cancelled,
     },
   });
+  notifyBadges();
   return true;
 }
 
@@ -175,5 +178,7 @@ export async function saveAttendance(
 
   await tx.execute(sql`update class_sessions set state = 'done', attendance_taken_at = now() where id = ${sessionId}`);
   const charged = await settleSessionCharges(tx, s, saved);
+  await notify(await attendanceSaved(tx, s, guestsConfirmed, userId));
+  notifyBadges();
   return { saved: saved.length, charged, rejected };
 }

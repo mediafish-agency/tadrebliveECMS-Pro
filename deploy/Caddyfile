@@ -6,7 +6,16 @@
 }
 
 (ecms) {
-	encode zstd gzip
+	# the live notification stream (SSE) must never be compressed: encoders buffer, the client would see nothing
+	@compressible not path /api/notifications/stream
+	encode @compressible zstd gzip
+
+	# SSE: every event goes out as soon as the API writes it (more specific than /api/*, so it wins)
+	handle /api/notifications/stream {
+		reverse_proxy 127.0.0.1:3000 {
+			flush_interval -1
+		}
+	}
 
 	handle /api/* {
 		request_body {

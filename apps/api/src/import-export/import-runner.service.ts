@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import type { ImportCommitResponse, ImportOptions, ImportRowError, ImportRunRequest, ImportValidateResponse } from '@ecms/shared';
+import type { ImportCommitResponse, ImportOptions, ImportRowError, ImportRunRequest, ImportValidateResponse, ModelDef } from '@ecms/shared';
 import { API, IMPORT_LIMITS } from '@ecms/shared';
 import { ctx, maybeUser, runInTx, tdb } from '../core/tenancy/tenant-context.js';
 import { retainTenantPool } from '../db/tenant-pools.js';
 import type { TenantConn } from '../db/types.js';
+import { notify, notifyBadges, withNotificationsSuppressed } from '../modules/notifications/bus.js';
+import { importFinished } from '../modules/notifications/events.js';
 import { loadJob } from './import-access.js';
 import { importHttpError } from './import-messages.js';
 import { SeparateCodeReservations } from './pipeline/codes.js';
@@ -93,41 +95,61 @@ export class ImportRunnerService {
     });
   }
 
+  /**
+   * Notifications are suppressed while the rows are written (hooks run per row, in savepoints: no seat / user / … spam);
+   * the runner gets one `import.done` (or `import.failed`) once the job is recorded.
+   */
   async commit(jobId: string, req: ImportRunRequest): Promise<ImportCommitResponse> {
     const { meta, model } = await loadJob(this.store, jobId);
     if (meta.committedAt) throw importHttpError.alreadyCommitted();
     return this.exclusive(meta, async () => {
-      const plan = buildFieldPlan(model, meta.headers, req.mapping, req.options);
-      await this.maybeSaveTemplate(meta, req);
-      const { out: result, errors } = await this.withErrorFile(meta, (log) =>
-        req.options.onError === 'skip' ? this.commitSkipping(meta, plan, req.options, log) : this.commitAllOrNothing(meta, plan, req.options, log),
-      );
-      const failed = errors.rows.size;
-      const importJobId = await recordImportJob(tdb(), {
-        model: model.name,
-        fileName: meta.fileName,
-        rows: meta.rowCount,
-        created: result.created,
-        updated: result.updated,
-        skipped: result.skipped,
-        failed,
-        userId: maybeUser()?.id ?? null,
-        stagingId: meta.jobId,
-        mode: req.options.onError,
-        ip: ctx().ip,
-      });
-      if (result.created + result.updated + result.skipped > 0) await this.store.saveMeta({ ...meta, committedAt: new Date().toISOString() });
-      return {
-        jobId: meta.jobId,
-        created: result.created,
-        updated: result.updated,
-        skipped: result.skipped,
-        failed,
-        errors: errors.inline,
-        errorFileUrl: errors.count ? API.importErrors(meta.jobId) : null,
-        importJobId,
-      };
+      const runner = maybeUser()?.id ?? null;
+      let out: ImportCommitResponse;
+      try {
+        out = await withNotificationsSuppressed(() => this.commitRun(meta, model, req));
+      } catch (e) {
+        await notify(importFinished(runner, {
+          model: model.name, fileName: meta.fileName, created: 0, updated: 0, skipped: 0, failed: 0, error: e instanceof Error ? e.message : String(e),
+        }));
+        throw e;
+      }
+      await notify(importFinished(runner, { model: model.name, fileName: meta.fileName, ...out }));
+      notifyBadges();
+      return out;
     });
+  }
+
+  private async commitRun(meta: ImportJobMeta, model: ModelDef, req: ImportRunRequest): Promise<ImportCommitResponse> {
+    const plan = buildFieldPlan(model, meta.headers, req.mapping, req.options);
+    await this.maybeSaveTemplate(meta, req);
+    const { out: result, errors } = await this.withErrorFile(meta, (log) =>
+      req.options.onError === 'skip' ? this.commitSkipping(meta, plan, req.options, log) : this.commitAllOrNothing(meta, plan, req.options, log),
+    );
+    const failed = errors.rows.size;
+    const importJobId = await recordImportJob(tdb(), {
+      model: model.name,
+      fileName: meta.fileName,
+      rows: meta.rowCount,
+      created: result.created,
+      updated: result.updated,
+      skipped: result.skipped,
+      failed,
+      userId: maybeUser()?.id ?? null,
+      stagingId: meta.jobId,
+      mode: req.options.onError,
+      ip: ctx().ip,
+    });
+    if (result.created + result.updated + result.skipped > 0) await this.store.saveMeta({ ...meta, committedAt: new Date().toISOString() });
+    return {
+      jobId: meta.jobId,
+      created: result.created,
+      updated: result.updated,
+      skipped: result.skipped,
+      failed,
+      errors: errors.inline,
+      errorFileUrl: errors.count ? API.importErrors(meta.jobId) : null,
+      importJobId,
+    };
   }
 
   /**

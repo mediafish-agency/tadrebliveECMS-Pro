@@ -8,6 +8,8 @@ import type { TenantConn } from '../../db/types.js';
 import { payments } from '../../db/tenant.schema.js';
 import { nextSequence } from '../../db/sequences.js';
 import { apiError } from '../../core/http/errors.js';
+import { notify, notifyBadges } from '../notifications/bus.js';
+import { paymentCollected, paymentVoided } from '../notifications/events.js';
 import { allocate, validateManualAllocations, type AllocationResult } from './billing.logic.js';
 import { applyCredit, audit, lockStudents, openItems, postAllocations, studentBalance } from './ledger.js';
 import { ensureMonthlyCharges } from './plans.js';
@@ -182,6 +184,8 @@ export async function collectPayment(tx: TenantConn, req: CollectPaymentRequest,
       request: fingerprint,
     },
   });
+  await notify(await paymentCollected(tx, paymentId, actor.userId));
+  notifyBadges();
 
   return { paymentId, receiptNo: receiptNo!, allocations: result.allocations, unallocated: result.leftover, balance: await studentBalance(tx, req.studentId) };
 }
@@ -224,5 +228,7 @@ export async function voidPayment(tx: TenantConn, paymentId: number, reason: str
   });
   // Other payments' credit may now cover the reopened installments.
   await applyCredit(tx, [head.studentId]);
+  await notify(await paymentVoided(tx, paymentId, reason, actor.userId));
+  notifyBadges();
   return { paymentId, receiptNo: p.receiptNo, state: 'void', balance: await studentBalance(tx, head.studentId) };
 }

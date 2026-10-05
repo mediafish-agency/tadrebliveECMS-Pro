@@ -14,6 +14,7 @@ import { tenantPools } from '../../db/tenant-pools.js';
 import { apiError } from '../http/errors.js';
 import { attachRequestLog, requestIdFor } from '../http/request-log.js';
 import { classifyRequest, langFromHeader, normalizeHost, primaryDomainFor } from './host.js';
+import { noteTenantActivity } from './tenant-activity.js';
 import { gateTenant } from './tenant-gate.js';
 import { als, type ReqCtx } from './tenant-context.js';
 import { TenantResolver } from './tenant-resolver.service.js';
@@ -51,6 +52,7 @@ export class TenancyMiddleware implements NestMiddleware {
       if (rejection) throw new HttpException({ statusCode: rejection.status, code: rejection.code, message: rejection.message }, rejection.status);
       c.tenant = tenant;
       c.db = tenantPools().get(tenant!.dbName).db;
+      noteTenantActivity(tenant!);
     }
     req.ecms = c;
     als.run(c, next);

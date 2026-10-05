@@ -5,6 +5,8 @@ import { desc, eq } from 'drizzle-orm';
 import { env, isProd } from '../config/env.js';
 import { primaryDomainFor, publicUrl } from '../core/tenancy/host.js';
 import { TenantResolver } from '../core/tenancy/tenant-resolver.service.js';
+import { forgetTenantActivity } from '../core/tenancy/tenant-activity.js';
+import { notificationHub } from '../modules/notifications/hub.js';
 import { migrateTenant } from '../db/migrator.js';
 import { platformDb } from '../db/platform-db.js';
 import { tenantDomains, tenants } from '../db/platform.schema.js';
@@ -84,8 +86,12 @@ export class TenantsService {
     };
   }
 
-  suspend(id: number): Promise<ProvisionStatus> {
-    return this.transition(id, ['active'], 'suspended', 'tenant.suspended');
+  async suspend(id: number): Promise<ProvisionStatus> {
+    const status = await this.transition(id, ['active'], 'suspended', 'tenant.suspended');
+    // live notification streams end now (bye suspended: no reconnect); the background sweep forgets the center
+    notificationHub().closeTenant(id, 'suspended');
+    forgetTenantActivity(id);
+    return status;
   }
 
   activate(id: number): Promise<ProvisionStatus> {
