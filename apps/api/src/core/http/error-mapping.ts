@@ -63,6 +63,7 @@ function mapPg(pg: PgLikeError): MappedError | null {
       return { unexpected: false, body: { statusCode: 409, code: 'conflict', message: MSG.conflict, details: { constraint: pg.constraint, ...(field ? { field } : {}) }, ...(field ? { issues: [{ path: field, code: 'unique' }] } : {}) } };
     }
     case '23503':
+    case '23001': // restrict_violation (ON DELETE RESTRICT)
       return { unexpected: false, body: { statusCode: 409, code: 'in_use', message: MSG.inUse, details: { constraint: pg.constraint, table: pg.table } } };
     case '23502': {
       const field = pg.column ? camel(pg.column) : undefined;

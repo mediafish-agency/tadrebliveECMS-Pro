@@ -16,7 +16,6 @@ const engine = new EngineService();
 const ready = await pool.query('select 1 from lms_subscriptions limit 1').then(() => true, () => false);
 const CODE = `LMS-R-${Date.now().toString(36)}`;
 let studentId = 0;
-let saved: { environment: string; instance_id: number | null } | undefined;
 
 const user = (roles: string[], perms: string[]): AuthUser => ({ ...testOwner, id: 99, isOwner: false, roles, perms: new Set(perms), teacherId: roles.includes('teacher') ? 5 : null });
 const mine = (): Domain => ['studentId', '=', studentId];
@@ -32,7 +31,8 @@ const failure = async (p: Promise<unknown>): Promise<{ status?: number; code?: s
 
 beforeAll(async () => {
   if (!ready) return;
-  saved = (await pool.query<{ environment: string; instance_id: number | null }>('select environment, instance_id from lms_settings where id = 1')).rows[0];
+  // the shared test database keeps the test environment / instance 1001 afterwards (not restored): lms.int.spec.ts uses
+  // the same scope and runs in parallel, so restoring an older value here could pull it from under that spec
   await pool.query("update lms_settings set environment = 'test', instance_id = 1001 where id = 1");
   studentId = (await pool.query<{ id: number }>("insert into students (code, name_ar) values ($1, 'طالب سجل المنصة') returning id", [CODE])).rows[0]!.id;
   const row = (month: string, env: string, inst: number, status: string, course: string) => pool.query(
@@ -47,7 +47,6 @@ afterAll(async () => {
   if (ready) {
     await pool.query('delete from lms_subscriptions where student_id = $1', [studentId]);
     await pool.query('delete from students where id = $1', [studentId]);
-    if (saved) await pool.query('update lms_settings set environment = $1, instance_id = $2 where id = 1', [saved.environment, saved.instance_id]);
   }
   await pool.end();
 });

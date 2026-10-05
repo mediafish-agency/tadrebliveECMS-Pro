@@ -150,6 +150,7 @@ function audienceKey(ev: NotifEvent, actorId: number | null): string | null {
   const a = ev.audience;
   return JSON.stringify([
     ids(a.perms), ids(a.userIds), ids(a.teacherIds), ids(a.roles), !!a.all, a.excludeActor !== false ? actorId : null, scopeKey(a),
+    !!a.excludeTeacherLimited,
   ]);
 }
 

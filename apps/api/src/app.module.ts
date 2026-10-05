@@ -13,6 +13,7 @@ import { BillingModule } from './modules/billing/billing.module.js';
 import { DashboardModule } from './modules/dashboard/dashboard.module.js';
 import { RemindersModule } from './modules/reminders/reminders.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
+import { LmsModule } from './modules/lms/lms.module.js';
 
 /**
  * Root module. Routes are declared with FULL paths on each controller ('api/...', 'internal/...'):
@@ -22,7 +23,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
   imports: [
     TenancyModule, AuthModule, PlatformModule, HealthModule,
     RegistryModule, ImportExportModule, SettingsModule, UsersModule,
-    GroupsModule, AttendanceModule, BillingModule, DashboardModule, RemindersModule, NotificationsModule,
+    GroupsModule, AttendanceModule, BillingModule, DashboardModule, RemindersModule, NotificationsModule, LmsModule,
   ],
 })
 export class AppModule {}
