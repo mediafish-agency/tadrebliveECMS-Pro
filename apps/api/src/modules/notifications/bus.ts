@@ -126,38 +126,58 @@ export async function withNotificationsSuppressed<T>(fn: () => Promise<T>): Prom
   }
 }
 
-/** Stable key of an audience (coalescing groups events by kind + this). */
-function audienceKey(ev: NotifEvent, actorId: number | null): string {
+const ids = (x: readonly unknown[] | undefined): string[] | null => (x?.length ? [...new Set(x.map(String))].sort() : null);
+
+/**
+ * The scope part of the coalescing key. When the scope names its teachers (`scope.teacherIds`, as every producer of
+ * scoped events does: the session's and group's teachers), events about different sessions / groups of the SAME
+ * teachers reach the same people and may merge; otherwise the session / group itself is part of the key.
+ */
+function scopeKey(a: NotifEvent['audience']): unknown {
+  if (!a.scope) return null;
+  const teachers = ids(a.scope.teacherIds);
+  return teachers ?? [a.scope.groupId ?? null, a.scope.sessionId ?? null];
+}
+
+/** Stable key of an audience (coalescing groups events by kind + this); null = never merged (a dedupe key). */
+function audienceKey(ev: NotifEvent, actorId: number | null): string | null {
+  if (ev.dedupeKey) return null; // a once-only event (per session, group and day, date…) stays itself
   const a = ev.audience;
-  const sorted = (x: readonly unknown[] | undefined) => (x ? [...x].map(String).sort() : null);
   return JSON.stringify([
-    sorted(a.perms), sorted(a.userIds), sorted(a.teacherIds), sorted(a.roles), !!a.all, a.excludeActor !== false ? actorId : null,
-    a.scope ? [a.scope.groupId ?? null, a.scope.sessionId ?? null, sorted(a.scope.teacherIds)] : null,
+    ids(a.perms), ids(a.userIds), ids(a.teacherIds), ids(a.roles), !!a.all, a.excludeActor !== false ? actorId : null, scopeKey(a),
   ]);
 }
 
 /**
  * Merge runs: more than COALESCE_OVER events of one kind for one audience → one summary (`params.count`). The
- * summary keeps the kind, audience and actor; it has no dedupe key and links to /notifications.
+ * summary keeps the kind, audience (scope reduced to the teachers it names) and actor; it has no dedupe key and links
+ * to /notifications. Events with a dedupe key are never merged.
  */
 export function coalesce(events: readonly { ev: NotifEvent; actorId: number | null }[]): { ev: NotifEvent; actorId: number | null }[] {
   const groups = new Map<string, { ev: NotifEvent; actorId: number | null }[]>();
+  const out: { ev: NotifEvent; actorId: number | null }[] = [];
   for (const e of events) {
-    const key = `${e.ev.kind}|${audienceKey(e.ev, e.actorId)}`;
+    const k = audienceKey(e.ev, e.actorId);
+    if (k === null) {
+      out.push(e);
+      continue;
+    }
+    const key = `${e.ev.kind}|${k}`;
     const g = groups.get(key);
     if (g) g.push(e);
     else groups.set(key, [e]);
   }
-  const out: { ev: NotifEvent; actorId: number | null }[] = [];
   for (const g of groups.values()) {
     if (g.length <= COALESCE_OVER) {
       out.push(...g);
       continue;
     }
     const first = g[0]!;
+    const { scope, ...audience } = first.ev.audience;
+    const teachers = scope?.teacherIds?.length ? { scope: { teacherIds: scope.teacherIds } } : scope ? { scope } : {};
     out.push({
       actorId: first.actorId,
-      ev: { kind: first.ev.kind, audience: first.ev.audience, params: { count: g.length }, link: '/notifications', ref: { summary: true } },
+      ev: { kind: first.ev.kind, audience: { ...audience, ...teachers }, params: { count: g.length }, link: '/notifications', ref: { summary: true } },
     });
   }
   return out;

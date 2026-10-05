@@ -20,6 +20,7 @@ import { createAnnouncement, listAnnouncements } from '../../src/modules/notific
 import { deliver, type Delivery } from '../../src/modules/notifications/deliver.js';
 import { MONEY_PERMS, SEATS_PERMS } from '../../src/modules/notifications/events.js';
 import { UsersService } from '../../src/modules/users/users.service.js';
+import { pgArray } from '../../src/modules/billing/sql.js';
 import { withTenant } from '../helpers/tenant-ctx.js';
 import { basics, createGroup, createStudents, engine, enroll, failure, sessionOn, today, type Basics } from '../domain/sessions/fixtures.js';
 import { RUN, mkTeacher, mkUser, openNotifDb, receivers, keepActive, type TestUser } from './fixtures.js';
@@ -107,6 +108,19 @@ describe.skipIf(!up)('notification recipients', () => {
     // back to T1 and cancelled in one edit: substitute + cancelled, still only those two
     await run(u['admin']!, () => engine.update('session', s2, { teacherId: teacher['t1'], state: 'cancelled' }));
     expect(who(await receivers(db, ids(), sql`n.kind = 'session.cancelled' and n.ref ->> 'sessionId' = ${String(s2)}`))).toEqual(['T1', 'T2']);
+  });
+
+  it('a bulk edit of one teacher\'s sessions in one transaction → one summary for that teacher', async () => {
+    const sessions: number[] = [];
+    for (let d = 3; d <= 7; d++) sessions.push((await sessionOn(db, g1, addDays(today, d)))!.id);
+    const since = ((await db.execute(sql`select coalesce(max(id), 0)::int8 as id from notifications`)).rows[0] as { id: number }).id;
+    await run(u['admin']!, () => runInTx(async () => {
+      for (const id of sessions) await engine.update('session', id, { state: 'cancelled' });
+    }));
+    const got = (await db.execute(sql`
+      select n.params, x.user_id as "userId" from notifications n join notification_receipts x on x.notification_id = n.id
+      where n.id > ${since} and n.kind = 'session.cancelled' and x.user_id = any(${pgArray(ids())}::int[])`)).rows;
+    expect(got).toEqual([{ params: { count: 5 }, userId: u['T1']!.id }]);
   });
 
   it('account: only the target (also when they muted everything); a self-change of roles tells nobody', async () => {

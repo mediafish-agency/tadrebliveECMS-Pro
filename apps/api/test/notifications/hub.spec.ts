@@ -194,19 +194,26 @@ describe('coalescing', () => {
   const ev = (kind: NotifEvent['kind'], audience: NotifEvent['audience'], n: number): NotifEvent => ({ kind, audience, params: { n }, dedupeKey: `k${n}` });
 
   it(`more than ${COALESCE_OVER} events of one kind for one audience become one summary with params.count`, () => {
-    const many = [1, 2, 3, 4, 5].map((n) => ({ ev: ev('session.cancelled', { teacherIds: [3], scope: { sessionId: n } }, n), actorId: 1 }));
-    // same teachers, different sessions → different scope → no merge
-    expect(coalesce(many)).toHaveLength(5);
-    const same = [1, 2, 3, 4, 5].map((n) => ({ ev: ev('session.cancelled', { teacherIds: [3] }, n), actorId: 1 }));
-    expect(coalesce(same)).toEqual([{
-      actorId: 1, ev: { kind: 'session.cancelled', audience: { teacherIds: [3] }, params: { count: 5 }, link: '/notifications', ref: { summary: true } },
+    // a bulk edit of five sessions of the same teacher: one summary, scoped to that teacher
+    const sameTeacher = [1, 2, 3, 4, 5].map((n) => ({ ev: ev('session.cancelled', { teacherIds: [3], scope: { sessionId: n, teacherIds: [3] } }, n), actorId: 1 }));
+    expect(coalesce(sameTeacher.map((e) => ({ ...e, ev: { ...e.ev, dedupeKey: null } })))).toEqual([{
+      actorId: 1,
+      ev: { kind: 'session.cancelled', audience: { teacherIds: [3], scope: { teacherIds: [3] } }, params: { count: 5 }, link: '/notifications', ref: { summary: true } },
     }]);
+    // scopes that do not name their teachers: different sessions stay apart
+    const unnamed = [1, 2, 3, 4, 5].map((n) => ({ ev: { ...ev('session.cancelled', { perms: ['session:update'], scope: { sessionId: n } }, n), dedupeKey: null }, actorId: 1 }));
+    expect(coalesce(unnamed)).toHaveLength(5);
+    // once-only events (dedupe key) are never merged
+    expect(coalesce(sameTeacher)).toHaveLength(5);
   });
 
-  it('exactly the threshold stays as is; other kinds / audiences are kept apart', () => {
-    const three = [1, 2, 3].map((n) => ({ ev: ev('payment.collected', { perms: ['report:finance'] }, n), actorId: 2 }));
-    const other = [{ ev: ev('payment.voided', { perms: ['report:finance'] }, 9), actorId: 2 }];
-    expect(coalesce([...three, ...other])).toHaveLength(4);
+  it('exactly the threshold stays as is; other kinds / audiences / actors are kept apart', () => {
+    const three = [1, 2, 3].map((n) => ({ ev: { ...ev('payment.collected', { perms: ['report:finance'] }, n), dedupeKey: null }, actorId: 2 }));
+    const other = [{ ev: { ...ev('payment.voided', { perms: ['report:finance'] }, 9), dedupeKey: null }, actorId: 2 }];
+    const byOther = [{ ev: { ...ev('payment.collected', { perms: ['report:finance'] }, 10), dedupeKey: null }, actorId: 5 }];
+    expect(coalesce([...three, ...other, ...byOther])).toHaveLength(5);
+    const four = [...three, { ev: { ...ev('payment.collected', { perms: ['report:finance'] }, 4), dedupeKey: null }, actorId: 2 }];
+    expect(coalesce(four)).toEqual([expect.objectContaining({ ev: expect.objectContaining({ kind: 'payment.collected', params: { count: 4 } }) })]);
   });
 });
 
