@@ -51,7 +51,7 @@ type GroupTab = 'students' | 'sessions';
                 [columns]="['studentId', 'state', 'startDate']" [defaults]="{ groupId: state.groupId() }" [createAction]="false" />
             } @else {
               <ecms-list-view model="session" [embedded]="true" [domain]="state.upcomingSessionsDomain()" [refresh]="state.version()"
-                [columns]="['date', 'startTime', 'endTime', 'state', 'presentCount', 'absentCount']" />
+                [columns]="['date', 'startTime', 'endTime', 'lessonNo', 'topic', 'state', 'presentCount', 'absentCount']" />
             }
           </div>
         </section>

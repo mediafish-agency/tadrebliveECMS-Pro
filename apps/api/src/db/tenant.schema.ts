@@ -288,6 +288,12 @@ export const classSessions = pgTable('class_sessions', {
   kind: text().$type<'regular' | 'makeup' | 'exam' | 'review'>().notNull().default('regular'),
   state: text().$type<'scheduled' | 'done' | 'cancelled'>().notNull().default('scheduled'),
   topic: text(),
+  /**
+   * Lesson number the teacher enters («رقم الحصة»). Sessions with the same number in equivalent groups (same group
+   * teacher + subject + grade) are the same lesson: attending it in another group covers the student's own session
+   * (SQL function ecms_covered_by, migration 0004).
+   */
+  lessonNo: smallint(),
   notes: text(),
   attendanceTakenAt: ts(),
   createdAt: ts().notNull().defaultNow(),
@@ -295,6 +301,8 @@ export const classSessions = pgTable('class_sessions', {
   uniqueIndex('class_sessions_group_date_time_uq').on(t.groupId, t.date, t.startTime),
   index('class_sessions_date_idx').on(t.date),
   index('class_sessions_teacher_date_idx').on(t.teacherId, t.date),
+  index('class_sessions_group_lesson_idx').on(t.groupId, t.lessonNo),
+  check('class_sessions_lesson_no_chk', sql`${t.lessonNo} > 0`),
 ]);
 
 export const attendance = pgTable('attendance', {

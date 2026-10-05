@@ -27,6 +27,7 @@ export const GUEST_WARNING_UI: Record<GuestWarningCode, { icon: string; tone: 'w
   inactive_member: { icon: '@tui.circle-pause', tone: 'warn' },
   time_conflict: { icon: '@tui.clock-alert', tone: 'warn' },
   already_marked_elsewhere: { icon: '@tui.user-check', tone: 'warn' },
+  lesson_already_attended: { icon: '@tui.book-check', tone: 'warn' },
   other_subject: { icon: '@tui.book-open', tone: 'info' },
   other_grade: { icon: '@tui.graduation-cap', tone: 'info' },
   parallel_session: { icon: '@tui.users', tone: 'info' },
@@ -104,6 +105,13 @@ const ACTIVE_STUDENTS: Domain = ['status', '=', 'active'];
                       }
                     </ul>
                   }
+                  @case ('lesson_already_attended') {
+                    <ul class="sessions">
+                      @for (s of c.lessonAttended; track $index) {
+                        <ng-container *ngTemplateOutlet="sess; context: { $implicit: s, tag: (s.date | appDate: 'weekday') + ' · ' + statusLabel(s.status) }" />
+                      }
+                    </ul>
+                  }
                   @case ('parallel_session') {
                     <ul class="sessions">
                       @for (s of c.parallelSessions; track $index) {
@@ -116,6 +124,23 @@ const ACTIVE_STUDENTS: Domain = ['status', '=', 'active'];
             </li>
           }
         </ul>
+        <!-- what the visit means for the student's own group (lesson numbers) -->
+        @if (c.lesson; as l) {
+          <p class="lesson-info" [attr.data-kind]="l.kind" [attr.data-testid]="TID.attendance.guestLesson">
+            @switch (l.kind) {
+              @case ('counts') {
+                <tui-icon icon="@tui.circle-check" />
+                <span>{{ t('attendance.guest.lesson.counts', { n: l.lessonNo, when: (l.session.date | appDate: 'weekday') }) }}</span>
+                @if (l.session.sessionId) {
+                  <a class="open" [routerLink]="['/attendance', l.session.sessionId]" (click)="ctx.dismiss()">{{ t('attendance.guest.openSheet') }}</a>
+                }
+              }
+              @case ('pending') { <tui-icon icon="@tui.hash" /><span>{{ t('attendance.guest.lesson.pending', { n: l.lessonNo }) }}</span> }
+              @case ('no_number') { <tui-icon icon="@tui.hash" /><span>{{ t('attendance.guest.lesson.no_number') }}</span> }
+              @default { <tui-icon icon="@tui.info" /><span>{{ t('attendance.guest.lesson.not_equivalent') }}</span> }
+            }
+          </p>
+        }
         <p class="free"><tui-icon icon="@tui.info" />{{ t('attendance.guest.free') }}</p>
 
         <ng-template #sess let-s let-tag="tag">
@@ -167,6 +192,10 @@ const ACTIVE_STUDENTS: Domain = ['status', '=', 'active'];
     .s-tag { padding: 0 var(--ecms-space-2); border-radius: var(--ecms-radius-pill); background: var(--ecms-surface); color: var(--ecms-text-2); }
     .open { position: relative; color: var(--ecms-link); font-weight: 500; text-decoration: none; }
     .open:hover { text-decoration: underline; }
+    .lesson-info { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--ecms-space-2); margin: 0; padding: var(--ecms-space-2) var(--ecms-space-3);
+      border-radius: var(--ecms-radius-m); background: var(--ecms-surface-2); color: var(--ecms-text-2); font: var(--tui-typography-body-s);
+      tui-icon { font-size: 16px; flex: none; }
+      &[data-kind='counts'] { background: var(--ecms-ok-bg); color: var(--ecms-ok); font-weight: 500; } }
     .free { display: flex; align-items: center; gap: var(--ecms-space-2); margin: 0; color: var(--ecms-text-2); font: var(--tui-typography-body-s);
       tui-icon { font-size: 16px; color: var(--ecms-ok); } }
     .actions { display: flex; justify-content: flex-end; gap: var(--ecms-space-2); padding-block-start: var(--ecms-space-2); }

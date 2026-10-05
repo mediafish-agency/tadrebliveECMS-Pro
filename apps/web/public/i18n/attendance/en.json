@@ -54,7 +54,10 @@
     "guestRemoveTitle": "Remove {{name}} from this session’s sheet?",
     "guestRemoveBody": "They are a guest, not enrolled in the group; their attendance for this session is deleted.",
     "guestRemoveOk": "Remove",
-    "guestRemoved": "Removed from the sheet: {{name}}"
+    "guestRemoved": "Removed from the sheet: {{name}}",
+    "countCovered": "Another group",
+    "coveredWith": "Attended lesson {{n}} with {{group}} ({{day}})",
+    "coveredHidden": "Attended lesson {{n}} with another group ({{day}})"
   },
   "guest": {
     "title": "Add a student from another group",
@@ -107,8 +110,29 @@
       "parallel_session": {
         "title": "This session runs with other groups",
         "detail": "Same teacher or room at the same time; the student may belong to one of them:"
+      },
+      "lesson_already_attended": {
+        "title": "Already attended this lesson",
+        "detail": "The student attended this lesson in:"
       }
     },
-    "queued": "“{{code}}” is next, after the current student"
+    "queued": "“{{code}}” is next, after the current student",
+    "lesson": {
+      "counts": "Will count as attendance of lesson {{n}} in their group ({{when}})",
+      "pending": "Will count for lesson {{n}} in their group once one of its sessions has this number",
+      "no_number": "Set the lesson number so this counts for the student’s group",
+      "not_equivalent": "Will not count for their group"
+    }
+  },
+  "lesson": {
+    "number": "Lesson no.",
+    "topic": "Lesson title",
+    "topicPlaceholder": "Optional",
+    "save": "Save",
+    "suggest": "Lesson {{n}}?",
+    "suggestHint": "Suggested number: click to save it",
+    "saved": "Lesson number saved",
+    "invalid": "Enter a whole number above zero",
+    "help": "Sessions with the same number in the same teacher’s groups of the same subject and grade are one lesson: a student who attended it in one of these groups is not absent in their own."
   }
 }

@@ -31,6 +31,8 @@ export const API = {
     save: (sessionId: number) => `/api/sessions/${sessionId}/attendance`,
     /** GET ?studentId=… or ?code=… (GuestCheckResponse) */
     guestCheck: (sessionId: number) => `/api/sessions/${sessionId}/guest-check`,
+    /** PATCH { lessonNo, topic } (SessionLessonResponse) */
+    lesson: (sessionId: number) => `/api/sessions/${sessionId}/lesson`,
     /** DELETE: take a guest's mark off the sheet (204; 409 member_not_removable for a member) */
     removeGuest: (sessionId: number, studentId: number) => `/api/sessions/${sessionId}/attendance/${studentId}`,
   },

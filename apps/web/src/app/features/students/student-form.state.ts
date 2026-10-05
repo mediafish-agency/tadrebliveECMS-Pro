@@ -2,6 +2,9 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import type { AttendanceStatus, Domain } from '@ecms/shared';
+
+/** an attendance row's effective status (the attendance model's effectiveStatus) */
+export type EffectiveStatus = AttendanceStatus | 'covered';
 import { ModelApi } from '../../core/api/model-api.service';
 import { BillingApi } from '../payments/billing-api';
 
@@ -22,15 +25,20 @@ export class StudentFormState {
   /** bumped after enrollments / payments / plans change → embedded lists re-render */
   readonly version = signal(0);
 
+  /**
+   * The student's own-group attendance by effective status (an absence made up by attending the same lesson in another
+   * group counts as «حضر في مجموعة أخرى»), and how many visits to other groups they made (not counted in the rate).
+   */
   readonly attendance = rxResource({
     params: () => (this.studentId() ? { id: this.studentId()!, v: this.version() } : undefined),
     stream: ({ params }) =>
-      this.api.readGroup('attendance', { domain: ['studentId', '=', params.id], groupBy: ['status'] }).pipe(
+      this.api.readGroup('attendance', { domain: ['studentId', '=', params.id], groupBy: ['guest', 'effectiveStatus'] }).pipe(
         map((r) => {
-          const counts: Record<AttendanceStatus, number> = { present: 0, late: 0, excused: 0, absent: 0 };
+          const counts: Record<EffectiveStatus, number> & { visits: number } = { present: 0, late: 0, excused: 0, absent: 0, covered: 0, visits: 0 };
           for (const g of r.groups) {
-            const k = g.key[0] as AttendanceStatus;
-            if (k in counts) counts[k] += g.count;
+            const [guest, status] = g.key as [unknown, string];
+            if (guest === true) counts.visits += g.count;
+            else if (status in counts && status !== 'visits') counts[status as EffectiveStatus] += g.count;
           }
           return counts;
         }),
@@ -43,12 +51,12 @@ export class StudentFormState {
   });
 
   readonly attendanceCounts = computed(() => (this.attendance.hasValue() ? this.attendance.value() : null));
-  /** (present + late) / all marked, or null when there is no attendance yet */
+  /** (present + late + covered) / all own-group marks, or null when there is no attendance yet; visits are not counted */
   readonly attendanceRate = computed(() => {
     const c = this.attendanceCounts();
     if (!c) return null;
-    const total = c.present + c.late + c.excused + c.absent;
-    return total ? Math.round(((c.present + c.late) / total) * 100) : null;
+    const total = c.present + c.late + c.excused + c.absent + c.covered;
+    return total ? Math.round(((c.present + c.late + c.covered) / total) * 100) : null;
   });
   readonly balance = computed(() => (this.account.hasValue() ? this.account.value().balance : null));
 

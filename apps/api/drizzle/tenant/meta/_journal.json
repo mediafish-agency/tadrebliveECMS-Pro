@@ -29,6 +29,13 @@
       "when": 1791197384076,
       "tag": "0003_formal_arabic_defaults",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1791201312603,
+      "tag": "0004_lesson_numbers",
+      "breakpoints": true
     }
   ]
 }

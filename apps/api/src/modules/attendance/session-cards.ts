@@ -19,6 +19,7 @@ export const teacherFilter = (teacherId: number | null): SQL =>
 export interface SessionCardRow extends SessionCard {
   teacherId: number;
   topic: string | null;
+  lessonNo: number | null;
   startsAt: Date | string;
 }
 
@@ -30,7 +31,7 @@ export function sessionCards(conn: TenantConn, where: SQL, lang: Lang): Promise<
       (select count(*)::int from enrollments e
         where e.group_id = s.group_id and e.state = 'active' and e.start_date <= s.date and (e.end_date is null or e.end_date >= s.date)) as enrolled,
       coalesce(a.present, 0) as present, coalesce(a.absent, 0) as absent, coalesce(g.color, sub.color) as color,
-      g.teacher_id as "teacherId", s.topic,
+      g.teacher_id as "teacherId", s.topic, s.lesson_no as "lessonNo",
       coalesce(s.starts_at, (s.date + s.start_time) at time zone 'Africa/Cairo') as "startsAt"
     from class_sessions s
     join groups g on g.id = s.group_id
@@ -39,7 +40,8 @@ export function sessionCards(conn: TenantConn, where: SQL, lang: Lang): Promise<
     left join rooms r on r.id = coalesce(s.room_id, g.room_id)
     left join lateral (
       select count(*) filter (where ma.status in ('present', 'late'))::int as present,
-             count(*) filter (where ma.status = 'absent')::int as absent
+             -- an absent student who attended this lesson in another group is not absent (ecms_covered_by)
+             count(*) filter (where ma.status = 'absent' and ecms_covered_by(ma.student_id, s.id) is null)::int as absent
       from attendance ma where ma.session_id = s.id
     ) a on true
     where ${where}
@@ -48,6 +50,6 @@ export function sessionCards(conn: TenantConn, where: SQL, lang: Lang): Promise<
 
 /** Strip the internal columns off a card row. */
 export function toCard(r: SessionCardRow): SessionCard {
-  const { teacherId: _t, topic: _p, startsAt: _s, ...card } = r;
+  const { teacherId: _t, topic: _p, lessonNo: _l, startsAt: _s, ...card } = r;
   return card;
 }

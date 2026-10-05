@@ -7,7 +7,7 @@ import { MODELS, PAYMENT_METHODS, PLAN_TYPES, PLATFORM_MODELS } from '../src/reg
  * category (plan type, payment method, grade stage, session kind, title, gender…) must not carry one: options without a
  * colour render as plain neutral chips (docs/DESIGN.md, status badge).
  */
-const STATUS_FIELDS = new Set(['status', 'state', 'payStatus']);
+const STATUS_FIELDS = new Set(['status', 'state', 'payStatus', 'effectiveStatus']);
 
 const colouredFields = (models: Record<string, ModelDef>) =>
   Object.values(models).flatMap((m) =>

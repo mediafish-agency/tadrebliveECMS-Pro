@@ -51,6 +51,8 @@ export async function absenceRows(conn: TenantConn, date: string, teacherId: num
     join attendance a on a.session_id = s.id
     join students st on st.id = a.student_id
     where s.date = ${date}::date and s.state <> 'cancelled' and a.status = 'absent' and ${teacherFilter(teacherId)}
+      -- not absent after all: attended this lesson in another group (lesson numbers, ecms_covered_by)
+      and ecms_covered_by(a.student_id, s.id) is null
     order by s.start_time, g.name, s.id, st.name_ar, st.id
     limit ${MAX_ROWS}`);
   return list.map((r) => ({ ...withPhone(r), lastSentAt: toIso(r.lastSentAt) }));
@@ -139,6 +141,7 @@ export async function logReminder(
     const s = await one<{ id: number; date: string; cancelled: boolean; absent: boolean }>(conn, sql`
       select s.id, s.date, s.state = 'cancelled' as cancelled, exists (
         select 1 from attendance a where a.session_id = s.id and a.student_id = ${input.studentId} and a.status = 'absent'
+          and ecms_covered_by(a.student_id, s.id) is null
       ) as absent
       from class_sessions s join groups g on g.id = s.group_id
       where s.id = ${input.ref.sessionId!} and ${teacherFilter(opts.teacherId)}`);

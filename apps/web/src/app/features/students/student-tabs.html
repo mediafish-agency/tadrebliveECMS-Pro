@@ -48,6 +48,14 @@
               <strong class="num">{{ count(s.value) | num }}</strong>
             </div>
           }
+          @if (state.attendanceCounts()?.visits) {
+            <!-- visits to other groups' sessions: listed below, not counted in the rate -->
+            <div class="att-chip" data-tone="muted">
+              <tui-icon icon="@tui.arrow-left-right" aria-hidden="true" />
+              <span class="att-label">{{ t('students.attendance.visits') }}</span>
+              <strong class="num">{{ state.attendanceCounts()!.visits | num }}</strong>
+            </div>
+          }
           @if (state.attendanceRate() !== null) {
             <div class="att-chip rate">
               <tui-icon icon="@tui.percent" aria-hidden="true" />
@@ -57,7 +65,7 @@
           }
         </div>
         <ecms-list-view model="attendance" [embedded]="true" [domain]="attendanceDomain()" [refresh]="state.version()"
-          [columns]="['sessionDate', 'groupId', 'status', 'note']" />
+          [columns]="['sessionDate', 'groupId', 'effectiveStatus', 'guest', 'note']" />
       }
 
       @case ('billing') {

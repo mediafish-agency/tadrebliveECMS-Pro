@@ -11,6 +11,7 @@ import { applyCredit, audit, lockStudents } from '../billing/ledger.js';
 import { loadCenter, one, pgArray, rows, toIso } from '../billing/sql.js';
 import { ensureSessionsForDate } from '../groups/sessions.js';
 import { parallelSessions, rejectedGuests } from './guests.js';
+import { sessionCoverage, suggestLessonNo } from './lessons.js';
 import { sessionCards, teacherFilter, toCard } from './session-cards.js';
 import { releaseMarkCharges, sessionCancelled, sessionNotFound as notFound, settleSessionCharges } from './settlement.js';
 
@@ -32,9 +33,11 @@ export async function attendanceSheet(
 ): Promise<AttendanceSheet> {
   const [card] = await sessionCards(conn, sql`s.id = ${sessionId} and ${teacherFilter(teacherId)}`, lang);
   if (!card) throw notFound();
-  const [center, parallel, sheetRows] = await Promise.all([
+  const [center, parallel, coverage, suggestedLessonNo, sheetRows] = await Promise.all([
     loadCenter(conn),
     parallelSessions(conn, sessionId, teacherId, lang, 'filter'),
+    sessionCoverage(conn, sessionId, teacherId),
+    suggestLessonNo(conn, sessionId),
     rows<AttendanceSheetRow & { checkInAt: Date | string | null }>(conn, sql`
       with enr as (
         select e.id as enrollment_id, e.student_id from enrollments e
@@ -56,10 +59,12 @@ export async function attendanceSheet(
       left join marks m on m.student_id = st.id
       order by guest, st.name_ar`),
   ]);
-  const { teacherId: _t, topic, startsAt, ...session } = card;
+  const { teacherId: _t, topic, startsAt, lessonNo, ...session } = card;
+  // members who attended this lesson in another equivalent group (and have no present / late / excused mark here)
+  const covered = new Map(coverage.map((c) => [c.studentId, c.coveredBy]));
   return {
-    session: { ...session, topic, startsAt: toIso(startsAt)!, lateAfterMin: center.lateAfterMin, parallel },
-    rows: sheetRows.map((r) => ({ ...r, checkInAt: toIso(r.checkInAt) })),
+    session: { ...session, topic, startsAt: toIso(startsAt)!, lateAfterMin: center.lateAfterMin, lessonNo, suggestedLessonNo, parallel },
+    rows: sheetRows.map((r) => ({ ...r, checkInAt: toIso(r.checkInAt), coveredBy: r.guest ? null : (covered.get(r.studentId) ?? null) })),
   };
 }
 

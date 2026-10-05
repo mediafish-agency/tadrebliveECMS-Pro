@@ -1,6 +1,8 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
-import { cairoToday, canSeeBalances, type AttendanceSheet, type GuestCheckResponse, type SaveAttendanceResponse, type SessionCard } from '@ecms/shared';
+import {
+  cairoToday, canSeeBalances, type AttendanceSheet, type GuestCheckResponse, type SaveAttendanceResponse, type SessionCard, type SessionLessonResponse,
+} from '@ecms/shared';
 import { Can } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { can, ctx, currentUser, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
@@ -8,6 +10,7 @@ import { actor, assertCanAny, teacherScope } from '../billing/access.js';
 import { ymdSchema } from '../billing/billing.schemas.js';
 import { attendanceSheet, dayCards, removeGuestMark, saveAttendance } from './attendance.service.js';
 import { guestCheck } from './guests.js';
+import { setSessionLesson } from './lessons.js';
 
 export const DayQuerySchema = z.object({ date: ymdSchema.optional() });
 
@@ -26,6 +29,12 @@ export const GuestCheckQuerySchema = z.object({
   studentId: z.coerce.number().int().positive().optional(),
   code: z.string().trim().min(1).max(100).optional(),
 }).refine((q) => (q.studentId === undefined) !== (q.code === undefined), { message: 'student_or_code', path: ['studentId'] });
+
+/** PATCH /api/sessions/:sessionId/lesson — «رقم الحصة» (null clears it) and, when sent, «عنوان الدرس». */
+export const SessionLessonSchema = z.object({
+  lessonNo: z.number().int().min(1).max(32767).nullable(),
+  topic: z.string().trim().max(200).nullish(),
+});
 
 /** DELETE /api/sessions/:sessionId/attendance/:studentId */
 export const RemoveGuestParamsSchema = z.object({
@@ -85,5 +94,21 @@ export class AttendanceController {
     const scope = teacherScope();
     const who = actor();
     await runInTx((tx) => removeGuestMark(tx, p.sessionId, p.studentId, scope, who));
+  }
+
+  /**
+   * PATCH /api/sessions/:sessionId/lesson — the session's lesson number (sessions with the same number in equivalent
+   * groups are the same lesson) and title. Same access as marking the sheet: attendance:mark and the teacher scope
+   * (a teacher needs no session:update); 404 outside it, 409 session_cancelled.
+   */
+  @Patch('sessions/:sessionId/lesson')
+  @Can('attendance', 'mark')
+  setLesson(
+    @Param('sessionId', ParseIntPipe) sessionId: number, @Body(new ZodPipe(SessionLessonSchema)) body: z.infer<typeof SessionLessonSchema>,
+  ): Promise<SessionLessonResponse> {
+    assertCanAny('attendance:mark');
+    const scope = teacherScope();
+    const who = actor();
+    return runInTx((tx) => setSessionLesson(tx, sessionId, body, scope, who));
   }
 }

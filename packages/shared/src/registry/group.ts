@@ -89,6 +89,20 @@ export const ATTENDANCE_STATUS = [
   opt('excused', 'بعذر', 'Excused', 'info', ['معتذر', 'e']),
 ];
 
+/**
+ * The status a mark counts as: the stored one, except an `absent` the student made up by attending the same lesson
+ * (same lesson number) in another equivalent group (same teacher, subject and grade) → `covered`. Derived in SQL by
+ * ecms_covered_by (tenant migration 0004), never stored.
+ */
+export const EFFECTIVE_ATTENDANCE_STATUS = [
+  ...ATTENDANCE_STATUS,
+  opt('covered', 'حضر في مجموعة أخرى', 'Attended in another group', 'ok'),
+];
+
+/** SQL of the effective status of an attendance row aliased `t` (EFFECTIVE_ATTENDANCE_STATUS). */
+export const EFFECTIVE_STATUS_SQL =
+  "case when t.status = 'absent' and ecms_covered_by(t.student_id, t.session_id) is not null then 'covered' else t.status end";
+
 export const sessionModel: ModelDef = {
   name: 'session', table: 'classSessions', scope: 'tenant', icon: 'calendar',
   label: { one: { ar: 'حصة', en: 'Session' }, many: { ar: 'الحصص', en: 'Sessions' } },
@@ -111,9 +125,12 @@ export const sessionModel: ModelDef = {
       type: 'selection', label: { ar: 'الحالة', en: 'Status' }, default: 'scheduled', filter: true, groupBy: true, list: true, exp: true,
       options: [opt('scheduled', 'مجدولة', 'Scheduled', 'muted'), opt('done', 'تم تسجيل الحضور', 'Done', 'ok'), opt('cancelled', 'ملغاة', 'Cancelled', 'bad')],
     },
-    topic: { type: 'char', label: { ar: 'الموضوع', en: 'Topic' }, search: true, exp: true },
+    /** same number in equivalent groups (same teacher, subject and grade) = the same lesson (ecms_covered_by) */
+    lessonNo: { type: 'int', label: { ar: 'رقم الحصة', en: 'Lesson no.' }, min: 1, max: 32767, filter: true, sort: true, list: true, exp: true },
+    topic: { type: 'char', label: { ar: 'عنوان الدرس', en: 'Lesson title' }, search: true, list: true, exp: true },
     presentCount: { type: 'int', label: { ar: 'حضور', en: 'Present' }, sql: "(select count(*)::int from attendance a where a.session_id = t.id and a.status in ('present','late'))", list: true },
-    absentCount: { type: 'int', label: { ar: 'غياب', en: 'Absent' }, sql: "(select count(*)::int from attendance a where a.session_id = t.id and a.status = 'absent')", list: true },
+    // an absent student who attended this lesson in another group is not absent (ecms_covered_by)
+    absentCount: { type: 'int', label: { ar: 'غياب', en: 'Absent' }, sql: "(select count(*)::int from attendance a where a.session_id = t.id and a.status = 'absent' and ecms_covered_by(a.student_id, t.id) is null)", list: true },
     notes: { type: 'text', label: { ar: 'ملاحظات', en: 'Notes' }, widget: 'textarea' },
   },
   filters: [
@@ -136,7 +153,11 @@ export const attendanceModel: ModelDef = {
     studentId: { type: 'many2one', label: { ar: 'الطالب', en: 'Student' }, readonly: true, relation: { model: 'student', display: 'nameAr', importKeys: ['code', 'nameAr'] }, filter: true, groupBy: true, search: true, list: true, exp: true },
     sessionId: { type: 'many2one', label: { ar: 'الحصة', en: 'Session' }, readonly: true, relation: { model: 'session', display: 'date', importKeys: [] }, filter: true },
     teacherId: { type: 'many2one', label: { ar: 'المدرس', en: 'Teacher' }, sql: '(select g.teacher_id from groups g where g.id = t.group_id)', relation: { model: 'teacher', display: 'nameAr', importKeys: [] }, filter: true, groupBy: true, list: 'optional', exp: true },
-    status: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, options: ATTENDANCE_STATUS, required: true, filter: true, groupBy: true, list: true, exp: true },
+    status: { type: 'selection', label: { ar: 'الحالة المسجلة', en: 'Recorded status' }, options: ATTENDANCE_STATUS, required: true, filter: true, groupBy: true, list: 'optional', exp: true },
+    /** the recorded status, or «حضر في مجموعة أخرى» for an absence made up in another group (derived, never stored) */
+    effectiveStatus: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, options: EFFECTIVE_ATTENDANCE_STATUS, sql: EFFECTIVE_STATUS_SQL, filter: true, groupBy: true, list: true, exp: true },
+    /** a visit to another group's session (not enrolled in it): not counted in the student's own attendance rate */
+    guest: { type: 'bool', label: { ar: 'زيارة لمجموعة أخرى', en: 'Visit to another group' }, sql: 't.enrollment_id is null', filter: true, groupBy: true, list: 'optional', exp: true },
     checkInAt: { type: 'datetime', label: { ar: 'وقت الحضور', en: 'Check-in' }, readonly: true, list: 'optional', exp: true },
     markedBy: { type: 'many2one', label: { ar: 'سُجّل بواسطة', en: 'Marked by' }, readonly: true, relation: { model: 'user', display: 'name', importKeys: [] }, filter: true, groupBy: true, exp: true },
     note: { type: 'char', label: { ar: 'ملاحظة', en: 'Note' }, list: 'optional', exp: true },
@@ -145,7 +166,9 @@ export const attendanceModel: ModelDef = {
     { key: 'today', group: 'date', label: { ar: 'اليوم', en: 'Today' }, domain: ['sessionDate', '=', '$today'] },
     { key: 'this_week', group: 'date', label: { ar: 'هذا الأسبوع', en: 'This week' }, domain: ['sessionDate', 'range', 'this_week'] },
     { key: 'this_month', group: 'date', label: { ar: 'هذا الشهر', en: 'This month' }, domain: ['sessionDate', 'range', 'this_month'] },
-    { key: 'absent', group: 'status', label: { ar: 'غياب', en: 'Absent' }, domain: ['status', '=', 'absent'] },
+    { key: 'absent', group: 'status', label: { ar: 'غياب', en: 'Absent' }, domain: ['effectiveStatus', '=', 'absent'] },
     { key: 'late', group: 'status', label: { ar: 'تأخير', en: 'Late' }, domain: ['status', '=', 'late'] },
+    { key: 'covered', group: 'status', label: { ar: 'حضر في مجموعة أخرى', en: 'Attended in another group' }, domain: ['effectiveStatus', '=', 'covered'] },
+    { key: 'visits', group: 'kind', label: { ar: 'زيارات لمجموعات أخرى', en: 'Visits to other groups' }, domain: ['guest', '=', true] },
   ],
 };
