@@ -11,6 +11,9 @@ EnvironmentFile=/etc/ecms/api.env
 ExecStart=/usr/bin/node --max-old-space-size=384 --enable-source-maps dist/main.js
 Restart=always
 RestartSec=3
+# SIGTERM → app.close(): live notification streams end at once, requests in flight drain; one that hangs is
+# killed after this instead of systemd's default 90 s, so a deploy never stalls
+TimeoutStopSec=20s
 MemoryHigh=500M
 MemoryMax=650M
 LimitNOFILE=65536

@@ -9,20 +9,24 @@
  *  - `reauth` near the token's expiry;
  *  - a password reset (sessions revoked) closes the user's streams (`bye signed_out`), a settings change does not;
  *  - no pool connection is checked out while the streams are idle;
- *  - app.close() finishes in under 2 s with streams open (`bye shutdown`).
+ *  - app.close() with streams open AND a slow ordinary request in flight: the request completes (200), the streams
+ *    get `bye shutdown`, and the close finishes within 5 s (no forceCloseConnections: requests drain, streams end).
  */
 import '../core/test-env.js';
 import 'reflect-metadata';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
+import { Controller, Get } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { JwtService } from '@nestjs/jwt';
+import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { NotifStreamEvent } from '@ecms/shared';
 import { configureApp } from '../../src/core/http/app-setup.js';
-import { runWithContext, type ReqCtx } from '../../src/core/tenancy/tenant-context.js';
+import { runWithContext, tdb, type ReqCtx } from '../../src/core/tenancy/tenant-context.js';
 import { AuthModule } from '../../src/auth/auth.module.js';
+import { Public } from '../../src/auth/decorators.js';
 import { TokenService } from '../../src/auth/token.service.js';
 import { pg } from '../../src/db/pg.js';
 import * as platformSchema from '../../src/db/platform.schema.js';
@@ -40,6 +44,17 @@ const { db, pool } = devTenantDb(DB_NAME);
 const platformPool = new pg.Pool({ host: 'localhost', port: 5433, user: 'ecms_app', password: 'ecms_dev_pw', database: 'ecms_platform', max: 1 });
 const tokens = new TokenService(new JwtService({ secret: process.env['JWT_SECRET'] }));
 const audience = `t:${TEST_TENANT.id}`;
+
+/** Test-only: an ordinary request that takes a while (a slow query), to prove app.close() lets it finish. */
+@Controller('api/test-slow')
+class SlowController {
+  @Get()
+  @Public()
+  async slow(): Promise<{ ok: true }> {
+    await tdb().execute(sql`select pg_sleep(1.2)`);
+    return { ok: true };
+  }
+}
 
 let app: NestExpressApplication | undefined;
 let base = '';
@@ -163,8 +178,10 @@ beforeAll(async () => {
   student = await mkStudent(db);
   const moduleRef = await Test.createTestingModule({
     imports: [AuthModule, NotificationsModule, BillingModule, UsersModule, SettingsModule],
+    controllers: [SlowController],
   }).compile();
-  app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false, forceCloseConnections: true });
+  // as in main.ts: no forceCloseConnections (requests in flight must drain); configureApp installs the drain
+  app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
   // the request context, as the tenancy middleware builds it for a center host
   app.use((req: { ecms?: ReqCtx; ip?: string }, _res: unknown, next: () => void) => {
     const c: ReqCtx = {
@@ -317,18 +334,24 @@ describe('notification stream (SSE over fetch)', () => {
     for (const s of open) s.close();
   });
 
-  it('app.close() finishes in under 2 s with streams open; they get bye shutdown', async (t) => {
+  it('app.close() with streams open and a slow request in flight: the request completes, the streams get bye shutdown, closed within 5 s', async (t) => {
     need(t);
     const open = await Promise.all([accountant, secretary, admin].map(async (u) => {
       const s = await openStream(await sign(u));
       await s.next((e) => e.event === 'hello');
       return s;
     }));
+    const slow = fetch(`${base}/api/test-slow`).then(async (r) => ({ status: r.status, json: await r.json(), at: Date.now() }));
+    await new Promise((r) => setTimeout(r, 250)); // in flight: its query is sleeping
     const started = Date.now();
     await app!.close();
     const took = Date.now() - started;
     app = undefined;
-    expect(took).toBeLessThan(2000);
+    const done = await slow;
+    expect({ status: done.status, json: done.json }).toEqual({ status: 200, json: { ok: true } });
+    expect(done.at).toBeLessThanOrEqual(Date.now());
+    expect(took).toBeGreaterThan(500); // it waited for the request…
+    expect(took).toBeLessThan(5000); // …and for nothing else (streams, idle keep-alive connections)
     for (const s of open) {
       const bye = await s.next((e) => e.event === 'bye');
       expect(bye.data).toMatchObject({ reason: 'shutdown' });
