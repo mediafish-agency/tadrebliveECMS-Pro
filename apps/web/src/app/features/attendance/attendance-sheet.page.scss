@@ -159,6 +159,11 @@ h1 { margin: 0; }
   tui-icon { font-size: 16px; }
 }
 
+/* focus never lands under the sticky scan bar (top) or save bar (bottom): keyboard focus and scrollIntoView keep the
+   row and its controls (status buttons, guest warning icon, «إزالة») clear of both, so a hint opened on focus is not
+   covered (Taiga closes a hint whose anchor is obscured) */
+.row, .row :is(button, a, [tabindex]) { scroll-margin-block: 160px 96px; }
+
 /* ---------- sticky save bar ---------- */
 .savebar {
   position: sticky; inset-block-end: var(--ecms-space-3); z-index: 3; display: flex; align-items: center; gap: var(--ecms-space-2);

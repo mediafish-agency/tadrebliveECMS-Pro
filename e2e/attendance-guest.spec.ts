@@ -161,10 +161,8 @@ test('attendance: a student from another group joins the sheet as a guest after 
     expect((res.request().postDataJSON() as SaveAttendanceRequest).guestsConfirmed).toEqual(expect.arrayContaining([students.scanned.id]));
     expect((await res.json() as SaveAttendanceResponse).rejected).toEqual([]);
 
-    // the warnings are reachable from the keyboard: Tab from the row onto the icon opens the tooltip. Keyboard only:
-    // park the mouse, still where the dialog's confirm button was — a hint opening under it takes the hover, and an
-    // anchor behind the save bar (obscured) then closes its hint
-    await page.mouse.move(5, 5);
+    // the warnings are reachable from the keyboard: Tab from the row onto the icon opens the tooltip (focus scrolls the
+    // icon clear of the sticky save bar, so its hint is not closed as obscured)
     await page.getByTestId(TID.attendance.row(students.scanned.id)).focus();
     await page.keyboard.press('Tab');
     await expect(page.getByTestId(TID.attendance.guestWarnings(students.scanned.id))).toBeFocused();
