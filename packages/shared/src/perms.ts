@@ -13,6 +13,7 @@ export const SPECIAL_PERMS: Record<string, L> = {
   'users:manage': { ar: 'إدارة المستخدمين', en: 'Manage users' },
   'report:finance': { ar: 'التقارير المالية', en: 'Finance reports' },
   'reminder:send': { ar: 'إرسال رسائل واتساب', en: 'Send WhatsApp reminders' },
+  'announcement:send': { ar: 'إرسال الإعلانات', en: 'Send announcements' },
 };
 
 export const perm = (model: string, action: CrudAction | string): string => `${model}:${action}`;
@@ -63,7 +64,7 @@ export const SEEDED_ROLES: RoleSeed[] = [
   { key: 'owner', nameAr: 'المالك', nameEn: 'Owner', permissions: ['*'] },
   {
     key: 'admin', nameAr: 'مدير المركز', nameEn: 'Administrator',
-    permissions: Object.keys(MODELS).flatMap((m) => CRUD_ACTIONS.map((a) => perm(m, a))).concat(['attendance:mark', 'payment:collect', 'payment:void', 'settings:center', 'users:manage', 'report:finance', 'reminder:send']),
+    permissions: Object.keys(MODELS).flatMap((m) => CRUD_ACTIONS.map((a) => perm(m, a))).concat(['attendance:mark', 'payment:collect', 'payment:void', 'settings:center', 'users:manage', 'report:finance', 'reminder:send', 'announcement:send']),
   },
   {
     key: 'secretary', nameAr: 'السكرتير', nameEn: 'Secretary',

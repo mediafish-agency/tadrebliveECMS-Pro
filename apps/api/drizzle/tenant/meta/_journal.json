@@ -36,6 +36,13 @@
       "when": 1791201312603,
       "tag": "0004_lesson_numbers",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1791209270306,
+      "tag": "0005_notifications",
+      "breakpoints": true
     }
   ]
 }

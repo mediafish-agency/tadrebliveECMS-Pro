@@ -45,6 +45,25 @@ export const API = {
     receipt: (paymentId: number) => `/api/payments/${paymentId}/receipt`,
   },
   dashboard: '/api/dashboard',
+  /** the current user's notifications (types in notifications.ts) */
+  notifications: {
+    /** GET ?before=&limit=&unread=1&category= (NotificationPage) */
+    list: '/api/notifications',
+    /** GET ?after=<id> (NotificationPoll): the fallback while the stream is down */
+    poll: '/api/notifications/poll',
+    /** POST: mark one read (NotificationReadResponse) */
+    read: (id: number) => `/api/notifications/${id}/read`,
+    /** POST { category? }: mark all (or one category) read (NotificationReadResponse) */
+    readAll: '/api/notifications/read-all',
+    /** DELETE: remove it from my list (204) */
+    remove: (id: number) => `/api/notifications/${id}`,
+    /** GET text/event-stream with `Authorization: Bearer` (NotifStreamEvent); honours Last-Event-ID */
+    stream: '/api/notifications/stream',
+    /** GET (NavBadges): side-menu counts, permission-scoped */
+    badges: '/api/notifications/badges',
+  },
+  /** GET (AnnouncementRow[]), POST AnnouncementRequest (AnnouncementRow); permission announcement:send */
+  announcements: { list: '/api/announcements', create: '/api/announcements' },
   reminders: {
     absences: '/api/reminders/absences',
     dues: '/api/reminders/dues',

@@ -1,6 +1,8 @@
 import type { L, Lang } from './i18n.js';
 import type { M2O } from './model.js';
 import type { ScheduleSlot } from './eg/calendar.js';
+import { DEFAULT_NAV_PREFS, DEFAULT_NOTIFICATION_PREFS, NOTIF_LIMITS } from './notifications.js';
+import type { NavPrefs, NavPrefsPatch, NotificationPrefs } from './notifications.js';
 
 /* ------------------------------------------------------------------ errors */
 /** Every non-2xx JSON body. `code` doubles as an i18n key suffix: errors.<code>. */
@@ -43,11 +45,71 @@ export interface UserSettings {
   sidebarCollapsed: boolean;
   /** per model: visible columns / order */
   listPrefs: Record<string, { columns?: string[]; order?: string }>;
+  /** muted notification categories, desktop popups */
+  notificationPrefs: NotificationPrefs;
+  /** side menu: open accordion groups, favorites */
+  nav: NavPrefs;
 }
 
 export const DEFAULT_USER_SETTINGS: UserSettings = {
   lang: 'ar', numerals: 'latn', theme: 'light', density: 'comfortable', pageSize: 80, home: '/', sidebarCollapsed: false, listPrefs: {},
+  notificationPrefs: DEFAULT_NOTIFICATION_PREFS, nav: DEFAULT_NAV_PREFS,
 };
+
+/**
+ * PATCH /api/settings/me body. Plain fields replace; `listPrefs` merges per model (null removes a model);
+ * `notificationPrefs` merges per field; `nav.open` merges per key (null removes a key), `nav.pins` replaces the list.
+ */
+export type UserSettingsPatch = Partial<Omit<UserSettings, 'listPrefs' | 'notificationPrefs' | 'nav'>> & {
+  listPrefs?: Record<string, UserSettings['listPrefs'][string] | null>;
+  notificationPrefs?: Partial<NotificationPrefs>;
+  nav?: NavPrefsPatch;
+};
+
+/**
+ * Stored settings (a user_settings row, platform_admins.settings JSON, an older session) → complete UserSettings:
+ * missing / null fields take the defaults, nested objects are fresh copies (never the shared defaults).
+ */
+export function normalizeUserSettings(stored: Partial<Record<keyof UserSettings, unknown>> | null | undefined): UserSettings {
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(DEFAULT_USER_SETTINGS) as (keyof UserSettings)[]) {
+    const v = stored?.[k];
+    out[k] = v === undefined || v === null ? DEFAULT_USER_SETTINGS[k] : v;
+  }
+  const s = out as unknown as UserSettings;
+  const np = (stored?.notificationPrefs ?? {}) as Partial<NotificationPrefs>;
+  const nav = (stored?.nav ?? {}) as Partial<NavPrefs>;
+  return {
+    ...s,
+    listPrefs: { ...s.listPrefs },
+    notificationPrefs: { muted: [...(np.muted ?? [])], desktop: np.desktop ?? DEFAULT_NOTIFICATION_PREFS.desktop },
+    nav: { open: { ...(nav.open ?? {}) }, pins: [...(nav.pins ?? [])] },
+  };
+}
+
+/** Apply a PATCH (API before saving, web for the optimistic local copy). See UserSettingsPatch for the rules. */
+export function mergeUserSettings(current: UserSettings, patch: UserSettingsPatch): UserSettings {
+  const { listPrefs, notificationPrefs, nav, ...rest } = patch;
+  const prefs = { ...current.listPrefs };
+  for (const [model, p] of Object.entries(listPrefs ?? {})) {
+    if (p === null) delete prefs[model];
+    else prefs[model] = p;
+  }
+  const open = { ...current.nav.open };
+  for (const [key, v] of Object.entries(nav?.open ?? {})) {
+    delete open[key]; // re-inserted last: the oldest keys are the ones dropped past the limit
+    if (v !== null) open[key] = v;
+  }
+  const keys = Object.keys(open);
+  for (const key of keys.slice(0, Math.max(0, keys.length - NOTIF_LIMITS.navOpenKeysMax))) delete open[key];
+  return {
+    ...current,
+    ...rest,
+    listPrefs: prefs,
+    notificationPrefs: { ...current.notificationPrefs, ...notificationPrefs },
+    nav: { open, pins: nav?.pins ? [...nav.pins] : current.nav.pins },
+  };
+}
 
 export interface SessionUser {
   id: number;
