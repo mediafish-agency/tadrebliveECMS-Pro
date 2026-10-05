@@ -1,5 +1,11 @@
 import { z } from 'zod';
 
+/** An empty value in an env file (`KEY=`) counts as not set. */
+const optionalText = z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), z.string().trim().optional());
+
+/** base64 of exactly 32 bytes (`openssl rand -base64 32`). */
+export const isSecretKey = (v: string): boolean => /^[A-Za-z0-9+/_-]+={0,2}$/.test(v) && Buffer.from(v, 'base64').length === 32;
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.coerce.number().default(3000),
@@ -21,6 +27,27 @@ const EnvSchema = z.object({
   TENANT_POOLS_MAX: z.coerce.number().default(30),
   DATA_DIR: z.string().default('./.data'),
   IMPORT_DIR: z.string().default('./.data/imports'),
+  /**
+   * LMS integration (docs/LMS.md). ECMS_SECRET_KEY = base64 of 32 random bytes, the key that seals the centers' LMS
+   * secrets (core/crypto/secret-box.ts). Optional: without it LMS settings cannot be saved (503
+   * lms_server_key_missing) and the LMS worker skips every center; the rest of the app is unaffected.
+   */
+  ECMS_SECRET_KEY: optionalText.refine((v) => v === undefined || isSecretKey(v), 'ECMS_SECRET_KEY must be base64 of 32 bytes'),
+  /** comma-separated previous keys, still accepted for decryption during a rotation (then `lms-reseal --all`) */
+  ECMS_SECRET_KEYS_OLD: optionalText.refine(
+    (v) => v === undefined || v.split(',').map((k) => k.trim()).filter(Boolean).every(isSecretKey),
+    'ECMS_SECRET_KEYS_OLD must be comma-separated base64 keys of 32 bytes',
+  ),
+  /** The LMS developer API endpoint. Fixed per deployment (never taken from tenant input: no SSRF); https in production. */
+  LMS_API_URL: z.string().url().default('https://api.tadreb.live/lms/api/developer'),
+  /** tests / e2e only: the grace before LMS actions on a month that became unpaid (default LMS_TIMING.offGraceSec) */
+  LMS_OFF_GRACE_SEC: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().min(0).max(86_400).optional()),
+  /** tests / e2e only: the LMS sweep interval (default 30 s) */
+  LMS_SWEEP_MS: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().min(200).max(3_600_000).optional()),
+}).superRefine((e, ctx) => {
+  if (e.NODE_ENV === 'production' && !e.LMS_API_URL.startsWith('https://')) {
+    ctx.addIssue({ code: 'custom', path: ['LMS_API_URL'], message: 'LMS_API_URL must be https in production' });
+  }
 });
 
 export type Env = z.infer<typeof EnvSchema>;
