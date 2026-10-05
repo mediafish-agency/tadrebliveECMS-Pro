@@ -183,6 +183,41 @@ export interface AttendanceSheetRow {
   balanceDue: number;
   /** true when the student is not enrolled in the group (make-up / guest) */
   guest: boolean;
+  /**
+   * A member without their own present / late / excused mark who attended this lesson (same lesson number) in another
+   * equivalent group (same teacher, subject and grade): «حضر في مجموعة أخرى». Derived (ecms_covered_by), never stored;
+   * null otherwise and for guests.
+   */
+  coveredBy?: CoveredBy | null;
+}
+
+/**
+ * The session of another equivalent group where the student attended the lesson that covers their own session. Outside a
+ * teacher-limited user's scope it is `hidden`: no session id (no link) and no group name.
+ */
+export interface CoveredBy {
+  sessionId: number | null;
+  groupName: string | null;
+  hidden: boolean;
+  date: string;
+  /** 'HH:mm' */
+  startTime: string;
+  lessonNo: number;
+}
+
+/** PATCH /api/sessions/:id/lesson — the lesson number «رقم الحصة» (null clears it) and the optional «عنوان الدرس». */
+export interface SessionLessonRequest {
+  lessonNo: number | null;
+  /** left as it is when omitted */
+  topic?: string | null;
+}
+export interface SessionLessonResponse {
+  lessonNo: number | null;
+  topic: string | null;
+  /** the suggestion for this session now (null when it has a number) */
+  suggestedLessonNo: number | null;
+  /** the sheet's members covered by another group's session of this lesson, after the change */
+  coverage: { studentId: number; coveredBy: CoveredBy }[];
 }
 
 export interface AttendanceSheet {
@@ -190,6 +225,13 @@ export interface AttendanceSheet {
     topic: string | null;
     startsAt: string;
     lateAfterMin: number;
+    /** the lesson number entered by the teacher («رقم الحصة») */
+    lessonNo: number | null;
+    /**
+     * When the session has no number: the number an equivalent group already used in the same Saturday–Friday week at
+     * the same position, else this group's last number + 1; null when there is nothing to suggest.
+     */
+    suggestedLessonNo: number | null;
     /**
      * Other groups' sessions running at the same time (same date, overlapping times, not cancelled) with the same
      * teacher or the same room (the sheet's parallel-sessions notice). A teacher-limited user only gets the ones in their scope.
@@ -250,10 +292,13 @@ export interface GuestOwnGroup {
   grade: string | null;
   sameSubject: boolean;
   sameGrade: boolean;
+  /** same teacher, subject and grade as the session's group: the same lessons (lesson numbers) */
+  equivalent: boolean;
 }
 
 export const GUEST_WARNING_CODES = [
-  'not_enrolled', 'inactive_member', 'time_conflict', 'already_marked_elsewhere', 'other_subject', 'other_grade', 'parallel_session',
+  'not_enrolled', 'inactive_member', 'time_conflict', 'already_marked_elsewhere', 'lesson_already_attended', 'other_subject', 'other_grade',
+  'parallel_session',
 ] as const;
 export type GuestWarningCode = (typeof GUEST_WARNING_CODES)[number];
 
@@ -288,9 +333,26 @@ export interface GuestCheckResponse {
   conflicts: GuestConflict[];
   markedElsewhere: GuestMarkedElsewhere[];
   parallelSessions: ParallelSession[];
+  /** sessions of this lesson (same number, equivalent groups, ±90 days) the student already attended (`lesson_already_attended`) */
+  lessonAttended: GuestMarkedElsewhere[];
+  /** whether this visit will count for the student's own group (null for a member) */
+  lesson: GuestLessonInfo | null;
   /** in GUEST_WARNING_CODES order; empty for a member */
   warnings: GuestWarningCode[];
 }
+
+/**
+ * What the visit means for the student's own group, by lesson number:
+ * - `counts`: their own equivalent group has a session with this number → «ستُحتسب حضورًا للحصة n في مجموعته (…)»;
+ * - `pending`: it has none with this number yet → it will count once one is numbered so;
+ * - `no_number`: this session has no lesson number → «حدّد رقم الحصة ليُحتسب الحضور لمجموعة الطالب»;
+ * - `not_equivalent`: none of the student's groups has this teacher, subject and grade → «لن تُحتسب حضورًا لمجموعته».
+ */
+export type GuestLessonInfo =
+  | { kind: 'counts'; lessonNo: number; session: CoveredBy }
+  | { kind: 'pending'; lessonNo: number }
+  | { kind: 'no_number' }
+  | { kind: 'not_equivalent' };
 
 export interface AttendanceMark {
   studentId: number;

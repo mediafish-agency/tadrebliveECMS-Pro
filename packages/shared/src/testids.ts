@@ -29,6 +29,12 @@ export const TID = {
     guestWarning: (code: string) => `att-guest-warning-${code}`,
     /** the guest tag of a row (a guest added on this sheet also gets the warning icon, TID guestWarnings) */
     guestTag: (studentId: number) => `att-guest-tag-${studentId}`,
+    /** the sheet header's lesson number «رقم الحصة», title «عنوان الدرس», save button and suggestion chip */
+    lessonNo: 'att-lesson-no', lessonTopic: 'att-lesson-topic', lessonSave: 'att-lesson-save', lessonSuggest: 'att-lesson-suggest',
+    /** the «حضر في مجموعة أخرى» chip of a covered row */
+    covered: (studentId: number) => `att-covered-${studentId}`,
+    /** a header counter: present / late / excused / absent / covered / unmarked */
+    count: (key: string) => `att-count-${key}`,
     /** the remove-from-the-sheet button on a guest row */
     guestRemove: (studentId: number) => `att-guest-remove-${studentId}`,
     /** the focusable warning icon (tooltip) on the guest tag of a guest added on this sheet */

@@ -47,10 +47,13 @@ function kpis(conn: TenantConn, today: string, teacherId: number | null): Promis
     select
       (select count(*)::int from students st where st.active and st.status = 'active' and ${inTeacherGroups}) as "activeStudents",
       (select count(*)::int from students st where st.active and st.join_date >= ${month}::date and ${inTeacherGroups}) as "newStudentsThisMonth",
-      count(*) filter (where a.status in ('present', 'late'))::int as "present7d",
+      -- attended: present / late, or absent but covered (the same lesson attended in another group: ecms_covered_by)
+      count(*) filter (where a.status in ('present', 'late')
+        or (a.status = 'absent' and ecms_covered_by(a.student_id, a.session_id) is not null))::int as "present7d",
       count(*)::int as "marked7d"
     from attendance a
-    where a.session_date between ${from7}::date and ${today}::date and ${attendanceScope}`);
+    -- own-group marks only: a visit to another group is not counted twice (its effect is the covered home session)
+    where a.session_date between ${from7}::date and ${today}::date and a.enrollment_id is not null and ${attendanceScope}`);
 }
 
 function moneyKpis(conn: TenantConn, today: string): Promise<MoneyKpis | undefined> {
@@ -102,7 +105,7 @@ export async function dashboard(conn: TenantConn, scope: DashboardScope, lang: L
     activeStudents: k?.activeStudents ?? 0,
     newStudentsThisMonth: k?.newStudentsThisMonth ?? 0,
     todaySessions: sessions.map(toCard),
-    /** ratio 0..1 of present+late over all marks in the last 7 days; null when nothing was marked */
+    /** ratio 0..1 of attended (present, late, covered) over the own-group marks of the last 7 days; null when none */
     attendanceRate7d: marked ? Math.round(((k?.present7d ?? 0) / marked) * 1000) / 1000 : null,
     collectedToday: money?.collectedToday ?? 0,
     collectedThisMonth: money?.collectedThisMonth ?? 0,

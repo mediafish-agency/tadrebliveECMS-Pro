@@ -244,7 +244,7 @@ describe.skipIf(!up)('attendance guests (another group\'s student)', () => {
         source: 'session', hidden: true, sessionId: null, groupId: null, groupName: null, subject: null, teacher: null, room: null,
         date: day1, startTime: '16:00', endTime: '18:00',
       }]);
-      expect(r.groups).toEqual([{ hidden: true, groupId: null, name: null, subject: null, grade: expect.anything(), sameSubject: true, sameGrade: true }]);
+      expect(r.groups).toEqual([{ hidden: true, groupId: null, name: null, subject: null, grade: expect.anything(), sameSubject: true, sameGrade: true, equivalent: false }]);
       expect(r.parallelSessions).toEqual([expect.objectContaining({ hidden: true, groupId: null, groupName: null, sameRoom: true })]);
       const json = JSON.stringify(r);
       for (const name of [theirs.name, theirRoomMate.name]) expect(json).not.toContain(name);

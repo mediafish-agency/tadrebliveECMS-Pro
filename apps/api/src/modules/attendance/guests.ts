@@ -13,7 +13,7 @@
 import { sql, type SQL } from 'drizzle-orm';
 import {
   GUEST_WARNING_CODES, cairoToday, toLatinDigits, weekdayOf,
-  type GuestCheckResponse, type RejectedMark, type GuestConflict, type GuestMarkedElsewhere, type GuestOwnGroup,
+  type CoveredBy, type GuestCheckResponse, type GuestLessonInfo, type RejectedMark, type GuestConflict, type GuestMarkedElsewhere, type GuestOwnGroup,
   type GuestWarningCode, type Lang, type L, type OverlapSession, type ParallelSession,
 } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
@@ -95,6 +95,9 @@ interface CurrentSession {
   state: string;
   subjectId: number;
   gradeId: number;
+  /** the group's teacher (equivalent groups: same teacher, subject and grade) */
+  groupTeacherId: number;
+  lessonNo: number | null;
   subject: string | null;
   grade: string | null;
 }
@@ -145,7 +148,7 @@ export async function guestCheck(
   const cur = await one<CurrentSession>(conn, sql`
     select s.id, s.group_id as "groupId", s.date, to_char(s.start_time, 'HH24:MI') as "startTime",
       to_char(s.end_time, 'HH24:MI') as "endTime", s.state, g.subject_id as "subjectId", g.grade_id as "gradeId",
-      ${subjectName(lang)} as subject, ${gradeName(lang)} as grade
+      g.teacher_id as "groupTeacherId", s.lesson_no as "lessonNo", ${subjectName(lang)} as subject, ${gradeName(lang)} as grade
     from class_sessions s join groups g on g.id = s.group_id
     left join subjects sub on sub.id = g.subject_id left join grades gr on gr.id = g.grade_id
     where s.id = ${sessionId} and ${teacherFilter(teacherId)}`);
@@ -167,7 +170,8 @@ export async function guestCheck(
     order by covers desc, (e.state in ('active', 'suspended', 'waitlist')) desc, e.id desc limit 1`);
   if (enr?.covers) {
     return {
-      student, memberState: 'member', enrollmentState: null, target, groups: [], conflicts: [], markedElsewhere: [], parallelSessions: [], warnings: [],
+      student, memberState: 'member', enrollmentState: null, target, groups: [], conflicts: [], markedElsewhere: [], parallelSessions: [],
+      lessonAttended: [], lesson: null, warnings: [],
     };
   }
 
@@ -177,12 +181,20 @@ export async function guestCheck(
     select 1 from enrollments e where e.group_id = ${groupRef} and e.student_id = ${st.id} and e.state = 'active'
       and e.start_date <= ${cur.date}::date and (e.end_date is null or e.end_date >= ${cur.date}::date))`;
 
-  const [groups, sessionConflicts, slotConflicts, markedElsewhere, parallel] = await Promise.all([
+  /** a group equivalent to this session's (alias g): same group teacher, subject and grade — the same lessons */
+  const equivalentGroup = sql`g.teacher_id = ${cur.groupTeacherId} and g.subject_id = ${cur.subjectId} and g.grade_id = ${cur.gradeId}`;
+  /** a session (alias x) of this lesson: same number, not cancelled, within 90 days (numbers restart every year) */
+  const sameLesson = sql`x.lesson_no = ${cur.lessonNo}::smallint and x.state <> 'cancelled'
+    and x.date between ${cur.date}::date - 90 and ${cur.date}::date + 90`;
+  const none = Promise.resolve([]);
+
+  const [groups, sessionConflicts, slotConflicts, markedElsewhere, parallel, lessonOwn, lessonAttended] = await Promise.all([
     // the student's own active groups (this one excluded), compared with this group
     rows<ScopedGroup>(conn, sql`
       select ${teacherId === null ? sql`true` : sql`g.teacher_id = ${teacherId}`} as "inScope", g.id as "groupId", g.name,
         ${subjectName(lang)} as subject, ${gradeName(lang)} as grade,
-        (g.subject_id = ${cur.subjectId}) as "sameSubject", (g.grade_id = ${cur.gradeId}) as "sameGrade"
+        (g.subject_id = ${cur.subjectId}) as "sameSubject", (g.grade_id = ${cur.gradeId}) as "sameGrade",
+        (${equivalentGroup}) as equivalent
       from groups g left join subjects sub on sub.id = g.subject_id left join grades gr on gr.id = g.grade_id
       where g.id <> ${cur.groupId} and g.state <> 'closed' and g.active
         and exists (select 1 from enrollments e where e.group_id = g.id and e.student_id = ${st.id} and e.state = 'active'
@@ -225,16 +237,35 @@ export async function guestCheck(
         and a.status in ('present', 'late') and x.state <> 'cancelled' and ${overlaps('x')}
       order by x.start_time, x.id`),
     parallelSessions(conn, cur.id, teacherId, lang, 'mask'),
+    // lesson: the student's own equivalent group's session of this lesson (the one this visit will cover), nearest first
+    cur.lessonNo === null ? none : rows<Omit<CoveredBy, 'hidden'> & { inScope: boolean }>(conn, sql`
+      select ${inScope(teacherId)} as "inScope", x.id as "sessionId", g.name as "groupName", x.date,
+        to_char(x.start_time, 'HH24:MI') as "startTime", x.lesson_no as "lessonNo"
+      from class_sessions x join groups g on g.id = x.group_id
+      where ${sameLesson} and g.id <> ${cur.groupId} and ${equivalentGroup}
+        and exists (select 1 from enrollments e where e.group_id = g.id and e.student_id = ${st.id} and e.state = 'active'
+          and e.start_date <= x.date and (e.end_date is null or e.end_date >= x.date))
+      order by abs(x.date - ${cur.date}::date), x.date, x.id
+      limit 1`),
+    // lesson_already_attended: present / late in a session of this lesson (any equivalent group, this one included)
+    cur.lessonNo === null ? none : rows<ScopedRow<GuestMarkedElsewhere>>(conn, sql`
+      select ${overlapCols(lang, teacherId)}, a.status
+      from attendance a join class_sessions x on x.id = a.session_id ${overlapJoins}
+      where a.student_id = ${st.id} and a.status in ('present', 'late') and x.id <> ${cur.id} and ${sameLesson} and ${equivalentGroup}
+      order by x.date desc, x.id`),
   ]);
 
   const ownGroups = groups.map(maskGroup);
   const conflicts = [...sessionConflicts, ...slotConflicts].map((r) => mask<GuestConflict>(r))
     .sort((a, b) => a.startTime.localeCompare(b.startTime));
   const marked = markedElsewhere.map((r) => mask<GuestMarkedElsewhere>(r));
+  const attended = lessonAttended.map((r) => mask<GuestMarkedElsewhere>(r));
+  const lesson = lessonInfo(cur.lessonNo, groups.some((g) => g.equivalent), lessonOwn[0]);
 
   const w = new Set<GuestWarningCode>([enr ? 'inactive_member' : 'not_enrolled']);
   if (conflicts.length) w.add('time_conflict');
   if (marked.length) w.add('already_marked_elsewhere');
+  if (attended.length) w.add('lesson_already_attended');
   if (ownGroups.length) {
     if (!ownGroups.some((g) => g.sameSubject)) w.add('other_subject');
     if (!ownGroups.some((g) => g.sameGrade)) w.add('other_grade');
@@ -253,7 +284,27 @@ export async function guestCheck(
     conflicts,
     markedElsewhere: marked,
     parallelSessions: parallel,
+    lessonAttended: attended,
+    lesson,
     warnings: GUEST_WARNING_CODES.filter((c) => w.has(c)),
+  };
+}
+
+/**
+ * What this visit means for the student's own group: none of their groups is equivalent → it will not count; this
+ * session has no lesson number → number it first; their equivalent group has a session of this lesson → it counts for
+ * that one (masked outside a teacher's scope); otherwise it will count once one is numbered so.
+ */
+function lessonInfo(
+  lessonNo: number | null, hasEquivalent: boolean, own: (Omit<CoveredBy, 'hidden'> & { inScope: boolean }) | undefined,
+): GuestLessonInfo {
+  if (!hasEquivalent) return { kind: 'not_equivalent' };
+  if (lessonNo === null) return { kind: 'no_number' };
+  if (!own) return { kind: 'pending', lessonNo };
+  const { inScope: visible, ...session } = own;
+  return {
+    kind: 'counts', lessonNo,
+    session: visible ? { ...session, hidden: false } : { ...session, sessionId: null, groupName: null, hidden: true },
   };
 }
 
