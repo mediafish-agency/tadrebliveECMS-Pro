@@ -9,11 +9,14 @@ import { map } from 'rxjs';
 import { TID } from '@ecms/shared';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { LabelPipe } from '../../core/i18n/pipes';
+import { listPinLabel } from '../../core/layout/nav-pins';
 import { PinToggle } from '../../core/layout/pin-toggle';
+import { EngineText } from '../../shared/i18n/engine-text';
 import { sanitizeFacets } from '../domain/facets';
 import { ExportDialogService } from '../export/export-dialog.service';
 import { ListStore } from '../list/list-store';
 import { ColumnChooser } from './column-chooser';
+import { facetView } from './facet-labels';
 import { Pager } from './pager';
 import { SearchBar } from './search-bar';
 import { SearchPanel } from './search-panel';
@@ -38,6 +41,7 @@ export class ControlPanel {
   private router = inject(Router);
   private exporter = inject(ExportDialogService);
   private i18n = inject(I18nService);
+  private copy = inject(EngineText);
   protected readonly tid = TID;
   /** "New" pressed (the list decides where to go — embedded lists pass defaults) */
   readonly create = output<void>();
@@ -62,8 +66,19 @@ export class ControlPanel {
     const shown = JSON.stringify(this.store.facets());
     return this.store.favorites().find((f) => JSON.stringify(sanitizeFacets(f.facets, meta)) === shown) ?? null;
   });
-  /** A pinned list is named after its applied saved filter, else after the list. */
-  protected readonly pinLabel = computed(() => this.appliedFavorite()?.name ?? this.i18n.l(this.store.meta()?.label?.many));
+  /**
+   * A pinned list is named after its applied saved filter, else after the list and its search bar chips
+   * («الطلاب · مستمر، أحمد»), so two pins of one list read differently (nav-pins cuts it to the pin limit with «…»).
+   */
+  protected readonly pinLabel = computed(() => {
+    const favorite = this.appliedFavorite();
+    if (favorite) return favorite.name;
+    const meta = this.store.meta();
+    const title = this.i18n.l(meta?.label?.many);
+    if (!meta) return title;
+    const chips = this.store.facets().map((f) => facetView(f, meta, this.copy).text);
+    return listPinLabel(title, chips, this.i18n.lang());
+  });
 
   /** The dropdown toggles itself on desktop (tuiDropdownOpen); phones get the sheet. */
   protected onToggle(): void {

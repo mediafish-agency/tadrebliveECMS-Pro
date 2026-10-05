@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, Directive, computed, effect, inject, input, output } from '@angular/core';
 import { Router, RouterLink, type IsActiveMatchOptions } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { TuiButton, tuiDropdownOptionsProvider } from '@taiga-ui/core';
+import { TuiButton, TuiHintOverflow, tuiDropdownOptionsProvider } from '@taiga-ui/core';
 import { TuiBadgeNotification, TuiChevron } from '@taiga-ui/kit';
 import { TuiNavigation } from '@taiga-ui/layout';
 import { TID } from '@ecms/shared';
@@ -51,7 +51,7 @@ const EXACT_URL: IsActiveMatchOptions = { paths: 'exact', queryParams: 'exact', 
  */
 @Component({
   selector: 'ecms-sidebar',
-  imports: [RouterLink, TranslocoPipe, TuiNavigation, TuiChevron, TuiBadgeNotification, TuiButton, NavCurrent, NavExpanded, DropUp],
+  imports: [RouterLink, TranslocoPipe, TuiNavigation, TuiChevron, TuiBadgeNotification, TuiButton, TuiHintOverflow, NavCurrent, NavExpanded, DropUp],
   providers: [NavState],
   template: `
     <aside [tuiNavigationAside]="expanded()" id="app-sidebar" class="aside" [class.mobile]="mobile()" [class.drawer-open]="drawerOpen()"
@@ -122,7 +122,8 @@ const EXACT_URL: IsActiveMatchOptions = { paths: 'exact', queryParams: 'exact', 
                 <div class="pin">
                   <a tuiAsideItem class="item child" [routerLink]="pin.tree" [routerLinkActiveOptions]="EXACT_URL"
                      [attr.data-testid]="TID.shell.navPin(i)" (click)="navigate.emit()">
-                    <span class="label">{{ pin.label }}</span>
+                    <!-- the full label in a hint when the row cuts it -->
+                    <span class="label" [tuiHintOverflow]="pin.label">{{ pin.label }}</span>
                   </a>
                   <button tuiIconButton type="button" size="xs" appearance="icon" iconStart="@tui.x" class="unpin" (click)="unpin(pin.id)">
                     {{ 'nav.unpin' | transloco }}: {{ pin.label }}
@@ -196,6 +197,8 @@ const EXACT_URL: IsActiveMatchOptions = { paths: 'exact', queryParams: 'exact', 
     :host .aside .item.is-active::before, :host .aside .item.has-active::before { color: var(--ecms-text); --tui-stroke-width: 0.125rem; }
     :host .aside .item.is-active .label { font-weight: 600; }
     .label { flex: 1; min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+    /* a long label (a pin) must not widen the row: tui-expand is a grid whose track takes the rows' min-content width */
+    :host .aside .label { contain: inline-size; }
 
     /* children: text only, aligned with their group's label (14 + 20 + 12); logical, Taiga's --t-padding is physical */
     :host .aside .item.child { padding-inline-start: 46px; } /* (tui-expand is Taiga's: no _ngcontent to match) */

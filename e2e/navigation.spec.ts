@@ -2,7 +2,8 @@
  * The side menu on Taiga Navigation (apps/web/src/app/core/layout/sidebar.ts), on a fresh center:
  * - the current page's accordion group is open on load; a group the user opens or closes keeps that after a reload;
  * - the footer's Collapse item makes it an icon rail whose groups open as hover sub-menus (a row there navigates);
- * - Favorites: pin a filtered students list, open it from the menu, unpin it (page toggle and the row's ×);
+ * - Favorites: pin the plain students list and a filtered one (two labels: title + facet chips), open one from the
+ *   menu, unpin (page toggle and the row's ×);
  * - no count badges while NAV_BADGES is empty (the notifications store comes later);
  * - phones (390×844): the drawer is inert while closed, focus lands on the current page's row, Escape returns it to the
  *   menu toggle, a row closes the drawer.
@@ -118,50 +119,59 @@ test('side menu: accordion, rail sub-menus, Favorites, phone drawer', async ({ p
     await expect(aside).toHaveClass(/(^|\s)_expanded(\s|$)/);
   });
 
-  await test.step('pin a filtered students list, open it from Favorites, unpin it', async () => {
+  await test.step('pin the plain and a filtered students list: two pins, two labels; open one from Favorites; unpin', async () => {
     const list = new ListPage(page, center.url, 'student');
-    await list.open();
-    await list.search('أحمد');
-    // the list writes its search into ?q= (replaceUrl) once the results are in
-    await expect.poll(() => JSON.stringify(facetsOf(page.url()))).toContain('أحمد');
-    const pinnedUrl = new URL(page.url());
     const toggle = page.getByTestId(TID.pin.toggle);
+    await list.open();
+    // the plain list still carries its default facets (?q=, e.g. «مستمر»): the pin is named after them
+    await expect(page).toHaveURL(/[?&]q=/);
+    const defaults = (await list.facets.locator('.chip-text').allTextContents()).map((t) => t.trim());
+    const plainLabel = defaults.length ? `الطلاب · ${defaults.join('، ')}` : 'الطلاب';
+    const filteredLabel = `${defaults.length ? plainLabel + '، ' : 'الطلاب · '}أحمد`;
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-
     let saved = settingsSaved(page, (b) => b.nav?.pins?.length === 1);
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await expectSaved(saved);
 
+    await list.search('أحمد');
+    // the list writes its search into ?q= (replaceUrl) once the results are in
+    await expect.poll(() => JSON.stringify(facetsOf(page.url()))).toContain('أحمد');
+    const pinnedUrl = new URL(page.url());
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false'); // another page
+    saved = settingsSaved(page, (b) => b.nav?.pins?.length === 2);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await expectSaved(saved);
+
     await setNavGroup(page, TID.shell.navFavorites, true);
-    const pin = page.getByTestId(TID.shell.navPin(0));
-    await expect(pin).toBeVisible();
-    await expect(pin).toHaveText(/الطلاب|Students/);
+    await expect(page.getByTestId(TID.shell.navPin(0))).toHaveText(plainLabel);
+    await expect(page.getByTestId(TID.shell.navPin(1))).toHaveText(filteredLabel);
+    expect(plainLabel).not.toBe(filteredLabel);
 
     await page.goto(`${center.url}/m/group`);
-    await (await navItem(page, 'pin-0', TID.shell.navPin(0))).click();
-    // the same filters (the list re-encodes `q` with its own key order)
+    await (await navItem(page, 'pin-1', TID.shell.navPin(1))).click();
+    // the same filters (the list re-encodes `q` with its own key order): still the same pin
     await expect(page).toHaveURL(/\/m\/student\?q=/);
     await expect.poll(() => facetsOf(page.url())).toEqual(facetsOf(pinnedUrl.toString()));
     await expect(list.facets.filter({ hasText: 'أحمد' })).toHaveCount(1);
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
 
-    saved = settingsSaved(page, (b) => b.nav?.pins?.length === 0);
+    // pinning it again is not possible: the toggle unpins it
+    saved = settingsSaved(page, (b) => b.nav?.pins?.length === 1);
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
     await expectSaved(saved);
-    await expect(page.getByTestId(TID.shell.navPin(0))).toHaveCount(0);
-    await expect(page.getByTestId(TID.shell.navFavorites).locator('xpath=ancestor::tui-aside-group')).toContainText(/لا توجد صفحات مثبتة|No pinned pages/);
+    await expect(page.getByTestId(TID.shell.navPin(1))).toHaveCount(0);
+    await expect(page.getByTestId(TID.shell.navPin(0))).toHaveText(plainLabel);
 
     // the row's × removes a pin too
-    saved = settingsSaved(page, (b) => b.nav?.pins?.length === 1);
-    await toggle.click();
-    await expectSaved(saved);
     await page.getByTestId(TID.shell.navPin(0)).hover();
     saved = settingsSaved(page, (b) => b.nav?.pins?.length === 0);
     await aside.getByRole('button', { name: /إزالة من المفضلة|Remove from favorites/ }).click();
     await expectSaved(saved);
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId(TID.shell.navPin(0))).toHaveCount(0);
+    await expect(page.getByTestId(TID.shell.navFavorites).locator('xpath=ancestor::tui-aside-group')).toContainText(/لا توجد صفحات مثبتة|No pinned pages/);
   });
 
   await test.step('no count badges while NAV_BADGES is empty', async () => {

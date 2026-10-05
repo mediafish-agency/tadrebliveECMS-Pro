@@ -66,11 +66,26 @@ export function pinId(url: string): string {
   return 'p' + (h >>> 0).toString(36);
 }
 
-/** A pin for `req`, or the reason it cannot be pinned. */
+/** `text` cut to `max` characters, the cut marked with «…». */
+export function truncateLabel(text: string, max: number = NOTIF_LIMITS.pinLabelMax): string {
+  const t = text.trim();
+  return t.length <= max ? t : t.slice(0, max - 1).trimEnd() + '…';
+}
+
+/**
+ * The label of a filtered list pin without a saved-filter name: the list title and the search bar's facet chips,
+ * «الطلاب · مستمر، الصف الثالث الثانوي» («Students · Active, Grade 12» in English). No facets → the title alone.
+ */
+export function listPinLabel(title: string, facets: readonly string[], lang: 'ar' | 'en'): string {
+  const parts = facets.map((f) => f.trim()).filter(Boolean);
+  return parts.length ? `${title} · ${parts.join(lang === 'ar' ? '، ' : ', ')}` : title;
+}
+
+/** A pin for `req`, or the reason it cannot be pinned. The label keeps NOTIF_LIMITS.pinLabelMax characters («…» cut). */
 export function buildPin(req: PinRequest, iconFallback: string): NavPin | 'too_long' {
   const url = normalizePinUrl(req.url);
   if (url.length > NOTIF_LIMITS.pinUrlMax) return 'too_long';
-  const label = req.label.trim().slice(0, NOTIF_LIMITS.pinLabelMax).trim() || urlPath(url);
+  const label = truncateLabel(req.label) || urlPath(url);
   const icon = req.icon && ICON_NAME.test(req.icon) ? req.icon : iconFallback;
   const kind = LIST_PATH.test(urlPath(url)) && new URLSearchParams(url.split('?')[1] ?? '').has('q') ? 'filter' : 'page';
   return { id: pinId(url), url, label, icon, kind };
@@ -87,11 +102,27 @@ export class NavPins {
   private toast = inject(Toast);
   private i18n = inject(I18nService);
 
-  readonly pins = computed(() => this.prefs.settings().nav.pins.slice(0, NOTIF_LIMITS.pinsMax));
+  /** saved pins in order, one per page: a later pin of the same canonical URL (an older, non-canonical `q`) is dropped */
+  readonly pins = computed(() => {
+    const seen = new Set<string>();
+    return this.prefs.settings().nav.pins
+      .filter((p) => {
+        const url = normalizePinUrl(p.url);
+        if (seen.has(url)) return false;
+        seen.add(url);
+        return true;
+      })
+      .slice(0, NOTIF_LIMITS.pinsMax);
+  });
 
   isPinned(url: string): boolean {
-    const id = pinId(normalizePinUrl(url));
-    return this.pins().some((p) => p.id === id);
+    return this.pinsOf(url).length > 0;
+  }
+
+  /** the saved pins of the page at `url` (its canonical URL; normally one) */
+  private pinsOf(url: string): NavPin[] {
+    const norm = normalizePinUrl(url);
+    return this.prefs.settings().nav.pins.filter((p) => normalizePinUrl(p.url) === norm);
   }
 
   /** Pins `req` (a no-op when it is already pinned). False when it cannot be pinned (a toast says why). */
@@ -103,7 +134,7 @@ export class NavPins {
       return false;
     }
     const pins = this.pins();
-    if (pins.some((p) => p.id === pin.id)) return true;
+    if (this.isPinned(pin.url)) return true; // the same canonical URL is never pinned twice
     if (pins.length >= NOTIF_LIMITS.pinsMax) {
       this.toast.error({ message: this.i18n.t('nav.pinsFull', { max: NOTIF_LIMITS.pinsMax }) });
       return false;
@@ -112,19 +143,24 @@ export class NavPins {
     return true;
   }
 
+  /** Removes a pin (and any other saved pin of the same page). */
   async unpin(id: string): Promise<void> {
-    const pins = this.pins();
-    if (!pins.some((p) => p.id === id)) return;
-    await this.save(pins.filter((p) => p.id !== id));
+    const pin = this.prefs.settings().nav.pins.find((p) => p.id === id);
+    if (pin) await this.unpinUrl(pin.url);
   }
 
   /** Pins or unpins the page at `req.url`; resolves to whether it is pinned afterwards. */
   async toggle(req: PinRequest): Promise<boolean> {
     if (this.isPinned(req.url)) {
-      await this.unpin(pinId(normalizePinUrl(req.url)));
+      await this.unpinUrl(req.url);
       return false;
     }
     return this.pin(req);
+  }
+
+  private async unpinUrl(url: string): Promise<void> {
+    const drop = new Set(this.pinsOf(url).map((p) => p.id));
+    if (drop.size) await this.save(this.prefs.settings().nav.pins.filter((p) => !drop.has(p.id)).slice(0, NOTIF_LIMITS.pinsMax));
   }
 
   private async save(pins: NavPin[]): Promise<void> {
