@@ -9,6 +9,8 @@ import { map } from 'rxjs';
 import { TID } from '@ecms/shared';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { LabelPipe } from '../../core/i18n/pipes';
+import { PinToggle } from '../../core/layout/pin-toggle';
+import { sanitizeFacets } from '../domain/facets';
 import { ExportDialogService } from '../export/export-dialog.service';
 import { ListStore } from '../list/list-store';
 import { ColumnChooser } from './column-chooser';
@@ -24,6 +26,7 @@ import { SearchPanel } from './search-panel';
   selector: 'ecms-control-panel',
   imports: [
     TuiButton, TuiDataList, TuiDropdown, TuiHint, TuiSheetDialog, TranslocoDirective, LabelPipe, SearchBar, SearchPanel, Pager, ColumnChooser,
+    PinToggle,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.embedded]': 'store.embedded()', '(document:keydown)': 'onKey($event)' },
@@ -51,6 +54,16 @@ export class ControlPanel {
   protected readonly canImport = computed(() => !this.store.embedded() && this.store.can('import'));
   protected readonly canExport = computed(() => this.store.can('export'));
   protected readonly activeCount = computed(() => this.store.facets().length);
+
+  /** The saved filter («المفضلة») whose search is the one shown now, if any. */
+  protected readonly appliedFavorite = computed(() => {
+    const meta = this.store.meta();
+    if (!meta) return null;
+    const shown = JSON.stringify(this.store.facets());
+    return this.store.favorites().find((f) => JSON.stringify(sanitizeFacets(f.facets, meta)) === shown) ?? null;
+  });
+  /** A pinned list is named after its applied saved filter, else after the list. */
+  protected readonly pinLabel = computed(() => this.appliedFavorite()?.name ?? this.i18n.l(this.store.meta()?.label?.many));
 
   /** The dropdown toggles itself on desktop (tuiDropdownOpen); phones get the sheet. */
   protected onToggle(): void {

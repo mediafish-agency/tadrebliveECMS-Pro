@@ -4,6 +4,8 @@
       <nav class="crumbs" [attr.aria-label]="t('engine.cp.breadcrumbs')">
         <h1 class="signal-title title">{{ store.meta()?.label?.many | l }}</h1>
       </nav>
+      <!-- pins this list with its filters (?q=) to the side menu's Favorites -->
+      <ecms-pin-toggle [label]="pinLabel()" [icon]="store.meta()?.icon ?? null" />
       <span class="spacer"></span>
       @if (canImport() || canExport()) {
         <button tuiIconButton type="button" appearance="flat" iconStart="@tui.ellipsis-vertical" [tuiHint]="actionsOpen() ? null : t('engine.cp.actions')"

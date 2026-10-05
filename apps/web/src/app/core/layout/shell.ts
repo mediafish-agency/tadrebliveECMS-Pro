@@ -3,7 +3,6 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, NavigationStart, Router, RouterOutlet } from '@angular/router';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { filter, map } from 'rxjs';
-import { TID } from '@ecms/shared';
 import { AppContext } from '../context/app-context';
 import { PLATFORM_HOME, landingUrl } from '../auth/home';
 import { UserPrefs } from '../prefs/user-prefs.service';
@@ -18,8 +17,11 @@ import { Topbar } from './topbar';
 const MOBILE_QUERY = '(max-width: 959.98px)';
 
 /**
- * OWNER: F1. Authenticated app frame: charcoal sidebar (inline-start = right in RTL) + white 60px top bar + scrolling main.
- * Desktop: 264px sidebar collapsible to a 72px icon rail (UserPrefs.sidebarCollapsed). Mobile: overlay drawer.
+ * OWNER: F1. Authenticated app frame: charcoal side menu (Taiga Navigation aside, `sidebar.ts`; inline-start = right in
+ * RTL) + white 60px top bar + scrolling main. Desktop: 260px menu collapsible to a 72px icon rail
+ * (UserPrefs.sidebarCollapsed: the top bar toggle and the menu's own Collapse item). Below 960px: the same aside,
+ * always expanded, as an off-canvas drawer; its behaviour lives here (backdrop, Escape, close on navigation and on a
+ * row click, inert/aria-hidden when closed, focus in on open and back to the toggle on close).
  * The platform host has no dashboard, so '/' redirects to the centers list.
  */
 @Component({
@@ -33,10 +35,8 @@ const MOBILE_QUERY = '(max-width: 959.98px)';
     '(keydown.escape)': 'closeDrawer()',
   },
   template: `
-    <aside id="app-sidebar" class="ecms-sidebar" tuiTheme="dark" [attr.data-testid]="TID.shell.sidebar"
-           [attr.inert]="drawerHidden() ? '' : null" [attr.aria-hidden]="drawerHidden() ? 'true' : null">
-      <ecms-sidebar [rail]="rail()" (navigate)="onNavigate()" />
-    </aside>
+    <!-- the aside itself (id="app-sidebar", shell-sidebar, inert/aria-hidden while the drawer is closed) -->
+    <ecms-sidebar [expanded]="!rail()" [mobile]="isMobile()" [drawerOpen]="mobileOpen()" (navigate)="onNavigate()" />
     @if (isMobile()) {
       <div class="ecms-backdrop" [class.on]="mobileOpen()" (click)="closeDrawer()" aria-hidden="true"></div>
     }
@@ -50,40 +50,10 @@ const MOBILE_QUERY = '(max-width: 959.98px)';
   styles: `
     :host { display: flex; block-size: 100dvh; overflow: hidden; background: var(--ecms-canvas); }
 
-    .ecms-sidebar {
-      flex: none;
-      display: flex;
-      flex-direction: column;
-      inline-size: var(--ecms-sidebar-w);
-      block-size: 100%;
-      background: var(--ecms-sidebar-bg);
-      color: var(--ecms-text);
-      position: relative;
-      z-index: 4;
-      transition: inline-size var(--ecms-dur) var(--ecms-ease);
-    }
-    :host(.rail) .ecms-sidebar { inline-size: var(--ecms-rail-w); }
-
     .ecms-main { flex: 1; min-inline-size: 0; display: flex; flex-direction: column; }
     main { flex: 1; min-block-size: 0; overflow: auto; outline: none; scroll-padding-block-start: 16px; }
 
-    /* Mobile: off-canvas drawer from the inline-start edge. */
-    :host(.mobile) .ecms-sidebar {
-      position: fixed;
-      inset-block: 0;
-      inset-inline-start: 0;
-      inline-size: min(300px, 86vw);
-      z-index: 30;
-      box-shadow: 0 0 40px rgb(0 0 0 / 35%);
-      transform: translateX(calc(-104% * var(--tui-inline, 1)));
-      visibility: hidden;
-      transition: transform 260ms var(--ecms-ease), visibility 0s linear 260ms;
-    }
-    :host(.mobile.drawer-open) .ecms-sidebar {
-      transform: none;
-      visibility: visible;
-      transition: transform 260ms var(--ecms-ease), visibility 0s;
-    }
+    /* Mobile: the drawer itself is styled in sidebar.ts; its backdrop is here. */
     .ecms-backdrop {
       position: fixed;
       inset: 0;
@@ -96,13 +66,12 @@ const MOBILE_QUERY = '(max-width: 959.98px)';
     .ecms-backdrop.on { opacity: 1; pointer-events: auto; }
 
     @media (prefers-reduced-motion: reduce) {
-      .ecms-sidebar, :host(.mobile) .ecms-sidebar, .ecms-backdrop { transition: none !important; }
+      .ecms-backdrop { transition: none; }
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Shell {
-  protected readonly TID = TID;
   private router = inject(Router);
   private ctx = inject(AppContext);
   private prefs = inject(UserPrefs);
@@ -143,7 +112,8 @@ export class Shell {
     if (this.isMobile()) {
       this.mobileOpen.update((o) => !o);
       // keyboard users land inside the drawer that just opened
-      if (this.mobileOpen()) this.focusAfterRender('#app-sidebar .item.active, #app-sidebar .item');
+      // (the current page's group is open, so its row is focusable; a row of a closed group is skipped)
+      if (this.mobileOpen()) this.focusAfterRender('#app-sidebar .is-active, #app-sidebar [tuiAsideItem]');
       return;
     }
     this.prefs.save({ sidebarCollapsed: !this.prefs.sidebarCollapsed() }).catch((e) => this.toast.error(e));
@@ -155,8 +125,17 @@ export class Shell {
     this.focusAfterRender('[data-testid="shell-menu-toggle"]');
   }
 
-  private focusAfterRender(selector: string) {
-    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
+  /**
+   * Focuses the first shown match, trying the selectors of the list in order (querySelector would take the first in
+   * document order); rows of a closed accordion group stay in the DOM, hidden, and are skipped.
+   */
+  private focusAfterRender(selectors: string) {
+    afterNextRender(() => {
+      for (const selector of selectors.split(',')) {
+        const shown = [...this.host.nativeElement.querySelectorAll<HTMLElement>(selector)].find((el) => el.checkVisibility({ visibilityProperty: true }));
+        if (shown) return shown.focus();
+      }
+    }, { injector: this.injector });
   }
 
   onNavigate() {

@@ -6,11 +6,14 @@ import { TID, type DateInterval, type FieldDef, type FilterDef, type RangeName }
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { LabelPipe } from '../../core/i18n/pipes';
+import { NavPins } from '../../core/layout/nav-pins';
 import { EcmsDialogs } from '../../core/ui/dialogs';
 import { ConfirmService } from '../../shared/ui/confirm-dialog';
 import {
-  DATE_PERIODS, dateFilterGroup, dateFilterKey, groupBySpecs, groupIntervals, isFilterActive, isGroupable, type FilterItem,
+  DATE_PERIODS, dateFilterGroup, dateFilterKey, groupBySpecs, groupIntervals, isFilterActive, isGroupable, sanitizeFacets, type FilterItem,
 } from '../domain/facets';
+import { parseApiOrder, toUrlOrder } from '../domain/order';
+import { encodeJson } from '../domain/url-state';
 import { ListStore } from '../list/list-store';
 import { CustomFilterDialog, type CustomFilterData } from './custom-filter.dialog';
 import { FavoriteDialog, type FavoriteDialogData } from './favorite.dialog';
@@ -34,6 +37,7 @@ export class SearchPanel {
   private toast = inject(Toast);
   private confirm = inject(ConfirmService);
   private i18n = inject(I18nService);
+  private pins = inject(NavPins);
   protected readonly tid = TID;
   protected readonly periods = DATE_PERIODS;
   /** asks the host (dropdown / bottom sheet) to close */
@@ -124,6 +128,19 @@ export class SearchPanel {
   protected applyFavorite(f: SavedFilter): void {
     this.store.applyFavorite(f);
     this.closed.emit();
+  }
+
+  /** «تثبيت في القائمة»: the list with this saved filter applied (`?q=`, and its order) joins the side menu's Favorites. */
+  protected async pinFavorite(f: SavedFilter): Promise<void> {
+    const meta = this.store.meta();
+    if (!meta) return;
+    const params = new URLSearchParams({ q: encodeJson(sanitizeFacets(f.facets, meta)) });
+    // the same query the list writes itself (listUrlParams: `o` only when it is not the default order)
+    const order = toUrlOrder(parseApiOrder(f.orderBy));
+    if (order && order !== toUrlOrder(parseApiOrder(meta.order))) params.set('o', order);
+    const url = `/m/${this.store.modelName()}?${params.toString()}`;
+    const pinned = await this.pins.pin({ url, label: f.name, icon: meta.icon ?? null });
+    if (pinned) this.toast.success(this.i18n.t('nav.pinned'));
   }
 
   protected canDelete(f: SavedFilter): boolean {
