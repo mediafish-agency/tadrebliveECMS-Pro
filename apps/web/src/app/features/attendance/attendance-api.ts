@@ -24,6 +24,11 @@ export class AttendanceApi {
     return this.http.put<SaveAttendanceResponse>(API.attendance.save(sessionId), body);
   }
 
+  /** Take a guest's mark off the sheet (204; 409 member_not_removable for a member). */
+  removeGuest(sessionId: number, studentId: number): Observable<void> {
+    return this.http.delete<void>(API.attendance.removeGuest(sessionId, studentId));
+  }
+
   /** A student who is not on the sheet (by id from the picker, or by the scanned / typed code): member or guest, warnings. */
   guestCheck(sessionId: number, q: { studentId: number } | { code: string }): Observable<GuestCheckResponse> {
     const params: Record<string, string> = 'studentId' in q ? { studentId: String(q.studentId) } : { code: q.code };

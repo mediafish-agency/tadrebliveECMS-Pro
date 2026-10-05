@@ -21,11 +21,17 @@ const httpError = (status: number, code?: string) => ({ status, error: code ? { 
 function harness(opts: { user?: () => unknown } = {}) {
   const rejectedCalls: { rejected: readonly RejectedMark[]; rows: readonly AttendanceSheetRow[] }[] = [];
   const puts: { sessionId: number; body: SaveAttendanceRequest; res: Subject<SaveAttendanceResponse> }[] = [];
+  const deletes: { sessionId: number; studentId: number; res: Subject<null> }[] = [];
   const api: AttendanceSheetApi = {
     sheet: () => of(structuredClone(SHEET)),
     save: (sessionId, body) => {
       const res = new Subject<SaveAttendanceResponse>();
       puts.push({ sessionId, body, res });
+      return res;
+    },
+    removeGuest: (sessionId, studentId) => {
+      const res = new Subject<null>();
+      deletes.push({ sessionId, studentId, res });
       return res;
     },
   };
@@ -39,7 +45,7 @@ function harness(opts: { user?: () => unknown } = {}) {
     puts[i]!.res.complete();
   };
   const fail = (i: number, e: unknown) => puts[i]!.res.error(e);
-  return { state, puts, failed, ok, fail, rejectedCalls };
+  return { state, puts, deletes, failed, ok, fail, rejectedCalls };
 }
 
 describe('attendance autosave (#33)', () => {
@@ -200,7 +206,7 @@ describe('saved absent marks (the WhatsApp link)', () => {
 
   it('absent marks loaded with the sheet are saved', () => {
     const sheet: AttendanceSheet = { ...SHEET, rows: SHEET.rows.map((r) => ({ ...r, status: r.studentId === 2 ? 'absent' : 'present' })) };
-    const state = new AttendanceSheetState({ api: { sheet: () => of(structuredClone(sheet)), save: () => of({ saved: 0, charged: 0, rejected: [] }) } });
+    const state = new AttendanceSheetState({ api: { sheet: () => of(structuredClone(sheet)), save: () => of({ saved: 0, charged: 0, rejected: [] }), removeGuest: () => of(null) } });
     state.load(5);
     expect([...state.savedAbsent()]).toEqual([2]);
   });
@@ -328,6 +334,7 @@ describe('switching sheets', () => {
           puts.push({ sessionId, body });
           return new Subject<SaveAttendanceResponse>();
         },
+        removeGuest: () => of(null),
       },
     });
     state.load(5);
@@ -344,5 +351,82 @@ describe('switching sheets', () => {
     sheets.get(6)!.next({ ...structuredClone(SHEET), session: { ...SHEET.session, id: 6 } });
     expect(state.rows()).toHaveLength(2);
     expect(state.status(1)).toBeNull();
+  });
+});
+
+describe('taking a guest off the sheet', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const at = new Date('2026-10-03T13:05:00Z');
+  const guest = (id: number) => ({ ...SHEET.rows[0]!, studentId: id, code: `G${id}`, name: `Guest ${id}`, enrollmentId: null, guest: true });
+  const flush = () => vi.advanceTimersByTimeAsync(0);
+
+  it('an unsaved guest goes locally: row, mark, dirty, confirmation, warnings — nothing is sent', () => {
+    const { state, puts } = harness();
+    state.mark(1, 'present');
+    state.addGuest(guest(9), ['not_enrolled'], at);
+    expect(state.counts()).toMatchObject({ present: 2, unmarked: 1 });
+    expect(state.isUnsavedGuest(9)).toBe(true);
+    expect(state.isUnsavedGuest(1)).toBe(false); // a member, never removable
+    expect(state.removeUnsavedGuest(9)).toBe(true);
+    expect(state.rows().map((r) => r.studentId)).toEqual([1, 2]);
+    expect(state.counts()).toMatchObject({ present: 1, unmarked: 1 });
+    expect(state.guestsConfirmed().size).toBe(0);
+    expect(state.guestWarnings().size).toBe(0);
+    expect(state.dirty()).toEqual(new Set([1]));
+    vi.advanceTimersByTime(1000);
+    expect(puts[0]!.body).toEqual({ marks: [{ studentId: 1, status: 'present', note: null }] });
+  });
+
+  it('a guest refused by the server is unsaved too (its rejected flag goes with it)', () => {
+    const { state, ok } = harness();
+    state.addGuest(guest(9), [], at);
+    vi.advanceTimersByTime(1000);
+    ok(0, [{ studentId: 9, code: 'student_archived' }]);
+    expect(state.removeUnsavedGuest(9)).toBe(true);
+    expect(state.rejected().size).toBe(0);
+  });
+
+  it('a saved guest needs the server: waits for the save in flight, DELETEs, then drops the row and never resends it', async () => {
+    const { state, puts, deletes, ok } = harness();
+    state.addGuest(guest(9), [], at);
+    vi.advanceTimersByTime(1000); // PUT 0 in flight carries the guest
+    expect(state.isUnsavedGuest(9)).toBe(false);
+    expect(state.removeUnsavedGuest(9)).toBe(false);
+    const removed = state.removeSavedGuest(9);
+    await flush();
+    expect(deletes).toHaveLength(0); // not before the PUT is answered
+    ok(0);
+    await flush();
+    expect(deletes).toEqual([expect.objectContaining({ sessionId: 5, studentId: 9 })]);
+    // a mark made meanwhile is saved without the guest
+    state.mark(1, 'late');
+    vi.advanceTimersByTime(1000);
+    expect(puts[1]!.body).toEqual({ marks: [{ studentId: 1, status: 'late', note: null }] });
+    deletes[0]!.res.next(null);
+    deletes[0]!.res.complete();
+    await removed;
+    expect(state.rows().map((r) => r.studentId)).toEqual([1, 2]);
+    expect(state.status(9)).toBeNull();
+    expect(state.guestsConfirmed().size).toBe(0);
+  });
+
+  it('pending marks are flushed first; a failed DELETE keeps the row and saves its mark again', async () => {
+    const { state, puts, deletes, ok } = harness();
+    state.addGuest(guest(9), [], at);
+    vi.advanceTimersByTime(1000);
+    ok(0);
+    state.mark(2, 'absent'); // pending autosave
+    const removed = state.removeSavedGuest(9).catch((e: unknown) => e);
+    // flushed at once, without the guest being removed (nor its confirmation)
+    expect(puts[1]!.body).toEqual({ marks: [{ studentId: 2, status: 'absent', note: null }] });
+    ok(1);
+    await flush();
+    deletes[0]!.res.error(httpError(409, 'member_not_removable'));
+    expect(await removed).toMatchObject({ status: 409 });
+    expect(state.rows().map((r) => r.studentId)).toContain(9);
+    vi.advanceTimersByTime(1000);
+    expect(puts[2]!.body.marks.map((m) => m.studentId)).toContain(9);
   });
 });

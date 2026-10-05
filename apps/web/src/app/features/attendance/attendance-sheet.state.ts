@@ -1,5 +1,5 @@
 import { computed, signal } from '@angular/core';
-import type { Observable } from 'rxjs';
+import { firstValueFrom, type Observable } from 'rxjs';
 import {
   toLatinDigits,
   type AttendanceSheet, type AttendanceSheetRow, type AttendanceStatus, type GuestWarningCode, type RejectedMark,
@@ -25,6 +25,8 @@ export interface ScanResult {
 export interface AttendanceSheetApi {
   sheet(sessionId: number): Observable<AttendanceSheet>;
   save(sessionId: number, body: SaveAttendanceRequest): Observable<SaveAttendanceResponse>;
+  /** DELETE a guest's mark (204, also when there is none) */
+  removeGuest(sessionId: number, studentId: number): Observable<unknown>;
 }
 
 export interface AttendanceSheetDeps {
@@ -104,6 +106,13 @@ export class AttendanceSheetState {
   private halted = false;
   private disposed = false;
   private owner: unknown = undefined;
+  /** students whose mark exists on the server: loaded with a status, or sent and acknowledged (not rejected) */
+  private onServer = new Set<number>();
+  /** the students of the save in flight, and that save (resolved when it is answered) */
+  private inFlightIds = new Set<number>();
+  private inFlight: Promise<void> | null = null;
+  /** guests being taken off the sheet: their mark is never sent again (an autosave must not re-create it) */
+  private removing = new Set<number>();
 
   readonly rows = computed(() => this.sheet()?.rows ?? []);
   readonly counts = computed(() => {
@@ -157,6 +166,7 @@ export class AttendanceSheetState {
         if (this.sessionId() !== sessionId) return; // another sheet was opened meanwhile
         this.sheet.set(sheet);
         this.marks.set(Object.fromEntries(sheet.rows.map((r) => [r.studentId, r.status])));
+        this.onServer = new Set(sheet.rows.filter((r) => r.status).map((r) => r.studentId));
         this.dirty.set(new Set());
         this.rejected.set(new Map());
         this.loading.set(false);
@@ -220,6 +230,65 @@ export class AttendanceSheetState {
     }
     if (this.rejected().has(row.studentId)) this.rejected.update((map) => withoutKeys(map, [row.studentId]));
     return this.checkIn(target, now);
+  }
+
+  /** A guest row whose mark has never reached the server (added here, not sent yet, or refused): removable locally. */
+  isUnsavedGuest(studentId: number): boolean {
+    const row = this.rows().find((r) => r.studentId === studentId);
+    return !!row?.guest && !this.onServer.has(studentId) && !this.inFlightIds.has(studentId) && !this.removing.has(studentId);
+  }
+
+  /**
+   * Take an unsaved guest off the sheet, here only (nothing to tell the server): the row, its mark and every trace of
+   * it (dirty, guestsConfirmed, warnings, rejected flag). Returns false when the guest is not an unsaved one.
+   */
+  removeUnsavedGuest(studentId: number): boolean {
+    if (!this.isUnsavedGuest(studentId)) return false;
+    this.dropRow(studentId);
+    return true;
+  }
+
+  /**
+   * Take a guest whose mark is on the server off the sheet: pending marks are saved first (without this guest) and a
+   * save in flight is waited for (it may carry the guest's mark), then DELETE; the row goes once the server agrees.
+   * Rejects with the HTTP error (the row stays, and its mark is saved again if it changed meanwhile).
+   */
+  async removeSavedGuest(studentId: number): Promise<void> {
+    const sessionId = this.sessionId();
+    if (!sessionId || this.disposed) return;
+    this.removing.add(studentId);
+    try {
+      if (this.dirty().size) this.saveNow();
+      await this.idle();
+      await firstValueFrom(this.deps.api.removeGuest(sessionId, studentId), { defaultValue: null });
+      if (this.sessionId() === sessionId) this.dropRow(studentId);
+    } catch (e) {
+      if (this.sessionId() === sessionId && this.marks()[studentId]) {
+        // whatever its row shows is saved again (a change made just before may have been skipped while removing)
+        this.dirty.update((d) => new Set(d).add(studentId));
+        this.schedule(AUTOSAVE_MS);
+      }
+      throw e;
+    } finally {
+      this.removing.delete(studentId);
+    }
+  }
+
+  /** Resolves once no save is in flight. */
+  private async idle(): Promise<void> {
+    while (this.inFlight) await this.inFlight;
+  }
+
+  private dropRow(studentId: number) {
+    const sheet = this.sheet();
+    if (sheet) this.sheet.set({ ...sheet, rows: sheet.rows.filter((r) => r.studentId !== studentId) });
+    const { [studentId]: _gone, ...marks } = this.marks();
+    this.marks.set(marks);
+    if (this.dirty().has(studentId)) this.dirty.set(new Set([...this.dirty()].filter((id) => id !== studentId)));
+    if (this.guestsConfirmed().has(studentId)) this.guestsConfirmed.update((set) => new Set([...set].filter((id) => id !== studentId)));
+    if (this.guestWarnings().has(studentId)) this.guestWarnings.update((map) => withoutKeys(map, [studentId]));
+    if (this.rejected().has(studentId)) this.rejected.update((map) => withoutKeys(map, [studentId]));
+    this.onServer.delete(studentId);
   }
 
   private checkIn(row: AttendanceSheetRow, now: Date): ScanResult {
@@ -332,20 +401,34 @@ export class AttendanceSheetState {
     const sent = { ...this.marks() };
     const notes = new Map(this.rows().map((r) => [r.studentId, r.note]));
     const marks = Object.entries(sent)
-      .filter((e): e is [string, AttendanceStatus] => !!e[1])
+      .filter((e): e is [string, AttendanceStatus] => !!e[1] && !this.removing.has(Number(e[0])))
       .map(([id, status]) => ({ studentId: Number(id), status, note: notes.get(Number(id)) ?? null }));
-    const guests = [...this.guestsConfirmed()];
+    const guests = [...this.guestsConfirmed()].filter((id) => !this.removing.has(id));
     const body: SaveAttendanceRequest = guests.length ? { marks, guestsConfirmed: guests } : { marks };
     this.saving.set(true);
     this.saveError.set(null);
     this.retrying.set(false);
+    this.inFlightIds = new Set(marks.map((m) => m.studentId));
+    let answered!: () => void;
+    const inFlight = new Promise<void>((resolve) => (answered = resolve));
+    this.inFlight = inFlight;
+    const done = () => {
+      if (this.inFlight === inFlight) {
+        this.inFlight = null;
+        this.inFlightIds = new Set();
+      }
+      answered();
+    };
     this.deps.api.save(sessionId, body).subscribe({
       next: (res) => {
         this.saving.set(false);
-        if (this.sessionId() !== sessionId) return; // a flush for a sheet we already left
+        if (this.sessionId() !== sessionId) return done(); // a flush for a sheet we already left
         this.savedOnce.set(true);
         this.attempt = 0;
         const refused = res?.rejected ?? [];
+        const refusedIds = new Set(refused.map((r) => r.studentId));
+        for (const m of marks) if (!refusedIds.has(m.studentId)) this.onServer.add(m.studentId);
+        done();
         if (refused.length) this.dropRejected(refused);
         // only clear what was actually sent; marks changed meanwhile stay dirty and are re-sent
         const current = this.marks();
@@ -357,6 +440,7 @@ export class AttendanceSheetState {
       },
       error: (e) => {
         this.saving.set(false);
+        done();
         if (this.sessionId() !== sessionId) {
           this.deps.onSaveFailed?.(e);
           return;
