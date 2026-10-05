@@ -107,8 +107,8 @@ beforeAll(async () => {
   }
   const roles = await pool.query<{ id: number; key: string }>(`select id, key from roles`);
   for (const r of roles.rows) roleIds[r.key] = r.id;
-  // earlier runs' accounts must not count as owners here
-  await pool.query(`update users set active = false where login not like $1`, [`${TAG}-%`]);
+  // earlier runs' accounts must not count as owners here (owners only: other specs on this DB use their own users)
+  await pool.query(`update users set active = false where is_owner and login not like $1`, [`${TAG}-%`]);
 });
 
 afterAll(async () => {

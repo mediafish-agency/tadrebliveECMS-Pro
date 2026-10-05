@@ -57,7 +57,11 @@ describe.skipIf(!up)('notification recipients', () => {
     g1 = await createGroup(db, b, { teacherId: teacher['t1'] });
     s1 = (await sessionOn(db, g1, day1))!.id;
   });
-  afterAll(() => end());
+  afterAll(async () => {
+    // leave no extra active owner behind: other specs on this DB count owners
+    await db.execute(sql`update users set active = false where is_owner and login like ${`nt-${RUN}-%`}`);
+    await end();
+  });
   keepActive(db, () => Object.entries(u).filter(([k]) => k !== 'inactive').map(([, x]) => x));
 
   const run = <T>(actor: TestUser, fn: () => Promise<T>) => withTenant(db, fn, actor.actor);

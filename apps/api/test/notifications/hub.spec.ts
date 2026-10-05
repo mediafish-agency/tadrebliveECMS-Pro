@@ -162,6 +162,25 @@ describe('NotificationHub delivery', () => {
     expect(h.size).toBe(0);
   });
 
+  it('shutdown: a stream not flushed within the grace has its socket destroyed; new streams are refused until resume', () => {
+    vi.useFakeTimers();
+    const h = hub({ shutdownGraceMs: 200 });
+    const stuck = open(h, 1, 1);
+    stuck.sink.stuck = true;
+    stuck.sink.writableLength = 10; // the client stopped reading
+    const fine = open(h, 1, 2);
+    h.closeAll();
+    expect([stuck.sink.ended, fine.sink.ended]).toEqual([true, true]);
+    vi.advanceTimersByTime(199);
+    expect(stuck.sink.destroyed).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(stuck.sink.destroyed).toBe(true);
+    expect(fine.sink.destroyed).toBe(false); // flushed: its socket may already serve another request
+    expect(open(h, 1, 3).r).toEqual({ ok: false, reason: 'closing' });
+    h.resume();
+    expect(open(h, 1, 3).r.ok).toBe(true);
+  });
+
   it('a stream whose client left is forgotten without writing', () => {
     const h = hub();
     const s = open(h, 1, 1);

@@ -39,9 +39,12 @@ describe.skipIf(!up)('daily notifications', () => {
     accountant = await mkUser(db, ['accountant']);
     teacherId = await mkTeacher(db);
     teacherUser = await mkUser(db, ['teacher'], { teacherId });
-    // at least one student with overdue money
-    const s = await mkStudent(db);
-    await withTenant(db, () => runInTx((tx) => addOpeningBalance(tx, s, 250, '2020-01-01')));
+    // at least one student with overdue money (one is enough: repeated runs must not pile up debtors in the shared DB)
+    const [{ n }] = (await db.execute(sql`select count(*)::int as n from student_balances where overdue >= 250`)).rows as { n: number }[];
+    if (!n) {
+      const s = await mkStudent(db);
+      await withTenant(db, () => runInTx((tx) => addOpeningBalance(tx, s, 250, '2020-01-01')));
+    }
   });
   afterAll(() => end());
   keepActive(db, () => [accountant, teacherUser]);
