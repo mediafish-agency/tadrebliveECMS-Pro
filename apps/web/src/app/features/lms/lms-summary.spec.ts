@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LMS_ATTENTION_STATUSES, LMS_LIVE_STATUSES } from '@ecms/shared';
-import { accountLine, cleanAccountNumber, listDomain, parseSummaryKey, summaryChips, summaryDomain } from './lms-summary';
+import { accountLine, cleanAccountNumber, inUseStudentIds, listDomain, parseSummaryKey, rowActions, summaryChips, summaryDomain } from './lms-summary';
 
 describe('summaryChips', () => {
   it('always starts with «الكل», «تحتاج متابعة» and «مشترك», even with no rows', () => {
@@ -64,5 +64,47 @@ describe('student account', () => {
     expect(cleanAccountNumber('‎123456‎')).toBe('123456');
     expect(cleanAccountNumber('   ')).toBeNull();
     expect(cleanAccountNumber(null)).toBeNull();
+  });
+});
+
+describe('rowActions: the retry / skip buttons (lmsCanRetry)', () => {
+  const row = (status: string, desired: boolean, v: { statusReason?: string | null; canSkip?: boolean } = {}) =>
+    ({ status, desired, statusReason: v.statusReason ?? null, canSkip: v.canSkip ?? false }) as Parameters<typeof rowActions>[0];
+
+  it('retry: the waiting / failed statuses, a skipped row, and nothing staff cannot change', () => {
+    for (const s of ['pending', 'no_mapping', 'no_account', 'ambiguous', 'failed']) expect(rowActions(row(s, true), true).retry, s).toBe(true);
+    expect(rowActions(row('disabled', true, { statusReason: 'skipped' }), true).retry).toBe(true);
+    expect(rowActions(row('disabled', true, { statusReason: 'no_course' }), true).retry).toBe(false);
+    expect(rowActions(row('active', true), true).retry).toBe(false);
+    expect(rowActions(row('conflict', false), true).retry).toBe(false);
+    expect(rowActions(row('removed', false), true).retry).toBe(false);
+    expect(rowActions(row('suspended', false), true).retry).toBe(false);
+  });
+
+  it('retry: a stuck lifecycle row whose month and LMS disagree (lmsNeedsSync), with the direction it still has to go', () => {
+    // unpaid month, the subscription is still live: a remove / suspend to do
+    expect(rowActions(row('active', false), true)).toMatchObject({ retry: true, needsSync: 'off' });
+    expect(rowActions(row('removing', false), true)).toMatchObject({ retry: true, needsSync: 'off' });
+    // paid again, the subscription is suspended / being removed / removed: an unsuspend / create to do
+    expect(rowActions(row('suspended', true), true)).toMatchObject({ retry: true, needsSync: 'on' });
+    expect(rowActions(row('removing', true), true)).toMatchObject({ retry: true, needsSync: 'on' });
+    expect(rowActions(row('removed', true), true)).toMatchObject({ retry: true, needsSync: 'on' });
+    expect(rowActions(row('active', true), true).needsSync).toBeNull();
+    expect(rowActions(row('failed', true), true).needsSync).toBeNull();
+  });
+
+  it('nothing without lms:sync; skip follows the server; the account leads for no_account / ambiguous', () => {
+    expect(rowActions(row('failed', true, { canSkip: true }), false)).toMatchObject({ retry: false, skip: false });
+    expect(rowActions(row('failed', true, { canSkip: true }), true).skip).toBe(true);
+    expect(rowActions(row('removing', false), true).skip).toBe(false);
+    expect(rowActions(row('no_account', true), true).accountFirst).toBe(true);
+    expect(rowActions(row('ambiguous', true), true).accountFirst).toBe(true);
+    expect(rowActions(row('failed', true), true).accountFirst).toBe(false);
+  });
+
+  it('inUseStudentIds: the students of a 409 lms_account_in_use, cleaned', () => {
+    expect(inUseStudentIds({ studentIds: [7, '9', 7, 0, -1, 'x'] })).toEqual([7, 9]);
+    expect(inUseStudentIds({})).toEqual([]);
+    expect(inUseStudentIds(undefined)).toEqual([]);
   });
 });

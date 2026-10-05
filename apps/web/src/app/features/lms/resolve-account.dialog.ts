@@ -7,8 +7,8 @@ import { firstValueFrom } from 'rxjs';
 import { LMS_LIMITS, TID, type LmsAccountCandidate, type LmsLookupResult, type LmsStudentLms } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18N_PIPES } from '../../core/i18n/pipes';
-import { I18nService } from '../../core/i18n/i18n.service';
 import { EcmsDialogs, dialogContext } from '../../core/ui/dialogs';
+import { LmsRowActions } from './lms-actions';
 import { LmsApi } from './lms-api';
 
 export interface ResolveAccountData {
@@ -54,6 +54,7 @@ export function openResolveAccount(dialogs: EcmsDialogs, label: string, data: Re
       <small class="field-hint">{{ t('lms.resolve.identifierHint') }}</small>
 
       @if (result(); as r) {
+        @if (namesHidden()) { <p class="hidden-note"><tui-icon icon="@tui.eye-off" />{{ t('lms.resolve.namesHidden') }}</p> }
         @if (r.searched.length) {
           <ul class="searched">
             @for (s of r.searched; track $index) {
@@ -74,9 +75,13 @@ export function openResolveAccount(dialogs: EcmsDialogs, label: string, data: Re
             <div tuiCell class="cand" [class.current]="c.accountNumber === data.current" [attr.data-testid]="TID.lms.resolve.candidate(c.accountNumber)">
               <span tuiAvatar="@tui.user-round" size="s" class="av" aria-hidden="true"></span>
               <span tuiTitle>
-                <bdi class="name">{{ c.displayName || t('lms.resolve.noName') }}</bdi>
+                @if (c.displayName) {
+                  <bdi class="name">{{ c.displayName }}</bdi>
+                } @else {
+                  <bdi dir="ltr" class="name num">{{ c.accountNumber }}</bdi>
+                }
                 <span tuiSubtitle class="meta">
-                  <bdi dir="ltr" class="acc">{{ c.accountNumber }}</bdi>
+                  @if (c.displayName) { <bdi dir="ltr" class="acc">{{ c.accountNumber }}</bdi> }
                   @if (c.educationGrade) { <bdi>{{ c.educationGrade }}</bdi> }
                   <span>{{ t('lms.resolve.by.' + c.matchedBy) }}</span>
                 </span>
@@ -121,6 +126,9 @@ export function openResolveAccount(dialogs: EcmsDialogs, label: string, data: Re
     .name { align-self: flex-start; font-weight: 600; overflow-wrap: anywhere; }
     .meta { display: flex; flex-wrap: wrap; gap: 4px 10px; }
     .acc { font-variant-numeric: tabular-nums; color: var(--ecms-text); font-weight: 500; }
+    .num { font-variant-numeric: tabular-nums; }
+    .hidden-note { margin: 0; display: flex; align-items: center; gap: 6px; color: var(--ecms-text-2); font: var(--ecms-font-caption);
+      tui-icon { font-size: 14px; color: var(--ecms-text-3); } }
     .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-block-start: 4px; }
     .badges:empty { display: none; }
     .sk { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m); }
@@ -143,13 +151,15 @@ export class ResolveAccountDialog {
   protected readonly max = LMS_LIMITS.lookupIdentifierMax;
   private api = inject(LmsApi);
   private toast = inject(Toast);
-  private i18n = inject(I18nService);
+  private actions = inject(LmsRowActions);
 
   readonly identifier = signal('');
   readonly searching = signal(false);
   readonly result = signal<LmsLookupResult | null>(null);
   /** the account number being saved */
   readonly saving = signal<string | null>(null);
+  /** an identifier search shows account numbers and the national-ID match only (no names, no grades) */
+  readonly namesHidden = computed(() => (this.result()?.candidates ?? []).some((c) => c.matchedBy === 'identifier' && !c.displayName));
   /** the one CTA: the only candidate, or the only one whose national ID matches */
   readonly recommended = computed(() => {
     const list = this.result()?.candidates ?? [];
@@ -175,16 +185,14 @@ export class ResolveAccountDialog {
     }
   }
 
+  /** «استخدام هذا الحساب»: saved as the student's «رقم حساب المنصة» (another student's number asks first). */
   async use(c: LmsAccountCandidate): Promise<void> {
     this.saving.set(c.accountNumber);
     this.ctx.busy(true);
     try {
-      const r = await firstValueFrom(this.api.setAccount(this.data.studentId, { accountNumber: c.accountNumber }));
-      this.toast.success(this.i18n.t('lms.student.accountSaved'));
+      const r = await this.actions.setAccount(this.data.studentId, c.accountNumber);
       this.ctx.busy(false);
-      this.ctx.close(r);
-    } catch (e) {
-      this.toast.error(e);
+      if (r) this.ctx.close(r);
     } finally {
       this.saving.set(null);
       this.ctx.busy(false);

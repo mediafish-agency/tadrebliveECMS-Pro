@@ -89,7 +89,8 @@ function syncMonths(saved: string | null, today = cairoToday()): string[] {
                 <strong>{{ 'lms.settings.paused' | transloco }}</strong>
                 {{ pausedReason() }}
                 @if (s.pausedAt) { <span class="since">{{ 'lms.settings.pausedSince' | transloco: { when: (s.pausedAt | appDate: 'datetime') } }}</span> }
-                <span class="block">{{ 'lms.settings.pausedHint' | transloco }}</span>
+                <!-- an unreadable secret says what to do itself (and under the secret field) -->
+                @if (s.pausedReason !== 'lms_secret_unreadable') { <span class="block">{{ 'lms.settings.pausedHint' | transloco }}</span> }
               </span>
             </div>
           }
@@ -124,7 +125,9 @@ function syncMonths(saved: string | null, today = cairoToday()): string[] {
                     <tui-icon tuiPassword />
                   </tui-textfield>
                   <tui-error formControlName="secret" />
-                  @if (s.hasSecret) {
+                  @if (s.pausedReason === 'lms_secret_unreadable') {
+                    <small class="field-hint unreadable" role="alert"><tui-icon icon="@tui.key-round" />{{ 'lms.settings.secretUnreadable' | transloco }}</small>
+                  } @else if (s.hasSecret) {
                     <button tuiButton type="button" appearance="flat" size="xs" class="keep" (click)="keepSecret()">{{ 'lms.settings.keepSecret' | transloco }}</button>
                   } @else {
                     <small class="field-hint">{{ 'lms.settings.secretHint' | transloco }}</small>
@@ -249,6 +252,7 @@ function syncMonths(saved: string | null, today = cairoToday()): string[] {
     .block-hint { margin: -4px 0 0; color: var(--ecms-text-2); font: var(--ecms-font-caption); }
     .mono { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 13px; }
     .keep { align-self: flex-start; }
+    .unreadable { display: flex; align-items: center; gap: 4px; color: var(--ecms-bad); tui-icon { font-size: 14px; } }
     .secret-saved {
       display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2) var(--ecms-space-3); padding: 10px 12px; min-block-size: 56px;
       box-sizing: border-box;
@@ -375,7 +379,8 @@ export class LmsSection {
 
   private apply(s: LmsSettingsDto): void {
     this.settings.set(s);
-    this.changingSecret.set(false);
+    // a saved secret that no longer opens must be typed again: show its field right away
+    this.changingSecret.set(s.pausedReason === 'lms_secret_unreadable');
     this.prevEnv = s.environment;
     this.form.reset(
       { publicKey: '', secret: '', environment: s.environment, instanceId: s.instanceId, enabled: s.enabled, syncFromMonth: s.syncFromMonth },
@@ -406,13 +411,7 @@ export class LmsSection {
     if (next === prev) return;
     const saved = this.settings();
     if (next === 'production' && saved?.environment !== 'production') {
-      const ok = await this.confirm.ask({
-        title: this.i18n.t('lms.settings.confirmProduction.title'),
-        message: this.i18n.t('lms.settings.confirmProduction.message'),
-        confirmText: this.i18n.t('lms.settings.confirmProduction.confirm'),
-        icon: 'rocket',
-        confirmTestId: TID.lms.settings.confirmProduction,
-      });
+      const ok = await this.askProduction();
       if (!ok) {
         this.form.controls.environment.setValue(prev, { emitEvent: false });
         this.form.updateValueAndValidity();
@@ -490,7 +489,9 @@ export class LmsSection {
     }
     this.saving.set(true);
     try {
-      this.apply(await this.put(body));
+      const saved = await this.put(body);
+      if (!saved) return;
+      this.apply(saved);
       this.testResult.set(null);
       void this.lms.reload();
       this.toast.success(this.i18n.t('lms.settings.saved'));
@@ -501,22 +502,45 @@ export class LmsSection {
     }
   }
 
-  /** PUT; a 409 lms_confirm_production (the switch was not confirmed yet) asks and sends again. */
-  private async put(body: LmsSettingsUpdate): Promise<LmsSettingsDto> {
-    try {
-      return await firstValueFrom(this.api.saveSettings(body));
-    } catch (e) {
-      if ((e as { error?: ApiError })?.error?.code !== 'lms_confirm_production' || body.confirmProduction) throw e;
-      const ok = await this.confirm.ask({
-        title: this.i18n.t('lms.settings.confirmProduction.title'),
-        message: this.i18n.t('lms.settings.confirmProduction.message'),
-        confirmText: this.i18n.t('lms.settings.confirmProduction.confirm'),
-        icon: 'rocket',
-        confirmTestId: TID.lms.settings.confirmProduction,
-      });
-      if (!ok) throw e;
-      return firstValueFrom(this.api.saveSettings({ ...body, confirmProduction: true }));
+  /**
+   * PUT, asking when the server wants a confirmation and sending again with it:
+   * - 409 lms_confirm_production: the switch to the billable environment was not confirmed yet;
+   * - 409 lms_pending_revocations (details.count): the current scope still owes the LMS removals / suspensions that the
+   *   new environment / instance will never run.
+   * Resolves to null when a confirmation is declined.
+   */
+  private async put(body: LmsSettingsUpdate): Promise<LmsSettingsDto | null> {
+    for (;;) {
+      try {
+        return await firstValueFrom(this.api.saveSettings(body));
+      } catch (e) {
+        const err = (e as { error?: ApiError })?.error;
+        if (err?.code === 'lms_confirm_production' && !body.confirmProduction) {
+          if (!(await this.askProduction())) return null;
+          body = { ...body, confirmProduction: true };
+        } else if (err?.code === 'lms_pending_revocations' && !body.confirmPendingRevocations) {
+          const count = Number(err.details?.['count'] ?? 0);
+          const ok = await this.confirm.ask({
+            title: this.i18n.t('lms.settings.pendingRevocations.title'),
+            message: this.i18n.t('lms.settings.pendingRevocations.message', { count }),
+            confirmText: this.i18n.t('lms.settings.pendingRevocations.confirm'),
+            danger: true,
+          });
+          if (!ok) return null;
+          body = { ...body, confirmPendingRevocations: true };
+        } else throw e;
+      }
     }
+  }
+
+  private askProduction(): Promise<boolean> {
+    return this.confirm.ask({
+      title: this.i18n.t('lms.settings.confirmProduction.title'),
+      message: this.i18n.t('lms.settings.confirmProduction.message'),
+      confirmText: this.i18n.t('lms.settings.confirmProduction.confirm'),
+      icon: 'rocket',
+      confirmTestId: TID.lms.settings.confirmProduction,
+    });
   }
 
   /** Only what changed: typed keys, environment (+ its confirmation), instance, enable, first month. */

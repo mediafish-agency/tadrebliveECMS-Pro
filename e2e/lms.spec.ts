@@ -5,8 +5,10 @@
  *   2. «ربط الدورات بالصفوف»: map the group's grade × this month to course 9001 / group 9501;
  *   3. a student whose mobile matches a stub account pays the month → the «المنصة» tab shows «مشترك», and the stub saw
  *      exactly one create_subscription for that account;
- *   4. the payment is voided → «أُلغي الاشتراك» (removed on the LMS);
- *   5. a student with no account → «لا يوجد حساب على المنصة»; «رقم حساب المنصة» entered → «مشترك»;
+ *   4. the payment is voided while the LMS fails the first remove (500): the row stays «جارٍ الإلغاء» with «الشهر لم يعد
+ *      مسددًا…» and «إعادة المحاولة» (lmsCanRetry), which runs it again → «أُلغي الاشتراك» (removed on the LMS);
+ *   5. a student with no account → «لا يوجد حساب على المنصة»; «رقم حساب المنصة» entered → «مشترك»; another student's
+ *      number on a fourth student → «رقم الحساب مستخدم لطالب آخر» naming them → «استخدامه رغم ذلك» saves it (`force`);
  *   6. «اشتراكات المنصة»: the «تحتاج متابعة» chip lists a waiting student; after the account appears on the LMS,
  *      «إعادة المحاولة للمتعثرة» subscribes them (the row form shows «مشترك»);
  *   7. no console errors.
@@ -37,6 +39,7 @@ const STUDENTS = {
   a: { nameAr: 'يوسف أحمد كامل', phone: '01011110001', account: '20000000001' },
   b: { nameAr: 'مريم سامي فؤاد', phone: '01011110002', account: '20000000002' },
   c: { nameAr: 'عمر خالد يسري', phone: '01011110003', account: '20000000003' },
+  d: { nameAr: 'هالة محمود سعيد', phone: '01011110004' },
 };
 const label = (s: LmsSyncStatus) => LMS_SYNC_STATUSES[s].label.ar;
 
@@ -75,8 +78,19 @@ test('LMS: settings → courses by grade → paid month subscribes, void removes
   test.skip(!ENV.platformEmail || !ENV.platformPassword, 'set E2E_PLATFORM_EMAIL and E2E_PLATFORM_PASSWORD to run this flow');
   test.setTimeout(8 * 60_000);
   const consoleErrors: string[] = [];
+  /**
+   * The browser itself logs every 4xx answer as «Failed to load resource». The one designed 409 of this flow (the
+   * account number another student holds, step 5b: the app asks, then sends `force`) is expected while `expect409` is
+   * set; any other error, and any second 409, still fails the test.
+   */
+  let expect409 = 0;
   page.context().on('console', (m) => {
-    if (m.type() === 'error') consoleErrors.push(`${m.page()?.url()}: ${m.text()}`);
+    if (m.type() !== 'error') return;
+    if (expect409 > 0 && /status of 409 \(Conflict\)/.test(m.text())) {
+      expect409--;
+      return;
+    }
+    consoleErrors.push(`${m.page()?.url()}: ${m.text()}`);
   });
   page.context().on('weberror', (e) => consoleErrors.push(`${e.page()?.url()}: ${e.error().message}`));
   await page.addInitScript(() => {
@@ -114,7 +128,10 @@ test('LMS: settings → courses by grade → paid month subscribes, void removes
       await api.post(API.groups.enroll(group.id), { studentIds: [rec.id] });
       return rec.id;
     };
-    return { gradeId: grade.id, gradeName: String(grade['nameAr']), a: await student(STUDENTS.a), b: await student(STUDENTS.b), c: await student(STUDENTS.c) };
+    return {
+      gradeId: grade.id, gradeName: String(grade['nameAr']),
+      a: await student(STUDENTS.a), b: await student(STUDENTS.b), c: await student(STUDENTS.c), d: await student(STUDENTS.d),
+    };
   });
 
   await test.step('1. «المنصة التعليمية»: keys, test environment, «اختبار الاتصال», instance, enable', async () => {
@@ -195,11 +212,22 @@ test('LMS: settings → courses by grade → paid month subscribes, void removes
     return payment;
   });
 
-  await test.step('4. the payment is voided → «أُلغي الاشتراك»', async () => {
+  await test.step('4. void while the LMS fails the remove (500): «جارٍ الإلغاء» + «إعادة المحاولة» → «أُلغي الاشتراك»', async () => {
+    // the first remove is answered 500 (recorded, nothing removed): the worker backs off 30 s, staff need not wait
+    await stub(page, 'POST', '/__fail', { callname: 'remove_subscription', mode: 'answer', code: 500, message: 'Internal Server Error' });
     await api.post(API.billing.void(paymentA.paymentId), { reason: 'اختبار المنصة' });
-    await expectStudentRow(page, month, 'removed');
+    await expect.poll(async () => (await stub<StubCall[]>(page, 'GET', '/__calls?callname=remove_subscription')).map((c) => c.code), { timeout: 30_000 })
+      .toContain(500);
+    const row = await expectStudentRow(page, month, 'removing');
+    // the month is unpaid and the subscription still live on the LMS: lmsNeedsSync → the retry button
+    await expect(row).toContainText('الشهر لم يعد مسددًا');
+    const id = Number((await row.getAttribute('data-testid'))!.replace('lms-row-', ''));
+    const retried = page.waitForResponse((r) => pathIs(r.url(), API.lms.subscriptionRetry(id)));
+    await page.getByTestId(TID.lms.student.retry(id)).click();
+    expect((await retried).ok()).toBe(true);
+    await expectStudentRow(page, month, 'removed', 25_000);
     const removes = await stub<StubCall[]>(page, 'GET', '/__calls?callname=remove_subscription');
-    expect(removes.length).toBeGreaterThanOrEqual(1);
+    expect(removes.map((c) => c.code)).toEqual([500, 200]);
   });
 
   await test.step('5. student B has no LMS account → «لا يوجد حساب على المنصة»; «رقم حساب المنصة» → «مشترك»', async () => {
@@ -221,6 +249,31 @@ test('LMS: settings → courses by grade → paid month subscribes, void removes
     await expect(page.getByTestId(TID.lms.student.autoMatch)).toContainText(STUDENTS.b.account);
     await expect(page.getByTestId(TID.lms.student.accountClear)).toBeVisible();
     await expectStudentRow(page, month, 'active');
+  });
+
+  await test.step('5b. student A\'s account number on student D → «رقم الحساب مستخدم لطالب آخر» → «استخدامه رغم ذلك»', async () => {
+    await page.goto(`${center.url}/m/student/${setup.d}?tab=lms`);
+    await page.getByTestId(TID.lms.student.tab).click();
+    const input = page.getByTestId(TID.lms.student.account);
+    await input.fill(STUDENTS.a.account);
+    const refused = page.waitForResponse((r) => pathIs(r.url(), API.lms.studentAccount(setup.d)));
+    expect409 = 1;
+    await page.getByTestId(TID.lms.student.accountSave).click();
+    const first = await refused;
+    expect(first.status()).toBe(409);
+    expect(((await first.json()) as { code: string; details: { studentIds: number[] } })).toMatchObject({ code: 'lms_account_in_use', details: { studentIds: [setup.a] } });
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('رقم الحساب مستخدم لطالب آخر');
+    await expect(dialog).toContainText(STUDENTS.a.nameAr);
+    const forced = page.waitForResponse((r) => pathIs(r.url(), API.lms.studentAccount(setup.d)));
+    await dialog.getByTestId('confirm-ok').click();
+    const res = await forced;
+    expect(res.ok(), `force → ${res.status()}`).toBe(true);
+    expect(JSON.parse(res.request().postData() ?? '{}')).toEqual({ accountNumber: STUDENTS.a.account, force: true });
+    await expect(page.getByTestId(TID.lms.student.autoMatch)).toContainText(STUDENTS.a.account);
+    await expect(page.getByTestId(TID.lms.student.accountClear)).toBeVisible();
+    await expect.poll(() => expect409, { message: 'the 409 was logged once' }).toBe(0);
   });
 
   await test.step('6. «اشتراكات المنصة»: «تحتاج متابعة» lists student C; «إعادة المحاولة للمتعثرة» subscribes them', async () => {

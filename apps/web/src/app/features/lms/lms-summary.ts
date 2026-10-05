@@ -4,8 +4,8 @@
  * lms-summary.spec.ts).
  */
 import {
-  LMS_ATTENTION_STATUSES, LMS_LIVE_STATUSES, LMS_SYNC_STATUSES, LMS_SYNC_STATUS_KEYS,
-  type Domain, type L, type LmsStatus, type LmsStudentLms, type LmsSyncStatus, type LmsTone,
+  LMS_ATTENTION_STATUSES, LMS_LIVE_STATUSES, LMS_SYNC_STATUSES, LMS_SYNC_STATUS_KEYS, lmsCanRetry, lmsNeedsSync,
+  type Domain, type L, type LmsStatus, type LmsStudentLms, type LmsSubscriptionRow, type LmsSyncStatus, type LmsTone,
 } from '@ecms/shared';
 
 /** A summary chip: everything, «تحتاج متابعة», «مشترك» (live: active + already subscribed), or one status. */
@@ -100,4 +100,41 @@ export function cleanAccountNumber(raw: string | null | undefined): string | nul
     .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
     .replace(/[\s‎‏-]/g, '');
   return s || null;
+}
+
+/* ------------------------------------------------------------------ row actions */
+
+export interface RowActions {
+  /** «إعادة المحاولة»: lmsCanRetry (the retryable statuses, or the LMS side still differs from the month) */
+  retry: boolean;
+  /** «تخطي»: as the server allows it (never reached the LMS) */
+  skip: boolean;
+  /** the student's account is what is missing: «بحث في المنصة» is the main action, the retry secondary */
+  accountFirst: boolean;
+  /**
+   * The month and the LMS disagree (lmsNeedsSync): 'off' = the month is no longer paid and the subscription is still
+   * live (a remove / suspend to do), 'on' = the month is paid and the subscription is suspended / removed (an
+   * unsuspend / create to do); null otherwise.
+   */
+  needsSync: 'off' | 'on' | null;
+}
+
+/** What a staff member with (or without) lms:sync may do on a row, and why it may still change. */
+export function rowActions(
+  r: Pick<LmsSubscriptionRow, 'status' | 'statusReason' | 'desired'> & Partial<Pick<LmsSubscriptionRow, 'canSkip'>>,
+  canSync: boolean,
+): RowActions {
+  const needs = lmsNeedsSync(r);
+  return {
+    retry: canSync && lmsCanRetry(r),
+    skip: canSync && !!r.canSkip,
+    accountFirst: r.status === 'no_account' || r.status === 'ambiguous',
+    needsSync: needs ? (r.desired ? 'on' : 'off') : null,
+  };
+}
+
+/** The students already holding a number (ApiError.details.studentIds of an lms_account_in_use refusal), cleaned. */
+export function inUseStudentIds(details: Record<string, unknown> | null | undefined): number[] {
+  const ids = details?.['studentIds'];
+  return Array.isArray(ids) ? [...new Set(ids.map(Number).filter((n) => Number.isInteger(n) && n > 0))] : [];
 }

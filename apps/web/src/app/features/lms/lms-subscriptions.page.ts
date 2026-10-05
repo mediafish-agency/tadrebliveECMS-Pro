@@ -3,7 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiButton, TuiHint, TuiIcon } from '@taiga-ui/core';
 import { TuiBadge, TuiButtonLoading, TuiChip, TuiSkeleton } from '@taiga-ui/kit';
-import { LMS_ENVIRONMENT_LABELS, TID } from '@ecms/shared';
+import { LMS_ENVIRONMENT_LABELS, LMS_ERRORS, TID } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -57,7 +57,7 @@ const COLUMNS = ['studentId', 'periodMonth', 'courseName', 'status', 'accountNum
           } @else if (s.paused) {
             <div class="notice warn" role="status">
               <tui-icon icon="@tui.circle-pause" />
-              <span class="grow">{{ t('lms.subs.paused') }}</span>
+              <span class="grow">{{ t('lms.subs.paused') }} {{ pausedReason() }}</span>
               @if (lms.canManage()) { <a tuiButton appearance="secondary" size="xs" routerLink="/settings/center/lms">{{ t('lms.subs.openSettings') }}</a> }
             </div>
           }
@@ -129,6 +129,10 @@ export class LmsSubscriptionsPage {
   readonly domain = computed(() => listDomain(this.key()));
   /** the list waits for the default chip (it depends on the counts) unless the URL names one */
   readonly ready = computed(() => !!this.statusParam() || !!this.picked() || !!this.lms.status() || this.lms.failed());
+  readonly pausedReason = computed(() => {
+    const code = this.lms.status()?.pausedReason;
+    return code ? this.i18n.l(LMS_ERRORS[code]?.message) : '';
+  });
   readonly subtitle = computed(() => {
     const s = this.lms.status();
     if (!s?.configured) return this.i18n.t('lms.subs.subtitle');
