@@ -8,6 +8,8 @@ import { TenantSessionStore } from '../../auth/session-stores.js';
 import { invalidateUserCache } from '../../auth/user-cache.js';
 import { auditLog, roles, teachers, userRoles, userSettings, users } from '../../db/tenant.schema.js';
 import type { TenantConn } from '../../db/types.js';
+import { notify } from '../notifications/bus.js';
+import { passwordReset, rolesChanged, userCreated } from '../notifications/events.js';
 import { OWNER_ROLE_KEY, assertOwnersRemain, isOwnerUser, ownerOnlyError } from './owners.js';
 import type { CreateUserBody, CreateUserResponse, SetPasswordResponse, UserRolesResponse } from './users.schemas.js';
 
@@ -86,6 +88,7 @@ export class UsersService {
         userId: actor.id, model: 'user', recordId: userId, action: 'create', ip: ctx().ip ?? null,
         changes: { name: [null, body.name], login: [null, login], roles: [[], roleRows.map((r) => r.key)] },
       });
+      await notify(userCreated({ id: userId, name: body.name, login }));
       return userId;
     }).catch(uniqueToHttp);
     return { id, name: body.name, login, password: generated };
@@ -120,6 +123,7 @@ export class UsersService {
         userId: actor.id, model: 'user', recordId: userId, action: 'update', ip: ctx().ip ?? null,
         changes: { roles: [before.roles.map((r) => r.key), next.map((r) => r.key)] },
       });
+      if (changed && userId !== actor.id) await notify(rolesChanged(userId, next));
       return this.rolesOf(tx, userId);
     });
     invalidateUserCache(currentTenant().id, userId);
@@ -141,6 +145,7 @@ export class UsersService {
       // the reset is the kill switch for a lost phone / a dismissed employee: no old refresh token survives it
       await revokeSessions(tx, userId);
       await tx.insert(auditLog).values({ userId: actor.id, model: 'user', recordId: userId, action: 'update', ip: ctx().ip ?? null, changes: { password: ['***', '***'] } });
+      await notify(passwordReset(userId));
     });
     invalidateUserCache(currentTenant().id, userId);
     return { ok: true, password: generated };
