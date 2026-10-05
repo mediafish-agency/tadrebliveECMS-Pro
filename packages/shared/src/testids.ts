@@ -29,6 +29,8 @@ export const TID = {
     guestWarning: (code: string) => `att-guest-warning-${code}`,
     /** the guest tag of a row (a guest added on this sheet also gets the warning icon, TID guestWarnings) */
     guestTag: (studentId: number) => `att-guest-tag-${studentId}`,
+    /** «شيله من الكشف» on a guest row */
+    guestRemove: (studentId: number) => `att-guest-remove-${studentId}`,
     /** the focusable warning icon (tooltip) on the guest tag of a guest added on this sheet */
     guestWarnings: (studentId: number) => `att-guest-warnings-${studentId}`,
     /** «الحصة دي شغالة مع مجموعات: …» */

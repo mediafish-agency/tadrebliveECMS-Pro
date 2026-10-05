@@ -14,13 +14,14 @@ import { withTenant } from '../../helpers/tenant-ctx.js';
 import { runInTx, tdb } from '../../../src/core/tenancy/tenant-context.js';
 import { subjects } from '../../../src/db/tenant.schema.js';
 import { AttendanceController } from '../../../src/modules/attendance/attendance.controller.js';
-import { attendanceSheet, saveAttendance } from '../../../src/modules/attendance/attendance.service.js';
+import { attendanceSheet, removeGuestMark, saveAttendance } from '../../../src/modules/attendance/attendance.service.js';
 import { guestCheck } from '../../../src/modules/attendance/guests.js';
 import { generateSessions } from '../../../src/modules/groups/sessions.js';
 import { collectPayment } from '../../../src/modules/billing/payments.js';
 import { studentBalance } from '../../../src/modules/billing/ledger.js';
 import {
-  RUN, basics, createGroup, createStudents, createTeacher, engine, enroll, failure, openDomainDb, roleUser, sessionCharges, sessionOn, today,
+  RUN, basics, createGroup, createStudents, createTeacher, engine, enroll, failure, lostAllocations, openDomainDb, roleUser, sessionCharges, sessionOn,
+  today,
   type Basics,
 } from '../sessions/fixtures.js';
 
@@ -496,6 +497,91 @@ describe.skipIf(!up)('attendance guests (another group\'s student)', () => {
       expect(await sessionCharges(db, sid, s)).toMatchObject([{ state: 'cancelled' }]);
       const link = (await db.execute(sql`select charge_id as "chargeId" from attendance where id = ${aid}`)).rows[0];
       expect(link).toEqual({ chargeId: null });
+    });
+  });
+
+  describe('DELETE a guest mark (taken off the sheet)', () => {
+    const remove = (sid: number, studentId: number) =>
+      withTenant(db, () => runInTx((tx) => removeGuestMark(tx, sid, studentId, null, { userId: 1, ip: null })));
+    const markOf = async (sid: number, studentId: number) =>
+      (await db.execute(sql`select id, charge_id as "chargeId" from attendance where session_id = ${sid} and student_id = ${studentId}`)).rows[0] as
+        { id: number; chargeId: number | null } | undefined;
+    /** every posted payment = what is allocated + what is left as credit */
+    const brokenPayments = async (studentId: number) => ((await db.execute(sql`
+      select count(*)::int as n from payments p where p.student_id = ${studentId} and p.state = 'posted'
+        and p.amount <> p.unallocated_amount + coalesce((select sum(pa.amount) from payment_allocations pa where pa.payment_id = p.id), 0)`)).rows[0] as { n: number }).n;
+
+    it('removes a saved guest: the row is gone from the sheet, the removal is audited; again = nothing to do', async () => {
+      const g = await group();
+      const [member, guest] = await createStudents(db, b, 2);
+      await enroll(db, g.id, [member!]);
+      const sid = await sessionId(g.id);
+      await save(sid, [{ studentId: member!, status: 'present' }, { studentId: guest!, status: 'present' }], [guest!]);
+      const aid = (await markOf(sid, guest!))!.id;
+
+      expect(await remove(sid, guest!)).toBe(true);
+      expect(await markOf(sid, guest!)).toBeUndefined();
+      const sheet = await withTenant(db, () => attendanceSheet(tdb(), sid, null, 'ar'));
+      expect(sheet.rows.map((r) => r.studentId)).toEqual([member!]);
+      const log = (await db.execute(sql`
+        select action, changes from audit_log where model = 'attendance' and record_id = ${aid} order by id desc limit 1`)).rows[0] as { action: string; changes: Record<string, unknown> };
+      expect(log).toMatchObject({ action: 'delete', changes: { sessionId: sid, studentId: guest!, status: 'present', guest: true, chargesCancelled: 0 } });
+
+      // idempotent: no mark (any more, or ever) → nothing to do
+      expect(await remove(sid, guest!)).toBe(false);
+      const [stranger] = await createStudents(db, b, 1);
+      expect(await remove(sid, stranger!)).toBe(false);
+      // the member next to it is untouched
+      expect(await markOf(sid, member!)).toBeDefined();
+    });
+
+    it('a charge still tied to the mark is released: paid part back to credit, money invariant holds', async () => {
+      const g = await group({ defaultPlanId: b.perSessionPlanId });
+      const [s] = await createStudents(db, b, 1);
+      await enroll(db, g.id, [s!]);
+      const sid = await sessionId(g.id, addDays(today, 2));
+      await save(sid, [{ studentId: s!, status: 'present' }]);
+      await withTenant(db, () => runInTx((tx) => collectPayment(tx, { studentId: s!, amount: 80, method: 'cash' }, null, { userId: 1, ip: null })));
+      expect(await sessionCharges(db, sid, s!)).toMatchObject([{ state: 'paid', paidAmount: 80 }]);
+      // the enrollment then ends before the session: the student is a guest there now, the charge still on the mark
+      await db.execute(sql`update enrollments set end_date = ${addDays(today, 1)}::date where id = ${await enrollmentId(s!, g.id)}`);
+      expect((await markOf(sid, s!))!.chargeId).toBeTruthy();
+
+      expect(await remove(sid, s!)).toBe(true);
+      expect(await markOf(sid, s!)).toBeUndefined();
+      expect(await sessionCharges(db, sid, s!)).toMatchObject([{ state: 'cancelled', paidAmount: 0 }]);
+      expect(await withTenant(db, () => studentBalance(tdb(), s!))).toMatchObject({ credit: 80 });
+      expect(await lostAllocations(db, s!)).toBe(0);
+      expect(await brokenPayments(s!)).toBe(0);
+    });
+
+    it('a member is never removed (409 member_not_removable, mark kept); a cancelled session refuses (409)', async () => {
+      const g = await group();
+      const [member, guest] = await createStudents(db, b, 2);
+      await enroll(db, g.id, [member!]);
+      const sid = await sessionId(g.id);
+      await save(sid, [{ studentId: member!, status: 'present' }, { studentId: guest!, status: 'present' }], [guest!]);
+      expect(await failure(remove(sid, member!))).toMatchObject({ status: 409, code: 'member_not_removable' });
+      expect(await markOf(sid, member!)).toBeDefined();
+
+      await db.execute(sql`update class_sessions set state = 'cancelled' where id = ${sid}`);
+      expect(await failure(remove(sid, guest!))).toMatchObject({ status: 409, code: 'session_cancelled' });
+      expect(await markOf(sid, guest!)).toBeDefined();
+    });
+
+    it('teacher scope: another teacher gets 404, the group\'s teacher removes the guest; no attendance:mark → 403', async () => {
+      const g = await group();
+      const [guest] = await createStudents(db, b, 1);
+      const sid = await sessionId(g.id);
+      await save(sid, [{ studentId: guest!, status: 'late' }], [guest!]);
+      const stranger = roleUser('teacher', 9331, await createTeacher(db, 'غريب'));
+      expect(await failure(withTenant(db, () => controller.removeGuest({ sessionId: sid, studentId: guest! }), stranger)))
+        .toMatchObject({ status: 404, code: 'session_not_found' });
+      expect(await markOf(sid, guest!)).toBeDefined();
+      expect(await failure(withTenant(db, async () => controller.removeGuest({ sessionId: sid, studentId: guest! }), roleUser('accountant', 9332))))
+        .toMatchObject({ status: 403 });
+      await withTenant(db, () => controller.removeGuest({ sessionId: sid, studentId: guest! }), roleUser('teacher', 9333, g.teacherId));
+      expect(await markOf(sid, guest!)).toBeUndefined();
     });
   });
 });
