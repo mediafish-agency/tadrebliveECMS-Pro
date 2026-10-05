@@ -318,6 +318,9 @@ describe.skipIf(!up)('lesson numbers: the same lesson in another group counts as
       expect(await count(['effectiveStatus', '=', 'absent'])).toBe(0);
       expect(await count(['effectiveStatus', '=', 'covered'])).toBe(1);
       expect(await count(['guest', '=', true])).toBe(1);
+      // the student page: own-group counts by effective status, visits apart (one read_group over both keys)
+      const grouped = await withTenant(db, () => engine.readGroup('attendance', { domain: ['studentId', '=', p.s], groupBy: ['guest', 'effectiveStatus'] }));
+      expect(grouped.groups.map((x) => [x.key, x.count])).toEqual(expect.arrayContaining([[[false, 'covered'], 1], [[true, 'present'], 1]]));
     });
   });
 });

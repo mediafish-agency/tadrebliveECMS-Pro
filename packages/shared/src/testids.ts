@@ -31,6 +31,8 @@ export const TID = {
     guestTag: (studentId: number) => `att-guest-tag-${studentId}`,
     /** the sheet header's lesson number «رقم الحصة», title «عنوان الدرس», save button and suggestion chip */
     lessonNo: 'att-lesson-no', lessonTopic: 'att-lesson-topic', lessonSave: 'att-lesson-save', lessonSuggest: 'att-lesson-suggest',
+    /** the guest dialog's line on what the visit means for the student's own group (data-kind = GuestLessonInfo kind) */
+    guestLesson: 'att-guest-lesson',
     /** the «حضر في مجموعة أخرى» chip of a covered row */
     covered: (studentId: number) => `att-covered-${studentId}`,
     /** a header counter: present / late / excused / absent / covered / unmarked */
