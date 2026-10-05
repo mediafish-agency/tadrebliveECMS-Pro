@@ -20,6 +20,9 @@ import { LmsStatusService } from './lms-status.service';
 import { accountLine, cleanAccountNumber } from './lms-summary';
 import { openResolveAccount } from './resolve-account.dialog';
 
+/** While a row is syncing (pending / removing / in doubt), the tab re-reads the student this often. */
+const REFRESH_MS = 5000;
+
 /** «رقم حساب المنصة»: digits only (6–20) once spaces / dashes are removed; empty is allowed (nothing to save). */
 export function lmsAccountValidator(c: AbstractControl<string | null>): ValidationErrors | null {
   const v = cleanAccountNumber(c.value);
@@ -46,6 +49,8 @@ export function lmsAccountValidator(c: AbstractControl<string | null>): Validati
         @if (data(); as d) {
           <span tuiBadge size="m" appearance="neutral" class="env"><tui-icon [icon]="d.environment === 'test' ? '@tui.flask-conical' : '@tui.rocket'" />{{ envLabel(d.environment) }}</span>
         }
+        <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@tui.refresh-cw" (click)="reload()" [disabled]="res.isLoading()"
+                [tuiHint]="t('lms.subs.refresh')">{{ t('lms.subs.refresh') }}</button>
         <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.user-round-search" (click)="lookup()" [disabled]="!data()"
                 [attr.data-testid]="TID.lms.student.lookup">{{ t('lms.student.lookup') }}</button>
       </div>
@@ -109,13 +114,13 @@ export function lmsAccountValidator(c: AbstractControl<string | null>): Validati
                     <tr [attr.data-testid]="TID.lms.student.row(r.id)" [attr.data-status]="r.status" [class.attention]="attention(r)">
                       <td class="c-month nowrap">{{ r.periodMonth | appDate: 'month' }}</td>
                       <td class="c-course">
-                        @if (r.courseName) { <bdi class="course">{{ r.courseName }}</bdi> } @else { <span class="muted">—</span> }
+                        @if (r.courseName) { <span class="course"><bdi>{{ r.courseName }}</bdi></span> } @else { <span class="muted">—</span> }
                         @if (r.lmsGroupName) { <small><bdi>{{ r.lmsGroupName }}</bdi></small> }
                       </td>
                       <td class="c-status">
                         <ecms-status-badge [value]="r.status" [options]="statusOptions" [attr.data-testid]="TID.lms.status(r.status)"
                                            [tuiHint]="hint(r)" />
-                        @if (reason(r); as why) { <small class="why">{{ why }}</small> }
+                        @if (reason(r); as why) { <small class="why"><bdi>{{ why }}</bdi></small> }
                         @if (r.inDoubt) { <small class="doubt"><tui-icon icon="@tui.hourglass" />{{ t('lms.student.inDoubt') }}</small> }
                       </td>
                       <td class="c-period nowrap">
@@ -249,18 +254,27 @@ export class StudentLmsPanel {
     return d ? accountLine(d) : { key: 'lms.student.account.unknown', accountNumber: null, identifier: null };
   });
 
+  /** rows the worker is about to change: the tab refreshes itself while there are any */
+  readonly transitional = computed(() => (this.data()?.rows ?? []).some((r) => r.status === 'pending' || r.status === 'removing' || r.inDoubt));
+
   constructor() {
     effect(() => {
       if (this.res.hasValue()) {
         const v = this.res.value();
-        untracked(() => this.setData(v));
+        // a background refresh never overwrites a number being typed
+        untracked(() => this.setData(v, !this.account.dirty));
       }
+    });
+    effect((onCleanup) => {
+      if (!this.transitional()) return;
+      const timer = setInterval(() => this.reload(), REFRESH_MS);
+      onCleanup(() => clearInterval(timer));
     });
   }
 
-  private setData(d: LmsStudentLms): void {
+  private setData(d: LmsStudentLms, resetAccount = true): void {
     this.data.set(d);
-    this.account.reset(d.manualAccountNumber ?? '');
+    if (resetAccount) this.account.reset(d.manualAccountNumber ?? '');
   }
 
   reload(): void {

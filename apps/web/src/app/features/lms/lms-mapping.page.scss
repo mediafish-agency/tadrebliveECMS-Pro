@@ -66,8 +66,9 @@ $cell-w: 156px;
     display: table-cell; font: var(--ecms-font-label); font-weight: 500; color: var(--ecms-text-2); padding-inline-start: 18px;
     .branch { font-size: 14px; color: var(--ecms-text-3); margin-inline-end: 4px; vertical-align: -2px; }
   }
-  td.now { background-image: linear-gradient(var(--ecms-signal-soft), var(--ecms-signal-soft)); background-size: 100% 100%; }
-  tr.subject td.now { background-color: var(--ecms-canvas); }
+  // the current month: a faint neutral band (red stays on the header's underline and dot)
+  td.now { background-color: color-mix(in srgb, var(--ecms-ink) 4%, var(--ecms-surface)); }
+  tr.subject td.now { background-color: color-mix(in srgb, var(--ecms-ink) 4%, var(--ecms-canvas)); }
 }
 
 // a cell: a chip-like button filling its column

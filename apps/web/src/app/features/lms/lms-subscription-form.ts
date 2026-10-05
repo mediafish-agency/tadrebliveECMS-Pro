@@ -109,7 +109,7 @@ const ACCOUNT_STATUSES: readonly LmsSyncStatus[] = ['no_account', 'ambiguous', '
             <dt>{{ t('lms.form.attempts') }}</dt>
             <dd>{{ v.attempts | num }}@if (v.lastAttemptAt) { <span class="sub"> · {{ t('lms.form.lastAttempt', { when: (v.lastAttemptAt | appDate: 'datetime') }) }}</span> }</dd>
             @if (v.nextAttemptAt) { <dt>{{ t('lms.form.nextAttempt') }}</dt><dd>{{ v.nextAttemptAt | appDate: 'datetime' }}</dd> }
-            @if (v.lastError) { <dt>{{ t('lms.form.lastError') }}</dt><dd class="err" dir="auto">{{ v.lastError }}@if (v.lastCode) { <span class="sub"> ({{ v.lastCode }})</span> }</dd> }
+            @if (v.lastError) { <dt>{{ t('lms.form.lastError') }}</dt><dd class="err"><bdi>{{ v.lastError }}</bdi>@if (v.lastCode) { <span class="sub"> ({{ v.lastCode }})</span> }</dd> }
             <dt>{{ t('lms.form.environment') }}</dt><dd>{{ v.environment }}</dd>
             @if (v.updatedAt) { <dt>{{ t('lms.form.updatedAt') }}</dt><dd>{{ v.updatedAt | appDate: 'datetime' }}</dd> }
           </dl>

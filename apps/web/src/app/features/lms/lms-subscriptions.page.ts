@@ -33,6 +33,8 @@ const COLUMNS = ['studentId', 'periodMonth', 'courseName', 'status', 'accountNum
   template: `
     <section class="page enter" *transloco="let t" [attr.data-testid]="TID.lms.subscriptions.page">
       <ecms-page-header [title]="t('lms.subs.title')" [subtitle]="subtitle()">
+        <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@tui.refresh-cw" (click)="refresh()"
+                [tuiHint]="t('lms.subs.refresh')">{{ t('lms.subs.refresh') }}</button>
         @if (lms.canManage()) {
           <a tuiButton appearance="flat" size="s" iconStart="@tui.link-2" routerLink="/lms/courses">{{ t('lms.subs.mapping') }}</a>
         }
@@ -74,8 +76,6 @@ const COLUMNS = ['studentId', 'periodMonth', 'courseName', 'status', 'accountNum
           } @else {
             @for (i of [1, 2, 3]; track i) { <span tuiChip size="s" [tuiSkeleton]="true">— — — — —</span> }
           }
-          <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@tui.refresh-cw" class="refresh" (click)="refresh()"
-                  [tuiHint]="t('lms.subs.refresh')">{{ t('lms.subs.refresh') }}</button>
         </div>
 
         @if (ready()) {
@@ -96,7 +96,6 @@ const COLUMNS = ['studentId', 'periodMonth', 'courseName', 'status', 'accountNum
     .dot[data-tone='warning'] { background: var(--ecms-warn); }
     .dot[data-tone='danger'] { background: var(--ecms-bad); }
     .dot[data-tone='info'] { background: var(--ecms-info); }
-    .refresh { margin-inline-start: auto; }
     @media (max-width: 599.98px) {
       .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; padding-block: 2px; }
       .chip { flex: none; min-block-size: 40px; }

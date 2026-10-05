@@ -287,6 +287,10 @@ function syncMonths(saved: string | null, today = cairoToday()): string[] {
     .ml-text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-inline-size: 0;
       small { color: var(--ecms-text-2); font: var(--ecms-font-caption); } }
     .ml-go { color: var(--ecms-text-3); font-size: 18px; }
+    @media (max-width: 599.98px) {
+      .secret-saved { flex-wrap: wrap; button { inline-size: 100%; } }
+      .test-row > button { inline-size: 100%; }
+    }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

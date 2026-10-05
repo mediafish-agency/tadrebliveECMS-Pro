@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { NavBadges } from '@ecms/shared';
 import {
-  DESKTOP_DOWNLOADS_ENABLED, PLATFORM_MENU, TENANT_MENU, groupForUrl, matchMenuItem, urlPath, visibleMenu, type MenuSection,
+  DESKTOP_DOWNLOADS_ENABLED, PLATFORM_MENU, TENANT_MENU, groupForUrl, matchMenuItem, navCan, urlPath, visibleMenu, type MenuSection,
 } from './menu';
 
 const keys = (sections: ReturnType<typeof visibleMenu>) => sections.flatMap((s) => s.items.map((i) => i.key));
@@ -70,6 +70,31 @@ describe('visibleMenu: two-level permission filter', () => {
     expect(admin(['announcement:send'])?.items.map((i) => i.key)).toEqual(['announcements']);
     expect(admin(['users:manage'])?.items.map((i) => i.key)).toEqual(['settings']);
     expect(admin(['settings:center', 'announcement:send'])?.items.map((i) => i.key)).toEqual(['settings', 'announcements']);
+  });
+});
+
+describe('«المنصة التعليمية» section (LMS)', () => {
+  const user = (perms: string[], roles: string[] = ['secretary'], isOwner = false) => ({ isOwner, roles, perms });
+  const lms = (u: ReturnType<typeof user>) => visibleMenu(TENANT_MENU, navCan(u)).find((s) => s.key === 'lms')?.items.map((i) => i.key) ?? [];
+
+  it('lms:sync shows «اشتراكات المنصة»; lms:manage adds «ربط الدورات» and the settings', () => {
+    expect(lms(user(['lms:sync']))).toEqual(['lms-subscriptions']);
+    expect(lms(user(['lms:manage']))).toEqual(['lms-courses', 'lms-settings']);
+    expect(lms(user(['lms:sync', 'lms:manage']))).toEqual(['lms-subscriptions', 'lms-courses', 'lms-settings']);
+    expect(lms(user([], ['admin'], true))).toEqual(['lms-subscriptions', 'lms-courses', 'lms-settings']);
+    expect(lms(user(['student:read']))).toEqual([]);
+  });
+
+  it('a teacher-limited user never sees it, whatever the roles grant (navCan)', () => {
+    expect(lms(user(['lms:sync', 'lms:manage', '*'], ['teacher']))).toEqual([]);
+    expect(navCan(user(['*'], ['teacher']))('student:read')).toBe(true);
+    expect(navCan(null)('student:read')).toBe(false);
+  });
+
+  it('its pages open the group; the settings row wins over «إعدادات المركز» on its own URL', () => {
+    expect(groupForUrl(TENANT_MENU, '/lms/subscriptions?status=attention')).toBe('lms');
+    expect(groupForUrl(TENANT_MENU, '/lms/courses')).toBe('lms');
+    expect(matchMenuItem(TENANT_MENU, '/settings/center/lms')?.key).toBe('lms-settings');
   });
 });
 

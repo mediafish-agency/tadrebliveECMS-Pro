@@ -173,6 +173,8 @@ const searchDate = (iso: string): string => {
       display: flex; flex-direction: column; gap: 2px; max-block-size: min(46dvh, 380px); overflow-y: auto; overscroll-behavior: contain;
       padding: 4px; border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m); background: var(--ecms-surface);
     }
+    /* flex: none: in the height-capped list a row never shrinks (it scrolls instead) */
+    .list > * { flex: none; }
     .row { inline-size: 100%; box-sizing: border-box; border-radius: var(--ecms-radius-s); text-align: start; cursor: pointer;
       transition: background-color var(--ecms-dur) var(--ecms-ease); }
     .row:hover { background: var(--ecms-surface-2); }
@@ -182,7 +184,8 @@ const searchDate = (iso: string): string => {
     .mark { display: grid; place-items: center; flex: none; inline-size: 32px; block-size: 32px; border-radius: var(--ecms-radius-s);
       background: var(--ecms-surface-2); color: var(--ecms-text-2); tui-icon { font-size: 16px; } }
     .row.on .mark { background: var(--ecms-ink); color: var(--ecms-on-ink); }
-    .name { font-weight: 500; overflow-wrap: anywhere; }
+    /* a box as wide as its text, on the start edge: an English name in the Arabic UI keeps its own direction */
+    .name { align-self: flex-start; font-weight: 500; overflow-wrap: anywhere; }
     .meta { display: flex; flex-wrap: wrap; gap: 4px 10px; }
     .short { font-weight: 500; color: var(--ecms-text); }
     .dates { font-variant-numeric: tabular-nums; }

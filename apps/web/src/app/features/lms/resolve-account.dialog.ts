@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiButton, TuiCell, TuiIcon, TuiInput, TuiLabel, TuiTextfield, TuiTitle } from '@taiga-ui/core';
@@ -56,7 +56,7 @@ export function openResolveAccount(dialogs: EcmsDialogs, label: string, data: Re
           <ul class="searched">
             @for (s of r.searched; track $index) {
               <li><tui-icon [icon]="s.found ? '@tui.circle-check' : '@tui.circle-dashed'" [class.found]="s.found" />
-                {{ t('lms.resolve.by.' + s.matchedBy) }}: <bdi dir="ltr" class="ident">{{ s.identifier }}</bdi>
+                {{ t('lms.resolve.by.' + s.matchedBy) }}: <bdi dir="ltr" class="ident">{{ s.identifier | login }}</bdi>
                 <span class="count">— {{ s.found ? t('lms.resolve.found', { count: (s.found | num) }) : t('lms.resolve.notFound') }}</span>
               </li>
             }
@@ -84,7 +84,7 @@ export function openResolveAccount(dialogs: EcmsDialogs, label: string, data: Re
                   @if (c.accountNumber === data.current) { <span tuiBadge size="s" appearance="neutral">{{ t('lms.resolve.inUse') }}</span> }
                 </span>
               </span>
-              <button tuiButton type="button" size="s" [appearance]="c.nidMatch === false ? 'secondary' : 'accent'" [loading]="saving() === c.accountNumber"
+              <button tuiButton type="button" size="s" [appearance]="c.accountNumber === recommended() ? 'accent' : 'secondary'" [loading]="saving() === c.accountNumber"
                       [disabled]="!!saving()" (click)="use(c)" [attr.data-testid]="TID.lms.resolve.use(c.accountNumber)">{{ t('lms.resolve.use') }}</button>
             </div>
           } @empty {
@@ -115,7 +115,8 @@ export function openResolveAccount(dialogs: EcmsDialogs, label: string, data: Re
     .cand { border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m); padding: 10px 12px; align-items: center; }
     .cand.current { border-color: var(--ecms-ink); }
     .av { background: var(--ecms-surface-2); color: var(--ecms-text-2); }
-    .name { font-weight: 600; overflow-wrap: anywhere; }
+    /* as wide as its text, on the start edge (an English name in the Arabic UI) */
+    .name { align-self: flex-start; font-weight: 600; overflow-wrap: anywhere; }
     .meta { display: flex; flex-wrap: wrap; gap: 4px 10px; }
     .acc { font-variant-numeric: tabular-nums; color: var(--ecms-text); font-weight: 500; }
     .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-block-start: 4px; }
@@ -147,6 +148,13 @@ export class ResolveAccountDialog {
   readonly result = signal<LmsLookupResult | null>(null);
   /** the account number being saved */
   readonly saving = signal<string | null>(null);
+  /** the one CTA: the only candidate, or the only one whose national ID matches */
+  readonly recommended = computed(() => {
+    const list = this.result()?.candidates ?? [];
+    const nid = list.filter((c) => c.nidMatch === true);
+    if (nid.length === 1) return nid[0]!.accountNumber;
+    return list.length === 1 && list[0]!.nidMatch !== false ? list[0]!.accountNumber : null;
+  });
 
   constructor() {
     void this.search();
