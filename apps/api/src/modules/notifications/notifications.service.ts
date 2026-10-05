@@ -9,9 +9,10 @@ import {
 } from '@ecms/shared';
 import type { AuthUser } from '../../core/tenancy/tenant-context.js';
 import type { TenantConn } from '../../db/types.js';
-import { one, rows } from '../billing/sql.js';
+import { one, pgArray, rows } from '../billing/sql.js';
 import { teacherFilter } from '../attendance/session-cards.js';
 import { ensureSessionsForDate } from '../groups/sessions.js';
+import { TEACHER_LIMITED_SQL } from './audience.js';
 import { cachedBadge } from './badge-cache.js';
 import { toItem } from './deliver.js';
 
@@ -55,37 +56,52 @@ export async function listNotifications(conn: TenantConn, userId: number, q: Lis
 }
 
 /**
- * The fallback while the stream is down: items newer than `after`, oldest first. With no `after` (0), the newest
- * page (still oldest first). When more are waiting than a page holds, `lastId` is the last item returned (the next
- * poll continues from it); otherwise the newest id the user has.
+ * Notification ids are taken when the row is inserted but become visible at commit, so one with a smaller id can
+ * appear after a bigger one was seen. A cursor (`after`, Last-Event-ID) therefore also returns the recent rows just
+ * below it (last CURSOR_OVERLAP_SECONDS, at most CURSOR_OVERLAP_IDS ids back); the client de-duplicates by id.
+ */
+export const CURSOR_OVERLAP_SECONDS = 60;
+export const CURSOR_OVERLAP_IDS = 200;
+
+const afterCursor = (after: number): SQL => sql`(r.notification_id > ${after} or (r.notification_id > ${Math.max(after - CURSOR_OVERLAP_IDS, 0)}
+  and n.created_at > now() - make_interval(secs => ${CURSOR_OVERLAP_SECONDS})))`;
+
+const RECEIPTS = sql`notification_receipts r join notifications n on n.id = r.notification_id`;
+
+/**
+ * The fallback while the stream is down: items newer than `after` (with the cursor overlap), oldest first; with no
+ * `after` (0), the newest page (still oldest first). `lastId` = the newest id returned (or `after` when none), so
+ * the next poll continues exactly there; `unread` comes from the same statement (one snapshot).
  */
 export async function pollNotifications(conn: TenantConn, userId: number, after: number): Promise<NotificationPoll> {
   const max = NOTIF_LIMITS.pageSizeMax;
-  let list: ItemRow[];
-  let truncated = false;
-  if (after > 0) {
-    list = await items(conn, userId, sql`r.notification_id > ${after}`, 'asc', max + 1);
-    truncated = list.length > max;
-    if (truncated) list = list.slice(0, max);
-  } else {
-    list = (await items(conn, userId, sql`true`, 'desc', max)).reverse();
-  }
-  const hello = await helloState(conn, userId);
-  const out = list.map(toItem);
-  return { items: out, unread: hello.unread, lastId: truncated ? out[out.length - 1]!.id : Math.max(after, hello.lastId) };
-}
-
-/** The stream's first event: unread total and the newest notification id the user has (0 = none). */
-export async function helloState(conn: TenantConn, userId: number): Promise<{ unread: number; lastId: number }> {
-  const r = await one<{ unread: number; lastId: number }>(conn, sql`
+  const page = after > 0
+    ? sql`select ${ITEM_COLS} from ${RECEIPTS} where r.user_id = ${userId} and ${afterCursor(after)} order by r.notification_id asc limit ${max}`
+    : sql`select ${ITEM_COLS} from ${RECEIPTS} where r.user_id = ${userId} order by r.notification_id desc limit ${max}`;
+  const r = await one<{ unread: number; items: ItemRow[] | null }>(conn, sql`
+    with page as (${page})
     select (select count(*)::int from notification_receipts where user_id = ${userId} and read_at is null) as unread,
-      coalesce((select max(notification_id) from notification_receipts where user_id = ${userId}), 0)::int8 as "lastId"`);
-  return { unread: r?.unread ?? 0, lastId: Number(r?.lastId ?? 0) };
+      (select json_agg(page order by page.id) from page) as items`);
+  const items = (r?.items ?? []).map(toItem);
+  return { items, unread: r?.unread ?? 0, lastId: items.reduce((m, i) => Math.max(m, i.id), after) };
 }
 
-/** What a reconnecting stream missed (after its Last-Event-ID), oldest first, at most `limit`. */
-export async function missedSince(conn: TenantConn, userId: number, lastEventId: number, limit = 50): Promise<NotificationItem[]> {
-  return (await items(conn, userId, sql`r.notification_id > ${lastEventId}`, 'asc', limit)).map(toItem);
+/**
+ * A stream's opening, in ONE statement (one snapshot): the unread total, the newest notification id the user has
+ * (0 = none) and — after a Last-Event-ID — what was missed (oldest first, with the cursor overlap, at most `limit`).
+ */
+export async function openingState(
+  conn: TenantConn, userId: number, since: number | null, limit = 50,
+): Promise<{ unread: number; lastId: number; missed: NotificationItem[] }> {
+  const missed = since
+    ? sql`select ${ITEM_COLS} from ${RECEIPTS} where r.user_id = ${userId} and ${afterCursor(since)} order by r.notification_id asc limit ${limit}`
+    : sql`select ${ITEM_COLS} from ${RECEIPTS} where false`;
+  const r = await one<{ unread: number; lastId: number; missed: ItemRow[] | null }>(conn, sql`
+    with missed as (${missed})
+    select (select count(*)::int from notification_receipts where user_id = ${userId} and read_at is null) as unread,
+      coalesce((select max(notification_id) from notification_receipts where user_id = ${userId}), 0)::int8 as "lastId",
+      (select json_agg(missed order by missed.id) from missed) as missed`);
+  return { unread: r?.unread ?? 0, lastId: Number(r?.lastId ?? 0), missed: (r?.missed ?? []).map(toItem) };
 }
 
 /** Mark one read; null when the user has no such notification. */
@@ -153,4 +169,21 @@ export async function navBadges(conn: TenantConn, tenantId: number, user: AuthUs
     });
   }
   return out;
+}
+
+/* ------------------------------------------------------------------ privacy */
+
+/**
+ * A user who became teacher-limited (roles changed) keeps no money notification: their money receipts are deleted
+ * (they would never get new ones — audience.ts — and must not keep reading the old ones). `userIds` or every holder of
+ * `roleId` (a role's edit). Returns how many receipts went.
+ */
+export async function dropHiddenReceipts(conn: TenantConn, who: { userIds: readonly number[] } | { roleId: number }): Promise<number> {
+  const users = 'userIds' in who
+    ? sql`u.id = any(${pgArray(who.userIds)}::int[])`
+    : sql`exists (select 1 from user_roles x where x.user_id = u.id and x.role_id = ${who.roleId})`;
+  const res = await conn.execute(sql`
+    delete from notification_receipts r using users u
+    where r.user_id = u.id and r.category = 'money' and ${users} and ${TEACHER_LIMITED_SQL}`);
+  return res.rowCount ?? 0;
 }
