@@ -58,6 +58,14 @@
     --ecms-sidebar-bg: #111111;
   }
 
+  // Taiga Navigation paints the side menu with --tui-theme-color, and its rail sub-menus (tui-dropdown
+  // [data-appearance='dropdown-navigation'], portalled under <tui-root>) with that colour mixed 80/20 with white.
+  // Declared once on <body> (light: #2b2b2b → menus #555; dark: #111 → #414141; white text ≥ 7:1 on both) and
+  // inherited: never re-declared on [tuiTheme], so the aside and its portalled menus resolve the same colour.
+  body {
+    --tui-theme-color: var(--ecms-sidebar-bg);
+  }
+
   // Semantic tokens are declared on every theme root so they re-resolve when <body tuiTheme="dark"> flips Taiga's vars.
   :root,
   [tuiTheme] {

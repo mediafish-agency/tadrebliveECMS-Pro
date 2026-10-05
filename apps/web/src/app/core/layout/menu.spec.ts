@@ -1,32 +1,143 @@
 import { describe, expect, it } from 'vitest';
-import { DESKTOP_DOWNLOADS_ENABLED, PLATFORM_MENU, TENANT_MENU, visibleMenu } from './menu';
+import type { NavBadges } from '@ecms/shared';
+import {
+  DESKTOP_DOWNLOADS_ENABLED, PLATFORM_MENU, TENANT_MENU, groupForUrl, matchMenuItem, urlPath, visibleMenu, type MenuSection,
+} from './menu';
 
 const keys = (sections: ReturnType<typeof visibleMenu>) => sections.flatMap((s) => s.items.map((i) => i.key));
+const sectionKeys = (sections: ReturnType<typeof visibleMenu>) => sections.map((s) => s.key);
+const all = () => true;
 
 describe.skipIf(!DESKTOP_DOWNLOADS_ENABLED)('visibleMenu: the «تطبيق الكمبيوتر» link', () => {
   it('shows in the platform console sidebar in a browser', () => {
-    expect(keys(visibleMenu(PLATFORM_MENU, () => true))).toContain('download');
-    expect(keys(visibleMenu(PLATFORM_MENU, () => true, { desktopApp: false }))).toContain('download');
+    expect(keys(visibleMenu(PLATFORM_MENU, all))).toContain('download');
+    expect(keys(visibleMenu(PLATFORM_MENU, all, { desktopApp: false }))).toContain('download');
   });
 
   it('is hidden inside the desktop app, without touching the other items', () => {
-    const web = keys(visibleMenu(PLATFORM_MENU, () => true));
-    const desk = keys(visibleMenu(PLATFORM_MENU, () => true, { desktopApp: true }));
+    const web = keys(visibleMenu(PLATFORM_MENU, all));
+    const desk = keys(visibleMenu(PLATFORM_MENU, all, { desktopApp: true }));
     expect(desk).not.toContain('download');
     expect(desk).toEqual(web.filter((k) => k !== 'download'));
-    expect(keys(visibleMenu(TENANT_MENU, () => true, { desktopApp: true }))).toEqual(keys(visibleMenu(TENANT_MENU, () => true)));
-  });
-
-  it('still applies permissions', () => {
-    expect(keys(visibleMenu(TENANT_MENU, () => false))).toEqual(['home']);
+    expect(keys(visibleMenu(TENANT_MENU, all, { desktopApp: true }))).toEqual(keys(visibleMenu(TENANT_MENU, all)));
   });
 });
 
 describe.skipIf(DESKTOP_DOWNLOADS_ENABLED)('visibleMenu while desktop downloads are paused', () => {
   it('has no download item anywhere (web and desktop)', () => {
     for (const desktopApp of [false, true]) {
-      expect(keys(visibleMenu(PLATFORM_MENU, () => true, { desktopApp }))).not.toContain('download');
-      expect(keys(visibleMenu(TENANT_MENU, () => true, { desktopApp }))).not.toContain('download');
+      expect(keys(visibleMenu(PLATFORM_MENU, all, { desktopApp }))).not.toContain('download');
+      expect(keys(visibleMenu(TENANT_MENU, all, { desktopApp }))).not.toContain('download');
     }
+  });
+});
+
+describe('visibleMenu: two-level permission filter', () => {
+  const MENU: MenuSection[] = [
+    { key: 'main', label: null, items: [{ key: 'home', label: 'nav.home', icon: 'house', link: '/', exact: true }] },
+    {
+      key: 'money', label: 'nav.sections.finance', icon: 'wallet', perms: ['payment:read', 'installment:read'],
+      items: [
+        { key: 'payment', label: 'nav.payments', icon: 'banknote', link: '/m/payment' },
+        { key: 'refund', label: 'x', icon: 'undo-2', link: '/m/refund', perms: ['refund:read'] },
+      ],
+    },
+    { key: 'admin', label: 'nav.sections.admin', icon: 'shield-check', items: [{ key: 'settings', label: 'x', icon: 'settings', link: '/s', perms: ['settings:center'] }] },
+  ];
+
+  it('drops a section the user may not see, with all its items (even items without perms of their own)', () => {
+    const v = visibleMenu(MENU, (p) => p === 'refund:read' || p === 'settings:center');
+    expect(sectionKeys(v)).toEqual(['main', 'admin']);
+    expect(keys(v)).toEqual(['home', 'settings']);
+  });
+
+  it('then filters the items of a visible section', () => {
+    const v = visibleMenu(MENU, (p) => p === 'installment:read');
+    expect(keys(v)).toEqual(['home', 'payment']);
+  });
+
+  it('drops the groups left empty', () => {
+    expect(sectionKeys(visibleMenu(MENU, (p) => p === 'payment:read'))).toEqual(['main', 'money']);
+    expect(sectionKeys(visibleMenu(TENANT_MENU, () => false))).toEqual(['main']);
+  });
+
+  it('a user without permissions keeps the top-level items only (home, notifications)', () => {
+    expect(keys(visibleMenu(TENANT_MENU, () => false))).toEqual(['home', 'notifications']);
+  });
+
+  it('«الإعلانات» needs announcement:send; «إعدادات المركز» keeps its own perms', () => {
+    const admin = (perms: string[]) => visibleMenu(TENANT_MENU, (p) => perms.includes(p)).find((s) => s.key === 'admin');
+    expect(admin(['announcement:send'])?.items.map((i) => i.key)).toEqual(['announcements']);
+    expect(admin(['users:manage'])?.items.map((i) => i.key)).toEqual(['settings']);
+    expect(admin(['settings:center', 'announcement:send'])?.items.map((i) => i.key)).toEqual(['settings', 'announcements']);
+  });
+});
+
+describe('menu model', () => {
+  it('every titled section (an accordion group) has a Lucide icon; keys are unique', () => {
+    for (const menu of [TENANT_MENU, PLATFORM_MENU]) {
+      for (const s of menu) if (s.label) expect(s.icon, s.key).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+      const itemKeys = menu.flatMap((s) => s.items.map((i) => i.key));
+      expect(new Set(itemKeys).size).toBe(itemKeys.length);
+      expect(new Set(menu.map((s) => s.key)).size).toBe(menu.length);
+    }
+  });
+
+  it('home stays on top; «الإشعارات» is a top-level tenant item', () => {
+    expect(TENANT_MENU[0]!.label).toBeNull();
+    expect(TENANT_MENU[0]!.items.map((i) => i.key)).toEqual(['home', 'notifications']);
+    expect(TENANT_MENU[0]!.items[1]).toMatchObject({ link: '/notifications', icon: 'bell', badge: 'unread' });
+    expect(PLATFORM_MENU.flatMap((s) => s.items).some((i) => i.key === 'notifications')).toBe(false);
+  });
+
+  it('count badges: unread notifications, attendance pending, overdue students', () => {
+    const badges = Object.fromEntries(TENANT_MENU.flatMap((s) => s.items).filter((i) => i.badge).map((i) => [i.key, i.badge]));
+    expect(badges).toEqual({ notifications: 'unread', attendance: 'attendancePending', installment: 'overdueStudents' });
+    const known: (keyof NavBadges)[] = ['unread', 'overdueStudents', 'attendancePending'];
+    for (const b of Object.values(badges)) expect(known).toContain(b);
+  });
+
+  it('the platform console has no badges', () => {
+    expect(PLATFORM_MENU.flatMap((s) => s.items).filter((i) => i.badge)).toEqual([]);
+  });
+});
+
+describe('matchMenuItem / groupForUrl', () => {
+  it('the longest prefix wins (announcements under center settings)', () => {
+    expect(matchMenuItem(TENANT_MENU, '/settings/center/announcements')?.key).toBe('announcements');
+    expect(matchMenuItem(TENANT_MENU, '/settings/center/identity')?.key).toBe('settings');
+    expect(matchMenuItem(TENANT_MENU, '/')?.key).toBe('home');
+    expect(matchMenuItem(TENANT_MENU, '/m/studentx')).toBeNull();
+  });
+
+  it('groupForUrl: the accordion group holding the page (query and fragment ignored)', () => {
+    expect(groupForUrl(TENANT_MENU, '/m/student')).toBe('students');
+    expect(groupForUrl(TENANT_MENU, '/m/student/42?tab=billing')).toBe('students');
+    expect(groupForUrl(TENANT_MENU, '/m/student?q=eyJ4IjoxfQ#top')).toBe('students');
+    expect(groupForUrl(TENANT_MENU, '/attendance/17')).toBe('groups');
+    expect(groupForUrl(TENANT_MENU, '/m/installment')).toBe('finance');
+    expect(groupForUrl(TENANT_MENU, '/m/room/3')).toBe('master');
+    expect(groupForUrl(TENANT_MENU, '/settings/center/announcements')).toBe('admin');
+    expect(groupForUrl(PLATFORM_MENU, '/m/platform-admin')).toBe('platform');
+  });
+
+  it('groupForUrl: null for top-level items and pages outside the menu', () => {
+    expect(groupForUrl(TENANT_MENU, '/')).toBeNull();
+    expect(groupForUrl(TENANT_MENU, '/?x=1')).toBeNull();
+    expect(groupForUrl(TENANT_MENU, '/notifications')).toBeNull();
+    expect(groupForUrl(TENANT_MENU, '/settings/me')).toBeNull();
+    expect(groupForUrl(PLATFORM_MENU, '/m/tenant/5')).toBeNull();
+    expect(groupForUrl(PLATFORM_MENU, '/centers/9')).toBeNull();
+  });
+
+  it('groupForUrl works on the filtered menu (a hidden item does not open its group)', () => {
+    const v = visibleMenu(TENANT_MENU, (p) => p === 'student:read');
+    expect(groupForUrl(v, '/m/student')).toBe('students');
+    expect(groupForUrl(v, '/m/enrollment')).toBeNull();
+  });
+
+  it('urlPath strips the query and the fragment', () => {
+    expect(urlPath('/m/student?q=a#b')).toBe('/m/student');
+    expect(urlPath('?q=1')).toBe('/');
   });
 });

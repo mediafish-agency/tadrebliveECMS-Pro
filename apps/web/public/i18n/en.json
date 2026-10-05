@@ -44,6 +44,7 @@
   },
   "nav": {
     "home": "Home",
+    "notifications": "Notifications",
     "students": "Students",
     "enrollments": "Enrollments",
     "groups": "Groups",
@@ -59,6 +60,7 @@
     "grades": "Grades",
     "rooms": "Rooms",
     "centerSettings": "Center settings",
+    "announcements": "Announcements",
     "mySettings": "My settings",
     "centers": "Centers",
     "newCenter": "New center",
@@ -71,7 +73,14 @@
       "admin": "Administration",
       "platform": "Platform"
     },
-    "desktopApp": "Desktop app"
+    "desktopApp": "Desktop app",
+    "favorites": "Favorites",
+    "noPins": "No pinned pages",
+    "pin": "Pin to the menu",
+    "unpin": "Remove from favorites",
+    "pinned": "Pinned to the menu",
+    "pinsFull": "Pinned pages limit: {{max}}. Remove a page from Favorites first.",
+    "pinTooLong": "This page’s link is too long to pin. Remove some filters and try again."
   },
   "shell": {
     "navigation": "Main navigation",
@@ -82,7 +91,9 @@
     "userMenu": "My account",
     "logout": "Sign out",
     "platformBadge": "Platform console",
-    "typeToConfirm": "To confirm, type:"
+    "typeToConfirm": "To confirm, type:",
+    "collapseMenu": "Collapse",
+    "expandMenu": "Expand"
   },
   "auth": {
     "welcome": "Welcome back 👋",

@@ -13,7 +13,6 @@
     --tui-typography-heading-h4: 600 calc(var(--tui-font-offset) + 1.5rem) / 1.33 var(--tui-typography-family-display);
     --tui-typography-heading-h5: 600 calc(var(--tui-font-offset) + 1.25rem) / 1.4 var(--tui-typography-family-display);
     --tui-typography-heading-h6: 600 calc(var(--tui-font-offset) + 1.0625rem) / 1.45 var(--tui-typography-family-display);
-    --tui-theme-color: var(--ecms-ink-strong); // navigation header/aside
     // controls are small, containers round (cards/dialogs 16px = --ecms-radius-l)
     --tui-radius-xs: 0.375rem;
     --tui-radius-s: 0.5rem;
@@ -80,7 +79,6 @@
       --tui-text-primary-on-accent-2: #ffffff;
       --tui-text-action: #ff5a6e;
       --tui-text-action-hover: #ff8090;
-      --tui-theme-color: #161616;
     }
   }
 
