@@ -59,7 +59,7 @@ interface RowView {
 
 let rowSeq = 0;
 
-/** «إضافة فلتر مخصص»: rows of field → operator (by type) → value; match all / any. Resolves with a FilterItem. */
+/** «إضافة تصفية مخصصة»: rows of field → operator (by type) → value; match all / any. Resolves with a FilterItem. */
 @Component({
   selector: 'ecms-custom-filter-dialog',
   imports: [

@@ -33,7 +33,7 @@ export const GUEST_WARNING_UI: Record<GuestWarningCode, { icon: string; tone: 'w
 };
 
 /**
- * «إضافة طالب من مجموعة تانية»: resolves with the confirmed guest check (or a member's check: just mark them), null when
+ * «إضافة طالب من مجموعة أخرى»: resolves with the confirmed guest check (or a member's check: just mark them), null when
  * cancelled — or when `destroyRef` (the page) is destroyed, which closes it. Without `check` it starts with a student
  * picker. `label` is the translated title.
  */
@@ -47,8 +47,8 @@ const ACTIVE_STUDENTS: Domain = ['status', '=', 'active'];
 
 /**
  * The guest check of one student, explained: each warning with its icon, an Egyptian-Arabic sentence and the sessions
- * behind it (12-hour times; a session in the user's scope links to its sheet, another teacher's group is «مجموعة تانية»).
- * «سجّله ضيف» confirms (the visit is free), «إلغاء» cancels.
+ * behind it (12-hour times; a session in the user's scope links to its sheet, another teacher's group is «مجموعة أخرى»).
+ * «تسجيله ضيفًا» confirms (the visit is free), «إلغاء» cancels.
  */
 @Component({
   selector: 'ecms-guest-dialog',

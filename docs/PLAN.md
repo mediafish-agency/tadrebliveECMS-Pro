@@ -239,7 +239,7 @@ Angular imports the registry at compile time; the API binds it to Drizzle column
 
 **i18n and RTL**
 - Transloco with `ar` as the default and `en` as the second language, with scoped files per feature (`public/i18n/<scope>/{ar,en}.json`).
-- Labels use standard Arabic; short messages use Egyptian colloquial (for example "اتحفظ", "مفيش نتايج", "حصلت مشكلة، جرّب تاني").
+- All Arabic is Modern Standard Arabic with Egyptian terms, labels and messages alike (for example «تم الحفظ», «لا توجد نتائج», «تعذّر الحفظ. حاول مرة أخرى.», «رقم المحمول»). No colloquial. Rules and glossary: `docs/ARABIC-STYLE.md` (owner's rule, 2026-10-05; it replaces the earlier "colloquial short messages" rule).
 - `I18nService` switches language live by setting `<html lang dir>`, the CDK `Directionality` signal, Transloco and the DateAdapter locale.
 - CSS uses logical properties only, and arrow icons get `.rtl-flip`.
 - Fonts: Cairo Variable (self-hosted).

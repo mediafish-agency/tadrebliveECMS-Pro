@@ -16,7 +16,7 @@ import { injectCairoClock, sessionPhase } from './session-phase';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** /attendance?date=YYYY-MM-DD — the day's sessions as cards (جاية / شغالة دلوقتي / خلصت), click → sheet. */
+/** /attendance?date=YYYY-MM-DD — the day's sessions as cards (قادمة / جارية الآن / انتهت), click → sheet. */
 @Component({
   selector: 'ecms-attendance-day',
   imports: [TuiButton, TuiCalendar, TuiDropdown, TuiHint, TuiSkeleton, TranslocoDirective, SessionCardView, EmptyState, ...I18N_PIPES],

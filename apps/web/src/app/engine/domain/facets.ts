@@ -21,7 +21,7 @@ export interface FieldFacet {
   values: FieldFacetValue[];
 }
 
-/** Free text over all search fields («دوّر في الكل على: …»). */
+/** Free text over all search fields («البحث في الكل عن: …»). */
 export interface TextFacet {
   kind: 'text';
   values: string[];
@@ -57,7 +57,7 @@ export type Facet = FieldFacet | TextFacet | FilterFacet | GroupByFacet;
 /** Server read_group accepts at most two levels. */
 export const MAX_GROUP_LEVELS = 2;
 
-/** Date periods offered for every filterable date field («الشهر ده»، «الشهر اللي فات»…). */
+/** Date periods offered for every filterable date field («هذا الشهر»، «الشهر الماضي»…). */
 export const DATE_PERIODS: readonly RangeName[] = ['today', 'this_week', 'this_month', 'last_month', 'this_year'];
 
 export const dateFilterKey = (field: string, range: RangeName) => `date:${field}:${range}`;

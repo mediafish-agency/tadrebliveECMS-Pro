@@ -113,7 +113,7 @@ The lead writes all types and data, and the signatures of the engines. Agents im
   - Each feature gets a scope folder, `public/i18n/<scope>/{ar,en}.json`, owned by its agent, so no translation file is shared.
   - Key style: `scope.area.key`, for example `attendance.sheet.markAllPresent`.
   - Model field labels live in the registry, not in the JSON files.
-  - Copy is Egyptian: Modern Standard Arabic for labels; Egyptian colloquial for messages and empty states ("مفيش طلاب لسه", "اتحفظ بنجاح").
+  - Copy is Egyptian Modern Standard Arabic for labels, messages and empty states alike («لا يوجد طلاب بعد», «تم الحفظ»); no colloquial. Rules and glossary: `docs/ARABIC-STYLE.md`.
 
 ### API conventions (all under `/api`, JSON, camelCase)
 

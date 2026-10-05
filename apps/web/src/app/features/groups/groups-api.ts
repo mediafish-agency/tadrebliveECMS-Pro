@@ -35,7 +35,7 @@ export function m2o(v: unknown): M2O | null {
   return typeof v === 'number' ? { id: v, display: `#${v}` } : null;
 }
 
-/** «18/25 · فاضل 7» style capacity info for a group record. */
+/** «18/25 · المتبقي 7» style capacity info for a group record. */
 export function seatsInfo(r: Record<string, unknown>): { enrolled: number; capacity: number; free: number; full: boolean } {
   const capacity = Number(r['capacity'] ?? 0);
   const enrolled = Number(r['enrolledCount'] ?? 0);

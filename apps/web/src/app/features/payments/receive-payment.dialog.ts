@@ -146,7 +146,7 @@ export class ReceivePaymentDialog {
   protected studentSubtitle = (r: PickedRecord): string | null => {
     const parts = [r['code'], r['phone']].filter((x): x is string => typeof x === 'string' && !!x);
     const due = Number(r['balanceDue'] ?? 0);
-    if (due > 0) parts.push(`${this.i18n.lang() === 'ar' ? 'عليه' : 'Due'} ${this.money.transform(due)}`);
+    if (due > 0) parts.push(`${this.i18n.lang() === 'ar' ? 'المستحق:' : 'Due'} ${this.money.transform(due)}`);
     return parts.join(' · ') || null;
   };
 

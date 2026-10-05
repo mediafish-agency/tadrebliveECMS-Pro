@@ -10,7 +10,7 @@ import { AuthService } from '../auth/auth.service';
 import { LoginPipe } from '../i18n/pipes';
 import { DESKTOP_DOWNLOADS_ENABLED } from './menu';
 
-/** OWNER: F1. Avatar button + Taiga dropdown: إعداداتي, إعدادات السنتر, تطبيق الكمبيوتر (not inside the desktop app), خروج. */
+/** OWNER: F1. Avatar button + Taiga dropdown: إعداداتي, إعدادات المركز, تطبيق الكمبيوتر (not inside the desktop app), تسجيل الخروج. */
 @Component({
   selector: 'ecms-user-menu',
   imports: [RouterLink, TranslocoPipe, TuiAvatar, TuiCell, TuiDataList, TuiDropdown, TuiIcon, TuiTitle, LoginPipe],

@@ -65,7 +65,7 @@ export const EG_PHONE_MASK: MaskitoOptions = {
 /**
  * Egyptian phone input on Taiga UI (Maskito mask, LTR). Model value: E.164 (`+201012345678`) when valid, the
  * partial local digits while incomplete (so the validator can flag it), or null when empty.
- *   <ecms-phone-input formControlName="phone" label="الموبايل" [allowLandline]="false" />
+ *   <ecms-phone-input formControlName="phone" label="رقم المحمول" [allowLandline]="false" />
  */
 @Component({
   selector: 'ecms-phone-input',

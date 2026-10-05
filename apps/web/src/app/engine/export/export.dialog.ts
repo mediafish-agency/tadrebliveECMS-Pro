@@ -109,7 +109,7 @@ export class ExportDialog {
     if (f) this.format.set(f);
   }
 
-  /** drag-drop: reorder inside «هتتصدّر», or move between the two lists */
+  /** drag-drop: reorder inside «سيتم تصديرها», or move between the two lists */
   drop(e: CdkDragDrop<string>) {
     const key = (e.item.data as ExportField).key;
     if (e.container.data === this.CHOSEN) {

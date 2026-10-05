@@ -18,9 +18,9 @@ function stored(entries: Record<string, string>): Record<string, string> {
 
 describe('mergeTemplateMapping (#30)', () => {
   it('maps columns by normalized header from a stored template (reordered columns)', () => {
-    const tpl = stored({ 'اسم الطالب': 'nameAr', 'الصف': 'gradeId:nameAr', 'موبايل ولي الأمر': 'guardianPhone' });
+    const tpl = stored({ 'اسم الطالب': 'nameAr', 'الصف': 'gradeId:nameAr', 'رقم محمول ولي الأمر': 'guardianPhone' });
     // same file, columns reordered and spacing/ال differences in the headers
-    const columns = [col(0, 'الصف'), col(1, 'موبايل  ولي الامر'), col(2, ' اسم الطالب ')];
+    const columns = [col(0, 'الصف'), col(1, 'رقم محمول  ولي الامر'), col(2, ' اسم الطالب ')];
     const out = mergeTemplateMapping({ 0: null, 1: null, 2: null }, columns, tpl, FIELDS);
     expect(out).toEqual({
       0: { field: 'gradeId', lookupKey: 'nameAr', confidence: 1 },
@@ -31,7 +31,7 @@ describe('mergeTemplateMapping (#30)', () => {
 
   it('keeps the mapping of columns the template does not know', () => {
     const tpl = stored({ 'اسم الطالب': 'nameAr' });
-    const columns = [col(0, 'اسم الطالب'), col(1, 'موبايل'), col(2, 'ملاحظات')];
+    const columns = [col(0, 'اسم الطالب'), col(1, 'رقم المحمول'), col(2, 'ملاحظات')];
     const current: ImportMapping = { 0: null, 1: { field: 'phone', confidence: 0.7 }, 2: null };
     const out = mergeTemplateMapping(current, columns, tpl, FIELDS);
     expect(out[0]).toEqual({ field: 'nameAr', confidence: 1 });
@@ -63,8 +63,8 @@ describe('mergeTemplateMapping (#30)', () => {
   });
 
   it('a header the template lists twice maps the field only once', () => {
-    const tpl = stored({ 'موبايل': 'phone' });
-    const columns = [col(0, 'موبايل'), col(1, 'الموبايل')]; // both normalize to the same key
+    const tpl = stored({ 'محمول': 'phone' });
+    const columns = [col(0, 'محمول'), col(1, 'المحمول')]; // both normalize to the same key
     const out = mergeTemplateMapping({}, columns, tpl, FIELDS);
     expect(out).toEqual({ 0: { field: 'phone', confidence: 1 }, 1: null });
   });

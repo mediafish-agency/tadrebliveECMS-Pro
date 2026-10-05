@@ -15,7 +15,7 @@ const due = (studentId: number, v: Partial<DueReminderRow> = {}): DueReminderRow
   dueNow: 300, overdue: 300, nextDue: null, oldestDueDate: '2026-09-01', installmentIds: [4, 5], lastSentAt: null, ...v,
 });
 
-const center = { template: null, name: 'سنتر النور' };
+const center = { template: null, name: 'مركز النور' };
 
 describe('absenceItems / dueItems', () => {
   it('render the default template and build the wa.me link', () => {
@@ -32,8 +32,8 @@ describe('absenceItems / dueItems', () => {
   });
 
   it('dues carry the amounts and the installments they are about', () => {
-    const [item] = dueItems([due(3, { dueNow: 1250 })], { template: 'عليه {amount} من {due_date}', name: '' });
-    expect(item).toMatchObject({ key: 'd-3', message: 'عليه 1,250 جنيه من 01/09/2026', ref: { installmentIds: [4, 5] }, due: { dueNow: 1250 } });
+    const [item] = dueItems([due(3, { dueNow: 1250 })], { template: 'المستحق {amount} منذ {due_date}', name: '' });
+    expect(item).toMatchObject({ key: 'd-3', message: 'المستحق 1,250 جنيه منذ 01/09/2026', ref: { installmentIds: [4, 5] }, due: { dueNow: 1250 } });
   });
 });
 
@@ -57,7 +57,7 @@ describe('queue mode', () => {
     expect(withSent(items, new Map())).toBe(items);
   });
 
-  it('filters «لسه ما اتبعتش»', () => {
+  it('filters «لم تُرسل بعد»', () => {
     expect(visibleItems(items, true).map((i) => i.studentId)).toEqual([1, 3, 4, 5]);
     expect(visibleItems(items, false)).toHaveLength(5);
   });

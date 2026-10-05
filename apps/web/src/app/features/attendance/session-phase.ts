@@ -19,7 +19,7 @@ export function cairoNow(at: Date = new Date()): CairoNow {
   return { date: `${p['year']}-${p['month']}-${p['day']}`, time: `${p['hour']}:${p['minute']}` };
 }
 
-/** جاية / شغالة دلوقتي / خلصت — from the session's date and times in Cairo time. */
+/** قادمة / جارية الآن / انتهت — from the session's date and times in Cairo time. */
 export function sessionPhase(s: Pick<SessionCard, 'date' | 'startTime' | 'endTime' | 'state'>, now: CairoNow): SessionPhase {
   if (s.state === 'cancelled') return 'cancelled';
   if (s.date < now.date) return 'done';

@@ -28,9 +28,9 @@ const TAB_ICONS: Record<ReminderKind, string> = { absence: '@tui.user-x', due: '
 
 /**
  * /reminders?tab=absence|due&date=YYYY-MM-DD&scope=due|overdue — رسائل واتساب لأولياء الأمور.
- * Every «ابعت واتساب» is a plain link to wa.me (opens WhatsApp in a new tab, or the system browser in the desktop app)
+ * Every «إرسال واتساب» is a plain link to wa.me (opens WhatsApp in a new tab, or the system browser in the desktop app)
  * and records the message through POST /api/reminders/log (left click, keyboard, and middle click / new tab).
- * Browsers block several popups at once, so queue mode («ابعت للي بعده») opens one chat per tap, walking the selected
+ * Browsers block several popups at once, so queue mode («إرسال للتالي») opens one chat per tap, walking the selected
  * (or all) rows that were not sent yet. A text over REMINDER_MESSAGE_MAX gets no link at all (checked before opening).
  */
 @Component({
@@ -169,7 +169,7 @@ export class RemindersPage {
   toggleAll() {
     this.selected.set(this.selection() === 'all' ? new Set() : new Set(this.visible().filter(canSend).map((i) => i.key)));
   }
-  /** «كمّل الباقي»: the selected rows are done, walk every other unsent row. */
+  /** «إكمال الباقي»: the selected rows are done, walk every other unsent row. */
   clearSelection() {
     this.selected.set(new Set());
   }
@@ -185,7 +185,7 @@ export class RemindersPage {
   /**
    * Click on a wa.me link (row button or queue button): the browser opens the chat itself (the link's default
    * action), we record it. Marked sent right away so the queue moves on. The chat is already open when the log
-   * answers, so a failed log keeps the row as sent, flagged «ماتسجلتش», with a toast saying why.
+   * answers, so a failed log keeps the row as sent, flagged «لم يُسجَّل», with a toast saying why.
    */
   send(item: ReminderItem, e?: Event) {
     if (!item.phone || !item.link || item.tooLong) {

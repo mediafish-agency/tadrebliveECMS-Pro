@@ -1,7 +1,7 @@
 /**
  * Arabic (Egyptian receipt style) amount in words.
  *   amountToArabicWords(1500)   → «فقط ألف وخمسمائة جنيه مصري لا غير»
- *   amountToArabicWords(350.5)  → «فقط ثلاثمائة وخمسون جنيهاً مصرياً وخمسون قرشاً لا غير»
+ *   amountToArabicWords(350.5)  → «فقط ثلاثمائة وخمسون جنيهًا مصريًا وخمسون قرشًا لا غير»
  * Pure function — no Angular / DOM dependencies.
  */
 
@@ -64,8 +64,8 @@ export function integerToArabicWords(value: number): string {
 }
 
 interface Unit { one: string; two: string; few: string; many: string; single: string }
-const POUND: Unit = { one: 'جنيه مصري واحد', two: 'جنيهان مصريان', few: 'جنيهات مصرية', many: 'جنيهاً مصرياً', single: 'جنيه مصري' };
-const PIASTRE: Unit = { one: 'قرش واحد', two: 'قرشان', few: 'قروش', many: 'قرشاً', single: 'قرش' };
+const POUND: Unit = { one: 'جنيه مصري واحد', two: 'جنيهان مصريان', few: 'جنيهات مصرية', many: 'جنيهًا مصريًا', single: 'جنيه مصري' };
+const PIASTRE: Unit = { one: 'قرش واحد', two: 'قرشان', few: 'قروش', many: 'قرشًا', single: 'قرش' };
 
 /** number + correctly inflected counted noun. */
 function counted(n: number, unit: Unit): string {
@@ -78,7 +78,7 @@ function counted(n: number, unit: Unit): string {
   return `${words} ${noun}`;
 }
 
-/** Amount in EGP → «فقط … جنيه مصري [و… قرشاً] لا غير». Negative amounts use their absolute value. */
+/** Amount in EGP → «فقط … جنيه مصري [و… قرشًا] لا غير». Negative amounts use their absolute value. */
 export function amountToArabicWords(amount: number | null | undefined): string {
   const total = Math.round(Math.abs(Number(amount) || 0) * 100);
   const pounds = Math.floor(total / 100);

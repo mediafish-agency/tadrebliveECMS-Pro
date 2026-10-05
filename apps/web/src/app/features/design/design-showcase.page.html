@@ -6,14 +6,14 @@
       <small>Signal · Taiga UI 5 · Rubik · Lucide</small>
     </div>
     <span class="spacer"></span>
-    <button tuiButton appearance="secondary" size="s" type="button" (click)="i18n.toggle()">{{ isRtl() ? 'English' : 'عربي' }}</button>
+    <button tuiButton appearance="secondary" size="s" type="button" (click)="i18n.toggle()">{{ isRtl() ? 'English' : 'العربية' }}</button>
     <button tuiIconButton appearance="secondary" size="s" type="button" [iconStart]="theme.isDark() ? '@tui.sun' : '@tui.moon'" (click)="theme.toggle()">theme</button>
   </header>
 
   <main class="grid stagger">
     <!-- Buttons -->
     <section tuiCardLarge class="card">
-      <header tuiHeader class="head"><h3 tuiTitle>الأزرار <span tuiSubtitle>زرار أحمر واحد بس في الشاشة</span></h3></header>
+      <header tuiHeader class="head"><h3 tuiTitle>الأزرار <span tuiSubtitle>زر أحمر واحد فقط في كل شاشة</span></h3></header>
       <div class="row">
         <button tuiButton appearance="accent" type="button" iconStart="@tui.plus">طالب جديد</button>
         <button tuiButton appearance="primary" type="button">حفظ كمسودة</button>
@@ -38,7 +38,7 @@
         </div>
         <div>
           <tui-textfield iconStart="@tui.smartphone">
-            <label tuiLabel>موبايل الطالب</label>
+            <label tuiLabel>رقم محمول الطالب</label>
             <input tuiInput formControlName="phone" dir="ltr" inputmode="tel" [maskito]="mobileMask" placeholder="010 1234 5678" />
           </tui-textfield>
           <tui-error formControlName="phone" />
@@ -68,11 +68,11 @@
           </tui-textfield>
         </div>
         <div>
-          <ecms-time-input formControlName="startTime" label="من الساعة" hint="↑/↓ كل 5 دقايق · ص/م أو a/p" />
+          <ecms-time-input formControlName="startTime" label="من الساعة" hint="↑/↓ كل 5 دقائق · ص/م أو a/p" />
         </div>
         <div>
           <tui-textfield>
-            <label tuiLabel>الشهرية</label>
+            <label tuiLabel>الاشتراك الشهري</label>
             <input tuiInputNumber formControlName="fee" [min]="0" postfix=" ج.م" />
           </tui-textfield>
         </div>
@@ -84,7 +84,7 @@
         </div>
       </div>
       <div class="row">
-        <button tuiButton appearance="secondary" size="s" type="button" (click)="touchAll()">اعرض الأخطاء</button>
+        <button tuiButton appearance="secondary" size="s" type="button" (click)="touchAll()">عرض الأخطاء</button>
         <code class="value" dir="ltr">{{ form.getRawValue() | json }}</code>
       </div>
     </section>
@@ -94,7 +94,7 @@
       <header tuiHeader class="head">
         <h3 tuiTitle>رأس الصفحة <span tuiSubtitle>TuiHeader · TuiTitle · tuiSubtitle · tuiAccessories</span></h3>
       </header>
-      <ecms-page-header title="الطلاب" subtitle="٢٤٨ طالب مستمر في ١٢ مجموعة">
+      <ecms-page-header title="الطلاب" subtitle="٢٤٨ طالبًا مستمرًا في ١٢ مجموعة">
         <button tuiButton appearance="secondary" type="button" iconStart="@tui.file-up">استيراد</button>
         <button tuiButton appearance="accent" type="button" iconStart="@tui.plus">طالب جديد</button>
       </ecms-page-header>
@@ -111,10 +111,10 @@
         <div class="layer overlay"><b>overlay</b><small dir="ltr">--ecms-overlay · elevation-3</small></div>
       </div>
       <div class="type">
-        <span class="t-display">مساء الخير يا أحمد</span>
+        <span class="t-display">مساء الخير، أحمد</span>
         <span class="t-title">الطلاب · Students</span>
-        <span class="t-heading">حصص النهارده · Today's sessions</span>
-        <span class="t-body">نص عادي ١٤px بارتفاع ١٫٦ عشان النقط تحت ي ب ج متتقطعش.</span>
+        <span class="t-heading">حصص اليوم · Today's sessions</span>
+        <span class="t-body">نص عادي ١٤px بارتفاع سطر ١٫٦ حتى لا تُقطع النقاط أسفل ي ب ج.</span>
         <span class="t-label">عنوان حقل · Field label</span>
         <span class="t-caption">ملاحظة صغيرة · Caption</span>
       </div>
@@ -137,10 +137,10 @@
 
     <!-- KPI tiles: <ecms-kpi-card> (TuiAvatar icon), red only for money due -->
     <section class="wide kpis">
-      <ecms-kpi-card label="الطلاب النشطين" value="248" icon="graduation-cap" hint="+12 الشهر ده" />
-      <ecms-kpi-card label="حصص النهارده" value="9" icon="calendar" hint="3 شغالة دلوقتي" />
-      <ecms-kpi-card label="المحصّل الشهر ده" value="48,350 ج.م" icon="banknote" tone="ok" hint="72% من المستحق" />
-      <ecms-kpi-card label="المتأخرات" value="6,900 ج.م" icon="clock-alert" tone="bad" hint="17 طالب" />
+      <ecms-kpi-card label="الطلاب النشطون" value="248" icon="graduation-cap" hint="+12 هذا الشهر" />
+      <ecms-kpi-card label="حصص اليوم" value="9" icon="calendar" hint="3 جارية الآن" />
+      <ecms-kpi-card label="المحصَّل هذا الشهر" value="48,350 ج.م" icon="banknote" tone="ok" hint="72% من المستحق" />
+      <ecms-kpi-card label="المتأخرات" value="6,900 ج.م" icon="clock-alert" tone="bad" hint="17 طالبًا" />
     </section>
 
     <!-- Settings rows: TuiCell + TuiAvatar + TuiTitle -->
@@ -149,12 +149,12 @@
       <div class="cells">
         <a tuiCell class="cell" href="#" (click.prevent)="0">
           <span [tuiAvatar]="'@tui.id-card'" size="s" [round]="false" class="cell-ico"></span>
-          <span tuiTitle>الهوية <span tuiSubtitle>اسم السنتر واللوجو</span></span>
+          <span tuiTitle>الهوية <span tuiSubtitle>اسم المركز والشعار</span></span>
           <tui-icon icon="@tui.chevron-right" class="cell-chev rtl-flip" />
         </a>
         <a tuiCell class="cell" href="#" (click.prevent)="0">
           <span [tuiAvatar]="'@tui.message-circle'" size="s" [round]="false" class="cell-ico"></span>
-          <span tuiTitle>رسائل واتساب <span tuiSubtitle>نص رسايل الغياب والمصاريف</span></span>
+          <span tuiTitle>رسائل واتساب <span tuiSubtitle>نصوص رسائل الغياب والمستحقات</span></span>
           <tui-badge-notification size="s">3</tui-badge-notification>
         </a>
         <div tuiCell class="cell">
@@ -167,8 +167,8 @@
 
     <!-- Empty state: TuiBlockStatus inside <ecms-empty-state> -->
     <section tuiCardLarge class="card">
-      <header tuiHeader class="head"><h3 tuiTitle>الحالة الفاضية <span tuiSubtitle>TuiBlockStatus</span></h3></header>
-      <ecms-empty-state icon="users" title="مفيش طلاب لسه" message="ضيف أول طالب أو استورد شيت إكسل.">
+      <header tuiHeader class="head"><h3 tuiTitle>الحالة الفارغة <span tuiSubtitle>TuiBlockStatus</span></h3></header>
+      <ecms-empty-state icon="users" title="لا يوجد طلاب بعد" message="أضف أول طالب أو استورد ملف إكسل.">
         <button tuiButton appearance="secondary" size="s" type="button" iconStart="@tui.plus">طالب جديد</button>
       </ecms-empty-state>
     </section>
@@ -198,9 +198,9 @@
 
     <!-- Feedback -->
     <section tuiCardLarge class="card">
-      <header tuiHeader class="head"><h3 tuiTitle>التنبيهات والحوارات</h3></header>
+      <header tuiHeader class="head"><h3 tuiTitle>التنبيهات والنوافذ</h3></header>
       <div class="row">
-        <button tuiButton appearance="accent" size="s" type="button" (click)="openDialog()">افتح حوار</button>
+        <button tuiButton appearance="accent" size="s" type="button" (click)="openDialog()">فتح نافذة</button>
         <button tuiButton appearance="secondary" size="s" type="button" (click)="save()">تنبيه نجاح</button>
         <button tuiButton appearance="secondary" size="s" type="button" (click)="err()">تنبيه خطأ</button>
         <button tuiButton appearance="secondary" size="s" type="button" tuiChevron [tuiDropdown]="menu" [(tuiDropdownOpen)]="menuOpen">إجراءات</button>
@@ -213,7 +213,7 @@
         </ng-template>
       </div>
       <progress tuiProgressBar max="100" [value]="64" size="s"></progress>
-      <tui-loader [loading]="loading()" [overlay]="true"><div class="loader-box">تحميل…</div></tui-loader>
+      <tui-loader [loading]="loading()" [overlay]="true"><div class="loader-box">جارٍ التحميل…</div></tui-loader>
     </section>
 
     <!-- Badges, chips, avatar, skeleton -->
@@ -221,11 +221,11 @@
       <header tuiHeader class="head"><h3 tuiTitle>الحالات</h3></header>
       <div class="row">
         <span tuiBadge tuiStatus appearance="positive">حاضر</span>
-        <span tuiBadge tuiStatus appearance="negative">غايب</span>
+        <span tuiBadge tuiStatus appearance="negative">غائب</span>
         <span tuiBadge tuiStatus appearance="warning">متأخر</span>
         <span tuiBadge tuiStatus appearance="info">بعذر</span>
         <span tuiChip size="s">رياضيات</span>
-        <span tuiChip size="s" appearance="accent">تالتة ثانوي</span>
+        <span tuiChip size="s" appearance="accent">الثالث الثانوي</span>
         <span tuiAvatar size="s" class="person">أم</span>
         <span [tuiSkeleton]="true" class="skel">نص تحميل طويل</span>
       </div>
@@ -236,11 +236,11 @@
       <header tuiHeader class="head"><h3 tuiTitle>الجداول</h3></header>
       <div class="table-wrap">
         <table class="ecms-table">
-          <thead><tr><th>الكود</th><th>اسم الطالب</th><th>الموبايل</th><th>الحالة</th><th class="num">عليه</th></tr></thead>
+          <thead><tr><th>الكود</th><th>اسم الطالب</th><th>رقم المحمول</th><th>الحالة</th><th class="num">المستحق</th></tr></thead>
           <tbody>
             <tr><td><bdi dir="ltr">ST00012</bdi></td><td>أحمد محمد السيد علي</td><td><bdi dir="ltr">010 1234 5678</bdi></td><td><span tuiBadge tuiStatus appearance="positive">مستمر</span></td><td class="num">450 ج.م</td></tr>
             <tr class="active-row"><td><bdi dir="ltr">ST00013</bdi></td><td>مريم خالد عبد الرحمن</td><td><bdi dir="ltr">012 9876 5432</bdi></td><td><span tuiBadge tuiStatus appearance="warning">موقوف</span></td><td class="num">0 ج.م</td></tr>
-            <tr><td><bdi dir="ltr">ST00014</bdi></td><td>يوسف إبراهيم حسن</td><td><bdi dir="ltr">015 5555 1234</bdi></td><td><span tuiBadge tuiStatus appearance="negative">متأخر في الدفع</span></td><td class="num">1,200 ج.م</td></tr>
+            <tr><td><bdi dir="ltr">ST00014</bdi></td><td>يوسف إبراهيم حسن</td><td><bdi dir="ltr">015 5555 1234</bdi></td><td><span tuiBadge tuiStatus appearance="negative">متأخر في السداد</span></td><td class="num">1,200 ج.م</td></tr>
           </tbody>
         </table>
       </div>

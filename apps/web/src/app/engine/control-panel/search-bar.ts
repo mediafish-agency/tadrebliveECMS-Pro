@@ -17,13 +17,13 @@ type Suggestion = FieldSuggestion | M2oSuggestion | TextSuggestion;
 
 const DIGITISH = /^[\d\s+()-]+$/;
 const M2O_MATCHES = 8;
-/** models with a «دوّر بـ…» placeholder naming what their search covers (engine.cp.searchBy.*); others say «بحث…» */
+/** models with a «ابحث بـ…» placeholder naming what their search covers (engine.cp.searchBy.*); others say «بحث…» */
 const SEARCH_HINTS = new Set([
   'student', 'teacher', 'user', 'group', 'session', 'attendance', 'enrollment', 'payment', 'installment', 'student-plan', 'tenant',
   'subject', 'grade', 'room', 'payment-plan', 'role', 'platform-admin',
 ]);
 
-/** Search box with facet chips (Taiga chips) and «دوّر في <field> على: …» suggestions in a Taiga dropdown (Odoo-like). */
+/** Search box with facet chips (Taiga chips) and «البحث في <field> عن: …» suggestions in a Taiga dropdown (Odoo-like). */
 @Component({
   selector: 'ecms-search-bar',
   imports: [TuiButton, TuiChip, TuiDropdown, TuiIcon, TuiLoader, TranslocoDirective],
@@ -37,7 +37,7 @@ export class SearchBar {
   private i18n = inject(I18nService);
   private copy = inject(EngineText);
   protected readonly tid = TID;
-  /** i18n key of the placeholder: what this model's search looks in («دوّر بالمجموعة أو الموضوع…») */
+  /** i18n key of the placeholder: what this model's search looks in («ابحث بالمجموعة أو الموضوع…») */
   protected readonly placeholderKey = computed(() => {
     const m = this.store.modelName();
     return SEARCH_HINTS.has(m) ? `engine.cp.searchBy.${m}` : 'engine.cp.search';

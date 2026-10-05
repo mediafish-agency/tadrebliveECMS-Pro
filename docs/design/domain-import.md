@@ -1,5 +1,7 @@
 # ECMS Pro: design spec for the domain model, model registry, and import/export
 
+> **Arabic copy:** the Arabic examples in this file predate `docs/ARABIC-STYLE.md` (owner's rule, 2026-10-05), and some are colloquial. All Arabic is now Modern Standard Arabic with Egyptian terms; where an example here disagrees, the style guide and its glossary win.
+
 ## 0. Decisions that change the draft
 1. **Payment plans are attached to the enrollment, not only to the student.** Egyptian centers charge each subject or group separately. `student_plans.enrollment_id` is nullable: when it is null, the plan is a center-wide package. Each enrollment gets one plan automatically, copied from `groups.default_plan_id`.
 2. **Guardian fields sit on the `students` row** (`guardian_name`, `guardian_phone`, `guardian_relation`). There is no guardians table in v1. This keeps import flat. Siblings are found by `guardian_phone`, which is also how sibling discounts are applied.
@@ -228,7 +230,7 @@ LANDLINE = /^0(2\d{8}|3\d{7}|(13|15|40|45|46|47|48|50|55|57|62|64|65|66|68|69|82
 - **Numbers:** `Intl.NumberFormat(numerals==='arab' ? 'ar-EG' : 'ar-EG-u-nu-latn', {style:'currency', currency:'EGP', maximumFractionDigits: n%1?2:0})` gives "1,250 ج.م.".
 - **Dates:** `dd/MM/yyyy`. Month names come from ar-EG Intl (يناير…). Times use 12-hour format with ص/م.
 
-**Glossary (ar-EG / en):**
+**Glossary (ar-EG / en):** historical; the binding glossary is the one in `docs/ARABIC-STYLE.md` (e.g. المركز not السنتر, غائب not غايب, المستحق not عليه, التصفية not فلاتر).
 
 | ar-EG | en | ar-EG | en |
 |---|---|---|---|
@@ -244,7 +246,7 @@ LANDLINE = /^0(2\d{8}|3\d{7}|(13|15|40|45|46|47|48|50|55|57|62|64|65|66|68|69|82
 | الصف الدراسي / المرحلة | Grade / Stage | المادة | Subject |
 | فلاتر · تجميع حسب · المفضلة | Filters · Group by · Favorites | استيراد · تصدير · ربط الأعمدة | Import · Export · Column mapping |
 
-Copy tone is professional but friendly Egyptian, for example «مفيش طلاب لسه — ضيف أول طالب» and «اتحفظ ✓».
+Copy is Egyptian Modern Standard Arabic, professional and polite, for example «لا يوجد طلاب بعد — أضف أول طالب» and «تم الحفظ ✓». Rules: `docs/ARABIC-STYLE.md`.
 
 ## 4. Model registry (`packages/shared/src/registry`)
 ```ts

@@ -7,7 +7,7 @@ import { symbolIcon } from './icons';
  * TuiAvatar. A raised card (16px, elevation ring); wrapped in a link it lifts on hover (the dashboard does that).
  * tone="bad" is the red signal variant (overdue / money due): red value and icon tile. value null = skeleton.
  * Projected content goes under the hint (e.g. a sparkline).
- *   <ecms-kpi-card label="المحصّل الشهر ده" [value]="amount | money" icon="banknote" tone="ok" hint="+12% عن الشهر اللي فات" />
+ *   <ecms-kpi-card label="المحصَّل هذا الشهر" [value]="amount | money" icon="banknote" tone="ok" hint="+12% عن الشهر الماضي" />
  */
 @Component({
   selector: 'ecms-kpi-card',

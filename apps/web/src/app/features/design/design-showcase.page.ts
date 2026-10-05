@@ -57,7 +57,7 @@ export class DesignShowcasePage {
   private readonly dialogs = inject(EcmsDialogs);
 
   protected readonly grades: Opt[] = [
-    { id: 1, name: 'أولى ثانوي' }, { id: 2, name: 'تانية ثانوي' }, { id: 3, name: 'تالتة ثانوي' }, { id: 4, name: 'تالتة إعدادي' },
+    { id: 1, name: 'الأول الثانوي' }, { id: 2, name: 'الثاني الثانوي' }, { id: 3, name: 'الثالث الثانوي' }, { id: 4, name: 'الثالث الإعدادي' },
   ];
   protected readonly gradeName = (id: number | null) => this.grades.find((g) => g.id === id)?.name ?? '';
   protected readonly byName = (o: Opt) => o.name;
@@ -96,15 +96,15 @@ export class DesignShowcasePage {
   protected touchAll() { this.form.markAllAsTouched(); }
   protected save() {
     this.saving.set(true);
-    setTimeout(() => { this.saving.set(false); this.toast.success(this.i18n.lang() === 'ar' ? 'اتحفظ ✓' : 'Saved ✓'); }, 900);
+    setTimeout(() => { this.saving.set(false); this.toast.success(this.i18n.lang() === 'ar' ? 'تم الحفظ ✓' : 'Saved ✓'); }, 900);
   }
   protected async ask() {
-    const ok = await this.confirm.ask({ title: 'تحذف الطالب؟', message: 'مش هتقدر ترجّعه تاني', danger: true });
+    const ok = await this.confirm.ask({ title: 'هل تريد حذف هذا الطالب؟', message: 'لا يمكن التراجع عن الحذف.', danger: true });
     this.toast.info(ok ? 'confirmed' : 'cancelled');
   }
   protected async openDialog() {
     const r = await this.dialogs.open<string, { name: string }>(ShowcaseDialog, { data: { name: 'أحمد محمد علي' }, label: 'تحصيل دفعة', size: 'm' });
     if (r) this.toast.success(r);
   }
-  protected err() { this.toast.error({ error: { code: 'x', message: { ar: 'حصلت مشكلة، جرّب تاني', en: 'Something went wrong' } } }); }
+  protected err() { this.toast.error({ error: { code: 'x', message: { ar: 'حدث خطأ. حاول مرة أخرى.', en: 'Something went wrong' } } }); }
 }
