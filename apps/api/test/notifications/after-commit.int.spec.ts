@@ -50,7 +50,7 @@ describe.skipIf(!up)('after-commit notification bus', () => {
     const k = key();
     await expect(run(() => runInTx(async () => {
       await notify(ev(k));
-      notifyBadges();
+      notifyBadges({ money: true });
       throw new Error('boom');
     }))).rejects.toThrow('boom');
     expect(await countNotifications(db, sql`n.dedupe_key = ${k}`)).toBe(0);
@@ -87,11 +87,11 @@ describe.skipIf(!up)('after-commit notification bus', () => {
       await tx.execute(sql`insert into subjects (name_ar, code) values (${`مادة ${code}`}, ${code})`);
       await notify(ev(good));
       await notify(ev(bad, { params: { broken: 'a\u0000b' } })); // jsonb refuses \u0000
-      notifyBadges();
+      notifyBadges({ money: true });
     }));
     expect(await subjectExists(code)).toBe(true);
     expect(await countNotifications(db, sql`n.dedupe_key in (${good}, ${bad})`)).toBe(0); // one savepoint for the batch
-    expect(badges).toHaveBeenCalledWith(1);
+    expect(badges).toHaveBeenCalledWith(1, { money: true });
     warn.mockRestore();
   });
 

@@ -18,6 +18,7 @@ import { collectPayment } from '../../src/modules/billing/payments.js';
 import { enrollStudents } from '../../src/modules/groups/enrollment.js';
 import { createAnnouncement, listAnnouncements } from '../../src/modules/notifications/announcements.js';
 import { deliver, type Delivery } from '../../src/modules/notifications/deliver.js';
+import { deliverSessionDigest } from '../../src/modules/notifications/digests.js';
 import { MONEY_PERMS, SEATS_PERMS } from '../../src/modules/notifications/events.js';
 import { UsersService } from '../../src/modules/users/users.service.js';
 import { pgArray } from '../../src/modules/billing/sql.js';
@@ -26,7 +27,6 @@ import { basics, createGroup, createStudents, engine, enroll, failure, sessionOn
 import { RUN, mkTeacher, mkUser, openNotifDb, receivers, keepActive, type TestUser } from './fixtures.js';
 
 const { db, end, up } = await openNotifDb();
-const day1 = addDays(today, 1);
 const usersSvc = new UsersService();
 
 describe.skipIf(!up)('notification recipients', () => {
@@ -34,7 +34,6 @@ describe.skipIf(!up)('notification recipients', () => {
   const u: Record<string, TestUser> = {};
   const teacher: Record<string, number> = {};
   let g1: number;
-  let s1: number;
   const names = new Map<number, string>();
   const ids = () => [...names.keys()];
   const who = (list: readonly number[]) => list.map((id) => names.get(id)).filter((x): x is string => !!x).sort();
@@ -55,7 +54,6 @@ describe.skipIf(!up)('notification recipients', () => {
       names.set(u[name]!.id, name);
     }
     g1 = await createGroup(db, b, { teacherId: teacher['t1'] });
-    s1 = (await sessionOn(db, g1, day1))!.id;
   });
   afterAll(async () => {
     // leave no extra active owner behind: other specs on this DB count owners
@@ -93,16 +91,49 @@ describe.skipIf(!up)('notification recipients', () => {
     expect(who(await receivers(db, ids(), sql`n.dedupe_key = ${`seats:${g2}:${today}:full`}`))).toEqual(['T2', 'admin', 'owner']);
   });
 
-  it('attendance: the absences summary to reminder:send holders in scope; the teacher who saved is the actor', async () => {
+  it('attendance: the absences summary (once the session is over) to reminder:send holders in scope and the teacher', async () => {
+    const g = await createGroup(db, b, { teacherId: teacher['t1'], schedule: [], startDate: addDays(today, -3) });
+    const yesterday = addDays(today, -1);
+    const sid = ((await db.execute(sql`
+      insert into class_sessions (group_id, date, start_time, end_time, starts_at, teacher_id)
+      values (${g}, ${yesterday}::date, '16:00', '18:00', (${yesterday}::date + '16:00'::time) at time zone 'Africa/Cairo', ${teacher['t1']})
+      returning id`)).rows[0] as { id: number }).id;
     const studs = await createStudents(db, b, 2);
-    await enroll(db, g1, studs);
+    await run(u['admin']!, () => runInTx((tx) => enrollStudents(tx, g, { studentIds: studs, startDate: addDays(today, -3) }, u['admin']!.id)));
     const t1 = u['T1']!;
-    await run(t1, () => runInTx((tx) => saveAttendance(tx, s1, studs.map((studentId) => ({ studentId, status: 'absent' as const })), teacher['t1']!, t1.id)));
-    const rec = await receivers(db, ids(), sql`n.dedupe_key = ${`absences:${s1}`}`);
+    await run(t1, () => runInTx((tx) => saveAttendance(tx, sid, studs.map((studentId) => ({ studentId, status: 'absent' as const })), teacher['t1']!, t1.id)));
+    expect(await receivers(db, ids(), sql`n.dedupe_key = ${`absences:${sid}`}`)).toEqual([]); // not while saving
+    await deliverSessionDigest(db, 'attendance.absences', { date: yesterday }, { sessionIds: [sid] });
+    const rec = await receivers(db, ids(), sql`n.dedupe_key = ${`absences:${sid}`}`);
     // T3 / T4 hold reminder:send but are teacher-limited and out of scope; the assistant has no reminder:send
-    expect(who(rec)).toEqual(['accountant', 'admin', 'owner', 'secretary']);
-    const [n] = (await db.execute(sql`select params from notifications where dedupe_key = ${`absences:${s1}`}`)).rows as { params: Record<string, unknown> }[];
-    expect(n!.params).toMatchObject({ sessionId: s1, groupId: g1, count: 2, date: day1, startTime: '16:00' });
+    expect(who(rec)).toEqual(['T1', 'accountant', 'admin', 'owner', 'secretary']);
+    const [n] = (await db.execute(sql`select params from notifications where dedupe_key = ${`absences:${sid}`}`)).rows as { params: Record<string, unknown> }[];
+    expect(n!.params).toMatchObject({ sessionId: sid, groupId: g, count: 2, date: yesterday, startTime: '16:00' });
+  });
+
+  it('a confirmed guest who attended: the session\'s teachers only, without the guest\'s own group', async () => {
+    const own = await createGroup(db, b, { teacherId: teacher['t2'] });
+    const [guest] = await createStudents(db, b, 1);
+    await enroll(db, own, [guest!]);
+    const s5 = (await sessionOn(db, g1, addDays(today, 5)))!.id;
+    await run(u['admin']!, () => runInTx((tx) => saveAttendance(tx, s5, [{ studentId: guest!, status: 'present' }], null, u['admin']!.id, [guest!])));
+    expect(who(await receivers(db, ids(), sql`n.dedupe_key = ${`guest:${s5}:${guest}`}`))).toEqual(['T1']);
+    const [n] = (await db.execute(sql`select params from notifications where dedupe_key = ${`guest:${s5}:${guest}`}`)).rows as { params: Record<string, unknown> }[];
+    const groupName = ((await db.execute(sql`select name from groups where id = ${g1}`)).rows[0] as { name: string }).name;
+    expect(n!.params).toMatchObject({ sessionId: s5, groupId: g1, groupName, startTime: '16:00', studentId: guest, studentName: { ar: expect.any(String) } });
+    expect(JSON.stringify(n!.params)).not.toContain(String(own));
+  });
+
+  it('a user who becomes a teacher keeps no money notification', async () => {
+    const acc = await mkUser(db, ['accountant']);
+    await direct(u['secretary']!, { kind: 'payment.collected', params: {}, audience: { userIds: [acc.id], perms: MONEY_PERMS }, ref: { run: RUN } });
+    await direct(u['secretary']!, { kind: 'import.done', params: {}, audience: { userIds: [acc.id] }, ref: { run: RUN } });
+    const count = async (category: string) => ((await db.execute(sql`
+      select count(*)::int as n from notification_receipts where user_id = ${acc.id} and category = ${category}`)).rows[0] as { n: number }).n;
+    expect([await count('money'), await count('system')]).toEqual([1, 1]);
+    const teacherRole = ((await db.execute(sql`select id from roles where key = 'teacher'`)).rows[0] as { id: number }).id;
+    await run(u['admin']!, () => usersSvc.setRoles(acc.id, [teacherRole]));
+    expect([await count('money'), await count('system')]).toEqual([0, 1]);
   });
 
   it('a substitute teacher: the group teacher and both session teachers, nobody else', async () => {

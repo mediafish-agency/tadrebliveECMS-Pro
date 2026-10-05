@@ -209,6 +209,70 @@ describe('NotificationHub delivery', () => {
   });
 });
 
+describe('NotificationHub: counted once, hints to whom they concern', () => {
+  it('notifications hello already counted (id <= lastId) go out as replays, held or published later', () => {
+    const h = hub();
+    const sink = new FakeSink();
+    const r = h.open({ tenant: tenant(1), userId: 1, tokenVersion: 0, expiresAt: NOW + 900_000, sink });
+    if (!r.ok) throw new Error('not opened');
+    h.publish(1, [{ userId: 1, item: item(5) }, { userId: 1, item: item(7) }]); // held during the opening
+    h.ready(r.stream, new Set(), 6);
+    h.publish(1, [{ userId: 1, item: item(6) }, { userId: 1, item: item(8) }]);
+    expect(sink.events().map((e) => [e.id, (e.data as { replay?: boolean }).replay ?? false])).toEqual([
+      ['5', true], ['7', false], ['6', true], ['8', false],
+    ]);
+  });
+
+  it('a badge hint reaches only the streams whose user sees that badge', () => {
+    vi.useFakeTimers();
+    const h = hub({ badgesDebounceMs: 10 });
+    const mk = (userId: number, see: { money: boolean; attendance: boolean; teacherId: number | null }) => {
+      const sink = new FakeSink();
+      const r = h.open({ tenant: tenant(1), userId, tokenVersion: 0, expiresAt: NOW + 900_000, sink, see });
+      if (r.ok) h.ready(r.stream);
+      return sink;
+    };
+    const accountant = mk(1, { money: true, attendance: false, teacherId: null });
+    const assistant = mk(2, { money: false, attendance: true, teacherId: null });
+    const teacher9 = mk(3, { money: false, attendance: true, teacherId: 9 });
+    const teacher3 = mk(4, { money: false, attendance: true, teacherId: 3 });
+    const got = () => [accountant, assistant, teacher9, teacher3].map((x) => x.events().length);
+    h.badges(1, { money: true });
+    vi.advanceTimersByTime(10);
+    expect(got()).toEqual([1, 0, 0, 0]);
+    h.badges(1, { attendance: [9, null] });
+    vi.advanceTimersByTime(10);
+    expect(got()).toEqual([1, 1, 1, 0]);
+    h.badges(1, { money: true }); // merged within one window: one event each
+    h.badges(1, { attendance: [3] });
+    vi.advanceTimersByTime(10);
+    expect(got()).toEqual([2, 2, 1, 1]);
+  });
+
+  it('badge counts: one computation per center and scope at a time; an invalidation during it is not cached over', async () => {
+    const { cachedBadge, invalidateBadgeCache } = await import('../../src/modules/notifications/badge-cache.js');
+    let calls = 0;
+    let release!: (n: number) => void;
+    const compute = () => { calls++; return new Promise<number>((r) => (release = r)); };
+    const a = cachedBadge(77, 'overdue', compute);
+    const b = cachedBadge(77, 'overdue', compute);
+    expect(calls).toBe(1);
+    release(5);
+    expect([await a, await b]).toEqual([5, 5]);
+    expect(await cachedBadge(77, 'overdue', compute)).toBe(5); // cached
+    expect(calls).toBe(1);
+    invalidateBadgeCache(77);
+    const c = cachedBadge(77, 'overdue', compute);
+    invalidateBadgeCache(77); // a write committed while counting
+    release(6);
+    expect(await c).toBe(6);
+    const d = cachedBadge(77, 'overdue', compute);
+    expect(calls).toBe(3); // the stale count was not cached
+    release(7);
+    expect(await d).toBe(7);
+  });
+});
+
 describe('coalescing', () => {
   const ev = (kind: NotifEvent['kind'], audience: NotifEvent['audience'], n: number): NotifEvent => ({ kind, audience, params: { n }, dedupeKey: `k${n}` });
 
