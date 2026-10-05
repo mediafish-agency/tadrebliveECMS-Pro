@@ -184,8 +184,8 @@ export async function collectPayment(tx: TenantConn, req: CollectPaymentRequest,
       request: fingerprint,
     },
   });
-  await notify(await paymentCollected(tx, paymentId, actor.userId));
-  notifyBadges();
+  await notify(paymentCollected({ paymentId, receiptNo: receiptNo!, amount, method: req.method, studentId: req.studentId }, actor.userId));
+  notifyBadges({ money: true });
 
   return { paymentId, receiptNo: receiptNo!, allocations: result.allocations, unallocated: result.leftover, balance: await studentBalance(tx, req.studentId) };
 }
@@ -228,7 +228,7 @@ export async function voidPayment(tx: TenantConn, paymentId: number, reason: str
   });
   // Other payments' credit may now cover the reopened installments.
   await applyCredit(tx, [head.studentId]);
-  await notify(await paymentVoided(tx, paymentId, reason, actor.userId));
-  notifyBadges();
+  await notify(paymentVoided({ paymentId, receiptNo: p.receiptNo, amount: p.amount, studentId: head.studentId }, reason, actor.userId));
+  notifyBadges({ money: true });
   return { paymentId, receiptNo: p.receiptNo, state: 'void', balance: await studentBalance(tx, head.studentId) };
 }

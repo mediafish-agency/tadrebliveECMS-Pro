@@ -333,7 +333,14 @@ interface GuestRow {
 export async function rejectedGuests(
   tx: TenantConn, s: { id: number; groupId: number; date: string }, studentIds: readonly number[], confirmed: ReadonlySet<number>,
 ): Promise<RejectedMark[]> {
-  if (!studentIds.length) return [];
+  return (await classifyGuests(tx, s, studentIds, confirmed)).rejected;
+}
+
+/** rejectedGuests, plus the NEW guests that pass (confirmed, active, not marked on this session before). */
+export async function classifyGuests(
+  tx: TenantConn, s: { id: number; groupId: number; date: string }, studentIds: readonly number[], confirmed: ReadonlySet<number>,
+): Promise<{ rejected: RejectedMark[]; newGuests: number[] }> {
+  if (!studentIds.length) return { rejected: [], newGuests: [] };
   const list = await rows<GuestRow>(tx, sql`
     select st.id, st.active, st.status,
       exists (select 1 from enrollments e where e.group_id = ${s.groupId} and e.student_id = st.id and e.state = 'active'
@@ -341,11 +348,13 @@ export async function rejectedGuests(
       exists (select 1 from attendance a where a.session_id = ${s.id} and a.student_id = st.id) as marked
     from students st where st.id = any(${pgArray(studentIds)}::int[])`);
   const out: RejectedMark[] = [];
+  const newGuests: number[] = [];
   for (const r of list) {
     if (r.member || r.marked) continue;
     if (!r.active) out.push({ studentId: r.id, code: 'student_archived' });
     else if (r.status !== 'active') out.push({ studentId: r.id, code: 'student_inactive' });
     else if (!confirmed.has(r.id)) out.push({ studentId: r.id, code: 'guest_unconfirmed' });
+    else newGuests.push(r.id);
   }
-  return out.sort((a, b) => a.studentId - b.studentId);
+  return { rejected: out.sort((a, b) => a.studentId - b.studentId), newGuests: newGuests.sort((a, b) => a - b) };
 }

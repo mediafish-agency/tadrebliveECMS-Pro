@@ -1,16 +1,17 @@
 /**
- * Notification producers' builders: each looks up the display names it needs by primary key and returns the event
- * (kind + params + link + audience + dedupe key), or null when there is nothing to tell. The web renders the text
- * from i18n keys `notif.k.<kind>.*` and these params:
+ * Notification producers' builders: each returns the event (kind + params + link + audience + dedupe key) from what
+ * the producer already loaded, or null when there is nothing to tell. Display names the producer does not have are
+ * NOT read separately: `paramsSql` folds them (a primary-key subquery) into the delivery statement itself. The web
+ * renders the text from i18n keys `notif.k.<kind>.*` and these params:
  *   - names of people are L ({ar, en}); group names are plain text (one name per group); amounts / counts are numbers;
  *     dates 'YYYY-MM-DD', times 'HH:mm';
- *   - a coalesced summary (bus.ts) carries only { count } and links to /notifications.
+ *   - a summary (coalesced in a transaction, or one per user per sweep run) carries only { count } and links to a list.
  * Every builder returns null when notifications cannot be sent here (no center context, or inside an import).
  */
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import { MODELS, cairoToday, type L, type NotifParams } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
-import { one, pgArray, rows } from '../billing/sql.js';
+import { one } from '../billing/sql.js';
 import { canNotify, notify } from './bus.js';
 import type { NotifEvent } from './deliver.js';
 
@@ -19,56 +20,49 @@ export const MONEY_PERMS = ['report:finance', 'payment:void'] as const;
 /** Who hears about group seats: those who enroll students or edit groups (plus the group's teacher). */
 export const SEATS_PERMS = ['enrollment:create', 'group:update'] as const;
 
-const TITLE_AR: Record<string, string> = { mr: 'أ. ', ms: 'أ. ', dr: 'د. ' };
-const TITLE_EN: Record<string, string> = { mr: 'Mr. ', ms: 'Ms. ', dr: 'Dr. ' };
+/** A person's name as L, in SQL (alias with name_ar / name_en). */
+export const personSql = (alias: string): SQL =>
+  sql.raw(`jsonb_build_object('ar', ${alias}.name_ar, 'en', coalesce(nullif(${alias}.name_en, ''), ${alias}.name_ar))`);
 
-const personL = (nameAr: string, nameEn: string | null | undefined): L => ({ ar: nameAr, en: nameEn || nameAr });
-const teacherL = (t: { title: string | null; nameAr: string; nameEn: string | null }): L => ({
-  ar: `${TITLE_AR[t.title ?? ''] ?? ''}${t.nameAr}`,
-  en: `${TITLE_EN[t.title ?? ''] ?? ''}${t.nameEn || t.nameAr}`,
-});
+/** A teacher's name with title as L, in SQL (alias of teachers) — same form as the session cards. */
+export const teacherSql = (alias: string): SQL => sql.raw(`jsonb_build_object(
+  'ar', case ${alias}.title when 'mr' then 'أ. ' when 'ms' then 'أ. ' when 'dr' then 'د. ' else '' end || ${alias}.name_ar,
+  'en', case ${alias}.title when 'mr' then 'Mr. ' when 'ms' then 'Ms. ' when 'dr' then 'Dr. ' else '' end
+    || coalesce(nullif(${alias}.name_en, ''), ${alias}.name_ar))`);
 
 /* ------------------------------------------------------------------ money */
 
-interface PaymentRow {
-  id: number;
+export interface PaymentFacts {
+  paymentId: number;
   receiptNo: string;
   amount: number;
-  method: string;
   studentId: number;
-  nameAr: string;
-  nameEn: string | null;
+  method?: string;
 }
 
-function loadPayment(conn: TenantConn, paymentId: number): Promise<PaymentRow | undefined> {
-  return one<PaymentRow>(conn, sql`
-    select p.id, p.receipt_no as "receiptNo", p.amount::float8 as amount, p.method, p.student_id as "studentId",
-      st.name_ar as "nameAr", st.name_en as "nameEn"
-    from payments p join students st on st.id = p.student_id where p.id = ${paymentId}`);
-}
+/** The student's name (and the method when not given), read inside the delivery statement. */
+const paymentSql = (p: PaymentFacts): SQL => sql`(
+  select jsonb_build_object('studentName', ${personSql('st')}, 'method', p.method)
+  from payments p join students st on st.id = p.student_id where p.id = ${p.paymentId})`;
 
-const paymentParams = (p: PaymentRow): NotifParams => ({
-  paymentId: p.id, receiptNo: p.receiptNo, amount: p.amount, method: p.method, studentId: p.studentId, studentName: personL(p.nameAr, p.nameEn),
+const paymentParams = (p: PaymentFacts): NotifParams => ({
+  paymentId: p.paymentId, receiptNo: p.receiptNo, amount: p.amount, studentId: p.studentId, ...(p.method ? { method: p.method } : {}),
 });
 
 /** A payment was collected (never for an idempotent replay: the caller emits after the insert only). */
-export async function paymentCollected(conn: TenantConn, paymentId: number, actorId: number | null): Promise<NotifEvent | null> {
+export function paymentCollected(p: PaymentFacts, actorId: number | null): NotifEvent | null {
   if (!canNotify()) return null;
-  const p = await loadPayment(conn, paymentId);
-  if (!p) return null;
   return {
-    kind: 'payment.collected', params: paymentParams(p), link: `/m/payment/${p.id}`, ref: { paymentId: p.id, studentId: p.studentId },
-    audience: { perms: MONEY_PERMS }, actorId,
+    kind: 'payment.collected', params: paymentParams(p), paramsSql: paymentSql(p), link: `/m/payment/${p.paymentId}`,
+    ref: { paymentId: p.paymentId, studentId: p.studentId }, audience: { perms: MONEY_PERMS }, actorId,
   };
 }
 
-export async function paymentVoided(conn: TenantConn, paymentId: number, reason: string, actorId: number | null): Promise<NotifEvent | null> {
+export function paymentVoided(p: PaymentFacts, reason: string, actorId: number | null): NotifEvent | null {
   if (!canNotify()) return null;
-  const p = await loadPayment(conn, paymentId);
-  if (!p) return null;
   return {
-    kind: 'payment.voided', params: { ...paymentParams(p), reason }, link: `/m/payment/${p.id}`, ref: { paymentId: p.id, studentId: p.studentId },
-    audience: { perms: MONEY_PERMS }, actorId,
+    kind: 'payment.voided', params: { ...paymentParams(p), reason }, paramsSql: paymentSql(p), link: `/m/payment/${p.paymentId}`,
+    ref: { paymentId: p.paymentId, studentId: p.studentId }, audience: { perms: MONEY_PERMS }, actorId,
   };
 }
 
@@ -79,50 +73,28 @@ export interface SavedSession {
   groupId: number;
   groupTeacherId: number;
   teacherId: number | null;
+  date: string;
 }
 
+/** The session's group name and start time, read inside the delivery statement. */
+const sessionSql = (sessionId: number, extra: SQL = sql`'{}'::jsonb`): SQL => sql`(
+  select jsonb_build_object('groupName', g.name, 'startTime', to_char(x.start_time, 'HH24:MI')) || ${extra}
+  from class_sessions x join groups g on g.id = x.group_id where x.id = ${sessionId})`;
+
 /**
- * After a sheet was saved: the absences summary (absent marks NOT covered by the same lesson in another group,
- * ecms_covered_by) to `reminder:send` holders in scope and the session's teachers, once per session; and one
- * «guest joined» per confirmed guest who attended, to the session's teachers (never the guest's own group).
+ * Confirmed NEW guests who attended a saved sheet (a student of another group joined this session): one per guest,
+ * to the session's teachers, never naming the guest's own group. The absences summary is not sent here: it comes
+ * once the session is over (digests.ts), when the sheet is final.
  */
-export async function attendanceSaved(
-  conn: TenantConn, s: SavedSession, guestsConfirmed: readonly number[], actorId: number | null,
-): Promise<NotifEvent[]> {
-  if (!canNotify()) return [];
-  const head = await one<{ groupName: string; date: string; startTime: string; absent: number }>(conn, sql`
-    select g.name as "groupName", x.date, to_char(x.start_time, 'HH24:MI') as "startTime",
-      (select count(*)::int from attendance a
-        where a.session_id = x.id and a.status = 'absent' and ecms_covered_by(a.student_id, x.id) is null) as absent
-    from class_sessions x join groups g on g.id = x.group_id where x.id = ${s.id}`);
-  if (!head) return [];
+export function guestsJoined(s: SavedSession, guestIds: readonly number[], actorId: number | null): NotifEvent[] {
+  if (!guestIds.length || !canNotify()) return [];
   const teachers = [s.groupTeacherId, s.teacherId];
-  const scope = { sessionId: s.id, groupId: s.groupId };
-  const base = { sessionId: s.id, groupId: s.groupId, groupName: head.groupName, date: head.date, startTime: head.startTime };
-  const out: NotifEvent[] = [];
-  if (head.absent > 0) {
-    out.push({
-      kind: 'attendance.absences', params: { ...base, count: head.absent }, link: `/attendance/${s.id}`, ref: { sessionId: s.id, groupId: s.groupId },
-      audience: { perms: ['reminder:send'], teacherIds: teachers, scope }, dedupeKey: `absences:${s.id}`, actorId,
-    });
-  }
-  if (guestsConfirmed.length) {
-    const guests = await rows<{ id: number; nameAr: string; nameEn: string | null }>(conn, sql`
-      select st.id, st.name_ar as "nameAr", st.name_en as "nameEn"
-      from attendance a join students st on st.id = a.student_id
-      where a.session_id = ${s.id} and a.student_id = any(${pgArray(guestsConfirmed)}::int[]) and a.status in ('present', 'late')
-        and not exists (select 1 from enrollments e where e.group_id = ${s.groupId} and e.student_id = a.student_id and e.state = 'active'
-          and e.start_date <= a.session_date and (e.end_date is null or e.end_date >= a.session_date))
-      order by st.id`);
-    for (const g of guests) {
-      out.push({
-        kind: 'attendance.guest_joined', params: { ...base, studentId: g.id, studentName: personL(g.nameAr, g.nameEn) },
-        link: `/attendance/${s.id}`, ref: { sessionId: s.id, studentId: g.id },
-        audience: { teacherIds: teachers, scope }, dedupeKey: `guest:${s.id}:${g.id}`, actorId,
-      });
-    }
-  }
-  return out;
+  return guestIds.map((studentId): NotifEvent => ({
+    kind: 'attendance.guest_joined', params: { sessionId: s.id, groupId: s.groupId, date: s.date, studentId },
+    paramsSql: sessionSql(s.id, sql`(select jsonb_build_object('studentName', ${personSql('st')}) from students st where st.id = ${studentId})`),
+    link: `/attendance/${s.id}`, ref: { sessionId: s.id, studentId },
+    audience: { teacherIds: teachers, scope: { sessionId: s.id, groupId: s.groupId } }, dedupeKey: `guest:${s.id}:${studentId}`, actorId,
+  }));
 }
 
 /* ------------------------------------------------------------------ sessions */
@@ -139,38 +111,33 @@ export interface SessionSnapshot {
 
 /**
  * A session edit (engine afterUpdate): moved (date / start), cancelled, or given another teacher — told to every
- * teacher involved (the group's, the session's before and after).
+ * teacher involved (the group's, the session's before and after). Names are read inside the delivery statement.
  */
-export async function sessionChanged(conn: TenantConn, old: SessionSnapshot, now: SessionSnapshot): Promise<NotifEvent[]> {
+export function sessionChanged(old: SessionSnapshot, now: SessionSnapshot): NotifEvent[] {
   if (!canNotify()) return [];
   const cancelled = now.state === 'cancelled' && old.state !== 'cancelled';
   const moved = !cancelled && now.state !== 'cancelled' && (now.date !== old.date || now.startTime !== old.startTime);
   const substitute = (now.teacherId ?? null) !== (old.teacherId ?? null);
   if (!cancelled && !moved && !substitute) return [];
   const teacherIds = [now.groupTeacherId, old.teacherId, now.teacherId];
-  const [group, teachers] = await Promise.all([
-    one<{ name: string }>(conn, sql`select name from groups where id = ${now.groupId}`),
-    substitute
-      ? rows<{ id: number; title: string | null; nameAr: string; nameEn: string | null }>(conn, sql`
-          select id, title, name_ar as "nameAr", name_en as "nameEn" from teachers
-          where id = any(${pgArray([old.teacherId, now.teacherId].filter((x): x is number => x != null))}::int[])`)
-      : Promise.resolve([]),
-  ]);
-  const base = { sessionId: now.id, groupId: now.groupId, groupName: group?.name ?? '', date: now.date, startTime: now.startTime };
+  const groupSql = sql`(select jsonb_build_object('groupName', g.name) from groups g where g.id = ${now.groupId})`;
+  const base = { sessionId: now.id, groupId: now.groupId, date: now.date, startTime: now.startTime };
   const audience = { teacherIds, scope: { sessionId: now.id, groupId: now.groupId, teacherIds } };
   const ref = { sessionId: now.id, groupId: now.groupId };
   const out: NotifEvent[] = [];
-  if (cancelled) out.push({ kind: 'session.cancelled', params: base, link: `/m/group/${now.groupId}`, ref, audience });
+  if (cancelled) out.push({ kind: 'session.cancelled', params: base, paramsSql: groupSql, link: `/m/group/${now.groupId}`, ref, audience });
   if (moved) {
-    out.push({ kind: 'session.moved', params: { ...base, fromDate: old.date, fromTime: old.startTime }, link: `/attendance/${now.id}`, ref, audience });
+    out.push({
+      kind: 'session.moved', params: { ...base, fromDate: old.date, fromTime: old.startTime }, paramsSql: groupSql,
+      link: `/attendance/${now.id}`, ref, audience,
+    });
   }
   if (substitute) {
-    const name = (id: number | null) => {
-      const t = id == null ? undefined : teachers.find((x) => x.id === id);
-      return t ? teacherL(t) : null;
-    };
+    const teacher = (id: number | null) => (id == null ? sql`'null'::jsonb` : sql`(select ${teacherSql('t')} from teachers t where t.id = ${id})`);
     out.push({
-      kind: 'session.substitute', params: { ...base, teacherName: name(now.teacherId), previousTeacherName: name(old.teacherId) },
+      kind: 'session.substitute', params: base,
+      paramsSql: sql`${groupSql} || jsonb_build_object('teacherName', coalesce(${teacher(now.teacherId)}, 'null'::jsonb),
+        'previousTeacherName', coalesce(${teacher(old.teacherId)}, 'null'::jsonb))`,
       link: `/attendance/${now.id}`, ref, audience,
     });
   }
@@ -209,25 +176,22 @@ const SEAT_KIND = { full: 'group.full', low: 'group.low_seats', waitlist: 'group
  * and the group's teacher.
  */
 export async function noteCapacity(
-  tx: TenantConn, group: CapacityGroup, seatsBefore: number, seatsAfter: number, waitlisted: number,
+  _tx: TenantConn, group: CapacityGroup, seatsBefore: number, seatsAfter: number, waitlisted: number,
 ): Promise<void> {
   if (!canNotify()) return;
   const crossed = capacityCrossings(group.capacity, seatsBefore, seatsAfter, waitlisted);
   if (!crossed.length) return;
-  let waiting = 0;
-  if (crossed.includes('waitlist')) {
-    const w = await one<{ n: number }>(tx, sql`select count(*)::int as n from enrollments where group_id = ${group.id} and state = 'waitlist'`);
-    waiting = w?.n ?? waitlisted;
-  }
   const day = cairoToday();
   const base = { groupId: group.id, groupName: group.name, capacity: group.capacity };
   const params: Record<CapacityCrossing, NotifParams> = {
     full: { ...base, active: group.capacity - seatsAfter },
     low: { ...base, seats: seatsAfter },
-    waitlist: { ...base, waitlisted, waiting },
+    waitlist: { ...base, waitlisted },
   };
+  // the whole waitlist is counted inside the delivery statement (no read of its own)
+  const waitingSql = sql`(select jsonb_build_object('waiting', count(*)::int) from enrollments where group_id = ${group.id} and state = 'waitlist')`;
   await notify(crossed.map((c): NotifEvent => ({
-    kind: SEAT_KIND[c], params: params[c], link: `/m/group/${group.id}`, ref: { groupId: group.id },
+    kind: SEAT_KIND[c], params: params[c], ...(c === 'waitlist' ? { paramsSql: waitingSql } : {}), link: `/m/group/${group.id}`, ref: { groupId: group.id },
     audience: { perms: SEATS_PERMS, teacherIds: [group.teacherId], scope: { groupId: group.id } },
     dedupeKey: `seats:${group.id}:${day}:${c}`,
   })));

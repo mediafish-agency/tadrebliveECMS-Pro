@@ -1,10 +1,11 @@
 /**
- * «Attendance not taken» sweep: every 5 minutes, for ACTIVE centers only — a live notification stream, or a request in
- * the last 30 minutes (tenant-activity.ts) — on the pool the center already has open (TenantPools.leaseIfOpen: never
- * opens one, never changes the LRU). Two centers at a time; centers on another schema version are skipped. Per
- * center: today's sessions are generated once a day (ensureSessionsForDate), then ONE statement notifies the sessions
- * that ended 15 minutes ago without attendance (dedupe att-missing:<sessionId>). Idle centers are covered by the
- * daily pass's catch-up (digests.ts). Off under tests (they call tick()).
+ * Session digests sweep («attendance not taken», absences summary): every 5 minutes, for ACTIVE centers only — a live
+ * notification stream, or a request in the last 30 minutes (tenant-activity.ts) — on the pool the center already has
+ * open (TenantPools.leaseIfOpen: never opens one, never changes the LRU). Two centers at a time; centers on another
+ * schema version are skipped. Per center: today's sessions are generated once a day (ensureSessionsForDate), then one
+ * statement per digest kind for the sessions that ended 15 minutes ago (digests.ts deliverSessionDigest: one row per
+ * session, one summary per user when several). Idle centers are covered by the daily pass's catch-up. Off under tests
+ * (they call tick()).
  */
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { cairoToday } from '@ecms/shared';
@@ -15,7 +16,7 @@ import type { TenantConn, TenantRecord } from '../../db/types.js';
 import { monthlyBillingJobEnabled } from '../billing/monthly-billing.job.js';
 import { ensureSessionsForDate } from '../groups/sessions.js';
 import { publish } from './bus.js';
-import { deliverNotTaken } from './digests.js';
+import { deliverSessionDigests } from './digests.js';
 import { notificationHub } from './hub.js';
 
 export const SWEEP_EVERY_MS = 5 * 60_000;
@@ -72,13 +73,23 @@ export class AttendanceSweepJob implements OnModuleInit, OnModuleDestroy {
     return l ? { db: l.db as unknown as TenantConn, release: l.release } : null;
   }
 
-  /** One center: today's sessions once a day, then the due «not taken» notifications. */
+  /** Today's sessions of the center are generated (once per center and Cairo day). */
+  protected async ensureToday(db: TenantConn, t: TenantRecord, today: string): Promise<void> {
+    if (this.ensured.get(t.id) === today) return;
+    await ensureSessionsForDate(db, today);
+    this.ensured.set(t.id, today);
+  }
+
+  /** Limit the digests to these sessions (null = all; tests on a shared database). */
+  protected onlySessions(): readonly number[] | null {
+    return null;
+  }
+
+  /** One center: today's sessions once a day, then the session digests now due. */
   async sweepCenter(db: TenantConn, t: TenantRecord, today = cairoToday()): Promise<number> {
-    if (this.ensured.get(t.id) !== today) {
-      await ensureSessionsForDate(db, today);
-      this.ensured.set(t.id, today);
-    }
-    const d = await deliverNotTaken(db, { recent: true });
+    await this.ensureToday(db, t, today);
+    const only = this.onlySessions();
+    const d = await deliverSessionDigests(db, { recent: true }, only ? { sessionIds: only } : {});
     publish(t.id, d);
     return d.length;
   }

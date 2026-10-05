@@ -114,7 +114,7 @@ export class ImportRunnerService {
         throw e;
       }
       await notify(importFinished(runner, { model: model.name, fileName: meta.fileName, ...out }));
-      notifyBadges();
+      notifyBadges({ money: true, attendance: true }); // an import can change balances and sessions
       return out;
     });
   }

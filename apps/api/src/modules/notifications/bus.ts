@@ -8,7 +8,8 @@
  *                      Outside a transaction (jobs, after an import): delivered and published at once.
  *   withNotificationsSuppressed(fn)   nothing is queued or delivered while fn runs (imports: their per-row hooks run
  *                      in savepoints, and one summary is sent at the end instead).
- *   notifyBadges()     menu badge counts of the center may have changed: a debounced `badges` hint after the commit.
+ *   notifyBadges(hint) menu badge counts may have changed (money, or attendance of some teachers' sessions): a
+ *                      debounced `badges` hint after the commit, only to the streams of users who see that badge.
  *   afterCommit(fn)    run fn once the current transaction committed (now when there is none).
  *
  * Coalescing: more than COALESCE_OVER events of the same kind for the same audience in one transaction become one
@@ -19,7 +20,7 @@ import { maybeCtx, registerBeforeCommit, type NotifyState, type ReqCtx } from '.
 import type { TenantConn } from '../../db/types.js';
 import { invalidateBadgeCache } from './badge-cache.js';
 import { deliver, type Delivery, type NotifEvent } from './deliver.js';
-import { notificationHub } from './hub.js';
+import { mergeBadgeHints, notificationHub, type BadgeHint } from './hub.js';
 
 const log = new Logger('Notifications');
 
@@ -85,22 +86,26 @@ export function canNotify(): boolean {
   return !!c && c.kind === 'tenant' && !!c.db && !!c.tenant && (c.notify?.suppressed ?? 0) === 0;
 }
 
-/** A badge hint for the whole center (after the commit; debounced by the hub). */
-export function notifyBadges(): void {
+/**
+ * A badge hint after the commit (debounced by the hub): `money` for writes that change what students owe (to users
+ * who may see balances), `attendance` with the teachers of the sessions written (to attendance:mark holders who see
+ * those sessions).
+ */
+export function notifyBadges(hint: BadgeHint): void {
   const c = maybeCtx();
   if (!c || c.kind !== 'tenant' || !c.tenant) return;
   const s = state(c);
   if (s.suppressed > 0) return;
   if (c.tx) {
-    s.badges = true;
+    s.badges = mergeBadgeHints(s.badges === false ? null : (s.badges as BadgeHint), hint);
     return;
   }
-  sendBadges(c.tenant.id);
+  sendBadges(c.tenant.id, hint);
 }
 
-function sendBadges(tenantId: number): void {
+function sendBadges(tenantId: number, hint: BadgeHint): void {
   invalidateBadgeCache(tenantId);
-  notificationHub().badges(tenantId);
+  notificationHub().badges(tenantId, hint);
 }
 
 /** Run `fn` after the current transaction commits (dropped on rollback); right away outside a transaction. */
@@ -183,43 +188,57 @@ export function coalesce(events: readonly { ev: NotifEvent; actorId: number | nu
   return out;
 }
 
-/** The before-commit flusher (registered with the core): deliver the queue on the savepoint, publish after commit. */
-async function flush(tx: TenantConn, c: ReqCtx): Promise<(() => void) | void> {
-  const s = c.notify;
-  const tenantId = c.tenant?.id;
-  if (!s || tenantId == null) return;
-  const pending = s.pending as Pending[];
-  s.pending = [];
-  const badges = s.badges;
-  s.badges = false;
-  const after = pending.filter((p): p is Extract<Pending, { t: 'after' }> => p.t === 'after').map((p) => p.fn);
-  const events = coalesce(pending.filter((p): p is Extract<Pending, { t: 'event' }> => p.t === 'event'));
-  let delivered: Delivery[] = [];
-  if (events.length) {
+const isEvent = (p: Pending): p is Extract<Pending, { t: 'event' }> => p.t === 'event';
+
+/**
+ * Before-commit flushers (registered with the core):
+ *  - deliveries: the queued events, coalesced, delivered on the core's savepoint (only when there are events: a
+ *    transaction that queued none pays no savepoint); published after the commit;
+ *  - hints: badge hints and afterCommit callbacks — no SQL, no savepoint — so they survive a failed delivery.
+ */
+const deliveries = {
+  hasDbWork: (c: ReqCtx): boolean => !!c.notify?.pending.some((p) => isEvent(p as Pending)),
+  async flush(tx: TenantConn, c: ReqCtx): Promise<(() => void) | void> {
+    const s = c.notify;
+    const tenantId = c.tenant?.id;
+    if (!s || tenantId == null) return;
+    const pending = s.pending as Pending[];
+    const events = coalesce(pending.filter(isEvent));
+    s.pending = pending.filter((p) => !isEvent(p)); // taken: never delivered twice, even if this throws
+    const delivered: Delivery[] = [];
     try {
-      // a savepoint of its own: a failed delivery loses the notifications, never the badge hint / callbacks below
-      delivered = await tx.transaction(async (sp) => {
-        const out: Delivery[] = [];
-        for (const e of events) out.push(...(await deliver(sp as unknown as TenantConn, e.ev, e.actorId)));
-        return out;
-      });
+      for (const e of events) delivered.push(...(await deliver(tx, e.ev, e.actorId)));
     } catch (e) {
       log.warn(`${events.length} notification(s) not delivered (the transaction goes on): ${errText(e)}`);
-      delivered = [];
+      throw e; // the core rolls back to its savepoint
     }
-  }
-  if (!delivered.length && !badges && !after.length) return;
-  return () => {
-    publish(tenantId, delivered);
-    if (badges) sendBadges(tenantId);
-    for (const fn of after) {
-      try {
-        fn();
-      } catch (e) {
-        log.warn(`after-commit callback failed: ${errText(e)}`);
-      }
-    }
-  };
-}
+    if (delivered.length) return () => publish(tenantId, delivered);
+  },
+};
 
-registerBeforeCommit(flush);
+const hints = {
+  hasDbWork: (): boolean => false,
+  async flush(_tx: TenantConn, c: ReqCtx): Promise<(() => void) | void> {
+    const s = c.notify;
+    const tenantId = c.tenant?.id;
+    if (!s || tenantId == null) return;
+    const after = (s.pending as Pending[]).filter((p): p is Extract<Pending, { t: 'after' }> => p.t === 'after').map((p) => p.fn);
+    const badges = s.badges === false ? null : (s.badges as BadgeHint);
+    s.pending = [];
+    s.badges = false;
+    if (!badges && !after.length) return;
+    return () => {
+      if (badges) sendBadges(tenantId, badges);
+      for (const fn of after) {
+        try {
+          fn();
+        } catch (e) {
+          log.warn(`after-commit callback failed: ${errText(e)}`);
+        }
+      }
+    };
+  },
+};
+
+registerBeforeCommit(deliveries);
+registerBeforeCommit(hints);

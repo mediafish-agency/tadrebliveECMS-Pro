@@ -11,8 +11,8 @@ import { applyCredit, audit, lockStudents } from '../billing/ledger.js';
 import { loadCenter, one, pgArray, rows, toIso } from '../billing/sql.js';
 import { ensureSessionsForDate } from '../groups/sessions.js';
 import { notify, notifyBadges } from '../notifications/bus.js';
-import { attendanceSaved } from '../notifications/events.js';
-import { parallelSessions, rejectedGuests } from './guests.js';
+import { guestsJoined } from '../notifications/events.js';
+import { classifyGuests, parallelSessions } from './guests.js';
 import { sessionCoverage, suggestLessonNo } from './lessons.js';
 import { sessionCards, teacherFilter, toCard } from './session-cards.js';
 import { releaseMarkCharges, sessionCancelled, sessionNotFound as notFound, settleSessionCharges } from './settlement.js';
@@ -129,7 +129,7 @@ export async function removeGuestMark(
       guest: true, chargesCancelled: released.cancelled,
     },
   });
-  notifyBadges();
+  notifyBadges({ attendance: [s.groupTeacherId, s.teacherId] });
   return true;
 }
 
@@ -153,7 +153,7 @@ export async function saveAttendance(
 
   const all = dedupe(input);
   if (!all.length) return { saved: 0, charged: 0, rejected: [] };
-  const rejected = await rejectedGuests(tx, s, all.map((m) => m.studentId), new Set(guestsConfirmed));
+  const { rejected, newGuests } = await classifyGuests(tx, s, all.map((m) => m.studentId), new Set(guestsConfirmed));
   const refused = new Set(rejected.map((r) => r.studentId));
   const marks = all.filter((m) => !refused.has(m.studentId));
   if (!marks.length) return { saved: 0, charged: 0, rejected };
@@ -178,7 +178,9 @@ export async function saveAttendance(
 
   await tx.execute(sql`update class_sessions set state = 'done', attendance_taken_at = now() where id = ${sessionId}`);
   const charged = await settleSessionCharges(tx, s, saved);
-  await notify(await attendanceSaved(tx, s, guestsConfirmed, userId));
-  notifyBadges();
+  // a student of another group attended: told now (the absences summary comes once the session is over, digests.ts)
+  const attended = new Set(saved.filter((m) => m.status === 'present' || m.status === 'late').map((m) => m.studentId));
+  await notify(guestsJoined(s, newGuests.filter((id) => attended.has(id)), userId));
+  notifyBadges({ attendance: [s.groupTeacherId, s.teacherId] });
   return { saved: saved.length, charged, rejected };
 }
