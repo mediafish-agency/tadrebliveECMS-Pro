@@ -377,6 +377,13 @@ export function removeResult(row: RowState, a: OpAnswer, c: AnswerContext): Resu
         effects: { notify: { kind: 'access_revoked', action: 'removed', billable: 0 } },
       };
     case 'not_found':
+      // our own remove in doubt for longer than the LMS keeps keys: the lost answer was most likely the removal itself
+      if (c.prior && row.op === 'remove' && (ms(row.doubtSince) ?? c.nowMs) < c.nowMs - LMS_TIMING.inDoubtForgetHours * HOUR) {
+        return {
+          patch: { status: 'removed', statusReason: null, inDoubt: false, attempts: 0, nextSec: null, lastCode: code, lastError: o.message },
+          effects: { notify: { kind: 'access_revoked', action: 'removed', billable: 0 } },
+        };
+      }
       return notFoundOf(o);
     case 'billed':
     case 'window_expired':

@@ -19,6 +19,7 @@ import type { TenantConn, TenantRecord } from '../../db/types.js';
 import { pgArray, rows, toIso } from '../billing/sql.js';
 import { afterCommit } from '../notifications/bus.js';
 import { lmsError } from './lms-errors.js';
+import { lmsKeyFingerprint } from './lms-runtime.js';
 import { loadSettings } from './lms-settings.js';
 import type { LmsBulkRetryBody } from './lms.schemas.js';
 import { lmsWake } from './lms-wake.js';
@@ -40,7 +41,21 @@ const needsConfirm = (r: Pick<SubscriptionRowDb, 'inDoubt' | 'doubtSince' | 'op'
   return (ageMs ?? Date.now() - new Date(r.doubtSince).getTime()) > IN_DOUBT_CONFIRM_MS;
 };
 
-export function rowDto(r: SubscriptionRowDb): LmsSubscriptionRow {
+/** The key fingerprint a row's subscription / write belongs to (null: unknown). */
+const rowKeyFp = (r: Pick<SubscriptionRowDb, 'keyFp' | 'opParams'>): string | null =>
+  r.keyFp ?? (typeof r.opParams?.['keyFp'] === 'string' ? (r.opParams['keyFp'] as string) : null);
+
+/** A key_changed row while the saved keys are still another account's: a retry cannot succeed (409 lms_key_changed). */
+const keyStillOther = (r: Pick<SubscriptionRowDb, 'statusReason' | 'keyFp' | 'opParams'>, currentKeyFp: string | null | undefined): boolean => {
+  if (r.statusReason !== 'key_changed' || currentKeyFp === undefined) return false;
+  const fp = rowKeyFp(r);
+  return !!fp && fp !== currentKeyFp;
+};
+
+/** The current key fingerprint of the saved settings (null without a public key). */
+export const settingsKeyFp = (s: { publicKey: string | null }): string | null => (s.publicKey ? lmsKeyFingerprint(s.publicKey) : null);
+
+export function rowDto(r: SubscriptionRowDb, currentKeyFp?: string | null): LmsSubscriptionRow {
   return {
     id: r.id, studentId: r.studentId, periodMonth: r.periodMonth, environment: r.environment, instanceId: r.instanceId,
     slotKey: r.slotKey, gradeId: r.gradeId ?? null, subjectId: r.subjectId ?? null, lmsCourseId: r.lmsCourseId ?? null,
@@ -50,7 +65,7 @@ export function rowDto(r: SubscriptionRowDb): LmsSubscriptionRow {
     endDate: r.endDate ?? null, subscribedAt: toIso(r.subscribedAt), adopted: r.adopted, inDoubt: r.inDoubt, attempts: r.attempts,
     nextAttemptAt: toIso(r.nextAttemptAt), lastAttemptAt: toIso(r.lastAttemptAt), lastCode: r.lastCode ?? null,
     lastError: r.lastError ?? null, updatedAt: toIso(r.updatedAt)!,
-    canRetry: retryable(r), canSkip: skippable(r), retryNeedsConfirm: needsConfirm(r),
+    canRetry: retryable(r) && !keyStillOther(r, currentKeyFp), canSkip: skippable(r), retryNeedsConfirm: needsConfirm(r),
   };
 }
 
@@ -89,13 +104,15 @@ async function queuePairs(conn: TenantConn, pairs: readonly { studentId: number;
 }
 
 /**
- * The SET part of a retry: waiting / failed rows become pending; a failed remove / suspend / unsuspend (the row still
- * holds its subscription) goes back to the live status the op started from, so the worker decides it again;
+ * The SET part of a retry: waiting / failed rows become pending; a failed row that still holds its subscription goes
+ * back to the live status it had when it failed (op_params.liveStatus, recorded by the worker), so the worker decides it
+ * again;
  * attempts restart; the row is due now. A row in doubt keeps its key (the worker resends it).
  */
 const RETRY_SET = sql`
   status = case
-    when status = 'failed' and subscription_id is not null then case when op = 'unsuspend' then 'suspended' else 'removing' end
+    when status = 'failed' and subscription_id is not null
+      then coalesce(op_params ->> 'liveStatus', case when op = 'unsuspend' then 'suspended' else 'removing' end)
     when status in ('no_account', 'ambiguous', 'failed') or (status = 'disabled' and status_reason = 'skipped') then 'pending'
     else status end,
   status_reason = case when status in ('no_account', 'ambiguous', 'failed', 'disabled') then null else status_reason end,
@@ -113,6 +130,7 @@ export async function retryRow(tenant: TenantRecord, id: number, confirmInDoubt:
     const { row: r, leased, doubtAgeMs } = got;
     const s = await loadSettings(tx);
     if (r.environment !== s.environment || r.instanceId !== s.instanceId || !retryable(r)) throw lmsError('lms_not_retryable', { status: r.status });
+    if (keyStillOther(r, settingsKeyFp(s))) throw lmsError('lms_key_changed');
     const confirm = needsConfirm(r, doubtAgeMs);
     if (confirm && !confirmInDoubt) throw lmsError('lms_confirm_in_doubt');
     await tx.execute(leased
@@ -130,10 +148,11 @@ export async function retryRow(tenant: TenantRecord, id: number, confirmInDoubt:
     }
     return (await loadRow(tx, id))!;
   });
+  const fp = settingsKeyFp(await loadSettings(tdb()));
   // a waiting-for-mapping or skipped row is re-derived by reconcile
   await queuePairs(tdb(), [{ studentId: out.studentId, periodMonth: out.periodMonth }]);
   afterCommit(() => lmsWake(tenant));
-  return rowDto(out);
+  return rowDto(out, fp);
 }
 
 /** POST API.lms.subscriptionsRetry: ids, a status, or 'attention'. In-doubt rows past the confirm limit are skipped. */
@@ -150,6 +169,7 @@ export async function retryRows(tenant: TenantRecord, body: LmsBulkRetryBody): P
     update lms_subscriptions r set ${RETRY_SET}
     where r.environment = ${s.environment} and r.instance_id = ${s.instanceId} and r.status = any(${pgArray([...statuses])}::text[]) ${which}
       and ${RETRYABLE_SQL}
+      and not coalesce(r.status_reason = 'key_changed' and coalesce(r.key_fp, r.op_params ->> 'keyFp') is distinct from ${settingsKeyFp(s)}, false)
       and not (r.in_doubt and r.op = 'create' and r.doubt_since < now() - make_interval(hours => ${LMS_TIMING.inDoubtConfirmHours}))
       and (r.locked_until is null or r.locked_until < now())
     returning r.student_id as "studentId", r.period_month as "periodMonth"`);

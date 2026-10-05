@@ -113,8 +113,8 @@ export async function runCenter(tenant: TenantRecord, o: RunCenterOptions): Prom
     const c: ReqCtx = { kind: 'tenant', tenant, db, platformDb: platformDb(), lang: 'ar', host: '' };
     const res = await runWithContext(c, () => drainer!(conn, tenant));
     // the next row falls due later: wake this center then, even if nobody uses it meanwhile
-    const next = (res as { nextDueAt?: Date | null } | undefined)?.nextDueAt;
-    if (next instanceof Date) scheduleWake(tenant, next);
+    const next = (res as { nextDueInMs?: number | null } | undefined)?.nextDueInMs;
+    if (typeof next === 'number' && Number.isFinite(next)) scheduleWake(tenant, next);
     return true;
   } catch (e) {
     log.warn(`lms sync (${tenant.slug}): ${errorText(e)}`);
@@ -145,9 +145,10 @@ const dueTimers = new Map<number, { at: number; t: NodeJS.Timeout }>();
  * time even when nobody uses the center (the sweep only looks at centers in use). One timer per center (the earliest
  * wins), bounded in number and length, unref'd, dropped on shutdown.
  */
-export function scheduleWake(tenant: TenantRecord, at: Date): void {
+export function scheduleWake(tenant: TenantRecord, inMs: number): void {
   if (stopped || !wakeEnabled() || !drainer) return;
-  const delay = Math.min(MAX_DELAY_MS, Math.max(MIN_DELAY_MS, at.getTime() - Date.now()));
+  // a delay, not a date: the due time was measured on the database clock (no app / database clock skew)
+  const delay = Math.min(MAX_DELAY_MS, Math.max(MIN_DELAY_MS, inMs));
   const fireAt = Date.now() + delay;
   const cur = dueTimers.get(tenant.id);
   if (cur && cur.at <= fireAt) return;

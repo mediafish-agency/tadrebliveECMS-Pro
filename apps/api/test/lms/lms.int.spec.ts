@@ -22,7 +22,7 @@ import { restrictLmsNotificationsForTests } from '../../src/modules/lms/lms-noti
 import { hasLmsWork, lmsDailyHook } from '../../src/modules/lms/lms-sync.job.js';
 import { noteEnabled } from '../../src/modules/lms/lms-runtime.js';
 import { WAKE_DEBOUNCE_MS, lmsWake, registerLmsDrainer, resetLmsWakeForTests, scheduledWakeAt, setLmsWakeEnabled } from '../../src/modules/lms/lms-wake.js';
-import { drainCenter, type DrainOptions } from '../../src/modules/lms/lms-worker.js';
+import { NO_PROGRESS_MIN_MS, drainCenter, type DrainOptions } from '../../src/modules/lms/lms-worker.js';
 import { EngineService } from '../../src/registry/engine.service.js';
 import { createSecretBox, setSecretBoxForTests } from '../../src/core/crypto/secret-box.js';
 import { testOwner } from '../helpers/tenant-ctx.js';
@@ -65,8 +65,8 @@ beforeEach(() => {
 
 afterAll(async () => {
   if (ready) {
-    await cleanupStudents(students);
     await pool.query("update lms_settings set enabled = false, paused_reason = null, paused_at = null where id = 1");
+    await cleanupStudents(students);
     await pool.query('delete from lms_course_map where grade_id = $1', [gradeId]);
     uninstallFake();
     restrictLmsNotificationsForTests(null);
@@ -855,7 +855,7 @@ describe.skipIf(!ready)('LMS review fixes: money safety', () => {
     const r400 = await drain([a.sid]);
     expect(await one(a.sid)).toMatchObject({ inDoubt: true, opSeq: 0, opKey: key, lastCode: '400' });
     // the drain says when the row falls due again (the idle-center wake-up)
-    expect(r400.nextDueAt!.getTime()).toBeGreaterThan(Date.now());
+    expect(r400.nextDueInMs!).toBeGreaterThan(0);
     await due([first['id'] as number]);
     await drain([a.sid]);
     expect(await one(a.sid)).toMatchObject({ status: 'active', inDoubt: false, opKey: key });
@@ -1067,6 +1067,105 @@ describe.skipIf(!ready)('LMS review fixes: money safety', () => {
     expect(fake.lms.callsOf('remove_subscription')).toHaveLength(removes);
   });
 
+  it('N1: the next wake-up uses the claim filters (disabled: revocations only; leased rows from their lease end); no busy loop', async () => {
+    // a revocation due in an hour, and — while disabled — a paid suspended month whose unsuspend is "due" but never claimed
+    const rev = await paidStudent(grade, w);
+    await drain([rev.sid]);
+    await voidPay(rev.payments[0]!);
+    await drain([rev.sid], { offGraceSec: 3600 });
+    expect(await one(rev.sid)).toMatchObject({ status: 'removing' });
+    const sus = await paidStudent(grade, w);
+    await drain([sus.sid]);
+    await asOwner(() => api.putSettings({ enabled: false }));
+    await pool.query("update lms_subscriptions set status = 'suspended', desired = true, next_attempt_at = now() - interval '1 minute' where student_id = $1", [sus.sid]);
+    const r = await drain([rev.sid, sus.sid]);
+    expect(r.skipped).toBeNull();
+    expect(r.nextDueInMs!).toBeGreaterThan(3_000_000);
+    expect(await one(sus.sid)).toMatchObject({ status: 'suspended', desired: true });
+    await configure();
+
+    // a row leased by another drain for 2 more minutes: due from the lease end, not now
+    const leased = await paidStudent(grade, w);
+    await drain([leased.sid]);
+    await pool.query("update lms_subscriptions set next_attempt_at = now() - interval '1 minute', locked_until = now() + interval '2 minutes', lock_token = 'other' where student_id = $1", [leased.sid]);
+    const r2 = await drain([leased.sid]);
+    expect(r2.processed).toBe(0);
+    expect(r2.nextDueInMs!).toBeGreaterThan(100_000);
+    await pool.query("update lms_subscriptions set locked_until = null, lock_token = null, next_attempt_at = null where student_id = $1", [leased.sid]);
+  });
+
+  it('N1: a queue pair whose reconcile keeps failing is pushed back (backoff) and the drain never asks for an immediate wake-up', async () => {
+    const a = await paidStudent(grade, w);
+    // another transaction holds the student (a long money movement): reconcile gives up after 5 s
+    const blocker = await pool.connect();
+    try {
+      await blocker.query('begin');
+      await blocker.query('select id from students where id = $1 for update', [a.sid]);
+      const r = await drain([a.sid]);
+      expect(r.reconciled).toBe(0);
+      expect(r.nextDueInMs!).toBeGreaterThanOrEqual(NO_PROGRESS_MIN_MS - 1_000);
+      const q = await pool.query("select due_at > now() + interval '20 seconds' as later from lms_queue where student_id = $1", [a.sid]);
+      expect(q.rows).toEqual([{ later: true }]);
+    } finally {
+      await blocker.query('rollback');
+      blocker.release();
+    }
+    await pool.query('update lms_queue set due_at = now() where student_id = $1', [a.sid]);
+    await drain([a.sid]);
+    expect(await one(a.sid)).toMatchObject({ status: 'active' });
+  }, 20_000);
+
+  it('N2: a suspended row failed with key_changed is not retryable under the other keys; with its keys back the retry unsuspends (never a local active)', async () => {
+    const a = await paidStudent(grade, w);
+    await drain([a.sid]);
+    const id = (await one(a.sid))['id'] as number;
+    await pool.query("update lms_subscriptions set subscribed_at = now() - interval '9 days' where id = $1", [id]);
+    await voidPay(a.payments[0]!);
+    await drain([a.sid]);
+    expect(await one(a.sid)).toMatchObject({ status: 'suspended', desired: false });
+    // another developer account, then the month is paid again
+    await asOwner(() => api.putSettings({ publicKey: 'pk_lmsdev_anotheraccount0002' }));
+    await payMonth(a.sid, M0);
+    await drain([a.sid]);
+    expect(await one(a.sid)).toMatchObject({ status: 'failed', statusReason: 'key_changed', desired: true });
+    const sec = roleUser(['secretary']);
+    expect((await as(sec, () => api.student(a.sid))).rows[0]).toMatchObject({ canRetry: false });
+    expect(await failure(as(sec, () => api.retry(id, {})))).toMatchObject({ status: 409, code: 'lms_key_changed' });
+    expect(await as(sec, () => api.retryMany({ ids: [id] }))).toEqual({ queued: 0, skipped: 1 });
+    // the previous keys again: the retry restores the live status (suspended) and the worker unsuspends
+    await configure();
+    expect(await as(sec, () => api.retry(id, {}))).toMatchObject({ status: 'suspended', canRetry: true });
+    await age([id], 200);
+    const unsuspends = fake.lms.callsOf('unsuspend_subscription').length;
+    await drain([a.sid]);
+    expect(fake.lms.callsOf('unsuspend_subscription')).toHaveLength(unsuspends + 1);
+    expect(await one(a.sid)).toMatchObject({ status: 'active' });
+  });
+
+  it('minor: an in-doubt remove resent after the LMS forgot its key (404) is removed; unpaid conflict rows never block a scope switch', async () => {
+    const a = await paidStudent(grade, w);
+    await drain([a.sid]);
+    await voidPay(a.payments[0]!);
+    fake.lms.faults.push({ callname: 'remove_subscription', mode: 'timeout', applied: true });
+    await drain([a.sid]);
+    const row = await one(a.sid);
+    expect(row).toMatchObject({ inDoubt: true, op: 'remove' });
+    // 25 h later: the LMS no longer replays the key, and the subscription is gone (404)
+    fake.lms.advance(25 * 3600);
+    await pool.query("update lms_subscriptions set doubt_since = now() - interval '25 hours', next_attempt_at = now() where id = $1", [row['id']]);
+    await drain([a.sid]);
+    expect(await one(a.sid)).toMatchObject({ status: 'removed', inDoubt: false });
+
+    // the scope switch guard counts revocations and writes in doubt only, not unpaid conflict rows
+    const c = await mkStudent({ gradeId: grade });
+    students.push(c);
+    await pool.query(`update lms_subscriptions set in_doubt = false where in_doubt and environment = 'test' and instance_id = 1001`);
+    await pool.query(`update lms_subscriptions set status = 'removed' where environment = 'test' and instance_id = 1001 and not desired and status in ('active', 'removing')`);
+    await pool.query(`insert into lms_subscriptions (student_id, period_month, environment, instance_id, slot_key, status, desired)
+      values ($1, $2, 'test', 1001, 'g1', 'conflict', false)`, [c, M0]);
+    await expect(asOwner(() => api.putSettings({ instanceId: 1002 }))).resolves.toMatchObject({ instanceId: 1002 });
+  });
+
   it('SHOULD 12: rows of a frozen scope are never claimed', async () => {
     const sid = await mkStudent({ gradeId: grade });
     students.push(sid);
@@ -1127,7 +1226,7 @@ describe.skipIf(!ready)('LMS wake-ups and sweep check', () => {
     // the drain says when its next row falls due: the center is woken then, even when nobody uses it
     registerLmsDrainer(async (_d, t) => {
       seen.push(t.id);
-      return { nextDueAt: seen.length < 3 ? new Date(Date.now() + 1_200) : null };
+      return { nextDueInMs: seen.length < 3 ? 1_200 : null };
     });
     lmsWake(TENANT);
     await new Promise((r) => setTimeout(r, WAKE_DEBOUNCE_MS + 400));

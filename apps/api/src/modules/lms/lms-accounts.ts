@@ -29,7 +29,7 @@ import { LmsTransportError, type LmsAccount, type LmsClient } from './lms-client
 import { lmsError, lmsErrorCodeOf, type LmsOutcome } from './lms-errors.js';
 import { lmsClient, recordEvents, type ClientContext } from './lms-runtime.js';
 import { credentialsOf, loadSettings, scopeOf } from './lms-settings.js';
-import { loadRowsOf, rowDto, type SubscriptionRowDb } from './lms-subscriptions.js';
+import { loadRowsOf, rowDto, settingsKeyFp, type SubscriptionRowDb } from './lms-subscriptions.js';
 import { lmsWake } from './lms-wake.js';
 
 export interface StudentFacts {
@@ -201,7 +201,7 @@ export async function studentLms(conn: TenantConn, studentId: number): Promise<L
     studentId, enabled: row.enabled, environment: row.environment, instanceId: row.instanceId ?? null,
     manualAccountNumber: manual, auto,
     effective: manual ? { accountNumber: manual, source: 'manual' } : auto ? { accountNumber: auto.accountNumber, source: auto.source } : null,
-    rows: list.map(rowDto),
+    rows: list.map((r) => rowDto(r, settingsKeyFp(row))),
   };
 }
 

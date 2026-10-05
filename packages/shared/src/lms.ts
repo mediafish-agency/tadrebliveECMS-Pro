@@ -365,7 +365,7 @@ export type LmsErrorCode = (typeof LMS_ERROR_CODES)[number];
 
 /** Request-level refusals of /api/lms/* (no LMS call involved). */
 export const LMS_REQUEST_ERROR_CODES = [
-  'lms_confirm_production', 'lms_confirm_in_doubt', 'lms_not_retryable', 'lms_account_in_use', 'lms_pending_revocations',
+  'lms_confirm_production', 'lms_confirm_in_doubt', 'lms_not_retryable', 'lms_account_in_use', 'lms_pending_revocations', 'lms_key_changed',
 ] as const;
 export type LmsRequestErrorCode = (typeof LMS_REQUEST_ERROR_CODES)[number];
 
@@ -454,6 +454,17 @@ export const LMS_ERRORS: Readonly<Record<LmsApiErrorCode, { status: number; mess
     message: {
       ar: 'رقم حساب المنصة مستخدم لطالب آخر. تأكد من الرقم، أو أكّد الحفظ إذا كان الحساب مشتركًا فعلًا.',
       en: 'This platform account number is used by another student. Check it, or confirm saving if the account really is shared.',
+    },
+  },
+  /**
+   * retry of a row failed with reason key_changed while the saved keys are still another developer account's: the
+   * subscription can only be managed with the keys it was created with
+   */
+  lms_key_changed: {
+    status: 409,
+    message: {
+      ar: 'لا يمكن إعادة المحاولة بعد تغيير حساب المطوّر؛ أعد المفاتيح السابقة أو عالج الاشتراك على المنصة.',
+      en: 'This cannot be retried after the developer account changed: restore the previous keys, or handle the subscription on the platform.',
     },
   },
   /** PUT settings changes the environment / instance while subscriptions of the current one still have to be taken back */

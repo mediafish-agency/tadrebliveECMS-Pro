@@ -81,9 +81,10 @@ export const lmsKeyFingerprint = (publicKey: string): string => createHash('sha2
 /**
  * SQL (alias r): the row still has LMS work that money depends on: a live subscription of an unpaid month (remove /
  * suspend to do) or a write in doubt. Such rows are worked even while the integration is disabled, and a change of
- * environment / instance needs a confirmation while some are left.
+ * environment / instance needs a confirmation while some are left. (An unpaid `conflict` row is not one: it is only
+ * released locally, the LMS subscription is not ours.)
  */
-export const REVOCATION_SQL = sql`((not r.desired and r.status in ('active', 'removing', 'conflict')) or r.in_doubt)`;
+export const REVOCATION_SQL = sql`((not r.desired and r.status in ('active', 'removing')) or r.in_doubt)`;
 
 /* ------------------------------------------------------------------ timing */
 

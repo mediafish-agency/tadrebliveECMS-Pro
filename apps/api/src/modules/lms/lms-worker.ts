@@ -68,9 +68,15 @@ export interface DrainResult {
   calls: number;
   paused: boolean;
   skipped: null | 'disabled' | 'key_missing' | 'not_configured' | 'paused' | 'secret_unreadable';
-  /** when the next row / queue pair falls due (null: nothing scheduled) — the idle-center wake-up */
-  nextDueAt: Date | null;
+  /**
+   * milliseconds until the next row this drain's claim would take, or the next queue pair, measured on the database
+   * clock (null: nothing scheduled) — the idle-center wake-up. At least NO_PROGRESS_MIN_MS when the drain did nothing.
+   */
+  nextDueInMs: number | null;
 }
+
+/** a drain that reconciled and worked nothing waits at least this long before the next wake-up (no busy loop) */
+export const NO_PROGRESS_MIN_MS = 30_000;
 
 const keyMissingWarned = new Set<number>();
 const lastProbe = new Map<number, number>();
@@ -94,21 +100,28 @@ interface Drain {
   current: { rowId: number | null };
 }
 
-/** The next due time of the scope (rows and queue; only these students when given), on the database clock. */
-async function nextDue(db: TenantConn, scope: Scope, queue: boolean, studentIds?: readonly number[]): Promise<Date | null> {
-  const only = studentIds ? sql`and student_id = any(${pgArray(studentIds)}::int[])` : sql``;
-  const r = await rows<{ next: Date | string | null }>(db, sql`
-    select least(
-      (select min(next_attempt_at) from lms_subscriptions where environment = ${scope.environment} and instance_id = ${scope.instanceId}
-        and next_attempt_at is not null ${only}),
-      ${queue ? sql`(select min(due_at) from lms_queue where true ${only})` : sql`null::timestamptz`}) as next`);
-  const v = r[0]?.next;
-  return v ? new Date(v) : null;
+/**
+ * Milliseconds (database clock) until the next row the claim would take — the same filters: scope, students, the
+ * revocation-only filter while disabled, and a leased row counts from its lease end — or the next queue pair (enabled
+ * only). Negative = already due; null = nothing scheduled.
+ */
+async function nextDueIn(db: TenantConn, scope: Scope, revocationsOnly: boolean, studentIds?: readonly number[]): Promise<number | null> {
+  const onlyR = studentIds ? sql`and r.student_id = any(${pgArray(studentIds)}::int[])` : sql``;
+  const onlyQ = studentIds ? sql`and q.student_id = any(${pgArray(studentIds)}::int[])` : sql``;
+  const money = revocationsOnly ? sql`and ${REVOCATION_SQL}` : sql``;
+  const r = await rows<{ ms: number | null }>(db, sql`
+    select (extract(epoch from (least(
+      (select min(greatest(r.next_attempt_at, coalesce(r.locked_until, r.next_attempt_at))) from lms_subscriptions r
+        where r.environment = ${scope.environment} and r.instance_id = ${scope.instanceId} and r.next_attempt_at is not null ${onlyR} ${money}),
+      ${revocationsOnly ? sql`null::timestamptz` : sql`(select min(q.due_at) from lms_queue q where true ${onlyQ})`}
+    ) - now())) * 1000)::float8 as ms`);
+  const v = r[0]?.ms;
+  return v === null || v === undefined ? null : Number(v);
 }
 
 /** Work a center (see the file comment). Never throws for LMS failures. */
 export async function drainCenter(db: TenantConn, tenant: TenantRecord, o: DrainOptions = {}): Promise<DrainResult> {
-  const out: DrainResult = { reconciled: 0, processed: 0, calls: 0, paused: false, skipped: null, nextDueAt: null };
+  const out: DrainResult = { reconciled: 0, processed: 0, calls: 0, paused: false, skipped: null, nextDueInMs: null };
   const s = await loadSettings(db);
   if (s.instanceId == null) return { ...out, skipped: 'disabled' };
   const scope: Scope = { environment: s.environment, instanceId: s.instanceId };
@@ -119,7 +132,7 @@ export async function drainCenter(db: TenantConn, tenant: TenantRecord, o: Drain
     if (!left[0]?.n) return { ...out, skipped: 'disabled' };
   }
   const graceSec = o.offGraceSec ?? lmsTiming().offGraceSec;
-  if (!revocationsOnly) out.reconciled = await reconcileQueued(db, s, { studentIds: o.studentIds, offGraceSec: graceSec });
+  if (!revocationsOnly) out.reconciled = await reconcileQueued(db, s, { studentIds: o.studentIds, offGraceSec: graceSec, failKey: tenant.dbName });
 
   if (!secretBox().ready) {
     if (!keyMissingWarned.has(tenant.id)) {
@@ -160,7 +173,7 @@ export async function drainCenter(db: TenantConn, tenant: TenantRecord, o: Drain
   } else if (s.pausedReason) {
     const since = Math.max(lastProbe.get(tenant.id) ?? 0, s.pausedAt ? new Date(s.pausedAt).getTime() : 0);
     const probeAt = since + LMS_TIMING.pauseProbeMin * 60_000;
-    if (!o.probe && Date.now() < probeAt) return { ...out, paused: true, skipped: 'paused', nextDueAt: new Date(probeAt) };
+    if (!o.probe && Date.now() < probeAt) return { ...out, paused: true, skipped: 'paused', nextDueInMs: probeAt - Date.now() };
     lastProbe.set(tenant.id, Date.now());
     let ok = false;
     try {
@@ -170,7 +183,7 @@ export async function drainCenter(db: TenantConn, tenant: TenantRecord, o: Drain
       if (!(e instanceof LmsTransportError)) throw e;
     }
     await flushEvents();
-    if (!ok) return { ...out, calls: d.callCount, paused: true, skipped: 'paused', nextDueAt: new Date(Date.now() + LMS_TIMING.pauseProbeMin * 60_000) };
+    if (!ok) return { ...out, calls: d.callCount, paused: true, skipped: 'paused', nextDueInMs: LMS_TIMING.pauseProbeMin * 60_000 };
     await db.execute(sql`update lms_settings set paused_reason = null, paused_at = null where id = 1`);
     log.log(`LMS sync resumed for ${tenant.slug}`);
   }
@@ -215,8 +228,10 @@ export async function drainCenter(db: TenantConn, tenant: TenantRecord, o: Drain
   } finally {
     await flushNotifications(db, tenant, d.batch);
   }
-  const next = d.paused ? new Date(Date.now() + LMS_TIMING.pauseProbeMin * 60_000) : leftover ? new Date(Date.now() + 5_000) : await nextDue(db, scope, !revocationsOnly, o.studentIds);
-  return { ...out, calls: d.callCount, paused: d.paused, nextDueAt: next };
+  let next = d.paused ? LMS_TIMING.pauseProbeMin * 60_000 : leftover ? 5_000 : await nextDueIn(db, scope, revocationsOnly, o.studentIds);
+  // nothing reconciled or worked: never come back sooner than NO_PROGRESS_MIN_MS (a stuck pair, a lease of another drain)
+  if (next !== null && out.reconciled === 0 && out.processed === 0) next = Math.max(next, NO_PROGRESS_MIN_MS);
+  return { ...out, calls: d.callCount, paused: d.paused, nextDueInMs: next };
 }
 
 registerLmsDrainer((db, tenant) => drainCenter(db, tenant));
@@ -280,6 +295,9 @@ const rowState = (r: SubscriptionRowDb): RowState => ({
 const refOf = (r: SubscriptionRowDb, courseName?: string | null): RowRef => ({
   rowId: r.id, studentId: r.studentId, periodMonth: r.periodMonth, courseName: courseName ?? r.courseName ?? null,
 });
+
+/** op_params.liveStatus: the live status a row held before it failed (restored by a staff retry, RETRY_SET). */
+const liveStatusSql = (status: string): SQL => sql`op_params = coalesce(op_params, '{}'::jsonb) || jsonb_build_object('liveStatus', ${status}::text)`;
 
 async function dbNowMs(d: Drain): Promise<number> {
   const r = await rows<{ ms: number }>(d.db, sql`select (extract(epoch from now()) * 1000)::float8 as ms`);
@@ -371,7 +389,8 @@ async function processRow(d: Drain, claimed: SubscriptionRowDb, depth = 0): Prom
       await write(d, row, sql`next_attempt_at = now() + make_interval(secs => ${decision.seconds})`);
       return;
     case 'local':
-      await write(d, row, sql`status = ${decision.status}, status_reason = ${decision.reason}, next_attempt_at = null`);
+      await write(d, row, sql`status = ${decision.status}, status_reason = ${decision.reason}, next_attempt_at = null
+        ${decision.status === 'failed' && row.subscriptionId != null && row.status !== 'failed' ? sql`, ${liveStatusSql(row.status)}` : sql``}`);
       if (decision.requeue) await queuePair(d, row);
       if (decision.notify) d.batch.failed.push({ ...refOf(row), reason: failedReason({ reason: decision.reason }) });
       await fixNext(d, row.id);
@@ -454,6 +473,8 @@ async function applyResult(d: Drain, row: SubscriptionRowDb, res: ResultOf): Pro
   if (p.adopted !== undefined) parts.push(sql`adopted = ${p.adopted}`);
   if (p.stampKey) parts.push(sql`key_fp = ${d.keyFp}`);
   if (p.attempts !== undefined) parts.push(sql`attempts = ${p.attempts}`);
+  // a failed row that holds a subscription remembers its live status: a staff retry restores it (never a guess)
+  if (p.status === 'failed' && row.subscriptionId != null && row.status !== 'failed' && !p.bumpSeq) parts.push(liveStatusSql(row.status));
   // op_seq never moves while the row stays in doubt
   if (p.bumpSeq && !p.inDoubt) parts.push(sql`op_seq = op_seq + 1, op_key = null, op_params = null`);
   parts.push(sql`in_doubt = ${p.inDoubt}`, p.inDoubt ? sql`doubt_since = coalesce(doubt_since, now())` : sql`doubt_since = null`);
