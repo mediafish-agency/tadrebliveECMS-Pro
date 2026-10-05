@@ -13,7 +13,7 @@ import { I18nService } from '../i18n/i18n.service';
 import { ltrNumber } from '../i18n/ltr-number';
 import { NAV_BADGES } from '../notifications/nav-badges';
 import { UserPrefs } from '../prefs/user-prefs.service';
-import { PLATFORM_MENU, TENANT_MENU, groupForUrl, matchMenuItem, urlPath, visibleMenu, type MenuItem, type MenuSection } from './menu';
+import { PLATFORM_MENU, TENANT_MENU, groupForUrl, matchMenuItem, navCan, urlPath, visibleMenu, type MenuItem, type MenuSection } from './menu';
 import { NavCurrent, NavExpanded } from './nav-a11y';
 import { NavPins } from './nav-pins';
 import { NavState } from './nav-state';
@@ -285,7 +285,7 @@ export class Sidebar {
   protected readonly hidden = computed(() => this.mobile() && !this.drawerOpen());
   readonly sections = computed<MenuSection[]>(() => {
     this.auth.user(); // re-evaluate when the session/permissions change
-    return visibleMenu(this.ctx.isPlatform() ? PLATFORM_MENU : TENANT_MENU, (p) => this.auth.can(p), { desktopApp: this.desktopApp });
+    return visibleMenu(this.ctx.isPlatform() ? PLATFORM_MENU : TENANT_MENU, navCan(this.auth.user()), { desktopApp: this.desktopApp });
   });
   /** the one menu row of the current page (longest prefix), and its accordion group */
   protected readonly activeKey = computed(() => matchMenuItem(this.sections(), urlPath(this.nav.url()))?.key ?? null);

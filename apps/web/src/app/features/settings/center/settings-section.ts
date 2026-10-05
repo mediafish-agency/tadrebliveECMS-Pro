@@ -28,7 +28,7 @@ import { TID } from '@ecms/shared';
             {{ 'common.discard' | transloco }}
           </button>
           <button tuiButton type="button" appearance="accent" iconStart="@tui.check" (click)="save.emit()" [disabled]="!dirty()"
-                  [loading]="saving()" [attr.data-testid]="TID.settings.save">{{ 'common.save' | transloco }}</button>
+                  [loading]="saving()" [attr.data-testid]="saveTestId() ?? TID.settings.save">{{ 'common.save' | transloco }}</button>
         </div>
       }
     </section>
@@ -54,6 +54,8 @@ export class SettingsSection {
   readonly savable = input(true);
   readonly dirty = input(false);
   readonly saving = input(false);
+  /** data-testid of the save button (default TID.settings.save) */
+  readonly saveTestId = input<string | null>(null);
   readonly save = output<void>();
   readonly discard = output<void>();
 }

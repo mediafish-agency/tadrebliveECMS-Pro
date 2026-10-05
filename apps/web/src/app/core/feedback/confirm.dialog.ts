@@ -14,6 +14,8 @@ export interface ConfirmOptions {
   icon?: string;
   /** user must type this exact text to enable the confirm button (e.g. a center slug) */
   typeToConfirm?: string;
+  /** data-testid of the confirm button (default `confirm-ok`) */
+  confirmTestId?: string;
 }
 
 /** Generic yes/no dialog. Prefer ConfirmService.ask(). */
@@ -46,7 +48,7 @@ export interface ConfirmOptions {
     <div class="actions">
       <button tuiButton type="button" appearance="secondary" size="m" (click)="ctx.close(false)" data-testid="confirm-cancel">{{ o.cancelText ?? cancelLabel() }}</button>
       <button tuiButton type="button" size="m" [appearance]="o.danger ? 'primary-destructive' : 'accent'" [disabled]="!canConfirm()"
-              (click)="ctx.close(true)" data-testid="confirm-ok">{{ o.confirmText ?? confirmLabel() }}</button>
+              (click)="ctx.close(true)" [attr.data-testid]="o.confirmTestId ?? 'confirm-ok'">{{ o.confirmText ?? confirmLabel() }}</button>
     </div>
   `,
 })

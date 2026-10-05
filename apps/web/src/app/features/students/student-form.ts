@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, effect, inject, input } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
 import { FormShell } from '../../engine/form/form-shell';
-import { StudentFormState } from './student-form.state';
+import { StudentFormState, isStudentTab } from './student-form.state';
 import { StudentHeader } from './student-header';
 import { StudentTabs } from './student-tabs';
 
@@ -27,6 +28,9 @@ export class StudentForm {
   readonly recordId = input.required<string>();
 
   constructor() {
+    // ?tab=lms (e.g. «فتح الطالب» on a platform subscription) opens that tab when it is available
+    const tab = inject(ActivatedRoute).snapshot.queryParamMap.get('tab');
+    if (isStudentTab(tab)) this.state.tab.set(tab);
     effect(() => {
       const id = Number(this.recordId());
       this.state.studentId.set(Number.isInteger(id) && id > 0 ? id : null);

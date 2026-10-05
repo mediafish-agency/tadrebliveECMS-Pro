@@ -3,6 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 import { TuiButton, TuiCell, TuiIcon, TuiTitle, tuiCellOptionsProvider } from '@taiga-ui/core';
 import { TuiAvatar, TuiProgress } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { canManageLms } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
 import { AuthService } from '../../core/auth/auth.service';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -15,12 +16,13 @@ import { ContactSection } from './center/contact.section';
 import { DomainSection } from './center/domain.section';
 import { FinanceSection } from './center/finance.section';
 import { IdentitySection } from './center/identity.section';
+import { LmsSection } from './center/lms.section';
 import { RolesSection } from './center/roles.section';
 import { UsersSection } from './center/users.section';
 import { WhatsappSection } from './center/whatsapp.section';
 
 interface SectionDef {
-  key: 'identity' | 'contact' | 'whatsapp' | 'finance' | 'academic' | 'domain' | 'users' | 'roles' | 'announcements';
+  key: 'identity' | 'contact' | 'whatsapp' | 'finance' | 'academic' | 'domain' | 'users' | 'roles' | 'announcements' | 'lms';
   icon: string;
   perm: string;
 }
@@ -35,6 +37,8 @@ const SECTIONS: readonly SectionDef[] = [
   { key: 'users', icon: 'users-round', perm: 'users:manage' },
   { key: 'roles', icon: 'shield-user', perm: 'users:manage' },
   { key: 'announcements', icon: 'megaphone', perm: 'announcement:send' },
+  // «المنصة التعليمية»: never for teacher-limited users (canManageLms), whatever their roles grant
+  { key: 'lms', icon: 'monitor-play', perm: 'lms:manage' },
 ];
 
 /** OWNER: F1. /settings/center/:section — vertical tabs (TuiCell rows), one card per section. */
@@ -43,7 +47,7 @@ const SECTIONS: readonly SectionDef[] = [
   imports: [
     RouterLink, TranslocoPipe, TuiAvatar, TuiButton, TuiCell, TuiIcon, TuiProgress, TuiTitle, PageHeader,
     IdentitySection, ContactSection, WhatsappSection, FinanceSection, AcademicSection, DomainSection, UsersSection, RolesSection,
-    AnnouncementsSection,
+    AnnouncementsSection, LmsSection,
   ],
   providers: [CenterSettingsStore, SETTINGS_SCOPE, tuiCellOptionsProvider({ size: 'm' })],
   template: `
@@ -89,6 +93,7 @@ const SECTIONS: readonly SectionDef[] = [
               @case ('users') { <ecms-users-section /> }
               @case ('roles') { <ecms-roles-section /> }
               @case ('announcements') { <ecms-announcements-section /> }
+              @case ('lms') { <ecms-lms-section /> }
             }
           </div>
         </div>
@@ -146,8 +151,8 @@ export class CenterSettingsPage {
   private injector = inject(Injector);
 
   readonly sections = computed(() => {
-    this.auth.user();
-    return SECTIONS.filter((s) => this.auth.can(s.perm));
+    const user = this.auth.user();
+    return SECTIONS.filter((s) => (s.perm === 'lms:manage' ? canManageLms(user) : this.auth.can(s.perm)));
   });
   readonly current = computed(() => {
     const list = this.sections();

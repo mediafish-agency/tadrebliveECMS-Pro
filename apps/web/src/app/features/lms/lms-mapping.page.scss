@@ -1,0 +1,117 @@
+// «ربط الدورات بالصفوف»: a grade × month grid in a raised card. The first column and the month row stay put while the
+// grid scrolls inside its card (both axes), so a phone scrolls months sideways without losing the grade names.
+:host { display: block; }
+
+.intro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ecms-space-3); }
+.hint { margin: 0; color: var(--ecms-text-2); font: var(--ecms-font-label); font-weight: 400; max-inline-size: 70ch; }
+.legend {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2) var(--ecms-space-4); margin: 0; padding: 0; list-style: none;
+  font: var(--ecms-font-caption); color: var(--ecms-text-2);
+  li { display: inline-flex; align-items: center; gap: 6px; }
+  .cell.demo { min-block-size: 28px; inline-size: auto; padding-block: 2px; cursor: default; }
+}
+
+.grid-card { position: relative; transition: opacity var(--ecms-dur) var(--ecms-ease); }
+.grid-card.busy { opacity: .7; }
+
+.scroller {
+  overflow: auto;
+  max-block-size: calc(100dvh - var(--ecms-topbar-h, 64px) - 220px);
+  min-block-size: 240px;
+  overscroll-behavior-x: contain;
+  &:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: -2px; }
+}
+
+$head-w: 208px;
+$cell-w: 156px;
+
+.grid {
+  border-collapse: separate; border-spacing: 0; inline-size: max-content; min-inline-size: 100%;
+  font: var(--ecms-font-body);
+
+  th, td { padding: 6px; border-block-end: 1px solid var(--ecms-border); vertical-align: middle; background: var(--ecms-surface); }
+
+  thead th {
+    position: sticky; inset-block-start: 0; z-index: 2; background: var(--ecms-surface-2);
+    font: var(--ecms-font-label); color: var(--ecms-text-2); text-align: start; white-space: nowrap;
+    padding-block: 10px; padding-inline: 10px;
+  }
+  .corner { inset-inline-start: 0; z-index: 3; min-inline-size: $head-w; inline-size: $head-w; }
+  .month { min-inline-size: $cell-w; inline-size: $cell-w; }
+  .month .m-name { display: block; color: var(--ecms-text); font-weight: 600; }
+  .month .m-year { display: block; font: var(--ecms-font-caption); color: var(--ecms-text-3); font-variant-numeric: tabular-nums; }
+  .month.now { box-shadow: inset 0 -2px 0 var(--ecms-signal); }
+  .month.now .m-name::after {
+    content: ''; display: inline-block; inline-size: 6px; block-size: 6px; border-radius: 50%; background: var(--ecms-signal);
+    margin-inline-start: 6px; vertical-align: middle;
+  }
+
+  .row-head {
+    position: sticky; inset-inline-start: 0; z-index: 1; text-align: start; min-inline-size: $head-w; inline-size: $head-w; max-inline-size: $head-w;
+    padding-inline: 14px 10px; box-shadow: inset calc(-1px * var(--tui-inline, 1)) 0 0 var(--ecms-border);
+  }
+  .g-name { display: flex; min-inline-size: 0; font-weight: 600; color: var(--ecms-text); }
+  .expand {
+    display: inline-flex; align-items: center; gap: 4px; margin-block-start: 4px; padding: 2px 6px; margin-inline-start: -6px;
+    border: 0; border-radius: var(--ecms-radius-xs); background: none; color: var(--ecms-text-2); font: var(--ecms-font-caption); cursor: pointer;
+    tui-icon { font-size: 14px; }
+    &:hover { background: var(--ecms-surface-2); color: var(--ecms-text); }
+    &:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: 1px; }
+    .dot { inline-size: 6px; block-size: 6px; border-radius: 50%; background: var(--ecms-ink); }
+  }
+  tr.grade.open > * { border-block-end-color: transparent; }
+  tr.subject > * { background: var(--ecms-canvas); }
+  tr.subject:not(.last) > * { border-block-end-color: transparent; }
+  .row-head.sub {
+    display: table-cell; font: var(--ecms-font-label); font-weight: 500; color: var(--ecms-text-2); padding-inline-start: 18px;
+    .branch { font-size: 14px; color: var(--ecms-text-3); margin-inline-end: 4px; vertical-align: -2px; }
+  }
+  // the current month: a faint neutral band (red stays on the header's underline and dot)
+  td.now { background-color: color-mix(in srgb, var(--ecms-ink) 4%, var(--ecms-surface)); }
+  tr.subject td.now { background-color: color-mix(in srgb, var(--ecms-ink) 4%, var(--ecms-canvas)); }
+}
+
+// a cell: a chip-like button filling its column
+.cell {
+  position: relative; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 1px;
+  inline-size: 100%; min-block-size: 48px; box-sizing: border-box; padding: 6px 10px; padding-inline-end: 30px;
+  border-radius: var(--ecms-radius-m); border: 1px solid transparent; background: none; color: var(--ecms-text);
+  font: inherit; text-align: start; cursor: pointer;
+  transition: background-color var(--ecms-dur) var(--ecms-ease), border-color var(--ecms-dur) var(--ecms-ease), box-shadow var(--ecms-dur) var(--ecms-ease);
+  tui-icon { font-size: 14px; flex: none; }
+  .course { font-weight: 600; font-size: 13px; line-height: 1.4; max-inline-size: 100%; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
+  .group { font: var(--ecms-font-caption); color: var(--ecms-text-2); max-inline-size: 100%; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
+  .label { font: var(--ecms-font-caption); min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
+  &:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: 1px; }
+  &:disabled { cursor: default; }
+  &:not(:disabled):hover { box-shadow: var(--ecms-elevation-2); }
+
+  &[data-state='mapped'] { background: var(--ecms-ink-soft); border-color: transparent; }
+  &[data-state='mapped']:not(:disabled):hover { background: var(--ecms-surface); border-color: var(--ecms-border-strong); }
+  &[data-state='none'] {
+    flex-direction: row; align-items: center; gap: 6px; color: var(--ecms-text-2); background: var(--ecms-surface-2);
+    background-image: repeating-linear-gradient(135deg, transparent 0 6px, var(--ecms-border) 6px 7px);
+  }
+  &[data-state='unmapped'] {
+    flex-direction: row; align-items: center; gap: 6px; color: var(--ecms-text-2); border: 1px dashed var(--ecms-border-strong);
+  }
+  &[data-state='unmapped']:not(:disabled):hover { color: var(--ecms-text); border-style: solid; background: var(--ecms-surface); }
+  &[data-state='inherited'] { color: var(--ecms-text-3); border: 1px dashed transparent; }
+  &[data-state='inherited']:not(:disabled):hover { border-color: var(--ecms-border-strong); color: var(--ecms-text-2); background: var(--ecms-surface); }
+
+  .wait { position: absolute; inset-block-start: 50%; inset-inline-end: 6px; transform: translateY(-50%); font-variant-numeric: tabular-nums; }
+}
+.legend .cell { padding-inline-end: 10px; }
+
+.sk-row { display: flex; gap: var(--ecms-space-3); padding: var(--ecms-space-3) var(--ecms-space-4); border-block-end: 1px solid var(--ecms-border);
+  .sk-head { inline-size: 180px; } .sk-cell { inline-size: 130px; block-size: 36px; border-radius: var(--ecms-radius-m); } }
+
+@media (max-width: 599.98px) {
+  .scroller { max-block-size: calc(100dvh - 200px); }
+  .grid {
+    .corner, .row-head { min-inline-size: 132px; inline-size: 132px; max-inline-size: 132px; padding-inline: 10px 6px; }
+    .month { min-inline-size: 132px; inline-size: 132px; }
+  }
+  .cell { min-block-size: 44px; }
+  .legend { gap: var(--ecms-space-2) var(--ecms-space-3); }
+}

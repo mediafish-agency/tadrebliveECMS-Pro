@@ -2,7 +2,7 @@
   <tui-tabs class="tabs" role="tablist" [activeItemIndex]="tabIndex()" (activeItemIndexChange)="onTab($event)">
     @for (tab of tabs(); track tab) {
       <button tuiTab type="button" role="tab" [id]="'student-tab-' + tab" [attr.aria-selected]="tab === current()" aria-controls="student-tabpanel"
-        [iconStart]="icons[tab]" [attr.data-testid]="TID.form.tab(tab)">{{ t('students.tabs.' + tab) }}</button>
+        [iconStart]="icons[tab]" [attr.data-testid]="tab === 'lms' ? TID.lms.student.tab : TID.form.tab(tab)">{{ t('students.tabs.' + tab) }}</button>
     }
   </tui-tabs>
 
@@ -70,6 +70,10 @@
 
       @case ('billing') {
         <ecms-student-billing />
+      }
+
+      @case ('lms') {
+        <ecms-student-lms-panel [studentId]="state.studentId()!" [studentName]="studentName()" />
       }
     }
   </div>

@@ -70,7 +70,8 @@
       "domain": "Domain",
       "users": "Users",
       "roles": "Roles & permissions",
-      "announcements": "Announcements"
+      "announcements": "Announcements",
+      "lms": "LMS"
     },
     "hints": {
       "identity": "Center name and logo",
@@ -81,7 +82,8 @@
       "domain": "Center link and custom domain",
       "users": "Who can sign in",
       "roles": "What each role can do",
-      "announcements": "Send a notice to the center's users"
+      "announcements": "Send a notice to the center's users",
+      "lms": "Automatic subscriptions to LMS courses"
     },
     "nameAr": "Center name (Arabic)",
     "nameEn": "Center name (English)",
