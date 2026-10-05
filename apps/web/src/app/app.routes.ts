@@ -1,4 +1,6 @@
-import type { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { Router, type Routes } from '@angular/router';
+import { AppContext } from './core/context/app-context';
 import { authGuard, guestGuard } from './core/auth/auth.guard';
 import { homeRedirectGuard } from './core/auth/home';
 import { unsavedChangesGuard } from './engine/form/pending-changes';
@@ -27,6 +29,12 @@ export const routes: Routes = [
       { path: 'attendance', loadComponent: () => import('./features/attendance/attendance-day.page').then((m) => m.AttendanceDayPage) },
       { path: 'attendance/:sessionId', loadComponent: () => import('./features/attendance/attendance-sheet.page').then((m) => m.AttendanceSheetPage) },
       { path: 'reminders', loadComponent: () => import('./features/reminders/reminders.page').then((m) => m.RemindersPage) },
+      // a center user's notifications (the platform console has none)
+      {
+        path: 'notifications',
+        canActivate: [() => !inject(AppContext).isPlatform() || inject(Router).parseUrl('/')],
+        loadComponent: () => import('./features/notifications/notifications.page').then((m) => m.NotificationsPage),
+      },
       { path: 'settings/me', loadComponent: () => import('./features/settings/my-settings.page').then((m) => m.MySettingsPage) },
       { path: 'settings/center', redirectTo: 'settings/center/identity' },
       { path: 'settings/center/:section', loadComponent: () => import('./features/settings/center-settings.page').then((m) => m.CenterSettingsPage) },

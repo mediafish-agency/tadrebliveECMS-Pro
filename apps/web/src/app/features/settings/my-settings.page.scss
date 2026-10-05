@@ -25,6 +25,14 @@
 .opt-label { display: flex; flex-direction: column; gap: 2px; font-weight: 500; }
 .opt-hint { color: var(--ecms-text-3); font-size: 12px; font-weight: 400; }
 .switch-row { cursor: pointer; }
+.heads { min-inline-size: 0; display: flex; flex-direction: column; gap: 2px; }
+.card-hint { margin: 0; color: var(--ecms-text-2); font: var(--ecms-font-caption); }
+.with-ico { flex-direction: row; align-items: flex-start; gap: var(--ecms-space-3); min-inline-size: 0; flex: 1; }
+.opt-text { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
+.row-ico { flex: none; font-size: 20px; color: var(--ecms-text-2); margin-block-start: 1px; }
+.opt-warn { display: inline-flex; align-items: center; gap: 6px; color: var(--ecms-bad); font-size: 12px; font-weight: 500; }
+.opt-warn tui-icon { font-size: 14px; }
+.opt-row input[tuiSwitch] { flex: none; }
 tui-segmented tui-icon { font-size: 18px; }
 .form-grid { margin-block-start: var(--ecms-space-2); }
 

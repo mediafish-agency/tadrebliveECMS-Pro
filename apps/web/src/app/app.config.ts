@@ -11,10 +11,14 @@ import { I18nService } from './core/i18n/i18n.service';
 import { ThemeService } from './core/theme/theme.service';
 import { provideEcmsTaiga } from './core/ui/taiga.providers';
 import { UserPrefs } from './core/prefs/user-prefs.service';
+import { NAV_BADGES } from './core/notifications/nav-badges';
+import { NotificationsStore } from './core/notifications/notifications.store';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
+    // side-menu badges: the store's counts with the live unread total (the store runs only for a signed-in center user)
+    { provide: NAV_BADGES, useFactory: () => inject(NotificationsStore).navBadges },
     ...provideEcmsTaiga(),
     provideRouter(routes, withComponentInputBinding(), withRouterConfig({ paramsInheritanceStrategy: 'always' })),
     provideHttpClient(withFetch(), withInterceptors([apiInterceptor])),

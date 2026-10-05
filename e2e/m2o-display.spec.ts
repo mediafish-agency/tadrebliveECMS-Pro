@@ -8,6 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { TID, type M2O } from '@ecms/shared';
 import { ApiSession } from './helpers/api.js';
 import { loginAs } from './helpers/auth.js';
+import { watchNetwork } from './helpers/ui.js';
 import { ENV } from './helpers/env.js';
 
 const DEMO = { login: '01000000009', password: 'UiDemo2026x' };
@@ -27,6 +28,7 @@ function watchErrors(page: Page): string[] {
 
 test('opened group: every many2one shows its display name and the form stays clean', async ({ page }) => {
   const errors = watchErrors(page);
+  const net = watchNetwork(page);
   const api = ApiSession.fromLogin(page, ENV.baseUrl, await loginAs(page, ENV.baseUrl, DEMO.login, DEMO.password));
   const record = await api.get('group', 1);
   const expected = Object.entries(record).filter((e): e is [string, M2O] => isM2O(e[1]));
@@ -54,8 +56,9 @@ test('opened group: every many2one shows its display name and the form stays cle
     };
 
     await check();
-    // nothing may reset the text (or dirty the form) once the page has settled either
-    await page.waitForLoadState('networkidle');
+    // nothing may reset the text (or dirty the form) once the page has settled either (not «networkidle»: the
+    // notifications stream is always open)
+    await net.quiet();
     await check();
   }
   expect(errors).toEqual([]);

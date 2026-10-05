@@ -200,5 +200,159 @@
     "custom": "Custom domain",
     "added": "Domain added ✓ — configure DNS then press Verify",
     "removed": "Domain removed"
+  },
+  "notif": {
+    "title": "Notifications",
+    "bell": "Notifications",
+    "bellUnread": "Unread notifications: {{count}}",
+    "markAllRead": "Mark all as read",
+    "viewAll": "View all notifications",
+    "empty": "No notifications",
+    "emptyHint": "New notifications show up here as they arrive.",
+    "unread": "Unread",
+    "justNow": "Just now",
+    "loadError": "Could not load notifications. Try again.",
+    "desktopPrompt": "Turn on desktop alerts to get notifications while this tab is in the background.",
+    "desktopEnable": "Turn on",
+    "desktopEnabled": "Desktop alerts are on",
+    "desktopBlocked": "Desktop alerts are blocked by the browser.",
+    "toast": {
+      "open": "View"
+    },
+    "desktop": {
+      "summary": "New notifications: {{count}}",
+      "summaryBody": "Click to view them."
+    },
+    "cat": {
+      "money": "Money",
+      "attendance": "Attendance",
+      "groups": "Groups & sessions",
+      "system": "System",
+      "account": "Account",
+      "announcement": "Announcements"
+    },
+    "page": {
+      "subtitle": "What happened in your center, newest first",
+      "all": "All",
+      "unread": "Unread",
+      "filter": "Filter notifications",
+      "categories": "Categories",
+      "more": "Show more",
+      "markRead": "Mark as read",
+      "delete": "Delete",
+      "deleted": "Notification deleted",
+      "emptyUnread": "No unread notifications",
+      "emptyCategory": "No notifications in this category",
+      "emptyHint": "New notifications show up here as they arrive.",
+      "showAll": "Show all"
+    },
+    "k": {
+      "payment": {
+        "collected": {
+          "title": "Payment collected",
+          "body": "{{studentName}}: {{amount}}, receipt {{receiptNo}}",
+          "many": "Payments collected: {{count}}"
+        },
+        "voided": {
+          "title": "Payment voided",
+          "body": "{{studentName}}: {{amount}}, reason: {{reason}}",
+          "many": "Payments voided: {{count}}"
+        }
+      },
+      "dues": {
+        "overdue_digest": {
+          "title": "Students overdue: {{count}}",
+          "body": "Total overdue: {{amount}}"
+        }
+      },
+      "billing": {
+        "monthly_ran": {
+          "title": "Installments created for {{month}}",
+          "body": "Installments: {{count}}"
+        }
+      },
+      "attendance": {
+        "not_taken": {
+          "title": "Attendance not taken yet",
+          "body": "{{groupName}}, {{date}} {{startTime}}"
+        },
+        "absences": {
+          "title": "Absent: {{count}}",
+          "body": "{{groupName}}, {{date}} {{startTime}}"
+        },
+        "guest_joined": {
+          "title": "A student from another group attended",
+          "body": "{{studentName}}: {{groupName}}, {{date}} {{startTime}}"
+        }
+      },
+      "session": {
+        "cancelled": {
+          "title": "Session cancelled",
+          "body": "{{groupName}}, {{date}} {{startTime}}",
+          "many": "Sessions cancelled: {{count}}"
+        },
+        "moved": {
+          "title": "Session moved",
+          "body": "{{groupName}}: {{fromDate}} {{fromTime}} → {{date}} {{startTime}}",
+          "many": "Sessions moved: {{count}}"
+        },
+        "substitute": {
+          "title": "Session teacher changed",
+          "body": "{{groupName}}, {{date}} {{startTime}}: {{teacherName}}",
+          "many": "Sessions with another teacher: {{count}}"
+        }
+      },
+      "group": {
+        "full": {
+          "title": "Group is full",
+          "body": "{{groupName}}, capacity: {{capacity}}"
+        },
+        "low_seats": {
+          "title": "Seats left: {{seats}}",
+          "body": "{{groupName}}"
+        },
+        "waitlist": {
+          "title": "Waiting list: {{waiting}}",
+          "body": "{{groupName}}"
+        }
+      },
+      "import": {
+        "done": {
+          "title": "Import finished: {{modelLabel}}",
+          "body": "Added: {{created}}, updated: {{updated}}",
+          "many": "Imports finished: {{count}}"
+        },
+        "failed": {
+          "title": "Import failed: {{modelLabel}}",
+          "body": "{{fileName}}",
+          "many": "Imports failed: {{count}}"
+        }
+      },
+      "user": {
+        "created": {
+          "title": "New user",
+          "body": "{{userName}}",
+          "many": "New users: {{count}}"
+        }
+      },
+      "account": {
+        "roles_changed": {
+          "title": "Your roles were changed",
+          "body": "Your roles now: {{roles}}",
+          "many": "Changes to your roles: {{count}}"
+        },
+        "password_reset": {
+          "title": "Your password was reset",
+          "body": "If you did not ask for this, contact the center's management.",
+          "many": "Password resets: {{count}}"
+        }
+      },
+      "announcement": {
+        "title": "Announcement"
+      },
+      "unknown": {
+        "title": "New notification"
+      }
+    }
   }
 }

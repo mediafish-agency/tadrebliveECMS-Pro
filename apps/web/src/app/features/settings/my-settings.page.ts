@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { FormControl, NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { TuiButton, TuiDataList, TuiDropdown, TuiIcon, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { TuiAvatar, TuiButtonLoading, TuiChevron, TuiSegmented, TuiSelect, TuiSwitch } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { TID, type Lang, type UserSettings } from '@ecms/shared';
+import { MUTABLE_CATEGORIES, TID, type Lang, type MutableCategory, type NotifCategory, type UserSettings, type UserSettingsPatch } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
 import { AuthService } from '../../core/auth/auth.service';
 import { Toast } from '../../core/feedback/toast.service';
@@ -14,6 +14,7 @@ import { PAGE_SIZES, UserPrefs } from '../../core/prefs/user-prefs.service';
 import { PageHeader } from '../../core/ui/page-header';
 import { EcmsDialogs } from '../../core/ui/dialogs';
 import { initialsOf } from '../../core/layout/user-menu';
+import { DesktopNotifier } from '../../core/notifications/desktop-notifier';
 import { SETTINGS_SCOPE } from './center/center-section.base';
 import { ChangePasswordDialog } from './change-password.dialog';
 
@@ -39,7 +40,23 @@ const buildForm = (fb: NonNullableFormBuilder) =>
     pageSize: [80],
     home: ['/'],
     sidebarCollapsed: [false],
+    /** on = receive the category (UserSettings.notificationPrefs.muted holds the ones switched off) */
+    notif: fb.group({
+      money: [true],
+      attendance: [true],
+      groups: [true],
+      system: [true],
+      desktop: [false],
+    }),
   });
+
+/** Categories that always arrive: shown as switched on and disabled. */
+const ALWAYS_ON: readonly NotifCategory[] = ['account', 'announcement'];
+
+/** Lucide icon per notification category (the prefs rows). */
+const CATEGORY_ICON: Record<NotifCategory, string> = {
+  money: 'banknote', attendance: 'clipboard-check', groups: 'users', system: 'settings', account: 'shield-check', announcement: 'megaphone',
+};
 
 /** OWNER: F1. /settings/me — the signed-in user's preferences + password. */
 @Component({
@@ -62,6 +79,12 @@ export class MySettingsPage {
   private toast = inject(Toast);
   private i18n = inject(I18nService);
   private dialogs = inject(EcmsDialogs);
+  protected readonly desktop = inject(DesktopNotifier);
+  protected readonly mutable = MUTABLE_CATEGORIES;
+  protected readonly alwaysOn = ALWAYS_ON;
+  protected readonly categoryIcon = CATEGORY_ICON;
+  /** the always-on rows: a disabled switch needs a control too (a Taiga switch without one is inert) */
+  protected readonly alwaysOnControl = new FormControl({ value: true, disabled: true }, { nonNullable: true });
 
   readonly form = buildForm(inject(NonNullableFormBuilder));
   readonly state = formState(this.form);
@@ -96,7 +119,21 @@ export class MySettingsPage {
       pageSize: PAGE_SIZES.includes(s.pageSize as (typeof PAGE_SIZES)[number]) ? s.pageSize : 80,
       home: homes.includes(s.home) ? s.home : (homes[0] ?? '/'),
       sidebarCollapsed: s.sidebarCollapsed,
+      notif: {
+        ...(Object.fromEntries(MUTABLE_CATEGORIES.map((c) => [c, !s.notificationPrefs.muted.includes(c)])) as Record<MutableCategory, boolean>),
+        desktop: s.notificationPrefs.desktop,
+      },
     });
+  }
+
+  /**
+   * Turning desktop alerts on asks the browser for permission right away (this runs in the click); when the browser
+   * refuses, the switch goes back off and the row says how to allow it.
+   */
+  async onDesktopToggle(on: boolean) {
+    if (!on) return;
+    const ctrl = this.form.controls.notif.controls.desktop;
+    if ((await this.desktop.request()) !== 'granted') ctrl.setValue(false);
   }
 
   discard() {
@@ -104,8 +141,12 @@ export class MySettingsPage {
   }
 
   async save() {
-    const v = this.form.getRawValue();
-    const patch: Partial<UserSettings> = { ...v, pageSize: Number(v.pageSize) };
+    const { notif, ...v } = this.form.getRawValue();
+    const patch: UserSettingsPatch = {
+      ...v,
+      pageSize: Number(v.pageSize),
+      notificationPrefs: { muted: MUTABLE_CATEGORIES.filter((c) => !notif[c]), desktop: notif.desktop },
+    };
     this.saving.set(true);
     try {
       await this.prefs.save(patch);

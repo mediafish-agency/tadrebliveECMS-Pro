@@ -26,6 +26,12 @@ for (const c of combos) {
   });
   await ctx.route(/\/api\/settings\/me$/, (route) => (route.request().method() === 'PATCH' ? route.fulfill({ status: 200, body: '{}' }) : route.continue()));
   const page = await ctx.newPage();
+  // «networkidle» never comes once signed in (the notifications stream stays open): wait for the other requests instead
+  const inflight = new Set(); let last = Date.now();
+  const counted = (r) => !/\/api\/notifications\/stream/.test(r.url());
+  page.on('request', (r) => { if (counted(r)) { inflight.add(r); last = Date.now(); } });
+  for (const ev of ['requestfinished', 'requestfailed']) page.on(ev, (r) => { if (inflight.delete(r)) last = Date.now(); });
+  const settle = async () => { const end = Date.now() + 15000; while (Date.now() < end && (inflight.size || Date.now() - last < 500)) await page.waitForTimeout(100); };
   page.on('console', (m) => { if (m.type() === 'error' && !/401|Unauthorized/.test(m.text())) { errors++; console.log(`  [console ${key}] ${m.text().slice(0, 160)}`); } });
   page.on('pageerror', (e) => { errors++; console.log(`  [pageerror ${key}] ${String(e).slice(0, 160)}`); });
   await page.goto(base + '/login', { waitUntil: 'networkidle' });
@@ -36,7 +42,7 @@ for (const c of combos) {
     await page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 15000 }).catch(() => {});
   }
   for (const r of routes.length ? routes : ['/']) {
-    await page.goto(base + r, { waitUntil: 'networkidle' }); await page.waitForTimeout(600);
+    await page.goto(base + r, { waitUntil: 'load' }); await settle(); await page.waitForTimeout(600);
     const name = `${(r.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '') || 'home')}-${key}.png`;
     await page.screenshot({ path: `${out}/${name}`, fullPage: c.tag === 'desk' });
     console.log('shot', name);

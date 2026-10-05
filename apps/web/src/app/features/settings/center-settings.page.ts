@@ -8,6 +8,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { PageHeader } from '../../core/ui/page-header';
 import { AcademicSection } from './center/academic.section';
+import { AnnouncementsSection } from './center/announcements.section';
 import { SETTINGS_SCOPE } from './center/center-section.base';
 import { CenterSettingsStore } from './center/center-settings.store';
 import { ContactSection } from './center/contact.section';
@@ -19,7 +20,7 @@ import { UsersSection } from './center/users.section';
 import { WhatsappSection } from './center/whatsapp.section';
 
 interface SectionDef {
-  key: 'identity' | 'contact' | 'whatsapp' | 'finance' | 'academic' | 'domain' | 'users' | 'roles';
+  key: 'identity' | 'contact' | 'whatsapp' | 'finance' | 'academic' | 'domain' | 'users' | 'roles' | 'announcements';
   icon: string;
   perm: string;
 }
@@ -33,6 +34,7 @@ const SECTIONS: readonly SectionDef[] = [
   { key: 'domain', icon: 'globe', perm: 'settings:center' },
   { key: 'users', icon: 'users-round', perm: 'users:manage' },
   { key: 'roles', icon: 'shield-user', perm: 'users:manage' },
+  { key: 'announcements', icon: 'megaphone', perm: 'announcement:send' },
 ];
 
 /** OWNER: F1. /settings/center/:section — vertical tabs (TuiCell rows), one card per section. */
@@ -41,6 +43,7 @@ const SECTIONS: readonly SectionDef[] = [
   imports: [
     RouterLink, TranslocoPipe, TuiAvatar, TuiButton, TuiCell, TuiIcon, TuiProgress, TuiTitle, PageHeader,
     IdentitySection, ContactSection, WhatsappSection, FinanceSection, AcademicSection, DomainSection, UsersSection, RolesSection,
+    AnnouncementsSection,
   ],
   providers: [CenterSettingsStore, SETTINGS_SCOPE, tuiCellOptionsProvider({ size: 'm' })],
   template: `
@@ -85,6 +88,7 @@ const SECTIONS: readonly SectionDef[] = [
               @case ('domain') { <ecms-domain-section /> }
               @case ('users') { <ecms-users-section /> }
               @case ('roles') { <ecms-roles-section /> }
+              @case ('announcements') { <ecms-announcements-section /> }
             }
           </div>
         </div>

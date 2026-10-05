@@ -200,5 +200,159 @@
     "custom": "نطاق خاص",
     "added": "تمت إضافة النطاق ✓ — اضبط سجلات DNS، ثم اضغط «تحقق»",
     "removed": "تمت إزالة النطاق"
+  },
+  "notif": {
+    "title": "الإشعارات",
+    "bell": "الإشعارات",
+    "bellUnread": "الإشعارات غير المقروءة: {{count}}",
+    "markAllRead": "تحديد الكل كمقروء",
+    "viewAll": "عرض كل الإشعارات",
+    "empty": "لا توجد إشعارات",
+    "emptyHint": "ستظهر هنا الإشعارات الجديدة فور وصولها.",
+    "unread": "غير مقروء",
+    "justNow": "الآن",
+    "loadError": "تعذّر تحميل الإشعارات. حاول مرة أخرى.",
+    "desktopPrompt": "فعّل تنبيهات سطح المكتب لتصلك الإشعارات عندما تكون الصفحة في الخلفية.",
+    "desktopEnable": "تفعيل",
+    "desktopEnabled": "تم تفعيل تنبيهات سطح المكتب",
+    "desktopBlocked": "تنبيهات سطح المكتب غير مسموح بها من المتصفح.",
+    "toast": {
+      "open": "عرض"
+    },
+    "desktop": {
+      "summary": "إشعارات جديدة: {{count}}",
+      "summaryBody": "اضغط لعرض الإشعارات."
+    },
+    "cat": {
+      "money": "المالية",
+      "attendance": "الحضور",
+      "groups": "المجموعات والحصص",
+      "system": "النظام",
+      "account": "الحساب",
+      "announcement": "الإعلانات"
+    },
+    "page": {
+      "subtitle": "آخر المستجدات في المركز، الأحدث أولًا",
+      "all": "الكل",
+      "unread": "غير المقروءة",
+      "filter": "تصفية الإشعارات",
+      "categories": "الفئات",
+      "more": "عرض المزيد",
+      "markRead": "تحديد كمقروء",
+      "delete": "حذف",
+      "deleted": "تم حذف الإشعار",
+      "emptyUnread": "لا توجد إشعارات غير مقروءة",
+      "emptyCategory": "لا توجد إشعارات في هذه الفئة",
+      "emptyHint": "ستظهر هنا الإشعارات الجديدة فور وصولها.",
+      "showAll": "عرض الكل"
+    },
+    "k": {
+      "payment": {
+        "collected": {
+          "title": "تم تحصيل دفعة",
+          "body": "{{studentName}}: {{amount}}، إيصال رقم {{receiptNo}}",
+          "many": "دفعات محصّلة: {{count}}"
+        },
+        "voided": {
+          "title": "تم إلغاء دفعة",
+          "body": "{{studentName}}: {{amount}}، السبب: {{reason}}",
+          "many": "دفعات ملغاة: {{count}}"
+        }
+      },
+      "dues": {
+        "overdue_digest": {
+          "title": "طلاب متأخرون في السداد: {{count}}",
+          "body": "إجمالي المتأخرات: {{amount}}"
+        }
+      },
+      "billing": {
+        "monthly_ran": {
+          "title": "تم إنشاء أقساط {{month}}",
+          "body": "الأقساط: {{count}}"
+        }
+      },
+      "attendance": {
+        "not_taken": {
+          "title": "لم يُسجَّل الحضور بعد",
+          "body": "{{groupName}}، {{date}} {{startTime}}"
+        },
+        "absences": {
+          "title": "الغائبون: {{count}}",
+          "body": "{{groupName}}، {{date}} {{startTime}}"
+        },
+        "guest_joined": {
+          "title": "طالب من مجموعة أخرى في الحصة",
+          "body": "{{studentName}}: {{groupName}}، {{date}} {{startTime}}"
+        }
+      },
+      "session": {
+        "cancelled": {
+          "title": "تم إلغاء حصة",
+          "body": "{{groupName}}، {{date}} {{startTime}}",
+          "many": "حصص ملغاة: {{count}}"
+        },
+        "moved": {
+          "title": "تم تغيير موعد حصة",
+          "body": "{{groupName}}: {{fromDate}} {{fromTime}} ← {{date}} {{startTime}}",
+          "many": "حصص تغيّر موعدها: {{count}}"
+        },
+        "substitute": {
+          "title": "تغيير مدرس الحصة",
+          "body": "{{groupName}}، {{date}} {{startTime}}: {{teacherName}}",
+          "many": "حصص تغيّر مدرسها: {{count}}"
+        }
+      },
+      "group": {
+        "full": {
+          "title": "اكتملت المجموعة",
+          "body": "{{groupName}}، السعة: {{capacity}}"
+        },
+        "low_seats": {
+          "title": "الأماكن المتاحة: {{seats}}",
+          "body": "{{groupName}}"
+        },
+        "waitlist": {
+          "title": "قائمة الانتظار: {{waiting}}",
+          "body": "{{groupName}}"
+        }
+      },
+      "import": {
+        "done": {
+          "title": "تم الاستيراد: {{modelLabel}}",
+          "body": "تمت الإضافة: {{created}}، تم التحديث: {{updated}}",
+          "many": "عمليات استيراد مكتملة: {{count}}"
+        },
+        "failed": {
+          "title": "تعذّر الاستيراد: {{modelLabel}}",
+          "body": "{{fileName}}",
+          "many": "عمليات استيراد متعذّرة: {{count}}"
+        }
+      },
+      "user": {
+        "created": {
+          "title": "مستخدم جديد",
+          "body": "{{userName}}",
+          "many": "مستخدمون جدد: {{count}}"
+        }
+      },
+      "account": {
+        "roles_changed": {
+          "title": "تم تغيير أدوارك",
+          "body": "أدوارك الآن: {{roles}}",
+          "many": "تغييرات في أدوارك: {{count}}"
+        },
+        "password_reset": {
+          "title": "تمت إعادة تعيين كلمة المرور",
+          "body": "إذا لم تطلب ذلك، فتواصل مع إدارة المركز.",
+          "many": "مرات إعادة تعيين كلمة المرور: {{count}}"
+        }
+      },
+      "announcement": {
+        "title": "إعلان"
+      },
+      "unknown": {
+        "title": "إشعار جديد"
+      }
+    }
   }
 }

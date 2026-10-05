@@ -9,12 +9,13 @@ import { UserPrefs } from '../prefs/user-prefs.service';
 import { ThemeService } from '../theme/theme.service';
 import { Toast } from '../feedback/toast.service';
 import { BrandMark } from '../ui/brand-mark';
+import { NotificationBell } from './notification-bell';
 import { UserMenu } from './user-menu';
 
-/** OWNER: F1. White 60px app bar: sidebar/drawer toggle, center logo + name, ع/EN, theme, user menu. */
+/** OWNER: F1. White 60px app bar: sidebar/drawer toggle, center logo + name, ع/EN, theme, notifications bell (centers only), user menu. */
 @Component({
   selector: 'ecms-topbar',
-  imports: [RouterLink, TranslocoPipe, TuiButton, TuiHint, BrandMark, UserMenu],
+  imports: [RouterLink, TranslocoPipe, TuiButton, TuiHint, BrandMark, NotificationBell, UserMenu],
   host: { class: 'ecms-topbar', '[class.platform]': 'ctx.isPlatform()' },
   template: `
     <!-- desktop: collapse/expand the sidebar panel (the panel glyph mirrors with the sidebar in RTL); phones: the drawer -->
@@ -42,6 +43,7 @@ import { UserMenu } from './user-menu';
               [tuiHint]="(theme.isDark() ? 'shell.lightMode' : 'shell.darkMode') | transloco">
         {{ (theme.isDark() ? 'shell.lightMode' : 'shell.darkMode') | transloco }}
       </button>
+      @if (!ctx.isPlatform()) { <ecms-notification-bell /> }
       <span class="sep" aria-hidden="true"></span>
       <ecms-user-menu />
     </div>
