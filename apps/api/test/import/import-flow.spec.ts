@@ -128,7 +128,8 @@ describe.skipIf(!ready)('import flow (tenant DB)', () => {
       expect(created).toHaveLength(4);
       expect(created.every((s) => /^ST\d{5}$/.test(s.code))).toBe(true);
       const mohamed = created.find((s) => s.nameAr.startsWith('محمد'))!;
-      const [s3] = await db.select({ id: grades.id }).from(grades).where(eq(grades.shortAr, 'تالتة ثانوي'));
+      // the file says «تالتة ثانوي», the short name seeded before tenant migration 0003: it still finds the grade
+      const [s3] = await db.select({ id: grades.id }).from(grades).where(inArray(grades.shortAr, ['الثالث الثانوي', 'تالتة ثانوي'])); // either, as migration 0003 left it
       expect(mohamed).toMatchObject({ gradeId: s3!.id, gender: 'male', birthdate: '2008-09-25', phone: `+2${phones[0]}`, guardianPhone: '+201223456789' });
       expect(created.find((s) => s.nameAr.startsWith('منى'))).toMatchObject({ gender: 'female', birthdate: '2009-01-05' });
       expect(created.find((s) => s.nameAr.startsWith('يوسف'))).toMatchObject({ gradeId: s3!.id, birthdate: '2008-12-01' });

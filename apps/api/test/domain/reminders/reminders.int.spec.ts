@@ -112,9 +112,9 @@ describe.skipIf(!up)(`WhatsApp reminders (tenant DB ecms_t_${DB})`, () => {
   it('logs an absence reminder for that session only and shows it as sent', async () => {
     const secretary = roleUser('secretary', 9302);
     const entry = await withTenant(db, () => logReminder(tdb(), parse({
-      kind: 'absence', studentId: s[0], phone: '010' + mobile(1).slice(5), message: '  غاب النهارده  ', ref: { sessionId: g1Session },
+      kind: 'absence', studentId: s[0], phone: '010' + mobile(1).slice(5), message: '  غاب اليوم  ', ref: { sessionId: g1Session },
     }), { teacherId: null, userId: 9302 }), secretary);
-    expect(entry).toMatchObject({ kind: 'absence', studentId: s[0], phone: mobile(1), message: 'غاب النهارده', channel: 'wa_link', sentBy: 9302 });
+    expect(entry).toMatchObject({ kind: 'absence', studentId: s[0], phone: mobile(1), message: 'غاب اليوم', channel: 'wa_link', sentBy: 9302 });
     expect(entry.ref).toEqual({ sessionId: g1Session, date });
     expect(Date.now() - Date.parse(entry.sentAt)).toBeLessThan(60_000);
 
@@ -186,7 +186,7 @@ describe.skipIf(!up)(`WhatsApp reminders (tenant DB ecms_t_${DB})`, () => {
   it('a listed absence renders {time} in 12-hour Arabic, never the 24-hour column', async () => {
     const [row] = mine(await withTenant(db, () => absenceRows(tdb(), date, null))).filter((r) => r.studentId === s[0]);
     expect(row!.startTime).toBe('16:00');
-    const vars = absenceReminderVars(row!, 'سنتر');
+    const vars = absenceReminderVars(row!, 'المركز');
     expect(vars['time']).toBe('4:00 م');
     expect(renderTemplate(reminderTemplate('absence', null), vars)).toContain('الساعة 4:00 م.');
   });

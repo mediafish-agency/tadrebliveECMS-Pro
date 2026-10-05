@@ -84,7 +84,7 @@ async function lockSession(tx: TenantConn, sessionId: number, teacherId: number 
 }
 
 export const memberNotRemovable = () => apiError(409, 'member_not_removable', {
-  ar: 'الطالب ده مشترك في المجموعة، مينفعش يتشال من الكشف. سجّله غايب.',
+  ar: 'هذا الطالب مشترك في المجموعة، ولا يمكن إزالته من الكشف. سجّله غائبًا.',
   en: 'This student is enrolled in the group and cannot be removed from the sheet; mark them absent instead',
 });
 

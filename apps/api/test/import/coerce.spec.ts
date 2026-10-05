@@ -93,6 +93,15 @@ describe('import coercion — selections, tags, text, time', () => {
     expect(value(f('guardianRelation'), 'الأب')).toBe('father');
     expect(value(teacherModel.fields['title']!, 'أستاذ')).toBe('mr');
   });
+  it('still accepts the option labels used before the formal-Arabic rename (old files and exports)', () => {
+    expect(value(f('status'), 'اتخرج')).toBe('graduated');
+    expect(value(f('status'), 'متخرج')).toBe('graduated');
+    expect(value(f('status'), 'انسحب')).toBe('withdrawn');
+    expect(value(teacherModel.fields['title']!, 'مستر')).toBe('mr');
+    expect(value(teacherModel.fields['title']!, 'ميس')).toBe('ms');
+    expect(value(paymentPlanModel.fields['type']!, 'الكورس كامل')).toBe('full_course');
+    expect(value(paymentPlanModel.fields['type']!, 'الدورة كاملة')).toBe('full_course');
+  });
   it('lists the allowed options when nothing matches', () => {
     const r = coerceCell(f('gender'), 'غير معروف');
     expect(r.ok).toBe(false);

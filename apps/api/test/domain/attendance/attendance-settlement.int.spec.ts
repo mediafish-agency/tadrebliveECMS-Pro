@@ -79,7 +79,7 @@ describe.skipIf(!up)('attendance edits settle per-session charges', () => {
     for (const s of students) expect(await sessionCharges(db, sessionId, s)).toMatchObject([{ state: 'open', paidAmount: 0, residual: 80 }]);
 
     // a note-only edit does not touch money
-    await withTenant(db, () => engine.update('attendance', ids[0]!, { note: 'اتأخر ربع ساعة' }));
+    await withTenant(db, () => engine.update('attendance', ids[0]!, { note: 'تأخر ربع ساعة' }));
     expect(await sessionCharges(db, sessionId, students[0]!)).toMatchObject([{ state: 'open' }]);
   });
 

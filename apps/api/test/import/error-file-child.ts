@@ -32,7 +32,7 @@ const out = await store.openErrors(meta);
 for (let r = 0; r < rows; r++) {
   const errs: ImportRowError[] = headers.map((_, c) => ({
     row: r + 2, column: c, field: `f${c}`, code: 'invalid_mobile', value: `قيمة ${r}-${c}`,
-    message: { ar: 'رقم الموبايل مش صحيح — لازم 11 رقم ويبدأ بـ 010/011/012/015', en: 'Invalid mobile number' },
+    message: { ar: 'رقم المحمول غير صحيح — يجب أن يتكون من 11 رقمًا ويبدأ بـ 010/011/012/015', en: 'Invalid mobile number' },
   }));
   await out.append(errs);
 }

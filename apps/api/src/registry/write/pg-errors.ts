@@ -31,7 +31,7 @@ function fieldFromError(b: ModelBinding, err: PgErrorLike): string | undefined {
   return candidates.find((k) => k in b.meta.fields) ?? byName;
 }
 
-const IN_USE = { ar: 'مش هينفع يتمسح عشان مرتبط ببيانات تانية — ممكن تأرشفه بدل كده', en: 'Cannot delete: the record is in use. Archive it instead.' };
+const IN_USE = { ar: 'لا يمكن حذف هذا السجل لارتباطه ببيانات أخرى — يمكنك أرشفته بدلًا من ذلك', en: 'Cannot delete: the record is in use. Archive it instead.' };
 
 /**
  * Map database constraint errors of a write to API errors:
@@ -52,6 +52,6 @@ export function mapWriteError(b: ModelBinding, e: unknown, op: 'write' | 'delete
     const field = err.column ? camel(err.column) : undefined;
     if (field) return validationError([issue(field, 'required')]);
   }
-  if (err.code === '23514') return apiError(422, 'check_violation', { ar: 'القيمة مش مسموحة', en: 'Value not allowed' }, { constraint: err.constraint });
+  if (err.code === '23514') return apiError(422, 'check_violation', { ar: 'هذه القيمة غير مسموح بها', en: 'Value not allowed' }, { constraint: err.constraint });
   return undefined;
 }

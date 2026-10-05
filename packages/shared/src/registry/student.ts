@@ -4,8 +4,8 @@ import { ACTIVE_FIELD, CREATED_AT, GOVERNORATE_OPTIONS, opt } from './common.js'
 export const STUDENT_STATUS = [
   opt('active', 'مستمر', 'Active', 'ok', ['نشط', 'مستمر']),
   opt('suspended', 'موقوف', 'Suspended', 'warn', ['متوقف', 'موقوف']),
-  opt('graduated', 'اتخرج', 'Graduated', 'info', ['خريج', 'متخرج']),
-  opt('withdrawn', 'انسحب', 'Withdrawn', 'muted', ['منسحب', 'انسحب']),
+  opt('graduated', 'متخرج', 'Graduated', 'info', ['خريج', 'اتخرج']),
+  opt('withdrawn', 'منسحب', 'Withdrawn', 'muted', ['انسحب']),
 ];
 
 export const studentModel: ModelDef = {
@@ -16,17 +16,17 @@ export const studentModel: ModelDef = {
   fields: {
     code: { type: 'char', label: { ar: 'كود الطالب', en: 'Code' }, readonly: true, search: true, sort: true, list: true, imp: true, exp: true, aliases: ['الكود', 'كود', 'رقم الطالب', 'code'] },
     nameAr: { type: 'char', label: { ar: 'اسم الطالب', en: 'Name (AR)' }, required: true, maxLen: 120, search: true, sort: true, list: true, imp: true, exp: true, aliases: ['الاسم', 'الاسم رباعي', 'الاسم بالكامل', 'اسم', 'name', 'student name'] },
-    nameEn: { type: 'char', label: { ar: 'الاسم بالإنجليزي', en: 'Name (EN)' }, maxLen: 120, search: true, list: 'optional', imp: true, exp: true, aliases: ['english name'] },
+    nameEn: { type: 'char', label: { ar: 'الاسم بالإنجليزية', en: 'Name (EN)' }, maxLen: 120, search: true, list: 'optional', imp: true, exp: true, aliases: ['الاسم بالإنجليزي', 'english name'] },
     gender: {
       type: 'selection', label: { ar: 'النوع', en: 'Gender' }, filter: true, groupBy: true, list: 'optional', imp: true, exp: true, aliases: ['الجنس'],
       options: [opt('male', 'ذكر', 'Male', undefined, ['ولد', 'm', 'ذ']), opt('female', 'أنثى', 'Female', undefined, ['بنت', 'f', 'انثي', 'ا'])],
     },
     birthdate: { type: 'date', label: { ar: 'تاريخ الميلاد', en: 'Birthdate' }, filter: true, sort: true, imp: true, exp: true, aliases: ['الميلاد'] },
     nationalId: { type: 'nid', label: { ar: 'الرقم القومي', en: 'National ID' }, validator: 'egNid', search: true, imp: true, exp: true, aliases: ['رقم قومي', 'القومي', 'national id', 'nid'] },
-    phone: { type: 'phone', label: { ar: 'موبايل الطالب', en: 'Mobile' }, validator: 'egMobile', search: true, list: true, imp: true, exp: true, aliases: ['موبايل', 'رقم الموبايل', 'تليفون', 'تليفون الطالب', 'رقم التليفون', 'mobile', 'phone'] },
+    phone: { type: 'phone', label: { ar: 'رقم محمول الطالب', en: 'Mobile' }, validator: 'egMobile', search: true, list: true, imp: true, exp: true, aliases: ['موبايل الطالب', 'محمول الطالب', 'رقم المحمول', 'المحمول', 'موبايل', 'رقم الموبايل', 'تليفون', 'تليفون الطالب', 'رقم التليفون', 'mobile', 'phone'] },
     whatsapp: { type: 'phone', label: { ar: 'واتساب', en: 'WhatsApp' }, validator: 'egMobile', list: 'optional', imp: true, exp: true, aliases: ['رقم الواتساب', 'whatsapp'] },
     guardianName: { type: 'char', label: { ar: 'اسم ولي الأمر', en: 'Guardian name' }, search: true, list: 'optional', imp: true, exp: true, aliases: ['ولي الامر', 'اسم الاب', 'اسم الأب', 'guardian'] },
-    guardianPhone: { type: 'phone', label: { ar: 'موبايل ولي الأمر', en: 'Guardian mobile' }, validator: 'egPhone', search: true, list: true, imp: true, exp: true, aliases: ['رقم ولي الامر', 'تليفون ولي الامر', 'تليفون الاب', 'رقم الاب', 'موبايل الاب', 'parent phone'] },
+    guardianPhone: { type: 'phone', label: { ar: 'رقم محمول ولي الأمر', en: 'Guardian mobile' }, validator: 'egPhone', search: true, list: true, imp: true, exp: true, aliases: ['موبايل ولي الأمر', 'محمول ولي الأمر', 'رقم ولي الامر', 'تليفون ولي الامر', 'تليفون الاب', 'رقم الاب', 'موبايل الاب', 'محمول الأب', 'parent phone'] },
     guardianRelation: {
       type: 'selection', label: { ar: 'صلة القرابة', en: 'Relation' }, imp: true, exp: true, aliases: ['القرابة'],
       options: [
@@ -60,28 +60,28 @@ export const studentModel: ModelDef = {
     status: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, options: STUDENT_STATUS, default: 'active', required: true, filter: true, groupBy: true, list: true, imp: true, exp: true, aliases: ['الحاله'] },
     joinDate: { type: 'date', label: { ar: 'تاريخ الالتحاق', en: 'Join date' }, filter: true, sort: true, groupBy: ['month', 'year'], list: 'optional', imp: true, exp: true, aliases: ['تاريخ التسجيل'] },
     source: {
-      type: 'selection', label: { ar: 'عرفتنا منين', en: 'Source' }, filter: true, groupBy: true, imp: true, exp: true,
-      options: [opt('facebook', 'فيسبوك', 'Facebook'), opt('friend', 'صاحب / قريب', 'Friend'), opt('flyer', 'إعلان ورقي', 'Flyer'), opt('school', 'المدرسة', 'School'), opt('other', 'أخرى', 'Other')],
+      type: 'selection', label: { ar: 'مصدر التعرف على المركز', en: 'Source' }, filter: true, groupBy: true, imp: true, exp: true, aliases: ['عرفتنا منين'],
+      options: [opt('facebook', 'فيسبوك', 'Facebook'), opt('friend', 'صديق / قريب', 'Friend', undefined, ['صاحب / قريب', 'صاحب', 'قريب']), opt('flyer', 'إعلان ورقي', 'Flyer'), opt('school', 'المدرسة', 'School'), opt('other', 'أخرى', 'Other')],
     },
     tags: { type: 'tags', label: { ar: 'وسوم', en: 'Tags' }, filter: true, imp: true, exp: true },
     notes: { type: 'text', label: { ar: 'ملاحظات', en: 'Notes' }, widget: 'textarea', imp: true, exp: true },
-    balanceDue: { type: 'money', label: { ar: 'عليه', en: 'Due' }, sql: 'coalesce((select b.due_now from student_balances b where b.student_id = t.id), 0)', filter: true, sort: true, list: true, agg: 'sum', exp: true },
-    overdueAmount: { type: 'money', label: { ar: 'متأخرات', en: 'Overdue' }, sql: 'coalesce((select b.overdue from student_balances b where b.student_id = t.id), 0)', filter: true, sort: true, list: 'optional', agg: 'sum', exp: true },
-    credit: { type: 'money', label: { ar: 'رصيد', en: 'Credit' }, sql: "coalesce((select sum(p.unallocated_amount) from payments p where p.student_id = t.id and p.state = 'posted'), 0)", filter: true, list: 'optional', exp: true },
+    balanceDue: { type: 'money', label: { ar: 'المستحق', en: 'Due' }, sql: 'coalesce((select b.due_now from student_balances b where b.student_id = t.id), 0)', filter: true, sort: true, list: true, agg: 'sum', exp: true },
+    overdueAmount: { type: 'money', label: { ar: 'المتأخرات', en: 'Overdue' }, sql: 'coalesce((select b.overdue from student_balances b where b.student_id = t.id), 0)', filter: true, sort: true, list: 'optional', agg: 'sum', exp: true },
+    credit: { type: 'money', label: { ar: 'الرصيد', en: 'Credit' }, sql: "coalesce((select sum(p.unallocated_amount) from payments p where p.student_id = t.id and p.state = 'posted'), 0)", filter: true, list: 'optional', exp: true },
     groupsCount: { type: 'int', label: { ar: 'عدد المجموعات', en: 'Groups' }, sql: "(select count(*)::int from enrollments e where e.student_id = t.id and e.state = 'active')", filter: true, sort: true, list: 'optional' },
     // import-only pseudo fields (handled by the student import hook)
     enrollGroup: { type: 'many2one', virtual: 'import', label: { ar: 'المجموعة', en: 'Group' }, relation: { model: 'group', display: 'name', importKeys: ['code', 'name'] }, imp: true, aliases: ['المجموعه', 'group'] },
-    openingBalance: { type: 'money', virtual: 'import', label: { ar: 'رصيد سابق (عليه)', en: 'Opening balance' }, imp: true, aliases: ['عليه', 'متأخرات سابقة', 'رصيد سابق'] },
+    openingBalance: { type: 'money', virtual: 'import', label: { ar: 'متأخرات سابقة', en: 'Opening balance' }, imp: true, aliases: ['رصيد سابق (عليه)', 'عليه', 'رصيد سابق'] },
     active: ACTIVE_FIELD,
     createdAt: CREATED_AT,
   },
   filters: [
     { key: 'active', group: 'status', label: { ar: 'مستمر', en: 'Active' }, domain: ['status', '=', 'active'] },
     { key: 'suspended', group: 'status', label: { ar: 'موقوف', en: 'Suspended' }, domain: ['status', '=', 'suspended'] },
-    { key: 'owing', group: 'money', label: { ar: 'عليه فلوس', en: 'Has dues' }, domain: ['balanceDue', '>', 0] },
-    { key: 'overdue', group: 'money', label: { ar: 'متأخر في الدفع', en: 'Overdue' }, domain: ['overdueAmount', '>', 0] },
-    { key: 'no_group', group: 'groups', label: { ar: 'مش مشترك في مجموعات', en: 'Not in any group' }, domain: ['groupsCount', '=', 0] },
-    { key: 'joined_month', group: 'date', label: { ar: 'اتسجل الشهر ده', en: 'Joined this month' }, domain: ['joinDate', 'range', 'this_month'] },
+    { key: 'owing', group: 'money', label: { ar: 'لديه مستحقات', en: 'Has dues' }, domain: ['balanceDue', '>', 0] },
+    { key: 'overdue', group: 'money', label: { ar: 'متأخر في السداد', en: 'Overdue' }, domain: ['overdueAmount', '>', 0] },
+    { key: 'no_group', group: 'groups', label: { ar: 'غير مشترك في أي مجموعة', en: 'Not in any group' }, domain: ['groupsCount', '=', 0] },
+    { key: 'joined_month', group: 'date', label: { ar: 'التحق هذا الشهر', en: 'Joined this month' }, domain: ['joinDate', 'range', 'this_month'] },
     { key: 'archived', group: 'archive', label: { ar: 'المؤرشف', en: 'Archived' }, domain: ['active', '=', false] },
   ],
   defaultFilters: ['active'],

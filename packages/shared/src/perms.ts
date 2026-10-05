@@ -7,9 +7,9 @@ export type CrudAction = (typeof CRUD_ACTIONS)[number];
 /** Permission strings: `${model}:${action}` plus the special ones below. `*` = everything. */
 export const SPECIAL_PERMS: Record<string, L> = {
   'attendance:mark': { ar: 'تسجيل الحضور', en: 'Mark attendance' },
-  'payment:collect': { ar: 'تحصيل الفلوس', en: 'Collect payments' },
-  'payment:void': { ar: 'إلغاء إيصال', en: 'Void payments' },
-  'settings:center': { ar: 'إعدادات السنتر', en: 'Center settings' },
+  'payment:collect': { ar: 'تحصيل المدفوعات', en: 'Collect payments' },
+  'payment:void': { ar: 'إلغاء الإيصالات', en: 'Void payments' },
+  'settings:center': { ar: 'إعدادات المركز', en: 'Center settings' },
   'users:manage': { ar: 'إدارة المستخدمين', en: 'Manage users' },
   'report:finance': { ar: 'التقارير المالية', en: 'Finance reports' },
   'reminder:send': { ar: 'إرسال رسائل واتساب', en: 'Send WhatsApp reminders' },
@@ -60,13 +60,13 @@ export interface RoleSeed {
 }
 
 export const SEEDED_ROLES: RoleSeed[] = [
-  { key: 'owner', nameAr: 'مدير السنتر', nameEn: 'Owner', permissions: ['*'] },
+  { key: 'owner', nameAr: 'المالك', nameEn: 'Owner', permissions: ['*'] },
   {
-    key: 'admin', nameAr: 'مدير', nameEn: 'Administrator',
+    key: 'admin', nameAr: 'مدير المركز', nameEn: 'Administrator',
     permissions: Object.keys(MODELS).flatMap((m) => CRUD_ACTIONS.map((a) => perm(m, a))).concat(['attendance:mark', 'payment:collect', 'payment:void', 'settings:center', 'users:manage', 'report:finance', 'reminder:send']),
   },
   {
-    key: 'secretary', nameAr: 'سكرتارية', nameEn: 'Secretary',
+    key: 'secretary', nameAr: 'السكرتير', nameEn: 'Secretary',
     permissions: [
       ...readAll([...BASE_READ, 'student-plan', 'installment', 'payment']),
       ...['student', 'group', 'enrollment', 'session', 'saved-filter', 'import-template'].flatMap((m) => [perm(m, 'create'), perm(m, 'update')]),
@@ -75,7 +75,7 @@ export const SEEDED_ROLES: RoleSeed[] = [
     ],
   },
   {
-    key: 'accountant', nameAr: 'محاسب', nameEn: 'Accountant',
+    key: 'accountant', nameAr: 'المحاسب', nameEn: 'Accountant',
     permissions: [
       ...readAll([...BASE_READ, 'student-plan', 'installment', 'payment', 'audit-log']),
       'payment:collect', 'payment:void', 'payment:export', 'installment:export', 'installment:update', 'student-plan:update',
@@ -84,11 +84,11 @@ export const SEEDED_ROLES: RoleSeed[] = [
     ],
   },
   {
-    key: 'teacher', nameAr: 'مدرس', nameEn: 'Teacher',
+    key: 'teacher', nameAr: 'المدرس', nameEn: 'Teacher',
     permissions: [...readAll(['student', 'group', 'enrollment', 'session', 'attendance', 'saved-filter']), 'attendance:mark', 'attendance:update', 'session:update', 'saved-filter:create', 'saved-filter:delete'],
   },
   {
-    key: 'assistant', nameAr: 'مساعد', nameEn: 'Assistant',
+    key: 'assistant', nameAr: 'المساعد', nameEn: 'Assistant',
     permissions: [...readAll(['student', 'group', 'enrollment', 'session', 'attendance', 'saved-filter']), 'attendance:mark', 'saved-filter:create'],
   },
 ];

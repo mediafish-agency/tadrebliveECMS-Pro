@@ -20,7 +20,7 @@ export const TID = {
   export: { dialog: 'export-dialog', submit: 'export-submit' },
   group: { enroll: 'group-enroll', enrollSubmit: 'group-enroll-submit', generateSessions: 'group-generate-sessions' },
   attendance: { card: (i: number) => `att-card-${i}`, allPresent: 'att-all-present', restAbsent: 'att-rest-absent', row: (studentId: number) => `att-row-${studentId}`, mark: (studentId: number, status: string) => `att-${studentId}-${status}`, saved: 'att-saved', scan: 'att-scan', whatsapp: (studentId: number) => `att-wa-${studentId}`, whatsappBlocked: (studentId: number) => `att-blocked-wa-${studentId}`,
-    /** «+ طالب من مجموعة تانية» (toolbar) */
+    /** the add-a-student-from-another-group button (toolbar) */
     addGuest: 'att-add-guest',
     /** the student picker inside the guest dialog (native input) */
     guestPicker: 'att-guest-picker',
@@ -29,13 +29,13 @@ export const TID = {
     guestWarning: (code: string) => `att-guest-warning-${code}`,
     /** the guest tag of a row (a guest added on this sheet also gets the warning icon, TID guestWarnings) */
     guestTag: (studentId: number) => `att-guest-tag-${studentId}`,
-    /** «شيله من الكشف» on a guest row */
+    /** the remove-from-the-sheet button on a guest row */
     guestRemove: (studentId: number) => `att-guest-remove-${studentId}`,
     /** the focusable warning icon (tooltip) on the guest tag of a guest added on this sheet */
     guestWarnings: (studentId: number) => `att-guest-warnings-${studentId}`,
-    /** «الحصة دي شغالة مع مجموعات: …» */
+    /** the notice listing other groups' sessions running at the same time */
     parallelNotice: 'att-parallel-notice',
-    /** a row whose mark the server did not save (SaveAttendanceResponse.rejected), and its «سجّله ضيف» fix */
+    /** a row whose mark the server did not save (SaveAttendanceResponse.rejected), and its record-as-a-guest fix */
     rejected: (studentId: number) => `att-rejected-${studentId}`,
     rejectedFix: (studentId: number) => `att-fix-guest-${studentId}`,
   },
@@ -47,9 +47,9 @@ export const TID = {
   reminders: {
     tab: (kind: string) => `rem-tab-${kind}`, row: (key: string) => `rem-row-${key}`, send: (key: string) => `rem-send-${key}`,
     sent: (key: string) => `rem-sent-${key}`, select: (key: string) => `rem-select-${key}`,
-    /** the «ابعت للي بعده» send-next link (disabled button when nothing is left) */
+    /** the send-next link (disabled button when nothing is left) */
     queue: 'rem-queue',
-    /** «كمّل الباقي»: the selection is done, walk the other unsent rows */
+    /** continue: the selection is done, walk the other unsent rows */
     queueContinue: 'rem-queue-continue',
     unsentOnly: 'rem-unsent-only', scope: (scope: string) => `rem-scope-${scope}`,
   },

@@ -10,7 +10,7 @@ export interface GateRejection {
 
 const NOT_FOUND: GateRejection = {
   status: 404, code: 'tenant_not_found',
-  message: { ar: 'السنتر ده مش موجود على العنوان ده', en: 'No center is served at this address' },
+  message: { ar: 'لا يوجد مركز على هذا العنوان', en: 'No center is served at this address' },
 };
 
 /** null = serve the request; otherwise the HTTP rejection for this center. */
@@ -19,12 +19,12 @@ export function gateTenant(t: Pick<TenantRecord, 'status' | 'schemaVersion'> | n
   switch (t.status) {
     case 'active':
       return t.schemaVersion < latestSchema
-        ? { status: 503, code: 'tenant_upgrading', message: { ar: 'بنحدّث السيستم دلوقتي، جرّب كمان دقيقة', en: 'We are upgrading this center, try again in a minute' } }
+        ? { status: 503, code: 'tenant_upgrading', message: { ar: 'جارٍ تحديث النظام الآن. حاول مرة أخرى بعد دقيقة.', en: 'We are upgrading this center, try again in a minute' } }
         : null;
     case 'provisioning':
-      return { status: 503, code: 'tenant_provisioning', message: { ar: 'السنتر بيتجهز دلوقتي، استنى شوية', en: 'This center is being set up, please wait' } };
+      return { status: 503, code: 'tenant_provisioning', message: { ar: 'جارٍ تجهيز المركز الآن. انتظر قليلًا.', en: 'This center is being set up, please wait' } };
     case 'suspended':
-      return { status: 423, code: 'tenant_suspended', message: { ar: 'حساب السنتر متوقف مؤقتًا، كلّم الإدارة', en: 'This center is suspended, contact support' } };
+      return { status: 423, code: 'tenant_suspended', message: { ar: 'حساب المركز موقوف مؤقتًا. تواصل مع الدعم الفني.', en: 'This center is suspended, contact support' } };
     default:
       return NOT_FOUND;
   }

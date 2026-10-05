@@ -192,7 +192,7 @@ export interface AttendanceSheet {
     lateAfterMin: number;
     /**
      * Other groups' sessions running at the same time (same date, overlapping times, not cancelled) with the same
-     * teacher or the same room: «الحصة دي شغالة مع مجموعات: …». A teacher-limited user only gets the ones in their scope.
+     * teacher or the same room (the sheet's parallel-sessions notice). A teacher-limited user only gets the ones in their scope.
      */
     parallel: ParallelSession[];
   };
@@ -202,7 +202,7 @@ export interface AttendanceSheet {
 /**
  * Another session (or a weekly slot whose session is not generated yet) overlapping the one being marked.
  * Outside a teacher-limited user's scope it is `hidden`: ids, group name, subject, teacher and room are null
- * (the UI says «مجموعة تانية»), only the date and times are given.
+ * (the UI says «مجموعة أخرى»), only the date and times are given.
  */
 export interface OverlapSession {
   /** null when hidden, or for a weekly slot without a session yet */
@@ -243,7 +243,7 @@ export interface GuestMarkedElsewhere extends OverlapSession {
 export interface GuestOwnGroup {
   /** null when hidden */
   groupId: number | null;
-  /** null when hidden («مجموعة تانية») */
+  /** null when hidden («مجموعة أخرى») */
   name: string | null;
   hidden: boolean;
   subject: string | null;

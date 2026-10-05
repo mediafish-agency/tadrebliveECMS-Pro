@@ -55,32 +55,33 @@ describe('templates', () => {
 
   it('render the default absence message for a real row', () => {
     const vars = absenceReminderVars(
-      { studentName: 'منة الله محمود', guardianName: null, groupName: 'كيمياء تالتة ثانوي', date: '2026-10-03', startTime: '16:00' },
-      'سنتر النور',
+      { studentName: 'منة الله محمود', guardianName: null, groupName: 'كيمياء الثالث الثانوي', date: '2026-10-03', startTime: '16:00' },
+      'مركز النور',
     );
     expect(vars).toMatchObject({ day: 'السبت', date: '03/10/2026', time: '4:00 م', guardian: '' });
     const text = renderTemplate(reminderTemplate('absence', null), vars);
-    expect(text).toContain('بغياب منة الله محمود عن حصة كيمياء تالتة ثانوي يوم السبت 03/10/2026 الساعة 4:00 م.');
-    expect(text.endsWith('سنتر النور')).toBe(true);
+    expect(text.startsWith('السيد ولي أمر الطالب المحترم،\nالسلام عليكم ورحمة الله وبركاته،\n')).toBe(true);
+    expect(text).toContain('نحيط سيادتكم علمًا بغياب منة الله محمود عن حصة كيمياء الثالث الثانوي يوم السبت 03/10/2026 الساعة 4:00 م.');
+    expect(text.endsWith('مركز النور')).toBe(true);
     expect(text).not.toMatch(/[{}]/);
   });
 
   it('render the default dues message with the amount due and since when', () => {
     const vars = dueReminderVars(
       { studentName: 'يوسف أحمد', guardianName: 'أحمد', dueNow: 1250, overdue: 300, oldestDueDate: '2026-09-01', nextDue: '2026-11-01' },
-      'سنتر النور',
+      'مركز النور',
     );
     expect(vars).toMatchObject({ amount: '1,250 جنيه', overdue: '300 جنيه', due_date: '01/09/2026', guardian: 'أحمد' });
     const text = renderTemplate(reminderTemplate('due', null), vars);
-    expect(text).toContain('على يوسف أحمد مصاريف مستحقة بقيمة 1,250 جنيه من يوم 01/09/2026.');
+    expect(text).toContain('نود تذكير سيادتكم بأن مستحقات يوسف أحمد البالغة 1,250 جنيه واجبة السداد منذ 01/09/2026.');
     expect(text).not.toMatch(/[{}]/);
   });
 
   it('sample values cover every placeholder and use the center name', () => {
-    const vars = sampleReminderVars('due', 'سنتر الأمل');
+    const vars = sampleReminderVars('due', 'مركز الأمل');
     expect(Object.keys(vars).sort()).toEqual(REMINDER_PLACEHOLDERS.due.map((p) => p.key).sort());
-    expect(vars['center']).toBe('سنتر الأمل');
-    expect(sampleReminderVars('absence', ' ')['center']).toBe('سنتر النور');
+    expect(vars['center']).toBe('مركز الأمل');
+    expect(sampleReminderVars('absence', ' ')['center']).toBe('مركز النور');
   });
 });
 

@@ -28,7 +28,7 @@ const NAME_SEARCH_MAX_LIMIT = 50;
 
 const clamp = (v: number | undefined, def: number, max: number): number => Math.min(Math.max(Math.trunc(v ?? def), 1), max);
 
-const OUTSIDE_RULES = { ar: 'مينفعش تحفظ سجل خارج صلاحياتك', en: 'You cannot save a record outside your access rules' };
+const OUTSIDE_RULES = { ar: 'لا يمكنك حفظ سجل خارج نطاق صلاحياتك', en: 'You cannot save a record outside your access rules' };
 
 /** After a write: the record must still satisfy baseDomain/record rules, else 403 (and the tx rolls back). */
 async function visibleOr403(w: EngineScope, id: number): Promise<RecordData> {
@@ -122,18 +122,18 @@ export class EngineService {
     const b = s.binding;
     const archivable = !!b.meta.archivable && 'active' in b.allColumns;
     if ((req.action === 'archive' || req.action === 'unarchive') && !archivable) {
-      throw apiError(400, 'not_archivable', { ar: 'الشاشة دي مفيهاش أرشيف', en: 'This model cannot be archived' });
+      throw apiError(400, 'not_archivable', { ar: 'الأرشفة غير متاحة في هذه الشاشة', en: 'This model cannot be archived' });
     }
     const values = req.action === 'update' ? validateWrite(b, req.values ?? {}, 'update') : {};
     if (req.action === 'update' && !Object.keys(values).length) {
-      throw apiError(422, 'validation', { ar: 'مفيش حاجة تتعدل', en: 'Nothing to update' }, { issues: [] });
+      throw apiError(422, 'validation', { ar: 'لا توجد تعديلات لحفظها', en: 'Nothing to update' }, { issues: [] });
     }
     const ids = await this.bulkIds(s, req);
     // a bounded transaction: per-record work (hooks) and every bulk 'update' hold row locks for the whole request
     const perRecord = req.action === 'update' || (req.action !== 'delete' && hasUpdateHooks(s));
     if (perRecord && ids.length > BULK_PER_RECORD_MAX) {
       throw apiError(422, 'bulk_too_large', {
-        ar: `العدد كبير أوي (${ids.length})، الحد ${BULK_PER_RECORD_MAX} في المرة الواحدة`,
+        ar: `عدد السجلات كبير جدًا (${ids.length})، والحد الأقصى في المرة الواحدة ${BULK_PER_RECORD_MAX}`,
         en: `Too many records (${ids.length}); at most ${BULK_PER_RECORD_MAX} per request`,
       }, { total: ids.length, max: BULK_PER_RECORD_MAX });
     }
@@ -162,7 +162,7 @@ export class EngineService {
     const where = buildWhere(b, s.env, s.user, input);
     const total = await countWhere(s, where);
     if (total > BULK_MAX) {
-      throw apiError(400, 'bulk_too_large', { ar: `العدد كبير أوي (${total})، ضيّق البحث شوية`, en: `Too many records (${total}); narrow the filter` }, { total, max: BULK_MAX });
+      throw apiError(400, 'bulk_too_large', { ar: `عدد السجلات كبير جدًا (${total})، ضيّق نطاق البحث`, en: `Too many records (${total}); narrow the filter` }, { total, max: BULK_MAX });
     }
     return matchingIds(s, where, [sql`${idCol} asc`], BULK_MAX);
   }

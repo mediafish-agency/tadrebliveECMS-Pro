@@ -7,13 +7,13 @@ export const OWNER_ROLE_KEY = 'owner';
 
 export const lastOwnerError = () =>
   apiError(409, 'last_owner', {
-    ar: 'مينفعش تشيل صلاحية مدير السنتر من آخر مدير — لازم يفضل مدير واحد على الأقل',
+    ar: 'لا يمكن سحب صلاحية مالك المركز من آخر مالك — يجب أن يبقى مالك واحد على الأقل',
     en: 'You cannot remove the last owner — the center needs at least one owner',
   });
 
 export const ownerOnlyError = () =>
   apiError(403, 'owner_only', {
-    ar: 'مدير السنتر بس هو اللي يقدر يعمل كده',
+    ar: 'هذا الإجراء متاح لمالك المركز فقط',
     en: 'Only the center owner can do this',
   });
 

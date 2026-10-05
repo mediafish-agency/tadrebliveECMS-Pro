@@ -15,7 +15,7 @@ export const groupModel: ModelDef = {
     gradeId: { type: 'many2one', label: { ar: 'الصف الدراسي', en: 'Grade' }, required: true, relation: { model: 'grade', display: 'nameAr', importKeys: ['nameAr', 'shortAr', 'nameEn'] }, filter: true, groupBy: true, list: true, imp: true, exp: true },
     roomId: { type: 'many2one', label: { ar: 'القاعة', en: 'Room' }, relation: { model: 'room', display: 'name', importKeys: ['name'] }, filter: true, groupBy: true, list: 'optional', imp: true, exp: true },
     capacity: { type: 'int', label: { ar: 'السعة', en: 'Capacity' }, required: true, default: 30, min: 1, list: 'optional', imp: true, exp: true },
-    enrolledCount: { type: 'int', label: { ar: 'المشتركين', en: 'Enrolled' }, sql: "(select count(*)::int from enrollments e where e.group_id = t.id and e.state = 'active')", sort: true, list: true },
+    enrolledCount: { type: 'int', label: { ar: 'عدد المشتركين', en: 'Enrolled' }, sql: "(select count(*)::int from enrollments e where e.group_id = t.id and e.state = 'active')", sort: true, list: true },
     seatsLeft: { type: 'int', label: { ar: 'الأماكن المتاحة', en: 'Seats left' }, sql: "(t.capacity - (select count(*)::int from enrollments e where e.group_id = t.id and e.state = 'active'))", filter: true, sort: true, list: 'optional' },
     audience: {
       type: 'selection', label: { ar: 'الفئة', en: 'Audience' }, filter: true, groupBy: true, imp: true, exp: true, default: 'mixed',
@@ -28,7 +28,7 @@ export const groupModel: ModelDef = {
     planAmount: { type: 'money', label: { ar: 'القيمة', en: 'Fee' }, sql: '(select p.amount from payment_plans p where p.id = t.default_plan_id)', sort: true, list: true },
     state: {
       type: 'selection', label: { ar: 'الحالة', en: 'Status' }, required: true, default: 'active', filter: true, groupBy: true, list: true, imp: true, exp: true, aliases: ['State'],
-      options: [opt('draft', 'تحت التجهيز', 'Draft', 'muted'), opt('active', 'شغالة', 'Running', 'ok'), opt('closed', 'خلصت', 'Closed', 'info')],
+      options: [opt('draft', 'قيد الإعداد', 'Draft', 'muted', ['تحت التجهيز']), opt('active', 'نشطة', 'Running', 'ok', ['شغالة']), opt('closed', 'منتهية', 'Closed', 'info', ['خلصت'])],
     },
     color: { type: 'char', label: { ar: 'اللون', en: 'Color' }, widget: 'color' },
     notes: { type: 'text', label: { ar: 'ملاحظات', en: 'Notes' }, widget: 'textarea', imp: true, exp: true },
@@ -36,8 +36,8 @@ export const groupModel: ModelDef = {
     createdAt: CREATED_AT,
   },
   filters: [
-    { key: 'running', group: 'state', label: { ar: 'شغالة', en: 'Running' }, domain: ['state', '=', 'active'] },
-    { key: 'has_seats', group: 'seats', label: { ar: 'فيها أماكن', en: 'Has seats' }, domain: ['seatsLeft', '>', 0] },
+    { key: 'running', group: 'state', label: { ar: 'نشطة', en: 'Running' }, domain: ['state', '=', 'active'] },
+    { key: 'has_seats', group: 'seats', label: { ar: 'بها أماكن متاحة', en: 'Has seats' }, domain: ['seatsLeft', '>', 0] },
     { key: 'mine', group: 'mine', label: { ar: 'مجموعاتي', en: 'My groups' }, domain: ['teacherId', '=', '$teacher_id'] },
     { key: 'archived', group: 'archive', label: { ar: 'المؤرشف', en: 'Archived' }, domain: ['active', '=', false] },
   ],
@@ -54,8 +54,8 @@ export const ENROLLMENT_STATES = [
   opt('active', 'مشترك', 'Active', 'ok'),
   opt('waitlist', 'قائمة انتظار', 'Waitlist', 'warn'),
   opt('suspended', 'موقوف', 'Suspended', 'warn'),
-  opt('withdrawn', 'انسحب', 'Withdrawn', 'muted'),
-  opt('completed', 'خلص', 'Completed', 'info'),
+  opt('withdrawn', 'منسحب', 'Withdrawn', 'muted', ['انسحب']),
+  opt('completed', 'مكتمل', 'Completed', 'info', ['خلص']),
 ];
 
 export const enrollmentModel: ModelDef = {
@@ -84,7 +84,7 @@ export const enrollmentModel: ModelDef = {
 
 export const ATTENDANCE_STATUS = [
   opt('present', 'حاضر', 'Present', 'ok', ['ح', 'حضر', 'p']),
-  opt('absent', 'غايب', 'Absent', 'bad', ['غائب', 'غ', 'a']),
+  opt('absent', 'غائب', 'Absent', 'bad', ['غايب', 'غ', 'a']),
   opt('late', 'متأخر', 'Late', 'warn', ['متاخر', 'l']),
   opt('excused', 'بعذر', 'Excused', 'info', ['معتذر', 'e']),
 ];
@@ -99,7 +99,7 @@ export const sessionModel: ModelDef = {
     date: { type: 'date', label: { ar: 'التاريخ', en: 'Date' }, required: true, filter: true, sort: true, groupBy: ['day', 'week', 'month'], list: true, exp: true },
     startTime: { type: 'time', label: { ar: 'من', en: 'From' }, required: true, sort: true, list: true, exp: true },
     endTime: { type: 'time', label: { ar: 'إلى', en: 'To' }, required: true, list: true, exp: true },
-    startsAt: { type: 'datetime', label: { ar: 'يبدأ', en: 'Starts at' }, readonly: true, sort: true },
+    startsAt: { type: 'datetime', label: { ar: 'وقت البدء', en: 'Starts at' }, readonly: true, sort: true },
     teacherId: { type: 'many2one', label: { ar: 'المدرس', en: 'Teacher' }, relation: { model: 'teacher', display: 'nameAr', importKeys: ['code', 'nameAr'] }, filter: true, groupBy: true, list: 'optional', exp: true },
     roomId: { type: 'many2one', label: { ar: 'القاعة', en: 'Room' }, relation: { model: 'room', display: 'name', importKeys: ['name'] }, filter: true, groupBy: true, list: 'optional', exp: true },
     kind: {
@@ -109,7 +109,7 @@ export const sessionModel: ModelDef = {
     },
     state: {
       type: 'selection', label: { ar: 'الحالة', en: 'Status' }, default: 'scheduled', filter: true, groupBy: true, list: true, exp: true,
-      options: [opt('scheduled', 'مجدولة', 'Scheduled', 'muted'), opt('done', 'اتسجل الحضور', 'Done', 'ok'), opt('cancelled', 'اتلغت', 'Cancelled', 'bad')],
+      options: [opt('scheduled', 'مجدولة', 'Scheduled', 'muted'), opt('done', 'تم تسجيل الحضور', 'Done', 'ok'), opt('cancelled', 'ملغاة', 'Cancelled', 'bad')],
     },
     topic: { type: 'char', label: { ar: 'الموضوع', en: 'Topic' }, search: true, exp: true },
     presentCount: { type: 'int', label: { ar: 'حضور', en: 'Present' }, sql: "(select count(*)::int from attendance a where a.session_id = t.id and a.status in ('present','late'))", list: true },
@@ -117,10 +117,10 @@ export const sessionModel: ModelDef = {
     notes: { type: 'text', label: { ar: 'ملاحظات', en: 'Notes' }, widget: 'textarea' },
   },
   filters: [
-    { key: 'today', group: 'date', label: { ar: 'النهارده', en: 'Today' }, domain: ['date', '=', '$today'] },
-    { key: 'this_week', group: 'date', label: { ar: 'الأسبوع ده', en: 'This week' }, domain: ['date', 'range', 'this_week'] },
-    { key: 'this_month', group: 'date', label: { ar: 'الشهر ده', en: 'This month' }, domain: ['date', 'range', 'this_month'] },
-    { key: 'pending', group: 'state', label: { ar: 'لسه ما اتسجلش حضور', en: 'Attendance pending' }, domain: ['state', '=', 'scheduled'] },
+    { key: 'today', group: 'date', label: { ar: 'اليوم', en: 'Today' }, domain: ['date', '=', '$today'] },
+    { key: 'this_week', group: 'date', label: { ar: 'هذا الأسبوع', en: 'This week' }, domain: ['date', 'range', 'this_week'] },
+    { key: 'this_month', group: 'date', label: { ar: 'هذا الشهر', en: 'This month' }, domain: ['date', 'range', 'this_month'] },
+    { key: 'pending', group: 'state', label: { ar: 'لم يُسجَّل الحضور بعد', en: 'Attendance pending' }, domain: ['state', '=', 'scheduled'] },
   ],
 };
 
@@ -138,13 +138,13 @@ export const attendanceModel: ModelDef = {
     teacherId: { type: 'many2one', label: { ar: 'المدرس', en: 'Teacher' }, sql: '(select g.teacher_id from groups g where g.id = t.group_id)', relation: { model: 'teacher', display: 'nameAr', importKeys: [] }, filter: true, groupBy: true, list: 'optional', exp: true },
     status: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, options: ATTENDANCE_STATUS, required: true, filter: true, groupBy: true, list: true, exp: true },
     checkInAt: { type: 'datetime', label: { ar: 'وقت الحضور', en: 'Check-in' }, readonly: true, list: 'optional', exp: true },
-    markedBy: { type: 'many2one', label: { ar: 'سجّل بواسطة', en: 'Marked by' }, readonly: true, relation: { model: 'user', display: 'name', importKeys: [] }, filter: true, groupBy: true, exp: true },
+    markedBy: { type: 'many2one', label: { ar: 'سُجّل بواسطة', en: 'Marked by' }, readonly: true, relation: { model: 'user', display: 'name', importKeys: [] }, filter: true, groupBy: true, exp: true },
     note: { type: 'char', label: { ar: 'ملاحظة', en: 'Note' }, list: 'optional', exp: true },
   },
   filters: [
-    { key: 'today', group: 'date', label: { ar: 'النهارده', en: 'Today' }, domain: ['sessionDate', '=', '$today'] },
-    { key: 'this_week', group: 'date', label: { ar: 'الأسبوع ده', en: 'This week' }, domain: ['sessionDate', 'range', 'this_week'] },
-    { key: 'this_month', group: 'date', label: { ar: 'الشهر ده', en: 'This month' }, domain: ['sessionDate', 'range', 'this_month'] },
+    { key: 'today', group: 'date', label: { ar: 'اليوم', en: 'Today' }, domain: ['sessionDate', '=', '$today'] },
+    { key: 'this_week', group: 'date', label: { ar: 'هذا الأسبوع', en: 'This week' }, domain: ['sessionDate', 'range', 'this_week'] },
+    { key: 'this_month', group: 'date', label: { ar: 'هذا الشهر', en: 'This month' }, domain: ['sessionDate', 'range', 'this_month'] },
     { key: 'absent', group: 'status', label: { ar: 'غياب', en: 'Absent' }, domain: ['status', '=', 'absent'] },
     { key: 'late', group: 'status', label: { ar: 'تأخير', en: 'Late' }, domain: ['status', '=', 'late'] },
   ],

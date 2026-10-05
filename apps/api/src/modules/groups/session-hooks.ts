@@ -31,9 +31,9 @@ interface StoredSession {
 }
 
 const MSG = {
-  groupLocked: { ar: 'مينفعش تنقل الحصة لمجموعة تانية — اعمل حصة جديدة في المجموعة التانية', en: 'A session cannot move to another group; create a new session in that group instead' },
-  teacherLocked: { ar: 'تغيير مدرس الحصة من الإدارة بس', en: 'Only the administration can change the session teacher' },
-  groupNotFound: { ar: 'المجموعة دي مش موجودة', en: 'Group not found' },
+  groupLocked: { ar: 'لا يمكن نقل الحصة إلى مجموعة أخرى — أنشئ حصة جديدة في تلك المجموعة', en: 'A session cannot move to another group; create a new session in that group instead' },
+  teacherLocked: { ar: 'تغيير مدرس الحصة متاح لإدارة المركز فقط', en: 'Only the administration can change the session teacher' },
+  groupNotFound: { ar: 'هذه المجموعة غير موجودة', en: 'Group not found' },
 };
 
 const empty = (v: unknown) => v === undefined || v === null || v === '';

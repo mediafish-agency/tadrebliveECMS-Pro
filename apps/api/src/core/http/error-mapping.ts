@@ -13,14 +13,14 @@ const CODE_BY_STATUS: Record<number, string> = {
 };
 
 const MSG = {
-  conflict: { ar: 'القيمة دي متسجلة قبل كده', en: 'This value already exists' },
-  inUse: { ar: 'مينفعش تمسحه، فيه بيانات مرتبطة بيه', en: 'It is used by other records' },
-  invalid: { ar: 'فيه قيمة مش مظبوطة', en: 'Invalid value' },
-  required: { ar: 'فيه خانة مطلوبة فاضية', en: 'A required field is empty' },
-  timeout: { ar: 'العملية خدت وقت طويل، جرّب تاني', en: 'The operation took too long, try again' },
-  retry: { ar: 'حصل تعارض مع عملية تانية، جرّب تاني', en: 'Conflicting operation, please retry' },
-  internal: { ar: 'حصلت مشكلة، جرّب تاني', en: 'Something went wrong, try again' },
-  tooMany: { ar: 'محاولات كتير، استنى دقيقة وجرّب تاني', en: 'Too many attempts, wait a minute' },
+  conflict: { ar: 'هذه القيمة مسجلة من قبل', en: 'This value already exists' },
+  inUse: { ar: 'لا يمكن الحذف لوجود بيانات مرتبطة به', en: 'It is used by other records' },
+  invalid: { ar: 'توجد قيمة غير صحيحة', en: 'Invalid value' },
+  required: { ar: 'يوجد حقل مطلوب فارغ', en: 'A required field is empty' },
+  timeout: { ar: 'استغرقت العملية وقتًا طويلًا. حاول مرة أخرى.', en: 'The operation took too long, try again' },
+  retry: { ar: 'حدث تعارض مع عملية أخرى. حاول مرة أخرى.', en: 'Conflicting operation, please retry' },
+  internal: { ar: 'حدث خطأ. حاول مرة أخرى.', en: 'Something went wrong, try again' },
+  tooMany: { ar: 'محاولات كثيرة. انتظر دقيقة ثم حاول مرة أخرى.', en: 'Too many attempts, wait a minute' },
 } satisfies Record<string, L>;
 
 export interface MappedError {

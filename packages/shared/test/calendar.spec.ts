@@ -58,6 +58,6 @@ describe('weekday constants', () => {
     expect(WEEKDAYS_EG_ORDER[0]).toBe(6);
     expect([...WEEKDAYS_EG_ORDER].sort()).toEqual([0, 1, 2, 3, 4, 5, 6]);
     expect(WEEKDAY_LABELS[6]?.ar).toBe('السبت');
-    expect(WEEKDAY_LABELS[2]?.short.ar).toBe('تلات');
+    expect(WEEKDAY_LABELS[2]?.short.ar).toBe('ثلاثاء');
   });
 });

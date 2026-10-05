@@ -56,11 +56,11 @@ function memoryResponse(): { res: Response; body: () => Buffer; headers: Record<
 describe('error file', () => {
   it('joins the staged rows with their errors in one pass: only failing rows, in order, reasons and red cells', async () => {
     const meta = await stage(30, [
-      err(3, 1, 'موبايل غلط'),
+      err(3, 1, 'رقم المحمول غير صحيح'),
       err(7, 0, 'الاسم مطلوب'),
-      err(7, 2, 'تاريخ غلط'),
+      err(7, 2, 'التاريخ غير صحيح'),
       err(30, undefined, 'مشكلة في الصف'),
-      err(99, 0, 'صف مش موجود'),
+      err(99, 0, 'صف غير موجود'),
     ]);
     expect(await store.hasErrors(meta)).toBe(true);
     const exporter = new ExportService();
@@ -75,7 +75,7 @@ describe('error file', () => {
     expect((ws.getRow(1).values as unknown[]).slice(1)).toEqual(['سبب الخطأ', ...headers]);
     expect(ws.rowCount).toBe(4);
     expect([2, 3, 4].map((r) => ws.getRow(r).getCell(2).value)).toEqual(['طالب 3', 'طالب 7', 'طالب 30']);
-    expect(String(ws.getRow(3).getCell(1).value)).toBe('«الاسم»: الاسم مطلوب\n«تاريخ الميلاد»: تاريخ غلط');
+    expect(String(ws.getRow(3).getCell(1).value)).toBe('«الاسم»: الاسم مطلوب\n«تاريخ الميلاد»: التاريخ غير صحيح');
     expect((ws.getRow(2).getCell(3).fill as ExcelJS.FillPattern).fgColor?.argb).toBe('FFFFC7CE');
     expect(ws.getRow(3).getCell(4).value).toBeInstanceOf(Date);
   });

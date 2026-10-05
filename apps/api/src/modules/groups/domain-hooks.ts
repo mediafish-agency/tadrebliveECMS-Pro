@@ -41,7 +41,7 @@ function checkDates(values: Values): void {
   const s = values['startDate'];
   const e = values['endDate'];
   if (typeof s === 'string' && typeof e === 'string' && e < s) {
-    throw apiError(422, 'end_before_start', { ar: 'تاريخ النهاية لازم يكون بعد تاريخ البداية', en: 'End date must be after the start date' });
+    throw apiError(422, 'end_before_start', { ar: 'يجب أن يكون تاريخ النهاية بعد تاريخ البداية', en: 'End date must be after the start date' });
   }
 }
 

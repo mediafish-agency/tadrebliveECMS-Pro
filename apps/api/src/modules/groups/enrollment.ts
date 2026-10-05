@@ -28,13 +28,13 @@ export interface LockedGroup {
 }
 
 export const MSG = {
-  groupFull: { ar: 'المجموعة كاملة', en: 'Group is full' },
-  groupClosed: { ar: 'المجموعة دي مقفولة، مينفعش نضيف فيها طلاب', en: 'This group is closed' },
-  alreadyEnrolled: { ar: 'الطالب مشترك في المجموعة دي بالفعل', en: 'Student is already enrolled in this group' },
-  alreadyWaitlisted: { ar: 'الطالب على قائمة الانتظار بالفعل', en: 'Student is already on the waitlist' },
-  studentNotFound: { ar: 'الطالب ده مش موجود', en: 'Student not found' },
-  gradeMismatch: { ar: 'الطالب في صف دراسي غير صف المجموعة', en: "Student's grade differs from the group's grade" },
-  studentInactive: { ar: 'الطالب ده مش مستمر (موقوف أو منسحب)', en: 'Student is not active' },
+  groupFull: { ar: 'المجموعة مكتملة', en: 'Group is full' },
+  groupClosed: { ar: 'هذه المجموعة مغلقة، ولا يمكن إضافة طلاب إليها', en: 'This group is closed' },
+  alreadyEnrolled: { ar: 'الطالب مشترك في هذه المجموعة بالفعل', en: 'Student is already enrolled in this group' },
+  alreadyWaitlisted: { ar: 'الطالب مسجل في قائمة الانتظار بالفعل', en: 'Student is already on the waitlist' },
+  studentNotFound: { ar: 'هذا الطالب غير موجود', en: 'Student not found' },
+  gradeMismatch: { ar: 'الصف الدراسي للطالب يختلف عن الصف الدراسي للمجموعة', en: "Student's grade differs from the group's grade" },
+  studentInactive: { ar: 'هذا الطالب غير مستمر (موقوف أو منسحب)', en: 'Student is not active' },
 } satisfies Record<string, L>;
 
 /**
@@ -49,7 +49,7 @@ export async function lockGroup(tx: TenantConn, groupId: number, excludeEnrollme
     select g.id, g.name, g.grade_id as "gradeId", g.capacity, g.state, g.active, g.start_date as "startDate", g.end_date as "endDate",
       g.default_plan_id as "defaultPlanId", g.schedule
     from groups g where g.id = ${groupId} for update of g`);
-  if (!g) throw apiError(404, 'group_not_found', { ar: 'المجموعة دي مش موجودة', en: 'Group not found' });
+  if (!g) throw apiError(404, 'group_not_found', { ar: 'هذه المجموعة غير موجودة', en: 'Group not found' });
   const c = await one<{ n: number }>(tx, sql`
     select count(*)::int as n from enrollments e where e.group_id = ${groupId} and e.state = 'active'
       ${excludeEnrollmentId ? sql`and e.id <> ${excludeEnrollmentId}` : sql``}`);

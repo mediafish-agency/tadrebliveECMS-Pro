@@ -109,6 +109,12 @@ export interface ModelDef {
   defaultFilters?: string[];
   /** Candidate unique keys for import create-or-update. */
   upsertKeys?: string[][];
+  /**
+   * Former spellings of seeded records → their current spelling, for import many2one lookups that target this
+   * model (e.g. the colloquial grade names seeded before tenant migration 0003). Tried only when the cell value
+   * itself matches no record, so a center that still has (or re-created) the old name keeps matching it.
+   */
+  importValueAliases?: Readonly<Record<string, string>>;
   importable?: boolean;
   exportable?: boolean;
   /** Generic CRUD switches (default: all true). false => only custom endpoints may write. */

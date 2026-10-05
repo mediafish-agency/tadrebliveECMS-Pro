@@ -7,7 +7,7 @@
  * room. Two times overlap when each starts before the other ends (back-to-back sessions do not).
  *
  * Scope: a teacher-limited user only reaches sessions of their own groups (or where they substitute); any OTHER
- * session or group in a result is `hidden` (no ids, names, subject, teacher or room — the UI says «مجموعة تانية»).
+ * session or group in a result is `hidden` (no ids, names, subject, teacher or room — the UI says «مجموعة أخرى»).
  * Nothing here carries money.
  */
 import { sql, type SQL } from 'drizzle-orm';
@@ -23,9 +23,9 @@ import { subjectName, teacherFilter, teacherName } from './session-cards.js';
 import { sessionCancelled, sessionNotFound } from './settlement.js';
 
 export const GUEST_MSG = {
-  studentNotFound: { ar: 'الطالب ده مش موجود', en: 'Student not found' },
-  studentArchived: { ar: 'الطالب ده متأرشف، رجّعه من الأرشيف الأول', en: 'This student is archived' },
-  studentInactive: { ar: 'الطالب ده مش مستمر (موقوف أو منسحب أو اتخرج)', en: 'This student is not active' },
+  studentNotFound: { ar: 'هذا الطالب غير موجود', en: 'Student not found' },
+  studentArchived: { ar: 'هذا الطالب مؤرشف، استعده من الأرشيف أولًا', en: 'This student is archived' },
+  studentInactive: { ar: 'هذا الطالب غير مستمر (موقوف أو منسحب أو متخرج)', en: 'This student is not active' },
 } satisfies Record<string, L>;
 
 export const studentNotFound = () => apiError(404, 'student_not_found', GUEST_MSG.studentNotFound);

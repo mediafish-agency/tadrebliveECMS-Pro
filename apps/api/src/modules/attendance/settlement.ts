@@ -35,10 +35,10 @@ interface PerSessionPlan {
   chargeableStatuses: string[];
 }
 
-export const sessionNotFound = () => apiError(404, 'session_not_found', { ar: 'الحصة دي مش موجودة', en: 'Session not found' });
+export const sessionNotFound = () => apiError(404, 'session_not_found', { ar: 'هذه الحصة غير موجودة', en: 'Session not found' });
 
 export const sessionCancelled = () =>
-  apiError(409, 'session_cancelled', { ar: 'الحصة دي اتلغت، مينفعش نسجل فيها حضور', en: 'This session was cancelled' });
+  apiError(409, 'session_cancelled', { ar: 'تم إلغاء هذه الحصة، ولا يمكن تسجيل الحضور فيها', en: 'This session was cancelled' });
 
 /**
  * Per-session plans: a chargeable status creates (or reopens) the session charge — only for a member (the plan of an

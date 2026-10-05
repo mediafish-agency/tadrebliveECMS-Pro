@@ -114,7 +114,7 @@ export class SettingsService {
     const result = await runInTx(async (tx) => {
       if (patch.defaultPlanId != null) {
         const [plan] = await tx.select({ id: paymentPlans.id }).from(paymentPlans).where(eq(paymentPlans.id, patch.defaultPlanId));
-        if (!plan) throw apiError(422, 'invalid_plan', { ar: 'خطة الدفع دي مش موجودة', en: 'Payment plan not found' });
+        if (!plan) throw apiError(422, 'invalid_plan', { ar: 'خطة الدفع هذه غير موجودة', en: 'Payment plan not found' });
       }
       const [current] = await tx.select().from(centerSettings).where(eq(centerSettings.id, 1)).for('update');
       const before = current ?? this.blankCenter(tenant.nameAr, tenant.nameEn ?? null);

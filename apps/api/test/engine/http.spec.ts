@@ -79,7 +79,7 @@ describe('GenericController over HTTP', () => {
     expect(s.status).toBe(200);
     expect((s.json as { total: number }).total).toBe(1);
     const g = await call('POST', '/api/m/student/read_group', { domain, groupBy: ['status'], active: 'all' });
-    expect((g.json as { groups: { labels: string[] }[] }).groups[0]!.labels).toEqual(['اتخرج']);
+    expect((g.json as { groups: { labels: string[] }[] }).groups[0]!.labels).toEqual(['متخرج']);
     const n = await call('POST', '/api/m/grade/name_search', { q: 'ثانوي' });
     expect(n.status).toBe(200);
     const b = await call('POST', '/api/m/student/bulk', { action: 'unarchive', domain });

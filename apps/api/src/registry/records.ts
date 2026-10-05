@@ -7,7 +7,7 @@ import { allReadFields, mapRecord, readSelection, type Selection } from './query
 import { securityWhere } from './query/where.js';
 import type { EngineScope } from './scope.js';
 
-export const NOT_FOUND = { ar: 'السجل ده مش موجود أو ملكش صلاحية عليه', en: 'Record not found' };
+export const NOT_FOUND = { ar: 'هذا السجل غير موجود، أو ليست لديك صلاحية عليه', en: 'Record not found' };
 
 type Row = Record<string, unknown>;
 

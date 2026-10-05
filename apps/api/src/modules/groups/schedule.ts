@@ -48,11 +48,11 @@ export function validateSchedule(raw: unknown): ScheduleCheck {
 }
 
 export const SCHEDULE_MESSAGES: Record<ScheduleError, { ar: string; en: string }> = {
-  schedule_invalid: { ar: 'مواعيد المجموعة مش مظبوطة', en: 'Invalid schedule' },
-  slot_day: { ar: 'اختار يوم صحيح للميعاد', en: 'Pick a valid weekday for the slot' },
-  slot_time: { ar: 'الوقت لازم يكون بالشكل ده 16:00', en: 'Time must look like 16:00' },
-  slot_order: { ar: 'ميعاد النهاية لازم يكون بعد ميعاد البداية', en: 'End time must be after start time' },
-  slot_overlap: { ar: 'فيه ميعادين متداخلين في نفس اليوم', en: 'Two slots overlap on the same day' },
+  schedule_invalid: { ar: 'مواعيد المجموعة غير صحيحة', en: 'Invalid schedule' },
+  slot_day: { ar: 'اختر يومًا صحيحًا للموعد', en: 'Pick a valid weekday for the slot' },
+  slot_time: { ar: 'يجب أن يكون الوقت بهذا الشكل: 16:00', en: 'Time must look like 16:00' },
+  slot_order: { ar: 'يجب أن يكون وقت النهاية بعد وقت البداية', en: 'End time must be after start time' },
+  slot_overlap: { ar: 'يوجد موعدان متداخلان في اليوم نفسه', en: 'Two slots overlap on the same day' },
 };
 
 export interface Occurrence {

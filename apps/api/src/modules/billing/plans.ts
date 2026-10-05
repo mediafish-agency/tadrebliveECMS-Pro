@@ -48,7 +48,7 @@ export interface PlanPrefetch {
 
 export async function loadTemplate(conn: TenantConn, planId: number): Promise<PlanTemplate> {
   const [plan] = await conn.select().from(paymentPlans).where(eq(paymentPlans.id, planId)).limit(1);
-  if (!plan) throw apiError(404, 'plan_not_found', { ar: 'خطة الدفع دي مش موجودة', en: 'Payment plan not found' });
+  if (!plan) throw apiError(404, 'plan_not_found', { ar: 'خطة الدفع هذه غير موجودة', en: 'Payment plan not found' });
   return plan;
 }
 
@@ -56,9 +56,9 @@ async function loadEnrollment(conn: TenantConn, enrollmentId: number, studentId?
   const e = await one<EnrollmentInfo>(conn, sql`
     select e.id, e.student_id as "studentId", e.group_id as "groupId", e.end_date as "endDate", g.end_date as "groupEndDate", g.schedule
     from enrollments e join groups g on g.id = e.group_id where e.id = ${enrollmentId}`);
-  if (!e) throw apiError(404, 'enrollment_not_found', { ar: 'الاشتراك ده مش موجود', en: 'Enrollment not found' });
+  if (!e) throw apiError(404, 'enrollment_not_found', { ar: 'هذا الاشتراك غير موجود', en: 'Enrollment not found' });
   if (studentId !== undefined && e.studentId !== studentId) {
-    throw apiError(422, 'enrollment_mismatch', { ar: 'الاشتراك ده مش بتاع الطالب ده', en: 'Enrollment belongs to another student' });
+    throw apiError(422, 'enrollment_mismatch', { ar: 'هذا الاشتراك لا يخص هذا الطالب', en: 'Enrollment belongs to another student' });
   }
   return e;
 }
@@ -108,7 +108,7 @@ async function assertPlanChangeStart(conn: TenantConn, enrollmentId: number, sta
     select id from student_plans where enrollment_id = ${enrollmentId} and state = 'active' and type = 'monthly' limit 1`);
   if (monthly) {
     throw apiError(422, 'plan_change_later_month', {
-      ar: 'الخطة الحالية شهرية: التغيير لازم يبدأ من الشهر ده، أو غيّرها أول ما الشهر الجديد يبدأ',
+      ar: 'الخطة الحالية شهرية: يجب أن يبدأ التغيير من هذا الشهر، أو غيّرها عند بداية الشهر الجديد',
       en: 'The current plan is monthly: start the change this month, or change it when the new month starts',
     });
   }
@@ -313,7 +313,7 @@ export async function releaseEnrollmentBilling(tx: TenantConn, enrollmentIds: re
     limit 1`);
   if (paid) {
     throw apiError(409, 'in_use', {
-      ar: 'الاشتراك ده عليه مدفوعات، مينفعش يتمسح. سجّل الطالب منسحب بدل كده',
+      ar: 'لا يمكن حذف هذا الاشتراك لوجود مدفوعات عليه. سجّل الطالب منسحبًا بدلًا من ذلك',
       en: 'This enrollment has payments and cannot be deleted; withdraw the student instead',
     }, { model: 'enrollment', reason: 'has_payments' });
   }
@@ -346,6 +346,7 @@ export async function addOpeningBalance(tx: TenantConn, studentId: number, amoun
  * 0002, which returned what was paid on them to credit). Such a month is billed again when it comes:
  * ensureMonthlyCharges reopens the row, because the unique (plan, month) index refuses a second one.
  */
+/** Stored marker (installments.note), compared by the queries above and in account.ts: keep it byte-identical; it is deliberately colloquial — migration 0002 and existing rows carry it. */
 export const FUTURE_MONTH_NOTE = 'اتلغى: الشهور بتتحسب لحد الشهر الحالي';
 
 export interface MissingMonth {

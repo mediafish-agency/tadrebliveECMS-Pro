@@ -19,7 +19,7 @@ const PAY_STATUS_SQL = sql`case
 
 export async function studentAccount(conn: TenantConn, studentId: number, lang: Lang): Promise<StudentAccount> {
   const exists = await one<{ id: number }>(conn, sql`select id from students where id = ${studentId}`);
-  if (!exists) throw apiError(404, 'student_not_found', { ar: 'الطالب ده مش موجود', en: 'Student not found' });
+  if (!exists) throw apiError(404, 'student_not_found', { ar: 'هذا الطالب غير موجود', en: 'Student not found' });
   await refreshMonthlyChargesQuietly(conn, { studentId });
   const planName = lang === 'en' ? sql`coalesce(pp.name_en, pp.name_ar)` : sql`pp.name_ar`;
 
@@ -86,7 +86,7 @@ export async function receiptData(conn: TenantConn, paymentId: number, lang: Lan
       coalesce(s.phone, s.guardian_phone) as phone, u.name as "receivedBy"
     from payments p join students s on s.id = p.student_id left join users u on u.id = p.received_by
     where p.id = ${paymentId}`);
-  if (!head) throw apiError(404, 'payment_not_found', { ar: 'الإيصال ده مش موجود', en: 'Payment not found' });
+  if (!head) throw apiError(404, 'payment_not_found', { ar: 'هذا الإيصال غير موجود', en: 'Payment not found' });
 
   const [allocs, center, balanceAfter] = await Promise.all([
     rows<{ amount: number; kind: string; seqNo: number; periodMonth: string | null; dueDate: string; note: string | null; groupName: string | null }>(conn, sql`

@@ -68,8 +68,8 @@ describe.skipIf(!ready)('users & settings (tenant DB)', () => {
     ({ db, pool } = devTenantDb(NAME));
     new UsersHooks().onModuleInit();
     for (const r of [
-      { key: 'owner', nameAr: 'مدير السنتر', nameEn: 'Owner', permissions: ['*'], isSystem: true },
-      { key: 'secretary', nameAr: 'سكرتارية', nameEn: 'Secretary', permissions: ['student:read'], isSystem: true },
+      { key: 'owner', nameAr: 'المالك', nameEn: 'Owner', permissions: ['*'], isSystem: true },
+      { key: 'secretary', nameAr: 'السكرتير', nameEn: 'Secretary', permissions: ['student:read'], isSystem: true },
     ]) await db.insert(roles).values(r).onConflictDoNothing();
     const all = await db.select().from(roles);
     ownerRoleId = all.find((r) => r.key === 'owner')!.id;
@@ -91,7 +91,7 @@ describe.skipIf(!ready)('users & settings (tenant DB)', () => {
       expect(await db.select().from(userRoles).where(eq(userRoles.userId, res.id))).toHaveLength(1);
       expect(await db.select().from(userSettings).where(eq(userSettings.userId, res.id))).toHaveLength(1);
 
-      await expect(svc.create({ name: 'تاني', login: p, roleIds: [] })).rejects.toMatchObject({ status: 409 });
+      await expect(svc.create({ name: 'مستخدم آخر', login: p, roleIds: [] })).rejects.toMatchObject({ status: 409 });
     });
   });
 

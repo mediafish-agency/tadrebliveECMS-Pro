@@ -13,9 +13,9 @@ import { OWNER_ROLE_KEY, assertOwnersRemain, ownerIdsAmong, ownerOnlyError } fro
 import { normalizeLogin, revokeSessions } from './users.service.js';
 
 const systemRoleError = () =>
-  apiError(409, 'system_role', { ar: 'ده دور أساسي في السيستم ومينفعش يتمسح أو يتغيّر مفتاحه', en: 'System roles cannot be deleted or re-keyed' });
+  apiError(409, 'system_role', { ar: 'هذا دور أساسي في النظام، ولا يمكن حذفه أو تغيير مفتاحه', en: 'System roles cannot be deleted or re-keyed' });
 const ownerRoleLockedError = () =>
-  apiError(409, 'owner_role_locked', { ar: 'صلاحيات مدير السنتر ثابتة ومينفعش تتعدل', en: 'The owner role permissions cannot be changed' });
+  apiError(409, 'owner_role_locked', { ar: 'صلاحيات مالك المركز ثابتة، ولا يمكن تعديلها', en: 'The owner role permissions cannot be changed' });
 
 const tenantId = (): number | null => maybeCtx()?.tenant?.id ?? null;
 

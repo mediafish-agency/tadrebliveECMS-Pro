@@ -8,8 +8,8 @@ const pgErr = (code: string, extra: Record<string, unknown> = {}) => Object.assi
 
 describe('error mapping → ApiError', () => {
   it('keeps structured HttpExceptions', () => {
-    const { body } = mapError(apiError(409, 'group_full', { ar: 'المجموعة كاملة', en: 'Group is full' }, { groupId: 3 }));
-    expect(body).toEqual({ statusCode: 409, code: 'group_full', message: { ar: 'المجموعة كاملة', en: 'Group is full' }, details: { groupId: 3 } });
+    const { body } = mapError(apiError(409, 'group_full', { ar: 'المجموعة مكتملة', en: 'Group is full' }, { groupId: 3 }));
+    expect(body).toEqual({ statusCode: 409, code: 'group_full', message: { ar: 'المجموعة مكتملة', en: 'Group is full' }, details: { groupId: 3 } });
     expect(mapError(new ForbiddenException({ code: 'forbidden', details: { permission: 'student:read' } })).body)
       .toEqual({ statusCode: 403, code: 'forbidden', details: { permission: 'student:read' } });
   });
