@@ -117,8 +117,8 @@ test.describe('desktop downloads page', () => {
     await expect(page.getByTestId('download-get-exe-x64')).toContainText('2.4');
     await expect(page.getByTestId('download-get-appimage-amd64')).toContainText('80.4');
     // the size-only buttons are named by OS + file type + architecture + size for screen readers
-    await expect(page.getByRole('link', { name: 'تحميل ويندوز .exe (x64) – 2.4 ميجا', exact: true })).toHaveAttribute('href', MANIFEST.files[0]!.url);
-    await expect(page.getByRole('link', { name: 'تحميل لينكس .AppImage (amd64) – 80.4 ميجا', exact: true })).toHaveAttribute('href', MANIFEST.files[4]!.url);
+    await expect(page.getByRole('link', { name: 'تحميل ويندوز .exe (x64) – 2.4 ميجابايت', exact: true })).toHaveAttribute('href', MANIFEST.files[0]!.url);
+    await expect(page.getByRole('link', { name: 'تحميل لينكس .AppImage (amd64) – 80.4 ميجابايت', exact: true })).toHaveAttribute('href', MANIFEST.files[4]!.url);
     // no Linux-only second choice under the Windows button; the «switch center» tip gives the real shortcut
     await expect(page.getByTestId('download-alt')).toHaveCount(0);
     await expect(page.getByTestId('download-switch-tip')).toContainText('Ctrl+Shift+O');
@@ -188,8 +188,8 @@ test.describe('desktop downloads page', () => {
     await expect(card.locator('[data-testid^="download-file-"]')).toHaveCount(2);
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     for (const [f, label] of [
-      [dmgs[0]!, 'تحميل ماك .dmg (aarch64) – 5.7 ميجا'],
-      [dmgs[1]!, 'تحميل ماك .dmg (x64) – 5.7 ميجا'],
+      [dmgs[0]!, 'تحميل ماك .dmg (aarch64) – 5.7 ميجابايت'],
+      [dmgs[1]!, 'تحميل ماك .dmg (x64) – 5.7 ميجابايت'],
     ] as const) {
       const row = page.getByTestId(`download-file-dmg-${f.arch}`);
       await expect(row).toContainText(f.name);
@@ -240,7 +240,7 @@ test.describe('desktop downloads page', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${ENV.platformUrl}/download`);
     await expect(page.getByTestId('download-page')).toHaveAttribute('data-state', 'ready');
-    await expect(page.getByTestId('download-open-app')).toHaveAccessibleName('رجوع للسيستم');
+    await expect(page.getByTestId('download-open-app')).toHaveAccessibleName('الرجوع إلى النظام');
     await page.getByTestId(TID.shell.langToggle).click();
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
 
@@ -254,13 +254,13 @@ test.describe('desktop downloads page', () => {
     expect(errors).toEqual([]);
   });
 
-  test('nothing published yet: a friendly «قريباً», no buttons, no console error', async ({ page }) => {
+  test('nothing published yet: a friendly «قريبًا», no buttons, no console error', async ({ page }) => {
     const errors = collectConsoleErrors(page);
     await emulateOs(page, 'windows');
     await stubManifest(page, null);
     await page.goto(`${ENV.baseUrl}/download`);
 
-    await expect(page.getByTestId('download-soon')).toContainText('قريباً');
+    await expect(page.getByTestId('download-soon')).toContainText('قريبًا');
     await expect(page.getByTestId('download-primary')).toHaveCount(0);
     await expect(page.locator('[data-testid^="download-file-"]')).toHaveCount(0);
     expect(errors).toEqual([]);
@@ -293,6 +293,6 @@ test.describe('desktop downloads page', () => {
     await expect(page).toHaveURL(/\/download$/);
     await expect(page.getByTestId('download-page')).toHaveAttribute('data-state', 'ready');
     // signed in: the top bar leads back to the console instead of the login page
-    await expect(page.getByTestId('download-open-app')).toHaveText(/رجوع للسيستم|Back to the system/);
+    await expect(page.getByTestId('download-open-app')).toHaveText(/الرجوع إلى النظام|Back to the system/);
   });
 });

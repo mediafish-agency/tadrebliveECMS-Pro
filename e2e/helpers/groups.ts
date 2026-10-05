@@ -4,7 +4,7 @@ import { API, TID, WEEKDAY_LABELS, type EnrollResponse, type ScheduleSlot } from
 import { allByTid, chooseOption, fillTime, pathIs, pickSuggestion } from './ui.js';
 
 /**
- * Fills the `schedule` widget slot by slot: «إضافة ميعاد» (TID.schedule.add) appends a row, each row has a
+ * Fills the `schedule` widget slot by slot: «إضافة موعد» (TID.schedule.add) appends a row, each row has a
  * day select and start/end time inputs (TID.schedule.day/start/end(i)). Times are stored 'HH:mm'; `fillTime` writes the
  * period with the time and commits it (blur), so a morning slot ('09:00') is not read in the field's default م.
  */
