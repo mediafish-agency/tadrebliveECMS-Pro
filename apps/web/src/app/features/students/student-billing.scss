@@ -25,7 +25,7 @@
 .block { display: flex; flex-direction: column; gap: var(--ecms-space-3); }
 .block-title {
   display: flex; align-items: center; gap: var(--ecms-space-2); margin: 0; font: var(--tui-typography-ui-m); font-weight: 600;
-  tui-icon { font-size: 30px; color: var(--ecms-text-3); }
+  tui-icon { font-size: 20px; color: var(--ecms-text-3); }
 }
 
 .plans { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: var(--ecms-space-3); }
@@ -73,7 +73,7 @@
 .empty-icon {
   display: grid; place-items: center; inline-size: 40px; block-size: 40px; border-radius: var(--ecms-radius-m); flex: none;
   background: var(--ecms-ink-soft); color: var(--ecms-text-3);
-  tui-icon { font-size: 33px; }
+  tui-icon { font-size: 22px; }
 }
 
 .skel-line { block-size: 20px; inline-size: 30%; border-radius: var(--ecms-radius-s); }

@@ -134,7 +134,7 @@
 .success { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--ecms-space-1); padding-block: var(--ecms-space-2) var(--ecms-space-5); }
 .success-ico {
   display: grid; place-items: center; inline-size: 64px; block-size: 64px; border-radius: 50%; margin-block-end: var(--ecms-space-2);
-  background: var(--ecms-ok-bg); color: var(--ecms-ok); font-size: 36px;
+  background: var(--ecms-ok-bg); color: var(--ecms-ok); font-size: 30px;
 }
 .success-title { margin: 0; font: var(--tui-typography-heading-h6); font-weight: 600; }
 .success-amount { margin: 0; font-size: 34px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
