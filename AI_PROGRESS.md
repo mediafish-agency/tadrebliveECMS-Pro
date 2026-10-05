@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-05 12:45. **PRODUCTION = e6d61f5** (round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers / same lesson in another group = attended). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). Nothing in progress. All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
+> Read this first when resuming. Last updated: 2026-10-05 12:45. **PRODUCTION = e6d61f5** (round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers / same lesson in another group = attended). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). **IN PROGRESS (2026-10-05): notification system + Taiga Navigation side menu (§6h).** All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
 
 ## 1. Original task and final objectives
 - **Round 1:** a SaaS for Egyptian education centers.
@@ -115,6 +115,11 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
 - Done (branch `lesson` e28fe81): migration 0004 (`class_sessions.lesson_no` + `ecms_covered_by(p_student, p_session)`; own present/late/excused wins inside the function; |Δ| ≤ 90 days); `PATCH /api/sessions/:id/lesson` (attendance:mark + teacher scope, audited); sheet lessonNo/suggestedLessonNo/coveredBy; «الكل حاضر» and «الباقون غائبون» skip covered rows; reminders, session cards, dashboard (own-group marks only), attendance model `effectiveStatus`/`guest`, student page; guest-check `lesson` kinds counts/pending/no_number/not_equivalent + warning lesson_already_attended.
 - Gates on int: vitest 81 files / 882 passed (local dev test DBs a1/a3/a4/authz/wa/r4* needed 0004 applied by hand — they are not registered tenants; a4 was rebuilt with scripts/dev-tenant-db.sh because it predated 0001); local migrate --all 188 centers 0 failed; e2e attendance-lesson + attendance-guest + full + users-roles 4/4, time-input/m2o/smoke 24/24; ng build no warnings.
 - Prod: backup OK; 2 centers migrated to 0004, 0 failed; column + function present; 0 covered rows yet (no lesson numbers entered); smoke 2/2; sheet shows «رقم الحصة»/«عنوان الدرس»; 0 console / API errors. Owner workflow: enter the lesson number on each group's sheet (or accept the suggestion chip).
+
+## 6h. Notifications + Taiga Navigation side menu (user request 2026-10-05): IN PROGRESS
+- Owner: «full notification system» + side menu like https://taiga-ui.dev/components/navigation (menu + accordion sub-menus).
+- Decisions: bell + live updates (SSE over fetch with Authorization) + desktop popups while open (no Web Push); events money / attendance / groups & sessions / system & account, role- and scope-aware; every menu section an accordion (`tui-aside-group`), rail with hover sub-menus; count badges, Favorites footer (pins), Collapse item in the footer.
+- Plan: ~/.claude/plans/use-info-in-cereditional-txt-robust-nest.md. Order: Step 0 shared contracts + migration 0005 (branch notif-0, ~/ecms-wt/r4-bill) → A API (r4-bill, notif-api) ∥ C navigation (r4-roles, nav) ∥ B web notifications (r4-ui, notif-web) → integrate → deploy.
 
 ## 6b. Other possible next steps (not requested yet)
 1. Host the desktop installers for download, e.g. `/downloads` on the VPS, or trigger the GitHub workflow for Windows.
