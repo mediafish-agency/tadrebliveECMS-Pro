@@ -35,7 +35,8 @@ const MISMATCH_FIELDS = ['studentId', 'amount', 'method', 'paymentDate', 'refere
 
 /**
  * تحصيل دفعة: student, big amount, method, reference, date, notes; live FIFO allocation preview over the
- * student's open installments and «الباقي بعد الدفع». POST /api/payments with an Idempotency-Key.
+ * student's open installments, «الباقي بعد الدفع» (due up to today) and what goes to credit (رصيد): monthly charges
+ * are billed up to the current month, so paying ahead is kept as credit. POST /api/payments with an Idempotency-Key.
  * Opened through PaymentDialogs. Esc / backdrop / × go through close(): refused while the payment is being sent,
  * and the dialog always resolves with the last payment it recorded.
  */
@@ -99,8 +100,11 @@ export class ReceivePaymentDialog {
   });
 
   readonly balance = computed(() => this.account()?.balance ?? null);
+  /** FIFO like the server; what the open charges do not take is credit (monthly charges exist up to this month) */
   readonly preview = computed(() => previewFifo(this.account()?.installments ?? [], this.amount()));
-  readonly remainingAfter = computed(() => this.preview().openAfter);
+  /** still due up to today after the payment; what is open but not due yet is shown apart (laterAfter) */
+  readonly remainingAfter = computed(() => this.preview().dueAfter);
+  readonly laterAfter = computed(() => this.preview().laterAfter);
   readonly creditAfter = computed(() => round2((this.balance()?.credit ?? 0) + this.preview().unallocated));
 
   constructor() {

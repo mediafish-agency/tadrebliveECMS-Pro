@@ -145,10 +145,10 @@ CREATE FUNCTION ecms_norm(t text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL S
 
 ## 2. Business rules
 **Plan generation.** This runs in the same transaction as the enrollment. Copy the plan snapshot. If `registration_fee > 0`, add an installment of kind `registration` due on the start date; discounts do not apply to it.
-- **monthly:** charge the start month now. The due date is `make_date(y, m, due_day)`.
+- **monthly:** charge the start month through the current (Cairo) month now, nothing ahead; a plan starting in a later month gets no month yet. The due date is `make_date(y, m, due_day)`, never before the start date.
   - If `prorate_first_month` is on, charge `amount × remaining scheduled sessions this month ÷ all scheduled sessions this month`, rounded to whole pounds.
-  - A nightly job at 02:00 Cairo time generates the next month's charge `monthly_lead_days` before it is due, for active plans whose end_date has not passed.
-  - `INSERT … ON CONFLICT DO NOTHING` makes it idempotent.
+  - Each later month is charged when it starts by `ensureMonthlyCharges` (billing/plans.ts): `MonthlyBillingJob` runs it in every active center at startup and whenever the Cairo date changes (checked every 15 minutes), and the student account, collect payment, dashboard money and dues reminders run it lazily. A plan runs until the earliest plan / enrollment / group / academic-year end (else 10 months, at most 24) — stored as the plan's end when it is assigned (the earlier of that and the end it was given), so later changes never extend it; an earlier end still stops it. Plans from before this rule end where the months generated for them end. A closed group, an inactive enrollment or a non-active plan bills no further month. A monthly plan cannot be changed from a later month (the months in between would go unbilled).
+  - `INSERT … ON CONFLICT DO NOTHING` under the student locks makes it idempotent; existing credit then pays the new month (money paid ahead waits as credit).
   - `discount_amount` is the percentage or the fixed amount, applied to each charge.
 - **per_session:** nothing is generated up front. Charges come from attendance (see the attendance rules below).
 - **full_course:** one installment of kind `full` for `amount - discount`, due on the start date.

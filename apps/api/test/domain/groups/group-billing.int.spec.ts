@@ -2,6 +2,7 @@
  * #26 (review round 1), hook side: closing a group, or moving its end date earlier, goes through the group
  * afterUpdate hook into billing's closeBillingAfter — the monthly charges for periods that start after the
  * group's last day are cancelled (paid parts go back to credit), earlier periods stay.
+ * Monthly charges are billed up to the current month; billAhead() bills the next months as if they had started.
  * Runs against the local tenant DB (see ../sessions/fixtures.ts); skipped when it is not reachable.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -11,6 +12,8 @@ import { withTenant } from '../../helpers/tenant-ctx.js';
 import { runInTx, tdb } from '../../../src/core/tenancy/tenant-context.js';
 import { collectPayment } from '../../../src/modules/billing/payments.js';
 import { studentBalance } from '../../../src/modules/billing/ledger.js';
+import { ensureMonthlyCharges } from '../../../src/modules/billing/plans.js';
+import { addMonths, monthStart } from '../../../src/modules/billing/dates.js';
 import { enrollStudents } from '../../../src/modules/groups/enrollment.js';
 import { basics, createGroup, createStudents, createTeacher, engine, enroll, lostAllocations, openDomainDb, today, type Basics } from '../sessions/fixtures.js';
 
@@ -34,6 +37,12 @@ async function installmentsOf(studentId: number): Promise<Inst[]> {
   return r.rows as unknown as Inst[];
 }
 
+/** Bill the students' months up to `months` months from now (as the daily job will when they start). */
+async function billAhead(studentIds: number[], months: number): Promise<void> {
+  const asOf = addMonths(monthStart(today), months);
+  for (const studentId of studentIds) await withTenant(db, () => runInTx((tx) => ensureMonthlyCharges(tx, { studentId, asOf })));
+}
+
 /** Monthly charges for periods after the group's last day, and the rest. */
 function split(all: Inst[], lastDay: string): { after: Inst[]; upTo: Inst[] } {
   const monthly = all.filter((i) => i.kind === 'monthly');
@@ -54,6 +63,8 @@ describe.skipIf(!up)('#26 group end stops billing (group hook)', () => {
     const g = await createGroup(db, b, { teacherId, endDate: addDays(today, 150) });
     const [paidAll, payNone] = (await createStudents(db, b, 2)) as [number, number];
     await enroll(db, g, [paidAll, payNone]);
+    expect(await installmentsOf(paidAll)).toHaveLength(1); // the current month only
+    await billAhead([paidAll, payNone], 4);
     const before = await installmentsOf(paidAll);
     expect(before.length).toBeGreaterThanOrEqual(5);
     const total = before.reduce((s, i) => s + i.amount, 0);
@@ -81,6 +92,8 @@ describe.skipIf(!up)('#26 group end stops billing (group hook)', () => {
     const [sid] = (await createStudents(db, b, 1)) as [number];
     const r = await withTenant(db, () => runInTx((tx) => enrollStudents(tx, g, { studentIds: [sid], startDate: addDays(today, -40) }, 1)));
     expect(r.enrolled).toEqual([sid]);
+    expect(split(await installmentsOf(sid), today).after).toEqual([]); // nothing after the current month yet
+    await billAhead([sid], 2);
     const before = split(await installmentsOf(sid), today);
     expect(before.upTo.length).toBeGreaterThanOrEqual(2);
     expect(before.after.length).toBeGreaterThanOrEqual(2);
@@ -110,6 +123,7 @@ describe.skipIf(!up)('#26 group end stops billing (group hook)', () => {
     const g = await createGroup(db, b, { teacherId, endDate: addDays(today, 150) });
     const [sid] = (await createStudents(db, b, 1)) as [number];
     await enroll(db, g, [sid]);
+    await billAhead([sid], 2);
     const all = await installmentsOf(sid);
     await withTenant(db, () => runInTx((tx) => collectPayment(tx, { studentId: sid, amount: all.reduce((s, i) => s + i.amount, 0), method: 'cash' }, null, actor)));
     const eid = ((await db.execute(sql`select id from enrollments where group_id = ${g} and student_id = ${sid}`)).rows[0] as { id: number }).id;

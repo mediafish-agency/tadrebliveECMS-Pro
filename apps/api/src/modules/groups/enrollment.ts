@@ -9,6 +9,7 @@ import { enrollments } from '../../db/tenant.schema.js';
 import { apiError } from '../../core/http/errors.js';
 import type { DiscountType } from '../billing/billing.logic.js';
 import { maxDate } from '../billing/dates.js';
+import { lockStudents } from '../billing/ledger.js';
 import { closeEnrollmentPlans, createStudentPlan, loadTemplate } from '../billing/plans.js';
 import { loadCenter, one, pgArray, rows } from '../billing/sql.js';
 
@@ -117,6 +118,9 @@ export async function enrollStudents(tx: TenantConn, groupId: number, req: Enrol
   }
   if (!toInsert.length) return res;
 
+  // the students in id order before anything else touches them (the insert's foreign-key locks included), like every
+  // money movement: no deadlock with a whole-center monthly run
+  await lockStudents(tx, toInsert.map((t) => t.studentId));
   const created = await tx.insert(enrollments).values(toInsert.map((t) => ({
     studentId: t.studentId, groupId, state: t.state, startDate, createdBy: userId, updatedBy: userId,
   }))).returning({ id: enrollments.id, studentId: enrollments.studentId, state: enrollments.state });

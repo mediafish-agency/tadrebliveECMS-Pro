@@ -69,7 +69,10 @@
       </section>
 
       <dl class="meta compact">
-        <div><dt>{{ t('payments.receipt.remaining') }}</dt><dd class="num strong">{{ d.balanceAfter.totalOpen | money }}</dd></div>
+        <div><dt>{{ t('payments.receipt.remaining') }}</dt><dd class="num strong">{{ d.balanceAfter.dueNow | money }}</dd></div>
+        @if (d.balanceAfter.totalOpen > d.balanceAfter.dueNow) {
+          <div><dt>{{ t('payments.receipt.notDueYet') }}</dt><dd class="num">{{ d.balanceAfter.totalOpen - d.balanceAfter.dueNow | money }}</dd></div>
+        }
         @if (d.balanceAfter.credit > 0) {
           <div><dt>{{ t('payments.receipt.credit') }}</dt><dd class="num">{{ d.balanceAfter.credit | money }}</dd></div>
         }

@@ -33,13 +33,20 @@ export interface GenerateOptions {
   startDate: string;
   /** student plan end */
   endDate?: string | null;
+  /** enrollment end */
+  enrollmentEndDate?: string | null;
   discount?: Discount | null;
   academicYearEnd?: string | null;
   groupEndDate?: string | null;
   /** weekdays (JS getDay) the group meets — used to prorate the first month */
   scheduleDays?: readonly number[];
-  /** months generated for a monthly plan when no end date is known */
+  /** months a monthly plan runs when no end date is known */
   defaultMonths?: number;
+  /**
+   * Today (Cairo). A monthly plan is billed up to this month only: each later month is added when it starts
+   * (ensureMonthlyCharges), so money paid ahead stays credit until then.
+   */
+  asOf: string;
 }
 
 export interface PlannedInstallment extends InstallmentPreview {
@@ -88,18 +95,35 @@ export function prorateFirstMonth(amount: number, startDate: string, scheduleDay
 }
 
 function effectiveEnd(opts: GenerateOptions): string | null {
-  const ends = [opts.endDate, opts.groupEndDate, opts.academicYearEnd].filter(
+  const ends = [opts.endDate, opts.enrollmentEndDate, opts.groupEndDate, opts.academicYearEnd].filter(
     (e): e is string => typeof e === 'string' && e >= opts.startDate,
   );
   return ends.length ? minDate(ends) : null;
 }
 
+/**
+ * Last day a monthly plan runs: the earliest plan / enrollment / group / academic-year end that is not before the
+ * start, else the end of its DEFAULT_MONTHS-th month; never past its MAX_MONTHS-th month. Stored as the plan's end
+ * when it is assigned without one, so later changes (a new academic year, a group extended) never bill past months
+ * the plan did not cover; an earlier end still stops it.
+ */
+export function monthlyRunEnd(opts: Omit<GenerateOptions, 'asOf'>): string {
+  const first = monthStart(opts.startDate);
+  const end = effectiveEnd(opts as GenerateOptions);
+  const months = end ? MAX_MONTHS : Math.min(MAX_MONTHS, Math.max(1, opts.defaultMonths ?? DEFAULT_MONTHS));
+  const { y, m } = parseYmd(addMonths(first, months - 1));
+  const lastDay = ymd(y, m, daysInMonth(y, m));
+  return end && end < lastDay ? end : lastDay;
+}
+
 function monthly(plan: PlanSnapshot, opts: GenerateOptions): PlannedInstallment[] {
   const first = monthStart(opts.startDate);
   const end = effectiveEnd(opts);
-  const months = end
+  const span = end
     ? Math.min(MAX_MONTHS, monthsBetween(first, monthStart(end)) + 1)
     : Math.min(MAX_MONTHS, Math.max(1, opts.defaultMonths ?? DEFAULT_MONTHS));
+  // the months of the plan that have started by `asOf` (none yet when the plan starts in a later month)
+  const months = Math.min(span, monthsBetween(first, monthStart(opts.asOf)) + 1);
   const dueDay = clampDueDay(plan.dueDay);
   const out: PlannedInstallment[] = [];
   for (let i = 0; i < months; i++) {
@@ -132,7 +156,7 @@ function installmentPlan(plan: PlanSnapshot, opts: GenerateOptions): PlannedInst
   }));
 }
 
-/** Whole months from month-start `a` to month-start `b` (b ≥ a). */
+/** Whole months from month-start `a` to month-start `b` (negative when b is before a). */
 export function monthsBetween(a: string, b: string): number {
   const pa = parseYmd(a);
   const pb = parseYmd(b);
@@ -140,8 +164,10 @@ export function monthsBetween(a: string, b: string): number {
 }
 
 /**
- * Installments a plan produces up front, sorted by due date.
- * - monthly: one per month until min(plan end, group end, academic-year end) — else DEFAULT_MONTHS
+ * Installments a plan produces now, sorted by due date.
+ * - monthly: one per month from the start month up to the current month (`asOf`); the plan runs until
+ *   min(plan end, enrollment end, group end, academic-year end) — else DEFAULT_MONTHS — and its later months are
+ *   added when they start (ensureMonthlyCharges)
  * - installments: floor(total/n) with the remainder on the last, every intervalMonths
  * - full_course: one charge on the start date
  * - per_session: nothing up front (charged from attendance)

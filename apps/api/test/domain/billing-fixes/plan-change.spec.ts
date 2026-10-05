@@ -1,13 +1,14 @@
 /**
  * Review #9: changing a plan or re-enrolling must not bill a month (or the registration fee) a second time.
- * The new plan starts from the first period nobody billed yet for that student and group.
+ * The new plan starts from the first period nobody billed yet for that student and group. Monthly charges are
+ * billed up to the current month, so the specs bill next month with ensureMonthlyCharges({ asOf: month(1) }).
  */
 import { afterAll, describe, expect, it } from 'vitest';
 import { addDays } from '@ecms/shared';
 import { tdb } from '../../../src/core/tenancy/tenant-context.js';
 import { enrollStudents } from '../../../src/modules/groups/enrollment.js';
 import { collectPayment } from '../../../src/modules/billing/payments.js';
-import { closeEnrollmentPlans, createStudentPlan, previewPlan, withoutBilled } from '../../../src/modules/billing/plans.js';
+import { closeEnrollmentPlans, createStudentPlan, ensureMonthlyCharges, previewPlan, withoutBilled } from '../../../src/modules/billing/plans.js';
 import { lockStudents, studentBalance } from '../../../src/modules/billing/ledger.js';
 import type { PlannedInstallment } from '../../../src/modules/billing/billing.logic.js';
 import { sql } from 'drizzle-orm';
@@ -49,6 +50,8 @@ describe.skipIf(!dbUp)('plan change / re-enrollment never bills twice (#9)', () 
       return createStudentPlan(tx, { studentId: sid, enrollmentId, planId: cheaper, startDate: changeOn }, 1);
     });
 
+    // next month starts: billed once, by the new plan
+    await inTx((tx) => ensureMonthlyCharges(tx, { studentId: sid, asOf: month(1) }));
     const all = await charges(sid, w.groupId);
     const counts = perPeriod(all);
     expect(Object.values(counts).every((n) => n === 1), JSON.stringify(counts)).toBe(true);
@@ -68,10 +71,13 @@ describe.skipIf(!dbUp)('plan change / re-enrollment never bills twice (#9)', () 
     await inTx((tx) => collectPayment(tx, { studentId: sid, amount: 300, method: 'cash' }, null, actor));
     const cheaper = await inTx((tx) => makePlan(tx, { amount: 250 }));
     await inTx((tx) => createStudentPlan(tx, { studentId: sid, enrollmentId, planId: cheaper, startDate: M0 }, 1));
-
-    const all = await charges(sid, w.groupId);
-    expect(Object.values(perPeriod(all)).every((n) => n === 1)).toBe(true);
+    let all = await charges(sid, w.groupId);
     expect(live(all).find((c) => c.periodMonth === M0)).toMatchObject({ amount: 250, paidAmount: 250, state: 'paid' });
+    expect((await inTenant(() => studentBalance(tdb(), sid))).credit).toBe(50); // the rest waits for next month
+
+    await inTx((tx) => ensureMonthlyCharges(tx, { studentId: sid, asOf: month(1) }));
+    all = await charges(sid, w.groupId);
+    expect(Object.values(perPeriod(all)).every((n) => n === 1)).toBe(true);
     expect(live(all).find((c) => c.periodMonth === month(1))).toMatchObject({ amount: 250, paidAmount: 50, state: 'open' });
     expect((await inTenant(() => studentBalance(tdb(), sid))).credit).toBe(0);
   });
@@ -91,7 +97,9 @@ describe.skipIf(!dbUp)('plan change / re-enrollment never bills twice (#9)', () 
     expect(again.enrolled).toEqual([sid]);
     const second = await enrollmentIdOf(sid, w.groupId);
     expect(second).not.toBe(first);
+    expect(perPeriod(await charges(sid, w.groupId))[M0]).toBe(1);
 
+    await inTx((tx) => ensureMonthlyCharges(tx, { studentId: sid, asOf: month(1) }));
     const all = await charges(sid, w.groupId);
     const counts = perPeriod(all);
     expect(Object.values(counts).every((n) => n === 1), JSON.stringify(counts)).toBe(true);
@@ -100,7 +108,7 @@ describe.skipIf(!dbUp)('plan change / re-enrollment never bills twice (#9)', () 
     expect(live(all).find((c) => c.periodMonth === month(1))).toMatchObject({ enrollmentId: second, state: 'open' });
   });
 
-  it('the assign-plan preview shows the same skips (no current month, no registration fee)', async () => {
+  it('the assign-plan preview shows the same skips (no current month, no registration fee, no month not started yet)', async () => {
     const w = await makeWorld({ plan: { amount: 300, registrationFee: 50 } });
     const sid = await makeStudent(w.gradeId);
     await inTx((tx) => enrollStudents(tx, w.groupId, { studentIds: [sid], startDate: M0 }, 1));
@@ -109,10 +117,13 @@ describe.skipIf(!dbUp)('plan change / re-enrollment never bills twice (#9)', () 
     const cheaper = await inTx((tx) => makePlan(tx, { amount: 250, registrationFee: 50 }));
 
     const preview = await inTenant(() => previewPlan(tdb(), { studentId: sid, enrollmentId, planId: cheaper, startDate: addDays(M0, 2) }));
-    expect(preview.some((r) => r.kind === 'registration')).toBe(false);
-    expect(preview.filter((r) => r.kind === 'monthly')[0]).toMatchObject({ periodMonth: month(1), amount: 250 });
+    expect(preview).toEqual([]); // this month is billed and paid; next month is billed when it starts
     // the same request really creates exactly that
     const created = await inTx((tx) => createStudentPlan(tx, { studentId: sid, enrollmentId, planId: cheaper, startDate: addDays(M0, 2) }, 1));
     expect(created.installments).toBe(preview.length);
+    await inTx((tx) => ensureMonthlyCharges(tx, { studentId: sid, asOf: month(1) }));
+    expect(live(await charges(sid, w.groupId)).filter((c) => c.kind === 'monthly').map((c) => [c.periodMonth, c.amount])).toEqual([
+      [M0, 300], [month(1), 250],
+    ]);
   });
 });

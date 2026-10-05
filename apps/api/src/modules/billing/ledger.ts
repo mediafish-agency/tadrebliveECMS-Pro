@@ -28,13 +28,16 @@ export async function openItems(tx: TenantConn, studentIds: readonly number[], e
 }
 
 /**
- * Record allocations and bump installments.paid_amount (state → paid when fully covered).
+ * Record allocations and bump installments.paid_amount (state → paid when fully covered). Only open charges.
  * `consumeCredit`: the money comes from existing payments' unallocated_amount (credit) and is deducted there.
  */
 export async function postAllocations(tx: TenantConn, allocs: readonly CreditAllocation[], consumeCredit: boolean): Promise<void> {
   if (!allocs.length) return;
   const p = pgArray(allocs.map((a) => a.paymentId));
   const i = pgArray(allocs.map((a) => a.installmentId));
+  // callers allocate to openItems() rows under the student lock; money is never posted on a closed charge
+  const notOpen = await one<{ id: number }>(tx, sql`select id from installments where id = any(${i}::int[]) and state <> 'open' limit 1`);
+  if (notOpen) throw new Error(`allocation to installment ${notOpen.id}, which is not open`);
   const a = pgArray(allocs.map((x) => x.amount));
   await tx.execute(sql`
     with v as (select * from unnest(${p}::int[], ${i}::int[], ${a}::numeric[]) as u(payment_id, installment_id, amount)),

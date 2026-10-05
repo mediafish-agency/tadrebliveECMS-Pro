@@ -1,0 +1,172 @@
+/**
+ * Bills each month as it starts (ensureMonthlyCharges) in every active center — an in-process job, no cron.
+ * It runs a few seconds after startup, then checks every 15 minutes whether the Cairo date changed; on a new date it
+ * walks the centers two at a time through the shared tenant pools (a lease per center, never a pool of its own).
+ * In each center it first cancels months billed ahead by an older version (cancelFutureMonths), spends credit the
+ * migration released while older charges are open (spendReleasedCredit), then bills.
+ * A center that fails does not stop the others and is retried at the next check. A center on another schema version
+ * (not migrated yet) is skipped: the deploy restarts the API after migrating, and the next run takes it.
+ * Off under tests (they call tick()). The screens that show or collect money due bill a missing month themselves
+ * (refreshMonthlyCharges), so the job only has to be timely.
+ */
+import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { eq } from 'drizzle-orm';
+import { cairoToday } from '@ecms/shared';
+import { runWithContext, type ReqCtx } from '../../core/tenancy/tenant-context.js';
+import { errorText, latestSchemaVersion } from '../../db/migrator.js';
+import { platformDb } from '../../db/platform-db.js';
+import { tenants } from '../../db/platform.schema.js';
+import { tenantPools } from '../../db/tenant-pools.js';
+import type { TenantRecord } from '../../db/types.js';
+import { maxDate } from './dates.js';
+import { cancelFutureMonths, refreshMonthlyCharges, spendReleasedCredit } from './plans.js';
+
+const START_DELAY_MS = 5_000;
+const CHECK_EVERY_MS = 15 * 60_000;
+const CONCURRENCY = 2;
+
+export interface CenterFailure {
+  id: number;
+  slug: string;
+  error: string;
+}
+
+/** What one center's run did. */
+export interface CenterResult {
+  /** months billed */
+  billed: number;
+  /** future months left by an older version, cancelled */
+  cancelled: number;
+  /** credit allocations made by spendReleasedCredit */
+  credited?: number;
+}
+
+export interface MonthlyBillingRun extends CenterResult {
+  /** Cairo date billed up to */
+  date: string;
+  centers: number;
+  failed: CenterFailure[];
+  /** active centers on another schema version, skipped */
+  notReady: number;
+}
+
+/** The job never runs on its own under tests (vitest sets VITEST, NODE_ENV=test). */
+export const monthlyBillingJobEnabled = (): boolean => !process.env['VITEST'] && process.env['NODE_ENV'] !== 'test';
+
+/** Run `fn` for every center, `concurrency` at a time; a failing center is recorded and the others go on. */
+export async function billCenters<T extends { id: number; slug: string }>(
+  list: readonly T[], fn: (t: T) => Promise<CenterResult>, concurrency = CONCURRENCY, stopped: () => boolean = () => false,
+): Promise<Required<CenterResult> & { failed: CenterFailure[] }> {
+  let next = 0;
+  const total: Required<CenterResult> = { billed: 0, cancelled: 0, credited: 0 };
+  const failed: CenterFailure[] = [];
+  const worker = async () => {
+    while (next < list.length && !stopped()) {
+      const t = list[next++]!;
+      try {
+        const r = await fn(t);
+        total.billed += r.billed;
+        total.cancelled += r.cancelled;
+        total.credited += r.credited ?? 0;
+      } catch (e) {
+        failed.push({ id: t.id, slug: t.slug, error: errorText(e) });
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, list.length)) }, worker));
+  return { ...total, failed };
+}
+
+@Injectable()
+export class MonthlyBillingJob implements OnModuleInit, OnModuleDestroy {
+  private readonly log = new Logger('MonthlyBilling');
+  private startTimer: NodeJS.Timeout | null = null;
+  private timer: NodeJS.Timeout | null = null;
+  /** Cairo date of the last run */
+  private lastDate: string | null = null;
+  /** centers that failed: run again at the next check */
+  private readonly retry = new Set<number>();
+  private running: Promise<MonthlyBillingRun | null> | null = null;
+  private stopped = false;
+
+  onModuleInit(): void {
+    if (!monthlyBillingJobEnabled()) return;
+    // deferred: boot (and the first requests) never wait for it
+    this.startTimer = setTimeout(() => void this.tick(), START_DELAY_MS);
+    this.startTimer.unref();
+    this.timer = setInterval(() => void this.tick(), CHECK_EVERY_MS);
+    this.timer.unref();
+  }
+
+  onModuleDestroy(): void {
+    this.stopped = true;
+    if (this.startTimer) clearTimeout(this.startTimer);
+    if (this.timer) clearInterval(this.timer);
+    this.startTimer = null;
+    this.timer = null;
+  }
+
+  /** One check: a run when the Cairo date changed since the last one, or for the centers to retry. Never overlaps. */
+  tick(now: Date = new Date()): Promise<MonthlyBillingRun | null> {
+    this.running ??= this.check(cairoToday(now)).finally(() => {
+      this.running = null;
+    });
+    return this.running;
+  }
+
+  /** Active centers (platform DB). */
+  protected centers(): Promise<TenantRecord[]> {
+    return platformDb().select().from(tenants).where(eq(tenants.status, 'active'));
+  }
+
+  /** One center, through its shared pool: drop months billed ahead by an older version, then bill the started ones. */
+  protected async billCenter(t: TenantRecord, date: string): Promise<CenterResult> {
+    // a run that started before midnight reaches this center after it: never bill as of yesterday (that would cancel
+    // the new month's charges as "future")
+    const asOf = maxDate([date, cairoToday()]);
+    const lease = tenantPools().lease(t.dbName);
+    try {
+      const c: ReqCtx = { kind: 'tenant', tenant: t, db: lease.db, platformDb: platformDb(), lang: 'ar', host: '' };
+      return await runWithContext(c, async () => {
+        const cancelled = await cancelFutureMonths(lease.db, asOf);
+        const credited = await spendReleasedCredit(lease.db);
+        return { cancelled, credited, billed: await refreshMonthlyCharges(lease.db, { asOf }) };
+      });
+    } finally {
+      lease.release();
+    }
+  }
+
+  private async check(date: string): Promise<MonthlyBillingRun | null> {
+    const newDay = date !== this.lastDate;
+    if (this.stopped || (!newDay && !this.retry.size)) return null;
+    let list: TenantRecord[];
+    try {
+      list = await this.centers();
+    } catch (e) {
+      this.log.warn(`monthly charges ${date}: could not list the centers: ${errorText(e)}`);
+      return null; // the next check tries again
+    }
+    const targets = newDay ? list : list.filter((t) => this.retry.has(t.id));
+    this.lastDate = date;
+    this.retry.clear();
+    // only centers on this code's schema (never one migrated by another version)
+    const latest = latestSchemaVersion('tenant');
+    const ready = targets.filter((t) => t.schemaVersion === latest);
+
+    const r = await billCenters(ready, (t) => this.billCenter(t, date), CONCURRENCY, () => this.stopped);
+    for (const f of r.failed) this.retry.add(f.id);
+    const run: MonthlyBillingRun = {
+      date, centers: ready.length, billed: r.billed, cancelled: r.cancelled, credited: r.credited, failed: r.failed,
+      notReady: targets.length - ready.length,
+    };
+    const failed = r.failed.length ? ` — failed: ${r.failed.map((f) => `${f.slug} (${f.error})`).join('; ')}` : '';
+    const line = `monthly charges ${date}: ${run.centers} center(s), ${run.billed} month(s) billed, ${r.failed.length} failed`
+      + `${run.cancelled ? `, ${run.cancelled} month(s) billed ahead cancelled` : ''}`
+      + `${r.credited ? `, ${r.credited} credit allocation(s)` : ''}`
+      + `${run.notReady ? `, ${run.notReady} skipped (other schema version)` : ''}${failed}`;
+    if (r.failed.length) this.log.warn(line);
+    else this.log.log(line);
+    return run;
+  }
+}

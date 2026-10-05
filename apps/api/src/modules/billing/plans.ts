@@ -2,13 +2,17 @@
  * Student plans: snapshot a payment-plan template onto a student (optionally per enrollment)
  * and create its installments in the same transaction.
  */
+import { Logger } from '@nestjs/common';
 import { and, eq, sql, type SQL } from 'drizzle-orm';
-import { addDays, type AssignPlanRequest, type InstallmentPreview } from '@ecms/shared';
+import { addDays, cairoToday, type AssignPlanRequest, type InstallmentPreview } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
 import { installments, paymentPlans, studentPlans } from '../../db/tenant.schema.js';
 import { apiError } from '../../core/http/errors.js';
-import { generateInstallments, type DiscountType, type PlanSnapshot, type PlannedInstallment } from './billing.logic.js';
-import { minDate } from './dates.js';
+import {
+  DEFAULT_MONTHS, MAX_MONTHS, generateInstallments, monthlyRunEnd, type DiscountType, type GenerateOptions, type PlanSnapshot,
+  type PlannedInstallment,
+} from './billing.logic.js';
+import { addMonths, minDate, monthStart } from './dates.js';
 import { applyCredit, cancelCharges, lockStudents } from './ledger.js';
 import { loadCenter, one, pgArray, rows } from './sql.js';
 
@@ -25,6 +29,8 @@ export interface EnrollmentInfo {
   id: number;
   studentId: number;
   groupId: number;
+  /** enrollment end (a monthly plan never bills a month after it) */
+  endDate?: string | null;
   groupEndDate: string | null;
   schedule: { day: number }[];
 }
@@ -48,7 +54,7 @@ export async function loadTemplate(conn: TenantConn, planId: number): Promise<Pl
 
 async function loadEnrollment(conn: TenantConn, enrollmentId: number, studentId?: number): Promise<EnrollmentInfo> {
   const e = await one<EnrollmentInfo>(conn, sql`
-    select e.id, e.student_id as "studentId", e.group_id as "groupId", g.end_date as "groupEndDate", g.schedule
+    select e.id, e.student_id as "studentId", e.group_id as "groupId", e.end_date as "endDate", g.end_date as "groupEndDate", g.schedule
     from enrollments e join groups g on g.id = e.group_id where e.id = ${enrollmentId}`);
   if (!e) throw apiError(404, 'enrollment_not_found', { ar: 'الاشتراك ده مش موجود', en: 'Enrollment not found' });
   if (studentId !== undefined && e.studentId !== studentId) {
@@ -69,18 +75,43 @@ function snapshotOf(plan: PlanTemplate): PlanSnapshot {
   };
 }
 
-async function planInstallments(
+/**
+ * Generation options of a plan assignment. A monthly plan's end is its run's end (monthlyRunEnd — the earliest of
+ * the end it was given and the enrollment / group / academic-year end, else 10 months): it is stored with the plan,
+ * so a later academic year or a longer group never bills months the plan did not cover (an earlier end still stops it).
+ */
+async function planOptions(
   conn: TenantConn, input: PreviewInput, plan: PlanTemplate, enr: EnrollmentInfo | null, academicYearEnd?: string | null,
-): Promise<PlannedInstallment[]> {
+): Promise<GenerateOptions> {
   const yearEnd = academicYearEnd !== undefined ? academicYearEnd : (await loadCenter(conn)).academicYearEnd;
-  return generateInstallments(snapshotOf(plan), {
+  const opts: GenerateOptions = {
     startDate: input.startDate,
     endDate: input.endDate ?? null,
+    enrollmentEndDate: enr?.endDate ?? null,
     discount: { type: input.discountType ?? 'none', value: input.discountValue ?? 0 },
     academicYearEnd: yearEnd,
     groupEndDate: enr?.groupEndDate ?? null,
     scheduleDays: enr?.schedule.map((s) => s.day) ?? [],
-  });
+    asOf: cairoToday(), // monthly: up to the current month; ensureMonthlyCharges adds the next ones
+  };
+  if (plan.type === 'monthly') opts.endDate = monthlyRunEnd(opts);
+  return opts;
+}
+
+/**
+ * A monthly plan bills each month as it starts: closing it now for a plan that starts in a later month would leave
+ * the months in between unbilled. Such a change is made from the current month, or when the new month starts.
+ */
+async function assertPlanChangeStart(conn: TenantConn, enrollmentId: number, startDate: string): Promise<void> {
+  if (monthStart(startDate) <= monthStart(cairoToday())) return;
+  const monthly = await one<{ id: number }>(conn, sql`
+    select id from student_plans where enrollment_id = ${enrollmentId} and state = 'active' and type = 'monthly' limit 1`);
+  if (monthly) {
+    throw apiError(422, 'plan_change_later_month', {
+      ar: 'الخطة الحالية شهرية: التغيير لازم يبدأ من الشهر ده، أو غيّرها أول ما الشهر الجديد يبدأ',
+      en: 'The current plan is monthly: start the change this month, or change it when the new month starts',
+    });
+  }
 }
 
 /**
@@ -133,7 +164,8 @@ export function withoutBilled(planned: readonly PlannedInstallment[], billed: Bi
 export async function previewPlan(conn: TenantConn, input: PreviewInput): Promise<InstallmentPreview[]> {
   const plan = await loadTemplate(conn, input.planId);
   const enr = input.enrollmentId ? await loadEnrollment(conn, input.enrollmentId, input.studentId) : null;
-  let planned = await planInstallments(conn, input, plan, enr);
+  if (enr) await assertPlanChangeStart(conn, enr.id, input.startDate);
+  let planned = generateInstallments(snapshotOf(plan), await planOptions(conn, input, plan, enr));
   if (enr) planned = withoutBilled(planned, await billedSoFar(conn, enr.studentId, enr.groupId, { enrollmentId: enr.id, from: input.startDate }));
   return planned.map(({ kind, seqNo, periodMonth, dueDate, amount, discountAmount }) => ({ kind, seqNo, periodMonth, dueDate, amount, discountAmount }));
 }
@@ -168,15 +200,20 @@ async function closeActivePlans(tx: TenantConn, enrollmentId: number, from: stri
   return r.studentIds;
 }
 
-/** Create a student plan (snapshot) + its installments, then spend existing credit on them. */
+/**
+ * Create a student plan (snapshot) + its installments, then spend existing credit on them.
+ * A monthly plan gets its months up to the current one; ensureMonthlyCharges adds each later month when it starts.
+ */
 export async function createStudentPlan(
   tx: TenantConn, input: PlanInput, userId: number | null = null, pre: PlanPrefetch = {},
 ): Promise<{ studentPlanId: number; installments: number }> {
   const plan = pre.template?.id === input.planId ? pre.template : await loadTemplate(tx, input.planId);
   const enr = !input.enrollmentId ? null
     : pre.enrollment?.id === input.enrollmentId ? pre.enrollment : await loadEnrollment(tx, input.enrollmentId, input.studentId);
+  if (enr && !pre.fresh) await assertPlanChangeStart(tx, enr.id, input.startDate);
   const released = enr && !pre.fresh ? await closeActivePlans(tx, enr.id, input.startDate, 'plan changed') : [];
 
+  const opts = await planOptions(tx, input, plan, enr, pre.academicYearEnd);
   const discountType: DiscountType = input.discountType ?? 'none';
   const [sp] = await tx.insert(studentPlans).values({
     studentId: input.studentId,
@@ -190,7 +227,7 @@ export async function createStudentPlan(
     registrationFee: plan.registrationFee,
     chargeableStatuses: plan.chargeableStatuses,
     startDate: input.startDate,
-    endDate: input.endDate ?? null,
+    endDate: opts.endDate ?? null,
     discountType,
     discountValue: discountType === 'none' ? 0 : (input.discountValue ?? 0),
     discountReason: input.discountReason ?? null,
@@ -199,7 +236,7 @@ export async function createStudentPlan(
     updatedBy: userId,
   }).returning({ id: studentPlans.id });
 
-  let planned = await planInstallments(tx, input, plan, enr, pre.academicYearEnd);
+  let planned = generateInstallments(snapshotOf(plan), opts);
   // Plan change, re-enrollment, reactivation: never bill a month (or the registration fee) twice for the same
   // student and group — the new plan starts from the first period that is not billed yet.
   if (enr) planned = withoutBilled(planned, await billedSoFar(tx, input.studentId, enr.groupId));
@@ -300,4 +337,307 @@ export async function addOpeningBalance(tx: TenantConn, studentId: number, amoun
     returning id`);
   if (added.length) await applyCredit(tx, [studentId]);
   return added.length > 0;
+}
+
+/* ------------------------------------------------------------------ months as they come */
+
+/**
+ * Note of the future monthly charges cancelled when billing switched to "up to the current month" (tenant migration
+ * 0002, which returned what was paid on them to credit). Such a month is billed again when it comes:
+ * ensureMonthlyCharges reopens the row, because the unique (plan, month) index refuses a second one.
+ */
+export const FUTURE_MONTH_NOTE = 'اتلغى: الشهور بتتحسب لحد الشهر الحالي';
+
+export interface MissingMonth {
+  planId: number;
+  studentId: number;
+  periodMonth: string;
+  /** this plan's FUTURE_MONTH_NOTE row for the month: reopened instead of inserting a new one */
+  reopenId: number | null;
+}
+
+/**
+ * The end of the run the previous version billed for a plan stored without an end (it generated every month up
+ * front): the last day of its last generated month, or of its start month when it has none (every month it covered
+ * was billed by another plan, e.g. a mid-month plan change). Migration 0002 stores it; a plan assigned by the old
+ * process during a deploy gets it here. Plans assigned by this version always have an end (monthlyRunEnd).
+ * (SQL expression over `sp` = student_plans.)
+ */
+const LEGACY_RUN_END = sql`(coalesce(
+  (select max(l.period_month) from installments l where l.student_plan_id = sp.id and l.kind = 'monthly'),
+  date_trunc('month', sp.start_date::timestamp)::date) + interval '1 month' - interval '1 day')::date`;
+
+/**
+ * Active monthly plans (optionally of some students) with the run of months they bill by `asOf` — from the start
+ * month to `last`: `asOf`'s month, or earlier when the plan's run ends (at the earliest plan / enrollment / group /
+ * academic-year end that is not before the start — LEGACY_RUN_END for a plan without an end —, else after
+ * DEFAULT_MONTHS; at most MAX_MONTHS: the rules of generateInstallments). A plan whose enrollment is no longer
+ * active, or whose group is closed, bills no further month. Columns: id, student_id, group_id, first, last
+ * (last < first: nothing is due yet).
+ */
+function monthlyRuns(asOf: string, studentIds?: readonly number[]): SQL {
+  const current = monthStart(asOf);
+  return sql`
+    select p.id, p.student_id, p.group_id, p.first,
+      least(${current}::date, case when p.stop is null then (p.first + make_interval(months => ${DEFAULT_MONTHS - 1}))::date
+        else least(date_trunc('month', p.stop::timestamp)::date, (p.first + make_interval(months => ${MAX_MONTHS - 1}))::date) end) as last
+    from (
+      select sp.id, sp.student_id, e.group_id, date_trunc('month', sp.start_date::timestamp)::date as first,
+        least(
+          case when sp.end_date >= sp.start_date then sp.end_date end,
+          case when sp.end_date is null then ${LEGACY_RUN_END} end,
+          case when e.end_date >= sp.start_date then e.end_date end,
+          case when g.end_date >= sp.start_date then g.end_date end,
+          case when c.academic_year_end >= sp.start_date then c.academic_year_end end) as stop
+      from student_plans sp
+      left join enrollments e on e.id = sp.enrollment_id
+      left join groups g on g.id = e.group_id
+      left join center_settings c on c.id = 1
+      where sp.state = 'active' and sp.type = 'monthly' and sp.start_date < ${addMonths(current, 1)}::date
+        and (sp.enrollment_id is null or (e.state = 'active' and g.state <> 'closed'))
+        ${studentIds ? sql`and sp.student_id = any(${pgArray(studentIds)}::int[])` : sql``}
+    ) p`;
+}
+
+/**
+ * Students that may have a month to bill by `asOf`: one of their active monthly plans does not have its latest due
+ * month (the month that just started, a reopenable FUTURE_MONTH_NOTE month), and no other plan bills that month for
+ * the student in that group (a plan changed mid-month). Two probes per plan — the cheap check of a whole-center run;
+ * missingMonths then looks at those students month by month.
+ */
+export async function studentsToBill(conn: TenantConn, asOf: string): Promise<number[]> {
+  // the plans without their latest month first (one index probe each, usually none), then the other-plan check on
+  // those only — over every plan it would hash the whole installments table
+  const r = await rows<{ studentId: number }>(conn, sql`
+    with c as materialized (
+      select r.student_id, r.group_id, r.last
+      from (${monthlyRuns(asOf)}) r
+      where r.last >= r.first and not exists (
+        select 1 from installments o
+        where o.student_plan_id = r.id and o.kind = 'monthly' and o.period_month = r.last
+          and not (o.state = 'cancelled' and o.note is not distinct from ${FUTURE_MONTH_NOTE}))
+    )
+    select distinct c.student_id as "studentId" from c
+    where not exists (
+      select 1 from installments x
+      where x.student_id = c.student_id and x.group_id = c.group_id and x.kind = 'monthly' and x.period_month = c.last
+        and x.state <> 'cancelled')`);
+  return r.map((x) => x.studentId);
+}
+
+/**
+ * Months that these students' active monthly plans should bill by `asOf` and do not: every period of the plan's run
+ * (monthlyRuns) minus the periods the plan already has in any state (except a FUTURE_MONTH_NOTE one, reopened) and
+ * the periods the student is billed for in that group by another plan (billedSoFar).
+ */
+export function missingMonths(conn: TenantConn, asOf: string, studentIds: readonly number[]): Promise<MissingMonth[]> {
+  if (!studentIds.length) return Promise.resolve([]);
+  return rows<MissingMonth>(conn, sql`
+    with m as (
+      select r.id, r.student_id, r.group_id, gs::date as period
+      from (${monthlyRuns(asOf, studentIds)}) r
+      cross join lateral generate_series(r.first::timestamp, r.last::timestamp, interval '1 month') gs
+    )
+    select m.id as "planId", m.student_id as "studentId", m.period as "periodMonth", o.id as "reopenId"
+    from m
+    left join installments o on o.student_plan_id = m.id and o.kind = 'monthly' and o.period_month = m.period
+    where (o.id is null or (o.state = 'cancelled' and o.note = ${FUTURE_MONTH_NOTE}))
+      -- (no group: nothing matches) kept out of an OR, so this stays an index anti-join
+      and not exists (
+        select 1 from installments x
+        where x.student_id = m.student_id and x.group_id = m.group_id and x.kind = 'monthly' and x.period_month = m.period
+          and x.state <> 'cancelled')
+    order by m.student_id, m.id, m.period`);
+}
+
+interface PlanForMonths {
+  id: number;
+  studentId: number;
+  enrollmentId: number | null;
+  groupId: number | null;
+  amount: number;
+  dueDay: number;
+  startDate: string;
+  endDate: string | null;
+  enrollmentEndDate: string | null;
+  groupEndDate: string | null;
+  academicYearEnd: string | null;
+  schedule: { day: number }[] | null;
+  discountType: DiscountType;
+  discountValue: number;
+  prorateFirstMonth: boolean | null;
+}
+
+export interface EnsureMonthlyOptions {
+  /** only this student's plans (default: every student) */
+  studentId?: number;
+  /** today (Cairo) by default */
+  asOf?: string;
+}
+
+/**
+ * Bill the months that have started: every active monthly plan (optionally one student's) gets its missing periods
+ * up to the current month — with the amount, discount, due day and first-month proration it would have had up
+ * front — then the students' credit (money paid ahead) is spent on them, oldest due first.
+ * A whole center looks at the students studentsToBill flags; one student is looked at month by month.
+ * Safe to repeat and to run concurrently: the students are locked first (the order of every money movement) and
+ * the missing months looked up again under the lock; an insert never adds a (plan, month) that exists
+ * (installments_plan_month_uq). `tx` must be a transaction. Returns the number of months billed.
+ * Runs from MonthlyBillingJob every day, and lazily (refreshMonthlyCharges) before money due is shown or collected.
+ */
+export async function ensureMonthlyCharges(tx: TenantConn, opts: EnsureMonthlyOptions = {}): Promise<number> {
+  const asOf = opts.asOf ?? cairoToday();
+  return billMonths(tx, asOf, opts.studentId !== undefined ? [opts.studentId] : await studentsToBill(tx, asOf));
+}
+
+/** Above this many students the month-by-month lookup is left to the transaction (with JIT off). */
+const LOOKUP_FIRST_MAX = 50;
+/** Students per transaction of a whole-center run: the student locks are held briefly. */
+const BATCH = 500;
+
+/**
+ * Lazy form of ensureMonthlyCharges for the screens that show or collect money due (like ensureSessionsForDate):
+ * one cheap lookup, and transactions (BATCH students each) only when a month is missing (the daily job has not run).
+ */
+export async function refreshMonthlyCharges(conn: TenantConn, opts: EnsureMonthlyOptions = {}): Promise<number> {
+  const asOf = opts.asOf ?? cairoToday();
+  const scope = opts.studentId !== undefined ? [opts.studentId] : await studentsToBill(conn, asOf);
+  if (!scope.length) return 0;
+  // the usual case — a few students, e.g. one whose month is billed by an earlier plan: no transaction
+  if (scope.length <= LOOKUP_FIRST_MAX && !(await missingMonths(conn, asOf, scope)).length) return 0;
+  let billed = 0;
+  for (let i = 0; i < scope.length; i += BATCH) {
+    const part = scope.slice(i, i + BATCH);
+    billed += await conn.transaction((tx) => billMonths(tx as unknown as TenantConn, asOf, part));
+  }
+  return billed;
+}
+
+const log = new Logger('MonthlyBilling');
+
+/**
+ * refreshMonthlyCharges for read screens (student account, dashboard, dues reminders): a failure (a lock timeout, a
+ * deadlock with another money movement) is logged and the screen shows what is billed so far; the daily job and
+ * the next read bill the month.
+ */
+export async function refreshMonthlyChargesQuietly(conn: TenantConn, opts: EnsureMonthlyOptions = {}): Promise<number> {
+  try {
+    return await refreshMonthlyCharges(conn, opts);
+  } catch (e) {
+    log.warn(`monthly charges not refreshed${opts.studentId !== undefined ? ` (student ${opts.studentId})` : ''}: ${(e as Error).message}`);
+    return 0;
+  }
+}
+
+/** ensureMonthlyCharges for these students. */
+async function billMonths(tx: TenantConn, asOf: string, scope: readonly number[]): Promise<number> {
+  if (!scope.length) return 0;
+  // a whole center on the 1st of a month: the series-per-plan estimate is far above the real cost and would make
+  // Postgres JIT-compile the lookup (~10x slower)
+  if (scope.length > LOOKUP_FIRST_MAX) await tx.execute(sql`set local jit = off`);
+  const found = await missingMonths(tx, asOf, scope);
+  if (!found.length) return 0;
+  const locked = await lockStudents(tx, found.map((f) => f.studentId));
+  const missing = await missingMonths(tx, asOf, locked);
+  if (!missing.length) return 0;
+
+  // TODO(r5): snapshot prorate_first_month on student_plans — the first month reads the live template's flag here
+  const plans = await rows<PlanForMonths>(tx, sql`
+    select sp.id, sp.student_id as "studentId", sp.enrollment_id as "enrollmentId", e.group_id as "groupId", sp.amount::float8 as amount,
+      sp.due_day as "dueDay", sp.start_date as "startDate", coalesce(sp.end_date, ${LEGACY_RUN_END}) as "endDate",
+      e.end_date as "enrollmentEndDate", g.end_date as "groupEndDate",
+      (select c.academic_year_end from center_settings c where c.id = 1) as "academicYearEnd", g.schedule,
+      sp.discount_type as "discountType", sp.discount_value::float8 as "discountValue", pp.prorate_first_month as "prorateFirstMonth"
+    from student_plans sp
+    left join enrollments e on e.id = sp.enrollment_id
+    left join groups g on g.id = e.group_id
+    left join payment_plans pp on pp.id = sp.plan_id
+    where sp.id = any(${pgArray([...new Set(missing.map((m) => m.planId))])}::int[])`);
+  const byPlan = new Map(plans.map((p) => [p.id, p]));
+  const generated = new Map<number, Map<string, PlannedInstallment>>();
+  const monthsOf = (p: PlanForMonths): Map<string, PlannedInstallment> => {
+    let months = generated.get(p.id);
+    if (!months) {
+      const planned = generateInstallments(
+        { type: 'monthly', amount: p.amount, installmentsCount: 1, intervalMonths: 1, dueDay: p.dueDay, registrationFee: 0, prorateFirstMonth: !!p.prorateFirstMonth },
+        {
+          startDate: p.startDate, endDate: p.endDate, enrollmentEndDate: p.enrollmentEndDate, groupEndDate: p.groupEndDate,
+          academicYearEnd: p.academicYearEnd, discount: { type: p.discountType, value: p.discountValue },
+          scheduleDays: (p.schedule ?? []).map((s) => s.day), asOf,
+        },
+      );
+      months = new Map(planned.map((r) => [r.periodMonth!, r]));
+      generated.set(p.id, months);
+    }
+    return months;
+  };
+
+  const fresh: (typeof installments.$inferInsert)[] = [];
+  const reopen: { id: number; row: PlannedInstallment }[] = [];
+  for (const m of missing) {
+    const p = byPlan.get(m.planId);
+    const row = p ? monthsOf(p).get(m.periodMonth) : undefined;
+    if (!p || !row) continue; // the lookup and the generator follow the same rules: a guard only
+    if (m.reopenId) {
+      reopen.push({ id: m.reopenId, row });
+    } else {
+      fresh.push({
+        studentPlanId: p.id, studentId: p.studentId, enrollmentId: p.enrollmentId, groupId: p.groupId, kind: 'monthly',
+        seqNo: row.seqNo, periodMonth: row.periodMonth, dueDate: row.dueDate, amount: row.amount, discountAmount: row.discountAmount,
+      });
+    }
+  }
+
+  const billed: { studentId: number }[] = [];
+  if (fresh.length) {
+    billed.push(...await tx.insert(installments).values(fresh).onConflictDoNothing().returning({ studentId: installments.studentId }));
+  }
+  if (reopen.length) {
+    billed.push(...await rows<{ studentId: number }>(tx, sql`
+      update installments i set state = 'open', note = null, due_date = v.due_date, amount = v.amount, discount_amount = v.discount_amount
+      from unnest(${pgArray(reopen.map((r) => r.id))}::int[], ${pgArray(reopen.map((r) => r.row.dueDate))}::date[],
+                  ${pgArray(reopen.map((r) => r.row.amount))}::numeric[], ${pgArray(reopen.map((r) => r.row.discountAmount))}::numeric[])
+        as v(id, due_date, amount, discount_amount)
+      where i.id = v.id and i.state = 'cancelled' and i.note = ${FUTURE_MONTH_NOTE}
+        and i.paid_amount = 0 and not exists (select 1 from payment_allocations pa where pa.installment_id = i.id)
+      returning i.student_id as "studentId"`));
+  }
+  // money paid ahead (credit) pays the new months
+  if (billed.length) await applyCredit(tx, billed.map((b) => b.studentId));
+  return billed.length;
+}
+
+/**
+ * Monthly charges of active plans for months that have not started yet (left by a version that billed every month up
+ * front — a plan assigned by the old process while a deploy switches versions): cancelled like migration 0002 did, paid parts back
+ * to credit (spent on the student's open charges), and reopened when their month comes. Returns the number cancelled.
+ * Run by the daily job before it bills the current month.
+ */
+export async function cancelFutureMonths(conn: TenantConn, asOf: string = cairoToday()): Promise<number> {
+  // active plans only: a closed plan's later months were kept on purpose (closed from a later date)
+  const where = sql`i.kind = 'monthly' and i.state in ('open', 'paid') and i.period_month >= ${addMonths(monthStart(asOf), 1)}::date
+    and i.student_plan_id in (select sp.id from student_plans sp where sp.state = 'active')`;
+  if (!(await one<{ id: number }>(conn, sql`select i.id from installments i where ${where} limit 1`))) return 0;
+  return conn.transaction(async (t) => {
+    const tx = t as unknown as TenantConn;
+    const r = await cancelWhere(tx, where, FUTURE_MONTH_NOTE);
+    if (r.studentIds.length) await applyCredit(tx, r.studentIds);
+    return r.cancelled;
+  });
+}
+
+/**
+ * Credit released by migration 0002 while older charges of the student are still open (the future months were paid
+ * through a manual or per-group allocation): spent now, oldest due first — what billing the next month would do —
+ * so the student does not show overdue with credit in hand. Nothing to do once spent. Run by the daily job;
+ * returns the number of allocations made.
+ */
+export async function spendReleasedCredit(conn: TenantConn): Promise<number> {
+  const r = await rows<{ studentId: number }>(conn, sql`
+    select distinct p.student_id as "studentId" from payments p
+    where p.state = 'posted' and p.unallocated_amount > 0
+      and exists (select 1 from installments i where i.student_id = p.student_id and i.state = 'open' and i.residual > 0)
+      and exists (select 1 from installments f where f.student_id = p.student_id and f.state = 'cancelled' and f.note = ${FUTURE_MONTH_NOTE})`);
+  if (!r.length) return 0;
+  return conn.transaction((tx) => applyCredit(tx as unknown as TenantConn, r.map((x) => x.studentId)));
 }

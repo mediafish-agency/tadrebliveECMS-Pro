@@ -4,6 +4,7 @@ import type { InstallmentRow, Lang, ReceiptData, StudentAccount } from '@ecms/sh
 import type { TenantConn } from '../../db/types.js';
 import { apiError } from '../../core/http/errors.js';
 import { studentBalance } from './ledger.js';
+import { FUTURE_MONTH_NOTE, refreshMonthlyChargesQuietly } from './plans.js';
 import { CREDIT_LINE, VOID_LINE, describeLine } from './receipt-text.js';
 import { loadCenter, one, rows, toIso } from './sql.js';
 
@@ -19,6 +20,7 @@ const PAY_STATUS_SQL = sql`case
 export async function studentAccount(conn: TenantConn, studentId: number, lang: Lang): Promise<StudentAccount> {
   const exists = await one<{ id: number }>(conn, sql`select id from students where id = ${studentId}`);
   if (!exists) throw apiError(404, 'student_not_found', { ar: 'الطالب ده مش موجود', en: 'Student not found' });
+  await refreshMonthlyChargesQuietly(conn, { studentId });
   const planName = lang === 'en' ? sql`coalesce(pp.name_en, pp.name_ar)` : sql`pp.name_ar`;
 
   const [plans, installments, pays, balance] = await Promise.all([
@@ -42,6 +44,8 @@ export async function studentAccount(conn: TenantConn, studentId: number, lang: 
         ${PAY_STATUS_SQL} as "payStatus"
       from installments i left join groups g on g.id = i.group_id
       where i.student_id = ${studentId}
+        -- the future months cancelled when billing switched to "up to the current month" are noise in the account
+        and not (i.state = 'cancelled' and i.note is not distinct from ${FUTURE_MONTH_NOTE})
       order by i.due_date, i.id`),
     rows<StudentAccount['payments'][number]>(conn, sql`
       select p.id, p.receipt_no as "receiptNo", p.amount::float8 as amount, p.method, p.payment_date as "paymentDate", p.state,
