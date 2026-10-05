@@ -87,7 +87,7 @@
                   }
                   <div class="tl-foot">
                     <span class="count" [attr.title]="t('dashboard.sessions.present')">
-                      <tui-icon icon="@tui.users-round" /><span class="num">{{ s.present | num }} / {{ s.enrolled | num }}</span>
+                      <tui-icon icon="@tui.users-round" /><span class="num"><bdi dir="ltr">{{ s.present | num }} / {{ s.enrolled | num }}</bdi></span>
                     </span>
                     @if (s.phase !== 'cancelled') {
                       <a tuiButton appearance="secondary" size="s" iconStart="@tui.user-check" [routerLink]="['/attendance', s.id]">

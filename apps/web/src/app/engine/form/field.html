@@ -81,7 +81,7 @@
       @if (c) {
         <tui-textfield>
           <label tuiLabel>{{ caption() }}@if (required()) {<span class="req" aria-hidden="true">*</span>}</label>
-          <input tuiInputNumber [formControl]="c" [min]="f.min" [max]="f.max" [tuiNumberFormat]="f.type === 'int' ? intFormat : decimalFormat" />
+          <input tuiInputNumber dir="ltr" [formControl]="c" [min]="f.min" [max]="f.max" [tuiNumberFormat]="f.type === 'int' ? intFormat : decimalFormat" />
         </tui-textfield>
         <tui-error [error]="shownError()" />
       }

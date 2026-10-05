@@ -7,7 +7,7 @@ import {
   type InstallmentRow, type SelectionOption,
 } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
-import { I18N_PIPES } from '../../core/i18n/pipes';
+import { I18N_PIPES, ltrNumber } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { FormStore } from '../../engine/form/form-store';
 import { StatusBadge } from '../../shared/ui/status-badge';
@@ -72,7 +72,8 @@ export class StudentBilling {
     const type = p['discountType'];
     const value = this.num(p['discountValue']);
     if (!type || type === 'none' || !value) return null;
-    const amount = type === 'percent' ? `${value}%` : `${value} ${this.i18n.lang() === 'ar' ? 'ج.م' : 'EGP'}`;
+    const raw = type === 'percent' ? `${value}%` : `${value} ${this.i18n.lang() === 'ar' ? 'ج.م' : 'EGP'}`;
+    const amount = this.i18n.lang() === 'ar' ? ltrNumber(raw) : raw;
     const why = this.reason(p['discountReason']);
     return why ? `${amount} · ${why}` : amount;
   }

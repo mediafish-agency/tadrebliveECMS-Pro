@@ -113,3 +113,11 @@ export async function fillTime(input: Locator, hhmm: string): Promise<void> {
   const host = input.locator('xpath=ancestor::ecms-time-input[1]');
   await expect(host.locator(`[data-period="${period}"]`)).toHaveAttribute('aria-checked', 'true');
 }
+
+/** Text without bidi controls: numbers in the Arabic UI are left-to-right isolates (LRI…PDI with LRM fences). */
+export const bidiFree = (s: string | null | undefined): string => (s ?? '').replace(/[\u200e\u200f\u061c\u2066-\u2069]/g, '');
+
+/** Like `toContainText`, ignoring those bidi controls (retries until it matches). */
+export async function expectTextContains(locator: Locator, expected: string): Promise<void> {
+  await expect.poll(async () => bidiFree(await locator.textContent())).toContain(expected);
+}

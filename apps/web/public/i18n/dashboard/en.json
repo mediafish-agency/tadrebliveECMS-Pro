@@ -14,7 +14,7 @@
   },
   "kpi": {
     "activeStudents": "Active students",
-    "newThisMonth": "+{{n}} this month",
+    "newThisMonth": "{{n}} this month",
     "todaySessions": "Today's sessions",
     "liveNow": "{{n}} live now",
     "attendanceRate": "Attendance rate",

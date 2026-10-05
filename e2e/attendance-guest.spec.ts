@@ -19,7 +19,7 @@ import { openAttendanceSheet } from './helpers/attendance.js';
 import { loginAs } from './helpers/auth.js';
 import { ENV } from './helpers/env.js';
 import { createCenter, uniqueCenter } from './helpers/platform.js';
-import { pathIs, pickSuggestion } from './helpers/ui.js';
+import { expectTextContains, pathIs, pickSuggestion } from './helpers/ui.js';
 
 const DAILY: ScheduleSlot[] = [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, start: '16:00', end: '18:00' }));
 const GROUPS = { sheet: 'فيزيا منى', own: 'فيزيا سامح', parallel: 'فيزيا منى التانية' };
@@ -75,7 +75,7 @@ test('attendance: a student from another group joins the sheet as a guest after 
     const notice = page.getByTestId(TID.attendance.parallelNotice);
     await expect(notice).toBeVisible();
     await expect(notice).toContainText(GROUPS.parallel);
-    await expect(notice).toContainText('4:00 م');
+    await expectTextContains(notice, '4:00 م');
   });
 
   await test.step('a scanned code from another group opens the warning dialog; «إلغاء» adds nobody', async () => {
@@ -104,7 +104,7 @@ test('attendance: a student from another group joins the sheet as a guest after 
     await expect(dialog.getByTestId(TID.attendance.guestWarning('not_enrolled'))).toBeVisible();
     const conflict = dialog.getByTestId(TID.attendance.guestWarning('time_conflict'));
     await expect(conflict).toContainText(GROUPS.own);
-    await expect(conflict).toContainText('4:00 م');
+    await expectTextContains(conflict, '4:00 م');
     await expect(dialog.getByTestId(TID.attendance.guestWarning('other_subject'))).toHaveCount(0);
 
     const saved = page.waitForResponse((r: Response) => r.request().method() === 'PUT' && pathIs(r.url(), API.attendance.save(sessionId)));

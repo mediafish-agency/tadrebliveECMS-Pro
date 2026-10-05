@@ -87,14 +87,14 @@ export class HomePage {
     return [
       {
         key: 'activeStudents', label: 'activeStudents', value: n(d.activeStudents), icon: 'graduation-cap', tone: 'primary', link: '/m/student',
-        hint: d.newStudentsThisMonth ? { key: 'newThisMonth', params: { n: n(d.newStudentsThisMonth) } } : null,
+        hint: d.newStudentsThisMonth ? { key: 'newThisMonth', params: { n: this.num.transform(d.newStudentsThisMonth, 0, 'signed') } } : null,
       },
       {
         key: 'todaySessions', label: 'todaySessions', value: n(d.todaySessions.length), icon: 'calendar', tone: 'primary', link: '/attendance',
         hint: live ? { key: 'liveNow', params: { n: n(live) } } : null,
       },
       {
-        key: 'attendanceRate', label: 'attendanceRate', value: rate === null ? '—' : `${n(rate)}%`, icon: 'clipboard-check',
+        key: 'attendanceRate', label: 'attendanceRate', value: rate === null ? '—' : this.num.transform(rate, 2, 'percent'), icon: 'clipboard-check',
         tone: rate !== null && rate < 75 ? 'warn' : 'primary', hint: { key: 'last7Days', params: {} }, link: null,
       },
       {

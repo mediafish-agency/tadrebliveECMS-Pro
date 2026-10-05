@@ -2,6 +2,9 @@ import { Pipe, type PipeTransform, inject } from '@angular/core';
 import { formatEgPhone, toArabicDigits, toLatinDigits, type L } from '@ecms/shared';
 import { TIME24_RE, cairoHhmm, formatTime12 } from '../../shared/forms/time12';
 import { I18nService } from './i18n.service';
+import { ltrNumber } from './ltr-number';
+
+export { ltrNumber };
 
 const fmtCache = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat>();
 function nf(locale: string, opts: Intl.NumberFormatOptions): Intl.NumberFormat {
@@ -15,6 +18,14 @@ function df(locale: string, opts: Intl.DateTimeFormatOptions): Intl.DateTimeForm
   return fmtCache.get(k) as Intl.DateTimeFormat;
 }
 
+/**
+ * Intl's ar-EG puts a RIGHT-TO-LEFT MARK after each «/», which turns «04/10/2026» into «2026/10/04» on screen in the
+ * Arabic UI, while the date inputs (tuiInputDate) show dd/mm/yyyy. Without the marks the digits and slashes form one
+ * number run, so every date reads «04/10/2026» in both languages.
+ */
+const BIDI_MARKS = /[\u200e\u200f\u061c]/g;
+const plain = (s: string): string => s.replace(BIDI_MARKS, '');
+
 /** 1250 → "1,250 ج.م." (EGP, whole pounds unless fraction). Usage: {{ amount | money }} */
 @Pipe({ name: 'money', pure: false })
 export class MoneyPipe implements PipeTransform {
@@ -23,27 +34,25 @@ export class MoneyPipe implements PipeTransform {
     if (v === null || v === undefined || v === '') return '';
     const n = Number(v);
     const frac = Math.round(n * 100) % 100 !== 0;
-    return nf(this.i18n.locale(), { style: 'currency', currency: 'EGP', minimumFractionDigits: frac ? 2 : 0, maximumFractionDigits: frac ? 2 : 0 }).format(n);
-  }
-}
-
-/** Plain number in the user's numerals. Usage: {{ n | num }} */
-@Pipe({ name: 'num', pure: false })
-export class NumPipe implements PipeTransform {
-  private i18n = inject(I18nService);
-  transform(v: number | null | undefined, maxFrac = 2): string {
-    if (v === null || v === undefined) return '';
-    return nf(this.i18n.locale(), { maximumFractionDigits: maxFrac }).format(Number(v));
+    const s = nf(this.i18n.locale(), { style: 'currency', currency: 'EGP', minimumFractionDigits: frac ? 2 : 0, maximumFractionDigits: frac ? 2 : 0 }).format(n);
+    return this.i18n.lang() === 'ar' ? ltrNumber(s) : s;
   }
 }
 
 /**
- * Intl's ar-EG puts a RIGHT-TO-LEFT MARK after each «/», which turns «04/10/2026» into «2026/10/04» on screen in the
- * Arabic UI, while the date inputs (tuiInputDate) show dd/mm/yyyy. Without the marks the digits and slashes form one
- * number run, so every date reads «04/10/2026» in both languages.
+ * Plain number in the user's numerals; `'percent'` appends «%», `'signed'` prefixes «+» on positives — inside the
+ * number, so the sign stays on its left in the Arabic UI too. Usage: {{ n | num }} {{ rate | num: 0 : 'percent' }}
  */
-const BIDI_MARKS = /[\u200e\u200f\u061c]/g;
-const plain = (s: string): string => s.replace(BIDI_MARKS, '');
+@Pipe({ name: 'num', pure: false })
+export class NumPipe implements PipeTransform {
+  private i18n = inject(I18nService);
+  transform(v: number | null | undefined, maxFrac = 2, affix?: 'percent' | 'signed'): string {
+    if (v === null || v === undefined) return '';
+    const n = Number(v);
+    const s = (affix === 'signed' && n > 0 ? '+' : '') + nf(this.i18n.locale(), { maximumFractionDigits: maxFrac }).format(n) + (affix === 'percent' ? '%' : '');
+    return this.i18n.lang() === 'ar' ? ltrNumber(s) : s;
+  }
+}
 
 /**
  * Dates: 'YYYY-MM-DD' (date-only), 'HH:mm[:ss]' (time of day) or ISO datetime. Formats in Africa/Cairo.
@@ -55,18 +64,22 @@ export class AppDatePipe implements PipeTransform {
   private i18n = inject(I18nService);
   transform(v: string | Date | null | undefined, mode: 'date' | 'datetime' | 'time' | 'month' | 'weekday' = 'date'): string {
     if (!v) return '';
-    if (typeof v === 'string' && TIME24_RE.test(toLatinDigits(v))) return mode === 'time' ? this.time(v) : String(v);
+    if (typeof v === 'string' && TIME24_RE.test(toLatinDigits(v))) return mode === 'time' ? this.ltr(this.time(v)) : String(v);
     const d = typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(v + 'T12:00:00Z') : new Date(v);
     if (isNaN(d.getTime())) return String(v);
     const loc = this.i18n.locale();
     const date = () => plain(df(loc, { day: '2-digit', month: '2-digit', year: 'numeric' }).format(d));
     switch (mode) {
-      case 'datetime': return `${date()}${this.i18n.lang() === 'ar' ? '، ' : ', '}${this.time(cairoHhmm(d))}`;
-      case 'time': return this.time(cairoHhmm(d));
+      case 'datetime': return this.ltr(`${date()}${this.i18n.lang() === 'ar' ? '، ' : ', '}${this.time(cairoHhmm(d))}`);
+      case 'time': return this.ltr(this.time(cairoHhmm(d)));
       case 'month': return df(loc, { month: 'long', year: 'numeric' }).format(d);
       case 'weekday': return df(loc, { weekday: 'long', day: 'numeric', month: 'long' }).format(d);
-      default: return date();
+      default: return this.ltr(date());
     }
+  }
+
+  private ltr(s: string): string {
+    return this.i18n.lang() === 'ar' ? ltrNumber(s) : s;
   }
 
   private time(hhmm: string): string {
@@ -74,13 +87,14 @@ export class AppDatePipe implements PipeTransform {
   }
 }
 
-/** E.164/local Egyptian phone → "010 1234 5678" (wrap in <bdi dir="ltr">). */
+/** E.164/local Egyptian phone → "010 1234 5678", left to right in both languages. */
 @Pipe({ name: 'phone', pure: false })
 export class PhonePipe implements PipeTransform {
   private i18n = inject(I18nService);
   transform(v: string | null | undefined): string {
     const s = formatEgPhone(v);
-    return this.i18n.lang() === 'ar' && this.i18n.numerals() === 'arab' ? toArabicDigits(s) : s;
+    if (!s || this.i18n.lang() !== 'ar') return s;
+    return ltrNumber(this.i18n.numerals() === 'arab' ? toArabicDigits(s) : s);
   }
 }
 
@@ -94,7 +108,8 @@ export class LoginPipe implements PipeTransform {
   transform(v: string | null | undefined): string {
     if (!v || !/^\+?[\d\s-]{8,}$/.test(v.trim())) return v ?? '';
     const s = formatEgPhone(v);
-    return this.i18n.lang() === 'ar' && this.i18n.numerals() === 'arab' ? toArabicDigits(s) : s;
+    if (this.i18n.lang() !== 'ar') return s;
+    return ltrNumber(this.i18n.numerals() === 'arab' ? toArabicDigits(s) : s);
   }
 }
 

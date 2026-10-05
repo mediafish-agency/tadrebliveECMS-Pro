@@ -14,7 +14,7 @@
   },
   "kpi": {
     "activeStudents": "الطلاب النشطين",
-    "newThisMonth": "+{{n}} الشهر ده",
+    "newThisMonth": "{{n}} الشهر ده",
     "todaySessions": "حصص النهارده",
     "liveNow": "{{n}} شغالة دلوقتي",
     "attendanceRate": "نسبة الحضور",

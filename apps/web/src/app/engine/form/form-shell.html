@@ -14,7 +14,7 @@
       <div class="tools">
         @if (position(); as p) {
           <div class="pager" role="group" [attr.aria-label]="t('engine.form.recordPager')">
-            <bdi class="pos">{{ p.index | num }} / {{ p.total | num }}</bdi>
+            <bdi dir="ltr" class="pos">{{ p.index | num }} / {{ p.total | num }}</bdi>
             <button tuiIconButton type="button" appearance="flat" size="s" class="rtl-flip" iconStart="@tui.chevron-left"
               [disabled]="p.total < 2" (click)="step(-1)">{{ t('engine.form.prevRecord') }}</button>
             <button tuiIconButton type="button" appearance="flat" size="s" class="rtl-flip" iconStart="@tui.chevron-right"

@@ -52,7 +52,7 @@
             <div class="att-chip rate">
               <tui-icon icon="@tui.percent" aria-hidden="true" />
               <span class="att-label">{{ t('students.attendance.rate') }}</span>
-              <strong class="num"><bdi>{{ state.attendanceRate() | num }}%</bdi></strong>
+              <strong class="num"><bdi dir="ltr">{{ state.attendanceRate() | num: 2 : 'percent' }}</bdi></strong>
             </div>
           }
         </div>

@@ -2,7 +2,7 @@
 // Usage: node scripts/dev/screens.mjs --base http://uidemo.ecms.localhost:4321 --login 01000000009 --password UiDemo2026x \
 //          --out /path/to/dir /m/student /m/student/1 /attendance ...
 //   (--platform for the platform console: base http://ecms.localhost:PORT, login admin@ecms.local)
-//   --only ar-light-desk  to limit the matrix;  --browser webkit  to check WebKit rendering
+//   --only ar-light-desk  to limit the matrix;  --browser webkit  to check WebKit rendering;  --numerals arab  Arabic-Indic digits
 import { chromium, webkit } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 const args = process.argv.slice(2); const opt = {}; const routes = [];
@@ -21,7 +21,7 @@ for (const c of combos) {
   // Signed-in users' saved settings override local prefs: rewrite them per combo in auth responses (nothing is saved server-side).
   await ctx.route(/\/api\/auth\/(login|refresh|me)$/, async (route) => {
     const res = await route.fetch(); let body = await res.text();
-    try { const j = JSON.parse(body); const u = j.user ?? j; if (u && u.settings) { u.settings.lang = c.lang; u.settings.theme = c.theme; } body = JSON.stringify(j); } catch {}
+    try { const j = JSON.parse(body); const u = j.user ?? j; if (u && u.settings) { u.settings.lang = c.lang; u.settings.theme = c.theme; if (opt.numerals) u.settings.numerals = opt.numerals; } body = JSON.stringify(j); } catch {}
     await route.fulfill({ response: res, body });
   });
   await ctx.route(/\/api\/settings\/me$/, (route) => (route.request().method() === 'PATCH' ? route.fulfill({ status: 200, body: '{}' }) : route.continue()));

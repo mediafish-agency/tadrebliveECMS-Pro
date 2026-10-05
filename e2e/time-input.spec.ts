@@ -10,6 +10,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { TID } from '@ecms/shared';
 import { loginAs, switchLanguage } from './helpers/auth.js';
 import { ENV } from './helpers/env.js';
+import { expectTextContains } from './helpers/ui.js';
 
 type Lang = 'ar' | 'en';
 type Period = 'am' | 'pm';
@@ -362,13 +363,13 @@ test('group form: typed times reach the schedule summary in both languages (not 
       await end.fill('16:00');
       await end.blur();
       await expect(end).toHaveValue('04:00');
-      await expect(summary).toContainText(`${day} ${t('2:30')} – ${t('4:00')}`);
+      await expectTextContains(summary, `${day} ${t('2:30')} – ${t('4:00')}`);
 
       await end.click();
       await end.press('ControlOrMeta+a');
       await end.pressSequentially('5');
       await end.press('Enter');
-      await expect(summary).toContainText(`${day} ${t('2:30')} – ${t('5:00')}`); // 1–12: the toggle's م
+      await expectTextContains(summary, `${day} ${t('2:30')} – ${t('5:00')}`); // 1–12: the toggle's م
       await page.getByTestId(TID.form.discard).click();
     }
   } finally {

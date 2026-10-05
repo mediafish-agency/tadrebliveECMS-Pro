@@ -41,7 +41,7 @@ const STATE_OPTIONS = groupModel.fields['state']?.options ?? [];
             <div class="seats" [class.full]="s.full" [attr.aria-label]="t('groups.header.seats')">
               <div class="seats-row">
                 <tui-icon icon="@tui.armchair" aria-hidden="true" />
-                <bdi class="num"><strong>{{ s.enrolled | num }}</strong>/{{ s.capacity | num }}</bdi>
+                <bdi dir="ltr" class="num"><strong>{{ s.enrolled | num }}</strong>/{{ s.capacity | num }}</bdi>
                 <span class="seats-k">{{ t('groups.header.seats') }}</span>
               </div>
               @if (s.capacity > 0) { <progress tuiProgressBar size="xs" [max]="s.capacity" [value]="s.enrolled"></progress> }

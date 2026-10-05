@@ -37,3 +37,6 @@
   padding-inline-start: var(--t-space-end);
   padding-inline-end: calc(var(--t-start) + var(--t-padding));
 }
+
+// numbers are typed left to right in both languages; in the Arabic UI they stay aligned with the other fields
+:host-context([dir='rtl']) input[tuiInputNumber][dir='ltr'] { text-align: end; }

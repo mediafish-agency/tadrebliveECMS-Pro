@@ -44,7 +44,7 @@ export function initials(name: string | null | undefined): string {
           <button type="button" class="stat" [class.on]="state.tab() === 'attendance'" (click)="state.tab.set('attendance')">
             <span class="stat-icon" aria-hidden="true"><tui-icon icon="@tui.clipboard-check" /></span>
             <span class="stat-body">
-              <span class="v num" [tuiSkeleton]="state.attendance.isLoading()"><bdi>{{ state.attendanceRate() === null ? '—' : (state.attendanceRate()! | num) + '%' }}</bdi></span>
+              <span class="v num" [tuiSkeleton]="state.attendance.isLoading()"><bdi dir="ltr">{{ state.attendanceRate() === null ? '—' : (state.attendanceRate()! | num: 2 : 'percent') }}</bdi></span>
               <span class="k">{{ t('students.header.attendance') }}</span>
             </span>
           </button>
