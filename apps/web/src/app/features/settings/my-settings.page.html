@@ -86,6 +86,61 @@
       </div>
     </section>
 
+    @if (!ctx.isPlatform()) {
+      <section class="card" formGroupName="notif">
+        <header class="section-header">
+          <span class="section-icon"><tui-icon icon="@tui.bell" /></span>
+          <div class="heads">
+            <h2>{{ 'settings.me.notif.title' | transloco }}</h2>
+            <p class="card-hint">{{ 'settings.me.notif.hint' | transloco }}</p>
+          </div>
+        </header>
+        @for (c of mutable; track c) {
+          <label class="opt-row switch-row">
+            <span class="opt-label with-ico">
+              <tui-icon class="row-ico" [icon]="'@tui.' + categoryIcon[c]" />
+              <span class="opt-text">
+                {{ 'notif.cat.' + c | transloco }}
+                <span class="opt-hint">{{ 'settings.me.notif.cats.' + c | transloco }}</span>
+              </span>
+            </span>
+            <input tuiSwitch type="checkbox" [formControlName]="c" [attr.data-testid]="TID.notif.prefsMute(c)" />
+          </label>
+        }
+        @for (c of alwaysOn; track c) {
+          <div class="opt-row">
+            <span class="opt-label with-ico">
+              <tui-icon class="row-ico" [icon]="'@tui.' + categoryIcon[c]" />
+              <span class="opt-text">
+                {{ 'notif.cat.' + c | transloco }}
+                <span class="opt-hint">{{ 'settings.me.notif.cats.' + c | transloco }} · {{ 'settings.me.notif.alwaysOn' | transloco }}</span>
+              </span>
+            </span>
+            <input tuiSwitch type="checkbox" [formControl]="alwaysOnControl" [attr.aria-label]="'notif.cat.' + c | transloco" />
+          </div>
+        }
+        @if (desktop.supported) {
+          <label class="opt-row switch-row desktop-row">
+            <span class="opt-label with-ico">
+              <tui-icon class="row-ico" icon="@tui.monitor-dot" />
+              <span class="opt-text">
+                {{ 'settings.me.notif.desktop' | transloco }}
+                <span class="opt-hint">{{ 'settings.me.notif.desktopHint' | transloco }}</span>
+                @if (desktop.permission() === 'denied') {
+                  <span class="opt-warn" data-testid="notif-desktop-denied"><tui-icon icon="@tui.ban" />{{ 'settings.me.notif.desktopDenied' | transloco }}</span>
+                  <span class="opt-hint">{{ 'settings.me.notif.desktopDeniedHint' | transloco }}</span>
+                } @else if (desktop.permission() === 'default') {
+                  <span class="opt-hint">{{ 'settings.me.notif.desktopAsk' | transloco }}</span>
+                }
+              </span>
+            </span>
+            <input tuiSwitch type="checkbox" formControlName="desktop" (change)="onDesktopToggle($any($event.target).checked)"
+                   [attr.data-testid]="TID.notif.prefsDesktop" />
+          </label>
+        }
+      </section>
+    }
+
     <div class="save-bar" [class.dirty]="state.dirty()">
       @if (state.dirty()) {
         <span class="unsaved"><span class="dot" aria-hidden="true"></span>{{ 'common.unsaved' | transloco }}</span>

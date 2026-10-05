@@ -37,7 +37,25 @@
       "hint": "At least 8 characters",
       "done": "Password changed ✓"
     },
-    "upToDate": "All settings are saved"
+    "upToDate": "All settings are saved",
+    "notif": {
+      "title": "Notifications",
+      "hint": "Choose what you are notified about. Account notices and announcements always arrive.",
+      "alwaysOn": "Always on",
+      "cats": {
+        "money": "Payments collected or voided, overdue dues",
+        "attendance": "Sessions without attendance, absences",
+        "groups": "Cancelled or moved sessions, full groups",
+        "system": "Imports and new users",
+        "account": "Changes to your roles, password resets",
+        "announcement": "Announcements from the center's management"
+      },
+      "desktop": "Desktop alerts",
+      "desktopHint": "Shown while the app is in a background tab.",
+      "desktopDenied": "Blocked by the browser",
+      "desktopDeniedHint": "Allow notifications for this site in the browser settings (the lock icon next to the address), then reload the page.",
+      "desktopAsk": "The browser asks for your permission when you turn this on."
+    }
   },
   "center": {
     "title": "Center settings",
@@ -51,7 +69,8 @@
       "academic": "Academic",
       "domain": "Domain",
       "users": "Users",
-      "roles": "Roles & permissions"
+      "roles": "Roles & permissions",
+      "announcements": "Announcements"
     },
     "hints": {
       "identity": "Center name and logo",
@@ -61,7 +80,8 @@
       "academic": "Academic year, working days and sessions",
       "domain": "Center link and custom domain",
       "users": "Who can sign in",
-      "roles": "What each role can do"
+      "roles": "What each role can do",
+      "announcements": "Send a notice to the center's users"
     },
     "nameAr": "Center name (Arabic)",
     "nameEn": "Center name (English)",
@@ -180,6 +200,27 @@
       "unknown": "These fields are unknown and will stay as written: {{list}}",
       "empty": "Write the message, or restore the default text",
       "tooLong": "With the sample data the message has {{n}} characters, more than the {{max}} allowed — messages this long cannot be sent, shorten the text"
+    },
+    "announce": {
+      "title": "Title",
+      "body": "Message",
+      "audience": "Recipients",
+      "all": "All users",
+      "roles": "Selected roles",
+      "rolesLabel": "Receiving roles",
+      "pickRole": "Pick at least one role",
+      "send": "Send",
+      "confirmTitle": "Send this announcement?",
+      "confirmAll": "Every user of the center will receive it. This cannot be undone.",
+      "confirmRoles": "It goes to: {{roles}}. This cannot be undone.",
+      "sent": "Announcement sent",
+      "history": "Past announcements",
+      "historyEmpty": "No announcements yet",
+      "recipients": "Recipients: {{n}}",
+      "read": "Read: {{n}}",
+      "sender": "From: {{name}}",
+      "toAll": "All users",
+      "chars": "{{n}} / {{max}}"
     }
   }
 }
