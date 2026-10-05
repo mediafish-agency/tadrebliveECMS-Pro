@@ -40,7 +40,7 @@ export class ListPage {
   }
 
   /**
-   * Types into the search box and picks the «دوّر في <field> على: …» suggestion for `field`
+   * Types into the search box and picks the «ابحث في <field> عن: …» suggestion for `field`
    * (or the first suggestion when `field` is omitted, like pressing Enter).
    */
   async search(text: string, field?: string): Promise<void> {

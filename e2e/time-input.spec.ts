@@ -15,7 +15,7 @@ import { expectTextContains } from './helpers/ui.js';
 type Lang = 'ar' | 'en';
 type Period = 'am' | 'pm';
 const COPY = {
-  ar: { am: 'ص', pm: 'م', error: 'الوقت مش مظبوط', group: 'من الساعة: صباحًا أو مساءً' },
+  ar: { am: 'ص', pm: 'م', error: 'الوقت غير صحيح', group: 'من الساعة: صباحًا أو مساءً' },
   en: { am: 'AM', pm: 'PM', error: 'Invalid time', group: 'من الساعة: AM or PM' },
 } as const;
 const DEMO = { login: '01000000009', password: 'UiDemo2026x' };
@@ -287,7 +287,7 @@ for (const lang of ['ar', 'en'] as const) {
       expect(f.errors).toEqual([]);
     });
 
-    test('text that is not a time stays as typed under «الوقت مش مظبوط» until it is fixed', async ({ page }) => {
+    test('text that is not a time stays as typed under «الوقت غير صحيح» until it is fixed', async ({ page }) => {
       const f = await openDesign(page, lang);
       for (const bad of ['12:60', '24:00', '4:3', '16:00 ص']) {
         await f.input.fill(bad);
