@@ -35,12 +35,17 @@ import { formatTime12 } from '../../shared/forms/time12';
  *   user.created                  userName, login                                  /m/user/<id>
  *   account.roles_changed         roles ({ar, en}: the names joined)
  *   account.password_reset, announcement (title / body)                            —, /notifications
+ *   lms.sync_failed               studentName, month, courseName, reason ({ar, en}); paused center: reason only
+ *   lms.mapping_missing           count (grades), month, grades ({ar, en}: names joined)   /lms/courses
+ *   lms.no_account                studentName, month, courseName                  /m/lms-subscription/<id>
+ *   lms.access_revoked            studentName, month, courseName, outcome ({ar, en}) (+ action, billable)
+ *   (LMS params: @ecms/shared lms.ts LmsNotifParams)
  */
 
 /** Kinds the API may merge into a summary (no dedupe key), each with a `notif.k.<kind>.many` title. */
 export const MANY_KINDS: ReadonlySet<string> = new Set([
   'payment.collected', 'payment.voided', 'session.cancelled', 'session.moved', 'session.substitute', 'import.done', 'import.failed',
-  'user.created', 'account.roles_changed', 'account.password_reset',
+  'user.created', 'account.roles_changed', 'account.password_reset', 'lms.sync_failed', 'lms.no_account', 'lms.access_revoked',
 ]);
 
 /** A merged summary: params are exactly `{ count }`. */

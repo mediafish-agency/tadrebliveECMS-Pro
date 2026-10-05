@@ -62,6 +62,34 @@ export const API = {
     /** GET (NavBadges): side-menu counts, permission-scoped */
     badges: '/api/notifications/badges',
   },
+  /**
+   * LMS integration (types in lms.ts, docs/LMS.md). The subscriptions list itself is the generic engine:
+   * API.search('lms-subscription') etc. (permission lms-subscription:read). Teacher-limited users always get 403.
+   */
+  lms: {
+    /** GET (LmsStatus); lms:manage or lms:sync */
+    status: '/api/lms/status',
+    /** GET (LmsSettingsDto), PUT LmsSettingsUpdate (LmsSettingsDto); lms:manage */
+    settings: '/api/lms/settings',
+    /** POST LmsTestRequest (LmsTestResult); lms:manage, throttled */
+    settingsTest: '/api/lms/settings/test',
+    /** GET ?refresh=1 (LmsCatalogResponse); lms:manage */
+    catalog: '/api/lms/catalog',
+    /** GET (LmsMappingsResponse; lms:manage or lms:sync), PUT LmsMappingsUpdate (LmsMappingsUpdateResult; lms:manage) */
+    mappings: '/api/lms/mappings',
+    /** POST LmsRetryRequest (LmsSubscriptionRow); lms:sync */
+    subscriptionRetry: (id: number) => `/api/lms/subscriptions/${id}/retry`,
+    /** POST LmsBulkRetryRequest (LmsBulkRetryResult); lms:sync */
+    subscriptionsRetry: '/api/lms/subscriptions/retry',
+    /** POST, no body (LmsSubscriptionRow); lms:sync */
+    subscriptionSkip: (id: number) => `/api/lms/subscriptions/${id}/skip`,
+    /** GET (LmsStudentLms); lms:sync */
+    student: (studentId: number) => `/api/lms/students/${studentId}`,
+    /** PUT LmsAccountUpdate (LmsStudentLms); lms:sync */
+    studentAccount: (studentId: number) => `/api/lms/students/${studentId}/account`,
+    /** POST LmsLookupRequest (LmsLookupResult); lms:sync, throttled */
+    studentLookup: (studentId: number) => `/api/lms/students/${studentId}/lookup`,
+  },
   /** GET (AnnouncementRow[]), POST AnnouncementRequest (AnnouncementRow); permission announcement:send */
   announcements: { list: '/api/announcements', create: '/api/announcements' },
   reminders: {

@@ -21,7 +21,9 @@ THIS FILE wins over both on naming/paths). Everything named here already exists 
   NameSearch/Bulk/Export DTOs; `registry/*` all models (`MODELS`, `PLATFORM_MODELS`, `getModelDef`); `perms.ts` (`hasPerm`,
   `SEEDED_ROLES`, `allPermissions`); `import.ts` (mapping DTOs, `suggestMapping`, `headerSignature`, limits);
   `api.ts` all other DTOs (boot/auth/settings/attendance/billing/dashboard/platform); `routes.ts` (`API.*` URLs);
-  `testids.ts` (`TID.*` data-testid values); `eg/*` (phones, national ID, Arabic normalization, money, calendar).
+  `testids.ts` (`TID.*` data-testid values); `eg/*` (phones, national ID, Arabic normalization, money, calendar);
+  `lms.ts` (LMS integration: sync statuses, DTOs of `API.lms.*`, error codes, `academicMonths`, `lmsSlotKey`; owned by
+  the LMS Step 0 contract, docs/LMS.md — the LMS API and web agents read it, they do not change it).
 - Field keys are camelCase and equal Drizzle property names. Model names are kebab-case (`payment-plan`).
 - many2one values: API **returns** `{id, display}` objects (or null) in records; clients **send** plain ids.
 - Dates: `'YYYY-MM-DD'` strings; times `'HH:mm[:ss]'`; timestamps ISO strings; money = number.

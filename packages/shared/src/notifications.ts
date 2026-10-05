@@ -58,6 +58,15 @@ export const NOTIF_KINDS = {
   'import.done': { category: 'system', severity: 'success', icon: 'file-check' },
   'import.failed': { category: 'system', severity: 'danger', icon: 'file-x' },
   'user.created': { category: 'system', severity: 'info', icon: 'user-plus' },
+  /* LMS integration (lms.ts LmsNotifParams has the params; audience perms ['lms:sync'], never teacher-limited users) */
+  /** a subscription row ended `failed`, or the center's LMS calls are paused (401 / 403) */
+  'lms.sync_failed': { category: 'system', severity: 'danger', icon: 'cloud-off' },
+  /** daily: grades with active monthly plans and no course mapped for the month (current; next from the 20th) */
+  'lms.mapping_missing': { category: 'system', severity: 'warning', icon: 'link-2-off' },
+  /** no LMS account found for a student whose month is paid */
+  'lms.no_account': { category: 'system', severity: 'warning', icon: 'user-x' },
+  /** after a void: the LMS subscription was removed (not billed) or suspended (billed) */
+  'lms.access_revoked': { category: 'system', severity: 'info', icon: 'shield-off' },
   /* account: about the recipient's own account, cannot be muted */
   'account.roles_changed': { category: 'account', severity: 'info', icon: 'shield-check' },
   'account.password_reset': { category: 'account', severity: 'warning', icon: 'key-round' },
