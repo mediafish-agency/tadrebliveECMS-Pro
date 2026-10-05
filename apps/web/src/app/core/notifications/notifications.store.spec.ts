@@ -358,17 +358,58 @@ describe('NotifEngine: server events', () => {
     expect(h.token()).not.toBe(before);
   });
 
-  it('bye signed_out / suspended: stops for good', async () => {
-    for (const reason of ['signed_out', 'suspended']) {
-      const h = harness();
-      h.engine.start();
-      await flush();
-      h.last().event('bye', { reason, retryMs: 1000 });
-      h.last().close();
-      await advance(10 * 60_000);
-      expect(h.fetches).toHaveLength(1);
-      expect(h.engine.connection()).toBe('off');
-    }
+  it('reauth keeps what the store has (a password change on this device sends reauth, not signed_out)', async () => {
+    const h = harness();
+    h.engine.start();
+    await flush();
+    h.last().event('hello', { unread: 2, lastId: 12 });
+    h.last().event('notification', { item: item(13) }, 13);
+    await flush();
+    h.last().event('reauth', {});
+    await flush();
+    expect(h.engine.unread()).toBe(3);
+    expect(h.engine.recent().map((i) => i.id)).toEqual([13]);
+    expect(h.engine.badges()).toEqual({ overdueStudents: 4, attendancePending: 1 });
+    expect(h.deps.onSessionOver).not.toHaveBeenCalled();
+    h.last().event('hello', { unread: 3, lastId: 13 });
+    await flush();
+    expect(h.engine.connection()).toBe('live');
+  });
+
+  it('bye signed_out: stops, clears and ends the session (the next sign-in starts again)', async () => {
+    const h = harness();
+    h.engine.start();
+    await flush();
+    h.last().event('hello', { unread: 4, lastId: 9 });
+    h.last().event('bye', { reason: 'signed_out', retryMs: 0 });
+    h.last().close();
+    await flush();
+    expect(h.deps.onSessionOver).toHaveBeenCalledTimes(1);
+    expect(h.engine.connection()).toBe('off');
+    expect(h.engine.unread()).toBe(0);
+    await advance(10 * 60_000);
+    expect(h.fetches).toHaveLength(1);
+    h.engine.start();
+    await flush();
+    expect(h.fetches).toHaveLength(2);
+    expect(h.fetches[1]!.headers['Last-Event-ID']).toBeUndefined();
+  });
+
+  it('bye suspended: stops connecting but keeps what the user saw; start() resumes from it', async () => {
+    const h = harness();
+    h.engine.start();
+    await flush();
+    h.last().event('hello', { unread: 4, lastId: 9 });
+    h.last().event('bye', { reason: 'suspended', retryMs: 0 });
+    h.last().close();
+    await advance(10 * 60_000);
+    expect(h.fetches).toHaveLength(1);
+    expect(h.engine.connection()).toBe('off');
+    expect(h.engine.unread()).toBe(4);
+    expect(h.deps.onSessionOver).not.toHaveBeenCalled();
+    h.engine.start();
+    await flush();
+    expect(h.fetches[1]!.headers['Last-Event-ID']).toBe('9');
   });
 
   it('bye shutdown: reconnects after retryMs (+ up to 1 s)', async () => {
@@ -402,8 +443,8 @@ describe('NotifEngine: server events', () => {
     expect(h.fetches).toHaveLength(2);
   });
 
-  it('a badges hint refetches the counts once (debounced)', async () => {
-    const h = harness();
+  it('a badges hint refetches the counts once, after 1 s + a random 0–5 s', async () => {
+    const h = harness(); // random() = 0.5 → 2.5 s of jitter
     h.engine.start();
     await flush();
     const badgeCalls = () => h.deps.getJson.mock.calls.filter(([u]) => u === API.notifications.badges).length;
@@ -411,8 +452,51 @@ describe('NotifEngine: server events', () => {
     h.last().event('badges', {});
     h.last().event('badges', {});
     await flush();
-    await advance(NOTIF_TIMING.badgesDebounceMs);
+    await advance(NOTIF_TIMING.badgesDebounceMs + 2_499);
+    expect(badgeCalls()).toBe(1);
+    await advance(1);
     expect(badgeCalls()).toBe(2);
+  });
+
+  it('never more than one badges request in flight: a hint meanwhile asks for one more after it', async () => {
+    const h = harness();
+    let release!: () => void;
+    const pending = new Promise<void>((r) => (release = r));
+    const real = h.deps.getJson.getMockImplementation()!;
+    let open = 0;
+    let most = 0;
+    h.deps.getJson.mockImplementation(async (url: string) => {
+      if (url !== API.notifications.badges) return real(url);
+      most = Math.max(most, ++open);
+      await pending;
+      open--;
+      return { overdueStudents: 1 } as never;
+    });
+    h.engine.start(); // the first request hangs
+    await flush();
+    h.last().event('badges', {});
+    await advance(NOTIF_TIMING.badgesDebounceMs + NOTIF_TIMING.badgesJitterMs);
+    expect(most).toBe(1);
+    release();
+    await flush();
+    const badgeCalls = h.deps.getJson.mock.calls.filter(([u]) => u === API.notifications.badges).length;
+    expect(badgeCalls).toBe(2);
+    expect(most).toBe(1);
+  });
+
+  it('replay-marked frames (held while the stream opened, counted by hello) never change unread', async () => {
+    const h = harness();
+    h.engine.start();
+    await flush();
+    h.last().event('hello', { unread: 3, lastId: 50 });
+    h.last().event('notification', { item: item(49), replay: true }, 49);
+    h.last().event('notification', { item: item(50), replay: true }, 50);
+    await flush();
+    expect(h.engine.unread()).toBe(3);
+    expect(h.deps.onLive).not.toHaveBeenCalled();
+    h.last().event('notification', { item: item(51) }, 51);
+    await flush();
+    expect(h.engine.unread()).toBe(4);
   });
 
   it('ignores an event that is not JSON and keeps the stream', async () => {

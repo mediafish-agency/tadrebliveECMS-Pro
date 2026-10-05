@@ -12,6 +12,7 @@ import { ConfirmService } from '../../../core/feedback/confirm.dialog';
 import { Toast } from '../../../core/feedback/toast.service';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { AppDatePipe, NumPipe } from '../../../core/i18n/pipes';
+import { isolate } from '../../../core/notifications/notification-text';
 import { CheckChips, type CheckChipOption } from '../../../core/ui/check-chips';
 import { ROLE_FIELDS, roleLabel, type RoleRow } from './roles.model';
 import { SettingsSection } from './settings-section';
@@ -100,7 +101,7 @@ const buildForm = (fb: NonNullableFormBuilder) =>
             <p class="hist-body"><bdi>{{ a.body }}</bdi></p>
             <div class="hist-meta">
               <span tuiChip size="xs" appearance="neutral" class="aud"><tui-icon [icon]="audienceIcon(a)" />{{ audienceLabel(a) }}</span>
-              @if (a.actorName) { <span>{{ 'settings.center.announce.sender' | transloco: { name: a.actorName } }}</span> }
+              @if (a.actorName) { <span>{{ 'settings.center.announce.sender' | transloco: { name: isolate(a.actorName) } }}</span> }
               <span class="reads">
                 <span>{{ 'settings.center.announce.read' | transloco: { n: (a.read | num) } }}</span>
                 <span aria-hidden="true">/</span>
@@ -157,6 +158,8 @@ export class AnnouncementsSection {
   protected readonly TID = TID;
   protected readonly max = { title: NOTIF_LIMITS.announcementTitleMax, body: NOTIF_LIMITS.announcementBodyMax };
   protected readonly skeleton = [1, 2];
+  /** a person's name inside a sentence of the other language keeps its own direction */
+  protected readonly isolate = isolate;
   private http = inject(HttpClient);
   private models = inject(ModelApi);
   private confirm = inject(ConfirmService);

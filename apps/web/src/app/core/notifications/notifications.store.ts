@@ -22,8 +22,10 @@ import { SseParser, readSse, type SseMessage } from './sse';
  * 60 s without a byte (the server pings every 25 s) counts as a drop; the browser's `online` event reconnects at once.
  * After 3 failed attempts in a row, or when no `hello` arrives within 10 s (a buffering proxy), the store polls
  * `GET poll?after=<lastId>` every 60 s and retries the stream every 10 minutes. Server events: `reauth` refreshes the
- * token and reconnects (the server replays what was missed); `bye` stops for `signed_out` / `suspended`, otherwise
- * reconnects after `retryMs` (at least a minute for `limit`, polling meanwhile when the wait is that long).
+ * token and reconnects, keeping what it has (the server replays what was missed); `bye signed_out` ends the session
+ * (the store clears with it, and starts again on the next sign-in), `bye suspended` stops connecting, any other `bye`
+ * reconnects after `retryMs` (at least a minute for `limit`, polling meanwhile when the wait is that long). A `badges`
+ * hint refetches the counts after 1 s + a random 0–5 s, one request at a time.
  */
 
 export type NotifConnection = 'off' | 'connecting' | 'live' | 'retrying' | 'polling';
@@ -61,6 +63,8 @@ export const NOTIF_TIMING = {
   /** refresh the access token when it expires sooner than this */
   refreshLeadMs: 60_000,
   badgesDebounceMs: 1_000,
+  /** + up to this much random delay: a hint reaches every tab of a center at once (one IP behind NAT) */
+  badgesJitterMs: 5_000,
   syncDebounceMs: 1_000,
   /** `bye limit` (too many streams): wait at least this long before taking a stream again */
   limitMinMs: 60_000,
@@ -140,6 +144,9 @@ export class NotifEngine {
   private lastId = 0;
   private readonly seen = new Set<number>();
   private readonly timers = new Map<TimerKey, ReturnType<typeof setTimeout>>();
+  /** one badges request at a time; a hint meanwhile asks for one more after it */
+  private badgesInflight = false;
+  private badgesAgain = false;
 
   constructor(private readonly deps: NotifEngineDeps) {}
 
@@ -164,14 +171,21 @@ export class NotifEngine {
     void this.connect();
   }
 
-  /** Sign-out / platform host: abort everything and forget the user's data. */
-  stop(): void {
-    const was = this.running;
+  /** Stop connecting (stream, polls, timers) but keep the data; `start()` resumes. */
+  private halt(): void {
     this.running = false;
     this.abortStream();
     for (const t of this.timers.values()) clearTimeout(t);
     this.timers.clear();
+    this.badgesInflight = false;
+    this.badgesAgain = false;
     this.connection.set('off');
+  }
+
+  /** Sign-out / platform host: abort everything and forget the user's data. */
+  stop(): void {
+    const was = this.running || this.lastId > 0 || this.seen.size > 0;
+    this.halt();
     if (!was) return;
     this.mode = 'stream';
     this.failures = 0;
@@ -349,7 +363,10 @@ export class NotifEngine {
 
   private onBye(b: NotifStreamPayloads['bye']): void {
     this.byeSeen = true;
-    if (b?.reason === 'signed_out' || b?.reason === 'suspended') return this.stop();
+    // signed out (sessions revoked, user deactivated): the app expires the session; the effect starts us again on sign-in
+    if (b?.reason === 'signed_out') return this.onError(new SessionOverError(), () => undefined);
+    // the center was suspended: no stream until the next start; what the user saw stays
+    if (b?.reason === 'suspended') return this.halt();
     let wait = Math.max(0, Number(b?.retryMs) || 0) + Math.round((this.deps.random?.() ?? Math.random()) * 1000);
     if (b?.reason === 'limit') wait = Math.max(wait, NOTIF_TIMING.limitMinMs);
     this.abortStream();
@@ -433,17 +450,30 @@ export class NotifEngine {
 
   async loadBadges(): Promise<void> {
     if (!this.running) return;
+    if (this.badgesInflight) {
+      this.badgesAgain = true;
+      return;
+    }
+    this.badgesInflight = true;
     try {
       await this.freshToken();
       const b = await this.deps.getJson<NavBadges>(API.notifications.badges);
       if (this.running) this.badges.set(b ?? {});
     } catch (e) {
       this.onError(e, () => undefined);
+    } finally {
+      this.badgesInflight = false;
+      if (this.badgesAgain) {
+        this.badgesAgain = false;
+        void this.loadBadges();
+      }
     }
   }
 
+  /** A `badges` hint: refetch once, after the debounce plus a random 0–5 s (spreads a center's tabs). */
   private badgesSoon(): void {
-    this.set('badges', () => void this.loadBadges(), NOTIF_TIMING.badgesDebounceMs);
+    const jitter = Math.round((this.deps.random?.() ?? Math.random()) * NOTIF_TIMING.badgesJitterMs);
+    this.set('badges', () => void this.loadBadges(), NOTIF_TIMING.badgesDebounceMs + jitter);
   }
 
   private syncSoon(): void {
@@ -575,7 +605,10 @@ export class NotificationsStore {
       await firstValueFrom(this.http.delete(url));
     },
     onLive: (item) => this.present(item),
-    onSessionOver: () => this.auth.expire(),
+    // a sign-out in this tab also ends its stream (bye signed_out): only a session still open is expired
+    onSessionOver: () => {
+      if (this.auth.isLoggedIn()) this.auth.expire();
+    },
   });
 
   readonly unread = this.engine.unread.asReadonly();
