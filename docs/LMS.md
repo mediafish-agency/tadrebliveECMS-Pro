@@ -107,7 +107,12 @@ pauses it too (`lms_secret_unreadable`, told once per saved secret) until the se
 
 **Staff retry** (`lmsCanRetry`): the retryable statuses, and any live row whose LMS side still differs from the month
 (`lmsNeedsSync`: an unpaid `active` / `removing`, a paid `suspended` / `removing` / `removed`). A `failed` row that
-still holds its subscription goes back to the live status its op started from.
+still holds its subscription goes back to the live status it had when it failed (`op_params.liveStatus`). A
+`key_changed` row answers 409 `lms_key_changed` while the saved keys are still another developer account's.
+
+**Wake-ups**: the drain reports the delay to the next row its claim would take (database clock; a leased row counts from
+its lease end; while disabled only revocations count); a drain that did nothing waits at least 30 s; a queue pair whose
+reconcile fails is pushed back with the backoff schedule.
 
 **Accounts**: an auto match is `ambiguous` when the account number is already another student's (manual, auto or a
 subscription row: `account_in_use`), or when it came through a mobile several students share without a national-ID

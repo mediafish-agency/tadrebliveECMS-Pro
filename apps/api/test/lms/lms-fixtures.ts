@@ -18,6 +18,7 @@ import type { PlatformDb, TenantConn, TenantRecord } from '../../src/db/types.js
 import { pgArray } from '../../src/modules/billing/sql.js';
 import { registerDomainHooks } from '../../src/modules/groups/domain-hooks.js';
 import { setLmsFetchForTests } from '../../src/modules/lms/lms-runtime.js';
+import { withNotificationsSuppressed } from '../../src/modules/notifications/bus.js';
 import { devTenantDb, testOwner } from '../helpers/tenant-ctx.js';
 import { fakeLms, type InProcessFake } from './fake-lms.js';
 
@@ -50,7 +51,11 @@ export function as<T>(user: AuthUser, fn: () => Promise<T>): Promise<T> {
   return runWithContext(c, async () => fn());
 }
 export const asOwner = <T>(fn: () => Promise<T>): Promise<T> => as(testOwner, fn);
-export const inTx = <T>(fn: (tx: TenantConn) => Promise<T>): Promise<T> => asOwner(() => runInTx(fn));
+/**
+ * A transaction as the owner, with the domain's own notifications suppressed (payment.collected, seats…): on the shared
+ * database they would reach other specs' users. LMS notifications are delivered by the worker directly (not suppressed).
+ */
+export const inTx = <T>(fn: (tx: TenantConn) => Promise<T>): Promise<T> => asOwner(() => withNotificationsSuppressed(() => runInTx(fn)));
 
 /** A user of seeded roles (in memory only; `extra` adds permissions). */
 export function roleUser(roles: string[], extra: string[] = [], id = 99_001): AuthUser {
@@ -123,9 +128,14 @@ export async function lmsRows(studentIds: readonly number[]): Promise<Record<str
   return r.rows as Record<string, unknown>[];
 }
 
-/** Remove what a spec created for these students (rows, queue, accounts). */
+/**
+ * Remove what a spec created for these students (rows, queue, accounts) and close their open charges: the students
+ * stay (installments are kept), but must not pile up in other specs' money-due lists on the shared database. Call
+ * with the integration disabled (no trigger work).
+ */
 export async function cleanupStudents(studentIds: readonly number[]): Promise<void> {
   if (!studentIds.length) return;
+  await pool.query("update installments set state = 'cancelled', note = 'lms spec cleanup' where student_id = any($1::int[]) and state = 'open'", [studentIds]);
   await pool.query('delete from lms_subscriptions where student_id = any($1::int[])', [studentIds]);
   await pool.query('delete from lms_queue where student_id = any($1::int[])', [studentIds]);
   await pool.query('delete from lms_student_accounts where student_id = any($1::int[])', [studentIds]);

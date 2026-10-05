@@ -21,7 +21,8 @@
  *   worker decides.
  */
 import { sql } from 'drizzle-orm';
-import { lmsSlotKey, type LmsSyncStatus } from '@ecms/shared';
+import { LRUCache } from 'lru-cache';
+import { LMS_TIMING, lmsSlotKey, type LmsSyncStatus } from '@ecms/shared';
 import { lmsSubscriptions } from '../../db/tenant.schema.js';
 import type { TenantConn, TenantDb } from '../../db/types.js';
 import { lockStudents } from '../billing/ledger.js';
@@ -35,7 +36,12 @@ export interface ReconcileOptions {
   /** pairs per call */
   limit?: number;
   offGraceSec: number;
+  /** names the center in the in-process failure counts of queue pairs (the backoff of a pair that keeps failing) */
+  failKey?: string;
 }
+
+/** consecutive reconcile failures of a queue pair (in process): its due_at is pushed back with the backoff schedule */
+const pairFailures = new LRUCache<string, number>({ max: 10_000 });
 
 interface Settled {
   id: number;
@@ -94,12 +100,23 @@ export async function reconcileQueued(db: TenantConn, s: LmsSettingsRow, o: Reco
     order by due_at, student_id, period_month limit ${o.limit ?? 200}`);
   let n = 0;
   for (const p of due) {
+    const key = `${o.failKey ?? ''}:${p.studentId}:${p.periodMonth}`;
     try {
       await (db as unknown as TenantDb).transaction((tx) => reconcilePair(tx as unknown as TenantConn, s, p.studentId, p.periodMonth, o));
+      pairFailures.delete(key);
       n++;
     } catch (e) {
-      // a lock timeout or a deadlock with a money movement: the pair stays queued for the next pass
-      console.warn(JSON.stringify({ level: 'warn', msg: 'lms reconcile', studentId: p.studentId, month: p.periodMonth, err: (e as Error).message.split('\n')[0] }));
+      // a lock timeout or a deadlock with a money movement: the pair stays queued, later (backoff), so a pair that keeps
+      // failing never makes the worker spin; a money change of the student re-arms it at once (the trigger bumps due_at)
+      const fails = (pairFailures.get(key) ?? 0) + 1;
+      pairFailures.set(key, fails);
+      const delay = LMS_TIMING.backoffSec[Math.min(fails, LMS_TIMING.backoffSec.length) - 1]!;
+      await db.execute(sql`
+        with q as (select student_id, period_month from lms_queue
+          where student_id = ${p.studentId} and period_month = ${p.periodMonth}::date for update skip locked)
+        update lms_queue t set due_at = now() + make_interval(secs => ${delay})
+        from q where t.student_id = q.student_id and t.period_month = q.period_month`).catch(() => undefined);
+      console.warn(JSON.stringify({ level: 'warn', msg: 'lms reconcile', studentId: p.studentId, month: p.periodMonth, retryInSec: delay, err: (e as Error).message.split('\n')[0] }));
     }
   }
   return n;
