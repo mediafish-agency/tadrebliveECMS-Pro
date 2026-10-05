@@ -57,7 +57,7 @@ describe('queue mode', () => {
     expect(withSent(items, new Map())).toBe(items);
   });
 
-  it('filters «لسه ما اتبعتش»', () => {
+  it('filters «لم تُرسل بعد»', () => {
     expect(visibleItems(items, true).map((i) => i.studentId)).toEqual([1, 3, 4, 5]);
     expect(visibleItems(items, false)).toHaveLength(5);
   });

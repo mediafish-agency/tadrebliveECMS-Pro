@@ -3,11 +3,11 @@
  * A fresh center gets two teachers and three groups meeting daily at 4 pm (set up through the API — the flow under test
  * is the sheet): «فيزيا منى» (the sheet), «فيزيا سامح» (the guest's own group: time_conflict) and «فيزيا منى التانية»
  * (same teacher, same time: the parallel-sessions notice). On the sheet: a scanned code from another group opens the
- * warning dialog and «إلغاء» adds nobody; «طالب من مجموعة تانية» picks a student, the dialog shows not_enrolled and
- * time_conflict (12-hour time), «سجّله ضيف» adds the row, the autosave confirms the guest; the scanned student is then
+ * warning dialog and «إلغاء» adds nobody; «طالب من مجموعة أخرى» picks a student, the dialog shows not_enrolled and
+ * time_conflict (12-hour time), «إضافة إلى الكشف» adds the row, the autosave confirms the guest; the scanned student is then
  * confirmed too, while a member scanned with the dialog open is still marked (the dialog holds the focus); the warnings
  * tooltip opens from the keyboard; a member withdrawn while the sheet is open is not saved (the row says why) until
- * «سجّله ضيف» confirms them; every guest is still there after a reload. «شيله من الكشف» takes a saved guest off after a
+ * «تسجيل من خارج المجموعة» confirms them; every guest is still there after a reload. «إزالة من الكشف» takes a saved guest off after a
  * confirm (DELETE; gone after a reload too, the counters follow), and a guest added by mistake goes before it is ever
  * saved without a confirm or a request. Fails on any console error.
  *   E2E_PLATFORM_URL=http://ecms.localhost:4303 E2E_PLATFORM_EMAIL=… E2E_PLATFORM_PASSWORD=… npx playwright test e2e/attendance-guest.spec.ts
@@ -27,7 +27,7 @@ const DAILY: ScheduleSlot[] = [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, start: 
 const GROUPS = { sheet: 'فيزيا منى', own: 'فيزيا سامح', parallel: 'فيزيا منى التانية' };
 const STUDENTS = { member: 'يوسف أحمد كامل', guest: 'مريم سامي فؤاد', scanned: 'عمر خالد يسري', leaving: 'هالة محمود سعيد' };
 
-/** The sheet header's counters (حاضر / متأخر / بعذر / غايب / لسه) as numbers. */
+/** The sheet header's counters (حاضر / متأخر / بعذر / غائب / لم يُسجَّل بعد) as numbers. */
 async function sheetCounts(page: Page): Promise<Record<'present' | 'late' | 'excused' | 'absent' | 'unmarked', number>> {
   const read = (key: string) => readCount(page.locator(`.counts .count.${key} dd`));
   return { present: await read('present'), late: await read('late'), excused: await read('excused'), absent: await read('absent'), unmarked: await read('unmarked') };
@@ -110,11 +110,11 @@ test('attendance: a student from another group joins the sheet as a guest after 
     await expect(page.getByTestId(TID.attendance.row(students.scanned.id))).toHaveCount(0);
   });
 
-  await test.step('«طالب من مجموعة تانية»: pick, see not_enrolled + time_conflict, «سجّله ضيف», autosave confirms the guest', async () => {
+  await test.step('«طالب من مجموعة أخرى»: pick, see not_enrolled + time_conflict, «إضافة إلى الكشف», autosave confirms the guest', async () => {
     await page.getByTestId(TID.attendance.addGuest).click();
     const dialog = page.getByTestId(TID.attendance.guestDialog);
     await expect(dialog).toBeVisible();
-    await expect(page.getByRole('dialog')).toContainText('إضافة طالب من مجموعة تانية');
+    await expect(page.getByRole('dialog')).toContainText('إضافة طالب من مجموعة أخرى');
     await pickSuggestion(page, page.getByTestId(TID.attendance.guestPicker), STUDENTS.guest);
 
     await expect(dialog.getByTestId(TID.attendance.guestWarning('not_enrolled'))).toBeVisible();
@@ -161,15 +161,18 @@ test('attendance: a student from another group joins the sheet as a guest after 
     expect((res.request().postDataJSON() as SaveAttendanceRequest).guestsConfirmed).toEqual(expect.arrayContaining([students.scanned.id]));
     expect((await res.json() as SaveAttendanceResponse).rejected).toEqual([]);
 
-    // the warnings are reachable from the keyboard: Tab from the row onto the icon opens the tooltip
+    // the warnings are reachable from the keyboard: Tab from the row onto the icon opens the tooltip. Keyboard only:
+    // park the mouse, still where the dialog's confirm button was — a hint opening under it takes the hover, and an
+    // anchor behind the save bar (obscured) then closes its hint
+    await page.mouse.move(5, 5);
     await page.getByTestId(TID.attendance.row(students.scanned.id)).focus();
     await page.keyboard.press('Tab');
     await expect(page.getByTestId(TID.attendance.guestWarnings(students.scanned.id))).toBeFocused();
-    await expect(page.locator('tui-hint')).toContainText('مش مشترك في المجموعة دي');
+    await expect(page.locator('tui-hint')).toContainText('غير مشترك في هذه المجموعة');
     await expect(page.getByTestId(TID.attendance.saved)).toBeVisible();
   });
 
-  await test.step('a member withdrawn while the sheet is open: the mark is not saved, the row says why, «سجّله ضيف» fixes it', async () => {
+  await test.step('a member withdrawn while the sheet is open: the mark is not saved, the row says why, «تسجيل من خارج المجموعة» fixes it', async () => {
     const enrollment = await api.one('enrollment', and(['studentId', '=', students.leaving.id], ['groupId', '=', sheetGroupId]), ['id']);
     await api.patch(API.record('enrollment', enrollment.id), { state: 'withdrawn' });
     const refused = page.waitForResponse((r: Response) => r.request().method() === 'PUT' && pathIs(r.url(), API.attendance.save(sessionId)));
@@ -186,7 +189,7 @@ test('attendance: a student from another group joins the sheet as a guest after 
       && (r.request().postDataJSON() as SaveAttendanceRequest).marks.some((m) => m.studentId === students.leaving.id));
     await page.getByTestId(TID.attendance.rejectedFix(students.leaving.id)).click();
     const dialog = page.getByTestId(TID.attendance.guestDialog);
-    await expect(dialog.getByTestId(TID.attendance.guestWarning('inactive_member'))).toContainText('انسحب');
+    await expect(dialog.getByTestId(TID.attendance.guestWarning('inactive_member'))).toContainText('منسحب من هذه المجموعة');
     await page.getByTestId(TID.attendance.guestConfirm).click();
     await expect(dialog).toBeHidden();
     await expect(row).toHaveAttribute('data-status', /^(present|late)$/);
@@ -211,7 +214,7 @@ test('attendance: a student from another group joins the sheet as a guest after 
     await expectCheckedIn(page, 4);
   });
 
-  await test.step('«شيله من الكشف» on a saved guest: confirm, DELETE, the row and its count go (also after a reload)', async () => {
+  await test.step('«إزالة من الكشف» on a saved guest: confirm, DELETE, the row and its count go (also after a reload)', async () => {
     await expect(page.getByTestId(TID.attendance.guestRemove(students.member.id))).toHaveCount(0); // members: mark them absent
     const deleted = page.waitForResponse((r: Response) => r.request().method() === 'DELETE'
       && pathIs(r.url(), API.attendance.removeGuest(sessionId, students.guest.id)));

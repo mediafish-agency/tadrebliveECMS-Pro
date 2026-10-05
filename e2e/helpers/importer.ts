@@ -90,7 +90,7 @@ export class ImportWizard {
     return body;
   }
 
-  /** «استورد السليم بس»: commits the valid rows and skips the rest. */
+  /** «استيراد السليم فقط»: commits the valid rows and skips the rest. */
   async commit(): Promise<ImportCommitResponse> {
     const committed = this.page.waitForResponse((r) => isPost(r, (p) => this.jobId !== null && p === API.importCommit(this.jobId)));
     await this.page.getByTestId(TID.import.commit).click();

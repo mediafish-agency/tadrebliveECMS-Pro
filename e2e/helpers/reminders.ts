@@ -17,8 +17,8 @@ export interface SentReminder {
 }
 
 /**
- * Opens the absences of `date`, checks the student's row, presses «ابعت واتساب» and waits for both the WhatsApp tab
- * and the log; the row then shows «اتبعت …».
+ * Opens the absences of `date`, checks the student's row, presses «إرسال عبر واتساب» and waits for both the WhatsApp tab
+ * and the log; the row then shows «أُرسلت …».
  */
 export async function sendAbsenceReminder(page: Page, baseUrl: string, date: string, sessionId: number, studentId: number): Promise<SentReminder> {
   const key = reminderKey('absence', studentId, sessionId);
@@ -37,6 +37,6 @@ export async function sendAbsenceReminder(page: Page, baseUrl: string, date: str
   const url = new URL(popup.url());
   await popup.close();
 
-  await expect(page.getByTestId(TID.reminders.sent(key))).toContainText('اتبعت');
+  await expect(page.getByTestId(TID.reminders.sent(key))).toContainText('أُرسلت');
   return { url, entry: (await logged.json()) as ReminderLogEntry };
 }

@@ -2,44 +2,44 @@
   "greeting": {
     "morning": "صباح الخير",
     "evening": "مساء الخير",
-    "withName": "{{greeting}} يا {{name}}"
+    "withName": "{{greeting}}، {{name}}"
   },
-  "loadError": "ماقدرناش نجيب بيانات الرئيسية",
+  "loadError": "تعذّر تحميل بيانات الصفحة الرئيسية",
   "quick": {
     "label": "اختصارات",
     "newStudent": "طالب جديد",
     "importStudents": "استيراد طلاب",
     "collect": "تحصيل",
-    "attendance": "سجّل الحضور"
+    "attendance": "تسجيل الحضور"
   },
   "kpi": {
-    "activeStudents": "الطلاب النشطين",
-    "newThisMonth": "{{n}} الشهر ده",
-    "todaySessions": "حصص النهارده",
-    "liveNow": "{{n}} شغالة دلوقتي",
+    "activeStudents": "الطلاب المستمرون",
+    "newThisMonth": "{{n}} هذا الشهر",
+    "todaySessions": "حصص اليوم",
+    "liveNow": "الجارية الآن: {{n}}",
     "attendanceRate": "نسبة الحضور",
     "last7Days": "آخر 7 أيام",
-    "collectedMonth": "المحصّل الشهر ده",
-    "collectedToday": "النهارده {{amount}}",
+    "collectedMonth": "المحصَّل هذا الشهر",
+    "collectedToday": "اليوم: {{amount}}",
     "overdue": "المتأخرات",
-    "overdueStudents": "على {{n}} طالب"
+    "overdueStudents": "عدد الطلاب: {{n}}"
   },
   "sessions": {
-    "title": "حصص النهارده",
+    "title": "حصص اليوم",
     "all": "كل الحصص",
     "present": "حاضر / مشترك",
-    "mark": "سجّل الحضور",
-    "empty": "مفيش حصص النهارده"
+    "mark": "تسجيل الحضور",
+    "empty": "لا توجد حصص اليوم"
   },
   "overdue": {
-    "title": "أكتر الطلاب متأخرين في الدفع",
+    "title": "أكثر الطلاب تأخرًا في السداد",
     "all": "كل الطلاب",
     "collect": "تحصيل",
-    "empty": "مفيش متأخرات — كله دافع"
+    "empty": "لا توجد متأخرات — جميع المستحقات مسددة"
   },
   "chart": {
-    "title": "التحصيل آخر 6 شهور",
-    "empty": "لسه مفيش تحصيل متسجل",
+    "title": "التحصيل في آخر 6 أشهر",
+    "empty": "لم يُسجَّل أي تحصيل بعد",
     "total": "الإجمالي"
   }
 }
