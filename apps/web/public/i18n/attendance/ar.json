@@ -49,6 +49,7 @@
       "student_inactive": "ماتسجلش: الطالب ده مبقاش مستمر."
     },
     "rejectedFix": "سجّله ضيف",
+    "guestRemoveShort": "شيله",
     "guestRemove": "شيله من الكشف",
     "guestRemoveTitle": "تشيل {{name}} من كشف الحصة دي؟",
     "guestRemoveBody": "ده ضيف مش مشترك في المجموعة، وحضوره في الحصة دي هيتمسح.",
