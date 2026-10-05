@@ -3,7 +3,7 @@ import { firstValueFrom, type Observable } from 'rxjs';
 import {
   toLatinDigits,
   type AttendanceSheet, type AttendanceSheetRow, type AttendanceStatus, type GuestWarningCode, type RejectedMark,
-  type RejectedMarkCode, type SaveAttendanceRequest, type SaveAttendanceResponse,
+  type RejectedMarkCode, type SaveAttendanceRequest, type SaveAttendanceResponse, type SessionLessonRequest, type SessionLessonResponse,
 } from '@ecms/shared';
 
 export const STATUS_ORDER: readonly AttendanceStatus[] = ['present', 'late', 'excused', 'absent'] as const;
@@ -27,6 +27,22 @@ export interface AttendanceSheetApi {
   save(sessionId: number, body: SaveAttendanceRequest): Observable<SaveAttendanceResponse>;
   /** DELETE a guest's mark (204, also when there is none) */
   removeGuest(sessionId: number, studentId: number): Observable<unknown>;
+  /** PATCH the session's lesson number / title */
+  setLesson(sessionId: number, body: SessionLessonRequest): Observable<SessionLessonResponse>;
+}
+
+/** What a row shows: its own mark, or «حضر في مجموعة أخرى» when the lesson was attended in another group. */
+export type DisplayStatus = AttendanceStatus | 'covered';
+
+/**
+ * The row's display status: the own present / late / excused mark wins; otherwise a member covered by another
+ * equivalent group's session of this lesson shows as covered (also over a stored absent); otherwise the mark (absent)
+ * or null (not marked yet). Same rule as the API's ecms_covered_by.
+ */
+export function displayStatus(row: AttendanceSheetRow, mark: AttendanceStatus | null | undefined): DisplayStatus | null {
+  if (mark && mark !== 'absent') return mark;
+  if (row.coveredBy && !row.guest) return 'covered';
+  return mark ?? null;
 }
 
 export interface AttendanceSheetDeps {
@@ -115,10 +131,15 @@ export class AttendanceSheetState {
   private removing = new Set<number>();
 
   readonly rows = computed(() => this.sheet()?.rows ?? []);
-  readonly counts = computed(() => {
-    const c: Record<AttendanceStatus | 'unmarked', number> = { present: 0, late: 0, excused: 0, absent: 0, unmarked: 0 };
+  /** each row's display status (displayStatus) */
+  readonly display = computed<Readonly<Record<number, DisplayStatus | null>>>(() => {
     const m = this.marks();
-    for (const r of this.rows()) c[m[r.studentId] ?? 'unmarked']++;
+    return Object.fromEntries(this.rows().map((r) => [r.studentId, displayStatus(r, m[r.studentId])]));
+  });
+  readonly counts = computed(() => {
+    const c: Record<DisplayStatus | 'unmarked', number> = { present: 0, late: 0, excused: 0, absent: 0, covered: 0, unmarked: 0 };
+    const d = this.display();
+    for (const r of this.rows()) c[d[r.studentId] ?? 'unmarked']++;
     return c;
   });
   readonly dirtyCount = computed(() => this.dirty().size);
@@ -129,7 +150,10 @@ export class AttendanceSheetState {
   readonly savedAbsent = computed<ReadonlySet<number>>(() => {
     const m = this.marks();
     const d = this.dirty();
-    return new Set(this.rows().filter((r) => m[r.studentId] === 'absent' && !d.has(r.studentId)).map((r) => r.studentId));
+    const shown = this.display();
+    // a covered absence is no absence: no WhatsApp absence reminder (the API refuses it too)
+    return new Set(this.rows().filter((r) => m[r.studentId] === 'absent' && !d.has(r.studentId) && shown[r.studentId] !== 'covered')
+      .map((r) => r.studentId));
   });
   /** the session is cancelled: the server refuses attendance for it */
   readonly locked = computed(() => this.sheet()?.session.state === 'cancelled');
@@ -190,13 +214,39 @@ export class AttendanceSheetState {
   /** «الكل حاضر»: everyone not already late/excused becomes present. */
   markAllPresent() {
     const m = this.marks();
-    this.apply(this.rows().filter((r) => m[r.studentId] !== 'late' && m[r.studentId] !== 'excused').map((r) => [r.studentId, 'present']));
+    const d = this.display();
+    // a student who attended this lesson in another group is not in this room: left covered
+    this.apply(this.rows().filter((r) => m[r.studentId] !== 'late' && m[r.studentId] !== 'excused' && d[r.studentId] !== 'covered')
+      .map((r) => [r.studentId, 'present']));
   }
 
-  /** «الباقي غائب»: every unmarked student becomes absent. */
+  /** «الباقون غائبون»: every unmarked student becomes absent — except those who attended this lesson in another group. */
   markRestAbsent() {
     const m = this.marks();
-    this.apply(this.rows().filter((r) => !m[r.studentId]).map((r) => [r.studentId, 'absent']));
+    const d = this.display();
+    this.apply(this.rows().filter((r) => !m[r.studentId] && d[r.studentId] !== 'covered').map((r) => [r.studentId, 'absent']));
+  }
+
+  /**
+   * Save the session's lesson number (null clears it) and, when given, its title; the sheet then takes the new number,
+   * the suggestion and the coverage (rows covered by another group's session of this lesson). Rejects with the HTTP error.
+   */
+  async saveLesson(lessonNo: number | null, topic?: string | null): Promise<void> {
+    const sessionId = this.sessionId();
+    if (!sessionId || this.disposed) return;
+    const res = await firstValueFrom(this.deps.api.setLesson(sessionId, topic === undefined ? { lessonNo } : { lessonNo, topic }));
+    if (this.sessionId() === sessionId) this.applyLesson(res);
+  }
+
+  private applyLesson(res: SessionLessonResponse) {
+    const sheet = this.sheet();
+    if (!sheet) return;
+    const covered = new Map(res.coverage.map((c) => [c.studentId, c.coveredBy]));
+    this.sheet.set({
+      ...sheet,
+      session: { ...sheet.session, lessonNo: res.lessonNo, topic: res.topic, suggestedLessonNo: res.suggestedLessonNo },
+      rows: sheet.rows.map((r) => (r.guest ? r : { ...r, coveredBy: covered.get(r.studentId) ?? null })),
+    });
   }
 
   /**

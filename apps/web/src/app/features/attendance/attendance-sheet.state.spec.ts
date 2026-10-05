@@ -7,7 +7,7 @@ const SHEET: AttendanceSheet = {
   session: {
     id: 5, groupId: 1, groupName: 'G', subject: null, teacher: null, room: null, date: '2026-10-03', startTime: '16:00:00', endTime: '18:00:00',
     state: 'scheduled', enrolled: 2, present: 0, absent: 0, color: null, topic: null, startsAt: '2026-10-03T13:00:00Z', lateAfterMin: 10,
-    parallel: [],
+    parallel: [], lessonNo: null, suggestedLessonNo: null,
   },
   rows: [1, 2].map((id) => ({
     studentId: id, code: `S${id}`, name: `Student ${id}`, nameAr: `طالب ${id}`, phone: null, guardianPhone: null, enrollmentId: id, status: null, note: null,
@@ -29,6 +29,7 @@ function harness(opts: { user?: () => unknown } = {}) {
       puts.push({ sessionId, body, res });
       return res;
     },
+    setLesson: () => of({ lessonNo: null, topic: null, suggestedLessonNo: null, coverage: [] }),
     removeGuest: (sessionId, studentId) => {
       const res = new Subject<null>();
       deletes.push({ sessionId, studentId, res });
@@ -206,7 +207,8 @@ describe('saved absent marks (the WhatsApp link)', () => {
 
   it('absent marks loaded with the sheet are saved', () => {
     const sheet: AttendanceSheet = { ...SHEET, rows: SHEET.rows.map((r) => ({ ...r, status: r.studentId === 2 ? 'absent' : 'present' })) };
-    const state = new AttendanceSheetState({ api: { sheet: () => of(structuredClone(sheet)), save: () => of({ saved: 0, charged: 0, rejected: [] }), removeGuest: () => of(null) } });
+    const state = new AttendanceSheetState({ api: { sheet: () => of(structuredClone(sheet)), save: () => of({ saved: 0, charged: 0, rejected: [] }), removeGuest: () => of(null),
+      setLesson: () => of({ lessonNo: null, topic: null, suggestedLessonNo: null, coverage: [] }) } });
     state.load(5);
     expect([...state.savedAbsent()]).toEqual([2]);
   });
@@ -335,6 +337,7 @@ describe('switching sheets', () => {
           return new Subject<SaveAttendanceResponse>();
         },
         removeGuest: () => of(null),
+        setLesson: () => of({ lessonNo: null, topic: null, suggestedLessonNo: null, coverage: [] }),
       },
     });
     state.load(5);
@@ -428,5 +431,70 @@ describe('taking a guest off the sheet', () => {
     expect(state.rows().map((r) => r.studentId)).toContain(9);
     vi.advanceTimersByTime(1000);
     expect(puts[2]!.body.marks.map((m) => m.studentId)).toContain(9);
+  });
+});
+
+describe('lesson numbers: rows covered by another group\'s session of this lesson', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const coveredBy = { sessionId: 77, groupName: 'B', hidden: false, date: '2026-10-03', startTime: '12:00', lessonNo: 3 };
+  /** students 1, 2 (members) and 3 (covered: attended lesson 3 in group B) */
+  function coveredHarness(mark3: AttendanceSheetRow['status'] = null) {
+    const puts: { body: SaveAttendanceRequest; res: Subject<SaveAttendanceResponse> }[] = [];
+    const sheet: AttendanceSheet = structuredClone(SHEET);
+    sheet.session.lessonNo = 3;
+    sheet.rows.push({ ...sheet.rows[0]!, studentId: 3, code: 'S3', name: 'Student 3', status: mark3, coveredBy });
+    const lessons: { lessonNo: number | null; topic?: string | null }[] = [];
+    const state = new AttendanceSheetState({
+      api: {
+        sheet: () => of(structuredClone(sheet)),
+        save: (_id, body) => {
+          const res = new Subject<SaveAttendanceResponse>();
+          puts.push({ body, res });
+          return res;
+        },
+        removeGuest: () => of(null),
+        setLesson: (_id, body) => {
+          lessons.push(body);
+          return of({ lessonNo: body.lessonNo, topic: body.topic ?? null, suggestedLessonNo: null, coverage: body.lessonNo ? [{ studentId: 2, coveredBy }] : [] });
+        },
+      },
+    });
+    state.load(5);
+    return { state, puts, lessons };
+  }
+
+  it('counts a covered row in its own bucket; «الباقون غائبون» and «الكل حاضر» leave it covered', () => {
+    const { state, puts } = coveredHarness();
+    expect(state.display()[3]).toBe('covered');
+    expect(state.counts()).toMatchObject({ covered: 1, unmarked: 2, absent: 0 });
+    state.markRestAbsent();
+    expect(state.counts()).toMatchObject({ covered: 1, absent: 2, unmarked: 0 });
+    state.markAllPresent();
+    expect(state.counts()).toMatchObject({ covered: 1, present: 2 });
+    vi.advanceTimersByTime(1000);
+    expect(puts[0]!.body.marks.map((m) => m.studentId).sort()).toEqual([1, 2]);
+  });
+
+  it('the status buttons still work: an own present wins; a stored absent shows as covered and is not offered on WhatsApp', () => {
+    const { state } = coveredHarness('absent');
+    expect(state.display()[3]).toBe('covered');
+    expect(state.counts()).toMatchObject({ covered: 1, absent: 0 });
+    expect(state.savedAbsent().has(3)).toBe(false);
+    state.mark(3, 'present');
+    expect(state.display()[3]).toBe('present');
+    expect(state.counts()).toMatchObject({ covered: 0, present: 1 });
+  });
+
+  it('saveLesson sends the number (and title) and applies the new coverage', async () => {
+    const { state, lessons } = coveredHarness();
+    await state.saveLesson(4, 'الباب الثاني');
+    expect(lessons).toEqual([{ lessonNo: 4, topic: 'الباب الثاني' }]);
+    expect(state.sheet()!.session).toMatchObject({ lessonNo: 4, topic: 'الباب الثاني' });
+    expect(state.display()).toMatchObject({ 1: null, 2: 'covered', 3: null });
+    await state.saveLesson(null);
+    expect(lessons[1]).toEqual({ lessonNo: null });
+    expect(state.counts().covered).toBe(0);
   });
 });

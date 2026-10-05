@@ -14,7 +14,7 @@
     "done": "Added to the group ✓",
     "waitlisted": "Added to the waitlist"
   },
-  "attendance": { "rate": "Attendance rate" },
+  "attendance": { "rate": "Attendance rate", "visits": "Visits to other groups" },
   "billing": {
     "collect": "Receive payment",
     "assignPlan": "Assign plan",

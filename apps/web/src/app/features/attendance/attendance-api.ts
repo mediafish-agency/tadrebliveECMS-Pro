@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
 import {
   API, type AttendanceSheet, type GuestCheckResponse, type SaveAttendanceRequest, type SaveAttendanceResponse, type SessionCard,
+  type SessionLessonRequest, type SessionLessonResponse,
 } from '@ecms/shared';
 
 /** Attendance endpoints: day overview, session sheet, batched save, guest check. */
@@ -22,6 +23,11 @@ export class AttendanceApi {
 
   save(sessionId: number, body: SaveAttendanceRequest): Observable<SaveAttendanceResponse> {
     return this.http.put<SaveAttendanceResponse>(API.attendance.save(sessionId), body);
+  }
+
+  /** The session's lesson number «رقم الحصة» (and title): the response carries the suggestion and the coverage. */
+  setLesson(sessionId: number, body: SessionLessonRequest): Observable<SessionLessonResponse> {
+    return this.http.patch<SessionLessonResponse>(API.attendance.lesson(sessionId), body);
   }
 
   /** Take a guest's mark off the sheet (204; 409 member_not_removable for a member). */

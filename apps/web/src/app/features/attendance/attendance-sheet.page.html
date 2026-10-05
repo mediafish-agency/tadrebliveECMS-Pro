@@ -30,13 +30,46 @@
           <span class="num"><tui-icon icon="@tui.clock" /><bdi>{{ s.startTime | appDate: 'time' }} – {{ s.endTime | appDate: 'time' }}</bdi></span>
           @if (s.room) { <span><tui-icon icon="@tui.door-open" />{{ s.room }}</span> }
         </p>
+        <!-- «رقم الحصة»: the same number in equivalent groups (same teacher, subject, grade) is the same lesson -->
+        @if (canMark()) {
+          <div class="lesson">
+            <tui-textfield class="lesson-no">
+              <label tuiLabel>{{ t('attendance.lesson.number') }}</label>
+              <input tuiInput dir="ltr" inputmode="numeric" autocomplete="off" maxlength="5" [formControl]="lessonNoCtrl"
+                     (keydown.enter)="saveLesson()" [attr.data-testid]="TID.attendance.lessonNo" />
+              <tui-icon icon="@tui.info" class="lesson-help" [tuiTooltip]="t('attendance.lesson.help')" />
+            </tui-textfield>
+            <tui-textfield class="lesson-topic">
+              <label tuiLabel>{{ t('attendance.lesson.topic') }}</label>
+              <input tuiInput autocomplete="off" maxlength="200" [formControl]="lessonTopicCtrl" [placeholder]="t('attendance.lesson.topicPlaceholder')"
+                     (keydown.enter)="saveLesson()" [attr.data-testid]="TID.attendance.lessonTopic" />
+            </tui-textfield>
+            @if (lessonChanged()) {
+              <button tuiButton type="button" appearance="secondary" iconStart="@tui.save" [loading]="lessonSaving()"
+                      (click)="saveLesson()" [attr.data-testid]="TID.attendance.lessonSave">{{ t('attendance.lesson.save') }}</button>
+            } @else if (s.lessonNo === null && s.suggestedLessonNo) {
+              <button tuiButton type="button" appearance="flat" class="suggest" iconStart="@tui.sparkles" [loading]="lessonSaving()"
+                      [tuiHint]="t('attendance.lesson.suggestHint')" (click)="acceptSuggestion(s.suggestedLessonNo)"
+                      [attr.data-testid]="TID.attendance.lessonSuggest">{{ t('attendance.lesson.suggest', { n: s.suggestedLessonNo }) }}</button>
+            }
+          </div>
+        } @else if (s.lessonNo !== null) {
+          <p class="meta lesson-read">
+            <span><tui-icon icon="@tui.hash" />{{ t('attendance.lesson.number') }}: <bdi class="num">{{ s.lessonNo | num }}</bdi></span>
+            @if (s.topic) { <span><tui-icon icon="@tui.book-open-check" />{{ s.topic }}</span> }
+          </p>
+        }
       </div>
       <div class="counts-wrap">
-        <dl class="counts" aria-live="polite">
+        <dl class="counts" [class.with-covered]="showCovered()" aria-live="polite">
           @for (st of statuses; track st) {
-            <div [class]="'count ' + st"><dt><tui-icon [icon]="'@tui.' + statusIcon[st]" />{{ label(st) }}</dt><dd class="num">{{ store.counts()[st] | num }}</dd></div>
+            <div [class]="'count ' + st" [attr.data-testid]="TID.attendance.count(st)"><dt><tui-icon [icon]="'@tui.' + statusIcon[st]" />{{ label(st) }}</dt><dd class="num">{{ store.counts()[st] | num }}</dd></div>
           }
-          <div class="count unmarked"><dt><tui-icon icon="@tui.circle" />{{ t('attendance.sheet.unmarked') }}</dt><dd class="num">{{ store.counts().unmarked | num }}</dd></div>
+          @if (showCovered()) {
+            <!-- attended this lesson in another group (not absent, not unmarked) -->
+            <div class="count covered" [attr.data-testid]="TID.attendance.count('covered')"><dt><tui-icon icon="@tui.check-check" />{{ t('attendance.sheet.countCovered') }}</dt><dd class="num">{{ store.counts().covered | num }}</dd></div>
+          }
+          <div class="count unmarked" [attr.data-testid]="TID.attendance.count('unmarked')"><dt><tui-icon icon="@tui.circle" />{{ t('attendance.sheet.unmarked') }}</dt><dd class="num">{{ store.counts().unmarked | num }}</dd></div>
         </dl>
         <div class="marked" role="progressbar" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="markedPct()">
           <span [style.inline-size.%]="markedPct()"></span>
@@ -99,7 +132,7 @@
     @if (store.rows().length) {
       <ol class="rows">
         @for (row of store.rows(); track row.studentId; let i = $index) {
-          @let st = store.marks()[row.studentId] ?? null;
+          @let st = store.display()[row.studentId] ?? null;
           @let wa = waItems().get(row.studentId);
           @let rej = store.rejected().get(row.studentId);
           <li class="row" tabindex="0" [class.flash]="flashId() === row.studentId" [attr.data-status]="st"
@@ -132,6 +165,17 @@
                               (click)="removeGuest(row, i, $event)"
                               [attr.data-testid]="TID.attendance.guestRemove(row.studentId)">{{ t('attendance.sheet.guestRemoveShort') }}</button>
                     }
+                  }
+                  <!-- attended this lesson in another group: not absent (derived from the lesson numbers) -->
+                  @if (st === 'covered' && row.coveredBy; as c) {
+                    <span class="tag covered" [attr.data-testid]="TID.attendance.covered(row.studentId)">
+                      <tui-icon icon="@tui.check-check" />
+                      @if (c.sessionId && c.groupName) {
+                        <a class="covered-link" [routerLink]="['/attendance', c.sessionId]">{{ t('attendance.sheet.coveredWith', { n: c.lessonNo, group: c.groupName, day: (c.date | appDate: 'weekday') }) }}</a>
+                      } @else {
+                        <span>{{ t('attendance.sheet.coveredHidden', { n: c.lessonNo, day: (c.date | appDate: 'weekday') }) }}</span>
+                      }
+                    </span>
                   }
                   @if (row.balanceDue > 0) {
                     <span class="tag due"><tui-icon icon="@tui.banknote" />{{ t('attendance.sheet.owes', { amount: (row.balanceDue | money) }) }}</span>

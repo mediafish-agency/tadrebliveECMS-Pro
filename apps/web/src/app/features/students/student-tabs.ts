@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { TuiButton, TuiIcon, TuiNotification } from '@taiga-ui/core';
 import { TuiTabs } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
-import { ATTENDANCE_STATUS, TID, studentModel, type AttendanceStatus, type Domain, type FormSection } from '@ecms/shared';
+import { EFFECTIVE_ATTENDANCE_STATUS, TID, studentModel, type Domain, type FormSection } from '@ecms/shared';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { EcmsDialogs } from '../../core/ui/dialogs';
@@ -10,6 +10,7 @@ import { FieldWidget } from '../../engine/form/field';
 import { FormStore } from '../../engine/form/form-store';
 import { ListView } from '../../engine/list/list-view';
 import { openEnrollInGroup } from './enroll-in-group.dialog';
+import type { EffectiveStatus } from './student-form.state';
 import { StudentBilling } from './student-billing';
 import { STUDENT_TABS, StudentFormState, type StudentTab } from './student-form.state';
 
@@ -37,7 +38,7 @@ export class StudentTabs {
   private dialogs = inject(EcmsDialogs);
   private i18n = inject(I18nService);
   protected readonly TID = TID;
-  protected readonly attendanceStatuses = ATTENDANCE_STATUS;
+  protected readonly attendanceStatuses = EFFECTIVE_ATTENDANCE_STATUS;
   protected readonly icons = TAB_ICONS;
 
   private readonly sections = computed<FormSection[]>(() => this.store.meta()?.form ?? studentModel.form ?? []);
@@ -55,7 +56,7 @@ export class StudentTabs {
   protected readonly attendanceDomain = computed<Domain | null>(() => this.state.enrollmentDomain());
 
   protected count(status: string): number {
-    return this.state.attendanceCounts()?.[status as AttendanceStatus] ?? 0;
+    return this.state.attendanceCounts()?.[status as EffectiveStatus] ?? 0;
   }
 
   protected onTab(index: number) {

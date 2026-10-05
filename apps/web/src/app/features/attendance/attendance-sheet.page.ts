@@ -4,12 +4,14 @@ import {
   viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { TuiButton, TuiHint, TuiIcon, TuiLoader } from '@taiga-ui/core';
+import { TuiButton, TuiHint, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiSkeleton, TuiTooltip } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import {
-  ATTENDANCE_STATUS, REMINDER_MESSAGE_MAX, TID, type AttendanceSheetRow, type AttendanceStatus, type GuestCheckResponse,
+  EFFECTIVE_ATTENDANCE_STATUS, REMINDER_MESSAGE_MAX, TID, toLatinDigits, type AttendanceSheetRow, type AttendanceStatus,
+  type GuestCheckResponse,
 } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { AppContext } from '../../core/context/app-context';
@@ -23,7 +25,7 @@ import { BillingApi } from '../payments/billing-api';
 import { ReminderAccess, RemindersApi } from '../reminders/reminders-api';
 import { sheetReminderItems, type ReminderItem } from '../reminders/reminders.model';
 import { AttendanceApi } from './attendance-api';
-import { apiErrorCode, httpStatus } from './attendance-sheet.state';
+import { apiErrorCode, httpStatus, type DisplayStatus } from './attendance-sheet.state';
 import { AttendanceSheetStore, STATUS_ORDER } from './attendance-sheet.store';
 import { openGuestDialog, type GuestDialogData } from './guest.dialog';
 
@@ -46,8 +48,8 @@ interface ScanFeedback { kind: 'ok' | 'warn' | 'bad'; text: string }
 @Component({
   selector: 'ecms-attendance-sheet',
   imports: [
-    RouterLink, TuiButton, TuiButtonLoading, TuiHint, TuiIcon, TuiLoader, TuiSkeleton, TuiTooltip, TranslocoDirective, EmptyState,
-    ...I18N_PIPES,
+    ReactiveFormsModule, RouterLink, TuiButton, TuiButtonLoading, TuiHint, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfield, TuiSkeleton,
+    TuiTooltip, TranslocoDirective, EmptyState, ...I18N_PIPES,
   ],
   providers: [provideTranslocoScope('attendance', 'reminders'), AttendanceSheetStore],
   templateUrl: './attendance-sheet.page.html',
@@ -113,12 +115,35 @@ export class AttendanceSheetPage {
   /** «، » / «, » between the group names of the parallel-sessions notice */
   readonly listSep = computed(() => (this.i18n.lang() === 'ar' ? '، ' : ', '));
 
+  /* ---------- lesson number «رقم الحصة» (same number in equivalent groups = the same lesson) ---------- */
+  protected readonly lessonNoCtrl = new FormControl('', { nonNullable: true });
+  protected readonly lessonTopicCtrl = new FormControl('', { nonNullable: true });
+  private readonly lessonNoText = toSignal(this.lessonNoCtrl.valueChanges, { initialValue: '' });
+  private readonly lessonTopicText = toSignal(this.lessonTopicCtrl.valueChanges, { initialValue: '' });
+  readonly lessonSaving = signal(false);
+  /** the fields differ from the saved number / title (the save button shows) */
+  readonly lessonChanged = computed(() => {
+    const s = this.session();
+    if (!s) return false;
+    return this.lessonNoText().trim() !== (s.lessonNo === null ? '' : String(s.lessonNo)) || this.lessonTopicText().trim() !== (s.topic ?? '');
+  });
+  /** the covered-counter shows once the session has a number (or someone is covered) */
+  readonly showCovered = computed(() => this.session()?.lessonNo != null || this.store.counts().covered > 0);
+
   constructor() {
     effect(() => {
       const id = Number(this.sessionId());
       if (Number.isFinite(id) && id > 0) this.store.load(id);
     });
     afterNextRender(() => this.focusScan());
+    // the lesson fields follow the saved number / title (a reload, another sheet, a save)
+    effect(() => {
+      const s = this.session();
+      const no = s?.lessonNo == null ? '' : String(s.lessonNo);
+      const topic = s?.topic ?? '';
+      if (this.lessonNoCtrl.value !== no) this.lessonNoCtrl.setValue(no);
+      if (this.lessonTopicCtrl.value !== topic) this.lessonTopicCtrl.setValue(topic);
+    });
     // focus the scan box as soon as the sheet is rendered
     effect(() => {
       if (this.store.sheet()) queueMicrotask(() => this.focusScan());
@@ -144,9 +169,37 @@ export class AttendanceSheetPage {
     return words.slice(0, 2).map((w) => w.charAt(0)).join('');
   }
 
-  protected label(status: AttendanceStatus): string {
-    const o = ATTENDANCE_STATUS.find((s) => s.value === status);
+  protected label(status: DisplayStatus): string {
+    const o = EFFECTIVE_ATTENDANCE_STATUS.find((s) => s.value === status);
     return o ? this.i18n.l(o.label) : status;
+  }
+
+  /** Save «رقم الحصة» / «عنوان الدرس» as typed (an empty number clears it). */
+  protected saveLesson() {
+    const text = toLatinDigits(this.lessonNoCtrl.value).trim();
+    if (text && !/^\d{1,5}$/.test(text)) return this.toast.error({ message: this.i18n.t('attendance.lesson.invalid') });
+    const n = text ? Number(text) : null;
+    if (n !== null && (n < 1 || n > 32767)) return this.toast.error({ message: this.i18n.t('attendance.lesson.invalid') });
+    void this.persistLesson(n, this.lessonTopicCtrl.value.trim() || null);
+  }
+
+  /** The suggestion chip «الحصة n؟»: saved only when clicked (the title stays as it is). */
+  protected acceptSuggestion(n: number) {
+    void this.persistLesson(n);
+  }
+
+  private async persistLesson(n: number | null, topic?: string | null) {
+    if (!this.canMark() || this.lessonSaving()) return;
+    this.lessonSaving.set(true);
+    try {
+      await this.store.saveLesson(n, topic);
+      this.toast.success(this.i18n.t('attendance.lesson.saved'));
+    } catch (e) {
+      this.toast.error(e);
+    } finally {
+      this.lessonSaving.set(false);
+      this.focusScan();
+    }
   }
 
   protected onScan(input: HTMLInputElement) {

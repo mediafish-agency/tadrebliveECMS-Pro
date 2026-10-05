@@ -28,6 +28,7 @@ h1 { margin: 0; }
   &.late { --c: var(--ecms-warn); }
   &.excused { --c: var(--ecms-info); }
   &.absent { --c: var(--ecms-bad); }
+  &.covered { --c: var(--ecms-ok); }
   &.unmarked dd { color: var(--ecms-text); }
 }
 .marked { block-size: 4px; border-radius: var(--ecms-radius-pill); background: var(--ecms-surface-3); overflow: hidden;
@@ -87,6 +88,7 @@ h1 { margin: 0; }
   &[data-status='late'] { --st: var(--ecms-warn); }
   &[data-status='excused'] { --st: var(--ecms-info); }
   &[data-status='absent'] { --st: var(--ecms-bad); }
+  &[data-status='covered'] { --st: var(--ecms-ok); }
   // keyboard focus = the active row: red signal bar on the inline-start edge
   &:focus-visible { outline: none; border-color: var(--ecms-border-strong); box-shadow: inset calc(4px * var(--tui-inline, 1)) 0 0 var(--ecms-signal), var(--ecms-elevation-2); }
   &.flash { background: var(--ecms-ok-bg); }
@@ -107,6 +109,9 @@ h1 { margin: 0; }
   tui-icon { font-size: 14px; }
   &.due { background: var(--ecms-signal-soft); color: var(--ecms-signal-ink); }
   &.info { background: var(--ecms-info-bg); color: var(--ecms-info); }
+  // attended this lesson in another group
+  &.covered { background: var(--ecms-ok-bg); color: var(--ecms-ok); }
+  .covered-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
   // a guest added on this sheet: its warnings in a tooltip (focusable icon)
   .warn-ico { color: var(--ecms-warn); margin-inline-start: 2px; border: 0; font-size: 14px; }
 }
@@ -188,6 +193,8 @@ h1 { margin: 0; }
 @media (max-width: 599.98px) {
   .counts-wrap { flex-basis: 100%; }
   .counts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  // six counters (the lesson has a number): two rows of three, so the labels stay readable
+  .counts.with-covered { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .count { min-inline-size: 0; align-items: center; padding: 6px 2px; dt { font-size: 11px; } dt tui-icon { display: none; } dd { font-size: 18px; } }
   .bulk { flex: 1 1 100%; }
   .bulk button { flex: 1; }
@@ -202,3 +209,16 @@ h1 { margin: 0; }
   .wa-fix::after { content: ''; position: absolute; inset: 50% auto auto 50%; inline-size: max(100%, 44px); block-size: 44px; transform: translate(-50%, -50%); }
 }
 @media (prefers-reduced-motion: reduce) { .row, .opt, .marked span { transition: none; } }
+
+/* ---------- «رقم الحصة» / «عنوان الدرس» in the header ---------- */
+.lesson { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2); margin-block-start: var(--ecms-space-1); }
+.lesson-no { inline-size: 9.5rem; flex: none; }
+.lesson-topic { flex: 1 1 12rem; min-inline-size: 0; max-inline-size: 24rem; }
+.lesson-help { color: var(--ecms-text-3); }
+.suggest { color: var(--ecms-ok) !important; }
+@media (max-width: 599.98px) {
+  .lesson-no { inline-size: 9rem; }
+  .lesson-topic { flex: 1 1 100%; max-inline-size: none; order: 3; }
+  .covered-link { position: relative; }
+  .covered-link::after { content: ''; position: absolute; inset: 50% auto auto 50%; inline-size: max(100%, 44px); block-size: 44px; transform: translate(-50%, -50%); }
+}
