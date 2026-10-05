@@ -57,8 +57,13 @@ Example from the owner: «رقم المحمول». Not the Gulf «رقم الج�
    - Use tanween only where it is needed: أيضًا، تلقائيًا، شكرًا.
    - Use Arabic punctuation: «،» «؛» «؟».
    - Keep the «…» quotation style used in the app.
-10. **Keep strings as short as the UI needs.** Greeting: «صباح الخير، {{name}}» / «مساء الخير، {{name}}».
-11. **Never change:**
+10. **Counts and inserted labels.**
+    - Write counts as «label: {{n}}» («تعديلات غير محفوظة: {{n}}»). This avoids number–noun agreement.
+    - Where a sentence has to count, use the correct tamyeez («17 طالبًا»).
+    - People-plurals used as titles are in the nominative: المدرسون، المستخدمون، مديرو المنصة.
+    - Never put an inserted `{{model}}` / `{{label}}` where grammatical case would change it. Write «{{model}}: …» instead.
+11. **Keep strings as short as the UI needs.** Greeting: «صباح الخير، {{name}}» / «مساء الخير، {{name}}».
+12. **Never change:**
     - `{{placeholders}}`, HTML and markup, i18n keys
     - brand names (ECMS Pro, tadreb.live, واتساب), ص / م, «ج.م»
     - Arabic text stored in the database that the code matches on, notably the installment note «اتلغى: الشهور بتتحسب لحد الشهر الحالي» (billing migration 0002 and `plans.ts`). It is a marker: keep the code constant byte-identical.
