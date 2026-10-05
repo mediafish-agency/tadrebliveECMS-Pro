@@ -23,7 +23,7 @@ import type { TenantConn, TenantDb, TenantRecord } from '../../db/types.js';
 import { one, pgArray, rows } from '../billing/sql.js';
 import { TEACHER_LIMITED_SQL, expandPerms } from './audience.js';
 import { publish } from './bus.js';
-import { deliver, toItem, type Delivery } from './deliver.js';
+import { deliver, toDeliveries, type DeliveredRow, type Delivery } from './deliver.js';
 import { MONEY_PERMS } from './events.js';
 
 const log = new Logger('Notifications');
@@ -36,15 +36,13 @@ export const NOT_TAKEN_AFTER = '15 minutes';
 
 export type NotTakenWindow = { recent: true } | { date: string };
 
-type Row = Parameters<typeof toItem>[0] & { userId: number };
-
 /** Insert the «attendance not taken» notifications due now (or for one past date) with their receipts. */
 export async function deliverNotTaken(conn: TenantConn, window: NotTakenWindow): Promise<Delivery[]> {
   const when: SQL = 'date' in window
     ? sql`x.date = ${window.date}::date`
     : sql`x.date between (now() at time zone 'Africa/Cairo')::date - 1 and (now() at time zone 'Africa/Cairo')::date
         and ((x.date + x.end_time) at time zone 'Africa/Cairo') > now() - interval '24 hours'`;
-  const list = await rows<Row>(conn, sql`
+  const list = await rows<DeliveredRow>(conn, sql`
     with due as (
       select x.id as session_id, x.group_id, x.date, to_char(x.start_time, 'HH24:MI') as start_time,
         to_char(x.end_time, 'HH24:MI') as end_time, g.name as group_name, g.teacher_id as g_teacher, x.teacher_id as s_teacher
@@ -82,12 +80,7 @@ export async function deliverNotTaken(conn: TenantConn, window: NotTakenWindow):
     )
     select r.user_id as "userId", n.id, n.kind, n.category, n.severity, n.params, n.title, n.body, n.link, n.created_at as "createdAt"
     from r join n on n.id = r.notification_id`);
-  const items = new Map<number, ReturnType<typeof toItem>>();
-  return list.map((r) => {
-    let item = items.get(Number(r.id));
-    if (!item) items.set(Number(r.id), (item = toItem(r)));
-    return { userId: r.userId, item };
-  });
+  return toDeliveries(list);
 }
 
 /** Delete in batches until a batch comes back short. Returns how many rows went. */

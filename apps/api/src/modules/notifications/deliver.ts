@@ -34,7 +34,8 @@ export interface Delivery {
   item: NotificationItem;
 }
 
-interface DeliveredRow {
+/** A receipt created by a delivery statement, joined to its notification. */
+export interface DeliveredRow {
   userId: number;
   id: number;
   kind: NotifKind;
@@ -61,7 +62,7 @@ export function toItem(r: Omit<DeliveredRow, 'userId'> & { readAt?: Date | strin
 }
 
 /** Group the delivered rows by notification (one item object shared by its recipients). */
-function toDeliveries(list: DeliveredRow[]): Delivery[] {
+export function toDeliveries(list: DeliveredRow[]): Delivery[] {
   const items = new Map<number, NotificationItem>();
   return list.map((r) => {
     let item = items.get(Number(r.id));

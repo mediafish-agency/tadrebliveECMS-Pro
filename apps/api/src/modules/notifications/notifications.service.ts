@@ -47,7 +47,8 @@ export async function listNotifications(conn: TenantConn, userId: number, q: Lis
   if (q.before) where.push(sql`r.notification_id < ${q.before}`);
   if (q.unread) where.push(sql`r.read_at is null`);
   if (q.category) where.push(sql`r.category = ${q.category}`);
-  const [list, unread] = [await items(conn, userId, sql.join(where, sql` and `), 'desc', limit + 1), await unreadCount(conn, userId)];
+  const list = await items(conn, userId, sql.join(where, sql` and `), 'desc', limit + 1);
+  const unread = await unreadCount(conn, userId);
   const more = list.length > limit;
   const page = (more ? list.slice(0, limit) : list).map(toItem);
   return { items: page, nextBefore: more ? page[page.length - 1]!.id : null, unread };
