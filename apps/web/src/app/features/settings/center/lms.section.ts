@@ -250,7 +250,9 @@ function syncMonths(saved: string | null, today = cairoToday()): string[] {
     .mono { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 13px; }
     .keep { align-self: flex-start; }
     .secret-saved {
-      display: flex; align-items: center; gap: var(--ecms-space-3); padding: 10px 12px; min-block-size: 56px; box-sizing: border-box;
+      display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2) var(--ecms-space-3); padding: 10px 12px; min-block-size: 56px;
+      box-sizing: border-box;
+      .grow { flex: 1 1 200px; }
       border-radius: var(--ecms-radius-m); background: var(--ecms-surface-2); border: 1px solid var(--ecms-border); color: var(--ecms-text-2);
       .lock { font-size: 18px; color: var(--ecms-ok); flex: none; }
       .when { display: block; color: var(--ecms-text-3); font: var(--ecms-font-caption); }
@@ -288,7 +290,7 @@ function syncMonths(saved: string | null, today = cairoToday()): string[] {
       small { color: var(--ecms-text-2); font: var(--ecms-font-caption); } }
     .ml-go { color: var(--ecms-text-3); font-size: 18px; }
     @media (max-width: 599.98px) {
-      .secret-saved { flex-wrap: wrap; button { inline-size: 100%; } }
+      .secret-saved button { inline-size: 100%; }
       .test-row > button { inline-size: 100%; }
     }
   `,

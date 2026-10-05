@@ -51,7 +51,8 @@ export function lmsAccountValidator(c: AbstractControl<string | null>): Validati
         }
         <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@tui.refresh-cw" (click)="reload()" [disabled]="res.isLoading()"
                 [tuiHint]="t('lms.subs.refresh')">{{ t('lms.subs.refresh') }}</button>
-        <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.user-round-search" (click)="lookup()" [disabled]="!data()"
+        <button tuiButton type="button" size="s" iconStart="@tui.user-round-search" (click)="lookup()" [disabled]="!data()"
+                [appearance]="needsAccount() ? 'accent' : 'secondary'"
                 [attr.data-testid]="TID.lms.student.lookup">{{ t('lms.student.lookup') }}</button>
       </div>
 
@@ -254,6 +255,8 @@ export class StudentLmsPanel {
     return d ? accountLine(d) : { key: 'lms.student.account.unknown', accountNumber: null, identifier: null };
   });
 
+  /** a paid month waits for the student's account: «بحث في المنصة» is the tab's main action */
+  readonly needsAccount = computed(() => (this.data()?.rows ?? []).some((r) => r.status === 'no_account' || r.status === 'ambiguous'));
   /** rows the worker is about to change: the tab refreshes itself while there are any */
   readonly transitional = computed(() => (this.data()?.rows ?? []).some((r) => r.status === 'pending' || r.status === 'removing' || r.inDoubt));
 

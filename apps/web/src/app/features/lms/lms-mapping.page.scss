@@ -81,7 +81,7 @@ $cell-w: 156px;
   tui-icon { font-size: 14px; flex: none; }
   .course { font-weight: 600; font-size: 13px; line-height: 1.4; max-inline-size: 100%; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
   .group { font: var(--ecms-font-caption); color: var(--ecms-text-2); max-inline-size: 100%; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
-  .label { font: var(--ecms-font-caption); }
+  .label { font: var(--ecms-font-caption); min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
   &:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: 1px; }
   &:disabled { cursor: default; }
   &:not(:disabled):hover { box-shadow: var(--ecms-elevation-2); }

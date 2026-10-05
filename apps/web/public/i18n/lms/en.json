@@ -124,7 +124,7 @@
         "guardian": "Matched automatically by the guardian's mobile:",
         "nid": "Matched automatically by the national ID:"
       },
-      "unknown": "The account is looked up by the student's mobile, then the guardian's, when the first month is paid.",
+      "unknown": "No account yet. It is looked up by the student's mobile, then the guardian's, whenever a paid month syncs.",
       "autoIgnored": "The automatic match is ignored:"
     },
     "accountSaved": "Platform account number saved",

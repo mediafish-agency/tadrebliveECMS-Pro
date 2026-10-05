@@ -65,11 +65,11 @@ const ACCOUNT_STATUSES: readonly LmsSyncStatus[] = ['no_account', 'ambiguous', '
             </div>
             <div class="actions" role="group" [attr.aria-label]="t('lms.form.actions')">
               @if (row()?.canRetry) {
-                <button tuiButton type="button" appearance="accent" size="s" iconStart="@tui.rotate-cw" [loading]="busy() === 'retry'" [disabled]="!!busy()"
+                <button tuiButton type="button" [appearance]="accountFirst() ? 'secondary' : 'accent'" size="s" iconStart="@tui.rotate-cw" [loading]="busy() === 'retry'" [disabled]="!!busy()"
                         (click)="retry()" [attr.data-testid]="TID.lms.subscriptions.retry">{{ t('lms.actions.retry') }}</button>
               }
               @if (canResolve()) {
-                <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.user-round-search" [disabled]="!!busy()"
+                <button tuiButton type="button" [appearance]="accountFirst() ? 'accent' : 'secondary'" size="s" iconStart="@tui.user-round-search" [disabled]="!!busy()"
                         (click)="resolve()" [attr.data-testid]="TID.lms.subscriptions.resolveAccount">{{ t('lms.form.resolve') }}</button>
               }
               @if (row()?.canSkip) {
@@ -185,6 +185,12 @@ export class LmsSubscriptionForm {
   readonly canResolve = computed(() => {
     const r = this.row();
     return !!r && ACCOUNT_STATUSES.includes(r.status);
+  });
+
+  /** the student's LMS account is what is missing: «بحث في المنصة» is the main action, not the retry */
+  readonly accountFirst = computed(() => {
+    const s = this.row()?.status;
+    return s === 'no_account' || s === 'ambiguous';
   });
 
   /** what the page shows: the full row's values over the engine record's */

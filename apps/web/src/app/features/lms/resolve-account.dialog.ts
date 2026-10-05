@@ -39,16 +39,18 @@ export function openResolveAccount(dialogs: EcmsDialogs, label: string, data: Re
     <div class="resolve" *transloco="let t" [attr.data-testid]="TID.lms.resolve.dialog">
       @if (data.studentName) { <p class="who"><tui-icon icon="@tui.graduation-cap" /><bdi>{{ data.studentName }}</bdi></p> }
 
-      <form class="search-row" (submit.prevent)="search()">
+      <div class="search-row" role="search">
         <tui-textfield class="grow">
           <label tuiLabel for="lms-resolve-identifier">{{ t('lms.resolve.identifier') }}</label>
           <input tuiInput id="lms-resolve-identifier" dir="ltr" class="ltr" autocomplete="off" [maxlength]="max"
-                 [ngModel]="identifier()" (ngModelChange)="identifier.set($event)" name="identifier" [attr.data-testid]="TID.lms.resolve.identifier" />
+                 [ngModel]="identifier()" (ngModelChange)="identifier.set($event)" (keydown.enter)="search()"
+                 [attr.data-testid]="TID.lms.resolve.identifier" />
         </tui-textfield>
-        <button tuiButton type="submit" appearance="secondary" iconStart="@tui.search" [loading]="searching()" [attr.data-testid]="TID.lms.resolve.search">
+        <button tuiButton type="button" appearance="secondary" iconStart="@tui.search" [loading]="searching()" (click)="search()"
+                [attr.data-testid]="TID.lms.resolve.search">
           {{ t('lms.resolve.search') }}
         </button>
-      </form>
+      </div>
       <small class="field-hint">{{ t('lms.resolve.identifierHint') }}</small>
 
       @if (result(); as r) {
