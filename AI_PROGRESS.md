@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-05 12:45. **PRODUCTION = f92876e** (side-menu footer: tadreb.live logo without «Powered by» text; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notification system + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). Nothing in progress. All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
+> Read this first when resuming. Last updated: 2026-10-05 12:45. **PRODUCTION = f92876e** (side-menu footer: tadreb.live logo without «Powered by» text; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notification system + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). **IN PROGRESS (2026-10-05): LMS integration — a paid month subscribes the student to that month's course (§6i).** All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
 
 ## 1. Original task and final objectives
 - **Round 1:** a SaaS for Egyptian education centers.
@@ -125,6 +125,12 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
 - Prod config installed (validated, backups kept as *.bak-<ts>): /etc/caddy/Caddyfile (SSE route flush_interval -1, no encode) + /etc/systemd/system/ecms-api.service (TimeoutStopSec=20s); caddy reloaded, daemon-reload.
 - Prod: backup OK; 2 centers migrated to 0005, 0 failed; healthy; SSE through Caddy verified (HTTP/2, no content-encoding, `hello` at 0.4 s, `: ping` every 25 s); badges 200; smoke 2/2; screenshots (sidebar accordions, bell, /notifications) 0 console errors; 0 API errors; RSS 172 MB.
 - Open (local only): dev center `wademo` fails migrate 0005 because I hand-applied it earlier; fix = drop its notifications/notification_receipts tables and user_settings.notification_prefs/nav, then `migrate.js --tenant wademo` (or recreate it).
+
+## 6i. LMS integration (user request 2026-10-05): IN PROGRESS
+- Owner: integrate with the LMS developer API (Odoo addon mf_lms_api_developer, https://api.tadreb.live/lms/api/developer; test keys in Cereditional.txt — never print/commit): each month, when a student's month is paid, subscribe them to that month's course automatically.
+- Decisions: per-center keys (secret encrypted, write-only); mapping (grade × month [+ optional subject]) → LMS course (+ LMS group); account by student mobile → guardian mobile, manual «رقم حساب المنصة» override; void → remove within 7 days, else suspend.
+- Plan: ~/.claude/plans/use-info-in-cereditional-txt-robust-nest.md; full design in the session scratchpad lms-design.md (trigger on installments → lms_queue → level-based reconcile → worker outside transactions with intent-before-call, sticky slots, op_seq idempotency keys, state machine, backoff ≤ 16 h, pause on 401/403).
+- Order: Step 0 contracts + migration 0006 (branch lms-0) → A API (r4-bill, lms-api) ∥ B web (r4-ui, lms-web) → review → integrate → VPS: ECMS_SECRET_KEY + LMS_API_URL in /etc/ecms/api.env → deploy → load demo test keys via CLI over stdin.
 
 ## 6b. Other possible next steps (not requested yet)
 1. Host the desktop installers for download, e.g. `/downloads` on the VPS, or trigger the GitHub workflow for Windows.
