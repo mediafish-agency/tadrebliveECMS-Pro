@@ -33,7 +33,7 @@ import { NotificationsModule } from '../../src/modules/notifications/notificatio
 import { UsersModule } from '../../src/modules/users/users.module.js';
 import { SettingsModule } from '../../src/modules/settings/settings.module.js';
 import { devTenantDb } from '../helpers/tenant-ctx.js';
-import { DB_NAME, TEST_TENANT, mkStudent, mkUser, openNotifDb, type TestUser } from './fixtures.js';
+import { DB_NAME, TEST_TENANT, keepActive, mkStudent, mkUser, openNotifDb, type TestUser } from './fixtures.js';
 
 const { up, end } = await openNotifDb();
 const { db, pool } = devTenantDb(DB_NAME);
@@ -187,6 +187,7 @@ afterAll(async () => {
 });
 
 describe('notification stream (SSE over fetch)', () => {
+  keepActive(db, () => [secretary, accountant, admin]);
   it('401 JSON without a token; with one: event-stream headers and hello first', async (t) => {
     need(t);
     const anon = await openStream(null);
@@ -204,6 +205,10 @@ describe('notification stream (SSE over fetch)', () => {
 
   it("a payment by A reaches B live; REST list / read-all agree; Last-Event-ID replays what was missed", async (t) => {
     need(t);
+    // B is an accountant: other spec files' payments (running in parallel on the same DB) reach B too, so only
+    // this student's payments are looked at and counts are lower bounds
+    type Item = { id: number; kind: string; params: Record<string, unknown>; link: string };
+    const mine = (e: NotifStreamEvent) => e.event === 'notification' && (e.data as { item: Item }).item.params['studentId'] === student;
     const tokenB = await sign(accountant);
     const b = await openStream(tokenB);
     const hello = await b.next((e) => e.event === 'hello');
@@ -211,16 +216,17 @@ describe('notification stream (SSE over fetch)', () => {
 
     const pay = await call('POST', '/api/payments', await sign(secretary), { studentId: student, amount: 75, method: 'cash' });
     expect(pay.status).toBe(201);
-    const live = await b.next((e) => e.event === 'notification');
-    const item = (live.data as { item: { id: number; kind: string; params: Record<string, unknown>; link: string } }).item;
+    const live = await b.next(mine);
+    const item = (live.data as { item: Item }).item;
     expect(live.id).toBe(String(item.id));
     expect(item).toMatchObject({ kind: 'payment.collected', link: `/m/payment/${(pay.json as { paymentId: number }).paymentId}`, params: { amount: 75 } });
     expect((live.data as { replay?: boolean }).replay).toBeUndefined();
 
-    const list = await call('GET', '/api/notifications?limit=1', tokenB);
-    expect(list.json).toMatchObject({ items: [{ id: item.id, readAt: null }], unread: unread0 + 1 });
+    const list = await call('GET', `/api/notifications?limit=1&before=${item.id + 1}`, tokenB);
+    expect(list.json).toMatchObject({ items: [{ id: item.id, readAt: null }] });
+    expect((list.json as { unread: number }).unread).toBeGreaterThanOrEqual(unread0 + 1);
     const badges = await call('GET', '/api/notifications/badges', tokenB);
-    expect(badges.json).toMatchObject({ unread: unread0 + 1, overdueStudents: expect.any(Number) });
+    expect(badges.json).toMatchObject({ unread: expect.any(Number), overdueStudents: expect.any(Number) });
     expect(badges.json).not.toHaveProperty('attendancePending'); // the accountant does not mark attendance
 
     // B goes offline; two more payments; B reconnects with the last id it saw
@@ -230,15 +236,18 @@ describe('notification stream (SSE over fetch)', () => {
     expect([p2.status, p3.status]).toEqual([201, 201]);
     const again = await openStream(tokenB, item.id);
     expect((await again.next()).event).toBe('hello');
-    const r1 = await again.next((e) => e.event === 'notification');
-    const r2 = await again.next((e) => e.event === 'notification');
+    const r1 = await again.next(mine);
+    const r2 = await again.next(mine);
     expect([r1, r2].map((e) => (e.data as { replay?: boolean }).replay)).toEqual([true, true]);
-    expect([r1, r2].map((e) => (e.data as { item: { params: { amount: number } } }).item.params.amount)).toEqual([10, 20]);
+    expect([r1, r2].map((e) => (e.data as { item: Item }).item.params['amount'])).toEqual([10, 20]);
 
     // read-all in another tab: this stream hears it
     const readAll = await call('POST', '/api/notifications/read-all', tokenB, {});
-    expect(readAll).toEqual({ status: 200, json: { unread: 0 } });
+    expect(readAll.status).toBe(200);
+    expect(readAll.json).toEqual({ unread: expect.any(Number) });
     expect((await again.next((e) => e.event === 'read')).data).toEqual({ all: true });
+    const page = await call('GET', `/api/notifications?limit=1&before=${item.id + 1}`, tokenB);
+    expect(page.json).toMatchObject({ items: [{ id: item.id, readAt: expect.any(String) }] });
     again.close();
   });
 

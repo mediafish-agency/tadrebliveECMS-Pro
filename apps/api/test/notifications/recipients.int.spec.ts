@@ -16,13 +16,13 @@ import { runInTx, tdb } from '../../src/core/tenancy/tenant-context.js';
 import { saveAttendance } from '../../src/modules/attendance/attendance.service.js';
 import { collectPayment } from '../../src/modules/billing/payments.js';
 import { enrollStudents } from '../../src/modules/groups/enrollment.js';
-import { createAnnouncement } from '../../src/modules/notifications/announcements.js';
+import { createAnnouncement, listAnnouncements } from '../../src/modules/notifications/announcements.js';
 import { deliver, type Delivery } from '../../src/modules/notifications/deliver.js';
 import { MONEY_PERMS, SEATS_PERMS } from '../../src/modules/notifications/events.js';
 import { UsersService } from '../../src/modules/users/users.service.js';
 import { withTenant } from '../helpers/tenant-ctx.js';
-import { basics, createGroup, createStudents, engine, enroll, sessionOn, today, type Basics } from '../domain/sessions/fixtures.js';
-import { RUN, mkTeacher, mkUser, openNotifDb, receivers, type TestUser } from './fixtures.js';
+import { basics, createGroup, createStudents, engine, enroll, failure, sessionOn, today, type Basics } from '../domain/sessions/fixtures.js';
+import { RUN, mkTeacher, mkUser, openNotifDb, receivers, keepActive, type TestUser } from './fixtures.js';
 
 const { db, end, up } = await openNotifDb();
 const day1 = addDays(today, 1);
@@ -57,6 +57,7 @@ describe.skipIf(!up)('notification recipients', () => {
     s1 = (await sessionOn(db, g1, day1))!.id;
   });
   afterAll(() => end());
+  keepActive(db, () => Object.entries(u).filter(([k]) => k !== 'inactive').map(([, x]) => x));
 
   const run = <T>(actor: TestUser, fn: () => Promise<T>) => withTenant(db, fn, actor.actor);
   const direct = (actor: TestUser, ev: Parameters<typeof deliver>[1]) => run(actor, () => deliver(tdb(), ev, actor.id));
@@ -127,13 +128,34 @@ describe.skipIf(!up)('notification recipients', () => {
     expect(who(await receivers(db, ids(), sql`n.kind = 'user.created' and n.ref ->> 'userId' = ${String(r.id)}`))).toEqual(['owner']);
   });
 
+  /** Earlier runs on this DB count toward the hourly limit: push them out of the window. */
+  const freshHour = () => db.execute(sql`
+    update notifications set created_at = created_at - interval '2 hours' where kind = 'announcement' and created_at > now() - interval '1 hour'`);
+
   it('announcements: by role or to everyone active (mutes do not apply), never the sender or the inactive', async () => {
+    await freshHour();
     const toTeachers = await run(u['owner']!, () => runInTx((tx) => createAnnouncement(tx, 1, u['owner']!.id, { title: 'اجتماع', body: 'غدًا', audience: { roles: ['teacher'] } })));
     expect(who(await receivers(db, ids(), sql`n.id = ${toTeachers.id}`))).toEqual(['T1', 'T2', 'T3', 'T4']);
     const toAll = await run(u['owner']!, () => runInTx((tx) => createAnnouncement(tx, 1, u['owner']!.id, { title: 'إجازة', body: 'يوم الخميس', audience: { all: true } })));
     expect(who(await receivers(db, ids(), sql`n.id = ${toAll.id}`))).toEqual(
       ['T1', 'T2', 'T3', 'T4', 'accountant', 'admin', 'assistant', 'muted', 'secretary'],
     );
+  });
+
+  it('announcements: plain text cleaned, at most 10 per hour per center (429), unknown roles refused', async () => {
+    await freshHour();
+    const send = (title: string, body = 'نص') =>
+      run(u['owner']!, () => runInTx((tx) => createAnnouncement(tx, 1, u['owner']!.id, { title, body, audience: { all: true } })));
+    const first = await send('  عنوان\nعلى سطرين\u0007 ', 'سطر أول\r\n\r\n\r\n\r\nسطر ثانٍ\u0000');
+    expect(first).toMatchObject({ title: 'عنوان على سطرين', body: 'سطر أول\n\nسطر ثانٍ', audience: { all: true }, read: 0 });
+    expect(first.recipients).toBeGreaterThan(0);
+    for (let i = 2; i <= 10; i++) await send(`إعلان ${i}`);
+    expect(await failure(send('الحادي عشر'))).toEqual({ status: 429, code: 'announcement_rate_limited' });
+    expect(await failure(run(u['owner']!, () => runInTx((tx) =>
+      createAnnouncement(tx, 1, u['owner']!.id, { title: 'x', body: 'y', audience: { roles: ['no-such-role'] } }))))).toEqual({ status: 422, code: 'invalid_roles' });
+    await freshHour();
+    const history = await run(u['owner']!, () => listAnnouncements(tdb()));
+    expect(history[0]).toMatchObject({ title: 'إعلان 10', actorName: u['owner']!.login });
   });
 
   it('a muted user still gets what they did not mute; excludeActor: false reaches the actor', async () => {

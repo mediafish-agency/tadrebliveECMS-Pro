@@ -5,6 +5,7 @@
  * migrated to 0005.
  */
 import '../core/test-env.js';
+import { beforeEach } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { SEEDED_ROLES } from '@ecms/shared';
 import type { AuthUser } from '../../src/core/tenancy/tenant-context.js';
@@ -87,4 +88,15 @@ export async function mkTeacher(db: TenantDb, name = 'مدرس'): Promise<number
 export async function mkStudent(db: TenantDb, gradeId: number | null = null): Promise<number> {
   const r = await db.execute(sql`insert into students (code, name_ar, name_en, grade_id) values (${`NT${RUN}${++seq}`}, ${`طالب إشعارات ${RUN} ${seq}`}, ${`Student ${seq}`}, ${gradeId}::int) returning id`);
   return (r.rows[0] as { id: number }).id;
+}
+
+/**
+ * Other spec files share this database and deactivate every user they did not create (users/owner-sessions does, to
+ * count owners exactly): re-activate this spec's users before each test (call inside the describe).
+ */
+export function keepActive(db: TenantDb, users: () => (TestUser | undefined)[]): void {
+  beforeEach(async () => {
+    const ids = users().filter((u): u is TestUser => !!u).map((u) => u.id);
+    if (ids.length) await db.execute(sql`update users set active = true where id = any(${pgArray(ids)}::int[]) and not active`);
+  });
 }

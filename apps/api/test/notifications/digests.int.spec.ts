@@ -14,7 +14,7 @@ import { MonthlyBillingJob } from '../../src/modules/billing/monthly-billing.job
 import { dailyNotifications, deliverNotTaken, purgeNotifications } from '../../src/modules/notifications/digests.js';
 import { withTenant } from '../helpers/tenant-ctx.js';
 import { basics, createGroup, today, type Basics } from '../domain/sessions/fixtures.js';
-import { RUN, TEST_TENANT, countNotifications, mkStudent, mkTeacher, mkUser, openNotifDb, receivers, type TestUser } from './fixtures.js';
+import { RUN, TEST_TENANT, countNotifications, mkStudent, mkTeacher, mkUser, openNotifDb, receivers, keepActive, type TestUser } from './fixtures.js';
 
 const { db, end, up } = await openNotifDb();
 
@@ -44,6 +44,7 @@ describe.skipIf(!up)('daily notifications', () => {
     await withTenant(db, () => runInTx((tx) => addOpeningBalance(tx, s, 250, '2020-01-01')));
   });
   afterAll(() => end());
+  keepActive(db, () => [accountant, teacherUser]);
 
   it('billing summary + overdue digest once per date, across ticks and job instances', async () => {
     const asOf = uniqueDate();

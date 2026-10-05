@@ -15,7 +15,7 @@ import { ImportStagingService } from '../../src/import-export/import-staging.ser
 import { ImportStore } from '../../src/import-export/store/import-store.js';
 import { withTenant } from '../helpers/tenant-ctx.js';
 import { basics, createGroup, type Basics } from '../domain/sessions/fixtures.js';
-import { RUN, mkTeacher, mkUser, openNotifDb, type TestUser } from './fixtures.js';
+import { RUN, mkTeacher, mkUser, openNotifDb, keepActive, type TestUser } from './fixtures.js';
 
 const importDir = mkdtempSync(join(tmpdir(), 'ecms-notif-import-'));
 process.env['IMPORT_DIR'] = importDir;
@@ -47,6 +47,7 @@ describe.skipIf(!up)('import notifications', () => {
     rmSync(importDir, { recursive: true, force: true });
   });
 
+  keepActive(db, () => [runner, watcher]);
   const run = <T>(fn: () => Promise<T>) => withTenant(db, fn, runner.actor);
 
   it('no seat spam, exactly one import.done for the runner', async () => {

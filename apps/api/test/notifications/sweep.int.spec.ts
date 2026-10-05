@@ -12,7 +12,7 @@ import { saveAttendance } from '../../src/modules/attendance/attendance.service.
 import { AttendanceSweepJob } from '../../src/modules/notifications/attendance-sweep.job.js';
 import { withTenant } from '../helpers/tenant-ctx.js';
 import { basics, createGroup, createStudents, enroll, type Basics } from '../domain/sessions/fixtures.js';
-import { TEST_TENANT, countNotifications, mkTeacher, mkUser, openNotifDb, receivers, type TestUser } from './fixtures.js';
+import { TEST_TENANT, countNotifications, mkTeacher, mkUser, openNotifDb, receivers, keepActive, type TestUser } from './fixtures.js';
 
 const { db, end, up } = await openNotifDb();
 
@@ -70,6 +70,7 @@ describe.skipIf(!up)('attendance-not-taken sweep', () => {
     groupId = await createGroup(db, b, { teacherId, schedule: [] });
   });
   afterAll(() => end());
+  keepActive(db, () => [teacherUser, otherTeacher, marker]);
 
   it('exactly one notification per untaken session, none once attendance is saved or before the end', async () => {
     const due = await session(-60);

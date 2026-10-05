@@ -14,7 +14,7 @@ import { afterCommit, notify, notifyBadges, withNotificationsSuppressed } from '
 import type { NotifEvent } from '../../src/modules/notifications/deliver.js';
 import { notificationHub } from '../../src/modules/notifications/hub.js';
 import { withTenant } from '../helpers/tenant-ctx.js';
-import { DB_NAME, RUN, countNotifications, mkUser, openNotifDb, type TestUser } from './fixtures.js';
+import { DB_NAME, RUN, countNotifications, mkUser, openNotifDb, keepActive, type TestUser } from './fixtures.js';
 
 const { db, end, up } = await openNotifDb();
 const other = new pg.Pool({ host: 'localhost', port: 5433, user: 'ecms_app', password: 'ecms_dev_pw', database: `ecms_t_${DB_NAME}`, max: 1 });
@@ -29,6 +29,7 @@ describe.skipIf(!up)('after-commit notification bus', () => {
     target = await mkUser(db, ['secretary']);
   });
   afterEach(() => vi.restoreAllMocks());
+  keepActive(db, () => [actor, target]);
   afterAll(async () => {
     await other.end();
     await end();
