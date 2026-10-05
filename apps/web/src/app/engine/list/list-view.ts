@@ -82,7 +82,8 @@ export class ListView {
   protected readonly emptyTitle = computed(() => {
     const m = this.store.meta();
     if (!m) return '';
-    const many = this.i18n.lang() === 'ar' ? m.label.many.ar.replace(/^ال/, '') : m.label.many.en.toLowerCase();
+    // Arabic: the plural label stands alone as the title's subject («المدرسون: …»), so its case never depends on the sentence
+    const many = this.i18n.lang() === 'ar' ? m.label.many.ar : m.label.many.en.toLowerCase();
     return this.copy.t('engine.list.emptyTitle', { model: many });
   });
   protected readonly addLabel = computed(() => this.copy.t('engine.list.add', { one: this.i18n.l(this.store.meta()?.label.one) }));
