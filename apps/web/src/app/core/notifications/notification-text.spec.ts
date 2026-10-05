@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { NOTIF_KINDS, notifKindDef, type Lang, type NotificationItem } from '@ecms/shared';
-import { MANY_KINDS, badgeText, formatParam, relativeTime, renderNotification, type NotifTextEnv } from './notification-text';
+import { MANY_KINDS, badgeText, formatParam, isSummary, relativeTime, renderNotification, type NotifTextEnv } from './notification-text';
 
 /** The real core translation files, flattened the way Transloco flattens them. */
 function flat(obj: Record<string, unknown>, prefix = '', out: Record<string, string> = {}): Record<string, string> {
@@ -56,47 +56,60 @@ describe('notification texts (core i18n)', () => {
 });
 
 describe('renderNotification', () => {
-  it('a payment: bilingual student name by language, the amount as money read left to right', () => {
-    const p = item('payment.collected', { student: { ar: 'يوسف أحمد', en: 'Youssef Ahmed' }, amount: 1250 });
+  it('a payment: bilingual student name by language, the amount as money read left to right, the receipt number', () => {
+    const p = item('payment.collected', { paymentId: 12, receiptNo: 'R-000012', amount: 1250, method: 'cash', studentId: 3, studentName: { ar: 'يوسف أحمد', en: 'Youssef Ahmed' } });
     const ar = renderNotification(p, env('ar'));
     expect(ar.title).toBe('تم تحصيل دفعة');
     expect(ar.body.startsWith('\u2068يوسف أحمد\u2069: \u2066')).toBe(true); // the name is an isolate, the amount an LTR one
-    expect(plain(ar.body)).toMatch(/^يوسف أحمد: 1,250\s?ج\.م\.\u200f?$/);
+    expect(plain(ar.body)).toMatch(/^يوسف أحمد: 1,250\s?ج\.م\.\u200f?، إيصال رقم R-000012$/);
     expect(ar.icon).toBe('@tui.banknote');
     expect(ar.severity).toBe('success');
     const en = renderNotification(p, env('en'));
     expect(en.title).toBe('Payment collected');
-    expect(plain(en.body)).toMatch(/^Youssef Ahmed: EGP\s1,250$/);
+    expect(plain(en.body)).toMatch(/^Youssef Ahmed: EGP\s1,250, receipt R-000012$/);
   });
 
   it('times are 12-hour (ص/م, AM/PM), dates dd/mm/yyyy, in the user\'s numerals', () => {
-    const s = item('session.cancelled', { group: 'فيزياء ٣ث', date: '2026-10-04', time: '16:00' });
+    const s = item('session.cancelled', { sessionId: 4, groupId: 2, groupName: 'فيزياء ٣ث', date: '2026-10-04', startTime: '16:00' });
     expect(plain(renderNotification(s, env('ar')).body)).toBe('فيزياء ٣ث، 04/10/2026 4:00 م');
     expect(plain(renderNotification(s, env('ar', 'arab')).body)).toBe('فيزياء ٣ث، ٠٤/١٠/٢٠٢٦ ٤:٠٠ م');
     // the Arabic group name is isolated, so the English date after it stays in English order
     expect(renderNotification(s, env('en')).body).toBe('\u2068فيزياء ٣ث\u2069, 04/10/2026 4:00 PM');
-    const moved = item('session.moved', { group: 'G', date: '2026-10-04', time: '09:30', toDate: '2026-10-05', toTime: '17:15' });
+    const moved = item('session.moved', { groupName: 'G', fromDate: '2026-10-04', fromTime: '09:30', date: '2026-10-05', startTime: '17:15' });
     expect(plain(renderNotification(moved, env('en')).body)).toBe('G: 04/10/2026 9:30 AM → 05/10/2026 5:15 PM');
   });
 
   it('counts in titles use «label: n»; a month param is the month name', () => {
     expect(plain(renderNotification(item('dues.overdue_digest', { count: 17, amount: 5400 }), env('ar')).title)).toBe('طلاب متأخرون في السداد: 17');
     expect(renderNotification(item('billing.monthly_ran', { month: '2026-10', count: 40 }), env('en')).title).toBe('Installments created for October 2026');
-    expect(plain(renderNotification(item('group.low_seats', { group: 'G', seats: 2 }), env('en')).title)).toBe('Seats left: 2');
+    expect(plain(renderNotification(item('group.low_seats', { groupName: 'G', capacity: 20, seats: 2 }), env('en')).title)).toBe('Seats left: 2');
+    expect(plain(renderNotification(item('attendance.absences', { groupName: 'G', date: '2026-10-04', startTime: '16:00', count: 3 }), env('ar')).title))
+      .toBe('الغائبون: 3');
   });
 
-  it('a merged summary (params.count > 1) of a merge-able kind uses «many» and no body', () => {
-    const r = renderNotification(item('payment.collected', { count: 5 }), env('ar'));
+  it('a merged summary (params exactly {count}) of a merge-able kind uses «many» and no body', () => {
+    const r = renderNotification(item('payment.collected', { count: 5 }, { link: '/notifications' }), env('ar'));
     expect(plain(r.title)).toBe('دفعات محصّلة: 5');
     expect(r.body).toBe('');
-    // the digest's own count is not a merge
+    expect(isSummary({ count: 5 })).toBe(true);
+    expect(isSummary({ count: 5, amount: 1 })).toBe(false);
+    expect(isSummary({ count: '5' })).toBe(false);
+    // a count among other params is the kind's own number, and deduplicated kinds are never merged
     expect(renderNotification(item('dues.overdue_digest', { count: 5, amount: 100 }), env('en')).title).toBe('Students overdue: 5');
+    expect(renderNotification(item('dues.overdue_digest', { count: 5 }), env('en')).title).toBe('Students overdue: 5');
   });
 
-  it('an announcement shows its own title and body as text; a missing title falls back', () => {
-    const a = item('announcement', {}, { title: '  اجتماع أولياء الأمور  ', body: '<b>الخميس</b> 5 م' });
-    expect(renderNotification(a, env('en'))).toMatchObject({ title: '\u2068اجتماع أولياء الأمور\u2069', body: '\u2068<b>الخميس</b> 5 م\u2069', icon: '@tui.megaphone' });
-    expect(renderNotification(item('announcement', {}, { title: null }), env('ar')).title).toBe('إعلان');
+  it('a session given back to the group\'s teacher (teacherName null) leaves no dangling colon', () => {
+    const s = item('session.substitute', { groupName: 'G', date: '2026-10-04', startTime: '16:00', teacherName: null, previousTeacherName: { ar: 'أ. منى', en: 'Ms. Mona' } });
+    expect(plain(renderNotification(s, env('en')).body)).toBe('G, 04/10/2026 4:00 PM');
+    const t = item('session.substitute', { groupName: 'G', date: '2026-10-04', startTime: '16:00', teacherName: { ar: 'أ. سامح', en: 'Mr. Sameh' } });
+    expect(plain(renderNotification(t, env('en')).body)).toBe('G, 04/10/2026 4:00 PM: Mr. Sameh');
+  });
+
+  it('an import names the model in the viewer\'s language', () => {
+    const r = renderNotification(item('import.done', { model: 'student', modelLabel: { ar: 'الطلاب', en: 'Students' }, fileName: 'a.xlsx', created: 12, updated: 3 }), env('en'));
+    expect(plain(r.title)).toBe('Import finished: Students');
+    expect(plain(r.body)).toBe('Added: 12, updated: 3');
   });
 
   it('the item\'s own severity wins over the kind\'s default', () => {
@@ -108,7 +121,7 @@ describe('renderNotification', () => {
   });
 
   it('a missing optional param leaves no dangling separator', () => {
-    expect(plain(renderNotification(item('attendance.not_taken', { group: 'G' }), env('en')).body)).toBe('G');
+    expect(plain(renderNotification(item('attendance.not_taken', { groupName: 'G' }), env('en')).body)).toBe('G');
   });
 });
 

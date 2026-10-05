@@ -12,11 +12,13 @@ import { maxDate } from '../billing/dates.js';
 import { lockStudents } from '../billing/ledger.js';
 import { closeEnrollmentPlans, createStudentPlan, loadTemplate } from '../billing/plans.js';
 import { loadCenter, one, pgArray, rows } from '../billing/sql.js';
+import { noteCapacity } from '../notifications/events.js';
 
 export interface LockedGroup {
   id: number;
   name: string;
   gradeId: number;
+  teacherId: number;
   capacity: number;
   state: string;
   active: boolean;
@@ -46,7 +48,7 @@ export const MSG = {
  */
 export async function lockGroup(tx: TenantConn, groupId: number, excludeEnrollmentId: number | null = null): Promise<LockedGroup> {
   const g = await one<Omit<LockedGroup, 'activeCount'>>(tx, sql`
-    select g.id, g.name, g.grade_id as "gradeId", g.capacity, g.state, g.active, g.start_date as "startDate", g.end_date as "endDate",
+    select g.id, g.name, g.grade_id as "gradeId", g.teacher_id as "teacherId", g.capacity, g.state, g.active, g.start_date as "startDate", g.end_date as "endDate",
       g.default_plan_id as "defaultPlanId", g.schedule
     from groups g where g.id = ${groupId} for update of g`);
   if (!g) throw apiError(404, 'group_not_found', { ar: 'هذه المجموعة غير موجودة', en: 'Group not found' });
@@ -147,6 +149,8 @@ export async function enrollStudents(tx: TenantConn, groupId: number, req: Enrol
     }
   }
   for (const c of created) (c.state === 'active' ? res.enrolled : res.waitlisted).push(c.studentId);
+  const seatsBefore = g.capacity - g.activeCount;
+  await noteCapacity(tx, g, seatsBefore, seatsBefore - res.enrolled.length, res.waitlisted.length);
   return res;
 }
 

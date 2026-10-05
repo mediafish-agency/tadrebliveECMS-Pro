@@ -30,7 +30,7 @@ class FakeStream {
   }
 }
 
-type Plan = 'stream' | 'reject' | number;
+type Plan = 'stream' | 'reject' | number | { status: number; body: unknown };
 
 const item = (id: number, extra: Partial<NotificationItem> = {}): NotificationItem => ({
   id, kind: 'payment.collected', category: 'money', severity: 'success', params: { student: 'S', amount: 100 }, link: `/m/payment/${id}`,
@@ -51,6 +51,7 @@ function harness(o: { tokenExpInMs?: number } = {}) {
       const plan = plans.shift() ?? 'stream';
       if (plan === 'reject') throw new TypeError('Failed to fetch');
       if (typeof plan === 'number') return new Response(null, { status: plan });
+      if (typeof plan === 'object') return new Response(JSON.stringify(plan.body), { status: plan.status, headers: { 'content-type': 'application/json' } });
       const s = new FakeStream();
       streams.push(s);
       init.signal?.addEventListener('abort', () => s.fail(new DOMException('The operation was aborted.', 'AbortError')));
@@ -239,11 +240,28 @@ describe('NotifEngine: failures', () => {
     expect(h.deps.getJson).toHaveBeenCalledWith(`${API.notifications.poll}?after=0`);
   });
 
-  it('503 stream_busy (or 423) waits a minute', async () => {
+  it('503 stream_busy: polls meanwhile and tries the stream again after details.retryMs', async () => {
     const h = harness();
-    h.plans.push(503);
+    h.plans.push({ status: 503, body: { code: 'stream_busy', details: { retryMs: 30_000, scope: 'tenant' } } });
     h.engine.start();
     await flush();
+    expect(h.engine.connection()).toBe('polling');
+    expect(h.deps.getJson).toHaveBeenCalledWith(`${API.notifications.poll}?after=0`);
+    await advance(29_999);
+    expect(h.fetches).toHaveLength(1);
+    await advance(1);
+    expect(h.fetches).toHaveLength(2);
+    h.last().event('hello', { unread: 0, lastId: 0 });
+    await flush();
+    expect(h.engine.connection()).toBe('live');
+  });
+
+  it('a 423 (or a 503 without details) waits a minute', async () => {
+    const h = harness();
+    h.plans.push(423);
+    h.engine.start();
+    await flush();
+    expect(h.engine.connection()).toBe('polling');
     await advance(NOTIF_TIMING.busyMs - 1);
     expect(h.fetches).toHaveLength(1);
     await advance(1);

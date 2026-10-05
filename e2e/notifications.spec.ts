@@ -80,9 +80,12 @@ test('notifications: a payment reaches the owner live (badge + toast), mark all 
   await expect(page.getByTestId(TID.notif.bellBadge)).toHaveCount(0);
 
   const studentId = await test.step('a secretary (API) and a student to pay for', async () => {
-    const roles = await owner.search<{ key: string }>('role', { fields: ['key'], limit: 50 });
+    const roles = await owner.search<{ key: string; permissions: string[] }>('role', { fields: ['key', 'permissions'], limit: 50 });
     const secretaryRole = roles.records.find((r) => r.key === 'secretary');
     expect(secretaryRole, 'seeded secretary role').toBeDefined();
+    // payment notifications go to report:finance / payment:void holders: the secretary holds neither
+    expect(secretaryRole!.permissions).not.toContain('report:finance');
+    expect(secretaryRole!.permissions).not.toContain('payment:void');
     await owner.post('/api/users', { name: SECRETARY.name, phone: SECRETARY.phone, password: SECRETARY.password, roleIds: [secretaryRole!.id] });
     const grade = (await owner.search('grade', { order: 'sequence asc', limit: 1, fields: ['id'] })).records[0]!;
     return (await owner.post<RecordData & { id: number }>(API.m('student'), { nameAr: STUDENT, gradeId: grade.id })).id;

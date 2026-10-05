@@ -33,6 +33,21 @@ export interface ReqCtx {
   host: string;
   ip?: string;
   requestId?: string;
+  /** notification bus state of this request / job (modules/notifications/bus.ts owns the contents) */
+  notify?: NotifyState;
+}
+
+/**
+ * Per-context state of the after-commit notification bus. The core only knows its shape: runInTx flushes it before
+ * the outermost commit (registerBeforeCommit) and clears it on rollback.
+ */
+export interface NotifyState {
+  /** queued items (events, after-commit callbacks), flushed by the registered flushers */
+  pending: unknown[];
+  /** > 0 inside withNotificationsSuppressed(): nothing is queued or delivered */
+  suppressed: number;
+  /** a menu-badge hint was requested in this transaction */
+  badges: boolean;
 }
 
 export const als = new AsyncLocalStorage<ReqCtx>();
@@ -80,21 +95,79 @@ export function assertCan(permission: string): void {
 }
 
 /**
+ * Work run at the end of the OUTERMOST runInTx, before its commit, inside a savepoint of the transaction. It returns
+ * an optional callback that runs only after the commit succeeded (e.g. publish to the live notification hub).
+ * A flusher that throws is logged and rolled back to its savepoint: it never rolls back the business write.
+ */
+export type BeforeCommitFlusher = (tx: TenantConn, c: ReqCtx) => Promise<(() => void) | void>;
+
+const flushers: BeforeCommitFlusher[] = [];
+
+/** Register a before-commit flusher (idempotent per function). The core never imports the modules that register. */
+export function registerBeforeCommit(flusher: BeforeCommitFlusher): void {
+  if (!flushers.includes(flusher)) flushers.push(flusher);
+}
+
+const logFlushError = (what: string, e: unknown): void =>
+  console.warn(JSON.stringify({ level: 'warn', msg: what, err: e instanceof Error ? e.message : String(e) }));
+
+const hasPending = (c: ReqCtx): boolean => !!c.notify && (c.notify.pending.length > 0 || c.notify.badges);
+
+/** Nothing queued in a transaction that rolled back may be delivered later. */
+function discardPending(c: ReqCtx): void {
+  if (!c.notify) return;
+  c.notify.pending = [];
+  c.notify.badges = false;
+}
+
+async function runFlushers(c: ReqCtx, tx: TenantConn, after: (() => void)[]): Promise<void> {
+  if (!flushers.length || !hasPending(c)) return;
+  for (const flush of flushers) {
+    try {
+      const done = await tx.transaction(async (sp) => flush(sp as unknown as TenantConn, c));
+      if (done) after.push(done);
+    } catch (e) {
+      logFlushError('before-commit flush failed (business write kept)', e);
+    }
+  }
+  discardPending(c); // a failed flusher's leftovers are dropped, never carried into the next transaction
+}
+
+/**
  * Run `fn` inside a tenant transaction; nested calls reuse the open transaction.
- * Inside, tdb() returns the transaction.
+ * Inside, tdb() returns the transaction. The outermost call flushes the before-commit queue (notifications) inside a
+ * savepoint after `fn` resolved, runs the flushers' callbacks only once the commit succeeded, and drops the queue
+ * when the transaction rolls back.
  */
 export async function runInTx<T>(fn: (tx: TenantConn) => Promise<T>): Promise<T> {
   const c = ctx();
   if (c.tx) return fn(c.tx);
   if (!c.db) throw new NotFoundException({ code: 'tenant_required' });
-  return c.db.transaction(async (tx) => {
-    c.tx = tx as unknown as TenantConn;
+  const after: (() => void)[] = [];
+  let out: T;
+  try {
+    out = await c.db.transaction(async (tx) => {
+      c.tx = tx as unknown as TenantConn;
+      try {
+        const r = await fn(c.tx);
+        await runFlushers(c, c.tx, after);
+        return r;
+      } finally {
+        c.tx = undefined;
+      }
+    });
+  } catch (e) {
+    discardPending(c);
+    throw e;
+  }
+  for (const done of after) {
     try {
-      return await fn(c.tx);
-    } finally {
-      c.tx = undefined;
+      done();
+    } catch (e) {
+      logFlushError('after-commit callback failed', e);
     }
-  });
+  }
+  return out;
 }
 
 /** For CLIs and tests: run fn with an explicit context. */

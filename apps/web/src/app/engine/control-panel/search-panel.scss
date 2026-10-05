@@ -68,9 +68,10 @@
   align-items: center;
   gap: 2px;
   .item { flex: 1; min-inline-size: 0; }
-  .del { flex: none; opacity: 0; transition: opacity var(--ecms-dur); }
-  &:hover .del, .del:focus-visible { opacity: 1; }
-  @media (hover: none) { .del { opacity: 1; } }
+  // row actions: «تثبيت في القائمة» (side-menu Favorites) and delete, shown on hover / keyboard focus
+  .pin, .del { flex: none; opacity: 0; transition: opacity var(--ecms-dur); }
+  &:hover :is(.pin, .del), :is(.pin, .del):focus-visible { opacity: 1; }
+  @media (hover: none) { :is(.pin, .del) { opacity: 1; } }
 }
 
 .sep { margin-block: 6px; margin-inline: 10px; border: 0; border-block-start: 1px solid var(--ecms-border); }

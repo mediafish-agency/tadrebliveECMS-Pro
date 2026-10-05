@@ -1,0 +1,225 @@
+/**
+ * The after-commit notification bus.
+ *
+ *   await notify(ev)   inside runInTx: queued on the request context; the outermost runInTx flushes the queue inside a
+ *                      savepoint right before its commit (deliver.ts: rows + receipts, atomic with the business write;
+ *                      a failing flush is logged and never rolls the business write back), and publishes to the live
+ *                      hub only after the commit. A rollback drops the queue: nothing is stored, nothing is sent.
+ *                      Outside a transaction (jobs, after an import): delivered and published at once.
+ *   withNotificationsSuppressed(fn)   nothing is queued or delivered while fn runs (imports: their per-row hooks run
+ *                      in savepoints, and one summary is sent at the end instead).
+ *   notifyBadges()     menu badge counts of the center may have changed: a debounced `badges` hint after the commit.
+ *   afterCommit(fn)    run fn once the current transaction committed (now when there is none).
+ *
+ * Coalescing: more than COALESCE_OVER events of the same kind for the same audience in one transaction become one
+ * summary notification (`params.count`, link /notifications) — a bulk edit never floods anyone's bell.
+ */
+import { Logger } from '@nestjs/common';
+import { maybeCtx, registerBeforeCommit, type NotifyState, type ReqCtx } from '../../core/tenancy/tenant-context.js';
+import type { TenantConn } from '../../db/types.js';
+import { invalidateBadgeCache } from './badge-cache.js';
+import { deliver, type Delivery, type NotifEvent } from './deliver.js';
+import { notificationHub } from './hub.js';
+
+const log = new Logger('Notifications');
+
+/** More events than this of one kind + audience in one transaction are sent as one summary. */
+export const COALESCE_OVER = 3;
+
+type Pending = { t: 'event'; ev: NotifEvent; actorId: number | null } | { t: 'after'; fn: () => void };
+
+function state(c: ReqCtx): NotifyState {
+  c.notify ??= { pending: [], suppressed: 0, badges: false };
+  return c.notify;
+}
+
+/** Inside withNotificationsSuppressed (nothing is sent). */
+export function notificationsSuppressed(): boolean {
+  return (maybeCtx()?.notify?.suppressed ?? 0) > 0;
+}
+
+/** The database's reason (drizzle wraps it in "Failed query: …" with the SQL), else the message. */
+export const errText = (e: unknown): string => {
+  const cause = (e as { cause?: unknown })?.cause;
+  if (cause instanceof Error) return cause.message;
+  return e instanceof Error ? e.message.split('\n')[0]! : String(e);
+};
+
+/** Publish deliveries of a center to the live hub (never throws). */
+export function publish(tenantId: number, deliveries: readonly Delivery[]): void {
+  if (!deliveries.length) return;
+  try {
+    notificationHub().publish(tenantId, deliveries);
+  } catch (e) {
+    log.warn(`publish failed: ${errText(e)}`);
+  }
+}
+
+/**
+ * Send a notification: queued until the commit inside a transaction, delivered now outside one. Never throws (a
+ * notification must not fail the operation that caused it); a no-op outside a center or while suppressed.
+ */
+export async function notify(events: NotifEvent | readonly NotifEvent[] | null | undefined): Promise<void> {
+  const list = (Array.isArray(events) ? events : events ? [events] : []) as readonly NotifEvent[];
+  const c = maybeCtx();
+  if (!list.length || !c || c.kind !== 'tenant' || !c.db || !c.tenant) return;
+  const s = state(c);
+  if (s.suppressed > 0) return;
+  for (const ev of list) {
+    const actorId = ev.actorId !== undefined ? ev.actorId : (c.user?.id ?? null);
+    if (c.tx) {
+      s.pending.push({ t: 'event', ev, actorId } satisfies Pending);
+      continue;
+    }
+    try {
+      publish(c.tenant.id, await deliver(c.db, ev, actorId));
+    } catch (e) {
+      log.warn(`notification ${ev.kind} not delivered: ${errText(e)}`);
+    }
+  }
+}
+
+/** Notifications can be sent from here (a center context, not suppressed): producers skip their lookups otherwise. */
+export function canNotify(): boolean {
+  const c = maybeCtx();
+  return !!c && c.kind === 'tenant' && !!c.db && !!c.tenant && (c.notify?.suppressed ?? 0) === 0;
+}
+
+/** A badge hint for the whole center (after the commit; debounced by the hub). */
+export function notifyBadges(): void {
+  const c = maybeCtx();
+  if (!c || c.kind !== 'tenant' || !c.tenant) return;
+  const s = state(c);
+  if (s.suppressed > 0) return;
+  if (c.tx) {
+    s.badges = true;
+    return;
+  }
+  sendBadges(c.tenant.id);
+}
+
+function sendBadges(tenantId: number): void {
+  invalidateBadgeCache(tenantId);
+  notificationHub().badges(tenantId);
+}
+
+/** Run `fn` after the current transaction commits (dropped on rollback); right away outside a transaction. */
+export function afterCommit(fn: () => void): void {
+  const c = maybeCtx();
+  if (c?.tx) {
+    state(c).pending.push({ t: 'after', fn } satisfies Pending);
+    return;
+  }
+  fn();
+}
+
+/** Nothing is queued or delivered while `fn` runs (nested calls count). */
+export async function withNotificationsSuppressed<T>(fn: () => Promise<T>): Promise<T> {
+  const c = maybeCtx();
+  if (!c) return fn();
+  const s = state(c);
+  s.suppressed++;
+  try {
+    return await fn();
+  } finally {
+    s.suppressed--;
+  }
+}
+
+const ids = (x: readonly unknown[] | undefined): string[] | null => (x?.length ? [...new Set(x.map(String))].sort() : null);
+
+/**
+ * The scope part of the coalescing key. When the scope names its teachers (`scope.teacherIds`, as every producer of
+ * scoped events does: the session's and group's teachers), events about different sessions / groups of the SAME
+ * teachers reach the same people and may merge; otherwise the session / group itself is part of the key.
+ */
+function scopeKey(a: NotifEvent['audience']): unknown {
+  if (!a.scope) return null;
+  const teachers = ids(a.scope.teacherIds);
+  return teachers ?? [a.scope.groupId ?? null, a.scope.sessionId ?? null];
+}
+
+/** Stable key of an audience (coalescing groups events by kind + this); null = never merged (a dedupe key). */
+function audienceKey(ev: NotifEvent, actorId: number | null): string | null {
+  if (ev.dedupeKey) return null; // a once-only event (per session, group and day, date…) stays itself
+  const a = ev.audience;
+  return JSON.stringify([
+    ids(a.perms), ids(a.userIds), ids(a.teacherIds), ids(a.roles), !!a.all, a.excludeActor !== false ? actorId : null, scopeKey(a),
+  ]);
+}
+
+/**
+ * Merge runs: more than COALESCE_OVER events of one kind for one audience → one summary (`params.count`). The
+ * summary keeps the kind, audience (scope reduced to the teachers it names) and actor; it has no dedupe key and links
+ * to /notifications. Events with a dedupe key are never merged.
+ */
+export function coalesce(events: readonly { ev: NotifEvent; actorId: number | null }[]): { ev: NotifEvent; actorId: number | null }[] {
+  const groups = new Map<string, { ev: NotifEvent; actorId: number | null }[]>();
+  const out: { ev: NotifEvent; actorId: number | null }[] = [];
+  for (const e of events) {
+    const k = audienceKey(e.ev, e.actorId);
+    if (k === null) {
+      out.push(e);
+      continue;
+    }
+    const key = `${e.ev.kind}|${k}`;
+    const g = groups.get(key);
+    if (g) g.push(e);
+    else groups.set(key, [e]);
+  }
+  for (const g of groups.values()) {
+    if (g.length <= COALESCE_OVER) {
+      out.push(...g);
+      continue;
+    }
+    const first = g[0]!;
+    const { scope, ...audience } = first.ev.audience;
+    const teachers = scope?.teacherIds?.length ? { scope: { teacherIds: scope.teacherIds } } : scope ? { scope } : {};
+    out.push({
+      actorId: first.actorId,
+      ev: { kind: first.ev.kind, audience: { ...audience, ...teachers }, params: { count: g.length }, link: '/notifications', ref: { summary: true } },
+    });
+  }
+  return out;
+}
+
+/** The before-commit flusher (registered with the core): deliver the queue on the savepoint, publish after commit. */
+async function flush(tx: TenantConn, c: ReqCtx): Promise<(() => void) | void> {
+  const s = c.notify;
+  const tenantId = c.tenant?.id;
+  if (!s || tenantId == null) return;
+  const pending = s.pending as Pending[];
+  s.pending = [];
+  const badges = s.badges;
+  s.badges = false;
+  const after = pending.filter((p): p is Extract<Pending, { t: 'after' }> => p.t === 'after').map((p) => p.fn);
+  const events = coalesce(pending.filter((p): p is Extract<Pending, { t: 'event' }> => p.t === 'event'));
+  let delivered: Delivery[] = [];
+  if (events.length) {
+    try {
+      // a savepoint of its own: a failed delivery loses the notifications, never the badge hint / callbacks below
+      delivered = await tx.transaction(async (sp) => {
+        const out: Delivery[] = [];
+        for (const e of events) out.push(...(await deliver(sp as unknown as TenantConn, e.ev, e.actorId)));
+        return out;
+      });
+    } catch (e) {
+      log.warn(`${events.length} notification(s) not delivered (the transaction goes on): ${errText(e)}`);
+      delivered = [];
+    }
+  }
+  if (!delivered.length && !badges && !after.length) return;
+  return () => {
+    publish(tenantId, delivered);
+    if (badges) sendBadges(tenantId);
+    for (const fn of after) {
+      try {
+        fn();
+      } catch (e) {
+        log.warn(`after-commit callback failed: ${errText(e)}`);
+      }
+    }
+  };
+}
+
+registerBeforeCommit(flush);

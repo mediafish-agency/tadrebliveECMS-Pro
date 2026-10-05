@@ -111,6 +111,17 @@ export class TenantPools {
     return { ...s.entry, release: this.hold(s) };
   }
 
+  /**
+   * A lease on the pool of `dbName` only when it is open and live right now; null otherwise. Never opens a pool,
+   * never revives a retired one and never touches the LRU order (background sweeps must not evict the pools live
+   * requests use, nor keep idle centers warm).
+   */
+  leaseIfOpen(dbName: string): TenantPoolLease | null {
+    if (this.closing) return null;
+    const s = this.lru.peek(dbName);
+    return s ? { ...s.entry, release: this.hold(s) } : null;
+  }
+
   /** Keep the pool behind `db` alive until the returned function is called. No-op for handles not made here. */
   retain(db: TenantDb | null | undefined): () => void {
     const s = db ? this.byDb.get(db) : undefined;

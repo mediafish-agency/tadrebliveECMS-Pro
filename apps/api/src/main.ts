@@ -11,6 +11,8 @@ async function bootstrap() {
   const e = env();
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,
+    // app.close() destroys open sockets: live notification streams (SSE) never hold a deploy / restart back
+    forceCloseConnections: true,
     // JSON lines in production (journald), with request ids added by the tenancy middleware / exception filter
     logger: new ConsoleLogger({ json: isProd(), prefix: 'ecms' }),
   });

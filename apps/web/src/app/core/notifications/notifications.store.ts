@@ -17,7 +17,8 @@ import { SseParser, readSse, type SseMessage } from './sse';
  * `Last-Event-ID`). The access token is checked before every connect (and every request this store makes): when it
  * expires within a minute it is refreshed first, so the stream never answers 401 (an e2e fails on any console error).
  *
- * Reconnects: a network error / closed stream backs off 2 → 4 → 8 → 15 s (±20%); 503 `stream_busy` / 423 waits 60 s;
+ * Reconnects: a network error / closed stream backs off 2 → 4 → 8 → 15 s (±20%); 503 `stream_busy` / 423 polls and
+ * tries the stream again after its `details.retryMs` (60 s);
  * 60 s without a byte (the server pings every 25 s) counts as a drop; the browser's `online` event reconnects at once.
  * After 3 failed attempts in a row, or when no `hello` arrives within 10 s (a buffering proxy), the store polls
  * `GET poll?after=<lastId>` every 60 s and retries the stream every 10 minutes. Server events: `reauth` refreshes the
@@ -46,7 +47,7 @@ export const NOTIF_TIMING = {
   backoffMs: [2_000, 4_000, 8_000, 15_000],
   /** ± fraction applied to every reconnect delay */
   jitter: 0.2,
-  /** 503 stream_busy / 423 */
+  /** 503 stream_busy / 423 without a `details.retryMs` */
   busyMs: 60_000,
   /** no byte for this long = a dead stream */
   watchdogMs: 60_000,
@@ -222,10 +223,16 @@ export class NotifEngine {
       return;
     }
     if (gen !== this.gen) return;
+    if (res.status === 503 || res.status === 423) {
+      // 503 stream_busy (too many streams for the center / the process): its details say when to come back
+      const body = (await res.json().catch(() => null)) as { details?: { retryMs?: unknown } } | null;
+      if (gen === this.gen) this.streamFailed(gen, 'busy', Number(body?.details?.retryMs) || NOTIF_TIMING.busyMs);
+      return;
+    }
     if (!res.ok || !res.body) {
       void res.body?.cancel().catch(() => undefined);
       if (res.status === 401) this.forceRefresh = true;
-      this.streamFailed(gen, res.status === 503 || res.status === 423 ? 'busy' : 'http');
+      this.streamFailed(gen, 'http');
       return;
     }
 
@@ -263,10 +270,12 @@ export class NotifEngine {
     this.enterPolling(NOTIF_TIMING.streamRetryMs);
   }
 
-  private streamFailed(gen: number, why: 'network' | 'http' | 'busy' | 'closed' | 'stalled'): void {
+  private streamFailed(gen: number, why: 'network' | 'http' | 'busy' | 'closed' | 'stalled', retryMs: number = NOTIF_TIMING.busyMs): void {
     if (gen !== this.gen || !this.running) return;
     this.abortStream();
     this.failures++;
+    // the server is full: poll meanwhile, try the stream again when it said
+    if (why === 'busy') return this.enterPolling(this.jittered(retryMs));
     if (this.mode === 'polling') {
       this.connection.set('polling');
       this.set('streamRetry', () => void this.connect(), NOTIF_TIMING.streamRetryMs);
@@ -274,7 +283,7 @@ export class NotifEngine {
     }
     if (this.failures >= NOTIF_TIMING.maxFailures) return this.enterPolling(NOTIF_TIMING.streamRetryMs);
     const steps = NOTIF_TIMING.backoffMs;
-    const base = why === 'busy' ? NOTIF_TIMING.busyMs : steps[Math.min(this.failures - 1, steps.length - 1)]!;
+    const base = steps[Math.min(this.failures - 1, steps.length - 1)]!;
     this.connection.set('retrying');
     this.set('retry', () => void this.connect(), this.jittered(base));
   }

@@ -44,6 +44,7 @@
   },
   "nav": {
     "home": "الرئيسية",
+    "notifications": "الإشعارات",
     "students": "الطلاب",
     "enrollments": "الاشتراكات",
     "groups": "المجموعات",
@@ -59,6 +60,7 @@
     "grades": "الصفوف",
     "rooms": "القاعات",
     "centerSettings": "إعدادات المركز",
+    "announcements": "الإعلانات",
     "mySettings": "إعداداتي",
     "centers": "المراكز",
     "newCenter": "إضافة مركز",
@@ -71,7 +73,14 @@
       "admin": "الإدارة",
       "platform": "المنصة"
     },
-    "desktopApp": "تطبيق الكمبيوتر"
+    "desktopApp": "تطبيق الكمبيوتر",
+    "favorites": "المفضلة",
+    "noPins": "لا توجد صفحات مثبتة",
+    "pin": "تثبيت في القائمة",
+    "unpin": "إزالة من المفضلة",
+    "pinned": "تم التثبيت في القائمة",
+    "pinsFull": "الحد الأقصى للصفحات المثبتة: {{max}}. أزل صفحة من المفضلة أولًا.",
+    "pinTooLong": "رابط هذه الصفحة أطول من المسموح به للتثبيت. أزل بعض شروط التصفية ثم حاول مرة أخرى."
   },
   "shell": {
     "navigation": "القائمة الرئيسية",
@@ -82,7 +91,9 @@
     "userMenu": "حسابي",
     "logout": "تسجيل الخروج",
     "platformBadge": "لوحة تحكم المنصة",
-    "typeToConfirm": "للتأكيد اكتب:"
+    "typeToConfirm": "للتأكيد اكتب:",
+    "collapseMenu": "طي القائمة",
+    "expandMenu": "توسيع القائمة"
   },
   "auth": {
     "welcome": "مرحبًا بك 👋",
@@ -239,12 +250,12 @@
       "payment": {
         "collected": {
           "title": "تم تحصيل دفعة",
-          "body": "{{student}}: {{amount}}",
+          "body": "{{studentName}}: {{amount}}، إيصال رقم {{receiptNo}}",
           "many": "دفعات محصّلة: {{count}}"
         },
         "voided": {
           "title": "تم إلغاء دفعة",
-          "body": "{{student}}: {{amount}}",
+          "body": "{{studentName}}: {{amount}}، السبب: {{reason}}",
           "many": "دفعات ملغاة: {{count}}"
         }
       },
@@ -263,81 +274,77 @@
       "attendance": {
         "not_taken": {
           "title": "لم يُسجَّل الحضور بعد",
-          "body": "{{group}}، {{date}} {{time}}",
-          "many": "حصص لم يُسجَّل حضورها: {{count}}"
+          "body": "{{groupName}}، {{date}} {{startTime}}"
         },
         "absences": {
-          "title": "الغائبون: {{absent}}",
-          "body": "{{group}}، {{date}} {{time}}",
-          "many": "كشوف حضور بها غياب: {{count}}"
+          "title": "الغائبون: {{count}}",
+          "body": "{{groupName}}، {{date}} {{startTime}}"
         },
         "guest_joined": {
           "title": "طالب من مجموعة أخرى في الحصة",
-          "body": "{{student}}: {{group}}، {{time}}",
-          "many": "طلاب من مجموعات أخرى: {{count}}"
+          "body": "{{studentName}}: {{groupName}}، {{date}} {{startTime}}"
         }
       },
       "session": {
         "cancelled": {
           "title": "تم إلغاء حصة",
-          "body": "{{group}}، {{date}} {{time}}",
+          "body": "{{groupName}}، {{date}} {{startTime}}",
           "many": "حصص ملغاة: {{count}}"
         },
         "moved": {
           "title": "تم تغيير موعد حصة",
-          "body": "{{group}}: {{date}} {{time}} ← {{toDate}} {{toTime}}",
+          "body": "{{groupName}}: {{fromDate}} {{fromTime}} ← {{date}} {{startTime}}",
           "many": "حصص تغيّر موعدها: {{count}}"
         },
         "substitute": {
-          "title": "المدرس البديل: {{teacher}}",
-          "body": "{{group}}، {{date}} {{time}}",
-          "many": "حصص بمدرس بديل: {{count}}"
+          "title": "تغيير مدرس الحصة",
+          "body": "{{groupName}}، {{date}} {{startTime}}: {{teacherName}}",
+          "many": "حصص تغيّر مدرسها: {{count}}"
         }
       },
       "group": {
         "full": {
           "title": "اكتملت المجموعة",
-          "body": "{{group}}",
-          "many": "مجموعات مكتملة: {{count}}"
+          "body": "{{groupName}}، السعة: {{capacity}}"
         },
         "low_seats": {
           "title": "الأماكن المتاحة: {{seats}}",
-          "body": "{{group}}",
-          "many": "مجموعات قاربت الاكتمال: {{count}}"
+          "body": "{{groupName}}"
         },
         "waitlist": {
           "title": "قائمة الانتظار: {{waiting}}",
-          "body": "{{group}}",
-          "many": "مجموعات لها قائمة انتظار: {{count}}"
+          "body": "{{groupName}}"
         }
       },
       "import": {
         "done": {
-          "title": "تم الاستيراد: {{model}}",
+          "title": "تم الاستيراد: {{modelLabel}}",
           "body": "تمت الإضافة: {{created}}، تم التحديث: {{updated}}",
           "many": "عمليات استيراد مكتملة: {{count}}"
         },
         "failed": {
-          "title": "تعذّر الاستيراد: {{model}}",
-          "body": "{{error}}",
+          "title": "تعذّر الاستيراد: {{modelLabel}}",
+          "body": "{{fileName}}",
           "many": "عمليات استيراد متعذّرة: {{count}}"
         }
       },
       "user": {
         "created": {
           "title": "مستخدم جديد",
-          "body": "{{name}}",
+          "body": "{{userName}}",
           "many": "مستخدمون جدد: {{count}}"
         }
       },
       "account": {
         "roles_changed": {
           "title": "تم تغيير أدوارك",
-          "body": "تم تحديث صلاحياتك في المركز."
+          "body": "أدوارك الآن: {{roles}}",
+          "many": "تغييرات في أدوارك: {{count}}"
         },
         "password_reset": {
           "title": "تمت إعادة تعيين كلمة المرور",
-          "body": "إذا لم تطلب ذلك، فتواصل مع إدارة المركز."
+          "body": "إذا لم تطلب ذلك، فتواصل مع إدارة المركز.",
+          "many": "مرات إعادة تعيين كلمة المرور: {{count}}"
         }
       },
       "announcement": {

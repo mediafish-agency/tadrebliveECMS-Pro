@@ -69,6 +69,9 @@
           <tui-icon class="lead" [icon]="f.isDefault ? '@tui.star' : f.userId ? '@tui.bookmark' : '@tui.users'" aria-hidden="true" />
           <span class="grow">{{ f.name }}</span>
         </button>
+        <button tuiIconButton type="button" appearance="flat" size="xs" class="pin" iconStart="@tui.pin" (click.stop)="pinFavorite(f)">
+          {{ t('nav.pin') }}: {{ f.name }}
+        </button>
         @if (canDelete(f)) {
           <button tuiIconButton type="button" appearance="flat" size="xs" class="del" iconStart="@tui.trash-2" (click.stop)="deleteFavorite(f)">
             {{ t('engine.cp.favDelete') }} {{ f.name }}

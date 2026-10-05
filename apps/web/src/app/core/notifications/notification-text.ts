@@ -15,37 +15,39 @@ import { formatTime12 } from '../../shared/forms/time12';
  * money); a 'HH:mm' string is a 12-hour time («4:00 م»), a 'YYYY-MM-DD' string a date («04/10/2026»); numbers, times
  * and dates read left to right (`ltrNumber`) in the Arabic UI; text (names) is a bidi isolate (`isolate`).
  *
- * `count` is reserved for merged summaries: when the API folds several events of one kind into one notification it
- * sets `params.count`, and kinds listed in MANY_KINDS then use `notif.k.<kind>.many` («دفعات محصّلة: {{count}}») as
- * the title with no body. A kind that may be merged names its own counts otherwise (`absent`, `waiting`, `seats`); a
- * kind that is never merged (the daily overdue digest) may use `count` for its own number.
+ * A merged summary: when the API folds more than 3 events of one kind into one (bus.ts `coalesce`), its params are
+ * exactly `{ count }` and it links to /notifications; kinds in MANY_KINDS then use `notif.k.<kind>.many` («دفعات محصّلة:
+ * {{count}}») as the title, with no body. Events the API deduplicates (attendance, seats, digests) are never merged,
+ * so a `count` among their other params is their own number.
  *
- * Params per kind (the API's contract; ids for links travel in `link`, names are stored as they were):
- *   payment.collected / payment.voided  student, amount
- *   dues.overdue_digest                 count (students), amount (total overdue)
- *   billing.monthly_ran                 month ('YYYY-MM'), count (installments)
- *   attendance.not_taken                group, date, time
- *   attendance.absences                 group, date, time, absent
- *   attendance.guest_joined             student, group, time
- *   session.cancelled                   group, date, time
- *   session.moved                       group, date, time, toDate, toTime
- *   session.substitute                  group, date, time, teacher
- *   group.full                          group
- *   group.low_seats                     group, seats
- *   group.waitlist                      group, waiting
- *   import.done                         model ({ar, en}), created, updated
- *   import.failed                       model ({ar, en}), error ({ar, en} or text)
- *   user.created                        name
- *   account.roles_changed / account.password_reset   (none)
- *   announcement                        (none: `title` / `body`)
+ * Params per kind (the API's `modules/notifications/events.ts`; people's names are {ar, en}, group names text):
+ *   payment.collected / .voided   studentName, amount, receiptNo (+ reason)        link /m/payment/<id>
+ *   dues.overdue_digest           count (students), amount                         /reminders?tab=due&scope=overdue
+ *   billing.monthly_ran           count (installments), month ('YYYY-MM')          /m/installment
+ *   attendance.not_taken          groupName, date, startTime, endTime              /attendance/<sessionId>
+ *   attendance.absences           … + count (absent)
+ *   attendance.guest_joined       … + studentName
+ *   session.cancelled             groupName, date, startTime                       /m/group/<id>
+ *   session.moved                 … + fromDate, fromTime                           /attendance/<id>
+ *   session.substitute            … + teacherName (null: back to the group's teacher), previousTeacherName
+ *   group.full / .low_seats / .waitlist   groupName, capacity + active / seats / waitlisted, waiting   /m/group/<id>
+ *   import.done / .failed         modelLabel ({ar, en}), fileName, created, updated, skipped, failed
+ *   user.created                  userName, login                                  /m/user/<id>
+ *   account.roles_changed         roles ({ar, en}: the names joined)
+ *   account.password_reset, announcement (title / body)                            —, /notifications
  */
 
-/** Kinds that have a `notif.k.<kind>.many` summary title (the API may merge them). */
+/** Kinds the API may merge into a summary (no dedupe key), each with a `notif.k.<kind>.many` title. */
 export const MANY_KINDS: ReadonlySet<string> = new Set([
-  'payment.collected', 'payment.voided', 'attendance.not_taken', 'attendance.absences', 'attendance.guest_joined',
-  'session.cancelled', 'session.moved', 'session.substitute', 'group.full', 'group.low_seats', 'group.waitlist',
-  'import.done', 'import.failed', 'user.created',
+  'payment.collected', 'payment.voided', 'session.cancelled', 'session.moved', 'session.substitute', 'import.done', 'import.failed',
+  'user.created', 'account.roles_changed', 'account.password_reset',
 ]);
+
+/** A merged summary: params are exactly `{ count }`. */
+export function isSummary(params: NotifParams | null | undefined): boolean {
+  const keys = Object.keys(params ?? {});
+  return keys.length === 1 && keys[0] === 'count' && typeof params!['count'] === 'number';
+}
 
 export interface NotifTextEnv {
   lang: Lang;
@@ -138,14 +140,13 @@ export function renderNotification(item: Renderable, env: NotifTextEnv): Rendere
   if (!isNotifKind(item.kind)) return { ...base, title: env.t('notif.k.unknown.title'), body: '' };
   const key = `notif.k.${item.kind}`;
   const params = formatParams(item.params, env);
-  const count = item.params?.['count'];
-  if (typeof count === 'number' && count > 1 && MANY_KINDS.has(item.kind)) return { ...base, title: env.t(`${key}.many`, params), body: '' };
+  if (MANY_KINDS.has(item.kind) && isSummary(item.params)) return { ...base, title: env.t(`${key}.many`, params), body: '' };
   return { ...base, title: env.t(`${key}.title`, params), body: clean(env.t(`${key}.body`, params)) };
 }
 
-/** Collapse the gaps a missing optional param leaves («، » at either end, doubled spaces). */
+/** Collapse the gaps a missing optional param leaves («، » or «:» at either end, doubled spaces). */
 function clean(s: string): string {
-  return s.replace(/\s{2,}/g, ' ').replace(/^[\s،,·—-]+|[\s،,·—-]+$/g, '').trim();
+  return s.replace(/\s{2,}/g, ' ').replace(/^[\s،,·—:-]+|[\s،,·—:-]+$/g, '').trim();
 }
 
 

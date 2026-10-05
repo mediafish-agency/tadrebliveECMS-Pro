@@ -35,4 +35,10 @@ export class TokenService {
     if (!Number.isInteger(userId) || typeof raw.ver !== 'number') throw new UnauthorizedException({ code: 'token_invalid' });
     return { userId, tokenVersion: raw.ver };
   }
+
+  /** Expiry (ms since epoch) of an access token that was already verified (e.g. by the guard); null when absent. */
+  expiresAt(token: string): number | null {
+    const raw = this.jwt.decode<{ exp?: unknown } | null>(token);
+    return raw && typeof raw.exp === 'number' ? raw.exp * 1000 : null;
+  }
 }

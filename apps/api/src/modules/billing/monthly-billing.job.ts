@@ -9,7 +9,8 @@
  * A center that fails does not stop the others and is retried at the next check. A center on another schema version
  * (not migrated yet) is skipped: the deploy restarts the API after migrating, and the next run takes it.
  * Off under tests (they call tick()). The screens that show or collect money due bill a missing month themselves
- * (refreshMonthlyCharges), so the job only has to be timely.
+ * (refreshMonthlyCharges), so the job only has to be timely. After billing, the center's daily notifications run on the
+ * same pool (notifications/digests.ts, best-effort).
  */
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
@@ -23,6 +24,7 @@ import { tenants } from '../../db/platform.schema.js';
 import { guardPoolClients } from '../../db/tenant-pools.js';
 import * as tenantSchema from '../../db/tenant.schema.js';
 import type { TenantDb, TenantRecord } from '../../db/types.js';
+import { dailyNotifications } from '../notifications/digests.js';
 import { maxDate } from './dates.js';
 import { cancelFutureMonths, refreshMonthlyCharges, spendReleasedCredit } from './plans.js';
 
@@ -141,10 +143,24 @@ export class MonthlyBillingJob implements OnModuleInit, OnModuleDestroy {
       return await runWithContext(c, async () => {
         const cancelled = await cancelFutureMonths(db, asOf);
         const credited = await spendReleasedCredit(db);
-        return { cancelled, credited, billed: await refreshMonthlyCharges(db, { asOf }) };
+        const billed = await refreshMonthlyCharges(db, { asOf });
+        await this.notifyDaily(db, t, asOf, billed);
+        return { cancelled, credited, billed };
       });
     } finally {
       await pool.end().catch(() => undefined);
+    }
+  }
+
+  /**
+   * The center's daily notifications (billing summary, overdue digest, yesterday's attendance catch-up, retention):
+   * best-effort, an error is logged and never marks the center as failed (billing is done).
+   */
+  protected async notifyDaily(db: TenantDb, t: TenantRecord, asOf: string, billed: number): Promise<void> {
+    try {
+      await dailyNotifications(db, t, asOf, { billed });
+    } catch (e) {
+      this.log.warn(`daily notifications ${t.slug}: ${errorText(e)}`);
     }
   }
 

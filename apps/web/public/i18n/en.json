@@ -44,6 +44,7 @@
   },
   "nav": {
     "home": "Home",
+    "notifications": "Notifications",
     "students": "Students",
     "enrollments": "Enrollments",
     "groups": "Groups",
@@ -59,6 +60,7 @@
     "grades": "Grades",
     "rooms": "Rooms",
     "centerSettings": "Center settings",
+    "announcements": "Announcements",
     "mySettings": "My settings",
     "centers": "Centers",
     "newCenter": "New center",
@@ -71,7 +73,14 @@
       "admin": "Administration",
       "platform": "Platform"
     },
-    "desktopApp": "Desktop app"
+    "desktopApp": "Desktop app",
+    "favorites": "Favorites",
+    "noPins": "No pinned pages",
+    "pin": "Pin to the menu",
+    "unpin": "Remove from favorites",
+    "pinned": "Pinned to the menu",
+    "pinsFull": "Pinned pages limit: {{max}}. Remove a page from Favorites first.",
+    "pinTooLong": "This page’s link is too long to pin. Remove some filters and try again."
   },
   "shell": {
     "navigation": "Main navigation",
@@ -82,7 +91,9 @@
     "userMenu": "My account",
     "logout": "Sign out",
     "platformBadge": "Platform console",
-    "typeToConfirm": "To confirm, type:"
+    "typeToConfirm": "To confirm, type:",
+    "collapseMenu": "Collapse",
+    "expandMenu": "Expand"
   },
   "auth": {
     "welcome": "Welcome back 👋",
@@ -239,12 +250,12 @@
       "payment": {
         "collected": {
           "title": "Payment collected",
-          "body": "{{student}}: {{amount}}",
+          "body": "{{studentName}}: {{amount}}, receipt {{receiptNo}}",
           "many": "Payments collected: {{count}}"
         },
         "voided": {
           "title": "Payment voided",
-          "body": "{{student}}: {{amount}}",
+          "body": "{{studentName}}: {{amount}}, reason: {{reason}}",
           "many": "Payments voided: {{count}}"
         }
       },
@@ -263,81 +274,77 @@
       "attendance": {
         "not_taken": {
           "title": "Attendance not taken yet",
-          "body": "{{group}}, {{date}} {{time}}",
-          "many": "Sessions without attendance: {{count}}"
+          "body": "{{groupName}}, {{date}} {{startTime}}"
         },
         "absences": {
-          "title": "Absent: {{absent}}",
-          "body": "{{group}}, {{date}} {{time}}",
-          "many": "Sheets with absences: {{count}}"
+          "title": "Absent: {{count}}",
+          "body": "{{groupName}}, {{date}} {{startTime}}"
         },
         "guest_joined": {
           "title": "A student from another group attended",
-          "body": "{{student}}: {{group}}, {{time}}",
-          "many": "Students from other groups: {{count}}"
+          "body": "{{studentName}}: {{groupName}}, {{date}} {{startTime}}"
         }
       },
       "session": {
         "cancelled": {
           "title": "Session cancelled",
-          "body": "{{group}}, {{date}} {{time}}",
+          "body": "{{groupName}}, {{date}} {{startTime}}",
           "many": "Sessions cancelled: {{count}}"
         },
         "moved": {
           "title": "Session moved",
-          "body": "{{group}}: {{date}} {{time}} → {{toDate}} {{toTime}}",
+          "body": "{{groupName}}: {{fromDate}} {{fromTime}} → {{date}} {{startTime}}",
           "many": "Sessions moved: {{count}}"
         },
         "substitute": {
-          "title": "Substitute teacher: {{teacher}}",
-          "body": "{{group}}, {{date}} {{time}}",
-          "many": "Sessions with a substitute: {{count}}"
+          "title": "Session teacher changed",
+          "body": "{{groupName}}, {{date}} {{startTime}}: {{teacherName}}",
+          "many": "Sessions with another teacher: {{count}}"
         }
       },
       "group": {
         "full": {
           "title": "Group is full",
-          "body": "{{group}}",
-          "many": "Groups full: {{count}}"
+          "body": "{{groupName}}, capacity: {{capacity}}"
         },
         "low_seats": {
           "title": "Seats left: {{seats}}",
-          "body": "{{group}}",
-          "many": "Groups nearly full: {{count}}"
+          "body": "{{groupName}}"
         },
         "waitlist": {
           "title": "Waiting list: {{waiting}}",
-          "body": "{{group}}",
-          "many": "Groups with a waiting list: {{count}}"
+          "body": "{{groupName}}"
         }
       },
       "import": {
         "done": {
-          "title": "Import finished: {{model}}",
+          "title": "Import finished: {{modelLabel}}",
           "body": "Added: {{created}}, updated: {{updated}}",
           "many": "Imports finished: {{count}}"
         },
         "failed": {
-          "title": "Import failed: {{model}}",
-          "body": "{{error}}",
+          "title": "Import failed: {{modelLabel}}",
+          "body": "{{fileName}}",
           "many": "Imports failed: {{count}}"
         }
       },
       "user": {
         "created": {
           "title": "New user",
-          "body": "{{name}}",
+          "body": "{{userName}}",
           "many": "New users: {{count}}"
         }
       },
       "account": {
         "roles_changed": {
           "title": "Your roles were changed",
-          "body": "Your permissions in this center were updated."
+          "body": "Your roles now: {{roles}}",
+          "many": "Changes to your roles: {{count}}"
         },
         "password_reset": {
           "title": "Your password was reset",
-          "body": "If you did not ask for this, contact the center's management."
+          "body": "If you did not ask for this, contact the center's management.",
+          "many": "Password resets: {{count}}"
         }
       },
       "announcement": {

@@ -16,11 +16,15 @@ import { maybeUser } from '../../core/tenancy/tenant-context.js';
 import type { ModelHooks, Row, Values } from '../../registry/hooks.js';
 import { one, rows } from '../billing/sql.js';
 import { releaseSessionCharges, resettleSession } from '../attendance/settlement.js';
+import { notify } from '../notifications/bus.js';
+import { sessionChanged } from '../notifications/events.js';
 import { movedNote } from './sessions.js';
 
 interface StoredSession {
   id: number;
   groupId: number;
+  /** the group's teacher (groups.teacher_id) */
+  groupTeacherId: number;
   teacherId: number | null;
   date: string;
   startTime: string;
@@ -70,9 +74,9 @@ function unstash(tx: TenantConn, id: number): StoredSession | undefined {
 
 function loadSession(tx: TenantConn, id: number): Promise<StoredSession | undefined> {
   return one<StoredSession>(tx, sql`
-    select id, group_id as "groupId", teacher_id as "teacherId", date, to_char(start_time, 'HH24:MI') as "startTime",
-      to_char(end_time, 'HH24:MI') as "endTime", state, room_id as "roomId", kind
-    from class_sessions where id = ${id} for update`);
+    select s.id, s.group_id as "groupId", g.teacher_id as "groupTeacherId", s.teacher_id as "teacherId", s.date,
+      to_char(s.start_time, 'HH24:MI') as "startTime", to_char(s.end_time, 'HH24:MI') as "endTime", s.state, s.room_id as "roomId", s.kind
+    from class_sessions s join groups g on g.id = s.group_id where s.id = ${id} for update of s`);
 }
 
 /**
@@ -129,7 +133,7 @@ async function sessionBeforeUpdate(id: number, values: Values, tx: TenantConn): 
   const date = typeof values['date'] === 'string' ? values['date'] : cur.date;
   const start = typeof values['startTime'] === 'string' ? hhmm(values['startTime']) : cur.startTime;
   if (date !== cur.date || start !== cur.startTime) await clearPlaceholder(tx, cur.groupId, date, start, id);
-  if ('date' in values || 'startTime' in values || 'state' in values) stash(tx, cur);
+  if ('date' in values || 'startTime' in values || 'state' in values || 'teacherId' in values) stash(tx, cur);
   return values;
 }
 
@@ -162,6 +166,8 @@ async function sessionAfterUpdate(row: Row, changed: Values, tx: TenantConn): Pr
     if (now.state === 'cancelled') await releaseSessionCharges(tx, [row.id], 'session cancelled');
     else if (old.state === 'cancelled') await resettleSession(tx, row.id);
   }
+  // moved / cancelled / another teacher: told to the teachers involved
+  await notify(await sessionChanged(tx, old, now));
 }
 
 async function sessionBeforeDelete(ids: number[], tx: TenantConn): Promise<void> {
