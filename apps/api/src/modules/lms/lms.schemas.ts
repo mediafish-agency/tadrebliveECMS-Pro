@@ -20,6 +20,7 @@ export const LmsSettingsUpdateSchema = z.object({
   enabled: z.boolean().optional(),
   syncFromMonth: month.nullable().optional(),
   confirmProduction: z.boolean().optional(),
+  confirmPendingRevocations: z.boolean().optional(),
 }).strict();
 export type LmsSettingsUpdateBody = z.infer<typeof LmsSettingsUpdateSchema>;
 
@@ -59,6 +60,7 @@ export type LmsBulkRetryBody = z.infer<typeof LmsBulkRetrySchema>;
 /** PUT API.lms.studentAccount(id): spaces removed, then LMS_ACCOUNT_NUMBER_RE; null clears */
 export const LmsAccountUpdateSchema = z.object({
   accountNumber: z.string().max(40).transform((v) => toLatinDigits(v).replace(/[\s\u00a0-]+/g, '')).refine((v) => LMS_ACCOUNT_NUMBER_RE.test(v), 'v.account_number').nullable(),
+  force: z.boolean().optional(),
 }).strict();
 
 /** POST API.lms.studentLookup(id) */

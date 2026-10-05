@@ -23,7 +23,7 @@ import { runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import { lmsStudentAccounts } from '../../db/tenant.schema.js';
 import type { TenantConn, TenantRecord } from '../../db/types.js';
 import { audit } from '../billing/ledger.js';
-import { one, toIso } from '../billing/sql.js';
+import { one, pgArray, rows, toIso } from '../billing/sql.js';
 import { afterCommit } from '../notifications/bus.js';
 import { LmsTransportError, type LmsAccount, type LmsClient } from './lms-client.js';
 import { lmsError, lmsErrorCodeOf, type LmsOutcome } from './lms-errors.js';
@@ -76,7 +76,8 @@ export function validAuto(acc: AccountRow | undefined, scope: { environment: Lms
 export type AccountResolution =
   | { kind: 'found'; accountNumber: string; source: LmsAccountSource }
   | { kind: 'none' }
-  | { kind: 'ambiguous' }
+  /** several accounts, or one that cannot be told apart from a sibling's (reason, a LMS_STATUS_REASONS key) */
+  | { kind: 'ambiguous'; reason?: 'account_in_use' | 'shared_phone' | null }
   /** the lookup itself failed (LMS refusal or transport): retry later */
   | { kind: 'error'; outcome: LmsOutcome | null; transport: LmsTransportError | null };
 
@@ -93,14 +94,50 @@ export function pickAccount(accounts: readonly LmsAccount[], nationalId: string 
   return byNid.length === 1 ? { kind: 'one', account: byNid[0]!, byNid: true } : { kind: 'many' };
 }
 
-/** The account a create uses (see the file comment). Caches a unique auto match; never throws for LMS failures. */
+/**
+ * Other students already holding this account number: their manual number, their auto match in this scope, or a
+ * subscription row of this scope made with it.
+ */
+export async function accountHolders(conn: TenantConn, studentId: number, accountNumber: string, scope: { environment: LmsEnvironment; instanceId: number } | null): Promise<number[]> {
+  const r = await rows<{ studentId: number }>(conn, sql`
+    select distinct student_id as "studentId" from (
+      select a.student_id from lms_student_accounts a
+      where a.student_id <> ${studentId} and (a.manual_account_number = ${accountNumber}
+        ${scope ? sql`or (a.auto_account_number = ${accountNumber} and a.auto_environment = ${scope.environment} and a.auto_instance_id = ${scope.instanceId})` : sql``})
+      ${scope ? sql`union all
+      select r.student_id from lms_subscriptions r
+      where r.student_id <> ${studentId} and r.account_number = ${accountNumber} and r.environment = ${scope.environment} and r.instance_id = ${scope.instanceId}` : sql``}
+    ) x order by 1 limit 20`);
+  return r.map((x) => x.studentId);
+}
+
+/** Does another (active) student have this mobile as theirs or as their guardian's? (siblings on one phone) */
+async function phoneShared(conn: TenantConn, studentId: number, e164: string): Promise<boolean> {
+  const local = '0' + e164.replace(/^\+20/, '');
+  const forms = [e164, local, e164.replace(/^\+/, '')];
+  const r = await rows<{ id: number }>(conn, sql`
+    select id from students where id <> ${studentId} and active
+      and (phone = any(${pgArray(forms)}::text[]) or guardian_phone = any(${pgArray(forms)}::text[])) limit 1`);
+  return r.length > 0;
+}
+
+/**
+ * The account a create uses (see the file comment). Caches a unique auto match; never throws for LMS failures. An auto
+ * match is refused (ambiguous) when the account is already another student's, or when it came through a mobile that
+ * several students share without a national-ID match: one LMS account would otherwise serve two students (a revocation
+ * of one would cut the other, a create for each would bill twice).
+ */
 export async function resolveAccount(
   conn: TenantConn, client: LmsClient, scope: { environment: LmsEnvironment; instanceId: number }, s: StudentFacts,
 ): Promise<AccountResolution> {
   const acc = await accountRow(conn, s.id);
   if (acc?.manualAccountNumber) return { kind: 'found', accountNumber: acc.manualAccountNumber, source: 'manual' };
   const cached = validAuto(acc, scope, s);
-  if (cached) return { kind: 'found', accountNumber: cached.accountNumber, source: cached.source };
+  if (cached) {
+    if (!(await accountHolders(conn, s.id, cached.accountNumber, scope)).length) return { kind: 'found', accountNumber: cached.accountNumber, source: cached.source };
+    await cacheAuto(conn, s.id, null);
+    return { kind: 'ambiguous', reason: 'account_in_use' };
+  }
 
   for (const p of searchPhones(s)) {
     let r;
@@ -117,9 +154,18 @@ export async function resolveAccount(
       return { kind: 'ambiguous' };
     }
     if (pick.kind === 'one') {
+      const accountNumber = pick.account.account_number!;
+      if ((await accountHolders(conn, s.id, accountNumber, scope)).length) {
+        await cacheAuto(conn, s.id, null);
+        return { kind: 'ambiguous', reason: 'account_in_use' };
+      }
+      if (!pick.byNid && (await phoneShared(conn, s.id, p.phone))) {
+        await cacheAuto(conn, s.id, null);
+        return { kind: 'ambiguous', reason: 'shared_phone' };
+      }
       const source: LmsAccountSource = pick.byNid ? 'nid' : p.source;
-      await cacheAuto(conn, s.id, { accountNumber: pick.account.account_number!, source, identifier: p.phone, ...scope });
-      return { kind: 'found', accountNumber: pick.account.account_number!, source };
+      await cacheAuto(conn, s.id, { accountNumber, source, identifier: p.phone, ...scope });
+      return { kind: 'found', accountNumber, source };
     }
   }
   await cacheAuto(conn, s.id, null);
@@ -159,11 +205,21 @@ export async function studentLms(conn: TenantConn, studentId: number): Promise<L
   };
 }
 
-/** PUT API.lms.studentAccount(id): set / clear the manual number (audited); the waiting rows run again. */
-export async function setManualAccount(tenant: TenantRecord, studentId: number, accountNumber: string | null, actor: { userId: number | null; ip: string | null }): Promise<LmsStudentLms> {
+/**
+ * PUT API.lms.studentAccount(id): set / clear the manual number (audited); the waiting rows run again. A number another
+ * student already holds answers 409 lms_account_in_use (details.studentIds) unless `force` (a really shared account).
+ */
+export async function setManualAccount(
+  tenant: TenantRecord, studentId: number, accountNumber: string | null, actor: { userId: number | null; ip: string | null }, force = false,
+): Promise<LmsStudentLms> {
   const requeued = await runInTx(async (tx) => {
     if (!(await studentFacts(tx, studentId))) throw notFound();
     const before = await accountRow(tx, studentId);
+    if (accountNumber && accountNumber !== before?.manualAccountNumber && !force) {
+      const s = await loadSettings(tx);
+      const holders = await accountHolders(tx, studentId, accountNumber, s.instanceId != null ? { environment: s.environment, instanceId: s.instanceId } : null);
+      if (holders.length) throw lmsError('lms_account_in_use', { studentIds: holders });
+    }
     await tx.execute(sql`
       insert into lms_student_accounts (student_id, manual_account_number, updated_at, updated_by)
       values (${studentId}, ${accountNumber}, now(), ${actor.userId}::int)
@@ -171,7 +227,7 @@ export async function setManualAccount(tenant: TenantRecord, studentId: number, 
     if ((before?.manualAccountNumber ?? null) !== accountNumber) {
       await audit(tx, {
         userId: actor.userId, model: 'lms-student-account', recordId: studentId, action: 'update', ip: actor.ip,
-        changes: { manualAccountNumber: [before?.manualAccountNumber ?? null, accountNumber] },
+        changes: { manualAccountNumber: [before?.manualAccountNumber ?? null, accountNumber], ...(force ? { forced: true } : {}) },
       });
     }
     // the rows that waited for an account run again (a leased row is only re-timed: the worker owns its status)
@@ -189,8 +245,14 @@ export async function setManualAccount(tenant: TenantRecord, studentId: number, 
   return studentLms(tdb(), studentId);
 }
 
-/** POST API.lms.studentLookup(id): candidates of the identifier, or of the student's / guardian's mobile. Stores nothing. */
-export async function lookupAccounts(tenant: TenantRecord, studentId: number, identifier: string | undefined): Promise<LmsLookupResult> {
+/**
+ * POST API.lms.studentLookup(id): candidates of the student's own mobile and the guardian's (with names), or of a
+ * free-text identifier — then only account numbers and the national-ID check, never names or grades of whoever owns
+ * that phone / email. Stores nothing; every lookup is audited (`lms-lookup`, the student id and the counts only).
+ */
+export async function lookupAccounts(
+  tenant: TenantRecord, studentId: number, identifier: string | undefined, actor: { userId: number | null; ip: string | null } = { userId: null, ip: null },
+): Promise<LmsLookupResult> {
   const conn = tdb();
   const s = await studentFacts(conn, studentId);
   if (!s) throw notFound();
@@ -198,9 +260,15 @@ export async function lookupAccounts(tenant: TenantRecord, studentId: number, id
   const scope = scopeOf(row);
   const calls: NonNullable<ClientContext['calls']> = [];
   const client = lmsClient(credentialsOf(row, tenant), { tenant, calls });
-  const searches: { identifier: string; matchedBy: LmsAccountCandidate['matchedBy'] }[] = identifier
-    ? [{ identifier: normalizeEgMobile(identifier) ?? identifier.trim(), matchedBy: 'identifier' }]
-    : searchPhones(s).map((p) => ({ identifier: p.phone, matchedBy: p.source }));
+  const own = searchPhones(s);
+  let searches: { identifier: string; matchedBy: LmsAccountCandidate['matchedBy'] }[];
+  if (identifier) {
+    const asPhone = normalizeEgMobile(identifier);
+    const mine = asPhone ? own.find((p) => p.phone === asPhone) : undefined;
+    searches = [mine ? { identifier: mine.phone, matchedBy: mine.source } : { identifier: asPhone ?? identifier.trim(), matchedBy: 'identifier' }];
+  } else {
+    searches = own.map((p) => ({ identifier: p.phone, matchedBy: p.source }));
+  }
   const nid = digits(s.nationalId);
   const candidates: LmsAccountCandidate[] = [];
   const searched: LmsLookupResult['searched'] = [];
@@ -210,12 +278,13 @@ export async function lookupAccounts(tenant: TenantRecord, studentId: number, id
       if (r.outcome.kind !== 'ok' || !r.data) throw lmsError(lmsErrorCodeOf(r.outcome));
       const found = r.data.accounts.filter((a) => a.role === 'students' && !!a.account_number);
       searched.push({ identifier: q.identifier, matchedBy: q.matchedBy, found: found.length });
+      const named = q.matchedBy !== 'identifier';
       for (const a of found) {
         if (candidates.some((c) => c.accountNumber === a.account_number)) continue;
         const theirs = digits(a.identification_number);
         candidates.push({
-          accountNumber: a.account_number!, displayName: a.display_name, educationGrade: a.education_grade, matchedBy: q.matchedBy,
-          nidMatch: nid && theirs ? nid === theirs : null,
+          accountNumber: a.account_number!, displayName: named ? a.display_name : null, educationGrade: named ? a.education_grade : null,
+          matchedBy: q.matchedBy, nidMatch: nid && theirs ? nid === theirs : null,
         });
       }
     }
@@ -224,6 +293,10 @@ export async function lookupAccounts(tenant: TenantRecord, studentId: number, id
     throw e;
   } finally {
     await recordEvents(conn, calls).catch(() => undefined);
+    await audit(conn, {
+      userId: actor.userId, model: 'lms-lookup', recordId: studentId, action: 'lookup', ip: actor.ip,
+      changes: { searched: searched.map((x) => ({ matchedBy: x.matchedBy, found: x.found })), freeText: searches.some((x) => x.matchedBy === 'identifier') },
+    }).catch(() => undefined);
   }
   return { candidates, searched };
 }

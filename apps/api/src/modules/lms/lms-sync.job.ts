@@ -14,16 +14,21 @@ import type { TenantConn, TenantRecord } from '../../db/types.js';
 import { monthlyBillingJobEnabled, registerDailyCenterHook } from '../billing/monthly-billing.job.js';
 import { notificationHub } from '../notifications/hub.js';
 import { lmsDaily } from './lms-daily.js';
-import { cachedEnabled, lmsShutdown, lmsTiming } from './lms-runtime.js';
+import { REVOCATION_SQL, cachedEnabled, lmsShutdown, lmsTiming } from './lms-runtime.js';
 import { runCenter, stopLmsWake } from './lms-wake.js';
 import './lms-worker.js'; // registers the drain with lms-wake
 
 export const ACTIVE_WITHIN_MS = 30 * 60_000;
 
-/** Is there LMS work in this center right now? (one cheap statement) */
+/**
+ * Is there LMS work in this center right now? (one cheap statement) Rows of a frozen scope never count; while the
+ * integration is disabled only the money-relevant rows of its scope do (REVOCATION_SQL).
+ */
 export async function hasLmsWork(db: TenantConn): Promise<boolean> {
-  const r = await db.execute(sql`select exists (select 1 from lms_queue where due_at <= now())
-    or exists (select 1 from lms_subscriptions where next_attempt_at <= now() and (locked_until is null or locked_until < now())) as work`);
+  const r = await db.execute(sql`select
+      exists (select 1 from lms_queue q, lms_settings s where s.id = 1 and s.enabled and q.due_at <= now())
+      or exists (select 1 from lms_subscriptions r join lms_settings s on s.id = 1 and r.environment = s.environment and r.instance_id = s.instance_id
+        where r.next_attempt_at <= now() and (r.locked_until is null or r.locked_until < now()) and (s.enabled or ${REVOCATION_SQL})) as work`);
   return !!(r.rows[0] as { work?: boolean } | undefined)?.work;
 }
 

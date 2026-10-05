@@ -6,14 +6,15 @@
  *
  * - lms.no_account: once per row (dedupe lms-no-account:{rowId}, rows.notified_at); more than 3 in one drain → one
  *   summary { count } linking «اشتراكات المنصة».
- * - lms.sync_failed: a row ended failed (dedupe lms-sync-failed:{rowId}:{day}; summary above 3), or the center was
- *   paused (dedupe lms-paused:{day}, link the settings).
+ * - lms.sync_failed: a row ended failed (dedupe lms-sync-failed:{rowId}:{day}; summary above 3); a remove / suspend /
+ *   unsuspend failing for a day (once per key: lms-stuck:{rowId}:{key}); the center was paused (dedupe
+ *   lms-paused:{day}, or once per saved secret when it cannot be read; link the settings).
  * - lms.access_revoked: after a void, removed (not billable) or suspended (billable); dedupe lms-revoked:{rowId}:{key}.
  * - lms.mapping_missing: from the daily pass (lms-daily.ts).
  */
 import { Logger } from '@nestjs/common';
 import { sql, type SQL } from 'drizzle-orm';
-import { LMS_ERRORS, LMS_LINKS, LMS_REVOKE_OUTCOMES, cairoToday, type L, type LmsErrorCode, type NotifParams } from '@ecms/shared';
+import { LMS_ERRORS, LMS_LINKS, LMS_REVOKE_OUTCOMES, LMS_STATUS_REASONS, cairoToday, type L, type LmsErrorCode, type NotifParams } from '@ecms/shared';
 import type { TenantConn, TenantRecord } from '../../db/types.js';
 import { pgArray } from '../billing/sql.js';
 import { publish } from '../notifications/bus.js';
@@ -36,12 +37,23 @@ export interface RowRef {
 
 export interface NotifyBatch {
   noAccount: RowRef[];
-  failed: (RowRef & { code: LmsErrorCode })[];
+  /** a row needs staff (`reason`: an LMS_ERRORS message or a LMS_STATUS_REASONS label) */
+  failed: (RowRef & { reason: L })[];
+  /** a remove / suspend / unsuspend failing for a day: told once per key */
+  stuck: (RowRef & { opKey: string | null })[];
   revoked: (RowRef & { action: 'removed' | 'suspended'; billable: 0 | 1; opKey: string | null })[];
   paused: LmsErrorCode | null;
+  /** dedupe of the pause notice (default: one per Cairo day) */
+  pausedKey?: string;
 }
 
-export const emptyBatch = (): NotifyBatch => ({ noAccount: [], failed: [], revoked: [], paused: null });
+export const emptyBatch = (): NotifyBatch => ({ noAccount: [], failed: [], stuck: [], revoked: [], paused: null });
+
+/** The notice text of a failed row: a LMS_STATUS_REASONS key, else an LMS error code. */
+export function failedReason(o: { code?: LmsErrorCode | null; reason?: string | null }): L {
+  const r = o.reason ? (LMS_STATUS_REASONS as Record<string, L>)[o.reason] : undefined;
+  return r ?? LMS_ERRORS[o.code ?? 'lms_unreachable'].message;
+}
 
 const studentNameSql = (studentId: number): SQL => sql`(select jsonb_build_object('studentName', ${personSql('st')}) from students st where st.id = ${studentId})`;
 
@@ -73,7 +85,7 @@ export async function flushNotifications(conn: TenantConn, tenant: TenantRecord,
   if (b.paused) {
     await send(conn, tenant, {
       kind: 'lms.sync_failed', params: { reason: LMS_ERRORS[b.paused].message }, link: LMS_LINKS.settings, ref: { paused: b.paused },
-      audience: LMS_AUDIENCE, dedupeKey: `lms-paused:${day}`,
+      audience: LMS_AUDIENCE, dedupeKey: b.pausedKey ?? `lms-paused:${day}`,
     });
   }
 
@@ -99,11 +111,19 @@ export async function flushNotifications(conn: TenantConn, tenant: TenantRecord,
   } else {
     for (const r of b.failed) {
       await send(conn, tenant, {
-        kind: 'lms.sync_failed', params: { ...rowParams(r), reason: LMS_ERRORS[r.code].message as L }, paramsSql: studentNameSql(r.studentId),
+        kind: 'lms.sync_failed', params: { ...rowParams(r), reason: r.reason }, paramsSql: studentNameSql(r.studentId),
         link: LMS_LINKS.subscription(r.rowId), ref: { rowId: r.rowId, studentId: r.studentId }, audience: LMS_AUDIENCE,
         dedupeKey: `lms-sync-failed:${r.rowId}:${day}`,
       });
     }
+  }
+
+  for (const r of b.stuck) {
+    await send(conn, tenant, {
+      kind: 'lms.sync_failed', params: { ...rowParams(r), reason: LMS_ERRORS.lms_unreachable.message }, paramsSql: studentNameSql(r.studentId),
+      link: LMS_LINKS.subscription(r.rowId), ref: { rowId: r.rowId, studentId: r.studentId, stuck: true }, audience: LMS_AUDIENCE,
+      dedupeKey: `lms-stuck:${r.rowId}:${r.opKey ?? ''}`,
+    });
   }
 
   for (const r of b.revoked) {

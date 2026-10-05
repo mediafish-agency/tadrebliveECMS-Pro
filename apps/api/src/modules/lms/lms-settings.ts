@@ -29,7 +29,7 @@ import { rows, toIso } from '../billing/sql.js';
 import { afterCommit } from '../notifications/bus.js';
 import { LmsTransportError, type LmsCredentials } from './lms-client.js';
 import { lmsError, lmsErrorCodeOf } from './lms-errors.js';
-import { lmsClient, noteEnabled, recordEvents, type ClientContext } from './lms-runtime.js';
+import { REVOCATION_SQL, lmsClient, noteEnabled, recordEvents, type ClientContext } from './lms-runtime.js';
 import type { LmsSettingsUpdateBody, LmsTestRequestBody } from './lms.schemas.js';
 import { lmsWake } from './lms-wake.js';
 
@@ -44,7 +44,7 @@ export async function loadSettings(conn: TenantConn): Promise<LmsSettingsRow> {
   return again!;
 }
 
-const PAUSED: ReadonlySet<string> = new Set<LmsPausedReason>(['lms_auth_failed', 'lms_forbidden']);
+const PAUSED: ReadonlySet<string> = new Set<LmsPausedReason>(['lms_auth_failed', 'lms_forbidden', 'lms_secret_unreadable']);
 const pausedReason = (v: string | null): LmsPausedReason | null => (v && PAUSED.has(v) ? (v as LmsPausedReason) : null);
 
 export function settingsDto(row: LmsSettingsRow): LmsSettingsDto {
@@ -83,6 +83,19 @@ export function openSecret(row: Pick<LmsSettingsRow, 'secretEnc'>, tenant: Pick<
   } catch (e) {
     if (e instanceof SecretBoxError && e.code === 'key_missing') throw lmsError('lms_server_key_missing');
     throw lmsError('lms_not_configured', { missing: 'secret', reason: 'unreadable' });
+  }
+}
+
+/** The saved credentials without throwing: why they are not usable when they are not. */
+export function tryCredentials(row: LmsSettingsRow, tenant: Pick<TenantRecord, 'dbName'>):
+  { ok: true; creds: LmsCredentials } | { ok: false; why: 'missing' | 'unreadable' | 'key_missing' } {
+  if (!row.publicKey || !row.secretEnc) return { ok: false, why: 'missing' };
+  const box = secretBox();
+  if (!box.ready) return { ok: false, why: 'key_missing' };
+  try {
+    return { ok: true, creds: { publicKey: row.publicKey, secret: box.open(row.secretEnc, lmsSecretAad(tenant.dbName)).plain, environment: row.environment } };
+  } catch {
+    return { ok: false, why: 'unreadable' };
   }
 }
 
@@ -163,6 +176,13 @@ export async function saveSettings(tenant: TenantRecord, body: LmsSettingsUpdate
     if (body.enabled === true) throw lmsError('lms_not_configured', { missing: 'instanceId' });
     enabled = false; // the environment changed without an instance: the integration stops
   }
+  // the current scope still owes the LMS a remove / suspend (or holds a write in doubt): it would be frozen
+  const scopeChanging = envChanged || instanceId !== (cur.instanceId ?? null);
+  if (scopeChanging && cur.instanceId != null && body.confirmPendingRevocations !== true) {
+    const left = await rows<{ n: number }>(tdb(), sql`select count(*)::int as n from lms_subscriptions r
+      where r.environment = ${cur.environment} and r.instance_id = ${cur.instanceId} and ${REVOCATION_SQL}`);
+    if (left[0]?.n) throw lmsError('lms_pending_revocations', { count: left[0].n });
+  }
   const keysChanged = body.publicKey !== undefined || body.secret !== undefined;
   const needsCheck = enabled || (instanceId !== null && (instanceId !== cur.instanceId || keysChanged || envChanged));
 
@@ -220,6 +240,7 @@ export async function saveSettings(tenant: TenantRecord, body: LmsSettingsUpdate
     if (enabled !== cur.enabled) changes['enabled'] = [cur.enabled, enabled];
     if (syncFrom !== (cur.syncFromMonth ?? null)) changes['syncFromMonth'] = [cur.syncFromMonth ?? null, syncFrom];
     if (cur.pausedReason) changes['unpaused'] = cur.pausedReason;
+    if (scopeChanging && body.confirmPendingRevocations) changes['confirmPendingRevocations'] = true;
     await audit(tx, { userId: actor.userId, model: 'lms-settings', recordId: 1, action: 'update', changes, ip: actor.ip });
     return row!;
   });

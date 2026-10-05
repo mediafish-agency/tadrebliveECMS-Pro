@@ -582,6 +582,11 @@ export const lmsSubscriptions = pgTable('lms_subscriptions', {
   subscribedAt: ts(),
   /** a 409 named our own subscription and the row took it over */
   adopted: boolean().notNull().default(false),
+  /**
+   * fingerprint of the public key the subscription was created / adopted with (lmsKeyFingerprint, migration 0007):
+   * remove / suspend / unsuspend never run with another developer account's keys (it could not manage it)
+   */
+  keyFp: text(),
   /* write protocol */
   opSeq: integer().notNull().default(0),
   op: text().$type<LmsOp>(),

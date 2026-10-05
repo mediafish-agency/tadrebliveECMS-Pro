@@ -3,6 +3,7 @@
  * never identifiers or the secret), the test hook that swaps the transport, the env timing overrides, the
  * enabled-centers cache the sweep and the wake-ups read, and the access checks of the REST layer.
  */
+import { createHash } from 'node:crypto';
 import { ForbiddenException, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { LMS_TIMING, canManageLms, canSeeLms, canSyncLms } from '@ecms/shared';
@@ -71,6 +72,19 @@ export async function recordEvents(conn: TenantConn, calls: readonly (LmsCallLog
   await conn.execute(sql`insert into lms_events (row_id, op, op_key, code, outcome, message, ms, replayed) values ${sql.join(v, sql`, `)}`);
 }
 
+/**
+ * Fingerprint of a developer public key (lms_subscriptions.key_fp, op_params.keyFp): a remove / suspend / unsuspend or
+ * the resend of a write in doubt never runs under another developer account (another ledger, another owner).
+ */
+export const lmsKeyFingerprint = (publicKey: string): string => createHash('sha256').update(publicKey.trim()).digest('hex').slice(0, 16);
+
+/**
+ * SQL (alias r): the row still has LMS work that money depends on: a live subscription of an unpaid month (remove /
+ * suspend to do) or a write in doubt. Such rows are worked even while the integration is disabled, and a change of
+ * environment / instance needs a confirmation while some are left.
+ */
+export const REVOCATION_SQL = sql`((not r.desired and r.status in ('active', 'removing', 'conflict')) or r.in_doubt)`;
+
 /* ------------------------------------------------------------------ timing */
 
 export interface LmsTimingNow {
@@ -94,18 +108,25 @@ export function cachedEnabled(tenantId: number, now = Date.now()): boolean | und
   return c && now - c.at < ENABLED_TTL_MS ? c.enabled : undefined;
 }
 
+/** Settings were saved: enabled → cached on; disabled → forgotten (pending revocations may still need the worker). */
 export function noteEnabled(tenantId: number, enabled: boolean): void {
-  enabledCache.set(tenantId, { enabled, at: Date.now() });
+  if (enabled) enabledCache.set(tenantId, { enabled, at: Date.now() });
+  else enabledCache.delete(tenantId);
 }
 
-/** Read (and cache) whether the center has the integration enabled. */
+/**
+ * Read (and cache) whether the center needs the LMS worker: the integration is enabled, or — disabled — its scope still
+ * holds money-relevant rows (REVOCATION_SQL: a live subscription of an unpaid month, a write in doubt).
+ */
 export async function isLmsEnabled(conn: TenantConn, tenantId: number): Promise<boolean> {
   const c = cachedEnabled(tenantId);
   if (c !== undefined) return c;
-  const r = await conn.execute(sql`select enabled from lms_settings where id = 1`).catch(() => null);
-  const enabled = !!(r?.rows[0] as { enabled?: boolean } | undefined)?.enabled;
-  noteEnabled(tenantId, enabled);
-  return enabled;
+  const r = await conn.execute(sql`select s.enabled or exists (select 1 from lms_subscriptions r
+      where r.environment = s.environment and r.instance_id = s.instance_id and ${REVOCATION_SQL}) as on
+    from lms_settings s where s.id = 1`).catch(() => null);
+  const on = !!(r?.rows[0] as { on?: boolean } | undefined)?.on;
+  enabledCache.set(tenantId, { enabled: on, at: Date.now() });
+  return on;
 }
 
 /* ------------------------------------------------------------------ access (teacher-limited users always refused) */

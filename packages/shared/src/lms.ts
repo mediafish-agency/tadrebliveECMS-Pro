@@ -143,6 +143,31 @@ export const LMS_SKIPPABLE_STATUSES = ['pending', 'no_mapping', 'no_account', 'a
 const inList = (list: readonly string[], s: string): boolean => list.includes(s);
 export const isLmsAttention = (s: string): boolean => inList(LMS_ATTENTION_STATUSES, s);
 
+/** The parts of a row the action helpers read (LmsSubscriptionRow, or a `lms-subscription` record). */
+export interface LmsRowFacts {
+  status: string;
+  statusReason?: string | null;
+  desired: boolean;
+}
+
+/**
+ * The LMS side still differs from the month: an unpaid month whose subscription is live (a remove / suspend to do) or
+ * a paid month whose subscription is suspended / being removed / removed (an unsuspend / create to do). The worker
+ * keeps retrying these; staff may retry them too.
+ */
+export function lmsNeedsSync(r: LmsRowFacts): boolean {
+  return r.desired ? r.status === 'suspended' || r.status === 'removing' || r.status === 'removed' : r.status === 'active' || r.status === 'removing';
+}
+
+/**
+ * Staff «إعادة المحاولة» is offered (API.lms.subscriptionRetry): LMS_RETRYABLE_STATUSES (`disabled` only when skipped),
+ * and any row whose LMS side still differs from the month (lmsNeedsSync). LmsSubscriptionRow.canRetry is this.
+ */
+export function lmsCanRetry(r: LmsRowFacts): boolean {
+  if (r.status === 'disabled') return r.statusReason === 'skipped';
+  return inList(LMS_RETRYABLE_STATUSES, r.status) || lmsNeedsSync(r);
+}
+
 /** The status as registry selection options (coloured by tone). */
 export function lmsStatusOptions(): SelectionOption[] {
   return LMS_SYNC_STATUS_KEYS.map((value) => ({ value, label: LMS_SYNC_STATUSES[value].label, color: LMS_TONE_BADGE[LMS_SYNC_STATUSES[value].tone] }));
@@ -169,6 +194,35 @@ export const LMS_STATUS_REASONS = {
   billed: { ar: 'احتُسبت تكلفة الاشتراك، فأُوقف بدلًا من إلغائه', en: 'Already billed, so it was suspended instead' },
   /** remove refused: older than the LMS's 7-day window → suspended */
   window_expired: { ar: 'انقضت مهلة الإلغاء، فأُوقف الاشتراك بدلًا من إلغائه', en: 'The removal window passed, so it was suspended instead' },
+  /** a create whose result is unknown for longer than LMS_TIMING.inDoubtConfirmHours: not resent automatically (failed) */
+  in_doubt_expired: {
+    ar: 'لم تتأكد نتيجة طلب الاشتراك، وانقضت مهلة إعادة المحاولة التلقائية. راجع الاشتراك على المنصة، ثم أكّد إعادة المحاولة.',
+    en: 'The result of the subscription request is unknown and the automatic retry window has passed. Check the platform, then confirm a retry.',
+  },
+  /** staff confirmed the retry of an in-doubt create (resent with the same key while the LMS still remembers it) */
+  in_doubt_confirmed: { ar: 'أُكّدت إعادة المحاولة', en: 'Retry confirmed' },
+  /** a remove / suspend / unsuspend answered «not found» (removed elsewhere, instance unlinked, another developer account) */
+  not_found_on_lms: {
+    ar: 'لم تعثر المنصة على هذا الاشتراك لحساب المطوّر الحالي. راجعه مع إدارة المنصة.',
+    en: 'The platform did not find this subscription for the current developer account. Check it with the platform team.',
+  },
+  /** the subscription was created with other developer keys than the ones saved now: this account cannot manage it */
+  key_changed: {
+    ar: 'أُنشئ هذا الاشتراك بمفاتيح حساب مطوّر آخر، ولا يمكن تعديله بالمفاتيح الحالية.',
+    en: 'This subscription was created with another developer account’s keys and cannot be changed with the current ones.',
+  },
+  /** the LMS kept rejecting a remove / suspend / unsuspend request (400) */
+  lms_rejected: { ar: 'رفضت المنصة الطلب أكثر من مرة. راجع الخطأ، ثم أعد المحاولة.', en: 'The platform kept rejecting the request. Check the error, then retry.' },
+  /** an automatic match whose account number is already used by another student */
+  account_in_use: {
+    ar: 'رقم حساب المنصة المطابق مستخدم لطالب آخر. أدخل رقم حساب المنصة لهذا الطالب.',
+    en: 'The matching platform account is already used by another student. Enter this student’s platform account number.',
+  },
+  /** an automatic match through a mobile shared by several students (siblings), without a national-ID match */
+  shared_phone: {
+    ar: 'رقم المحمول مسجّل لأكثر من طالب. أدخل رقم حساب المنصة لهذا الطالب.',
+    en: 'The mobile number belongs to several students. Enter this student’s platform account number.',
+  },
 } as const satisfies Record<string, L>;
 export type LmsStatusReason = keyof typeof LMS_STATUS_REASONS;
 
@@ -305,12 +359,14 @@ function monthsBetween(a: string, b: string): number {
  */
 export const LMS_ERROR_CODES = [
   'lms_not_configured', 'lms_server_key_missing', 'lms_auth_failed', 'lms_forbidden', 'lms_unreachable', 'lms_invalid_course',
-  'lms_group_required', 'lms_instance_not_found',
+  'lms_group_required', 'lms_instance_not_found', 'lms_secret_unreadable',
 ] as const;
 export type LmsErrorCode = (typeof LMS_ERROR_CODES)[number];
 
 /** Request-level refusals of /api/lms/* (no LMS call involved). */
-export const LMS_REQUEST_ERROR_CODES = ['lms_confirm_production', 'lms_confirm_in_doubt', 'lms_not_retryable'] as const;
+export const LMS_REQUEST_ERROR_CODES = [
+  'lms_confirm_production', 'lms_confirm_in_doubt', 'lms_not_retryable', 'lms_account_in_use', 'lms_pending_revocations',
+] as const;
 export type LmsRequestErrorCode = (typeof LMS_REQUEST_ERROR_CODES)[number];
 
 export type LmsApiErrorCode = LmsErrorCode | LmsRequestErrorCode;
@@ -384,6 +440,30 @@ export const LMS_ERRORS: Readonly<Record<LmsApiErrorCode, { status: number; mess
     status: 409,
     message: { ar: 'لا يمكن تنفيذ هذه العملية على الاشتراك في حالته الحالية.', en: 'This action is not available for the subscription in its current status.' },
   },
+  /** the saved secret cannot be opened on this server (another center's value, a removed server key): sync is paused */
+  lms_secret_unreadable: {
+    status: 409,
+    message: {
+      ar: 'تعذّرت قراءة المفتاح السري المحفوظ، فتوقفت المزامنة. أدخل المفتاح السري مرة أخرى.',
+      en: 'The saved secret key cannot be read, so the sync is paused. Enter the secret key again.',
+    },
+  },
+  /** PUT studentAccount: the number is already another student's (manual, matched, or used by a subscription); details.studentIds */
+  lms_account_in_use: {
+    status: 409,
+    message: {
+      ar: 'رقم حساب المنصة مستخدم لطالب آخر. تأكد من الرقم، أو أكّد الحفظ إذا كان الحساب مشتركًا فعلًا.',
+      en: 'This platform account number is used by another student. Check it, or confirm saving if the account really is shared.',
+    },
+  },
+  /** PUT settings changes the environment / instance while subscriptions of the current one still have to be taken back */
+  lms_pending_revocations: {
+    status: 409,
+    message: {
+      ar: 'توجد اشتراكات لم يُلغَ أو يُوقف وصولها بعد في الإعداد الحالي. انتظر اكتمالها، أو أكّد التغيير، وستبقى كما هي.',
+      en: 'Some subscriptions of the current setup still have to be removed or suspended. Wait for them, or confirm the change and they stay as they are.',
+    },
+  },
 };
 
 /* ------------------------------------------------------------------ limits and timing */
@@ -415,8 +495,18 @@ export const LMS_TIMING = {
   waitingRecheckSec: [600, 3600, 21600],
   /** identical writes inside the LMS's 120 s collapse window are deferred to keep them distinct */
   spacingSec: 130,
-  /** a staff retry of a row in doubt for longer than this needs confirmInDoubt (it uses a new key) */
+  /**
+   * an in-doubt create older than this is not resent automatically (failed, reason in_doubt_expired) and a staff retry
+   * needs confirmInDoubt; the same key is resent until inDoubtForgetHours, a new one after that
+   */
   inDoubtConfirmHours: 20,
+  /** the LMS forgets idempotency keys after 24 h */
+  inDoubtForgetHours: 24,
+  /** a remove / suspend / unsuspend never stops: after backoffSec, every 6 h for a day, then daily (same key) */
+  lifecycleSlowRetrySec: [21600, 21600, 21600, 21600],
+  lifecycleDailyRetrySec: 86400,
+  /** staff are told once when a remove / suspend / unsuspend has been failing this long */
+  lifecycleStuckNotifyHours: 24,
   /** the LMS removes (not billed) within 7 days of creation; ECMS tries remove up to 8 days, then suspends */
   lmsRemoveWindowDays: 7,
   removeTryDays: 8,
@@ -484,7 +574,7 @@ export interface LmsStatus {
   serverKeyReady: boolean;
 }
 
-export type LmsPausedReason = Extract<LmsErrorCode, 'lms_auth_failed' | 'lms_forbidden'>;
+export type LmsPausedReason = Extract<LmsErrorCode, 'lms_auth_failed' | 'lms_forbidden' | 'lms_secret_unreadable'>;
 
 /**
  * GET / PUT API.lms.settings (lms:manage). Lives in its own table (lms_settings), never in center_settings: the secret
@@ -536,6 +626,11 @@ export interface LmsSettingsUpdate {
   /** 'YYYY-MM-01' */
   syncFromMonth?: string | null;
   confirmProduction?: boolean;
+  /**
+   * Changing the environment or instance while rows of the current one still wait for a remove / suspend (or a write
+   * in doubt) answers 409 lms_pending_revocations (details.count); true changes it anyway (those rows stay as they are).
+   */
+  confirmPendingRevocations?: boolean;
 }
 
 /**
@@ -768,6 +863,8 @@ export interface LmsStudentLms {
 export interface LmsAccountUpdate {
   /** LMS_ACCOUNT_NUMBER_RE after removing spaces */
   accountNumber: string | null;
+  /** save even when another student already uses the number (else 409 lms_account_in_use) */
+  force?: boolean;
 }
 
 /**

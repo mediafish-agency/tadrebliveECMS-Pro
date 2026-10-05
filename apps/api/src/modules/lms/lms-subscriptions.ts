@@ -10,7 +10,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import {
-  LMS_ATTENTION_STATUSES, LMS_RETRYABLE_STATUSES, LMS_SKIPPABLE_STATUSES, LMS_TIMING,
+  LMS_ATTENTION_STATUSES, LMS_RETRYABLE_STATUSES, LMS_SKIPPABLE_STATUSES, LMS_TIMING, lmsCanRetry,
   type LmsBulkRetryResult, type LmsSubscriptionRow, type LmsSyncStatus,
 } from '@ecms/shared';
 import { runInTx, tdb } from '../../core/tenancy/tenant-context.js';
@@ -25,14 +25,20 @@ import { lmsWake } from './lms-wake.js';
 
 export type SubscriptionRowDb = typeof lmsSubscriptions.$inferSelect;
 
-const IN_DOUBT_CONFIRM_MS = LMS_TIMING.inDoubtConfirmHours * 3_600_000;
+const HOUR_MS = 3_600_000;
+const IN_DOUBT_CONFIRM_MS = LMS_TIMING.inDoubtConfirmHours * HOUR_MS;
 
-const retryable = (r: Pick<SubscriptionRowDb, 'status' | 'statusReason'>): boolean =>
-  (LMS_RETRYABLE_STATUSES as readonly string[]).includes(r.status) && (r.status !== 'disabled' || r.statusReason === 'skipped');
+const retryable = (r: Pick<SubscriptionRowDb, 'status' | 'statusReason' | 'desired'>): boolean => lmsCanRetry(r);
 const skippable = (r: Pick<SubscriptionRowDb, 'status' | 'subscriptionId' | 'inDoubt'>): boolean =>
   (LMS_SKIPPABLE_STATUSES as readonly string[]).includes(r.status) && r.subscriptionId == null && !r.inDoubt;
-const needsConfirm = (r: Pick<SubscriptionRowDb, 'inDoubt' | 'doubtSince'>, now = Date.now()): boolean =>
-  r.inDoubt && !!r.doubtSince && now - new Date(r.doubtSince).getTime() > IN_DOUBT_CONFIRM_MS;
+/**
+ * A create in doubt for longer than inDoubtConfirmHours: the LMS may forget its key soon (24 h), so a retry needs an
+ * explicit confirmation. (A remove / suspend / unsuspend in doubt is simply resent: the LMS checks the state.)
+ */
+const needsConfirm = (r: Pick<SubscriptionRowDb, 'inDoubt' | 'doubtSince' | 'op'>, ageMs?: number | null): boolean => {
+  if (!r.inDoubt || r.op !== 'create' || !r.doubtSince) return false;
+  return (ageMs ?? Date.now() - new Date(r.doubtSince).getTime()) > IN_DOUBT_CONFIRM_MS;
+};
 
 export function rowDto(r: SubscriptionRowDb): LmsSubscriptionRow {
   return {
@@ -55,9 +61,18 @@ export async function loadRowsOf(conn: TenantConn, o: { studentId: number; envir
     .orderBy(sql`${lmsSubscriptions.periodMonth} desc, ${lmsSubscriptions.id} desc`);
 }
 
-async function loadRow(conn: TenantConn, id: number, lock = false): Promise<SubscriptionRowDb | undefined> {
-  const q = conn.select().from(lmsSubscriptions).where(sql`${lmsSubscriptions.id} = ${id}`).limit(1);
-  const [r] = lock ? await q.for('update') : await q;
+async function loadRow(conn: TenantConn, id: number): Promise<SubscriptionRowDb | undefined> {
+  const [r] = await conn.select().from(lmsSubscriptions).where(sql`${lmsSubscriptions.id} = ${id}`).limit(1);
+  return r;
+}
+
+/** The row locked, with its lease and doubt age judged on the database clock. */
+async function lockRow(conn: TenantConn, id: number): Promise<{ row: SubscriptionRowDb; leased: boolean; doubtAgeMs: number | null } | undefined> {
+  const [r] = await conn.select({
+    row: lmsSubscriptions,
+    leased: sql<boolean>`coalesce(${lmsSubscriptions.lockedUntil} > now(), false)`,
+    doubtAgeMs: sql<number | null>`(extract(epoch from (now() - ${lmsSubscriptions.doubtSince})) * 1000)::float8`,
+  }).from(lmsSubscriptions).where(sql`${lmsSubscriptions.id} = ${id}`).limit(1).for('update');
   return r;
 }
 
@@ -73,29 +88,46 @@ async function queuePairs(conn: TenantConn, pairs: readonly { studentId: number;
     on conflict (student_id, period_month) do update set due_at = excluded.due_at`);
 }
 
-/** The SET part of a retry: waiting / failed rows become pending; attempts restart; the row is due now. */
+/**
+ * The SET part of a retry: waiting / failed rows become pending; a failed remove / suspend / unsuspend (the row still
+ * holds its subscription) goes back to the live status the op started from, so the worker decides it again;
+ * attempts restart; the row is due now. A row in doubt keeps its key (the worker resends it).
+ */
 const RETRY_SET = sql`
-  status = case when status in ('no_account', 'ambiguous', 'failed') or (status = 'disabled' and status_reason = 'skipped') then 'pending' else status end,
+  status = case
+    when status = 'failed' and subscription_id is not null then case when op = 'unsuspend' then 'suspended' else 'removing' end
+    when status in ('no_account', 'ambiguous', 'failed') or (status = 'disabled' and status_reason = 'skipped') then 'pending'
+    else status end,
   status_reason = case when status in ('no_account', 'ambiguous', 'failed', 'disabled') then null else status_reason end,
   attempts = 0, next_attempt_at = now(), updated_at = now()`;
+
+/** SQL (alias r) of lmsCanRetry: the retryable statuses, and rows whose LMS side still differs from the month. */
+const RETRYABLE_SQL = sql`((r.status = any(${pgArray([...LMS_RETRYABLE_STATUSES])}::text[]) and (r.status <> 'disabled' or r.status_reason = 'skipped'))
+  or (r.desired and r.status in ('suspended', 'removing', 'removed')) or (not r.desired and r.status in ('active', 'removing')))`;
 
 /** POST API.lms.subscriptionRetry(id). */
 export async function retryRow(tenant: TenantRecord, id: number, confirmInDoubt: boolean): Promise<LmsSubscriptionRow> {
   const out = await runInTx(async (tx) => {
-    const r = await loadRow(tx, id, true);
-    if (!r) throw notFound();
+    const got = await lockRow(tx, id);
+    if (!got) throw notFound();
+    const { row: r, leased, doubtAgeMs } = got;
     const s = await loadSettings(tx);
     if (r.environment !== s.environment || r.instanceId !== s.instanceId || !retryable(r)) throw lmsError('lms_not_retryable', { status: r.status });
-    if (needsConfirm(r)) {
-      if (!confirmInDoubt) throw lmsError('lms_confirm_in_doubt');
-      // the LMS forgot the key: the next attempt is a new operation (new key)
-      await tx.execute(sql`update lms_subscriptions set op_seq = op_seq + 1, op = null, op_key = null, op_params = null,
-        in_doubt = false, doubt_since = null where id = ${id}`);
-    }
-    const leased = r.lockedUntil && new Date(r.lockedUntil).getTime() > Date.now();
+    const confirm = needsConfirm(r, doubtAgeMs);
+    if (confirm && !confirmInDoubt) throw lmsError('lms_confirm_in_doubt');
     await tx.execute(leased
       ? sql`update lms_subscriptions set attempts = 0, next_attempt_at = now(), updated_at = now() where id = ${id}`
       : sql`update lms_subscriptions set ${RETRY_SET} where id = ${id}`);
+    if (confirm && !leased) {
+      if ((doubtAgeMs ?? 0) > LMS_TIMING.inDoubtForgetHours * HOUR_MS) {
+        // the LMS has forgotten the key: the next attempt is a new operation (new key), as the staff confirmed
+        await tx.execute(sql`update lms_subscriptions set op_seq = op_seq + 1, op = null, op_key = null, op_params = null,
+          in_doubt = false, doubt_since = null where id = ${id}`);
+      } else {
+        // the LMS still remembers the key (< 24 h): the same key again, now confirmed
+        await tx.execute(sql`update lms_subscriptions set status_reason = 'in_doubt_confirmed' where id = ${id}`);
+      }
+    }
     return (await loadRow(tx, id))!;
   });
   // a waiting-for-mapping or skipped row is re-derived by reconcile
@@ -111,15 +143,14 @@ export async function retryRows(tenant: TenantRecord, body: LmsBulkRetryBody): P
   if (s.instanceId == null) return { queued: 0, skipped: body.ids?.length ?? 0 };
   const statuses: readonly LmsSyncStatus[] = body.status === 'attention' ? LMS_ATTENTION_STATUSES : body.status ? [body.status] : LMS_RETRYABLE_STATUSES;
   const which = body.ids ? sql`and r.id = any(${pgArray(body.ids)}::int[])` : sql``;
-  const confirmBefore = new Date(Date.now() - IN_DOUBT_CONFIRM_MS);
   const candidates = await rows<{ n: number }>(conn, sql`
     select count(*)::int as n from lms_subscriptions r
     where r.environment = ${s.environment} and r.instance_id = ${s.instanceId} and r.status = any(${pgArray([...statuses])}::text[]) ${which}`);
   const updated = await rows<{ studentId: number; periodMonth: string }>(conn, sql`
     update lms_subscriptions r set ${RETRY_SET}
     where r.environment = ${s.environment} and r.instance_id = ${s.instanceId} and r.status = any(${pgArray([...statuses])}::text[]) ${which}
-      and r.status = any(${pgArray([...LMS_RETRYABLE_STATUSES])}::text[]) and (r.status <> 'disabled' or r.status_reason = 'skipped')
-      and not (r.in_doubt and r.doubt_since < ${confirmBefore})
+      and ${RETRYABLE_SQL}
+      and not (r.in_doubt and r.op = 'create' and r.doubt_since < now() - make_interval(hours => ${LMS_TIMING.inDoubtConfirmHours}))
       and (r.locked_until is null or r.locked_until < now())
     returning r.student_id as "studentId", r.period_month as "periodMonth"`);
   await queuePairs(conn, updated);
@@ -131,10 +162,10 @@ export async function retryRows(tenant: TenantRecord, body: LmsBulkRetryBody): P
 /** POST API.lms.subscriptionSkip(id): a row that never reached the LMS → disabled (reason 'skipped'). */
 export async function skipRow(id: number): Promise<LmsSubscriptionRow> {
   return runInTx(async (tx) => {
-    const r = await loadRow(tx, id, true);
-    if (!r) throw notFound();
+    const got = await lockRow(tx, id);
+    if (!got) throw notFound();
+    const { row: r, leased } = got;
     const s = await loadSettings(tx);
-    const leased = r.lockedUntil && new Date(r.lockedUntil).getTime() > Date.now();
     if (r.environment !== s.environment || r.instanceId !== s.instanceId || !skippable(r) || leased) throw lmsError('lms_not_retryable', { status: r.status });
     await tx.execute(sql`update lms_subscriptions set status = 'disabled', status_reason = 'skipped', next_attempt_at = null, updated_at = now()
       where id = ${id}`);

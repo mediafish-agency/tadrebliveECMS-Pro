@@ -4,6 +4,7 @@
  *   - safety net: queue every (student, month) from max(syncFromMonth, last month) on where the settled installments
  *     and the rows disagree (a settled month without a wanted row, a wanted row without a settled month, or an
  *     untouched row whose source group moved to another grade / subject);
+ *   - re-arm: rows whose LMS side still differs from the month and have no next attempt (also while disabled);
  *   - lms.mapping_missing: grades with active monthly plans but no mapping for (grade, subject) this month — and next
  *     month from the 20th;
  *   - lms_events retention (LMS_TIMING.eventsRetentionDays), in batches.
@@ -24,13 +25,15 @@ const PURGE_MAX_BATCHES = 100;
 
 export interface LmsDailyResult {
   queued: number;
+  /** rows given a next attempt again */
+  rearmed: number;
   mappingMissing: number;
   purged: number;
 }
 
 export async function lmsDaily(db: TenantDb | TenantConn, tenant: TenantRecord, asOf: string): Promise<LmsDailyResult> {
   const conn = db as TenantConn;
-  const out: LmsDailyResult = { queued: 0, mappingMissing: 0, purged: 0 };
+  const out: LmsDailyResult = { queued: 0, rearmed: 0, mappingMissing: 0, purged: 0 };
   const step = async (name: string, fn: () => Promise<void>) => {
     try {
       await fn();
@@ -50,8 +53,26 @@ export async function lmsDaily(db: TenantDb | TenantConn, tenant: TenantRecord, 
   });
 
   const s = await loadSettings(conn);
-  if (!s.enabled || s.instanceId == null) return out;
+  if (s.instanceId == null) return out;
   const scope = { environment: s.environment, instanceId: s.instanceId };
+
+  // re-arm every row whose LMS side still differs from the month and that has no next attempt (a lost timer, an old
+  // version, a restart): a remove / suspend / unsuspend / re-create to do, or a write in doubt (a create only within
+  // the 20 h it may be resent automatically). Also while disabled: revocations must still happen.
+  await step('re-arm', async () => {
+    const r = await conn.execute(sql`
+      update lms_subscriptions r set next_attempt_at = now(), updated_at = now()
+      where r.environment = ${scope.environment} and r.instance_id = ${scope.instanceId} and r.next_attempt_at is null
+        and (r.locked_until is null or r.locked_until < now()) and r.status <> 'failed'
+        and ((r.in_doubt and r.op is not null and (r.op <> 'create' or r.doubt_since > now() - make_interval(hours => ${LMS_TIMING.inDoubtConfirmHours})))
+          or (not r.in_doubt and ((not r.desired and r.status in ('active', 'removing'))
+            or (r.desired and r.status in ('suspended', 'removing', 'removed') and ${s.enabled}))))`);
+    out.rearmed = r.rowCount ?? 0;
+  });
+  if (!s.enabled) {
+    lmsWake(tenant);
+    return out;
+  }
   const thisMonth = firstOfMonth(asOf)!;
   const from = [s.syncFromMonth ?? thisMonth, shiftMonth(thisMonth, -1)].sort().at(-1)!;
 
