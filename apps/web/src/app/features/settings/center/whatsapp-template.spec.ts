@@ -6,7 +6,7 @@ describe('insertToken', () => {
   it('inserts at the cursor as a word of its own', () => {
     expect(insertToken('أهلاً يا', 8, 8, '{guardian}')).toEqual({ value: 'أهلاً يا {guardian}', caret: 19 });
     expect(insertToken('السلام عليكم', 0, 0, '{guardian}')).toEqual({ value: '{guardian} السلام عليكم', caret: 11 });
-    expect(insertToken('غاب  النهارده', 4, 4, '{student}')).toEqual({ value: 'غاب {student} النهارده', caret: 13 });
+    expect(insertToken('غاب  اليوم', 4, 4, '{student}')).toEqual({ value: 'غاب {student} اليوم', caret: 13 });
   });
 
   it('does not add a space before punctuation that follows', () => {

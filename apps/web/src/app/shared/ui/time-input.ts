@@ -21,7 +21,7 @@ const MODIFIER_KEYS = new Set(['Alt', 'AltGraph', 'Control', 'Meta', 'Shift']);
  * PARSE ON COMMIT. While the field has the focus its text stays exactly as typed (no mask, no caret moves). Leaving it,
  * Enter, an Alt shortcut (Alt+S saves the form), or pressing the toggle (a/p and ص/م keys too) reads the text with
  * `parseTime12` (rules in docs/DESIGN.md) and shows the canonical «hh:mm» + the toggle; text that is not a time stays as
- * typed under «الوقت مش مظبوط». `fill()`, paste and typing take that same path. ↑/↓ step a valid time by `step` minutes.
+ * typed under the `time` error (`errors.time`). `fill()`, paste and typing take that same path. ↑/↓ step a valid time by `step` minutes.
  * `testId` lands on the native <input>: e2e `fill('16:00')` + blur stores '16:00'.
  */
 @Component({

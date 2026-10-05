@@ -71,7 +71,7 @@ export function retryDelay(attempt: number): number {
  * marks (PUT /api/sessions/:id/attendance).
  *
  * Autosave only retries transient failures (with back-off). A permanent failure stops it and is reported through
- * `onSaveFailed`; the next mark or «احفظ دلوقتي» tries again. `dispose()` (page destroyed, which includes logout)
+ * `onSaveFailed`; the next mark or «حفظ الآن» tries again. `dispose()` (page destroyed, which includes logout)
  * stops every timer for good after sending pending marks once.
  */
 export class AttendanceSheetState {
@@ -193,7 +193,7 @@ export class AttendanceSheetState {
     this.apply(this.rows().filter((r) => m[r.studentId] !== 'late' && m[r.studentId] !== 'excused').map((r) => [r.studentId, 'present']));
   }
 
-  /** «الباقي غايب»: every unmarked student becomes absent. */
+  /** «الباقي غائب»: every unmarked student becomes absent. */
   markRestAbsent() {
     const m = this.marks();
     this.apply(this.rows().filter((r) => !m[r.studentId]).map((r) => [r.studentId, 'absent']));
@@ -307,7 +307,7 @@ export class AttendanceSheetState {
     return Number.isFinite(starts) && now.getTime() > starts + (s.lateAfterMin ?? 0) * 60_000;
   }
 
-  /** Save immediately (also used by the «احفظ دلوقتي» / retry buttons). */
+  /** Save immediately (also used by the «حفظ الآن» / retry buttons). */
   saveNow() {
     if (this.disposed) return;
     this.clearTimer();

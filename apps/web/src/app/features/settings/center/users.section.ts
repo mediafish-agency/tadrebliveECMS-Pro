@@ -56,7 +56,7 @@ interface UserRow {
             @if (loading() && !users().length) {
               @for (i of skeletonRows; track i) {
                 <tr class="skel">
-                  <td><div class="who"><span tuiAvatar size="s" [tuiSkeleton]="true"></span><span [tuiSkeleton]="true">مستخدم السنتر</span></div></td>
+                  <td><div class="who"><span tuiAvatar size="s" [tuiSkeleton]="true"></span><span [tuiSkeleton]="true">مستخدم المركز</span></div></td>
                   <td class="hide-sm"><span [tuiSkeleton]="true">010 0000 0000</span></td>
                   <td class="hide-md"><span [tuiSkeleton]="true">01/01/2026</span></td>
                   <td><span [tuiSkeleton]="true">نشط</span></td>

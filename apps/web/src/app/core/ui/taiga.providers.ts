@@ -12,10 +12,14 @@ import { translateSignal } from '@jsverse/transloco';
 import { toLatinDigits } from '@ecms/shared';
 import { I18nService } from '../i18n/i18n.service';
 
-/** Taiga's Arabic pack with Egyptian wording where it matters. */
+/** Taiga's Arabic pack in the app's wording (docs/ARABIC-STYLE.md), with its spelling slips fixed (الْإلغاء, الصفحه, الايام, إثنين). */
 const TUI_ARABIC_EG: TuiLanguage = {
   ...TUI_ARABIC_LANGUAGE,
-  nothingFoundMessage: 'مفيش نتايج',
+  nothingFoundMessage: 'لا توجد نتائج',
+  cancel: 'إلغاء',
+  pagination: ['الصفحة السابقة', 'الصفحة التالية'],
+  mobileCalendarTexts: ['اختر اليوم', 'اختر الفترة', 'اختر الأيام'],
+  shortWeekDays: ['اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت', 'أحد'],
 };
 
 /** 'YYYY-MM-DD' ⇄ TuiDay (form values stay ISO date strings; Arabic-Indic digits accepted). */

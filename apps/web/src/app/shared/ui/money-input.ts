@@ -13,7 +13,7 @@ export const MONEY_FORMAT: Partial<TuiNumberFormatSettings> = { maximumFractionD
 
 /**
  * Amount in EGP on Taiga UI (tuiInputNumber, postfix " ج.م" / " EGP", tabular digits, Arabic digits accepted).
- * Value: number | null.   <ecms-money-input formControlName="fee" label="الشهرية" />
+ * Value: number | null.   <ecms-money-input formControlName="fee" label="الاشتراك الشهري" />
  */
 @Component({
   selector: 'ecms-money-input',

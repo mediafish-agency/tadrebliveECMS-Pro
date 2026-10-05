@@ -86,8 +86,8 @@ export class RecordPicker {
   protected readonly searched = signal(false);
   private readonly query = signal<string | null>(null);
 
-  protected readonly emptyLabel = computed(() => (this.i18n.lang() === 'ar' ? 'مفيش نتايج مطابقة' : 'No matches'));
-  protected readonly loadingLabel = computed(() => (this.i18n.lang() === 'ar' ? 'بندوّر…' : 'Searching…'));
+  protected readonly emptyLabel = computed(() => (this.i18n.lang() === 'ar' ? 'لا توجد نتائج مطابقة' : 'No matches'));
+  protected readonly loadingLabel = computed(() => (this.i18n.lang() === 'ar' ? 'جارٍ البحث…' : 'Searching…'));
   protected readonly displayFn = (v: PickedRecord | string | null): string => (v && typeof v === 'object' ? this.display(v) : (v ?? ''));
   protected readonly sameId = (a: PickedRecord | null, b: PickedRecord | null): boolean => !!a && !!b && a.id === b.id;
 

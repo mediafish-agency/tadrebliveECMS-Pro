@@ -17,7 +17,7 @@ import { dialogContext } from '../../core/ui/dialogs';
     </tui-textfield>
     <div class="actions">
       <button tuiButton appearance="secondary" type="button" (click)="ctx.dismiss()">إلغاء</button>
-      <button tuiButton appearance="accent" type="button" (click)="ctx.close('اتسجل ' + amount.value + ' ج.م')">تحصيل</button>
+      <button tuiButton appearance="accent" type="button" (click)="ctx.close('تم تحصيل ' + amount.value + ' ج.م')">تحصيل</button>
     </div>
   `,
 })

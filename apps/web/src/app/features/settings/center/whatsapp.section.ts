@@ -29,7 +29,7 @@ type WhatsappForm = ReturnType<typeof buildForm>;
 
 /**
  * /settings/center/whatsapp — the texts of the WhatsApp reminders (absence / money due): placeholder chips insert
- * `{key}` at the cursor, a live preview renders the text with sample data, «رجّع النص الأصلي» restores the default.
+ * `{key}` at the cursor, a live preview renders the text with sample data, «استعادة النص الأصلي» restores the default.
  */
 @Component({
   selector: 'ecms-whatsapp-section',

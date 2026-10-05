@@ -118,7 +118,7 @@ export function withSent(items: readonly ReminderItem[], sent: ReadonlyMap<strin
 export const isSent = (i: ReminderItem): boolean => i.lastSentAt !== null;
 export const canSend = (i: ReminderItem): boolean => i.link !== null;
 
-/** «لسه ما اتبعتش» filter. */
+/** «لم تُرسل بعد» filter. */
 export function visibleItems(items: readonly ReminderItem[], unsentOnly: boolean): ReminderItem[] {
   return unsentOnly ? items.filter((i) => !isSent(i)) : [...items];
 }

@@ -40,7 +40,7 @@ interface ScanFeedback { kind: 'ok' | 'warn' | 'bad'; text: string }
 /**
  * /attendance/:sessionId — كشف الحضور. Always-focused scan box, big segmented buttons per student (keys 1-4),
  * bulk actions, 1 s debounced batched autosave with a sticky status bar, WhatsApp link for absentees.
- * A student who is not on the sheet (scan miss, or «طالب من مجموعة تانية») goes through the guest check and its
+ * A student who is not on the sheet (scan miss, or «طالب من مجموعة أخرى») goes through the guest check and its
  * confirmation dialog, then joins the sheet as a guest (a free make-up visit).
  */
 @Component({
@@ -200,7 +200,7 @@ export class AttendanceSheetPage {
     });
   }
 
-  /** «طالب من مجموعة تانية»: pick a student, check, confirm. */
+  /** «طالب من مجموعة أخرى»: pick a student, check, confirm. */
   protected async addGuest() {
     const sessionId = this.store.sessionId();
     if (!sessionId || !this.canMark() || this.guestBusy()) return;
@@ -215,7 +215,7 @@ export class AttendanceSheetPage {
 
   /** A row the server did not save as guest_unconfirmed (e.g. withdrawn meanwhile): check it again, confirm it as a guest. */
   /**
-   * «شيله من الكشف» on a guest row (added by mistake). An unsaved guest goes at once, here only; a saved one after a
+   * «إزالة من الكشف» on a guest row (added by mistake). An unsaved guest goes at once, here only; a saved one after a
    * confirm, through the server (DELETE; pending marks are saved first). Focus: a keyboard user lands on the next row
    * (or the previous one, or the scan box), a pointer goes back to the scanner — like the status buttons.
    */

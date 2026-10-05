@@ -106,7 +106,7 @@ export class EnrollInGroupDialog {
   protected subtitle = (r: PickedRecord): string | null => {
     const s = seatsInfo(r);
     const parts = [m2o(r['subjectId'])?.display, m2o(r['teacherId'])?.display, `${s.enrolled}/${s.capacity}`].filter(Boolean);
-    return parts.join(' · ') + (s.full ? ` · ${this.i18n.lang() === 'ar' ? 'كاملة' : 'full'}` : '');
+    return parts.join(' · ') + (s.full ? ` · ${this.i18n.lang() === 'ar' ? 'مكتملة' : 'full'}` : '');
   };
 
   submit() {

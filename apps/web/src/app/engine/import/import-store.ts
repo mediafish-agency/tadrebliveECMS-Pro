@@ -37,7 +37,7 @@ export class ImportStore {
   readonly step = signal(0);
   readonly busy = signal<ImportBusy>(null);
   readonly fileError = signal<string | null>(null);
-  /** file chosen by the user, uploaded on «ارفع الملف» */
+  /** file chosen by the user, uploaded on «رفع الملف» */
   readonly staged = signal<File | null>(null);
 
   readonly upload = signal<ImportUploadResponse | null>(null);

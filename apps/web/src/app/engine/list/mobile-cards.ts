@@ -155,7 +155,7 @@ export class MobileCards {
     const k = m ? statusField(m) : null;
     return m && k ? { key: k, def: m.fields[k]! } : null;
   });
-  /** the key amount of the row (the last money column: «الباقي», «عليه», «المبلغ») */
+  /** the key amount of the row (the last money column: «الباقي», «المستحق», «المبلغ») */
   protected readonly money = computed(() => {
     const m = this.store.meta();
     const key = m ? [...this.store.columns()].reverse().find((k) => m.fields[k]?.type === 'money') : undefined;

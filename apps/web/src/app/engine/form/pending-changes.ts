@@ -42,5 +42,5 @@ export class PendingChanges {
   }
 }
 
-/** canDeactivate guard: «عندك تعديلات مش محفوظة. تخرج برضه؟» */
+/** canDeactivate guard: «توجد تعديلات غير محفوظة. هل تريد الخروج؟» */
 export const unsavedChangesGuard: CanDeactivateFn<unknown> = () => inject(PendingChanges).confirmLeave();

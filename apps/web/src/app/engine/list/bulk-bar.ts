@@ -9,7 +9,7 @@ import { NumPipe } from '../../core/i18n/pipes';
 import { ConfirmService } from '../../shared/ui/confirm-dialog';
 import { ListStore } from './list-store';
 
-/** Selection banner: «اخترت 80 · اختار كل الـ 230» + bulk actions (archive/unarchive/delete/export). */
+/** Selection banner: «تم اختيار 80 · اختيار الكل (230)» + bulk actions (archive/unarchive/delete/export). */
 @Component({
   selector: 'ecms-bulk-bar',
   imports: [TuiButton, TuiChevron, TuiDataList, TuiDropdown, TuiIcon, TuiLink, TranslocoDirective, NumPipe],

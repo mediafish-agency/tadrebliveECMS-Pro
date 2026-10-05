@@ -121,7 +121,7 @@ export class DownloadPage {
     return shortSha(sha);
   }
 
-  /** «نسخ تانية» → the list (a plain `#all` link would resolve against <base href="/"> and leave the page) */
+  /** «نسخ أخرى» → the list (a plain `#all` link would resolve against <base href="/"> and leave the page) */
   scrollToAll() {
     const reduce = this.win?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     this.win?.document.getElementById('all')?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
