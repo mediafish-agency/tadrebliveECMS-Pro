@@ -99,11 +99,13 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
 - Web: red «شيله» button (tuiButton xs secondary-destructive, @tui.user-minus; hint/aria «شيله من الكشف»; TID.attendance.guestRemove(id)) on guest rows only; unsaved guest → removed locally; saved → confirm → flush pending saves → DELETE → row removed; Toast «اتشال من الكشف».
 - Gates: vitest 856 passed; e2e attendance-guest (incl. remove saved + remove unsaved) / full / users-roles 3/3, time-input/m2o/smoke 24/24; prod: backup OK, deploy healthy, demo session 31 shows «شيله» on both guest rows, smoke 2/2, 0 console errors.
 
-## 6f. Arabic: colloquial → Egyptian MSA (user request 2026-10-05): IN PROGRESS
+## 6f. Arabic: colloquial → Egyptian MSA (user request 2026-10-05): MERGED, deploying
 - Owner: «change Arabic strings from Egyptian colloquial to Egyptian fusha, using Egyptian terms (e.g. رقم المحمول, not رقم الجوال)».
 - Style guide + glossary: `docs/ARABIC-STYLE.md` (binding for all future strings).
 - Split (disjoint files, one worktree each): ar-1 `~/ecms-wt/r4-bill` (web i18n: root ar.json, engine, settings, platform, download); ar-2 `~/ecms-wt/r4-roles` (web i18n: attendance, payments, import, students, dashboard, groups, reminders); ar-3 `~/ecms-wt/r4-guest` (packages/shared, apps/api incl. seeds + tenant migration 0003 for untouched seeded defaults, scripts/dev seeds); ar-4 `~/ecms-wt/r4-ui` (inline Arabic in apps/web/src TS/HTML, docs). Each updates the e2e/spec literals for the strings it changes.
-- Keep byte-identical: the installment marker note «اتلغى: الشهور بتتحسب لحد الشهر الحالي».
+- Keep byte-identical (stored markers matched by code): installment note «اتلغى: الشهور بتتحسب لحد الشهر الحالي», class_sessions note prefix «الحصة اتنقلت».
+- Done: ar-1 388 values, ar-2 306 values, ar-3 shared labels/API messages/WhatsApp templates/seeds (+ import aliases for every renamed label/option, legacy grade/plan value aliases, tenant migration 0003 renaming untouched seeded defaults: KG/grade short names, «الكورس كامل», system role names, WA templates equal to the old default → NULL), ar-4 inline web + docs; empty-list title «{{model}}: لا توجد سجلات بعد»; focus scroll-margin fix on the sheet. Glossary extended in docs/ARABIC-STYLE.md.
+- Gates on int: vitest 80 files / 863 passed; local migrate --all 178 centers 0 failed; e2e 3/3 + 24/24; leftover-colloquial scan: only intentional aliases/markers. Prod preview of 0003: demo 14 grade names + 1 plan + 6 roles; ibrahiemel-tatawy 2 grade short names + 1 plan + 6 roles; no custom WA templates.
 
 ## 6b. Other possible next steps (not requested yet)
 1. Host the desktop installers for download, e.g. `/downloads` on the VPS, or trigger the GitHub workflow for Windows.
