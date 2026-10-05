@@ -8,14 +8,28 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { cairoToday, firstOfMonth, shiftMonth } from '@ecms/shared';
+import { SEEDED_ROLES, cairoToday, firstOfMonth, shiftMonth } from '@ecms/shared';
+import type { TenantConn, TenantRecord } from '../../src/db/types.js';
+import { lockStudents } from '../../src/modules/billing/ledger.js';
+import { MonthlyBillingJob, registerDailyCenterHook } from '../../src/modules/billing/monthly-billing.job.js';
+import { collectPayment, voidPayment } from '../../src/modules/billing/payments.js';
+import { closeBillingAfter, closeEnrollmentPlans, createStudentPlan, ensureMonthlyCharges, refreshMonthlyCharges, releaseEnrollmentBilling } from '../../src/modules/billing/plans.js';
+import { enrollStudents } from '../../src/modules/groups/enrollment.js';
+import { reconcileQueued } from '../../src/modules/lms/lms-reconcile.js';
+import { loadSettings } from '../../src/modules/lms/lms-settings.js';
+import { restrictLmsNotificationsForTests } from '../../src/modules/lms/lms-notify.js';
+import { hasLmsWork, lmsDailyHook } from '../../src/modules/lms/lms-sync.job.js';
+import { noteEnabled } from '../../src/modules/lms/lms-runtime.js';
+import { WAKE_DEBOUNCE_MS, lmsWake, registerLmsDrainer, resetLmsWakeForTests, setLmsWakeEnabled } from '../../src/modules/lms/lms-wake.js';
+import { drainCenter, type DrainOptions } from '../../src/modules/lms/lms-worker.js';
+import { EngineService } from '../../src/registry/engine.service.js';
 import { createSecretBox, setSecretBoxForTests } from '../../src/core/crypto/secret-box.js';
 import { testOwner } from '../helpers/tenant-ctx.js';
 import { LmsController } from '../../src/modules/lms/lms.controller.js';
 import { SettingsService } from '../../src/modules/settings/settings.service.js';
 import {
-  PUBLIC_KEY, RUN, SECRET, as, asOwner, cleanupStudents, closeAll, db, failure, installFake, mkGrade, mkStudent, mkSubject,
-  pool, ready, roleUser, uninstallFake,
+  NAME, PUBLIC_KEY, RUN, SECRET, TENANT, as, asOwner, cleanupStudents, closeAll, db, failure, inTx, installFake, lmsRows, mkGrade, mkStudent,
+  mkSubject, pool, ready, roleUser, uninstallFake,
 } from './lms-fixtures.js';
 import type { InProcessFake } from './fake-lms.js';
 
@@ -34,6 +48,9 @@ async function configure(): Promise<void> {
 
 beforeAll(async () => {
   if (!ready) return;
+  // LMS notifications reach lms:sync holders: on the shared database, only this spec's users
+  const u = await lmsUsers();
+  restrictLmsNotificationsForTests([u.secretary, u.teacher]);
   fake = installFake();
   gradeId = await mkGrade();
   subjectId = await mkSubject();
@@ -49,6 +66,7 @@ afterAll(async () => {
     await pool.query("update lms_settings set enabled = false, paused_reason = null, paused_at = null where id = 1");
     await pool.query('delete from lms_course_map where grade_id = $1', [gradeId]);
     uninstallFake();
+    restrictLmsNotificationsForTests(null);
   }
   await closeAll();
 });
@@ -214,5 +232,623 @@ describe.skipIf(!ready)('LMS REST', () => {
     const bulk = await as(sec, () => api.retryMany({ ids: [failed.id, active.id] }));
     expect(bulk).toEqual({ queued: 1, skipped: 1 });
     expect(await failure(as(testOwner, () => api.retry(987_654_321, {})))).toMatchObject({ status: 404 });
+  });
+});
+
+/* ================================================================== Part 2 — the worker against real money flows */
+
+const OWNER = { userId: 1, ip: null };
+const conn = db as unknown as TenantConn;
+
+interface World {
+  groupId: number;
+  planId: number;
+  subjectId: number;
+}
+
+/** A group of `grade` (its own subject, teacher and monthly plan of 300), running since 3 months ago. */
+async function mkWorld(grade: number, subject?: number): Promise<World> {
+  const sub = subject ?? (await mkSubject());
+  const t = `${RUN}${Math.random().toString(36).slice(2, 7)}`;
+  const teacher = (await pool.query<{ id: number }>("insert into teachers (name_ar, title) values ($1, 'mr') returning id", [`مدرس المنصة ${t}`])).rows[0]!.id;
+  const planId = (await pool.query<{ id: number }>("insert into payment_plans (name_ar, type, amount, due_day) values ($1, 'monthly', 300, 1) returning id", [`شهري المنصة ${t}`])).rows[0]!.id;
+  const groupId = (await pool.query<{ id: number }>(
+    `insert into groups (code, name, subject_id, teacher_id, grade_id, capacity, schedule, start_date, default_plan_id, state)
+     values ($1, $1, $2, $3, $4, 50, '[]'::jsonb, $5, $6, 'active') returning id`,
+    [`LMSG${t}`, sub, teacher, grade, shiftMonth(M0, -3), planId],
+  )).rows[0]!.id;
+  return { groupId, planId, subjectId: sub };
+}
+
+async function enroll(studentId: number, groupId: number, o: { startDate?: string; discountPercent?: number } = {}): Promise<number> {
+  await inTx((tx) => enrollStudents(tx, groupId, {
+    studentIds: [studentId], startDate: o.startDate ?? M0,
+    ...(o.discountPercent ? { discountType: 'percent' as const, discountValue: o.discountPercent } : {}),
+  }, 1));
+  return (await pool.query<{ id: number }>('select id from enrollments where student_id = $1 and group_id = $2 order by id desc limit 1', [studentId, groupId])).rows[0]!.id;
+}
+
+/** The open monthly installment of a month (residual and id). */
+async function monthly(studentId: number, month: string, groupId?: number): Promise<{ id: number; residual: number; state: string }> {
+  const r = await pool.query<{ id: number; residual: number; state: string }>(
+    `select id, residual::float8 as residual, state from installments where student_id = $1 and period_month = $2 and kind = 'monthly'
+       and state in ('open', 'paid') ${groupId ? 'and group_id = $3' : ''} order by id desc limit 1`,
+    groupId ? [studentId, month, groupId] : [studentId, month],
+  );
+  return r.rows[0]!;
+}
+
+/** Pay `amount` of one month's installment (all of it by default). Returns the payment id. */
+async function payMonth(studentId: number, month: string, amount?: number, groupId?: number): Promise<number> {
+  const i = await monthly(studentId, month, groupId);
+  const a = amount ?? i.residual;
+  const r = await inTx((tx) => collectPayment(tx, { studentId, amount: a, method: 'cash', allocations: [{ installmentId: i.id, amount: a }] }, null, OWNER));
+  return r.paymentId;
+}
+
+const voidPay = (paymentId: number) => inTx((tx) => voidPayment(tx, paymentId, 'تصحيح', OWNER));
+
+async function mapCell(grade: number, subject: number | null, month: string, courseId: number | null, groupId: number | null = null): Promise<void> {
+  await pool.query(
+    `insert into lms_course_map (grade_id, period_month, subject_id, environment, instance_id, lms_course_id, lms_group_id, course_name, group_name)
+     select $1, $2, $3, s.environment, s.instance_id, $4, $5, $6, $7 from lms_settings s where s.id = 1
+     on conflict (grade_id, period_month, environment, instance_id, coalesce(subject_id, 0)) do update set lms_course_id = excluded.lms_course_id,
+       lms_group_id = excluded.lms_group_id, course_name = excluded.course_name, group_name = excluded.group_name`,
+    [grade, month, subject, courseId, groupId, courseId ? `Course ${courseId}` : null, groupId ? `Group ${groupId}` : null],
+  );
+}
+
+const drain = (studentIds: readonly number[], o: Omit<DrainOptions, 'studentIds'> = {}) =>
+  asOwner(() => drainCenter(conn, TENANT, { offGraceSec: 0, ...o, studentIds }));
+
+/**
+ * Pretend the LMS calls of these rows (and of every row of this spec using the same account) happened `sec` seconds
+ * earlier (the 130 s spacing), and make the rows due.
+ */
+async function age(rowIds: readonly number[], sec: number): Promise<void> {
+  await pool.query(`update lms_events set at = at - make_interval(secs => $2) where row_id = any($1::int[])
+    or row_id in (select id from lms_subscriptions where student_id = any($3::int[]))`, [rowIds, sec, students]);
+  await pool.query(`update lms_subscriptions set next_attempt_at = now() where id = any($1::int[]) and next_attempt_at is not null`, [rowIds]);
+}
+
+const creates = () => fake.lms.callsOf('create_subscription').filter((c) => c.code === 200 && !c.replayed);
+const writesOf = (callname: string) => fake.lms.callsOf(callname);
+
+/** A unique Egyptian mobile and an LMS account on it. */
+let phoneSeq = 0;
+function account(o: { nid?: string | null } = {}): { phone: string; accountNumber: string } {
+  phoneSeq++;
+  const tail = `${Date.now() % 1_000_000}${phoneSeq}`.padStart(8, '0').slice(-8);
+  const phone = `+20115${tail.slice(0, 7)}${phoneSeq % 10}`.slice(0, 13);
+  const accountNumber = `5${Date.now().toString().slice(-8)}${String(phoneSeq).padStart(3, '0')}`;
+  fake.lms.seedAccounts({ phone, accountNumber, displayName: 'Student', nid: o.nid ?? null });
+  return { phone, accountNumber };
+}
+
+async function paidStudent(grade: number, w: World, o: { nid?: string | null; months?: string[] } = {}): Promise<{ sid: number; acct: ReturnType<typeof account>; payments: number[] }> {
+  const acct = account({ nid: o.nid });
+  const sid = await mkStudent({ gradeId: grade, phone: acct.phone, nationalId: o.nid ?? null });
+  students.push(sid);
+  await enroll(sid, w.groupId);
+  const months = o.months ?? [M0];
+  if (months.some((m) => m > M0)) await inTx((tx) => ensureMonthlyCharges(tx, { studentId: sid, asOf: months.reduce((a, b) => (a > b ? a : b)) }));
+  const payments: number[] = [];
+  for (const m of months) payments.push(await payMonth(sid, m));
+  return { sid, acct, payments };
+}
+
+describe.skipIf(!ready)('LMS worker over real money flows', () => {
+  let grade = 0;
+  let w: World;
+
+  beforeAll(async () => {
+    if (!ready) return;
+    grade = await mkGrade();
+    w = await mkWorld(grade);
+  });
+
+  beforeEach(async () => {
+    if (!ready) return;
+    await configure();
+    await mapCell(grade, null, M0, 9001, 9501);
+    await mapCell(grade, null, shiftMonth(M0, 1), 9002);
+  });
+
+  it('a full payment makes exactly one create (account by mobile); a partial payment none; a second drain nothing', async () => {
+    const { sid, acct } = await paidStudent(grade, w);
+    const partial = await mkStudent({ gradeId: grade, phone: account().phone });
+    students.push(partial);
+    await enroll(partial, w.groupId);
+    await payMonth(partial, M0, 100);
+    const r = await drain([sid, partial]);
+    expect(r.skipped).toBeNull();
+    expect(creates()).toHaveLength(1);
+    expect(creates()[0]!.data).toMatchObject({ instance_id: 1001, account_number: acct.accountNumber, course_id: 9001, group_id: 9501, idempotency_key: expect.stringMatching(/^ecms-9101-\d+-0$/) });
+    const [row] = await lmsRows([sid]);
+    expect(row).toMatchObject({ status: 'active', desired: true, slotKey: `g${grade}`, courseId: 9001, groupId: 9501, accountNumber: acct.accountNumber, accountSource: 'phone', inDoubt: false, opSeq: 0 });
+    expect(row!['subscriptionId']).toBeGreaterThanOrEqual(8001);
+    expect(await lmsRows([partial])).toEqual([]);
+    const auto = await pool.query('select auto_account_number, auto_source from lms_student_accounts where student_id = $1', [sid]);
+    expect(auto.rows[0]).toEqual({ auto_account_number: acct.accountNumber, auto_source: 'phone' });
+    const ev = await pool.query("select op, code, outcome from lms_events where row_id = $1 order by id", [row!['id']]);
+    expect(ev.rows.map((e) => e.op)).toEqual(['get_accounts_by_user', 'create_subscription']);
+    await drain([sid, partial]);
+    expect(fake.lms.calls.filter((c) => c.callname.endsWith('_subscription'))).toHaveLength(1);
+    // the rest of the month paid: now it subscribes
+    await payMonth(partial, M0);
+    await drain([partial]);
+    expect(creates()).toHaveLength(2);
+  });
+
+  it('a 100%-discounted month subscribes (inserted already settled)', async () => {
+    const acct = account();
+    const sid = await mkStudent({ gradeId: grade, phone: acct.phone });
+    students.push(sid);
+    await enroll(sid, w.groupId, { discountPercent: 100 });
+    expect((await monthly(sid, M0)).residual).toBe(0);
+    await drain([sid]);
+    expect((await lmsRows([sid]))[0]).toMatchObject({ status: 'active', accountNumber: acct.accountNumber });
+  });
+
+  it('credit spent by billing (refreshMonthlyCharges, conn.transaction) subscribes the next month; the daily hook runs the LMS pass', async () => {
+    const acct = account();
+    const sid = await mkStudent({ gradeId: grade, phone: acct.phone });
+    students.push(sid);
+    await enroll(sid, w.groupId);
+    const i = await monthly(sid, M0);
+    // 2 months paid at once: the second becomes credit until the next month is billed
+    await inTx((tx) => collectPayment(tx, { studentId: sid, amount: i.residual + 300, method: 'cash' }, null, OWNER));
+    await drain([sid]);
+    expect((await lmsRows([sid])).map((r) => r['periodMonth'])).toEqual([M0]);
+    const billed = await asOwner(() => refreshMonthlyCharges(conn, { studentId: sid, asOf: shiftMonth(M0, 1) }));
+    expect(billed).toBe(1);
+    expect((await monthly(sid, shiftMonth(M0, 1))).residual).toBe(0);
+    await drain([sid]);
+    expect((await lmsRows([sid])).map((r) => [r['periodMonth'], r['status'], r['courseId']])).toEqual([[M0, 'active', 9001], [shiftMonth(M0, 1), 'active', 9002]]);
+    // the daily pass, as the billing job runs it after its notifications (registered hook)
+    registerDailyCenterHook(lmsDailyHook);
+    class Job extends MonthlyBillingJob {
+      run(t: TenantRecord, asOf: string) {
+        return this.runDailyHooks(db, t, asOf);
+      }
+    }
+    await pool.query("insert into lms_events (op, outcome, at) values ('get_instances', 'ok', now() - interval '200 days')");
+    await new Job().run(TENANT, cairoToday());
+    const old = await pool.query("select count(*)::int as n from lms_events where at < now() - interval '180 days'");
+    expect(old.rows[0]!.n).toBe(0);
+  });
+
+  it('void within 7 days removes (not billed); older than 8 days suspends (billed); paid again unsuspends', async () => {
+    const a = await paidStudent(grade, w);
+    await drain([a.sid]);
+    await voidPay(a.payments[0]!);
+    await drain([a.sid]);
+    expect(writesOf('remove_subscription')).toHaveLength(1);
+    expect((await lmsRows([a.sid]))[0]).toMatchObject({ status: 'removed', desired: false });
+
+    const b = await paidStudent(grade, w);
+    await drain([b.sid]);
+    const [rowB] = await lmsRows([b.sid]);
+    await pool.query("update lms_subscriptions set subscribed_at = now() - interval '9 days' where id = $1", [rowB!['id']]);
+    await voidPay(b.payments[0]!);
+    await drain([b.sid]);
+    expect(writesOf('suspend_subscription').map((c) => c.data['subscription_id'])).toEqual([rowB!['subscriptionId']]);
+    expect((await lmsRows([b.sid]))[0]).toMatchObject({ status: 'suspended', statusReason: 'window_expired' });
+    await payMonth(b.sid, M0);
+    await drain([b.sid]);
+    // lifecycle ops on one subscription are spaced 130 s apart
+    expect(writesOf('unsuspend_subscription')).toHaveLength(0);
+    await age([rowB!['id'] as number], 200);
+    await drain([b.sid]);
+    expect(writesOf('unsuspend_subscription')).toHaveLength(1);
+    expect((await lmsRows([b.sid]))[0]).toMatchObject({ status: 'active', desired: true, subscriptionId: rowB!['subscriptionId'] });
+
+    // the LMS refuses the remove (window passed on its clock): suspend instead, in the same pass
+    const c = await paidStudent(grade, w);
+    await drain([c.sid]);
+    fake.lms.advance(8 * 86_400 - 3_600);
+    await voidPay(c.payments[0]!);
+    await drain([c.sid]);
+    const removes = writesOf('remove_subscription');
+    expect(removes.at(-1)!.code).toBe(409);
+    expect((await lmsRows([c.sid]))[0]).toMatchObject({ status: 'suspended', statusReason: 'window_expired' });
+    expect(creates()).toHaveLength(3);
+  });
+
+  it('void and re-pay inside the grace, or a void whose month credit covers again, make no call', async () => {
+    const a = await paidStudent(grade, w);
+    await drain([a.sid]);
+    const calls = fake.lms.calls.length;
+    await voidPay(a.payments[0]!);
+    await drain([a.sid], { offGraceSec: 300 });
+    expect((await lmsRows([a.sid]))[0]).toMatchObject({ status: 'removing', desired: false });
+    await payMonth(a.sid, M0);
+    await drain([a.sid], { offGraceSec: 300 });
+    expect((await lmsRows([a.sid]))[0]).toMatchObject({ status: 'active', desired: true });
+    expect(fake.lms.calls.length).toBe(calls);
+
+    // credit of another payment re-covers the voided month
+    const b = await paidStudent(grade, w);
+    await inTx((tx) => collectPayment(tx, { studentId: b.sid, amount: 300, method: 'cash' }, null, OWNER)); // credit
+    await drain([b.sid]);
+    const before = fake.lms.calls.length;
+    await voidPay(b.payments[0]!);
+    expect((await monthly(b.sid, M0)).residual).toBe(0);
+    await drain([b.sid]);
+    expect(fake.lms.calls.length).toBe(before);
+    expect((await lmsRows([b.sid]))[0]).toMatchObject({ status: 'active' });
+  });
+
+  it('a plan change or a move to another group of the grade never makes a second subscription', async () => {
+    const a = await paidStudent(grade, w);
+    await drain([a.sid]);
+    const enrollmentId = (await pool.query<{ id: number }>('select id from enrollments where student_id = $1', [a.sid])).rows[0]!.id;
+    const plan2 = (await pool.query<{ id: number }>("insert into payment_plans (name_ar, type, amount, due_day) values ($1, 'monthly', 300, 5) returning id", [`خطة بديلة ${RUN}${a.sid}`])).rows[0]!.id;
+    await inTx(async (tx) => {
+      await lockStudents(tx, [a.sid]);
+      await createStudentPlan(tx, { studentId: a.sid, enrollmentId, planId: plan2, startDate: M0 }, 1);
+    });
+    expect((await monthly(a.sid, M0)).residual).toBe(0);
+    const w2 = await mkWorld(grade);
+    await pool.query("update installments set group_id = $2 where student_id = $1 and kind = 'monthly' and state in ('open', 'paid')", [a.sid, w2.groupId]);
+    await drain([a.sid]);
+    expect(creates()).toHaveLength(1);
+    const rows = await lmsRows([a.sid]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ status: 'active', desired: true });
+  });
+
+  it('grade-wide mapping: two subjects → one subscription; subject mappings → two', async () => {
+    const wA = await mkWorld(grade);
+    const acct = account();
+    const s1 = await mkStudent({ gradeId: grade, phone: acct.phone });
+    students.push(s1);
+    await enroll(s1, w.groupId);
+    await enroll(s1, wA.groupId);
+    await payMonth(s1, M0, undefined, w.groupId);
+    await payMonth(s1, M0, undefined, wA.groupId);
+    await drain([s1]);
+    expect(creates()).toHaveLength(1);
+    const one = await lmsRows([s1]);
+    expect(one).toHaveLength(1);
+    expect((one[0]!['sources'] as number[]).length).toBe(2);
+
+    const g2 = await mkGrade();
+    const x = await mkWorld(g2);
+    const y = await mkWorld(g2);
+    await mapCell(g2, x.subjectId, M0, 9001, 9502);
+    await mapCell(g2, y.subjectId, M0, 9002);
+    const acct2 = account();
+    const s2 = await mkStudent({ gradeId: g2, phone: acct2.phone });
+    students.push(s2);
+    await enroll(s2, x.groupId);
+    await enroll(s2, y.groupId);
+    await payMonth(s2, M0, undefined, x.groupId);
+    await payMonth(s2, M0, undefined, y.groupId);
+    await drain([s2]);
+    const two = await lmsRows([s2]);
+    expect(two.map((r) => [r['slotKey'], r['courseId'], r['status']]).sort()).toEqual([
+      [`g${g2}s${x.subjectId}`, 9001, 'active'], [`g${g2}s${y.subjectId}`, 9002, 'active'],
+    ].sort());
+    expect(creates()).toHaveLength(3);
+  });
+
+  it('«بدون دورة» disables the month; no mapping waits until one is saved; then it is processed', async () => {
+    const g3 = await mkGrade();
+    const w3 = await mkWorld(g3);
+    const { sid } = await paidStudent(g3, w3);
+    await drain([sid]);
+    expect(await lmsRows([sid])).toEqual([expect.objectContaining({ status: 'no_mapping', slotKey: `nomap:g${g3}s${w3.subjectId}` })]);
+    expect(creates()).toHaveLength(0);
+    await asOwner(() => api.saveMappings({ set: [{ gradeId: g3, subjectId: null, periodMonth: M0, courseId: null }], clear: [] }));
+    await drain([sid]);
+    expect(await lmsRows([sid])).toEqual([expect.objectContaining({ status: 'disabled', statusReason: 'no_course', slotKey: `none:g${g3}` })]);
+    const r = await asOwner(() => api.saveMappings({ set: [{ gradeId: g3, subjectId: null, periodMonth: M0, courseId: 9002 }], clear: [] }));
+    expect(r.requeued).toBeGreaterThanOrEqual(1);
+    await drain([sid]);
+    expect(await lmsRows([sid])).toEqual([expect.objectContaining({ status: 'active', slotKey: `g${g3}`, courseId: 9002 })]);
+    expect(creates()).toHaveLength(1);
+  });
+
+  it('no account waits (and tells lms:sync holders, never teacher-limited users); a manual number then subscribes', async () => {
+    const users = await lmsUsers();
+    const sid = await mkStudent({ gradeId: grade, phone: '+201099999' + String(Date.now() % 1000).padStart(3, '0') });
+    students.push(sid);
+    await enroll(sid, w.groupId);
+    await payMonth(sid, M0);
+    await drain([sid]);
+    const [row] = await lmsRows([sid]);
+    expect(row).toMatchObject({ status: 'no_account', accountNumber: null });
+    expect(creates()).toHaveLength(0);
+    const got = await pool.query(`select r.user_id from notification_receipts r join notifications n on n.id = r.notification_id
+      where n.kind = 'lms.no_account' and n.dedupe_key = $1`, [`lms-no-account:${row!['id']}`]);
+    const ids = got.rows.map((x) => x.user_id as number);
+    expect(ids).toContain(users.secretary);
+    expect(ids).not.toContain(users.teacher);
+    // a second drain does not tell again
+    await pool.query('update lms_subscriptions set next_attempt_at = now() where id = $1', [row!['id']]);
+    await drain([sid]);
+    const n = await pool.query("select count(*)::int as n from notifications where kind = 'lms.no_account' and dedupe_key = $1", [`lms-no-account:${row!['id']}`]);
+    expect(n.rows[0]!.n).toBe(1);
+    await as(roleUser(['secretary']), () => api.account(sid, { accountNumber: '10000000001' }));
+    await drain([sid]);
+    expect((await lmsRows([sid]))[0]).toMatchObject({ status: 'active', accountNumber: '10000000001', accountSource: 'manual' });
+  });
+
+  it('ambiguous mobile: the national ID breaks the tie; a guardian match that contradicts the national ID is rejected', async () => {
+    const amb = await mkStudent({ gradeId: grade, phone: '01000000001' });
+    students.push(amb);
+    await enroll(amb, w.groupId);
+    await payMonth(amb, M0);
+    await drain([amb]);
+    expect((await lmsRows([amb]))[0]).toMatchObject({ status: 'ambiguous' });
+    await pool.query("update students set national_id = null where national_id = '30004181200123'");
+    await pool.query("update students set national_id = '30004181200123' where id = $1", [amb]);
+    // 10000000001 got a create moments ago in another test (same account, course, group): the 130 s spacing
+    await age([], 200);
+    await pool.query("update lms_subscriptions set next_attempt_at = now() where student_id = $1", [amb]);
+    await drain([amb]);
+    expect((await lmsRows([amb]))[0]).toMatchObject({ status: 'active', accountNumber: '10000000001', accountSource: 'nid' });
+
+    phoneSeq++;
+    const guardianPhone = `+2011277${String(Date.now() % 100000).padStart(5, '0')}`.slice(0, 13);
+    fake.lms.seedAccounts({ phone: guardianPhone, accountNumber: '777000111222', nid: '29001011234567' });
+    const g = await mkStudent({ gradeId: grade, guardianPhone, nationalId: `3${String(Date.now()).slice(-13)}` });
+    students.push(g);
+    await enroll(g, w.groupId);
+    await payMonth(g, M0);
+    await drain([g]);
+    expect((await lmsRows([g]))[0]).toMatchObject({ status: 'no_account' });
+    // without a contradiction the guardian's account is used
+    await pool.query('update students set national_id = null where id = $1', [g]);
+    await pool.query("update lms_subscriptions set next_attempt_at = now() where student_id = $1", [g]);
+    await drain([g]);
+    expect((await lmsRows([g]))[0]).toMatchObject({ status: 'active', accountNumber: '777000111222', accountSource: 'guardian' });
+  });
+
+  it('months M and M+1 on one fixed-duration course: adopted (409, ours), shared; voiding M+1 makes no call (production)', async () => {
+    await asOwner(() => api.putSettings({ environment: 'production', confirmProduction: true, instanceId: 1001, enabled: true }));
+    await mapCell(grade, null, M0, 9001, 9501);
+    await mapCell(grade, null, shiftMonth(M0, 1), 9001, 9501);
+    const a = await paidStudent(grade, w, { months: [M0, shiftMonth(M0, 1)] });
+    await drain([a.sid]);
+    expect(creates()).toHaveLength(1);
+    const rows = await lmsRows([a.sid]);
+    // the second month waits 130 s: the same (student, course, group) was just created
+    expect(rows.map((r) => r['status'])).toEqual(['active', 'pending']);
+    await age(rows.map((r) => r['id'] as number), 200);
+    fake.lms.advance(200);
+    await drain([a.sid]);
+    const after = await lmsRows([a.sid]);
+    expect(after.map((r) => [r['status'], r['adopted'], r['subscriptionId']])).toEqual([
+      ['active', false, rows[0]!['subscriptionId']], ['active', true, rows[0]!['subscriptionId']],
+    ]);
+    const lifecycle = () => fake.lms.calls.filter((c) => /suspend|remove/.test(c.callname)).length;
+    const before = lifecycle();
+    await voidPay(a.payments[1]!);
+    await drain([a.sid]);
+    expect(lifecycle()).toBe(before);
+    expect((await lmsRows([a.sid]))[1]).toMatchObject({ status: 'removed', statusReason: 'shared', desired: false });
+  });
+
+  it('a rolling course: a second create within 2 min is deferred; a collapsed create gets a new key; then a real create', async () => {
+    await mapCell(grade, null, M0, 9004);
+    await mapCell(grade, null, shiftMonth(M0, 1), 9004);
+    const a = await paidStudent(grade, w, { months: [M0, shiftMonth(M0, 1)] });
+    await drain([a.sid]);
+    const rows = await lmsRows([a.sid]);
+    expect(rows.map((r) => r['status'])).toEqual(['active', 'pending']);
+    // our clock says 200 s passed, the LMS's only a few seconds: it collapses the create into the first one
+    await age(rows.map((r) => r['id'] as number), 200);
+    await drain([a.sid]);
+    const collapsed = (await lmsRows([a.sid]))[1]!;
+    expect(collapsed).toMatchObject({ status: 'pending', opSeq: 1, subscriptionId: null });
+    expect(fake.lms.callsOf('create_subscription').at(-1)!.replayed).toBe(true);
+    fake.lms.advance(300);
+    await age(rows.map((r) => r['id'] as number), 200);
+    await drain([a.sid]);
+    const done = await lmsRows([a.sid]);
+    expect(done.map((r) => r['status'])).toEqual(['active', 'active']);
+    expect(done[1]!['subscriptionId']).not.toBe(done[0]!['subscriptionId']);
+    expect(done[1]!['opKey']).toMatch(/-1$/);
+    expect(creates()).toHaveLength(2);
+  });
+
+  it('a timed-out create is resent with the same key: exactly one subscription', async () => {
+    const a = await paidStudent(grade, w);
+    fake.lms.faults.push({ callname: 'create_subscription', mode: 'timeout', applied: true });
+    await drain([a.sid]);
+    const [row] = await lmsRows([a.sid]);
+    expect(row).toMatchObject({ status: 'pending', inDoubt: true, attempts: 1, op: 'create' });
+    expect(fake.lms.subscriptions.size).toBe(1);
+    await pool.query('update lms_subscriptions set next_attempt_at = now() where id = $1', [row!['id']]);
+    await drain([a.sid]);
+    const keys = fake.lms.callsOf('create_subscription').map((c) => c.data['idempotency_key']);
+    expect(keys).toEqual([row!['opKey'], row!['opKey']]);
+    expect(fake.lms.callsOf('create_subscription').at(-1)!.replayed).toBe(true);
+    expect((await lmsRows([a.sid]))[0]).toMatchObject({ status: 'active', inDoubt: false });
+    expect(fake.lms.subscriptions.size).toBe(1);
+  });
+
+  it('a 401 pauses the center with one notification; nothing runs until a probe succeeds', async () => {
+    await lmsUsers();
+    const a = await paidStudent(grade, w);
+    fake.lms.config.secret = 'another-secret';
+    const r = await drain([a.sid]);
+    expect(r.paused).toBe(true);
+    expect(await asOwner(() => api.status())).toMatchObject({ paused: true, pausedReason: 'lms_auth_failed' });
+    const n1 = await pool.query(`select count(*)::int as n from notifications where kind = 'lms.sync_failed' and dedupe_key = $1`, [`lms-paused:${cairoToday()}`]);
+    expect(n1.rows[0]!.n).toBe(1);
+    const calls = fake.lms.calls.length;
+    expect((await drain([a.sid])).skipped).toBe('paused');
+    expect(fake.lms.calls.length).toBe(calls);
+    expect((await drain([a.sid], { probe: true })).paused).toBe(true);
+    fake.lms.config.secret = null;
+    const ok = await drain([a.sid], { probe: true });
+    expect(ok.paused).toBe(false);
+    expect((await lmsRows([a.sid]))[0]).toMatchObject({ status: 'active' });
+    expect((await asOwner(() => api.status())).paused).toBe(false);
+  });
+
+  it('an environment switch freezes the old rows: no call ever touches them', async () => {
+    const a = await paidStudent(grade, w);
+    await drain([a.sid]);
+    const [old] = await lmsRows([a.sid]);
+    expect(old).toMatchObject({ environment: 'test', status: 'active' });
+    await asOwner(() => api.putSettings({ environment: 'production', confirmProduction: true, instanceId: 1002, enabled: true }));
+    await voidPay(a.payments[0]!);
+    await drain([a.sid]);
+    expect(fake.lms.calls.filter((c) => c.data['subscription_id'] === old!['subscriptionId'] && c.callname !== 'create_subscription')).toEqual([]);
+    expect((await lmsRows([a.sid])).find((r) => r['id'] === old!['id'])).toMatchObject({ status: 'active', environment: 'test' });
+  });
+
+  it('two drains at once work each row once', async () => {
+    const list = [await paidStudent(grade, w), await paidStudent(grade, w), await paidStudent(grade, w)];
+    const ids = list.map((x) => x.sid);
+    // reconcile first (one transaction per pair), then two workers race for the rows
+    const settings = await loadSettingsRow();
+    await asOwner(() => reconcileQueued(conn, settings, { studentIds: ids, offGraceSec: 0 }));
+    await Promise.all([drain(ids), drain(ids)]);
+    expect(creates()).toHaveLength(3);
+    expect((await lmsRows(ids)).every((r) => r['status'] === 'active')).toBe(true);
+  });
+
+  it('release, close and cancel paths reach the queue (trigger) and take the subscription back', async () => {
+    // a 100% discounted month: settled without money, released by deleting the enrollment
+    const acct = account();
+    const s1 = await mkStudent({ gradeId: grade, phone: acct.phone });
+    students.push(s1);
+    const e1 = await enroll(s1, w.groupId, { discountPercent: 100 });
+    await drain([s1]);
+    expect((await lmsRows([s1]))[0]).toMatchObject({ status: 'active' });
+    await inTx((tx) => releaseEnrollmentBilling(tx, [e1]));
+    await drain([s1]);
+    expect((await lmsRows([s1]))[0]).toMatchObject({ status: 'removed', desired: false });
+
+    // a paid month after the group's new end: cancelled, money to credit
+    const wEnd = await mkWorld(grade);
+    const acct2 = account();
+    const s2 = await mkStudent({ gradeId: grade, phone: acct2.phone });
+    students.push(s2);
+    await enroll(s2, wEnd.groupId);
+    await payMonth(s2, M0);
+    await drain([s2]);
+    await inTx((tx) => closeBillingAfter(tx, { groupId: wEnd.groupId, after: shiftMonth(M0, -1) }));
+    await drain([s2]);
+    expect((await lmsRows([s2]))[0]).toMatchObject({ desired: false, status: 'removed' });
+
+    // a withdrawal closes the plan from this month
+    const wW = await mkWorld(grade);
+    const acct3 = account();
+    const s3 = await mkStudent({ gradeId: grade, phone: acct3.phone });
+    students.push(s3);
+    const e3 = await enroll(s3, wW.groupId);
+    await payMonth(s3, M0);
+    await drain([s3]);
+    await inTx((tx) => closeEnrollmentPlans(tx, e3, M0));
+    await drain([s3]);
+    expect((await lmsRows([s3]))[0]).toMatchObject({ desired: false, status: 'removed' });
+  });
+
+  it('a student with LMS rows cannot be deleted (409 in_use, archive instead)', async () => {
+    const sid = await mkStudent({ gradeId: grade });
+    students.push(sid);
+    await pool.query(`insert into lms_subscriptions (student_id, period_month, environment, instance_id, slot_key, status, desired)
+      values ($1, $2, 'test', 1001, 'g1', 'removed', false)`, [sid, M0]);
+    expect(await failure(asOwner(() => new EngineService().bulk('student', { action: 'delete', ids: [sid] })))).toMatchObject({ status: 409, code: 'in_use' });
+  });
+
+  it('the secret never reaches the logs, the events, the rows or the notifications', async () => {
+    const out: string[] = [];
+    const spy = (stream: NodeJS.WriteStream) => {
+      const orig = stream.write.bind(stream);
+      stream.write = ((chunk: unknown, ...rest: unknown[]) => {
+        out.push(String(chunk));
+        return (orig as (...a: unknown[]) => boolean)(chunk, ...rest);
+      }) as typeof stream.write;
+      return () => {
+        stream.write = orig as typeof stream.write;
+      };
+    };
+    const undo = [spy(process.stdout), spy(process.stderr)];
+    try {
+      const a = await paidStudent(grade, w);
+      fake.lms.faults.push({ callname: 'create_subscription', mode: 'http' });
+      await drain([a.sid]);
+      await pool.query('update lms_subscriptions set next_attempt_at = now() where student_id = $1', [a.sid]);
+      await drain([a.sid]);
+      await asOwner(() => api.test({ secret: 'wrong-secret' }));
+    } finally {
+      for (const u of undo) u();
+    }
+    expect(out.join('')).not.toContain(SECRET);
+    const dump = await pool.query(`select (select coalesce(json_agg(e), '[]') from lms_events e)::text as e,
+      (select coalesce(json_agg(r), '[]') from lms_subscriptions r)::text as r,
+      (select coalesce(json_agg(n), '[]') from notifications n where n.kind like 'lms.%')::text as n,
+      (select coalesce(json_agg(a), '[]') from audit_log a where a.model like 'lms-%')::text as a`);
+    expect(JSON.stringify(dump.rows[0])).not.toContain(SECRET);
+  });
+});
+
+async function loadSettingsRow() {
+  return loadSettings(conn);
+}
+
+/** A secretary and a teacher-limited user who also holds lms:sync (custom role), both active. */
+async function lmsUsers(): Promise<{ secretary: number; teacher: number }> {
+  for (const r of SEEDED_ROLES) {
+    await pool.query('insert into roles (key, name_ar, name_en, permissions, is_system) values ($1, $2, $3, $4, true) on conflict (key) do nothing', [r.key, r.nameAr, r.nameEn, r.permissions]);
+  }
+  await pool.query(`insert into roles (key, name_ar, name_en, permissions, is_system) values ('lms-sync-custom', 'متابعة المنصة', 'LMS follow-up', '{lms:sync}', false)
+    on conflict (key) do nothing`);
+  const user = async (login: string, roles: string[]) => {
+    const r = await pool.query<{ id: number }>(`insert into users (name, login, password_hash, is_owner, active) values ($1, $1, 'x', false, true)
+      on conflict (login) do update set active = true returning id`, [login]);
+    const id = r.rows[0]!.id;
+    await pool.query('insert into user_roles (user_id, role_id) select $1, id from roles where key = any($2::text[]) on conflict do nothing', [id, roles]);
+    return id;
+  };
+  return { secretary: await user(`lms-sec-${NAME}`, ['secretary']), teacher: await user(`lms-teacher-${NAME}`, ['teacher', 'lms-sync-custom']) };
+}
+
+describe.skipIf(!ready)('LMS wake-ups and sweep check', () => {
+  afterAll(() => {
+    registerLmsDrainer((d, t) => drainCenter(d, t));
+    setLmsWakeEnabled(null);
+    resetLmsWakeForTests();
+  });
+
+  it('lmsWake is debounced per center and runs the drain on a short pool of its own; off under tests by default', async () => {
+    await configure();
+    const seen: number[] = [];
+    registerLmsDrainer(async (_d, t) => {
+      seen.push(t.id);
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    lmsWake(TENANT);
+    await new Promise((r) => setTimeout(r, WAKE_DEBOUNCE_MS + 300));
+    expect(seen).toEqual([]); // vitest: wake-ups are off
+    setLmsWakeEnabled(true);
+    noteEnabled(TENANT.id, true);
+    lmsWake(TENANT);
+    lmsWake(TENANT);
+    lmsWake(TENANT);
+    await new Promise((r) => setTimeout(r, WAKE_DEBOUNCE_MS + 600));
+    expect(seen).toEqual([TENANT.id]);
+    // a center known to be disabled is never woken
+    noteEnabled(TENANT.id, false);
+    lmsWake(TENANT);
+    await new Promise((r) => setTimeout(r, WAKE_DEBOUNCE_MS + 300));
+    expect(seen).toEqual([TENANT.id]);
+    noteEnabled(TENANT.id, true);
+  }, 15_000);
+
+  it('the sweep only drains a center with due work', async () => {
+    await configure();
+    const sid = await mkStudent({ gradeId });
+    students.push(sid);
+    await pool.query("delete from lms_queue where due_at <= now() and student_id = $1", [sid]);
+    await pool.query("insert into lms_queue (student_id, period_month) values ($1, $2) on conflict do nothing", [sid, M0]);
+    expect(await hasLmsWork(conn)).toBe(true);
   });
 });
