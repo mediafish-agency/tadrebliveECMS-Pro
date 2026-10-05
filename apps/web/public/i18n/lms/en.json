@@ -27,6 +27,7 @@
     "secretUpdated": "Last changed: {{when}}",
     "changeSecret": "Change the secret key",
     "keepSecret": "Keep the saved key",
+    "secretUnreadable": "The saved secret key cannot be decrypted; enter it again, then save.",
     "environment": "Environment",
     "envHint": {
       "test": "Test environment: subscriptions are tried out without creating real ones and nothing is billed.",
@@ -36,6 +37,11 @@
       "title": "Switch to the production environment?",
       "message": "Every subscription in the production environment is real and billed to the center.\nTest subscriptions stay as they are; choose the LMS site and link the courses again.",
       "confirm": "Switch to production"
+    },
+    "pendingRevocations": {
+      "title": "Change it despite pending removals?",
+      "message": "Subscription removals still pending in the current setup: {{count}}.\nThey will not run in the new environment or LMS site, and those subscriptions stay as they are on the LMS. Waiting until they finish is better.",
+      "confirm": "Change anyway"
     },
     "connection": "Connection and activation",
     "test": "Test connection",
@@ -112,7 +118,7 @@
   "student": {
     "title": "LMS",
     "lookup": "Search the LMS",
-    "paused": "Syncing with the LMS is paused. Check the LMS settings.",
+    "paused": "Syncing with the LMS is paused:",
     "account": {
       "label": "Platform account number",
       "placeholder": "Account number",
@@ -132,8 +138,19 @@
     "months": "LMS subscriptions by month",
     "col": { "month": "Month", "course": "Course", "status": "Status", "period": "Subscription period", "actions": "Actions" },
     "inDoubt": "Result not confirmed yet",
+    "needsSync": {
+      "off": "The month is no longer paid; the LMS subscription will be taken back",
+      "on": "The month is paid; the LMS subscription will be restored"
+    },
     "nextAttempt": "Next attempt: {{when}}",
     "noRows": "No paid months for this student since syncing started."
+  },
+  "account": {
+    "inUseTitle": "The account number is another student's",
+    "inUseMessage": "Platform account number {{account}} is already used by:",
+    "inUseHint": "Check the number. Use it anyway only if the account really is shared between students.",
+    "useAnyway": "Use it anyway",
+    "studentNo": "Student #{{id}}"
   },
   "resolve": {
     "title": "Search the LMS",
@@ -144,7 +161,7 @@
     "found": "Accounts: {{count}}",
     "notFound": "No results",
     "none": "No student account was found on the LMS. Enter the account number by hand if you know it.",
-    "noName": "No name",
+    "namesHidden": "A search by another mobile or email shows only the account numbers and the national ID match.",
     "nidMatch": "National ID matches",
     "nidMismatch": "National ID differs",
     "inUse": "In use",
@@ -176,7 +193,7 @@
     "summary": { "all": "All", "attention": "Needs attention", "live": "Subscribed" },
     "notConfigured": "The LMS integration is not set up yet.",
     "disabled": "Automatic LMS subscriptions are off, so paid months are not sent.",
-    "paused": "Syncing with the LMS is paused because the LMS refused the keys or the operation.",
+    "paused": "Syncing with the LMS is paused:",
     "openSettings": "LMS settings"
   },
   "form": {

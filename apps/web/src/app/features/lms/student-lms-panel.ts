@@ -4,12 +4,10 @@ import { FormControl, ReactiveFormsModule, type AbstractControl, type Validation
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiButton, TuiHint, TuiIcon, TuiInput, TuiLabel, TuiNotification, TuiTextfield } from '@taiga-ui/core';
 import { TuiBadge, TuiButtonLoading, TuiSkeleton } from '@taiga-ui/kit';
-import { firstValueFrom } from 'rxjs';
 import {
-  LMS_ACCOUNT_NUMBER_RE, LMS_ENVIRONMENT_LABELS, LMS_STATUS_REASONS, LMS_SYNC_STATUSES, TID, lmsStatusOptions,
+  LMS_ACCOUNT_NUMBER_RE, LMS_ENVIRONMENT_LABELS, LMS_ERRORS, LMS_STATUS_REASONS, LMS_SYNC_STATUSES, TID, lmsStatusOptions,
   type LmsStudentLms, type LmsSubscriptionRow,
 } from '@ecms/shared';
-import { Toast } from '../../core/feedback/toast.service';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { EcmsDialogs } from '../../core/ui/dialogs';
@@ -17,11 +15,13 @@ import { StatusBadge } from '../../shared/ui/status-badge';
 import { LmsRowActions } from './lms-actions';
 import { LmsApi } from './lms-api';
 import { LmsStatusService } from './lms-status.service';
-import { accountLine, cleanAccountNumber } from './lms-summary';
+import { accountLine, cleanAccountNumber, rowActions, type RowActions } from './lms-summary';
 import { openResolveAccount } from './resolve-account.dialog';
 
 /** While a row is syncing (pending / removing / in doubt), the tab re-reads the student this often. */
 const REFRESH_MS = 5000;
+/** … and stops after this many refreshes without any change (a removal retried for hours must not poll forever). */
+const MAX_IDLE_REFRESHES = 24;
 
 /** «رقم حساب المنصة»: digits only (6–20) once spaces / dashes are removed; empty is allowed (nothing to save). */
 export function lmsAccountValidator(c: AbstractControl<string | null>): ValidationErrors | null {
@@ -57,7 +57,7 @@ export function lmsAccountValidator(c: AbstractControl<string | null>): Validati
       </div>
 
       @if (lms.paused()) {
-        <div tuiNotification appearance="warning" size="s" icon="@tui.circle-pause">{{ t('lms.student.paused') }}</div>
+        <div tuiNotification appearance="warning" size="s" icon="@tui.circle-pause">{{ t('lms.student.paused') }} {{ pausedReason() }}</div>
       }
       @if (res.error() && !data()) {
         <div tuiNotification appearance="negative" size="m" icon="@tui.cloud-off" role="alert">
@@ -111,7 +111,8 @@ export function lmsAccountValidator(c: AbstractControl<string | null>): Validati
                   </tr>
                 </thead>
                 <tbody>
-                  @for (r of d.rows; track r.id) {
+                  @for (v of rows(); track v.row.id) {
+                    @let r = v.row;
                     <tr [attr.data-testid]="TID.lms.student.row(r.id)" [attr.data-status]="r.status" [class.attention]="attention(r)">
                       <td class="c-month nowrap">{{ r.periodMonth | appDate: 'month' }}</td>
                       <td class="c-course">
@@ -123,6 +124,9 @@ export function lmsAccountValidator(c: AbstractControl<string | null>): Validati
                                            [tuiHint]="hint(r)" />
                         @if (reason(r); as why) { <small class="why"><bdi>{{ why }}</bdi></small> }
                         @if (r.inDoubt) { <small class="doubt"><tui-icon icon="@tui.hourglass" />{{ t('lms.student.inDoubt') }}</small> }
+                        @if (v.acts.needsSync; as dir) {
+                          <small class="sync" [attr.data-dir]="dir"><tui-icon [icon]="dir === 'off' ? '@tui.circle-minus' : '@tui.circle-plus'" />{{ t('lms.student.needsSync.' + dir) }}</small>
+                        }
                       </td>
                       <td class="c-period nowrap">
                         @if (r.startDate || r.endDate) { <bdi dir="ltr">{{ r.startDate | appDate }} – {{ r.endDate | appDate }}</bdi> }
@@ -130,11 +134,11 @@ export function lmsAccountValidator(c: AbstractControl<string | null>): Validati
                         @else { <span class="muted">—</span> }
                       </td>
                       <td class="c-actions end nowrap">
-                        @if (r.canRetry) {
+                        @if (v.acts.retry) {
                           <button tuiButton type="button" size="xs" appearance="secondary" iconStart="@tui.rotate-cw" [loading]="busyRow() === r.id"
                                   [disabled]="busyRow() !== null" (click)="retry(r)" [attr.data-testid]="TID.lms.student.retry(r.id)">{{ t('lms.actions.retry') }}</button>
                         }
-                        @if (r.canSkip) {
+                        @if (v.acts.skip) {
                           <button tuiIconButton type="button" size="xs" appearance="flat" iconStart="@tui.skip-forward" [disabled]="busyRow() !== null"
                                   (click)="skip(r)" [tuiHint]="t('lms.actions.skip')">{{ t('lms.actions.skip') }}</button>
                         }
@@ -192,6 +196,7 @@ export function lmsAccountValidator(c: AbstractControl<string | null>): Validati
       .c-course { min-inline-size: 180px; .course { display: block; font-weight: 500; overflow-wrap: anywhere; } small { display: block; color: var(--ecms-text-2); } }
       .c-status { small { display: flex; align-items: center; gap: 4px; margin-block-start: 4px; color: var(--ecms-text-2); max-inline-size: 280px; } }
       .c-status small.doubt { color: var(--ecms-warn); tui-icon { font-size: 14px; } }
+      .c-status small.sync { color: var(--ecms-info); tui-icon { font-size: 14px; } }
       .c-actions { display: table-cell; button + button { margin-inline-start: 4px; } }
     }
     .nowrap { white-space: nowrap; }
@@ -235,7 +240,6 @@ export class StudentLmsPanel {
   private api = inject(LmsApi);
   private actions = inject(LmsRowActions);
   private dialogs = inject(EcmsDialogs);
-  private toast = inject(Toast);
   private i18n = inject(I18nService);
 
   private readonly version = signal(0);
@@ -255,6 +259,14 @@ export class StudentLmsPanel {
     return d ? accountLine(d) : { key: 'lms.student.account.unknown', accountNumber: null, identifier: null };
   });
 
+  /** the rows with what the user may do on each (lmsCanRetry for the retry, the server's canSkip) */
+  readonly rows = computed<{ row: LmsSubscriptionRow; acts: RowActions }[]>(() =>
+    (this.data()?.rows ?? []).map((row) => ({ row, acts: rowActions(row, this.lms.canSync()) })),
+  );
+  readonly pausedReason = computed(() => {
+    const code = this.lms.status()?.pausedReason;
+    return code ? this.i18n.l(LMS_ERRORS[code]?.message) : '';
+  });
   /** a paid month waits for the student's account: «بحث في المنصة» is the tab's main action */
   readonly needsAccount = computed(() => (this.data()?.rows ?? []).some((r) => r.status === 'no_account' || r.status === 'ambiguous'));
   /** rows the worker is about to change: the tab refreshes itself while there are any */
@@ -269,15 +281,29 @@ export class StudentLmsPanel {
       }
     });
     effect((onCleanup) => {
-      if (!this.transitional()) return;
-      const timer = setInterval(() => this.reload(), REFRESH_MS);
+      if (!this.transitional() || !this.polling()) return;
+      const timer = setInterval(() => {
+        if (++this.idleRefreshes > MAX_IDLE_REFRESHES) this.polling.set(false);
+        else this.reload();
+      }, REFRESH_MS);
       onCleanup(() => clearInterval(timer));
     });
   }
 
+  /** auto-refresh is on (off after MAX_IDLE_REFRESHES without a change; any change turns it on again) */
+  private readonly polling = signal(true);
+  private idleRefreshes = 0;
+  private lastRows = '';
+
   private setData(d: LmsStudentLms, resetAccount = true): void {
     this.data.set(d);
     if (resetAccount) this.account.reset(d.manualAccountNumber ?? '');
+    const rows = JSON.stringify(d.rows.map((r) => [r.id, r.status, r.statusReason, r.inDoubt, r.attempts, r.desired]));
+    if (rows !== this.lastRows) {
+      this.lastRows = rows;
+      this.idleRefreshes = 0;
+      this.polling.set(true);
+    }
   }
 
   reload(): void {
@@ -314,14 +340,12 @@ export class StudentLmsPanel {
     await this.putAccount(null, 'clear');
   }
 
+  /** PUT the number (another student's number asks first, LmsRowActions.setAccount) */
   private async putAccount(accountNumber: string | null, kind: 'save' | 'clear'): Promise<void> {
     this.savingAccount.set(kind);
     try {
-      this.setData(await firstValueFrom(this.api.setAccount(this.studentId(), { accountNumber })));
-      this.toast.success(this.i18n.t(accountNumber ? 'lms.student.accountSaved' : 'lms.student.accountCleared'));
-      void this.lms.reload();
-    } catch (e) {
-      this.toast.error(e);
+      const r = await this.actions.setAccount(this.studentId(), accountNumber);
+      if (r) this.setData(r);
     } finally {
       this.savingAccount.set(null);
     }

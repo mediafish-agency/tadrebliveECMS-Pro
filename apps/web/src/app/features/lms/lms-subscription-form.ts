@@ -18,6 +18,7 @@ import { StatusBadge } from '../../shared/ui/status-badge';
 import { LmsRowActions } from './lms-actions';
 import { LmsApi } from './lms-api';
 import { LmsStatusService } from './lms-status.service';
+import { rowActions } from './lms-summary';
 import { openResolveAccount } from './resolve-account.dialog';
 
 const m2o = (v: unknown): M2O | null => (v && typeof v === 'object' && 'id' in v ? (v as M2O) : null);
@@ -61,18 +62,21 @@ const ACCOUNT_STATUSES: readonly LmsSyncStatus[] = ['no_account', 'ambiguous', '
             <div class="status-block">
               <ecms-status-badge [value]="v.status" [options]="statusOptions" [attr.data-testid]="TID.lms.status(v.status)" />
               <p class="status-hint">{{ statusHint(v.status) }}</p>
-              @if (v.reason) { <p class="reason"><tui-icon icon="@tui.info" />{{ v.reason }}</p> }
+              @if (v.reason) { <p class="reason"><tui-icon icon="@tui.info" /><bdi>{{ v.reason }}</bdi></p> }
+              @if (acts()?.needsSync; as dir) {
+                <p class="reason sync"><tui-icon [icon]="dir === 'off' ? '@tui.circle-minus' : '@tui.circle-plus'" />{{ t('lms.student.needsSync.' + dir) }}</p>
+              }
             </div>
             <div class="actions" role="group" [attr.aria-label]="t('lms.form.actions')">
-              @if (row()?.canRetry) {
-                <button tuiButton type="button" [appearance]="accountFirst() ? 'secondary' : 'accent'" size="s" iconStart="@tui.rotate-cw" [loading]="busy() === 'retry'" [disabled]="!!busy()"
+              @if (acts()?.retry) {
+                <button tuiButton type="button" [appearance]="acts()?.accountFirst ? 'secondary' : 'accent'" size="s" iconStart="@tui.rotate-cw" [loading]="busy() === 'retry'" [disabled]="!!busy()"
                         (click)="retry()" [attr.data-testid]="TID.lms.subscriptions.retry">{{ t('lms.actions.retry') }}</button>
               }
               @if (canResolve()) {
-                <button tuiButton type="button" [appearance]="accountFirst() ? 'accent' : 'secondary'" size="s" iconStart="@tui.user-round-search" [disabled]="!!busy()"
+                <button tuiButton type="button" [appearance]="acts()?.accountFirst ? 'accent' : 'secondary'" size="s" iconStart="@tui.user-round-search" [disabled]="!!busy()"
                         (click)="resolve()" [attr.data-testid]="TID.lms.subscriptions.resolveAccount">{{ t('lms.form.resolve') }}</button>
               }
-              @if (row()?.canSkip) {
+              @if (acts()?.skip) {
                 <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.skip-forward" [loading]="busy() === 'skip'" [disabled]="!!busy()"
                         (click)="skip()" [attr.data-testid]="TID.lms.subscriptions.skip">{{ t('lms.actions.skip') }}</button>
               }
@@ -135,6 +139,7 @@ const ACCOUNT_STATUSES: readonly LmsSyncStatus[] = ['no_account', 'ambiguous', '
       padding-block-end: var(--ecms-space-4); border-block-end: 1px solid var(--ecms-border); }
     .status-block { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-inline-size: 0; flex: 1 1 280px; }
     .status-hint { margin: 0; color: var(--ecms-text-2); font: var(--ecms-font-label); font-weight: 400; }
+    .reason.sync { color: var(--ecms-info); tui-icon { color: currentColor; } }
     .reason { margin: 0; display: flex; align-items: center; gap: 6px; color: var(--ecms-text); font: var(--ecms-font-caption);
       tui-icon { font-size: 14px; color: var(--ecms-text-3); } }
     .actions { display: flex; flex-wrap: wrap; gap: var(--ecms-space-2); }
@@ -187,10 +192,10 @@ export class LmsSubscriptionForm {
     return !!r && ACCOUNT_STATUSES.includes(r.status);
   });
 
-  /** the student's LMS account is what is missing: «بحث في المنصة» is the main action, not the retry */
-  readonly accountFirst = computed(() => {
-    const s = this.row()?.status;
-    return s === 'no_account' || s === 'ambiguous';
+  /** retry (lmsCanRetry) / skip / which action leads, and whether the LMS side still differs from the month */
+  readonly acts = computed(() => {
+    const r = this.row();
+    return r ? rowActions(r, this.lms.canSync()) : null;
   });
 
   /** what the page shows: the full row's values over the engine record's */
