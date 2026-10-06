@@ -22,7 +22,15 @@ export const API = {
   importValidate: (jobId: string) => `/api/import/${jobId}/validate`,
   importCommit: (jobId: string) => `/api/import/${jobId}/commit`,
   importErrors: (jobId: string) => `/api/import/${jobId}/errors.xlsx`,
-  settings: { me: '/api/settings/me', center: '/api/settings/center', domains: '/api/settings/domains', verifyDomain: (id: number) => `/api/settings/domains/${id}/verify` },
+  settings: {
+    me: '/api/settings/me', center: '/api/settings/center', domains: '/api/settings/domains', verifyDomain: (id: number) => `/api/settings/domains/${id}/verify`,
+    /** PUT multipart `file` (CenterSettings), DELETE (CenterSettings); settings:center. Limits: LOGO_LIMITS */
+    centerLogo: '/api/settings/center/logo',
+  },
+  /** GET the center's logo bytes (no sign-in, center host); `?v=<etag>` = cached for a year. 404 when there is none */
+  publicLogo: '/api/public/center-logo',
+  /** GET PublicReceiptData (no sign-in, center host, throttled); the QR on a receipt opens `/r/<token>` in the web app */
+  publicReceipt: (token: string) => `/api/public/receipts/${token}`,
   users: { password: (id: number) => `/api/users/${id}/password`, roles: (id: number) => `/api/users/${id}/roles` },
   groups: { enroll: (id: number) => `/api/groups/${id}/enroll`, generateSessions: (id: number) => `/api/groups/${id}/sessions/generate` },
   attendance: {

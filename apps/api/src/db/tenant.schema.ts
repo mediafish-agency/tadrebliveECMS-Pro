@@ -8,17 +8,19 @@
  */
 import { sql } from 'drizzle-orm';
 import type {
-  LmsAccountSource, LmsCourseMeta, LmsEnvironment, LmsOp, LmsSubscriptionType, LmsSyncStatus, NavPrefs, NotifCategory, NotificationPrefs, NotifKind,
-  NotifParams, NotifSeverity,
+  LmsAccountSource, LmsCourseMeta, LmsEnvironment, LmsOp, LmsSubscriptionType, LmsSyncStatus, LogoMime, NavPrefs, NotifCategory, NotificationPrefs,
+  NotifKind, NotifParams, NotifSeverity, ReceiptPaper, StudentBalance,
 } from '@ecms/shared';
 import {
-  bigint, boolean, check, date, index, integer, jsonb, numeric, pgTable, primaryKey, smallint, text, time, timestamp, uniqueIndex,
+  bigint, boolean, check, customType, date, index, integer, jsonb, numeric, pgTable, primaryKey, smallint, text, time, timestamp, uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
 const ts = () => timestamp({ withTimezone: true });
 const money = () => numeric({ precision: 12, scale: 2, mode: 'number' });
 const day = () => date({ mode: 'string' });
 const id = () => integer().primaryKey().generatedByDefaultAsIdentity();
+/** Raw bytes (node-pg reads and writes a Buffer). */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
 const std = {
   createdAt: ts().notNull().defaultNow(),
   updatedAt: ts().notNull().defaultNow(),
@@ -124,7 +126,7 @@ export const centerSettings = pgTable('center_settings', {
   studentCodePrefix: text().notNull().default('ST'),
   receiptPrefix: text().notNull().default('RC'),
   receiptFooter: text(),
-  receiptPaper: text().$type<'a5' | '80mm'>().notNull().default('a5'),
+  receiptPaper: text().$type<ReceiptPaper>().notNull().default('a5'),
   paymentMethods: text().array().notNull().default(sql`'{cash,vodafone_cash,instapay}'::text[]`),
   showPiasters: boolean().notNull().default(false),
   defaultPlanId: integer(),
@@ -133,6 +135,25 @@ export const centerSettings = pgTable('center_settings', {
   extra: jsonb().$type<Record<string, unknown>>().notNull().default({}),
   updatedAt: ts().notNull().defaultNow(),
 }, (t) => [check('center_settings_singleton', sql`${t.id} = 1`)]);
+
+/**
+ * The center's uploaded logo (singleton): PNG / JPEG / WebP bytes checked by their magic numbers, at most
+ * LOGO_LIMITS.maxBytes and LOGO_LIMITS.maxSide px. Served at GET /api/public/center-logo; center_settings.logo_url
+ * holds `/api/public/center-logo?v=<etag>` while a row exists.
+ */
+export const centerLogo = pgTable('center_logo', {
+  id: smallint().primaryKey().default(1),
+  data: bytea().notNull(),
+  mime: text().$type<LogoMime>().notNull(),
+  etag: text().notNull(),
+  width: integer().notNull(),
+  height: integer().notNull(),
+  updatedAt: ts().notNull().defaultNow(),
+  updatedBy: integer(),
+}, (t) => [
+  check('center_logo_singleton', sql`${t.id} = 1`),
+  check('center_logo_mime_chk', sql`${t.mime} in ('image/png', 'image/jpeg', 'image/webp')`),
+]);
 
 /** Gapless counters: UPDATE sequences SET next_value = next_value + $n WHERE code = $1 RETURNING ... */
 export const sequences = pgTable('sequences', {
@@ -401,6 +422,14 @@ export const payments = pgTable('payments', {
   voidedAt: ts(),
   notes: text(),
   idempotencyKey: text().unique(),
+  /**
+   * The receipt's public link (`/r/<token>`, the QR on the paper): 22 base64url characters. collectPayment sets 128
+   * random bits; the volatile default (a UUID v4's bytes) gave every row that existed before migration 0008 its own.
+   */
+  publicToken: text().notNull().unique()
+    .default(sql`rtrim(translate(encode(decode(replace(gen_random_uuid()::text,'-',''),'hex'),'base64'),'+/','-_'),'=')`),
+  /** the student's balance right after this payment (receipts show it; null = recorded before 0008: live balance) */
+  balanceSnapshot: jsonb().$type<StudentBalance>(),
   ...std,
 }, (t) => [
   index('payments_student_idx').on(t.studentId),
