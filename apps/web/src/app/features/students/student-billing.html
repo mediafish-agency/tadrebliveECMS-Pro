@@ -156,7 +156,7 @@
     </section>
 
     <!-- refunds («عمليات الاسترداد») -->
-    @if (acc.refunds?.length) {
+    @if (canSeeVoucher() && acc.refunds?.length) {
       <section class="block">
         <h4 class="block-title"><tui-icon icon="@tui.banknote-arrow-down" aria-hidden="true" />{{ t('students.billing.refunds') }}</h4>
         <div class="table-wrap stack-sm">

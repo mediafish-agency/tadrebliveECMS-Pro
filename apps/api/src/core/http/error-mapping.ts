@@ -75,7 +75,8 @@ function mapPg(pg: PgLikeError): MappedError | null {
       return { unexpected: false, body: { statusCode: 422, code: 'invalid_value', message: MSG.invalid } };
     case '57014':
       return { unexpected: true, body: { statusCode: 503, code: 'timeout', message: MSG.timeout } };
-    case '40001': case '40P01':
+    // serialization failure, deadlock, lock_not_available (a `lock_timeout`, e.g. the refund preview's 3 s)
+    case '40001': case '40P01': case '55P03':
       return { unexpected: false, body: { statusCode: 409, code: 'retry', message: MSG.retry } };
     default:
       return null;

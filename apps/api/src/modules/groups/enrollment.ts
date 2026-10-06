@@ -3,14 +3,14 @@
  * grade-mismatch warnings, and an automatic student plan from the group's default plan.
  */
 import { sql } from 'drizzle-orm';
-import { cairoToday, type EnrollRequest, type EnrollResponse, type L, type ScheduleSlot } from '@ecms/shared';
+import { cairoToday, type EnrollRequest, type EnrollResponse, type L, type RefundClosedPlan, type ScheduleSlot } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
 import { enrollments } from '../../db/tenant.schema.js';
 import { apiError } from '../../core/http/errors.js';
 import type { DiscountType } from '../billing/billing.logic.js';
 import { maxDate } from '../billing/dates.js';
 import { lockStudents } from '../billing/ledger.js';
-import { closeEnrollmentPlans, createStudentPlan, loadTemplate } from '../billing/plans.js';
+import { closeEnrollmentPlans, closeGeneralPlans, createStudentPlan, loadTemplate } from '../billing/plans.js';
 import { loadCenter, one, pgArray, rows } from '../billing/sql.js';
 import { noteCapacity } from '../notifications/events.js';
 import { trustedScope } from '../../registry/scope.js';
@@ -265,20 +265,29 @@ export interface WithdrawnEnrollment {
   previousState: OpenEnrollmentState;
 }
 
+/** What «سحب الطالب من جميع المجموعات» ended. */
+export interface StudentWithdrawal {
+  enrollments: WithdrawnEnrollment[];
+  /** general plans (no enrollment) closed with the student */
+  plans: RefundClosedPlan[];
+}
+
 /**
  * «سحب الطالب من جميع المجموعات» (a refund that deactivates the student): every open enrollment (active, waitlist,
- * suspended) gets state 'withdrawn', its end date (withdrawEndDate) and the reason; then the student's status becomes
- * 'withdrawn' («منسحب»). Through the engine's write path (trustedScope, lockRows, validateWrite, updateRecord), so the
- * enrollment hooks close the plans exactly as a manual withdrawal does (syncEnrollmentBilling → closeEnrollmentPlans:
- * charges due from today cancelled, what was paid on them back to credit), with the same stamps and audit. The audit
- * entries also carry the reason and the refund number (`refundNo`, none in a preview).
+ * suspended) gets state 'withdrawn', its end date (withdrawEndDate) and the reason; the student's general plans (no
+ * enrollment: they bill the student, not a group) close from today the same way (closeGeneralPlans); then the student's
+ * status becomes 'withdrawn' («منسحب»). Enrollments and the student go through the engine's write path (trustedScope,
+ * lockRows, validateWrite, updateRecord), so the enrollment hooks close the plans exactly as a manual withdrawal does
+ * (syncEnrollmentBilling → closeEnrollmentPlans: charges due from today cancelled, what was paid on them back to
+ * credit, a paid registration fee kept), with the same stamps and audit. Every audit entry (the plan closes too) carries
+ * the reason and the refund number (`refundNo`, none in a preview).
  *
  * The caller checked payment:refund (an accountant has no enrollment:update: trustedScope skips that check), holds the
- * student lock and locked the open enrollments first (lockOpenEnrollments). Returns the withdrawn enrollments.
+ * student lock and locked the open enrollments first (lockOpenEnrollments).
  */
 export async function withdrawStudent(
   tx: TenantConn, studentId: number, opts: { reason: string; refundNo?: string | null },
-): Promise<WithdrawnEnrollment[]> {
+): Promise<StudentWithdrawal> {
   const today = cairoToday();
   const tag = (entry: AuditEntry): AuditEntry => ({
     ...entry,
@@ -311,6 +320,20 @@ export async function withdrawStudent(
     await writeAudit(ew, audit.map(tag));
   }
 
+  // general plans: closed from today like an enrollment that ends
+  const closed = await closeGeneralPlans(tx, studentId, today);
+  const plans: RefundClosedPlan[] = [];
+  if (closed.length) {
+    const names = await rows<{ id: number; ar: string | null; en: string | null }>(tx, sql`
+      select sp.id, pp.name_ar as ar, coalesce(nullif(pp.name_en, ''), pp.name_ar) as en
+      from student_plans sp left join payment_plans pp on pp.id = sp.plan_id where sp.id = any(${pgArray(closed.map((c) => c.studentPlanId))}::int[])`);
+    for (const c of closed) {
+      const n = names.find((x) => x.id === c.studentPlanId);
+      plans.push({ studentPlanId: c.studentPlanId, type: c.type, planName: n?.ar ? { ar: n.ar, en: n.en ?? n.ar } : null });
+    }
+    await writeAudit(trustedScope('student-plan', tx), closed.map((c) => tag({ recordId: c.studentPlanId, action: 'update', changes: { state: ['active', 'closed'] } })));
+  }
+
   const sw = trustedScope('student', tx);
   const student = (await lockRows(sw, [studentId], ['status'])).get(studentId);
   if (student && student['status'] !== 'withdrawn') {
@@ -318,5 +341,5 @@ export async function withdrawStudent(
     await updateRecord(sw, student, validateWrite(sw.binding, { status: 'withdrawn' }, 'update'), { audit });
     await writeAudit(sw, audit.map(tag));
   }
-  return done;
+  return { enrollments: done, plans };
 }

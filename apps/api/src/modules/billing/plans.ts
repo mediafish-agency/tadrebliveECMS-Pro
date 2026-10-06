@@ -121,6 +121,13 @@ async function assertPlanChangeStart(conn: TenantConn, enrollmentId: number, sta
 const closableFrom = (from: string): SQL => sql`i.kind <> 'session' and i.state in ('open', 'paid') and i.due_date >= ${from}::date`;
 
 /**
+ * A registration fee with money on it is never cancelled when an enrollment ends or a plan is closed for a withdrawal:
+ * a registration fee is not refundable, so its money must not turn into credit (an unpaid one is still cancelled).
+ * Not for a plan change: the new plan skips a live fee (withoutBilled). (Fragment over `installments i`.)
+ */
+const keepsPaidRegistration: SQL = sql`not (i.kind = 'registration' and i.paid_amount > 0)`;
+
+/**
  * One-off kinds billed once per student and group. Monthly charges are billed once per period.
  * Course 'installment' rows are not deduplicated: a new installment plan is a new payment schedule.
  */
@@ -155,6 +162,27 @@ export async function billedSoFar(
   };
 }
 
+/**
+ * installments.note of a charge a refund cancelled («استرداد»), a marker like 'plan changed'. A refunded month of an
+ * enrollment counts as billed for that enrollment: a plan change or the monthly run never bills it again (a brand-new
+ * enrollment or a reactivation may). Keep it byte-identical.
+ */
+export const REFUND_NOTE = 'refunded';
+
+/** Months of this enrollment a refund cancelled (period_month 'YYYY-MM-01'). */
+async function refundedMonths(conn: TenantConn, enrollmentId: number): Promise<string[]> {
+  const r = await rows<{ periodMonth: string }>(conn, sql`
+    select distinct period_month as "periodMonth" from installments
+    where enrollment_id = ${enrollmentId} and kind = 'monthly' and state = 'cancelled' and note = ${REFUND_NOTE} and period_month is not null`);
+  return r.map((x) => x.periodMonth);
+}
+
+/** `billed` plus the months a refund cancelled for this enrollment (a plan change must not bill them again). */
+async function withRefundedMonths(conn: TenantConn, billed: BilledSoFar, enrollmentId: number): Promise<BilledSoFar> {
+  const refunded = await refundedMonths(conn, enrollmentId);
+  return refunded.length ? { months: new Set([...billed.months, ...refunded]), once: billed.once } : billed;
+}
+
 /** Planned charges minus the periods / one-off kinds that are already billed (pure). */
 export function withoutBilled(planned: readonly PlannedInstallment[], billed: BilledSoFar): PlannedInstallment[] {
   return planned.filter((p) => (p.kind === 'monthly' ? !(p.periodMonth && billed.months.has(p.periodMonth)) : !billed.once.has(p.kind)));
@@ -166,7 +194,10 @@ export async function previewPlan(conn: TenantConn, input: PreviewInput): Promis
   const enr = input.enrollmentId ? await loadEnrollment(conn, input.enrollmentId, input.studentId) : null;
   if (enr) await assertPlanChangeStart(conn, enr.id, input.startDate);
   let planned = generateInstallments(snapshotOf(plan), await planOptions(conn, input, plan, enr));
-  if (enr) planned = withoutBilled(planned, await billedSoFar(conn, enr.studentId, enr.groupId, { enrollmentId: enr.id, from: input.startDate }));
+  if (enr) {
+    const billed = await billedSoFar(conn, enr.studentId, enr.groupId, { enrollmentId: enr.id, from: input.startDate });
+    planned = withoutBilled(planned, await withRefundedMonths(conn, billed, enr.id));
+  }
   return planned.map(({ kind, seqNo, periodMonth, dueDate, amount, discountAmount }) => ({ kind, seqNo, periodMonth, dueDate, amount, discountAmount }));
 }
 
@@ -186,9 +217,10 @@ async function cancelWhere(tx: TenantConn, where: SQL, note: string): Promise<{ 
 
 /**
  * Close the enrollment's active plan from `from`: every charge due on or after `from` is cancelled — unpaid,
- * partly paid or prepaid alike; what was paid on them becomes credit. Returns the affected student ids.
+ * partly paid or prepaid alike; what was paid on them becomes credit. `keepPaidRegistration` (an enrollment that
+ * ends): a registration fee with money on it stays (keepsPaidRegistration). Returns the affected student ids.
  */
-async function closeActivePlans(tx: TenantConn, enrollmentId: number, from: string, note: string): Promise<number[]> {
+async function closeActivePlans(tx: TenantConn, enrollmentId: number, from: string, note: string, keepPaidRegistration = false): Promise<number[]> {
   // student lock before the plan row: the same order as assign-plan / payments (no deadlock with them)
   const owner = await one<{ studentId: number }>(tx, sql`select student_id as "studentId" from enrollments where id = ${enrollmentId}`);
   if (owner) await lockStudents(tx, [owner.studentId]);
@@ -196,8 +228,34 @@ async function closeActivePlans(tx: TenantConn, enrollmentId: number, from: stri
     update student_plans set state = 'closed', updated_at = now()
     where enrollment_id = ${enrollmentId} and state = 'active' returning id`);
   if (!closed.length) return [];
-  const r = await cancelWhere(tx, sql`i.student_plan_id = any(${pgArray(closed.map((c) => c.id))}::int[]) and ${closableFrom(from)}`, note);
+  const r = await cancelWhere(tx, sql`i.student_plan_id = any(${pgArray(closed.map((c) => c.id))}::int[]) and ${closableFrom(from)}
+    ${keepPaidRegistration ? sql`and ${keepsPaidRegistration}` : sql``}`, note);
   return r.studentIds;
+}
+
+/** A student plan closed with the student (refunds: «سحب الطالب من جميع المجموعات»). */
+export interface ClosedGeneralPlan {
+  studentPlanId: number;
+  type: string;
+  planId: number | null;
+}
+
+/**
+ * Close the student's general plans (an active plan with no enrollment: it bills the student, not a group) from `from`,
+ * like an enrollment that ends: the charges due on or after `from` are cancelled (a paid registration fee stays), what
+ * was paid on them becomes credit, then the credit is applied. The caller holds the student lock. Returns the plans.
+ */
+export async function closeGeneralPlans(tx: TenantConn, studentId: number, from: string): Promise<ClosedGeneralPlan[]> {
+  await lockStudents(tx, [studentId]);
+  const closed = await rows<ClosedGeneralPlan>(tx, sql`
+    update student_plans set state = 'closed', updated_at = now()
+    where student_id = ${studentId} and enrollment_id is null and state = 'active'
+    returning id as "studentPlanId", type, plan_id as "planId"`);
+  if (!closed.length) return [];
+  const r = await cancelWhere(tx, sql`i.student_plan_id = any(${pgArray(closed.map((c) => c.studentPlanId))}::int[]) and ${closableFrom(from)}
+    and ${keepsPaidRegistration}`, 'student withdrawn');
+  if (r.studentIds.length) await applyCredit(tx, r.studentIds);
+  return closed;
 }
 
 /**
@@ -239,7 +297,11 @@ export async function createStudentPlan(
   let planned = generateInstallments(snapshotOf(plan), opts);
   // Plan change, re-enrollment, reactivation: never bill a month (or the registration fee) twice for the same
   // student and group — the new plan starts from the first period that is not billed yet.
-  if (enr) planned = withoutBilled(planned, await billedSoFar(tx, input.studentId, enr.groupId));
+  // A plan change (not a brand-new enrollment or a reactivation) never bills a month a refund took back either.
+  if (enr) {
+    const billed = await billedSoFar(tx, input.studentId, enr.groupId);
+    planned = withoutBilled(planned, pre.fresh ? billed : await withRefundedMonths(tx, billed, enr.id));
+  }
   if (planned.length) {
     await tx.insert(installments).values(planned.map((p) => ({
       studentPlanId: sp!.id,
@@ -268,7 +330,8 @@ export async function activePlanId(conn: TenantConn, enrollmentId: number): Prom
 
 /**
  * Enrollment stopped (withdrawn / suspended / completed): close its active plan and cancel every charge due on or
- * after `from` — or from the day after the enrollment's end date when that is earlier (a withdrawal recorded late).
+ * after `from` — or from the day after the enrollment's end date when that is earlier (a withdrawal recorded late) —
+ * except a registration fee with money on it (never refundable: it stays as it is).
  * Partly or fully prepaid future charges are cancelled too and their money becomes credit (رصيد), which is then
  * spent on the student's other open charges (oldest due first) or stays as credit to refund. Keeping them would
  * leave the residual open — the student turns overdue for a month they will not attend — or charge for it.
@@ -276,7 +339,7 @@ export async function activePlanId(conn: TenantConn, enrollmentId: number): Prom
 export async function closeEnrollmentPlans(tx: TenantConn, enrollmentId: number, from: string): Promise<void> {
   const e = await one<{ endDate: string | null }>(tx, sql`select end_date as "endDate" from enrollments where id = ${enrollmentId}`);
   const stop = e?.endDate ? minDate([from, addDays(e.endDate, 1)]) : from;
-  const released = await closeActivePlans(tx, enrollmentId, stop, 'enrollment ended');
+  const released = await closeActivePlans(tx, enrollmentId, stop, 'enrollment ended', true);
   if (released.length) await applyCredit(tx, released);
 }
 
@@ -379,11 +442,11 @@ const LEGACY_RUN_END = sql`(coalesce(
 function monthlyRuns(asOf: string, studentIds?: readonly number[]): SQL {
   const current = monthStart(asOf);
   return sql`
-    select p.id, p.student_id, p.group_id, p.first,
+    select p.id, p.student_id, p.group_id, p.enrollment_id, p.first,
       least(${current}::date, case when p.stop is null then (p.first + make_interval(months => ${DEFAULT_MONTHS - 1}))::date
         else least(date_trunc('month', p.stop::timestamp)::date, (p.first + make_interval(months => ${MAX_MONTHS - 1}))::date) end) as last
     from (
-      select sp.id, sp.student_id, e.group_id, date_trunc('month', sp.start_date::timestamp)::date as first,
+      select sp.id, sp.student_id, e.group_id, sp.enrollment_id, date_trunc('month', sp.start_date::timestamp)::date as first,
         least(
           case when sp.end_date >= sp.start_date then sp.end_date end,
           case when sp.end_date is null then ${LEGACY_RUN_END} end,
@@ -411,7 +474,7 @@ export async function studentsToBill(conn: TenantConn, asOf: string): Promise<nu
   // those only — over every plan it would hash the whole installments table
   const r = await rows<{ studentId: number }>(conn, sql`
     with c as materialized (
-      select r.student_id, r.group_id, r.last
+      select r.student_id, r.group_id, r.enrollment_id, r.last
       from (${monthlyRuns(asOf)}) r
       where r.last >= r.first and not exists (
         select 1 from installments o
@@ -422,20 +485,21 @@ export async function studentsToBill(conn: TenantConn, asOf: string): Promise<nu
     where not exists (
       select 1 from installments x
       where x.student_id = c.student_id and x.group_id = c.group_id and x.kind = 'monthly' and x.period_month = c.last
-        and x.state <> 'cancelled')`);
+        and (x.state <> 'cancelled' or (x.note = ${REFUND_NOTE} and x.enrollment_id = c.enrollment_id)))`);
   return r.map((x) => x.studentId);
 }
 
 /**
  * Months that these students' active monthly plans should bill by `asOf` and do not: every period of the plan's run
- * (monthlyRuns) minus the periods the plan already has in any state (except a FUTURE_MONTH_NOTE one, reopened) and
- * the periods the student is billed for in that group by another plan (billedSoFar).
+ * (monthlyRuns) minus the periods the plan already has in any state (except a FUTURE_MONTH_NOTE one, reopened), the
+ * periods the student is billed for in that group by another plan (billedSoFar), and the periods a refund took back
+ * from the same enrollment (REFUND_NOTE: a plan change in the month never bills it again).
  */
 export function missingMonths(conn: TenantConn, asOf: string, studentIds: readonly number[]): Promise<MissingMonth[]> {
   if (!studentIds.length) return Promise.resolve([]);
   return rows<MissingMonth>(conn, sql`
     with m as (
-      select r.id, r.student_id, r.group_id, gs::date as period
+      select r.id, r.student_id, r.group_id, r.enrollment_id, gs::date as period
       from (${monthlyRuns(asOf, studentIds)}) r
       cross join lateral generate_series(r.first::timestamp, r.last::timestamp, interval '1 month') gs
     )
@@ -447,7 +511,7 @@ export function missingMonths(conn: TenantConn, asOf: string, studentIds: readon
       and not exists (
         select 1 from installments x
         where x.student_id = m.student_id and x.group_id = m.group_id and x.kind = 'monthly' and x.period_month = m.period
-          and x.state <> 'cancelled')
+          and (x.state <> 'cancelled' or (x.note = ${REFUND_NOTE} and x.enrollment_id = m.enrollment_id)))
     order by m.student_id, m.id, m.period`);
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InstallmentRow, RefundCandidate } from '@ecms/shared';
-import { chosenIds, followMax, hasRefundable, isTicked, notEligibleIds, refundRequest, refundSplit, total } from './refund-form';
+import { chosenIds, followMax, hasRefundable, isTicked, notEligibleIds, readDeduction, refundRequest, refundSplit, total } from './refund-form';
 import { voucherSign, voucherTotal } from './receipt-format';
 
 const cand = (id: number, autoCancelled = false): Pick<RefundCandidate, 'id' | 'autoCancelled'> => ({ id, autoCancelled });
@@ -35,6 +35,18 @@ describe('refundSplit: amount, deduction and what stays credit', () => {
     expect(refundSplit(300, 250, 60)).toMatchObject({ error: 'deduction', kept: 0 });
     expect(refundSplit(300, 250, -5).error).toBe('deduction');
     expect(refundSplit(100.1, 100.05, 0.05).error).toBeNull(); // money is rounded to piasters
+  });
+});
+
+describe('readDeduction: never silently 0', () => {
+  it('empty is 0; a number is read; anything else is invalid', () => {
+    expect(readDeduction('')).toEqual({ value: 0, valid: true });
+    expect(readDeduction('  ')).toEqual({ value: 0, valid: true });
+    expect(readDeduction('50')).toEqual({ value: 50, valid: true });
+    expect(readDeduction('٥٠ ج.م')).toEqual({ value: 50, valid: true });
+    expect(readDeduction('abc')).toEqual({ value: 0, valid: false });
+    expect(readDeduction('-5')).toEqual({ value: 0, valid: false });
+    expect(refundSplit(300, 100, 0, false).error).toBe('deduction');
   });
 });
 

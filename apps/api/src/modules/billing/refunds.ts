@@ -8,7 +8,8 @@
  *   1. (deactivating) lock the open enrollments first — the engine's enrollment → student order;
  *   2. lock the student; 3. replay an Idempotency-Key (commit); 4. bill the current month (ensureMonthlyCharges);
  *   5. snapshot the charges, the credit and the candidates; ticked ids must be candidates (422);
- *   6. (deactivating) withdrawStudent: the enrollments' plans close from today (prepaid charges back to credit);
+ *   6. (deactivating) withdrawStudent: the enrollments' plans and the general plans close from today (prepaid charges
+ *      back to credit; a paid registration fee stays: it is never refunded);
  *   7. cancel the ticked charges still live; 8. applyCredit: released money pays the student's open dues first;
  *   9. refundable = the credit now (= credit before + released − settled);
  *  10. (commit) amount + deduction ≤ refundable, else 422 and everything rolls back; the RF number; draw the amount from
@@ -27,7 +28,8 @@ import { eq, sql } from 'drizzle-orm';
 import {
   REFUNDABLE_KINDS, cairoToday, renderableLogo, round2,
   type Lang, type RefundCandidate, type RefundChargeLine, type RefundPreview, type RefundPreviewRequest, type RefundRequest, type RefundResponse,
-  type RefundVoidResponse, type RefundVoucherData, type RefundVoucherLine, type RefundWithdrawal, type StoredRefundBreakdown, type StudentBalance,
+  type RefundClosedPlan, type RefundVoidResponse, type RefundVoucherData, type RefundVoucherLine, type RefundWithdrawal, type StoredRefundBreakdown,
+  type StudentBalance,
 } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
 import { installments, refunds } from '../../db/tenant.schema.js';
@@ -40,12 +42,12 @@ import { lockOpenEnrollments, withdrawStudent } from '../groups/enrollment.js';
 import { monthStart } from './dates.js';
 import { applyCredit, audit, cancelCharges, lockStudents, studentBalance } from './ledger.js';
 import type { Actor } from './payments.js';
-import { FUTURE_MONTH_NOTE, ensureMonthlyCharges } from './plans.js';
+import { FUTURE_MONTH_NOTE, REFUND_NOTE, ensureMonthlyCharges } from './plans.js';
 import { DEDUCTION_NOTE, REFUND_LINE, describeLine } from './receipt-text.js';
 import { isUniqueViolation, loadCenter, one, pgArray, rows, toIso } from './sql.js';
 
-/** installments.note of a charge a refund cancelled (a marker, like 'plan changed' / 'enrollment ended'). */
-export const REFUND_NOTE = 'refunded';
+/** installments.note of a charge a refund cancelled (plans.ts: a plan change or the monthly run never bills it again). */
+export { REFUND_NOTE };
 /** installments.note of a deduction charge cancelled with its refund. */
 export const REFUND_VOID_NOTE = 'refund voided';
 
@@ -188,7 +190,8 @@ const headSql = sql`select r.id, r.refund_no as "refundNo", r.student_id as "stu
 async function refundResult(conn: TenantConn, r: RefundHead): Promise<RefundResponse> {
   return {
     refundId: r.id, refundNo: r.refundNo, amount: r.amount, deduction: r.deduction, keptAsCredit: r.breakdown.keptAsCredit,
-    deactivated: r.deactivated, withdrawn: r.breakdown.withdrawn, balance: await studentBalance(conn, r.studentId),
+    deactivated: r.deactivated, withdrawn: r.breakdown.withdrawn, closedPlans: r.breakdown.closedPlans ?? [],
+    balance: await studentBalance(conn, r.studentId),
   };
 }
 
@@ -229,7 +232,9 @@ export async function refundCore(
       const stored = await one<{ request: RefundFingerprint | null }>(tx, sql`
         select a.changes -> 'request' as request from audit_log a
         where a.model = 'refund' and a.record_id = ${prev.id} and a.action = 'create' order by a.id limit 1`);
-      const diff = stored?.request ? refundFingerprintDiff(stored.request, fingerprint) : [];
+      // no recorded request (never expected): compare what the refund row itself tells, never return another student's
+      const recorded: Partial<RefundFingerprint> = stored?.request ?? { studentId: prev.studentId, amount: prev.amount, method: prev.method };
+      const diff = refundFingerprintDiff(recorded, fingerprint);
       if (diff.length) throw ERR.idempotencyMismatch(diff, diff.includes('studentId') ? undefined : prev.refundNo);
       return { mode: 'commit', response: await refundResult(tx, prev) };
     }
@@ -252,16 +257,17 @@ export async function refundCore(
   const refundNo = mode === 'commit' ? (await nextSequence(tx, 'refund'))[0]! : null;
 
   // 6. withdraw from all groups (the enrollments' plans close from today: prepaid charges back to credit)
+  //    and the general plans (no group); a paid registration fee is never cancelled (closeEnrollmentPlans / closeGeneralPlans)
   let withdrawn: RefundWithdrawal[] = [];
+  let closedPlans: RefundClosedPlan[] = [];
   let current = new Map(before.map((c) => [c.id, c]));
   const autoCancelled = new Set<number>();
   if (deactivate) {
-    withdrawn = await withdrawStudent(tx, studentId, { reason: full.reason?.trim() ?? '', refundNo });
+    const w = await withdrawStudent(tx, studentId, { reason: full.reason?.trim() ?? '', refundNo });
+    withdrawn = w.enrollments;
+    closedPlans = w.plans;
     current = new Map((await chargesOf(tx, studentId, today)).map((c) => [c.id, c]));
     for (const c of candidates) if (!live(current.get(c.id))) autoCancelled.add(c.id);
-    // registration fees are never refunded: a paid one the withdrawal ended (an enrollment that starts today or later)
-    // is charged again, and the credit pays it back below (step 8), as it stays for an enrollment that started earlier
-    await rechargeRegistration(tx, before.filter((c) => c.kind === 'registration' && live(c) && c.paidAmount > 0 && !live(current.get(c.id))));
   }
 
   // 7. cancel the ticked charges still live. A later month of a plan that keeps billing (still active after the
@@ -297,7 +303,7 @@ export async function refundCore(
     return {
       mode: 'preview',
       preview: {
-        studentId, creditBefore, released, settled, refundable, withdrawn,
+        studentId, creditBefore, released, settled, refundable, withdrawn, closedPlans,
         candidates: candidates.map((c) => ({
           id: c.id, kind: c.kind, seqNo: c.seqNo, periodMonth: c.periodMonth, dueDate: c.dueDate, groupId: c.groupId, groupName: c.groupName,
           amount: c.amount, paidAmount: c.paidAmount, state: c.state, autoCancelled: autoCancelled.has(c.id),
@@ -311,7 +317,7 @@ export async function refundCore(
   const deduction = round2(full.deduction ?? 0);
   if (round2(amount + deduction) > refundable) throw ERR.exceeds(refundable);
   const keptAsCredit = round2(refundable - amount - deduction);
-  const breakdown: StoredRefundBreakdown = { creditBefore, released, settled, refundable, withdrawn, amount, deduction, keptAsCredit };
+  const breakdown: StoredRefundBreakdown = { creditBefore, released, settled, refundable, withdrawn, closedPlans, amount, deduction, keptAsCredit };
 
   let refundId: number;
   try {
@@ -349,7 +355,7 @@ export async function refundCore(
       refundNo, studentId, amount, deduction, keptAsCredit, method: full.method, refundDate, deactivated: deactivate,
       released: released.map((l) => ({ installmentId: l.installmentId, amount: l.amount })),
       settled: settled.map((l) => ({ installmentId: l.installmentId, amount: l.amount })),
-      withdrawn: withdrawn.map((w) => w.enrollmentId), sources, deductionInstallmentId,
+      withdrawn: withdrawn.map((w) => w.enrollmentId), closedPlans: closedPlans.map((p) => p.studentPlanId), sources, deductionInstallmentId,
       // what the request asked for: an Idempotency-Key replay must match it (refundFingerprintDiff)
       request: fingerprint,
     },
@@ -357,19 +363,7 @@ export async function refundCore(
   await notify(paymentRefunded({ refundId, refundNo: refundNo!, amount, studentId, method: full.method }, withdrawn.length, actor.userId));
   notifyBadges({ money: true });
 
-  return { mode: 'commit', response: { refundId, refundNo: refundNo!, amount, deduction, keptAsCredit, deactivated: deactivate, withdrawn, balance } };
-}
-
-/**
- * Registration charges a withdrawal cancelled (it ends the plan's charges due from today) back to live: open again,
- * with their note, for applyCredit to pay. Their paid money had gone back to credit; a registration fee is never refunded.
- */
-async function rechargeRegistration(tx: TenantConn, charges: readonly ChargeRow[]): Promise<void> {
-  if (!charges.length) return;
-  await tx.execute(sql`
-    update installments i set state = 'open', note = v.note
-    from unnest(${pgArray(charges.map((c) => c.id))}::int[], ${pgArray(charges.map((c) => c.note))}::text[]) as v(id, note)
-    where i.id = v.id and i.state = 'cancelled' and i.kind = 'registration'`);
+  return { mode: 'commit', response: { refundId, refundNo: refundNo!, amount, deduction, keptAsCredit, deactivated: deactivate, withdrawn, closedPlans, balance } };
 }
 
 /**
@@ -550,6 +544,7 @@ export async function refundVoucherData(conn: TenantConn, refundId: number, lang
     lines: voucherLines(h.breakdown, lang),
     balanceAfter: live,
     withdrawnGroups: (h.breakdown.withdrawn ?? []).map((w) => w.groupName),
+    closedPlans: (h.breakdown.closedPlans ?? []).map((p) => (p.planName ? p.planName[lang] : p.type)),
     paidBy: h.paidBy,
   };
 }

@@ -110,6 +110,8 @@ export interface RefundVoucherData {
   balanceAfter: StudentBalance;
   /** groups the student was withdrawn from by this refund */
   withdrawnGroups: string[];
+  /** general plans closed by this refund (names in the request's language) */
+  closedPlans: string[];
   paidBy: string | null;
 }
 

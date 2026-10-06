@@ -602,6 +602,14 @@ export interface RefundWithdrawal {
   previousState: 'active' | 'waitlist' | 'suspended';
 }
 
+/** A general plan (a student plan with no group) closed by «سحب الطالب من جميع المجموعات». */
+export interface RefundClosedPlan {
+  studentPlanId: number;
+  type: string;
+  /** the plan's name; null when its template was deleted */
+  planName: L | null;
+}
+
 /**
  * How the refundable maximum comes about: «الرصيد الحالي» (creditBefore) + «المبالغ المحررة» (released) − «سداد
  * مستحقات على الطالب» (settled) = «الحد الأقصى للاسترداد» (refundable).
@@ -614,6 +622,8 @@ export interface RefundBreakdown {
   refundable: number;
   /** filled when deactivating */
   withdrawn: RefundWithdrawal[];
+  /** general plans closed when deactivating (absent on refunds stored before this field) */
+  closedPlans?: RefundClosedPlan[];
 }
 
 /** A charge the dialog lists as a tick box. */
@@ -657,6 +667,7 @@ export interface RefundResponse {
   keptAsCredit: number;
   deactivated: boolean;
   withdrawn: RefundWithdrawal[];
+  closedPlans: RefundClosedPlan[];
   balance: StudentBalance;
 }
 

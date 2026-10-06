@@ -22,7 +22,11 @@ const PAY_STATUS_SQL = sql`case
   when i.due_date <= current_date then 'due'
   else 'upcoming' end`;
 
-export async function studentAccount(conn: TenantConn, studentId: number, lang: Lang): Promise<StudentAccount> {
+/**
+ * The student account. `refunds` only when the user may read refunds (refund:read or payment:refund, as /m/refund and
+ * the voucher): otherwise an empty list.
+ */
+export async function studentAccount(conn: TenantConn, studentId: number, lang: Lang, opts: { refunds?: boolean } = {}): Promise<StudentAccount> {
   const exists = await one<{ id: number }>(conn, sql`select id from students where id = ${studentId}`);
   if (!exists) throw apiError(404, 'student_not_found', { ar: 'هذا الطالب غير موجود', en: 'Student not found' });
   await refreshMonthlyChargesQuietly(conn, { studentId });
@@ -60,7 +64,7 @@ export async function studentAccount(conn: TenantConn, studentId: number, lang: 
       from payments p left join users u on u.id = p.received_by
       where p.student_id = ${studentId}
       order by p.payment_date desc, p.id desc`),
-    rows<RefundRow>(conn, sql`
+    !(opts.refunds ?? true) ? Promise.resolve([] as RefundRow[]) : rows<RefundRow>(conn, sql`
       select r.id, r.refund_no as "refundNo", r.refund_date as "refundDate", r.amount::float8 as amount, r.deduction_amount::float8 as deduction,
         r.method, r.reference, r.state, r.reason, r.void_reason as "voidReason", r.deactivated,
         r.deduction_installment_id as "deductionInstallmentId", u.name as "paidBy", r.created_at as "createdAt"

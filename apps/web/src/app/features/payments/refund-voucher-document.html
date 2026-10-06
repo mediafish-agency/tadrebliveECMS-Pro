@@ -78,9 +78,14 @@
         <div><dt>{{ t('payments.voucher.paidBy') }}</dt><dd><bdi>{{ d.paidBy }}</bdi></dd></div>
       }
     </dl>
-    @if (d.withdrawnGroups.length) {
+    @if (d.withdrawnGroups.length || d.closedPlans?.length) {
       <dl class="meta">
-        <div><dt>{{ t('payments.voucher.withdrawnFrom') }}</dt><dd>@for (g of d.withdrawnGroups; track $index; let last = $last) { <bdi>{{ g }}</bdi>@if (!last) {<span>{{ sep() }}</span>} }</dd></div>
+        @if (d.withdrawnGroups.length) {
+          <div><dt>{{ t('payments.voucher.withdrawnFrom') }}</dt><dd>@for (g of d.withdrawnGroups; track $index; let last = $last) { <bdi>{{ g }}</bdi>@if (!last) {<span>{{ sep() }}</span>} }</dd></div>
+        }
+        @if (d.closedPlans?.length) {
+          <div><dt>{{ t('payments.voucher.closedPlans') }}</dt><dd>@for (p of d.closedPlans; track $index; let last = $last) { <bdi>{{ p }}</bdi>@if (!last) {<span>{{ sep() }}</span>} }</dd></div>
+        }
       </dl>
     }
     @if (d.refund.notes) { <p class="notes" dir="auto">{{ d.refund.notes }}</p> }

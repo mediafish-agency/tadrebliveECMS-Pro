@@ -29,6 +29,13 @@ describe('error mapping → ApiError', () => {
     expect(mapError(pgErr('22P02')).body).toMatchObject({ statusCode: 422, code: 'invalid_value' });
     expect(mapError(pgErr('23502', { column: 'name_ar' })).body).toMatchObject({ statusCode: 422, issues: [{ path: 'nameAr', code: 'required' }] });
   });
+
+  it('a lock that could not be taken in time (55P03, e.g. the refund preview\'s lock_timeout) is a 409 retry, like a deadlock', () => {
+    for (const code of ['55P03', '40P01', '40001']) {
+      const m = mapError(Object.assign(new Error('Failed query'), { cause: pgErr(code) }));
+      expect(m, code).toMatchObject({ unexpected: false, body: { statusCode: 409, code: 'retry', message: { ar: expect.any(String), en: expect.any(String) } } });
+    }
+  });
   it('hides unknown errors behind 500 internal', () => {
     const r = mapError(new TypeError('x is undefined'));
     expect(r.unexpected).toBe(true);

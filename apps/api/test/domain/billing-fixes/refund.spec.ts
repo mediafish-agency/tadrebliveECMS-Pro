@@ -15,11 +15,12 @@ import { installments } from '../../../src/db/tenant.schema.js';
 import type { TenantConn } from '../../../src/db/types.js';
 import { dashboard } from '../../../src/modules/dashboard/dashboard.service.js';
 import { registerDomainHooks } from '../../../src/modules/groups/domain-hooks.js';
+import { EngineService } from '../../../src/registry/engine.service.js';
 import { enrollStudents, syncEnrollmentBilling, withdrawEndDate } from '../../../src/modules/groups/enrollment.js';
 import { receiptData, studentAccount } from '../../../src/modules/billing/account.js';
 import { studentBalance } from '../../../src/modules/billing/ledger.js';
 import { collectPayment, voidPayment } from '../../../src/modules/billing/payments.js';
-import { FUTURE_MONTH_NOTE, addOpeningBalance, ensureMonthlyCharges } from '../../../src/modules/billing/plans.js';
+import { FUTURE_MONTH_NOTE, addOpeningBalance, createStudentPlan, ensureMonthlyCharges } from '../../../src/modules/billing/plans.js';
 import { CREDIT_LINE, DEDUCTION_NOTE, REFUNDED_LINE } from '../../../src/modules/billing/receipt-text.js';
 import {
   REFUND_NOTE, REFUND_VOID_NOTE, previewRefund, refundCore, refundFingerprint, refundFingerprintDiff, refundStudent, refundVoucherData, voidRefund,
@@ -316,6 +317,120 @@ describe.skipIf(!dbUp)('refunds («استرداد»)', () => {
     expect(stored!.breakdown.released.map((l) => l.kind)).not.toContain('registration');
     expect(r.balance.credit).toBe(0);
     await expectLedgerBalanced([sid]);
+  });
+
+  it('an enrollment that ends any other way (PATCH withdrawn / suspended / waitlist / completed) keeps a paid registration fee (P10)', async () => {
+    const engine = new EngineService();
+    for (const state of ['withdrawn', 'suspended', 'waitlist', 'completed']) {
+      const w = await makeWorld({ plan: { amount: 300, registrationFee: 50 } });
+      const sid = await makeStudent(w.gradeId);
+      await enroll(sid, w.groupId, today); // the fee and this month are due today or later
+      await pay(sid, 350);
+      const eid = await enrollmentIdOf(sid, w.groupId);
+      await inTenant(() => engine.update('enrollment', eid, { state }));
+      const cs = await charges(sid, w.groupId);
+      expect(cs.find((c) => c.kind === 'registration'), state).toMatchObject({ state: 'paid', paidAmount: 50 });
+      const m0 = cs.find((c) => c.kind === 'monthly')!;
+      // this month is cancelled only when it is due today or later (the existing rule); never the fee
+      const p = await preview(sid);
+      expect(p.refundable, state).toBe(m0.state === 'cancelled' ? 300 : 0);
+      await expectLedgerBalanced([sid]);
+    }
+    // an unpaid registration fee is still cancelled when the enrollment ends
+    const w = await makeWorld({ plan: { amount: 300, registrationFee: 50 } });
+    const sid = await makeStudent(w.gradeId);
+    await enroll(sid, w.groupId, today);
+    const lone = await enrollmentIdOf(sid, w.groupId);
+    await inTenant(() => engine.update('enrollment', lone, { state: 'withdrawn' }));
+    expect((await charges(sid, w.groupId)).find((c) => c.kind === 'registration')).toMatchObject({ state: 'cancelled' });
+  });
+
+  it('withdrawing closes the general plans too: a monthly one bills nothing more (P13)', async () => {
+    const w = await makeWorld();
+    const sid = await makeStudent(w.gradeId);
+    const planId = await inTx((tx) => makePlan(tx, { amount: 300 }));
+    const sp = await inTx((tx) => createStudentPlan(tx, { studentId: sid, planId, startDate: M0 }, 1));
+    await pay(sid, 500); // this month 300, credit 200
+    const p = await preview(sid, { deactivate: true });
+    expect(p.closedPlans).toMatchObject([{ studentPlanId: sp.studentPlanId, type: 'monthly', planName: { ar: expect.any(String) } }]);
+    expect(p.refundable).toBe(200);
+    const r = await refund({ studentId: sid, amount: 100, deactivate: true });
+    expect(r.closedPlans).toMatchObject([{ studentPlanId: sp.studentPlanId }]);
+    expect(r.balance.credit).toBe(100);
+    expect(await inTenant(() => one<{ state: string }>(tdb(), sql`select state from student_plans where id = ${sp.studentPlanId}`))).toEqual({ state: 'closed' });
+    // next month comes: nothing is billed, the kept credit stays the student's
+    expect(await inTx((tx) => ensureMonthlyCharges(tx, { studentId: sid, asOf: month(1) }))).toBe(0);
+    expect(await credit(sid)).toBe(100);
+    const planAudit = await inTenant(() => one<{ changes: Record<string, unknown> }>(tdb(), sql`
+      select changes from audit_log where model = 'student-plan' and record_id = ${sp.studentPlanId} and changes ? 'refundNo'`));
+    expect(planAudit!.changes).toMatchObject({ state: ['active', 'closed'], reason: [null, REASON], refundNo: [null, r.refundNo] });
+    await expectLedgerBalanced([sid]);
+  });
+
+  it('withdrawing closes a general installments plan: a ticked prepaid installment is refundable, not spent on the next (P14)', async () => {
+    const w = await makeWorld();
+    const sid = await makeStudent(w.gradeId);
+    const planId = await inTx(async (tx) => {
+      const id = await makePlan(tx, { amount: 900, type: 'installments' });
+      await tx.execute(sql`update payment_plans set installments_count = 3, interval_months = 1 where id = ${id}`);
+      return id;
+    });
+    await inTx((tx) => createStudentPlan(tx, { studentId: sid, planId, startDate: M0 }, 1));
+    await pay(sid, 600); // the first two installments
+    const all = await inTenant(() => rows<{ id: number; seqNo: number; dueDate: string; paidAmount: number }>(tdb(), sql`
+      select id, seq_no as "seqNo", due_date as "dueDate", paid_amount::float8 as "paidAmount" from installments where student_id = ${sid} order by seq_no`));
+    const second = all.find((i) => i.seqNo === 2)!;
+    expect(second.paidAmount).toBe(300);
+    // without the withdrawal the released money pays the third installment first: nothing to refund
+    expect((await preview(sid, { chargeIds: [second.id] })).refundable).toBe(0);
+    // with it, the plan closes from today: the second (ticked or not) and the third are cancelled
+    const p = await preview(sid, { deactivate: true, chargeIds: [second.id] });
+    expect(p.refundable).toBe(all[0]!.dueDate >= today ? 600 : 300);
+    expect(p.settled).toEqual([]);
+    const r = await refund({ studentId: sid, amount: p.refundable, deactivate: true, chargeIds: [second.id] });
+    expect(r.balance).toMatchObject({ credit: 0, totalOpen: 0 });
+    await expectLedgerBalanced([sid]);
+  });
+
+  it('a refunded current month is not billed again by a plan change in the same month, nor by the monthly run (P7)', async () => {
+    const w = await makeWorld();
+    const sid = await makeStudent(w.gradeId);
+    await enroll(sid, w.groupId);
+    await pay(sid, 300);
+    const eid = await enrollmentIdOf(sid, w.groupId);
+    const m0 = (await chargeOf(sid, w.groupId, M0))!;
+    await refund({ studentId: sid, amount: 300, chargeIds: [m0.id] });
+    const other = await inTx((tx) => makePlan(tx, { amount: 250 }));
+    await inTx((tx) => createStudentPlan(tx, { studentId: sid, enrollmentId: eid, planId: other, startDate: M0 }, 1));
+    expect(live(await charges(sid, w.groupId)).filter((c) => c.periodMonth === M0)).toEqual([]);
+    expect(await inTx((tx) => ensureMonthlyCharges(tx, { studentId: sid, asOf: today }))).toBe(0);
+    // next month is billed by the new plan
+    expect(await inTx((tx) => ensureMonthlyCharges(tx, { studentId: sid, asOf: month(1) }))).toBe(1);
+    expect(live(await charges(sid, w.groupId)).map((c) => [c.periodMonth, c.amount])).toEqual([[month(1), 250]]);
+    await expectLedgerBalanced([sid]);
+  });
+
+  it('a replay whose recorded request is missing is still compared, with the refund row (never another student\'s refund)', async () => {
+    const w = await makeWorld();
+    const sid = await makeStudent(w.gradeId);
+    const other = await makeStudent(w.gradeId);
+    await pay(sid, 300);
+    await pay(other, 300);
+    const key = `rf-norequest-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const first = await refund({ studentId: sid, amount: 100 }, key);
+    await inTenant(() => tdb().execute(sql`update audit_log set changes = changes - 'request' where model = 'refund' and record_id = ${first.refundId}`));
+    expect(await failure(refund({ studentId: other, amount: 100 }, key))).toMatchObject({ status: 409, code: 'idempotency_mismatch', details: { fields: ['studentId'] } });
+    expect(await failure(refund({ studentId: sid, amount: 120 }, key))).toMatchObject({ status: 409, details: { fields: ['amount'] } });
+    expect((await refund({ studentId: sid, amount: 100 }, key)).refundId).toBe(first.refundId);
+  });
+
+  it('the account lists refunds only for those who may read them', async () => {
+    const w = await makeWorld();
+    const sid = await makeStudent(w.gradeId);
+    await pay(sid, 200);
+    const r = await refund({ studentId: sid, amount: 50 });
+    expect((await inTenant(() => studentAccount(tdb(), sid, 'ar'))).refunds.map((x) => x.id)).toEqual([r.refundId]);
+    expect((await inTenant(() => studentAccount(tdb(), sid, 'ar', { refunds: false }))).refunds).toEqual([]);
   });
 
   it('a teacher-limited user may not withdraw students from groups outside their scope', async () => {

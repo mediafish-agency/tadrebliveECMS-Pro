@@ -16,7 +16,10 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { JwtService } from '@nestjs/jwt';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { API, type CollectPaymentResponse, type RefundPreview, type RefundResponse, type RefundVoidResponse, type RefundVoucherData, type SearchResponse } from '@ecms/shared';
+import {
+  API, type CollectPaymentResponse, type RefundPreview, type RefundResponse, type RefundVoidResponse, type RefundVoucherData, type SearchResponse,
+  type StudentAccount,
+} from '@ecms/shared';
 import { AllExceptionsFilter } from '../../src/core/http/all-exceptions.filter.js';
 import { configureApp } from '../../src/core/http/app-setup.js';
 import { runWithContext, type ReqCtx } from '../../src/core/tenancy/tenant-context.js';
@@ -162,6 +165,10 @@ describe('refunds over HTTP', () => {
       expect((await call('GET', API.refunds.voucher(refundId), { token })).status, `${who} voucher`).toBe(403);
     }
     expect((await call('POST', API.refunds.preview, { body: { studentId } })).status).toBe(401);
+    // the account: refund rows only for refund readers (the secretary reads payments, not refunds)
+    const accOf = async (who: string) => (await call('GET', API.billing.account(studentId), { token: tok[who] })).json as StudentAccount;
+    expect((await accOf('secretary')).refunds).toEqual([]);
+    expect((await accOf('accountant')).refunds.map((x) => x.id)).toEqual([refundId]);
     // teachers never see money: a teacher who is also an accountant still may not refund (canRefund)
     expect((await call('POST', API.refunds.preview, { token: tok['teacherAccountant'], body: { studentId } })).status).toBe(403);
     expect((await call('GET', API.refunds.voucher(refundId), { token: tok['teacherAccountant'] })).status).toBe(403);

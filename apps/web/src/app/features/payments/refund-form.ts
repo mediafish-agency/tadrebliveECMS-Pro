@@ -3,7 +3,7 @@
  * refundable maximum, the split of the maximum into refund / deduction / what stays credit, the ticked charges sent to
  * the server, and the request body.
  */
-import { cairoToday, isRefundCandidate, round2, type ApiError, type InstallmentRow, type RefundCandidate, type RefundPreview, type RefundRequest, type RefundRow } from '@ecms/shared';
+import { cairoToday, isRefundCandidate, parseMoney, round2, type ApiError, type InstallmentRow, type RefundCandidate, type RefundPreview, type RefundRequest, type RefundRow } from '@ecms/shared';
 
 /**
  * The amount after the maximum (or the deduction) changes: until the user edits it, it follows what is left of the
@@ -18,6 +18,13 @@ export function followMax(amount: number | null, max: number, edited: boolean, d
 
 export type RefundSplitError = 'amount' | 'deduction' | null;
 
+/** The deduction field: empty = 0; a number ≥ 0; anything else is invalid (never silently 0). */
+export function readDeduction(text: string | null | undefined): { value: number; valid: boolean } {
+  if (!text || !text.trim()) return { value: 0, valid: true };
+  const v = parseMoney(text);
+  return v === null || v < 0 ? { value: 0, valid: false } : { value: v, valid: true };
+}
+
 export interface RefundSplit {
   amount: number;
   deduction: number;
@@ -30,13 +37,13 @@ export interface RefundSplit {
  * amount > 0 and amount ≤ max; deduction ≥ 0 and amount + deduction ≤ max (the server's rule: 422
  * refund_exceeds_credit otherwise). `kept` = max − amount − deduction (never negative).
  */
-export function refundSplit(max: number, amount: number | null, deduction: number | null): RefundSplit {
+export function refundSplit(max: number, amount: number | null, deduction: number | null, deductionValid = true): RefundSplit {
   const a = round2(amount ?? 0);
   const d = round2(deduction ?? 0);
   const m = round2(max);
   let error: RefundSplitError = null;
   if (!(a > 0) || a > m) error = 'amount';
-  else if (d < 0 || round2(a + d) > m) error = 'deduction';
+  else if (!deductionValid || d < 0 || round2(a + d) > m) error = 'deduction';
   return { amount: a, deduction: d, kept: Math.max(0, round2(m - a - d)), error };
 }
 

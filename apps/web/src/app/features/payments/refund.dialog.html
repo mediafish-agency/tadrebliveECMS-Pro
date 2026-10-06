@@ -25,8 +25,11 @@
           @if (r.deduction > 0) {
             <div><dt>{{ t('payments.refund.deduction') }}</dt><dd class="num">{{ r.deduction | money }}</dd></div>
           }
-          @if (r.deactivated) {
+          @if (r.deactivated && r.withdrawn.length) {
             <div><dt>{{ t('payments.refund.withdrawnCount', { n: (r.withdrawn.length | num) }) }}</dt><dd>@for (w of r.withdrawn; track w.enrollmentId; let last = $last) { <bdi>{{ w.groupName }}</bdi>@if (!last) {<span>{{ sep() }}</span>} }</dd></div>
+          }
+          @if (r.deactivated && r.closedPlans.length) {
+            <div><dt>{{ t('payments.refund.closedPlansCount', { n: (r.closedPlans.length | num) }) }}</dt><dd>@for (p of r.closedPlans; track p.studentPlanId; let last = $last) { <bdi>{{ planName(p) }}</bdi>@if (!last) {<span>{{ sep() }}</span>} }</dd></div>
           }
         </dl>
       </section>
@@ -93,6 +96,9 @@
                 @if (deactivate() && withdrawnGroups().length) {
                   <small class="groups">{{ t('payments.refund.withdrawnFrom', { groups: withdrawnGroups().join(sep()) }) }}</small>
                 }
+                @if (deactivate() && closedPlans().length) {
+                  <small class="groups">{{ t('payments.refund.closedPlans', { plans: closedPlans().join(sep()) }) }}</small>
+                }
               </span>
             </label>
 
@@ -113,7 +119,7 @@
                          (input)="onDeductionInput()" [attr.data-testid]="TID.refund.deduction" />
                   <span class="suffix">{{ t('payments.collect.egp') }}</span>
                 </tui-textfield>
-                <tui-error [error]="ready() && split().error === 'deduction' ? t('payments.refund.invalidDeduction') : null" />
+                <tui-error [error]="!deduction().valid ? t('payments.refund.invalidDeductionValue') : ready() && split().error === 'deduction' ? t('payments.refund.invalidDeduction') : null" />
                 <small class="hint">{{ t('payments.refund.deductionHint') }}</small>
               </div>
             </div>

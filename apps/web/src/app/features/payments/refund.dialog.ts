@@ -6,8 +6,8 @@ import { TuiButtonLoading, TuiInputDate, TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { catchError, debounceTime, map, of, switchMap, tap } from 'rxjs';
 import {
-  PAYMENT_METHODS, TID, cairoToday, canRefund, installmentModel, parseMoney,
-  type ApiError, type RefundCandidate, type RefundChargeLine, type RefundPreview, type RefundResponse, type SelectionOption,
+  PAYMENT_METHODS, PLAN_TYPES, TID, cairoToday, canRefund, installmentModel, parseMoney,
+  type ApiError, type RefundCandidate, type RefundClosedPlan, type RefundChargeLine, type RefundPreview, type RefundResponse, type SelectionOption,
 } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
@@ -19,7 +19,7 @@ import { isoToDay } from '../../core/ui/taiga.providers';
 import { BillingApi, newIdempotencyKey } from './billing-api';
 import { CollectSubmission } from './collect-submission';
 import { routeDismissThrough } from './dialog-guard';
-import { chosenIds, followMax, isTicked, notEligibleIds, refundRequest, refundSplit, total } from './refund-form';
+import { chosenIds, followMax, isTicked, notEligibleIds, readDeduction, refundRequest, refundSplit, total } from './refund-form';
 
 export interface RefundDialogData {
   studentId: number;
@@ -95,6 +95,8 @@ export class RefundDialog {
   readonly releasedTotal = computed(() => total(this.shown()?.released ?? []));
   readonly settledTotal = computed(() => total(this.shown()?.settled ?? []));
   readonly withdrawnGroups = computed(() => (this.shown()?.withdrawn ?? []).map((w) => w.groupName));
+  /** general plans (no group) the withdrawal closes */
+  readonly closedPlans = computed(() => (this.shown()?.closedPlans ?? []).map((p) => this.planName(p)));
   /** «، » in Arabic, «, » in English */
   protected readonly sep = computed(() => (this.i18n.lang() === 'ar' ? '، ' : ', '));
 
@@ -104,7 +106,8 @@ export class RefundDialog {
   private readonly deductionText = toSignal(this.form.controls.deduction.valueChanges, { initialValue: '' });
   readonly method = toSignal(this.form.controls.method.valueChanges, { initialValue: 'cash' });
   readonly needsReference = computed(() => this.method() !== 'cash');
-  readonly split = computed(() => refundSplit(this.max(), parseMoney(this.amountText()), parseMoney(this.deductionText())));
+  readonly deduction = computed(() => readDeduction(this.deductionText()));
+  readonly split = computed(() => refundSplit(this.max(), parseMoney(this.amountText()), this.deduction().value, this.deduction().valid));
   readonly ready = computed(() => this.state().status === 'ok');
   readonly canSubmit = computed(() => this.ready() && this.canRefund() && !this.pending() && this.split().error === null && this.max() > 0);
 
@@ -166,7 +169,7 @@ export class RefundDialog {
 
   /** The amount follows the maximum (less the deduction) until edited; never above the maximum. */
   private follow(): void {
-    const next = followMax(parseMoney(this.form.controls.amount.value), this.max(), this.edited, parseMoney(this.form.controls.deduction.value) ?? 0);
+    const next = followMax(parseMoney(this.form.controls.amount.value), this.max(), this.edited, readDeduction(this.form.controls.deduction.value).value);
     const text = next > 0 ? String(next) : '0';
     if (this.form.controls.amount.value !== text) this.form.controls.amount.setValue(text);
   }
@@ -208,6 +211,12 @@ export class RefundDialog {
     if (next.size !== this.chosen().size) this.chosen.set(next);
   }
 
+  protected planName(p: RefundClosedPlan): string {
+    if (p.planName) return this.i18n.l(p.planName);
+    const type = PLAN_TYPES.find((o) => o.value === p.type);
+    return type ? this.i18n.l(type.label) : p.type;
+  }
+
   protected chargeLabel(c: Pick<RefundCandidate, 'kind' | 'seqNo' | 'groupName'> | RefundChargeLine): string {
     const kind = KIND_OPTIONS.find((o) => o.value === c.kind);
     const parts = [kind ? this.i18n.l(kind.label) : c.kind];
@@ -235,11 +244,16 @@ export class RefundDialog {
     });
     if (body.deactivate) {
       const groups = this.withdrawnGroups();
-      const ok = await this.confirm.ask({
-        title: this.i18n.t('payments.refund.confirmTitle'),
-        message: groups.length
+      const plans = this.closedPlans();
+      const message = [
+        groups.length
           ? this.i18n.t('payments.refund.confirmBody', { name: this.data.studentName, groups: groups.join(this.sep()) })
           : this.i18n.t('payments.refund.confirmNoGroups', { name: this.data.studentName }),
+        plans.length ? this.i18n.t('payments.refund.confirmPlans', { plans: plans.join(this.sep()) }) : '',
+      ].filter(Boolean).join('\n');
+      const ok = await this.confirm.ask({
+        title: this.i18n.t('payments.refund.confirmTitle'),
+        message,
         confirmText: this.i18n.t('payments.refund.confirm'),
         danger: true,
         icon: 'user-x',
