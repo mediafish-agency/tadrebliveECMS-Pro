@@ -30,6 +30,15 @@ export class SettingsApi {
   saveCenter(patch: Partial<CenterSettings>): Observable<CenterSettings> {
     return this.http.patch<CenterSettings>(API.settings.center, patch);
   }
+  /** PUT the prepared logo (logo-prepare.ts) as multipart `file`; answers the saved settings (new logoUrl). */
+  uploadLogo(image: Blob, fileName: string): Observable<CenterSettings> {
+    const form = new FormData();
+    form.append('file', image, fileName);
+    return this.http.put<CenterSettings>(API.settings.centerLogo, form);
+  }
+  removeLogo(): Observable<CenterSettings> {
+    return this.http.delete<CenterSettings>(API.settings.centerLogo);
+  }
 
   domains(): Observable<TenantDomainInfo[]> {
     return this.http.get<TenantDomainInfo[] | { domains: TenantDomainInfo[] }>(API.settings.domains).pipe(map(unwrapList('domains')));

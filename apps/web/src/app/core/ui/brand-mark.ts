@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal } from '@angular/core';
 import { AppContext } from '../context/app-context';
 import { I18nService } from '../i18n/i18n.service';
 
@@ -30,8 +30,9 @@ export class BrandMark {
   readonly size = input(40);
   protected readonly ctx = inject(AppContext);
   private i18n = inject(I18nService);
-  readonly broken = signal(false);
   readonly logo = computed(() => this.ctx.logoUrl());
+  /** the logo failed to load; a new logo (upload, removal) gets a fresh chance */
+  readonly broken = linkedSignal({ source: this.logo, computation: () => false });
   readonly alt = computed(() => this.i18n.l(this.ctx.displayName()));
   readonly letter = computed(() => this.alt().trim()[0] ?? 'E');
 }

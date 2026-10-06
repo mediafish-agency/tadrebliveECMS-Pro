@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import type { CenterSettings } from '@ecms/shared';
+import { renderableLogo, type CenterSettings } from '@ecms/shared';
 import { AppContext } from '../../../core/context/app-context';
 import { Toast } from '../../../core/feedback/toast.service';
 import { I18nService } from '../../../core/i18n/i18n.service';
@@ -19,13 +19,22 @@ export class CenterSettingsStore {
   readonly settings = signal<CenterSettings | null>(null);
   readonly loading = signal(false);
   readonly saving = signal(false);
+  /** a logo upload / removal is running */
+  readonly logoBusy = signal(false);
+  /**
+   * center_settings.logo_url as saved (an uploaded logo's path, an old external link, or null). Kept apart from
+   * `settings`: a logo change must not reset the sections' forms (they refill whenever `settings` changes).
+   */
+  readonly logoUrl = signal<string | null>(null);
   readonly loadError = signal(false);
 
   async load(): Promise<void> {
     this.loading.set(true);
     this.loadError.set(false);
     try {
-      this.settings.set(await firstValueFrom(this.api.center()));
+      const s = await firstValueFrom(this.api.center());
+      this.settings.set(s);
+      this.logoUrl.set(s.logoUrl);
     } catch (e) {
       this.loadError.set(true);
       this.toast.error(e);
@@ -39,10 +48,10 @@ export class CenterSettingsStore {
     this.saving.set(true);
     try {
       const saved = await firstValueFrom(this.api.saveCenter(patch));
-      const next = { ...(this.settings() ?? ({} as CenterSettings)), ...patch, ...(saved ?? {}) } as CenterSettings;
+      const next = { ...(this.settings() ?? ({} as CenterSettings)), ...patch, ...(saved ?? {}), logoUrl: saved ? saved.logoUrl : this.logoUrl() } as CenterSettings;
       this.settings.set(next);
-      this.billing.invalidateCenterSettings();
-      this.ctx.patchTenant({ nameAr: next.nameAr, nameEn: next.nameEn, logoUrl: next.logoUrl, brand: next.brand });
+      this.logoUrl.set(next.logoUrl);
+      this.mirror(next);
       this.toast.success(this.i18n.t('settings.saved'));
       return true;
     } catch (e) {
@@ -51,5 +60,37 @@ export class CenterSettingsStore {
     } finally {
       this.saving.set(false);
     }
+  }
+
+  /** Upload a prepared logo (logo-prepare.ts); the top bar shows it at once. Returns true on success. */
+  async uploadLogo(image: Blob, fileName: string): Promise<boolean> {
+    return this.logoCall(() => this.api.uploadLogo(image, fileName), 'settings.center.logoUploaded');
+  }
+
+  /** «إزالة الشعار» (an old external link too); the top bar falls back to the center's initial. */
+  async removeLogo(): Promise<boolean> {
+    return this.logoCall(() => this.api.removeLogo(), 'settings.center.logoRemoved');
+  }
+
+  private async logoCall(call: () => ReturnType<SettingsApi['removeLogo']>, doneKey: string): Promise<boolean> {
+    this.logoBusy.set(true);
+    try {
+      const saved = await firstValueFrom(call());
+      this.logoUrl.set(saved.logoUrl);
+      this.mirror(saved);
+      this.toast.success(this.i18n.t(doneKey));
+      return true;
+    } catch (e) {
+      this.toast.error(e);
+      return false;
+    } finally {
+      this.logoBusy.set(false);
+    }
+  }
+
+  /** The shell header (name, logo) and the cached settings follow what was saved. Only an uploaded logo is shown. */
+  private mirror(next: CenterSettings): void {
+    this.billing.invalidateCenterSettings();
+    this.ctx.patchTenant({ nameAr: next.nameAr, nameEn: next.nameEn, logoUrl: renderableLogo(next.logoUrl), brand: next.brand });
   }
 }

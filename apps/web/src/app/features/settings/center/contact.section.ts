@@ -31,9 +31,10 @@ type ContactForm = ReturnType<typeof buildForm>;
         <div class="field">
           <tui-textfield iconStart="@tui.phone">
             <label tuiLabel>{{ 'settings.center.phone' | transloco }}</label>
-            <input tuiInput formControlName="phone" dir="ltr" class="ltr" inputmode="tel" placeholder="02 2345 6789" />
+            <input tuiInput formControlName="phone" dir="ltr" class="ltr" inputmode="tel" placeholder="02 2345 6789" aria-describedby="phone-receipt-hint" />
           </tui-textfield>
           <tui-error formControlName="phone" />
+          <small class="field-hint" id="phone-receipt-hint">{{ 'settings.center.phoneReceiptHint' | transloco }}</small>
         </div>
         <div class="field">
           <tui-textfield iconStart="@tui.message-circle">
