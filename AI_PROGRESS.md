@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-06 14:10. **PRODUCTION = f7674c9** (receipt: uploaded center logo, QR to the online receipt /r/<token>, stacked «Powered by», print fixes A5 / 80 / 58 mm; LMS integration; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notification system + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). Nothing in progress. All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
+> Read this first when resuming. Last updated: 2026-10-06 17:20. **PRODUCTION = 7b660ef** (refunds «استرداد» with optional withdrawal from all groups; receipt logo / QR / print fixes; LMS integration; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notification system + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). Nothing in progress. All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
 
 ## 1. Original task and final objectives
 - **Round 1:** a SaaS for Egyptian education centers.
@@ -164,6 +164,39 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
   - Logged-out browser check of a real demo receipt at 390 px: renders, 0 console messages, only boot + receipt API calls. Headless print: QR decodes to the page URL; PDF 1 page (80 mm and A5); «Powered by» stacked.
   - API RSS 133 MB, 0 error logs.
   - **Not done in production (needs a signed-in user):** uploading the demo logo and printing a staff receipt from «تحصيل». Both are covered by local e2e.
+
+## 6k. Refunds «استرداد», with optional withdrawal of the student (user request 2026-10-06): DEPLOYED 7b660ef
+- **Owner decisions:**
+  - Refund = credit + paid charges staff tick (this month and later).
+  - The «سحب الطالب من جميع المجموعات» option ends every open enrollment and general plan today and sets the status to «منسحب».
+  - Permission `payment:refund` for owner, admin and accountant (not secretary).
+  - The difference is staff's choice: it stays as credit, or the center keeps an optional «مبلغ مستقطع».
+  - Registration fees are never refundable.
+- **Model (migration 0009):**
+  - `refunds` (RF-YYYY-NNNNNN, breakdown jsonb, `deduction_installment_id`, `withdrawn_enrollment_ids`) and `refund_sources`.
+  - `payments.refunded_amount`. Invariant: posted `amount = Σ allocations + unallocated + refunded`.
+  - Sequence `refund`; role grants to system admin and accountant.
+- **Code:**
+  - `modules/billing/refunds.ts`: one core for preview and commit. The preview is a rolled-back dry run (notifications suppressed, `lock_timeout 3s`, no RF number taken).
+  - The draw is newest payment first. The deduction is an `extra` charge paid from credit.
+  - Withdrawal goes through the engine write path (`trustedScope` + `withdrawStudent` + `closeGeneralPlans`).
+  - Void refund puts the money back into the sources; voiding a refunded payment returns 409 `payment_refunded`.
+  - The voucher `print/refund/:id` is built from the stored breakdown. List at `/m/refund`. The dashboard shows net = collected − refunded.
+- **Rules changed for everyone:**
+  1. An enrollment that ends no longer cancels a **paid** registration fee into credit.
+  2. A refunded month (`REFUND_NOTE`) is never re-billed for the same enrollment, neither by a plan change nor by the monthly run.
+- **Reviews:** two independent ones. The second (money) found 3 should-fixes, all fixed with tests: general plans on withdrawal, the registration fee at the source, and re-billing of a refunded month. Nits fixed: 55P03 → 409 retry, replay fallback, refund rows need `refund:read`, deduction validation.
+- **Gates on int 7b660ef:**
+  - typecheck clean;
+  - vitest 123 files / 1368 passed;
+  - ng build: no warnings, initial 914.76 kB / 215.40 kB transfer (+1 kB: the refund registry model);
+  - e2e refund + receipt + full + notifications + navigation + users-roles + attendance-guest + attendance-lesson 8/8, and time-input / m2o / smoke 24/24.
+- **Production 2026-10-06 17:08:**
+  - Backup OK. Deploy 7b660ef: 0009 on both centers, 0 failed.
+  - Read-only SQL on both centers: admin and accountant have `payment:refund` / `refund:read`; sequence RF/1/yearly; 0 refunds; 0 unbalanced payments (demo 7 payments).
+  - Logged out: refund endpoints 401; `/print/refund/1` redirects to login; 0 console errors.
+  - RSS 135 MB, 0 error logs.
+- **Not done in production (needs a staff sign-in):** a real refund on demo. Covered by local e2e.
 
 ## 6b. Other possible next steps (not requested yet)
 1. Host the desktop installers for download, e.g. `/downloads` on the VPS, or trigger the GitHub workflow for Windows.
