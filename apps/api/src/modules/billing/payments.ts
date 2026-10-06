@@ -26,6 +26,10 @@ const ERR = {
     en: 'A payment was already recorded with this Idempotency-Key and different details; check the student account before recording it again',
   }, { fields, ...(receiptNo ? { receiptNo } : {}) }),
   futureDate: () => apiError(422, 'payment_date_future', { ar: 'لا يمكن أن يكون تاريخ الدفع بعد اليوم', en: 'Payment date cannot be in the future' }),
+  refunded: (refundNos: string[]) => apiError(409, 'payment_refunded', {
+    ar: 'تم استرداد جزء من هذا الإيصال. ألغِ الاسترداد أولًا ثم ألغِ الإيصال',
+    en: 'Money was refunded from this payment; cancel the refund first',
+  }, { refundNos }),
   allocation: (code: string, installmentId?: number) =>
     apiError(422, code, { ar: 'توزيع المبلغ على الأقساط غير صحيح، راجعه مرة أخرى', en: 'Invalid allocation of the amount' }, installmentId ? { installmentId } : undefined),
 };
@@ -207,10 +211,18 @@ export async function voidPayment(tx: TenantConn, paymentId: number, reason: str
   const head = await one<{ studentId: number }>(tx, sql`select student_id as "studentId" from payments where id = ${paymentId}`);
   if (!head) throw ERR.paymentNotFound();
   await lockStudents(tx, [head.studentId]);
-  const p = await one<{ id: number; receiptNo: string; state: string; amount: number }>(tx, sql`
-    select id, receipt_no as "receiptNo", state, amount::float8 as amount from payments where id = ${paymentId} for update`);
+  const p = await one<{ id: number; receiptNo: string; state: string; amount: number; refunded: number }>(tx, sql`
+    select id, receipt_no as "receiptNo", state, amount::float8 as amount, refunded_amount::float8 as refunded
+    from payments where id = ${paymentId} for update`);
   if (!p) throw ERR.paymentNotFound();
   if (p.state === 'void') throw ERR.alreadyVoid();
+  // a refund paid out money from this payment's credit: voiding it would take back money the student no longer holds
+  if (p.refunded > 0) {
+    const r = await rows<{ refundNo: string }>(tx, sql`
+      select distinct r.refund_no as "refundNo" from refund_sources s join refunds r on r.id = s.refund_id
+      where s.payment_id = ${paymentId} and r.state = 'posted' order by 1`);
+    throw ERR.refunded(r.map((x) => x.refundNo));
+  }
 
   const released = await rows<{ installmentId: number; amount: number }>(tx, sql`
     with a as (delete from payment_allocations where payment_id = ${paymentId} returning installment_id, amount),

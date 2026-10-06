@@ -78,6 +78,28 @@ export const TID = {
     /** the «ملغى» stamp of a voided payment; the public page's not-found state; its print button */
     receiptVoid: 'receipt-void', receiptNotFound: 'receipt-not-found', receiptPrint: 'receipt-print',
   },
+  /** refunds («استرداد»): the student account button and table, the dialog, the void dialog, the voucher */
+  refund: {
+    /** «استرداد» on the student account tab */
+    open: 'refund-open',
+    dialog: 'refund-dialog',
+    /** a candidate charge's tick box (by installment id) */
+    charge: (installmentId: number) => `refund-charge-${installmentId}`,
+    /** «سحب الطالب من جميع المجموعات» */
+    deactivate: 'refund-deactivate',
+    amount: 'refund-amount', deduction: 'refund-deduction', reason: 'refund-reason', reference: 'refund-reference',
+    /** the refundable maximum («الحد الأقصى للاسترداد») and what stays as credit («يبقى رصيدًا للطالب») */
+    max: 'refund-max', kept: 'refund-kept',
+    submit: 'refund-submit',
+    /** success screen: the RF number and «طباعة إيصال الاسترداد» */
+    refundNo: 'refund-no', print: 'refund-print', done: 'refund-done',
+    /** a row of «عمليات الاسترداد» and its «إلغاء الاسترداد» button (by refund id) */
+    row: (refundId: number) => `refund-row-${refundId}`,
+    void: (refundId: number) => `refund-void-${refundId}`,
+    voidReason: 'refund-void-reason', voidSubmit: 'refund-void-submit',
+    /** the printed voucher, its title, its RF number, and the void banner */
+    voucherDoc: 'refund-voucher', voucherTitle: 'refund-voucher-title', voucherNo: 'refund-voucher-no', voucherVoid: 'refund-voucher-void',
+  },
   platform: { newCenter: 'platform-new-center', slug: 'tenant-slug', nameAr: 'tenant-name-ar', ownerName: 'tenant-owner-name', ownerPhone: 'tenant-owner-phone', create: 'tenant-create', status: 'tenant-status', password: 'tenant-password', open: 'tenant-open' },
   settings: {
     save: 'settings-save', lang: 'settings-lang',

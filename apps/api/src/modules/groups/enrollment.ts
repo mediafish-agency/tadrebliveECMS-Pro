@@ -3,16 +3,20 @@
  * grade-mismatch warnings, and an automatic student plan from the group's default plan.
  */
 import { sql } from 'drizzle-orm';
-import { cairoToday, type EnrollRequest, type EnrollResponse, type L, type ScheduleSlot } from '@ecms/shared';
+import { cairoToday, type EnrollRequest, type EnrollResponse, type L, type RefundClosedPlan, type ScheduleSlot } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
 import { enrollments } from '../../db/tenant.schema.js';
 import { apiError } from '../../core/http/errors.js';
 import type { DiscountType } from '../billing/billing.logic.js';
 import { maxDate } from '../billing/dates.js';
 import { lockStudents } from '../billing/ledger.js';
-import { closeEnrollmentPlans, createStudentPlan, loadTemplate } from '../billing/plans.js';
+import { closeEnrollmentPlans, closeGeneralPlans, createStudentPlan, loadTemplate } from '../billing/plans.js';
 import { loadCenter, one, pgArray, rows } from '../billing/sql.js';
 import { noteCapacity } from '../notifications/events.js';
+import { trustedScope } from '../../registry/scope.js';
+import { writeAudit, type AuditEntry } from '../../registry/write/audit.js';
+import { validateWrite } from '../../registry/write/validator.js';
+import { lockRows, updateRecord } from '../../registry/write-ops.js';
 
 export interface LockedGroup {
   id: number;
@@ -227,4 +231,115 @@ export async function syncEnrollmentBilling(tx: TenantConn, enrollmentId: number
   const state = changed['state'];
   if (state === 'active') await ensureEnrollmentPlan(tx, enrollmentId, userId);
   else if (typeof state === 'string') await closeEnrollmentPlans(tx, enrollmentId, cairoToday());
+}
+
+/* ------------------------------------------------------------------ withdraw from all groups (refunds) */
+
+/** Enrollment states a «سحب الطالب من جميع المجموعات» ends. */
+export const OPEN_ENROLLMENT_STATES = ['active', 'waitlist', 'suspended'] as const;
+export type OpenEnrollmentState = (typeof OPEN_ENROLLMENT_STATES)[number];
+
+/**
+ * Lock the student's open enrollments (id order) BEFORE the student row: the engine's order for an enrollment edit
+ * (enrollment row, then the student lock in the billing hook), so a refund that withdraws the student does not deadlock
+ * with a concurrent enrollment PATCH. FOR NO KEY UPDATE: it still waits for (and blocks) an engine edit's FOR UPDATE,
+ * but not the KEY SHARE locks of inserts that reference the enrollment (a plan, an attendance row). Returns the ids.
+ */
+export async function lockOpenEnrollments(tx: TenantConn, studentId: number): Promise<number[]> {
+  const r = await rows<{ id: number }>(tx, sql`
+    select id from enrollments where student_id = ${studentId} and state in ('active', 'waitlist', 'suspended') order by id for no key update`);
+  return r.map((x) => x.id);
+}
+
+/**
+ * End date of an enrollment withdrawn today: today, but never before its start (an enrollment that has not started
+ * yet ends on its start day) and never after an end it already had.
+ */
+export const withdrawEndDate = (startDate: string, endDate: string | null, today: string): string =>
+  maxDate([startDate, endDate && endDate < today ? endDate : today]);
+
+export interface WithdrawnEnrollment {
+  enrollmentId: number;
+  groupId: number;
+  groupName: string;
+  previousState: OpenEnrollmentState;
+}
+
+/** What «سحب الطالب من جميع المجموعات» ended. */
+export interface StudentWithdrawal {
+  enrollments: WithdrawnEnrollment[];
+  /** general plans (no enrollment) closed with the student */
+  plans: RefundClosedPlan[];
+}
+
+/**
+ * «سحب الطالب من جميع المجموعات» (a refund that deactivates the student): every open enrollment (active, waitlist,
+ * suspended) gets state 'withdrawn', its end date (withdrawEndDate) and the reason; the student's general plans (no
+ * enrollment: they bill the student, not a group) close from today the same way (closeGeneralPlans); then the student's
+ * status becomes 'withdrawn' («منسحب»). Enrollments and the student go through the engine's write path (trustedScope,
+ * lockRows, validateWrite, updateRecord), so the enrollment hooks close the plans exactly as a manual withdrawal does
+ * (syncEnrollmentBilling → closeEnrollmentPlans: charges due from today cancelled, what was paid on them back to
+ * credit, a paid registration fee kept), with the same stamps and audit. Every audit entry (the plan closes too) carries
+ * the reason and the refund number (`refundNo`, none in a preview).
+ *
+ * The caller checked payment:refund (an accountant has no enrollment:update: trustedScope skips that check), holds the
+ * student lock and locked the open enrollments first (lockOpenEnrollments).
+ */
+export async function withdrawStudent(
+  tx: TenantConn, studentId: number, opts: { reason: string; refundNo?: string | null },
+): Promise<StudentWithdrawal> {
+  const today = cairoToday();
+  const tag = (entry: AuditEntry): AuditEntry => ({
+    ...entry,
+    changes: { ...entry.changes, reason: [null, opts.reason], ...(opts.refundNo ? { refundNo: [null, opts.refundNo] } : {}) },
+  });
+
+  const open = await rows<{ id: number; groupId: number; groupName: string; state: OpenEnrollmentState; startDate: string; endDate: string | null }>(tx, sql`
+    select e.id, e.group_id as "groupId", g.name as "groupName", e.state, e.start_date as "startDate", e.end_date as "endDate"
+    from enrollments e join groups g on g.id = e.group_id
+    where e.student_id = ${studentId} and e.state in ('active', 'waitlist', 'suspended')
+    order by e.id`);
+  const done: WithdrawnEnrollment[] = [];
+  if (open.length) {
+    const ew = trustedScope('enrollment', tx);
+    const locked = await lockRows(ew, open.map((e) => e.id), ['state', 'endDate', 'withdrawReason']);
+    const audit: AuditEntry[] = [];
+    // the caller refuses teacher-limited users (canRefund): every open enrollment is in scope; never a partial withdrawal
+    const missing = open.filter((e) => !locked.has(e.id));
+    if (missing.length) {
+      throw apiError(403, 'record_rule', { ar: 'لا يمكنك سحب الطالب من مجموعات خارج نطاق صلاحياتك', en: 'Some of these groups are outside your access rules' },
+        { model: 'enrollment', ids: missing.map((e) => e.id) });
+    }
+    for (const e of open) {
+      const old = locked.get(e.id)!;
+      const values = validateWrite(ew.binding, { state: 'withdrawn', endDate: withdrawEndDate(e.startDate, e.endDate, today), withdrawReason: opts.reason }, 'update');
+      if (await updateRecord(ew, old, values, { audit })) {
+        done.push({ enrollmentId: e.id, groupId: e.groupId, groupName: e.groupName, previousState: e.state });
+      }
+    }
+    await writeAudit(ew, audit.map(tag));
+  }
+
+  // general plans: closed from today like an enrollment that ends
+  const closed = await closeGeneralPlans(tx, studentId, today);
+  const plans: RefundClosedPlan[] = [];
+  if (closed.length) {
+    const names = await rows<{ id: number; ar: string | null; en: string | null }>(tx, sql`
+      select sp.id, pp.name_ar as ar, coalesce(nullif(pp.name_en, ''), pp.name_ar) as en
+      from student_plans sp left join payment_plans pp on pp.id = sp.plan_id where sp.id = any(${pgArray(closed.map((c) => c.studentPlanId))}::int[])`);
+    for (const c of closed) {
+      const n = names.find((x) => x.id === c.studentPlanId);
+      plans.push({ studentPlanId: c.studentPlanId, type: c.type, planName: n?.ar ? { ar: n.ar, en: n.en ?? n.ar } : null });
+    }
+    await writeAudit(trustedScope('student-plan', tx), closed.map((c) => tag({ recordId: c.studentPlanId, action: 'update', changes: { state: ['active', 'closed'] } })));
+  }
+
+  const sw = trustedScope('student', tx);
+  const student = (await lockRows(sw, [studentId], ['status'])).get(studentId);
+  if (student && student['status'] !== 'withdrawn') {
+    const audit: AuditEntry[] = [];
+    await updateRecord(sw, student, validateWrite(sw.binding, { status: 'withdrawn' }, 'update'), { audit });
+    await writeAudit(sw, audit.map(tag));
+  }
+  return { enrollments: done, plans };
 }

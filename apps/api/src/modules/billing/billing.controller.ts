@@ -1,10 +1,10 @@
 import { Body, Controller, Get, Headers, HttpCode, Param, ParseIntPipe, Post } from '@nestjs/common';
 import type { z } from 'zod';
-import type { CollectPaymentResponse, InstallmentPreview, ReceiptData, StudentAccount } from '@ecms/shared';
+import { isTeacherLimited, type CollectPaymentResponse, type InstallmentPreview, type ReceiptData, type StudentAccount } from '@ecms/shared';
 import { Can } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { apiError } from '../../core/http/errors.js';
-import { ctx, currentTenant, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
+import { can, ctx, currentTenant, currentUser, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import { afterCommit } from '../notifications/bus.js';
 import { lmsWake } from '../lms/lms-wake.js';
 import { actor, assertCanAny } from './access.js';
@@ -43,7 +43,8 @@ export class BillingController {
   @Get('students/:studentId/account')
   account(@Param('studentId', ParseIntPipe) studentId: number): Promise<StudentAccount> {
     assertCanAny('installment:read', 'payment:read', 'payment:collect', 'student-plan:read');
-    return studentAccount(tdb(), studentId, ctx().lang);
+    const u = currentUser();
+    return studentAccount(tdb(), studentId, ctx().lang, { refunds: !isTeacherLimited(u) && (can('refund:read') || can('payment:refund')) });
   }
 
   /** POST /api/payments — collect (Idempotency-Key header makes retries safe). */

@@ -1,0 +1,167 @@
+:host { display: block; }
+
+/* ---------- header (the shared dialog header recipe, as the collect dialog) ---------- */
+.dlg-head { display: flex; align-items: center; gap: var(--ecms-space-3); margin-block-end: var(--ecms-space-5); padding-inline-end: 2.5rem; }
+.dlg-titles { flex: 1; min-inline-size: 0; }
+.dlg-title { margin: 0; font: var(--tui-typography-heading-h5); font-weight: 600; letter-spacing: -0.01em; }
+.dlg-sub { margin: 0; color: var(--ecms-text-2); font: var(--tui-typography-body-s); min-inline-size: 0; }
+.dlg-x { position: absolute; inset-block-start: 1rem; inset-inline-end: 1rem; }
+
+/* ---------- form ---------- */
+.body { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
+.notice {
+  display: flex; align-items: center; gap: var(--ecms-space-2); margin: 0; padding: 10px var(--ecms-space-3);
+  border-radius: var(--ecms-radius-s); font-weight: 500;
+  &.bad { background: var(--ecms-bad-bg); color: var(--ecms-bad); }
+}
+.cols { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: var(--ecms-space-5); align-items: start; }
+.col-form { display: flex; flex-direction: column; gap: var(--ecms-space-4); min-inline-size: 0; }
+.field { display: flex; flex-direction: column; gap: var(--ecms-space-1); min-inline-size: 0; }
+.hint { margin: 0; color: var(--ecms-text-3); font-size: 12px; padding-inline: var(--ecms-space-1); }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ecms-space-3); align-items: start; }
+.sec-title { margin: 0; font: var(--tui-typography-body-s); font-weight: 600; color: var(--ecms-text-2); }
+
+.amount-input { font-size: 24px !important; font-weight: 600 !important; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.amount-input.small { font-size: 18px !important; }
+:host-context([dir='rtl']) .amount-input { text-align: end; }
+.suffix { color: var(--ecms-text-2); font-weight: 500; white-space: nowrap; }
+
+/* ---------- the paid charges (tick boxes) ---------- */
+.charges { display: flex; flex-direction: column; gap: var(--ecms-space-2); }
+.charge-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ecms-space-1); }
+.charge {
+  display: flex; align-items: center; gap: var(--ecms-space-3); padding: 10px var(--ecms-space-3); cursor: pointer;
+  border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m); background: var(--ecms-surface);
+  transition: background-color var(--ecms-dur) var(--ecms-ease), border-color var(--ecms-dur) var(--ecms-ease);
+  &:hover { border-color: var(--ecms-border-strong); }
+  &.on { border-color: var(--ecms-border-strong); background: var(--ecms-surface-2); }
+  &.auto { cursor: default; }
+  input { flex: none; }
+}
+.charge-text {
+  display: flex; flex-direction: column; gap: 2px; flex: 1; min-inline-size: 0;
+  strong { font-weight: 500; font-size: 14px; min-inline-size: 0; }
+  small { color: var(--ecms-text-2); font-size: 12px; }
+}
+.charge-amount { flex: none; font-weight: 600; white-space: nowrap; }
+.tag {
+  flex: none; padding: 2px 8px; border-radius: var(--ecms-radius-s); background: var(--ecms-warn-bg); color: var(--ecms-warn);
+  font-size: 12px; font-weight: 500; white-space: nowrap;
+}
+
+/* ---------- «سحب الطالب من جميع المجموعات» ---------- */
+.deactivate {
+  display: flex; align-items: flex-start; gap: var(--ecms-space-3); padding: 12px var(--ecms-space-3); cursor: pointer;
+  border: 1px dashed var(--ecms-border-strong); border-radius: var(--ecms-radius-m);
+  input { flex: none; margin-block-start: 2px; }
+  > span { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
+  strong { font-weight: 600; font-size: 14px; }
+  small { color: var(--ecms-text-2); font-size: 12px; line-height: 1.5; }
+  .groups { color: var(--ecms-text); font-weight: 500; }
+  &.on { border-style: solid; border-color: var(--ecms-bad); background: var(--ecms-bad-bg); }
+  &.on strong { color: var(--ecms-bad); }
+}
+
+/* payment method: the collect dialog's wrapping segmented control (native radios) */
+.methods { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
+.field-label { padding: 0; margin-block-end: 6px; font: var(--tui-typography-body-s); font-weight: 500; color: var(--ecms-text-2); }
+.seg {
+  display: flex; flex-wrap: wrap; gap: var(--ecms-space-1);
+  padding: var(--ecms-space-1); border-radius: var(--ecms-radius-m); background: var(--ecms-surface-2);
+}
+.seg-opt {
+  position: relative; flex: 1 0 auto; display: flex; align-items: center; justify-content: center; min-block-size: 40px; padding-inline: 14px;
+  border-radius: var(--ecms-radius-s); color: var(--ecms-text-2); font-weight: 500; text-align: center; line-height: 1.25; white-space: nowrap;
+  cursor: pointer; transition: background-color var(--ecms-dur) var(--ecms-ease), color var(--ecms-dur) var(--ecms-ease);
+  input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; appearance: none; }
+  &:hover:not(.on) { background: var(--ecms-surface-3); color: var(--ecms-text); }
+  &.on { background: var(--ecms-surface); color: var(--ecms-text); font-weight: 600; box-shadow: var(--ecms-elevation-1), inset 0 0 0 1px var(--ecms-border); }
+  &:has(input:focus-visible) { outline: 2px solid var(--ecms-ink); outline-offset: 1px; }
+  &:has(input:disabled) { opacity: .5; cursor: default; }
+}
+
+/* ---------- the breakdown ---------- */
+.col-preview {
+  position: sticky; inset-block-start: 0;
+  display: flex; flex-direction: column; gap: var(--ecms-space-3); min-inline-size: 0;
+  padding: var(--ecms-space-4); border-radius: var(--ecms-radius-l); border: 1px solid var(--ecms-border); background: var(--ecms-canvas);
+  transition: opacity var(--ecms-dur) var(--ecms-ease);
+  &.stale { opacity: .6; }
+}
+.sum, .split { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+.sum-row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: var(--ecms-space-3);
+  dt { color: var(--ecms-text-2); font: var(--tui-typography-body-s); }
+  dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 500; }
+  &.plus dd { color: var(--ecms-ok); }
+  &.minus dd { color: var(--ecms-signal); }
+  &.total { margin-block-start: 4px; padding-block-start: var(--ecms-space-2); border-block-start: 1px solid var(--ecms-border-strong); }
+  &.total dt { color: var(--ecms-text); font-weight: 600; }
+  &.total dd { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+  .strong { font-weight: 600; font-size: 15px; }
+}
+.sum-sub {
+  display: flex; align-items: baseline; justify-content: space-between; gap: var(--ecms-space-3); padding-inline-start: var(--ecms-space-3);
+  dt { flex: 1; color: var(--ecms-text-3); font-size: 12px; min-inline-size: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  dd { flex: none; margin: 0; color: var(--ecms-text-2); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+}
+.sum-note { margin: 0; padding-inline-start: var(--ecms-space-3); color: var(--ecms-text-3); font-size: 12px; }
+.split { padding-block-start: var(--ecms-space-3); border-block-start: 1px dashed var(--ecms-border); }
+.kept {
+  display: flex; align-items: center; gap: 6px; margin: 4px 0 0; color: var(--ecms-info); font-weight: 500; font-size: 13px;
+  tui-icon { font-size: 18px; }
+  &.zero { color: var(--ecms-text-3); }
+}
+.placeholder {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2); margin: 0; padding-block: var(--ecms-space-2);
+  color: var(--ecms-text-2); font: var(--tui-typography-body-s);
+  tui-icon { flex: none; color: var(--ecms-text-3); font-size: 20px; }
+  &.bad { color: var(--ecms-bad); }
+}
+.skel { display: flex; flex-direction: column; gap: var(--ecms-space-2); span { display: block; border-radius: var(--ecms-radius-s); } }
+
+/* ---------- footer ---------- */
+.actions {
+  display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ecms-space-2);
+  margin-block-start: var(--ecms-space-2); padding-block-start: var(--ecms-space-4); border-block-start: 1px solid var(--ecms-border);
+}
+.submit { min-inline-size: 160px; }
+.submit-amount { margin-inline-start: 4px; font-weight: 600; }
+.receipt-no { font-weight: 600; letter-spacing: 0.02em; }
+
+/* ---------- success ---------- */
+.success { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--ecms-space-1); padding-block: var(--ecms-space-2) var(--ecms-space-5); }
+.success-ico {
+  display: grid; place-items: center; inline-size: 64px; block-size: 64px; border-radius: 50%; margin-block-end: var(--ecms-space-2);
+  background: var(--ecms-ok-bg); color: var(--ecms-ok); font-size: 30px;
+}
+.success-title { margin: 0; font: var(--tui-typography-heading-h6); font-weight: 600; }
+.success-amount { margin: 0; font-size: 34px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.success-receipt { margin: 0; color: var(--ecms-text-2); }
+.success-balance {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: var(--ecms-space-2) var(--ecms-space-6); margin: var(--ecms-space-4) 0 0;
+  padding: var(--ecms-space-3) var(--ecms-space-5); border-radius: var(--ecms-radius-m); background: var(--ecms-surface-2);
+  dt { font-size: 12px; color: var(--ecms-text-2); }
+  dd { margin: 0; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  dd.ok { color: var(--ecms-ok); }
+}
+
+@media (max-width: 719.98px) {
+  .cols { grid-template-columns: minmax(0, 1fr); }
+  .col-preview { position: static; }
+}
+@media (max-width: 479.98px) {
+  .pair { grid-template-columns: minmax(0, 1fr); }
+  .actions > * { flex: 1 1 auto; }
+  .dlg-head { margin-block-end: var(--ecms-space-4); }
+}
+
+/* phones: use the whole width instead of Taiga's 2.5rem side margins */
+@media (max-width: 599.98px) {
+  ::ng-deep tui-dialog:has(> ecms-refund-dialog) {
+    margin: var(--ecms-space-2) !important;
+    max-inline-size: calc(100vw - var(--ecms-space-4)) !important;
+    padding: var(--ecms-space-4) !important;
+    border-radius: var(--ecms-radius-l) !important;
+  }
+}

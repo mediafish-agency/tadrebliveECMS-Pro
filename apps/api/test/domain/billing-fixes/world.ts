@@ -3,6 +3,7 @@
  * tenant DB `scripts/dev-tenant-db.sh a4` (same DB as domain-flow.spec.ts; every run creates its own rows).
  * Dates are relative to the current Cairo month so the specs do not depend on the day they run.
  */
+import { expect } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { addDays, cairoToday } from '@ecms/shared';
 import { runInTx, tdb } from '../../../src/core/tenancy/tenant-context.js';
@@ -10,7 +11,7 @@ import { groups, paymentPlans, students, subjects, teachers } from '../../../src
 import type { TenantConn } from '../../../src/db/types.js';
 import { addMonths, monthStart } from '../../../src/modules/billing/dates.js';
 import { ensureMonthlyCharges } from '../../../src/modules/billing/plans.js';
-import { one, rows } from '../../../src/modules/billing/sql.js';
+import { one, pgArray, rows } from '../../../src/modules/billing/sql.js';
 import { devTenantDb, withTenant } from '../../helpers/tenant-ctx.js';
 
 export const { db, pool } = devTenantDb(process.env['ECMS_DOMAIN_TEST_DB'] ?? 'a4');
@@ -117,3 +118,33 @@ export async function billAhead(studentIds: readonly number[], n: number): Promi
 export const enrollmentIdOf = (studentId: number, groupId: number, state = 'active'): Promise<number> =>
   inTenant(async () => (await one<{ id: number }>(tdb(), sql`
     select id from enrollments where student_id = ${studentId} and group_id = ${groupId} and state = ${state} order by id desc limit 1`))!.id);
+
+/**
+ * The ledger invariants of these students' money:
+ *  - a posted payment: amount = Σ allocations + unallocated + refunded, none of them negative;
+ *  - refunded_amount = Σ refund_sources of its posted refunds (a void payment has none);
+ *  - a charge: paid_amount = Σ allocations;
+ *  - a posted refund: amount = Σ its sources.
+ */
+export async function expectLedgerBalanced(studentIds: readonly number[]): Promise<void> {
+  const ids = pgArray(studentIds);
+  const broken = await inTenant(() => rows<{ what: string; id: number }>(tdb(), sql`
+    select 'payment' as what, p.id from payments p
+    where p.student_id = any(${ids}::int[]) and p.state = 'posted'
+      and p.amount <> p.unallocated_amount + p.refunded_amount + coalesce((select sum(pa.amount) from payment_allocations pa where pa.payment_id = p.id), 0)
+    union all
+    select 'negative', p.id from payments p
+    where p.student_id = any(${ids}::int[]) and (p.unallocated_amount < 0 or p.refunded_amount < 0)
+    union all
+    select 'refunded', p.id from payments p
+    where p.student_id = any(${ids}::int[]) and p.refunded_amount <> coalesce((
+      select sum(s.amount) from refund_sources s join refunds r on r.id = s.refund_id where s.payment_id = p.id and r.state = 'posted'), 0)
+    union all
+    select 'installment', i.id from installments i
+    where i.student_id = any(${ids}::int[]) and i.paid_amount <> coalesce((select sum(pa.amount) from payment_allocations pa where pa.installment_id = i.id), 0)
+    union all
+    select 'refund', r.id from refunds r
+    where r.student_id = any(${ids}::int[]) and r.state = 'posted' and r.amount <> coalesce((select sum(s.amount) from refund_sources s where s.refund_id = r.id), 0)
+    order by 1, 2`));
+  expect(broken).toEqual([]);
+}

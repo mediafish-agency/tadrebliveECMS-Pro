@@ -506,10 +506,11 @@ describe.skipIf(!up)('attendance guests (another group\'s student)', () => {
     const markOf = async (sid: number, studentId: number) =>
       (await db.execute(sql`select id, charge_id as "chargeId" from attendance where session_id = ${sid} and student_id = ${studentId}`)).rows[0] as
         { id: number; chargeId: number | null } | undefined;
-    /** every posted payment = what is allocated + what is left as credit */
+    /** every posted payment = what is allocated + what is left as credit + what refunds drew from it */
     const brokenPayments = async (studentId: number) => ((await db.execute(sql`
       select count(*)::int as n from payments p where p.student_id = ${studentId} and p.state = 'posted'
-        and p.amount <> p.unallocated_amount + coalesce((select sum(pa.amount) from payment_allocations pa where pa.payment_id = p.id), 0)`)).rows[0] as { n: number }).n;
+        and p.amount <> p.unallocated_amount + p.refunded_amount
+          + coalesce((select sum(pa.amount) from payment_allocations pa where pa.payment_id = p.id), 0)`)).rows[0] as { n: number }).n;
 
     it('removes a saved guest: the row is gone from the sheet, the removal is audited; again = nothing to do', async () => {
       const g = await group();

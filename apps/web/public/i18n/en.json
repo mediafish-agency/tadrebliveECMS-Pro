@@ -54,6 +54,7 @@
     "reminders": "WhatsApp reminders",
     "payments": "Payments",
     "installments": "Dues",
+    "refunds": "Refunds",
     "paymentPlans": "Payment plans",
     "teachers": "Teachers",
     "subjects": "Subjects",
@@ -261,6 +262,16 @@
           "title": "Payment voided",
           "body": "{{studentName}}: {{amount}}, reason: {{reason}}",
           "many": "Payments voided: {{count}}"
+        },
+        "refunded": {
+          "title": "Money refunded",
+          "body": "{{studentName}}: {{amount}}, refund voucher {{refundNo}}",
+          "many": "Refunds: {{count}}"
+        },
+        "refund_voided": {
+          "title": "Refund cancelled",
+          "body": "{{studentName}}: {{amount}}, reason: {{reason}}",
+          "many": "Cancelled refunds: {{count}}"
         }
       },
       "dues": {

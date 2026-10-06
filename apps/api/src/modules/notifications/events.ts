@@ -66,6 +66,41 @@ export function paymentVoided(p: PaymentFacts, reason: string, actorId: number |
   };
 }
 
+export interface RefundFacts {
+  refundId: number;
+  refundNo: string;
+  amount: number;
+  studentId: number;
+  method: string;
+}
+
+/** The student's name, read inside the delivery statement. */
+const refundSql = (r: RefundFacts): SQL => sql`(
+  select jsonb_build_object('studentName', ${personSql('st')})
+  from refunds x join students st on st.id = x.student_id where x.id = ${r.refundId})`;
+
+const refundParams = (r: RefundFacts): NotifParams => ({
+  refundId: r.refundId, refundNo: r.refundNo, amount: r.amount, studentId: r.studentId, method: r.method,
+});
+
+/** Money was paid back to a student («استرداد»; never for an idempotent replay: emitted after the insert only). */
+export function paymentRefunded(r: RefundFacts, withdrawnGroups: number, actorId: number | null): NotifEvent | null {
+  if (!canNotify()) return null;
+  return {
+    kind: 'payment.refunded', params: { ...refundParams(r), withdrawnGroups }, paramsSql: refundSql(r), link: `/m/refund/${r.refundId}`,
+    ref: { refundId: r.refundId, studentId: r.studentId }, audience: { perms: MONEY_PERMS }, actorId,
+  };
+}
+
+/** A refund was cancelled («إلغاء الاسترداد»): its money is the student's credit again. */
+export function paymentRefundVoided(r: RefundFacts, reason: string, actorId: number | null): NotifEvent | null {
+  if (!canNotify()) return null;
+  return {
+    kind: 'payment.refund_voided', params: { ...refundParams(r), reason }, paramsSql: refundSql(r), link: `/m/refund/${r.refundId}`,
+    ref: { refundId: r.refundId, studentId: r.studentId }, audience: { perms: MONEY_PERMS }, actorId,
+  };
+}
+
 /* ------------------------------------------------------------------ attendance */
 
 export interface SavedSession {

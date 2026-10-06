@@ -43,11 +43,12 @@ async function rolledBack(fn: (tx: TenantConn) => Promise<void>): Promise<void> 
   });
 }
 
-interface PaymentRow { id: number; studentId: number; state: string; amount: number; unallocated: number; allocated: number }
+interface PaymentRow { id: number; studentId: number; state: string; amount: number; unallocated: number; refunded: number; allocated: number }
 interface InstRow { id: number; studentId: number; kind: string; periodMonth: string | null; state: string; amount: number; paidAmount: number; allocated: number; note: string | null }
 
 const paymentsOf = (tx: TenantConn, ids: readonly number[]) => rows<PaymentRow>(tx, sql`
   select p.id, p.student_id as "studentId", p.state, p.amount::float8 as amount, p.unallocated_amount::float8 as unallocated,
+    p.refunded_amount::float8 as refunded,
     coalesce((select sum(pa.amount) from payment_allocations pa where pa.payment_id = p.id), 0)::float8 as allocated
   from payments p where p.student_id = any(${pgArray(ids)}::int[]) order by p.id`);
 
@@ -57,9 +58,9 @@ const installmentsOf = (tx: TenantConn, ids: readonly number[]) => rows<InstRow>
     coalesce((select sum(pa.amount) from payment_allocations pa where pa.installment_id = i.id), 0)::float8 as allocated
   from installments i where i.student_id = any(${pgArray(ids)}::int[]) order by i.id`);
 
-/** amount = allocations + unallocated for every posted payment; paid_amount = allocations for every charge. */
+/** amount = allocations + unallocated + refunded for every posted payment; paid_amount = allocations for every charge. */
 function expectBalanced(pays: PaymentRow[], insts: InstRow[]): void {
-  for (const p of pays.filter((x) => x.state === 'posted')) expect(p.amount, `payment ${p.id}`).toBeCloseTo(p.allocated + p.unallocated, 2);
+  for (const p of pays.filter((x) => x.state === 'posted')) expect(p.amount, `payment ${p.id}`).toBeCloseTo(p.allocated + p.unallocated + p.refunded, 2);
   for (const i of insts) expect(i.paidAmount, `installment ${i.id}`).toBeCloseTo(i.allocated, 2);
 }
 

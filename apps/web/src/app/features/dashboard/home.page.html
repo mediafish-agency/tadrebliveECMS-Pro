@@ -146,14 +146,14 @@
 
     <section tuiCardLarge class="panel chart" [attr.aria-busy]="!data()">
       <header tuiHeader class="panel-head">
-        <h2 tuiTitle class="ttl">{{ t('dashboard.chart.title') }}</h2>
+        <h2 tuiTitle class="ttl">{{ t(hasRefunds() ? 'dashboard.chart.titleNet' : 'dashboard.chart.title') }}</h2>
         @if (data()?.collectionsByMonth?.length) {
           <div tuiAccessories class="chart-total"><span>{{ t('dashboard.chart.total') }}</span> <strong class="num">{{ chartTotal() | money }}</strong></div>
         }
       </header>
       @if (data(); as d) {
         @if (d.collectionsByMonth.length) {
-          <ecms-collections-chart [data]="d.collectionsByMonth" [caption]="t('dashboard.chart.title')" />
+          <ecms-collections-chart [data]="netMonths()" [caption]="t(hasRefunds() ? 'dashboard.chart.titleNet' : 'dashboard.chart.title')" />
         } @else {
           <p class="empty"><span class="empty-ico"><tui-icon icon="@tui.chart-column" /></span>{{ t('dashboard.chart.empty') }}</p>
         }

@@ -21,6 +21,8 @@
     "last7Days": "Last 7 days",
     "collectedMonth": "Collected this month",
     "collectedToday": "Today {{amount}}",
+    "collectedMonthNet": "Net collected this month",
+    "refundedMonth": "Refunded this month: {{amount}}",
     "overdue": "Overdue",
     "overdueStudents": "{{n}} students"
   },
@@ -39,6 +41,7 @@
   },
   "chart": {
     "title": "Collections, last 6 months",
+    "titleNet": "Net collections, last 6 months",
     "empty": "No collections yet",
     "total": "Total"
   }

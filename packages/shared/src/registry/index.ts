@@ -2,7 +2,7 @@ import type { ModelDef } from '../model.js';
 import { gradeModel, roomModel, subjectModel, teacherModel } from './master-data.js';
 import { studentModel } from './student.js';
 import { attendanceModel, enrollmentModel, groupModel, sessionModel } from './group.js';
-import { installmentModel, paymentModel, paymentPlanModel, studentPlanModel } from './billing.js';
+import { installmentModel, paymentModel, paymentPlanModel, refundModel, studentPlanModel } from './billing.js';
 import { auditLogModel, importJobModel, importTemplateModel, roleModel, savedFilterModel, userModel } from './system.js';
 import { platformAdminModel, tenantDomainModel, tenantModel } from './platform.js';
 import { lmsSubscriptionModel } from './lms.js';
@@ -21,7 +21,7 @@ const byName = (list: ModelDef[]): Record<string, ModelDef> => Object.fromEntrie
 /** Models served on center (tenant) hosts. */
 export const MODELS: Record<string, ModelDef> = byName([
   studentModel, groupModel, enrollmentModel, sessionModel, attendanceModel,
-  paymentPlanModel, studentPlanModel, installmentModel, paymentModel,
+  paymentPlanModel, studentPlanModel, installmentModel, paymentModel, refundModel,
   teacherModel, subjectModel, gradeModel, roomModel,
   userModel, roleModel, savedFilterModel, importTemplateModel, importJobModel, auditLogModel,
   lmsSubscriptionModel,

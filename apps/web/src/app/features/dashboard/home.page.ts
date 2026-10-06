@@ -7,7 +7,7 @@ import { TuiAvatar, TuiSkeleton } from '@taiga-ui/kit';
 import { TuiCardLarge, TuiHeader } from '@taiga-ui/layout';
 import { ECMS_CARD_OPTIONS } from '../../core/ui/card-options';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
-import { API, TID, type DashboardData } from '@ecms/shared';
+import { API, TID, round2, type DashboardData } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { AppContext } from '../../core/context/app-context';
 import { I18N_PIPES, MoneyPipe, NumPipe } from '../../core/i18n/pipes';
@@ -17,6 +17,7 @@ import { KpiCard } from '../../shared/ui/kpi-card';
 import { PHASE_ICON, injectCairoClock, sessionPhase } from '../attendance/session-phase';
 import { PaymentDialogs } from '../payments/payment-dialogs';
 import { CollectionsChart } from './collections-chart';
+import { netCollections } from './dashboard-figures';
 
 type Tone = 'primary' | 'ok' | 'warn' | 'bad' | 'info';
 
@@ -97,10 +98,16 @@ export class HomePage {
         key: 'attendanceRate', label: 'attendanceRate', value: rate === null ? '—' : this.num.transform(rate, 2, 'percent'), icon: 'clipboard-check',
         tone: rate !== null && rate < 75 ? 'warn' : 'primary', hint: { key: 'last7Days', params: {} }, link: null,
       },
-      {
-        key: 'collectedMonth', label: 'collectedMonth', value: this.money.transform(d.collectedThisMonth), icon: 'banknote', tone: 'primary',
-        hint: { key: 'collectedToday', params: { amount: this.money.transform(d.collectedToday) } }, link: '/m/payment',
-      },
+      // net of refunds («استرداد»): the API keeps collected* gross and sends the refunded totals beside them
+      d.refundedThisMonth > 0
+        ? {
+          key: 'collectedMonth', label: 'collectedMonthNet', value: this.money.transform(round2(d.collectedThisMonth - d.refundedThisMonth)),
+          icon: 'banknote', tone: 'primary', hint: { key: 'refundedMonth', params: { amount: this.money.transform(d.refundedThisMonth) } }, link: '/m/payment',
+        }
+        : {
+          key: 'collectedMonth', label: 'collectedMonth', value: this.money.transform(d.collectedThisMonth), icon: 'banknote', tone: 'primary',
+          hint: { key: 'collectedToday', params: { amount: this.money.transform(d.collectedToday) } }, link: '/m/payment',
+        },
       {
         key: 'overdue', label: 'overdue', value: this.money.transform(d.overdueAmount), icon: 'clock-alert',
         tone: d.overdueAmount > 0 ? 'bad' : 'primary',
@@ -112,8 +119,12 @@ export class HomePage {
   /** placeholders for the KPI row while the dashboard loads */
   protected readonly kpiSkeleton = ['activeStudents', 'todaySessions', 'attendanceRate', 'collectedMonth', 'overdue'];
 
+  /** collections per month net of refunds (the chart and its total) */
+  readonly netMonths = computed(() => netCollections(this.data()?.collectionsByMonth ?? []));
+  /** some charted month has refunds: the chart is titled «صافي التحصيل» */
+  readonly hasRefunds = computed(() => (this.data()?.collectionsByMonth ?? []).some((m) => (m.refunded ?? 0) > 0));
   /** total of the charted months (chart card header) */
-  readonly chartTotal = computed(() => (this.data()?.collectionsByMonth ?? []).reduce((s, m) => s + m.amount, 0));
+  readonly chartTotal = computed(() => round2(this.netMonths().reduce((s, m) => s + m.amount, 0)));
 
   /** «أحمد محمد» → «أم» (avatar initials) */
   protected initials(name: string): string {

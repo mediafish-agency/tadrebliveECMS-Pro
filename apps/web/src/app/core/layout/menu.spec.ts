@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { NavBadges } from '@ecms/shared';
+import { SEEDED_ROLES, type NavBadges, type PermUser } from '@ecms/shared';
 import {
   DESKTOP_DOWNLOADS_ENABLED, PLATFORM_MENU, TENANT_MENU, groupForUrl, matchMenuItem, navCan, urlPath, visibleMenu, type MenuSection,
 } from './menu';
@@ -166,3 +166,21 @@ describe('matchMenuItem / groupForUrl', () => {
     expect(urlPath('?q=1')).toBe('/');
   });
 });
+
+describe('the «عمليات الاسترداد» entry (refund:read)', () => {
+  const role = (key: string) => SEEDED_ROLES.find((r) => r.key === key)!;
+  const user = (key: string): PermUser => ({ isOwner: key === 'owner', roles: [key], perms: role(key).permissions });
+  const finance = (key: string) => visibleMenu(TENANT_MENU, navCan(user(key))).find((s) => s.key === 'finance')?.items.map((i) => i.key) ?? [];
+
+  it('sits in «الحسابات» and links to the refunds list', () => {
+    const item = TENANT_MENU.find((s) => s.key === 'finance')!.items.find((i) => i.key === 'refund')!;
+    expect(item).toMatchObject({ label: 'nav.refunds', icon: 'banknote-arrow-down', link: '/m/refund', perms: ['refund:read'] });
+  });
+
+  it('shows to the owner, the admin and the accountant; not to the secretary', () => {
+    for (const key of ['owner', 'admin', 'accountant']) expect(finance(key), key).toContain('refund');
+    expect(finance('secretary')).not.toContain('refund');
+    expect(finance('secretary')).toContain('payment');
+  });
+});
+

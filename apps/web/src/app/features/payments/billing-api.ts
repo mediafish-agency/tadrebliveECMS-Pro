@@ -3,7 +3,8 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, catchError, map, of, shareReplay } from 'rxjs';
 import {
   API, type AssignPlanRequest, type CenterSettings, type CollectPaymentRequest, type CollectPaymentResponse,
-  type InstallmentPreview, type PublicReceiptData, type ReceiptData, type StudentAccount,
+  type InstallmentPreview, type PublicReceiptData, type ReceiptData, type RefundPreview, type RefundPreviewRequest, type RefundRequest,
+  type RefundResponse, type RefundVoidResponse, type RefundVoucherData, type StudentAccount,
 } from '@ecms/shared';
 
 export type PlanPreviewRequest = AssignPlanRequest & { studentId: number };
@@ -31,6 +32,25 @@ export class BillingApi {
   /** The Idempotency-Key makes retries / double clicks over slow links safe: the server returns the first result. */
   collect(req: CollectPaymentRequest, idempotencyKey: string): Observable<CollectPaymentResponse> {
     return this.http.post<CollectPaymentResponse>(API.billing.collect, req, { headers: { 'Idempotency-Key': idempotencyKey } });
+  }
+
+  /** What a refund would do (a dry run on the server; nothing is kept). */
+  previewRefund(req: RefundPreviewRequest): Observable<RefundPreview> {
+    return this.http.post<RefundPreview>(API.refunds.preview, req);
+  }
+
+  /** The Idempotency-Key is required: a retry over a slow link never pays the money out twice. */
+  refund(req: RefundRequest, idempotencyKey: string): Observable<RefundResponse> {
+    return this.http.post<RefundResponse>(API.refunds.create, req, { headers: { 'Idempotency-Key': idempotencyKey } });
+  }
+
+  /** «إلغاء الاسترداد»: the money goes back to the student's credit. */
+  voidRefund(refundId: number, reason: string): Observable<RefundVoidResponse> {
+    return this.http.post<RefundVoidResponse>(API.refunds.void(refundId), { reason });
+  }
+
+  refundVoucher(refundId: number): Observable<RefundVoucherData> {
+    return this.http.get<RefundVoucherData>(API.refunds.voucher(refundId));
   }
 
   receipt(paymentId: number): Observable<ReceiptData> {

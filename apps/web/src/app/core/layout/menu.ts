@@ -72,6 +72,7 @@ export const TENANT_MENU: readonly MenuSection[] = [
     items: [
       { key: 'payment', label: 'nav.payments', icon: 'banknote', link: '/m/payment', perms: read('payment') },
       { key: 'installment', label: 'nav.installments', icon: 'receipt-text', link: '/m/installment', perms: read('installment'), badge: 'overdueStudents' },
+      { key: 'refund', label: 'nav.refunds', icon: 'banknote-arrow-down', link: '/m/refund', perms: read('refund') },
       { key: 'payment-plan', label: 'nav.paymentPlans', icon: 'hand-coins', link: '/m/payment-plan', perms: read('payment-plan') },
     ],
   },

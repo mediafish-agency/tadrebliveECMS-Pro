@@ -43,3 +43,32 @@ export const VoidPaymentSchema = z.object({
 });
 
 export const IdempotencyKeySchema = z.string().trim().min(8).max(100).nullable();
+
+/* ------------------------------------------------------------------ refunds */
+const chargeIds = z.array(id).max(300).optional();
+
+export const RefundPreviewSchema = z.object({
+  studentId: id,
+  chargeIds,
+  deactivate: z.boolean().optional(),
+});
+
+export const RefundSchema = z.object({
+  studentId: id,
+  chargeIds,
+  deactivate: z.boolean().optional(),
+  amount: z.number().positive('v.amount_positive').max(1_000_000),
+  deduction: z.number().min(0).max(1_000_000).optional(),
+  method: z.string().refine((m) => METHODS.has(m), 'v.payment_method'),
+  reference: z.string().max(100).nullish(),
+  refundDate: ymdSchema.optional(),
+  reason: z.string().trim().min(3, 'v.refund_reason').max(300),
+  notes: z.string().max(500).nullish(),
+});
+
+export const VoidRefundSchema = z.object({
+  reason: z.string().trim().min(3, 'v.void_reason').max(300),
+});
+
+/** POST /api/refunds: the Idempotency-Key header is required (a refund pays money out: never twice). */
+export const RequiredIdempotencyKeySchema = z.string().trim().min(8).max(100);
