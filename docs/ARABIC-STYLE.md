@@ -148,6 +148,16 @@ Example from the owner: «رقم المحمول». Not the Gulf «رقم الج�
 | Test connection | اختبار الاتصال | جرّب الاتصال |
 | Course mapping page / no course | ربط الدورات بالصفوف / بدون دورة | ربط الكورسات |
 | Per-subject override | تخصيص حسب المادة | |
+| Refund (button, action) | استرداد | إرجاع الفلوس، رد المبلغ |
+| Refunds (list, menu) | عمليات الاسترداد | المرتجعات |
+| Refund voucher | إيصال استرداد | إيصال صرف |
+| Paid to / recipient's signature (voucher) | صُرف إلى / توقيع المستلم | استلم، إمضاء |
+| Cancel a refund | إلغاء الاسترداد | إيقاف الاسترداد (and never «إيقاف»: «موقوف» is a student status) |
+| Deduction kept by the center | مبلغ مستقطع | خصم، غرامة |
+| Rest left as credit | يبقى رصيدًا للطالب | يتبقى له |
+| The student's credit (balance in his favour) | الرصيد | رصيد سابق (that is the imported opening **debt**: never for credit) |
+| Withdraw from every group | سحب الطالب من جميع المجموعات (تصبح حالته «منسحب») | إيقاف الطالب، شطب الطالب |
+| Most that can be refunded / released / dues settled first | الحد الأقصى للاسترداد / المبالغ المحررة / سداد مستحقات على الطالب | |
 | LMS sync statuses | قيد المزامنة، لا توجد دورة مرتبطة، لا يوجد حساب على المنصة، أكثر من حساب، مشترك، جارٍ الإلغاء، أُلغي الاشتراك، موقوف، مشترك مسبقًا، تعذّرت المزامنة، مُستبعَد | متزامن، مفيش حساب |
 | Needs attention / retry / skip | تحتاج متابعة / إعادة المحاولة / تخطي | |
 | Search the LMS for an account | بحث في المنصة | |

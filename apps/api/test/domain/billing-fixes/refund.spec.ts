@@ -6,6 +6,7 @@
  * the deduction, Idempotency-Key replays, «إلغاء الاسترداد», voiding a refunded payment, the preview (= the commit,
  * no trace), a per-session student, the dashboard totals and the LMS queue. Every case checks the ledger invariant.
  */
+import '../../core/test-env.js'; // receiptData builds the receipt's public link from the env (TENANT_BASE_DOMAIN)
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { SEEDED_ROLES, addDays, isRefundCandidate, type RefundRequest } from '@ecms/shared';
@@ -15,11 +16,11 @@ import type { TenantConn } from '../../../src/db/types.js';
 import { dashboard } from '../../../src/modules/dashboard/dashboard.service.js';
 import { registerDomainHooks } from '../../../src/modules/groups/domain-hooks.js';
 import { enrollStudents, syncEnrollmentBilling, withdrawEndDate } from '../../../src/modules/groups/enrollment.js';
-import { studentAccount } from '../../../src/modules/billing/account.js';
+import { receiptData, studentAccount } from '../../../src/modules/billing/account.js';
 import { studentBalance } from '../../../src/modules/billing/ledger.js';
 import { collectPayment, voidPayment } from '../../../src/modules/billing/payments.js';
 import { FUTURE_MONTH_NOTE, addOpeningBalance, ensureMonthlyCharges } from '../../../src/modules/billing/plans.js';
-import { DEDUCTION_NOTE } from '../../../src/modules/billing/receipt-text.js';
+import { CREDIT_LINE, DEDUCTION_NOTE, REFUNDED_LINE } from '../../../src/modules/billing/receipt-text.js';
 import {
   REFUND_NOTE, REFUND_VOID_NOTE, previewRefund, refundCore, refundFingerprint, refundFingerprintDiff, refundStudent, refundVoucherData, voidRefund,
   voucherLines,
@@ -109,6 +110,11 @@ describe.skipIf(!dbUp)('refunds («استرداد»)', () => {
     });
     // the charge it did not touch is still paid
     expect(await chargeOf(sid, w.groupId, M0)).toMatchObject({ state: 'paid', paidAmount: 300 });
+    // the payment's receipt (staff and public) gets a «مبلغ مُسترد» line: its lines still add up to the amount
+    const receipt = await inTenant(() => receiptData(tdb(), paid.paymentId, 'ar'));
+    expect(receipt.lines.map((l) => [l.description, l.amount]).slice(1)).toEqual([[CREDIT_LINE.ar, 50], [REFUNDED_LINE.ar, 150]]);
+    expect(receipt.lines.reduce((x, l) => x + l.amount, 0)).toBe(500);
+    for (const l of receipt.lines) expect(Object.keys(l).sort()).toEqual(['amount', 'description', 'groupName', 'periodMonth']);
     await expectLedgerBalanced([sid]);
   });
 

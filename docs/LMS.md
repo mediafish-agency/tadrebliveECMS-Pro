@@ -39,8 +39,10 @@ worker: claim due rows (FOR UPDATE SKIP LOCKED + lease, no transaction during HT
 1. **Trigger** (`ecms_lms_enqueue()`, three row triggers on `installments` with WHEN clauses). It fires only for a
    monthly installment whose settled state flips, whose group changes, or which is deleted while settled, and only
    while `lms_settings.enabled`. It works on every money path (collect, credit in `billMonths`, the billing job, lazy
-   refresh, settlement, void, cancel, release, plan change), so billing code has no LMS logic. A 100%-discounted
-   month is settled; `waived` is not.
+   refresh, settlement, void, cancel, release, plan change, refund), so billing code has no LMS logic. A 100%-discounted
+   month is settled; `waived` is not. A refund that cancels a paid month («استرداد», ticked or ended by «سحب الطالب من
+   جميع المجموعات») unsettles it in the refund's own transaction: the month is queued and its access revoked like after a
+   void (the refund controller wakes the worker after the commit). Cancelling the refund does not restore the month.
 2. **Queue** `lms_queue` is a dirty set keyed by (student, month), no FKs. `due_at` is bumped on every mark.
 3. **Reconcile** is level-based: it recomputes what *should* exist from the installments, so running it twice, or
    for a pair that did not change, does nothing. Lock order is always student, then queue row.

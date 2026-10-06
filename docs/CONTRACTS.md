@@ -82,6 +82,50 @@ THIS FILE wins over both on naming/paths). Everything named here already exists 
   chunks only), `receipt-print.ts`; routes `print/receipt/:id` (staff) and `r/:token` (public: no guard, no shell, no
   session restore — `SESSION_FREE_PATH` in app.config.ts), both loaded from one lazy entry (`receipt-pages.ts`).
 
+## Refunds («استرداد», round 5)
+- **Rule:** money goes back to a student from their credit (رصيد) plus the paid money of charges staff tick (cancelled:
+  the month / installment is not delivered). Optional «سحب الطالب من جميع المجموعات»: every active / waitlist / suspended
+  enrollment ends today and the student's status becomes «منسحب». Permission `payment:refund` (owner, admin, accountant;
+  never the secretary). Registration fees, per-session charges and the imported opening debt are never released.
+- **Ledger:** `payments.refunded_amount`; a posted payment always has `amount = Σ allocations + unallocated_amount +
+  refunded_amount`. The credit is still Σ `unallocated_amount` of posted payments. A refund draws its amount from the
+  student's posted payments newest first (`refund_sources`); voiding such a payment is 409 `payment_refunded` until the
+  refund is voided.
+- **DTOs** (`api.ts`): `REFUNDABLE_KINDS` + `isRefundCandidate(i, today)` (open/paid, paid > 0, monthly / installment /
+  full / extra, `coalesce(periodMonth, dueDate) ≥` this month; mirrored in SQL, which also leaves out a posted refund's
+  deduction charge), `RefundPreviewRequest` / `RefundRequest` (`amount`, optional `deduction`, method, reference, date ≤
+  today, reason 3–300, notes, `chargeIds`, `deactivate`), `RefundPreview` (`RefundBreakdown`: `creditBefore`, `released`,
+  `settled`, `refundable`, `withdrawn` + `candidates` with `autoCancelled`), `RefundResponse`, `RefundVoidRequest` /
+  `RefundVoidResponse`, `RefundRow` (`StudentAccount.refunds`), `StoredRefundBreakdown`; `DashboardData.refundedToday /
+  refundedThisMonth / collectionsByMonth[].refunded` (collected* stay gross). `receipt.ts`: `RefundVoucherData` /
+  `RefundVoucherLine`.
+- **Endpoints** (`modules/billing/refunds.controller.ts`, center hosts):
+  - `POST API.refunds.preview` → `RefundPreview` (payment:refund). A dry run of the refund itself in a transaction that
+    is always rolled back (notifications suppressed, `lock_timeout` 3 s, no sequence number taken).
+  - `POST API.refunds.create` (payment:refund; `Idempotency-Key` header required, else 400 `idempotency_key_required`)
+    → 201 `RefundResponse`. 422 `refund_exceeds_credit {refundable}` (amount + deduction > the maximum),
+    `refund_charge_not_eligible {installmentIds}`, `refund_amount_positive`, `refund_date_future`; 409
+    `idempotency_mismatch {fields, refundNo?}` for a replay with another body.
+  - `POST API.refunds.void(id)` {reason} → `RefundVoidResponse` (payment:refund): the drawn money back to the source
+    payments, the deduction charge cancelled, then `applyCredit`. Enrollments, the status and cancelled charges stay.
+    409 `refund_already_void`.
+  - `GET API.refunds.voucher(id)` → `RefundVoucherData` (payment:refund | refund:read), lines rebuilt from the stored
+    breakdown.
+  - The list `/api/m/refund` is the generic engine (model `refund`, read-only, `refund:read`, exportable).
+- **Order of work** (`refundCore`, one code path for preview and commit): lock the open enrollments (when withdrawing,
+  the engine's enrollment → student order), lock the student, Idempotency-Key replay, `ensureMonthlyCharges`, snapshot,
+  ticked ids ⊆ candidates, (commit) the RF number, the withdrawal (`withdrawStudent`: engine write path through
+  `trustedScope`, so hooks / stamps / audit match a manual PATCH), cancel the ticked charges still live (a later month
+  of a running plan with `FUTURE_MONTH_NOTE`, billed again when it comes; otherwise note `refunded`), `applyCredit`,
+  refundable = the credit; (commit) the checks, the refund row, the draw, the `extra` deduction charge
+  («مبلغ مستقطع عند الاسترداد», paid from the credit), balance snapshot, audit, `payment.refunded` notification.
+- **Tables** (tenant migration 0009): `refunds` (RF-YYYY-NNNNNN from sequence `refund`), `refund_sources`,
+  `payments.refunded_amount`; grants `payment:refund`, `refund:read`, `refund:export` to the system admin / accountant.
+- **Web:** `features/payments/refund.dialog` (`PaymentDialogs.refund`, lazy), `void-refund.dialog.ts`,
+  `refund-form.ts` (pure rules), `refund-voucher-document` + `refund-voucher.page.ts` (route `print/refund/:id`, in the
+  `receipt-pages.ts` lazy entry, the receipt's stylesheet and papers, no QR); the student account tab's «استرداد» and
+  «عمليات الاسترداد»; the menu entry «عمليات الاسترداد» (`refund:read`); the home page shows collected − refunded.
+
 ## Web conventions (apps/web, Angular 22)
 - Standalone components only, `ChangeDetectionStrategy.OnPush`, signals (`signal/computed/effect`, `input()/output()/model()`),
   `@if/@for(track)`, zoneless (no zone.js), `inject()`. Typed Reactive Forms. Angular Material 22 (M3) + CDK only.
