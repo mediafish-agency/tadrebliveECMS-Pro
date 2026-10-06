@@ -58,6 +58,21 @@ export function openScope(model: string, action: EngineAction): EngineScope {
   };
 }
 
+/**
+ * The scope openScope builds on a center host, WITHOUT its `${model}:${action}` permission check and crud switches,
+ * bound to `conn` (the caller's transaction). For domain code that already checked its own permission and writes
+ * records through the engine's write path (lockRows / validateWrite / updateRecord) so hooks, stamps and audit match
+ * a manual edit: a refund that withdraws the student (payment:refund) is made by an accountant, who has no
+ * enrollment:update. Record rules (securityWhere) still apply.
+ */
+export function trustedScope(model: string, conn: EngineConn): EngineScope {
+  const c = ctx();
+  if (c.kind !== 'tenant') throw new NotFoundException({ code: 'model_not_found', details: { model } });
+  const binding = bindingFor(model);
+  const user = currentUser();
+  return { kind: 'tenant', binding, conn, user, env: { now: new Date(), uid: user.id, teacherId: user.teacherId }, lang: c.lang };
+}
+
 /** Run `fn` in a write transaction of the scope's database; the callback gets a scope bound to the tx. */
 export async function inWriteTx<T>(s: EngineScope, fn: (w: EngineScope) => Promise<T>): Promise<T> {
   if (s.kind === 'tenant') return runInTx((tx) => fn({ ...s, conn: tx }));

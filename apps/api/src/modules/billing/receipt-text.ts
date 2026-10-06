@@ -33,7 +33,10 @@ const KIND_TEXT: Record<string, Record<Lang, (s: LineSource) => string>> = {
   full: { ar: () => 'الدورة كاملة', en: () => 'Full course' },
   registration: { ar: () => 'رسوم التسجيل', en: () => 'Registration fee' },
   opening: { ar: () => 'رصيد سابق', en: () => 'Opening balance' },
-  extra: { ar: (s) => s.note || 'رسوم إضافية', en: (s) => s.note || 'Extra charge' },
+  extra: {
+    ar: (s) => s.note || 'رسوم إضافية',
+    en: (s) => (s.note === DEDUCTION_NOTE ? 'Deduction on refund' : s.note || 'Extra charge'),
+  },
 };
 
 export function describeLine(s: LineSource, lang: Lang): string {
@@ -43,3 +46,20 @@ export function describeLine(s: LineSource, lang: Lang): string {
 
 export const CREDIT_LINE: Record<Lang, string> = { ar: 'رصيد مقدّم للطالب', en: 'Advance credit' };
 export const VOID_LINE: Record<Lang, string> = { ar: 'إيصال ملغى', en: 'Voided receipt' };
+/** A payment receipt whose credit a refund drew from: the lines still add up to the amount. */
+export const REFUNDED_LINE: Record<Lang, string> = { ar: 'مبلغ مُسترد', en: 'Refunded' };
+
+/**
+ * Note of the «مبلغ مستقطع» charge a refund records for what the center keeps (kind 'extra', paid from the credit).
+ * Stored on the installment and shown as its description: keep it byte-identical.
+ */
+export const DEDUCTION_NOTE = 'مبلغ مستقطع عند الاسترداد';
+
+/** Lines of a refund voucher («إيصال استرداد»), built from the refund's stored breakdown. */
+export const REFUND_LINE = {
+  credit: { ar: 'من رصيد الطالب', en: "From the student's credit" },
+  released: { ar: (what: string) => `إلغاء: ${what}`, en: (what: string) => `Cancelled: ${what}` },
+  settled: { ar: (what: string) => `سداد مستحق على الطالب: ${what}`, en: (what: string) => `Dues settled: ${what}` },
+  deduction: { ar: 'مبلغ مستقطع', en: 'Deduction kept by the center' },
+  kept: { ar: 'يبقى رصيدًا للطالب', en: "Kept as the student's credit" },
+} as const;

@@ -1,13 +1,16 @@
 /** Read side of billing: the student account (كشف حساب) and the printable receipt. */
 import { sql } from 'drizzle-orm';
-import { renderableLogo, type InstallmentRow, type Lang, type PublicReceiptData, type ReceiptData, type ReceiptLine, type StudentAccount, type StudentBalance } from '@ecms/shared';
+import {
+  renderableLogo, type InstallmentRow, type Lang, type PublicReceiptData, type ReceiptData, type ReceiptLine, type RefundRow, type StudentAccount,
+  type StudentBalance,
+} from '@ecms/shared';
 import type { TenantConn, TenantRecord } from '../../db/types.js';
 import { apiError } from '../../core/http/errors.js';
 import { currentTenant } from '../../core/tenancy/tenant-context.js';
 import { studentBalance } from './ledger.js';
 import { FUTURE_MONTH_NOTE, refreshMonthlyChargesQuietly } from './plans.js';
 import { receiptPublicUrl } from './receipt-link.js';
-import { CREDIT_LINE, VOID_LINE, describeLine } from './receipt-text.js';
+import { CREDIT_LINE, REFUNDED_LINE, VOID_LINE, describeLine } from './receipt-text.js';
 import { loadCenter, one, rows, toIso } from './sql.js';
 
 /** Same rules (and order) as the registry SQL of installment.payStatus. */
@@ -25,7 +28,7 @@ export async function studentAccount(conn: TenantConn, studentId: number, lang: 
   await refreshMonthlyChargesQuietly(conn, { studentId });
   const planName = lang === 'en' ? sql`coalesce(pp.name_en, pp.name_ar)` : sql`pp.name_ar`;
 
-  const [plans, installments, pays, balance] = await Promise.all([
+  const [plans, installments, pays, refunds, balance] = await Promise.all([
     rows<StudentAccount['plans'][number]>(conn, sql`
       select sp.id, sp.type, sp.amount::float8 as amount, sp.installments_count as "installmentsCount", sp.interval_months as "intervalMonths",
         sp.due_day as "dueDay", sp.registration_fee::float8 as "registrationFee", sp.start_date as "startDate", sp.end_date as "endDate",
@@ -51,15 +54,23 @@ export async function studentAccount(conn: TenantConn, studentId: number, lang: 
       order by i.due_date, i.id`),
     rows<StudentAccount['payments'][number]>(conn, sql`
       select p.id, p.receipt_no as "receiptNo", p.amount::float8 as amount, p.method, p.payment_date as "paymentDate", p.state,
-        p.reference, p.unallocated_amount::float8 as "unallocatedAmount", p.void_reason as "voidReason", p.notes,
-        p.created_at as "createdAt", u.name as "receivedBy"
+        p.reference, p.unallocated_amount::float8 as "unallocatedAmount", p.refunded_amount::float8 as "refundedAmount",
+        p.void_reason as "voidReason", p.notes, p.created_at as "createdAt", u.name as "receivedBy"
       from payments p left join users u on u.id = p.received_by
       where p.student_id = ${studentId}
       order by p.payment_date desc, p.id desc`),
+    rows<RefundRow>(conn, sql`
+      select r.id, r.refund_no as "refundNo", r.refund_date as "refundDate", r.amount::float8 as amount, r.deduction_amount::float8 as deduction,
+        r.method, r.reference, r.state, r.reason, r.void_reason as "voidReason", r.deactivated,
+        r.deduction_installment_id as "deductionInstallmentId", u.name as "paidBy", r.created_at as "createdAt"
+      from refunds r left join users u on u.id = r.paid_by
+      where r.student_id = ${studentId}
+      order by r.refund_date desc, r.id desc`),
     studentBalance(conn, studentId),
   ]);
   for (const p of pays) p['createdAt'] = toIso(p['createdAt']);
-  return { studentId, plans, installments, payments: pays, balance };
+  for (const r of refunds) r.createdAt = toIso(r.createdAt)!;
+  return { studentId, plans, installments, payments: pays, refunds, balance };
 }
 
 interface ReceiptHead {
@@ -73,6 +84,7 @@ interface ReceiptHead {
   state: string;
   notes: string | null;
   unallocated: number;
+  refunded: number;
   publicToken: string;
   balanceSnapshot: StudentBalance | null;
   studentId: number;
@@ -97,7 +109,8 @@ async function loadReceipt(conn: TenantConn, by: { id: number } | { token: strin
   const where = 'id' in by ? sql`p.id = ${by.id}` : sql`p.public_token = ${by.token}`;
   const head = await one<ReceiptHead>(conn, sql`
     select p.id, p.receipt_no as "receiptNo", p.payment_date as "paymentDate", p.created_at as "createdAt", p.amount::float8 as amount,
-      p.method, p.reference, p.state, p.notes, p.unallocated_amount::float8 as unallocated, p.public_token as "publicToken",
+      p.method, p.reference, p.state, p.notes, p.unallocated_amount::float8 as unallocated, p.refunded_amount::float8 as refunded,
+      p.public_token as "publicToken",
       p.balance_snapshot as "balanceSnapshot",
       s.id as "studentId", s.code, ${lang === 'en' ? sql`coalesce(s.name_en, s.name_ar)` : sql`s.name_ar`} as name,
       coalesce(s.phone, s.guardian_phone) as phone, u.name as "receivedBy"
@@ -129,6 +142,8 @@ async function loadReceipt(conn: TenantConn, by: { id: number } | { token: strin
   } else if (head.unallocated > 0) {
     lines.push({ description: CREDIT_LINE[lang], groupName: null, periodMonth: null, amount: head.unallocated });
   }
+  // money a refund paid back out of this payment's credit: the lines still add up to the amount
+  if (head.refunded > 0) lines.push({ description: REFUNDED_LINE[lang], groupName: null, periodMonth: null, amount: head.refunded });
   return { head, center, lines, balanceAfter, balanceAt: snapshot ? 'payment' : 'now' };
 }
 

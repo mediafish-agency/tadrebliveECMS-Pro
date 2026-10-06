@@ -31,6 +31,8 @@ interface Kpis {
 interface MoneyKpis {
   collectedToday: number;
   collectedThisMonth: number;
+  refundedToday: number;
+  refundedThisMonth: number;
   overdueAmount: number;
   overdueStudents: number;
 }
@@ -62,6 +64,9 @@ function moneyKpis(conn: TenantConn, today: string): Promise<MoneyKpis | undefin
       (select coalesce(sum(amount), 0)::float8 from payments where state = 'posted' and payment_date = ${today}::date) as "collectedToday",
       (select coalesce(sum(amount), 0)::float8 from payments where state = 'posted' and payment_date >= ${monthStart(today)}::date
          and payment_date <= ${today}::date) as "collectedThisMonth",
+      (select coalesce(sum(amount), 0)::float8 from refunds where state = 'posted' and refund_date = ${today}::date) as "refundedToday",
+      (select coalesce(sum(amount), 0)::float8 from refunds where state = 'posted' and refund_date >= ${monthStart(today)}::date
+         and refund_date <= ${today}::date) as "refundedThisMonth",
       (select coalesce(sum(overdue), 0)::float8 from student_balances where overdue > 0) as "overdueAmount",
       (select count(*)::int from student_balances where overdue > 0) as "overdueStudents"`);
 }
@@ -76,16 +81,24 @@ function topOverdue(conn: TenantConn, lang: Lang): Promise<DashboardData['topOve
     limit ${TOP_OVERDUE}`);
 }
 
+/** Gross collections (posted payments) and posted refunds per month, the last MONTHS_BACK months. */
 async function collectionsByMonth(conn: TenantConn, today: string): Promise<DashboardData['collectionsByMonth']> {
   const first = addMonths(monthStart(today), -(MONTHS_BACK - 1));
-  const r = await rows<{ month: string; amount: number }>(conn, sql`
-    select to_char(date_trunc('month', payment_date), 'YYYY-MM') as month, sum(amount)::float8 as amount
-    from payments where state = 'posted' and payment_date >= ${first}::date and payment_date <= ${today}::date
-    group by 1`);
-  const by = new Map(r.map((x) => [x.month, x.amount]));
+  const [paid, refunded] = await Promise.all([
+    rows<{ month: string; amount: number }>(conn, sql`
+      select to_char(date_trunc('month', payment_date), 'YYYY-MM') as month, sum(amount)::float8 as amount
+      from payments where state = 'posted' and payment_date >= ${first}::date and payment_date <= ${today}::date
+      group by 1`),
+    rows<{ month: string; amount: number }>(conn, sql`
+      select to_char(date_trunc('month', refund_date), 'YYYY-MM') as month, sum(amount)::float8 as amount
+      from refunds where state = 'posted' and refund_date >= ${first}::date and refund_date <= ${today}::date
+      group by 1`),
+  ]);
+  const by = new Map(paid.map((x) => [x.month, x.amount]));
+  const back = new Map(refunded.map((x) => [x.month, x.amount]));
   return Array.from({ length: MONTHS_BACK }, (_, i) => {
     const month = addMonths(first, i).slice(0, 7);
-    return { month, amount: by.get(month) ?? 0 };
+    return { month, amount: by.get(month) ?? 0, refunded: back.get(month) ?? 0 };
   });
 }
 
@@ -109,6 +122,8 @@ export async function dashboard(conn: TenantConn, scope: DashboardScope, lang: L
     attendanceRate7d: marked ? Math.round(((k?.present7d ?? 0) / marked) * 1000) / 1000 : null,
     collectedToday: money?.collectedToday ?? 0,
     collectedThisMonth: money?.collectedThisMonth ?? 0,
+    refundedToday: money?.refundedToday ?? 0,
+    refundedThisMonth: money?.refundedThisMonth ?? 0,
     overdueAmount: money?.overdueAmount ?? 0,
     overdueStudents: money?.overdueStudents ?? 0,
     topOverdue: overdue,
