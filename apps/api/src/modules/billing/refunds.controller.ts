@@ -1,15 +1,20 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, ParseIntPipe, Post } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Headers, HttpCode, Param, ParseIntPipe, Post } from '@nestjs/common';
 import type { z } from 'zod';
-import type { RefundPreview, RefundResponse, RefundVoidResponse, RefundVoucherData } from '@ecms/shared';
+import { canRefund, isTeacherLimited, type RefundPreview, type RefundResponse, type RefundVoidResponse, type RefundVoucherData } from '@ecms/shared';
 import { Can } from '../../auth/decorators.js';
 import { apiError } from '../../core/http/errors.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
-import { ctx, currentTenant, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
+import { ctx, currentTenant, currentUser, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import { afterCommit } from '../notifications/bus.js';
 import { lmsWake } from '../lms/lms-wake.js';
 import { actor, assertCanAny } from './access.js';
 import { RefundPreviewSchema, RefundSchema, RequiredIdempotencyKeySchema, VoidRefundSchema } from './billing.schemas.js';
 import { previewRefund, refundStudent, refundVoucherData, voidRefund } from './refunds.js';
+
+/** payment:refund and not teacher-limited (canRefund): 403 otherwise. */
+function assertCanRefund(): void {
+  if (!canRefund(currentUser())) throw new ForbiddenException({ code: 'forbidden', details: { permission: 'payment:refund' } });
+}
 
 const KEY_REQUIRED = {
   ar: 'تعذّر تسجيل الاسترداد: الطلب ناقص. حدّث الصفحة وحاول مرة أخرى',
@@ -24,7 +29,7 @@ export class RefundsController {
   @HttpCode(200)
   @Can('payment:refund')
   preview(@Body(new ZodPipe(RefundPreviewSchema)) body: z.infer<typeof RefundPreviewSchema>): Promise<RefundPreview> {
-    assertCanAny('payment:refund');
+    assertCanRefund();
     return previewRefund(body, actor());
   }
 
@@ -35,7 +40,7 @@ export class RefundsController {
     @Body(new ZodPipe(RefundSchema)) body: z.infer<typeof RefundSchema>,
     @Headers('idempotency-key') rawKey?: string,
   ): Promise<RefundResponse> {
-    assertCanAny('payment:refund');
+    assertCanRefund();
     const parsed = RequiredIdempotencyKeySchema.safeParse(rawKey);
     if (!parsed.success) throw apiError(400, 'idempotency_key_required', KEY_REQUIRED);
     const who = actor();
@@ -52,7 +57,7 @@ export class RefundsController {
   @HttpCode(200)
   @Can('payment:refund')
   void(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(VoidRefundSchema)) body: z.infer<typeof VoidRefundSchema>): Promise<RefundVoidResponse> {
-    assertCanAny('payment:refund');
+    assertCanRefund();
     const who = actor();
     const tenant = currentTenant();
     return runInTx(async (tx) => {
@@ -66,6 +71,7 @@ export class RefundsController {
   @Get(':id/voucher')
   voucher(@Param('id', ParseIntPipe) id: number): Promise<RefundVoucherData> {
     assertCanAny('payment:refund', 'refund:read');
+    if (isTeacherLimited(currentUser())) throw new ForbiddenException({ code: 'forbidden', details: { permission: 'refund:read' } });
     return refundVoucherData(tdb(), id, ctx().lang);
   }
 }

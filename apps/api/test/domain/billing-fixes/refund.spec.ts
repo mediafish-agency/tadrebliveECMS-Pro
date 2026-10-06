@@ -299,6 +299,38 @@ describe.skipIf(!dbUp)('refunds («استرداد»)', () => {
     await expectLedgerBalanced([sid]);
   });
 
+  it('a paid registration fee the withdrawal ends (enrolled today) stays charged: never part of a refund', async () => {
+    const w = await makeWorld({ plan: { amount: 300, registrationFee: 50 } });
+    const sid = await makeStudent(w.gradeId);
+    await enroll(sid, w.groupId, today); // the registration fee is due today: the withdrawal's close would cancel it
+    await pay(sid, 450); // registration 50 + this month 300 + 100 credit
+    const reg = (await charges(sid, w.groupId)).find((c) => c.kind === 'registration')!;
+    expect(reg).toMatchObject({ state: 'paid', paidAmount: 50 });
+
+    const p = await preview(sid, { deactivate: true });
+    expect(p.released.find((l) => l.kind === 'registration')).toBeUndefined();
+    const r = await refund({ studentId: sid, amount: p.refundable, deactivate: true });
+    const after = (await charges(sid, w.groupId)).find((c) => c.id === reg.id);
+    expect(after).toMatchObject({ state: 'paid', paidAmount: 50 });
+    const stored = await inTenant(() => one<{ breakdown: { released: { kind: string }[] } }>(tdb(), sql`select breakdown from refunds where id = ${r.refundId}`));
+    expect(stored!.breakdown.released.map((l) => l.kind)).not.toContain('registration');
+    expect(r.balance.credit).toBe(0);
+    await expectLedgerBalanced([sid]);
+  });
+
+  it('a teacher-limited user may not withdraw students from groups outside their scope', async () => {
+    const w = await makeWorld();
+    const sid = await makeStudent(w.gradeId);
+    await enroll(sid, w.groupId);
+    await pay(sid, 400);
+    const teacherAccountant: AuthUser = { ...accountant, roles: ['accountant', 'teacher'], teacherId: -1 };
+    const f = await failure(withTenant(db, () => runInTx((tx) => refundStudent(tx, {
+      studentId: sid, amount: 50, method: 'cash', reason: REASON, deactivate: true,
+    }, null, actor)), teacherAccountant));
+    expect(f).toMatchObject({ status: 403, code: 'record_rule' });
+    expect(await inTenant(() => one<{ state: string }>(tdb(), sql`select state from enrollments where student_id = ${sid}`))).toEqual({ state: 'active' });
+  });
+
   it('ineligible ticks are refused (422): session, registration, opening balance, last month, another student', async () => {
     const w = await makeWorld({ plan: { amount: 300, registrationFee: 50 } });
     const sid = await makeStudent(w.gradeId);

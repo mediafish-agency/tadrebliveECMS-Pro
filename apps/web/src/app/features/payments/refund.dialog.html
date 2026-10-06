@@ -47,6 +47,12 @@
             <!-- paid charges of this month and later: a tick cancels the charge and frees what was paid on it -->
             <section class="charges" [attr.aria-busy]="state().status === 'loading'">
               <h3 class="sec-title">{{ t('payments.refund.charges') }}</h3>
+              @if (state().status === 'error') {
+                <p class="placeholder bad" role="alert">
+                  <tui-icon icon="@tui.cloud-off" />{{ t('payments.refund.previewError') }}
+                  <button tuiButton type="button" size="xs" appearance="secondary" (click)="retry()">{{ t('payments.refund.retry') }}</button>
+                </p>
+              }
               @if (shown(); as p) {
                 @if (p.candidates.length) {
                   <p class="hint">{{ t('payments.refund.chargesHint') }}</p>
@@ -74,12 +80,7 @@
                 } @else {
                   <p class="placeholder"><tui-icon icon="@tui.receipt-text" />{{ t('payments.refund.noCharges') }}</p>
                 }
-              } @else if (state().status === 'error') {
-                <p class="placeholder bad" role="alert">
-                  <tui-icon icon="@tui.cloud-off" />{{ t('payments.refund.previewError') }}
-                  <button tuiButton type="button" size="xs" appearance="secondary" (click)="retry()">{{ t('payments.refund.retry') }}</button>
-                </p>
-              } @else {
+              } @else if (state().status === 'loading') {
                 <div class="skel" aria-hidden="true">@for (i of [1, 2]; track i) { <span [tuiSkeleton]="true">— — — — — — — — —</span> }</div>
               }
             </section>
@@ -160,7 +161,7 @@
           </div>
 
           <!-- how the maximum comes about, and how it is split -->
-          <section class="col-preview" aria-live="polite" [class.stale]="state().status === 'loading' && !!shown()">
+          <section class="col-preview" aria-live="polite" [class.stale]="state().status !== 'ok' && !!shown()">
             <h3 class="sec-title">{{ t('payments.refund.breakdown') }}</h3>
             @if (shown(); as p) {
               <dl class="sum">

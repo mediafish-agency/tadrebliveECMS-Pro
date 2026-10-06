@@ -93,7 +93,7 @@
                   <td class="c-due num nowrap" [attr.data-label]="t('students.billing.colDue')">{{ i.dueDate | appDate }}</td>
                   <td class="c-item item">
                     <span>{{ kind(i) }}</span>
-                    @if (i.note) { <small><bdi>{{ i.note }}</bdi></small> }
+                    @if (note(i); as n) { <small><bdi>{{ n }}</bdi></small> }
                     @if (i.groupName || i.periodMonth) {
                       <small>@if (i.groupName) { <bdi>{{ i.groupName }}</bdi> }@if (i.groupName && i.periodMonth) { · }@if (i.periodMonth) { {{ i.periodMonth | appDate: 'month' }} }</small>
                     }

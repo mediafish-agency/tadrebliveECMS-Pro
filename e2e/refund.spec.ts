@@ -2,12 +2,13 @@
  * Refunds («استرداد»), on a fresh center:
  *   1. the owner (API setup): two monthly groups, a student in both, 900 collected (both months + 300 credit);
  *   2. «استرداد» on the student account: tick this month of the first group (the maximum grows by what it paid), turn on
- *      «سحب الطالب من جميع المجموعات», a deduction of 50 (the amount follows the maximum less the deduction), then an
- *      amount of 500 → 50 stays credit; the withdraw confirmation; the RF number;
+ *      «سحب الطالب من جميع المجموعات» (600; 900 on the 1st, when the withdrawal also ends the other month), a deduction of
+ *      50 (the amount follows the maximum less the deduction), then the maximum − 100 → 50 stays credit; the withdraw
+ *      confirmation; the RF number;
  *   3. «طباعة إيصال الاسترداد»: «إيصال استرداد», «صُرف إلى», «توقيع المستلم», no QR, the lines, printed once;
  *   4. the account: the «عمليات الاسترداد» row, the credit (50), the status «منسحب», both enrollments withdrawn; the
  *      dashboard: refunded this month and the net KPI;
- *   5. «إلغاء الاسترداد»: the money is credit again (600), the groups stay withdrawn;
+ *   5. «إلغاء الاسترداد»: the money is credit again (the maximum), the groups stay withdrawn;
  *   6. a secretary sees neither the «استرداد» button nor the «عمليات الاسترداد» menu entry;
  *   7. no console errors anywhere.
  *   E2E_PLATFORM_URL=http://ecms.localhost:4301 E2E_PLATFORM_EMAIL=… E2E_PLATFORM_PASSWORD=… npx playwright test e2e/refund.spec.ts
@@ -95,7 +96,7 @@ test('refund: tick this month, withdraw, deduction; the voucher; the account; vo
   });
   expect(setup.credit).toBe(300);
 
-  const refund = await test.step('«استرداد»: tick this month, withdraw, a deduction, then 500 → 50 stays credit', async () => {
+  const refund = await test.step('«استرداد»: tick this month, withdraw, a deduction, then the maximum − 100 → 50 stays credit', async () => {
     await page.goto(`${center.url}/m/student/${setup.studentId}`);
     await page.getByTestId(TID.form.tab('billing')).click();
     const open = page.getByTestId(TID.refund.open);
@@ -112,11 +113,18 @@ test('refund: tick this month, withdraw, deduction; the voucher; the account; vo
     await expect.poll(async () => amountOf(await readText(max))).toBe(600);
     await expect.poll(async () => amountOf(await dialog.getByTestId(TID.refund.amount).inputValue())).toBe(600);
 
+    // the withdrawal: 600 (900 on the 1st of a month, when it also ends the second group's month, due today)
+    const previewed = page.waitForResponse((r) => r.request().method() === 'POST' && pathIs(r.url(), API.refunds.preview));
     await dialog.getByTestId(TID.refund.deactivate).check();
+    const withdrawPreview = (await (await previewed).json()) as { refundable: number };
+    const top = withdrawPreview.refundable;
+    expect([600, 900]).toContain(top);
     await expect(dialog).toContainText('رياضيات المراجعة');
+    await expect.poll(async () => amountOf(await readText(max))).toBe(top);
+    // a deduction: the amount follows what is left; then a smaller amount leaves 50 as credit
     await fillIn(dialog.getByTestId(TID.refund.deduction), '50');
-    await expect.poll(async () => amountOf(await dialog.getByTestId(TID.refund.amount).inputValue())).toBe(550);
-    await fillIn(dialog.getByTestId(TID.refund.amount), '500');
+    await expect.poll(async () => amountOf(await dialog.getByTestId(TID.refund.amount).inputValue())).toBe(top - 50);
+    await fillIn(dialog.getByTestId(TID.refund.amount), String(top - 100));
     await expect.poll(async () => amountOf(await readText(dialog.getByTestId(TID.refund.kept)))).toBe(50);
     await fillIn(dialog.getByTestId(TID.refund.reason), REASON);
 
@@ -130,10 +138,10 @@ test('refund: tick this month, withdraw, deduction; the voucher; the account; vo
     expect(res.status(), await res.text()).toBe(201);
     expect(res.request().headers()['idempotency-key'], 'Idempotency-Key header').toBeTruthy();
     const r = (await res.json()) as RefundResponse;
-    expect(r).toMatchObject({ amount: 500, deduction: 50, keptAsCredit: 50, deactivated: true });
+    expect(r).toMatchObject({ amount: top - 100, deduction: 50, keptAsCredit: 50, deactivated: true });
     expect(r.withdrawn).toHaveLength(2);
     await expect.poll(async () => bidiFree(await readText(dialog.getByTestId(TID.refund.refundNo)))).toContain(r.refundNo);
-    return { r, dialog };
+    return { r, dialog, top };
   });
 
   await test.step('«طباعة إيصال الاسترداد»: the voucher', async () => {
@@ -165,19 +173,19 @@ test('refund: tick this month, withdraw, deduction; the voucher; the account; vo
     await expect(page.locator('ecms-student-header')).toContainText('منسحب');
     const account = await owner.getJson<StudentAccount>(API.billing.account(setup.studentId));
     expect(account.balance.credit).toBe(50);
-    expect(account.refunds).toMatchObject([{ id: refund.r.refundId, amount: 500, deduction: 50, state: 'posted', deactivated: true }]);
+    expect(account.refunds).toMatchObject([{ id: refund.r.refundId, amount: refund.top - 100, deduction: 50, state: 'posted', deactivated: true }]);
     const enrollments = await owner.search('enrollment', { domain: ['studentId', '=', setup.studentId], fields: ['state', 'withdrawReason'] });
     expect(enrollments.records.map((e) => [e['state'], e['withdrawReason']])).toEqual([['withdrawn', REASON], ['withdrawn', REASON]]);
 
     const board = await owner.getJson<DashboardData>(API.dashboard);
-    expect(board.refundedThisMonth).toBe(500);
+    expect(board.refundedThisMonth).toBe(refund.top - 100);
     expect(board.collectedThisMonth).toBe(900);
     await page.goto(`${center.url}/`);
     const kpi = page.getByTestId(TID.dashboard.kpi('collectedMonth'));
     await expect(kpi).toContainText('صافي المحصَّل هذا الشهر');
     await expect(kpi).toContainText('الاسترداد هذا الشهر');
-    await expect.poll(async () => amountOf(await readText(kpi.locator('bdi.value')))).toBe(400);
-    await expect.poll(async () => amountOf(await readText(kpi.locator('.hint')))).toBe(500);
+    await expect.poll(async () => amountOf(await readText(kpi.locator('bdi.value')))).toBe(900 - (refund.top - 100));
+    await expect.poll(async () => amountOf(await readText(kpi.locator('.hint')))).toBe(refund.top - 100);
 
     // «عمليات الاسترداد» in the menu → the list
     await (await navItem(page, 'refund')).click();
@@ -196,7 +204,7 @@ test('refund: tick this month, withdraw, deduction; the voucher; the account; vo
     await dialog.getByTestId(TID.refund.voidSubmit).click();
     const res = await voided;
     expect(res.status(), await res.text()).toBe(200);
-    expect(((await res.json()) as RefundVoidResponse).balance.credit).toBe(600);
+    expect(((await res.json()) as RefundVoidResponse).balance.credit).toBe(refund.top);
     await expect(page.getByTestId(TID.refund.row(refund.r.refundId))).toContainText('ملغاة');
     await expect(page.getByTestId(TID.refund.void(refund.r.refundId))).toHaveCount(0);
     const enrollments = await owner.search('enrollment', { domain: ['studentId', '=', setup.studentId], fields: ['state'] });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { REFUNDABLE_KINDS, isRefundCandidate, type RefundCandidateFields } from '../src/api.js';
 import { NOTIF_KINDS, notifKindDef } from '../src/notifications.js';
-import { SEEDED_ROLES, SPECIAL_PERMS, allPermissions, hasPerm } from '../src/perms.js';
+import { SEEDED_ROLES, SPECIAL_PERMS, allPermissions, canRefund, hasPerm } from '../src/perms.js';
 import { MODELS, refundModel, paymentModel } from '../src/registry/index.js';
 import { API } from '../src/routes.js';
 
@@ -20,6 +20,13 @@ describe('refund permissions', () => {
       expect(hasPerm(role('accountant'), p), `accountant ${p}`).toBe(true);
       for (const key of ['secretary', 'teacher', 'assistant']) expect(hasPerm(role(key), p), `${key} ${p}`).toBe(false);
     }
+    // canRefund: never a teacher-limited user, whatever the roles grant
+    const user = (roles: string[], isOwner = false) => ({ isOwner, roles, perms: roles.flatMap(role) });
+    expect(canRefund(user(['accountant']))).toBe(true);
+    expect(canRefund(user(['accountant', 'teacher']))).toBe(false);
+    expect(canRefund(user(['owner', 'teacher'], true))).toBe(true);
+    expect(canRefund(user(['secretary']))).toBe(false);
+    expect(canRefund(null)).toBe(false);
     // the accountant withdraws students through a refund without being able to edit enrollments or students
     expect(hasPerm(role('accountant'), 'enrollment:update')).toBe(false);
     expect(hasPerm(role('accountant'), 'student:update')).toBe(false);

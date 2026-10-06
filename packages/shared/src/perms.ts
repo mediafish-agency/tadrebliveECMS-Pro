@@ -65,6 +65,14 @@ export function canSeeLms(u: PermUser | null | undefined): boolean {
   return canManageLms(u) || canSyncLms(u);
 }
 
+/**
+ * Refunds («استرداد»): payment:refund, never for a teacher-limited user whatever their roles grant (teachers never see
+ * money; a refund also withdraws the student from every group, including other teachers').
+ */
+export function canRefund(u: PermUser | null | undefined): boolean {
+  return !!u && !isTeacherLimited(u) && userCan(u, 'payment:refund');
+}
+
 /** All permission strings (for the role editor matrix). */
 export function allPermissions(): string[] {
   const out: string[] = [];

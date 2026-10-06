@@ -188,6 +188,11 @@ export const refundModel: ModelDef = {
     notes: { type: 'text', label: { ar: 'ملاحظات', en: 'Notes' }, readonly: true, exp: true },
     createdAt: CREATED_AT,
   },
+  // read-only: the record a notification opens (the voucher prints from the student account)
+  form: [
+    { fields: ['refundNo', 'refundDate', 'studentId', 'amount', 'deductionAmount', 'method', 'reference', 'paidBy', 'reason', 'deactivated', 'notes'] },
+    { label: { ar: 'الإلغاء', en: 'Cancellation' }, fields: ['voidReason', 'voidedAt'] },
+  ],
   filters: [
     { key: 'today', group: 'date', label: { ar: 'اليوم', en: 'Today' }, domain: ['refundDate', '=', '$today'] },
     { key: 'this_month', group: 'date', label: { ar: 'هذا الشهر', en: 'This month' }, domain: ['refundDate', 'range', 'this_month'] },

@@ -77,6 +77,12 @@ export interface RefundVoucherLine {
   sign: 1 | -1;
 }
 
+/**
+ * Note of the «مبلغ مستقطع» charge a refund records for what the center keeps (kind 'extra', paid from the credit). Stored
+ * on the installment: keep it byte-identical (the English UI shows its own text for it).
+ */
+export const REFUND_DEDUCTION_NOTE = 'مبلغ مستقطع عند الاسترداد';
+
 /** GET API.refunds.voucher(id) (payment:refund or refund:read): the printable «إيصال استرداد». No public link, no QR. */
 export interface RefundVoucherData {
   center: PublicReceiptData['center'];

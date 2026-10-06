@@ -4,9 +4,9 @@ import { FormControl, FormGroup, FormsModule, ReactiveFormsModule, Validators } 
 import { TuiButton, TuiCalendar, TuiCheckbox, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiInputDate, TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
-import { catchError, debounceTime, map, of, startWith, switchMap } from 'rxjs';
+import { catchError, debounceTime, map, of, switchMap, tap } from 'rxjs';
 import {
-  PAYMENT_METHODS, TID, cairoToday, installmentModel, parseMoney,
+  PAYMENT_METHODS, TID, cairoToday, canRefund, installmentModel, parseMoney,
   type ApiError, type RefundCandidate, type RefundChargeLine, type RefundPreview, type RefundResponse, type SelectionOption,
 } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
@@ -19,7 +19,7 @@ import { isoToDay } from '../../core/ui/taiga.providers';
 import { BillingApi, newIdempotencyKey } from './billing-api';
 import { CollectSubmission } from './collect-submission';
 import { routeDismissThrough } from './dialog-guard';
-import { chosenIds, followMax, isTicked, refundRequest, refundSplit, total } from './refund-form';
+import { chosenIds, followMax, isTicked, notEligibleIds, refundRequest, refundSplit, total } from './refund-form';
 
 export interface RefundDialogData {
   studentId: number;
@@ -29,7 +29,8 @@ export interface RefundDialogData {
 const KIND_OPTIONS = installmentModel.fields['kind']?.options ?? [];
 const REASON_MAX = 300;
 
-type PreviewState = { status: 'loading' } | { status: 'ok'; preview: RefundPreview } | { status: 'error' };
+type PreviewState = { status: 'loading' } | { status: 'ok'; preview: RefundPreview } | { status: 'error'; error: unknown };
+
 
 /**
  * «استرداد مبلغ للطالب» (permission payment:refund). The server works out the most that can be refunded with a dry run
@@ -64,7 +65,7 @@ export class RefundDialog {
   private readonly submission = new CollectSubmission<RefundResponse>(newIdempotencyKey);
   readonly pending = this.submission.pending;
   readonly result = this.submission.result;
-  readonly canRefund = computed(() => this.auth.can('payment:refund'));
+  readonly canRefund = computed(() => canRefund(this.auth.user()));
 
   protected readonly today = isoToDay(cairoToday());
   readonly form = new FormGroup({
@@ -127,12 +128,13 @@ export class RefundDialog {
     }));
     toObservable(request)
       .pipe(
+        // loading at once: nothing is submitted against the previous ticks during the debounce
+        tap(() => this.state.set({ status: 'loading' })),
         debounceTime(250),
         switchMap(({ retry: _retry, ...req }) =>
           this.billing.previewRefund(req).pipe(
             map((preview): PreviewState => ({ status: 'ok', preview })),
-            catchError(() => of<PreviewState>({ status: 'error' })),
-            startWith<PreviewState>({ status: 'loading' }),
+            catchError((error: unknown) => of<PreviewState>({ status: 'error', error })),
           ),
         ),
         takeUntilDestroyed(destroyRef),
@@ -140,6 +142,8 @@ export class RefundDialog {
       .subscribe((s) => {
         this.state.set(s);
         if (s.status === 'ok') this.applyPreview(s.preview);
+        // ticks that stopped being candidates (another refund, a payment voided in the meantime): dropped, asked again
+        if (s.status === 'error') this.dropTicks(notEligibleIds(s.error));
       });
 
     // nothing can be edited while the refund is being sent
@@ -198,6 +202,12 @@ export class RefundDialog {
     this.retries.update((n) => n + 1);
   }
 
+  private dropTicks(ids: readonly number[]): void {
+    if (!ids.length) return;
+    const next = new Set([...this.chosen()].filter((id) => !ids.includes(id)));
+    if (next.size !== this.chosen().size) this.chosen.set(next);
+  }
+
   protected chargeLabel(c: Pick<RefundCandidate, 'kind' | 'seqNo' | 'groupName'> | RefundChargeLine): string {
     const kind = KIND_OPTIONS.find((o) => o.value === c.kind);
     const parts = [kind ? this.i18n.l(kind.label) : c.kind];
@@ -239,8 +249,9 @@ export class RefundDialog {
     this.submission.submit((key) => this.billing.refund(body, key), {
       error: (e) => {
         this.toast.error(e);
-        // the maximum moved (another payment / refund): show the new numbers
+        // the maximum moved (another payment / refund) or a tick is no longer a candidate: show the new numbers
         const code = (e as { error?: ApiError })?.error?.code;
+        if (code === 'refund_charge_not_eligible') this.dropTicks(notEligibleIds(e));
         if (code === 'refund_exceeds_credit' || code === 'refund_charge_not_eligible') this.retry();
       },
       late: (r) => this.toast.success(`${this.i18n.t('payments.refund.success')} · ${r.refundNo}`),

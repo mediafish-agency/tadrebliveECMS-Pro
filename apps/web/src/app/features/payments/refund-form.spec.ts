@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InstallmentRow, RefundCandidate } from '@ecms/shared';
-import { chosenIds, followMax, hasRefundable, isTicked, refundRequest, refundSplit, total } from './refund-form';
+import { chosenIds, followMax, hasRefundable, isTicked, notEligibleIds, refundRequest, refundSplit, total } from './refund-form';
 import { voucherSign, voucherTotal } from './receipt-format';
 
 const cand = (id: number, autoCancelled = false): Pick<RefundCandidate, 'id' | 'autoCancelled'> => ({ id, autoCancelled });
@@ -47,6 +47,15 @@ describe('ticks', () => {
   it('sends the ticks that are still candidates, sorted', () => {
     expect(chosenIds(new Set([9, 3]), null)).toEqual([3, 9]);
     expect(chosenIds(new Set([9, 3, 4]), { candidates: [{ id: 3 }, { id: 9 }] as RefundCandidate[] })).toEqual([3, 9]);
+  });
+});
+
+describe('notEligibleIds: ticks the server refused', () => {
+  it('reads the ids of a 422 refund_charge_not_eligible only', () => {
+    expect(notEligibleIds({ error: { statusCode: 422, code: 'refund_charge_not_eligible', details: { installmentIds: [4, 'x', 9] } } })).toEqual([4, 9]);
+    expect(notEligibleIds({ error: { statusCode: 422, code: 'refund_exceeds_credit', details: { refundable: 10 } } })).toEqual([]);
+    expect(notEligibleIds(new Error('network'))).toEqual([]);
+    expect(notEligibleIds(null)).toEqual([]);
   });
 });
 

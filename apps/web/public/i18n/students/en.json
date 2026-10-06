@@ -60,7 +60,7 @@
     "printVoucher": "Print refund voucher",
     "voidRefund": "Cancel the refund",
     "withdrawnNote": "Withdrawn from groups",
-    "refundDone": "Refund recorded",
+    "deductionNote": "Deduction on refund",
     "reloadTitle": "The student was withdrawn from the groups",
     "reloadBody": "The student's status and enrollments changed. Reload the student now? Unsaved edits will be lost.",
     "reload": "Reload"

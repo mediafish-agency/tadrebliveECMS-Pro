@@ -241,12 +241,13 @@ export type OpenEnrollmentState = (typeof OPEN_ENROLLMENT_STATES)[number];
 
 /**
  * Lock the student's open enrollments (id order) BEFORE the student row: the engine's order for an enrollment edit
- * (enrollment row, then the student lock in the billing hook), so a refund that withdraws the student never deadlocks
- * with a concurrent enrollment PATCH. Returns the locked ids.
+ * (enrollment row, then the student lock in the billing hook), so a refund that withdraws the student does not deadlock
+ * with a concurrent enrollment PATCH. FOR NO KEY UPDATE: it still waits for (and blocks) an engine edit's FOR UPDATE,
+ * but not the KEY SHARE locks of inserts that reference the enrollment (a plan, an attendance row). Returns the ids.
  */
 export async function lockOpenEnrollments(tx: TenantConn, studentId: number): Promise<number[]> {
   const r = await rows<{ id: number }>(tx, sql`
-    select id from enrollments where student_id = ${studentId} and state in ('active', 'waitlist', 'suspended') order by id for update`);
+    select id from enrollments where student_id = ${studentId} and state in ('active', 'waitlist', 'suspended') order by id for no key update`);
   return r.map((x) => x.id);
 }
 
@@ -294,9 +295,14 @@ export async function withdrawStudent(
     const ew = trustedScope('enrollment', tx);
     const locked = await lockRows(ew, open.map((e) => e.id), ['state', 'endDate', 'withdrawReason']);
     const audit: AuditEntry[] = [];
+    // the caller refuses teacher-limited users (canRefund): every open enrollment is in scope; never a partial withdrawal
+    const missing = open.filter((e) => !locked.has(e.id));
+    if (missing.length) {
+      throw apiError(403, 'record_rule', { ar: 'لا يمكنك سحب الطالب من مجموعات خارج نطاق صلاحياتك', en: 'Some of these groups are outside your access rules' },
+        { model: 'enrollment', ids: missing.map((e) => e.id) });
+    }
     for (const e of open) {
-      const old = locked.get(e.id);
-      if (!old) continue;
+      const old = locked.get(e.id)!;
       const values = validateWrite(ew.binding, { state: 'withdrawn', endDate: withdrawEndDate(e.startDate, e.endDate, today), withdrawReason: opts.reason }, 'update');
       if (await updateRecord(ew, old, values, { audit })) {
         done.push({ enrollmentId: e.id, groupId: e.groupId, groupName: e.groupName, previousState: e.state });

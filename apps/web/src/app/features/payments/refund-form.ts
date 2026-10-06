@@ -3,7 +3,7 @@
  * refundable maximum, the split of the maximum into refund / deduction / what stays credit, the ticked charges sent to
  * the server, and the request body.
  */
-import { cairoToday, isRefundCandidate, round2, type InstallmentRow, type RefundCandidate, type RefundPreview, type RefundRequest, type RefundRow } from '@ecms/shared';
+import { cairoToday, isRefundCandidate, round2, type ApiError, type InstallmentRow, type RefundCandidate, type RefundPreview, type RefundRequest, type RefundRow } from '@ecms/shared';
 
 /**
  * The amount after the maximum (or the deduction) changes: until the user edits it, it follows what is left of the
@@ -96,4 +96,11 @@ export function hasRefundable(
   if (account.balance.credit > 0) return true;
   const kept = new Set((account.refunds ?? []).filter((r) => r.state === 'posted').map((r) => r.deductionInstallmentId));
   return account.installments.some((i) => !kept.has(i.id) && isRefundCandidate(i, today));
+}
+
+/** The ids a 422 refund_charge_not_eligible names (ticks that are no longer candidates), else []. */
+export function notEligibleIds(e: unknown): number[] {
+  const body = (e as { error?: ApiError })?.error;
+  const ids = body?.code === 'refund_charge_not_eligible' ? (body.details as { installmentIds?: unknown } | undefined)?.installmentIds : null;
+  return Array.isArray(ids) ? ids.filter((x): x is number => typeof x === 'number') : [];
 }

@@ -154,7 +154,6 @@
     "confirm": "Refund and withdraw",
     "success": "Refund recorded ✓",
     "refundNo": "Refund voucher #",
-    "deducted": "Deduction: {{amount}}",
     "withdrawnCount": "Groups withdrawn from: {{n}}",
     "creditAfter": "Student credit after the refund",
     "print": "Print refund voucher"

@@ -60,6 +60,7 @@ let accountant: TestUser;
 let secretary: TestUser;
 let teacher: TestUser;
 let admin: TestUser;
+let teacherAccountant: TestUser;
 const tok: Record<string, string> = {};
 const key = () => `rf-http-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
@@ -70,7 +71,8 @@ beforeAll(async () => {
   secretary = await mkUser(db, ['secretary'], { session: true });
   admin = await mkUser(db, ['admin'], { session: true });
   teacher = await mkUser(db, ['teacher'], { session: true, teacherId: await mkTeacher(db) });
-  for (const [k, u] of Object.entries({ accountant, secretary, admin, teacher })) tok[k] = await tokens.signAccess(u.id, 0, audience);
+  teacherAccountant = await mkUser(db, ['teacher', 'accountant'], { session: true, teacherId: await mkTeacher(db) });
+  for (const [k, u] of Object.entries({ accountant, secretary, admin, teacher, teacherAccountant })) tok[k] = await tokens.signAccess(u.id, 0, audience);
 
   const moduleRef = await Test.createTestingModule({
     imports: [AuthModule, BillingModule, RegistryModule],
@@ -92,7 +94,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (up) {
-    const ids = [accountant, secretary, admin, teacher].map((u) => u?.id ?? 0);
+    const ids = [accountant, secretary, admin, teacher, teacherAccountant].map((u) => u?.id ?? 0);
     await db.execute(sql`update users set active = false where id = any(${pgArray(ids)}::int[])`);
   }
   await app?.close().catch(() => undefined);
@@ -110,7 +112,7 @@ async function studentWithCredit(): Promise<{ studentId: number; paymentId: numb
 }
 
 describe('refunds over HTTP', () => {
-  keepActive(db, () => [accountant, secretary, admin, teacher]);
+  keepActive(db, () => [accountant, secretary, admin, teacher, teacherAccountant]);
 
   it('the accountant: preview 200, refund 201 (with an Idempotency-Key), voucher 200, «إلغاء الاسترداد» 200; the money audience is told', async (t) => {
     need(t);
@@ -160,6 +162,9 @@ describe('refunds over HTTP', () => {
       expect((await call('GET', API.refunds.voucher(refundId), { token })).status, `${who} voucher`).toBe(403);
     }
     expect((await call('POST', API.refunds.preview, { body: { studentId } })).status).toBe(401);
+    // teachers never see money: a teacher who is also an accountant still may not refund (canRefund)
+    expect((await call('POST', API.refunds.preview, { token: tok['teacherAccountant'], body: { studentId } })).status).toBe(403);
+    expect((await call('GET', API.refunds.voucher(refundId), { token: tok['teacherAccountant'] })).status).toBe(403);
     const left = await db.execute(sql`select count(*)::int as n from refunds where student_id = ${studentId}`);
     expect(left.rows[0]).toEqual({ n: 1 });
   });

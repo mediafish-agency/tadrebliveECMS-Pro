@@ -3,7 +3,8 @@ import { TuiButton, TuiHint, TuiIcon, TuiNotification } from '@taiga-ui/core';
 import { TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
 import {
-  PAYMENT_METHODS, PAY_STATUS, PLAN_TYPES, REFUND_STATES, TID, installmentModel, paymentModel, round2, studentPlanModel,
+  PAYMENT_METHODS, PAY_STATUS, PLAN_TYPES, REFUND_DEDUCTION_NOTE, REFUND_STATES, TID, canRefund, installmentModel, paymentModel, round2,
+  studentPlanModel,
   type InstallmentRow, type RefundResponse, type RefundRow, type SelectionOption,
 } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
@@ -48,7 +49,7 @@ export class StudentBilling {
 
   readonly account = computed(() => (this.state.account.hasValue() ? this.state.account.value() : null));
   readonly canCollect = computed(() => this.auth.can('payment:collect'));
-  readonly canRefund = computed(() => this.auth.can('payment:refund'));
+  readonly canRefund = computed(() => canRefund(this.auth.user()));
   /** the voucher (/print/refund/:id) needs payment:refund or refund:read */
   readonly canSeeVoucher = computed(() => this.canRefund() || this.auth.can('refund:read'));
   readonly refundable = computed(() => hasRefundable(this.account()));
@@ -71,6 +72,11 @@ export class StudentBilling {
     return o ? this.i18n.l(o.label) : value == null ? '' : String(value);
   }
   protected kind(i: InstallmentRow) { return this.opt(KIND, i.kind); }
+  /** an `extra` charge's note; the refund deduction's stored Arabic note in the user's language */
+  protected note(i: InstallmentRow): string | null {
+    if (!i.note) return null;
+    return i.note === REFUND_DEDUCTION_NOTE ? this.i18n.t('students.billing.deductionNote') : i.note;
+  }
   protected planType(v: unknown) { return this.opt(PLAN_TYPES, v); }
   protected method(v: unknown) { return this.opt(PAYMENT_METHODS, v); }
   protected reason(v: unknown) { return this.opt(DISCOUNT_REASON, v); }

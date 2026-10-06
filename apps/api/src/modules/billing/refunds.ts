@@ -253,30 +253,40 @@ export async function refundCore(
 
   // 6. withdraw from all groups (the enrollments' plans close from today: prepaid charges back to credit)
   let withdrawn: RefundWithdrawal[] = [];
-  if (deactivate) withdrawn = await withdrawStudent(tx, studentId, { reason: full.reason?.trim() ?? '', refundNo });
+  let current = new Map(before.map((c) => [c.id, c]));
   const autoCancelled = new Set<number>();
   if (deactivate) {
-    const now = new Map((await chargesOf(tx, studentId, today)).map((c) => [c.id, c]));
-    for (const c of candidates) if (!live(now.get(c.id))) autoCancelled.add(c.id);
+    withdrawn = await withdrawStudent(tx, studentId, { reason: full.reason?.trim() ?? '', refundNo });
+    current = new Map((await chargesOf(tx, studentId, today)).map((c) => [c.id, c]));
+    for (const c of candidates) if (!live(current.get(c.id))) autoCancelled.add(c.id);
+    // registration fees are never refunded: a paid one the withdrawal ended (an enrollment that starts today or later)
+    // is charged again, and the credit pays it back below (step 8), as it stays for an enrollment that started earlier
+    await rechargeRegistration(tx, before.filter((c) => c.kind === 'registration' && live(c) && c.paidAmount > 0 && !live(current.get(c.id))));
   }
 
-  // 7. cancel the ticked charges still live. A later month of a plan that keeps billing is cancelled like the future
-  //    months of migration 0002 (FUTURE_MONTH_NOTE): billed again when it comes. A refunded current month is not.
+  // 7. cancel the ticked charges still live. A later month of a plan that keeps billing (still active after the
+  //    withdrawal) is cancelled like the future months of migration 0002 (FUTURE_MONTH_NOTE): billed again when it
+  //    comes. A refunded current month is not.
   const toCancel = candidates.filter((c) => ticked.includes(c.id) && !autoCancelled.has(c.id));
-  const nextMonth = (c: ChargeRow) => c.kind === 'monthly' && !!c.periodMonth && c.periodMonth > monthStart(today) && c.planActive && !deactivate;
+  const nextMonth = (c: ChargeRow) =>
+    c.kind === 'monthly' && !!c.periodMonth && c.periodMonth > monthStart(today) && !!current.get(c.id)?.planActive;
   await cancelCharges(tx, toCancel.filter(nextMonth).map((c) => c.id), FUTURE_MONTH_NOTE);
   await cancelCharges(tx, toCancel.filter((c) => !nextMonth(c)).map((c) => c.id), REFUND_NOTE);
 
   // 8. released money (and any credit) pays the student's open dues first
   await applyCredit(tx, [studentId]);
 
-  // 9. what was released and settled, and the most that can be refunded
+  // 9. what was released and settled, and the most that can be refunded: per charge live before, what is paid on it now
+  //    against before (cancelled: all of it released; still live: more paid = settled from the credit, less = freed)
   const after = new Map((await chargesOf(tx, studentId, today)).map((c) => [c.id, c]));
-  const released = before.filter((c) => live(c) && c.paidAmount > 0 && !live(after.get(c.id))).map((c) => line(c, c.paidAmount));
+  const released: RefundChargeLine[] = [];
   const settled: RefundChargeLine[] = [];
   for (const c of before) {
+    if (!live(c)) continue;
     const now = after.get(c.id);
-    if (live(now) && now!.paidAmount > c.paidAmount + 0.004) settled.push(line(c, now!.paidAmount - c.paidAmount));
+    const paidNow = live(now) ? now!.paidAmount : 0;
+    if (paidNow < c.paidAmount - 0.004) released.push(line(c, c.paidAmount - paidNow));
+    else if (paidNow > c.paidAmount + 0.004) settled.push(line(c, paidNow - c.paidAmount));
   }
   const refundable = round2((await studentBalance(tx, studentId)).credit);
   if (round2(creditBefore + sum(released) - sum(settled)) !== refundable) {
@@ -348,6 +358,18 @@ export async function refundCore(
   notifyBadges({ money: true });
 
   return { mode: 'commit', response: { refundId, refundNo: refundNo!, amount, deduction, keptAsCredit, deactivated: deactivate, withdrawn, balance } };
+}
+
+/**
+ * Registration charges a withdrawal cancelled (it ends the plan's charges due from today) back to live: open again,
+ * with their note, for applyCredit to pay. Their paid money had gone back to credit; a registration fee is never refunded.
+ */
+async function rechargeRegistration(tx: TenantConn, charges: readonly ChargeRow[]): Promise<void> {
+  if (!charges.length) return;
+  await tx.execute(sql`
+    update installments i set state = 'open', note = v.note
+    from unnest(${pgArray(charges.map((c) => c.id))}::int[], ${pgArray(charges.map((c) => c.note))}::text[]) as v(id, note)
+    where i.id = v.id and i.state = 'cancelled' and i.kind = 'registration'`);
 }
 
 /**

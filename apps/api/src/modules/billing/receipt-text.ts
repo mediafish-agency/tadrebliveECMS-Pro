@@ -1,5 +1,5 @@
 /** Human text for receipt lines (pure): «رسوم شهر أكتوبر 2026 — رياضيات الثالث الثانوي». */
-import type { Lang } from '@ecms/shared';
+import { REFUND_DEDUCTION_NOTE, type Lang } from '@ecms/shared';
 import { parseYmd } from './dates.js';
 
 const MONTHS: Record<Lang, readonly string[]> = {
@@ -49,11 +49,8 @@ export const VOID_LINE: Record<Lang, string> = { ar: 'إيصال ملغى', en: 
 /** A payment receipt whose credit a refund drew from: the lines still add up to the amount. */
 export const REFUNDED_LINE: Record<Lang, string> = { ar: 'مبلغ مُسترد', en: 'Refunded' };
 
-/**
- * Note of the «مبلغ مستقطع» charge a refund records for what the center keeps (kind 'extra', paid from the credit).
- * Stored on the installment and shown as its description: keep it byte-identical.
- */
-export const DEDUCTION_NOTE = 'مبلغ مستقطع عند الاسترداد';
+/** The «مبلغ مستقطع» charge's stored note (shared: the web translates it). */
+export const DEDUCTION_NOTE = REFUND_DEDUCTION_NOTE;
 
 /** Lines of a refund voucher («إيصال استرداد»), built from the refund's stored breakdown. */
 export const REFUND_LINE = {
