@@ -4,6 +4,7 @@
  * generate sessions, save attendance, collect 350 EGP (idempotent), receipt, void; per-session charges + credit.
  * Skipped automatically when the database is not reachable.
  */
+import '../core/test-env.js'; // receiptData builds the receipt's public link from the env (TENANT_BASE_DOMAIN)
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { addDays, cairoToday } from '@ecms/shared';

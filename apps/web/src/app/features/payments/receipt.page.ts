@@ -1,25 +1,25 @@
-import { ChangeDetectionStrategy, Component, DOCUMENT, DestroyRef, booleanAttribute, computed, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DOCUMENT, DestroyRef, ElementRef, Injector, booleanAttribute, computed, effect, inject, input, signal } from '@angular/core';
 import { TuiButton } from '@taiga-ui/core';
 import { TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
-import { PAYMENT_METHODS, TID, type ReceiptData } from '@ecms/shared';
+import { TID, type ReceiptData } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
-import { AppDatePipe, I18N_PIPES } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { EmptyState } from '../../shared/ui/empty-state';
-import { amountToArabicWords } from './amount-words';
 import { BillingApi } from './billing-api';
-
-const PAGE_STYLE_ID = 'ecms-receipt-page-size';
+import { ReceiptDocument } from './receipt-document';
+import { PAPER_LABEL } from './receipt-format';
+import { printWhenReady, removePageStyle, syncPageStyle } from './receipt-print';
 
 /**
- * /print/receipt/:id (no shell). Printable receipt: A5 or 80 mm thermal (center setting) via @page,
- * amount in figures and in Arabic words; prints automatically once fonts are ready (?autoprint=0 to skip).
+ * /print/receipt/:id (staff, no shell). The printable receipt on the center's paper (A5 / 80 mm / 58 mm), fetched again
+ * when the language changes (the server writes the lines in it). Prints itself once the fonts and images are ready
+ * (?autoprint=0 to skip).
  */
 @Component({
   selector: 'ecms-receipt',
-  imports: [TuiButton, TuiSkeleton, TranslocoDirective, EmptyState, ...I18N_PIPES],
-  providers: [provideTranslocoScope('payments'), AppDatePipe],
+  imports: [TuiButton, TuiSkeleton, TranslocoDirective, EmptyState, ReceiptDocument],
+  providers: [provideTranslocoScope('payments')],
   templateUrl: './receipt.page.html',
   styleUrl: './receipt.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -28,7 +28,8 @@ export class ReceiptPage {
   private billing = inject(BillingApi);
   private toast = inject(Toast);
   private doc = inject(DOCUMENT);
-  private datePipe = inject(AppDatePipe);
+  private injector = inject(Injector);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected i18n = inject(I18nService);
   protected readonly TID = TID;
 
@@ -44,34 +45,21 @@ export class ReceiptPage {
   private printed = false;
 
   readonly paper = computed(() => this.data()?.center.receiptPaper ?? 'a5');
-  readonly words = computed(() => amountToArabicWords(this.data()?.payment.amount));
-  readonly method = computed(() => {
-    const m = this.data()?.payment.method;
-    const opt = PAYMENT_METHODS.find((o) => o.value === m);
-    return opt ? this.i18n.l(opt.label) : (m ?? '');
-  });
-  readonly isVoid = computed(() => this.data()?.payment.state === 'void');
-  readonly centerName = computed(() => {
-    const c = this.data()?.center;
-    if (!c) return '';
-    return this.i18n.lang() === 'en' && c.nameEn ? c.nameEn : c.nameAr;
-  });
-
-  /** group / period of a line, minus what its description already says (the server often includes both) */
-  protected lineExtras(line: ReceiptData['lines'][number]): string {
-    const month = line.periodMonth ? this.datePipe.transform(line.periodMonth.length === 7 ? `${line.periodMonth}-01` : line.periodMonth, 'month') : '';
-    return [line.groupName ?? '', month].filter((x) => x && !line.description.includes(x)).join(' · ');
-  }
+  protected readonly paperLabel = computed(() => PAPER_LABEL[this.paper()]);
 
   constructor() {
     effect((onCleanup) => {
       const id = Number(this.id());
+      this.i18n.lang(); // the lines and the student's name come in the request's language
       if (!Number.isFinite(id) || id <= 0) {
         this.error.set(true);
         return;
       }
       const sub = this.billing.receipt(id).subscribe({
-        next: (d) => this.data.set(d),
+        next: (d) => {
+          this.error.set(false);
+          this.data.set(d);
+        },
         error: (e) => {
           this.error.set(true);
           this.toast.error(e);
@@ -80,37 +68,17 @@ export class ReceiptPage {
       onCleanup(() => sub.unsubscribe());
     });
 
-    // @page size must be global CSS: inject one <style> and keep it in sync with the center's paper setting.
-    effect(() => {
-      const paper = this.paper();
-      let el = this.doc.getElementById(PAGE_STYLE_ID) as HTMLStyleElement | null;
-      if (!el) {
-        el = this.doc.createElement('style');
-        el.id = PAGE_STYLE_ID;
-        this.doc.head.appendChild(el);
-      }
-      el.textContent = paper === '80mm' ? '@page { size: 80mm auto; margin: 3mm; }' : '@page { size: A5 portrait; margin: 10mm; }';
-    });
-    inject(DestroyRef).onDestroy(() => this.doc.getElementById(PAGE_STYLE_ID)?.remove());
+    effect(() => syncPageStyle(this.doc, this.paper()));
+    inject(DestroyRef).onDestroy(() => removePageStyle(this.doc));
 
     effect(() => {
       if (!this.data() || this.printed || !this.autoprint()) return;
       this.printed = true;
-      void this.printWhenReady();
+      void printWhenReady(this.injector, () => this.host.nativeElement.querySelector('ecms-receipt-document'));
     });
   }
 
-  private async printWhenReady() {
-    try {
-      await this.doc.fonts?.ready;
-    } catch {
-      /* fonts API unavailable — print anyway */
-    }
-    // one frame so the receipt is laid out with the loaded fonts
-    requestAnimationFrame(() => this.print());
-  }
-
   print() {
-    this.doc.defaultView?.print();
+    void printWhenReady(this.injector, () => this.host.nativeElement.querySelector('ecms-receipt-document'));
   }
 }

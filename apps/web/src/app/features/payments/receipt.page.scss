@@ -1,6 +1,5 @@
-// Printable receipt. The paper always renders light (tuiTheme="light" on the article), also in dark mode, because
-// it previews the printed page. Brand constants (--ecms-red / --ecms-charcoal / --ecms-ink-strong) are used for the
-// rules and the stamp: in print Taiga resets its palette, while these stay the tadreb.live colours.
+// The page around a receipt (staff /print/receipt/:id and public /r/:token): a dotted desk under the paper, the
+// toolbar, loading and error states. The receipt itself is ReceiptDocument.
 :host {
   display: block;
   min-block-size: 100dvh;
@@ -16,109 +15,11 @@
 }
 .paper-hint { color: var(--ecms-text-3); font-size: 12px; margin-inline-start: var(--ecms-space-2); }
 
-.receipt {
-  position: relative;
-  inline-size: 100%;
-  max-inline-size: 148mm; /* A5 width */
-  margin-inline: auto;
-  padding: 10mm 10mm 8mm;
-  background: var(--ecms-surface);
-  color: var(--ecms-ink-strong);
-  border: 1px solid var(--ecms-border);
-  border-radius: var(--ecms-radius-l);
-  box-shadow: var(--ecms-elevation-2);
-  font-size: 13px;
-  line-height: 1.6;
-  overflow: hidden;
-  font-variant-numeric: tabular-nums;
+.receipt-state {
+  inline-size: 100%; max-inline-size: 148mm; margin-inline: auto; padding: var(--ecms-space-5);
+  background: var(--ecms-surface); color: var(--ecms-ink-strong);
+  border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-l); box-shadow: var(--ecms-elevation-2);
 }
-
-/* ---------- header ---------- */
-.head {
-  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--ecms-space-4);
-  padding-block-end: var(--ecms-space-3); border-block-end: 2px solid var(--ecms-red);
-}
-.center { display: flex; align-items: center; gap: var(--ecms-space-3); min-inline-size: 0; }
-.logo { flex: none; max-block-size: 52px; max-inline-size: 88px; object-fit: contain; }
-.center-text { min-inline-size: 0; }
-.center-name { margin: 0; font-size: 1.45em; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; color: var(--ecms-ink-strong); }
-.center-sub { margin: 2px 0 0; font-size: 0.9em; color: var(--ecms-charcoal); }
-.doc { flex: none; text-align: end; }
-.doc-title { margin: 0; font-size: 1.1em; font-weight: 600; color: var(--ecms-ink-strong); }
-.doc-no {
-  display: flex; align-items: baseline; justify-content: flex-end; gap: 6px; margin: 2px 0 0; color: var(--ecms-charcoal); font-size: 0.92em;
-  bdi { font-size: 1.15em; font-weight: 600; color: var(--ecms-ink-strong); letter-spacing: 0.02em; }
-}
-
-/* ---------- details ---------- */
-.meta {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px var(--ecms-space-5); margin: var(--ecms-space-4) 0 var(--ecms-space-3);
-  div { display: flex; flex-direction: column; min-inline-size: 0; }
-  .span { grid-column: span 1; }
-  dt { font-size: 0.82em; color: var(--ecms-charcoal); }
-  dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
-  &.compact { margin-block: var(--ecms-space-3) 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-.strong { font-weight: 600 !important; }
-.muted { color: var(--ecms-charcoal); }
-.ref { margin-inline-start: 4px; color: var(--ecms-charcoal); }
-
-.lines { inline-size: 100%; border-collapse: collapse; margin-block: var(--ecms-space-1) var(--ecms-space-3); }
-.lines th, .lines td { padding: 6px 4px; text-align: start; vertical-align: top; }
-.lines th { font-size: 0.82em; font-weight: 500; color: var(--ecms-charcoal); border-block-end: 1.5px solid var(--ecms-charcoal); }
-.lines td { border-block-end: 1px dashed var(--ecms-border-strong); }
-.lines tr:last-child td { border-block-end: 0; }
-.end { text-align: end !important; white-space: nowrap; }
-
-.total {
-  display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px var(--ecms-space-3);
-  padding: var(--ecms-space-3) var(--ecms-space-4); border: 1.5px solid var(--ecms-ink-strong); border-radius: var(--ecms-radius-s);
-}
-.total-label { font-weight: 600; }
-.total-amount { font-size: 1.7em; font-weight: 600; letter-spacing: -0.01em; line-height: 1.2; }
-.words { grid-column: 1 / -1; margin: 0; font-size: 0.92em; font-weight: 500; color: var(--ecms-charcoal); }
-
-.notes { margin: var(--ecms-space-3) 0 0; padding: var(--ecms-space-2) var(--ecms-space-3); border-inline-start: 2px solid var(--ecms-border-strong); color: var(--ecms-charcoal); }
-
-.signature {
-  display: flex; align-items: flex-end; gap: var(--ecms-space-2); margin-block-start: var(--ecms-space-6); max-inline-size: 60%;
-  .line { flex: 1; block-size: 1.2em; border-block-end: 1px solid var(--ecms-ink-strong); }
-}
-.center-footer {
-  margin: var(--ecms-space-4) 0 0; padding-block-start: var(--ecms-space-2); border-block-start: 1px dashed var(--ecms-border-strong);
-  text-align: center; font-size: 0.9em; color: var(--ecms-charcoal); white-space: pre-line;
-}
-
-.powered {
-  display: flex; align-items: center; justify-content: center; gap: 6px; margin-block-start: var(--ecms-space-4);
-  font-size: 10px; color: var(--ecms-charcoal); opacity: 0.85;
-  img { block-size: 16px; inline-size: auto; }
-}
-
-.stamp {
-  position: absolute; inset-block-start: 42%; inset-inline-start: 50%; transform: translate(calc(-50% * var(--tui-inline, 1)), -50%) rotate(-16deg);
-  padding: 4px 28px; border: 4px solid var(--ecms-red); border-radius: var(--ecms-radius-s); color: var(--ecms-red);
-  font-size: 2.4em; font-weight: 700; letter-spacing: 0.04em; opacity: 0.5; pointer-events: none;
-}
-
-/* ---------- 80 mm thermal ---------- */
-.receipt.thermal {
-  max-inline-size: 80mm;
-  padding: 5mm 4mm;
-  font-size: 11.5px;
-  .head { flex-direction: column; align-items: center; text-align: center; gap: var(--ecms-space-2); }
-  .center { flex-direction: column; gap: var(--ecms-space-1); }
-  .doc { text-align: center; }
-  .doc-no { justify-content: center; }
-  .meta, .meta.compact { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-  .meta div { flex-direction: row; justify-content: space-between; gap: var(--ecms-space-2); }
-  .meta dd { text-align: end; }
-  .total { padding: var(--ecms-space-2); }
-  .signature { max-inline-size: none; margin-block-start: var(--ecms-space-5); }
-}
-
-/* ---------- loading / error ---------- */
-.state { padding: var(--ecms-space-4); }
 .skeleton { display: flex; flex-direction: column; gap: var(--ecms-space-3); }
 .sk { display: block; border-radius: var(--ecms-radius-s); }
 .sk-title { block-size: 32px; inline-size: 55%; }
@@ -128,21 +29,11 @@
 
 @media (max-width: 599.98px) {
   :host { padding-inline: var(--ecms-space-2); }
-  .receipt:not(.thermal) { padding: var(--ecms-space-5) var(--ecms-space-4); }
-  .receipt:not(.thermal) .head { flex-direction: column; gap: var(--ecms-space-3); }
-  .receipt:not(.thermal) .doc { text-align: start; }
-  .receipt:not(.thermal) .doc-no { justify-content: flex-start; }
-  .meta.compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media print {
+  // nothing but the receipt, and no height of its own: thermal printers would feed the rest as blank paper
   :host { background: none; padding: 0; min-block-size: 0; }
   .no-print { display: none !important; }
-  .receipt {
-    max-inline-size: none; padding: 0; border: 0; border-radius: 0; box-shadow: none; animation: none;
-    -webkit-print-color-adjust: exact; print-color-adjust: exact;
-  }
-  .receipt:not(.thermal) .head { flex-direction: row; }
-  .receipt:not(.thermal) .doc { text-align: end; }
-  .receipt:not(.thermal) .doc-no { justify-content: flex-end; }
+  ecms-receipt-document { animation: none !important; }
 }

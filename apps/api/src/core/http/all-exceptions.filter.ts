@@ -1,8 +1,23 @@
 /** Global exception filter: every error leaves as an ApiError JSON body (see error-mapping.ts). */
 import { type ArgumentsHost, Catch, type ExceptionFilter, Logger } from '@nestjs/common';
+import { DrizzleQueryError } from 'drizzle-orm';
 import type { Request, Response } from 'express';
 import { maybeCtx } from '../tenancy/tenant-context.js';
 import { mapError } from './error-mapping.js';
+import { redactPath } from './request-log.js';
+
+/**
+ * What an unexpected error logs. Never a query's bound parameters (a receipt link's token, a phone number…):
+ * DrizzleQueryError carries them in its message (`Failed query: …\nparams: …`) and so in its stack too. The query
+ * text and the driver's own message stay, they are what a failure is diagnosed with.
+ */
+export function loggableError(err: Error): { msg: string; stack?: string } {
+  if (!(err instanceof DrizzleQueryError)) return { msg: err.message, stack: err.stack };
+  const cause = err.cause instanceof Error ? err.cause.message : undefined;
+  const msg = `Failed query: ${err.query}${cause ? ` (${cause})` : ''}`;
+  const frames = (err.stack ?? '').split('\n').filter((line) => /^\s+at /.test(line));
+  return { msg, stack: [`${err.name}: ${msg}`, ...frames].join('\n') };
+}
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -16,7 +31,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const c = maybeCtx() ?? req.ecms;
     if (unexpected) {
       const err = exception instanceof Error ? exception : new Error(String(exception));
-      this.logger.error({ msg: err.message, rid: c?.requestId, tenant: c?.tenant?.slug, path: req.originalUrl, stack: err.stack });
+      const { msg, stack } = loggableError(err);
+      this.logger.error({ msg, rid: c?.requestId, tenant: c?.tenant?.slug, path: redactPath(req.originalUrl), stack });
       if (c?.requestId) body.details = { ...body.details, requestId: c.requestId };
     }
     if (res.headersSent) {

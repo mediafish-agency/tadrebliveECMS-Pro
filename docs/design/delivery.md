@@ -134,6 +134,9 @@ The lead writes all types and data, and the signatures of the engines. Agents im
   - `POST /api/students/:id/payment-plan`
   - `POST /api/payments` (auto-allocates to the oldest due installment first)
   - `GET /api/payments/:id/receipt`, `GET /api/dashboard`
+  - Public (center host, no sign-in): `GET /api/public/receipts/:token` (the QR on a receipt, web route `/r/:token`),
+    `GET /api/public/center-logo` (the uploaded logo). See docs/CONTRACTS.md «Receipts and the center logo».
+  - `PUT|DELETE /api/settings/center/logo` (multipart `file`; settings:center).
 - **Settings:** `GET|PUT /api/settings/{me,center}`.
 - **Platform:** `/api/platform/*`, accepted only on `PLATFORM_HOST`.
 - **Caddy TLS check:** `/internal/tls-ask?domain=`. Caddy proxies only `/api/*`, so `/internal` is unreachable from outside by construction.

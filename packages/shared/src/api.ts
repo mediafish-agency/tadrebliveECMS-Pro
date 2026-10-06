@@ -2,6 +2,7 @@ import type { L, Lang } from './i18n.js';
 import type { M2O } from './model.js';
 import type { ScheduleSlot } from './eg/calendar.js';
 import { DEFAULT_NAV_PREFS, DEFAULT_NOTIFICATION_PREFS, NOTIF_LIMITS } from './notifications.js';
+import type { ReceiptPaper } from './receipt.js';
 import type { NavPrefs, NavPrefsPatch, NotificationPrefs } from './notifications.js';
 
 /* ------------------------------------------------------------------ errors */
@@ -165,7 +166,7 @@ export interface CenterSettings {
   studentCodePrefix: string;
   receiptPrefix: string;
   receiptFooter: string | null;
-  receiptPaper: 'a5' | '80mm';
+  receiptPaper: ReceiptPaper;
   paymentMethods: string[];
   showPiasters: boolean;
   defaultPlanId: number | null;
@@ -520,15 +521,6 @@ export interface CollectPaymentResponse {
 
 export interface VoidPaymentRequest {
   reason: string;
-}
-
-export interface ReceiptData {
-  center: Pick<CenterSettings, 'nameAr' | 'nameEn' | 'logoUrl' | 'phone' | 'address' | 'receiptFooter' | 'receiptPaper'>;
-  payment: { id: number; receiptNo: string; paymentDate: string; createdAt: string; amount: number; method: string; reference: string | null; state: string; notes: string | null };
-  student: { id: number; code: string; name: string; phone: string | null };
-  receivedBy: string | null;
-  lines: { description: string; groupName: string | null; periodMonth: string | null; amount: number }[];
-  balanceAfter: StudentBalance;
 }
 
 /* ------------------------------------------------------------------ dashboard */

@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { TuiChevron, TuiInputNumber, TuiSegmented, TuiSelect, TuiSwitch, TuiTextarea } from '@taiga-ui/kit';
 import { firstValueFrom } from 'rxjs';
-import { PAYMENT_METHODS, type CenterSettings, type L } from '@ecms/shared';
+import { PAYMENT_METHODS, type CenterSettings, type L, type ReceiptPaper } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { formState } from '../../../core/forms/form-state';
 import { CheckChips } from '../../../core/ui/check-chips';
@@ -15,7 +16,7 @@ const buildForm = (fb: NonNullableFormBuilder) =>
   fb.group({
     receiptPrefix: ['', [Validators.maxLength(10)]],
     receiptFooter: ['', [Validators.maxLength(300)]],
-    receiptPaper: fb.control<'a5' | '80mm'>('a5'),
+    receiptPaper: fb.control<ReceiptPaper>('a5'),
     graceDays: fb.control<number | null>(0, [Validators.required, Validators.min(0), Validators.max(90)]),
     paymentMethods: fb.control<string[]>(['cash']),
     showPiasters: [false],
@@ -45,10 +46,14 @@ type FinanceForm = ReturnType<typeof buildForm>;
         </div>
         <div class="field">
           <span class="field-label" id="paper-label">{{ 'settings.center.receiptPaper' | transloco }}</span>
-          <tui-segmented class="segmented" aria-labelledby="paper-label">
+          <tui-segmented class="segmented" aria-labelledby="paper-label" [attr.aria-describedby]="thermal() ? 'paper-hint' : null">
             <label><input type="radio" formControlName="receiptPaper" value="a5" />{{ 'settings.center.paperA5' | transloco }}</label>
             <label><input type="radio" formControlName="receiptPaper" value="80mm" />{{ 'settings.center.paper80' | transloco }}</label>
+            <label><input type="radio" formControlName="receiptPaper" value="58mm" />{{ 'settings.center.paper58' | transloco }}</label>
           </tui-segmented>
+          @if (thermal()) {
+            <small class="field-hint" id="paper-hint">{{ 'settings.center.paperThermalHint' | transloco }}</small>
+          }
         </div>
         <div class="field span-2">
           <tui-textfield>
@@ -98,6 +103,9 @@ type FinanceForm = ReturnType<typeof buildForm>;
 export class FinanceSection extends CenterSectionBase<FinanceForm> {
   readonly form = buildForm(inject(NonNullableFormBuilder));
   readonly state = formState(this.form);
+  private readonly paper = toSignal(this.form.controls.receiptPaper.valueChanges, { initialValue: this.form.controls.receiptPaper.value });
+  /** a roll: the printer must be set to the roll width with no margins */
+  readonly thermal = computed(() => this.paper() !== 'a5');
   readonly plans = signal<{ id: number; label: L }[]>([]);
   readonly methodOptions = computed(() => PAYMENT_METHODS.map((m) => ({ value: m.value as string, label: this.i18n.l(m.label) })));
   readonly planName = (id: number | null) => {

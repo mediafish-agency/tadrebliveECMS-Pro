@@ -1,6 +1,13 @@
 // OWNER: F1. Print base: hide app chrome, white paper, no shadows. Receipt layouts add their own @page rules.
 @mixin apply() {
   @media print {
+    // Only the printed content has a height: the screen layout's 100% / 100dvh would print as blank paper (a thermal
+    // printer feeds it all). <ecms-root> and <tui-root> are app.ts's; Taiga's own scrollbar and fixed overlays go.
+    html, body { height: auto !important; min-height: 0 !important; }
+    ecms-root, tui-root { display: block !important; min-block-size: 0 !important; block-size: auto !important; }
+    tui-root { border-image: none !important; } // Taiga paints its background 100vh below the root
+    .t-root-content { block-size: auto !important; inset-block-start: 0 !important; }
+    .t-root-scrollbar, tui-scroll-controls, tui-popups, .boot-splash { display: none !important; }
     html, body { background: #fff !important; color: #000 !important; }
     html { color-scheme: light; }
     .no-print, .ecms-sidebar, .ecms-topbar, .ecms-backdrop, tui-notifications, tui-alerts { display: none !important; }

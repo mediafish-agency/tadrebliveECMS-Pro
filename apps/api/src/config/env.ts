@@ -13,6 +13,8 @@ const EnvSchema = z.object({
   PLATFORM_HOST: z.string().default('ecms.localhost'),
   TENANT_BASE_DOMAIN: z.string().default('ecms.localhost'),
   PUBLIC_IP: z.string().default('127.0.0.1'),
+  /** development only: the port of the web dev server in links the API builds (receipt QR links, center URLs) */
+  DEV_WEB_PORT: z.coerce.number().int().min(1).max(65535).default(4300),
   DB_HOST: z.string().default('localhost'),
   DB_PORT: z.coerce.number().default(5433),
   DB_USER: z.string().default('ecms_app'),

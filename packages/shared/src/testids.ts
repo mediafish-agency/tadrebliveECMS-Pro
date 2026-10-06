@@ -71,9 +71,19 @@ export const TID = {
     rejected: (studentId: number) => `att-rejected-${studentId}`,
     rejectedFix: (studentId: number) => `att-fix-guest-${studentId}`,
   },
-  payment: { collect: 'pay-collect', amount: 'pay-amount', method: 'pay-method', submit: 'pay-submit', receipt: 'pay-receipt', receiptNo: 'receipt-no' },
+  payment: {
+    collect: 'pay-collect', amount: 'pay-amount', method: 'pay-method', submit: 'pay-submit', receipt: 'pay-receipt', receiptNo: 'receipt-no',
+    /** the printed receipt (staff /print/receipt/:id and public /r/:token): the document, its title, the center logo, the QR image */
+    receiptDoc: 'receipt-doc', receiptTitle: 'receipt-title', receiptLogo: 'receipt-logo', receiptQr: 'receipt-qr',
+    /** the «ملغى» stamp of a voided payment; the public page's not-found state; its print button */
+    receiptVoid: 'receipt-void', receiptNotFound: 'receipt-not-found', receiptPrint: 'receipt-print',
+  },
   platform: { newCenter: 'platform-new-center', slug: 'tenant-slug', nameAr: 'tenant-name-ar', ownerName: 'tenant-owner-name', ownerPhone: 'tenant-owner-phone', create: 'tenant-create', status: 'tenant-status', password: 'tenant-password', open: 'tenant-open' },
-  settings: { save: 'settings-save', lang: 'settings-lang' },
+  settings: {
+    save: 'settings-save', lang: 'settings-lang',
+    /** identity section: the logo file input (hidden <input type=file>), its preview and «إزالة الشعار» */
+    logoFile: 'logo-file', logoPreview: 'logo-preview', logoRemove: 'logo-remove',
+  },
   dashboard: { kpi: (key: string) => `kpi-${key}` },
   /**
    * LMS integration (features/lms, settings section «المنصة التعليمية», student tab «المنصة»). `month` is a

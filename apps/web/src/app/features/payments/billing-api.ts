@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, catchError, map, of, shareReplay } from 'rxjs';
 import {
   API, type AssignPlanRequest, type CenterSettings, type CollectPaymentRequest, type CollectPaymentResponse,
-  type InstallmentPreview, type ReceiptData, type StudentAccount,
+  type InstallmentPreview, type PublicReceiptData, type ReceiptData, type StudentAccount,
 } from '@ecms/shared';
 
 export type PlanPreviewRequest = AssignPlanRequest & { studentId: number };
@@ -35,6 +35,11 @@ export class BillingApi {
 
   receipt(paymentId: number): Observable<ReceiptData> {
     return this.http.get<ReceiptData>(API.billing.receipt(paymentId));
+  }
+
+  /** The receipt behind a QR (no sign-in; 404 receipt_link_invalid for a bad or unknown token). */
+  publicReceipt(token: string): Observable<PublicReceiptData> {
+    return this.http.get<PublicReceiptData>(API.publicReceipt(token));
   }
 
   /**

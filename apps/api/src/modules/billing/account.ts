@@ -1,10 +1,12 @@
 /** Read side of billing: the student account (كشف حساب) and the printable receipt. */
 import { sql } from 'drizzle-orm';
-import type { InstallmentRow, Lang, ReceiptData, StudentAccount } from '@ecms/shared';
-import type { TenantConn } from '../../db/types.js';
+import { renderableLogo, type InstallmentRow, type Lang, type PublicReceiptData, type ReceiptData, type ReceiptLine, type StudentAccount, type StudentBalance } from '@ecms/shared';
+import type { TenantConn, TenantRecord } from '../../db/types.js';
 import { apiError } from '../../core/http/errors.js';
+import { currentTenant } from '../../core/tenancy/tenant-context.js';
 import { studentBalance } from './ledger.js';
 import { FUTURE_MONTH_NOTE, refreshMonthlyChargesQuietly } from './plans.js';
+import { receiptPublicUrl } from './receipt-link.js';
 import { CREDIT_LINE, VOID_LINE, describeLine } from './receipt-text.js';
 import { loadCenter, one, rows, toIso } from './sql.js';
 
@@ -71,6 +73,8 @@ interface ReceiptHead {
   state: string;
   notes: string | null;
   unallocated: number;
+  publicToken: string;
+  balanceSnapshot: StudentBalance | null;
   studentId: number;
   code: string;
   name: string;
@@ -78,28 +82,43 @@ interface ReceiptHead {
   receivedBy: string | null;
 }
 
-export async function receiptData(conn: TenantConn, paymentId: number, lang: Lang): Promise<ReceiptData> {
+/** What both receipts (staff and public) are built from: one payment, by id or by its public token. */
+interface LoadedReceipt {
+  head: ReceiptHead;
+  center: Awaited<ReturnType<typeof loadCenter>>;
+  lines: ReceiptLine[];
+  balanceAfter: StudentBalance;
+  balanceAt: 'payment' | 'now';
+}
+
+const notFound = () => apiError(404, 'payment_not_found', { ar: 'هذا الإيصال غير موجود', en: 'Payment not found' });
+
+async function loadReceipt(conn: TenantConn, by: { id: number } | { token: string }, lang: Lang): Promise<LoadedReceipt | null> {
+  const where = 'id' in by ? sql`p.id = ${by.id}` : sql`p.public_token = ${by.token}`;
   const head = await one<ReceiptHead>(conn, sql`
     select p.id, p.receipt_no as "receiptNo", p.payment_date as "paymentDate", p.created_at as "createdAt", p.amount::float8 as amount,
-      p.method, p.reference, p.state, p.notes, p.unallocated_amount::float8 as unallocated,
+      p.method, p.reference, p.state, p.notes, p.unallocated_amount::float8 as unallocated, p.public_token as "publicToken",
+      p.balance_snapshot as "balanceSnapshot",
       s.id as "studentId", s.code, ${lang === 'en' ? sql`coalesce(s.name_en, s.name_ar)` : sql`s.name_ar`} as name,
       coalesce(s.phone, s.guardian_phone) as phone, u.name as "receivedBy"
     from payments p join students s on s.id = p.student_id left join users u on u.id = p.received_by
-    where p.id = ${paymentId}`);
-  if (!head) throw apiError(404, 'payment_not_found', { ar: 'هذا الإيصال غير موجود', en: 'Payment not found' });
+    where ${where}`);
+  if (!head) return null;
 
+  // the balance printed at collect time; a voided payment (or one recorded before the snapshot existed) shows today's
+  const snapshot = head.state !== 'void' ? head.balanceSnapshot : null;
   const [allocs, center, balanceAfter] = await Promise.all([
     rows<{ amount: number; kind: string; seqNo: number; periodMonth: string | null; dueDate: string; note: string | null; groupName: string | null }>(conn, sql`
       select pa.amount::float8 as amount, i.kind, i.seq_no as "seqNo", i.period_month as "periodMonth", i.due_date as "dueDate", i.note,
         g.name as "groupName"
       from payment_allocations pa join installments i on i.id = pa.installment_id left join groups g on g.id = i.group_id
-      where pa.payment_id = ${paymentId}
+      where pa.payment_id = ${head.id}
       order by i.due_date, i.id`),
     loadCenter(conn),
-    studentBalance(conn, head.studentId),
+    snapshot ? Promise.resolve(snapshot) : studentBalance(conn, head.studentId),
   ]);
 
-  const lines: ReceiptData['lines'] = allocs.map((a) => ({
+  const lines: ReceiptLine[] = allocs.map((a) => ({
     description: describeLine(a, lang),
     groupName: a.groupName,
     periodMonth: a.periodMonth,
@@ -110,19 +129,44 @@ export async function receiptData(conn: TenantConn, paymentId: number, lang: Lan
   } else if (head.unallocated > 0) {
     lines.push({ description: CREDIT_LINE[lang], groupName: null, periodMonth: null, amount: head.unallocated });
   }
+  return { head, center, lines, balanceAfter, balanceAt: snapshot ? 'payment' : 'now' };
+}
 
+/** The whitelisted receipt (PublicReceiptData): what anyone holding the link may see. */
+function publicPart(r: LoadedReceipt, tenant: Pick<TenantRecord, 'slug'>): PublicReceiptData {
+  const { head, center } = r;
   return {
     center: {
-      nameAr: center.nameAr, nameEn: center.nameEn, logoUrl: center.logoUrl, phone: center.phone, address: center.address,
+      nameAr: center.nameAr, nameEn: center.nameEn, logoUrl: renderableLogo(center.logoUrl), phone: center.phone, address: center.address,
       receiptFooter: center.receiptFooter, receiptPaper: center.receiptPaper,
     },
     payment: {
-      id: head.id, receiptNo: head.receiptNo, paymentDate: head.paymentDate, createdAt: toIso(head.createdAt)!, amount: head.amount,
+      receiptNo: head.receiptNo, paymentDate: head.paymentDate, createdAt: toIso(head.createdAt)!, amount: head.amount,
       method: head.method, reference: head.reference, state: head.state, notes: head.notes,
     },
-    student: { id: head.studentId, code: head.code, name: head.name, phone: head.phone },
-    receivedBy: head.receivedBy,
-    lines,
-    balanceAfter,
+    student: { code: head.code, name: head.name },
+    lines: r.lines,
+    balanceAfter: r.balanceAfter,
+    balanceAt: r.balanceAt,
+    publicUrl: receiptPublicUrl(tenant, head.publicToken),
   };
+}
+
+/** GET /api/payments/:id/receipt (staff): the public receipt plus ids, the student's phone and the cashier. */
+export async function receiptData(conn: TenantConn, paymentId: number, lang: Lang, tenant: Pick<TenantRecord, 'slug'> = currentTenant()): Promise<ReceiptData> {
+  const r = await loadReceipt(conn, { id: paymentId }, lang);
+  if (!r) throw notFound();
+  const pub = publicPart(r, tenant);
+  return {
+    ...pub,
+    payment: { id: r.head.id, ...pub.payment },
+    student: { id: r.head.studentId, ...pub.student, phone: r.head.phone },
+    receivedBy: r.head.receivedBy,
+  };
+}
+
+/** GET /api/public/receipts/:token: the whitelisted receipt, or null for an unknown token. */
+export async function publicReceiptData(conn: TenantConn, token: string, lang: Lang, tenant: Pick<TenantRecord, 'slug'>): Promise<PublicReceiptData | null> {
+  const r = await loadReceipt(conn, { token }, lang);
+  return r && publicPart(r, tenant);
 }

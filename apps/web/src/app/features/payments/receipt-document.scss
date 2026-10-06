@@ -1,0 +1,180 @@
+// The printed receipt. The paper always renders light (tuiTheme="light"), also in dark mode, because it previews the
+// printed page. A5: brand constants for the rule and the stamp (Taiga resets its palette in print). Thermal rolls
+// (80 / 58 mm): pure black on white, solid rules, no grey, no red, no opacity, bold amounts, grayscale images — what a
+// thermal head prints legibly. Content is 72 mm on 80 mm paper and 48 mm on 58 mm (the printable band).
+:host { display: block; }
+
+.receipt {
+  position: relative;
+  inline-size: 100%;
+  max-inline-size: 148mm; /* A5 width */
+  margin-inline: auto;
+  padding: 10mm;
+  background: var(--ecms-surface);
+  color: var(--ecms-ink-strong);
+  border: 1px solid var(--ecms-border);
+  border-radius: var(--ecms-radius-l);
+  box-shadow: var(--ecms-elevation-2);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- header ---------- */
+.head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--ecms-space-4);
+  padding-block-end: var(--ecms-space-3); border-block-end: 2px solid var(--ecms-red);
+}
+.center { display: flex; align-items: center; gap: var(--ecms-space-3); min-inline-size: 0; }
+.logo { flex: none; display: block; max-block-size: 18mm; max-inline-size: 30mm; inline-size: auto; block-size: auto; object-fit: contain; }
+.center-text { min-inline-size: 0; }
+.center-name { margin: 0; font-size: 1.45em; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; color: var(--ecms-ink-strong); }
+.center-sub { margin: 2px 0 0; font-size: 0.9em; color: var(--ecms-charcoal); }
+.doc { flex: none; text-align: end; }
+.doc-title { margin: 0; font-size: 1.1em; font-weight: 600; color: var(--ecms-ink-strong); }
+.doc-no {
+  display: flex; align-items: baseline; justify-content: flex-end; gap: 6px; margin: 2px 0 0; color: var(--ecms-charcoal); font-size: 0.92em;
+  bdi { font-size: 1.15em; font-weight: 600; color: var(--ecms-ink-strong); letter-spacing: 0.02em; }
+}
+
+.void-banner {
+  margin: var(--ecms-space-3) 0 0; padding: 4px var(--ecms-space-3); border: 2px solid var(--ecms-red); border-radius: var(--ecms-radius-s);
+  color: var(--ecms-red); font-weight: 700; text-align: center;
+}
+
+/* ---------- details ---------- */
+.meta {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px var(--ecms-space-5); margin: var(--ecms-space-3) 0 var(--ecms-space-2);
+  div { display: flex; flex-direction: column; min-inline-size: 0; }
+  dt { font-size: 0.82em; color: var(--ecms-charcoal); }
+  dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+  &.compact { margin-block: var(--ecms-space-2) 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.strong { font-weight: 600 !important; }
+.muted { color: var(--ecms-charcoal); }
+.ref { margin-inline-start: 4px; color: var(--ecms-charcoal); }
+
+.lines { inline-size: 100%; border-collapse: collapse; margin-block: var(--ecms-space-1) var(--ecms-space-3); }
+.lines th, .lines td { padding: 5px 4px; text-align: start; vertical-align: top; }
+.lines th { font-size: 0.82em; font-weight: 500; color: var(--ecms-charcoal); border-block-end: 1.5px solid var(--ecms-charcoal); }
+.lines td { border-block-end: 1px dashed var(--ecms-border-strong); }
+.lines tr:last-child td { border-block-end: 0; }
+.lines .amount { font-weight: 600; }
+.end { text-align: end !important; white-space: nowrap; }
+
+.total {
+  display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px var(--ecms-space-3);
+  padding: var(--ecms-space-2) var(--ecms-space-4); border: 1.5px solid var(--ecms-ink-strong); border-radius: var(--ecms-radius-s);
+}
+.total-label { font-weight: 600; }
+.total-amount { font-size: 1.7em; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
+.words { grid-column: 1 / -1; margin: 0; font-size: 0.92em; font-weight: 500; color: var(--ecms-charcoal); }
+
+.notes { margin: var(--ecms-space-2) 0 0; padding: var(--ecms-space-1) var(--ecms-space-3); border-inline-start: 2px solid var(--ecms-border-strong); color: var(--ecms-charcoal); white-space: pre-line; }
+
+/* ---------- signature + QR ---------- */
+.closing { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--ecms-space-5); margin-block-start: var(--ecms-space-3); }
+.signature {
+  display: flex; align-items: flex-end; gap: var(--ecms-space-2); flex: 1; max-inline-size: 60%; padding-block-end: var(--ecms-space-4);
+  .line { flex: 1; block-size: 1.2em; border-block-end: 1px solid var(--ecms-ink-strong); }
+}
+.qr {
+  flex: none; display: grid; justify-items: center; gap: 2px; margin: 0; text-align: center;
+  img { display: block; inline-size: 28mm; block-size: 28mm; image-rendering: pixelated; }
+  figcaption { font-size: 0.78em; line-height: 1.3; color: var(--ecms-ink-strong); white-space: nowrap; }
+}
+
+.center-footer {
+  margin: var(--ecms-space-3) 0 0; padding-block-start: var(--ecms-space-2); border-block-start: 1px dashed var(--ecms-border-strong);
+  text-align: center; font-size: 0.9em; color: var(--ecms-charcoal); white-space: pre-line;
+}
+
+/* «Powered by» on its own line, centred above the tadreb.live mark */
+.powered {
+  display: flex; flex-direction: column; align-items: center; gap: 3px; margin-block-start: var(--ecms-space-3);
+  font-size: 10px; line-height: 1.2; color: var(--ecms-charcoal); text-align: center;
+  img { display: block; block-size: 22px; inline-size: auto; }
+}
+
+.stamp {
+  position: absolute; inset-block-start: 42%; inset-inline-start: 50%; transform: translate(calc(-50% * var(--tui-inline, 1)), -50%) rotate(-16deg);
+  padding: 4px 28px; border: 4px solid var(--ecms-red); border-radius: var(--ecms-radius-s); color: var(--ecms-red);
+  font-size: 2.4em; font-weight: 700; letter-spacing: 0.04em; opacity: 0.5; pointer-events: none; white-space: nowrap;
+}
+
+/* keep each block on one page / one piece of the roll */
+.head, .void-banner, .total, .meta.compact, .closing, .qr, .center-footer, .powered { break-inside: avoid; }
+
+/* ---------- thermal rolls (80 / 58 mm) ---------- */
+:host(.thermal) {
+  .receipt {
+    max-inline-size: none; inline-size: calc(72mm + 8mm); padding: 5mm 4mm 6mm;
+    font-size: 11.5px; line-height: 1.5;
+    &, * { color: #000 !important; }
+  }
+  .receipt[data-paper='58mm'] { inline-size: calc(48mm + 6mm); padding-inline: 3mm; font-size: 10.5px; }
+
+  .head { flex-direction: column; align-items: center; text-align: center; gap: var(--ecms-space-2); border-block-end: 1.5px solid #000; }
+  .center { flex-direction: column; gap: var(--ecms-space-1); }
+  .logo { max-block-size: 16mm; max-inline-size: 40mm; }
+  .doc { text-align: center; }
+  .doc-no { justify-content: center; }
+  .void-banner { border-color: #000; border-style: double; border-width: 4px; }
+  .meta, .meta.compact { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+  .meta div { flex-direction: row; justify-content: space-between; align-items: baseline; gap: var(--ecms-space-2); }
+  .meta dt { font-size: 0.9em; flex: none; max-inline-size: 60%; }
+  .meta dd { text-align: end; font-weight: 600; }
+  .lines th { border-block-end: 1px solid #000; font-weight: 700; }
+  .lines td { border-block-end: 1px solid #000; }
+  .lines th, .lines td { padding: 4px 2px; }
+  .total { padding: var(--ecms-space-2); border: 1.5px solid #000; border-radius: 0; }
+  .words { font-weight: 600; }
+  .notes { border-inline-start: 2px solid #000; }
+  .closing { flex-direction: column; align-items: stretch; gap: var(--ecms-space-4); }
+  .signature { max-inline-size: none; padding-block-end: 0; }
+  .signature .line { border-block-end-color: #000; }
+  .qr { align-self: center; inline-size: auto; }
+  .qr img { inline-size: 25mm; block-size: 25mm; }
+  .receipt[data-paper='58mm'] .qr img { inline-size: 22mm; block-size: 22mm; }
+  .receipt[data-paper='58mm'] .qr figcaption { white-space: normal; max-inline-size: 34mm; }
+  .center-footer { border-block-start: 1px solid #000; }
+  .powered { font-size: 9.5px; }
+  img { filter: grayscale(1); }
+  /* black over black text would be unreadable: on a roll the double-ruled banner at the top says «ملغى» */
+  .void-banner { font-size: 1.25em; padding-block: 6px; }
+  .stamp { display: none; }
+}
+
+/* ---------- the public page: the signature line and the QR (it points at this very page) are for paper ---------- */
+:host(.online) .closing { display: none; }
+
+/* ---------- small screens: A5 stacks its header ---------- */
+@media screen and (max-width: 599.98px) {
+  :host(:not(.thermal)) {
+    .receipt { padding: var(--ecms-space-5) var(--ecms-space-4); }
+    .head { flex-direction: column; gap: var(--ecms-space-3); }
+    .doc { text-align: start; }
+    .doc-no { justify-content: flex-start; }
+    .meta.compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  :host(.thermal) .receipt { inline-size: 100%; max-inline-size: calc(72mm + 8mm); }
+}
+
+@media print {
+  .receipt {
+    max-inline-size: none; border: 0; border-radius: 0; box-shadow: none; animation: none; overflow: visible;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  /* A5: the page has no margin, the receipt pads itself (on every page, should a long one need two) */
+  :host(:not(.thermal)) {
+    .receipt { inline-size: 100%; padding: 10mm; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+    .head { flex-direction: row; }
+    .doc { text-align: end; }
+    .doc-no { justify-content: flex-end; }
+  }
+  /* rolls: exactly the printable band, centred on the paper; a little paper below for the cutter */
+  :host(.thermal) .receipt { inline-size: 72mm; max-inline-size: none; margin-inline: auto; padding: 2mm 0 6mm; }
+  :host(.thermal) .receipt[data-paper='58mm'] { inline-size: 48mm; padding-inline: 0; }
+  :host(.online) .closing { display: flex; }
+}

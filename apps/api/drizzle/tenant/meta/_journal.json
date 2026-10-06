@@ -57,6 +57,13 @@
       "when": 1791229117197,
       "tag": "0007_lms_key_fingerprint",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1791279255875,
+      "tag": "0008_receipt_public_token",
+      "breakpoints": true
     }
   ]
 }

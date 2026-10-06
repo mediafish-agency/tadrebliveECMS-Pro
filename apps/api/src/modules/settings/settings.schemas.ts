@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { GOVERNORATES, MUTABLE_CATEGORIES, NOTIF_LIMITS, PAYMENT_METHODS, normalizeEgMobile, normalizeEgPhone } from '@ecms/shared';
+import { GOVERNORATES, MUTABLE_CATEGORIES, NOTIF_LIMITS, PAYMENT_METHODS, RECEIPT_PAPERS, normalizeEgMobile, normalizeEgPhone } from '@ecms/shared';
 
 const listPref = z.object({
   columns: z.array(z.string().max(64)).max(100).optional(),
@@ -67,7 +67,8 @@ const GOVERNORATE_VALUES = GOVERNORATES.map((g) => g.value) as [string, ...strin
 export const CenterSettingsPatchSchema = z.object({
   nameAr: text(120).min(2),
   nameEn: nullableText(120),
-  logoUrl: z.string().trim().max(500).regex(/^(https:\/\/|\/)\S*$/, 'invalid_url').nullable(),
+  /** accepted and ignored: logo_url follows the uploaded logo (PUT / DELETE API.settings.centerLogo) */
+  logoUrl: z.string().max(500).nullable(),
   brand: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'invalid_color').nullable(),
   phone: phone(normalizeEgPhone, 'invalid_phone'),
   whatsapp: phone(normalizeEgMobile, 'invalid_mobile'),
@@ -84,7 +85,7 @@ export const CenterSettingsPatchSchema = z.object({
   studentCodePrefix: codePrefix,
   receiptPrefix: codePrefix,
   receiptFooter: nullableText(500),
-  receiptPaper: z.enum(['a5', '80mm']),
+  receiptPaper: z.enum(RECEIPT_PAPERS),
   paymentMethods: z.array(z.enum(PAYMENT_METHOD_VALUES)).min(1).refine((m) => new Set(m).size === m.length, 'duplicate_methods'),
   showPiasters: z.boolean(),
   defaultPlanId: z.number().int().positive().nullable(),

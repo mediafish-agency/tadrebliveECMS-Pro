@@ -120,6 +120,9 @@ Example from the owner: «رقم المحمول». Not the Gulf «رقم الج�
 | Server / system / internet | الخادم / النظام / الإنترنت | السيرفر، السيستم، النت |
 | Owner (role, badge) / "ask someone in charge" | المالك / «إدارة المركز» | مدير السنتر |
 | Verification code (DNS) | الرمز | الكود (only «كود الطالب») |
+| QR code | رمز QR / الرمز («امسح الرمز لعرض الإيصال») | الباركود، الكيو آر |
+| Receipt titles | إيصال استلام نقدية (cash) / إيصال سداد (other methods) / هذا الإيصال ملغى | إيصال ملغي |
+| Thermal paper | حراري 80 مم / حراري 58 مم، الهوامش «بلا» | |
 | Fees reminder | رسالة المستحقات | المصاريف |
 | Loading / searching | جارٍ التحميل… / جارٍ البحث… | بندوّر |
 | Full group / seats left | مكتملة / الأماكن المتاحة: {{n}} | كاملة، فاضل |
