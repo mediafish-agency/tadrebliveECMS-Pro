@@ -589,26 +589,20 @@ export const RECEIPT_ERRORS = {
   },
   /** PUT logo without a file */
   logo_required: { status: 422, message: { ar: 'اختر صورة الشعار أولًا.', en: 'Choose the logo image first.' } },
-  /** PUT logo over LOGO_LIMITS.maxBytes */
+  /** PUT logo over LOGO_LIMITS.maxBytes (300 KB; plain text, so the web bundle does not carry the arithmetic) */
   logo_too_large: {
     status: 413,
-    message: {
-      ar: `حجم الشعار أكبر من ${LOGO_LIMITS.maxBytes / 1024} كيلوبايت. اختر صورة أصغر.`,
-      en: `The logo is larger than ${LOGO_LIMITS.maxBytes / 1024} KB. Choose a smaller image.`,
-    },
+    message: { ar: 'حجم الشعار أكبر من 300 كيلوبايت. اختر صورة أصغر.', en: 'The logo is larger than 300 KB. Choose a smaller image.' },
   },
   /** not a PNG / JPEG / WebP (by its bytes): SVG, GIF, text… */
   logo_invalid_type: {
     status: 422,
     message: { ar: 'يجب أن يكون الشعار صورة بصيغة PNG أو JPEG أو WebP.', en: 'The logo must be a PNG, JPEG or WebP image.' },
   },
-  /** a side over LOGO_LIMITS.maxSide px */
+  /** a side over LOGO_LIMITS.maxSide px (1024) */
   logo_too_big_dimensions: {
     status: 422,
-    message: {
-      ar: `أبعاد الشعار أكبر من ${LOGO_LIMITS.maxSide} بكسل. اختر صورة أصغر.`,
-      en: `The logo is larger than ${LOGO_LIMITS.maxSide} pixels. Choose a smaller image.`,
-    },
+    message: { ar: 'أبعاد الشعار أكبر من 1024 بكسل. اختر صورة أصغر.', en: 'The logo is larger than 1024 pixels. Choose a smaller image.' },
   },
   /** GET the logo of a center that has none */
   logo_not_found: { status: 404, message: { ar: 'لا يوجد شعار للمركز.', en: 'The center has no logo.' } },
