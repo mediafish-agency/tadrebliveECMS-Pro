@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-05 12:45. **PRODUCTION = f7e1886** (LMS integration: a paid month subscribes the student to that month's LMS course; side-menu footer: tadreb.live logo without «Powered by» text; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notification system + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). Nothing in progress. All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
+> Read this first when resuming. Last updated: 2026-10-06 14:10. **PRODUCTION = f7674c9** (receipt: uploaded center logo, QR to the online receipt /r/<token>, stacked «Powered by», print fixes A5 / 80 / 58 mm; LMS integration; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notification system + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). Nothing in progress. All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
 
 ## 1. Original task and final objectives
 - **Round 1:** a SaaS for Egyptian education centers.
@@ -135,6 +135,35 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
 - Prod rollout 2026-10-05/06: outbound HTTPS to api.tadreb.live OK; ECMS_SECRET_KEY generated ON the VPS into /etc/ecms/api.env (never printed; api.env backed up as api.env.bak-<ts>) + LMS_API_URL; backup OK; deploy f7e1886, migrations 0006+0007 on both centers, 0 failed. Demo center: test keys loaded with `lms-credentials --tenant demo --environment test --stdin --instance 1001 --enable` (only the pk_lmsdev block of Cereditional.txt piped via ssh stdin; printed key hint …2714 only); mapping grade 14 × 2026-10 → course 9001 / group 9501; student ST00206 manual account 10000000001 → worker create_subscription 200 → «مشترك» (Physics 101 / Group A, subscription 8001; test env). A second ST00206 Oct row waits as «لا توجد دورة مرتبطة» (a monthly charge with no group and a student with no grade → staff can skip). Smoke 2/2, 0 console/API errors, RSS 184 MB.
 - Notes: enabling via the CLI takes up to 10 min to reach the running API (enabled-flag cache); the owner's keys are TEST keys — for real subscriptions enter production keys in «إعدادات المنصة» and switch to «البيئة الفعلية» (confirmation required).
 - Order: Step 0 contracts + migration 0006 (branch lms-0) → A API (r4-bill, lms-api) ∥ B web (r4-ui, lms-web) → review → integrate → VPS: ECMS_SECRET_KEY + LMS_API_URL in /etc/ecms/api.env → deploy → load demo test keys via CLI over stdin.
+
+## 6j. Receipt: logo, QR to the online receipt, stacked «Powered by», print fixes (user request 2026-10-06): DEPLOYED f7674c9
+- Owner asked (80 mm receipt screenshot): center logo on top; «Powered by» above the tadreb.live logo; a QR the student scans to see the receipt online; review/fix printing. Answers: QR → full receipt, read-only; logo uploaded in center settings.
+- Built (branch `receipt`, r4-bill; plan ~/.claude/plans/use-info-in-cereditional-txt-robust-nest.md):
+  - **Public link:** `payments.public_token` (22 base64url chars, 128 bits; migration 0008 backfills existing rows through a volatile default) → `https://<slug>.<TENANT_BASE_DOMAIN>/r/<token>`. `GET /api/public/receipts/:token` is @Public on center hosts, 60/min, no-store / noindex / no-referrer, and the regex is checked before any DB query. Whitelist DTO: no cashier, no ids, no student phone. Web `/r/:token` has no guard, no shell and no session restore (`SESSION_FREE_PATH` in app.config.ts).
+  - **Balance snapshot:** `payments.balance_snapshot` (taken at collect, in the same transaction) → the receipt prints «المستحق بعد هذه الدفعة». Older and voided payments show the live balance («…حتى اليوم»).
+  - **Logo:** singleton table `center_logo` (PNG/JPEG/WebP checked by magic bytes, no SVG, ≤ 300 KB, ≤ 1024 px; the browser resizes to 512 px). Served at `/api/public/center-logo?v=<etag>` (ETag/304, immutable, `default-src 'none'; sandbox`). `logo_url` now holds only that path; old external URLs are ignored (`renderableLogo`).
+  - **Receipt web:** receipt-document / receipt-format / receipt-qr (lean-qr 2.7.4, lazy chunk only) / receipt-print (`printWhenReady` waits for fonts and images).
+    - Titles: «إيصال استلام نقدية» for cash, «إيصال سداد» otherwise.
+    - Paper: A5 `@page {size: A5; margin: 0}`; rolls `@page {margin: 0}` with no size, 72 / 48 mm content; a new 58 mm option.
+    - Thermal styling: pure black. `_print.scss` resets the 100 dvh heights (no blank paper feed).
+    - Behavior: the language toggle refetches; months no longer appear twice.
+  - **Logging:** `redactPath` (access log + exception filter); `loggableError` drops DrizzleQueryError params.
+- **Review:** 1 should-fix fixed (S1: token in a DB-error log line). Nits fixed: Caddy `?`-headers, 58 mm padding, remove-logo hint, dead keys, 304 without the logo bytes. Remaining test gaps closed.
+- **Gates on int f7674c9:**
+  - typecheck clean;
+  - vitest 117 files / 1306 passed (after hand-applying 0008 to the standalone test DBs a1/a3/a4/authz/wa/ops; never to registered tenants);
+  - ng build: no warnings, initial 910.75 kB / 214.39 kB transfer (+0.3 kB);
+  - e2e receipt + full + notifications + navigation + users-roles + attendance-guest + attendance-lesson 7/7; time-input / m2o / smoke 24/24.
+- **Production 2026-10-06:**
+  - Backup OK. Deploy f7674c9: 0008 on both centers, 0 failed (demo: 4 payments → 4 distinct tokens).
+  - Caddyfile (backup /etc/caddy/Caddyfile.bak-20261006105519; repo `deploy/Caddyfile` == server):
+    - `?Referrer-Policy strict-origin` and `?Content-Security-Policy` (the API's own headers win);
+    - X-Robots-Tag on `/r/*`;
+    - `log_skip` for `/r/*` and `/api/public/receipts/*`.
+    - Validated, reloaded. Headers verified with curl; the token appears in neither the Caddy log nor the API journal.
+  - Logged-out browser check of a real demo receipt at 390 px: renders, 0 console messages, only boot + receipt API calls. Headless print: QR decodes to the page URL; PDF 1 page (80 mm and A5); «Powered by» stacked.
+  - API RSS 133 MB, 0 error logs.
+  - **Not done in production (needs a signed-in user):** uploading the demo logo and printing a staff receipt from «تحصيل». Both are covered by local e2e.
 
 ## 6b. Other possible next steps (not requested yet)
 1. Host the desktop installers for download, e.g. `/downloads` on the VPS, or trigger the GitHub workflow for Windows.
