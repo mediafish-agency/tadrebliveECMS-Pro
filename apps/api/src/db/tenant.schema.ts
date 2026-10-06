@@ -9,7 +9,7 @@
 import { sql } from 'drizzle-orm';
 import type {
   LmsAccountSource, LmsCourseMeta, LmsEnvironment, LmsOp, LmsSubscriptionType, LmsSyncStatus, LogoMime, NavPrefs, NotifCategory, NotificationPrefs,
-  NotifKind, NotifParams, NotifSeverity, ReceiptPaper, StudentBalance,
+  NotifKind, NotifParams, NotifSeverity, ReceiptPaper, StoredRefundBreakdown, StudentBalance,
 } from '@ecms/shared';
 import {
   bigint, boolean, check, customType, date, index, integer, jsonb, numeric, pgTable, primaryKey, smallint, text, time, timestamp, uniqueIndex,
@@ -430,11 +430,17 @@ export const payments = pgTable('payments', {
     .default(sql`rtrim(translate(encode(decode(replace(gen_random_uuid()::text,'-',''),'hex'),'base64'),'+/','-_'),'=')`),
   /** the student's balance right after this payment (receipts show it; null = recorded before 0008: live balance) */
   balanceSnapshot: jsonb().$type<StudentBalance>(),
+  /**
+   * What refunds drew from this payment's credit (refund_sources). A posted payment always has
+   * amount = Σ allocations + unallocated_amount + refunded_amount; voiding it is refused while this is > 0.
+   */
+  refundedAmount: money().notNull().default(0),
   ...std,
 }, (t) => [
   index('payments_student_idx').on(t.studentId),
   index('payments_date_idx').on(t.paymentDate),
   check('payments_amount_chk', sql`${t.amount} > 0`),
+  check('payments_refunded_chk', sql`${t.refundedAmount} >= 0`),
 ]);
 
 export const paymentAllocations = pgTable('payment_allocations', {
@@ -443,6 +449,58 @@ export const paymentAllocations = pgTable('payment_allocations', {
   installmentId: integer().notNull().references(() => installments.id, { onDelete: 'cascade' }),
   amount: money().notNull(),
 }, (t) => [uniqueIndex('payment_allocations_uq').on(t.paymentId, t.installmentId), index('payment_allocations_inst_idx').on(t.installmentId)]);
+
+/**
+ * Refunds («استرداد», modules/billing/refunds.ts): money paid back to a student, drawn newest first from their posted
+ * payments' credit (refund_sources), after optional ticked charges were cancelled and the student optionally withdrawn
+ * from all groups. `breakdown` keeps how the maximum came about (the voucher is built from it, so reprints never
+ * change); `deduction_installment_id` is the «مبلغ مستقطع» charge the center kept (paid from the credit). Voiding
+ * («إلغاء الاسترداد») returns the drawn money to those payments and cancels the deduction charge.
+ */
+export const refunds = pgTable('refunds', {
+  id: id(),
+  refundNo: text().notNull().unique(),
+  studentId: integer().notNull().references(() => students.id, { onDelete: 'restrict' }),
+  refundDate: day().notNull().default(sql`current_date`),
+  amount: money().notNull(),
+  deductionAmount: money().notNull().default(0),
+  method: text().notNull().default('cash'),
+  reference: text(),
+  reason: text().notNull(),
+  notes: text(),
+  /** the user who paid the money out */
+  paidBy: integer(),
+  state: text().$type<'posted' | 'void'>().notNull().default('posted'),
+  voidReason: text(),
+  voidedBy: integer(),
+  voidedAt: ts(),
+  /** «سحب الطالب من جميع المجموعات» was chosen */
+  deactivated: boolean().notNull().default(false),
+  withdrawnEnrollmentIds: integer().array().notNull().default(sql`'{}'::int[]`),
+  deductionInstallmentId: integer().references(() => installments.id, { onDelete: 'set null' }),
+  breakdown: jsonb().$type<StoredRefundBreakdown>().notNull(),
+  /** the student's balance right after the refund */
+  balanceSnapshot: jsonb().$type<StudentBalance>(),
+  idempotencyKey: text().unique(),
+  ...std,
+}, (t) => [
+  index('refunds_student_idx').on(t.studentId),
+  index('refunds_date_idx').on(t.refundDate),
+  check('refunds_amount_chk', sql`${t.amount} > 0`),
+  check('refunds_deduction_chk', sql`${t.deductionAmount} >= 0`),
+]);
+
+/** Which payments a refund drew its money from (newest first), and how much from each. */
+export const refundSources = pgTable('refund_sources', {
+  id: id(),
+  refundId: integer().notNull().references(() => refunds.id, { onDelete: 'cascade' }),
+  paymentId: integer().notNull().references(() => payments.id, { onDelete: 'restrict' }),
+  amount: money().notNull(),
+}, (t) => [
+  uniqueIndex('refund_sources_uq').on(t.refundId, t.paymentId),
+  index('refund_sources_payment_idx').on(t.paymentId),
+  check('refund_sources_amount_chk', sql`${t.amount} > 0`),
+]);
 
 /* ------------------------------------------------------------------ reminders */
 /**

@@ -8,6 +8,8 @@ export const SEED_SEQUENCES = [
   { code: 'group', prefix: 'G', padding: 4, nextValue: 1, reset: 'never' as const },
   { code: 'receipt', prefix: 'RC', padding: 6, nextValue: 1, reset: 'yearly' as const },
   { code: 'teacher', prefix: 'T', padding: 3, nextValue: 1, reset: 'never' as const },
+  /** refund vouchers RF-YYYY-NNNNNN (tenant migration 0009 adds it to existing centers; the receipt-prefix setting never renames it) */
+  { code: 'refund', prefix: 'RF', padding: 6, nextValue: 1, reset: 'yearly' as const },
 ];
 
 export const SEED_GRADES = [

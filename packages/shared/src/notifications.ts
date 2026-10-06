@@ -36,6 +36,10 @@ export const NOTIF_KINDS = {
   /* money: never delivered to teacher-limited users */
   'payment.collected': { category: 'money', severity: 'success', icon: 'banknote' },
   'payment.voided': { category: 'money', severity: 'warning', icon: 'ban' },
+  /** money paid back to a student («استرداد»), possibly withdrawing them from all groups */
+  'payment.refunded': { category: 'money', severity: 'warning', icon: 'banknote-arrow-down' },
+  /** a refund was cancelled («إلغاء الاسترداد»): the money is the student's credit again */
+  'payment.refund_voided': { category: 'money', severity: 'info', icon: 'undo-2' },
   /** daily digest of students with overdue installments */
   'dues.overdue_digest': { category: 'money', severity: 'warning', icon: 'clock-alert' },
   /** the monthly billing run created this month's installments */

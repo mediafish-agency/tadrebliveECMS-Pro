@@ -2,9 +2,9 @@ import { sql } from 'drizzle-orm';
 import type { TenantConn } from './types.js';
 
 /**
- * Reserve `n` consecutive numbers from the gapless counter `code` ('student' | 'group' | 'receipt')
+ * Reserve `n` consecutive numbers from the gapless counter `code` ('student' | 'group' | 'receipt' | 'refund')
  * and return them formatted. Call inside the business transaction.
- *   student → ST00001   group → G0001   receipt (yearly reset) → RC-2026-000001
+ *   student → ST00001   group → G0001   receipt (yearly reset) → RC-2026-000001   refund (yearly) → RF-2026-000001
  */
 export async function nextSequence(tx: TenantConn, code: string, n = 1): Promise<string[]> {
   const year = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric' }).format(new Date()));

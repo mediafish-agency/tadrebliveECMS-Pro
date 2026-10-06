@@ -61,6 +61,52 @@ export interface ReceiptData extends PublicReceiptData {
   receivedBy: string | null;
 }
 
+/**
+ * One line of a refund voucher («إيصال استرداد»), built from the refund's stored breakdown (a reprint never changes):
+ * `credit` from the student's credit (+), `released` a cancelled charge's paid money (+), `settled` dues the
+ * released money paid first (−), `deduction` kept by the center (−), `kept` left as the student's credit (−).
+ * The signed amounts add up to the refunded amount.
+ */
+export interface RefundVoucherLine {
+  kind: 'credit' | 'released' | 'settled' | 'deduction' | 'kept';
+  description: string;
+  groupName: string | null;
+  periodMonth: string | null;
+  /** positive; `sign` says whether it adds to the refund or is taken off it */
+  amount: number;
+  sign: 1 | -1;
+}
+
+/** GET API.refunds.voucher(id) (payment:refund or refund:read): the printable «إيصال استرداد». No public link, no QR. */
+export interface RefundVoucherData {
+  center: PublicReceiptData['center'];
+  refund: {
+    id: number;
+    refundNo: string;
+    refundDate: string;
+    /** ISO timestamp */
+    createdAt: string;
+    amount: number;
+    deduction: number;
+    method: string;
+    reference: string | null;
+    reason: string;
+    notes: string | null;
+    /** 'void' = cancelled («إلغاء الاسترداد»): the voucher shows the banner and the stamp */
+    state: string;
+    voidReason: string | null;
+    deactivated: boolean;
+  };
+  /** «صُرف إلى» */
+  student: { id: number; code: string; name: string; phone: string | null };
+  lines: RefundVoucherLine[];
+  /** the student's balance right after the refund (taken in the same transaction) */
+  balanceAfter: StudentBalance;
+  /** groups the student was withdrawn from by this refund */
+  withdrawnGroups: string[];
+  paidBy: string | null;
+}
+
 /** 22 base64url characters (128 random bits): the token of a receipt's public link. */
 export const RECEIPT_TOKEN_RE = /^[A-Za-z0-9_-]{22}$/;
 

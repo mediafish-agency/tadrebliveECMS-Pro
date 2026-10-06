@@ -52,6 +52,17 @@ export const API = {
     void: (paymentId: number) => `/api/payments/${paymentId}/void`,
     receipt: (paymentId: number) => `/api/payments/${paymentId}/receipt`,
   },
+  /** refunds («استرداد», types in api.ts / receipt.ts); the list is the generic engine: API.search('refund') (refund:read) */
+  refunds: {
+    /** POST RefundPreviewRequest (RefundPreview): a dry run, nothing is kept; payment:refund */
+    preview: '/api/refunds/preview',
+    /** POST RefundRequest with an Idempotency-Key header (RefundResponse); payment:refund */
+    create: '/api/refunds',
+    /** POST RefundVoidRequest (RefundVoidResponse); payment:refund */
+    void: (refundId: number) => `/api/refunds/${refundId}/void`,
+    /** GET (RefundVoucherData); payment:refund or refund:read */
+    voucher: (refundId: number) => `/api/refunds/${refundId}/voucher`,
+  },
   dashboard: '/api/dashboard',
   /** the current user's notifications (types in notifications.ts) */
   notifications: {

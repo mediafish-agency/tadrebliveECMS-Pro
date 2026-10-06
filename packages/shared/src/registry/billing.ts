@@ -142,6 +142,8 @@ export const paymentModel: ModelDef = {
     reference: { type: 'char', label: { ar: 'رقم العملية', en: 'Reference' }, readonly: true, search: true, list: 'optional', exp: true },
     receivedBy: { type: 'many2one', label: { ar: 'المستلم', en: 'Received by' }, readonly: true, relation: { model: 'user', display: 'name', importKeys: [] }, filter: true, groupBy: true, list: 'optional', exp: true },
     unallocatedAmount: { type: 'money', label: { ar: 'رصيد غير مخصص', en: 'Unallocated' }, readonly: true, agg: 'sum', list: 'optional', exp: true },
+    /** what refunds drew from this payment («استرداد»): amount = allocated + unallocated + refunded */
+    refundedAmount: { type: 'money', label: { ar: 'المبلغ المُسترد', en: 'Refunded' }, readonly: true, agg: 'sum', list: 'optional', exp: true },
     state: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, readonly: true, filter: true, groupBy: true, list: true, exp: true, options: [opt('posted', 'مسجلة', 'Posted', 'ok'), opt('void', 'ملغاة', 'Void', 'bad')] },
     voidReason: { type: 'char', label: { ar: 'سبب الإلغاء', en: 'Void reason' }, readonly: true, exp: true },
     voidedAt: { type: 'datetime', label: { ar: 'وقت الإلغاء', en: 'Voided at' }, readonly: true },
@@ -152,6 +154,44 @@ export const paymentModel: ModelDef = {
     { key: 'today', group: 'date', label: { ar: 'اليوم', en: 'Today' }, domain: ['paymentDate', '=', '$today'] },
     { key: 'this_month', group: 'date', label: { ar: 'هذا الشهر', en: 'This month' }, domain: ['paymentDate', 'range', 'this_month'] },
     { key: 'last_month', group: 'date', label: { ar: 'الشهر الماضي', en: 'Last month' }, domain: ['paymentDate', 'range', 'last_month'] },
+    { key: 'posted', group: 'state', label: { ar: 'مسجلة', en: 'Posted' }, domain: ['state', '=', 'posted'] },
+    { key: 'void', group: 'state', label: { ar: 'ملغاة', en: 'Void' }, domain: ['state', '=', 'void'] },
+  ],
+  defaultFilters: ['posted'],
+};
+
+export const REFUND_STATES = [opt('posted', 'مسجلة', 'Posted', 'ok'), opt('void', 'ملغاة', 'Void', 'bad')];
+
+/**
+ * Refunds («عمليات الاسترداد»): money paid back to a student from their credit and the charges staff released. Created
+ * and voided only through API.refunds (payment:refund); the list, filters, totals and export are the generic engine.
+ */
+export const refundModel: ModelDef = {
+  name: 'refund', table: 'refunds', scope: 'tenant', icon: 'banknote-arrow-down',
+  label: { one: { ar: 'عملية استرداد', en: 'Refund' }, many: { ar: 'عمليات الاسترداد', en: 'Refunds' } },
+  rec: 'refundNo', order: 'refundDate desc, id desc', exportable: true,
+  crud: { create: false, update: false, delete: false },
+  fields: {
+    refundNo: { type: 'char', label: { ar: 'رقم الإيصال', en: 'Voucher #' }, readonly: true, search: true, sort: true, list: true, exp: true },
+    refundDate: { type: 'date', label: { ar: 'التاريخ', en: 'Date' }, readonly: true, filter: true, sort: true, groupBy: ['day', 'week', 'month', 'year'], list: true, exp: true },
+    studentId: { type: 'many2one', label: { ar: 'الطالب', en: 'Student' }, readonly: true, relation: { model: 'student', display: 'nameAr', importKeys: ['code'] }, filter: true, groupBy: true, search: true, list: true, exp: true },
+    amount: { type: 'money', label: { ar: 'المبلغ', en: 'Amount' }, readonly: true, filter: true, sort: true, agg: 'sum', list: true, exp: true },
+    deductionAmount: { type: 'money', label: { ar: 'مبلغ مستقطع', en: 'Deduction' }, readonly: true, agg: 'sum', list: 'optional', exp: true },
+    method: { type: 'selection', label: { ar: 'طريقة الصرف', en: 'Method' }, options: PAYMENT_METHODS, readonly: true, filter: true, groupBy: true, list: true, exp: true },
+    reference: { type: 'char', label: { ar: 'رقم العملية', en: 'Reference' }, readonly: true, search: true, list: 'optional', exp: true },
+    reason: { type: 'char', label: { ar: 'السبب', en: 'Reason' }, readonly: true, search: true, list: 'optional', exp: true },
+    paidBy: { type: 'many2one', label: { ar: 'القائم بالصرف', en: 'Paid by' }, readonly: true, relation: { model: 'user', display: 'name', importKeys: [] }, filter: true, groupBy: true, list: 'optional', exp: true },
+    deactivated: { type: 'bool', label: { ar: 'سحب من المجموعات', en: 'Withdrawn from groups' }, readonly: true, filter: true, list: 'optional', exp: true },
+    state: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, readonly: true, filter: true, groupBy: true, list: true, exp: true, options: REFUND_STATES },
+    voidReason: { type: 'char', label: { ar: 'سبب الإلغاء', en: 'Void reason' }, readonly: true, exp: true },
+    voidedAt: { type: 'datetime', label: { ar: 'وقت الإلغاء', en: 'Voided at' }, readonly: true },
+    notes: { type: 'text', label: { ar: 'ملاحظات', en: 'Notes' }, readonly: true, exp: true },
+    createdAt: CREATED_AT,
+  },
+  filters: [
+    { key: 'today', group: 'date', label: { ar: 'اليوم', en: 'Today' }, domain: ['refundDate', '=', '$today'] },
+    { key: 'this_month', group: 'date', label: { ar: 'هذا الشهر', en: 'This month' }, domain: ['refundDate', 'range', 'this_month'] },
+    { key: 'last_month', group: 'date', label: { ar: 'الشهر الماضي', en: 'Last month' }, domain: ['refundDate', 'range', 'last_month'] },
     { key: 'posted', group: 'state', label: { ar: 'مسجلة', en: 'Posted' }, domain: ['state', '=', 'posted'] },
     { key: 'void', group: 'state', label: { ar: 'ملغاة', en: 'Void' }, domain: ['state', '=', 'void'] },
   ],

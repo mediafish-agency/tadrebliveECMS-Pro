@@ -494,7 +494,10 @@ export interface StudentAccount {
   studentId: number;
   plans: (Record<string, unknown> & { id: number; plan: M2O | null; group: M2O | null })[];
   installments: InstallmentRow[];
-  payments: (Record<string, unknown> & { id: number; receiptNo: string; amount: number; method: string; paymentDate: string; state: string })[];
+  /** `refundedAmount` = what refunds drew from the payment (amount = allocated + unallocated + refunded) */
+  payments: (Record<string, unknown> & { id: number; receiptNo: string; amount: number; method: string; paymentDate: string; state: string; refundedAmount: number })[];
+  /** the student's refunds («عمليات الاسترداد»), newest first */
+  refunds: RefundRow[];
   balance: StudentBalance;
 }
 
@@ -523,18 +526,186 @@ export interface VoidPaymentRequest {
   reason: string;
 }
 
+/* ------------------------------------------------------------------ refunds («استرداد») */
+/**
+ * Charge kinds whose paid money a refund may release by cancelling the charge. Never a per-session charge (it bills
+ * attendance that happened), the registration fee (never refundable) or the imported opening debt («رصيد سابق»).
+ */
+export const REFUNDABLE_KINDS = ['monthly', 'installment', 'full', 'extra'] as const;
+export type RefundableKind = (typeof REFUNDABLE_KINDS)[number];
+
+/** The installment fields isRefundCandidate looks at (InstallmentRow has them). */
+export interface RefundCandidateFields {
+  kind: string;
+  state: string;
+  paidAmount: number;
+  periodMonth: string | null;
+  dueDate: string;
+}
+
+/**
+ * A charge staff may tick in the refund dialog: live (open or paid), something paid on it, a REFUNDABLE_KINDS kind,
+ * for the current month or a later one (its period month, else its due date; `today` = the Cairo date, cairoToday()).
+ * The API mirrors this rule in SQL (modules/billing/refunds.ts) and also leaves out the deduction charge of a posted
+ * refund.
+ */
+export function isRefundCandidate(i: RefundCandidateFields, today: string): boolean {
+  const from = `${today.slice(0, 7)}-01`;
+  return (i.state === 'open' || i.state === 'paid') && i.paidAmount > 0
+    && (REFUNDABLE_KINDS as readonly string[]).includes(i.kind) && (i.periodMonth ?? i.dueDate) >= from;
+}
+
+/** POST API.refunds.preview: what a refund would do (a dry run of the refund itself; nothing is kept). */
+export interface RefundPreviewRequest {
+  studentId: number;
+  /** ticked candidates (installment ids): cancelled, their paid money joins the refund */
+  chargeIds?: number[];
+  /** withdraw the student from all groups (active, waitlist, suspended) and set the status to «منسحب» */
+  deactivate?: boolean;
+}
+
+/** POST API.refunds.create (Idempotency-Key header required; permission payment:refund). */
+export interface RefundRequest extends RefundPreviewRequest {
+  /** paid out to the student: > 0 and amount + deduction ≤ the refundable maximum */
+  amount: number;
+  /** kept by the center («مبلغ مستقطع»): recorded as a charge paid from the credit; the rest stays credit */
+  deduction?: number;
+  method: string;
+  reference?: string | null;
+  /** today or earlier (default today) */
+  refundDate?: string;
+  /** 3–300 characters; also the enrollments' withdraw reason when deactivating */
+  reason: string;
+  notes?: string | null;
+}
+
+/** A charge a refund cancelled («المبالغ المحررة») or paid from the credit («سداد مستحقات على الطالب»). */
+export interface RefundChargeLine {
+  installmentId: number;
+  kind: string;
+  seqNo: number;
+  periodMonth: string | null;
+  dueDate: string;
+  groupName: string | null;
+  note: string | null;
+  /** cancelled: what had been paid on it; settled: what the credit paid on it */
+  amount: number;
+}
+
+/** An enrollment ended by «سحب الطالب من جميع المجموعات». */
+export interface RefundWithdrawal {
+  enrollmentId: number;
+  groupId: number;
+  groupName: string;
+  previousState: 'active' | 'waitlist' | 'suspended';
+}
+
+/**
+ * How the refundable maximum comes about: «الرصيد الحالي» (creditBefore) + «المبالغ المحررة» (released) − «سداد
+ * مستحقات على الطالب» (settled) = «الحد الأقصى للاسترداد» (refundable).
+ */
+export interface RefundBreakdown {
+  /** the student's credit before the refund (after the current month was billed) */
+  creditBefore: number;
+  released: RefundChargeLine[];
+  settled: RefundChargeLine[];
+  refundable: number;
+  /** filled when deactivating */
+  withdrawn: RefundWithdrawal[];
+}
+
+/** A charge the dialog lists as a tick box. */
+export interface RefundCandidate {
+  id: number;
+  kind: string;
+  seqNo: number;
+  periodMonth: string | null;
+  dueDate: string;
+  groupId: number | null;
+  groupName: string | null;
+  /** net (amount − discount) */
+  amount: number;
+  paidAmount: number;
+  state: string;
+  /** cancelled anyway by the withdrawal (deactivate): shown ticked and disabled */
+  autoCancelled: boolean;
+}
+
+/** POST API.refunds.preview answer. */
+export interface RefundPreview extends RefundBreakdown {
+  studentId: number;
+  /** the student's candidates before anything was cancelled (ticked or not) */
+  candidates: RefundCandidate[];
+}
+
+/** refunds.breakdown as stored with a refund: the vouchers are built from it, so a reprint never changes. */
+export interface StoredRefundBreakdown extends RefundBreakdown {
+  amount: number;
+  deduction: number;
+  /** refundable − amount − deduction: stays as the student's credit («يبقى رصيدًا للطالب») */
+  keptAsCredit: number;
+}
+
+/** POST API.refunds.create answer (an Idempotency-Key replay returns the original). */
+export interface RefundResponse {
+  refundId: number;
+  refundNo: string;
+  amount: number;
+  deduction: number;
+  keptAsCredit: number;
+  deactivated: boolean;
+  withdrawn: RefundWithdrawal[];
+  balance: StudentBalance;
+}
+
+/** POST API.refunds.void(id) («إلغاء الاسترداد»): the money goes back to the credit only. */
+export interface RefundVoidRequest {
+  reason: string;
+}
+export interface RefundVoidResponse {
+  refundId: number;
+  refundNo: string;
+  state: 'void';
+  balance: StudentBalance;
+}
+
+/** One refund in the student account («عمليات الاسترداد»). */
+export interface RefundRow {
+  id: number;
+  refundNo: string;
+  refundDate: string;
+  amount: number;
+  deduction: number;
+  method: string;
+  reference: string | null;
+  state: 'posted' | 'void';
+  reason: string;
+  voidReason: string | null;
+  deactivated: boolean;
+  /** the «مبلغ مستقطع» charge (never itself a refund candidate while the refund is posted) */
+  deductionInstallmentId: number | null;
+  paidBy: string | null;
+  /** ISO timestamp */
+  createdAt: string;
+}
+
 /* ------------------------------------------------------------------ dashboard */
 export interface DashboardData {
   activeStudents: number;
   newStudentsThisMonth: number;
   todaySessions: SessionCard[];
   attendanceRate7d: number | null;
+  /** gross: posted payments (refunds are not subtracted here; the home page shows collected − refunded) */
   collectedToday: number;
   collectedThisMonth: number;
+  /** posted refunds by refund date */
+  refundedToday: number;
+  refundedThisMonth: number;
   overdueAmount: number;
   overdueStudents: number;
   topOverdue: { studentId: number; name: string; code: string; phone: string | null; overdue: number }[];
-  collectionsByMonth: { month: string; amount: number }[];
+  /** `amount` gross collected, `refunded` posted refunds of the month */
+  collectionsByMonth: { month: string; amount: number; refunded: number }[];
 }
 
 /* ------------------------------------------------------------------ reminders (WhatsApp to guardians) */
