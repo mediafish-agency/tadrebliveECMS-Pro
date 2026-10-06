@@ -53,6 +53,35 @@ THIS FILE wins over both on naming/paths). Everything named here already exists 
 - Tests: vitest (`apps/api/test/**/*.spec.ts` or `src/**/*.spec.ts`). Helper `apps/api/test/helpers/tenant-ctx.ts`
   (`devTenantDb(name)`, `withTenant(db, fn)`) runs code in a tenant context against a local DB.
 
+## Receipts and the center logo (round 4)
+- **DTOs** (`api.ts`): `PublicReceiptData` (the public whitelist: center name / phone / address / renderable logo / footer /
+  paper, payment receiptNo / dates / amount / method / reference / state / notes, `lines`, `balanceAfter` + `balanceAt`
+  ('payment' = the snapshot stored at collect time, 'now' = live: older or voided payments), `student {code, name}`,
+  `publicUrl`); `ReceiptData extends PublicReceiptData` (+ `payment.id`, `student.id/phone`, `receivedBy`);
+  `ReceiptPaper` ('a5' | '80mm' | '58mm'); `LOGO_LIMITS` {maxBytes 300 KB, maxSide 1024, targetSide 512}, `LOGO_MIMES`;
+  `renderableLogo()` (same-origin paths only); `RECEIPT_TOKEN_RE` (22 base64url chars); `RECEIPT_ERRORS`
+  (`receipt_link_invalid` 404, `logo_required` 422, `logo_too_large` 413, `logo_invalid_type` 422,
+  `logo_too_big_dimensions` 422, `logo_not_found` 404), thrown with `tableError(RECEIPT_ERRORS, code)`.
+- **Endpoints** (center hosts):
+  - `GET API.billing.receipt(id)` → `ReceiptData` (payment:read | payment:collect).
+  - `GET API.publicReceipt(token)` = `/api/public/receipts/:token` → `PublicReceiptData`. `@Public()`, 60/min per host+ip;
+    a malformed token is 404 `receipt_link_invalid` before any query, an unknown one the same 404; headers
+    `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`.
+  - `PUT API.settings.centerLogo` (multipart field `file`, settings:center) → `CenterSettings`; `DELETE` → `CenterSettings`.
+    PNG / JPEG / WebP by magic bytes (`modules/settings/logo-image.ts`), never SVG; sets `logo_url` to
+    `/api/public/center-logo?v=<etag>` (null on delete) in the same audited transaction. PATCH center ignores `logoUrl`.
+  - `GET API.publicLogo` = `/api/public/center-logo` (`@Public()`): the bytes with their type, `ETag`, `If-None-Match` → 304,
+    `Cache-Control: public, max-age=31536000, immutable` when `?v=` is the current etag (else `no-cache`),
+    `Content-Security-Policy: default-src 'none'; sandbox`, `X-Content-Type-Options: nosniff`; 404 `logo_not_found`.
+  - Boot / the shell header only ever get a renderable logo (an old external `logo_url` is dropped).
+- **Tables** (tenant migration 0008): `payments.public_token` (unique), `payments.balance_snapshot` (jsonb StudentBalance),
+  `center_logo` (singleton bytea + mime + etag + size).
+- **Links:** the QR / `publicUrl` is `https://<slug>.<TENANT_BASE_DOMAIN>/r/<token>` (`modules/billing/receipt-link.ts`;
+  dev: `http://<slug>.ecms.localhost:<DEV_WEB_PORT>`, default 4300). Logs show `/r/:token` (`redactPath`).
+- **Web:** `features/payments/receipt-document` (presentational), `receipt-format.ts`, `receipt-qr.ts` (lean-qr, lazy
+  chunks only), `receipt-print.ts`; routes `print/receipt/:id` (staff) and `r/:token` (public: no guard, no shell, no
+  session restore — `SESSION_FREE_PATH` in app.config.ts).
+
 ## Web conventions (apps/web, Angular 22)
 - Standalone components only, `ChangeDetectionStrategy.OnPush`, signals (`signal/computed/effect`, `input()/output()/model()`),
   `@if/@for(track)`, zoneless (no zone.js), `inject()`. Typed Reactive Forms. Angular Material 22 (M3) + CDK only.

@@ -79,6 +79,7 @@ apps/web/
 - `/attendance`, `/attendance/:sessionId`
 - `/settings/me`, `/settings/center/:section`
 - `/print/receipt/:id` (no shell)
+- `/r/:token` (public receipt behind a printed QR: no guard, no shell, no session restore)
 - `/login`
 
 **Platform routes:** `/centers`, `/centers/new`, `/centers/:id`, `/admins`.
@@ -209,14 +210,39 @@ apps/web/
 - **Submit:** sends an `Idempotency-Key` UUID header and disables the button while pending, so a double click or retry over high latency can't charge twice.
 - **After saving:** two options, **اطبع الإيصال** and **تحصيل لطالب تاني**.
 
-**Receipt (`/print/receipt/:id`, no shell):**
-- **Paper sizes:** A5 or 80 mm thermal, set in center settings (`@page {size: 80mm auto}`).
+**Receipt (`/print/receipt/:id` for staff, `/r/:token` public; no shell):** `features/payments/receipt-document`.
+- **Paper sizes** (center settings): A5, 80 mm or 58 mm thermal.
+  - A5: `@page { size: A5 portrait; margin: 0 }` and 10 mm padding on the receipt (repeated on a second page with
+    `box-decoration-break: clone`). The zero margin also drops the browser's URL / date header.
+  - Rolls: `@page { margin: 0 }` with **no size** (the printer's roll setting decides the length: a fixed length feeds
+    blank paper or splits a long receipt; `auto` is not a valid size). Content is 72 mm wide on 80 mm paper and 48 mm on
+    58 mm (the printable band), centred. Settings tell the user to set the roll width and «بلا» margins in the printer.
+  - `_print.scss` removes every screen height in print (`html, body`, `ecms-root`, `tui-root`, `.t-root-content`), Taiga's
+    root background outset, scrollbar and popups: the document ends where the receipt ends.
 - **Contents:**
-  - The logo, center name, receipt number (prefix + sequence), and date and time in Cairo time.
-  - The student and their code, the group, and the plan.
-  - The amount in figures and in Arabic words (`فقط ألف وخمسمائة جنيه مصري لا غير`, via `amountToArabicWords` in shared).
-  - The method, the remaining balance, the cashier, and the footer.
-- **Printing:** calls `window.print()` after `document.fonts.ready`.
+  - The uploaded center logo (centred, ≤ 16 × 40 mm on rolls; beside the name on A5), center name, phone (the hint under
+    the settings field says it is printed), address.
+  - Title per method: cash «إيصال استلام نقدية», any other method «إيصال سداد»; receipt number.
+  - Date and time (Cairo), method and reference, the student and their code; the lines (a month appears once: the
+    client compares on Latin digits without bidi marks); the amount in figures and in Arabic words (always Arabic).
+  - «المستحق بعد هذه الدفعة» from the balance stored at collect time (older or voided payments: «المستحق على الطالب حتى
+    اليوم», live), the student's credit, the cashier (staff only), notes, the signature line.
+  - A QR (lean-qr, level M or higher, 4-module quiet zone, SVG data URL; 25 / 22 / 28 mm on 80 / 58 mm / A5) with
+    «امسح الرمز لعرض الإيصال»: it opens `https://<slug>.<base>/r/<token>`.
+  - The footer, then «Powered by» on its own line above the 22 px tadreb.live mark.
+  - A voided payment: a «هذا الإيصال ملغى» banner (and the «ملغى» stamp on A5).
+- **Thermal styling:** pure black text, solid rules, no grey, red or opacity, bold amounts, `filter: grayscale(1)` on images.
+  `break-inside: avoid` on the header, totals, QR and footer blocks.
+- **Numbers** stay left to right (`money` / `appDate` / `phone` pipes use `ltrNumber`); user text (names, address, notes,
+  footer) is `dir="auto"` / `<bdi>`.
+- **Printing** (`receipt-print.ts` `printWhenReady`): after the next render, `document.fonts.ready` (3 s cap), every
+  `<img>` of the receipt decoded (3 s cap each, failures ignored), one frame, then `window.print()`. The staff page
+  prints itself once (`?autoprint=0` to skip) and fetches the receipt again when the language changes.
+- **Public page** `/r/:token`: no guard, no shell, no session restore (so no refresh, notification stream or LMS call),
+  `<meta name="robots" content="noindex, nofollow">`, print and language buttons only, a friendly not-found state; the
+  signature line and the QR show only on paper. The API answers no-store / noindex / no-referrer and is throttled.
+  `index.html` sets `<meta name="referrer" content="strict-origin">` (not `no-referrer`: same-origin POSTs must keep their
+  Origin for the refresh / logout CSRF check).
 
 ## 4. Import wizard (`/m/:model/import`, linear `mat-stepper`)
 
@@ -323,11 +349,12 @@ apps/web/
 - Changes are PATCHed to `/api/me/settings` and mirrored to localStorage, so they can be applied before bootstrap.
 
 **Center settings (`/settings/center/:section`, vertical tabs):**
-- **الهوية:** names in Arabic and English, logo, brand palette.
+- **الهوية:** names in Arabic and English; the logo is uploaded (PNG / JPEG / WebP, scaled to 512 px in the browser,
+  ≤ 300 KB), previewed and removable; an old logo link shows a notice to upload the image instead.
 - **التواصل:** phones, WhatsApp, address, governorate (27).
 - **المالية:**
   - EGP (read-only), piasters on/off.
-  - Receipt prefix, next number, footer, paper size.
+  - Receipt prefix, next number, footer, paper size (A5 / حراري 80 مم / حراري 58 مم, with the printer-setup hint for rolls).
   - Default payment plan, grace days before overdue, which payment methods are enabled.
 - **الدراسة:** academic year (start/end, for example 2026/2027), working days (default Sat–Thu), default session length (90/120 min), late threshold in minutes, first day of the week.
 - **الدومين:**
