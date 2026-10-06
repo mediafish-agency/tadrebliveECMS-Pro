@@ -175,6 +175,6 @@
   }
   /* rolls: exactly the printable band, centred on the paper; a little paper below for the cutter */
   :host(.thermal) .receipt { inline-size: 72mm; max-inline-size: none; margin-inline: auto; padding: 2mm 0 6mm; }
-  :host(.thermal) .receipt[data-paper='58mm'] { inline-size: 48mm; }
+  :host(.thermal) .receipt[data-paper='58mm'] { inline-size: 48mm; padding-inline: 0; }
   :host(.online) .closing { display: flex; }
 }

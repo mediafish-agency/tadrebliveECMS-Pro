@@ -56,7 +56,6 @@
     }
   },
   "receipt": {
-    "title": "الإيصال",
     "titleCash": "إيصال استلام نقدية",
     "titlePayment": "إيصال سداد",
     "titlePublic": "عرض الإيصال",

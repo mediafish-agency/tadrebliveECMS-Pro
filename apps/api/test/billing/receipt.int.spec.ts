@@ -13,6 +13,7 @@ import { tdb } from '../../src/core/tenancy/tenant-context.js';
 import { payments } from '../../src/db/tenant.schema.js';
 import { enrollStudents } from '../../src/modules/groups/enrollment.js';
 import { publicReceiptData, receiptData } from '../../src/modules/billing/account.js';
+import { studentBalance } from '../../src/modules/billing/ledger.js';
 import { collectPayment, voidPayment } from '../../src/modules/billing/payments.js';
 import { M0, actor, dbUp, inTenant, inTx, makeStudent, makeWorld, pool } from '../domain/billing-fixes/world.js';
 
@@ -53,13 +54,16 @@ describe.skipIf(!dbUp)('receipt: public token, balance snapshot, public whitelis
   it('collectPayment stores a 22-character token and the balance right after the payment', async () => {
     const w = await world();
     const a = await inTx((tx) => collectPayment(tx, { studentId: w.studentId, amount: 200, method: 'cash' }, null, actor));
+    // computed independently of collectPayment: the ledger's own balance once the first payment is committed
+    const afterA = JSON.parse(JSON.stringify(await inTenant(() => studentBalance(tdb(), w.studentId)))) as unknown;
     const b = await inTx((tx) => collectPayment(tx, { studentId: w.studentId, amount: 50, method: 'instapay', reference: 'IP-1' }, null, actor));
     const [ta, tb] = [await token(a.paymentId), await token(b.paymentId)];
     expect(ta.t).toMatch(RECEIPT_TOKEN_RE);
     expect(tb.t).toMatch(RECEIPT_TOKEN_RE);
     expect(ta.t).not.toBe(tb.t);
-    expect(ta.s).toEqual(a.balance);
-    expect(tb.s).toEqual(b.balance);
+    expect(ta.s).toEqual(afterA);
+    expect(ta.s).toMatchObject({ dueNow: 100, credit: 0 });
+    expect(tb.s).toMatchObject({ dueNow: 50, credit: 0 });
     expect(a.balance.dueNow).toBe(100);
     expect(b.balance.dueNow).toBe(50);
 
@@ -92,8 +96,9 @@ describe.skipIf(!dbUp)('receipt: public token, balance snapshot, public whitelis
     for (const secret of ['receivedBy', 'payment.id', 'student.id', 'student.phone']) expect(paths, secret).not.toContain(secret);
     expect(paths.filter((p) => /(^|\.)(id|phone|receivedBy|studentId|paymentId|publicToken)$/.test(p) && p !== 'center.phone')).toEqual([]);
     expect(JSON.stringify(pub)).not.toContain('+201011112222');
-    // the advance credit (350 − 300) is its own line
+    // the advance credit (350 − 300) is its own line, and the receipt prints it as the student's credit after this payment
     expect(pub.lines.map((l) => l.amount)).toEqual([300, 50]);
+    expect(pub).toMatchObject({ balanceAt: 'payment', balanceAfter: { dueNow: 0, credit: 50 } });
     expect(pub.payment.notes).toBe('شكرًا');
 
     const staff = await inTenant(() => receiptData(tdb(), paid.paymentId, 'ar', TENANT));

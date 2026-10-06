@@ -70,17 +70,21 @@ export class CenterLogoController {
   async logo(@Query('v') v: string | undefined, @Headers('if-none-match') ifNoneMatch: string | undefined, @Res() res: Response): Promise<void> {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
-    const row = await this.settings.getLogo();
+    // a revalidation needs only the etag: the bytes (up to 300 KB) are read just for a 200
+    const meta = await this.settings.getLogoMeta();
+    if (meta && matches(ifNoneMatch, meta.etag)) {
+      res.setHeader('ETag', `"${meta.etag}"`);
+      res.setHeader('Cache-Control', v === meta.etag ? 'public, max-age=31536000, immutable' : 'no-cache');
+      res.status(304).end();
+      return;
+    }
+    const row = meta && (await this.settings.getLogo());
     if (!row) {
       res.setHeader('Cache-Control', 'no-cache');
       throw tableError(RECEIPT_ERRORS, 'logo_not_found');
     }
     res.setHeader('ETag', `"${row.etag}"`);
     res.setHeader('Cache-Control', v === row.etag ? 'public, max-age=31536000, immutable' : 'no-cache');
-    if (matches(ifNoneMatch, row.etag)) {
-      res.status(304).end();
-      return;
-    }
     res.status(200).type(row.mime).setHeader('Content-Length', String(row.data.length));
     res.end(row.data);
   }

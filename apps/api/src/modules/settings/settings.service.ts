@@ -143,6 +143,13 @@ export class SettingsService {
   /* ---------------------------------------------------------------- the center logo (tenant hosts) */
 
   /** The stored logo (GET /api/public/center-logo), or null. */
+  /** The logo's etag, without its bytes: enough to answer a revalidation (304). */
+  async getLogoMeta(): Promise<Pick<CenterLogoRow, 'etag'> | null> {
+    const [row] = await tdb().select({ etag: centerLogo.etag }).from(centerLogo).where(eq(centerLogo.id, 1));
+    return row ?? null;
+  }
+
+  /** The logo itself (bytes included), or null when there is none. */
   async getLogo(): Promise<CenterLogoRow | null> {
     const [row] = await tdb().select().from(centerLogo).where(eq(centerLogo.id, 1));
     return row ?? null;

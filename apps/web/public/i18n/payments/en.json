@@ -56,7 +56,6 @@
     }
   },
   "receipt": {
-    "title": "Receipt",
     "titleCash": "Cash receipt",
     "titlePayment": "Payment receipt",
     "titlePublic": "View receipt",

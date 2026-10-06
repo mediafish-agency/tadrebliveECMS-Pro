@@ -61,9 +61,11 @@
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
-		# origin only, never a path such as /r/<token>; same-origin requests keep their Origin (refresh / logout CSRF check)
-		Referrer-Policy "strict-origin"
-		Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+		# `?` = only when the API did not set its own: the API's are stricter (helmet's no-referrer on every answer, the
+		# logo's `default-src 'none'; sandbox`); pages get these.
+		# Referrer: origin only, never a path such as /r/<token>; same-origin requests keep their Origin (CSRF check)
+		?Referrer-Policy "strict-origin"
+		?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
 		-Server
 	}
 

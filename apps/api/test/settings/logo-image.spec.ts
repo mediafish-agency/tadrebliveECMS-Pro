@@ -43,6 +43,20 @@ describe('sniffImage', () => {
     for (const [name, buf] of samples) expect(sniffImage(buf), name).toBeNull();
   });
 
+  it('stops on a malformed JPEG segment (length past the end, under 2, a garbage marker) without throwing', () => {
+    const soi = [0xff, 0xd8];
+    const samples: [string, number[]][] = [
+      ['length past the end', [...soi, 0xff, 0xe0, 0xff, 0xf0, 0x4a, 0x46]],
+      ['length 0', [...soi, 0xff, 0xe0, 0x00, 0x00, ...Array<number>(40).fill(0)]],
+      ['length 1', [...soi, 0xff, 0xe0, 0x00, 0x01, ...Array<number>(40).fill(0)]],
+      ['garbage instead of a marker', [...soi, 0x12, 0x34, 0x56, ...Array<number>(40).fill(0x78)]],
+      ['only fill bytes', [...soi, ...Array<number>(64).fill(0xff)]],
+      ['frame header cut short', [...soi, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x00]],
+    ];
+    for (const [name, bytes] of samples) expect(() => sniffImage(Buffer.from(bytes)), name).not.toThrow();
+    for (const [name, bytes] of samples) expect(sniffImage(Buffer.from(bytes)), name).toBeNull();
+  });
+
   it('refuses a zero-sized image', () => {
     expect(sniffImage(jpeg(0, 10))).toBeNull();
     expect(sniffImage(png(1, 1).fill(0, 16, 24))).toBeNull();
