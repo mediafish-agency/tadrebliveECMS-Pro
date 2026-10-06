@@ -1,0 +1,227 @@
+<ng-container *transloco="let t">
+  <div [attr.data-testid]="TID.refund.dialog">
+    <header class="dlg-head">
+      <div class="dlg-titles">
+        <h2 class="dlg-title">{{ t('payments.refund.title') }}</h2>
+        <p class="dlg-sub"><bdi class="trunc">{{ data.studentName }}</bdi></p>
+      </div>
+      <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@tui.x" class="dlg-x"
+              (click)="close()" [disabled]="pending()">{{ t('common.close') }}</button>
+    </header>
+
+    @if (result(); as r) {
+      <section class="success" role="status" [attr.data-testid]="TID.refund.done">
+        <span class="success-ico" aria-hidden="true"><tui-icon icon="@tui.check" /></span>
+        <h3 class="success-title">{{ t('payments.refund.success') }}</h3>
+        <p class="success-amount num">{{ r.amount | money }}</p>
+        <p class="success-receipt">
+          {{ t('payments.refund.refundNo') }} <bdi dir="ltr" class="num receipt-no" [attr.data-testid]="TID.refund.refundNo">{{ r.refundNo }}</bdi>
+        </p>
+        <dl class="success-balance">
+          <div>
+            <dt>{{ t('payments.refund.creditAfter') }}</dt>
+            <dd class="num" [class.ok]="r.balance.credit > 0">{{ r.balance.credit | money }}</dd>
+          </div>
+          @if (r.deduction > 0) {
+            <div><dt>{{ t('payments.refund.deduction') }}</dt><dd class="num">{{ r.deduction | money }}</dd></div>
+          }
+          @if (r.deactivated) {
+            <div><dt>{{ t('payments.refund.withdrawnCount', { n: (r.withdrawn.length | num) }) }}</dt><dd>@for (w of r.withdrawn; track w.enrollmentId; let last = $last) { <bdi>{{ w.groupName }}</bdi>@if (!last) {<span>{{ sep() }}</span>} }</dd></div>
+          }
+        </dl>
+      </section>
+      <footer class="actions">
+        <button tuiButton type="button" appearance="flat" (click)="close()">{{ t('common.close') }}</button>
+        <button tuiButton type="button" appearance="accent" iconStart="@tui.printer" (click)="printVoucher()" [attr.data-testid]="TID.refund.print">
+          {{ t('payments.refund.print') }}
+        </button>
+      </footer>
+    } @else {
+      <form class="body" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        @if (!canRefund()) {
+          <p class="notice bad" role="alert"><tui-icon icon="@tui.ban" />{{ t('payments.refund.noPerm') }}</p>
+        }
+
+        <div class="cols">
+          <div class="col-form">
+            <!-- paid charges of this month and later: a tick cancels the charge and frees what was paid on it -->
+            <section class="charges" [attr.aria-busy]="state().status === 'loading'">
+              <h3 class="sec-title">{{ t('payments.refund.charges') }}</h3>
+              @if (shown(); as p) {
+                @if (p.candidates.length) {
+                  <p class="hint">{{ t('payments.refund.chargesHint') }}</p>
+                  <ul class="charge-list" role="group" [attr.aria-label]="t('payments.refund.charges')">
+                    @for (c of p.candidates; track c.id) {
+                      <li>
+                        <label tuiLabel class="charge" [class.on]="ticked(c)" [class.auto]="c.autoCancelled">
+                          <!-- tuiCheckbox needs an NgControl: without one Taiga renders it disabled -->
+                          <input tuiCheckbox type="checkbox" [ngModel]="ticked(c)" [ngModelOptions]="{ standalone: true }"
+                                 (ngModelChange)="toggle(c, $event)" [disabled]="c.autoCancelled || pending()"
+                                 [attr.data-testid]="TID.refund.charge(c.id)" />
+                          <span class="charge-text">
+                            <strong><bdi class="trunc">{{ chargeLabel(c) }}</bdi></strong>
+                            <small>
+                              @if (c.periodMonth) { {{ c.periodMonth | appDate: 'month' }} · } @else { <span class="num">{{ c.dueDate | appDate }}</span> · }
+                              {{ t('payments.refund.paidOf', { paid: (c.paidAmount | money), amount: (c.amount | money) }) }}
+                            </small>
+                          </span>
+                          @if (c.autoCancelled) { <span class="tag">{{ t('payments.refund.autoCancelled') }}</span> }
+                          <b class="num charge-amount">{{ c.paidAmount | money }}</b>
+                        </label>
+                      </li>
+                    }
+                  </ul>
+                } @else {
+                  <p class="placeholder"><tui-icon icon="@tui.receipt-text" />{{ t('payments.refund.noCharges') }}</p>
+                }
+              } @else if (state().status === 'error') {
+                <p class="placeholder bad" role="alert">
+                  <tui-icon icon="@tui.cloud-off" />{{ t('payments.refund.previewError') }}
+                  <button tuiButton type="button" size="xs" appearance="secondary" (click)="retry()">{{ t('payments.refund.retry') }}</button>
+                </p>
+              } @else {
+                <div class="skel" aria-hidden="true">@for (i of [1, 2]; track i) { <span [tuiSkeleton]="true">— — — — — — — — —</span> }</div>
+              }
+            </section>
+
+            <label tuiLabel class="deactivate" [class.on]="deactivate()">
+              <input tuiCheckbox type="checkbox" formControlName="deactivate" [attr.data-testid]="TID.refund.deactivate" />
+              <span>
+                <strong>{{ t('payments.refund.deactivate') }}</strong>
+                <small>{{ t('payments.refund.deactivateHint') }}</small>
+                @if (deactivate() && withdrawnGroups().length) {
+                  <small class="groups">{{ t('payments.refund.withdrawnFrom', { groups: withdrawnGroups().join(sep()) }) }}</small>
+                }
+              </span>
+            </label>
+
+            <div class="pair amounts">
+              <div class="field">
+                <tui-textfield tuiTextfieldSize="l">
+                  <label tuiLabel>{{ t('payments.refund.amount') }}</label>
+                  <input tuiInput formControlName="amount" inputmode="decimal" dir="ltr" autocomplete="off" class="amount-input"
+                         (input)="onAmountInput()" [attr.data-testid]="TID.refund.amount" />
+                  <span class="suffix">{{ t('payments.collect.egp') }}</span>
+                </tui-textfield>
+                <tui-error [error]="form.controls.amount.touched && ready() && split().error === 'amount' && max() > 0 ? t('payments.refund.invalidAmount') : null" />
+              </div>
+              <div class="field">
+                <tui-textfield tuiTextfieldSize="l">
+                  <label tuiLabel>{{ t('payments.refund.deduction') }}</label>
+                  <input tuiInput formControlName="deduction" inputmode="decimal" dir="ltr" autocomplete="off" class="amount-input small"
+                         (input)="onDeductionInput()" [attr.data-testid]="TID.refund.deduction" />
+                  <span class="suffix">{{ t('payments.collect.egp') }}</span>
+                </tui-textfield>
+                <tui-error [error]="ready() && split().error === 'deduction' ? t('payments.refund.invalidDeduction') : null" />
+                <small class="hint">{{ t('payments.refund.deductionHint') }}</small>
+              </div>
+            </div>
+
+            <fieldset class="methods">
+              <legend class="field-label">{{ t('payments.refund.method') }}</legend>
+              <div class="seg" role="radiogroup" [attr.aria-label]="t('payments.refund.method')">
+                @for (m of methods(); track m.value) {
+                  <label class="seg-opt" [class.on]="method() === m.value">
+                    <input type="radio" name="method" formControlName="method" [value]="m.value" [attr.data-testid]="'refund-method-' + m.value" />
+                    <span>{{ m.label | l }}</span>
+                  </label>
+                }
+              </div>
+            </fieldset>
+
+            @if (needsReference()) {
+              <div class="field">
+                <tui-textfield>
+                  <label tuiLabel>{{ t('payments.refund.reference') }}</label>
+                  <input tuiInput formControlName="reference" dir="ltr" autocomplete="off" class="ltr" [attr.data-testid]="TID.refund.reference" />
+                </tui-textfield>
+                <small class="hint">{{ t('payments.refund.referenceHint') }}</small>
+              </div>
+            }
+
+            <div class="pair">
+              <tui-textfield>
+                <label tuiLabel>{{ t('payments.refund.date') }}</label>
+                <input tuiInputDate formControlName="refundDate" [max]="today" />
+                <tui-calendar *tuiDropdown />
+              </tui-textfield>
+              <div class="field">
+                <tui-textfield>
+                  <label tuiLabel>{{ t('payments.refund.reason') }}</label>
+                  <input tuiInput formControlName="reason" autocomplete="off" maxlength="300" [attr.data-testid]="TID.refund.reason" />
+                </tui-textfield>
+                <tui-error [error]="form.controls.reason.touched && form.controls.reason.invalid ? t('payments.refund.reasonHint') : null" />
+              </div>
+            </div>
+            <tui-textfield>
+              <label tuiLabel>{{ t('payments.refund.notes') }}</label>
+              <input tuiInput formControlName="notes" autocomplete="off" maxlength="500" />
+            </tui-textfield>
+          </div>
+
+          <!-- how the maximum comes about, and how it is split -->
+          <section class="col-preview" aria-live="polite" [class.stale]="state().status === 'loading' && !!shown()">
+            <h3 class="sec-title">{{ t('payments.refund.breakdown') }}</h3>
+            @if (shown(); as p) {
+              <dl class="sum">
+                <div class="sum-row"><dt>{{ t('payments.refund.creditBefore') }}</dt><dd class="num">{{ p.creditBefore | money }}</dd></div>
+                <div class="sum-row" [class.plus]="releasedTotal() > 0">
+                  <dt>{{ t('payments.refund.released') }}</dt><dd class="num">+ {{ releasedTotal() | money }}</dd>
+                </div>
+                @for (l of p.released; track l.installmentId) {
+                  <div class="sum-sub"><dt [title]="chargeLabel(l)"><bdi>{{ chargeLabel(l) }}</bdi>@if (l.periodMonth) { · {{ l.periodMonth | appDate: 'month' }} }</dt><dd class="num">{{ l.amount | money }}</dd></div>
+                }
+                @if (p.settled.length) {
+                  <div class="sum-row minus">
+                    <dt>{{ t('payments.refund.settled') }}</dt><dd class="num">− {{ settledTotal() | money }}</dd>
+                  </div>
+                  @for (l of p.settled; track l.installmentId) {
+                    <div class="sum-sub"><dt [title]="chargeLabel(l)"><bdi>{{ chargeLabel(l) }}</bdi>@if (l.periodMonth) { · {{ l.periodMonth | appDate: 'month' }} }</dt><dd class="num">{{ l.amount | money }}</dd></div>
+                  }
+                  <p class="sum-note">{{ t('payments.refund.settledHint') }}</p>
+                }
+                <div class="sum-row total">
+                  <dt>{{ t('payments.refund.max') }}</dt>
+                  <dd class="num" [attr.data-testid]="TID.refund.max">{{ p.refundable | money }}</dd>
+                </div>
+              </dl>
+              @if (p.refundable > 0) {
+                <dl class="split">
+                  <div class="sum-row">
+                    <dt>{{ t('payments.refund.amount') }}</dt>
+                    <dd class="num strong">{{ split().amount | money }}</dd>
+                  </div>
+                  @if (split().deduction > 0) {
+                    <div class="sum-row"><dt>{{ t('payments.refund.deduction') }}</dt><dd class="num">{{ split().deduction | money }}</dd></div>
+                  }
+                  <p class="kept" [class.zero]="split().kept <= 0" [attr.data-testid]="TID.refund.kept">
+                    <tui-icon icon="@tui.piggy-bank" />{{ t('payments.refund.keptAsCredit', { amount: (split().kept | money) }) }}
+                  </p>
+                </dl>
+                @if (split().kept > 0) {
+                  <button tuiButton type="button" size="s" appearance="secondary" iconStart="@tui.arrow-up-to-line" (click)="useMax()" [disabled]="pending()">
+                    {{ t('payments.refund.useMax') }}
+                  </button>
+                }
+              } @else {
+                <p class="placeholder"><tui-icon icon="@tui.circle-slash" />{{ t('payments.refund.nothing') }}</p>
+              }
+            } @else if (state().status === 'loading') {
+              <div class="skel" aria-hidden="true">@for (i of [1, 2, 3, 4]; track i) { <span [tuiSkeleton]="true">— — — — — — —</span> }</div>
+              <p class="sr-only">{{ t('payments.refund.loading') }}</p>
+            }
+          </section>
+        </div>
+
+        <footer class="actions">
+          <button tuiButton type="button" appearance="secondary" (click)="close()" [disabled]="pending()">{{ t('common.cancel') }}</button>
+          <button tuiButton type="submit" appearance="accent" class="submit" iconStart="@tui.banknote-arrow-down" [loading]="pending()"
+                  [disabled]="!canSubmit()" [attr.data-testid]="TID.refund.submit">
+            {{ t('payments.refund.submit') }}
+            @if (split().amount > 0 && !split().error) { <bdi class="num submit-amount">{{ split().amount | money }}</bdi> }
+          </button>
+        </footer>
+      </form>
+    }
+  </div>
+</ng-container>

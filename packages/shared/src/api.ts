@@ -480,6 +480,8 @@ export interface InstallmentRow extends InstallmentPreview {
   residual: number;
   payStatus: 'paid' | 'overdue' | 'partial' | 'due' | 'upcoming' | 'cancelled';
   state: string;
+  /** what an `extra` charge is for (e.g. «مبلغ مستقطع عند الاسترداد»); other kinds: null */
+  note?: string | null;
 }
 
 export interface StudentBalance {

@@ -50,6 +50,19 @@
     "colDate": "Date",
     "colMethod": "Method",
     "colState": "Status",
-    "printReceipt": "Print receipt"
+    "printReceipt": "Print receipt",
+    "refund": "Refund",
+    "refundHint": "No credit and no paid charges to refund",
+    "refunds": "Refunds",
+    "colRefundNo": "Refund voucher #",
+    "colRefundMethod": "Paid out by",
+    "colDeduction": "Deduction",
+    "printVoucher": "Print refund voucher",
+    "voidRefund": "Cancel the refund",
+    "withdrawnNote": "Withdrawn from groups",
+    "refundDone": "Refund recorded",
+    "reloadTitle": "The student was withdrawn from the groups",
+    "reloadBody": "The student's status and enrollments changed. Reload the student now? Unsaved edits will be lost.",
+    "reload": "Reload"
   }
 }

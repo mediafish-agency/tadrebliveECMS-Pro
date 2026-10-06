@@ -54,6 +54,7 @@
     "reminders": "رسائل واتساب",
     "payments": "المدفوعات",
     "installments": "المستحقات",
+    "refunds": "عمليات الاسترداد",
     "paymentPlans": "خطط الدفع",
     "teachers": "المدرسون",
     "subjects": "المواد",
@@ -261,6 +262,16 @@
           "title": "تم إلغاء دفعة",
           "body": "{{studentName}}: {{amount}}، السبب: {{reason}}",
           "many": "دفعات ملغاة: {{count}}"
+        },
+        "refunded": {
+          "title": "تم استرداد مبلغ",
+          "body": "{{studentName}}: {{amount}}، إيصال استرداد رقم {{refundNo}}",
+          "many": "عمليات استرداد: {{count}}"
+        },
+        "refund_voided": {
+          "title": "تم إلغاء استرداد",
+          "body": "{{studentName}}: {{amount}}، السبب: {{reason}}",
+          "many": "عمليات استرداد ملغاة: {{count}}"
         }
       },
       "dues": {

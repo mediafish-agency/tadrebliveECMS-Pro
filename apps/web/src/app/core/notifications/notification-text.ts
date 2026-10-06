@@ -22,6 +22,7 @@ import { formatTime12 } from '../../shared/forms/time12';
  *
  * Params per kind (the API's `modules/notifications/events.ts`; people's names are {ar, en}, group names text):
  *   payment.collected / .voided   studentName, amount, receiptNo (+ reason)        link /m/payment/<id>
+ *   payment.refunded / .refund_voided   studentName, amount, refundNo (+ withdrawnGroups / reason)   /m/refund/<id>
  *   dues.overdue_digest           count (students), amount                         /reminders?tab=due&scope=overdue
  *   billing.monthly_ran           count (installments), month ('YYYY-MM')          /m/installment
  *   attendance.not_taken          groupName, date, startTime, endTime              /attendance/<sessionId>
@@ -44,7 +45,7 @@ import { formatTime12 } from '../../shared/forms/time12';
 
 /** Kinds the API may merge into a summary (no dedupe key), each with a `notif.k.<kind>.many` title. */
 export const MANY_KINDS: ReadonlySet<string> = new Set([
-  'payment.collected', 'payment.voided', 'session.cancelled', 'session.moved', 'session.substitute', 'import.done', 'import.failed',
+  'payment.collected', 'payment.voided', 'payment.refunded', 'payment.refund_voided', 'session.cancelled', 'session.moved', 'session.substitute', 'import.done', 'import.failed',
   'user.created', 'account.roles_changed', 'account.password_reset', 'lms.sync_failed', 'lms.no_account', 'lms.access_revoked',
 ]);
 

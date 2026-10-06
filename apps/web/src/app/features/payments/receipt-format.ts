@@ -2,7 +2,7 @@
  * Pure receipt helpers (no Angular, unit-tested in receipt-format.spec.ts): what a line adds to its description, the
  * receipt's title per payment method, and the @page rule per paper.
  */
-import { toLatinDigits, type ReceiptLine, type ReceiptPaper } from '@ecms/shared';
+import { round2, toLatinDigits, type ReceiptLine, type ReceiptPaper, type RefundVoucherLine } from '@ecms/shared';
 
 /** Bidi controls Intl and our own LTR fencing put around numbers (LRM, RLM, ALM, isolates, embeddings). */
 const BIDI = /[‎‏؜⁦-⁩‪-‮]/g;
@@ -41,3 +41,11 @@ export const THERMAL_CONTENT_MM: Record<Exclude<ReceiptPaper, 'a5'>, number> = {
 
 /** Shown next to «مقاس الورق». */
 export const PAPER_LABEL: Record<ReceiptPaper, string> = { a5: 'A5', '80mm': '80 mm', '58mm': '58 mm' };
+
+/** The signed amounts of a refund voucher's lines (+ credit / released, − settled / deduction / kept): the refunded amount. */
+export function voucherTotal(lines: readonly Pick<RefundVoucherLine, 'amount' | 'sign'>[]): number {
+  return round2(lines.reduce((s, l) => s + l.sign * l.amount, 0));
+}
+
+/** «+» or «−» before a voucher line's amount (the minus sign, not a hyphen). */
+export const voucherSign = (line: Pick<RefundVoucherLine, 'sign'>): string => (line.sign < 0 ? '−' : '+');

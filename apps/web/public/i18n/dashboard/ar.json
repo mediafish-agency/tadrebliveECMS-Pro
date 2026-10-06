@@ -21,6 +21,8 @@
     "last7Days": "آخر 7 أيام",
     "collectedMonth": "المحصَّل هذا الشهر",
     "collectedToday": "اليوم: {{amount}}",
+    "collectedMonthNet": "صافي المحصَّل هذا الشهر",
+    "refundedMonth": "الاسترداد هذا الشهر: {{amount}}",
     "overdue": "المتأخرات",
     "overdueStudents": "عدد الطلاب: {{n}}"
   },
@@ -39,6 +41,7 @@
   },
   "chart": {
     "title": "التحصيل في آخر 6 أشهر",
+    "titleNet": "صافي التحصيل في آخر 6 أشهر",
     "empty": "لم يُسجَّل أي تحصيل بعد",
     "total": "الإجمالي"
   }

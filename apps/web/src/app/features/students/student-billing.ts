@@ -3,15 +3,17 @@ import { TuiButton, TuiHint, TuiIcon, TuiNotification } from '@taiga-ui/core';
 import { TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
 import {
-  PAYMENT_METHODS, PAY_STATUS, PLAN_TYPES, TID, installmentModel, paymentModel, round2, studentPlanModel,
-  type InstallmentRow, type SelectionOption,
+  PAYMENT_METHODS, PAY_STATUS, PLAN_TYPES, REFUND_STATES, TID, installmentModel, paymentModel, round2, studentPlanModel,
+  type InstallmentRow, type RefundResponse, type RefundRow, type SelectionOption,
 } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
+import { ConfirmService } from '../../core/feedback/confirm.dialog';
 import { I18N_PIPES, ltrNumber } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { FormStore } from '../../engine/form/form-store';
 import { StatusBadge } from '../../shared/ui/status-badge';
 import { PaymentDialogs } from '../payments/payment-dialogs';
+import { hasRefundable } from '../payments/refund-form';
 import { StudentFormState } from './student-form.state';
 
 const KIND = installmentModel.fields['kind']?.options ?? [];
@@ -21,7 +23,8 @@ const PAYMENT_STATE = paymentModel.fields['state']?.options ?? [];
 
 /**
  * «خطة الدفع والمدفوعات» tab: balance summary (due up to today, overdue, credit, next due), plan cards, installments,
- * payments (+ receipts), assign plan / collect. Monthly charges are billed up to the current month only.
+ * payments (+ receipts), refunds («عمليات الاسترداد»: voucher, «إلغاء الاسترداد»), assign plan / collect / «استرداد».
+ * Monthly charges are billed up to the current month only.
  */
 @Component({
   selector: 'ecms-student-billing',
@@ -35,14 +38,20 @@ export class StudentBilling {
   private form = inject(FormStore);
   private paymentDialogs = inject(PaymentDialogs);
   private auth = inject(AuthService);
+  private confirm = inject(ConfirmService);
   private i18n = inject(I18nService);
   protected readonly TID = TID;
   protected readonly PAY_STATUS = PAY_STATUS;
   protected readonly PLAN_STATE = PLAN_STATE;
   protected readonly PAYMENT_STATE = PAYMENT_STATE;
+  protected readonly REFUND_STATES = REFUND_STATES;
 
   readonly account = computed(() => (this.state.account.hasValue() ? this.state.account.value() : null));
   readonly canCollect = computed(() => this.auth.can('payment:collect'));
+  readonly canRefund = computed(() => this.auth.can('payment:refund'));
+  /** the voucher (/print/refund/:id) needs payment:refund or refund:read */
+  readonly canSeeVoucher = computed(() => this.canRefund() || this.auth.can('refund:read'));
+  readonly refundable = computed(() => hasRefundable(this.account()));
   /** open but due after today: this month before its due day, later course installments */
   readonly notDueYet = computed(() => {
     const b = this.account()?.balance;
@@ -91,5 +100,35 @@ export class StudentBilling {
     const id = this.state.studentId();
     if (!id) return;
     void this.paymentDialogs.assignPlan({ studentId: id }).then((ok) => ok && this.state.refresh());
+  }
+
+  /** «استرداد»: refresh the account; a withdrawal also changed the student's status and enrollments → reload the form. */
+  async refund() {
+    const id = this.state.studentId();
+    if (!id) return;
+    const name = this.form.record()?.['nameAr'];
+    const r = await this.paymentDialogs.refund({ studentId: id, studentName: typeof name === 'string' ? name : `#${id}` });
+    if (!r) return;
+    this.state.refresh();
+    if (r.deactivated) await this.reloadStudent(r);
+  }
+
+  /** The status and the enrollments changed on the server: reload the record (asking first when there are unsaved edits). */
+  private async reloadStudent(_r: RefundResponse) {
+    if (this.form.dirty()) {
+      const ok = await this.confirm.ask({
+        title: this.i18n.t('students.billing.reloadTitle'),
+        message: this.i18n.t('students.billing.reloadBody'),
+        confirmText: this.i18n.t('students.billing.reload'),
+        icon: 'refresh-cw',
+      });
+      if (!ok) return;
+    }
+    await this.form.reload();
+  }
+
+  async voidRefund(r: RefundRow) {
+    const done = await this.paymentDialogs.voidRefund({ refundId: r.id, refundNo: r.refundNo, amount: r.amount });
+    if (done) this.state.refresh();
   }
 }

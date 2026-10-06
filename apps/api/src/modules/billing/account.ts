@@ -46,6 +46,7 @@ export async function studentAccount(conn: TenantConn, studentId: number, lang: 
       select i.id, i.kind, i.seq_no as "seqNo", i.period_month as "periodMonth", i.due_date as "dueDate",
         i.amount::float8 as amount, i.discount_amount::float8 as "discountAmount", i.paid_amount::float8 as "paidAmount",
         i.residual::float8 as residual, i.state, i.student_plan_id as "studentPlanId", i.group_id as "groupId", g.name as "groupName",
+        case when i.kind = 'extra' then i.note end as note,
         ${PAY_STATUS_SQL} as "payStatus"
       from installments i left join groups g on g.id = i.group_id
       where i.student_id = ${studentId}

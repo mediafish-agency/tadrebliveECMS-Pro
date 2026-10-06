@@ -4,6 +4,12 @@
     <button tuiButton appearance="secondary" type="button" iconStart="@tui.hand-coins" (click)="assignPlan()">
       {{ t('students.billing.assignPlan') }}
     </button>
+    @if (canRefund()) {
+      <button tuiButton appearance="secondary" type="button" iconStart="@tui.banknote-arrow-down" (click)="refund()" [disabled]="!refundable()"
+              [tuiHint]="refundable() ? null : t('students.billing.refundHint')" [attr.data-testid]="TID.refund.open">
+        {{ t('students.billing.refund') }}
+      </button>
+    }
     <button tuiButton appearance="accent" type="button" iconStart="@tui.banknote" (click)="collect()" [disabled]="!canCollect()"
             [attr.data-testid]="TID.payment.collect">
       {{ t('students.billing.collect') }}
@@ -87,6 +93,7 @@
                   <td class="c-due num nowrap" [attr.data-label]="t('students.billing.colDue')">{{ i.dueDate | appDate }}</td>
                   <td class="c-item item">
                     <span>{{ kind(i) }}</span>
+                    @if (i.note) { <small><bdi>{{ i.note }}</bdi></small> }
                     @if (i.groupName || i.periodMonth) {
                       <small>@if (i.groupName) { <bdi>{{ i.groupName }}</bdi> }@if (i.groupName && i.periodMonth) { · }@if (i.periodMonth) { {{ i.periodMonth | appDate: 'month' }} }</small>
                     }
@@ -147,6 +154,58 @@
         </div>
       }
     </section>
+
+    <!-- refunds («عمليات الاسترداد») -->
+    @if (acc.refunds?.length) {
+      <section class="block">
+        <h4 class="block-title"><tui-icon icon="@tui.banknote-arrow-down" aria-hidden="true" />{{ t('students.billing.refunds') }}</h4>
+        <div class="table-wrap stack-sm">
+          <table class="ecms-table pays refunds">
+            <thead>
+              <tr>
+                <th>{{ t('students.billing.colRefundNo') }}</th><th>{{ t('students.billing.colDate') }}</th>
+                <th class="end">{{ t('students.billing.colAmount') }}</th><th>{{ t('students.billing.colRefundMethod') }}</th>
+                <th>{{ t('students.billing.colState') }}</th><th class="end"><span class="sr-only">{{ t('students.billing.printVoucher') }}</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of acc.refunds; track r.id) {
+                <tr [class.muted-row]="r.state === 'void'" [attr.data-testid]="TID.refund.row(r.id)">
+                  <td class="c-item item">
+                    @if (canSeeVoucher()) {
+                      <a class="receipt num" [href]="'/print/refund/' + r.id" target="_blank" rel="noopener"><bdi dir="ltr">{{ r.refundNo }}</bdi></a>
+                    } @else {
+                      <bdi dir="ltr" class="num">{{ r.refundNo }}</bdi>
+                    }
+                    <small>
+                      <bdi>{{ r.reason }}</bdi>
+                      @if (r.deactivated) { · {{ t('students.billing.withdrawnNote') }} }
+                    </small>
+                  </td>
+                  <td class="c-due num nowrap">{{ r.refundDate | appDate }}</td>
+                  <td class="c-amount end num strong">
+                    {{ r.amount | money }}
+                    @if (r.deduction > 0) { <small class="deduction">{{ t('students.billing.colDeduction') }} {{ r.deduction | money }}</small> }
+                  </td>
+                  <td class="c-method">{{ method(r.method) }}</td>
+                  <td class="c-status"><ecms-status-badge [value]="r.state" [options]="REFUND_STATES" /></td>
+                  <td class="c-actions end">
+                    @if (canSeeVoucher()) {
+                      <a tuiIconButton appearance="flat" size="xs" iconStart="@tui.printer" [href]="'/print/refund/' + r.id" target="_blank" rel="noopener"
+                         [tuiHint]="t('students.billing.printVoucher')">{{ t('students.billing.printVoucher') }}</a>
+                    }
+                    @if (canRefund() && r.state === 'posted') {
+                      <button tuiIconButton type="button" appearance="flat-destructive" size="xs" iconStart="@tui.undo-2" (click)="voidRefund(r)"
+                              [tuiHint]="t('students.billing.voidRefund')" [attr.data-testid]="TID.refund.void(r.id)">{{ t('students.billing.voidRefund') }}</button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
   } @else if (state.account.isLoading()) {
     <!-- skeleton while the account loads -->
     <div class="kpis" aria-busy="true">

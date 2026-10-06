@@ -1,0 +1,104 @@
+<ng-container *transloco="let t">
+  @let d = data();
+  <article class="receipt" tuiTheme="light" [attr.data-paper]="paper()" [class.void]="isVoid()" [attr.data-testid]="TID.refund.voucherDoc">
+    <header class="head">
+      <div class="center">
+        @if (logo(); as src) {
+          <img class="logo" [src]="src" alt="" (error)="logo.set(null)" />
+        }
+        <div class="center-text">
+          <h1 class="center-name" dir="auto">{{ centerName() }}</h1>
+          @if (d.center.phone || d.center.address) {
+            <p class="center-sub">
+              @if (d.center.phone) { <bdi dir="ltr" class="num">{{ d.center.phone | phone }}</bdi> }
+              @if (d.center.phone && d.center.address) { <span aria-hidden="true"> · </span> }
+              @if (d.center.address) { <bdi>{{ d.center.address }}</bdi> }
+            </p>
+          }
+        </div>
+      </div>
+      <div class="doc">
+        <h2 class="doc-title" [attr.data-testid]="TID.refund.voucherTitle">{{ t('payments.voucher.title') }}</h2>
+        <p class="doc-no">
+          <span>{{ t('payments.voucher.no') }}</span>
+          <bdi dir="ltr" class="num" [attr.data-testid]="TID.refund.voucherNo">{{ d.refund.refundNo }}</bdi>
+        </p>
+      </div>
+    </header>
+
+    @if (isVoid()) {
+      <p class="void-banner" role="status" [attr.data-testid]="TID.refund.voucherVoid">{{ t('payments.voucher.voidNotice') }}</p>
+      @if (d.refund.voidReason) { <p class="void-reason"><bdi>{{ t('payments.voucher.voidReason', { reason: d.refund.voidReason }) }}</bdi></p> }
+    }
+
+    <dl class="meta">
+      <div><dt>{{ t('payments.voucher.date') }}</dt><dd class="num">{{ d.refund.createdAt | appDate: 'datetime' }}</dd></div>
+      <div>
+        <dt>{{ t('payments.voucher.method') }}</dt>
+        <dd>{{ method() }} @if (d.refund.reference) { <bdi dir="ltr" class="num ref">{{ d.refund.reference }}</bdi> }</dd>
+      </div>
+      <div><dt>{{ t('payments.voucher.paidTo') }}</dt><dd class="strong"><bdi>{{ d.student.name }}</bdi></dd></div>
+      <div><dt>{{ t('payments.voucher.code') }}</dt><dd><bdi dir="ltr" class="num">{{ d.student.code }}</bdi></dd></div>
+    </dl>
+    <dl class="meta reason">
+      <div><dt>{{ t('payments.voucher.reason') }}</dt><dd><bdi>{{ d.refund.reason }}</bdi></dd></div>
+    </dl>
+
+    @if (d.lines.length) {
+      <table class="lines">
+        <thead>
+          <tr><th scope="col">{{ t('payments.voucher.item') }}</th><th scope="col" class="end">{{ t('payments.voucher.amount') }}</th></tr>
+        </thead>
+        <tbody>
+          @for (line of d.lines; track $index) {
+            <tr [class.minus]="line.sign < 0">
+              <td>
+                <bdi>{{ line.description }}</bdi>
+                @if (extras(line); as extra) { <span class="muted"> · {{ extra }}</span> }
+              </td>
+              <td class="end num amount"><bdi dir="ltr"><span class="sign" aria-hidden="true">{{ sign(line) }}</span>{{ line.amount | money }}</bdi></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+
+    <section class="total">
+      <span class="total-label">{{ t('payments.voucher.total') }}</span>
+      <strong class="total-amount num">{{ d.refund.amount | money }}</strong>
+      <p class="words"><bdi lang="ar">{{ words() }}</bdi></p>
+    </section>
+
+    <dl class="meta compact">
+      <div><dt>{{ t('payments.voucher.creditAfter') }}</dt><dd class="num strong">{{ d.balanceAfter.credit | money }}</dd></div>
+      @if (d.balanceAfter.dueNow > 0) {
+        <div><dt>{{ t('payments.voucher.remaining') }}</dt><dd class="num strong">{{ d.balanceAfter.dueNow | money }}</dd></div>
+      }
+      @if (d.paidBy) {
+        <div><dt>{{ t('payments.voucher.paidBy') }}</dt><dd><bdi>{{ d.paidBy }}</bdi></dd></div>
+      }
+    </dl>
+    @if (d.withdrawnGroups.length) {
+      <dl class="meta">
+        <div><dt>{{ t('payments.voucher.withdrawnFrom') }}</dt><dd>@for (g of d.withdrawnGroups; track $index; let last = $last) { <bdi>{{ g }}</bdi>@if (!last) {<span>{{ sep() }}</span>} }</dd></div>
+      </dl>
+    }
+    @if (d.refund.notes) { <p class="notes" dir="auto">{{ d.refund.notes }}</p> }
+
+    <div class="closing">
+      <div class="signature">
+        <span>{{ t('payments.voucher.signature') }}</span>
+        <span class="line"></span>
+      </div>
+    </div>
+
+    @if (d.center.receiptFooter) { <p class="center-footer" dir="auto">{{ d.center.receiptFooter }}</p> }
+
+    <footer class="powered">
+      <span lang="en" dir="ltr">Powered by</span>
+      <img src="brand/tadreb-live.png" alt="tadreb.live" />
+    </footer>
+
+    @if (isVoid()) { <div class="stamp" aria-hidden="true">{{ t('payments.voucher.void') }}</div> }
+  </article>
+</ng-container>
