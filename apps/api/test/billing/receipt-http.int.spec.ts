@@ -28,6 +28,7 @@ import { pg } from '../../src/db/pg.js';
 import * as platformSchema from '../../src/db/platform.schema.js';
 import type { PlatformDb, TenantDb } from '../../src/db/types.js';
 import { BillingModule } from '../../src/modules/billing/billing.module.js';
+import { pgArray } from '../../src/modules/billing/sql.js';
 import { SettingsModule } from '../../src/modules/settings/settings.module.js';
 import { devTenantDb } from '../helpers/tenant-ctx.js';
 import { png } from '../helpers/images.js';
@@ -82,18 +83,19 @@ const upload = (token: string, data: Uint8Array, name = 'logo.png', type = 'imag
   return call('PUT', API.settings.centerLogo, { token, form });
 };
 
-let owner: TestUser;
+/** an admin (settings:center), not an owner: other specs on this database count the owners */
+let admin: TestUser;
 let secretary: TestUser;
-let ownerToken = '';
+let adminToken = '';
 let secretaryToken = '';
 let savedLogoUrl: string | null = null;
 let receiptCalls = 0;
 
 beforeAll(async () => {
   if (!up) return;
-  owner = await mkUser(realDb, ['owner'], { session: true });
+  admin = await mkUser(realDb, ['admin'], { session: true });
   secretary = await mkUser(realDb, ['secretary'], { session: true });
-  ownerToken = await tokens.signAccess(owner.id, 0, audience);
+  adminToken = await tokens.signAccess(admin.id, 0, audience);
   secretaryToken = await tokens.signAccess(secretary.id, 0, audience);
   const r = await realDb.execute(sql`select logo_url as "logoUrl" from center_settings where id = 1`);
   savedLogoUrl = (r.rows[0] as { logoUrl: string | null } | undefined)?.logoUrl ?? null;
@@ -119,6 +121,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (up) {
+    await realDb.execute(sql`update users set active = false where id = any(${pgArray([admin?.id ?? 0, secretary?.id ?? 0])}::int[])`);
     await realDb.execute(sql`delete from center_logo`);
     await realDb.execute(sql`update center_settings set logo_url = ${savedLogoUrl} where id = 1`);
   }
@@ -134,13 +137,13 @@ const receipt = (token: string) => {
 };
 
 describe('public receipt over HTTP (no sign-in)', () => {
-  keepActive(realDb, () => [owner, secretary]);
+  keepActive(realDb, () => [admin, secretary]);
   let publicUrl = '';
 
   it('200 for a valid token, with no-store / noindex / no-referrer, and only the whitelisted fields', async (t) => {
     need(t);
     const studentId = await mkStudent(realDb);
-    const paid = await call('POST', API.billing.collect, { token: ownerToken, body: { studentId, amount: 120, method: 'cash' } });
+    const paid = await call('POST', API.billing.collect, { token: adminToken, body: { studentId, amount: 120, method: 'cash' } });
     expect(paid.status).toBe(201);
     const { paymentId } = paid.json as CollectPaymentResponse;
     const tok = ((await realDb.execute(sql`select public_token as t from payments where id = ${paymentId}`)).rows[0] as { t: string }).t;
@@ -160,7 +163,7 @@ describe('public receipt over HTTP (no sign-in)', () => {
     expect(publicUrl.endsWith(`/r/${tok}`)).toBe(true);
 
     // the staff receipt carries the same link
-    const staff = await call('GET', API.billing.receipt(paymentId), { token: ownerToken });
+    const staff = await call('GET', API.billing.receipt(paymentId), { token: adminToken });
     expect((staff.json as { publicUrl: string }).publicUrl).toBe(publicUrl);
   });
 
@@ -202,27 +205,27 @@ describe('public receipt over HTTP (no sign-in)', () => {
 });
 
 describe('center logo over HTTP', () => {
-  keepActive(realDb, () => [owner, secretary]);
+  keepActive(realDb, () => [admin, secretary]);
   let logoUrl = '';
   let etag = '';
 
   it('refuses SVG (422 logo_invalid_type), an oversized file (413 logo_too_large) and a missing file (422)', async (t) => {
     need(t);
     const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><script>alert(1)</script></svg>');
-    const r1 = await upload(ownerToken, svg, 'logo.png', 'image/png');
+    const r1 = await upload(adminToken, svg, 'logo.png', 'image/png');
     expect(r1.status).toBe(422);
     expect(r1.json).toMatchObject({ code: 'logo_invalid_type' });
 
     const big = Buffer.concat([png(8, 8), Buffer.alloc(LOGO_LIMITS.maxBytes)]);
-    const r2 = await upload(ownerToken, big);
+    const r2 = await upload(adminToken, big);
     expect(r2.status).toBe(413);
     expect(r2.json).toMatchObject({ code: 'logo_too_large', message: { ar: expect.stringContaining('300') } });
 
-    const r3 = await call('PUT', API.settings.centerLogo, { token: ownerToken, form: new FormData() });
+    const r3 = await call('PUT', API.settings.centerLogo, { token: adminToken, form: new FormData() });
     expect(r3.status).toBe(422);
     expect(r3.json).toMatchObject({ code: 'logo_required' });
 
-    const r4 = await upload(ownerToken, png(1200, 100));
+    const r4 = await upload(adminToken, png(1200, 100));
     expect(r4.status).toBe(422);
     expect(r4.json).toMatchObject({ code: 'logo_too_big_dimensions' });
   });
@@ -236,14 +239,14 @@ describe('center logo over HTTP', () => {
 
   it('a PNG: 200, logo_url points at it, boot sends it', async (t) => {
     need(t);
-    const r = await upload(ownerToken, png(600, 400));
+    const r = await upload(adminToken, png(600, 400));
     expect(r.status).toBe(200);
     logoUrl = (r.json as CenterSettings).logoUrl!;
     expect(logoUrl).toMatch(/^\/api\/public\/center-logo\?v=[A-Za-z0-9_-]{22}$/);
     etag = logoUrl.split('v=')[1]!;
     const boot = await call('GET', API.boot);
     expect((boot.json as BootResponse).tenant?.logoUrl).toBe(logoUrl);
-    const audit = await realDb.execute(sql`select changes from audit_log where model = 'center-settings' and user_id = ${owner.id} order by id desc limit 1`);
+    const audit = await realDb.execute(sql`select changes from audit_log where model = 'center-settings' and user_id = ${admin.id} order by id desc limit 1`);
     const changes = (audit.rows[0] as { changes: { logoUrl: unknown[]; logo: unknown } }).changes;
     expect(changes.logoUrl[1]).toBe(logoUrl);
     expect(changes.logo).toMatchObject({ mime: 'image/png', width: 600, height: 400 });
@@ -274,7 +277,7 @@ describe('center logo over HTTP', () => {
 
   it('DELETE: logo_url cleared, GET 404, boot sends null', async (t) => {
     need(t);
-    const r = await call('DELETE', API.settings.centerLogo, { token: ownerToken });
+    const r = await call('DELETE', API.settings.centerLogo, { token: adminToken });
     expect(r.status).toBe(200);
     expect((r.json as CenterSettings).logoUrl).toBeNull();
     const g = await call('GET', API.publicLogo);
@@ -288,11 +291,11 @@ describe('center logo over HTTP', () => {
     await realDb.execute(sql`update center_settings set logo_url = 'https://cdn.example.com/logo.png' where id = 1`);
     expect(((await call('GET', API.boot)).json as BootResponse).tenant?.logoUrl).toBeNull();
     // the settings form still sees it (to tell the user to upload the logo)
-    expect(((await call('GET', API.settings.center, { token: ownerToken })).json as CenterSettings).logoUrl).toBe('https://cdn.example.com/logo.png');
-    const p = await call('PATCH', API.settings.center, { token: ownerToken, body: { logoUrl: '/api/payments/1/receipt', address: 'شارع التحرير' } });
+    expect(((await call('GET', API.settings.center, { token: adminToken })).json as CenterSettings).logoUrl).toBe('https://cdn.example.com/logo.png');
+    const p = await call('PATCH', API.settings.center, { token: adminToken, body: { logoUrl: '/api/payments/1/receipt', address: 'شارع التحرير' } });
     expect(p.status).toBe(200);
     expect((p.json as CenterSettings).logoUrl).toBe('https://cdn.example.com/logo.png');
     // «إزالة الشعار» clears the old link too
-    expect(((await call('DELETE', API.settings.centerLogo, { token: ownerToken })).json as CenterSettings).logoUrl).toBeNull();
+    expect(((await call('DELETE', API.settings.centerLogo, { token: adminToken })).json as CenterSettings).logoUrl).toBeNull();
   });
 });
