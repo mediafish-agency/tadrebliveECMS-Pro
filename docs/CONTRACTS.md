@@ -87,8 +87,12 @@ THIS FILE wins over both on naming/paths). Everything named here already exists 
   the month / installment is not delivered). Optional «سحب الطالب من جميع المجموعات»: every active / waitlist / suspended
   enrollment ends today and the student's status becomes «منسحب». Permission `payment:refund` (owner, admin, accountant;
   never the secretary), checked as `canRefund(user)`: never a teacher-limited user. Registration fees, per-session
-  charges and the imported opening debt are never released (a paid registration fee the withdrawal ends — an
-  enrollment starting today or later — is charged again and paid back from the credit).
+  charges and the imported opening debt are never released: a registration fee with money on it is never cancelled
+  when an enrollment ends (any way: refund, PATCH, suspension) or a general plan closes (`keepsPaidRegistration` in
+  plans.ts); an unpaid one still is. «سحب الطالب من جميع المجموعات» also closes the student's general plans (no
+  enrollment) from today (`closeGeneralPlans`; `RefundBreakdown.closedPlans`). A month a refund cancelled
+  (`REFUND_NOTE`) counts as billed for its enrollment: a plan change in that month and the monthly run never bill it
+  again (a new enrollment or a reactivation may).
 - **Ledger:** `payments.refunded_amount`; a posted payment always has `amount = Σ allocations + unallocated_amount +
   refunded_amount`. The credit is still Σ `unallocated_amount` of posted payments. A refund draws its amount from the
   student's posted payments newest first (`refund_sources`); voiding such a payment is 409 `payment_refunded` until the
