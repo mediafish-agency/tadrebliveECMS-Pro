@@ -9,7 +9,7 @@
  *   4. the account: the «عمليات الاسترداد» row, the credit (50), the status «منسحب», both enrollments withdrawn; the
  *      dashboard: refunded this month and the net KPI;
  *   5. «إلغاء الاسترداد»: the money is credit again (the maximum), the groups stay withdrawn;
- *   6. a secretary sees neither the «استرداد» button nor the «عمليات الاسترداد» menu entry;
+ *   6. a secretary sees neither the «استرداد» button, nor the «عمليات الاسترداد» menu entry, nor the refunds section;
  *   7. no console errors anywhere.
  *   E2E_PLATFORM_URL=http://ecms.localhost:4301 E2E_PLATFORM_EMAIL=… E2E_PLATFORM_PASSWORD=… npx playwright test e2e/refund.spec.ts
  */
@@ -225,8 +225,9 @@ test('refund: tick this month, withdraw, deduction; the voucher; the account; vo
     await sec.getByTestId(TID.form.tab('billing')).click();
     await expect(sec.getByTestId(TID.payment.collect)).toBeVisible();
     await expect(sec.getByTestId(TID.refund.open)).toHaveCount(0);
-    // the refunds table shows, without «إلغاء الاسترداد»
-    await expect(sec.getByTestId(TID.refund.row(refund.r.refundId))).toBeVisible();
+    // refunds need refund:read: no «عمليات الاسترداد» section (the account API sends none), no void
+    await expect(sec.getByText('عمليات الاسترداد')).toHaveCount(0);
+    await expect(sec.getByTestId(TID.refund.row(refund.r.refundId))).toHaveCount(0);
     await expect(sec.getByTestId(TID.refund.void(refund.r.refundId))).toHaveCount(0);
     await ctx.close();
   });
