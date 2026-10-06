@@ -1,0 +1,105 @@
+<ng-container *transloco="let t">
+  @let d = data();
+  <article class="receipt" tuiTheme="light" [attr.data-paper]="paper()" [class.void]="isVoid()" [attr.data-testid]="TID.payment.receiptDoc">
+    <header class="head">
+      <div class="center">
+        @if (logo(); as src) {
+          <img class="logo" [src]="src" alt="" [attr.data-testid]="TID.payment.receiptLogo" (error)="logo.set(null)" />
+        }
+        <div class="center-text">
+          <h1 class="center-name" dir="auto">{{ centerName() }}</h1>
+          @if (d.center.phone || d.center.address) {
+            <p class="center-sub">
+              @if (d.center.phone) { <bdi dir="ltr" class="num">{{ d.center.phone | phone }}</bdi> }
+              @if (d.center.phone && d.center.address) { <span aria-hidden="true"> · </span> }
+              @if (d.center.address) { <bdi>{{ d.center.address }}</bdi> }
+            </p>
+          }
+        </div>
+      </div>
+      <div class="doc">
+        <h2 class="doc-title" [attr.data-testid]="TID.payment.receiptTitle">{{ t(titleKey()) }}</h2>
+        <p class="doc-no">
+          <span>{{ t('payments.receipt.no') }}</span>
+          <bdi dir="ltr" class="num" [attr.data-testid]="TID.payment.receiptNo">{{ d.payment.receiptNo }}</bdi>
+        </p>
+      </div>
+    </header>
+
+    @if (isVoid()) {
+      <p class="void-banner" role="status" [attr.data-testid]="TID.payment.receiptVoid">{{ t('payments.receipt.voidNotice') }}</p>
+    }
+
+    <dl class="meta">
+      <div><dt>{{ t('payments.receipt.date') }}</dt><dd class="num">{{ d.payment.createdAt | appDate: 'datetime' }}</dd></div>
+      <div>
+        <dt>{{ t('payments.receipt.method') }}</dt>
+        <dd>{{ method() }} @if (d.payment.reference) { <bdi dir="ltr" class="num ref">{{ d.payment.reference }}</bdi> }</dd>
+      </div>
+      <div><dt>{{ t('payments.receipt.student') }}</dt><dd class="strong"><bdi>{{ d.student.name }}</bdi></dd></div>
+      <div><dt>{{ t('payments.receipt.code') }}</dt><dd><bdi dir="ltr" class="num">{{ d.student.code }}</bdi></dd></div>
+    </dl>
+
+    @if (d.lines.length) {
+      <table class="lines">
+        <thead>
+          <tr><th scope="col">{{ t('payments.receipt.item') }}</th><th scope="col" class="end">{{ t('payments.receipt.amount') }}</th></tr>
+        </thead>
+        <tbody>
+          @for (line of d.lines; track $index) {
+            <tr>
+              <td>
+                <bdi>{{ line.description }}</bdi>
+                @if (extras(line); as extra) { <span class="muted"> · {{ extra }}</span> }
+              </td>
+              <td class="end num amount">{{ line.amount | money }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+
+    <section class="total">
+      <span class="total-label">{{ t('payments.receipt.total') }}</span>
+      <strong class="total-amount num">{{ d.payment.amount | money }}</strong>
+      <p class="words"><bdi lang="ar">{{ words() }}</bdi></p>
+    </section>
+
+    <dl class="meta compact">
+      <div>
+        <dt>{{ t(d.balanceAt === 'payment' ? 'payments.receipt.remainingAfter' : 'payments.receipt.remaining') }}</dt>
+        <dd class="num strong">{{ d.balanceAfter.dueNow | money }}</dd>
+      </div>
+      @if (d.balanceAfter.totalOpen > d.balanceAfter.dueNow) {
+        <div><dt>{{ t('payments.receipt.notDueYet') }}</dt><dd class="num strong">{{ d.balanceAfter.totalOpen - d.balanceAfter.dueNow | money }}</dd></div>
+      }
+      @if (d.balanceAfter.credit > 0) {
+        <div><dt>{{ t('payments.receipt.credit') }}</dt><dd class="num strong">{{ d.balanceAfter.credit | money }}</dd></div>
+      }
+      @if (receivedBy(); as cashier) {
+        <div><dt>{{ t('payments.receipt.cashier') }}</dt><dd><bdi>{{ cashier }}</bdi></dd></div>
+      }
+    </dl>
+    @if (d.payment.notes) { <p class="notes" dir="auto">{{ d.payment.notes }}</p> }
+
+    <div class="closing">
+      <div class="signature">
+        <span>{{ t('payments.receipt.signature') }}</span>
+        <span class="line"></span>
+      </div>
+      <figure class="qr">
+        <img [src]="qr().src" [alt]="t('payments.receipt.qrAlt')" [attr.data-testid]="TID.payment.receiptQr" />
+        <figcaption>{{ t('payments.receipt.qrCaption') }}</figcaption>
+      </figure>
+    </div>
+
+    @if (d.center.receiptFooter) { <p class="center-footer" dir="auto">{{ d.center.receiptFooter }}</p> }
+
+    <footer class="powered">
+      <span lang="en" dir="ltr">Powered by</span>
+      <img src="brand/tadreb-live.png" alt="tadreb.live" />
+    </footer>
+
+    @if (isVoid()) { <div class="stamp" aria-hidden="true">{{ t('payments.receipt.void') }}</div> }
+  </article>
+</ng-container>

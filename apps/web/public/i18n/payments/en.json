@@ -56,7 +56,12 @@
     }
   },
   "receipt": {
-    "title": "Payment receipt",
+    "title": "Receipt",
+    "titleCash": "Cash receipt",
+    "titlePayment": "Payment receipt",
+    "titlePublic": "View receipt",
+    "docTitle": "Receipt {{no}}",
+    "toolbar": "Receipt tools",
     "print": "Print",
     "no": "Receipt #",
     "date": "Date",
@@ -67,13 +72,21 @@
     "total": "Total",
     "method": "Method",
     "remaining": "Balance due up to today",
+    "remainingAfter": "Due after this payment",
     "notDueYet": "Not due yet",
     "credit": "Student credit",
     "cashier": "Received by",
     "signature": "Signature",
     "void": "VOID",
+    "voidNotice": "This receipt is void",
     "notFound": "This receipt does not exist or you cannot view it",
-    "paper": "Paper"
+    "paper": "Paper",
+    "qrCaption": "Scan the code to view this receipt",
+    "qrAlt": "QR code of the receipt link",
+    "publicNotFound": "This receipt link is not valid or no longer available",
+    "publicNotFoundHint": "Scan the code printed on the receipt again, or contact the center.",
+    "loadFailed": "Could not load the receipt. Try again.",
+    "retry": "Retry"
   },
   "plan": {
     "assign": "Assign plan",

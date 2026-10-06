@@ -14,6 +14,13 @@ import { UserPrefs } from './core/prefs/user-prefs.service';
 import { NAV_BADGES } from './core/notifications/nav-badges';
 import { NotificationsStore } from './core/notifications/notifications.store';
 
+/**
+ * Pages anyone holding a link may open, signed in or not (the public receipt /r/<token>): the app never restores a
+ * session there, so nothing authenticated runs (no refresh, no notification stream, no LMS status) and a staff member
+ * scanning a student's QR does not bring their own session into it.
+ */
+export const SESSION_FREE_PATH = /^\/r\//;
+
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
@@ -41,6 +48,7 @@ export const appConfig: ApplicationConfig = {
       const prefs = inject(UserPrefs);
       inject(ThemeService);
       await ctx.load();
+      if (SESSION_FREE_PATH.test(location.pathname)) return;
       if (await auth.tryRestore()) {
         const lang = auth.user()?.settings?.lang;
         if (lang) i18n.setLang(lang);

@@ -1,0 +1,38 @@
+<ng-container *transloco="let t">
+  <nav class="toolbar no-print" [attr.aria-label]="t('payments.receipt.toolbar')">
+    <button tuiButton type="button" appearance="accent" iconStart="@tui.printer" (click)="print()" [disabled]="!data()"
+            [attr.data-testid]="TID.payment.receiptPrint">
+      {{ t('payments.receipt.print') }}
+    </button>
+    <button tuiButton type="button" appearance="secondary" iconStart="@tui.languages" (click)="i18n.toggle()">
+      {{ i18n.lang() === 'ar' ? 'English' : 'العربية' }}
+    </button>
+  </nav>
+
+  @switch (state()) {
+    @case ('ready') {
+      <ecms-receipt-document class="enter" [data]="data()!" [paper]="paper()" [online]="true" />
+    }
+    @case ('not-found') {
+      <div class="receipt-state" tuiTheme="light" [attr.data-testid]="TID.payment.receiptNotFound">
+        <ecms-empty-state icon="receipt-text" [title]="t('payments.receipt.publicNotFound')" [message]="t('payments.receipt.publicNotFoundHint')" />
+      </div>
+    }
+    @case ('failed') {
+      <div class="receipt-state" tuiTheme="light">
+        <ecms-empty-state icon="wifi-off" [title]="t('payments.receipt.loadFailed')" message="">
+          <button tuiButton type="button" size="m" appearance="secondary" iconStart="@tui.refresh-cw" (click)="retry()">{{ t('payments.receipt.retry') }}</button>
+        </ecms-empty-state>
+      </div>
+    }
+    @default {
+      <div class="receipt-state skeleton" tuiTheme="light" aria-busy="true">
+        <span class="sk sk-title" [tuiSkeleton]="true">—</span>
+        <span class="sk sk-line" [tuiSkeleton]="true">—</span>
+        <span class="sk sk-line short" [tuiSkeleton]="true">—</span>
+        <span class="sk sk-block" [tuiSkeleton]="true">—</span>
+        <span class="sk sk-line" [tuiSkeleton]="true">—</span>
+      </div>
+    }
+  }
+</ng-container>

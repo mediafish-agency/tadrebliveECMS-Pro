@@ -1,107 +1,25 @@
 <ng-container *transloco="let t">
-  <nav class="toolbar no-print" [attr.aria-label]="t('payments.receipt.title')">
-    <button tuiButton type="button" appearance="accent" iconStart="@tui.printer" (click)="print()" [disabled]="!data()">
+  <nav class="toolbar no-print" [attr.aria-label]="t('payments.receipt.toolbar')">
+    <button tuiButton type="button" appearance="accent" iconStart="@tui.printer" (click)="print()" [disabled]="!data()"
+            [attr.data-testid]="TID.payment.receiptPrint">
       {{ t('payments.receipt.print') }}
     </button>
     <button tuiButton type="button" appearance="secondary" iconStart="@tui.languages" (click)="i18n.toggle()">
       {{ i18n.lang() === 'ar' ? 'English' : 'العربية' }}
     </button>
     @if (data()) {
-      <span class="paper-hint">{{ t('payments.receipt.paper') }} <bdi dir="ltr">{{ paper() === '80mm' ? '80 mm' : 'A5' }}</bdi></span>
+      <span class="paper-hint">{{ t('payments.receipt.paper') }} <bdi dir="ltr">{{ paperLabel() }}</bdi></span>
     }
   </nav>
 
   @if (data(); as d) {
-    <article class="receipt enter" tuiTheme="light" [class.thermal]="paper() === '80mm'" [class.void]="isVoid()">
-      <header class="head">
-        <div class="center">
-          @if (d.center.logoUrl) { <img class="logo" [src]="d.center.logoUrl" alt="" /> }
-          <div class="center-text">
-            <h1 class="center-name">{{ centerName() }}</h1>
-            @if (d.center.phone || d.center.address) {
-              <p class="center-sub">
-                @if (d.center.phone) { <bdi dir="ltr" class="num">{{ d.center.phone | phone }}</bdi> }
-                @if (d.center.phone && d.center.address) { <span aria-hidden="true"> · </span> }
-                @if (d.center.address) { <span>{{ d.center.address }}</span> }
-              </p>
-            }
-          </div>
-        </div>
-        <div class="doc">
-          <h2 class="doc-title">{{ t('payments.receipt.title') }}</h2>
-          <p class="doc-no">
-            <span>{{ t('payments.receipt.no') }}</span>
-            <bdi dir="ltr" class="num" [attr.data-testid]="TID.payment.receiptNo">{{ d.payment.receiptNo }}</bdi>
-          </p>
-        </div>
-      </header>
-
-      <dl class="meta">
-        <div><dt>{{ t('payments.receipt.date') }}</dt><dd class="num">{{ d.payment.createdAt | appDate: 'datetime' }}</dd></div>
-        <div><dt>{{ t('payments.receipt.method') }}</dt><dd>{{ method() }} @if (d.payment.reference) { <bdi dir="ltr" class="num ref">{{ d.payment.reference }}</bdi> }</dd></div>
-        <div class="span"><dt>{{ t('payments.receipt.student') }}</dt><dd class="strong">{{ d.student.name }}</dd></div>
-        <div><dt>{{ t('payments.receipt.code') }}</dt><dd><bdi dir="ltr" class="num">{{ d.student.code }}</bdi></dd></div>
-      </dl>
-
-      @if (d.lines.length) {
-        <table class="lines">
-          <thead>
-            <tr><th>{{ t('payments.receipt.item') }}</th><th class="end">{{ t('payments.receipt.amount') }}</th></tr>
-          </thead>
-          <tbody>
-            @for (line of d.lines; track $index) {
-              <tr>
-                <td>
-                  <bdi>{{ line.description }}</bdi>
-                  @if (lineExtras(line); as extra) { <span class="muted"> · {{ extra }}</span> }
-                </td>
-                <td class="end num">{{ line.amount | money }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      }
-
-      <section class="total">
-        <span class="total-label">{{ t('payments.receipt.total') }}</span>
-        <strong class="total-amount num">{{ d.payment.amount | money }}</strong>
-        <p class="words"><bdi lang="ar">{{ words() }}</bdi></p>
-      </section>
-
-      <dl class="meta compact">
-        <div><dt>{{ t('payments.receipt.remaining') }}</dt><dd class="num strong">{{ d.balanceAfter.dueNow | money }}</dd></div>
-        @if (d.balanceAfter.totalOpen > d.balanceAfter.dueNow) {
-          <div><dt>{{ t('payments.receipt.notDueYet') }}</dt><dd class="num">{{ d.balanceAfter.totalOpen - d.balanceAfter.dueNow | money }}</dd></div>
-        }
-        @if (d.balanceAfter.credit > 0) {
-          <div><dt>{{ t('payments.receipt.credit') }}</dt><dd class="num">{{ d.balanceAfter.credit | money }}</dd></div>
-        }
-        @if (d.receivedBy) {
-          <div><dt>{{ t('payments.receipt.cashier') }}</dt><dd>{{ d.receivedBy }}</dd></div>
-        }
-      </dl>
-      @if (d.payment.notes) { <p class="notes">{{ d.payment.notes }}</p> }
-
-      <div class="signature">
-        <span>{{ t('payments.receipt.signature') }}</span>
-        <span class="line"></span>
-      </div>
-
-      @if (d.center.receiptFooter) { <p class="center-footer">{{ d.center.receiptFooter }}</p> }
-
-      <footer class="powered" dir="ltr">
-        <span>Powered by</span>
-        <img src="brand/tadreb-live.png" alt="tadreb.live" />
-      </footer>
-
-      @if (isVoid()) { <div class="stamp" aria-hidden="true">{{ t('payments.receipt.void') }}</div> }
-    </article>
+    <ecms-receipt-document class="enter" [data]="d" [paper]="paper()" />
   } @else if (error()) {
-    <div class="receipt state" tuiTheme="light">
+    <div class="receipt-state" tuiTheme="light">
       <ecms-empty-state icon="receipt-text" [title]="t('payments.receipt.notFound')" message="" />
     </div>
   } @else {
-    <div class="receipt skeleton" tuiTheme="light" aria-busy="true">
+    <div class="receipt-state skeleton" tuiTheme="light" aria-busy="true">
       <span class="sk sk-title" [tuiSkeleton]="true">—</span>
       <span class="sk sk-line" [tuiSkeleton]="true">—</span>
       <span class="sk sk-line short" [tuiSkeleton]="true">—</span>

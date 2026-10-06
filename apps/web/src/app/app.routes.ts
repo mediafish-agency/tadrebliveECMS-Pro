@@ -17,6 +17,8 @@ export const routes: Routes = [
   { path: 'download', loadComponent: () => import('./features/download/download.page').then((m) => m.DownloadPage) },
   { path: 'downloads', redirectTo: 'download' }, // the installers' folder itself (Caddy serves only /downloads/<file>)
   { path: 'print/receipt/:id', canActivate: [authGuard], loadComponent: () => import('./features/payments/receipt.page').then((m) => m.ReceiptPage) },
+  // The receipt behind a printed QR: public (no guard, no shell, no session restore: see SESSION_FREE_PATH)
+  { path: 'r/:token', loadComponent: () => import('./features/payments/public-receipt.page').then((m) => m.PublicReceiptPage) },
   {
     path: '',
     canActivate: [authGuard],
