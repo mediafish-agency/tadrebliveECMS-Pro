@@ -1,0 +1,87 @@
+/**
+ * The center logo (tenant hosts):
+ *   PUT    /api/settings/center/logo   multipart `file` (settings:center): PNG / JPEG / WebP by its bytes, LOGO_LIMITS
+ *   DELETE /api/settings/center/logo   (settings:center)
+ *   GET    /api/public/center-logo     no sign-in: the bytes with their stored type; ETag / If-None-Match → 304;
+ *                                      `?v=<current etag>` → cached for a year (the URL changes with the logo)
+ * The image is never sniffed as anything else by the browser (nosniff) and can run nothing (CSP sandbox).
+ */
+import {
+  type ArgumentsHost, Catch, Controller, Delete, type ExceptionFilter, Get, Headers, PayloadTooLargeException, Put, Query, Res, UploadedFile,
+  UseFilters, UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
+import type { Response } from 'express';
+import multer from 'multer';
+import { LOGO_LIMITS, RECEIPT_ERRORS, type CenterSettings } from '@ecms/shared';
+import { Can, Public } from '../../auth/decorators.js';
+import { tableError } from '../../core/http/errors.js';
+import { assertCan } from '../../core/tenancy/tenant-context.js';
+import { checkLogo } from './logo-image.js';
+import { SettingsService } from './settings.service.js';
+
+/** Multer's LIMIT_FILE_SIZE surfaces as 413: answer it with the logo's bilingual message. */
+@Catch(PayloadTooLargeException)
+class LogoTooLargeFilter implements ExceptionFilter {
+  catch(_e: PayloadTooLargeException, host: ArgumentsHost): void {
+    const err = tableError(RECEIPT_ERRORS, 'logo_too_large');
+    host.switchToHttp().getResponse<Response>().status(err.getStatus()).json(err.getResponse());
+  }
+}
+
+interface UploadedLogo {
+  buffer: Buffer;
+  size: number;
+}
+
+/** `If-None-Match: "a", W/"b"` / `*` holds the ETag? */
+function matches(ifNoneMatch: string | undefined, etag: string): boolean {
+  if (!ifNoneMatch) return false;
+  return ifNoneMatch.split(',').map((s) => s.trim().replace(/^W\//, '')).some((s) => s === '*' || s === `"${etag}"`);
+}
+
+@Controller()
+export class CenterLogoController {
+  constructor(private readonly settings: SettingsService) {}
+
+  @Put('api/settings/center/logo')
+  @Can('settings:center')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @UseFilters(LogoTooLargeFilter)
+  @UseInterceptors(FileInterceptor('file', { storage: multer.memoryStorage(), limits: { fileSize: LOGO_LIMITS.maxBytes, files: 1, fields: 5 } }))
+  async upload(@UploadedFile() file: UploadedLogo | undefined): Promise<CenterSettings> {
+    assertCan('settings:center');
+    if (!file?.buffer?.length) throw tableError(RECEIPT_ERRORS, 'logo_required');
+    const checked = checkLogo(file.buffer);
+    if (!checked.ok) throw tableError(RECEIPT_ERRORS, checked.code);
+    return this.settings.setLogo(file.buffer, checked.image);
+  }
+
+  @Delete('api/settings/center/logo')
+  @Can('settings:center')
+  remove(): Promise<CenterSettings> {
+    assertCan('settings:center');
+    return this.settings.removeLogo();
+  }
+
+  @Public()
+  @Get('api/public/center-logo')
+  async logo(@Query('v') v: string | undefined, @Headers('if-none-match') ifNoneMatch: string | undefined, @Res() res: Response): Promise<void> {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    const row = await this.settings.getLogo();
+    if (!row) {
+      res.setHeader('Cache-Control', 'no-cache');
+      throw tableError(RECEIPT_ERRORS, 'logo_not_found');
+    }
+    res.setHeader('ETag', `"${row.etag}"`);
+    res.setHeader('Cache-Control', v === row.etag ? 'public, max-age=31536000, immutable' : 'no-cache');
+    if (matches(ifNoneMatch, row.etag)) {
+      res.status(304).end();
+      return;
+    }
+    res.status(200).type(row.mime).setHeader('Content-Length', String(row.data.length));
+    res.end(row.data);
+  }
+}

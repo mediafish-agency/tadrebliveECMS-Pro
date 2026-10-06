@@ -83,6 +83,6 @@ export class BillingController {
   @Get('payments/:id/receipt')
   receipt(@Param('id', ParseIntPipe) id: number): Promise<ReceiptData> {
     assertCanAny('payment:read', 'payment:collect');
-    return receiptData(tdb(), id, ctx().lang);
+    return receiptData(tdb(), id, ctx().lang, currentTenant());
   }
 }

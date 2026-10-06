@@ -63,7 +63,7 @@ export class TenantsService {
     else this.provisioning.start(t!.id);
 
     return {
-      tenantId: t!.id, slug: t!.slug, url: publicUrl(domain, isProd()), ownerLogin: e164ToLocal(phone), ownerPassword: password,
+      tenantId: t!.id, slug: t!.slug, url: publicUrl(domain, isProd(), e.DEV_WEB_PORT), ownerLogin: e164ToLocal(phone), ownerPassword: password,
       status: await this.status(t!.id),
     };
   }
@@ -73,7 +73,7 @@ export class TenantsService {
     const base = env().TENANT_BASE_DOMAIN;
     return rows.map((t) => ({
       id: t.id, slug: t.slug, nameAr: t.nameAr, nameEn: t.nameEn, status: t.status, plan: t.plan, ownerName: t.ownerName, ownerPhone: t.ownerPhone,
-      url: publicUrl(primaryDomainFor(t.slug, base), isProd()), schemaVersion: t.schemaVersion, migrationError: t.migrationError, createdAt: t.createdAt.toISOString(),
+      url: publicUrl(primaryDomainFor(t.slug, base), isProd(), env().DEV_WEB_PORT), schemaVersion: t.schemaVersion, migrationError: t.migrationError, createdAt: t.createdAt.toISOString(),
     }));
   }
 
@@ -82,7 +82,7 @@ export class TenantsService {
     const steps = t.provisionSteps.length ? (t.provisionSteps as ProvisionStatus['steps']) : initialSteps();
     return {
       tenantId: t.id, slug: t.slug, status: t.status, steps, error: t.migrationError,
-      url: publicUrl(primaryDomainFor(t.slug, env().TENANT_BASE_DOMAIN), isProd()),
+      url: publicUrl(primaryDomainFor(t.slug, env().TENANT_BASE_DOMAIN), isProd(), env().DEV_WEB_PORT),
     };
   }
 

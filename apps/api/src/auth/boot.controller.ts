@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { Controller, Get } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
-import type { BootResponse, TenantPublicInfo } from '@ecms/shared';
+import { renderableLogo, type BootResponse, type TenantPublicInfo } from '@ecms/shared';
 import { eq } from 'drizzle-orm';
 import { env } from '../config/env.js';
 import { ctx } from '../core/tenancy/tenant-context.js';
@@ -35,7 +35,8 @@ export class BootController {
       .from(centerSettings).where(eq(centerSettings.id, 1)).limit(1);
     const tenant: TenantPublicInfo = {
       id: t.id, slug: t.slug, nameAr: s?.nameAr ?? t.nameAr, nameEn: s?.nameEn ?? t.nameEn,
-      logoUrl: s?.logoUrl ?? null, brand: s?.brand ?? null, status: t.status,
+      // only the uploaded logo (a same-origin path): the CSP blocks a link to another site anyway
+      logoUrl: renderableLogo(s?.logoUrl), brand: s?.brand ?? null, status: t.status,
     };
     return { kind: 'tenant', tenant, ...base };
   }

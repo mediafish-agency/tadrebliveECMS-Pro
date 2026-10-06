@@ -3,6 +3,7 @@ import { type ArgumentsHost, Catch, type ExceptionFilter, Logger } from '@nestjs
 import type { Request, Response } from 'express';
 import { maybeCtx } from '../tenancy/tenant-context.js';
 import { mapError } from './error-mapping.js';
+import { redactPath } from './request-log.js';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -16,7 +17,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const c = maybeCtx() ?? req.ecms;
     if (unexpected) {
       const err = exception instanceof Error ? exception : new Error(String(exception));
-      this.logger.error({ msg: err.message, rid: c?.requestId, tenant: c?.tenant?.slug, path: req.originalUrl, stack: err.stack });
+      this.logger.error({ msg: err.message, rid: c?.requestId, tenant: c?.tenant?.slug, path: redactPath(req.originalUrl), stack: err.stack });
       if (c?.requestId) body.details = { ...body.details, requestId: c.requestId };
     }
     if (res.headersSent) {

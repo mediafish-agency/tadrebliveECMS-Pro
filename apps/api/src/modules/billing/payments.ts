@@ -2,7 +2,7 @@
  * Collecting and voiding payments. Each operation is one transaction that first locks the
  * student row (SELECT … FOR UPDATE), which serializes every money movement of that student.
  */
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { cairoToday, round2, type CollectPaymentRequest, type CollectPaymentResponse, type StudentBalance } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
 import { payments } from '../../db/tenant.schema.js';
@@ -13,6 +13,7 @@ import { paymentCollected, paymentVoided } from '../notifications/events.js';
 import { allocate, validateManualAllocations, type AllocationResult } from './billing.logic.js';
 import { applyCredit, audit, lockStudents, openItems, postAllocations, studentBalance } from './ledger.js';
 import { ensureMonthlyCharges } from './plans.js';
+import { newReceiptToken } from './receipt-link.js';
 import { isUniqueViolation, one, rows } from './sql.js';
 
 const ERR = {
@@ -166,6 +167,7 @@ export async function collectPayment(tx: TenantConn, req: CollectPaymentRequest,
       receivedBy: actor.userId,
       unallocatedAmount: result.leftover,
       idempotencyKey,
+      publicToken: newReceiptToken(),
       createdBy: actor.userId,
       updatedBy: actor.userId,
     }).returning({ id: payments.id });
@@ -176,6 +178,9 @@ export async function collectPayment(tx: TenantConn, req: CollectPaymentRequest,
   }
 
   await postAllocations(tx, result.allocations.map((a) => ({ ...a, paymentId })), false);
+  // what the receipt prints as «المستحق» / «الرصيد» after this payment: paper, reprint and the online receipt agree
+  const balance = await studentBalance(tx, req.studentId);
+  await tx.update(payments).set({ balanceSnapshot: balance }).where(eq(payments.id, paymentId));
   await audit(tx, {
     userId: actor.userId, model: 'payment', recordId: paymentId, action: 'create', ip: actor.ip,
     changes: {
@@ -187,7 +192,7 @@ export async function collectPayment(tx: TenantConn, req: CollectPaymentRequest,
   await notify(paymentCollected({ paymentId, receiptNo: receiptNo!, amount, method: req.method, studentId: req.studentId }, actor.userId));
   notifyBadges({ money: true });
 
-  return { paymentId, receiptNo: receiptNo!, allocations: result.allocations, unallocated: result.leftover, balance: await studentBalance(tx, req.studentId) };
+  return { paymentId, receiptNo: receiptNo!, allocations: result.allocations, unallocated: result.leftover, balance };
 }
 
 export interface VoidResult {

@@ -47,7 +47,7 @@ export function isLoopback(addr: string | null | undefined): boolean {
 /** Primary subdomain of a center: `<slug>.<TENANT_BASE_DOMAIN>`. */
 export const primaryDomainFor = (slug: string, baseDomain: string): string => `${slug}.${baseDomain.toLowerCase()}`;
 
-/** Public URL of a host (https in production; dev web server on 4300 otherwise). */
-export function publicUrl(host: string, production: boolean): string {
-  return production ? `https://${host}` : `http://${host}:4300`;
+/** Public URL of a host (https in production; the dev web server, port 4300 unless given, otherwise). */
+export function publicUrl(host: string, production: boolean, devPort = 4300): string {
+  return production ? `https://${host}` : `http://${host}:${devPort}`;
 }

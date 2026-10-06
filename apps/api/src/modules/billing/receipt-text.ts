@@ -42,4 +42,4 @@ export function describeLine(s: LineSource, lang: Lang): string {
 }
 
 export const CREDIT_LINE: Record<Lang, string> = { ar: 'رصيد مقدّم للطالب', en: 'Advance credit' };
-export const VOID_LINE: Record<Lang, string> = { ar: 'إيصال ملغي', en: 'Voided receipt' };
+export const VOID_LINE: Record<Lang, string> = { ar: 'إيصال ملغى', en: 'Voided receipt' };
