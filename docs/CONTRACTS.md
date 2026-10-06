@@ -22,7 +22,7 @@ THIS FILE wins over both on naming/paths). Everything named here already exists 
   `SEEDED_ROLES`, `allPermissions`); `import.ts` (mapping DTOs, `suggestMapping`, `headerSignature`, limits);
   `api.ts` all other DTOs (boot/auth/settings/attendance/billing/dashboard/platform); `routes.ts` (`API.*` URLs);
   `testids.ts` (`TID.*` data-testid values); `eg/*` (phones, national ID, Arabic normalization, money, calendar);
-  `lms.ts` (LMS integration: sync statuses, DTOs of `API.lms.*`, error codes, `academicMonths`, `lmsSlotKey`; owned by
+  `receipt.ts` (receipts and the center logo, see below); `lms.ts` (LMS integration: sync statuses, DTOs of `API.lms.*`, error codes, `academicMonths`, `lmsSlotKey`; owned by
   the LMS Step 0 contract, docs/LMS.md — the LMS API and web agents read it, they do not change it).
 - Field keys are camelCase and equal Drizzle property names. Model names are kebab-case (`payment-plan`).
 - many2one values: API **returns** `{id, display}` objects (or null) in records; clients **send** plain ids.
@@ -54,7 +54,7 @@ THIS FILE wins over both on naming/paths). Everything named here already exists 
   (`devTenantDb(name)`, `withTenant(db, fn)`) runs code in a tenant context against a local DB.
 
 ## Receipts and the center logo (round 4)
-- **DTOs** (`api.ts`): `PublicReceiptData` (the public whitelist: center name / phone / address / renderable logo / footer /
+- **DTOs** (`receipt.ts`, its own module so the web's initial bundle carries none of it): `PublicReceiptData` (the public whitelist: center name / phone / address / renderable logo / footer /
   paper, payment receiptNo / dates / amount / method / reference / state / notes, `lines`, `balanceAfter` + `balanceAt`
   ('payment' = the snapshot stored at collect time, 'now' = live: older or voided payments), `student {code, name}`,
   `publicUrl`); `ReceiptData extends PublicReceiptData` (+ `payment.id`, `student.id/phone`, `receivedBy`);
@@ -80,7 +80,7 @@ THIS FILE wins over both on naming/paths). Everything named here already exists 
   dev: `http://<slug>.ecms.localhost:<DEV_WEB_PORT>`, default 4300). Logs show `/r/:token` (`redactPath`).
 - **Web:** `features/payments/receipt-document` (presentational), `receipt-format.ts`, `receipt-qr.ts` (lean-qr, lazy
   chunks only), `receipt-print.ts`; routes `print/receipt/:id` (staff) and `r/:token` (public: no guard, no shell, no
-  session restore — `SESSION_FREE_PATH` in app.config.ts).
+  session restore — `SESSION_FREE_PATH` in app.config.ts), both loaded from one lazy entry (`receipt-pages.ts`).
 
 ## Web conventions (apps/web, Angular 22)
 - Standalone components only, `ChangeDetectionStrategy.OnPush`, signals (`signal/computed/effect`, `input()/output()/model()`),

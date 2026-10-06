@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LOGO_LIMITS, RECEIPT_ERRORS, RECEIPT_TOKEN_RE, renderableLogo } from '../src/api.js';
+import { LOGO_LIMITS, RECEIPT_ERRORS, RECEIPT_TOKEN_RE, renderableLogo } from '../src/receipt.js';
 
 describe('renderableLogo: only a same-origin path is ever rendered', () => {
   it('keeps the uploaded logo path', () => {
