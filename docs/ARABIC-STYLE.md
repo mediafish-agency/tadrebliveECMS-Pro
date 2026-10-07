@@ -161,5 +161,17 @@ Example from the owner: «رقم المحمول». Not the Gulf «رقم الج�
 | LMS sync statuses | قيد المزامنة، لا توجد دورة مرتبطة، لا يوجد حساب على المنصة، أكثر من حساب، مشترك، جارٍ الإلغاء، أُلغي الاشتراك، موقوف، مشترك مسبقًا، تعذّرت المزامنة، مُستبعَد | متزامن، مفيش حساب |
 | Needs attention / retry / skip | تحتاج متابعة / إعادة المحاولة / تخطي | |
 | Search the LMS for an account | بحث في المنصة | |
+| Marks (section, tab) | الدرجات / الدرجات والنتائج | العلامات |
+| Recitation (oral test each session) / its box | التسميع / «تسميع» | التسميع الشفوي، الحفظ |
+| Homework / its box | الواجب / «واجب» | الهوم ورك |
+| Exam (quiz or test) | الاختبار / الاختبارات | الامتحان (only a session kind label kept as an import alias) |
+| Maximum mark | الدرجة العظمى | الدرجة النهائية، من كام |
+| A score out of the maximum | «18 من 20» | 18/20 في النص العربي |
+| Rating (Egyptian scale) | التقدير: ممتاز، جيد جدًا، جيد، مقبول، ضعيف | امتياز، كويس |
+| Publish / unpublish exam results | نشر النتائج / إلغاء النشر | إعلان النتيجة |
+| The student's results link | رابط النتائج («إنشاء رابط جديد») | لينك الدرجات |
+| Marks message recipients | ولي الأمر / الطالب («إرسال الدرجات إلى ولي الأمر عبر واتساب») | |
+| Send the next WhatsApp message | إرسال للتالي | ابعت اللي بعده |
+| A visit to another group (results page) | في مجموعة أخرى | |
 
 When a term is missing here, choose the word an Egyptian ministry or school letter would use. Report the choice so that it can be added to this glossary.

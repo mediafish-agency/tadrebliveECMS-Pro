@@ -8,7 +8,7 @@
   "recitation": "التسميع",
   "homework": "الواجب",
   "exams": "الاختبارات",
-  "attended": "حضر {{n}} من {{of}}",
+  "attended": "عدد الحصص: {{n}} من {{of}}",
   "of": "{{score}} من {{max}}",
   "count": "عدد الدرجات: {{n}}",
   "examResults": "نتائج الاختبارات",

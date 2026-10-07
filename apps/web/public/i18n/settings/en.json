@@ -253,9 +253,9 @@
       "ratings": "Ratings",
       "ratingCol": "Rating",
       "rangeCol": "Percentage",
-      "rangeTop": "{{min}}% or more",
-      "rangeMid": "From {{min}}% to below {{max}}%",
-      "rangeBottom": "Below {{max}}%"
+      "rangeTop": "{{min}} or more",
+      "rangeMid": "From {{min}} to below {{max}}",
+      "rangeBottom": "Below {{max}}"
     }
   }
 }

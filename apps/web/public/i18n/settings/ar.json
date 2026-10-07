@@ -253,9 +253,9 @@
       "ratings": "التقديرات",
       "ratingCol": "التقدير",
       "rangeCol": "النسبة المئوية",
-      "rangeTop": "{{min}}% فأكثر",
-      "rangeMid": "من {{min}}% إلى أقل من {{max}}%",
-      "rangeBottom": "أقل من {{max}}%"
+      "rangeTop": "{{min}} فأكثر",
+      "rangeMid": "من {{min}} إلى أقل من {{max}}",
+      "rangeBottom": "أقل من {{max}}"
     }
   }
 }

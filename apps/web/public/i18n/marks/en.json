@@ -8,7 +8,7 @@
   "recitation": "Recitation",
   "homework": "Homework",
   "exams": "Exams",
-  "attended": "Attended {{n}} of {{of}}",
+  "attended": "Sessions: {{n}} of {{of}}",
   "of": "{{score}} / {{max}}",
   "count": "Marks: {{n}}",
   "examResults": "Exam results",

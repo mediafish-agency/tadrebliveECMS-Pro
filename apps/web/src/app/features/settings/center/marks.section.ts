@@ -64,11 +64,11 @@ type MarksForm = ReturnType<typeof buildForm>;
                   <td><span class="dot" aria-hidden="true"></span>{{ r.label | l }}</td>
                   <td>
                     @if (i === 0) {
-                      {{ 'settings.center.marks.rangeTop' | transloco: { min: (r.min | num) } }}
+                      {{ 'settings.center.marks.rangeTop' | transloco: { min: (r.min | num: 0 : 'percent') } }}
                     } @else if (r.min > 0) {
-                      {{ 'settings.center.marks.rangeMid' | transloco: { min: (r.min | num), max: (ratings[i - 1].min | num) } }}
+                      {{ 'settings.center.marks.rangeMid' | transloco: { min: (r.min | num: 0 : 'percent'), max: (ratings[i - 1].min | num: 0 : 'percent') } }}
                     } @else {
-                      {{ 'settings.center.marks.rangeBottom' | transloco: { max: (ratings[i - 1].min | num) } }}
+                      {{ 'settings.center.marks.rangeBottom' | transloco: { max: (ratings[i - 1].min | num: 0 : 'percent') } }}
                     }
                   </td>
                 </tr>
