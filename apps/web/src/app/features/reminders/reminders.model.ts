@@ -1,7 +1,7 @@
 import {
   absenceReminderVars, dueReminderVars, recipientFor, reminderKey, reminderPhone, reminderRecipients, reminderTemplate, reminderTooLong,
   renderTemplate, resultReminderVars, whatsappLink,
-  type AbsenceReminderRow, type AttendanceSheetRow, type DueReminderRow, type MarkValue, type ReminderKind, type ReminderPhoneSource,
+  type AbsenceReminderRow, type AttendanceSheet, type AttendanceSheetRow, type DueReminderRow, type MarkValue, type ReminderKind, type ReminderPhoneSource,
   type ReminderRef, type SessionCard,
 } from '@ecms/shared';
 
@@ -85,7 +85,8 @@ export function sheetAbsenceRow(
 }
 
 /** The session fields the attendance sheet's reminders need. */
-export type SheetReminderSession = Pick<SessionCard, 'id' | 'groupId' | 'groupName' | 'date' | 'startTime' | 'state'> & Partial<Pick<SessionCard, 'subject'>>;
+export type SheetReminderSession = Pick<SessionCard, 'id' | 'groupId' | 'groupName' | 'date' | 'startTime' | 'state'>
+  & Partial<Pick<AttendanceSheet['session'], 'subjectAr'>>;
 
 /**
  * A present row's marks messages (kinds 'result' to the guardian, 'result_student' to the student), built from the
@@ -99,7 +100,7 @@ export function resultItems(
 ): ReminderItem[] {
   const recipients = reminderRecipients(row.guardianPhone, row.phone, row.whatsapp);
   const vars = resultReminderVars({
-    studentName: row.nameAr, guardianName: row.guardianName ?? null, groupName: session.groupName, subject: session.subject ?? null,
+    studentName: row.nameAr, guardianName: row.guardianName ?? null, groupName: session.groupName, subject: session.subjectAr ?? null,
     date: session.date, recitation: marks.recitation, homework: marks.homework,
   }, link, center.name);
   const out: ReminderItem[] = [];

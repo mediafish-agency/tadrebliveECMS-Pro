@@ -17,6 +17,8 @@ export const teacherFilter = (teacherId: number | null): SQL =>
   teacherId === null ? sql`true` : sql`(g.teacher_id = ${teacherId} or s.teacher_id = ${teacherId})`;
 
 export interface SessionCardRow extends SessionCard {
+  /** the subject in Arabic (the sheet's WhatsApp messages) */
+  subjectAr: string | null;
   teacherId: number;
   topic: string | null;
   lessonNo: number | null;
@@ -26,7 +28,7 @@ export interface SessionCardRow extends SessionCard {
 /** Cards for sessions matching `where` (aliases: s = class_sessions, g = groups). One round trip. */
 export function sessionCards(conn: TenantConn, where: SQL, lang: Lang): Promise<SessionCardRow[]> {
   return rows<SessionCardRow>(conn, sql`
-    select s.id, s.group_id as "groupId", g.name as "groupName", ${subjectName(lang)} as subject, ${teacherName(lang)} as teacher,
+    select s.id, s.group_id as "groupId", g.name as "groupName", ${subjectName(lang)} as subject, sub.name_ar as "subjectAr", ${teacherName(lang)} as teacher,
       r.name as room, s.date, to_char(s.start_time, 'HH24:MI') as "startTime", to_char(s.end_time, 'HH24:MI') as "endTime", s.state,
       (select count(*)::int from enrollments e
         where e.group_id = s.group_id and e.state = 'active' and e.start_date <= s.date and (e.end_date is null or e.end_date >= s.date)) as enrolled,
@@ -50,6 +52,6 @@ export function sessionCards(conn: TenantConn, where: SQL, lang: Lang): Promise<
 
 /** Strip the internal columns off a card row. */
 export function toCard(r: SessionCardRow): SessionCard {
-  const { teacherId: _t, topic: _p, lessonNo: _l, startsAt: _s, ...card } = r;
+  const { teacherId: _t, topic: _p, lessonNo: _l, startsAt: _s, subjectAr: _a, ...card } = r;
   return card;
 }

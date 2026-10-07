@@ -316,6 +316,8 @@ export interface SessionLessonResponse {
 
 export interface AttendanceSheet {
   session: SessionCard & {
+    /** the subject in Arabic whatever the UI language: the WhatsApp marks messages are written in Arabic */
+    subjectAr: string | null;
     topic: string | null;
     startsAt: string;
     lateAfterMin: number;

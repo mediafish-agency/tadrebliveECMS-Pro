@@ -212,7 +212,8 @@ describe('the attendance sheet\'s marks messages', () => {
     guardianName: null, whatsapp: null, enrollmentId: 1, status: 'present', note: null, checkInAt: null, balanceDue: 0, guest: false,
     resultsUrl: `https://x.ecms.tadreb.live/s/${'A'.repeat(21)}${studentId}`, lastSent: {}, ...v,
   });
-  const session = { id: 9, groupId: 1, groupName: 'كيمياء', subject: 'الكيمياء', date: '2026-10-03', startTime: '16:00', state: 'done' as const };
+  // the sheet in the English UI: `subject` is English, the messages take the Arabic name (subjectAr)
+  const session = { id: 9, groupId: 1, groupName: 'كيمياء', subject: 'Chemistry', subjectAr: 'الكيمياء', date: '2026-10-03', startTime: '16:00', state: 'done' as const };
   const centerT = { templates: {}, name: 'مركز النور' };
   const marks = { recitation: { score: 18, max: 20 }, homework: null };
 
@@ -224,6 +225,12 @@ describe('the attendance sheet\'s marks messages', () => {
     expect(g!.message).toContain('https://l/s/abc');
     expect(s!.message.startsWith('مرحبًا طالب 1،')).toBe(true);
     expect(g!.link).toContain('https://wa.me/201012345678?text=');
+  });
+
+  it('{subject} is the Arabic subject name whatever the UI language', () => {
+    const [g] = resultItems(row(1), marks, session, { templates: { result: 'مادة {subject}: {marks}' }, name: 'م' }, 'u');
+    expect(g!.message).toBe('مادة الكيمياء: التسميع: 18 من 20 (ممتاز)');
+    expect(g!.message).not.toContain('Chemistry');
   });
 
   it('a landline guardian keeps a blocked item (the row says why); no student number → no student item', () => {

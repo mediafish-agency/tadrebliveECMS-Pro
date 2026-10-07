@@ -106,8 +106,9 @@ export function retryDelay(attempt: number): number {
 }
 
 /**
- * State of one attendance sheet: marks per student, dirty tracking and a debounced (1 s) batched autosave of ALL
- * marks (PUT /api/sessions/:id/attendance).
+ * State of one attendance sheet: marks per student, dirty tracking and a debounced (1 s) batched autosave of the rows
+ * changed here (PUT /api/sessions/:id/attendance): never a row only loaded, whose status another device may have
+ * changed since.
  *
  * Autosave only retries transient failures (with back-off). A permanent failure stops it and is reported through
  * `onSaveFailed`; the next mark or «حفظ الآن» tries again. `dispose()` (page destroyed, which includes logout)
@@ -609,8 +610,12 @@ export class AttendanceSheetState {
       }
       return out;
     };
+    // only the rows changed here since the last save or load: a status changed (dirty) or a score box changed (sent with
+    // the row's current status). A row nobody touched here is never sent: its loaded status may be stale (another device
+    // marked the student present and typed a score since), and re-sending it would put it back and clear those marks.
+    const pending = this.pendingIds();
     const marks = Object.entries(sent)
-      .filter((e): e is [string, AttendanceStatus] => !!e[1] && !this.removing.has(Number(e[0])))
+      .filter((e): e is [string, AttendanceStatus] => !!e[1] && pending.has(Number(e[0])) && !this.removing.has(Number(e[0])))
       .map(([id, status]) => withScores({ studentId: Number(id), status, note: notes.get(Number(id)) ?? null }));
     const guests = [...this.guestsConfirmed()].filter((id) => !this.removing.has(id));
     const body: SaveAttendanceRequest = guests.length ? { marks, guestsConfirmed: guests } : { marks };
@@ -641,7 +646,8 @@ export class AttendanceSheetState {
         if (refused.length) this.dropRejected(refused);
         // only clear what was actually sent; marks changed meanwhile stay dirty and are re-sent
         const current = this.marks();
-        const remaining = new Set([...this.dirty()].filter((id) => current[id] !== sent[id]));
+        const sentIds = new Set(marks.map((m) => m.studentId));
+        const remaining = new Set([...this.dirty()].filter((id) => !sentIds.has(id) || current[id] !== sent[id]));
         this.dirty.set(remaining);
         this.applySavedScores(sentScores, res?.savedMarks ?? [], res?.marksRejected ?? []);
         if (!this.pendingIds().size || final) return;
@@ -688,8 +694,13 @@ export class AttendanceSheetState {
       const onSheet = new Set(this.rows().map((r) => r.studentId));
       this.scores.update((all) => {
         const next = { ...all };
+        const status = this.marks();
         for (const row of saved) {
           if (!onSheet.has(row.studentId)) continue;
+          // marked absent / excused here since that save went out: the row holds no marks (the next save clears them on
+          // the server), so an answer about the old present row must not put its scores back
+          const now = status[row.studentId];
+          if (now && !MARKED_STATUSES.has(now)) continue;
           const mine = { ...(next[row.studentId] ?? NO_MARKS) };
           for (const field of MARK_FIELDS) {
             if (stillDirty.has(scoreKey(row.studentId, field))) continue;

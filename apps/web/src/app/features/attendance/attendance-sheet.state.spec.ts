@@ -21,12 +21,12 @@ const SHEET: AttendanceSheet = {
 const httpError = (status: number, code?: string) => ({ status, error: code ? { code, message: { ar: 'x', en: 'x' } } : null });
 
 /** api fake: every PUT is answered by hand */
-function harness(opts: { user?: () => unknown } = {}) {
+function harness(opts: { user?: () => unknown; sheet?: AttendanceSheet } = {}) {
   const rejectedCalls: { rejected: readonly RejectedMark[]; rows: readonly AttendanceSheetRow[] }[] = [];
   const puts: { sessionId: number; body: SaveAttendanceRequest; res: Subject<SaveAttendanceResponse> }[] = [];
   const deletes: { sessionId: number; studentId: number; res: Subject<null> }[] = [];
   const api: AttendanceSheetApi = {
-    sheet: () => of(structuredClone(SHEET)),
+    sheet: () => of(structuredClone(opts.sheet ?? SHEET)),
     save: (sessionId, body) => {
       const res = new Subject<SaveAttendanceResponse>();
       puts.push({ sessionId, body, res });
@@ -535,7 +535,7 @@ describe('session marks «التسميع» / «الواجب»', () => {
     ]);
   });
 
-  it('a saved box is not resent; the next save carries the statuses only (the server keeps the scores)', () => {
+  it('a saved box is not resent; a saved row is not sent again at all (the server keeps it as it is)', () => {
     const { state, puts, ok } = harness();
     state.setScore(1, 'recitation', 8);
     vi.advanceTimersByTime(1000);
@@ -544,10 +544,26 @@ describe('session marks «التسميع» / «الواجب»', () => {
     expect(state.state()).toBe('saved');
     state.mark(2, 'present');
     vi.advanceTimersByTime(1000);
-    expect(puts[1]!.body.marks).toEqual([
-      { studentId: 1, status: 'present', note: null },
-      { studentId: 2, status: 'present', note: null },
-    ]);
+    expect(puts[1]!.body.marks).toEqual([{ studentId: 2, status: 'present', note: null }]);
+  });
+
+  it('a late answer never puts a score back on a row marked absent while that save was out', () => {
+    const { state, puts, ok } = harness();
+    state.setScore(1, 'recitation', 8);
+    vi.advanceTimersByTime(1000);
+    state.mark(1, 'absent'); // corrected while the save is in flight
+    expect(state.score(1, 'recitation')).toBeNull();
+    ok(0, [], { savedMarks: [saved(1, 8, null)] });
+    expect(state.status(1)).toBe('absent');
+    expect(state.score(1, 'recitation')).toBeNull();
+    vi.advanceTimersByTime(1000);
+    expect(puts[1]!.body.marks).toEqual([{ studentId: 1, status: 'absent', note: null }]);
+    ok(1);
+    // present again: the next answer fills the boxes as usual
+    state.mark(1, 'present');
+    vi.advanceTimersByTime(1000);
+    ok(2, [], { savedMarks: [saved(1, null, 6)] });
+    expect(state.score(1, 'homework')).toBe(6);
   });
 
   it('clearing a box sends null; a box changed while its save is in flight stays dirty and is sent again', () => {
@@ -620,5 +636,58 @@ describe('session marks «التسميع» / «الواجب»', () => {
     state.sheet.set({ ...sheet, session: { ...sheet.session, marks: { recitation: { enabled: true, max: 10 }, homework: { enabled: false, max: 10 } } } });
     expect(state.setScore(1, 'homework', 5)).toBe(false);
     expect(state.status(1)).toBeNull();
+  });
+});
+
+describe('only the rows changed here are sent (another device\'s marks stay safe)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-10-03T12:00:00Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  /** loaded while student 1 was absent; 2 and 3 not marked yet */
+  const LOADED: AttendanceSheet = {
+    ...SHEET,
+    rows: [1, 2, 3].map((id) => ({ ...SHEET.rows[0]!, studentId: id, code: `S${id}`, name: `Student ${id}`, status: id === 1 ? 'absent' as const : null })),
+  };
+
+  it('a row only loaded is never sent: its status may be stale (another device marked it present and typed a score)', () => {
+    const { state, puts } = harness({ sheet: LOADED });
+    state.mark(2, 'present');
+    vi.advanceTimersByTime(1000);
+    expect(puts[0]!.body.marks).toEqual([{ studentId: 2, status: 'present', note: null }]);
+  });
+
+  it('a score box changed on a row sends that row with its current status, nothing else', () => {
+    const { state, puts, ok } = harness({ sheet: LOADED });
+    state.mark(2, 'late');
+    vi.advanceTimersByTime(1000);
+    ok(0);
+    state.setScore(2, 'homework', 7);
+    vi.advanceTimersByTime(1000);
+    expect(puts[1]!.body.marks).toEqual([{ studentId: 2, status: 'late', note: null, homework: 7 }]);
+  });
+
+  it('«الكل حاضر» / «الباقون غائبون» send every row they changed', () => {
+    const { state, puts, ok } = harness({ sheet: LOADED });
+    state.markRestAbsent();
+    vi.advanceTimersByTime(1000);
+    expect(puts[0]!.body.marks.map((m) => [m.studentId, m.status])).toEqual([[2, 'absent'], [3, 'absent']]);
+    ok(0);
+    state.markAllPresent();
+    vi.advanceTimersByTime(1000);
+    expect(puts[1]!.body.marks.map((m) => [m.studentId, m.status])).toEqual([[1, 'present'], [2, 'present'], [3, 'present']]);
+  });
+
+  it('confirmed guests still go with every save, even when the guest row itself is unchanged', () => {
+    const { state, puts, ok } = harness({ sheet: LOADED });
+    state.addGuest({ ...SHEET.rows[0]!, studentId: 9, code: 'G9', name: 'Guest', guest: true, enrollmentId: null }, []);
+    vi.advanceTimersByTime(1000);
+    expect(puts[0]!.body).toMatchObject({ marks: [{ studentId: 9 }], guestsConfirmed: [9] });
+    ok(0);
+    state.mark(3, 'present');
+    vi.advanceTimersByTime(1000);
+    expect(puts[1]!.body).toEqual({ marks: [{ studentId: 3, status: 'present', note: null }], guestsConfirmed: [9] });
   });
 });

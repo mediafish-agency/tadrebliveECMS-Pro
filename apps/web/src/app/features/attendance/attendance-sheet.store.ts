@@ -9,7 +9,7 @@ export { STATUS_ORDER, type SaveState, type ScanResult } from './attendance-shee
 
 /**
  * State of one attendance sheet: marks per student, dirty tracking and a debounced (1 s) batched autosave
- * of ALL marks (PUT /api/sessions/:id/attendance). Provided per sheet page; the logic lives in AttendanceSheetState.
+ * of the rows changed here (PUT /api/sessions/:id/attendance). Provided per sheet page; the logic lives in AttendanceSheetState.
  */
 @Injectable()
 export class AttendanceSheetStore extends AttendanceSheetState {

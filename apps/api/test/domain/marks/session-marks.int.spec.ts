@@ -5,6 +5,8 @@
  * - over the maximum, negative, 3 decimals → marksRejected out_of_range, and the status is still saved;
  * - absent / excused rows (not_present) and a switched-off mark (marks_disabled) are refused; clearing always works;
  * - a status change clears the scores, on the sheet and through an engine edit (the database checks never block it);
+ * - a save that carries another student only (what the sheet sends since it stopped re-sending untouched rows) leaves a
+ *   student's marks alone, where a stale full-roster save would clear them;
  * - a guest's marks live on the host session's row and go with it when the guest is removed;
  * - a teacher outside the group gets 404; the sheet GET carries the settings, scores, results link and lastSent.
  * Settings changes happen inside a transaction that is rolled back (other spec files share the database).
@@ -152,6 +154,21 @@ describe.skipIf(!migrated)('session marks on the attendance sheet', () => {
     expect(await stored(st[4]!)).toMatchObject({ status: 'absent', recitationScore: null, recitationMax: null, homeworkScore: null, homeworkMax: null });
   });
 
+  it('a second device: a save of another student only leaves X\'s marks alone (a stale status for X would clear them)', async () => {
+    const other = (await sessionOn(db, groupId, addDays(today, 3)))!.id;
+    const [x, y] = [st[0]!, st[1]!];
+    // device A loaded the sheet with X absent; device B then marks X present with 8
+    await save([{ studentId: x, status: 'absent' }], { session: other });
+    await save([{ studentId: x, status: 'present', recitation: 8 }], { session: other });
+    // device A marks Y: the sheet sends Y only
+    const r = await save([{ studentId: y, status: 'present' }], { session: other });
+    expect(r.saved).toBe(1);
+    expect(await stored(x, other)).toMatchObject({ status: 'present', recitationScore: 8, recitationMax: 10 });
+    // what the sheet used to send (every marked row, X with its loaded status) would have cleared them
+    await save([{ studentId: x, status: 'absent' }, { studentId: y, status: 'present' }], { session: other });
+    expect(await stored(x, other)).toMatchObject({ status: 'absent', recitationScore: null });
+  });
+
   it('an engine edit of the status clears the scores first (beforeUpdate), so the database check never blocks it', async () => {
     await save([{ studentId: st[4]!, status: 'present', recitation: 4, homework: 3 }]);
     const id = ((await db.execute(sql`select id from attendance where session_id = ${sid} and student_id = ${st[4]!}`)).rows[0] as { id: number }).id;
@@ -197,6 +214,10 @@ describe.skipIf(!migrated)('session marks on the attendance sheet', () => {
   it('the sheet carries the settings, the scores, the results link (only when allowed) and the last message per kind', async () => {
     const plain = await withTenant(db, () => attendanceSheet(tdb(), sid, null, 'ar'));
     expect(plain.session.marks).toEqual({ recitation: { enabled: true, max: 10 }, homework: { enabled: true, max: 10 } });
+    // the Arabic subject name for the WhatsApp messages, in the English sheet too
+    await db.execute(sql`update subjects set name_en = 'Subject EN' where id = ${b.subjectId}`);
+    const english = await withTenant(db, () => attendanceSheet(tdb(), sid, null, 'en'));
+    expect(english.session).toMatchObject({ subject: 'Subject EN', subjectAr: expect.stringContaining(RUN) });
     const row = plain.rows.find((r) => r.studentId === st[3])!;
     expect(row).toMatchObject({ recitationScore: 5, recitationMax: 10, homeworkScore: 0.25, homeworkMax: 10, resultsUrl: null, lastSent: {} });
 

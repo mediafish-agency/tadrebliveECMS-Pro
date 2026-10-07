@@ -163,8 +163,14 @@ THIS FILE wins over both on naming/paths). Everything named here already exists 
   then applied in one statement, each with its maximum (the row's own while it has a score, else the center default);
   invalid ones come back in `marksRejected` and never fail the save; `savedMarks` = every saved row's stored marks. An
   engine edit of the status clears them first (`attendance` `beforeUpdate`). The sheet GET carries the settings
-  (`session.marks`), each row's scores and maxes, `resultsUrl` (with `result:send`) and `lastSent` per kind the user
-  may log. A guest's marks live on the host session's row (removing the guest removes them).
+  (`session.marks`), `session.subjectAr` (the messages' Arabic subject), each row's scores and maxes, `resultsUrl`
+  (with `result:send`) and `lastSent` per kind the user may log. A guest's marks live on the host session's row
+  (removing the guest removes them). The sheet sends only the rows changed on it since the last save or load (a status,
+  or a score box with the row's current status), never a row it only loaded: that status may be stale (another device
+  marked the student present and typed a score since), and re-sending it would clear those marks.
+- **Results link for a teacher** (`GET API.marks.student(id)`): a teacher-limited user gets `resultsUrl` only for a
+  student of theirs (an enrollment in one of their groups, any state; an attendance row on one of their sessions,
+  substitute sessions included; a result in an exam of one of their groups: `teacherHasStudent`), null otherwise.
 - **WhatsApp log** (`POST API.reminders.log`, per-handler guards; no class-level permission): result kinds need a
   session in scope, not cancelled, the student present / late with a score (422 `no_marks`, `session_cancelled`);
   exam kinds an exam in scope (its group's teacher), published, the student with a score (`exam_not_found`,
