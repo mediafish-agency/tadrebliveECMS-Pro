@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-08 02:45. **PRODUCTION = 669f3c0** (marks «الدرجات»: recitation / homework on the attendance sheet, exams, results link /s/, WhatsApp results; refunds; receipt logo / QR; LMS integration; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notifications + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). Nothing in progress. All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
+> Read this first when resuming. Last updated: 2026-10-08 03:00. **PRODUCTION = f8e71ef** (marks «الدرجات»: recitation / homework on the attendance sheet, exams, results link /s/, WhatsApp results; refunds; receipt logo / QR; LMS integration; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notifications + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). Nothing in progress. All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
 
 ## 1. Original task and final objectives
 - **Round 1:** a SaaS for Egyptian education centers.
@@ -237,6 +237,14 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
   - demo student `/s/<token>` logged out at 390 px renders (logo, subject card, «في مجموعة أخرى»), 0 console errors;
   - RSS 131 MB, 0 errors.
 - **Not done in production (needs staff sign-in):** entering marks on a sheet, creating/publishing an exam, sending a WhatsApp message. All covered by local e2e.
+- **Follow-up 2026-10-08, DEPLOYED f8e71ef.** Owner: "any role should be able to add exams, set in «الأدوار والصلاحيات» (sometimes the assistant records exams, not the teacher)".
+  - **Cause:** the roles matrix greyed out every action a model switches off in `crud`, so «إضافة» on «الاختبارات» (exam:create, used by POST /api/exams) could not be granted. The same applied to «خطط الطلاب» (student-plan:create, used by «تعيين خطة دفع»).
+  - **Fix:** a new `ModelDef.grantable` lists such actions, set on `exam` and `student-plan`. `roleMatrixActions()` (shared) now decides the matrix cells.
+  - **Tests:**
+    - a spec asserts that every model permission a seeded role gets is a visible cell;
+    - new e2e `e2e/exam-role-grant.spec.ts`: the owner ticks «إضافة» on «الاختبارات» for «المساعد», and the assistant then adds an exam (still no «نشر النتائج» without exam:update).
+  - **Gates:** vitest 1515 passed; build OK; e2e 6/6 (exam-role-grant, users-roles, exams, marks, full, navigation).
+  - **Production:** backup, deploy f8e71ef, healthy, RSS 132 MB, 0 errors.
 
 ## 6b. Other possible next steps (not requested yet)
 1. Host the desktop installers for download, e.g. `/downloads` on the VPS, or trigger the GitHub workflow for Windows.
