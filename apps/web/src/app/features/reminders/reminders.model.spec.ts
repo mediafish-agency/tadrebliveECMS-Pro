@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { REMINDER_MESSAGE_MAX, type AbsenceReminderRow, type AttendanceSheetRow, type DueReminderRow } from '@ecms/shared';
 import {
-  absenceItem, absenceItems, canSend, dueItems, pruneSelection, queueOf, queueStatus, selectionState, sheetAbsenceRow, sheetReminderItems,
-  visibleItems, withSent,
+  absenceItem, absenceItems, canSend, dueItems, pruneSelection, queueOf, queueStatus, resultItems, selectionState, sheetAbsenceRow,
+  sheetMessageItems, sheetReminderItems, visibleItems, withSent,
 } from './reminders.model';
 
 const absence = (studentId: number, v: Partial<AbsenceReminderRow> = {}): AbsenceReminderRow => ({
@@ -203,5 +203,58 @@ describe('sheetReminderItems (the attendance sheet links)', () => {
     );
     expect(items.get(1)).toMatchObject({ phone: null, link: null, tooLong: false });
     expect(items.get(2)).toMatchObject({ phone: '+201012345672', link: null, tooLong: true });
+  });
+});
+
+describe('the attendance sheet\'s marks messages', () => {
+  const row = (studentId: number, v: Partial<AttendanceSheetRow> = {}): AttendanceSheetRow => ({
+    studentId, code: `ST${studentId}`, name: `Student ${studentId}`, nameAr: `طالب ${studentId}`, phone: '01112345678', guardianPhone: '01012345678',
+    guardianName: null, whatsapp: null, enrollmentId: 1, status: 'present', note: null, checkInAt: null, balanceDue: 0, guest: false,
+    resultsUrl: `https://x.ecms.tadreb.live/s/${'A'.repeat(21)}${studentId}`, lastSent: {}, ...v,
+  });
+  const session = { id: 9, groupId: 1, groupName: 'كيمياء', subject: 'الكيمياء', date: '2026-10-03', startTime: '16:00', state: 'done' as const };
+  const centerT = { templates: {}, name: 'مركز النور' };
+  const marks = { recitation: { score: 18, max: 20 }, homework: null };
+
+  it('one message to the guardian and one to the student, each with its own number, the marks and the link', () => {
+    const [g, s] = resultItems(row(1), marks, session, centerT, 'https://l/s/abc');
+    expect(g).toMatchObject({ key: 'r-9-1', kind: 'result', phone: '+201012345678', phoneSource: 'guardian', ref: { sessionId: 9 } });
+    expect(s).toMatchObject({ key: 'rs-9-1', kind: 'result_student', phone: '+201112345678', phoneSource: 'student' });
+    expect(g!.message).toContain('التسميع: 18 من 20 (ممتاز)');
+    expect(g!.message).toContain('https://l/s/abc');
+    expect(s!.message.startsWith('مرحبًا طالب 1،')).toBe(true);
+    expect(g!.link).toContain('https://wa.me/201012345678?text=');
+  });
+
+  it('a landline guardian keeps a blocked item (the row says why); no student number → no student item', () => {
+    const items = resultItems(row(2, { guardianPhone: '0223456789', phone: null }), marks, session, centerT, 'u');
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ kind: 'result', phone: null, link: null });
+    // the student's number equal to the guardian's: one message only
+    expect(resultItems(row(3, { phone: '01012345678' }), marks, session, centerT, 'u').map((i) => i.kind)).toEqual(['result']);
+  });
+
+  it('sheetMessageItems: absence for saved absences, marks for saved results, only the kinds the user may log, lastSent from the server', () => {
+    const rows = [row(1), row(2, { status: 'absent', lastSent: { absence: '2026-10-03T15:00:00.000Z' } }), row(3)];
+    const saved = { absent: new Set([2]), results: new Map([[1, marks]]) };
+    const all = sheetMessageItems(rows, saved, session, centerT, () => true);
+    expect([...all.keys()]).toEqual([1, 2]);
+    expect(all.get(1)!.map((i) => i.kind)).toEqual(['result', 'result_student']);
+    expect(all.get(2)!).toMatchObject([{ kind: 'absence', lastSentAt: '2026-10-03T15:00:00.000Z' }]);
+    // an assistant: nothing; a teacher-like user without dues: everything here
+    expect(sheetMessageItems(rows, saved, session, centerT, () => false).size).toBe(0);
+    expect([...sheetMessageItems(rows, saved, session, centerT, (k) => k === 'absence').keys()]).toEqual([2]);
+    // no results link (the user may not send results): no marks messages
+    expect(sheetMessageItems([row(1, { resultsUrl: null })], saved, session, centerT, () => true).size).toBe(0);
+    // nothing on a cancelled session
+    expect(sheetMessageItems(rows, saved, { ...session, state: 'cancelled' }, centerT, () => true).size).toBe(0);
+  });
+
+  it('the queue walks every unsent message in row order', () => {
+    const rows = [row(1), row(2, { status: 'absent' })];
+    const items = [...sheetMessageItems(rows, { absent: new Set([2]), results: new Map([[1, marks]]) }, session, centerT, () => true).values()].flat();
+    expect(queueStatus(items, new Set())).toMatchObject({ kind: 'next', remaining: 3, next: { key: 'r-9-1' } });
+    const sent = withSent(items, new Map([['r-9-1', { at: 'x', logged: true }]]));
+    expect(queueStatus(sent, new Set()).next!.key).toBe('rs-9-1');
   });
 });

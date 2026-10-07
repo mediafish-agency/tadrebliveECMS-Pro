@@ -27,7 +27,7 @@
     "whatsapp": "Message the guardian on WhatsApp",
     "whatsappSent": "Sent on WhatsApp ✓",
     "whatsappNotLogged": "WhatsApp opened, but the message was not recorded: {{reason}}",
-    "keysHint": "Shortcuts: focus a student and press 1 present · 2 late · 3 excused · 4 absent; arrows to move",
+    "keysHint": "Shortcuts: focus a student and press 1 present · 2 late · 3 excused · 4 absent; arrows to move. In a score box, press Enter to go to the next student",
     "empty": "No students are enrolled in this group",
     "emptyHint": "Enroll students in the group first",
     "saving": "Saving…",
@@ -134,5 +134,32 @@
     "saved": "Lesson number saved",
     "invalid": "Enter a whole number above zero",
     "help": "Sessions with the same number in the same teacher’s groups of the same subject and grade are one lesson: a student who attended it in one of these groups is not absent in their own."
+  },
+  "marks": {
+    "recitation": "Recitation",
+    "homework": "Homework",
+    "group": "Marks of {{name}}",
+    "aria": {
+      "recitation": "Recitation mark: {{name}}",
+      "homework": "Homework mark: {{name}}"
+    },
+    "rejected": {
+      "marks_disabled": "This mark is switched off in the center settings",
+      "not_present": "Mark the student present first",
+      "out_of_range": "Enter a mark from 0 to {{max}}"
+    },
+    "rejectedToast": "Some marks were not saved (attendance was): {{names}}"
+  },
+  "wa": {
+    "guardian": "Guardian",
+    "student": "Student",
+    "toGuardian": "Send the marks to the guardian on WhatsApp",
+    "toStudent": "Send the marks to the student on WhatsApp",
+    "absence": "Absence message",
+    "noGuardianPhone": "No guardian mobile number to send the marks to",
+    "queueLeft": "WhatsApp messages not sent yet: {{n}}",
+    "queueNext": "Send next",
+    "queueBlocked": "No other message can be sent (no mobile number or text too long: {{n}})",
+    "queueDone": "All messages sent ✓"
   }
 }

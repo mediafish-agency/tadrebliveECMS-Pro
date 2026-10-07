@@ -1,6 +1,6 @@
 import { Directive, ElementRef, forwardRef, inject, input } from '@angular/core';
 import { NG_VALUE_ACCESSOR, type ControlValueAccessor } from '@angular/forms';
-import { toLatinDigits } from '@ecms/shared';
+import { parseNumberText } from './number-text';
 
 /**
  * <input matInput ecmsNumber [integer]="true"> — number | null model, accepts Arabic-Indic digits and separators
@@ -32,12 +32,8 @@ export class NumberInput implements ControlValueAccessor {
 
   protected onInput(): void {
     const el = this.el.nativeElement;
-    let s = toLatinDigits(el.value).replace(/,/g, '').replace(this.integer() ? /[^\d-]/g : /[^\d.-]/g, '');
-    s = s.replace(/(?!^)-/g, '');
-    const dot = s.indexOf('.');
-    if (dot >= 0) s = s.slice(0, dot + 1) + s.slice(dot + 1).replace(/\./g, '');
-    if (s !== el.value) el.value = s;
-    const n = s === '' || s === '-' || s === '.' ? null : Number(s);
-    this.onChange(n === null || Number.isNaN(n) ? null : n);
+    const { text, value } = parseNumberText(el.value, this.integer());
+    if (text !== el.value) el.value = text;
+    this.onChange(value);
   }
 }

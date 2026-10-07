@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal,
-  viewChild,
+  viewChild, viewChildren,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -10,8 +10,9 @@ import { TuiButton, TuiHint, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfiel
 import { TuiButtonLoading, TuiSkeleton, TuiTooltip } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import {
-  EFFECTIVE_ATTENDANCE_STATUS, REMINDER_MESSAGE_MAX, TID, toLatinDigits, type AttendanceSheetRow, type AttendanceStatus,
-  type GuestCheckResponse,
+  EFFECTIVE_ATTENDANCE_STATUS, MARK_FIELDS, REMINDER_KINDS, REMINDER_MESSAGE_MAX, REMINDER_TEMPLATE_FIELD, TID, canLogReminder, formatScore,
+  toLatinDigits,
+  type AttendanceSheetRow, type AttendanceStatus, type GuestCheckResponse, type MarkField, type ReminderKind,
 } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { AppContext } from '../../core/context/app-context';
@@ -22,12 +23,13 @@ import { Toast } from '../../core/feedback/toast.service';
 import { EcmsDialogs } from '../../core/ui/dialogs';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { BillingApi } from '../payments/billing-api';
-import { ReminderAccess, RemindersApi } from '../reminders/reminders-api';
-import { sheetReminderItems, type ReminderItem } from '../reminders/reminders.model';
+import { RemindersApi } from '../reminders/reminders-api';
+import { isSent, queueStatus, sheetMessageItems, withSent, type ReminderItem, type SentMark } from '../reminders/reminders.model';
 import { AttendanceApi } from './attendance-api';
 import { apiErrorCode, httpStatus, type DisplayStatus } from './attendance-sheet.state';
 import { AttendanceSheetStore, STATUS_ORDER } from './attendance-sheet.store';
 import { openGuestDialog, type GuestDialogData } from './guest.dialog';
+import { ScoreBox } from './score-box';
 
 const STATUS_KEY_CODES: Record<string, AttendanceStatus> = {
   Digit1: 'present', Numpad1: 'present', Digit2: 'late', Numpad2: 'late',
@@ -39,9 +41,15 @@ const SCAN_KEY_GAP_MS = 60;
 
 interface ScanFeedback { kind: 'ok' | 'warn' | 'bad'; text: string }
 
+/** A keystroke typed into a text field: the row's shortcuts (1-4, arrows) leave it alone. */
+const isTypingTarget = (t: EventTarget | null): boolean =>
+  t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+
 /**
  * /attendance/:sessionId — كشف الحضور. Always-focused scan box, big segmented buttons per student (keys 1-4),
- * bulk actions, 1 s debounced batched autosave with a sticky status bar, WhatsApp link for absentees.
+ * the session marks «تسميع» / «واجب» (score boxes, saved with the statuses), bulk actions, 1 s debounced batched
+ * autosave with a sticky status bar, WhatsApp messages (absence, or the marks to the guardian and the student) with a
+ * «إرسال للتالي» queue.
  * A student who is not on the sheet (scan miss, or «طالب من مجموعة أخرى») goes through the guest check and its
  * confirmation dialog, then joins the sheet as a guest (a free make-up visit).
  */
@@ -49,7 +57,7 @@ interface ScanFeedback { kind: 'ok' | 'warn' | 'bad'; text: string }
   selector: 'ecms-attendance-sheet',
   imports: [
     ReactiveFormsModule, RouterLink, TuiButton, TuiButtonLoading, TuiHint, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfield, TuiSkeleton,
-    TuiTooltip, TranslocoDirective, EmptyState, ...I18N_PIPES,
+    TuiTooltip, TranslocoDirective, EmptyState, ScoreBox, ...I18N_PIPES,
   ],
   providers: [provideTranslocoScope('attendance', 'reminders'), AttendanceSheetStore],
   templateUrl: './attendance-sheet.page.html',
@@ -63,7 +71,6 @@ export class AttendanceSheetPage {
   private i18n = inject(I18nService);
   private billing = inject(BillingApi);
   private reminders = inject(RemindersApi);
-  private reminderAccess = inject(ReminderAccess);
   private toast = inject(Toast);
   private confirm = inject(ConfirmService);
   private app = inject(AppContext);
@@ -76,6 +83,10 @@ export class AttendanceSheetPage {
   protected readonly TID = TID;
   protected readonly statuses = STATUS_ORDER;
   protected readonly statusIcon = STATUS_ICON;
+  protected readonly markFields = MARK_FIELDS;
+  /** the score boxes shown (the center may switch either off) */
+  readonly scoreFields = computed<readonly MarkField[]>(() => MARK_FIELDS.filter((f) => this.store.marksSettings()[f].enabled));
+  private readonly scoreBoxes = viewChildren(ScoreBox);
 
   /** route param */
   readonly sessionId = input.required<string>();
@@ -367,6 +378,7 @@ export class AttendanceSheetPage {
       studentId: student.id, code: student.code, name: student.name, nameAr: student.nameAr, phone: student.phone,
       guardianPhone: student.guardianPhone, guardianName: student.guardianName, whatsapp: student.whatsapp,
       enrollmentId: null, status: null, note: null, checkInAt: null, balanceDue: 0, guest: c.memberState !== 'member',
+      recitationScore: null, recitationMax: null, homeworkScore: null, homeworkMax: null, resultsUrl: null, lastSent: {},
     };
     const r = this.store.addGuest(row, c.warnings);
     if (!r) return;
@@ -391,6 +403,8 @@ export class AttendanceSheetPage {
   }
 
   protected onRowKey(e: KeyboardEvent, row: AttendanceSheetRow, index: number) {
+    // typing a score (or anything else in a field) is never a status shortcut
+    if (isTypingTarget(e.target)) return;
     const status = STATUS_KEY_CODES[e.code];
     if (status && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
@@ -414,41 +428,92 @@ export class AttendanceSheetPage {
     if (e.detail > 0) this.focusScan();
   }
 
-  /** students messaged on WhatsApp from this sheet (until it is reloaded) */
-  readonly waSent = signal<ReadonlySet<number>>(new Set());
+  /* ---------- session marks «التسميع» / «الواجب» ---------- */
+
+  /** A score typed in a box: saved with the statuses (an unmarked student is checked in first). */
+  protected onScore(row: AttendanceSheetRow, field: MarkField, value: number | null) {
+    if (!this.canMark()) return;
+    this.store.setScore(row.studentId, field, value);
+  }
+
+  /** Enter / ↓ / ↑ in a score box: the same box on the next / previous row that takes scores. */
+  protected moveScore(index: number, field: MarkField, step: 1 | -1) {
+    const rows = this.store.rows();
+    for (let i = index + step; i >= 0 && i < rows.length; i += step) {
+      const id = rows[i]!.studentId;
+      if (!this.store.canScore(id)) continue;
+      const box = this.scoreBoxes().find((b) => b.testId() === TID.attendance.score(id, field));
+      if (box) return box.focus();
+    }
+  }
+
+  /** why the server refused a score (the box's title) */
+  protected scoreRejectedText(studentId: number, field: MarkField): string | null {
+    const code = this.store.scoreRejected().get(`${studentId}:${field}`);
+    return code ? this.i18n.t(`attendance.marks.rejected.${code}`, { max: formatScore(this.store.scoreMax(studentId, field)) }) : null;
+  }
+
+  protected scoreLabel(field: MarkField): string {
+    return this.i18n.t(`attendance.marks.${field}`);
+  }
+
+  /* ---------- WhatsApp ---------- */
+
+  /** messages sent from this sheet (until it is reloaded), on top of the server's lastSent */
+  readonly sent = signal<ReadonlyMap<string, SentMark>>(new Map());
 
   /**
-   * The WhatsApp absence reminder of every SAVED absent mark (not one only marked here: the API records reminders of
-   * saved absences only), built exactly like /reminders (`sheetReminderItems` → `absenceItem`: the shared template
-   * renderer, the Arabic name and 12h Arabic time whatever the UI language, the guardian's mobile first). Nothing on a
-   * cancelled session. An item without a link (no mobile, text too long) shows the same hint as /reminders.
+   * The WhatsApp messages of each row (sheetMessageItems): the absence message of a SAVED absent mark, or the marks
+   * messages (guardian, student) of a SAVED present / late row with marks — built with the shared renderer like
+   * /reminders (Arabic name and text whatever the UI language, the student's results link). Only the kinds the user
+   * may record (canLogReminder), so no link is ever opened unrecorded; nothing on a cancelled session.
    */
-  readonly waItems = computed<ReadonlyMap<number, ReminderItem>>(() => {
+  readonly msgItems = computed<ReadonlyMap<number, ReminderItem[]>>(() => {
     const s = this.session();
     if (!s || this.store.locked()) return new Map();
     const c = this.center();
-    const center = { template: c?.waAbsenceTemplate ?? null, name: c?.nameAr || this.app.tenant()?.nameAr || '' };
-    return sheetReminderItems(this.store.rows(), this.store.savedAbsent(), s, center);
+    const templates: Partial<Record<ReminderKind, string | null>> = {};
+    for (const k of REMINDER_KINDS) templates[k] = c?.[REMINDER_TEMPLATE_FIELD[k]] ?? null;
+    const center = { templates, name: c?.nameAr || this.app.tenant()?.nameAr || '' };
+    const user = this.auth.user();
+    const items = sheetMessageItems(this.store.rows(), { absent: this.store.savedAbsent(), results: this.store.savedResults() }, s, center,
+      (kind) => canLogReminder(user, kind));
+    const sent = this.sent();
+    return new Map([...items].map(([id, list]) => [id, withSent(list, sent)]));
   });
+  /** every message in row order (the queue walks it) */
+  readonly msgList = computed(() => [...this.msgItems().values()].flat());
+  /** «إرسال للتالي»: the next message not sent yet */
+  readonly queue = computed(() => queueStatus(this.msgList(), new Set()));
   /** the blocked hint links to the student page (to add a mobile) / the WhatsApp templates (to shorten the text) */
   readonly canOpenStudent = computed(() => this.auth.can('student:read'));
   readonly canEditTemplates = computed(() => this.auth.can('settings:center'));
   protected readonly messageMax = REMINDER_MESSAGE_MAX;
+  protected readonly isSent = isSent;
+
+  /** «ولي الأمر» / «الطالب» */
+  protected audience(item: ReminderItem): string {
+    return this.i18n.t(item.kind === 'result_student' ? 'attendance.wa.student' : 'attendance.wa.guardian');
+  }
 
   /**
-   * The link opens WhatsApp by itself (click, keyboard or middle click); record the reminder when the user may send
-   * reminders (the log needs `reminder:send`). A failed log keeps the row as messaged and says so.
+   * The link opens WhatsApp by itself (click, keyboard or middle click); the message is recorded at once (every item
+   * shown is one the user may log). A failed log keeps the message as sent, flagged as not recorded, with a toast.
    */
   protected logWhatsapp(item: ReminderItem, e?: MouseEvent) {
     if (e && e.type === 'auxclick' && e.button !== 1) return;
-    if (!item.link || this.store.locked()) {
+    if (!item.link || !item.phone || this.store.locked()) {
       e?.preventDefault();
       return;
     }
-    this.waSent.update((set) => new Set(set).add(item.studentId));
-    if (!item.phone || !this.reminderAccess.canSend()) return;
-    this.reminders.log({ kind: 'absence', studentId: item.studentId, phone: item.phone, message: item.message, ref: item.ref }).subscribe({
-      error: (err) => this.toast.error({ message: this.i18n.t('attendance.sheet.whatsappNotLogged', { reason: this.toast.message(err) }) }),
+    const at = new Date().toISOString();
+    this.sent.update((m) => new Map(m).set(item.key, { at, logged: true }));
+    this.reminders.log({ kind: item.kind, studentId: item.studentId, phone: item.phone, message: item.message, ref: item.ref }).subscribe({
+      next: (entry) => this.sent.update((m) => new Map(m).set(item.key, { at: entry.sentAt, logged: true })),
+      error: (err) => {
+        this.sent.update((m) => new Map(m).set(item.key, { at, logged: false }));
+        this.toast.error({ message: this.i18n.t('attendance.sheet.whatsappNotLogged', { reason: this.toast.message(err) }) });
+      },
     });
   }
 

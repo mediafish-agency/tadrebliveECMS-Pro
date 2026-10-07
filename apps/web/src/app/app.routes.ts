@@ -21,6 +21,8 @@ export const routes: Routes = [
   { path: 'print/refund/:id', canActivate: [authGuard], loadComponent: () => import('./features/payments/receipt-pages').then((m) => m.RefundVoucherPage) },
   // The receipt behind a printed QR: public (no guard, no shell, no session restore: see SESSION_FREE_PATH)
   { path: 'r/:token', loadComponent: () => import('./features/payments/receipt-pages').then((m) => m.PublicReceiptPage) },
+  // A student's results «الدرجات» (the link in the marks WhatsApp messages): public, like /r/:token
+  { path: 's/:token', loadComponent: () => import('./features/marks/public-results.page').then((m) => m.PublicResultsPage) },
   {
     path: '',
     canActivate: [authGuard],

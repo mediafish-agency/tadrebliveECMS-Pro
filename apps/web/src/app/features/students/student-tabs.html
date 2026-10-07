@@ -68,6 +68,10 @@
           [columns]="['sessionDate', 'groupId', 'effectiveStatus', 'guest', 'note']" />
       }
 
+      @case ('marks') {
+        <ecms-student-marks-panel [studentId]="state.studentId()!" />
+      }
+
       @case ('billing') {
         <ecms-student-billing />
       }

@@ -13,6 +13,7 @@ import { openEnrollInGroup } from './enroll-in-group.dialog';
 import type { EffectiveStatus } from './student-form.state';
 import { LmsStatusService } from '../lms/lms-status.service';
 import { StudentLmsPanel } from '../lms/student-lms-panel';
+import { StudentMarksPanel } from '../marks/student-marks-panel';
 import { StudentBilling } from './student-billing';
 import { STUDENT_TABS, StudentFormState, type StudentTab } from './student-form.state';
 
@@ -23,14 +24,15 @@ const TAB_ICONS: Record<StudentTab, string> = {
   guardian: '@tui.contact-round',
   groups: '@tui.users',
   attendance: '@tui.clipboard-check',
+  marks: '@tui.graduation-cap',
   billing: '@tui.banknote',
   lms: '@tui.monitor-play',
 };
 
-/** Student form body: البيانات الأساسية · ولي الأمر · المجموعات · الحضور · خطة الدفع والمدفوعات (relation tabs only once saved). */
+/** Student form body: البيانات الأساسية · ولي الأمر · المجموعات · الحضور · الدرجات · خطة الدفع والمدفوعات (relation tabs only once saved). */
 @Component({
   selector: 'ecms-student-tabs',
-  imports: [TuiButton, TuiIcon, TuiNotification, TuiTabs, TranslocoDirective, FieldWidget, ListView, StudentBilling, StudentLmsPanel, ...I18N_PIPES],
+  imports: [TuiButton, TuiIcon, TuiNotification, TuiTabs, TranslocoDirective, FieldWidget, ListView, StudentBilling, StudentLmsPanel, StudentMarksPanel, ...I18N_PIPES],
   templateUrl: './student-tabs.html',
   styleUrl: './student-tabs.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -65,6 +65,7 @@
       "identity": "Identity",
       "contact": "Contact",
       "whatsapp": "WhatsApp messages",
+      "marks": "Marks",
       "finance": "Finance",
       "academic": "Academic",
       "domain": "Domain",
@@ -77,6 +78,7 @@
       "identity": "Center name and logo",
       "contact": "Phones and address printed on receipts",
       "whatsapp": "Texts of the absence, fees and marks messages",
+      "marks": "Recitation and homework on the attendance sheet",
       "finance": "Receipts, payment methods and overdue rules",
       "academic": "Academic year, working days and sessions",
       "domain": "Center link and custom domain",
@@ -240,6 +242,20 @@
       "sender": "From: {{name}}",
       "toAll": "All users",
       "chars": "{{n}} / {{max}}"
+    },
+    "marks": {
+      "recitationEnabled": "Recitation mark",
+      "recitationHint": "Shows a «Recitation» box for every student on the attendance sheet",
+      "homeworkEnabled": "Homework mark",
+      "homeworkHint": "Shows a «Homework» box for every student on the attendance sheet",
+      "max": "Maximum mark",
+      "note": "Every saved mark keeps its own maximum; changing the maximum here applies to new marks only.",
+      "ratings": "Ratings",
+      "ratingCol": "Rating",
+      "rangeCol": "Percentage",
+      "rangeTop": "{{min}}% or more",
+      "rangeMid": "From {{min}}% to below {{max}}%",
+      "rangeBottom": "Below {{max}}%"
     }
   }
 }
