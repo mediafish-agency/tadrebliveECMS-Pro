@@ -5,7 +5,9 @@
  *  - the attendance and center_settings checks are validated and enforced;
  *  - center_settings gets the marks defaults (both on, maximum 10, templates null);
  *  - the seeded system roles get exactly the plan's grants, appended; custom roles and the owner are untouched;
- *  - a second run changes nothing.
+ *  - a second run changes nothing;
+ *  - with live traffic (committed scratch tables, a second connection playing the app), it neither deadlocks nor holds one
+ *    table while it waits for another, whichever order the app takes students and attendance in.
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -177,4 +179,94 @@ describe.skipIf(!dbUp)(`migration 0010: marks (ecms_t_${NAME})`, () => {
       expect(await snap()).toEqual(before);
     });
   });
+});
+
+/**
+ * Live traffic during the migration (the review's lock.mjs as a spec): the tables are committed in their own schema so
+ * a second connection — the app — can hold row locks on them while the migration runs in a transaction on the first,
+ * under the migrator's settings. The app takes students then attendance (saveAttendance) or attendance then students
+ * (removing a guest); taking the tables one statement at a time deadlocked the first, a plain ordered LOCK TABLE the
+ * second. The migration's all-or-nothing NOWAIT tries never hold one table while waiting for another: the app's
+ * transaction goes through without waiting, then the migration does.
+ */
+describe.skipIf(!dbUp)('migration 0010 under live traffic (no deadlock)', () => {
+  const SCHEMA = `m0010_lock_${process.pid}`;
+  const live = new pg.Pool({ host: 'localhost', port: 5433, user: 'ecms_app', password: 'ecms_dev_pw', database: `ecms_t_${NAME}`, max: 3 });
+  const statements = MIGRATION.map((st) => st.replaceAll('REFERENCES "m0010_test".', `REFERENCES "${SCHEMA}".`));
+  afterAll(() => live.end());
+
+  async function setup(): Promise<void> {
+    const c = await live.connect();
+    try {
+      await c.query(`drop schema if exists ${SCHEMA} cascade`);
+      await c.query(`create schema ${SCHEMA}`);
+      await c.query(`create table ${SCHEMA}.students (like public.students including all)`);
+      await c.query(`alter table ${SCHEMA}.students drop column results_token`);
+      await c.query(`create table ${SCHEMA}.attendance (like public.attendance including all)`);
+      await c.query(`alter table ${SCHEMA}.attendance drop column recitation_score, drop column recitation_max, drop column homework_score, drop column homework_max`);
+      await c.query(`create table ${SCHEMA}.center_settings (like public.center_settings including all)`);
+      await c.query(`alter table ${SCHEMA}.center_settings drop column wa_result_template, drop column wa_result_student_template,
+        drop column wa_exam_template, drop column wa_exam_student_template, drop column marks_recitation_enabled, drop column marks_homework_enabled,
+        drop column marks_recitation_max, drop column marks_homework_max`);
+      await c.query(`create table ${SCHEMA}.roles (like public.roles including all)`);
+      await c.query(`create table ${SCHEMA}.groups (like public.groups including all)`);
+      await c.query(`insert into ${SCHEMA}.students (code, name_ar) select 'L10-' || g, 'طالب ' || g from generate_series(1, 5) g`);
+      await c.query(`insert into ${SCHEMA}.attendance (session_id, student_id, group_id, session_date, status) values (1, 1, 1, current_date, 'present')`);
+      await c.query(`insert into ${SCHEMA}.center_settings (id, name_ar) values (1, 'مركز')`);
+    } finally {
+      c.release();
+    }
+  }
+
+  const dropSchema = async () => {
+    await live.query(`drop schema if exists ${SCHEMA} cascade`);
+  };
+
+  /** The migration in one transaction with the migrator's settings; resolves with 'migrated' or the error's message. */
+  async function runMigration(m: pg.PoolClient): Promise<string> {
+    try {
+      await m.query('begin');
+      await m.query(`set local search_path to ${SCHEMA}, public`);
+      await m.query("set local statement_timeout = 0; set local lock_timeout = '10s'");
+      for (const st of statements) await m.query(st);
+      await m.query('commit');
+      return 'migrated';
+    } catch (e) {
+      await m.query('rollback').catch(() => undefined);
+      return `failed: ${(e as Error).message}`;
+    }
+  }
+
+  const within = <T>(p: Promise<T>, ms: number): Promise<T | 'waiting'> => Promise.race([p, new Promise<'waiting'>((r) => setTimeout(() => r('waiting'), ms))]);
+
+  for (const order of [
+    { name: 'students then attendance (the sheet\'s save)', first: 'select id from %s.students where id = 1 for update', then: "insert into %s.attendance (session_id, student_id, group_id, session_date, status) values (2, 2, 1, current_date, 'absent')" },
+    { name: 'attendance then students (removing a guest)', first: 'select id from %s.attendance where student_id = 1 for update', then: 'select id from %s.students where id = 1 for update' },
+  ]) {
+    it(`app takes ${order.name}: both finish, the app never waits for the migration`, async () => {
+      await setup();
+      const app = await live.connect();
+      const m = await live.connect();
+      try {
+        await app.query('begin');
+        await app.query(order.first.replace('%s', SCHEMA));
+        const migration = runMigration(m);
+        // the migration keeps trying (it holds nothing) while the app goes on
+        expect(await within(migration, 400)).toBe('waiting');
+        const t0 = Date.now();
+        await app.query(order.then.replace('%s', SCHEMA));
+        expect(Date.now() - t0).toBeLessThan(300);
+        await app.query('commit');
+        expect(await migration).toBe('migrated');
+        const cols = await live.query(`select count(*)::int as n from information_schema.columns where table_schema = $1
+          and table_name = 'students' and column_name = 'results_token'`, [SCHEMA]);
+        expect(cols.rows[0]).toEqual({ n: 1 });
+      } finally {
+        await app.query('rollback').catch(() => undefined);
+        app.release();
+        m.release();
+        await dropSchema();
+      }
+    });
+  }
 });
