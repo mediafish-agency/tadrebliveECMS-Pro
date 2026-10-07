@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-06 17:20. **PRODUCTION = 7b660ef** (refunds «استرداد» with optional withdrawal from all groups; receipt logo / QR / print fixes; LMS integration; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notification system + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). Nothing in progress. All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
+> Read this first when resuming. Last updated: 2026-10-08 02:45. **PRODUCTION = 669f3c0** (marks «الدرجات»: recitation / homework on the attendance sheet, exams, results link /s/, WhatsApp results; refunds; receipt logo / QR; LMS integration; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notifications + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). Nothing in progress. All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
 
 ## 1. Original task and final objectives
 - **Round 1:** a SaaS for Egyptian education centers.
@@ -197,6 +197,46 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
   - Logged out: refund endpoints 401; `/print/refund/1` redirects to login; 0 console errors.
   - RSS 135 MB, 0 error logs.
 - **Not done in production (needs a staff sign-in):** a real refund on demo. Covered by local e2e.
+
+## 6l. Marks «الدرجات»: recitation / homework / exams + results to student and guardian (user request 2026-10-06): DEPLOYED 669f3c0
+- **Owner decisions:**
+  - recitation «تسميع» and homework «واجب» boxes on the attendance sheet;
+  - every mark is a number out of a maximum: the center default is 10, and the max is snapshotted per mark;
+  - ratings ≥85 ممتاز / ≥75 جيد جدًا / ≥65 جيد / ≥50 مقبول / ضعيف;
+  - ON for all centers;
+  - exams per group, copyable to the teacher's equivalent groups (same teacher + subject + grade), published before students see them;
+  - one-tap WhatsApp to guardian AND student after each session and after each published exam, carrying a private results link (all subjects);
+  - senders: reminder staff plus teachers for their own groups; a teacher may also send absence messages for own sessions, never dues;
+  - assistants may enter exam marks.
+- **Model (migration 0010):**
+  - `attendance.{recitation,homework}_{score,max}`, with checks (only present/late);
+  - `center_settings` marks switches, maxes and 4 templates;
+  - `students.results_token` (22 chars, backfilled);
+  - `exams` (`series_key`, `published_at`) and `exam_results`;
+  - permissions `exam:*`, `exam-result:*`, `exam:mark`, `result:send` (role grants per the plan table).
+  - The lock block takes students / attendance / center_settings / groups all at once, NOWAIT, with retry, so it does not deadlock with live traffic.
+- **Code:**
+  - `modules/marks/*`: results builder, public `/api/public/results/:token`, staff results and link, exams service/controller/hooks, `roster.membersOn`;
+  - attendance save sends only changed rows (marks never wiped by a stale device);
+  - reminders: 6 kinds, per-handler guards, exhaustive `logReminder`;
+  - web: sheet score boxes + guardian/student links + «إرسال للتالي»; group «الاختبارات» tab; exam sheet; `/s/:token`; student «الدرجات» tab; settings «الدرجات» + 6 WhatsApp templates;
+  - `redactPath` + Caddy for `/s/`.
+- **Build:** steps 0+1 by agent A (branch `marks`) and step 2 by agent B (branch `exams`), in parallel from the step-0 commit 5166eba.
+- **Review:** independent, no blockers. 3 should-fixes fixed with tests: teacher could get any student's link; a stale status from a second device wiped marks; 0010 lock-order deadlock. Plus 5 nits.
+- **Gates on int 669f3c0:**
+  - typecheck clean;
+  - vitest 134 files / 1511 passed / 0 failed;
+  - ng build no warnings, initial 925.99 kB / 219.94 kB (+4.5 kB);
+  - e2e marks + exams + refund + receipt + full + notifications + navigation + users-roles + attendance-guest + attendance-lesson 10/10;
+  - time-input / m2o / smoke 24/24.
+- **Production 2026-10-08 02:33:**
+  - backup OK; deploy 669f3c0, 0010 on both centers, 0 failed;
+  - Caddyfile `/s/*` rules (backup /etc/caddy/Caddyfile.bak-20261008023453), validated + reloaded;
+  - SQL: grants per role as planned; 1766/1766 students have distinct 22-char tokens; checks validated; marks on, max 10; payments balanced;
+  - `/api/public/results/<bad>` 404 with no-store/noindex/no-referrer; token in no log;
+  - demo student `/s/<token>` logged out at 390 px renders (logo, subject card, «في مجموعة أخرى»), 0 console errors;
+  - RSS 131 MB, 0 errors.
+- **Not done in production (needs staff sign-in):** entering marks on a sheet, creating/publishing an exam, sending a WhatsApp message. All covered by local e2e.
 
 ## 6b. Other possible next steps (not requested yet)
 1. Host the desktop installers for download, e.g. `/downloads` on the VPS, or trigger the GitHub workflow for Windows.
