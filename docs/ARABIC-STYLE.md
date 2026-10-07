@@ -172,6 +172,10 @@ Example from the owner: «رقم المحمول». Not the Gulf «رقم الج�
 | The student's results link | رابط النتائج («إنشاء رابط جديد») | لينك الدرجات |
 | Marks message recipients | ولي الأمر / الطالب («إرسال الدرجات إلى ولي الأمر عبر واتساب») | |
 | Send the next WhatsApp message | إرسال للتالي | ابعت اللي بعده |
+| Exam result entered / not yet | تم رصدها / لم تُرصد بعد | اتسجلت، لسه |
+| Edit an exam's details | تعديل بيانات الاختبار | تعديل الامتحان |
+| The same exam in other groups (series) | الاختبار نفسه في مجموعات أخرى | نفس الامتحان |
+| Same subject and grade (rule for every «same …») | للمادة نفسها والصف نفسه («إنشاء في جميع مجموعاتك للمادة نفسها والصف نفسه») | لنفس المادة والصف |
 | A visit to another group (results page) | في مجموعة أخرى | |
 
 When a term is missing here, choose the word an Egyptian ministry or school letter would use. Report the choice so that it can be added to this glossary.

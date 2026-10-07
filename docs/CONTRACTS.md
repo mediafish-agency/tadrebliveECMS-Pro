@@ -168,7 +168,8 @@ THIS FILE wins over both on naming/paths). Everything named here already exists 
 - **WhatsApp log** (`POST API.reminders.log`, per-handler guards; no class-level permission): result kinds need a
   session in scope, not cancelled, the student present / late with a score (422 `no_marks`, `session_cancelled`);
   exam kinds an exam in scope (its group's teacher), published, the student with a score (`exam_not_found`,
-  `exam_not_published`, `exam_no_score`); the number must be the kind's recipient (`reminderRecipients`); an exhaustive
+  `exam_not_published`, `exam_no_score`); the number must be one of the student's or the guardian's mobiles (the web
+  sends each kind to its recipient, `reminderRecipients`; 422 `reminder_phone_mismatch` otherwise); an exhaustive
   `never` switch, nothing falls through to dues. History shows them (teacher: own sessions and exams).
 - **Results** (`modules/marks`): `GET API.publicResults(token)` = `/api/public/results/:token` → `PublicResultsData`
   (`@Public()`, 60/min per host+ip, the regex before any query, the same 404 for an unknown token or an archived student,

@@ -7,9 +7,8 @@
  */
 import { sql } from 'drizzle-orm';
 import {
-  DUE_REMINDER_WINDOW_DAYS, EXAM_ERRORS, REMINDER_AUDIENCE, REMINDER_MESSAGE_MAX, normalizeEgMobile, reminderPhone, reminderRecipients,
-  reminderTooLong,
-  type AbsenceReminderRow, type DueReminderRow, type DueReminderScope, type ReminderKind, type ReminderLogEntry, type ReminderRef,
+  DUE_REMINDER_WINDOW_DAYS, EXAM_ERRORS, REMINDER_MESSAGE_MAX, normalizeEgMobile, reminderPhone, reminderTooLong,
+  type AbsenceReminderRow, type DueReminderRow, type DueReminderScope, type ReminderLogEntry, type ReminderRef,
 } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
 import { apiError, tableError } from '../../core/http/errors.js';
@@ -127,18 +126,12 @@ interface StudentPhones {
 }
 
 /**
- * The numbers a message of `kind` may go to: absence and due → any of the student's mobiles (guardian first, else
- * the student's own); the marks kinds → exactly their recipient (reminderRecipients: the guardian's mobile, or the
- * student's own when it is not the guardian's).
+ * The numbers a message may go to: one of the student's mobiles (the guardian's, the student's WhatsApp or mobile),
+ * for every kind. The web picks the kind's recipient (reminderPhone for absence / due, reminderRecipients for the marks
+ * kinds); the log only checks that the number is the student's or the guardian's.
  */
-function allowedNumbers(kind: ReminderKind, s: StudentPhones): string[] {
-  if (kind === 'absence' || kind === 'due') {
-    return [s.guardianPhone, s.whatsapp, s.phone].map((p) => normalizeEgMobile(p)).filter((p): p is string => !!p);
-  }
-  const r = reminderRecipients(s.guardianPhone, s.phone, s.whatsapp);
-  if (REMINDER_AUDIENCE[kind] === 'guardian') return r.guardian ? [r.guardian] : [];
-  // the student's own numbers (WhatsApp or mobile), never the guardian's
-  return [s.whatsapp, s.phone].map((p) => normalizeEgMobile(p)).filter((p): p is string => !!p && p !== r.guardian);
+function allowedNumbers(s: StudentPhones): string[] {
+  return [s.guardianPhone, s.whatsapp, s.phone].map((p) => normalizeEgMobile(p)).filter((p): p is string => !!p);
 }
 
 /**
@@ -229,7 +222,7 @@ export async function logReminder(
     select id, guardian_phone as "guardianPhone", phone, whatsapp from students where id = ${input.studentId}`);
   if (!student) throw studentNotFound();
   if (reminderTooLong(input.message)) throw messageTooLong();
-  if (!allowedNumbers(input.kind, student).includes(input.phone)) throw phoneNotStudent();
+  if (!allowedNumbers(student).includes(input.phone)) throw phoneNotStudent();
 
   const ref = await reminderRef(conn, input, opts.teacherId);
 

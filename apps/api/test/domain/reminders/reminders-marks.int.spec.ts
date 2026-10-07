@@ -1,7 +1,7 @@
 /**
  * The marks messages in the WhatsApp log (POST /api/reminders/log kinds result / result_student / exam / exam_student):
- * - result kinds: a session in scope, not cancelled, the student present or late with a score; the number is the
- *   kind's recipient (the guardian's mobile / the student's own);
+ * - result kinds: a session in scope, not cancelled, the student present or late with a score; the number is one of
+ *   the student's or the guardian's mobiles;
  * - exam kinds: an exam in scope, published, the student has a score;
  * - none of them falls through to the dues branch (a student owing money is still refused without marks);
  * - a teacher logs results and absences of their own session, gets 403 for dues and 404 for another teacher's session;
@@ -85,17 +85,15 @@ describe.skipIf(!migrated)('WhatsApp log: marks and exam results', () => {
     expect(issues({ kind: 'grades', ref: {} }).length).toBeGreaterThan(0);
   });
 
-  it('result kinds: logged for a present row with a score, to the kind\'s recipient only', async () => {
+  it('result kinds: logged for a present row with a score, to one of the student\'s or guardian\'s mobiles', async () => {
     const g = await log('result', s[0]!, mobile(1), { sessionId: sid });
     expect(g).toMatchObject({ kind: 'result', phone: mobile(1), ref: { sessionId: sid, date: addDays(today, 1) } });
     const st = await log('result_student', s[0]!, mobile(2), { sessionId: sid });
     expect(st).toMatchObject({ kind: 'result_student', phone: mobile(2) });
-    // the guardian's message to the student's number and the other way round: refused
-    expect(await failure(log('result', s[0]!, mobile(2), { sessionId: sid }))).toMatchObject({ status: 422, code: 'reminder_phone_mismatch' });
-    expect(await failure(log('result_student', s[0]!, mobile(1), { sessionId: sid }))).toMatchObject({ status: 422, code: 'reminder_phone_mismatch' });
-    // the student's own number equal to the guardian's: one message only (the guardian's)
     expect(await log('result', s[3]!, mobile(5), { sessionId: sid })).toMatchObject({ kind: 'result' });
-    expect(await failure(log('result_student', s[3]!, mobile(5), { sessionId: sid }))).toMatchObject({ status: 422, code: 'reminder_phone_mismatch' });
+    // a number that is neither the student's nor the guardian's: refused
+    expect(await failure(log('result', s[0]!, mobile(3), { sessionId: sid }))).toMatchObject({ status: 422, code: 'reminder_phone_mismatch' });
+    expect(await failure(log('exam_student', s[0]!, mobile(4), { examId }))).toMatchObject({ status: 422, code: 'reminder_phone_mismatch' });
   });
 
   it('result kinds: refused without a score, for an absent row and on a cancelled session — never through the dues branch', async () => {

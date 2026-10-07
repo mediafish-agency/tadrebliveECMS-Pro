@@ -229,7 +229,7 @@ describe.skipIf(!migrated)('student results (public page and staff tab)', () => 
 
   it('the registry models: exam (published, results count, average %) and exam-result (percent, rating), teacher-scoped', async () => {
     const exams = await withTenant(db, () => engine.search('exam', {
-      domain: [['groupId', '=', g1]], fields: ['title', 'published', 'resultsCount', 'avgPercent', 'teacherId', 'subjectId', 'maxScore'], order: 'examDate desc',
+      domain: ['groupId', '=', g1], fields: ['title', 'published', 'resultsCount', 'avgPercent', 'teacherId', 'subjectId', 'maxScore'], order: 'examDate desc',
     }));
     expect(exams.records.map((e) => [e['title'], e['published'], e['resultsCount'], e['avgPercent']])).toEqual([
       ['اختبار غاب عنه', true, 1, null],
@@ -238,7 +238,7 @@ describe.skipIf(!migrated)('student results (public page and staff tab)', () => 
     ]);
     expect(exams.records[0]!['teacherId']).toMatchObject({ id: t1 });
     const results = await withTenant(db, () => engine.search('exam-result', {
-      domain: [['studentId', '=', student]], fields: ['examId', 'score', 'maxScore', 'absent', 'percent', 'rating', 'published'], order: 'examDate desc',
+      domain: ['studentId', '=', student], fields: ['examId', 'score', 'maxScore', 'absent', 'percent', 'rating', 'published'], order: 'examDate desc',
     }));
     expect(results.records.map((r) => [r['score'], r['maxScore'], r['absent'], r['percent'], r['rating'], r['published']])).toEqual([
       [20, 50, false, 40, 'weak', true],
@@ -247,9 +247,9 @@ describe.skipIf(!migrated)('student results (public page and staff tab)', () => 
       [18, 20, false, 90, 'excellent', true],
     ]);
     // a teacher sees their own groups' exams only (record rule)
-    const mine = await withTenant(db, () => engine.search('exam-result', { domain: [['studentId', '=', student]], fields: ['id'] }), roleUser('teacher', 9605, t2));
+    const mine = await withTenant(db, () => engine.search('exam-result', { domain: ['studentId', '=', student], fields: ['id'] }), roleUser('teacher', 9605, t2));
     expect(mine.total).toBe(1);
-    const grouped = await withTenant(db, () => engine.readGroup('exam-result', { domain: [['studentId', '=', student]], groupBy: ['rating'] }));
+    const grouped = await withTenant(db, () => engine.readGroup('exam-result', { domain: ['studentId', '=', student], groupBy: ['rating'] }));
     expect(grouped.groups.map((g) => [g.key[0], g.count]).sort()).toEqual([[null, 1], ['excellent', 1], ['weak', 2]].sort());
   });
 

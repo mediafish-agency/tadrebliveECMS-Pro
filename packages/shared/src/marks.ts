@@ -322,7 +322,10 @@ export interface ExamSheet {
     id: number;
     groupId: number;
     groupName: string;
+    /** in the UI language */
     subject: string | null;
+    /** always Arabic: the WhatsApp exam messages are written in Arabic whatever the UI language */
+    subjectAr: string | null;
     grade: string | null;
     teacher: string | null;
     title: string;

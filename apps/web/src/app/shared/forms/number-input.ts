@@ -3,6 +3,12 @@ import { NG_VALUE_ACCESSOR, type ControlValueAccessor } from '@angular/forms';
 import { parseNumberText } from './number-text';
 
 /**
+ * The pure parser lives in number-text.ts (no Angular imports, so plain unit specs can load it); re-exported here for
+ * code that already imports the directive's module. Specs should import it from './number-text'.
+ */
+export { parseNumberText };
+
+/**
  * <input matInput ecmsNumber [integer]="true"> — number | null model, accepts Arabic-Indic digits and separators
  * (type=number inputs reject ٠-٩ on most mobile keyboards).
  */
