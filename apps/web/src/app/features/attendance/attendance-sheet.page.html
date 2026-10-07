@@ -133,7 +133,7 @@
       <ol class="rows">
         @for (row of store.rows(); track row.studentId; let i = $index) {
           @let st = store.display()[row.studentId] ?? null;
-          @let wa = waItems().get(row.studentId);
+          @let msgs = msgItems().get(row.studentId);
           @let rej = store.rejected().get(row.studentId);
           <li class="row" tabindex="0" [class.flash]="flashId() === row.studentId" [attr.data-status]="st"
               [attr.data-testid]="TID.attendance.row(row.studentId)" (keydown)="onRowKey($event, row, i)"
@@ -182,12 +182,27 @@
                   }
                 </span>
               </div>
-              <!-- saved absent marks only, never on a cancelled session (waItems) -->
-              @if (wa?.link) {
-                <a tuiIconButton appearance="flat" size="s" [iconStart]="waSent().has(row.studentId) ? '@tui.message-circle-check' : '@tui.message-circle'" class="wa"
-                   [href]="wa.link" target="_blank" rel="noopener noreferrer" (click)="logWhatsapp(wa, $event)" (auxclick)="logWhatsapp(wa, $event)"
-                   [attr.data-testid]="TID.attendance.whatsapp(row.studentId)"
-                   [tuiHint]="waSent().has(row.studentId) ? t('attendance.sheet.whatsappSent') : t('attendance.sheet.whatsapp')">{{ t('attendance.sheet.whatsapp') }}</a>
+              <!-- WhatsApp: a saved absence (the absence message) or saved marks (to the guardian, to the student); msgItems -->
+              @if (msgs?.length) {
+                <span class="wa-links">
+                  @for (m of msgs ?? []; track m.key) {
+                    @if (m.link) {
+                      @if (m.kind === 'absence') {
+                        <a tuiIconButton appearance="flat" size="s" [iconStart]="isSent(m) ? '@tui.message-circle-check' : '@tui.message-circle'" class="wa"
+                           [href]="m.link" target="_blank" rel="noopener noreferrer" (click)="logWhatsapp(m, $event)" (auxclick)="logWhatsapp(m, $event)"
+                           [attr.data-testid]="TID.attendance.whatsapp(row.studentId)" [attr.data-sent]="isSent(m) ? (m.notLogged ? 'not-logged' : 'yes') : null"
+                           [tuiHint]="isSent(m) ? t('attendance.sheet.whatsappSent') : t('attendance.sheet.whatsapp')">{{ t('attendance.sheet.whatsapp') }}</a>
+                      } @else {
+                        <a tuiButton appearance="flat" size="xs" class="wa wa-to" [class.sent]="isSent(m)"
+                           [iconStart]="isSent(m) ? '@tui.message-circle-check' : '@tui.message-circle'"
+                           [href]="m.link" target="_blank" rel="noopener noreferrer" (click)="logWhatsapp(m, $event)" (auxclick)="logWhatsapp(m, $event)"
+                           [attr.data-testid]="m.kind === 'result' ? TID.attendance.resultGuardian(row.studentId) : TID.attendance.resultStudent(row.studentId)"
+                           [attr.data-sent]="isSent(m) ? (m.notLogged ? 'not-logged' : 'yes') : null"
+                           [tuiHint]="isSent(m) ? t('attendance.sheet.whatsappSent') : t(m.kind === 'result' ? 'attendance.wa.toGuardian' : 'attendance.wa.toStudent')">{{ audience(m) }}</a>
+                      }
+                    }
+                  }
+                </span>
               }
             </div>
             <div class="seg" role="radiogroup" [attr.aria-label]="row.name">
@@ -201,6 +216,19 @@
                 </button>
               }
             </div>
+            <!-- «تسميع» / «واجب»: saved with the statuses; typing on an unmarked row checks the student in -->
+            @if (scoreFields().length) {
+              <div class="scores" role="group" [attr.aria-label]="t('attendance.marks.group', { name: row.name })">
+                @for (f of scoreFields(); track f) {
+                  <ecms-score-box [value]="store.score(row.studentId, f)"
+                                  [max]="store.scoreMax(row.studentId, f)" [label]="scoreLabel(f)"
+                                  [ariaLabel]="t('attendance.marks.aria.' + f, { name: row.name })"
+                                  [disabled]="!canMark() || !store.canScore(row.studentId) || st === 'covered'"
+                                  [rejected]="scoreRejectedText(row.studentId, f)" [testId]="TID.attendance.score(row.studentId, f)"
+                                  (scoreChange)="onScore(row, f, $event)" (move)="moveScore(i, f, $event)" />
+                }
+              </div>
+            }
             <!-- the server did not save this row's mark (SaveAttendanceResponse.rejected): say why, offer the fix -->
             @if (rej) {
               <p class="rejected" role="status" [attr.data-testid]="TID.attendance.rejected(row.studentId)">
@@ -214,28 +242,62 @@
                 }
               </p>
             }
+            <!-- a score the server refused: say why (also the box's title) -->
+            @for (f of scoreFields(); track f) {
+              @let why = scoreRejectedText(row.studentId, f);
+              @if (why) {
+                <p class="rejected" role="status" [attr.data-testid]="TID.attendance.scoreRejected(row.studentId, f)">
+                  <tui-icon icon="@tui.circle-alert" /><span>{{ scoreLabel(f) }}: {{ why }}</span>
+                </p>
+              }
+            }
             <!-- no WhatsApp link: say why, exactly like /reminders -->
-            @if (wa && !wa.link) {
-              <p class="wa-blocked" [attr.data-testid]="TID.attendance.whatsappBlocked(row.studentId)">
-                @if (!wa.phone) {
-                  <tui-icon icon="@tui.info" />
-                  <span>{{ t('reminders.noPhoneHint') }}</span>
-                  @if (canOpenStudent()) {
-                    <a class="wa-fix" [routerLink]="['/m/student', row.studentId]">{{ t('reminders.openStudent') }}</a>
+            @for (m of msgs ?? []; track m.key) {
+              @if (!m.link) {
+                <p class="wa-blocked" [attr.data-testid]="m.kind === 'absence' ? TID.attendance.whatsappBlocked(row.studentId) : null">
+                  @if (!m.phone) {
+                    <tui-icon icon="@tui.info" />
+                    <span>{{ m.kind === 'absence' ? t('reminders.noPhoneHint') : t('attendance.wa.noGuardianPhone') }}</span>
+                    @if (canOpenStudent()) {
+                      <a class="wa-fix" [routerLink]="['/m/student', row.studentId]">{{ t('reminders.openStudent') }}</a>
+                    }
+                  } @else {
+                    <tui-icon icon="@tui.triangle-alert" />
+                    <span>{{ t('reminders.tooLong', { n: (m.message.length | num), max: (messageMax | num) }) }}</span>
+                    @if (canEditTemplates()) {
+                      <a class="wa-fix" routerLink="/settings/center/whatsapp">{{ t('reminders.editTemplates') }}</a>
+                    }
                   }
-                } @else {
-                  <tui-icon icon="@tui.triangle-alert" />
-                  <span>{{ t('reminders.tooLong', { n: (wa.message.length | num), max: (messageMax | num) }) }}</span>
-                  @if (canEditTemplates()) {
-                    <a class="wa-fix" routerLink="/settings/center/whatsapp">{{ t('reminders.editTemplates') }}</a>
-                  }
-                }
-              </p>
+                </p>
+              }
             }
           </li>
         }
       </ol>
       <p class="hint"><tui-icon icon="@tui.keyboard" />{{ t('attendance.sheet.keysHint') }}</p>
+      <!-- «إرسال للتالي»: one WhatsApp chat per tap (browsers block several at once), walking the messages not sent yet -->
+      @if (msgList().length) {
+        @let q = queue();
+        <div class="wa-queue" role="status" [attr.data-kind]="q.kind" [attr.data-testid]="TID.attendance.waQueue">
+          <tui-icon [icon]="q.kind === 'done' ? '@tui.message-circle-check' : '@tui.message-circle'" class="wa-queue-ico" />
+          @switch (q.kind) {
+            @case ('next') {
+              <span class="wa-queue-text">{{ t('attendance.wa.queueLeft', { n: (q.remaining | num) }) }}</span>
+              <a tuiButton appearance="secondary" size="s" iconStart="@tui.send" class="wa-queue-next" [href]="q.next!.link" target="_blank"
+                 rel="noopener noreferrer" (click)="logWhatsapp(q.next!, $event)" (auxclick)="logWhatsapp(q.next!, $event)"
+                 [attr.data-testid]="TID.attendance.waQueueNext">
+                {{ t('attendance.wa.queueNext') }}: <bdi>{{ q.next!.studentName }}</bdi> — {{ q.next!.kind === 'absence' ? t('attendance.wa.absence') : audience(q.next!) }}
+              </a>
+            }
+            @case ('blocked') {
+              <span class="wa-queue-text">{{ t('attendance.wa.queueBlocked', { n: ((q.noPhone + q.tooLong) | num) }) }}</span>
+            }
+            @default {
+              <span class="wa-queue-text">{{ t('attendance.wa.queueDone') }}</span>
+            }
+          }
+        </div>
+      }
     } @else {
       <div class="panel">
         <ecms-empty-state icon="user-x" [title]="t('attendance.sheet.empty')" [message]="t('attendance.sheet.emptyHint')" />

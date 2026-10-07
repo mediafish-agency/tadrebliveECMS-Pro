@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { GOVERNORATES, MUTABLE_CATEGORIES, NOTIF_LIMITS, PAYMENT_METHODS, RECEIPT_PAPERS, normalizeEgMobile, normalizeEgPhone } from '@ecms/shared';
+import { GOVERNORATES, MARKS_LIMITS, MUTABLE_CATEGORIES, NOTIF_LIMITS, PAYMENT_METHODS, RECEIPT_PAPERS, normalizeEgMobile, normalizeEgPhone } from '@ecms/shared';
 
 const listPref = z.object({
   columns: z.array(z.string().max(64)).max(100).optional(),
@@ -60,6 +60,9 @@ const phone = (normalize: (v: unknown) => string | null, code: string) =>
     if (!n) c.addIssue({ code: 'custom', message: code });
     return n;
   });
+/** A default mark maximum: > 0, ≤ MARKS_LIMITS.maxScoreMax, at most 2 decimals (numeric(6,2)). */
+const markMax = z.number().positive().max(MARKS_LIMITS.maxScoreMax)
+  .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, 'two_decimals');
 const PAYMENT_METHOD_VALUES = PAYMENT_METHODS.map((m) => m.value) as [string, ...string[]];
 const GOVERNORATE_VALUES = GOVERNORATES.map((g) => g.value) as [string, ...string[]];
 
@@ -91,6 +94,14 @@ export const CenterSettingsPatchSchema = z.object({
   defaultPlanId: z.number().int().positive().nullable(),
   waAbsenceTemplate: nullableText(1000),
   waDueTemplate: nullableText(1000),
+  waResultTemplate: nullableText(1000),
+  waResultStudentTemplate: nullableText(1000),
+  waExamTemplate: nullableText(1000),
+  waExamStudentTemplate: nullableText(1000),
+  marksRecitationEnabled: z.boolean(),
+  marksHomeworkEnabled: z.boolean(),
+  marksRecitationMax: markMax,
+  marksHomeworkMax: markMax,
 }).partial().strict().refine(
   (s) => !s.academicYearStart || !s.academicYearEnd || s.academicYearStart < s.academicYearEnd,
   { message: 'year_end_before_start', path: ['academicYearEnd'] },

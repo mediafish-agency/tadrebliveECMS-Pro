@@ -25,6 +25,10 @@ export class AttendanceSheetStore extends AttendanceSheetState {
       onRejected: (_rejected, rows) => toast.error({
         message: i18n.t('attendance.sheet.rejected', { names: rows.map((r) => r.name).join(i18n.lang() === 'ar' ? '، ' : ', ') }),
       }),
+      // scores the server refused (the statuses were saved): one toast, the boxes say why
+      onMarksRejected: (_rejected, rows) => toast.error({
+        message: i18n.t('attendance.marks.rejectedToast', { names: rows.map((r) => r.name).join(i18n.lang() === 'ar' ? '، ' : ', ') }),
+      }),
     });
     // leaving the page (navigation, logout, session expiry): send pending marks once and stop every timer
     inject(DestroyRef).onDestroy(() => this.dispose());

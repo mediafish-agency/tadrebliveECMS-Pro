@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, DOCUMENT, DestroyRef, ElementRef, Injector, computed, effect, inject, input, signal } from '@angular/core';
 import type { HttpErrorResponse } from '@angular/common/http';
-import { Meta } from '@angular/platform-browser';
 import { TuiButton } from '@taiga-ui/core';
 import { TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { RECEIPT_TOKEN_RE, TID, type PublicReceiptData } from '@ecms/shared';
+import { usePublicLinkMeta } from '../../core/http/public-link';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { PageTitle } from '../../core/layout/page-title.service';
 import { EmptyState } from '../../shared/ui/empty-state';
@@ -32,7 +32,6 @@ export class PublicReceiptPage {
   private doc = inject(DOCUMENT);
   private injector = inject(Injector);
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private meta = inject(Meta);
   private pageTitle = inject(PageTitle);
   protected i18n = inject(I18nService);
   protected readonly TID = TID;
@@ -46,9 +45,8 @@ export class PublicReceiptPage {
   readonly paper = computed(() => this.data()?.center.receiptPaper ?? 'a5');
 
   constructor() {
-    this.meta.updateTag({ name: 'robots', content: 'noindex, nofollow' });
+    usePublicLinkMeta();
     inject(DestroyRef).onDestroy(() => {
-      this.meta.removeTag("name='robots'");
       removePageStyle(this.doc);
       this.pageTitle.set('');
     });

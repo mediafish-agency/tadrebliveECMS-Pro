@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_REMINDER_TEMPLATES } from '@ecms/shared';
+import { DEFAULT_REMINDER_TEMPLATES, REMINDER_KINDS, REMINDER_TEMPLATE_FIELD } from '@ecms/shared';
 import { insertToken, templatePatch } from './whatsapp-template';
 
 describe('insertToken', () => {
@@ -30,5 +30,18 @@ describe('templatePatch', () => {
 
   it('keeps a custom text trimmed with Unix line ends', () => {
     expect(templatePatch('absence', ' {student} غاب\r\nشكرًا ')).toBe('{student} غاب\nشكرًا');
+  });
+});
+
+describe('the six templates (REMINDER_TEMPLATE_FIELD)', () => {
+  it('every kind has its own CenterSettings column and its default is stored as null', () => {
+    const fields = REMINDER_KINDS.map((k) => REMINDER_TEMPLATE_FIELD[k]);
+    expect(fields).toEqual([
+      'waAbsenceTemplate', 'waDueTemplate', 'waResultTemplate', 'waResultStudentTemplate', 'waExamTemplate', 'waExamStudentTemplate',
+    ]);
+    for (const k of REMINDER_KINDS) {
+      expect(templatePatch(k, DEFAULT_REMINDER_TEMPLATES[k]), k).toBeNull();
+      expect(templatePatch(k, 'نص خاص {student}'), k).toBe('نص خاص {student}');
+    }
   });
 });

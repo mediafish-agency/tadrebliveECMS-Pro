@@ -132,6 +132,73 @@ THIS FILE wins over both on naming/paths). Everything named here already exists 
   `receipt-pages.ts` lazy entry, the receipt's stylesheet and papers, no QR); the student account tab's «استرداد» and
   «عمليات الاسترداد»; the menu entry «عمليات الاسترداد» (`refund:read`); the home page shows collected − refunded.
 
+## Marks «الدرجات» (round 6)
+- **Rule:** per-session recitation «التسميع» and homework «الواجب» marks on the attendance sheet, exams «الاختبارات» per group
+  (seen by students and guardians only once published), one-tap WhatsApp messages with the marks to the guardian and the
+  student, and the student's private results page. A mark is a score out of its own maximum, copied from the center
+  default when it is first written (changing the default never alters old marks). Ratings: ≥ 85 ممتاز, ≥ 75 جيد جدًا,
+  ≥ 65 جيد, ≥ 50 مقبول, else ضعيف — compared in integer hundredths (`markRating`; 84.99 % is جيد جدًا); percentages
+  are truncated to one decimal (`markPercent`); averages are Σ scores ÷ Σ maximums.
+- **Shared** (`marks.ts`, its own module): `MARK_RATINGS`, `markPercent`, `markRating`, `percentRating`, `markRatingSql` /
+  `markPercentSql` (registry SQL twins), `formatScore`, `scoreText` («18 من 20»), `percentText`, `MARKS_LIMITS`,
+  `MARK_FIELDS` / `MarkField`, `MarkValue`, `SessionMarksSettings`, `MarkRejected` (`marks_disabled` | `not_present` |
+  `out_of_range`), `SavedSessionMarks`, `RESULTS_TOKEN_RE`, `PublicResultsData` / `StudentResultsData` /
+  `ResultsLinkResponse`, the exam DTOs (`ExamGroupOption`, `CreateExamsRequest/Response`, `ExamSheet`, `ExamSheetRow`,
+  `SaveExamResultsRequest/Response`, `ExamPublishResponse`), `RESULTS_ERRORS` (`results_link_invalid` 404) and
+  `EXAM_ERRORS`. `api.ts`: `ReminderKind` + `result` / `result_student` / `exam` / `exam_student`, `ReminderRef.examId`,
+  `CenterSettings.marks{Recitation,Homework}{Enabled,Max}` and `wa{Result,ResultStudent,Exam,ExamStudent}Template`,
+  `AttendanceSheet.session.marks`, the sheet row's scores / maxes / `resultsUrl` / `lastSent`, `AttendanceMark.recitation` /
+  `homework`, `SaveAttendanceResponse.marksRejected` / `savedMarks`. `reminders.ts`: `REMINDER_KINDS` (6),
+  `REMINDER_TEMPLATE_FIELD`, `REMINDER_AUDIENCE`, the placeholders and formal default templates, `canLogReminder`,
+  `canSendResults`, `reminderRecipients` / `recipientFor`, `reminderKey(kind, studentId, refId)`, `resultReminderVars`,
+  `examReminderVars`, `marksLine`. `perms.ts`: `exam:mark`, `result:send` (+ the seeded grants below). Registry:
+  `exam`, `exam-result` (`registry/marks.ts`), the attendance mark and percent columns.
+- **Permissions:** admin every exam / exam-result action + `exam:mark` + `result:send`; secretary `exam:read/create/update`,
+  `exam-result:read/export`, `exam:mark`, `result:send`; accountant `exam:read`, `exam-result:read`, `result:send`;
+  teacher `exam:read/create/update/delete`, `exam-result:read`, `exam:mark`, `result:send`; assistant `exam:read`,
+  `exam-result:read`, `exam:mark`. `canLogReminder`: absence = `reminder:send` or `result:send`; due = as before
+  (never teacher-limited); result / exam kinds = `result:send`. The API applies the teacher scope on top.
+- **Session marks** (`PUT API.attendance.save`): each mark may carry `recitation` / `homework` — omitted = keep, null =
+  clear, a number = the score. The upsert clears both scores when the status leaves present / late; the valid scores are
+  then applied in one statement, each with its maximum (the row's own while it has a score, else the center default);
+  invalid ones come back in `marksRejected` and never fail the save; `savedMarks` = every saved row's stored marks. An
+  engine edit of the status clears them first (`attendance` `beforeUpdate`). The sheet GET carries the settings
+  (`session.marks`), each row's scores and maxes, `resultsUrl` (with `result:send`) and `lastSent` per kind the user
+  may log. A guest's marks live on the host session's row (removing the guest removes them).
+- **WhatsApp log** (`POST API.reminders.log`, per-handler guards; no class-level permission): result kinds need a
+  session in scope, not cancelled, the student present / late with a score (422 `no_marks`, `session_cancelled`);
+  exam kinds an exam in scope (its group's teacher), published, the student with a score (`exam_not_found`,
+  `exam_not_published`, `exam_no_score`); the number must be one of the student's or the guardian's mobiles (the web
+  sends each kind to its recipient, `reminderRecipients`; 422 `reminder_phone_mismatch` otherwise); an exhaustive
+  `never` switch, nothing falls through to dues. History shows them (teacher: own sessions and exams).
+- **Results** (`modules/marks`): `GET API.publicResults(token)` = `/api/public/results/:token` → `PublicResultsData`
+  (`@Public()`, 60/min per host+ip, the regex before any query, the same 404 for an unknown token or an archived student,
+  `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`; a whitelist: no phones,
+  guardian, money, notes, ids, other students or unpublished exams). `GET API.marks.student(id)` → `StudentResultsData`
+  (student:read; a teacher-limited user gets their groups' cards; `resultsUrl` with `result:send`). `POST
+  API.marks.regenerateLink(id)` → a new token (student:update, never teacher-limited; audited without the token). Period:
+  the academic year once it has started, else the last 120 days. Cards per (subject, teacher); the attendance rate counts
+  own groups only; a covered absence is not listed (the visit is, «في مجموعة أخرى»); averages Σ ÷ Σ.
+- **Exams** (step 2, `modules/marks/exams.*`): `GET API.exams.groups?groupId=` (exam:create), `POST API.exams.create`
+  (1–20 equivalent groups, one `series_key`), `GET API.exams.sheet(id)` (exam:read), `PUT API.exams.results(id)` (exam:mark,
+  ≤ 500 rows under the exam row lock; an empty row deletes the result), `POST` / `DELETE API.exams.publish(id)`
+  (exam:update). Hooks: lowering the maximum below the highest score → 409; deleting a published exam → 409.
+- **Tables** (tenant migration 0010): `attendance.{recitation,homework}_{score,max}` numeric(6,2) with
+  `attendance_marks_chk` (both or neither, 0 ≤ score ≤ max, 0 < max ≤ 1000) and `attendance_marks_status_chk`
+  (present / late only); `center_settings` marks columns (on, 10) and the four templates; `students.results_token`
+  (22 base64url, unique, a volatile default for existing and new students); `exams` (group cascade, `series_key` uuid,
+  `published_at` / `published_by`, `max_score` 0 < m ≤ 1000) and `exam_results` (unique (exam, student), score ≥ 0, absent
+  rows without a score). `reminder_log.kind` holds every `ReminderKind`.
+- **Links:** `https://<slug>.<TENANT_BASE_DOMAIN>/s/<token>` (`modules/marks/results-link.ts`, the receipt link's base).
+  Logs show `/s/:token` and `/api/public/results/:token` (`redactPath`); Caddy adds `X-Robots-Tag` on `/s/*` and skips
+  the access log for both.
+- **Web:** the sheet's score boxes and WhatsApp messages (`features/attendance`, `reminders.model.ts`
+  `sheetMessageItems` / `resultItems`), settings «الدرجات» (`marks.section.ts`) and the 6 templates
+  (`whatsapp.section.ts`), `features/marks` (`MarksApi`, `ResultsView`, `PublicResultsPage` at `s/:token` outside the
+  shell, `StudentMarksPanel` = the student tab «الدرجات»), `core/http/public-link.ts` (`SESSION_FREE_PATH`,
+  `usePublicLinkMeta`). Test ids: `TID.attendance.score` / `resultGuardian` / `resultStudent` / `waQueue`, `TID.marks.*`,
+  `TID.exam.*`.
+
 ## Web conventions (apps/web, Angular 22)
 - Standalone components only, `ChangeDetectionStrategy.OnPush`, signals (`signal/computed/effect`, `input()/output()/model()`),
   `@if/@for(track)`, zoneless (no zone.js), `inject()`. Typed Reactive Forms. Angular Material 22 (M3) + CDK only.

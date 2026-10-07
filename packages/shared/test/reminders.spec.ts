@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_REMINDER_TEMPLATES, DUES_READ_PERMS, REMINDER_MESSAGE_MAX, REMINDER_PLACEHOLDERS, absenceReminderVars, canSendDueReminders,
-  canSendReminders, reminderTooLong, dueReminderVars, reminderAmount, reminderDate, reminderKey,
-  reminderPhone, reminderTemplate, reminderTime, reminderWeekday, renderTemplate, sampleReminderVars, unknownPlaceholders, whatsappLink,
+  DEFAULT_REMINDER_TEMPLATES, DUES_READ_PERMS, REMINDER_KINDS, REMINDER_MESSAGE_MAX, REMINDER_PLACEHOLDERS, REMINDER_TEMPLATE_FIELD,
+  absenceReminderVars, canLogReminder, canSendDueReminders, canSendReminders, canSendResults, examReminderVars, marksLine, recipientFor,
+  reminderRecipients, reminderTooLong, dueReminderVars, reminderAmount, reminderDate, reminderKey, reminderPhone, reminderTemplate, reminderTime,
+  reminderWeekday, renderTemplate, resultReminderVars, sampleReminderVars, unknownPlaceholders, whatsappLink,
 } from '../src/reminders.js';
+import type { ReminderKind } from '../src/api.js';
 import { SEEDED_ROLES, hasPerm, isTeacherLimited, type PermUser } from '../src/perms.js';
 
 describe('renderTemplate', () => {
@@ -39,8 +41,7 @@ describe('templates', () => {
   });
 
   it('defaults only use placeholders of their own kind', () => {
-    expect(unknownPlaceholders('absence', DEFAULT_REMINDER_TEMPLATES.absence)).toEqual([]);
-    expect(unknownPlaceholders('due', DEFAULT_REMINDER_TEMPLATES.due)).toEqual([]);
+    for (const k of REMINDER_KINDS) expect(unknownPlaceholders(k, DEFAULT_REMINDER_TEMPLATES[k]), k).toEqual([]);
     expect(unknownPlaceholders('absence', '{student} {amount} {AMOUNT} {foo}')).toEqual(['amount', 'foo']);
   });
 
@@ -131,6 +132,92 @@ describe('reminderPhone / whatsappLink / reminderKey', () => {
   it('keys absences per session and dues per student', () => {
     expect(reminderKey('absence', 7, 42)).toBe('a-42-7');
     expect(reminderKey('due', 7)).toBe('d-7');
+  });
+
+  it('keys the marks messages per kind, subject (session / exam) and student', () => {
+    expect(reminderKey('result', 7, 42)).toBe('r-42-7');
+    expect(reminderKey('result_student', 7, 42)).toBe('rs-42-7');
+    expect(reminderKey('exam', 7, 9)).toBe('e-9-7');
+    expect(reminderKey('exam_student', 7, 9)).toBe('es-9-7');
+    expect(new Set(REMINDER_KINDS.map((k) => reminderKey(k, 1, 1))).size).toBe(REMINDER_KINDS.length);
+  });
+});
+
+describe('marks messages', () => {
+  it('six kinds, each with its own settings column', () => {
+    expect(REMINDER_KINDS).toEqual(['absence', 'due', 'result', 'result_student', 'exam', 'exam_student']);
+    expect(new Set(Object.values(REMINDER_TEMPLATE_FIELD)).size).toBe(6);
+    expect(REMINDER_TEMPLATE_FIELD.result_student).toBe('waResultStudentTemplate');
+  });
+
+  it('recipients: the guardian\'s mobile and the student\'s own; a landline is blocked; one number is never sent twice', () => {
+    expect(reminderRecipients('01012345678', '01112345678', null)).toEqual({ guardian: '+201012345678', student: '+201112345678' });
+    expect(reminderRecipients('0223456789', '01112345678', '01212345678')).toEqual({ guardian: null, student: '+201212345678' });
+    expect(reminderRecipients('01012345678', '01012345678', null)).toEqual({ guardian: '+201012345678', student: null });
+    expect(reminderRecipients(null, null, null)).toEqual({ guardian: null, student: null });
+    const r = reminderRecipients('01012345678', '01112345678');
+    expect(recipientFor('result', r)).toBe('+201012345678');
+    expect(recipientFor('exam_student', r)).toBe('+201112345678');
+  });
+
+  it('marksLine lists the marks the row has, with their ratings', () => {
+    expect(marksLine({ score: 9, max: 10 }, { score: 8, max: 10 })).toBe('التسميع: 9 من 10 (ممتاز)\nالواجب: 8 من 10 (جيد جدًا)');
+    expect(marksLine(null, { score: 4.5, max: 10 })).toBe('الواجب: 4.5 من 10 (ضعيف)');
+    expect(marksLine(null, null)).toBe('');
+  });
+
+  it('renders the default session-marks messages (guardian and student)', () => {
+    const vars = resultReminderVars({
+      studentName: 'منة الله محمود', guardianName: null, groupName: 'كيمياء الثالث الثانوي', subject: 'الكيمياء', date: '2026-10-03',
+      recitation: { score: 18, max: 20 }, homework: null,
+    }, 'https://x.ecms.tadreb.live/s/AbCdEfGhIjKlMnOpQrSt_-', 'مركز النور');
+    expect(vars).toMatchObject({ day: 'السبت', date: '03/10/2026', recitation: '18 من 20', homework: '', marks: 'التسميع: 18 من 20 (ممتاز)' });
+    const guardian = renderTemplate(reminderTemplate('result', null), vars);
+    expect(guardian).toContain('نحيط سيادتكم علمًا بدرجات منة الله محمود في حصة كيمياء الثالث الثانوي يوم السبت 03/10/2026:');
+    expect(guardian).toContain('\nالتسميع: 18 من 20 (ممتاز)\n');
+    expect(guardian).toContain('https://x.ecms.tadreb.live/s/AbCdEfGhIjKlMnOpQrSt_-');
+    expect(guardian.endsWith('مركز النور')).toBe(true);
+    expect(renderTemplate(reminderTemplate('result_student', null), vars)).toMatch(/^مرحبًا منة الله محمود،\nدرجاتك في حصة/);
+  });
+
+  it('renders the default exam messages with score, maximum, percentage and rating', () => {
+    const vars = examReminderVars({
+      studentName: 'يوسف أحمد', guardianName: 'أحمد', groupName: 'رياضيات', subject: 'الرياضيات', examTitle: 'اختبار الوحدة الأولى',
+      examDate: '2026-10-05', score: 16.5, max: 20,
+    }, 'https://l', 'مركز');
+    expect(vars).toMatchObject({ score: '16.5', max: '20', percent: '82.5%', rating: 'جيد جدًا', date: '05/10/2026' });
+    const text = renderTemplate(reminderTemplate('exam', null), vars);
+    expect(text).toContain('الدرجة: 16.5 من 20 (82.5%)');
+    expect(text).toContain('التقدير: جيد جدًا');
+    expect(renderTemplate(reminderTemplate('exam_student', null), vars)).toContain('نتيجتك في اختبار مادة الرياضيات:');
+  });
+
+  it('the default texts stay well under the message limit', () => {
+    for (const k of REMINDER_KINDS) expect(reminderTooLong(renderTemplate(reminderTemplate(k, null), sampleReminderVars(k, 'مركز'))), k).toBe(false);
+  });
+});
+
+describe('canLogReminder: who may record which kind', () => {
+  const seeded = (key: string): PermUser => ({ isOwner: false, roles: [key], perms: SEEDED_ROLES.find((r) => r.key === key)!.permissions });
+  const kinds = (u: PermUser) => REMINDER_KINDS.filter((k: ReminderKind) => canLogReminder(u, k));
+
+  it('matches the seeded roles', () => {
+    expect(kinds({ isOwner: true, roles: ['owner'], perms: [] })).toEqual([...REMINDER_KINDS]);
+    expect(kinds(seeded('admin'))).toEqual([...REMINDER_KINDS]);
+    expect(kinds(seeded('secretary'))).toEqual([...REMINDER_KINDS]);
+    expect(kinds(seeded('accountant'))).toEqual([...REMINDER_KINDS]);
+    // teachers: absences of their own sheets and the marks messages, never dues
+    expect(kinds(seeded('teacher'))).toEqual(['absence', 'result', 'result_student', 'exam', 'exam_student']);
+    // assistants enter marks but send nothing (no unrecorded links either)
+    expect(kinds(seeded('assistant'))).toEqual([]);
+    expect(canSendResults(seeded('assistant'))).toBe(false);
+  });
+
+  it('reminder:send alone: absences and dues rules as before, no marks messages', () => {
+    const u: PermUser = { isOwner: false, roles: ['clerk'], perms: ['reminder:send', 'payment:read'] };
+    expect(kinds(u)).toEqual(['absence', 'due']);
+    expect(kinds({ isOwner: false, roles: ['clerk'], perms: ['result:send'] })).toEqual(['absence', 'result', 'result_student', 'exam', 'exam_student']);
+    expect(kinds(null as unknown as PermUser)).toEqual([]);
   });
 });
 

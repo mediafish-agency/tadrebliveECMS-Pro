@@ -17,12 +17,13 @@ import { DomainSection } from './center/domain.section';
 import { FinanceSection } from './center/finance.section';
 import { IdentitySection } from './center/identity.section';
 import { LmsSection } from './center/lms.section';
+import { MarksSection } from './center/marks.section';
 import { RolesSection } from './center/roles.section';
 import { UsersSection } from './center/users.section';
 import { WhatsappSection } from './center/whatsapp.section';
 
 interface SectionDef {
-  key: 'identity' | 'contact' | 'whatsapp' | 'finance' | 'academic' | 'domain' | 'users' | 'roles' | 'announcements' | 'lms';
+  key: 'identity' | 'contact' | 'whatsapp' | 'marks' | 'finance' | 'academic' | 'domain' | 'users' | 'roles' | 'announcements' | 'lms';
   icon: string;
   perm: string;
 }
@@ -31,6 +32,7 @@ const SECTIONS: readonly SectionDef[] = [
   { key: 'identity', icon: 'id-card', perm: 'settings:center' },
   { key: 'contact', icon: 'phone', perm: 'settings:center' },
   { key: 'whatsapp', icon: 'message-circle', perm: 'settings:center' },
+  { key: 'marks', icon: 'graduation-cap', perm: 'settings:center' },
   { key: 'finance', icon: 'wallet', perm: 'settings:center' },
   { key: 'academic', icon: 'calendar-days', perm: 'settings:center' },
   { key: 'domain', icon: 'globe', perm: 'settings:center' },
@@ -46,7 +48,7 @@ const SECTIONS: readonly SectionDef[] = [
   selector: 'ecms-center-settings',
   imports: [
     RouterLink, TranslocoPipe, TuiAvatar, TuiButton, TuiCell, TuiIcon, TuiProgress, TuiTitle, PageHeader,
-    IdentitySection, ContactSection, WhatsappSection, FinanceSection, AcademicSection, DomainSection, UsersSection, RolesSection,
+    IdentitySection, ContactSection, WhatsappSection, MarksSection, FinanceSection, AcademicSection, DomainSection, UsersSection, RolesSection,
     AnnouncementsSection, LmsSection,
   ],
   providers: [CenterSettingsStore, SETTINGS_SCOPE, tuiCellOptionsProvider({ size: 'm' })],
@@ -87,6 +89,7 @@ const SECTIONS: readonly SectionDef[] = [
               @case ('identity') { <ecms-identity-section /> }
               @case ('contact') { <ecms-contact-section /> }
               @case ('whatsapp') { <ecms-whatsapp-section /> }
+              @case ('marks') { <ecms-marks-section /> }
               @case ('finance') { <ecms-finance-section /> }
               @case ('academic') { <ecms-academic-section /> }
               @case ('domain') { <ecms-domain-section /> }

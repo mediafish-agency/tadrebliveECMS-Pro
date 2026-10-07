@@ -1,4 +1,4 @@
-/** redactPath / loggableError: a receipt link's token never reaches the access or error logs. */
+/** redactPath / loggableError: a receipt link's or a results link's token never reaches the access or error logs. */
 import { type ArgumentsHost, Logger } from '@nestjs/common';
 import { DrizzleQueryError } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
@@ -13,6 +13,14 @@ describe('redactPath', () => {
     expect(redactPath(`/api/public/receipts/${TOKEN}`)).toBe('/api/public/receipts/:token');
   });
 
+  it('hides the token of a student\'s results link (web route and API)', () => {
+    expect(redactPath(`/s/${TOKEN}`)).toBe('/s/:token');
+    expect(redactPath(`/api/public/results/${TOKEN}`)).toBe('/api/public/results/:token');
+    expect(redactPath(`/api/public/results/${TOKEN}?lang=en`)).toBe('/api/public/results/:token?lang=en');
+    expect(redactPath(`//s//${TOKEN}`)).toBe('//s/:token');
+    expect(redactPath(`/S/${TOKEN}`)).toBe('/S/:token');
+  });
+
   it('hides any token-like segment there (malformed ones too), keeping what follows', () => {
     expect(redactPath('/r/short')).toBe('/r/:token');
     expect(redactPath(`/api/public/receipts/${TOKEN}/extra?lang=en`)).toBe('/api/public/receipts/:token/extra?lang=en');
@@ -22,7 +30,10 @@ describe('redactPath', () => {
   });
 
   it('leaves every other path alone', () => {
-    for (const p of ['/api/payments/12/receipt', '/reminders', '/api/public/health', '/api/public/center-logo?v=abc', '/print/receipt/7', '/']) {
+    for (const p of [
+      '/api/payments/12/receipt', '/reminders', '/api/public/health', '/api/public/center-logo?v=abc', '/print/receipt/7', '/', '/settings/center',
+      '/students/5', '/api/students/5/results', '/sessions/7', '/api/sessions/7/sheet',
+    ]) {
       expect(redactPath(p)).toBe(p);
     }
   });

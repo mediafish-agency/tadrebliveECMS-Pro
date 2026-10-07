@@ -1,11 +1,12 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 import {
-  cairoToday, canSeeBalances, type AttendanceSheet, type GuestCheckResponse, type SaveAttendanceResponse, type SessionCard, type SessionLessonResponse,
+  cairoToday, canLogReminder, canSeeBalances, canSendResults,
+  type AttendanceSheet, type GuestCheckResponse, type ReminderKind, type SaveAttendanceResponse, type SessionCard, type SessionLessonResponse,
 } from '@ecms/shared';
 import { Can } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
-import { can, ctx, currentUser, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
+import { can, ctx, currentTenant, currentUser, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import { actor, assertCanAny, teacherScope } from '../billing/access.js';
 import { ymdSchema } from '../billing/billing.schemas.js';
 import { attendanceSheet, dayCards, removeGuestMark, saveAttendance } from './attendance.service.js';
@@ -14,11 +15,19 @@ import { setSessionLesson } from './lessons.js';
 
 export const DayQuerySchema = z.object({ date: ymdSchema.optional() });
 
+/** A session mark: omitted = keep, null = clear; any finite number (out of range → marksRejected, never a 400). */
+const sessionMark = z.number().finite().min(-1e6).max(1e6).nullish();
+
+/** The WhatsApp kinds the sheet offers (absence on absent rows, marks on present ones). */
+const SHEET_KINDS: readonly ReminderKind[] = ['absence', 'result', 'result_student'];
+
 export const SaveAttendanceSchema = z.object({
   marks: z.array(z.object({
     studentId: z.number().int().positive(),
     status: z.enum(['present', 'absent', 'late', 'excused']),
     note: z.string().max(300).nullish(),
+    recitation: sessionMark,
+    homework: sessionMark,
   })).max(500),
   /** students confirmed as guests on the sheet (see GuestCheckResponse) */
   guestsConfirmed: z.array(z.number().int().positive()).max(500).optional(),
@@ -55,8 +64,14 @@ export class AttendanceController {
   @Get('sessions/:sessionId/sheet')
   sheet(@Param('sessionId', ParseIntPipe) sessionId: number): Promise<AttendanceSheet> {
     assertCanAny('attendance:mark', 'attendance:read', 'session:read');
-    // phones / guardian only with student:read; balances never for teachers (canSeeBalances)
-    return attendanceSheet(tdb(), sessionId, teacherScope(), ctx().lang, { contacts: can('student:read'), balances: canSeeBalances(currentUser()) });
+    // phones / guardian only with student:read; balances never for teachers (canSeeBalances); results links with
+    // result:send; the last message of each kind the user may log
+    const user = currentUser();
+    return attendanceSheet(tdb(), sessionId, teacherScope(), ctx().lang, {
+      contacts: can('student:read'), balances: canSeeBalances(user),
+      results: canSendResults(user) ? currentTenant() : null,
+      logKinds: SHEET_KINDS.filter((k) => canLogReminder(user, k)),
+    });
   }
 
   /**

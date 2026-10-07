@@ -13,13 +13,10 @@ import { provideEcmsTaiga } from './core/ui/taiga.providers';
 import { UserPrefs } from './core/prefs/user-prefs.service';
 import { NAV_BADGES } from './core/notifications/nav-badges';
 import { NotificationsStore } from './core/notifications/notifications.store';
+import { SESSION_FREE_PATH } from './core/http/public-link';
 
-/**
- * Pages anyone holding a link may open, signed in or not (the public receipt /r/<token>): the app never restores a
- * session there, so nothing authenticated runs (no refresh, no notification stream, no LMS status) and a staff member
- * scanning a student's QR does not bring their own session into it.
- */
-export const SESSION_FREE_PATH = /^\/r\//;
+/** Public links (`/r/<token>`, `/s/<token>`): no session restore there (core/http/public-link.ts). */
+export { SESSION_FREE_PATH };
 
 export const appConfig: ApplicationConfig = {
   providers: [
