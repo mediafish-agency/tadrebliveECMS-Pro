@@ -64,6 +64,7 @@ export const TENANT_MENU: readonly MenuSection[] = [
       { key: 'session', label: 'nav.sessions', icon: 'calendar', link: '/m/session', perms: read('session') },
       { key: 'attendance', label: 'nav.takeAttendance', icon: 'clipboard-check', link: '/attendance', perms: ['attendance:mark'], badge: 'attendancePending' },
       { key: 'attendance-log', label: 'nav.attendanceLog', icon: 'list-checks', link: '/m/attendance', perms: read('attendance') },
+      { key: 'exam', label: 'nav.exams', icon: 'file-pen-line', link: '/m/exam', perms: read('exam') },
       { key: 'reminders', label: 'nav.reminders', icon: 'message-circle', link: '/reminders', perms: ['reminder:send'] },
     ],
   },

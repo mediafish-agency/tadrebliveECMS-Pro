@@ -4,20 +4,22 @@ import { TuiNotification } from '@taiga-ui/core';
 import { TuiTabs } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TID, groupModel, type FormSection, type ScheduleSlot } from '@ecms/shared';
+import { AuthService } from '../../core/auth/auth.service';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { FieldWidget } from '../../engine/form/field';
 import { FormStore } from '../../engine/form/form-store';
 import { ListView } from '../../engine/list/list-view';
+import { GroupExams } from '../marks/group-exams';
 import { GroupFormState } from './group-form.state';
 import { ScheduleEditor, normalizeSchedule } from './schedule-editor';
 
 const SCHEDULE = 'schedule';
-type GroupTab = 'students' | 'sessions';
+type GroupTab = 'students' | 'sessions' | 'exams';
 
 /** Group form body: registry sections (schedule via ScheduleEditor) + enrolled students / upcoming sessions once saved. */
 @Component({
   selector: 'ecms-group-body',
-  imports: [ReactiveFormsModule, TuiNotification, TuiTabs, TranslocoDirective, FieldWidget, ListView, ScheduleEditor, ...I18N_PIPES],
+  imports: [ReactiveFormsModule, TuiNotification, TuiTabs, TranslocoDirective, FieldWidget, ListView, ScheduleEditor, GroupExams, ...I18N_PIPES],
   template: `
     <ng-container *transloco="let t">
       <div class="sections">
@@ -39,16 +41,23 @@ type GroupTab = 'students' | 'sessions';
 
       @if (state.groupId()) {
         <section class="related">
-          <tui-tabs class="tabs" role="tablist" [activeItemIndex]="tabIndex()" (activeItemIndexChange)="tab.set(tabs[$event] ?? 'students')">
+          <tui-tabs class="tabs" role="tablist" [activeItemIndex]="tabIndex()" (activeItemIndexChange)="tab.set(tabs()[$event] ?? 'students')">
             <button tuiTab type="button" role="tab" id="group-tab-students" [attr.aria-selected]="tab() === 'students'" aria-controls="group-tabpanel"
               iconStart="@tui.users" [attr.data-testid]="TID.form.tab('students')">{{ t('groups.tabs.students') }}</button>
             <button tuiTab type="button" role="tab" id="group-tab-sessions" [attr.aria-selected]="tab() === 'sessions'" aria-controls="group-tabpanel"
               iconStart="@tui.calendar-clock" [attr.data-testid]="TID.form.tab('sessions')">{{ t('groups.tabs.sessions') }}</button>
+            @if (canExams()) {
+              <button tuiTab type="button" role="tab" id="group-tab-exams" [attr.aria-selected]="tab() === 'exams'" aria-controls="group-tabpanel"
+                iconStart="@tui.file-pen-line" [attr.data-testid]="TID.form.tab('exams')">{{ t('groups.tabs.exams') }}</button>
+            }
           </tui-tabs>
           <div class="pane" id="group-tabpanel" role="tabpanel" [attr.aria-labelledby]="'group-tab-' + tab()">
             @if (tab() === 'students') {
               <ecms-list-view model="enrollment" [embedded]="true" [domain]="state.enrollmentDomain()" [refresh]="state.version()"
                 [columns]="['studentId', 'state', 'startDate']" [defaults]="{ groupId: state.groupId() }" [createAction]="false" />
+            } @else if (tab() === 'exams') {
+              <!-- «الاختبارات»: the group's exams and «اختبار جديد» (features/marks) -->
+              <ecms-group-exams [groupId]="state.groupId()!" [groupName]="groupName()" [closed]="groupClosed()" />
             } @else {
               <ecms-list-view model="session" [embedded]="true" [domain]="state.upcomingSessionsDomain()" [refresh]="state.version()"
                 [columns]="['date', 'startTime', 'endTime', 'lessonNo', 'topic', 'state', 'presentCount', 'absentCount']" />
@@ -78,12 +87,18 @@ type GroupTab = 'students' | 'sessions';
 })
 export class GroupBody {
   private store = inject(FormStore);
+  private auth = inject(AuthService);
   protected state = inject(GroupFormState);
   protected readonly TID = TID;
   protected readonly SCHEDULE = SCHEDULE;
-  protected readonly tabs: readonly GroupTab[] = ['students', 'sessions'];
+  /** «الاختبارات» for exam readers */
+  protected readonly canExams = computed(() => this.auth.can('exam:read'));
+  protected readonly tabs = computed<readonly GroupTab[]>(() => (this.canExams() ? ['students', 'sessions', 'exams'] : ['students', 'sessions']));
   protected readonly tab = signal<GroupTab>('students');
-  protected readonly tabIndex = computed(() => this.tabs.indexOf(this.tab()));
+  protected readonly tabIndex = computed(() => this.tabs().indexOf(this.tab()));
+  protected readonly groupName = computed(() => (this.store.record()?.['name'] as string | undefined) ?? null);
+  /** a closed or archived group takes no new exam */
+  protected readonly groupClosed = computed(() => this.store.record()?.['state'] === 'closed' || this.store.record()?.['active'] === false);
 
   protected readonly sections = computed<FormSection[]>(() => this.store.meta()?.form ?? groupModel.form ?? []);
   /** the FormStore's `schedule` control (created here when the generic builder does not provide one) */

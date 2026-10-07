@@ -18,4 +18,5 @@ export const FORM_OVERRIDES: Record<string, () => Promise<Type<unknown>>> = {
   student: () => import('./students/student-form').then((m) => m.StudentForm),
   group: () => import('./groups/group-form').then((m) => m.GroupForm),
   'lms-subscription': () => import('./lms/lms-subscription-form').then((m) => m.LmsSubscriptionForm),
+  exam: () => import('./marks/exam-form').then((m) => m.ExamForm),
 };

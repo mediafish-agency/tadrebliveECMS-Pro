@@ -184,3 +184,21 @@ describe('the «عمليات الاسترداد» entry (refund:read)', () => {
   });
 });
 
+
+describe('the «الاختبارات» entry (exam:read)', () => {
+  const role = (key: string) => SEEDED_ROLES.find((r) => r.key === key)!;
+  const user = (key: string): PermUser => ({ isOwner: key === 'owner', roles: [key], perms: role(key).permissions });
+  const groups = (key: string) => visibleMenu(TENANT_MENU, navCan(user(key))).find((s) => s.key === 'groups')?.items.map((i) => i.key) ?? [];
+
+  it('sits in «المجموعات والحضور» after the attendance log and links to the exams list', () => {
+    const items = TENANT_MENU.find((s) => s.key === 'groups')!.items;
+    expect(items.find((i) => i.key === 'exam')).toMatchObject({ label: 'nav.exams', icon: 'file-pen-line', link: '/m/exam', perms: ['exam:read'] });
+    expect(items.map((i) => i.key).indexOf('exam')).toBe(items.map((i) => i.key).indexOf('attendance-log') + 1);
+    expect(groupForUrl(TENANT_MENU, '/m/exam/12')).toBe('groups');
+  });
+
+  it('shows to every seeded role that reads exams (all of them), never without exam:read', () => {
+    for (const key of ['owner', 'admin', 'secretary', 'accountant', 'teacher', 'assistant']) expect(groups(key), key).toContain('exam');
+    expect(keys(visibleMenu(TENANT_MENU, (p) => p === 'group:read'))).not.toContain('exam');
+  });
+});
