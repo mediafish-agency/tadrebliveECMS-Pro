@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Subject, of } from 'rxjs';
-import type { ExamPublishResponse, ExamResultRejectCode, ExamSheetRow, SaveExamResultsRequest, SaveExamResultsResponse } from '@ecms/shared';
-import { ExamSheetState, UnsavedRowsError, parseScoreText, scoreProblem, type ExamSheetApi } from './exam-sheet.state';
+import type { ExamPublishResponse, ExamResultRejectCode, ExamSheet, ExamSheetRow, SaveExamResultsRequest, SaveExamResultsResponse } from '@ecms/shared';
+import { ExamSheetState, UnsavedRowsError, readScore, scoreProblem, type ExamSheetApi } from './exam-sheet.state';
 import { examQueue, examWaRows } from './exam-wa';
-import type { ExamSheetData } from './exams-api';
 
 const row = (id: number, o: Partial<ExamSheetRow> = {}): ExamSheetRow => ({
   studentId: id, code: `S${id}`, name: `Student ${id}`, nameAr: `طالب ${id}`, phone: null, guardianPhone: null, guardianName: null,
@@ -11,7 +10,7 @@ const row = (id: number, o: Partial<ExamSheetRow> = {}): ExamSheetRow => ({
   lastSent: {}, ...o,
 });
 
-const SHEET: ExamSheetData = {
+const SHEET: ExamSheet = {
   exam: {
     id: 7, groupId: 1, groupName: 'رياضيات أ', subject: 'Math', subjectAr: 'الرياضيات', grade: null, teacher: null, title: 'اختبار الوحدة الأولى',
     examDate: '2026-10-08', maxScore: 20, notes: null, seriesKey: 'k', publishedAt: null, publishedBy: null, sessionId: null,
@@ -22,18 +21,18 @@ const SHEET: ExamSheetData = {
 
 const httpError = (status: number, code?: string) => ({ status, error: code ? { code, message: { ar: 'x', en: 'x' } } : null });
 
-function harness(opts: { user?: () => unknown; sheet?: ExamSheetData; manualSheets?: boolean } = {}) {
+function harness(opts: { user?: () => unknown; sheet?: ExamSheet; manualSheets?: boolean } = {}) {
   const puts: { examId: number; body: SaveExamResultsRequest; res: Subject<SaveExamResultsResponse> }[] = [];
   const publishes: { on: boolean; res: Subject<ExamPublishResponse> }[] = [];
   let sheet = structuredClone(opts.sheet ?? SHEET);
-  const gets: Subject<ExamSheetData>[] = [];
+  const gets: Subject<ExamSheet>[] = [];
   const api: ExamSheetApi = {
     sheet: () => {
       if (!opts.manualSheets || !gets.length) {
         if (opts.manualSheets) gets.push(new Subject());
         return of(structuredClone(sheet));
       }
-      const res = new Subject<ExamSheetData>();
+      const res = new Subject<ExamSheet>();
       gets.push(res);
       return res;
     },
@@ -64,9 +63,9 @@ function harness(opts: { user?: () => unknown; sheet?: ExamSheetData; manualShee
     puts[i]!.res.complete();
   };
   const fail = (i: number, e: unknown) => puts[i]!.res.error(e);
-  const serverSheet = (s: ExamSheetData) => { sheet = s; };
+  const serverSheet = (s: ExamSheet) => { sheet = s; };
   /** answer the i-th GET (manualSheets: the first one is answered at once) with the sheet as it was when it was sent */
-  const answer = (i: number, s: ExamSheetData) => {
+  const answer = (i: number, s: ExamSheet) => {
     gets[i]!.next(structuredClone(s));
     gets[i]!.complete();
   };
@@ -74,15 +73,14 @@ function harness(opts: { user?: () => unknown; sheet?: ExamSheetData; manualShee
 }
 
 describe('score text', () => {
-  it('accepts Arabic-Indic digits, the Arabic decimal separator, a comma, spaces and a trailing point', () => {
-    expect(parseScoreText('١٨')).toEqual({ ok: true, value: 18 });
-    expect(parseScoreText('١٨٫٥')).toEqual({ ok: true, value: 18.5 });
-    expect(parseScoreText(' 8,25 ')).toEqual({ ok: true, value: 8.25 });
-    expect(parseScoreText('7.')).toEqual({ ok: true, value: 7 });
-    expect(parseScoreText('')).toEqual({ ok: true, value: null });
-    expect(parseScoreText('abc')).toEqual({ ok: false });
-    expect(parseScoreText('-3')).toEqual({ ok: false });
-    expect(parseScoreText('1.2.3')).toEqual({ ok: false });
+  it('reads through parseNumberText: Arabic-Indic digits and «٫», a trailing point; unfinished «-» / «.» are not ok', () => {
+    expect(readScore('١٨')).toEqual({ ok: true, value: 18 });
+    expect(readScore('١٨٫٥')).toEqual({ ok: true, value: 18.5 });
+    expect(readScore('7.')).toEqual({ ok: true, value: 7 });
+    expect(readScore('')).toEqual({ ok: true, value: null });
+    expect(readScore('-')).toEqual({ ok: false, value: null });
+    expect(readScore('.')).toEqual({ ok: false, value: null });
+    expect(readScore('-3')).toEqual({ ok: true, value: -3 });
   });
 
   it('flags a score below 0, over the maximum or with more than 2 decimals', () => {
@@ -91,7 +89,8 @@ describe('score text', () => {
     expect(scoreProblem('19.75', 20)).toBeNull();
     expect(scoreProblem('20.01', 20)).toBe('range');
     expect(scoreProblem('8.125', 20)).toBe('range');
-    expect(scoreProblem('x', 20)).toBe('format');
+    expect(scoreProblem('-', 20)).toBe('format');
+    expect(scoreProblem('-3', 20)).toBe('range');
     expect(scoreProblem('', 20)).toBeNull();
   });
 });
@@ -158,8 +157,10 @@ describe('exam sheet autosave', () => {
     expect(state.problems().get(1)).toBe('range');
     vi.advanceTimersByTime(1000);
     expect(puts[0]!.body.results.map((r) => r.studentId)).toEqual([2]);
-    state.setScore(1, 'abc');
+    state.setScore(1, '-');
     expect(state.problems().get(1)).toBe('format');
+    state.setScore(1, '1a٢');
+    expect(state.draft(1).text).toBe('12');
   });
 
   it('shows «invalid» when only invalid rows are left', () => {
@@ -251,14 +252,16 @@ describe('exam sheet autosave', () => {
   it('leaving a box shows a valid score the way it is stored, without sending anything new', () => {
     const { state, puts, ok } = harness();
     state.setScore(1, '١٨٫٥');
+    expect(state.draft(1).text).toBe('18.5'); // cleaned while typing
+    state.setScore(3, '07.');
     vi.advanceTimersByTime(1000);
     ok(0);
-    state.normalizeScore(1);
-    expect(state.draft(1).text).toBe('18.5');
+    state.normalizeScore(3);
+    expect(state.draft(3).text).toBe('7');
     expect(state.dirty().size).toBe(0);
     state.setScore(2, '٢٥');
     state.normalizeScore(2); // out of range: left as typed
-    expect(state.draft(2).text).toBe('٢٥');
+    expect(state.draft(2).text).toBe('25');
     vi.advanceTimersByTime(10_000);
     expect(puts).toHaveLength(1);
   });
@@ -348,7 +351,7 @@ describe('publishing', () => {
 });
 
 describe('WhatsApp results', () => {
-  const published = (rows: ExamSheetRow[]): ExamSheetData => ({ ...SHEET, exam: { ...SHEET.exam, publishedAt: '2026-10-08T10:00:00Z' }, rows });
+  const published = (rows: ExamSheetRow[]): ExamSheet => ({ ...SHEET, exam: { ...SHEET.exam, publishedAt: '2026-10-08T10:00:00Z' }, rows });
   const center = { templates: {}, name: 'مركز النور' };
   const all = () => true;
 

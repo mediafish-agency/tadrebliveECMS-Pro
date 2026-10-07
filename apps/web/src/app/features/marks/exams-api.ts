@@ -6,13 +6,6 @@ import {
   type SaveExamResultsRequest, type SaveExamResultsResponse,
 } from '@ecms/shared';
 
-/**
- * GET API.exams.sheet as the API sends it: ExamSheet plus `exam.subjectAr`, the subject in Arabic for the WhatsApp
- * messages (always Arabic, whatever the UI language). TODO(merge): fold `subjectAr` into ExamSheet['exam'] in
- * @ecms/shared marks.ts.
- */
-export type ExamSheetData = ExamSheet & { exam: ExamSheet['exam'] & { subjectAr?: string | null } };
-
 /** Exams endpoints (marks.ts): equivalent groups, create a series, the sheet, results, publish. */
 @Injectable({ providedIn: 'root' })
 export class ExamsApi {
@@ -26,8 +19,8 @@ export class ExamsApi {
     return this.http.post<CreateExamsResponse>(API.exams.create, body);
   }
 
-  sheet(examId: number): Observable<ExamSheetData> {
-    return this.http.get<ExamSheetData>(API.exams.sheet(examId));
+  sheet(examId: number): Observable<ExamSheet> {
+    return this.http.get<ExamSheet>(API.exams.sheet(examId));
   }
 
   save(examId: number, body: SaveExamResultsRequest): Observable<SaveExamResultsResponse> {

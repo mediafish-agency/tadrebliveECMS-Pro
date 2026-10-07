@@ -70,7 +70,7 @@
                 @if (w.guardian; as gi) {
                   @if (gi.link) {
                     @let at = sentAt(row, gi);
-                    <a tuiButton appearance="flat" size="s" class="wa-link" [class.done]="!!at" [href]="gi.link" target="_blank" rel="noopener noreferrer"
+                    <a tuiButton appearance="flat" size="s" class="wa-link" [class.done]="!!at" [attr.data-sent]="at ? 'true' : null" [href]="gi.link" target="_blank" rel="noopener noreferrer"
                        [iconStart]="at ? '@tui.message-circle-check' : '@tui.message-circle'" (click)="send(gi, $event)" (auxclick)="send(gi, $event)"
                        [tuiHint]="at ? t('marks.exam.sheet.sentAt', { at: (at | appDate: 'datetime') }) : t('marks.exam.sheet.waGuardianHint')"
                        [attr.data-testid]="TID.exam.waGuardian(row.studentId)">{{ t('marks.exam.sheet.waGuardian') }}</a>
@@ -79,7 +79,7 @@
                 @if (w.student; as si) {
                   @if (si.link) {
                     @let at = sentAt(row, si);
-                    <a tuiButton appearance="flat" size="s" class="wa-link" [class.done]="!!at" [href]="si.link" target="_blank" rel="noopener noreferrer"
+                    <a tuiButton appearance="flat" size="s" class="wa-link" [class.done]="!!at" [attr.data-sent]="at ? 'true' : null" [href]="si.link" target="_blank" rel="noopener noreferrer"
                        [iconStart]="at ? '@tui.message-circle-check' : '@tui.message-circle'" (click)="send(si, $event)" (auxclick)="send(si, $event)"
                        [tuiHint]="at ? t('marks.exam.sheet.sentAt', { at: (at | appDate: 'datetime') }) : t('marks.exam.sheet.waStudentHint')"
                        [attr.data-testid]="TID.exam.waStudent(row.studentId)">{{ t('marks.exam.sheet.waStudent') }}</a>

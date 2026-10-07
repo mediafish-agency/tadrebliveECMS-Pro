@@ -1,8 +1,7 @@
 import {
   EXAM_KINDS, examReminderVars, recipientFor, reminderKey, reminderRecipients, reminderTemplate, reminderTooLong, renderTemplate, whatsappLink,
-  type ExamSheetRow, type ReminderKind, type ReminderRef,
+  type ExamSheet, type ExamSheetRow, type ReminderKind, type ReminderRef,
 } from '@ecms/shared';
-import type { ExamSheetData } from './exams-api';
 
 /** The two exam kinds: to the guardian ('exam') and to the student ('exam_student'). */
 export type ExamKind = (typeof EXAM_KINDS)[number];
@@ -44,7 +43,7 @@ export interface ExamWaRow {
  * A guardian item without a number is kept (link null) so the row can say why; the queue skips it.
  */
 export function examWaRows(
-  sheet: ExamSheetData | null, scores: ReadonlyMap<number, number>, center: ExamWaCenter, canSend: (kind: ReminderKind) => boolean,
+  sheet: ExamSheet | null, scores: ReadonlyMap<number, number>, center: ExamWaCenter, canSend: (kind: ReminderKind) => boolean,
 ): Map<number, ExamWaRow> {
   const out = new Map<number, ExamWaRow>();
   if (!sheet?.exam.publishedAt || !scores.size) return out;
@@ -60,7 +59,7 @@ export function examWaRows(
       const phone = recipientFor(kind, to);
       if (kind === 'exam_student' && !phone) return null;
       const vars = examReminderVars({
-        studentName: row.nameAr, guardianName: row.guardianName, groupName: exam.groupName, subject: exam.subjectAr ?? exam.subject,
+        studentName: row.nameAr, guardianName: row.guardianName, groupName: exam.groupName, subject: exam.subjectAr,
         examTitle: exam.title, examDate: exam.examDate, score, max: exam.maxScore,
       }, row.resultsUrl ?? '', center.name);
       const message = renderTemplate(reminderTemplate(kind, center.templates[kind]), vars);
@@ -86,7 +85,7 @@ export function sentAt(row: Pick<ExamSheetRow, 'lastSent'> | undefined, item: Ex
  * student), one tap each.
  */
 export function examQueue(
-  sheet: ExamSheetData | null, rows: ReadonlyMap<number, ExamWaRow>, local: ReadonlyMap<string, string>,
+  sheet: ExamSheet | null, rows: ReadonlyMap<number, ExamWaRow>, local: ReadonlyMap<string, string>,
 ): { next: ExamWaItem | null; remaining: number; sent: number; blocked: number } {
   let next: ExamWaItem | null = null;
   let remaining = 0;

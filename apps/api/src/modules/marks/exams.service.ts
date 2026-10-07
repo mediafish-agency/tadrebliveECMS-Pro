@@ -19,9 +19,9 @@ import { apiError, tableError } from '../../core/http/errors.js';
 import { diffChanges } from '../../registry/write/audit.js';
 import { subjectName, teacherName } from '../attendance/session-cards.js';
 import { audit } from '../billing/ledger.js';
-import { receiptLinkBase } from '../billing/receipt-link.js';
 import { one, pgArray, rows, toIso } from '../billing/sql.js';
 import { hasTwoDecimals, type CreateExamsInput, type SaveExamResultsInput } from './exams.schemas.js';
+import { resultsPublicUrl } from './results-link.js';
 import { membersOn } from './roster.js';
 
 export interface Actor {
@@ -37,14 +37,6 @@ const gradeName = (lang: Lang): SQL => (lang === 'en' ? sql`coalesce(gr.name_en,
 
 export const examNotFound = () => tableError(EXAM_ERRORS, 'exam_not_found');
 const groupNotFound = () => apiError(404, 'group_not_found', { ar: 'هذه المجموعة غير موجودة', en: 'Group not found' });
-
-/**
- * The student's private results link (`/s/<token>`, the results page of marks.ts): the center's own subdomain, like a
- * receipt's QR (receipt-link.ts), so a link sent on WhatsApp keeps working when a custom domain lapses.
- */
-export function studentResultsUrl(tenant: Pick<TenantRecord, 'slug'>, token: string): string {
-  return `${receiptLinkBase(tenant)}/s/${token}`;
-}
 
 /* ------------------------------------------------------------------ equivalent groups */
 
@@ -126,10 +118,7 @@ export interface ExamSheetVisibility {
   tenant: Pick<TenantRecord, 'slug'>;
 }
 
-type ExamHead = ExamSheet['exam'] & {
-  /** the subject in Arabic (WhatsApp messages are always Arabic, whatever the UI language) */
-  subjectAr: string | null;
-};
+type ExamHead = ExamSheet['exam'];
 
 type SheetSqlRow = Omit<ExamSheetRow, 'resultsUrl' | 'lastSent'> & {
   resultsToken: string;
@@ -140,7 +129,7 @@ type SheetSqlRow = Omit<ExamSheetRow, 'resultsUrl' | 'lastSent'> & {
 /** GET API.exams.sheet(id) — 404 exam_not_found when the exam does not exist or is outside the teacher's scope. */
 export async function examSheet(
   conn: TenantConn, examId: number, teacherId: number | null, lang: Lang, see: ExamSheetVisibility,
-): Promise<ExamSheet & { exam: ExamHead }> {
+): Promise<ExamSheet> {
   const head = await one<Omit<ExamHead, 'publishedAt'> & { publishedAt: Date | string | null }>(conn, sql`
     select x.id, x.group_id as "groupId", g.name as "groupName", ${subjectName(lang)} as subject, sub.name_ar as "subjectAr",
       ${gradeName(lang)} as grade, ${teacherName(lang)} as teacher, x.title, x.exam_date as "examDate", x.max_score as "maxScore",
@@ -196,7 +185,7 @@ export async function examSheet(
         const at = sent[k];
         if (at) lastSent[k] = at;
       }
-      return { ...r, attendance: r.attendance as AttendanceStatus | null, resultsUrl: mayLink ? studentResultsUrl(see.tenant, resultsToken) : null, lastSent };
+      return { ...r, attendance: r.attendance as AttendanceStatus | null, resultsUrl: mayLink ? resultsPublicUrl(see.tenant, resultsToken) : null, lastSent };
     }),
   };
 }

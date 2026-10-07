@@ -16,7 +16,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { BillingApi } from '../payments/billing-api';
 import { RemindersApi } from '../reminders/reminders-api';
-import { parseScoreText } from './exam-sheet.state';
+import { readScore } from './exam-sheet.state';
 import { ExamSheetStore } from './exam-sheet.store';
 import { examQueue, examWaRows, sentAt, type ExamWaItem, type ExamWaRow } from './exam-wa';
 
@@ -84,7 +84,7 @@ export class ExamSheetView {
   protected grade(studentId: number): { percent: number; rating: string; tone: string } | null {
     const d = this.store.draft(studentId);
     if (d.absent || this.store.problems().has(studentId)) return null;
-    const p = parseScoreText(d.text);
+    const p = readScore(d.text);
     const max = this.store.maxScore();
     if (!p.ok || p.value === null) return null;
     const percent = markPercent(p.value, max);
@@ -106,8 +106,12 @@ export class ExamSheetView {
     return sentAt(row, item, this.sent());
   }
 
+  /** The box shows the cleaned text (Latin digits, letters dropped), like the attendance sheet's score boxes. */
   protected onScore(row: ExamSheetRow, e: Event) {
-    this.store.setScore(row.studentId, (e.target as HTMLInputElement).value);
+    const el = e.target as HTMLInputElement;
+    this.store.setScore(row.studentId, el.value);
+    const text = this.store.draft(row.studentId).text;
+    if (el.value !== text) el.value = text;
   }
 
   protected toggleAbsent(row: ExamSheetRow) {

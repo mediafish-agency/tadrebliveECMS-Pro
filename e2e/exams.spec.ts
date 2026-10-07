@@ -6,21 +6,25 @@
  *   2. the sheet: scores typed in Latin and Arabic-Indic digits («١٥٫٥»), «غائب» on a third row, an out-of-range score
  *      flagged on its row and never sent; autosave; everything is still there after a reload; the other copy is linked;
  *   3. «نشر النتائج» after a confirmation: the published badge, then per-row WhatsApp links to the guardian (wa.me, the
- *      Arabic text with «18 من 20» and the student's /s/ results link) and the «إرسال للتالي» queue — links are only
- *      checked, not followed (recording the send is the marks branch's server work);
- *   4. «الاختبارات» in the menu lists both copies;
- *   5. no console errors anywhere.
+ *      Arabic text with «18 من 20» and the student's /s/ results link) and the «إرسال للتالي» queue;
+ *   4. a guardian link opens WhatsApp (stubbed) and records the message (POST /api/reminders/log, kind 'exam',
+ *      ref.examId); the link shows as sent, also after a reload (the sheet's lastSent); «إلغاء النشر» takes the links
+ *      away and the log then refuses the exam (422 exam_not_published);
+ *   5. «الاختبارات» in the menu lists both copies;
+ *   6. no console errors anywhere.
  *   E2E_PLATFORM_URL=http://ecms.localhost:4303 E2E_PLATFORM_EMAIL=… E2E_PLATFORM_PASSWORD=… npx playwright test e2e/exams.spec.ts
  */
 import { expect, test, type BrowserContext } from '@playwright/test';
 import {
-  API, TID, cairoToday, type CreateExamsResponse, type ExamSheet, type RecordData, type SaveExamResultsResponse, type ScheduleSlot,
+  API, TID, cairoToday, type CreateExamsResponse, type ExamSheet, type RecordData, type ReminderLogEntry, type SaveExamResultsResponse,
+  type ScheduleSlot,
 } from '@ecms/shared';
 import { ApiSession } from './helpers/api.js';
 import { loginAs } from './helpers/auth.js';
 import { ENV } from './helpers/env.js';
 import { navItem } from './helpers/nav.js';
 import { createCenter, uniqueCenter } from './helpers/platform.js';
+import { stubWhatsApp } from './helpers/reminders.js';
 import { bidiFree, fillIn, pathIs } from './helpers/ui.js';
 
 const DAILY: ScheduleSlot[] = [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, start: '16:00', end: '18:00' }));
@@ -40,14 +44,15 @@ test('exams: create in two groups from the group page, enter scores (Arabic digi
   test.setTimeout(5 * 60_000);
   const errors: string[] = [];
   watchErrors(page.context(), errors);
+  await stubWhatsApp(page);
   const today = cairoToday();
 
   const center = await test.step('platform admin creates a center', async () => {
     await loginAs(page, ENV.platformUrl, ENV.platformEmail!, ENV.platformPassword!);
     return createCenter(page, ENV.platformUrl, uniqueCenter());
   });
-  const owner = await test.step('the owner signs in', async () =>
-    ApiSession.fromLogin(page, center.url, await loginAs(page, center.url, center.ownerPhone, center.ownerPassword)));
+  const auth = await test.step('the owner signs in', async () => loginAs(page, center.url, center.ownerPhone, center.ownerPassword));
+  const owner = ApiSession.fromLogin(page, center.url, auth);
 
   const setup = await test.step('two equivalent groups (same teacher, subject, grade), another subject, students (API)', async () => {
     const create = (model: string, values: Record<string, unknown>) => owner.post<RecordData & { id: number }>(API.m(model), values);
@@ -178,6 +183,51 @@ test('exams: create in two groups from the group page, enter scores (Arabic digi
     // the queue starts with the first row that can be sent
     await expect(page.getByTestId(TID.exam.waQueue)).toBeVisible();
     await expect(page.getByTestId(TID.exam.waQueueNext)).toHaveAttribute('href', /^https:\/\/wa\.me\/20\d+\?text=/);
+  });
+
+  await test.step('a guardian link opens WhatsApp and records the message; it shows as sent, also after a reload', async () => {
+    const link = page.getByTestId(TID.exam.waGuardian(setup.top));
+    await expect(link).not.toHaveAttribute('data-sent', 'true');
+    const [popup, logged] = await Promise.all([
+      page.context().waitForEvent('page'),
+      page.waitForResponse((r) => r.request().method() === 'POST' && pathIs(r.url(), API.reminders.log)),
+      link.click(),
+    ]);
+    expect(logged.status(), `POST /api/reminders/log: ${await logged.text()}`).toBe(201);
+    const entry = (await logged.json()) as ReminderLogEntry;
+    expect(entry).toMatchObject({ kind: 'exam', studentId: setup.top, phone: '+201012345678', ref: { examId: created.mine } });
+    expect(entry.message).toContain('18 من 20');
+    await popup.waitForURL(/^https:\/\/wa\.me\//);
+    await popup.close();
+    await expect(link).toHaveAttribute('data-sent', 'true');
+    // the queue moved on to the next student
+    await expect(page.getByTestId(TID.exam.waQueue)).toContainText(STUDENTS.arabic);
+
+    await page.reload();
+    await expect(page.getByTestId(TID.exam.waGuardian(setup.top))).toHaveAttribute('data-sent', 'true');
+    await expect(page.getByTestId(TID.exam.waGuardian(setup.arabic))).not.toHaveAttribute('data-sent', 'true');
+    const sheet = await owner.getJson<ExamSheet>(API.exams.sheet(created.mine));
+    expect(sheet.rows.find((r) => r.studentId === setup.top)!.lastSent.exam).toBeTruthy();
+    expect(sheet.rows.find((r) => r.studentId === setup.arabic)!.lastSent.exam).toBeUndefined();
+  });
+
+  await test.step('«إلغاء النشر»: the links go, and the log refuses an unpublished exam', async () => {
+    await page.getByTestId(TID.exam.unpublish).click();
+    const confirm = page.getByRole('dialog').filter({ hasText: 'هل تريد إلغاء نشر النتائج؟' });
+    await expect(confirm).toBeVisible();
+    const unpublished = page.waitForResponse((r) => r.request().method() === 'DELETE' && pathIs(r.url(), API.exams.publish(created.mine)));
+    await confirm.getByTestId('confirm-ok').click();
+    expect((await unpublished).status()).toBe(200);
+    await expect(page.getByTestId(TID.exam.publish)).toBeVisible();
+    await expect(page.getByTestId(TID.exam.waGuardian(setup.top))).toHaveCount(0);
+    await expect(page.getByTestId(TID.exam.waQueue)).toHaveCount(0);
+    // straight to the API (outside the page: the browser would log the 422 as a console error)
+    const refused = await page.request.post(center.url + API.reminders.log, {
+      headers: { Authorization: `Bearer ${auth.accessToken}` },
+      data: { kind: 'exam', studentId: setup.arabic, phone: '01112345678', message: 'نتيجة', ref: { examId: created.mine } },
+    });
+    expect(refused.status(), await refused.text()).toBe(422);
+    expect(await refused.json()).toMatchObject({ code: 'exam_not_published' });
   });
 
   await test.step('«الاختبارات» in the menu lists both copies', async () => {

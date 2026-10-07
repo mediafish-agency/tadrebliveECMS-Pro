@@ -1,29 +1,27 @@
 import { computed, signal } from '@angular/core';
 import { firstValueFrom, type Observable } from 'rxjs';
 import {
-  toHundredths, toLatinDigits,
-  type ExamPublishResponse, type ExamResultInput, type ExamResultRejectCode, type SaveExamResultsRequest, type SaveExamResultsResponse,
+  toHundredths,
+  type ExamPublishResponse, type ExamResultInput, type ExamResultRejectCode, type ExamSheet, type SaveExamResultsRequest,
+  type SaveExamResultsResponse,
 } from '@ecms/shared';
+import { parseNumberText } from '../../shared/forms/number-text';
 import { AUTOSAVE_MS, apiErrorCode, isTransientSaveError, retryDelay } from '../attendance/attendance-sheet.state';
-import type { ExamSheetData } from './exams-api';
 
 /**
- * A score box's text → its number (null when empty). Arabic-Indic / Persian digits, the Arabic decimal separator «٫»,
- * a comma or «،» as the decimal point, spaces and bidi marks are accepted; a trailing point («8.») is still being typed.
- * TODO(merge): use `parseNumberText` from shared/forms/number-input.ts once marks (step 1) has extracted it.
+ * A score box's text → its number through parseNumberText (the attendance sheet's score boxes use it too): Arabic-Indic
+ * digits and «٫» accepted; null when empty; not `ok` while unfinished («-», «.»).
  */
-export function parseScoreText(text: string): { ok: true; value: number | null } | { ok: false } {
-  const s = toLatinDigits(text ?? '').replace(/\s+/g, '').replace(/[,،]/g, '.');
-  if (!s) return { ok: true, value: null };
-  if (!/^(\d+(\.\d*)?|\.\d+)$/.test(s)) return { ok: false };
-  return { ok: true, value: Number(s) };
+export function readScore(text: string): { ok: boolean; value: number | null } {
+  const p = parseNumberText(text ?? '');
+  return { ok: p.value !== null || p.text === '', value: p.value };
 }
 
-/** What is wrong with a score box (null = fine): not a number, or < 0 / over the maximum / more than 2 decimals. */
+/** What is wrong with a score box (null = fine): not a number yet, or < 0 / over the maximum / more than 2 decimals. */
 export type ScoreProblem = 'format' | 'range';
 
 export function scoreProblem(text: string, max: number): ScoreProblem | null {
-  const p = parseScoreText(text);
+  const p = readScore(text);
   if (!p.ok) return 'format';
   if (p.value === null) return null;
   const v = p.value;
@@ -60,7 +58,7 @@ export type ExamSaveState = 'idle' | 'dirty' | 'invalid' | 'saving' | 'saved' | 
 
 /** The exam endpoints the sheet uses (ExamsApi in the app, a fake in tests). */
 export interface ExamSheetApi {
-  sheet(examId: number): Observable<ExamSheetData>;
+  sheet(examId: number): Observable<ExamSheet>;
   save(examId: number, body: SaveExamResultsRequest): Observable<SaveExamResultsResponse>;
   publish(examId: number): Observable<ExamPublishResponse>;
   unpublish(examId: number): Observable<ExamPublishResponse>;
@@ -82,7 +80,7 @@ const sameDraft = (a: ExamDraft | undefined, b: ExamDraft | undefined): boolean 
 /** The draft says what the server holds (by value: «١٥» is 15, a note's outer spaces do not count). */
 function matches(d: ExamDraft | undefined, r: StoredResult | undefined): boolean {
   if (!d || !r) return false;
-  const p = parseScoreText(d.text);
+  const p = readScore(d.text);
   const score = d.absent || !p.ok ? null : p.value;
   return p.ok && score === r.score && d.absent === r.absent && (d.note.trim() || null) === r.note;
 }
@@ -96,7 +94,7 @@ function matches(d: ExamDraft | undefined, r: StoredResult | undefined): boolean
  */
 export class ExamSheetState {
   readonly examId = signal<number | null>(null);
-  readonly sheet = signal<ExamSheetData | null>(null);
+  readonly sheet = signal<ExamSheet | null>(null);
   readonly loading = signal(false);
   readonly loadError = signal<unknown>(null);
 
@@ -150,7 +148,7 @@ export class ExamSheetState {
       const x = d[r.studentId];
       if (x?.absent) absent++;
       else if (x && !this.problems().has(r.studentId)) {
-        const p = parseScoreText(x.text);
+        const p = readScore(x.text);
         if (p.ok && p.value !== null) {
           scored++;
           sum += p.value;
@@ -247,18 +245,22 @@ export class ExamSheetState {
     return this.drafts()[studentId] ?? { text: '', absent: false, note: '' };
   }
 
-  /** The score box changed: a score makes the row present again (absent rows carry no score). */
-  setScore(studentId: number, text: string) {
+  /**
+   * The score box changed: its text is cleaned by parseNumberText («١٨٫٥» → «18.5», letters dropped) and a score makes
+   * the row present again (absent rows carry no score).
+   */
+  setScore(studentId: number, raw: string) {
+    const text = parseNumberText(raw ?? '').text;
     const d = this.draft(studentId);
     this.edit(studentId, { ...d, text, absent: text.trim() ? false : d.absent });
   }
 
-  /** Leaving a score box: a valid score is shown the way it is stored («١٥٫٥» → «15.5»); an invalid one stays as typed. */
+  /** Leaving a score box: a valid score is shown the way it is stored («08» → «8», «7.» → «7»); an invalid one stays. */
   normalizeScore(studentId: number) {
     const d = this.drafts()[studentId];
     // a row the server refused keeps its text and its reason until the user edits it
     if (!d || d.absent || this.rejected().has(studentId)) return;
-    const p = parseScoreText(d.text);
+    const p = readScore(d.text);
     if (p.ok && p.value !== null && scoreText(p.value) !== d.text && !this.problems().has(studentId)) this.edit(studentId, { ...d, text: scoreText(p.value) });
   }
 
@@ -388,7 +390,7 @@ export class ExamSheetState {
     const sent = new Map(ids.map((id) => [id, drafts[id]!]));
     const results: ExamResultInput[] = ids.map((id) => {
       const d = drafts[id]!;
-      const p = parseScoreText(d.text);
+      const p = readScore(d.text);
       return { studentId: id, score: d.absent || !p.ok ? null : p.value, absent: d.absent, note: d.note.trim() || null };
     });
     this.saving.set(true);
