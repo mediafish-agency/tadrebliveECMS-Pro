@@ -7,7 +7,9 @@
  * - an absence covered by another group's session is not listed, the visit is («في مجموعة أخرى»);
  * - unpublished exams never appear; an absent exam is listed and not averaged;
  * - regenerating the link invalidates the old one; an archived student is a 404 (null);
- * - a teacher-limited staff user sees the cards of their own groups only; the period rule.
+ * - a teacher-limited staff user sees the cards of their own groups only, and the results link of their own students
+ *   only (an enrollment in their group, an attendance row on their session — a substitute's too —, an exam result in
+ *   their group); the period rule.
  * Runs against the local tenant DB (ECMS_DOMAIN_TEST_DB) migrated to 0010.
  */
 import '../../core/test-env.js';
@@ -184,6 +186,44 @@ describe.skipIf(!migrated)('student results (public page and staff tab)', () => 
     const assistant = await withTenant(db, () => controller.results(student), roleUser('assistant', 9602));
     expect(assistant.resultsUrl).toBeNull();
     expect(await failure(withTenant(db, () => controller.results(2_000_000_000)))).toMatchObject({ status: 404 });
+  });
+
+  it('a teacher gets the results link of their own students only (it opens every subject)', async () => {
+    const link = async (teacherId: number, studentId = student) =>
+      (await withTenant(db, () => controller.results(studentId), roleUser('teacher', 9604, teacherId))).resultsUrl;
+    // a teacher with no group of the student: no link (the cards are empty too)
+    const stranger = await createTeacher(db, 'مدرس غريب');
+    expect(await link(stranger)).toBeNull();
+    // an enrollment in one of their groups, in any state
+    const tE = await createTeacher(db, 'مدرس الاشتراك');
+    const gE = await createGroup(db, b, { teacherId: tE });
+    const enr = await db.execute(sql`
+      insert into enrollments (student_id, group_id, state, start_date) values (${student}, ${gE}, 'withdrawn', ${d(30)}::date) returning id`);
+    const tS = await createTeacher(db, 'مدرس بديل');
+    const sub = await session(g1, d(9));
+    const tX = await createTeacher(db, 'مدرس الاختبار');
+    const gX = await createGroup(db, b, { teacherId: tX });
+    const examX = await exam(gX, 'اختبار مجموعة أخرى', d(1), 10, false);
+    try {
+      expect(await link(tE)).toMatch(new RegExp(`/s/${token}$`));
+      // an attendance row on a session they took as a substitute (another teacher's group)
+      expect(await link(tS)).toBeNull();
+      await db.execute(sql`update class_sessions set teacher_id = ${tS} where id = ${sub}`);
+      await mark(sub, g1, null, 'present');
+      expect(await link(tS)).toMatch(/\/s\//);
+      // a result in an exam of their group (no enrollment, no attendance)
+      expect(await link(tX)).toBeNull();
+      await result(examX, 5);
+      expect(await link(tX)).toMatch(/\/s\//);
+      // the owner is not teacher-limited
+      expect((await withTenant(db, () => controller.results(student))).resultsUrl).toMatch(/\/s\//);
+    } finally {
+      // the other tests count this student's rows
+      await db.execute(sql`delete from exams where id = ${examX}`);
+      await db.execute(sql`delete from attendance where session_id = ${sub}`);
+      await db.execute(sql`delete from class_sessions where id = ${sub}`);
+      await db.execute(sql`delete from enrollments where id = ${(enr.rows[0] as { id: number }).id}`);
+    }
   });
 
   it('regenerating the link invalidates the old one (student:update, never a teacher)', async () => {

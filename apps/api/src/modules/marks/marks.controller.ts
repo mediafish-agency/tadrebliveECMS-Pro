@@ -11,7 +11,7 @@ import { can, ctx, currentTenant, currentUser, runInTx, tdb } from '../../core/t
 import { actor, teacherScope } from '../billing/access.js';
 import { audit } from '../billing/ledger.js';
 import { one } from '../billing/sql.js';
-import { newResultsToken, resultsPublicUrl } from './results-link.js';
+import { newResultsToken, resultsPublicUrl, teacherHasStudent } from './results-link.js';
 import { buildResults, resultsStudent } from './results.js';
 
 const studentNotFound = () => apiError(404, 'student_not_found', { ar: 'هذا الطالب غير موجود', en: 'Student not found' });
@@ -24,18 +24,23 @@ export function mayRegenerateResultsLink(): boolean {
 
 @Controller('api/students')
 export class MarksController {
-  /** GET /api/students/:id/results — student:read; a teacher-limited user sees the cards of their own groups only. */
+  /**
+   * GET /api/students/:id/results — student:read; a teacher-limited user sees the cards of their own groups only, and
+   * gets the results link (every subject) only for a student of theirs (teacherHasStudent).
+   */
   @Get(':studentId/results')
   @Can('student', 'read')
   async results(@Param('studentId', ParseIntPipe) studentId: number): Promise<StudentResultsData> {
     const lang = ctx().lang;
+    const scope = teacherScope();
     const student = await resultsStudent(tdb(), { id: studentId }, lang);
     if (!student) throw studentNotFound();
-    const data = await buildResults(tdb(), student, lang, { teacherId: teacherScope() });
+    const data = await buildResults(tdb(), student, lang, { teacherId: scope });
+    const mayLink = canSendResults(currentUser()) && (scope === null || (await teacherHasStudent(tdb(), student.id, scope)));
     return {
       ...data,
       student: { ...data.student, id: student.id },
-      resultsUrl: canSendResults(currentUser()) ? resultsPublicUrl(currentTenant(), student.resultsToken) : null,
+      resultsUrl: mayLink ? resultsPublicUrl(currentTenant(), student.resultsToken) : null,
       canRegenerate: mayRegenerateResultsLink(),
     };
   }
