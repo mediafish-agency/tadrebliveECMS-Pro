@@ -18,7 +18,7 @@ import { withTenant } from '../../helpers/tenant-ctx.js';
 import { tdb } from '../../../src/core/tenancy/tenant-context.js';
 import { MarksController } from '../../../src/modules/marks/marks.controller.js';
 import { averageOf, publicResultsData, resultsPeriod } from '../../../src/modules/marks/results.js';
-import { RUN, basics, createGroup, createStudents, createTeacher, failure, openDomainDb, roleUser, today, type Basics } from '../sessions/fixtures.js';
+import { RUN, basics, createGroup, createStudents, createTeacher, engine, failure, openDomainDb, roleUser, today, type Basics } from '../sessions/fixtures.js';
 
 const { db, end, up } = await openDomainDb();
 const migrated = up && await db.execute(sql`select to_regclass('exam_results') is not null as ok`).then((r) => (r.rows[0] as { ok: boolean }).ok, () => false);
@@ -225,6 +225,32 @@ describe.skipIf(!migrated)('student results (public page and staff tab)', () => 
     expect(resultsPeriod({ academicYearStart: '2026-11-01', academicYearEnd: '2027-06-30' }, '2026-10-08'))
       .toEqual({ from: '2026-06-10', to: '2026-10-08', academicYear: false });
     expect(resultsPeriod({ academicYearStart: null, academicYearEnd: null }, '2026-10-08')).toMatchObject({ academicYear: false });
+  });
+
+  it('the registry models: exam (published, results count, average %) and exam-result (percent, rating), teacher-scoped', async () => {
+    const exams = await withTenant(db, () => engine.search('exam', {
+      domain: [['groupId', '=', g1]], fields: ['title', 'published', 'resultsCount', 'avgPercent', 'teacherId', 'subjectId', 'maxScore'], order: 'examDate desc',
+    }));
+    expect(exams.records.map((e) => [e['title'], e['published'], e['resultsCount'], e['avgPercent']])).toEqual([
+      ['اختبار غاب عنه', true, 1, null],
+      ['اختبار غير منشور', false, 1, 5],
+      ['اختبار منشور', true, 1, 90],
+    ]);
+    expect(exams.records[0]!['teacherId']).toMatchObject({ id: t1 });
+    const results = await withTenant(db, () => engine.search('exam-result', {
+      domain: [['studentId', '=', student]], fields: ['examId', 'score', 'maxScore', 'absent', 'percent', 'rating', 'published'], order: 'examDate desc',
+    }));
+    expect(results.records.map((r) => [r['score'], r['maxScore'], r['absent'], r['percent'], r['rating'], r['published']])).toEqual([
+      [20, 50, false, 40, 'weak', true],
+      [null, 10, true, null, null, true],
+      [1, 20, false, 5, 'weak', false],
+      [18, 20, false, 90, 'excellent', true],
+    ]);
+    // a teacher sees their own groups' exams only (record rule)
+    const mine = await withTenant(db, () => engine.search('exam-result', { domain: [['studentId', '=', student]], fields: ['id'] }), roleUser('teacher', 9605, t2));
+    expect(mine.total).toBe(1);
+    const grouped = await withTenant(db, () => engine.readGroup('exam-result', { domain: [['studentId', '=', student]], groupBy: ['rating'] }));
+    expect(grouped.groups.map((g) => [g.key[0], g.count]).sort()).toEqual([[null, 1], ['excellent', 1], ['weak', 2]].sort());
   });
 
   it('averages add hundredths exactly', () => {

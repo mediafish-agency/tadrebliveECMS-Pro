@@ -245,9 +245,9 @@
     },
     "marks": {
       "recitationEnabled": "Recitation mark",
-      "recitationHint": "Shows a «Recitation» box for every student on the attendance sheet",
+      "recitationHint": "Shows a “Recitation” box for every student on the attendance sheet",
       "homeworkEnabled": "Homework mark",
-      "homeworkHint": "Shows a «Homework» box for every student on the attendance sheet",
+      "homeworkHint": "Shows a “Homework” box for every student on the attendance sheet",
       "max": "Maximum mark",
       "note": "Every saved mark keeps its own maximum; changing the maximum here applies to new marks only.",
       "ratings": "Ratings",

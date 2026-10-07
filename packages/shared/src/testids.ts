@@ -75,12 +75,12 @@ export const TID = {
     /** a score the server did not save (SaveAttendanceResponse.marksRejected), by MarkField */
     scoreRejected: (studentId: number, field: string) => `att-score-rejected-${field}-${studentId}`,
     /** a present row's WhatsApp marks links: to the guardian (kind 'result') and to the student ('result_student') */
-    resultGuardian: (studentId: number) => `att-wa-result-${studentId}`,
-    resultStudent: (studentId: number) => `att-wa-result-student-${studentId}`,
+    resultGuardian: (studentId: number) => `att-result-guardian-${studentId}`,
+    resultStudent: (studentId: number) => `att-result-student-${studentId}`,
     /** the sent mark next to a WhatsApp link, by reminderKey */
     sent: (key: string) => `att-sent-${key}`,
-    /** the sheet's WhatsApp queue bar and its send-next link («إرسال للتالي») */
-    waQueue: 'att-wa-queue', waQueueNext: 'att-wa-queue-next',
+    /** the sheet's WhatsApp queue bar and its send-next link («إرسال للتالي»); never `att-wa-…` (that prefix is the absence link's) */
+    waQueue: 'att-msg-queue', waQueueNext: 'att-msg-queue-next',
   },
   /** «الدرجات»: settings section, the student tab, the public results page */
   marks: {

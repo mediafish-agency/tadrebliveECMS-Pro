@@ -195,7 +195,8 @@ test('marks: settings, scores on the sheet, WhatsApp marks messages, the public 
     expect(all).not.toContain('1012345671');
     expect(all).not.toContain('1112345671');
     await expect(pub.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
-    await expect(pub.locator('meta[name="referrer"]')).toHaveAttribute('content', 'no-referrer');
+    // the token never leaves as a Referer: origin only (index.html), the API answers no-referrer
+    await expect(pub.locator('meta[name="referrer"]')).toHaveAttribute('content', 'strict-origin');
     // English
     await pub.getByTestId(TID.marks.results.lang).click();
     await expectTextContains(results, '18 / 20');
