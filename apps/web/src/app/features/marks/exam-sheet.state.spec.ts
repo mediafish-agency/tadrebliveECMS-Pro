@@ -340,6 +340,25 @@ describe('publishing', () => {
     expect(state.sheet()!.exam.publishedBy).toBe('Owner');
   });
 
+  it('rows typed while a save is in flight are saved too before publishing (no UnsavedRowsError)', async () => {
+    const { state, puts, publishes, ok } = harness();
+    state.setScore(1, '18');
+    vi.advanceTimersByTime(1000); // the autosave of row 1 goes out
+    state.setScore(2, '12'); // typed while it is in flight
+    const p = state.setPublished(true);
+    ok(0);
+    await vi.waitFor(() => expect(puts).toHaveLength(2));
+    expect(puts[1]!.body.results).toEqual([{ studentId: 2, score: 12, absent: false, note: 'جيد' }]);
+    expect(publishes).toHaveLength(0);
+    ok(1);
+    await vi.waitFor(() => expect(publishes).toHaveLength(1));
+    publishes[0]!.res.next({ publishedAt: '2026-10-08T10:00:00.000Z', publishedBy: 'Owner' });
+    publishes[0]!.res.complete();
+    await p;
+    expect(state.published()).toBe(true);
+    expect(state.pending()).toEqual([]);
+  });
+
   it('nothing is published when the pending rows could not be saved', async () => {
     const { state, publishes, fail } = harness();
     state.setScore(1, '18');

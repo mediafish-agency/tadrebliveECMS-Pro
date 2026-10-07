@@ -310,10 +310,18 @@ export class ExamSheetState {
     this.save();
   }
 
-  /** Resolves once no save is in flight and nothing sendable is waiting (used before publishing). */
+  /**
+   * Resolves once no save is in flight and nothing sendable is waiting (used before publishing): rows typed while a save
+   * was out go in the next one, and so on. Stops at the first failed save (its rows stay pending: the caller sees them)
+   * or when nothing could be sent (signed out, page gone).
+   */
   async settle(): Promise<void> {
-    if (this.pending().length && !this.saving()) this.saveNow();
-    while (this.inFlight) await this.inFlight;
+    for (;;) {
+      while (this.inFlight) await this.inFlight;
+      if (!this.pending().length || this.saveError() || this.disposed) return;
+      this.saveNow();
+      if (!this.inFlight) return;
+    }
   }
 
   /**
