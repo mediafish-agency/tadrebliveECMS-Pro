@@ -490,7 +490,7 @@ export interface SaveAttendanceResponse {
   rejected: RejectedMark[];
   /** scores NOT saved (the status was): marks switched off, not present / late, out of range. Always present. */
   marksRejected: MarkRejected[];
-  /** the stored marks, after the save, of every saved row that sent a score or whose status cleared them */
+  /** the stored marks of every saved row after the save (also untouched rows: the sheet refreshes boxes nobody is editing) */
   savedMarks: SavedSessionMarks[];
 }
 

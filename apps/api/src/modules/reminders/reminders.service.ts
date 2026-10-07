@@ -1,16 +1,18 @@
 /**
- * WhatsApp reminders (رسائل واتساب لأولياء الأمور): who was absent on a date, who owes money, and the send log.
+ * WhatsApp reminders (رسائل واتساب لأولياء الأمور): who was absent on a date, who owes money, and the send log (also of
+ * the marks messages: session marks «الدرجات» and published exam results, to the guardian and to the student).
  * Messages are always written for Egyptian guardians, so student names are the Arabic ones whatever the UI language.
  * A reminder about an absence counts as sent for that session; a dues reminder counts as sent for
  * DUE_REMINDER_WINDOW_DAYS days.
  */
 import { sql } from 'drizzle-orm';
 import {
-  DUE_REMINDER_WINDOW_DAYS, REMINDER_MESSAGE_MAX, normalizeEgMobile, reminderPhone, reminderTooLong,
-  type AbsenceReminderRow, type DueReminderRow, type DueReminderScope, type ReminderLogEntry, type ReminderRef,
+  DUE_REMINDER_WINDOW_DAYS, EXAM_ERRORS, REMINDER_AUDIENCE, REMINDER_MESSAGE_MAX, normalizeEgMobile, reminderPhone, reminderRecipients,
+  reminderTooLong,
+  type AbsenceReminderRow, type DueReminderRow, type DueReminderScope, type ReminderKind, type ReminderLogEntry, type ReminderRef,
 } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
-import { apiError } from '../../core/http/errors.js';
+import { apiError, tableError } from '../../core/http/errors.js';
 import { refreshMonthlyChargesQuietly } from '../billing/plans.js';
 import { one, pgArray, rows, toIso } from '../billing/sql.js';
 import { teacherFilter } from '../attendance/session-cards.js';
@@ -110,12 +112,106 @@ const sessionCancelled = () => apiError(422, 'session_cancelled', {
   ar: 'تم إلغاء هذه الحصة، فلا يوجد غياب للإبلاغ عنه', en: 'This session was cancelled, there is no absence to report',
 });
 const nothingDue = () => apiError(422, 'nothing_due', { ar: 'لا توجد مستحقات على هذا الطالب حاليًا', en: 'This student owes nothing right now' });
+const resultsSessionCancelled = () => apiError(422, 'session_cancelled', {
+  ar: 'تم إلغاء هذه الحصة، فلا توجد درجات لإرسالها', en: 'This session was cancelled, there are no marks to send',
+});
+const noMarks = () => apiError(422, 'no_marks', {
+  ar: 'لا توجد درجات لهذا الطالب في هذه الحصة', en: 'This student has no marks in this session',
+});
 
 interface StudentPhones {
   id: number;
   guardianPhone: string | null;
   phone: string | null;
   whatsapp: string | null;
+}
+
+/**
+ * The numbers a message of `kind` may go to: absence and due → any of the student's mobiles (guardian first, else
+ * the student's own); the marks kinds → exactly their recipient (reminderRecipients: the guardian's mobile, or the
+ * student's own when it is not the guardian's).
+ */
+function allowedNumbers(kind: ReminderKind, s: StudentPhones): string[] {
+  if (kind === 'absence' || kind === 'due') {
+    return [s.guardianPhone, s.whatsapp, s.phone].map((p) => normalizeEgMobile(p)).filter((p): p is string => !!p);
+  }
+  const r = reminderRecipients(s.guardianPhone, s.phone, s.whatsapp);
+  if (REMINDER_AUDIENCE[kind] === 'guardian') return r.guardian ? [r.guardian] : [];
+  // the student's own numbers (WhatsApp or mobile), never the guardian's
+  return [s.whatsapp, s.phone].map((p) => normalizeEgMobile(p)).filter((p): p is string => !!p && p !== r.guardian);
+}
+
+/**
+ * What the message is about, checked against the data (422 unless it is real) and returned as the stored ref:
+ * - absence: a session in the user's scope (teacher record rule, 404), not cancelled, where the student is absent
+ *   (not covered by another group's session of the lesson);
+ * - due: the student owes money now; only their own installments are kept;
+ * - result / result_student: a session in scope, not cancelled, where the student is present or late with a score;
+ * - exam / exam_student: an exam in scope (its group's teacher), published, where the student has a score.
+ * Exhaustive: a new kind fails to compile until it has its own branch (nothing falls through to dues).
+ */
+async function reminderRef(conn: TenantConn, input: LogReminderInput, teacherId: number | null): Promise<ReminderRef> {
+  const kind = input.kind;
+  switch (kind) {
+    case 'absence': {
+      const s = await one<{ id: number; date: string; cancelled: boolean; absent: boolean }>(conn, sql`
+        select s.id, s.date, s.state = 'cancelled' as cancelled, exists (
+          select 1 from attendance a where a.session_id = s.id and a.student_id = ${input.studentId} and a.status = 'absent'
+            and ecms_covered_by(a.student_id, s.id) is null
+        ) as absent
+        from class_sessions s join groups g on g.id = s.group_id
+        where s.id = ${input.ref.sessionId!} and ${teacherFilter(teacherId)}`);
+      if (!s) throw sessionNotFound();
+      if (s.cancelled) throw sessionCancelled();
+      if (!s.absent) throw notAbsent();
+      return { sessionId: s.id, date: s.date };
+    }
+    case 'due': {
+      const ids = [...new Set(input.ref.installmentIds ?? [])];
+      const due = await one<{ dueNow: number; ids: number[] }>(conn, sql`
+        select coalesce((select b.due_now from student_balances b where b.student_id = ${input.studentId}), 0)::float8 as "dueNow",
+          coalesce((select array_agg(i.id order by i.id) from installments i
+            where i.student_id = ${input.studentId} and i.id = any(${pgArray(ids)}::int[])), '{}'::int[]) as ids`);
+      if (!due || !(due.dueNow > 0)) throw nothingDue();
+      const own = new Set(due.ids);
+      const installmentIds = ids.filter((i) => own.has(i));
+      return {
+        ...(input.ref.date ? { date: input.ref.date } : {}),
+        ...(installmentIds.length ? { installmentIds } : {}),
+      };
+    }
+    case 'result':
+    case 'result_student': {
+      const s = await one<{ id: number; date: string; cancelled: boolean; marked: boolean }>(conn, sql`
+        select s.id, s.date, s.state = 'cancelled' as cancelled, exists (
+          select 1 from attendance a where a.session_id = s.id and a.student_id = ${input.studentId} and a.status in ('present', 'late')
+            and (a.recitation_score is not null or a.homework_score is not null)
+        ) as marked
+        from class_sessions s join groups g on g.id = s.group_id
+        where s.id = ${input.ref.sessionId!} and ${teacherFilter(teacherId)}`);
+      if (!s) throw sessionNotFound();
+      if (s.cancelled) throw resultsSessionCancelled();
+      if (!s.marked) throw noMarks();
+      return { sessionId: s.id, date: s.date };
+    }
+    case 'exam':
+    case 'exam_student': {
+      const x = await one<{ id: number; date: string; published: boolean; scored: boolean }>(conn, sql`
+        select x.id, x.exam_date as date, x.published_at is not null as published, exists (
+          select 1 from exam_results r where r.exam_id = x.id and r.student_id = ${input.studentId} and r.score is not null
+        ) as scored
+        from exams x join groups g on g.id = x.group_id
+        where x.id = ${input.ref.examId!} and ${teacherId === null ? sql`true` : sql`g.teacher_id = ${teacherId}`}`);
+      if (!x) throw tableError(EXAM_ERRORS, 'exam_not_found');
+      if (!x.published) throw tableError(EXAM_ERRORS, 'exam_not_published');
+      if (!x.scored) throw tableError(EXAM_ERRORS, 'exam_no_score');
+      return { examId: x.id, date: x.date };
+    }
+    default: {
+      const unknownKind: never = kind;
+      throw apiError(422, 'invalid_kind', undefined, { kind: unknownKind });
+    }
+  }
 }
 
 /**
@@ -133,36 +229,9 @@ export async function logReminder(
     select id, guardian_phone as "guardianPhone", phone, whatsapp from students where id = ${input.studentId}`);
   if (!student) throw studentNotFound();
   if (reminderTooLong(input.message)) throw messageTooLong();
-  const numbers = [student.guardianPhone, student.whatsapp, student.phone].map((p) => normalizeEgMobile(p)).filter(Boolean);
-  if (!numbers.includes(input.phone)) throw phoneNotStudent();
+  if (!allowedNumbers(input.kind, student).includes(input.phone)) throw phoneNotStudent();
 
-  let ref: ReminderRef = {};
-  if (input.kind === 'absence') {
-    const s = await one<{ id: number; date: string; cancelled: boolean; absent: boolean }>(conn, sql`
-      select s.id, s.date, s.state = 'cancelled' as cancelled, exists (
-        select 1 from attendance a where a.session_id = s.id and a.student_id = ${input.studentId} and a.status = 'absent'
-          and ecms_covered_by(a.student_id, s.id) is null
-      ) as absent
-      from class_sessions s join groups g on g.id = s.group_id
-      where s.id = ${input.ref.sessionId!} and ${teacherFilter(opts.teacherId)}`);
-    if (!s) throw sessionNotFound();
-    if (s.cancelled) throw sessionCancelled();
-    if (!s.absent) throw notAbsent();
-    ref = { sessionId: s.id, date: s.date };
-  } else {
-    const ids = [...new Set(input.ref.installmentIds ?? [])];
-    const due = await one<{ dueNow: number; ids: number[] }>(conn, sql`
-      select coalesce((select b.due_now from student_balances b where b.student_id = ${input.studentId}), 0)::float8 as "dueNow",
-        coalesce((select array_agg(i.id order by i.id) from installments i
-          where i.student_id = ${input.studentId} and i.id = any(${pgArray(ids)}::int[])), '{}'::int[]) as ids`);
-    if (!due || !(due.dueNow > 0)) throw nothingDue();
-    const own = new Set(due.ids);
-    const installmentIds = ids.filter((i) => own.has(i));
-    ref = {
-      ...(input.ref.date ? { date: input.ref.date } : {}),
-      ...(installmentIds.length ? { installmentIds } : {}),
-    };
-  }
+  const ref = await reminderRef(conn, input, opts.teacherId);
 
   const sender = opts.sender ?? waLinkSender;
   const delivery = await sender.deliver({ kind: input.kind, studentId: input.studentId, phone: input.phone, message: input.message });
@@ -184,16 +253,19 @@ export async function logReminder(
 
 /**
  * A student's reminders, newest first. Money reminders ('due', with amounts in the text) only when `dues` (the user
- * may see money due: canSendDueReminders); a teacher-limited user only sees absence reminders of their own sessions.
+ * may see money due: canSendDueReminders) and never for a teacher-limited user, who sees the absence and marks messages
+ * of their own sessions and the exam results of their own groups' exams only.
  */
 export async function reminderHistory(
   conn: TenantConn, studentId: number, limit: number, opts: { teacherId: number | null; dues: boolean },
 ): Promise<ReminderLogEntry[]> {
-  const kinds = opts.dues && opts.teacherId === null ? sql`true` : sql`r.kind = 'absence'`;
-  const sessions = opts.teacherId === null ? sql`true` : sql`exists (
-    select 1 from class_sessions s join groups g on g.id = s.group_id
-    where s.id::text = r.ref->>'sessionId' and ${teacherFilter(opts.teacherId)})`;
-  const scope = sql`${kinds} and ${sessions}`;
+  const kinds = opts.dues && opts.teacherId === null ? sql`true` : sql`r.kind <> 'due'`;
+  const own = opts.teacherId === null ? sql`true` : sql`(
+    exists (select 1 from class_sessions s join groups g on g.id = s.group_id
+      where r.ref ? 'sessionId' and s.id::text = r.ref->>'sessionId' and ${teacherFilter(opts.teacherId)})
+    or exists (select 1 from exams x join groups g on g.id = x.group_id
+      where r.ref ? 'examId' and x.id::text = r.ref->>'examId' and g.teacher_id = ${opts.teacherId}))`;
+  const scope = sql`${kinds} and ${own}`;
   const list = await rows<LogSqlRow>(conn, sql`
     select r.id, r.kind, r.student_id as "studentId", r.phone, r.message, r.ref, r.channel,
       r.sent_by as "sentBy", u.name as "sentByName", r.sent_at as "sentAt"
