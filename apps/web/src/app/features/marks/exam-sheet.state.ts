@@ -253,6 +253,15 @@ export class ExamSheetState {
     this.edit(studentId, { ...d, text, absent: text.trim() ? false : d.absent });
   }
 
+  /** Leaving a score box: a valid score is shown the way it is stored («١٥٫٥» → «15.5»); an invalid one stays as typed. */
+  normalizeScore(studentId: number) {
+    const d = this.drafts()[studentId];
+    // a row the server refused keeps its text and its reason until the user edits it
+    if (!d || d.absent || this.rejected().has(studentId)) return;
+    const p = parseScoreText(d.text);
+    if (p.ok && p.value !== null && scoreText(p.value) !== d.text && !this.problems().has(studentId)) this.edit(studentId, { ...d, text: scoreText(p.value) });
+  }
+
   /** «غائب» on: the score is cleared (the API refuses absent with a score); off: the row is just not absent. */
   setAbsent(studentId: number, absent: boolean) {
     const d = this.draft(studentId);

@@ -248,6 +248,21 @@ describe('exam sheet autosave', () => {
     expect(puts).toHaveLength(1);
   });
 
+  it('leaving a box shows a valid score the way it is stored, without sending anything new', () => {
+    const { state, puts, ok } = harness();
+    state.setScore(1, '١٨٫٥');
+    vi.advanceTimersByTime(1000);
+    ok(0);
+    state.normalizeScore(1);
+    expect(state.draft(1).text).toBe('18.5');
+    expect(state.dirty().size).toBe(0);
+    state.setScore(2, '٢٥');
+    state.normalizeScore(2); // out of range: left as typed
+    expect(state.draft(2).text).toBe('٢٥');
+    vi.advanceTimersByTime(10_000);
+    expect(puts).toHaveLength(1);
+  });
+
   it('the maximum the server answers with replaces the loaded one (changed elsewhere meanwhile)', () => {
     const { state, ok } = harness();
     state.setScore(1, '10');

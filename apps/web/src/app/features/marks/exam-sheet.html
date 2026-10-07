@@ -47,7 +47,7 @@
               <label class="score-box" dir="ltr" [class.bad]="!!problem">
                 <input class="score num" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next" maxlength="8"
                        [value]="d.text" [disabled]="!canMark() || d.absent" [attr.aria-label]="t('marks.exam.sheet.scoreOf', { name: row.name })"
-                       [attr.aria-invalid]="!!problem" (input)="onScore(row, $event)" (keydown)="onScoreKey($event, i)"
+                       [attr.aria-invalid]="!!problem" (input)="onScore(row, $event)" (blur)="store.normalizeScore(row.studentId)" (keydown)="onScoreKey($event, i)"
                        [attr.data-testid]="TID.exam.score(row.studentId)" />
                 <span class="of num">/ {{ max | num }}</span>
               </label>
