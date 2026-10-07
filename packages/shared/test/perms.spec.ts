@@ -85,3 +85,22 @@ describe('SEEDED_ROLES', () => {
     expect(hasPerm(role('accountant'), 'student:update')).toBe(false);
   });
 });
+
+describe('marks permissions (exam:mark, result:send)', () => {
+  const role = (key: string) => SEEDED_ROLES.find((r) => r.key === key)!.permissions;
+  it('are special permissions with bilingual labels', () => {
+    expect(allPermissions()).toEqual(expect.arrayContaining(['exam:mark', 'result:send', 'exam:read', 'exam-result:export']));
+  });
+
+  it('follow the plan\'s table for the seeded roles', () => {
+    const grants = (key: string) => role(key).filter((p) => p.startsWith('exam') || p === 'result:send').sort();
+    expect(grants('admin')).toEqual([
+      'exam-result:create', 'exam-result:delete', 'exam-result:export', 'exam-result:import', 'exam-result:read', 'exam-result:update',
+      'exam:create', 'exam:delete', 'exam:export', 'exam:import', 'exam:mark', 'exam:read', 'exam:update', 'result:send',
+    ]);
+    expect(grants('secretary')).toEqual(['exam-result:export', 'exam-result:read', 'exam:create', 'exam:mark', 'exam:read', 'exam:update', 'result:send']);
+    expect(grants('accountant')).toEqual(['exam-result:read', 'exam:read', 'result:send']);
+    expect(grants('teacher')).toEqual(['exam-result:read', 'exam:create', 'exam:delete', 'exam:mark', 'exam:read', 'exam:update', 'result:send']);
+    expect(grants('assistant')).toEqual(['exam-result:read', 'exam:mark', 'exam:read']);
+  });
+});

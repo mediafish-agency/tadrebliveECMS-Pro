@@ -8,6 +8,7 @@
  * - reminders (absenceRows, logReminder), the dashboard rate, and the attendance model's effectiveStatus / guest.
  * Runs against the local tenant DB (see ../sessions/fixtures.ts); skipped when it is not reachable.
  */
+import '../../core/test-env.js';
 import 'reflect-metadata';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';

@@ -9,13 +9,17 @@ import type { ReqCtx } from '../tenancy/tenant-context.js';
 const logger = new Logger('http');
 const RID_RE = /^[A-Za-z0-9._-]{8,64}$/;
 
-/** Paths that carry a secret in their next segment: a receipt's public link (web route and API). */
-const SECRET_PATHS = /^(\/+r|\/+api\/+public\/+receipts)\/+[^/?#]*/i;
+/**
+ * Paths that carry a secret in their next segment: a receipt's public link and a student's results link (web route
+ * and API).
+ */
+const SECRET_PATHS = /^(\/+[rs]|\/+api\/+public\/+(?:receipts|results))\/+[^/?#]*/i;
 
 /**
  * A request path (or originalUrl) safe to log: the token of a receipt link (`/r/<token>`,
- * `/api/public/receipts/<token>`) becomes `:token`; the rest (and a query string) is kept. Anyone holding the link
- * sees the receipt, so it never reaches the logs.
+ * `/api/public/receipts/<token>`) or of a results link (`/s/<token>`, `/api/public/results/<token>`) becomes `:token`;
+ * the rest (and a query string) is kept. Anyone holding the link sees the receipt or the marks, so it never reaches the
+ * logs.
  */
 export function redactPath(url: string): string {
   return url.replace(SECRET_PATHS, '$1/:token');

@@ -9,7 +9,7 @@ export { STATUS_ORDER, type SaveState, type ScanResult } from './attendance-shee
 
 /**
  * State of one attendance sheet: marks per student, dirty tracking and a debounced (1 s) batched autosave
- * of ALL marks (PUT /api/sessions/:id/attendance). Provided per sheet page; the logic lives in AttendanceSheetState.
+ * of the rows changed here (PUT /api/sessions/:id/attendance). Provided per sheet page; the logic lives in AttendanceSheetState.
  */
 @Injectable()
 export class AttendanceSheetStore extends AttendanceSheetState {
@@ -24,6 +24,10 @@ export class AttendanceSheetStore extends AttendanceSheetState {
       // one toast for the whole batch; the rows themselves say why and offer the fix
       onRejected: (_rejected, rows) => toast.error({
         message: i18n.t('attendance.sheet.rejected', { names: rows.map((r) => r.name).join(i18n.lang() === 'ar' ? '، ' : ', ') }),
+      }),
+      // scores the server refused (the statuses were saved): one toast, the boxes say why
+      onMarksRejected: (_rejected, rows) => toast.error({
+        message: i18n.t('attendance.marks.rejectedToast', { names: rows.map((r) => r.name).join(i18n.lang() === 'ar' ? '، ' : ', ') }),
       }),
     });
     // leaving the page (navigation, logout, session expiry): send pending marks once and stop every timer

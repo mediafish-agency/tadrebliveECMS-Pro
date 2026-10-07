@@ -23,7 +23,8 @@ const CENTER_DEFAULTS: Omit<CenterRow, 'updatedAt'> = {
   academicYearStart: null, academicYearEnd: null, defaultSessionMinutes: 120, lateAfterMin: 15, sessionHorizonDays: 28,
   graceDays: 3, studentCodePrefix: 'ST', receiptPrefix: 'RC', receiptFooter: null, receiptPaper: 'a5',
   paymentMethods: ['cash', 'vodafone_cash', 'instapay'], showPiasters: false, defaultPlanId: null,
-  waAbsenceTemplate: null, waDueTemplate: null, extra: {},
+  waAbsenceTemplate: null, waDueTemplate: null, waResultTemplate: null, waResultStudentTemplate: null, waExamTemplate: null, waExamStudentTemplate: null,
+  marksRecitationEnabled: true, marksHomeworkEnabled: true, marksRecitationMax: 10, marksHomeworkMax: 10, extra: {},
 };
 
 /** The single center_settings row (defaults when the row is missing). */

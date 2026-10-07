@@ -1,18 +1,41 @@
 /**
- * WhatsApp reminders to guardians: placeholders, the default templates (formal Arabic, as a school writes to a parent)
- * and a pure renderer.
+ * WhatsApp messages to guardians and students: absences, money due, session marks («الدرجات») and exam results.
+ * Placeholders, the default templates (formal Arabic, as a school writes to a parent), who may send what, the numbers a
+ * message goes to and a pure renderer.
  * The web app renders the text it opens in WhatsApp (wa.me) and the API stores that exact text; a future
  * WhatsApp Business API sender renders on the server with the same functions.
  *
  * Messages always go out in Arabic (they are read by Egyptian guardians), whatever the staff UI language is.
  */
 import type { L } from './i18n.js';
-import type { AbsenceReminderRow, DueReminderRow, ReminderKind, ReminderPhoneSource } from './api.js';
+import type { AbsenceReminderRow, CenterSettings, DueReminderRow, ReminderKind, ReminderPhoneSource } from './api.js';
 import { WEEKDAY_LABELS, weekdayOf } from './eg/calendar.js';
 import { normalizeEgMobile, whatsappNumber } from './eg/phone.js';
+import { MARK_FIELD_LABELS, markPercent, markRating, markRatingDef, formatScore, percentText, scoreText, type MarkValue } from './marks.js';
 import { isTeacherLimited, userCan, type PermUser } from './perms.js';
 
-export const REMINDER_KINDS: readonly ReminderKind[] = ['absence', 'due'];
+/** Every kind, in the order the settings section shows the templates. */
+export const REMINDER_KINDS: readonly ReminderKind[] = ['absence', 'due', 'result', 'result_student', 'exam', 'exam_student'];
+
+/** Session marks («الدرجات» after a session) and published exam results: one kind per recipient. */
+export const RESULT_KINDS = ['result', 'result_student'] as const satisfies readonly ReminderKind[];
+export const EXAM_KINDS = ['exam', 'exam_student'] as const satisfies readonly ReminderKind[];
+
+/** Whom a kind is written to: 'guardian' (absence and due fall back to the student's own number) or 'student'. */
+export const REMINDER_AUDIENCE: Readonly<Record<ReminderKind, 'guardian' | 'student'>> = {
+  absence: 'guardian', due: 'guardian', result: 'guardian', result_student: 'student', exam: 'guardian', exam_student: 'student',
+};
+
+/** The center_settings column (CenterSettings key) holding each kind's template (null = DEFAULT_REMINDER_TEMPLATES). */
+export const REMINDER_TEMPLATE_FIELD = {
+  absence: 'waAbsenceTemplate',
+  due: 'waDueTemplate',
+  result: 'waResultTemplate',
+  result_student: 'waResultStudentTemplate',
+  exam: 'waExamTemplate',
+  exam_student: 'waExamStudentTemplate',
+} as const satisfies Readonly<Record<ReminderKind, keyof CenterSettings>>;
+export type ReminderTemplateField = (typeof REMINDER_TEMPLATE_FIELD)[ReminderKind];
 
 /** Longest text a reminder may carry (WhatsApp allows far more; a reminder is a few lines). */
 export const REMINDER_MESSAGE_MAX = 2000;
@@ -48,6 +71,34 @@ export function canSendDueReminders(u: PermUser | null | undefined): boolean {
   return !!u && canSendReminders(u) && !isTeacherLimited(u) && DUES_READ_PERMS.some((p) => userCan(u, p));
 }
 
+/** Sending marks and exam results (and absences from a teacher's own sheet): teachers have it for their own groups. */
+export const RESULT_SEND_PERM = 'result:send';
+
+export function canSendResults(u: PermUser | null | undefined): boolean {
+  return userCan(u, RESULT_SEND_PERM);
+}
+
+/**
+ * May record (POST API.reminders.log) — and so be offered a link for — a message of this kind:
+ * - absence: `reminder:send` or `result:send` (a teacher marks absences on their own sheet);
+ * - due: canSendDueReminders (never a teacher-limited user);
+ * - result / exam kinds: `result:send`.
+ * The API applies the teacher scope on top (their own sessions and exams only).
+ */
+export function canLogReminder(u: PermUser | null | undefined, kind: ReminderKind): boolean {
+  switch (kind) {
+    case 'absence':
+      return canSendReminders(u) || canSendResults(u);
+    case 'due':
+      return canSendDueReminders(u);
+    case 'result':
+    case 'result_student':
+    case 'exam':
+    case 'exam_student':
+      return canSendResults(u);
+  }
+}
+
 export interface ReminderPlaceholder {
   /** written in a template as `{key}` (`{{key}}` works too) */
   key: string;
@@ -67,12 +118,29 @@ const P = {
   amount: { key: 'amount', label: { ar: 'المبلغ المستحق', en: 'Amount due' }, sample: '350 جنيه' },
   overdue: { key: 'overdue', label: { ar: 'المبلغ المتأخر', en: 'Overdue amount' }, sample: '350 جنيه' },
   dueDate: { key: 'due_date', label: { ar: 'تاريخ الاستحقاق', en: 'Due since' }, sample: '01/10/2026' },
+  subject: { key: 'subject', label: { ar: 'المادة', en: 'Subject' }, sample: 'الرياضيات' },
+  recitation: { key: 'recitation', label: { ar: 'درجة التسميع', en: 'Recitation mark' }, sample: '9 من 10' },
+  homework: { key: 'homework', label: { ar: 'درجة الواجب', en: 'Homework mark' }, sample: '8 من 10' },
+  marks: { key: 'marks', label: { ar: 'الدرجات', en: 'Marks' }, sample: 'التسميع: 9 من 10 (ممتاز)\nالواجب: 8 من 10 (جيد جدًا)' },
+  link: { key: 'link', label: { ar: 'رابط النتائج', en: 'Results link' }, sample: 'https://alnour.ecms.tadreb.live/s/k3J9xQ2vT8mN4pR6wZ1aBc' },
+  exam: { key: 'exam', label: { ar: 'اسم الاختبار', en: 'Exam' }, sample: 'اختبار الوحدة الأولى' },
+  score: { key: 'score', label: { ar: 'الدرجة', en: 'Score' }, sample: '18' },
+  max: { key: 'max', label: { ar: 'الدرجة العظمى', en: 'Maximum' }, sample: '20' },
+  percent: { key: 'percent', label: { ar: 'النسبة المئوية', en: 'Percentage' }, sample: '90%' },
+  rating: { key: 'rating', label: { ar: 'التقدير', en: 'Rating' }, sample: 'ممتاز' },
 } satisfies Record<string, ReminderPlaceholder>;
+
+const RESULT_PLACEHOLDERS = [P.student, P.guardian, P.group, P.subject, P.day, P.date, P.recitation, P.homework, P.marks, P.link, P.center];
+const EXAM_PLACEHOLDERS = [P.student, P.guardian, P.group, P.subject, P.exam, P.date, P.score, P.max, P.percent, P.rating, P.link, P.center];
 
 /** The placeholders each kind of message understands, in the order the settings chips show them. */
 export const REMINDER_PLACEHOLDERS: Record<ReminderKind, readonly ReminderPlaceholder[]> = {
   absence: [P.student, P.guardian, P.group, P.day, P.date, P.time, P.center],
   due: [P.student, P.guardian, P.amount, P.overdue, P.dueDate, P.center],
+  result: RESULT_PLACEHOLDERS,
+  result_student: RESULT_PLACEHOLDERS,
+  exam: EXAM_PLACEHOLDERS,
+  exam_student: EXAM_PLACEHOLDERS,
 };
 
 /** Used when the center has not written its own template (center_settings.wa*Template is empty). */
@@ -89,6 +157,42 @@ export const DEFAULT_REMINDER_TEMPLATES: Record<ReminderKind, string> = {
     'السلام عليكم ورحمة الله وبركاته،',
     'نود تذكير سيادتكم بأن مستحقات {student} البالغة {amount} واجبة السداد منذ {due_date}.',
     'نرجو التكرم بالسداد في أقرب وقت، وإن كنتم قد سددتم بالفعل فنشكركم ونعتذر عن الإزعاج.',
+    '{center}',
+  ].join('\n'),
+  result: [
+    'السيد ولي أمر الطالب المحترم،',
+    'السلام عليكم ورحمة الله وبركاته،',
+    'نحيط سيادتكم علمًا بدرجات {student} في حصة {group} يوم {day} {date}:',
+    '{marks}',
+    'لمتابعة جميع الدرجات والنتائج: {link}',
+    '{center}',
+  ].join('\n'),
+  result_student: [
+    'مرحبًا {student}،',
+    'درجاتك في حصة {group} يوم {day} {date}:',
+    '{marks}',
+    'لمتابعة جميع درجاتك ونتائجك: {link}',
+    '{center}',
+  ].join('\n'),
+  exam: [
+    'السيد ولي أمر الطالب المحترم،',
+    'السلام عليكم ورحمة الله وبركاته،',
+    'نحيط سيادتكم علمًا بنتيجة {student} في اختبار مادة {subject}:',
+    'الاختبار: {exam}',
+    'التاريخ: {date}',
+    'الدرجة: {score} من {max} ({percent})',
+    'التقدير: {rating}',
+    'لمتابعة جميع الدرجات والنتائج: {link}',
+    '{center}',
+  ].join('\n'),
+  exam_student: [
+    'مرحبًا {student}،',
+    'نتيجتك في اختبار مادة {subject}:',
+    'الاختبار: {exam}',
+    'التاريخ: {date}',
+    'الدرجة: {score} من {max} ({percent})',
+    'التقدير: {rating}',
+    'لمتابعة جميع درجاتك ونتائجك: {link}',
     '{center}',
   ].join('\n'),
 };
@@ -181,6 +285,64 @@ export function dueReminderVars(
   };
 }
 
+/**
+ * «التسميع: 9 من 10 (ممتاز)» and «الواجب: 8 من 10 (جيد جدًا)», one line each, for the marks the row has (the {marks}
+ * placeholder). Empty when it has neither.
+ */
+export function marksLine(recitation: MarkValue | null | undefined, homework: MarkValue | null | undefined): string {
+  const line = (field: 'recitation' | 'homework', m: MarkValue | null | undefined) => {
+    if (!m) return null;
+    const rating = markRating(m.score, m.max);
+    return `${MARK_FIELD_LABELS[field].ar}: ${scoreText(m.score, m.max)}${rating ? ` (${markRatingDef(rating).label.ar})` : ''}`;
+  };
+  return [line('recitation', recitation), line('homework', homework)].filter(Boolean).join('\n');
+}
+
+/** What a session-marks message (kinds 'result' / 'result_student') is built from. */
+export interface ResultReminderRow {
+  /** always the Arabic name */
+  studentName: string;
+  guardianName: string | null;
+  groupName: string;
+  subject: string | null;
+  /** the session date 'YYYY-MM-DD' */
+  date: string;
+  recitation: MarkValue | null;
+  homework: MarkValue | null;
+}
+
+export function resultReminderVars(row: ResultReminderRow, link: string, center: string): Record<string, string> {
+  return {
+    student: row.studentName, guardian: row.guardianName ?? '', group: row.groupName, subject: row.subject ?? '',
+    day: reminderWeekday(row.date), date: reminderDate(row.date),
+    recitation: row.recitation ? scoreText(row.recitation.score, row.recitation.max) : '',
+    homework: row.homework ? scoreText(row.homework.score, row.homework.max) : '',
+    marks: marksLine(row.recitation, row.homework), link, center,
+  };
+}
+
+/** What an exam-result message (kinds 'exam' / 'exam_student') is built from: a scored student of a published exam. */
+export interface ExamReminderRow {
+  studentName: string;
+  guardianName: string | null;
+  groupName: string;
+  subject: string | null;
+  examTitle: string;
+  /** 'YYYY-MM-DD' */
+  examDate: string;
+  score: number;
+  max: number;
+}
+
+export function examReminderVars(row: ExamReminderRow, link: string, center: string): Record<string, string> {
+  const rating = markRating(row.score, row.max);
+  return {
+    student: row.studentName, guardian: row.guardianName ?? '', group: row.groupName, subject: row.subject ?? '', exam: row.examTitle,
+    date: reminderDate(row.examDate), score: formatScore(row.score), max: formatScore(row.max),
+    percent: percentText(markPercent(row.score, row.max)), rating: rating ? markRatingDef(rating).label.ar : '', link, center,
+  };
+}
+
 /** Sample values for the template editor preview. */
 export function sampleReminderVars(kind: ReminderKind, center: string): Record<string, string> {
   const vars: Record<string, string> = {};
@@ -205,6 +367,29 @@ export function reminderPhone(
   return { phone: null, source: null };
 }
 
+/**
+ * The two numbers of the marks and exam messages: the guardian's mobile ('result' / 'exam') and the student's own
+ * (WhatsApp number first, then mobile; '_student' kinds). A landline or an invalid number is null (WhatsApp needs a
+ * mobile: the row shows the no-number hint); the student's number is dropped when it is the guardian's (one message).
+ */
+export interface ReminderRecipients {
+  guardian: string | null;
+  student: string | null;
+}
+
+export function reminderRecipients(
+  guardianPhone: string | null | undefined, studentPhone: string | null | undefined, studentWhatsapp?: string | null,
+): ReminderRecipients {
+  const guardian = normalizeEgMobile(guardianPhone);
+  const own = normalizeEgMobile(studentWhatsapp) ?? normalizeEgMobile(studentPhone);
+  return { guardian, student: own && own !== guardian ? own : null };
+}
+
+/** The number a marks / exam message of `kind` goes to (absence and due use reminderPhone). */
+export function recipientFor(kind: ReminderKind, r: ReminderRecipients): string | null {
+  return REMINDER_AUDIENCE[kind] === 'student' ? r.student : r.guardian;
+}
+
 /** https://wa.me/<digits>?text=<encoded>, or null without a number. */
 export function whatsappLink(phone: string | null | undefined, message: string): string | null {
   const digits = whatsappNumber(phone);
@@ -212,7 +397,14 @@ export function whatsappLink(phone: string | null | undefined, message: string):
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 }
 
-/** Stable identity of a reminder row: one per absence (session + student) and one per student for dues. */
-export function reminderKey(kind: ReminderKind, studentId: number, sessionId?: number | null): string {
-  return kind === 'absence' ? `a-${sessionId ?? 0}-${studentId}` : `d-${studentId}`;
+const KEY_PREFIX: Readonly<Record<ReminderKind, string>> = {
+  absence: 'a', due: 'd', result: 'r', result_student: 'rs', exam: 'e', exam_student: 'es',
+};
+
+/**
+ * Stable identity of a reminder row: one per student for dues; otherwise one per (kind, what it is about, student),
+ * `refId` = the session (absence, result kinds) or the exam (exam kinds).
+ */
+export function reminderKey(kind: ReminderKind, studentId: number, refId?: number | null): string {
+  return kind === 'due' ? `d-${studentId}` : `${KEY_PREFIX[kind]}-${refId ?? 0}-${studentId}`;
 }

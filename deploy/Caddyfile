@@ -17,6 +17,13 @@
 	@receiptLinks path /r/* /api/public/receipts/*
 	log_skip @receiptLinks
 
+	# A student's results page (/s/<token>, the link in the marks WhatsApp messages, and its API): the same rules —
+	# never indexed, never in the access log.
+	@resultsPage path /s/*
+	header @resultsPage X-Robots-Tag "noindex, nofollow"
+	@resultsLinks path /s/* /api/public/results/*
+	log_skip @resultsLinks
+
 	# SSE: every event goes out as soon as the API writes it (more specific than /api/*, so it wins)
 	handle /api/notifications/stream {
 		reverse_proxy 127.0.0.1:3000 {
@@ -63,7 +70,7 @@
 		X-Frame-Options "DENY"
 		# `?` = only when the API did not set its own: the API's are stricter (helmet's no-referrer on every answer, the
 		# logo's `default-src 'none'; sandbox`); pages get these.
-		# Referrer: origin only, never a path such as /r/<token>; same-origin requests keep their Origin (CSRF check)
+		# Referrer: origin only, never a path such as /r/<token> or /s/<token>; same-origin requests keep their Origin (CSRF check)
 		?Referrer-Policy "strict-origin"
 		?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
 		-Server

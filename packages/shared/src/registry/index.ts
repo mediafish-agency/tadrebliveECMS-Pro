@@ -6,6 +6,7 @@ import { installmentModel, paymentModel, paymentPlanModel, refundModel, studentP
 import { auditLogModel, importJobModel, importTemplateModel, roleModel, savedFilterModel, userModel } from './system.js';
 import { platformAdminModel, tenantDomainModel, tenantModel } from './platform.js';
 import { lmsSubscriptionModel } from './lms.js';
+import { examModel, examResultModel } from './marks.js';
 
 export * from './common.js';
 export * from './master-data.js';
@@ -15,6 +16,7 @@ export * from './billing.js';
 export * from './system.js';
 export * from './platform.js';
 export * from './lms.js';
+export * from './marks.js';
 
 const byName = (list: ModelDef[]): Record<string, ModelDef> => Object.fromEntries(list.map((m) => [m.name, m]));
 
@@ -25,6 +27,7 @@ export const MODELS: Record<string, ModelDef> = byName([
   teacherModel, subjectModel, gradeModel, roomModel,
   userModel, roleModel, savedFilterModel, importTemplateModel, importJobModel, auditLogModel,
   lmsSubscriptionModel,
+  examModel, examResultModel,
 ]);
 
 /** Models served on the platform host (ecms.tadreb.live). */

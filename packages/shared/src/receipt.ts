@@ -115,7 +115,10 @@ export interface RefundVoucherData {
   paidBy: string | null;
 }
 
-/** 22 base64url characters (128 random bits): the token of a receipt's public link. */
+/**
+ * 22 base64url characters: the token of a receipt's public link. 128 random bits from collectPayment; the receipts that
+ * existed before tenant migration 0008 got 122 from its default (a UUID v4's bytes).
+ */
 export const RECEIPT_TOKEN_RE = /^[A-Za-z0-9_-]{22}$/;
 
 /** Error codes of the public receipt and the center logo (ApiError.code), with their HTTP status and message. */

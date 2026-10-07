@@ -9,15 +9,22 @@
 import { sql } from 'drizzle-orm';
 import type {
   LmsAccountSource, LmsCourseMeta, LmsEnvironment, LmsOp, LmsSubscriptionType, LmsSyncStatus, LogoMime, NavPrefs, NotifCategory, NotificationPrefs,
-  NotifKind, NotifParams, NotifSeverity, ReceiptPaper, StoredRefundBreakdown, StudentBalance,
+  NotifKind, NotifParams, NotifSeverity, ReceiptPaper, ReminderKind, ReminderRef, StoredRefundBreakdown, StudentBalance,
 } from '@ecms/shared';
 import {
-  bigint, boolean, check, customType, date, index, integer, jsonb, numeric, pgTable, primaryKey, smallint, text, time, timestamp, uniqueIndex,
+  bigint, boolean, check, customType, date, index, integer, jsonb, numeric, pgTable, primaryKey, smallint, text, time, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
 
 const ts = () => timestamp({ withTimezone: true });
 const money = () => numeric({ precision: 12, scale: 2, mode: 'number' });
 const day = () => date({ mode: 'string' });
+/** A mark's score or maximum (marks.ts): at most 2 decimals, ≤ 1000 for maximums. */
+const score = () => numeric({ precision: 6, scale: 2, mode: 'number' });
+/**
+ * A UUID v4's 16 bytes as 22 base64url characters: 122 random bits (the version and variant bits are fixed). Volatile, so an
+ * ALTER gives every existing row its own. Tokens set by the app (receipts, a regenerated results link) have 128.
+ */
+const randomToken = sql`rtrim(translate(encode(decode(replace(gen_random_uuid()::text,'-',''),'hex'),'base64'),'+/','-_'),'=')`;
 const id = () => integer().primaryKey().generatedByDefaultAsIdentity();
 /** Raw bytes (node-pg reads and writes a Buffer). */
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
@@ -132,9 +139,22 @@ export const centerSettings = pgTable('center_settings', {
   defaultPlanId: integer(),
   waAbsenceTemplate: text(),
   waDueTemplate: text(),
+  /** WhatsApp texts of the marks messages (reminders.ts REMINDER_TEMPLATE_FIELD); null = the default */
+  waResultTemplate: text(),
+  waResultStudentTemplate: text(),
+  waExamTemplate: text(),
+  waExamStudentTemplate: text(),
+  /** «الدرجات»: the attendance sheet's recitation / homework boxes, and the maximum copied onto a new mark */
+  marksRecitationEnabled: boolean().notNull().default(true),
+  marksHomeworkEnabled: boolean().notNull().default(true),
+  marksRecitationMax: score().notNull().default(10),
+  marksHomeworkMax: score().notNull().default(10),
   extra: jsonb().$type<Record<string, unknown>>().notNull().default({}),
   updatedAt: ts().notNull().defaultNow(),
-}, (t) => [check('center_settings_singleton', sql`${t.id} = 1`)]);
+}, (t) => [
+  check('center_settings_singleton', sql`${t.id} = 1`),
+  check('center_settings_marks_max_chk', sql`${t.marksRecitationMax} > 0 and ${t.marksRecitationMax} <= 1000 and ${t.marksHomeworkMax} > 0 and ${t.marksHomeworkMax} <= 1000`),
+]);
 
 /**
  * The center's uploaded logo (singleton): PNG / JPEG / WebP bytes checked by their magic numbers, at most
@@ -237,6 +257,12 @@ export const students = pgTable('students', {
   tags: text().array().notNull().default(sql`'{}'::text[]`),
   notes: text(),
   photoUrl: text(),
+  /**
+   * The student's private results link (`/s/<token>`, marks «الدرجات»): 22 base64url characters. The volatile default
+   * gives every new student (engine create, import) and every row that existed before migration 0010 its own;
+   * «إنشاء رابط جديد» replaces it (the old link stops working). Not a registry field: the engine never exposes it.
+   */
+  resultsToken: text().notNull().unique().default(randomToken),
   active: boolean().notNull().default(true),
   searchText: text().generatedAlwaysAs(sql`ecms_norm(code || ' ' || name_ar || ' ' || coalesce(name_en,'') || ' ' || coalesce(phone,'') || ' ' || coalesce(guardian_phone,'') || ' ' || coalesce(national_id,'') || ' ' || coalesce(guardian_name,''))`),
   ...std,
@@ -345,11 +371,69 @@ export const attendance = pgTable('attendance', {
   markedBy: integer(),
   note: text(),
   chargeId: integer(),
+  /**
+   * Session marks «التسميع» / «الواجب» (marks.ts): a score and the maximum copied onto it when first written (the
+   * center default may change later). Only on present / late rows; a guest's marks live on this (the host session's) row.
+   */
+  recitationScore: score(),
+  recitationMax: score(),
+  homeworkScore: score(),
+  homeworkMax: score(),
   updatedAt: ts().notNull().defaultNow(),
 }, (t) => [
   uniqueIndex('attendance_session_student_uq').on(t.sessionId, t.studentId),
   index('attendance_student_date_idx').on(t.studentId, t.sessionDate),
   index('attendance_group_date_idx').on(t.groupId, t.sessionDate),
+  // a score and its maximum are both set or both null, 0 ≤ score ≤ maximum, 0 < maximum ≤ 1000
+  check('attendance_marks_chk', sql`(${t.recitationScore} is null) = (${t.recitationMax} is null)
+    and (${t.homeworkScore} is null) = (${t.homeworkMax} is null)
+    and (${t.recitationScore} is null or (${t.recitationMax} > 0 and ${t.recitationMax} <= 1000 and ${t.recitationScore} >= 0 and ${t.recitationScore} <= ${t.recitationMax}))
+    and (${t.homeworkScore} is null or (${t.homeworkMax} > 0 and ${t.homeworkMax} <= 1000 and ${t.homeworkScore} >= 0 and ${t.homeworkScore} <= ${t.homeworkMax}))`),
+  // marks only on a present / late row
+  check('attendance_marks_status_chk', sql`(${t.recitationScore} is null and ${t.homeworkScore} is null) or ${t.status} in ('present', 'late')`),
+]);
+
+/**
+ * Exams «الاختبارات» (marks.ts, modules/marks/exams.*): one per group. The same exam created in several equivalent groups
+ * at once shares `series_key`. No session id: future sessions are regenerated, so the session is (group, exam_date).
+ * Students and guardians see an exam only once `published_at` is set.
+ */
+export const exams = pgTable('exams', {
+  id: id(),
+  groupId: integer().notNull().references(() => groups.id, { onDelete: 'cascade' }),
+  title: text().notNull(),
+  examDate: day().notNull(),
+  maxScore: score().notNull(),
+  seriesKey: uuid().notNull().defaultRandom(),
+  publishedAt: ts(),
+  publishedBy: integer(),
+  notes: text(),
+  ...std,
+}, (t) => [
+  index('exams_group_date_idx').on(t.groupId, t.examDate),
+  index('exams_series_idx').on(t.seriesKey),
+  check('exams_max_chk', sql`${t.maxScore} > 0 and ${t.maxScore} <= 1000`),
+]);
+
+/**
+ * A student's result in an exam: a score (≤ the exam's maximum: checked by the app under the exam's row lock) or
+ * «غائب» (absent rows have no score), and an optional note. One per (exam, student).
+ */
+export const examResults = pgTable('exam_results', {
+  id: id(),
+  examId: integer().notNull().references(() => exams.id, { onDelete: 'cascade' }),
+  studentId: integer().notNull().references(() => students.id, { onDelete: 'restrict' }),
+  score: score(),
+  absent: boolean().notNull().default(false),
+  note: text(),
+  markedBy: integer(),
+  createdAt: ts().notNull().defaultNow(),
+  updatedAt: ts().notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('exam_results_exam_student_uq').on(t.examId, t.studentId),
+  index('exam_results_student_idx').on(t.studentId),
+  check('exam_results_score_chk', sql`${t.score} is null or ${t.score} >= 0`),
+  check('exam_results_absent_chk', sql`not ${t.absent} or ${t.score} is null`),
 ]);
 
 /* ------------------------------------------------------------------ money */
@@ -426,8 +510,7 @@ export const payments = pgTable('payments', {
    * The receipt's public link (`/r/<token>`, the QR on the paper): 22 base64url characters. collectPayment sets 128
    * random bits; the volatile default (a UUID v4's bytes) gave every row that existed before migration 0008 its own.
    */
-  publicToken: text().notNull().unique()
-    .default(sql`rtrim(translate(encode(decode(replace(gen_random_uuid()::text,'-',''),'hex'),'base64'),'+/','-_'),'=')`),
+  publicToken: text().notNull().unique().default(randomToken),
   /** the student's balance right after this payment (receipts show it; null = recorded before 0008: live balance) */
   balanceSnapshot: jsonb().$type<StudentBalance>(),
   /**
@@ -504,17 +587,18 @@ export const refundSources = pgTable('refund_sources', {
 
 /* ------------------------------------------------------------------ reminders */
 /**
- * Every WhatsApp reminder sent to a guardian (absence / money due), with the exact text. `channel` is how it left:
- * 'wa_link' = a person tapped a wa.me link; a WhatsApp Business API sender would write 'wa_api' rows.
+ * Every WhatsApp message sent to a guardian or a student (absence, money due, session marks, exam result), with the
+ * exact text. `channel` is how it left: 'wa_link' = a person tapped a wa.me link; a WhatsApp Business API sender would
+ * write 'wa_api' rows.
  */
 export const reminderLog = pgTable('reminder_log', {
   id: id(),
-  kind: text().$type<'absence' | 'due'>().notNull(),
+  kind: text().$type<ReminderKind>().notNull(),
   studentId: integer().notNull().references(() => students.id, { onDelete: 'cascade' }),
   phone: text().notNull(),
   message: text().notNull(),
-  /** { sessionId?, date?, installmentIds? } */
-  ref: jsonb().$type<{ sessionId?: number; date?: string; installmentIds?: number[] }>().notNull().default({}),
+  /** { sessionId?, date?, installmentIds?, examId? } */
+  ref: jsonb().$type<ReminderRef>().notNull().default({}),
   channel: text().$type<'wa_link' | 'wa_api'>().notNull().default('wa_link'),
   sentBy: integer(),
   sentAt: ts().notNull().defaultNow(),

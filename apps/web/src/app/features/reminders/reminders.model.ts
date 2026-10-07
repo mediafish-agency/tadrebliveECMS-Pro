@@ -1,7 +1,8 @@
 import {
-  absenceReminderVars, dueReminderVars, reminderKey, reminderPhone, reminderTemplate, reminderTooLong, renderTemplate, whatsappLink,
-  type AbsenceReminderRow, type AttendanceSheetRow, type DueReminderRow, type ReminderKind, type ReminderPhoneSource, type ReminderRef,
-  type SessionCard,
+  absenceReminderVars, dueReminderVars, recipientFor, reminderKey, reminderPhone, reminderRecipients, reminderTemplate, reminderTooLong,
+  renderTemplate, resultReminderVars, whatsappLink,
+  type AbsenceReminderRow, type AttendanceSheet, type AttendanceSheetRow, type DueReminderRow, type MarkValue, type ReminderKind, type ReminderPhoneSource,
+  type ReminderRef, type SessionCard,
 } from '@ecms/shared';
 
 /** The center data a message needs: its template for the kind and its (Arabic) name. */
@@ -31,6 +32,8 @@ export interface ReminderItem {
   ref: ReminderRef;
   absence?: Pick<AbsenceReminderRow, 'groupName' | 'date' | 'startTime' | 'sessionId'>;
   due?: Pick<DueReminderRow, 'dueNow' | 'overdue' | 'oldestDueDate' | 'nextDue'>;
+  /** a marks message ('result' / 'result_student'): the session's marks it carries */
+  result?: { sessionId: number; recitation: MarkValue | null; homework: MarkValue | null };
 }
 
 /** The message and its link; a text over the limit gets no link, so it can never be opened unrecorded. */
@@ -82,7 +85,38 @@ export function sheetAbsenceRow(
 }
 
 /** The session fields the attendance sheet's reminders need. */
-export type SheetReminderSession = Pick<SessionCard, 'id' | 'groupId' | 'groupName' | 'date' | 'startTime' | 'state'>;
+export type SheetReminderSession = Pick<SessionCard, 'id' | 'groupId' | 'groupName' | 'date' | 'startTime' | 'state'>
+  & Partial<Pick<AttendanceSheet['session'], 'subjectAr'>>;
+
+/**
+ * A present row's marks messages (kinds 'result' to the guardian, 'result_student' to the student), built from the
+ * shared template renderer like every other message: the Arabic name, the row's saved marks and the student's results
+ * link. Numbers from reminderRecipients (a landline is no number; the student's number is dropped when it is the
+ * guardian's). The guardian's item is kept without a number (the row says why); the student's is left out then.
+ */
+export function resultItems(
+  row: AttendanceSheetRow, marks: { recitation: MarkValue | null; homework: MarkValue | null }, session: SheetReminderSession,
+  center: { templates: Partial<Record<ReminderKind, string | null>>; name: string }, link: string, kinds: readonly ReminderKind[] = ['result', 'result_student'],
+): ReminderItem[] {
+  const recipients = reminderRecipients(row.guardianPhone, row.phone, row.whatsapp);
+  const vars = resultReminderVars({
+    studentName: row.nameAr, guardianName: row.guardianName ?? null, groupName: session.groupName, subject: session.subjectAr ?? null,
+    date: session.date, recitation: marks.recitation, homework: marks.homework,
+  }, link, center.name);
+  const out: ReminderItem[] = [];
+  for (const kind of kinds) {
+    const phone = recipientFor(kind, recipients);
+    if (!phone && kind === 'result_student') continue;
+    out.push({
+      key: reminderKey(kind, row.studentId, session.id), kind, studentId: row.studentId, studentName: row.nameAr, code: row.code,
+      guardianName: row.guardianName ?? null, phone, phoneSource: phone ? (kind === 'result' ? 'guardian' : 'student') : null,
+      ...rendered(reminderTemplate(kind, center.templates[kind]), vars, phone),
+      lastSentAt: row.lastSent?.[kind] ?? null, notLogged: false, ref: { sessionId: session.id },
+      result: { sessionId: session.id, ...marks },
+    });
+  }
+  return out;
+}
 
 /**
  * The attendance sheet's WhatsApp reminders, built exactly like /reminders (`absenceItem`): one per SAVED absent mark
@@ -96,6 +130,35 @@ export function sheetReminderItems(
   if (session.state === 'cancelled' || !savedAbsent.size) return out;
   for (const row of rows) {
     if (savedAbsent.has(row.studentId)) out.set(row.studentId, absenceItem(sheetAbsenceRow(row, session), center));
+  }
+  return out;
+}
+
+/**
+ * Every WhatsApp message the attendance sheet offers, by student, in a stable order: the absence message of a SAVED
+ * absent mark, or the marks messages of a SAVED present / late row with marks (one message per student per session);
+ * only the kinds the user may record (`canLog`, canLogReminder: no unrecorded links); nothing on a cancelled session.
+ * The server's last send per kind (row.lastSent) is the sent state.
+ */
+export function sheetMessageItems(
+  rows: readonly AttendanceSheetRow[], saved: { absent: ReadonlySet<number>; results: ReadonlyMap<number, { recitation: MarkValue | null; homework: MarkValue | null }> },
+  session: SheetReminderSession, center: { templates: Partial<Record<ReminderKind, string | null>>; name: string },
+  canLog: (kind: ReminderKind) => boolean,
+): Map<number, ReminderItem[]> {
+  const out = new Map<number, ReminderItem[]>();
+  if (session.state === 'cancelled') return out;
+  const resultKinds = (['result', 'result_student'] as const).filter((k) => canLog(k));
+  for (const row of rows) {
+    if (saved.absent.has(row.studentId) && canLog('absence')) {
+      const item = absenceItem(sheetAbsenceRow(row, session), { template: center.templates.absence ?? null, name: center.name });
+      out.set(row.studentId, [{ ...item, lastSentAt: row.lastSent?.absence ?? null }]);
+      continue;
+    }
+    const marks = saved.results.get(row.studentId);
+    if (marks && row.resultsUrl && resultKinds.length) {
+      const items = resultItems(row, marks, session, center, row.resultsUrl, resultKinds);
+      if (items.length) out.set(row.studentId, items);
+    }
   }
   return out;
 }

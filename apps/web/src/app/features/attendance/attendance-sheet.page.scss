@@ -93,12 +93,14 @@ h1 { margin: 0; }
   &:focus-visible { outline: none; border-color: var(--ecms-border-strong); box-shadow: inset calc(4px * var(--tui-inline, 1)) 0 0 var(--ecms-signal), var(--ecms-elevation-2); }
   &.flash { background: var(--ecms-ok-bg); }
 }
-.who { display: flex; align-items: center; gap: var(--ecms-space-3); flex: 1 1 260px; min-inline-size: 0; }
+.who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2) var(--ecms-space-3); flex: 1 1 240px; min-inline-size: 0; }
 .avatar {
   flex: none; display: grid; place-items: center; inline-size: 40px; block-size: 40px; border-radius: 50%;
   background: var(--ecms-ink-soft); color: var(--ecms-text); font-weight: 600; font-size: 14px;
 }
-.names { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; flex: 1; }
+.names { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; flex: 1 1 8rem; }
+/* the marks messages: wrap under the name when the row is narrow */
+.wa-links { display: flex; flex: none; align-items: center; gap: 2px; }
 // a <bdi class="trunc">: next to the avatar in both languages, cut at the name's own logical end
 .name { font-weight: 600; font-size: 15px; }
 .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--ecms-space-2); font-size: 12px; color: var(--ecms-text-2); }
@@ -125,6 +127,24 @@ h1 { margin: 0; }
   tui-icon { font-size: 16px; }
 }
 .wa { flex: none; color: var(--ecms-ok) !important; }
+/* the marks messages: «ولي الأمر» / «الطالب» (sent: a check icon, muted) */
+.wa-to { font-weight: 600; &.sent { color: var(--ecms-text-3) !important; } }
+
+/* session marks «تسميع» / «واجب»: two compact boxes after the status buttons (under them on phones) */
+.scores { display: grid; grid-template-columns: repeat(2, 8.75rem); gap: var(--ecms-space-2); flex: 0 0 auto; }
+.scores:has(> :only-child) { grid-template-columns: 8.75rem; }
+
+/* «إرسال للتالي» (one WhatsApp chat per tap) */
+.wa-queue {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2) var(--ecms-space-3); margin-block-start: var(--ecms-space-2);
+  padding: var(--ecms-space-2) var(--ecms-space-3) var(--ecms-space-2) var(--ecms-space-4); border-radius: var(--ecms-radius-l);
+  background: var(--ecms-ok-bg); color: var(--ecms-text); font-weight: 500;
+  &[data-kind='blocked'] { background: var(--ecms-warn-bg); }
+  .wa-queue-ico { font-size: 20px; color: var(--ecms-ok); }
+  &[data-kind='blocked'] .wa-queue-ico { color: var(--ecms-warn); }
+  .wa-queue-text { flex: 1 1 12rem; min-inline-size: 0; }
+  .wa-queue-next { max-inline-size: 100%; }
+}
 /* a saved absence that cannot be messaged (no mobile / text over the limit): the /reminders blocked hint */
 .wa-blocked {
   flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--ecms-space-2); margin: 0;
@@ -136,7 +156,7 @@ h1 { margin: 0; }
 
 /* BIG segmented status control: حاضر / متأخر / بعذر / غايب (≥ 48px targets, keys 1-4) */
 .seg {
-  display: grid; grid-template-columns: repeat(4, minmax(78px, 1fr)); gap: var(--ecms-space-1); flex: 1 1 400px;
+  display: grid; grid-template-columns: repeat(4, minmax(78px, 1fr)); gap: var(--ecms-space-1); flex: 1 1 360px;
   padding: var(--ecms-space-1); border-radius: var(--ecms-radius-m); background: var(--ecms-surface-2);
 }
 .opt {
@@ -203,6 +223,9 @@ h1 { margin: 0; }
   .enter-key { display: none; }
   .row { padding: var(--ecms-space-3); }
   .seg { flex-basis: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .scores { flex-basis: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .scores:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+  .wa-queue-next { flex: 1 1 100%; }
   .opt { padding-inline: 2px; font-size: 13px; }
   .opt-ico, .key { display: none; }
   .hint { display: none; }

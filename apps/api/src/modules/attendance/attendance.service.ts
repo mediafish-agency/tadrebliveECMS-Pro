@@ -4,11 +4,16 @@
  * the session marked done, then per-session plan charges (create / reopen / cancel) and credit application.
  */
 import { sql } from 'drizzle-orm';
-import type { AttendanceMark, AttendanceSheet, AttendanceSheetRow, Lang, SaveAttendanceResponse, SessionCard } from '@ecms/shared';
-import type { TenantConn } from '../../db/types.js';
+import {
+  MARK_FIELDS, toHundredths,
+  type AttendanceMark, type AttendanceSheet, type AttendanceSheetRow, type Lang, type MarkField, type MarkRejectCode, type MarkRejected,
+  type ReminderKind, type SaveAttendanceResponse, type SavedSessionMarks, type SessionCard, type SessionMarksSettings,
+} from '@ecms/shared';
+import type { TenantConn, TenantRecord } from '../../db/types.js';
 import { apiError } from '../../core/http/errors.js';
 import { applyCredit, audit, lockStudents } from '../billing/ledger.js';
-import { loadCenter, one, pgArray, rows, toIso } from '../billing/sql.js';
+import { loadCenter, one, pgArray, rows, toIso, type CenterRow } from '../billing/sql.js';
+import { resultsPublicUrl } from '../marks/results-link.js';
 import { ensureSessionsForDate } from '../groups/sessions.js';
 import { notify, notifyBadges } from '../notifications/bus.js';
 import { guestsJoined } from '../notifications/events.js';
@@ -24,15 +29,32 @@ export async function dayCards(conn: TenantConn, date: string, teacherId: number
   return cards.map(toCard);
 }
 
-/** What the user may see on the sheet besides the roster: phones / guardian (`student:read`), balances (canSeeBalances). */
+/**
+ * What the user may see on the sheet besides the roster: phones / guardian (`student:read`), balances (canSeeBalances),
+ * the students' results links (`results`: the center whose link base to use, when the user may send results) and the
+ * last WhatsApp message per kind about this session (`logKinds`: the kinds the user may log, canLogReminder).
+ */
 export interface SheetVisibility {
   contacts: boolean;
   balances: boolean;
+  results?: Pick<TenantRecord, 'slug'> | null;
+  logKinds?: readonly ReminderKind[];
 }
+
+/** The center's «الدرجات» settings as the sheet and the save use them. */
+export function sessionMarksSettings(center: Pick<CenterRow, 'marksRecitationEnabled' | 'marksRecitationMax' | 'marksHomeworkEnabled' | 'marksHomeworkMax'>): SessionMarksSettings {
+  return {
+    recitation: { enabled: center.marksRecitationEnabled, max: Number(center.marksRecitationMax) },
+    homework: { enabled: center.marksHomeworkEnabled, max: Number(center.marksHomeworkMax) },
+  };
+}
+
+type SheetSqlRow = AttendanceSheetRow & { checkInAt: Date | string | null; resultsToken?: string | null; sent?: Record<string, string> | null };
 
 export async function attendanceSheet(
   conn: TenantConn, sessionId: number, teacherId: number | null, lang: Lang, see: SheetVisibility = { contacts: true, balances: true },
 ): Promise<AttendanceSheet> {
+  const logKinds = see.logKinds ?? [];
   const [card] = await sessionCards(conn, sql`s.id = ${sessionId} and ${teacherFilter(teacherId)}`, lang);
   if (!card) throw notFound();
   const [center, parallel, coverage, suggestedLessonNo, sheetRows] = await Promise.all([
@@ -40,13 +62,17 @@ export async function attendanceSheet(
     parallelSessions(conn, sessionId, teacherId, lang, 'filter'),
     sessionCoverage(conn, sessionId, teacherId),
     suggestLessonNo(conn, sessionId),
-    rows<AttendanceSheetRow & { checkInAt: Date | string | null }>(conn, sql`
+    rows<SheetSqlRow>(conn, sql`
       with enr as (
         select e.id as enrollment_id, e.student_id from enrollments e
         where e.group_id = ${card.groupId} and e.state = 'active'
           and e.start_date <= ${card.date}::date and (e.end_date is null or e.end_date >= ${card.date}::date)
       ),
-      marks as (select a.student_id, a.status, a.note, a.check_in_at, a.enrollment_id from attendance a where a.session_id = ${sessionId}),
+      marks as (
+        select a.student_id, a.status, a.note, a.check_in_at, a.enrollment_id,
+          a.recitation_score, a.recitation_max, a.homework_score, a.homework_max
+        from attendance a where a.session_id = ${sessionId}
+      ),
       ids as (select student_id from enr union select student_id from marks)
       select st.id as "studentId", st.code, ${lang === 'en' ? sql`coalesce(st.name_en, st.name_ar)` : sql`st.name_ar`} as name, st.name_ar as "nameAr",
         ${see.contacts
@@ -54,7 +80,16 @@ export async function attendanceSheet(
           : sql`null as phone, null as "guardianPhone", null as "guardianName", null as whatsapp,`}
         coalesce(enr.enrollment_id, m.enrollment_id) as "enrollmentId", m.status, m.note, m.check_in_at as "checkInAt",
         ${see.balances ? sql`coalesce((select b.due_now from student_balances b where b.student_id = st.id), 0)::float8` : sql`0::float8`} as "balanceDue",
-        (enr.student_id is null) as guest
+        (enr.student_id is null) as guest,
+        m.recitation_score as "recitationScore", m.recitation_max as "recitationMax",
+        m.homework_score as "homeworkScore", m.homework_max as "homeworkMax",
+        ${see.results ? sql`st.results_token` : sql`null`} as "resultsToken",
+        ${logKinds.length ? sql`(
+          select jsonb_object_agg(x.kind, x.sent_at) from (
+            select r.kind, max(r.sent_at) as sent_at from reminder_log r
+            where r.student_id = st.id and r.kind = any(${pgArray(logKinds)}::text[]) and r.ref->>'sessionId' = ${String(sessionId)}
+            group by r.kind
+          ) x)` : sql`null`} as sent
       from ids
       join students st on st.id = ids.student_id
       left join enr on enr.student_id = st.id
@@ -65,8 +100,17 @@ export async function attendanceSheet(
   // members who attended this lesson in another equivalent group (and have no present / late / excused mark here)
   const covered = new Map(coverage.map((c) => [c.studentId, c.coveredBy]));
   return {
-    session: { ...session, topic, startsAt: toIso(startsAt)!, lateAfterMin: center.lateAfterMin, lessonNo, suggestedLessonNo, parallel },
-    rows: sheetRows.map((r) => ({ ...r, checkInAt: toIso(r.checkInAt), coveredBy: r.guest ? null : (covered.get(r.studentId) ?? null) })),
+    session: {
+      ...session, topic, startsAt: toIso(startsAt)!, lateAfterMin: center.lateAfterMin, lessonNo, suggestedLessonNo, parallel,
+      marks: sessionMarksSettings(center),
+    },
+    rows: sheetRows.map(({ resultsToken, sent, ...r }) => ({
+      ...r,
+      checkInAt: toIso(r.checkInAt),
+      coveredBy: r.guest ? null : (covered.get(r.studentId) ?? null),
+      resultsUrl: see.results && resultsToken ? resultsPublicUrl(see.results, resultsToken) : null,
+      lastSent: Object.fromEntries(Object.entries(sent ?? {}).map(([k, v]) => [k, toIso(v)!])),
+    })),
   };
 }
 
@@ -140,10 +184,103 @@ function dedupe(marks: readonly AttendanceMark[]): AttendanceMark[] {
   return [...m.values()];
 }
 
+/** A saved row's stored marks (the upsert's and the marks update's RETURNING). */
+type StoredMarks = SavedSessionMarks & { status: string };
+const MARK_COLUMNS = {
+  recitation: { score: 'recitationScore', max: 'recitationMax' },
+  homework: { score: 'homeworkScore', max: 'homeworkMax' },
+} as const satisfies Record<MarkField, { score: keyof SavedSessionMarks; max: keyof SavedSessionMarks }>;
+
+/** A score with at most 2 decimals (numeric(6,2)). */
+const twoDecimals = (v: number): boolean => Math.abs(v * 100 - toHundredths(v)) < 1e-6;
+
+/**
+ * Why `value` may not be stored as the row's `field` score (null = it may): the mark is switched off, the row is not
+ * present / late, or the value is outside 0..max (max = the row's own maximum when it has a score, else the center
+ * default it would copy) or has more than 2 decimals.
+ */
+export function markRejection(
+  field: MarkField, value: number, row: Pick<StoredMarks, 'status' | 'recitationScore' | 'recitationMax' | 'homeworkScore' | 'homeworkMax'>,
+  settings: SessionMarksSettings,
+): MarkRejectCode | null {
+  if (!settings[field].enabled) return 'marks_disabled';
+  if (row.status !== 'present' && row.status !== 'late') return 'not_present';
+  const max = markMaxFor(field, row, settings);
+  if (!Number.isFinite(value) || value < 0 || !twoDecimals(value) || toHundredths(value) > toHundredths(max)) return 'out_of_range';
+  return null;
+}
+
+/** The maximum a new `field` score gets: the row's own while it has a score (copied when first written), else the default. */
+function markMaxFor(field: MarkField, row: Pick<StoredMarks, 'recitationScore' | 'recitationMax' | 'homeworkScore' | 'homeworkMax'>, settings: SessionMarksSettings): number {
+  const c = MARK_COLUMNS[field];
+  return row[c.score] !== null && row[c.max] !== null ? Number(row[c.max]) : settings[field].max;
+}
+
+const toSaved = (r: StoredMarks): SavedSessionMarks => ({
+  studentId: r.studentId, recitationScore: r.recitationScore, recitationMax: r.recitationMax, homeworkScore: r.homeworkScore, homeworkMax: r.homeworkMax,
+});
+
+/**
+ * Session marks of a save (after the upsert, under its locks): each `recitation` / `homework` the batch sent is checked
+ * (markRejection; null = clear, always allowed) and the valid ones are applied in ONE statement, each new score with
+ * its maximum (the row's own while it has a score, else the center default). Returns the refusals and the rows'
+ * stored marks after it.
+ */
+async function applySessionMarks(
+  tx: TenantConn, sessionId: number, marks: readonly AttendanceMark[], saved: readonly StoredMarks[],
+): Promise<{ marksRejected: MarkRejected[]; savedMarks: SavedSessionMarks[] }> {
+  const stored = new Map(saved.map((r) => [r.studentId, r]));
+  const touched = marks.filter((m) => stored.has(m.studentId) && (m.recitation !== undefined || m.homework !== undefined));
+  const marksRejected: MarkRejected[] = [];
+  if (!touched.length) return { marksRejected, savedMarks: saved.map(toSaved) };
+
+  const settings = sessionMarksSettings(await loadCenter(tx));
+  interface Change { set: boolean; score: number | null; max: number | null }
+  const changes: { studentId: number; fields: Record<MarkField, Change> }[] = [];
+  for (const m of touched) {
+    const row = stored.get(m.studentId)!;
+    const fields = { recitation: { set: false, score: null, max: null }, homework: { set: false, score: null, max: null } } as Record<MarkField, Change>;
+    for (const field of MARK_FIELDS) {
+      const value = m[field];
+      if (value === undefined) continue;
+      if (value === null) {
+        fields[field] = { set: true, score: null, max: null };
+        continue;
+      }
+      const code = markRejection(field, value, row, settings);
+      if (code) marksRejected.push({ studentId: m.studentId, field, code });
+      else fields[field] = { set: true, score: value, max: markMaxFor(field, row, settings) };
+    }
+    if (fields.recitation.set || fields.homework.set) changes.push({ studentId: m.studentId, fields });
+  }
+  if (changes.length) {
+    const col = (field: MarkField, k: keyof Change) => pgArray(changes.map((c) => c.fields[field][k]));
+    const updated = await rows<StoredMarks>(tx, sql`
+      update attendance a set
+        recitation_score = case when v.r_set then v.r_score else a.recitation_score end,
+        recitation_max = case when v.r_set then v.r_max else a.recitation_max end,
+        homework_score = case when v.h_set then v.h_score else a.homework_score end,
+        homework_max = case when v.h_set then v.h_max else a.homework_max end,
+        updated_at = now()
+      from unnest(${pgArray(changes.map((c) => c.studentId))}::int[],
+                  ${col('recitation', 'set')}::boolean[], ${col('recitation', 'score')}::numeric[], ${col('recitation', 'max')}::numeric[],
+                  ${col('homework', 'set')}::boolean[], ${col('homework', 'score')}::numeric[], ${col('homework', 'max')}::numeric[])
+        as v(student_id, r_set, r_score, r_max, h_set, h_score, h_max)
+      where a.session_id = ${sessionId} and a.student_id = v.student_id
+      returning a.student_id as "studentId", a.status, a.recitation_score as "recitationScore", a.recitation_max as "recitationMax",
+        a.homework_score as "homeworkScore", a.homework_max as "homeworkMax"`);
+    for (const r of updated) stored.set(r.studentId, r);
+  }
+  return { marksRejected, savedMarks: saved.map((r) => toSaved(stored.get(r.studentId)!)) };
+}
+
 /**
  * PUT /api/sessions/:id/attendance. `guestsConfirmed`: students the user confirmed as guests on the sheet. A NEW
  * non-member without it (or archived / inactive) is not saved and comes back in `rejected` (rejectedGuests); every
  * other mark is saved. Guests are never charged.
+ * Session marks: a status other than present / late clears the row's scores (same statement as the upsert); then the
+ * `recitation` / `homework` sent (omitted = keep, null = clear) are applied by applySessionMarks — a refused score comes
+ * back in `marksRejected` and never fails the save.
  */
 export async function saveAttendance(
   tx: TenantConn, sessionId: number, input: readonly AttendanceMark[], teacherId: number | null, userId: number | null,
@@ -152,12 +289,12 @@ export async function saveAttendance(
   const s = await lockSession(tx, sessionId, teacherId);
 
   const all = dedupe(input);
-  if (!all.length) return { saved: 0, charged: 0, rejected: [] };
+  if (!all.length) return { saved: 0, charged: 0, rejected: [], marksRejected: [], savedMarks: [] };
   const { rejected, newGuests } = await classifyGuests(tx, s, all.map((m) => m.studentId), new Set(guestsConfirmed));
   const refused = new Set(rejected.map((r) => r.studentId));
   const marks = all.filter((m) => !refused.has(m.studentId));
-  if (!marks.length) return { saved: 0, charged: 0, rejected };
-  const saved = await rows<{ studentId: number; status: string }>(tx, sql`
+  if (!marks.length) return { saved: 0, charged: 0, rejected, marksRejected: [], savedMarks: [] };
+  const saved = await rows<StoredMarks>(tx, sql`
     insert into attendance (session_id, student_id, enrollment_id, group_id, session_date, status, check_in_at, marked_by, note, updated_at)
     select ${sessionId}, v.student_id,
       (select e.id from enrollments e where e.group_id = ${s.groupId} and e.student_id = v.student_id
@@ -173,8 +310,15 @@ export async function saveAttendance(
       marked_by = excluded.marked_by,
       updated_at = now(),
       check_in_at = case when excluded.status in ('present', 'late') then coalesce(attendance.check_in_at, now()) end,
-      enrollment_id = coalesce(attendance.enrollment_id, excluded.enrollment_id)
-    returning student_id as "studentId", status`);
+      enrollment_id = coalesce(attendance.enrollment_id, excluded.enrollment_id),
+      -- marks only on a present / late row (attendance_marks_status_chk): another status clears them
+      recitation_score = case when excluded.status in ('present', 'late') then attendance.recitation_score end,
+      recitation_max = case when excluded.status in ('present', 'late') then attendance.recitation_max end,
+      homework_score = case when excluded.status in ('present', 'late') then attendance.homework_score end,
+      homework_max = case when excluded.status in ('present', 'late') then attendance.homework_max end
+    returning student_id as "studentId", status, recitation_score as "recitationScore", recitation_max as "recitationMax",
+      homework_score as "homeworkScore", homework_max as "homeworkMax"`);
+  const { marksRejected, savedMarks } = await applySessionMarks(tx, sessionId, marks, saved);
 
   await tx.execute(sql`update class_sessions set state = 'done', attendance_taken_at = now() where id = ${sessionId}`);
   const charged = await settleSessionCharges(tx, s, saved);
@@ -182,5 +326,5 @@ export async function saveAttendance(
   const attended = new Set(saved.filter((m) => m.status === 'present' || m.status === 'late').map((m) => m.studentId));
   await notify(guestsJoined(s, newGuests.filter((id) => attended.has(id)), userId));
   notifyBadges({ attendance: [s.groupTeacherId, s.teacherId] });
-  return { saved: saved.length, charged, rejected };
+  return { saved: saved.length, charged, rejected, marksRejected, savedMarks };
 }

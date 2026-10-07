@@ -24,7 +24,8 @@ const CENTER_KEYS = [
   'nameAr', 'nameEn', 'logoUrl', 'brand', 'phone', 'whatsapp', 'address', 'governorate', 'weekStart', 'workingDays',
   'academicYearStart', 'academicYearEnd', 'defaultSessionMinutes', 'lateAfterMin', 'sessionHorizonDays', 'graceDays',
   'studentCodePrefix', 'receiptPrefix', 'receiptFooter', 'receiptPaper', 'paymentMethods', 'showPiasters', 'defaultPlanId',
-  'waAbsenceTemplate', 'waDueTemplate',
+  'waAbsenceTemplate', 'waDueTemplate', 'waResultTemplate', 'waResultStudentTemplate', 'waExamTemplate', 'waExamStudentTemplate',
+  'marksRecitationEnabled', 'marksHomeworkEnabled', 'marksRecitationMax', 'marksHomeworkMax',
 ] as const satisfies readonly (keyof CenterSettings & keyof CenterRow)[];
 
 export function toCenterSettings(r: CenterRow): CenterSettings {
@@ -35,7 +36,10 @@ export function toCenterSettings(r: CenterRow): CenterSettings {
     defaultSessionMinutes: r.defaultSessionMinutes, lateAfterMin: r.lateAfterMin, sessionHorizonDays: r.sessionHorizonDays,
     graceDays: r.graceDays, studentCodePrefix: r.studentCodePrefix, receiptPrefix: r.receiptPrefix, receiptFooter: r.receiptFooter,
     receiptPaper: r.receiptPaper, paymentMethods: r.paymentMethods, showPiasters: r.showPiasters, defaultPlanId: r.defaultPlanId,
-    waAbsenceTemplate: r.waAbsenceTemplate, waDueTemplate: r.waDueTemplate,
+    waAbsenceTemplate: r.waAbsenceTemplate, waDueTemplate: r.waDueTemplate, waResultTemplate: r.waResultTemplate,
+    waResultStudentTemplate: r.waResultStudentTemplate, waExamTemplate: r.waExamTemplate, waExamStudentTemplate: r.waExamStudentTemplate,
+    marksRecitationEnabled: r.marksRecitationEnabled, marksHomeworkEnabled: r.marksHomeworkEnabled,
+    marksRecitationMax: r.marksRecitationMax, marksHomeworkMax: r.marksHomeworkMax,
   };
 }
 
@@ -210,7 +214,8 @@ export class SettingsService {
       academicYearStart: null, academicYearEnd: null, defaultSessionMinutes: 120, lateAfterMin: 15, sessionHorizonDays: 28,
       graceDays: 3, studentCodePrefix: 'ST', receiptPrefix: 'RC', receiptFooter: null, receiptPaper: 'a5',
       paymentMethods: ['cash', 'vodafone_cash', 'instapay'], showPiasters: false, defaultPlanId: null, waAbsenceTemplate: null,
-      waDueTemplate: null, extra: {}, updatedAt: new Date(),
+      waDueTemplate: null, waResultTemplate: null, waResultStudentTemplate: null, waExamTemplate: null, waExamStudentTemplate: null,
+      marksRecitationEnabled: true, marksHomeworkEnabled: true, marksRecitationMax: 10, marksHomeworkMax: 10, extra: {}, updatedAt: new Date(),
     };
   }
 }

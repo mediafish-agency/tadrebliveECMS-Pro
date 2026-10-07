@@ -8,9 +8,9 @@ export type EffectiveStatus = AttendanceStatus | 'covered';
 import { ModelApi } from '../../core/api/model-api.service';
 import { BillingApi } from '../payments/billing-api';
 
-export type StudentTab = 'basic' | 'guardian' | 'groups' | 'attendance' | 'billing' | 'lms';
+export type StudentTab = 'basic' | 'guardian' | 'groups' | 'attendance' | 'marks' | 'billing' | 'lms';
 /** `lms` («المنصة») shows only with lms:sync while the LMS integration is enabled (StudentTabs). */
-export const STUDENT_TABS: readonly StudentTab[] = ['basic', 'guardian', 'groups', 'attendance', 'billing', 'lms'];
+export const STUDENT_TABS: readonly StudentTab[] = ['basic', 'guardian', 'groups', 'attendance', 'marks', 'billing', 'lms'];
 export const isStudentTab = (v: unknown): v is StudentTab => typeof v === 'string' && (STUDENT_TABS as readonly string[]).includes(v);
 
 /**

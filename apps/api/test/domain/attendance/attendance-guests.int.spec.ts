@@ -7,6 +7,7 @@
  *   saved and never charged (per-session plans included), a sheet that already holds a guest re-saves as before.
  * Runs against the local tenant DB (see ../sessions/fixtures.ts); skipped when it is not reachable.
  */
+import '../../core/test-env.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { addDays, type GuestCheckResponse } from '@ecms/shared';
@@ -377,7 +378,7 @@ describe.skipIf(!up)('attendance guests (another group\'s student)', () => {
       await enroll(db, g.id, [member!]);
       const sid = await sessionId(g.id);
       const r = await save(sid, [{ studentId: member!, status: 'present' }, { studentId: stray!, status: 'present' }]);
-      expect(r).toEqual({ saved: 1, charged: 0, rejected: [{ studentId: stray!, code: 'guest_unconfirmed' }] });
+      expect(r).toMatchObject({ saved: 1, charged: 0, rejected: [{ studentId: stray!, code: 'guest_unconfirmed' }], marksRejected: [] });
       const marks = await db.execute(sql`select student_id as "studentId" from attendance where session_id = ${sid}`);
       expect(marks.rows).toEqual([{ studentId: member! }]);
     });
@@ -390,11 +391,11 @@ describe.skipIf(!up)('attendance guests (another group\'s student)', () => {
       const eid = await enrollmentId(c!, g.id);
       await withTenant(db, () => engine.update('enrollment', eid, { state: 'withdrawn' }));
       const r = await save(sid, [{ studentId: a!, status: 'present' }, { studentId: c!, status: 'present' }]);
-      expect(r).toEqual({ saved: 1, charged: 0, rejected: [{ studentId: c!, code: 'guest_unconfirmed' }] });
+      expect(r).toMatchObject({ saved: 1, charged: 0, rejected: [{ studentId: c!, code: 'guest_unconfirmed' }], marksRejected: [] });
       // nothing at all to save: no error either, and the session is not marked done
       const g2 = await group();
       const sid2 = await sessionId(g2.id);
-      expect(await save(sid2, [{ studentId: c!, status: 'present' }])).toEqual({ saved: 0, charged: 0, rejected: [{ studentId: c!, code: 'guest_unconfirmed' }] });
+      expect(await save(sid2, [{ studentId: c!, status: 'present' }])).toMatchObject({ saved: 0, charged: 0, rejected: [{ studentId: c!, code: 'guest_unconfirmed' }], marksRejected: [] });
       expect(await sessionOn(db, g2.id, day1)).toMatchObject({ state: 'scheduled' });
     });
 
@@ -407,7 +408,7 @@ describe.skipIf(!up)('attendance guests (another group\'s student)', () => {
       const sid = await sessionId(g.id);
 
       const saved = await save(sid, [{ studentId: member!, status: 'present' }, { studentId: guest!, status: 'present' }], [guest!]);
-      expect(saved).toEqual({ saved: 2, charged: 1, rejected: [] });
+      expect(saved).toMatchObject({ saved: 2, charged: 1, rejected: [], marksRejected: [] });
       expect(await sessionCharges(db, sid, member!)).toMatchObject([{ state: 'open', residual: 80 }]);
       expect(await sessionCharges(db, sid, guest!)).toEqual([]);
       const row = (await db.execute(sql`
@@ -416,7 +417,7 @@ describe.skipIf(!up)('attendance guests (another group\'s student)', () => {
 
       // the whole sheet again (the client always sends every mark), without guestsConfirmed: fine, still free
       const again = await save(sid, [{ studentId: member!, status: 'late' }, { studentId: guest!, status: 'late' }]);
-      expect(again).toEqual({ saved: 2, charged: 0, rejected: [] });
+      expect(again).toMatchObject({ saved: 2, charged: 0, rejected: [], marksRejected: [] });
       expect(await sessionCharges(db, sid, guest!)).toEqual([]);
       const sheet = await withTenant(db, () => attendanceSheet(tdb(), sid, null, 'ar'));
       expect(sheet.rows.find((x) => x.studentId === guest!)).toMatchObject({ guest: true, status: 'late' });
@@ -431,7 +432,7 @@ describe.skipIf(!up)('attendance guests (another group\'s student)', () => {
       await db.execute(sql`update enrollments set state = 'suspended' where id = ${await enrollmentId(s!, g.id)}`);
       const sid = await sessionId(g.id);
       expect(await save(sid, [{ studentId: s!, status: 'present' }])).toMatchObject({ saved: 0, rejected: [{ studentId: s!, code: 'guest_unconfirmed' }] });
-      expect(await save(sid, [{ studentId: s!, status: 'present' }], [s!])).toEqual({ saved: 1, charged: 0, rejected: [] });
+      expect(await save(sid, [{ studentId: s!, status: 'present' }], [s!])).toMatchObject({ saved: 1, charged: 0, rejected: [], marksRejected: [] });
       expect(await sessionCharges(db, sid, s!)).toEqual([]);
     });
 
@@ -445,8 +446,8 @@ describe.skipIf(!up)('attendance guests (another group\'s student)', () => {
       const r = await save(sid, [
         { studentId: member!, status: 'present' }, { studentId: archived!, status: 'present' }, { studentId: inactive!, status: 'present' },
       ], [archived!, inactive!]);
-      expect(r).toEqual({
-        saved: 1, charged: 0,
+      expect(r).toMatchObject({
+        saved: 1, charged: 0, marksRejected: [],
         rejected: [{ studentId: archived!, code: 'student_archived' }, { studentId: inactive!, code: 'student_inactive' }].sort((x, y) => x.studentId - y.studentId),
       });
     });
@@ -458,7 +459,7 @@ describe.skipIf(!up)('attendance guests (another group\'s student)', () => {
       const [s] = await createStudents(db, b, 1);
       await enroll(db, g.id, [s!]);
       const sid = await sessionId(g.id, addDays(today, 2));
-      expect(await save(sid, [{ studentId: s!, status: 'present' }])).toEqual({ saved: 1, charged: 1, rejected: [] });
+      expect(await save(sid, [{ studentId: s!, status: 'present' }])).toMatchObject({ saved: 1, charged: 1, rejected: [], marksRejected: [] });
       expect(await sessionCharges(db, sid, s!)).toMatchObject([{ state: 'open', residual: 80 }]);
       return { g: g.id, sid, s: s!, eid: await enrollmentId(s!, g.id) };
     }
@@ -478,14 +479,14 @@ describe.skipIf(!up)('attendance guests (another group\'s student)', () => {
       const { sid, s, eid } = await charged();
       await db.execute(sql`update enrollments set end_date = ${addDays(today, 1)}::date where id = ${eid}`);
       // the student is no longer on the roster that day, but the existing mark re-saves without confirmation
-      expect(await save(sid, [{ studentId: s, status: 'absent' }])).toEqual({ saved: 1, charged: 0, rejected: [] });
+      expect(await save(sid, [{ studentId: s, status: 'absent' }])).toMatchObject({ saved: 1, charged: 0, rejected: [], marksRejected: [] });
       expect(await sessionCharges(db, sid, s)).toMatchObject([{ state: 'cancelled' }]);
     });
 
     it('the enrollment start date moved after the session: even a present mark is now a free visit', async () => {
       const { sid, s, eid } = await charged();
       await db.execute(sql`update enrollments set start_date = ${addDays(today, 3)}::date where id = ${eid}`);
-      expect(await save(sid, [{ studentId: s, status: 'present' }])).toEqual({ saved: 1, charged: 0, rejected: [] });
+      expect(await save(sid, [{ studentId: s, status: 'present' }])).toMatchObject({ saved: 1, charged: 0, rejected: [], marksRejected: [] });
       expect(await sessionCharges(db, sid, s)).toMatchObject([{ state: 'cancelled' }]);
     });
 

@@ -1,0 +1,169 @@
+<section class="sheet" *transloco="let t" [attr.data-testid]="TID.exam.sheet" [attr.aria-busy]="store.loading()">
+  @if (store.loadError() && !store.sheet()) {
+    <ecms-empty-state icon="cloud-off" [title]="t('marks.exam.sheet.loadError')" message="" />
+  } @else if (!store.sheet()) {
+    <div class="rows" aria-hidden="true">
+      @for (i of [1, 2, 3, 4]; track i) { <span class="sk-row" [tuiSkeleton]="true">—</span> }
+    </div>
+  } @else {
+    @let s = store.summary();
+    @let max = store.maxScore();
+    <div class="summary" aria-live="polite">
+      <div class="stat"><span class="k">{{ t('marks.exam.sheet.scored') }}</span><bdi dir="ltr" class="v num">{{ s.scored | num }} / {{ s.total | num }}</bdi></div>
+      <div class="stat bad"><span class="k">{{ t('marks.exam.sheet.absent') }}</span><span class="v num">{{ s.absent | num }}</span></div>
+      <div class="stat"><span class="k">{{ t('marks.exam.sheet.empty') }}</span><span class="v num">{{ s.empty | num }}</span></div>
+      <div class="stat ok"><span class="k">{{ t('marks.exam.sheet.average') }}</span><span class="v num">{{ s.average === null ? '—' : (s.average | num: 1 : 'percent') }}</span></div>
+    </div>
+    @if (!canMark()) {
+      <p class="notice"><tui-icon icon="@tui.lock" />{{ t('marks.exam.sheet.readOnly') }}</p>
+    }
+
+    @if (store.rows().length) {
+      <ol class="rows">
+        @for (row of store.rows(); track row.studentId; let i = $index) {
+          @let d = store.draft(row.studentId);
+          @let g = grade(row.studentId);
+          @let problem = problemText(row.studentId);
+          @let w = wa().get(row.studentId);
+          <li class="row" [attr.data-testid]="TID.exam.row(row.studentId)" [class.is-absent]="d.absent" [class.has-problem]="!!problem"
+              [class.unsaved]="store.dirty().has(row.studentId)">
+            <div class="who">
+              <span class="avatar" aria-hidden="true">{{ initials(row.name) }}</span>
+              <div class="names">
+                <bdi class="name trunc">{{ row.name }}</bdi>
+                <span class="sub">
+                  <bdi dir="ltr" class="num code">{{ row.code }}</bdi>
+                  @if (row.attendance; as a) {
+                    <span class="tag" [attr.data-status]="a"><tui-icon [icon]="'@tui.' + attendanceIcon[a]" />{{ t('marks.exam.sheet.dayStatus', { status: label(a) }) }}</span>
+                  }
+                  @if (!row.member) {
+                    <span class="tag left"><tui-icon icon="@tui.user-minus" />{{ t('marks.exam.sheet.notMember') }}</span>
+                  }
+                </span>
+              </div>
+            </div>
+
+            <div class="entry">
+              <label class="score-box" dir="ltr" [class.bad]="!!problem">
+                <input class="score num" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next" maxlength="8"
+                       [value]="d.text" [disabled]="!canMark() || d.absent" [attr.aria-label]="t('marks.exam.sheet.scoreOf', { name: row.name })"
+                       [attr.aria-invalid]="!!problem" (input)="onScore(row, $event)" (blur)="store.normalizeScore(row.studentId)" (keydown)="onScoreKey($event, i)"
+                       [attr.data-testid]="TID.exam.score(row.studentId)" />
+                <span class="of num">/ {{ max | num }}</span>
+              </label>
+              <button type="button" class="absent-toggle" [class.on]="d.absent" [attr.aria-pressed]="d.absent" [disabled]="!canMark()"
+                      (click)="toggleAbsent(row)" [attr.data-testid]="TID.exam.absent(row.studentId)">
+                <tui-icon [icon]="d.absent ? '@tui.user-x' : '@tui.user'" />{{ t('marks.exam.sheet.absentToggle') }}
+              </button>
+              <!-- the percentage and rating of what the box holds now (the slot keeps the columns aligned when empty) -->
+              <span class="grade-slot">
+                @if (g) { <span class="grade" [attr.data-tone]="g.tone"><span class="num">{{ g.percent | num: 1 : 'percent' }}</span> · {{ g.rating }}</span> }
+              </span>
+            </div>
+
+            <input class="note" type="text" autocomplete="off" maxlength="300" [value]="d.note" [disabled]="!canMark()"
+                   [placeholder]="t('marks.exam.sheet.notePlaceholder')" [attr.aria-label]="t('marks.exam.sheet.noteOf', { name: row.name })"
+                   (input)="onNote(row, $event)" [attr.data-testid]="TID.exam.note(row.studentId)" />
+
+            @if (w) {
+              <div class="wa">
+                @if (w.guardian; as gi) {
+                  @if (gi.link) {
+                    @let at = sentAt(row, gi);
+                    <a tuiButton appearance="flat" size="s" class="wa-link" [class.done]="!!at" [attr.data-sent]="at ? 'true' : null" [href]="gi.link" target="_blank" rel="noopener noreferrer"
+                       [iconStart]="at ? '@tui.message-circle-check' : '@tui.message-circle'" (click)="send(gi, $event)" (auxclick)="send(gi, $event)"
+                       [tuiHint]="at ? t('marks.exam.sheet.sentAt', { at: (at | appDate: 'datetime') }) : t('marks.exam.sheet.waGuardianHint')"
+                       [attr.data-testid]="TID.exam.waGuardian(row.studentId)">{{ t('marks.exam.sheet.waGuardian') }}</a>
+                  }
+                }
+                @if (w.student; as si) {
+                  @if (si.link) {
+                    @let at = sentAt(row, si);
+                    <a tuiButton appearance="flat" size="s" class="wa-link" [class.done]="!!at" [attr.data-sent]="at ? 'true' : null" [href]="si.link" target="_blank" rel="noopener noreferrer"
+                       [iconStart]="at ? '@tui.message-circle-check' : '@tui.message-circle'" (click)="send(si, $event)" (auxclick)="send(si, $event)"
+                       [tuiHint]="at ? t('marks.exam.sheet.sentAt', { at: (at | appDate: 'datetime') }) : t('marks.exam.sheet.waStudentHint')"
+                       [attr.data-testid]="TID.exam.waStudent(row.studentId)">{{ t('marks.exam.sheet.waStudent') }}</a>
+                  }
+                }
+              </div>
+              <!-- the guardian's message cannot go: no mobile number, or the text is over the limit (like /reminders) -->
+              @if (w.guardian && !w.guardian.link && !w.student?.link) {
+                <p class="wa-blocked">
+                  @if (!w.guardian.phone) {
+                    <tui-icon icon="@tui.info" /><span>{{ t('marks.exam.sheet.noPhone') }}</span>
+                    @if (canOpenStudent()) { <a class="wa-fix" [routerLink]="['/m/student', row.studentId]">{{ t('marks.exam.sheet.openStudent') }}</a> }
+                  } @else {
+                    <tui-icon icon="@tui.triangle-alert" /><span>{{ t('marks.exam.sheet.tooLong', { n: (w.guardian.message.length | num), max: (messageMax | num) }) }}</span>
+                    @if (canEditTemplates()) { <a class="wa-fix" routerLink="/settings/center/whatsapp">{{ t('marks.exam.sheet.editTemplates') }}</a> }
+                  }
+                </p>
+              }
+            }
+
+            @if (problem) {
+              <p class="problem" role="status" [attr.data-testid]="TID.exam.rejected(row.studentId)"><tui-icon icon="@tui.circle-alert" />{{ problem }}</p>
+            }
+          </li>
+        }
+      </ol>
+      @if (canMark()) { <p class="hint"><tui-icon icon="@tui.keyboard" />{{ t('marks.exam.sheet.keysHint') }}</p> }
+    } @else {
+      <ecms-empty-state icon="user-x" [title]="t('marks.exam.sheet.emptyTitle')" [message]="t('marks.exam.sheet.emptyHint')" />
+    }
+
+    @if (showQueue()) {
+      @let q = queue();
+      <footer class="queuebar" aria-live="polite" [attr.data-testid]="TID.exam.waQueue">
+        <div class="q-text">
+          @if (q.next; as n) {
+            <span class="q-next">{{ t('marks.exam.queue.upNext') }} <bdi class="trunc q-name">{{ n.studentName }}</bdi>
+              <span class="q-kind">({{ n.kind === 'exam' ? t('marks.exam.sheet.waGuardian') : t('marks.exam.sheet.waStudent') }})</span></span>
+            <span class="q-meta">{{ t('marks.exam.queue.remaining', { n: (q.remaining | num) }) }}</span>
+          } @else if (q.blocked) {
+            <span class="q-next blocked"><tui-icon icon="@tui.info" />{{ t('marks.exam.queue.blocked', { n: (q.blocked | num) }) }}</span>
+          } @else {
+            <span class="q-next done"><tui-icon icon="@tui.circle-check-big" />{{ t('marks.exam.queue.done') }}</span>
+            <span class="q-meta">{{ t('marks.exam.queue.hint') }}</span>
+          }
+        </div>
+        @if (q.next; as n) {
+          <a tuiButton appearance="accent" iconStart="@tui.send-horizontal" class="q-btn rtl-flip-icon" [href]="n.link" target="_blank" rel="noopener noreferrer"
+             (click)="send(n, $event)" (auxclick)="send(n, $event)" [tuiHint]="t('marks.exam.queue.hint')"
+             [attr.data-testid]="TID.exam.waQueueNext">{{ t('marks.exam.queue.next') }}</a>
+        } @else {
+          <button tuiButton type="button" appearance="accent" iconStart="@tui.send-horizontal" class="q-btn rtl-flip-icon" disabled
+                  [attr.data-testid]="TID.exam.waQueueNext">{{ t('marks.exam.queue.next') }}</button>
+        }
+      </footer>
+    }
+
+    @if (canMark()) {
+      <footer class="savebar" [attr.data-state]="store.state()" aria-live="polite">
+        @switch (store.state()) {
+          @case ('saving') {
+            <tui-loader size="s" [inheritColor]="true" /><span>{{ t('marks.exam.sheet.saving') }}</span>
+          }
+          @case ('dirty') {
+            <tui-icon icon="@tui.notebook-pen" /><span>{{ t('marks.exam.sheet.unsaved', { n: (store.pending().length | num) }) }}</span>
+            <span class="spacer"></span>
+            <button tuiButton type="button" appearance="accent" size="s" iconStart="@tui.save" (click)="store.saveNow()">{{ t('marks.exam.sheet.saveNow') }}</button>
+          }
+          @case ('invalid') {
+            <tui-icon icon="@tui.circle-alert" /><span>{{ t('marks.exam.sheet.invalid', { n: (store.dirtyCount() | num) }) }}</span>
+          }
+          @case ('error') {
+            <tui-icon icon="@tui.refresh-cw-off" /><span>{{ t('marks.exam.sheet.saveError', { n: (store.pending().length | num) }) }}</span>
+            <span class="spacer"></span>
+            <button tuiButton type="button" appearance="accent" size="s" iconStart="@tui.refresh-cw" (click)="store.saveNow()">{{ t('marks.exam.sheet.retry') }}</button>
+          }
+          @case ('saved') {
+            <tui-icon icon="@tui.cloud-check" /><span [attr.data-testid]="TID.exam.saved">{{ t('marks.exam.sheet.saved') }}</span>
+          }
+          @default {
+            <tui-icon icon="@tui.pointer" /><span>{{ t('marks.exam.sheet.idle') }}</span>
+          }
+        }
+      </footer>
+    }
+  }
+</section>

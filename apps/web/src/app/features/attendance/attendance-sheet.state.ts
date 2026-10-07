@@ -1,9 +1,10 @@
 import { computed, signal } from '@angular/core';
 import { firstValueFrom, type Observable } from 'rxjs';
 import {
-  toLatinDigits,
-  type AttendanceSheet, type AttendanceSheetRow, type AttendanceStatus, type GuestWarningCode, type RejectedMark,
-  type RejectedMarkCode, type SaveAttendanceRequest, type SaveAttendanceResponse, type SessionLessonRequest, type SessionLessonResponse,
+  MARK_FIELDS, toLatinDigits,
+  type AttendanceMark, type AttendanceSheet, type AttendanceSheetRow, type AttendanceStatus, type GuestWarningCode, type MarkField,
+  type MarkRejectCode, type MarkRejected, type MarkValue, type RejectedMark, type RejectedMarkCode, type SaveAttendanceRequest,
+  type SaveAttendanceResponse, type SavedSessionMarks, type SessionLessonRequest, type SessionLessonResponse, type SessionMarksSettings,
 } from '@ecms/shared';
 
 export const STATUS_ORDER: readonly AttendanceStatus[] = ['present', 'late', 'excused', 'absent'] as const;
@@ -34,6 +35,26 @@ export interface AttendanceSheetApi {
 /** What a row shows: its own mark, or «حضر في مجموعة أخرى» when the lesson was attended in another group. */
 export type DisplayStatus = AttendanceStatus | 'covered';
 
+/** A row's session marks «التسميع» / «الواجب» (score and the maximum copied onto it; null = no mark). */
+export type RowMarks = Omit<SavedSessionMarks, 'studentId'>;
+const NO_MARKS: RowMarks = { recitationScore: null, recitationMax: null, homeworkScore: null, homeworkMax: null };
+const SCORE: Record<MarkField, 'recitationScore' | 'homeworkScore'> = { recitation: 'recitationScore', homework: 'homeworkScore' };
+const MAX: Record<MarkField, 'recitationMax' | 'homeworkMax'> = { recitation: 'recitationMax', homework: 'homeworkMax' };
+/** Settings when the sheet carries none (an older API): no boxes. */
+const NO_MARK_SETTINGS: SessionMarksSettings = { recitation: { enabled: false, max: 10 }, homework: { enabled: false, max: 10 } };
+
+/** The dirty key of one score box: `${studentId}:${field}`. */
+export const scoreKey = (studentId: number, field: MarkField): string => `${studentId}:${field}`;
+const parseScoreKey = (key: string): [number, MarkField] => {
+  const [id, field] = key.split(':');
+  return [Number(id), field as MarkField];
+};
+const rowMarks = (r: Partial<RowMarks>): RowMarks => ({
+  recitationScore: r.recitationScore ?? null, recitationMax: r.recitationMax ?? null, homeworkScore: r.homeworkScore ?? null, homeworkMax: r.homeworkMax ?? null,
+});
+/** Statuses whose rows hold marks (the API clears them on any other). */
+export const MARKED_STATUSES: ReadonlySet<AttendanceStatus> = new Set(['present', 'late']);
+
 /**
  * The row's display status: the own present / late / excused mark wins; otherwise a member covered by another
  * equivalent group's session of this lesson shows as covered (also over a stored absent); otherwise the mark (absent)
@@ -53,6 +74,8 @@ export interface AttendanceSheetDeps {
   currentUser?: () => unknown;
   /** a save left some marks out (`rejected`, the rest was saved): tell the user once, with the rows concerned */
   onRejected?: (rejected: readonly RejectedMark[], rows: readonly AttendanceSheetRow[]) => void;
+  /** a save refused some scores (`marksRejected`; the statuses were saved): tell the user once */
+  onMarksRejected?: (rejected: readonly MarkRejected[], rows: readonly AttendanceSheetRow[]) => void;
 }
 
 /** HTTP status of an HttpErrorResponse-like error, null for anything else. */
@@ -83,8 +106,9 @@ export function retryDelay(attempt: number): number {
 }
 
 /**
- * State of one attendance sheet: marks per student, dirty tracking and a debounced (1 s) batched autosave of ALL
- * marks (PUT /api/sessions/:id/attendance).
+ * State of one attendance sheet: marks per student, dirty tracking and a debounced (1 s) batched autosave of the rows
+ * changed here (PUT /api/sessions/:id/attendance): never a row only loaded, whose status another device may have
+ * changed since.
  *
  * Autosave only retries transient failures (with back-off). A permanent failure stops it and is reported through
  * `onSaveFailed`; the next mark or «حفظ الآن» tries again. `dispose()` (page destroyed, which includes logout)
@@ -115,6 +139,18 @@ export class AttendanceSheetState {
    * Their mark is dropped and they take no new marks; a guest_unconfirmed row can be confirmed as a guest (addGuest).
    */
   readonly rejected = signal<ReadonlyMap<number, RejectedMarkCode>>(new Map());
+  /**
+   * Session marks «التسميع» / «الواجب» per student: loaded with the sheet, typed here, refreshed from each save's
+   * `savedMarks` (boxes nobody is editing here take the server's values, e.g. another device's).
+   */
+  readonly scores = signal<Readonly<Record<number, RowMarks>>>({});
+  /**
+   * Score boxes changed here and not saved yet (scoreKey). A save sends ONLY these fields (omitted = keep on the server),
+   * so marks typed on another device are never overwritten; a null value clears the mark.
+   */
+  readonly scoreDirty = signal<ReadonlySet<string>>(new Set());
+  /** scores the server refused (marksRejected), by scoreKey: the box shows why until it is edited again */
+  readonly scoreRejected = signal<ReadonlyMap<string, MarkRejectCode>>(new Map());
 
   private timer: ReturnType<typeof setTimeout> | null = null;
   private attempt = 0;
@@ -131,6 +167,14 @@ export class AttendanceSheetState {
   private removing = new Set<number>();
 
   readonly rows = computed(() => this.sheet()?.rows ?? []);
+  /** the center's «الدرجات» settings for this sheet: which boxes show and the maximum a new mark gets */
+  readonly marksSettings = computed<SessionMarksSettings>(() => this.sheet()?.session.marks ?? NO_MARK_SETTINGS);
+  /** students with anything not saved yet: a status or a score */
+  readonly pendingIds = computed<ReadonlySet<number>>(() => {
+    const ids = new Set(this.dirty());
+    for (const key of this.scoreDirty()) ids.add(parseScoreKey(key)[0]);
+    return ids;
+  });
   /** each row's display status (displayStatus) */
   readonly display = computed<Readonly<Record<number, DisplayStatus | null>>>(() => {
     const m = this.marks();
@@ -142,7 +186,7 @@ export class AttendanceSheetState {
     for (const r of this.rows()) c[d[r.studentId] ?? 'unmarked']++;
     return c;
   });
-  readonly dirtyCount = computed(() => this.dirty().size);
+  readonly dirtyCount = computed(() => this.pendingIds().size);
   /**
    * Students whose absent mark is saved on the server (loaded that way, or sent and acknowledged, and not changed
    * since). A WhatsApp absence reminder is only offered for these: the API records reminders of saved absences only.
@@ -155,13 +199,33 @@ export class AttendanceSheetState {
     return new Set(this.rows().filter((r) => m[r.studentId] === 'absent' && !d.has(r.studentId) && shown[r.studentId] !== 'covered')
       .map((r) => r.studentId));
   });
+  /**
+   * Students whose marks message may be sent (WhatsApp 'result' / 'result_student'): present or late on the server
+   * with at least one saved score, and nothing about them waiting to be saved (the API checks the same on the saved
+   * row). Their saved marks, by student.
+   */
+  readonly savedResults = computed<ReadonlyMap<number, { recitation: MarkValue | null; homework: MarkValue | null }>>(() => {
+    const m = this.marks();
+    const pending = this.pendingIds();
+    const scores = this.scores();
+    const out = new Map<number, { recitation: MarkValue | null; homework: MarkValue | null }>();
+    for (const r of this.rows()) {
+      const status = m[r.studentId];
+      if (!status || !MARKED_STATUSES.has(status) || pending.has(r.studentId) || !this.onServer.has(r.studentId)) continue;
+      const x = scores[r.studentId];
+      const recitation = x?.recitationScore != null && x.recitationMax != null ? { score: x.recitationScore, max: x.recitationMax } : null;
+      const homework = x?.homeworkScore != null && x.homeworkMax != null ? { score: x.homeworkScore, max: x.homeworkMax } : null;
+      if (recitation || homework) out.set(r.studentId, { recitation, homework });
+    }
+    return out;
+  });
   /** the session is cancelled: the server refuses attendance for it */
   readonly locked = computed(() => this.sheet()?.session.state === 'cancelled');
   /** 'error' = not saved and an automatic retry is coming; a permanent failure shows as 'dirty' (save manually) */
   readonly state = computed<SaveState>(() => {
     if (this.saving()) return 'saving';
     if (this.saveError() && this.retrying()) return 'error';
-    if (this.dirty().size) return 'dirty';
+    if (this.pendingIds().size) return 'dirty';
     return this.savedOnce() ? 'saved' : 'idle';
   });
 
@@ -178,6 +242,9 @@ export class AttendanceSheetState {
       this.sheet.set(null);
       this.marks.set({});
       this.dirty.set(new Set());
+      this.scores.set({});
+      this.scoreDirty.set(new Set());
+      this.scoreRejected.set(new Map());
       this.guestsConfirmed.set(new Set());
       this.guestWarnings.set(new Map());
     }
@@ -190,8 +257,11 @@ export class AttendanceSheetState {
         if (this.sessionId() !== sessionId) return; // another sheet was opened meanwhile
         this.sheet.set(sheet);
         this.marks.set(Object.fromEntries(sheet.rows.map((r) => [r.studentId, r.status])));
+        this.scores.set(Object.fromEntries(sheet.rows.map((r) => [r.studentId, rowMarks(r)])));
         this.onServer = new Set(sheet.rows.filter((r) => r.status).map((r) => r.studentId));
         this.dirty.set(new Set());
+        this.scoreDirty.set(new Set());
+        this.scoreRejected.set(new Map());
         this.rejected.set(new Map());
         this.loading.set(false);
       },
@@ -209,6 +279,43 @@ export class AttendanceSheetState {
 
   mark(studentId: number, status: AttendanceStatus) {
     this.apply([[studentId, status]]);
+  }
+
+  /** A row's score in a box (null = none). */
+  score(studentId: number, field: MarkField): number | null {
+    return this.scores()[studentId]?.[SCORE[field]] ?? null;
+  }
+
+  /** The maximum a box shows: the row's own while it has a score (copied when first saved), else the center default. */
+  scoreMax(studentId: number, field: MarkField): number {
+    const x = this.scores()[studentId];
+    return x?.[SCORE[field]] != null && x[MAX[field]] != null ? x[MAX[field]]! : this.marksSettings()[field].max;
+  }
+
+  /** The row's boxes take a score: present or late, or not marked yet (typing marks it present / late). */
+  canScore(studentId: number): boolean {
+    const status = this.marks()[studentId];
+    return !this.rejected().has(studentId) && (!status || MARKED_STATUSES.has(status));
+  }
+
+  /**
+   * A score typed in a box (null clears it). On a row not marked yet the student is checked in first (present, or late
+   * after startsAt + lateAfterMin: the scan rule); absent / excused rows take no score (their boxes are disabled).
+   * Saved by the same autosave as the statuses, sending only the boxes changed here. Returns whether it was taken.
+   */
+  setScore(studentId: number, field: MarkField, value: number | null, now: Date = new Date()): boolean {
+    if (this.disposed || !this.canScore(studentId) || !this.marksSettings()[field].enabled) return false;
+    if (value !== null && !this.marks()[studentId]) this.apply([[studentId, this.isLate(now) ? 'late' : 'present']]);
+    const current = this.scores()[studentId] ?? NO_MARKS;
+    if (current[SCORE[field]] === value) return true;
+    const next: RowMarks = { ...current, [SCORE[field]]: value };
+    if (value === null) next[MAX[field]] = null;
+    this.scores.update((all) => ({ ...all, [studentId]: next }));
+    const key = scoreKey(studentId, field);
+    this.scoreDirty.update((set) => new Set(set).add(key));
+    if (this.scoreRejected().has(key)) this.scoreRejected.update((map) => withoutKeys(map, [key]));
+    this.changed();
+    return true;
   }
 
   /** «الكل حاضر»: everyone not already late/excused becomes present. */
@@ -308,7 +415,7 @@ export class AttendanceSheetState {
     if (!sessionId || this.disposed) return;
     this.removing.add(studentId);
     try {
-      if (this.dirty().size) this.saveNow();
+      if (this.pendingIds().size) this.saveNow();
       await this.idle();
       await firstValueFrom(this.deps.api.removeGuest(sessionId, studentId), { defaultValue: null });
       if (this.sessionId() === sessionId) this.dropRow(studentId);
@@ -338,7 +445,22 @@ export class AttendanceSheetState {
     if (this.guestsConfirmed().has(studentId)) this.guestsConfirmed.update((set) => new Set([...set].filter((id) => id !== studentId)));
     if (this.guestWarnings().has(studentId)) this.guestWarnings.update((map) => withoutKeys(map, [studentId]));
     if (this.rejected().has(studentId)) this.rejected.update((map) => withoutKeys(map, [studentId]));
+    this.dropScores([studentId]);
     this.onServer.delete(studentId);
+  }
+
+  /** Forget the students' scores here (and their unsaved / refused boxes). */
+  private dropScores(ids: readonly number[]) {
+    const keys = ids.flatMap((id) => MARK_FIELDS.map((f) => scoreKey(id, f)));
+    if (ids.some((id) => this.scores()[id])) {
+      this.scores.update((all) => {
+        const next = { ...all };
+        for (const id of ids) delete next[id];
+        return next;
+      });
+    }
+    if (keys.some((k) => this.scoreDirty().has(k))) this.scoreDirty.update((set) => new Set([...set].filter((k) => !keys.includes(k))));
+    if (keys.some((k) => this.scoreRejected().has(k))) this.scoreRejected.update((map) => withoutKeys(map, keys));
   }
 
   private checkIn(row: AttendanceSheetRow, now: Date): ScanResult {
@@ -355,6 +477,15 @@ export class AttendanceSheetState {
     if (!s?.startsAt) return false;
     const starts = new Date(s.startsAt).getTime();
     return Number.isFinite(starts) && now.getTime() > starts + (s.lateAfterMin ?? 0) * 60_000;
+  }
+
+  /** Something changed: clear the error state and (re)start the autosave countdown. */
+  private changed() {
+    this.saveError.set(null);
+    this.retrying.set(false);
+    this.halted = false;
+    this.attempt = 0;
+    this.schedule(AUTOSAVE_MS);
   }
 
   /** Save immediately (also used by the «حفظ الآن» / retry buttons). */
@@ -381,19 +512,34 @@ export class AttendanceSheetState {
     const next = { ...this.marks() };
     const dirty = new Set(this.dirty());
     const rejected = this.rejected();
+    const unscored: number[] = [];
     for (const [id, status] of changes) {
       // the server did not take this student's mark: it would only be refused again
       if (next[id] === status || rejected.has(id)) continue;
       next[id] = status;
       dirty.add(id);
+      // absent / excused rows hold no marks: the server clears them with the status, so nothing to send for them
+      if (!MARKED_STATUSES.has(status)) unscored.push(id);
     }
     this.marks.set(next);
     this.dirty.set(dirty);
-    this.saveError.set(null);
-    this.retrying.set(false);
-    this.halted = false;
-    this.attempt = 0;
-    this.schedule(AUTOSAVE_MS);
+    if (unscored.length) this.clearScores(unscored);
+    this.changed();
+  }
+
+  /** Empty the students' boxes here (their unsaved / refused boxes too); the server does the same with the status. */
+  private clearScores(ids: readonly number[]) {
+    const scores = this.scores();
+    if (ids.some((id) => scores[id] && (scores[id].recitationScore !== null || scores[id].homeworkScore !== null))) {
+      this.scores.update((all) => {
+        const next = { ...all };
+        for (const id of ids) if (next[id]) next[id] = { ...NO_MARKS };
+        return next;
+      });
+    }
+    const keys = ids.flatMap((id) => MARK_FIELDS.map((f) => scoreKey(id, f)));
+    if (keys.some((k) => this.scoreDirty().has(k))) this.scoreDirty.update((set) => new Set([...set].filter((k) => !keys.includes(k))));
+    if (keys.some((k) => this.scoreRejected().has(k))) this.scoreRejected.update((map) => withoutKeys(map, keys));
   }
 
   private schedule(delay: number) {
@@ -426,14 +572,14 @@ export class AttendanceSheetState {
 
   /** One last save without retries (sheet switched or closed). */
   private flush(sessionId: number | null) {
-    if (!sessionId || !this.dirty().size || this.saving() || this.ownerChanged()) return;
+    if (!sessionId || !this.pendingIds().size || this.saving() || this.ownerChanged()) return;
     this.send(sessionId, true);
   }
 
   private save() {
     if (this.disposed) return;
     const sessionId = this.sessionId();
-    if (!sessionId || !this.dirty().size) return;
+    if (!sessionId || !this.pendingIds().size) return;
     if (this.ownerChanged()) {
       this.clearTimer();
       this.retrying.set(false);
@@ -450,9 +596,27 @@ export class AttendanceSheetState {
   private send(sessionId: number, final: boolean) {
     const sent = { ...this.marks() };
     const notes = new Map(this.rows().map((r) => [r.studentId, r.note]));
+    // only the score boxes changed here (omitted = keep the server's value), of students sent with a status
+    const sentScores = new Map<string, number | null>();
+    for (const key of this.scoreDirty()) {
+      const [id, field] = parseScoreKey(key);
+      if (sent[id] && !this.removing.has(id)) sentScores.set(key, this.score(id, field));
+    }
+    const withScores = (m: AttendanceMark): AttendanceMark => {
+      const out: AttendanceMark = { ...m };
+      for (const field of MARK_FIELDS) {
+        const key = scoreKey(m.studentId, field);
+        if (sentScores.has(key)) out[field] = sentScores.get(key)!;
+      }
+      return out;
+    };
+    // only the rows changed here since the last save or load: a status changed (dirty) or a score box changed (sent with
+    // the row's current status). A row nobody touched here is never sent: its loaded status may be stale (another device
+    // marked the student present and typed a score since), and re-sending it would put it back and clear those marks.
+    const pending = this.pendingIds();
     const marks = Object.entries(sent)
-      .filter((e): e is [string, AttendanceStatus] => !!e[1] && !this.removing.has(Number(e[0])))
-      .map(([id, status]) => ({ studentId: Number(id), status, note: notes.get(Number(id)) ?? null }));
+      .filter((e): e is [string, AttendanceStatus] => !!e[1] && pending.has(Number(e[0])) && !this.removing.has(Number(e[0])))
+      .map(([id, status]) => withScores({ studentId: Number(id), status, note: notes.get(Number(id)) ?? null }));
     const guests = [...this.guestsConfirmed()].filter((id) => !this.removing.has(id));
     const body: SaveAttendanceRequest = guests.length ? { marks, guestsConfirmed: guests } : { marks };
     this.saving.set(true);
@@ -482,9 +646,11 @@ export class AttendanceSheetState {
         if (refused.length) this.dropRejected(refused);
         // only clear what was actually sent; marks changed meanwhile stay dirty and are re-sent
         const current = this.marks();
-        const remaining = new Set([...this.dirty()].filter((id) => current[id] !== sent[id]));
+        const sentIds = new Set(marks.map((m) => m.studentId));
+        const remaining = new Set([...this.dirty()].filter((id) => !sentIds.has(id) || current[id] !== sent[id]));
         this.dirty.set(remaining);
-        if (!remaining.size || final) return;
+        this.applySavedScores(sentScores, res?.savedMarks ?? [], res?.marksRejected ?? []);
+        if (!this.pendingIds().size || final) return;
         if (this.disposed) this.flush(sessionId);
         else this.schedule(AUTOSAVE_MS);
       },
@@ -513,6 +679,50 @@ export class AttendanceSheetState {
   }
 
   /**
+   * A save's answer for the score boxes: the boxes sent and not changed since are saved (no longer dirty); refused ones
+   * take the server's value back and say why; every box not being edited here takes the server's stored marks
+   * (`savedMarks`: the maximum copied on the first write, another device's scores).
+   */
+  private applySavedScores(sentScores: ReadonlyMap<string, number | null>, saved: readonly SavedSessionMarks[], refused: readonly MarkRejected[]) {
+    const stillDirty = new Set([...this.scoreDirty()].filter((key) => {
+      if (!sentScores.has(key)) return true;
+      const [id, field] = parseScoreKey(key);
+      return this.score(id, field) !== sentScores.get(key);
+    }));
+    this.scoreDirty.set(stillDirty);
+    if (saved.length) {
+      const onSheet = new Set(this.rows().map((r) => r.studentId));
+      this.scores.update((all) => {
+        const next = { ...all };
+        const status = this.marks();
+        for (const row of saved) {
+          if (!onSheet.has(row.studentId)) continue;
+          // marked absent / excused here since that save went out: the row holds no marks (the next save clears them on
+          // the server), so an answer about the old present row must not put its scores back
+          const now = status[row.studentId];
+          if (now && !MARKED_STATUSES.has(now)) continue;
+          const mine = { ...(next[row.studentId] ?? NO_MARKS) };
+          for (const field of MARK_FIELDS) {
+            if (stillDirty.has(scoreKey(row.studentId, field))) continue;
+            mine[SCORE[field]] = row[SCORE[field]];
+            mine[MAX[field]] = row[MAX[field]];
+          }
+          next[row.studentId] = mine;
+        }
+        return next;
+      });
+    }
+    if (!refused.length) return;
+    this.scoreRejected.update((map) => {
+      const next = new Map(map);
+      for (const r of refused) if (!stillDirty.has(scoreKey(r.studentId, r.field))) next.set(scoreKey(r.studentId, r.field), r.code);
+      return next;
+    });
+    const ids = new Set(refused.map((r) => r.studentId));
+    this.deps.onMarksRejected?.(refused, this.rows().filter((r) => ids.has(r.studentId)));
+  }
+
+  /**
    * The server saved everything but these marks: drop them (they are not on the server) and flag their rows. A guest
    * that was refused (archived / inactive) is no longer a confirmed guest.
    */
@@ -522,6 +732,7 @@ export class AttendanceSheetState {
     for (const id of ids) marks[id] = null;
     this.marks.set(marks);
     this.dirty.set(new Set([...this.dirty()].filter((id) => !ids.includes(id))));
+    this.clearScores(ids);
     this.rejected.update((map) => {
       const next = new Map(map);
       for (const r of refused) next.set(r.studentId, r.code);

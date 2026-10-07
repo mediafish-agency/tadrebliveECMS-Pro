@@ -24,7 +24,9 @@ import {
 } from './reminders.model';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-const TAB_ICONS: Record<ReminderKind, string> = { absence: '@tui.user-x', due: '@tui.banknote' };
+/** The two lists of this page (marks and exam results are sent from the attendance and exam sheets). */
+type RemindersTab = Extract<ReminderKind, 'absence' | 'due'>;
+const TAB_ICONS: Record<RemindersTab, string> = { absence: '@tui.user-x', due: '@tui.banknote' };
 
 /**
  * /reminders?tab=absence|due&date=YYYY-MM-DD&scope=due|overdue — رسائل واتساب لأولياء الأمور.
@@ -64,8 +66,8 @@ export class RemindersPage {
   readonly dateParam = input<string | undefined>(undefined, { alias: 'date' });
   readonly scopeParam = input<string | undefined>(undefined, { alias: 'scope' });
 
-  readonly tabs = computed<ReminderKind[]>(() => (this.access.canSendDues() ? ['absence', 'due'] : ['absence']));
-  readonly tab = computed<ReminderKind>(() => (this.tabParam() === 'due' && this.tabs().includes('due') ? 'due' : 'absence'));
+  readonly tabs = computed<RemindersTab[]>(() => (this.access.canSendDues() ? ['absence', 'due'] : ['absence']));
+  readonly tab = computed<RemindersTab>(() => (this.tabParam() === 'due' && this.tabs().includes('due') ? 'due' : 'absence'));
   readonly tabIndex = computed(() => this.tabs().indexOf(this.tab()));
   readonly date = computed(() => {
     const d = this.dateParam();
