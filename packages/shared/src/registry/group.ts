@@ -1,4 +1,5 @@
 import type { ModelDef } from '../model.js';
+import { markPercentSql } from '../marks.js';
 import { ACTIVE_FIELD, CREATED_AT, opt } from './common.js';
 
 export const groupModel: ModelDef = {
@@ -119,7 +120,7 @@ export const sessionModel: ModelDef = {
     kind: {
       type: 'selection', label: { ar: 'النوع', en: 'Kind' }, default: 'regular', filter: true, groupBy: true, list: 'optional', exp: true,
       // a session kind is a category, not a state (the state field carries the colour)
-      options: [opt('regular', 'عادية', 'Regular'), opt('makeup', 'تعويضية', 'Make-up'), opt('exam', 'امتحان', 'Exam'), opt('review', 'مراجعة', 'Review')],
+      options: [opt('regular', 'عادية', 'Regular'), opt('makeup', 'تعويضية', 'Make-up'), opt('exam', 'اختبار', 'Exam', undefined, ['امتحان']), opt('review', 'مراجعة', 'Review')],
     },
     state: {
       type: 'selection', label: { ar: 'الحالة', en: 'Status' }, default: 'scheduled', filter: true, groupBy: true, list: true, exp: true,
@@ -161,6 +162,22 @@ export const attendanceModel: ModelDef = {
     checkInAt: { type: 'datetime', label: { ar: 'وقت الحضور', en: 'Check-in' }, readonly: true, list: 'optional', exp: true },
     markedBy: { type: 'many2one', label: { ar: 'سُجّل بواسطة', en: 'Marked by' }, readonly: true, relation: { model: 'user', display: 'name', importKeys: [] }, filter: true, groupBy: true, exp: true },
     note: { type: 'char', label: { ar: 'ملاحظة', en: 'Note' }, list: 'optional', exp: true },
+    /**
+     * Session marks «التسميع» / «الواجب» (marks.ts): written only by the sheet (PUT /api/sessions/:id/attendance), each
+     * score with the maximum copied onto it; the percentages are computed (truncated to one decimal).
+     */
+    recitationScore: { type: 'decimal', label: { ar: 'درجة التسميع', en: 'Recitation' }, readonly: true, filter: true, sort: true, list: 'optional', exp: true },
+    recitationMax: { type: 'decimal', label: { ar: 'الدرجة العظمى للتسميع', en: 'Recitation maximum' }, readonly: true, list: 'optional', exp: true },
+    recitationPercent: {
+      type: 'decimal', label: { ar: 'نسبة التسميع', en: 'Recitation %' }, sql: markPercentSql('t.recitation_score', 't.recitation_max'),
+      filter: true, sort: true, agg: 'avg', list: 'optional', exp: true,
+    },
+    homeworkScore: { type: 'decimal', label: { ar: 'درجة الواجب', en: 'Homework' }, readonly: true, filter: true, sort: true, list: 'optional', exp: true },
+    homeworkMax: { type: 'decimal', label: { ar: 'الدرجة العظمى للواجب', en: 'Homework maximum' }, readonly: true, list: 'optional', exp: true },
+    homeworkPercent: {
+      type: 'decimal', label: { ar: 'نسبة الواجب', en: 'Homework %' }, sql: markPercentSql('t.homework_score', 't.homework_max'),
+      filter: true, sort: true, agg: 'avg', list: 'optional', exp: true,
+    },
   },
   filters: [
     { key: 'today', group: 'date', label: { ar: 'اليوم', en: 'Today' }, domain: ['sessionDate', '=', '$today'] },

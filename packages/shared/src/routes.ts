@@ -31,6 +31,8 @@ export const API = {
   publicLogo: '/api/public/center-logo',
   /** GET PublicReceiptData (no sign-in, center host, throttled); the QR on a receipt opens `/r/<token>` in the web app */
   publicReceipt: (token: string) => `/api/public/receipts/${token}`,
+  /** GET PublicResultsData (no sign-in, center host, throttled): the student's results page `/s/<token>` (marks.ts) */
+  publicResults: (token: string) => `/api/public/results/${token}`,
   users: { password: (id: number) => `/api/users/${id}/password`, roles: (id: number) => `/api/users/${id}/roles` },
   groups: { enroll: (id: number) => `/api/groups/${id}/enroll`, generateSessions: (id: number) => `/api/groups/${id}/sessions/generate` },
   attendance: {
@@ -62,6 +64,29 @@ export const API = {
     void: (refundId: number) => `/api/refunds/${refundId}/void`,
     /** GET (RefundVoucherData); payment:refund or refund:read */
     voucher: (refundId: number) => `/api/refunds/${refundId}/voucher`,
+  },
+  /** «الدرجات» of a student (types in marks.ts) */
+  marks: {
+    /** GET (StudentResultsData): the student page's «الدرجات» tab; student:read (a teacher-limited user: their groups only) */
+    student: (studentId: number) => `/api/students/${studentId}/results`,
+    /** POST, no body (ResultsLinkResponse): a new results link, the old one stops working; student:update, never teacher-limited */
+    regenerateLink: (studentId: number) => `/api/students/${studentId}/results-link`,
+  },
+  /**
+   * Exams «الاختبارات» (types in marks.ts). Lists, the record form, edits and deletes are the generic engine:
+   * API.search('exam') / API.record('exam', id) (exam:read / exam:update / exam:delete), API.search('exam-result').
+   */
+  exams: {
+    /** GET ?groupId= (ExamGroupOption[]): the group and its equivalent groups in scope; exam:create */
+    groups: '/api/exams/groups',
+    /** POST CreateExamsRequest → 201 CreateExamsResponse; exam:create */
+    create: '/api/exams',
+    /** GET (ExamSheet); exam:read */
+    sheet: (examId: number) => `/api/exams/${examId}/sheet`,
+    /** PUT SaveExamResultsRequest (SaveExamResultsResponse); exam:mark */
+    results: (examId: number) => `/api/exams/${examId}/results`,
+    /** POST publish / DELETE unpublish (ExamPublishResponse); exam:update */
+    publish: (examId: number) => `/api/exams/${examId}/publish`,
   },
   dashboard: '/api/dashboard',
   /** the current user's notifications (types in notifications.ts) */

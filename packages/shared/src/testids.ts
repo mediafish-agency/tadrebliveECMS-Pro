@@ -70,6 +70,68 @@ export const TID = {
     /** a row whose mark the server did not save (SaveAttendanceResponse.rejected), and its record-as-a-guest fix */
     rejected: (studentId: number) => `att-rejected-${studentId}`,
     rejectedFix: (studentId: number) => `att-fix-guest-${studentId}`,
+    /** a row's score box, by MarkField ('recitation' | 'homework') */
+    score: (studentId: number, field: string) => `att-score-${field}-${studentId}`,
+    /** a score the server did not save (SaveAttendanceResponse.marksRejected), by MarkField */
+    scoreRejected: (studentId: number, field: string) => `att-score-rejected-${field}-${studentId}`,
+    /** a present row's WhatsApp marks links: to the guardian (kind 'result') and to the student ('result_student') */
+    resultGuardian: (studentId: number) => `att-wa-result-${studentId}`,
+    resultStudent: (studentId: number) => `att-wa-result-student-${studentId}`,
+    /** the sent mark next to a WhatsApp link, by reminderKey */
+    sent: (key: string) => `att-sent-${key}`,
+    /** the sheet's WhatsApp queue bar and its send-next link («إرسال للتالي») */
+    waQueue: 'att-wa-queue', waQueueNext: 'att-wa-queue-next',
+  },
+  /** «الدرجات»: settings section, the student tab, the public results page */
+  marks: {
+    /** center settings → «الدرجات» */
+    settings: {
+      section: 'marks-settings', recitationEnabled: 'marks-recitation-enabled', homeworkEnabled: 'marks-homework-enabled',
+      recitationMax: 'marks-recitation-max', homeworkMax: 'marks-homework-max', ratings: 'marks-ratings',
+    },
+    /** the student page's «الدرجات» tab */
+    student: {
+      tab: 'marks-student-tab',
+      /** a subject card, by position */
+      subject: (i: number) => `marks-subject-${i}`,
+      /** the results link panel: the link text, «نسخ», «فتح», «إنشاء رابط جديد» and its confirm */
+      link: 'marks-link', copy: 'marks-link-copy', open: 'marks-link-open', regenerate: 'marks-link-regenerate',
+      exams: 'marks-student-exams',
+    },
+    /** the public page /s/:token */
+    results: {
+      page: 'results-page', notFound: 'results-not-found', student: 'results-student', period: 'results-period',
+      /** a subject card, by position */
+      subject: (i: number) => `results-subject-${i}`,
+      /** an average of a card: 'recitation' | 'homework' | 'exams' | 'attendance' */
+      average: (i: number, kind: string) => `results-avg-${kind}-${i}`,
+      /** a session row of card i, by position */
+      session: (i: number, j: number) => `results-session-${i}-${j}`,
+      /** an exam row of card i, by position */
+      exam: (i: number, j: number) => `results-exam-${i}-${j}`,
+      lang: 'results-lang',
+    },
+  },
+  /** «الاختبارات»: the group page tab, the create dialog, the exam sheet */
+  exam: {
+    /** the group page's «الاختبارات» tab content (embedded list) and its create button */
+    groupTab: 'exam-group-tab', create: 'exam-create',
+    dialog: 'exam-dialog', title: 'exam-title', date: 'exam-date', max: 'exam-max', notes: 'exam-notes',
+    /** «إنشاء في جميع مجموعاتك لنفس المادة والصف» and one group's tick box */
+    allGroups: 'exam-all-groups', group: (groupId: number) => `exam-group-${groupId}`,
+    submit: 'exam-submit',
+    /** the exam sheet (FORM_OVERRIDES.exam) */
+    sheet: 'exam-sheet', row: (studentId: number) => `exam-row-${studentId}`,
+    score: (studentId: number) => `exam-score-${studentId}`, absent: (studentId: number) => `exam-absent-${studentId}`,
+    note: (studentId: number) => `exam-note-${studentId}`, rejected: (studentId: number) => `exam-rejected-${studentId}`,
+    saved: 'exam-saved',
+    /** «نشر النتائج» / «إلغاء النشر» and the published badge */
+    publish: 'exam-publish', unpublish: 'exam-unpublish', published: 'exam-published',
+    /** another copy of the series, by exam id */
+    sibling: (examId: number) => `exam-sibling-${examId}`,
+    /** a scored row's WhatsApp links: guardian ('exam') and student ('exam_student') */
+    waGuardian: (studentId: number) => `exam-wa-${studentId}`, waStudent: (studentId: number) => `exam-wa-student-${studentId}`,
+    waQueue: 'exam-wa-queue', waQueueNext: 'exam-wa-queue-next',
   },
   payment: {
     collect: 'pay-collect', amount: 'pay-amount', method: 'pay-method', submit: 'pay-submit', receipt: 'pay-receipt', receiptNo: 'receipt-no',

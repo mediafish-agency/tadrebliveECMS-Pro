@@ -3,6 +3,7 @@ import type { M2O } from './model.js';
 import type { ScheduleSlot } from './eg/calendar.js';
 import { DEFAULT_NAV_PREFS, DEFAULT_NOTIFICATION_PREFS, NOTIF_LIMITS } from './notifications.js';
 import type { ReceiptPaper } from './receipt.js';
+import type { MarkRejected, SavedSessionMarks, SessionMarksSettings } from './marks.js';
 import type { NavPrefs, NavPrefsPatch, NotificationPrefs } from './notifications.js';
 
 /* ------------------------------------------------------------------ errors */
@@ -172,6 +173,20 @@ export interface CenterSettings {
   defaultPlanId: number | null;
   waAbsenceTemplate: string | null;
   waDueTemplate: string | null;
+  /** WhatsApp texts of the marks messages (marks.ts, reminders.ts REMINDER_TEMPLATE_FIELD); null = the default */
+  waResultTemplate: string | null;
+  waResultStudentTemplate: string | null;
+  waExamTemplate: string | null;
+  waExamStudentTemplate: string | null;
+  /** «الدرجات»: the per-session boxes of the attendance sheet (both on by default) */
+  marksRecitationEnabled: boolean;
+  marksHomeworkEnabled: boolean;
+  /**
+   * The default maximum of each session mark (> 0, ≤ MARKS_LIMITS.maxScoreMax, default 10). Copied onto a mark when it
+   * is first written: changing it never alters old marks.
+   */
+  marksRecitationMax: number;
+  marksHomeworkMax: number;
 }
 
 /* ------------------------------------------------------------------ domains (center side) */
@@ -247,6 +262,22 @@ export interface AttendanceSheetRow {
   /** true when the student is not enrolled in the group (make-up / guest) */
   guest: boolean;
   /**
+   * Session marks «التسميع» / «الواجب» (marks.ts): the score and the maximum copied onto it when it was first written;
+   * null = no mark. Only present / late rows have marks (a guest's marks live on this row too). The sheet GET always
+   * sends these four and the two below (optional only for rows the web builds itself, e.g. a guest just added).
+   */
+  recitationScore?: number | null;
+  recitationMax?: number | null;
+  homeworkScore?: number | null;
+  homeworkMax?: number | null;
+  /** the student's private results link (`/s/<token>`) when the user may send results (result:send), else null */
+  resultsUrl?: string | null;
+  /**
+   * Last WhatsApp message about this session per kind ('absence', 'result', 'result_student'), ISO timestamps from
+   * reminder_log; only kinds the user may log (canLogReminder).
+   */
+  lastSent?: Partial<Record<ReminderKind, string>>;
+  /**
    * A member without their own present / late / excused mark who attended this lesson (same lesson number) in another
    * equivalent group (same teacher, subject and grade): «حضر في مجموعة أخرى». Derived (ecms_covered_by), never stored;
    * null otherwise and for guests.
@@ -300,6 +331,8 @@ export interface AttendanceSheet {
      * teacher or the same room (the sheet's parallel-sessions notice). A teacher-limited user only gets the ones in their scope.
      */
     parallel: ParallelSession[];
+    /** the center's «الدرجات» settings: which boxes the sheet shows and the maximum a new mark gets */
+    marks: SessionMarksSettings;
   };
   rows: AttendanceSheetRow[];
 }
@@ -421,6 +454,13 @@ export interface AttendanceMark {
   studentId: number;
   status: AttendanceStatus;
   note?: string | null;
+  /**
+   * Session marks (marks.ts): omitted = keep the stored score; null = clear it; a number = the score out of the row's
+   * maximum (the center default is copied onto the row on its first write). Send only the boxes the user touched, so
+   * another device's marks are never overwritten. A status other than present / late clears both scores.
+   */
+  recitation?: number | null;
+  homework?: number | null;
 }
 export interface SaveAttendanceRequest {
   marks: AttendanceMark[];
@@ -448,6 +488,10 @@ export interface SaveAttendanceResponse {
    * first save must not block the rest of the sheet. Always present (empty when everything was saved).
    */
   rejected: RejectedMark[];
+  /** scores NOT saved (the status was): marks switched off, not present / late, out of range. Always present. */
+  marksRejected: MarkRejected[];
+  /** the stored marks, after the save, of every saved row that sent a score or whose status cleared them */
+  savedMarks: SavedSessionMarks[];
 }
 
 /* ------------------------------------------------------------------ billing */
@@ -722,7 +766,12 @@ export interface DashboardData {
 }
 
 /* ------------------------------------------------------------------ reminders (WhatsApp to guardians) */
-export type ReminderKind = 'absence' | 'due';
+/**
+ * What a WhatsApp message is about, and to whom: 'absence' / 'due' go to the guardian (else the student's own
+ * number); 'result' (session marks) and 'exam' (a published exam's result) go to the guardian, their '_student'
+ * twins to the student (reminders.ts reminderRecipients).
+ */
+export type ReminderKind = 'absence' | 'due' | 'result' | 'result_student' | 'exam' | 'exam_student';
 /**
  * How a reminder left the center: 'wa_link' = a person tapped a wa.me link (WhatsApp opens with the text ready);
  * 'wa_api' is reserved for a WhatsApp Business API sender (server-side delivery).
@@ -778,9 +827,13 @@ export interface DueReminderRow {
 
 /** What a reminder was about. */
 export interface ReminderRef {
+  /** 'absence', 'result', 'result_student' */
   sessionId?: number;
   date?: string;
+  /** 'due' */
   installmentIds?: number[];
+  /** 'exam', 'exam_student' */
+  examId?: number;
 }
 
 /** POST /api/reminders/log — record a reminder that was just sent (the rendered text is stored as sent). */

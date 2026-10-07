@@ -6,8 +6,8 @@ import { TuiIcon, TuiLabel, TuiButton, TuiTextfield } from '@taiga-ui/core';
 import { TuiChip, TuiTextarea } from '@taiga-ui/kit';
 import { map, startWith } from 'rxjs';
 import {
-  DEFAULT_REMINDER_TEMPLATES, REMINDER_KINDS, REMINDER_MESSAGE_MAX, REMINDER_PLACEHOLDERS, reminderTemplate, reminderTooLong, renderTemplate,
-  sampleReminderVars, unknownPlaceholders, type CenterSettings, type ReminderKind,
+  DEFAULT_REMINDER_TEMPLATES, REMINDER_KINDS, REMINDER_MESSAGE_MAX, REMINDER_PLACEHOLDERS, REMINDER_TEMPLATE_FIELD, reminderTemplate, reminderTooLong,
+  renderTemplate, sampleReminderVars, unknownPlaceholders, type CenterSettings, type ReminderKind, type ReminderTemplateField,
 } from '@ecms/shared';
 import { LabelPipe, NumPipe } from '../../../core/i18n/pipes';
 import { formState } from '../../../core/forms/form-state';
@@ -18,17 +18,25 @@ import { insertToken, templatePatch } from './whatsapp-template';
 /** Same limit as the API (center_settings.wa*Template). */
 const TEMPLATE_MAX = 1000;
 
-const CONTROL: Record<ReminderKind, 'waAbsenceTemplate' | 'waDueTemplate'> = { absence: 'waAbsenceTemplate', due: 'waDueTemplate' };
+/** Each kind's form control = its center_settings column (CenterSettings key). */
+const CONTROL = REMINDER_TEMPLATE_FIELD;
 
-const buildForm = (fb: NonNullableFormBuilder) =>
-  fb.group({
-    waAbsenceTemplate: ['', [Validators.required, Validators.maxLength(TEMPLATE_MAX)]],
-    waDueTemplate: ['', [Validators.required, Validators.maxLength(TEMPLATE_MAX)]],
-  });
+/** One value per message kind. */
+const byKind = <T>(fn: (kind: ReminderKind) => T): Record<ReminderKind, T> =>
+  Object.fromEntries(REMINDER_KINDS.map((k) => [k, fn(k)])) as Record<ReminderKind, T>;
+
+const buildForm = (fb: NonNullableFormBuilder) => {
+  const tpl = () => fb.control('', [Validators.required, Validators.maxLength(TEMPLATE_MAX)]);
+  return fb.group({
+    waAbsenceTemplate: tpl(), waDueTemplate: tpl(), waResultTemplate: tpl(), waResultStudentTemplate: tpl(), waExamTemplate: tpl(),
+    waExamStudentTemplate: tpl(),
+  } satisfies Record<ReminderTemplateField, unknown>);
+};
 type WhatsappForm = ReturnType<typeof buildForm>;
 
 /**
- * /settings/center/whatsapp — the texts of the WhatsApp reminders (absence / money due): placeholder chips insert
+ * /settings/center/whatsapp — the texts of the WhatsApp messages (REMINDER_KINDS: absence, money due, session marks and
+ * exam results, each to the guardian and to the student): placeholder chips insert
  * `{key}` at the cursor, a live preview renders the text with sample data, «استعادة النص الأصلي» restores the default.
  */
 @Component({
@@ -131,30 +139,28 @@ export class WhatsappSection extends CenterSectionBase<WhatsappForm> {
 
   readonly previews = computed(() => {
     const v = this.values();
-    const out = {} as Record<ReminderKind, string>;
-    for (const k of REMINDER_KINDS) out[k] = renderTemplate(reminderTemplate(k, v[CONTROL[k]]), sampleReminderVars(k, this.centerName()));
-    return out;
+    return byKind((k) => renderTemplate(reminderTemplate(k, v[CONTROL[k]]), sampleReminderVars(k, this.centerName())));
   });
   /** the text filled with the sample data is over REMINDER_MESSAGE_MAX: real messages would be refused (never cut) */
   readonly tooLong = computed(() => {
     const p = this.previews();
-    return { absence: reminderTooLong(p.absence), due: reminderTooLong(p.due) };
+    return byKind((k) => reminderTooLong(p[k]));
   });
   readonly unknown = computed(() => {
     const v = this.values();
-    return { absence: unknownPlaceholders('absence', v.waAbsenceTemplate), due: unknownPlaceholders('due', v.waDueTemplate) };
+    return byKind((k) => unknownPlaceholders(k, v[CONTROL[k]]));
   });
   readonly isDefault = computed(() => {
     const v = this.values();
-    return { absence: templatePatch('absence', v.waAbsenceTemplate) === null, due: templatePatch('due', v.waDueTemplate) === null };
+    return byKind((k) => templatePatch(k, v[CONTROL[k]]) === null);
   });
 
-  protected fromSettings(s: CenterSettings) {
-    return { waAbsenceTemplate: reminderTemplate('absence', s.waAbsenceTemplate), waDueTemplate: reminderTemplate('due', s.waDueTemplate) };
+  protected fromSettings(s: CenterSettings): ReturnType<WhatsappForm['getRawValue']> {
+    return Object.fromEntries(REMINDER_KINDS.map((k) => [CONTROL[k], reminderTemplate(k, s[CONTROL[k]])])) as ReturnType<WhatsappForm['getRawValue']>;
   }
 
   protected toPatch(v: ReturnType<WhatsappForm['getRawValue']>): Partial<CenterSettings> {
-    return { waAbsenceTemplate: templatePatch('absence', v.waAbsenceTemplate), waDueTemplate: templatePatch('due', v.waDueTemplate) };
+    return Object.fromEntries(REMINDER_KINDS.map((k) => [CONTROL[k], templatePatch(k, v[CONTROL[k]])]));
   }
 
   protected unknownText(kind: ReminderKind): string {

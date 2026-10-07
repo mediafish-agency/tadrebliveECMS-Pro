@@ -65,7 +65,13 @@ export async function attendanceSheet(
   // members who attended this lesson in another equivalent group (and have no present / late / excused mark here)
   const covered = new Map(coverage.map((c) => [c.studentId, c.coveredBy]));
   return {
-    session: { ...session, topic, startsAt: toIso(startsAt)!, lateAfterMin: center.lateAfterMin, lessonNo, suggestedLessonNo, parallel },
+    session: {
+      ...session, topic, startsAt: toIso(startsAt)!, lateAfterMin: center.lateAfterMin, lessonNo, suggestedLessonNo, parallel,
+      marks: {
+        recitation: { enabled: center.marksRecitationEnabled, max: center.marksRecitationMax },
+        homework: { enabled: center.marksHomeworkEnabled, max: center.marksHomeworkMax },
+      },
+    },
     rows: sheetRows.map((r) => ({ ...r, checkInAt: toIso(r.checkInAt), coveredBy: r.guest ? null : (covered.get(r.studentId) ?? null) })),
   };
 }
@@ -152,11 +158,11 @@ export async function saveAttendance(
   const s = await lockSession(tx, sessionId, teacherId);
 
   const all = dedupe(input);
-  if (!all.length) return { saved: 0, charged: 0, rejected: [] };
+  if (!all.length) return { saved: 0, charged: 0, rejected: [], marksRejected: [], savedMarks: [] };
   const { rejected, newGuests } = await classifyGuests(tx, s, all.map((m) => m.studentId), new Set(guestsConfirmed));
   const refused = new Set(rejected.map((r) => r.studentId));
   const marks = all.filter((m) => !refused.has(m.studentId));
-  if (!marks.length) return { saved: 0, charged: 0, rejected };
+  if (!marks.length) return { saved: 0, charged: 0, rejected, marksRejected: [], savedMarks: [] };
   const saved = await rows<{ studentId: number; status: string }>(tx, sql`
     insert into attendance (session_id, student_id, enrollment_id, group_id, session_date, status, check_in_at, marked_by, note, updated_at)
     select ${sessionId}, v.student_id,
@@ -182,5 +188,5 @@ export async function saveAttendance(
   const attended = new Set(saved.filter((m) => m.status === 'present' || m.status === 'late').map((m) => m.studentId));
   await notify(guestsJoined(s, newGuests.filter((id) => attended.has(id)), userId));
   notifyBadges({ attendance: [s.groupTeacherId, s.teacherId] });
-  return { saved: saved.length, charged, rejected };
+  return { saved: saved.length, charged, rejected, marksRejected: [], savedMarks: [] };
 }

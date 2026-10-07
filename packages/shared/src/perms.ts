@@ -15,6 +15,10 @@ export const SPECIAL_PERMS: Record<string, L> = {
   'users:manage': { ar: 'إدارة المستخدمين', en: 'Manage users' },
   'report:finance': { ar: 'التقارير المالية', en: 'Finance reports' },
   'reminder:send': { ar: 'إرسال رسائل واتساب', en: 'Send WhatsApp reminders' },
+  /** «الدرجات»: enter exam scores on the exam sheet (session marks need attendance:mark) */
+  'exam:mark': { ar: 'إدخال درجات الاختبارات', en: 'Enter exam scores' },
+  /** WhatsApp messages with session marks and exam results (and absences from the user's own sheets) */
+  'result:send': { ar: 'إرسال الدرجات والنتائج', en: 'Send marks and results' },
   'announcement:send': { ar: 'إرسال الإعلانات', en: 'Send announcements' },
   /** LMS keys, environment, instance, catalog and course mappings (docs/LMS.md) */
   'lms:manage': { ar: 'إدارة التكامل مع المنصة التعليمية', en: 'Manage the LMS integration' },
@@ -94,7 +98,7 @@ export const SEEDED_ROLES: RoleSeed[] = [
   { key: 'owner', nameAr: 'المالك', nameEn: 'Owner', permissions: ['*'] },
   {
     key: 'admin', nameAr: 'مدير المركز', nameEn: 'Administrator',
-    permissions: Object.keys(MODELS).flatMap((m) => CRUD_ACTIONS.map((a) => perm(m, a))).concat(['attendance:mark', 'payment:collect', 'payment:void', 'payment:refund', 'settings:center', 'users:manage', 'report:finance', 'reminder:send', 'announcement:send', 'lms:manage', 'lms:sync']),
+    permissions: Object.keys(MODELS).flatMap((m) => CRUD_ACTIONS.map((a) => perm(m, a))).concat(['attendance:mark', 'payment:collect', 'payment:void', 'payment:refund', 'settings:center', 'users:manage', 'report:finance', 'reminder:send', 'announcement:send', 'lms:manage', 'lms:sync', 'exam:mark', 'result:send']),
   },
   {
     key: 'secretary', nameAr: 'السكرتير', nameEn: 'Secretary',
@@ -104,6 +108,7 @@ export const SEEDED_ROLES: RoleSeed[] = [
       'student:import', 'student:export', 'group:export', 'enrollment:import', 'attendance:export', 'saved-filter:delete',
       'attendance:mark', 'attendance:update', 'payment:collect', 'reminder:send',
       'lms:sync', 'lms-subscription:read',
+      'exam:read', 'exam:create', 'exam:update', 'exam-result:read', 'exam-result:export', 'exam:mark', 'result:send',
     ],
   },
   {
@@ -113,14 +118,18 @@ export const SEEDED_ROLES: RoleSeed[] = [
       'payment:collect', 'payment:void', 'payment:refund', 'refund:read', 'refund:export', 'payment:export', 'installment:export', 'installment:update', 'student-plan:update',
       'payment-plan:create', 'payment-plan:update', 'saved-filter:create', 'saved-filter:update', 'saved-filter:delete', 'report:finance',
       'reminder:send', 'lms:sync', 'lms-subscription:read',
+      'exam:read', 'exam-result:read', 'result:send',
     ],
   },
   {
     key: 'teacher', nameAr: 'المدرس', nameEn: 'Teacher',
-    permissions: [...readAll(['student', 'group', 'enrollment', 'session', 'attendance', 'saved-filter']), 'attendance:mark', 'attendance:update', 'session:update', 'saved-filter:create', 'saved-filter:delete'],
+    permissions: [
+      ...readAll(['student', 'group', 'enrollment', 'session', 'attendance', 'saved-filter']), 'attendance:mark', 'attendance:update', 'session:update', 'saved-filter:create', 'saved-filter:delete',
+      'exam:read', 'exam:create', 'exam:update', 'exam:delete', 'exam-result:read', 'exam:mark', 'result:send',
+    ],
   },
   {
     key: 'assistant', nameAr: 'المساعد', nameEn: 'Assistant',
-    permissions: [...readAll(['student', 'group', 'enrollment', 'session', 'attendance', 'saved-filter']), 'attendance:mark', 'saved-filter:create'],
+    permissions: [...readAll(['student', 'group', 'enrollment', 'session', 'attendance', 'saved-filter']), 'attendance:mark', 'saved-filter:create', 'exam:read', 'exam-result:read', 'exam:mark'],
   },
 ];

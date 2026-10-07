@@ -5,9 +5,10 @@ import { MODELS, PAYMENT_METHODS, PLAN_TYPES, PLATFORM_MODELS } from '../src/reg
 /**
  * Option colours are status signals (ok/warn/bad/info/muted → a coloured status dot). A selection that is a kind or a
  * category (plan type, payment method, grade stage, session kind, title, gender…) must not carry one: options without a
- * colour render as plain neutral chips (docs/DESIGN.md, status badge).
+ * colour render as plain neutral chips (docs/DESIGN.md, status badge). A mark's rating «التقدير» (ممتاز … ضعيف) is a
+ * signal too.
  */
-const STATUS_FIELDS = new Set(['status', 'state', 'payStatus', 'effectiveStatus']);
+const STATUS_FIELDS = new Set(['status', 'state', 'payStatus', 'effectiveStatus', 'rating']);
 
 const colouredFields = (models: Record<string, ModelDef>) =>
   Object.values(models).flatMap((m) =>
