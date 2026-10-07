@@ -119,6 +119,11 @@ export interface ModelDef {
   exportable?: boolean;
   /** Generic CRUD switches (default: all true). false => only custom endpoints may write. */
   crud?: { create?: boolean; update?: boolean; delete?: boolean };
+  /**
+   * Actions switched off in `crud` that a custom endpoint still checks as `<model>:<action>` (exams are created by
+   * POST /api/exams with exam:create): the roles matrix offers them so the owner can grant them to any role.
+   */
+  grantable?: readonly ('create' | 'update' | 'delete')[];
   /** Domain ANDed into every query for every user (e.g. own-or-shared favorites). */
   baseDomain?: Domain;
   /** Domain ANDed into every query when the user has `role` (and is not owner). */

@@ -1,4 +1,5 @@
 import type { L } from './i18n.js';
+import type { ModelDef } from './model.js';
 import { MODELS } from './registry/index.js';
 
 export const CRUD_ACTIONS = ['read', 'create', 'update', 'delete', 'import', 'export'] as const;
@@ -75,6 +76,18 @@ export function canSeeLms(u: PermUser | null | undefined): boolean {
  */
 export function canRefund(u: PermUser | null | undefined): boolean {
   return !!u && !isTeacherLimited(u) && userCan(u, 'payment:refund');
+}
+
+/**
+ * The actions the roles matrix offers for a model: read always; create / update / delete unless the model switches
+ * them off in `crud` (then only custom endpoints write) — or lists them in `grantable` because a custom endpoint
+ * checks that permission; import / export when the model allows them.
+ */
+export function roleMatrixActions(m: ModelDef): CrudAction[] {
+  const grantable = new Set<string>(m.grantable ?? []);
+  const write = (a: 'create' | 'update' | 'delete') => m.crud?.[a] !== false || grantable.has(a);
+  return CRUD_ACTIONS.filter((a) =>
+    a === 'read' || (a === 'import' ? !!m.importable : a === 'export' ? !!m.exportable : write(a)));
 }
 
 /** All permission strings (for the role editor matrix). */

@@ -4,7 +4,7 @@ import { TuiButton, TuiCheckbox, TuiIcon } from '@taiga-ui/core';
 import { TuiChip, TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
-import { CRUD_ACTIONS, MODELS, SPECIAL_PERMS, type CrudAction, type L, type ModelDef } from '@ecms/shared';
+import { CRUD_ACTIONS, MODELS, SPECIAL_PERMS, roleMatrixActions, type CrudAction, type L, type ModelDef } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { Toast } from '../../../core/feedback/toast.service';
 import { I18nService } from '../../../core/i18n/i18n.service';
@@ -23,13 +23,7 @@ interface MatrixRow {
 const MATRIX: readonly MatrixRow[] = Object.values(MODELS).map((m) => ({ model: m.name, label: m.label.many, enabled: applicableActions(m) }));
 
 function applicableActions(m: ModelDef): ReadonlySet<CrudAction> {
-  const s = new Set<CrudAction>(['read']);
-  if (m.crud?.create !== false) s.add('create');
-  if (m.crud?.update !== false) s.add('update');
-  if (m.crud?.delete !== false) s.add('delete');
-  if (m.importable) s.add('import');
-  if (m.exportable) s.add('export');
-  return s;
+  return new Set(roleMatrixActions(m));
 }
 
 /** `student:*` → every CRUD permission of student (so the matrix can show and edit it). */

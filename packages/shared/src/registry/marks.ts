@@ -22,6 +22,7 @@ export const examModel: ModelDef = {
   label: { one: { ar: 'اختبار', en: 'Exam' }, many: { ar: 'الاختبارات', en: 'Exams' } },
   rec: 'title', order: 'examDate desc, id desc', exportable: true,
   crud: { create: false },
+  grantable: ['create'], // POST /api/exams (one exam, or a copy in each equivalent group) checks exam:create
   recordRules: [{ role: 'teacher', domain: ['teacherId', '=', '$teacher_id'] }],
   fields: {
     title: { type: 'char', label: { ar: 'اسم الاختبار', en: 'Exam' }, required: true, maxLen: 120, search: true, sort: true, list: true, exp: true },

@@ -61,6 +61,7 @@ export const studentPlanModel: ModelDef = {
   label: { one: { ar: 'خطة طالب', en: 'Student plan' }, many: { ar: 'خطط الطلاب', en: 'Student plans' } },
   rec: 'id', order: 'id desc', exportable: true,
   crud: { create: false, delete: false },
+  grantable: ['create'], // «تعيين خطة دفع» (POST /api/students/:id/plans) checks student-plan:create or payment:collect
   fields: {
     studentId: { type: 'many2one', label: { ar: 'الطالب', en: 'Student' }, readonly: true, relation: { model: 'student', display: 'nameAr', importKeys: ['code'] }, filter: true, search: true, list: true, exp: true },
     enrollmentId: { type: 'many2one', label: { ar: 'الاشتراك', en: 'Enrollment' }, readonly: true, relation: { model: 'enrollment', display: 'id', importKeys: [] }, filter: true },

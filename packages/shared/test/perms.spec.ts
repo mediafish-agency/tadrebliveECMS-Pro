@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MODELS } from '../src/registry/index.js';
-import { CRUD_ACTIONS, SEEDED_ROLES, SPECIAL_PERMS, allPermissions, hasPerm, perm } from '../src/perms.js';
+import { CRUD_ACTIONS, SEEDED_ROLES, SPECIAL_PERMS, allPermissions, hasPerm, perm, roleMatrixActions } from '../src/perms.js';
 
 const role = (key: string): string[] => {
   const r = SEEDED_ROLES.find((x) => x.key === key);
@@ -102,5 +102,32 @@ describe('marks permissions (exam:mark, result:send)', () => {
     expect(grants('accountant')).toEqual(['exam-result:read', 'exam:read', 'result:send']);
     expect(grants('teacher')).toEqual(['exam-result:read', 'exam:create', 'exam:delete', 'exam:mark', 'exam:read', 'exam:update', 'result:send']);
     expect(grants('assistant')).toEqual(['exam-result:read', 'exam:mark', 'exam:read']);
+  });
+});
+
+describe('roleMatrixActions (the roles matrix cells)', () => {
+  it('offers every action of a plain model', () => {
+    expect(roleMatrixActions(MODELS['student']!)).toEqual(['read', 'create', 'update', 'delete', 'import', 'export']);
+  });
+
+  it('offers «إضافة» for exams and student plans: their custom endpoints check exam:create / student-plan:create', () => {
+    expect(roleMatrixActions(MODELS['exam']!)).toEqual(['read', 'create', 'update', 'delete', 'export']);
+    expect(roleMatrixActions(MODELS['student-plan']!)).toEqual(['read', 'create', 'update', 'export']);
+  });
+
+  it('keeps switched-off actions out when no endpoint uses them', () => {
+    expect(roleMatrixActions(MODELS['exam-result']!)).toEqual(['read', 'export']);
+    expect(roleMatrixActions(MODELS['refund']!)).toEqual(['read', 'export']);
+  });
+
+  it('every model permission a seeded role gets (owner and admin aside) is a cell the owner can see and untick', () => {
+    for (const r of SEEDED_ROLES.filter((x) => x.key !== 'owner' && x.key !== 'admin')) {
+      for (const p of r.permissions) {
+        const [model, action] = p.split(':');
+        const def = model ? MODELS[model] : undefined;
+        if (!def || !action || action === '*' || !(CRUD_ACTIONS as readonly string[]).includes(action)) continue;
+        expect(roleMatrixActions(def), `${r.key}: ${p}`).toContain(action);
+      }
+    }
   });
 });
