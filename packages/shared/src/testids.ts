@@ -117,7 +117,7 @@ export const TID = {
     /** the group page's «الاختبارات» tab content (embedded list) and its create button */
     groupTab: 'exam-group-tab', create: 'exam-create',
     dialog: 'exam-dialog', title: 'exam-title', date: 'exam-date', max: 'exam-max', notes: 'exam-notes',
-    /** «إنشاء في جميع مجموعاتك لنفس المادة والصف» and one group's tick box */
+    /** «إنشاء في جميع مجموعاتك للمادة نفسها والصف نفسه» and one group's tick box */
     allGroups: 'exam-all-groups', group: (groupId: number) => `exam-group-${groupId}`,
     submit: 'exam-submit',
     /** the exam sheet (FORM_OVERRIDES.exam) */

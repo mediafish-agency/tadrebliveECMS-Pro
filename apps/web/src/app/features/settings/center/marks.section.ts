@@ -9,8 +9,13 @@ import { LabelPipe, NumPipe } from '../../../core/i18n/pipes';
 import { CenterSectionBase } from './center-section.base';
 import { SettingsSection } from './settings-section';
 
+/**
+ * A default maximum, as the API and the database take it: above 0, at most MARKS_LIMITS.maxScoreMax, 2 decimals (the
+ * field formats to 2 decimals, so 0.01 is the smallest it can hold).
+ */
+export const MARK_MAX_MIN = 0.01;
 const maxCtrl = (fb: NonNullableFormBuilder) =>
-  fb.control<number | null>(MARKS_LIMITS.defaultMax, [Validators.required, Validators.min(1), Validators.max(MARKS_LIMITS.maxScoreMax)]);
+  fb.control<number | null>(MARKS_LIMITS.defaultMax, [Validators.required, Validators.min(MARK_MAX_MIN), Validators.max(MARKS_LIMITS.maxScoreMax)]);
 
 const buildForm = (fb: NonNullableFormBuilder) =>
   fb.group({
@@ -44,7 +49,7 @@ type MarksForm = ReturnType<typeof buildForm>;
             <div class="field">
               <tui-textfield>
                 <label tuiLabel>{{ 'settings.center.marks.max' | transloco }}</label>
-                <input tuiInputNumber [formControlName]="m.max" [min]="1" [max]="limit" [tuiNumberFormat]="{ precision: 2 }"
+                <input tuiInputNumber [formControlName]="m.max" [min]="minMax" [max]="limit" [tuiNumberFormat]="{ precision: 2 }"
                        [attr.data-testid]="m.maxTid" />
               </tui-textfield>
               <tui-error [formControlName]="m.max" />
@@ -109,6 +114,7 @@ export class MarksSection extends CenterSectionBase<MarksForm> {
   readonly form = buildForm(inject(NonNullableFormBuilder));
   readonly state = formState(this.form);
   protected readonly limit = MARKS_LIMITS.maxScoreMax;
+  protected readonly minMax = MARK_MAX_MIN;
   protected readonly ratings = MARK_RATINGS;
   protected readonly kinds = [
     { key: 'recitation', enabled: 'marksRecitationEnabled', max: 'marksRecitationMax', enabledTid: TID.marks.settings.recitationEnabled, maxTid: TID.marks.settings.recitationMax },

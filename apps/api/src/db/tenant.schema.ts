@@ -20,7 +20,10 @@ const money = () => numeric({ precision: 12, scale: 2, mode: 'number' });
 const day = () => date({ mode: 'string' });
 /** A mark's score or maximum (marks.ts): at most 2 decimals, ≤ 1000 for maximums. */
 const score = () => numeric({ precision: 6, scale: 2, mode: 'number' });
-/** 128 random bits as 22 base64url characters (a UUID v4's bytes): volatile, so an ALTER gives every existing row its own. */
+/**
+ * A UUID v4's 16 bytes as 22 base64url characters: 122 random bits (the version and variant bits are fixed). Volatile, so an
+ * ALTER gives every existing row its own. Tokens set by the app (receipts, a regenerated results link) have 128.
+ */
 const randomToken = sql`rtrim(translate(encode(decode(replace(gen_random_uuid()::text,'-',''),'hex'),'base64'),'+/','-_'),'=')`;
 const id = () => integer().primaryKey().generatedByDefaultAsIdentity();
 /** Raw bytes (node-pg reads and writes a Buffer). */

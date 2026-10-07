@@ -28,7 +28,7 @@ export function openExamCreate(dialogs: EcmsDialogs, label: string, data: ExamCr
 const twoDecimals = (n: number) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6;
 
 /**
- * «اختبار جديد»: title, date, maximum, notes → POST API.exams.create. «إنشاء في جميع مجموعاتك لنفس المادة والصف» lists
+ * «اختبار جديد»: title, date, maximum, notes → POST API.exams.create. «إنشاء في جميع مجموعاتك للمادة نفسها والصف نفسه» lists
  * the group's equivalent groups (same teacher, subject and grade, open, in the user's scope: GET API.exams.groups) as
  * tick boxes, all ticked; the same exam is then created in each (one series, one sheet per group).
  */

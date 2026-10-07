@@ -174,7 +174,10 @@ export interface SavedSessionMarks {
 
 /* ------------------------------------------------------------------ the results page «رابط النتائج» */
 
-/** 22 base64url characters (128 random bits): the token of a student's results link `/s/<token>`. */
+/**
+ * 22 base64url characters: the token of a student's results link `/s/<token>`. 122 random bits from the database default
+ * (a UUID v4's bytes: every student gets one), 128 once the link is regenerated (newResultsToken).
+ */
 export const RESULTS_TOKEN_RE = /^[A-Za-z0-9_-]{22}$/;
 
 /** An average (Σ scores ÷ Σ maximums) of some marks. */

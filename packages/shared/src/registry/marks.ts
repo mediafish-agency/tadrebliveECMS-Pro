@@ -46,7 +46,7 @@ export const examModel: ModelDef = {
     published: { type: 'bool', label: { ar: 'منشور', en: 'Published' }, sql: 't.published_at is not null', filter: true, groupBy: true, list: true, exp: true },
     publishedAt: { type: 'datetime', label: { ar: 'تاريخ النشر', en: 'Published on' }, readonly: true, sort: true, list: 'optional', exp: true },
     publishedBy: {
-      type: 'many2one', label: { ar: 'نشره', en: 'Published by' }, readonly: true,
+      type: 'many2one', label: { ar: 'نُشر بواسطة', en: 'Published by' }, readonly: true,
       relation: { model: 'user', display: 'name', importKeys: [] }, filter: true, exp: true,
     },
     resultsCount: {
@@ -60,7 +60,7 @@ export const examModel: ModelDef = {
         '(select count(r.score) from exam_results r where r.exam_id = t.id) * t.max_score'),
       sort: true, list: 'optional', exp: true,
     },
-    seriesKey: { type: 'char', label: { ar: 'مجموعة النسخ', en: 'Series' }, readonly: true, filter: true },
+    seriesKey: { type: 'char', label: { ar: 'نسخ الاختبار نفسه', en: 'Copies of the same exam' }, readonly: true, filter: true },
     notes: { type: 'text', label: { ar: 'ملاحظات', en: 'Notes' }, widget: 'textarea', maxLen: 500, exp: true },
     createdAt: CREATED_AT,
   },
