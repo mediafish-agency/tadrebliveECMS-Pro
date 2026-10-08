@@ -1,5 +1,5 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
-import type { Lang } from '@ecms/shared';
+import { isTeacherLimited, type Lang } from '@ecms/shared';
 import { apiError } from '../core/http/errors.js';
 import {
   assertCan, ctx, currentUser, pdb, runInTx, tdb, type AuthUser,
@@ -30,7 +30,8 @@ const CRUD_DISABLED = { ar: 'هذه العملية غير متاحة هنا', en
 
 /**
  * Resolve model + connection + permission for the current request.
- * Tenant hosts: `assertCan('<model>:<action>')`. Platform host: a platform admin must be signed in.
+ * Tenant hosts: `assertCan('<model>:<action>')`, and never a money model (ModelDef.money) for a teacher-limited user.
+ * Platform host: a platform admin must be signed in.
  * Honors `meta.crud` switches (403 crud_disabled) and `exportable` for exports.
  */
 export function openScope(model: string, action: EngineAction): EngineScope {
@@ -40,6 +41,8 @@ export function openScope(model: string, action: EngineAction): EngineScope {
   const user = currentUser();
   if (c.kind === 'tenant') {
     assertCan(`${model}:${action}`);
+    // a model about money (ModelDef.money): never for a teacher-limited user, whatever their roles grant
+    if (binding.meta.money && isTeacherLimited(user)) throw new ForbiddenException({ code: 'forbidden', details: { model, teacherLimited: true } });
   } else if (user.kind !== 'platform') {
     throw new ForbiddenException({ code: 'forbidden', details: { model } });
   }

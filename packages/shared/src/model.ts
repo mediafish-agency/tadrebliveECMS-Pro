@@ -75,8 +75,8 @@ export interface FieldDef {
   /**
    * What the student owes or has paid in (the student's «المستحق» / «المتأخرات» / «الرصيد»): only for users who may see
    * balances (canSeeBalances in reminders.ts — never a teacher-limited user). For the others the generic engine leaves it
-   * out of the default and form fields, and asking for it in fields, filters, sorts, group-bys, sums or exports is
-   * 403 `field_forbidden`.
+   * out of every record: the default, form and export fields, and a requested `fields` list (dropped silently, so an
+   * old screen still loads); using it in a filter, a sort, a group-by or a sum is 403 `field_forbidden` (values leak).
    */
   balances?: true;
 }
@@ -131,6 +131,11 @@ export interface ModelDef {
    * POST /api/exams with exam:create): the roles matrix offers them so the owner can grant them to any role.
    */
   grantable?: readonly ('create' | 'update' | 'delete')[];
+  /**
+   * Records about money (charges, payments, refunds, plans of students): never for a teacher-limited user, whatever their
+   * roles grant (isTeacherLimited: teachers never see money) — the generic engine answers 403 on every action.
+   */
+  money?: true;
   /** Domain ANDed into every query for every user (e.g. own-or-shared favorites). */
   baseDomain?: Domain;
   /** Domain ANDed into every query when the user has `role` (and is not owner). */

@@ -6,7 +6,8 @@
  *   3. the group's «طباعة بطاقات الطلاب»: one card per member (the student outside the group is not there); «ورقة A4
  *      (10 بطاقات)»: one sheet with crop marks, one A4 PDF page; «بطاقة في كل صفحة»: one 85.6 × 54 mm page per card;
  *      nothing prints by itself, «طباعة» opens the dialog once;
- *   4. a teacher (the server refuses them «المستحق» / «المتأخرات» / «الرصيد»: 403 field_forbidden): the students list —
+ *   4. a teacher (the server never sends them «المستحق» / «المتأخرات» / «الرصيد»: dropped from a `fields` list, 403
+ *      field_forbidden in a filter or a sort): the students list —
  *      even with an old saved column / sort preference and a center-wide default favorite on «لديه مستحقات» — the group
  *      page and the home page never ask for them and get no 403; the student header shows no dues stat and no
  *      «خطة الدفع والمدفوعات» request; «طباعة بطاقة الطالب» works for a student of their group;
@@ -190,12 +191,15 @@ test('cards: a student card and a group sheet with QR / Code 128, the self check
     ctx.on('response', (r) => { if (r.status() === 403) refused.push(r.url()); });
     const t = await ctx.newPage();
     const auth = await loginAs(t, center.url, TEACHER.phone, TEACHER.password);
-    // the server's rule this guards: asking for a money field is 403 field_forbidden for a teacher
-    const probe = await t.request.fetch(center.url + API.search('student'), {
-      method: 'POST', data: { fields: ['nameAr', 'balanceDue'], limit: 1 }, headers: { Authorization: `Bearer ${auth.accessToken}` },
-    });
-    expect(probe.status(), await probe.text()).toBe(403);
-    expect(((await probe.json()) as { code?: string }).code).toBe('field_forbidden');
+    // the server's rule this guards: a money field asked for in `fields` is left out (an old tab keeps loading); in a
+    // filter it is 403 field_forbidden for a teacher
+    const headers = { Authorization: `Bearer ${auth.accessToken}` };
+    const probe = await t.request.fetch(center.url + API.search('student'), { method: 'POST', data: { fields: ['nameAr', 'balanceDue'], limit: 1 }, headers });
+    expect(probe.status(), await probe.text()).toBe(200);
+    expect(MONEY.test(JSON.stringify(((await probe.json()) as { records: RecordData[] }).records))).toBe(false);
+    const filtered = await t.request.fetch(center.url + API.search('student'), { method: 'POST', data: { domain: ['balanceDue', '>', 0], limit: 1 }, headers });
+    expect(filtered.status(), await filtered.text()).toBe(403);
+    expect(((await filtered.json()) as { code?: string }).code).toBe('field_forbidden');
     // what an old session may have left: the teacher's saved columns / sort with money fields, and a center-wide default
     // favorite «المدينون» (owing + overdue + a custom «المستحق > 0», sorted by it)
     const prefs = await t.request.fetch(center.url + API.settings.me, {

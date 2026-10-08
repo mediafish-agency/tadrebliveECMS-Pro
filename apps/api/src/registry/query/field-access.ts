@@ -1,8 +1,10 @@
 /**
  * Fields a user may not see (FieldDef.balances: what a student owes or has paid in) — the registry side of
  * canSeeBalances: never for a teacher-limited user, and only with one of the money-reading permissions. For the others
- * these fields are left out of the default list fields and the form, and asking for one — in `fields`, a filter, a sort,
- * a group-by, a sum or an export — is 403 `field_forbidden` (an existing favorite with the «لديه مستحقات» filter included).
+ * these fields are left out of every record: the default list fields, the form, and a requested `fields` list of a
+ * search or an export (dropped silently: a list opened before the change keeps loading, and nothing leaks). Using one
+ * where its value would show — a filter (an existing favorite with «لديه مستحقات» included), a sort, a group-by or a
+ * sum — is 403 `field_forbidden`.
  */
 import type { HttpException } from '@nestjs/common';
 import { canSeeBalances } from '@ecms/shared';
