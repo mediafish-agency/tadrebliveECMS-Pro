@@ -29,6 +29,8 @@ export class AttendanceSheetStore extends AttendanceSheetState {
       onMarksRejected: (_rejected, rows) => toast.error({
         message: i18n.t('attendance.marks.rejectedToast', { names: rows.map((r) => r.name).join(i18n.lang() === 'ar' ? '، ' : ', ') }),
       }),
+      // another device (the reception, the self check-in) marked these students since the sheet was loaded
+      onKept: (_kept, rows) => toast.info(i18n.t('attendance.sheet.kept', { names: rows.map((r) => r.name).join(i18n.lang() === 'ar' ? '، ' : ', ') })),
     });
     // leaving the page (navigation, logout, session expiry): send pending marks once and stop every timer
     inject(DestroyRef).onDestroy(() => this.dispose());

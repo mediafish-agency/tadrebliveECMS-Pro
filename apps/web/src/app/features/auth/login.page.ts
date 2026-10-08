@@ -115,7 +115,7 @@ export class LoginPage {
       if (this.langChanged) await this.prefs.save({ lang: this.i18n.lang() }).catch(() => undefined);
       else this.prefs.applyUserSettings();
       const ret = this.route.snapshot.queryParamMap.get('returnUrl');
-      await this.router.navigateByUrl(isSafeReturnUrl(ret) ? ret : landingUrl(this.ctx.isPlatform(), user.settings));
+      await this.router.navigateByUrl(isSafeReturnUrl(ret) ? ret : landingUrl(this.ctx.isPlatform(), user.settings, user));
     } catch (e) {
       const status = (e as HttpErrorResponse).status;
       const fallback = status === 401 ? 'errors.invalid_credentials' : status === 0 ? 'errors.network' : status === 429 ? 'errors.too_many_requests' : 'errors.generic';

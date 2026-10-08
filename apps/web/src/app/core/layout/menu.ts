@@ -1,4 +1,4 @@
-import { TID, canManageLms, canSyncLms, userCan, type NavBadgeKey, type PermUser } from '@ecms/shared';
+import { POS_PERMS, TID, canManageLms, canSyncLms, userCan, type NavBadgeKey, type PermUser } from '@ecms/shared';
 
 /**
  * Desktop app downloads are paused (web-only release): no /download links anywhere while this is false.
@@ -48,6 +48,8 @@ export const TENANT_MENU: readonly MenuSection[] = [
     items: [
       { key: 'home', label: 'nav.home', icon: 'layout-dashboard', link: '/', exact: true },
       { key: 'notifications', label: 'nav.notifications', icon: 'bell', link: '/notifications', badge: 'unread' },
+      // «شاشة الاستقبال»: the full-screen reception screen (/pos, outside the shell); any of its tabs' permissions
+      { key: 'pos', label: 'nav.pos', icon: 'scan-line', link: '/pos', perms: POS_PERMS },
     ],
   },
   {

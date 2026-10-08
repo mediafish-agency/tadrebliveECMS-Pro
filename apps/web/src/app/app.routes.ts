@@ -3,6 +3,7 @@ import { Router, type Routes } from '@angular/router';
 import { AppContext } from './core/context/app-context';
 import { authGuard, guestGuard } from './core/auth/auth.guard';
 import { homeRedirectGuard } from './core/auth/home';
+import { kioskGuard, kioskLockGuard, posGuard } from './core/auth/kiosk-lock.guard';
 import { unsavedChangesGuard } from './engine/form/pending-changes';
 
 /**
@@ -23,9 +24,14 @@ export const routes: Routes = [
   { path: 'r/:token', loadComponent: () => import('./features/payments/receipt-pages').then((m) => m.PublicReceiptPage) },
   // A student's results «الدرجات» (the link in the marks WhatsApp messages): public, like /r/:token
   { path: 's/:token', loadComponent: () => import('./features/marks/public-results.page').then((m) => m.PublicResultsPage) },
+  // The reception screen «شاشة الاستقبال» (any of POS_PERMS) and the self check-in device «جهاز الحضور الذاتي»
+  // (kiosk:checkin): full screen, outside the shell, each in its own lazy chunk.
+  { path: 'pos', canActivate: [authGuard, posGuard], loadComponent: () => import('./features/pos/pos.page').then((m) => m.PosPage) },
+  { path: 'kiosk', canActivate: [authGuard, kioskGuard], loadComponent: () => import('./features/pos/kiosk.page').then((m) => m.KioskPage) },
   {
     path: '',
-    canActivate: [authGuard],
+    // a kiosk-only device account never sees the app: back to /kiosk
+    canActivate: [authGuard, kioskLockGuard],
     loadComponent: () => import('./core/layout/shell').then((m) => m.Shell),
     children: [
       { path: '', pathMatch: 'full', canActivate: [homeRedirectGuard], loadComponent: () => import('./features/dashboard/home.page').then((m) => m.HomePage) },
