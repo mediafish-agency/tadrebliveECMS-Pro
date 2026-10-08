@@ -11,6 +11,7 @@ import { Toast } from '../feedback/toast.service';
 import { PageTitle } from './page-title.service';
 import { PLATFORM_MENU, TENANT_MENU, matchMenuItem } from './menu';
 import { Sidebar } from './sidebar';
+import { SubscriptionBanner } from './subscription-banner';
 import { Topbar } from './topbar';
 
 /** Below this width the sidebar becomes an overlay drawer. */
@@ -26,7 +27,7 @@ const MOBILE_QUERY = '(max-width: 959.98px)';
  */
 @Component({
   selector: 'ecms-shell',
-  imports: [RouterOutlet, Sidebar, Topbar],
+  imports: [RouterOutlet, Sidebar, SubscriptionBanner, Topbar],
   host: {
     class: 'ecms-shell',
     '[class.rail]': 'rail()',
@@ -42,6 +43,8 @@ const MOBILE_QUERY = '(max-width: 959.98px)';
     }
     <div class="ecms-main">
       <ecms-topbar [menuOpen]="menuOpen()" [mobile]="isMobile()" (menuToggle)="toggleMenu()" />
+      <!-- «اشتراك المركز» banner slot (W3: trial days left, past due, read-only); renders nothing on the platform host -->
+      <ecms-subscription-banner />
       <main id="main" tabindex="-1" class="ecms-canvas">
         <router-outlet />
       </main>

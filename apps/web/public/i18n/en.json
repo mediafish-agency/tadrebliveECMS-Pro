@@ -40,7 +40,9 @@
     "hide": "Hide",
     "saving": "Saving...",
     "unsaved": "You have unsaved changes",
-    "notAllowed": "You are not allowed to view this page"
+    "notAllowed": "You are not allowed to view this page",
+    "comingSoonTitle": "Coming soon",
+    "comingSoon": "This page will be available soon."
   },
   "nav": {
     "home": "Home",

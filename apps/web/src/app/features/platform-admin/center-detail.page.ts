@@ -1,11 +1,11 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { TuiButton, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
-import { TuiBadge, TuiButtonLoading, TuiChevron, TuiProgress, TuiSelect, TuiStatus } from '@taiga-ui/kit';
+import { TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
+import { TuiBadge, TuiButtonLoading, TuiProgress, TuiStatus } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
-import { TENANT_STATUS, tenantModel, type ApiError, type ProvisionStatus, type TenantDomainInfo } from '@ecms/shared';
+import { TENANT_STATUS, type ApiError, type ProvisionStatus, type TenantDomainInfo } from '@ecms/shared';
 import { ModelApi } from '../../core/api/model-api.service';
 import { AppContext } from '../../core/context/app-context';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
@@ -18,9 +18,9 @@ import { DomainList } from '../../core/ui/domain-list';
 import { PageHeader } from '../../core/ui/page-header';
 import { DomainVerificationSteps, pendingVerifications, type DomainWithVerification } from '../settings/center/domain-verification';
 import { PLATFORM_SCOPE, PlatformApi, statusAppearance, type TenantAction, type TenantRecord } from './platform-api';
-import { ProvisionChecklist } from './provision-checklist';
+import { ProvisionChecklist } from '../../shared/ui/provision-checklist';
 
-const TENANT_FIELDS = ['slug', 'nameAr', 'nameEn', 'primaryDomain', 'status', 'plan', 'ownerName', 'ownerPhone', 'dbName', 'schemaVersion', 'migrationError', 'createdAt'];
+const TENANT_FIELDS = ['slug', 'nameAr', 'nameEn', 'primaryDomain', 'status', 'ownerName', 'ownerPhone', 'dbName', 'schemaVersion', 'migrationError', 'createdAt'];
 
 interface ActionDef {
   action: TenantAction;
@@ -44,8 +44,8 @@ const ACTIONS: readonly ActionDef[] = [
 @Component({
   selector: 'ecms-center-detail',
   imports: [
-    ReactiveFormsModule, RouterLink, TranslocoPipe, TuiButton, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield,
-    TuiBadge, TuiButtonLoading, TuiChevron, TuiProgress, TuiSelect, TuiStatus, AppDatePipe, PhonePipe, CopyButton, DomainList, DomainVerificationSteps, PageHeader, ProvisionChecklist,
+    ReactiveFormsModule, RouterLink, TranslocoPipe, TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield,
+    TuiBadge, TuiButtonLoading, TuiProgress, TuiStatus, AppDatePipe, PhonePipe, CopyButton, DomainList, DomainVerificationSteps, PageHeader, ProvisionChecklist,
   ],
   providers: [PLATFORM_SCOPE],
   templateUrl: './center-detail.page.html',
@@ -60,7 +60,6 @@ export class CenterDetailPage {
 
   protected readonly ctx = inject(AppContext);
   protected readonly i18n = inject(I18nService);
-  protected readonly plans = tenantModel.fields['plan']?.options ?? [];
   private models = inject(ModelApi);
   private api = inject(PlatformApi);
   private toast = inject(Toast);
@@ -87,10 +86,6 @@ export class CenterDetailPage {
 
   readonly statusOption = computed(() => TENANT_STATUS.find((o) => o.value === this.tenant()?.status) ?? null);
   readonly statusAppearance = computed(() => statusAppearance(this.statusOption()?.color));
-  readonly planLabel = (v: string | null) => {
-    const p = this.plans.find((x) => x.value === v);
-    return p ? this.i18n.l(p.label) : '';
-  };
   readonly actions = computed(() => {
     const s = this.tenant()?.status;
     return s ? ACTIONS.filter((a) => a.when.includes(s)) : [];
@@ -107,7 +102,6 @@ export class CenterDetailPage {
   readonly infoForm = inject(NonNullableFormBuilder).group({
     nameAr: ['', [Validators.required, Validators.maxLength(120)]],
     nameEn: [''],
-    plan: inject(NonNullableFormBuilder).control<'trial' | 'basic' | 'pro'>('trial'),
   });
   readonly infoState = formState(this.infoForm);
 
@@ -143,7 +137,7 @@ export class CenterDetailPage {
 
   private applyTenant(t: TenantRecord) {
     this.tenant.set(t);
-    this.infoForm.reset({ nameAr: t.nameAr ?? '', nameEn: t.nameEn ?? '', plan: t.plan ?? 'trial' });
+    this.infoForm.reset({ nameAr: t.nameAr ?? '', nameEn: t.nameEn ?? '' });
   }
 
   private async loadDomains(id: number) {
@@ -206,8 +200,8 @@ export class CenterDetailPage {
     const v = this.infoForm.getRawValue();
     this.savingInfo.set(true);
     try {
-      await firstValueFrom(this.models.update('tenant', t.id, { nameAr: v.nameAr.trim(), nameEn: v.nameEn.trim() || null, plan: v.plan }));
-      this.applyTenant({ ...t, nameAr: v.nameAr.trim(), nameEn: v.nameEn.trim() || null, plan: v.plan });
+      await firstValueFrom(this.models.update('tenant', t.id, { nameAr: v.nameAr.trim(), nameEn: v.nameEn.trim() || null }));
+      this.applyTenant({ ...t, nameAr: v.nameAr.trim(), nameEn: v.nameEn.trim() || null });
       this.toast.success(this.i18n.t('common.saved'));
     } catch (e) {
       this.toast.error(e);

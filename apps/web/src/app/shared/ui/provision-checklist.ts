@@ -1,15 +1,20 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { type ProvisionStatus, type ProvisionStep } from '@ecms/shared';
 
 const ORDER: readonly ProvisionStep[] = ['database', 'migrations', 'seed', 'domain'];
 const ICONS: Record<ProvisionStep, string> = { database: 'database', migrations: 'workflow', seed: 'sprout', domain: 'globe' };
 
-/** Live provisioning steps: database → migrations → seed → domain (vertical timeline). */
+/**
+ * Live provisioning steps: database → migrations → seed → domain (vertical timeline). Shared by the console's
+ * «إضافة مركز جديد» / center detail and the signup wizard's «تجهيز مركزك» step; it brings its own `platform`
+ * translation scope (platform.steps.*, platform.stepState.*).
+ */
 @Component({
   selector: 'ecms-provision-checklist',
   imports: [TranslocoPipe, TuiIcon, TuiLoader],
+  providers: [provideTranslocoScope('platform')],
   template: `
     <ol class="steps" data-testid="tenant-steps" [attr.data-status]="status()?.status ?? 'provisioning'">
       @for (step of order; track step; let last = $last) {

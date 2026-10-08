@@ -80,15 +80,6 @@
                   <input tuiInput formControlName="nameEn" dir="ltr" class="ltr" maxlength="120" />
                 </tui-textfield>
               </div>
-              <div class="field">
-                <tui-textfield tuiChevron [stringify]="planLabel">
-                  <label tuiLabel>{{ 'platform.detail.plan' | transloco }}</label>
-                  <input tuiSelect formControlName="plan" data-testid="tenant-edit-plan" />
-                  <tui-data-list *tuiDropdown>
-                    @for (p of plans; track p.value) { <button tuiOption type="button" [value]="p.value">{{ i18n.l(p.label) }}</button> }
-                  </tui-data-list>
-                </tui-textfield>
-              </div>
               <div class="span-2 form-actions">
                 <button tuiButton type="button" appearance="flat" (click)="discardInfo()" [disabled]="!infoState.dirty() || savingInfo()">{{ 'common.discard' | transloco }}</button>
                 <button tuiButton type="submit" appearance="accent" iconStart="@tui.check" [disabled]="!infoState.dirty()" [loading]="savingInfo()">
