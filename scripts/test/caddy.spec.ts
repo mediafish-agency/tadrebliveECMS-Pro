@@ -48,6 +48,9 @@ describe('deploy/Caddyfile: static rules', () => {
     const patterns = assetPatterns();
     expect(patterns).toHaveLength(2);
     expect(new Set(patterns).size).toBe(1);
+    // ...and only a file that is there: both matchers also need `file` (a gone chunk falls through to index.html)
+    expect(CADDYFILE).toMatch(/@hashed \{\n\t+path_regexp hashed `[^`]+`\n\t+file\n\t+\}/);
+    expect(CADDYFILE).toMatch(/@other not \{\n\t+path_regexp `[^`]+`\n\t+file\n\t+\}/);
     const hashed = new RegExp(patterns[0]!);
     for (const name of HASHED) expect(hashed.test('/' + name), name).toBe(true);
     expect(/-[0-9A-Z]{8}\.(js|css|woff2?)$/.test('/chunk-Bt0fa-qj.js'), 'the old pattern').toBe(false);
@@ -70,7 +73,11 @@ describe('deploy/Caddyfile: static rules', () => {
 
   it('www → 308 to the platform host; X-Frame-Options is a default the API may override; robots.txt disallows all', () => {
     expect(siteBlocks(CADDYFILE).get('www.ecms.tadreb.live')).toContain('redir https://ecms.tadreb.live{uri} 308');
-    expect(CADDYFILE).toContain('?X-Frame-Options "DENY"');
+    // each `?` default is its own directive: in one `header { }` block they would apply only when ALL are absent
+    for (const field of ['X-Frame-Options', 'Referrer-Policy', 'Content-Security-Policy']) {
+      expect(CADDYFILE).toMatch(new RegExp(`^\\theader \\?${field} "`, 'm'));
+    }
+    expect(CADDYFILE).not.toMatch(/^\s*\?/m);
     expect(CADDYFILE).not.toMatch(/^\s*X-Frame-Options/m);
     expect(CADDYFILE).toMatch(/handle \/robots\.txt \{[\s\S]*?User-agent: \*\n\s*Disallow: \/\n/);
   });
@@ -170,9 +177,11 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     for (const f of HASHED.filter((n) => !n.includes('/')).concat('boot/prefs.js', 'media/rubik-latin-wght-normal-POJXRJOT.woff2')) {
       writeFileSync(join(l.web, f), '/* */');
     }
-    // the API stand-in: health, and a header of its own that Caddy's `?` defaults must not override
+    // the API stand-in: health, and a header of its own that Caddy's `?` defaults must not override; /api/csp-only sets
+    // a CSP and nothing else (the ecms-site of Phase 1 does)
     api = createServer((req, res) => {
-      res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+      if (req.url === '/api/csp-only') res.setHeader('Content-Security-Policy', "default-src 'none'");
+      else res.setHeader('X-Frame-Options', 'SAMEORIGIN');
       res.setHeader('Content-Type', 'application/json');
       res.end(req.url === '/api/public/health' ? '{"ok":true}' : `{"path":"${req.url}"}`);
     });
@@ -222,7 +231,13 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
       expect(health.body).toBe('{"ok":true}');
       // the API's own X-Frame-Options wins now (a `?` default, like Referrer-Policy and the CSP)
       expect(health.headers['x-frame-options']).toBe('SAMEORIGIN');
-      for (const path of ['/r/abc', '/s/abc']) {
+      expect(health.headers['referrer-policy']).toBe('strict-origin');
+      // an upstream CSP alone keeps the other two defaults
+      const csp = await get(l.port, host, '/api/csp-only');
+      expect(csp.headers['content-security-policy']).toBe("default-src 'none'");
+      expect(csp.headers['x-frame-options']).toBe('DENY');
+      expect(csp.headers['referrer-policy']).toBe('strict-origin');
+      for (const path of ['/r/abc', '/s/abc', '/admin/r/abc', '/admin/s/abc']) {
         const r = await get(l.port, host, path);
         expect(r.status).toBe(200);
         expect(r.headers['x-robots-tag']).toBe('noindex, nofollow');
@@ -241,6 +256,20 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     for (const name of ['/boot/prefs.js', '/index.html']) {
       expect((await get(l.port, 'ecms.localhost', name)).headers['cache-control'], name).toBe('no-cache');
     }
+    // a chunk gone with an older release: index.html answers, and must never be cached a year under the chunk's name
+    const gone = await get(l.port, 'uidemo.ecms.localhost', '/chunk-GONEaway.js');
+    expect(gone.status).toBe(200);
+    expect(gone.body).toContain('<ecms-root>');
+    expect(gone.headers['cache-control']).toBe('no-cache');
+  });
+
+  it('the token pages stay out of the access log, at the root and under /admin', async () => {
+    const tokens = ['/r/tok-r-1', '/s/tok-s-1', '/admin/r/tok-r-2', '/admin/s/tok-s-2', '/api/public/receipts/tok-r-3', '/api/public/results/tok-s-3'];
+    for (const path of tokens) await get(l.port, 'uidemo.ecms.localhost', path);
+    await get(l.port, 'uidemo.ecms.localhost', '/m/logged-marker');
+    const logged = () => (existsSync(join(l.dir, 'access.log')) ? readFileSync(join(l.dir, 'access.log'), 'utf8') : '');
+    await waitFor(async () => logged().includes('/m/logged-marker'));
+    for (const path of tokens) expect(logged(), path).not.toContain(path.split('/').pop()!);
   });
 
   it('www → 308 https://<platform>{uri}', async () => {
