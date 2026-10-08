@@ -63,7 +63,12 @@ Example from the owner: «رقم المحمول». Not the Gulf «رقم الج�
     - People-plurals used as titles are in the nominative: المدرسون، المستخدمون، مديرو المنصة.
     - Never put an inserted `{{model}}` / `{{label}}` where grammatical case would change it. Write «{{model}}: …» instead.
 11. **Keep strings as short as the UI needs.** Greeting: «صباح الخير، {{name}}» / «مساء الخير، {{name}}».
-12. **Never change:**
+12. **Public-site calls to action (marketing CTAs).** On the public sites only (pages rendered by ecms-site, the CMS
+    blocks' buttons, the header CTA), a call to action may use the imperative singular: «ابدأ تجربتك المجانية»،
+    «احجز عرضًا توضيحيًا»، «تواصل معنا»، «اشترك الآن». Everywhere in the app — `/admin`, the `/signup` wizard's step
+    buttons, `/subscription`, the staff app, the portal — buttons keep the verbal noun of rule 2: «إنشاء الحساب»،
+    «تأكيد الرقم»، «الاشتراك الآن»، «الدخول إلى مركزك». Instructions everywhere stay imperative (rule 3).
+13. **Never change:**
     - `{{placeholders}}`, HTML and markup, i18n keys
     - brand names (ECMS Pro, tadreb.live, واتساب), ص / م, «ج.م»
     - Arabic text stored in the database that the code matches on, notably the installment note «اتلغى: الشهور بتتحسب لحد الشهر الحالي» (billing migration 0002 and `plans.ts`). It is a marker: keep the code constant byte-identical.
@@ -142,6 +147,15 @@ Example from the owner: «رقم المحمول». Not the Gulf «رقم الج�
 | LMS instance (site) | الموقع التعليمي | الإنستانس |
 | Course (on the LMS) | الدورة / الدورات | الكورس |
 | LMS subscription (≠ «الاشتراك» = enrollment in a group) | اشتراك المنصة / اشتراكات المنصة | الاشتراك (alone, for the LMS) |
+| The center's own subscription to ECMS Pro (SaaS; ≠ «الاشتراك» = group enrollment, ≠ «اشتراك المنصة» = LMS) | اشتراك المركز («الاشتراك الآن»، «تجديد اشتراك المركز»، «اشتراكات المراكز» in the console) | الاشتراك (alone, for the SaaS subscription)، العضوية |
+| SaaS plan / the public plan / founding plan | الباقة / «الباقة الاحترافية» / «باقة المراكز المؤسسة» | الخطة (that is a student's «خطة الدفع»)، البلان |
+| Free trial / trial ends / grace period | الفترة التجريبية / تنتهي الفترة التجريبية / مهلة السداد | التجربة المجانية (in the app; «تجربتك المجانية» is fine in a marketing CTA)، فترة السماح |
+| Subscription states | فترة تجريبية، ساري، متأخر في السداد، للقراءة فقط، مغلق، ملغى، منتهٍ | نشط (that is a center's status)، موقوف (a student's or an admin-suspended center) |
+| Prices incl. VAT | «الأسعار شاملة ضريبة القيمة المضافة 14%»، «ج.م» | السعر بالضريبة، جنيه |
+| Lead (sales) / signup request | العميل المحتمل / طلب التسجيل («بانتظار الاعتماد») | الليد، العميل (alone) |
+| Platform staff / their roles | فريق المنصة: المالك، المبيعات، الدعم الفني، الحسابات، المحتوى | الأدمن |
+| Site content (CMS) / publish / draft | محتوى الموقع / نشر / مسودة («تعديلات غير منشورة»، «مجدولة») | الكونتنت، بابليش |
+| Book a demo / contact us (marketing CTAs) | «احجز عرضًا توضيحيًا» / «تواصل معنا» (imperative allowed only on the public site: rule 12) | الديمو |
 | LMS account number | رقم حساب المنصة | رقم الأكونت |
 | Public / secret key | المفتاح العام / المفتاح السري | الـ Public key، الباسورد |
 | Test / production environment | البيئة التجريبية / البيئة الفعلية (التجريبية / الفعلية) | التست، اللايف |
@@ -187,3 +201,12 @@ Example from the owner: «رقم المحمول». Not the Gulf «رقم الج�
 | Kiosk: go to the front desk | «راجع الاستقبال» | روح للاستقبال |
 
 When a term is missing here, choose the word an Egyptian ministry or school letter would use. Report the choice so that it can be added to this glossary.
+
+## Automatic check
+
+`scripts/test/arabic-lint.spec.ts` (vitest, part of the suite) scans every `apps/web/public/i18n/**/ar.json` and the
+CMS seed content (`apps/api/src/cms/seed/**`) for clear violations: the colloquial words of the table in rule 1, the
+«Avoid» terms of the glossary that are never right, and common hamza errors (a missing hamzat al-qatʿ such as «اضافة»,
+or a hamza written on a hamzat al-waṣl such as «إستيراد»). It is deliberately lenient: words that are also correct MSA
+in context (حاجة، ممكن، لازم، دول، يعني) are not flagged. A string that must keep a flagged word goes in its `ALLOW`
+list with the reason.
