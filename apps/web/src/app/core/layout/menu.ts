@@ -1,4 +1,4 @@
-import { POS_PERMS, TID, canManageLms, canSyncLms, isTeacherLimited, userCan, type NavBadgeKey, type PermUser } from '@ecms/shared';
+import { KIOSK_PERM, POS_PERMS, TID, canManageLms, canSyncLms, isTeacherLimited, userCan, type NavBadgeKey, type PermUser } from '@ecms/shared';
 
 /**
  * Desktop app downloads are paused (web-only release): no /download links anywhere while this is false.
@@ -50,6 +50,9 @@ export const TENANT_MENU: readonly MenuSection[] = [
       { key: 'notifications', label: 'nav.notifications', icon: 'bell', link: '/notifications', badge: 'unread' },
       // «شاشة الاستقبال»: the full-screen reception screen (/pos, outside the shell); any of its tabs' permissions
       { key: 'pos', label: 'nav.pos', icon: 'scan-line', link: '/pos', perms: POS_PERMS },
+      // «الحضور الذاتي»: the self check-in screen (/kiosk, outside the shell) — the owner and roles granted kiosk:checkin
+      // open it on the door device; a kiosk-only account never sees the menu (kioskLockGuard keeps it on /kiosk)
+      { key: 'kiosk', label: 'nav.kiosk', icon: 'scan-face', link: '/kiosk', perms: [KIOSK_PERM] },
     ],
   },
   {

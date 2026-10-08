@@ -203,11 +203,15 @@ describe('POS / kiosk / cards over HTTP', () => {
     expect((await call('GET', `${API.cards}?ids=0`, { token: tok['secretary'] })).status).toBe(422);
   });
 
-  it('POST /api/kiosk/check-in: the kiosk device and the owner only; the whitelist; 401 signed out; then 429 past the limit', async (t) => {
+  it('POST /api/kiosk/check-in: the kiosk device, the owner and the administrator only; the whitelist; 401 signed out; then 429 past the limit', async (t) => {
     need(t);
-    for (const who of ['secretary', 'admin', 'teacher', 'accountant']) {
+    for (const who of ['secretary', 'teacher', 'accountant']) {
       expect((await call('POST', API.kiosk.checkIn, { token: tok[who], body: { code: studentCode } })).status, who).toBe(403);
     }
+    // the administrator holds kiosk:checkin since 0012 (opens «الحضور الذاتي» from the menu): already checked in → «مسبقًا»
+    const byAdmin = await call('POST', API.kiosk.checkIn, { token: tok['admin'], body: { code: studentCode } });
+    expect(byAdmin.status).toBe(200);
+    expect(byAdmin.json as KioskCheckInResult).toMatchObject({ ok: true, result: 'already' });
     expect((await call('POST', API.kiosk.checkIn, { body: { code: studentCode } })).status).toBe(401);
     const r = await call('POST', API.kiosk.checkIn, { token: tok['kiosk'], body: { code: studentCode } });
     expect(r.status).toBe(200);

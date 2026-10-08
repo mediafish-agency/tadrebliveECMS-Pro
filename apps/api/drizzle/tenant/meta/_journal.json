@@ -85,6 +85,13 @@
       "when": 1791454219373,
       "tag": "0011_pos_kiosk",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1791466223285,
+      "tag": "0012_admin_kiosk",
+      "breakpoints": true
     }
   ]
 }
