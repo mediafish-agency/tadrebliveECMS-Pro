@@ -1,0 +1,151 @@
+/**
+ * `platform_settings` (platform DB, docs/SAAS-DESIGN.md §2.1): one row per key, `value` jsonb validated by the zod schema
+ * of its key (GET|PUT API.platform.settings(key), /admin/settings/*). Default rows are written by platform migration 0002;
+ * a missing or invalid row reads as its default.
+ *
+ * `ecms_site_ro` (the ecms-site renderer) can SELECT this table, so NO schema here may hold a secret: secrets live
+ * write-only in `platform_secrets` (PLATFORM_SECRET_KEYS). A unit test (platform-settings.spec.ts) fails on any
+ * secret-like key.
+ */
+import { z } from 'zod';
+import { DEFAULT_LIFECYCLE, ENFORCEMENT_MODES, OTP_CHANNELS, SIGNUP_LIMITS, SIGNUP_MODES } from './commerce.js';
+
+const lText = (max: number) => z.object({ ar: z.string().max(max), en: z.string().max(max) });
+const days = (max: number) => z.number().int().min(0).max(max);
+
+export const SignupSettingsSchema = z.object({
+  mode: z.enum(SIGNUP_MODES),
+  /** above these, a new signup switches to assisted */
+  hourlyCap: z.number().int().min(0).max(1000),
+  dailyCap: z.number().int().min(0).max(10_000),
+});
+
+export const LifecycleSettingsSchema = z.object({
+  trialDays: days(90),
+  trialGraceDays: days(60),
+  paidGraceDays: days(60),
+  readOnlyDays: days(90),
+  lockedDays: days(365),
+  cancelledReadOnlyDays: days(365),
+  renewalLeadDaysMonthly: days(28),
+  renewalLeadDaysYearly: days(60),
+  offeredMinDays: days(30),
+});
+
+export const EnforcementSettingsSchema = z.enum(ENFORCEMENT_MODES);
+
+/** The Odoo environment is NOT here: it comes only from the env var ODOO_ENV (shown read-only). */
+export const BillingSettingsSchema = z.object({
+  enabled: z.boolean(),
+  /** with ODOO_ENV=test in a production deployment, only these centers can be invoiced (owner only) */
+  testTenantIds: z.array(z.number().int().positive()).max(50),
+});
+
+/** Public ids only; the GA4 api_secret and the Meta CAPI token are platform_secrets. */
+export const AnalyticsSettingsSchema = z.object({
+  ga4Id: z.string().regex(/^G-[A-Z0-9]{4,20}$/).nullable(),
+  pixelId: z.string().regex(/^\d{5,20}$/).nullable(),
+  ga4Enabled: z.boolean(),
+  metaEnabled: z.boolean(),
+});
+
+/** The SMS text must carry the code placeholder. */
+export const OTP_CODE_PLACEHOLDER = '{{code}}';
+const smsText = z.string().min(10).max(300).refine((s) => s.includes(OTP_CODE_PLACEHOLDER), { message: 'otp_template_code' });
+
+export const OtpSettingsSchema = z.object({
+  ttlSec: z.number().int().min(60).max(900),
+  /** the portal's channel order (signup always tries SMS first) */
+  portalChannels: z.array(z.enum(OTP_CHANNELS)).min(1).max(2),
+  /** daily budgets per purpose; the portal's is per center per day */
+  budgets: z.object({
+    signup: z.number().int().min(0).max(100_000),
+    find_center: z.number().int().min(0).max(100_000),
+    portalPerCenterDaily: z.number().int().min(0).max(100_000),
+  }),
+  /** an ops alert when a purpose has used this share of its budget */
+  alertAtPct: z.number().int().min(1).max(100),
+  smsTemplate: z.object({ ar: smsText, en: smsText }),
+});
+
+export const BrandSettingsSchema = z.object({
+  productName: lText(60),
+  /** «التواصل معنا» / sales click-to-chat: digits only, international format (e.g. 2010…) */
+  salesWhatsApp: z.string().regex(/^\d{10,15}$/).nullable(),
+  supportEmail: z.email().nullable(),
+});
+
+/** Written once by migration 0002 (`to_jsonb(now())`): centers created before it are founding centers. */
+export const FoundingCutoffSchema = z.iso.datetime({ offset: true });
+
+export const PLATFORM_SETTINGS_SCHEMAS = {
+  signup: SignupSettingsSchema,
+  lifecycle: LifecycleSettingsSchema,
+  enforcement: EnforcementSettingsSchema,
+  billing: BillingSettingsSchema,
+  analytics: AnalyticsSettingsSchema,
+  otp: OtpSettingsSchema,
+  brand: BrandSettingsSchema,
+  founding_cutoff: FoundingCutoffSchema,
+} as const;
+
+export type PlatformSettingKey = keyof typeof PLATFORM_SETTINGS_SCHEMAS;
+export const PLATFORM_SETTING_KEYS = Object.keys(PLATFORM_SETTINGS_SCHEMAS) as PlatformSettingKey[];
+export type PlatformSettings = { [K in PlatformSettingKey]: z.infer<(typeof PLATFORM_SETTINGS_SCHEMAS)[K]> };
+
+/** Keys an admin edits in /admin/settings (founding_cutoff is written once by the migration and never edited). */
+export const EDITABLE_PLATFORM_SETTING_KEYS = PLATFORM_SETTING_KEYS.filter((k) => k !== 'founding_cutoff');
+
+/**
+ * The default value of every key (migration 0002 inserts the same rows, `ON CONFLICT DO NOTHING`). Signup starts `off`:
+ * the owner opens it (assisted, then instant at M1.3) from /admin/settings/signup.
+ */
+export const DEFAULT_PLATFORM_SETTINGS: Readonly<Omit<PlatformSettings, 'founding_cutoff'>> = {
+  signup: { mode: 'off', hourlyCap: SIGNUP_LIMITS.hourlyCap, dailyCap: SIGNUP_LIMITS.dailyCap },
+  lifecycle: { ...DEFAULT_LIFECYCLE },
+  enforcement: 'off',
+  billing: { enabled: false, testTenantIds: [] },
+  analytics: { ga4Id: null, pixelId: null, ga4Enabled: false, metaEnabled: false },
+  otp: {
+    ttlSec: 300,
+    portalChannels: ['whatsapp', 'sms'],
+    budgets: { signup: 300, find_center: 300, portalPerCenterDaily: 50 },
+    alertAtPct: 80,
+    smsTemplate: {
+      ar: 'رمز التحقق في ECMS Pro هو {{code}}، وهو صالح لمدة 5 دقائق. لا تشارك هذا الرمز مع أحد.',
+      en: 'Your ECMS Pro verification code is {{code}}. It is valid for 5 minutes. Do not share it with anyone.',
+    },
+  },
+  brand: { productName: { ar: 'ECMS Pro', en: 'ECMS Pro' }, salesWhatsApp: null, supportEmail: null },
+};
+
+/** Parse a stored value; null when it does not match its key's schema (the caller falls back to the default). */
+export function parsePlatformSetting<K extends PlatformSettingKey>(key: K, value: unknown): PlatformSettings[K] | null {
+  const r = PLATFORM_SETTINGS_SCHEMAS[key].safeParse(value);
+  return r.success ? (r.data as PlatformSettings[K]) : null;
+}
+
+/** `platform_secrets.key` (sealed with secret-box `v1.*`, AAD `ecms:platform-secret:<key>`; write-only, never granted to ecms_site_ro). */
+export const PLATFORM_SECRET_KEYS = ['odoo.secret', 'odoo.callback_secret', 'ga4.api_secret', 'meta.capi_token'] as const;
+export type PlatformSecretKey = (typeof PLATFORM_SECRET_KEYS)[number];
+/** The secrets an admin may set from /admin (owner only): the analytics ones; Odoo keys come from the CLI over stdin. */
+export const ADMIN_SETTABLE_SECRET_KEYS = ['ga4.api_secret', 'meta.capi_token'] as const satisfies readonly PlatformSecretKey[];
+
+/** PUT API.platform.secrets(key) — write-only: the API answers whether a value is set, never the value. */
+export interface PlatformSecretWrite {
+  value: string;
+}
+export interface PlatformSecretStatus {
+  key: PlatformSecretKey;
+  set: boolean;
+  /** ISO timestamp */
+  updatedAt: string | null;
+}
+
+/** GET API.platform.settings(key) */
+export interface PlatformSettingDto<K extends PlatformSettingKey = PlatformSettingKey> {
+  key: K;
+  value: PlatformSettings[K];
+  version: number;
+  updatedAt: string | null;
+}

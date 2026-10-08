@@ -1,0 +1,625 @@
+/**
+ * SaaS commerce «اشتراك المركز» (docs/SAAS-DESIGN.md §2.1, §4, §5.4–5.5): the center's own subscription to ECMS Pro,
+ * its plans and prices, the lifecycle and access modes, self-serve signup, OTP, leads and the signup → center handoff.
+ * Shared contracts only (p1-0): the API (commerce/**) and the web (features/signup, features/subscription, features/admin)
+ * implement behind them.
+ *
+ * Naming rule: every export here is `Saas*` / `SUBSCRIPTION_*` / `SIGNUP_*` / `OTP_*` / `LEAD_*` — never bare `billing*` or
+ * `plan*`, which mean student fees (API.billing, registry/billing.ts, /api/plans/preview). «الاشتراك» alone is a group
+ * enrollment and «اشتراك المنصة» the LMS (docs/ARABIC-STYLE.md).
+ */
+import type { ProvisionStatus } from './api.js';
+import type { L, Lang } from './i18n.js';
+import { round2 } from './eg/money.js';
+
+/* ------------------------------------------------------------------ plans & prices */
+
+/** `plans.code` (CHECK in platform migration 0002). */
+export const SAAS_PLAN_CODE_RE = /^[a-z][a-z0-9_]{1,30}$/;
+/** The hidden free plan of the centers that existed before the program (backfilled by 0002; never invoiced). */
+export const SAAS_FOUNDING_PLAN = 'founding';
+/** The one public plan «الباقة الاحترافية» (name editable): billable, 14-day trial. */
+export const SAAS_STANDARD_PLAN = 'standard';
+
+export const SAAS_PERIODS = ['month', 'year'] as const;
+export type SaasPeriod = (typeof SAAS_PERIODS)[number];
+
+/** Prices are stored and shown VAT-included (`amount_gross`); the net is gross ÷ (1 + rate). */
+export const SAAS_VAT_RATE = 0.14;
+export const SAAS_CURRENCY = 'EGP';
+
+export interface SaasPlanFeature {
+  /** Lucide icon name (no `@tui.` prefix) */
+  icon: string;
+  text: L;
+}
+
+/** One `plan_prices` row. Immutable once a subscription references it: a price change inserts a new row. */
+export interface SaasPriceDto {
+  id: number;
+  planId: number;
+  period: SaasPeriod;
+  /** VAT included (14%), EGP */
+  amountGross: number;
+  currency: typeof SAAS_CURRENCY;
+  active: boolean;
+  /** 'YYYY-MM-DD' */
+  validFrom: string;
+  /** product code in Odoo (Phase 2), e.g. 'ECMS-STD-M' */
+  odooProductCode: string | null;
+}
+
+/** One `plans` row with its prices (admin view). `limits` is stored, never enforced (non-goal). */
+export interface SaasPlanDto {
+  id: number;
+  code: string;
+  name: L;
+  tagline: L;
+  features: SaasPlanFeature[];
+  /** false = free (founding): the service refuses to invoice it */
+  billable: boolean;
+  isPublic: boolean;
+  trialDays: number;
+  highlight: boolean;
+  limits: Record<string, number>;
+  sort: number;
+  active: boolean;
+  prices: SaasPriceDto[];
+}
+
+/** A public plan on /pricing and in the JSON-LD `Offer`s (no internal ids). */
+export interface SaasPublicPlan {
+  code: string;
+  name: L;
+  tagline: L;
+  features: SaasPlanFeature[];
+  highlight: boolean;
+  trialDays: number;
+  /** active prices only; empty = «تواصل معنا» instead of a price */
+  prices: { period: SaasPeriod; amountGross: number; currency: typeof SAAS_CURRENCY }[];
+}
+
+/** GET API.saas.plans (public, platform host). */
+export interface SaasPlansResponse {
+  plans: SaasPublicPlan[];
+  vatRate: number;
+  currency: typeof SAAS_CURRENCY;
+}
+
+/** Net of a VAT-included amount (2 decimals): 1140 → 1000, 999 → 876.32. */
+export const saasNetOf = (gross: number): number => round2(gross / (1 + SAAS_VAT_RATE));
+
+/** «التوفير: {{n}}%» of a yearly price against 12 monthly ones (0 when there is no saving or no monthly price). */
+export function saasYearlySavingPct(monthlyGross: number | null | undefined, yearlyGross: number | null | undefined): number {
+  if (!monthlyGross || !yearlyGross || monthlyGross <= 0) return 0;
+  const pct = Math.round((1 - yearlyGross / (monthlyGross * 12)) * 100);
+  return pct > 0 ? pct : 0;
+}
+
+/** Monthly recurring revenue of one price (gross): yearly ÷ 12 (dashboard MRR; the net divides by 1.14 again). */
+export const saasMonthlyGross = (amountGross: number, period: SaasPeriod): number => round2(period === 'year' ? amountGross / 12 : amountGross);
+
+/* ------------------------------------------------------------------ subscription states & access */
+
+/** `subscriptions.state` (§4.1). */
+export const SUBSCRIPTION_STATES = ['trialing', 'active', 'past_due', 'read_only', 'locked', 'cancelled', 'ended'] as const;
+export type SubscriptionState = (typeof SUBSCRIPTION_STATES)[number];
+
+/** `tenants.access`: what the center may do (§4.3). Written only by the subscription service. */
+export const ACCESS_MODES = ['full', 'read_only', 'billing_only'] as const;
+export type AccessMode = (typeof ACCESS_MODES)[number];
+
+/** `subscriptions.billing_mode`: free (founding: always active, no timers, never invoiced) or invoiced. */
+export const SUBSCRIPTION_BILLING_MODES = ['free', 'invoice'] as const;
+export type SubscriptionBillingMode = (typeof SUBSCRIPTION_BILLING_MODES)[number];
+
+/** `platform_settings.enforcement`: restrictions stay `off` until billing is live, then `shadow` (14 days), then `on`. */
+export const ENFORCEMENT_MODES = ['off', 'shadow', 'on'] as const;
+export type EnforcementMode = (typeof ENFORCEMENT_MODES)[number];
+
+/** `tenants.source`: created in the console or by self-serve signup. */
+export const TENANT_SOURCES = ['console', 'signup'] as const;
+export type TenantSource = (typeof TENANT_SOURCES)[number];
+
+const ACCESS_OF: Record<SubscriptionState, AccessMode> = {
+  trialing: 'full', active: 'full', past_due: 'full',
+  read_only: 'read_only', cancelled: 'read_only',
+  locked: 'billing_only', ended: 'billing_only',
+};
+
+/** The access mode of a state (§4.3): full (trialing, active, past_due), read_only (read_only, cancelled), billing_only (locked, ended). */
+export const accessFor = (state: SubscriptionState): AccessMode => ACCESS_OF[state];
+
+const ACCESS_RANK: Record<AccessMode, number> = { full: 0, read_only: 1, billing_only: 2 };
+/** true when `to` allows less than `from` (a restriction). */
+export const isAccessRestriction = (from: AccessMode, to: AccessMode): boolean => ACCESS_RANK[to] > ACCESS_RANK[from];
+
+export const isSubscriptionState = (s: unknown): s is SubscriptionState => (SUBSCRIPTION_STATES as readonly unknown[]).includes(s);
+export const isAccessMode = (s: unknown): s is AccessMode => (ACCESS_MODES as readonly unknown[]).includes(s);
+
+/* ------------------------------------------------------------------ lifecycle */
+
+/** `platform_settings.lifecycle` (editable in /admin/settings/lifecycle). Days unless the name says otherwise. */
+export interface LifecycleTimers {
+  /** standard trial length (also the plan's `trial_days` default) */
+  trialDays: number;
+  /** full-access grace after an unpaid trial end (past_due) */
+  trialGraceDays: number;
+  /** full-access grace after an unpaid paid period (past_due) */
+  paidGraceDays: number;
+  /** read_only before the lock */
+  readOnlyDays: number;
+  /** locked (billing_only) before `ended` (then an archive candidate; a database is never dropped automatically) */
+  lockedDays: number;
+  /** read_only after a cancellation at period end, for the export */
+  cancelledReadOnlyDays: number;
+  /** a renewal invoice goes out this many days before a monthly period ends */
+  renewalLeadDaysMonthly: number;
+  /** … and before a yearly period ends */
+  renewalLeadDaysYearly: number;
+  /** a way to pay must have been offered at least this long before any restriction (RESTRICT_OK) */
+  offeredMinDays: number;
+}
+
+/** Decision 4 / §4.1 defaults. */
+export const DEFAULT_LIFECYCLE: Readonly<LifecycleTimers> = Object.freeze({
+  trialDays: 14,
+  trialGraceDays: 3,
+  paidGraceDays: 7,
+  readOnlyDays: 7,
+  lockedDays: 30,
+  cancelledReadOnlyDays: 30,
+  renewalLeadDaysMonthly: 7,
+  renewalLeadDaysYearly: 14,
+  offeredMinDays: 3,
+});
+
+/**
+ * What can move a subscription (§4.1). Timer events are raised by the lifecycle tick when their date has passed;
+ * `paid` only from a pulled Odoo state (`paid` / `in_payment`) of the CURRENT environment, applied once (§4.2 rule 2).
+ *  - trial_end      trial_ends_at passed, unpaid
+ *  - period_end     current_period_end passed, renewal unpaid (or cancel_at_period_end)
+ *  - grace_end      grace_ends_at passed (past_due)
+ *  - read_only_end  read_only_ends_at passed (read_only, or cancelled after its export window)
+ *  - locked_end     locked_ends_at passed
+ */
+export const SUBSCRIPTION_EVENTS = ['paid', 'trial_end', 'period_end', 'grace_end', 'read_only_end', 'locked_end'] as const;
+export type SubscriptionEvent = (typeof SUBSCRIPTION_EVENTS)[number];
+
+/** Inputs of the RESTRICT_OK rule (§4.2 rule 1) and the subscription facts a transition depends on. */
+export interface TransitionContext {
+  billingMode: SubscriptionBillingMode;
+  /** platform_settings.enforcement */
+  enforcement: EnforcementMode;
+  /** billing enabled and the last Odoo `ping` succeeded within 24 h with `portal_payment_enabled` */
+  billingReady: boolean;
+  /** a way to pay was offered at least `offeredMinDays` ago (an open invoice's offered_at, or a trial's pay_offered_at) */
+  payOffered: boolean;
+  /** `exempt_until` is unset or has passed */
+  exemptOver: boolean;
+  /** subscriptions.cancel_at_period_end */
+  cancelAtPeriodEnd?: boolean;
+}
+
+/** Why a due restriction did not happen. */
+export type RestrictBlock = 'enforcement_off' | 'billing_not_ready' | 'no_way_to_pay' | 'exempt';
+
+/**
+ * The outcome of one event:
+ *  - move     the state becomes `to` (write it, the event, `tenants.access` = accessFor(to), invalidate, purge — after commit)
+ *  - shadow   enforcement is `shadow` and the restriction would happen under `on`: record a `shadow_transition` event and an
+ *             alert, leave the state and access alone
+ *  - blocked  a restriction is due but not allowed (`reason`); nothing changes (the tick tries again next time)
+ *  - none     the event does not apply to this state (e.g. `paid` on an active subscription only extends its period)
+ */
+export type TransitionResult =
+  | { kind: 'move'; from: SubscriptionState; to: SubscriptionState }
+  | { kind: 'shadow'; from: SubscriptionState; to: SubscriptionState }
+  | { kind: 'blocked'; from: SubscriptionState; to: SubscriptionState; reason: RestrictBlock }
+  | { kind: 'none'; from: SubscriptionState };
+
+/** Raw transition table (§4.1), before the safety rules. Missing = the event does not apply. */
+const TABLE: Record<SubscriptionState, Partial<Record<SubscriptionEvent, SubscriptionState>>> = {
+  trialing: { paid: 'active', trial_end: 'past_due' },
+  active: { period_end: 'past_due' }, // cancel_at_period_end → cancelled (below); paid only extends the period
+  past_due: { paid: 'active', grace_end: 'read_only' },
+  read_only: { paid: 'active', read_only_end: 'locked' },
+  locked: { paid: 'active', locked_end: 'ended' }, // paid = the reactivation invoice
+  cancelled: { paid: 'active', read_only_end: 'ended' },
+  ended: { paid: 'active' }, // the owner can still pay a reactivation invoice (billing_only)
+};
+
+/** The first unmet RESTRICT_OK condition (enforcement aside), or null when every one holds. */
+function restrictBlock(c: TransitionContext, needsPayOffer: boolean): RestrictBlock | null {
+  if (!c.billingReady) return 'billing_not_ready';
+  if (needsPayOffer && !c.payOffered) return 'no_way_to_pay';
+  if (!c.exemptOver) return 'exempt';
+  return null;
+}
+
+/**
+ * The pure lifecycle transition function (§4.1 table + §4.2 safety rules); the lifecycle service applies its result
+ * inside runInPlatformTx() under `SELECT … FOR UPDATE` on the subscription row.
+ *  - founding (billing_mode `free`): always active — no event ever moves it (and it is never invoiced);
+ *  - a move that reduces access (accessFor) needs enforcement `on` ("no restriction without a way to pay"); a move to
+ *    `read_only` or `locked` needs ALL of RESTRICT_OK: enforcement `on`, billing ready, a way to pay offered
+ *    `offeredMinDays` earlier, `exempt_until` passed. With enforcement `off` it is blocked (`enforcement_off`); in `shadow`
+ *    a move that would pass under `on` is a `shadow` result, one that would not is blocked with the unmet condition;
+ *  - `cancelled` (the owner's own choice at period end) and `ended` need enforcement `on` and billing ready, not a pay
+ *    offer: paying a reactivation invoice is always possible from there;
+ *  - moves that keep or widen access (trial_end / period_end → past_due, paid → active, locked → ended) always apply.
+ */
+export function nextSubscriptionState(state: SubscriptionState, event: SubscriptionEvent, c: TransitionContext): TransitionResult {
+  if (c.billingMode === 'free') return { kind: 'none', from: state };
+  let to = TABLE[state][event];
+  if (state === 'active' && event === 'period_end' && c.cancelAtPeriodEnd) to = 'cancelled';
+  if (!to) return { kind: 'none', from: state };
+  if (!isAccessRestriction(accessFor(state), accessFor(to))) return { kind: 'move', from: state, to };
+  if (c.enforcement === 'off') return { kind: 'blocked', from: state, to, reason: 'enforcement_off' };
+  const block = restrictBlock(c, to === 'read_only' || to === 'locked');
+  if (block) return { kind: 'blocked', from: state, to, reason: block };
+  return c.enforcement === 'on' ? { kind: 'move', from: state, to } : { kind: 'shadow', from: state, to };
+}
+
+/** `subscription_events.kind` values written in Phase 1–2 (append-only log; `details` never holds personal data). */
+export const SUBSCRIPTION_EVENT_KINDS = [
+  'trial_started', 'invoice_issued', 'paid', 'period_extended', 'state_changed', 'shadow_transition', 'admin_override',
+  'reminder_sent', 'backfill_founding', 'env_switch_cancel', 'note',
+] as const;
+export type SubscriptionEventKind = (typeof SUBSCRIPTION_EVENT_KINDS)[number];
+
+/** `subscription_events.actor`: `system` | `admin:<id>` | `owner:<userId>` | `odoo`. */
+export type SubscriptionActor = 'system' | 'odoo' | `admin:${number}` | `owner:${number}`;
+
+/** Admin overrides (§4.6; POST API.platform.subscriptions.action): `accounting` or `owner` role, a reason, audited. */
+export const SUBSCRIPTION_OVERRIDES = ['extend-trial', 'exempt', 'set-founding', 'set-plan', 'force-state', 'note'] as const;
+export type SubscriptionOverride = (typeof SUBSCRIPTION_OVERRIDES)[number];
+
+export interface SubscriptionOverrideRequest {
+  /** required, shown in the timeline and platform_audit */
+  reason: string;
+  /** extend-trial: days to add (1–90) */
+  days?: number;
+  /** exempt: complimentary days until (YYYY-MM-DD; null clears) */
+  exemptUntil?: string | null;
+  /** set-founding: true = founding (free), false = back to the standard plan's trial/period */
+  founding?: boolean;
+  /** set-plan */
+  planCode?: string;
+  period?: SaasPeriod;
+  /** set-plan: now, or at the next renewal (next_price_id) */
+  when?: 'now' | 'renewal';
+  /** force-state: an allowed target (never bypasses the founding guard) */
+  state?: SubscriptionState;
+}
+
+/** A subscription as the platform admin sees it (center-detail «الاشتراك» panel; the engine model is `saas-subscription`). */
+export interface SaasSubscriptionDto {
+  id: number;
+  tenantId: number;
+  plan: { code: string; name: L; billable: boolean };
+  billingMode: SubscriptionBillingMode;
+  state: SubscriptionState;
+  access: AccessMode;
+  period: SaasPeriod | null;
+  /** 'YYYY-MM-DD' Africa/Cairo dates (period end inclusive) */
+  trialEndsAt: string | null;
+  currentPeriodStart: string | null;
+  currentPeriodEnd: string | null;
+  graceEndsAt: string | null;
+  readOnlyEndsAt: string | null;
+  lockedEndsAt: string | null;
+  cancelAtPeriodEnd: boolean;
+  exemptUntil: string | null;
+  /** ISO timestamp */
+  payOfferedAt: string | null;
+  version: number;
+}
+
+export interface SaasSubscriptionEventDto {
+  id: number;
+  /** ISO timestamp */
+  at: string;
+  kind: SubscriptionEventKind | string;
+  fromState: SubscriptionState | null;
+  toState: SubscriptionState | null;
+  actor: SubscriptionActor | string;
+  reason: string | null;
+  shadow: boolean;
+  details: Record<string, unknown>;
+}
+
+/**
+ * GET API.saas.subscription (center host, the owner `users.is_owner` only): the «اشتراك المركز» page and the banner.
+ * `/api/boot` carries only `access`; everything else comes from here.
+ */
+export interface CenterSubscriptionView {
+  state: SubscriptionState;
+  access: AccessMode;
+  plan: { code: string; name: L };
+  billingMode: SubscriptionBillingMode;
+  period: SaasPeriod | null;
+  trialEndsAt: string | null;
+  currentPeriodEnd: string | null;
+  graceEndsAt: string | null;
+  readOnlyEndsAt: string | null;
+  lockedEndsAt: string | null;
+  cancelAtPeriodEnd: boolean;
+  /** whole days left in the current trial / grace / read-only window (null when no timer runs) */
+  daysLeft: number | null;
+  /** false while billing is off (Phase 1): «الاشتراك الآن» shows «التواصل معنا» instead of a checkout */
+  billingEnabled: boolean;
+  /** wa.me target of «التواصل معنا» (platform_settings.brand.salesWhatsApp), digits only */
+  contactWhatsApp: string | null;
+}
+
+/* ------------------------------------------------------------------ signup (§5.4) */
+
+/** `platform_settings.signup.mode` (decision 9): off → the CTA goes to /demo; assisted → a lead + admin approval; instant → OTP + provisioning. */
+export const SIGNUP_MODES = ['off', 'assisted', 'instant'] as const;
+export type SignupMode = (typeof SIGNUP_MODES)[number];
+
+/** `signups.status`. */
+export const SIGNUP_STATUSES = ['started', 'otp_sent', 'verified', 'awaiting_approval', 'provisioning', 'done', 'failed', 'rejected', 'expired'] as const;
+export type SignupStatus = (typeof SIGNUP_STATUSES)[number];
+/** Statuses that hold the slug (the partial unique index on `signups.slug`). */
+export const SIGNUP_OPEN_STATUSES = ['started', 'otp_sent', 'verified', 'awaiting_approval', 'provisioning'] as const satisfies readonly SignupStatus[];
+
+/** «عدد الطلاب التقريبي» buckets (signup and lead forms). */
+export const STUDENTS_RANGES = ['lt_50', '50_150', '150_400', '400_1000', 'gt_1000'] as const;
+export type StudentsRange = (typeof STUDENTS_RANGES)[number];
+
+export const SIGNUP_LIMITS = {
+  /** signups per hour / per day before a request falls back to assisted (platform_settings.signup defaults) */
+  hourlyCap: 5,
+  dailyCap: 25,
+  /** the slug is reserved this long after step 3's check */
+  slugReserveMinutes: 30,
+  /** the `signup` JWT (aud `signup`, bound to the phone; kept in memory only) */
+  tokenTtlMinutes: 30,
+  /** a verified but abandoned signup becomes a `signup_abandoned` lead after this long (only with marketing consent) */
+  abandonedLeadAfterHours: 24,
+  /** password rules match the console (CreateTenantSchema) */
+  passwordMin: 8,
+  passwordMax: 200,
+} as const;
+
+export const SIGNUP_TOKEN_AUDIENCE = 'signup';
+/** The handoff JWT audience for a center: never accepted by staff guards (they resolve `t:<id>`). */
+export const handoffAudience = (tenantId: number): string => `handoff:t:${tenantId}`;
+/** Single use, 120 s, delivered in the URL fragment `#handoff=<token>` (§5.4 step 5). */
+export const HANDOFF_TTL_SEC = 120;
+export const HANDOFF_FRAGMENT = 'handoff';
+
+/** Consent stamps (terms / privacy versions come from the published legal pages). */
+export interface SaasConsents {
+  terms: boolean;
+  privacy: boolean;
+  marketing: boolean;
+  /** legal page versions accepted, e.g. { terms: '2026-10', privacy: '2026-10' } */
+  versions?: Record<string, string>;
+}
+
+/** UTM parameters captured at landing (utm_* plus the click ids). */
+export interface SaasUtm {
+  source?: string;
+  medium?: string;
+  campaign?: string;
+  term?: string;
+  content?: string;
+  gclid?: string;
+  fbclid?: string;
+}
+
+/** POST API.saas.signup.start — step 1 «بياناتك». The response is identical for any phone. */
+export interface SignupStartRequest {
+  ownerName: string;
+  /** Egyptian mobile in any accepted spelling (normalizeEgMobile) */
+  phone: string;
+  consents: SaasConsents;
+  planCode?: string;
+  period?: SaasPeriod;
+  utm?: SaasUtm;
+  /** the analytics client id (`_ecms_cid`) when analytics consent was given */
+  cid?: string | null;
+  lang: Lang;
+  /** honeypot: must stay empty */
+  website?: string;
+  /** signed time trap issued with the form (rejects instant bots) */
+  formToken?: string;
+}
+
+export interface SignupStartResponse {
+  signupId: string;
+  /** the mode this signup runs in (the caps may switch instant → assisted) */
+  mode: Exclude<SignupMode, 'off'>;
+  /** instant mode: the code was (or would have been) sent */
+  otp: OtpChallengeInfo | null;
+}
+
+/** POST API.saas.signup.verify — step 2 «تأكيد الرقم». */
+export interface SignupVerifyRequest {
+  code: string;
+}
+
+export interface SignupVerifyResponse {
+  /** the 30-minute `signup` JWT — keep it in memory only, never in localStorage */
+  token: string;
+  /** «لديك مركز مسجّل بالفعل»: the centers this (now proven) phone already owns */
+  existingCenters: FoundCenter[];
+}
+
+/** GET API.saas.signup.slug?s= — the live slug check of step 3. */
+export interface SignupSlugCheck {
+  slug: string;
+  available: boolean;
+  problem: 'slug_invalid' | 'slug_reserved' | 'slug_taken' | null;
+  /** `<slug>.ecms.tadreb.live` */
+  host: string;
+}
+
+/** POST API.saas.signup.complete — step 3 «بيانات مركزك» (Authorization: Bearer <signup token> in instant mode). */
+export interface SignupCompleteRequest {
+  centerNameAr: string;
+  centerNameEn?: string | null;
+  slug: string;
+  governorate: string;
+  studentsRange: StudentsRange;
+  /** instant: goes straight to TenantsService.create(); assisted: stored only as a scrypt hash until approval */
+  password: string;
+}
+
+/** GET API.saas.signup.status — step 4 «تجهيز مركزك» polls it (reuses shared/ui provision-checklist). */
+export interface SignupStatusResponse {
+  signupId: string;
+  status: SignupStatus;
+  /** provisioning progress once the center exists */
+  provision: ProvisionStatus | null;
+  /** «الدخول إلى مركزك»: `https://<slug>.<base>/admin/login#handoff=<token>` (instant, done) */
+  handoffUrl: string | null;
+  centerUrl: string | null;
+}
+
+/* ------------------------------------------------------------------ find my center (§5.5) */
+
+export interface FoundCenter {
+  slug: string;
+  nameAr: string;
+  nameEn: string | null;
+  /** the center's sign-in page */
+  url: string;
+}
+
+/** POST API.saas.findCenter.start — identical response whether or not the phone owns a center. */
+export interface FindCenterStartRequest {
+  phone: string;
+  lang: Lang;
+  website?: string;
+}
+export interface FindCenterStartResponse {
+  challengeId: string;
+  otp: OtpChallengeInfo;
+}
+/** POST API.saas.findCenter.verify */
+export interface FindCenterVerifyRequest {
+  challengeId: string;
+  code: string;
+}
+export interface FindCenterVerifyResponse {
+  centers: FoundCenter[];
+}
+
+/* ------------------------------------------------------------------ OTP (§3.7) */
+
+/** `otp_challenges.purpose`; each purpose has its own daily budget (the portal's is derived from the centers' caps). */
+export const OTP_PURPOSES = ['signup', 'find_center', 'portal_login'] as const;
+export type OtpPurpose = (typeof OTP_PURPOSES)[number];
+
+export const OTP_CHANNELS = ['sms', 'whatsapp'] as const;
+export type OtpChannel = (typeof OTP_CHANNELS)[number];
+
+/** `OTP_DELIVERY` env: off → signup falls back to assisted; log → the code goes to the log (refused in production); odoo → send_otp. */
+export const OTP_DELIVERY_MODES = ['off', 'log', 'odoo'] as const;
+export type OtpDeliveryMode = (typeof OTP_DELIVERY_MODES)[number];
+
+/** Odoo `send_otp.prefer`. Signup: SMS first, WhatsApp fallback, resends WhatsApp only; portal: WhatsApp first. */
+export const OTP_PREFER = ['sms_first', 'whatsapp_first', 'whatsapp_only'] as const;
+export type OtpPrefer = (typeof OTP_PREFER)[number];
+
+export const OTP_LIMITS = {
+  codeLength: 6,
+  ttlSec: 300,
+  maxAttempts: 5,
+  resendCooldownSec: 60,
+  perPhonePer15Min: 3,
+  perPhonePerDay: 6,
+  perIpPerHourSignup: 20,
+  perIpPerHourPortal: 60,
+  /** challenges are purged after this many days */
+  retentionDays: 7,
+} as const;
+
+/** The Odoo idempotency key of one delivery: a resend is a new key (it really sends), a network retry of a send is not. */
+export const otpSendKey = (challengeId: string, sendCount: number): string => `otp:${challengeId}:${sendCount}`;
+
+/** What the client learns about a challenge (never whether the phone exists). */
+export interface OtpChallengeInfo {
+  /** «تم إرسال الرمز عبر واتساب» / «تم إرسال الرمز في رسالة نصية»; null when nothing is said (unknown phone, assisted) */
+  channel: OtpChannel | null;
+  /** seconds until «إعادة الإرسال» is allowed */
+  resendAfterSec: number;
+  expiresInSec: number;
+}
+
+/* ------------------------------------------------------------------ leads (§5.1 /demo, /contact) */
+
+export const LEAD_KINDS = ['demo', 'contact', 'pricing', 'assisted_signup', 'signup_abandoned'] as const;
+export type LeadKind = (typeof LEAD_KINDS)[number];
+/** Kinds a public form may send (the others are created by the signup flow). */
+export const PUBLIC_LEAD_KINDS = ['demo', 'contact', 'pricing'] as const satisfies readonly LeadKind[];
+export type PublicLeadKind = (typeof PUBLIC_LEAD_KINDS)[number];
+
+export const LEAD_STATUSES = ['new', 'contacted', 'demo_scheduled', 'qualified', 'won', 'lost', 'spam'] as const;
+export type LeadStatus = (typeof LEAD_STATUSES)[number];
+/** Statuses that close a lead (`closed_at`; lost / spam are purged 24 months later). */
+export const LEAD_CLOSED_STATUSES = ['won', 'lost', 'spam'] as const satisfies readonly LeadStatus[];
+
+export const LEAD_ACTIVITY_KINDS = ['note', 'call', 'whatsapp', 'status', 'demo'] as const;
+export type LeadActivityKind = (typeof LEAD_ACTIVITY_KINDS)[number];
+
+export const LEAD_LIMITS = {
+  nameMax: 120,
+  messageMax: 2000,
+  /** per IP hash and per phone, counted in the DB (survive restarts) */
+  perIpPerHour: 5,
+  perPhonePerDay: 3,
+} as const;
+
+/** POST API.publicSite.leads (JSON; `leadsForm` is the no-JS form post that answers 303). */
+export interface LeadRequest {
+  kind: PublicLeadKind;
+  name: string;
+  phone: string;
+  email?: string | null;
+  centerName?: string | null;
+  governorate?: string | null;
+  studentsRange?: StudentsRange | null;
+  message?: string | null;
+  preferredTime?: string | null;
+  /** the page path the form was on */
+  sourcePath?: string | null;
+  utm?: SaasUtm;
+  lang: Lang;
+  consent: { privacy: boolean; marketing: boolean };
+  website?: string;
+  formToken?: string;
+}
+
+export interface LeadResponse {
+  ok: true;
+}
+
+/* ------------------------------------------------------------------ handoff (§5.4 step 5, 1b) */
+
+/** POST API.saas.handoff on the center host (`X-ECMS: 1` + Origin): the normal session (AuthResponse). */
+export interface HandoffRequest {
+  token: string;
+}
+
+/* ------------------------------------------------------------------ error codes */
+
+/**
+ * `ApiError.code` values of the commerce endpoints (web i18n: errors.<code>). 402 subscription_* come from the
+ * SubscriptionAccessGuard (Phase 2).
+ */
+export const SAAS_ERROR_CODES = [
+  'signup_closed', 'signup_rate_limited', 'signup_not_found', 'signup_bad_state', 'signup_token_invalid', 'signup_expired',
+  'slug_invalid', 'slug_reserved', 'slug_taken',
+  'otp_invalid', 'otp_expired', 'otp_attempts_exceeded', 'otp_resend_too_soon', 'otp_rate_limited', 'otp_budget_exhausted',
+  'otp_not_configured', 'otp_delivery_failed',
+  'handoff_invalid', 'lead_rate_limited', 'form_rejected',
+  'plan_not_found', 'plan_not_billable', 'price_immutable',
+  'subscription_not_found', 'subscription_conflict', 'subscription_override_invalid',
+  'subscription_read_only', 'subscription_billing_only', 'owner_only', 'billing_unavailable',
+] as const;
+export type SaasErrorCode = (typeof SAAS_ERROR_CODES)[number];

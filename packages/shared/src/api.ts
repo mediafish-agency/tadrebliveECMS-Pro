@@ -3,6 +3,7 @@ import type { M2O } from './model.js';
 import type { ScheduleSlot } from './eg/calendar.js';
 import { DEFAULT_NAV_PREFS, DEFAULT_NOTIFICATION_PREFS, NOTIF_LIMITS } from './notifications.js';
 import type { ReceiptPaper } from './receipt.js';
+import type { AccessMode } from './commerce.js';
 import type { MarkRejected, SavedSessionMarks, SessionMarksSettings } from './marks.js';
 import type { NavPrefs, NavPrefsPatch, NotificationPrefs } from './notifications.js';
 
@@ -34,6 +35,11 @@ export interface BootResponse {
   platformHost: string;
   tenant: TenantPublicInfo | null;
   version: string;
+  /**
+   * The center's access mode (`tenants.access`, commerce.ts): `full`, `read_only` or `billing_only` (the minimal paywall
+   * shell). Center hosts only; absent on the platform host. Subscription details come from API.saas.subscription.
+   */
+  access?: AccessMode;
 }
 
 export interface UserSettings {
@@ -903,7 +909,13 @@ export interface CreateTenantRequest {
   slug: string;
   nameAr: string;
   nameEn?: string | null;
+  /** @deprecated accepted and ignored (the legacy `tenants.plan` is written 'trial'); choose `subscription.planCode` */
   plan?: 'trial' | 'basic' | 'pro';
+  /**
+   * The center's SaaS subscription: `founding` (free, never invoiced) or a billable plan's trial (`standard`). Optional
+   * while the console migrates (W1); the commerce service decides the default.
+   */
+  subscription?: { planCode: string };
   ownerName: string;
   /** Egyptian mobile — also the owner's login */
   ownerPhone: string;
@@ -931,7 +943,18 @@ export interface CreateTenantResponse {
   status: ProvisionStatus;
 }
 
-export const RESERVED_SLUGS = ['www', 'api', 'admin', 'app', 'static', 'cdn', 'mail', 'ecms', 'platform', 'status', 'help', 'internal', 'demo-admin'];
+/**
+ * Slugs no center may take (subdomains and paths of the platform). Never add a LIVE center's slug ('demo' and
+ * 'ibrahiemel-tatawy' stay allowed): tls-ask refuses a reserved slug, so that center would lose its certificate. A unit
+ * test (reserved-slugs.spec.ts) and the API's startup self-check guard this. 'en' / 'ar' need no entry (SLUG_RE wants
+ * 3+ characters).
+ */
+export const RESERVED_SLUGS = [
+  'www', 'api', 'admin', 'app', 'static', 'cdn', 'mail', 'ecms', 'platform', 'status', 'help', 'internal', 'demo-admin',
+  // sales & marketing program (docs/SAAS-DESIGN.md §2.6)
+  'blog', 'pricing', 'signup', 'signin', 'login', 'portal', 'billing', 'pay', 'files', 'media', 'assets', 'support', 'account',
+  'dashboard', 'sites', 'preview', 'docs', 'console', 'sandbox', 'odoo', 'tadreb', 'sales', 'subscription',
+];
 export const SLUG_RE = /^[a-z][a-z0-9-]{2,30}$/;
 
 export type { ScheduleSlot };

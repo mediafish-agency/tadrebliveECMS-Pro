@@ -74,6 +74,25 @@ export const NOTIF_KINDS = {
   /* account: about the recipient's own account, cannot be muted */
   'account.roles_changed': { category: 'account', severity: 'info', icon: 'shield-check' },
   'account.password_reset': { category: 'account', severity: 'warning', icon: 'key-round' },
+  /*
+   * «اشتراك المركز» (commerce.ts, docs/SAAS-DESIGN.md §4.5): to the center owner (users.is_owner) only; category account
+   * (cannot be muted). Dates are 'YYYY-MM-DD' (Cairo), amounts EGP numbers. Params:
+   *   trial_ending      days, endsAt                       trial_ended / past_due   graceEndsAt
+   *   read_only         endsAt                              locked                   —
+   *   reactivated       periodEnd                           paid                     invoiceNo, amount, periodEnd
+   *   invoice_issued / payment_due   invoiceNo, amount, dueDate    reference_issued  reference, amount, expiresAt
+   * Link: /subscription (the top-level route; /admin/subscription under the /admin base).
+   */
+  'subscription.trial_ending': { category: 'account', severity: 'warning', icon: 'hourglass' },
+  'subscription.trial_ended': { category: 'account', severity: 'warning', icon: 'calendar-x-2' },
+  'subscription.past_due': { category: 'account', severity: 'warning', icon: 'clock-alert' },
+  'subscription.read_only': { category: 'account', severity: 'danger', icon: 'eye' },
+  'subscription.locked': { category: 'account', severity: 'danger', icon: 'lock' },
+  'subscription.reactivated': { category: 'account', severity: 'success', icon: 'circle-check' },
+  'subscription.invoice_issued': { category: 'account', severity: 'info', icon: 'receipt-text' },
+  'subscription.payment_due': { category: 'account', severity: 'warning', icon: 'calendar-clock' },
+  'subscription.reference_issued': { category: 'account', severity: 'info', icon: 'ticket' },
+  'subscription.paid': { category: 'account', severity: 'success', icon: 'badge-check' },
   /* owner / admin announcement: `title` + `body` are the text, cannot be muted */
   announcement: { category: 'announcement', severity: 'info', icon: 'megaphone' },
 } as const satisfies Record<string, NotifKindDef>;

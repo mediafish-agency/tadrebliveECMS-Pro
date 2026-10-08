@@ -313,4 +313,48 @@ export const TID = {
     queueContinue: 'rem-queue-continue',
     unsentOnly: 'rem-unsent-only', scope: (scope: string) => `rem-scope-${scope}`,
   },
+  /* ---------------------------------------------------------------- sales & marketing (docs/SAAS-DESIGN.md, Phase 1) */
+  /** the /signup wizard (W3): «بياناتك» → «تأكيد الرقم» → «بيانات مركزك» → «تجهيز مركزك» */
+  signup: {
+    step: (i: number) => `signup-step-${i}`,
+    ownerName: 'signup-owner-name', phone: 'signup-phone', terms: 'signup-terms', privacy: 'signup-privacy', marketing: 'signup-marketing',
+    start: 'signup-start',
+    /** the six code boxes (one input with autocomplete="one-time-code") and the resend countdown */
+    otp: 'signup-otp', resend: 'signup-resend', verify: 'signup-verify', channel: 'signup-channel',
+    centerNameAr: 'signup-center-name-ar', centerNameEn: 'signup-center-name-en', slug: 'signup-slug', slugStatus: 'signup-slug-status',
+    governorate: 'signup-governorate', studentsRange: 'signup-students-range', password: 'signup-password', complete: 'signup-complete',
+    progress: 'signup-progress', enter: 'signup-enter', assistedDone: 'signup-assisted-done',
+    /** «لديك مركز مسجّل بالفعل»: a center the verified phone already owns, by position */
+    existingCenter: (i: number) => `signup-existing-${i}`,
+  },
+  /** «اشتراك المركز» on a center host: the page (owner only) and the shell banner slot (W3) */
+  subscription: {
+    page: 'subscription-page', state: 'subscription-state', plan: 'subscription-plan', daysLeft: 'subscription-days-left',
+    subscribe: 'subscription-subscribe', contact: 'subscription-contact',
+    banner: 'subscription-banner', bannerAction: 'subscription-banner-action', bannerDismiss: 'subscription-banner-dismiss',
+  },
+  /** the /admin console (W1) */
+  admin: {
+    /** a page still waiting for its work package */
+    placeholder: 'admin-placeholder',
+    dashboard: 'admin-dashboard', kpi: (key: string) => `admin-kpi-${key}`, alerts: 'admin-alerts', alertAck: (id: number) => `admin-alert-ack-${id}`,
+    subscriptionPanel: 'admin-subscription-panel', override: (action: string) => `admin-override-${action}`, overrideReason: 'admin-override-reason',
+    founding: 'admin-founding', trial: 'admin-trial',
+    signupApprove: 'admin-signup-approve', signupReject: 'admin-signup-reject',
+    leadsBoard: 'admin-leads-board', leadCard: (id: number) => `admin-lead-${id}`, leadColumn: (status: string) => `admin-lead-column-${status}`,
+    settingsSave: 'admin-settings-save', settingsField: (key: string) => `admin-setting-${key}`,
+    odooPing: 'admin-odoo-ping', odooTestOtp: 'admin-odoo-test-otp',
+    staffCreate: 'admin-staff-create', staffRole: 'admin-staff-role',
+  },
+  /** the CMS editor (W2): outline, preview, inspector, top bar, media library */
+  cms: {
+    pageRow: (id: number) => `cms-page-${id}`, newPage: 'cms-new-page',
+    outline: 'cms-outline', section: (id: string) => `cms-section-${id}`, addSection: 'cms-add-section', blockOption: (type: string) => `cms-block-${type}`,
+    sectionHide: (id: string) => `cms-section-hide-${id}`, sectionDuplicate: (id: string) => `cms-section-duplicate-${id}`, sectionDelete: (id: string) => `cms-section-delete-${id}`,
+    preview: 'cms-preview', device: (w: number) => `cms-device-${w}`, previewLang: (lang: string) => `cms-preview-${lang}`,
+    inspector: 'cms-inspector', field: (path: string) => `cms-field-${path}`, copyArabic: (path: string) => `cms-copy-ar-${path}`,
+    status: 'cms-status', saved: 'cms-saved', publish: 'cms-publish', publishNow: 'cms-publish-now', schedule: 'cms-schedule',
+    history: 'cms-history', restore: (versionNo: number) => `cms-restore-${versionNo}`, shareLink: 'cms-share-link', stale: 'cms-stale',
+    mediaUpload: 'cms-media-upload', mediaItem: (id: number) => `cms-media-${id}`, mediaAlt: 'cms-media-alt',
+  },
 } as const;
