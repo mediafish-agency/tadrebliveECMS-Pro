@@ -16,6 +16,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { LmsModule } from './modules/lms/lms.module.js';
 import { MarksModule } from './modules/marks/marks.module.js';
 import { ExamsModule } from './modules/marks/exams.module.js';
+import { PosModule } from './modules/pos/pos.module.js';
 
 /**
  * Root module. Routes are declared with FULL paths on each controller ('api/...', 'internal/...'):
@@ -26,7 +27,7 @@ import { ExamsModule } from './modules/marks/exams.module.js';
     TenancyModule, AuthModule, PlatformModule, HealthModule,
     RegistryModule, ImportExportModule, SettingsModule, UsersModule,
     GroupsModule, AttendanceModule, BillingModule, DashboardModule, RemindersModule, NotificationsModule, LmsModule,
-    MarksModule, ExamsModule,
+    MarksModule, ExamsModule, PosModule,
   ],
 })
 export class AppModule {}
