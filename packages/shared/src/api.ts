@@ -954,6 +954,8 @@ export const RESERVED_SLUGS = [
   // sales & marketing program (docs/SAAS-DESIGN.md §2.6)
   'blog', 'pricing', 'signup', 'signin', 'login', 'portal', 'billing', 'pay', 'files', 'media', 'assets', 'support', 'account',
   'dashboard', 'sites', 'preview', 'docs', 'console', 'sandbox', 'odoo', 'tadreb', 'sales', 'subscription',
+  // the example center of the public site, the copy deck and the sample links («مركز النور التعليمي», docs/design/copy)
+  'alnour',
 ];
 export const SLUG_RE = /^[a-z][a-z0-9-]{2,30}$/;
 
