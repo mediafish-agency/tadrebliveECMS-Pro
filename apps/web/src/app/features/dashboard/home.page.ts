@@ -7,7 +7,7 @@ import { TuiAvatar, TuiSkeleton } from '@taiga-ui/kit';
 import { TuiCardLarge, TuiHeader } from '@taiga-ui/layout';
 import { ECMS_CARD_OPTIONS } from '../../core/ui/card-options';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
-import { API, TID, round2, type DashboardData } from '@ecms/shared';
+import { API, TID, canCollectAtPos, round2, type DashboardData } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { AppContext } from '../../core/context/app-context';
 import { I18N_PIPES, MoneyPipe, NumPipe } from '../../core/i18n/pipes';
@@ -64,7 +64,8 @@ export class HomePage {
   readonly dashboard = rxResource({ stream: () => this.http.get<DashboardData>(API.dashboard) });
   readonly data = computed(() => (this.dashboard.hasValue() ? this.dashboard.value() : null));
 
-  readonly canCollect = computed(() => this.auth.can('payment:collect'));
+  /** «تحصيل»: payment:collect, never a teacher-limited user */
+  readonly canCollect = computed(() => canCollectAtPos(this.auth.user()));
   readonly canCreateStudent = computed(() => this.auth.can('student:create'));
   readonly canImport = computed(() => this.auth.can('student:import'));
 

@@ -57,11 +57,10 @@
   flex: 1 1 auto; min-inline-size: 0; block-size: 100%; border: 0; outline: none; background: transparent; color: var(--ecms-text);
   font: var(--ecms-font-title); font-weight: 500; line-height: 1.6;
   &::placeholder { color: var(--ecms-text-3); font-weight: 400; font-size: 18px; }
-  &::-webkit-search-cancel-button { display: none; }
 }
 
 /* ---------------------------------------------------------------- message line */
-.msg-row { min-block-size: 44px; padding: var(--ecms-space-2) var(--ecms-space-4) 0; }
+.msg-row { display: grid; gap: var(--ecms-space-2); min-block-size: 44px; padding: var(--ecms-space-2) var(--ecms-space-4) 0; }
 .msg {
   display: flex; align-items: center; gap: var(--ecms-space-2); margin: 0; padding: var(--ecms-space-2) var(--ecms-space-3);
   border-radius: var(--ecms-radius-m); font-weight: 500; animation: msg-in 180ms var(--ecms-ease);
@@ -69,6 +68,7 @@
   &[data-kind='ok'] { background: var(--ecms-ok-bg); color: var(--ecms-ok); }
   &[data-kind='warn'] { background: var(--ecms-warn-bg); color: var(--ecms-warn); }
   &[data-kind='bad'] { background: var(--ecms-bad-bg); color: var(--ecms-bad); }
+  > span { flex: 1; }
 }
 @keyframes msg-in { from { opacity: 0; transform: translateY(-4px); } }
 

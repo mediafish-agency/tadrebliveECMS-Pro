@@ -13,9 +13,6 @@ import { PLATFORM_MENU, TENANT_MENU, matchMenuItem } from './menu';
 import { Sidebar } from './sidebar';
 import { Topbar } from './topbar';
 
-/** The app already landed on the user's home page (UserSettings.home) once since it was loaded. */
-let shellLanded = false;
-
 /** Below this width the sidebar becomes an overlay drawer. */
 const MOBILE_QUERY = '(max-width: 959.98px)';
 
@@ -102,7 +99,7 @@ export class Shell {
     // The shell is a route component, so it always exists before the NavigationEnd of the navigation that created it.
     this.router.events.pipe(filter((e) => e instanceof NavigationEnd), takeUntilDestroyed(destroyRef)).subscribe((e) => {
       this.mobileOpen.set(false);
-      this.onNavigationEnd((e as NavigationEnd).urlAfterRedirects);
+      this.onNavigationEnd((e as NavigationEnd).urlAfterRedirects, (e as NavigationEnd).id);
     });
     // leaving the mobile layout closes the drawer
     effect(() => {
@@ -144,12 +141,12 @@ export class Shell {
     if (this.isMobile()) this.mobileOpen.set(false);
   }
 
-  private onNavigationEnd(url: string) {
+  private onNavigationEnd(url: string, navigationId: number) {
     const path = url.split(/[?#]/)[0] || '/';
-    // the user's home page is where the APP opens, once: a later «/» (e.g. «الرجوع إلى النظام» on the full-screen
-    // reception screen, which re-creates the shell) is the dashboard itself
-    const first = !shellLanded;
-    shellLanded = true;
+    // the user's home page is where the APP opens: only its very first navigation (the router counts from 1) lands
+    // there. A later «/» — «الرجوع إلى النظام» on the full-screen reception screen, which re-creates the shell, even
+    // when the app was opened on /pos itself — is the dashboard.
+    const first = navigationId === 1;
     if (path !== '/') return;
     if (this.ctx.isPlatform()) {
       void this.router.navigateByUrl(PLATFORM_HOME, { replaceUrl: true });

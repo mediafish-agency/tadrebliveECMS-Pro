@@ -210,6 +210,134 @@ describe('ScanRouter: a scanner burst vs a person typing', () => {
   });
 });
 
+describe('ScanRouter: review findings (N5)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('a scanner that pauses before its CR: the scan is taken at the pause and the late Enter is swallowed (≤ 150 ms)', () => {
+    const { scans, press, wait } = harness();
+    press([...'ST00001'], 5);
+    wait(80); // the scan gap passes first
+    expect(scans).toEqual(['ST00001']);
+    const [late] = press(['Enter'], 1);
+    expect(late!.prevented).toBe(true);
+    expect(late!.stopped).toBe(true);
+    // a person's Enter later on is theirs again
+    wait(400);
+    const [own] = press(['Enter'], 1);
+    expect(own!.prevented).toBe(false);
+    expect(scans).toEqual(['ST00001']);
+  });
+
+  it('the amount is the target: four fast digits + Enter are an amount typed, not a lookup', () => {
+    let t = 0;
+    const scans: string[] = [];
+    const typed: string[] = [];
+    const router = new ScanRouter({ onScan: (s) => scans.push(s), onType: (k) => typed.push(k), now: () => t, digitsAreTyping: () => true });
+    for (const ch of '1500') {
+      t += 50;
+      router.handle(key(ch));
+    }
+    const enter = key('Enter');
+    router.handle(enter);
+    expect(scans).toEqual([]);
+    expect(typed).toEqual(['1', '5', '0', '0']);
+    expect(enter.prevented).toBe(false);
+    // … and with a pause instead of Enter too
+    for (const ch of '250') {
+      t += 20;
+      router.handle(key(ch));
+    }
+    t += 500;
+    router.handle(key('7'));
+    vi.advanceTimersByTime(100);
+    expect(scans).toEqual([]);
+    expect(typed.join('')).toBe('15002507');
+  });
+
+  it('the amount is the target: a code-like burst with a suffix is still a scan (letters, or 0-padded digits / a mobile)', () => {
+    let t = 0;
+    const scans: string[] = [];
+    const router = new ScanRouter({ onScan: (s) => scans.push(s), onType: () => undefined, now: () => t, digitsAreTyping: () => true });
+    const burst = (text: string) => {
+      for (const ch of [...text, 'Enter']) {
+        t += 5;
+        router.handle(key(ch));
+      }
+      t += 1000;
+    };
+    burst('ST00001');
+    burst('00042');
+    burst('01012345678');
+    expect(scans).toEqual(['ST00001', '00042', '01012345678']);
+  });
+
+  it('a scan into a POS box (a score, a note, the reference): taken as a scan, the box gets its text back, Enter never reaches it', () => {
+    let t = 0;
+    const scans: string[] = [];
+    const typed: string[] = [];
+    const box = { tagName: 'INPUT', type: 'text', value: '8', dispatchEvent: vi.fn(() => true) };
+    const router = new ScanRouter({ onScan: (s) => scans.push(s), onType: (k) => typed.push(k), now: () => t, fieldScan: (x) => x === box });
+    /** a key typed into the box: the browser's default action appends it unless prevented */
+    const type = (k: string, every: number) => {
+      const e = key(k, { target: box });
+      router.handle(e);
+      if (!e.prevented && k.length === 1) box.value += k;
+      t += every;
+      return e;
+    };
+    for (const ch of 'ST00001') type(ch, 5);
+    expect(box.value).toBe('8ST00001');
+    const enter = type('Enter', 5);
+    expect(scans).toEqual(['ST00001']);
+    expect(enter.prevented).toBe(true);
+    expect(enter.stopped).toBe(true);
+    expect(box.value).toBe('8');
+    expect(box.dispatchEvent).toHaveBeenCalledTimes(1);
+    expect(typed).toEqual([]);
+  });
+
+  it('a person in a POS box: their keys stay in the box, a short burst + Enter is theirs (save), Backspace is not the amount\'s', () => {
+    let t = 0;
+    const scans: string[] = [];
+    const typed: string[] = [];
+    const box = { tagName: 'INPUT', type: 'text', value: '' };
+    const router = new ScanRouter({ onScan: (s) => scans.push(s), onType: (k) => typed.push(k), now: () => t, fieldScan: (x) => x === box });
+    const events = ['1', '2', 'Enter'].map((k) => {
+      const e = key(k, { target: box });
+      router.handle(e);
+      t += 10;
+      return e;
+    });
+    expect(events.every((e) => !e.prevented)).toBe(true);
+    const bs = key('Backspace', { target: box });
+    router.handle(bs);
+    t += 300;
+    for (const ch of 'ABCDEFG') {
+      router.handle(key(ch, { target: box }));
+      t += 200; // slow: a person typing a note
+    }
+    router.handle(key('Enter', { target: box }));
+    expect(scans).toEqual([]);
+    expect(typed).toEqual([]);
+    expect(bs.prevented).toBe(false);
+  });
+
+  it('other text fields (the scan box, a dialog) are still left alone entirely', () => {
+    let t = 0;
+    const scans: string[] = [];
+    const scanBox = { tagName: 'INPUT', type: 'search', value: '' };
+    const router = new ScanRouter({ onScan: (s) => scans.push(s), now: () => t, fieldScan: () => false });
+    for (const ch of [...'ST00001', 'Enter']) {
+      const e = key(ch, { target: scanBox });
+      router.handle(e);
+      expect(e.prevented).toBe(false);
+      t += 5;
+    }
+    expect(scans).toEqual([]);
+  });
+});
+
 describe('decodeBurst / isTextField', () => {
   it('ASCII keys as typed (Caps Lock applied); any other layout through the codes', () => {
     expect(decodeBurst([...'Ab-1'].map((k) => ({ key: k, code: '', shift: false })))).toBe('Ab-1');

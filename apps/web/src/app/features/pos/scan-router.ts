@@ -8,7 +8,9 @@
  *  - anything slower is a person: each key goes to the active target (`onType`, e.g. the «تحصيل» amount) once the gap
  *    has passed.
  * Keys typed in a real text field (input, textarea, contenteditable) and IME composition are left alone: the field
- * gets them as usual. A burst is decoded through KeyboardEvent.code (`scanKeyChar`, the US key), so a PC left on the
+ * gets them as usual — except in the POS's own boxes (`fieldScan`), where a long burst ended by Enter is still taken as
+ * a scan and the box gets its text back. While the amount is the target, digits are a person typing an amount unless
+ * they end with Enter / Tab and look like a code. A late suffix (Enter within 150 ms after a scan) is swallowed too. A burst is decoded through KeyboardEvent.code (`scanKeyChar`, the US key), so a PC left on the
  * Arabic layout still scans «ST00001», not «ٍلإ00001».
  * Pure (no Angular, no DOM types needed): unit-tested in scan-router.spec.ts.
  */
@@ -16,6 +18,10 @@ import { scanKeyChar } from '@ecms/shared';
 
 /** A burst shorter than this is a person typing fast, not a scan. */
 export const SCAN_MIN_CHARS = 4;
+/** In a POS text field (a score, a note, the reference) only a burst this long ended by Enter / Tab is a scan. */
+export const FIELD_SCAN_MIN_CHARS = 6;
+/** A lone Enter / Tab this soon after a scan is its late suffix (the scanner paused before it): swallowed too. */
+export const SUFFIX_GRACE_MS = 150;
 /** Keys closer than this are a scanner (the terminal setting «الفاصل بين ضغطات القارئ»). */
 export const SCAN_GAP_DEFAULT_MS = 60;
 /** The longest scan kept (POS_LIMITS.queryMax is 100: longer text is cut by the caller). */
@@ -48,6 +54,17 @@ export interface ScanRouterOptions {
    * keys are routed like the document's and never typed into it.
    */
   captureIn?: (target: unknown) => boolean;
+  /**
+   * A text field where a person types (the POS score, note and reference boxes) but a scan must not get lost: its keys
+   * still go into it, and a burst of at least FIELD_SCAN_MIN_CHARS ended by Enter / Tab is a scan — the field gets
+   * back the text it had before the burst (with an `input` event) and the Enter never reaches it.
+   */
+  fieldScan?: (target: unknown) => boolean;
+  /**
+   * The amount is the active target («تحصيل»): a burst of digits is a person typing an amount, unless it ends with Enter
+   * / Tab and looks like a code (four or more digits starting with 0: a padded code, a mobile number).
+   */
+  digitsAreTyping?: () => boolean;
   /** clock and timers (tests) */
   now?: () => number;
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -67,6 +84,8 @@ const NON_TEXT_INPUTS = new Set(['button', 'checkbox', 'color', 'file', 'image',
 
 /** A single printable ASCII character (what the US layout types). */
 const isAscii = (key: string): boolean => key.length === 1 && key >= ' ' && key <= '~';
+const DIGITS_ONLY = /^[0-9.]+$/;
+const CODE_LIKE_DIGITS = /^0[0-9]{3,}$/;
 
 /** The key types into the focused element: an input that holds text, a textarea, a select or contenteditable. */
 export function isTextField(target: unknown): boolean {
@@ -93,6 +112,11 @@ export class ScanRouter {
   private buf: BufferedKey[] = [];
   private lastAt = 0;
   private timer: unknown = null;
+  /** the POS field the burst is typed into (fieldScan), and its text before the burst */
+  private field: unknown = null;
+  private fieldStart: string | null = null;
+  /** when the last scan was emitted (a late suffix within SUFFIX_GRACE_MS is swallowed) */
+  private lastScanAt = Number.NEGATIVE_INFINITY;
   private readonly now: () => number;
   private readonly setTimer: (fn: () => void, ms: number) => unknown;
   private readonly clearTimer: (handle: unknown) => void;
@@ -122,12 +146,16 @@ export class ScanRouter {
   reset(): void {
     this.stopTimer();
     this.buf = [];
+    this.field = null;
+    this.fieldStart = null;
   }
 
   handle(e: ScanKeyEvent): void {
     if (e.isComposing || e.keyCode === 229) return;
     const captured = !!this.opts.captureIn?.(e.target);
-    if (!captured && isTextField(e.target)) {
+    const inField = !captured && isTextField(e.target);
+    const fieldTarget = inField && this.opts.fieldScan?.(e.target) ? e.target : null;
+    if (inField && !fieldTarget) {
       // a field took the focus in the middle of a burst: what came before was typed outside it
       if (this.buf.length) this.settle();
       return;
@@ -139,16 +167,22 @@ export class ScanRouter {
     if (MODIFIERS.has(e.key)) return; // the scanner's own Shift between the characters
 
     const now = this.now();
-    // the previous burst ended in a pause the timer has not reported yet (keys dispatched back to back)
-    if (this.buf.length && now - this.lastAt > this.gap()) this.settle();
+    // the previous burst ended in a pause the timer has not reported yet (keys dispatched back to back), or it was
+    // typed somewhere else (a field burst and a page burst never mix)
+    if (this.buf.length && (now - this.lastAt > this.gap() || this.field !== fieldTarget)) this.settle();
 
     if (SUFFIX_KEYS.has(e.key) || SUFFIX_KEYS.has(e.code)) {
-      if (this.buf.length >= SCAN_MIN_CHARS) {
+      if (this.isScan(true)) {
         e.preventDefault();
         e.stopPropagation();
-        this.emitScan();
+        this.emitScan(now);
+      } else if (!this.buf.length && now - this.lastScanAt <= SUFFIX_GRACE_MS) {
+        // the scanner's CR after a pause: the scan was already taken, its suffix never presses anything
+        e.preventDefault();
+        e.stopPropagation();
+        this.lastScanAt = Number.NEGATIVE_INFINITY;
       } else {
-        if (this.buf.length) this.flushTyped();
+        if (this.buf.length) this.settle(false);
         if (captured) e.preventDefault();
       }
       return;
@@ -157,13 +191,18 @@ export class ScanRouter {
     // a key that types a character on the US layout (whatever the active layout types), or an ASCII key of its own
     const char = scanKeyChar(e.code, e.shiftKey) !== null || isAscii(e.key);
     if (!char) {
-      // arrows, F-keys, Backspace…: a person
-      if (this.buf.length) this.flushTyped();
-      if (EDIT_KEYS.has(e.key)) this.opts.onType?.(e.key);
+      // arrows, F-keys, Backspace…: a person (in a POS field the field handles them itself)
+      if (this.buf.length) this.settle(false);
+      if (EDIT_KEYS.has(e.key) && !fieldTarget) this.opts.onType?.(e.key);
       if (captured && EDIT_KEYS.has(e.key)) e.preventDefault();
       return;
     }
     if (captured) e.preventDefault();
+    if (!this.buf.length) {
+      this.field = fieldTarget;
+      const v = (fieldTarget as { value?: unknown } | null)?.value;
+      this.fieldStart = typeof v === 'string' ? v : null;
+    }
     if (this.buf.length < BUFFER_MAX) this.buf.push({ key: e.key, code: e.code, shift: e.shiftKey });
     this.lastAt = now;
     this.stopTimer();
@@ -173,24 +212,67 @@ export class ScanRouter {
     }, this.gap());
   }
 
-  /** The burst is over without a suffix: a scan when long enough, else a person typing. */
-  private settle(): void {
-    this.stopTimer();
-    if (this.buf.length >= SCAN_MIN_CHARS) this.emitScan();
-    else this.flushTyped();
+  /**
+   * Is the burst in the buffer a scan? At least SCAN_MIN_CHARS keys (each within the gap of the previous one); in a POS
+   * field at least FIELD_SCAN_MIN_CHARS and only with a suffix; digits while the amount is the target only with a
+   * suffix and a code-like shape.
+   */
+  private isScan(suffix: boolean): boolean {
+    if (this.field) return suffix && this.buf.length >= FIELD_SCAN_MIN_CHARS;
+    if (this.buf.length < SCAN_MIN_CHARS) return false;
+    if (this.opts.digitsAreTyping?.()) {
+      const text = this.buf.map((k) => (isAscii(k.key) ? k.key : (scanKeyChar(k.code, k.shift) ?? k.key))).join('');
+      if (DIGITS_ONLY.test(text)) return suffix && CODE_LIKE_DIGITS.test(text);
+    }
+    return true;
   }
 
-  private emitScan(): void {
+  /** The burst is over (a pause, another key, a short suffix): a scan when it is one, else a person typing. */
+  private settle(byPause = true): void {
+    this.stopTimer();
+    if (byPause && this.isScan(false)) {
+      this.emitScan(this.now());
+      return;
+    }
+    if (this.field) {
+      // typed into the field itself: it already has the text
+      this.buf = [];
+      this.field = null;
+      this.fieldStart = null;
+      return;
+    }
+    this.flushTyped();
+  }
+
+  private emitScan(now: number): void {
     this.stopTimer();
     const text = decodeBurst(this.buf);
     this.buf = [];
+    if (this.field) this.restoreField();
+    this.field = null;
+    this.fieldStart = null;
+    this.lastScanAt = now;
     if (text) this.opts.onScan(text);
+  }
+
+  /** The field the scan was typed into gets back its text from before the burst (and tells its bindings). */
+  private restoreField(): void {
+    const t = this.field as { value?: unknown; dispatchEvent?: (e: Event) => boolean } | null;
+    if (!t || typeof t.value !== 'string' || this.fieldStart === null) return;
+    t.value = this.fieldStart;
+    try {
+      t.dispatchEvent?.(new Event('input', { bubbles: true }));
+    } catch {
+      /* no DOM events here (tests) */
+    }
   }
 
   private flushTyped(): void {
     this.stopTimer();
     const keys = this.buf;
     this.buf = [];
+    this.field = null;
+    this.fieldStart = null;
     if (!this.opts.onType) return;
     // a person types in their own layout: the key as typed (an Arabic letter, the lam-alef pair), never re-mapped
     for (const k of keys) {

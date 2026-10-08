@@ -1,7 +1,7 @@
 import { computed, signal } from '@angular/core';
 import { firstValueFrom, type Observable } from 'rxjs';
 import {
-  MARK_FIELDS, normalizeScanText,
+  MARK_FIELDS, normalizeScanText, toLatinDigits,
   type AttendanceMark, type AttendanceSheet, type AttendanceSheetRow, type AttendanceStatus, type AttendanceWriteMode, type GuestWarningCode,
   type KeptMark, type MarkField, type MarkRejectCode, type MarkRejected, type MarkValue, type RejectedMark, type RejectedMarkCode,
   type SaveAttendanceRequest, type SaveAttendanceResponse, type SavedSessionMarks, type SessionLessonRequest, type SessionLessonResponse,
@@ -385,10 +385,12 @@ export class AttendanceSheetState {
    * sheet — or its row was rejected by the server: the caller then runs the guest check for it again.
    */
   scan(raw: string, now: Date = new Date()): ScanResult | null {
-    // a scanner on the Arabic layout types «ٍلإ00001» for ST00001
-    const code = normalizeScanText(raw).toLowerCase();
-    if (!code) return null;
-    const row = this.rows().find((r) => r.code?.toLowerCase() === code);
+    // the code as typed first (an imported code may hold Arabic letters: «أ15»), then as a scanner on the Arabic layout
+    // typed it («ٍلإ00001» for ST00001)
+    const codes = scanCodeForms(raw).map((c) => c.toLowerCase());
+    if (!codes.length) return null;
+    const rows = this.rows();
+    const row = codes.map((code) => rows.find((r) => r.code?.toLowerCase() === code)).find((r) => !!r);
     if (!row || this.rejected().has(row.studentId)) return null;
     return this.checkIn(row, now);
   }
@@ -819,6 +821,20 @@ export class AttendanceSheetState {
     const sheet = this.sheet();
     if (sheet && sheet.session.state !== 'cancelled') this.sheet.set({ ...sheet, session: { ...sheet.session, state: 'cancelled' } });
   }
+}
+
+/** Bidi controls and zero-width characters (copied from the screen or added by some scanners). */
+const INVISIBLE_RE = /[\u200b-\u200f\u061c\u202a-\u202e\u2066-\u2069\ufeff]/g;
+
+/**
+ * The forms a scanned or typed code is looked up by, in order: as typed (Latin digits, invisible marks dropped) — an
+ * imported code may hold Arabic letters («أ15») — then, when different, as the keys a scanner pressed on the Arabic
+ * layout (normalizeScanText: «ٍلإ00001» → ST00001). Empty when there is nothing to look up.
+ */
+export function scanCodeForms(raw: string | null | undefined): string[] {
+  const typed = toLatinDigits(String(raw ?? '')).replace(INVISIBLE_RE, '').trim();
+  const scanned = normalizeScanText(raw);
+  return [...new Set([typed, scanned].filter((c) => !!c))];
 }
 
 /** One status change and how it is to be written. */

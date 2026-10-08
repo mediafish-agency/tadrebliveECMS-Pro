@@ -34,9 +34,11 @@ import { PosApi } from './pos-api';
 import { PosPrinter } from './pos-printer';
 import { PosState, canCheckIn, switchTarget, type PosMessage } from './pos.state';
 import { ScanRouter } from './scan-router';
+import { ScreenWakeLock, browserWakeLock } from './wake-lock';
 import { StudentPickDialog } from './student-pick.dialog';
 import { SummaryDialog, type SummaryDialogData } from './summary.dialog';
 import { TerminalDialog } from './terminal.dialog';
+import { sessionUnconfirmedStore } from './unconfirmed-payment';
 import { readTerminalSettings, writeTerminalSettings, type TerminalSettings } from './terminal-settings';
 
 export type PosTab = 'collect' | 'attendance' | 'marks' | 'exams';
@@ -51,8 +53,6 @@ interface ExamDraft {
   note: string;
   noteTouched: boolean;
 }
-
-type WakeLockLike = { release(): Promise<void> };
 
 /**
  * /pos — «شاشة الاستقبال», the front desk's touch screen (full screen, outside the shell). A scan anywhere on the page
@@ -114,6 +114,7 @@ export class PosPage {
       examResults: (examId, body) => this.examsApi.save(examId, body),
     },
     newKey: newIdempotencyKey,
+    unconfirmedStore: sessionUnconfirmedStore(),
     printReceipt: (paymentId) => this.printer.receipt(paymentId),
     confirmGuest: (sessionId, check) => this.withDialog(async () =>
       !!(await openGuestDialog(this.dialogs, this.i18n.t('attendance.guest.title'), { sessionId, check, onSheet: new Set() }, this.destroyRef))),
@@ -141,7 +142,7 @@ export class PosPage {
   readonly logo = computed(() => this.ctx.logoUrl());
   readonly now = signal(new Date());
   readonly fullscreen = signal(false);
-  private wakeLock: WakeLockLike | null = null;
+  private readonly wakeLock = new ScreenWakeLock(browserWakeLock(inject(DOCUMENT).defaultView));
 
   /* ---------- the card and its tabs ---------- */
   readonly card = this.state.card;
@@ -197,6 +198,10 @@ export class PosPage {
       onScan: (text) => this.onScan(text),
       onType: (key) => this.onType(key),
       gapMs: () => this.terminal().scanGapMs,
+      // the score, note and reference boxes of the tabs: a scan typed into one is still a scan (the box keeps its text)
+      fieldScan: (t) => !!(t as Element | null)?.closest?.('.pos .panel'),
+      // «تحصيل»: fast digits are the cashier typing an amount
+      digitsAreTyping: () => this.amountIsTarget(),
     });
     const detach = scans.attach(this.doc);
 
@@ -234,12 +239,12 @@ export class PosPage {
     const clock = setInterval(() => this.now.set(new Date()), 15_000);
     const onFullscreen = () => this.fullscreen.set(!!this.doc.fullscreenElement);
     const onVisible = () => {
-      if (this.doc.visibilityState === 'visible') void this.keepAwake();
+      if (this.doc.visibilityState === 'visible') void this.wakeLock.request();
     };
     this.doc.addEventListener('fullscreenchange', onFullscreen);
     this.doc.addEventListener('visibilitychange', onVisible);
     onFullscreen();
-    void this.keepAwake();
+    void this.wakeLock.request();
 
     this.destroyRef.onDestroy(() => {
       detach();
@@ -249,8 +254,7 @@ export class PosPage {
       this.state.dispose();
       this.printer.destroy();
       this.beeper.close();
-      void this.wakeLock?.release().catch(() => undefined);
-      this.wakeLock = null;
+      this.wakeLock.release();
     });
   }
 
@@ -265,11 +269,17 @@ export class PosPage {
     this.state.lookup(text);
   }
 
+  /** the keypad's amount takes the keyboard's digits («تحصيل» on a card, no dialog open) */
+  private amountIsTarget(): boolean {
+    return !!this.card() && this.activeTab() === 'collect' && this.canCollect() && this.dialogsOpen() === 0
+      && !this.doc.activeElement?.closest('tui-dialog');
+  }
+
   /** A person typing outside the fields: digits edit the amount on «تحصيل»; anything else goes to the scan box. */
   private onType(key: string) {
     this.state.activity();
     if (this.dialogsOpen() > 0 || this.doc.activeElement?.closest('tui-dialog')) return;
-    if (this.card() && this.activeTab() === 'collect' && this.canCollect() && AMOUNT_KEY.test(key)) {
+    if (this.amountIsTarget() && AMOUNT_KEY.test(key)) {
       this.state.press(key);
       return;
     }
@@ -356,18 +366,6 @@ export class PosPage {
     if (ok) await this.auth.logout();
   }
 
-  /** The screen stays on while the page is open (Screen Wake Lock; silently nothing where unsupported). */
-  private async keepAwake() {
-    try {
-      const nav = this.doc.defaultView?.navigator as (Navigator & { wakeLock?: { request(type: 'screen'): Promise<WakeLockLike> } }) | undefined;
-      if (!nav?.wakeLock || this.wakeLock) return;
-      const lock = await nav.wakeLock.request('screen');
-      this.wakeLock = lock;
-      (lock as unknown as EventTarget).addEventListener?.('release', () => (this.wakeLock = null));
-    } catch {
-      this.wakeLock = null;
-    }
-  }
 
   /** Scans that arrive while one of this page's dialogs is open wait for it to close (the latest one is kept). */
   private async withDialog<T>(open: () => Promise<T>): Promise<T> {
@@ -486,9 +484,16 @@ export class PosPage {
     return Object.keys(body).length ? body : null;
   }
 
+  /** After a save the focus leaves the box: the next scan is the page's, never typed into it. */
+  private releaseFocus() {
+    const el = this.doc.activeElement as HTMLElement | null;
+    if (el && el !== this.doc.body && this.host.nativeElement.contains(el)) el.blur();
+  }
+
   protected async saveMarks(c: PosStudentCard, s: PosSession) {
     const body = this.marksBody(c, s);
     if (!body) return;
+    this.releaseFocus();
     const ok = await this.state.saveMarks(s, body);
     if (ok) {
       this.marksDraft.update((d) => {
@@ -528,6 +533,7 @@ export class PosPage {
   protected async saveExam(e: PosExam) {
     if (!this.examChanged(e)) return;
     const v = this.examValue(e);
+    this.releaseFocus();
     const score = v.absent || v.score.trim() === '' ? null : parseNumberText(v.score).value;
     const ok = await this.state.saveExam(e, { score, absent: v.absent, ...(v.noteTouched ? { note: v.note.trim() || null } : {}) });
     if (ok) {

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, DOCUMENT, DestroyRef, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { TuiIcon } from '@taiga-ui/core';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
-import { TID } from '@ecms/shared';
+import { KIOSK_REASONS, TID } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { AppContext } from '../../core/context/app-context';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
@@ -12,11 +12,13 @@ import { Beeper } from './beep';
 import { KioskState } from './kiosk.state';
 import { PosApi } from './pos-api';
 import { ScanRouter } from './scan-router';
+import { ScreenWakeLock, browserWakeLock } from './wake-lock';
+
+/** The kiosk reasons with their own line under «راجع الاستقبال» (an excused student included). */
+const KNOWN_REASONS: ReadonlySet<string> = new Set([...KIOSK_REASONS, 'excused']);
 
 /** Hold the logo this long to leave the device (then a confirmation, then sign-out). */
 export const KIOSK_EXIT_HOLD_MS = 3000;
-
-type WakeLockLike = { release(): Promise<void> };
 
 /**
  * /kiosk — «جهاز الحضور الذاتي»: students scan their own card at the door. The center's logo and name, a giant
@@ -66,7 +68,7 @@ type WakeLockLike = { release(): Promise<void> };
               @default {
                 <div class="ico bad"><tui-icon icon="@tui.hand" /></div>
                 <h2 class="greeting">{{ t('seeDesk') }}</h2>
-                <p class="session" [attr.data-testid]="TID.kiosk.reason">{{ t('reason.' + v.kind) }}</p>
+                <p class="session" [attr.data-testid]="TID.kiosk.reason">{{ t('reason.' + reasonKey(v.kind)) }}</p>
               }
             }
           </section>
@@ -128,8 +130,7 @@ type WakeLockLike = { release(): Promise<void> };
       margin: 0; padding: 6px 28px; border-radius: var(--ecms-radius-pill); background: var(--ecms-warn-bg); color: var(--ecms-warn);
       font: 700 clamp(24px, 3vw, 40px) / 1.3 var(--ecms-font);
     }
-    .result[data-kind='not_found'] .greeting, .result[data-kind='inactive'] .greeting,
-    .result[data-kind='no_session_now'] .greeting, .result[data-kind='error'] .greeting { color: var(--ecms-bad); }
+    .result:not([data-kind='ok']):not([data-kind='already']) .greeting { color: var(--ecms-bad); }
     .offline {
       display: flex; align-items: center; justify-content: center; gap: var(--ecms-space-2); padding: var(--ecms-space-3);
       background: var(--ecms-bad-bg); color: var(--ecms-bad); font: var(--ecms-font-heading); font-size: 20px;
@@ -158,7 +159,7 @@ export class KioskPage {
   private readonly input = viewChild<ElementRef<HTMLInputElement>>('input');
   private holdTimer: ReturnType<typeof setTimeout> | null = null;
   private exiting = false;
-  private wakeLock: WakeLockLike | null = null;
+  private readonly wakeLock = new ScreenWakeLock(browserWakeLock(inject(DOCUMENT).defaultView));
 
   constructor() {
     inject(PageTitle).setKey('pos.kiosk.title');
@@ -175,10 +176,10 @@ export class KioskPage {
     if (win?.navigator && win.navigator.onLine === false) this.state.setOnline(false);
     const clock = setInterval(() => this.now.set(new Date()), 15_000);
     const onVisible = () => {
-      if (this.doc.visibilityState === 'visible') void this.keepAwake();
+      if (this.doc.visibilityState === 'visible') void this.wakeLock.request();
     };
     this.doc.addEventListener('visibilitychange', onVisible);
-    void this.keepAwake();
+    void this.wakeLock.request();
     // the hidden input exists once the texts are loaded (*transloco): focus it as soon as it is there
     effect(() => {
       if (this.input()) untracked(() => this.refocus());
@@ -193,8 +194,13 @@ export class KioskPage {
       this.holdEnd();
       this.state.dispose();
       this.beeper.close();
-      void this.wakeLock?.release().catch(() => undefined);
+      this.wakeLock.release();
     });
+  }
+
+  /** A reason the device knows has its own line; any other (a newer server) says only «لا يمكن تسجيل حضورك من هنا». */
+  protected reasonKey(kind: string): string {
+    return KNOWN_REASONS.has(kind) ? kind : 'other';
   }
 
   /** The hidden input keeps the focus (outside a dialog), so no key ever lands on anything else. */
@@ -239,14 +245,4 @@ export class KioskPage {
     }
   }
 
-  private async keepAwake() {
-    try {
-      const nav = this.doc.defaultView?.navigator as (Navigator & { wakeLock?: { request(type: 'screen'): Promise<WakeLockLike> } }) | undefined;
-      if (!nav?.wakeLock || this.wakeLock) return;
-      this.wakeLock = await nav.wakeLock.request('screen');
-      (this.wakeLock as unknown as EventTarget).addEventListener?.('release', () => (this.wakeLock = null));
-    } catch {
-      this.wakeLock = null;
-    }
-  }
 }

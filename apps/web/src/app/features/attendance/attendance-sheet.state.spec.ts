@@ -3,7 +3,7 @@ import { Subject, of } from 'rxjs';
 import type {
   AttendanceSheet, AttendanceSheetRow, KeptMark, MarkRejected, RejectedMark, SaveAttendanceRequest, SaveAttendanceResponse, SavedSessionMarks,
 } from '@ecms/shared';
-import { AttendanceSheetState, isTransientSaveError, retryDelay, type AttendanceSheetApi } from './attendance-sheet.state';
+import { AttendanceSheetState, isTransientSaveError, retryDelay, scanCodeForms, type AttendanceSheetApi } from './attendance-sheet.state';
 
 const SHEET: AttendanceSheet = {
   session: {
@@ -826,6 +826,18 @@ describe('write modes and kept marks (the reception screen and the self check-in
     expect(state.status(2)).toBe('absent');
     expect(state.savedAbsent()).toEqual(new Set([1, 2, 3]));
     expect(puts).toHaveLength(1);
+  });
+
+  it('scan() tries the code as typed first: an imported code with Arabic letters («أ15») is found as it is', () => {
+    const sheet: AttendanceSheet = { ...SHEET, rows: [{ ...SHEET.rows[0]!, code: 'أ15' }, { ...SHEET.rows[1]!, code: 'H15' }] };
+    const { state } = harness({ sheet });
+    expect(state.scan('أ١٥')).toMatchObject({ row: { studentId: 1 } });
+    expect(state.scan('\u200fأ15 ')).toMatchObject({ row: { studentId: 1 }, repeated: true });
+    expect(state.scan('h15')).toMatchObject({ row: { studentId: 2 } });
+    expect(scanCodeForms('أ15')).toEqual(['أ15', 'H15']);
+    expect(scanCodeForms('ٍلإ00001')).toEqual(['ٍلإ00001', 'ST00001']);
+    expect(scanCodeForms('ST٠٠٠٠١')).toEqual(['ST00001']);
+    expect(scanCodeForms('  ')).toEqual([]);
   });
 
   it('scan() undoes the Arabic layout: «ٍلإ1» finds the code ST1', () => {

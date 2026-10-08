@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
-import type { AttendanceStatus, Domain } from '@ecms/shared';
+import { isTeacherLimited, userCan, type AttendanceStatus, type Domain, type PermUser } from '@ecms/shared';
 
 /** an attendance row's effective status (the attendance model's effectiveStatus) */
 export type EffectiveStatus = AttendanceStatus | 'covered';
@@ -11,9 +11,15 @@ import { BillingApi } from '../payments/billing-api';
 
 /**
  * GET API.billing.account answers any of these (billing.controller.ts assertCanAny); without one the student's account is
- * never asked for (no 403) and the «خطة الدفع والمدفوعات» tab is not shown.
+ * never asked for (no 403) and the «خطة الدفع والمدفوعات» tab is not shown. A teacher-limited user never reads it, whatever
+ * their roles grant (teachers never see money: canSeeBalances), so the tab never shows for them.
  */
 export const ACCOUNT_READ_PERMS = ['installment:read', 'payment:read', 'payment:collect', 'student-plan:read'] as const;
+
+/** May read a student's billing account: one of ACCOUNT_READ_PERMS, never a teacher-limited user. */
+export function canReadStudentAccount(u: PermUser | null | undefined): boolean {
+  return !!u && !isTeacherLimited(u) && ACCOUNT_READ_PERMS.some((p) => userCan(u, p));
+}
 
 export type StudentTab = 'basic' | 'guardian' | 'groups' | 'attendance' | 'marks' | 'billing' | 'lms';
 /** `lms` («المنصة») shows only with lms:sync while the LMS integration is enabled (StudentTabs). */
@@ -55,8 +61,8 @@ export class StudentFormState {
       ),
   });
 
-  /** may read the student's billing account (ACCOUNT_READ_PERMS) */
-  readonly canReadAccount = computed(() => !!this.auth.user() && this.auth.canAny(...ACCOUNT_READ_PERMS));
+  /** may read the student's billing account (ACCOUNT_READ_PERMS, never a teacher-limited user) */
+  readonly canReadAccount = computed(() => canReadStudentAccount(this.auth.user()));
 
   readonly account = rxResource({
     params: () => (this.studentId() && this.canReadAccount() ? { id: this.studentId()!, v: this.version() } : undefined),
