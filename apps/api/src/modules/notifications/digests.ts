@@ -14,8 +14,9 @@
  *
  * deliverSessionDigest — once a session is over (15 minutes after its end, Cairo time), ONE statement per kind for
  * every due session of the center:
- *   - `attendance.not_taken`: still `scheduled`, no attendance — to the session's / group's teacher and the
- *     `attendance:mark` holders who are not teacher-limited; key att-missing:<sessionId>;
+ *   - `attendance.not_taken`: still `scheduled`, the sheet never saved — to the session's / group's teacher and the
+ *     `attendance:mark` holders who are not teacher-limited; key att-missing:<sessionId>; `params.marked` = students
+ *     already checked in at the reception or the kiosk (those never mark the session taken);
  *   - `attendance.absences`: attendance taken, with absent students NOT covered by the same lesson in another group
  *     (ecms_covered_by) — the final sheet, not the first autosave — to the session's / group's teacher and the
  *     `reminder:send` holders who are not teacher-limited; key absences:<sessionId>.
@@ -73,7 +74,9 @@ export async function deliverSessionDigest(
     with due0 as (
       select x.id as session_id, x.group_id, x.date, to_char(x.start_time, 'HH24:MI') as start_time,
         to_char(x.end_time, 'HH24:MI') as end_time, g.name as group_name, g.teacher_id as g_teacher, x.teacher_id as s_teacher,
-        ${count} as absent
+        ${count} as absent,
+        -- students already checked in at the reception (a check-in never marks the session taken)
+        ${d.count ? sql`null::int` : sql`(select count(*)::int from attendance a where a.session_id = x.id)`} as marked
       from class_sessions x join groups g on g.id = x.group_id
       where ${d.where} and ${when} ${only}
         and ((x.date + x.end_time) at time zone 'Africa/Cairo') + ${SESSION_OVER_AFTER}::interval <= now()
@@ -94,7 +97,7 @@ export async function deliverSessionDigest(
       insert into notifications (kind, category, severity, params, link, ref, dedupe_key)
       select ${kind}::text, 'attendance', ${severity}::text,
         jsonb_build_object('sessionId', d.session_id, 'groupId', d.group_id, 'groupName', d.group_name, 'date', d.date,
-          'startTime', d.start_time) || ${d.count ? sql`jsonb_build_object('count', d.absent)` : sql`jsonb_build_object('endTime', d.end_time)`},
+          'startTime', d.start_time) || ${d.count ? sql`jsonb_build_object('count', d.absent)` : sql`jsonb_build_object('endTime', d.end_time, 'marked', d.marked)`},
         '/attendance/' || d.session_id, jsonb_build_object('sessionId', d.session_id, 'groupId', d.group_id), ${d.key}::text || d.session_id
       from due d
       where exists (select 1 from rcpt where rcpt.session_id = d.session_id)

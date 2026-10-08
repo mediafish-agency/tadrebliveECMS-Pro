@@ -223,7 +223,7 @@ THIS FILE wins over both on naming/paths). Everything named here already exists 
   `CashierMethodTotal`, `CashierSummary`, `KioskCheckInRequest`, `KioskReason` ('not_found' | 'inactive' |
   'no_session_now'), `KioskCheckInResult` (whitelist: `firstName`, `groupName`, `subject`, `startTime`, `status`),
   `StudentCardData`, `StudentCardsResponse`, `POS_ERRORS` (`session_not_today` 409, `guest_unconfirmed` 409,
-  `cards_selection_invalid` 400). `eg/keyboard.ts`: `scanKeyChar(code, shift)` (KeyboardEvent.code → the US key's
+  `cards_selection_invalid` 422). `eg/keyboard.ts`: `scanKeyChar(code, shift)` (KeyboardEvent.code → the US key's
   character, so the active layout does not matter) and `normalizeScanText(raw)` (Windows «Arabic (101)» back to the US
   keys: «سف00001» / «ٍلإ00001» → ST00001; lam-alef ligatures; ASCII punctuation only when the text has Arabic letters,
   «2024/15» unchanged; tashkeel are keys, never stripped first; then Arabic-Indic digits, bidi marks, trim).
@@ -236,7 +236,7 @@ THIS FILE wins over both on naming/paths). Everything named here already exists 
 - **Attendance write modes** (`PUT API.attendance.save`, `AttendanceMark.mode`): `set` (default; an explicit tap)
   replaces the stored status — old clients behave as before; `ifUnmarked` («الباقون غائبون») writes only when there is
   no mark; `checkIn` (a scan, an added guest, a typed score, «الكل حاضر» for unmarked rows; status present / late only,
-  else 400) writes when there is no mark or it is `absent`, and keeps present / late / excused. Rows not written come
+  else 422) writes when there is no mark or it is `absent`, and keeps present / late / excused. Rows not written come
   back in `kept` (`{studentId, status, note, checkInAt}` as stored): the sheet shows them, never counts them as saved,
   and they are never settled again; scores sent with them are checked against the stored row (`not_present` for an
   absent / excused one). `note` omitted = keep (null / '' clears). Only this sheet save marks the session taken
@@ -265,12 +265,16 @@ THIS FILE wins over both on naming/paths). Everything named here already exists 
   - `PUT API.exams.results(id)`: an omitted `note` keeps the stored one (under the exam lock).
   - `POST API.kiosk.checkIn` `{code}` → `KioskCheckInResult`, always 200 (kiosk:checkin — the owner too through `*`,
     staff roles 403; 60/min per host + ip). The exact code only; the student's own groups' sessions today (members
-    only, never as a guest), not cancelled, with now between start − `selfCheckinBeforeMin` and the end; the one nearest
-    now without a present / late / excused mark (back-to-back sessions), else `already`. Same write as the check-in
+    only, never as a guest), not cancelled, with now in [start − `selfCheckinBeforeMin`, end); the one whose start is
+    nearest now, or — when the student is already marked on it — an unmarked one starting after it (back-to-back
+    sessions), else `already` (a second scan never checks the student in late to a session they skipped). Same write as the check-in
     (`checkIn` mode, the server's late rule, settlement), never `done`.
-  - `GET API.cards?ids=1,2|groupId=` → `StudentCardsResponse` (student:read; ≤ 500 ids; a teacher-limited user: their
-    groups only, another group → 404 `group_not_found`).
+  - `GET API.cards?ids=1,2|groupId=` → `StudentCardsResponse` (student:read; ≤ 500 ids; exactly one of the two, else 422
+    `cards_selection_invalid`; a teacher-limited user: their groups only, another group → 404 `group_not_found`).
+  - Malformed requests are 422 (ZodPipe), as everywhere.
   - `PATCH API.settings.center` accepts `selfCheckinBeforeMin` (0–180).
+  - The `attendance.not_taken` notification's params gain `marked`: students already checked in at the reception or
+    the kiosk (a check-in never marks the session taken, so the sheet may still be due).
 - **Privacy (registry):** fields flagged `balances` (student `balanceDue`, `overdueAmount`, `credit`) are left out of
   the default and form fields for users who may not see balances (`canSeeBalances`: never teacher-limited); asking for
   them in fields, filters (incl. the `owing` / `overdue` filters), sorts, group-bys, sums or exports is 403

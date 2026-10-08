@@ -474,7 +474,7 @@ export interface AttendanceMark {
   status: AttendanceStatus;
   /** omitted = keep the stored note (null for a new mark); null or '' = clear it; a string = the note */
   note?: string | null;
-  /** default `set` (AttendanceWriteMode); `checkIn` needs status present or late (else 400) */
+  /** default `set` (AttendanceWriteMode); `checkIn` needs status present or late (else 422) */
   mode?: AttendanceWriteMode;
   /**
    * Session marks (marks.ts): omitted = keep the stored score; null = clear it; a number = the score out of the row's
