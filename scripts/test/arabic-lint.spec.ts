@@ -2,7 +2,8 @@
  * Arabic lint (docs/ARABIC-STYLE.md): every Arabic UI string is Egyptian Modern Standard Arabic. Scans the web
  * translation files (apps/web/public/i18n/**\/ar.json) and the CMS seed content (apps/api/src/cms/seed/**, C1) for
  * CLEAR violations only — lenient on purpose, so it never blocks correct text:
- *  - colloquial words of the style guide's table (whole words, with the usual proclitics و ف ب ل ك), leaving out the
+ *  - colloquial words of the style guide's table (whole words, with the usual proclitics و ف ب ل ك — except for the
+ *    short ones that a proclitic makes correct MSA: «لدي», «بزي», «ودي»), leaving out the
  *    ones that are also correct MSA in context (حاجة «لا حاجة إلى», ممكن «غير ممكن», لازم «اللازم», دول «الدول»,
  *    يعني «وهذا يعني», خالص «ذهب خالص»);
  *  - the glossary's «Avoid» column where the word is never right (السنتر، الموبايل، الباسورد، الشيت…);
@@ -47,8 +48,14 @@ delete HAMZA['اسم المستخدم']; // correct as written (hamzat al-waṣl
 const ALLOW: Record<string, string> = {};
 
 const AR_LETTER = '\\u0600-\\u06FF';
-/** The word alone, optionally after the proclitics و ف ب ل ك (one or two), never inside a longer word. */
-const wordRe = (w: string) => new RegExp(`(?<![${AR_LETTER}])(?:[وفبلك]{0,2})${w.replace(/ /g, '\\s+')}(?![${AR_LETTER}])`, 'u');
+/**
+ * Short colloquial words that a proclitic turns into correct MSA («لدي» I have, «بزي» in a uniform, «ودي» amicable,
+ * «وده» his affection): matched only as bare words.
+ */
+const BARE = new Set(['مش', 'ده', 'دي', 'زي']);
+/** The word alone, optionally after the proclitics و ف ب ل ك (one or two; none for BARE), never inside a longer word. */
+const wordRe = (w: string) =>
+  new RegExp(`(?<![${AR_LETTER}])${BARE.has(w) ? '' : '(?:[وفبلك]{0,2})'}${w.replace(/ /g, '\\s+')}(?![${AR_LETTER}])`, 'u');
 
 const RULES: { kind: string; re: RegExp; word: string; fix: string }[] = [
   ...Object.entries(COLLOQUIAL).map(([word, fix]) => ({ kind: 'colloquial', re: wordRe(word), word, fix })),
@@ -100,9 +107,11 @@ describe('Arabic lint (docs/ARABIC-STYLE.md)', () => {
     expect(lintArabic('بالموبايل').map((f) => f.word)).toEqual(['الموبايل']); // a proclitic does not hide it
     expect(lintArabic('تمت اضافة الطالب').map((f) => f.word)).toEqual(['اضافة']);
     expect(lintArabic('إستيراد ملف إكسل').map((f) => f.word)).toEqual(['إستيراد']);
+    expect(lintArabic('الخدمة دي مش متاحة').map((f) => f.word)).toEqual(['مش', 'دي']); // bare short words still count
     for (const ok of [
       'تمت إضافة الطالب', 'استيراد ملف إكسل', 'لا حاجة إلى ذلك', 'غير ممكن', 'الحد الأدنى اللازم', 'الدول العربية', 'مستمر', 'دينار',
       'هيئة', 'زيارة', 'كمانجة', 'وهذا يعني أن', 'الزي المدرسي', 'اسم المستخدم', 'إنشاء مركز', 'أول مرة', 'تواصل معنا', 'ابدأ تجربتك المجانية', 'اشتراك المركز',
+      'ليس لدي حساب', 'لدي حساب بالفعل', 'بزي موحد', 'بشكل ودي', 'وده لنا',
     ]) {
       expect(lintArabic(ok), ok).toEqual([]);
     }
