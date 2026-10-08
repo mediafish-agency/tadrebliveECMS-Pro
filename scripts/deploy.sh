@@ -10,7 +10,7 @@ SSH=(ssh -o BatchMode=yes "$HOST")
 [[ "${1:-}" == "--skip-build" ]] || bash scripts/release.sh
 [[ -f .deploy/VERSION ]] || { echo "no .deploy/ — run scripts/release.sh"; exit 1; }
 
-echo "→ upload $(cat .deploy/VERSION) to $REL"
+echo "→ upload $(head -n1 .deploy/VERSION) [$(sed -n 's/^markers=//p' .deploy/VERSION)] to $REL"
 rsync -az --delete .deploy/ "$HOST:$REL/"
 "${SSH[@]}" "chown -R root:root $REL && chmod -R a+rX,go-w $REL"
 
@@ -26,7 +26,7 @@ systemctl restart ecms-api
 for i in $(seq 1 30); do
   if curl -fs http://127.0.0.1:3000/api/public/health >/dev/null 2>&1; then
     ls -1dt /srv/ecms/releases/2* 2>/dev/null | tail -n +6 | xargs -r rm -rf
-    echo "healthy: $(cat "$REL/VERSION")"; exit 0
+    echo "healthy: $(head -n1 "$REL/VERSION")"; exit 0
   fi
   sleep 1
 done
