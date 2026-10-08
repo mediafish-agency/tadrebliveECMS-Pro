@@ -1,5 +1,12 @@
 import { SetMetadata } from '@nestjs/common';
 
+/**
+ * Every route decorator's metadata key starts with this prefix: the route inventory (test/auth/route-inventory.spec.ts)
+ * lists each route with every `ecms:*` key found on its handler or controller, so a new decorator (@ReadOnlySafe,
+ * @BillingAccess, @PortalApi…) shows up there without changing the test.
+ */
+export const ROUTE_META_PREFIX = 'ecms:';
+
 export const IS_PUBLIC = 'ecms:public';
 export const PERMISSION = 'ecms:permission';
 export const ROUTE_KIND = 'ecms:route-kind';
