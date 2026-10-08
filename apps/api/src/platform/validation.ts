@@ -1,5 +1,5 @@
 /** Pure validators for center slugs, database names and custom domains (unit-tested). */
-import { RESERVED_SLUGS, SLUG_RE, normalizeEgMobile } from '@ecms/shared';
+import { RESERVED_SLUGS, SAAS_PLAN_CODE_RE, SLUG_RE, normalizeEgMobile } from '@ecms/shared';
 import { z } from 'zod';
 import { normalizeHost } from '../core/tenancy/host.js';
 
@@ -40,7 +40,13 @@ export const CreateTenantSchema = z.object({
   slug: z.string().trim().toLowerCase().refine((s) => slugProblem(s) === null, { error: (iss) => slugProblem(String(iss.input)) ?? 'slug_invalid' }),
   nameAr: z.string().trim().min(2, { error: 'required' }).max(120),
   nameEn: z.string().trim().max(120).nullish().transform((v) => v || null),
-  plan: z.enum(['trial', 'basic', 'pro']).optional(),
+  /**
+   * Legacy: still accepted (an older console sends it) and ignored — the legacy `tenants.plan` column is written
+   * 'trial' for every new row and nothing reads it. The SaaS plan is `subscription.planCode`.
+   */
+  plan: z.unknown().optional().transform(() => undefined),
+  /** «اشتراك المركز»: `founding` (free) or a billable plan's trial (`standard`); A1 creates it with the center */
+  subscription: z.object({ planCode: z.string().trim().regex(SAAS_PLAN_CODE_RE, { error: 'plan_code' }) }).optional(),
   ownerName: z.string().trim().min(2, { error: 'required' }).max(120),
   ownerPhone: z.string().trim().refine((v) => normalizeEgMobile(v) !== null, { error: 'phone_eg' }),
   ownerPassword: z.string().min(8, { error: 'password_too_short' }).max(200).nullish(),

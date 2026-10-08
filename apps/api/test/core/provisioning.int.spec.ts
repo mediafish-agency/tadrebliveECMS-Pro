@@ -1,9 +1,9 @@
 /**
- * Integration (local docker Postgres on 5433): migrate the platform DB, provision a throw-away center through
- * the platform API, log in as its owner on the center host, refresh (rotation + reuse detection), isolation.
- * Skipped when the database is not reachable. Everything it creates is dropped afterwards.
+ * Integration (local docker Postgres on 5433): a throw-away platform DB (never the shared ecms_platform), provision a
+ * throw-away center through the platform API, log in as its owner on the center host, refresh (rotation + reuse
+ * detection), isolation. Skipped when the database is not reachable. Everything it creates is dropped afterwards.
  */
-import './test-env.js';
+import { createTestPlatformDb, dropTestPlatformDb } from '../platform/platform-test-db.js';
 import { request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Test } from '@nestjs/testing';
@@ -17,12 +17,10 @@ import { configureApp } from '../../src/core/http/app-setup.js';
 import { TenancyModule } from '../../src/core/tenancy/tenancy.module.js';
 import { HealthModule } from '../../src/health/health.module.js';
 import { PlatformModule } from '../../src/platform/platform.module.js';
-import { migratePlatform } from '../../src/db/migrator.js';
 import { platformDb, platformPool } from '../../src/db/platform-db.js';
 import { platformAdmins, tenants } from '../../src/db/platform.schema.js';
 import { tenantPools } from '../../src/db/tenant-pools.js';
 import { pg } from '../../src/db/pg.js';
-import { dbReachable } from './test-env.js';
 
 interface Res<T = unknown> {
   status: number;
@@ -67,7 +65,7 @@ const refreshCookie = (r: Res): string => {
   return c.split(';')[0]!;
 };
 
-const up = await dbReachable();
+const up = await createTestPlatformDb();
 
 describe.skipIf(!up)('provisioning + auth (integration)', () => {
   let platformToken = '';
@@ -76,7 +74,6 @@ describe.skipIf(!up)('provisioning + auth (integration)', () => {
   let created: CreateTenantResponse;
 
   beforeAll(async () => {
-    await migratePlatform();
     await platformDb().insert(platformAdmins).values({ email: ADMIN_EMAIL, name: 'A2 test admin', passwordHash: await hashPassword(ADMIN_PASSWORD) });
     const moduleRef = await Test.createTestingModule({ imports: [TenancyModule, AuthModule, PlatformModule, HealthModule] }).compile();
     app = configureApp(moduleRef.createNestApplication<NestExpressApplication>({ logger: ['error', 'warn'] }));
@@ -85,7 +82,7 @@ describe.skipIf(!up)('provisioning + auth (integration)', () => {
   }, 60_000);
 
   afterAll(async () => {
-    if (!app) return;
+    // the center's database lives beside the throw-away platform DB: drop it first
     const [t] = await platformDb().select().from(tenants).where(eq(tenants.slug, SLUG));
     if (t) {
       await tenantPools().evictNow(t.dbName);
@@ -95,10 +92,9 @@ describe.skipIf(!up)('provisioning + auth (integration)', () => {
       } finally {
         client.release();
       }
-      await platformDb().delete(tenants).where(eq(tenants.id, t.id));
     }
-    await platformDb().delete(platformAdmins).where(eq(platformAdmins.email, ADMIN_EMAIL));
-    await app.close(); // closes the tenant pools and the platform pool
+    await app?.close(); // closes the tenant pools and the platform pool
+    await dropTestPlatformDb();
   }, 60_000);
 
   it('serves health in the public context and boot on the platform host', async () => {

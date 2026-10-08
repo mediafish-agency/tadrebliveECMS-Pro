@@ -338,3 +338,203 @@ THIS FILE wins over both on naming/paths). Everything named here already exists 
 | A1 api-pos (round 7) | step 0 contract (`packages/shared/src/{pos.ts,eg/keyboard.ts}` and the edits listed above, `apps/api/src/db/tenant.schema.ts`, `apps/api/drizzle/tenant/0011_pos_kiosk.sql`), `apps/api/src/modules/{pos,attendance}/**`, `apps/api/src/modules/marks/exams.service.ts`, `apps/api/src/modules/groups/sessions.ts`, `apps/api/src/modules/notifications/{notifications.service,digests}.ts`, `apps/api/src/modules/settings/**`, `apps/api/src/registry/**` (privacy), `apps/api/test/{pos,attendance-modes}/**` |
 | W1 web-pos (round 7) | `apps/web/src/app/features/pos/**` (not `cards/`), `features/attendance/**` (sheet modes, `kept`, no stale note), `app.routes.ts` (routes `pos`, `kiosk`; `kioskLockGuard`), `core/layout/menu*`, `core/auth/home*`, `public/i18n/pos/**`, `public/i18n/{ar,en}.json` (`nav.pos`, the home option), `e2e/{pos,kiosk}.spec.ts` |
 | W2 web-cards (round 7) | `apps/web/src/app/features/pos/cards/**`, the student / group header buttons, `features/settings/center/academic.section.ts` (selfCheckinBeforeMin), the route `print/cards` (one line in `app.routes.ts`), `docs/POS-SETUP.md`, `e2e/helpers/**` (POS helpers), `e2e/cards.spec.ts`, the student header's dues for users without `canSeeBalances` |
+
+## Sales & marketing (Phase 1) — step 0 `p1-0` contracts
+
+Source of truth: `docs/SAAS-DESIGN.md` (§2.1 data, §2.6 shared contracts, §1.2–1.4 hosts / `/admin` / CMS flow, §4
+lifecycle, §5 site and admin, §9 Phase 1); executive summary `docs/SAAS-PLAN.md`. Everything below exists on branch
+`saas-p1-0`, compiles, and is covered by tests. Work packages build behind it and change ONLY their own files (table
+at the end); a needed change to a p1-0 file goes to the lead with the exact diff in the WP's final report.
+
+### Shared (`@ecms/shared`; read-only for every WP)
+- **Naming rule:** SaaS exports are `Saas*` / `SUBSCRIPTION_*` / `SIGNUP_*` / `OTP_*` / `LEAD_*` / `CMS_*` / `SITE_*`;
+  never bare `billing*` / `plans` (student fees: `API.billing`, `registry/billing.ts`). Engine models `saas-plan`,
+  `saas-plan-price`, `saas-subscription` (Phase 2: `saas-invoice`, `saas-payment`). Notification kinds `subscription.*`.
+  `packages/shared/test/exports.spec.ts` fails on a name exported twice by the barrel (TypeScript also stops: TS2308).
+- `commerce.ts` — plans / prices (`SaasPlanDto`, `SaasPriceDto`, `SaasPublicPlan`, `SaasPlansResponse`, `saasNetOf`,
+  `saasYearlySavingPct`), `SUBSCRIPTION_STATES`, `ACCESS_MODES`, `accessFor()`, the pure `nextSubscriptionState(state,
+  event, ctx)` → `move | shadow | blocked(reason) | none` (§4.1 table + §4.2 RESTRICT_OK; exhaustively tested),
+  `DEFAULT_LIFECYCLE`, `SIGNUP_MODES` / `SIGNUP_STATUSES` / `SIGNUP_LIMITS`, signup / find-center / OTP / lead / handoff
+  DTOs, `otpSendKey()`, `handoffAudience()`, `CenterSubscriptionView` (`GET /api/subscription`), `SaasSubscriptionDto`,
+  `SaasSubscriptionDetail` (`{subscription, events}`), `SubscriptionOverrideRequest`, `SignupDecisionRequest`,
+  `SAAS_ERROR_CODES`; the Odoo channel as ECMS sees it: `OdooEnvironment`, `ODOO_OTP_REASONS`, `OdooPingResult` +
+  `odooBillingReady()`, `OdooTestOtpRequest` / `OdooTestOtpResponse`.
+- `platform-console.ts` — `/admin` console DTOs shared by A3 (API) and W1 (pages): `PlatformDashboardDto` (the §5.6 KPI
+  list `PLATFORM_KPI_KEYS`, funnel `PLATFORM_FUNNEL_STEPS`, leads by status, Web Vitals p75, 90-day series, open
+  alerts `PlatformAlertItem`), `PlatformBadges {leadsNew, signupsAwaiting, alertsOpen}`, `PlatformStaffCreateRequest`
+  / `PlatformStaffCreateResponse {id, oneTimePassword}`, `PlatformStaffResetPasswordResponse`.
+- `platform-settings.ts` — zod schema per `platform_settings` key (`signup`, `lifecycle`, `enforcement`, `billing`,
+  `analytics`, `otp`, `brand`, `founding_cutoff`), `DEFAULT_PLATFORM_SETTINGS` (= the rows 0002 inserts; signup starts
+  **off**), `parsePlatformSetting()`, `PLATFORM_SECRET_KEYS` (write-only `platform_secrets`). No schema may hold a
+  secret (`platform-settings.spec.ts`).
+- `platform-perms.ts` — `PLATFORM_ROLES` (owner, sales, support, accounting, content) → `PLATFORM_ROLE_PERMS`
+  (`<platform model>:<action>` + `PLATFORM_SPECIAL_PERMS`: `dashboard:read`, `tenant:provision`,
+  `subscription:extend_trial`, `subscription:override`, `signup:approve`, `cms:edit`, `cms:publish`, `media:manage`,
+  `ops-alert:ack`, `integrations:test`, `settings:platform`, `secrets:manage`, `staff:manage`), `platformPermsFor()`.
+- `cms.ts` — page kinds / statuses / publish states, `CMS_LIMITS`, `CmsPageDto`, draft save (`If-Match: "<rev>"`:
+  `cmsRevTag` / `parseCmsRevTag`, 409 `cms_stale_draft`), publish (`CmsPublishRequest/Response`, `CmsPublishIssue`),
+  versions, globals (`CMS_GLOBAL_KEYS` incl. `signup_texts`, `consent_texts`…), the pages list (`CmsPageListItem`),
+  posts, categories, redirects (`cmsRedirectFrom()` normalizes a source path, `isSafeRedirectTo()`,
+  `isCmsRedirectCode()`), media
+  (`CMS_MEDIA_MIMES`, `MEDIA_LIMITS`, `FILES_PATH_PREFIX = '/files/'`), preview tokens, `CMS_ERROR_CODES`.
+- `site/` — `blocks.ts` (the PLATFORM block catalog of §5.2: zod schema + inspector field hints + defaults + limits per
+  block, every text `L`; `siteSectionSchema`, `sitePageDocSchema` (≤ 40 sections, ≤ 256 KB, unique ids), `newSection`,
+  `missingRequired`), `richtext.ts` (`MARKDOWN_OPTIONS` html:false, `isSafeHref`, `isAllowedImageSrc`), `seo.ts`,
+  `themes.ts` (tokens, contrast helpers), `paths.ts` (`SITE_PATHS`, `SPA_ROOT_PATHS`, `LEGACY_CONSOLE_PATHS`,
+  `CENTER_SPA_ROOT_PATHS`, `PLATFORM_SITE_PATHS`, `/__site/*`, `previewPath`), `preview-protocol.ts` (postMessage zod
+  schemas both ways; a frame `link` message carries only an `isSafeHref` target), `dto.ts` (`X-ECMS-Renderer`, `X-ECMS-Site-Key`, `SiteClientConfig`, consent cookie, `CollectRequest`,
+  `RumBeacon`, `SitePurgeRequest`).
+- `routes.ts` — `API.saas.*` (public plans, signup, find-center, `/api/subscription`, handoff, Odoo events),
+  `API.platform.*` additions (dashboard, badges, `staff.{create, resetPassword}`, subscriptions detail + overrides,
+  `signups.action(id: number, …)` — the ENGINE id `signups.id`, never `public_id` — cms.* (GET `pages` = the list,
+  GET `postDraft` = the post editor's load), settings, secrets, integrations), `API.publicSite.*` (leads, leadsForm,
+  collect, rum). Every route comment names its request / response DTO. `testids.ts`: `TID.signup|subscription|
+  admin|cms`. `notifications.ts`: `subscription.*` kinds (category `account`; texts in core i18n `notif.k.subscription`).
+- `api.ts` — `RESERVED_SLUGS` + the §2.6 names (`demo` stays allowed; `reserved-slugs.spec.ts` checks every live and
+  fixture slug), `BootResponse.access`, `CreateTenantRequest.subscription: {planCode}` (`plan` deprecated, ignored).
+- `registry/platform.ts` — platform engine models `saas-plan`, `saas-plan-price`, `saas-subscription` (read-only),
+  `lead` (searchText), `lead-activity`, `signup` (read-only), `cms-post` (body / SEO / status read-only: edited through
+  the CMS endpoints), `cms-category`, `cms-redirect` (`code` is an `int` 301–302: the column is a smallint),
+  `platform-admin` (list / edit / archive and `role`; **create off** — only `API.platform.staff.create` creates staff,
+  because it answers the one-time password), `platform-audit`, `ops-alert` (read-only); `tenant` loses `plan` and
+  gains `subscriptionPlan` / `subscriptionState` (computed), `access`, `source`.
+- `registry/json-widgets.ts` — the JSON field widgets' value checks, shared by the API's generic writes
+  (`registry/write/coerce.ts`) and the web form: `checkBilingual()` (`widget: 'bilingual'`: `{ar, en}` strings only,
+  trimmed, `maxLen` per language, required = Arabic not blank) and `checkPlanFeatures()` (`widget: 'plan-features'`:
+  ≤ 12 `{icon, text: L}`). Plain code (no zod / block catalog), so the SPA's initial bundle stays free of them. **A1's plan hooks and A2's post / category hooks re-validate their
+  JSON with these (and their own rules) before an epoch bump**: the sites render it straight from the DB.
+
+### Database: `drizzle/platform/0002_sales_cms.sql` + `db/platform.schema.ts`
+- **0002 is FROZEN.** Any later Phase 1 schema change is a NEW migration file (the next free number), never an
+  in-place edit: drizzle tracks applied migrations by the journal `when`, not by content, so an edited 0002 never
+  re-applies to a database that already ran it. The review round edited 0002 only where the produced schema is
+  identical (the pg_trgm block now turns every failure into a warning; header comments).
+- **The shared dev DB `ecms_platform` is already at 0002** (applied with hash `f494ee79…` by two older specs that
+  migrated the default platform DB during a full vitest run of this branch; `founding_cutoff` 2026-10-08T19:58:27+03:00,
+  so the local e2e centers created before it got founding subscriptions). Its schema equals what the frozen 0002
+  produces; the integrator decides with the owner whether that local data needs a one-time hand reconciliation.
+  Tests can no longer do this: both specs use a throw-away platform DB (`test/platform/platform-test-db.ts`) and
+  `migratePlatform()` refuses `ecms_platform` under vitest. Specs that use the default platform DB expect it current:
+  a fresh clone runs `npm run migrate` (the integrator's normal step) before the suite.
+- Every table / column / constraint of §2.1, idempotent and expand-only, NOWAIT preamble on `tenants` +
+  `platform_admins`; `ecms_norm()` copied from the tenant DBs (pg_trgm guarded; trigram indexes on leads / posts when
+  it exists); append-only triggers on `subscription_events` and `cms_page_versions`.
+- **Deviations (engine compatibility, decided by p1-0):** `signups.id` is an integer identity (engine model `signup`)
+  and `signups.public_id uuid` is the only id the public API / wizard use (`API.saas.signup.*(id)` = public id;
+  `tenants.signup_id`, `leads.signup_id`, `auth_handoffs.signup_id` are integers); `cms_redirects` has an integer `id`
+  and a UNIQUE `from_path`. Additions: `signups.verified_at`, `cms_posts.draft_rev/updated_by`,
+  `cms_globals.draft_updated_at/by`, `platform_metrics_daily.computed_at`, the open-alert unique index
+  `ops_alerts (kind, subject) WHERE acked_at IS NULL`. TS exports `saasPlans` (`plans`), `saasPlanPrices`
+  (`plan_prices`), `saasSubscriptions` (`subscriptions`).
+- Data: `founding_cutoff`, default settings, plans `standard` (billable, public, 14 days, no price → «تواصل معنا») and
+  `founding` (free, hidden); founding subscriptions + `backfill_founding` events for non-archived centers created
+  before the cutoff; `site_state('platform', 0)`; existing admins → `owner`.
+- Grants (guarded `IF role exists`): `ecms_site_ro` reads the cms tables, plans, prices, site_state, platform_settings,
+  `tenants (id, slug, status, access, name_ar, name_en)`, `tenant_domains (domain, tenant_id, verified_at)`. The role is
+  a one-time DBA step; when 0002 ran before the role existed, re-apply the grants with
+  **`scripts/dev/site-ro-grants.sql`** (grants and role settings only: no CREATE ROLE, no password — the production
+  file). `scripts/dev/site-ro-role.sql` is LOCAL ONLY: it creates the role as a LOGIN role with a development
+  password and refuses to run without `-v dev=1` (`psql -U postgres -d <platform db> -v dev=1 -f
+  scripts/dev/site-ro-role.sql`), then includes the grants file.
+- Spec: `apps/api/test/platform/migration-0002.int.spec.ts` (from 0001 with centers, rerun, cutoff, startup check,
+  triggers, grants: the role is created NOLOGIN through the docker superuser when missing and never dropped — roles are
+  cluster-wide and parallel worktree runs grant it in their own throw-away databases).
+- `db/platform-db.ts`: the platform pool is **5** (was 3; §8.2): every platform engine write, commerce / CMS service
+  and job runs through `runInPlatformTx()`. tls-ask keeps using at most 1 connection (`concurrency: 1`).
+
+### API wiring
+- `core/tenancy/tenant-context.ts`: **`runInPlatformTx(fn, db?)`** (nested calls reuse `ctx.ptx`; outside a request it
+  opens a job context); `pconn()` = the open platform transaction or the pool; `queueAfterCommit()` — per-transaction
+  frames: a callback runs once the innermost transaction AND every enclosing one committed, never after a rollback.
+  `afterCommit()` (`modules/notifications/bus.ts`) uses it for tenant and platform transactions alike. **Every platform
+  write of commerce / CMS / billing services goes through `runInPlatformTx()`; purges, wake-ups and alerts are queued
+  with `afterCommit()`.** Spec: `test/core/platform-tx.int.spec.ts`.
+- `registry/scope.ts`: platform engine writes run in `runInPlatformTx()`. `registry/hooks.ts`: `ModelHooks<C>` with
+  `C = TenantConn` by default; platform models register `registerHooks<PlatformConn>('saas-plan', {...})`.
+- `core/tenancy/host.ts` `isPublicPath()`: `/api/public/{health,collect,rum}` + `/internal/*` (kind `public`, no tenant
+  lookup; controllers must be `@AnyHost() @Public()`). `/api/public/billing/odoo-events` is added in p2-0.
+- `config/env.ts`: `SITE_PORT` (3001), `SITE_DATABASE_URL` (set = the site process is on), `WEB_DIST_DIR`, `FILES_DIR`,
+  `SITE_CACHE_MB`, `ODOO_API_URL` (+ `ECMS_INSTANCE_ID` required with it; https in production), `ODOO_ENV`
+  (test | production), `OTP_DELIVERY` (off | log | odoo; `log` refused in production; `odoo` needs `ODOO_API_URL`),
+  `BILLING_KILL_SWITCH`; `ECMS_SECRET_KEY` required when OTP delivery, Odoo or the site process is on. `parseEnv()`
+  for tests. `deploy/api.env.example` (R0 / I1) must list these keys.
+- `/api/boot` returns `access` on center hosts. `CreateTenantSchema`: `plan` accepted and ignored, `subscription:
+  {planCode}` optional (A1 creates the subscription in `TenantsService.create()`).
+- Module seams registered in `AppModule`: `CommerceModule` (commerce/, A1), `CmsModule` (cms/, A2), `MediaModule`
+  (core/media/, A2), `SitePreviewModule` (site-preview/, A2), `PlatformConsoleModule` (platform/console.module.ts, A3).
+- `platform/ops-alerts.ts` `raiseOpsAlert({kind, severity, subject, details}, conn?)` (one open alert per kind +
+  subject; never throws) and `platform/startup-checks.ts` (boot: `reserved_slug_collision`,
+  `tenant_without_subscription` — one summary log line naming at most 10 centers, one open alert per center; never
+  creates a subscription; off under tests).
+- `registry/write/coerce.ts`: `bilingual` and `plan-features` JSON fields are checked with `registry/json-widgets.ts`
+  on every generic write (422 `invalid_type` / `required` / `too_long`).
+- **ecms-site**: `apps/api/src/site/main.ts` (entry) + `site/server.ts` (skeleton handler: GET/HEAD only,
+  `X-ECMS-Renderer: site`, loopback-only `/__site/health`, 503 pages). `npm run build:site` (`tsc -p
+  apps/api/tsconfig.site.json` → `dist/site/main.js`; the normal API build emits it too), `npm run start:site -w @ecms/api`.
+
+### Odoo channel: `docs/ODOO-ECMS-API.md` v1 (p1-0's; read-only for O1 and A1)
+- Frozen: transport and auth (JSON-RPC `POST {ODOO_API_URL}`, `publickey` + `Authorization: Bearer`), the validation
+  order, the envelope `{code, status, error, message, data, environment, schema_version, replayed, dry_run}`, the error
+  codes and how ECMS treats each, idempotency (same key + same params hash → stored reply `replayed: true`; same key +
+  different hash → 409; `otp:<challengeId>:<send_count>`; the code never stored, hashed into storage or logged),
+  environments and the dry run, and the full I/O of `ping` (incl. `portal_payment_enabled`, `otp:{installed, sms,
+  whatsapp_ar, whatsapp_en}`) and `send_otp`. Phase 2 callnames and callbacks are a DRAFT (v1.1 at `p2-0`).
+- Aligned with O1's addon doc (`mf_ecms_billing_api/doc/API.md`, its mirror). A JSON-RPC `error` on a write is IN DOUBT
+  (unlike `lms-client.ts`): resend with the same key.
+
+### Web
+- `app.routes.ts` (p1-0 only): `signup` (W3; `signupHostGuard`: a center host gets a full page load to the platform's
+  `/signup`), shell child `subscription` (W3/W4; `centerHostOnly`), `content` → `CONTENT_ROUTES`
+  (`features/admin/content/content.routes.ts`, W2) and `''` → `ADMIN_ROUTES` (`features/admin/admin.routes.ts`, W1:
+  `dashboard`, `settings/:section`, `centers/new`, `centers/:id` — W1 adds plans, leads/board, staff, audit, health
+  there), both `platformHostOnly`. Guards: `core/context/host-guards.ts`. `AppContext.access()` (BootResponse.access).
+- Shell: `<ecms-subscription-banner />` slot between the top bar and the page (`core/layout/subscription-banner.ts`,
+  W3; renders nothing yet). Placeholder pages in `features/{signup,subscription,admin}/**`.
+- **Phase 2 seam:** `subscription` is a child of the full Shell. The §4.3 minimal paywall shell for `billing_only` is
+  **p2-0's**: it moves `subscription` out of the Shell in `app.routes.ts` (or B2, owning `shell.ts` then, renders the
+  minimal shell when `AppContext.access() === 'billing_only'`).
+- Engine form: `engine/form/bilingual-input.ts` (`widget: 'bilingual'`: Arabic and English side by side, stacked on
+  phones; `validatorsFor()` = the API's check) is wired in `field.ts` / `field.html` and offered by the automatic form
+  layout (`form-view.ts`); display mode shows both texts. Checked in the browser on a throw-away platform DB: create
+  a plan, «هذا الحقل مطلوب» on an empty Arabic name, saved `{ar, en}`, stacked at 390 px.
+  `plan-features` and `icon` pickers are W1's (until then those fields show read-only / as a text input).
+- `angular.json`: global entries `{input: 'src/site/site.scss', bundleName: 'site', inject: false}` and
+  `{input: 'src/site/site.js', …}`; `site.js` is plain JS with `// @ts-check` (`npx tsc -p apps/web/tsconfig.site.json`).
+  **Spike result:** the production build writes **`browser/site.css` and `browser/site.js` without a hash** (not
+  referenced by `index.html`); `site.css`'s fonts are `url("./media/rubik-<subset>-wght-normal-<HASH>.woff2")` — the
+  same files the SPA uses, resolving from `/site.css` to `/media/…`. ecms-site hashes the two files at boot
+  (`/site.css?v=<sha8>`).
+- `proxy.conf.json`: `/files`, `/__preview`, `/downloads/` → the API (the exact `/downloads` stays the SPA's redirect).
+- `shared/ui/provision-checklist.ts` (moved from features/platform-admin; brings the `platform` scope). i18n scopes
+  `cms`, `signup`, `subscription` (a `title` only); admin strings extend `platform`.
+
+### Checks added
+`packages/shared/test/{commerce,platform-settings,site,reserved-slugs,platform-perms,exports}.spec.ts`,
+`apps/api/test/core/{env,platform-tx.int}.spec.ts`, `apps/api/test/platform/{migration-0002.int,create-tenant-schema}.spec.ts`,
+`scripts/test/arabic-lint.spec.ts` (all `ar.json` + `apps/api/src/cms/seed/**`; lenient; `ALLOW` list for kept words;
+the short colloquial words مش، ده، دي، زي match only bare, so «لدي», «بزي», «ودي» pass),
+`apps/api/test/engine/json-widgets.spec.ts`, `apps/web/src/app/shared/forms/bilingual.spec.ts`.
+
+### Phase 1 file ownership (exclusive; everything else read-only)
+| WP | Owns | Notes |
+|---|---|---|
+| **p1-0 lead** | `packages/shared/**`, `apps/api/src/db/*.schema.ts`, `apps/api/drizzle/**`, `package.json` files and the lockfile, `apps/api/src/app.module.ts`, `apps/api/src/config/env.ts`, `apps/api/src/core/tenancy/**`, `apps/api/src/registry/{scope,hooks}.ts`, `apps/api/src/platform/{ops-alerts,startup-checks,validation}.ts`, `apps/api/src/auth/boot.controller.ts`, `apps/web/src/app/app.routes.ts` (except R0's `/design` line), `apps/web/src/app/core/context/**`, `apps/web/angular.json`, `apps/web/proxy.conf.json`, `apps/web/tsconfig.site.json`, `docs/CONTRACTS.md`, `docs/ARABIC-STYLE.md`, **`docs/ODOO-ECMS-API.md`**, `scripts/dev/site-ro-{role,grants}.sql`, `apps/api/src/db/{platform-db,migrator}.ts`, `apps/api/src/registry/write/coerce.ts`, `apps/web/src/app/shared/forms/validators.ts`, the p1-0 tests listed above | Contract changes only through the lead. The review round also changed `tls-ask.controller.ts` (A1's) by one line (`concurrency: 1`) before A1 branched. |
+| **R0 release 0** (running in parallel) | `apps/web/src/app/app.config.ts`, the `/design` route line of `app.routes.ts`, `deploy/**` (incl. `deploy/api.env.example`), `scripts/deploy*.sh` | Then I1 inherits `deploy/**`. **Spike 2** (§9: base `/admin` with lazy chunks, transloco, `/print` `window.open`, notification links) is R0's: its route-move e2e (`saas-r0` 82dac62) covers chunks, i18n and API calls; `/print` and the notification links are asserted again by Q1's `links-regression`. |
+| **I1 infra** | `deploy/**` (after R0), `scripts/{release,deploy,deploy-caddy}.sh`, `deploy/local-caddy/**`, `deploy/systemd/ecms-site.service`, `docs/OPS.md` | Add the new env keys to `api.env.example`; ship `dist/site/main.js`; the ecms_site_ro DBA step + grant re-apply (`scripts/dev/site-ro-grants.sql`, never `site-ro-role.sql`) in the runbook. **Spike 3** (§9): the VPS Caddy version supports `log_skip`, `handle_errors` and `not path */` (read-only SSH). |
+| **A1 commerce core** | `apps/api/src/commerce/**` (incl. `commerce.module.ts`), `apps/api/src/platform/{tenants.service,tls-ask.controller,platform.module}.ts`, `apps/api/src/cli/odoo-credentials.ts`, `apps/api/test/commerce/**`, `apps/api/test/fakes/fake-odoo-server.ts` | Hooks of `saas-plan`, `saas-plan-price`, `lead`, `lead-activity`, `signup` live in commerce/** (the plan hooks re-check `name` / `tagline` / `features` with `registry/json-widgets.ts`). `platform.module.ts` is A1's for the DI wiring between TenantsService and the subscription service. The Odoo client and the fake follow `docs/ODOO-ECMS-API.md` v1 (read-only). Also **`docs/SALES.md`** (a §9 step-0 doc, moved to A1 by the review: how signups, leads, plans, trials and founding centers are operated). |
+| **A2 CMS and media** | `apps/api/src/cms/**` (incl. `cms.module.ts`, except `cms/seed/**`), `apps/api/src/core/media/**`, `apps/api/src/site-preview/**`, `apps/api/src/core/http/request-log.ts` (redaction), `apps/api/test/{cms,media}/**` | Hooks of `cms-post`, `cms-category`, `cms-redirect`; renders the preview with site-kit (read-only for A2). The `cms-redirect` hook stores `fromPath` as `cmsRedirectFrom()` returns it (no query, no trailing slash; null → 422), refuses a `toPath` that `isSafeRedirectTo()` rejects (javascript:, protocol-relative, http:) and any code but 301 / 302; the post / category hooks re-check their bilingual JSON (`registry/json-widgets.ts`). |
+| **A3 platform auth and admin API** | `apps/api/src/auth/accounts.ts`, `apps/api/src/auth/decorators.ts` (additions), `apps/api/src/platform/{staff,dashboard,admin-actions}/**`, `apps/api/src/platform/console.module.ts` (registrations), `@Can`/`@PlatformApi` on platform controllers, `apps/api/test/auth/route-inventory.spec.ts`, `apps/api/test/platform-admin/**` | `API.platform.staff.{create, resetPassword}` (`PlatformStaff*` DTOs: the one-time password, shown once) live in platform/staff/**; the engine model `platform-admin` has create off. `API.platform.dashboard` / `badges` answer `PlatformDashboardDto` / `PlatformBadges`. |
+| **S1 renderer and site-kit** | `apps/api/src/site-kit/**`, `apps/api/src/site/**` (incl. `main.ts`, `server.ts`), `apps/web/src/site/**`, `apps/api/test/site/**`, `scripts/site-shots.mjs` | `apps/api/tsconfig.site.json` is S1's to extend. Also **`docs/SITE.md`** (a §9 step-0 doc, moved to S1 by the review: the renderer, its caching, purge and preview, for operators). |
+| **C1 content and design** | `apps/api/src/cms/seed/**`, `apps/api/src/cli/migrate.ts` (the cms-seed call), the `docs/DESIGN.md` addendum, `docs/design/mock/**`, `docs/PRIVACY.md` | The seed is checked by the Arabic lint. |
+| **W1 admin console** | `apps/web/src/app/core/auth/**`, `core/layout/{menu,sidebar,topbar,shell}.ts`, `features/platform-admin/**` → `features/admin/**` (incl. `admin.routes.ts`, `admin-placeholder.ts`, dashboard, settings, centers, plans, subscriptions, leads, signups, staff, audit, health) except `features/admin/content/**`, `public/i18n/platform/**`, core `public/i18n/{ar,en}.json` (nav and console keys), **`apps/web/src/app/engine/form/**` and `public/i18n/engine/**`** (adds the `plan-features` and `icon` json widgets beside p1-0's `bilingual-input.ts`; check values with `registry/json-widgets.ts`) | **Not** `features/auth/login.page.*` (W3). Replaces the plan choice in create-center / center-detail (founding or standard trial). |
+| **W2 CMS editor** | `apps/web/src/app/shared/site-editor/**`, `features/admin/content/**` (incl. `content.routes.ts`), `public/i18n/cms/**` | |
+| **W3 signup and center trial UX** | `features/signup/**`, `features/subscription/**`, `core/layout/subscription-banner.ts`, `features/settings/center/subscription.section.ts` (a link only), `features/settings/center-settings.page.ts` (section registry), `features/auth/login.page.*` (handoff fragment + `replaceState`, phone prefill), `core/http/public-link.ts`, `public/i18n/{signup,subscription}/**` | |
+| **O1 Odoo channel** (Odoo repo) | `mf_ecms_billing_api/**` (incl. its `doc/API.md`, the mirror of `docs/ODOO-ECMS-API.md`), `mf_ecms_billing_otp/**`, their tests | `docs/ODOO-ECMS-API.md` is read-only for O1 (a difference goes to the lead). **Spike 4** (§9): `send_otp` through `_get_otp_*` works without `mf_lms_messages`. |
+| **Q1 QA** | `e2e/{marketing,signup,find-center,admin-console,admin-cms,route-move,links-regression,site-internal}.spec.ts`, `e2e/helpers/**`, the :4400 Playwright project, `scripts/test/{lighthouse,axe,visual}.mjs` | |
+
+Overlaps resolved here: `app.routes.ts` and `app.module.ts` stay p1-0's — every WP mounts through a seam it owns
+(`ADMIN_ROUTES`, `CONTENT_ROUTES`, the placeholder pages; `CommerceModule`, `CmsModule`, `MediaModule`,
+`SitePreviewModule`, `PlatformConsoleModule`); `platform.module.ts` is A1's (DI with the subscription service), A3
+registers in `console.module.ts`; registry hooks live with the WP that owns the behaviour (above); `shell.ts` is W1's
+in Phase 1 (B2 takes it in Phase 2 for the paywall shell); core `ar.json` / `en.json` are W1's (W3 uses its own
+scopes; `notif.k.subscription.*` are written).

@@ -8,7 +8,11 @@ import { MODELS, PAYMENT_METHODS, PLAN_TYPES, PLATFORM_MODELS } from '../src/reg
  * colour render as plain neutral chips (docs/DESIGN.md, status badge). A mark's rating «التقدير» (ممتاز … ضعيف) is a
  * signal too.
  */
-const STATUS_FIELDS = new Set(['status', 'state', 'payStatus', 'effectiveStatus', 'rating']);
+const STATUS_FIELDS = new Set([
+  'status', 'state', 'payStatus', 'effectiveStatus', 'rating',
+  // platform: a center's subscription state and access mode, an alert's severity (signals, not kinds)
+  'subscriptionState', 'access', 'severity',
+]);
 
 const colouredFields = (models: Record<string, ModelDef>) =>
   Object.values(models).flatMap((m) =>

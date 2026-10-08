@@ -1,6 +1,7 @@
 import { inject, isDevMode } from '@angular/core';
 import { Router, type Routes } from '@angular/router';
 import { AppContext } from './core/context/app-context';
+import { centerHostOnly, platformHostOnly, signupHostGuard } from './core/context/host-guards';
 import { authGuard, guestGuard } from './core/auth/auth.guard';
 import { homeRedirectGuard } from './core/auth/home';
 import { kioskGuard, kioskLockGuard, posGuard } from './core/auth/kiosk-lock.guard';
@@ -9,6 +10,10 @@ import { unsavedChangesGuard } from './engine/form/pending-changes';
 /**
  * One build serves every host. Platform-only and center-only screens guard themselves via AppContext.
  * Route owners: F1 = shell/login/settings/platform, F2 = engine (/m/:model...), F3 = import/attendance/payments/dashboard.
+ * Sales & marketing (p1-0 skeleton, docs/SAAS-DESIGN.md §1.3): `signup` (W3, platform host only, full redirect from a
+ * center host), the ONE `subscription` route (W3/W4, center hosts), and two lazy seams on the platform host that their
+ * owners fill without touching this file — ADMIN_ROUTES (W1: dashboard, settings/:section, centers, plans, leads…) and
+ * CONTENT_ROUTES (W2: the CMS editor under content/). Under the /admin base every path here is /admin/<path>.
  */
 export const routes: Routes = [
   // DEV-ONLY design system showcase (docs/DESIGN.md); not linked anywhere, and no route at all in a production build.
@@ -17,6 +22,8 @@ export const routes: Routes = [
   // Public «تطبيق الكمبيوتر» page on every host (platform and centers), signed in or not: reads /downloads/manifest.json.
   { path: 'download', loadComponent: () => import('./features/download/download.page').then((m) => m.DownloadPage) },
   { path: 'downloads', redirectTo: 'download' }, // the installers' folder itself (Caddy serves only /downloads/<file>)
+  // «إنشاء حساب لمركزك» (W3): platform host only — a center host is sent to the platform's /signup by a full page load
+  { path: 'signup', canActivate: [signupHostGuard], loadComponent: () => import('./features/signup/signup.page').then((m) => m.SignupPage) },
   { path: 'print/receipt/:id', canActivate: [authGuard], loadComponent: () => import('./features/payments/receipt-pages').then((m) => m.ReceiptPage) },
   { path: 'print/cards', canActivate: [authGuard], loadComponent: () => import('./features/pos/cards/cards.page').then((m) => m.CardsPage) }, // «بطاقة الطالب» ?ids=|groupId=
   // «إيصال استرداد» (the API checks payment:refund or refund:read)
@@ -55,8 +62,11 @@ export const routes: Routes = [
       { path: 'settings/me', loadComponent: () => import('./features/settings/my-settings.page').then((m) => m.MySettingsPage) },
       { path: 'settings/center', redirectTo: 'settings/center/identity' },
       { path: 'settings/center/:section', loadComponent: () => import('./features/settings/center-settings.page').then((m) => m.CenterSettingsPage) },
-      { path: 'centers/new', loadComponent: () => import('./features/platform-admin/create-center.page').then((m) => m.CreateCenterPage) },
-      { path: 'centers/:id', loadComponent: () => import('./features/platform-admin/center-detail.page').then((m) => m.CenterDetailPage) },
+      // «اشتراك المركز»: the one subscription route (center hosts; the page is the owner's)
+      { path: 'subscription', canMatch: [centerHostOnly], loadComponent: () => import('./features/subscription/subscription.page').then((m) => m.SubscriptionPage) },
+      // the platform console's pages (platform host only): the CMS editor, then everything else W1 adds
+      { path: 'content', canMatch: [platformHostOnly], loadChildren: () => import('./features/admin/content/content.routes').then((m) => m.CONTENT_ROUTES) },
+      { path: '', canMatch: [platformHostOnly], loadChildren: () => import('./features/admin/admin.routes').then((m) => m.ADMIN_ROUTES) },
     ],
   },
   { path: '**', redirectTo: '' },

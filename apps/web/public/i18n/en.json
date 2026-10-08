@@ -40,7 +40,9 @@
     "hide": "Hide",
     "saving": "Saving...",
     "unsaved": "You have unsaved changes",
-    "notAllowed": "You are not allowed to view this page"
+    "notAllowed": "You are not allowed to view this page",
+    "comingSoonTitle": "Coming soon",
+    "comingSoon": "This page will be available soon."
   },
   "nav": {
     "home": "Home",
@@ -384,6 +386,48 @@
           "title": "Your password was reset",
           "body": "If you did not ask for this, contact the center's management.",
           "many": "Password resets: {{count}}"
+        }
+      },
+      "subscription": {
+        "trial_ending": {
+          "title": "Your trial ends soon",
+          "body": "Days left: {{days}}; it ends on {{endsAt}}."
+        },
+        "trial_ended": {
+          "title": "Your trial has ended",
+          "body": "Everything keeps working until {{graceEndsAt}}. Activate the center subscription to continue."
+        },
+        "past_due": {
+          "title": "The center subscription period has ended",
+          "body": "The renewal is not paid yet. Everything keeps working until {{graceEndsAt}}."
+        },
+        "read_only": {
+          "title": "The center is read-only",
+          "body": "Data can be viewed and exported, but not changed, until {{endsAt}}. Pay the center subscription to restore full access."
+        },
+        "locked": {
+          "title": "The center is locked",
+          "body": "The center subscription has ended. The owner can pay it to reactivate the center."
+        },
+        "reactivated": {
+          "title": "The center is active again",
+          "body": "The center subscription is active until {{periodEnd}}."
+        },
+        "invoice_issued": {
+          "title": "New subscription invoice",
+          "body": "Invoice {{invoiceNo}} for {{amount}}, due on {{dueDate}}."
+        },
+        "payment_due": {
+          "title": "Center subscription payment due",
+          "body": "Invoice {{invoiceNo}} for {{amount}} is due on {{dueDate}}."
+        },
+        "reference_issued": {
+          "title": "Fawry payment reference",
+          "body": "Reference: {{reference}}, amount: {{amount}}, valid until {{expiresAt}}."
+        },
+        "paid": {
+          "title": "Center subscription paid",
+          "body": "Invoice {{invoiceNo}} for {{amount}}. The subscription is active until {{periodEnd}}."
         }
       },
       "announcement": {

@@ -58,7 +58,17 @@ export async function migrateDb(dbName: string, kind: DbKind): Promise<number> {
   }
 }
 
-export const migratePlatform = (): Promise<number> => migrateDb(env().PLATFORM_DB, 'platform');
+/** The shared local dev platform database: tests never migrate it (they use test/platform/platform-test-db.ts). */
+const SHARED_DEV_PLATFORM_DB = 'ecms_platform';
+
+export function migratePlatform(): Promise<number> {
+  const db = env().PLATFORM_DB;
+  // a spec that migrated the shared dev DB would apply an unreleased migration to every worktree using it
+  if (process.env['VITEST'] && db === SHARED_DEV_PLATFORM_DB) {
+    return Promise.reject(new Error(`tests must not migrate the shared '${db}' database: use test/platform/platform-test-db.ts`));
+  }
+  return migrateDb(db, 'platform');
+}
 
 /** Migrate one center DB and record schema_version / migrated_at / migration_error on its tenants row. */
 export async function migrateTenant(t: Pick<TenantRecord, 'id' | 'dbName'>): Promise<number> {

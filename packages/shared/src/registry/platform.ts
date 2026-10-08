@@ -1,5 +1,6 @@
-import type { ModelDef } from '../model.js';
-import { ACTIVE_FIELD, CREATED_AT, opt } from './common.js';
+import type { ModelDef, SelectionOption } from '../model.js';
+import { PLATFORM_ROLES, PLATFORM_ROLE_LABELS } from '../platform-perms.js';
+import { ACTIVE_FIELD, CREATED_AT, GOVERNORATE_OPTIONS, opt } from './common.js';
 
 export const TENANT_STATUS = [
   opt('provisioning', 'جارٍ التجهيز', 'Provisioning', 'info'),
@@ -8,6 +9,82 @@ export const TENANT_STATUS = [
   opt('failed', 'فشل', 'Failed', 'bad'),
   opt('archived', 'مؤرشف', 'Archived', 'muted'),
 ];
+
+/* «اشتراك المركز» (commerce.ts) */
+export const SUBSCRIPTION_STATE_OPTIONS: SelectionOption[] = [
+  opt('trialing', 'فترة تجريبية', 'Trial', 'info'),
+  opt('active', 'ساري', 'Active', 'ok'),
+  opt('past_due', 'متأخر في السداد', 'Past due', 'warn'),
+  opt('read_only', 'للقراءة فقط', 'Read-only', 'warn'),
+  opt('locked', 'مغلق', 'Locked', 'bad'),
+  opt('cancelled', 'ملغى', 'Cancelled', 'muted'),
+  opt('ended', 'منتهٍ', 'Ended', 'muted'),
+];
+export const ACCESS_MODE_OPTIONS: SelectionOption[] = [
+  opt('full', 'كامل', 'Full', 'ok'),
+  opt('read_only', 'للقراءة فقط', 'Read-only', 'warn'),
+  opt('billing_only', 'السداد فقط', 'Billing only', 'bad'),
+];
+export const SAAS_PERIOD_OPTIONS: SelectionOption[] = [opt('month', 'شهري', 'Monthly'), opt('year', 'سنوي', 'Yearly')];
+const BILLING_MODE_OPTIONS = [opt('free', 'مجاني', 'Free'), opt('invoice', 'بالفواتير', 'Invoiced')];
+const TENANT_SOURCE_OPTIONS = [opt('console', 'لوحة تحكم المنصة', 'Console'), opt('signup', 'التسجيل الذاتي', 'Self-serve signup')];
+
+/* leads and signups */
+export const LEAD_KIND_OPTIONS: SelectionOption[] = [
+  opt('demo', 'طلب عرض توضيحي', 'Demo request'),
+  opt('contact', 'تواصل', 'Contact'),
+  opt('pricing', 'استفسار عن الأسعار', 'Pricing question'),
+  opt('assisted_signup', 'تسجيل بمساعدة الفريق', 'Assisted signup'),
+  opt('signup_abandoned', 'تسجيل غير مكتمل', 'Abandoned signup'),
+];
+export const LEAD_STATUS_OPTIONS: SelectionOption[] = [
+  opt('new', 'جديد', 'New', 'warn'),
+  opt('contacted', 'تم التواصل', 'Contacted', 'info'),
+  opt('demo_scheduled', 'تم تحديد عرض توضيحي', 'Demo scheduled', 'info'),
+  opt('qualified', 'مؤهل', 'Qualified', 'ok'),
+  opt('won', 'تم التعاقد', 'Won', 'ok'),
+  opt('lost', 'لم يتم التعاقد', 'Lost', 'muted'),
+  opt('spam', 'غير جاد', 'Spam', 'bad'),
+];
+export const STUDENTS_RANGE_OPTIONS: SelectionOption[] = [
+  opt('lt_50', 'أقل من 50', 'Under 50'),
+  opt('50_150', 'من 50 إلى 150', '50–150'),
+  opt('150_400', 'من 150 إلى 400', '150–400'),
+  opt('400_1000', 'من 400 إلى 1000', '400–1,000'),
+  opt('gt_1000', 'أكثر من 1000', 'Over 1,000'),
+];
+export const SIGNUP_STATUS_OPTIONS: SelectionOption[] = [
+  opt('started', 'بدأ التسجيل', 'Started', 'muted'),
+  opt('otp_sent', 'تم إرسال الرمز', 'Code sent', 'info'),
+  opt('verified', 'تم تأكيد الرقم', 'Verified', 'info'),
+  opt('awaiting_approval', 'بانتظار الاعتماد', 'Awaiting approval', 'warn'),
+  opt('provisioning', 'جارٍ التجهيز', 'Provisioning', 'info'),
+  opt('done', 'تم', 'Done', 'ok'),
+  opt('failed', 'فشل', 'Failed', 'bad'),
+  opt('rejected', 'مرفوض', 'Rejected', 'muted'),
+  opt('expired', 'منتهي الصلاحية', 'Expired', 'muted'),
+];
+const LANG_OPTIONS = [opt('ar', 'العربية', 'Arabic'), opt('en', 'الإنجليزية', 'English')];
+
+/* CMS */
+const CMS_POST_KIND_OPTIONS = [opt('blog', 'المدونة', 'Blog'), opt('help', 'مركز المساعدة', 'Help center')];
+const CMS_STATUS_OPTIONS = [
+  opt('draft', 'مسودة', 'Draft', 'muted'),
+  opt('scheduled', 'مجدولة', 'Scheduled', 'info'),
+  opt('published', 'منشورة', 'Published', 'ok'),
+  opt('archived', 'مؤرشفة', 'Archived', 'muted'),
+];
+
+/* operations */
+const OPS_SEVERITY_OPTIONS = [opt('info', 'معلومة', 'Info', 'info'), opt('warning', 'تحذير', 'Warning', 'warn'), opt('critical', 'حرج', 'Critical', 'bad')];
+const PLATFORM_ROLE_OPTIONS: SelectionOption[] = PLATFORM_ROLES.map((r) => ({ value: r, label: PLATFORM_ROLE_LABELS[r] }));
+
+/**
+ * Bilingual jsonb columns ({ar, en}) are edited by the `bilingual` widget (maxLen per language; json-widgets.ts checks
+ * them on every generic write); lists show their computed Arabic / English text.
+ */
+const lAr = (col: string) => `(t.${col} ->> 'ar')`;
+const lEn = (col: string) => `(t.${col} ->> 'en')`;
 
 export const tenantModel: ModelDef = {
   name: 'tenant', table: 'tenants', scope: 'platform', icon: 'building-2',
@@ -20,7 +97,11 @@ export const tenantModel: ModelDef = {
     nameEn: { type: 'char', label: { ar: 'الاسم بالإنجليزية', en: 'Name (EN)' }, search: true, list: 'optional', exp: true },
     primaryDomain: { type: 'char', label: { ar: 'النطاق', en: 'Domain' }, sql: '(select d.domain from tenant_domains d where d.tenant_id = t.id and d.is_primary limit 1)', list: true, exp: true },
     status: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, options: TENANT_STATUS, readonly: true, filter: true, groupBy: true, list: true, exp: true },
-    plan: { type: 'selection', label: { ar: 'الباقة', en: 'Plan' }, filter: true, groupBy: true, list: true, exp: true, options: [opt('trial', 'تجريبي', 'Trial'), opt('basic', 'أساسي', 'Basic'), opt('pro', 'احترافي', 'Pro')] }, // a tier, not a state: no colour
+    // «اشتراك المركز» (the legacy `plan` column is no longer shown: every new row gets 'trial' and nothing reads it)
+    subscriptionPlan: { type: 'char', label: { ar: 'الباقة', en: 'Plan' }, sql: '(select p.code from subscriptions s join plans p on p.id = s.plan_id where s.tenant_id = t.id)', filter: true, list: true, exp: true },
+    subscriptionState: { type: 'selection', label: { ar: 'حالة الاشتراك', en: 'Subscription' }, options: SUBSCRIPTION_STATE_OPTIONS, sql: '(select s.state from subscriptions s where s.tenant_id = t.id)', filter: true, list: true, exp: true },
+    access: { type: 'selection', label: { ar: 'صلاحية الوصول', en: 'Access' }, options: ACCESS_MODE_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
+    source: { type: 'selection', label: { ar: 'مصدر الإنشاء', en: 'Source' }, options: TENANT_SOURCE_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
     ownerName: { type: 'char', label: { ar: 'اسم المالك', en: 'Owner' }, search: true, list: 'optional', exp: true },
     ownerPhone: { type: 'phone', label: { ar: 'رقم محمول المالك', en: 'Owner mobile' }, validator: 'egMobile', search: true, list: 'optional', exp: true },
     dbName: { type: 'char', label: { ar: 'قاعدة البيانات', en: 'Database' }, readonly: true, list: 'optional' },
@@ -32,6 +113,8 @@ export const tenantModel: ModelDef = {
     { key: 'active', group: 'status', label: { ar: 'نشط', en: 'Active' }, domain: ['status', '=', 'active'] },
     { key: 'suspended', group: 'status', label: { ar: 'موقوف', en: 'Suspended' }, domain: ['status', '=', 'suspended'] },
     { key: 'failed', group: 'status', label: { ar: 'فشل', en: 'Failed' }, domain: ['status', '=', 'failed'] },
+    { key: 'trialing', group: 'subscription', label: { ar: 'فترة تجريبية', en: 'Trial' }, domain: ['subscriptionState', '=', 'trialing'] },
+    { key: 'past_due', group: 'subscription', label: { ar: 'متأخر في السداد', en: 'Past due' }, domain: ['subscriptionState', '=', 'past_due'] },
   ],
 };
 
@@ -49,16 +132,298 @@ export const tenantDomainModel: ModelDef = {
   },
 };
 
+/**
+ * Platform staff «فريق المنصة» (platform-perms.ts). Listed and edited here (role, phone, archive); created ONLY by
+ * API.platform.staff.create in /admin/staff (owner only, staff:manage), which answers the one-time password (A3) — the
+ * generic create cannot return it, hence `create: false`. The DB default role is `owner` (existing admins); the staff
+ * form has no default, so a new member's role is always chosen.
+ */
 export const platformAdminModel: ModelDef = {
   name: 'platform-admin', table: 'platformAdmins', scope: 'platform', icon: 'shield-user',
-  label: { one: { ar: 'مدير المنصة', en: 'Platform admin' }, many: { ar: 'مديرو المنصة', en: 'Platform admins' } },
+  label: { one: { ar: 'عضو فريق المنصة', en: 'Platform admin' }, many: { ar: 'فريق المنصة', en: 'Platform staff' } },
   rec: 'name', order: 'id asc', archivable: true,
   crud: { create: false, delete: false },
   fields: {
     name: { type: 'char', label: { ar: 'الاسم', en: 'Name' }, required: true, search: true, list: true },
-    email: { type: 'email', label: { ar: 'البريد الإلكتروني', en: 'Email' }, required: true, search: true, list: true },
+    email: { type: 'email', label: { ar: 'البريد الإلكتروني', en: 'Email' }, validator: 'email', required: true, search: true, list: true },
+    role: { type: 'selection', label: { ar: 'الدور', en: 'Role' }, options: PLATFORM_ROLE_OPTIONS, required: true, filter: true, groupBy: true, list: true },
+    phone: { type: 'phone', label: { ar: 'رقم المحمول', en: 'Mobile' }, validator: 'egMobile', list: 'optional' },
+    totpEnabled: { type: 'bool', label: { ar: 'التحقق بخطوتين', en: 'Two-step verification' }, readonly: true, list: 'optional' },
     lastLoginAt: { type: 'datetime', label: { ar: 'آخر تسجيل دخول', en: 'Last login' }, readonly: true, list: true },
     active: ACTIVE_FIELD,
     createdAt: CREATED_AT,
   },
+};
+
+/* ------------------------------------------------------------------ plans and subscriptions */
+
+/** «الباقات» (plans): `name` / `tagline` / `features` are bilingual JSON edited on /admin/plans with a pricing preview. */
+export const saasPlanModel: ModelDef = {
+  name: 'saas-plan', table: 'saasPlans', scope: 'platform', icon: 'badge-percent',
+  label: { one: { ar: 'باقة', en: 'Plan' }, many: { ar: 'الباقات', en: 'Plans' } },
+  rec: 'code', order: 'sort asc', archivable: true,
+  crud: { delete: false },
+  fields: {
+    code: { type: 'char', label: { ar: 'الرمز', en: 'Code' }, required: true, search: true, list: true, maxLen: 31 },
+    nameAr: { type: 'char', label: { ar: 'اسم الباقة', en: 'Name (AR)' }, sql: lAr('name'), search: true, sort: true, list: true },
+    nameEn: { type: 'char', label: { ar: 'الاسم بالإنجليزية', en: 'Name (EN)' }, sql: lEn('name'), list: 'optional' },
+    name: { type: 'json', label: { ar: 'اسم الباقة', en: 'Name' }, required: true, widget: 'bilingual', maxLen: 60 },
+    tagline: { type: 'json', label: { ar: 'الوصف المختصر', en: 'Tagline' }, widget: 'bilingual', maxLen: 160 },
+    features: { type: 'json', label: { ar: 'المزايا', en: 'Features' }, widget: 'plan-features' },
+    billable: { type: 'bool', label: { ar: 'مدفوعة', en: 'Billable' }, filter: true, list: true, default: true },
+    isPublic: { type: 'bool', label: { ar: 'تظهر في صفحة الأسعار', en: 'Public' }, filter: true, list: true, default: false },
+    trialDays: { type: 'int', label: { ar: 'أيام الفترة التجريبية', en: 'Trial days' }, min: 0, max: 90, list: true, default: 14 },
+    highlight: { type: 'bool', label: { ar: 'مميزة', en: 'Highlighted' }, list: 'optional' },
+    limits: { type: 'json', label: { ar: 'الحدود (للعرض فقط)', en: 'Limits (not enforced)' } },
+    sort: { type: 'int', label: { ar: 'الترتيب', en: 'Order' }, sort: true, list: 'optional' },
+    active: ACTIVE_FIELD,
+    createdAt: CREATED_AT,
+  },
+};
+
+/** A plan's price (VAT included). Immutable once a subscription references it: a change inserts a new price (A1 hook). */
+export const saasPlanPriceModel: ModelDef = {
+  name: 'saas-plan-price', table: 'saasPlanPrices', scope: 'platform', icon: 'tag',
+  label: { one: { ar: 'سعر باقة', en: 'Plan price' }, many: { ar: 'أسعار الباقات', en: 'Plan prices' } },
+  rec: 'id', order: 'id desc', archivable: true,
+  crud: { delete: false },
+  fields: {
+    planId: { type: 'many2one', label: { ar: 'الباقة', en: 'Plan' }, required: true, relation: { model: 'saas-plan', display: 'code', importKeys: [] }, filter: true, groupBy: true, list: true },
+    period: { type: 'selection', label: { ar: 'الفترة', en: 'Period' }, options: SAAS_PERIOD_OPTIONS, required: true, filter: true, groupBy: true, list: true },
+    amountGross: { type: 'money', label: { ar: 'السعر شامل الضريبة', en: 'Price incl. VAT' }, required: true, min: 0.01, list: true },
+    currency: { type: 'char', label: { ar: 'العملة', en: 'Currency' }, readonly: true, list: 'optional' },
+    validFrom: { type: 'date', label: { ar: 'ساري من', en: 'Valid from' }, sort: true, list: true },
+    odooProductCode: { type: 'char', label: { ar: 'رمز المنتج في Odoo', en: 'Odoo product code' }, list: 'optional' },
+    active: ACTIVE_FIELD,
+    createdAt: CREATED_AT,
+  },
+};
+
+/** «اشتراكات المراكز»: read-only in the engine; changes go through the subscription service and the override endpoints. */
+export const saasSubscriptionModel: ModelDef = {
+  name: 'saas-subscription', table: 'saasSubscriptions', scope: 'platform', icon: 'calendar-sync',
+  label: { one: { ar: 'اشتراك مركز', en: 'Center subscription' }, many: { ar: 'اشتراكات المراكز', en: 'Center subscriptions' } },
+  rec: 'id', order: 'id desc', exportable: true,
+  crud: { create: false, update: false, delete: false },
+  fields: {
+    tenantId: { type: 'many2one', label: { ar: 'المركز', en: 'Center' }, readonly: true, relation: { model: 'tenant', display: 'nameAr', importKeys: [] }, filter: true, list: true, exp: true },
+    planId: { type: 'many2one', label: { ar: 'الباقة', en: 'Plan' }, readonly: true, relation: { model: 'saas-plan', display: 'code', importKeys: [] }, filter: true, groupBy: true, list: true, exp: true },
+    state: { type: 'selection', label: { ar: 'الحالة', en: 'State' }, options: SUBSCRIPTION_STATE_OPTIONS, readonly: true, filter: true, groupBy: true, list: true, exp: true },
+    billingMode: { type: 'selection', label: { ar: 'طريقة المحاسبة', en: 'Billing mode' }, options: BILLING_MODE_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
+    period: { type: 'selection', label: { ar: 'الفترة', en: 'Period' }, options: SAAS_PERIOD_OPTIONS, readonly: true, filter: true, list: 'optional', exp: true },
+    trialEndsAt: { type: 'date', label: { ar: 'نهاية الفترة التجريبية', en: 'Trial ends' }, readonly: true, filter: true, sort: true, list: true, exp: true },
+    currentPeriodStart: { type: 'date', label: { ar: 'بداية الفترة', en: 'Period start' }, readonly: true, sort: true, exp: true },
+    currentPeriodEnd: { type: 'date', label: { ar: 'نهاية الفترة', en: 'Period end' }, readonly: true, filter: true, sort: true, list: true, exp: true },
+    graceEndsAt: { type: 'date', label: { ar: 'نهاية المهلة', en: 'Grace ends' }, readonly: true, sort: true, list: 'optional' },
+    readOnlyEndsAt: { type: 'date', label: { ar: 'نهاية وضع القراءة فقط', en: 'Read-only ends' }, readonly: true, list: 'optional' },
+    lockedEndsAt: { type: 'date', label: { ar: 'نهاية الإغلاق', en: 'Lock ends' }, readonly: true, list: 'optional' },
+    cancelAtPeriodEnd: { type: 'bool', label: { ar: 'الإلغاء في نهاية الفترة', en: 'Cancel at period end' }, readonly: true, filter: true },
+    exemptUntil: { type: 'date', label: { ar: 'أيام مجانية حتى', en: 'Complimentary until' }, readonly: true, filter: true, list: 'optional' },
+    payOfferedAt: { type: 'datetime', label: { ar: 'تاريخ عرض الدفع', en: 'Payment offered' }, readonly: true },
+    createdAt: CREATED_AT,
+  },
+  filters: [
+    { key: 'trialing', group: 'state', label: { ar: 'فترة تجريبية', en: 'Trial' }, domain: ['state', '=', 'trialing'] },
+    { key: 'active', group: 'state', label: { ar: 'ساري', en: 'Active' }, domain: ['state', '=', 'active'] },
+    { key: 'past_due', group: 'state', label: { ar: 'متأخر في السداد', en: 'Past due' }, domain: ['state', '=', 'past_due'] },
+    { key: 'restricted', group: 'state', label: { ar: 'مقيّد', en: 'Restricted' }, domain: ['state', 'in', ['read_only', 'locked', 'cancelled', 'ended']] },
+    { key: 'paying', group: 'mode', label: { ar: 'مدفوع', en: 'Paying' }, domain: ['billingMode', '=', 'invoice'] },
+    { key: 'founding', group: 'mode', label: { ar: 'المراكز المؤسسة', en: 'Founding' }, domain: ['billingMode', '=', 'free'] },
+  ],
+};
+
+/* ------------------------------------------------------------------ leads and signups */
+
+/** «العملاء المحتملون» (leads from /demo, /contact, pricing and assisted signups). Created by the public forms. */
+export const leadModel: ModelDef = {
+  name: 'lead', table: 'leads', scope: 'platform', icon: 'contact-round',
+  label: { one: { ar: 'عميل محتمل', en: 'Lead' }, many: { ar: 'العملاء المحتملون', en: 'Leads' } },
+  rec: 'name', order: 'id desc', searchText: true, exportable: true,
+  crud: { delete: false },
+  defaultFilters: ['open'],
+  fields: {
+    number: { type: 'char', label: { ar: 'الرقم', en: 'Number' }, readonly: true, search: true, list: true, exp: true },
+    name: { type: 'char', label: { ar: 'الاسم', en: 'Name' }, required: true, search: true, sort: true, list: true, exp: true, maxLen: 120 },
+    phoneE164: { type: 'phone', label: { ar: 'رقم المحمول', en: 'Mobile' }, validator: 'egMobile', search: true, list: true, exp: true },
+    email: { type: 'email', label: { ar: 'البريد الإلكتروني', en: 'Email' }, validator: 'email', list: 'optional', exp: true },
+    centerName: { type: 'char', label: { ar: 'اسم المركز', en: 'Center name' }, search: true, list: true, exp: true },
+    kind: { type: 'selection', label: { ar: 'نوع الطلب', en: 'Kind' }, options: LEAD_KIND_OPTIONS, required: true, filter: true, groupBy: true, list: true, exp: true },
+    status: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, options: LEAD_STATUS_OPTIONS, required: true, default: 'new', filter: true, groupBy: true, list: true, exp: true },
+    governorate: { type: 'selection', label: { ar: 'المحافظة', en: 'Governorate' }, options: GOVERNORATE_OPTIONS, filter: true, groupBy: true, list: 'optional', exp: true },
+    studentsRange: { type: 'selection', label: { ar: 'عدد الطلاب التقريبي', en: 'Students' }, options: STUDENTS_RANGE_OPTIONS, filter: true, groupBy: true, list: 'optional', exp: true },
+    message: { type: 'text', label: { ar: 'الرسالة', en: 'Message' }, widget: 'textarea', maxLen: 2000, exp: true },
+    preferredTime: { type: 'char', label: { ar: 'الوقت المناسب للتواصل', en: 'Preferred time' }, exp: true },
+    assignedTo: { type: 'many2one', label: { ar: 'المسؤول', en: 'Assigned to' }, relation: { model: 'platform-admin', display: 'name', importKeys: [] }, filter: true, groupBy: true, list: true, exp: true },
+    nextFollowUpAt: { type: 'datetime', label: { ar: 'موعد المتابعة التالي', en: 'Next follow-up' }, filter: true, sort: true, list: true, exp: true },
+    lang: { type: 'selection', label: { ar: 'اللغة', en: 'Language' }, options: LANG_OPTIONS, readonly: true, filter: true, list: 'optional' },
+    sourcePath: { type: 'char', label: { ar: 'الصفحة', en: 'Source page' }, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
+    tenantId: { type: 'many2one', label: { ar: 'المركز', en: 'Center' }, readonly: true, relation: { model: 'tenant', display: 'nameAr', importKeys: [] }, filter: true },
+    signupId: { type: 'many2one', label: { ar: 'طلب التسجيل', en: 'Signup' }, readonly: true, relation: { model: 'signup', display: 'ownerName', importKeys: [] } },
+    utm: { type: 'json', label: { ar: 'مصدر الزيارة', en: 'UTM' }, readonly: true },
+    consent: { type: 'json', label: { ar: 'الموافقات', en: 'Consent' }, readonly: true },
+    closedAt: { type: 'datetime', label: { ar: 'تاريخ الإغلاق', en: 'Closed on' }, readonly: true, filter: true },
+    createdAt: CREATED_AT,
+  },
+  filters: [
+    { key: 'open', group: 'status', label: { ar: 'مفتوح', en: 'Open' }, domain: ['status', 'in', ['new', 'contacted', 'demo_scheduled', 'qualified']] },
+    { key: 'new', group: 'status', label: { ar: 'جديد', en: 'New' }, domain: ['status', '=', 'new'] },
+    { key: 'mine', group: 'owner', label: { ar: 'المسندة إليّ', en: 'Assigned to me' }, domain: ['assignedTo', '=', '$uid'] },
+    { key: 'unassigned', group: 'owner', label: { ar: 'غير مسندة', en: 'Unassigned' }, domain: ['assignedTo', 'not set'] },
+  ],
+};
+
+export const leadActivityModel: ModelDef = {
+  name: 'lead-activity', table: 'leadActivities', scope: 'platform', icon: 'message-square-text',
+  label: { one: { ar: 'نشاط متابعة', en: 'Lead activity' }, many: { ar: 'أنشطة المتابعة', en: 'Lead activities' } },
+  rec: 'id', order: 'at desc',
+  crud: { delete: false },
+  fields: {
+    leadId: { type: 'many2one', label: { ar: 'العميل المحتمل', en: 'Lead' }, required: true, relation: { model: 'lead', display: 'name', importKeys: [] }, filter: true, list: true },
+    at: { type: 'datetime', label: { ar: 'الوقت', en: 'At' }, readonly: true, sort: true, filter: true, list: true },
+    adminId: { type: 'many2one', label: { ar: 'بواسطة', en: 'By' }, readonly: true, relation: { model: 'platform-admin', display: 'name', importKeys: [] }, filter: true, list: true },
+    kind: {
+      type: 'selection', label: { ar: 'النوع', en: 'Kind' }, required: true, filter: true, groupBy: true, list: true,
+      options: [opt('note', 'ملاحظة', 'Note'), opt('call', 'مكالمة', 'Call'), opt('whatsapp', 'واتساب', 'WhatsApp'), opt('status', 'تغيير الحالة', 'Status change'), opt('demo', 'عرض توضيحي', 'Demo')],
+    },
+    body: { type: 'text', label: { ar: 'التفاصيل', en: 'Details' }, widget: 'textarea', maxLen: 2000, list: true },
+    dueAt: { type: 'datetime', label: { ar: 'موعد المتابعة', en: 'Due' }, filter: true, sort: true, list: true },
+  },
+};
+
+/** «طلبات التسجيل» (read-only; assisted signups are approved or rejected with API.platform.signups.action). */
+export const signupModel: ModelDef = {
+  name: 'signup', table: 'signups', scope: 'platform', icon: 'user-round-plus',
+  label: { one: { ar: 'طلب تسجيل', en: 'Signup' }, many: { ar: 'طلبات التسجيل', en: 'Signups' } },
+  rec: 'ownerName', order: 'id desc', exportable: true,
+  crud: { create: false, update: false, delete: false },
+  fields: {
+    ownerName: { type: 'char', label: { ar: 'اسم المالك', en: 'Owner' }, readonly: true, search: true, list: true, exp: true },
+    phoneE164: { type: 'phone', label: { ar: 'رقم المحمول', en: 'Mobile' }, readonly: true, search: true, list: true, exp: true },
+    centerNameAr: { type: 'char', label: { ar: 'اسم المركز', en: 'Center name' }, readonly: true, search: true, list: true, exp: true },
+    centerNameEn: { type: 'char', label: { ar: 'الاسم بالإنجليزية', en: 'Name (EN)' }, readonly: true, list: 'optional', exp: true },
+    slug: { type: 'char', label: { ar: 'المعرّف', en: 'Slug' }, readonly: true, search: true, list: true, exp: true },
+    status: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, options: SIGNUP_STATUS_OPTIONS, readonly: true, filter: true, groupBy: true, list: true, exp: true },
+    governorate: { type: 'selection', label: { ar: 'المحافظة', en: 'Governorate' }, options: GOVERNORATE_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
+    studentsRange: { type: 'selection', label: { ar: 'عدد الطلاب التقريبي', en: 'Students' }, options: STUDENTS_RANGE_OPTIONS, readonly: true, filter: true, list: 'optional', exp: true },
+    planCode: { type: 'char', label: { ar: 'الباقة', en: 'Plan' }, readonly: true, filter: true, list: 'optional', exp: true },
+    periodPref: { type: 'selection', label: { ar: 'الفترة المفضلة', en: 'Preferred period' }, options: SAAS_PERIOD_OPTIONS, readonly: true, list: 'optional' },
+    tenantId: { type: 'many2one', label: { ar: 'المركز', en: 'Center' }, readonly: true, relation: { model: 'tenant', display: 'nameAr', importKeys: [] }, filter: true, list: 'optional' },
+    error: { type: 'text', label: { ar: 'الخطأ', en: 'Error' }, readonly: true },
+    createdAt: CREATED_AT,
+  },
+  filters: [
+    { key: 'awaiting', group: 'status', label: { ar: 'بانتظار الاعتماد', en: 'Awaiting approval' }, domain: ['status', '=', 'awaiting_approval'] },
+    { key: 'done', group: 'status', label: { ar: 'تم', en: 'Done' }, domain: ['status', '=', 'done'] },
+    { key: 'failed', group: 'status', label: { ar: 'فشل', en: 'Failed' }, domain: ['status', '=', 'failed'] },
+  ],
+};
+
+/* ------------------------------------------------------------------ CMS (cms.ts) */
+
+/**
+ * Blog and help posts: the engine lists and creates them and edits their metadata; the Markdown body, SEO and the
+ * status change only through API.platform.cms.postDraft / postPublish (If-Match), hence read-only here.
+ */
+export const cmsPostModel: ModelDef = {
+  name: 'cms-post', table: 'cmsPosts', scope: 'platform', icon: 'newspaper',
+  label: { one: { ar: 'مقال', en: 'Post' }, many: { ar: 'المقالات', en: 'Posts' } },
+  rec: 'slug', order: 'id desc', searchText: true,
+  crud: { delete: false },
+  fields: {
+    titleAr: { type: 'char', label: { ar: 'العنوان', en: 'Title (AR)' }, sql: lAr('title'), search: true, sort: true, list: true },
+    titleEn: { type: 'char', label: { ar: 'العنوان بالإنجليزية', en: 'Title (EN)' }, sql: lEn('title'), list: 'optional' },
+    title: { type: 'json', label: { ar: 'العنوان', en: 'Title' }, required: true, widget: 'bilingual', maxLen: 200 },
+    kind: { type: 'selection', label: { ar: 'القسم', en: 'Kind' }, options: CMS_POST_KIND_OPTIONS, required: true, filter: true, groupBy: true, list: true },
+    slug: { type: 'char', label: { ar: 'المعرّف في الرابط', en: 'Slug' }, required: true, search: true, list: true, maxLen: 120 },
+    categoryId: { type: 'many2one', label: { ar: 'التصنيف', en: 'Category' }, relation: { model: 'cms-category', display: 'slug', importKeys: [] }, filter: true, groupBy: true, list: true },
+    status: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, options: CMS_STATUS_OPTIONS, readonly: true, filter: true, groupBy: true, list: true },
+    excerpt: { type: 'json', label: { ar: 'الملخص', en: 'Excerpt' }, widget: 'bilingual', maxLen: 300 },
+    authorName: { type: 'json', label: { ar: 'الكاتب', en: 'Author' }, widget: 'bilingual', maxLen: 80 },
+    tags: { type: 'tags', label: { ar: 'الوسوم', en: 'Tags' }, filter: true },
+    featured: { type: 'bool', label: { ar: 'مميز', en: 'Featured' }, filter: true, list: 'optional' },
+    publishAt: { type: 'datetime', label: { ar: 'موعد النشر', en: 'Publish at' }, readonly: true, sort: true, list: 'optional' },
+    publishedAt: { type: 'datetime', label: { ar: 'تاريخ النشر', en: 'Published on' }, readonly: true, filter: true, sort: true, list: true },
+    createdAt: CREATED_AT,
+  },
+  filters: [
+    { key: 'blog', group: 'kind', label: { ar: 'المدونة', en: 'Blog' }, domain: ['kind', '=', 'blog'] },
+    { key: 'help', group: 'kind', label: { ar: 'مركز المساعدة', en: 'Help center' }, domain: ['kind', '=', 'help'] },
+    { key: 'drafts', group: 'status', label: { ar: 'المسودات', en: 'Drafts' }, domain: ['status', '=', 'draft'] },
+    { key: 'published', group: 'status', label: { ar: 'المنشورة', en: 'Published' }, domain: ['status', '=', 'published'] },
+  ],
+};
+
+export const cmsCategoryModel: ModelDef = {
+  name: 'cms-category', table: 'cmsCategories', scope: 'platform', icon: 'folder-tree',
+  label: { one: { ar: 'تصنيف', en: 'Category' }, many: { ar: 'التصنيفات', en: 'Categories' } },
+  rec: 'slug', order: 'sort asc', archivable: true,
+  crud: { delete: false },
+  fields: {
+    nameAr: { type: 'char', label: { ar: 'الاسم', en: 'Name (AR)' }, sql: lAr('name'), search: true, sort: true, list: true },
+    nameEn: { type: 'char', label: { ar: 'الاسم بالإنجليزية', en: 'Name (EN)' }, sql: lEn('name'), list: 'optional' },
+    name: { type: 'json', label: { ar: 'الاسم', en: 'Name' }, required: true, widget: 'bilingual', maxLen: 80 },
+    kind: { type: 'selection', label: { ar: 'القسم', en: 'Kind' }, options: CMS_POST_KIND_OPTIONS, required: true, filter: true, groupBy: true, list: true },
+    slug: { type: 'char', label: { ar: 'المعرّف في الرابط', en: 'Slug' }, required: true, search: true, list: true, maxLen: 120 },
+    description: { type: 'json', label: { ar: 'الوصف', en: 'Description' }, widget: 'bilingual', maxLen: 300 },
+    icon: { type: 'char', label: { ar: 'الأيقونة', en: 'Icon' }, widget: 'icon' },
+    sort: { type: 'int', label: { ar: 'الترتيب', en: 'Order' }, sort: true, list: true },
+    active: ACTIVE_FIELD,
+  },
+};
+
+/** «إعادة التوجيه» (301 rows are also created automatically when a published slug changes). */
+export const cmsRedirectModel: ModelDef = {
+  name: 'cms-redirect', table: 'cmsRedirects', scope: 'platform', icon: 'corner-up-right',
+  label: { one: { ar: 'إعادة توجيه', en: 'Redirect' }, many: { ar: 'إعادة التوجيه', en: 'Redirects' } },
+  rec: 'fromPath', order: 'id desc',
+  fields: {
+    fromPath: { type: 'char', label: { ar: 'من المسار', en: 'From' }, required: true, search: true, list: true, maxLen: 300 },
+    toPath: { type: 'char', label: { ar: 'إلى', en: 'To' }, required: true, search: true, list: true, maxLen: 500 },
+    // `smallint` column: an int (selection values are strings and would never match the stored number); 301 = permanent,
+    // 302 = temporary. A2's hook also refuses anything but CMS_REDIRECT_CODES and checks the paths (cms.ts).
+    code: { type: 'int', label: { ar: 'رمز التوجيه (301 دائم، 302 مؤقت)', en: 'Code (301 permanent, 302 temporary)' }, required: true, min: 301, max: 302, default: 301, list: true },
+    auto: { type: 'bool', label: { ar: 'تلقائية', en: 'Automatic' }, readonly: true, filter: true, list: true },
+    createdAt: CREATED_AT,
+  },
+};
+
+/* ------------------------------------------------------------------ operations */
+
+export const platformAuditModel: ModelDef = {
+  name: 'platform-audit', table: 'platformAudit', scope: 'platform', icon: 'scroll-text',
+  label: { one: { ar: 'سجل إجراء', en: 'Audit entry' }, many: { ar: 'سجل الإجراءات', en: 'Audit log' } },
+  rec: 'action', order: 'at desc', exportable: true,
+  crud: { create: false, update: false, delete: false },
+  fields: {
+    at: { type: 'datetime', label: { ar: 'الوقت', en: 'At' }, readonly: true, filter: true, sort: true, groupBy: ['day', 'month'], list: true, exp: true },
+    adminId: { type: 'many2one', label: { ar: 'بواسطة', en: 'By' }, readonly: true, relation: { model: 'platform-admin', display: 'name', importKeys: [] }, filter: true, groupBy: true, list: true, exp: true },
+    action: { type: 'char', label: { ar: 'الإجراء', en: 'Action' }, readonly: true, search: true, filter: true, groupBy: true, list: true, exp: true },
+    tenantId: { type: 'many2one', label: { ar: 'المركز', en: 'Center' }, readonly: true, relation: { model: 'tenant', display: 'nameAr', importKeys: [] }, filter: true, groupBy: true, list: true, exp: true },
+    details: { type: 'json', label: { ar: 'التفاصيل', en: 'Details' }, readonly: true },
+    ip: { type: 'char', label: { ar: 'عنوان IP', en: 'IP' }, readonly: true, list: 'optional' },
+  },
+};
+
+/** «التنبيهات» for the platform team (provisioning failures, OTP budgets, reserved-slug collisions, centers without a subscription…). */
+export const opsAlertModel: ModelDef = {
+  name: 'ops-alert', table: 'opsAlerts', scope: 'platform', icon: 'siren',
+  label: { one: { ar: 'تنبيه', en: 'Alert' }, many: { ar: 'التنبيهات', en: 'Alerts' } },
+  rec: 'kind', order: 'lastAt desc',
+  crud: { create: false, update: false, delete: false },
+  defaultFilters: ['open'],
+  fields: {
+    kind: { type: 'char', label: { ar: 'النوع', en: 'Kind' }, readonly: true, search: true, filter: true, groupBy: true, list: true },
+    severity: { type: 'selection', label: { ar: 'الأهمية', en: 'Severity' }, options: OPS_SEVERITY_OPTIONS, readonly: true, filter: true, groupBy: true, list: true },
+    subject: { type: 'char', label: { ar: 'الموضوع', en: 'Subject' }, readonly: true, search: true, list: true },
+    details: { type: 'json', label: { ar: 'التفاصيل', en: 'Details' }, readonly: true },
+    count: { type: 'int', label: { ar: 'عدد المرات', en: 'Count' }, readonly: true, list: true },
+    firstAt: { type: 'datetime', label: { ar: 'أول مرة', en: 'First seen' }, readonly: true, sort: true, list: 'optional' },
+    lastAt: { type: 'datetime', label: { ar: 'آخر مرة', en: 'Last seen' }, readonly: true, filter: true, sort: true, list: true },
+    ackedBy: { type: 'many2one', label: { ar: 'أُغلق بواسطة', en: 'Acknowledged by' }, readonly: true, relation: { model: 'platform-admin', display: 'name', importKeys: [] }, list: 'optional' },
+    ackedAt: { type: 'datetime', label: { ar: 'تاريخ الإغلاق', en: 'Acknowledged on' }, readonly: true, filter: true, list: 'optional' },
+  },
+  filters: [
+    { key: 'open', group: 'state', label: { ar: 'مفتوحة', en: 'Open' }, domain: ['ackedAt', 'not set'] },
+    { key: 'critical', group: 'severity', label: { ar: 'حرجة', en: 'Critical' }, domain: ['severity', '=', 'critical'] },
+  ],
 };

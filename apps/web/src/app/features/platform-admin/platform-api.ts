@@ -16,7 +16,6 @@ export interface TenantRecord {
   nameEn: string | null;
   primaryDomain: string | null;
   status: ProvisionStatus['status'];
-  plan: 'trial' | 'basic' | 'pro' | null;
   ownerName: string | null;
   ownerPhone: string | null;
   dbName: string | null;

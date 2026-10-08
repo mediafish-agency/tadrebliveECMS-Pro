@@ -24,11 +24,12 @@ import { PhoneInput } from '../../shared/ui/phone-input';
 import { TimeInput } from '../../shared/ui/time-input';
 import { ListCell } from '../list/list-cell';
 import { FormStore } from './form-store';
+import { BilingualInput } from './bilingual-input';
 import { ScheduleEditor } from './schedule-editor';
 
 type Widget =
   | 'char' | 'textarea' | 'number' | 'money' | 'bool' | 'date' | 'time' | 'selection' | 'm2o' | 'tags'
-  | 'phone' | 'nid' | 'email' | 'schedule' | 'color' | 'password' | 'display';
+  | 'phone' | 'nid' | 'email' | 'schedule' | 'bilingual' | 'color' | 'password' | 'display';
 
 const INT_FORMAT: Partial<TuiNumberFormatSettings> = { maximumFractionDigits: 0 };
 const DECIMAL_FORMAT: Partial<TuiNumberFormatSettings> = { maximumFractionDigits: 4 };
@@ -44,7 +45,7 @@ const DECIMAL_FORMAT: Partial<TuiNumberFormatSettings> = { maximumFractionDigits
     ReactiveFormsModule, TranslocoPipe, LabelPipe,
     TuiCalendar, TuiDataList, TuiDropdown, TuiError, TuiInput, TuiLabel, TuiNumberFormat, TuiTextfield,
     TuiChevron, TuiInputChip, TuiInputColor, TuiInputDate, TuiInputNumber, TuiSelect, TuiSwitch, TuiTextarea,
-    M2oAutocomplete, MoneyInput, NidInput, PhoneInput, TimeInput, ListCell, ScheduleEditor,
+    M2oAutocomplete, MoneyInput, NidInput, PhoneInput, TimeInput, ListCell, ScheduleEditor, BilingualInput,
   ],
   // fields are usually projected into custom forms, which provide their own scope: keep 'engine' for the widget itself
   providers: [provideTranslocoScope('engine')],
@@ -102,7 +103,8 @@ export class FieldWidget {
       case 'phone': return 'phone';
       case 'nid': return 'nid';
       case 'email': return 'email';
-      case 'json': return f.widget === 'schedule' ? 'schedule' : 'display';
+      // plan-features / icon pickers: W1 (docs/CONTRACTS.md); until then those json fields are shown read-only
+      case 'json': return f.widget === 'schedule' ? 'schedule' : f.widget === 'bilingual' ? 'bilingual' : 'display';
       default:
         if (f.widget === 'textarea') return 'textarea';
         if (f.widget === 'color') return 'color';
@@ -132,6 +134,15 @@ export class FieldWidget {
     this.tick();
     const c = this.control();
     return c && c.invalid && c.touched ? this.error() || null : null;
+  });
+
+  /** a bilingual value in display mode: the Arabic and English texts (null when both are empty) */
+  protected readonly bilingualText = computed<{ ar: string; en: string } | null>(() => {
+    const v = this.displayValue() as Record<string, unknown> | null;
+    if (!v || typeof v !== 'object') return null;
+    const ar = typeof v['ar'] === 'string' ? v['ar'] : '';
+    const en = typeof v['en'] === 'string' ? v['en'] : '';
+    return ar || en ? { ar, en } : null;
   });
 
   /** selection / tags label for a stored value */

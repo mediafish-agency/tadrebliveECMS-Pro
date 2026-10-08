@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient, type HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { API, type BootResponse, type L, type TenantPublicInfo } from '@ecms/shared';
+import { API, type AccessMode, type BootResponse, type L, type TenantPublicInfo } from '@ecms/shared';
 
 /** Why the host could not be booted. Values double as i18n keys under `errors.`. */
 export type BootErrorCode = 'tenant_not_found' | 'tenant_suspended' | 'tenant_unavailable' | 'network' | 'boot_failed';
@@ -17,6 +17,11 @@ export class AppContext {
   readonly kind = computed(() => this.boot()?.kind ?? 'tenant');
   readonly isPlatform = computed(() => this.kind() === 'platform');
   readonly tenant = computed<TenantPublicInfo | null>(() => this.boot()?.tenant ?? null);
+  /**
+   * The center's access mode «اشتراك المركز» (BootResponse.access): full, read_only (banner), billing_only (the minimal
+   * paywall shell: the owner reaches only the subscription route). 'full' on the platform host and before boot.
+   */
+  readonly access = computed<AccessMode>(() => this.boot()?.access ?? 'full');
   /** Boot error code (see BootErrorCode) or null when the host resolved fine. */
   readonly error = signal<string | null>(null);
 

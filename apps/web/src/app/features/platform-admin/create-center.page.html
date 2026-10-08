@@ -48,15 +48,6 @@
                 }
                 <div class="url-preview"><tui-icon icon="@tui.globe" /><bdi dir="ltr">{{ slugPreview() }}</bdi></div>
               </div>
-              <div class="field">
-                <tui-textfield tuiChevron [stringify]="planLabel">
-                  <label tuiLabel>{{ 'platform.create.plan' | transloco }}</label>
-                  <input tuiSelect formControlName="plan" data-testid="tenant-plan" />
-                  <tui-data-list *tuiDropdown>
-                    @for (p of plans; track p.value) { <button tuiOption type="button" [value]="p.value">{{ i18n.l(p.label) }}</button> }
-                  </tui-data-list>
-                </tui-textfield>
-              </div>
             </div>
           </section>
 

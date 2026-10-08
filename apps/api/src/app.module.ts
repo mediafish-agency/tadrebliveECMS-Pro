@@ -17,6 +17,11 @@ import { LmsModule } from './modules/lms/lms.module.js';
 import { MarksModule } from './modules/marks/marks.module.js';
 import { ExamsModule } from './modules/marks/exams.module.js';
 import { PosModule } from './modules/pos/pos.module.js';
+import { CommerceModule } from './commerce/commerce.module.js';
+import { CmsModule } from './cms/cms.module.js';
+import { MediaModule } from './core/media/media.module.js';
+import { SitePreviewModule } from './site-preview/site-preview.module.js';
+import { PlatformConsoleModule } from './platform/console.module.js';
 
 /**
  * Root module. Routes are declared with FULL paths on each controller ('api/...', 'internal/...'):
@@ -28,6 +33,8 @@ import { PosModule } from './modules/pos/pos.module.js';
     RegistryModule, ImportExportModule, SettingsModule, UsersModule,
     GroupsModule, AttendanceModule, BillingModule, DashboardModule, RemindersModule, NotificationsModule, LmsModule,
     MarksModule, ExamsModule, PosModule,
+    // sales & marketing (docs/SAAS-DESIGN.md): A1 commerce, A2 CMS / media / draft preview, A3 console API
+    CommerceModule, CmsModule, MediaModule, SitePreviewModule, PlatformConsoleModule,
   ],
 })
 export class AppModule {}

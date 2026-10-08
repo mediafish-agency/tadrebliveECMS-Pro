@@ -22,7 +22,7 @@ import { LRUCache } from 'lru-cache';
 import { AnyHost, Public } from '../auth/decorators.js';
 import { env } from '../config/env.js';
 import { isLoopback, normalizeHost } from '../core/tenancy/host.js';
-import { PLATFORM_POOL_MAX, platformDb } from '../db/platform-db.js';
+import { platformDb } from '../db/platform-db.js';
 import { tenantDomains, tenants } from '../db/platform.schema.js';
 import { slugProblem } from './validation.js';
 
@@ -137,8 +137,9 @@ export function tlsAskAnswers(): TlsAskAnswers {
     denyTtlMs: 2 * 60_000,
     centerDenyTtlMs: 60_000,
     maxCached: 20_000,
-    // never more than one platform connection for this endpoint: tenancy resolution and auth keep the others
-    concurrency: Math.max(1, PLATFORM_POOL_MAX - 2),
+    // never more than one platform connection for this endpoint: tenancy resolution, auth and the platform services
+    // keep the others (PLATFORM_POOL_MAX)
+    concurrency: 1,
     queueMax: 20,
   });
   return shared;

@@ -4,10 +4,11 @@
  *  - a refresh cookie that is present but empty / oversized / unknown / reused → 401 and the cookie is cleared;
  *  - a valid cookie → 200 with a rotated cookie.
  * The CSRF check and the refresh throttle still apply to the cookie-less answer.
- * The no-cookie / malformed-cookie cases need no database; the rest runs against the local docker Postgres (5433)
- * and is skipped when it is not reachable. Everything it creates is deleted afterwards.
+ * The no-cookie / malformed-cookie cases need no database; the rest runs against a throw-away platform database on the
+ * local docker Postgres (5433; never the shared ecms_platform) and is skipped when it is not reachable. The database is
+ * dropped afterwards.
  */
-import '../core/test-env.js';
+import { createTestPlatformDb, dropTestPlatformDb } from '../platform/platform-test-db.js';
 import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Test } from '@nestjs/testing';
@@ -20,10 +21,8 @@ import { hashPassword } from '../../src/auth/password.js';
 import { newRefreshToken } from '../../src/auth/refresh-tokens.js';
 import { configureApp } from '../../src/core/http/app-setup.js';
 import { TenancyModule } from '../../src/core/tenancy/tenancy.module.js';
-import { migratePlatform } from '../../src/db/migrator.js';
 import { platformDb } from '../../src/db/platform-db.js';
 import { platformAdmins, platformSessions } from '../../src/db/platform.schema.js';
-import { dbReachable } from '../core/test-env.js';
 
 const PLATFORM = 'ecms.localhost';
 const suffix = Date.now().toString(36);
@@ -89,10 +88,9 @@ let ipSeq = 0;
 /** A fresh client ip per test, so the 120/min refresh throttle of one test never leaks into another. */
 const freshIp = (): string => `10.77.${Math.floor(++ipSeq / 250)}.${(ipSeq % 250) + 1}`;
 
-const up = await dbReachable();
+const up = await createTestPlatformDb();
 
 beforeAll(async () => {
-  if (up) await migratePlatform();
   const moduleRef = await Test.createTestingModule({ imports: [TenancyModule, AuthModule] }).compile();
   app = configureApp(moduleRef.createNestApplication<NestExpressApplication>({ logger: ['error', 'warn'] }));
   await app.listen(0, '127.0.0.1');
@@ -100,8 +98,8 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
-  if (up) await platformDb().delete(platformAdmins).where(eq(platformAdmins.email, ADMIN_EMAIL)); // sessions cascade
   await app?.close();
+  if (up) await dropTestPlatformDb();
 }, 60_000);
 
 describe('refresh without a session cookie', () => {

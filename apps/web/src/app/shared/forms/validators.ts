@@ -1,5 +1,5 @@
 import type { AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
-import { isValidNationalId, normalizeEgMobile, normalizeEgPhone, type FieldDef } from '@ecms/shared';
+import { BILINGUAL_DEFAULT_MAX, checkBilingual, isValidNationalId, normalizeEgMobile, normalizeEgPhone, type FieldDef } from '@ecms/shared';
 import { TIME24_RE } from './time12';
 
 const empty = (v: unknown) => v === null || v === undefined || v === '';
@@ -31,8 +31,21 @@ export const requiredValidator: ValidatorFn = (c: AbstractControl): ValidationEr
   return null;
 };
 
+/**
+ * A `bilingual` json field ({ar, en}; the API's check, json-widgets.ts): required = Arabic not blank, maxLen per
+ * language. Error keys: required, maxlength, invalid.
+ */
+export function bilingualValidator(required: boolean, maxLen = BILINGUAL_DEFAULT_MAX): ValidatorFn {
+  return (c: AbstractControl): ValidationErrors | null => {
+    const r = checkBilingual(c.value, { required, maxLen });
+    if (r.ok) return null;
+    return r.code === 'required' ? { required: true } : r.code === 'too_long' ? { maxlength: { requiredLength: maxLen } } : { invalid: true };
+  };
+}
+
 /** Validators derived from a registry field definition. */
 export function validatorsFor(f: FieldDef): ValidatorFn[] {
+  if (f.type === 'json' && f.widget === 'bilingual') return [bilingualValidator(!!f.required, f.maxLen)];
   const out: ValidatorFn[] = [];
   if (f.required && f.type !== 'bool') out.push(requiredValidator);
   const v = f.validator ?? (f.type === 'nid' ? 'egNid' : f.type === 'email' ? 'email' : f.type === 'phone' ? 'egPhone' : undefined);

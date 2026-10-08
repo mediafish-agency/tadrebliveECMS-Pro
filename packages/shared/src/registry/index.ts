@@ -4,7 +4,10 @@ import { studentModel } from './student.js';
 import { attendanceModel, enrollmentModel, groupModel, sessionModel } from './group.js';
 import { installmentModel, paymentModel, paymentPlanModel, refundModel, studentPlanModel } from './billing.js';
 import { auditLogModel, importJobModel, importTemplateModel, roleModel, savedFilterModel, userModel } from './system.js';
-import { platformAdminModel, tenantDomainModel, tenantModel } from './platform.js';
+import {
+  cmsCategoryModel, cmsPostModel, cmsRedirectModel, leadActivityModel, leadModel, opsAlertModel, platformAdminModel, platformAuditModel,
+  saasPlanModel, saasPlanPriceModel, saasSubscriptionModel, signupModel, tenantDomainModel, tenantModel,
+} from './platform.js';
 import { lmsSubscriptionModel } from './lms.js';
 import { examModel, examResultModel } from './marks.js';
 
@@ -17,6 +20,7 @@ export * from './system.js';
 export * from './platform.js';
 export * from './lms.js';
 export * from './marks.js';
+export * from './json-widgets.js';
 
 const byName = (list: ModelDef[]): Record<string, ModelDef> => Object.fromEntries(list.map((m) => [m.name, m]));
 
@@ -31,7 +35,12 @@ export const MODELS: Record<string, ModelDef> = byName([
 ]);
 
 /** Models served on the platform host (ecms.tadreb.live). */
-export const PLATFORM_MODELS: Record<string, ModelDef> = byName([tenantModel, tenantDomainModel, platformAdminModel]);
+export const PLATFORM_MODELS: Record<string, ModelDef> = byName([
+  tenantModel, tenantDomainModel, platformAdminModel,
+  // sales & marketing (docs/SAAS-DESIGN.md §5.6)
+  saasPlanModel, saasPlanPriceModel, saasSubscriptionModel, leadModel, leadActivityModel, signupModel,
+  cmsPostModel, cmsCategoryModel, cmsRedirectModel, platformAuditModel, opsAlertModel,
+]);
 
 export function getModelDef(name: string, scope: 'tenant' | 'platform' = 'tenant'): ModelDef | undefined {
   const reg = scope === 'tenant' ? MODELS : PLATFORM_MODELS;

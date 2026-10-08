@@ -23,6 +23,8 @@ Display widgets:
 - `<ecms-kpi-card label value icon tone hint>` — showcase KPI tile: big tabular value, short charcoal accent bar
   (red + red value for `tone="bad"`), `value=null` shows a skeleton; projected content under the hint.
 - `<ecms-file-drop accept=".xlsx,.csv" [maxSizeMb]="5" [testId] (file)>` — drag & drop / click / keyboard.
+- `<ecms-provision-checklist [status]>` — a center's live provisioning steps (`ProvisionStatus`: database → migrations →
+  seed → domain) and its error; brings the `platform` translation scope. Used by the console and the signup wizard.
 - `ConfirmService.ask({title, message, danger})` → `Promise<boolean>` (re-export of `core/feedback/confirm.dialog`).
 - `symbolIcon('graduation-cap')` → `'@tui.graduation-cap'` for `<tui-icon [icon]>` / `[iconStart]` (Lucide line icons, Taiga's `@tui.*` set).
 

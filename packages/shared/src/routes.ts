@@ -169,5 +169,104 @@ export const API = {
     tenantDomains: (id: number) => `/api/platform/tenants/${id}/domains`,
     verifyDomain: (domainId: number) => `/api/platform/domains/${domainId}/verify`,
     domain: (domainId: number) => `/api/platform/domains/${domainId}`,
+    /*
+     * Sales & marketing (docs/SAAS-DESIGN.md §5.6, §9 Phase 1 endpoints): every route is @PlatformApi() + @Can(...)
+     * (platform-perms.ts). Engine models (saas-plan, lead, signup, cms-post, ops-alert…) use API.m / API.search.
+     */
+    /** GET (PlatformDashboardDto): the /admin dashboard KPIs, funnel, charts and open alerts (A3) */
+    dashboard: '/api/platform/dashboard',
+    /** GET (PlatformBadges): the /admin menu counters (new leads, signups awaiting approval, open alerts) */
+    badges: '/api/platform/badges',
+    /** platform staff (staff:manage): the engine model `platform-admin` lists / edits them but never creates them */
+    staff: {
+      /** POST PlatformStaffCreateRequest (PlatformStaffCreateResponse: the one-time password, shown once) */
+      create: '/api/platform/staff',
+      /** POST (PlatformStaffResetPasswordResponse) */
+      resetPassword: (id: number) => `/api/platform/staff/${id}/reset-password`,
+    },
+    /** GET (SaasSubscriptionDetail) of one center; POST overrides (SubscriptionOverrideRequest) */
+    subscriptions: {
+      get: (tenantId: number) => `/api/platform/subscriptions/${tenantId}`,
+      action: (tenantId: number, action: 'extend-trial' | 'exempt' | 'set-founding' | 'set-plan' | 'force-state' | 'note') =>
+        `/api/platform/subscriptions/${tenantId}/${action}`,
+    },
+    /** POST SignupDecisionRequest: assisted-mode signups «اعتماد» / «رفض»; `id` = the engine id (signups.id), not public_id */
+    signups: { action: (id: number, action: 'approve' | 'reject') => `/api/platform/signups/${id}/${action}` },
+    /** the CMS (cms.ts); drafts are saved with If-Match */
+    cms: {
+      /** GET (CmsPageListItem[]) / POST CmsCreatePageRequest (CmsPageDto) */
+      pages: '/api/platform/cms/pages',
+      /** GET (CmsPageDto) / PUT CmsSavePageDraftRequest (CmsSaveDraftResponse) */
+      pageDraft: (id: number) => `/api/platform/cms/pages/${id}/draft`,
+      /** POST CmsPublishRequest (CmsPublishResponse; 422 with CmsPublishIssue[] in details) */
+      pagePublish: (id: number) => `/api/platform/cms/pages/${id}/publish`,
+      /** GET (CmsVersionDto[]) */
+      pageVersions: (id: number) => `/api/platform/cms/pages/${id}/versions`,
+      /** POST: copy a version into the draft */
+      restoreVersion: (id: number, versionNo: number) => `/api/platform/cms/pages/${id}/versions/${versionNo}/restore`,
+      /** POST (CmsPreviewTokenResponse): 5-minute editor token */
+      previewToken: (id: number) => `/api/platform/cms/pages/${id}/preview-token`,
+      /** POST (CmsPreviewTokenResponse): 24-hour link «معاينة على الهاتف» */
+      shareLink: (id: number) => `/api/platform/cms/pages/${id}/share-link`,
+      /** GET / PUT (If-Match) a global's draft (CmsGlobalDto) */
+      global: (key: string) => `/api/platform/cms/globals/${key}`,
+      globalPublish: (key: string) => `/api/platform/cms/globals/${key}/publish`,
+      /** GET (CmsPostDto) / PUT CmsSavePostDraftRequest (If-Match; CmsSaveDraftResponse) */
+      postDraft: (id: number) => `/api/platform/cms/posts/${id}/draft`,
+      /** POST CmsPublishRequest (CmsPublishResponse) */
+      postPublish: (id: number) => `/api/platform/cms/posts/${id}/publish`,
+      /** POST multipart (CmsMediaDto), GET ?q=&before= (CmsMediaDto[]) */
+      media: '/api/platform/cms/media',
+      /** DELETE (204; 409 cms_media_in_use) / PATCH CmsMediaUploadMeta */
+      mediaItem: (id: number) => `/api/platform/cms/media/${id}`,
+    },
+    /** GET / PUT PlatformSettingDto (platform-settings.ts) */
+    settings: (key: string) => `/api/platform/settings/${key}`,
+    /** GET (PlatformSecretStatus[]) / PUT PlatformSecretWrite: write-only, owner only */
+    secrets: '/api/platform/secrets',
+    secret: (key: string) => `/api/platform/secrets/${encodeURIComponent(key)}`,
+    /** Odoo (integrations:test): POST «اختبار الاتصال» (OdooPingResult) and «إرسال رمز تجريبي» OdooTestOtpRequest (OdooTestOtpResponse) */
+    integrations: { odooPing: '/api/platform/integrations/odoo/ping', odooTestOtp: '/api/platform/integrations/odoo/test-otp' },
+  },
+  /**
+   * The center's own SaaS subscription «اشتراك المركز» and self-serve signup (commerce.ts). Never `billing` / `plans`:
+   * those are student fees (API.billing).
+   */
+  saas: {
+    /** GET (SaasPlansResponse): public, platform host */
+    plans: '/api/public/saas-plans',
+    /** public, platform host only (route kind platform) */
+    signup: {
+      /** POST SignupStartRequest (SignupStartResponse) */
+      start: '/api/public/signup/start',
+      /** POST (OtpChallengeInfo) */
+      resend: (id: string) => `/api/public/signup/${id}/otp/resend`,
+      /** POST SignupVerifyRequest (SignupVerifyResponse) */
+      verify: (id: string) => `/api/public/signup/${id}/verify`,
+      /** POST SignupCompleteRequest (SignupStatusResponse) */
+      complete: (id: string) => `/api/public/signup/${id}/complete`,
+      /** GET (SignupStatusResponse) */
+      status: (id: string) => `/api/public/signup/${id}/status`,
+      /** GET ?s= (SignupSlugCheck) */
+      slug: '/api/public/signup/slug',
+    },
+    /** «نسيت رابط مركزك؟» */
+    findCenter: { start: '/api/public/find-center/start', verify: '/api/public/find-center/verify' },
+    /** GET (CenterSubscriptionView): center host, the owner only */
+    subscription: '/api/subscription',
+    /** POST HandoffRequest (AuthResponse): center host, X-ECMS + Origin (1b) */
+    handoff: '/api/auth/handoff',
+    /** POST: the Odoo doorbell (Phase 2; any host, HMAC) */
+    odooEvents: '/api/public/billing/odoo-events',
+  },
+  /** Intake of the public sites (any host, isPublicPath: no tenant resolution except leads on the platform host). */
+  publicSite: {
+    /** POST LeadRequest (LeadResponse); `leadsForm` = the no-JS form post (303 back to the page) */
+    leads: '/api/public/leads',
+    leadsForm: '/api/public/leads/form',
+    /** POST CollectRequest (204): first-party analytics relay, only after consent */
+    collect: '/api/public/collect',
+    /** POST RumBeacon (204): Core Web Vitals, no cookie */
+    rum: '/api/public/rum',
   },
 } as const;

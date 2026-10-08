@@ -20,10 +20,17 @@ export function normalizeHost(raw: string | null | undefined): string | null {
   return h;
 }
 
-/** Paths that skip tenant resolution entirely (deploy health check, Caddy's on-demand TLS ask). */
+/**
+ * Exact paths served the same on every host without a tenant lookup (and so without opening a tenant pool): the
+ * deploy health check, and the public sites' beacons — the first-party analytics relay and Core Web Vitals, which
+ * record the host only as 'platform' / 'center' (docs/SAAS-DESIGN.md §1.6). Their controllers are @AnyHost() @Public().
+ */
+const PUBLIC_PATHS: ReadonlySet<string> = new Set(['/api/public/health', '/api/public/collect', '/api/public/rum']);
+
+/** Paths that skip tenant resolution entirely (health, beacons, Caddy's on-demand TLS ask under /internal). */
 export function isPublicPath(path: string): boolean {
   const p = path.length > 1 ? path.replace(/\/+$/, '') : path;
-  return p === '/api/public/health' || p === '/internal' || p.startsWith('/internal/');
+  return PUBLIC_PATHS.has(p) || p === '/internal' || p.startsWith('/internal/');
 }
 
 /** Which context a request runs in, before any DB lookup. 'tenant' still needs the domain lookup. */
