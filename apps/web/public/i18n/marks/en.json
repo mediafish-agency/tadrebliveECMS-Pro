@@ -37,6 +37,11 @@
   },
   "exam": {
     "new": "New exam",
+    "pick": {
+      "hint": "Choose the group the exam is held in, then enter its details. You can also create it in the groups of the same subject and grade.",
+      "group": "Group",
+      "next": "Continue"
+    },
     "tabHint": "Create an exam for this group, or for all its equivalent groups at once, then enter the scores on the exam sheet.",
     "fromGroupTitle": "Exams are created from a group",
     "fromGroupHint": "Open the group, choose «Exams» and press «New exam».",
