@@ -9,8 +9,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PLATFORM_ROLES, PLATFORM_ROLE_PERMS, SIGNUP_TOKEN_AUDIENCE, handoffAudience, hasPerm, type PlatformRole, type SessionUser } from '@ecms/shared';
 import { PlatformAccounts } from '../../src/auth/accounts.js';
 import { platformDb } from '../../src/db/platform-db.js';
-import { platformAdmins, saasPlans, tenants } from '../../src/db/platform.schema.js';
-import { eq } from 'drizzle-orm';
+import { platformAdmins, platformAudit, saasPlans, tenants } from '../../src/db/platform.schema.js';
+import { desc, eq } from 'drizzle-orm';
 
 /**
  * Flip to true once registry/scope.ts checks `<model>:<action>` for platform staff on the platform host (the diff in
@@ -138,27 +138,51 @@ describe.skipIf(!h)('platform roles (integration)', () => {
 
   describe.skipIf(!ENGINE_CHECKS_PLATFORM_PERMS)('engine role matrix (/api/m on the platform host)', () => {
     const search = (model: string) => ({ method: 'POST', path: `/api/m/${model}/search`, body: {} });
-    const engineCases: { name: string; req: () => { method: string; path: string; body?: unknown }; allowed: readonly PlatformRole[] }[] = [
-      { name: 'leads list', req: () => search('lead'), allowed: ['owner', 'sales', 'content'] },
-      { name: 'plans list', req: () => search('saas-plan'), allowed: ['owner', 'sales', 'support', 'accounting'] },
-      { name: 'plan edit (sales cannot edit plans)', req: () => ({ method: 'PATCH', path: `/api/m/saas-plan/${planId}`, body: { sort: 5 } }), allowed: ['owner', 'accounting'] },
-      { name: 'subscriptions list', req: () => search('saas-subscription'), allowed: ['owner', 'sales', 'support', 'accounting'] },
-      { name: 'center edit', req: () => ({ method: 'PATCH', path: `/api/m/tenant/${tenantId}`, body: { nameAr: 'مركز الأدوار' } }), allowed: ['owner', 'support'] },
-      { name: 'blog posts list', req: () => search('cms-post'), allowed: ['owner', 'content'] },
-      { name: 'platform audit list', req: () => search('platform-audit'), allowed: ['owner', 'accounting'] },
-      { name: 'ops alerts list', req: () => search('ops-alert'), allowed: ['owner', 'support', 'accounting'] },
-      { name: 'staff list', req: () => search('platform-admin'), allowed: ['owner'] },
-      { name: 'signups list', req: () => search('signup'), allowed: ['owner', 'sales', 'support'] },
+    /** each call with the permission it needs: the roles holding it (PLATFORM_ROLE_PERMS) get through, the others 403 */
+    const engineCases: { perm: string; req: () => { method: string; path: string; body?: unknown } }[] = [
+      { perm: 'lead:read', req: () => search('lead') },
+      { perm: 'saas-plan:read', req: () => search('saas-plan') },
+      { perm: 'saas-plan:update', req: () => ({ method: 'PATCH', path: `/api/m/saas-plan/${planId}`, body: { sort: 5 } }) },
+      { perm: 'saas-subscription:read', req: () => search('saas-subscription') },
+      { perm: 'tenant:update', req: () => ({ method: 'PATCH', path: `/api/m/tenant/${tenantId}`, body: { nameAr: 'مركز الأدوار' } }) },
+      { perm: 'cms-post:read', req: () => search('cms-post') },
+      { perm: 'platform-audit:read', req: () => search('platform-audit') },
+      { perm: 'ops-alert:read', req: () => search('ops-alert') },
+      { perm: 'platform-admin:read', req: () => ({ method: 'POST', path: '/api/m/platform-admin/name_search', body: { q: '' } }) },
+      { perm: 'signup:read', req: () => search('signup') },
+      { perm: 'tenant:export', req: () => ({ method: 'POST', path: '/api/m/tenant/export', body: { fields: ['slug'], format: 'csv', lang: 'ar' } }) },
     ];
     for (const c of engineCases) {
-      it(`engine: ${c.name}`, async () => {
+      it(`engine: ${c.perm}`, async () => {
         for (const role of ALL) {
           const { method, path, body } = c.req();
           const r = await h!.call(method, path, { token: h!.staff[role].token, body });
-          if (c.allowed.includes(role)) expect(r.status, `${role} ${method} ${path} → ${r.raw}`).toBeLessThan(300);
+          if (hasPerm(PLATFORM_ROLE_PERMS[role], c.perm)) expect(r.status, `${role} ${method} ${path} → ${r.raw}`).toBeLessThan(300);
           else expect(r.status, `${role} ${method} ${path}`).toBe(403);
         }
       });
     }
+
+    it('engine: the §5.6 rules named in the plan (sales cannot edit plans, content cannot read subscriptions or the audit)', async () => {
+      const patchPlan = (role: PlatformRole) => h!.call('PATCH', `/api/m/saas-plan/${planId}`, { token: h!.staff[role].token, body: { sort: 7 } });
+      expect((await patchPlan('sales')).status).toBe(403);
+      expect((await patchPlan('support')).status).toBe(403);
+      expect((await patchPlan('accounting')).status).toBe(200);
+      const read = (role: PlatformRole, model: string) => h!.call('POST', `/api/m/${model}/search`, { token: h!.staff[role].token, body: {} });
+      expect((await read('content', 'saas-subscription')).status).toBe(403);
+      expect((await read('content', 'platform-audit')).status).toBe(403);
+      expect((await read('sales', 'cms-post')).status).toBe(403);
+      expect((await read('content', 'cms-post')).status).toBe(200);
+    });
+
+    it('engine: platform writes are audited in platform_audit as <model>.<action> (registry/write/audit.ts diff)', async () => {
+      const owner = h!.staff.owner;
+      expect((await h!.call('PATCH', `/api/m/saas-plan/${planId}`, { token: owner.token, body: { sort: 9 } })).status).toBe(200);
+      const [plan] = await platformDb().select().from(platformAudit).where(eq(platformAudit.action, 'saas-plan.update')).orderBy(desc(platformAudit.id)).limit(1);
+      expect(plan).toMatchObject({ adminId: owner.id, tenantId: null, details: { model: 'saas-plan', recordId: planId, changes: { sort: [expect.any(Number), 9] } } });
+      expect((await h!.call('PATCH', `/api/m/tenant/${tenantId}`, { token: owner.token, body: { nameEn: 'Roles center' } })).status).toBe(200);
+      const [center] = await platformDb().select().from(platformAudit).where(eq(platformAudit.action, 'tenant.update')).orderBy(desc(platformAudit.id)).limit(1);
+      expect(center).toMatchObject({ adminId: owner.id, tenantId, details: { changes: { nameEn: [null, 'Roles center'] } } });
+    });
   });
 });

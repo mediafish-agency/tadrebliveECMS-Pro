@@ -80,7 +80,7 @@ describe.skipIf(!h)('platform settings (integration)', () => {
     expect(stale.status).toBe(409);
     expect(stale.body.code).toBe('setting_stale');
     expect(stale.body.details?.version).toBe(before.body.version + 1);
-    expect((await get('signup')).body.value.mode).toBe('assisted');
+    expect((await get('signup')).body.value).toMatchObject({ mode: 'assisted' });
   });
 
   it('an unchanged value is a no-op (no version, no audit, no epoch)', async () => {
@@ -111,6 +111,17 @@ describe.skipIf(!h)('platform settings (integration)', () => {
     expect(await bump('billing', { enabled: false, testTenantIds: [1, 2] })).toBe(0);
     expect((await lastAudit())?.details).toMatchObject({ key: 'billing', changes: { testTenantIds: [[], [1, 2]] } });
     expect((await get('enforcement')).body.value).toBe('shadow');
+  });
+
+  it('a key without a row reads as its default at version 0, and the first write creates it at version 1', async () => {
+    await platformDb().delete(platformSettings).where(eq(platformSettings.key, 'billing'));
+    const missing = await get('billing');
+    expect(missing.body).toEqual({ key: 'billing', value: DEFAULT_PLATFORM_SETTINGS.billing, version: 0, updatedAt: null });
+    expect((await put('billing', { version: 1, value: { enabled: false, testTenantIds: [3] } })).status).toBe(409);
+    const first = await put('billing', { version: 0, value: { enabled: false, testTenantIds: [3] } });
+    expect(first.status).toBe(200);
+    expect(first.body).toMatchObject({ value: { enabled: false, testTenantIds: [3] }, version: 1 });
+    expect((await lastAudit())?.details).toMatchObject({ key: 'billing', version: 1, changes: { testTenantIds: [[], [3]] } });
   });
 
   it('a failed write leaves the value, the version and the epoch untouched', async () => {

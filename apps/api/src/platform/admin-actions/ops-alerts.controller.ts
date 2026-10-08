@@ -15,7 +15,7 @@ import { consoleAudit } from './console-audit.js';
 export const OPS_ALERT_ACK = 'ops-alert:ack';
 
 /** The acknowledged alert (PlatformAlertItem + who / when). */
-export interface OpsAlertAckResponse extends PlatformAlertItem {
+export interface PlatformAlertAckResponse extends PlatformAlertItem {
   ackedAt: string;
   ackedBy: number | null;
 }
@@ -29,7 +29,7 @@ export class OpsAlertsController {
   @Post(':id/ack')
   @HttpCode(200)
   @Can(OPS_ALERT_ACK)
-  ack(@Param('id', new ParseIntPipe({ errorHttpStatusCode: 404 })) id: number): Promise<OpsAlertAckResponse> {
+  ack(@Param('id', new ParseIntPipe({ errorHttpStatusCode: 404 })) id: number): Promise<PlatformAlertAckResponse> {
     const user = currentUser();
     return runInPlatformTx(async (tx) => {
       const [closed] = await tx.update(opsAlerts).set({ ackedAt: sql`now()`, ackedBy: user.id })
