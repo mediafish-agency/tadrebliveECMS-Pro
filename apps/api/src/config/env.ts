@@ -53,6 +53,8 @@ const EnvSchema = z.object({
 });
 
 export type Env = z.infer<typeof EnvSchema>;
+/** Every key the schema reads; deploy/api.env.example lists them all (scripts/test/ops.spec.ts). */
+export const ENV_KEYS = Object.keys(EnvSchema.shape) as (keyof Env)[];
 
 let cached: Env | null = null;
 /** Parsed, validated process.env (fail fast on first access). */
