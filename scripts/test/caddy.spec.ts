@@ -5,7 +5,8 @@
  *   - with a Caddy binary (CADDY_BIN, the pinned one in .tmp/caddy-bin/ — docs/OPS.md — or `caddy` on PATH): the real
  *     Caddyfile, rewritten for plain http on local ports, in front of a stand-in API, probed host by host; then
  *     deploy-caddy.sh rehearsed against that Caddy (an `ssh` stand-in runs the "remote" part here): dry run, a good
- *     swap, a swap whose probes fail (restored), an invalid file (nothing touched).
+ *     swap, a swap whose probes fail (restored), an older file without this release's rules, a rollback to a backup on
+ *     the "VPS", an invalid file (nothing touched), a connection that drops halfway (the script still runs to the end).
  */
 import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -278,17 +279,29 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     expect(r.headers['location']).toBe('https://ecms.localhost/m/student?q=1');
   });
 
-  describe('scripts/deploy-caddy.sh, rehearsed against this Caddy', { timeout: 60_000 }, () => {
+  describe('scripts/deploy-caddy.sh, rehearsed against this Caddy', { timeout: 90_000 }, () => {
     let bin = '';
     const calls = () => (existsSync(join(l.dir, 'systemctl.log')) ? readFileSync(join(l.dir, 'systemctl.log'), 'utf8').trim().split('\n') : []);
     const live = () => readFileSync(join(etc, 'Caddyfile'), 'utf8');
-    const leftovers = () => readdirSync(etc).filter((f) => f !== 'Caddyfile');
+    const leftovers = () => readdirSync(etc).filter((f) => f !== 'Caddyfile').sort();
+    const backups = () => leftovers().filter((f) => f.startsWith('Caddyfile.bak-'));
+    const logs = () => leftovers().filter((f) => /^deploy-caddy-\d{14}\.log$/.test(f));
+    const clean = () => leftovers().forEach((f) => rmSync(join(etc, f)));
+    let beforeOlder = '';
 
     beforeAll(() => {
       bin = join(l.dir, 'bin');
       mkdirSync(bin);
-      // ssh: drop the options and the host, run the command here (the "VPS" is this machine)
-      writeFileSync(join(bin, 'ssh'), '#!/usr/bin/env bash\nwhile [[ $1 == -* ]]; do shift 2; done\nshift\nexec bash -c "$*"\n');
+      // ssh: drop the options and the host, run the command here (the "VPS" is this machine). SSH_MODE, for the remote
+      // script only: drop = the connection goes after the first line of output (the script goes on; ssh says 255),
+      // truncate = only the first SSH_CUT bytes of the script arrive
+      writeFileSync(
+        join(bin, 'ssh'),
+        '#!/usr/bin/env bash\nwhile [[ $1 == -* ]]; do shift 2; done\nshift\n' +
+          'if [[ $1 == bash && -n ${SSH_MODE:-} ]]; then\n' +
+          '  case $SSH_MODE in drop) bash -c "$*" | head -n 1 ;; truncate) head -c "$SSH_CUT" | bash -c "$*" ;; esac\n  exit 255\nfi\n' +
+          'exec bash -c "$*"\n',
+      );
       // systemctl reload caddy → caddy reload through this Caddy's admin endpoint
       writeFileSync(
         join(bin, 'systemctl'),
@@ -300,7 +313,7 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     });
 
     /** Runs the script (async: the API stand-in lives in this process and must keep answering the probes). */
-    function deploy(file: string, ...args: string[]): Promise<{ status: number | null; stdout: string; stderr: string }> {
+    function run(file: string, args: string[], extra: Record<string, string> = {}): Promise<{ status: number | null; stdout: string; stderr: string }> {
       const src = join(l.dir, 'Caddyfile.ship');
       writeFileSync(src, file);
       rmSync(join(l.dir, 'systemctl.log'), { force: true });
@@ -308,7 +321,7 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
         cwd: ROOT,
         env: {
           ...caddyEnv(l.dir), PATH: `${bin}:${process.env['PATH']}`, DEPLOY_HOST: 'test', CADDYFILE: src, CADDY_ETC: etc,
-          PLATFORM_HOST: 'ecms.localhost', PROBE_CENTER: 'uidemo.ecms.localhost', PROBE_SCHEME: 'http', PROBE_PORT: String(l.port),
+          PLATFORM_HOST: 'ecms.localhost', PROBE_CENTER: 'uidemo.ecms.localhost', PROBE_SCHEME: 'http', PROBE_PORT: String(l.port), ...extra,
         },
       });
       let stdout = '';
@@ -317,7 +330,14 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
       child.stderr.on('data', (c: Buffer) => (stderr += c.toString()));
       return new Promise((ok) => child.on('close', (status) => ok({ status, stdout, stderr })));
     }
+    const deploy = (file: string, ...args: string[]) => run(file, args);
     const good = () => localCaddyfile(CADDYFILE, l, apiPort);
+    /** A Caddyfile from before Release 0: no /__site block, no robots.txt, no www block. */
+    const older = () =>
+      good()
+        .replaceAll('\timport site_internal\n', '')
+        .replace(/\n\t# Nothing is indexed[\s\S]*?\n\t\}\n/, '\n')
+        .replace(/\n# www: [\s\S]*?\n\}\n/, '\n');
 
     it('--dry-run validates and shows the diff; nothing swapped, nothing reloaded', async () => {
       const before = live();
@@ -330,35 +350,77 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
       expect(leftovers()).toEqual([]);
     });
 
-    it('a good file: backed up, swapped, reloaded, every probe passes', async () => {
+    it('a good file: backed up, swapped, reloaded, every probe passes; the run is logged on the "VPS"', async () => {
       const shipped = good().replace('roll_keep 5', 'roll_keep 6');
       const before = live();
       const r = await deploy(shipped);
       expect(r.status, r.stdout + r.stderr).toBe(0);
       expect(r.stdout).not.toContain('✗');
-      expect(r.stdout).toContain('✓ platform GET /__site/purge');
+      for (const probe of ['✓ center / (SPA)', '✓ center /admin/login (SPA)', '✓ platform GET /__site/purge', '✓ center /robots.txt', '✓ www → 308']) {
+        expect(r.stdout).toContain(probe);
+      }
       expect(r.stdout).toMatch(/✓ hashed \/main-44L3RM36\.js immutable/);
-      expect(r.stdout).toContain('✓ www → 308');
       expect(live()).toBe(shipped);
       expect(calls()).toEqual(['reload caddy']);
-      const backups = leftovers();
-      expect(backups).toHaveLength(1);
-      expect(backups[0]).toMatch(/^Caddyfile\.bak-\d{14}$/);
-      expect(readFileSync(join(etc, backups[0]!), 'utf8')).toBe(before);
-      rmSync(join(etc, backups[0]!));
+      expect(backups()).toHaveLength(1);
+      expect(backups()[0]).toMatch(/^Caddyfile\.bak-\d{14}$/);
+      expect(readFileSync(join(etc, backups()[0]!), 'utf8')).toBe(before);
+      expect(logs()).toHaveLength(1);
+      expect(readFileSync(join(etc, logs()[0]!), 'utf8')).toContain('✓ platform GET /__site/purge');
+      clean();
     });
 
-    it('a file whose probes fail (/__site/* proxied to the SPA): restored and reloaded, exit 1', async () => {
+    it('a file whose probes fail (the platform block lost its /__site rule): restored and reloaded, exit 1', async () => {
       const before = live();
-      const r = await deploy(good().replaceAll('\timport site_internal\n', ''));
+      const r = await deploy(good().replace('\timport site_internal\n', ''));
       expect(r.status, r.stdout + r.stderr).toBe(1);
       expect(r.stdout).toContain('✗ platform GET /__site/purge (200)');
+      expect(r.stdout).toContain('✓ center GET /__site/purge');
       expect(r.stdout).toContain('restored and reloaded');
       expect(live()).toBe(before);
       expect(calls()).toEqual(['reload caddy', 'reload caddy']);
       // the restored config is the one running
       expect((await get(l.port, 'ecms.localhost', '/__site/purge')).status).toBe(404);
-      for (const f of leftovers()) rmSync(join(etc, f));
+      clean();
+    });
+
+    it('an older file (no /__site, robots.txt or www rules) ships: their probes are skipped, the health ones pass', async () => {
+      beforeOlder = live();
+      const r = await deploy(older());
+      expect(r.status, r.stdout + r.stderr).toBe(0);
+      expect(r.stdout).toContain("- /__site/* probes skipped: the shipped file has no 'import site_internal'");
+      expect(r.stdout).toContain("- robots.txt probes skipped: the shipped file has no 'handle /robots.txt'");
+      expect(r.stdout).toContain("- www probes skipped: the shipped file has no 'www.ecms.localhost'");
+      expect(r.stdout).toContain('✓ center /r/x (noindex)');
+      expect(r.stdout).not.toContain('✗');
+      expect(live()).toBe(older());
+    });
+
+    it('--rollback <backup>: a backup on the "VPS" goes back the same way (validated, backed up, probed)', async () => {
+      const [backup] = backups();
+      expect(backup).toBeDefined();
+      const r = await run('', ['--rollback', backup!]);
+      expect(r.status, r.stdout + r.stderr).toBe(0);
+      expect(r.stdout).toContain(`rollback: test:${etc}/${backup}`);
+      expect(r.stdout).toContain('✓ platform GET /__site/purge');
+      expect(live()).toBe(beforeOlder);
+      expect(calls()).toEqual(['reload caddy']);
+      // the file it replaced is backed up too
+      expect(backups()).toHaveLength(2);
+      expect(backups().map((f) => readFileSync(join(etc, f), 'utf8'))).toContain(older());
+      clean();
+    });
+
+    it('--rollback refuses a path or a missing backup; nothing touched', async () => {
+      const before = live();
+      const bad = await run('', ['--rollback', '../Caddyfile']);
+      expect(bad.status).toBe(2);
+      const missing = await run('', ['--rollback', 'Caddyfile.bak-19990101000000']);
+      expect(missing.status).toBe(1);
+      expect(missing.stdout).toContain('Caddyfile.bak-19990101000000: nothing changed');
+      expect(live()).toBe(before);
+      expect(calls()).toEqual([]);
+      expect(leftovers()).toEqual([]);
     });
 
     it('an invalid file: refused by caddy validate, nothing touched', async () => {
@@ -369,6 +431,35 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
       expect(live()).toBe(before);
       expect(calls()).toEqual([]);
       expect(leftovers()).toEqual([]);
+    });
+
+    it('the connection drops after the first line: the remote part still runs to the end (probes, restore) and logs it', async () => {
+      const before = live();
+      const r = await run(good().replace('\timport site_internal\n', ''), [], { SSH_MODE: 'drop' });
+      expect(r.status).toBe(255);
+      expect(r.stdout).not.toContain('restored'); // nothing reached the caller after the drop...
+      await waitFor(async () => logs().length === 1 && readFileSync(join(etc, logs()[0]!), 'utf8').includes('restored and reloaded'));
+      // ...but the probes ran and the backup went back
+      expect(readFileSync(join(etc, logs()[0]!), 'utf8')).toContain('✗ platform GET /__site/purge (200)');
+      expect(live()).toBe(before);
+      expect(calls()).toEqual(['reload caddy', 'reload caddy']);
+      clean();
+    });
+
+    it('a script that arrives cut short runs nothing (one function, called on its last line)', async () => {
+      const before = live();
+      // cut right after the swap, before the reload: run as it arrives, this would leave an unprobed file in place
+      const remote = readFileSync(join(ROOT, 'scripts/deploy-caddy.sh'), 'utf8').split("<<'REMOTE'\n")[1]!;
+      const cut = Buffer.byteLength(remote.slice(0, remote.indexOf('systemctl reload caddy || restore')));
+      expect(remote.slice(0, remote.indexOf('systemctl reload caddy || restore'))).toContain('mv -f "$NEW" "$LIVE"');
+      const r = await run(good().replace('roll_keep 5', 'roll_keep 7'), [], { SSH_MODE: 'truncate', SSH_CUT: String(cut) });
+      expect(r.status).toBe(255);
+      expect(live()).toBe(before);
+      expect(calls()).toEqual([]);
+      // only the uploaded candidate is left: no backup, no log
+      expect(leftovers()).toHaveLength(1);
+      expect(leftovers()[0]).toMatch(/^Caddyfile\.new-\d{14}$/);
+      clean();
     });
   });
 });
