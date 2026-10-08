@@ -4,15 +4,19 @@
 #
 # Dumps the platform DB and every center that is not archived and whose database exists (a failed center whose
 # database was dropped is skipped). A center whose dump fails is a WARN and the run goes on; the exit status is 1 when
-# the platform DB or a center that still exists could not be dumped (a database dropped meanwhile is skipped).
+# the platform DB or a center that still exists could not be dumped (a database dropped meanwhile is skipped), and when
+# the list of centers could not be read (only the platform DB is dumped then).
 #
-# Off-site copy (optional, docs/OPS.md «Off-site backups»): only when OFFSITE_REMOTE names an rclone remote — a
-# `crypt` remote over DigitalOcean Spaces, so nothing leaves the box unencrypted — and rclone is installed; otherwise
-# it is skipped without a word of error. Layout on the remote:
+# Off-site copy (optional, docs/OPS.md «Off-site copy»): skipped (exit status unchanged) when OFFSITE_REMOTE is not set.
+# When it is set, it must name an rclone `crypt` remote (over DigitalOcean Spaces), so nothing leaves the box
+# unencrypted: rclone missing, or a remote of another type, copies nothing and the run exits 1. Layout on the remote:
 #   db/daily/<YYYY-MM-DD>/   tonight's dumps                     (the newest OFFSITE_DAILY_KEEP kept, default 30)
 #   db/monthly/<YYYY-MM>/    the month's first copied night      (the newest OFFSITE_MONTHLY_KEEP kept, default 12)
 #   files/current/           FILES_DIR mirrored (uploads are written once; a file deleted or replaced on the box
 #   files/changed/<date>/    moves here first)                   (the newest OFFSITE_DAILY_KEEP nights kept)
+# The mirror never follows a FILES_DIR without a file, nor one that should be a mounted volume (FILES_VOLUME=1) and
+# is not; one night moves at most OFFSITE_MAX_DELETE files (default 1000) out of files/current, else the sync stops
+# (exit 1).
 set -uo pipefail
 export LC_ALL=C.UTF-8
 
@@ -27,6 +31,8 @@ OFFSITE_REMOTE=${OFFSITE_REMOTE:-}
 OFFSITE_DAILY_KEEP=${OFFSITE_DAILY_KEEP:-30}
 OFFSITE_MONTHLY_KEEP=${OFFSITE_MONTHLY_KEEP:-12}
 FILES_DIR=${FILES_DIR:-/var/lib/ecms/files}
+FILES_VOLUME=${FILES_VOLUME:-0}
+OFFSITE_MAX_DELETE=${OFFSITE_MAX_DELETE:-1000}
 export RCLONE_CONFIG=${RCLONE_CONFIG:-/etc/ecms/rclone.conf}
 # the unit's ProtectSystem=strict leaves only the backup directory writable
 export RCLONE_CACHE_DIR=${RCLONE_CACHE_DIR:-$BACKUP_ROOT/.rclone-cache}
@@ -46,6 +52,7 @@ DEST="$BACKUP_ROOT/$DAY"
 umask 077
 mkdir -p "$DEST"
 
+FAIL=0
 DBS=("$PLATFORM_DB")
 # Tenant list; tolerate the tenants table not existing yet (fresh platform DB).
 if HAS=$(platform_sql "select to_regclass('tenants') is not null"); then
@@ -58,7 +65,7 @@ if HAS=$(platform_sql "select to_regclass('tenants') is not null"); then
         if [[ "$d" =~ ^ecms_[a-z0-9_]+$ ]]; then DBS+=("$d"); else log "skipping suspicious db name: $d"; fi
       done <<< "$TENANTS"
     else
-      log "WARN: could not list tenants; backing up platform DB only"
+      log "WARN: could not list tenants; backing up platform DB only"; FAIL=1
     fi
   else
     log "tenants table not present yet; backing up platform DB only"
@@ -67,7 +74,6 @@ else
   log "ERROR: cannot connect to $PLATFORM_DB"; exit 1
 fi
 
-FAIL=0
 for db in "${DBS[@]}"; do
   out="$DEST/$db.dump"
   start=$(date +%s)
@@ -106,6 +112,10 @@ if [ -z "$OFFSITE_REMOTE" ]; then
   log "offsite: OFFSITE_REMOTE not set; skipped"
 elif ! command -v rclone >/dev/null 2>&1; then
   log "WARN: offsite: OFFSITE_REMOTE is set but rclone is not installed; skipped"; FAIL=1
+elif ! RTYPE=$(rclone listremotes --long 2>/dev/null | awk -v n="${OFFSITE_REMOTE%%:*}:" '$1 == n { print $2 }') ||
+     [ "$RTYPE" != crypt ]; then
+  # an s3 remote straight to Spaces would upload the dumps (students, guardians, payments) in clear
+  log "WARN: offsite: '${OFFSITE_REMOTE%%:*}' is not an rclone crypt remote (type '${RTYPE:-none}'); nothing copied"; FAIL=1
 else
   R=${OFFSITE_REMOTE%/}
   [[ "$R" == *: ]] || R="$R/" # `remote:` or `remote:some/dir`: paths below are appended to $R
@@ -121,13 +131,19 @@ else
   else
     log "WARN: offsite: copying the dumps failed"; FAIL=1
   fi
+  # the mirror deletes what the box no longer has: never from a volume that failed to mount (fstab nofail leaves an
+  # empty directory) or a directory without a file, and at most OFFSITE_MAX_DELETE files a night
   if [ ! -d "$FILES_DIR" ]; then
     log "offsite: $FILES_DIR does not exist; files skipped"
-  elif rcl sync "$FILES_DIR" "${R}files/current" --backup-dir "${R}files/changed/$DAY"; then
+  elif [ "$FILES_VOLUME" = 1 ] && ! mountpoint -q "$FILES_DIR"; then
+    log "WARN: offsite: $FILES_DIR should be a mounted volume (FILES_VOLUME=1) and is not; files skipped"; FAIL=1
+  elif [ -z "$(find "$FILES_DIR" -type f -print -quit)" ]; then
+    log "offsite: $FILES_DIR holds no file; files skipped (the copy is kept as it is)"
+  elif rcl sync "$FILES_DIR" "${R}files/current" --backup-dir "${R}files/changed/$DAY" --max-delete "$OFFSITE_MAX_DELETE"; then
     log "offsite ok files"
     prune_remote "${R}files/changed" "$OFFSITE_DAILY_KEEP"
   else
-    log "WARN: offsite: syncing $FILES_DIR failed"; FAIL=1
+    log "WARN: offsite: syncing $FILES_DIR failed (more than OFFSITE_MAX_DELETE=$OFFSITE_MAX_DELETE deletions stop it)"; FAIL=1
   fi
 fi
 

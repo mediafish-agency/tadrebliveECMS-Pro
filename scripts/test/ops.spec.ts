@@ -29,7 +29,7 @@ describe('deploy/api.env.example', () => {
 
   it('lists every key config/env.ts reads, and ECMS_VERSION (auth/boot.controller.ts)', () => {
     expect(ENV_KEYS.length).toBeGreaterThan(20);
-    for (const key of [...ENV_KEYS, 'ECMS_VERSION']) expect(listed.has(key), key).toBe(true);
+    for (const key of [...ENV_KEYS, 'ECMS_VERSION']) expect(listed.has(key), `${key}: add it to deploy/api.env.example (as \`# ${key}=\` when optional)`).toBe(true);
     for (const key of listed) expect([...ENV_KEYS, 'ECMS_VERSION'] as string[], `${key} is not read by the API`).toContain(key);
   });
 
@@ -65,25 +65,30 @@ describe('deploy/ecms-backup.sh', () => {
     dir = mkdtempSync(join(tmpdir(), 'ecms-backup-'));
     bin = join(dir, 'bin');
     mkdirSync(bin);
-    // psql: the tenant list, the "does it still exist" check; every query is logged
+    // psql: the tenant list (FAKE_LIST_FAIL=1: that query fails), the "does it still exist" check; every query is logged
     script(join(bin, 'psql'), `sql=\${@: -1}
 tr '\\n' ' ' <<< "$sql" >> "$FAKE_LOG/psql.sql"; echo >> "$FAKE_LOG/psql.sql"
 case "$sql" in
   *to_regclass*) echo t ;;
-  *"from tenants"*) printf '%s\\n' $FAKE_TENANTS ;;
+  *"from tenants"*) [ "$FAKE_LIST_FAIL" = 1 ] && { echo 'ERROR: canceling statement due to statement timeout' >&2; exit 1; }; printf '%s\\n' $FAKE_TENANTS ;;
   *"datname = '"*) db=\${sql#*datname = \\'}; db=\${db%%\\'*}; [[ " $FAKE_GONE " == *" $db "* ]] && echo f || echo t ;;
 esac
 `);
+    // mountpoint: FAKE_MOUNTED=1 says yes
+    script(join(bin, 'mountpoint'), '[ "$FAKE_MOUNTED" = 1 ]\n');
     // pg_dump: fails for FAKE_FAIL, else writes a small dump
     script(join(bin, 'pg_dump'), `while [ $# -gt 0 ]; do case $1 in -d) conn=$2; shift ;; -f) out=$2; shift ;; esac; shift; done
 db=\${conn##*dbname=}
 [[ " $FAKE_FAIL " == *" $db "* ]] && { echo "pg_dump: error: connection to $db failed" >&2; exit 1; }
 echo "dump of $db" > "$out"
 `);
-    // rclone: logged; `lsf --dirs-only` lists FAKE_LSF_<daily|monthly|changed> (space-separated names)
+    // rclone: logged; `listremotes --long` says ecms-offsite is of type FAKE_REMOTE_TYPE (crypt); `lsf --dirs-only` lists
+    // FAKE_LSF_<daily|monthly|changed> (space-separated names)
     script(join(bin, 'rclone'), `echo "$*" >> "$FAKE_LOG/rclone.log"
 args=" $* "
-if [[ $args == *" lsf --dirs-only "* ]]; then
+if [[ $args == *" listremotes --long "* ]]; then
+  printf '%-14s %-6s\\n' plain: local ecms-offsite: "\${FAKE_REMOTE_TYPE:-crypt}"
+elif [[ $args == *" lsf --dirs-only "* ]]; then
   case "$args" in
     *db/daily*) printf '%s/\\n' $FAKE_LSF_daily ;;
     *db/monthly*) printf '%s/\\n' $FAKE_LSF_monthly ;;
@@ -107,7 +112,8 @@ exit 0
       encoding: 'utf8',
       env: {
         PATH: path, HOME: run, FAKE_LOG: run, BACKUP_ROOT: join(run, 'backups'), DB_HOST: 'db.invalid', PGPASSFILE: '/dev/null',
-        FAKE_TENANTS: '', FAKE_FAIL: '', FAKE_GONE: '', FAKE_LSF_daily: '', FAKE_LSF_monthly: '', FAKE_LSF_changed: '', ...env,
+        FAKE_TENANTS: '', FAKE_FAIL: '', FAKE_GONE: '', FAKE_LIST_FAIL: '', FAKE_MOUNTED: '', FAKE_LSF_daily: '', FAKE_LSF_monthly: '', FAKE_LSF_changed: '',
+        ...env,
       },
     });
     const read = (f: string) => (existsSync(join(run, f)) ? readFileSync(join(run, f), 'utf8') : '');
@@ -138,6 +144,13 @@ exit 0
     expect(r.status, r.stdout).toBe(0);
     expect(r.stdout).toContain('[ecms-backup] WARN: ecms_t_gone no longer exists; skipped');
     expect(r.dumps).toEqual(['ecms_platform.dump', 'ecms_t_a.dump']);
+  });
+
+  it('the list of centers cannot be read: the platform DB is still dumped, and the run fails (no center was backed up)', () => {
+    const r = run({ FAKE_TENANTS: 'ecms_t_a', FAKE_LIST_FAIL: '1' });
+    expect(r.status).toBe(1);
+    expect(r.stdout).toContain('[ecms-backup] WARN: could not list tenants; backing up platform DB only');
+    expect(r.dumps).toEqual(['ecms_platform.dump']);
   });
 
   it('the platform DB failing is a failure; a suspicious name is never dumped', () => {
@@ -175,8 +188,40 @@ exit 0
     expect(r.stdout).toContain('WARN: offsite: OFFSITE_REMOTE is set but rclone is not installed; skipped');
   });
 
+  it('off-site: a remote that is not `crypt` gets nothing (the dumps would leave the box in clear), exit 1', () => {
+    const files = mkdtempSync(join(dir, 'files-'));
+    writeFileSync(join(files, 'a.png'), 'x');
+    for (const [remote, type] of [['ecms-offsite:', 's3'], ['spaces:bucket/ecms', 'crypt']] as const) {
+      const r = run({ OFFSITE_REMOTE: remote, FAKE_REMOTE_TYPE: type, FILES_DIR: files });
+      expect(r.status, remote).toBe(1);
+      const name = remote.split(':')[0]!;
+      expect(r.stdout).toContain(`WARN: offsite: '${name}' is not an rclone crypt remote (type '${name === 'ecms-offsite' ? 's3' : 'none'}'); nothing copied`);
+      expect(r.rclone.map((c) => c.replace('--transfers 2 --checkers 4 --log-level NOTICE ', ''))).toEqual(['listremotes --long']);
+      expect(r.dumps).toContain('ecms_platform.dump'); // the local dumps are made all the same
+    }
+  });
+
+  it('off-site files: never mirrored from an unmounted volume (FILES_VOLUME=1) or a directory without a file', () => {
+    const files = mkdtempSync(join(dir, 'files-'));
+    mkdirSync(join(files, 'logos'));
+    const empty = run({ OFFSITE_REMOTE: 'ecms-offsite:', FILES_DIR: files });
+    expect(empty.status, empty.stdout).toBe(0);
+    expect(empty.stdout).toContain(`[ecms-backup] offsite: ${files} holds no file; files skipped (the copy is kept as it is)`);
+    expect(empty.rclone.some((c) => c.includes(' sync '))).toBe(false);
+    writeFileSync(join(files, 'logos/a.png'), 'x');
+    const unmounted = run({ OFFSITE_REMOTE: 'ecms-offsite:', FILES_DIR: files, FILES_VOLUME: '1' });
+    expect(unmounted.status).toBe(1);
+    expect(unmounted.stdout).toContain(`WARN: offsite: ${files} should be a mounted volume (FILES_VOLUME=1) and is not; files skipped`);
+    expect(unmounted.rclone.some((c) => c.includes(' sync '))).toBe(false);
+    expect(unmounted.stdout).toContain('[ecms-backup] offsite ok db/daily/'); // the dumps still go
+    const mounted = run({ OFFSITE_REMOTE: 'ecms-offsite:', FILES_DIR: files, FILES_VOLUME: '1', FAKE_MOUNTED: '1' });
+    expect(mounted.status, mounted.stdout).toBe(0);
+    expect(mounted.stdout).toContain('[ecms-backup] offsite ok files');
+  });
+
   it('off-site: tonight to db/daily, the month\'s first night to db/monthly, files mirrored with their history, pruned', () => {
     const files = mkdtempSync(join(dir, 'files-'));
+    writeFileSync(join(files, 'a.png'), 'x');
     const daily = Array.from({ length: 32 }, (_, i) => `2026-08-${String(i + 1).padStart(2, '0')}`).slice(0, 31).concat('2026-09-01');
     const monthly = Array.from({ length: 13 }, (_, i) => `${2025 + Math.floor((i + 8) / 12)}-${String(((i + 8) % 12) + 1).padStart(2, '0')}`);
     const r = run({
@@ -189,7 +234,7 @@ exit 0
     expect(calls).toContain(`copy ${dest} ecms-offsite:backups/db/daily/${DAY}`);
     expect(calls).toContain(`lsf ecms-offsite:backups/db/monthly/${DAY.slice(0, 7)}`);
     expect(calls).toContain(`copy ${dest} ecms-offsite:backups/db/monthly/${DAY.slice(0, 7)}`);
-    expect(calls).toContain(`sync ${files} ecms-offsite:backups/files/current --backup-dir ecms-offsite:backups/files/changed/${DAY}`);
+    expect(calls).toContain(`sync ${files} ecms-offsite:backups/files/current --backup-dir ecms-offsite:backups/files/changed/${DAY} --max-delete 1000`);
     // 32 dailies → the 2 oldest go; 13 monthlies → the oldest goes; 2 history days are kept
     expect(calls.filter((c) => c.startsWith('purge '))).toEqual([
       'purge ecms-offsite:backups/db/daily/2026-08-01', 'purge ecms-offsite:backups/db/daily/2026-08-02', `purge ecms-offsite:backups/db/monthly/${monthly[0]}`,
@@ -231,7 +276,7 @@ describe.skipIf(!RCLONE)('deploy/ecms-backup.sh off-site copy with a real rclone
         PATH: `${bin}:${process.env['PATH']}`, HOME: dir, BACKUP_ROOT: join(dir, 'backups'), PGPASSFILE: '/dev/null', DB_HOST: 'db.invalid',
         OFFSITE_REMOTE: 'ecms-offsite:', FILES_DIR: files, RCLONE_CONFIG: join(dir, 'rclone.conf'),
       };
-      const backup = () => spawnSync('bash', [BACKUP], { encoding: 'utf8', env });
+      const backup = (extra: Record<string, string> = {}) => spawnSync('bash', [BACKUP], { encoding: 'utf8', env: { ...env, ...extra } });
       const ls = (p: string) => spawnSync(RCLONE!, ['lsf', '-R', `ecms-offsite:${p}`], { encoding: 'utf8', env }).stdout.trim().split('\n').filter(Boolean).sort();
       const day = new Date().toISOString().slice(0, 10);
 
@@ -258,6 +303,21 @@ describe.skipIf(!RCLONE)('deploy/ecms-backup.sh off-site copy with a real rclone
       const back = spawnSync(RCLONE!, ['cat', `ecms-offsite:db/daily/${day}/ecms_t_a.dump`], { env }).stdout;
       const local = readFileSync(join(dir, 'backups', day, 'ecms_t_a.dump'));
       expect(createHash('sha256').update(back).digest('hex')).toBe(createHash('sha256').update(local).digest('hex'));
+
+      // the plain (unencrypted) remote is refused: nothing written there
+      const plain = backup({ OFFSITE_REMOTE: `plain:${join(dir, 'clear')}` });
+      expect(plain.status).toBe(1);
+      expect(plain.stdout).toContain("WARN: offsite: 'plain' is not an rclone crypt remote (type 'local'); nothing copied");
+      expect(existsSync(join(dir, 'clear'))).toBe(false);
+
+      // more deletions in one night than OFFSITE_MAX_DELETE: the sync stops, the run fails, the mirror keeps the rest
+      for (const f of ['c1', 'c2', 'c3']) writeFileSync(join(files, f), f);
+      expect(backup().status).toBe(0);
+      for (const f of ['c1', 'c2', 'c3']) rmSync(join(files, f));
+      const mass = backup({ OFFSITE_MAX_DELETE: '1' });
+      expect(mass.status).toBe(1);
+      expect(mass.stdout).toContain('WARN: offsite: syncing');
+      expect(ls('files/current').filter((f) => f.startsWith('c')).length).toBeGreaterThanOrEqual(2);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
