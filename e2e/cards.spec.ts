@@ -6,8 +6,10 @@
  *   3. the group's «طباعة بطاقات الطلاب»: one card per member (the student outside the group is not there); «ورقة A4
  *      (10 بطاقات)»: one sheet with crop marks, one A4 PDF page; «بطاقة في كل صفحة»: one 85.6 × 54 mm page per card;
  *      nothing prints by itself, «طباعة» opens the dialog once;
- *   4. a teacher: the students list never asks for «المستحق» / «المتأخرات» / «الرصيد» (columns, filters, sorts) and gets
- *      no 403; the student header shows no dues stat; «طباعة بطاقة الطالب» works for a student of their group;
+ *   4. a teacher (the server refuses them «المستحق» / «المتأخرات» / «الرصيد»: 403 field_forbidden): the students list —
+ *      even with an old saved column / sort preference and a center-wide default favorite on «لديه مستحقات» — the group
+ *      page and the home page never ask for them and get no 403; the student header shows no dues stat and no
+ *      «خطة الدفع والمدفوعات» request; «طباعة بطاقة الطالب» works for a student of their group;
  *   5. no console errors.
  *   E2E_PLATFORM_URL=… E2E_PLATFORM_EMAIL=… E2E_PLATFORM_PASSWORD=… npx playwright test e2e/cards.spec.ts
  */
@@ -187,12 +189,42 @@ test('cards: a student card and a group sheet with QR / Code 128, the self check
     });
     ctx.on('response', (r) => { if (r.status() === 403) refused.push(r.url()); });
     const t = await ctx.newPage();
-    await loginAs(t, center.url, TEACHER.phone, TEACHER.password);
+    const auth = await loginAs(t, center.url, TEACHER.phone, TEACHER.password);
+    // the server's rule this guards: asking for a money field is 403 field_forbidden for a teacher
+    const probe = await t.request.fetch(center.url + API.search('student'), {
+      method: 'POST', data: { fields: ['nameAr', 'balanceDue'], limit: 1 }, headers: { Authorization: `Bearer ${auth.accessToken}` },
+    });
+    expect(probe.status(), await probe.text()).toBe(403);
+    expect(((await probe.json()) as { code?: string }).code).toBe('field_forbidden');
+    // what an old session may have left: the teacher's saved columns / sort with money fields, and a center-wide default
+    // favorite «المدينون» (owing + overdue + a custom «المستحق > 0», sorted by it)
+    const prefs = await t.request.fetch(center.url + API.settings.me, {
+      method: 'PATCH', headers: { Authorization: `Bearer ${auth.accessToken}` },
+      data: { listPrefs: { student: { columns: ['code', 'nameAr', 'balanceDue', 'credit', 'status'], order: 'overdueAmount desc' } } },
+    });
+    expect(prefs.status(), await prefs.text()).toBe(200);
+    await owner.post(API.m('saved-filter'), {
+      model: 'student', name: 'المدينون', userId: null, isDefault: true, orderBy: 'balanceDue desc', groupBy: [],
+      domain: { and: [['balanceDue', '>', 0], ['status', '=', 'active']] },
+      facets: [
+        { kind: 'filter', group: 'money', items: [{ key: 'owing' }, { key: 'overdue' }] },
+        { kind: 'filter', group: 'status', items: [{ key: 'active' }] },
+        { kind: 'filter', group: 'custom:1', items: [{ key: 'custom:1', label: { ar: 'مستحق', en: 'Due' }, domain: ['balanceDue', '>', 0] }] },
+      ],
+    });
     await t.goto(`${center.url}/m/student`);
     const table = t.getByTestId(TID.list.table);
     await expect(table).toContainText(STUDENTS[0]!);
-    // no money column (the registry's default columns include «المستحق» for those who may see it)
+    // no money column (the registry's default columns include «المستحق» for those who may see it), nor «الرصيد»
     await expect(table.locator('thead')).not.toContainText('المستحق');
+    await expect(table.locator('thead')).not.toContainText('الرصيد');
+    await expect(table.locator('thead')).toContainText('الحالة');
+    // the group page (members) and the home page ask for nothing either
+    await t.goto(`${center.url}/m/group/${setup.group}`);
+    await expect(t.getByTestId(TID.cards.printGroup)).toBeVisible();
+    await t.goto(`${center.url}/`);
+    await expect(t.getByTestId(TID.shell.sidebar)).toBeVisible();
+    await t.waitForTimeout(1_000);
 
     const id = setup.students[0]!;
     await t.goto(`${center.url}/m/student/${id}`);
