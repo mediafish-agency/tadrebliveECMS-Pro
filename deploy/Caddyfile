@@ -5,6 +5,15 @@
 	}
 }
 
+# The first rule of every site block: renderer-internal endpoints (/__site/*, docs/SAAS-DESIGN.md §1.2) are never
+# proxied, on any host. A `handle` with a matcher, not a bare `respond`: Caddy runs `respond` after the `handle` blocks,
+# so the SPA's catch-all `handle` would answer first.
+(site_internal) {
+	handle /__site/* {
+		respond 404
+	}
+}
+
 (ecms) {
 	# the live notification stream (SSE) must never be compressed: encoders buffer, the client would see nothing
 	@compressible not path /api/notifications/stream
@@ -54,11 +63,23 @@
 		file_server
 	}
 
+	# Nothing is indexed for now (the marketing site brings its own robots.txt later): a real answer instead of the
+	# SPA's index.html with a 200
+	handle /robots.txt {
+		header Content-Type "text/plain; charset=utf-8"
+		respond <<ROBOTS
+			User-agent: *
+			Disallow: /
+			ROBOTS 200
+	}
+
 	handle {
 		root * /srv/ecms/current/web
-		@hashed path_regexp hashed `-[0-9A-Z]{8}\.(js|css|woff2?)$`
+		# Angular's content hashes: 8 characters of [0-9A-Za-z_-] (chunk-Bt0fa-qj.js, main-44L3RM36.js,
+		# media/rubik-latin-wght-normal-POJXRJOT.woff2); boot/*.js, index.html and the rest are revalidated
+		@hashed path_regexp hashed `-[0-9A-Za-z_-]{8}\.(js|css|woff2?)$`
 		header @hashed Cache-Control "public, max-age=31536000, immutable"
-		@other not path_regexp `-[0-9A-Z]{8}\.(js|css|woff2?)$`
+		@other not path_regexp `-[0-9A-Za-z_-]{8}\.(js|css|woff2?)$`
 		header @other Cache-Control "no-cache"
 		try_files {path} /index.html
 		file_server
@@ -67,9 +88,9 @@
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"
-		X-Frame-Options "DENY"
 		# `?` = only when the API did not set its own: the API's are stricter (helmet's no-referrer on every answer, the
 		# logo's `default-src 'none'; sandbox`); pages get these.
+		?X-Frame-Options "DENY"
 		# Referrer: origin only, never a path such as /r/<token> or /s/<token>; same-origin requests keep their Origin (CSRF check)
 		?Referrer-Policy "strict-origin"
 		?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
@@ -85,10 +106,20 @@
 }
 
 ecms.tadreb.live {
+	import site_internal
 	import ecms
 }
 
+# www: one canonical host (its own ACME certificate; tls-ask refuses `www` as a center name)
+www.ecms.tadreb.live {
+	import site_internal
+	handle {
+		redir https://ecms.tadreb.live{uri} 308
+	}
+}
+
 https:// {
+	import site_internal
 	tls {
 		on_demand
 	}
