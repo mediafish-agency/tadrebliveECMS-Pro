@@ -2,7 +2,7 @@ import { Injectable, computed, inject, linkedSignal, signal } from '@angular/cor
 import { rxResource } from '@angular/core/rxjs-interop';
 import type { ParamMap } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import type { ActiveFilter, BulkRequest, Domain, ModelDef, SearchRequest, SearchResponse } from '@ecms/shared';
+import { canSeeBalances, type ActiveFilter, type BulkRequest, type Domain, type ModelDef, type SearchRequest, type SearchResponse } from '@ecms/shared';
 import { ModelApi } from '../../core/api/model-api.service';
 import type { ExportDialogOptions } from '../export/export-dialog.service';
 import { AppContext } from '../../core/context/app-context';
@@ -13,8 +13,8 @@ import {
   addFieldValue, addTextValue, andDomains, defaultFacets, domainMentions, facetsToDomain, groupByKey, removeFacetAt,
   sanitizeFacets, toggleFilter, toggleGroupBy, type Facet, type FieldFacetValue, type FilterItem, type GroupBySpec,
 } from '../domain/facets';
-import { canDo, defaultColumns, optionalColumns, resolveModel, statusField, type ModelAction } from '../domain/model-meta';
-import { cycleSort, parseApiOrder, toApiOrder, type SortSpec } from '../domain/order';
+import { canDo, defaultColumns, optionalColumns, resolveModel, statusField, viewerModel, type ModelAction } from '../domain/model-meta';
+import { cycleSort, knownOrder, parseApiOrder, toApiOrder, type SortSpec } from '../domain/order';
 import { listUrlParams, readListUrl } from '../domain/url-state';
 import { CREATE_ROUTES } from '../../features/views';
 import { GroupTree } from './group-tree';
@@ -148,7 +148,9 @@ export class ListStore {
 
   /* ------------------------------------------------------------------ init */
   async init(o: ListInit): Promise<void> {
-    const meta = resolveModel(o.model, this.ctx) ?? null;
+    // the model as this user may query it (no balance fields / filters for users who may not see balances)
+    const found = resolveModel(o.model, this.ctx);
+    const meta = found ? viewerModel(found, canSeeBalances(this.auth.user())) : null;
     this.ready.set(false);
     this.modelName.set(o.model);
     this.meta.set(meta);
@@ -159,7 +161,7 @@ export class ListStore {
     if (!meta) return;
 
     const defaultOrder = parseApiOrder(meta.order);
-    const savedOrder = parseApiOrder(this.prefs.settings().listPrefs?.[meta.name]?.order);
+    const savedOrder = knownOrder(parseApiOrder(this.prefs.settings().listPrefs?.[meta.name]?.order), meta);
     this.defaultOrder.set(defaultOrder);
     const pageSize = Math.min(this.prefs.pageSize(), MAX_LIMIT);
     const url = o.query ? readListUrl(o.query, meta) : null;
@@ -262,7 +264,7 @@ export class ListStore {
     const m = this.meta();
     if (!m) return;
     this.setFacets(sanitizeFacets(f.facets, m));
-    const order = parseApiOrder(f.orderBy);
+    const order = knownOrder(parseApiOrder(f.orderBy), m);
     if (order.length) this.order.set(order);
   }
 

@@ -69,13 +69,29 @@ export function parseDateFilterKey(key: string): { field: string; range: RangeNa
   return m ? { field: m[1]!, range: m[2] as RangeName } : null;
 }
 
-/** Domain of one filter item, resolved against the registry (null when it no longer exists). */
+/**
+ * Domain of one filter item, resolved against the registry (null when it no longer exists). A custom filter counts only
+ * while every field it names is in `meta` (a field since removed, or one the user may not query — viewerModel).
+ */
 export function filterItemDomain(meta: ModelDef, item: FilterItem): Domain | null {
   const predefined = meta.filters?.find((f) => f.key === item.key);
   if (predefined) return predefined.domain;
   const date = parseDateFilterKey(item.key);
   if (date && meta.fields[date.field]) return [date.field, 'range', date.range];
-  return item.domain ?? null;
+  return item.domain && domainFieldsKnown(item.domain, meta) ? item.domain : null;
+}
+
+/** true when every leaf of `d` names `id` or a field of `meta` (anything malformed: false). */
+export function domainFieldsKnown(d: Domain, meta: ModelDef): boolean {
+  if (!d || typeof d !== 'object') return false;
+  if (isLeaf(d)) {
+    const f: unknown = d[0];
+    return typeof f === 'string' && (f === 'id' || Object.prototype.hasOwnProperty.call(meta.fields, f));
+  }
+  if ('and' in d) return Array.isArray(d.and) && d.and.every((x) => domainFieldsKnown(x, meta));
+  if ('or' in d) return Array.isArray(d.or) && d.or.every((x) => domainFieldsKnown(x, meta));
+  if ('not' in d) return domainFieldsKnown(d.not, meta);
+  return false;
 }
 
 function anyOf(parts: Domain[]): Domain | null {

@@ -4,12 +4,14 @@ import { FormsModule } from '@angular/forms';
 import { TuiButton, TuiIcon, TuiLabel, TuiRadio } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiSegmented } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
-import { TID, getModelDef, listFields, type ExportRequest, type L } from '@ecms/shared';
+import { TID, canSeeBalances, getModelDef, listFields, type ExportRequest, type L } from '@ecms/shared';
 import { ModelApi, saveBlob } from '../../core/api/model-api.service';
+import { AuthService } from '../../core/auth/auth.service';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { dialogContext } from '../../core/ui/dialogs';
+import { viewerModel } from '../domain/model-meta';
 import type { ExportDialogOptions } from './export-dialog.service';
 
 interface ExportField { key: string; label: L }
@@ -41,7 +43,9 @@ export class ExportDialog {
   protected readonly CHOSEN = 'chosen';
   protected readonly formats = FORMATS;
 
-  protected readonly meta = getModelDef(this.opts.model) ?? null;
+  private readonly def = getModelDef(this.opts.model);
+  /** the model as this user may export it (no balance fields for users who may not see balances) */
+  protected readonly meta = this.def ? viewerModel(this.def, canSeeBalances(inject(AuthService).user())) : null;
   /** every exportable field, registry order */
   private readonly exportable: ExportField[] = this.meta
     ? Object.entries(this.meta.fields).filter(([, f]) => f.exp).map(([key, f]) => ({ key, label: f.label }))

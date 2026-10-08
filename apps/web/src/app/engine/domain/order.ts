@@ -15,6 +15,11 @@ export function parseApiOrder(order: string | null | undefined): SortSpec[] {
     .map(([field, dir]) => ({ field: field!, dir: dir?.toLowerCase() === 'desc' ? 'desc' : 'asc' }));
 }
 
+/** The levels on `id` or a field of `meta`: a saved sort may name a field since removed, or one the user may not query. */
+export function knownOrder(specs: readonly SortSpec[], meta: ModelDef): SortSpec[] {
+  return specs.filter((s) => s.field === 'id' || Object.prototype.hasOwnProperty.call(meta.fields, s.field));
+}
+
 /** SortSpec[] → 'nameAr asc, createdAt desc' */
 export function toApiOrder(specs: readonly SortSpec[]): string | undefined {
   return specs.length ? specs.map((s) => `${s.field} ${s.dir}`).join(', ') : undefined;
