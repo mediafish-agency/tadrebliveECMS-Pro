@@ -43,6 +43,7 @@
     "addGuest": "Student from another group",
     "parallel": "This session runs together with:",
     "rejected": "Attendance not saved for: {{names}}",
+    "kept": "Kept the status recorded on another device: {{names}}",
     "rejectedReason": {
       "guest_unconfirmed": "Not saved: this student is no longer in this group. If they are here, add them as a guest.",
       "student_archived": "Not saved: this student was archived.",

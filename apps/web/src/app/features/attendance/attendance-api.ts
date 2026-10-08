@@ -2,11 +2,12 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
 import {
-  API, type AttendanceSheet, type GuestCheckResponse, type SaveAttendanceRequest, type SaveAttendanceResponse, type SessionCard,
-  type SessionLessonRequest, type SessionLessonResponse,
+  API, type AttendanceSheet, type CheckInRequest, type CheckInResponse, type GuestCheckResponse, type SaveAttendanceRequest,
+  type SaveAttendanceResponse, type SessionCard, type SessionLessonRequest, type SessionLessonResponse, type StudentSessionMarksRequest,
+  type StudentSessionMarksResponse,
 } from '@ecms/shared';
 
-/** Attendance endpoints: day overview, session sheet, batched save, guest check. */
+/** Attendance endpoints: day overview, session sheet, batched save, guest check, one student's check-in and marks. */
 @Injectable({ providedIn: 'root' })
 export class AttendanceApi {
   private http = inject(HttpClient);
@@ -39,6 +40,20 @@ export class AttendanceApi {
   guestCheck(sessionId: number, q: { studentId: number } | { code: string }): Observable<GuestCheckResponse> {
     const params: Record<string, string> = 'studentId' in q ? { studentId: String(q.studentId) } : { code: q.code };
     return this.http.get<GuestCheckResponse>(API.attendance.guestCheck(sessionId), { params });
+  }
+
+  /**
+   * One student's check-in on a session of today (the reception screen): the server decides present or late, keeps an
+   * existing present / late / excused mark (`already`), never marks the session as taken. 409 guest_unconfirmed for a
+   * student from another group sent without `guestConfirmed`.
+   */
+  checkIn(sessionId: number, body: CheckInRequest): Observable<CheckInResponse> {
+    return this.http.post<CheckInResponse>(API.attendance.checkIn(sessionId), body);
+  }
+
+  /** «التسميع» / «الواجب» of one student (omitted = keep, null = clear); the status is never touched. */
+  studentMarks(sessionId: number, studentId: number, body: StudentSessionMarksRequest): Observable<StudentSessionMarksResponse> {
+    return this.http.patch<StudentSessionMarksResponse>(API.attendance.studentMarks(sessionId, studentId), body);
   }
 }
 

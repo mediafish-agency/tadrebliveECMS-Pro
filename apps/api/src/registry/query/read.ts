@@ -3,6 +3,7 @@ import type { PgColumn } from 'drizzle-orm/pg-core';
 import { listFields, type M2O, type RecordData } from '@ecms/shared';
 import type { ModelBinding } from '../model-registry.js';
 import { queryError } from './errors.js';
+import { assertFieldVisible } from './field-access.js';
 import { baseColumn, fieldDef, m2oDisplayExpr, selectExpr } from './fields.js';
 
 export type Selection = Record<string, PgColumn | SQL>;
@@ -10,29 +11,35 @@ export type Selection = Record<string, PgColumn | SQL>;
 const DISPLAY_SUFFIX = '__display';
 const MAX_FIELDS = 120;
 
-/** Validate a client field list: registry fields only (virtual import fields excluded). */
-export function validateFields(b: ModelBinding, fields: unknown): string[] {
+const NONE: ReadonlySet<string> = new Set();
+
+/**
+ * Validate a client field list: registry fields only (virtual import fields excluded). `hidden` (field-access.ts): a
+ * field the user may not see is 403 field_forbidden.
+ */
+export function validateFields(b: ModelBinding, fields: unknown, hidden: ReadonlySet<string> = NONE): string[] {
   if (!Array.isArray(fields) || fields.length > MAX_FIELDS) throw queryError('field_unknown', { fields: 'invalid' });
   const out: string[] = [];
   for (const k of fields) {
     if (typeof k !== 'string' || !fieldDef(b, k)) throw queryError('field_unknown', { field: String(k) });
+    assertFieldVisible(hidden, k);
     if (k !== 'id' && !out.includes(k)) out.push(k);
   }
   return out;
 }
 
-/** Default list fields: `list: true` + rec + fields used in the order. */
-export function defaultListFields(b: ModelBinding, orderFields: string[]): string[] {
+/** Default list fields: `list: true` + rec + fields used in the order, without the ones hidden from the user. */
+export function defaultListFields(b: ModelBinding, orderFields: string[], hidden: ReadonlySet<string> = NONE): string[] {
   const keys = new Set<string>(listFields(b.meta).filter((k) => fieldDef(b, k)));
   if (fieldDef(b, b.meta.rec)) keys.add(b.meta.rec);
   for (const k of orderFields) keys.add(k);
   keys.delete('id');
-  return [...keys];
+  return [...keys].filter((k) => !hidden.has(k));
 }
 
-/** Every readable field (form view / get): all non-virtual registry fields. */
-export function allReadFields(b: ModelBinding): string[] {
-  return Object.keys(b.meta.fields).filter((k) => k !== 'id' && fieldDef(b, k));
+/** Every readable field (form view / get): all non-virtual registry fields the user may see. */
+export function allReadFields(b: ModelBinding, hidden: ReadonlySet<string> = NONE): string[] {
+  return Object.keys(b.meta.fields).filter((k) => k !== 'id' && fieldDef(b, k) && !hidden.has(k));
 }
 
 /** SELECT list on the base alias; many2one fields add a correlated display subquery. */

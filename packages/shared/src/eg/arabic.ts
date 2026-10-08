@@ -25,6 +25,24 @@ export function cleanName(input: string): string {
   return input.replace(/ـ/g, '').replace(/\s+/g, ' ').trim();
 }
 
+/** First words that never stand alone as a given name: «عبد الرحمن», «أبو بكر», «أم كلثوم». */
+const NAME_PREFIXES = new Set(['عبد', 'ابو', 'أبو', 'أبي', 'ابي', 'أم', 'ام']);
+/** Second words that complete a compound given name: «نور الدين», «زين العابدين», «فتح الله». */
+const NAME_SUFFIXES = new Set(['الدين', 'العابدين', 'الله', 'الإسلام', 'الاسلام']);
+
+/**
+ * The given name of a full Arabic name (the kiosk greeting «أهلًا يوسف»): the first word, or the first two when they
+ * form one name — a prefix («عبد الرحمن», «أبو بكر») or a completing word («نور الدين», «فتح الله»). As written
+ * (hamza kept), tatweel and extra spaces removed. '' for an empty name.
+ */
+export function firstNameAr(fullName: string | null | undefined): string {
+  const words = cleanName(fullName ?? '').split(' ').filter(Boolean);
+  const [first, second] = words;
+  if (!first) return '';
+  if (second && (NAME_PREFIXES.has(first) || NAME_SUFFIXES.has(second))) return `${first} ${second}`;
+  return first;
+}
+
 /** Normalize an import header / label for fuzzy matching. */
 export function normalizeHeader(input: string): string {
   return normalizeArabic(input)

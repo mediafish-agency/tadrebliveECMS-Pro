@@ -1,4 +1,5 @@
 import { eq, sql, type SQL } from 'drizzle-orm';
+import { POS_LIMITS } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
 import { centerSettings } from '../../db/tenant.schema.js';
 
@@ -24,7 +25,8 @@ const CENTER_DEFAULTS: Omit<CenterRow, 'updatedAt'> = {
   graceDays: 3, studentCodePrefix: 'ST', receiptPrefix: 'RC', receiptFooter: null, receiptPaper: 'a5',
   paymentMethods: ['cash', 'vodafone_cash', 'instapay'], showPiasters: false, defaultPlanId: null,
   waAbsenceTemplate: null, waDueTemplate: null, waResultTemplate: null, waResultStudentTemplate: null, waExamTemplate: null, waExamStudentTemplate: null,
-  marksRecitationEnabled: true, marksHomeworkEnabled: true, marksRecitationMax: 10, marksHomeworkMax: 10, extra: {},
+  marksRecitationEnabled: true, marksHomeworkEnabled: true, marksRecitationMax: 10, marksHomeworkMax: 10,
+  selfCheckinBeforeMin: POS_LIMITS.selfCheckinBeforeDefault, extra: {},
 };
 
 /** The single center_settings row (defaults when the row is missing). */

@@ -5,6 +5,7 @@ import {
 } from '@ecms/shared';
 import type { ModelBinding } from '../model-registry.js';
 import { queryError } from './errors.js';
+import { fieldForbidden } from './field-access.js';
 import { fieldExpr, m2oMatch, requireField } from './fields.js';
 import { bindValue, coerceScalar, isDateOnly, resolveTokens, type Scalar } from './leaf-values.js';
 import { isRangeName, isToken, resolveRange, type QueryEnv } from './tokens.js';
@@ -36,16 +37,20 @@ interface Walk {
   b: ModelBinding;
   env: QueryEnv;
   leaves: number;
+  /** fields the user may not see (field-access.ts): a leaf on one is 403 field_forbidden */
+  hidden?: ReadonlySet<string>;
 }
 
 /**
  * Compile a client domain into a parameterized SQL predicate on the base alias `t`.
  * Column references come ONLY from the registry binding; every value is a bound parameter.
- * Enforces DOMAIN_LIMITS (depth, leaves, values per list) and OPS_BY_TYPE per field.
+ * Enforces DOMAIN_LIMITS (depth, leaves, values per list) and OPS_BY_TYPE per field. `hidden`: the client domain of a
+ * user who may not see some fields (field-access.ts) — a leaf on one is 403 field_forbidden (security domains are
+ * compiled without it).
  */
-export function compileDomain(b: ModelBinding, domain: unknown, env: QueryEnv): SQL {
+export function compileDomain(b: ModelBinding, domain: unknown, env: QueryEnv, hidden?: ReadonlySet<string>): SQL {
   if (domain === undefined || domain === null) return TRUE;
-  return node({ b, env, leaves: 0 }, domain, 1);
+  return node({ b, env, leaves: 0, hidden }, domain, 1);
 }
 
 function node(w: Walk, d: unknown, depth: number): SQL {
@@ -77,6 +82,7 @@ function leaf(w: Walk, d: unknown[]): SQL {
   if (d.length < 2 || d.length > 3 || typeof d[0] !== 'string' || typeof d[1] !== 'string') throw queryError('domain_invalid');
   const [key, op, raw] = d as [string, string, unknown];
   const f = requireField(w.b, key);
+  if (w.hidden?.has(key)) throw fieldForbidden(key);
   if (!ALL_OPS.has(op) || !OPS_BY_TYPE[f.type].includes(op as Op)) throw queryError('op_not_allowed', { field: key, op });
   return compileLeaf(w, key, f, op as Op, raw);
 }

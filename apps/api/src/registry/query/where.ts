@@ -3,6 +3,7 @@ import type { ActiveFilter, Domain } from '@ecms/shared';
 import type { AuthUser } from '../../core/tenancy/tenant-context.js';
 import type { ModelBinding } from '../model-registry.js';
 import { compileDomain, domainMentions, sqlAnd } from './domain-compiler.js';
+import { hiddenFields } from './field-access.js';
 import { baseColumn, hasColumn } from './fields.js';
 import { compileSearch } from './search.js';
 import type { QueryEnv } from './tokens.js';
@@ -38,11 +39,14 @@ export function archiveWhere(b: ModelBinding, input: WhereInput): SQL | undefine
   return sql`${baseColumn(b, 'active')} = ${mode === 'active'}`;
 }
 
-/** Full WHERE: security ∧ client domain ∧ free-text search ∧ archive filter. */
+/**
+ * Full WHERE: security ∧ client domain ∧ free-text search ∧ archive filter. The client domain may not use a field
+ * hidden from the user (field-access.ts: 403 field_forbidden).
+ */
 export function buildWhere(b: ModelBinding, env: QueryEnv, user: AuthUser | undefined, input: WhereInput): SQL {
   return sqlAnd([
     securityWhere(b, env, user),
-    compileDomain(b, input.domain, env),
+    compileDomain(b, input.domain, env, hiddenFields(b, user)),
     compileSearch(b, input.search),
     archiveWhere(b, input),
   ]);

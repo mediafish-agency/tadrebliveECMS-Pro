@@ -3,7 +3,7 @@ import { FormControl, NonNullableFormBuilder, ReactiveFormsModule } from '@angul
 import { TuiButton, TuiDataList, TuiDropdown, TuiIcon, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { TuiAvatar, TuiButtonLoading, TuiChevron, TuiSegmented, TuiSelect, TuiSwitch } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { MUTABLE_CATEGORIES, TID, type Lang, type MutableCategory, type NotifCategory, type UserSettings, type UserSettingsPatch } from '@ecms/shared';
+import { MUTABLE_CATEGORIES, POS_PERMS, TID, type Lang, type MutableCategory, type NotifCategory, type UserSettings, type UserSettingsPatch } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
 import { AuthService } from '../../core/auth/auth.service';
 import { Toast } from '../../core/feedback/toast.service';
@@ -21,13 +21,16 @@ import { ChangePasswordDialog } from './change-password.dialog';
 interface HomeOption {
   value: string;
   label: string;
-  perm?: string;
+  /** offered when the user has ANY of these (none = always) */
+  perms?: readonly string[];
 }
 
 const TENANT_HOMES: readonly HomeOption[] = [
   { value: '/', label: 'settings.me.homeDashboard' },
-  { value: '/attendance', label: 'settings.me.homeAttendance', perm: 'attendance:mark' },
-  { value: '/m/student', label: 'settings.me.homeStudents', perm: 'student:read' },
+  { value: '/attendance', label: 'settings.me.homeAttendance', perms: ['attendance:mark'] },
+  { value: '/m/student', label: 'settings.me.homeStudents', perms: ['student:read'] },
+  // «شاشة الاستقبال» (a front-desk PC that opens on the reception screen)
+  { value: '/pos', label: 'settings.me.homePos', perms: POS_PERMS },
 ];
 const PLATFORM_HOMES: readonly HomeOption[] = [{ value: '/m/tenant', label: 'settings.me.homeCenters' }];
 
@@ -97,7 +100,7 @@ export class MySettingsPage {
   readonly pageSizeLabel = (n: number | null) => (n ? String(n) : '');
   readonly homes = computed(() => {
     this.auth.user();
-    return (this.ctx.isPlatform() ? PLATFORM_HOMES : TENANT_HOMES).filter((h) => !h.perm || this.auth.can(h.perm));
+    return (this.ctx.isPlatform() ? PLATFORM_HOMES : TENANT_HOMES).filter((h) => !h.perms?.length || this.auth.canAny(...h.perms));
   });
 
   constructor() {

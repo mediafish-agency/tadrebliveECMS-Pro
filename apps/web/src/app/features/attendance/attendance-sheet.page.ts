@@ -11,7 +11,7 @@ import { TuiButtonLoading, TuiSkeleton, TuiTooltip } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import {
   EFFECTIVE_ATTENDANCE_STATUS, MARK_FIELDS, REMINDER_KINDS, REMINDER_MESSAGE_MAX, REMINDER_TEMPLATE_FIELD, TID, canLogReminder, formatScore,
-  toLatinDigits,
+  normalizeScanText, toLatinDigits,
   type AttendanceSheetRow, type AttendanceStatus, type GuestCheckResponse, type MarkField, type ReminderKind,
 } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
@@ -237,7 +237,8 @@ export class AttendanceSheetPage {
       this.pendingScans.push(code);
       return this.say('warn', this.i18n.t('attendance.guest.queued', { code }));
     }
-    this.runGuestCheck({ code }, code);
+    // the guest check looks the code up as the scanner meant it (a PC on the Arabic layout types «ٍلإ00001» for ST00001)
+    this.runGuestCheck({ code: normalizeScanText(code) || code }, code);
   }
 
   /** Not on the sheet (or rejected by the server): guest check → member: mark; otherwise the confirmation dialog. */

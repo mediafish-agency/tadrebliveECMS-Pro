@@ -27,6 +27,8 @@ const OLD_GRADE = invert(LEGACY_GRADE_NAMES);
 const OLD_PLAN = invert(LEGACY_PLAN_NAMES);
 /** SEEDED_ROLES' Arabic names before 0003 */
 const OLD_ROLE: Record<string, string> = { owner: 'مدير السنتر', admin: 'مدير', secretary: 'سكرتارية', accountant: 'محاسب', teacher: 'مدرس', assistant: 'مساعد' };
+/** the system roles that existed when 0003 ran (later ones, e.g. 0011's kiosk, came with their formal names) */
+const ROLES_THEN = SEEDED_ROLES.filter((r) => r.key in OLD_ROLE);
 /** DEFAULT_REMINDER_TEMPLATES before 0003 */
 const OLD_TEMPLATE = {
   absence: [
@@ -82,7 +84,7 @@ async function seedOld(c: Client, settings: { absence?: string | null; due?: str
     await c.query('insert into payment_plans (name_ar, name_en, type, amount, installments_count) values ($1, $2, $3, $4, $5)',
       [OLD_PLAN[p.nameAr] ?? p.nameAr, p.nameEn, p.type, p.amount, p.installmentsCount]);
   }
-  for (const r of SEEDED_ROLES) {
+  for (const r of ROLES_THEN) {
     await c.query('insert into roles (key, name_ar, name_en, permissions, is_system) values ($1, $2, $3, $4, true)', [r.key, OLD_ROLE[r.key], r.nameEn, r.permissions]);
   }
   await c.query('insert into center_settings (id, name_ar, wa_absence_template, wa_due_template) values (1, $1, $2, $3)',
@@ -100,7 +102,7 @@ describe.skipIf(!dbUp)('tenant migration 0003: formal Arabic for the seeded defa
       const grades = (await c.query('select stage, level, name_ar, short_ar, name_en, sequence from grades order by sequence')).rows;
       expect(grades).toEqual(SEED_GRADES.map((g) => ({ stage: g.stage, level: g.level, name_ar: g.nameAr, short_ar: g.shortAr, name_en: g.nameEn, sequence: g.sequence })));
       expect((await c.query('select name_ar from payment_plans order by id')).rows.map((r) => r.name_ar)).toEqual(SEED_PLANS.map((p) => p.nameAr));
-      expect((await c.query('select key, name_ar from roles order by id')).rows).toEqual(SEEDED_ROLES.map((r) => ({ key: r.key, name_ar: r.nameAr })));
+      expect((await c.query('select key, name_ar from roles order by id')).rows).toEqual(ROLES_THEN.map((r) => ({ key: r.key, name_ar: r.nameAr })));
       expect((await c.query('select wa_absence_template, wa_due_template, name_ar from center_settings')).rows)
         .toEqual([{ wa_absence_template: null, wa_due_template: null, name_ar: 'مركز النور' }]);
 

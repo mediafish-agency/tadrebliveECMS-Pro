@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SEEDED_ROLES, type NavBadges, type PermUser } from '@ecms/shared';
+import { POS_PERMS, SEEDED_ROLES, type NavBadges, type PermUser } from '@ecms/shared';
 import {
   DESKTOP_DOWNLOADS_ENABLED, PLATFORM_MENU, TENANT_MENU, groupForUrl, matchMenuItem, navCan, urlPath, visibleMenu, type MenuSection,
 } from './menu';
@@ -73,6 +73,41 @@ describe('visibleMenu: two-level permission filter', () => {
   });
 });
 
+describe('«شاشة الاستقبال» (the reception screen, /pos)', () => {
+  const user = (perms: string[], roles: string[] = ['secretary'], isOwner = false): PermUser => ({ isOwner, roles, perms });
+  const top = (u: PermUser) => visibleMenu(TENANT_MENU, navCan(u)).find((s) => s.key === 'main')!.items.map((i) => i.key);
+
+  it('a top-level item for anyone holding one of its tabs\' permissions (POS_PERMS)', () => {
+    const item = TENANT_MENU[0]!.items.find((i) => i.key === 'pos')!;
+    expect(item).toMatchObject({ label: 'nav.pos', icon: 'scan-line', link: '/pos' });
+    expect(item.perms).toEqual(POS_PERMS);
+    for (const p of POS_PERMS) expect(top(user([p]))).toContain('pos');
+    expect(top(user([], ['admin'], true))).toContain('pos');
+    // a teacher marking attendance gets it too (the money tab is the page's own business)
+    expect(top(user(['attendance:mark', 'exam:mark'], ['teacher']))).toContain('pos');
+  });
+
+  it('not for a user without them, nor for the self check-in device (kiosk:checkin only)', () => {
+    expect(top(user(['student:read', 'payment:read']))).toEqual(['home', 'notifications']);
+    const kiosk = SEEDED_ROLES.find((r) => r.key === 'kiosk')!;
+    expect(top(user(kiosk.permissions, ['kiosk']))).toEqual(['home', 'notifications']);
+  });
+
+  it('every seeded staff role that works at the desk sees it', () => {
+    const seen = (key: string) => {
+      const role = SEEDED_ROLES.find((r) => r.key === key)!;
+      return top(user(role.permissions, [key])).includes('pos');
+    };
+    expect(SEEDED_ROLES.filter((r) => r.key !== 'kiosk' && r.permissions.some((p) => p === '*' || (POS_PERMS as readonly string[]).includes(p))).every((r) => seen(r.key))).toBe(true);
+    expect(seen('kiosk')).toBe(false);
+  });
+
+  it('the page is outside the shell: no menu title match is needed, but the link resolves to the item', () => {
+    expect(matchMenuItem(TENANT_MENU, '/pos')?.key).toBe('pos');
+    expect(groupForUrl(TENANT_MENU, '/pos')).toBeNull();
+  });
+});
+
 describe('«المنصة التعليمية» section (LMS)', () => {
   const user = (perms: string[], roles: string[] = ['secretary'], isOwner = false) => ({ isOwner, roles, perms });
   const lms = (u: ReturnType<typeof user>) => visibleMenu(TENANT_MENU, navCan(u)).find((s) => s.key === 'lms')?.items.map((i) => i.key) ?? [];
@@ -108,9 +143,9 @@ describe('menu model', () => {
     }
   });
 
-  it('home stays on top; «الإشعارات» is a top-level tenant item', () => {
+  it('home stays on top; «الإشعارات» and «شاشة الاستقبال» are top-level tenant items', () => {
     expect(TENANT_MENU[0]!.label).toBeNull();
-    expect(TENANT_MENU[0]!.items.map((i) => i.key)).toEqual(['home', 'notifications']);
+    expect(TENANT_MENU[0]!.items.map((i) => i.key)).toEqual(['home', 'notifications', 'pos']);
     expect(TENANT_MENU[0]!.items[1]).toMatchObject({ link: '/notifications', icon: 'bell', badge: 'unread' });
     expect(PLATFORM_MENU.flatMap((s) => s.items).some((i) => i.key === 'notifications')).toBe(false);
   });

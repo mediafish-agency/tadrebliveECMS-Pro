@@ -149,11 +149,14 @@ export const centerSettings = pgTable('center_settings', {
   marksHomeworkEnabled: boolean().notNull().default(true),
   marksRecitationMax: score().notNull().default(10),
   marksHomeworkMax: score().notNull().default(10),
+  /** «الحضور الذاتي» (pos.ts): the kiosk takes check-ins from this many minutes before a session starts (0–180) */
+  selfCheckinBeforeMin: smallint().notNull().default(30),
   extra: jsonb().$type<Record<string, unknown>>().notNull().default({}),
   updatedAt: ts().notNull().defaultNow(),
 }, (t) => [
   check('center_settings_singleton', sql`${t.id} = 1`),
   check('center_settings_marks_max_chk', sql`${t.marksRecitationMax} > 0 and ${t.marksRecitationMax} <= 1000 and ${t.marksHomeworkMax} > 0 and ${t.marksHomeworkMax} <= 1000`),
+  check('center_settings_self_checkin_chk', sql`${t.selfCheckinBeforeMin} >= 0 and ${t.selfCheckinBeforeMin} <= 180`),
 ]);
 
 /**
@@ -272,6 +275,8 @@ export const students = pgTable('students', {
   index('students_status_idx').on(t.status),
   index('students_phone_idx').on(t.phone),
   index('students_guardian_phone_idx').on(t.guardianPhone),
+  /** the reception's scan lookup and the kiosk: codes match case-insensitively («st00012» for ST00012) */
+  index('students_code_lower_idx').on(sql`lower(${t.code})`),
 ]);
 
 /* ------------------------------------------------------------------ groups & scheduling */
@@ -522,6 +527,8 @@ export const payments = pgTable('payments', {
 }, (t) => [
   index('payments_student_idx').on(t.studentId),
   index('payments_date_idx').on(t.paymentDate),
+  /** «ملخص اليوم»: a cashier's payments of a day */
+  index('payments_received_by_created_idx').on(t.receivedBy, t.createdAt),
   check('payments_amount_chk', sql`${t.amount} > 0`),
   check('payments_refunded_chk', sql`${t.refundedAmount} >= 0`),
 ]);
@@ -569,6 +576,8 @@ export const refunds = pgTable('refunds', {
 }, (t) => [
   index('refunds_student_idx').on(t.studentId),
   index('refunds_date_idx').on(t.refundDate),
+  /** «ملخص اليوم»: the refunds a cashier paid out on a day */
+  index('refunds_paid_by_created_idx').on(t.paidBy, t.createdAt),
   check('refunds_amount_chk', sql`${t.amount} > 0`),
   check('refunds_deduction_chk', sql`${t.deductionAmount} >= 0`),
 ]);

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { eq, inArray, sql } from 'drizzle-orm';
 import type { CenterSettings, UserSettings } from '@ecms/shared';
-import { API, mergeUserSettings as mergeShared, normalizeUserSettings } from '@ecms/shared';
+import { API, POS_LIMITS, mergeUserSettings as mergeShared, normalizeUserSettings } from '@ecms/shared';
 import { apiError } from '../../core/http/errors.js';
 import { ctx, currentTenant, currentUser, pdb, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import { invalidateUserCache } from '../../auth/user-cache.js';
@@ -25,7 +25,7 @@ const CENTER_KEYS = [
   'academicYearStart', 'academicYearEnd', 'defaultSessionMinutes', 'lateAfterMin', 'sessionHorizonDays', 'graceDays',
   'studentCodePrefix', 'receiptPrefix', 'receiptFooter', 'receiptPaper', 'paymentMethods', 'showPiasters', 'defaultPlanId',
   'waAbsenceTemplate', 'waDueTemplate', 'waResultTemplate', 'waResultStudentTemplate', 'waExamTemplate', 'waExamStudentTemplate',
-  'marksRecitationEnabled', 'marksHomeworkEnabled', 'marksRecitationMax', 'marksHomeworkMax',
+  'marksRecitationEnabled', 'marksHomeworkEnabled', 'marksRecitationMax', 'marksHomeworkMax', 'selfCheckinBeforeMin',
 ] as const satisfies readonly (keyof CenterSettings & keyof CenterRow)[];
 
 export function toCenterSettings(r: CenterRow): CenterSettings {
@@ -39,7 +39,7 @@ export function toCenterSettings(r: CenterRow): CenterSettings {
     waAbsenceTemplate: r.waAbsenceTemplate, waDueTemplate: r.waDueTemplate, waResultTemplate: r.waResultTemplate,
     waResultStudentTemplate: r.waResultStudentTemplate, waExamTemplate: r.waExamTemplate, waExamStudentTemplate: r.waExamStudentTemplate,
     marksRecitationEnabled: r.marksRecitationEnabled, marksHomeworkEnabled: r.marksHomeworkEnabled,
-    marksRecitationMax: r.marksRecitationMax, marksHomeworkMax: r.marksHomeworkMax,
+    marksRecitationMax: r.marksRecitationMax, marksHomeworkMax: r.marksHomeworkMax, selfCheckinBeforeMin: r.selfCheckinBeforeMin,
   };
 }
 
@@ -215,7 +215,8 @@ export class SettingsService {
       graceDays: 3, studentCodePrefix: 'ST', receiptPrefix: 'RC', receiptFooter: null, receiptPaper: 'a5',
       paymentMethods: ['cash', 'vodafone_cash', 'instapay'], showPiasters: false, defaultPlanId: null, waAbsenceTemplate: null,
       waDueTemplate: null, waResultTemplate: null, waResultStudentTemplate: null, waExamTemplate: null, waExamStudentTemplate: null,
-      marksRecitationEnabled: true, marksHomeworkEnabled: true, marksRecitationMax: 10, marksHomeworkMax: 10, extra: {}, updatedAt: new Date(),
+      marksRecitationEnabled: true, marksHomeworkEnabled: true, marksRecitationMax: 10, marksHomeworkMax: 10,
+      selfCheckinBeforeMin: POS_LIMITS.selfCheckinBeforeDefault, extra: {}, updatedAt: new Date(),
     };
   }
 }

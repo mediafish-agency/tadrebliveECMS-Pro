@@ -3,21 +3,24 @@
  * Save = one transaction: the guest guard (guests.ts), a single INSERT … SELECT FROM unnest(...) ON CONFLICT DO UPDATE,
  * the session marked done, then per-session plan charges (create / reopen / cancel) and credit application.
  */
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import {
-  MARK_FIELDS, toHundredths,
-  type AttendanceMark, type AttendanceSheet, type AttendanceSheetRow, type Lang, type MarkField, type MarkRejectCode, type MarkRejected,
-  type ReminderKind, type SaveAttendanceResponse, type SavedSessionMarks, type SessionCard, type SessionMarksSettings,
+  MARK_FIELDS, POS_ERRORS, cairoToday, toHundredths,
+  type AttendanceMark, type AttendanceSheet, type AttendanceSheetRow, type AttendanceStatus, type AttendanceWriteMode, type CheckInRequest,
+  type CheckInResponse, type CheckInResult, type KeptMark, type Lang, type MarkField, type MarkRejectCode, type MarkRejected, type ReminderKind,
+  type SaveAttendanceResponse, type SavedSessionMarks, type SessionCard, type SessionMarksSettings, type StudentSessionMarksRequest,
+  type StudentSessionMarksResponse,
 } from '@ecms/shared';
 import type { TenantConn, TenantRecord } from '../../db/types.js';
-import { apiError } from '../../core/http/errors.js';
+import { apiError, tableError } from '../../core/http/errors.js';
 import { applyCredit, audit, lockStudents } from '../billing/ledger.js';
 import { loadCenter, one, pgArray, rows, toIso, type CenterRow } from '../billing/sql.js';
 import { resultsPublicUrl } from '../marks/results-link.js';
 import { ensureSessionsForDate } from '../groups/sessions.js';
 import { notify, notifyBadges } from '../notifications/bus.js';
 import { guestsJoined } from '../notifications/events.js';
-import { classifyGuests, parallelSessions } from './guests.js';
+import { membersOn } from '../marks/roster.js';
+import { classifyGuests, parallelSessions, studentArchived, studentInactive, studentNotFound } from './guests.js';
 import { sessionCoverage, suggestLessonNo } from './lessons.js';
 import { sessionCards, teacherFilter, toCard } from './session-cards.js';
 import { releaseMarkCharges, sessionCancelled, sessionNotFound as notFound, settleSessionCharges } from './settlement.js';
@@ -114,19 +117,24 @@ export async function attendanceSheet(
   };
 }
 
-interface LockedSession {
+export interface LockedSession {
   id: number;
   groupId: number;
   date: string;
   state: string;
   groupTeacherId: number;
   teacherId: number | null;
+  /** start and end as instants (Cairo time): the check-in's late rule and the kiosk's window */
+  startsAt: Date;
+  endsAt: Date;
 }
 
 /** The session row, locked (first in the lock order); 404 outside the teacher's scope, 409 when cancelled. */
-async function lockSession(tx: TenantConn, sessionId: number, teacherId: number | null): Promise<LockedSession> {
+export async function lockSession(tx: TenantConn, sessionId: number, teacherId: number | null): Promise<LockedSession> {
   const s = await one<LockedSession>(tx, sql`
-    select s.id, s.group_id as "groupId", s.date, s.state, g.teacher_id as "groupTeacherId", s.teacher_id as "teacherId"
+    select s.id, s.group_id as "groupId", s.date, s.state, g.teacher_id as "groupTeacherId", s.teacher_id as "teacherId",
+      coalesce(s.starts_at, (s.date + s.start_time) at time zone 'Africa/Cairo') as "startsAt",
+      (s.date + s.end_time) at time zone 'Africa/Cairo' as "endsAt"
     from class_sessions s join groups g on g.id = s.group_id where s.id = ${sessionId} for update of s`);
   if (!s) throw notFound();
   if (teacherId !== null && s.groupTeacherId !== teacherId && s.teacherId !== teacherId) throw notFound();
@@ -274,39 +282,16 @@ async function applySessionMarks(
   return { marksRejected, savedMarks: saved.map((r) => toSaved(stored.get(r.studentId)!)) };
 }
 
-/**
- * PUT /api/sessions/:id/attendance. `guestsConfirmed`: students the user confirmed as guests on the sheet. A NEW
- * non-member without it (or archived / inactive) is not saved and comes back in `rejected` (rejectedGuests); every
- * other mark is saved. Guests are never charged.
- * Session marks: a status other than present / late clears the row's scores (same statement as the upsert); then the
- * `recitation` / `homework` sent (omitted = keep, null = clear) are applied by applySessionMarks — a refused score comes
- * back in `marksRejected` and never fails the save.
- */
-export async function saveAttendance(
-  tx: TenantConn, sessionId: number, input: readonly AttendanceMark[], teacherId: number | null, userId: number | null,
-  guestsConfirmed: readonly number[] = [],
-): Promise<SaveAttendanceResponse> {
-  const s = await lockSession(tx, sessionId, teacherId);
+/** A row as stored, for the marks a save did not write (KeptMark) and their scores. */
+type KeptRow = StoredMarks & { note: string | null; checkInAt: Date | string | null };
 
-  const all = dedupe(input);
-  if (!all.length) return { saved: 0, charged: 0, rejected: [], marksRejected: [], savedMarks: [] };
-  const { rejected, newGuests } = await classifyGuests(tx, s, all.map((m) => m.studentId), new Set(guestsConfirmed));
-  const refused = new Set(rejected.map((r) => r.studentId));
-  const marks = all.filter((m) => !refused.has(m.studentId));
-  if (!marks.length) return { saved: 0, charged: 0, rejected, marksRejected: [], savedMarks: [] };
-  const saved = await rows<StoredMarks>(tx, sql`
-    insert into attendance (session_id, student_id, enrollment_id, group_id, session_date, status, check_in_at, marked_by, note, updated_at)
-    select ${sessionId}, v.student_id,
-      (select e.id from enrollments e where e.group_id = ${s.groupId} and e.student_id = v.student_id
-         and e.state in ('active', 'suspended', 'waitlist') order by (e.state = 'active') desc, e.id desc limit 1),
-      ${s.groupId}, ${s.date}::date, v.status,
-      case when v.status in ('present', 'late') then now() end, ${userId}::int, nullif(v.note, ''), now()
-    from unnest(${pgArray(marks.map((m) => m.studentId))}::int[], ${pgArray(marks.map((m) => m.status))}::text[],
-                ${pgArray(marks.map((m) => m.note ?? null))}::text[]) as v(student_id, status, note)
-    join students st on st.id = v.student_id
+/** The ON CONFLICT action of each write mode (AttendanceWriteMode); `keepNote`: the marks sent no note. */
+function onConflict(mode: AttendanceWriteMode, keepNote: boolean): SQL {
+  if (mode === 'ifUnmarked') return sql`on conflict (session_id, student_id) do nothing`;
+  return sql`
     on conflict (session_id, student_id) do update set
       status = excluded.status,
-      note = excluded.note,
+      note = ${keepNote ? sql`attendance.note` : sql`excluded.note`},
       marked_by = excluded.marked_by,
       updated_at = now(),
       check_in_at = case when excluded.status in ('present', 'late') then coalesce(attendance.check_in_at, now()) end,
@@ -316,15 +301,186 @@ export async function saveAttendance(
       recitation_max = case when excluded.status in ('present', 'late') then attendance.recitation_max end,
       homework_score = case when excluded.status in ('present', 'late') then attendance.homework_score end,
       homework_max = case when excluded.status in ('present', 'late') then attendance.homework_max end
-    returning student_id as "studentId", status, recitation_score as "recitationScore", recitation_max as "recitationMax",
-      homework_score as "homeworkScore", homework_max as "homeworkMax"`);
-  const { marksRejected, savedMarks } = await applySessionMarks(tx, sessionId, marks, saved);
+    ${mode === 'checkIn' ? sql`where attendance.status = 'absent'` : sql``}`;
+}
 
-  await tx.execute(sql`update class_sessions set state = 'done', attendance_taken_at = now() where id = ${sessionId}`);
+/**
+ * The one attendance writer (under the session row lock): the marks grouped into statement variants — by write mode
+ * (`set` overwrites, `ifUnmarked` leaves a stored mark as it is, `checkIn` upgrades an absent one only) and by note (sent:
+ * set it, omitted: keep the stored one) — each an INSERT … SELECT FROM unnest(...) ON CONFLICT. Returns the rows written
+ * and the ones a mode kept (as stored). Unknown students are neither.
+ */
+async function writeMarks(
+  tx: TenantConn, s: Pick<LockedSession, 'id' | 'groupId' | 'date'>, marks: readonly AttendanceMark[], userId: number | null,
+): Promise<{ saved: StoredMarks[]; kept: KeptRow[] }> {
+  const variants = new Map<string, AttendanceMark[]>();
+  for (const m of marks) {
+    const key = `${m.mode ?? 'set'}|${m.note === undefined ? 'keep' : 'set'}`;
+    variants.set(key, [...(variants.get(key) ?? []), m]);
+  }
+  const saved: StoredMarks[] = [];
+  for (const [key, list] of variants) {
+    const [mode, note] = key.split('|') as [AttendanceWriteMode, 'keep' | 'set'];
+    saved.push(...await rows<StoredMarks>(tx, sql`
+      insert into attendance (session_id, student_id, enrollment_id, group_id, session_date, status, check_in_at, marked_by, note, updated_at)
+      select ${s.id}, v.student_id,
+        (select e.id from enrollments e where e.group_id = ${s.groupId} and e.student_id = v.student_id
+           and e.state in ('active', 'suspended', 'waitlist') order by (e.state = 'active') desc, e.id desc limit 1),
+        ${s.groupId}, ${s.date}::date, v.status,
+        case when v.status in ('present', 'late') then now() end, ${userId}::int, nullif(v.note, ''), now()
+      from unnest(${pgArray(list.map((m) => m.studentId))}::int[], ${pgArray(list.map((m) => m.status))}::text[],
+                  ${pgArray(list.map((m) => m.note ?? null))}::text[]) as v(student_id, status, note)
+      join students st on st.id = v.student_id
+      ${onConflict(mode, note === 'keep')}
+      returning student_id as "studentId", status, recitation_score as "recitationScore", recitation_max as "recitationMax",
+        homework_score as "homeworkScore", homework_max as "homeworkMax"`));
+  }
+  const written = new Set(saved.map((r) => r.studentId));
+  const keptIds = marks.map((m) => m.studentId).filter((id) => !written.has(id));
+  const kept = !keptIds.length ? [] : await rows<KeptRow>(tx, sql`
+    select student_id as "studentId", status, note, check_in_at as "checkInAt", recitation_score as "recitationScore",
+      recitation_max as "recitationMax", homework_score as "homeworkScore", homework_max as "homeworkMax"
+    from attendance where session_id = ${s.id} and student_id = any(${pgArray(keptIds)}::int[])
+    order by student_id`);
+  return { saved, kept };
+}
+
+const toKept = (r: KeptRow): KeptMark => ({ studentId: r.studentId, status: r.status as AttendanceStatus, note: r.note, checkInAt: toIso(r.checkInAt) });
+
+/**
+ * PUT /api/sessions/:id/attendance. `guestsConfirmed`: students the user confirmed as guests on the sheet. A NEW
+ * non-member without it (or archived / inactive) is not saved and comes back in `rejected` (rejectedGuests); every
+ * other mark is saved, or kept by its `mode` (AttendanceWriteMode: `kept`). Guests are never charged.
+ * Session marks: a status other than present / late clears the row's scores (same statement as the upsert); then the
+ * `recitation` / `homework` sent (omitted = keep, null = clear) are applied by applySessionMarks against the stored row
+ * (a kept absent / excused row: not_present) — a refused score comes back in `marksRejected` and never fails the save.
+ * `markTaken` (default true: the sheet) marks the session taken (`done`, attendance_taken_at); a check-in never does.
+ */
+export async function saveAttendance(
+  tx: TenantConn, sessionId: number, input: readonly AttendanceMark[], teacherId: number | null, userId: number | null,
+  guestsConfirmed: readonly number[] = [], opts: { markTaken?: boolean } = {},
+): Promise<SaveAttendanceResponse> {
+  const s = await lockSession(tx, sessionId, teacherId);
+  return saveLocked(tx, s, input, userId, guestsConfirmed, opts.markTaken ?? true);
+}
+
+/** saveAttendance once the session row is locked (the check-in shares it). */
+async function saveLocked(
+  tx: TenantConn, s: LockedSession, input: readonly AttendanceMark[], userId: number | null, guestsConfirmed: readonly number[],
+  markTaken: boolean,
+): Promise<SaveAttendanceResponse> {
+  const all = dedupe(input);
+  if (!all.length) return { saved: 0, charged: 0, rejected: [], marksRejected: [], savedMarks: [], kept: [] };
+  const { rejected, newGuests } = await classifyGuests(tx, s, all.map((m) => m.studentId), new Set(guestsConfirmed));
+  const refused = new Set(rejected.map((r) => r.studentId));
+  const marks = all.filter((m) => !refused.has(m.studentId));
+  if (!marks.length) return { saved: 0, charged: 0, rejected, marksRejected: [], savedMarks: [], kept: [] };
+  const { saved, kept } = await writeMarks(tx, s, marks, userId);
+  const { marksRejected, savedMarks } = await applySessionMarks(tx, s.id, marks, [...saved, ...kept]);
+
+  if (markTaken) await tx.execute(sql`update class_sessions set state = 'done', attendance_taken_at = now() where id = ${s.id}`);
   const charged = await settleSessionCharges(tx, s, saved);
   // a student of another group attended: told now (the absences summary comes once the session is over, digests.ts)
   const attended = new Set(saved.filter((m) => m.status === 'present' || m.status === 'late').map((m) => m.studentId));
   await notify(guestsJoined(s, newGuests.filter((id) => attended.has(id)), userId));
   notifyBadges({ attendance: [s.groupTeacherId, s.teacherId] });
-  return { saved: saved.length, charged, rejected, marksRejected, savedMarks };
+  return { saved: saved.length, charged, rejected, marksRejected, savedMarks, kept: kept.map(toKept) };
+}
+
+/** The row of one student on a session as the check-in and the marks PATCH answer with it. */
+async function storedRow(tx: TenantConn, sessionId: number, studentId: number): Promise<KeptRow | undefined> {
+  return one<KeptRow>(tx, sql`
+    select student_id as "studentId", status, note, check_in_at as "checkInAt", recitation_score as "recitationScore",
+      recitation_max as "recitationMax", homework_score as "homeworkScore", homework_max as "homeworkMax"
+    from attendance where session_id = ${sessionId} and student_id = ${studentId}`);
+}
+
+const NO_MARKS = (studentId: number): SavedSessionMarks =>
+  ({ studentId, recitationScore: null, recitationMax: null, homeworkScore: null, homeworkMax: null });
+
+/** present, or late once now is past startsAt + lateAfterMin (the server's clock: the scan rule of the sheet). */
+export function checkInStatus(startsAt: Date, lateAfterMin: number, now: Date): 'present' | 'late' {
+  return now.getTime() > startsAt.getTime() + lateAfterMin * 60_000 ? 'late' : 'present';
+}
+
+/**
+ * POST /api/sessions/:id/check-in — one student checked in on a session of TODAY (the reception screen; the kiosk uses
+ * it too). Under the save's locks and through the same writer (`checkIn` mode): no mark or `absent` → present / late by
+ * the server's clock; present / late / excused are kept (`already`); `switchTo` turns a present mark late or back.
+ * Settlement and the guest notification as the sheet; the session is NEVER marked taken (no `done`), and a re-scan
+ * charges nothing (nothing is written). 404 outside the teacher scope / unknown student; 409 cancelled, not today, a new
+ * guest without `guestConfirmed` (guest_unconfirmed), an archived / inactive new guest.
+ */
+export async function checkInStudent(
+  tx: TenantConn, sessionId: number, req: CheckInRequest, teacherId: number | null, userId: number | null, now: Date = new Date(),
+): Promise<CheckInResponse> {
+  const s = await lockSession(tx, sessionId, teacherId);
+  return checkInLocked(tx, s, req, userId, now);
+}
+
+/** checkInStudent once the session row is locked (the kiosk locks its pick first). */
+export async function checkInLocked(
+  tx: TenantConn, s: LockedSession, req: CheckInRequest, userId: number | null, now: Date,
+): Promise<CheckInResponse> {
+  if (s.date !== cairoToday(now)) throw tableError(POS_ERRORS, 'session_not_today');
+  const st = await one<{ id: number; member: boolean }>(tx, sql`
+    select st.id, st.id in (${membersOn(s.groupId, s.date)}) as member
+    from students st where st.id = ${req.studentId}`);
+  if (!st) throw studentNotFound();
+  const before = await one<{ status: AttendanceStatus }>(tx, sql`
+    select status from attendance where session_id = ${s.id} and student_id = ${st.id} for update`);
+  const previous = before?.status ?? null;
+
+  let mark: AttendanceMark | null = null;
+  let result: CheckInResult = 'already';
+  if (previous === null || previous === 'absent') {
+    const center = await loadCenter(tx);
+    mark = { studentId: st.id, status: checkInStatus(new Date(s.startsAt), center.lateAfterMin, now), mode: 'checkIn' };
+    result = 'checked_in';
+  } else if (req.switchTo && (previous === 'present' || previous === 'late') && previous !== req.switchTo) {
+    mark = { studentId: st.id, status: req.switchTo, mode: 'set' };
+    result = 'switched';
+  }
+
+  let charged = 0;
+  if (mark) {
+    const r = await saveLocked(tx, s, [mark], userId, req.guestConfirmed ? [st.id] : [], false);
+    const refused = r.rejected[0];
+    if (refused) {
+      if (refused.code === 'guest_unconfirmed') throw tableError(POS_ERRORS, 'guest_unconfirmed');
+      throw refused.code === 'student_archived' ? studentArchived() : studentInactive();
+    }
+    if (r.kept.length) result = 'already';
+    charged = r.charged;
+  }
+  const row = await storedRow(tx, s.id, st.id);
+  return {
+    result, sessionId: s.id, studentId: st.id, status: (row?.status ?? mark?.status) as AttendanceStatus, previous,
+    checkInAt: toIso(row?.checkInAt ?? null), guest: !st.member, charged, marks: row ? toSaved(row) : NO_MARKS(st.id),
+  };
+}
+
+/**
+ * PATCH /api/sessions/:sid/attendance/:stid/marks — one student's «التسميع» / «الواجب» (the reception screen): the
+ * session lock, then applySessionMarks on the stored row; the status is never touched. A student without a mark gets
+ * `not_present` for each score sent (null clears are no-ops), like an absent / excused one. No settlement (scores never
+ * change charges), no `done`.
+ */
+export async function saveStudentMarks(
+  tx: TenantConn, sessionId: number, studentId: number, body: StudentSessionMarksRequest, teacherId: number | null,
+): Promise<StudentSessionMarksResponse> {
+  const s = await lockSession(tx, sessionId, teacherId);
+  const row = await one<StoredMarks>(tx, sql`
+    select student_id as "studentId", status, recitation_score as "recitationScore", recitation_max as "recitationMax",
+      homework_score as "homeworkScore", homework_max as "homeworkMax"
+    from attendance where session_id = ${s.id} and student_id = ${studentId} for update`);
+  const mark: AttendanceMark = { studentId, status: 'present', recitation: body.recitation, homework: body.homework };
+  if (!row) {
+    const exists = await one<{ id: number }>(tx, sql`select id from students where id = ${studentId}`);
+    if (!exists) throw studentNotFound();
+    const marksRejected = MARK_FIELDS.filter((f) => typeof body[f] === 'number').map((field): MarkRejected => ({ studentId, field, code: 'not_present' }));
+    return { marks: NO_MARKS(studentId), marksRejected };
+  }
+  const { marksRejected, savedMarks } = await applySessionMarks(tx, s.id, [mark], [row]);
+  return { marks: savedMarks[0] ?? toSaved(row), marksRejected };
 }

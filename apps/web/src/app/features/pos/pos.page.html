@@ -1,0 +1,381 @@
+<div class="pos no-print" *transloco="let t; read: 'pos'" [attr.data-testid]="TID.pos.page">
+  <!-- ======================= header ======================= -->
+  <header class="top">
+    <div class="brand">
+      @if (logo(); as src) {
+        <img class="logo" [src]="src" alt="" />
+      } @else {
+        <img class="mark" src="brand/mark.svg" alt="" />
+      }
+      <div class="brand-text">
+        <h1 class="title">{{ t('title') }}</h1>
+        <span class="center trunc" dir="auto">{{ centerName() }}</span>
+      </div>
+    </div>
+
+    <div class="meta">
+      <span class="operator" [attr.data-testid]="TID.pos.operator" [attr.title]="t('header.operator')">
+        <tui-icon icon="@tui.circle-user-round" />
+        <bdi class="trunc">{{ operator() }}</bdi>
+      </span>
+      <time class="clock num" [attr.data-testid]="TID.pos.clock" [attr.datetime]="now().toISOString()">{{ now() | appDate: 'time' }}</time>
+    </div>
+
+    <nav class="actions">
+      @if (canSummary()) {
+        <button tuiButton type="button" size="l" appearance="secondary" iconStart="@tui.receipt-text" [attr.data-testid]="TID.pos.summary"
+                (click)="openSummary()">{{ t('header.summary') }}</button>
+      }
+      <button tuiIconButton type="button" size="l" appearance="flat" iconStart="@tui.settings-2" [tuiHint]="t('header.settings')"
+              [attr.data-testid]="TID.pos.settings" (click)="openTerminal()">{{ t('header.settings') }}</button>
+      <button tuiIconButton type="button" size="l" appearance="flat" [iconStart]="fullscreen() ? '@tui.minimize' : '@tui.maximize'"
+              [tuiHint]="fullscreen() ? t('header.exitFullscreen') : t('header.fullscreen')" [attr.aria-pressed]="fullscreen()"
+              [attr.data-testid]="TID.pos.fullscreen" (click)="toggleFullscreen()">{{ fullscreen() ? t('header.exitFullscreen') : t('header.fullscreen') }}</button>
+      <button tuiIconButton type="button" size="l" appearance="flat" iconStart="@tui.layout-dashboard" [tuiHint]="t('header.back')"
+              [attr.data-testid]="TID.pos.back" (click)="back()">{{ t('header.back') }}</button>
+      <button tuiIconButton type="button" size="l" appearance="flat" iconStart="@tui.log-out" class="rtl-flip" [tuiHint]="t('header.logout')"
+              [attr.data-testid]="TID.pos.logout" (click)="logout()">{{ t('header.logout') }}</button>
+    </nav>
+  </header>
+
+  <!-- ======================= scan bar ======================= -->
+  <section class="scanbar" role="search" [attr.aria-label]="t('scan.label')">
+    <label class="scan-field">
+      <tui-icon icon="@tui.scan-line" class="scan-ico" aria-hidden="true" />
+      <input #scanBox class="scan-input" type="search" dir="auto" autocomplete="off" spellcheck="false" enterkeyhint="search"
+             [attr.aria-label]="t('scan.label')" [placeholder]="t('scan.placeholder')" [attr.data-testid]="TID.pos.scan"
+             (keydown.enter)="$event.preventDefault(); submitScan(scanBox)" />
+      @if (state.searching() || state.opening() !== null) { <tui-loader size="m" /> }
+    </label>
+    <button tuiButton type="button" size="l" appearance="secondary" iconStart="@tui.search" [attr.data-testid]="TID.pos.scanSubmit"
+            (click)="submitScan(scanBox)">{{ t('scan.submit') }}</button>
+    @if (canPick()) {
+      <button tuiButton type="button" size="l" appearance="flat" iconStart="@tui.user-search" [attr.data-testid]="TID.pos.nameSearch"
+              (click)="searchByName()">{{ t('scan.byName') }}</button>
+    }
+    @if (!state.empty()) {
+      <button tuiButton type="button" size="l" appearance="flat" iconStart="@tui.x" [disabled]="state.paymentPending()"
+              [attr.data-testid]="TID.pos.clear" (click)="clear()">{{ t('scan.clear') }}</button>
+    }
+  </section>
+
+  <div class="msg-row" aria-live="polite">
+    @if (state.message(); as m) {
+      <p class="msg" [attr.data-kind]="m.kind" role="status" [attr.data-testid]="TID.pos.message">
+        <tui-icon [icon]="m.kind === 'ok' ? '@tui.circle-check' : m.kind === 'warn' ? '@tui.triangle-alert' : '@tui.circle-x'" />
+        <span>{{ messageText(m) }}</span>
+      </p>
+    }
+  </div>
+
+  <!-- ======================= body ======================= -->
+  <main class="body">
+    @if (card(); as c) {
+      <!-- the student (inline-start) -->
+      <ecms-pos-student [card]="c" [attr.data-testid]="TID.pos.card" />
+
+      <!-- the work area: big tabs -->
+      <section class="work">
+        <div class="tabs" role="tablist" [attr.aria-label]="t('tabs.label')">
+          @for (k of tabs(); track k) {
+            <button type="button" role="tab" class="tab" [id]="'pos-tab-' + k" [attr.aria-selected]="activeTab() === k"
+                    [attr.aria-controls]="'pos-panel'" [attr.data-testid]="TID.pos.tab(k)" (click)="tab.set(k)">
+              <tui-icon [icon]="tabIcon[k]" />
+              <span>{{ t('tabs.' + k) }}</span>
+            </button>
+          }
+        </div>
+
+        <div class="panel" role="tabpanel" id="pos-panel" [attr.aria-labelledby]="'pos-tab-' + activeTab()">
+          @switch (activeTab()) {
+            <!-- ================= «تحصيل» ================= -->
+            @case ('collect') {
+              <div class="collect">
+                <div class="pad-col">
+                  <div class="amount" [class.done]="!!state.collected()" [attr.data-testid]="TID.pos.amount" role="status" [attr.aria-label]="t('collect.amount')">
+                    <span class="amount-label">{{ t('collect.amount') }}</span>
+                    <span class="amount-value num">{{ amountShown() }}</span>
+                    <span class="amount-cur">{{ t('collect.currency') }}</span>
+                  </div>
+                  <div class="quick" [attr.aria-label]="t('collect.quick')">
+                    @for (q of quick(); track q.amount; let i = $index) {
+                      <button tuiButton type="button" size="l" appearance="secondary" class="chip" [attr.data-testid]="TID.pos.quick(i)"
+                              (click)="state.setAmount(q.amount)">
+                        @if (q.label) { <small>{{ t('collect.' + q.label) }}</small> }
+                        <span>{{ q.amount | money }}</span>
+                      </button>
+                    }
+                  </div>
+                  <tui-keypad class="keypad" [attr.data-testid]="TID.pos.keypad">
+                    @for (d of digits; track d) {
+                      <button type="button" [attr.data-key]="d" (click)="state.press(d)">{{ keyLabel(d) }}</button>
+                    }
+                    <button type="button" data-key="." (click)="state.press('.')">.</button>
+                    <button type="button" data-key="0" (click)="state.press('0')">{{ keyLabel('0') }}</button>
+                    <button type="button" data-key="back" [attr.aria-label]="t('collect.backspace')" (click)="state.press('back')"
+                            (contextmenu)="$event.preventDefault(); state.press('clear')">
+                      <tui-icon icon="@tui.delete" class="rtl-flip" />
+                    </button>
+                  </tui-keypad>
+                </div>
+
+                <div class="pay-col">
+                  <div class="methods" role="radiogroup" [attr.aria-label]="t('collect.method')">
+                    @for (m of methods(); track m.value) {
+                      <button tuiButton type="button" size="l" role="radio" class="method"
+                              [appearance]="state.method() === m.value ? 'primary' : 'secondary'" [attr.aria-checked]="state.method() === m.value"
+                              [attr.data-testid]="TID.pos.method(m.value)" (click)="state.setMethod(m.value)">{{ methodLabel(m) }}</button>
+                    }
+                  </div>
+
+                  @if (state.method() !== 'cash') {
+                    <tui-textfield class="reference">
+                      <label tuiLabel>{{ t('collect.reference') }}</label>
+                      <input tuiInput dir="ltr" autocomplete="off" [value]="state.reference()" [placeholder]="t('collect.referenceHint')"
+                             [attr.data-testid]="TID.pos.reference" (input)="state.setReference($any($event.target).value)"
+                             (keydown.enter)="noEnter($event)" />
+                    </tui-textfield>
+                  }
+
+                  @if (state.collected()) {
+                    <!-- the payment on screen says what was taken; the preview would read the new balance against it -->
+                  } @else if (c.money; as money) {
+                    <dl class="preview">
+                      <div><dt>{{ t('collect.dueNow') }}</dt><dd>{{ money.balance.dueNow | money }}</dd></div>
+                      <div><dt>{{ t('collect.after') }}</dt><dd [class.bad]="state.preview().dueAfter > 0">{{ state.preview().dueAfter | money }}</dd></div>
+                      @if (state.preview().laterAfter > 0) {
+                        <div><dt>{{ t('collect.later') }}</dt><dd>{{ state.preview().laterAfter | money }}</dd></div>
+                      }
+                      @if (state.preview().unallocated > 0) {
+                        <div><dt>{{ t('collect.toCredit') }}</dt><dd class="ok">{{ state.preview().unallocated | money }}</dd></div>
+                      }
+                    </dl>
+                  } @else {
+                    <p class="muted">{{ t('collect.noMoney') }}</p>
+                  }
+
+                  @if (state.mismatch(); as mm) {
+                    <div class="notice bad" role="alert">
+                      <strong>{{ t('collect.mismatchTitle') }}</strong>
+                      <p>{{ t('collect.mismatchBody', { receiptNo: mm.receiptNo ?? '—' }) }}</p>
+                      <button tuiButton type="button" size="m" appearance="secondary" (click)="state.recordAsNew()">{{ t('collect.recordAsNew') }}</button>
+                    </div>
+                  }
+
+                  @if (state.collected(); as done) {
+                    <div class="notice ok" [attr.data-testid]="TID.pos.collected">
+                      <tui-icon icon="@tui.circle-check" />
+                      <div class="done-text">
+                        <strong>{{ t('collect.done') }} · {{ done.amount | money }}</strong>
+                        <span>{{ t('collect.receiptNo') }}: <bdi dir="ltr" class="num">{{ done.receiptNo }}</bdi></span>
+                        <small>{{ t('collect.newCollection') }}</small>
+                      </div>
+                      <button tuiButton type="button" size="l" appearance="secondary" iconStart="@tui.printer" [attr.data-testid]="TID.pos.reprint"
+                              (click)="state.reprint()">{{ t('collect.reprint') }}</button>
+                    </div>
+                  }
+
+                  <button tuiButton type="button" size="l" appearance="accent" class="collect-btn" iconStart="@tui.printer"
+                          [disabled]="!state.canCollect()" [loading]="state.paymentPending()" [attr.data-testid]="TID.pos.collect"
+                          (keydown.enter)="noEnter($event)" (click)="collect()">
+                    {{ terminal().autoPrint ? t('collect.submit') : t('collect.submitNoPrint') }}
+                  </button>
+                </div>
+              </div>
+            }
+
+            <!-- ================= «الحضور» ================= -->
+            @case ('attendance') {
+              <div class="sessions">
+                @for (s of c.sessions; track s.sessionId) {
+                  <article class="tile" [attr.data-phase]="s.phase" [attr.data-testid]="TID.pos.session(s.sessionId)">
+                    <header class="tile-head">
+                      <div class="tile-title">
+                        <h3><bdi class="trunc">{{ s.groupName }}</bdi></h3>
+                        <p class="sub">
+                          <bdi>{{ s.startTime | appDate: 'time' }} – {{ s.endTime | appDate: 'time' }}</bdi>
+                          @if (s.subject) { · {{ s.subject }} }
+                          @if (s.teacher) { · <bdi>{{ s.teacher }}</bdi> }
+                          @if (s.room) { · {{ s.room }} }
+                          @if (s.lessonNo) { · {{ t('attendance.lesson', { n: (s.lessonNo | num) }) }} }
+                        </p>
+                      </div>
+                      <span class="phase" [attr.data-phase]="s.phase">{{ t('attendance.phase.' + s.phase) }}</span>
+                    </header>
+                    <div class="tile-state">
+                      <span class="status" [attr.data-status]="s.status ?? 'none'" [attr.data-testid]="TID.pos.status(s.sessionId)">
+                        {{ s.status ? statusLabel(s.status) : t('attendance.notMarked') }}
+                      </span>
+                      @if (!s.member) { <span class="tag">{{ t('attendance.guest') }}</span> }
+                      @if (s.coveredBy && (!s.status || s.status === 'absent')) { <span class="tag">{{ t('attendance.covered') }}</span> }
+                      @if (s.checkInAt) { <span class="muted">{{ t('attendance.at') }}: {{ s.checkInAt | appDate: 'time' }}</span> }
+                    </div>
+                    <div class="tile-actions">
+                      @if (canCheckIn(s)) {
+                        <button tuiButton type="button" size="l" appearance="primary" iconStart="@tui.user-check"
+                                [loading]="state.checkingIn() === s.sessionId" [disabled]="state.checkingIn() !== null"
+                                [attr.data-testid]="TID.pos.checkIn(s.sessionId)" (click)="checkIn(s)">{{ t('attendance.checkIn') }}</button>
+                      }
+                      @if (switchTarget(s.status); as to) {
+                        <button tuiButton type="button" size="l" appearance="secondary" [iconStart]="to === 'late' ? '@tui.clock' : '@tui.circle-check'"
+                                [loading]="state.checkingIn() === s.sessionId" [disabled]="state.checkingIn() !== null"
+                                [attr.data-testid]="TID.pos.switchLate(s.sessionId)" (click)="switchStatus(s)">
+                          {{ to === 'late' ? t('attendance.toLate') : t('attendance.toPresent') }}
+                        </button>
+                      }
+                    </div>
+                  </article>
+                } @empty {
+                  <div class="empty-inline">
+                    <tui-icon icon="@tui.calendar-x" />
+                    <p><strong>{{ t('attendance.none') }}</strong><br />{{ t('attendance.noneHint') }}</p>
+                  </div>
+                }
+
+                <div class="other">
+                  <button tuiButton type="button" size="l" appearance="flat" iconStart="@tui.users" [attr.aria-expanded]="otherOpen()"
+                          (click)="toggleOther()">{{ t('attendance.other') }}</button>
+                  @if (otherOpen()) {
+                    <div class="other-list">
+                      <h4>{{ t('attendance.otherTitle') }}</h4>
+                      @if (otherLoading()) {
+                        <tui-loader size="m" />
+                      } @else {
+                        @for (o of otherSessions() ?? []; track o.id) {
+                          <div class="other-row">
+                            <div class="other-text">
+                              <bdi class="trunc strong">{{ o.groupName }}</bdi>
+                              <span class="sub"><bdi>{{ o.startTime | appDate: 'time' }} – {{ o.endTime | appDate: 'time' }}</bdi>@if (o.teacher) { · <bdi>{{ o.teacher }}</bdi> }</span>
+                            </div>
+                            <button tuiButton type="button" size="l" appearance="secondary" iconStart="@tui.user-plus"
+                                    [loading]="state.checkingIn() === o.id" [disabled]="state.checkingIn() !== null"
+                                    (click)="checkInOther(o)">{{ t('attendance.otherAdd') }}</button>
+                          </div>
+                        } @empty {
+                          <p class="muted">{{ t('attendance.otherNone') }}</p>
+                        }
+                      }
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+
+            <!-- ================= «التسميع والواجب» ================= -->
+            @case ('marks') {
+              <div class="marks">
+                @for (s of c.sessions; track s.sessionId) {
+                  <article class="tile">
+                    <header class="tile-head">
+                      <div class="tile-title">
+                        <h3><bdi class="trunc">{{ s.groupName }}</bdi></h3>
+                        <p class="sub"><bdi>{{ s.startTime | appDate: 'time' }} – {{ s.endTime | appDate: 'time' }}</bdi> · {{ s.status ? statusLabel(s.status) : t('attendance.notMarked') }}</p>
+                      </div>
+                    </header>
+                    @if (s.status === 'present' || s.status === 'late') {
+                      <div class="score-row">
+                        @for (f of markFields; track f) {
+                          @if (c.marks[f].enabled) {
+                            <label class="score" [class.bad]="markInvalid(c, s, f) || !!markRejected(s, f)" [attr.title]="markRejected(s, f)">
+                              <span class="score-label">{{ t('marks.' + f) }}</span>
+                              <span class="score-field" dir="ltr">
+                                <input type="text" inputmode="decimal" autocomplete="off" maxlength="7" [value]="markText(s, f)"
+                                       [attr.aria-label]="t('marks.' + f)" [attr.data-testid]="TID.pos.score(s.sessionId, f)"
+                                       (input)="setMark(s, f, $any($event.target).value)" (keydown.enter)="noEnter($event); saveMarks(c, s)" />
+                                <span class="max num">/ {{ markMax(c, s, f) | num }}</span>
+                              </span>
+                            </label>
+                            @if (markRejected(s, f); as why) { <small class="why" [attr.data-testid]="TID.pos.scoreRejected(s.sessionId, f)">{{ why }}</small> }
+                          }
+                        }
+                        <button tuiButton type="button" size="l" appearance="primary" iconStart="@tui.check"
+                                [disabled]="!marksChanged(c, s)" [loading]="state.savingMarks() === s.sessionId"
+                                [attr.data-testid]="TID.pos.scoreSave(s.sessionId)" (click)="saveMarks(c, s)">{{ t('marks.save') }}</button>
+                      </div>
+                    } @else {
+                      <div class="tile-state">
+                        <span class="muted">{{ t('marks.needCheckIn') }}</span>
+                        @if (canCheckIn(s)) {
+                          <button tuiButton type="button" size="l" appearance="secondary" iconStart="@tui.user-check"
+                                  [loading]="state.checkingIn() === s.sessionId" [disabled]="state.checkingIn() !== null" (click)="checkIn(s)">
+                            {{ t('attendance.checkIn') }}
+                          </button>
+                        }
+                      </div>
+                    }
+                  </article>
+                } @empty {
+                  <div class="empty-inline"><tui-icon icon="@tui.calendar-x" /><p>{{ t('marks.none') }}</p></div>
+                }
+              </div>
+            }
+
+            <!-- ================= «الاختبارات» ================= -->
+            @case ('exams') {
+              <div class="exams">
+                @for (e of c.exams; track e.examId) {
+                  @let v = examValue(e);
+                  <article class="tile" [attr.data-testid]="TID.pos.exam(e.examId)">
+                    <header class="tile-head">
+                      <div class="tile-title">
+                        <h3><bdi class="trunc">{{ e.title }}</bdi></h3>
+                        <p class="sub"><bdi>{{ e.groupName }}</bdi> · {{ e.examDate | appDate }} · {{ t('exams.of', { max: scoreText(e.maxScore) }) }}</p>
+                      </div>
+                      @if (e.publishedAt) { <span class="phase" data-phase="done">{{ t('exams.published') }}</span> }
+                    </header>
+                    <div class="score-row">
+                      <label class="score" [class.bad]="examInvalid(e) || !!state.examRejected().get(e.examId)" [class.off]="v.absent">
+                        <span class="score-label">{{ t('exams.score') }}</span>
+                        <span class="score-field" dir="ltr">
+                          <input type="text" inputmode="decimal" autocomplete="off" maxlength="7" [value]="v.absent ? '' : v.score" [disabled]="v.absent"
+                                 [attr.aria-label]="t('exams.score')" [attr.data-testid]="TID.pos.examScore(e.examId)"
+                                 (input)="editExam(e, { score: $any($event.target).value })" (keydown.enter)="noEnter($event); saveExam(e)" />
+                          <span class="max num">/ {{ e.maxScore | num }}</span>
+                        </span>
+                      </label>
+                      <button tuiButton type="button" size="l" [appearance]="v.absent ? 'primary' : 'secondary'" [attr.aria-pressed]="v.absent"
+                              iconStart="@tui.user-x" [attr.data-testid]="TID.pos.examAbsent(e.examId)"
+                              (click)="editExam(e, { absent: !v.absent })">{{ t('exams.absent') }}</button>
+                      <tui-textfield class="note">
+                        <label tuiLabel>{{ t('exams.note') }}</label>
+                        <input tuiInput autocomplete="off" [value]="v.note" (input)="editExam(e, { note: $any($event.target).value, noteTouched: true })"
+                               (keydown.enter)="noEnter($event)" />
+                      </tui-textfield>
+                      <button tuiButton type="button" size="l" appearance="primary" iconStart="@tui.check" [disabled]="!examChanged(e)"
+                              [loading]="state.savingExam() === e.examId" [attr.data-testid]="TID.pos.examSave(e.examId)"
+                              (click)="saveExam(e)">{{ t('exams.save') }}</button>
+                    </div>
+                  </article>
+                } @empty {
+                  <div class="empty-inline"><tui-icon icon="@tui.file-question" /><p>{{ t('exams.none') }}</p></div>
+                }
+              </div>
+            }
+          }
+        </div>
+      </section>
+    } @else if (state.candidates(); as list) {
+      <!-- several students matched -->
+      <ecms-pos-candidates [list]="list" [more]="state.more()" [opening]="state.opening()" [attr.data-testid]="TID.pos.candidates"
+                           (pick)="state.open($event)" />
+    } @else {
+      <!-- nothing yet: the big prompt -->
+      <section class="idle">
+        <div class="idle-art" aria-hidden="true"><tui-icon icon="@tui.scan-line" /></div>
+        <h2>{{ t('empty.title') }}</h2>
+        <p>{{ t('empty.hint') }}</p>
+      </section>
+    }
+  </main>
+</div>
+
+<!-- the receipt / closing slip being printed: a direct child of the page, shown only on paper -->
+<div class="print-slot print-only" aria-hidden="true" [attr.data-testid]="TID.pos.printSlot">
+  @if (printer.job(); as j) {
+    @if (j.kind === 'receipt') {
+      <ecms-receipt-document [data]="j.data" [paper]="j.paper" />
+    } @else {
+      <ecms-cashier-slip [data]="j.data" [paper]="j.paper" [centerName]="j.centerName" />
+    }
+  }
+</div>

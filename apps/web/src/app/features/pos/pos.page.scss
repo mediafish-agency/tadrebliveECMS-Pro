@@ -1,0 +1,258 @@
+// «شاشة الاستقبال»: a full-screen touch canvas (landscape tablets 1280×800 up to 1920×1080). Header, a 72px scan bar, a
+// message line, then the student (inline-start) and the big tabs. Touch targets ≥ 56px; tokens only (docs/DESIGN.md).
+:host {
+  display: block;
+  min-block-size: 100dvh;
+  background: var(--ecms-canvas);
+  color: var(--ecms-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.pos {
+  display: grid;
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  block-size: 100dvh;
+  overflow: hidden;
+}
+
+.muted { margin: 0; color: var(--ecms-text-2); }
+.strong { font-weight: 600; }
+.sub { margin: 0; color: var(--ecms-text-2); font: var(--ecms-font-caption); }
+
+/* ---------------------------------------------------------------- header */
+.top {
+  display: flex; align-items: center; gap: var(--ecms-space-4);
+  min-block-size: 64px; padding: var(--ecms-space-2) var(--ecms-space-4);
+  background: var(--ecms-surface); box-shadow: var(--ecms-elevation-1);
+}
+.brand { display: flex; align-items: center; gap: var(--ecms-space-3); min-inline-size: 0; flex: 1 1 auto; }
+.mark { inline-size: 32px; block-size: 32px; flex: none; }
+.logo { max-block-size: 40px; max-inline-size: 96px; object-fit: contain; flex: none; }
+.brand-text { display: flex; flex-direction: column; min-inline-size: 0; }
+.title { margin: 0; font: var(--ecms-font-heading); font-size: 18px; }
+.center { font: var(--ecms-font-caption); color: var(--ecms-text-2); min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
+.meta { display: flex; align-items: center; gap: var(--ecms-space-4); flex: none; }
+.operator {
+  display: inline-flex; align-items: center; gap: 6px; max-inline-size: 220px; color: var(--ecms-text-2);
+  tui-icon { font-size: 20px; flex: none; }
+}
+.clock { font: var(--ecms-font-heading); font-size: 20px; min-inline-size: 5.5ch; text-align: center; }
+.actions { display: flex; align-items: center; gap: var(--ecms-space-1); flex: none; }
+
+/* ---------------------------------------------------------------- scan bar */
+.scanbar {
+  display: flex; align-items: center; gap: var(--ecms-space-2);
+  padding: var(--ecms-space-3) var(--ecms-space-4) 0;
+}
+.scan-field {
+  flex: 1 1 auto; min-inline-size: 0; display: flex; align-items: center; gap: var(--ecms-space-3);
+  block-size: 72px; padding-inline: var(--ecms-space-4);
+  background: var(--ecms-surface); border-radius: var(--ecms-radius-l); box-shadow: var(--ecms-elevation-1);
+  border: 2px solid transparent; transition: border-color var(--ecms-dur) var(--ecms-ease);
+  cursor: text;
+  &:focus-within { border-color: var(--ecms-ink); }
+}
+.scan-ico { font-size: 28px; color: var(--ecms-text-2); flex: none; }
+.scan-input {
+  flex: 1 1 auto; min-inline-size: 0; block-size: 100%; border: 0; outline: none; background: transparent; color: var(--ecms-text);
+  font: var(--ecms-font-title); font-weight: 500; line-height: 1.6;
+  &::placeholder { color: var(--ecms-text-3); font-weight: 400; font-size: 18px; }
+  &::-webkit-search-cancel-button { display: none; }
+}
+
+/* ---------------------------------------------------------------- message line */
+.msg-row { min-block-size: 44px; padding: var(--ecms-space-2) var(--ecms-space-4) 0; }
+.msg {
+  display: flex; align-items: center; gap: var(--ecms-space-2); margin: 0; padding: var(--ecms-space-2) var(--ecms-space-3);
+  border-radius: var(--ecms-radius-m); font-weight: 500; animation: msg-in 180ms var(--ecms-ease);
+  tui-icon { font-size: 20px; flex: none; }
+  &[data-kind='ok'] { background: var(--ecms-ok-bg); color: var(--ecms-ok); }
+  &[data-kind='warn'] { background: var(--ecms-warn-bg); color: var(--ecms-warn); }
+  &[data-kind='bad'] { background: var(--ecms-bad-bg); color: var(--ecms-bad); }
+}
+@keyframes msg-in { from { opacity: 0; transform: translateY(-4px); } }
+
+/* ---------------------------------------------------------------- body */
+.body {
+  min-block-size: 0; display: grid; grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); gap: var(--ecms-space-4);
+  padding: var(--ecms-space-2) var(--ecms-space-4) var(--ecms-space-4);
+  &:has(> ecms-pos-candidates), &:has(> .idle) { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* the work area */
+.work { min-block-size: 0; display: flex; flex-direction: column; gap: var(--ecms-space-3); }
+.tabs {
+  display: flex; gap: var(--ecms-space-2); padding: var(--ecms-space-1); flex: none;
+  background: var(--ecms-surface); border-radius: var(--ecms-radius-l); box-shadow: var(--ecms-elevation-1);
+}
+.tab {
+  flex: 1 1 0; min-inline-size: 0; display: inline-flex; align-items: center; justify-content: center; gap: var(--ecms-space-2);
+  min-block-size: 56px; padding-inline: var(--ecms-space-3); border: 0; border-radius: var(--ecms-radius-m);
+  background: transparent; color: var(--ecms-text-2); font: var(--ecms-font-heading); cursor: pointer; position: relative;
+  transition: background var(--ecms-dur) var(--ecms-ease), color var(--ecms-dur) var(--ecms-ease);
+  tui-icon { font-size: 22px; flex: none; }
+  span { overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
+  &:hover { background: var(--ecms-surface-2); color: var(--ecms-text); }
+  &:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: 2px; }
+  &[aria-selected='true'] {
+    background: var(--ecms-ink-soft); color: var(--ecms-text);
+    // the active state's red notch (a signal, not decoration)
+    &::after {
+      content: ''; position: absolute; inset-inline: 25%; inset-block-end: 4px; block-size: 3px; border-radius: 3px; background: var(--ecms-signal);
+    }
+  }
+}
+.panel {
+  flex: 1 1 auto; min-block-size: 0; overflow: auto; padding: var(--ecms-space-5);
+  background: var(--ecms-surface); border-radius: var(--ecms-radius-l); box-shadow: var(--ecms-elevation-1);
+}
+
+/* ---------------------------------------------------------------- «تحصيل» */
+.collect { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(280px, 1fr); gap: var(--ecms-space-5); align-items: start; }
+.pad-col, .pay-col { display: flex; flex-direction: column; gap: var(--ecms-space-3); min-inline-size: 0; }
+.amount {
+  display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; align-items: baseline; column-gap: var(--ecms-space-2);
+  padding: var(--ecms-space-2) var(--ecms-space-4); border-radius: var(--ecms-radius-m); background: var(--ecms-surface-2);
+  border: 2px solid transparent;
+  &.done { border-color: var(--ecms-ok); }
+}
+.amount-label { grid-column: 1 / -1; font: var(--ecms-font-label); color: var(--ecms-text-2); }
+.amount-value {
+  font: 600 40px / 1.2 var(--ecms-font); letter-spacing: -0.01em; text-align: end; direction: ltr; unicode-bidi: isolate;
+  min-inline-size: 0; overflow: hidden; text-overflow: ellipsis;
+}
+.amount-cur { font: var(--ecms-font-heading); color: var(--ecms-text-2); }
+.quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ecms-space-2); }
+.chip {
+  flex-direction: column; gap: 0; line-height: 1.2; min-block-size: 56px; padding-inline: var(--ecms-space-2);
+  small { font: var(--ecms-font-caption); color: var(--ecms-text-2); }
+}
+.keypad {
+  max-inline-size: none; grid-auto-rows: 56px; gap: var(--ecms-space-2); font: 600 26px / 1 var(--ecms-font);
+  > button {
+    inline-size: 100%; block-size: 56px; border-radius: var(--ecms-radius-m); background: var(--ecms-surface-2); color: var(--ecms-text);
+    tui-icon { font-size: 26px; }
+    &:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: 2px; }
+  }
+}
+.methods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ecms-space-2); }
+.method { inline-size: 100%; }
+.reference { inline-size: 100%; }
+.preview {
+  margin: 0; display: grid; gap: var(--ecms-space-2); padding: var(--ecms-space-3) var(--ecms-space-4);
+  border-radius: var(--ecms-radius-m); border: 1px solid var(--ecms-border);
+  div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--ecms-space-3); }
+  dt { color: var(--ecms-text-2); }
+  dd { margin: 0; font-weight: 600; }
+  dd.bad { color: var(--ecms-bad); }
+  dd.ok { color: var(--ecms-ok); }
+}
+.notice {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-3); padding: var(--ecms-space-3) var(--ecms-space-4);
+  border-radius: var(--ecms-radius-m);
+  p { margin: 0; flex-basis: 100%; }
+  &.ok { background: var(--ecms-ok-bg); color: var(--ecms-ok); tui-icon { font-size: 28px; } }
+  &.bad { background: var(--ecms-bad-bg); color: var(--ecms-bad); }
+}
+.done-text { flex: 1 1 180px; display: flex; flex-direction: column; gap: 2px; small { color: var(--ecms-text-2); } }
+.collect-btn { inline-size: 100%; min-block-size: 64px; font-size: 18px; }
+
+/* ---------------------------------------------------------------- tiles («الحضور», «التسميع والواجب», «الاختبارات») */
+.sessions, .marks, .exams { display: grid; gap: var(--ecms-space-3); }
+.sessions { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-items: start; }
+.tile {
+  display: flex; flex-direction: column; gap: var(--ecms-space-3); padding: var(--ecms-space-4);
+  border-radius: var(--ecms-radius-m); border: 1px solid var(--ecms-border); background: var(--ecms-surface);
+  &[data-phase='live'] { border-color: var(--ecms-ink); box-shadow: 0 0 0 1px var(--ecms-ink); }
+  &[data-phase='cancelled'] { opacity: 0.6; }
+}
+.tile-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--ecms-space-2); }
+.tile-title { min-inline-size: 0; display: flex; flex-direction: column; gap: 2px; }
+.tile-title h3 { margin: 0; font: var(--ecms-font-heading); min-inline-size: 0; }
+.phase {
+  flex: none; padding: 2px 10px; border-radius: var(--ecms-radius-pill); font: var(--ecms-font-label);
+  background: var(--ecms-muted-bg); color: var(--ecms-muted);
+  &[data-phase='live'] { background: var(--ecms-ok-bg); color: var(--ecms-ok); }
+  &[data-phase='upcoming'] { background: var(--ecms-info-bg); color: var(--ecms-info); }
+}
+.tile-state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2); }
+.status {
+  font: var(--ecms-font-heading); padding: 2px 12px; border-radius: var(--ecms-radius-pill); background: var(--ecms-muted-bg); color: var(--ecms-muted);
+  &[data-status='present'] { background: var(--ecms-ok-bg); color: var(--ecms-ok); }
+  &[data-status='late'] { background: var(--ecms-warn-bg); color: var(--ecms-warn); }
+  &[data-status='excused'] { background: var(--ecms-info-bg); color: var(--ecms-info); }
+  &[data-status='absent'] { background: var(--ecms-bad-bg); color: var(--ecms-bad); }
+}
+.tag { padding: 2px 8px; border-radius: var(--ecms-radius-pill); font: var(--ecms-font-caption); background: var(--ecms-info-bg); color: var(--ecms-info); }
+.tile-actions { display: flex; flex-wrap: wrap; gap: var(--ecms-space-2); button { flex: 1 1 auto; } }
+.empty-inline {
+  display: flex; align-items: center; gap: var(--ecms-space-3); padding: var(--ecms-space-4); color: var(--ecms-text-2);
+  border-radius: var(--ecms-radius-m); background: var(--ecms-surface-2);
+  tui-icon { font-size: 28px; flex: none; }
+  p { margin: 0; }
+}
+.other { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: flex-start; gap: var(--ecms-space-2); }
+.other-list {
+  align-self: stretch; display: flex; flex-direction: column; gap: var(--ecms-space-2); padding: var(--ecms-space-3);
+  border-radius: var(--ecms-radius-m); background: var(--ecms-surface-2);
+  h4 { margin: 0; font: var(--ecms-font-label); color: var(--ecms-text-2); }
+}
+.other-row { display: flex; align-items: center; justify-content: space-between; gap: var(--ecms-space-3); }
+.other-text { min-inline-size: 0; display: flex; flex-direction: column; }
+
+.score-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-3); }
+.score {
+  display: flex; align-items: center; gap: var(--ecms-space-2); min-block-size: 56px; padding-inline: 12px 10px; flex: 1 1 180px;
+  border-radius: var(--ecms-radius-m); border: 1px solid var(--ecms-border-strong); background: var(--ecms-surface); cursor: text;
+  &:focus-within { border-color: var(--ecms-ink); box-shadow: 0 0 0 3px var(--ecms-ink-soft); }
+  &.bad { border-color: var(--ecms-bad); background: var(--ecms-bad-bg); }
+  &.off { opacity: 0.55; background: var(--ecms-surface-2); }
+}
+.score-label { flex: none; font: var(--ecms-font-label); color: var(--ecms-text-2); }
+.score-field { flex: 1 1 auto; display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-inline-size: 0; }
+.score-field input {
+  inline-size: 100%; min-inline-size: 3ch; border: 0; outline: none; background: transparent; color: var(--ecms-text);
+  font: 600 22px / 1.6 var(--ecms-font); text-align: end; font-variant-numeric: tabular-nums;
+}
+.max { flex: none; color: var(--ecms-text-3); font-size: 15px; }
+.why { flex-basis: 100%; color: var(--ecms-bad); font: var(--ecms-font-caption); }
+.note { flex: 2 1 220px; }
+
+/* ---------------------------------------------------------------- nothing yet */
+.idle {
+  align-self: center; justify-self: center; display: flex; flex-direction: column; align-items: center; gap: var(--ecms-space-3);
+  text-align: center; padding: var(--ecms-space-7) var(--ecms-space-4);
+  h2 { margin: 0; font: var(--ecms-font-display); font-size: 34px; }
+  p { margin: 0; max-inline-size: 44ch; color: var(--ecms-text-2); font-size: 16px; }
+}
+.idle-art {
+  display: grid; place-items: center; inline-size: 128px; block-size: 128px; border-radius: 36px;
+  background: var(--ecms-surface); box-shadow: var(--ecms-elevation-2); color: var(--ecms-text);
+  tui-icon { font-size: 64px; }
+}
+
+/* ---------------------------------------------------------------- narrower screens */
+@media (max-width: 1100px) {
+  .collect { grid-template-columns: minmax(0, 1fr); }
+  .operator { display: none; }
+}
+@media (max-width: 860px) {
+  .pos { block-size: auto; min-block-size: 100dvh; overflow: visible; }
+  .body { grid-template-columns: minmax(0, 1fr); }
+  .panel { overflow: visible; }
+  .top { flex-wrap: wrap; }
+  .scanbar { flex-wrap: wrap; }
+  .scan-field { flex-basis: 100%; }
+  .tab span { display: none; }
+  .actions [tuiButton]:not([tuiIconButton]) { padding-inline: var(--ecms-space-3); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msg { animation: none; }
+}
+
+/* ---------------------------------------------------------------- print: only the slot */
+@media print {
+  :host { min-block-size: 0; background: none; }
+  .print-slot { display: block; }
+}

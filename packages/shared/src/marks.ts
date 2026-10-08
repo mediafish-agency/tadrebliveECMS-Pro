@@ -349,13 +349,17 @@ export interface ExamSheet {
 }
 
 /**
- * One row of PUT API.exams.results. `absent` rows carry no score. A row with no score, not absent and no note
- * deletes the student's result.
+ * One row of PUT API.exams.results. `absent` rows carry no score. A row with no score, not absent and no note (the one
+ * sent, or the stored one when `note` is omitted) deletes the student's result.
  */
 export interface ExamResultInput {
   studentId: number;
   score: number | null;
   absent: boolean;
+  /**
+   * Omitted = keep the stored note (the reception screen sends only the score, so it never wipes a note typed on the
+   * exam sheet); null or '' = clear it; a string = the note.
+   */
   note?: string | null;
 }
 /** PUT API.exams.results(id) (exam:mark): up to MARKS_LIMITS.examResultsMax rows, under the exam's row lock. */

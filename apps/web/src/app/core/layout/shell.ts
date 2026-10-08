@@ -13,6 +13,9 @@ import { PLATFORM_MENU, TENANT_MENU, matchMenuItem } from './menu';
 import { Sidebar } from './sidebar';
 import { Topbar } from './topbar';
 
+/** The app already landed on the user's home page (UserSettings.home) once since it was loaded. */
+let shellLanded = false;
+
 /** Below this width the sidebar becomes an overlay drawer. */
 const MOBILE_QUERY = '(max-width: 959.98px)';
 
@@ -88,7 +91,6 @@ export class Shell {
   readonly menuOpen = computed(() => (this.isMobile() ? this.mobileOpen() : !this.rail()));
   /** closed mobile drawer: out of the tab order and the accessibility tree */
   readonly drawerHidden = computed(() => this.isMobile() && !this.mobileOpen());
-  private firstNavigation = true;
 
   constructor() {
     inject(ThemeService); // applies theme/density on <html> and Taiga's dark mode
@@ -144,8 +146,10 @@ export class Shell {
 
   private onNavigationEnd(url: string) {
     const path = url.split(/[?#]/)[0] || '/';
-    const first = this.firstNavigation;
-    this.firstNavigation = false;
+    // the user's home page is where the APP opens, once: a later «/» (e.g. «الرجوع إلى النظام» on the full-screen
+    // reception screen, which re-creates the shell) is the dashboard itself
+    const first = !shellLanded;
+    shellLanded = true;
     if (path !== '/') return;
     if (this.ctx.isPlatform()) {
       void this.router.navigateByUrl(PLATFORM_HOME, { replaceUrl: true });

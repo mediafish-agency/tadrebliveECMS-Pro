@@ -4,6 +4,7 @@ import {
 } from '@ecms/shared';
 import type { ModelBinding } from '../model-registry.js';
 import { queryError } from './errors.js';
+import { assertFieldVisible } from './field-access.js';
 import { fieldDef, fieldExpr, m2oDisplayExpr, tableRef } from './fields.js';
 import { dateBucketLabel, UNDEFINED_LABEL, valueLabel } from './labels.js';
 import { TZ_SQL } from './leaf-values.js';
@@ -15,6 +16,7 @@ export const MAX_GROUP_LIMIT = 1000;
 
 const INTERVALS: readonly DateInterval[] = ['day', 'week', 'month', 'year'];
 const NUMERIC = new Set(['int', 'money', 'decimal']);
+const NONE: ReadonlySet<string> = new Set();
 
 export interface GroupLevel {
   field: string;
@@ -27,11 +29,15 @@ export interface AggSpec {
   fn: 'sum' | 'avg';
 }
 
-/** Parse ['gradeId', 'joinDate:month'] → levels; only `groupBy` fields, intervals per field config. */
-export function parseGroupBy(b: ModelBinding, specs: readonly string[]): GroupLevel[] {
+/**
+ * Parse ['gradeId', 'joinDate:month'] → levels; only `groupBy` fields, intervals per field config. `hidden`
+ * (field-access.ts): grouping by a field the user may not see is 403 field_forbidden.
+ */
+export function parseGroupBy(b: ModelBinding, specs: readonly string[], hidden: ReadonlySet<string> = NONE): GroupLevel[] {
   if (!specs.length || specs.length > MAX_GROUP_LEVELS) throw queryError('group_by_invalid', { max: MAX_GROUP_LEVELS });
   return specs.map((spec) => {
     const [field = '', rawInterval] = spec.split(':');
+    assertFieldVisible(hidden, field);
     const f = fieldDef(b, field);
     if (!f || !f.groupBy || f.type === 'json' || f.type === 'tags') throw queryError('group_by_invalid', { field });
     const isDate = f.type === 'date' || f.type === 'datetime';
@@ -46,17 +52,21 @@ export function parseGroupBy(b: ModelBinding, specs: readonly string[]): GroupLe
   });
 }
 
-/** Aggregates: requested `sums` (numeric fields only) or the fields marked `agg`. */
-export function parseAggregates(b: ModelBinding, sums: readonly string[] | undefined): AggSpec[] {
+/**
+ * Aggregates: requested `sums` (numeric fields only) or the fields marked `agg`. A field hidden from the user
+ * (field-access.ts) is left out of the default ones, and asking for its sum is 403 field_forbidden.
+ */
+export function parseAggregates(b: ModelBinding, sums: readonly string[] | undefined, hidden: ReadonlySet<string> = NONE): AggSpec[] {
   if (sums) {
     return sums.map((field) => {
+      assertFieldVisible(hidden, field);
       const f = fieldDef(b, field);
       if (!f || !NUMERIC.has(f.type)) throw queryError('field_unknown', { field });
       return { field, fn: f.agg === 'avg' ? 'avg' : 'sum' };
     });
   }
   return Object.entries(b.meta.fields)
-    .filter(([k, f]) => f.agg && !f.virtual && fieldDef(b, k))
+    .filter(([k, f]) => f.agg && !f.virtual && fieldDef(b, k) && !hidden.has(k))
     .map(([field, f]) => ({ field, fn: f.agg === 'avg' ? 'avg' : 'sum' }));
 }
 

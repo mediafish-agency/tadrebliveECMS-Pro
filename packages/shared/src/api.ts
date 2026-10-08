@@ -187,6 +187,11 @@ export interface CenterSettings {
    */
   marksRecitationMax: number;
   marksHomeworkMax: number;
+  /**
+   * «الحضور الذاتي»: how many minutes before a session starts the student may check in at the kiosk (0–180, default 30;
+   * POS_LIMITS). Until the session's end; after start + lateAfterMin the mark is «متأخر».
+   */
+  selfCheckinBeforeMin: number;
 }
 
 /* ------------------------------------------------------------------ domains (center side) */
@@ -452,10 +457,25 @@ export type GuestLessonInfo =
   | { kind: 'no_number' }
   | { kind: 'not_equivalent' };
 
+/**
+ * How a mark is written when the student already has one on the session (PUT API.attendance.save):
+ * - `set` (the default; an explicit tap on the sheet): the status sent replaces the stored one;
+ * - `ifUnmarked` («الباقون غائبون»): written only when the student has no mark yet; a stored mark (any status, e.g. a
+ *   check-in at the reception since the sheet was opened) is kept and comes back in `kept`;
+ * - `checkIn` (a scan, an added guest, a typed score, «الكل حاضر» for unmarked rows): status present or late only;
+ *   written when there is no mark or the stored one is `absent` (upgraded), while a present / late / excused mark is kept
+ *   (`kept`), so a check-in never turns «متأخر» into «حاضر» nor overrides an excuse.
+ */
+export type AttendanceWriteMode = 'set' | 'ifUnmarked' | 'checkIn';
+export const ATTENDANCE_WRITE_MODES: readonly AttendanceWriteMode[] = ['set', 'ifUnmarked', 'checkIn'];
+
 export interface AttendanceMark {
   studentId: number;
   status: AttendanceStatus;
+  /** omitted = keep the stored note (null for a new mark); null or '' = clear it; a string = the note */
   note?: string | null;
+  /** default `set` (AttendanceWriteMode); `checkIn` needs status present or late (else 422) */
+  mode?: AttendanceWriteMode;
   /**
    * Session marks (marks.ts): omitted = keep the stored score; null = clear it; a number = the score out of the row's
    * maximum (the center default is copied onto the row on its first write). Send only the boxes the user touched, so
@@ -479,6 +499,13 @@ export interface RejectedMark {
   studentId: number;
   code: RejectedMarkCode;
 }
+/** A mark the save did not write because of its `mode` (AttendanceWriteMode): the row as it is stored. */
+export interface KeptMark {
+  studentId: number;
+  status: AttendanceStatus;
+  note: string | null;
+  checkInAt: string | null;
+}
 export interface SaveAttendanceResponse {
   /** marks saved */
   saved: number;
@@ -492,8 +519,17 @@ export interface SaveAttendanceResponse {
   rejected: RejectedMark[];
   /** scores NOT saved (the status was): marks switched off, not present / late, out of range. Always present. */
   marksRejected: MarkRejected[];
-  /** the stored marks of every saved row after the save (also untouched rows: the sheet refreshes boxes nobody is editing) */
+  /**
+   * The stored marks of every saved or kept row after the save (also untouched boxes: the sheet refreshes boxes nobody is
+   * editing).
+   */
   savedMarks: SavedSessionMarks[];
+  /**
+   * Marks not written because of their `mode` (another device marked the student since the sheet was loaded): the sheet
+   * shows the stored status instead. Scores sent with them are still checked against the stored row (an excused or absent
+   * row: `not_present`). Kept rows are not counted in `saved` and are never settled again. Always present.
+   */
+  kept: KeptMark[];
 }
 
 /* ------------------------------------------------------------------ billing */
