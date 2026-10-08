@@ -203,7 +203,7 @@
             </dl>
             <div class="mismatch-actions">
               @if (student(); as s) {
-                <a tuiButton appearance="secondary" size="s" iconStart="@tui.external-link" [href]="'/m/student/' + s.id" target="_blank" rel="noopener">
+                <a tuiButton appearance="secondary" size="s" iconStart="@tui.external-link" [routerLink]="['/m/student', s.id]" target="_blank" rel="noopener">
                   {{ t('payments.collect.openAccount') }}
                 </a>
               }

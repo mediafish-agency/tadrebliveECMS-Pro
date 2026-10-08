@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { TuiButton, TuiCalendar, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiInputDate, TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
@@ -43,8 +44,8 @@ const MISMATCH_FIELDS = ['studentId', 'amount', 'method', 'paymentDate', 'refere
 @Component({
   selector: 'ecms-receive-payment-dialog',
   imports: [
-    ReactiveFormsModule, TuiButton, TuiButtonLoading, TuiCalendar, TuiError, TuiIcon, TuiInput, TuiInputDate, TuiLabel, TuiSkeleton,
-    TuiTextfield, TranslocoDirective, RecordPicker, ...I18N_PIPES,
+    ReactiveFormsModule, RouterLink, TuiButton, TuiButtonLoading, TuiCalendar, TuiError, TuiIcon, TuiInput, TuiInputDate, TuiLabel,
+    TuiSkeleton, TuiTextfield, TranslocoDirective, RecordPicker, ...I18N_PIPES,
   ],
   providers: [provideTranslocoScope('payments'), MoneyPipe],
   templateUrl: './receive-payment.dialog.html',

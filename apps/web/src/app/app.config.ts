@@ -13,7 +13,8 @@ import { provideEcmsTaiga } from './core/ui/taiga.providers';
 import { UserPrefs } from './core/prefs/user-prefs.service';
 import { NAV_BADGES } from './core/notifications/nav-badges';
 import { NotificationsStore } from './core/notifications/notifications.store';
-import { SESSION_FREE_PATH } from './core/http/public-link';
+import { SESSION_FREE_PATH, isSessionFreePath } from './core/http/public-link';
+import { provideAppBaseHref } from './core/context/app-base';
 
 /** Public links (`/r/<token>`, `/s/<token>`): no session restore there (core/http/public-link.ts). */
 export { SESSION_FREE_PATH };
@@ -21,6 +22,8 @@ export { SESSION_FREE_PATH };
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
+    // '/admin' when the app was entered under /admin, else '/': the same routes under both (core/context/app-base.ts)
+    provideAppBaseHref(),
     // side-menu badges: the store's counts with the live unread total (the store runs only for a signed-in center user)
     { provide: NAV_BADGES, useFactory: () => inject(NotificationsStore).navBadges },
     ...provideEcmsTaiga(),
@@ -45,7 +48,7 @@ export const appConfig: ApplicationConfig = {
       const prefs = inject(UserPrefs);
       inject(ThemeService);
       await ctx.load();
-      if (SESSION_FREE_PATH.test(location.pathname)) return;
+      if (isSessionFreePath(location.pathname)) return;
       if (await auth.tryRestore()) {
         const lang = auth.user()?.settings?.lang;
         if (lang) i18n.setLang(lang);
