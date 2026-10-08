@@ -4,12 +4,19 @@
 المنتج.] [REVIEW: the company story, legal name, address and founding year come from the owner; the text below only
 states what is known about the product.]
 
+**The seed is the source of truth** (`apps/api/src/cms/seed/pages/company.ts`): `hero`, a `feature-grid` of the five
+beliefs, a `rich-text` «How we work», `cta-band`.
+
 | Key | AR | EN |
 |---|---|---|
 | h1 | صنعنا ECMS Pro للمراكز التعليمية في مصر | We built ECMS Pro for education centers in Egypt |
 | lead | المركز التعليمي يعمل بإيقاع خاص: حصص متتالية، وطلاب يدخلون ويخرجون كل ساعة، ومدفوعات شهرية، وأولياء أمور ينتظرون أخبار أبنائهم. صممنا ECMS Pro لهذا الإيقاع تحديدًا. | An education center has a rhythm of its own: back-to-back sessions, students coming and going every hour, monthly fees and parents waiting for news of their children. ECMS Pro is designed for exactly that rhythm. |
 
 ## What we believe
+
+| Key | AR | EN |
+|---|---|---|
+| h2 | ما نؤمن به | What we believe |
 
 | # | AR (title — text) | EN (title — text) |
 |---|---|---|
@@ -27,7 +34,7 @@ states what is known about the product.]
 | text | يعمل ECMS Pro اليوم في مراكز تعليمية في مصر، ومعظم ما فيه جاء من طلباتها: شاشة الاستقبال، والحضور الذاتي، والدرجات ورسائلها، والاسترداد. ونواصل إضافة ما يجعل يوم المركز أسهل. | ECMS Pro already runs in education centers in Egypt, and most of what is in it came from their requests: the reception screen, self check-in, marks and their messages, refunds. We keep adding what makes a center’s day easier. |
 | tadreb | ECMS Pro من tadreb.live، ويرتبط بالمنصات التعليمية على tadreb.live، فيشترك الطالب في دورة الشهر تلقائيًا عند سداده. | ECMS Pro is part of tadreb.live and connects to learning sites on tadreb.live, so a student is enrolled in the month’s course automatically once it is paid. |
 
-## Company facts (fill in)
+## Company facts (fill in; not seeded until the owner provides them)
 
 | Key | AR | EN |
 |---|---|---|

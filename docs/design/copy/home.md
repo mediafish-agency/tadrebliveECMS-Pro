@@ -4,6 +4,11 @@ Blocks in order (site-kit names): `announcement`, header, `hero`, `stats`, `feat
 `product-tour`, `steps`, `testimonials`, `pricing` (teaser), `faq`, `cta-band`, footer. The M1.1 mock
 (`docs/design/mock/home.html`, `home-en.html`) renders exactly this copy.
 
+**The seed is the source of truth** (`apps/api/src/cms/seed/pages/home.ts`, `globals.ts`); this file mirrors it. What
+the seed publishes where this deck offers a choice: step 1 in its **assisted** variant (production signs up in assisted
+mode; switch it with the mode), the testimonials **hidden** in both languages until real quotes exist, and the CTA
+band's WhatsApp line **off** until the sales number is set (`contact.whatsapp`, then the band's `whatsapp` link).
+
 ## Announcement bar (global, editable)
 
 | Key | AR | EN |
@@ -143,8 +148,8 @@ Blocks in order (site-kit names): `announcement`, header, `hero`, `stats`, `feat
 | step label | الخطوة {{n}} | Step {{n}} |
 | 1.title | أنشئ حسابك | Create your account |
 | 1.text (instant) | أدخل اسمك ورقم المحمول، ثم رمز التأكيد الذي يصلك في رسالة. | Enter your name and mobile number, then the confirmation code we send you. |
-| 1.text (assisted) | أرسل اسمك ورقم المحمول وبيانات مركزك، ويتصل بك فريقنا لتفعيل مركزك [خلال يوم عمل]. | Send your name, mobile number and center details, and our team will call you to activate your center [within one working day]. |
-| 1.visual (assisted) | بدل خانات رمز التأكيد: بطاقة «تم استلام طلبك» | Instead of the code boxes: a “We have your request” card |
+| 1.text (assisted, **seeded**) | أرسل اسمك ورقم المحمول وبيانات مركزك، ويتصل بك فريقنا لتفعيل مركزك. | Send your name, mobile number and center details, and our team will call you to activate your center. |
+| 1.visual (assisted) | دون رسم: خانات رمز التأكيد للوضع الفوري فقط [للمراجعة: الرسم «otp» يعود مع الوضع الفوري] | None: the code boxes belong to instant mode [REVIEW: the `otp` visual comes back with instant mode] |
 | 2.title | جهّز مركزك | Set up your center |
 | 2.text | اختر اسم مركزك ورابطه، ثم استورد طلابك من ملف إكسل. | Choose your center’s name and address, then import your students from an Excel file. |
 | 3.title | ابدأ العمل | Start working |

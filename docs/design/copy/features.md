@@ -1,8 +1,10 @@
 # Features (`/features`, `/features/:slug`)
 
 Every claim here is in the shipped product (production b732741) unless it is marked «قريبًا» / "Coming soon".
-Each feature page uses the blocks `hero` (centered, with a `mock-screen`), `feature-rows` (the four blocks below),
-`faq`, `cta-band`. The CTA band is the same on every page (see the end of this file).
+Each feature page uses the blocks `hero` (`mockup` with the feature's mock screen, or `centered` when there is none),
+`feature-rows` (`stacked`: the blocks below, four; five on the reception page), `faq`, `cta-band`. The CTA band is the same on every page (see the
+end of this file). The overview is one `feature-grid` per group, three cards each; a card's link is its title.
+**The seed is the source of truth** (`apps/api/src/cms/seed/pages/features.ts`); this file mirrors it.
 
 ---
 
@@ -13,7 +15,6 @@ Each feature page uses the blocks `hero` (centered, with a `mock-screen`), `feat
 | h1 | كل مزايا ECMS Pro | Every ECMS Pro feature |
 | lead | كل ما يحتاجه المركز التعليمي من الحضور حتى رسالة ولي الأمر، في باقة واحدة ودون إضافات مدفوعة. | Everything an education center needs, from attendance to the parent’s message, in one plan with no paid add-ons. |
 | group.daily | العمل اليومي | Day to day |
-| group.money | المال | Money |
 | group.families | الطلاب وأولياء الأمور | Students and parents |
 | group.admin | الإدارة | Running the center |
 | group.soon | قريبًا | Coming soon |
@@ -22,7 +23,7 @@ Each feature page uses the blocks `hero` (centered, with a `mock-screen`), `feat
 |---|---|---|---|
 | daily | `attendance` | الحضور والحضور الذاتي — كشف لكل حصة، ومسح البطاقة عند الباب. | Attendance and self check-in — A register for every session, and card scans at the door. |
 | daily | `reception` | شاشة الاستقبال والإيصالات — بحث وتحصيل وطباعة إيصال حراري في ثوانٍ. | Reception screen and receipts — Find, collect and print a thermal receipt in seconds. |
-| money | `payments` | المدفوعات والأقساط والاسترداد — خطط دفع مرنة، ورصيد ومتأخرات محسوبة دائمًا. | Payments, installments and refunds — Flexible plans, with credit and overdue amounts always up to date. |
+| daily | `payments` | المدفوعات والأقساط والاسترداد — خطط دفع مرنة، ورصيد ومتأخرات محسوبة دائمًا. | Payments, installments and refunds — Flexible plans, with credit and overdue amounts always up to date. |
 | families | `marks` | الدرجات ونتائج واتساب — تسميع وواجب واختبارات، ورابط نتائج لكل طالب. | Marks and WhatsApp results — Recitation, homework and exams, with a results link for every student. |
 | families | `reminders` | رسائل التذكير والإشعارات — رسائل جاهزة لأولياء الأمور، وتنبيهات فورية لفريقك. | Reminders and notifications — Ready messages for parents, live alerts for your team. |
 | families | `lms` | المنصة التعليمية — اشتراك تلقائي في دورة الشهر على tadreb.live عند السداد. | Learning platform — Automatic enrollment in the month’s course on tadreb.live once it is paid. |
@@ -290,7 +291,21 @@ Each feature page uses the blocks `hero` (centered, with a `mock-screen`), `feat
 | Key | AR | EN |
 |---|---|---|
 | h2 | جرّب {{feature}} في مركزك | Try {{feature}} at your center |
+| h2 (address, «قريبًا» pages and the overview) | جرّب ECMS Pro في مركزك | Try ECMS Pro at your center |
 | lead | تجربة مجانية لمدة 14 يومًا بكل المزايا، دون بيانات دفع. | A 14-day free trial with every feature, no payment details. |
 | cta.primary | ابدأ تجربتك المجانية | Start your free trial |
 | cta.secondary | احجز عرضًا توضيحيًا | Book a demo |
 | soon.primary (soon pages) | أخبرني عند الإصدار | Tell me when it ships |
+
+`{{feature}}` per page:
+
+| Page | AR | EN |
+|---|---|---|
+| `attendance` | الحضور والحضور الذاتي | attendance and self check-in |
+| `reception` | شاشة الاستقبال | the reception screen |
+| `payments` | المدفوعات والأقساط | payments and installments |
+| `marks` | الدرجات ونتائج واتساب | marks and WhatsApp results |
+| `reminders` | رسائل التذكير والإشعارات | reminders and notifications |
+| `lms` | ربط المنصة التعليمية | the learning platform |
+| `roles` | الأدوار والصلاحيات | roles and permissions |
+| `import-export` | الاستيراد والتصدير | import and export |

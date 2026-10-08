@@ -5,6 +5,8 @@ author_ar: فريق ECMS Pro
 author_en: The ECMS Pro team
 title_ar: رسالة بعد كل حصة: كيف تبني ثقة أولياء الأمور في مركزك
 title_en: "A message after every session: winning parents’ trust"
+seo_title_ar: رسالة بعد كل حصة: كيف تبني ثقة أولياء الأمور
+seo_title_en: Winning parents’ trust after every session
 excerpt_ar: الغياب والتسميع والواجب ونتيجة الاختبار في رسالة رسمية قصيرة، ورابط نتائج يتابع منه ولي الأمر ابنه طوال العام.
 excerpt_en: Absences, recitation, homework and exam results in a short formal message, with a results link parents can follow all year.
 ---

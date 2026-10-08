@@ -1,0 +1,151 @@
+/**
+ * The site-wide content (`cms_globals`, docs/SAAS-DESIGN.md §2.1): header navigation, footer, SEO defaults, the
+ * announcement bar, the cookie banner, contact data, social links and the signup wizard's editable texts, in the shapes
+ * of packages/shared/src/cms.ts. Copy: docs/design/copy/{home,consent,signup}.md (which mirror this file).
+ *
+ * Facts only the owner can give stay empty: the contact phones, WhatsApp number, email, address and working hours, and
+ * the social accounts (ecms-site leaves out what is empty). Links to pages carry the page id once seed.ts has inserted
+ * the pages (`pageId`, kept in step with slug changes by the CMS).
+ */
+import type {
+  AnnouncementGlobal, CmsGlobalKey, CmsNavLink, ConsentTextsGlobal, ContactGlobal, FooterGlobal, NavGlobal, SeoDefaultsGlobal, SignupTextsGlobal,
+  SocialGlobal,
+} from '@ecms/shared';
+import { START_TRIAL, l, noText } from './kit.js';
+
+/** A menu link; `page` is the slug of the page it opens (its id is filled in when the pages exist). */
+const navLink = (ar: string, en: string, href: string, pageIds: ReadonlyMap<string, number>, page?: string): CmsNavLink => ({
+  label: l(ar, en), href, pageId: page ? pageIds.get(page) ?? null : null,
+});
+
+export interface SeedGlobals {
+  nav: NavGlobal;
+  footer: FooterGlobal;
+  seo_defaults: SeoDefaultsGlobal;
+  announcement: AnnouncementGlobal;
+  consent_texts: ConsentTextsGlobal;
+  contact: ContactGlobal;
+  social: SocialGlobal;
+  signup_texts: SignupTextsGlobal;
+}
+
+/** Every global, its draft and its published value alike. `pageIds`: page slug → `cms_pages.id`. */
+export function seedGlobals(pageIds: ReadonlyMap<string, number> = new Map()): SeedGlobals {
+  const nav = (ar: string, en: string, href: string, page?: string) => navLink(ar, en, href, pageIds, page);
+  return {
+    // the header (docs/DESIGN.md §9.5): «دخول», the language switch and the menu button are site-kit's
+    nav: {
+      items: [
+        nav('المزايا', 'Features', '/features', 'features'),
+        nav('جولة في النظام', 'Product tour', '/#tour'),
+        nav('الأسعار', 'Pricing', '/pricing', 'pricing'),
+        nav('الأسئلة الشائعة', 'FAQ', '/#faq'),
+        nav('المدونة', 'Blog', '/blog'),
+        nav('المساعدة', 'Help', '/help'),
+      ],
+      cta: START_TRIAL(),
+    },
+    // four columns; site-kit adds «إعدادات ملفات تعريف الارتباط» (consent_texts.settingsLink) to the legal one
+    footer: {
+      columns: [
+        {
+          title: l('المنتج', 'Product'),
+          links: [
+            nav('المزايا', 'Features', '/features', 'features'),
+            nav('الأسعار', 'Pricing', '/pricing', 'pricing'),
+            nav('شاشة الاستقبال', 'Reception screen', '/features/reception', 'features/reception'),
+            nav('الحضور الذاتي', 'Self check-in', '/features/attendance', 'features/attendance'),
+            nav('الدرجات والنتائج', 'Marks and results', '/features/marks', 'features/marks'),
+            nav('المنصة التعليمية', 'Learning platform', '/features/lms', 'features/lms'),
+          ],
+        },
+        {
+          title: l('الشركة', 'Company'),
+          links: [
+            nav('من نحن', 'About us', '/about', 'about'),
+            nav('المدونة', 'Blog', '/blog'),
+            nav('تواصل معنا', 'Contact us', '/contact', 'contact'),
+            nav('احجز عرضًا توضيحيًا', 'Book a demo', '/demo', 'demo'),
+          ],
+        },
+        {
+          title: l('المساعدة', 'Help'),
+          links: [
+            nav('مركز المساعدة', 'Help center', '/help'),
+            nav('تجهيز شاشة الاستقبال', 'Setting up the reception screen', '/help/reception/set-up-reception-screen'),
+            nav('دخول', 'Sign in', '/signin'),
+            nav('نسيت رابط مركزك؟', 'Forgot your center’s address?', '/signin?find=1'),
+          ],
+        },
+        {
+          title: l('القانونية', 'Legal'),
+          links: [
+            nav('الشروط والأحكام', 'Terms of service', '/legal/terms', 'legal/terms'),
+            nav('سياسة الخصوصية', 'Privacy policy', '/legal/privacy', 'legal/privacy'),
+            nav('سياسة الاسترداد', 'Refund policy', '/legal/refund', 'legal/refund'),
+            nav('سياسة ملفات تعريف الارتباط', 'Cookie policy', '/legal/cookies', 'legal/cookies'),
+          ],
+        },
+      ],
+      // {{year}} is filled by the renderer; the company's legal name / register / tax ID join this line once known
+      legalLine: l('© {{year}} ECMS Pro. جميع الحقوق محفوظة.', '© {{year}} ECMS Pro. All rights reserved.'),
+      poweredBy: true,
+    },
+    // every seeded page has its whole <title> in seo.title; the template serves pages whose seo.title is empty
+    seo_defaults: {
+      titleTemplate: l('{{title}} | ECMS Pro', '{{title}} | ECMS Pro'),
+      description: l(
+        'سجّل الحضور بمسح البطاقة، وحصّل الرسوم واطبع الإيصال فورًا، وأرسل الدرجات إلى أولياء الأمور عبر واتساب. جرّب ECMS Pro مجانًا لمدة 14 يومًا.',
+        'Take attendance with a card scan, collect fees and print receipts on the spot, and send marks to parents on WhatsApp. Try ECMS Pro free for 14 days.',
+      ),
+      ogImageMediaId: null,
+      verification: {},
+    },
+    // the ink bar above the home page's header (docs/DESIGN.md §9.3); the «جديد» tag is site-kit's
+    announcement: {
+      enabled: true,
+      text: l('شاشة الاستقبال والحضور الذاتي وبطاقات الطلاب.', 'The reception screen, self check-in and printed student cards.'),
+      link: { label: l('تعرّف عليها', 'See them'), href: '/#tour' },
+      startsAt: null,
+      endsAt: null,
+    },
+    // three buttons of equal weight; bump `version` when the categories or purposes change (asks everyone again)
+    consent_texts: {
+      version: 1,
+      title: l('ملفات تعريف الارتباط', 'Cookies'),
+      body: l(
+        'نستخدم ملفات تعريف الارتباط الضرورية لتشغيل الموقع. وبموافقتك نستخدم أيضًا ملفات لقياس استخدام الموقع وتحسينه، وأخرى لقياس نتائج إعلاناتنا. يمكنك تغيير اختيارك في أي وقت.',
+        'We use essential cookies to run this site. With your consent we also use cookies to measure and improve how the site is used, and to measure our ads. You can change your choice at any time.',
+      ),
+      acceptAll: l('قبول الكل', 'Accept all'),
+      rejectAll: l('رفض الكل', 'Reject all'),
+      customize: l('تخصيص', 'Customize'),
+      save: l('حفظ الاختيارات', 'Save choices'),
+      necessary: l('الضرورية', 'Essential'),
+      analytics: l('قياس الاستخدام', 'Analytics'),
+      marketing: l('الإعلانات', 'Marketing'),
+      settingsLink: l('إعدادات ملفات تعريف الارتباط', 'Cookie settings'),
+    },
+    contact: { phones: [], whatsapp: null, email: null, address: noText(), hours: noText() },
+    social: { facebook: null, instagram: null, youtube: null, linkedin: null, tiktok: null, x: null },
+    // production signs up in assisted mode: the assisted subhead; both success texts are kept
+    signup_texts: {
+      headline: l('ابدأ تجربتك المجانية لمدة 14 يومًا', 'Start your 14-day free trial'),
+      subheadline: l('كل المزايا، دون بيانات دفع. أرسل طلبك ويتصل بك فريقنا لتفعيل مركزك.',
+        'Every feature, no payment details. Send your request and our team will call you to activate your center.'),
+      termsLabel: l('أوافق على {{terms}}.', 'I agree to the {{terms}}.'),
+      privacyLabel: l('أوافق على {{privacy}}.', 'I agree to the {{privacy}}.'),
+      marketingLabel: l('أرغب في تلقي أخبار ECMS Pro وعروضه على رقم المحمول. (اختياري)', 'Send me ECMS Pro news and offers on my mobile. (optional)'),
+      successTitle: l('مركزك جاهز', 'Your center is ready'),
+      successText: l('بدأت الفترة التجريبية لمركزك، ومدتها 14 يومًا. سجّل الدخول الآن لتستورد طلابك وتنشئ مجموعاتك.',
+        'Your 14-day free trial has started. Sign in now to import your students and create your groups.'),
+      assistedSuccessText: l(
+        'سيتصل بك فريقنا على {{phone}} لتفعيل مركزك، ثم تصلك عبر واتساب رسالة فيها رابط مركزك ورقم الدخول. كلمة المرور هي التي اخترتها، ولا يراها أحد غيرك.',
+        'Our team will call you on {{phone}} to activate your center, then send you a WhatsApp message with its address and your sign-in number. The password is the one you chose, and nobody else ever sees it.',
+      ),
+    },
+  };
+}
+
+/** Insertion order (the keys of CMS_GLOBAL_KEYS). */
+export const SEED_GLOBAL_KEYS: readonly CmsGlobalKey[] = ['nav', 'footer', 'seo_defaults', 'announcement', 'consent_texts', 'contact', 'social', 'signup_texts'];
