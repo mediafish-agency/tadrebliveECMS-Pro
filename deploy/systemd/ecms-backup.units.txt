@@ -8,6 +8,9 @@ Type=oneshot
 User=ecms
 Group=ecms
 EnvironmentFile=/etc/ecms/api.env
+# optional off-site copy (docs/OPS.md «Off-site backups»): OFFSITE_REMOTE=ecms-offsite: and, if not the default,
+# RCLONE_CONFIG / FILES_DIR / OFFSITE_DAILY_KEEP / OFFSITE_MONTHLY_KEEP; without the file the copy is skipped
+EnvironmentFile=-/etc/ecms/backup.env
 Environment=HOME=/srv/ecms PGPASSFILE=/srv/ecms/.pgpass
 ExecStart=/usr/local/bin/ecms-backup.sh
 Nice=19
