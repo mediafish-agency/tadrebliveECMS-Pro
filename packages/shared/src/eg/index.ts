@@ -5,3 +5,4 @@ export * from './governorates.js';
 export * from './nid.js';
 export * from './money.js';
 export * from './calendar.js';
+export * from './keyboard.js';

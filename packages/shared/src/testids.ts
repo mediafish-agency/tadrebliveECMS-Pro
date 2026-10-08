@@ -164,11 +164,83 @@ export const TID = {
     /** the printed voucher, its title, its RF number, and the void banner */
     voucherDoc: 'refund-voucher', voucherTitle: 'refund-voucher-title', voucherNo: 'refund-voucher-no', voucherVoid: 'refund-voucher-void',
   },
+  /** the reception screen «شاشة الاستقبال» (/pos) */
+  pos: {
+    page: 'pos-page',
+    /** the scan bar: the text box, «بحث» and «بحث بالاسم» (RecordPicker), «مسح» (clear the card) */
+    scan: 'pos-scan', scanSubmit: 'pos-scan-submit', nameSearch: 'pos-name-search', clear: 'pos-clear',
+    /** the lookup's candidates list and one candidate (by student id) */
+    candidates: 'pos-candidates', candidate: (studentId: number) => `pos-candidate-${studentId}`,
+    /** the student card: name, code, the status / archived badge, dues («المستحق») and credit («الرصيد») */
+    card: 'pos-card', cardName: 'pos-card-name', cardCode: 'pos-card-code', cardStatus: 'pos-card-status',
+    due: 'pos-due', credit: 'pos-credit',
+    /** a tab: 'collect' | 'attendance' | 'marks' | 'exams' */
+    tab: (key: string) => `pos-tab-${key}`,
+    /** «تحصيل»: the amount, the keypad, a quick-amount chip (by position), a method button (by value), the reference */
+    amount: 'pos-amount', keypad: 'pos-keypad', quick: (i: number) => `pos-quick-${i}`, method: (method: string) => `pos-method-${method}`,
+    reference: 'pos-reference',
+    /** «تحصيل وطباعة» (the red button), the result line (receipt number) and «إعادة طباعة الإيصال» */
+    collect: 'pos-collect', collected: 'pos-collected', reprint: 'pos-reprint',
+    /** «الحضور»: a session tile, its check-in button, the stored status, the present / late switch */
+    session: (sessionId: number) => `pos-session-${sessionId}`,
+    checkIn: (sessionId: number) => `pos-checkin-${sessionId}`,
+    status: (sessionId: number) => `pos-status-${sessionId}`,
+    switchLate: (sessionId: number) => `pos-switch-${sessionId}`,
+    /** «التسميع والواجب»: a score box (by session and MarkField) and its save */
+    score: (sessionId: number, field: string) => `pos-score-${field}-${sessionId}`,
+    scoreSave: (sessionId: number) => `pos-score-save-${sessionId}`,
+    scoreRejected: (sessionId: number, field: string) => `pos-score-rejected-${field}-${sessionId}`,
+    /** «الاختبارات»: an exam row, its score box, «غائب» and save */
+    exam: (examId: number) => `pos-exam-${examId}`, examScore: (examId: number) => `pos-exam-score-${examId}`,
+    examAbsent: (examId: number) => `pos-exam-absent-${examId}`, examSave: (examId: number) => `pos-exam-save-${examId}`,
+    /** the header: operator, clock, «ملخص اليوم», terminal settings, fullscreen, «الرجوع إلى النظام», sign out */
+    operator: 'pos-operator', clock: 'pos-clock', summary: 'pos-summary', settings: 'pos-settings', fullscreen: 'pos-fullscreen',
+    back: 'pos-back', logout: 'pos-logout',
+    /** «ملخص اليوم»: the dialog, its date, the net total, one method row, one line (by kind and id), «طباعة» */
+    summaryDialog: 'pos-summary-dialog', summaryDate: 'pos-summary-date', summaryNet: 'pos-summary-net',
+    summaryMethod: (method: string) => `pos-summary-method-${method}`,
+    summaryLine: (kind: string, id: number) => `pos-summary-line-${kind}-${id}`,
+    summaryPrint: 'pos-summary-print',
+    /** the print-only slot (receipt or closing slip rendered in the page, never in a dialog) */
+    printSlot: 'pos-print-slot',
+    /** the terminal settings dialog: paper, beep, auto-print, auto-clear, idle, scan gap, save */
+    terminal: {
+      dialog: 'pos-terminal', paper: 'pos-terminal-paper', beep: 'pos-terminal-beep', autoPrint: 'pos-terminal-auto-print',
+      autoClear: 'pos-terminal-auto-clear', idle: 'pos-terminal-idle', scanGap: 'pos-terminal-scan-gap', save: 'pos-terminal-save',
+    },
+    /** the inline message of the last action (success / warning / error) */
+    message: 'pos-message',
+  },
+  /** the self check-in device «جهاز الحضور الذاتي» (/kiosk) */
+  kiosk: {
+    page: 'kiosk-page', logo: 'kiosk-logo', prompt: 'kiosk-prompt',
+    /** the result panel (data-kind = 'ok' | 'already' | a KioskReason | 'error'), the greeting, the session line */
+    result: 'kiosk-result', greeting: 'kiosk-greeting', session: 'kiosk-session', reason: 'kiosk-reason',
+    /** the network error notice */
+    offline: 'kiosk-offline',
+    /** the hidden scan input (keeps focus), the exit confirmation and its confirm button */
+    input: 'kiosk-input', exitDialog: 'kiosk-exit', exitConfirm: 'kiosk-exit-confirm',
+  },
+  /** student cards «بطاقة الطالب» (/print/cards and the buttons that open it) */
+  cards: {
+    page: 'cards-page',
+    /** «طباعة بطاقة الطالب» (student header) and «طباعة بطاقات الطلاب» (group header) */
+    printStudent: 'cards-print-student', printGroup: 'cards-print-group',
+    /** a layout choice: 'a4' (10 per sheet, crop marks) | 'cr80' (one card per page) */
+    layout: (layout: string) => `cards-layout-${layout}`,
+    /** one card, its QR image and its barcode image (by student id) */
+    card: (studentId: number) => `student-card-${studentId}`,
+    qr: (studentId: number) => `student-card-qr-${studentId}`,
+    barcode: (studentId: number) => `student-card-barcode-${studentId}`,
+    print: 'cards-print', empty: 'cards-empty',
+  },
   platform: { newCenter: 'platform-new-center', slug: 'tenant-slug', nameAr: 'tenant-name-ar', ownerName: 'tenant-owner-name', ownerPhone: 'tenant-owner-phone', create: 'tenant-create', status: 'tenant-status', password: 'tenant-password', open: 'tenant-open' },
   settings: {
     save: 'settings-save', lang: 'settings-lang',
     /** identity section: the logo file input (hidden <input type=file>), its preview and «إزالة الشعار» */
     logoFile: 'logo-file', logoPreview: 'logo-preview', logoRemove: 'logo-remove',
+    /** academic section: «الحضور الذاتي: قبل بدء الحصة بـ (دقيقة)» (CenterSettings.selfCheckinBeforeMin) */
+    selfCheckinBefore: 'settings-self-checkin-before',
   },
   dashboard: { kpi: (key: string) => `kpi-${key}` },
   /**

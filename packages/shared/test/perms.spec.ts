@@ -86,6 +86,23 @@ describe('SEEDED_ROLES', () => {
   });
 });
 
+describe('the self check-in device (kiosk:checkin, seeded role kiosk)', () => {
+  it('is a special permission with bilingual labels', () => {
+    expect(SPECIAL_PERMS['kiosk:checkin']).toEqual({ ar: expect.any(String), en: expect.any(String) });
+    expect(allPermissions()).toContain('kiosk:checkin');
+  });
+
+  it('the role «جهاز الحضور الذاتي» holds kiosk:checkin and nothing else', () => {
+    const kiosk = SEEDED_ROLES.find((r) => r.key === 'kiosk');
+    expect(kiosk).toEqual({ key: 'kiosk', nameAr: 'جهاز الحضور الذاتي', nameEn: 'Self check-in kiosk', permissions: ['kiosk:checkin'] });
+  });
+
+  it('no staff role is given it (the owner has it through *)', () => {
+    for (const key of ['admin', 'secretary', 'accountant', 'teacher', 'assistant']) expect(hasPerm(role(key), 'kiosk:checkin'), key).toBe(false);
+    expect(hasPerm(role('owner'), 'kiosk:checkin')).toBe(true);
+  });
+});
+
 describe('marks permissions (exam:mark, result:send)', () => {
   const role = (key: string) => SEEDED_ROLES.find((r) => r.key === key)!.permissions;
   it('are special permissions with bilingual labels', () => {

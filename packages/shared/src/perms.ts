@@ -25,6 +25,11 @@ export const SPECIAL_PERMS: Record<string, L> = {
   'lms:manage': { ar: 'إدارة التكامل مع المنصة التعليمية', en: 'Manage the LMS integration' },
   /** LMS subscription actions (retry, skip), «رقم حساب المنصة», account lookup */
   'lms:sync': { ar: 'متابعة اشتراكات المنصة', en: 'Follow up LMS subscriptions' },
+  /**
+   * «جهاز الحضور الذاتي»: the student scans their own card at the door (POST API.kiosk.checkIn). Meant for a device
+   * account holding nothing else (isKioskOnly in pos.ts: that account only ever sees /kiosk). Never seeded on a staff role.
+   */
+  'kiosk:checkin': { ar: 'الحضور الذاتي بالبطاقة', en: 'Self check-in by card (kiosk)' },
 };
 
 export const perm = (model: string, action: CrudAction | string): string => `${model}:${action}`;
@@ -145,4 +150,9 @@ export const SEEDED_ROLES: RoleSeed[] = [
     key: 'assistant', nameAr: 'المساعد', nameEn: 'Assistant',
     permissions: [...readAll(['student', 'group', 'enrollment', 'session', 'attendance', 'saved-filter']), 'attendance:mark', 'saved-filter:create', 'exam:read', 'exam-result:read', 'exam:mark'],
   },
+  /**
+   * The self check-in device «جهاز الحضور الذاتي» (tenant migration 0011 adds it to existing centers; a custom role
+   * already named `kiosk` is left as it is). Only kiosk:checkin: no student list, no money, no marks.
+   */
+  { key: 'kiosk', nameAr: 'جهاز الحضور الذاتي', nameEn: 'Self check-in kiosk', permissions: ['kiosk:checkin'] },
 ];

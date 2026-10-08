@@ -65,9 +65,9 @@ export const studentModel: ModelDef = {
     },
     tags: { type: 'tags', label: { ar: 'وسوم', en: 'Tags' }, filter: true, imp: true, exp: true },
     notes: { type: 'text', label: { ar: 'ملاحظات', en: 'Notes' }, widget: 'textarea', imp: true, exp: true },
-    balanceDue: { type: 'money', label: { ar: 'المستحق', en: 'Due' }, sql: 'coalesce((select b.due_now from student_balances b where b.student_id = t.id), 0)', filter: true, sort: true, list: true, agg: 'sum', exp: true },
-    overdueAmount: { type: 'money', label: { ar: 'المتأخرات', en: 'Overdue' }, sql: 'coalesce((select b.overdue from student_balances b where b.student_id = t.id), 0)', filter: true, sort: true, list: 'optional', agg: 'sum', exp: true },
-    credit: { type: 'money', label: { ar: 'الرصيد', en: 'Credit' }, sql: "coalesce((select sum(p.unallocated_amount) from payments p where p.student_id = t.id and p.state = 'posted'), 0)", filter: true, list: 'optional', exp: true },
+    balanceDue: { type: 'money', label: { ar: 'المستحق', en: 'Due' }, sql: 'coalesce((select b.due_now from student_balances b where b.student_id = t.id), 0)', filter: true, sort: true, list: true, agg: 'sum', exp: true, balances: true },
+    overdueAmount: { type: 'money', label: { ar: 'المتأخرات', en: 'Overdue' }, sql: 'coalesce((select b.overdue from student_balances b where b.student_id = t.id), 0)', filter: true, sort: true, list: 'optional', agg: 'sum', exp: true, balances: true },
+    credit: { type: 'money', label: { ar: 'الرصيد', en: 'Credit' }, sql: "coalesce((select sum(p.unallocated_amount) from payments p where p.student_id = t.id and p.state = 'posted'), 0)", filter: true, list: 'optional', exp: true, balances: true },
     groupsCount: { type: 'int', label: { ar: 'عدد المجموعات', en: 'Groups' }, sql: "(select count(*)::int from enrollments e where e.student_id = t.id and e.state = 'active')", filter: true, sort: true, list: 'optional' },
     // import-only pseudo fields (handled by the student import hook)
     enrollGroup: { type: 'many2one', virtual: 'import', label: { ar: 'المجموعة', en: 'Group' }, relation: { model: 'group', display: 'name', importKeys: ['code', 'name'] }, imp: true, aliases: ['المجموعه', 'group'] },

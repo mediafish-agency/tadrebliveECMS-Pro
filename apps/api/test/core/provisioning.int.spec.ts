@@ -135,7 +135,7 @@ describe.skipIf(!up)('provisioning + auth (integration)', () => {
     try {
       const seeded = await pool.query<{ grades: number; plans: number; roles: number; dp: number | null }>(
         'select (select count(*) from grades)::int grades, (select count(*) from payment_plans)::int plans, (select count(*) from roles)::int roles, (select default_plan_id from center_settings) dp');
-      expect(seeded.rows[0]).toMatchObject({ grades: 14, plans: 4, roles: 6 });
+      expect(seeded.rows[0]).toMatchObject({ grades: 14, plans: 4, roles: 7 });
       expect(seeded.rows[0]!.dp).not.toBeNull();
     } finally {
       await pool.end();

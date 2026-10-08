@@ -205,6 +205,88 @@ THIS FILE wins over both on naming/paths). Everything named here already exists 
   `usePublicLinkMeta`). Test ids: `TID.attendance.score` / `resultGuardian` / `resultStudent` / `waQueue`, `TID.marks.*`,
   `TID.exam.*`.
 
+## POS and self check-in «شاشة الاستقبال» / «الحضور الذاتي» (round 7)
+- **Rule:** the reception screen (`/pos`, outside the shell; any of `POS_PERMS` = attendance:mark | payment:collect |
+  exam:mark) — scan a card, then «تحصيل» (`canCollectAtPos`: payment:collect, never teacher-limited), «الحضور»,
+  «التسميع والواجب», «الاختبارات» (exam:mark), «ملخص اليوم». The self check-in device (`/kiosk`; a device account
+  holding only `kiosk:checkin`, the seeded role `kiosk` «جهاز الحضور الذاتي»: `isKioskOnly` users only ever see /kiosk)
+  shows the first name and the session, never money or marks; otherwise «راجع الاستقبال». Cards «بطاقة الطالب»
+  (`/print/cards`): logo, center, name, code (LTR), grade, a QR and a Code128 barcode of the bare code.
+- **Shared** (`pos.ts`, its own module): `POS_PERMS`, `KIOSK_PERM`, `POS_LIMITS` (queryMax 100, candidatesMax 8,
+  nameMinChars 2, examDays 21, cardsMax 500, kioskPerMinute 60, selfCheckinBeforeDefault 30 / Max 180), `isKioskOnly`,
+  `canUsePos`, `canCollectAtPos`, `canKioskCheckIn`; DTOs `PosCandidate`, `PosMatch` ('code' | 'nationalId' | 'phone' |
+  'name'), `PosLookupResponse` (`card` inline when exactly one student matches), `PosStudentCard` (`student`, `today`,
+  `now`, `groups: PosGroup[]`, `sessions: PosSession[]` with `phase` ('upcoming' | 'live' | 'done' | 'cancelled'),
+  `member`, own mark + scores, `coveredBy`; `marks` settings, `lateAfterMin`, `exams: PosExam[]`, `money: PosMoney |
+  null`), `PosLastPayment`, `CheckInRequest` (`studentId`, `guestConfirmed?`, `switchTo?`) / `CheckInResponse`
+  (`result`: 'checked_in' | 'already' | 'switched'), `StudentSessionMarksRequest` / `Response`, `CashierLine`,
+  `CashierMethodTotal`, `CashierSummary`, `KioskCheckInRequest`, `KioskReason` ('not_found' | 'inactive' |
+  'no_session_now'), `KioskCheckInResult` (whitelist: `firstName`, `groupName`, `subject`, `startTime`, `status`),
+  `StudentCardData`, `StudentCardsResponse`, `POS_ERRORS` (`session_not_today` 409, `guest_unconfirmed` 409,
+  `cards_selection_invalid` 400). `eg/keyboard.ts`: `scanKeyChar(code, shift)` (KeyboardEvent.code → the US key's
+  character, so the active layout does not matter) and `normalizeScanText(raw)` (Windows «Arabic (101)» back to the US
+  keys: «سف00001» / «ٍلإ00001» → ST00001; lam-alef ligatures; ASCII punctuation only when the text has Arabic letters,
+  «2024/15» unchanged; tashkeel are keys, never stripped first; then Arabic-Indic digits, bidi marks, trim).
+  `eg/arabic.ts`: `firstNameAr()` («عبد الرحمن», «أبو بكر», «نور الدين» kept whole). `api.ts`: `AttendanceWriteMode` /
+  `AttendanceMark.mode`, an omitted `note` = keep, `KeptMark` / `SaveAttendanceResponse.kept`,
+  `CenterSettings.selfCheckinBeforeMin`. `marks.ts`: an omitted `ExamResultInput.note` = keep. `perms.ts`:
+  `kiosk:checkin`, role `kiosk`. `model.ts`: `FieldDef.balances` (student `balanceDue`, `overdueAmount`, `credit`).
+  `routes.ts`: `API.pos.*`, `API.kiosk.checkIn`, `API.cards`, `API.attendance.checkIn` / `studentMarks`. Test ids:
+  `TID.pos.*`, `TID.kiosk.*`, `TID.cards.*`, `TID.settings.selfCheckinBefore`.
+- **Attendance write modes** (`PUT API.attendance.save`, `AttendanceMark.mode`): `set` (default; an explicit tap)
+  replaces the stored status — old clients behave as before; `ifUnmarked` («الباقون غائبون») writes only when there is
+  no mark; `checkIn` (a scan, an added guest, a typed score, «الكل حاضر» for unmarked rows; status present / late only,
+  else 400) writes when there is no mark or it is `absent`, and keeps present / late / excused. Rows not written come
+  back in `kept` (`{studentId, status, note, checkInAt}` as stored): the sheet shows them, never counts them as saved,
+  and they are never settled again; scores sent with them are checked against the stored row (`not_present` for an
+  absent / excused one). `note` omitted = keep (null / '' clears). Only this sheet save marks the session taken
+  (`done`, `attendance_taken_at`); only written rows are settled.
+- **Endpoints** (center hosts):
+  - `GET API.pos.lookup?q=` → `PosLookupResponse` (any of POS_PERMS; q 1–100 chars). Order: the exact code
+    (`normalizeScanText`, `lower(code)` index), the national ID (14 digits), the student's or guardian's mobile
+    (`normalizeEgMobile`; up to 8: siblings), the name (≥ 2 chars, `search_text`; up to 8). Archived and inactive
+    students are found, with `status` / `active`. Phones only with student:read.
+  - `GET API.pos.student(id)` → `PosStudentCard` (any of POS_PERMS; 404 `student_not_found`). Today's sessions are
+    generated once per center and day (`ensureTodayOnce`); sessions in the teacher scope where the student is a member
+    today (`membersOn`) or holds a mark; `coveredBy` via `ecms_covered_by`, masked outside the scope; exams of the last 21
+    days (member on the exam date or holding a result; group-teacher scope; only with exam:mark); `money` only with
+    `canSeeBalances` (`student_balances`, open charges, the last payment).
+  - `GET API.pos.summary?date=` → `CashierSummary` (payment:collect or payment:refund, never teacher-limited: 403).
+    My payments (`received_by`) and refunds (`paid_by`) whose `created_at` is on that Cairo day; back-dated ones counted
+    and flagged; voided since: listed, not counted.
+  - `POST API.attendance.checkIn(sessionId)` `CheckInRequest` → `CheckInResponse` (attendance:mark; teacher scope → 404
+    `session_not_found`; cancelled → 409 `session_cancelled`; not today → 409 `session_not_today`; a new guest without
+    `guestConfirmed` → 409 `guest_unconfirmed`, archived / inactive → 409 `student_archived` / `student_inactive`;
+    unknown student → 404 `student_not_found`). Late = now > startsAt + lateAfterMin (the server's clock). Settles the
+    per-session charge, tells the teacher about a guest (`attendance.guest_joined`); never sets `done`; a re-scan is
+    `already` with no second charge.
+  - `PATCH API.attendance.studentMarks(sessionId, studentId)` `StudentSessionMarksRequest` → `StudentSessionMarksResponse`
+    (attendance:mark, teacher scope; any date; the status is never touched; refusals in `marksRejected`, never a 4xx).
+  - `PUT API.exams.results(id)`: an omitted `note` keeps the stored one (under the exam lock).
+  - `POST API.kiosk.checkIn` `{code}` → `KioskCheckInResult`, always 200 (kiosk:checkin — the owner too through `*`,
+    staff roles 403; 60/min per host + ip). The exact code only; the student's own groups' sessions today (members
+    only, never as a guest), not cancelled, with now between start − `selfCheckinBeforeMin` and the end; the one nearest
+    now without a present / late / excused mark (back-to-back sessions), else `already`. Same write as the check-in
+    (`checkIn` mode, the server's late rule, settlement), never `done`.
+  - `GET API.cards?ids=1,2|groupId=` → `StudentCardsResponse` (student:read; ≤ 500 ids; a teacher-limited user: their
+    groups only, another group → 404 `group_not_found`).
+  - `PATCH API.settings.center` accepts `selfCheckinBeforeMin` (0–180).
+- **Privacy (registry):** fields flagged `balances` (student `balanceDue`, `overdueAmount`, `credit`) are left out of
+  the default and form fields for users who may not see balances (`canSeeBalances`: never teacher-limited); asking for
+  them in fields, filters (incl. the `owing` / `overdue` filters), sorts, group-bys, sums or exports is 403
+  `field_forbidden`. The web never asks for them then (the student header shows no dues; the control panel hides those
+  filters).
+- **Tables** (tenant migration 0011): `center_settings.self_checkin_before_min` smallint default 30 (check 0–180);
+  indexes `payments (received_by, created_at)`, `refunds (paid_by, created_at)`, `lower(students.code)`; the system
+  role `kiosk` inserted `ON CONFLICT (key) DO NOTHING` (a center's own `kiosk` role is left untouched). The lock
+  preamble of 0010 (all four tables at once, NOWAIT, retried).
+- **Web:** `features/pos/` (`scan-router.ts`, `beep.ts`, `terminal-settings.ts`, `pos.state.ts`, `pos-printer.ts`,
+  `pos.page`, `kiosk.page`), `features/pos/cards/` (`code128.ts`, `student-card`, `cards.page`); routes `pos`, `kiosk`
+  (outside the shell) and `print/cards`; `kioskLockGuard` on the shell; `TENANT_HOMES` + `/pos`; the menu item `pos`;
+  translation scope `pos`. Printing never opens a tab or `window.open` (an inescapable window under `--kiosk`): the
+  receipt / closing slip renders in the page's print-only slot. `docs/POS-SETUP.md`: the kiosk-printing shortcut, the
+  thermal printer, the scanner, the self check-in PC.
+
 ## Web conventions (apps/web, Angular 22)
 - Standalone components only, `ChangeDetectionStrategy.OnPush`, signals (`signal/computed/effect`, `input()/output()/model()`),
   `@if/@for(track)`, zoneless (no zone.js), `inject()`. Typed Reactive Forms. Angular Material 22 (M3) + CDK only.
@@ -235,3 +317,6 @@ THIS FILE wins over both on naming/paths). Everything named here already exists 
 | F2 web-engine | `apps/web/src/app/{engine/model-host.ts,engine/control-panel,engine/list,engine/form,engine/domain,shared}/**`, `apps/web/public/i18n/engine/**` |
 | F3 web-domain | `apps/web/src/app/{engine/import,engine/export,features/{views.ts,dashboard,students,groups,attendance,payments}}/**`, `apps/web/public/i18n/{import,attendance,payments,dashboard,students,groups}/**` |
 | Q1 qa | `e2e/**`, `playwright.config.ts`, `packages/shared/test/**`, `scripts/fixtures/**` |
+| A1 api-pos (round 7) | step 0 contract (`packages/shared/src/{pos.ts,eg/keyboard.ts}` and the edits listed above, `apps/api/src/db/tenant.schema.ts`, `apps/api/drizzle/tenant/0011_pos_kiosk.sql`), `apps/api/src/modules/{pos,attendance}/**`, `apps/api/src/modules/marks/exams.service.ts`, `apps/api/src/modules/groups/sessions.ts`, `apps/api/src/modules/notifications/{notifications.service,digests}.ts`, `apps/api/src/modules/settings/**`, `apps/api/src/registry/**` (privacy), `apps/api/test/{pos,attendance-modes}/**` |
+| W1 web-pos (round 7) | `apps/web/src/app/features/pos/**` (not `cards/`), `features/attendance/**` (sheet modes, `kept`, no stale note), `app.routes.ts` (routes `pos`, `kiosk`; `kioskLockGuard`), `core/layout/menu*`, `core/auth/home*`, `public/i18n/pos/**`, `public/i18n/{ar,en}.json` (`nav.pos`, the home option), `e2e/{pos,kiosk}.spec.ts` |
+| W2 web-cards (round 7) | `apps/web/src/app/features/pos/cards/**`, the student / group header buttons, `features/settings/center/academic.section.ts` (selfCheckinBeforeMin), the route `print/cards` (one line in `app.routes.ts`), `docs/POS-SETUP.md`, `e2e/helpers/**` (POS helpers), `e2e/cards.spec.ts`, the student header's dues for users without `canSeeBalances` |

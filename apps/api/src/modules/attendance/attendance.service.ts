@@ -289,11 +289,11 @@ export async function saveAttendance(
   const s = await lockSession(tx, sessionId, teacherId);
 
   const all = dedupe(input);
-  if (!all.length) return { saved: 0, charged: 0, rejected: [], marksRejected: [], savedMarks: [] };
+  if (!all.length) return { saved: 0, charged: 0, rejected: [], marksRejected: [], savedMarks: [], kept: [] };
   const { rejected, newGuests } = await classifyGuests(tx, s, all.map((m) => m.studentId), new Set(guestsConfirmed));
   const refused = new Set(rejected.map((r) => r.studentId));
   const marks = all.filter((m) => !refused.has(m.studentId));
-  if (!marks.length) return { saved: 0, charged: 0, rejected, marksRejected: [], savedMarks: [] };
+  if (!marks.length) return { saved: 0, charged: 0, rejected, marksRejected: [], savedMarks: [], kept: [] };
   const saved = await rows<StoredMarks>(tx, sql`
     insert into attendance (session_id, student_id, enrollment_id, group_id, session_date, status, check_in_at, marked_by, note, updated_at)
     select ${sessionId}, v.student_id,
@@ -326,5 +326,5 @@ export async function saveAttendance(
   const attended = new Set(saved.filter((m) => m.status === 'present' || m.status === 'late').map((m) => m.studentId));
   await notify(guestsJoined(s, newGuests.filter((id) => attended.has(id)), userId));
   notifyBadges({ attendance: [s.groupTeacherId, s.teacherId] });
-  return { saved: saved.length, charged, rejected, marksRejected, savedMarks };
+  return { saved: saved.length, charged, rejected, marksRejected, savedMarks, kept: [] };
 }

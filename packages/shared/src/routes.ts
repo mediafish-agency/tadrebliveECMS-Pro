@@ -45,7 +45,27 @@ export const API = {
     lesson: (sessionId: number) => `/api/sessions/${sessionId}/lesson`,
     /** DELETE: take a guest's mark off the sheet (204; 409 member_not_removable for a member) */
     removeGuest: (sessionId: number, studentId: number) => `/api/sessions/${sessionId}/attendance/${studentId}`,
+    /** POST CheckInRequest (CheckInResponse): one student's check-in on a session of today; attendance:mark (pos.ts) */
+    checkIn: (sessionId: number) => `/api/sessions/${sessionId}/check-in`,
+    /** PATCH StudentSessionMarksRequest (StudentSessionMarksResponse): one student's session marks; attendance:mark */
+    studentMarks: (sessionId: number, studentId: number) => `/api/sessions/${sessionId}/attendance/${studentId}/marks`,
   },
+  /** the reception screen «شاشة الاستقبال» (types in pos.ts); any of POS_PERMS unless said otherwise */
+  pos: {
+    /** GET ?q= (PosLookupResponse): code, national ID, phone, name; the card inline when exactly one student matches */
+    lookup: '/api/pos/lookup',
+    /** GET (PosStudentCard) */
+    student: (studentId: number) => `/api/pos/students/${studentId}`,
+    /** GET ?date=YYYY-MM-DD (CashierSummary, default today): «ملخص اليوم»; payment:collect or payment:refund, never teacher-limited */
+    summary: '/api/pos/summary',
+  },
+  /** the self check-in device «جهاز الحضور الذاتي» (pos.ts) */
+  kiosk: {
+    /** POST KioskCheckInRequest (KioskCheckInResult, always 200); kiosk:checkin, POS_LIMITS.kioskPerMinute */
+    checkIn: '/api/kiosk/check-in',
+  },
+  /** GET ?ids=1,2,3 | ?groupId= (StudentCardsResponse): «طباعة بطاقة الطالب» / «طباعة بطاقات الطلاب»; student:read */
+  cards: '/api/students/cards',
   billing: {
     previewPlan: '/api/plans/preview',
     assignPlan: (studentId: number) => `/api/students/${studentId}/plans`,

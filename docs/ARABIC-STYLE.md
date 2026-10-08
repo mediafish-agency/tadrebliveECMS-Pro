@@ -177,5 +177,13 @@ Example from the owner: «رقم المحمول». Not the Gulf «رقم الج�
 | The same exam in other groups (series) | الاختبار نفسه في مجموعات أخرى | نفس الامتحان |
 | Same subject and grade (rule for every «same …») | للمادة نفسها والصف نفسه («إنشاء في جميع مجموعاتك للمادة نفسها والصف نفسه») | لنفس المادة والصف |
 | A visit to another group (results page) | في مجموعة أخرى | |
+| The reception screen (POS; the center sells nothing) | شاشة الاستقبال / «الاستقبال» (the front desk) | نقطة البيع، الكاشير، POS |
+| Self check-in (students scan their own card) | الحضور الذاتي | التسجيل الذاتي، تشيك إن |
+| The self check-in device (and its role) | جهاز الحضور الذاتي | الكشك، الكيوسك |
+| The cashier's daily summary / closing slip | ملخص اليوم | تقفيل اليوم، الوردية |
+| Student card (printed ID card) | بطاقة الطالب («طباعة بطاقة الطالب» / «طباعة بطاقات الطلاب») | الكارنيه، الكارت |
+| Barcode (Code128 on the card; the QR stays «رمز QR») | الرمز الشريطي | الباركود |
+| Kiosk prompt | «امسح بطاقتك» | امسح الكارت |
+| Kiosk: go to the front desk | «راجع الاستقبال» | روح للاستقبال |
 
 When a term is missing here, choose the word an Egyptian ministry or school letter would use. Report the choice so that it can be added to this glossary.

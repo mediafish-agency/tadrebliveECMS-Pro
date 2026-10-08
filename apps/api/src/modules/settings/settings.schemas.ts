@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { GOVERNORATES, MARKS_LIMITS, MUTABLE_CATEGORIES, NOTIF_LIMITS, PAYMENT_METHODS, RECEIPT_PAPERS, normalizeEgMobile, normalizeEgPhone } from '@ecms/shared';
+import { GOVERNORATES, MARKS_LIMITS, MUTABLE_CATEGORIES, NOTIF_LIMITS, PAYMENT_METHODS, POS_LIMITS, RECEIPT_PAPERS, normalizeEgMobile, normalizeEgPhone } from '@ecms/shared';
 
 const listPref = z.object({
   columns: z.array(z.string().max(64)).max(100).optional(),
@@ -102,6 +102,8 @@ export const CenterSettingsPatchSchema = z.object({
   marksHomeworkEnabled: z.boolean(),
   marksRecitationMax: markMax,
   marksHomeworkMax: markMax,
+  /** «الحضور الذاتي: قبل بدء الحصة بـ (دقيقة)» */
+  selfCheckinBeforeMin: z.number().int().min(0).max(POS_LIMITS.selfCheckinBeforeMax),
 }).partial().strict().refine(
   (s) => !s.academicYearStart || !s.academicYearEnd || s.academicYearStart < s.academicYearEnd,
   { message: 'year_end_before_start', path: ['academicYearEnd'] },

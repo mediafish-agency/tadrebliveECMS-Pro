@@ -72,6 +72,13 @@ export interface FieldDef {
   virtual?: 'import';
   /** UI hint for the form widget: 'textarea' | 'color' | 'schedule' | 'password' | ... */
   widget?: string;
+  /**
+   * What the student owes or has paid in (the student's «المستحق» / «المتأخرات» / «الرصيد»): only for users who may see
+   * balances (canSeeBalances in reminders.ts — never a teacher-limited user). For the others the generic engine leaves it
+   * out of the default and form fields, and asking for it in fields, filters, sorts, group-bys, sums or exports is
+   * 403 `field_forbidden`.
+   */
+  balances?: true;
 }
 
 export interface FilterDef {
