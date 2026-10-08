@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-08 15:45. **PRODUCTION = 7c9be78** (reception screen /pos + self check-in kiosk /kiosk + student cards + money privacy for teachers; marks «الدرجات»: recitation / homework on the attendance sheet, exams, results link /s/, WhatsApp results; refunds; receipt logo / QR; LMS integration; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notifications + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). Nothing in progress. All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
+> Read this first when resuming. Last updated: 2026-10-08 15:45. **PRODUCTION = a18a90a** (reception screen /pos + self check-in kiosk /kiosk + student cards + money privacy for teachers; marks «الدرجات»: recitation / homework on the attendance sheet, exams, results link /s/, WhatsApp results; refunds; receipt logo / QR; LMS integration; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notifications + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). Nothing in progress. All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
 
 ## 1. Original task and final objectives
 - **Round 1:** a SaaS for Egyptian education centers.
@@ -295,6 +295,10 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
   - every /api/pos, /api/kiosk, cards and check-in endpoint returns 401 logged out;
   - /pos redirects to login with 0 console errors;
   - RSS 130 MB, 0 errors.
+- **Follow-up 2026-10-08, DEPLOYED a18a90a:** menu link «الحضور الذاتي» → /kiosk (icon scan-face) under «شاشة الاستقبال».
+  - Visibility follows `kiosk:checkin`: the owner through `*`, plus any role granted it.
+  - The system `admin` role now holds `kiosk:checkin`: added to SEEDED_ROLES, and migration 0012_admin_kiosk adds it to existing centers (verified on both centers).
+  - Leaving the kiosk still signs out.
 - **Owner to do (needs hardware and staff sign-in):** set up one reception PC with docs/POS-SETUP.md (Chrome kiosk shortcut, thermal printer as default, USB scanner), print student cards, try scan → collect (silent print) → check-in → marks. For the kiosk: create a user with the role «جهاز الحضور الذاتي» and open /kiosk on the door PC.
 
 ## 6b. Other possible next steps (not requested yet)
