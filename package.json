@@ -14,6 +14,7 @@
   "scripts": {
     "build:shared": "npm run build -w @ecms/shared",
     "build:api": "npm run build -w @ecms/api",
+    "build:site": "npm run build:site -w @ecms/api",
     "build:web": "npm run build -w @ecms/web",
     "build": "npm run build:shared && npm run build:api && npm run build:web",
     "typecheck": "npm run build:shared && tsc -p apps/api/tsconfig.json --noEmit",

@@ -2,7 +2,7 @@ import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { isTeacherLimited, type Lang } from '@ecms/shared';
 import { apiError } from '../core/http/errors.js';
 import {
-  assertCan, ctx, currentUser, pdb, runInTx, tdb, type AuthUser,
+  assertCan, ctx, currentUser, pconn, runInPlatformTx, runInTx, tdb, type AuthUser,
 } from '../core/tenancy/tenant-context.js';
 import type { TenantConn } from '../db/types.js';
 import { bindingFor, type ModelBinding } from './model-registry.js';
@@ -50,7 +50,7 @@ export function openScope(model: string, action: EngineAction): EngineScope {
     throw apiError(403, 'crud_disabled', CRUD_DISABLED, { model, action });
   }
   if (action === 'export' && !binding.meta.exportable) throw apiError(403, 'crud_disabled', CRUD_DISABLED, { model, action });
-  const conn = c.kind === 'platform' ? (pdb() as unknown as EngineConn) : tdb();
+  const conn = c.kind === 'platform' ? (pconn() as unknown as EngineConn) : tdb();
   return {
     kind: c.kind,
     binding,
@@ -76,8 +76,12 @@ export function trustedScope(model: string, conn: EngineConn): EngineScope {
   return { kind: 'tenant', binding, conn, user, env: { now: new Date(), uid: user.id, teacherId: user.teacherId }, lang: c.lang };
 }
 
-/** Run `fn` in a write transaction of the scope's database; the callback gets a scope bound to the tx. */
+/**
+ * Run `fn` in a write transaction of the scope's database; the callback gets a scope bound to the tx. Platform models
+ * write through runInPlatformTx(): their hooks' afterCommit() callbacks (epoch purge, worker wake-ups) run only after
+ * the commit.
+ */
 export async function inWriteTx<T>(s: EngineScope, fn: (w: EngineScope) => Promise<T>): Promise<T> {
   if (s.kind === 'tenant') return runInTx((tx) => fn({ ...s, conn: tx }));
-  return s.conn.transaction((tx) => fn({ ...s, conn: tx as unknown as EngineConn }));
+  return runInPlatformTx((tx) => fn({ ...s, conn: tx as unknown as EngineConn }));
 }

@@ -2,7 +2,8 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import type { Lang } from '@ecms/shared';
 import { hasPerm } from '@ecms/shared';
-import type { PlatformDb, TenantConn, TenantDb, TenantRecord } from '../../db/types.js';
+import { platformDb } from '../../db/platform-db.js';
+import type { PlatformConn, PlatformDb, TenantConn, TenantDb, TenantRecord } from '../../db/types.js';
 
 export interface AuthUser {
   id: number;
@@ -17,7 +18,7 @@ export interface AuthUser {
 
 /**
  * Per-request context, stored in AsyncLocalStorage by TenancyMiddleware (core/tenancy).
- * The object is mutable: the auth guard sets `user`, runInTx sets/clears `tx`.
+ * The object is mutable: the auth guard sets `user`, runInTx sets/clears `tx`, runInPlatformTx sets/clears `ptx`.
  */
 export interface ReqCtx {
   kind: 'public' | 'platform' | 'tenant';
@@ -27,6 +28,10 @@ export interface ReqCtx {
   db: TenantDb | null;
   /** active tenant transaction, if any */
   tx?: TenantConn;
+  /** active platform-DB transaction (runInPlatformTx), if any */
+  ptx?: PlatformConn;
+  /** the open transactions, innermost last, with their after-commit callbacks (queueAfterCommit) */
+  txFrames?: TxFrame[];
   platformDb: PlatformDb;
   user?: AuthUser;
   lang: Lang;
@@ -50,6 +55,12 @@ export interface NotifyState {
   badges: false | object;
 }
 
+/** One open transaction (tenant: runInTx, platform: runInPlatformTx) and what runs once it committed. */
+export interface TxFrame {
+  kind: 'tenant' | 'platform';
+  after: (() => void)[];
+}
+
 export const als = new AsyncLocalStorage<ReqCtx>();
 
 export function ctx(): ReqCtx {
@@ -68,6 +79,12 @@ export function tdb(): TenantConn {
 
 export function pdb(): PlatformDb {
   return ctx().platformDb;
+}
+
+/** The current platform connection: the open runInPlatformTx() transaction, else the pool handle. */
+export function pconn(): PlatformConn {
+  const c = ctx();
+  return c.ptx ?? c.platformDb;
 }
 
 export function currentTenant(): TenantRecord {
@@ -138,17 +155,64 @@ async function runFlushers(c: ReqCtx, tx: TenantConn, after: (() => void)[]): Pr
   discardPending(c); // a failed flusher's leftovers are dropped, never carried into the next transaction
 }
 
+/* ------------------------------------------------------------------ after-commit callbacks */
+
+/**
+ * Queue `fn` to run once the innermost open transaction (tenant or platform) of the current context has committed —
+ * and every transaction enclosing it too: a callback queued in an inner transaction moves to the enclosing one at the
+ * inner commit, so it never runs when any transaction it was queued under rolls back. false when no transaction is
+ * open (the caller runs `fn` now). The notification bus's afterCommit() is built on this.
+ */
+export function queueAfterCommit(fn: () => void): boolean {
+  const frame = maybeCtx()?.txFrames?.at(-1);
+  if (!frame) return false;
+  frame.after.push(fn);
+  return true;
+}
+
+function openFrame(c: ReqCtx, kind: TxFrame['kind']): TxFrame {
+  const frame: TxFrame = { kind, after: [] };
+  (c.txFrames ??= []).push(frame);
+  return frame;
+}
+
+function closeFrame(c: ReqCtx, frame: TxFrame): void {
+  const i = c.txFrames?.lastIndexOf(frame) ?? -1;
+  if (i >= 0) c.txFrames!.splice(i, 1);
+}
+
+/** After a commit: hand the frame's callbacks to the enclosing transaction, or run them when none is left. */
+function releaseFrame(c: ReqCtx, frame: TxFrame): void {
+  const outer = c.txFrames?.at(-1);
+  if (outer) {
+    outer.after.push(...frame.after);
+    return;
+  }
+  runCallbacks(frame.after);
+}
+
+function runCallbacks(list: readonly (() => void)[]): void {
+  for (const done of list) {
+    try {
+      done();
+    } catch (e) {
+      logFlushError('after-commit callback failed', e);
+    }
+  }
+}
+
 /**
  * Run `fn` inside a tenant transaction; nested calls reuse the open transaction.
  * Inside, tdb() returns the transaction. The outermost call flushes the before-commit queue (notifications) inside a
  * savepoint after `fn` resolved, runs the flushers' callbacks only once the commit succeeded, and drops the queue
- * when the transaction rolls back.
+ * when the transaction rolls back. afterCommit() callbacks follow the same rule (queueAfterCommit).
  */
 export async function runInTx<T>(fn: (tx: TenantConn) => Promise<T>): Promise<T> {
   const c = ctx();
   if (c.tx) return fn(c.tx);
   if (!c.db) throw new NotFoundException({ code: 'tenant_required' });
   const after: (() => void)[] = [];
+  const frame = openFrame(c, 'tenant');
   let out: T;
   try {
     out = await c.db.transaction(async (tx) => {
@@ -162,16 +226,50 @@ export async function runInTx<T>(fn: (tx: TenantConn) => Promise<T>): Promise<T>
       }
     });
   } catch (e) {
+    closeFrame(c, frame);
     discardPending(c);
     throw e;
   }
-  for (const done of after) {
-    try {
-      done();
-    } catch (e) {
-      logFlushError('after-commit callback failed', e);
-    }
+  closeFrame(c, frame);
+  runCallbacks(after);
+  releaseFrame(c, frame);
+  return out;
+}
+
+/** A context for platform work outside a request (jobs, CLIs): no center, no user. */
+function jobContext(db: PlatformDb): ReqCtx {
+  return { kind: 'public', tenant: null, db: null, platformDb: db, lang: 'ar', host: '' };
+}
+
+/**
+ * Run `fn` inside a platform-DB transaction (docs/SAAS-DESIGN.md §1.4); nested calls reuse the open transaction.
+ * Inside, pconn() returns it. Callbacks queued with afterCommit() (purging the renderer, waking a worker, …) run only
+ * after the commit — never after a rollback — with their own queue, independent of the tenant one: inside a tenant
+ * transaction they wait for that one as well. Every platform write of the commerce, CMS and billing services and the
+ * engine's platform models goes through here. Outside a request (a job), it opens a context of its own, on `db` or the
+ * process-wide platform pool.
+ */
+export async function runInPlatformTx<T>(fn: (tx: PlatformConn) => Promise<T>, db?: PlatformDb): Promise<T> {
+  const c = maybeCtx();
+  if (!c) return runWithContext(jobContext(db ?? platformDb()), () => runInPlatformTx(fn));
+  if (c.ptx) return fn(c.ptx);
+  const frame = openFrame(c, 'platform');
+  let out: T;
+  try {
+    out = await (db ?? c.platformDb).transaction(async (tx) => {
+      c.ptx = tx as unknown as PlatformConn;
+      try {
+        return await fn(c.ptx);
+      } finally {
+        c.ptx = undefined;
+      }
+    });
+  } catch (e) {
+    closeFrame(c, frame);
+    throw e;
   }
+  closeFrame(c, frame);
+  releaseFrame(c, frame);
   return out;
 }
 

@@ -1,4 +1,8 @@
-/** GET /api/boot — which host this is (platform console or a center) + the center's public branding. */
+/**
+ * GET /api/boot — which host this is (platform console or a center), the center's public branding, and its access mode
+ * (`tenants.access`: full | read_only | billing_only — the SPA starts the minimal paywall shell in billing_only).
+ * Subscription details come from the owner-only GET /api/subscription.
+ */
 import { readFileSync } from 'node:fs';
 import { Controller, Get } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
@@ -38,6 +42,6 @@ export class BootController {
       // only the uploaded logo (a same-origin path): the CSP blocks a link to another site anyway
       logoUrl: renderableLogo(s?.logoUrl), brand: s?.brand ?? null, status: t.status,
     };
-    return { kind: 'tenant', tenant, ...base };
+    return { kind: 'tenant', tenant, ...base, access: t.access };
   }
 }

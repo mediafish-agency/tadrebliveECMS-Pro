@@ -5,8 +5,10 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "build:site": "tsc -p tsconfig.site.json",
     "dev": "tsc -p tsconfig.build.json -w --preserveWatchOutput & node --env-file-if-exists=.env --watch dist/main.js",
     "start": "node --env-file-if-exists=.env dist/main.js",
+    "start:site": "node --env-file-if-exists=.env dist/site/main.js",
     "db:generate": "drizzle-kit generate --config=drizzle.platform.config.ts && drizzle-kit generate --config=drizzle.tenant.config.ts",
     "migrate": "node --env-file-if-exists=.env dist/cli/migrate.js --all",
     "provision": "node --env-file-if-exists=.env dist/cli/provision.js"

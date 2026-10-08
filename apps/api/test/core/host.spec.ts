@@ -25,6 +25,12 @@ describe('route kind classification', () => {
     expect(isPublicPath('/api/public/health/')).toBe(true);
     expect(isPublicPath('/internal/tls-ask')).toBe(true);
     expect(isPublicPath('/api/public/healthz')).toBe(false);
+    // the public sites' beacons (analytics relay, Core Web Vitals) never resolve a center
+    expect(isPublicPath('/api/public/collect')).toBe(true);
+    expect(isPublicPath('/api/public/rum/')).toBe(true);
+    expect(isPublicPath('/api/public/rumx')).toBe(false);
+    expect(isPublicPath('/api/public/leads')).toBe(false); // leads are platform-host requests
+    expect(classifyRequest('/api/public/rum', 'demo.ecms.tadreb.live', P)).toBe('public');
     expect(isPublicPath('/internalx')).toBe(false);
     expect(classifyRequest('/internal/tls-ask', '127.0.0.1', P)).toBe('public');
     expect(classifyRequest('/api/public/health', 'demo.ecms.tadreb.live', P)).toBe('public');

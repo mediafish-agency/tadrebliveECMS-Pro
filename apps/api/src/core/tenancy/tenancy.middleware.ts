@@ -1,7 +1,7 @@
 /**
  * Global middleware (every route): builds the request context and runs the rest of the pipeline inside
  * AsyncLocalStorage (`als.run(ctx, next)`), so ctx()/tdb()/pdb() work in guards, pipes, controllers and services.
- *   /api/public/health, /internal/*  → kind 'public' (no lookup)
+ *   /api/public/{health,collect,rum}, /internal/*  → kind 'public' (no lookup)
  *   PLATFORM_HOST                    → kind 'platform'
  *   anything else                    → tenant_domains lookup (verified) + status / schema gate
  */
