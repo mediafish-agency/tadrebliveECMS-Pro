@@ -116,7 +116,7 @@ resends go by WhatsApp; the slug is reserved for 30 minutes; the password has at
 | check.domain | تفعيل الرابط | Activating the address |
 | state.pending / running / done / failed | في الانتظار / قيد التنفيذ… / تم / تعذّر | Waiting / In progress… / Done / Failed |
 | success.title ✎ | مركزك جاهز | Your center is ready |
-| success.body ✎ | بدأت تجربتك المجانية لمدة 14 يومًا. ادخل الآن لتستورد طلابك وتنشئ مجموعاتك. | Your 14-day free trial has started. Sign in now to import your students and create your groups. |
+| success.body ✎ | بدأت تجربتك المجانية لمدة 14 يومًا. سجّل الدخول الآن لتستورد طلابك وتنشئ مجموعاتك. | Your 14-day free trial has started. Sign in now to import your students and create your groups. |
 | success.url | رابط مركزك: {{url}} | Your center’s address: {{url}} |
 | success.cta | الدخول إلى مركزك | Go to your center |
 | failure.title | تعذّر تجهيز المركز | We could not set up your center |

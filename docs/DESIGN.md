@@ -328,7 +328,7 @@ from Google Fonts only because they are standalone files.
 - **Bands:** every section is a full-width band with `padding-block: --sp-section` (64px on phones → 112px at 1440).
   The section head (chevron title + lead, ≤ 760px) sits 32–56px above its content.
 - **Rhythm rules:**
-  - the hero is on paper;
+  - the hero is on paper, and the trust bar closes it on the same paper;
   - white and paper bands alternate; two adjacent bands never share a colour;
   - at most **two ink bands per page**, never adjacent: one content band (the product tour on home) and the final CTA
     band. Pages without a tour have only the CTA band;
@@ -358,7 +358,7 @@ from Google Fonts only because they are standalone files.
 | `hero` (split) | `.hero`, `.hero-grid`, `.stage` | text on the start side (5.2/12), the composition on the end side; one primary + one secondary CTA; three reassurance points; the stage sits on the app's dotted print-preview canvas, faded radially |
 | device frames | `.device-browser`, `.device-phone`, `.paper-receipt`, `.card-print` | CSS only (no images); the browser bar carries the real URL shape `alnour.ecms.tadreb.live/...`; the receipt has the zigzag tear and prints pure black like the 80 mm roll |
 | `mock-screen` | `.screen` > `.ui` | see 9.6 |
-| `stats` (trust bar) | `.trust` | 4 facts in hairline cells (2×2 on phones); facts about the product, never invented customer counts |
+| `stats` (trust bar) | `.trust` | closes the hero on the same paper, under a hairline; 4 facts in hairline cells (2×2 on phones); facts about the product, never invented customer counts |
 | `feature-rows` (problem → solution) | `.pairs` | paired rows «قبل ECMS Pro» → «مع ECMS Pro» with a red chevron between; stacked with an inline label on phones |
 | `feature-bento` | `.bento`, `.tile` | see 9.7 |
 | `product-tour` | `.tour` | ink band; up to 5 tabs as a radio group (`input` + `label`, no JS); each panel = copy (title, lead, ≤ 3 checks, one link) beside a device frame |

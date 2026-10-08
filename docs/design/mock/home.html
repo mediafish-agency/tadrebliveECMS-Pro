@@ -406,8 +406,8 @@ html[lang='en'] .hero h1 { line-height: 1.04; letter-spacing: -0.03em; }
 .ui.wa { background: #efeae2; }
 .ui .wa-head { display: flex; align-items: center; gap: 1em; padding: 4.2em 1.4em 1.2em; background: #f7f7f5; border-block-end: 0.1em solid rgba(0,0,0,.06); }
 .ui .wa-head .m-av { inline-size: 3.8em; block-size: 3.8em; background: #2b2b2b; color: #fff; }
-.ui .wa-body { padding: 1.4em 1.2em 2.4em; display: grid; gap: 1em; }
-.ui .wa-day { justify-self: center; white-space: nowrap; padding: 0.3em 1em; border-radius: 0.7em; background: #fff; font-size: 1.1em; color: #5c5c5a; }
+.ui .wa-body { padding: 1.4em 1.2em 2.4em; display: grid; gap: 1em; align-content: start; }
+.ui .wa-day { justify-self: center; align-self: start; white-space: nowrap; padding: 0.3em 1em; border-radius: 0.7em; background: #fff; font-size: 1.3em; color: #5c5c5a; }
 .ui .wa-msg { justify-self: start; max-inline-size: 92%; padding: 1em 1.2em 0.6em; border-radius: 1.1em; border-start-start-radius: 0.3em; background: #fff; font-size: 1.3em; line-height: 1.6; box-shadow: 0 0.1em 0.1em rgba(0,0,0,.08); white-space: pre-line; }
 .ui .wa-msg .t { display: block; text-align: end; font-size: 0.8em; color: #6d6d6a; margin-block-start: 0.2em; }
 .ui .wa-msg .lnk { color: #1d6fb8; direction: ltr; unicode-bidi: isolate; word-break: break-all; }
@@ -442,8 +442,8 @@ html[lang='en'] .hero h1 { line-height: 1.04; letter-spacing: -0.03em; }
   @keyframes receipt-out { from { translate: 0 -28px; } }
 }
 
-/* ---------------------------------------------------------------- trust bar */
-.trust { border-block-end: 1px solid var(--sp-line); }
+/* ---------------------------------------------------------------- trust bar (closes the hero, on the same paper) */
+.trust { background: var(--sp-paper); border-block-start: 1px solid var(--sp-line); }
 .trust dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .trust dl > div { padding: var(--sp-6) var(--sp-5); display: grid; gap: 4px; align-content: start; }
 .trust dl > div + div { border-inline-start: 1px solid var(--sp-line); }
@@ -1117,7 +1117,7 @@ svg.i { inline-size: 1.25em; block-size: 1.25em; flex: none; fill: none; stroke:
 </section>
 
 <!-- ============================================================ trust bar -->
-<section class="trust band-white" aria-label="لماذا ECMS Pro">
+<section class="trust" aria-label="لماذا ECMS Pro">
   <div class="wrap">
     <dl>
       <div><dt>قاعدة بيانات مستقلة</dt><dd>لكل مركز، على رابطه الخاص</dd></div>
