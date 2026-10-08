@@ -265,7 +265,7 @@ THIS FILE wins over both on naming/paths). Everything named here already exists 
     (attendance:mark, teacher scope; any date; the status is never touched; refusals in `marksRejected`, never a 4xx).
   - `PUT API.exams.results(id)`: an omitted `note` keeps the stored one (under the exam lock).
   - `POST API.kiosk.checkIn` `{code}` → `KioskCheckInResult`, always 200 (kiosk:checkin — the owner too through `*`,
-    staff roles 403; 60/min per host + ip). The exact code only; the student's own groups' sessions today (members
+    and the system role `admin` since 0012; other staff roles 403 unless granted; 60/min per host + ip). The exact code only; the student's own groups' sessions today (members
     only, never as a guest), not cancelled, with now in [start − `selfCheckinBeforeMin`, end); the one whose start is
     nearest now, or — when the student is already marked on it — an unmarked one starting after it (back-to-back
     sessions), else `already` (a second scan never checks the student in late to a session they skipped); a student

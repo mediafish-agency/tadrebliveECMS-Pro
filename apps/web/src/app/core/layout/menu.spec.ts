@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MODELS, POS_PERMS, SEEDED_ROLES, type NavBadges, type PermUser } from '@ecms/shared';
+import { KIOSK_PERM, MODELS, POS_PERMS, SEEDED_ROLES, type NavBadges, type PermUser } from '@ecms/shared';
 import {
   DESKTOP_DOWNLOADS_ENABLED, MONEY_MODELS, PLATFORM_MENU, TENANT_MENU, groupForUrl, matchMenuItem, navCan, urlPath, visibleMenu, type MenuSection,
 } from './menu';
@@ -90,7 +90,8 @@ describe('«شاشة الاستقبال» (the reception screen, /pos)', () => {
   it('not for a user without them, nor for the self check-in device (kiosk:checkin only)', () => {
     expect(top(user(['student:read', 'payment:read']))).toEqual(['home', 'notifications']);
     const kiosk = SEEDED_ROLES.find((r) => r.key === 'kiosk')!;
-    expect(top(user(kiosk.permissions, ['kiosk']))).toEqual(['home', 'notifications']);
+    // the device never sees the shell (kioskLockGuard); its only item would be «الحضور الذاتي»
+    expect(top(user(kiosk.permissions, ['kiosk']))).toEqual(['home', 'notifications', 'kiosk']);
   });
 
   it('every seeded staff role that works at the desk sees it', () => {
@@ -105,6 +106,28 @@ describe('«شاشة الاستقبال» (the reception screen, /pos)', () => {
   it('the page is outside the shell: no menu title match is needed, but the link resolves to the item', () => {
     expect(matchMenuItem(TENANT_MENU, '/pos')?.key).toBe('pos');
     expect(groupForUrl(TENANT_MENU, '/pos')).toBeNull();
+  });
+});
+
+describe('«الحضور الذاتي» (the self check-in screen, /kiosk)', () => {
+  const user = (perms: string[], roles: string[] = ['secretary'], isOwner = false): PermUser => ({ isOwner, roles, perms });
+  const top = (u: PermUser) => visibleMenu(TENANT_MENU, navCan(u)).find((s) => s.key === 'main')!.items.map((i) => i.key);
+
+  it('a top-level item after «شاشة الاستقبال», with the same permission as the page (kiosk:checkin)', () => {
+    const item = TENANT_MENU[0]!.items.find((i) => i.key === 'kiosk')!;
+    expect(item).toMatchObject({ label: 'nav.kiosk', icon: 'scan-face', link: '/kiosk' });
+    expect(item.perms).toEqual([KIOSK_PERM]);
+    expect(matchMenuItem(TENANT_MENU, '/kiosk')?.key).toBe('kiosk');
+  });
+
+  it('the owner and any role granted kiosk:checkin see it; seeded staff roles without it do not', () => {
+    expect(top(user([], ['owner'], true))).toContain('kiosk');
+    expect(top(user(['attendance:mark', KIOSK_PERM]))).toContain('kiosk');
+    const admin = SEEDED_ROLES.find((r) => r.key === 'admin')!;
+    expect(top(user(admin.permissions, ['admin']))).toContain('kiosk');
+    for (const r of SEEDED_ROLES.filter((x) => x.key !== 'kiosk' && !x.permissions.includes('*') && !x.permissions.includes(KIOSK_PERM))) {
+      expect(top(user(r.permissions, [r.key])), r.key).not.toContain('kiosk');
+    }
   });
 });
 
@@ -169,9 +192,9 @@ describe('menu model', () => {
     }
   });
 
-  it('home stays on top; «الإشعارات» and «شاشة الاستقبال» are top-level tenant items', () => {
+  it('home stays on top; «الإشعارات», «شاشة الاستقبال» and «الحضور الذاتي» are top-level tenant items', () => {
     expect(TENANT_MENU[0]!.label).toBeNull();
-    expect(TENANT_MENU[0]!.items.map((i) => i.key)).toEqual(['home', 'notifications', 'pos']);
+    expect(TENANT_MENU[0]!.items.map((i) => i.key)).toEqual(['home', 'notifications', 'pos', 'kiosk']);
     expect(TENANT_MENU[0]!.items[1]).toMatchObject({ link: '/notifications', icon: 'bell', badge: 'unread' });
     expect(PLATFORM_MENU.flatMap((s) => s.items).some((i) => i.key === 'notifications')).toBe(false);
   });

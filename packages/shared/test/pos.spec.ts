@@ -137,9 +137,11 @@ describe('POS / kiosk access rules', () => {
     for (const key of ['owner', 'admin', 'secretary', 'accountant']) expect(canSeeBalances(seeded(key)), key).toBe(true);
   });
 
-  it('canKioskCheckIn: the kiosk role and the owner; no staff role', () => {
+  it('canKioskCheckIn: the kiosk role, the owner and the administrator; no other staff role', () => {
     expect(canKioskCheckIn(seeded('kiosk'))).toBe(true);
     expect(canKioskCheckIn(seeded('owner'))).toBe(true);
-    for (const key of ['admin', 'secretary', 'accountant', 'teacher', 'assistant']) expect(canKioskCheckIn(seeded(key)), key).toBe(false);
+    expect(canKioskCheckIn(seeded('admin'))).toBe(true);
+    expect(isKioskOnly(seeded('admin'))).toBe(false);
+    for (const key of ['secretary', 'accountant', 'teacher', 'assistant']) expect(canKioskCheckIn(seeded(key)), key).toBe(false);
   });
 });

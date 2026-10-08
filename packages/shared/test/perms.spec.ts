@@ -97,8 +97,9 @@ describe('the self check-in device (kiosk:checkin, seeded role kiosk)', () => {
     expect(kiosk).toEqual({ key: 'kiosk', nameAr: 'جهاز الحضور الذاتي', nameEn: 'Self check-in kiosk', permissions: ['kiosk:checkin'] });
   });
 
-  it('no staff role is given it (the owner has it through *)', () => {
-    for (const key of ['admin', 'secretary', 'accountant', 'teacher', 'assistant']) expect(hasPerm(role(key), 'kiosk:checkin'), key).toBe(false);
+  it('among staff roles only the administrator has it (menu «الحضور الذاتي», migration 0012); the owner through *', () => {
+    expect(hasPerm(role('admin'), 'kiosk:checkin')).toBe(true);
+    for (const key of ['secretary', 'accountant', 'teacher', 'assistant']) expect(hasPerm(role(key), 'kiosk:checkin'), key).toBe(false);
     expect(hasPerm(role('owner'), 'kiosk:checkin')).toBe(true);
   });
 });
