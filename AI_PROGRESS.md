@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-08 03:00. **PRODUCTION = f8e71ef** (marks «الدرجات»: recitation / homework on the attendance sheet, exams, results link /s/, WhatsApp results; refunds; receipt logo / QR; LMS integration; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notifications + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). Nothing in progress. All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
+> Read this first when resuming. Last updated: 2026-10-08 03:00. **PRODUCTION = 03f635d** (marks «الدرجات»: recitation / homework on the attendance sheet, exams, results link /s/, WhatsApp results; refunds; receipt logo / QR; LMS integration; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notifications + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). Nothing in progress. All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
 
 ## 1. Original task and final objectives
 - **Round 1:** a SaaS for Egyptian education centers.
@@ -245,6 +245,10 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
     - new e2e `e2e/exam-role-grant.spec.ts`: the owner ticks «إضافة» on «الاختبارات» for «المساعد», and the assistant then adds an exam (still no «نشر النتائج» without exam:update).
   - **Gates:** vitest 1515 passed; build OK; e2e 6/6 (exam-role-grant, users-roles, exams, marks, full, navigation).
   - **Production:** backup, deploy f8e71ef, healthy, RSS 132 MB, 0 errors.
+- **Follow-up 2026-10-08, DEPLOYED 03f635d:** owner/admin "cannot add exam". The menu «الاختبارات» list had no «+ جديد», because the model's generic create is off.
+  - Fix: `CREATE_ROUTES.exam = '/m/exam/new'`. `ExamNew` lets you pick an open group in scope, then opens the same create dialog, then the new sheet.
+  - e2e: exam-role-grant.spec covers the owner adding an exam from the list.
+  - The first deploy attempt was cut off by a session end; production stayed on f8e71ef. Redeployed with a backup; healthy.
 
 ## 6b. Other possible next steps (not requested yet)
 1. Host the desktop installers for download, e.g. `/downloads` on the VPS, or trigger the GitHub workflow for Windows.
