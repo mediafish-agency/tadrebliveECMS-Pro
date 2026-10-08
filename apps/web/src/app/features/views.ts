@@ -11,6 +11,8 @@ import type { Type } from '@angular/core';
  */
 export const CREATE_ROUTES: Record<string, string> = {
   tenant: '/centers/new',
+  /** pick the group, then «اختبار جديد» (POST /api/exams checks exam:create; ExamForm renders ExamNew for 'new') */
+  exam: '/m/exam/new',
 };
 
 export const FORM_OVERRIDES: Record<string, () => Promise<Type<unknown>>> = {

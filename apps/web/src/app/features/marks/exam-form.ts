@@ -1,22 +1,20 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, untracked } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { TuiButton } from '@taiga-ui/core';
-import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
+import { provideTranslocoScope } from '@jsverse/transloco';
 import { FormShell } from '../../engine/form/form-shell';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { EmptyState } from '../../shared/ui/empty-state';
 import { ExamHeader } from './exam-header';
+import { ExamNew } from './exam-new';
 import { ExamSheetView } from './exam-sheet';
 import { ExamSheetStore } from './exam-sheet.store';
 
 /**
  * The exam page (FORM_OVERRIDES.exam, `/m/exam/:id`): the engine shell (breadcrumbs, save / discard of the exam's own
  * fields, delete), the header (group, date, maximum, published state, the copies in other groups, «نشر النتائج») and the
- * sheet where scores are entered. Exams are only created from a group («اختبار جديد»): `/m/exam/new` says so.
+ * sheet where scores are entered. `/m/exam/new` («+ جديد» on the exams list) picks the group, then the create dialog.
  */
 @Component({
   selector: 'ecms-exam-form',
-  imports: [RouterLink, TuiButton, TranslocoDirective, FormShell, EmptyState, ExamHeader, ExamSheetView],
+  imports: [FormShell, ExamHeader, ExamSheetView, ExamNew],
   providers: [ExamSheetStore, provideTranslocoScope('marks')],
   template: `
     @if (examId()) {
@@ -25,16 +23,11 @@ import { ExamSheetStore } from './exam-sheet.store';
         <ecms-exam-sheet />
       </ecms-form-shell>
     } @else {
-      <ng-container *transloco="let t">
-        <ecms-empty-state icon="file-pen-line" [title]="t('marks.exam.fromGroupTitle')" [message]="t('marks.exam.fromGroupHint')">
-          <a tuiButton appearance="secondary" iconStart="@tui.users" routerLink="/m/group">{{ t('marks.exam.toGroups') }}</a>
-        </ecms-empty-state>
-      </ng-container>
+      <ecms-exam-new />
     }
   `,
   styles: `
     :host { display: block; }
-    ecms-empty-state { min-block-size: calc(100dvh - var(--ecms-topbar-h)); justify-content: center; }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

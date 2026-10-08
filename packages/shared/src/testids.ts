@@ -116,6 +116,8 @@ export const TID = {
   exam: {
     /** the group page's «الاختبارات» tab content (embedded list) and its create button */
     groupTab: 'exam-group-tab', create: 'exam-create',
+    /** `/m/exam/new` («+ جديد» on the exams list): the group picker and «متابعة» (opens the create dialog) */
+    newGroup: 'exam-new-group', newNext: 'exam-new-next',
     dialog: 'exam-dialog', title: 'exam-title', date: 'exam-date', max: 'exam-max', notes: 'exam-notes',
     /** «إنشاء في جميع مجموعاتك للمادة نفسها والصف نفسه» and one group's tick box */
     allGroups: 'exam-all-groups', group: (groupId: number) => `exam-group-${groupId}`,
