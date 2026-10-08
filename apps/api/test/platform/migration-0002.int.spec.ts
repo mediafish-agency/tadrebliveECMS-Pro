@@ -6,9 +6,10 @@
  *    founding (a rerun leaves it alone) and the startup check reports it (ops_alert), without creating anything;
  *  - existing platform admins become owners; the default platform_settings rows equal DEFAULT_PLATFORM_SETTINGS;
  *  - append-only tables refuse UPDATEs;
- *  - the guarded grants: with the role ecms_site_ro present (created here through the docker superuser when it does
- *    not exist yet, and dropped afterwards) it can read the published content and only the whitelisted tenant
- *    columns, and nothing else.
+ *  - the guarded grants: with the role ecms_site_ro present (created here through the docker superuser as NOLOGIN when
+ *    it does not exist yet, and LEFT in place: roles are cluster-wide and other worktrees' runs may be granting it in
+ *    their own throw-away databases at the same time) it can read the published content and only the whitelisted
+ *    tenant columns, and nothing else.
  * Skipped when the database is not reachable.
  */
 import '../core/test-env.js';
@@ -27,7 +28,7 @@ import { runStartupChecks } from '../../src/platform/startup-checks.js';
 const ADMIN_DB = process.env.PLATFORM_DB ?? 'ecms_platform';
 const DB = `ecms_platform_m0002_${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
 const conn = { host: process.env.DB_HOST, port: Number(process.env.DB_PORT), user: process.env.DB_USER, password: process.env.DB_PASSWORD };
-/** the local docker superuser (docker-compose.yml): only to create / drop the throw-away renderer role */
+/** the local docker superuser (docker-compose.yml): only to create the renderer role when it is missing */
 const superConn = { ...conn, user: process.env.PG_SUPERUSER ?? 'postgres', password: process.env.PG_SUPERUSER_PASSWORD ?? 'postgres' };
 const SITE_ROLE = 'ecms_site_ro';
 
@@ -63,7 +64,6 @@ type Row = Record<string, unknown>;
 
 describe.skipIf(!up)('platform migration 0002_sales_cms (integration)', () => {
   let db: pg.Client;
-  let createdRole = false;
   const q = async <T extends Row = Row>(text: string, params: unknown[] = []): Promise<T[]> => (await db.query(text, params)).rows as T[];
   const rerun = async () => {
     for (const s of MIGRATION) await db.query(s);
@@ -102,14 +102,7 @@ describe.skipIf(!up)('platform migration 0002_sales_cms (integration)', () => {
     } finally {
       await admin.end();
     }
-    if (createdRole) {
-      const su = await client(ADMIN_DB, superConn);
-      try {
-        await su.query(`DROP ROLE IF EXISTS ${SITE_ROLE}`);
-      } finally {
-        await su.end();
-      }
-    }
+    // the role is never dropped (harmless NOLOGIN; locally scripts/dev/site-ro-role.sql makes it a LOGIN role)
   });
 
   it('backfills the founding centers created before the cutoff, and nothing else', async () => {
@@ -204,9 +197,9 @@ describe.skipIf(!up)('platform migration 0002_sales_cms (integration)', () => {
       if (!exists) {
         try {
           await su.query(`CREATE ROLE ${SITE_ROLE} NOLOGIN`);
-          createdRole = true;
         } catch (e) {
-          if ((e as { code?: string }).code !== '42710') throw e; // created meanwhile by another run
+          // created meanwhile by a parallel run: duplicate_object, or unique_violation on pg_authid
+          if (!['42710', '23505'].includes((e as { code?: string }).code ?? '')) throw e;
         }
       }
     } finally {
