@@ -91,7 +91,7 @@ Blocks in order (site-kit names): `announcement`, header, `hero`, `stats`, `feat
 | reminders.title | رسائل التذكير والإشعارات | Reminders and notifications |
 | reminders.text | رسائل جاهزة للغياب والمستحقات، وإشعارات فورية بالتحصيل والغياب والمتأخرات. | Ready messages for absences and dues, and live notifications for payments, absences and overdue amounts. |
 | lms.title | المنصة التعليمية | Learning platform |
-| lms.text | إن كان لمركزك موقع تعليمي على tadreb.live، يُشترك الطالب في دورة الشهر تلقائيًا عند سداده. | If your center has a learning site on tadreb.live, a paid month subscribes the student to that month’s course automatically. |
+| lms.text | إن كان لمركزك موقع تعليمي على tadreb.live، يشترك الطالب في دورة الشهر تلقائيًا عند سداده. | If your center has a learning site on tadreb.live, a paid month subscribes the student to that month’s course automatically. |
 | roles.title | الأدوار والصلاحيات | Roles and permissions |
 | roles.text | لكل مستخدم دوره. المدرس يرى مجموعاته ودرجات طلابه فقط، دون المبالغ. | Every user gets a role. Teachers see their own groups and their students’ marks, never the money. |
 | import.title | الاستيراد والتصدير | Import and export |
@@ -142,7 +142,9 @@ Blocks in order (site-kit names): `announcement`, header, `hero`, `stats`, `feat
 | lead | لا تحتاج إلى تركيب أي برنامج. يعمل النظام في المتصفح على الكمبيوتر والهاتف. | Nothing to install. It runs in the browser on a computer or a phone. |
 | step label | الخطوة {{n}} | Step {{n}} |
 | 1.title | أنشئ حسابك | Create your account |
-| 1.text | أدخل اسمك ورقم المحمول، ثم رمز التأكيد الذي يصلك في رسالة. | Enter your name and mobile number, then the confirmation code we send you. |
+| 1.text (instant) | أدخل اسمك ورقم المحمول، ثم رمز التأكيد الذي يصلك في رسالة. | Enter your name and mobile number, then the confirmation code we send you. |
+| 1.text (assisted) | أرسل اسمك ورقم المحمول وبيانات مركزك، ويتصل بك فريقنا لتفعيل مركزك [خلال يوم عمل]. | Send your name, mobile number and center details, and our team will call you to activate your center [within one working day]. |
+| 1.visual (assisted) | بدل خانات رمز التأكيد: بطاقة «تم استلام طلبك» | Instead of the code boxes: a “We have your request” card |
 | 2.title | جهّز مركزك | Set up your center |
 | 2.text | اختر اسم مركزك ورابطه، ثم استورد طلابك من ملف إكسل. | Choose your center’s name and address, then import your students from an Excel file. |
 | 3.title | ابدأ العمل | Start working |
@@ -173,7 +175,7 @@ Blocks in order (site-kit names): `announcement`, header, `hero`, `stats`, `feat
 | plan.name | الباقة الاحترافية | Professional plan |
 | plan.trialTag | تجربة 14 يومًا مجانًا | 14-day free trial |
 | price (no price yet) | تواصل معنا | Contact us |
-| price.note (no price yet) | نحدد السعر مع فريق المبيعات حسب مدة الاشتراك. | Our sales team sets the price with you based on the subscription period. |
+| price.note (no price yet) | يحدد فريق المبيعات السعر معك حسب مدة اشتراك المركز. | Our sales team sets the price with you based on the billing period. |
 | price (with price) | {{monthly}} ج.م شهريًا | EGP {{monthly}} a month |
 | cta.primary | ابدأ تجربتك المجانية | Start your free trial |
 | cta.secondary | تفاصيل الأسعار | Pricing details |
@@ -182,7 +184,7 @@ Blocks in order (site-kit names): `announcement`, header, `hero`, `stats`, `feat
 
 | # | AR question | AR answer | EN question | EN answer |
 |---|---|---|---|---|
-| 1 | هل أحتاج إلى بطاقة دفع لبدء التجربة؟ | لا. تبدأ التجربة برقم المحمول فقط، وتستمر 14 يومًا بكل المزايا. وعند انتهائها تختار الاشتراك الشهري أو السنوي. | Do I need a payment card to start the trial? | No. The trial starts with your mobile number only and lasts 14 days with every feature. When it ends, you choose a monthly or a yearly subscription. |
+| 1 | هل أحتاج إلى بطاقة دفع لبدء التجربة؟ | لا. تبدأ التجربة دون أي بيانات دفع، وتستمر 14 يومًا بكل المزايا. وعند انتهائها تختار الدفع الشهري أو السنوي. | Do I need a payment card to start the trial? | No. The trial starts without any payment details and lasts 14 days with every feature. When it ends, you choose to pay monthly or yearly. |
 | 2 | ماذا يحدث لبياناتي بعد انتهاء التجربة؟ | تبقى بياناتك كما هي. اشترك في أي وقت لتكمل العمل دون انقطاع. ولا نحذف بيانات أي مركز تلقائيًا، ويستطيع مالك المركز تصدير بياناته دائمًا. | What happens to my data after the trial? | It stays as it is. Subscribe at any time to carry on without interruption. We never delete a center’s data automatically, and the center owner can always export it. |
 | 3 | هل يعمل النظام على الهاتف؟ | نعم. يعمل في متصفح الهاتف والكمبيوتر دون تثبيت. وتعمل شاشة الاستقبال وجهاز الحضور الذاتي على كمبيوتر بوضع ملء الشاشة. | Does it work on a phone? | Yes. It runs in the browser on phones and computers with nothing to install. The reception screen and the self check-in device run full screen on a computer. |
 | 4 | هل يمكنني نقل بيانات طلابي من إكسل؟ | نعم. ارفع ملف إكسل أو CSV، واربط أعمدته بحقول النظام، وراجع البيانات قبل الاستيراد. ويتوفر نموذج جاهز بالعربية. | Can I bring my students over from Excel? | Yes. Upload an Excel or CSV file, match its columns to the system’s fields and review the data before importing. A ready-made Arabic template is included. |
@@ -201,7 +203,7 @@ Blocks in order (site-kit names): `announcement`, header, `hero`, `stats`, `feat
 | Key | AR | EN |
 |---|---|---|
 | h2 | جرّب ECMS Pro في مركزك 14 يومًا مجانًا | Try ECMS Pro at your center, free for 14 days |
-| lead | أنشئ حسابك برقم المحمول، واستورد طلابك، وسجّل حضور أول حصة اليوم. | Create your account with your mobile number, import your students and take your first session’s attendance today. |
+| lead | أنشئ حساب مركزك، واستورد طلابك، وسجّل حضور أول حصة. | Create your center’s account, import your students and take your first session’s attendance. |
 | cta.primary | ابدأ تجربتك المجانية | Start your free trial |
 | cta.secondary | احجز عرضًا توضيحيًا | Book a demo |
 | wa | أو تحدّث مع فريق المبيعات عبر واتساب. | Or talk to our sales team on WhatsApp. |

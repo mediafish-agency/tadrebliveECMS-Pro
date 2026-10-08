@@ -15,7 +15,7 @@ resends go by WhatsApp; the slug is reserved for 30 minutes; the password has at
 |---|---|---|
 | title (tab) | إنشاء حساب — ECMS Pro | Create your account — ECMS Pro |
 | headline ✎ | ابدأ تجربتك المجانية لمدة 14 يومًا | Start your 14-day free trial |
-| subhead ✎ | كل المزايا، دون بيانات دفع. يستغرق التسجيل دقيقتين. | Every feature, no payment details. Signing up takes two minutes. |
+| subhead ✎ | كل المزايا، دون بيانات دفع. يستغرق التسجيل دقيقتين. [للمراجعة: في الوضع assisted: «كل المزايا، دون بيانات دفع. أرسل طلبك ويتصل بك فريقنا لتفعيل مركزك.»] | Every feature, no payment details. Signing up takes two minutes. [REVIEW: assisted mode: “Every feature, no payment details. Send your request and our team will call you to activate your center.”] |
 | step.1 | بياناتك | Your details |
 | step.2 | تأكيد الرقم | Confirm your number |
 | step.3 | بيانات مركزك | Your center |
@@ -23,9 +23,9 @@ resends go by WhatsApp; the slug is reserved for 30 minutes; the password has at
 | summary.plan | الباقة الاحترافية · {{period}} | Professional plan · {{period}} |
 | summary.period.month | شهري | Monthly |
 | summary.period.year | سنوي | Yearly |
-| summary.price | تجربة مجانية 14 يومًا، ثم {{price}} ج.م {{per}} | 14-day free trial, then EGP {{price}} {{per}} |
+| summary.price | الفترة التجريبية: 14 يومًا، ثم {{price}} ج.م {{per}} | 14-day free trial, then EGP {{price}} {{per}} |
 | summary.per.month / year | شهريًا / سنويًا | a month / a year |
-| summary.noPrice | تجربة مجانية 14 يومًا، ثم السعر الذي تتفق عليه مع فريق المبيعات | 14-day free trial, then the price agreed with our sales team |
+| summary.noPrice | الفترة التجريبية: 14 يومًا، ثم السعر الذي تتفق عليه مع فريق المبيعات | 14-day free trial, then the price agreed with our sales team |
 | summary.change | تغيير | Change |
 | back | السابق | Back |
 | next | التالي | Next |
@@ -116,7 +116,7 @@ resends go by WhatsApp; the slug is reserved for 30 minutes; the password has at
 | check.domain | تفعيل الرابط | Activating the address |
 | state.pending / running / done / failed | في الانتظار / قيد التنفيذ… / تم / تعذّر | Waiting / In progress… / Done / Failed |
 | success.title ✎ | مركزك جاهز | Your center is ready |
-| success.body ✎ | بدأت تجربتك المجانية لمدة 14 يومًا. سجّل الدخول الآن لتستورد طلابك وتنشئ مجموعاتك. | Your 14-day free trial has started. Sign in now to import your students and create your groups. |
+| success.body ✎ | بدأت الفترة التجريبية لمركزك، ومدتها 14 يومًا. سجّل الدخول الآن لتستورد طلابك وتنشئ مجموعاتك. | Your 14-day free trial has started. Sign in now to import your students and create your groups. |
 | success.url | رابط مركزك: {{url}} | Your center’s address: {{url}} |
 | success.cta | الدخول إلى مركزك | Go to your center |
 | failure.title | تعذّر تجهيز المركز | We could not set up your center |
@@ -154,4 +154,4 @@ Steps 1 and 3 without the code; the password is stored hashed until an admin app
 
 | AR | EN |
 |---|---|
-| السيد {{owner}} المحترم، تم تفعيل مركزكم «{{center}}» على ECMS Pro. رابط الدخول: {{url}}/admin/login — رقم الدخول: {{phone}}. كلمة المرور هي التي اخترتموها عند التسجيل. بدأت تجربتكم المجانية لمدة 14 يومًا. فريق ECMS Pro | Dear {{owner}}, your center “{{center}}” is now active on ECMS Pro. Sign in at {{url}}/admin/login with the number {{phone}} and the password you chose when signing up. Your 14-day free trial has started. The ECMS Pro team |
+| السيد {{owner}} المحترم، تم تفعيل مركزكم «{{center}}» على ECMS Pro. رابط الدخول: {{url}}/admin/login — رقم الدخول: {{phone}}. كلمة المرور هي التي اخترتموها عند التسجيل. بدأت الفترة التجريبية لمركزكم، ومدتها 14 يومًا. فريق ECMS Pro | Dear {{owner}}, your center “{{center}}” is now active on ECMS Pro. Sign in at {{url}}/admin/login with the number {{phone}} and the password you chose when signing up. Your 14-day free trial has started. The ECMS Pro team |

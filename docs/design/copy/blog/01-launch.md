@@ -14,8 +14,8 @@ excerpt_en: An Arabic-first system for running education centers, from the card 
 يبدأ يوم المركز التعليمي قبل أول حصة وينتهي بعد آخرها: طلاب يدخلون ويخرجون كل ساعة، وكشوف حضور، ومدفوعات شهرية،
 وأولياء أمور ينتظرون أخبار أبنائهم. ولسنوات أدارت مراكز كثيرة هذا كله بالدفاتر وملفات إكسل والمكالمات.
 
-اليوم نفتح ECMS Pro لكل المراكز التعليمية في مصر. يمكنك إنشاء حساب لمركزك في دقيقتين، وتجربته بكل مزاياه لمدة 14 يومًا،
-دون بيانات دفع.
+اليوم نفتح ECMS Pro لكل المراكز التعليمية في مصر. اطلب حسابًا لمركزك من صفحة «ابدأ تجربتك المجانية»، وجرّبه بكل مزاياه
+لمدة 14 يومًا، دون بيانات دفع.
 
 ### ما الذي يفعله ECMS Pro؟
 
@@ -59,8 +59,8 @@ An education center’s day starts before the first session and ends after the l
 hour, attendance registers, monthly fees and parents waiting for news of their children. For years many centers have run
 all of this with notebooks, Excel files and phone calls.
 
-Today we are opening ECMS Pro to every education center in Egypt. You can create an account for your center in two
-minutes and try every feature for 14 days, with no payment details.
+Today we are opening ECMS Pro to every education center in Egypt. Ask for an account for your center from the “Start
+your free trial” page and try every feature for 14 days, with no payment details.
 
 ### What does ECMS Pro do?
 

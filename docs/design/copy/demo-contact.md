@@ -55,7 +55,7 @@ Both pages post to `POST /api/public/leads` (JS fetch) or `/api/public/leads/for
 | name | الاسم | Your name | required |
 | phone | رقم المحمول | Mobile number | required, Egyptian mobile |
 | email | البريد الإلكتروني (اختياري) | Email (optional) | optional |
-| topic | الموضوع | Topic | required: «سؤال عن النظام» / «الأسعار والاشتراك» / «الدفع والفواتير» / «شراكة» / «موضوع آخر» — "A question about the system" / "Pricing and subscription" / "Payments and invoices" / "Partnership" / "Something else" |
+| topic | الموضوع | Topic | required: «سؤال عن النظام» / «الأسعار واشتراك المركز» / «الدفع والفواتير» / «شراكة» / «موضوع آخر» — "A question about the system" / "Pricing and subscription" / "Payments and invoices" / "Partnership" / "Something else" |
 | center_name | اسم المركز (اختياري) | Center name (optional) | optional |
 | message | رسالتك | Your message | required, 10–2,000 |
 | consent.marketing | أرغب في تلقي أخبار ECMS Pro وعروضه. | Send me ECMS Pro news and offers. | optional |

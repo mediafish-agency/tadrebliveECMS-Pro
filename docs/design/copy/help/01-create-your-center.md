@@ -9,7 +9,11 @@ excerpt_en: From “Start your free trial” to your first recorded session, ste
 
 ## العربية
 
-يستغرق إنشاء مركزك دقيقتين، وتبدأ معه تجربة مجانية لمدة 14 يومًا بكل المزايا، دون بيانات دفع.
+تنشئ مركزك من صفحة «ابدأ تجربتك المجانية»، وتبدأ معه تجربة مجانية لمدة 14 يومًا بكل المزايا، دون بيانات دفع.
+
+> **إن ظهر لك زر «إرسال الطلب» بدل «إرسال رمز التأكيد»** فالتسجيل يعمل الآن بالمراجعة: أدخل بياناتك وبيانات مركزك
+> وكلمة المرور، ثم اضغط «إرسال الطلب». يتصل بك فريقنا لتفعيل مركزك، ثم تصلك عبر واتساب رسالة فيها رابط مركزك ورقم
+> الدخول، وتبدأ الفترة التجريبية من يوم التفعيل. الخطوة «أدخل الرمز» لا تظهر في هذه الحالة.
 
 ### ١. أنشئ حسابك
 
@@ -42,7 +46,12 @@ excerpt_en: From “Start your free trial” to your first recorded session, ste
 
 ## English
 
-Creating your center takes two minutes and starts a 14-day free trial with every feature, with no payment details.
+You create your center from the “Start your free trial” page, and a 14-day free trial with every feature starts with it, with no payment details.
+
+> **If you see “Send request” instead of “Send confirmation code”**, signup currently works by review: enter your details,
+> your center’s details and a password, then press “Send request”. Our team calls you to activate your center, then
+> sends you a WhatsApp message with its address and your sign-in number; the trial starts on the day it is activated.
+> There is no code step in this case.
 
 ### 1. Create your account
 

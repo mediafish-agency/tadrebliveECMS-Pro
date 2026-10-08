@@ -1,0 +1,68 @@
+# Arabic lint for the copy deck and the M1.1 mocks (docs/ARABIC-STYLE.md). Usage: python3 docs/design/copy/lint.py
+# (exit 1 on a finding; seo.py runs it too). CI's scripts/test/arabic-lint.spec.ts (p1-0) scans only the i18n files and
+# the CMS seed, so until C1b turns this deck into apps/api/src/cms/seed/** this script is what keeps it clean:
+#  - the same three rule sets as that spec (colloquial words, the glossary's «Avoid» words, hamza errors), kept in step
+#    by hand: whole words, with the usual proclitics و ف ب ل ك;
+#  - the SaaS rows of the glossary: the center's subscription is «اشتراك المركز», never «الاشتراك» alone (that is a
+#    group enrollment); the lifecycle words are «مهلة السداد»، «للقراءة فقط»، «مغلق / يُغلق»;
+#  - app texts (the signup wizard) say «الفترة التجريبية»; «تجربتك المجانية» stays a marketing CTA.
+# A line that must keep a flagged word goes in ALLOW with the reason.
+import pathlib, re, sys
+
+AR = '؀-ۿ'
+
+COLLOQUIAL = ['مش', 'ده', 'دي', 'اللي', 'عايز', 'عايزة', 'لسه', 'إيه', 'ايه', 'فين', 'كده', 'دلوقتي', 'النهارده', 'بكرة', 'امبارح',
+              'تاني', 'تانية', 'عشان', 'علشان', 'مفيش', 'خلاص', 'برضه', 'برضو', 'كمان', 'إزاي', 'ازاي', 'زي', 'بتاع', 'بتاعة', 'هيتم',
+              'هيكون', 'هتكون', 'بيتم', 'اتلغى', 'اتحفظ', 'ياريت', 'معلش']
+AVOID = ['السنتر', 'سنتر', 'الجوال', 'الموبايل', 'موبايل', 'الباسورد', 'كلمة السر', 'الفلاتر', 'الشيت', 'الكورس', 'الكورسات', 'اللينك',
+         'اللوجو', 'السيرفر', 'السيستم', 'الباركود', 'الكيوسك', 'غايب', 'ميعاد', 'الإنستانس', 'الهوم ورك', 'الامتحان',
+         # site terms (copy/README.md)
+         'الكوكيز', 'ديمو', 'الديمو', 'التريال', 'السيلز', 'الليد', 'البلان']
+HAMZA = ['اضافة', 'الاضافة', 'الغاء', 'الالغاء', 'اعادة', 'ارسال', 'الارسال', 'اعدادات', 'الاعدادات', 'انشاء', 'اخرى', 'الاسبوع', 'اسبوع',
+         'اكثر', 'اقل', 'اول', 'الاول', 'الى', 'اذا', 'ايضا', 'ايضًا', 'إسم', 'الإسم', 'إستيراد', 'إستخدام', 'إختيار', 'إنتظار', 'إشتراك',
+         'إستعادة', 'إنتهى', 'إنتهت', 'إستمرار', 'إتصال', 'الإتصال', 'إستخراج']
+BARE = {'مش', 'ده', 'دي', 'زي'}  # a proclitic makes these correct MSA («لدي»، «بزي»، «ودي»)
+
+def word(w, proclitics=True):
+    pre = '' if w in BARE or not proclitics else '(?:[وفبلك]{0,2})'
+    return re.compile(f'(?<![{AR}]){pre}{w.replace(" ", r"\s+")}(?![{AR}])')
+
+RULES = [(f'colloquial «{w}»', word(w)) for w in COLLOQUIAL] + [(f'glossary «{w}»', word(w)) for w in AVOID] + \
+        [(f'hamza «{w}»', word(w)) for w in HAMZA] + [
+    # «الاشتراك» / «الاشتراكات» alone (also «بالاشتراك»، «للاشتراك»، «والاشتراك»): a group enrollment, never the SaaS subscription
+    ('«الاشتراك» alone → «اشتراك المركز» (or «الدفع الشهري / السنوي»)', re.compile(f'(?<![{AR}])[وفبك]?(?:ال|لل)اشتراك(?:ات)?(?![{AR}])')),
+    ('grace period → «مهلة السداد»', re.compile(f'(?<![{AR}])(?:فترة|مدة) (?:ال)?سماح(?![{AR}])')),
+    ('locked → «يُغلق / مغلق»', re.compile(f'(?<![{AR}])[وف]?(?:يُقفل|يقفل|الإقفال|إقفال|مقفل)(?![{AR}])')),
+    ('view only → «للقراءة فقط»', re.compile(f'(?<![{AR}])(?:ال|لل)?عرض فقط')),
+]
+# the signup wizard is app text: «الفترة التجريبية» (docs/ARABIC-STYLE.md glossary), «تجربتك المجانية» only in its CTA headline
+APP_FILES = {'signup.md'}
+APP_RULES = [('app text: free trial → «الفترة التجريبية»', re.compile(f'(?<![{AR}])(?:ال)?تجربة (?:ال)?مجانية|تجربتكم المجانية'))]
+
+# (file name, phrase on the line) → reason
+ALLOW = {
+    ('*', 'الاشتراك الآن'): 'the subscribe button of the app (ARABIC-STYLE glossary: «الاشتراك الآن»)',
+}
+
+def lint(root):
+    root = pathlib.Path(root)
+    targets = [p for p in sorted(root.rglob('*.md')) if p.name != 'README.md']
+    targets += sorted((root.parent / 'mock').glob('*.html'))
+    out = []
+    for p in targets:
+        rules = RULES + (APP_RULES if p.name in APP_FILES else [])
+        for n, line in enumerate(p.read_text(encoding='utf8').splitlines(), 1):
+            if not re.search(f'[{AR}]', line):
+                continue
+            for label, rx in rules:
+                for m in rx.finditer(line):
+                    if any((f in ('*', p.name)) and phrase in line and m.group(0) in phrase for (f, phrase) in ALLOW):
+                        continue
+                    out.append(f'{p.relative_to(root.parent)}:{n}: {label}: …{line[max(0, m.start() - 30):m.end() + 30]}…')
+    return out
+
+if __name__ == '__main__':
+    here = pathlib.Path(__file__).resolve().parent
+    found = lint(sys.argv[1] if len(sys.argv) > 1 else here)
+    print('\n'.join(found) or 'arabic lint: clean')
+    sys.exit(1 if found else 0)

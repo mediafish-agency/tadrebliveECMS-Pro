@@ -24,33 +24,34 @@
 
 - **المستخدمون:** مالك المركز ومن يضيفهم إلى حساب المركز من موظفين ومدرسين وأجهزة.
 - **بيانات المركز:** كل ما يُدخله المركز أو مستخدموه في الخدمة، ومنها بيانات الطلاب وأولياء الأمور والمدفوعات والدرجات.
-- **اشتراك المركز:** الاشتراك المدفوع في الخدمة، شهريًا أو سنويًا.
-- **التجربة المجانية:** فترة استخدام مجانية لكل المزايا مدتها 14 يومًا من إنشاء المركز.
+- **اشتراك المركز:** استخدام المركز للخدمة مقابل مبلغ يُدفع شهريًا أو سنويًا.
+- **الفترة التجريبية** («التجربة المجانية»): فترة استخدام مجانية لكل المزايا مدتها 14 يومًا من إنشاء المركز.
 
 ### ٣. الحساب
 
-١. يُنشأ الحساب برقم محمول يُتحقق منه برمز تأكيد. ولكل رقم محمول تجربة مجانية واحدة.
+١. يُنشأ الحساب برقم محمول يُتحقق منه برمز تأكيد. ولكل رقم محمول فترة تجريبية واحدة.
 ٢. تلتزم بأن تكون بيانات التسجيل صحيحة ومحدثة، وبالحفاظ على سرية كلمات المرور. ومالك المركز مسؤول عن المستخدمين الذين يضيفهم
 وعن صلاحياتهم.
 ٣. يعمل المركز على رابط خاص (`<slug>.ecms.tadreb.live`) يُختار عند التسجيل ولا يمكن تغييره، وبقاعدة بيانات مستقلة.
 ٤. يحق لنا رفض أي تسجيل أو إيقافه إذا ظهر أنه مخالف لهذه الشروط أو أنه تكرار لتجربة سابقة.
 
-### ٤. التجربة المجانية
+### ٤. الفترة التجريبية
 
-١. تتاح كل المزايا خلال التجربة دون مقابل ودون بيانات دفع.
-٢. عند انتهاء التجربة دون اشتراك: يستمر المركز بكامل المزايا مدة سماح قدرها [3] أيام، ثم يصبح للعرض والتصدير فقط مدة [7]
-أيام، ثم يُقفل حتى الاشتراك، ويبقى بإمكان مالك المركز الدخول والدفع وتصدير البيانات. وقد نعدل هذه المدد بإشعار مسبق.
+١. تتاح كل المزايا خلال الفترة التجريبية دون مقابل ودون بيانات دفع.
+٢. عند انتهاء الفترة التجريبية دون أن يشترك المركز: يستمر بكامل المزايا مهلة سداد قدرها [3] أيام، ثم يصبح «للقراءة فقط»
+(العرض والتصدير) مدة [7] أيام، ثم يُغلق حتى يشترك، ويبقى بإمكان مالك المركز الدخول والدفع وتصدير البيانات. وقد نعدل هذه المدد بإشعار مسبق.
 ٣. لا نحذف بيانات أي مركز تلقائيًا (انظر البند ٨).
 
-### ٥. الاشتراك والأسعار والدفع
+### ٥. اشتراك المركز والأسعار والدفع
 
 ١. الأسعار المعلنة بالجنيه المصري و**شاملة ضريبة القيمة المضافة 14%** وفق القانون رقم 67 لسنة 2016.
-٢. يُدفع الاشتراك مقدمًا عن المدة المختارة (شهر أو سنة) عبر بوابة فوري (Fawry) بالوسائل التي تتيحها. ولا نحفظ بيانات
+٢. يُدفع اشتراك المركز مقدمًا عن المدة المختارة (شهر أو سنة) عبر بوابة فوري (Fawry) بالوسائل التي تتيحها. ولا نحفظ بيانات
 البطاقات، ولا نخصم أي مبلغ تلقائيًا.
-٣. إذا اشتركت أثناء التجربة، تبدأ المدة المدفوعة في اليوم التالي لانتهائها.
-٤. تُصدر فاتورة التجديد قبل نهاية المدة بـ[7] أيام في الاشتراك الشهري وبـ[14] يومًا في السنوي، ومعها رابط الدفع. وإن لم
-تُسدد في موعدها يستمر المركز بكامل المزايا [7] أيام، ثم يصبح للعرض فقط [7] أيام، ثم يُقفل حتى السداد.
-٥. يسري تغيير مدة الاشتراك (من شهري إلى سنوي أو العكس) من التجديد التالي، دون حساب فروق عن المدة الجارية.
+٣. إذا اشتركت أثناء الفترة التجريبية، تبدأ المدة المدفوعة في اليوم التالي لانتهائها.
+٤. تُصدر فاتورة التجديد قبل نهاية المدة بـ[7] أيام إذا كان الدفع شهريًا، وبـ[14] يومًا إذا كان سنويًا، ومعها رابط الدفع.
+وإن لم تُسدد في موعدها يستمر المركز بكامل المزايا مهلة سداد قدرها [7] أيام، ثم يصبح «للقراءة فقط» [7] أيام، ثم يُغلق
+حتى السداد.
+٥. يسري تغيير مدة اشتراك المركز (من شهري إلى سنوي أو العكس) من التجديد التالي، دون حساب فروق عن المدة الجارية.
 ٦. يجوز لنا تعديل الأسعار بإشعار مسبق لا يقل عن [30] يومًا، ويسري السعر الجديد من التجديد التالي لتاريخ الإشعار.
 ٧. تصدر الفاتورة باسم المركز وبياناته الضريبية التي يقدمها، وهو مسؤول عن صحتها.
 
@@ -68,11 +69,11 @@
 موافقة أولياء الأمور حيث يلزم، وبخاصة أن بيانات الأطفال من البيانات الحساسة.
 ٣. رسائل واتساب التي يرسلها المركز من الخدمة تُرسل من حساب واتساب الخاص بموظفه، والمركز مسؤول عن مضمونها وعن التزامه
 بشروط واتساب.
-٤. يستطيع مالك المركز تصدير بيانات مركزه في أي وقت، ومنها خلال مدد العرض فقط والإقفال.
+٤. يستطيع مالك المركز تصدير بيانات مركزه في أي وقت، ومنها خلال مدة «للقراءة فقط» وبعد إغلاق الحساب.
 
 ### ٨. انتهاء الخدمة والاحتفاظ بالبيانات
 
-١. بعد انتهاء الاشتراك أو التجربة وانقضاء مدد العرض والإقفال، يصبح المركز «مرشحًا للأرشفة». لا تُحذف قاعدة بيانات أي مركز
+١. بعد انتهاء اشتراك المركز أو الفترة التجريبية وانقضاء مدة «للقراءة فقط» وإغلاق الحساب، يصبح المركز «مرشحًا للأرشفة». لا تُحذف قاعدة بيانات أي مركز
 تلقائيًا؛ تؤرشف بقرار إداري بعد إشعار مالك المركز، ولا تُحذف إلا بعد أخذ نسخة منها [مدة الاحتفاظ بالأرشيف: —].
 ٢. يحق لمالك المركز طلب حذف بيانات مركزه نهائيًا بعد تصديرها، ونستجيب خلال [30] يومًا، مع الاحتفاظ بما يلزمنا القانون
 بالاحتفاظ به، مثل الفواتير.
@@ -95,7 +96,7 @@
 
 ### ١٢. الملكية الفكرية
 
-الخدمة وتصميمها وبرمجياتها وعلاماتها ملك للشركة. ولك حق استخدام الخدمة لإدارة مركزك طوال مدة الاشتراك، دون أي حق في نسخها أو
+الخدمة وتصميمها وبرمجياتها وعلاماتها ملك للشركة. ولك حق استخدام الخدمة لإدارة مركزك طوال مدة اشتراك المركز، دون أي حق في نسخها أو
 إعادة بيعها.
 
 ### ١٣. حدود المسؤولية
@@ -131,8 +132,8 @@ bind the education center they register (the “Center”) to these terms and th
 
 - **Users:** the Center Owner and the staff, teachers and devices they add to the Center’s account.
 - **Center Data:** everything the Center or its Users enter into the Service, including students’, guardians’, payment and marks data.
-- **Center subscription:** the paid subscription to the Service, monthly or yearly.
-- **Free trial:** 14 days of free use of every feature from the day the Center is created.
+- **Center subscription:** the Center’s use of the Service for a fee paid monthly or yearly.
+- **Trial period** (“free trial”): 14 days of free use of every feature from the day the Center is created.
 
 ### 3. Your account
 
@@ -144,7 +145,7 @@ bind the education center they register (the “Center”) to these terms and th
 ### 4. The free trial
 
 1. Every feature is available during the trial, free and without payment details.
-2. If the trial ends without a subscription: the Center keeps full access for a [3]-day grace period, then becomes view-and-export only for [7] days, then is locked until it subscribes; the Center Owner can still sign in, pay and export. We may change these periods with prior notice.
+2. If the trial period ends without a subscription: the Center keeps full access for [3] days to pay, then becomes read-only (view and export) for [7] days, then is closed until it subscribes; the Center Owner can still sign in, pay and export. We may change these periods with prior notice.
 3. We never delete a Center’s data automatically (see section 8).
 
 ### 5. Subscription, prices and payment
@@ -152,7 +153,7 @@ bind the education center they register (the “Center”) to these terms and th
 1. Prices are in Egyptian pounds and **include 14% VAT** under Law No. 67 of 2016.
 2. The subscription is paid in advance for the chosen period (a month or a year) through Fawry, by the methods it offers. We do not store card details and never charge automatically.
 3. If you subscribe during the trial, the paid period starts the day after the trial ends.
-4. The renewal invoice is issued [7] days before a monthly period ends and [14] days before a yearly one, with a payment link. If it is not paid on time, the Center keeps full access for [7] days, then becomes view-only for [7] days, then is locked until payment.
+4. The renewal invoice is issued [7] days before a monthly period ends and [14] days before a yearly one, with a payment link. If it is not paid on time, the Center keeps full access for [7] days to pay, then becomes read-only for [7] days, then is closed until payment.
 5. A change of period (monthly to yearly or back) applies from the next renewal, with no proration for the current period.
 6. We may change prices with at least [30] days’ notice; the new price applies from the first renewal after the notice.
 7. Invoices are issued in the Center’s name with the tax details it provides, and it is responsible for their accuracy.
@@ -167,11 +168,11 @@ bind the education center they register (the “Center”) to these terms and th
 1. Center Data belongs to the Center. We use it only to provide, support and secure the Service for the Center; we do not sell it or use it for advertising.
 2. **The Center is the controller** of students’ and guardians’ data under Personal Data Protection Law No. 151 of 2020, **and we process it on the Center’s behalf**, on its instructions and under the data processing annex [to be drafted and attached]. The Center must have a lawful basis to collect it, including guardians’ consent where required, particularly as children’s data is sensitive data.
 3. WhatsApp messages the Center sends from the Service go out from its staff member’s own WhatsApp account; the Center is responsible for their content and for complying with WhatsApp’s terms.
-4. The Center Owner can export the Center’s data at any time, including during the view-only and locked periods.
+4. The Center Owner can export the Center’s data at any time, including while read-only and after the account is closed.
 
 ### 8. End of service and data retention
 
-1. Once a subscription or trial has ended and the view-only and locked periods have passed, the Center becomes an “archive candidate”. No Center database is deleted automatically: it is archived by an administrative decision after notifying the Center Owner, and deleted only after a copy is taken [archive retention period: —].
+1. Once the Center subscription or the trial period has ended, the read-only period has passed and the account is closed, the Center becomes an “archive candidate”. No Center database is deleted automatically: it is archived by an administrative decision after notifying the Center Owner, and deleted only after a copy is taken [archive retention period: —].
 2. The Center Owner may ask for the Center’s data to be permanently deleted after exporting it; we act within [30] days, keeping only what the law requires us to keep, such as invoices.
 
 ### 9. Acceptable use
