@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-08 03:00. **PRODUCTION = 03f635d** (marks «الدرجات»: recitation / homework on the attendance sheet, exams, results link /s/, WhatsApp results; refunds; receipt logo / QR; LMS integration; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notifications + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). Nothing in progress. All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
+> Read this first when resuming. Last updated: 2026-10-08 15:45. **PRODUCTION = 7c9be78** (reception screen /pos + self check-in kiosk /kiosk + student cards + money privacy for teachers; marks «الدرجات»: recitation / homework on the attendance sheet, exams, results link /s/, WhatsApp results; refunds; receipt logo / QR; LMS integration; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notifications + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). Nothing in progress. All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
 
 ## 1. Original task and final objectives
 - **Round 1:** a SaaS for Egyptian education centers.
@@ -249,6 +249,53 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
   - Fix: `CREATE_ROUTES.exam = '/m/exam/new'`. `ExamNew` lets you pick an open group in scope, then opens the same create dialog, then the new sheet.
   - e2e: exam-role-grant.spec covers the owner adding an exam from the list.
   - The first deploy attempt was cut off by a session end; production stayed on f8e71ef. Redeployed with a backup; healthy.
+
+## 6m. Reception screen (POS), self check-in kiosk, student cards (user request 2026-10-08): DEPLOYED 7c9be78
+- **Owner decisions:**
+  - Staff POS plus a separate student self check-in kiosk.
+  - Student cards printed from the system (QR + Code128).
+  - Silent printing via Chrome/Edge `--kiosk --kiosk-printing` (docs/POS-SETUP.md).
+  - A daily cashier summary («ملخص اليوم»).
+  - The kiosk shows name + session only; otherwise «راجع الاستقبال».
+  - One staff account per terminal.
+  - Labels: «شاشة الاستقبال», «الحضور الذاتي», «جهاز الحضور الذاتي».
+- **API:**
+  - modules/pos: lookup (code with Arabic-layout normalisation, national ID, phones, name; the card comes inline), the POS card (today's sessions, open exams, money only with canSeeBalances), the cashier summary (Cairo day of created_at), cards; kiosk check-in.
+  - Attendance write modes set / ifUnmarked / checkIn, returning `kept`; an omitted note keeps the stored one.
+  - Single-student check-in (`POST /api/sessions/:id/check-in`): never marks the session done, the server decides late.
+  - Marks PATCH for one student; exam results keep an omitted note.
+  - Migration 0011: `self_checkin_before_min`, 3 indexes, kiosk role.
+- **Web:**
+  - /pos: outside the shell; scan router reads `e.code`; TuiKeypad; in-page silent print queue that never calls window.open; terminal settings; wake lock.
+  - /kiosk: locked via kioskLockGuard.
+  - /print/cards: A4 sheet of 10 or one CR80 card per page.
+  - The attendance sheet sends modes, so a stale sheet never overwrites a door check-in.
+- **Privacy fix (found during design):**
+  - teachers and assistants could read the student money fields through /api/m/student;
+  - now: money fields are silently dropped from `fields`, and filters, sorts and sums using them are 403;
+  - money endpoints and the money models are refused for teacher-limited users;
+  - the web hides them.
+- **Process:** step 0 contract by agent A1, then A1 (API) ∥ W1 (POS / kiosk / sheet) ∥ W2 (cards / settings / docs / privacy web).
+- **Independent review:**
+  - Blocker B1 (after a payment the next keypress appended to the old amount, e.g. 3005), fixed.
+  - S1: an unanswered payment keeps its idempotency key across clears.
+  - S2: old cached tabs no longer get 403.
+  - S3: teacher money endpoints refused.
+  - S4: the back-navigation bounce.
+  - Plus nits; all fixed with tests.
+- **Gates on int 7c9be78:**
+  - typecheck clean;
+  - vitest 158 files / 1737 passed / 0 failed;
+  - build without warnings, initial 928.06 kB / 221.23 kB;
+  - e2e 14/14 (pos, kiosk, cards, full, attendance-guest, attendance-lesson, marks, exams, exam-role-grant, refund, receipt, notifications, navigation, users-roles) and 24/24 (time-input, m2o, smoke);
+  - local migrate: 550 OK, wademo is the known failure.
+- **Production 2026-10-08 15:36:**
+  - backup OK; deploy 7c9be78; 0011 applied on both centers, 0 failed;
+  - SQL: kiosk role id 7 after owner, self_checkin_before_min = 30, the 3 indexes present, payments balanced;
+  - every /api/pos, /api/kiosk, cards and check-in endpoint returns 401 logged out;
+  - /pos redirects to login with 0 console errors;
+  - RSS 130 MB, 0 errors.
+- **Owner to do (needs hardware and staff sign-in):** set up one reception PC with docs/POS-SETUP.md (Chrome kiosk shortcut, thermal printer as default, USB scanner), print student cards, try scan → collect (silent print) → check-in → marks. For the kiosk: create a user with the role «جهاز الحضور الذاتي» and open /kiosk on the door PC.
 
 ## 6b. Other possible next steps (not requested yet)
 1. Host the desktop installers for download, e.g. `/downloads` on the VPS, or trigger the GitHub workflow for Windows.
