@@ -97,8 +97,9 @@ revive deleted personal data. **[legal]** confirm that this backup window is acc
 - **Minimal fields.** Leads and signups collect only what sales and provisioning need; email is optional; the students
   range is a bucket, not a count.
 - **No raw phone in OTP storage.** `phone_hash` is an HMAC; the raw number reaches Odoo only in memory to deliver the code.
-- **No code at rest anywhere.** ECMS stores `code_hmac`; Odoo stores neither the code nor a hash of it, and its params
-  hash leaves the code out.
+- **No code at rest in ECMS or Odoo.** ECMS stores `code_hmac`; Odoo stores neither the code nor a hash of it, and its
+  params hash leaves the code out. The SMS provider (e&) and Meta necessarily carry the message that holds the code, in
+  transit and under their own retention (a 5-minute code, single use, so a copy left there is worthless after expiry).
 - **Analytics are optional and server-side.** No third-party script on any ECMS origin (it would share the origin with
   `/admin` and could mint a platform-owner token); events leave our servers only with consent.
 - **RUM without identifiers.** 20% sampling, aggregates only.
