@@ -18,6 +18,9 @@ coverage/
 test-results/
 playwright-report/
 
+# a worktree's scratch: untracked proxy files, the pinned Caddy / rclone binaries (docs/OPS.md), build logs
+.tmp/
+
 # os/editor
 .DS_Store
 .idea/
