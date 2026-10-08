@@ -10,7 +10,8 @@
  *      <base>/m/student/<id>; its card and receipt print pages open in a new tab at the ROOT (/print/…, as
  *      window.open('/print/…') does); a reload keeps the URL; the logo goes back to the dashboard;
  *   3. the public receipt link: /r/<token> signed out; /admin/r/<token> restores no session either;
- *   4. no console errors.
+ *   4. under /admin no script, style, icon, translation or API request goes to /admin/… (index.html keeps
+ *      <base href="/">); no console errors.
  *   E2E_PLATFORM_URL=http://ecms.localhost:4310 E2E_PLATFORM_EMAIL=… E2E_PLATFORM_PASSWORD=… npx playwright test e2e/route-move.spec.ts
  */
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
@@ -64,6 +65,12 @@ async function openTab(page: Page, link: Locator): Promise<Page> {
 async function staffFlow(browser: Browser, center: ProvisionedCenter, setup: Setup, base: string, errors: string[]): Promise<void> {
   const page = await freshPage(browser, errors);
   const origin = center.url;
+  // index.html keeps <base href="/">: under /admin only the pages themselves are /admin/… — scripts, styles, icons,
+  // translations and API calls all stay at the root
+  const underAdmin: string[] = [];
+  page.context().on('request', (r) => {
+    if (r.resourceType() !== 'document' && new URL(r.url()).pathname.startsWith('/admin')) underAdmin.push(`${r.resourceType()} ${r.url()}`);
+  });
 
   await test.step(`${base || '/'}: a deep link signed out → ${base}/login?returnUrl → back there after signing in`, async () => {
     await page.goto(`${origin}${base}/m/student`);
@@ -132,6 +139,7 @@ async function staffFlow(browser: Browser, center: ProvisionedCenter, setup: Set
     await expect.poll(() => pathOf(page)).toMatch(dashboardPath(base));
   });
 
+  expect(underAdmin, 'sub-resources requested under /admin').toEqual([]);
   await page.context().close();
 }
 
