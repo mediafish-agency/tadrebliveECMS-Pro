@@ -1,4 +1,4 @@
-import { inject } from '@angular/core';
+import { inject, isDevMode } from '@angular/core';
 import { Router, type Routes } from '@angular/router';
 import { AppContext } from './core/context/app-context';
 import { authGuard, guestGuard } from './core/auth/auth.guard';
@@ -11,8 +11,8 @@ import { unsavedChangesGuard } from './engine/form/pending-changes';
  * Route owners: F1 = shell/login/settings/platform, F2 = engine (/m/:model...), F3 = import/attendance/payments/dashboard.
  */
 export const routes: Routes = [
-  // DEV-ONLY design system showcase (docs/DESIGN.md); not linked anywhere.
-  { path: 'design', loadComponent: () => import('./features/design/design-showcase.page').then((m) => m.DesignShowcasePage) },
+  // DEV-ONLY design system showcase (docs/DESIGN.md); not linked anywhere, and no route at all in a production build.
+  ...(isDevMode() ? [{ path: 'design', loadComponent: () => import('./features/design/design-showcase.page').then((m) => m.DesignShowcasePage) }] : []),
   { path: 'login', canActivate: [guestGuard], loadComponent: () => import('./features/auth/login.page').then((m) => m.LoginPage) },
   // Public «تطبيق الكمبيوتر» page on every host (platform and centers), signed in or not: reads /downloads/manifest.json.
   { path: 'download', loadComponent: () => import('./features/download/download.page').then((m) => m.DownloadPage) },
