@@ -17,7 +17,6 @@
     "submit": "Search",
     "byName": "Search by name",
     "clear": "Clear",
-    "searching": "Searching…",
     "pickTitle": "Search by name",
     "pickLabel": "Student",
     "pickPlaceholder": "Type the student's name or code",
@@ -30,12 +29,10 @@
   "candidates": {
     "title": "Pick the student",
     "more": "There are more results. Type more of the name or code to narrow them.",
-    "guardian": "Guardian",
-    "open": "Open"
+    "guardian": "Guardian"
   },
   "card": {
     "code": "Code",
-    "grade": "Grade",
     "archived": "Archived",
     "groups": "Groups",
     "noGroups": "Not enrolled in any group",
@@ -45,7 +42,6 @@
     "overdue": "Overdue",
     "credit": "Credit",
     "lastPayment": "Last receipt",
-    "noDue": "Nothing due",
     "phone": "Mobile",
     "guardian": "Guardian"
   },
@@ -97,7 +93,6 @@
     "otherTitle": "Today's sessions in other groups",
     "otherNone": "No other sessions today",
     "otherAdd": "Add and check in",
-    "loading": "Loading…",
     "phase": {
       "upcoming": "Upcoming",
       "live": "In progress",
@@ -110,10 +105,7 @@
     "homework": "Homework",
     "save": "Save",
     "needCheckIn": "Check the student in first to enter marks.",
-    "off": "Recitation and homework marks are off in the center settings.",
-    "none": "No sessions today for this student",
-    "of": "out of {{max}}",
-    "invalid": "Enter a number from 0 to {{max}}"
+    "none": "No sessions today for this student"
   },
   "exams": {
     "none": "No recent exams for this student",
@@ -122,9 +114,7 @@
     "note": "Note",
     "save": "Save",
     "published": "Results published",
-    "of": "out of {{max}}",
-    "guest": "Not on the group's sheet",
-    "invalid": "Enter a number from 0 to {{max}}"
+    "of": "out of {{max}}"
   },
   "msg": {
     "notFound": "No student matches this code or name: {{q}}",
@@ -155,7 +145,6 @@
     "title": "Today's summary",
     "date": "Date",
     "cashier": "User",
-    "generatedAt": "Prepared at",
     "collected": "Collected",
     "refunded": "Refunded",
     "net": "Net",
@@ -169,13 +158,11 @@
     "amount": "Amount",
     "time": "Time",
     "kind": {
-      "payment": "Collection",
       "refund": "Refund"
     },
     "void": "Void",
     "backdated": "Back-dated",
     "voided": "Voided later (not in the totals): {{n}}",
-    "voidedAmount": "Voided amount",
     "backdatedCount": "Recorded today with an earlier date: {{n}}",
     "receipts": "Receipt numbers",
     "empty": "You have no transactions today",
@@ -183,14 +170,18 @@
     "refresh": "Refresh",
     "close": "Close",
     "signature": "Received by",
-    "printedAt": "Printed at",
-    "count": "Count"
+    "printedAt": "Printed at"
   },
   "terminal": {
     "title": "Device settings",
     "hint": "These settings are kept on this device only.",
     "paper": "Receipt paper",
     "paperCenter": "As in the center settings",
+    "papers": {
+      "a5": "A5",
+      "80mm": "Thermal 80 mm",
+      "58mm": "Thermal 58 mm"
+    },
     "beep": "Sound on scan and payment",
     "autoPrint": "Print the receipt right after collecting",
     "autoClear": "Clear the screen after a payment (seconds)",

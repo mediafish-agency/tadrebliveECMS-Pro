@@ -21,7 +21,7 @@ import { ApiSession } from './helpers/api.js';
 import { loginAs } from './helpers/auth.js';
 import { ENV } from './helpers/env.js';
 import { createCenter, uniqueCenter } from './helpers/platform.js';
-import { bidiFree, pathIs } from './helpers/ui.js';
+import { bidiFree, escapeRe, pathIs } from './helpers/ui.js';
 
 const GROUP = 'رياضيات الآن';
 const STUDENTS = { a: 'يوسف أحمد كامل', b: 'مريم سامي فؤاد' };
@@ -355,6 +355,22 @@ test('reception screen: scan, collect and print once, check-in, marks, exam, sum
     await expect(t.getByTestId(TID.pos.summary)).toHaveCount(0);
     await expect(t.getByTestId(TID.pos.keypad)).toHaveCount(0);
     await ctx.close();
+  });
+
+  await test.step('7. «شاشة الاستقبال» as the home page: the app opens on /pos; «الرجوع إلى النظام» stays on the dashboard', async () => {
+    await owner.patch(API.settings.me, { home: '/pos' });
+    await page.goto(`${center.url}/`);
+    await expect(page).toHaveURL(/\/pos$/);
+    await expect(page.getByTestId(TID.pos.page)).toBeVisible();
+    await page.getByTestId(TID.pos.back).click();
+    await expect(page.getByTestId(TID.shell.sidebar)).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(page).toHaveURL(new RegExp(`^${escapeRe(center.url)}/?$`));
+    // the menu item leads back
+    const item = page.getByTestId(TID.shell.nav('pos')).filter({ visible: true }).first();
+    await expect(item).toBeVisible();
+    await item.click();
+    await expect(page).toHaveURL(/\/pos$/);
   });
 
   expect(errors, errors.join('\n')).toEqual([]);

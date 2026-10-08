@@ -5,7 +5,6 @@ import { TuiSegmented, TuiSwitch } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { RECEIPT_PAPERS, TID, toLatinDigits, type ReceiptPaper } from '@ecms/shared';
 import { dialogContext } from '../../core/ui/dialogs';
-import { PAPER_LABEL } from '../payments/receipt-format';
 import { TERMINAL_LIMITS, sanitizeTerminalSettings, type TerminalSettings } from './terminal-settings';
 
 type NumberField = 'autoClearSec' | 'idleSec' | 'scanGapMs';
@@ -28,7 +27,7 @@ type NumberField = 'autoClearSec' | 'idleSec' | 'scanGapMs';
         <legend>{{ t('paper') }}</legend>
         <tui-segmented size="l" class="papers" [activeItemIndex]="paperIndex()" [attr.data-testid]="TID.pos.terminal.paper">
           @for (p of papers; track $index) {
-            <button type="button" [attr.data-value]="p ?? 'center'" (click)="paper.set(p)">{{ p ? paperLabel[p] : t('paperCenter') }}</button>
+            <button type="button" [attr.data-value]="p ?? 'center'" (click)="paper.set(p)"><bdi>{{ p ? t('papers.' + p) : t('paperCenter') }}</bdi></button>
           }
         </tui-segmented>
       </fieldset>
@@ -75,7 +74,6 @@ export class TerminalDialog {
   protected readonly ctx = dialogContext<TerminalSettings, TerminalSettings>();
   protected readonly TID = TID;
   protected readonly limits = TERMINAL_LIMITS;
-  protected readonly paperLabel = PAPER_LABEL;
   protected readonly papers: readonly (ReceiptPaper | null)[] = [null, ...RECEIPT_PAPERS];
   protected readonly numberFields: readonly { key: NumberField; label: string; testId: string }[] = [
     { key: 'autoClearSec', label: 'autoClear', testId: TID.pos.terminal.autoClear },
