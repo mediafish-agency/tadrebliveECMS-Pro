@@ -4,8 +4,9 @@
  *    take the slug out of the list, never rename a live center);
  *  - tenant_without_subscription: a center (not archived) with no `subscriptions` row — e.g. one created by an older
  *    release after a rollback. The check never creates a subscription: an admin decides (founding or a trial).
- * Each finding is logged and raised as an ops_alert (one open alert per center). Deferred after boot; skipped under
- * tests (specs call runStartupChecks() themselves); a database without migration 0002 yet is reported, not fatal.
+ * Findings are logged (the centers without a subscription in one summary line) and raised as ops_alerts (one open
+ * alert per center). Deferred after boot; skipped under tests (specs call runStartupChecks() themselves); a database
+ * without migration 0002 yet is reported, not fatal.
  */
 import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { RESERVED_SLUGS } from '@ecms/shared';
@@ -20,6 +21,8 @@ export interface StartupFindings {
 }
 
 const rowsOf = <T>(r: unknown): T[] => (r as { rows: T[] }).rows;
+/** slugs named in the boot log's summary line */
+const SUMMARY_MAX = 10;
 
 /** Live (not archived) centers whose slug is reserved. */
 export async function reservedSlugCollisions(db: PlatformConn = platformDb()): Promise<string[]> {
@@ -43,8 +46,13 @@ export async function runStartupChecks(db: PlatformConn = platformDb(), log: Pic
     await raiseOpsAlert({ kind: 'reserved_slug_collision', severity: 'critical', subject: slug, details: { slug } }, db);
   }
   const withoutSubscription = await tenantsWithoutSubscription(db);
+  if (withoutSubscription.length) {
+    // one line per boot (a dev database can hold hundreds of such centers); the alerts stay per center
+    const shown = withoutSubscription.slice(0, SUMMARY_MAX).join(', ');
+    const more = withoutSubscription.length > SUMMARY_MAX ? ` … (+${withoutSubscription.length - SUMMARY_MAX})` : '';
+    log.warn(`${withoutSubscription.length} center(s) without a subscription (none is created automatically): ${shown}${more}`);
+  }
   for (const slug of withoutSubscription) {
-    log.warn(`center '${slug}' has no subscription (none is created automatically)`);
     await raiseOpsAlert({ kind: 'tenant_without_subscription', severity: 'warning', subject: slug, details: { slug } }, db);
   }
   return { reservedSlugs, withoutSubscription };

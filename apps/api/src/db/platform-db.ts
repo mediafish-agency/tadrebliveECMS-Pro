@@ -1,6 +1,7 @@
 /**
- * Control-plane database (ecms_platform): one small process-wide pool (max 3).
- * Used by the tenancy resolver, auth (platform admins), provisioning and the CLIs.
+ * Control-plane database (ecms_platform): one small process-wide pool (max 5; docs/SAAS-DESIGN.md §8.2 connection
+ * budget). Used by the tenancy resolver, auth (platform admins), provisioning, the CLIs and, from the sales program on,
+ * every platform engine write, the commerce / CMS services and their jobs (runInPlatformTx).
  * Every connection carries an 'error' listener (see guardPoolClients), so a connection dropped inside a
  * transaction rejects that query instead of crashing the process.
  */
@@ -11,7 +12,7 @@ import * as platformSchema from './platform.schema.js';
 import { guardPoolClients } from './tenant-pools.js';
 import type { PlatformDb } from './types.js';
 
-export const PLATFORM_POOL_MAX = 3;
+export const PLATFORM_POOL_MAX = 5;
 
 interface PlatformHandle {
   pool: pg.Pool;
