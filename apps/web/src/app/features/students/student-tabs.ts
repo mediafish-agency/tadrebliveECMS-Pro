@@ -56,7 +56,9 @@ export class StudentTabs {
   /** «المنصة»: lms:sync (never teacher-limited) while the LMS integration is enabled */
   protected readonly showLms = computed(() => this.lms.canSync() && this.lms.enabled());
   protected readonly tabs = computed<readonly StudentTab[]>(() =>
-    this.saved() ? STUDENT_TABS.filter((t) => t !== 'lms' || this.showLms()) : STUDENT_TABS.slice(0, 2),
+    this.saved()
+      ? STUDENT_TABS.filter((t) => (t !== 'lms' || this.showLms()) && (t !== 'billing' || this.state.canReadAccount()))
+      : STUDENT_TABS.slice(0, 2),
   );
   protected readonly studentName = computed(() => {
     const n = this.store.record()?.['nameAr'];

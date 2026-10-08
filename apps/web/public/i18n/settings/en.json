@@ -133,7 +133,7 @@
     "lateAfterMin": "Student is late after",
     "lateAfterMinHint": "Minutes from the session start",
     "selfCheckinBeforeMin": "Self check-in: before the session starts by",
-    "selfCheckinBeforeMinHint": "How many minutes before a session starts a student may check in at the self check-in device (0 to 180); it stays open until the session ends.",
+    "selfCheckinBeforeMinHint": "Minutes before the session start when self check-in opens; it stays open until the session ends (0 to 180)",
     "sessionHorizonDays": "Generate sessions for",
     "sessionHorizonDaysHint": "Days ahead for which sessions are generated automatically",
     "days": "days",

@@ -178,8 +178,12 @@ function savedLayout(): CardsLayout | null {
       .single { block-size: 53.9mm; }
     }
     @media (max-width: 719.98px) {
-      .toolbar { grid-template-columns: minmax(0, 1fr); }
+      :host { padding-inline: var(--ecms-space-2); }
+      .toolbar { grid-template-columns: minmax(0, 1fr); padding: var(--ecms-space-3); }
       .controls { justify-content: flex-start; }
+      /* the two layout choices share the row; the A4 sheet scrolls sideways inside the stage */
+      .layouts { inline-size: 100%; }
+      .seg-icon { display: none; }
       .stage { align-items: flex-start; }
     }
   `,

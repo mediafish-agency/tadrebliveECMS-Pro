@@ -1,6 +1,6 @@
 /**
  * Reading what the page printed: the text of a QR image (jsQR, injected from node_modules) and, when zbar is installed,
- * of a 1D barcode (`zbarimg` on a screenshot of the image). Used by receipt.spec.ts (the receipt's QR) and cards.spec.ts
+ * of a 1D barcode (`zbarimg` on the image drawn large). Used by receipt.spec.ts (the receipt's QR) and cards.spec.ts
  * (the student card's QR and Code 128 barcode).
  */
 import { execFileSync } from 'node:child_process';
@@ -43,14 +43,26 @@ export function hasZbar(): boolean {
 }
 
 /**
- * The text of a barcode <img> at `img`, read by zbarimg from a screenshot of it drawn 4 device pixels per CSS pixel
- * wide (null: unreadable). `type` is zbar's symbology name, e.g. 'CODE-128'.
+ * The text of a barcode <img> at `img`, read by zbarimg (null: unreadable). The image is drawn 1600 px wide on a white
+ * canvas in the page (an SVG barcode stays sharp at any size; a screenshot at 96 dpi gives a scanner under 2 px per
+ * module), saved as PNG. `type` is zbar's symbology name, e.g. 'CODE-128'.
  */
 export async function decodeBarcode(img: Locator, type = 'CODE-128'): Promise<string | null> {
+  const dataUrl = await img.evaluate(async (el: HTMLImageElement) => {
+    await el.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = 1600;
+    canvas.height = 240;
+    const g = canvas.getContext('2d')!;
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.drawImage(el, 0, 20, canvas.width, 200);
+    return canvas.toDataURL('image/png');
+  });
   const dir = mkdtempSync(join(tmpdir(), 'ecms-barcode-'));
   try {
     const file = join(dir, 'code.png');
-    writeFileSync(file, await img.screenshot({ scale: 'device' }));
+    writeFileSync(file, Buffer.from(dataUrl.replace(/^data:image\/png;base64,/, ''), 'base64'));
     const out = execFileSync('zbarimg', ['-q', file], { encoding: 'utf8' }).trim();
     const line = out.split('\n').find((l) => l.startsWith(`${type}:`));
     return line ? line.slice(type.length + 1) : null;

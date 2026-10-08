@@ -6,7 +6,14 @@ import type { AttendanceStatus, Domain } from '@ecms/shared';
 /** an attendance row's effective status (the attendance model's effectiveStatus) */
 export type EffectiveStatus = AttendanceStatus | 'covered';
 import { ModelApi } from '../../core/api/model-api.service';
+import { AuthService } from '../../core/auth/auth.service';
 import { BillingApi } from '../payments/billing-api';
+
+/**
+ * GET API.billing.account answers any of these (billing.controller.ts assertCanAny); without one the student's account is
+ * never asked for (no 403) and the «خطة الدفع والمدفوعات» tab is not shown.
+ */
+export const ACCOUNT_READ_PERMS = ['installment:read', 'payment:read', 'payment:collect', 'student-plan:read'] as const;
 
 export type StudentTab = 'basic' | 'guardian' | 'groups' | 'attendance' | 'marks' | 'billing' | 'lms';
 /** `lms` («المنصة») shows only with lms:sync while the LMS integration is enabled (StudentTabs). */
@@ -21,6 +28,7 @@ export const isStudentTab = (v: unknown): v is StudentTab => typeof v === 'strin
 export class StudentFormState {
   private api = inject(ModelApi);
   private billing = inject(BillingApi);
+  private auth = inject(AuthService);
 
   readonly studentId = signal<number | null>(null);
   readonly tab = signal<StudentTab>('basic');
@@ -47,8 +55,11 @@ export class StudentFormState {
       ),
   });
 
+  /** may read the student's billing account (ACCOUNT_READ_PERMS) */
+  readonly canReadAccount = computed(() => !!this.auth.user() && this.auth.canAny(...ACCOUNT_READ_PERMS));
+
   readonly account = rxResource({
-    params: () => (this.studentId() ? { id: this.studentId()!, v: this.version() } : undefined),
+    params: () => (this.studentId() && this.canReadAccount() ? { id: this.studentId()!, v: this.version() } : undefined),
     stream: ({ params }) => this.billing.account(params.id),
   });
 
