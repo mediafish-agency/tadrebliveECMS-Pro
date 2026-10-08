@@ -120,11 +120,16 @@ describe('self check-in device «جهاز الحضور الذاتي»', () => {
     expect(state.view()).toEqual({ kind: 'error' });
   });
 
-  it('a reason this device does not know yet (an excused student, a newer server) still sends the student to the desk', () => {
+  it('an excused student, and a reason this device does not know yet (a newer server), still go to the desk', () => {
     const { state, reply, beeps } = harness();
     state.scan('ST00001');
-    reply(0, { ok: false, reason: 'excused' } as unknown as KioskCheckInResult);
+    reply(0, { ok: false, reason: 'excused' });
     expect(state.view()).toEqual({ kind: 'excused' });
+    state.dispose();
+    const next = harness();
+    next.state.scan('ST00002');
+    next.reply(0, { ok: false, reason: 'card_blocked' } as unknown as KioskCheckInResult);
+    expect(next.state.view()).toEqual({ kind: 'card_blocked' });
     expect(beeps).toEqual(['error']);
   });
 

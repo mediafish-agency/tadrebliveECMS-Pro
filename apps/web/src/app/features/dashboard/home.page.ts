@@ -7,7 +7,7 @@ import { TuiAvatar, TuiSkeleton } from '@taiga-ui/kit';
 import { TuiCardLarge, TuiHeader } from '@taiga-ui/layout';
 import { ECMS_CARD_OPTIONS } from '../../core/ui/card-options';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
-import { API, TID, canCollectAtPos, round2, type DashboardData } from '@ecms/shared';
+import { API, TID, canCollectAtPos, isTeacherLimited, round2, type DashboardData } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { AppContext } from '../../core/context/app-context';
 import { I18N_PIPES, MoneyPipe, NumPipe } from '../../core/i18n/pipes';
@@ -38,6 +38,9 @@ interface Kpi {
 }
 
 /** Home dashboard: greeting, KPI cards, today's sessions, top overdue students, collections chart, quick actions. */
+/** KPI tiles about money (hidden for users who never see money). */
+const MONEY_TILES: ReadonlySet<string> = new Set(['collectedMonth', 'overdue']);
+
 @Component({
   selector: 'ecms-home',
   imports: [
@@ -66,6 +69,14 @@ export class HomePage {
 
   /** «تحصيل»: payment:collect, never a teacher-limited user */
   readonly canCollect = computed(() => canCollectAtPos(this.auth.user()));
+  /**
+   * Money figures (the collected / overdue tiles, «المتأخرون في السداد», the collections chart): only for the finance users
+   * the API sends them to — never a teacher-limited user, whose links to the payments and charges lists would be 403.
+   */
+  readonly showMoney = computed(() => {
+    const u = this.auth.user();
+    return !!u && !isTeacherLimited(u) && this.auth.canAny('report:finance', 'payment:read', 'payment:collect');
+  });
   readonly canCreateStudent = computed(() => this.auth.can('student:create'));
   readonly canImport = computed(() => this.auth.can('student:import'));
 
@@ -86,7 +97,7 @@ export class HomePage {
     const n = (v: number) => this.num.transform(v);
     // Signal discipline: neutral tiles are charcoal ('primary'); status colours only where they signal something
     // (attendance below 75 %), and red only on the money-overdue tile when something is actually overdue.
-    return [
+    const tiles: Kpi[] = [
       {
         key: 'activeStudents', label: 'activeStudents', value: n(d.activeStudents), icon: 'graduation-cap', tone: 'primary', link: '/m/student',
         hint: d.newStudentsThisMonth ? { key: 'newThisMonth', params: { n: this.num.transform(d.newStudentsThisMonth, 0, 'signed') } } : null,
@@ -115,10 +126,12 @@ export class HomePage {
         hint: d.overdueStudents ? { key: 'overdueStudents', params: { n: n(d.overdueStudents) } } : null, link: '/m/installment',
       },
     ];
+    return this.showMoney() ? tiles : tiles.filter((k) => !MONEY_TILES.has(k.key));
   });
 
   /** placeholders for the KPI row while the dashboard loads */
-  protected readonly kpiSkeleton = ['activeStudents', 'todaySessions', 'attendanceRate', 'collectedMonth', 'overdue'];
+  protected readonly kpiSkeleton = computed(() =>
+    ['activeStudents', 'todaySessions', 'attendanceRate', 'collectedMonth', 'overdue'].filter((k) => this.showMoney() || !MONEY_TILES.has(k)));
 
   /** collections per month net of refunds (the chart and its total) */
   readonly netMonths = computed(() => netCollections(this.data()?.collectionsByMonth ?? []));

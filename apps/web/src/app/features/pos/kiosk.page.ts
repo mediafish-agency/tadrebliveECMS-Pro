@@ -14,8 +14,8 @@ import { PosApi } from './pos-api';
 import { ScanRouter } from './scan-router';
 import { ScreenWakeLock, browserWakeLock } from './wake-lock';
 
-/** The kiosk reasons with their own line under «راجع الاستقبال» (an excused student included). */
-const KNOWN_REASONS: ReadonlySet<string> = new Set([...KIOSK_REASONS, 'excused']);
+/** The kiosk reasons with their own line under «راجع الاستقبال» (an excused student included); any other: a generic line. */
+const KNOWN_REASONS: ReadonlySet<string> = new Set(KIOSK_REASONS);
 
 /** Hold the logo this long to leave the device (then a confirmation, then sign-out). */
 export const KIOSK_EXIT_HOLD_MS = 3000;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { POS_PERMS, SEEDED_ROLES, type NavBadges, type PermUser } from '@ecms/shared';
+import { MODELS, POS_PERMS, SEEDED_ROLES, type NavBadges, type PermUser } from '@ecms/shared';
 import {
-  DESKTOP_DOWNLOADS_ENABLED, PLATFORM_MENU, TENANT_MENU, groupForUrl, matchMenuItem, navCan, urlPath, visibleMenu, type MenuSection,
+  DESKTOP_DOWNLOADS_ENABLED, MONEY_MODELS, PLATFORM_MENU, TENANT_MENU, groupForUrl, matchMenuItem, navCan, urlPath, visibleMenu, type MenuSection,
 } from './menu';
 
 const keys = (sections: ReturnType<typeof visibleMenu>) => sections.flatMap((s) => s.items.map((i) => i.key));
@@ -105,6 +105,32 @@ describe('«شاشة الاستقبال» (the reception screen, /pos)', () => {
   it('the page is outside the shell: no menu title match is needed, but the link resolves to the item', () => {
     expect(matchMenuItem(TENANT_MENU, '/pos')?.key).toBe('pos');
     expect(groupForUrl(TENANT_MENU, '/pos')).toBeNull();
+  });
+});
+
+describe('money for a teacher-limited user', () => {
+  const user = (perms: string[], roles: string[]): PermUser => ({ isOwner: false, roles, perms });
+  const items = (u: PermUser) => visibleMenu(TENANT_MENU, navCan(u)).flatMap((s) => s.items.map((i) => i.key));
+
+  it('the payments, charges and refunds lists never show for a teacher, whatever their roles grant', () => {
+    const teacher = user(['payment:read', 'installment:read', 'refund:read', 'payment-plan:read', 'student:read'], ['teacher']);
+    const keys = items(teacher);
+    expect(keys).not.toContain('payment');
+    expect(keys).not.toContain('installment');
+    expect(keys).not.toContain('refund');
+    expect(keys).toContain('student');
+    // the plans catalog is not a student's money
+    expect(keys).toContain('payment-plan');
+    expect(navCan(user(['*'], ['teacher', 'secretary']))('payment:read')).toBe(false);
+  });
+
+  it('money staff keep them', () => {
+    const secretary = SEEDED_ROLES.find((r) => r.key === 'secretary')!;
+    expect(items(user(secretary.permissions, ['secretary']))).toEqual(expect.arrayContaining(['payment', 'installment']));
+  });
+
+  it('MONEY_MODELS is the registry\'s money models', () => {
+    expect([...MONEY_MODELS].sort()).toEqual(Object.values(MODELS).filter((m) => m.money).map((m) => m.name).sort());
   });
 });
 

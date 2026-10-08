@@ -407,6 +407,15 @@ test('reception screen: scan, collect and print once, check-in, marks, exam, sum
     watchErrors(ctx, errors);
     const t = await ctx.newPage();
     await loginAs(t, center.url, TEACHER.phone, TEACHER.password);
+    // no money anywhere in the app (the API answers 403 to a teacher on every money endpoint: none is ever called)
+    await expect(t.getByTestId(TID.dashboard.kpi('activeStudents'))).toBeVisible();
+    await expect(t.getByTestId(TID.dashboard.kpi('collectedMonth'))).toHaveCount(0);
+    await expect(t.getByTestId(TID.dashboard.kpi('overdue'))).toHaveCount(0);
+    await expect(t.getByTestId(TID.payment.collect)).toHaveCount(0);
+    for (const key of ['payment', 'installment', 'refund']) await expect(t.getByTestId(TID.shell.nav(key))).toHaveCount(0);
+    await t.goto(`${center.url}/m/student/${setup.a.id}`);
+    await expect(t.getByTestId(TID.form.tab('groups'))).toBeVisible();
+    await expect(t.getByTestId(TID.form.tab('billing'))).toHaveCount(0);
     await t.goto(`${center.url}/pos`);
     await expect(t.getByTestId(TID.pos.page)).toBeVisible();
     await scan(t, setup.a.code);

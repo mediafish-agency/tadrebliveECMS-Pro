@@ -24,6 +24,7 @@ ecms-kpi-card[data-tone='bad'] { --tone: var(--ecms-signal); --tone-soft: var(--
 
 /* ---------- panels: TuiCardLarge (compact, floating) with a TuiHeader ---------- */
 .cols { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--ecms-space-4); align-items: start; }
+.cols.single { grid-template-columns: minmax(0, 1fr); }
 .panel { min-inline-size: 0; font: var(--ecms-font-body); background: var(--ecms-surface); }
 .panel-head { align-items: center; min-block-size: 32px; }
 .ttl { flex-direction: row; align-items: center; gap: var(--ecms-space-2); font: var(--ecms-font-heading); }

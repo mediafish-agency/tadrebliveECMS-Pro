@@ -4,7 +4,8 @@
  *      «/» and any other page send it back there;
  *   2. a scan (typed fast with Enter; the hidden input keeps the focus, nothing is typed into it) shows the greeting with
  *      the first name and the session — never money — and the student is checked in; the session is not marked taken;
- *   3. the same card again after a moment: «تم تسجيل حضورك مسبقًا»; an unknown card: «راجع الاستقبال»;
+ *   3. the same card again after a moment: «تم تسجيل حضورك مسبقًا»; an excused classmate («بعذر») and an unknown
+ *      card: «راجع الاستقبال»;
  *   4. the result goes back to «امسح بطاقتك» on its own;
  *   5. holding the logo for 3 s → the confirmation → signed out;
  *   6. no console errors.
@@ -87,10 +88,29 @@ test('self check-in: a kiosk account lands on /kiosk, a scan greets the student 
     await owner.post(API.groups.enroll(group.id), { studentIds: [student.id], startDate: `${today.slice(0, 7)}-01` });
     const code = String((await owner.get('student', student.id))['code']);
     const session = await owner.one('session', and(['groupId', '=', group.id], ['date', '=', today]), ['id']);
+    // a student of another group meeting now, whom the desk marked «بعذر» (a sheet save: that session is taken, not
+    // the one above): the kiosk never checks them in
+    const otherGroup = await create('group', {
+      name: `${GROUP} (ب)`, subjectId: subject.id, teacherId: teacher.id, gradeId: grade.id, defaultPlanId: plan.id, capacity: 20,
+      startDate: `${today.slice(0, 7)}-01`, schedule: slots,
+    });
+    const otherSession = await owner.one('session', and(['groupId', '=', otherGroup.id], ['date', '=', today]), ['id']);
+    const excused = await create('student', { nameAr: 'نور الدين سامي', gradeId: grade.id });
+    await owner.post(API.groups.enroll(otherGroup.id), { studentIds: [excused.id], startDate: `${today.slice(0, 7)}-01` });
+    const excusedCode = String((await owner.get('student', excused.id))['code']);
+    // (ApiSession has no PUT: the owner's page sends it with a fresh access token)
+    await page.evaluate(async ({ url, studentId }) => {
+      const auth = (await (await fetch('/api/auth/refresh', { method: 'POST', headers: { 'X-ECMS': '1' } })).json()) as { accessToken: string };
+      const r = await fetch(url, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.accessToken}` },
+        body: JSON.stringify({ marks: [{ studentId, status: 'excused', mode: 'set' }] }),
+      });
+      if (!r.ok) throw new Error(`excuse: ${r.status} ${await r.text()}`);
+    }, { url: API.attendance.save(otherSession.id), studentId: excused.id });
     const role = (await owner.search<{ key: string; permissions: string[] }>('role', { domain: ['key', '=', 'kiosk'], fields: ['key', 'permissions'], limit: 1 })).records[0]!;
     expect(role.permissions).toEqual(['kiosk:checkin']);
     await owner.post('/api/users', { name: DEVICE.name, phone: DEVICE.phone, password: DEVICE.password, roleIds: [role.id] });
-    return { studentId: student.id, code, sessionId: session.id };
+    return { studentId: student.id, code, sessionId: session.id, excusedCode };
   });
 
   const ctx = await browser.newContext({ locale: 'ar-EG', timezoneId: 'Africa/Cairo' });
@@ -136,6 +156,13 @@ test('self check-in: a kiosk account lands on /kiosk, a scan greets the student 
     expect(again).toMatchObject({ ok: true, result: 'already' });
     await expect(kiosk.getByTestId(TID.kiosk.result)).toHaveAttribute('data-kind', 'already');
     await expect(kiosk.getByTestId(TID.kiosk.session)).toHaveText('تم تسجيل حضورك مسبقًا');
+
+    await kiosk.waitForTimeout(3100);
+    const excused = await scan(kiosk, setup.excusedCode);
+    expect(excused).toEqual({ ok: false, reason: 'excused' });
+    await expect(kiosk.getByTestId(TID.kiosk.result)).toHaveAttribute('data-kind', 'excused');
+    await expect(kiosk.getByTestId(TID.kiosk.result)).toContainText('راجع الاستقبال');
+    await expect(kiosk.getByTestId(TID.kiosk.reason)).toHaveText('سُجِّل لك عذر في هذه الحصة.');
 
     const unknown = await scan(kiosk, 'ST99999');
     expect(unknown).toEqual({ ok: false, reason: 'not_found' });
