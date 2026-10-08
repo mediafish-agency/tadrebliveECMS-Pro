@@ -21,5 +21,11 @@ node -e '
 cp -r apps/api/dist apps/api/drizzle .deploy/api/
 (cd .deploy/api && npm install --omit=dev --no-audit --no-fund --ignore-scripts --loglevel=error)
 cp -r apps/web/dist/web/browser/. .deploy/web/
-git rev-parse --short HEAD > .deploy/VERSION
+# VERSION: the commit, then the release markers (capabilities later tooling checks before it relies on them; a marker
+# is never dropped, every later release keeps it):
+#   grep -Eq '^markers=(.* )?admin-base-capable( |$)' /srv/ecms/current/VERSION
+#   admin-base-capable  the web app runs under /admin as well as at the root (docs/SAAS-DESIGN.md §1.3): Caddy's 308s
+#                       to /admin need it live, and no rollback may go below it while they are on (docs/OPS.md)
+MARKERS=(admin-base-capable)
+{ git rev-parse --short HEAD; echo "markers=${MARKERS[*]}"; } > .deploy/VERSION
 du -sh .deploy/api .deploy/web

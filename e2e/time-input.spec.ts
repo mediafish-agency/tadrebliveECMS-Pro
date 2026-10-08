@@ -4,6 +4,8 @@
  * where the user put it; blur, Enter, the ص/م toggle (or a/p, ص/م keys) read the text and show «hh:mm» + the period.
  * Mostly on the design showcase (/design: no login; its form value is printed as JSON under the fields); the last test
  * reads the group form's schedule summary on /m/group/1 of the uidemo center (nothing is saved).
+ * Needs a dev server (`ng serve`): /design exists only in a dev build (isDevMode(), app.routes.ts), so against a
+ * production build or behind the real Caddy the showcase tests skip themselves.
  *   E2E_BASE_URL=http://uidemo.ecms.localhost:4363 npx playwright test e2e/time-input.spec.ts
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -44,6 +46,9 @@ function watchErrors(page: Page): string[] {
 async function openDesign(page: Page, lang: Lang): Promise<Field> {
   const errors = watchErrors(page);
   await page.goto('/design');
+  // a production build has no /design route: the router redirects it away
+  await page.waitForFunction(() => location.pathname !== '/design' || !!document.querySelector('ecms-time-input'));
+  test.skip(new URL(page.url()).pathname !== '/design', '/design exists only in a dev build (ng serve)');
   if (lang === 'en') {
     await page.getByRole('button', { name: 'English', exact: true }).click();
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');

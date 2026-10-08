@@ -8,14 +8,15 @@ User=ecms
 Group=ecms
 WorkingDirectory=/srv/ecms/current/api
 EnvironmentFile=/etc/ecms/api.env
-ExecStart=/usr/bin/node --max-old-space-size=384 --enable-source-maps dist/main.js
+# Sized for the 2 vCPU / 4 GB droplet (docs/OPS.md §8): install only AFTER the resize (was 384 / 500M / 650M)
+ExecStart=/usr/bin/node --max-old-space-size=1024 --enable-source-maps dist/main.js
 Restart=always
 RestartSec=3
 # SIGTERM → app.close(): live notification streams end at once, requests in flight drain; one that hangs is
 # killed after this instead of systemd's default 90 s, so a deploy never stalls
 TimeoutStopSec=20s
-MemoryHigh=500M
-MemoryMax=650M
+MemoryHigh=1.2G
+MemoryMax=1.5G
 LimitNOFILE=65536
 NoNewPrivileges=true
 ProtectSystem=strict

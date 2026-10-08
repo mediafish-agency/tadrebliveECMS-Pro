@@ -1,5 +1,6 @@
 import { DestroyRef, inject } from '@angular/core';
 import { Meta } from '@angular/platform-browser';
+import { appPath } from '../context/app-base';
 
 /**
  * Pages anyone holding a link may open, signed in or not: the public receipt `/r/<token>` and a student's results
@@ -8,6 +9,11 @@ import { Meta } from '@angular/platform-browser';
  * into it.
  */
 export const SESSION_FREE_PATH = /^\/[rs]\//;
+
+/** Whether the browser path is a public link's page, at the root or under the `/admin` base (core/context/app-base.ts). */
+export function isSessionFreePath(pathname: string): boolean {
+  return SESSION_FREE_PATH.test(appPath(pathname));
+}
 
 /**
  * The page's own "headers" of a public link, while it is shown: never indexed (`robots`; the API and the proxy send
