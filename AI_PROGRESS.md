@@ -340,6 +340,10 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
     - The old ones are kept as `.bak-<ts>`.
     - A test run dumped the platform and both centers; the off-site copy was skipped (not configured).
     - The pre-deploy dumps were kept in /var/backups/ecms/2026-10-08-predeploy (delete by hand later).
+  - **Off-site backups ON 2026-10-08 21:55.** The owner ran `scripts/ops/offsite-setup.sh`, so the keys never passed through the agent.
+    - rclone v1.68.2 is installed. /etc/ecms/rclone.conf and backup.env are root:ecms 0640, with `OFFSITE_REMOTE=ecms-offsite:`, a crypt remote over Spaces.
+    - The first run copied db/daily/2026-10-08 and db/monthly/2026-10; the sizes match the local dumps. Files are skipped until /var/lib/ecms/files exists.
+    - The owner holds the two crypt passwords outside the VPS.
   - Fact: the VPS is already 2 vCPU / 1962 MiB / 33 GB, so the owner's resize is a RAM upgrade to 4 GB. The memory unit commit applies only after that.
 - **Needed from the owner:** see "Needed from you" in docs/SAAS-PLAN.md (prices, live Odoo, Fawry merchant, WhatsApp templates, Cloudflare token, legal texts, analytics IDs, Volume/Spaces cost, accountant sign-off).
 
