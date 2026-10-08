@@ -16,7 +16,8 @@
  * every due session of the center:
  *   - `attendance.not_taken`: still `scheduled`, the sheet never saved — to the session's / group's teacher and the
  *     `attendance:mark` holders who are not teacher-limited; key att-missing:<sessionId>; `params.marked` = students
- *     already checked in at the reception or the kiosk (those never mark the session taken);
+ *     already checked in at the reception or the kiosk (those never mark the session taken) — reserved: the web does not
+ *     show it yet;
  *   - `attendance.absences`: attendance taken, with absent students NOT covered by the same lesson in another group
  *     (ecms_covered_by) — the final sheet, not the first autosave — to the session's / group's teacher and the
  *     `reminder:send` holders who are not teacher-limited; key absences:<sessionId>.

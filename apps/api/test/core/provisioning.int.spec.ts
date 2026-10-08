@@ -10,7 +10,7 @@ import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { AuthResponse, CreateTenantResponse, ProvisionStatus } from '@ecms/shared';
+import { SEEDED_ROLES, type AuthResponse, type CreateTenantResponse, type ProvisionStatus } from '@ecms/shared';
 import { AuthModule } from '../../src/auth/auth.module.js';
 import { hashPassword } from '../../src/auth/password.js';
 import { configureApp } from '../../src/core/http/app-setup.js';
@@ -136,6 +136,9 @@ describe.skipIf(!up)('provisioning + auth (integration)', () => {
       const seeded = await pool.query<{ grades: number; plans: number; roles: number; dp: number | null }>(
         'select (select count(*) from grades)::int grades, (select count(*) from payment_plans)::int plans, (select count(*) from roles)::int roles, (select default_plan_id from center_settings) dp');
       expect(seeded.rows[0]).toMatchObject({ grades: 14, plans: 4, roles: 7 });
+      // the migrations ran before the seed: the system roles come in SEEDED_ROLES order (the owner first, the kiosk last)
+      const order = await pool.query<{ key: string }>('select key from roles order by id');
+      expect(order.rows.map((r) => r.key)).toEqual(SEEDED_ROLES.map((r) => r.key));
       expect(seeded.rows[0]!.dp).not.toBeNull();
     } finally {
       await pool.end();

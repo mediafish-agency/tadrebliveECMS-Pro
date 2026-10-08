@@ -221,7 +221,8 @@ THIS FILE wins over both on naming/paths). Everything named here already exists 
   null`), `PosLastPayment`, `CheckInRequest` (`studentId`, `guestConfirmed?`, `switchTo?`) / `CheckInResponse`
   (`result`: 'checked_in' | 'already' | 'switched'), `StudentSessionMarksRequest` / `Response`, `CashierLine`,
   `CashierMethodTotal`, `CashierSummary`, `KioskCheckInRequest`, `KioskReason` ('not_found' | 'inactive' |
-  'no_session_now'), `KioskCheckInResult` (whitelist: `firstName`, `groupName`, `subject`, `startTime`, `status`),
+  'no_session_now' | 'excused'), `KioskCheckInResult` (whitelist: `firstName`, `groupName`, `subject`, `startTime`,
+  `status` present / late),
   `StudentCardData`, `StudentCardsResponse`, `POS_ERRORS` (`session_not_today` 409, `guest_unconfirmed` 409,
   `cards_selection_invalid` 422). `eg/keyboard.ts`: `scanKeyChar(code, shift)` (KeyboardEvent.code → the US key's
   character, so the active layout does not matter) and `normalizeScanText(raw)` (Windows «Arabic (101)» back to the US
@@ -267,22 +268,35 @@ THIS FILE wins over both on naming/paths). Everything named here already exists 
     staff roles 403; 60/min per host + ip). The exact code only; the student's own groups' sessions today (members
     only, never as a guest), not cancelled, with now in [start − `selfCheckinBeforeMin`, end); the one whose start is
     nearest now, or — when the student is already marked on it — an unmarked one starting after it (back-to-back
-    sessions), else `already` (a second scan never checks the student in late to a session they skipped). Same write as the check-in
-    (`checkIn` mode, the server's late rule, settlement), never `done`.
-  - `GET API.cards?ids=1,2|groupId=` → `StudentCardsResponse` (student:read; ≤ 500 ids; exactly one of the two, else 422
-    `cards_selection_invalid`; a teacher-limited user: their groups only, another group → 404 `group_not_found`).
+    sessions), else `already` (a second scan never checks the student in late to a session they skipped); a student
+    marked «بعذر» there gets `{ok: false, reason: 'excused'}` (nothing recorded: «راجع الاستقبال»). Same write as the
+    check-in (`checkIn` mode, the server's late rule, settlement), never `done`.
+  - `GET API.cards?ids=1,2|groupId=` → `StudentCardsResponse` (student:read; ≤ 500 ids, each 1 … 2³¹−1; exactly one of
+    the two, else 422 `cards_selection_invalid`; a teacher-limited user: their groups only — another group → 404
+    `group_not_found`, of the ids only students with an open enrollment (active / waitlist / suspended) in one of them).
+  - `GET API.dashboard`: never for a self check-in device (`isKioskOnly`: 403); /kiosk takes the center's name and logo
+    from boot / `GET API.settings.center`.
   - Malformed requests are 422 (ZodPipe), as everywhere.
   - `PATCH API.settings.center` accepts `selfCheckinBeforeMin` (0–180).
   - The `attendance.not_taken` notification's params gain `marked`: students already checked in at the reception or
-    the kiosk (a check-in never marks the session taken, so the sheet may still be due).
-- **Privacy (registry):** fields flagged `balances` (student `balanceDue`, `overdueAmount`, `credit`) are left out of
-  the default and form fields for users who may not see balances (`canSeeBalances`: never teacher-limited); asking for
-  them in fields, filters (incl. the `owing` / `overdue` filters), sorts, group-bys, sums or exports is 403
-  `field_forbidden`. The web never asks for them then (the student header shows no dues; the control panel hides those
-  filters).
+    the kiosk (a check-in never marks the session taken, so the sheet may still be due). Reserved: the web does not
+    show it yet.
+- **Privacy (registry):** fields flagged `balances` (student `balanceDue`, `overdueAmount`, `credit`) never reach a user
+  who may not see balances (`canSeeBalances`: never teacher-limited): left out of the default and form fields, and
+  dropped silently from a requested `fields` list of a search or an export (a screen opened before the change keeps
+  loading; nothing leaks). Using one where its value shows — a filter (incl. the `owing` / `overdue` filters and
+  favorites with them), a sort, a group-by or a sum — is 403 `field_forbidden`. The student model's default order and
+  default filter use none of them. The web never asks for them then (the student header shows no dues; the control
+  panel hides those filters).
+- **Money is never for a teacher-limited user** (whatever their roles grant): the money models (`ModelDef.money`:
+  `student-plan`, `installment`, `payment`, `refund`) are 403 on every generic-engine action; `GET
+  API.billing.account`, `POST API.billing.collect`, `POST API.billing.void`, `GET API.billing.receipt`, `POST
+  API.billing.previewPlan` / `assignPlan` are 403 (`assertMoneyAccess`); refunds (`canRefund`), «ملخص اليوم», the
+  dashboard's money, the dues reminders, the sheet's dues and the POS card's money already were.
 - **Tables** (tenant migration 0011): `center_settings.self_checkin_before_min` smallint default 30 (check 0–180);
   indexes `payments (received_by, created_at)`, `refunds (paid_by, created_at)`, `lower(students.code)`; the system
-  role `kiosk` inserted `ON CONFLICT (key) DO NOTHING` (a center's own `kiosk` role is left untouched). The lock
+  role `kiosk` inserted `ON CONFLICT (key) DO NOTHING` (a center's own `kiosk` role is left untouched), only in a
+  center already seeded (its `owner` role exists): a new center gets it from its seed, after the other system roles. The lock
   preamble of 0010 (all four tables at once, NOWAIT, retried).
 - **Web:** `features/pos/` (`scan-router.ts`, `beep.ts`, `terminal-settings.ts`, `pos.state.ts`, `pos-printer.ts`,
   `pos.page`, `kiosk.page`), `features/pos/cards/` (`code128.ts`, `student-card`, `cards.page`); routes `pos`, `kiosk`

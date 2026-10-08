@@ -2,7 +2,8 @@
  * Tenant migration 0011_pos_kiosk, run on a scratch schema (copies of the tables as they were before it) inside a
  * transaction that is rolled back, so the shared test database is left as it was (ECMS_DOMAIN_TEST_DB):
  * - center_settings.self_checkin_before_min: default 30 on the existing row, the 0–180 check validated and enforced;
- * - the three indexes; the system role `kiosk` with kiosk:checkin only;
+ * - the three indexes; the system role `kiosk` with kiosk:checkin only, in a center already seeded (a new center gets it
+ *   from its seed, after the other system roles);
  * - a center's own role already named `kiosk` is left exactly as it is;
  * - a second run changes nothing;
  * - under live traffic (committed scratch tables, a second connection playing the app: the student row locked, then a
@@ -11,6 +12,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
+import { SEEDED_ROLES } from '@ecms/shared';
 import { pg } from '../../src/db/pg.js';
 
 const NAME = process.env['ECMS_DOMAIN_TEST_DB'] ?? 'a4';
@@ -39,7 +41,7 @@ async function scratch(fn: (c: Client) => Promise<void>, roles = `('owner', 'ا�
   try {
     await c.query('begin');
     await tablesBefore(c, 'm0011_test');
-    await c.query(`insert into m0011_test.roles (key, name_ar, permissions, is_system) values ${roles}`);
+    if (roles) await c.query(`insert into m0011_test.roles (key, name_ar, permissions, is_system) values ${roles}`);
     await c.query('set local search_path to m0011_test, public');
     await fn(c);
   } finally {
@@ -102,6 +104,22 @@ describe.skipIf(!dbUp)(`migration 0011: POS and self check-in (ecms_t_${NAME})`,
         { key: 'teacher', name_ar: 'المدرس', name_en: null, permissions: ['attendance:mark'], is_system: true },
       ]);
     });
+  });
+
+  it('a center not seeded yet (provisioning migrates first): no role; the seed adds kiosk after the others', async () => {
+    await scratch(async (c) => {
+      await migrate(c);
+      expect(await roleRows(c)).toEqual([]);
+      // what seedTenant does next: SEEDED_ROLES in order, the kiosk last
+      for (const r of SEEDED_ROLES) {
+        await c.query('insert into roles (key, name_ar, name_en, permissions, is_system) values ($1, $2, $3, $4, true) on conflict (key) do nothing',
+          [r.key, r.nameAr, r.nameEn, r.permissions]);
+      }
+      const keys = (await c.query<{ key: string }>('select key from roles order by id')).rows.map((r) => r.key);
+      expect(keys).toEqual(SEEDED_ROLES.map((r) => r.key));
+      expect(keys.at(-1)).toBe('kiosk');
+      expect(keys[0]).toBe('owner');
+    }, '');
   });
 
   it('leaves a center\'s own role named kiosk exactly as it is', async () => {
