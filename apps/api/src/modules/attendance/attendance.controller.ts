@@ -1,15 +1,16 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 import {
-  cairoToday, canLogReminder, canSeeBalances, canSendResults,
-  type AttendanceSheet, type GuestCheckResponse, type ReminderKind, type SaveAttendanceResponse, type SessionCard, type SessionLessonResponse,
+  ATTENDANCE_WRITE_MODES, cairoToday, canLogReminder, canSeeBalances, canSendResults,
+  type AttendanceSheet, type AttendanceWriteMode, type CheckInResponse, type GuestCheckResponse, type ReminderKind, type SaveAttendanceResponse,
+  type SessionCard, type SessionLessonResponse, type StudentSessionMarksResponse,
 } from '@ecms/shared';
 import { Can } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { can, ctx, currentTenant, currentUser, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import { actor, assertCanAny, teacherScope } from '../billing/access.js';
 import { ymdSchema } from '../billing/billing.schemas.js';
-import { attendanceSheet, dayCards, removeGuestMark, saveAttendance } from './attendance.service.js';
+import { attendanceSheet, checkInStudent, dayCards, removeGuestMark, saveAttendance, saveStudentMarks } from './attendance.service.js';
 import { guestCheck } from './guests.js';
 import { setSessionLesson } from './lessons.js';
 
@@ -25,13 +26,26 @@ export const SaveAttendanceSchema = z.object({
   marks: z.array(z.object({
     studentId: z.number().int().positive(),
     status: z.enum(['present', 'absent', 'late', 'excused']),
+    /** omitted = keep the stored note */
     note: z.string().max(300).nullish(),
     recitation: sessionMark,
     homework: sessionMark,
-  })).max(500),
+    /** AttendanceWriteMode (default 'set'); 'checkIn' writes present / late only */
+    mode: z.enum(ATTENDANCE_WRITE_MODES as [AttendanceWriteMode, ...AttendanceWriteMode[]]).optional(),
+  }).refine((m) => m.mode !== 'checkIn' || m.status === 'present' || m.status === 'late', { message: 'check_in_status', path: ['status'] })).max(500),
   /** students confirmed as guests on the sheet (see GuestCheckResponse) */
   guestsConfirmed: z.array(z.number().int().positive()).max(500).optional(),
 });
+
+/** POST /api/sessions/:sessionId/check-in (CheckInRequest). */
+export const CheckInSchema = z.object({
+  studentId: z.number().int().positive(),
+  guestConfirmed: z.boolean().optional(),
+  switchTo: z.enum(['present', 'late']).optional(),
+});
+
+/** PATCH /api/sessions/:sessionId/attendance/:studentId/marks (StudentSessionMarksRequest). */
+export const StudentMarksSchema = z.object({ recitation: sessionMark, homework: sessionMark });
 
 /** One of studentId (record picker) or code (the student code / scan text). */
 export const GuestCheckQuerySchema = z.object({
@@ -109,6 +123,34 @@ export class AttendanceController {
     const scope = teacherScope();
     const who = actor();
     await runInTx((tx) => removeGuestMark(tx, p.sessionId, p.studentId, scope, who));
+  }
+
+  /**
+   * POST /api/sessions/:sessionId/check-in — one student checked in on a session of today (the reception screen). Same
+   * access as marking the sheet. Never marks the session taken; a re-scan answers `already` (pos.ts CheckInResponse).
+   */
+  @Post('sessions/:sessionId/check-in')
+  @Can('attendance', 'mark')
+  @HttpCode(200)
+  checkIn(@Param('sessionId', ParseIntPipe) sessionId: number, @Body(new ZodPipe(CheckInSchema)) body: z.infer<typeof CheckInSchema>): Promise<CheckInResponse> {
+    assertCanAny('attendance:mark');
+    const scope = teacherScope();
+    const { userId } = actor();
+    return runInTx((tx) => checkInStudent(tx, sessionId, body, scope, userId));
+  }
+
+  /**
+   * PATCH /api/sessions/:sessionId/attendance/:studentId/marks — one student's «التسميع» / «الواجب» (omitted = keep, null =
+   * clear); the status is never touched. Same access as marking the sheet; refusals in `marksRejected`.
+   */
+  @Patch('sessions/:sessionId/attendance/:studentId/marks')
+  @Can('attendance', 'mark')
+  studentMarks(
+    @Param(new ZodPipe(RemoveGuestParamsSchema)) p: z.infer<typeof RemoveGuestParamsSchema>, @Body(new ZodPipe(StudentMarksSchema)) body: z.infer<typeof StudentMarksSchema>,
+  ): Promise<StudentSessionMarksResponse> {
+    assertCanAny('attendance:mark');
+    const scope = teacherScope();
+    return runInTx((tx) => saveStudentMarks(tx, p.sessionId, p.studentId, body, scope));
   }
 
   /**

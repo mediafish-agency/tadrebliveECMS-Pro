@@ -327,7 +327,7 @@ export interface CashierSummary {
   /** counted payments / refunds */
   payments: number;
   refunds: number;
-  /** listed, not counted: voided since */
+  /** lines listed, not counted (voided since), and the sum of their amounts (payments and refunds alike) */
   voided: number;
   voidedAmount: number;
   /** counted lines dated before the day */
@@ -358,9 +358,10 @@ export const KIOSK_REASONS: readonly KioskReason[] = ['not_found', 'inactive', '
 
 /**
  * The kiosk's answer: a whitelist (the first name, the group, the subject, the start time, the status) — never the code,
- * ids, phones, money or marks. «أهلًا يوسف — تم تسجيل حضورك: رياضيات (أ) ٤:٠٠ م». Of the open sessions the one nearest
- * now that the student has not checked in to yet is taken (back-to-back sessions); `already` when every one is marked
- * (present / late / excused). Always 200 (a 4xx only for the guards: 401 / 403 / 429 / 400).
+ * ids, phones, money or marks. «أهلًا يوسف — تم تسجيل حضورك: رياضيات (أ) ٤:٠٠ م». Of the open sessions the one whose
+ * start is nearest now is taken; when the student is already marked on it, an unmarked open session starting after it
+ * (back-to-back sessions), else `already` — a second scan never checks the student in late to a session they skipped.
+ * Always 200 (a 4xx only for the guards: 401 / 403 / 429, and 422 for a malformed body).
  */
 export type KioskCheckInResult =
   | {
@@ -426,7 +427,7 @@ export const POS_ERRORS = {
   },
   /** GET API.cards with neither ids nor groupId, or both */
   cards_selection_invalid: {
-    status: 400,
+    status: 422,
     message: { ar: 'اختر الطلاب أو المجموعة لطباعة البطاقات.', en: 'Choose the students or the group to print cards for.' },
   },
 } as const satisfies Record<string, { status: number; message: L }>;

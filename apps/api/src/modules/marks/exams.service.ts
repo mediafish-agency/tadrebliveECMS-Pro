@@ -216,7 +216,8 @@ function dedupe<T extends { studentId: number }>(list: readonly T[]): T[] {
  * here is the one stored: lowering it waits for this save, and this save for it). Per row:
  * - not a member on the exam date and no result yet → rejected `not_on_sheet`;
  * - absent and a score → `absent_with_score`; a score < 0, over the maximum or with more than 2 decimals → `out_of_range`;
- * - no score, not absent and no note → the student's result is deleted;
+ * - an omitted `note` keeps the stored one (null / '' clears it): the reception screen sends the score alone;
+ * - no score, not absent and no note (the one sent, or the stored one kept) → the student's result is deleted;
  * - anything else is stored (marked_by = the user; an unchanged row is not rewritten).
  * The other rows are saved whatever is rejected.
  */
@@ -234,6 +235,12 @@ export async function saveExamResults(
     union
     select student_id from exam_results where exam_id = ${examId} and student_id = any(${pgArray(all.map((r) => r.studentId))}::int[])`)).map((r) => r.studentId));
 
+  // an omitted note keeps the stored one (read under the exam lock): the reception screen sends only the score
+  const noNote = all.filter((r) => r.note === undefined).map((r) => r.studentId);
+  const storedNotes = new Map(!noNote.length ? [] : (await rows<{ studentId: number; note: string | null }>(tx, sql`
+    select student_id as "studentId", note from exam_results where exam_id = ${examId} and student_id = any(${pgArray(noNote)}::int[])`))
+    .map((r) => [r.studentId, r.note]));
+
   const keep: { studentId: number; score: number | null; absent: boolean; note: string | null }[] = [];
   const drop: number[] = [];
   for (const r of all) {
@@ -249,7 +256,7 @@ export async function saveExamResults(
       rejected.push({ studentId: r.studentId, code: 'out_of_range' });
       continue;
     }
-    const note = r.note?.trim() || null;
+    const note = (r.note === undefined ? storedNotes.get(r.studentId) : r.note)?.trim() || null;
     if (r.score === null && !r.absent && note === null) drop.push(r.studentId);
     else keep.push({ studentId: r.studentId, score: r.score === null ? null : Math.round(r.score * 100) / 100, absent: r.absent, note });
   }

@@ -23,6 +23,25 @@ const PAY_STATUS_SQL = sql`case
   else 'upcoming' end`;
 
 /**
+ * A student's charges as the account lists them (due date order), with their pay status. `openOnly`: only those still
+ * taking money (residual > 0, not cancelled / waived) — the reception screen's FIFO preview.
+ */
+export function studentInstallments(conn: TenantConn, studentId: number, opts: { openOnly?: boolean } = {}): Promise<InstallmentRow[]> {
+  return rows<InstallmentRow>(conn, sql`
+    select i.id, i.kind, i.seq_no as "seqNo", i.period_month as "periodMonth", i.due_date as "dueDate",
+      i.amount::float8 as amount, i.discount_amount::float8 as "discountAmount", i.paid_amount::float8 as "paidAmount",
+      i.residual::float8 as residual, i.state, i.student_plan_id as "studentPlanId", i.group_id as "groupId", g.name as "groupName",
+      case when i.kind = 'extra' then i.note end as note,
+      ${PAY_STATUS_SQL} as "payStatus"
+    from installments i left join groups g on g.id = i.group_id
+    where i.student_id = ${studentId}
+      -- the future months cancelled when billing switched to "up to the current month" are noise in the account
+      and not (i.state = 'cancelled' and i.note is not distinct from ${FUTURE_MONTH_NOTE})
+      ${opts.openOnly ? sql`and i.residual > 0 and i.state not in ('cancelled', 'waived')` : sql``}
+    order by i.due_date, i.id`);
+}
+
+/**
  * The student account. `refunds` only when the user may read refunds (refund:read or payment:refund, as /m/refund and
  * the voucher): otherwise an empty list.
  */
@@ -46,17 +65,7 @@ export async function studentAccount(conn: TenantConn, studentId: number, lang: 
       left join groups g on g.id = e.group_id
       where sp.student_id = ${studentId}
       order by (sp.state = 'active') desc, sp.start_date desc, sp.id desc`),
-    rows<InstallmentRow>(conn, sql`
-      select i.id, i.kind, i.seq_no as "seqNo", i.period_month as "periodMonth", i.due_date as "dueDate",
-        i.amount::float8 as amount, i.discount_amount::float8 as "discountAmount", i.paid_amount::float8 as "paidAmount",
-        i.residual::float8 as residual, i.state, i.student_plan_id as "studentPlanId", i.group_id as "groupId", g.name as "groupName",
-        case when i.kind = 'extra' then i.note end as note,
-        ${PAY_STATUS_SQL} as "payStatus"
-      from installments i left join groups g on g.id = i.group_id
-      where i.student_id = ${studentId}
-        -- the future months cancelled when billing switched to "up to the current month" are noise in the account
-        and not (i.state = 'cancelled' and i.note is not distinct from ${FUTURE_MONTH_NOTE})
-      order by i.due_date, i.id`),
+    studentInstallments(conn, studentId),
     rows<StudentAccount['payments'][number]>(conn, sql`
       select p.id, p.receipt_no as "receiptNo", p.amount::float8 as amount, p.method, p.payment_date as "paymentDate", p.state,
         p.reference, p.unallocated_amount::float8 as "unallocatedAmount", p.refunded_amount::float8 as "refundedAmount",
