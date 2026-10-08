@@ -6,7 +6,7 @@ import { TuiButtonLoading, TuiInputDate, TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { catchError, of, switchMap } from 'rxjs';
 import {
-  PAYMENT_METHODS, TID, cairoToday, installmentModel, parseMoney, round2,
+  PAYMENT_METHODS, TID, cairoToday, canSeeBalances, installmentModel, parseMoney, round2,
   type CollectPaymentRequest, type CollectPaymentResponse, type InstallmentRow, type SelectionOption, type StudentAccount,
 } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
@@ -60,6 +60,8 @@ export class ReceivePaymentDialog {
   private money = inject(MoneyPipe);
   protected i18n = inject(I18nService);
   protected readonly TID = TID;
+  /** the student picker's fields: «المستحق» only for users who may see balances (the API refuses it to the others) */
+  protected readonly pickerFields = canSeeBalances(this.auth.user()) ? ['nameAr', 'code', 'phone', 'balanceDue'] : ['nameAr', 'code', 'phone'];
 
   readonly student = signal<PickedRecord | null>(
     this.data.studentId ? { id: this.data.studentId, nameAr: this.data.studentName ?? `#${this.data.studentId}` } : null,

@@ -1,0 +1,35 @@
+{
+  "title": "Student cards",
+  "toolbar": "Card printing tools",
+  "back": "Back",
+  "group": "Group: {{name}}",
+  "count": "Cards: {{n}}",
+  "layout": {
+    "a4": "A4 sheet (10 cards)",
+    "cr80": "One card per page"
+  },
+  "print": "Print",
+  "hint": {
+    "profile": "Print cards from a normal browser window, not from the reception screen shortcut: that one prints straight to the receipt printer.",
+    "a4": "In the print dialog choose actual size (100%) and margins «None», then cut the cards along the crop marks.",
+    "cr80": "Choose the card printer, paper size 85.6 × 54 mm and margins «None»."
+  },
+  "sheet": "Sheet {{n}}",
+  "empty": "No students to print cards for",
+  "emptyHint": "Choose at least one student.",
+  "emptyGroupHint": "No students are enrolled in this group right now.",
+  "retry": "Try again",
+  "error": {
+    "notFound": "Student or group not found",
+    "notFoundHint": "Open the student or the group, then choose «Print student card» or «Print student cards».",
+    "forbidden": "You may not view student details",
+    "forbiddenHint": "Ask the center's management for this permission.",
+    "failed": "Could not load the cards",
+    "failedHint": "Check the internet connection, then try again."
+  },
+  "card": {
+    "kind": "Student card",
+    "qrAlt": "QR code: {{code}}",
+    "barcodeAlt": "Barcode: {{code}}"
+  }
+}

@@ -133,6 +133,8 @@
     "minutes": "دقيقة",
     "lateAfterMin": "يُحتسب الطالب متأخرًا بعد",
     "lateAfterMinHint": "عدد الدقائق من بداية الحصة",
+    "selfCheckinBeforeMin": "الحضور الذاتي: قبل بدء الحصة بـ",
+    "selfCheckinBeforeMinHint": "عدد الدقائق قبل بدء الحصة التي يُسمح فيها بالحضور الذاتي، حتى نهاية الحصة (من 0 إلى 180)",
     "sessionHorizonDays": "توليد الحصص لمدة",
     "sessionHorizonDaysHint": "عدد الأيام القادمة التي تُنشأ لها الحصص تلقائيًا",
     "days": "يوم",
