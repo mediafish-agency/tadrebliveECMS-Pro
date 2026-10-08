@@ -2,6 +2,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import type { RecordData } from '@ecms/shared';
 import { apiError } from '../core/http/errors.js';
 import { sqlAnd } from './query/domain-compiler.js';
+import { hiddenFields } from './query/field-access.js';
 import { baseColumn, baseTable } from './query/fields.js';
 import { allReadFields, mapRecord, readSelection, type Selection } from './query/read.js';
 import { securityWhere } from './query/where.js';
@@ -35,9 +36,9 @@ export async function searchRecords(
   return { records: rows.map((r) => mapRecord(s.binding, keys, r)), total };
 }
 
-/** One record with every readable field, honoring baseDomain/record rules. */
+/** One record with every readable field the user may see (field-access.ts), honoring baseDomain/record rules. */
 export async function readOne(s: EngineScope, id: number): Promise<RecordData | undefined> {
-  const keys = allReadFields(s.binding);
+  const keys = allReadFields(s.binding, hiddenFields(s.binding, s.user));
   const where = sqlAnd([sql`${baseColumn(s.binding, 'id')} = ${id}`, securityWhere(s.binding, s.env, s.user)]);
   const rows = await selectRows(s, readSelection(s.binding, keys), where, [], 1);
   return rows[0] ? mapRecord(s.binding, keys, rows[0]) : undefined;

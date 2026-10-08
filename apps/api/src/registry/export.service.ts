@@ -9,6 +9,7 @@ import { csvEscape, csvText, exportColumns, type CellValue, type ExportColumn } 
 import { DownloadAborted, ResponseSink } from './export/response-sink.js';
 import { Semaphore } from './export/semaphore.js';
 import { sqlAnd } from './query/domain-compiler.js';
+import { hiddenFields } from './query/field-access.js';
 import { baseColumn, fieldDef, m2oColumnExpr } from './query/fields.js';
 import { compileOrder } from './query/order.js';
 import { readSelection, mapRecord, validateFields } from './query/read.js';
@@ -45,13 +46,14 @@ export class ExportService {
   async export(model: string, req: ExportRequest, res: Response): Promise<void> {
     const s = openScope(model, 'export');
     const b = s.binding;
-    const keys = validateFields(b, req.fields);
+    const hidden = hiddenFields(b, s.user);
+    const keys = validateFields(b, req.fields, hidden);
     if (req.keys && fieldDef(b, 'code') && !keys.includes('code')) keys.unshift('code');
     const columns = exportColumns(b, keys, req.lang, !!req.keys);
     const where = req.ids
       ? sqlAnd([sql`${baseColumn(b, 'id')} = any(${sql.param(req.ids)}::int[])`, securityWhere(b, s.env, s.user)])
       : buildWhere(b, s.env, s.user, req);
-    const order = compileOrder(b, req.order);
+    const order = compileOrder(b, req.order, hidden);
 
     await this.stream(res, async (sink) => {
       const ids = await matchingIds(s, where, order.sql, EXPORT_MAX_ROWS);
