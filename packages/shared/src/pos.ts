@@ -351,16 +351,18 @@ export interface KioskCheckInRequest {
  * - `not_found`: no student has this code;
  * - `inactive`: archived, or not «مستمر» (موقوف / منسحب / متخرج);
  * - `no_session_now`: none of the student's own groups has a session (not cancelled) between its start −
- *   selfCheckinBeforeMin and its end. Guests never check in at the kiosk.
+ *   selfCheckinBeforeMin and its end. Guests never check in at the kiosk;
+ * - `excused`: the session the kiosk would take has the student marked «بعذر»: nothing is recorded, the desk decides.
  */
-export type KioskReason = 'not_found' | 'inactive' | 'no_session_now';
-export const KIOSK_REASONS: readonly KioskReason[] = ['not_found', 'inactive', 'no_session_now'];
+export type KioskReason = 'not_found' | 'inactive' | 'no_session_now' | 'excused';
+export const KIOSK_REASONS: readonly KioskReason[] = ['not_found', 'inactive', 'no_session_now', 'excused'];
 
 /**
  * The kiosk's answer: a whitelist (the first name, the group, the subject, the start time, the status) — never the code,
  * ids, phones, money or marks. «أهلًا يوسف — تم تسجيل حضورك: رياضيات (أ) ٤:٠٠ م». Of the open sessions the one whose
  * start is nearest now is taken; when the student is already marked on it, an unmarked open session starting after it
- * (back-to-back sessions), else `already` — a second scan never checks the student in late to a session they skipped.
+ * (back-to-back sessions), else `already` (present / late) or the reason `excused` — a second scan never checks the
+ * student in late to a session they skipped.
  * Always 200 (a 4xx only for the guards: 401 / 403 / 429, and 422 for a malformed body).
  */
 export type KioskCheckInResult =
@@ -374,7 +376,8 @@ export type KioskCheckInResult =
     subject: string | null;
     /** 'HH:mm' */
     startTime: string;
-    status: 'present' | 'late' | 'excused';
+    /** an excused student is never greeted: `{ok: false, reason: 'excused'}` */
+    status: 'present' | 'late';
   }
   | { ok: false; reason: KioskReason };
 

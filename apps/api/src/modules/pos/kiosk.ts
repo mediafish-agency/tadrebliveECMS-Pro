@@ -19,11 +19,15 @@ interface KioskSessionRow extends KioskSessionOption {
   startTime: string;
 }
 
-/** The whitelist (KioskCheckInResult): built field by field, nothing else of the student or the session leaves. */
+/**
+ * The whitelist (KioskCheckInResult): built field by field, nothing else of the student or the session leaves. An
+ * excused student is never greeted as checked in: nothing was recorded, the desk decides (`excused`).
+ */
 function greet(nameAr: string, s: Pick<KioskSessionRow, 'groupName' | 'subject' | 'startTime'>, result: 'checked_in' | 'already', status: AttendanceStatus): KioskCheckInResult {
+  if (status === 'excused') return { ok: false, reason: 'excused' };
   return {
     ok: true, result, firstName: firstNameAr(nameAr), groupName: s.groupName, subject: s.subject, startTime: s.startTime,
-    status: status === 'late' || status === 'excused' ? status : 'present',
+    status: status === 'late' ? 'late' : 'present',
   };
 }
 

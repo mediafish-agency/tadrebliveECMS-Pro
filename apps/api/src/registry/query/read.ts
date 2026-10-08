@@ -3,7 +3,6 @@ import type { PgColumn } from 'drizzle-orm/pg-core';
 import { listFields, type M2O, type RecordData } from '@ecms/shared';
 import type { ModelBinding } from '../model-registry.js';
 import { queryError } from './errors.js';
-import { assertFieldVisible } from './field-access.js';
 import { baseColumn, fieldDef, m2oDisplayExpr, selectExpr } from './fields.js';
 
 export type Selection = Record<string, PgColumn | SQL>;
@@ -15,15 +14,15 @@ const NONE: ReadonlySet<string> = new Set();
 
 /**
  * Validate a client field list: registry fields only (virtual import fields excluded). `hidden` (field-access.ts): a
- * field the user may not see is 403 field_forbidden.
+ * field the user may not see is dropped silently — the record comes without it, as if it were not asked for (a screen
+ * loaded before the user lost it still works; nothing about the value leaks).
  */
 export function validateFields(b: ModelBinding, fields: unknown, hidden: ReadonlySet<string> = NONE): string[] {
   if (!Array.isArray(fields) || fields.length > MAX_FIELDS) throw queryError('field_unknown', { fields: 'invalid' });
   const out: string[] = [];
   for (const k of fields) {
     if (typeof k !== 'string' || !fieldDef(b, k)) throw queryError('field_unknown', { field: String(k) });
-    assertFieldVisible(hidden, k);
-    if (k !== 'id' && !out.includes(k)) out.push(k);
+    if (k !== 'id' && !hidden.has(k) && !out.includes(k)) out.push(k);
   }
   return out;
 }

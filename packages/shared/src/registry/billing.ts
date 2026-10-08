@@ -57,7 +57,7 @@ export const paymentPlanModel: ModelDef = {
 };
 
 export const studentPlanModel: ModelDef = {
-  name: 'student-plan', table: 'studentPlans', scope: 'tenant', icon: 'file-signature',
+  name: 'student-plan', money: true, table: 'studentPlans', scope: 'tenant', icon: 'file-signature',
   label: { one: { ar: 'خطة طالب', en: 'Student plan' }, many: { ar: 'خطط الطلاب', en: 'Student plans' } },
   rec: 'id', order: 'id desc', exportable: true,
   crud: { create: false, delete: false },
@@ -91,7 +91,7 @@ export const studentPlanModel: ModelDef = {
 };
 
 export const installmentModel: ModelDef = {
-  name: 'installment', table: 'installments', scope: 'tenant', icon: 'receipt-text',
+  name: 'installment', money: true, table: 'installments', scope: 'tenant', icon: 'receipt-text',
   label: { one: { ar: 'مستحق', en: 'Installment' }, many: { ar: 'المستحقات', en: 'Installments' } },
   rec: 'id', order: 'dueDate asc, id asc', exportable: true,
   crud: { create: false, delete: false },
@@ -130,7 +130,7 @@ export const installmentModel: ModelDef = {
 };
 
 export const paymentModel: ModelDef = {
-  name: 'payment', table: 'payments', scope: 'tenant', icon: 'banknote',
+  name: 'payment', money: true, table: 'payments', scope: 'tenant', icon: 'banknote',
   label: { one: { ar: 'دفعة', en: 'Payment' }, many: { ar: 'المدفوعات', en: 'Payments' } },
   rec: 'receiptNo', order: 'paymentDate desc, id desc', exportable: true,
   crud: { create: false, update: false, delete: false },
@@ -168,7 +168,7 @@ export const REFUND_STATES = [opt('posted', 'مسجلة', 'Posted', 'ok'), opt('
  * and voided only through API.refunds (payment:refund); the list, filters, totals and export are the generic engine.
  */
 export const refundModel: ModelDef = {
-  name: 'refund', table: 'refunds', scope: 'tenant', icon: 'banknote-arrow-down',
+  name: 'refund', money: true, table: 'refunds', scope: 'tenant', icon: 'banknote-arrow-down',
   label: { one: { ar: 'عملية استرداد', en: 'Refund' }, many: { ar: 'عمليات الاسترداد', en: 'Refunds' } },
   rec: 'refundNo', order: 'refundDate desc, id desc', exportable: true,
   crud: { create: false, update: false, delete: false },
