@@ -659,10 +659,13 @@ export function newSection<T extends SiteBlockType>(type: T, id: string = newSec
   return { id, type, variant: b.variants[0]?.value, data: b.defaults() as SiteBlockData<T> };
 }
 
-/** Validate untrusted section JSON (save, publish, the renderer). */
-export const parseSection = (input: unknown) => siteSectionSchema.safeParse(input);
-/** Validate an untrusted page document. */
-export const parsePageDoc = (input: unknown) => sitePageDocSchema.safeParse(input);
+/**
+ * Validate untrusted section JSON (save, publish, the renderer). A success is typed as the catalog's SiteSection (the
+ * union's `data` infers as unknown, but every member checked its own block schema).
+ */
+export const parseSection = (input: unknown) => siteSectionSchema.safeParse(input) as z.ZodSafeParseResult<SiteSection>;
+/** Validate an untrusted page document; a success is a SitePageDoc (the site-kit seam's `page.doc`). */
+export const parsePageDoc = (input: unknown) => sitePageDocSchema.safeParse(input) as z.ZodSafeParseResult<SitePageDoc>;
 
 const isL = (v: unknown): v is L => !!v && typeof v === 'object' && typeof (v as L).ar === 'string' && typeof (v as L).en === 'string';
 const blank = (v: unknown, lang: 'ar' | 'en'): boolean => {
