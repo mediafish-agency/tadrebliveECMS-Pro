@@ -15,6 +15,13 @@
       "when": 1791054954976,
       "tag": "0001_domain_verification",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1791477883099,
+      "tag": "0002_sales_cms",
+      "breakpoints": true
     }
   ]
 }

@@ -3,14 +3,18 @@ import { CenterDomainsController } from './center-domains.controller.js';
 import { systemDns } from './dns-check.js';
 import { DNS_LOOKUP, DomainsService } from './domains.service.js';
 import { ProvisioningService } from './provisioning.service.js';
+import { StartupChecks } from './startup-checks.js';
 import { PlatformDomainsController, TenantsController } from './tenants.controller.js';
 import { TenantsService } from './tenants.service.js';
 import { TlsAskController } from './tls-ask.controller.js';
 
-/** Platform console (centers, provisioning, domains), center-side custom domains and Caddy's TLS ask. */
+/**
+ * Platform console (centers, provisioning, domains), center-side custom domains, Caddy's TLS ask, and the boot-time
+ * self-checks (reserved slugs, centers without a subscription).
+ */
 @Module({
   controllers: [TenantsController, PlatformDomainsController, CenterDomainsController, TlsAskController],
-  providers: [ProvisioningService, TenantsService, DomainsService, { provide: DNS_LOOKUP, useFactory: systemDns }],
+  providers: [ProvisioningService, TenantsService, DomainsService, StartupChecks, { provide: DNS_LOOKUP, useFactory: systemDns }],
   exports: [ProvisioningService, TenantsService, DomainsService],
 })
 export class PlatformModule {}
