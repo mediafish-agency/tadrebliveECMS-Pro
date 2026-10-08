@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DOCUMENT, DestroyRef, ElementRef, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DOCUMENT, DestroyRef, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { TuiIcon } from '@taiga-ui/core';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { TID } from '@ecms/shared';
@@ -161,7 +161,7 @@ export class KioskPage {
   private wakeLock: WakeLockLike | null = null;
 
   constructor() {
-    inject(PageTitle).set(this.i18n.t('pos.kiosk.title'));
+    inject(PageTitle).setKey('pos.kiosk.title');
     const scans = new ScanRouter({
       onScan: (code) => this.state.scan(code),
       captureIn: (t) => t === this.input()?.nativeElement,
@@ -179,7 +179,10 @@ export class KioskPage {
     };
     this.doc.addEventListener('visibilitychange', onVisible);
     void this.keepAwake();
-    afterNextRender(() => this.refocus());
+    // the hidden input exists once the texts are loaded (*transloco): focus it as soon as it is there
+    effect(() => {
+      if (this.input()) untracked(() => this.refocus());
+    });
 
     inject(DestroyRef).onDestroy(() => {
       detach();

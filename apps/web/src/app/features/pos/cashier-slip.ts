@@ -35,7 +35,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
             <strong>{{ methodLabel(m.method) }}</strong>
             <dl class="rows">
               <div><dt>{{ t('collected') }} ({{ m.payments | num }})</dt><dd>{{ m.collected | money }}</dd></div>
-              @if (m.refunds) { <div><dt>{{ t('refunded') }} ({{ m.refunds | num }})</dt><dd>{{ -m.refunded | money }}</dd></div> }
+              @if (m.refunds) { <div><dt>{{ t('refunded') }} ({{ m.refunds | num }})</dt><dd>{{ m.refunded | money }}</dd></div> }
               <div class="strong"><dt>{{ t('net') }}</dt><dd>{{ m.net | money }}</dd></div>
             </dl>
           </div>
@@ -47,7 +47,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
       <section class="total">
         <dl class="rows">
           <div><dt>{{ t('collected') }} ({{ d.payments | num }})</dt><dd>{{ d.collected | money }}</dd></div>
-          <div><dt>{{ t('refunded') }} ({{ d.refunds | num }})</dt><dd>{{ -d.refunded | money }}</dd></div>
+          <div><dt>{{ t('refunded') }} ({{ d.refunds | num }})</dt><dd>{{ d.refunded | money }}</dd></div>
           <div class="net"><dt>{{ t('net') }}</dt><dd>{{ d.net | money }}</dd></div>
         </dl>
         @if (d.voided) { <p class="note">{{ t('voided', { n: (d.voided | num) }) }} · {{ d.voidedAmount | money }}</p> }

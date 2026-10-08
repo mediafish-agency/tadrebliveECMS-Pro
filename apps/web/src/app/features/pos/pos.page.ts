@@ -8,7 +8,7 @@ import { TuiButton, TuiHint, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfiel
 import { TuiButtonLoading } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import {
-  EFFECTIVE_ATTENDANCE_STATUS, MARK_FIELDS, PAYMENT_METHODS, STUDENT_STATUS, TID, canCollectAtPos, formatScore, isTeacherLimited,
+  EFFECTIVE_ATTENDANCE_STATUS, MARK_FIELDS, PAYMENT_METHODS, TID, canCollectAtPos, formatScore, isTeacherLimited,
   toArabicDigits, userCan,
   type MarkField, type PosExam, type PosSession, type PosStudentCard, type SelectionOption, type SessionCard, type StudentSessionMarksRequest,
 } from '@ecms/shared';
@@ -28,6 +28,8 @@ import { BillingApi, newIdempotencyKey } from '../payments/billing-api';
 import { ReceiptDocument } from '../payments/receipt-document';
 import { Beeper } from './beep';
 import { CashierSlip } from './cashier-slip';
+import { PosCandidates } from './pos-candidates';
+import { PosStudent } from './pos-student';
 import { PosApi } from './pos-api';
 import { PosPrinter } from './pos-printer';
 import { PosState, canCheckIn, switchTarget, type PosMessage } from './pos.state';
@@ -64,13 +66,13 @@ type WakeLockLike = { release(): Promise<void> };
   selector: 'ecms-pos',
   imports: [
     TuiButton, TuiButtonLoading, TuiHint, TuiIcon, TuiInput, TuiKeypad, TuiLabel, TuiLoader, TuiTextfield, TranslocoDirective,
-    ReceiptDocument, CashierSlip, ...I18N_PIPES,
+    ReceiptDocument, CashierSlip, PosStudent, PosCandidates, ...I18N_PIPES,
   ],
   // the receipt needs the payments texts before a silent print; the guest dialog's title is an attendance text
   providers: [provideTranslocoScope('pos', 'payments', 'attendance'), PosPrinter],
   templateUrl: './pos.page.html',
   styleUrl: './pos.page.scss',
-  host: { '(pointerdown)': 'onPointer()' },
+  host: { '(pointerdown)': 'onPointer()', '(keydown)': 'onPointer()' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PosPage {
@@ -174,7 +176,7 @@ export class PosPage {
     if (m && m.balance.dueNow > 0) out.push({ label: 'quickDue', amount: m.balance.dueNow });
     if (m && m.balance.totalOpen > m.balance.dueNow) out.push({ label: 'quickOpen', amount: m.balance.totalOpen });
     for (const n of QUICK_AMOUNTS) if (!out.some((o) => o.amount === n)) out.push({ label: null, amount: n });
-    return out.slice(0, 6);
+    return out.slice(0, 4);
   });
 
   /* ---------- «الحضور»: another group's session ---------- */
@@ -216,6 +218,16 @@ export class PosPage {
         this.examDraft.set({});
         this.otherOpen.set(false);
         this.otherSessions.set(null);
+      });
+    });
+
+    // a scan held while a dialog or a check-in was busy goes once both are done
+    effect(() => {
+      if (this.dialogsOpen() > 0 || this.state.checkingIn() !== null) return;
+      untracked(() => {
+        const q = this.heldScan;
+        this.heldScan = null;
+        if (q) this.state.lookup(q);
       });
     });
 
@@ -364,11 +376,6 @@ export class PosPage {
       return await open();
     } finally {
       this.dialogsOpen.update((n) => n - 1);
-      if (!this.dialogsOpen() && this.heldScan && this.state.checkingIn() === null) {
-        const q = this.heldScan;
-        this.heldScan = null;
-        queueMicrotask(() => this.state.lookup(q));
-      }
     }
   }
 
@@ -539,22 +546,8 @@ export class PosPage {
     return o ? this.i18n.l(o.label) : '';
   }
 
-  protected studentStatusLabel(status: string): string {
-    const o = STUDENT_STATUS.find((x) => x.value === status);
-    return o ? this.i18n.l(o.label) : status;
-  }
-
   protected methodLabel(m: SelectionOption): string {
     return this.i18n.l(m.label);
-  }
-
-  protected methodName(value: string): string {
-    const o = PAYMENT_METHODS.find((m) => m.value === value);
-    return o ? this.i18n.l(o.label) : value;
-  }
-
-  protected initials(name: string): string {
-    return name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w.charAt(0)).join('');
   }
 
   /** a keypad digit in the user's numerals */

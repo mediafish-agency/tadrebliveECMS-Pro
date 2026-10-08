@@ -13,14 +13,15 @@ type NumberField = 'autoClearSec' | 'idleSec' | 'scanGapMs';
 /**
  * «إعدادات الجهاز» of this reception PC (kept in its browser, terminal-settings.ts): the receipt paper of its printer,
  * the beep, auto print, the auto clear and idle times, the scanner's key gap. Resolves with the new settings (the page
- * stores them), null when cancelled.
+ * stores them), null when cancelled. No <form> (NgForm would join the app's initial bundle, where @angular/forms lives);
+ * the switches go through [ngModel], which Taiga's switch needs.
  */
 @Component({
   selector: 'ecms-pos-terminal',
   imports: [FormsModule, TuiButton, TuiInput, TuiLabel, TuiSegmented, TuiSwitch, TuiTextfield, TranslocoDirective],
   providers: [provideTranslocoScope('pos')],
   template: `
-    <form class="form" *transloco="let t; read: 'pos.terminal'" [attr.data-testid]="TID.pos.terminal.dialog" (ngSubmit)="save()">
+    <div class="form" *transloco="let t; read: 'pos.terminal'" [attr.data-testid]="TID.pos.terminal.dialog">
       <p class="hint">{{ t('hint') }}</p>
 
       <fieldset class="field">
@@ -33,28 +34,30 @@ type NumberField = 'autoClearSec' | 'idleSec' | 'scanGapMs';
       </fieldset>
 
       <label tuiLabel class="switch">
-        <input tuiSwitch type="checkbox" name="beep" [(ngModel)]="beep" [attr.data-testid]="TID.pos.terminal.beep" />
+        <input tuiSwitch type="checkbox" [ngModel]="beep()" [ngModelOptions]="{ standalone: true }" (ngModelChange)="beep.set($event)"
+               [attr.data-testid]="TID.pos.terminal.beep" />
         {{ t('beep') }}
       </label>
       <label tuiLabel class="switch">
-        <input tuiSwitch type="checkbox" name="autoPrint" [(ngModel)]="autoPrint" [attr.data-testid]="TID.pos.terminal.autoPrint" />
+        <input tuiSwitch type="checkbox" [ngModel]="autoPrint()" [ngModelOptions]="{ standalone: true }" (ngModelChange)="autoPrint.set($event)"
+               [attr.data-testid]="TID.pos.terminal.autoPrint" />
         {{ t('autoPrint') }}
       </label>
 
       @for (f of numberFields; track f.key) {
         <tui-textfield>
           <label tuiLabel>{{ t(f.label) }}</label>
-          <input tuiInput dir="ltr" inputmode="numeric" autocomplete="off" [name]="f.key" [ngModel]="text()[f.key]"
-                 (ngModelChange)="setText(f.key, $event)" [attr.data-testid]="f.testId" />
+          <input tuiInput dir="ltr" inputmode="numeric" autocomplete="off" [value]="text()[f.key]"
+                 (input)="setText(f.key, $any($event.target).value)" (keydown.enter)="save()" [attr.data-testid]="f.testId" />
         </tui-textfield>
         <small class="sub">{{ t('range', { min: limits[f.key][0], max: limits[f.key][1] }) }}@if (f.key !== 'scanGapMs') { · {{ t('zeroOff') }} }</small>
       }
 
       <div class="dialog-actions">
         <button tuiButton type="button" size="l" appearance="secondary" (click)="ctx.dismiss()">{{ t('cancel') }}</button>
-        <button tuiButton type="submit" size="l" appearance="primary" [attr.data-testid]="TID.pos.terminal.save">{{ t('save') }}</button>
+        <button tuiButton type="button" size="l" appearance="primary" [attr.data-testid]="TID.pos.terminal.save" (click)="save()">{{ t('save') }}</button>
       </div>
-    </form>
+    </div>
   `,
   styles: `
     .form { display: flex; flex-direction: column; gap: var(--ecms-space-3); }
@@ -81,8 +84,8 @@ export class TerminalDialog {
   ];
 
   protected readonly paper = signal<ReceiptPaper | null>(this.ctx.data.paper);
-  protected beep = this.ctx.data.beep;
-  protected autoPrint = this.ctx.data.autoPrint;
+  protected readonly beep = signal(this.ctx.data.beep);
+  protected readonly autoPrint = signal(this.ctx.data.autoPrint);
   protected readonly text = signal<Record<NumberField, string>>({
     autoClearSec: String(this.ctx.data.autoClearSec), idleSec: String(this.ctx.data.idleSec), scanGapMs: String(this.ctx.data.scanGapMs),
   });
@@ -99,7 +102,7 @@ export class TerminalDialog {
     const t = this.text();
     const num = (s: string) => toLatinDigits(s).trim();
     this.ctx.close(sanitizeTerminalSettings({
-      paper: this.paper(), beep: this.beep, autoPrint: this.autoPrint,
+      paper: this.paper(), beep: this.beep(), autoPrint: this.autoPrint(),
       autoClearSec: num(t.autoClearSec), idleSec: num(t.idleSec), scanGapMs: num(t.scanGapMs),
     }));
   }

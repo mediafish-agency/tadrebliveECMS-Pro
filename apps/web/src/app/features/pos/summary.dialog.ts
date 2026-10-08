@@ -51,7 +51,7 @@ export interface SummaryDialogData {
 
         @if (d.methods.length) {
           <h3>{{ t('byMethod') }}</h3>
-          <table class="ecms-table">
+          <table>
             <thead><tr><th>{{ t('method') }}</th><th class="end">{{ t('collected') }}</th><th class="end">{{ t('refunded') }}</th><th class="end">{{ t('net') }}</th></tr></thead>
             <tbody>
               @for (m of d.methods; track m.method) {
@@ -69,7 +69,7 @@ export interface SummaryDialogData {
         <h3>{{ t('lines') }}</h3>
         @if (d.lines.length) {
           <div class="lines-wrap">
-            <table class="ecms-table">
+            <table>
               <thead><tr><th>{{ t('no') }}</th><th>{{ t('student') }}</th><th>{{ t('method') }}</th><th>{{ t('time') }}</th><th class="end">{{ t('amount') }}</th></tr></thead>
               <tbody>
                 @for (l of d.lines; track l.kind + l.id) {
@@ -122,7 +122,11 @@ export interface SummaryDialogData {
       li { display: flex; align-items: center; gap: 6px; } }
     h3 { font: var(--ecms-font-subheading); margin: var(--ecms-space-2) 0 0; }
     .lines-wrap { max-block-size: 40dvh; overflow: auto; border-radius: var(--ecms-radius-m); }
-    table { inline-size: 100%; }
+    table { inline-size: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    th { text-align: start; font: var(--ecms-font-label); color: var(--ecms-text-2); padding: 8px; border-block-end: 1px solid var(--ecms-border-strong);
+      position: sticky; inset-block-start: 0; background: var(--ecms-overlay); }
+    td { padding: 8px; border-block-end: 1px solid var(--ecms-border); }
+    tbody tr:last-child td { border-block-end: 0; }
     .end { text-align: end; white-space: nowrap; }
     .strong { font-weight: 600; }
     tr.void td { color: var(--ecms-text-3); }

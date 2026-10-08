@@ -45,7 +45,7 @@
       <input #scanBox class="scan-input" type="search" dir="auto" autocomplete="off" spellcheck="false" enterkeyhint="search"
              [attr.aria-label]="t('scan.label')" [placeholder]="t('scan.placeholder')" [attr.data-testid]="TID.pos.scan"
              (keydown.enter)="$event.preventDefault(); submitScan(scanBox)" />
-      @if (state.searching() || state.opening() !== null) { <tui-loader size="m" class="scan-spin" /> }
+      @if (state.searching() || state.opening() !== null) { <tui-loader size="m" /> }
     </label>
     <button tuiButton type="button" size="l" appearance="secondary" iconStart="@tui.search" [attr.data-testid]="TID.pos.scanSubmit"
             (click)="submitScan(scanBox)">{{ t('scan.submit') }}</button>
@@ -72,67 +72,7 @@
   <main class="body">
     @if (card(); as c) {
       <!-- the student (inline-start) -->
-      <aside class="student" [attr.data-testid]="TID.pos.card">
-        <div class="who">
-          <span class="avatar" aria-hidden="true">{{ initials(c.student.name) }}</span>
-          <div class="who-text">
-            <h2 class="name" [attr.data-testid]="TID.pos.cardName"><bdi>{{ c.student.name }}</bdi></h2>
-            <p class="sub">
-              <bdi dir="ltr" class="code num" [attr.data-testid]="TID.pos.cardCode">{{ c.student.code }}</bdi>
-              @if (c.student.grade) { <span aria-hidden="true">·</span> <span>{{ c.student.grade }}</span> }
-            </p>
-          </div>
-        </div>
-        <div class="badges">
-          <span class="badge" [attr.data-tone]="!c.student.active ? 'muted' : c.student.status === 'active' ? 'ok' : 'warn'"
-                [attr.data-testid]="TID.pos.cardStatus">
-            {{ c.student.active ? studentStatusLabel(c.student.status) : t('card.archived') }}
-          </span>
-        </div>
-
-        @if (c.money; as money) {
-          <dl class="money">
-            <div class="due" [class.bad]="money.balance.dueNow > 0">
-              <dt>{{ t('card.dueNow') }}</dt>
-              <dd [attr.data-testid]="TID.pos.due">{{ money.balance.dueNow | money }}</dd>
-            </div>
-            @if (money.balance.overdue > 0) {
-              <div><dt>{{ t('card.overdue') }}</dt><dd>{{ money.balance.overdue | money }}</dd></div>
-            }
-            <div><dt>{{ t('card.credit') }}</dt><dd [attr.data-testid]="TID.pos.credit">{{ money.balance.credit | money }}</dd></div>
-            @if (money.lastPayment; as p) {
-              <div class="last">
-                <dt>{{ t('card.lastPayment') }}</dt>
-                <dd><bdi dir="ltr" class="num">{{ p.receiptNo }}</bdi> · {{ p.amount | money }} · {{ p.paymentDate | appDate }}</dd>
-              </div>
-            }
-          </dl>
-        }
-
-        @if (c.student.guardianPhone || c.student.phone) {
-          <dl class="contact">
-            @if (c.student.guardianPhone) {
-              <div><dt>{{ t('card.guardian') }}@if (c.student.guardianName) { · <bdi>{{ c.student.guardianName }}</bdi> }</dt><dd><bdi dir="ltr">{{ c.student.guardianPhone | phone }}</bdi></dd></div>
-            }
-            @if (c.student.phone) {
-              <div><dt>{{ t('card.phone') }}</dt><dd><bdi dir="ltr">{{ c.student.phone | phone }}</bdi></dd></div>
-            }
-          </dl>
-        }
-
-        <div class="groups">
-          <h3>{{ t('card.groups') }}</h3>
-          @for (g of c.groups; track g.id) {
-            <span class="group-chip" [attr.data-state]="g.enrollmentState">
-              <bdi class="trunc">{{ g.name }}</bdi>
-              @if (g.enrollmentState === 'waitlist') { <small>{{ t('card.waitlist') }}</small> }
-              @if (g.enrollmentState === 'suspended') { <small>{{ t('card.suspendedGroup') }}</small> }
-            </span>
-          } @empty {
-            <p class="muted">{{ t('card.noGroups') }}</p>
-          }
-        </div>
-      </aside>
+      <ecms-pos-student [card]="c" [attr.data-testid]="TID.pos.card" />
 
       <!-- the work area: big tabs -->
       <section class="work">
@@ -197,7 +137,9 @@
                     </tui-textfield>
                   }
 
-                  @if (c.money; as money) {
+                  @if (state.collected()) {
+                    <!-- the payment on screen says what was taken; the preview would read the new balance against it -->
+                  } @else if (c.money; as money) {
                     <dl class="preview">
                       <div><dt>{{ t('collect.dueNow') }}</dt><dd>{{ money.balance.dueNow | money }}</dd></div>
                       <div><dt>{{ t('collect.after') }}</dt><dd [class.bad]="state.preview().dueAfter > 0">{{ state.preview().dueAfter | money }}</dd></div>
@@ -414,29 +356,8 @@
       </section>
     } @else if (state.candidates(); as list) {
       <!-- several students matched -->
-      <section class="candidates" [attr.data-testid]="TID.pos.candidates">
-        <h2>{{ t('candidates.title') }}</h2>
-        <div class="cand-list">
-          @for (s of list; track s.id) {
-            <button type="button" class="cand" [attr.data-testid]="TID.pos.candidate(s.id)" (click)="state.open(s.id)">
-              <span class="avatar" aria-hidden="true">{{ initials(s.name) }}</span>
-              <span class="cand-text">
-                <bdi class="trunc strong">{{ s.name }}</bdi>
-                <span class="sub">
-                  <bdi dir="ltr" class="num">{{ s.code }}</bdi>
-                  @if (s.grade) { · {{ s.grade }} }
-                  @if (s.guardianPhone) { · {{ t('candidates.guardian') }} <bdi dir="ltr">{{ s.guardianPhone | phone }}</bdi> }
-                </span>
-              </span>
-              @if (!s.active || s.status !== 'active') {
-                <span class="badge" data-tone="muted">{{ s.active ? studentStatusLabel(s.status) : t('card.archived') }}</span>
-              }
-              @if (state.opening() === s.id) { <tui-loader size="s" /> } @else { <tui-icon icon="@tui.chevron-right" class="go rtl-flip" /> }
-            </button>
-          }
-        </div>
-        @if (state.more()) { <p class="muted">{{ t('candidates.more') }}</p> }
-      </section>
+      <ecms-pos-candidates [list]="list" [more]="state.more()" [opening]="state.opening()" [attr.data-testid]="TID.pos.candidates"
+                           (pick)="state.open($event)" />
     } @else {
       <!-- nothing yet: the big prompt -->
       <section class="idle">
