@@ -132,6 +132,7 @@ function savedLayout(): CardsLayout | null {
       background: var(--ecms-surface); border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-l);
       box-shadow: var(--ecms-elevation-1);
     }
+    .back { justify-self: start; }
     .title { min-inline-size: 0; }
     h1 { margin: 0; font: var(--ecms-font-heading); }
     .sub { margin: 2px 0 0; font: var(--ecms-font-caption); color: var(--ecms-text-2); }
@@ -231,7 +232,8 @@ export class CardsPage {
     if (!this.selection()) return 'notFound';
     const e = this.res.error() as HttpErrorResponse | undefined;
     if (!e) return null;
-    return e.status === 404 || e.status === 400 ? 'notFound' : e.status === 403 ? 'forbidden' : 'failed';
+    // 404 group_not_found (or another teacher's group), 422 cards_selection_invalid
+    return e.status === 404 || e.status === 422 || e.status === 400 ? 'notFound' : e.status === 403 ? 'forbidden' : 'failed';
   });
   readonly pages = computed(() => paginate(this.data()?.students ?? [], this.layout()));
   protected readonly backLink = computed(() => {
