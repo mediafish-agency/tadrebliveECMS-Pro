@@ -2,8 +2,8 @@
 
 Milestone M1.1 of `docs/SAAS-DESIGN.md` §9: the owner approves the look of the public site before the block library
 (S1, `apps/api/src/site-kit/**`) is built. These pages are that look, at full fidelity, with real product content.
-**Status: pending owner approval.** The blocks they use are mapped to the p1-0 catalog in `docs/DESIGN.md` §9.5; the
-catalog changes they need (or the trims if refused) are in §9.5.1 and must be settled before sign-off.
+**Status: approved by the owner on 2026-10-08 (M1.1).** The blocks they use are mapped to the p1-0 catalog in
+`docs/DESIGN.md` §9.5; every catalog change of §9.5.1 was accepted (p1-0b), so nothing is trimmed.
 
 | File | What it is |
 |---|---|

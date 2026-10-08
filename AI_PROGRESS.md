@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-08 20:30. **PRODUCTION = b732741** (reception screen /pos + self check-in kiosk /kiosk + student cards + money privacy for teachers; marks «الدرجات»: recitation / homework on the attendance sheet, exams, results link /s/, WhatsApp results; refunds; receipt logo / QR; LMS integration; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notifications + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). **IN PROGRESS: the sales & marketing program (§6n, docs/SAAS-PLAN.md).** All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
+> Read this first when resuming. Last updated: 2026-10-08 21:45. **PRODUCTION = ec44c4e** (Release 0 of the sales program: /admin base, backups, /design dev-only; before it reception screen /pos + self check-in kiosk /kiosk + student cards + money privacy for teachers; marks «الدرجات»: recitation / homework on the attendance sheet, exams, results link /s/, WhatsApp results; refunds; receipt logo / QR; LMS integration; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notifications + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). **IN PROGRESS: the sales & marketing program (§6n, docs/SAAS-PLAN.md).** All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
 
 ## 1. Original task and final objectives
 - **Round 1:** a SaaS for Egyptian education centers.
@@ -318,7 +318,21 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
   - student/guardian portal (mobile + WhatsApp OTP);
   - VPS resize to 2 vCPU / 4 GB.
 - **Order:** Release 0 (housekeeping) → Phase 1 (site, signup, /admin, CMS, leads) → Phase 2 (Fawry + Odoo) → Phase 3 (center sites) → Phase 4 (portal).
-- **Status:** design committed; Release 0 + Phase 1 step 0 next.
+- **Status (2026-10-08 21:30):**
+  - Stage 1 is built, reviewed and fixed, and merged into int (a90dd65):
+    - R0 (saas-r0 ec44c4e): /admin base-href factory, Caddy fixes, deploy-caddy.sh, backups, OPS.md;
+    - p1-0 (shared contracts, platform 0002, runInPlatformTx, registry, web skeleton, ODOO-ECMS-API.md);
+    - C1a (Signal Pro addendum in DESIGN.md §9, M1.1 mock in docs/design/mock, copy deck docs/design/copy, PRIVACY.md).
+  - O1 Odoo addons `mf_ecms_billing_api` + `mf_ecms_billing_otp` were written in /mnt/D/Dev27/odoo19/mediafish/{mediafish_accounting,mediafish_mobile_apps}. They are not committed (the Odoo repos hold the developer's uncommitted work) and pass 82 tests on a throw-away DB.
+  - **M1.1: the owner APPROVED the design on 2026-10-08.** The mock is at https://claude.ai/artifact/MuxSZexPUpgWTcAMwVr3bD.
+  - Stage 2 workflow wf_24ad96db-d71 is running: p1-0b (saas-p1-0b in s-p10), then I1/A1/A2/A3/S1/C1b/W1/W2/W3 in worktrees ~/ecms-wt/s-* (ports 332x/432x) plus O2 (Odoo Phase 2).
+  - **Release 0 code DEPLOYED 2026-10-08 21:33: PRODUCTION = ec44c4e** (saas-r0; VERSION carries `markers=admin-base-capable`). The owner approved it.
+    - Backup ran at 21:28.
+    - Migrations: 0 failed.
+    - Browser check of 11 pages with 0 console errors: /admin/login works on the platform and both centers; /design redirects to login; /r, /s, /pos unchanged.
+    - Anonymous API calls return 401; RSS 148 MB; 0 error logs.
+  - **The Caddy change is NOT shipped.** `deploy-caddy.sh --dry-run` validated on the VPS with the expected diff, but the real run was blocked by the permission classifier. It needs the owner to approve that step, or to run it themselves: `cd ~/ecms-wt/s-r0 && bash scripts/deploy-caddy.sh`. It restores itself on any failed probe.
+  - Fact: the VPS is already 2 vCPU / 1962 MiB / 33 GB, so the owner's resize is a RAM upgrade to 4 GB. The memory unit commit applies only after that.
 - **Needed from the owner:** see "Needed from you" in docs/SAAS-PLAN.md (prices, live Odoo, Fawry merchant, WhatsApp templates, Cloudflare token, legal texts, analytics IDs, Volume/Spaces cost, accountant sign-off).
 
 ## 6b. Other possible next steps (not requested yet)

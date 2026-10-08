@@ -270,8 +270,8 @@ same brand, so a visitor who signs up lands in an app that looks like the site t
 
 - **Source of truth:** `docs/design/mock/signal-pro.css` (tokens, layout, blocks) and `docs/design/mock/mock-screens.css`
   (the mock-screen block). S1 ports them to `apps/web/src/site/site.scss`; until then the M1.1 mocks
-  (`docs/design/mock/{home,pricing,home-en}.html`; **pending owner approval at M1.1** — update this line with the
-  approval date) are the reference rendering. Until then they are a proposal, not a frozen reference.
+  (`docs/design/mock/{home,pricing,home-en}.html`; **approved by the owner at M1.1 on 2026-10-08**, with the §9.5.1
+  catalog changes accepted in p1-0b) are the reference rendering.
 - **Prefix:** every site token is `--sp-*`, so site CSS never collides with the app's `--ecms-*` / `--tui-*`.
 
 ### 9.1 Tokens
