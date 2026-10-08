@@ -14,6 +14,8 @@ export interface TerminalSettings {
   beep: boolean;
   /** print the receipt right after «تحصيل وطباعة» (off: only «إعادة طباعة الإيصال» prints) */
   autoPrint: boolean;
+  /** full screen when the reception screen opens, or on its first touch or scan (AutoFullscreen) */
+  autoFullscreen: boolean;
   /** clear the student this many seconds after a payment (0 = never) */
   autoClearSec: number;
   /** clear the student after this many seconds without a touch or a key (0 = never) */
@@ -23,7 +25,7 @@ export interface TerminalSettings {
 }
 
 export const TERMINAL_DEFAULTS: Readonly<TerminalSettings> = {
-  paper: null, beep: true, autoPrint: true, autoClearSec: 8, idleSec: 60, scanGapMs: SCAN_GAP_DEFAULT_MS,
+  paper: null, beep: true, autoPrint: true, autoFullscreen: true, autoClearSec: 8, idleSec: 60, scanGapMs: SCAN_GAP_DEFAULT_MS,
 };
 
 /** [min, max] of the number settings (a value outside is brought back into the range). */
@@ -52,6 +54,7 @@ export function sanitizeTerminalSettings(raw: unknown): TerminalSettings {
     paper,
     beep: typeof o['beep'] === 'boolean' ? o['beep'] : TERMINAL_DEFAULTS.beep,
     autoPrint: typeof o['autoPrint'] === 'boolean' ? o['autoPrint'] : TERMINAL_DEFAULTS.autoPrint,
+    autoFullscreen: typeof o['autoFullscreen'] === 'boolean' ? o['autoFullscreen'] : TERMINAL_DEFAULTS.autoFullscreen,
     autoClearSec: clampInt(o['autoClearSec'], 'autoClearSec'),
     idleSec: clampInt(o['idleSec'], 'idleSec'),
     scanGapMs: clampInt(o['scanGapMs'], 'scanGapMs'),

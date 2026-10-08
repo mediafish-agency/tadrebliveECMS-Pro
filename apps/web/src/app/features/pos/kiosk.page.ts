@@ -13,6 +13,7 @@ import { KioskState } from './kiosk.state';
 import { PosApi } from './pos-api';
 import { ScanRouter } from './scan-router';
 import { ScreenWakeLock, browserWakeLock } from './wake-lock';
+import { AutoFullscreen } from './auto-fullscreen';
 
 /** The kiosk reasons with their own line under «راجع الاستقبال» (an excused student included); any other: a generic line. */
 const KNOWN_REASONS: ReadonlySet<string> = new Set(KIOSK_REASONS);
@@ -160,6 +161,8 @@ export class KioskPage {
   private holdTimer: ReturnType<typeof setTimeout> | null = null;
   private exiting = false;
   private readonly wakeLock = new ScreenWakeLock(browserWakeLock(inject(DOCUMENT).defaultView));
+  /** always full screen: leaving it (Esc) is undone by the next touch or scan; signing out leaves it */
+  private readonly autoFullscreen = new AutoFullscreen(inject(DOCUMENT), { sticky: true });
 
   constructor() {
     inject(PageTitle).setKey('pos.kiosk.title');
@@ -180,6 +183,7 @@ export class KioskPage {
     };
     this.doc.addEventListener('visibilitychange', onVisible);
     void this.wakeLock.request();
+    this.autoFullscreen.start();
     // the hidden input exists once the texts are loaded (*transloco): focus it as soon as it is there
     effect(() => {
       if (this.input()) untracked(() => this.refocus());
@@ -195,6 +199,7 @@ export class KioskPage {
       this.state.dispose();
       this.beeper.close();
       this.wakeLock.release();
+      this.autoFullscreen.stop();
     });
   }
 

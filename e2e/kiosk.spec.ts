@@ -134,6 +134,8 @@ test('self check-in: a kiosk account lands on /kiosk, a scan greets the student 
     await expect(kiosk.getByTestId(TID.kiosk.input)).toBeFocused();
     const r = await scan(kiosk, setup.code);
     expect(r).toMatchObject({ ok: true, result: 'checked_in', firstName: 'عبد الرحمن', groupName: GROUP, status: 'present' });
+    // full screen by default: the first scan (a key) is the gesture the browser needs
+    await expect.poll(() => kiosk.evaluate(() => !!document.fullscreenElement)).toBe(true);
     const result = kiosk.getByTestId(TID.kiosk.result);
     await expect(result).toHaveAttribute('data-kind', 'ok');
     await expect(kiosk.getByTestId(TID.kiosk.greeting)).toHaveText('أهلًا عبد الرحمن');

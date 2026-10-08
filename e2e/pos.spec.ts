@@ -137,6 +137,8 @@ test('reception screen: scan, collect and print once, check-in, marks, exam, sum
     expect(((await res.json()) as PosLookupResponse).matchedBy).toBe('code');
     await expectCard(page, STUDENTS.a);
     await expect(page.getByTestId(TID.pos.cardCode)).toHaveText(setup.a.code);
+    // full screen by default (device setting «ملء الشاشة تلقائيًا»): the first scan is the gesture the browser needs
+    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
     await expect.poll(async () => amountOf(await page.getByTestId(TID.pos.due).innerText())).toBe(300);
     await expect.poll(async () => amountOf(await page.getByTestId(TID.pos.amount).innerText())).toBe(300);
   });
@@ -301,8 +303,11 @@ test('reception screen: scan, collect and print once, check-in, marks, exam, sum
     await expect(dialog.getByTestId(TID.pos.summaryMethod('cash'))).toBeVisible();
     await expect(dialog).toContainText(receiptNo);
     await expect(dialog).toContainText(second);
+    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
     await dialog.getByTestId(TID.pos.summaryPrint).click();
     await expect.poll(() => prints(page)).toBe(3);
+    // full screen is left while printing (a full-screen element prints one screen's height only)
+    expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(false);
     await page.emulateMedia({ media: 'print' });
     const slot = page.getByTestId(TID.pos.printSlot);
     await expect(slot.locator('ecms-cashier-slip')).toBeVisible();
@@ -310,6 +315,8 @@ test('reception screen: scan, collect and print once, check-in, marks, exam, sum
     await expect(page.getByRole('dialog')).toBeHidden(); // tui-popups never prints
     await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
     await page.emulateMedia({ media: 'screen' });
+    // …and comes back once the print is done
+    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
   });
@@ -451,6 +458,8 @@ test('reception screen: scan, collect and print once, check-in, marks, exam, sum
     await expect(page.getByTestId(TID.shell.sidebar)).toBeVisible();
     await page.waitForTimeout(500);
     await expect(page).toHaveURL(new RegExp(`^${escapeRe(center.url)}/?$`));
+    // the rest of the app is never left in full screen
+    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
   });
 
   expect(errors, errors.join('\n')).toEqual([]);

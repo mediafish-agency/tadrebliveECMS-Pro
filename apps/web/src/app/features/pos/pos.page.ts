@@ -35,6 +35,7 @@ import { PosPrinter } from './pos-printer';
 import { PosState, canCheckIn, switchTarget, type PosMessage } from './pos.state';
 import { ScanRouter } from './scan-router';
 import { ScreenWakeLock, browserWakeLock } from './wake-lock';
+import { AutoFullscreen, fullscreenTarget } from './auto-fullscreen';
 import { StudentPickDialog } from './student-pick.dialog';
 import { SummaryDialog, type SummaryDialogData } from './summary.dialog';
 import { TerminalDialog } from './terminal.dialog';
@@ -143,6 +144,8 @@ export class PosPage {
   readonly now = signal(new Date());
   readonly fullscreen = signal(false);
   private readonly wakeLock = new ScreenWakeLock(browserWakeLock(inject(DOCUMENT).defaultView));
+  /** full screen by default (device setting «ملء الشاشة تلقائيًا»); leaving it by hand is respected until the next opening */
+  private readonly autoFullscreen = new AutoFullscreen(inject(DOCUMENT), { sticky: false });
 
   /* ---------- the card and its tabs ---------- */
   readonly card = this.state.card;
@@ -209,6 +212,7 @@ export class PosPage {
       slot: () => this.host.nativeElement.querySelector(`[data-testid="${TID.pos.printSlot}"]`),
       paper: () => this.terminal().paper,
       onError: (e) => this.state.message.set({ kind: 'bad', key: 'printFailed', params: { reason: this.toast.message(e) } }),
+      fullscreen: this.autoFullscreen,
     });
 
     // a new student: back to the first tab, nothing typed for the previous one
@@ -245,6 +249,7 @@ export class PosPage {
     this.doc.addEventListener('visibilitychange', onVisible);
     onFullscreen();
     void this.wakeLock.request();
+    if (this.terminal().autoFullscreen) this.autoFullscreen.start();
 
     this.destroyRef.onDestroy(() => {
       detach();
@@ -255,6 +260,7 @@ export class PosPage {
       this.printer.destroy();
       this.beeper.close();
       this.wakeLock.release();
+      this.autoFullscreen.stop();
     });
   }
 
@@ -333,6 +339,8 @@ export class PosPage {
     if (!result) return;
     const { settings, stored } = writeTerminalSettings(result);
     this.terminal.set(settings);
+    if (settings.autoFullscreen) this.autoFullscreen.start();
+    else this.autoFullscreen.stop(false);
     if (stored) this.toast.success(this.i18n.t('pos.msg.settingsSaved'));
     else this.toast.error({ message: this.i18n.t('pos.terminal.notStored') });
   }
@@ -348,7 +356,7 @@ export class PosPage {
   async toggleFullscreen() {
     try {
       if (this.doc.fullscreenElement) await this.doc.exitFullscreen();
-      else await this.doc.documentElement.requestFullscreen();
+      else await fullscreenTarget(this.doc).requestFullscreen?.();
     } catch {
       /* not allowed here (an iframe, an old browser) */
     }
