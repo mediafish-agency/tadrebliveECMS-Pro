@@ -3,8 +3,9 @@
 # --addons-path, on --http-port=8017 unless another port is given. Extra arguments go to odoo-bin as they are.
 # The conf's addons_path still names /mnt/D/odoo19/…, which does not exist: the list is read from the conf the way
 # Odoo reads it (multi-line value, commented lines dropped), /mnt/D/odoo19 becomes /mnt/D/Dev27/odoo19, the core
-# addons come first, and only directories that exist are kept. The conf is never edited, and nothing else of it is
-# read or printed (it holds the admin password). Port 8018 is the developer's interactive server: refused here.
+# addons come first, and only directories that exist are kept. The conf is never edited (-s / --save, which would
+# make Odoo rewrite it, are refused), and nothing else of it is read or printed (it holds the admin password). Port
+# 8018 is the developer's interactive server: refused here.
 # Usage: scripts/dev/odoo-ecms.sh [odoo-bin arguments]
 #   scripts/dev/odoo-ecms.sh -d finance199 -i mf_ecms_billing_api,mf_ecms_billing_otp,payment_demo --stop-after-init
 #   scripts/dev/odoo-ecms.sh -d finance199 -u mf_ecms_billing_api --test-enable --test-tags=/mf_ecms_billing_api --stop-after-init
@@ -44,10 +45,11 @@ PY
 
 if [[ "${1:-}" == --print-addons-path ]]; then tr ',' '\n' <<< "$ADDONS"; exit 0; fi
 
-# the caller's port, if any (never 8018); else 8017
+# the caller's port, if any (never 8018); else 8017. Never -s / --save: Odoo would write the options into the conf.
 PORT=(--http-port=8017)
 prev=
 for a in "$@"; do
+  [[ "$a" != -s && "$a" != --save ]] || { echo "$a would rewrite $CONF: refused" >&2; exit 2; }
   case "$prev|$a" in
     *'|--http-port='*|*'|--xmlrpc-port='*) p=${a#*=} ;;
     '--http-port|'*|'--xmlrpc-port|'*|'-p|'*) p=$a ;;

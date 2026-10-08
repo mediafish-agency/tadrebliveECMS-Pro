@@ -393,6 +393,20 @@ describe('scripts/dev/odoo-ecms.sh', () => {
     }
   });
 
+  it('-s / --save (Odoo would rewrite the conf) are refused; odoo-bin never runs', () => {
+    for (const flag of ['-s', '--save']) {
+      const r = odoo('-d', 'x', flag, '--stop-after-init');
+      expect(r.status, flag).toBe(2);
+      expect(r.stderr).toContain(`${flag} would rewrite`);
+      expect(r.stdout).toBe('');
+    }
+  });
+
+  it('is executable in a fresh checkout (git mode 100755), as docs/OPS.md calls it', () => {
+    const mode = spawnSync('git', ['-c', 'safe.directory=*', 'ls-files', '-s', 'scripts/dev/odoo-ecms.sh', 'scripts/deploy-caddy.sh'], { cwd: ROOT, encoding: 'utf8' }).stdout;
+    expect(mode.trim().split('\n').map((l) => l.split(' ')[0])).toEqual(['100755', '100755']);
+  });
+
   it('a conf it cannot parse: an error that never quotes the file', () => {
     const bad = join(dir, 'bad.conf');
     writeFileSync(bad, `admin_passwd = ${SECRET}\n[options]\naddons_path = /x\n`);
