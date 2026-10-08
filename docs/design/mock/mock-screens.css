@@ -101,7 +101,7 @@
 .ui.cardp { --w: 54; background: #fff; display: grid; grid-template-rows: auto 1fr auto; aspect-ratio: 85.6 / 54; padding: 2.4em 2.6em 1.8em; gap: 1.2em; }
 .cardp .top { display: flex; justify-content: space-between; align-items: center; border-block-end: 0.15em solid #dc0022; padding-block-end: 1em; }
 .cardp .top b { font-size: 1.9em; font-weight: 600; }
-.cardp .top .lg { display: grid; place-items: center; inline-size: 3.6em; block-size: 3.6em; border-radius: 50%; background: #2b2b2b; color: #fff; font-weight: 700; font-size: 1.3em; }
+.cardp .top .lg { display: grid; place-items: center; inline-size: 3.1em; block-size: 3.1em; border-radius: 50%; background: #2b2b2b; color: #fff; font-weight: 700; font-size: 1.5em; }
 .cardp .mid { display: flex; justify-content: space-between; gap: 1.6em; align-items: center; }
 .cardp .mid .nm { display: grid; gap: 0.3em; }
 .cardp .mid .nm b { font-size: 2.3em; font-weight: 600; line-height: 1.25; }
@@ -172,7 +172,7 @@
 .dash-owe { display: grid; gap: 0.2em; }
 .dash-owe > div { display: flex; align-items: center; gap: 1em; padding: 0.8em 0.4em; border-block-end: 0.08em solid rgba(68,68,68,.1); }
 .dash-owe b { display: block; font-size: 1.25em; font-weight: 600; }
-.dash-owe small { font-size: 1.05em; color: #6d6d6a; }
+.dash-owe small { font-size: 1.1em; color: #6d6d6a; }
 .dash-owe .amt { margin-inline-start: auto; color: #c4001f; font-weight: 600; font-size: 1.3em; }
 
 /* ---------- bento mini visuals (simplified, larger type) */
@@ -217,16 +217,25 @@
 .mini-map { display: grid; grid-template-columns: 1fr auto 1fr; gap: 0.6em; align-items: center; padding: 1em 1.2em; border-radius: 1.1em; background: #fff; box-shadow: 0 0 0 0.1em rgba(68,68,68,.09); font-size: 1.15em; }
 .mini-map .col { padding: 0.5em 0.8em; border-radius: 0.6em; background: rgba(68,68,68,.06); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini-map .arrow { color: #18794e; }
-.mini-desk { display: grid; gap: 0.6em; justify-items: center; padding: 1.4em; border-radius: 1.1em; background: #fff; box-shadow: 0 0 0 0.1em rgba(68,68,68,.09); }
-.mini-desk .win { inline-size: 100%; border-radius: 0.8em; overflow: hidden; box-shadow: 0 0 0 0.1em rgba(68,68,68,.15); }
-.mini-desk .win .bar { display: flex; gap: 0.4em; padding: 0.6em 0.8em; background: #2b2b2b; }
-.mini-desk .win .bar i { inline-size: 0.7em; block-size: 0.7em; border-radius: 50%; background: #666; }
-.mini-desk .win .body { display: grid; grid-template-columns: 5em 1fr; block-size: 8em; }
-.mini-desk .win .body .sb { background: #2b2b2b; }
-.mini-desk .win .body .ct { background: #f5f4f1; display: grid; gap: 0.5em; padding: 0.8em; align-content: start; }
-.mini-desk .win .body .ct i { block-size: 1em; border-radius: 0.3em; background: rgba(68,68,68,.12); }
+/* the desktop app: the staff app in its own window (title bar, the real side menu, KPI tiles), no browser bar */
+.mini-desk { display: grid; gap: 0.8em; justify-items: center; }
+.mini-desk .win { inline-size: 100%; border-radius: 0.8em; overflow: hidden; background: #f5f4f1; box-shadow: 0 0 0 0.1em rgba(24,24,24,.12), 0 1.2em 2.4em -1.2em rgba(24,24,24,.35); }
+.mini-desk .win .bar { display: flex; align-items: center; gap: 0.45em; padding: 0.55em 0.9em; background: #1f1f1f; color: #fff; }
+.mini-desk .win .bar b { font-size: 1.1em; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-desk .win .bar .m-chev { inline-size: 0.6em; block-size: 0.85em; flex: none; }
+.mini-desk .win .bar i { flex: none; inline-size: 0.75em; block-size: 0.75em; border-radius: 50%; background: #5a5a5a; }
+.mini-desk .win .bar i:first-of-type { margin-inline-start: auto; }
+.mini-desk .win .body { display: grid; grid-template-columns: 12.5em minmax(0, 1fr); }
+.mini-desk .win .sb { background: #2b2b2b; padding: 0.7em 0.5em; display: grid; gap: 0.2em; align-content: start; }
+.mini-desk .win .sb span { position: relative; font-size: 1.1em; color: rgba(255,255,255,.86); padding: 0.35em 0.6em; border-radius: 0.5em; white-space: nowrap; }
+.mini-desk .win .sb span.on { background: #555; color: #fff; }
+.mini-desk .win .sb span.on::after { content: ''; position: absolute; inset-inline-start: 0; inset-block: 24%; inline-size: 0.22em; border-radius: 0.2em; background: #dc0022; }
+.mini-desk .win .ct { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6em; padding: 0.8em; align-content: start; }
+.mini-desk .win .ct > div { display: grid; gap: 0.1em; padding: 0.6em 0.75em; border-radius: 0.7em; background: #fff; box-shadow: 0 0 0 0.1em rgba(68,68,68,.09); }
+.mini-desk .win .ct small { font-size: 1.1em; color: #5c5c5a; white-space: nowrap; }
+.mini-desk .win .ct b { font-size: 1.9em; font-weight: 600; line-height: 1.2; }
+.mini-desk .win .ct .wide { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 0.6em; }
 .mini-desk .os { display: flex; gap: 0.6em; font-size: 1.2em; color: #5c5c5a; direction: ltr; }
-.mini-receipt { justify-self: center; inline-size: 70%; }
 
 /* phone screens keep a phone's proportions; the chat fills it */
 .device-phone .screen { aspect-ratio: 9 / 19; }
@@ -241,10 +250,22 @@
 .otp .boxes span.cur { box-shadow: inset 0 0 0 1.5px var(--sp-ink); }
 .otp .sent { font-size: var(--sp-fs-caption); color: var(--sp-text-3); }
 .step .card-print { border-radius: 12px; overflow: hidden; box-shadow: var(--sp-elev-2); max-inline-size: 320px; }
+/* tour tab 2: the printed card lies over the kiosk's corner, tilted toward the reading direction; it stays inside the
+   page gutter when the tour is one column */
+.tour-card { position: absolute; inline-size: 34%; inset-inline-end: max(-5%, 16px - var(--sp-gutter)); inset-block-end: -14%; border-radius: 14px; overflow: hidden; box-shadow: 0 30px 60px -20px rgb(0 0 0 / 60%); rotate: 4deg; }
+[dir='rtl'] .tour-card { rotate: -4deg; }
+
+/* the wide bento tiles share a row from 1080px down: their lists re-flow at 56em, so no label drops below 6px */
+@media (max-width: 1080px) { .tile.span-7 { --mini-w: 56; } }
 
 /* phones: the tour screens drop the side menu and zoom in on the start side */
 @media (max-width: 640px) {
   .tour .ui :is(.m-sidebar) { display: none; }
-  .tour .ui:is(.sheet, .acct, .dash) { grid-template-columns: minmax(0, 1fr); --z: 1.7; }
+  .tour .ui:is(.sheet, .acct, .dash) { grid-template-columns: minmax(0, 1fr); --z: 1.8; }
   .tour .ui.kiosk { --z: 1.25; }
+  .tour .card-print { display: none; }      /* the printed card is in «كيف تبدأ»; here it would be too small to read */
+}
+@media (max-width: 380px) {
+  .tour .ui:is(.sheet, .acct, .dash) { --z: 1.95; }
+  .tile.span-7 { --mini-w: 52; }
 }
