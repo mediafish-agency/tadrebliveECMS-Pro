@@ -217,7 +217,7 @@ remote byte for byte.
 into swap: apply them only once `free -m` shows the 4 GB.
 
 ```bash
-ssh root@162.243.84.124 'systemctl cat ecms-api' | diff - deploy/systemd/ecms-api.service   # only the 3 values may differ
+ssh root@162.243.84.124 'systemctl cat ecms-api' | diff - deploy/systemd/ecms-api.service   # only the 3 values (and their comment) may differ
 scp deploy/systemd/ecms-api.service root@162.243.84.124:/etc/systemd/system/ecms-api.service
 ssh root@162.243.84.124 'systemctl daemon-reload && systemctl restart ecms-api && sleep 3 && curl -fsS http://127.0.0.1:3000/api/public/health'
 ```

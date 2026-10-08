@@ -28,6 +28,8 @@ OFFSITE_DAILY_KEEP=${OFFSITE_DAILY_KEEP:-30}
 OFFSITE_MONTHLY_KEEP=${OFFSITE_MONTHLY_KEEP:-12}
 FILES_DIR=${FILES_DIR:-/var/lib/ecms/files}
 export RCLONE_CONFIG=${RCLONE_CONFIG:-/etc/ecms/rclone.conf}
+# the unit's ProtectSystem=strict leaves only the backup directory writable
+export RCLONE_CACHE_DIR=${RCLONE_CACHE_DIR:-$BACKUP_ROOT/.rclone-cache}
 
 export PGPASSFILE=${PGPASSFILE:-/srv/ecms/.pgpass}
 export PGSSLMODE=${PGSSLMODE:-verify-ca}
@@ -96,7 +98,7 @@ prune_remote() {
   local dir=$1 keep=$2 old
   [[ "$keep" =~ ^[1-9][0-9]*$ ]] || { log "WARN: offsite: keep count '$keep' is not a positive number; nothing pruned"; return 0; }
   rcl lsf --dirs-only "$dir" 2>/dev/null | sed 's:/$::' | grep -E '^20[0-9]{2}-[0-9]{2}(-[0-9]{2})?$' | sort | head -n "-$keep" | while IFS= read -r old; do
-    rcl purge "$dir/$old" && log "offsite pruned $dir/$old"
+    rcl purge "$dir/$old" < /dev/null && log "offsite pruned $dir/$old"
   done
 }
 
