@@ -1,12 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { TuiIcon } from '@taiga-ui/core';
+import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import { TuiAvatar, TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
-import { STUDENT_STATUS, canSeeBalances, type PermUser } from '@ecms/shared';
+import { STUDENT_STATUS, TID, canSeeBalances, type PermUser } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { FormStore } from '../../engine/form/form-store';
 import { StatusBadge } from '../../shared/ui/status-badge';
+import { cardsUrl } from '../pos/cards/card-layout';
 import { StudentFormState } from './student-form.state';
 
 /** Two-letter initials of an Arabic/English name («محمد أحمد» → «م أ»). */
@@ -25,10 +26,13 @@ export function headerDue(user: PermUser | null | undefined, accountDue: number 
   return accountDue ?? Number(recordDue ?? 0);
 }
 
-/** Student form header: avatar initials, name, code, status badge and stat chips (groups · attendance % · dues — dues only for users who may see balances). */
+/**
+ * Student form header: avatar initials, name, code, status badge, «طباعة بطاقة الطالب» (student:read; a new tab) and
+ * stat chips (groups · attendance % · dues — dues only for users who may see balances).
+ */
 @Component({
   selector: 'ecms-student-header',
-  imports: [TuiAvatar, TuiIcon, TuiSkeleton, TranslocoDirective, StatusBadge, ...I18N_PIPES],
+  imports: [TuiAvatar, TuiButton, TuiIcon, TuiSkeleton, TranslocoDirective, StatusBadge, ...I18N_PIPES],
   template: `
     <div class="header" *transloco="let t">
       <div class="identity">
@@ -40,6 +44,10 @@ export function headerDue(user: PermUser | null | undefined, accountDue: number 
           <div class="sub">
             @if (code()) { <bdi dir="ltr" class="code num">{{ code() }}</bdi> }
             @if (status()) { <ecms-status-badge [value]="status()" [options]="statusOptions" /> }
+            @if (cardLink(); as href) {
+              <a tuiButton appearance="flat" size="xs" iconStart="@tui.id-card" class="print-card" [href]="href" target="_blank" rel="noopener"
+                 [attr.data-testid]="TID.cards.printStudent">{{ t('students.header.printCard') }}</a>
+            }
           </div>
         </div>
       </div>
@@ -121,6 +129,7 @@ export class StudentHeader {
   private auth = inject(AuthService);
   protected state = inject(StudentFormState);
   protected readonly statusOptions = STUDENT_STATUS;
+  protected readonly TID = TID;
 
   private readonly record = computed(() => this.store.record());
   protected readonly loading = computed(() => this.store.loading() && !this.record());
@@ -132,4 +141,9 @@ export class StudentHeader {
   protected readonly groupsCount = computed(() => Number(this.record()?.['groupsCount'] ?? 0));
   /** null: no dues stat (the user may not see balances) */
   protected readonly due = computed(() => headerDue(this.auth.user(), this.state.balance()?.dueNow, this.record()?.['balanceDue']));
+  /** «طباعة بطاقة الطالب»: the cards page of this student (student:read), in a new tab */
+  protected readonly cardLink = computed(() => {
+    const id = this.state.studentId();
+    return id && this.auth.can('student:read') ? cardsUrl({ ids: [id] }) : null;
+  });
 }

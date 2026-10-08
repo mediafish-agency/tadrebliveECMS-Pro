@@ -10,13 +10,17 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { EcmsDialogs } from '../../core/ui/dialogs';
 import { FormStore } from '../../engine/form/form-store';
 import { StatusBadge } from '../../shared/ui/status-badge';
+import { cardsUrl } from '../pos/cards/card-layout';
 import { openEnrollStudents } from './enroll-students.dialog';
 import { GroupFormState } from './group-form.state';
 import { GroupsApi, m2o, seatsInfo } from './groups-api';
 
 const STATE_OPTIONS = groupModel.fields['state']?.options ?? [];
 
-/** Group header: name, code, state, seats «18/25» and the actions «تسجيل طلاب» / «توليد الحصص». */
+/**
+ * Group header: name, code, state, seats «18/25» and the actions «تسجيل طلاب» / «توليد الحصص» / «طباعة بطاقات الطلاب»
+ * (student:read: the cards of the group's members, in a new tab).
+ */
 @Component({
   selector: 'ecms-group-header',
   imports: [TuiAvatar, TuiButton, TuiButtonLoading, TuiIcon, TuiProgress, TuiSkeleton, TranslocoDirective, StatusBadge, ...I18N_PIPES],
@@ -56,6 +60,12 @@ const STATE_OPTIONS = groupModel.fields['state']?.options ?? [];
                     [attr.data-testid]="TID.group.enroll">
               {{ t('groups.header.enroll') }}
             </button>
+            @if (cardsLink(); as href) {
+              <a tuiButton appearance="secondary" iconStart="@tui.id-card" [href]="href" target="_blank" rel="noopener"
+                 [attr.data-testid]="TID.cards.printGroup">
+                {{ t('groups.header.printCards') }}
+              </a>
+            }
           </div>
         </div>
       }
@@ -118,6 +128,11 @@ export class GroupHeader {
   protected readonly teacher = computed(() => m2o(this.record()?.['teacherId'])?.display ?? null);
   protected readonly seats = computed(() => (this.record() ? seatsInfo(this.record()!) : null));
   protected readonly canEnroll = computed(() => this.auth.can('enrollment:create'));
+  /** «طباعة بطاقات الطلاب»: the cards page of the group's members (student:read) */
+  protected readonly cardsLink = computed(() => {
+    const id = this.state.groupId();
+    return id && this.auth.can('student:read') ? cardsUrl({ groupId: id }) : null;
+  });
 
   enroll() {
     const id = this.state.groupId();

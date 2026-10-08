@@ -12,8 +12,7 @@
  *   5. no console errors anywhere.
  *   E2E_PLATFORM_URL=http://ecms.localhost:4301 E2E_PLATFORM_EMAIL=… E2E_PLATFORM_PASSWORD=… npx playwright test e2e/receipt.spec.ts
  */
-import { createRequire } from 'node:module';
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext } from '@playwright/test';
 import {
   API, LOGO_LIMITS, TID, cairoToday, type CollectPaymentResponse, type RecordData, type ReceiptData, type ReceiptPaper, type ScheduleSlot,
 } from '@ecms/shared';
@@ -22,8 +21,8 @@ import { loginAs } from './helpers/auth.js';
 import { ENV } from './helpers/env.js';
 import { createCenter, uniqueCenter } from './helpers/platform.js';
 import { logoPng } from './helpers/png.js';
+import { decodeQr } from './helpers/qr.js';
 
-const JSQR = createRequire(import.meta.url).resolve('jsqr/dist/jsQR.js');
 const DAILY: ScheduleSlot[] = [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, start: '16:00', end: '18:00' }));
 const STUDENT = 'سلمى حسن عبد العزيز';
 
@@ -33,26 +32,6 @@ function watchErrors(ctx: BrowserContext, into: string[]): void {
     if (m.type() === 'error') into.push(`${m.page()?.url()}: ${m.text()}`);
   });
   ctx.on('weberror', (e) => into.push(`${e.page()?.url()}: ${e.error().message}`));
-}
-
-/** The text of the QR image on the page: drawn on a canvas, read with jsQR (injected from node_modules). */
-async function decodeQr(page: Page): Promise<string | null> {
-  await page.addScriptTag({ path: JSQR });
-  return page.getByTestId(TID.payment.receiptQr).evaluate(async (img: HTMLImageElement) => {
-    await img.decode();
-    const size = 480;
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const g = canvas.getContext('2d')!;
-    g.imageSmoothingEnabled = false;
-    g.fillStyle = '#fff';
-    g.fillRect(0, 0, size, size);
-    g.drawImage(img, 0, 0, size, size);
-    const { data } = g.getImageData(0, 0, size, size);
-    const jsQR = (window as unknown as { jsQR: (d: Uint8ClampedArray, w: number, h: number) => { data: string } | null }).jsQR;
-    return jsQR(data, size, size)?.data ?? null;
-  });
 }
 
 /** Pages of a PDF: its /Type /Page objects (not /Pages). */
@@ -138,7 +117,7 @@ test('receipt: logo upload, title, QR to the public receipt (logged out), void, 
     // it printed itself once the fonts and images were ready
     await expect.poll(() => page.evaluate(() => (window as unknown as { __prints: number }).__prints)).toBe(1);
 
-    expect(await decodeQr(page)).toBe(staff.publicUrl);
+    expect(await decodeQr(page, page.getByTestId(TID.payment.receiptQr))).toBe(staff.publicUrl);
   });
 
   await test.step('the public link, logged out: the receipt, noindex, no 401 and no authenticated call; void → «ملغى»', async () => {

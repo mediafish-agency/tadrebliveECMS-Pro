@@ -51,6 +51,7 @@ function header(user: PermUser, record: Record<string, unknown>, balance: Partia
   });
   const h = runInInjectionContext(injector, () => new StudentHeader()) as unknown as {
     due: () => number | null;
+    cardLink: () => string | null;
   };
   return h;
 }
@@ -58,13 +59,21 @@ function header(user: PermUser, record: Record<string, unknown>, balance: Partia
 describe('StudentHeader', () => {
   const record = { id: 42, nameAr: 'يوسف أحمد', code: 'ST00042', status: 'active', balanceDue: 350 };
 
-  it('a teacher: no dues stat (the /account 403 no longer falls back to the record)', () => {
+  it('a teacher: no dues stat (the /account 403 no longer falls back to the record), and «طباعة بطاقة الطالب»', () => {
     const h = header(role('teacher'), record, null);
     expect(h.due()).toBeNull();
+    expect(h.cardLink()).toBe('/print/cards?ids=42');
   });
 
   it('a secretary: the dues stat, from the account', () => {
     const h = header(role('secretary'), record, { dueNow: 120 });
     expect(h.due()).toBe(120);
+    expect(h.cardLink()).toBe('/print/cards?ids=42');
+  });
+
+  it('no student:read: no card link', () => {
+    const h = header({ isOwner: false, roles: ['x'], perms: ['payment:read'] }, record, { dueNow: 5 });
+    expect(h.cardLink()).toBeNull();
+    expect(h.due()).toBe(5);
   });
 });

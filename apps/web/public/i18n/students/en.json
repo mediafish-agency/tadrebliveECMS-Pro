@@ -2,7 +2,7 @@
   "tabs": { "basic": "Basic info", "guardian": "Guardian", "groups": "Groups", "attendance": "Attendance", "marks": "Marks", "billing": "Plan & payments", "lms": "LMS" },
   "saveFirst": "Save the student first to see groups, attendance and billing",
   "guardianHint": "The guardian's number receives absence and dues messages on WhatsApp",
-  "header": { "newTitle": "New student", "groups": "Groups", "attendance": "Attendance", "due": "Due", "noDue": "Nothing due" },
+  "header": { "newTitle": "New student", "groups": "Groups", "attendance": "Attendance", "due": "Due", "noDue": "Nothing due", "printCard": "Print student card" },
   "groups": { "add": "Add to group" },
   "enroll": {
     "title": "Add the student to a group",
