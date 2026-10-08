@@ -331,7 +331,15 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
     - Migrations: 0 failed.
     - Browser check of 11 pages with 0 console errors: /admin/login works on the platform and both centers; /design redirects to login; /r, /s, /pos unchanged.
     - Anonymous API calls return 401; RSS 148 MB; 0 error logs.
-  - **The Caddy change is NOT shipped.** `deploy-caddy.sh --dry-run` validated on the VPS with the expected diff, but the real run was blocked by the permission classifier. It needs the owner to approve that step, or to run it themselves: `cd ~/ecms-wt/s-r0 && bash scripts/deploy-caddy.sh`. It restores itself on any failed probe.
+  - **Caddy SHIPPED 2026-10-08 21:38** (owner-approved; `deploy-caddy.sh`; the previous file is /etc/caddy/Caddyfile.bak-20261008213821).
+    - Verified: /__site/* returns 404 (GET and POST); robots.txt says `Disallow: /`; www redirects to the apex with a 308 and a valid certificate.
+    - Real hashed chunks are cached immutable; a missing chunk gets no-cache.
+    - Pages carry X-Frame-Options DENY, `strict-origin` and the CSP; the API keeps its own headers.
+    - Browser check of 9 pages with 0 console errors.
+  - **Backup script INSTALLED 21:40.** The new /usr/local/bin/ecms-backup.sh and the service unit with the optional /etc/ecms/backup.env are in place.
+    - The old ones are kept as `.bak-<ts>`.
+    - A test run dumped the platform and both centers; the off-site copy was skipped (not configured).
+    - The pre-deploy dumps were kept in /var/backups/ecms/2026-10-08-predeploy (delete by hand later).
   - Fact: the VPS is already 2 vCPU / 1962 MiB / 33 GB, so the owner's resize is a RAM upgrade to 4 GB. The memory unit commit applies only after that.
 - **Needed from the owner:** see "Needed from you" in docs/SAAS-PLAN.md (prices, live Odoo, Fawry merchant, WhatsApp templates, Cloudflare token, legal texts, analytics IDs, Volume/Spaces cost, accountant sign-off).
 
