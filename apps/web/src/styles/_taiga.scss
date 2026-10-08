@@ -212,3 +212,14 @@
     padding-inline-end: calc(var(--t-start) + var(--t-padding));
   }
 }
+
+/*
+ * Full screen (the reception screen and the self check-in device, features/pos/auto-fullscreen.ts) goes on tui-root,
+ * not on <html>: Taiga renders its popups only in the tui-root that is the full-screen element. A full-screen element
+ * is fixed to the viewport, so the page scrolls inside it, over the canvas colour (never the browser's black backdrop).
+ */
+tui-root:fullscreen {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--ecms-canvas);
+}

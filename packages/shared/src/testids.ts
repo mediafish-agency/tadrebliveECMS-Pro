@@ -205,7 +205,7 @@ export const TID = {
     printSlot: 'pos-print-slot',
     /** the terminal settings dialog: paper, beep, auto-print, auto-clear, idle, scan gap, save */
     terminal: {
-      dialog: 'pos-terminal', paper: 'pos-terminal-paper', beep: 'pos-terminal-beep', autoPrint: 'pos-terminal-auto-print',
+      dialog: 'pos-terminal', paper: 'pos-terminal-paper', beep: 'pos-terminal-beep', autoPrint: 'pos-terminal-auto-print', autoFullscreen: 'pos-terminal-auto-fullscreen',
       autoClear: 'pos-terminal-auto-clear', idle: 'pos-terminal-idle', scanGap: 'pos-terminal-scan-gap', save: 'pos-terminal-save',
     },
     /** the inline message of the last action (success / warning / error) */

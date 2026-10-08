@@ -14,14 +14,14 @@ function memoryStorage(initial: Record<string, string> = {}) {
 
 describe('terminal settings «إعدادات الجهاز» (localStorage)', () => {
   it('defaults: center paper, beep, auto print, clear after 8 s, idle 60 s, scan gap 60 ms', () => {
-    expect(TERMINAL_DEFAULTS).toEqual({ paper: null, beep: true, autoPrint: true, autoClearSec: 8, idleSec: 60, scanGapMs: 60 });
+    expect(TERMINAL_DEFAULTS).toEqual({ paper: null, beep: true, autoPrint: true, autoFullscreen: true, autoClearSec: 8, idleSec: 60, scanGapMs: 60 });
     expect(readTerminalSettings(memoryStorage())).toEqual(TERMINAL_DEFAULTS);
     expect(readTerminalSettings(null)).toEqual(TERMINAL_DEFAULTS);
   });
 
   it('a round trip keeps every value', () => {
     const storage = memoryStorage();
-    const saved = { paper: '58mm' as const, beep: false, autoPrint: false, autoClearSec: 0, idleSec: 120, scanGapMs: 40 };
+    const saved = { paper: '58mm' as const, beep: false, autoPrint: false, autoFullscreen: false, autoClearSec: 0, idleSec: 120, scanGapMs: 40 };
     expect(writeTerminalSettings(saved, storage)).toEqual({ settings: saved, stored: true });
     expect(JSON.parse(storage.data.get(TERMINAL_STORAGE_KEY)!)).toEqual(saved);
     expect(readTerminalSettings(storage)).toEqual(saved);

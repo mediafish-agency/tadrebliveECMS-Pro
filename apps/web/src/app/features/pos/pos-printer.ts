@@ -45,6 +45,7 @@ export class PosPrinter {
   private slot: () => ParentNode | null = () => null;
   private paperOverride: () => ReceiptPaper | null = () => null;
   private onError: (e: unknown) => void = () => undefined;
+  private fullscreen: { suspend(): Promise<void>; resume(): void } | null = null;
   private lastPaper: ReceiptPaper | null = null;
   private destroyed = false;
 
@@ -52,10 +53,17 @@ export class PosPrinter {
    * The page: where its print slot is, this desk's paper (null = the center's), and how to report a job that failed
    * (the receipt could not be fetched…).
    */
-  attach(opts: { slot: () => ParentNode | null; paper: () => ReceiptPaper | null; onError: (e: unknown) => void }): void {
+  attach(opts: {
+    slot: () => ParentNode | null;
+    paper: () => ReceiptPaper | null;
+    onError: (e: unknown) => void;
+    /** the page's full screen (AutoFullscreen): left while printing, else a long print keeps one screen's height */
+    fullscreen?: { suspend(): Promise<void>; resume(): void };
+  }): void {
     this.slot = opts.slot;
     this.paperOverride = opts.paper;
     this.onError = opts.onError;
+    this.fullscreen = opts.fullscreen ?? null;
   }
 
   /** A payment's receipt (GET /api/payments/:id/receipt), on this desk's paper or the center's. */
@@ -95,6 +103,8 @@ export class PosPrinter {
   private async run(): Promise<void> {
     if (this.running) return;
     this.running = true;
+    // full screen is left once for the whole queue and comes back when it is empty (no flicker between receipts)
+    let suspended = false;
     try {
       while (this.queue.length && !this.destroyed) {
         const make = this.queue.shift()!;
@@ -103,6 +113,10 @@ export class PosPrinter {
           const job = await make();
           if (!job || this.destroyed) continue;
           this.job.set(job);
+          if (!suspended && this.fullscreen) {
+            suspended = true;
+            await this.fullscreen.suspend();
+          }
           syncPageStyle(this.doc, job.paper);
           // listen before print(): Chrome fires afterprint before print() returns
           printed = this.afterPrint();
@@ -120,6 +134,7 @@ export class PosPrinter {
       }
     } finally {
       this.running = false;
+      if (suspended) this.fullscreen?.resume();
       // dropped jobs (destroy) no longer count
       if (!this.queue.length) this.busy.set(0);
     }

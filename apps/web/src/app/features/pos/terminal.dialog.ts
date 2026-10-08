@@ -42,6 +42,11 @@ type NumberField = 'autoClearSec' | 'idleSec' | 'scanGapMs';
                [attr.data-testid]="TID.pos.terminal.autoPrint" />
         {{ t('autoPrint') }}
       </label>
+      <label tuiLabel class="switch">
+        <input tuiSwitch type="checkbox" [ngModel]="autoFullscreen()" [ngModelOptions]="{ standalone: true }" (ngModelChange)="autoFullscreen.set($event)"
+               [attr.data-testid]="TID.pos.terminal.autoFullscreen" />
+        {{ t('autoFullscreen') }}
+      </label>
 
       @for (f of numberFields; track f.key) {
         <tui-textfield>
@@ -84,6 +89,7 @@ export class TerminalDialog {
   protected readonly paper = signal<ReceiptPaper | null>(this.ctx.data.paper);
   protected readonly beep = signal(this.ctx.data.beep);
   protected readonly autoPrint = signal(this.ctx.data.autoPrint);
+  protected readonly autoFullscreen = signal(this.ctx.data.autoFullscreen);
   protected readonly text = signal<Record<NumberField, string>>({
     autoClearSec: String(this.ctx.data.autoClearSec), idleSec: String(this.ctx.data.idleSec), scanGapMs: String(this.ctx.data.scanGapMs),
   });
@@ -100,7 +106,7 @@ export class TerminalDialog {
     const t = this.text();
     const num = (s: string) => toLatinDigits(s).trim();
     this.ctx.close(sanitizeTerminalSettings({
-      paper: this.paper(), beep: this.beep(), autoPrint: this.autoPrint(),
+      paper: this.paper(), beep: this.beep(), autoPrint: this.autoPrint(), autoFullscreen: this.autoFullscreen(),
       autoClearSec: num(t.autoClearSec), idleSec: num(t.idleSec), scanGapMs: num(t.scanGapMs),
     }));
   }

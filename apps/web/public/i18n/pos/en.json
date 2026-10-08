@@ -189,6 +189,7 @@
     },
     "beep": "Sound on scan and payment",
     "autoPrint": "Print the receipt right after collecting",
+    "autoFullscreen": "Full screen automatically when the screen opens",
     "autoClear": "Clear the screen after a payment (seconds)",
     "idle": "Clear the screen when idle (seconds)",
     "scanGap": "Gap between card-reader keystrokes (milliseconds)",
