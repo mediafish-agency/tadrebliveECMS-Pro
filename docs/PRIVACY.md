@@ -1,0 +1,231 @@
+# ECMS Pro platform privacy: DPIA, retention policy and data-subject requests
+
+The technical source of truth for personal data on the **ECMS Pro platform** (the marketing site, signup, leads, OTP,
+platform accounts, subscriptions and billing, analytics). It implements `docs/SAAS-DESIGN.md` §2.1 (retention), §1.6
+(consent and analytics), §3 (Odoo), §7 (the portal's privacy rules) and correction 27 (PDPL: cross-border transfers,
+platform DPIA, retention).
+
+- **Law:** Egypt's Personal Data Protection Law No. 151 of 2020 ("PDPL") and its executive regulations; the regulator is
+  the Personal Data Protection Center ("PDPC"). Statements marked **[legal]** must be confirmed by a lawyer licensed in
+  Egypt; statements marked **[owner]** need an owner decision. Nothing here is legal advice.
+- **Public texts** derived from this file: `docs/design/copy/legal/privacy.md` and `legal/cookies.md` (drafts).
+- **Extensions:** the student and guardian portal DPIA (`docs/PORTAL.md`, Phase 4) extends this document; center
+  websites (Phase 3) add the consent-stamp rules of §6 of the design.
+- **Owners of the controls:** A1 (`commerce/retention.job.ts`, OTP, leads, analytics relay), S1 (consent banner,
+  `site.js`, CSP), A2 (CMS media), W1 (admin tooling for requests), I1 (backups, logs, hosting), O1 (Odoo addons).
+
+## 1. Roles
+
+| Data | ECMS Pro's role | Controller |
+|---|---|---|
+| Visitors, leads, signups, OTP challenges, consent, analytics, platform admins, center owners as customers, billing customers | **Controller** | [Company legal name] |
+| Everything a center enters into its own tenant database: students (mostly minors), guardians, staff, payments, marks, attendance, WhatsApp send logs, LMS links | **Processor** on the center's instructions | The center |
+| Center websites' inquiries (Phase 3) and portal identities (Phase 4) | Processor | The center |
+
+Consequences:
+- The terms of service carry a **data processing annex** (to be drafted **[legal]**) covering: processing only on
+  instructions, confidentiality, security, sub-processors (§7), breach notice to the center, assistance with requests,
+  deletion or return at the end, and audits.
+- Children's data is **sensitive data** under the PDPL. The center needs a lawful basis (guardians' consent where
+  required); the platform treats every tenant database as sensitive (isolation, access control, encrypted backups).
+- Requests about center data that reach us are **forwarded to the center** (§6.4).
+
+## 2. Processing inventory (platform as controller)
+
+| # | Activity | Data subjects | Data | Where | Purpose | PDPL basis | Recipients | Retention |
+|---|---|---|---|---|---|---|---|---|
+| P1 | Demo and contact leads | Prospects | name, mobile (E.164), email, center name, governorate, students range, message, preferred time, source path, utm, language, consent (marketing flag + version), `ip_hash`, activities and notes by sales | `leads`, `lead_activities` (platform DB) | Answer and follow up the request | Data subject's request; marketing consent for marketing | Sales/owner roles only | §3 R1–R3 |
+| P2 | Signup | Center owners | owner name, mobile, center names, slug, governorate, students range, plan and period choice, consents (terms, privacy, marketing, versions, timestamp), utm, `cid` (only with analytics consent), `ip_hash`, `owner_password_hash` (assisted mode only) | `signups` | Create the center and the trial | Contract; legal obligation (proof of consent) | Admins (assisted approval) | §3 R4–R6 |
+| P3 | OTP challenges | Anyone verifying a mobile number | `phone_hash` (HMAC, never the raw phone), `code_hmac`, attempts, channel, delivery status, `ip_hash`, timestamps | `otp_challenges` | Verify phone ownership, stop fraud and abuse | Legitimate interest; contract | Odoo receives phone + code **in memory only** to deliver | §3 R7 |
+| P4 | OTP delivery (Odoo bridge) | Same | masked phone (`+2010****1234`), channel, status, WhatsApp message id, reason; **never the code or a hash of it** | Odoo `mf.ecms.otp.delivery`, `mf.ecms.billing.log` (redacted) | Delivery audit | Legitimate interest | SMS provider, Meta (WhatsApp) | §3 R8 **[owner]** |
+| P5 | Sign-in handoff | Center owners | `jti_hash`, tenant, login, signup id, 120 s expiry, used time | `auth_handoffs` | Single-use sign-in after signup | Contract | — | §3 R9 |
+| P6 | Center owner as customer | Center owners | tenant row (center name, slug, owner name and phone, status, access, source), subscription and its events (no personal data in `details`) | `tenants`, `subscriptions`, `subscription_events` | Run the subscription | Contract | Admin roles | §3 R10 |
+| P7 | Billing (Phase 2) | Center owners / legal entities | legal name, tax ID, national ID (if no tax ID), email, mobile, address, invoices, payments (method, provider reference; **no card data**) | `billing_customers`, `billing_invoices`, `billing_payments`; Odoo partners and invoices | Invoicing, collection, accounting | Contract; legal obligation (tax) | Odoo (the Company's), Fawry | §3 R11 **[legal]** |
+| P8 | Analytics relay | Site visitors | `_ecms_cid` (random, cookie, only with analytics consent), page, referrer, utm, event name; with marketing consent `fbp`/`fbc` | Forwarded in memory; not stored beyond the queue | Funnel and conversion measurement | **Consent** | Google (GA4 Measurement Protocol), Meta (Conversions API) — server-side only | §3 R12 |
+| P9 | Performance (RUM) | Site visitors (20% sample) | LCP, CLS, INP values, page type, host kind; **no cookie, no identifier** | `web_vitals_daily` (p75 + count per day) | Keep the site fast | Legitimate interest | — | §3 R13 |
+| P10 | Consent record | Site visitors | `ecms_consent=v<ver>.<a><m>.<ts>` | Browser cookie | Remember and prove the choice | Legal obligation | — | 180 days |
+| P11 | Platform staff | Platform admins | name, email, phone, role, TOTP secret (sealed), recovery hashes, audit trail of actions | `platform_admins`, `platform_audit` | Access control and accountability | Contract (employment); legitimate interest | — | §3 R14 **[owner]** |
+| P12 | Rate limiting and abuse prevention | Anyone using public forms | `ip_hash` with a **daily-rotating salt** (HKDF from `ECMS_SECRET_KEY` and the Cairo date) | leads, signups, OTP tables | Limits counted in the DB | Legitimate interest | — | Unlinkable after the day; deleted with its row |
+| P13 | CMS media | People shown in site images, testimonial authors | images (metadata stripped on upload), alt text, testimonial name/role/governorate | `cms_media`, CMS pages | Marketing content | **Written consent** for testimonials and photos of people | Public | While published + consent record |
+| P14 | Server logs | Anyone | IP address, path (tokens redacted by `redactPath`), status, user agent; `/r/*`, `/s/*`, `/__preview/*` skipped in Caddy logs | Caddy logs, journald | Security, debugging | Legitimate interest | — | §3 R15 **[owner]** |
+| P15 | Backups | Everyone in the platform DB and every tenant DB | full dumps | VPS `/var/backups/ecms` (14 days); DigitalOcean Spaces, `rclone crypt` encrypted (30 daily + 12 monthly) | Recovery | Legitimate interest; security obligation | Hosting provider (encrypted at rest by us) | 14 days local; ≤ 12 months off-site |
+
+**Center data (processor).** Tenant databases hold students' and guardians' names, mobile numbers, national IDs (when
+entered), grades, attendance, marks, payments and refunds, results-link and receipt-link tokens, WhatsApp send logs and
+LMS account links. Things the platform does with it, on the center's behalf:
+- receipts `/r/:token` and results `/s/:token`: 128-bit tokens, whitelisted DTOs (no cashier, no phones), `noindex`,
+  `no-referrer`, `no-store`, tokens redacted from logs, regenerable by the center;
+- WhatsApp messages are opened through `wa.me` on the staff member's own device; the platform sends nothing itself;
+- the LMS integration sends the student's or guardian's mobile number and the course to the center's own tadreb.live
+  LMS when the center enables it;
+- teachers and assistants never receive money fields (API-level filtering).
+
+## 3. Retention schedule
+
+Implemented by `apps/api/src/commerce/retention.job.ts` (daily) unless noted. Rows R1–R13 are fixed by
+`docs/SAAS-DESIGN.md` §2.1 or follow directly from it; rows marked **[owner]** / **[legal]** are proposals.
+
+| Rule | Data | Retention | Mechanism |
+|---|---|---|---|
+| R1 | Leads `lost` or `spam` | **24 months after `closed_at`**, then deleted with their activities | retention job |
+| R2 | Leads `won` | Kept while the customer's tenant exists; then as R1 from the tenant's end **[owner]** | retention job |
+| R3 | Open leads with no activity | Closed as `lost` after 12 months of no activity, then R1 **[owner]** | retention job |
+| R4 | Signups `failed`, `rejected`, `expired` | **90 days**, then deleted | retention job |
+| R5 | Signups `done` | Kept with the tenant as proof of consent (terms/privacy versions); `owner_password_hash` is NULL | — |
+| R6 | `signups.owner_password_hash` (assisted mode) | **Set to NULL** when the signup reaches `done`, `rejected` or `expired` | signup service |
+| R7 | `otp_challenges` | **7 days**, then deleted | retention job |
+| R8 | Odoo OTP delivery rows and redacted billing logs | 90 days **[owner]**; idempotency rows (`mf.ecms.billing.request`) 30 days | Odoo cron (O1) |
+| R9 | `auth_handoffs` | Expire after 120 s; rows deleted after 1 day **[owner]** | retention job |
+| R10 | Tenants, subscriptions, subscription events | For the life of the tenant; a tenant database is **never dropped automatically** (archive candidate after the locked period; dropped only by explicit admin action after a dump) | admin action |
+| R11 | Invoices, payments, billing customers | As required by Egyptian tax law (proposed 5 years after the end of the tax year) **[legal]** | Odoo is the book of record |
+| R12 | `_ecms_cid` | **180 days**; **deleted when consent is withdrawn**; the server ignores events without consent | `site.js` + collect endpoint |
+| R13 | `web_vitals_daily` | **24 months**, aggregates only, no identifiers | retention job |
+| — | `ip_hash` (all tables) | Computed with a **salt that rotates daily**, so it cannot be linked across days; deleted with its row | HKDF(`ECMS_SECRET_KEY`, Cairo date) |
+| R14 | `platform_audit` | 5 years **[owner]**; platform admin rows deleted 1 year after the account is disabled **[owner]** | retention job |
+| R15 | Server logs | 30 days **[owner]** (journald and Caddy log rotation) | I1 |
+| R16 | Backups | Local 14 days; off-site encrypted 30 daily + 12 monthly, so deleted data leaves the backups within 12 months | `ecms-backup.sh` |
+| R17 | Consent cookie `ecms_consent` | 180 days (then the banner asks again) | browser |
+| R18 | Portal access log (Phase 4) | 180 days | `docs/PORTAL.md` |
+
+Deletion means removal from the live database; backup copies age out under R16 and are never restored selectively to
+revive deleted personal data. **[legal]** confirm that this backup window is acceptable.
+
+## 4. Data protection impact assessment
+
+### 4.1 Necessity and proportionality
+
+- **Minimal fields.** Leads and signups collect only what sales and provisioning need; email is optional; the students
+  range is a bucket, not a count.
+- **No raw phone in OTP storage.** `phone_hash` is an HMAC; the raw number reaches Odoo only in memory to deliver the code.
+- **No code at rest anywhere.** ECMS stores `code_hmac`; Odoo stores neither the code nor a hash of it, and its params
+  hash leaves the code out.
+- **Analytics are optional and server-side.** No third-party script on any ECMS origin (it would share the origin with
+  `/admin` and could mint a platform-owner token); events leave our servers only with consent.
+- **RUM without identifiers.** 20% sampling, aggregates only.
+- **Identical responses** for unknown and known phones in signup start and «نسيت رابط مركزك؟», with timing equalised.
+
+### 4.2 Risks and controls
+
+| Risk | Likelihood / impact before controls | Controls | Residual |
+|---|---|---|---|
+| Phone enumeration (who owns a center) through signup or find-center | Medium / medium | Identical responses for every phone; codes sent only to owner phones; centers listed only after verification; limits per phone and per IP counted in the DB | Low |
+| OTP abuse: SMS pumping, brute force | High / medium (cost, availability) | 6 digits, TTL 5 min, 5 attempts, 60 s resend; 3 sends per 15 min and 6 per day per phone hash; 20 per hour per IP hash for signup; daily budgets per purpose (signup 300, find_center 300, portal per center) alerting at 80% and stopping at 100%; caps switch signup to assisted | Low |
+| OTP code leaking through logs or provider records | Medium / high | No code or hash stored in ECMS logs or Odoo; Odoo audit redacts `data.code` and masks phones; `OTP_DELIVERY=log` refused in production by config validation | Low |
+| Token theft on the console origin through third-party JavaScript | Medium / critical | No third-party scripts on any ECMS origin; strict CSP (`script-src 'self'`, no inline scripts); GA4/Meta server-side only | Low |
+| Cross-tenant leakage | Low / critical | One database per center; tenant resolution per host; `ecms-site` reads the platform DB with a SELECT-only role and column-level grants (no `tenants.settings`, no `owner_phone`); site payloads whitelisted | Low |
+| Re-identification through IP addresses | Medium / medium | Only `ip_hash` with a daily salt is stored; raw IPs only in short-lived server logs (R15) | Low |
+| Analytics without valid consent | Medium / medium | Collect called only after consent; server drops events without consent; `_ecms_cid` deleted on withdrawal; e2e asserts no request to Google or Facebook domains | Low |
+| Public receipt/results links shared further than intended | Medium / medium | 128-bit tokens; whitelisted fields (no phones, no cashier); `noindex`, `no-referrer`, `no-store`; regenerate to revoke; tokens redacted from logs | Low–medium (by design, links are bearer links) |
+| Minors' data published on center websites (Phase 3) | Medium / high | Publishing names or photos of students requires the «تم الحصول على موافقة ولي الأمر على النشر» stamp; nothing pulled automatically from results | Low |
+| Assisted-signup password handling | Low / high | Only a scrypt hash is stored, NULLed at the end (R6); admins never see or send the password | Low |
+| Breach of backups | Low / critical | `rclone crypt` encryption off-site; local dumps root-only; quarterly restore drill | Low |
+| Over-retention | Medium / medium | Daily retention job (R1–R13); this schedule reviewed yearly | Low |
+| Platform staff over-access | Medium / high | Roles (`owner`, `sales`, `support`, `accounting`, `content`) with `@Can` on every endpoint; TOTP required for `owner` and `accounting` before billing goes live; every admin action in `platform_audit` | Low |
+| Cross-border transfers without a valid basis | Medium / high | See §5; analytics transfers only with consent; hosting region decision pending | **Open** until §5 is settled |
+
+### 4.3 Conclusion
+
+With the controls above the processing is proportionate. Two items keep the assessment open:
+1. the **hosting region** and the resulting transfer basis (§5);
+2. the **data processing annex** with centers and the **DPA with the Odoo operator** for OTP delivery
+   (`docs/SAAS-DESIGN.md` §10, question 6).
+
+Review this DPIA before instant signup opens (M1.3), before billing goes live (Phase 2), before center websites and the
+portal ship, and at least once a year.
+
+## 5. Cross-border transfers
+
+| Flow | Destination | Data | Basis today | Action |
+|---|---|---|---|---|
+| Hosting: VPS, shared DB server, Spaces backups | [region — **owner to set**] | Everything (backups encrypted by us) | If outside Egypt, a transfer requiring adequate protection and, per the PDPL, a licence or permit from the PDPC **[legal]** | Owner decides the region (§10 Q10); lawyer confirms licence and wording |
+| GA4 Measurement Protocol | Google (USA) | `_ecms_cid`, page, referrer, utm, events | **Consent** (analytics category) | Consent text names Google and the transfer **[legal]** |
+| Meta Conversions API | Meta (USA/Ireland) | events, `fbp`/`fbc`, hashed identifiers if any | **Consent** (marketing category) | Same |
+| WhatsApp OTP and notifications | Meta | mobile number, code (authentication template) or template params | Contract / legitimate interest; mention in the privacy policy **[legal]** | Covered by the Odoo operator's WhatsApp Business setup |
+| SMS OTP | SMS provider (e& Egypt) | mobile number, SMS text with the code | Contract | Local |
+| Odoo (OTP bridge, invoicing) | [where `api.tadreb.live` / the live Odoo is hosted] | mobile number in memory; billing customers and invoices | Contract | DPA with the Odoo operator; confirm hosting location |
+| Fawry | Egypt | payment details (on Fawry's page) | Contract | Local |
+| Cloudflare | DNS only (no proxying) | none beyond DNS queries | — | Keep DNS-only (no CDN/proxy, a non-goal) |
+
+## 6. Data-subject requests
+
+### 6.1 Channels and identity
+
+- Requests reach us through the contact form (topic «موضوع آخر» / "Something else" or a dedicated privacy topic), the
+  privacy email **[owner: address]**, or WhatsApp to sales.
+- **Verify identity** before acting: a `find_center`-style OTP to the mobile number on record (or a reply from the email
+  on record). Never act on a request that cannot be tied to the data.
+- **Log every request** (date, requester, right, data found, action, reply date) as a lead activity of kind `note` on a
+  `contact` lead tagged `privacy` until W1 adds a dedicated view **[follow-up]**.
+
+### 6.2 Deadlines
+
+Acknowledge within 5 working days; answer within **30 days** **[legal: confirm the PDPL executive regulations'
+deadline]**. Extensions are explained to the requester in writing.
+
+### 6.3 Handling each right
+
+| Right | What we do | Where |
+|---|---|---|
+| Access / copy | Export the person's rows: leads and activities, signups, tenant ownership, subscription, billing customer, consents | `/admin` lists (engine export) |
+| Correction | Edit lead, signup or billing-customer fields; owners correct their own center profile in the app | `/admin`, app settings |
+| Deletion / erasure | Delete leads and signups; for customers, deletion follows the terms (§8) after export; invoices and audit rows are kept as legal obligations and the refusal is explained | `/admin` + retention job |
+| Restriction / objection | Set the lead to `lost` and the marketing consent to false; stop processing for that purpose | `/admin` |
+| Withdraw consent | Cookie settings link (deletes `_ecms_cid`, stops events); marketing opt-out by reply or request | site, `/admin` |
+| Breach notification | §8 | — |
+
+### 6.4 Requests about center data
+
+When the request concerns data a center entered (a student, a guardian, a staff member), we are the processor: forward it
+to the center owner within **5 working days**, tell the requester we have done so, and help the center act on it
+(export, correction, deletion) on its instructions.
+
+## 7. Sub-processors
+
+| Sub-processor | Service | Data | Location |
+|---|---|---|---|
+| [Hosting provider — DigitalOcean today] | VPS, shared DB server, Spaces (encrypted backups, media) | all | [region] |
+| The Company's Odoo | invoicing, OTP delivery bridge | billing customers, invoices; phones in memory | [location] |
+| e& Egypt (through Odoo) | SMS | mobile number, OTP text | Egypt |
+| Meta (WhatsApp Business, through Odoo) | WhatsApp OTP and notifications | mobile number, template params | outside Egypt |
+| Fawry | payments | payment details on its page | Egypt |
+| Google (GA4) — consent only | analytics | events, `_ecms_cid` | outside Egypt |
+| Meta (Conversions API) — consent only | ad measurement | events, `fbp`/`fbc` | outside Egypt |
+| Cloudflare | DNS | — | — |
+| tadreb.live LMS (per center, opt-in) | course enrollment | student/guardian mobile, course | [location] |
+
+Changes to this list are notified to centers per the processing annex **[legal]**.
+
+## 8. Security measures (summary)
+
+- TLS everywhere (ACME and the wildcard certificate); HSTS through Caddy.
+- One database per center; platform DB separate; `ecms-site` with a SELECT-only role and column grants.
+- Passwords with scrypt; refresh tokens stored as SHA-256 hashes, cookie `__Host-ecms_rt` (HttpOnly, Secure,
+  SameSite=Strict), 30 days with reuse detection.
+- Secrets sealed with `ECMS_SECRET_KEY` (secret-box, per-key AAD); platform secrets write-only.
+- Strict CSP, no inline scripts, no third-party scripts or images on ECMS origins; uploads metadata-stripped and served
+  with `default-src 'none'; sandbox`.
+- Rate limits counted in the DB (OTP, leads); identical responses where enumeration is possible.
+- Roles and `@Can` on every platform endpoint (route-inventory test); TOTP for owner and accounting.
+- Audit: `platform_audit`, tenant `audit_log`, subscription events.
+- Backups: nightly dumps (14 days) and encrypted off-site copies (30 daily + 12 monthly); quarterly restore drill.
+
+## 9. Personal data breach response
+
+1. **Contain** (revoke tokens, rotate `ECMS_SECRET_KEY` per `docs/OPS.md`, block the path) and **assess** what data,
+   whose, how many.
+2. **Notify the PDPC within 72 hours** of becoming aware, and the affected persons promptly after that, when the breach is
+   likely to affect them **[legal: confirm the PDPL timelines and form]**.
+3. For center data: **notify the affected centers without delay** (they are the controllers) with the facts they need
+   for their own notifications.
+4. Record every breach, including those not notified, with the decision and its reasons.
+
+## 10. Owner actions and open questions
+
+1. Choose the hosting region of the VPS, the DB server and the Spaces bucket (`docs/SAAS-DESIGN.md` §10 Q10), then have a
+   lawyer confirm the transfer licence or consent wording.
+2. Approve the proposed retention periods marked **[owner]** (R2, R3, R8, R9, R14, R15).
+3. Have a lawyer review the privacy, cookie, terms and refund drafts (`docs/design/copy/legal/`), and draft the data
+   processing annex for centers and the DPA with the Odoo operator.
+4. Name a privacy contact (email) for requests; decide whether a formal data protection officer is required **[legal]**.
+5. Keep this document updated when a new processing activity starts (center websites, portal, notifications by
+   WhatsApp utility templates).
