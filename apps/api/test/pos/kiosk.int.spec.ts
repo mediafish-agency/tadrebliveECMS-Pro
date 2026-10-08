@@ -3,7 +3,7 @@
  * - the window [start − selfCheckinBeforeMin, end): both edges; late after start + lateAfterMin;
  * - back-to-back sessions: the next one, and a re-scan is `already` (never a late mark on the skipped one);
  * - the reasons: not_found, inactive (suspended / archived), no_session_now (outside the window, or a guest: guests never
- *   check in at the door);
+ *   check in at the door), excused (marked «بعذر»: nothing recorded, never greeted);
  * - the code as scanned through the Arabic layout or typed in lower case;
  * - the answer is the whitelist only (first name, group, subject, start, status); the session is never marked taken.
  * The 403 for staff is in pos-http.int.spec.ts.
@@ -14,6 +14,7 @@ import { sql } from 'drizzle-orm';
 import { withTenant } from '../helpers/tenant-ctx.js';
 import { runInTx } from '../../src/core/tenancy/tenant-context.js';
 import { pgArray } from '../../src/modules/billing/sql.js';
+import { saveAttendance } from '../../src/modules/attendance/attendance.service.js';
 import { kioskCheckIn } from '../../src/modules/pos/kiosk.js';
 import { arabicLayout } from './fixtures.js';
 import {
@@ -104,6 +105,15 @@ describe.skipIf(!up)('the self check-in (kiosk)', () => {
     const s = st[5]!;
     await db.execute(sql`update students set name_ar = 'عبد الرحمن خالد محمود' where id = ${s}`);
     expect(await scan(code.get(s)!, min(5))).toMatchObject({ ok: true, firstName: 'عبد الرحمن' });
+  });
+
+  it('an excused student is sent to the desk (`excused`), never greeted; nothing is recorded', async () => {
+    const [s] = await createStudents(db, b, 1);
+    await enroll(db, g1, [s!]);
+    const c = ((await db.execute(sql`select code from students where id = ${s!}`)).rows[0] as { code: string }).code;
+    await withTenant(db, () => runInTx((tx) => saveAttendance(tx, sid1, [{ studentId: s!, status: 'excused', note: 'مريض' }], null, 1, [], { markTaken: false })));
+    expect(await scan(c, min(5))).toEqual({ ok: false, reason: 'excused' });
+    expect(await mark(sid1, s!)).toBe('excused');
   });
 
   it('reasons: not_found, inactive (suspended or archived), no_session_now for a guest', async () => {

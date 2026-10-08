@@ -4,7 +4,9 @@
 -- Indexes: payments (received_by, created_at) and refunds (paid_by, created_at) for «ملخص اليوم» (a cashier's day);
 --   lower(students.code) for the scan lookup and the kiosk (codes match case-insensitively).
 -- Data: the system role `kiosk` «جهاز الحضور الذاتي» with only kiosk:checkin, as SEEDED_ROLES has it for new centers.
---   ON CONFLICT (key) DO NOTHING: a role a center already named `kiosk` is left exactly as it is.
+--   ON CONFLICT (key) DO NOTHING: a role a center already named `kiosk` is left exactly as it is. Only in a center
+--   already seeded (its `owner` role exists): a new center runs the migrations before its seed, which then adds every
+--   system role in SEEDED_ROLES order (the owner first, the kiosk last).
 -- Safe to run again: IF NOT EXISTS everywhere, the constraint checked first, the role inserted only when missing.
 -- Locks: as 0010_marks, the existing tables this migration changes are taken all at once, first, before anything else:
 --   center_settings in ACCESS EXCLUSIVE (the column add), students, payments and refunds in SHARE (what CREATE INDEX
@@ -47,5 +49,6 @@ CREATE INDEX IF NOT EXISTS "payments_received_by_created_idx" ON "payments" USIN
 CREATE INDEX IF NOT EXISTS "refunds_paid_by_created_idx" ON "refunds" USING btree ("paid_by","created_at");--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "students_code_lower_idx" ON "students" USING btree (lower("code"));--> statement-breakpoint
 INSERT INTO roles (key, name_ar, name_en, permissions, is_system)
-VALUES ('kiosk', 'جهاز الحضور الذاتي', 'Self check-in kiosk', ARRAY['kiosk:checkin']::text[], true)
+SELECT 'kiosk', 'جهاز الحضور الذاتي', 'Self check-in kiosk', ARRAY['kiosk:checkin']::text[], true
+WHERE EXISTS (SELECT 1 FROM roles WHERE key = 'owner')
 ON CONFLICT (key) DO NOTHING;

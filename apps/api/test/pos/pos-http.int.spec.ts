@@ -8,6 +8,7 @@
  *   throttled (429 past POS_LIMITS.kioskPerMinute a minute);
  * - POST /api/sessions/:id/check-in and PATCH …/marks: attendance:mark (accountant and kiosk 403);
  * - GET /api/students/cards: student:read (kiosk 403), exactly one of ids / groupId (422), a teacher's other group 404;
+ * - GET /api/dashboard: never for the kiosk device (403);
  * - 401 without a sign-in everywhere; a malformed request 422 (ZodPipe).
  */
 import '../core/test-env.js';
@@ -33,6 +34,7 @@ import { AttendanceModule } from '../../src/modules/attendance/attendance.module
 import { pgArray } from '../../src/modules/billing/sql.js';
 import { registerDomainHooks } from '../../src/modules/groups/domain-hooks.js';
 import { PosModule } from '../../src/modules/pos/pos.module.js';
+import { DashboardModule } from '../../src/modules/dashboard/dashboard.module.js';
 import { devTenantDb } from '../helpers/tenant-ctx.js';
 import { DB_NAME, TEST_TENANT, keepActive, mkStudent, mkTeacher, mkUser, openNotifDb, type TestUser } from '../notifications/fixtures.js';
 
@@ -92,7 +94,7 @@ beforeAll(async () => {
     returning id`)).rows[0] as { id: number }).id;
 
   const moduleRef = await Test.createTestingModule({
-    imports: [AuthModule, AttendanceModule, PosModule],
+    imports: [AuthModule, AttendanceModule, PosModule, DashboardModule],
     providers: [{ provide: APP_FILTER, useClass: AllExceptionsFilter }],
   }).compile();
   app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
@@ -182,6 +184,23 @@ describe('POS / kiosk / cards over HTTP', () => {
     expect((await call('GET', `${API.cards}?ids=1&groupId=${ownGroup}`, { token: tok['secretary'] })).status).toBe(422);
     expect((await call('GET', `${API.cards}?ids=${student}`, { token: tok['kiosk'] })).status).toBe(403);
     expect((await call('GET', `${API.cards}?ids=${student}`)).status).toBe(401);
+  });
+
+  it('the kiosk device gets no dashboard (403); cards: a teacher\'s former student is not printed; an id past int4 is 422', async (t) => {
+    need(t);
+    expect((await call('GET', API.dashboard, { token: tok['kiosk'] })).status).toBe(403);
+    expect((await call('GET', API.dashboard, { token: tok['secretary'] })).status).toBe(200);
+    expect((await call('GET', API.dashboard, { token: tok['teacher'] })).status).toBe(200);
+
+    const former = await mkStudent(db);
+    await db.execute(sql`insert into enrollments (student_id, group_id, state, start_date, end_date)
+      values (${former}, ${ownGroup}, 'withdrawn', ${cairoToday()}::date - 30, ${cairoToday()}::date - 1)`);
+    const forTeacher = await call('GET', `${API.cards}?ids=${student},${former}`, { token: tok['teacher'] });
+    expect((forTeacher.json as StudentCardsResponse).students.map((x) => x.id)).toEqual([student]);
+    const forSecretary = await call('GET', `${API.cards}?ids=${student},${former}`, { token: tok['secretary'] });
+    expect((forSecretary.json as StudentCardsResponse).students.map((x) => x.id)).toEqual([student, former]);
+    expect((await call('GET', `${API.cards}?ids=1,9999999999`, { token: tok['secretary'] })).status).toBe(422);
+    expect((await call('GET', `${API.cards}?ids=0`, { token: tok['secretary'] })).status).toBe(422);
   });
 
   it('POST /api/kiosk/check-in: the kiosk device and the owner only; the whitelist; 401 signed out; then 429 past the limit', async (t) => {

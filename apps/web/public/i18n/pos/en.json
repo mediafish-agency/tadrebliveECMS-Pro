@@ -57,7 +57,7 @@
     "currency": "EGP",
     "quick": "Quick amounts",
     "quickDue": "Due",
-    "quickOpen": "All open",
+    "quickOpen": "Total open",
     "method": "Payment method",
     "reference": "Reference",
     "referenceHint": "Optional: the transfer or wallet number",
@@ -77,6 +77,11 @@
     "backspace": "Delete the last digit",
     "clearAmount": "Clear the amount",
     "noMoney": "Dues are not shown to this user."
+  },
+  "unconfirmed": {
+    "here": "Could not confirm the previous payment ({{amount}}) — check the student's account before collecting again.",
+    "other": "Could not confirm a payment for {{name}} ({{amount}}) — check their account before collecting from them again.",
+    "dismiss": "Account checked"
   },
   "attendance": {
     "none": "No sessions today for this student",
@@ -204,8 +209,10 @@
     "seeDesk": "Please see the front desk",
     "reason": {
       "not_found": "This card is not registered.",
-      "inactive": "This card is not active.",
-      "no_session_now": "You have no session now."
+      "inactive": "You cannot check in here.",
+      "no_session_now": "You have no session now.",
+      "excused": "An excuse is recorded for you in this session.",
+      "other": "You cannot check in here."
     },
     "error": "Could not check you in. Scan your card again.",
     "offline": "No internet connection. Please tell the front desk.",

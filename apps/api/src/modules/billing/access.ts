@@ -10,6 +10,15 @@ export function assertCanAny(...perms: string[]): void {
 }
 
 /**
+ * A money endpoint (an account, a payment, a receipt, a plan's amounts): one of the permissions, and never a
+ * teacher-limited user whatever their roles grant (teachers never see money: canSeeBalances, canCollectAtPos, canRefund).
+ */
+export function assertMoneyAccess(...perms: string[]): void {
+  assertCanAny(...perms);
+  if (isTeacherLimited(currentUser())) throw new ForbiddenException({ code: 'forbidden', details: { permission: perms.join('|'), teacherLimited: true } });
+}
+
+/**
  * Teacher record rule (same as the registry's `teacherId = $teacher_id` rule for role 'teacher'):
  * returns the teacher id the user is limited to, -1 for a teacher user without a linked teacher,
  * or null when the user is not limited.

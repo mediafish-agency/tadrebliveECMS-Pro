@@ -11,11 +11,12 @@ export const KIOSK_REPEAT_MS = 3000;
 export const KIOSK_QUEUE_MAX = 10;
 
 /**
- * What the screen shows: the greeting (`ok`: checked in now; `already`), why the student should see the desk (a
- * KioskReason), or `error` (no connection, the server refused: scan again).
+ * What the screen shows: the greeting (`ok`: checked in now; `already`: present or late already), why the student
+ * should see the desk (a KioskReason — an excused student included), or `error` (no connection, the server refused:
+ * scan again).
  */
 export type KioskView =
-  | { kind: 'ok' | 'already'; firstName: string; groupName: string; subject: string | null; startTime: string; status: 'present' | 'late' | 'excused' }
+  | { kind: 'ok' | 'already'; firstName: string; groupName: string; subject: string | null; startTime: string; status: 'present' | 'late' }
   | { kind: KioskReason }
   | { kind: 'error' };
 

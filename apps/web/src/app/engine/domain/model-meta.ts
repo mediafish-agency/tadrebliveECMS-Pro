@@ -17,8 +17,9 @@ const withoutBalances = new WeakMap<ModelDef, ModelDef>();
  * left out for users who may not see balances (`seeBalances` = canSeeBalances: never a teacher-limited user), with the
  * predefined filters, default filters, form fields and default order that use them. Every engine screen reads the model
  * from here, so the default and optional columns, the filter and group-by menus, custom filters, favorites, saved
- * sorts and the export never ask for them (the API would answer 403 field_forbidden). The same object is returned while
- * nothing is hidden.
+ * sorts and the export never ask for them. (The API drops such a field from a requested `fields` list — 200, no money
+ * key — and answers 403 field_forbidden only when it is used in a filter, a sort, a group-by or a sum.) The same object
+ * is returned while nothing is hidden.
  */
 export function viewerModel(meta: ModelDef, seeBalances: boolean): ModelDef {
   if (seeBalances) return meta;

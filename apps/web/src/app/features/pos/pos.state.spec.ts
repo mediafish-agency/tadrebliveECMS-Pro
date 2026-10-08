@@ -5,6 +5,7 @@ import type {
   PosSession, PosStudentCard, SaveExamResultsRequest, SaveExamResultsResponse, StudentSessionMarksRequest, StudentSessionMarksResponse,
 } from '@ecms/shared';
 import { PosState, canCheckIn, switchTarget, type PosStateApi, type PosStateDeps } from './pos.state';
+import { isUnconfirmedFailure, memoryUnconfirmedStore } from './unconfirmed-payment';
 
 const SESSION: PosSession = {
   sessionId: 11, groupId: 3, groupName: 'رياضيات (أ)', subject: 'الرياضيات', teacher: 'أ. سامح', room: null, date: '2026-10-08',
@@ -201,13 +202,47 @@ describe('reception screen: «تحصيل وطباعة»', () => {
     expect(calls.collects[1]!.key).toBe(first);
     paid(1);
     expect(prints).toEqual([501]);
-    // editing the amount after a payment starts a new collection with a new key
+    // editing the amount after a payment starts a new collection with a new key — from nothing, never «3005»
     state.press('5');
     expect(state.collected()).toBeNull();
+    expect(state.amountText()).toBe('5');
     expect(state.idempotencyKey).not.toBe(first);
     state.collect();
     expect(calls.collects[2]!.key).toBe(state.idempotencyKey);
     expect(calls.collects[2]!.key).not.toBe(first);
+    expect(calls.collects[2]!.req.amount).toBe(5);
+  });
+
+  it('after a payment the first key starts from nothing: a digit, «.» → «0.», ⌫ / C → empty (keypad and keyboard alike)', () => {
+    const { state, scanCard, paid, calls } = harness();
+    const pay = (i: number) => {
+      state.setAmount(300);
+      state.collect();
+      paid(i, 600 + i);
+      expect(state.collected()).not.toBeNull();
+      expect(state.amountText()).toBe('300');
+    };
+    scanCard();
+    pay(0);
+    state.press('٧'); // an Arabic-Indic digit from the keyboard
+    expect(state.amountText()).toBe('7');
+    pay(1);
+    state.press('.');
+    expect(state.amountText()).toBe('0.');
+    pay(2);
+    state.press('Backspace');
+    expect(state.amountText()).toBe('');
+    expect(state.canCollect()).toBe(false);
+    pay(3);
+    state.press('clear');
+    expect(state.amountText()).toBe('');
+    // a method change after a payment does not offer the amount just collected again
+    pay(4);
+    state.setMethod('vodafone_cash');
+    expect(state.collected()).toBeNull();
+    expect(state.amountText()).toBe('');
+    expect(state.canCollect()).toBe(false);
+    expect(calls.collects.map((c) => c.req.amount)).toEqual([300, 300, 300, 300, 300]);
   });
 
   it('409 idempotency_mismatch: shown with the receipt number; «تسجيل كدفعة جديدة» takes a new key', () => {
@@ -312,6 +347,88 @@ describe('reception screen: «تحصيل وطباعة»', () => {
   });
 });
 
+describe('reception screen: a payment sent without an answer (UnconfirmedPayment)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('no answer, idle clear, the same card again: the retry goes out with the SAME key; a notice says so meanwhile', () => {
+    const store = memoryUnconfirmedStore();
+    const { state, scanCard, calls, paid } = harness({ unconfirmedStore: store });
+    scanCard();
+    state.collect();
+    const first = calls.collects[0]!.key;
+    calls.collects[0]!.res.error(httpError(0)); // a timeout: the server may well have recorded it
+    expect(state.unconfirmed()).toMatchObject({ key: first, studentId: 7, amount: 300, method: 'cash', studentName: 'طالب 7' });
+    expect(store.read()?.key).toBe(first);
+    expect(state.unconfirmedHere()).toBe(true);
+    vi.advanceTimersByTime(61_000); // nobody touches the screen: idle clear
+    expect(state.card()).toBeNull();
+    expect(state.unconfirmed()?.key).toBe(first); // never silently dropped
+    scanCard(card(8)); // another student: a new key
+    expect(state.unconfirmedHere()).toBe(false);
+    expect(state.idempotencyKey).not.toBe(first);
+    scanCard(); // the same card again
+    expect(state.unconfirmedHere()).toBe(true);
+    state.collect();
+    expect(calls.collects[1]!.key).toBe(first);
+    paid(1);
+    // the server answered (the payment it had, or a new one): known now
+    expect(state.unconfirmed()).toBeNull();
+    expect(store.read()).toBeNull();
+  });
+
+  it('kept across pages (the terminal session store): a new screen reuses the key for that student', () => {
+    const store = memoryUnconfirmedStore({ key: 'old-key', studentId: 7, studentName: 'طالب 7', amount: 300, method: 'cash', at: '2026-10-08T10:00:00Z' });
+    const { state, scanCard, calls } = harness({ unconfirmedStore: store });
+    expect(state.unconfirmed()?.key).toBe('old-key');
+    scanCard();
+    state.collect();
+    expect(calls.collects[0]!.key).toBe('old-key');
+  });
+
+  it('a mismatch proves the earlier attempt was recorded: the record goes, the mismatch shows its receipt', () => {
+    const store = memoryUnconfirmedStore({ key: 'old-key', studentId: 7, studentName: 'طالب 7', amount: 300, method: 'cash', at: '2026-10-08T10:00:00Z' });
+    const { state, scanCard, calls } = harness({ unconfirmedStore: store });
+    scanCard();
+    state.setAmount(250);
+    state.collect();
+    calls.collects[0]!.res.error({ status: 409, error: { code: 'idempotency_mismatch', details: { receiptNo: 'RC-1', fields: ['amount'] } } });
+    expect(state.unconfirmed()).toBeNull();
+    expect(state.mismatch()?.receiptNo).toBe('RC-1');
+    state.recordAsNew();
+    expect(state.idempotencyKey).not.toBe('old-key');
+  });
+
+  it('a refusal (4xx) is not unconfirmed; «تمت مراجعة الحساب» drops the record and renews the key', () => {
+    const { state, scanCard, calls } = harness();
+    scanCard();
+    state.collect();
+    calls.collects[0]!.res.error(httpError(422, 'validation_failed'));
+    expect(state.unconfirmed()).toBeNull();
+    state.collect();
+    calls.collects[1]!.res.error(httpError(503));
+    const key = calls.collects[1]!.key;
+    expect(state.unconfirmed()?.key).toBe(key);
+    state.dismissUnconfirmed();
+    expect(state.unconfirmed()).toBeNull();
+    expect(state.idempotencyKey).not.toBe(key);
+  });
+
+  it('a lookup answered while a payment is being sent never switches the card under it', async () => {
+    const { state, scanCard, calls, paid } = harness();
+    scanCard();
+    state.lookup('ST00008'); // in flight…
+    state.collect(); // …the cashier collects on the card still shown
+    calls.lookups[1]!.res.next(lookupWith(card(8)));
+    expect(state.card()?.student.id).toBe(7);
+    paid(0);
+    await flush();
+    // then the scan runs again and opens the other student
+    calls.lookups.at(-1)!.res.next(lookupWith(card(8)));
+    expect(state.card()?.student.id).toBe(8);
+  });
+});
+
 describe('reception screen: check-in', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
@@ -396,6 +513,12 @@ describe('reception screen: check-in', () => {
     answer(1, checkInRes({ sessionId: 31 }));
     await p2;
     expect(guestAnswers).toEqual([]);
+  });
+
+  it('which failures may have been recorded', () => {
+    for (const s of [0, 408, 500, 502, 503, 504]) expect(isUnconfirmedFailure(httpError(s))).toBe(true);
+    for (const s of [400, 401, 403, 404, 409, 422, 429]) expect(isUnconfirmedFailure(httpError(s))).toBe(false);
+    expect(isUnconfirmedFailure(new Error('network'))).toBe(true);
   });
 
   it('tiles: check in when not marked yet or absent; present ↔ late', () => {

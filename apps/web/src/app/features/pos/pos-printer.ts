@@ -10,6 +10,13 @@ export type PosPrintJob =
   | { kind: 'receipt'; paper: ReceiptPaper; data: ReceiptData }
   | { kind: 'slip'; paper: ReceiptPaper; data: CashierSummary; centerName: string };
 
+/** One print's wait for `afterprint`: `arm()` once print() returned, `cancel()` stops listening. */
+interface PrintWait {
+  done: Promise<void>;
+  arm: () => void;
+  cancel: () => void;
+}
+
 /** After print() returns, `afterprint` normally fires at once; a stubbed or odd print() gets this long. */
 export const AFTERPRINT_FALLBACK_MS = 10_000;
 
@@ -91,19 +98,21 @@ export class PosPrinter {
     try {
       while (this.queue.length && !this.destroyed) {
         const make = this.queue.shift()!;
+        let printed: PrintWait | null = null;
         try {
           const job = await make();
           if (!job || this.destroyed) continue;
           this.job.set(job);
           syncPageStyle(this.doc, job.paper);
           // listen before print(): Chrome fires afterprint before print() returns
-          const printed = this.afterPrint();
+          printed = this.afterPrint();
           await printWhenReady(this.injector, () => this.slot());
           printed.arm();
           await printed.done;
         } catch (e) {
           this.onError(e);
         } finally {
+          printed?.cancel();
           removePageStyle(this.doc);
           this.job.set(null);
           this.busy.update((n) => Math.max(0, n - 1));
@@ -117,18 +126,25 @@ export class PosPrinter {
   }
 
   /** `done` resolves on the window's `afterprint`, or AFTERPRINT_FALLBACK_MS after `arm()` (print() returned). */
-  private afterPrint(): { done: Promise<void>; arm: () => void } {
+  private afterPrint(): PrintWait {
     const win = this.doc.defaultView;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let finished = false;
     let resolve!: () => void;
     const done = new Promise<void>((r) => (resolve = r));
     const finish = () => {
+      finished = true;
       win?.removeEventListener('afterprint', finish);
       if (timer) clearTimeout(timer);
+      timer = null;
       resolve();
     };
     win?.addEventListener('afterprint', finish);
-    return { done, arm: () => (timer ??= setTimeout(finish, AFTERPRINT_FALLBACK_MS)) };
+    // Chrome fires afterprint before print() returns: then there is nothing left to wait for
+    const arm = () => {
+      if (!finished) timer ??= setTimeout(finish, AFTERPRINT_FALLBACK_MS);
+    };
+    return { done, arm, cancel: finish };
   }
 
   private async ensureScope(scope: string): Promise<void> {

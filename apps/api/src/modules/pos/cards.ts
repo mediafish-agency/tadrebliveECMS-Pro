@@ -3,7 +3,8 @@
  * center's name, logo and phone, and per student the code (the QR and the barcode hold it), the names and the grade.
  * A group prints its members today (the sheet's member rule), in Arabic name order; ids print in the order given
  * (unknown ids are left out). A teacher-limited user: their own groups only — another group is 404, and of the ids only
- * students enrolled (any state) in one of their groups.
+ * students with an open enrollment (active, waitlist or suspended) in one of their groups: a student who left their
+ * groups is no longer theirs to print.
  */
 import { sql } from 'drizzle-orm';
 import { cairoToday, renderableLogo, type StudentCardData, type StudentCardsResponse } from '@ecms/shared';
@@ -41,7 +42,7 @@ export async function studentCardsData(
     select ${CARD_COLS} from students st left join grades gr on gr.id = st.grade_id
     where st.id = any(${pgArray(ids)}::int[])
       ${teacherId !== null ? sql`and exists (select 1 from enrollments e join groups g on g.id = e.group_id
-        where e.student_id = st.id and g.teacher_id = ${teacherId})` : sql``}`);
+        where e.student_id = st.id and g.teacher_id = ${teacherId} and e.state in ('active', 'waitlist', 'suspended'))` : sql``}`);
   const byId = new Map(found.map((s) => [s.id, s]));
   return { ...head, group: null, students: ids.map((id) => byId.get(id)).filter((s): s is StudentCardData => !!s) };
 }

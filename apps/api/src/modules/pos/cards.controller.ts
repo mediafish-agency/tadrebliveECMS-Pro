@@ -9,11 +9,15 @@ import { tdb } from '../../core/tenancy/tenant-context.js';
 import { teacherScope } from '../billing/access.js';
 import { studentCardsData } from './cards.js';
 
+/** ids are int4 in the database: a larger one is a malformed request (422), never a database error */
+const INT4_MAX = 2_147_483_647;
+
 export const StudentCardsQuerySchema = z.object({
   /** comma-separated student ids, at most POS_LIMITS.cardsMax */
   ids: z.string().trim().regex(/^\d{1,10}(,\d{1,10})*$/).optional()
     .transform((v) => (v === undefined ? undefined : v.split(',').map(Number)))
-    .refine((v) => v === undefined || v.length <= POS_LIMITS.cardsMax, { message: 'too_many' }),
+    .refine((v) => v === undefined || v.length <= POS_LIMITS.cardsMax, { message: 'too_many' })
+    .refine((v) => v === undefined || v.every((id) => id >= 1 && id <= INT4_MAX), { message: 'id_out_of_range' }),
   groupId: z.coerce.number().int().positive().optional(),
 });
 

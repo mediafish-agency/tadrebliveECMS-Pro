@@ -11,7 +11,7 @@ import { TuiButtonLoading, TuiSkeleton, TuiTooltip } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import {
   EFFECTIVE_ATTENDANCE_STATUS, MARK_FIELDS, REMINDER_KINDS, REMINDER_MESSAGE_MAX, REMINDER_TEMPLATE_FIELD, TID, canLogReminder, formatScore,
-  normalizeScanText, toLatinDigits,
+  toLatinDigits,
   type AttendanceSheetRow, type AttendanceStatus, type GuestCheckResponse, type MarkField, type ReminderKind,
 } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
@@ -26,7 +26,7 @@ import { BillingApi } from '../payments/billing-api';
 import { RemindersApi } from '../reminders/reminders-api';
 import { isSent, queueStatus, sheetMessageItems, withSent, type ReminderItem, type SentMark } from '../reminders/reminders.model';
 import { AttendanceApi } from './attendance-api';
-import { apiErrorCode, httpStatus, type DisplayStatus } from './attendance-sheet.state';
+import { apiErrorCode, httpStatus, scanCodeForms, type DisplayStatus } from './attendance-sheet.state';
 import { AttendanceSheetStore, STATUS_ORDER } from './attendance-sheet.store';
 import { openGuestDialog, type GuestDialogData } from './guest.dialog';
 import { ScoreBox } from './score-box';
@@ -237,12 +237,16 @@ export class AttendanceSheetPage {
       this.pendingScans.push(code);
       return this.say('warn', this.i18n.t('attendance.guest.queued', { code }));
     }
-    // the guest check looks the code up as the scanner meant it (a PC on the Arabic layout types «ٍلإ00001» for ST00001)
-    this.runGuestCheck({ code: normalizeScanText(code) || code }, code);
+    // the guest check tries the code as typed, then as a scanner on the Arabic layout meant it («ٍلإ00001» → ST00001)
+    const [first, ...others] = scanCodeForms(code);
+    this.runGuestCheck({ code: first ?? code }, code, others);
   }
 
-  /** Not on the sheet (or rejected by the server): guest check → member: mark; otherwise the confirmation dialog. */
-  private runGuestCheck(q: { code: string } | { studentId: number }, code: string) {
+  /**
+   * Not on the sheet (or rejected by the server): guest check → member: mark; otherwise the confirmation dialog. An
+   * unknown code is tried again in its other forms (`alternatives`) before saying so.
+   */
+  private runGuestCheck(q: { code: string } | { studentId: number }, code: string, alternatives: readonly string[] = []) {
     const sessionId = this.store.sessionId();
     if (!sessionId) return;
     this.guestBusy.set(true);
@@ -259,6 +263,11 @@ export class AttendanceSheetPage {
       },
       error: (e) => {
         const unknown = (httpStatus(e) === 404 && apiErrorCode(e) === 'student_not_found') || httpStatus(e) === 422;
+        const [next, ...rest] = alternatives;
+        if (unknown && next && this.store.sessionId() === sessionId && !this.destroyed) {
+          this.guestBusy.set(false);
+          return this.runGuestCheck({ code: next }, code, rest);
+        }
         this.say('bad', unknown ? this.i18n.t('attendance.sheet.scanNotFound', { code }) : this.toast.message(e));
         this.guestDone();
       },

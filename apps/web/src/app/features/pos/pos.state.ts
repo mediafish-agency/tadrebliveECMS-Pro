@@ -13,6 +13,7 @@ import { previewFifo } from '../payments/fifo';
 import { paymentMismatch, type PaymentMismatch } from '../payments/payment-mismatch';
 import type { BeepKind } from './beep';
 import { TERMINAL_DEFAULTS, type TerminalSettings } from './terminal-settings';
+import { isUnconfirmedFailure, memoryUnconfirmedStore, type UnconfirmedPayment, type UnconfirmedStore } from './unconfirmed-payment';
 
 /** The endpoints the reception screen uses (PosApi / BillingApi / AttendanceApi / ExamsApi in the app, a fake in tests). */
 export interface PosStateApi {
@@ -43,6 +44,8 @@ export interface PosStateDeps {
   onCleared?: (why: ClearReason) => void;
   /** today in Cairo (tests) */
   today?: () => string;
+  /** where a payment sent without an answer is kept for the terminal session (sessionStorage in the app) */
+  unconfirmedStore?: UnconfirmedStore;
 }
 
 export type PosMessageKind = 'ok' | 'warn' | 'bad';
@@ -77,7 +80,9 @@ const KEYPAD_MAX_CHARS = 9;
  * AttendanceSheetState): a scan or a search → the candidates, or the student's card; then
  *  - «تحصيل»: the amount (prefilled with what is due now), the method, a FIFO preview; one POST per collection with
  *    an Idempotency-Key that survives a failure (a retry can never charge twice) and is renewed for the next one; the
- *    receipt prints once (auto print) and the screen clears itself a few seconds later (auto clear);
+ *    receipt prints once (auto print) and the screen clears itself a few seconds later (auto clear). A payment sent
+ *    without an answer (no connection, timeout, 5xx) keeps its key for the terminal session (UnconfirmedPayment): the
+ *    next collection for that student reuses it, whatever was cleared or scanned meanwhile, and a notice says so;
  *  - «الحضور»: one student's check-in on a session of today (the server decides present / late), the switch present ↔
  *    late, and a guest visit to another group's session after the guest check and its dialog;
  *  - «التسميع والواجب»: one student's session marks (PATCH; the status is never touched);
@@ -105,6 +110,8 @@ export class PosState {
   readonly collected = signal<PosCollected | null>(null);
   /** 409 idempotency_mismatch: this key already recorded another payment */
   readonly mismatch = signal<PaymentMismatch | null>(null);
+  /** a payment sent without an answer: it may be recorded (its key is reused for that student, a notice shows it) */
+  readonly unconfirmed = signal<UnconfirmedPayment | null>(null);
   readonly amount = computed(() => {
     const n = parseMoney(this.amountText());
     return n !== null && n > 0 ? round2(n) : 0;
@@ -122,14 +129,38 @@ export class PosState {
   readonly examRejected = signal<ReadonlyMap<number, ExamResultRejectCode>>(new Map());
 
   private seq = 0;
-  private queuedScan: string | null = null;
+  /** a scan (or a candidate opened) while a payment is being sent: done once it is answered */
+  private queued: (() => void) | null = null;
+  private readonly unconfirmedStore: UnconfirmedStore;
   private autoClearTimer: ReturnType<typeof setTimeout> | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
 
   constructor(private readonly deps: PosStateDeps) {
-    this.submission = new CollectSubmission<CollectPaymentResponse>(deps.newKey);
+    this.unconfirmedStore = deps.unconfirmedStore ?? memoryUnconfirmedStore();
+    this.unconfirmed.set(this.unconfirmedStore.read());
+    this.submission = new CollectSubmission<CollectPaymentResponse>(() => this.freshKey());
   }
+
+  /**
+   * The key of a new collection: the unconfirmed attempt's own key while its student is on screen (the server answers
+   * with the payment it may already have recorded), else a new one.
+   */
+  private freshKey(): string {
+    const u = this.unconfirmed();
+    return u && u.studentId === this.card()?.student.id ? u.key : this.deps.newKey();
+  }
+
+  private setUnconfirmed(value: UnconfirmedPayment | null) {
+    this.unconfirmed.set(value);
+    this.unconfirmedStore.write(value);
+  }
+
+  /** the unconfirmed attempt belongs to the student on screen (the card shows the notice) */
+  readonly unconfirmedHere = computed(() => {
+    const u = this.unconfirmed();
+    return !!u && u.studentId === this.card()?.student.id;
+  });
 
   /** a payment is being sent (the collect button waits; scans wait for it) */
   readonly paymentPending = computed(() => this.submission.pending());
@@ -151,7 +182,7 @@ export class PosState {
     const q = raw.trim().slice(0, POS_LIMITS.queryMax);
     if (!q || this.disposed) return;
     if (this.submission.pending()) {
-      this.queuedScan = q;
+      this.queued = () => this.lookup(q);
       return;
     }
     const seq = ++this.seq;
@@ -161,6 +192,11 @@ export class PosState {
       next: (r) => {
         if (seq !== this.seq) return;
         this.searching.set(false);
+        // a payment started meanwhile (on the card still shown): its card stays until it is answered
+        if (this.submission.pending()) {
+          this.queued = () => this.lookup(q);
+          return;
+        }
         if (r.card) {
           this.show(r.card, true);
           this.beep('success');
@@ -187,7 +223,11 @@ export class PosState {
 
   /** A candidate from the list (or «بحث بالاسم»): fetch its card. */
   open(studentId: number): void {
-    if (this.disposed || this.submission.pending()) return;
+    if (this.disposed) return;
+    if (this.submission.pending()) {
+      this.queued = () => this.open(studentId);
+      return;
+    }
     const seq = ++this.seq;
     this.opening.set(studentId);
     this.message.set(null);
@@ -195,6 +235,10 @@ export class PosState {
       next: (card) => {
         if (seq !== this.seq) return;
         this.opening.set(null);
+        if (this.submission.pending()) {
+          this.queued = () => this.open(studentId);
+          return;
+        }
         this.show(card, true);
       },
       error: (e) => {
@@ -285,10 +329,14 @@ export class PosState {
 
   /* ------------------------------------------------------------------ «تحصيل» */
 
-  /** The keypad and the keyboard: digits (Arabic-Indic too), one decimal point, ⌫, C. Editing starts a new collection. */
+  /**
+   * The keypad and the keyboard: digits (Arabic-Indic too), one decimal point, ⌫, C. After a payment the first key
+   * starts a new collection from nothing (a digit is that digit, «.» is «0.», ⌫ / C empty it): it never edits the amount
+   * just collected.
+   */
   press(key: string): void {
     const k = toLatinDigits(key);
-    const current = this.amountText();
+    const current = this.collected() ? '' : this.amountText();
     let next = current;
     if (k === 'Backspace' || k === 'back') next = current.slice(0, -1);
     else if (k === 'Escape' || k === 'clear' || k === 'Delete') next = '';
@@ -326,11 +374,15 @@ export class PosState {
     this.reference.set(text);
   }
 
-  /** The user changes the collection after a payment: a new collection, with a new idempotency key. */
+  /**
+   * The user changes the collection after a payment: a new collection, with a new idempotency key and no amount (the
+   * one just collected is never offered again by itself).
+   */
   private startNew() {
     if (this.collected() && this.submission.next()) {
       this.collected.set(null);
       this.mismatch.set(null);
+      this.amountText.set('');
     }
   }
 
@@ -352,19 +404,32 @@ export class PosState {
     };
     this.mismatch.set(null);
     this.message.set(null);
-    return this.submission.submit((key) => this.deps.api.collect(body, key).pipe(tap((r) => this.collectedOk(r, studentId, amount))), {
+    let sentKey = '';
+    return this.submission.submit((key) => {
+      sentKey = key;
+      return this.deps.api.collect(body, key).pipe(tap((r) => this.collectedOk(r, studentId, amount)));
+    }, {
       error: (e) => {
         const m = paymentMismatch(e);
         this.mismatch.set(m);
+        if (m && this.unconfirmed()?.studentId === studentId) {
+          // the earlier attempt WAS recorded: the mismatch shows its receipt
+          this.setUnconfirmed(null);
+        } else if (!m && isUnconfirmedFailure(e)) {
+          // no answer: the server may have recorded it — this key is reused for this student until we know
+          this.setUnconfirmed({ key: sentKey, studentId, studentName: card.student.name, amount, method, at: new Date().toISOString() });
+        }
         this.message.set(m ? { kind: 'bad', key: 'mismatch', params: { receiptNo: m.receiptNo ?? '—' } } : { kind: 'bad', error: e });
         this.beep('error');
-        this.runQueuedScan();
+        this.runQueued();
       },
     });
   }
 
   private collectedOk(r: CollectPaymentResponse, studentId: number, amount: number) {
     const settings = this.settings();
+    // the student's earlier unanswered attempt went out with this same key: now we know what was recorded
+    if (this.unconfirmed()?.studentId === studentId) this.setUnconfirmed(null);
     // the money is taken: its receipt prints whatever the screen shows by now
     if (settings.autoPrint) this.deps.printReceipt(r.paymentId);
     this.beep('success');
@@ -377,7 +442,7 @@ export class PosState {
       // another student is on screen by now: their collection starts clean (CollectSubmission shows this result first)
       queueMicrotask(() => this.submission.next());
     }
-    queueMicrotask(() => this.runQueuedScan());
+    queueMicrotask(() => this.runQueued());
   }
 
   /** «إعادة طباعة الإيصال» of the payment on screen. */
@@ -391,13 +456,26 @@ export class PosState {
    * «تحصيل» records it as a new payment.
    */
   recordAsNew(): void {
+    if (this.submission.pending()) return;
+    if (this.unconfirmedHere()) this.setUnconfirmed(null);
     if (this.submission.next()) this.mismatch.set(null);
   }
 
-  private runQueuedScan() {
-    const q = this.queuedScan;
-    this.queuedScan = null;
-    if (q) this.lookup(q);
+  /**
+   * «تمت مراجعة الحساب»: the cashier checked the student's account after an unanswered payment (recorded or not), so the
+   * next collection is a new one, with a new key.
+   */
+  dismissUnconfirmed(): void {
+    if (this.submission.pending()) return;
+    const here = this.unconfirmedHere();
+    this.setUnconfirmed(null);
+    if (here) this.submission.next();
+  }
+
+  private runQueued() {
+    const run = this.queued;
+    this.queued = null;
+    run?.();
   }
 
   /* ------------------------------------------------------------------ «الحضور» */

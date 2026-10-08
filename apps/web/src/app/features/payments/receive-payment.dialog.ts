@@ -6,7 +6,7 @@ import { TuiButtonLoading, TuiInputDate, TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { catchError, of, switchMap } from 'rxjs';
 import {
-  PAYMENT_METHODS, TID, cairoToday, canSeeBalances, installmentModel, parseMoney, round2,
+  PAYMENT_METHODS, TID, cairoToday, canCollectAtPos, canSeeBalances, installmentModel, parseMoney, round2,
   type CollectPaymentRequest, type CollectPaymentResponse, type InstallmentRow, type SelectionOption, type StudentAccount,
 } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
@@ -90,7 +90,8 @@ export class ReceivePaymentDialog {
   readonly method = toSignal(this.form.controls.method.valueChanges, { initialValue: 'cash' });
   readonly amount = computed(() => parseMoney(this.amountText()) ?? 0);
   readonly amountValid = computed(() => this.amount() > 0);
-  readonly canCollect = computed(() => this.auth.can('payment:collect'));
+  /** payment:collect, never a teacher-limited user (the API refuses them too) */
+  readonly canCollect = computed(() => canCollectAtPos(this.auth.user()));
   readonly needsReference = computed(() => this.method() !== 'cash');
   readonly canSubmit = computed(() => !!this.student() && this.amountValid() && this.canCollect() && !this.pending());
 

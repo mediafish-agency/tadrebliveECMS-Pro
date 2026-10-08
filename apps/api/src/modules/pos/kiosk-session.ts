@@ -2,7 +2,8 @@
  * The self check-in's session choice (pure). Of the student's own sessions today, those open for check-in now — not
  * cancelled, now within [start − selfCheckinBeforeMin, end) — the one whose start is nearest now; when the student has
  * not checked in to it yet (no mark, or `absent`) that is the pick. When they have, an unmarked open session starting
- * after it is taken instead (back-to-back sessions); otherwise `already`, with the nearest. So at 17:50 a student
+ * after it is taken instead (back-to-back sessions); otherwise `already`, with the nearest (the kiosk answers an excused
+ * mark on it with the reason `excused`). So at 17:50 a student
  * leaving the 16:00 session gets the 18:00 one, and a second scan at 17:52 is `already` — never a late check-in to the
  * 16:00 session they skipped. Ties: the earlier start, then the lower id.
  */

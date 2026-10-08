@@ -3,7 +3,7 @@ import { TuiButton, TuiHint, TuiIcon, TuiNotification } from '@taiga-ui/core';
 import { TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
 import {
-  PAYMENT_METHODS, PAY_STATUS, PLAN_TYPES, REFUND_DEDUCTION_NOTE, REFUND_STATES, TID, canRefund, installmentModel, isTeacherLimited, paymentModel, round2,
+  PAYMENT_METHODS, PAY_STATUS, PLAN_TYPES, REFUND_DEDUCTION_NOTE, REFUND_STATES, TID, canCollectAtPos, canRefund, installmentModel, isTeacherLimited, paymentModel, round2,
   studentPlanModel,
   type InstallmentRow, type RefundResponse, type RefundRow, type SelectionOption,
 } from '@ecms/shared';
@@ -48,7 +48,13 @@ export class StudentBilling {
   protected readonly REFUND_STATES = REFUND_STATES;
 
   readonly account = computed(() => (this.state.account.hasValue() ? this.state.account.value() : null));
-  readonly canCollect = computed(() => this.auth.can('payment:collect'));
+  /** «تحصيل»: payment:collect, never a teacher-limited user (teachers never take money) */
+  readonly canCollect = computed(() => canCollectAtPos(this.auth.user()));
+  /** a teacher-limited user never takes money: no «تحصيل» at all (the tab itself is hidden for them, StudentFormState) */
+  readonly teacherLimited = computed(() => {
+    const u = this.auth.user();
+    return !!u && isTeacherLimited(u);
+  });
   readonly canRefund = computed(() => canRefund(this.auth.user()));
   /** refunds (the «عمليات الاسترداد» section, the voucher) need payment:refund or refund:read — never a teacher-limited user */
   readonly canSeeVoucher = computed(() => {

@@ -1,4 +1,4 @@
-import { POS_PERMS, TID, canManageLms, canSyncLms, userCan, type NavBadgeKey, type PermUser } from '@ecms/shared';
+import { POS_PERMS, TID, canManageLms, canSyncLms, isTeacherLimited, userCan, type NavBadgeKey, type PermUser } from '@ecms/shared';
 
 /**
  * Desktop app downloads are paused (web-only release): no /download links anywhere while this is false.
@@ -127,11 +127,25 @@ export const PLATFORM_MENU: readonly MenuSection[] = [
 const allowed = (perms: readonly string[] | undefined, can: (perm: string) => boolean) => !perms?.length || perms.some(can);
 
 /**
- * The menu's permission check for a signed-in user: `lms:manage` / `lms:sync` go through canManageLms / canSyncLms
- * (never a teacher-limited user, whatever the roles grant), everything else through `userCan`.
+ * The models about money (ModelDef.money in the registry: charges, payments, refunds, students' plans): the API answers
+ * 403 to a teacher-limited user on all of them, whatever their roles grant. Kept here as names so the eager menu does
+ * not pull the registry in (menu.spec checks the list against it).
+ */
+export const MONEY_MODELS: ReadonlySet<string> = new Set(['installment', 'payment', 'refund', 'student-plan']);
+
+/**
+ * The menu's permission check for a signed-in user: `lms:manage` / `lms:sync` go through canManageLms / canSyncLms and
+ * the money models' permissions are never a teacher-limited user's (whatever the roles grant: teachers never see money),
+ * everything else through `userCan`.
  */
 export function navCan(user: PermUser | null | undefined): (perm: string) => boolean {
-  return (perm) => (perm === 'lms:manage' ? canManageLms(user) : perm === 'lms:sync' ? canSyncLms(user) : userCan(user, perm));
+  const teacher = !!user && isTeacherLimited(user);
+  return (perm) => {
+    if (perm === 'lms:manage') return canManageLms(user);
+    if (perm === 'lms:sync') return canSyncLms(user);
+    if (teacher && MONEY_MODELS.has(perm.split(':')[0]!)) return false;
+    return userCan(user, perm);
+  };
 }
 
 /**

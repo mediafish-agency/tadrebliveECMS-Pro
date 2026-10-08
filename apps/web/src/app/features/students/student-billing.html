@@ -10,10 +10,12 @@
         {{ t('students.billing.refund') }}
       </button>
     }
-    <button tuiButton appearance="accent" type="button" iconStart="@tui.banknote" (click)="collect()" [disabled]="!canCollect()"
-            [attr.data-testid]="TID.payment.collect">
-      {{ t('students.billing.collect') }}
-    </button>
+    @if (!teacherLimited()) {
+      <button tuiButton appearance="accent" type="button" iconStart="@tui.banknote" (click)="collect()" [disabled]="!canCollect()"
+              [attr.data-testid]="TID.payment.collect">
+        {{ t('students.billing.collect') }}
+      </button>
+    }
   </div>
 
   @if (state.account.error()) {

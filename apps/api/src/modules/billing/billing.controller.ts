@@ -1,13 +1,13 @@
 import { Body, Controller, Get, Headers, HttpCode, Param, ParseIntPipe, Post } from '@nestjs/common';
 import type { z } from 'zod';
-import { isTeacherLimited, type CollectPaymentResponse, type InstallmentPreview, type ReceiptData, type StudentAccount } from '@ecms/shared';
+import { type CollectPaymentResponse, type InstallmentPreview, type ReceiptData, type StudentAccount } from '@ecms/shared';
 import { Can } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { apiError } from '../../core/http/errors.js';
-import { can, ctx, currentTenant, currentUser, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
+import { can, ctx, currentTenant, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import { afterCommit } from '../notifications/bus.js';
 import { lmsWake } from '../lms/lms-wake.js';
-import { actor, assertCanAny } from './access.js';
+import { actor, assertMoneyAccess } from './access.js';
 import { receiptData, studentAccount } from './account.js';
 import { AssignPlanSchema, CollectPaymentSchema, IdempotencyKeySchema, PreviewPlanSchema, VoidPaymentSchema } from './billing.schemas.js';
 import { lockStudents, studentBalance } from './ledger.js';
@@ -16,20 +16,24 @@ import { createStudentPlan, previewPlan } from './plans.js';
 
 const PLAN_PERMS = ['student-plan:create', 'payment:collect'];
 
+/**
+ * Billing: plans, the student account, collect / void, the receipt. Every endpoint shows or moves money, so beside its
+ * permissions it is never for a teacher-limited user (assertMoneyAccess: 403).
+ */
 @Controller('api')
 export class BillingController {
   /** POST /api/plans/preview — installments a plan would generate (nothing is saved). */
   @Post('plans/preview')
   @HttpCode(200)
   preview(@Body(new ZodPipe(PreviewPlanSchema)) body: z.infer<typeof PreviewPlanSchema>): Promise<InstallmentPreview[]> {
-    assertCanAny(...PLAN_PERMS);
+    assertMoneyAccess(...PLAN_PERMS);
     return previewPlan(tdb(), body);
   }
 
   /** POST /api/students/:studentId/plans — assign a plan (closes the enrollment's previous active plan). */
   @Post('students/:studentId/plans')
   assignPlan(@Param('studentId', ParseIntPipe) studentId: number, @Body(new ZodPipe(AssignPlanSchema)) body: z.infer<typeof AssignPlanSchema>) {
-    assertCanAny(...PLAN_PERMS);
+    assertMoneyAccess(...PLAN_PERMS);
     const { userId } = actor();
     return runInTx(async (tx) => {
       const [found] = await lockStudents(tx, [studentId]);
@@ -42,9 +46,8 @@ export class BillingController {
   /** GET /api/students/:studentId/account — plans, installments (with pay status), payments, balance. */
   @Get('students/:studentId/account')
   account(@Param('studentId', ParseIntPipe) studentId: number): Promise<StudentAccount> {
-    assertCanAny('installment:read', 'payment:read', 'payment:collect', 'student-plan:read');
-    const u = currentUser();
-    return studentAccount(tdb(), studentId, ctx().lang, { refunds: !isTeacherLimited(u) && (can('refund:read') || can('payment:refund')) });
+    assertMoneyAccess('installment:read', 'payment:read', 'payment:collect', 'student-plan:read');
+    return studentAccount(tdb(), studentId, ctx().lang, { refunds: can('refund:read') || can('payment:refund') });
   }
 
   /** POST /api/payments — collect (Idempotency-Key header makes retries safe). */
@@ -54,7 +57,7 @@ export class BillingController {
     @Body(new ZodPipe(CollectPaymentSchema)) body: z.infer<typeof CollectPaymentSchema>,
     @Headers('idempotency-key') rawKey?: string,
   ): Promise<CollectPaymentResponse> {
-    assertCanAny('payment:collect');
+    assertMoneyAccess('payment:collect');
     const key = new ZodPipe(IdempotencyKeySchema).transform(rawKey ?? null);
     const who = actor();
     const tenant = currentTenant();
@@ -70,7 +73,7 @@ export class BillingController {
   @HttpCode(200)
   @Can('payment', 'void')
   void(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(VoidPaymentSchema)) body: z.infer<typeof VoidPaymentSchema>): Promise<VoidResult> {
-    assertCanAny('payment:void');
+    assertMoneyAccess('payment:void');
     const who = actor();
     const tenant = currentTenant();
     return runInTx(async (tx) => {
@@ -83,7 +86,7 @@ export class BillingController {
   /** GET /api/payments/:id/receipt — data for the printable Arabic receipt. */
   @Get('payments/:id/receipt')
   receipt(@Param('id', ParseIntPipe) id: number): Promise<ReceiptData> {
-    assertCanAny('payment:read', 'payment:collect');
+    assertMoneyAccess('payment:read', 'payment:collect');
     return receiptData(tdb(), id, ctx().lang, currentTenant());
   }
 }

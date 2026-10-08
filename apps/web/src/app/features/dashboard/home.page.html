@@ -47,13 +47,13 @@
           }
         }
       } @else {
-        @for (k of kpiSkeleton; track k) {
+        @for (k of kpiSkeleton(); track k) {
           <ecms-kpi-card [label]="t('dashboard.kpi.' + k)" [value]="null" icon="hourglass" tone="primary" />
         }
       }
     </div>
 
-    <div class="cols">
+    <div class="cols" [class.single]="!showMoney()">
       <section tuiCardLarge class="panel sessions" [attr.aria-busy]="!data()">
         <header tuiHeader class="panel-head">
           <h2 tuiTitle class="ttl">
@@ -104,6 +104,7 @@
         }
       </section>
 
+      @if (showMoney()) {
       <section tuiCardLarge class="panel overdue" [attr.aria-busy]="!data()">
         <header tuiHeader class="panel-head">
           <h2 tuiTitle class="ttl">{{ t('dashboard.overdue.title') }}</h2>
@@ -142,8 +143,10 @@
           </div>
         }
       </section>
+      }
     </div>
 
+    @if (showMoney()) {
     <section tuiCardLarge class="panel chart" [attr.aria-busy]="!data()">
       <header tuiHeader class="panel-head">
         <h2 tuiTitle class="ttl">{{ t(hasRefunds() ? 'dashboard.chart.titleNet' : 'dashboard.chart.title') }}</h2>
@@ -161,5 +164,6 @@
         <span class="sk sk-chart" [tuiSkeleton]="true" aria-hidden="true">—</span>
       }
     </section>
+    }
   }
 </section>

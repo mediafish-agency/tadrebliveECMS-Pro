@@ -29,9 +29,14 @@ const TEACHER = { name: 'سامح فؤاد', phone: '01123456783', password: 'Te
 const EXAM = 'اختبار الأسبوع';
 const OTHER_GROUP = 'رياضيات منى';
 
+/** a request this spec aborts on purpose: the browser logs its failure */
+let abortedOnPurpose = false;
+
 function watchErrors(ctx: BrowserContext, into: string[]): void {
   ctx.on('console', (m) => {
-    if (m.type() === 'error') into.push(`${m.page()?.url()}: ${m.text()}`);
+    if (m.type() !== 'error') return;
+    if (abortedOnPurpose && /ERR_FAILED|Failed to load resource/.test(m.text())) return;
+    into.push(`${m.page()?.url()}: ${m.text()}`);
   });
   ctx.on('weberror', (e) => into.push(`${e.page()?.url()}: ${e.error().message}`));
 }
@@ -184,6 +189,45 @@ test('reception screen: scan, collect and print once, check-in, marks, exam, sum
     return body.receiptNo;
   });
 
+  const second = await test.step('2b. after a payment the first key starts a new amount (5, never «1505»); a payment lost on the way keeps its key', async () => {
+    const keypad = page.getByTestId(TID.pos.keypad);
+    await keypad.locator('[data-key="5"]').click();
+    await expect.poll(async () => amountOf(await page.getByTestId(TID.pos.amount).innerText())).toBe(5);
+    await expect(page.getByTestId(TID.pos.collected)).toHaveCount(0);
+
+    // the first attempt never gets an answer (the connection drops): it may have been recorded
+    const keys: string[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && pathIs(r.url(), API.billing.collect)) keys.push(r.headers()['idempotency-key'] ?? '');
+    });
+    abortedOnPurpose = true;
+    await page.route((u) => pathIs(u.toString(), API.billing.collect), (route) => route.abort('failed'), { times: 1 });
+    await page.getByTestId(TID.pos.collect).click();
+    const notice = page.getByTestId('pos-unconfirmed');
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText('تعذّر التأكد من تسجيل الدفعة السابقة');
+    // the screen is cleared and the card scanned again: the notice stays, and the retry carries the SAME key
+    await page.getByTestId(TID.pos.clear).click();
+    await expect(page.getByTestId(TID.pos.card)).toHaveCount(0);
+    await expect(notice).toContainText(STUDENTS.a);
+    abortedOnPurpose = false;
+    await scan(page, setup.a.code);
+    await expectCard(page, STUDENTS.a);
+    await expect(notice).toContainText('تعذّر التأكد من تسجيل الدفعة السابقة');
+    for (let i = 0; i < 3; i++) await page.getByTestId(TID.pos.keypad).locator('[data-key="back"]').click();
+    await page.getByTestId(TID.pos.keypad).locator('[data-key="5"]').click();
+    const paid = page.waitForResponse((r) => r.request().method() === 'POST' && pathIs(r.url(), API.billing.collect));
+    await page.getByTestId(TID.pos.collect).click();
+    const res = await paid;
+    expect(res.status(), await res.text()).toBe(201);
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toBe(keys[0]);
+    await expect(notice).toHaveCount(0);
+    await expect.poll(() => prints(page)).toBe(2);
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    return ((await res.json()) as CollectPaymentResponse).receiptNo;
+  });
+
   await test.step('3a. check-in → «حاضر»; the session is not marked taken; present → late', async () => {
     await page.getByTestId(TID.pos.tab('attendance')).click();
     const tile = page.getByTestId(TID.pos.session(setup.sessionId));
@@ -253,11 +297,12 @@ test('reception screen: scan, collect and print once, check-in, marks, exam, sum
     await page.getByTestId(TID.pos.summary).click();
     const dialog = page.getByTestId(TID.pos.summaryDialog);
     await expect(dialog).toBeVisible();
-    await expect.poll(async () => amountOf(await dialog.getByTestId(TID.pos.summaryNet).innerText())).toBe(150);
+    await expect.poll(async () => amountOf(await dialog.getByTestId(TID.pos.summaryNet).innerText())).toBe(155);
     await expect(dialog.getByTestId(TID.pos.summaryMethod('cash'))).toBeVisible();
     await expect(dialog).toContainText(receiptNo);
+    await expect(dialog).toContainText(second);
     await dialog.getByTestId(TID.pos.summaryPrint).click();
-    await expect.poll(() => prints(page)).toBe(2);
+    await expect.poll(() => prints(page)).toBe(3);
     await page.emulateMedia({ media: 'print' });
     const slot = page.getByTestId(TID.pos.printSlot);
     await expect(slot.locator('ecms-cashier-slip')).toBeVisible();
@@ -267,6 +312,23 @@ test('reception screen: scan, collect and print once, check-in, marks, exam, sum
     await page.emulateMedia({ media: 'screen' });
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
+  });
+
+  await test.step('3e. a scan while a score box has the focus is still a scan; the box keeps its text', async () => {
+    await page.getByTestId(TID.pos.tab('marks')).click();
+    const box = page.getByTestId(TID.pos.score(setup.sessionId, 'homework'));
+    await box.fill('7');
+    const looked = page.waitForResponse((r) => pathIs(r.url(), API.pos.lookup));
+    await page.keyboard.type(setup.b.code);
+    await page.keyboard.press('Enter');
+    const res = await looked;
+    expect(new URL(res.url()).searchParams.get('q')).toBe(setup.b.code);
+    await expectCard(page, STUDENTS.b);
+    // back to A: nothing was saved from that box
+    await scan(page, setup.a.code);
+    await expectCard(page, STUDENTS.a);
+    const sheet = await owner.getJson<AttendanceSheet>(API.attendance.sheet(setup.sessionId));
+    expect(sheet.rows.find((r) => r.studentId === setup.a.id)?.homeworkScore ?? null).toBeNull();
   });
 
   await test.step('4. a scan from a PC on the Arabic layout (Shift+S «ٍ», Shift+T «لإ») finds the student by the key codes', async () => {
@@ -345,6 +407,15 @@ test('reception screen: scan, collect and print once, check-in, marks, exam, sum
     watchErrors(ctx, errors);
     const t = await ctx.newPage();
     await loginAs(t, center.url, TEACHER.phone, TEACHER.password);
+    // no money anywhere in the app (the API answers 403 to a teacher on every money endpoint: none is ever called)
+    await expect(t.getByTestId(TID.dashboard.kpi('activeStudents'))).toBeVisible();
+    await expect(t.getByTestId(TID.dashboard.kpi('collectedMonth'))).toHaveCount(0);
+    await expect(t.getByTestId(TID.dashboard.kpi('overdue'))).toHaveCount(0);
+    await expect(t.getByTestId(TID.payment.collect)).toHaveCount(0);
+    for (const key of ['payment', 'installment', 'refund']) await expect(t.getByTestId(TID.shell.nav(key))).toHaveCount(0);
+    await t.goto(`${center.url}/m/student/${setup.a.id}`);
+    await expect(t.getByTestId(TID.form.tab('groups'))).toBeVisible();
+    await expect(t.getByTestId(TID.form.tab('billing'))).toHaveCount(0);
     await t.goto(`${center.url}/pos`);
     await expect(t.getByTestId(TID.pos.page)).toBeVisible();
     await scan(t, setup.a.code);
@@ -371,6 +442,15 @@ test('reception screen: scan, collect and print once, check-in, marks, exam, sum
     await expect(item).toBeVisible();
     await item.click();
     await expect(page).toHaveURL(/\/pos$/);
+  });
+
+  await test.step('8. the app opened on /pos itself (the kiosk shortcut): the first «الرجوع إلى النظام» lands on the dashboard', async () => {
+    await page.goto(`${center.url}/pos`);
+    await expect(page.getByTestId(TID.pos.page)).toBeVisible();
+    await page.getByTestId(TID.pos.back).click();
+    await expect(page.getByTestId(TID.shell.sidebar)).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(page).toHaveURL(new RegExp(`^${escapeRe(center.url)}/?$`));
   });
 
   expect(errors, errors.join('\n')).toEqual([]);

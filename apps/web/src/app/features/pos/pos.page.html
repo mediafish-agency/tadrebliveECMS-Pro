@@ -42,7 +42,7 @@
   <section class="scanbar" role="search" [attr.aria-label]="t('scan.label')">
     <label class="scan-field">
       <tui-icon icon="@tui.scan-line" class="scan-ico" aria-hidden="true" />
-      <input #scanBox class="scan-input" type="search" dir="auto" autocomplete="off" spellcheck="false" enterkeyhint="search"
+      <input #scanBox class="scan-input" type="text" dir="auto" autocomplete="off" spellcheck="false" enterkeyhint="search"
              [attr.aria-label]="t('scan.label')" [placeholder]="t('scan.placeholder')" [attr.data-testid]="TID.pos.scan"
              (keydown.enter)="$event.preventDefault(); submitScan(scanBox)" />
       @if (state.searching() || state.opening() !== null) { <tui-loader size="m" /> }
@@ -60,6 +60,16 @@
   </section>
 
   <div class="msg-row" aria-live="polite">
+    @if (state.unconfirmed(); as u) {
+      <!-- a payment sent without an answer: it may be recorded; its key is reused for that student until we know -->
+      <p class="msg" data-kind="warn" role="alert" data-testid="pos-unconfirmed">
+        <tui-icon icon="@tui.triangle-alert" />
+        <span>{{ state.unconfirmedHere() ? t('unconfirmed.here', { amount: (u.amount | money) })
+          : t('unconfirmed.other', { name: u.studentName, amount: (u.amount | money) }) }}</span>
+        <button tuiButton type="button" size="l" appearance="secondary" [disabled]="state.paymentPending()"
+                (click)="state.dismissUnconfirmed()">{{ t('unconfirmed.dismiss') }}</button>
+      </p>
+    }
     @if (state.message(); as m) {
       <p class="msg" [attr.data-kind]="m.kind" role="status" [attr.data-testid]="TID.pos.message">
         <tui-icon [icon]="m.kind === 'ok' ? '@tui.circle-check' : m.kind === 'warn' ? '@tui.triangle-alert' : '@tui.circle-x'" />
