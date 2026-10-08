@@ -7,6 +7,7 @@ import {
 import { apiError } from '../core/http/errors.js';
 import { BULK_MAX, BULK_PER_RECORD_MAX } from './dto.js';
 import { domainMentions, sqlAnd } from './query/domain-compiler.js';
+import { hiddenFields } from './query/field-access.js';
 import { baseColumn, fieldExpr } from './query/fields.js';
 import {
   DEFAULT_GROUP_LIMIT, MAX_GROUP_LIMIT, mapGroupRow, parseAggregates, parseGroupBy, readGroupQuery,
@@ -48,8 +49,9 @@ const BULK_ACTION_PERM: Record<BulkRequest['action'], EngineAction> = { archive:
 export class EngineService {
   async search(model: string, req: SearchRequest): Promise<SearchResponse> {
     const s = openScope(model, 'read');
-    const order = compileOrder(s.binding, req.order);
-    const keys = req.fields ? validateFields(s.binding, req.fields) : defaultListFields(s.binding, order.terms.map((t) => t.field));
+    const hidden = hiddenFields(s.binding, s.user);
+    const order = compileOrder(s.binding, req.order, hidden);
+    const keys = req.fields ? validateFields(s.binding, req.fields, hidden) : defaultListFields(s.binding, order.terms.map((t) => t.field), hidden);
     const where = buildWhere(s.binding, s.env, s.user, req);
     const limit = clamp(req.limit, SEARCH_DEFAULT_LIMIT, SEARCH_MAX_LIMIT);
     return searchRecords(s, where, order.sql, keys, limit, Math.max(0, Math.trunc(req.offset ?? 0)));
@@ -57,8 +59,9 @@ export class EngineService {
 
   async readGroup(model: string, req: ReadGroupRequest): Promise<ReadGroupResponse> {
     const s = openScope(model, 'read');
-    const levels = parseGroupBy(s.binding, req.groupBy);
-    const aggs = parseAggregates(s.binding, req.sums);
+    const hidden = hiddenFields(s.binding, s.user);
+    const levels = parseGroupBy(s.binding, req.groupBy, hidden);
+    const aggs = parseAggregates(s.binding, req.sums, hidden);
     const where = buildWhere(s.binding, s.env, s.user, req);
     const limit = clamp(req.limit, DEFAULT_GROUP_LIMIT, MAX_GROUP_LIMIT);
     const res = await s.conn.execute(readGroupQuery(s.binding, levels, aggs, where, limit));
