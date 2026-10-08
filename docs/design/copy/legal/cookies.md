@@ -30,6 +30,12 @@
 
 - **قياس الأداء:** نقيس سرعة تحميل عينة من الصفحات دون أي ملف أو معرّف، ونحفظ الأرقام مجمعة فقط.
 - **تفضيلات التطبيق:** يحفظ النظام لغة الواجهة وشكل الأرقام والوضع الداكن أو الفاتح وكثافة العرض في التخزين المحلي للمتصفح (`ecms.prefs`)، على جهازك فقط.
+- **إعدادات أجهزة المركز (ضرورية، على رابط المركز فقط):** يحفظ متصفح جهاز الاستقبال إعداداته في التخزين المحلي
+  (`ecms.pos.terminal`: مقاس ورق الإيصال، والتنبيه الصوتي، والطباعة التلقائية، وملء الشاشة، ومدد المسح)، ويحفظ
+  `ecms.cards.layout` تخطيط طباعة بطاقات الطلاب المختار. ولا يحفظان أي بيانات شخصية.
+- **حماية الدفع من التكرار (ضرورية، على رابط المركز فقط):** إذا انقطع الاتصال أثناء تسجيل دفعة في شاشة الاستقبال،
+  يحتفظ المتصفح بمفتاح العملية وبياناتها في تخزين الجلسة (`ecms.pos.unconfirmed`) حتى يتأكد النظام منها، فلا تُسجَّل
+  الدفعة مرتين. ويُحذف عند إغلاق علامة التبويب.
 - **التسجيل:** رمز جلسة إنشاء الحساب يبقى في ذاكرة الصفحة فقط ولا يُحفظ.
 
 ### كيف تغيّر اختيارك
@@ -64,6 +70,13 @@ sent from our servers.
 
 - **Performance:** we measure how fast a sample of pages loads, with no cookie or identifier, and keep only aggregated figures.
 - **App preferences:** the system keeps the interface language, digit style, dark or light mode and density in your browser’s local storage (`ecms.prefs`), on your device only.
+- **Center device settings (essential, on center addresses only):** a reception computer’s browser keeps its settings in
+  local storage (`ecms.pos.terminal`: receipt paper size, beep, automatic printing, full screen and scan timings), and
+  `ecms.cards.layout` keeps the chosen student-card print layout. Neither holds personal data.
+- **Duplicate-payment protection (essential, on center addresses only):** if the connection drops while a payment is
+  being recorded at the reception screen, the browser keeps that attempt’s key and details in session storage
+  (`ecms.pos.unconfirmed`) until the system confirms it, so the payment is never recorded twice. It is cleared when the
+  tab is closed.
 - **Signup:** the signup session token lives only in the page’s memory and is never stored.
 
 ### Changing your choice

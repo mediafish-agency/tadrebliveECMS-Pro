@@ -41,3 +41,24 @@ Caddy serves when `ecms-site` itself is down and therefore ships with the releas
 | center.503.body | موقع {{center}} غير متاح الآن. للتواصل مع المركز اتصل على {{phone}}. | {{center}}’s website is not available right now. To reach the center, call {{phone}}. |
 | unknown.host | هذا العنوان غير مرتبط بأي مركز على ECMS Pro. | This address is not connected to any center on ECMS Pro. |
 | unknown.host.cta | تعرّف على ECMS Pro | Learn about ECMS Pro |
+
+## `/.well-known/security.txt` (RFC 9116, platform host; plain text, English)
+
+Served by ecms-site from the SEO defaults (§5.1 «system»). The owner fills the bracketed values; `Expires` must be
+renewed before it passes (at most a year ahead), or scanners treat the file as stale.
+
+```text
+# ECMS Pro (ecms.tadreb.live) — reporting a security issue
+# Please report vulnerabilities privately to the contact below, with the steps to reproduce.
+# Do not access, change or delete data that is not yours, and do not test against centers' sites or their data.
+# التبليغ عن ثغرة أمنية: راسلنا على العنوان أدناه بالعربية أو الإنجليزية، مع خطوات إعادة المشكلة.
+Contact: mailto:[security@tadreb.live]
+Expires: [2027-10-01T00:00:00.000Z]
+Preferred-Languages: ar, en
+Canonical: https://ecms.tadreb.live/.well-known/security.txt
+Policy: https://ecms.tadreb.live/legal/terms
+```
+
+[للمراجعة: عنوان البريد الأمني، وتاريخ الانتهاء، وهل نضيف سياسة إفصاح مستقلة (`Policy`) أو مفتاح تشفير (`Encryption`).]
+[REVIEW: the security mailbox, the expiry date, and whether to publish a separate disclosure policy or an encryption
+key.]

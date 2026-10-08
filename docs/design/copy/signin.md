@@ -1,7 +1,11 @@
-# Sign in (`/signin`) and «نسيت رابط مركزك؟» (`/signin/find`)
+# Sign in (`/signin`) and «نسيت رابط مركزك؟» (`/signin?find=1`)
 
 `docs/SAAS-DESIGN.md` §5.1 and §5.5. `/signin` only redirects to `https://<slug>.ecms.tadreb.live/admin/login` when the
 slug matches `SLUG_RE` and an existing, non-archived center; otherwise it shows an inline error (no open redirect).
+
+«نسيت رابط مركزك؟» is a second view of the same page (`/signin?find=1`; §5.1: the link "opens §5.5"), not a path of
+its own: `PLATFORM_SITE_PATHS` lists only the exact `/signin`, so a `/signin/find` URL would be ecms-site's 404. The
+view is `noindex` with the canonical `/signin`.
 
 ## `/signin`
 
@@ -25,10 +29,15 @@ slug matches `SLUG_RE` and an existing, non-archived center; otherwise it shows 
 | error.rate | محاولات كثيرة في وقت قصير. حاول مرة أخرى بعد قليل. | Too many attempts in a short time. Try again shortly. |
 | custom.domain.note | إن كان لمركزك نطاق خاص، فيمكنك الدخول منه مباشرة. | If your center uses its own domain, you can sign in there directly. |
 
-## `/signin/find` — «نسيت رابط مركزك؟»
+## `/signin?find=1` — «نسيت رابط مركزك؟»
 
 The response is identical for every phone; a code is sent only to an owner phone. Meta authentication templates
 carry only the code, so links are never sent in the message: the centers appear on screen after verification.
+
+**No enumeration oracle (§5.5).** Nothing on this view may depend on what happened to *this* phone: no «sent by SMS / by
+WhatsApp» line (a non-owner phone gets no send, so a channel line would tell the two apart), no delivery error, and the
+same wait, resend and lock-out for every number (counted per phone and per IP whether or not a code went out). The
+channel lines of `signup.md` (`sent.sms`, `sent.whatsapp`, `resent`) are signup-only.
 
 | Key | AR | EN |
 |---|---|---|
@@ -40,10 +49,9 @@ carry only the code, so links are never sent in the message: the centers appear 
 | sent.neutral | إذا كان هذا الرقم مسجلًا لمالك مركز، فسيصله رمز تأكيد خلال لحظات. | If this number belongs to a center owner, a confirmation code will reach it in a moment. |
 | code.label | رمز التأكيد | Confirmation code |
 | code.instruction | أدخل الرمز المكوّن من 6 أرقام | Enter the 6-digit code |
-| code.via.sms | تم إرسال الرمز في رسالة نصية إلى {{phone}} | We sent the code by text message to {{phone}} |
-| code.via.whatsapp | تم إرسال الرمز عبر واتساب إلى {{phone}} | We sent the code on WhatsApp to {{phone}} |
+| code.notArrived | إذا لم يصلك الرمز خلال دقيقة، فأعد المحاولة. | If the code has not arrived within a minute, try again. |
 | resend.wait | إعادة الإرسال بعد {{s}} ثانية | Resend in {{s}} s |
-| resend | إعادة إرسال الرمز عبر واتساب | Resend the code on WhatsApp |
+| resend | إعادة إرسال الرمز | Resend the code |
 | change.phone | تغيير الرقم | Change number |
 | verify | تأكيد | Confirm |
 | result.title | مراكزك | Your centers |
@@ -53,7 +61,11 @@ carry only the code, so links are never sent in the message: the centers appear 
 | error.code | الرمز غير صحيح. المحاولات المتبقية: {{n}} | Wrong code. Attempts left: {{n}} |
 | error.expired | انتهت صلاحية الرمز. اطلب رمزًا جديدًا. | The code has expired. Ask for a new one. |
 | error.locked | تجاوزت عدد المحاولات المسموح به. حاول مرة أخرى بعد {{minutes}} دقيقة. | Too many attempts. Try again in {{minutes}} minutes. |
-| error.unavailable | تعذّر إرسال الرمز الآن. حاول مرة أخرى لاحقًا، أو تواصل معنا. | We cannot send a code right now. Try again later, or contact us. |
+| error.unavailable | استعادة رابط المركز غير متاحة الآن. حاول مرة أخرى لاحقًا، أو تواصل معنا. | Recovering a center’s address is not available right now. Try again later, or contact us. |
+
+`error.locked` uses the same counters for every number. `error.unavailable` is shown only for conditions that do not
+depend on the phone (OTP delivery switched off, or the `find_center` budget used up), before or instead of the send,
+**never derived from the delivery status of this phone**.
 
 ## OTP message (SMS template, editable in `/admin/settings/otp`; must contain `{{code}}`)
 
