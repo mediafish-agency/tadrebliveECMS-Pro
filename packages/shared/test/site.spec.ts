@@ -9,7 +9,9 @@ import {
   matchesAnyPath, matchesPathPattern, meetsAA, missingRequired, newSection, newSectionId, onColorFor, parseConsentCookie, parsePageDoc,
   parsePreviewFromFrame, parsePreviewToFrame, parseSection, previewPath, utf8Bytes, type BlockDef, type BlockField,
 } from '../src/site/index.js';
-import { CMS_LIMITS, cmsRevTag, parseCmsRevTag } from '../src/cms.js';
+import { CMS_LIMITS, cmsRedirectFrom, cmsRevTag, isCmsRedirectCode, isSafeRedirectTo, parseCmsRevTag } from '../src/cms.js';
+import { PLAN_FEATURE_ICON_RE, checkBilingual, checkPlanFeatures } from '../src/registry/json-widgets.js';
+import { siteIconSchema } from '../src/site/blocks.js';
 
 const defOf = (t: string) => SITE_BLOCKS[t as keyof typeof SITE_BLOCKS] as BlockDef;
 const isL = (v: unknown) => !!v && typeof v === 'object' && 'ar' in (v as object) && 'en' in (v as object);
@@ -141,6 +143,13 @@ describe('preview protocol (§1.4)', () => {
     expect(parsePreviewToFrame({ ...head, type: 'highlight', sectionId: null })).not.toBeNull();
     expect(parsePreviewToFrame({ ...head, type: 'eval', code: '1' })).toBeNull();
   });
+  it('carries only safe link targets', () => {
+    expect(parsePreviewFromFrame({ ...head, type: 'link', href: '/pricing' })).not.toBeNull();
+    expect(parsePreviewFromFrame({ ...head, type: 'link', href: 'https://wa.me/201000000000' })).not.toBeNull();
+    for (const bad of ['javascript:alert(1)', '//evil.com/x', 'data:text/html,x', ' /x']) {
+      expect(parsePreviewFromFrame({ ...head, type: 'link', href: bad }), bad).toBeNull();
+    }
+  });
   it('builds preview paths', () => {
     expect(previewPath('a.b-c')).toBe('/__preview/a.b-c');
   });
@@ -213,6 +222,48 @@ describe('themes', () => {
       expect(meetsAA(t.tokens.ink, t.tokens.surface2), `${key} ink/surface2`).toBe(true);
       expect(meetsAA(t.tokens.muted, t.tokens.surface), `${key} muted/surface`).toBe(true);
       expect(meetsAA(onColorFor(t.tokens.primary), t.tokens.primary), `${key} on-primary`).toBe(true);
+    }
+  });
+});
+
+describe('cms redirects', () => {
+  it('normalizes the source path and refuses anything but a plain same-site path', () => {
+    expect(cmsRedirectFrom('/old/')).toBe('/old');
+    expect(cmsRedirectFrom('/old//?utm=1#x')).toBe('/old');
+    expect(cmsRedirectFrom(' /en/blog/post ')).toBe('/en/blog/post');
+    expect(cmsRedirectFrom('/')).toBe('/');
+    for (const bad of ['old', '//evil.com', 'https://x.com/a', '/a b', '/a\\b', `/${'a'.repeat(300)}`, '']) expect(cmsRedirectFrom(bad), bad).toBeNull();
+  });
+  it('sends only same-site paths and https URLs as Location', () => {
+    for (const ok of ['/new', '/en/pricing?x=1', 'https://ecms.tadreb.live/demo']) expect(isSafeRedirectTo(ok), ok).toBe(true);
+    for (const bad of ['javascript:alert(1)', '//evil.com', 'http://x.com', 'mailto:a@b.co', '#faq', 'new']) expect(isSafeRedirectTo(bad), bad).toBe(false);
+    expect([301, 302, 307, '301'].map(isCmsRedirectCode)).toEqual([true, true, false, false]);
+  });
+});
+
+describe('registry JSON widgets', () => {
+  it('checks bilingual values', () => {
+    expect(checkBilingual({ ar: ' أ ', en: 'A ' })).toEqual({ ok: true, value: { ar: 'أ', en: 'A' } });
+    expect(checkBilingual(null)).toEqual({ ok: true, value: { ar: '', en: '' } });
+    expect(checkBilingual(null, { required: true })).toEqual({ ok: false, code: 'required' });
+    expect(checkBilingual({ ar: '', en: 'Only English' }, { required: true })).toEqual({ ok: false, code: 'required' });
+    expect(checkBilingual('x')).toEqual({ ok: false, code: 'invalid_type' });
+    expect(checkBilingual([])).toEqual({ ok: false, code: 'invalid_type' });
+    expect(checkBilingual({ ar: 'أ', de: 'x' })).toEqual({ ok: false, code: 'invalid_type' });
+    expect(checkBilingual({ ar: 'أب', en: '' }, { maxLen: 1 })).toEqual({ ok: false, code: 'too_long' });
+  });
+  it('checks plan features', () => {
+    expect(checkPlanFeatures([{ icon: 'check', text: { ar: ' حضور ', en: 'Attendance' } }])).toEqual({ ok: true, value: [{ icon: 'check', text: { ar: 'حضور', en: 'Attendance' } }] });
+    expect(checkPlanFeatures(null)).toEqual({ ok: true, value: [] });
+    expect(checkPlanFeatures({})).toEqual({ ok: false, code: 'invalid_type' });
+    expect(checkPlanFeatures([{ icon: '@tui.check', text: { ar: 'x', en: 'y' } }])).toEqual({ ok: false, code: 'invalid_type' });
+    expect(checkPlanFeatures([{ icon: 'check', text: { ar: 'x', en: 'y' }, extra: 1 }])).toEqual({ ok: false, code: 'invalid_type' });
+    expect(checkPlanFeatures([{ icon: 'check', text: 'x' }])).toEqual({ ok: false, code: 'invalid_type' });
+    expect(checkPlanFeatures(Array.from({ length: 13 }, () => ({ icon: 'check', text: { ar: 'x', en: 'y' } })))).toEqual({ ok: false, code: 'too_long' });
+  });
+  it('uses the block catalog icon rule', () => {
+    for (const icon of ['check', 'badge-percent', 'a1', '', 'Check', '@tui.check', 'x'.repeat(41), 'a b']) {
+      expect(PLAN_FEATURE_ICON_RE.test(icon), icon).toBe(siteIconSchema.safeParse(icon).success);
     }
   });
 });

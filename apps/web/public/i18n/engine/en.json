@@ -135,7 +135,9 @@
     "prevRecord": "Previous record",
     "nextRecord": "Next record",
     "addTag": "Type and press Enter…",
-    "removeTag": "Remove"
+    "removeTag": "Remove",
+    "inArabic": "Arabic",
+    "inEnglish": "English"
   },
   "schedule": {
     "day": "Day",

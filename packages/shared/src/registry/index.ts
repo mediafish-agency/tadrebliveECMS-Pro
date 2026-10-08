@@ -20,6 +20,7 @@ export * from './system.js';
 export * from './platform.js';
 export * from './lms.js';
 export * from './marks.js';
+export * from './json-widgets.js';
 
 const byName = (list: ModelDef[]): Record<string, ModelDef> => Object.fromEntries(list.map((m) => [m.name, m]));
 

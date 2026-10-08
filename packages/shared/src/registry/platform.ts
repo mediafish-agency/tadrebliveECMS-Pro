@@ -79,7 +79,10 @@ const CMS_STATUS_OPTIONS = [
 const OPS_SEVERITY_OPTIONS = [opt('info', 'معلومة', 'Info', 'info'), opt('warning', 'تحذير', 'Warning', 'warn'), opt('critical', 'حرج', 'Critical', 'bad')];
 const PLATFORM_ROLE_OPTIONS: SelectionOption[] = PLATFORM_ROLES.map((r) => ({ value: r, label: PLATFORM_ROLE_LABELS[r] }));
 
-/** Bilingual jsonb columns ({ar, en}) are edited by the `bilingual` widget; lists show their computed Arabic / English text. */
+/**
+ * Bilingual jsonb columns ({ar, en}) are edited by the `bilingual` widget (maxLen per language; json-widgets.ts checks
+ * them on every generic write); lists show their computed Arabic / English text.
+ */
 const lAr = (col: string) => `(t.${col} ->> 'ar')`;
 const lEn = (col: string) => `(t.${col} ->> 'en')`;
 
@@ -130,15 +133,16 @@ export const tenantDomainModel: ModelDef = {
 };
 
 /**
- * Platform staff «فريق المنصة» (platform-perms.ts). Created in /admin/staff (owner only, staff:manage): the API's create
- * hook sets an unusable password and the staff endpoint issues a one-time password (A3). The DB default role is `owner`
- * (existing admins); the form has no default, so a new member's role is always chosen.
+ * Platform staff «فريق المنصة» (platform-perms.ts). Listed and edited here (role, phone, archive); created ONLY by
+ * API.platform.staff.create in /admin/staff (owner only, staff:manage), which answers the one-time password (A3) — the
+ * generic create cannot return it, hence `create: false`. The DB default role is `owner` (existing admins); the staff
+ * form has no default, so a new member's role is always chosen.
  */
 export const platformAdminModel: ModelDef = {
   name: 'platform-admin', table: 'platformAdmins', scope: 'platform', icon: 'shield-user',
   label: { one: { ar: 'عضو فريق المنصة', en: 'Platform admin' }, many: { ar: 'فريق المنصة', en: 'Platform staff' } },
   rec: 'name', order: 'id asc', archivable: true,
-  crud: { delete: false },
+  crud: { create: false, delete: false },
   fields: {
     name: { type: 'char', label: { ar: 'الاسم', en: 'Name' }, required: true, search: true, list: true },
     email: { type: 'email', label: { ar: 'البريد الإلكتروني', en: 'Email' }, validator: 'email', required: true, search: true, list: true },
@@ -163,8 +167,8 @@ export const saasPlanModel: ModelDef = {
     code: { type: 'char', label: { ar: 'الرمز', en: 'Code' }, required: true, search: true, list: true, maxLen: 31 },
     nameAr: { type: 'char', label: { ar: 'اسم الباقة', en: 'Name (AR)' }, sql: lAr('name'), search: true, sort: true, list: true },
     nameEn: { type: 'char', label: { ar: 'الاسم بالإنجليزية', en: 'Name (EN)' }, sql: lEn('name'), list: 'optional' },
-    name: { type: 'json', label: { ar: 'اسم الباقة', en: 'Name' }, required: true, widget: 'bilingual' },
-    tagline: { type: 'json', label: { ar: 'الوصف المختصر', en: 'Tagline' }, widget: 'bilingual' },
+    name: { type: 'json', label: { ar: 'اسم الباقة', en: 'Name' }, required: true, widget: 'bilingual', maxLen: 60 },
+    tagline: { type: 'json', label: { ar: 'الوصف المختصر', en: 'Tagline' }, widget: 'bilingual', maxLen: 160 },
     features: { type: 'json', label: { ar: 'المزايا', en: 'Features' }, widget: 'plan-features' },
     billable: { type: 'bool', label: { ar: 'مدفوعة', en: 'Billable' }, filter: true, list: true, default: true },
     isPublic: { type: 'bool', label: { ar: 'تظهر في صفحة الأسعار', en: 'Public' }, filter: true, list: true, default: false },
@@ -328,13 +332,13 @@ export const cmsPostModel: ModelDef = {
   fields: {
     titleAr: { type: 'char', label: { ar: 'العنوان', en: 'Title (AR)' }, sql: lAr('title'), search: true, sort: true, list: true },
     titleEn: { type: 'char', label: { ar: 'العنوان بالإنجليزية', en: 'Title (EN)' }, sql: lEn('title'), list: 'optional' },
-    title: { type: 'json', label: { ar: 'العنوان', en: 'Title' }, required: true, widget: 'bilingual' },
+    title: { type: 'json', label: { ar: 'العنوان', en: 'Title' }, required: true, widget: 'bilingual', maxLen: 200 },
     kind: { type: 'selection', label: { ar: 'القسم', en: 'Kind' }, options: CMS_POST_KIND_OPTIONS, required: true, filter: true, groupBy: true, list: true },
     slug: { type: 'char', label: { ar: 'المعرّف في الرابط', en: 'Slug' }, required: true, search: true, list: true, maxLen: 120 },
     categoryId: { type: 'many2one', label: { ar: 'التصنيف', en: 'Category' }, relation: { model: 'cms-category', display: 'slug', importKeys: [] }, filter: true, groupBy: true, list: true },
     status: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, options: CMS_STATUS_OPTIONS, readonly: true, filter: true, groupBy: true, list: true },
-    excerpt: { type: 'json', label: { ar: 'الملخص', en: 'Excerpt' }, widget: 'bilingual' },
-    authorName: { type: 'json', label: { ar: 'الكاتب', en: 'Author' }, widget: 'bilingual' },
+    excerpt: { type: 'json', label: { ar: 'الملخص', en: 'Excerpt' }, widget: 'bilingual', maxLen: 300 },
+    authorName: { type: 'json', label: { ar: 'الكاتب', en: 'Author' }, widget: 'bilingual', maxLen: 80 },
     tags: { type: 'tags', label: { ar: 'الوسوم', en: 'Tags' }, filter: true },
     featured: { type: 'bool', label: { ar: 'مميز', en: 'Featured' }, filter: true, list: 'optional' },
     publishAt: { type: 'datetime', label: { ar: 'موعد النشر', en: 'Publish at' }, readonly: true, sort: true, list: 'optional' },
@@ -357,10 +361,10 @@ export const cmsCategoryModel: ModelDef = {
   fields: {
     nameAr: { type: 'char', label: { ar: 'الاسم', en: 'Name (AR)' }, sql: lAr('name'), search: true, sort: true, list: true },
     nameEn: { type: 'char', label: { ar: 'الاسم بالإنجليزية', en: 'Name (EN)' }, sql: lEn('name'), list: 'optional' },
-    name: { type: 'json', label: { ar: 'الاسم', en: 'Name' }, required: true, widget: 'bilingual' },
+    name: { type: 'json', label: { ar: 'الاسم', en: 'Name' }, required: true, widget: 'bilingual', maxLen: 80 },
     kind: { type: 'selection', label: { ar: 'القسم', en: 'Kind' }, options: CMS_POST_KIND_OPTIONS, required: true, filter: true, groupBy: true, list: true },
     slug: { type: 'char', label: { ar: 'المعرّف في الرابط', en: 'Slug' }, required: true, search: true, list: true, maxLen: 120 },
-    description: { type: 'json', label: { ar: 'الوصف', en: 'Description' }, widget: 'bilingual' },
+    description: { type: 'json', label: { ar: 'الوصف', en: 'Description' }, widget: 'bilingual', maxLen: 300 },
     icon: { type: 'char', label: { ar: 'الأيقونة', en: 'Icon' }, widget: 'icon' },
     sort: { type: 'int', label: { ar: 'الترتيب', en: 'Order' }, sort: true, list: true },
     active: ACTIVE_FIELD,
@@ -375,7 +379,9 @@ export const cmsRedirectModel: ModelDef = {
   fields: {
     fromPath: { type: 'char', label: { ar: 'من المسار', en: 'From' }, required: true, search: true, list: true, maxLen: 300 },
     toPath: { type: 'char', label: { ar: 'إلى', en: 'To' }, required: true, search: true, list: true, maxLen: 500 },
-    code: { type: 'selection', label: { ar: 'النوع', en: 'Code' }, required: true, list: true, options: [opt('301', 'دائمة (301)', 'Permanent (301)'), opt('302', 'مؤقتة (302)', 'Temporary (302)')] },
+    // `smallint` column: an int (selection values are strings and would never match the stored number); 301 = permanent,
+    // 302 = temporary. A2's hook also refuses anything but CMS_REDIRECT_CODES and checks the paths (cms.ts).
+    code: { type: 'int', label: { ar: 'رمز التوجيه (301 دائم، 302 مؤقت)', en: 'Code (301 permanent, 302 temporary)' }, required: true, min: 301, max: 302, default: 301, list: true },
     auto: { type: 'bool', label: { ar: 'تلقائية', en: 'Automatic' }, readonly: true, filter: true, list: true },
     createdAt: CREATED_AT,
   },

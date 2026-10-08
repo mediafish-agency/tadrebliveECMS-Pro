@@ -55,7 +55,9 @@ export class FormView {
     const status = statusField(meta);
     const known = (k: string) => !!meta.fields[k] && !meta.fields[k]!.virtual && k !== status;
     if (meta.form?.length) return meta.form.map((s) => ({ label: s.label ?? null, fields: s.fields.filter(known) }));
-    const editable = (k: string, f: FieldDef) => (isWritable(f) || k === meta.rec) && (f.type !== 'json' || f.widget === 'schedule');
+    // json fields need an editor widget: schedule, bilingual (plan-features / icon pickers: W1)
+    const editable = (k: string, f: FieldDef) =>
+      (isWritable(f) || k === meta.rec) && (f.type !== 'json' || f.widget === 'schedule' || f.widget === 'bilingual');
     const fields = Object.entries(meta.fields).filter(([k, f]) => known(k) && editable(k, f)).map(([k]) => k);
     return [{ label: null, fields }];
   });

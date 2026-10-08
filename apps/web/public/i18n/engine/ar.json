@@ -135,7 +135,9 @@
     "prevRecord": "السجل السابق",
     "nextRecord": "السجل التالي",
     "addTag": "اكتب واضغط Enter…",
-    "removeTag": "إزالة"
+    "removeTag": "إزالة",
+    "inArabic": "بالعربية",
+    "inEnglish": "بالإنجليزية"
   },
   "schedule": {
     "day": "اليوم",

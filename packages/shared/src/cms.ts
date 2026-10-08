@@ -13,6 +13,7 @@
  */
 import type { L } from './i18n.js';
 import type { SitePageDoc, SiteSection } from './site/blocks.js';
+import { isSafeHref } from './site/richtext.js';
 import type { SiteSeo } from './site/seo.js';
 
 /* ------------------------------------------------------------------ pages */
@@ -86,6 +87,25 @@ export interface CmsPageDto {
   legalVersion: string | null;
   status: CmsPageStatus;
   publishState: CmsPublishState;
+}
+
+/**
+ * GET API.platform.cms.pages (`cms:edit`): the /admin/content/pages list (pages have no engine model: the editor owns
+ * them). Ordered by kind (home first), then slug; archived pages only with `?archived=1`.
+ */
+export interface CmsPageListItem {
+  id: number;
+  slug: string;
+  kind: CmsPageKind;
+  title: L;
+  status: CmsPageStatus;
+  publishState: CmsPublishState;
+  /** ISO timestamps */
+  publishedAt: string | null;
+  publishAt: string | null;
+  draftUpdatedAt: string;
+  langs: ('ar' | 'en')[];
+  nav: CmsPageNav;
 }
 
 /** PUT API.platform.cms.pageDraft (header If-Match: cmsRevTag(draftRev)). */
@@ -277,7 +297,7 @@ export interface CmsPostDto {
   featured: boolean;
 }
 
-/** PUT API.platform.cms.postDraft (If-Match). */
+/** PUT API.platform.cms.postDraft (If-Match); GET of the same path answers the CmsPostDto the editor loads. */
 export type CmsSavePostDraftRequest = Partial<Pick<CmsPostDto, 'slug' | 'categoryId' | 'title' | 'excerpt' | 'bodyMd' | 'coverMediaId' | 'authorName' | 'tags' | 'seo' | 'langs' | 'featured'>>;
 
 export interface CmsCategoryDto {
@@ -303,6 +323,28 @@ export interface CmsRedirectDto {
   code: CmsRedirectCode;
   auto: boolean;
 }
+
+/** `cms_redirects.from_path` / `to_path` column limits (registry maxLen). */
+export const CMS_REDIRECT_LIMITS = { fromMax: 300, toMax: 500 } as const;
+
+/**
+ * `from_path` as stored and looked up (A2's cms-redirect hook and ecms-site use the same function): a same-site path
+ * without its query or fragment and without a trailing slash ('/old/' → '/old', '/' stays '/'); null when it is not a
+ * plain same-site path (protocol-relative '//x', a scheme, spaces, backslashes, control characters, too long).
+ */
+export function cmsRedirectFrom(path: string): string | null {
+  const p = path.trim().replace(/[?#].*$/s, '');
+  if (!p.startsWith('/') || p.startsWith('//') || /[\u0000-\u001f\u007f\s\\]/.test(p)) return null;
+  const out = p.length > 1 ? p.replace(/\/+$/, '') || '/' : p;
+  return out.length <= CMS_REDIRECT_LIMITS.fromMax ? out : null;
+}
+
+/** A redirect target ecms-site may send as `Location`: a same-site path or an https URL that isSafeHref accepts. */
+export const isSafeRedirectTo = (to: string): boolean =>
+  to.length <= CMS_REDIRECT_LIMITS.toMax && isSafeHref(to) && (to.startsWith('/') || to.startsWith('https://'));
+
+/** Codes a redirect may have (the column is a smallint; the engine field is an int 301–302). */
+export const isCmsRedirectCode = (c: unknown): c is CmsRedirectCode => (CMS_REDIRECT_CODES as readonly unknown[]).includes(c);
 
 /* ------------------------------------------------------------------ media */
 

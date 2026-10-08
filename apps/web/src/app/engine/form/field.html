@@ -5,7 +5,11 @@
       <div class="ro">
         <span class="ro-label">{{ caption() }}</span>
         <div class="ro-value">
-          @if (f.type === 'json' && f.widget !== 'schedule') {
+          @if (f.widget === 'bilingual') {
+            @if (bilingualText(); as t) {
+              <span class="bi"><span lang="ar" dir="rtl">{{ t.ar || '—' }}</span><span class="muted" lang="en" dir="ltr">{{ t.en || '—' }}</span></span>
+            } @else { <span class="muted">—</span> }
+          } @else if (f.type === 'json' && f.widget !== 'schedule') {
             <span class="muted">—</span>
           } @else if (f.widget === 'schedule' && c) {
             <ecms-schedule-editor [formControl]="c" />
@@ -41,6 +45,9 @@
     }
     @case ('schedule') {
       @if (c) { <ecms-schedule-editor [formControl]="c" [label]="caption()" /> }
+    }
+    @case ('bilingual') {
+      @if (c) { <ecms-bilingual-input [formControl]="c" [label]="caption()" [required]="required()" [maxLen]="f.maxLen ?? null" [testId]="testId()" /> }
     }
     @case ('date') {
       @if (c) {

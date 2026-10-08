@@ -9,6 +9,7 @@
  */
 import { z } from 'zod';
 import { SECTION_ID_RE } from './blocks.js';
+import { isSafeHref } from './richtext.js';
 
 export const PREVIEW_MESSAGE_SOURCE = 'ecms-preview';
 export const PREVIEW_PROTOCOL_VERSION = 1;
@@ -27,8 +28,11 @@ export const previewFromFrameSchema = z.discriminatedUnion('type', [
   z.object({ ...head, type: z.literal('select'), sectionId }),
   /** the frame scrolled (debounced); the editor keeps it for the next reload's #y= */
   z.object({ ...head, type: z.literal('scroll'), y: scrollY }),
-  /** a link was clicked inside the preview (navigation is blocked; the editor may offer to open the page) */
-  z.object({ ...head, type: z.literal('link'), href: z.string().max(500) }),
+  /**
+   * a link was clicked inside the preview (navigation is blocked; the editor may offer to open the page): only a target
+   * the sites may render (isSafeHref) — a javascript: / protocol-relative href makes the whole message invalid
+   */
+  z.object({ ...head, type: z.literal('link'), href: z.string().max(500).refine((h) => isSafeHref(h)) }),
 ]);
 export type PreviewFromFrame = z.infer<typeof previewFromFrameSchema>;
 

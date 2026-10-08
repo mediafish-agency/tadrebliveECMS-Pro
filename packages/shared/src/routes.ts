@@ -173,21 +173,28 @@ export const API = {
      * Sales & marketing (docs/SAAS-DESIGN.md §5.6, §9 Phase 1 endpoints): every route is @PlatformApi() + @Can(...)
      * (platform-perms.ts). Engine models (saas-plan, lead, signup, cms-post, ops-alert…) use API.m / API.search.
      */
-    /** GET the /admin dashboard KPIs (A3) */
+    /** GET (PlatformDashboardDto): the /admin dashboard KPIs, funnel, charts and open alerts (A3) */
     dashboard: '/api/platform/dashboard',
-    /** GET the /admin menu badges (new leads, signups awaiting approval, open alerts) */
+    /** GET (PlatformBadges): the /admin menu counters (new leads, signups awaiting approval, open alerts) */
     badges: '/api/platform/badges',
-    /** GET (SaasSubscriptionDto & events) of one center; POST overrides (SubscriptionOverrideRequest) */
+    /** platform staff (staff:manage): the engine model `platform-admin` lists / edits them but never creates them */
+    staff: {
+      /** POST PlatformStaffCreateRequest (PlatformStaffCreateResponse: the one-time password, shown once) */
+      create: '/api/platform/staff',
+      /** POST (PlatformStaffResetPasswordResponse) */
+      resetPassword: (id: number) => `/api/platform/staff/${id}/reset-password`,
+    },
+    /** GET (SaasSubscriptionDetail) of one center; POST overrides (SubscriptionOverrideRequest) */
     subscriptions: {
       get: (tenantId: number) => `/api/platform/subscriptions/${tenantId}`,
       action: (tenantId: number, action: 'extend-trial' | 'exempt' | 'set-founding' | 'set-plan' | 'force-state' | 'note') =>
         `/api/platform/subscriptions/${tenantId}/${action}`,
     },
-    /** POST: assisted-mode signups «اعتماد» / «رفض» */
-    signups: { action: (id: string, action: 'approve' | 'reject') => `/api/platform/signups/${id}/${action}` },
+    /** POST SignupDecisionRequest: assisted-mode signups «اعتماد» / «رفض»; `id` = the engine id (signups.id), not public_id */
+    signups: { action: (id: number, action: 'approve' | 'reject') => `/api/platform/signups/${id}/${action}` },
     /** the CMS (cms.ts); drafts are saved with If-Match */
     cms: {
-      /** POST CmsCreatePageRequest */
+      /** GET (CmsPageListItem[]) / POST CmsCreatePageRequest (CmsPageDto) */
       pages: '/api/platform/cms/pages',
       /** GET (CmsPageDto) / PUT CmsSavePageDraftRequest (CmsSaveDraftResponse) */
       pageDraft: (id: number) => `/api/platform/cms/pages/${id}/draft`,
@@ -204,8 +211,9 @@ export const API = {
       /** GET / PUT (If-Match) a global's draft (CmsGlobalDto) */
       global: (key: string) => `/api/platform/cms/globals/${key}`,
       globalPublish: (key: string) => `/api/platform/cms/globals/${key}/publish`,
-      /** PUT CmsSavePostDraftRequest (If-Match) / POST publish (CmsPublishRequest) */
+      /** GET (CmsPostDto) / PUT CmsSavePostDraftRequest (If-Match; CmsSaveDraftResponse) */
       postDraft: (id: number) => `/api/platform/cms/posts/${id}/draft`,
+      /** POST CmsPublishRequest (CmsPublishResponse) */
       postPublish: (id: number) => `/api/platform/cms/posts/${id}/publish`,
       /** POST multipart (CmsMediaDto), GET ?q=&before= (CmsMediaDto[]) */
       media: '/api/platform/cms/media',
@@ -217,7 +225,7 @@ export const API = {
     /** GET (PlatformSecretStatus[]) / PUT PlatformSecretWrite: write-only, owner only */
     secrets: '/api/platform/secrets',
     secret: (key: string) => `/api/platform/secrets/${encodeURIComponent(key)}`,
-    /** POST: Odoo «اختبار الاتصال» (ping readiness) and «إرسال رمز تجريبي» */
+    /** Odoo (integrations:test): POST «اختبار الاتصال» (OdooPingResult) and «إرسال رمز تجريبي» OdooTestOtpRequest (OdooTestOtpResponse) */
     integrations: { odooPing: '/api/platform/integrations/odoo/ping', odooTestOtp: '/api/platform/integrations/odoo/test-otp' },
   },
   /**

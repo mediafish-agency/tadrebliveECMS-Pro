@@ -1,5 +1,6 @@
 import {
-  cleanName, normalizeEgMobile, normalizeEgPhone, parseMoney, parseNationalId, toLatinDigits, type FieldDef,
+  checkBilingual, checkPlanFeatures, cleanName, normalizeEgMobile, normalizeEgPhone, parseMoney, parseNationalId, toLatinDigits,
+  type FieldDef, type JsonWidgetResult,
 } from '@ecms/shared';
 
 /** Stable validation codes (the web maps them onto form controls; messages live in messages.ts). */
@@ -146,9 +147,16 @@ export function coerceWriteValue(key: string, f: FieldDef, raw: unknown): Coerce
     }
     case 'json': {
       if (f.widget === 'schedule' && !scheduleOk(raw)) return fail('invalid_schedule');
+      // the public sites render these straight from the platform DB (pricing cards, JSON-LD, blog titles)
+      if (f.widget === 'bilingual') return widgetResult(checkBilingual(raw, { required: f.required, maxLen: f.maxLen }));
+      if (f.widget === 'plan-features') return widgetResult(checkPlanFeatures(raw));
       return ok(raw);
     }
   }
+}
+
+function widgetResult<T>(r: JsonWidgetResult<T>): Coerced {
+  return r.ok ? ok(r.value) : fail(r.code);
 }
 
 function okOr(v: string | null, code: WriteIssueCode): Coerced {

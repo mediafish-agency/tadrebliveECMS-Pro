@@ -19,3 +19,4 @@ export * from './platform-settings.js';
 export * from './platform-perms.js';
 export * from './cms.js';
 export * from './site/index.js';
+export * from './platform-console.js';

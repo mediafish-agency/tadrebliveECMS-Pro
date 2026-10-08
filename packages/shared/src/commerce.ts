@@ -329,6 +329,13 @@ export interface SaasSubscriptionEventDto {
   details: Record<string, unknown>;
 }
 
+/** GET API.platform.subscriptions.get(tenantId): the center-detail «الاشتراك» panel and its timeline. */
+export interface SaasSubscriptionDetail {
+  subscription: SaasSubscriptionDto;
+  /** newest first (at most 200; subscription_events is append-only) */
+  events: SaasSubscriptionEventDto[];
+}
+
 /**
  * GET API.saas.subscription (center host, the owner `users.is_owner` only): the «اشتراك المركز» page and the banner.
  * `/api/boot` carries only `access`; everything else comes from here.
@@ -409,6 +416,16 @@ export interface SaasUtm {
   content?: string;
   gclid?: string;
   fbclid?: string;
+}
+
+/**
+ * POST API.platform.signups.action(id, 'approve' | 'reject') — assisted mode (`signup:approve`). `id` is the ENGINE id
+ * (`signups.id`, an integer: the `signup` model's record id); the public wizard uses `signups.public_id` (uuid) instead.
+ * Approve provisions the center with the stored password hash; reject needs a reason (kept on the signup, audited).
+ */
+export interface SignupDecisionRequest {
+  /** required for reject, optional for approve */
+  reason?: string;
 }
 
 /** POST API.saas.signup.start — step 1 «بياناتك». The response is identical for any phone. */
@@ -541,6 +558,75 @@ export const OTP_LIMITS = {
 
 /** The Odoo idempotency key of one delivery: a resend is a new key (it really sends), a network retry of a send is not. */
 export const otpSendKey = (challengeId: string, sendCount: number): string => `otp:${challengeId}:${sendCount}`;
+
+/* ------------------------------------------------------------------ Odoo channel (docs/ODOO-ECMS-API.md v1) */
+
+/** `ODOO_ENV` / the `environment` of every Odoo call. */
+export const ODOO_ENVIRONMENTS = ['test', 'production'] as const;
+export type OdooEnvironment = (typeof ODOO_ENVIRONMENTS)[number];
+
+/** `send_otp` → `reason_code`: why the first channel tried did not deliver (null when it did). */
+export const ODOO_OTP_REASONS = [
+  'dry_run', 'otp_app_not_configured', 'sms_not_configured', 'sms_failed', 'whatsapp_not_configured', 'whatsapp_debug_logging',
+  'whatsapp_template_unusable', 'whatsapp_failed',
+] as const;
+export type OdooOtpReason = (typeof ODOO_OTP_REASONS)[number];
+
+/**
+ * POST API.platform.integrations.odooPing (`integrations:test`): «اختبار الاتصال» — the `ping` readiness checklist as
+ * ECMS saw it (camelCase of the wire fields, docs/ODOO-ECMS-API.md §ping). A failed call answers 200 with `ok: false`
+ * and the error (the checklist then shows what is missing); the last result is stored for `billingReady`.
+ */
+export interface OdooPingResult {
+  ok: boolean;
+  /** envelope `error` (e.g. 'invalid_credentials'), or the client's transport error ('not_configured' | 'timeout' | 'unreachable' | 'bad_envelope') */
+  error: string | null;
+  /** ODOO_ENV of this API */
+  environment: OdooEnvironment;
+  /** `test` without a sandbox company: Odoo validates and answers fixtures, nothing is written or sent */
+  dryRun: boolean;
+  company: { id: number; name: string; vat: string | null } | null;
+  currency: string | null;
+  journalOk: boolean;
+  journal: { id: number; name: string; code: string } | null;
+  taxOk: boolean;
+  tax: { id: number; name: string; amount: number; priceInclude: boolean } | null;
+  outstandingAccountOk: boolean;
+  /** `account_payment.enable_portal_payment`: billing stays blocked while false */
+  portalPaymentEnabled: boolean;
+  providers: { code: string; name: string; state: 'disabled' | 'enabled' | 'test' }[];
+  otp: { installed: boolean; sms: boolean; whatsappAr: boolean; whatsappEn: boolean };
+  schemaVersion: string | null;
+  /** Odoo's clock minus ours, seconds (callbacks are refused beyond ±300 s); null when unknown */
+  clockSkewSec: number | null;
+  /** every billing condition holds: ok, journalOk, taxOk, outstandingAccountOk, portalPaymentEnabled (odooBillingReady) */
+  billingReady: boolean;
+  /** ISO timestamp of this check */
+  checkedAt: string;
+}
+
+/** The billing part of the readiness checklist (TransitionContext.billingReady also needs a check within 24 h). */
+export const odooBillingReady = (p: Pick<OdooPingResult, 'ok' | 'journalOk' | 'taxOk' | 'outstandingAccountOk' | 'portalPaymentEnabled'>): boolean =>
+  p.ok && p.journalOk && p.taxOk && p.outstandingAccountOk && p.portalPaymentEnabled;
+
+/**
+ * POST API.platform.integrations.odooTestOtp (`integrations:test`): «إرسال رمز تجريبي» to a staff phone through
+ * `send_otp` (purpose `admin_test`, key `otp:test-<uuid>:1`; no challenge row). The code is random and never shown,
+ * stored or logged.
+ */
+export interface OdooTestOtpRequest {
+  /** Egyptian mobile in any accepted spelling */
+  phone: string;
+  lang: Lang;
+  prefer?: OtpPrefer;
+}
+
+export interface OdooTestOtpResponse {
+  sent: boolean;
+  channel: OtpChannel | null;
+  /** send_otp's reason_code, or the client's error ('otp_not_installed', 'not_configured', 'timeout', 'unreachable'…) */
+  reasonCode: OdooOtpReason | (string & {}) | null;
+}
 
 /** What the client learns about a challenge (never whether the phone exists). */
 export interface OtpChallengeInfo {
