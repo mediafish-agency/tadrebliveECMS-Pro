@@ -259,3 +259,237 @@ All of these follow dark mode automatically, because they re-resolve on `[tuiThe
 - `tuiSelect` opens on click; `fill()` does not work on it. For masked inputs, prefer `pressSequentially`.
 - `<ecms-time-input>` reads its text on commit: `fill('16:00')` then `blur()` (or Enter) stores `'16:00'` and shows 04:00 + م. An hour of 01–12 alone takes the toggle's period, so `fillTime(input, 'HH:mm')` (`e2e/helpers/ui.ts`) fills «09:00 am» / «16:00 pm», blurs and waits for the canonical text and `[data-period]`. Read the toggle with auto-waiting assertions: it re-renders after the commit.
 - Screenshot matrix for every changed page: AR/EN × light/dark × 1440 and 390 widths, with no console errors.
+
+## 9. Public sites — Signal Pro
+
+The public surfaces rendered by `ecms-site` (`docs/SAAS-DESIGN.md` §1.1, §5.1, §5.2): the marketing site on
+`ecms.tadreb.live` (home, features, pricing, demo, contact, about, blog, help, legal, `/signin`, 404/500) and, from
+Phase 3, the center websites' «إشارة» theme. **They do not use Taiga UI.** They use this light CSS layer built on the
+same brand, so a visitor who signs up lands in an app that looks like the site they just left. `/signup`,
+`/subscription` and `/admin` stay Taiga (sections 1–8) and borrow only the site's hero and button styling.
+
+- **Source of truth:** `docs/design/mock/signal-pro.css` (tokens, layout, blocks) and `docs/design/mock/mock-screens.css`
+  (the mock-screen block). S1 ports them to `apps/web/src/site/site.scss`; until then the M1.1 mocks
+  (`docs/design/mock/{home,pricing,home-en}.html`, approved by the owner) are the reference rendering.
+- **Prefix:** every site token is `--sp-*`, so site CSS never collides with the app's `--ecms-*` / `--tui-*`.
+
+### 9.1 Tokens
+
+| Purpose | Token | Value | Notes |
+|---|---|---|---|
+| ink (text, ink bands) | `--sp-ink` | `#2B2B2B` | the app's `--ecms-ink-strong` and sidebar |
+| charcoal | `--sp-charcoal` | `#444444` | icons, secondary emphasis; the app's `--ecms-charcoal` |
+| signal red | `--sp-signal` / `-hover` / `-pressed` | `#DC0022` / `#C4001F` / `#A3001A` | the one primary CTA per section and the chevron, nothing else |
+| red tint | `--sp-signal-soft` | `rgba(220,0,34,.08)` | rare: a selected state inside a form |
+| paper (canvas) | `--sp-paper` | `#F5F4F1` | the app canvas (`--tui-background-base-alt`); hero and alternate bands |
+| surface | `--sp-surface` | `#FFFFFF` | white bands, cards, device screens |
+| fill inside cards | `--sp-surface-2` | `#F0EFEB` | icon tiles |
+| text | `--sp-text` / `-2` / `-3` | `#2B2B2B` / `#5C5C5A` / `#6D6D6A` | `-2` 6.7:1 on white (6.1:1 on paper); `-3` 5.2:1 (4.7:1): captions only |
+| lines | `--sp-line` / `-strong` | `rgba(68,68,68,.12)` / `.26` | hairlines inside cards and between rows; control borders |
+| ink band | `--sp-on-ink` / `-2`, `--sp-ink-line`, `--sp-ink-raised` | `#FFF` / `#C9C9C6` (8.5:1), `rgba(255,255,255,.12)`, `#363636` | |
+| status | `--sp-{ok,warn,bad,info}` + `-bg` | the app's light values (§2) | only in chips, checks and mock screens, always with a word or an icon |
+| focus | `--sp-focus` / `--sp-focus-on-ink` | `rgba(43,43,43,.86)` / `#FFF` | 2px outline, 2px offset; never red |
+| radius | `--sp-r-s/m/l/xl/2xl/pill` | 8 / 12 / 16 / 24 / 32 / 999 | buttons 12 (14 for `btn-l`), cards 16, bento tiles 24, the plan card 32 |
+| elevation | `--sp-elev-1/2/3`, `--sp-elev-device` | the app's ring + soft shadow scale; device = a long 80px drop | cards rest on `-1`, lift to `-2` on hover; the plan card `-3`; device frames `-device` |
+| motion | `--sp-ease`, `--sp-dur` | `cubic-bezier(.2,.7,.2,1)`, 200ms | same as the app |
+
+**Light only (v1), by decision.** The bands already give the page its dark moments, and a light site matches the
+screenshots, OG images and printed material. Every colour is set explicitly (`color-scheme: light`, explicit `body`
+background), so the page reads the same whatever the OS theme. A dark theme, if ever wanted, is a token swap.
+
+### 9.2 Type
+
+Rubik (variable, self-hosted `./media/rubik-*.woff2`, `font-display: swap`) for Arabic and Latin. The mocks load it
+from Google Fonts only because they are standalone files.
+
+| Role | Token | Desktop (1440) | Phone (390) | Weight / line |
+|---|---|---|---|---|
+| hero `h1` | `--sp-fs-hero` | 72 | 40 | 600 / 1.2 (EN 1.04, −0.03em) |
+| page `h1`, CTA band `h2` | `--sp-fs-page` | 56 | 36 | 600 / 1.25 (EN 1.1, −0.02em) |
+| section `h2` | `--sp-fs-section` | 40 | 32 | 600 / 1.25 |
+| card and step titles | `--sp-fs-title` | 26 | 22 | 600 |
+| small card titles, FAQ questions | `--sp-fs-heading` | 19 | 19 | 600 |
+| lead | `--sp-fs-lead` | 20 | 18 | 400 / 1.7 |
+| body | `--sp-fs-body` | 17 | 17 | 400 / 1.75 (EN 1.6) |
+| small, caption | `--sp-fs-small`, `--sp-fs-caption` | 15, 13 | 15, 13 | 400–600 |
+
+- The display tiers interpolate between 390 and 1440 with `clamp()`, so there is no breakpoint jump.
+- **Arabic is never letter-spaced**, and its headings keep ≥ 1.2 lines so the dots of ي and ج never touch the next line.
+  English display type gets −0.02em to −0.03em.
+- Headings `text-wrap: balance`; paragraphs `text-wrap: pretty`; running text ≤ 64ch. Hero headlines are short
+  enough for two lines at 72px in a 5/12 column (the hero `h1` of the mock is 4 words).
+- No all-caps labels, no tracked "eyebrows" above headings, no single highlighted word in a headline.
+
+### 9.3 Grid, spacing and section rhythm
+
+- **Container:** 1200px of content plus a side gutter of `clamp(16px, 3.2vw, 32px)` (`.wrap`); 12 columns; gaps 16–64px.
+- **Spacing scale:** `--sp-1…10` = 4, 8, 12, 16, 24, 32, 48, 64, 96, 128. Use `gap` on flex/grid parents, not
+  per-element margins.
+- **Bands:** every section is a full-width band with `padding-block: --sp-section` (64px on phones → 112px at 1440).
+  The section head (chevron title + lead, ≤ 760px) sits 32–56px above its content.
+- **Rhythm rules:**
+  - the hero is on paper;
+  - white and paper bands alternate; two adjacent bands never share a colour;
+  - at most **two ink bands per page**, never adjacent: one content band (the product tour on home) and the final CTA
+    band. Pages without a tour have only the CTA band;
+  - the footer is white with a hairline on top;
+  - an announcement bar (ink, 40–44px) may sit above the header on the home page only.
+
+### 9.4 Red and the chevron
+
+- **One red button per section** (`.btn-primary`): «ابدأ تجربتك المجانية» (or the page's own primary action). The header
+  counts as its own section. A second action in the same section is `.btn-secondary` (white with a strong hairline;
+  transparent with a white 34% outline on ink).
+- **The chevron** is the tadreb.live logo's chevron (`brand/mark.svg` polygon, `clip-path` in `.chev`). It leads every
+  section title (`.signal-title`, the site version of the app's page-title chevron), marks a bento tile's "more"
+  corner (grey at rest, red on hover), and appears once, huge and tone-on-tone (white 3–7%), in the CTA band.
+  Flow separators («مسح البطاقة ‹ تسجيل الحضور ‹ …») use grey chevrons.
+- It **mirrors in RTL** (`[dir='rtl'] .chev { transform: scaleX(-1) }`: the site has no Taiga `--tui-inline`), so it
+  always points in the reading direction. The app mark in the header and footer is a logo and never mirrors.
+- Red is never a background, a band, a gradient wash, an underline under titles or a text highlight. In ink bands it
+  appears only on the CTA button and the title chevron.
+
+### 9.5 Blocks
+
+| Block (site-kit) | Mock class | Rules |
+|---|---|---|
+| `announcement` | `.announce` | ink bar, one sentence + one link; the «جديد» pill hides on phones and the word joins the sentence |
+| header | `.site-header` | sticky; paper; a hairline fades in after 120px of scroll (`animation-timeline: scroll(root)`); nav ≥ 1081px, `<details>` menu below; the language switch is a plain link with `lang`/`hreflang` |
+| `hero` (split) | `.hero`, `.hero-grid`, `.stage` | text on the start side (5.2/12), the composition on the end side; one primary + one secondary CTA; three reassurance points; the stage sits on the app's dotted print-preview canvas, faded radially |
+| device frames | `.device-browser`, `.device-phone`, `.paper-receipt`, `.card-print` | CSS only (no images); the browser bar carries the real URL shape `alnour.ecms.tadreb.live/...`; the receipt has the zigzag tear and prints pure black like the 80 mm roll |
+| `mock-screen` | `.screen` > `.ui` | see 9.6 |
+| `stats` (trust bar) | `.trust` | 4 facts in hairline cells (2×2 on phones); facts about the product, never invented customer counts |
+| `feature-rows` (problem → solution) | `.pairs` | paired rows «قبل ECMS Pro» → «مع ECMS Pro» with a red chevron between; stacked with an inline label on phones |
+| `feature-bento` | `.bento`, `.tile` | see 9.7 |
+| `product-tour` | `.tour` | ink band; up to 5 tabs as a radio group (`input` + `label`, no JS); each panel = copy (title, lead, ≤ 3 checks, one link) beside a device frame |
+| `steps` | `.steps` | a real sequence, so numbered «الخطوة 1»; a 2px ink rule over each step; each step may hold one small visual (OTP boxes, slug field, student card) |
+| `testimonials` | `.quotes` | 3 cards; quote 19px/500; initials avatar; **only real, consented quotes ship** (placeholders carry a review note) |
+| `pricing` | `.plan`, `.period` | see 9.8 |
+| `faq` | `.faq` | `<details>`/`<summary>`; the first item open; question 19px; a down/up chevron (vertical, so physical borders on purpose); FAQPage JSON-LD |
+| `cta-band` | `.cta-band` | ink; page-size headline; red CTA + outline secondary; optional WhatsApp line; the giant tone-on-tone chevron |
+| footer | `.site-footer` | brand + one line; 4 link columns (product, company, help, legal incl. «إعدادات ملفات تعريف الارتباط»); © line, language switch, «Powered by tadreb.live» lockup (always `dir="ltr"`) |
+
+### 9.6 Mock screens
+
+Product pictures are **HTML/CSS reconstructions of the real app**, not bitmaps: they stay sharp, translate with the
+page, cost no image bytes and never go stale silently (they are built from the app's own strings and tokens).
+
+- **Scaling:** `.screen { container-type: inline-size }`, and `.ui { --w: 100; font-size: calc(100cqi / var(--w) * var(--z, 1)) }`:
+  a screen is designed `--w × 10px` wide and every size inside is in `em`. `--z > 1` zooms in and crops the end side
+  (phones show the start of the reception screen at `--z: 1.55`; tour screens drop the side menu at ≤ 640px).
+- **Keep text ≥ 6px rendered.** Chromium clamps smaller text but measures it unclamped, so tiny chips wrap one letter
+  per line; anything short and small gets `white-space: nowrap`.
+- **Fidelity:** the same layout as the live screen (the side menu on the start side with its red notch, the four
+  status buttons, «تسميع / واجب» boxes, the keypad, KPI tiles), the app's labels (`public/i18n/**`), its status words
+  («مدفوع»، «مستحق»، «قادم»), money as «350 ج.م», times as «4:00 م», and sample people and the center «مركز النور
+  التعليمي» (never a real customer's data).
+- **Accessibility:** the frame is a `<figure>` with an `aria-label` (or a visually hidden `<figcaption>`) describing
+  what the screen shows; everything inside is `aria-hidden="true"` and nothing inside is focusable. axe still checks
+  their contrast, so mock text follows the same contrast rules.
+- **Red inside a mock screen** is the app's own (its accent button, the active notch); keep it small and, in the hero,
+  let an overlapping device cover the mock's red button so the page's CTA stays the only red button in view.
+
+### 9.7 Bento grid
+
+- 12 columns, 16px gap. Rows with large visuals alternate **7 + 5** and **5 + 7**; then rows of **4 + 4 + 4** for
+  smaller features. Never leave a tile alone in a row and never let a tile stretch over empty space.
+- A tile is one link (the whole surface is the target): title (`--sp-fs-title`, 19px on small tiles), one sentence
+  ≤ 46ch, one visual aligned to the bottom (it may bleed off the end and bottom edges), the "more" chevron in the
+  top-end corner.
+- Surface white on a paper band, `--sp-r-xl`, `--sp-elev-1` → `-2` and −2px on hover.
+- Unreleased features carry the neutral info tag «قريبًا»; they never get a primary position.
+- ≤ 1080px: 7/5 tiles go full width and 4-tiles two per row; ≤ 640px: one column.
+
+### 9.8 Pricing
+
+- The **plan card** (`.plan`): name, one-line promise, price (or «تواصل معنا» until prices exist), «الأسعار شاملة ضريبة
+  القيمة المضافة 14%», primary CTA, secondary «احجز عرضًا توضيحيًا», the trial line, then what is included.
+- The **period toggle** is two radios placed before everything they control
+  (`#period-year:checked ~ * .is-month { display: none }`): it works without JavaScript and with the keyboard.
+  The yearly label carries «التوفير: {{n}}%», computed from the two prices, never typed.
+- Prices read left to right inside one isolate, currency smaller: `<bdi dir="ltr">1,140<small>ج.م</small></bdi>`.
+- Payment methods are **neutral text chips with a Lucide icon** (no third-party logos): «الدفع في منافذ فوري»،
+  «البطاقات البنكية»، «المحافظ الإلكترونية»، «تطبيق myFawry».
+- The trial explanation is a 5-step timeline (a real sequence), horizontal on desktop, vertical on phones.
+
+### 9.9 Motion
+
+- **One orchestrated moment:** on load, the hero's scan line sweeps the student card once, the «تم تسجيل الحضور» toast
+  settles, and the receipt slides out of the printer (≈ 2.9 s in all, CSS animations, run once).
+- **Scroll-driven reveal** for content below the fold (`.reveal`: pairs rows, bento tiles, tour frames, quotes, the plan
+  card): `animation-timeline: view()`, `animation-range: entry 0% entry 70%`, **translate only (32px → 0), never
+  opacity**, so every element is complete at rest, in screenshots, thumbnails and browsers without scroll timelines.
+  Because the resting state is final, no IntersectionObserver fallback is needed (an older browser simply does not
+  animate), and `site.js` stays free of motion code.
+- The header hairline uses `animation-timeline: scroll(root)`.
+- Hover: 200ms colour/shadow transitions on interactive cards and buttons; the button chevron nudges 3px.
+- Everything sits inside `@media (prefers-reduced-motion: no-preference)`; under `reduce` all animations and
+  transitions are off.
+
+### 9.10 Direction, numbers and language
+
+- **RTL first, logical CSS only:** `margin-inline-*`, `padding-inline-*`, `inset-inline-*`, `text-align: start`,
+  `border-start-end-radius`. Write the Arabic page first; the English page is the same markup with `dir="ltr"`
+  (`home-en.html` proves it). Physical properties only where the meaning is physical (the FAQ's up/down chevron).
+- **Numbers read left to right** (section 3 of this file, owner's rule): every number goes through `num()`
+  (site-kit), which wraps it in `<bdi dir="ltr">`; money is one isolate with its currency («350 ج.م», EN «EGP 350»);
+  a range or a score is one isolate («4:00 م – 5:30 م», «18 / 20»); `%` and signs stay inside the number. Times are
+  12-hour with ص/م. Inputs for phone numbers, codes and slugs are `dir="ltr"`.
+- **Never make a `<bdi>` a flex item:** text that contains a number must be one inline run (wrap it in a `<span>`
+  inside `.btn`, `.tag` or any flex parent), or the number detaches from its words.
+- Brand words keep their own direction: «ECMS Pro» and «tadreb.live» inside Arabic text need no wrapper; the
+  wordmark in the header is `dir="ltr"`; «Powered by tadreb.live» is always LTR.
+- Mixed content is marked: the English page shows the guardian's Arabic WhatsApp message with `lang="ar" dir="rtl"`;
+  language links carry `lang` and `hreflang`.
+- **Copy:** Egyptian Modern Standard Arabic per `docs/ARABIC-STYLE.md`. Marketing CTAs may be imperatives («ابدأ
+  تجربتك المجانية»، «احجز عرضًا توضيحيًا»); app-like controls stay verbal nouns («دخول»، «بحث»). The full copy deck is
+  `docs/design/copy/`.
+
+### 9.11 Accessibility (WCAG 2.2 AA)
+
+- Landmarks (`header`, `nav` with labels, `main#main`, `footer`), a skip link, one `h1`, headings in order, sections
+  labelled by their `h2`.
+- Visible focus everywhere (`:focus-visible`, 2px, charcoal or white on ink); focus never relies on red.
+- Targets ≥ 44px: buttons 44/48/56px, nav links 44px, footer links 36px rows with 44px spacing, inline links get a
+  44px `::after` hit box (`.link`), FAQ summaries 64px.
+- Contrast: body and secondary text ≥ 6:1, captions ≥ 4.7:1, white on red 5.2:1 (6.2:1 on hover), ink-band text ≥ 8.3:1
+  (white 14:1), status chips ≥ 4.7:1.
+- Decorative chevrons, mock screens and device frames are `aria-hidden`; their figures carry a text description.
+- Tabs and toggles are native radios (arrow keys work), menus are `<details>`, the FAQ is `<details>`: no ARIA
+  widget code to get wrong.
+- Gate: axe (WCAG 2.0–2.2 A/AA + best practice) reports **0 serious** issues at 390 and 1440 (the M1.1 mocks: 0 of
+  any kind).
+
+### 9.12 Performance budgets (`docs/SAAS-DESIGN.md` §1.7)
+
+| Budget | Target | How the design meets it (M1.1 measurements) |
+|---|---|---|
+| Lighthouse mobile (home, pricing) | Perf ≥ 95, A11y ≥ 95, SEO 100, BP ≥ 95 | no JS needed for any block; no images above the fold |
+| LCP | ≤ 2.0 s | the LCP element is the hero `h1` text; preload the one Rubik woff2 subset the page uses |
+| CLS | ≤ 0.05 | mock screens size from their container (no late images); fonts use `swap` with a metric-compatible fallback stack |
+| INP | ≤ 200 ms | no client rendering; tabs and toggles are radios |
+| HTML (gzip) | ≤ 40 KB | home 12 KB, pricing 5 KB (markup without the inlined CSS) |
+| CSS (gzip) | ≤ 45 KB | `signal-pro.css` 10.6 KB + `mock-screens.css` 4.0 KB |
+| JS (gzip) | ≤ 15 KB | the design needs none; `site.js` holds consent, analytics relay and RUM only |
+| Images | `srcset`, explicit size, lazy | the mock pages ship no raster except the 13 KB tadreb.live logo; real screenshots (blog, help) follow §1.7 |
+
+### 9.13 Do and don't
+
+| Do | Don't |
+|---|---|
+| One red button per section; the second action outlined | Two red buttons side by side, red links next to a red button, red section backgrounds |
+| Chevron before section titles, mirrored in RTL | Arrows «→» appended to link text, emoji as section markers, red underlines under titles |
+| Product pictures as HTML mock screens with real labels | Stock photos, illustrations of people, screenshots with real student data |
+| Facts in the trust bar («قاعدة بيانات مستقلة لكل مركز») | Invented metrics («+10,000 مركز»), fake logos or fake testimonials presented as real |
+| `<bdi dir="ltr">14</bdi> يومًا` inside one text run | A number as a separate flex item, a currency placed outside the money isolate |
+| Logical properties; test the English page | `left` / `right`, `margin-left`, icons that do not mirror when they point |
+| Transform-only reveals, complete at rest | Fade-in from `opacity: 0`, scroll-jacking, parallax, autoplaying video |
+| Egyptian MSA copy, «ابدأ تجربتك المجانية» | Colloquial («سجّل دلوقتي»), Gulf terms («الجوال»), all-caps English labels |
+| «قريبًا» on unreleased features | Selling the center website or the portal as available before they ship |
+| Short headlines that fit two lines | Three-line hero headlines, centred long paragraphs |
+
+### 9.14 Center websites (Phase 3)
+
+The «إشارة» theme is exactly these tokens. The other themes («أكاديمي»، «نضارة»، «هادئ») change only the token
+values (`--s-primary`, `accent`, `surface`, `ink`, `radius`, `shadow`, the font pair); the blocks, rhythm, motion,
+direction and accessibility rules above apply to every theme, and a center's colours never reach the staff app.
