@@ -12,14 +12,14 @@
 --   ops_alerts (one open row per kind + subject).
 -- Search: ecms_norm() is the tenant databases' function, copied here byte for byte (leads and posts get a generated
 --   search_text); trigram indexes only when pg_trgm could be installed (it is a trusted extension: the database owner
---   may create it; without it search still works, unindexed).
+--   may create it; any failure — no privilege, contrib package missing — is a warning: search still works, unindexed).
 -- Data: the founding cutoff (written once), the default platform_settings rows (= DEFAULT_PLATFORM_SETTINGS), the plans
 --   `standard` (billable, public, 14-day trial, no price yet: /pricing shows «تواصل معنا») and `founding` (free, hidden),
 --   the renderer's `platform` epoch, and a founding subscription (+ a backfill_founding event) for every center that is
 --   not archived, was created before the cutoff and has none. A center created later (e.g. by an older release after
 --   a rollback) is never stamped founding: the API's startup check raises `tenant_without_subscription` instead.
 -- Grants: when the read-only renderer role ecms_site_ro exists (a one-time DBA step; locally
---   scripts/dev/site-ro-role.sql), SELECT on the published content, the plans and platform_settings, and only the
+--   scripts/dev/site-ro-role.sql; re-applied by scripts/dev/site-ro-grants.sql), SELECT on the published content, the plans and platform_settings, and only the
 --   columns (id, slug, status, access, name_ar, name_en) of tenants and (domain, tenant_id, verified_at) of
 --   tenant_domains (tenants.settings and owner_phone stay hidden). Nothing on platform_secrets, signups, leads or OTP.
 -- Safe to run again: IF NOT EXISTS everywhere, constraints and triggers checked first, ON CONFLICT DO NOTHING.
@@ -48,8 +48,8 @@ END $$;--> statement-breakpoint
 DO $$
 BEGIN
 	CREATE EXTENSION IF NOT EXISTS pg_trgm;
-EXCEPTION WHEN insufficient_privilege THEN
-	RAISE WARNING 'pg_trgm is not installed in %: lead and help search run without a trigram index', current_database();
+EXCEPTION WHEN OTHERS THEN -- no privilege, or the contrib package is not installed on the server (58P01 / 0A000)
+	RAISE WARNING 'pg_trgm unavailable in %: % (lead and help search run without a trigram index)', current_database(), SQLERRM;
 END $$;--> statement-breakpoint
 CREATE OR REPLACE FUNCTION ecms_norm(t text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
   SELECT lower(translate(regexp_replace(coalesce(t, ''), '[\u064B-\u065F\u0670\u0640]', '', 'g'),
