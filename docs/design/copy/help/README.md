@@ -1,0 +1,29 @@
+# Help center: categories and articles
+
+Seeded as `cms_posts` with `kind = 'help'` (`docs/SAAS-DESIGN.md` §2.1, §5.1). Each article file holds the Arabic
+article, then the English one, in Markdown (`markdown-it`, `html:false`). Menu paths and button names are the app’s
+own labels (`public/i18n/**`), quoted with «» in Arabic and “” in English.
+
+| Category (slug) | AR | EN | Icon |
+|---|---|---|---|
+| `getting-started` | البدء | Getting started | `rocket` |
+| `attendance` | الحضور | Attendance | `clipboard-check` |
+| `reception` | الاستقبال والتحصيل | Front desk and payments | `scan-line` |
+| `payments` | المدفوعات | Payments | `banknote` |
+| `marks` | الدرجات والنتائج | Marks and results | `graduation-cap` |
+| `messages` | رسائل أولياء الأمور | Messages to parents | `message-circle` |
+| `admin` | الإدارة | Administration | `shield-check` |
+
+| # | File | Category | AR title | EN title |
+|---|---|---|---|---|
+| 1 | `01-create-your-center.md` | getting-started | إنشاء حسابك وتجهيز مركزك | Create your account and set up your center |
+| 2 | `02-import-students.md` | getting-started | استيراد الطلاب من ملف إكسل | Import students from Excel |
+| 3 | `03-take-attendance.md` | attendance | تسجيل الحضور من كشف الحصة | Take attendance on the session register |
+| 4 | `04-self-check-in-and-cards.md` | attendance | جهاز الحضور الذاتي وبطاقات الطلاب | The self check-in device and student cards |
+| 5 | `05-set-up-reception-screen.md` | reception | تجهيز شاشة الاستقبال والطابعة الحرارية وقارئ الرموز | Set up the reception screen, thermal printer and scanner |
+| 6 | `06-collect-and-receipts.md` | reception | التحصيل والإيصالات وملخص اليوم | Collecting payments, receipts and today’s summary |
+| 7 | `07-plans-credit-refunds.md` | payments | خطط الدفع والمستحقات والرصيد والاسترداد | Payment plans, dues, credit and refunds |
+| 8 | `08-marks-exams-results.md` | marks | التسميع والواجب والاختبارات ورابط النتائج | Recitation, homework, exams and the results link |
+| 9 | `09-whatsapp-messages.md` | messages | رسائل واتساب لأولياء الأمور | WhatsApp messages to parents |
+| 10 | `10-users-and-roles.md` | admin | المستخدمون والأدوار والصلاحيات | Users, roles and permissions |
+| 11 | `11-learning-platform.md` | admin | ربط المنصة التعليمية | Connecting your learning platform |

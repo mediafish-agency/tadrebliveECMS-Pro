@@ -1,0 +1,121 @@
+# Pricing (`/pricing`, `/en/pricing`)
+
+Bound to `plans` / `plan_prices` (`docs/SAAS-DESIGN.md` §2.1, §5.1). Prices are VAT-inclusive (`amount_gross`), shown
+through `num()` with «ج.م» / "EGP". Until a price row exists the page shows the «تواصل معنا» state. The saving is
+computed: `round((1 − yearly ÷ (monthly × 12)) × 100)`. The M1.1 mock (`docs/design/mock/pricing.html`) shows both
+states with the illustrative prices 1,140 ج.م a month and 11,400 ج.م a year (saving 17%).
+
+## Page head and toggle
+
+| Key | AR | EN |
+|---|---|---|
+| h1 | سعر واحد واضح لكل مركز | One clear price per center |
+| lead | كل مزايا ECMS Pro في باقة واحدة، شهريًا أو سنويًا. لا رسوم على عدد الطلاب، ولا مزايا مخفية في باقات أعلى. | Every ECMS Pro feature in one plan, monthly or yearly. No per-student fees and no features held back for a higher tier. |
+| toggle (aria) | مدة اشتراك المركز | Billing period |
+| toggle.month | شهري | Monthly |
+| toggle.year | سنوي | Yearly |
+| toggle.saving | التوفير: {{n}}% | Save {{n}}% |
+
+## Plan card
+
+| Key | AR | EN |
+|---|---|---|
+| name (editable) | الباقة الاحترافية | Professional plan |
+| tagline (editable) | كل مزايا ECMS Pro لمركزك | Every ECMS Pro feature for your center |
+| price.month | {{amount}} ج.م · شهريًا | EGP {{amount}} · a month |
+| price.year | {{amount}} ج.م · سنويًا | EGP {{amount}} · a year |
+| note.month | يُجدَّد كل شهر، ويمكنك التحويل إلى السنوي في أي وقت. | Renews every month; switch to yearly at any time. |
+| note.year | يعادل {{perMonth}} ج.م شهريًا. التوفير: {{n}}% مقارنة بالدفع الشهري. | Works out at EGP {{perMonth}} a month. You save {{n}}% compared with monthly. |
+| vat | الأسعار شاملة ضريبة القيمة المضافة 14% | Prices include 14% VAT |
+| contact.price (no price yet) | تواصل معنا | Contact us |
+| contact.note | يحدد فريق المبيعات السعر معك حسب مدة اشتراك المركز. | Our sales team sets the price with you based on the billing period. |
+| cta.primary | ابدأ تجربتك المجانية | Start your free trial |
+| cta.secondary | احجز عرضًا توضيحيًا | Book a demo |
+| trial.line | تجربة مجانية 14 يومًا، دون بيانات دفع | 14-day free trial, no payment details |
+| includes.title | تشمل الباقة | The plan includes |
+| includes (editable `features`) | الحضور والحضور الذاتي وبطاقات الطلاب / شاشة الاستقبال والإيصالات الحرارية / المدفوعات والأقساط والاسترداد / الدرجات والاختبارات ورابط النتائج / رسائل واتساب والإشعارات / كل المستخدمين والأدوار التي يحتاجها مركزك | Attendance, self check-in and student cards / The reception screen and thermal receipts / Payments, installments and refunds / Marks, exams and the results link / WhatsApp messages and notifications / All the users and roles your center needs |
+| mock-only label | سعر توضيحي | Illustrative price |
+
+[للمراجعة: «كل المستخدمين والأدوار التي يحتاجها مركزك» تعني عدم وجود حد للمستخدمين. حدود الباقة (`limits`) تُخزَّن ولا
+تُطبَّق في هذا البرنامج؛ أكّد أنك لا تريد حدًا معلنًا للطلاب أو المستخدمين قبل النشر.] [REVIEW: confirm no published
+limit on students or users; `limits` are stored but not enforced.]
+
+## Everything included
+
+| Key | AR | EN |
+|---|---|---|
+| h2 | كل شيء مشمول | Everything included |
+| lead | لا توجد إضافات مدفوعة. كل ما تراه هنا متاح لمركزك من أول يوم في التجربة. | No paid add-ons. Everything here is yours from the first day of the trial. |
+| attendance | **الحضور** — كشف حضور لكل حصة بأربع حالات / مسح بطاقة الطالب واختصارات لوحة المفاتيح / جهاز الحضور الذاتي عند الباب / حضور طالب من مجموعة أخرى | **Attendance** — A register for every session with four statuses / Card scanning and keyboard shortcuts / The self check-in device at the door / A student from another group |
+| reception | **شاشة الاستقبال** — بحث بالبطاقة أو الكود أو الاسم أو رقم المحمول / تحصيل بلوحة الأرقام وطباعة صامتة / إيصال حراري 80 مم أو 58 مم برمز QR / ملخص اليوم لكل موظف | **Reception screen** — Find by card, code, name or mobile / Keypad collection and silent printing / An 80 mm or 58 mm thermal receipt with a QR code / Today’s summary for every staff member |
+| payments | **المدفوعات** — خطط شهرية وبالحصة والدورة كاملة والتقسيط / رصيد يُخصم تلقائيًا من الشهور القادمة / المستحقات والمتأخرات لكل طالب / الاسترداد بإيصال خاص | **Payments** — Monthly, per-session, full-course and installment plans / Credit applied automatically to the coming months / Dues and overdue amounts per student / Refunds with their own voucher |
+| marks | **الدرجات والنتائج** — التسميع والواجب في كشف الحضور / اختبارات تُنشر نتائجها عند اعتمادها / رابط نتائج خاص لكل طالب / التقدير: ممتاز إلى ضعيف | **Marks and results** — Recitation and homework on the register / Exams with results you publish / A private results link for every student / Ratings from excellent to weak |
+| messages | **التواصل** — رسائل واتساب للغياب والمستحقات والدرجات / نصوص رسائل تعدّلها بنفسك / إشعارات فورية داخل النظام / إعلانات لفريق المركز | **Communication** — WhatsApp messages for absences, dues and marks / Message text you edit yourself / Live in-app notifications / Announcements to your team |
+| admin | **الإدارة والبيانات** — أدوار وصلاحيات لكل مستخدم / استيراد من إكسل وتصدير لكل قائمة / رابط خاص وقاعدة بيانات مستقلة / ربط المنصة التعليمية على tadreb.live | **Administration and data** — Roles and permissions for every user / Excel import and export of every list / Your own address and database / Connection to your learning platform on tadreb.live |
+
+## How the free trial works (timeline)
+
+Defaults from `docs/SAAS-DESIGN.md` §4 (editable lifecycle timers); the texts read the values.
+
+| Step | AR (when — title — text) | EN (when — title — text) |
+|---|---|---|
+| 1 | اليوم 1 — تبدأ التجربة — كل المزايا لمدة 14 يومًا، دون بيانات دفع. | Day 1 — Your trial starts — Every feature for 14 days, no payment details. |
+| 2 | قبل نهايتها — نذكّرك — قبل انتهاء التجربة بسبعة أيام ثم بثلاثة ثم بيوم واحد، فتختار الدفع الشهري أو السنوي. | Before it ends — We remind you — Seven days, three days and one day before the trial ends, so you can choose monthly or yearly. |
+| 3 | بعد اليوم 14 — مهلة سداد 3 أيام — إن لم تشترك بعد، يعمل مركزك كالمعتاد ثلاثة أيام أخرى. | After day 14 — 3 days to pay — If you have not subscribed yet, your center works as usual for three more days. |
+| 4 | ثم 7 أيام — للقراءة فقط — تتصفح بياناتك وتصدّرها، دون إضافة أو تعديل. | Then 7 days — Read-only — You can browse and export your data, but not add or change anything. |
+| 5 | حتى تشترك — يُغلق الحساب — ويبقى بإمكان مالك المركز الدخول والدفع وتصدير البيانات. لا نحذف بيانات أي مركز تلقائيًا. | Until you subscribe — The account is closed — The center owner can still sign in, pay and export the data. We never delete a center’s data automatically. |
+
+| Key | AR | EN |
+|---|---|---|
+| h2 | كيف تعمل التجربة المجانية | How the free trial works |
+| lead | تبدأ دون بيانات دفع، ولا تدفع شيئًا قبل أن تقرر. | You start with no payment details, and you pay nothing until you decide. |
+
+[للمراجعة: الخطوتان 4 و5 لا تُطبَّقان إلا بعد تشغيل الدفع وانتهاء فترة المتابعة (§4.2)؛ حتى ذلك الحين يبقى المركز بكامل
+المزايا مع رسالة «التواصل معنا». أبقِ هذا القسم مخفيًا حتى يعمل الدفع، أو اكتفِ بالخطوات 1 إلى 3.] [REVIEW: steps 4–5
+only apply once billing and enforcement are on; hide them until then.]
+
+## Payment methods
+
+| Key | AR | EN |
+|---|---|---|
+| h2 | ادفع بالطريقة التي تناسبك | Pay the way that suits you |
+| lead | تدفع من صفحة الدفع الآمنة عبر فوري، وتصلك فاتورة بكل دفعة. | You pay on Fawry’s secure payment page and get an invoice for every payment. |
+| chip.fawry | الدفع في منافذ فوري | Pay at any Fawry outlet |
+| chip.cards | البطاقات البنكية | Bank cards |
+| chip.wallets | المحافظ الإلكترونية | Mobile wallets |
+| chip.myfawry | تطبيق myFawry | The myFawry app |
+| note | لا نحفظ بيانات بطاقتك، ولا نخصم أي مبلغ تلقائيًا. تصلك فاتورة التجديد قبل نهاية المدة ومعها رابط الدفع. | We never store your card details or charge you automatically. The renewal invoice reaches you before the period ends, with a payment link. |
+
+[للمراجعة: طرق الدفع الفعلية تحددها اتفاقية فوري مع الشركة؛ احذف ما لا يشمله التعاقد.] [REVIEW: keep only the
+methods the Fawry merchant agreement covers.]
+
+## Billing FAQ
+
+| # | AR question | AR answer | EN question | EN answer |
+|---|---|---|---|---|
+| 1 | هل الأسعار شاملة الضريبة؟ | نعم. كل الأسعار المعروضة شاملة ضريبة القيمة المضافة 14%، والمبلغ الذي تراه هو ما تدفعه. | Do prices include tax? | Yes. Every price shown includes 14% VAT; the amount you see is the amount you pay. |
+| 2 | ما الفرق بين الدفع الشهري والسنوي؟ | المزايا واحدة. يُدفع السنوي مرة واحدة كل عام بسعر أقل من مجموع اثني عشر شهرًا، والتوفير ظاهر بجوار زر «سنوي». | What is the difference between monthly and yearly? | The features are the same. Yearly is paid once a year for less than twelve monthly payments; the saving is shown next to “Yearly”. |
+| 3 | كيف أدفع؟ | من صفحة «اشتراك المركز» يفتح لك رابط دفع آمن عبر فوري: ببطاقة بنكية، أو بمحفظة إلكترونية، أو برقم مرجعي تدفعه في أي منفذ من منافذ فوري أو من تطبيق myFawry. | How do I pay? | The “Center subscription” page opens a secure Fawry payment link: pay by bank card, by mobile wallet, or with a reference number at any Fawry outlet or in the myFawry app. |
+| 4 | متى يبدأ اشتراك مركزي المدفوع؟ | إذا اشتركت أثناء التجربة يبدأ اشتراك مركزك المدفوع في اليوم التالي لنهايتها، فلا تخسر أي يوم منها. | When does my center’s paid subscription start? | If you subscribe during the trial, the paid period starts the day after the trial ends, so you lose none of it. |
+| 5 | هل يتجدد اشتراك المركز تلقائيًا؟ | لا نخصم أي مبلغ تلقائيًا. تصلك فاتورة التجديد قبل نهاية المدة بسبعة أيام إذا كان الدفع شهريًا، وبأربعة عشر يومًا إذا كان سنويًا، ومعها رابط الدفع. | Does my center’s subscription renew automatically? | We never charge you automatically. The renewal invoice reaches you seven days before a monthly period ends, or fourteen days before a yearly one, with a payment link. |
+| 6 | ماذا لو تأخرت في دفع التجديد؟ | يعمل مركزك كالمعتاد سبعة أيام بعد نهاية المدة، ثم يصبح للقراءة فقط، ولا يُغلق إلا بعد ذلك. ويستطيع مالك المركز الدفع في أي وقت ليعود كل شيء كما كان. | What if I pay the renewal late? | Your center works as usual for seven days after the period ends, then becomes read-only, and is closed only after that. The center owner can pay at any time to restore everything. |
+| 7 | هل يمكنني التحويل من الشهري إلى السنوي؟ | نعم، في أي وقت. يسري التغيير من التجديد التالي، دون حساب فروق عن المدة الحالية. | Can I switch from monthly to yearly? | Yes, at any time. The change applies from the next renewal, with no proration for the current period. |
+| 8 | كيف ألغي اشتراك مركزي؟ | يسري الإلغاء في نهاية المدة المدفوعة. بعدها تبقى بياناتك متاحة للعرض والتصدير ثلاثين يومًا. | How do I cancel? | Cancellation takes effect at the end of the paid period. After that your data stays available to view and export for thirty days. |
+| 9 | هل يمكن استرداد ما دفعته؟ | تشرح سياسة الاسترداد متى يحق لك استرداد ما دفعته وكيف تطلبه. | Can I get a refund? | The refund policy explains when you can get your money back and how to ask for it. |
+| 10 | هل يتغير السعر بعدد الطلاب أو المستخدمين؟ | لا. السعر ثابت لكل مركز، مهما كان عدد طلابه. | Does the price depend on students or users? | No. The price is flat per center, whatever its size. |
+| 11 | هل أحصل على فاتورة؟ | نعم، تصلك فاتورة بكل دفعة باسم مركزك، شاملة ضريبة القيمة المضافة. | Do I get an invoice? | Yes. Every payment comes with an invoice in your center’s name, including VAT. |
+| 12 | مَن يستطيع الدفع وإدارة اشتراك المركز؟ | مالك المركز وحده؛ يرى صفحة «اشتراك المركز» ويدفع منها. | Who can pay and manage the center’s subscription? | The center owner only; they see the “Center subscription” page and pay from it. |
+
+| Key | AR | EN |
+|---|---|---|
+| h2 | أسئلة اشتراك المركز والدفع | Subscription and payment questions |
+| more | لم تجد إجابتك؟ تواصل معنا | Didn’t find your answer? Contact us |
+
+## CTA band
+
+| Key | AR | EN |
+|---|---|---|
+| h2 | ابدأ بالتجربة، وقرّر بعد أن تراه في مركزك | Start with the trial and decide once you see it at your center |
+| lead | 14 يومًا بكل المزايا. لا تحتاج إلى بيانات دفع للبدء. | 14 days with every feature. No payment details needed to start. |
+| cta.primary | ابدأ تجربتك المجانية | Start your free trial |
+| cta.secondary | احجز عرضًا توضيحيًا | Book a demo |
