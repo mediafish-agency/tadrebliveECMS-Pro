@@ -8,7 +8,7 @@ import { TuiIcon } from '@taiga-ui/core';
 import { TuiBadge, TuiStatus } from '@taiga-ui/kit';
 import { TID, type CmsPublishState, type Lang } from '@ecms/shared';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { NumPipe } from '../../core/i18n/pipes';
+import { AppDatePipe, NumPipe } from '../../core/i18n/pipes';
 import type { SaveState } from './draft-saver';
 import type { Completeness } from './inspector-model';
 
@@ -51,13 +51,13 @@ const CHIP: Record<CmsPublishState, { appearance: string; icon: string }> = {
   scheduled: { appearance: 'info', icon: '@tui.calendar-clock' },
 };
 
-/** «مسودة» / «منشورة» / «تعديلات غير منشورة» / «مجدولة». */
+/** «مسودة» / «منشورة» / «تعديلات غير منشورة» / «مجدولة · 10/10/2026 9:00 ص». */
 @Component({
   selector: 'ecms-publish-chip',
-  imports: [TranslocoPipe, TuiBadge, TuiStatus],
+  imports: [TranslocoPipe, TuiBadge, TuiStatus, AppDatePipe],
   template: `
     <span tuiBadge tuiStatus size="m" [appearance]="look().appearance" [attr.data-testid]="testId() ? TID.cms.status : null" [attr.data-state]="state()">
-      {{ ('cms.status.' + state()) | transloco }}
+      {{ ('cms.status.' + state()) | transloco }}@if (state() === 'scheduled' && at()) { · {{ at() | appDate: 'datetime' }} }
     </span>
   `,
   styles: `:host { display: inline-flex; flex: none; } [tuiBadge] { font-weight: 500; }`,
@@ -68,6 +68,8 @@ export class PublishChip {
   readonly state = input<CmsPublishState>('draft');
   /** the editor's own chip carries TID.cms.status (lists show many) */
   readonly testId = input(false);
+  /** when a scheduled publish happens (ISO) */
+  readonly at = input<string | null>(null);
   protected readonly look = computed(() => CHIP[this.state()]);
 }
 

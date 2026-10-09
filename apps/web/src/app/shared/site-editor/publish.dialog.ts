@@ -5,7 +5,7 @@ import { TuiButton, TuiCalendar, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLa
 import { TuiButtonLoading, TuiInputDate } from '@taiga-ui/kit';
 import { cairoToday, TID, type CmsPublishIssue, type SiteSection } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
-import { NumPipe } from '../../core/i18n/pipes';
+import { AppDatePipe, NumPipe } from '../../core/i18n/pipes';
 import { dialogContext } from '../../core/ui/dialogs';
 import { TimeInput } from '../ui/time-input';
 import type { PublishOutcome } from './page-editor.state';
@@ -21,6 +21,8 @@ export interface PublishDialogData {
   summary: ChangeSummary | null;
   /** what the summary compares with: the live version, the draft as it was opened, or nothing (first publish) */
   baseline: 'published' | 'opened' | 'none';
+  /** a publish already scheduled (ISO): a new «نشر» replaces it (the API has no separate cancel) */
+  scheduledAt?: string | null;
   /** a section's name / a field's label trail for the issue list */
   sectionName: (id: string) => string;
   fieldName: (sectionId: string | null, path: string) => string;
@@ -41,7 +43,7 @@ export type PublishDialogResult = { done: 'published' | 'scheduled' } | { goto: 
   selector: 'ecms-publish-dialog',
   imports: [
     FormsModule, ReactiveFormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiCalendar, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiInputDate,
-    TuiLabel, TuiRadio, TuiTextfield, TimeInput, NumPipe,
+    TuiLabel, TuiRadio, TuiTextfield, TimeInput, AppDatePipe, NumPipe,
   ],
   template: `
     <div class="dialog-form">
@@ -84,6 +86,10 @@ export type PublishDialogResult = { done: 'published' | 'scheduled' } | { goto: 
         <p class="ok"><tui-icon icon="@tui.circle-check" />{{ 'cms.publish.noIssues' | transloco }}</p>
       }
 
+      @if (d.scheduledAt) {
+        <p class="notice info sched"><tui-icon icon="@tui.calendar-clock" />
+          <span>{{ 'cms.publish.alreadyScheduled' | transloco: { at: (d.scheduledAt | appDate: 'datetime') } }}</span></p>
+      }
       <fieldset class="when">
         <legend class="label">{{ 'cms.publish.when' | transloco }}</legend>
         <label class="opt"><input tuiRadio type="radio" name="when" value="now" [ngModel]="mode()" (ngModelChange)="mode.set($event)" />{{ 'cms.publish.now' | transloco }}</label>
@@ -144,6 +150,7 @@ export type PublishDialogResult = { done: 'published' | 'scheduled' } | { goto: 
     .later { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ecms-space-2); }
     @media (max-width: 479.98px) { .later { grid-template-columns: minmax(0, 1fr); } }
     .hint { color: var(--ecms-text-3); font: var(--ecms-font-caption); }
+    .sched { margin: 0; align-items: flex-start; }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

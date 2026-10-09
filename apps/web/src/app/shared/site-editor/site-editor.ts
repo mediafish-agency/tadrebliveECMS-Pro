@@ -65,7 +65,7 @@ type Pane = 'outline' | 'preview' | 'inspector';
           <h1>{{ title() }}</h1>
           @if (path()) { <bdi dir="ltr" class="path">{{ path() }}</bdi> }
         </div>
-        <ecms-publish-chip [state]="state.publishState()" [testId]="true" />
+        <ecms-publish-chip [state]="state.publishState()" [at]="state.meta()?.publishAt ?? null" [testId]="true" />
         <ecms-save-state [state]="state.saveState()" />
         <div class="actions">
           <button tuiIconButton type="button" appearance="secondary" size="s" iconStart="@tui.smartphone" [tuiHint]="'cms.editor.share' | transloco"
@@ -309,6 +309,7 @@ export class SiteEditor {
       issues: publishIssues({ doc, langs: this.state.langs(), media: this.media.byId(), pagePaths, page: { title: this.state.meta()!.title, kind: this.state.meta()!.kind } }),
       summary: changeSummary(this.state.baseline(), doc),
       baseline: this.state.baselineKind(),
+      scheduledAt: this.state.meta()?.publishAt ?? null,
       sectionName: (id) => this.sectionName(id),
       fieldName: (sid, p) => this.fieldName(sid, p),
       publish: (opts) => this.state.publish(opts),

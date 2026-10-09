@@ -58,7 +58,7 @@ type Pane = 'edit' | 'preview';
           <h1>{{ title() || ('cms.post.untitled' | transloco) }}</h1>
           <span class="path">{{ ('cms.post.kind.' + kind()) | transloco }}@if (path()) { · <bdi dir="ltr">{{ path() }}</bdi> }</span>
         </div>
-        <ecms-publish-chip [state]="state.publishState()" [testId]="true" />
+        <ecms-publish-chip [state]="state.publishState()" [at]="state.post()?.publishAt ?? null" [testId]="true" />
         <ecms-save-state [state]="state.saver.state()" />
         @if (access.publish()) {
           <button tuiButton type="button" appearance="accent" size="s" iconStart="@tui.send" class="pub" [disabled]="!state.draft() || state.saver.state() === 'stale'"
@@ -92,6 +92,9 @@ type Pane = 'edit' | 'preview';
                 }
               </tui-tabs>
               <div class="panel" id="post-panel" role="tabpanel" [attr.aria-labelledby]="'post-tab-' + tab()">
+                @if (live() && tab() !== 'seo') {
+                  <div class="notice info live"><tui-icon icon="@tui.radio" /><span>{{ 'cms.post.liveNote' | transloco }}</span></div>
+                }
                 @switch (tab()) {
                   @case ('content') {
                     <ecms-bilingual-text [label]="'cms.post.title' | transloco" [value]="d.title" [max]="limits.titleMax" [required]="true" [readonly]="ro()" path="title"
@@ -269,6 +272,8 @@ export class CmsPostEditPage {
     const d = this.state.draft();
     return d ? postPublicPath(this.kind(), this.slug() || d.slug, this.categorySlug()) : null;
   });
+  /** the post is on the site: everything but the body changes there as soon as it saves (A2) */
+  protected readonly live = computed(() => !!this.state.post()?.publishedAt);
   protected readonly settingsMissing = computed(() => this.kind() === 'help' && this.state.draft()?.categoryId === null);
 
   /* the slug keeps what was typed until it is valid */
@@ -382,6 +387,7 @@ export class CmsPostEditPage {
       issues: postPublishIssues({ kind: this.kind(), draft: d, media: this.media.byId() }),
       summary: null,
       baseline: this.state.publishState() === 'draft' ? 'none' : 'published',
+      scheduledAt: this.state.post()?.publishAt ?? null,
       sectionName: () => '',
       pageLevelLabel: this.i18n.t(`cms.post.kind.${this.kind()}`),
       fieldName: (_sid, p) => this.fieldName(p),

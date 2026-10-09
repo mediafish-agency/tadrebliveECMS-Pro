@@ -345,7 +345,8 @@
     "note": "Note about this version (optional)",
     "published": "Published",
     "scheduled": "Publication scheduled",
-    "failed": "Could not publish. Please try again."
+    "failed": "Could not publish. Please try again.",
+    "alreadyScheduled": "Publishing is scheduled for {{at}}. “Publish now” publishes right away and cancels that time; picking another time replaces it."
   },
   "history": {
     "title": "Publish history",
@@ -650,14 +651,15 @@
     "coverHint": "Shown at the top of the post and in post lists.",
     "english": "Post offered in English",
     "englishHint": "Shown at /en/…; its English title and body are required to publish.",
-    "slugHint": "The address changes on publish, with an automatic redirect from the old one.",
+    "slugHint": "A live post’s address changes as soon as it saves, and a redirect from the old address is created automatically.",
     "slugInvalid": "Use lowercase letters, digits and dashes only, e.g. attendance-tips",
     "problems": "Some settings have invalid values; changes are not saved until they are fixed.",
     "loadError": "Could not open the post",
     "notFound": "This post was not found.",
     "create": "Create post",
     "created": "Post created",
-    "previewSoon": "Post previews are not available on this server yet."
+    "previewSoon": "Post previews are not available on this server yet.",
+    "liveNote": "This post is live: its title, summary and settings change on the site as soon as they save; the body text goes live when you publish."
   },
   "category": {
     "new": "New section",
