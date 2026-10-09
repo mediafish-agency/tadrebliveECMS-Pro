@@ -1,0 +1,59 @@
+[Unit]
+Description=ECMS Pro public-site renderer (ecms-site)
+After=network-online.target
+Wants=network-online.target
+
+# docs/SAAS-DESIGN.md §1.1, §8.2; install and checks: docs/OPS.md §12. Restarted and health-checked by scripts/deploy.sh
+# with ecms-api. It reads only PUBLISHED data with the SELECT-only role (SITE_DATABASE_URL), serves on loopback and
+# writes nothing: no tenant pool, no file, no upload.
+[Service]
+# A user of its own, created at start: not `ecms`, so it cannot read .pgpass, the backups, the imports or
+# /etc/ecms/*, nor see or signal ecms-api (another uid: its environment holds the app role's password).
+DynamicUser=yes
+WorkingDirectory=/srv/ecms/current/api
+# read by systemd before it drops privileges; the staff API's database password is removed: ecms-site connects only
+# with SITE_DATABASE_URL
+EnvironmentFile=/etc/ecms/api.env
+UnsetEnvironment=DB_PASSWORD
+# The DB server's CA (DB_SSL=require, docs/OPS.md §12.2): copied for this unit's user, whatever the file's mode, and
+# DB_SSL_CA pointed at the copy (an EnvironmentFile value cannot be overridden by Environment=)
+LoadCredential=db-ca.pem:/etc/ecms/db-ca.pem
+# SITE_PORT (default 3001) on BIND (127.0.0.1) from the env file: loopback only, Caddy is its only client
+ExecStart=/usr/bin/env DB_SSL_CA=${CREDENTIALS_DIRECTORY}/db-ca.pem /usr/bin/node --max-old-space-size=256 --enable-source-maps dist/site/main.js
+Restart=always
+RestartSec=3
+TimeoutStopSec=10s
+# caches: payload LRU 48 MB + HTML LRU (SITE_CACHE_MB, 64) stay under 160 MB; the rest is Node itself
+MemoryHigh=400M
+MemoryMax=512M
+LimitNOFILE=65536
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectProc=invisible
+ProtectHostname=true
+ProtectClock=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+# Node runs under the standard service set; a call outside it fails (EPERM) instead of killing the process
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# the release (code, and the web build it serves index.html, site.css and site.js from): read only
+ReadOnlyPaths=/srv/ecms
+# what the ecms user may read and this process never needs (its own user cannot anyway: belt and braces)
+InaccessiblePaths=-/var/backups/ecms -/var/lib/ecms/imports -/srv/ecms/.pgpass -/etc/ecms/rclone.conf -/etc/ecms/backup.env
+
+[Install]
+WantedBy=multi-user.target

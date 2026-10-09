@@ -1,0 +1,377 @@
+/**
+ * scripts/deploy.sh and deploy/site-check.mjs (docs/SAAS-DESIGN.md §8.5; docs/OPS.md §5, §12.3), rehearsed on this
+ * machine: a temp directory is the VPS (releases/, current, api.env), stand-ins replace what would reach a server
+ * (ssh, rsync, sudo, chown, systemctl, journalctl) and Caddy's admin API answers the "live" config. Releases are small
+ * fakes: an API that is healthy or not, a migrate that passes or fails, an ecms-site whose health wants the site key
+ * and whose `/` answers 200 HTML or 503, the key helpers of the API and of ecms-site (agreeing or not).
+ * Covered: the site key's derivation (a pinned vector), the first deploy, ecms-site restarted and health-checked with
+ * the key (never printed), the helpers' cross-check, the page check once Caddy routes the platform to ecms-site, the
+ * automatic rollback of both processes, the pre-flight refusals, --rollback with its floors (admin-base-capable,
+ * ecms-site), an unreadable Caddy config, the 5 releases kept.
+ */
+import { spawn } from 'node:child_process';
+import { hkdfSync, randomBytes } from 'node:crypto';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import { createServer as createNetServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+// @ts-ignore -- plain JS shipped as is (deploy/site-check.mjs), no declaration file
+import { SITE_KEY_INFO, siteKeyOf } from '../../deploy/site-check.mjs';
+
+const ROOT = resolve(__dirname, '../..');
+const SECRET = randomBytes(32).toString('base64');
+/** A helper as the API (cms/site-key.ts siteKeyFrom) and ecms-site (site-kit/site-key.ts deriveSiteKey) write it. */
+const derive = (info: string) => `(s) => Buffer.from(hkdfSync('sha256', Buffer.from(s, 'base64'), Buffer.alloc(0), '${info}', 32)).toString('base64url')`;
+const siteKey = (s: string): string => siteKeyOf(s);
+
+describe('deploy/site-check.mjs: the site key', () => {
+  it('is HKDF-SHA256(ECMS_SECRET_KEY bytes, empty salt, info ecms:site-key, 32 bytes) as base64url — a pinned vector', () => {
+    expect(SITE_KEY_INFO).toBe('ecms:site-key');
+    // the same vector belongs in the API's and ecms-site's own specs (docs/OPS.md §12.3)
+    expect(siteKeyOf(Buffer.alloc(32, 1).toString('base64'))).toBe('rYKclfezB0jq-qTAjq-gIi173wOF9RS4efPvhv7kpl0');
+    expect(siteKeyOf(SECRET)).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(() => siteKeyOf(randomBytes(16).toString('base64'))).toThrow('not base64 of 32 bytes');
+  });
+});
+
+function freePort(): Promise<number> {
+  return new Promise((ok, fail) => {
+    const s = createNetServer();
+    s.once('error', fail);
+    s.listen(0, '127.0.0.1', () => {
+      const { port } = s.address() as { port: number };
+      s.close(() => ok(port));
+    });
+  });
+}
+
+function script(path: string, body: string): void {
+  writeFileSync(path, `#!/usr/bin/env bash\n${body}`);
+  chmodSync(path, 0o755);
+}
+
+interface ReleaseOpts {
+  /** the API answers its health check */
+  healthy?: boolean;
+  migrateFails?: boolean;
+  /** dist/site/main.js: none, or ecms-site answering `/` with this status */
+  site?: 'none' | 200 | 503;
+  /**
+   * the key helpers the release ships (dist/cms/site-key.js, dist/site-kit/site-key.js): none, both right, or one of
+   * them deriving another key (a drift between the API's sender and ecms-site's check)
+   */
+  helpers?: 'none' | 'ok' | 'api-differs' | 'site-differs';
+  /** ecms-site expects a key from another secret than the API's (what the cross-check cannot see) */
+  wrongSecret?: boolean;
+  markers?: string;
+}
+
+describe('scripts/deploy.sh, rehearsed on a temp "VPS"', { timeout: 60_000 }, () => {
+  let dir = '';
+  let bin = '';
+  let vps = '';
+  let apiPort = 0;
+  let sitePort = 0;
+  let admin: Server;
+  /** what Caddy's admin API answers: the live config's markers, or an error */
+  const caddy = { redirects: false, toSite: false, down: false };
+  /** the "VPS"'s api.env (key names the scripts read; SITE_DATABASE_URL is a placeholder, never connected to) */
+  const ENV = (o: { siteDb?: boolean } = {}) =>
+    `SITE_PORT=${sitePort}\nFAKE_API_PORT=${apiPort}\nECMS_SECRET_KEY=${SECRET}\nBIND=127.0.0.1\n` +
+    (o.siteDb === false ? '' : 'SITE_DATABASE_URL=postgres://ecms_site_ro:x@127.0.0.1:1/ecms_platform\n');
+
+  beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'ecms-deploy-'));
+    bin = join(dir, 'bin');
+    vps = join(dir, 'vps');
+    mkdirSync(bin);
+    mkdirSync(join(vps, 'releases'), { recursive: true });
+    [apiPort, sitePort] = [await freePort(), await freePort()];
+    writeFileSync(join(vps, 'api.env'), ENV());
+    admin = createServer((_req, res) => {
+      if (caddy.down) return void res.writeHead(500).end();
+      // as Caddy writes them: the 308 of the console's old paths, the marked ecms-site route (deploy/caddy/platform.caddy)
+      const routes = [
+        caddy.redirects ? '{"handler":"static_response","headers":{"Location":["/admin{http.request.uri}"]},"status_code":308}' : '',
+        caddy.toSite ? '{"handler":"vars","ecms_upstream":"site"},{"handler":"reverse_proxy","upstreams":[{"dial":"127.0.0.1:3001"}]}' : '',
+        '{"handler":"reverse_proxy","upstreams":[{"dial":"127.0.0.1:3000"}]}',
+      ].filter(Boolean);
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(`{"apps":{"http":{"servers":{"srv0":{"routes":[${routes.join(',')}]}}}}}`);
+    });
+    await new Promise<void>((ok) => admin.listen(0, '127.0.0.1', ok));
+
+    // ssh: drop the options and the host, run the (quoted) command here
+    script(join(bin, 'ssh'), 'while [[ $1 == -* ]]; do shift 2; done\nshift\nexec bash -c "$*"\n');
+    // rsync -az --delete SRC/ HOST:DST/
+    script(join(bin, 'rsync'), 'src=${@: -2:1}; dst=${@: -1}; dst=${dst#*:}; mkdir -p "$dst" && cp -a "$src/." "$dst/"\n');
+    // sudo -u <user> CMD: logged (who runs what), then run as this user
+    script(join(bin, 'sudo'), 'echo "$*" >> "$FAKE/sudo.log"\nwhile [[ $1 == -* ]]; do shift 2; done\nexec "$@"\n');
+    script(join(bin, 'chown'), 'exit 0\n');
+    script(join(bin, 'journalctl'), 'echo "(journal: $*)"\n');
+    script(join(bin, 'caddy'), 'exit 1\n'); // `caddy adapt`: the admin API above is the live config
+    // systemctl: units are processes started from <vps>/current (the env file loaded as systemd would); `cat ecms-site`
+    // says whether its unit is installed (FAKE/site-unit)
+    script(join(bin, 'systemctl'), `echo "$*" >> "$FAKE/systemctl.log"
+unit=$2; pidf="$FAKE/$unit.pid"
+case $1 in
+  cat) [ "$unit" = ecms-api ] || [ -f "$FAKE/site-unit" ] ;;
+  restart|stop)
+    if [ -f "$pidf" ]; then p=$(cat "$pidf"); kill "$p" 2>/dev/null; while kill -0 "$p" 2>/dev/null; do sleep 0.05; done; rm -f "$pidf"; fi
+    [ "$1" = stop ] && exit 0
+    main=dist/main.js; [ "$unit" = ecms-site ] && main=dist/site/main.js
+    cd "$FAKE/vps/current/api" || exit 1
+    set -a; . "$FAKE/vps/api.env"; set +a
+    node "$main" </dev/null >>"$FAKE/$unit.out" 2>&1 &
+    echo $! > "$pidf" ;;
+  *) exit 1 ;;
+esac
+`);
+  });
+
+  afterAll(async () => {
+    for (const unit of ['ecms-api', 'ecms-site']) {
+      const pidf = join(dir, `${unit}.pid`);
+      if (existsSync(pidf)) try { process.kill(Number(readFileSync(pidf, 'utf8'))); } catch { /* gone */ }
+    }
+    await new Promise<void>((ok) => admin?.close(() => ok()) ?? ok());
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  });
+
+  beforeEach(() => {
+    Object.assign(caddy, { redirects: false, toSite: false, down: false });
+    rmSync(join(dir, 'systemctl.log'), { force: true });
+  });
+
+  /** A release directory as scripts/release.sh builds it, in miniature. */
+  function makeRelease(at: string, o: ReleaseOpts = {}): string {
+    const api = join(at, 'api/dist');
+    mkdirSync(join(api, 'cli'), { recursive: true });
+    mkdirSync(join(at, 'ops'), { recursive: true });
+    writeFileSync(join(at, 'VERSION'), `${at.split('/').pop()}\nmarkers=${o.markers ?? 'admin-base-capable'}\n`);
+    writeFileSync(join(at, 'api/package.json'), '{"type":"module"}');
+    writeFileSync(join(api, 'main.js'), `import { createServer } from 'node:http';
+createServer((req, res) => res.writeHead(${o.healthy === false ? 500 : 200}).end('{"ok":${o.healthy !== false}}')).listen(Number(process.env.FAKE_API_PORT), '127.0.0.1');\n`);
+    writeFileSync(join(api, 'cli/migrate.js'), `process.exit(${o.migrateFails ? 1 : 0});\n`);
+    const helpers = o.helpers ?? 'none';
+    if (helpers !== 'none') {
+      mkdirSync(join(api, 'cms'), { recursive: true });
+      mkdirSync(join(api, 'site-kit'), { recursive: true });
+      const info = (side: 'api' | 'site') => (helpers === `${side}-differs` ? 'ecms:site-key:v2' : 'ecms:site-key');
+      writeFileSync(join(api, 'cms/site-key.js'), `import { hkdfSync } from 'node:crypto';\nexport const siteKeyFrom = ${derive(info('api'))};\n`);
+      writeFileSync(join(api, 'site-kit/site-key.js'), `import { hkdfSync } from 'node:crypto';\nexport const deriveSiteKey = ${derive(info('site'))};\n`);
+    }
+    if ((o.site ?? 200) !== 'none') {
+      mkdirSync(join(api, 'site'), { recursive: true });
+      // ecms-site's contract: /__site/* only without proxy headers and with the key derived from ECMS_SECRET_KEY
+      writeFileSync(join(api, 'site/main.js'), `import { createServer } from 'node:http';
+import { hkdfSync } from 'node:crypto';
+const key = (${derive('ecms:site-key')})(${o.wrongSecret ? `'${randomBytes(32).toString('base64')}'` : 'process.env.ECMS_SECRET_KEY'});
+createServer((req, res) => {
+  res.setHeader('X-ECMS-Renderer', 'site');
+  if (req.url === '/__site/health') {
+    const ok = !req.headers['x-forwarded-for'] && !req.headers['via'] && req.headers['x-ecms-site-key'] === key;
+    return void res.writeHead(ok ? 200 : 404).end(ok ? '{"ok":true}' : '');
+  }
+  res.writeHead(${o.site ?? 200}, { 'Content-Type': ${o.site === 503 ? "'text/plain'" : "'text/html; charset=utf-8'"} }).end('<!doctype html>');
+}).listen(Number(process.env.SITE_PORT), '127.0.0.1');\n`);
+    }
+    copyFileSync(join(ROOT, 'deploy/site-check.mjs'), join(at, 'ops/site-check.mjs'));
+    return at;
+  }
+
+  /** An older release already on the "VPS" (releases/<ts>). */
+  const existing = (ts: string, o: ReleaseOpts = {}): string => makeRelease(join(vps, 'releases', ts), o);
+  const current = () => realpathSync(join(vps, 'current'));
+  const calls = () => (existsSync(join(dir, 'systemctl.log')) ? readFileSync(join(dir, 'systemctl.log'), 'utf8').trim().split('\n') : []);
+  const releases = () => readdirSync(join(vps, 'releases')).sort();
+
+  let lastSecond = '';
+  /** Runs deploy.sh; a deploy waits for a new second (its release is named by the timestamp). */
+  async function run(args: string[], o: ReleaseOpts = {}, extra: Record<string, string> = {}): Promise<{ status: number | null; out: string }> {
+    const env: Record<string, string> = {
+      ...(process.env as Record<string, string>), PATH: `${bin}:${process.env['PATH']}`, FAKE: dir, DEPLOY_HOST: 'test', ECMS_HOME: vps,
+      API_ENV: join(vps, 'api.env'), CADDY_ADMIN: `http://127.0.0.1:${(admin.address() as { port: number }).port}`, CADDY_CONFIG: join(dir, 'none'),
+      API_HEALTH: `http://127.0.0.1:${apiPort}/api/public/health`, RUN_AS: 'nobody', PLATFORM_HOST: 'ecms.localhost', HEALTH_WAIT: '8', ...extra,
+    };
+    if (args[0] === '--skip-build') {
+      const src = join(dir, 'src');
+      rmSync(src, { recursive: true, force: true });
+      makeRelease(src, o);
+      env['DEPLOY_SRC'] = src;
+      while (new Date().toISOString().slice(0, 19) === lastSecond) await new Promise((r) => setTimeout(r, 50));
+    }
+    const child = spawn('bash', [join(ROOT, 'scripts/deploy.sh'), ...args], { cwd: ROOT, env });
+    let out = '';
+    child.stdout.on('data', (c: Buffer) => (out += c.toString()));
+    child.stderr.on('data', (c: Buffer) => (out += c.toString()));
+    const status = await new Promise<number | null>((ok) => child.on('close', ok));
+    lastSecond = new Date().toISOString().slice(0, 19);
+    return { status, out };
+  }
+  const newest = () => join(vps, 'releases', releases().at(-1)!);
+
+  it('the first deploy: no live release, no ecms-site unit → the API is health-checked, the site skipped', async () => {
+    const r = await run(['--skip-build'], { site: 503 });
+    expect(r.status, r.out).toBe(0);
+    expect(r.out).toContain('live Caddy: /admin redirects off, platform → ecms-site off; ecms-site unit not installed');
+    expect(r.out).toContain('ecms-api healthy');
+    expect(current()).toBe(newest());
+    expect(calls()).toEqual(['cat ecms-site', 'cat ecms-site', 'restart ecms-api']);
+    expect(readdirSync(vps).filter((f) => /^deploy-\d{14}\.log$/.test(f))).toHaveLength(1);
+  });
+
+  it('with the unit: ecms-site restarted and health-checked with the site key (never printed), as the app\'s user', async () => {
+    writeFileSync(join(dir, 'site-unit'), '');
+    const r = await run(['--skip-build'], { site: 503 }); // the p1-0 skeleton: 503 pages, healthy, no key helper yet
+    expect(r.status, r.out).toBe(0);
+    expect(r.out).toContain('/__site/health with the site key: 200');
+    expect(r.out).not.toContain('serves ecms.localhost/'); // Caddy does not route to it: no page check yet
+    expect(r.out).not.toContain(siteKey(SECRET));
+    expect(r.out).not.toContain(SECRET);
+    expect(calls()).toContain('restart ecms-site');
+    expect(readFileSync(join(dir, 'sudo.log'), 'utf8')).toMatch(/^-u nobody node --env-file=\S+api\.env \S+\/ops\/site-check\.mjs --release /m);
+  });
+
+  it('the release\'s key helpers (the API\'s sender, ecms-site\'s check) must derive the same key; a drift fails the deploy', async () => {
+    const r = await run(['--skip-build'], { helpers: 'ok' });
+    expect(r.status, r.out).toBe(0);
+    expect(r.out).toContain('/__site/health with the site key: 200');
+    const live = current();
+    for (const [helpers, who] of [['api-differs', "the API's purge sender (api/dist/cms/site-key.js)"], ['site-differs', "ecms-site's check (api/dist/site-kit/site-key.js)"]] as const) {
+      const bad = await run(['--skip-build'], { helpers });
+      expect(bad.status, bad.out).toBe(1);
+      expect(bad.out).toContain(`ecms-site health: ${who} derives another site key: purges would be refused`);
+      expect(bad.out).toContain('ecms-site UNHEALTHY');
+      expect(current()).toBe(live);
+      expect(newest()).toBe(live);
+    }
+    // ecms-site expects another key than the deploy sends (another secret): its health refuses it
+    const wrong = await run(['--skip-build'], { wrongSecret: true });
+    expect(wrong.status).toBe(1);
+    expect(wrong.out).toContain('/__site/health with the site key: 404');
+    expect(current()).toBe(live);
+  });
+
+  it('the unit installed but no SITE_DATABASE_URL (the unit drops DB_PASSWORD): refused before anything is uploaded', async () => {
+    writeFileSync(join(vps, 'api.env'), ENV({ siteDb: false }));
+    const count = releases().length;
+    const live = current();
+    const r = await run(['--skip-build']);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('REFUSED: the ecms-site unit is installed, but');
+    expect(r.out).toContain('sets no SITE_DATABASE_URL');
+    expect(releases()).toHaveLength(count);
+    expect((await run(['--rollback'])).out).toContain('sets no SITE_DATABASE_URL');
+    expect(current()).toBe(live);
+    writeFileSync(join(vps, 'api.env'), ENV());
+  });
+
+  it('SITE_SERVES=1 checks `/` before Caddy routes to ecms-site (the deploy before the M1.0 switch); it never turns it off', async () => {
+    const r = await run(['--skip-build'], { site: 503 }, { SITE_SERVES: '1' });
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('ecms-site does NOT serve ecms.localhost/: HTTP 503 text/plain');
+    caddy.toSite = true;
+    const off = await run(['--skip-build'], { site: 503 }, { SITE_SERVES: '0' });
+    expect(off.status).toBe(1);
+    expect(off.out).toContain('ecms-site does NOT serve ecms.localhost/');
+  });
+
+  it('once Caddy routes the platform to ecms-site, `/` must answer 200 HTML: a 503 release is rolled back, both processes', async () => {
+    caddy.toSite = true;
+    const before = current();
+    const r = await run(['--skip-build'], { site: 503 });
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('platform → ecms-site on');
+    expect(r.out).toContain('ecms-site does NOT serve ecms.localhost/: HTTP 503 text/plain');
+    expect(r.out).toMatch(new RegExp(`FAILED on ${vps}/releases/\\d{14} → back to ${before}`));
+    expect(r.out).toContain('rolled back');
+    expect(current()).toBe(before);
+    expect(newest()).toBe(before);
+    expect(calls().filter((c) => c.startsWith('restart'))).toEqual(['restart ecms-api', 'restart ecms-site', 'restart ecms-api', 'restart ecms-site']);
+    const ok = await run(['--skip-build'], { site: 200 });
+    expect(ok.status, ok.out).toBe(0);
+    expect(ok.out).toContain('ecms-site serves ecms.localhost/ (200 HTML)');
+    expect(current()).toBe(newest());
+  });
+
+  it('an unhealthy API: back to the previous release, exit 1; a failed migration stops before the switch', async () => {
+    const before = current();
+    const r = await run(['--skip-build'], { healthy: false });
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('ecms-api UNHEALTHY');
+    expect(current()).toBe(before);
+    const m = await run(['--skip-build'], { migrateFails: true });
+    expect(m.status).not.toBe(0);
+    expect(m.out).toContain('MIGRATION FAILED');
+    expect(m.out).not.toContain('→ switch');
+    expect(current()).toBe(before);
+    // neither release stays behind (a later --rollback never picks one that failed)
+    expect(newest()).toBe(before);
+  });
+
+  it('pre-flight: Caddy routes to ecms-site but its unit is not installed → refused before anything is uploaded', async () => {
+    caddy.toSite = true;
+    rmSync(join(dir, 'site-unit'));
+    const count = releases().length;
+    const r = await run(['--skip-build']);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('REFUSED: Caddy routes the platform to ecms-site, but its unit is not installed');
+    expect(releases()).toHaveLength(count);
+    writeFileSync(join(dir, 'site-unit'), '');
+  });
+
+  it('--rollback: the release before the live one by default, or a named one; both processes health-checked', async () => {
+    const live = current();
+    const older = releases().filter((r) => join(vps, 'releases', r) < live).at(-1)!;
+    const r = await run(['--rollback']);
+    expect(r.status, r.out).toBe(0);
+    expect(current()).toBe(join(vps, 'releases', older));
+    expect(calls().filter((c) => c.startsWith('restart'))).toEqual(['restart ecms-api', 'restart ecms-site']);
+    const back = await run(['--rollback', live.split('/').pop()!]);
+    expect(back.status, back.out).toBe(0);
+    expect(current()).toBe(live);
+    expect((await run(['--rollback', '../x'])).status).toBe(2);
+    expect((await run(['--rollback', '19990101000000'])).out).toContain('no release');
+  });
+
+  it('floors: never below admin-base-capable while Caddy redirects to /admin, never to a release without ecms-site while Caddy routes to it', async () => {
+    const live = current();
+    existing('20200101000001', { markers: '' });
+    existing('20200101000002', { site: 'none' });
+    caddy.redirects = true;
+    let r = await run(['--rollback', '20200101000001']);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('is below the admin-base-capable marker while Caddy redirects the console to /admin: roll Caddy back first');
+    caddy.toSite = true;
+    r = await run(['--rollback', '20200101000002']);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('has no ecms-site (dist/site/main.js) while Caddy routes the platform to it');
+    expect(current()).toBe(live);
+    expect(calls().filter((c) => c.startsWith('restart'))).toEqual([]);
+    // Caddy rolled back first: allowed; the older release has no renderer, so ecms-site is stopped
+    Object.assign(caddy, { redirects: false, toSite: false });
+    r = await run(['--rollback', '20200101000002']);
+    expect(r.status, r.out).toBe(0);
+    expect(r.out).toContain('ecms-site stopped');
+    expect(calls()).toContain('stop ecms-site');
+    expect((await run(['--rollback', live.split('/').pop()!])).status).toBe(0);
+  });
+
+  it('an unreadable Caddy config: the floors assume the worst', async () => {
+    caddy.down = true;
+    const r = await run(['--rollback', '20200101000001']);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('! WARN the live Caddy config could not be read');
+    expect(r.out).toContain('below the admin-base-capable marker');
+  });
+
+  it('keeps 5 releases: never the live one or the one before it', async () => {
+    for (const ts of ['20190101000001', '20190101000002', '20190101000003']) existing(ts);
+    const r = await run(['--skip-build']);
+    expect(r.status, r.out).toBe(0);
+    expect(releases()).toHaveLength(5);
+    expect(releases()).toContain(current().split('/').pop());
+  });
+});
