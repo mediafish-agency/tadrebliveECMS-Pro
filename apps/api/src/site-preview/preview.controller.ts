@@ -5,8 +5,9 @@
  *   GET  /__preview/:token[?lang=en]                 no sign-in → the draft as HTML, rendered ONLY through the site-kit
  *        seam renderPreviewDocument(): `Content-Security-Policy: sandbox allow-scripts allow-popups; frame-ancestors
  *        'self'`, X-Frame-Options SAMEORIGIN, X-Robots-Tag noindex, Cache-Control no-store, Referrer-Policy no-referrer
- *        (the seam's headers, written as they are). A bad, expired or foreign token is a small 404 page with the same
- *        protections. The token is redacted from the access logs (core/http/request-log.ts).
+ *        (the seam's headers, with these protections enforced: previewResponseHeaders). A bad, expired or foreign token
+ *        is a small 404 page with the same protections. The token is redacted from the access logs
+ *        (core/http/request-log.ts).
  */
 import { Controller, Get, HttpCode, Param, ParseIntPipe, Post, Query, Res } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
@@ -17,6 +18,7 @@ import { CMS_ERRORS, cmsError } from '../cms/errors.js';
 import { ctx, pconn } from '../core/tenancy/tenant-context.js';
 import { cmsPages } from '../db/platform.schema.js';
 import { renderPreviewDocument } from '../site-kit/api.js';
+import { previewResponseHeaders } from './preview-headers.js';
 import { PreviewService } from './preview.service.js';
 import { mintPreviewToken, previewKey, verifyPreviewToken, type PreviewTokenKind } from './preview-token.js';
 
@@ -82,6 +84,6 @@ export class PreviewController {
     const input = await this.preview.input(pconn(), claims.pageId, lang === 'en' ? 'en' : lang === 'ar' ? 'ar' : null);
     if (!input) return notFoundPage(res);
     const out = renderPreviewDocument(input);
-    res.status(out.status).set(out.headers).send(out.html);
+    res.status(out.status).set(previewResponseHeaders(out.headers)).send(out.html);
   }
 }

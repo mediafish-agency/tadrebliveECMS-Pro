@@ -4,12 +4,15 @@
  *    editor, 24 hours for a share link) and nothing else; a forged, altered, truncated or foreign-key token is refused;
  *  - the HKDF derivations from ECMS_SECRET_KEY (cms/site-key.ts): stable, independent per label, never the secret;
  *    the site key check is constant-time and refuses anything else;
- *  - the access log never shows a preview token, a signup id or a handoff token (core/http/request-log.ts).
+ *  - the access log never shows a preview token, a signup id or a handoff token (core/http/request-log.ts);
+ *  - a rendered draft is always sandboxed, framed by 'self' only, never cached, indexed or sent as a Referer, whatever
+ *    the renderer returned (site-preview/preview-headers.ts).
  */
 import { describe, expect, it } from 'vitest';
 import { CMS_PREVIEW_TTL, previewPath } from '@ecms/shared';
 import { PREVIEW_TOKEN_KEY_INFO, SITE_KEY_INFO, deriveSecretKey, isValidSiteKey, siteKeyFrom } from '../../src/cms/site-key.js';
 import { redactPath } from '../../src/core/http/request-log.js';
+import { PREVIEW_CSP, previewResponseHeaders } from '../../src/site-preview/preview-headers.js';
 import { mintPreviewToken, verifyPreviewToken } from '../../src/site-preview/preview-token.js';
 
 const SECRET = Buffer.alloc(32, 7).toString('base64');
@@ -88,6 +91,33 @@ describe('redactPath: token-bearing paths', () => {
   it('leaves the public signup routes and ordinary paths alone', () => {
     for (const p of ['/api/public/signup/start', '/api/public/signup/slug?s=alnour', '/api/platform/cms/pages/3/preview-token', '/api/platform/cms/pages/3/share-link', '/pricing?utm_source=x', '/__site/purge']) {
       expect(redactPath(p)).toBe(p);
+    }
+  });
+});
+
+describe('previewResponseHeaders: what a rendered draft is always sent with', () => {
+  const forced = {
+    'X-Frame-Options': 'SAMEORIGIN', 'X-Robots-Tag': 'noindex', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff',
+  };
+
+  it("keeps the renderer's sandboxed policy and its own headers, and enforces the rest", () => {
+    const seam = { 'content-type': 'text/html; charset=utf-8', 'Content-Security-Policy': "sandbox allow-scripts; frame-ancestors 'self'; img-src 'self'", 'X-Custom': '1' };
+    expect(previewResponseHeaders(seam)).toEqual({
+      'content-type': 'text/html; charset=utf-8', 'X-Custom': '1', ...forced, 'Content-Security-Policy': "sandbox allow-scripts; frame-ancestors 'self'; img-src 'self'",
+    });
+  });
+
+  it('never lets a renderer unsandbox, frame elsewhere, cache, index or leak the token', () => {
+    for (const csp of [
+      undefined, '', "default-src 'self'", "sandbox allow-scripts allow-same-origin; frame-ancestors 'self'", "sandbox allow-scripts allow-top-navigation; frame-ancestors 'self'",
+      'sandbox allow-scripts allow-popups', "sandbox allow-scripts; frame-ancestors *", "frame-ancestors 'self'; sandbox allow-forms",
+    ]) {
+      const h = previewResponseHeaders({
+        ...(csp === undefined ? {} : { 'Content-Security-Policy': csp }), 'x-frame-options': 'ALLOWALL', 'cache-control': 'public, max-age=600', 'Referrer-Policy': 'unsafe-url',
+      });
+      expect(h['Content-Security-Policy'], String(csp)).toBe(PREVIEW_CSP);
+      expect(h).toMatchObject({ ...forced, 'Content-Type': 'text/html; charset=utf-8' });
+      expect(Object.keys(h).filter((k) => /^(x-frame-options|cache-control|referrer-policy)$/i.test(k))).toEqual(['X-Frame-Options', 'Cache-Control', 'Referrer-Policy']);
     }
   });
 });

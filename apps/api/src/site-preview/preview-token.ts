@@ -3,8 +3,8 @@
  * `v1.<scope>.<pageId>.<expiresAtSec>.<e|s>` (e = the editor's 5-minute token, s = the 24-hour share link «معاينة على
  * الهاتف») and mac = HMAC-SHA256 under a key derived from ECMS_SECRET_KEY (HKDF, info 'ecms:preview-token'). Nothing
  * is stored: a token is valid until it expires (a shared link cannot be revoked short of rotating the key — it only
- * shows a draft, sandboxed and never indexed). The scope is `platform` in Phase 1 (`t<id>` for center pages in Phase 3),
- * and the preview answers a platform token on the platform host only.
+ * shows a draft, sandboxed and never indexed). The scope is the site_state scope: `platform` in Phase 1 (`t:<id>` for a
+ * center's pages in Phase 3), and the preview answers a platform token on the platform host only.
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { CMS_PREVIEW_TTL } from '@ecms/shared';
@@ -22,7 +22,8 @@ export interface PreviewClaims {
 
 const VERSION = 'v1';
 const KIND_CODE: Record<PreviewTokenKind, string> = { editor: 'e', share: 's' };
-const SCOPE_RE = /^(?:platform|t[1-9][0-9]{0,9})$/;
+/** site_state scopes (site/dto.ts): `platform`, or `t:<tenantId>` (siteScopeForTenant, Phase 3) */
+const SCOPE_RE = /^(?:platform|t:[1-9][0-9]{0,9})$/;
 /** Base64url, a dot, base64url: anything else is refused before any decoding. */
 const TOKEN_RE = /^[A-Za-z0-9_-]{8,120}\.[A-Za-z0-9_-]{43}$/;
 
@@ -49,7 +50,7 @@ export function verifyPreviewToken(token: string, now: Date, key: Buffer): Previ
   const given = Buffer.from(m64, 'base64url');
   const expected = mac(key, payload);
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
-  const m = /^v1\.(platform|t[1-9][0-9]{0,9})\.([1-9][0-9]{0,9})\.([0-9]{1,12})\.([es])$/.exec(payload);
+  const m = /^v1\.(platform|t:[1-9][0-9]{0,9})\.([1-9][0-9]{0,9})\.([0-9]{1,12})\.([es])$/.exec(payload);
   if (!m) return null;
   const exp = Number(m[3]);
   const kind: PreviewTokenKind = m[4] === 'e' ? 'editor' : 'share';
