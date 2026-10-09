@@ -17,7 +17,7 @@
       </ecms-empty-state>
     </div>
   } @else {
-    @for (g of kpiGroups(); track g.key) {
+    @for (g of (show().money ? kpiGroups() : []); track g.key) {
       <section class="kpi-group" [attr.aria-labelledby]="'kpi-group-' + g.key">
         <h2 class="overline" [id]="'kpi-group-' + g.key">{{ 'platform.dashboard.kpiGroups.' + g.key | transloco }}</h2>
         <div class="kpis stagger" [style.--n]="g.kpis.length">
@@ -39,9 +39,12 @@
       </section>
     }
 
-    <div class="cols">
-      <ecms-alerts-card [limit]="6" [items]="data()?.alerts ?? []" (acked)="onAcked($event)" />
+    <div class="cols" [class.single]="!show().alerts || !show().funnel">
+      @if (show().alerts) {
+        <ecms-alerts-card [limit]="6" [items]="data()?.alerts ?? []" (acked)="onAcked($event)" />
+      }
 
+      @if (show().funnel) {
       <section tuiCardLarge class="panel" [attr.data-testid]="TID.funnel" [attr.aria-busy]="!data()">
         <header tuiHeader class="panel-head">
           <hgroup tuiTitle>
@@ -69,8 +72,10 @@
           <p class="caption">{{ 'platform.dashboard.funnel.note' | transloco }}</p>
         }
       </section>
+      }
     </div>
 
+    @if (show().money) {
     <section tuiCardLarge class="panel" [attr.data-testid]="TID.series">
       <header tuiHeader class="panel-head">
         <hgroup tuiTitle>
@@ -89,8 +94,10 @@
         </div>
       }
     </section>
+    }
 
-    <div class="cols even">
+    <div class="cols even" [class.single]="!show().leads">
+      @if (show().leads) {
       <section tuiCardLarge class="panel" [attr.data-testid]="TID.leadsByStatus">
         <header tuiHeader class="panel-head">
           <h2 tuiTitle class="ttl">{{ 'platform.dashboard.leads.title' | transloco }}
@@ -114,6 +121,7 @@
           </ul>
         }
       </section>
+      }
 
       <section tuiCardLarge class="panel" [attr.data-testid]="TID.webVitals">
         <header tuiHeader class="panel-head">

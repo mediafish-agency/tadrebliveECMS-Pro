@@ -10,7 +10,7 @@ export const ADMIN_TID = {
   /* dashboard */
   funnel: 'admin-funnel', leadsByStatus: 'admin-leads-by-status', webVitals: 'admin-web-vitals', series: 'admin-series',
   /* centers: the create-center choice (TID.admin.founding / trial are its two options) and the subscription panel */
-  subscriptionState: 'admin-subscription-state', timeline: 'admin-subscription-timeline', overrideSubmit: 'admin-override-submit',
+  subscriptionState: 'admin-subscription-state', timeline: 'admin-subscription-timeline', overrideSubmit: 'admin-override-submit', overrideRefused: 'admin-override-refused',
   /* plans & prices */
   planRow: (id: number) => `admin-plan-${id}`, planPreview: 'admin-plan-preview', previewPeriod: (p: string) => `admin-preview-${p}`,
   priceAdd: 'admin-price-add', pricePeriod: 'admin-price-period', priceAmount: 'admin-price-amount', priceSubmit: 'admin-price-submit',

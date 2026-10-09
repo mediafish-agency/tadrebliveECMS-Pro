@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { platformPermsFor, type PlatformRole, type SaasSubscriptionDto } from '@ecms/shared';
-import { actorOf, countdownTarget, daysLeft, eventIcon, forceStateTargets, overrideActions, overrideOfEvent, overridePerm } from './subscription-view';
+import {
+  actorOf, countdownTarget, daysLeft, eventIcon, forceStateTargets, overrideActions, overrideOfEvent, overridePerm, overrideRefusal,
+} from './subscription-view';
 
 const sub = (over: Partial<SaasSubscriptionDto> = {}): SaasSubscriptionDto => ({
   id: 1, tenantId: 9, plan: { code: 'standard', name: { ar: 'الأساسية', en: 'Standard' }, billable: true }, billingMode: 'invoice', state: 'trialing',
@@ -94,5 +96,22 @@ describe('the timeline', () => {
     expect(overrideOfEvent({ kind: 'note', details: { action: 'note' } })).toBeNull();
     expect(eventIcon({ kind: 'paid' })).toBe('banknote');
     expect(eventIcon({ kind: 'something_new' })).toBe('circle-dot');
+  });
+});
+
+describe('overrideRefusal', () => {
+  const refusal = (why: unknown, code = 'subscription_override_invalid') => ({ status: 409, error: { statusCode: 409, code, details: { action: 'force-state', why } } });
+
+  it('reads the explained reason of a refused override (billing off first of all)', () => {
+    expect(overrideRefusal(refusal('billing_off'))).toBe('billing_off');
+    expect(overrideRefusal(refusal('same_state'))).toBe('same_state');
+    expect(overrideRefusal(refusal('renewal_needs_price'))).toBe('renewal_needs_price');
+  });
+
+  it('leaves other errors to the API message', () => {
+    expect(overrideRefusal(refusal('something_new'))).toBeNull();
+    expect(overrideRefusal(refusal('billing_off', 'plan_not_found'))).toBeNull();
+    expect(overrideRefusal({ status: 500, error: null })).toBeNull();
+    expect(overrideRefusal(null)).toBeNull();
   });
 });

@@ -14,7 +14,7 @@ import { LabelPipe } from '../../../core/i18n/pipes';
 import { dialogContext } from '../../../core/ui/dialogs';
 import { AdminApi, isMissingEndpoint } from '../admin-api';
 import { ADMIN_TID } from '../admin-tid';
-import { forceStateTargets } from './subscription-view';
+import { forceStateTargets, overrideRefusal, type OverrideRefusal } from './subscription-view';
 
 export interface OverrideDialogData {
   tenantId: number;
@@ -120,6 +120,12 @@ export const OVERRIDE_REASON_MAX = 500;
         <small class="field-hint">{{ 'platform.subscription.fields.reasonHint' | transloco }}</small>
       </div>
 
+      @if (refused(); as why) {
+        <div class="notice bad" role="alert" [attr.data-testid]="TID.overrideRefused" [attr.data-why]="why">
+          <tui-icon icon="@tui.circle-x" /><span>{{ 'platform.subscription.refused.' + why | transloco }}</span>
+        </div>
+      }
+
       <div class="dialog-actions">
         <button tuiButton type="button" appearance="secondary" (click)="ctx.close(false)" [disabled]="busy()">{{ 'common.cancel' | transloco }}</button>
         <button tuiButton type="submit" [appearance]="d.action === 'force-state' ? 'primary-destructive' : 'accent'" [loading]="busy()"
@@ -146,6 +152,8 @@ export class OverrideDialog {
   /** set-founding: the move it makes (a free subscription leaves founding, any other becomes founding) */
   protected readonly founding = this.d.subscription.billingMode !== 'free';
   protected readonly busy = signal(false);
+  /** A1's explained refusal of the last attempt (shown in the dialog; cleared on the next attempt) */
+  protected readonly refused = signal<OverrideRefusal | null>(null);
 
   readonly form = inject(NonNullableFormBuilder).group({
     reason: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(OVERRIDE_REASON_MAX)]],
@@ -182,12 +190,15 @@ export class OverrideDialog {
     }
     this.busy.set(true);
     this.ctx.busy(true);
+    this.refused.set(null);
     try {
       await firstValueFrom(this.api.override(this.d.tenantId, this.d.action, this.body()));
       this.ctx.busy(false);
       this.ctx.close(true);
     } catch (e) {
-      if (isMissingEndpoint(e)) this.toast.info(this.i18n.t('platform.notAvailable'));
+      const why = overrideRefusal(e);
+      if (why) this.refused.set(why);
+      else if (isMissingEndpoint(e)) this.toast.info(this.i18n.t('platform.notAvailable'));
       else this.toast.error(e);
     } finally {
       this.busy.set(false);

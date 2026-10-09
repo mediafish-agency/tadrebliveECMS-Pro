@@ -91,7 +91,7 @@
               </div>
               @if (a.kind === 'status' && isStatus(a.body)) {
                 <p class="ev-text"><ecms-status-badge [value]="a.body" [options]="statusOptions" /></p>
-              } @else if (a.body) { <p class="ev-text" dir="auto">{{ a.body }}</p> }
+              } @else if (a.body) { <p class="ev-text"><bdi>{{ a.body }}</bdi></p> }
               <div class="ev-meta">
                 @if (a.adminId) { <span><tui-icon icon="@tui.user" /><bdi>{{ a.adminId.display }}</bdi></span> }
                 @if (a.dueAt) { <span><tui-icon icon="@tui.alarm-clock" />{{ 'platform.leads.due' | transloco }} {{ a.dueAt | appDate: 'datetime' }}</span> }

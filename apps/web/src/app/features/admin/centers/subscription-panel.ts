@@ -140,7 +140,22 @@ interface SubscriptionRecord {
                           }
                           @if (e.shadow) { <span tuiBadge appearance="neutral" size="s">{{ 'platform.subscription.shadow' | transloco }}</span> }
                         </div>
-                        @if (e.reason) { <p class="ev-reason" dir="auto">{{ e.reason }}</p> }
+                        @if (override(e); as o) {
+                          @let det = e.details ?? {};
+                          @switch (o) {
+                            @case ('extend-trial') { @if (det['days']) { <p class="ev-detail">{{ 'platform.subscription.detail.days' | transloco: { n: ($any(det['days']) | num) } }}</p> } }
+                            @case ('exempt') {
+                              <p class="ev-detail">@if (det['exemptUntil']) { {{ 'platform.subscription.detail.exemptUntil' | transloco: { date: ($any(det['exemptUntil']) | appDate) } }} }
+                                @else { {{ 'platform.subscription.detail.exemptCleared' | transloco }} }</p>
+                            }
+                            @case ('set-plan') {
+                              <p class="ev-detail"><bdi>{{ planName($any(det['planCode'])) }}</bdi>
+                                @if (det['period']) { · {{ 'platform.subscription.period.' + det['period'] | transloco }} }
+                                @if (det['when'] === 'renewal') { · {{ 'platform.subscription.fields.whenRenewal' | transloco }} }</p>
+                            }
+                          }
+                        }
+                        @if (e.reason) { <p class="ev-reason"><bdi>{{ e.reason }}</bdi></p> }
                         <div class="ev-meta">
                           <span>{{ e.at | appDate: 'datetime' }}</span>
                           @let who = actor(e.actor);
@@ -182,6 +197,7 @@ interface SubscriptionRecord {
     .move { display: inline-flex; align-items: center; gap: 4px; }
     .move tui-icon { font-size: 14px; color: var(--ecms-text-3); }
     .ev-reason { margin: 0; color: var(--ecms-text); white-space: pre-line; overflow-wrap: anywhere; }
+    .ev-detail { margin: 0; color: var(--ecms-text-2); font-size: 13px; }
     .ev-meta { display: flex; flex-wrap: wrap; gap: var(--ecms-space-3); color: var(--ecms-text-3); font: var(--ecms-font-caption); }
   `,
 })
@@ -206,7 +222,7 @@ export class SubscriptionPanel {
   readonly readOnly = signal(false);
   /** names of the platform staff in the timeline (platform-admin:read; otherwise «فريق المنصة») */
   readonly adminNames = signal<ReadonlyMap<number, string>>(new Map());
-  private plans: { code: string; name: L }[] | null = null;
+  private readonly plans = signal<{ code: string; name: L }[] | null>(null);
 
   protected readonly sub = computed(() => this.detail()?.subscription ?? null);
   protected readonly events = computed(() => this.detail()?.events ?? []);
@@ -251,6 +267,7 @@ export class SubscriptionPanel {
       this.readOnly.set(false);
       this.state.set('ready');
       void this.loadAdminNames();
+      if (this.events().some((e) => overrideOfEvent(e) === 'set-plan')) void this.billablePlans();
     } catch (e) {
       const code = (e as { error?: ApiError })?.error?.code;
       if (code === 'subscription_not_found') {
@@ -317,6 +334,12 @@ export class SubscriptionPanel {
     return overrideOfEvent(e);
   }
 
+  /** a plan code of an event → its name when the plans are loaded (billable ones), else the code */
+  protected planName(code: string | undefined): string {
+    const p = this.plans()?.find((x) => x.code === code);
+    return p ? this.i18n.l(p.name) : (code ?? '');
+  }
+
   protected actor(actor: string) {
     return actorOf(actor);
   }
@@ -342,15 +365,16 @@ export class SubscriptionPanel {
   }
 
   private async billablePlans(): Promise<{ code: string; name: L }[]> {
-    if (this.plans) return this.plans;
+    const known = this.plans();
+    if (known) return known;
     try {
       const r = await firstValueFrom(this.models.search<{ code: string; name: L | null; nameAr: string }>('saas-plan', {
         domain: ['billable', '=', true], fields: ['code', 'name', 'nameAr'], order: 'sort asc',
       }));
-      this.plans = r.records.map((p) => ({ code: p.code, name: p.name ?? { ar: p.nameAr, en: p.nameAr } }));
+      this.plans.set(r.records.map((p) => ({ code: p.code, name: p.name ?? { ar: p.nameAr, en: p.nameAr } })));
     } catch {
-      this.plans = [];
+      this.plans.set([]);
     }
-    return this.plans;
+    return this.plans() ?? [];
   }
 }

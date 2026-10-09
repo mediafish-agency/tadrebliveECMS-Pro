@@ -1,6 +1,8 @@
 // Shared look of the /admin/settings sections (each section imports this file as its styleUrl).
 :host { display: block; }
-form { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
+form:not(.form-grid) { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
+/* a note under the fields or the radio cards */
+:is(form, .modes) + .notice { margin-block-start: var(--ecms-space-4); }
 
 /* radio cards (signup mode, enforcement) */
 .modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ecms-space-3); }

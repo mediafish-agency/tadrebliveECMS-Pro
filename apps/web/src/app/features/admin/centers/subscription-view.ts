@@ -5,7 +5,7 @@
  */
 import {
   SUBSCRIPTION_STATES,
-  type SaasSubscriptionDto, type SaasSubscriptionEventDto, type SubscriptionOverride, type SubscriptionState,
+  type ApiError, type SaasSubscriptionDto, type SaasSubscriptionEventDto, type SubscriptionOverride, type SubscriptionState,
 } from '@ecms/shared';
 
 export interface OverrideAction {
@@ -109,4 +109,22 @@ export function overrideOfEvent(e: Pick<SaasSubscriptionEventDto, 'kind' | 'deta
   if (e.kind !== 'admin_override') return null;
   const a = e.details?.['action'];
   return typeof a === 'string' && a in ICONS ? (a as SubscriptionOverride) : null;
+}
+
+/**
+ * Why A1 refused an override (409 `subscription_override_invalid`, `details.why`) — the reasons the console explains
+ * in its own words (platform.subscription.refused.*). `billing_off`: while billing is off nothing may reduce a center's
+ * access (§4.2 rule 6), not even a forced state.
+ */
+export const OVERRIDE_REFUSALS = [
+  'billing_off', 'free_plan', 'not_a_trial', 'already_founding', 'not_founding', 'renewal_needs_price', 'same_state', 'when', 'days',
+] as const;
+export type OverrideRefusal = (typeof OVERRIDE_REFUSALS)[number];
+
+/** The explained reason of a refused override, or null (another error: the API's own message is shown). */
+export function overrideRefusal(err: unknown): OverrideRefusal | null {
+  const body = ((err as { error?: unknown } | null)?.error ?? null) as Partial<ApiError> | null;
+  if (body?.code !== 'subscription_override_invalid') return null;
+  const why = body.details?.['why'];
+  return typeof why === 'string' && (OVERRIDE_REFUSALS as readonly string[]).includes(why) ? (why as OverrideRefusal) : null;
 }

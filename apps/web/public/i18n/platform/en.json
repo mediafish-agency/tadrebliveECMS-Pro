@@ -289,6 +289,22 @@
     "why": {
       "founding": "Does not apply to a founding center",
       "notTrial": "The center is not on a trial"
+    },
+    "refused": {
+      "billing_off": "Billing is not live yet, so no center is ever restricted. A state that reduces the center's access is possible only once billing is on.",
+      "free_plan": "This is a founding center (always free), so this action does not apply.",
+      "not_a_trial": "The center is not on a trial, so there is no trial to extend.",
+      "already_founding": "The center is already a founding center.",
+      "not_founding": "The center is not a founding center.",
+      "renewal_needs_price": "A change at renewal needs a paying center and an active price for the chosen period. Choose Now or add the price first.",
+      "same_state": "The center is already in this state.",
+      "when": "A free plan applies now only, not at renewal.",
+      "days": "The number of days is 1 to 90."
+    },
+    "detail": {
+      "days": "{{n}} more days",
+      "exemptUntil": "Complimentary until {{date}}",
+      "exemptCleared": "Complimentary days removed"
     }
   },
   "plans": {

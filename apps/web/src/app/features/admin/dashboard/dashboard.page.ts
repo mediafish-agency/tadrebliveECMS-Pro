@@ -61,6 +61,18 @@ export class AdminDashboardPage {
   private money = inject(MoneyPipe);
   private num = inject(NumPipe);
 
+  /**
+   * The sections the member's role may see, the rule A3's dashboard trims by (KPIs and the 90-day series need
+   * `saas-subscription:read`, the funnel `signup:read`, leads `lead:read`, alerts `ops-alert:read`; Web Vitals are
+   * everyone's): a hidden section is left out instead of showing «—» everywhere.
+   */
+  protected readonly show = computed(() => ({
+    money: this.access.can('saas-subscription:read'),
+    funnel: this.access.can('signup:read'),
+    leads: this.access.can('lead:read'),
+    alerts: this.access.can('ops-alert:read'),
+  }));
+
   readonly data = signal<PlatformDashboardDto | null>(null);
   /** built from the engine: A3's dashboard endpoint is not served yet */
   readonly partial = signal(false);
