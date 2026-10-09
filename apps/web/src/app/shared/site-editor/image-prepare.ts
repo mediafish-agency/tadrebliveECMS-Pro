@@ -11,7 +11,12 @@
  */
 import { MEDIA_LIMITS, OG_IMAGE } from '@ecms/shared';
 
-export type MediaPrepareCode = 'unsupported' | 'unreadable' | 'too_large';
+/**
+ * Why a file could not be prepared: not an image we take, not decodable, larger than MEDIA_INPUT_MAX_BYTES before
+ * anything is done (`too_large`), or a picture so detailed that no quality step brings one of its files under
+ * MEDIA_LIMITS.maxVariantBytes (`too_detailed`, the server's 2 MB rule).
+ */
+export type MediaPrepareCode = 'unsupported' | 'unreadable' | 'too_large' | 'too_detailed';
 
 export class MediaPrepareError extends Error {
   override readonly name = 'MediaPrepareError';
@@ -126,7 +131,7 @@ async function encode(bitmap: ImageBitmap, doc: Document, d: Draw, types: readon
       if (blob.size <= MEDIA_LIMITS.maxVariantBytes) return { blob, width: d.width, height: d.height };
     }
   }
-  throw new MediaPrepareError('too_large');
+  throw new MediaPrepareError('too_detailed');
 }
 
 /** Decode, scale and encode `file` into the upload set (the OG crop around `focal`). */
@@ -152,7 +157,7 @@ export async function prepareMedia(file: Blob, focal: { x: number; y: number } |
       try {
         variants.push(await encode(bitmap, doc, { width: w, height: h }, ['image/webp']));
       } catch (e) {
-        if (!(e instanceof MediaPrepareError)) throw e;
+        if (!(e instanceof MediaPrepareError) || e.code !== 'too_detailed') throw e;
       }
     }
     const crop = coverCrop(bitmap.width, bitmap.height, OG_IMAGE.width, OG_IMAGE.height, focal);

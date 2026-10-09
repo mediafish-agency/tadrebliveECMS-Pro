@@ -53,17 +53,17 @@ import { LabelFor } from './label-for';
             <li class="item" [class.picked]="selectedId() === m.id" [attr.data-testid]="TID.cms.mediaItem(m.id)">
               @if (mode() === 'pick') {
                 <button type="button" class="thumb" [attr.aria-pressed]="selectedId() === m.id" (click)="pick.emit(m)">
-                  <img [src]="thumb(m)" [alt]="altOf(m)" loading="lazy" decoding="async" />
+                  <img [src]="thumb(m)" [alt]="altOf(m)" [style.object-position]="focalPos(m)" loading="lazy" decoding="async" />
                 </button>
               } @else {
-                <div class="thumb"><img [src]="thumb(m)" [alt]="altOf(m)" loading="lazy" decoding="async" /></div>
+                <div class="thumb"><img [src]="thumb(m)" [alt]="altOf(m)" [style.object-position]="focalPos(m)" loading="lazy" decoding="async" /></div>
               }
               <div class="meta">
                 <bdi class="alt" [class.missing]="!m.alt.ar.trim()">{{ altOf(m) || ('cms.media.noAlt' | transloco) }}</bdi>
                 <span class="info">
                   <bdi dir="ltr">{{ m.width | num }}×{{ m.height | num }}</bdi>
                   @if (m.usage !== undefined) {
-                    <span tuiBadge size="s" [appearance]="m.usage ? 'info' : 'neutral'">{{ 'cms.media.usage' | transloco: { n: (m.usage | num) } }}</span>
+                    <span tuiBadge size="s" [appearance]="m.usage ? 'info' : 'neutral'">{{ m.usage ? ('cms.media.usage' | transloco: { n: (m.usage | num) }) : ('cms.media.unused' | transloco) }}</span>
                   }
                 </span>
               </div>
@@ -99,10 +99,11 @@ import { LabelFor } from './label-for';
       box-shadow: inset 0 0 0 1px var(--ecms-border);
     }
     .item.picked { box-shadow: inset 0 0 0 2px var(--ecms-signal); }
-    .thumb { display: block; aspect-ratio: 4 / 3; padding: 0; border: 0; background: var(--ecms-surface-2); cursor: default; }
+    /* every tile is 4:3 whatever the picture's shape (the picture is cropped to it, never stretching the tile) */
+    .thumb { position: relative; display: block; aspect-ratio: 4 / 3; overflow: hidden; padding: 0; border: 0; background: var(--ecms-surface-2); cursor: default; }
     button.thumb { cursor: pointer; }
     button.thumb:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: -2px; }
-    .thumb img { inline-size: 100%; block-size: 100%; object-fit: cover; display: block; }
+    .thumb img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; display: block; }
     .meta { display: flex; flex-direction: column; gap: 2px; padding: var(--ecms-space-2); min-inline-size: 0; }
     .alt { font: var(--ecms-font-caption); color: var(--ecms-text); overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
     .alt.missing { color: var(--ecms-warn); }
@@ -136,6 +137,8 @@ export class MediaLibrary {
 
   protected readonly thumb = (m: CmsMediaDto) => thumbSrc(m) ?? '';
   protected readonly altOf = (m: CmsMediaDto) => this.i18n.l(m.alt);
+  /** the tile is cropped around the image's focal point, like the site's crops */
+  protected readonly focalPos = (m: CmsMediaDto) => (m.focal ? `${Math.round(m.focal.x * 100)}% ${Math.round(m.focal.y * 100)}%` : null);
   protected readonly hasItems = computed(() => this.store.items().length > 0);
 
   constructor() {

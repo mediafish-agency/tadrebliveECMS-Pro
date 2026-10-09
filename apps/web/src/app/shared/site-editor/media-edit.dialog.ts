@@ -39,7 +39,7 @@ export const ALT_MAX = 200;
             <span class="focal" [style.left.%]="focal().x * 100" [style.top.%]="focal().y * 100" aria-hidden="true"></span>
           </span>
         </button>
-        <small class="field-hint">{{ 'cms.media.focalHint' | transloco }}</small>
+        <small class="field-hint">{{ (ctx.data.upload ? 'cms.media.focalHint' : 'cms.media.focalHintEdit') | transloco }}</small>
       </div>
       <ecms-bilingual-text [label]="'cms.media.alt' | transloco" [value]="alt()" [max]="ALT_MAX" [required]="true" kind="textarea"
                            [missing]="{ ar: !alt().ar.trim(), en: !alt().en.trim() }" [hint]="'cms.media.altHint' | transloco"

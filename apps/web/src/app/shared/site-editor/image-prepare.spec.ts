@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MEDIA_LIMITS } from '@ecms/shared';
-import { MediaPrepareError, coverCrop, fitWithin, mediaFileName, mediaFormData, prepareMedia, variantWidths } from './image-prepare';
+import { MEDIA_INPUT_MAX_BYTES, MediaPrepareError, coverCrop, fitWithin, mediaFileName, mediaFormData, prepareMedia, variantWidths } from './image-prepare';
 
 describe('image-prepare geometry', () => {
   it('fitWithin keeps the aspect, never enlarges, caps the longer side at 2560', () => {
@@ -33,6 +33,11 @@ describe('image-prepare geometry', () => {
   it('refuses SVG and unknown types before decoding', async () => {
     await expect(prepareMedia(new Blob(['<svg/>'], { type: 'image/svg+xml' }))).rejects.toMatchObject({ code: 'unsupported' });
     await expect(prepareMedia(new Blob(['x'], { type: 'application/pdf' }))).rejects.toBeInstanceOf(MediaPrepareError);
+  });
+
+  it('a file over the input limit is refused before decoding, as too_large (not the 2 MB too_detailed)', async () => {
+    const big = { type: 'image/jpeg', size: MEDIA_INPUT_MAX_BYTES + 1 } as Blob;
+    await expect(prepareMedia(big)).rejects.toMatchObject({ code: 'too_large' });
   });
 
   it('builds the multipart body the media endpoint reads', async () => {

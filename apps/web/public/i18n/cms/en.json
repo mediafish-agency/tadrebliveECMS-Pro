@@ -304,8 +304,11 @@
     "prepare": {
       "unsupported": "This file type is not supported. Use PNG, JPEG or WebP.",
       "unreadable": "Could not read the image. Try another file.",
-      "too_large": "The image is too large. The limit is 30 MB."
-    }
+      "too_large": "The image is too large. The limit is 30 MB.",
+      "too_detailed": "The image could not be compressed below 2 MB. Try a smaller or less detailed image."
+    },
+    "unused": "Not used",
+    "focalHintEdit": "Click the most important part of the image to keep it in view in thumbnails, or use the arrow keys. The share image was cropped at upload and does not change."
   },
   "seo": {
     "title": "Title in search results",
