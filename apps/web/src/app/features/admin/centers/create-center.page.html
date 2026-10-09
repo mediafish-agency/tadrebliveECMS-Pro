@@ -3,6 +3,8 @@
 
   @if (!ctx.isPlatform()) {
     <div class="notice warn"><tui-icon icon="@tui.info" /><span>{{ 'platform.platformOnly' | transloco }}</span></div>
+  } @else if (!access.can('tenant:provision')) {
+    <div class="notice warn"><tui-icon icon="@tui.ban" /><span>{{ 'common.notAllowed' | transloco }}</span></div>
   } @else {
     <tui-stepper class="wizard-steps" [activeItemIndex]="stepIndex()" aria-hidden="true">
       <button tuiStep type="button" tabindex="-1" [stepState]="stepIndex() > 0 ? 'pass' : 'normal'"><span class="step-label">{{ 'platform.create.stepDetails' | transloco }}</span></button>
@@ -14,6 +16,11 @@
 
     @switch (phase()) {
       @case ('form') {
+        @if (prefill(); as p) {
+          <div class="notice"><tui-icon icon="@tui.contact-round" />
+            <span>{{ 'platform.create.fromLead' | transloco }} <a [routerLink]="['/leads', p.id]" class="lead-link"><bdi>{{ p.name }}</bdi></a></span>
+          </div>
+        }
         <form [formGroup]="form" (ngSubmit)="submit()" class="stack" novalidate>
           <section class="card">
             <header class="section-header">
@@ -24,7 +31,7 @@
               <div class="field">
                 <tui-textfield>
                   <label tuiLabel>{{ 'platform.create.nameAr' | transloco }}</label>
-                  <input tuiInput formControlName="nameAr" maxlength="120" [attr.data-testid]="TID.platform.nameAr" />
+                  <input tuiInput formControlName="nameAr" maxlength="120" [attr.data-testid]="TIDP.nameAr" />
                 </tui-textfield>
                 <tui-error formControlName="nameAr" />
               </div>
@@ -39,7 +46,7 @@
                 <tui-textfield iconStart="@tui.link">
                   <label tuiLabel>{{ 'platform.create.slug' | transloco }}</label>
                   <input tuiInput formControlName="slug" dir="ltr" class="ltr" maxlength="31" autocapitalize="off" autocomplete="off" spellcheck="false"
-                         (input)="onSlugInput($event)" [attr.data-testid]="TID.platform.slug" />
+                         (input)="onSlugInput($event)" [attr.data-testid]="TIDP.slug" />
                 </tui-textfield>
                 @if (form.controls.slug.touched && form.controls.slug.invalid) {
                   <tui-error [error]="slugError() | transloco" />
@@ -60,7 +67,7 @@
               <div class="field">
                 <tui-textfield>
                   <label tuiLabel>{{ 'platform.create.ownerName' | transloco }}</label>
-                  <input tuiInput formControlName="ownerName" maxlength="120" [attr.data-testid]="TID.platform.ownerName" />
+                  <input tuiInput formControlName="ownerName" maxlength="120" [attr.data-testid]="TIDP.ownerName" />
                 </tui-textfield>
                 <tui-error formControlName="ownerName" />
               </div>
@@ -68,7 +75,7 @@
                 <tui-textfield iconStart="@tui.smartphone">
                   <label tuiLabel>{{ 'platform.create.ownerPhone' | transloco }}</label>
                   <input tuiInput formControlName="ownerPhone" dir="ltr" class="ltr" inputmode="tel" placeholder="010 1234 5678"
-                         [attr.data-testid]="TID.platform.ownerPhone" />
+                         [attr.data-testid]="TIDP.ownerPhone" />
                 </tui-textfield>
                 @if (form.controls.ownerPhone.touched && form.controls.ownerPhone.invalid) {
                   <tui-error formControlName="ownerPhone" />
@@ -90,9 +97,38 @@
             </div>
           </section>
 
+          <section class="card" role="radiogroup" [attr.aria-label]="'platform.create.start' | transloco">
+            <header class="section-header">
+              <span class="section-icon"><tui-icon icon="@tui.calendar-sync" /></span>
+              <div>
+                <h2>{{ 'platform.create.start' | transloco }}</h2>
+                <div class="hint">{{ 'platform.create.startHint' | transloco }}</div>
+              </div>
+            </header>
+            <div class="choices">
+              <label class="choice" [class.on]="startValue() === 'standard'">
+                <input tuiRadio type="radio" formControlName="start" value="standard" [attr.data-testid]="TID.trial" />
+                <span class="choice-text">
+                  <span class="choice-title">{{ 'platform.create.startTrial' | transloco: { days: trialDaysText() } }}</span>
+                  <span class="choice-hint">
+                    @if (planName('standard'); as n) { <span class="plan-name">{{ n }}</span> · }
+                    {{ 'platform.create.startTrialHint' | transloco }}
+                  </span>
+                </span>
+              </label>
+              <label class="choice" [class.on]="startValue() === 'founding'">
+                <input tuiRadio type="radio" formControlName="start" value="founding" [attr.data-testid]="TID.founding" />
+                <span class="choice-text">
+                  <span class="choice-title">{{ 'platform.create.startFounding' | transloco }}</span>
+                  <span class="choice-hint">{{ 'platform.create.startFoundingHint' | transloco }}</span>
+                </span>
+              </label>
+            </div>
+          </section>
+
           <div class="submit-row">
             <button tuiButton type="submit" appearance="accent" size="l" iconStart="@tui.rocket" [loading]="submitting()"
-                    [attr.data-testid]="TID.platform.create">{{ 'platform.create.submit' | transloco }}</button>
+                    [attr.data-testid]="TIDP.create">{{ 'platform.create.submit' | transloco }}</button>
           </div>
         </form>
       }
@@ -110,9 +146,15 @@
             <div class="cred">
               <dt>{{ 'platform.create.status' | transloco }}</dt>
               <dd>
-                <span tuiBadge tuiStatus [appearance]="statusAppearance()" [attr.data-testid]="TID.platform.status" [attr.data-status]="status()?.status">
+                <span tuiBadge tuiStatus [appearance]="statusAppearance()" [attr.data-testid]="TIDP.status" [attr.data-status]="status()?.status">
                   {{ statusOption() ? i18n.l(statusOption()!.label) : status()?.status }}
                 </span>
+              </dd>
+            </div>
+            <div class="cred">
+              <dt>{{ 'platform.create.start' | transloco }}</dt>
+              <dd data-testid="tenant-start">
+                {{ (startValue() === 'founding' ? 'platform.create.startFounding' : 'platform.create.startTrial') | transloco: { days: trialDaysText() } }}
               </dd>
             </div>
             <div class="cred">
@@ -128,7 +170,7 @@
             </div>
             <div class="cred">
               <dt>{{ 'platform.create.ownerPassword' | transloco }}</dt>
-              <dd><bdi dir="ltr" class="mono secret" [attr.data-testid]="TID.platform.password">{{ result()?.ownerPassword }}</bdi><ecms-copy-button [value]="result()?.ownerPassword ?? ''" /></dd>
+              <dd><bdi dir="ltr" class="mono secret" [attr.data-testid]="TIDP.password">{{ result()?.ownerPassword }}</bdi><ecms-copy-button [value]="result()?.ownerPassword ?? ''" /></dd>
             </div>
           </dl>
           <div class="notice warn"><tui-icon icon="@tui.lock-keyhole" /><span>{{ 'platform.create.passwordOnce' | transloco }}</span></div>
@@ -145,7 +187,7 @@
               {{ 'platform.create.copyAll' | transloco }}
             </button>
             <a tuiButton appearance="accent" iconStart="@tui.external-link" class="open" [href]="centerUrl()" target="_blank" rel="noopener"
-               [attr.data-testid]="TID.platform.open">{{ 'platform.create.open' | transloco }}</a>
+               [attr.data-testid]="TIDP.open">{{ 'platform.create.open' | transloco }}</a>
           </div>
         </section>
       }

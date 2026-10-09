@@ -1,0 +1,105 @@
+<div class="col">
+  <section class="section quick">
+    <div class="quick-actions">
+      @if (telLink(); as tel) {
+        <a tuiButton size="s" appearance="secondary" iconStart="@tui.phone" [href]="tel">{{ 'platform.leads.call' | transloco }}</a>
+      }
+      @if (waLink(); as wa) {
+        <a tuiButton size="s" appearance="secondary" iconStart="@tui.message-circle" [href]="wa" target="_blank" rel="noopener noreferrer">
+          {{ 'platform.leads.whatsapp' | transloco }}
+        </a>
+      }
+      @if (canWrite() && !assignedToMe()) {
+        <button tuiButton type="button" size="s" appearance="secondary" iconStart="@tui.user-check" (click)="assignToMe()">{{ 'platform.leads.assignMe' | transloco }}</button>
+      }
+      @if (canConvert() && !tenant()) {
+        <button tuiButton type="button" size="s" appearance="accent" iconStart="@tui.house-plus" (click)="convert()" [attr.data-testid]="TID.leadConvert">
+          {{ 'platform.leads.convert' | transloco }}
+        </button>
+      }
+    </div>
+    @if (tenant(); as t) {
+      <a class="center-link" [routerLink]="['/m/tenant', t.id]">
+        <tui-icon icon="@tui.building-2" />{{ 'platform.leads.converted' | transloco }} <bdi>{{ t.display }}</bdi>
+      </a>
+    }
+  </section>
+
+  <section class="section">
+    <h2 class="section-title">{{ 'platform.leads.followUp' | transloco }}</h2>
+    <form class="follow" [formGroup]="follow" (ngSubmit)="saveFollowUp()" novalidate>
+      <tui-textfield>
+        <label tuiLabel>{{ 'platform.leads.followUpDate' | transloco }}</label>
+        <input tuiInputDate formControlName="date" [readOnly]="!canWrite()" />
+        <tui-calendar *tuiDropdown />
+      </tui-textfield>
+      <ecms-time-input formControlName="time" [label]="'platform.leads.followUpTime' | transloco" [readonly]="!canWrite()" />
+      @if (canWrite()) {
+        <div class="follow-actions">
+          <button tuiButton type="submit" size="s" appearance="secondary" iconStart="@tui.check" [loading]="savingFollow()">{{ 'common.save' | transloco }}</button>
+          @if (rec()?.['nextFollowUpAt']) {
+            <button tuiButton type="button" size="s" appearance="flat" (click)="saveFollowUp(true)" [disabled]="savingFollow()">{{ 'platform.leads.followUpClear' | transloco }}</button>
+          }
+        </div>
+      }
+    </form>
+  </section>
+
+  <section class="section">
+    <h2 class="section-title">{{ 'platform.leads.activities' | transloco }}</h2>
+    @if (canLog()) {
+      <form class="entry" [formGroup]="entry" (ngSubmit)="add()" novalidate>
+        <tui-textfield tuiChevron [stringify]="kindLabel">
+          <label tuiLabel>{{ 'platform.leads.activityKind' | transloco }}</label>
+          <input tuiSelect formControlName="kind" [attr.data-testid]="TID.leadActivityKind" />
+          <tui-data-list *tuiDropdown>
+            @for (k of kinds; track k) { <button tuiOption type="button" [value]="k">{{ 'platform.leads.activity.' + k | transloco }}</button> }
+          </tui-data-list>
+        </tui-textfield>
+        <tui-textfield>
+          <label tuiLabel>{{ 'platform.leads.activityBody' | transloco }}</label>
+          <textarea tuiTextarea formControlName="body" [min]="2" [max]="6" maxlength="2000" [attr.data-testid]="TID.leadActivityBody"></textarea>
+        </tui-textfield>
+        <tui-error formControlName="body" />
+        <div class="due">
+          <tui-textfield>
+            <label tuiLabel>{{ 'platform.leads.dueDate' | transloco }} ({{ 'common.optional' | transloco }})</label>
+            <input tuiInputDate formControlName="dueDate" />
+            <tui-calendar *tuiDropdown />
+          </tui-textfield>
+          <ecms-time-input formControlName="dueTime" [label]="'platform.leads.followUpTime' | transloco" />
+        </div>
+        <div class="entry-actions">
+          <button tuiButton type="submit" size="s" appearance="secondary" iconStart="@tui.plus" [loading]="adding()" [attr.data-testid]="TID.leadActivityAdd">
+            {{ 'platform.leads.addActivity' | transloco }}
+          </button>
+        </div>
+      </form>
+    }
+
+    @if (!activities().length) {
+      <p class="muted">{{ (loading() ? 'common.loading' : 'platform.leads.noActivities') | transloco }}</p>
+    } @else {
+      <ol class="timeline" [attr.data-testid]="TID.leadTimeline">
+        @for (a of activities(); track a.id) {
+          <li class="ev">
+            <span class="ev-ico"><tui-icon [icon]="'@tui.' + icon(a.kind)" /></span>
+            <div class="ev-body">
+              <div class="ev-line">
+                <strong>{{ 'platform.leads.activity.' + a.kind | transloco }}</strong>
+                <span class="ev-at">{{ a.at | appDate: 'datetime' }}</span>
+              </div>
+              @if (a.kind === 'status' && isStatus(a.body)) {
+                <p class="ev-text"><ecms-status-badge [value]="a.body" [options]="statusOptions" /></p>
+              } @else if (a.body) { <p class="ev-text" dir="auto">{{ a.body }}</p> }
+              <div class="ev-meta">
+                @if (a.adminId) { <span><tui-icon icon="@tui.user" /><bdi>{{ a.adminId.display }}</bdi></span> }
+                @if (a.dueAt) { <span><tui-icon icon="@tui.alarm-clock" />{{ 'platform.leads.due' | transloco }} {{ a.dueAt | appDate: 'datetime' }}</span> }
+              </div>
+            </div>
+          </li>
+        }
+      </ol>
+    }
+  </section>
+</div>

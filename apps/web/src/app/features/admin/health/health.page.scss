@@ -1,0 +1,36 @@
+:host { display: block; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ecms-space-4); align-items: start; }
+.muted { color: var(--ecms-text-3); }
+p.muted { margin: 0; }
+.err { color: var(--ecms-bad); }
+/* a failed migration's SQL error: two lines (the whole text in the tooltip and on the center page) */
+.err-cell { max-inline-size: 420px; }
+.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font-size: 12px; text-align: start; }
+.center { color: var(--ecms-link); font-weight: 500; text-decoration: none; }
+.center:hover { text-decoration: underline; }
+.ok-line { display: flex; align-items: center; gap: var(--ecms-space-2); margin: 0; color: var(--ecms-ok); }
+.meters { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ecms-space-3); }
+.meters li { display: flex; flex-direction: column; gap: 4px; }
+.meter-head { display: flex; justify-content: space-between; gap: var(--ecms-space-2); }
+progress { inline-size: 100%; color: var(--ecms-ink); }
+progress.warn { color: var(--ecms-warn); }
+.kv + progress { margin-block-start: var(--ecms-space-3); }
+@media (max-width: 1023.98px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 599.98px) {
+  /* the queue and the jobs as row-cards:  name · state / since / error */
+  .table-wrap.stack-sm {
+    overflow: visible;
+    table, tbody { display: block; }
+    thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+    tbody tr {
+      display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px var(--ecms-space-3);
+      padding: 10px 4px; border-block-start: 1px solid var(--ecms-border);
+    }
+    tbody tr:first-child { border-block-start: 0; }
+    td { display: block; padding: 0; border: 0; white-space: normal; min-inline-size: 0; }
+    .c-name { grid-column: 1; grid-row: 1; }
+    .c-state { grid-column: 2; grid-row: 1; justify-self: end; }
+    .c-since { grid-column: 1 / -1; grid-row: 2; color: var(--ecms-text-2); font-size: 12px; }
+    .c-error { grid-column: 1 / -1; grid-row: 3; max-inline-size: none; }
+  }
+}

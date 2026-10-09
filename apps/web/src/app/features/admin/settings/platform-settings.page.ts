@@ -1,19 +1,132 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { PLATFORM_SCOPE } from '../../platform-admin/platform-api';
-import { AdminPlaceholder } from '../admin-placeholder';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, untracked } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { TuiCell, TuiIcon, TuiTitle, tuiCellOptionsProvider } from '@taiga-ui/core';
+import { TuiAvatar } from '@taiga-ui/kit';
+import { TranslocoPipe } from '@jsverse/transloco';
+import { PageHeader } from '../../../core/ui/page-header';
+import { ADMIN_TID } from '../admin-tid';
+import { PLATFORM_SCOPE } from '../platform-api';
+import { PlatformAccess } from '../platform-access';
+import { PlatformEnforcementSection } from './enforcement.section';
+import { PlatformIntegrationsSection } from './integrations.section';
+import { PlatformLifecycleSection } from './lifecycle.section';
+import { PlatformOtpSection } from './otp.section';
+import { PlatformSignupSection } from './signup.section';
+
+export type PlatformSettingsSectionKey = 'signup' | 'lifecycle' | 'enforcement' | 'otp' | 'integrations';
+
+interface SectionDef {
+  key: PlatformSettingsSectionKey;
+  icon: string;
+  /** any of these */
+  perms: readonly string[];
+}
+
+const SECTIONS: readonly SectionDef[] = [
+  { key: 'signup', icon: 'user-round-plus', perms: ['settings:platform'] },
+  { key: 'lifecycle', icon: 'calendar-clock', perms: ['settings:platform'] },
+  { key: 'enforcement', icon: 'shield-check', perms: ['settings:platform'] },
+  { key: 'otp', icon: 'message-square-lock', perms: ['settings:platform'] },
+  { key: 'integrations', icon: 'plug', perms: ['settings:platform', 'integrations:test'] },
+];
 
 /**
- * /admin/settings/:section — signup, lifecycle, otp, integrations (platform_settings; docs/SAAS-DESIGN.md §5.6).
- * OWNER: W1. p1-0 placeholder.
+ * /admin/settings/:section «إعدادات المنصة» (docs/SAAS-DESIGN.md §5.6): vertical tabs (TuiCell rows, the center
+ * settings' recipe) and one card per section — signup mode and caps, the subscription lifecycle timers, enforcement
+ * off / shadow / on, OTP budgets and the SMS template, and the Odoo integration checks. platform_settings through A3's
+ * settings endpoints; secrets are never shown. An unknown section opens the first one the member may see.
  */
 @Component({
   selector: 'ecms-platform-settings-page',
-  imports: [AdminPlaceholder],
-  providers: [PLATFORM_SCOPE],
-  template: `<ecms-admin-placeholder titleKey="platform.admin.settings" icon="settings" />`,
+  imports: [
+    RouterLink, TranslocoPipe, TuiAvatar, TuiCell, TuiIcon, TuiTitle, PageHeader,
+    PlatformSignupSection, PlatformLifecycleSection, PlatformEnforcementSection, PlatformOtpSection, PlatformIntegrationsSection,
+  ],
+  providers: [PLATFORM_SCOPE, tuiCellOptionsProvider({ size: 'm' })],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div class="page enter">
+      <ecms-page-header [title]="'platform.admin.settings' | transloco" [subtitle]="'platform.settings.subtitle' | transloco" />
+      @if (!sections().length) {
+        <div class="card empty-hint"><tui-icon icon="@tui.ban" /><span>{{ 'common.notAllowed' | transloco }}</span></div>
+      } @else {
+        <div class="layout">
+          <nav class="tabs" [attr.aria-label]="'platform.admin.settings' | transloco">
+            @for (s of sections(); track s.key) {
+              <a tuiCell class="tab" [routerLink]="['/settings', s.key]" [class.on]="s.key === current()" [class.signal-notch]="s.key === current()" replaceUrl
+                 [attr.aria-current]="s.key === current() ? 'page' : null" [attr.data-testid]="TID.settingsTab(s.key)">
+                <span class="tab-ico" size="s" [round]="false" [tuiAvatar]="'@tui.' + s.icon" aria-hidden="true"></span>
+                <span tuiTitle class="tab-text">
+                  <span class="tab-title">{{ 'platform.settings.sections.' + s.key | transloco }}</span>
+                  <span tuiSubtitle class="tab-hint">{{ 'platform.settings.hints.' + s.key | transloco }}</span>
+                </span>
+              </a>
+            }
+          </nav>
+          <div class="body">
+            @switch (current()) {
+              @case ('signup') { <ecms-platform-signup-section /> }
+              @case ('lifecycle') { <ecms-platform-lifecycle-section /> }
+              @case ('enforcement') { <ecms-platform-enforcement-section /> }
+              @case ('otp') { <ecms-platform-otp-section /> }
+              @case ('integrations') { <ecms-platform-integrations-section /> }
+            }
+          </div>
+        </div>
+      }
+    </div>
+  `,
+  styles: `
+    .layout { display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: 24px; align-items: start; }
+    .tabs {
+      display: flex; flex-direction: column; gap: 2px; position: sticky; inset-block-start: 16px; padding: 8px;
+      background: var(--ecms-surface); border-radius: var(--ecms-radius-l); box-shadow: var(--ecms-elevation-1);
+    }
+    .tab { border-radius: var(--ecms-radius-m); text-decoration: none; color: var(--ecms-text-2);
+      transition: background-color var(--ecms-dur) var(--ecms-ease), color var(--ecms-dur) var(--ecms-ease); }
+    .tab:hover, .tab.on { background: var(--ecms-surface-2); color: var(--ecms-text); }
+    .tab:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: -2px; }
+    .tab.signal-notch::before { inset-inline-start: -8px; }
+    .tab-ico { align-self: center; background: var(--ecms-surface-2); color: var(--ecms-text-2); }
+    .tab.on .tab-ico { background: var(--ecms-ink); color: var(--ecms-on-ink); }
+    .tab-text { min-inline-size: 0; }
+    .tab-title { font-weight: 500; line-height: 1.4; }
+    .tab .tab-hint { display: block; color: var(--ecms-text-3); line-height: 1.4; min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
+    .body { min-inline-size: 0; display: flex; flex-direction: column; gap: 12px; }
+    .empty-hint { display: flex; align-items: center; gap: 8px; color: var(--ecms-text-2); }
+    @media (max-width: 959.98px) {
+      .layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+      .tabs { flex-direction: row; overflow-x: auto; position: static; padding: 0 16px; gap: 8px; background: none; box-shadow: none;
+        scrollbar-width: none; margin-inline: -16px; }
+      .tab { flex: none; min-block-size: 44px; box-sizing: border-box; padding-block: 6px; padding-inline: 6px 14px; border-radius: var(--ecms-radius-pill);
+        border: 1px solid var(--ecms-border); background: var(--ecms-surface); }
+      .tab.signal-notch::before { display: none; }
+      .tab.on { border-color: var(--ecms-ink); }
+      .tab .tab-ico { --t-size: 28px; border-radius: 50%; }
+      .tab .tab-hint { display: none; }
+    }
+  `,
 })
 export class PlatformSettingsPage {
-  /** route param (withComponentInputBinding): signup | lifecycle | otp | integrations */
+  protected readonly TID = ADMIN_TID;
+  /** route param (withComponentInputBinding): signup | lifecycle | enforcement | otp | integrations */
   readonly section = input<string | undefined>(undefined);
+  private access = inject(PlatformAccess);
+  private router = inject(Router);
+  protected readonly sections = computed(() => SECTIONS.filter((s) => this.access.canAny(...s.perms)));
+  protected readonly current = computed<PlatformSettingsSectionKey | null>(() => {
+    const visible = this.sections();
+    return visible.find((s) => s.key === this.section())?.key ?? visible[0]?.key ?? null;
+  });
+
+  constructor() {
+    // an unknown or forbidden section: show the first allowed one in the address bar too
+    effect(() => {
+      const cur = this.current();
+      const asked = this.section();
+      untracked(() => {
+        if (cur && asked !== cur) void this.router.navigate(['/settings', cur], { replaceUrl: true });
+      });
+    });
+  }
 }

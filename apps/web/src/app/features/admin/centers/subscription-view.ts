@@ -1,0 +1,112 @@
+/**
+ * Pure rules of the center-detail «اشتراك المركز» panel (docs/SAAS-DESIGN.md §4.6): which overrides a staff member is
+ * offered for a subscription, how timeline events read, the days left. The API (A1) enforces all of it again; this
+ * only keeps the console from offering what would be refused. Unit-tested in subscription-view.spec.ts.
+ */
+import {
+  SUBSCRIPTION_STATES,
+  type SaasSubscriptionDto, type SaasSubscriptionEventDto, type SubscriptionOverride, type SubscriptionState,
+} from '@ecms/shared';
+
+export interface OverrideAction {
+  action: SubscriptionOverride;
+  icon: string;
+  /** shown but disabled, with the reason key (platform.subscription.why.*) */
+  disabledWhy: string | null;
+}
+
+/** The permission an override needs (platform-perms.ts): extending a trial is also support's; the rest is accounting / owner. */
+export function overridePerm(action: SubscriptionOverride): string {
+  return action === 'extend-trial' ? 'subscription:extend_trial' : 'subscription:override';
+}
+
+const ICONS: Record<SubscriptionOverride, string> = {
+  'extend-trial': 'calendar-plus',
+  exempt: 'gift',
+  'set-founding': 'award',
+  'set-plan': 'badge-percent',
+  'force-state': 'git-branch',
+  note: 'sticky-note',
+};
+
+/** Trial states an extension applies to: still running, or ended unpaid (past_due after a trial, no paid period yet). */
+const TRIAL_LIKE: readonly SubscriptionState[] = ['trialing', 'past_due'];
+
+/**
+ * The override buttons for `sub`, in display order, for a member whose permissions are `can`. An action the member
+ * may not run is left out; one that does not apply to this subscription is shown disabled with the reason.
+ */
+export function overrideActions(sub: Pick<SaasSubscriptionDto, 'state' | 'billingMode' | 'currentPeriodStart'>, can: (perm: string) => boolean): OverrideAction[] {
+  const free = sub.billingMode === 'free';
+  const why = (action: SubscriptionOverride): string | null => {
+    switch (action) {
+      case 'extend-trial':
+        if (free) return 'founding';
+        return TRIAL_LIKE.includes(sub.state) && !(sub.state === 'past_due' && sub.currentPeriodStart) ? null : 'notTrial';
+      case 'exempt':
+      case 'set-plan':
+      case 'force-state':
+        return free ? 'founding' : null;
+      default:
+        return null;
+    }
+  };
+  return (['extend-trial', 'exempt', 'set-plan', 'set-founding', 'force-state', 'note'] as const)
+    .filter((a) => can(overridePerm(a)))
+    .map((action) => ({ action, icon: ICONS[action], disabledWhy: why(action) }));
+}
+
+/** States a forced move may target (never the current one). The API refuses what §4.1 does not allow. */
+export function forceStateTargets(current: SubscriptionState): SubscriptionState[] {
+  return SUBSCRIPTION_STATES.filter((s) => s !== current);
+}
+
+/** Whole days from `today` to the end date (inclusive end, Cairo dates); null without an end; negative when past. */
+export function daysLeft(end: string | null | undefined, today: string): number | null {
+  if (!end) return null;
+  const a = Date.parse(`${today.slice(0, 10)}T00:00:00Z`);
+  const b = Date.parse(`${end.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(a) || Number.isNaN(b)) return null;
+  return Math.round((b - a) / 86_400_000);
+}
+
+/** The date the panel counts down to, by state: the trial end, the grace end, the read-only end, the lock end. */
+export function countdownTarget(sub: SaasSubscriptionDto): { key: 'trial' | 'grace' | 'readOnly' | 'locked' | 'period'; date: string } | null {
+  if (sub.billingMode === 'free') return null;
+  switch (sub.state) {
+    case 'trialing': return sub.trialEndsAt ? { key: 'trial', date: sub.trialEndsAt } : null;
+    case 'past_due': return sub.graceEndsAt ? { key: 'grace', date: sub.graceEndsAt } : null;
+    case 'read_only': case 'cancelled': return sub.readOnlyEndsAt ? { key: 'readOnly', date: sub.readOnlyEndsAt } : null;
+    case 'locked': return sub.lockedEndsAt ? { key: 'locked', date: sub.lockedEndsAt } : null;
+    case 'active': return sub.currentPeriodEnd ? { key: 'period', date: sub.currentPeriodEnd } : null;
+    default: return null;
+  }
+}
+
+export type ActorKind = 'system' | 'odoo' | 'admin' | 'owner' | 'other';
+
+/** `subscription_events.actor`: system | odoo | admin:<id> | owner:<userId>. */
+export function actorOf(actor: string): { kind: ActorKind; id: number | null } {
+  if (actor === 'system' || actor === 'odoo') return { kind: actor, id: null };
+  const m = /^(admin|owner):(\d+)$/.exec(actor);
+  return m ? { kind: m[1] as 'admin' | 'owner', id: Number(m[2]) } : { kind: 'other', id: null };
+}
+
+const EVENT_ICONS: Record<string, string> = {
+  trial_started: 'play', invoice_issued: 'receipt-text', paid: 'banknote', period_extended: 'calendar-plus', state_changed: 'arrow-right-left',
+  shadow_transition: 'eye', admin_override: 'shield-user', reminder_sent: 'bell', backfill_founding: 'award', env_switch_cancel: 'circle-x', note: 'sticky-note',
+};
+
+export function eventIcon(e: Pick<SaasSubscriptionEventDto, 'kind'>): string {
+  return EVENT_ICONS[e.kind] ?? 'circle-dot';
+}
+
+/** Event kinds with their own label (platform.subscription.events.*); others show the raw kind. */
+export const KNOWN_EVENT_KINDS: ReadonlySet<string> = new Set(Object.keys(EVENT_ICONS));
+
+/** The override an `admin_override` event recorded (details.action), when it names a known one. */
+export function overrideOfEvent(e: Pick<SaasSubscriptionEventDto, 'kind' | 'details'>): SubscriptionOverride | null {
+  if (e.kind !== 'admin_override') return null;
+  const a = e.details?.['action'];
+  return typeof a === 'string' && a in ICONS ? (a as SubscriptionOverride) : null;
+}

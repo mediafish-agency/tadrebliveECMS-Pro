@@ -1,0 +1,66 @@
+import { Injectable, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Observable, map } from 'rxjs';
+import { provideTranslocoScope } from '@jsverse/transloco';
+import { API, type CreateTenantRequest, type CreateTenantResponse, type ProvisionStatus, type TenantDomainInfo } from '@ecms/shared';
+
+export const PLATFORM_SCOPE = provideTranslocoScope('platform');
+
+export type TenantAction = 'suspend' | 'activate' | 'retry' | 'migrate';
+
+/** A tenant record from the generic engine (/api/m/tenant/:id on the platform host). */
+export interface TenantRecord {
+  id: number;
+  slug: string;
+  nameAr: string;
+  nameEn: string | null;
+  primaryDomain: string | null;
+  status: ProvisionStatus['status'];
+  ownerName: string | null;
+  ownerPhone: string | null;
+  dbName: string | null;
+  schemaVersion: number | null;
+  migrationError: string | null;
+  createdAt: string | null;
+}
+
+/** OWNER: F1. Platform console endpoints (centers provisioning, lifecycle, domains). */
+@Injectable({ providedIn: 'root' })
+export class PlatformApi {
+  private http = inject(HttpClient);
+
+  createTenant(body: CreateTenantRequest): Observable<CreateTenantResponse> {
+    return this.http.post<CreateTenantResponse>(API.platform.tenants, body);
+  }
+  status(tenantId: number): Observable<ProvisionStatus> {
+    return this.http.get<ProvisionStatus>(API.platform.tenantStatus(tenantId));
+  }
+  action(tenantId: number, action: TenantAction): Observable<Partial<ProvisionStatus> | null> {
+    return this.http.post<Partial<ProvisionStatus> | null>(API.platform.tenantAction(tenantId, action), {});
+  }
+  domains(tenantId: number): Observable<TenantDomainInfo[]> {
+    return this.http
+      .get<TenantDomainInfo[] | { domains: TenantDomainInfo[] }>(API.platform.tenantDomains(tenantId))
+      .pipe(map((r) => (Array.isArray(r) ? r : (r.domains ?? []))));
+  }
+  addDomain(tenantId: number, domain: string): Observable<TenantDomainInfo> {
+    return this.http.post<TenantDomainInfo>(API.platform.tenantDomains(tenantId), { domain });
+  }
+  verifyDomain(domainId: number): Observable<TenantDomainInfo> {
+    return this.http.post<TenantDomainInfo>(API.platform.verifyDomain(domainId), {});
+  }
+  deleteDomain(domainId: number): Observable<void> {
+    return this.http.delete<void>(API.platform.domain(domainId));
+  }
+}
+
+/** Shared status-option colors (ok / warn / bad / info / muted) → tuiBadge tuiStatus appearances. */
+export function statusAppearance(color: string | null | undefined): string {
+  switch (color) {
+    case 'ok': return 'positive';
+    case 'warn': return 'warning';
+    case 'bad': return 'negative';
+    case 'info': return 'info';
+    default: return 'neutral';
+  }
+}
