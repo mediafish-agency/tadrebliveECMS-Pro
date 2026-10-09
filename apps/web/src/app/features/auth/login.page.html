@@ -58,6 +58,7 @@
         <p class="subtitle">{{ (ctx.isPlatform() ? 'auth.platformSubtitle' : 'auth.subtitle') | transloco }}</p>
 
         <form [formGroup]="form" (ngSubmit)="submit()" [attr.data-testid]="TID.login.form" novalidate>
+          @if (handoff() !== 'none') { <ecms-handoff-notice [state]="handoff()" /> }
           @if (error(); as msg) {
             <div class="notice bad" role="alert" [attr.data-testid]="TID.login.error">
               <tui-icon icon="@tui.circle-alert" /><span>{{ msg }}</span>
@@ -66,8 +67,8 @@
 
           <div class="field">
             <tui-textfield [iconStart]="ctx.isPlatform() ? '@tui.at-sign' : '@tui.user'">
-              <label tuiLabel>{{ (ctx.isPlatform() ? 'auth.email' : 'auth.login') | transloco }}</label>
-              <input tuiInput formControlName="login" dir="ltr" class="ltr" autocomplete="username" autocapitalize="off" spellcheck="false"
+              <label tuiLabel for="login-id">{{ (ctx.isPlatform() ? 'auth.email' : 'auth.login') | transloco }}</label>
+              <input tuiInput id="login-id" formControlName="login" dir="ltr" class="ltr" autocomplete="username" autocapitalize="off" spellcheck="false"
                      [type]="ctx.isPlatform() ? 'email' : 'text'" [attr.inputmode]="ctx.isPlatform() ? 'email' : null"
                      [attr.data-testid]="TID.login.login" autofocus />
             </tui-textfield>
@@ -80,8 +81,8 @@
 
           <div class="field">
             <tui-textfield iconStart="@tui.lock">
-              <label tuiLabel>{{ 'auth.password' | transloco }}</label>
-              <input tuiInput formControlName="password" [type]="showPassword() ? 'text' : 'password'" dir="ltr" class="ltr"
+              <label tuiLabel for="login-password">{{ 'auth.password' | transloco }}</label>
+              <input tuiInput id="login-password" formControlName="password" [type]="showPassword() ? 'text' : 'password'" dir="ltr" class="ltr"
                      autocomplete="current-password" [attr.data-testid]="TID.login.password" />
               <button tuiIconButton type="button" appearance="icon" size="xs" class="eye"
                       [iconStart]="showPassword() ? '@tui.eye-off' : '@tui.eye'"
