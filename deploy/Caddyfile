@@ -35,7 +35,7 @@ import caddy/center.caddy
 #   platform_site  the marketing site (ecms-site) at the root, the console's old paths 308 → /admin{uri}
 ecms.tadreb.live {
 	import site_internal
-	import prod platform_spa
+	import prod platform_site
 	import access_log
 }
 
