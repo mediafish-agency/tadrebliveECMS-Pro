@@ -11,8 +11,15 @@
 # The first rule of every site block: renderer-internal endpoints (/__site/*, docs/SAAS-DESIGN.md §1.2) are never
 # proxied, on any host. A `handle` with a matcher, not a bare `respond`: Caddy runs `respond` after the `handle` blocks,
 # so a catch-all `handle` (the SPA, ecms-site) would answer first.
+# Caddy's path matchers see the CLEANED path, but reverse_proxy forwards the path as sent: `/__site/..` (→ `/`) or
+# `/__site/purge/..` (→ `/__site`) would pass the first rule and reach the upstream as `/__site/…`. The second one
+# looks at the path as sent (percent-decoded, not cleaned): a `__site` segment anywhere, in any case, never leaves Caddy.
 (site_internal) {
 	handle /__site/* {
+		respond 404
+	}
+	@siteInternalAsSent expression `{http.request.uri.path}.matches('(?i)(^|/)__site(/|$)')`
+	handle @siteInternalAsSent {
 		respond 404
 	}
 }

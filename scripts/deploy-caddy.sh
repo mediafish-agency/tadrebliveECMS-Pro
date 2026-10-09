@@ -159,7 +159,7 @@ systemctl reload caddy || restore "systemctl reload caddy"
 H=$TMP/probe.h; B=$TMP/probe.b
 # fetch HOST PATH [METHOD] → the status code; headers in $H, body in $B
 fetch() {
-  curl -sS -o "$B" -D "$H" -w '%{http_code}' --max-time 15 --resolve "$1:$PORT:127.0.0.1" -X "${3:-GET}" \
+  curl -sS -o "$B" -D "$H" -w '%{http_code}' --max-time 15 --path-as-is --resolve "$1:$PORT:127.0.0.1" -X "${3:-GET}" \
     "$SCHEME://$1:$PORT$2" 2>/dev/null || true # curl writes 000 itself when it gets no answer
 }
 header() { tr -d '\r' < "$H" | grep -i "^$1:" | head -1 | cut -d: -f2- | sed 's/^ *//'; }
@@ -221,6 +221,13 @@ if feature '"path":["/__site/*"]' '/__site/*' 'import site_internal'; then
     label=$([ "$h" = "$PLATFORM" ] && echo platform || echo center)
     s=$(fetch "$h" /__site/purge); check "$label GET /__site/purge" 404 "$s"
     s=$(fetch "$h" /__site/purge POST); check "$label POST /__site/purge" 404 "$s"
+  done
+fi
+# the same rule on the path as sent (Caddy's matchers clean /__site/health/.. to /__site; it is proxied as sent)
+if feature '"name":"siteInternalAsSent"' '/__site (as sent)' '@siteInternalAsSent'; then
+  for h in "$PLATFORM" "$CENTER"; do
+    label=$([ "$h" = "$PLATFORM" ] && echo platform || echo center)
+    s=$(fetch "$h" /__site/health/..); check "$label GET /__site/health/.. (as sent)" 404 "$s"
   done
 fi
 if feature '"path":["/robots.txt"]' robots.txt 'handle /robots.txt'; then

@@ -62,8 +62,11 @@ function get(base: string, host: string, path: string, method = 'GET'): Promise<
 async function contract(base: string, center: string): Promise<void> {
   const home = await get(base, 'ecms.localhost', '/');
   expect(home.headers['x-ecms-renderer'], 'platform / is ecms-site').toBe('site');
-  for (const host of ['ecms.localhost', center, 'www.ecms.localhost']) {
-    for (const method of ['GET', 'POST']) expect((await get(base, host, '/__site/purge', method)).status, `${method} ${host}/__site/purge`).toBe(404);
+  // every host: the platform, a center, www, a custom domain, an IP literal; also a path Caddy's matchers clean to `/`
+  for (const host of ['ecms.localhost', center, 'www.ecms.localhost', 'school.example.com', '127.0.0.1']) {
+    for (const method of ['GET', 'POST']) {
+      for (const path of ['/__site/purge', '/__site/health/..']) expect((await get(base, host, path, method)).status, `${method} ${host}${path}`).toBe(404);
+    }
   }
   const legacy = await get(base, 'ecms.localhost', '/m/tenant');
   expect(legacy.status).toBe(308);

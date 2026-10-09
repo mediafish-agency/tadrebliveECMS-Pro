@@ -103,7 +103,8 @@ What it does:
    (SPA; `/login` with `X-Frame-Options: DENY`), center `/r/x` and `/s/x` (`X-Robots-Tag: noindex`), the SPA's
    `main-<hash>.js` → `Cache-Control: … immutable`; in the M1.0 state `/m/tenant?q=1` → 308 `/admin/m/tenant?q=1` and
    `/downloads` → the SPA. Feature probes, only when the shipped set has the rule (so an older Caddyfile ships, or rolls
-   back, too): `GET` and `POST /__site/purge` → 404 on both hosts, `/robots.txt` (`Disallow: /` on centers, and on the
+   back, too): `GET` and `POST /__site/purge` → 404 on both hosts (and `/__site/health/..` sent as is, `curl
+   --path-as-is`), `/robots.txt` (`Disallow: /` on centers, and on the
    platform before M1.0; ecms-site's after), `/files/` misses and non-images → 404 (never the SPA), `/__preview/x` →
    the API with `noindex`, `www.ecms.tadreb.live` → 308 (a warning only: its certificate comes in the background);
 5. any failure (swap, reload or a probe) → the backup goes back and Caddy reloads; exit 1.
@@ -125,7 +126,7 @@ and directories, the access log. The rules are snippet files in `deploy/caddy/`,
 
 | File | Snippets | Used by |
 |---|---|---|
-| `common.caddy` | `(site_internal)` — `/__site/*` → 404, the first import of every host block; `(common)` — compression (not the SSE stream), `/r/*` `/s/*` (and under `/admin`) noindex + no access log, HSTS, nosniff, the `?` defaults (`X-Frame-Options DENY`, `Referrer-Policy`, the SPA's CSP), each its own directive | every host |
+| `common.caddy` | `(site_internal)` — `/__site/*` → 404, and any path with a `__site` segment as sent (`/__site/..` and the like, which Caddy's matchers clean to `/` but the proxy forwards as sent), the first import of every host block; `(common)` — compression (not the SSE stream), `/r/*` `/s/*` (and under `/admin`) noindex + no access log, HSTS, nosniff, the `?` defaults (`X-Frame-Options DENY`, `Referrer-Policy`, the SPA's CSP), each its own directive | every host |
 | `api.caddy` | `(api)` — `/api/*` (12 MB bodies) and the unbuffered SSE stream; `(preview)` — `/__preview/*` → the API, noindex, no access log; `/media/*` fonts with `Access-Control-Allow-Origin: *` (the sandboxed preview frame) | `api` every host; `preview` the platform |
 | `files.caddy` | `(files)` — `/files/*` from `FILES_DIR`: PNG / JPEG / WebP names only, immutable, `default-src 'none'; sandbox`, any miss a plain uncached 404; `(downloads)` — `/downloads/*` as before | every host |
 | `spa.caddy` | `(spa)` — the SPA answers every path left (Release 0); `(spa_paths)` — `SPA_ROOT_PATHS` → `index.html`; `(assets)` — a file of the build (`@asset { file … ; not path */ /index.html }`), immutable when hashed or `?v=`; `(robots_disallow)` | see the host snippets |
@@ -584,7 +585,8 @@ The DB server is shared with other clients: **no restart, nothing touched but th
 `deploy/systemd/ecms-site.service`: its own dynamic user (not `ecms`: it cannot read `.pgpass`, the backups, the
 imports or `/etc/ecms/*`, nor see or signal ecms-api), `/etc/ecms/api.env` without the staff secrets (`DB_PASSWORD`
 and `ECMS_SECRET_KEYS_OLD` removed, `JWT_SECRET` replaced by a placeholder that is no secret: the renderer faces the
-internet and never signs or checks a token), the DB CA copied in as a credential, `--max-old-space-size=256`,
+internet and never signs or checks a token), `NODE_ENV=production` forced (outside production it takes its origin and
+cache keys from the `Host` header and serves `/files` itself), the DB CA copied in as a credential, `--max-old-space-size=256`,
 `MemoryHigh=400M`, `MemoryMax=512M`, read-only `/srv/ecms`, `ProtectSystem=strict`, a system-call filter; loopback
 only (`BIND=127.0.0.1` forced by the unit, `SITE_PORT` from the env file, 3001 = Caddy's upstream). It needs systemd ≥
 247 (`LoadCredential=`; `systemctl --version`), and the release readable by any user (`scripts/deploy.sh` sets

@@ -121,7 +121,9 @@ describe('deploy/Caddyfile + deploy/caddy: static rules', () => {
     const local = siteBlocks(LOCAL_CADDYFILE);
     expect(local.size).toBe(3);
     for (const [address, body] of [...blocks, ...wildcard, ...local]) expect(body.trimStart().startsWith('import site_internal\n'), address).toBe(true);
-    expect(SNIPPETS.get('common.caddy')).toMatch(/\(site_internal\) \{\n\thandle \/__site\/\* \{\n\t\trespond 404\n\t\}\n\}/);
+    expect(SNIPPETS.get('common.caddy')).toMatch(
+      /\(site_internal\) \{\n\thandle \/__site\/\* \{\n\t\trespond 404\n\t\}\n\t@siteInternalAsSent expression `\{http\.request\.uri\.path\}\.matches\('\(\?i\)\(\^\|\/\)__site\(\/\|\$\)'\)`\n\thandle @siteInternalAsSent \{\n\t\trespond 404\n\t\}\n\}/,
+    );
   });
 
   it('www → 308 to the platform host; X-Frame-Options is a default the upstream may override; robots.txt disallows all', () => {
@@ -433,17 +435,33 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
 
   it('center hosts route exactly as the Caddyfile Release 0 shipped, /files/* aside; so does the platform before M1.0, plus the preview', () => {
     const r0 = adapt(join(fx.dir, 'adapt-r0'), readFileSync(join(__dirname, 'fixtures/Caddyfile.release0'), 'utf8'));
-    const now = adapt(join(fx.dir, 'adapt-now'), CADDYFILE);
-    expect(CADDYFILE).toMatch(/^\timport prod platform_spa$/m); // the state that ships until the M1.0 switch
+    // whichever state the file ships in (docs/OPS.md §4.2 flips it in a commit and runs this spec), its Release 0 state
+    // is the comparison; the M1.0 state is probed below
+    expect(CADDYFILE).toMatch(/^\timport prod platform_(spa|site)$/m);
+    const now = adapt(join(fx.dir, 'adapt-now'), CADDYFILE.replace(/^\timport prod platform_site$/m, '\timport prod platform_spa'));
+    // (site_internal) gained a second rule, on the path as sent (common.caddy), and with it Caddy now sorts both first
+    // among the host's handle blocks (Release 0 had /__site/* among the others; their paths never overlap): compared
+    // apart from the rest, which keeps its order
+    const siteRule = '"path":["/__site/*"]';
+    const asSent = '"name":"siteInternalAsSent"';
+    const others = (lines: string[], also: string[] = []) => withoutRoutes(lines, [siteRule, asSent, ...also]);
     const center = hostRoutes(now, null);
     expect(center.join('\n')).toContain('"path":["/files/*"]');
-    expect(withoutRoutes(center, ['"/files/*"'])).toEqual(hostRoutes(r0, null));
+    expect(others(center, ['"/files/*"'])).toEqual(others(hostRoutes(r0, null)));
     const platform = hostRoutes(now, 'ecms.tadreb.live');
-    const added = ['"/files/*"', '"/__preview/*"', '"/media/*"'];
+    const added = ['"/files/*"', '"/__preview/*"', '"/media/*"', asSent];
     for (const m of added) expect(platform.join('\n'), m).toContain(m);
     for (const m of added) expect(hostRoutes(r0, 'ecms.tadreb.live').join('\n'), m).not.toContain(m);
-    expect(withoutRoutes(platform, added)).toEqual(hostRoutes(r0, 'ecms.tadreb.live'));
-    expect(hostRoutes(now, 'www.ecms.tadreb.live')).toEqual(hostRoutes(r0, 'www.ecms.tadreb.live'));
+    expect(others(platform, added)).toEqual(others(hostRoutes(r0, 'ecms.tadreb.live')));
+    expect(others(hostRoutes(now, 'www.ecms.tadreb.live'))).toEqual(others(hostRoutes(r0, 'www.ecms.tadreb.live')));
+    for (const [cfg, host] of [[now, null], [now, 'ecms.tadreb.live'], [now, 'www.ecms.tadreb.live'], [r0, null], [r0, 'www.ecms.tadreb.live']] as const) {
+      // the handle blocks are the top-level routes whose own handlers are all in their sub-routes (`"handle":[]`)
+      const blocks = hostRoutes(cfg, host).filter((l) => !l.startsWith(' ') && l.includes('"handle":[]'));
+      const rules = blocks.filter((l) => l.includes(siteRule) || l.includes(asSent));
+      expect(rules, host ?? 'center').toHaveLength(cfg === now ? 2 : 1);
+      // the first rules a request meets in every block (R0: the same /__site/* block, wherever Caddy sorted it)
+      if (cfg === now) expect(blocks.slice(0, 2), host ?? 'center').toEqual(rules);
+    }
     // the same certificates, the same access log, no error routes
     expect(now.apps.tls).toEqual(r0.apps.tls);
     expect(now.logging).toEqual(r0.logging);
@@ -460,17 +478,24 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
   });
 
   it('every host, both states: /__site/* is 404 for GET and POST, and never reaches ecms-site', async () => {
+    up.siteSeen.length = 0;
+    // the platform, a center, www, a custom domain (the on-demand TLS block), IP literals, odd spellings of the platform
+    const hosts = ['ecms.localhost', 'uidemo.ecms.localhost', 'www.ecms.localhost', 'school.example.com', '127.0.0.1', '[::1]', 'ECMS.LOCALHOST', 'ecms.localhost.'];
     for (const r of [spa, site]) {
-      for (const host of ['ecms.localhost', 'uidemo.ecms.localhost', 'www.ecms.localhost']) {
+      for (const host of hosts) {
         for (const method of ['GET', 'POST', 'HEAD']) {
           for (const path of ['/__site/purge', '/__site/health', '/__SITE/purge', '/%5F%5Fsite/purge', '/%5f%5fsite/health', '//__site/purge', '/__site//purge',
-            '/__site%2Fpurge', '/__site%2fhealth', '/./__site/purge', '/x/../__site/purge', '/__site/purge?x=1']) {
+            '/__site%2Fpurge', '/__site%2fhealth', '/./__site/purge', '/x/../__site/purge', '/__site/purge?x=1',
+            // cleaned by Caddy's matchers to `/` or `/__site`, but proxied as sent: the as-sent rule
+            '/__site/..', '/__site/purge/..', '/__site/%2e%2e/', '/__SiTe/health/..', '/x/../__site/..', '/__site']) {
             expect((await get(r.port, host, path, method)).status, `${method} ${host}${path}`).toBe(404);
           }
         }
       }
     }
-    expect(up.siteSeen.filter((s) => /__site/i.test(decodeURIComponent(s.path)))).toEqual([]);
+    expect(up.siteSeen.filter((s) => /(^|\/)__site(\/|$)/i.test(decodeURIComponent(s.path)))).toEqual([]);
+    // a path that only starts like it is no internal endpoint: the site's (or the SPA's) as before
+    expect((await get(site.port, 'ecms.localhost', '/__siteX')).headers['x-ecms-renderer']).toBe('site');
   });
 
   it('before M1.0 (platform_spa) the platform is the SPA as in Release 0; centers are the SPA in both states', async () => {
@@ -773,7 +798,8 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
       expect(r.status, r.stdout + r.stderr).toBe(0);
       expect(r.stdout).not.toContain('✗');
       for (const probe of ['✓ center / (SPA)', '✓ center /admin/login (SPA)', '✓ platform GET /__site/purge', '✓ center /robots.txt', '✓ www → 308',
-        '✓ platform /files/ miss → 404', '✓ center /files/*.svg → 404', '✓ platform /__preview/x (API, noindex)']) {
+        '✓ platform /files/ miss → 404', '✓ center /files/*.svg → 404', '✓ platform /__preview/x (API, noindex)', '✓ platform GET /__site/health/.. (as sent)',
+        '✓ center GET /__site/health/.. (as sent)']) {
         expect(r.stdout).toContain(probe);
       }
       expect(r.stdout).toMatch(/✓ hashed \/main-44L3RM36\.js immutable/);
