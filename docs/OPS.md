@@ -37,6 +37,22 @@ off-site copy installed). Kept as the record of what ran.
 Acceptance (§9 of the design): every existing host and link behaves the same; `/admin/login` works on the platform
 host; the restore drill passes; hashed chunks are `immutable`.
 
+### 2.1 Phase 1, in order (M1.0 → M1.3)
+
+Code always before the Caddy set that routes to it; each step is its own run, with its own way back (§5).
+1. **Once, before the first Phase 1 deploy:** the backup (Release 0 step 1); `FILES_DIR=/var/lib/ecms/files` in
+   `/etc/ecms/api.env` and the directory (§12.4: `scripts/deploy.sh` refuses a Phase 1 release without them); the
+   `ecms_site_ro` DBA step (§12.1, or its fallback URL) and `SITE_DATABASE_URL` (§12.2 step 1).
+2. **Code:** `bash scripts/deploy.sh` (platform migration 0002 runs; nothing changes at the platform's root: Caddy still
+   sends it to the SPA). Then the ecms-site unit (§12.2): from now on every deploy restarts and checks it.
+3. **Caddy split, Release 0 state:** `deploy/Caddyfile` as committed (`import prod platform_spa`) through
+   `deploy-caddy.sh --dry-run`, then for real (§4). Centers answer as before; `/files/*` and `/__preview/*` are new.
+4. **M1.0:** once ecms-site renders the platform's home (S1's renderer and the seeded pages are live; with
+   `SITE_SERVES=1` a deploy checks it), the switch to `platform_site` (§4.2), then `/` in the uptime monitor (§9).
+5. **M1.2:** the full site and console are code deploys (step 2's command); signup stays `assisted` (a runtime
+   setting, §5 step 4).
+6. **M1.3:** wildcard TLS (§4.4), then `OTP_DELIVERY=odoo` with the live Odoo (docs/ODOO-ECMS-API.md), restart.
+
 ## 3. Release markers (`VERSION`)
 
 `scripts/release.sh` writes `.deploy/VERSION`:
