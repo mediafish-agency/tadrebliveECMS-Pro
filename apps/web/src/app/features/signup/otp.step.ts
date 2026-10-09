@@ -49,11 +49,12 @@ import { nowrap } from './signup-texts';
         <button tuiButton type="submit" appearance="accent" size="l" class="primary" [disabled]="code().length !== length" [loading]="store.busy()"
                 [attr.data-testid]="TID.signup.verify">{{ 'signup.otp.verify' | transloco }}</button>
       </div>
+      <!-- data-resend, not data-state: Taiga's appearance owns data-state on the tuiLink button (hover / active) -->
       <div class="links">
         @if (wait() > 0) {
-          <span class="countdown" [attr.data-testid]="TID.signup.resend" data-state="wait">{{ 'signup.otp.resendIn' | transloco: { time: waitText() } }}</span>
+          <span class="countdown" [attr.data-testid]="TID.signup.resend" data-resend="wait">{{ 'signup.otp.resendIn' | transloco: { time: waitText() } }}</span>
         } @else {
-          <button tuiLink type="button" (click)="resend()" [disabled]="store.busy()" [attr.data-testid]="TID.signup.resend" data-state="ready">
+          <button tuiLink type="button" (click)="resend()" [disabled]="store.busy()" [attr.data-testid]="TID.signup.resend" data-resend="ready">
             {{ 'signup.otp.resend' | transloco }}
           </button>
         }

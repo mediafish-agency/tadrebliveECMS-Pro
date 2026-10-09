@@ -38,8 +38,8 @@ const LINK_MARK = '⁣link⁣';
     <form class="form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
       <div class="field">
         <tui-textfield iconStart="@tui.user">
-          <label tuiLabel>{{ 'signup.details.name' | transloco }}</label>
-          <input tuiInput formControlName="ownerName" autocomplete="name" maxlength="120" [placeholder]="'signup.details.namePlaceholder' | transloco"
+          <label tuiLabel for="signup-owner-name">{{ 'signup.details.name' | transloco }}</label>
+          <input tuiInput id="signup-owner-name" formControlName="ownerName" autocomplete="name" maxlength="120" [placeholder]="'signup.details.namePlaceholder' | transloco"
                  [attr.data-testid]="TID.signup.ownerName" />
         </tui-textfield>
         @if (nameError()) { <tui-error [error]="'signup.details.errorName' | transloco" /> }

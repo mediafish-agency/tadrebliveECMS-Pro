@@ -36,27 +36,28 @@ const SLUG_DEBOUNCE_MS = 400;
     @if (store.capsSwitched()) {
       <div class="notice" role="status"><tui-icon icon="@tui.info" /><span>{{ 'signup.center.capsNotice' | transloco }}</span></div>
     }
+    <!-- every label names its field by id (Taiga's tuiLabel resolves its own «for» before the field has an id) -->
     <form class="form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
       <div class="field">
         <tui-textfield iconStart="@tui.building-2">
-          <label tuiLabel>{{ 'signup.center.nameAr' | transloco }}</label>
-          <input tuiInput formControlName="centerNameAr" maxlength="120" autocomplete="organization" [placeholder]="'signup.center.nameArPlaceholder' | transloco"
+          <label tuiLabel for="signup-center-name-ar">{{ 'signup.center.nameAr' | transloco }}</label>
+          <input tuiInput id="signup-center-name-ar" formControlName="centerNameAr" maxlength="120" autocomplete="organization" [placeholder]="'signup.center.nameArPlaceholder' | transloco"
                  [attr.data-testid]="TID.signup.centerNameAr" />
         </tui-textfield>
         @if (shows('centerNameAr')) { <tui-error [error]="'signup.center.errorNameAr' | transloco" /> }
       </div>
       <div class="field">
         <tui-textfield>
-          <label tuiLabel>{{ 'signup.center.nameEn' | transloco }}</label>
-          <input tuiInput formControlName="centerNameEn" maxlength="120" dir="ltr" class="ltr" [placeholder]="'signup.center.nameEnPlaceholder' | transloco"
+          <label tuiLabel for="signup-center-name-en">{{ 'signup.center.nameEn' | transloco }}</label>
+          <input tuiInput id="signup-center-name-en" formControlName="centerNameEn" maxlength="120" dir="ltr" class="ltr" [placeholder]="'signup.center.nameEnPlaceholder' | transloco"
                  [attr.data-testid]="TID.signup.centerNameEn" />
         </tui-textfield>
       </div>
 
       <div class="field">
         <tui-textfield iconStart="@tui.link">
-          <label tuiLabel>{{ 'signup.center.slug' | transloco }}</label>
-          <input tuiInput formControlName="slug" dir="ltr" class="ltr" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false"
+          <label tuiLabel for="signup-slug">{{ 'signup.center.slug' | transloco }}</label>
+          <input tuiInput id="signup-slug" formControlName="slug" dir="ltr" class="ltr" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false"
                  (input)="onSlugInput($event)" aria-describedby="signup-slug-status signup-slug-hint" [attr.data-testid]="TID.signup.slug" />
         </tui-textfield>
         <p class="slug-status" id="signup-slug-status" role="status" [attr.data-state]="slugState()" [attr.data-testid]="TID.signup.slugStatus">
@@ -85,8 +86,8 @@ const SLUG_DEBOUNCE_MS = 400;
 
       <div class="field">
         <tui-textfield tuiChevron [stringify]="govName">
-          <label tuiLabel>{{ 'signup.center.governorate' | transloco }}</label>
-          <input tuiSelect formControlName="governorate" [attr.data-testid]="TID.signup.governorate" />
+          <label tuiLabel for="signup-governorate">{{ 'signup.center.governorate' | transloco }}</label>
+          <input tuiSelect id="signup-governorate" formControlName="governorate" [attr.data-testid]="TID.signup.governorate" />
           <tui-data-list *tuiDropdown>
             @for (g of governorates; track g.value) {
               <button tuiOption type="button" [value]="g.value">{{ i18n.l(g.label) }}</button>
@@ -97,8 +98,8 @@ const SLUG_DEBOUNCE_MS = 400;
       </div>
       <div class="field">
         <tui-textfield tuiChevron [stringify]="rangeName">
-          <label tuiLabel>{{ 'signup.center.students' | transloco }}</label>
-          <input tuiSelect formControlName="studentsRange" [attr.data-testid]="TID.signup.studentsRange" />
+          <label tuiLabel for="signup-students">{{ 'signup.center.students' | transloco }}</label>
+          <input tuiSelect id="signup-students" formControlName="studentsRange" [attr.data-testid]="TID.signup.studentsRange" />
           <tui-data-list *tuiDropdown>
             @for (r of ranges; track r) {
               <button tuiOption type="button" [value]="r">{{ 'signup.center.studentsRanges.' + r | transloco }}</button>
@@ -110,8 +111,8 @@ const SLUG_DEBOUNCE_MS = 400;
 
       <div class="field">
         <tui-textfield iconStart="@tui.lock">
-          <label tuiLabel>{{ 'signup.center.password' | transloco }}</label>
-          <input tuiInput type="password" formControlName="password" dir="ltr" class="ltr" autocomplete="new-password" [attr.maxlength]="limits.passwordMax"
+          <label tuiLabel for="signup-password">{{ 'signup.center.password' | transloco }}</label>
+          <input tuiInput id="signup-password" type="password" formControlName="password" dir="ltr" class="ltr" autocomplete="new-password" [attr.maxlength]="limits.passwordMax"
                  aria-describedby="signup-password-meter signup-password-hint signup-password-error" [attr.aria-invalid]="!!passwordError() || null"
                  [attr.data-testid]="TID.signup.password" />
           <tui-icon tuiPassword />

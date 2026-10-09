@@ -44,7 +44,8 @@ import { SUBSCRIPTION_STATE_TONE, type SubscriptionFacts, canSubscribe, subscrip
                     {{ v.billingMode === 'free' ? ('subscription.foundingTitle' | transloco) : (v.plan.name | l) }}
                   </h2>
                 </div>
-                <span tuiBadge tuiStatus size="l" [appearance]="tone()" [attr.data-state]="v.state" [attr.data-testid]="TID.subscription.state">
+                <!-- data-subscription-state, not data-state: Taiga's appearance owns data-state on the badge -->
+                <span tuiBadge tuiStatus size="l" [appearance]="tone()" [attr.data-subscription-state]="v.state" [attr.data-testid]="TID.subscription.state">
                   {{ (ended() ? 'subscription.trialEndedBadge' : 'subscription.states.' + v.state) | transloco }}
                 </span>
               </div>
