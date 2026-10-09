@@ -4,8 +4,9 @@ import { FormsModule } from '@angular/forms';
 import { CdkDrag, CdkDragHandle, CdkDropList, type CdkDragDrop } from '@angular/cdk/drag-drop';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiDataList, TuiDropdown, TuiError, TuiHint, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
-import { TuiChevron, TuiChip, TuiSelect, TuiSwitch } from '@taiga-ui/kit';
+import { TuiButtonLoading, TuiChevron, TuiChip, TuiSelect, TuiSwitch } from '@taiga-ui/kit';
 import { TID, isSafeHref, toLatinDigits, type BlockField, type L, type SiteLink, type SiteMediaRef } from '@ecms/shared';
+import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { NumPipe } from '../../core/i18n/pipes';
 import { BilingualText } from './bilingual-text';
@@ -17,6 +18,7 @@ import {
 } from './inspector-model';
 import { LinkField } from './link-picker';
 import { MediaField } from './media-field';
+import { MediaStore } from './media-store';
 import { openMediaPicker } from './media-picker.dialog';
 
 /** A change of one value at `path` (inside the section's data). */
@@ -28,6 +30,8 @@ export interface FieldChange {
 /** The section's completeness and zod problems, passed down the field tree. */
 export interface FieldContext {
   variant: string | null;
+  /** the section's data (a field may look at a sibling: the video's poster) */
+  data?: Readonly<Record<string, unknown>>;
   missing: { ar: ReadonlySet<string>; en: ReadonlySet<string> };
   issues: ReadonlyMap<string, string>;
   readonly: boolean;
@@ -45,7 +49,7 @@ const TAG_RE = /^[a-z][a-z0-9_]{1,30}$/;
 @Component({
   selector: 'ecms-inspector-field',
   imports: [
-    NgTemplateOutlet, FormsModule, CdkDrag, CdkDragHandle, CdkDropList, TranslocoPipe, TuiButton, TuiChevron, TuiChip, TuiDataList, TuiDropdown, TuiError, TuiHint, TuiIcon,
+    NgTemplateOutlet, FormsModule, CdkDrag, CdkDragHandle, CdkDropList, TranslocoPipe, TuiButton, TuiButtonLoading, TuiChevron, TuiChip, TuiDataList, TuiDropdown, TuiError, TuiHint, TuiIcon,
     TuiInput, TuiLabel, TuiSelect, TuiSwitch, TuiTextfield, BilingualText, IconField, LinkField, MediaField, NumPipe,
   ],
   template: `
@@ -115,6 +119,13 @@ const TAG_RE = /^[a-z][a-z0-9_]{1,30}$/;
         </tui-textfield>
         @if (strValue()) { <small class="ok"><tui-icon icon="@tui.circle-check" /><bdi dir="ltr">{{ strValue() }}</bdi></small> }
         <ng-container [ngTemplateOutlet]="foot" />
+        @if (strValue() && !ctx().readonly && !ctx().data?.['poster']) {
+          <div class="poster">
+            <small class="field-hint">{{ 'cms.inspector.posterAuto' | transloco }}</small>
+            <button tuiButton type="button" size="xs" appearance="secondary" iconStart="@tui.image-down" [loading]="capturing()"
+                    [attr.data-testid]="TID.cms.field(key() + '.poster')" (click)="capturePoster()">{{ 'cms.inspector.posterCapture' | transloco }}</button>
+          </div>
+        }
       }
       @case ('tags') {
         <span class="label">{{ label() }}</span>
@@ -227,6 +238,7 @@ const TAG_RE = /^[a-z][a-z0-9_]{1,30}$/;
     .label { font: var(--ecms-font-label); color: var(--ecms-text-2); }
     .field-hint { color: var(--ecms-text-3); font: var(--ecms-font-caption); }
     .switch { display: flex; align-items: center; gap: var(--ecms-space-2); min-block-size: 32px; cursor: pointer; }
+    .poster { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--ecms-space-2); }
     .ok { display: inline-flex; align-items: center; gap: 4px; color: var(--ecms-ok); font: var(--ecms-font-caption); }
     .ok tui-icon { font-size: 14px; }
     .tags { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -268,7 +280,10 @@ export class InspectorField {
 
   private readonly i18n = inject(I18nService);
   private readonly injector = inject(Injector);
+  private readonly media = inject(MediaStore);
+  private readonly toast = inject(Toast);
   protected readonly lang = this.i18n.lang;
+  protected readonly capturing = signal(false);
   protected readonly control = computed(() => controlOf(this.field()));
   protected readonly key = computed(() => pathKey(this.path()));
   protected readonly testId = computed(() => TID.cms.field(this.key()));
@@ -443,6 +458,21 @@ export class InspectorField {
       this.localError.set(null);
       this.emit(id);
     } else this.localError.set(this.i18n.t('cms.inspector.videoInvalid'));
+  }
+
+  /** «التقاط صورة الغلاف الآن»: the video's poster from YouTube into the library, set as the section's `poster`. */
+  protected async capturePoster(): Promise<void> {
+    const id = this.strValue();
+    if (!id || this.capturing()) return;
+    this.capturing.set(true);
+    try {
+      const row = await this.media.capturePoster(id);
+      if (this.strValue() === id) this.change.emit({ path: [...this.path().slice(0, -1), 'poster'], value: { mediaId: row.id } });
+    } catch (e) {
+      this.toast.error(e, 'cms.inspector.posterFailed');
+    } finally {
+      this.capturing.set(false);
+    }
   }
 
   protected addTag(): void {

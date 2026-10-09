@@ -143,7 +143,10 @@
     "invalid": "Invalid value",
     "numberInvalid": "Enter a number, e.g. 1200 or 98.5",
     "videoInvalid": "Paste a YouTube link or its 11-character video ID",
-    "unknownBlock": "The section type “{{type}}” is unknown and cannot be edited here."
+    "unknownBlock": "The section type “{{type}}” is unknown and cannot be edited here.",
+    "posterAuto": "The poster is taken from YouTube automatically when the page saves.",
+    "posterCapture": "Take the poster now",
+    "posterFailed": "Couldn't get the poster from YouTube. Pick an image from the media library."
   },
   "page": {
     "title": "Page name",

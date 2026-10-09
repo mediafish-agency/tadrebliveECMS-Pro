@@ -32,9 +32,13 @@ export class MediaStore {
   /** no older rows to load */
   readonly done = signal(false);
   readonly query = signal('');
-  readonly byId = computed(() => new Map(this.items().map((m) => [m.id, m] as const)));
+  /** rows learned outside the paged list (an older image a section uses): kept apart so the paging cursor stays right */
+  private readonly extra = signal<ReadonlyMap<number, CmsMediaDto>>(new Map());
+  readonly byId = computed(() => new Map([...this.extra(), ...this.items().map((m) => [m.id, m] as const)]));
   private loaded = false;
   private request = 0;
+  /** ids asked for one by one (ensure), so each is fetched once */
+  private readonly asked = new Set<number>();
 
   /** The first page (once, unless `force` or a new search). */
   async load(q = this.query(), force = false): Promise<void> {
@@ -93,10 +97,37 @@ export class MediaStore {
   async remove(id: number): Promise<void> {
     await firstValueFrom(this.api.remove(id));
     this.items.update((list) => list.filter((m) => m.id !== id));
+    if (this.extra().has(id)) this.extra.update((m) => { const n = new Map(m); n.delete(id); return n; });
+  }
+
+  /**
+   * Make sure the row `id` is known (a section can use an image older than the pages loaded so far, or a poster the
+   * server captured on save): the list answers the rows below `before`, newest first, so `before: id + 1` starts at it.
+   */
+  async ensure(id: number): Promise<void> {
+    if (this.byId().has(id) || this.asked.has(id)) return;
+    this.asked.add(id);
+    try {
+      const [row] = await firstValueFrom(this.api.list({ before: id + 1 }));
+      if (row?.id === id) this.remember(row);
+    } catch {
+      this.asked.delete(id); // a later look may succeed
+    }
+  }
+
+  /** The poster of a YouTube video, captured into the library by the server. */
+  async capturePoster(youtubeId: string): Promise<CmsMediaDto> {
+    const row = await firstValueFrom(this.api.capturePoster(youtubeId));
+    this.remember(row);
+    return row;
   }
 
   /** Keep a row the editor learned about elsewhere (an upload from the picker, a PATCH answer). */
   remember(row: CmsMediaDto): void {
-    this.items.update((list) => (list.some((m) => m.id === row.id) ? list.map((m) => (m.id === row.id ? row : m)) : [row, ...list]));
+    const list = this.items();
+    if (list.some((m) => m.id === row.id)) this.items.set(list.map((m) => (m.id === row.id ? row : m)));
+    // newer than every listed row (an upload, a fresh poster): it heads the list; an older one stays out of the paging
+    else if (!list.length || row.id > list[0]!.id) this.items.set([row, ...list]);
+    else this.extra.update((m) => new Map(m).set(row.id, row));
   }
 }

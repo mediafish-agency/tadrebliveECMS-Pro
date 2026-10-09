@@ -23,14 +23,22 @@ export interface MediaLibraryApi {
   update(id: number, meta: Partial<CmsMediaUploadMeta>): Observable<CmsMediaDto>;
   /** 409 cms_media_in_use while a page or post still uses it */
   remove(id: number): Observable<unknown>;
+  /**
+   * A YouTube video's poster, fetched once by the server from i.ytimg.com into the library (a video section's
+   * «صورة الغلاف»; a draft save also fills a missing one by itself)
+   */
+  capturePoster(youtubeId: string): Observable<CmsMediaDto>;
 }
 
 /** A page draft's endpoints (If-Match on save) plus what the editor's pickers need. */
 export interface SiteEditorApi {
   readonly scope: SiteEditorScope;
   loadPage(id: number): Observable<CmsPageDto>;
-  /** PUT with `If-Match: "<rev>"`; 409 cms_stale_draft when another editor saved in between */
-  saveDraft(id: number, rev: number, body: CmsSavePageDraftRequest): Observable<CmsSaveDraftResponse>;
+  /**
+   * PUT with `If-Match: "<rev>"`; 409 cms_stale_draft when another editor saved in between. The answer carries the
+   * stored `draft` when the server filled something in (a video poster captured from YouTube).
+   */
+  saveDraft(id: number, rev: number, body: CmsSavePageDraftRequest): Observable<CmsSaveDraftResponse & { draft?: unknown }>;
   /** 422 cms_publish_invalid with CmsPublishIssue[] in `details`; 409 cms_stale_draft */
   publish(id: number, body: CmsPublishRequest): Observable<CmsPublishResponse>;
   versions(id: number): Observable<CmsVersionDto[]>;

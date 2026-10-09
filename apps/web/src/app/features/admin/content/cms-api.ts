@@ -18,6 +18,12 @@ const ifMatch = (rev: number) => new HttpHeaders({ [CMS_IF_MATCH_HEADER]: cmsRev
 export const postPreviewTokenUrl = (id: number) => `${API.platform.cms.postDraft(id).replace(/\/draft$/, '')}/preview-token`;
 
 /**
+ * POST {youtubeId} (CmsMediaDto): capture a YouTube video's poster into the media library (A2's media controller,
+ * `cms:edit`) — NOT in @ecms/shared routes.ts yet (proposed as `API.platform.cms.youtubePoster`).
+ */
+export const CMS_YOUTUBE_POSTER_URL = `${API.platform.cms.media}/youtube-poster`;
+
+/**
  * OWNER: W2. The platform CMS endpoints (API.platform.cms.*, docs/SAAS-DESIGN.md §9 Phase 1 endpoints; A2 serves
  * them) plus the analytics settings and the write-only secrets the consent & analytics screen edits (A3). Drafts are
  * saved with `If-Match: "<rev>"` (cmsRevTag); 409 cms_stale_draft means another editor saved in between.
@@ -37,8 +43,9 @@ export class CmsApi {
   page(id: number): Observable<CmsPageDto> {
     return this.http.get<CmsPageDto>(API.platform.cms.pageDraft(id));
   }
-  savePage(id: number, rev: number, body: CmsSavePageDraftRequest): Observable<CmsSaveDraftResponse> {
-    return this.http.put<CmsSaveDraftResponse>(API.platform.cms.pageDraft(id), body, { headers: ifMatch(rev) });
+  /** the answer carries the stored `draft` when the server filled a video poster in */
+  savePage(id: number, rev: number, body: CmsSavePageDraftRequest): Observable<CmsSaveDraftResponse & { draft?: unknown }> {
+    return this.http.put<CmsSaveDraftResponse & { draft?: unknown }>(API.platform.cms.pageDraft(id), body, { headers: ifMatch(rev) });
   }
   publishPage(id: number, body: CmsPublishRequest): Observable<CmsPublishResponse> {
     return this.http.post<CmsPublishResponse>(API.platform.cms.pagePublish(id), body);
@@ -101,6 +108,9 @@ export class CmsApi {
   }
   deleteMedia(id: number): Observable<unknown> {
     return this.http.delete(API.platform.cms.mediaItem(id));
+  }
+  youtubePoster(youtubeId: string): Observable<CmsMediaDto> {
+    return this.http.post<CmsMediaDto>(CMS_YOUTUBE_POSTER_URL, { youtubeId });
   }
 
   /* ------------------------------------------------------------------ platform settings and secrets (A3) */

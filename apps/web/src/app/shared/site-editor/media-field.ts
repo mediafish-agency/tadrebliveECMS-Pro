@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, Injector, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Injector, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import type { L, SiteMediaRef } from '@ecms/shared';
@@ -111,6 +111,11 @@ export class MediaField {
 
   constructor() {
     void this.store.load();
+    // an image the first page of the library does not hold (older, or a poster captured on save): fetch that one row
+    effect(() => {
+      const id = this.value()?.mediaId;
+      if (id && !this.store.loading() && !this.store.byId().has(id)) untracked(() => void this.store.ensure(id));
+    });
   }
 
   protected async pick(current: number | null): Promise<void> {

@@ -23,6 +23,19 @@ describe('publishIssues', () => {
     expect(publishIssues({ doc: page(hiddenEn), langs: ['ar', 'en'] }).map((i) => i.lang)).toEqual(['ar']);
   });
 
+  it('the page itself: its title per offered language, English on the core pages, a video\'s poster; hidden sections skipped', () => {
+    const page0 = page();
+    const issues = (langs: ('ar' | 'en')[], title = L('الأسعار', ''), kind: 'pricing' | 'legal' = 'pricing', doc = page0) =>
+      publishIssues({ doc, langs, page: { title, kind } }).map((i) => `${i.sectionId ?? 'page'}:${i.lang}:${i.path}`);
+    expect(issues(['ar'])).toEqual(['page:en:langs']);
+    expect(issues(['ar'], L('الشروط', ''), 'legal')).toEqual([]);
+    expect(issues(['ar', 'en'])).toEqual(['page:en:title']);
+    const video = { ...newSection('video', 'vid001'), data: { youtubeId: 'dQw4w9WgXcQ', title: L('جولة', 'Tour'), poster: null } } as SiteSection;
+    expect(issues(['ar', 'en'], L('أ', 'A'), 'pricing', page(video))).toEqual(['vid001:null:poster']);
+    const hidden = { ...cta('cta009'), data: { ...cta('cta009').data, title: L('', '') }, hidden: { ar: true, en: true } } as SiteSection;
+    expect(issues(['ar', 'en'], L('أ', 'A'), 'pricing', page(hidden))).toEqual([]);
+  });
+
   it('alt text: the use\'s own, else the library\'s; unknown media is left to the server', () => {
     const img = { ...newSection('image', 'img001'), data: { media: { mediaId: 5 }, caption: L('', ''), width: 'content' } } as SiteSection;
     const media = new Map([[5, { alt: L('صورة', '') }]]);

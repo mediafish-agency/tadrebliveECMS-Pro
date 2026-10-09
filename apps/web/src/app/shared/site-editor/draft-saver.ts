@@ -18,6 +18,9 @@ import { CMS_LIMITS, type ApiError, type CmsPublishIssue, type CmsSaveDraftRespo
 
 export type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error' | 'stale' | 'invalid';
 
+/** A save's answer: the new revision, and the stored `draft` when the server filled something in (a page's video poster). */
+export type SaveAnswer = CmsSaveDraftResponse & { draft?: unknown };
+
 /** setTimeout / clearTimeout, replaced by a fake clock in tests. */
 export interface Timers {
   set(fn: () => void, ms: number): unknown;
@@ -67,7 +70,7 @@ const isIssue = (v: unknown): v is CmsPublishIssue =>
 
 export interface DraftSaverOptions<B> {
   /** PUT `body` with `If-Match: "<rev>"` */
-  save: (rev: number, body: B) => Observable<CmsSaveDraftResponse>;
+  save: (rev: number, body: B) => Observable<SaveAnswer>;
   /** the body to send (read when the save starts) */
   body: () => B;
   /** local problems that keep the save from being sent (e.g. zod paths); empty = fine */
@@ -76,7 +79,7 @@ export interface DraftSaverOptions<B> {
   /** debounce (CMS_LIMITS.autosaveMs) */
   delayMs?: number;
   /** a save went through (the preview reloads) */
-  onSaved?: (r: CmsSaveDraftResponse) => void;
+  onSaved?: (r: SaveAnswer) => void;
   /** a permanent failure (not stale, not invalid, not transient) */
   onFailed?: (err: unknown) => void;
 }

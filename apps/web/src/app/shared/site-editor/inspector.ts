@@ -228,6 +228,7 @@ export class Inspector {
     const missing = s ? this.state().missing().get(s.id) : undefined;
     return {
       variant: this.variant(),
+      data: this.data(),
       missing: missing ?? { ar: new Set(), en: new Set() },
       issues: (s && this.state().issues().get(s.id)) || new Map(),
       readonly: this.readonly(),

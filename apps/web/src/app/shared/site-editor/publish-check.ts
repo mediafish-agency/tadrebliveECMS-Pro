@@ -6,10 +6,14 @@
  *    marketing pages because they offer it);
  *  - alt text on every image (the use's own alt, else the library's);
  *  - no broken internal link (a page path that does not exist, an anchor no section carries) and no unsafe link;
- *  - SEO title ≤ 60 and description ≤ 160 characters per offered language.
+ *  - SEO title ≤ 60 and description ≤ 160 characters per offered language;
+ *  - the page's title in every offered language, English offered on the marketing site's core pages, and a poster for
+ *    every video section (the save captures it from YouTube; a video whose capture failed needs an image).
  * Plus the change summary: what the publish changes compared with what is live.
  */
-import { CMS_LIMITS, isSafeHref, missingRequired, type CmsMediaDto, type CmsPublishIssue, type L, type Lang, type SitePageDoc, type SiteSection } from '@ecms/shared';
+import {
+  CMS_LIMITS, isSafeHref, missingRequired, type CmsMediaDto, type CmsPageKind, type CmsPublishIssue, type L, type Lang, type SitePageDoc, type SiteSection,
+} from '@ecms/shared';
 import { pathKey } from './doc-ops';
 import { isBrokenLink } from './links';
 
@@ -21,7 +25,15 @@ export interface PublishCheckInput {
   media?: ReadonlyMap<number, Pick<CmsMediaDto, 'alt'>>;
   /** the public paths of the CMS pages; null = unknown (links are not checked) */
   pagePaths?: ReadonlySet<string> | null;
+  /** the page itself (its title per offered language; its kind for the English rule) */
+  page?: { title: L; kind: CmsPageKind };
 }
+
+/**
+ * The marketing site's core pages (and the error pages every `/en/…` URL can hit) are always offered in English too
+ * (A2's publish check BILINGUAL_PAGE_KINDS); landing, legal and standard pages may be Arabic only.
+ */
+export const BILINGUAL_PAGE_KINDS: ReadonlySet<CmsPageKind> = new Set(['home', 'features', 'feature', 'pricing', 'contact', 'demo', 'about', 'system_404', 'system_500']);
 
 type Visit = (path: (string | number)[], value: unknown, parent: Record<string, unknown> | null, key: string | number | null) => void;
 
@@ -38,10 +50,20 @@ const blank = (v: unknown, lang: Lang): boolean => !v || typeof v !== 'object' |
 
 /** Every problem publish would refuse, in page order (section issues first, then SEO). */
 export function publishIssues(input: PublishCheckInput): CmsPublishIssue[] {
-  const { doc, langs, media, pagePaths } = input;
+  const { doc, langs, media, pagePaths, page } = input;
   const out: CmsPublishIssue[] = [];
+  if (page) {
+    if (BILINGUAL_PAGE_KINDS.has(page.kind) && !langs.includes('en')) out.push({ sectionId: null, path: 'langs', lang: 'en', code: 'required' });
+    for (const lang of langs) if (blank(page.title, lang)) out.push({ sectionId: null, path: 'title', lang, code: 'required' });
+  }
   const anchors = new Set(doc.sections.map((s) => s.anchor).filter((a): a is string => !!a));
   for (const section of doc.sections) {
+    // hidden in every offered language: never rendered, nothing to check
+    if (langs.every((l) => section.hidden?.[l])) continue;
+    if (section.type === 'video') {
+      const v = section.data as { youtubeId: string | null; poster: unknown };
+      if (v.youtubeId && !v.poster) out.push({ sectionId: section.id, path: 'poster', lang: null, code: 'required' });
+    }
     for (const lang of langs) {
       for (const path of missingRequired(section, lang)) out.push({ sectionId: section.id, path, lang, code: 'required' });
     }

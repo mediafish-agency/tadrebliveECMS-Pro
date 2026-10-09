@@ -297,6 +297,34 @@ describe('PageEditorState', () => {
     expect(withPublished.state.baseline()?.sections).toEqual([]);
   });
 
+  it('takes the video poster a save answer filled in, without losing what was typed meanwhile', async () => {
+    const video = { ...newSection('video', 'vid001'), data: { youtubeId: 'dQw4w9WgXcQ', title: L('جولة', 'Tour'), poster: null } } as SiteSection;
+    const other = { ...newSection('video', 'vid002'), data: { youtubeId: 'aaaaaaaaaaa', title: L('', ''), poster: null } } as SiteSection;
+    const h = harness(page({ draft: { ...emptyPageDoc(), sections: [video, other] } }));
+    await h.state.load(4);
+    h.state.setField('vid001', ['title'], L('جولة سريعة', 'Tour'));
+    await h.tick();
+    expect(h.puts).toHaveLength(1);
+    // typed while the save is in flight; the second video's id changes meanwhile (its captured poster is stale)
+    h.state.setField('vid001', ['title'], L('جولة سريعة جدًا', 'Tour'));
+    h.state.setField('vid002', ['youtubeId'], 'bbbbbbbbbbb');
+    const stored = structuredClone(h.puts[0]!.body.draft);
+    (stored.sections[0]!.data as { poster: unknown }).poster = { mediaId: 41 };
+    (stored.sections[1]!.data as { poster: unknown }).poster = { mediaId: 42 };
+    h.puts[0]!.res.next({ draftRev: 8, draftUpdatedAt: 't8', draft: stored } as CmsSaveDraftResponse);
+    h.puts[0]!.res.complete();
+    await flush();
+    const data = (id: string) => h.state.doc().sections.find((s) => s.id === id)!.data as { title: { ar: string }; poster: unknown; youtubeId: string };
+    expect(data('vid001').poster).toEqual({ mediaId: 41 });
+    expect(data('vid001').title.ar).toBe('جولة سريعة جدًا');
+    expect(data('vid002').poster).toBeNull();
+    expect(data('vid002').youtubeId).toBe('bbbbbbbbbbb');
+    // the newer edits still go out, with the adopted poster
+    await h.tick();
+    expect(h.puts).toHaveLength(2);
+    expect((h.puts[1]!.body.draft.sections[0]!.data as { poster: unknown }).poster).toEqual({ mediaId: 41 });
+  });
+
   it('normalizeDoc keeps an invalid draft as it is (the editor shows the problems)', () => {
     const raw = { sections: [{ id: 'x', type: 'nope', data: {} }], seo: { noindex: true } };
     const d = normalizeDoc(raw);

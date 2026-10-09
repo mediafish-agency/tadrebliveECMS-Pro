@@ -20,6 +20,7 @@ export function platformEditorApi(api: CmsApi): SiteEditorApi {
       upload: (media, meta) => api.uploadMedia(media, meta),
       update: (id, meta) => api.updateMedia(id, meta),
       remove: (id) => api.deleteMedia(id),
+      capturePoster: (youtubeId) => api.youtubePoster(youtubeId),
     },
   };
 }

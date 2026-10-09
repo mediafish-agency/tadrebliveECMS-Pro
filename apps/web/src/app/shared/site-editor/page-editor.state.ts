@@ -11,7 +11,7 @@ import {
   type CmsPageDto, type CmsPageNav, type CmsPublishIssue, type CmsPublishResponse, type CmsPublishState, type CmsSavePageDraftRequest,
   type L, type Lang, type SitePageDoc, type SiteSection, type SiteBlockType, type SiteSeo,
 } from '@ecms/shared';
-import { DraftSaver, httpStatus, isStale, publishIssuesOf, type Timers } from './draft-saver';
+import { DraftSaver, httpStatus, isStale, publishIssuesOf, type SaveAnswer, type Timers } from './draft-saver';
 import {
   duplicateSection, freshSectionId, insertSection, moveSection, removeSection, sectionIndex, setAt, updateSection, type FieldPath,
 } from './doc-ops';
@@ -104,7 +104,7 @@ export class PageEditorState {
       check: () => this.localProblems(),
       timers: deps.timers,
       delayMs: deps.delayMs,
-      onSaved: () => this.afterSave(),
+      onSaved: (r) => this.afterSave(r),
       onFailed: (e) => this.deps.onSaveFailed?.(e),
     });
   }
@@ -299,13 +299,37 @@ export class PageEditorState {
     return r.success ? [] : r.error.issues.map((i) => i.path.map(String).join('.') || i.message);
   }
 
-  private afterSave(): void {
+  private afterSave(r: SaveAnswer): void {
+    if (r.draft) this.adoptServerDraft(r.draft);
     const m = this.meta();
     if (m) {
       this.savedSlug = m.slug;
       if (m.publishState === 'published') this.meta.set({ ...m, publishState: 'changed' });
     }
     this.previewReload.update((n) => n + 1);
+  }
+
+  /**
+   * A save may answer with the draft the server stored when it filled something in — the poster of a video section,
+   * captured from YouTube (A2: `draft` beside the revision). The editor takes those posters into what is on screen
+   * (only where the section still shows the same video without a poster), so nothing typed meanwhile is lost; the
+   * server already stored them, so this is no new change to save.
+   */
+  private adoptServerDraft(raw: unknown): void {
+    const server = new Map(normalizeDoc(raw).sections.map((s) => [s.id, s] as const));
+    type Video = { youtubeId: string | null; poster: unknown };
+    const doc = this.doc();
+    let changed = false;
+    const sections = doc.sections.map((s) => {
+      const theirs = server.get(s.id);
+      if (s.type !== 'video' || theirs?.type !== 'video') return s;
+      const mine = s.data as Video;
+      const filled = theirs.data as Video;
+      if (mine.poster || !filled.poster || filled.youtubeId !== mine.youtubeId) return s;
+      changed = true;
+      return { ...s, data: { ...s.data, poster: filled.poster } } as SiteSection;
+    });
+    if (changed) this.doc.set({ ...doc, sections });
   }
 
   /* ------------------------------------------------------------------ publish / restore */

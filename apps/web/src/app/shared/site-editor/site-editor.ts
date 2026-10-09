@@ -289,7 +289,11 @@ export class SiteEditor {
   }
 
   private fieldName(sectionId: string | null, path: string): string {
-    if (!sectionId) return this.i18n.t(path.startsWith('seo.description') ? 'cms.seo.description' : path.startsWith('seo') ? 'cms.seo.title' : 'cms.inspector.pageTitle');
+    if (!sectionId) {
+      const key = path.startsWith('seo.description') ? 'cms.seo.description' : path.startsWith('seo.ogImage') ? 'cms.seo.ogImage' : path.startsWith('seo') ? 'cms.seo.title'
+        : path === 'langs' ? 'cms.page.english' : path === 'title' ? 'cms.page.title' : path === 'slug' ? 'cms.page.slug' : 'cms.inspector.pageTitle';
+      return this.i18n.t(key);
+    }
     const s = this.state.doc().sections.find((x) => x.id === sectionId);
     return s ? fieldTrail(s.type, path, this.i18n.lang()).join(' › ') : path;
   }
@@ -302,7 +306,7 @@ export class SiteEditor {
     const doc = this.state.doc();
     const data: PublishDialogData = {
       title: this.title(),
-      issues: publishIssues({ doc, langs: this.state.langs(), media: this.media.byId(), pagePaths }),
+      issues: publishIssues({ doc, langs: this.state.langs(), media: this.media.byId(), pagePaths, page: { title: this.state.meta()!.title, kind: this.state.meta()!.kind } }),
       summary: changeSummary(this.state.baseline(), doc),
       baseline: this.state.baselineKind(),
       sectionName: (id) => this.sectionName(id),
