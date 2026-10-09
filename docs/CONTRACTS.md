@@ -564,6 +564,17 @@ shared names below.
   `platform-perms.ts`: every role reads `platform-admin`. `testids.ts`: `TID.admin` holds W1's page ids (dashboard,
   subscription panel, plans, leads, signups, settings, staff, audit, health). API: `OPS_ALERT_KINDS` +
   `shadow_transition`, `cms_publish_failed`; ONE `platformSecretAad()` (`core/crypto/secret-box.ts`).
+- **Markdown: no `markdown-it` (decision).** docs/SAAS-DESIGN.md §1 item 12 planned `markdown-it` as the one new
+  runtime dependency; Phase 1 keeps S1's reviewed emulation instead: `apps/api/src/site-kit/richtext.ts` renders the
+  subset the editor offers (`MARKDOWN_TOOLBAR`) and the seeded posts use, with `MARKDOWN_OPTIONS` (`html: false`,
+  linkify with `fuzzyLink: false`, `validateLink` = `isSafeHref`, images `isAllowedImageSrc`, no typographer), in
+  **linear time** (the S1 review's blocker fix 42f6388: no CMS body can freeze ecms-site or the API preview;
+  `apps/api/test/site/richtext.spec.ts` holds the timing and depth cases). Why: no new dependency in the ~150 MB
+  ecms-site process or the API, and one renderer for the live site and the preview. A2's publish check
+  (`cms/markdown.ts`) stays a conservative scanner of every destination markdown-it would link (a bare `www.` /
+  `http://` blocks publish although the renderer shows it as text — accepted). W2's editor preview is approximate
+  (`markdown-lite.ts`); the iframe preview is the exact one. Adding markdown-it later changes `site-kit/richtext.ts`
+  only (and may replace the scanner), through the lead.
 
 ### Odoo channel: `docs/ODOO-ECMS-API.md` v1 (p1-0's; read-only for O1 and A1)
 - Frozen: transport and auth (JSON-RPC `POST {ODOO_API_URL}`, `publickey` + `Authorization: Bearer`), the validation

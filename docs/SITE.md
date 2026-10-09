@@ -113,7 +113,7 @@ it throws), so content can never take a page down. Markdown renders in linear ti
 - **Escaping:** every value goes through `html```, which escapes unless the value is a `SafeHtml` minted by site-kit
   itself (blocks, the mock drawings, `richtext.ts`). Markdown never passes raw HTML; links pass the shared `isSafeHref`
   allowlist (same-site paths, anchors, https, mailto, tel, wa.me) and same-site paths are localized; images only from
-  `/files/`. `markdown-it` is not an API dependency yet, so `richtext.ts` implements the editor's subset itself (same
+  `/files/`. `markdown-it` is not a dependency (a decision, docs/CONTRACTS.md «Phase 1 integration»): `richtext.ts` implements the editor's subset itself, in linear time (same
   options: `html: false`, linkify with `fuzzyLink: false` — only `https://` URLs, never a bare `www.` or host —,
   `validateLink` = `isSafeHref`, images `isAllowedImageSrc`, no typographer); swapping in markdown-it changes that file
   only. JSON data blocks (config, texts, JSON-LD) escape `<`, `>`, `&`, U+2028 / U+2029, so no `</script>` can end them.

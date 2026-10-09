@@ -14,8 +14,9 @@
  * (no bare `www.` / `example.com`); `validateLink` is `isSafeHref`, images `isAllowedImageSrc`.
  * Supported syntax: ATX headings, paragraphs, emphasis / strong, inline code, fenced code, block quotes, ordered and
  * bullet lists (nested), GFM tables, thematic breaks, links, images, autolinks and hard breaks (two spaces / `\`).
- * markdown-it is not a dependency of apps/api yet; this module is its drop-in for the subset the CMS editor offers
- * (MARKDOWN_TOOLBAR) and the seeded posts use, and the only place to change if it becomes one.
+ * markdown-it is NOT a dependency (decision recorded in docs/CONTRACTS.md «Phase 1 integration»): this module is its
+ * linear-time drop-in for the subset the CMS editor offers (MARKDOWN_TOOLBAR) and the seeded posts use, and the only
+ * place to change if it ever becomes one.
  */
 import { CALLOUT_RE, isAllowedImageSrc, type Lang } from '@ecms/shared';
 import { attrs, html, join, trusted, type SafeHtml } from './html.js';

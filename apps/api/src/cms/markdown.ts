@@ -11,8 +11,8 @@
  * Code spans and fenced code blocks are skipped (markdown-it renders them as text). The extraction errs on the side of
  * finding more: a false find only asks the editor to fix a link.
  *
- * markdown-it itself is not a dependency of the API yet (the lead adds it to package.json, see the A2 report); when it
- * is, the renderer's own token stream can replace this scanner without changing callers.
+ * markdown-it is not a dependency (decision: docs/CONTRACTS.md «Phase 1 integration» — site-kit/richtext.ts emulates
+ * it); if it ever becomes one, the renderer's own token stream can replace this scanner without changing callers.
  */
 
 export interface MarkdownRef {
