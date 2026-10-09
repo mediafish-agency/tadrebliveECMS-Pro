@@ -1,10 +1,10 @@
-import { ChangeDetectionStrategy, Component, Directive, computed, effect, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, Directive, computed, effect, inject, input, output } from '@angular/core';
 import { Router, RouterLink, type IsActiveMatchOptions } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiHintOverflow, tuiDropdownOptionsProvider } from '@taiga-ui/core';
 import { TuiBadgeNotification, TuiChevron } from '@taiga-ui/kit';
 import { TuiNavigation } from '@taiga-ui/layout';
-import { TID } from '@ecms/shared';
+import { TID, type NavBadgeKey } from '@ecms/shared';
 import { AppContext } from '../context/app-context';
 import { IS_DESKTOP_APP } from '../context/desktop-shell';
 import { AuthService } from '../auth/auth.service';
@@ -13,7 +13,11 @@ import { I18nService } from '../i18n/i18n.service';
 import { ltrNumber } from '../i18n/ltr-number';
 import { NAV_BADGES } from '../notifications/nav-badges';
 import { UserPrefs } from '../prefs/user-prefs.service';
-import { PLATFORM_MENU, TENANT_MENU, groupForUrl, matchMenuItem, navCan, urlPath, visibleMenu, type MenuItem, type MenuSection } from './menu';
+import { PlatformBadgesStore } from '../../features/admin/platform-badges';
+import {
+  PLATFORM_MENU, TENANT_MENU, groupForUrl, matchMenuItem, navCan, platformNavCan, urlPath, visibleMenu, type MenuItem, type MenuSection,
+  type PlatformBadgeKey,
+} from './menu';
 import { NavCurrent, NavExpanded } from './nav-a11y';
 import { NavPins } from './nav-pins';
 import { NavState } from './nav-state';
@@ -105,8 +109,9 @@ const EXACT_URL: IsActiveMatchOptions = { paths: 'exact', queryParams: 'exact', 
                 </ng-template>
                 <span class="notch" aria-hidden="true"></span>
                 <span class="label">{{ section.label | transloco }}</span>
-                <!-- the rail sub-menu takes this button's text as its title: a dot, never a number, in here -->
-                <tui-badge-notification size="xs" class="dot" [class.on]="!expanded() && groupHasBadge(section)" aria-hidden="true" />
+                <!-- the rail sub-menu takes this button's text as its title: a dot, never a number, in here. It shows in the
+                     rail and on a closed group of the expanded menu (an open group shows its rows' counts) -->
+                <tui-badge-notification size="xs" class="dot" [class.on]="groupHasBadge(section) && !(expanded() && nav.isOpen(section.key))" aria-hidden="true" />
               </button>
             </tui-aside-group>
           }
@@ -279,13 +284,16 @@ export class Sidebar {
   private navPins = inject(NavPins);
   private desktopApp = inject(IS_DESKTOP_APP);
   private badges = inject(NAV_BADGES);
+  /** the platform console's counters (new leads, signups awaiting approval, open alerts) */
+  private platformBadges = inject(PlatformBadgesStore);
   protected readonly isPlatform = this.ctx.isPlatform;
 
   /** closed drawer: out of the tab order and the accessibility tree */
   protected readonly hidden = computed(() => this.mobile() && !this.drawerOpen());
   readonly sections = computed<MenuSection[]>(() => {
-    this.auth.user(); // re-evaluate when the session/permissions change
-    return visibleMenu(this.ctx.isPlatform() ? PLATFORM_MENU : TENANT_MENU, navCan(this.auth.user()), { desktopApp: this.desktopApp });
+    const user = this.auth.user(); // re-evaluate when the session/permissions change
+    const platform = this.ctx.isPlatform();
+    return visibleMenu(platform ? PLATFORM_MENU : TENANT_MENU, platform ? platformNavCan(user) : navCan(user), { desktopApp: this.desktopApp });
   });
   /** the one menu row of the current page (longest prefix), and its accordion group */
   protected readonly activeKey = computed(() => matchMenuItem(this.sections(), urlPath(this.nav.url()))?.key ?? null);
@@ -295,6 +303,11 @@ export class Sidebar {
   constructor() {
     // the group holding the current page opens by itself (locally: NavState never saves it)
     effect(() => this.nav.reveal(this.activeGroup()));
+    // the console's counters poll while its menu exists
+    if (this.ctx.isPlatform()) {
+      this.platformBadges.start();
+      inject(DestroyRef).onDestroy(() => this.platformBadges.stop());
+    }
   }
 
   /** a closed group (or any group in the rail) holding the current page shows the notch on its head */
@@ -303,7 +316,9 @@ export class Sidebar {
   }
 
   protected count(item: MenuItem): number {
-    return this.ctx.isPlatform() || !item.badge ? 0 : (this.badges()[item.badge] ?? 0);
+    if (!item.badge) return 0;
+    if (this.ctx.isPlatform()) return this.platformBadges.count(item.badge as PlatformBadgeKey);
+    return this.badges()[item.badge as NavBadgeKey] ?? 0;
   }
 
   protected groupHasBadge(section: MenuSection): boolean {

@@ -7,8 +7,10 @@ const user = (perms: string[], roles: string[] = ['secretary'], isOwner = false)
 const kioskRole = SEEDED_ROLES.find((r) => r.key === 'kiosk')!;
 
 describe('landingUrl: where a user lands after signing in', () => {
-  it('the platform console → the centers list', () => {
+  it('the platform console → its dashboard (/admin/dashboard under the console\'s base), whatever the settings say', () => {
+    expect(PLATFORM_HOME).toBe('/dashboard');
     expect(landingUrl(true, settings('/pos'), user(['*']))).toBe(PLATFORM_HOME);
+    expect(landingUrl(true, null, user(['dashboard:read'], ['sales']))).toBe(PLATFORM_HOME);
   });
 
   it('a center user → the home page they chose (only a safe in-app path), else the dashboard', () => {

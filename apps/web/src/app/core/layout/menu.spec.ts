@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { KIOSK_PERM, MODELS, POS_PERMS, SEEDED_ROLES, type NavBadges, type PermUser } from '@ecms/shared';
 import {
-  DESKTOP_DOWNLOADS_ENABLED, MONEY_MODELS, PLATFORM_MENU, TENANT_MENU, groupForUrl, matchMenuItem, navCan, urlPath, visibleMenu, type MenuSection,
+  KIOSK_PERM, MODELS, PLATFORM_ROLES, POS_PERMS, SEEDED_ROLES, platformPermsFor, type NavBadges, type PermUser, type PlatformBadges, type PlatformRole,
+} from '@ecms/shared';
+import {
+  DESKTOP_DOWNLOADS_ENABLED, MONEY_MODELS, PLATFORM_MENU, TENANT_MENU, groupForUrl, matchMenuItem, navCan, platformNavCan, urlPath, visibleMenu,
+  type MenuSection,
 } from './menu';
 
 const keys = (sections: ReturnType<typeof visibleMenu>) => sections.flatMap((s) => s.items.map((i) => i.key));
@@ -206,8 +209,11 @@ describe('menu model', () => {
     for (const b of Object.values(badges)) expect(known).toContain(b);
   });
 
-  it('the platform console has no badges', () => {
-    expect(PLATFORM_MENU.flatMap((s) => s.items).filter((i) => i.badge)).toEqual([]);
+  it('the platform console counts new leads, signups awaiting approval and open alerts (PlatformBadges)', () => {
+    const badges = Object.fromEntries(PLATFORM_MENU.flatMap((s) => s.items).filter((i) => i.badge).map((i) => [i.key, i.badge]));
+    expect(badges).toEqual({ leads: 'leadsNew', signups: 'signupsAwaiting', health: 'alertsOpen' });
+    const known: (keyof PlatformBadges)[] = ['leadsNew', 'signupsAwaiting', 'alertsOpen'];
+    for (const b of Object.values(badges)) expect(known).toContain(b);
   });
 });
 
@@ -227,7 +233,12 @@ describe('matchMenuItem / groupForUrl', () => {
     expect(groupForUrl(TENANT_MENU, '/m/installment')).toBe('finance');
     expect(groupForUrl(TENANT_MENU, '/m/room/3')).toBe('master');
     expect(groupForUrl(TENANT_MENU, '/settings/center/announcements')).toBe('admin');
-    expect(groupForUrl(PLATFORM_MENU, '/m/platform-admin')).toBe('platform');
+    expect(groupForUrl(PLATFORM_MENU, '/staff')).toBe('platform');
+    expect(groupForUrl(PLATFORM_MENU, '/settings/otp')).toBe('platform');
+    expect(groupForUrl(PLATFORM_MENU, '/leads/board')).toBe('sales');
+    expect(groupForUrl(PLATFORM_MENU, '/m/tenant/5')).toBe('centers');
+    expect(groupForUrl(PLATFORM_MENU, '/centers/new')).toBe('centers');
+    expect(groupForUrl(PLATFORM_MENU, '/content/pages/3')).toBe('content');
   });
 
   it('groupForUrl: null for top-level items and pages outside the menu', () => {
@@ -235,8 +246,8 @@ describe('matchMenuItem / groupForUrl', () => {
     expect(groupForUrl(TENANT_MENU, '/?x=1')).toBeNull();
     expect(groupForUrl(TENANT_MENU, '/notifications')).toBeNull();
     expect(groupForUrl(TENANT_MENU, '/settings/me')).toBeNull();
-    expect(groupForUrl(PLATFORM_MENU, '/m/tenant/5')).toBeNull();
-    expect(groupForUrl(PLATFORM_MENU, '/centers/9')).toBeNull();
+    expect(groupForUrl(PLATFORM_MENU, '/dashboard')).toBeNull();
+    expect(groupForUrl(PLATFORM_MENU, '/m/ops-alert')).toBeNull();
   });
 
   it('groupForUrl works on the filtered menu (a hidden item does not open its group)', () => {
@@ -284,5 +295,53 @@ describe('the «الاختبارات» entry (exam:read)', () => {
   it('shows to every seeded role that reads exams (all of them), never without exam:read', () => {
     for (const key of ['owner', 'admin', 'secretary', 'accountant', 'teacher', 'assistant']) expect(groups(key), key).toContain('exam');
     expect(keys(visibleMenu(TENANT_MENU, (p) => p === 'group:read'))).not.toContain('exam');
+  });
+});
+
+describe('the platform console menu per staff role (platform-perms.ts)', () => {
+  const staff = (role: PlatformRole | null, perms?: string[]): PermUser =>
+    ({ id: 5, roles: role ? [role] : [], perms: perms ?? [...platformPermsFor(role)], isOwner: role === 'owner' }) as unknown as PermUser;
+  const menuOf = (u: PermUser) => keys(visibleMenu(PLATFORM_MENU, platformNavCan(u)));
+
+  it('the owner sees every page, the dashboard first', () => {
+    const owner = menuOf(staff('owner'));
+    expect(owner[0]).toBe('dashboard');
+    for (const k of ['tenant', 'new-center', 'subscriptions', 'plans', 'leads', 'leads-board', 'signups', 'content-pages', 'platform-settings', 'staff', 'audit', 'health', 'me']) {
+      expect(owner).toContain(k);
+    }
+  });
+
+  it('sales: leads and signups, centers and plans to read; no settings, staff, audit, CMS or new center', () => {
+    const m = menuOf(staff('sales'));
+    expect(m).toEqual(expect.arrayContaining(['dashboard', 'tenant', 'subscriptions', 'plans', 'leads', 'leads-board', 'signups', 'me']));
+    for (const k of ['new-center', 'platform-settings', 'staff', 'audit', 'health', 'content-pages', 'content-media']) expect(m).not.toContain(k);
+  });
+
+  it('support: centers (incl. a new one), subscriptions and health; no leads, settings, staff or audit', () => {
+    const m = menuOf(staff('support'));
+    expect(m).toEqual(expect.arrayContaining(['tenant', 'new-center', 'subscriptions', 'plans', 'signups', 'health']));
+    for (const k of ['leads', 'platform-settings', 'staff', 'audit', 'content-pages']) expect(m).not.toContain(k);
+  });
+
+  it('accounting: subscriptions, plans, the audit log, health and the settings (the Odoo checks only); no leads, staff or new center', () => {
+    const m = menuOf(staff('accounting'));
+    expect(m).toEqual(expect.arrayContaining(['tenant', 'subscriptions', 'plans', 'audit', 'health', 'platform-settings']));
+    for (const k of ['leads', 'signups', 'staff', 'new-center', 'content-pages']) expect(m).not.toContain(k);
+  });
+
+  it('content: the CMS and the leads to read; nothing about centers, money or the platform', () => {
+    const m = menuOf(staff('content'));
+    expect(m).toEqual(expect.arrayContaining(['content-pages', 'content-blog', 'content-media', 'leads', 'leads-board']));
+    for (const k of ['tenant', 'subscriptions', 'plans', 'signups', 'staff', 'audit', 'platform-settings', 'health']) expect(m).not.toContain(k);
+  });
+
+  it('a session that names only its role gets that role\'s permissions; an unknown role gets none', () => {
+    expect(menuOf(staff('sales', []))).toEqual(menuOf(staff('sales')));
+    expect(menuOf({ id: 9, roles: ['ghost'], perms: [], isOwner: false } as unknown as PermUser)).toEqual(['me']);
+    expect(platformNavCan(null)('dashboard:read')).toBe(false);
+  });
+
+  it('every role has the dashboard, every role exists in the role table', () => {
+    for (const r of PLATFORM_ROLES) expect(menuOf(staff(r))).toContain('dashboard');
   });
 });

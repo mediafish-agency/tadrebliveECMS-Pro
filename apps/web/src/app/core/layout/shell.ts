@@ -23,7 +23,7 @@ const MOBILE_QUERY = '(max-width: 959.98px)';
  * (UserPrefs.sidebarCollapsed: the top bar toggle and the menu's own Collapse item). Below 960px: the same aside,
  * always expanded, as an off-canvas drawer; its behaviour lives here (backdrop, Escape, close on navigation and on a
  * row click, inert/aria-hidden when closed, focus in on open and back to the toggle on close).
- * The platform host has no dashboard, so '/' redirects to the centers list.
+ * On the platform host '/' (the console's root, `/admin`) redirects to the console's dashboard (PLATFORM_HOME).
  */
 @Component({
   selector: 'ecms-shell',

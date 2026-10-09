@@ -1,4 +1,7 @@
-import { KIOSK_PERM, POS_PERMS, TID, canManageLms, canSyncLms, isTeacherLimited, userCan, type NavBadgeKey, type PermUser } from '@ecms/shared';
+import {
+  KIOSK_PERM, POS_PERMS, TID, canManageLms, canSyncLms, hasPerm, isPlatformRole, isTeacherLimited, platformPermsFor, userCan,
+  type NavBadgeKey, type PermUser, type PlatformBadges,
+} from '@ecms/shared';
 
 /**
  * Desktop app downloads are paused (web-only release): no /download links anywhere while this is false.
@@ -24,9 +27,15 @@ export interface MenuItem {
   testId?: string;
   /** browser only: hidden inside the desktop app (e.g. the «تطبيق الكمبيوتر» download page) */
   webOnly?: boolean;
-  /** count badge from NAV_BADGES (shown while the menu is expanded; a dot on the group in the rail) */
-  badge?: NavBadgeKey;
+  /**
+   * count badge (shown while the menu is expanded; a dot on the group in the rail): a center's NAV_BADGES key, or on
+   * the platform console a PlatformBadges key (GET API.platform.badges, features/admin/platform-badges.ts)
+   */
+  badge?: NavBadgeKey | PlatformBadgeKey;
 }
+
+/** The platform console's menu counters (new leads, signups awaiting approval, open alerts). */
+export type PlatformBadgeKey = keyof PlatformBadges;
 
 export interface MenuSection {
   /** stable key → accordion state (UserSettings.nav.open) and data-testid `nav-group-<key>` */
@@ -109,18 +118,55 @@ export const TENANT_MENU: readonly MenuSection[] = [
   },
 ];
 
+/**
+ * The platform console «لوحة تحكم المنصة» under `/admin` (docs/SAAS-DESIGN.md §5.6; W1). Router-level links like every
+ * menu: the `/admin` base prefixes them. Visibility follows the staff role's permissions (platform-perms.ts: owner,
+ * sales, support, accounting, content) through platformNavCan(). «المحتوى» links to the CMS editor's routes (W2,
+ * features/admin/content).
+ */
 export const PLATFORM_MENU: readonly MenuSection[] = [
   {
-    key: 'centers', label: null,
+    key: 'main', label: null,
     items: [
-      { key: 'tenant', label: 'nav.centers', icon: 'building-2', link: '/m/tenant' },
-      { key: 'new-center', label: 'nav.newCenter', icon: 'house-plus', link: '/centers/new', testId: TID.platform.newCenter },
+      { key: 'dashboard', label: 'nav.platformDashboard', icon: 'layout-dashboard', link: '/dashboard', perms: ['dashboard:read'] },
+    ],
+  },
+  {
+    key: 'centers', label: 'nav.sections.centers', icon: 'building-2',
+    items: [
+      { key: 'tenant', label: 'nav.centers', icon: 'building-2', link: '/m/tenant', perms: read('tenant') },
+      { key: 'new-center', label: 'nav.newCenter', icon: 'house-plus', link: '/centers/new', perms: ['tenant:provision'], testId: TID.platform.newCenter },
+      { key: 'subscriptions', label: 'nav.subscriptions', icon: 'calendar-sync', link: '/subscriptions', perms: read('saas-subscription') },
+      { key: 'plans', label: 'nav.plans', icon: 'badge-percent', link: '/plans', perms: read('saas-plan') },
+    ],
+  },
+  {
+    key: 'sales', label: 'nav.sections.sales', icon: 'contact-round',
+    items: [
+      { key: 'leads', label: 'nav.leads', icon: 'contact-round', link: '/leads', perms: read('lead'), badge: 'leadsNew' },
+      { key: 'leads-board', label: 'nav.leadsBoard', icon: 'square-kanban', link: '/leads/board', perms: read('lead') },
+      { key: 'signups', label: 'nav.signups', icon: 'user-round-plus', link: '/signups', perms: read('signup'), badge: 'signupsAwaiting' },
+    ],
+  },
+  {
+    // the CMS editor (W2): its own routes under /content
+    key: 'content', label: 'nav.sections.content', icon: 'newspaper', perms: ['cms:edit', 'cms-post:read', 'media:manage'],
+    items: [
+      { key: 'content-pages', label: 'nav.contentPages', icon: 'file-text', link: '/content/pages', perms: ['cms:edit'] },
+      { key: 'content-blog', label: 'nav.contentBlog', icon: 'newspaper', link: '/content/blog', perms: read('cms-post') },
+      { key: 'content-help', label: 'nav.contentHelp', icon: 'life-buoy', link: '/content/help', perms: read('cms-post') },
+      { key: 'content-media', label: 'nav.contentMedia', icon: 'images', link: '/content/media', perms: ['media:manage'] },
+      { key: 'content-navigation', label: 'nav.contentNavigation', icon: 'panels-top-left', link: '/content/navigation', perms: ['cms:edit'] },
+      { key: 'content-signup-texts', label: 'nav.contentSignupTexts', icon: 'text-cursor-input', link: '/content/signup-texts', perms: ['cms:edit'] },
     ],
   },
   {
     key: 'platform', label: 'nav.sections.platform', icon: 'server-cog',
     items: [
-      { key: 'platform-admin', label: 'nav.platformAdmins', icon: 'shield-user', link: '/m/platform-admin' },
+      { key: 'platform-settings', label: 'nav.platformSettings', icon: 'settings', link: '/settings', perms: ['settings:platform', 'integrations:test'] },
+      { key: 'staff', label: 'nav.platformStaff', icon: 'shield-user', link: '/staff', perms: ['staff:manage', 'platform-admin:read'] },
+      { key: 'audit', label: 'nav.audit', icon: 'scroll-text', link: '/audit', perms: read('platform-audit') },
+      { key: 'health', label: 'nav.health', icon: 'activity', link: '/health', perms: ['ops-alert:read', 'tenant:provision'], badge: 'alertsOpen' },
       { key: 'me', label: 'nav.mySettings', icon: 'user-cog', link: '/settings/me' },
       ...(DESKTOP_DOWNLOADS_ENABLED ? [{ key: 'download', label: 'nav.desktopApp', icon: 'monitor-down', link: '/download', webOnly: true }] : []),
     ],
@@ -149,6 +195,19 @@ export function navCan(user: PermUser | null | undefined): (perm: string) => boo
     if (teacher && MONEY_MODELS.has(perm.split(':')[0]!)) return false;
     return userCan(user, perm);
   };
+}
+
+/**
+ * The menu's permission check on the platform console: the staff role's permissions (platform-perms.ts). The API
+ * sends them already mapped (SessionUser.perms = platformPermsFor(role), `*` for the owner); a session that carries
+ * only a platform role (no permission list) gets its role's permissions here, so a role never sees more than
+ * platformPermsFor() grants it and never less than the API allows.
+ */
+export function platformNavCan(user: PermUser | null | undefined): (perm: string) => boolean {
+  if (!user) return () => false;
+  const perms = [...user.perms];
+  const rolePerms = perms.length ? [] : user.roles.filter(isPlatformRole).flatMap((r) => platformPermsFor(r));
+  return (perm) => userCan(user, perm) || hasPerm(rolePerms, perm);
 }
 
 /**
