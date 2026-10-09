@@ -3,13 +3,17 @@
 //
 //   node --env-file=/etc/ecms/api.env ops/site-check.mjs --release <release dir> [--wait <seconds>]
 //
-// GET http://127.0.0.1:<SITE_PORT>/__site/health straight at the process (no X-Forwarded-For, no Via: ecms-site
-// refuses proxied calls) with X-ECMS-Site-Key, the key the API sends with its purge calls: HKDF-SHA256 over the 32
-// bytes of ECMS_SECRET_KEY, an empty salt, info 'ecms:site-key', 32 bytes, base64url (docs/SAAS-DESIGN.md §1.4). The
-// release's own helpers derive it too — the API's sender (api/dist/cms/site-key.js `siteKeyFrom`) and ecms-site's
-// check (api/dist/site-kit/site-key.js `deriveSiteKey`): each one the release ships must give the same key, or every
-// purge would be refused (403) and published content would wait for the 15 s epoch poll — that fails the check.
-// Prints one line, never a key; exit 0 = healthy (200).
+// Straight at the process (no X-Forwarded-For, no Via: ecms-site refuses proxied calls), with X-ECMS-Site-Key, the key
+// the API sends with its purge calls: HKDF-SHA256 over the 32 bytes of ECMS_SECRET_KEY, an empty salt, info
+// 'ecms:site-key', 32 bytes, base64url (docs/SAAS-DESIGN.md §1.4):
+//   1. GET /__site/health until 200 (the published content is loaded; the key only adds detail to the answer);
+//   2. the API's own call, POST /__site/purge {"scope":"platform","epoch":0}: epoch 0 is never ahead of the loaded one,
+//      so nothing is reloaded or evicted; 200 = ecms-site accepts the key, 403 = it refuses it (every purge after a
+//      publish would be refused and content would wait for the 15 s epoch poll) — a failure. 404 / 405 = a renderer
+//      without the purge endpoint yet (the p1-0 skeleton): noted, not a failure.
+// The release's own helpers derive the key too — the API's sender (api/dist/cms/site-key.js `siteKeyFrom`) and
+// ecms-site's check (api/dist/site-kit/site-key.js `deriveSiteKey`): each one the release ships must give the same key.
+// Prints one line, never a key; exit 0 = healthy.
 import { hkdfSync } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { request } from 'node:http';
@@ -53,9 +57,10 @@ async function siteKey() {
   return key;
 }
 
-function health(key) {
+function call(key, method, path, payload) {
   return new Promise((ok) => {
-    const req = request({ host: '127.0.0.1', port, path: '/__site/health', method: 'GET', headers: { 'X-ECMS-Site-Key': key }, timeout: 5000 }, (res) => {
+    const headers = { 'X-ECMS-Site-Key': key, ...(payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {}) };
+    const req = request({ host: '127.0.0.1', port, path, method, headers, timeout: 5000 }, (res) => {
       let body = '';
       res.setEncoding('utf8');
       res.on('data', (c) => (body = (body + c).slice(0, 300)));
@@ -63,9 +68,12 @@ function health(key) {
     });
     req.on('timeout', () => req.destroy(new Error('timeout')));
     req.on('error', (e) => ok({ status: 0, body: e.message }));
-    req.end();
+    req.end(payload);
   });
 }
+const health = (key) => call(key, 'GET', '/__site/health');
+/** The API's purge call with an epoch that is never ahead of the loaded one (a no-op that proves the key). */
+const purge = (key) => call(key, 'POST', '/__site/purge', JSON.stringify({ scope: 'platform', epoch: 0 }));
 
 // run as a script (the tests import siteKeyOf only)
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -77,8 +85,19 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       await new Promise((t) => setTimeout(t, 1000));
       r = await health(key);
     }
-    console.log(`ecms-site 127.0.0.1:${port}/__site/health with the site key: ${r.status || 'no answer'} ${r.body}`);
-    process.exit(r.status === 200 ? 0 : 1);
+    const line = `ecms-site 127.0.0.1:${port}/__site/health: ${r.status || 'no answer'} ${r.body}`;
+    if (r.status !== 200) {
+      console.log(line);
+      process.exit(1);
+    }
+    const p = await purge(key);
+    const verdict =
+      p.status === 200 ? 'the site key accepted'
+        : p.status === 403 ? 'the site key REFUSED (403): every purge after a publish would be refused'
+          : p.status === 404 || p.status === 405 ? 'no purge endpoint (a renderer without it, e.g. the p1-0 skeleton)'
+            : `unexpected answer ${p.status || 'none'}`;
+    console.log(`${line}; purge with the site key: ${p.status || 'no answer'}, ${verdict}`);
+    process.exit(p.status === 200 || p.status === 404 || p.status === 405 ? 0 : 1);
   } catch (e) {
     console.log(`ecms-site health: ${e instanceof Error ? e.message : String(e)}`);
     process.exit(1);

@@ -119,6 +119,8 @@ interface ReleaseOpts {
   helpers?: 'none' | 'ok' | 'api-differs' | 'site-differs';
   /** ecms-site expects a key from another secret than the API's (what the cross-check cannot see) */
   wrongSecret?: boolean;
+  /** S1's renderer (health + purge, as apps/api/src/site/server.ts) or the p1-0 skeleton (health only, 405 on POST) */
+  renderer?: 'site' | 'skeleton';
   markers?: string;
   /** api/dist/core/media: the release stores uploaded media (every Phase 1 release; default true) */
   media?: boolean;
@@ -162,19 +164,22 @@ describe('scripts/deploy.sh, rehearsed on a temp "VPS"', { timeout: 60_000 }, ()
 
     // ssh: drop the options and the host, run the (quoted) command here
     script(join(bin, 'ssh'), 'while [[ $1 == -* ]]; do shift 2; done\nshift\nexec bash -c "$*"\n');
-    // rsync -az --delete SRC/ HOST:DST/
-    script(join(bin, 'rsync'), 'src=${@: -2:1}; dst=${@: -1}; dst=${dst#*:}; mkdir -p "$dst" && cp -a "$src/." "$dst/"\n');
+    // rsync -az --delete SRC/ HOST:DST/; FAKE_RSYNC_CUT=1: the connection goes after VERSION and api/ (rsync's order)
+    script(join(bin, 'rsync'), 'src=${@: -2:1}; dst=${@: -1}; dst=${dst#*:}; mkdir -p "$dst" || exit 1\n' +
+      'if [ -n "${FAKE_RSYNC_CUT:-}" ]; then cp -a "$src/VERSION" "$src/api" "$dst/"; echo "rsync: connection unexpectedly closed" >&2; exit 12; fi\n' +
+      'cp -a "$src/." "$dst/"\n');
     // sudo -u <user> CMD: logged (who runs what), then run as this user
     script(join(bin, 'sudo'), 'echo "$*" >> "$FAKE/sudo.log"\nwhile [[ $1 == -* ]]; do shift 2; done\nexec "$@"\n');
     script(join(bin, 'chown'), 'exit 0\n');
     script(join(bin, 'journalctl'), 'echo "(journal: $*)"\n');
     script(join(bin, 'caddy'), 'exit 1\n'); // `caddy adapt`: the admin API above is the live config
     // systemctl: units are processes started from <vps>/current (the env file loaded as systemd would); `cat ecms-site`
-    // says whether its unit is installed (FAKE/site-unit)
+    // says whether its unit is installed (FAKE/site-unit); the backup (a oneshot) is `activating` while FAKE/backup-running
     script(join(bin, 'systemctl'), `echo "$*" >> "$FAKE/systemctl.log"
 unit=$2; pidf="$FAKE/$unit.pid"
 case $1 in
   cat) [ "$unit" = ecms-api ] || [ -f "$FAKE/site-unit" ] ;;
+  is-active) if [ "$unit" = ecms-backup ] && [ -f "$FAKE/backup-running" ]; then echo activating; else echo inactive; fi; exit 3 ;;
   restart|stop)
     if [ -f "$pidf" ]; then p=$(cat "$pidf"); kill "$p" 2>/dev/null; while kill -0 "$p" 2>/dev/null; do sleep 0.05; done; rm -f "$pidf"; fi
     [ "$1" = stop ] && exit 0
@@ -209,6 +214,8 @@ esac
     mkdirSync(join(at, 'ops'), { recursive: true });
     writeFileSync(join(at, 'VERSION'), `${at.split('/').pop()}\nmarkers=${o.markers ?? 'admin-base-capable'}\n`);
     writeFileSync(join(at, 'api/package.json'), '{"type":"module"}');
+    mkdirSync(join(at, 'web'), { recursive: true });
+    writeFileSync(join(at, 'web/index.html'), '<!doctype html><ecms-root></ecms-root>');
     writeFileSync(join(api, 'main.js'), `import { createServer } from 'node:http';
 createServer((req, res) => res.writeHead(${o.healthy === false ? 500 : 200}).end('{"ok":${o.healthy !== false}}')).listen(Number(process.env.FAKE_API_PORT), '127.0.0.1');\n`);
     writeFileSync(join(api, 'cli/migrate.js'), `process.exit(${o.migrateFails ? 1 : 0});\n`);
@@ -226,15 +233,31 @@ createServer((req, res) => res.writeHead(${o.healthy === false ? 500 : 200}).end
     }
     if ((o.site ?? 200) !== 'none') {
       mkdirSync(join(api, 'site'), { recursive: true });
-      // ecms-site's contract: /__site/* only without proxy headers and with the key derived from ECMS_SECRET_KEY
+      // ecms-site's contract (S1's apps/api/src/site/server.ts): /__site/* only without proxy headers; health 200 once
+      // the content is loaded, whatever the key (a valid key only adds detail); purge 403 without the key derived from
+      // ECMS_SECRET_KEY. The p1-0 skeleton: health only, 405 for any POST.
       writeFileSync(join(api, 'site/main.js'), `import { createServer } from 'node:http';
 import { hkdfSync } from 'node:crypto';
 const key = (${derive('ecms:site-key')})(${o.wrongSecret ? `'${randomBytes(32).toString('base64')}'` : 'process.env.ECMS_SECRET_KEY'});
+const skeleton = ${o.renderer === 'skeleton'};
 createServer((req, res) => {
   res.setHeader('X-ECMS-Renderer', 'site');
-  if (req.url === '/__site/health') {
-    const ok = !req.headers['x-forwarded-for'] && !req.headers['via'] && req.headers['x-ecms-site-key'] === key;
-    return void res.writeHead(ok ? 200 : 404).end(ok ? '{"ok":true}' : '');
+  if (req.method !== 'GET' && req.method !== 'HEAD' && (skeleton || !req.url.startsWith('/__site/'))) return void res.writeHead(405).end();
+  if (req.url.startsWith('/__site/')) {
+    if (req.headers['x-forwarded-for'] !== undefined || req.headers['via'] !== undefined) return void res.writeHead(404).end();
+    const keyed = req.headers['x-ecms-site-key'] === key;
+    if (req.url === '/__site/health') return void res.writeHead(200).end(JSON.stringify({ ok: true, renderer: skeleton ? 'skeleton' : 'site', ...(keyed ? { epoch: 7 } : {}) }));
+    if (req.url === '/__site/purge' && !skeleton) {
+      if (req.method !== 'POST') return void res.writeHead(405).end();
+      if (!keyed) return void res.writeHead(403).end('Forbidden');
+      let body = '';
+      req.on('data', (c) => (body += c));
+      return void req.on('end', () => {
+        const b = JSON.parse(body);
+        res.writeHead(b.scope === 'platform' && b.epoch === 0 ? 200 : 400).end(JSON.stringify({ ok: true, epoch: 7 }));
+      });
+    }
+    return void res.writeHead(404).end();
   }
   res.writeHead(${o.site ?? 200}, { 'Content-Type': ${o.site === 503 ? "'text/plain'" : "'text/html; charset=utf-8'"} }).end('<!doctype html>');
 }).listen(Number(process.env.SITE_PORT), '127.0.0.1');\n`);
@@ -247,7 +270,9 @@ createServer((req, res) => {
   const existing = (ts: string, o: ReleaseOpts = {}): string => makeRelease(join(vps, 'releases', ts), o);
   const current = () => realpathSync(join(vps, 'current'));
   const calls = () => (existsSync(join(dir, 'systemctl.log')) ? readFileSync(join(dir, 'systemctl.log'), 'utf8').trim().split('\n') : []);
-  const releases = () => readdirSync(join(vps, 'releases')).sort();
+  /** releases/<ts> (an upload in progress is releases/.upload-<ts>) */
+  const releases = () => readdirSync(join(vps, 'releases')).filter((f) => /^\d{14}$/.test(f)).sort();
+  const uploads = () => readdirSync(join(vps, 'releases')).filter((f) => f.startsWith('.upload-'));
 
   let lastSecond = '';
   /** Runs deploy.sh; a deploy waits for a new second (its release is named by the timestamp). */
@@ -280,15 +305,17 @@ createServer((req, res) => {
     expect(r.out).toContain('live Caddy: /admin redirects off, platform → ecms-site off; ecms-site unit not installed');
     expect(r.out).toContain('ecms-api healthy');
     expect(current()).toBe(newest());
-    expect(calls()).toEqual(['cat ecms-site', 'cat ecms-site', 'restart ecms-api']);
+    expect(calls()).toEqual(['cat ecms-site', 'is-active ecms-backup', 'cat ecms-site', 'restart ecms-api']);
+    expect(uploads()).toEqual([]);
     expect(readdirSync(vps).filter((f) => /^deploy-\d{14}\.log$/.test(f))).toHaveLength(1);
   });
 
   it('with the unit: ecms-site restarted and health-checked with the site key (never printed), as the app\'s user', async () => {
     writeFileSync(join(dir, 'site-unit'), '');
-    const r = await run(['--skip-build'], { site: 503 }); // the p1-0 skeleton: 503 pages, healthy, no key helper yet
+    const r = await run(['--skip-build'], { site: 503, renderer: 'skeleton' }); // the p1-0 skeleton: 503 pages, healthy, no purge or key helper yet
     expect(r.status, r.out).toBe(0);
-    expect(r.out).toContain('/__site/health with the site key: 200');
+    expect(r.out).toContain('/__site/health: 200');
+    expect(r.out).toContain('purge with the site key: 405, no purge endpoint');
     expect(r.out).not.toContain('serves ecms.localhost/'); // Caddy does not route to it: no page check yet
     expect(r.out).not.toContain(siteKey(SECRET));
     expect(r.out).not.toContain(SECRET);
@@ -299,7 +326,8 @@ createServer((req, res) => {
   it('the release\'s key helpers (the API\'s sender, ecms-site\'s check) must derive the same key; a drift fails the deploy', async () => {
     const r = await run(['--skip-build'], { helpers: 'ok' });
     expect(r.status, r.out).toBe(0);
-    expect(r.out).toContain('/__site/health with the site key: 200');
+    expect(r.out).toContain('/__site/health: 200');
+    expect(r.out).toContain('purge with the site key: 200, the site key accepted');
     const live = current();
     for (const [helpers, who] of [['api-differs', "the API's purge sender (api/dist/cms/site-key.js)"], ['site-differs', "ecms-site's check (api/dist/site-kit/site-key.js)"]] as const) {
       const bad = await run(['--skip-build'], { helpers });
@@ -309,10 +337,13 @@ createServer((req, res) => {
       expect(current()).toBe(live);
       expect(newest()).toBe(live);
     }
-    // ecms-site expects another key than the deploy sends (another secret): its health refuses it
+    // ecms-site expects another key than the deploy sends (another secret): its health still answers 200 (the key only
+    // adds detail there), the purge — the API's real call — refuses it
     const wrong = await run(['--skip-build'], { wrongSecret: true });
     expect(wrong.status).toBe(1);
-    expect(wrong.out).toContain('/__site/health with the site key: 404');
+    expect(wrong.out).toContain('/__site/health: 200');
+    expect(wrong.out).toContain('purge with the site key: 403, the site key REFUSED');
+    expect(wrong.out).toContain('ecms-site UNHEALTHY');
     expect(current()).toBe(live);
   });
 
@@ -413,6 +444,76 @@ createServer((req, res) => {
     const ok = await run(['--skip-build']);
     expect(ok.status, ok.out).toBe(0);
     expect(ok.out).toContain(`uploaded media: FILES_DIR=${join(dir, 'files')}`);
+  });
+
+  it('pre-flight: refused while the nightly backup runs (its locks hold up migrations), or SITE_SERVES=1 without the unit', async () => {
+    const count = releases().length;
+    const live = current();
+    writeFileSync(join(dir, 'backup-running'), '');
+    try {
+      const r = await run(['--skip-build']);
+      expect(r.status).toBe(1);
+      expect(r.out).toContain('REFUSED: the nightly backup (ecms-backup) is running');
+      expect(r.out).not.toContain('→ upload');
+    } finally {
+      rmSync(join(dir, 'backup-running'));
+    }
+    rmSync(join(dir, 'site-unit'));
+    try {
+      const r = await run(['--skip-build'], {}, { SITE_SERVES: '1' });
+      expect(r.status).toBe(1);
+      expect(r.out).toContain("REFUSED: SITE_SERVES=1 checks ecms-site's `/`, but its unit is not installed");
+      expect(r.out).not.toContain('→ upload');
+    } finally {
+      writeFileSync(join(dir, 'site-unit'), '');
+    }
+    // FILES_DIR there, but the app's user cannot write it
+    const ro = join(dir, 'files-ro');
+    mkdirSync(ro, { recursive: true });
+    chmodSync(ro, 0o555);
+    writeFileSync(join(vps, 'api.env'), ENV({ files: ro }));
+    try {
+      const r = await run(['--skip-build']);
+      expect(r.status).toBe(1);
+      expect(r.out).toContain(`REFUSED: FILES_DIR=${ro} is not writable by nobody`);
+    } finally {
+      writeFileSync(join(vps, 'api.env'), ENV());
+    }
+    expect(releases()).toHaveLength(count);
+    expect(current()).toBe(live);
+  });
+
+  it('an upload cut short never becomes a release: the next deploy clears it, --rollback still picks the release live before', async () => {
+    const before = current();
+    const count = releases().length;
+    const cut = await run(['--skip-build'], {}, { FAKE_RSYNC_CUT: '1' });
+    expect(cut.status).not.toBe(0);
+    expect(cut.out).toContain('connection unexpectedly closed');
+    expect(cut.out).not.toContain('→ migrate');
+    expect(releases()).toHaveLength(count);
+    expect(uploads()).toHaveLength(1);
+    expect(current()).toBe(before);
+    const ok = await run(['--skip-build']);
+    expect(ok.status, ok.out).toBe(0);
+    expect(uploads()).toEqual([]);
+    expect(current()).toBe(newest());
+    // the incident command: back to the release that was live, not to an upload that never completed
+    const back = await run(['--rollback']);
+    expect(back.status, back.out).toBe(0);
+    expect(current()).toBe(before);
+    expect((await run(['--rollback', newest().split('/').pop()!])).status).toBe(0);
+  });
+
+  it('--rollback refuses a release directory that is not whole (no VERSION, api/dist/main.js or web/index.html)', async () => {
+    const live = current();
+    const broken = existing('20200101000003');
+    rmSync(join(broken, 'web/index.html'));
+    const r = await run(['--rollback', '20200101000003']);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain(`REFUSED: ${broken} is not a complete release (no web/index.html)`);
+    expect(current()).toBe(live);
+    expect(calls().filter((c) => c.startsWith('restart'))).toEqual([]);
+    rmSync(broken, { recursive: true });
   });
 
   it('--rollback: the release before the live one by default, or a named one; both processes health-checked', async () => {

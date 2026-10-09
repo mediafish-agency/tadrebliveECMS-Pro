@@ -44,7 +44,9 @@ Code always before the Caddy set that routes to it; each step is its own run, wi
    `/etc/ecms/api.env` and the directory (§12.4: `scripts/deploy.sh` refuses a Phase 1 release without them); the
    `ecms_site_ro` DBA step (§12.1, or its fallback URL) and `SITE_DATABASE_URL` (§12.2 step 1).
 2. **Code:** `bash scripts/deploy.sh` (platform migration 0002 runs; nothing changes at the platform's root: Caddy still
-   sends it to the SPA). Then the ecms-site unit (§12.2): from now on every deploy restarts and checks it.
+   sends it to the SPA). Never while the nightly backup runs (from 00:30 UTC; the script refuses while `ecms-backup` is
+   active: its `pg_dump` holds the locks a migration waits for). Then the ecms-site unit (§12.2): from now on every
+   deploy restarts and checks it.
 3. **Caddy split, Release 0 state:** `deploy/Caddyfile` as committed (`import prod platform_spa`) through
    `deploy-caddy.sh --dry-run`, then for real (§4). Centers answer as before; `/files/*` and `/__preview/*` are new.
 4. **M1.0:** once ecms-site renders the platform's home (S1's renderer and the seeded pages are live; with
@@ -338,7 +340,9 @@ release; the ecms-site routes need ecms-site), so the routes go back before the 
    `ssh root@162.243.84.124 'ls /srv/ecms/releases'`). It switches the symlink, restarts ecms-api and (when its unit is
    installed) ecms-site, health-checks both like a deploy — and goes back to where it was if they fail. Migrations are
    expand-only, so an older release runs on the migrated schema. A deploy whose checks fail rolls back by itself, both
-   processes, and removes the failed release.
+   processes, and removes the failed release; so does one whose migration fails (nothing switched). An upload goes to
+   `releases/.upload-<ts>` and is renamed `releases/<ts>` only once complete, so an upload cut short is never a release
+   (the next deploy clears it); a rollback target must hold `VERSION`, `api/dist/main.js` and `web/index.html`.
 3. **Floors** (`scripts/deploy.sh` reads the live Caddy configuration from its admin API, else the adapted file; when
    it can read neither it assumes both are on). While the live configuration redirects the console's old paths to
    `/admin`, it refuses any release without the `admin-base-capable` marker (§3): that console would be redirected to
@@ -619,9 +623,16 @@ Remove (before the switch, or after rolling it back): `systemctl disable --now e
 ### 12.3 The health check and the site key
 
 `scripts/deploy.sh` runs the release's `ops/site-check.mjs` (copied from `deploy/site-check.mjs` by
-`scripts/release.sh`) as `ecms` with the API's environment after it restarts ecms-site: `GET
-127.0.0.1:<SITE_PORT>/__site/health` straight at the process (no proxy headers) with `X-ECMS-Site-Key`, waiting up to
-30 s for 200. The key is the API's purge key: HKDF-SHA256 over the 32 bytes of `ECMS_SECRET_KEY`, an empty salt,
+`scripts/release.sh`) as `ecms` with the API's environment after it restarts ecms-site, straight at the process (no
+proxy headers) with `X-ECMS-Site-Key`:
+1. `GET 127.0.0.1:<SITE_PORT>/__site/health`, waiting up to 30 s for 200 (the published content is loaded). The key
+   only adds detail to that answer: a 200 says nothing about it;
+2. the API's own call, `POST /__site/purge {"scope":"platform","epoch":0}` (epoch 0 is never ahead of the loaded one:
+   nothing is reloaded or evicted): 200 = the key is accepted; **403 = refused, the deploy fails** (every purge after a
+   publish would be refused, and content would wait for the 15 s epoch poll); 404 / 405 = a renderer without the
+   endpoint yet (the p1-0 skeleton), noted.
+
+The key is the API's purge key: HKDF-SHA256 over the 32 bytes of `ECMS_SECRET_KEY`, an empty salt,
 `info` = `ecms:site-key`, 32 bytes, base64url. The check derives it itself and, when the release ships them, compares
 it with the API's helper (`api/dist/cms/site-key.js` `siteKeyFrom`) and ecms-site's (`api/dist/site-kit/site-key.js`
 `deriveSiteKey`): a difference would make every purge a 403, so it fails the deploy. The key is never printed. Test
@@ -647,8 +658,8 @@ writes them, Caddy serves them as `/files/*` (§4.1), the nightly backup mirrors
 `FILES_DIR` in `api.env` they would go to `./.data/files` inside the release, which ecms-api cannot even write
 (`ProtectSystem=strict`, only `/var/lib/ecms` is writable) and which goes with the next deploy. So `scripts/deploy.sh`
 refuses, before the upload, a release that stores media (`api/dist/core/media`: every Phase 1 release) while
-`api.env` has no absolute `FILES_DIR` or the directory does not exist: set it and create the directory (below) before
-the first Phase 1 deploy.
+`api.env` has no absolute `FILES_DIR`, the directory does not exist or `ecms` cannot write it: set it and create the
+directory (below) before the first Phase 1 deploy.
 
 Before the first upload (on the VPS):
 

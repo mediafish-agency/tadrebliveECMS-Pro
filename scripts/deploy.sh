@@ -9,9 +9,13 @@
 # console's old paths to /admin, never below a release with the `admin-base-capable` marker; while it routes the
 # platform to ecms-site, never to a release without dist/site/main.js. Roll Caddy back first (deploy-caddy.sh
 # --rollback), then the code.
-# Pre-flight (before the upload): refused while Caddy routes to an ecms-site whose unit is not installed, while the unit
-# is installed without SITE_DATABASE_URL, and for a release that stores uploaded media (api/dist/core/media) while
-# api.env has no absolute FILES_DIR that exists (the API may write only /var/lib/ecms: docs/OPS.md §12.4).
+# Pre-flight (before the upload): refused while Caddy routes to an ecms-site whose unit is not installed (or SITE_SERVES=1
+# asks for a check of an ecms-site that has no unit), while the unit is installed without SITE_DATABASE_URL, while the
+# nightly backup runs (its pg_dump holds the locks a migration waits for), and for a release that stores uploaded media
+# (api/dist/core/media) while api.env has no absolute FILES_DIR that exists and the app's user can write (the API may
+# write only /var/lib/ecms: docs/OPS.md §12.4).
+# The upload goes to releases/.upload-<ts> and becomes releases/<ts> only once complete: a cut-short upload is never a
+# release (`--rollback` picks among releases/<ts>, and refuses one without VERSION, api/dist/main.js or web/index.html).
 # Everything on the VPS runs as one script that bash reads whole first and that ignores SIGHUP / SIGPIPE: a dropped
 # connection never stops it halfway (switch, checks and rollback included); its output also goes to
 # /srv/ecms/deploy-<ts>.log.
@@ -83,8 +87,12 @@ if [ "$SITE_UNIT" = 1 ] && ! grep -Eq '^SITE_DATABASE_URL=.' "$API_ENV" 2>/dev/n
   echo "REFUSED: the ecms-site unit is installed, but $API_ENV sets no SITE_DATABASE_URL (docs/OPS.md §12.2): nothing changed"; exit 1
 fi
 
-# floor TARGET → 0 when TARGET may be live with this Caddy config
+# floor TARGET → 0 when TARGET may be live with this Caddy config (and is a whole release)
 floor() {
+  local f
+  for f in VERSION api/dist/main.js web/index.html; do
+    [ -f "$1/$f" ] || { echo "REFUSED: $1 is not a complete release (no $f)"; return 1; }
+  done
   if [ "$REDIRECTS" = 1 ] && ! grep -Eqs '^markers=(.* )?admin-base-capable( |$)' "$1/VERSION"; then
     echo "REFUSED: $1 is below the admin-base-capable marker while Caddy redirects the console to /admin: roll Caddy back first (docs/OPS.md §5)"; return 1
   fi
@@ -135,12 +143,19 @@ NEWEST_CHECK=$(ls -1d "$RELEASES"/2*/ops/site-check.mjs 2>/dev/null | sort | tai
 if [ "$MODE" = preflight ]; then
   # before the upload: a deploy must not start when Caddy routes to an ecms-site this box cannot run
   if [ "$TO_SITE" = 1 ] && [ "$SITE_UNIT" = 0 ]; then echo "REFUSED: Caddy routes the platform to ecms-site, but its unit is not installed (docs/OPS.md §12.2): nothing changed"; exit 1; fi
+  if [ "$SITE_SERVES" = 1 ] && [ "$SITE_UNIT" = 0 ]; then echo "REFUSED: SITE_SERVES=1 checks ecms-site's \`/\`, but its unit is not installed (docs/OPS.md §12.2): nothing changed"; exit 1; fi
+  # the nightly pg_dump holds a share lock on every table it dumps: a migration's ALTER would wait behind it (live
+  # requests queued behind the ALTER) until lock_timeout, then fail the deploy
+  case $(systemctl is-active ecms-backup 2>/dev/null) in
+    active|activating|reloading|deactivating) echo "REFUSED: the nightly backup (ecms-backup) is running; deploy once it has ended (systemctl status ecms-backup): nothing changed"; exit 1 ;;
+  esac
   # uploaded media: the default ./.data/files lies inside the release, which ecms-api cannot write (ProtectSystem=strict)
   # and which goes with the next deploy. A path, no secret: printed.
   if [ "$NEED_FILES" = 1 ]; then
     FILES=$(sed -n 's/^FILES_DIR=//p' "$API_ENV" 2>/dev/null | tail -1 | tr -d "\r\"'")
     case $FILES in
-      /*) [ -d "$FILES" ] || { echo "REFUSED: FILES_DIR=$FILES does not exist: create it as docs/OPS.md §12.4 says: nothing changed"; exit 1; } ;;
+      /*) [ -d "$FILES" ] || { echo "REFUSED: FILES_DIR=$FILES does not exist: create it as docs/OPS.md §12.4 says: nothing changed"; exit 1; }
+          sudo -u "$RUN_AS" test -w "$FILES" || { echo "REFUSED: FILES_DIR=$FILES is not writable by $RUN_AS (docs/OPS.md §12.4): nothing changed"; exit 1; } ;;
       *) echo "REFUSED: this release stores uploaded media, but $API_ENV sets no absolute FILES_DIR (production: FILES_DIR=/var/lib/ecms/files, docs/OPS.md §12.4): nothing changed"; exit 1 ;;
     esac
     echo "uploaded media: FILES_DIR=$FILES"
@@ -148,6 +163,8 @@ if [ "$MODE" = preflight ]; then
   exit 0
 fi
 
+# the log holds journal lines: readable by root only
+(umask 077 && : >> "$HOME_DIR/deploy-$TS.log")
 exec > >(tee -p -a "$HOME_DIR/deploy-$TS.log") 2>&1
 echo "log: $HOME_DIR/deploy-$TS.log"
 floor "$REL" || exit 1
@@ -188,19 +205,24 @@ fi
 SRC=${DEPLOY_SRC:-.deploy}
 [[ -f $SRC/VERSION ]] || { echo "no $SRC/ — run scripts/release.sh"; exit 1; }
 REL=$HOME_DIR/releases/$TS
+UP=$HOME_DIR/releases/.upload-$TS
+q() { printf '%q' "$1"; } # a path inside a remote command line
 
 echo "→ pre-flight"
 NEED_FILES=0; [[ -d $SRC/api/dist/core/media ]] && NEED_FILES=1
 remote preflight "" "$NEED_FILES"
 
 echo "→ upload $(head -n1 "$SRC/VERSION") [$(sed -n 's/^markers=//p' "$SRC/VERSION")] to $REL"
-rsync -az --delete "$SRC/" "$HOST:$REL/"
-"${SSH[@]}" "chown -R root:root $REL && chmod -R a+rX,go-w $REL"
+# into a staging name, renamed once complete: an upload cut short never looks like a release (an earlier one's
+# leftovers go first)
+"${SSH[@]}" "rm -rf $(q "$HOME_DIR/releases")/.upload-* && mkdir -p $(q "$UP")"
+rsync -az --delete "$SRC/" "$HOST:$UP/"
+"${SSH[@]}" "chown -R root:root $(q "$UP") && chmod -R a+rX,go-w $(q "$UP") && [ ! -e $(q "$REL") ] && mv $(q "$UP") $(q "$REL")"
 
 echo "→ migrate platform + all centers"
-if ! "${SSH[@]}" "cd $REL/api && sudo -u ${RUN_AS:-ecms} node --env-file=${API_ENV:-/etc/ecms/api.env} dist/cli/migrate.js --all"; then
+if ! "${SSH[@]}" "cd $(q "$REL/api") && sudo -u $(q "${RUN_AS:-ecms}") node --env-file=$(q "${API_ENV:-/etc/ecms/api.env}") dist/cli/migrate.js --all"; then
   # migrations are expand-only: the live release keeps running on what did apply
-  "${SSH[@]}" "rm -rf $REL"; echo "MIGRATION FAILED: nothing switched, $REL removed"; exit 1
+  "${SSH[@]}" "rm -rf $(q "$REL")"; echo "MIGRATION FAILED: nothing switched, $REL removed"; exit 1
 fi
 
 echo "→ switch + restart (ecms-api, ecms-site)"
