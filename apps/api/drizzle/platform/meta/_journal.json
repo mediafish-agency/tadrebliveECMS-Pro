@@ -22,6 +22,13 @@
       "when": 1791477883099,
       "tag": "0002_sales_cms",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1791577957976,
+      "tag": "0003_otp_sms_template",
+      "breakpoints": true
     }
   ]
 }

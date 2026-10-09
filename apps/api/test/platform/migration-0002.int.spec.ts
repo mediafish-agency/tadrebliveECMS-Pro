@@ -91,7 +91,7 @@ describe.skipIf(!up)('platform migration 0002_sales_cms (integration)', () => {
       ('beta-center', 'بيتا', 'ecms_t_beta_center', 'suspended', now() - interval '3 days'),
       ('old-center', 'قديم', 'ecms_t_old_center', 'archived', now() - interval '90 days')`);
     await q(`insert into platform_admins (name, email, password_hash) values ('Owner', 'owner@ecms.local', 'x')`);
-    await migrateDb(DB, 'platform'); // applies 0002 only
+    await migrateDb(DB, 'platform'); // applies 0002 (and the later migrations: 0003 has its own spec)
   });
 
   afterAll(async () => {

@@ -97,7 +97,8 @@ export type PlatformSettings = { [K in PlatformSettingKey]: z.infer<(typeof PLAT
 export const EDITABLE_PLATFORM_SETTING_KEYS = PLATFORM_SETTING_KEYS.filter((k) => k !== 'founding_cutoff');
 
 /**
- * The default value of every key (migration 0002 inserts the same rows, `ON CONFLICT DO NOTHING`). Signup starts `off`:
+ * The default value of every key (migration 0002 inserts the same rows, `ON CONFLICT DO NOTHING`; 0003 moves the
+ * stored Arabic OTP SMS template to today's one-SMS text when it was still 0002's). Signup starts `off`:
  * the owner opens it (assisted, then instant at M1.3) from /admin/settings/signup.
  */
 export const DEFAULT_PLATFORM_SETTINGS: Readonly<Omit<PlatformSettings, 'founding_cutoff'>> = {
@@ -111,8 +112,10 @@ export const DEFAULT_PLATFORM_SETTINGS: Readonly<Omit<PlatformSettings, 'foundin
     portalChannels: ['whatsapp', 'sms'],
     budgets: { signup: 300, find_center: 300, portalPerCenterDaily: 50 },
     alertAtPct: 80,
+    // one SMS: Arabic is UCS-2 (70 characters a part), 68 with the 6-digit code (platform migration 0003 moves a
+    // stored 0002 default to this text)
     smsTemplate: {
-      ar: 'رمز التحقق في ECMS Pro هو {{code}}، وهو صالح لمدة 5 دقائق. لا تشارك هذا الرمز مع أحد.',
+      ar: 'رمز التحقق في ECMS Pro: {{code}}. صالح لمدة 5 دقائق، لا تشاركه مع أحد.',
       en: 'Your ECMS Pro verification code is {{code}}. It is valid for 5 minutes. Do not share it with anyone.',
     },
   },
