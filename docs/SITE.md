@@ -41,7 +41,10 @@ a 40-second random-URL load (uncached 404s, cache misses, 2 700 requests/s) keep
 `Intl.*` formatters at module level in site-kit: one per render holds native memory only a GC frees, and grew the
 process past 400 MB under the same load.
 In development (`NODE_ENV` ≠ production) it also serves `/site.css`, `/site.js`, `/media/*`, `/brand/*` and `/files/*`
-itself (Caddy does in production), so `http://ecms.localhost:<SITE_PORT>/` works alone.
+itself (Caddy does in production), so `http://ecms.localhost:<SITE_PORT>/` works alone. The API never serves `/files/*`:
+`ng serve`'s `apps/web/proxy.conf.json` sends `/files` to ecms-site on the default `SITE_PORT` (3001), so the CMS
+editor's images show while you edit — start ecms-site (`npm run start:site -w @ecms/api`) with the API's `FILES_DIR`.
+A worktree on other ports writes its own proxy file (`.tmp/`, `--proxy-config`) with its `SITE_PORT`.
 
 ## 3. What it answers (platform host)
 
