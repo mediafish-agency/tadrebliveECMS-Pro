@@ -236,6 +236,29 @@ describe.skipIf(!h.up)('self-serve signup (integration)', () => {
     expect((await h.call<SignupStartResponse>('POST', API.saas.signup.start, { body: startBody('01011100013') })).body.mode).toBe('instant');
   });
 
+  it('a failed delivery is otp_delivery_failed with the signup id (resend later); a dry run falls back to assisted', async () => {
+    await putSetting('signup', { mode: 'instant', hourlyCap: 50, dailyCap: 100 }, platformDb());
+    Object.assign(odoo.fake.env, { sms: false, whatsappAr: false });
+    const r = await h.call<{ code: string; details: { signupId: string; resendAfterSec: number } }>('POST', API.saas.signup.start, { body: startBody('01011100014') });
+    expect(r.status).toBe(502);
+    expect(r.body.code).toBe('otp_delivery_failed');
+    const id = r.body.details.signupId;
+    expect(r.body.details.resendAfterSec).toBe(60);
+    expect((await signupRow(id)).status).toBe('otp_sent');
+    const [c] = await platformDb().select().from(otpChallenges).where(eq(otpChallenges.id, id));
+    expect(c).toMatchObject({ deliveryStatus: 'failed', deliveryReason: 'sms_not_configured', channel: null });
+    // WhatsApp comes back: the resend after the cooldown delivers and the code verifies
+    Object.assign(odoo.fake.env, { whatsappAr: true });
+    await platformDb().update(otpChallenges).set({ lastSentAt: new Date(Date.now() - 61_000) }).where(eq(otpChallenges.id, id));
+    expect((await h.call<{ channel: string }>('POST', API.saas.signup.resend(id), { body: {} })).body.channel).toBe('whatsapp');
+    expect((await h.call('POST', API.saas.signup.verify(id), { body: { code: lastCode('+201011100014') } })).status).toBe(200);
+    Object.assign(odoo.fake.env, { sms: true });
+    // a test environment without a sandbox company delivers nothing (dry run): assisted instead
+    Object.assign(odoo.fake.env, { sandbox: false });
+    expect((await h.call<SignupStartResponse>('POST', API.saas.signup.start, { body: startBody('01011100015') })).body).toMatchObject({ mode: 'assisted', otp: null });
+    Object.assign(odoo.fake.env, { sandbox: true });
+  });
+
   describe('assisted', () => {
     const slug = runSlug('a');
     let publicId = '';

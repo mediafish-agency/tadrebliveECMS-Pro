@@ -8,7 +8,9 @@
  *  - sendOtp()   the delivery of the OTP service (otp/otp-delivery.ts). An in-doubt transport failure is resent ONCE
  *                with the same key and the same code (Odoo never acts twice for one key, §5); `otp_not_installed`,
  *                401 and 403 mark OTP delivery unavailable for a while (signup falls back to assisted) and raise a
- *                critical alert.
+ *                critical alert; `sent: false` because no OTP app is configured or the call was a dry run is
+ *                "unavailable" for that call only; any other `sent: false` is a failed delivery (§9: the user gets
+ *                otp_delivery_failed and may resend after the cooldown).
  */
 import { randomInt, randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
@@ -144,7 +146,11 @@ export class OdooService {
           }
           return { sent: false, channel: null, reason: error, unavailable: false };
         }
-        return { sent: r.data!.sent, channel: r.data!.sent ? r.data!.channel : null, reason: r.data!.reason_code, unavailable: false };
+        const d = r.data!;
+        // nothing CAN be delivered (no OTP app on the Odoo client, or a test environment without a sandbox company):
+        // like a missing addon for this call (signup falls back to assisted), without the 10-minute pause
+        const unavailable = !d.sent && (d.reason_code === 'otp_app_not_configured' || d.reason_code === 'dry_run');
+        return { sent: d.sent, channel: d.sent ? d.channel : null, reason: d.reason_code, unavailable };
       } catch (e) {
         if (!(e instanceof OdooTransportError)) throw e;
         if (e.inDoubt && attempt === 0) continue; // same key, same code: Odoo replays or runs it once

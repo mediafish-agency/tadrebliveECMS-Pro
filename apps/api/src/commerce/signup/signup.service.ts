@@ -123,6 +123,9 @@ export class SignupService {
         if (r.delivery?.unavailable) mode = 'assisted';
         else {
           await platformConn().update(signups).set({ status: 'otp_sent', updatedAt: new Date() }).where(eq(signups.id, row!.id));
+          // docs/ODOO-ECMS-API.md §9: a failed delivery is the visitor's otp_delivery_failed; the challenge stays, so
+          // the wizard keeps the signup id from the details and offers «إعادة الإرسال» after the cooldown
+          if (r.delivery && !r.delivery.sent) throw saasError('otp_delivery_failed', { signupId: publicId, resendAfterSec: r.info.resendAfterSec });
           return { signupId: publicId, mode, otp: r.info };
         }
       } catch (e) {
