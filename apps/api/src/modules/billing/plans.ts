@@ -555,6 +555,12 @@ export async function ensureMonthlyCharges(tx: TenantConn, opts: EnsureMonthlyOp
   return billMonths(tx, asOf, opts.studentId !== undefined ? [opts.studentId] : await studentsToBill(tx, asOf));
 }
 
+/**
+ * Rows per multi-row INSERT of charges: the extended query protocol counts a statement's parameters in 16 bits
+ * (≤ 65 535) and an installment row binds 10 — 1000 rows stay far below, whatever the center's size.
+ */
+export const INSERT_CHUNK = 1000;
+
 /** Above this many students the month-by-month lookup is left to the transaction (with JIT off). */
 const LOOKUP_FIRST_MAX = 50;
 /** Students per transaction of a whole-center run: the student locks are held briefly. */
@@ -654,8 +660,10 @@ async function billMonths(tx: TenantConn, asOf: string, scope: readonly number[]
   }
 
   const billed: { studentId: number }[] = [];
-  if (fresh.length) {
-    billed.push(...await tx.insert(installments).values(fresh).onConflictDoNothing().returning({ studentId: installments.studentId }));
+  // in statements of INSERT_CHUNK rows (same transaction): one statement binds at most 65 535 parameters, and a whole
+  // center's months (thousands of rows × 10) overflowed it — "bind message has N parameter formats but 0 parameters"
+  for (let i = 0; i < fresh.length; i += INSERT_CHUNK) {
+    billed.push(...await tx.insert(installments).values(fresh.slice(i, i + INSERT_CHUNK)).onConflictDoNothing().returning({ studentId: installments.studentId }));
   }
   if (reopen.length) {
     billed.push(...await rows<{ studentId: number }>(tx, sql`

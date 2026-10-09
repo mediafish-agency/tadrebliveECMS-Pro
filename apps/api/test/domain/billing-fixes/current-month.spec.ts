@@ -14,9 +14,9 @@ import { studentAccount } from '../../../src/modules/billing/account.js';
 import { studentBalance } from '../../../src/modules/billing/ledger.js';
 import { collectPayment } from '../../../src/modules/billing/payments.js';
 import {
-  createStudentPlan, ensureMonthlyCharges, missingMonths, previewPlan, refreshMonthlyCharges, studentsToBill,
+  INSERT_CHUNK, createStudentPlan, ensureMonthlyCharges, missingMonths, previewPlan, refreshMonthlyCharges, studentsToBill,
 } from '../../../src/modules/billing/plans.js';
-import { one } from '../../../src/modules/billing/sql.js';
+import { one, pgArray } from '../../../src/modules/billing/sql.js';
 import { enrollStudents } from '../../../src/modules/groups/enrollment.js';
 import {
   M0, actor, billAhead, charges, dbUp, enrollmentIdOf, inTenant, inTx, live, makeStudent, makeWorld, month, pool, today,
@@ -113,6 +113,41 @@ describe.skipIf(!dbUp)('monthly charges up to the current month', () => {
       expect(await ensureMonthlyCharges(tx, { asOf: month(1) })).toBeGreaterThanOrEqual(1);
       expect(await missingMonths(tx, month(1), [a, b])).toEqual([]);
       expect(await studentsToBill(tx, month(1))).not.toContain(b);
+    });
+  });
+
+  it('a whole-center run billing more months than one statement can bind (65 535 parameters) bills them all, in chunks', async () => {
+    // 700 students × 10 missing months = 7000 charges × 10 parameters: one INSERT used to fail with
+    // "bind message has 4464 parameter formats but 0 parameters" (the 16-bit count wrapped)
+    const N = 700;
+    const MONTHS = 10;
+    expect(N * MONTHS * 10).toBeGreaterThan(65_535);
+    expect(N * MONTHS).toBeGreaterThan(INSERT_CHUNK);
+    const w = await makeWorld({ capacity: N, endDate: null, startDate: month(-MONTHS) });
+    const start = month(-(MONTHS - 1));
+    await rolledBack(async (tx) => {
+      await tx.execute(sql`update center_settings set academic_year_end = null where id = 1`);
+      const tag = `FXBULK${Date.now().toString(36)}`;
+      // the students, enrollments and active monthly plans without any charge yet (as if every month were missing)
+      const ours = (await tx.execute(sql`
+        with s as (
+          insert into students (code, name_ar, grade_id)
+          select ${tag} || '-' || g, 'طالب ' || g, ${w.gradeId} from generate_series(1, ${N}) g returning id
+        ), e as (
+          insert into enrollments (student_id, group_id, state, start_date) select id, ${w.groupId}, 'active', ${start}::date from s returning id, student_id
+        )
+        insert into student_plans (student_id, enrollment_id, plan_id, type, amount, due_day, start_date, end_date)
+        select e.student_id, e.id, ${w.planId}, 'monthly', 300, 5, ${start}::date, ${addDays(month(1), -1)}::date from e
+        returning id, student_id as "studentId"`)).rows as { id: number; studentId: number }[];
+      expect(ours).toHaveLength(N);
+      expect(await ensureMonthlyCharges(tx, { asOf: today })).toBeGreaterThanOrEqual(N * MONTHS);
+      const per = (await tx.execute(sql`
+        select student_plan_id as "planId", count(*)::int as n, min(period_month)::text as first, max(period_month)::text as last
+        from installments where student_plan_id = any(${pgArray(ours.map((o) => o.id))}::int[]) and kind = 'monthly' and state <> 'cancelled'
+        group by student_plan_id`)).rows as { planId: number; n: number; first: string; last: string }[];
+      expect(per).toHaveLength(N);
+      expect(per.every((p) => p.n === MONTHS && p.first === start && p.last === M0)).toBe(true);
+      expect(await missingMonths(tx, today, ours.map((o) => o.studentId))).toEqual([]);
     });
   });
 
