@@ -19,6 +19,7 @@ import { cmsError } from '../../cms/errors.js';
 import { bumpSiteEpoch } from '../../cms/site-purge.js';
 import { cmsMedia } from '../../db/platform.schema.js';
 import type { PlatformConn } from '../../db/types.js';
+import { platformAuditLog } from '../../platform/audit.js';
 import { pgError } from '../../registry/write/pg-errors.js';
 import { maybeUser, pconn, runInPlatformTx } from '../tenancy/tenant-context.js';
 import { checkMediaImage, type SniffedImage } from './image.js';
@@ -203,7 +204,9 @@ export class MediaService {
   async upload(parts: UploadedParts, metaRaw: unknown): Promise<CmsMediaDto> {
     const prepared = prepareUpload(parts);
     const meta = parseUploadMeta(metaRaw);
-    return this.store(prepared, meta, 'upload');
+    const dto = await this.store(prepared, meta, 'upload');
+    void platformAuditLog('cms.media.upload', null, { mediaId: dto.id, mime: dto.mime, width: dto.width, height: dto.height, files: prepared.files.length });
+    return dto;
   }
 
   /** Write the files, then the row (an existing item with the same content is returned, a deleted one revived). */
@@ -254,7 +257,7 @@ export class MediaService {
 
   /** PATCH API.platform.cms.mediaItem: alt text / focal point (live pages show them: epoch bump when in use). */
   async update(id: number, patch: z.infer<typeof mediaPatchSchema>): Promise<CmsMediaDto> {
-    return runInPlatformTx(async (tx) => {
+    const dto = await runInPlatformTx(async (tx) => {
       const [row] = await tx.update(cmsMedia)
         .set({ ...(patch.alt ? { alt: patch.alt } : {}), ...(patch.focal !== undefined ? { focal: patch.focal } : {}) })
         .where(and(eq(cmsMedia.id, id), isNull(cmsMedia.deletedAt))).returning();
@@ -263,6 +266,8 @@ export class MediaService {
       if (usage > 0) await bumpSiteEpoch(tx);
       return toMediaDto(row, usage);
     });
+    void platformAuditLog('cms.media.update', null, { mediaId: id, fields: Object.keys(patch) });
+    return dto;
   }
 
   /** DELETE API.platform.cms.mediaItem: only an unused item (409 cms_media_in_use); its files go after the commit. */
@@ -278,6 +283,7 @@ export class MediaService {
     // an upload of the same picture may have revived the item meanwhile (it rewrites the files after its own commit)
     const [after] = await pconn().select({ deletedAt: cmsMedia.deletedAt }).from(cmsMedia).where(eq(cmsMedia.id, id));
     if (after?.deletedAt) await removeMediaFiles(relsOf(row));
+    void platformAuditLog('cms.media.delete', null, { mediaId: id });
   }
 
   /**
@@ -317,6 +323,7 @@ export class MediaService {
       { alt: emptyL(), focal: null }, 'youtube_poster',
     );
     remember(this.posters, youtubeId, dto.id);
+    void platformAuditLog('cms.media.youtube_poster', null, { mediaId: dto.id, youtubeId });
     return dto;
   }
 

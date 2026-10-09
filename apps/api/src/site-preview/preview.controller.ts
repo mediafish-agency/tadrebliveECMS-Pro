@@ -17,6 +17,7 @@ import { AnyHost, Can, PlatformApi, Public } from '../auth/decorators.js';
 import { CMS_ERRORS, cmsError } from '../cms/errors.js';
 import { ctx, pconn } from '../core/tenancy/tenant-context.js';
 import { cmsPages } from '../db/platform.schema.js';
+import { platformAuditLog } from '../platform/audit.js';
 import { renderPreviewDocument } from '../site-kit/api.js';
 import { previewResponseHeaders } from './preview-headers.js';
 import { PreviewService } from './preview.service.js';
@@ -64,6 +65,8 @@ export class PreviewTokenController {
     const [page] = await pconn().select({ id: cmsPages.id }).from(cmsPages).where(eq(cmsPages.id, pageId));
     if (!page) throw cmsError('cms_not_found');
     const { token, expiresAt } = mintPreviewToken({ scope: SITE_SCOPE_PLATFORM, pageId, kind }, new Date(), key);
+    // a share link opens the draft to whoever holds it for 24 hours: who made one is recorded (never the token)
+    if (kind === 'share') void platformAuditLog('cms.page.share_link', null, { pageId, expiresAt: expiresAt.toISOString() });
     return { token, url: previewPath(token), expiresAt: expiresAt.toISOString() };
   }
 }
