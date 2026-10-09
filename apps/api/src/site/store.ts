@@ -9,7 +9,7 @@
  */
 import {
   DEFAULT_PLATFORM_SETTINGS, SITE_DOC_LIMITS, cmsRedirectFrom, emptySeo, isCmsRedirectCode, isSafeRedirectTo, parsePageDoc, parsePlatformSetting,
-  siteSeoSchema, type CmsPageKind, type L, type Lang, type SaasPlansResponse, type SiteSeo,
+  siteSeoSchema, type CmsNavLink, type CmsPageKind, type L, type Lang, type SaasPlansResponse, type SiteSeo,
 } from '@ecms/shared';
 import type {
   SiteCategoryView, SiteGlobalsView, SiteMediaView, SitePageView, SitePostView, SitePostsView, SiteSettingsView,
@@ -159,6 +159,57 @@ function settingsOf(rows: { key: string; value: unknown }[]): SiteSettingsView {
 
 const GLOBAL_KEYS = { nav: 'nav', footer: 'footer', seo_defaults: 'seoDefaults', announcement: 'announcement', consent_texts: 'consentTexts', contact: 'contact', social: 'social' } as const;
 
+/* ------------------------------------------------------------------ globals, reshaped */
+
+// The globals are on every page (header, footer, consent): a published row of the wrong shape (an `items` that is not
+// a list …) would fail EVERY page, the 500 page included. The API validates them on save; here they are rebuilt field
+// by field from what is well-formed, so a bad value is dropped or defaulted instead (@ecms/shared cms.ts types).
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : null);
+const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+const arr = (v: unknown, max = 50): unknown[] => (Array.isArray(v) ? v.slice(0, max) : []);
+
+function navLinks(v: unknown, depth = 0): CmsNavLink[] {
+  return arr(v).flatMap((x): CmsNavLink[] => {
+    const o = obj(x);
+    const href = str(o?.['href']);
+    if (!o || href === null || !isL(o['label'])) return [];
+    return [{ label: asL(o['label']), href, ...(depth === 0 && Array.isArray(o['children']) ? { children: navLinks(o['children'], 1) } : {}) }];
+  });
+}
+
+function link(v: unknown): { label: L; href: string } | null {
+  const o = obj(v);
+  const href = str(o?.['href']);
+  return o && href !== null && isL(o['label']) ? { label: asL(o['label']), href } : null;
+}
+
+const GLOBAL_SHAPES: { [K in keyof SiteGlobalsView]: (o: Obj) => NonNullable<SiteGlobalsView[K]> } = {
+  nav: (o) => ({ items: navLinks(o['items']), cta: link(o['cta']) }),
+  footer: (o) => ({
+    columns: arr(o['columns'], 8).flatMap((c) => (obj(c) ? [{ title: asL(obj(c)!['title']), links: navLinks(obj(c)!['links']) }] : [])),
+    legalLine: asL(o['legalLine']), poweredBy: o['poweredBy'] !== false,
+  }),
+  seoDefaults: (o) => ({
+    titleTemplate: asL(o['titleTemplate']), description: asL(o['description']),
+    ogImageMediaId: Number.isSafeInteger(o['ogImageMediaId']) ? (o['ogImageMediaId'] as number) : null,
+    verification: Object.fromEntries(Object.entries(obj(o['verification']) ?? {}).filter((e): e is [string, string] => typeof e[1] === 'string')),
+  }),
+  announcement: (o) => ({ enabled: o['enabled'] === true, text: asL(o['text']), link: link(o['link']), startsAt: str(o['startsAt']), endsAt: str(o['endsAt']) }),
+  consentTexts: (o) => ({
+    version: Number.isSafeInteger(o['version']) && (o['version'] as number) > 0 ? (o['version'] as number) : 1,
+    title: asL(o['title']), body: asL(o['body']), acceptAll: asL(o['acceptAll']), rejectAll: asL(o['rejectAll']), customize: asL(o['customize']),
+    save: asL(o['save']), necessary: asL(o['necessary']), analytics: asL(o['analytics']), marketing: asL(o['marketing']), settingsLink: asL(o['settingsLink']),
+  }),
+  contact: (o) => ({
+    phones: arr(o['phones'], 10).filter((x): x is string => typeof x === 'string'), whatsapp: str(o['whatsapp']), email: str(o['email']),
+    address: asL(o['address']), hours: asL(o['hours']),
+  }),
+  social: (o) => ({
+    facebook: str(o['facebook']), instagram: str(o['instagram']), youtube: str(o['youtube']), linkedin: str(o['linkedin']), tiktok: str(o['tiktok']), x: str(o['x']),
+  }),
+};
+
 /** Build the in-memory snapshot from the loaded rows (pure; unit-tested). */
 export function buildSnapshot(d: SiteData, now = Date.now()): Snapshot {
   const pages = d.pages.map(pageView).filter((p): p is SitePageView => !!p);
@@ -170,7 +221,8 @@ export function buildSnapshot(d: SiteData, now = Date.now()): Snapshot {
   const globals: SiteGlobalsView = { nav: null, footer: null, seoDefaults: null, announcement: null, consentTexts: null, contact: null, social: null };
   for (const g of d.globals) {
     const k = GLOBAL_KEYS[g.key as keyof typeof GLOBAL_KEYS];
-    if (k && g.published && typeof g.published === 'object') (globals as unknown as Record<string, unknown>)[k] = g.published;
+    const o = obj(g.published);
+    if (k && o) (globals as unknown as Record<string, unknown>)[k] = GLOBAL_SHAPES[k](o);
   }
   const categories = d.categories.filter((c) => c.kind === 'blog' || c.kind === 'help').map((c): SiteCategoryView => ({
     id: c.id, kind: c.kind as 'blog' | 'help', slug: c.slug, name: asL(c.name), description: asL(c.description), icon: c.icon, sort: c.sort,

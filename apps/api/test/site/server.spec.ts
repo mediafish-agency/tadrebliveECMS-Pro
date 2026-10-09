@@ -9,7 +9,7 @@ import { request, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_PLATFORM_SETTINGS } from '@ecms/shared';
-import { deriveSiteKey } from '../../src/site-kit/api.js';
+import { deriveSiteKey, renderPlatformPage } from '../../src/site-kit/api.js';
 import { siteKeyMatches } from '../../src/site-kit/site-key.js';
 import type { WebAssets } from '../../src/site/assets.js';
 import { fontUrl, spaIndexResponse } from '../../src/site/assets.js';
@@ -428,6 +428,33 @@ describe('pieces behind the server', () => {
     expect(s.settings.collect).toBe(false);
     expect(s.system404?.slug).toBe('404');
     expect(s.helpByPath.has('reception/print-receipt')).toBe(true);
+  });
+
+  it('snapshot: a published global of the wrong shape is reshaped, never a failure of every page', () => {
+    const d = data(3);
+    d.globals = [
+      { key: 'nav', published: { items: 'oops', cta: { label: 7, href: '/x' } } },
+      { key: 'footer', published: { columns: [{ title: null, links: { a: 1 } }, 'x'], legalLine: 3 } },
+      { key: 'consent_texts', published: { version: 'two', title: 5 } },
+      { key: 'announcement', published: { enabled: true, text: null, link: 'x', startsAt: 5 } },
+      { key: 'contact', published: { phones: 'x', email: 9 } },
+      { key: 'social', published: ['https://x.com'] },
+      { key: 'seo_defaults', published: { titleTemplate: [], verification: 'x', ogImageMediaId: '1' } },
+    ];
+    const s = buildSnapshot(d);
+    expect(s.globals.nav).toEqual({ items: [], cta: null });
+    expect(s.globals.footer?.columns).toEqual([{ title: { ar: '', en: '' }, links: [] }]);
+    expect(s.globals.consentTexts?.version).toBe(1);
+    expect(s.globals.social).toBeNull();
+    expect(s.globals.seoDefaults?.verification).toEqual({});
+    const home = s.pagesByPath.get('/')!;
+    for (const lang of ['ar', 'en'] as const) {
+      const r = renderPlatformPage({
+        lang, path: lang === 'ar' ? '/' : '/en', origin: 'https://ecms.tadreb.live', page: home, globals: s.globals, plans: s.plans, settings: s.settings, media: s.media,
+        posts: s.posts, preview: false, csp: 'site',
+      });
+      expect(r.status).toBe(200);
+    }
   });
 
   it('caches: weak ETags, the byte bound of the payload LRU, the per-payload cap', () => {
