@@ -11,18 +11,23 @@ const RID_RE = /^[A-Za-z0-9._-]{8,64}$/;
 
 /**
  * Paths that carry a secret in their next segment: a receipt's public link and a student's results link (web route
- * and API).
+ * and API), and a CMS draft preview (`/__preview/<token>`, the editor's frame and the 24-hour share link).
  */
-const SECRET_PATHS = /^(\/+[rs]|\/+api\/+public\/+(?:receipts|results))\/+[^/?#]*/i;
+const SECRET_PATHS = /^(\/+[rs]|\/+__preview|\/+api\/+public\/+(?:receipts|results))\/+[^/?#]*/i;
+/** A signup's public id (`/api/public/signup/<id>/…`): it reads the signup's status, which carries the handoff link. */
+const SIGNUP_ID = /^(\/+api\/+public\/+signup)\/+(?!(?:start|slug)(?:[/?#]|$))[^/?#]+/i;
+/** Token-bearing query / fragment parameters (`?token=`, `#handoff=` of the signup → center handoff, `access_token`…). */
+const SECRET_PARAMS = /([?&#;](?:token|access_token|handoff|key|sig|signature)=)[^&#;]*/gi;
 
 /**
  * A request path (or originalUrl) safe to log: the token of a receipt link (`/r/<token>`,
- * `/api/public/receipts/<token>`) or of a results link (`/s/<token>`, `/api/public/results/<token>`) becomes `:token`;
- * the rest (and a query string) is kept. Anyone holding the link sees the receipt or the marks, so it never reaches the
- * logs.
+ * `/api/public/receipts/<token>`), of a results link (`/s/<token>`, `/api/public/results/<token>`) or of a draft preview
+ * (`/__preview/<token>`) becomes `:token`, a signup's public id `:id`, and the value of a token-bearing parameter
+ * (`token`, `access_token`, `handoff`, `key`, `sig`, `signature`) `:token`; the rest (and the rest of the query) is
+ * kept. Anyone holding such a link sees what it opens, so it never reaches the logs.
  */
 export function redactPath(url: string): string {
-  return url.replace(SECRET_PATHS, '$1/:token');
+  return url.replace(SECRET_PATHS, '$1/:token').replace(SIGNUP_ID, '$1/:id').replace(SECRET_PARAMS, '$1:token');
 }
 
 /** Reuse X-Request-Id only when it comes from the local reverse proxy; otherwise mint one. */
