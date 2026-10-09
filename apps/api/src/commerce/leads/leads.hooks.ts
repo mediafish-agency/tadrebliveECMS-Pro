@@ -1,0 +1,78 @@
+/**
+ * Engine hooks of `lead` and `lead-activity` (the /admin lead list, board and activities; run inside the engine's
+ * runInPlatformTx):
+ *  - lead: a phone is stored in E.164; `closed_at` follows the status (won / lost / spam close a lead, reopening clears
+ *    it); every status change appends a `status` activity by the admin who made it;
+ *  - lead-activity: stamped with the signed-in admin; a `due_at` becomes the lead's next follow-up when it is later
+ *    than the current one (or the lead has none).
+ */
+import { Injectable, type OnModuleInit } from '@nestjs/common';
+import { LEAD_CLOSED_STATUSES, normalizeEgMobile, type LeadStatus } from '@ecms/shared';
+import { and, eq, isNull, lt, or } from 'drizzle-orm';
+import { maybeUser } from '../../core/tenancy/tenant-context.js';
+import { leadActivities, leads } from '../../db/platform.schema.js';
+import type { PlatformConn } from '../../db/types.js';
+import { registerHooks, type Values } from '../../registry/hooks.js';
+
+const isClosed = (s: unknown): boolean => (LEAD_CLOSED_STATUSES as readonly unknown[]).includes(s);
+const adminId = (): number | null => {
+  const u = maybeUser();
+  return u?.kind === 'platform' ? u.id : null;
+};
+
+function normalizePhone(values: Values): Values {
+  const out = { ...values };
+  if (typeof out['phoneE164'] === 'string' && out['phoneE164']) out['phoneE164'] = normalizeEgMobile(out['phoneE164']) ?? out['phoneE164'];
+  return out;
+}
+
+export function registerLeadHooks(): void {
+  registerHooks<PlatformConn>('lead', {
+    beforeCreate(values) {
+      const out = normalizePhone(values);
+      if (isClosed(out['status'])) out['closedAt'] = new Date();
+      return out;
+    },
+    async beforeUpdate(id, values, tx) {
+      const out = normalizePhone(values);
+      if ('status' in out) {
+        const [cur] = await tx.select({ status: leads.status, closedAt: leads.closedAt }).from(leads).where(eq(leads.id, id)).limit(1);
+        if (cur && cur.status !== out['status']) out['closedAt'] = isClosed(out['status']) ? (cur.closedAt ?? new Date()) : null;
+      }
+      return out;
+    },
+    async afterUpdate(row, changed, tx) {
+      if (!('status' in changed)) return;
+      await tx.insert(leadActivities).values({ leadId: row.id, adminId: adminId(), kind: 'status', body: String(changed['status'] as LeadStatus) });
+    },
+  });
+
+  registerHooks<PlatformConn>('lead-activity', {
+    async beforeCreate(values, tx) {
+      const out: Values = { ...values, adminId: adminId(), at: new Date() };
+      const due = out['dueAt'];
+      if (due instanceof Date || typeof due === 'string') {
+        const at = new Date(due);
+        if (!Number.isNaN(at.getTime()) && typeof out['leadId'] === 'number') {
+          await tx.update(leads).set({ nextFollowUpAt: at, updatedAt: new Date() })
+            .where(and(eq(leads.id, out['leadId']), or(isNull(leads.nextFollowUpAt), lt(leads.nextFollowUpAt, at))));
+        }
+      }
+      return out;
+    },
+    beforeUpdate(_id, values) {
+      const out = { ...values };
+      delete out['adminId'];
+      delete out['at'];
+      return out;
+    },
+  });
+}
+
+/** Registers the hooks at boot (CommerceModule). */
+@Injectable()
+export class LeadHooks implements OnModuleInit {
+  onModuleInit(): void {
+    registerLeadHooks();
+  }
+}
