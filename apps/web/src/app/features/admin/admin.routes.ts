@@ -15,6 +15,7 @@ export const ADMIN_ROUTES: Routes = [
   { path: 'centers/:id', canActivate: [can('tenant:read')], loadComponent: () => import('./centers/center-detail.page').then((m) => m.CenterDetailPage) },
   { path: 'subscriptions', canActivate: [can('saas-subscription:read')], loadComponent: () => import('./subscriptions/subscriptions.page').then((m) => m.SubscriptionsPage) },
   { path: 'plans', canActivate: [can('saas-plan:read')], loadComponent: () => import('./plans/plans.page').then((m) => m.PlansPage) },
+  { path: 'plans/new', canActivate: [can('saas-plan:create')], loadComponent: () => import('./plans/plan-edit.page').then((m) => m.PlanEditPage), data: { id: 'new' } },
   { path: 'plans/:id', canActivate: [can('saas-plan:read')], loadComponent: () => import('./plans/plan-edit.page').then((m) => m.PlanEditPage) },
   { path: 'leads', canActivate: [can('lead:read')], loadComponent: () => import('./leads/leads.page').then((m) => m.LeadsPage) },
   { path: 'leads/board', canActivate: [can('lead:read')], loadComponent: () => import('./leads/leads-board.page').then((m) => m.LeadsBoardPage) },

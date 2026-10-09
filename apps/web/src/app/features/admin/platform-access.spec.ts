@@ -37,12 +37,12 @@ describe('PlatformAccess and the console route guards', () => {
   });
 
   it('per role, like the menu', () => {
-    const pages = ['dashboard', 'centers/new', 'subscriptions', 'plans', 'leads', 'leads/board', 'signups', 'settings/:section', 'staff', 'audit', 'health'];
+    const pages = ['dashboard', 'centers/new', 'subscriptions', 'plans', 'plans/new', 'leads', 'leads/board', 'signups', 'settings/:section', 'staff', 'audit', 'health'];
     const allowed = (r: PlatformRole) => pages.filter((p) => as(role(r)).open(p));
     expect(allowed('owner')).toEqual(pages);
     expect(allowed('sales')).toEqual(['dashboard', 'subscriptions', 'plans', 'leads', 'leads/board', 'signups']);
     expect(allowed('support')).toEqual(['dashboard', 'centers/new', 'subscriptions', 'plans', 'signups', 'health']);
-    expect(allowed('accounting')).toEqual(['dashboard', 'subscriptions', 'plans', 'settings/:section', 'audit', 'health']);
+    expect(allowed('accounting')).toEqual(['dashboard', 'subscriptions', 'plans', 'plans/new', 'settings/:section', 'audit', 'health']);
     expect(allowed('content')).toEqual(['dashboard', 'leads', 'leads/board']);
   });
 
