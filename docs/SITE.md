@@ -34,7 +34,12 @@ npm run start:site -w @ecms/api          # node --env-file-if-exists=.env dist/s
 | `ECMS_SECRET_KEY` | Derives the purge key (below). Without it purges are refused and only the 15 s poll refreshes. |
 | `PLATFORM_HOST`, `TENANT_BASE_DOMAIN` | The platform host it renders; the centers' domain (`/signin` redirects). |
 
-Pool: 2 connections. Memory: snapshot (< 3 MB) + HTML LRU (64 MB) + payload LRU (48 MB, Phase 3) < 160 MB.
+Pool: 2 connections, each session `default_transaction_read_only=on`, `statement_timeout=5s`, `lock_timeout=2s`, and a
+client-side query timeout of 8 s (a stalled server or a dropped network never pins a connection: the lookup fails and
+the connection is discarded). Memory: snapshot (< 3 MB) + HTML LRU (64 MB) + payload LRU (48 MB, Phase 3) < 160 MB;
+a 40-second random-URL load (uncached 404s, cache misses, 2 700 requests/s) keeps the process at ≈ 156 MB RSS. Keep
+`Intl.*` formatters at module level in site-kit: one per render holds native memory only a GC frees, and grew the
+process past 400 MB under the same load.
 In development (`NODE_ENV` ≠ production) it also serves `/site.css`, `/site.js`, `/media/*`, `/brand/*` and `/files/*`
 itself (Caddy does in production), so `http://ecms.localhost:<SITE_PORT>/` works alone.
 
@@ -46,9 +51,9 @@ Arabic at `/…`, English at `/en/…`. GET and HEAD only (405 with `Allow: GET,
 | Path | Answer |
 |---|---|
 | `/`, `/<cms slug>` (`/pricing`, `/features/attendance`, `/legal/terms`, `/p/<slug>` …) | The published CMS page; 404 when the page is not offered in that language. |
-| `/blog`, `/blog?page=n`, `/blog/<slug>`, `/blog/tag/<tag>` | Posts (12 per page), the post with its table of contents, related posts; a tag with no post is 404. |
-| `/help`, `/help/<cat>`, `/help/<cat>/<slug>` | The help center. `/help?q=` searches `search_text` with `ecms_norm()` on the server: rate-limited, never cached, noindex. |
-| `/signin` | «أدخل رابط مركزك». `?center=<input>` → **302 to `https://<slug>.<TENANT_BASE_DOMAIN>/admin/login` only** when the input is a slug (`SLUG_RE`; a full address or URL is reduced to its slug) of an existing, non-archived center; otherwise the page with an inline error (never an open redirect: the location is built from the slug, never from the input). `?find=1` = «نسيت رابط مركزك؟» (noindex, canonical `/signin`), driven by site.js against `API.saas.findCenter.{start,verify}`. |
+| `/blog`, `/blog?page=n`, `/blog/<slug>`, `/blog/tag/<tag>` | Posts (12 per page; a page past the last one is 404, a later page is its own canonical `?page=n`), the post with its table of contents, related posts; a tag with no post is 404, and a tag is one cache entry however its name is percent-encoded. |
+| `/help`, `/help/<cat>`, `/help/<cat>/<slug>` | The help center (a category without a name in a language is 404 there). `/help?q=` searches `search_text` with `ecms_norm()` on the server: rate-limited, never cached, noindex. |
+| `/signin` | «أدخل رابط مركزك». `?center=<input>` → **302 to `https://<slug>.<TENANT_BASE_DOMAIN>/admin/login` only** when the input is a slug (`SLUG_RE`; a full address or URL is reduced to its slug) of an existing, non-archived center; otherwise the page with an inline error (never an open redirect: the location is built from the slug, never from the input; a lookup the DB does not answer says «تعذّر البحث عن مركزك الآن», never «لا يوجد مركز»). `?find=1` = «نسيت رابط مركزك؟» (noindex, canonical `/signin`), driven by site.js against `API.saas.findCenter.{start,verify}`. |
 | `/robots.txt`, `/sitemap.xml`, `/.well-known/security.txt` | Platform robots (disallow `/admin`, `/signup`, `/api`, `/__preview`), the sitemap with `lastmod` and `xhtml:link` alternates, RFC 9116 with a rolling `Expires`. |
 | A `cms_redirects` source | 301 / 302 to its target (rows `isSafeRedirectTo()` rejects are ignored). |
 | `…/` | 301 to the path without the trailing slash (query kept). |
@@ -62,8 +67,10 @@ Before the first snapshot loads (DB unreachable at boot) every page is 503 with 
 On boot and on every epoch change ecms-site reads, in one repeatable-read transaction: pages with their **published**
 version, published globals, published posts (`publish_at` reached), active categories, redirects, media, public plans
 with active prices, and the non-secret `platform_settings` (`brand`, `signup`, `lifecycle`, `analytics`). Rows are
-re-validated with the shared schemas; a bad row is dropped or defaulted and a section that fails `parseSection` is left
-out of the page (logged when it throws), so content can never take a page down.
+re-validated with the shared schemas (the globals, which have no schema in `@ecms/shared`, are rebuilt field by field);
+a bad row or value is dropped or defaulted and a section that fails `parseSection` is left out of the page (logged when
+it throws), so content can never take a page down. Markdown renders in linear time (a 100 000-character body of
+`*a *a …` or `[[[[…` takes milliseconds, tested), so no body can stall the process or the API's preview.
 
 - **Poll:** `site_state.epoch` of scope `platform` every 15 s.
 - **Purge:** the API, after a commit that bumped the epoch (A2's `cms/site-purge.ts`), sends
@@ -87,7 +94,7 @@ out of the page (logged when it throws), so content can never take a page down.
   of the key, so random query strings never add entries (tested). Answers that depend on the query are never stored:
   `/help?q=`, `/signin?center=`, a CMS page with `?sent=` / `?error=` (the no-JS lead form result), and a page with a
   lead form whose URL carries `utm_*` / `gclid` / `fbclid` (its no-JS post repeats them as hidden fields). Only 200s are
-  stored; 404 / 500 are `no-store`. In production the host part is the normalized platform host (a port or a trailing
+  stored; every other status (404, 500, a tag without posts, a blog page past the last) is `no-store` without an ETag. In production the host part is the normalized platform host (a port or a trailing
   dot is the same entry).
 - **Headers:** `Cache-Control: public, max-age=0, must-revalidate` and a weak `ETag` on HTML; a matching
   `If-None-Match` gets 304.
@@ -117,7 +124,8 @@ out of the page (logged when it throws), so content can never take a page down.
   analytics consent and only when the platform has analytics configured (`collect` in the config); the landing utm and
   click ids are kept in `sessionStorage` for the visit only after consent.
 - **RUM:** LCP, CLS (largest session window) and INP for 20% of page views, no cookie or identifier, sent on page hide
-  to `/api/public/rum` with the page's type. **Page types are a closed list** (`site-kit/page-types.ts`, exported by
+  to `/api/public/rum` with the page's type (`fetch` keepalive with `credentials: 'omit'`: sendBeacon would attach the
+  consented `_ecms_cid`). **Page types are a closed list** (`site-kit/page-types.ts`, exported by
   the seam): `home, features, feature, pricing, contact, demo, about, legal, landing, page, not-found, error, blog,
   blog-tag, blog-post, help, help-category, help-article, help-search, signin, signin-find`. CMS kinds map onto it
   (`standard` → `page`, `system_404` → `not-found`, `system_500` → `error`); the RUM intake should accept only these
@@ -163,6 +171,10 @@ door like Caddy's `encode`; axe-core 4.14 in Chromium):
 | HTML gzipped (≤ 40 KB) | 17.6 KB (EN 16.5) | 7.4 KB (EN 6.7) |
 | CSS / JS gzipped (≤ 45 / 15 KB) | 16.7 KB / 5.5 KB | same files |
 | axe (WCAG 2.0–2.2 A/AA + best practice), 390 and 1440, AR and EN | 0 violations | 0 violations |
+
+Re-measured after the review fixes (same setup): home 99 / 100 / 100 / 100 (LCP 1.8 s, CLS 0, TBT 0 ms), pricing and
+`/en` 100 / 100 / 100 / 100; HTML 17.6 / 7.4 KB, CSS 16.7 KB, JS 5.6 KB gzipped; axe 0 on home and pricing (AR and
+EN), `/demo`, `/signin`, `/blog` and `/help`, at 390 and 1440.
 
 Every URL of the sitemap (90, AR and EN) passes the same axe run and the overflow / console / tiny-text checks at 360,
 390, 768, 1101 and 1440 (`node scripts/site-shots.mjs … $(sitemap paths)`).
