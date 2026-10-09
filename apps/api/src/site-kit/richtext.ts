@@ -6,9 +6,12 @@
  *  - links only to targets `isSafeHref` accepts (javascript:, data:, http:, protocol-relative … render as plain text),
  *    same-site paths localized for the English site, external ones with rel="noopener";
  *  - images only from uploaded files (`isAllowedImageSrc`: `/files/…`); anything else renders its alt text;
- *  - `#` headings become `h2` (the page owns its `h1`), h2 / h3 get ids for the table of contents;
+ *  - the body's highest heading becomes `h2` (the page owns its `h1`) and the others keep their distance (the outline
+ *    never skips a level); h2 / h3 get ids for the table of contents;
  *  - a blockquote whose first line is `[!info]` / `[!tip]` / `[!warning]` is a callout;
  *  - numbers in text are left-to-right isolates (num.ts).
+ * Linkify follows markdown-it's with `fuzzyLink: false`: only `https://…` URLs and `<https://…>` autolinks become links
+ * (no bare `www.` / `example.com`); `validateLink` is `isSafeHref`, images `isAllowedImageSrc`.
  * Supported syntax: ATX headings, paragraphs, emphasis / strong, inline code, fenced code, block quotes, ordered and
  * bullet lists (nested), GFM tables, thematic breaks, links, images, autolinks and hard breaks (two spaces / `\`).
  * markdown-it is not a dependency of apps/api yet; this module is its drop-in for the subset the CMS editor offers

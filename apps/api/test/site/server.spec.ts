@@ -329,6 +329,8 @@ describe('the purge endpoint /__site/*', () => {
 describe('pieces behind the server', () => {
   it('site key: the API’s HKDF derivation (empty salt, info ecms:site-key), compared in constant time', () => {
     expect(KEY).toBe('5n_2mpMq5MCheSaXfWXFZAtRlIT2NwBCPOwXE5OVDE0');
+    // the vector shared with the API's cms/site-key.ts siteKeyFrom() (its tokens.spec secret: 32 bytes of 7)
+    expect(deriveSiteKey(Buffer.alloc(32, 7).toString('base64'))).toBe('06nGWvLkUJi3hQYxiu_vCSe3H27eSvihxK499mQRzL0');
     expect(() => deriveSiteKey('c2hvcnQ=')).toThrow();
     expect(siteKeyMatches(KEY, KEY)).toBe(true);
     expect(siteKeyMatches(KEY.slice(1), KEY)).toBe(false);

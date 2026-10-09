@@ -16,6 +16,7 @@ import { buildCsp, type SiteCspMode } from './csp.js';
 import { tl } from './i18n.js';
 import { organization, softwareApplication, website } from './jsonld.js';
 import { renderDocument } from './layout.js';
+import { PAGE_KIND_TYPES } from './page-types.js';
 import { sitePagePath } from './paths.js';
 import { pageComplete, type HeadSeo } from './seo.js';
 import type { SiteAssetUrls, SiteGlobalsView, SiteMediaView, SitePageView, SitePostsView, SiteSettingsView } from './types.js';
@@ -30,6 +31,8 @@ export type { SiteView } from './views.js';
 export { sitePagePath } from './paths.js';
 /** The X-ECMS-Site-Key of the purge call (A2's after-commit purge; ecms-site checks it). */
 export { deriveSiteKey } from './site-key.js';
+/** The closed list of page types in the config block and the RUM beacons (A1's RUM intake checks it). */
+export { SITE_PAGE_TYPES, isSitePageType, type SitePageType } from './page-types.js';
 
 /* ------------------------------------------------------------------ inputs */
 
@@ -135,11 +138,6 @@ function liveHeaders(ctx: RenderCtx, noindex: boolean): Record<string, string> {
   return headers;
 }
 
-const PAGE_TYPES: Record<SitePageView['kind'], string> = {
-  home: 'home', features: 'features', feature: 'feature', pricing: 'pricing', contact: 'contact', demo: 'demo', about: 'about', legal: 'legal',
-  landing: 'landing', system_404: 'not-found', system_500: 'error', standard: 'page',
-};
-
 function renderPage(input: PlatformRenderInput | PreviewRenderInput): RenderResult {
   const { page, lang } = input;
   const ctx = contextOf(input, page);
@@ -167,7 +165,7 @@ function renderPage(input: PlatformRenderInput | PreviewRenderInput): RenderResu
   const url = ctx.origin + input.path;
   const jsonLd = page.kind === 'home' ? [organization(ctx), website(ctx), softwareApplication(ctx, url)]
     : page.kind === 'pricing' ? [softwareApplication(ctx, url)] : [];
-  const html = renderDocument({ ctx, seo, main: composed.html, pageType: PAGE_TYPES[page.kind], assets: input.assets, otherLangPath, jsonLd });
+  const html = renderDocument({ ctx, seo, main: composed.html, pageType: PAGE_KIND_TYPES[page.kind], assets: input.assets, otherLangPath, jsonLd });
 
   if (input.preview) {
     const headers: Record<string, string> = {

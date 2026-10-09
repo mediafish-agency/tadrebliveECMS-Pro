@@ -81,6 +81,8 @@ describe('rich text', () => {
     expect(md('[الأسعار](/pricing)', 'en')).toContain('<a class="link" href="/en/pricing">');
     expect(md('[tadreb](https://tadreb.live)')).toContain('<a class="link" href="https://tadreb.live" rel="noopener">tadreb</a>');
     expect(md('اقرأ https://tadreb.live/x.')).toContain('href="https://tadreb.live/x"');
+    // linkify without fuzzy links (markdown-it fuzzyLink: false): no bare hosts, no http:, no protocol-relative
+    for (const bare of ['www.example.com', 'example.com', 'http://example.com', '//example.com']) expect(md(`اقرأ ${bare}`)).not.toContain('<a');
     expect(md('[x](javascript:alert(1))')).toBe('<p>x</p>');
     expect(md('[x](http://evil.com)')).toBe('<p>x</p>');
     expect(md('http://evil.com')).not.toContain('<a');

@@ -14,6 +14,7 @@ import { icon } from './icons.js';
 import { blogPosting, breadcrumbList, plainText } from './jsonld.js';
 import { num, numText } from './num.js';
 import { renderMarkdown, type MarkdownHeading } from './richtext.js';
+import type { SitePageType } from './page-types.js';
 import type { HeadSeo } from './seo.js';
 import type { SiteCategoryView, SitePostView } from './types.js';
 import { langPath, whatsAppUrl } from './url.js';
@@ -22,7 +23,7 @@ import { button, hrefOf, image, ogImage, type RenderCtx } from './context.js';
 export interface View {
   main: SafeHtml;
   seo: HeadSeo;
-  pageType: string;
+  pageType: SitePageType;
   status: number;
   jsonLd?: Record<string, unknown>[];
   /** the other language's path of this view, when it exists there */

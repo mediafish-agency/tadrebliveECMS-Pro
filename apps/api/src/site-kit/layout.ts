@@ -11,6 +11,7 @@ import { icon, spriteFor } from './icons.js';
 import { jsonLdScript, scriptJson } from './jsonld.js';
 import { TADREB_LOGO } from './mocks/index.js';
 import { num, numText } from './num.js';
+import type { SitePageType } from './page-types.js';
 import { headSeo, type HeadSeo } from './seo.js';
 import { dirOf, hrefOf, type RenderCtx } from './context.js';
 import type { SiteAssetUrls } from './types.js';
@@ -54,8 +55,8 @@ export interface DocumentInput {
   ctx: RenderCtx;
   seo: HeadSeo;
   main: SafeHtml;
-  /** RUM grouping (`home`, `pricing`, `blog-post` …) */
-  pageType: string;
+  /** RUM grouping: one of the closed SITE_PAGE_TYPES (page-types.ts) */
+  pageType: SitePageType;
   assets?: SiteAssetUrls;
   /** the other language's public path (the switch is hidden when the page is not offered in it) */
   otherLangPath: string | null;

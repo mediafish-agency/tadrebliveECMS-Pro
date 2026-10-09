@@ -4,9 +4,10 @@
  * escaping, the document language, section ids in the DOM, and hidden / invalid sections. S1 keeps this file green.
  */
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PLATFORM_SETTINGS, emptyPageDoc, newSection, parsePageDoc, type SitePageDoc } from '@ecms/shared';
+import { CMS_PAGE_KINDS, DEFAULT_PLATFORM_SETTINGS, RUM_LIMITS, SITE_CONFIG_SCRIPT_ID, emptyPageDoc, newSection, parsePageDoc, type SitePageDoc } from '@ecms/shared';
 import {
-  renderPlatformPage, renderPreviewDocument, type PlatformRenderInput, type PreviewRenderInput, type SiteGlobalsView, type SitePageView,
+  SITE_PAGE_TYPES, isSitePageType, renderPlatformPage, renderPlatformView, renderPreviewDocument, type PlatformRenderInput, type PreviewRenderInput,
+  type SiteGlobalsView, type SitePageView, type SiteView,
 } from '../../src/site-kit/api.js';
 
 const GLOBALS: SiteGlobalsView = { nav: null, footer: null, seoDefaults: null, announcement: null, consentTexts: null, contact: null, social: null };
@@ -99,5 +100,23 @@ describe('site-kit seam', () => {
     const r = renderPreviewDocument(draft(page(d)));
     expect(r.status).toBe(200);
     expect(r.html).toContain('data-section-id="bad001"');
+  });
+
+  it('names every page with one of the closed page types (the RUM intake accepts only these)', () => {
+    expect(new Set(SITE_PAGE_TYPES).size).toBe(SITE_PAGE_TYPES.length);
+    for (const t of SITE_PAGE_TYPES) expect(t).toMatch(RUM_LIMITS.pageTypeRe);
+    expect(isSitePageType('pricing')).toBe(true);
+    for (const bad of ['Pricing', 'x', '', null, 1, '__proto__', 'toString']) expect(isSitePageType(bad)).toBe(false);
+    const typeOf = (html: string) => JSON.parse(new RegExp(`<script type="application/json" id="${SITE_CONFIG_SCRIPT_ID}">(.*?)</script>`).exec(html)![1]!).pageType as unknown;
+    const seen = new Set<unknown>();
+    for (const kind of CMS_PAGE_KINDS) seen.add(typeOf(renderPlatformPage(live(page(doc(), { kind }))).html));
+    const views: SiteView[] = [
+      { kind: 'blog-index', page: 1 }, { kind: 'blog-tag', tag: 'x' }, { kind: 'help-hub' }, { kind: 'help-search', q: 'ab', results: [] },
+      { kind: 'signin', find: false, baseDomain: 'ecms.tadreb.live' }, { kind: 'signin', find: true, baseDomain: 'ecms.tadreb.live' }, { kind: 'not-found' }, { kind: 'error' },
+    ];
+    const { page: _p, ...rest } = live(page(doc()));
+    for (const view of views) seen.add(typeOf(renderPlatformView({ ...rest, view, baseDomain: 'ecms.tadreb.live' }).html));
+    for (const t of seen) expect(isSitePageType(t)).toBe(true);
+    expect(seen.size).toBe(18); // 12 page kinds + 6 views (the built-in 404 / 500 share the system pages' types)
   });
 });

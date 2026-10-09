@@ -5,8 +5,9 @@
  *
  * The derivation is the API's (A2, apps/api/src/cms/site-key.ts `siteKeyFrom()`): HKDF-SHA256 over the 32 decoded key
  * bytes, an EMPTY salt, `info` = 'ecms:site-key', 32 bytes, base64url. ecms-site keeps its own copy here because
- * site-kit stays free of env / Nest imports; `test/site/site-key.spec.ts` pins the value for a fixed key, so a change
- * on either side fails a test instead of silently refusing every purge. The seam (api.ts) re-exports deriveSiteKey.
+ * site-kit stays free of env / Nest imports (cms/site-key.ts reads config/env.ts); `test/site/server.spec.ts` pins the
+ * value for two fixed keys — one of them the API spec's (32 bytes of 7) — so a change on either side fails a test instead
+ * of silently refusing every purge. The seam (api.ts) re-exports deriveSiteKey.
  */
 import { createHash, hkdfSync, timingSafeEqual } from 'node:crypto';
 
