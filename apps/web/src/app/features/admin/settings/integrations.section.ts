@@ -35,6 +35,19 @@ import { LabelFor } from '../../../engine/form/label-for';
     <ecms-settings-section icon="plug" [title]="'platform.settings.sections.integrations' | transloco" [hint]="'platform.settings.hints.integrations' | transloco"
                            [savable]="false">
       <div class="notice muted"><tui-icon icon="@tui.server-cog" /><span>{{ 'platform.settings.odoo.configured' | transloco }}</span></div>
+      @if (server(); as sv) {
+        <dl class="kv server" [attr.data-testid]="TID.health('odoo')">
+          <dt>{{ 'platform.health.odooEnv' | transloco }}</dt>
+          <dd>@if (sv.env === 'test' || sv.env === 'production') { {{ 'platform.settings.odoo.env.' + sv.env | transloco }} }
+              @else if (sv.env) { <bdi dir="ltr" class="mono">{{ sv.env }}</bdi> }
+              @else { {{ 'platform.settings.odoo.errors.not_configured' | transloco }} }</dd>
+          @if (sv.delivery) {
+            <dt>{{ 'platform.health.otpDelivery' | transloco }}</dt>
+            <dd>@if (sv.delivery === 'off' || sv.delivery === 'log' || sv.delivery === 'odoo') { {{ 'platform.health.delivery.' + sv.delivery | transloco }} }
+                @else { <bdi dir="ltr" class="mono">{{ sv.delivery }}</bdi> }</dd>
+          }
+        </dl>
+      }
 
       <h3 class="sub-title">{{ 'platform.settings.odoo.ping' | transloco }}</h3>
       <div class="row-actions">
@@ -120,6 +133,21 @@ export class PlatformIntegrationsSection {
   readonly phone = new FormControl<string | null>(null, { validators: [Validators.required, egMobileValidator] });
   readonly prefer = new FormControl<OtpPrefer>('sms_first', { nonNullable: true });
   protected readonly codeKey = odooCodeKey;
+  /** the server's Odoo environment and OTP delivery (read-only, from env), through «الحالة» (ops-alert:read) */
+  readonly server = signal<{ env: string | null; delivery: string | null } | null>(null);
+
+  constructor() {
+    if (this.access.can('ops-alert:read')) void this.loadServer();
+  }
+
+  private async loadServer(): Promise<void> {
+    try {
+      const h = await firstValueFrom(this.api.health());
+      this.server.set({ env: h.odooEnvironment ?? null, delivery: h.otpDelivery ?? null });
+    } catch {
+      this.server.set(null); // not served yet: the note above says where it is configured
+    }
+  }
   protected readonly preferLabel = (p: unknown): string => this.i18n.t(`platform.settings.odoo.preferOptions.${String(p)}`);
 
   async ping(): Promise<void> {

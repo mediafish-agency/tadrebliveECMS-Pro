@@ -53,3 +53,5 @@ form:not(.form-grid) { display: flex; flex-direction: column; gap: var(--ecms-sp
   padding: 1px 6px; border-radius: var(--ecms-radius-xs); background: var(--ecms-surface); color: var(--ecms-text);
   font-family: ui-monospace, monospace; font-size: 12px; unicode-bidi: isolate;
 }
+/* the server's Odoo environment under the «configured on the server» note */
+.notice + .kv.server { margin-block: var(--ecms-space-3) var(--ecms-space-2); }
