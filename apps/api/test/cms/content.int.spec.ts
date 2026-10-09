@@ -10,7 +10,7 @@
  */
 import { removeTestFilesDir } from './cms-test-env.js';
 import { HttpException } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { eq, like } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
 import { emptyPageDoc, newSection, type L } from '@ecms/shared';
 import { GlobalsService } from '../../src/cms/globals.service.js';
@@ -20,7 +20,7 @@ import { PostsService } from '../../src/cms/posts.service.js';
 import { CmsPublishJob } from '../../src/cms/publish.job.js';
 import { MediaService } from '../../src/core/media/media.service.js';
 import type { AuthUser } from '../../src/core/tenancy/tenant-context.js';
-import { cmsCategories, cmsPosts, cmsRedirects } from '../../src/db/platform.schema.js';
+import { cmsCategories, cmsPosts, cmsRedirects, platformAudit } from '../../src/db/platform.schema.js';
 import { EngineService } from '../../src/registry/engine.service.js';
 import { asAdmin, fakeSite, mkAdmin, openCmsDb, sleep, type FakeSite } from './fixtures.js';
 
@@ -154,6 +154,9 @@ describe('posts', () => {
     expect(r).toEqual(expect.arrayContaining([
       ['/blog/welcome', '/blog/hello-again', true], ['/blog/hello', '/blog/hello-again', true], ['/en/blog/welcome', '/en/blog/hello-again', true],
     ]));
+    // both reached the live site without «نشر»: both are in the audit trail
+    await expect.poll(async () => (await db.select({ details: platformAudit.details }).from(platformAudit).where(eq(platformAudit.action, 'cms.post.update_live')))
+      .filter((a) => (a.details as { postId?: number }).postId === postId).length).toBe(2);
     // slug clash within the section
     const other = await as(() => engine.create('cms-post', { kind: 'blog', slug: 'other', title: L('أخرى', 'Other') }));
     const otherRev = (await as(() => posts.get(Number(other['id'])))).draftRev;
@@ -236,6 +239,35 @@ describe('engine hooks', () => {
       .toEqual([expect.objectContaining({ path: 'toPath', code: 'redirect_cycle' })]);
     // …but a chain that ends somewhere is fine
     await as(() => engine.create('cms-redirect', { fromPath: '/x3', toPath: '/pricing', code: 301 }));
+  });
+
+  it('cms-redirect: Arabic paths are stored as browsers request them and as a Location header can carry them; loops through our own https URL are refused; every change is audited', async (t) => {
+    need(t);
+    const r = await as(() => engine.create('cms-redirect', { fromPath: '/مقالات/قديم/', toPath: '/blog?ق=1#أ', code: 301 }));
+    expect(r).toMatchObject({ fromPath: '/%D9%85%D9%82%D8%A7%D9%84%D8%A7%D8%AA/%D9%82%D8%AF%D9%8A%D9%85', toPath: '/blog?%D9%82=1#%D8%A3' });
+    // the same source typed percent-encoded is the same row (unique from_path)
+    const dup = await apiErr(as(() => engine.create('cms-redirect', { fromPath: '/%D9%85%D9%82%D8%A7%D9%84%D8%A7%D8%AA/%D9%82%D8%AF%D9%8A%D9%85', toPath: '/x', code: 301 })));
+    expect(dup).toMatchObject({ status: 422, issues: [expect.objectContaining({ path: 'fromPath' })] });
+    const ext = await as(() => engine.create('cms-redirect', { fromPath: '/fb', toPath: 'https://Facebook.com/مركز.النور?ref=موقع', code: 302 }));
+    expect(ext['toPath']).toBe('https://facebook.com/%D9%85%D8%B1%D9%83%D8%B2.%D8%A7%D9%84%D9%86%D9%88%D8%B1?ref=%D9%85%D9%88%D9%82%D8%B9');
+    // dot segments resolve as a browser resolves them
+    expect((await as(() => engine.create('cms-redirect', { fromPath: '/a/../dots/./x', toPath: '/pricing', code: 301 })))['fromPath']).toBe('/dots/x');
+    // our own host's https URL is a same-site path for the loop checks
+    const host = process.env.PLATFORM_HOST!;
+    expect((await apiErr(as(() => engine.create('cms-redirect', { fromPath: '/self', toPath: `https://${host}/self/`, code: 301 })))).issues)
+      .toEqual([expect.objectContaining({ code: 'redirect_loop' })]);
+    await as(() => engine.create('cms-redirect', { fromPath: '/y1', toPath: `https://www.${host}/y2`, code: 301 }));
+    expect((await apiErr(as(() => engine.create('cms-redirect', { fromPath: '/y2', toPath: '/y1', code: 301 })))).issues)
+      .toEqual([expect.objectContaining({ code: 'redirect_cycle' })]);
+
+    const id = Number(ext['id']);
+    await as(() => engine.update('cms-redirect', id, { code: 301 }));
+    await as(() => engine.remove('cms-redirect', id));
+    await expect.poll(async () => (await db.select({ action: platformAudit.action, details: platformAudit.details }).from(platformAudit)
+      .where(like(platformAudit.action, 'cms.redirect.%'))).filter((a) => JSON.stringify(a.details).includes('/fb')).map((a) => a.action).sort())
+      .toEqual(['cms.redirect.create', 'cms.redirect.delete', 'cms.redirect.update']);
+    // a refused write is never audited
+    expect((await db.select().from(platformAudit).where(like(platformAudit.action, 'cms.redirect.%'))).some((a) => JSON.stringify(a.details).includes('/self'))).toBe(false);
   });
 
   it('cms-category / cms-post: bilingual JSON, slugs and the category section are re-checked', async (t) => {

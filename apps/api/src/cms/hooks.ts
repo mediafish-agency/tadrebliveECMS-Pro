@@ -8,17 +8,24 @@
  *    (slug, section, help category) and a help category's new slug add the 301s from the old paths; a category with
  *    posts keeps its section; a change to a published post or to any category bumps the epoch;
  *  - redirects: `fromPath` stored as cmsRedirectFrom() returns it (null → 422), `toPath` must pass isSafeRedirectTo()
- *    (no javascript:, protocol-relative or http:), the code is 301 or 302, a redirect to itself or one that leads back
- *    to its own source through other redirects is refused; every change bumps the epoch.
+ *    (no javascript:, protocol-relative or http:), both in their WHATWG URL serialization (`/مقال` → `/%D9%85…`: the
+ *    form browsers request — ecms-site looks the raw request path up — and the only form a Location header can carry),
+ *    the code is 301 or 302; a redirect to itself or one that leads back to its own source through other redirects (a
+ *    same-site path, or an https URL of the platform host) is refused; every change bumps the epoch.
+ * Engine writes of platform models are not in platform_audit by themselves: redirects, categories and the live fields
+ * of a published post are recorded here, after the commit.
  */
-import { and, eq, or } from 'drizzle-orm';
+import { and, eq, inArray, or } from 'drizzle-orm';
 import { checkBilingual, cmsRedirectFrom, isCmsRedirectCode, isSafeRedirectTo, type CmsPostKind, type L } from '@ecms/shared';
+import { env } from '../config/env.js';
+import { queueAfterCommit } from '../core/tenancy/tenant-context.js';
 import { cmsCategories, cmsPosts, cmsRedirects } from '../db/platform.schema.js';
 import type { PlatformConn } from '../db/types.js';
+import { platformAuditLog } from '../platform/audit.js';
 import { registerHooks, type Values } from '../registry/hooks.js';
 import { issue, validationError, type WriteIssue } from '../registry/write/validator.js';
 import { movePost, redirectMovedPath } from './links.js';
-import { cmsPostPath, helpCategoryPath, normalizePath } from './paths.js';
+import { cmsPostPath, helpCategoryPath } from './paths.js';
 import { assertCategory, isPostLive } from './posts.service.js';
 import { bumpSiteEpoch } from './site-purge.js';
 
@@ -77,6 +84,12 @@ function fail(out: WriteIssue[]): void {
   if (out.length) throw validationError(out);
 }
 
+/** Record a platform_audit entry once the engine's transaction committed (never for a rolled-back write). */
+function auditAfterCommit(action: string, details: Record<string, unknown>): void {
+  const log = () => void platformAuditLog(action, null, details);
+  if (!queueAfterCommit(log)) log();
+}
+
 /* ------------------------------------------------------------------ cms-post */
 
 const POST_TEXTS = { title: { maxLen: 200, required: true }, excerpt: { maxLen: 300 }, authorName: { maxLen: 80 } };
@@ -111,9 +124,11 @@ async function postBeforeUpdate(id: number, values: Values, tx: PlatformConn): P
 }
 
 /** The engine passes only the written columns: the post's state is read back. */
-async function postAfterUpdate(row: Values & { id: number }, _changed: Values, tx: PlatformConn): Promise<void> {
+async function postAfterUpdate(row: Values & { id: number }, changed: Values, tx: PlatformConn): Promise<void> {
   const [post] = await tx.select({ status: cmsPosts.status, publishedAt: cmsPosts.publishedAt }).from(cmsPosts).where(eq(cmsPosts.id, row.id));
-  if (post && isPostLive(post)) await bumpSiteEpoch(tx);
+  if (!post || !isPostLive(post)) return;
+  await bumpSiteEpoch(tx);
+  auditAfterCommit('cms.post.update_live', { postId: row.id, fields: Object.keys(changed).filter((k) => k !== 'draftRev') });
 }
 
 /* ------------------------------------------------------------------ cms-category */
@@ -156,16 +171,52 @@ async function categoryBeforeUpdate(id: number, values: Values, tx: PlatformConn
 
 /* ------------------------------------------------------------------ cms-redirect */
 
+const URL_BASE = 'https://redirect.invalid';
+
+/**
+ * A same-site path (with its query and fragment) or an https URL in its WHATWG serialization — non-ASCII and spaces
+ * percent-encoded, dot segments resolved, the host lowercased — or null when it does not parse.
+ */
+function serialized(target: string): string | null {
+  try {
+    if (!target.startsWith('/')) return new URL(target).href;
+    const u = new URL(target, URL_BASE);
+    return u.origin === URL_BASE ? u.pathname + u.search + u.hash : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A redirect source as stored and looked up: cmsRedirectFrom() of its serialized path. */
+function redirectFrom(raw: unknown): string | null {
+  const from = typeof raw === 'string' ? cmsRedirectFrom(raw) : null;
+  const path = from === null ? null : serialized(from);
+  return path === null ? null : cmsRedirectFrom(path);
+}
+
+/** The same-site path a target leads to (a path, or an https URL of the platform host or its www alias); null for another site. */
+function sameSitePath(to: string): string | null {
+  if (to.startsWith('/')) return to;
+  try {
+    const host = new URL(to).hostname;
+    const platform = env().PLATFORM_HOST.toLowerCase();
+    return host === platform || host === `www.${platform}` ? serialized(new URL(to).pathname) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function redirectValues(values: Values, tx: PlatformConn, id: number | null): Promise<Values> {
   const out: WriteIssue[] = [];
   if ('fromPath' in values) {
-    const from = typeof values['fromPath'] === 'string' ? cmsRedirectFrom(values['fromPath']) : null;
+    const from = redirectFrom(values['fromPath']);
     if (from === null) out.push(custom('fromPath', 'path_invalid'));
     else values['fromPath'] = from;
   }
   if ('toPath' in values) {
-    const to = typeof values['toPath'] === 'string' ? values['toPath'].trim() : '';
-    if (!isSafeRedirectTo(to)) out.push(custom('toPath', 'target_unsafe'));
+    const raw = typeof values['toPath'] === 'string' ? values['toPath'].trim() : '';
+    const to = isSafeRedirectTo(raw) ? serialized(raw) : null;
+    if (to === null || !isSafeRedirectTo(to)) out.push(custom('toPath', 'target_unsafe'));
     else values['toPath'] = to;
   }
   if ('code' in values && !isCmsRedirectCode(values['code'])) out.push(custom('code', 'code_invalid'));
@@ -177,8 +228,9 @@ async function redirectValues(values: Values, tx: PlatformConn, id: number | nul
     from ??= old?.fromPath;
     to ??= old?.toPath;
   }
-  if (from && to && to.startsWith('/') && normalizePath(to) === from) throw validationError([custom('toPath', 'redirect_loop')]);
-  if (from && to && (await leadsBackTo(tx, to, from, id))) throw validationError([custom('toPath', 'redirect_cycle')]);
+  const local = to === undefined ? null : sameSitePath(to);
+  if (from && local !== null && cmsRedirectFrom(local) === from) throw validationError([custom('toPath', 'redirect_loop')]);
+  if (from && local !== null && (await leadsBackTo(tx, local, from, id))) throw validationError([custom('toPath', 'redirect_cycle')]);
   return values;
 }
 
@@ -187,14 +239,14 @@ async function redirectValues(values: Values, tx: PlatformConn, id: number | nul
  * to `from`: a visitor would bounce between them forever. `selfId` = the redirect being edited (its old row is ignored).
  */
 async function leadsBackTo(tx: PlatformConn, to: string, from: string, selfId: number | null): Promise<boolean> {
-  let at = to;
-  for (let hop = 0; hop < MAX_REDIRECT_HOPS && at.startsWith('/'); hop++) {
+  let at: string | null = to;
+  for (let hop = 0; hop < MAX_REDIRECT_HOPS && at !== null; hop++) {
     const path = cmsRedirectFrom(at);
     if (path === null) return false;
     if (path === from) return true;
     const [next] = await tx.select({ id: cmsRedirects.id, to: cmsRedirects.toPath }).from(cmsRedirects).where(eq(cmsRedirects.fromPath, path));
     if (!next || next.id === selfId) return false;
-    at = next.to;
+    at = sameSitePath(next.to);
   }
   return false;
 }
@@ -210,14 +262,32 @@ export function registerCmsHooks(): void {
   registerHooks<PlatformConn>('cms-category', {
     beforeCreate: (values) => categoryValues(values),
     beforeUpdate: categoryBeforeUpdate,
-    afterCreate: (_row, tx) => bump(tx),
-    afterUpdate: (_row, _changed, tx) => bump(tx),
+    afterCreate: async (row, tx) => {
+      await bump(tx);
+      auditAfterCommit('cms.category.create', { categoryId: row['id'], kind: row['kind'], slug: row['slug'] });
+    },
+    afterUpdate: async (row, changed, tx) => {
+      await bump(tx);
+      auditAfterCommit('cms.category.update', { categoryId: row['id'], fields: Object.keys(changed) });
+    },
   });
   registerHooks<PlatformConn>('cms-redirect', {
     beforeCreate: (values, tx) => redirectValues(values, tx, null),
     beforeUpdate: (id, values, tx) => redirectValues(values, tx, id),
-    afterCreate: (_row, tx) => bump(tx),
-    afterUpdate: (_row, _changed, tx) => bump(tx),
-    beforeDelete: (_ids, tx) => bump(tx),
+    afterCreate: async (row, tx) => {
+      await bump(tx);
+      auditAfterCommit('cms.redirect.create', { redirectId: row['id'], fromPath: row['fromPath'], toPath: row['toPath'], code: row['code'] });
+    },
+    afterUpdate: async (row, changed, tx) => {
+      await bump(tx);
+      // the engine hands over the written columns: the redirect as it now is is read back
+      const [now] = await tx.select({ fromPath: cmsRedirects.fromPath, toPath: cmsRedirects.toPath, code: cmsRedirects.code }).from(cmsRedirects).where(eq(cmsRedirects.id, Number(row['id'])));
+      auditAfterCommit('cms.redirect.update', { redirectId: row['id'], ...now, fields: Object.keys(changed) });
+    },
+    beforeDelete: async (ids, tx) => {
+      const gone = await tx.select({ id: cmsRedirects.id, fromPath: cmsRedirects.fromPath, toPath: cmsRedirects.toPath }).from(cmsRedirects).where(inArray(cmsRedirects.id, ids));
+      await bump(tx);
+      auditAfterCommit('cms.redirect.delete', { redirects: gone });
+    },
   });
 }

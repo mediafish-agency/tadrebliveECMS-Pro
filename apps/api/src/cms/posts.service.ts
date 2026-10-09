@@ -90,10 +90,12 @@ export class PostsService {
           throw e;
         });
       // the live post shows every field but the Markdown draft
-      const liveChange = Object.keys(input).some((k) => k !== 'bodyMd');
-      if (isPostLive(post) && liveChange) await bumpSiteEpoch(tx);
-      return row!;
+      const liveFields = isPostLive(post) ? Object.keys(input).filter((k) => k !== 'bodyMd') : [];
+      if (liveFields.length) await bumpSiteEpoch(tx);
+      return { ...row!, liveFields };
     });
+    // a change the live site shows at once (no «نشر») is recorded like a publish
+    if (out.liveFields.length) void platformAuditLog('cms.post.update_live', null, { postId: id, fields: out.liveFields });
     return { draftRev: out.draftRev, draftUpdatedAt: out.updatedAt.toISOString() };
   }
 
