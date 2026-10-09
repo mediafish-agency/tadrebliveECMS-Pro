@@ -1,8 +1,11 @@
 /**
  * «رابط مركزك»: a slug suggested from the center's name (pure; unit-tested in slug-suggest.spec.ts). The English name
  * wins when there is one; otherwise the Arabic name is transliterated the way Egyptian centers spell themselves in
- * Latin letters (ج = g, «ال» = al, «النور» → alnour, «الشروق» → alsharouq). Arabic script has no short vowels, so the
- * result is a suggestion the owner can edit; the live check (GET API.saas.signup.slug) has the last word.
+ * Latin letters (ج = g, «ال» = al, «النور» → alnour). Arabic script has no short vowels, so the letter rules guess
+ * them; the names, titles and places a center name is most often made of are spelled from a list instead, the way
+ * Egyptians write them («محمد» → mohamed, «عبد الحليم» → abdelhalim, «عين شمس» → ain-shams; «مستر» / «الأستاذ» are
+ * titles, dropped like «مركز»). The result is a suggestion the owner can edit; the live check (GET
+ * API.saas.signup.slug) has the last word.
  */
 import { RESERVED_SLUGS, SLUG_RE, normalizeArabic, toLatinDigits } from '@ecms/shared';
 import { slugify } from '../../core/forms/eg-validators';
@@ -14,8 +17,48 @@ const SLUG_MIN = 3;
 /** Words every center name has: dropped from the suggestion unless nothing else is left (normalized spelling). */
 const AR_GENERIC = new Set(
   ['مركز', 'المركز', 'مراكز', 'سنتر', 'السنتر', 'اكاديميه', 'الاكاديميه', 'التعليمي', 'التعليميه', 'تعليمي', 'تعليميه', 'للتعليم',
-    'دروس', 'للدروس', 'الدروس', 'الخصوصيه', 'خصوصيه', 'لتعليم', 'و'].map(normalizeArabic),
+    'دروس', 'للدروس', 'الدروس', 'الخصوصيه', 'خصوصيه', 'لتعليم', 'و',
+    // the teacher's title in front of a name («سنتر مستر محمد», «مركز الأستاذ عمرو خالد», «مركز د. أحمد»)
+    'مستر', 'مس', 'ميس', 'مسيو', 'استاذ', 'الاستاذ', 'استاذه', 'الاستاذه', 'دكتور', 'الدكتور', 'دكتوره', 'الدكتوره', 'مهندس', 'المهندس',
+    'الشيخ', 'شيخ', 'كابتن', 'الكابتن'].map(normalizeArabic),
 );
+
+/**
+ * Words whose Latin spelling Egyptians agree on and the letter rules would get wrong (no short vowels): first names,
+ * the commonest center words and places. Keys are normalizeArabic() spellings (ة → ه, أ/إ/آ → ا, ى → ي); a key without
+ * the article also serves the word with it («الفاروق» → alfarouk).
+ */
+const AR_WORDS: Record<string, string> = Object.fromEntries(Object.entries({
+  // first names
+  'محمد': 'mohamed', 'محمود': 'mahmoud', 'أحمد': 'ahmed', 'مصطفى': 'mostafa', 'علي': 'ali', 'عمر': 'omar', 'عمرو': 'amr', 'خالد': 'khaled',
+  'يوسف': 'youssef', 'إبراهيم': 'ibrahim', 'إسماعيل': 'ismail', 'حسن': 'hassan', 'حسين': 'hussein', 'حسام': 'hossam', 'حسني': 'hosny',
+  'سمير': 'samir', 'كريم': 'karim', 'طارق': 'tarek', 'هشام': 'hesham', 'وليد': 'walid', 'ياسر': 'yasser', 'سامح': 'sameh', 'شريف': 'sherif',
+  'عادل': 'adel', 'أشرف': 'ashraf', 'إسلام': 'eslam', 'السيد': 'elsayed', 'سيد': 'sayed', 'عصام': 'essam', 'عماد': 'emad', 'أيمن': 'ayman',
+  'إيهاب': 'ehab', 'تامر': 'tamer', 'هاني': 'hany', 'رامي': 'ramy', 'مينا': 'mina', 'جرجس': 'gerges', 'ماجد': 'maged', 'مجدي': 'magdy',
+  'فتحي': 'fathy', 'صلاح': 'salah', 'جمال': 'gamal', 'كمال': 'kamal', 'كامل': 'kamel', 'منصور': 'mansour', 'نبيل': 'nabil', 'عاطف': 'atef',
+  'رضا': 'reda', 'سعيد': 'saeed', 'ناصر': 'nasser', 'نصر': 'nasr', 'فاروق': 'farouk', 'زكريا': 'zakaria', 'يحيى': 'yehia', 'زياد': 'ziad',
+  'مروان': 'marwan', 'معاذ': 'moaz', 'أنس': 'anas', 'بلال': 'bilal', 'حمزة': 'hamza', 'عبدالله': 'abdallah', 'عبدالرحمن': 'abdelrahman',
+  'مريم': 'mariam', 'فاطمة': 'fatma', 'منى': 'mona', 'هبة': 'heba', 'سارة': 'sara', 'نور': 'nour', 'نورا': 'noura', 'أسماء': 'asmaa',
+  'آية': 'aya', 'دينا': 'dina', 'رانيا': 'rania', 'ياسمين': 'yasmin', 'شيماء': 'shaimaa', 'سلمى': 'salma', 'ندى': 'nada', 'أمل': 'amal',
+  'هدى': 'hoda', 'ضياء': 'diaa', 'سينا': 'sina', 'ابن': 'ibn', 'بن': 'bin', 'أبو': 'abu', 'أبي': 'abi',
+  // places
+  'القاهرة': 'cairo', 'الجيزة': 'giza', 'الإسكندرية': 'alex', 'المنصورة': 'mansoura', 'طنطا': 'tanta', 'الزقازيق': 'zagazig',
+  'أسيوط': 'assiut', 'سوهاج': 'sohag', 'المنيا': 'minya', 'شبرا': 'shubra', 'المعادي': 'maadi', 'حلوان': 'helwan', 'دمنهور': 'damanhour',
+  'بنها': 'banha', 'الفيوم': 'fayoum', 'الأقصر': 'luxor', 'أسوان': 'aswan', 'دمياط': 'damietta', 'بورسعيد': 'portsaid', 'السويس': 'suez',
+  'الإسماعيلية': 'ismailia', 'عين': 'ain', 'شمس': 'shams', 'مدينة': 'madinet',
+  // center words the vowel rules spell badly («سنتر» / «مسيو» stay only when nothing else is left)
+  'سنتر': 'center', 'مسيو': 'mesio', 'المستقبل': 'almostaqbal', 'المعرفة': 'almaarefa', 'الأندلس': 'alandalus', 'الشروق': 'alshorouk', 'جيل': 'geel', 'الجيل': 'algeel',
+  'النجاح': 'alnagah', 'المتفوقين': 'almotafawkeen', 'العلم': 'alelm', 'العلوم': 'alolom', 'اللغات': 'allughat', 'للغات': 'lillughat',
+}).map(([ar, latin]) => [normalizeArabic(ar), latin]));
+
+/** The listed spelling of an Arabic word (normalized), also behind the article «ال» / «لل»; null when it is not listed. */
+function listedWord(word: string): string | null {
+  const n = normalizeArabic(word);
+  if (AR_WORDS[n]) return AR_WORDS[n];
+  if (/^ال../.test(n) && AR_WORDS[n.slice(2)]) return `al${AR_WORDS[n.slice(2)]}`;
+  if (/^لل../.test(n) && AR_WORDS[n.slice(2)]) return `lil${AR_WORDS[n.slice(2)]}`;
+  return null;
+}
 const EN_GENERIC = new Set(['center', 'centre', 'centers', 'education', 'educational', 'academy', 'tutoring', 'lessons', 'for', 'the', 'of', 'and']);
 
 /** One Arabic letter → Latin. `ي` and `و` are decided by their neighbours (below); hamza on its own is silent. */
@@ -69,23 +112,46 @@ function voweled(ss: Sound[]): string {
   return out.join('');
 }
 
-/** One Arabic word → Latin letters (the article «ال» / «لل» becomes «al» / «lil»). */
+/** One Arabic word → Latin letters (the article «ال» / «لل» becomes «al» / «lil»); a listed word is spelled as listed. */
 export function transliterateWord(word: string): string {
   let w = word.replace(TASHKEEL, '');
+  const listed = listedWord(w);
+  if (listed) return listed;
   let prefix = '';
   if (/^لل./.test(w) && w.length > 3) { prefix = 'lil'; w = w.slice(2); }
   else if (/^ال./.test(w) && w.length > 2) { prefix = 'al'; w = w.slice(2); }
   return prefix + voweled(sounds(w));
 }
 
-/** A whole Arabic name → Latin words (dots, titles like «د.» and punctuation dropped). */
+/**
+ * A whole Arabic name → Latin words (dots, titles like «د.» and punctuation dropped). «عبد» joins the name after it,
+ * the way it is written in Latin letters («عبد الحليم» → abdelhalim, «عبد الله» → abdallah).
+ */
 export function transliterateAr(text: string): string[] {
-  return toLatinDigits(text)
+  const words = toLatinDigits(text)
     .replace(TASHKEEL, '')
     .split(/[\s\-_.,،/\\()«»"']+/)
-    .filter((w) => w && !/^[دأم]$/.test(w)) // «د.» «أ.» «م.» (titles)
-    .map((w) => (/[؀-ۿ]/.test(w) ? transliterateWord(w) : w.toLowerCase().replace(/[^a-z0-9]/g, '')))
-    .filter(Boolean);
+    .filter((w) => w && !/^[دأم]$/.test(w)); // «د.» «أ.» «م.» (titles)
+  const out: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i]!;
+    const next = words[i + 1];
+    if (normalizeArabic(w) === 'عبد' && next && /[؀-ۿ]/.test(next)) {
+      out.push(abdName(next));
+      i++;
+      continue;
+    }
+    out.push(/[؀-ۿ]/.test(w) ? transliterateWord(w) : w.toLowerCase().replace(/[^a-z0-9]/g, ''));
+  }
+  return out.filter(Boolean);
+}
+
+/** «عبد» + the name after it, as one Latin word («الحليم» → abdelhalim, «الله» → abdallah). */
+function abdName(next: string): string {
+  const n = normalizeArabic(next);
+  if (n === 'الله') return 'abdallah';
+  const latin = transliterateWord(next).replace(/^al(?=[a-z]{2})/, '');
+  return `abdel${latin}`;
 }
 
 /** Join words into a slug of at most 31 characters, cut at a word boundary; '' when nothing usable is left. */
@@ -97,9 +163,18 @@ function joinSlug(words: string[]): string {
     slug = next;
   }
   if (!slug && words[0]) slug = words[0].slice(0, SLUG_MAX);
-  slug = slug.replace(/^[^a-z]+/, '').replace(/-+$/, '');
+  // a slug starts with a letter: a name that is only a number («سنتر 2000») becomes center-2000
+  slug = /^[0-9]/.test(slug) ? `center-${slug}`.slice(0, SLUG_MAX) : slug.replace(/^[^a-z]+/, '');
+  slug = slug.replace(/-+$/, '');
   if (slug && slug.length < SLUG_MIN) slug = `${slug}-center`;
   return SLUG_RE.test(slug) ? slug : '';
+}
+
+/** A reserved suggestion («alnour», the public site's example center) gets «-center» rather than a refusal. */
+function unreserved(slug: string): string {
+  if (!slug || localSlugProblem(slug) !== 'slug_reserved') return slug;
+  const alt = `${slug}-center`;
+  return alt.length <= SLUG_MAX && localSlugProblem(alt) === null ? alt : '';
 }
 
 /** Drop the generic words, unless the name is nothing but generic words. */
@@ -110,18 +185,19 @@ function distinctive(words: string[], isGeneric: (w: string) => boolean): string
 
 /**
  * The suggested slug: from the English name when given («Al Nour Education Center» → al-nour), else from the Arabic
- * name («مركز النور التعليمي» → alnour, «مركز د. أحمد سمير» → ahmad-samir). '' when the name gives nothing usable.
+ * name («مركز الشروق التعليمي» → alshorouk, «مركز د. أحمد سمير» → ahmed-samir); a reserved one gets «-center»
+ * («مركز النور» → alnour-center). '' when the name gives nothing usable.
  */
 export function suggestSlug(nameAr: string | null | undefined, nameEn?: string | null): string {
   const en = (nameEn ?? '').trim();
   if (en) {
     const words = slugify(en).split('-').filter(Boolean);
-    const slug = joinSlug(distinctive(words, (w) => EN_GENERIC.has(w)));
+    const slug = unreserved(joinSlug(distinctive(words, (w) => EN_GENERIC.has(w))));
     if (slug) return slug;
   }
   const arWords = (nameAr ?? '').trim().split(/\s+/).filter(Boolean);
   const kept = distinctive(arWords, (w) => AR_GENERIC.has(normalizeArabic(w).replace(/[.،,]/g, '')));
-  return joinSlug(transliterateAr(kept.join(' ')));
+  return unreserved(joinSlug(transliterateAr(kept.join(' '))));
 }
 
 /** Why a slug cannot be used, decided without asking the server (shape and the reserved list). */

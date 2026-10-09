@@ -112,7 +112,8 @@ const SLUG_DEBOUNCE_MS = 400;
         <tui-textfield iconStart="@tui.lock">
           <label tuiLabel>{{ 'signup.center.password' | transloco }}</label>
           <input tuiInput type="password" formControlName="password" dir="ltr" class="ltr" autocomplete="new-password" [attr.maxlength]="limits.passwordMax"
-                 aria-describedby="signup-password-meter signup-password-hint" [attr.data-testid]="TID.signup.password" />
+                 aria-describedby="signup-password-meter signup-password-hint signup-password-error" [attr.aria-invalid]="!!passwordError() || null"
+                 [attr.data-testid]="TID.signup.password" />
           <tui-icon tuiPassword />
         </tui-textfield>
         @if (password().level; as level) {
@@ -124,7 +125,7 @@ const SLUG_DEBOUNCE_MS = 400;
           </div>
         }
         @if (passwordError(); as key) {
-          <tui-error [error]="key | transloco" />
+          <tui-error id="signup-password-error" [error]="key | transloco" />
         } @else {
           <small class="field-hint" id="signup-password-hint">{{ 'signup.center.passwordHint' | transloco }}</small>
         }
@@ -219,8 +220,8 @@ export class CenterStep {
           this.alternative.set(null);
           this.checkedHost.set(null);
           const local = s ? localSlugProblem(s) : null;
-          if (!s) return of<SlugState>('empty');
-          if (local) return of<SlugState>(local);
+          if (!s) return of({ s, state: 'empty' as SlugState });
+          if (local) return of({ s, state: local as SlugState });
           this.slugState.set('checking');
           return of(s).pipe(
             debounceTime(SLUG_DEBOUNCE_MS),
@@ -228,16 +229,18 @@ export class CenterStep {
             switchMap(() => this.api.slug(s, this.store.state().signupId)),
             map((r) => {
               this.checkedHost.set(r.host || null);
-              return (r.available ? 'ok' : r.problem ?? 'slug_taken') as SlugState;
+              return { s, state: (r.available ? 'ok' : r.problem ?? 'slug_taken') as SlugState };
             }),
-            catchError(() => of<SlugState>('unchecked')),
+            catchError(() => of({ s, state: 'unchecked' as SlugState })),
           );
         }),
         takeUntilDestroyed(),
       )
-      .subscribe((state) => {
+      // the checked value itself: a local verdict arrives while the control emits, before the form's own value (and
+      // so `slug()`) has caught up
+      .subscribe(({ s, state }) => {
         this.slugState.set(state);
-        if (state === 'slug_taken' || state === 'slug_reserved') void this.offerAlternative(this.slug());
+        if (state === 'slug_taken' || state === 'slug_reserved') void this.offerAlternative(s);
       });
 
     // what was typed survives «السابق» (assisted) and a session that expired; the password never does
@@ -274,7 +277,7 @@ export class CenterStep {
     for (const candidate of slugAlternatives(base, this.form.controls.governorate.value)) {
       try {
         const r = await firstValueFrom(this.api.slug(candidate));
-        if (this.slug() !== base) return; // the visitor moved on
+        if (this.form.controls.slug.value.trim() !== base) return; // the visitor moved on
         if (r.available) {
           this.alternative.set(candidate);
           return;
@@ -309,7 +312,7 @@ export class CenterStep {
     if (!ok && this.store.error()?.code === 'slug_taken') {
       this.slugState.set('slug_taken');
       this.raced.set(true);
-      void this.offerAlternative(this.slug());
+      void this.offerAlternative(this.form.controls.slug.value.trim());
     }
   }
 }

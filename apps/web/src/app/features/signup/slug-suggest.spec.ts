@@ -6,14 +6,16 @@ import { localSlugProblem, slugAlternatives, suggestSlug, transliterateAr, trans
 describe('transliterateWord: Arabic → Latin the way Egyptian centers spell themselves', () => {
   it.each([
     ['النور', 'alnour'],
-    ['الشروق', 'alsharouq'],
+    ['الشروق', 'alshorouk'], // listed (also a city): as Egyptians write it
     ['التفوق', 'altafouq'],
     ['الصفوة', 'alsafwa'],
     ['الأوائل', 'alawael'],
     ['محمود', 'mahmoud'],
-    ['أحمد', 'ahmad'],
+    ['أحمد', 'ahmed'],
     ['سمير', 'samir'],
-    ['إبراهيم', 'ebrahim'],
+    ['إبراهيم', 'ibrahim'],
+    ['الرحاب', 'alrahab'], // not listed: the letter rules
+    ['الفاروق', 'alfarouk'], // listed without the article
     ['جمال', 'gamal'], // ج = g in Egypt
     ['عبدالله', 'abdallah'],
     ['للتفوق', 'liltafouq'],
@@ -29,7 +31,7 @@ describe('transliterateWord: Arabic → Latin the way Egyptian centers spell the
 
 describe('transliterateAr: whole names', () => {
   it('splits words, drops titles and punctuation, keeps Latin words and digits', () => {
-    expect(transliterateAr('مركز د. أحمد سمير')).toEqual(['markaz', 'ahmad', 'samir']);
+    expect(transliterateAr('مركز د. أحمد سمير')).toEqual(['markaz', 'ahmed', 'samir']);
     expect(transliterateAr('أكاديمية 2000')).toEqual(['akadimya', '2000']);
     expect(transliterateAr('Smart مركز')).toEqual(['smart', 'markaz']);
     expect(transliterateAr('٢٠٢٦')).toEqual(['2026']);
@@ -38,9 +40,9 @@ describe('transliterateAr: whole names', () => {
 
 describe('suggestSlug', () => {
   it('drops the words every center has («مركز», «التعليمي»…) and keeps what is distinctive', () => {
-    expect(suggestSlug('مركز النور التعليمي')).toBe('alnour');
-    expect(suggestSlug('مركز د. أحمد سمير')).toBe('ahmad-samir');
-    expect(suggestSlug('أكاديمية الشروق')).toBe('alsharouq');
+    expect(suggestSlug('مركز الصفوة التعليمي')).toBe('alsafwa');
+    expect(suggestSlug('مركز د. أحمد سمير')).toBe('ahmed-samir');
+    expect(suggestSlug('أكاديمية الشروق')).toBe('alshorouk');
     expect(suggestSlug('سنتر التفوق للدروس الخصوصية')).toBe('altafouq');
   });
 
@@ -51,7 +53,7 @@ describe('suggestSlug', () => {
   it('prefers the English name, without the generic words', () => {
     expect(suggestSlug('مركز النور التعليمي', 'Al Nour Education Center')).toBe('al-nour');
     expect(suggestSlug('مركز النور', 'Smart Academy')).toBe('smart');
-    expect(suggestSlug('مركز النور', '  ')).toBe('alnour'); // blank English → the Arabic name
+    expect(suggestSlug('مركز الأوائل', '  ')).toBe('alawael'); // blank English → the Arabic name
   });
 
   it('always returns a slug the API accepts (SLUG_RE), or nothing', () => {
@@ -59,7 +61,7 @@ describe('suggestSlug', () => {
       const s = suggestSlug(name);
       expect(s === '' || SLUG_RE.test(s), `${name} → ${s}`).toBe(true);
     }
-    expect(suggestSlug('مركز 2000')).toBe('');
+    expect(suggestSlug('مركز 2000')).toBe('center-2000'); // a slug starts with a letter
     expect(suggestSlug('')).toBe('');
   });
 
@@ -68,6 +70,27 @@ describe('suggestSlug', () => {
     expect(s.length).toBeLessThanOrEqual(31);
     expect(s).not.toMatch(/-$/);
     expect(s.startsWith('alawael-')).toBe(true);
+  });
+
+  it('the names, titles and places Egyptian center names are made of, spelled the way Egyptians write them', () => {
+    expect(suggestSlug('سنتر مستر محمد عبد الحليم')).toBe('mohamed-abdelhalim');
+    expect(suggestSlug('مركز الأستاذ عمرو خالد')).toBe('amr-khaled');
+    expect(suggestSlug('مركز مصطفى كامل')).toBe('mostafa-kamel');
+    expect(suggestSlug('مركز ابن سينا')).toBe('ibn-sina');
+    expect(suggestSlug('مركز عين شمس التعليمي')).toBe('ain-shams');
+    expect(suggestSlug('سنتر جيل المستقبل')).toBe('geel-almostaqbal');
+    expect(suggestSlug('مركز علي بن أبي طالب')).toBe('ali-bin-abi-talab');
+    expect(suggestSlug('مركز يوسف')).toBe('youssef');
+    expect(suggestSlug('مركز عبد الله')).toBe('abdallah');
+    expect(suggestSlug('مركز عبد الرحمن')).toBe('abdelrahman');
+    expect(suggestSlug('مركز الإسكندرية للغات')).toBe('alex-lillughat');
+    expect(suggestSlug('سنتر مسيو')).toBe('center-mesio'); // only generic words and a title: all kept
+  });
+
+  it('a reserved suggestion gets «-center» (the copy deck\'s own example «مركز النور التعليمي» is the reserved alnour)', () => {
+    expect(suggestSlug('مركز النور التعليمي')).toBe('alnour-center');
+    expect(suggestSlug('مركز النور', 'Alnour')).toBe('alnour-center');
+    expect(localSlugProblem(suggestSlug('مركز النور التعليمي'))).toBeNull();
   });
 
   it('pads a too-short result', () => {
