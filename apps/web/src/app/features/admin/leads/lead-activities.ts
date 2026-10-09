@@ -16,6 +16,7 @@ import { TimeInput } from '../../../shared/ui/time-input';
 import { ADMIN_TID } from '../admin-tid';
 import { PlatformAccess } from '../platform-access';
 import { cairoLocalToIso, isoToCairoLocal } from './follow-up-time';
+import { LabelFor } from '../../../engine/form/label-for';
 
 interface ActivityRow {
   id: number;
@@ -40,7 +41,7 @@ const MANUAL_KINDS = LEAD_ACTIVITY_KINDS.filter((k) => k !== 'status');
   selector: 'ecms-lead-activities',
   imports: [
     ReactiveFormsModule, RouterLink, TranslocoPipe, TuiButton, TuiButtonLoading, TuiCalendar, TuiChevron, TuiDataList, TuiDropdown, TuiError, TuiIcon,
-    TuiInputDate, TuiLabel, TuiSelect, TuiTextarea, TuiTextfield, StatusBadge, TimeInput, ...I18N_PIPES,
+    TuiInputDate, TuiLabel, LabelFor, TuiSelect, TuiTextarea, TuiTextfield, StatusBadge, TimeInput, ...I18N_PIPES,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './lead-activities.html',
@@ -62,11 +63,15 @@ export class LeadActivities {
 
   readonly activities = signal<ActivityRow[]>([]);
   readonly loading = signal(false);
+  /** the activities could not be read (shown as an error, never as «no activities») */
+  readonly loadFailed = signal(false);
   readonly adding = signal(false);
   readonly savingFollow = signal(false);
 
   protected readonly canWrite = computed(() => this.access.can('lead:update'));
   protected readonly canLog = computed(() => this.access.can('lead-activity:create'));
+  /** the timeline needs lead-activity:read (owner, sales); content reads the lead only (platform-perms.ts) */
+  protected readonly canReadActivities = computed(() => this.access.can('lead-activity:read'));
   /** «تحويل إلى مركز»: an open lead (a closed one — won, lost, spam — has nothing left to convert) without a center yet */
   protected readonly canConvert = computed(() => this.access.can('tenant:provision') && !(LEAD_CLOSED_STATUSES as readonly unknown[]).includes(this.rec()?.['status']));
   protected readonly rec = computed(() => this.store.record());
@@ -104,14 +109,17 @@ export class LeadActivities {
   }
 
   async load(id = this.leadId()): Promise<void> {
+    if (!this.canReadActivities()) return;
     this.loading.set(true);
     try {
       const r = await firstValueFrom(this.models.search<Omit<ActivityRow, 'id'>>('lead-activity', {
         domain: ['leadId', '=', id], order: 'at desc', limit: 100, fields: ['at', 'adminId', 'kind', 'body', 'dueAt'],
       }));
       this.activities.set(r.records);
+      this.loadFailed.set(false);
     } catch {
       this.activities.set([]);
+      this.loadFailed.set(true);
     } finally {
       this.loading.set(false);
     }

@@ -29,20 +29,26 @@ const ICONS: Record<SubscriptionOverride, string> = {
   note: 'sticky-note',
 };
 
-/** Trial states an extension applies to: still running, or ended unpaid (past_due after a trial, no paid period yet). */
-const TRIAL_LIKE: readonly SubscriptionState[] = ['trialing', 'past_due'];
+/**
+ * A1's rule for «تمديد الفترة التجريبية» (subscriptions.service.ts override 'extend-trial'): a running trial is
+ * extended; a trial that ended unpaid — any state but active / cancelled without a paid period (no currentPeriodEnd):
+ * past_due, read_only, locked, ended — starts again as trialing; anything else is refused (409 not_a_trial).
+ */
+export function trialExtendable(sub: Pick<SaasSubscriptionDto, 'state' | 'currentPeriodEnd'>): boolean {
+  return sub.state === 'trialing' || (sub.state !== 'active' && sub.state !== 'cancelled' && !sub.currentPeriodEnd);
+}
 
 /**
  * The override buttons for `sub`, in display order, for a member whose permissions are `can`. An action the member
  * may not run is left out; one that does not apply to this subscription is shown disabled with the reason.
  */
-export function overrideActions(sub: Pick<SaasSubscriptionDto, 'state' | 'billingMode' | 'currentPeriodStart'>, can: (perm: string) => boolean): OverrideAction[] {
+export function overrideActions(sub: Pick<SaasSubscriptionDto, 'state' | 'billingMode' | 'currentPeriodEnd'>, can: (perm: string) => boolean): OverrideAction[] {
   const free = sub.billingMode === 'free';
   const why = (action: SubscriptionOverride): string | null => {
     switch (action) {
       case 'extend-trial':
         if (free) return 'founding';
-        return TRIAL_LIKE.includes(sub.state) && !(sub.state === 'past_due' && sub.currentPeriodStart) ? null : 'notTrial';
+        return trialExtendable(sub) ? null : 'notTrial';
       case 'exempt':
       case 'set-plan':
       case 'force-state':

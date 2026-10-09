@@ -21,6 +21,7 @@ import { PLATFORM_SCOPE, PlatformApi, statusAppearance, type TenantAction, type 
 import { ProvisionChecklist } from '../../../shared/ui/provision-checklist';
 import { PlatformAccess } from '../platform-access';
 import { SubscriptionPanel } from './subscription-panel';
+import { LabelFor } from '../../../engine/form/label-for';
 
 const TENANT_FIELDS = ['slug', 'nameAr', 'nameEn', 'primaryDomain', 'status', 'ownerName', 'ownerPhone', 'dbName', 'schemaVersion', 'migrationError', 'createdAt'];
 
@@ -47,7 +48,7 @@ const ACTIONS: readonly ActionDef[] = [
 @Component({
   selector: 'ecms-center-detail',
   imports: [
-    ReactiveFormsModule, RouterLink, TranslocoPipe, TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield,
+    ReactiveFormsModule, RouterLink, TranslocoPipe, TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, LabelFor, TuiTextfield,
     TuiBadge, TuiButtonLoading, TuiProgress, TuiStatus, AppDatePipe, PhonePipe, CopyButton, DomainList, DomainVerificationSteps, PageHeader, ProvisionChecklist,
     SubscriptionPanel,
   ],
@@ -97,6 +98,11 @@ export class CenterDetailPage {
   });
   readonly canEdit = computed(() => this.access.can('tenant:update'));
   readonly canDomains = computed(() => this.access.can('tenant-domain:create'));
+  /**
+   * verify / remove a custom domain (support, owner): DomainList always offers both on a custom domain, so a role that
+   * only reads domains (sales, accounting) gets the read-only list instead of buttons the API refuses (403)
+   */
+  readonly canManageDomains = computed(() => this.access.can('tenant-domain:update') && this.access.can('tenant-domain:delete'));
   readonly url = computed(() => {
     const t = this.tenant();
     return t ? (t.primaryDomain ? `https://${t.primaryDomain}` : this.ctx.centerUrl(t.slug)) : '';

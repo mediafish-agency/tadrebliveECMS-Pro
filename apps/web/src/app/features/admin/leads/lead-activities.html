@@ -27,24 +27,33 @@
 
   <section class="section">
     <h2 class="section-title">{{ 'platform.leads.followUp' | transloco }}</h2>
-    <form class="follow" [formGroup]="follow" (ngSubmit)="saveFollowUp()" novalidate>
-      <tui-textfield>
-        <label tuiLabel>{{ 'platform.leads.followUpDate' | transloco }}</label>
-        <input tuiInputDate formControlName="date" [readOnly]="!canWrite()" />
-        <tui-calendar *tuiDropdown />
-      </tui-textfield>
-      <ecms-time-input formControlName="time" [label]="'platform.leads.followUpTime' | transloco" [readonly]="!canWrite()" />
-      @if (canWrite()) {
+    @if (canWrite()) {
+      <form class="follow" [formGroup]="follow" (ngSubmit)="saveFollowUp()" novalidate>
+        <tui-textfield>
+          <label tuiLabel>{{ 'platform.leads.followUpDate' | transloco }}</label>
+          <input tuiInputDate formControlName="date" />
+          <tui-calendar *tuiDropdown />
+        </tui-textfield>
+        <ecms-time-input formControlName="time" [label]="'platform.leads.followUpTime' | transloco" />
         <div class="follow-actions">
           <button tuiButton type="submit" size="s" appearance="secondary" iconStart="@tui.check" [loading]="savingFollow()">{{ 'common.save' | transloco }}</button>
           @if (rec()?.['nextFollowUpAt']) {
             <button tuiButton type="button" size="s" appearance="flat" (click)="saveFollowUp(true)" [disabled]="savingFollow()">{{ 'platform.leads.followUpClear' | transloco }}</button>
           }
         </div>
+      </form>
+    } @else {
+      <!-- a role that only reads the lead (content) sees the appointment as text, not as empty read-only inputs -->
+      @if (rec()?.['nextFollowUpAt']; as at) {
+        <p class="follow-text"><tui-icon icon="@tui.alarm-clock" />{{ $any(at) | appDate: 'datetime' }}</p>
+      } @else {
+        <p class="muted">{{ 'platform.leads.noFollowUp' | transloco }}</p>
       }
-    </form>
+    }
   </section>
 
+  <!-- the activities need lead-activity:read (sales, owner): a role that reads only the lead (content) sees none of them -->
+  @if (canReadActivities()) {
   <section class="section">
     <h2 class="section-title">{{ 'platform.leads.activities' | transloco }}</h2>
     @if (canLog()) {
@@ -77,7 +86,10 @@
       </form>
     }
 
-    @if (!activities().length) {
+    @if (loadFailed()) {
+      <div class="notice bad"><tui-icon icon="@tui.cloud-off" /><span class="grow">{{ 'errors.generic' | transloco }}</span>
+        <button tuiButton type="button" size="s" appearance="secondary" (click)="load()">{{ 'common.retry' | transloco }}</button></div>
+    } @else if (!activities().length) {
       <p class="muted">{{ (loading() ? 'common.loading' : 'platform.leads.noActivities') | transloco }}</p>
     } @else {
       <ol class="timeline" [attr.data-testid]="TID.leadTimeline">
@@ -102,4 +114,5 @@
       </ol>
     }
   </section>
+  }
 </div>

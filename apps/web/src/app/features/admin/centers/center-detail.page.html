@@ -129,8 +129,33 @@
               <span class="section-icon"><tui-icon icon="@tui.globe" /></span>
               <h2>{{ 'platform.detail.domains' | transloco }}</h2>
             </header>
-            <ecms-domain-list #domainList [domains]="domains()" [busyId]="busyDomain()" [adding]="addingDomain()" [canAdd]="canDomains()" [cnameTarget]="null"
-                              (add)="addDomain($event, domainList)" (verify)="verifyDomain($event)" (remove)="removeDomain($event)" />
+            @if (canManageDomains()) {
+              <ecms-domain-list #domainList [domains]="domains()" [busyId]="busyDomain()" [adding]="addingDomain()" [canAdd]="canDomains()" [cnameTarget]="null"
+                                (add)="addDomain($event, domainList)" (verify)="verifyDomain($event)" (remove)="removeDomain($event)" />
+            } @else {
+              <ul class="ro-domains" data-testid="domain-list">
+                @for (d of domains(); track d.id) {
+                  <li class="ro-domain" [attr.data-testid]="'domain-' + d.domain">
+                    <span class="ro-kind" aria-hidden="true"><tui-icon [icon]="d.kind === 'custom' ? '@tui.globe' : '@tui.link'" /></span>
+                    <div class="ro-main">
+                      <bdi dir="ltr" class="ro-host">{{ d.domain }}</bdi>
+                      <div class="ro-meta">
+                        @if (d.isPrimary) { <span tuiBadge size="s" appearance="neutral">{{ 'domains.primary' | transloco }}</span> }
+                        <span class="ro-label">{{ (d.kind === 'custom' ? 'domains.custom' : 'domains.subdomain') | transloco }}</span>
+                        @if (d.verifiedAt) {
+                          <span tuiBadge tuiStatus size="s" appearance="positive">{{ 'domains.verified' | transloco }}</span>
+                        } @else {
+                          <span tuiBadge tuiStatus size="s" appearance="warning">{{ 'domains.pending' | transloco }}</span>
+                        }
+                      </div>
+                    </div>
+                    <ecms-copy-button [value]="d.domain" />
+                  </li>
+                } @empty {
+                  <li class="ro-domain empty">{{ 'domains.empty' | transloco }}</li>
+                }
+              </ul>
+            }
             @for (d of pendingDomains(); track d.id) {
               <ecms-domain-verification [domain]="d" />
             }

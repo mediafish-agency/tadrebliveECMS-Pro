@@ -30,13 +30,17 @@ describe('overrideActions: the override buttons of the «اشتراك المرك
     for (const a of ['exempt', 'set-founding', 'set-plan', 'force-state', 'note'] as const) expect(overridePerm(a)).toBe('subscription:override');
   });
 
-  it('a trial can be extended while it runs or after it ended unpaid; not once a paid period started', () => {
+  it('a trial can be extended while it runs or after it ended unpaid (A1 restarts it); not once a paid period exists', () => {
     const why = (s: SaasSubscriptionDto) => overrideActions(s, () => true).find((a) => a.action === 'extend-trial')!.disabledWhy;
     expect(why(sub({ state: 'trialing' }))).toBeNull();
-    expect(why(sub({ state: 'past_due' }))).toBeNull();
-    expect(why(sub({ state: 'past_due', currentPeriodStart: '2026-09-01' }))).toBe('notTrial');
-    expect(why(sub({ state: 'active', currentPeriodStart: '2026-09-01' }))).toBe('notTrial');
-    expect(why(sub({ state: 'read_only' }))).toBe('notTrial');
+    expect(why(sub({ state: 'trialing', currentPeriodEnd: '2026-09-30' }))).toBeNull();
+    // a trial that ended unpaid, whatever the restriction it reached (no paid period: no currentPeriodEnd)
+    for (const state of ['past_due', 'read_only', 'locked', 'ended'] as const) expect(why(sub({ state }))).toBeNull();
+    // a paid period exists, or the center is active / cancelled: A1 answers 409 not_a_trial
+    expect(why(sub({ state: 'past_due', currentPeriodStart: '2026-09-01', currentPeriodEnd: '2026-09-30' }))).toBe('notTrial');
+    expect(why(sub({ state: 'read_only', currentPeriodEnd: '2026-09-30' }))).toBe('notTrial');
+    expect(why(sub({ state: 'active' }))).toBe('notTrial');
+    expect(why(sub({ state: 'cancelled' }))).toBe('notTrial');
   });
 
   it('a founding (free) subscription: no trial, complimentary days, plan change or forced state — only founding off and notes', () => {
