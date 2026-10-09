@@ -10,7 +10,7 @@ import {
   ADMIN_SETTABLE_SECRET_KEYS, CMS_PAGE_KINDS, CMS_PUBLISH_STATES, MARKDOWN_TOOLBAR, SECTION_BACKGROUNDS, SECTION_SPACINGS, VERIFICATION_META_NAMES,
 } from '@ecms/shared';
 import { PREVIEW_DEVICES } from '../../../shared/site-editor/preview';
-import { CONTENT_NAV, SIGNUP_TEXT_GROUPS, SOCIAL_KEYS, withTemplateTokens } from './content-meta';
+import { CONTENT_NAV, CONTENT_TOKENS, SIGNUP_TEXT_GROUPS, SOCIAL_KEYS, linkSegments, withTemplateTokens } from './content-meta';
 
 const APP = resolve(__dirname, '../../..');
 const I18N = resolve(APP, '../../public/i18n/cms');
@@ -58,6 +58,7 @@ function builtKeys(): string[] {
     ...SECTION_BACKGROUNDS.map((b) => `inspector.bg_${b}`),
     ...SECTION_SPACINGS.map((s) => `inspector.spacing_${s}`),
     ...CMS_PAGE_KINDS.map((k) => `kinds.${k}`),
+    ...['header', 'footer', 'both'].map((k) => `pages.inMenus.${k}`),
     ...PREVIEW_DEVICES.map((d) => `preview.devices.${d}`),
     ...['page', 'url', 'anchor'].map((t) => `link.tab.${t}`),
     ...['signup', 'signin', 'blog', 'help'].map((b) => `link.builtIn.${b}`),
@@ -66,7 +67,7 @@ function builtKeys(): string[] {
     ...['required', 'too_long', 'alt_missing', 'link_broken', 'link_unsafe', 'seo_title_long', 'seo_description_long'].map((c) => `publish.issue.${c}`),
     ...['header', 'footer', 'contact', 'social'].map((t) => `navigation.tab.${t}`),
     ...SOCIAL_KEYS.map((s) => `social.${s.key}`),
-    ...SIGNUP_TEXT_GROUPS.flatMap((g) => [`signupTexts.group.${g.key}`, ...g.fields.map((f) => `signupTexts.f.${f.key}`)]),
+    ...SIGNUP_TEXT_GROUPS.flatMap((g) => [`signupTexts.group.${g.key}`, ...g.fields.flatMap((f) => [`signupTexts.f.${f.key}`, ...(f.hint ? [f.hint.slice(4)] : [])])]),
     ...['consent', 'analytics'].map((t) => `consent.tab.${t}`),
     ...['title', 'body', 'acceptAll', 'rejectAll', 'customize', 'save', 'necessary', 'analytics', 'marketing', 'settingsLink'].map((f) => `consent.f.${f}`),
     ...ADMIN_SETTABLE_SECRET_KEYS.map((k) => `analytics.secret.${k.replace(/[^a-z0-9]/g, '_')}`),
@@ -96,9 +97,17 @@ describe('cms translation scope', () => {
     expect(missing).toEqual([]);
   });
 
-  it('writes the title-template tokens as [page] / [site]: a {{page}} param holding «{{page}}» loops Transloco forever', () => {
-    for (const [k, v] of [...ar, ...en]) expect(/\{\{\s*(page|site)\s*\}\}/.test(v), k).toBe(false);
+  it('writes the content placeholders as [page], [terms]…: Transloco would take {{page}} for its own param (and loop on it)', () => {
+    const re = new RegExp(`\\{\\{\\s*(${CONTENT_TOKENS.join('|')})\\s*\\}\\}`);
+    for (const [k, v] of [...ar, ...en]) expect(re.test(v), k).toBe(false);
     expect(withTemplateTokens(ar.get('seoDefaults.titleTemplateInvalid')!)).toContain('{{page}}');
+    expect(withTemplateTokens(en.get('signupTexts.termsHint')!)).toContain('{{terms}}');
+  });
+
+  it('cuts a consent label at its legal link placeholder', () => {
+    expect(linkSegments('أوافق على {{terms}}.')).toEqual([{ text: 'أوافق على ', link: null }, { text: '', link: 'terms' }, { text: '.', link: null }]);
+    expect(linkSegments('{{ privacy }}')).toEqual([{ text: '', link: 'privacy' }]);
+    expect(linkSegments('بدون رابط')).toEqual([{ text: 'بدون رابط', link: null }]);
   });
 
   it('no empty texts, and the same {{params}} in both languages', () => {

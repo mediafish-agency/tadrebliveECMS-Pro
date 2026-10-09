@@ -51,8 +51,8 @@ export const SIGNUP_TEXT_GROUPS: readonly { key: string; fields: readonly TextFi
   {
     key: 'consents',
     fields: [
-      { key: 'termsLabel', max: 200, kind: 'text', hint: 'cms.signupTexts.legalHint' },
-      { key: 'privacyLabel', max: 200, kind: 'text', hint: 'cms.signupTexts.legalHint' },
+      { key: 'termsLabel', max: 200, kind: 'text', hint: 'cms.signupTexts.termsHint' },
+      { key: 'privacyLabel', max: 200, kind: 'text', hint: 'cms.signupTexts.privacyHint' },
       { key: 'marketingLabel', max: 200, kind: 'text', hint: 'cms.signupTexts.marketingHint' },
     ],
   },
@@ -75,7 +75,29 @@ export const TITLE_TEMPLATE_DEFAULT = '{{page}} | {{site}}';
 export const titleTemplateOk = (t: string): boolean => !t.trim() || t.includes('{{page}}');
 
 /**
- * The cms texts write the placeholders as `[page]` / `[site]`: a Transloco param whose value holds `{{page}}` is
- * interpolated again and again (its transpiler re-scans what it replaced), so the tokens are put in after translating.
+ * The placeholders the site and the signup wizard fill in a text the owner writes: the SEO title template's
+ * `{{page}}` / `{{site}}`, a consent label's `{{terms}}` / `{{privacy}}` (where the legal page's link goes) and the
+ * assisted message's `{{phone}}`.
  */
-export const withTemplateTokens = (text: string): string => text.replace(/\[(page|site)\]/g, (_, k: string) => `{{${k}}}`);
+export const CONTENT_TOKENS = ['page', 'site', 'terms', 'privacy', 'phone'] as const;
+
+/**
+ * The cms texts write those placeholders as `[page]`, `[terms]`…: Transloco would take `{{page}}` for its own param
+ * (and a param whose value holds `{{page}}` is interpolated again and again: its transpiler re-scans what it
+ * replaced), so the tokens are put in after translating.
+ */
+export const withTemplateTokens = (text: string): string =>
+  text.replace(new RegExp(`\\[(${CONTENT_TOKENS.join('|')})\\]`, 'g'), (_, k: string) => `{{${k}}}`);
+
+/** A text cut at its `{{terms}}` / `{{privacy}}` / `{{link}}` placeholder (the signup wizard puts the legal link there). */
+export function linkSegments(text: string): { text: string; link: 'terms' | 'privacy' | 'link' | null }[] {
+  const out: { text: string; link: 'terms' | 'privacy' | 'link' | null }[] = [];
+  let last = 0;
+  for (const m of text.matchAll(/\{\{\s*(terms|privacy|link)\s*\}\}/g)) {
+    if (m.index > last) out.push({ text: text.slice(last, m.index), link: null });
+    out.push({ text: '', link: m[1] as 'terms' | 'privacy' | 'link' });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push({ text: text.slice(last), link: null });
+  return out;
+}

@@ -128,7 +128,7 @@ type Pane = 'outline' | 'preview' | 'inspector';
     .back::before { transform: scaleX(var(--tui-inline, 1)); }
     .ttl { display: flex; flex-direction: column; min-inline-size: 0; flex: 1 1 160px; }
     h1 { margin: 0; font: var(--ecms-font-heading); overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
-    .path { font: var(--ecms-font-caption); color: var(--ecms-text-3); text-align: start; }
+    .path { align-self: flex-start; font: var(--ecms-font-caption); color: var(--ecms-text-3); }
     .actions { display: flex; gap: var(--ecms-space-2); margin-inline-start: auto; }
     .banner { margin: var(--ecms-space-2) var(--ecms-space-4) 0; align-items: center; }
     .banner span { flex: 1; }

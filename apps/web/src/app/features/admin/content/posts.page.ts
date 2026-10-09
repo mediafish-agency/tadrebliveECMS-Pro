@@ -70,9 +70,10 @@ export class CmsPostsPage {
   protected readonly postModel = POST_MODEL;
   protected readonly categoryModel = CATEGORY_MODEL;
   protected readonly postDomain: Domain = ['kind', '=', this.kind];
+  /** what an owner scans for (the address lives in the editor): the title, the section or tags, the state, the date */
   protected readonly postColumns = this.kind === 'help'
-    ? ['titleAr', 'categoryId', 'slug', 'status', 'publishedAt']
-    : ['titleAr', 'slug', 'tags', 'status', 'publishedAt'];
+    ? ['titleAr', 'categoryId', 'status', 'publishedAt']
+    : ['titleAr', 'tags', 'status', 'publishedAt'];
   protected readonly tabs: readonly Tab[] = ['posts', 'categories'];
   protected readonly tab = signal<Tab>('posts');
   protected readonly version = signal(0);

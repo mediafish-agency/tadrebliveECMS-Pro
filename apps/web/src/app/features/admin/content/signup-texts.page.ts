@@ -5,11 +5,20 @@ import { TuiSegmented } from '@taiga-ui/kit';
 import type { Lang, SignupTextsGlobal } from '@ecms/shared';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { BilingualText } from '../../../shared/site-editor/bilingual-text';
-import { SIGNUP_TEXT_GROUPS } from './content-meta';
+import { SIGNUP_TEXT_GROUPS, linkSegments, withTemplateTokens } from './content-meta';
 import { missingMarks } from './global-editor.state';
 import { GlobalFrame, injectCmsAccess, injectGlobalEditor } from './global-frame';
 
 
+
+/** The wizard's fixed words the preview shows in either language (they ship with the wizard: W3's `signup` scope). */
+const PREVIEW_WORDS = {
+  name: { ar: 'اسمك', en: 'Your name' },
+  phone: { ar: 'رقم المحمول', en: 'Mobile number' },
+  submit: { ar: 'التالي', en: 'Next' },
+  terms: { ar: 'الشروط والأحكام', en: 'Terms and Conditions' },
+  privacy: { ar: 'سياسة الخصوصية', en: 'Privacy Policy' },
+} as const;
 
 /**
  * /admin/content/signup-texts «نصوص صفحة التسجيل»: the editable texts of the /signup wizard (`signup_texts`): its
@@ -32,7 +41,7 @@ import { GlobalFrame, injectCmsAccess, injectGlobalEditor } from './global-frame
                   @for (f of g.fields; track f.key) {
                     <ecms-bilingual-text [kind]="f.kind" [label]="('cms.signupTexts.f.' + f.key) | transloco" [value]="v[f.key]" [max]="f.max" [readonly]="ro()"
                                          [required]="required(f.key)" [path]="f.key" [missing]="marks(texts.missing(), f.key)"
-                                         [hint]="f.hint ? (f.hint | transloco) : null" (valueChange)="set(v, f.key, $event)" />
+                                         [hint]="f.hint ? hint(f.hint) : null" (valueChange)="set(v, f.key, $event)" />
                   }
                 </section>
               }
@@ -46,19 +55,28 @@ import { GlobalFrame, injectCmsAccess, injectGlobalEditor } from './global-frame
                   <button type="button">العربية</button><button type="button">English</button>
                 </tui-segmented>
               </div>
-              <div class="mock" [attr.dir]="pvLang() === 'ar' ? 'rtl' : 'ltr'" [attr.lang]="pvLang()">
-                <p class="m-title">{{ v.headline[pvLang()] || '—' }}</p>
-                @if (v.subheadline[pvLang()]) { <p class="m-sub">{{ v.subheadline[pvLang()] }}</p> }
-                <div class="m-field"></div><div class="m-field"></div>
+              @let pl = pvLang();
+              <div class="mock" [attr.dir]="pl === 'ar' ? 'rtl' : 'ltr'" [attr.lang]="pl" aria-hidden="true">
+                <p class="m-title">{{ v.headline[pl] || '—' }}</p>
+                @if (v.subheadline[pl]) { <p class="m-sub">{{ v.subheadline[pl] }}</p> }
+                <span class="m-label">{{ pv('name') }}</span><span class="m-field"></span>
+                <span class="m-label">{{ pv('phone') }}</span><span class="m-field ltr" dir="ltr">010 1234 5678</span>
                 @for (k of consentKeys; track k) {
-                  <p class="m-check"><span class="box" aria-hidden="true"></span>{{ v[k][pvLang()] || '—' }}</p>
+                  <p class="m-check"><span class="box"></span>
+                    <span>@for (seg of segments(v[k][pl]); track $index) {@if (seg.link) {<span class="m-link">{{ pv(seg.link === 'privacy' ? 'privacy' : 'terms') }}</span>} @else {{{ seg.text }}}} @empty {—}</span>
+                  </p>
                 }
-                <div class="m-btn"></div>
+                <span class="m-btn">{{ pv('submit') }}</span>
               </div>
-              <div class="mock done" [attr.dir]="pvLang() === 'ar' ? 'rtl' : 'ltr'" [attr.lang]="pvLang()">
+              <div class="mock done" [attr.dir]="pl === 'ar' ? 'rtl' : 'ltr'" [attr.lang]="pl" aria-hidden="true">
                 <tui-icon icon="@tui.circle-check" class="m-ok" />
-                <p class="m-title">{{ v.successTitle[pvLang()] || '—' }}</p>
-                <p class="m-sub">{{ v.successText[pvLang()] || '—' }}</p>
+                <p class="m-title">{{ v.successTitle[pl] || '—' }}</p>
+                <p class="m-sub">{{ v.successText[pl] || '—' }}</p>
+              </div>
+              <div class="mock done" [attr.dir]="pl === 'ar' ? 'rtl' : 'ltr'" [attr.lang]="pl" aria-hidden="true">
+                <span class="m-tag">{{ 'cms.signupTexts.pv.assisted' | transloco }}</span>
+                <tui-icon icon="@tui.phone-call" class="m-ok" />
+                <p class="m-sub">{{ withPhone(v.assistedSuccessText[pl]) || '—' }}</p>
               </div>
             </aside>
           </div>
@@ -80,10 +98,15 @@ import { GlobalFrame, injectCmsAccess, injectGlobalEditor } from './global-frame
       box-shadow: inset 0 0 0 1px var(--ecms-border); }
     .m-title { margin: 0; font: 600 18px/1.4 var(--tui-font-text, inherit); color: var(--ecms-text); }
     .m-sub { margin: 0; font: var(--ecms-font-caption); color: var(--ecms-text-2); }
-    .m-field { block-size: 32px; border-radius: var(--ecms-radius-s); background: var(--ecms-surface); box-shadow: inset 0 0 0 1px var(--ecms-border); }
+    .m-label { font: var(--ecms-font-caption); color: var(--ecms-text-2); margin-block-end: -4px; }
+    .m-field { display: flex; align-items: center; block-size: 32px; padding-inline: 10px; border-radius: var(--ecms-radius-s); background: var(--ecms-surface);
+      box-shadow: inset 0 0 0 1px var(--ecms-border); font: var(--ecms-font-caption); color: var(--ecms-text-3); }
+    .m-field.ltr { justify-content: flex-end; }
+    .m-link { color: var(--ecms-info); text-decoration: underline; text-underline-offset: 2px; }
+    .m-tag { align-self: center; padding: 2px 8px; border-radius: 999px; background: var(--ecms-surface-2); font: var(--ecms-font-caption); color: var(--ecms-text-2); }
     .m-check { display: flex; align-items: flex-start; gap: 6px; margin: 0; font: var(--ecms-font-caption); color: var(--ecms-text); }
     .box { inline-size: 14px; block-size: 14px; border-radius: 3px; box-shadow: inset 0 0 0 1.5px var(--ecms-border-strong); flex: none; margin-block-start: 2px; }
-    .m-btn { block-size: 34px; border-radius: var(--ecms-radius-s); background: var(--ecms-signal); opacity: .9; }
+    .m-btn { display: grid; place-items: center; block-size: 36px; border-radius: var(--ecms-radius-s); background: var(--ecms-signal); color: #fff; font: 600 14px/1 var(--tui-font-text, inherit); }
     .done { align-items: center; text-align: center; }
     .m-ok { font-size: 28px; color: var(--ecms-ok); }
   `,
@@ -98,6 +121,24 @@ export class CmsSignupTextsPage {
   protected readonly consentKeys: readonly (keyof SignupTextsGlobal)[] = ['termsLabel', 'privacyLabel', 'marketingLabel'];
   protected readonly marks = missingMarks;
   protected readonly pvLang = signal<Lang>(this.i18n.lang());
+
+  /** a hint with its `[terms]` / `[phone]` markers turned into the placeholders the owner types */
+  protected hint(key: string): string {
+    return withTemplateTokens(this.i18n.t(key));
+  }
+
+  /** the preview's own words (the wizard's chrome) in the preview's language */
+  protected pv(key: 'name' | 'phone' | 'submit' | 'terms' | 'privacy'): string {
+    return PREVIEW_WORDS[key][this.pvLang()];
+  }
+
+  protected segments(text: string) {
+    return text.trim() ? linkSegments(text) : [];
+  }
+
+  protected withPhone(text: string): string {
+    return text.replace(/\{\{\s*phone\s*\}\}/g, '010 1234 5678');
+  }
 
   protected required(key: keyof SignupTextsGlobal): boolean {
     return key !== 'subheadline' && key !== 'marketingLabel';

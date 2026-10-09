@@ -197,6 +197,11 @@
       "status": "Status",
       "updated": "Last edited",
       "langs": "Languages"
+    },
+    "inMenus": {
+      "header": "In the header menu",
+      "footer": "In the footer",
+      "both": "In the header menu and footer"
     }
   },
   "preview": {
@@ -534,12 +539,16 @@
       "successText": "Success message",
       "assistedSuccessText": "Request received message"
     },
-    "legalHint": "The legal page's version is recorded with the consent.",
     "marketingHint": "Optional: signing up does not depend on it.",
     "successHint": "Shown right after the center is ready.",
-    "assistedHint": "Shown when the platform team reviews the request before the center is set up.",
+    "assistedHint": "Shown when the platform team reviews the request before the center is set up. Type [phone] where the mobile number they signed up with goes.",
     "chromeNote": "Step names, field labels, buttons and error messages ship with the app and are not edited here.",
-    "preview": "Preview"
+    "preview": "Preview",
+    "termsHint": "Type [terms] where the “Terms and Conditions” link goes. The page’s version is recorded with the consent.",
+    "privacyHint": "Type [privacy] where the “Privacy Policy” link goes. The page’s version is recorded with the consent.",
+    "pv": {
+      "assisted": "When the request is reviewed"
+    }
   },
   "consent": {
     "pageTitle": "Consent and analytics",

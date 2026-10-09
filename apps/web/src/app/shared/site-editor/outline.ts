@@ -39,11 +39,12 @@ import type { PageEditorState } from './page-editor.state';
                     (click)="state().select(r.s.id); selected.emit(r.s.id)" (keydown)="key($event, i)">
               <tui-icon [icon]="'@tui.' + r.icon" class="b-ico" />
               <span class="txt">
-                <span class="line1"><span class="name">{{ r.name }}</span><ecms-lang-dots [ar]="r.ar" [en]="r.en" /></span>
+                <span class="name">{{ r.name }}</span>
                 @if (r.variant || r.caption) {
                   <span class="sub">@if (r.variant) {<span class="variant">{{ r.variant }}</span>}@if (r.variant && r.caption) {<span aria-hidden="true">·</span>}@if (r.caption) {<bdi class="caption">{{ r.caption }}</bdi>}</span>
                 }
                 <span class="meta">
+                  <ecms-lang-dots [ar]="r.ar" [en]="r.en" />
                   @if (r.s.anchor) { <bdi dir="ltr" class="anchor">#{{ r.s.anchor }}</bdi> }
                   @if (r.hiddenAll) { <span class="hid"><tui-icon icon="@tui.eye-off" />{{ 'cms.outline.hidden' | transloco }}</span> }
                   @else if (r.hiddenIn) { <span class="hid"><tui-icon icon="@tui.eye-off" />{{ ('cms.outline.hiddenIn.' + r.hiddenIn) | transloco }}</span> }
@@ -97,20 +98,22 @@ import type { PageEditorState } from './page-editor.state';
     .pick:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: -2px; }
     .b-ico { font-size: 18px; color: var(--ecms-text-2); flex: none; margin-block-start: 1px; }
     .txt { flex: 1; min-inline-size: 0; display: flex; flex-direction: column; gap: 2px; }
-    .line1 { display: flex; align-items: center; gap: 6px; min-inline-size: 0; }
-    .name { flex: 1; min-inline-size: 0; font: var(--ecms-font-label); color: var(--ecms-text); overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
+    .name { font: var(--ecms-font-label); color: var(--ecms-text); overflow-wrap: anywhere; }
     .sub { display: flex; align-items: baseline; gap: 4px; min-inline-size: 0; font: var(--ecms-font-caption); color: var(--ecms-text-3); white-space: nowrap; }
     .variant { flex: none; }
     .caption { min-inline-size: 0; color: var(--ecms-text-2); overflow: clip visible; text-overflow: ellipsis; }
-    .meta { display: flex; flex-wrap: wrap; gap: 6px; font: var(--ecms-font-caption); }
-    .meta:empty { display: none; }
+    .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font: var(--ecms-font-caption); min-block-size: 18px; }
     .anchor { color: var(--ecms-info); }
     .hid, .err { display: inline-flex; align-items: center; gap: 2px; color: var(--ecms-text-3); }
     .err { color: var(--ecms-bad); }
     .hid tui-icon, .err tui-icon { font-size: 12px; }
-    .acts { display: flex; flex-direction: column; justify-content: center; gap: 0; padding-inline-end: 2px; opacity: 0; transition: opacity var(--ecms-dur) var(--ecms-ease); }
-    .row:hover .acts, .row:focus-within .acts, .row.on .acts { opacity: 1; }
-    @media (hover: none) { .acts { opacity: 1; } }
+    /* the row's actions sit over its bottom end corner (the meta line leaves room), shown on hover, focus and selection:
+       the block's name keeps the whole width */
+    .acts { position: absolute; inset-block-end: 3px; inset-inline-end: 3px; display: flex; gap: 0; border-radius: var(--ecms-radius-s);
+      background: var(--ecms-surface); box-shadow: 0 0 0 1px var(--ecms-border); opacity: 0; pointer-events: none; transition: opacity var(--ecms-dur) var(--ecms-ease); }
+    .row:hover .acts, .row:focus-within .acts, .row.on .acts { opacity: 1; pointer-events: auto; }
+    .row:hover .meta, .row:focus-within .meta, .row.on .meta { padding-inline-end: 84px; }
+    @media (hover: none) { .acts { opacity: 1; pointer-events: auto; } .meta { padding-inline-end: 84px; } }
     .ph { block-size: 52px; border-radius: var(--ecms-radius-m); background: var(--ecms-surface-2); box-shadow: inset 0 0 0 1px dashed var(--ecms-border-strong); }
     .cdk-drag-preview { box-shadow: var(--ecms-elevation-3); }
     .cdk-drag-animating, .rows.cdk-drop-list-dragging .row:not(.cdk-drag-placeholder) { transition: transform 200ms var(--ecms-ease); }

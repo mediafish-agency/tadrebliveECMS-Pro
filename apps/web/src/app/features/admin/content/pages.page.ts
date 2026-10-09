@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, Injector, computed, inject, signal 
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
-import { TuiButton, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
+import { TuiButton, TuiInput, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
 import { TuiBadge, TuiSwitch } from '@taiga-ui/kit';
 import { firstValueFrom } from 'rxjs';
 import { TID, type CmsPageListItem } from '@ecms/shared';
@@ -24,7 +24,7 @@ import { NewPageDialog } from './new-page.dialog';
  */
 @Component({
   selector: 'ecms-cms-pages-page',
-  imports: [FormsModule, TranslocoPipe, TuiBadge, TuiButton, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiSwitch, TuiTextfield, AppDatePipe, EmptyState, PageHeader, PublishChip],
+  imports: [FormsModule, TranslocoPipe, TuiBadge, TuiButton, TuiInput, TuiLabel, TuiLoader, TuiSwitch, TuiTextfield, AppDatePipe, EmptyState, PageHeader, PublishChip],
   providers: [provideTranslocoScope('cms')],
   template: `
     <section class="page">
@@ -68,8 +68,9 @@ import { NewPageDialog } from './new-page.dialog';
                           <bdi dir="ltr" class="path">{{ pathOf(p) ?? ('cms.kinds.' + p.kind | transloco) }}</bdi>
                         </div></td>
                         <td>{{ ('cms.kinds.' + p.kind) | transloco }}
-                          @if (p.nav.header) { <tui-icon icon="@tui.panel-top" class="mini" [attr.title]="'cms.page.inHeader' | transloco" /> }
-                          @if (p.nav.footer) { <tui-icon icon="@tui.panel-bottom" class="mini" [attr.title]="'cms.page.inFooter' | transloco" /> }
+                          @if (p.nav.header || p.nav.footer) {
+                            <small class="when">{{ ('cms.pages.inMenus.' + (p.nav.header && p.nav.footer ? 'both' : p.nav.header ? 'header' : 'footer')) | transloco }}</small>
+                          }
                         </td>
                         <td><ecms-publish-chip [state]="p.publishState" />
                           @if (p.publishAt && p.publishState === 'scheduled') { <small class="when">{{ p.publishAt | appDate: 'datetime' }}</small> }
@@ -95,7 +96,7 @@ import { NewPageDialog } from './new-page.dialog';
     .rows tbody tr:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: -2px; }
     .t { display: flex; flex-direction: column; gap: 2px; }
     .name { font-weight: 500; }
-    .path { font: var(--ecms-font-caption); color: var(--ecms-text-3); text-align: start; }
+    .path { align-self: flex-start; font: var(--ecms-font-caption); color: var(--ecms-text-3); }
     .mini { font-size: 14px; color: var(--ecms-text-3); margin-inline-start: 4px; vertical-align: middle; }
     .when { display: block; font: var(--ecms-font-caption); color: var(--ecms-text-2); }
     .date { white-space: nowrap; color: var(--ecms-text-2); }
