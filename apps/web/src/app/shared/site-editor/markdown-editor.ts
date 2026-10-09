@@ -3,9 +3,8 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiHint } from '@taiga-ui/core';
 import { MARKDOWN_TOOLBAR, type Lang, type MarkdownToolbarAction } from '@ecms/shared';
 import { CharCount } from './editor-ui';
-import { openLinkDialog } from './link-picker';
 import { applyMarkdown, type ToolbarArgs } from './markdown-toolbar';
-import { mediaSrc, openMediaPicker } from './media-picker.dialog';
+import { variantFor } from './media-store';
 
 const ICON: Record<MarkdownToolbarAction, string> = {
   bold: '@tui.bold', h2: '@tui.heading-2', h3: '@tui.heading-3', bulletList: '@tui.list', orderedList: '@tui.list-ordered', quote: '@tui.text-quote',
@@ -84,14 +83,18 @@ export class MarkdownEditor {
     const start = el.selectionStart;
     const end = el.selectionEnd;
     const args: ToolbarArgs = {};
+    // the pickers are loaded when asked for: they edit texts with BilingualText, which holds this editor (an import cycle)
     if (action === 'link') {
+      const { openLinkDialog } = await import('./link-picker');
       const href = await openLinkDialog(this.injector, { href: null, label: el.value.slice(start, end) });
       if (!href) return el.focus();
       args.href = href;
     } else if (action === 'image') {
+      const { openMediaPicker } = await import('./media-picker.dialog');
       const pick = await openMediaPicker(this.injector);
       if (!pick) return el.focus();
-      args.src = mediaSrc(pick.media);
+      // the 1280 variant (media-picker.dialog mediaSrc): a body image never needs more
+      args.src = variantFor(pick.media, 1280)?.path ?? '';
       args.alt = pick.alt?.[this.lang()] || pick.media.alt[this.lang()] || '';
     }
     const r = applyMarkdown(action, el.value, start, end, args);
