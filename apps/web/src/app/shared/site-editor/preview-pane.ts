@@ -80,7 +80,8 @@ export class PreviewPane {
   readonly scrollY = input(0);
   readonly selectedId = input<string | null>(null);
   readonly langChange = output<Lang>();
-  readonly select = output<string>();
+  /** a click on a section in the frame (not `select`: a DOM event name) */
+  readonly sectionSelect = output<string>();
   readonly scrolled = output<number>();
   readonly link = output<string>();
   readonly device = signal<PreviewDevice>(1280);
@@ -155,7 +156,7 @@ export class PreviewPane {
         this.point(this.selectedId());
         break;
       case 'select':
-        this.select.emit(msg.sectionId);
+        this.sectionSelect.emit(msg.sectionId);
         break;
       case 'scroll':
         this.scrolled.emit(msg.y);

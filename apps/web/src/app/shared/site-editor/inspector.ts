@@ -62,7 +62,7 @@ const FIXED_SLUG_KINDS: ReadonlySet<CmsPageKind> = new Set(['home', 'system_404'
             @switch (tab()) {
               @case ('content') {
                 @for (f of fields(); track f.key) {
-                  <ecms-inspector-field [field]="f" [value]="data()[f.key]" [path]="[f.key]" [ctx]="fieldCtx()" (change)="onField($event)" />
+                  <ecms-inspector-field [field]="f" [value]="data()[f.key]" [path]="[f.key]" [ctx]="fieldCtx()" (fieldChange)="onField($event)" />
                 }
               }
               @case ('design') {

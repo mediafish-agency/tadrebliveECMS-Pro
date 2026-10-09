@@ -111,7 +111,7 @@ type Pane = 'outline' | 'preview' | 'inspector';
           <section class="col preview" [attr.aria-label]="'cms.preview.title' | transloco">
             <ecms-preview-pane [keeper]="keeper" [reload]="state.previewReload()" [lang]="previewLang()" [englishOffered]="state.langs().includes('en')"
                                [scrollY]="state.scrollY()" [selectedId]="state.selectedId()" (langChange)="previewLang.set($event)"
-                               (select)="selectFromPreview($event)" (scrolled)="state.scrollY.set($event)" (link)="previewLink($event)" />
+                               (sectionSelect)="selectFromPreview($event)" (scrolled)="state.scrollY.set($event)" (link)="previewLink($event)" />
           </section>
           <aside class="col inspector" [attr.aria-label]="'cms.inspector.title' | transloco">
             <ecms-inspector [state]="state" [readonly]="!access.edit" [origin]="origin" (close)="state.select(null)" />

@@ -200,7 +200,7 @@ const TAG_RE = /^[a-z][a-z0-9_]{1,30}$/;
               @if (isOpen(i)) {
                 <div class="item-body">
                   @for (f of itemFields(); track f.key) {
-                    <ecms-inspector-field [field]="f" [value]="asRecord(item)[f.key]" [path]="childPath(i, f.key)" [ctx]="ctx()" (change)="change.emit($event)" />
+                    <ecms-inspector-field [field]="f" [value]="asRecord(item)[f.key]" [path]="childPath(i, f.key)" [ctx]="ctx()" (fieldChange)="fieldChange.emit($event)" />
                   }
                 </div>
               }
@@ -276,7 +276,8 @@ export class InspectorField {
   /** the field's path inside the section data */
   readonly path = input.required<FieldPath>();
   readonly ctx = input.required<FieldContext>();
-  readonly change = output<FieldChange>();
+  /** not `change`: the native change events of the inputs inside bubble through this element too */
+  readonly fieldChange = output<FieldChange>();
 
   private readonly i18n = inject(I18nService);
   private readonly injector = inject(Injector);
@@ -412,7 +413,7 @@ export class InspectorField {
   /* ------------------------------------------------------------------ value inputs */
 
   protected emit(value: unknown): void {
-    if (!this.ctx().readonly) this.change.emit({ path: this.path(), value });
+    if (!this.ctx().readonly) this.fieldChange.emit({ path: this.path(), value });
   }
 
   /** a plain text: an optional one is stored as null when empty (the blog block's tag) */
@@ -467,7 +468,7 @@ export class InspectorField {
     this.capturing.set(true);
     try {
       const row = await this.media.capturePoster(id);
-      if (this.strValue() === id) this.change.emit({ path: [...this.path().slice(0, -1), 'poster'], value: { mediaId: row.id } });
+      if (this.strValue() === id) this.fieldChange.emit({ path: [...this.path().slice(0, -1), 'poster'], value: { mediaId: row.id } });
     } catch (e) {
       this.toast.error(e, 'cms.inspector.posterFailed');
     } finally {
