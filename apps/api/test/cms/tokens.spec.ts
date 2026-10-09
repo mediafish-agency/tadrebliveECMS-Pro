@@ -23,11 +23,13 @@ const later = (sec: number) => new Date(now.getTime() + sec * 1000);
 
 describe('preview tokens', () => {
   it('open their page until they expire: 5 minutes for the editor, 24 hours for a share link', () => {
-    const editor = mintPreviewToken({ scope: 'platform', pageId: 12, kind: 'editor' }, now, key);
+    const editor = mintPreviewToken({ scope: 'platform', target: 'page', id: 12, kind: 'editor' }, now, key);
     expect(editor.expiresAt.getTime() - now.getTime()).toBe(CMS_PREVIEW_TTL.editorSec * 1000);
-    expect(verifyPreviewToken(editor.token, later(299), key)).toEqual({ scope: 'platform', pageId: 12, exp: Math.floor(editor.expiresAt.getTime() / 1000), kind: 'editor' });
+    expect(verifyPreviewToken(editor.token, later(299), key)).toEqual({ scope: 'platform', target: 'page', id: 12, exp: Math.floor(editor.expiresAt.getTime() / 1000), kind: 'editor' });
+    const post = mintPreviewToken({ scope: 'platform', target: 'post', id: 12, kind: 'editor' }, now, key);
+    expect(verifyPreviewToken(post.token, now, key)).toMatchObject({ target: 'post', id: 12 });
     expect(verifyPreviewToken(editor.token, later(300), key)).toBeNull();
-    const share = mintPreviewToken({ scope: 'platform', pageId: 12, kind: 'share' }, now, key);
+    const share = mintPreviewToken({ scope: 'platform', target: 'page', id: 12, kind: 'share' }, now, key);
     expect(verifyPreviewToken(share.token, later(CMS_PREVIEW_TTL.shareSec - 1), key)?.kind).toBe('share');
     expect(verifyPreviewToken(share.token, later(CMS_PREVIEW_TTL.shareSec), key)).toBeNull();
     // URL-safe as it is
@@ -36,7 +38,7 @@ describe('preview tokens', () => {
   });
 
   it('refuse a token signed with another key, altered, re-pointed at another page, or malformed', () => {
-    const { token } = mintPreviewToken({ scope: 'platform', pageId: 12, kind: 'editor' }, now, key);
+    const { token } = mintPreviewToken({ scope: 'platform', target: 'page', id: 12, kind: 'editor' }, now, key);
     expect(verifyPreviewToken(token, now, deriveSecretKey(OTHER, PREVIEW_TOKEN_KEY_INFO))).toBeNull();
     // the site key (another label of the same secret) does not sign previews
     expect(verifyPreviewToken(token, now, deriveSecretKey(SECRET, SITE_KEY_INFO))).toBeNull();
@@ -44,6 +46,9 @@ describe('preview tokens', () => {
     const payload = Buffer.from(p, 'base64url').toString();
     const forged = Buffer.from(payload.replace('.12.', '.13.')).toString('base64url');
     expect(verifyPreviewToken(`${forged}.${m}`, now, key)).toBeNull();
+    // a page's token never opens the post of the same id
+    const asPost = Buffer.from(payload.replace('.page.', '.post.')).toString('base64url');
+    expect(verifyPreviewToken(`${asPost}.${m}`, now, key)).toBeNull();
     const longer = Buffer.from(payload.replace(/\.(\d+)\.e$/, (_, exp: string) => `.${Number(exp) + 86_400}.e`)).toString('base64url');
     expect(verifyPreviewToken(`${longer}.${m}`, now, key)).toBeNull();
     const flipped = m.slice(0, -1) + (m.endsWith('A') ? 'B' : 'A');
@@ -51,7 +56,7 @@ describe('preview tokens', () => {
   });
 
   it('refuse a well-signed token whose lifetime exceeds its kind (a key leak cannot mint eternal links)', () => {
-    const { token } = mintPreviewToken({ scope: 'platform', pageId: 3, kind: 'share' }, later(10 * 86_400), key);
+    const { token } = mintPreviewToken({ scope: 'platform', target: 'page', id: 3, kind: 'share' }, later(10 * 86_400), key);
     expect(verifyPreviewToken(token, now, key)).toBeNull();
   });
 });
@@ -74,7 +79,7 @@ describe('keys derived from ECMS_SECRET_KEY', () => {
 });
 
 describe('redactPath: token-bearing paths', () => {
-  const tok = mintPreviewToken({ scope: 'platform', pageId: 1, kind: 'share' }, now, key).token;
+  const tok = mintPreviewToken({ scope: 'platform', target: 'page', id: 1, kind: 'share' }, now, key).token;
 
   it('hides a preview token, a signup id and token parameters, keeping the rest', () => {
     expect(redactPath(`/__preview/${tok}`)).toBe('/__preview/:token');

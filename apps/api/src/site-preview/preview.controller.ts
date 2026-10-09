@@ -1,7 +1,10 @@
 /**
- * Draft preview (docs/SAAS-DESIGN.md §1.4 item 7):
+ * Draft preview (docs/SAAS-DESIGN.md §1.4 item 7, §5.3):
  *   POST /api/platform/cms/pages/:id/preview-token   cms:edit   → CmsPreviewTokenResponse (5 minutes, the editor's iframe)
  *   POST /api/platform/cms/pages/:id/share-link      cms:edit   → CmsPreviewTokenResponse (24 hours, «معاينة على الهاتف»)
+ *   POST /api/platform/cms/posts/:id/preview-token   cms:edit   → the same for a blog / help post (its Markdown draft)
+ *   POST /api/platform/cms/posts/:id/share-link      cms:edit   → (proposed for routes.ts: API.platform.cms.postPreviewToken
+ *                                                                  / postShareLink)
  *   GET  /__preview/:token[?lang=en]                 no sign-in → the draft as HTML, rendered ONLY through the site-kit
  *        seam renderPreviewDocument(): `Content-Security-Policy: sandbox allow-scripts allow-popups; frame-ancestors
  *        'self'`, X-Frame-Options SAMEORIGIN, X-Robots-Tag noindex, Cache-Control no-store, Referrer-Policy no-referrer
@@ -16,12 +19,12 @@ import { SITE_SCOPE_PLATFORM, previewPath, type CmsPreviewTokenResponse } from '
 import { AnyHost, Can, PlatformApi, Public } from '../auth/decorators.js';
 import { CMS_ERRORS, cmsError } from '../cms/errors.js';
 import { ctx, pconn } from '../core/tenancy/tenant-context.js';
-import { cmsPages } from '../db/platform.schema.js';
+import { cmsPages, cmsPosts } from '../db/platform.schema.js';
 import { platformAuditLog } from '../platform/audit.js';
 import { renderPreviewDocument } from '../site-kit/api.js';
 import { previewResponseHeaders } from './preview-headers.js';
 import { PreviewService } from './preview.service.js';
-import { mintPreviewToken, previewKey, verifyPreviewToken, type PreviewTokenKind } from './preview-token.js';
+import { mintPreviewToken, previewKey, verifyPreviewToken, type PreviewTarget, type PreviewTokenKind } from './preview-token.js';
 
 /** Headers of every preview answer, the 404 page included (the seam sets the same on a rendered draft). */
 const GUARD_HEADERS: Record<string, string> = {
@@ -43,30 +46,45 @@ function notFoundPage(res: Response, status = 404): void {
 }
 
 @PlatformApi()
-@Controller('api/platform/cms/pages')
+@Controller('api/platform/cms')
 export class PreviewTokenController {
-  @Post(':id/preview-token')
+  @Post('pages/:id/preview-token')
   @Can('cms:edit')
   @HttpCode(200)
   editorToken(@Param('id', ParseIntPipe) id: number): Promise<CmsPreviewTokenResponse> {
-    return this.mint(id, 'editor');
+    return this.mint('page', id, 'editor');
   }
 
-  @Post(':id/share-link')
+  @Post('pages/:id/share-link')
   @Can('cms:edit')
   @HttpCode(200)
   shareLink(@Param('id', ParseIntPipe) id: number): Promise<CmsPreviewTokenResponse> {
-    return this.mint(id, 'share');
+    return this.mint('page', id, 'share');
   }
 
-  private async mint(pageId: number, kind: PreviewTokenKind): Promise<CmsPreviewTokenResponse> {
+  @Post('posts/:id/preview-token')
+  @Can('cms:edit')
+  @HttpCode(200)
+  postEditorToken(@Param('id', ParseIntPipe) id: number): Promise<CmsPreviewTokenResponse> {
+    return this.mint('post', id, 'editor');
+  }
+
+  @Post('posts/:id/share-link')
+  @Can('cms:edit')
+  @HttpCode(200)
+  postShareLink(@Param('id', ParseIntPipe) id: number): Promise<CmsPreviewTokenResponse> {
+    return this.mint('post', id, 'share');
+  }
+
+  private async mint(target: PreviewTarget, id: number, kind: PreviewTokenKind): Promise<CmsPreviewTokenResponse> {
     const key = previewKey();
     if (!key) throw cmsError('cms_key_missing');
-    const [page] = await pconn().select({ id: cmsPages.id }).from(cmsPages).where(eq(cmsPages.id, pageId));
-    if (!page) throw cmsError('cms_not_found');
-    const { token, expiresAt } = mintPreviewToken({ scope: SITE_SCOPE_PLATFORM, pageId, kind }, new Date(), key);
+    const table = target === 'page' ? cmsPages : cmsPosts;
+    const [row] = await pconn().select({ id: table.id }).from(table).where(eq(table.id, id));
+    if (!row) throw cmsError('cms_not_found');
+    const { token, expiresAt } = mintPreviewToken({ scope: SITE_SCOPE_PLATFORM, target, id, kind }, new Date(), key);
     // a share link opens the draft to whoever holds it for 24 hours: who made one is recorded (never the token)
-    if (kind === 'share') void platformAuditLog('cms.page.share_link', null, { pageId, expiresAt: expiresAt.toISOString() });
+    if (kind === 'share') void platformAuditLog(`cms.${target}.share_link`, null, { [`${target}Id`]: id, expiresAt: expiresAt.toISOString() });
     return { token, url: previewPath(token), expiresAt: expiresAt.toISOString() };
   }
 }
@@ -84,7 +102,8 @@ export class PreviewController {
     const claims = verifyPreviewToken(token, new Date(), key);
     // a platform page previews on the platform host only (center pages, Phase 3: on their own center's hosts)
     if (!claims || claims.scope !== SITE_SCOPE_PLATFORM || ctx().kind !== 'platform') return notFoundPage(res);
-    const input = await this.preview.input(pconn(), claims.pageId, lang === 'en' ? 'en' : lang === 'ar' ? 'ar' : null);
+    const wanted = lang === 'en' ? 'en' : lang === 'ar' ? 'ar' : null;
+    const input = claims.target === 'page' ? await this.preview.input(pconn(), claims.id, wanted) : await this.preview.postInput(pconn(), claims.id, wanted);
     if (!input) return notFoundPage(res);
     const out = renderPreviewDocument(input);
     res.status(out.status).set(previewResponseHeaders(out.headers)).send(out.html);

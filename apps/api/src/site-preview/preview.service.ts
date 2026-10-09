@@ -5,22 +5,29 @@
  * media item the page and the globals reference — handed to the site-kit seam `renderPreviewDocument()`, the same
  * renderer ecms-site uses for live pages. The page's public path (never /__preview/…) is what canonical, hreflang and
  * the active menu item derive from.
+ *
+ * A blog / help post (§5.3: «preview in the same iframe») is previewed through the same entry point until the seam has
+ * a post view: a page of the post's title, its cover and its Markdown DRAFT in `rich-text` sections (the renderer's own
+ * Markdown rules — links, `/files/` images, callouts — exactly as live), at the post's public path. The blog layout
+ * around it (date, author, table of contents) is the live view's; switching to the seam's post entry point, once S1
+ * adds one, changes only postInput().
  */
 import { Injectable } from '@nestjs/common';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import {
-  DEFAULT_PLATFORM_SETTINGS, SAAS_CURRENCY, SAAS_VAT_RATE, parsePlatformSetting,
-  type CmsGlobalKey, type Lang, type PlatformSettingKey, type PlatformSettings, type SaasPlansResponse, type SaasPublicPlan,
+  DEFAULT_PLATFORM_SETTINGS, SAAS_CURRENCY, SAAS_VAT_RATE, emptySeo, newSection, parsePageDoc, parsePlatformSetting, siteSeoSchema,
+  type CmsGlobalKey, type CmsPostKind, type L, type Lang, type PlatformSettingKey, type PlatformSettings, type SaasPlansResponse, type SaasPublicPlan,
+  type SitePageDoc, type SiteSection,
 } from '@ecms/shared';
 import { draftMeta } from '../cms/pages.service.js';
 import { storedPageDoc } from '../cms/schemas.js';
 import { CMS_GLOBAL_SCHEMAS } from '../cms/globals-schema.js';
-import { cmsPagePath, localizedPath } from '../cms/paths.js';
+import { cmsPagePath, cmsPostPath, localizedPath } from '../cms/paths.js';
 import { env, isProd } from '../config/env.js';
 import { publicUrl } from '../core/tenancy/host.js';
 import type { PlatformConn } from '../db/types.js';
-import { cmsGlobals, cmsMedia, cmsPages, platformSettings, saasPlanPrices, saasPlans } from '../db/platform.schema.js';
-import type { PreviewRenderInput, SiteGlobalsView, SiteMediaView, SiteSettingsView } from '../site-kit/api.js';
+import { cmsCategories, cmsGlobals, cmsMedia, cmsPages, cmsPosts, platformSettings, saasPlanPrices, saasPlans } from '../db/platform.schema.js';
+import type { PreviewRenderInput, SiteGlobalsView, SiteMediaView, SitePageView, SiteSettingsView } from '../site-kit/api.js';
 
 const GLOBAL_VIEW_KEYS: Record<keyof SiteGlobalsView, CmsGlobalKey> = {
   nav: 'nav', footer: 'footer', seoDefaults: 'seo_defaults', announcement: 'announcement', consentTexts: 'consent_texts', contact: 'contact', social: 'social',
@@ -67,6 +74,50 @@ export async function loadSiteSettings(conn: PlatformConn): Promise<SiteSettings
   };
 }
 
+/** The `rich-text` block's limit per language (site/blocks.ts richTextSchema): a longer post body spans several sections. */
+const RICH_TEXT_MAX = 20_000;
+
+/** Markdown cut into pieces of at most `max` characters, between paragraphs where it can be. */
+export function markdownChunks(md: string, max = RICH_TEXT_MAX): string[] {
+  const out: string[] = [];
+  let cur = '';
+  for (const para of md.split(/\n{2,}/)) {
+    const joined = cur ? `${cur}\n\n${para}` : para;
+    if (joined.length <= max) {
+      cur = joined;
+      continue;
+    }
+    if (cur) out.push(cur);
+    let rest = para;
+    for (; rest.length > max; rest = rest.slice(max)) out.push(rest.slice(0, max));
+    cur = rest;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+/** A post's draft as a page document: its cover, then its Markdown body (both languages side by side) in rich-text sections. */
+export function postPreviewDoc(post: { bodyMd: L; coverMediaId: number | null; seo: unknown }): SitePageDoc {
+  const sections: SiteSection[] = [];
+  if (post.coverMediaId) {
+    const cover = newSection('image', 'cover01');
+    Object.assign(cover.data, { media: { mediaId: post.coverMediaId }, width: 'wide' });
+    sections.push(cover);
+  }
+  const ar = markdownChunks(post.bodyMd.ar ?? '');
+  const en = markdownChunks(post.bodyMd.en ?? '');
+  for (let i = 0; i < Math.max(ar.length, en.length) && sections.length < 40; i++) {
+    const body = newSection('rich-text', `body${String(i).padStart(2, '0')}`);
+    (body.data as { body: L }).body = { ar: ar[i] ?? '', en: en[i] ?? '' };
+    sections.push(body);
+  }
+  const seo = siteSeoSchema.safeParse(post.seo);
+  const doc: SitePageDoc = { sections, seo: seo.success ? seo.data : emptySeo() };
+  // the renderer re-checks each section; the 256 KB page limit is not a post's (100 000 characters per language)
+  const parsed = parsePageDoc(doc);
+  return parsed.success ? parsed.data : doc;
+}
+
 @Injectable()
 export class PreviewService {
   /** The seam's input for page `pageId` in `lang` (null when the page does not exist). */
@@ -75,8 +126,31 @@ export class PreviewService {
     if (!page) return null;
     const meta = draftMeta(page);
     const lang: Lang = langWanted === 'en' && meta.langs.includes('en') ? 'en' : 'ar';
-    const doc = storedPageDoc(page.draft).doc;
+    const view: SitePageView = {
+      id: page.id, slug: meta.slug, kind: page.kind, title: meta.title, langs: meta.langs, doc: storedPageDoc(page.draft).doc, legalVersion: meta.legalVersion,
+      publishedAt: null,
+    };
+    return this.assemble(conn, view, lang, cmsPagePath(page.kind, meta.slug) ?? '/');
+  }
 
+  /** The seam's input for blog / help post `postId` in `lang` (null when the post does not exist): see the module comment. */
+  async postInput(conn: PlatformConn, postId: number, langWanted: Lang | null): Promise<PreviewRenderInput | null> {
+    const [post] = await conn.select().from(cmsPosts).where(eq(cmsPosts.id, postId));
+    if (!post) return null;
+    const langs = post.langs as Lang[];
+    const lang: Lang = langWanted === 'en' && langs.includes('en') ? 'en' : 'ar';
+    const [category] = post.categoryId
+      ? await conn.select({ slug: cmsCategories.slug }).from(cmsCategories).where(eq(cmsCategories.id, post.categoryId))
+      : [];
+    const kind = post.kind as CmsPostKind;
+    const view: SitePageView = {
+      id: post.id, slug: post.slug, kind: 'standard', title: post.title, langs, doc: postPreviewDoc(post), legalVersion: null, publishedAt: null,
+    };
+    return this.assemble(conn, view, lang, cmsPostPath(kind, post.slug, category?.slug ?? null) ?? `/${kind}`);
+  }
+
+  /** The rest of the input: the draft globals, the media they and the page reference, plans and settings. */
+  private async assemble(conn: PlatformConn, page: SitePageView, lang: Lang, path: string): Promise<PreviewRenderInput> {
     const globalRows = await conn.select().from(cmsGlobals);
     const globals = {} as Record<keyof SiteGlobalsView, unknown>;
     for (const [view, key] of Object.entries(GLOBAL_VIEW_KEYS) as [keyof SiteGlobalsView, CmsGlobalKey][]) {
@@ -86,7 +160,7 @@ export class PreviewService {
       globals[view] = draft?.success ? draft.data : published?.success ? published.data : null;
     }
 
-    const ids = referencedMediaIds(globals, referencedMediaIds(doc));
+    const ids = referencedMediaIds(globals, referencedMediaIds(page.doc));
     const mediaRows = ids.size
       ? await conn.select().from(cmsMedia).where(and(inArray(cmsMedia.id, [...ids]), isNull(cmsMedia.deletedAt)))
       : [];
@@ -94,11 +168,10 @@ export class PreviewService {
       id: m.id, mime: m.mime, width: m.width, height: m.height, variants: m.variants, ogVariant: m.ogVariant ?? null, alt: m.alt, focal: m.focal ?? null,
     }]));
 
-    const path = cmsPagePath(page.kind, meta.slug) ?? '/';
     return {
       preview: true, csp: 'preview', lang, path: localizedPath(path, lang),
       origin: publicUrl(env().PLATFORM_HOST, isProd(), env().DEV_WEB_PORT),
-      page: { id: page.id, slug: meta.slug, kind: page.kind, title: meta.title, langs: meta.langs, doc, legalVersion: meta.legalVersion, publishedAt: null },
+      page,
       globals: globals as unknown as SiteGlobalsView,
       plans: await loadPublicPlans(conn),
       settings: await loadSiteSettings(conn),

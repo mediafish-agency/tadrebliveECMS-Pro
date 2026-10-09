@@ -29,6 +29,7 @@ import { configureApp } from '../../src/core/http/app-setup.js';
 import { MediaModule } from '../../src/core/media/media.module.js';
 import { runWithContext, type AuthUser, type ReqCtx } from '../../src/core/tenancy/tenant-context.js';
 import { SitePreviewModule } from '../../src/site-preview/site-preview.module.js';
+import { cmsPosts } from '../../src/db/platform.schema.js';
 import { png } from '../helpers/images.js';
 import { mkAdmin, openCmsDb } from './fixtures.js';
 
@@ -209,6 +210,28 @@ describe('draft preview over HTTP', () => {
       expect(r.text).toContain('رابط المعاينة غير صحيح أو انتهت صلاحيته');
     }
     expect((await call('POST', API.platform.cms.previewToken(999_999))).status).toBe(404);
+  });
+
+  it('previews a blog / help post\'s Markdown draft the same way (its own token: a page token never opens it)', async (t) => {
+    need(t);
+    const [post] = await cms.db.insert(cmsPosts).values({
+      kind: 'blog', slug: 'preview-post', title: L('مقال تجريبي', 'Trial post'), langs: ['ar', 'en'],
+      bodyMd: L(`## مقدمة\n\nفقرة [رابط](javascript:alert(1)) و<script>alert(1)</script>\n\n${'نص طويل '.repeat(3000)}`, 'Intro'),
+    }).returning({ id: cmsPosts.id });
+    const tokenUrl = `/api/platform/cms/posts/${post!.id}/preview-token`;
+    expect((await call('POST', tokenUrl, { perms: 'media:manage' })).status).toBe(403);
+    expect((await call('POST', '/api/platform/cms/posts/999999/preview-token')).status).toBe(404);
+    const { url } = (await call('POST', tokenUrl)).json as unknown as CmsPreviewTokenResponse;
+    const r = await call('GET', url, { perms: null });
+    expect(r.status).toBe(200);
+    expect(r.headers.get('content-security-policy')).toBe("sandbox allow-scripts allow-popups; frame-ancestors 'self'");
+    expect(r.headers.get('cache-control')).toBe('no-store');
+    // the body spans several rich-text sections (20 000 characters each), all rendered
+    expect(r.text).toContain('data-section-id="body00"');
+    expect(r.text).toContain('data-section-id="body01"');
+    expect(r.text).not.toContain('<script>alert(1)</script>');
+    const share = await call('POST', `/api/platform/cms/posts/${post!.id}/share-link`);
+    expect(Date.parse((share.json as unknown as CmsPreviewTokenResponse).expiresAt) - Date.now()).toBeGreaterThan((CMS_PREVIEW_TTL.shareSec - 60) * 1000);
   });
 });
 
