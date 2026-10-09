@@ -273,4 +273,55 @@ describe('error helpers', () => {
       .toEqual([{ sectionId: null, path: 'slug', lang: null, code: 'required' }]);
     expect(publishIssuesOf(new Error('x'))).toEqual([]);
   });
+  it('recover(): a refusal the owner works around is retried after the debounce with the new body, without a toast', async () => {
+    const timers = new FakeTimers();
+    const bodies: string[] = [];
+    const results: Subject<CmsSaveDraftResponse>[] = [];
+    let slug = 'taken';
+    const failed: unknown[] = [];
+    const saver = new DraftSaver<{ slug: string }>({
+      save: (_rev, body) => {
+        bodies.push(body.slug);
+        const res = new Subject<CmsSaveDraftResponse>();
+        results.push(res);
+        return res;
+      },
+      body: () => ({ slug }),
+      timers,
+      delayMs: 800,
+      onFailed: (e) => failed.push(e),
+      recover: () => {
+        if (slug !== 'taken') return false;
+        slug = 'old';
+        return true;
+      },
+    });
+    saver.reset(3);
+    saver.touch();
+    timers.advance(800);
+    await flush();
+    results[0]!.error(httpError(409, 'cms_slug_taken'));
+    await flush();
+    expect(saver.state()).toBe('dirty');
+    expect(failed).toHaveLength(0);
+    expect(timers.delays).toEqual([800]);
+    timers.advance(800);
+    await flush();
+    expect(bodies).toEqual(['taken', 'old']);
+    results[1]!.next({ draftRev: 4, draftUpdatedAt: 't4' });
+    results[1]!.complete();
+    await flush();
+    expect(saver.state()).toBe('saved');
+    expect(saver.rev()).toBe(4);
+  });
+
+  it('a refusal recover() does not handle is reported as before', async () => {
+    const h = harness();
+    h.edit(1);
+    h.timers.advance(800);
+    await flush();
+    await h.fail(0, httpError(409, 'cms_slug_taken'));
+    expect(h.saver.state()).toBe('error');
+    expect(h.failed).toHaveLength(1);
+  });
 });

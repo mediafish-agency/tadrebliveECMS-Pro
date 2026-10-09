@@ -20,7 +20,7 @@ function page(extra: Partial<CmsPageDto> = {}): CmsPageDto {
   };
 }
 
-function harness(start: CmsPageDto = page()) {
+function harness(start: CmsPageDto = page(), extra: Partial<PageEditorDeps> = {}) {
   const timers = new FakeTimers();
   const puts: { id: number; rev: number; body: CmsSavePageDraftRequest; res: Subject<CmsSaveDraftResponse> }[] = [];
   const publishes: { id: number; body: CmsPublishRequest; res: Subject<CmsPublishResponse> }[] = [];
@@ -45,7 +45,7 @@ function harness(start: CmsPageDto = page()) {
     },
   };
   const failed: unknown[] = [];
-  const state = new PageEditorState({ api, timers, delayMs: 800, newId: () => `new${String(++n).padStart(3, '0')}`, onSaveFailed: (e) => failed.push(e) });
+  const state = new PageEditorState({ api, timers, delayMs: 800, newId: () => `new${String(++n).padStart(3, '0')}`, onSaveFailed: (e) => failed.push(e), ...extra });
   const ok = async (i: number, rev: number) => {
     puts[i]!.res.next({ draftRev: rev, draftUpdatedAt: `t${rev}` });
     puts[i]!.res.complete();
@@ -202,6 +202,59 @@ describe('PageEditorState', () => {
     await h.tick();
     expect('slug' in h.puts[1]!.body).toBe(false);
     expect(h.puts[1]!.body.title).toEqual(L('الأسعار والباقات', 'Pricing'));
+  });
+
+  it('an address another page has (409 cms_slug_taken): shown, never sent again, and the rest keeps saving', async () => {
+    const refused: unknown[] = [];
+    const h = harness(page(), { onSlugRefused: (e) => refused.push(e) });
+    const state = h.state;
+    await state.load(4);
+    state.setMeta({ slug: 'features' });
+    h.timers.advance(800);
+    await flush();
+    expect(h.puts[0]!.body.slug).toBe('features');
+    h.puts[0]!.res.error(httpError(409, 'cms_slug_taken'));
+    await flush();
+    expect(state.slugError()).toEqual({ slug: 'features', code: 'cms_slug_taken' });
+    expect(state.saveState()).toBe('dirty');
+    expect(state.saver.state()).not.toBe('stale');
+    expect(refused).toHaveLength(1);
+    // the rest is saved without the refused address, after the debounce
+    state.setTitle(L('الأسعار الجديدة', 'New pricing'));
+    h.timers.advance(800);
+    await flush();
+    expect(h.puts).toHaveLength(2);
+    expect('slug' in h.puts[1]!.body).toBe(false);
+    expect(h.puts[1]!.body.title).toEqual(L('الأسعار الجديدة', 'New pricing'));
+    h.puts[1]!.res.next({ draftRev: 8, draftUpdatedAt: 't8' });
+    h.puts[1]!.res.complete();
+    await flush();
+    expect(state.saveState()).toBe('saved');
+    expect(state.slugError()).not.toBeNull();
+    // another address clears the error and is sent
+    state.setMeta({ slug: 'plans' });
+    expect(state.slugError()).toBeNull();
+    h.timers.advance(800);
+    await flush();
+    expect(h.puts[2]!.body.slug).toBe('plans');
+    expect(h.puts[2]!.rev).toBe(8);
+  });
+
+  it('a reserved address (422 cms_slug_invalid) is refused the same way; flush saves the rest at once', async () => {
+    const h = harness();
+    await h.state.load(4);
+    h.state.setMeta({ slug: 'admin' });
+    h.state.setTitle(L('الأسعار ٢', 'Pricing 2'));
+    const done = h.state.saver.flush();
+    await flush();
+    h.puts[0]!.res.error(httpError(422, 'cms_slug_invalid'));
+    await flush();
+    expect(h.state.slugError()?.code).toBe('cms_slug_invalid');
+    expect(h.puts).toHaveLength(2);
+    expect('slug' in h.puts[1]!.body).toBe(false);
+    await h.ok(1, 8);
+    expect(await done).toBe(true);
+    expect(h.state.saver.unsaved()).toBe(false);
   });
 
   it('409 → stale; «إعادة التحميل» brings the other editor\'s draft', async () => {

@@ -89,6 +89,11 @@ type Pane = 'outline' | 'preview' | 'inspector';
           <tui-icon icon="@tui.circle-alert" /><span>{{ 'cms.save.invalidMessage' | transloco }}</span>
           @if (firstInvalid()) { <button tuiButton type="button" size="s" appearance="secondary" (click)="focusSection(firstInvalid())">{{ 'cms.save.show' | transloco }}</button> }
         </div>
+      } @else if (state.publishState() === 'scheduled') {
+        <!-- the publish job publishes the draft as it is at the time: say so while editing -->
+        <div class="notice info banner" role="status" [attr.data-testid]="TID.cms.status + '-scheduled-note'">
+          <tui-icon icon="@tui.calendar-clock" /><span>{{ 'cms.editor.scheduledNote' | transloco }}</span>
+        </div>
       }
       @if (sizePct() >= 75) {
         <div class="size" [class.over]="state.docTooLarge()">
@@ -170,7 +175,9 @@ export class SiteEditor {
   private readonly injector = inject(Injector);
   protected readonly origin = inject(DOCUMENT).location.origin;
 
-  readonly state = new PageEditorState({ api: this.api, onSaveFailed: (e) => this.toast.error(e, 'cms.save.failed') });
+  readonly state = new PageEditorState({
+    api: this.api, onSaveFailed: (e) => this.toast.error(e, 'cms.save.failed'), onSlugRefused: (e) => this.toast.error(e, 'cms.page.slugTaken'),
+  });
   readonly keeper = new PreviewTokenKeeper(() => this.api.previewToken(this.pageId()));
   protected readonly previewLang = signal<Lang>('ar');
   protected readonly paneOrder: readonly Pane[] = ['outline', 'preview', 'inspector'];
@@ -184,7 +191,9 @@ export class SiteEditor {
   });
   protected readonly path = computed(() => {
     const m = this.state.meta();
-    return m ? pagePublicPath(m) : null;
+    if (!m) return null;
+    // a refused address is not the page's: the top bar keeps the stored one
+    return pagePublicPath(this.state.slugError()?.slug === m.slug ? { kind: m.kind, slug: this.state.storedSlug() } : m);
   });
   protected readonly sizePct = computed(() => Math.round((this.state.docBytes() / SITE_DOC_LIMITS.maxBytes) * 100));
   readonly anchors = computed(() => this.state.doc().sections.map((s) => s.anchor).filter((a): a is string => !!a));
@@ -303,6 +312,12 @@ export class SiteEditor {
 
   protected async publish(): Promise<void> {
     if (!this.state.meta()) return;
+    // the address shown was refused: publishing now would keep the old one without saying so
+    if (this.state.slugError()) {
+      this.focusSection(null);
+      this.toast.error({ message: this.i18n.t('cms.page.slugFixFirst') });
+      return;
+    }
     await this.state.saver.flush();
     const pagePaths = this.pages() ? new Set(this.pages()!.map((p) => pagePublicPath(p)).filter((p): p is string => !!p)) : null;
     if (pagePaths && this.path()) pagePaths.add(this.path()!);

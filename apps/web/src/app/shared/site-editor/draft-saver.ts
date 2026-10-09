@@ -8,6 +8,8 @@
  *    («عدّل شخص آخر هذه الصفحة. أعد التحميل.»), so the other person's work is never overwritten;
  *  - 422 / 413: the server refused the content → 'invalid' with its issues; the next change tries again;
  *  - a local check (the zod schema) that fails keeps the save from being sent at all → 'invalid' with the paths;
+ *  - a refusal the owner can fix by sending something else (recover(): a slug another page already has) → the owner
+ *    changes what the next body carries and the rest of the changes are saved after the debounce;
  *  - network / 5xx / 429: 'error', retried automatically after 5 s, doubling up to 30 s;
  *  - anything else (403…): 'error', reported once through onFailed; the next change tries again.
  * Pure (signals + an injectable timer), unit-tested in draft-saver.spec.ts.
@@ -82,6 +84,12 @@ export interface DraftSaverOptions<B> {
   onSaved?: (r: SaveAnswer) => void;
   /** a permanent failure (not stale, not invalid, not transient) */
   onFailed?: (err: unknown) => void;
+  /**
+   * A refused save the owner can work around by changing what `body()` sends next (a page / post address another one
+   * already has: 409 cms_slug_taken, 422 cms_slug_invalid). Return true once the body changed: the pending changes
+   * are saved again after the debounce, so nothing else typed is held back by the refused value.
+   */
+  recover?: (err: unknown) => boolean;
 }
 
 export class DraftSaver<B> {
@@ -141,7 +149,13 @@ export class DraftSaver<B> {
   /** Save now (before publishing, leaving the page…): true when nothing unsaved is left. */
   async flush(): Promise<boolean> {
     this.cancel();
-    return this.run();
+    const ok = await this.run();
+    // a refusal recover() worked around: the rest is saved now rather than after the debounce
+    if (!ok && this.state() === 'dirty' && this.pending()) {
+      this.cancel();
+      return this.run();
+    }
+    return ok;
   }
 
   /** Send nothing until reset() (the draft is about to be replaced) or release(). */
@@ -220,6 +234,9 @@ export class DraftSaver<B> {
         if (isStale(e)) {
           this.cancel();
           this.state.set('stale');
+        } else if (this.opts.recover?.(e)) {
+          this.state.set('dirty');
+          this.schedule(this.delay);
         } else if (httpStatus(e) === 422 || httpStatus(e) === 413) {
           const issues = publishIssuesOf(e);
           this.problems.set(issues.length ? issues : [apiCode(e) ?? 'invalid']);

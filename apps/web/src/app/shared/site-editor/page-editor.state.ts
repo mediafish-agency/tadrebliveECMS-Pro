@@ -11,7 +11,7 @@ import {
   type CmsPageDto, type CmsPageNav, type CmsPublishIssue, type CmsPublishResponse, type CmsPublishState, type CmsSavePageDraftRequest,
   type L, type Lang, type SitePageDoc, type SiteSection, type SiteBlockType, type SiteSeo,
 } from '@ecms/shared';
-import { DraftSaver, httpStatus, isStale, publishIssuesOf, type SaveAnswer, type Timers } from './draft-saver';
+import { DraftSaver, apiCode, httpStatus, isStale, publishIssuesOf, type SaveAnswer, type Timers } from './draft-saver';
 import {
   duplicateSection, freshSectionId, insertSection, moveSection, removeSection, sectionIndex, setAt, updateSection, type FieldPath,
 } from './doc-ops';
@@ -31,9 +31,19 @@ export interface PageEditorDeps {
   delayMs?: number;
   /** a save failed for good (not stale, not refused, not transient): tell the user */
   onSaveFailed?: (err: unknown) => void;
+  /** the address typed was refused (taken by another page, or reserved): the rest keeps saving; tell the user once */
+  onSlugRefused?: (err: unknown) => void;
   /** new section ids (tests pass a counter) */
   newId?: () => string;
 }
+
+/** Why the server refused the page's new address (409 cms_slug_taken / 422 cms_slug_invalid). */
+export const SLUG_ERROR_CODES = ['cms_slug_taken', 'cms_slug_invalid'] as const;
+export type SlugErrorCode = (typeof SLUG_ERROR_CODES)[number];
+export const slugErrorCode = (e: unknown): SlugErrorCode | null => {
+  const c = apiCode(e);
+  return (SLUG_ERROR_CODES as readonly (string | null)[]).includes(c) ? (c as SlugErrorCode) : null;
+};
 
 export type PublishOutcome =
   | { ok: true; result: CmsPublishResponse }
@@ -71,6 +81,11 @@ export class PageEditorState {
   readonly previewReload = signal(0);
   /** the preview's scroll position (from the frame's `scroll` messages) for the next reload's #y= */
   readonly scrollY = signal(0);
+  /**
+   * The address the server refused (another page has it, or it is reserved): shown under the address field and never
+   * sent again, so every other change keeps saving; typing another address clears it. Publish waits until it is fixed.
+   */
+  readonly slugError = signal<{ slug: string; code: SlugErrorCode } | null>(null);
 
   readonly saver: DraftSaver<CmsSavePageDraftRequest>;
   readonly saveState = computed(() => this.saver.state());
@@ -94,6 +109,10 @@ export class PageEditorState {
   private readonly newId: () => string;
   /** the slug the server has; a different one is sent with the next save */
   private savedSlug = '';
+  /** the slug the save in flight carries (null: none) */
+  private sentSlug: string | null = null;
+  /** the address the server has (the top bar shows it while a typed one is refused) */
+  readonly storedSlug = (): string => this.savedSlug;
   private pageId = 0;
 
   constructor(private readonly deps: PageEditorDeps) {
@@ -106,6 +125,7 @@ export class PageEditorState {
       delayMs: deps.delayMs,
       onSaved: (r) => this.afterSave(r),
       onFailed: (e) => this.deps.onSaveFailed?.(e),
+      recover: (e) => this.slugRefused(e),
     });
   }
 
@@ -135,6 +155,8 @@ export class PageEditorState {
     const doc = normalizeDoc(draft);
     this.doc.set(doc);
     this.savedSlug = p.slug;
+    this.sentSlug = null;
+    this.slugError.set(null);
     const published = publishedDocOf(p);
     if (published) {
       this.baseline.set(published);
@@ -273,6 +295,7 @@ export class PageEditorState {
     const m = this.meta();
     if (!m) return;
     this.meta.set({ ...m, ...patch });
+    if (patch.slug !== undefined && patch.slug !== this.slugError()?.slug) this.slugError.set(null);
     this.saver.touch();
   }
 
@@ -289,8 +312,20 @@ export class PageEditorState {
   private body(): CmsSavePageDraftRequest {
     const m = this.meta()!;
     const body: CmsSavePageDraftRequest = { draft: this.doc(), title: m.title, nav: m.nav, langs: m.langs, legalVersion: m.legalVersion };
-    if (m.slug !== this.savedSlug) body.slug = m.slug;
+    // a new address, unless the server just refused that very one
+    if (m.slug !== this.savedSlug && m.slug !== this.slugError()?.slug) body.slug = m.slug;
+    this.sentSlug = body.slug ?? null;
     return body;
+  }
+
+  /** DraftSaver.recover: a refused address is kept out of the next saves (the rest saves); true when that changed the body. */
+  private slugRefused(e: unknown): boolean {
+    const code = slugErrorCode(e);
+    if (!code || this.sentSlug === null) return false;
+    this.slugError.set({ slug: this.sentSlug, code });
+    this.sentSlug = null;
+    this.deps.onSlugRefused?.(e);
+    return true;
   }
 
   /** What keeps a save from being sent: the page doc fails its zod schema (paths, 'sections.3.data.items.0.icon'). */
@@ -301,9 +336,10 @@ export class PageEditorState {
 
   private afterSave(r: SaveAnswer): void {
     if (r.draft) this.adoptServerDraft(r.draft);
+    if (this.sentSlug !== null) this.savedSlug = this.sentSlug;
+    this.sentSlug = null;
     const m = this.meta();
     if (m) {
-      this.savedSlug = m.slug;
       if (m.publishState === 'published') this.meta.set({ ...m, publishState: 'changed' });
     }
     this.previewReload.update((n) => n + 1);

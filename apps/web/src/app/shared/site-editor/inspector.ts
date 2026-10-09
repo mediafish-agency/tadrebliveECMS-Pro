@@ -136,12 +136,15 @@ const FIXED_SLUG_KINDS: ReadonlySet<CmsPageKind> = new Set(['home', 'system_404'
                 <bdi dir="ltr" class="fixed-path">{{ publicPath() || '—' }}</bdi>
                 <small class="field-hint">{{ (m.kind === 'system_404' || m.kind === 'system_500' ? 'cms.page.slugSystem' : 'cms.page.slugFixed') | transloco }}</small>
               } @else {
-                <tui-textfield iconStart="@tui.link" [invalid]="!slugOk()">
+                <tui-textfield iconStart="@tui.link" [invalid]="!slugOk() || !!slugRefused()">
                   <label tuiLabel>{{ 'cms.page.slug' | transloco }}@if (slugPrefix()) { · <bdi dir="ltr" class="prefix">/{{ slugPrefix() }}…</bdi>}</label>
                   <input tuiInput dir="ltr" autocomplete="off" spellcheck="false" [readOnly]="readonly()" [ngModel]="slugRest()" (ngModelChange)="onSlug($event)"
                          [attr.data-testid]="TID.cms.field('page.slug')" />
                 </tui-textfield>
                 @if (!slugOk()) { <tui-error [error]="'cms.page.slugInvalid' | transloco" /> }
+                @else if (slugRefused(); as code) {
+                  <tui-error [error]="(code === 'cms_slug_taken' ? 'cms.page.slugTaken' : 'cms.page.slugReserved') | transloco" [attr.data-testid]="TID.cms.field('page.slug') + '-error'" />
+                }
                 @else { <small class="field-hint"><bdi dir="ltr">{{ publicPath() }}</bdi> · {{ 'cms.page.slugHint' | transloco }}</small> }
               }
             </div>
@@ -259,6 +262,11 @@ export class Inspector {
   /** the part after the prefix, as typed */
   protected readonly slugRest = computed(() => (this.slug().startsWith(this.slugPrefix()) ? this.slug().slice(this.slugPrefix().length) : this.slug()));
   protected readonly slugOk = computed(() => this.slug().startsWith(this.slugPrefix()) && CMS_SLUG_RE.test(this.slug()) && this.slug().length <= 120);
+  /** the server refused the address shown (another page has it, or it is reserved) */
+  protected readonly slugRefused = computed(() => {
+    const e = this.state().slugError();
+    return e && e.slug === this.slug() ? e.code : null;
+  });
   protected readonly publicPath = computed(() => {
     const m = this.state().meta();
     return m ? (pagePublicPath({ kind: m.kind, slug: this.slug() }) ?? '') : '';

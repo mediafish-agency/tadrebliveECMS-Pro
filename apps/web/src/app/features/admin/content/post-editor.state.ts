@@ -12,7 +12,7 @@ import {
   type CmsSavePostDraftRequest, type L, type Lang,
 } from '@ecms/shared';
 import { DraftSaver, httpStatus, isStale, publishIssuesOf, type Timers } from '../../../shared/site-editor/draft-saver';
-import type { PublishOutcome } from '../../../shared/site-editor/page-editor.state';
+import { slugErrorCode, type PublishOutcome, type SlugErrorCode } from '../../../shared/site-editor/page-editor.state';
 
 /** What the editor changes (CmsSavePostDraftRequest, every field present). */
 export type PostDraft = Required<Pick<CmsPostDto, 'slug' | 'categoryId' | 'title' | 'excerpt' | 'bodyMd' | 'coverMediaId' | 'authorName' | 'tags' | 'seo' | 'langs' | 'featured'>>;
@@ -104,6 +104,8 @@ export interface PostEditorDeps {
   timers?: Timers;
   delayMs?: number;
   onSaveFailed?: (err: unknown) => void;
+  /** the address was refused (another post has it): the rest keeps saving; tell the user once */
+  onSlugRefused?: (err: unknown) => void;
 }
 
 export class PostEditorState {
@@ -116,8 +118,18 @@ export class PostEditorState {
   private readonly editedSincePublish = signal(false);
   /** bumped after every save: the preview reloads */
   readonly previewReload = signal(0);
+  /**
+   * The address the server refused (another post of the section has it): never sent again — the saves carry the
+   * stored address meanwhile, so every other change keeps saving — until another one is set.
+   */
+  readonly slugError = signal<{ slug: string; code: SlugErrorCode } | null>(null);
   readonly saver: DraftSaver<CmsSavePostDraftRequest>;
   private postId = 0;
+  /** the address the server has, and the one the save in flight carries */
+  private savedSlug = '';
+  private sentSlug: string | null = null;
+  /** the address the server has (a live post's public address: what a change redirects from) */
+  readonly storedSlug = (): string => this.savedSlug;
 
   readonly langs = computed<Lang[]>(() => this.draft()?.langs ?? ['ar']);
   readonly problems = computed(() => (this.draft() ? postSaveProblems(this.draft()!) : []));
@@ -134,12 +146,13 @@ export class PostEditorState {
   constructor(private readonly deps: PostEditorDeps) {
     this.saver = new DraftSaver<CmsSavePostDraftRequest>({
       save: (rev, body) => deps.api.save(this.postId, rev, body),
-      body: () => ({ ...this.draft()! }),
+      body: () => this.body(),
       check: () => this.problems(),
       timers: deps.timers,
       delayMs: deps.delayMs,
-      onSaved: () => this.previewReload.update((n) => n + 1),
+      onSaved: () => this.afterSave(),
       onFailed: (e) => deps.onSaveFailed?.(e),
+      recover: (e) => this.slugRefused(e),
     });
   }
 
@@ -151,6 +164,9 @@ export class PostEditorState {
       const p = await firstValueFrom(this.deps.api.load(id));
       this.post.set(p);
       this.draft.set(draftOf(p));
+      this.savedSlug = p.slug;
+      this.sentSlug = null;
+      this.slugError.set(null);
       this.editedSincePublish.set(false);
       this.saver.reset(p.draftRev, null);
       this.previewReload.update((n) => n + 1);
@@ -165,10 +181,36 @@ export class PostEditorState {
     return this.load(this.postId);
   }
 
+  /** The body of a save: the draft, with the stored address in place of one the server just refused. */
+  private body(): CmsSavePostDraftRequest {
+    const d = this.draft()!;
+    const slug = d.slug === this.slugError()?.slug ? this.savedSlug : d.slug;
+    this.sentSlug = slug;
+    return { ...d, slug };
+  }
+
+  private afterSave(): void {
+    if (this.sentSlug !== null) this.savedSlug = this.sentSlug;
+    this.sentSlug = null;
+    this.previewReload.update((n) => n + 1);
+  }
+
+  /** DraftSaver.recover: a refused address is kept out of the next saves; true when that changed the body. */
+  private slugRefused(e: unknown): boolean {
+    const code = slugErrorCode(e);
+    const sent = this.sentSlug;
+    this.sentSlug = null;
+    if (!code || sent === null || sent === this.savedSlug) return false;
+    this.slugError.set({ slug: sent, code });
+    this.deps.onSlugRefused?.(e);
+    return true;
+  }
+
   /** One or more fields changed: autosaved. */
   patch(p: Partial<PostDraft>): void {
     const d = this.draft();
     if (!d) return;
+    if (p.slug !== undefined && p.slug !== this.slugError()?.slug) this.slugError.set(null);
     const next = { ...d, ...p };
     if (JSON.stringify(next) === JSON.stringify(d)) return;
     this.draft.set(next);

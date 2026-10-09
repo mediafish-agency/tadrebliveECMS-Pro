@@ -68,7 +68,8 @@
       "outline": "Sections",
       "preview": "Preview",
       "inspector": "Properties"
-    }
+    },
+    "scheduledNote": "Publishing is scheduled: every change you save before then goes live with it."
   },
   "outline": {
     "title": "Page sections",
@@ -162,7 +163,10 @@
     "legalVersion": "Version",
     "legalVersionHint": "Recorded with each center's consent at signup. Change it whenever the text changes materially, e.g. 1.1 or 2026-10.",
     "slugFixed": "This page’s address is fixed.",
-    "slugSystem": "This page shows for any missing address or error; it has no address of its own."
+    "slugSystem": "This page shows for any missing address or error; it has no address of its own.",
+    "slugTaken": "Another page already uses this address. Choose another one.",
+    "slugReserved": "The site reserves this address. Choose another one.",
+    "slugFixFirst": "Fix the page’s address before publishing."
   },
   "kinds": {
     "home": "Home page",
@@ -663,7 +667,7 @@
     "coverHint": "Shown at the top of the post and in post lists.",
     "english": "Post offered in English",
     "englishHint": "Shown at /en/…; its English title and body are required to publish.",
-    "slugHint": "A live post’s address changes as soon as it saves, and a redirect from the old address is created automatically.",
+    "slugHint": "A live post’s address changes when you apply it, and the old address redirects to it.",
     "slugInvalid": "Use lowercase letters, digits and dashes only, e.g. attendance-tips",
     "problems": "Some settings have invalid values; changes are not saved until they are fixed.",
     "loadError": "Could not open the post",
@@ -671,7 +675,13 @@
     "create": "Create post",
     "created": "Post created",
     "liveNote": "This post is live: its title, summary and settings change on the site as soon as they save; the body text goes live when you publish.",
-    "previewLite": "An approximate preview of the text; the site shows its final look once published."
+    "previewLite": "An approximate preview of the text; the site shows its final look once published.",
+    "slugApply": "Apply address",
+    "slugApplyTitle": "Change the post’s address?",
+    "slugApplyMessage": "The post is live: the new address “{{to}}” works at once, and visitors of the old address “{{from}}” are redirected to it.",
+    "slugPending": "The new address is not applied yet. Press “Apply address” or Enter.",
+    "slugHintDraft": "The address is saved when you press Enter or leave the field.",
+    "slugTaken": "Another post already uses this address. Choose another one."
   },
   "category": {
     "new": "New section",

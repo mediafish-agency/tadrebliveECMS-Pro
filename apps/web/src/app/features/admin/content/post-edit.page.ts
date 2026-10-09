@@ -74,6 +74,9 @@ type Pane = 'edit' | 'preview';
         </div>
       } @else if (state.saver.state() === 'invalid' || state.problems().length) {
         <div class="notice bad banner" role="alert"><tui-icon icon="@tui.circle-alert" /><span>{{ 'cms.post.problems' | transloco }}</span></div>
+      } @else if (state.publishState() === 'scheduled') {
+        <!-- the publish job publishes the body as it is at the time: say so while editing -->
+        <div class="notice info banner" role="status"><tui-icon icon="@tui.calendar-clock" /><span>{{ 'cms.editor.scheduledNote' | transloco }}</span></div>
       }
       @if (narrow()) {
         <tui-segmented size="s" class="panes" [activeItemIndex]="pane() === 'edit' ? 0 : 1" (activeItemIndexChange)="pane.set($event === 0 ? 'edit' : 'preview')">
@@ -107,14 +110,24 @@ type Pane = 'edit' | 'preview';
                                          [missing]="miss(d.bodyMd)" [hint]="'cms.post.bodyHint' | transloco" (valueChange)="state.patch({ bodyMd: $event })" />
                   }
                   @case ('settings') {
+                    <!-- the address is applied on Enter / leaving the field (a live post: «تطبيق», confirmed), never per keystroke:
+                         a live post's every new address adds 301s from the old one -->
                     <div class="field">
-                      <tui-textfield iconStart="@tui.link" [invalid]="!slugOk()">
-                        <label tuiLabel>{{ 'cms.page.slug' | transloco }}</label>
-                        <input tuiInput dir="ltr" autocomplete="off" spellcheck="false" [readOnly]="ro()" [ngModel]="slug()" (ngModelChange)="onSlug($event)"
-                               [attr.data-testid]="TID.cms.field('slug')" />
-                      </tui-textfield>
+                      <div class="slug-row">
+                        <tui-textfield iconStart="@tui.link" class="grow" [invalid]="!slugOk() || !!slugRefused()">
+                          <label tuiLabel>{{ 'cms.page.slug' | transloco }}</label>
+                          <input tuiInput dir="ltr" autocomplete="off" spellcheck="false" [readOnly]="ro()" [ngModel]="slug()" (ngModelChange)="onSlug($event)"
+                                 (change)="slugLeft()" (keydown.enter)="$event.preventDefault(); applySlug()" [attr.data-testid]="TID.cms.field('slug')" />
+                        </tui-textfield>
+                        @if (!ro() && live() && slugPending()) {
+                          <button tuiButton type="button" size="m" appearance="secondary" [disabled]="!slugOk()" [attr.data-testid]="TID.cms.field('slug') + '-apply'"
+                                  (click)="applySlug()">{{ 'cms.post.slugApply' | transloco }}</button>
+                        }
+                      </div>
                       @if (!slugOk()) { <tui-error [error]="'cms.post.slugInvalid' | transloco" /> }
-                      @else { <small class="field-hint">@if (path()) { <bdi dir="ltr">{{ path() }}</bdi> · }{{ 'cms.post.slugHint' | transloco }}</small> }
+                      @else if (slugRefused()) { <tui-error [error]="'cms.post.slugTaken' | transloco" [attr.data-testid]="TID.cms.field('slug') + '-error'" /> }
+                      @else if (live() && slugPending()) { <small class="field-hint warn">{{ 'cms.post.slugPending' | transloco }}</small> }
+                      @else { <small class="field-hint">@if (path()) { <bdi dir="ltr">{{ path() }}</bdi> · }{{ (live() ? 'cms.post.slugHint' : 'cms.post.slugHintDraft') | transloco }}</small> }
                     </div>
                     @if (kind() === 'help') {
                       <div class="field">
@@ -226,6 +239,8 @@ type Pane = 'edit' | 'preview';
     .panel { display: flex; flex-direction: column; gap: var(--ecms-space-5); }
     .label { font: var(--ecms-font-label); color: var(--ecms-text-2); }
     .field-hint.warn { color: var(--ecms-warn); }
+    .slug-row { display: flex; align-items: flex-start; gap: var(--ecms-space-2); }
+    .slug-row .grow { flex: 1; min-inline-size: 0; }
     .tags { display: flex; flex-wrap: wrap; gap: 4px; min-block-size: 28px; align-items: center; }
     .tag { gap: 2px; padding-inline-end: 2px; }
     .muted { color: var(--ecms-text-3); font: var(--ecms-font-caption); }
@@ -272,6 +287,7 @@ export class CmsPostEditPage {
   readonly state = new PostEditorState({
     api: { load: (id) => this.api.post(id), save: (id, rev, body) => this.api.savePost(id, rev, body), publish: (id, body) => this.api.publishPost(id, body) },
     onSaveFailed: (e) => this.toast.error(e, 'cms.save.failed'),
+    onSlugRefused: (e) => this.toast.error(e, 'cms.post.slugTaken'),
   });
 
   /* the preview: the post preview token (a 404 means the API does not offer it yet: the editor goes full width) */
@@ -299,7 +315,8 @@ export class CmsPostEditPage {
   protected readonly categorySlug = computed(() => this.categories().find((c) => c.id === this.state.draft()?.categoryId)?.slug ?? null);
   protected readonly path = computed(() => {
     const d = this.state.draft();
-    return d ? postPublicPath(this.kind(), this.slug() || d.slug, this.categorySlug()) : null;
+    // the applied address (a typed one is not the post's address until applied)
+    return d ? postPublicPath(this.kind(), d.slug, this.categorySlug()) : null;
   });
   /** the cover in the editor's own preview (the 1280 variant) */
   protected readonly coverSrc = computed(() => {
@@ -311,9 +328,14 @@ export class CmsPostEditPage {
   protected readonly live = computed(() => !!this.state.post()?.publishedAt);
   protected readonly settingsMissing = computed(() => this.kind() === 'help' && this.state.draft()?.categoryId === null);
 
-  /* the slug keeps what was typed until it is valid */
+  /* the slug keeps what was typed; it reaches the draft only when applied (applySlug) */
   protected readonly slug = signal('');
   protected readonly slugOk = computed(() => POST_SLUG_RE.test(this.slug()) && this.slug().length <= CMS_LIMITS.slugMax);
+  /** typed but not applied yet */
+  protected readonly slugPending = computed(() => !!this.state.draft() && this.slug() !== this.state.draft()!.slug);
+  /** the server refused the address shown (another post has it) */
+  protected readonly slugRefused = computed(() => this.state.slugError()?.slug === this.slug());
+  private applying: Promise<boolean> | null = null;
   protected readonly tagText = signal('');
   protected readonly tagError = signal<string | null>(null);
 
@@ -352,9 +374,38 @@ export class CmsPostEditPage {
   }
 
   protected onSlug(v: string): void {
-    const s = v.trim().toLowerCase();
-    this.slug.set(s);
-    if (POST_SLUG_RE.test(s) && s.length <= CMS_LIMITS.slugMax) this.state.patch({ slug: s });
+    this.slug.set(v.trim().toLowerCase());
+  }
+
+  /** Leaving the field applies a draft post's new address (a live post's waits for «تطبيق»: it adds redirects). */
+  protected slugLeft(): void {
+    if (!this.live()) void this.applySlug();
+  }
+
+  /**
+   * The typed address goes into the draft and is saved now: true when there is nothing left to apply. A live post asks
+   * first — its address changes on the site at once and the old one redirects to it (A2 adds the 301s).
+   */
+  applySlug(): Promise<boolean> {
+    this.applying ??= this.doApplySlug().finally(() => (this.applying = null));
+    return this.applying;
+  }
+
+  private async doApplySlug(): Promise<boolean> {
+    const s = this.slug();
+    if (this.ro() || !this.slugPending()) return true;
+    if (!this.slugOk()) return false;
+    if (this.live() && s !== this.state.storedSlug()) {
+      const ok = await this.confirm.ask({
+        title: this.i18n.t('cms.post.slugApplyTitle'),
+        // the addresses are LTR inside an Arabic sentence: isolated so the quotes stay around them
+        message: this.i18n.t('cms.post.slugApplyMessage', { from: `\u2068${this.state.storedSlug()}\u2069`, to: `\u2068${s}\u2069` }),
+        confirmText: this.i18n.t('cms.post.slugApply'), icon: 'link',
+      });
+      if (!ok) return false;
+    }
+    this.state.patch({ slug: s });
+    return this.state.saver.flush();
   }
 
   protected setAuthor(v: L): void {
@@ -378,8 +429,10 @@ export class CmsPostEditPage {
 
   /** The route's canDeactivate: save what is pending; ask before leaving with changes that could not be saved. */
   async canLeave(): Promise<boolean> {
-    if (!this.state.saver.unsaved()) return true;
-    if (await this.state.saver.flush()) return true;
+    // a typed address: a draft post takes it; a live post's is asked about (its old address would redirect)
+    const applied = this.slugPending() && this.slugOk() ? await this.applySlug() : !this.slugPending();
+    if (applied && !this.state.saver.unsaved()) return true;
+    if (applied && (await this.state.saver.flush())) return true;
     return this.confirm.ask({ title: this.i18n.t('cms.editor.leaveTitle'), message: this.i18n.t('cms.editor.leaveMessage'), danger: true, confirmText: this.i18n.t('cms.editor.leave') });
   }
 
