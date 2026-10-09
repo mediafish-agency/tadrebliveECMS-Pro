@@ -49,7 +49,10 @@ function data(epoch: number): SiteData {
       id: 100 + i, kind: 'blog', slug: `post-${i}`, categoryId: null, title: l(`مقال ${i}`, `Post ${i}`), excerpt: l('', ''), body: l('نص', 'Text'),
       coverMediaId: null, authorName: null, tags: ['أخبار'], seo: null, langs: ['ar', 'en'], publishedAt: '2026-10-01T10:00:00Z', updatedAt: null, featured: false,
     }))],
-    categories: [{ id: 10, kind: 'help', slug: 'reception', name: l('شاشة الاستقبال', 'Reception'), description: l('', ''), icon: 'monitor', sort: 1 }],
+    categories: [
+      { id: 10, kind: 'help', slug: 'reception', name: l('شاشة الاستقبال', 'Reception'), description: l('', ''), icon: 'monitor', sort: 1 },
+      { id: 11, kind: 'help', slug: 'arabic-only', name: l('قسم عربي', ''), description: l('', ''), icon: 'monitor', sort: 2 },
+    ],
     redirects: [
       { fromPath: '/old-pricing', toPath: '/pricing', code: 301 }, { fromPath: '/promo', toPath: '/p/spring', code: 302 },
       { fromPath: '/evil', toPath: '//evil.com', code: 301 }, { fromPath: '/js', toPath: 'javascript:alert(1)', code: 301 }, { fromPath: '/bad-code', toPath: '/x', code: 307 },
@@ -218,6 +221,8 @@ describe('ecms-site routes', () => {
     expect((await call('/help/reception/print-receipt')).status).toBe(200);
     expect((await call('/help/reception/nope')).status).toBe(404);
     expect((await call('/help/reception/print-receipt/extra')).status).toBe(404);
+    expect((await call('/help/arabic-only')).status).toBe(200);
+    expect((await call('/en/help/arabic-only')).status).toBe(404); // no English name: no English page
   });
 
   it('the no-JS lead form result (?sent=1) is rendered, never stored', async () => {

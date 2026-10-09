@@ -216,7 +216,6 @@ export function clientTexts(lang: Lang): Record<string, string> {
   const keys: ChromeKey[] = [
     'eRequired', 'eName', 'ePhone', 'eEmail', 'eMessageShort', 'eRate', 'eNetwork', 'eServer', 'fSending', 'consentSaved',
     'findSent', 'findResendWait', 'findResend', 'findBadCode', 'findBadCodePlain', 'findExpired', 'findLocked', 'findUnavailable', 'findNone', 'findOpen', 'findCodeHint',
-    'signinShape', 'signinRequired',
   ];
   return Object.fromEntries(keys.map((k) => [k, CHROME[k][lang]]));
 }

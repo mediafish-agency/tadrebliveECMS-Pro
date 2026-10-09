@@ -211,7 +211,11 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
       const [cat, slug, extra] = rest.split('/');
       const category = cat ? snap.categoriesBySlug.get(cat) : undefined;
       if (!category || extra !== undefined) return { type: 'not-found', lang, path: fullPath };
-      if (!slug) return { type: 'view', view: { kind: 'help-category', category }, lang, path: fullPath, query: {}, cache: true };
+      if (!slug) {
+        // a category without a name in this language has no page there (the sitemap leaves it out too)
+        if (!category.name[lang]?.trim()) return { type: 'not-found', lang, path: fullPath };
+        return { type: 'view', view: { kind: 'help-category', category }, lang, path: fullPath, query: {}, cache: true };
+      }
       const hit = snap.helpByPath.get(`${cat}/${slug}`);
       if (!hit || !hit.post.langs.includes(lang) || !hit.post.title[lang] || !hit.post.body[lang]) return { type: 'not-found', lang, path: fullPath };
       return { type: 'view', view: { kind: 'help-article', category: hit.category, post: hit.post }, lang, path: fullPath, query: {}, cache: true };
