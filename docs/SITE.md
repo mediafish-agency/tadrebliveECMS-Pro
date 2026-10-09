@@ -105,7 +105,9 @@ it throws), so content can never take a page down. Markdown renders in linear ti
 - **CSP** (set per response; Caddy adds its own only when absent): exactly §1.6 —
   `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self';
   connect-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none';
-  upgrade-insecure-requests`, plus `frame-src https://www.youtube-nocookie.com` only on a page with a video facade
+  upgrade-insecure-requests`; `/signin` adds `https://*.<TENANT_BASE_DOMAIN>` to `form-action` (its answer is a 302 to
+  the center's sign-in, and browsers apply form-action to a form's redirects); plus `frame-src
+  https://www.youtube-nocookie.com` only on a page with a video facade
   (the frame loads on click). No inline script: site.js reads three JSON data blocks — `#ecms-site` (SiteClientConfig),
   `#ecms-site-texts` (the copy-deck texts it shows) and `#ecms-site-api` (endpoints); JSON-LD is a data block too.
 - `Referrer-Policy: strict-origin-when-cross-origin`, `X-Content-Type-Options: nosniff`, `X-Robots-Tag: noindex` on

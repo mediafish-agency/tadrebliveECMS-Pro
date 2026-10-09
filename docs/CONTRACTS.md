@@ -626,7 +626,10 @@ shared names below.
   poll or the API's purge, `X-ECMS-Site-Key`); **the port opens only after the first load** (a restart is Caddy's
   retry, then its fallback page; `deploy/site-check.mjs` waits for it); `SITE_DATABASE_URL`'s own `options` are merged
   with `SITE_SESSION_OPTIONS` (ours last: the statement / lock / idle-in-transaction timeouts always apply); the unit
-  runs with `NODE_ENV=production` (I1). `docs/SITE.md` is the operators' reference.
+  runs with `NODE_ENV=production` (I1). **CSP:** `/signin` (not its find view) adds the center hosts to `form-action`
+  (`https://*.<TENANT_BASE_DOMAIN>`; development `http://*.<base>:*`): its GET answers 302 to the center's
+  `/admin/login`, and browsers enforce `form-action` on a form's redirects — found by the front-door e2e; every other
+  page keeps the §1.6 policy exactly. `docs/SITE.md` is the operators' reference.
 - **I1 (infra) as integrated.** Caddy split into `deploy/caddy/{common,api,files,spa,platform,center,wildcard-tls}.
   caddy` with the platform block's state switch (`import prod platform_spa` = Release 0, `platform_site` = M1.0;
   `deploy-caddy.sh` refuses M1.0 until ecms-site answers `/` 200 HTML); `/__site` never leaves Caddy (also as sent);
@@ -642,6 +645,7 @@ shared names below.
 - **Billing (pre-existing bug, fixed here).** A whole-center monthly run inserts its charges in statements of
   `INSERT_CHUNK` (1000) rows, in the same transaction: one INSERT of a big center passed PostgreSQL's 65 535 bind
   parameters ("bind message has N parameter formats but 0 parameters").
+  `refund_sources` rows are written newest payment first (their id order is the draw order).
 
 ### Odoo channel: `docs/ODOO-ECMS-API.md` v1 (p1-0's; read-only for O1 and A1)
 - Frozen: transport and auth (JSON-RPC `POST {ODOO_API_URL}`, `publickey` + `Authorization: Bearer`), the validation
