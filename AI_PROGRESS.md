@@ -332,6 +332,16 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
     - O2 has partial files in mf_ecms_billing_api.
     - Resumed 2026-10-09 with individual background agents. Wave 1: S1, A1, A2, W1, W3 builders, plus review-and-fix for A3 and C1b. Wave 2 next: I1, W2, O2, then reviews.
     - Worktrees and ports: s-i1 3320, s-a1 3321, s-a2 3322, s-a3 3323, s-s1 3324 (site 3424), s-c1 3325, s-w1 3326, s-w2 3327, s-w3 3328 (web = 43xx).
+  - **Stage 2 status (2026-10-09 evening).**
+    - All packages are built.
+    - Independent review + fix is done for A1, A2, A3, C1b, S1, W3 and I1. W1 and W2 reviews are running.
+    - O2 (Odoo Phase 2 side) is done: 142/142 Odoo tests; the branded pay page works with the standard form (spike O2-0); not committed (Odoo repos).
+    - The integration lead is running on branch saas-p1-int (~/ecms-wt/s-p10). It merges a3, a1, a2, c1b, s1, w3, i1 and applies the lead items listed in the scratchpad integration-notes.md (role enforcement on the platform engine, shared contracts, signup config endpoint, unified purge, preview bridge, billing chunked-insert fix, odoo-ecms.sh db-filter).
+  - **Owner to know:**
+    - O2's first test run reached finance199 and wrote 31 rejected-auth rows into mf_ecms_billing_log (ids 1–31, client_id NULL). Cleanup SQL was given to the owner.
+    - The ECMS modules were found already installed in finance199. They need `-u` on 8017 and a restart of 8018.
+  - **Pre-existing bug found by reviews:** modules/billing/plans.ts bulk insert can exceed PostgreSQL's 65 535-parameter limit for a big center. Being fixed in saas-p1-int.
+  - **Production rollout order for Phase 1:** I1 review, mirrored in docs/OPS.md §2.1 on saas-i1.
   - **Release 0 code DEPLOYED 2026-10-08 21:33: PRODUCTION = ec44c4e** (saas-r0; VERSION carries `markers=admin-base-capable`). The owner approved it.
     - Backup ran at 21:28.
     - Migrations: 0 failed.
