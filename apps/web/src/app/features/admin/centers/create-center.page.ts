@@ -160,7 +160,8 @@ export class CreateCenterPage {
 
   private async loadLead(raw: string | undefined): Promise<void> {
     const id = Number(raw);
-    if (!Number.isInteger(id) || id <= 0) return;
+    // a conversion is the lead page's (lead:read + tenant:provision); a typed ?lead= without lead access is ignored
+    if (!Number.isInteger(id) || id <= 0 || !this.access.can('lead:read')) return;
     try {
       const l = await firstValueFrom(this.models.get<{ name: string; centerName: string | null; phoneE164: string | null }>('lead', id));
       const p: LeadPrefill = { id, name: l.name, centerName: l.centerName, phone: l.phoneE164 };
@@ -264,13 +265,15 @@ export class CreateCenterPage {
   private async closeLead(): Promise<void> {
     const lead = this.prefill();
     const r = this.result();
-    if (!lead || !r) return;
+    if (!lead || !r || !this.access.can('lead:update')) return;
     try {
       await firstValueFrom(this.models.update('lead', lead.id, { status: 'won' }));
       // the status change itself is logged by the lead hook (A1); this note names the center
-      await firstValueFrom(this.models.create('lead-activity', {
-        leadId: lead.id, kind: 'note', body: this.i18n.t('platform.leads.convertedNote', { slug: r.slug }),
-      }));
+      if (this.access.can('lead-activity:create')) {
+        await firstValueFrom(this.models.create('lead-activity', {
+          leadId: lead.id, kind: 'note', body: this.i18n.t('platform.leads.convertedNote', { slug: r.slug }),
+        }));
+      }
       void this.badges.refresh(); // «العملاء المحتملون» counts new leads: this one may have been one
     } catch (e) {
       this.toast.error(e);
