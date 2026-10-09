@@ -9,9 +9,9 @@
  * automatic rollback of both processes, the pre-flight refusals, --rollback with its floors (admin-base-capable,
  * ecms-site), an unreadable Caddy config, the 5 releases kept.
  */
-import { spawn } from 'node:child_process';
-import { hkdfSync, randomBytes } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -33,6 +33,54 @@ describe('deploy/site-check.mjs: the site key', () => {
     expect(siteKeyOf(Buffer.alloc(32, 1).toString('base64'))).toBe('rYKclfezB0jq-qTAjq-gIi173wOF9RS4efPvhv7kpl0');
     expect(siteKeyOf(SECRET)).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(() => siteKeyOf(randomBytes(16).toString('base64'))).toThrow('not base64 of 32 bytes');
+  });
+
+  it('equals the one-line derivation of docs/OPS.md §12.3 (a manual check on the VPS)', () => {
+    const ops = readFileSync(join(ROOT, 'docs/OPS.md'), 'utf8');
+    const line = /node (?:--\S+ )*-e '(const c=require\("crypto"\);[^']+)'/.exec(ops)?.[1];
+    expect(line, 'the one-liner in docs/OPS.md').toBeTruthy();
+    const out = spawnSync(process.execPath, ['-e', line!], { env: { ...process.env, ECMS_SECRET_KEY: SECRET }, encoding: 'utf8' });
+    expect(out.status, out.stderr).toBe(0);
+    expect(out.stdout).toBe(siteKeyOf(SECRET));
+  });
+});
+
+describe('deploy/systemd/ecms-site.service', () => {
+  const unit = readFileSync(join(ROOT, 'deploy/systemd/ecms-site.service'), 'utf8');
+  const values = (key: string) => [...unit.matchAll(new RegExp(`^${key}=(.*)$`, 'gm'))].map((m) => m[1]!);
+  const execStart = values('ExecStart')[0] ?? '';
+
+  it('runs the release\'s dist/site/main.js with a 256 MB heap, under 400M / 512M, from the API\'s env file', () => {
+    expect(values('ExecStart')).toHaveLength(1);
+    expect(execStart).toMatch(/ \/usr\/bin\/node --max-old-space-size=256 (--\S+ )*dist\/site\/main\.js$/);
+    expect(values('WorkingDirectory')).toEqual(['/srv/ecms/current/api']);
+    expect(values('EnvironmentFile')).toEqual(['/etc/ecms/api.env']);
+    expect(values('MemoryHigh')).toEqual(['400M']);
+    expect(values('MemoryMax')).toEqual(['512M']);
+    expect(values('Restart')).toEqual(['always']);
+  });
+
+  it('is confined: its own user, read-only /srv/ecms, strict system protection, loopback only', () => {
+    expect(values('DynamicUser')).toEqual(['yes']);
+    expect(values('User')).toEqual([]); // never `ecms`: it could read .pgpass, the backups, /etc/ecms/*
+    expect(values('ProtectSystem')).toEqual(['strict']);
+    expect(values('ReadOnlyPaths')).toEqual(['/srv/ecms']);
+    expect(values('ReadWritePaths')).toEqual([]);
+    expect(values('NoNewPrivileges')).toEqual(['true']);
+    expect(values('CapabilityBoundingSet')).toEqual(['']);
+    // BIND forced to loopback whatever api.env says; SITE_PORT (3001 = Caddy's `(prod)` upstream) from the env file
+    expect(execStart).toMatch(/^\/usr\/bin\/env (\S+=\S+ )*BIND=127\.0\.0\.1 /);
+    expect(execStart).not.toMatch(/SITE_PORT=/);
+  });
+
+  it('never holds the staff secrets: no DB_PASSWORD or retired keys, a JWT_SECRET that is no secret (env.ts wants ≥ 32)', () => {
+    expect(values('UnsetEnvironment').join(' ').split(/\s+/)).toEqual(expect.arrayContaining(['DB_PASSWORD', 'ECMS_SECRET_KEYS_OLD']));
+    const jwt = / JWT_SECRET=(\S+) /.exec(execStart)?.[1] ?? '';
+    expect(jwt).toBe('ecms-site-never-signs-or-verifies-a-token');
+    expect(jwt.length).toBeGreaterThanOrEqual(32);
+    // the DB server's CA reaches it as a credential copy (the dynamic user cannot read /etc/ecms)
+    expect(values('LoadCredential')).toEqual(['db-ca.pem:/etc/ecms/db-ca.pem']);
+    expect(execStart).toContain(' DB_SSL_CA=${CREDENTIALS_DIRECTORY}/db-ca.pem ');
   });
 });
 

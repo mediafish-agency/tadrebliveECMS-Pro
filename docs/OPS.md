@@ -527,15 +527,19 @@ The DB server is shared with other clients: **no restart, nothing touched but th
    CREATE ROLE ecms_site_ro LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT CONNECTION LIMIT 5;
    \password ecms_site_ro
    ```
-2. One `pg_hba.conf` line, next to the `ecms_app` one (back the file up first; TLS like the API):
+2. One `pg_hba.conf` line (`SHOW hba_file;` names the file; copy it to `<file>.bak-<date>` first). PostgreSQL takes
+   the first line that matches, so it goes **above the existing host lines**, next to the `ecms_app` lines (TLS like
+   the API):
 
    ```text
    hostssl  ecms_platform  ecms_site_ro  162.243.84.124/32  scram-sha-256
    ```
 
-   then `SELECT pg_reload_conf();` and check the line was taken:
-   `SELECT line_number, error FROM pg_hba_file_rules WHERE 'ecms_site_ro' = ANY(user_name) OR error IS NOT NULL;`
-   (no error row). Never `systemctl restart postgresql`.
+   Before reloading, check the file as PostgreSQL will read it (the view reads the file on disk, not the loaded rules):
+   `SELECT line_number, error FROM pg_hba_file_rules WHERE error IS NOT NULL;` must return **0 rows** (otherwise put
+   the backup back). Only then `SELECT pg_reload_conf();`, and check the line is there:
+   `SELECT line_number, database, user_name, address FROM pg_hba_file_rules WHERE 'ecms_site_ro' = ANY(user_name);`.
+   Never `systemctl restart postgresql`.
 3. The grants: platform migration 0002 grants the role what it reads when it exists; it ran on production before the
    role, so apply them now — and again whenever a later migration adds a table the site reads — with
    **`scripts/dev/site-ro-grants.sql`** (grants and the role's two settings only: no role, no password; safe to rerun).
@@ -560,10 +564,14 @@ The DB server is shared with other clients: **no restart, nothing touched but th
 ### 12.2 Installing the unit
 
 `deploy/systemd/ecms-site.service`: its own dynamic user (not `ecms`: it cannot read `.pgpass`, the backups, the
-imports or `/etc/ecms/*`, nor see or signal ecms-api), `/etc/ecms/api.env` without `DB_PASSWORD`, the DB CA copied in
-as a credential, `--max-old-space-size=256`, `MemoryHigh=400M`, `MemoryMax=512M`, read-only `/srv/ecms`,
-`ProtectSystem=strict`, a system-call filter; loopback only (`BIND`, `SITE_PORT`). Once, after a release with
-`api/dist/site/main.js` is live:
+imports or `/etc/ecms/*`, nor see or signal ecms-api), `/etc/ecms/api.env` without the staff secrets (`DB_PASSWORD`
+and `ECMS_SECRET_KEYS_OLD` removed, `JWT_SECRET` replaced by a placeholder that is no secret: the renderer faces the
+internet and never signs or checks a token), the DB CA copied in as a credential, `--max-old-space-size=256`,
+`MemoryHigh=400M`, `MemoryMax=512M`, read-only `/srv/ecms`, `ProtectSystem=strict`, a system-call filter; loopback
+only (`BIND=127.0.0.1` forced by the unit, `SITE_PORT` from the env file, 3001 = Caddy's upstream). It needs systemd ≥
+247 (`LoadCredential=`; `systemctl --version`), and the release readable by any user (`scripts/deploy.sh` sets
+`a+rX`; check `sudo -u nobody test -r /srv/ecms/current/api/dist/site/main.js && echo readable`). Once, after a
+release with `api/dist/site/main.js` is live:
 1. `/etc/ecms/api.env`: `SITE_DATABASE_URL` (§12.1) and `FILES_DIR=/var/lib/ecms/files` (§12.4); `ECMS_SECRET_KEY` is
    already set. Check key names only: `ssh root@162.243.84.124 "grep -cE '^(SITE_DATABASE_URL|ECMS_SECRET_KEY|DB_SSL_CA)=.' /etc/ecms/api.env"`
    → 3 (the unit reads the CA from `/etc/ecms/db-ca.pem`, `DB_SSL_CA`'s file). Then `systemctl restart ecms-api` (it
@@ -572,7 +580,8 @@ as a credential, `--max-old-space-size=256`, `MemoryHigh=400M`, `MemoryMax=512M`
 
    ```bash
    scp deploy/systemd/ecms-site.service root@162.243.84.124:/etc/systemd/system/ecms-site.service
-   ssh root@162.243.84.124 'systemctl daemon-reload && systemctl enable --now ecms-site && sleep 3 && systemctl is-active ecms-site &&
+   ssh root@162.243.84.124 'systemd-analyze verify /etc/systemd/system/ecms-site.service &&
+     systemctl daemon-reload && systemctl enable --now ecms-site && sleep 3 && systemctl is-active ecms-site &&
      cd /srv/ecms/current && sudo -u ecms node --env-file=/etc/ecms/api.env ops/site-check.mjs --release /srv/ecms/current --wait 20'
    ```
 
@@ -598,6 +607,15 @@ it with the API's helper (`api/dist/cms/site-key.js` `siteKeyFrom`) and ecms-sit
 `deriveSiteKey`): a difference would make every purge a 403, so it fails the deploy. The key is never printed. Test
 vector (in `scripts/test/deploy.spec.ts`; the API's and ecms-site's specs should pin it too): the key of 32 bytes of
 `0x01` is `rYKclfezB0jq-qTAjq-gIi173wOF9RS4efPvhv7kpl0`.
+
+A manual check on the VPS, the key never shown (the same derivation in one line; `deploy.spec.ts` checks it equals the
+script's):
+
+```bash
+# on the VPS, as root: ecms-site's health with the key, piped straight into curl's header file
+cd /tmp && sudo -u ecms node --env-file=/etc/ecms/api.env -e 'const c=require("crypto");process.stdout.write(Buffer.from(c.hkdfSync("sha256",Buffer.from(process.env.ECMS_SECRET_KEY,"base64"),Buffer.alloc(0),"ecms:site-key",32)).toString("base64url"))' \
+  | sed 's/^/X-ECMS-Site-Key: /' | curl -sS -H @- -w ' %{http_code}\n' http://127.0.0.1:3001/__site/health
+```
 
 Then, once Caddy routes the platform to ecms-site (or with `SITE_SERVES=1`): `curl -H 'Host: ecms.tadreb.live'
 127.0.0.1:<SITE_PORT>/` must answer 200 HTML. Either check failing rolls both processes back (§5).
