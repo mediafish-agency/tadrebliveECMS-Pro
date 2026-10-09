@@ -15,6 +15,7 @@ import { EmptyState } from '../../../shared/ui/empty-state';
 import { CmsApi } from './cms-api';
 import { CMS_TID } from './cms-tid';
 import { GlobalEditorState } from './global-editor.state';
+import { OpenGlobalEditors } from './open-globals';
 
 /**
  * A `cms_globals` editor for a screen: loads the key, autosaves its draft with If-Match and is disposed with the screen.
@@ -23,6 +24,7 @@ import { GlobalEditorState } from './global-editor.state';
 export function injectGlobalEditor<K extends CmsGlobalKey>(key: K): GlobalEditorState<K> {
   const api = inject(CmsApi);
   const toast = inject(Toast);
+  const open = inject(OpenGlobalEditors, { optional: true });
   const state = new GlobalEditorState<K>({
     key,
     load: () => api.global(key),
@@ -31,7 +33,18 @@ export function injectGlobalEditor<K extends CmsGlobalKey>(key: K): GlobalEditor
     onSaveFailed: (e) => toast.error(e, 'cms.save.failed'),
   });
   void state.load();
+  const any = state as unknown as GlobalEditorState<CmsGlobalKey>;
+  open?.add(any);
+  // closing or reloading the tab with a change not stored yet: it is sent, and the browser asks to stay
+  const beforeUnload = (e: BeforeUnloadEvent) => {
+    if (!state.saver.unsaved()) return;
+    void state.saver.flush();
+    e.preventDefault();
+  };
+  window.addEventListener('beforeunload', beforeUnload);
   inject(DestroyRef).onDestroy(() => {
+    open?.remove(any);
+    window.removeEventListener('beforeunload', beforeUnload);
     // a pending change still goes out when the screen closes (the saver drops nothing it was given)
     void state.saver.flush().finally(() => state.dispose());
   });
