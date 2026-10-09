@@ -125,14 +125,19 @@ export function assertInvoiceable(s: Pick<SubscriptionRow, 'billingMode'>, plan:
   if (s.billingMode === 'free' || !plan.billable) throw saasError('plan_not_billable');
 }
 
-/** Candidates of the lifecycle tick: billable subscriptions with a timer due today. */
-export async function dueSubscriptionIds(conn: PlatformConn, today: string): Promise<number[]> {
+/**
+ * Candidates of the lifecycle tick: billable subscriptions with a timer due today. `restrictions: false` (enforcement
+ * off) leaves out the timers whose only move reduces access (grace end → read_only, read-only end → locked / ended):
+ * they would be blocked anyway, every 15 minutes, for every unpaid trial while billing is off.
+ */
+export async function dueSubscriptionIds(conn: PlatformConn, today: string, opts: { restrictions?: boolean } = {}): Promise<number[]> {
+  const restricting = opts.restrictions === false ? sql`false` : sql`true`;
   const r = await conn.execute(sql`
     select id from subscriptions where billing_mode = 'invoice' and (
       (state = 'trialing' and trial_ends_at <= ${today}::date)
       or (state = 'active' and current_period_end < ${today}::date)
-      or (state = 'past_due' and grace_ends_at <= ${today}::date)
-      or (state in ('read_only', 'cancelled') and read_only_ends_at <= ${today}::date)
+      or (${restricting} and state = 'past_due' and grace_ends_at <= ${today}::date)
+      or (${restricting} and state in ('read_only', 'cancelled') and read_only_ends_at <= ${today}::date)
       or (state = 'locked' and locked_ends_at <= ${today}::date))
     order by id`);
   return (r.rows as { id: number }[]).map((x) => Number(x.id));

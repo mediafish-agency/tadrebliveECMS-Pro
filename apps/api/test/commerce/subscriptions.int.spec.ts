@@ -242,8 +242,11 @@ describe.skipIf(!h.up)('plans, subscriptions and the lifecycle (integration)', (
       expect(last).toMatchObject({ kind: 'state_changed', fromState: 'trialing', toState: 'past_due', actor: 'system', reason: 'trial_end', shadow: false });
 
       await platformDb().update(saasSubscriptions).set({ graceEndsAt: yesterday(), exemptUntil: null }).where(eq(saasSubscriptions.tenantId, standard));
+      // enforcement off: a timer whose only move restricts is not even picked up
+      expect(await dueSubscriptionIds(platformDb(), cairoToday(), { restrictions: false })).not.toContain((await subOf(standard)).id);
+      expect(await dueSubscriptionIds(platformDb(), cairoToday())).toContain((await subOf(standard)).id);
       const r2 = await tick();
-      expect(r2).toMatchObject({ moved: 0, blocked: 1 });
+      expect(r2).toMatchObject({ checked: 0, moved: 0, blocked: 0 });
       expect((await subOf(standard)).state).toBe('past_due');
       // the owner's banner data: past_due, full access, no checkout while billing is off
       const view = await h.call<CenterSubscriptionView>('GET', API.saas.subscription, { host: centerHost(standardSlug), token: ownerToken });

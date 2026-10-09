@@ -5,8 +5,9 @@
  *  - `billingReady` = billing enabled, no kill switch, and a fresh successful Odoo ping (OdooService.billingReady);
  *  - the lifecycle timers.
  * With billing off (Phase 1 in production) this means: a trial that ends moves to `past_due` (full access, the banner),
- * and nothing is ever restricted — the grace end is `blocked` (enforcement off) and retried by later ticks. A subscription
- * that was down for several windows catches up one step at a time (at most 4 per tick).
+ * and nothing is ever restricted — the grace end would be `blocked` (enforcement off), so the tick does not even pick
+ * those timers up until enforcement is shadow / on. A subscription that was down for several windows catches up one
+ * step at a time (at most 4 per tick).
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { cairoToday } from '@ecms/shared';
@@ -48,9 +49,9 @@ export class LifecycleService {
 
   private async run(now: Date): Promise<LifecycleTickResult> {
     const out: LifecycleTickResult = { checked: 0, moved: 0, shadow: 0, blocked: 0, failed: 0 };
-    const ids = await dueSubscriptionIds(platformDb(), cairoToday(now));
-    if (!ids.length) return out;
     const ctx = await this.context(now);
+    const ids = await dueSubscriptionIds(platformDb(), cairoToday(now), { restrictions: ctx.enforcement !== 'off' });
+    if (!ids.length) return out;
     for (const id of ids) {
       out.checked++;
       try {
