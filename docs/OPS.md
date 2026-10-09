@@ -238,12 +238,23 @@ Cloudflare build of Caddy installed, the token in Caddy's environment, Caddy res
 
    ```bash
    scp .tmp/caddy-cf-dl/caddy-cf root@162.243.84.124:/usr/bin/caddy.cloudflare
-   ssh root@162.243.84.124 'echo "22e29521abb1ce00c030192f3c6f9126ecd84c431a672872d04095c1b1c15aba  /usr/bin/caddy.cloudflare" | sha256sum -c - &&
-     chmod 0755 /usr/bin/caddy.cloudflare && cp -p /usr/bin/caddy /usr/bin/caddy.standard &&
-     mkdir -p /etc/systemd/system/caddy.service.d && printf "%s\n" "[Service]" "EnvironmentFile=-/etc/caddy/caddy.env" "ExecStart=" \
-       "ExecStart=/usr/bin/caddy run --config /etc/caddy/Caddyfile" > /etc/systemd/system/caddy.service.d/cloudflare.conf &&
-     sudo -u caddy /usr/bin/caddy.cloudflare validate --config /etc/caddy/Caddyfile --adapter caddyfile &&
-     mv /usr/bin/caddy.cloudflare /usr/bin/caddy && systemctl daemon-reload && systemctl restart caddy && systemctl is-active caddy'
+   # a) prepare: nothing the running Caddy uses changes. caddy.standard is copied once only (a second run must not
+   #    overwrite it with the Cloudflare build) and must have no DNS module
+   ssh root@162.243.84.124 'set -e
+     echo "22e29521abb1ce00c030192f3c6f9126ecd84c431a672872d04095c1b1c15aba  /usr/bin/caddy.cloudflare" | sha256sum -c -
+     chmod 0755 /usr/bin/caddy.cloudflare
+     [ -e /usr/bin/caddy.standard ] || cp -p /usr/bin/caddy /usr/bin/caddy.standard
+     if /usr/bin/caddy.standard list-modules | grep -q "^dns\.providers\."; then echo "caddy.standard is not the standard build"; exit 1; fi
+     sudo -u caddy /usr/bin/caddy.cloudflare validate --config /etc/caddy/Caddyfile --adapter caddyfile'
+   # b) switch (every host restarts once); if Caddy does not come back, the standard binary and unit go back by themselves
+   ssh root@162.243.84.124 'mkdir -p /etc/systemd/system/caddy.service.d &&
+     printf "%s\n" "[Service]" "EnvironmentFile=-/etc/caddy/caddy.env" "ExecStart=" "ExecStart=/usr/bin/caddy run --config /etc/caddy/Caddyfile" \
+       > /etc/systemd/system/caddy.service.d/cloudflare.conf &&
+     cp -p /usr/bin/caddy.cloudflare /usr/bin/caddy.new && mv /usr/bin/caddy.new /usr/bin/caddy &&
+     systemctl daemon-reload && systemctl restart caddy && sleep 2 && systemctl is-active caddy ||
+     { echo "Caddy did not come back: the standard binary and unit go back"; cp -p /usr/bin/caddy.standard /usr/bin/caddy.new &&
+       mv /usr/bin/caddy.new /usr/bin/caddy; rm -f /etc/systemd/system/caddy.service.d/cloudflare.conf; systemctl daemon-reload;
+       systemctl restart caddy; systemctl is-active caddy; exit 1; }'
    ```
 
    The drop-in loads the token and drops `--environ` (§4.3). `-` = a missing env file is no error: a restart never
@@ -259,8 +270,9 @@ Cloudflare build of Caddy installed, the token in Caddy's environment, Caddy res
    → `CN = *.ecms.tadreb.live`).
 
 Back: `deploy-caddy.sh --rollback` to the file before (centers return to on-demand certificates, still valid); the
-binary: `cp -p /usr/bin/caddy.standard /usr/bin/caddy && rm /etc/systemd/system/caddy.service.d/cloudflare.conf &&
-systemctl daemon-reload && systemctl restart caddy` (only with a set that does not import the wildcard file).
+binary: `cp -p /usr/bin/caddy.standard /usr/bin/caddy.new && mv /usr/bin/caddy.new /usr/bin/caddy && rm
+/etc/systemd/system/caddy.service.d/cloudflare.conf && systemctl daemon-reload && systemctl restart caddy` (only with a
+set that does not import the wildcard file; a copy straight onto the running binary fails with "Text file busy").
 Rotating the token: write the new one as in step 2, `systemctl restart caddy`.
 
 ### 4.5 Release 0's Caddy changes
