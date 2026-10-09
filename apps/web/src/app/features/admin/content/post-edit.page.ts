@@ -482,6 +482,8 @@ export class CmsPostEditPage {
       scheduledAt: this.state.post()?.publishAt ?? null,
       sectionName: () => '',
       pageLevelLabel: this.i18n.t(`cms.post.kind.${this.kind()}`),
+      // the category and the cover are one value for both languages
+      perLanguage: (issue) => issue.path !== 'categoryId' && issue.path !== 'coverMediaId',
       fieldName: (_sid, p) => this.fieldName(p),
       publish: (opts) => this.state.publish(opts),
     };

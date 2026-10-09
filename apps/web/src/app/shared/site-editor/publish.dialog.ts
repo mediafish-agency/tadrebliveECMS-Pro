@@ -30,6 +30,8 @@ export interface PublishDialogData {
   sections?: readonly SiteSection[];
   /** the «where» of an issue that is not in a section (default «إعدادات الصفحة»; a post says «المقال») */
   pageLevelLabel?: string;
+  /** false for a field that is one value in every language (an image, a video): its row names no language */
+  perLanguage?: (issue: CmsPublishIssue) => boolean;
   publish: (opts: { publishAt: string | null; note: string | null }) => Promise<PublishOutcome>;
 }
 
@@ -166,7 +168,7 @@ export class PublishDialog {
   protected readonly serverIssues = signal<CmsPublishIssue[] | null>(null);
   protected readonly issues = computed(() => this.serverIssues() ?? this.d.issues);
   /** one row per field and problem, naming the languages it affects («بالعربية والإنجليزية») */
-  protected readonly grouped = computed(() => groupIssues(this.issues()));
+  protected readonly grouped = computed(() => groupIssues(this.issues(), this.d.perLanguage));
   protected readonly date = new FormControl<string | null>(cairoToday());
   protected readonly time = new FormControl<string | null>('09:00');
   private readonly tick = signal(0);

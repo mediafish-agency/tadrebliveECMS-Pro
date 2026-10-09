@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyPageDoc, newSection, type SitePageDoc, type SiteSection } from '@ecms/shared';
 import { setAt } from './doc-ops';
-import { changeSummary, groupIssues, publishIssues } from './publish-check';
+import { changeSummary, groupIssues, issuePerLanguage, publishIssues } from './publish-check';
 
 const L = (ar: string, en: string) => ({ ar, en });
 
@@ -114,5 +114,24 @@ describe('groupIssues', () => {
       { sectionId: 'b', path: 'primary', lang: null, code: 'link_broken' },
     ]);
     expect(g.map((x) => `${x.issue.sectionId}:${x.issue.path}:${x.langs.join('+')}`)).toEqual(['a:title:ar+en', 'a:media:en', 'null:langs:en', 'b:primary:']);
+  });
+
+  it('a required image or video id is one value: its row names no language; texts and alt texts keep theirs', () => {
+    const doc = {
+      sections: [{ id: 'img001', type: 'image', variant: 'default', data: { media: null, caption: { ar: '', en: '' }, items: [{ title: { ar: '', en: '' } }] } }],
+      seo: { title: { ar: '', en: '' }, description: { ar: '', en: '' } },
+    } as never;
+    const issues = [
+      { sectionId: 'img001', path: 'media', lang: 'ar', code: 'required' },
+      { sectionId: 'img001', path: 'media', lang: 'en', code: 'required' },
+      { sectionId: 'img001', path: 'caption', lang: 'en', code: 'required' },
+      { sectionId: 'img001', path: 'items.0.title', lang: 'ar', code: 'required' },
+      { sectionId: 'img001', path: 'media', lang: 'en', code: 'alt_missing' },
+      { sectionId: 'img001', path: 'gone', lang: 'ar', code: 'required' },
+    ] as const;
+    const g = groupIssues(issues, (i) => issuePerLanguage(doc, i));
+    expect(g.map((x) => `${x.issue.path}:${x.issue.code}:${x.langs.join('+')}`)).toEqual([
+      'media:required:', 'caption:required:en', 'items.0.title:required:ar', 'media:alt_missing:en', 'gone:required:ar',
+    ]);
   });
 });

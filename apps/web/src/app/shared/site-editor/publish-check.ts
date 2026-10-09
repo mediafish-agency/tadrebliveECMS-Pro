@@ -14,7 +14,7 @@
 import {
   CMS_LIMITS, isSafeHref, missingRequired, type CmsMediaDto, type CmsPageKind, type CmsPublishIssue, type L, type Lang, type SitePageDoc, type SiteSection,
 } from '@ecms/shared';
-import { pathKey } from './doc-ops';
+import { getAt, pathKey } from './doc-ops';
 import { isBrokenLink } from './links';
 
 export interface PublishCheckInput {
@@ -125,14 +125,35 @@ export function changeSummary(before: SitePageDoc | null, after: SitePageDoc): C
   return { added, removed, changed, reordered, seo, none: !added.length && !removed.length && !changed.length && !reordered && !seo && !!before };
 }
 
-/** Issues of the same field and problem merged, with the languages they concern (in order of first appearance). */
-export function groupIssues(issues: readonly CmsPublishIssue[]): { issue: CmsPublishIssue; langs: ('ar' | 'en')[] }[] {
+/**
+ * Issues of the same field and problem merged, with the languages they concern (in order of first appearance).
+ * `perLanguage(issue)` = false for a field that is one value for every language (an image, a video, a category): the
+ * API reports a required one once per offered language, but the dialog must not ask for it «بالعربية والإنجليزية».
+ */
+export function groupIssues(
+  issues: readonly CmsPublishIssue[], perLanguage: (issue: CmsPublishIssue) => boolean = () => true,
+): { issue: CmsPublishIssue; langs: ('ar' | 'en')[] }[] {
   const out = new Map<string, { issue: CmsPublishIssue; langs: ('ar' | 'en')[] }>();
   for (const i of issues) {
     const key = `${i.sectionId ?? ''}|${i.path}|${i.code}`;
     const g = out.get(key) ?? { issue: i, langs: [] };
-    if (i.lang && !g.langs.includes(i.lang)) g.langs.push(i.lang);
+    if (i.lang && !g.langs.includes(i.lang) && perLanguage(i)) g.langs.push(i.lang);
     out.set(key, g);
   }
   return [...out.values()];
+}
+
+const isText = (v: unknown): boolean => !!v && typeof v === 'object' && typeof (v as L).ar === 'string' && typeof (v as L).en === 'string';
+
+/**
+ * Whether an issue of this page names languages: a missing value that is not a bilingual text (an image, a YouTube
+ * id, a list) is one value for both languages; every other problem (alt text, SEO lengths, the page title…) is per
+ * language. A path the document does not hold keeps its languages.
+ */
+export function issuePerLanguage(doc: SitePageDoc, issue: CmsPublishIssue): boolean {
+  if (issue.code !== 'required' || !issue.sectionId) return true;
+  const section = doc.sections.find((s) => s.id === issue.sectionId);
+  const path = issue.path.split('.').map((seg) => (/^\d+$/.test(seg) ? Number(seg) : seg));
+  const value = section ? getAt(section.data, path) : undefined;
+  return value === undefined || isText(value);
 }

@@ -29,7 +29,7 @@ import { Outline } from './outline';
 import { PageEditorState } from './page-editor.state';
 import { PreviewTokenKeeper } from './preview';
 import { PreviewPane } from './preview-pane';
-import { changeSummary, publishIssues } from './publish-check';
+import { changeSummary, issuePerLanguage, publishIssues } from './publish-check';
 import { PublishDialog, type PublishDialogData, type PublishDialogResult } from './publish.dialog';
 import { ShareDialog, type ShareDialogData } from './share.dialog';
 
@@ -329,6 +329,7 @@ export class SiteEditor {
       baseline: this.state.baselineKind(),
       scheduledAt: this.state.meta()?.publishAt ?? null,
       sectionName: (id) => this.sectionName(id),
+      perLanguage: (issue) => issuePerLanguage(doc, issue),
       fieldName: (sid, p) => this.fieldName(sid, p),
       publish: (opts) => this.state.publish(opts),
     };
