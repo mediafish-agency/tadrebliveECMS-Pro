@@ -5,30 +5,11 @@ import {
   API, CMS_IF_MATCH_HEADER, cmsRevTag,
   type CmsCreatePageRequest, type CmsGlobalDto, type CmsGlobalKey, type CmsMediaDto, type CmsMediaUploadMeta, type CmsPageDto, type CmsPageListItem,
   type CmsPostDto, type CmsPreviewTokenResponse, type CmsPublishRequest, type CmsPublishResponse, type CmsSaveDraftResponse, type CmsSavePageDraftRequest,
-  type CmsSavePostDraftRequest, type CmsVersionDto, type PlatformSecretStatus, type PlatformSecretWrite, type PlatformSettingDto, type PlatformSettingKey, type PlatformSettings,
+  type CmsSavePostDraftRequest, type CmsVersionDto, type CmsYoutubePosterRequest, type PlatformSecretStatus, type PlatformSecretWrite, type PlatformSettingDto, type PlatformSettingKey, type PlatformSettings,
 } from '@ecms/shared';
 import { mediaFormData, type PreparedMedia } from '../../../shared/site-editor/image-prepare';
 
 const ifMatch = (rev: number) => new HttpHeaders({ [CMS_IF_MATCH_HEADER]: cmsRevTag(rev) });
-
-/**
- * POST (CmsPreviewTokenResponse): a post's 5-minute preview token — `API.platform.cms.postPreviewToken` on saas-p1-int
- * (A2 serves it); NOT in this branch's @ecms/shared routes.ts, so the URL is built here until the merge. An API without
- * it (404) leaves the post editor on its own approximate preview (markdown-lite).
- */
-export const postPreviewTokenUrl = (id: number) => `${API.platform.cms.postDraft(id).replace(/\/draft$/, '')}/preview-token`;
-
-/**
- * POST (CmsPreviewTokenResponse): a post's 24-hour «معاينة على الهاتف» link — `API.platform.cms.postShareLink` on
- * saas-p1-int (A2 serves it); NOT in this branch's @ecms/shared routes.ts, so the URL is built here until the merge.
- */
-export const postShareLinkUrl = (id: number) => `${API.platform.cms.postDraft(id).replace(/\/draft$/, '')}/share-link`;
-
-/**
- * POST {youtubeId} (CmsMediaDto): capture a YouTube video's poster into the media library (A2's media controller,
- * `cms:edit`) — `API.platform.cms.youtubePoster` with CmsYoutubePosterRequest on saas-p1-int; built here until the merge.
- */
-export const CMS_YOUTUBE_POSTER_URL = `${API.platform.cms.media}/youtube-poster`;
 
 /**
  * OWNER: W2. The platform CMS endpoints (API.platform.cms.*, docs/SAAS-DESIGN.md §9 Phase 1 endpoints; A2 serves
@@ -96,10 +77,10 @@ export class CmsApi {
     return this.http.post<CmsPublishResponse>(API.platform.cms.postPublish(id), body);
   }
   postPreviewToken(id: number): Observable<CmsPreviewTokenResponse> {
-    return this.http.post<CmsPreviewTokenResponse>(postPreviewTokenUrl(id), {});
+    return this.http.post<CmsPreviewTokenResponse>(API.platform.cms.postPreviewToken(id), {});
   }
   postShareLink(id: number): Observable<CmsPreviewTokenResponse> {
-    return this.http.post<CmsPreviewTokenResponse>(postShareLinkUrl(id), {});
+    return this.http.post<CmsPreviewTokenResponse>(API.platform.cms.postShareLink(id), {});
   }
 
   /* ------------------------------------------------------------------ media */
@@ -120,7 +101,7 @@ export class CmsApi {
     return this.http.delete(API.platform.cms.mediaItem(id));
   }
   youtubePoster(youtubeId: string): Observable<CmsMediaDto> {
-    return this.http.post<CmsMediaDto>(CMS_YOUTUBE_POSTER_URL, { youtubeId });
+    return this.http.post<CmsMediaDto>(API.platform.cms.youtubePoster, { youtubeId } satisfies CmsYoutubePosterRequest);
   }
 
   /* ------------------------------------------------------------------ platform settings and secrets (A3) */

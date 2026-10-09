@@ -9,7 +9,7 @@
  * bytes again (magic bytes, dimensions, metadata) and stores them content-addressed; it never trusts this step.
  * The geometry (fitWithin, variantWidths, coverCrop) is pure and unit-tested in image-prepare.spec.ts.
  */
-import { MEDIA_LIMITS, OG_IMAGE } from '@ecms/shared';
+import { CMS_MEDIA_UPLOAD_FIELDS, MEDIA_LIMITS, OG_IMAGE } from '@ecms/shared';
 
 /**
  * Why a file could not be prepared: not an image we take, not decodable, larger than MEDIA_INPUT_MAX_BYTES before
@@ -61,7 +61,7 @@ export function variantWidths(width: number): number[] {
 }
 
 /** The multipart field of a variant (A2's media endpoint: `w640`, `w1280`, `w1920`). */
-export const variantField = (w: number): string => `w${w}`;
+export const variantField = (w: number): string => CMS_MEDIA_UPLOAD_FIELDS.variant(w);
 
 export interface CropRect {
   sx: number;
@@ -178,9 +178,9 @@ export const mediaFileName = (img: PreparedImage, prefix: string): string =>
  */
 export function mediaFormData(media: PreparedMedia, meta: unknown): FormData {
   const form = new FormData();
-  form.append('original', media.original.blob, mediaFileName(media.original, 'original'));
+  form.append(CMS_MEDIA_UPLOAD_FIELDS.original, media.original.blob, mediaFileName(media.original, 'original'));
   for (const v of media.variants) form.append(variantField(v.width), v.blob, mediaFileName(v, 'w'));
-  form.append('og', media.og.blob, mediaFileName(media.og, 'og'));
-  form.append('meta', JSON.stringify(meta));
+  form.append(CMS_MEDIA_UPLOAD_FIELDS.og, media.og.blob, mediaFileName(media.og, 'og'));
+  form.append(CMS_MEDIA_UPLOAD_FIELDS.meta, JSON.stringify(meta));
   return form;
 }

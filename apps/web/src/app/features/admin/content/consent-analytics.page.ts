@@ -5,7 +5,7 @@ import { TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfie
 import { TuiBadge, TuiButtonLoading, TuiSegmented, TuiStatus, TuiSwitch, TuiTabs } from '@taiga-ui/kit';
 import { firstValueFrom } from 'rxjs';
 import {
-  ADMIN_SETTABLE_SECRET_KEYS, AnalyticsSettingsSchema,
+  ADMIN_SETTABLE_SECRET_KEYS, AnalyticsSettingsSchema, TID,
   type ConsentTextsGlobal, type L, type Lang, type PlatformSecretStatus, type PlatformSettings,
 } from '@ecms/shared';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -17,7 +17,6 @@ import { PageHeader } from '../../../core/ui/page-header';
 import { BilingualText } from '../../../shared/site-editor/bilingual-text';
 import { apiCode, httpStatus } from '../../../shared/site-editor/draft-saver';
 import { CmsApi } from './cms-api';
-import { CMS_TID } from './cms-tid';
 import { missingMarks } from './global-editor.state';
 import { GlobalFrame, injectCmsAccess, injectGlobalEditor } from './global-frame';
 import { LabelFor } from '../../../shared/site-editor/label-for';
@@ -226,7 +225,7 @@ export function analyticsProblems(a: Analytics): string[] {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CmsConsentAnalyticsPage {
-  protected readonly CMS_TID = CMS_TID;
+  protected readonly CMS_TID = TID.cms;
   private readonly api = inject(CmsApi);
   private readonly auth = inject(AuthService);
   private readonly toast = inject(Toast);

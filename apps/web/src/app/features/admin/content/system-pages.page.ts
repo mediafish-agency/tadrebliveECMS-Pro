@@ -4,7 +4,7 @@ import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiButton, TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { TuiButtonLoading } from '@taiga-ui/kit';
 import { firstValueFrom } from 'rxjs';
-import type { CmsPageKind, CmsPageListItem, L } from '@ecms/shared';
+import { TID, type CmsPageKind, type CmsPageListItem, type L } from '@ecms/shared';
 import { Toast } from '../../../core/feedback/toast.service';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { AppDatePipe } from '../../../core/i18n/pipes';
@@ -12,7 +12,6 @@ import { PageHeader } from '../../../core/ui/page-header';
 import { PublishChip } from '../../../shared/site-editor/editor-ui';
 import { EmptyState } from '../../../shared/ui/empty-state';
 import { CmsApi } from './cms-api';
-import { CMS_TID } from './cms-tid';
 import { injectCmsAccess } from './global-frame';
 
 /** The editable error pages: ecms-site answers 404 / 500 with them (looked up by kind; they have no address). */
@@ -75,7 +74,7 @@ export const SYSTEM_PAGES: readonly { kind: CmsPageKind; slug: string; code: str
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CmsSystemPagesPage {
-  protected readonly CMS_TID = CMS_TID;
+  protected readonly CMS_TID = TID.cms;
   private readonly api = inject(CmsApi);
   private readonly router = inject(Router);
   private readonly toast = inject(Toast);

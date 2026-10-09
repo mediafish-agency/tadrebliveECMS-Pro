@@ -4,7 +4,7 @@ import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiSegmented } from '@taiga-ui/kit';
 import { firstValueFrom } from 'rxjs';
-import { CMS_REDIRECT_CODES, CMS_REDIRECT_LIMITS, cmsRedirectFrom, isSafeRedirectTo, type CmsRedirectCode, type L } from '@ecms/shared';
+import { CMS_REDIRECT_CODES, CMS_REDIRECT_LIMITS, TID, cmsRedirectFrom, isSafeRedirectTo, type CmsRedirectCode, type L } from '@ecms/shared';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
@@ -14,7 +14,6 @@ import { EcmsDialogs, dialogContext } from '../../../core/ui/dialogs';
 import { PageHeader } from '../../../core/ui/page-header';
 import { ListView } from '../../../engine/list/list-view';
 import { httpStatus } from '../../../shared/site-editor/draft-saver';
-import { CMS_TID } from './cms-tid';
 import { LabelFor } from '../../../shared/site-editor/label-for';
 
 export const REDIRECT_MODEL = 'cms-redirect';
@@ -191,7 +190,7 @@ export class RedirectDialog {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CmsRedirectsPage {
-  protected readonly CMS_TID = CMS_TID;
+  protected readonly CMS_TID = TID.cms;
   protected readonly model = REDIRECT_MODEL;
   protected readonly columns = ['fromPath', 'toPath', 'code', 'auto', 'createdAt'];
   private readonly auth = inject(AuthService);

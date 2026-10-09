@@ -2,8 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiIcon } from '@taiga-ui/core';
+import { TID } from '@ecms/shared';
 import { AuthService } from '../../../core/auth/auth.service';
-import { CMS_TID } from './cms-tid';
 import { CONTENT_NAV } from './content-meta';
 
 
@@ -54,7 +54,7 @@ import { CONTENT_NAV } from './content-meta';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ContentLayout {
-  protected readonly CMS_TID = CMS_TID;
+  protected readonly CMS_TID = TID.cms;
   private readonly auth = inject(AuthService);
   protected readonly items = computed(() => {
     this.auth.user();

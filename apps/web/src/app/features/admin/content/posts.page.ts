@@ -3,7 +3,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import { TuiTabs } from '@taiga-ui/kit';
-import type { CmsPostKind, Domain } from '@ecms/shared';
+import { TID, type CmsPostKind, type Domain } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { AuthService } from '../../../core/auth/auth.service';
 import { Toast } from '../../../core/feedback/toast.service';
@@ -12,7 +12,6 @@ import { EcmsDialogs } from '../../../core/ui/dialogs';
 import { PageHeader } from '../../../core/ui/page-header';
 import { ListView } from '../../../engine/list/list-view';
 import { CATEGORY_MODEL, POST_MODEL, loadCategories, type CategoryRow } from './categories';
-import { CMS_TID } from './cms-tid';
 import { CategoryDialog, NewPostDialog, type CategoryDialogData, type NewPostData } from './post-dialogs';
 
 type Tab = 'posts' | 'categories';
@@ -65,7 +64,7 @@ type Tab = 'posts' | 'categories';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CmsPostsPage {
-  protected readonly CMS_TID = CMS_TID;
+  protected readonly CMS_TID = TID.cms;
   protected readonly kind = (inject(ActivatedRoute).snapshot.data['kind'] as CmsPostKind) ?? 'blog';
   protected readonly postModel = POST_MODEL;
   protected readonly categoryModel = CATEGORY_MODEL;

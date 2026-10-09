@@ -382,5 +382,9 @@ export const TID = {
     status: 'cms-status', saved: 'cms-saved', publish: 'cms-publish', publishNow: 'cms-publish-now', schedule: 'cms-schedule',
     history: 'cms-history', restore: (versionNo: number) => `cms-restore-${versionNo}`, shareLink: 'cms-share-link', stale: 'cms-stale',
     mediaUpload: 'cms-media-upload', mediaItem: (id: number) => `cms-media-${id}`, mediaAlt: 'cms-media-alt',
+    /* W2's content screens (integration): the content menu, posts, redirects, globals, consent & analytics, system pages */
+    nav: (key: string) => `cms-nav-${key}`, newPost: 'cms-new-post', postRow: (id: number) => `cms-post-${id}`, newRedirect: 'cms-new-redirect',
+    globalSave: 'cms-global-save', globalPublish: 'cms-global-publish', secret: (key: string) => `cms-secret-${key}`,
+    analyticsSave: 'cms-analytics-save', createSystemPage: (kind: string) => `cms-create-${kind}`,
   },
 } as const;

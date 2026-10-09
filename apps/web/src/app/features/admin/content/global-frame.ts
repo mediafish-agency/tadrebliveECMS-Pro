@@ -13,7 +13,6 @@ import { PageHeader } from '../../../core/ui/page-header';
 import { PublishChip, SaveStateLine } from '../../../shared/site-editor/editor-ui';
 import { EmptyState } from '../../../shared/ui/empty-state';
 import { CmsApi } from './cms-api';
-import { CMS_TID } from './cms-tid';
 import { GlobalEditorState } from './global-editor.state';
 import { OpenGlobalEditors } from './open-globals';
 
@@ -135,7 +134,7 @@ export function injectCmsAccess() {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class GlobalFrame {
-  protected readonly CMS_TID = CMS_TID;
+  protected readonly CMS_TID = TID.cms;
   protected readonly TID = TID;
   readonly state = input.required<GlobalEditorState<CmsGlobalKey>>();
   readonly title = input.required<string>();
