@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { odooBillingReady, type OdooPingResult } from '@ecms/shared';
-import { odooChecklist } from './odoo-checklist';
+import { odooChecklist, odooCodeKey } from './odoo-checklist';
 
 const ping = (over: Partial<OdooPingResult> = {}): OdooPingResult => ({
   ok: true, error: null, environment: 'test', dryRun: false, company: { id: 1, name: 'Tadreb', vat: '123' }, currency: 'EGP', journalOk: true,
@@ -14,8 +14,17 @@ describe('«اختبار الاتصال»: the Odoo readiness checklist', () => 
   it('a failed call: the error, the environment and «not ready» only', () => {
     const rows = odooChecklist(ping({ ok: false, error: 'invalid_credentials', billingReady: false }));
     expect(rows).toEqual([
-      { key: 'connection', ok: false, value: 'invalid_credentials' }, { key: 'environment', ok: null, value: 'test' }, { key: 'billingReady', ok: false, value: null },
+      { key: 'connection', ok: false, value: 'invalid_credentials', explain: 'platform.settings.odoo.errors.invalid_credentials' },
+      { key: 'environment', ok: null, value: 'test', explain: 'platform.settings.odoo.env.test' },
+      { key: 'billingReady', ok: false, value: null },
     ]);
+  });
+
+  it('explains the known error / reason codes only (the others show the code)', () => {
+    expect(odooCodeKey('not_configured')).toBe('platform.settings.odoo.errors.not_configured');
+    expect(odooCodeKey('whatsapp_debug_logging')).toBe('platform.settings.odoo.errors.whatsapp_debug_logging');
+    expect(odooCodeKey('something_else')).toBeNull();
+    expect(odooCodeKey(null)).toBeNull();
   });
 
   it('a ready Odoo: every check passes and billing is ready', () => {

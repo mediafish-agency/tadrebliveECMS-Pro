@@ -40,7 +40,11 @@ form:not(.form-grid) { display: flex; flex-direction: column; gap: var(--ecms-sp
 .check[data-ok='false'] tui-icon { color: var(--ecms-bad); }
 .check[data-ok='na'] tui-icon { color: var(--ecms-text-3); }
 .check-label { color: var(--ecms-text); }
-.check-value { color: var(--ecms-text-2); font-size: 13px; text-align: end; overflow-wrap: anywhere; }
+.check-value { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; color: var(--ecms-text-2); font-size: 13px; text-align: end; overflow-wrap: anywhere; }
+.check-value .code { color: var(--ecms-text-3); font-size: 12px; }
+.divider { margin-block: var(--ecms-space-5) var(--ecms-space-1); }
+.sub-title + .row-actions, .sub-title + .muted { margin-block-start: var(--ecms-space-2); }
+.result { flex-wrap: wrap; }
 .row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2); }
 .result { display: flex; align-items: center; gap: var(--ecms-space-2); }
 

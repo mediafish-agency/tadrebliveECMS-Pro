@@ -18,15 +18,42 @@ export interface CheckRow {
   ok: boolean | null;
   /** what Odoo answered, as plain text (names, codes, numbers) */
   value: string | null;
+  /** an i18n key (platform.settings.odoo.*) that says the value in words, when the console knows it */
+  explain?: string | null;
 }
+
+/**
+ * Error keys of `ping` / reason codes of `send_otp` the console explains in words (docs/ODOO-ECMS-API.md §4 and the
+ * client's transport errors; ODOO_OTP_REASONS): platform.settings.odoo.errors.<code>. Others show the code only.
+ */
+export const ODOO_EXPLAINED_CODES: ReadonlySet<string> = new Set([
+  'not_configured', 'timeout', 'unreachable', 'bad_envelope', 'missing_credentials', 'invalid_credentials', 'client_suspended',
+  'production_disabled', 'ip_not_allowed', 'unknown_call_name', 'internal_error', 'otp_not_installed',
+  'dry_run', 'otp_app_not_configured', 'sms_not_configured', 'sms_failed', 'whatsapp_not_configured', 'whatsapp_debug_logging',
+  'whatsapp_template_unusable', 'whatsapp_failed',
+]);
+
+/** The i18n key that explains an Odoo error / reason code, or null. */
+export function odooCodeKey(code: string | null | undefined): string | null {
+  return code && ODOO_EXPLAINED_CODES.has(code) ? `platform.settings.odoo.errors.${code}` : null;
+}
+
+const envKey = (env: string | null | undefined): string | null =>
+  env === 'test' || env === 'production' ? `platform.settings.odoo.env.${env}` : null;
 
 export function odooChecklist(p: OdooPingResult): CheckRow[] {
   const row = (key: CheckKey, ok: boolean | null, value: string | null = null): CheckRow => ({ key, ok, value });
-  if (!p.ok) return [row('connection', false, p.error), row('environment', null, p.environment), row('billingReady', false)];
+  if (!p.ok) {
+    return [
+      { ...row('connection', false, p.error), explain: odooCodeKey(p.error) },
+      { ...row('environment', null, p.environment), explain: envKey(p.environment) },
+      row('billingReady', false),
+    ];
+  }
   const enabled = p.providers.filter((x) => x.state !== 'disabled');
   return [
     row('connection', true, p.schemaVersion ? `v${p.schemaVersion}` : null),
-    row('environment', null, p.environment + (p.dryRun ? ' · dry run' : '')),
+    { ...row('environment', null, p.environment + (p.dryRun ? ' · dry run' : '')), explain: p.dryRun ? 'platform.settings.odoo.env.dryRun' : envKey(p.environment) },
     row('company', !!p.company, p.company ? p.company.name + (p.company.vat ? ` · ${p.company.vat}` : '') : null),
     row('currency', p.currency === 'EGP', p.currency),
     row('journal', p.journalOk, p.journal ? `${p.journal.name} (${p.journal.code})` : null),

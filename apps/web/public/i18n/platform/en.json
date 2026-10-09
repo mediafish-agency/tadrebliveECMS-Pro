@@ -563,7 +563,34 @@
       "sent": "Sent",
       "notSent": "Not sent",
       "lastCallback": "Last Odoo callback",
-      "noCallback": "No callbacks yet. Payment callbacks arrive once billing is on."
+      "noCallback": "No callbacks yet. Payment callbacks arrive once billing is on.",
+      "env": {
+        "test": "Test",
+        "production": "Production",
+        "dryRun": "Test without a sandbox company: requests are validated, nothing is sent or written"
+      },
+      "errors": {
+        "not_configured": "Odoo is not configured on this server yet",
+        "timeout": "Odoo did not answer in time",
+        "unreachable": "The Odoo server cannot be reached",
+        "bad_envelope": "Odoo answered in an unexpected format",
+        "missing_credentials": "No credentials were sent",
+        "invalid_credentials": "The key or the secret is wrong",
+        "client_suspended": "The ECMS client is suspended in Odoo",
+        "production_disabled": "Production is not enabled for this client in Odoo",
+        "ip_not_allowed": "This server's address is not allowed in Odoo",
+        "unknown_call_name": "The Odoo addon is older than required",
+        "internal_error": "Internal error in Odoo",
+        "otp_not_installed": "The verification-code addon is not installed in Odoo",
+        "dry_run": "Dry run: no code was actually sent",
+        "otp_app_not_configured": "The verification-code addon is not configured in Odoo",
+        "sms_not_configured": "No SMS provider is configured",
+        "sms_failed": "The SMS could not be sent",
+        "whatsapp_not_configured": "WhatsApp is not configured",
+        "whatsapp_debug_logging": "The WhatsApp account logs messages in debug mode; turn it off first so codes are never logged",
+        "whatsapp_template_unusable": "The WhatsApp verification template is not approved or not usable",
+        "whatsapp_failed": "WhatsApp delivery failed"
+      }
     }
   },
   "staff": {

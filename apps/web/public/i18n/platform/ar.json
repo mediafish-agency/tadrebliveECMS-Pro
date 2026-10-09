@@ -563,7 +563,34 @@
       "sent": "تم الإرسال",
       "notSent": "لم يُرسل",
       "lastCallback": "آخر إشعار من Odoo",
-      "noCallback": "لا توجد إشعارات بعد. تصل إشعارات السداد مع تفعيل التحصيل."
+      "noCallback": "لا توجد إشعارات بعد. تصل إشعارات السداد مع تفعيل التحصيل.",
+      "env": {
+        "test": "تجريبية",
+        "production": "الإنتاج",
+        "dryRun": "تجريبية دون شركة اختبار: تُقبل الطلبات ولا يُرسل أو يُسجَّل شيء"
+      },
+      "errors": {
+        "not_configured": "لم يُضبط الاتصال بـ Odoo على هذا الخادم بعد",
+        "timeout": "انتهت مهلة الانتظار دون رد من Odoo",
+        "unreachable": "تعذّر الوصول إلى خادم Odoo",
+        "bad_envelope": "رد Odoo بصيغة غير متوقعة",
+        "missing_credentials": "بيانات الاتصال غير مرسلة",
+        "invalid_credentials": "المفتاح أو كلمة السر غير صحيحة",
+        "client_suspended": "حساب ECMS موقوف في Odoo",
+        "production_disabled": "بيئة الإنتاج غير مفعّلة لهذا الحساب في Odoo",
+        "ip_not_allowed": "عنوان هذا الخادم غير مسموح به في Odoo",
+        "unknown_call_name": "إصدار الإضافة في Odoo أقدم من المطلوب",
+        "internal_error": "خطأ داخلي في Odoo",
+        "otp_not_installed": "إضافة رموز التحقق غير مثبتة في Odoo",
+        "dry_run": "وضع تجريبي: لم يُرسل الرمز فعليًا",
+        "otp_app_not_configured": "إضافة رموز التحقق غير مضبوطة في Odoo",
+        "sms_not_configured": "لا يوجد مزود رسائل نصية مضبوط",
+        "sms_failed": "تعذّر إرسال الرسالة النصية",
+        "whatsapp_not_configured": "واتساب غير مضبوط",
+        "whatsapp_debug_logging": "حساب واتساب في وضع التسجيل التفصيلي؛ أوقفه أولًا حتى لا تُسجَّل الرموز",
+        "whatsapp_template_unusable": "قالب رسالة التحقق في واتساب غير معتمد أو غير صالح",
+        "whatsapp_failed": "تعذّر الإرسال عبر واتساب"
+      }
     }
   },
   "staff": {

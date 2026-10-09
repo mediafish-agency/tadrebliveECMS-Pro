@@ -14,7 +14,7 @@ import { SettingsSection } from '../../settings/center/settings-section';
 import { AdminApi, isMissingEndpoint } from '../admin-api';
 import { ADMIN_TID } from '../admin-tid';
 import { PlatformAccess } from '../platform-access';
-import { odooChecklist, type CheckRow } from './odoo-checklist';
+import { odooChecklist, odooCodeKey, type CheckRow } from './odoo-checklist';
 
 /**
  * «التكاملات» → Odoo (docs/SAAS-DESIGN.md §3, §5.6): the connection is configured on the server (ODOO_API_URL,
@@ -52,12 +52,16 @@ import { odooChecklist, type CheckRow } from './odoo-checklist';
             <li class="check" [attr.data-ok]="c.ok === null ? 'na' : c.ok">
               <tui-icon [icon]="c.ok === null ? '@tui.info' : c.ok ? '@tui.circle-check' : '@tui.circle-x'" />
               <span class="check-label">{{ 'platform.settings.odoo.checks.' + c.key | transloco }}</span>
-              <bdi class="check-value" dir="auto">{{ c.value ?? '' }}</bdi>
+              <span class="check-value">
+                @if (c.explain) { <span class="explain">{{ c.explain | transloco }}</span> }
+                @if (c.value) { <bdi dir="ltr" class="mono code">{{ c.value }}</bdi> }
+              </span>
             </li>
           }
         </ul>
       }
 
+      <hr class="divider" />
       <h3 class="sub-title">{{ 'platform.settings.odoo.testOtp' | transloco }}</h3>
       <p class="muted">{{ 'platform.settings.odoo.testOtpHint' | transloco }}</p>
       <div class="form-grid">
@@ -79,11 +83,15 @@ import { odooChecklist, type CheckRow } from './odoo-checklist';
               {{ (o.sent ? 'platform.settings.odoo.sent' : 'platform.settings.odoo.notSent') | transloco }}
             </span>
             @if (o.channel) { <span>{{ 'platform.settings.otp.channel.' + o.channel | transloco }}</span> }
-            @if (o.reasonCode) { <bdi dir="ltr" class="mono muted">{{ o.reasonCode }}</bdi> }
+            @if (o.reasonCode) {
+              @if (codeKey(o.reasonCode); as k) { <span>{{ k | transloco }}</span> }
+              <bdi dir="ltr" class="mono muted">{{ o.reasonCode }}</bdi>
+            }
           </span>
         }
       </div>
 
+      <hr class="divider" />
       <h3 class="sub-title">{{ 'platform.settings.odoo.lastCallback' | transloco }}</h3>
       <p class="muted">{{ 'platform.settings.odoo.noCallback' | transloco }}</p>
     </ecms-settings-section>
@@ -108,6 +116,7 @@ export class PlatformIntegrationsSection {
   });
   readonly phone = new FormControl<string | null>(null, { validators: [Validators.required, egMobileValidator] });
   readonly prefer = new FormControl<OtpPrefer>('sms_first', { nonNullable: true });
+  protected readonly codeKey = odooCodeKey;
   protected readonly preferLabel = (p: unknown): string => this.i18n.t(`platform.settings.odoo.preferOptions.${String(p)}`);
 
   async ping(): Promise<void> {
