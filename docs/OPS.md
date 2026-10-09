@@ -624,7 +624,11 @@ Then, once Caddy routes the platform to ecms-site (or with `SITE_SERVES=1`): `cu
 
 The CMS's images live in `FILES_DIR=/var/lib/ecms/files` (content-addressed `p/<aa>/<sha256>-<w>.<ext>`): the API
 writes them, Caddy serves them as `/files/*` (§4.1), the nightly backup mirrors them off-site (§6.2). Without
-`FILES_DIR` in `api.env` they would go to `./.data/files` inside the release and be lost with it.
+`FILES_DIR` in `api.env` they would go to `./.data/files` inside the release, which ecms-api cannot even write
+(`ProtectSystem=strict`, only `/var/lib/ecms` is writable) and which goes with the next deploy. So `scripts/deploy.sh`
+refuses, before the upload, a release that stores media (`api/dist/core/media`: every Phase 1 release) while
+`api.env` has no absolute `FILES_DIR` or the directory does not exist: set it and create the directory (below) before
+the first Phase 1 deploy.
 
 Before the first upload (on the VPS):
 

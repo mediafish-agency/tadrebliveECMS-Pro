@@ -9,6 +9,9 @@
 # console's old paths to /admin, never below a release with the `admin-base-capable` marker; while it routes the
 # platform to ecms-site, never to a release without dist/site/main.js. Roll Caddy back first (deploy-caddy.sh
 # --rollback), then the code.
+# Pre-flight (before the upload): refused while Caddy routes to an ecms-site whose unit is not installed, while the unit
+# is installed without SITE_DATABASE_URL, and for a release that stores uploaded media (api/dist/core/media) while
+# api.env has no absolute FILES_DIR that exists (the API may write only /var/lib/ecms: docs/OPS.md §12.4).
 # Everything on the VPS runs as one script that bash reads whole first and that ignores SIGHUP / SIGPIPE: a dropped
 # connection never stops it halfway (switch, checks and rollback included); its output also goes to
 # /srv/ecms/deploy-<ts>.log.
@@ -32,18 +35,18 @@ esac
 # a release name only (it is quoted into a remote command)
 [[ -z "$TARGET" || "$TARGET" =~ ^[0-9]{14}$ ]] || { echo "--rollback takes a release timestamp such as 20261008120000"; exit 2; }
 
-remote() { # MODE REL — the VPS part (below). ssh joins its arguments into one command line: each is quoted (%q), so an
-  # empty one (no REL, SITE_SERVES unset) keeps its place
+remote() { # MODE REL [NEED_FILES] — the VPS part (below). ssh joins its arguments into one command line: each is quoted
+  # (%q), so an empty one (no REL, SITE_SERVES unset) keeps its place
   local cmd
   printf -v cmd '%q ' bash -s -- "$1" "$2" "$HOME_DIR" "${API_ENV:-/etc/ecms/api.env}" "${CADDY_ADMIN:-http://127.0.0.1:2019}" \
     "${CADDY_CONFIG:-/etc/caddy/Caddyfile}" "${API_HEALTH:-http://127.0.0.1:3000/api/public/health}" "${RUN_AS:-ecms}" \
-    "${PLATFORM_HOST:-ecms.tadreb.live}" "${SITE_SERVES:-}" "${HEALTH_WAIT:-30}" "$TS"
+    "${PLATFORM_HOST:-ecms.tadreb.live}" "${SITE_SERVES:-}" "${HEALTH_WAIT:-30}" "$TS" "${3:-}"
   "${SSH[@]}" "$cmd" <<'REMOTE'
 set -uo pipefail
 trap '' HUP PIPE
 main() {
 MODE=$1; REL=$2; HOME_DIR=$3; API_ENV=$4; CADDY_ADMIN=$5; CADDY_CONFIG=$6; API_HEALTH=$7; RUN_AS=$8; PLATFORM=$9
-SITE_SERVES=${10}; WAIT=${11}; TS=${12}
+SITE_SERVES=${10}; WAIT=${11}; TS=${12}; NEED_FILES=${13}
 # canonical paths: the live release is compared with release paths
 HOME_DIR=$(readlink -f "$HOME_DIR"); [ -n "$REL" ] && [ -d "$REL" ] && REL=$(readlink -f "$REL")
 CUR_LINK=$HOME_DIR/current; RELEASES=$HOME_DIR/releases
@@ -132,6 +135,16 @@ NEWEST_CHECK=$(ls -1d "$RELEASES"/2*/ops/site-check.mjs 2>/dev/null | sort | tai
 if [ "$MODE" = preflight ]; then
   # before the upload: a deploy must not start when Caddy routes to an ecms-site this box cannot run
   if [ "$TO_SITE" = 1 ] && [ "$SITE_UNIT" = 0 ]; then echo "REFUSED: Caddy routes the platform to ecms-site, but its unit is not installed (docs/OPS.md §12.2): nothing changed"; exit 1; fi
+  # uploaded media: the default ./.data/files lies inside the release, which ecms-api cannot write (ProtectSystem=strict)
+  # and which goes with the next deploy. A path, no secret: printed.
+  if [ "$NEED_FILES" = 1 ]; then
+    FILES=$(sed -n 's/^FILES_DIR=//p' "$API_ENV" 2>/dev/null | tail -1 | tr -d "\r\"'")
+    case $FILES in
+      /*) [ -d "$FILES" ] || { echo "REFUSED: FILES_DIR=$FILES does not exist: create it as docs/OPS.md §12.4 says: nothing changed"; exit 1; } ;;
+      *) echo "REFUSED: this release stores uploaded media, but $API_ENV sets no absolute FILES_DIR (production: FILES_DIR=/var/lib/ecms/files, docs/OPS.md §12.4): nothing changed"; exit 1 ;;
+    esac
+    echo "uploaded media: FILES_DIR=$FILES"
+  fi
   exit 0
 fi
 
@@ -177,7 +190,8 @@ SRC=${DEPLOY_SRC:-.deploy}
 REL=$HOME_DIR/releases/$TS
 
 echo "→ pre-flight"
-remote preflight ""
+NEED_FILES=0; [[ -d $SRC/api/dist/core/media ]] && NEED_FILES=1
+remote preflight "" "$NEED_FILES"
 
 echo "→ upload $(head -n1 "$SRC/VERSION") [$(sed -n 's/^markers=//p' "$SRC/VERSION")] to $REL"
 rsync -az --delete "$SRC/" "$HOST:$REL/"

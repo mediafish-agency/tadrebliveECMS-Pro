@@ -114,6 +114,8 @@ interface ReleaseOpts {
   /** ecms-site expects a key from another secret than the API's (what the cross-check cannot see) */
   wrongSecret?: boolean;
   markers?: string;
+  /** api/dist/core/media: the release stores uploaded media (every Phase 1 release; default true) */
+  media?: boolean;
 }
 
 describe('scripts/deploy.sh, rehearsed on a temp "VPS"', { timeout: 60_000 }, () => {
@@ -126,9 +128,10 @@ describe('scripts/deploy.sh, rehearsed on a temp "VPS"', { timeout: 60_000 }, ()
   /** what Caddy's admin API answers: the live config's markers, or an error */
   const caddy = { redirects: false, toSite: false, down: false };
   /** the "VPS"'s api.env (key names the scripts read; SITE_DATABASE_URL is a placeholder, never connected to) */
-  const ENV = (o: { siteDb?: boolean } = {}) =>
+  const ENV = (o: { siteDb?: boolean; files?: string | null } = {}) =>
     `SITE_PORT=${sitePort}\nFAKE_API_PORT=${apiPort}\nECMS_SECRET_KEY=${SECRET}\nBIND=127.0.0.1\n` +
-    (o.siteDb === false ? '' : 'SITE_DATABASE_URL=postgres://ecms_site_ro:x@127.0.0.1:1/ecms_platform\n');
+    (o.siteDb === false ? '' : 'SITE_DATABASE_URL=postgres://ecms_site_ro:x@127.0.0.1:1/ecms_platform\n') +
+    (o.files === null ? '' : `FILES_DIR=${o.files ?? join(dir, 'files')}\n`);
 
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), 'ecms-deploy-'));
@@ -136,6 +139,7 @@ describe('scripts/deploy.sh, rehearsed on a temp "VPS"', { timeout: 60_000 }, ()
     vps = join(dir, 'vps');
     mkdirSync(bin);
     mkdirSync(join(vps, 'releases'), { recursive: true });
+    mkdirSync(join(dir, 'files'));
     [apiPort, sitePort] = [await freePort(), await freePort()];
     writeFileSync(join(vps, 'api.env'), ENV());
     admin = createServer((_req, res) => {
@@ -202,6 +206,10 @@ esac
     writeFileSync(join(api, 'main.js'), `import { createServer } from 'node:http';
 createServer((req, res) => res.writeHead(${o.healthy === false ? 500 : 200}).end('{"ok":${o.healthy !== false}}')).listen(Number(process.env.FAKE_API_PORT), '127.0.0.1');\n`);
     writeFileSync(join(api, 'cli/migrate.js'), `process.exit(${o.migrateFails ? 1 : 0});\n`);
+    if (o.media !== false) {
+      mkdirSync(join(api, 'core/media'), { recursive: true });
+      writeFileSync(join(api, 'core/media/media.module.js'), 'export {};\n');
+    }
     const helpers = o.helpers ?? 'none';
     if (helpers !== 'none') {
       mkdirSync(join(api, 'cms'), { recursive: true });
@@ -368,6 +376,37 @@ createServer((req, res) => {
     expect(r.out).toContain('REFUSED: Caddy routes the platform to ecms-site, but its unit is not installed');
     expect(releases()).toHaveLength(count);
     writeFileSync(join(dir, 'site-unit'), '');
+  });
+
+  it('pre-flight: a release that stores uploaded media needs an absolute FILES_DIR that exists (§12.4); refused before the upload', async () => {
+    const count = releases().length;
+    const live = current();
+    try {
+      for (const [files, why] of [
+        [null, 'sets no absolute FILES_DIR (production: FILES_DIR=/var/lib/ecms/files'],
+        ['./.data/files', 'sets no absolute FILES_DIR'],
+        [join(dir, 'no-such-dir'), `FILES_DIR=${join(dir, 'no-such-dir')} does not exist`],
+      ] as const) {
+        writeFileSync(join(vps, 'api.env'), ENV({ files }));
+        const r = await run(['--skip-build']);
+        expect(r.status, r.out).toBe(1);
+        expect(r.out).toContain(`REFUSED: ${why.startsWith('FILES_DIR') ? '' : 'this release stores uploaded media, but '}`);
+        expect(r.out).toContain(why);
+        expect(r.out).not.toContain('→ upload');
+        expect(releases()).toHaveLength(count);
+        expect(current()).toBe(live);
+      }
+      // a release without the media module (Release 0) needs none
+      writeFileSync(join(vps, 'api.env'), ENV({ files: null }));
+      const r = await run(['--skip-build'], { media: false });
+      expect(r.status, r.out).toBe(0);
+      expect(r.out).not.toContain('uploaded media');
+    } finally {
+      writeFileSync(join(vps, 'api.env'), ENV());
+    }
+    const ok = await run(['--skip-build']);
+    expect(ok.status, ok.out).toBe(0);
+    expect(ok.out).toContain(`uploaded media: FILES_DIR=${join(dir, 'files')}`);
   });
 
   it('--rollback: the release before the live one by default, or a named one; both processes health-checked', async () => {
