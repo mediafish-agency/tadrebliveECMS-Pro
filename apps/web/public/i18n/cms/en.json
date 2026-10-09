@@ -166,7 +166,8 @@
     "slugSystem": "This page shows for any missing address or error; it has no address of its own.",
     "slugTaken": "Another page already uses this address. Choose another one.",
     "slugReserved": "The site reserves this address. Choose another one.",
-    "slugFixFirst": "Fix the page’s address before publishing."
+    "slugFixFirst": "Fix the page’s address before publishing.",
+    "legalVersionInvalid": "Use digits, English letters, dots, - and _ only, e.g. 1.1 or 2026-10. The version is not saved until it is fixed."
   },
   "kinds": {
     "home": "Home page",

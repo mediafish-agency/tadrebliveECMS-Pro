@@ -224,3 +224,20 @@ export function fieldTrail(type: string, path: string, lang: Lang): string[] {
   }
   return out;
 }
+
+/** The API's rule for a legal page's version (cms/schemas.ts legalVersionSchema): what consents record. */
+export const LEGAL_VERSION_RE = /^[A-Za-z0-9._-]{1,20}$/;
+
+/**
+ * A legal version as typed: Arabic-Indic digits and the Arabic decimal separator become ASCII («١٫١» → «1.1»); empty
+ * = no version. `ok` = false keeps it out of the draft (the API refuses the whole save for it).
+ */
+export function legalVersionInput(raw: string): { text: string; value: string | null; ok: boolean } {
+  const text = raw
+    .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (c) => String(c.charCodeAt(0) - 0x06f0))
+    .replace(/\u066b/g, '.')
+    .trim();
+  if (!text) return { text, value: null, ok: true };
+  return LEGAL_VERSION_RE.test(text) ? { text, value: text, ok: true } : { text, value: null, ok: false };
+}

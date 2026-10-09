@@ -12,7 +12,7 @@ import { BilingualText } from './bilingual-text';
 import { BlockThumb } from './block-thumb';
 import { LangDots } from './editor-ui';
 import { InspectorField, type FieldChange, type FieldContext } from './inspector-field';
-import { blockOf, completeness, variantOf, visibleFields } from './inspector-model';
+import { blockOf, completeness, legalVersionInput, variantOf, visibleFields } from './inspector-model';
 import { pagePublicPath } from './links';
 import { SITE_EDITOR_API, type PageAddressRule } from './editor-api';
 import type { PageEditorState } from './page-editor.state';
@@ -163,10 +163,11 @@ const FIXED_SLUG_KINDS: ReadonlySet<CmsPageKind> = new Set(['home', 'system_404'
             @if (m.kind === 'legal') {
               <tui-textfield iconStart="@tui.scale">
                 <label tuiLabel>{{ 'cms.page.legalVersion' | transloco }}</label>
-                <input tuiInput dir="ltr" maxlength="20" autocomplete="off" [readOnly]="readonly()" [ngModel]="m.legalVersion ?? ''"
-                       (ngModelChange)="state().setMeta({ legalVersion: $event.trim() || null })" [attr.data-testid]="TID.cms.field('page.legalVersion')" />
+                <input tuiInput dir="ltr" maxlength="20" autocomplete="off" spellcheck="false" [readOnly]="readonly()" [ngModel]="legalText()"
+                       (ngModelChange)="onLegalVersion($event)" [attr.data-testid]="TID.cms.field('page.legalVersion')" />
               </tui-textfield>
-              <small class="field-hint">{{ 'cms.page.legalVersionHint' | transloco }}</small>
+              @if (!legalOk()) { <tui-error [error]="'cms.page.legalVersionInvalid' | transloco" /> }
+              @else { <small class="field-hint">{{ 'cms.page.legalVersionHint' | transloco }}</small> }
             }
           } @else {
             <ecms-seo-panel [seo]="state().doc().seo" [pageTitle]="m.title" [path]="publicPath() || '/'" [origin]="origin()" [readonly]="readonly()"
@@ -248,6 +249,10 @@ export class Inspector {
     };
   });
 
+  /* the legal version keeps what was typed; only a valid one reaches the draft (the API refuses the whole save) */
+  protected readonly legalText = linkedSignal(() => this.state().meta()?.legalVersion ?? '');
+  protected readonly legalOk = computed(() => legalVersionInput(this.legalText()).ok);
+
   /* anchor and slug keep what was typed until it is valid */
   protected readonly anchorText = linkedSignal(() => this.section()?.anchor ?? '');
   protected readonly anchorOk = computed(() => !this.anchorText() || ANCHOR_RE.test(this.anchorText()));
@@ -288,6 +293,12 @@ export class Inspector {
   protected onField(e: FieldChange): void {
     const s = this.section();
     if (s && !this.readonly()) this.state().setField(s.id, e.path, e.value);
+  }
+
+  protected onLegalVersion(v: string): void {
+    const r = legalVersionInput(v);
+    this.legalText.set(r.ok ? r.text : v);
+    if (r.ok) this.state().setMeta({ legalVersion: r.value });
   }
 
   protected onAnchor(s: SiteSection, v: string): void {

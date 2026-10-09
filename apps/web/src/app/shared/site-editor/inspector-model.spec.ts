@@ -8,6 +8,7 @@ import { getAt, setAt } from './doc-ops';
 import {
   BILINGUAL_CONTROLS, blockOf, canAddItem, canRemoveItem, completeness, controlOf, emptyValue, fieldTrail, issueUnder, itemCaption, itemPrerequisite,
   missingByLang, missingUnder, newListItem, parseYoutubeId, sectionIssues, selectValue, variantOf, visibleFields, type InspectorControl,
+  LEGAL_VERSION_RE, legalVersionInput,
 } from './inspector-model';
 
 const CONTROLS: ReadonlySet<InspectorControl> = new Set([
@@ -210,5 +211,21 @@ describe('inspector model — helpers', () => {
   it('getAt reads nested paths', () => {
     expect(getAt({ items: [{ title: { ar: 'x' } }] }, ['items', 0, 'title', 'ar'])).toBe('x');
     expect(getAt({ items: [] }, ['items', 3, 'title'])).toBeUndefined();
+  });
+});
+
+describe('legalVersionInput (a legal page\'s version as the owner types it)', () => {
+  it('Arabic-Indic digits and the Arabic decimal separator become the ASCII version the API takes', () => {
+    expect(legalVersionInput('١٫١')).toEqual({ text: '1.1', value: '1.1', ok: true });
+    expect(legalVersionInput(' ۲۰۲۶-10 ')).toEqual({ text: '2026-10', value: '2026-10', ok: true });
+    expect(legalVersionInput('v2_b')).toEqual({ text: 'v2_b', value: 'v2_b', ok: true });
+  });
+
+  it('empty = no version; anything else the API would refuse stays out of the draft', () => {
+    expect(legalVersionInput('  ')).toEqual({ text: '', value: null, ok: true });
+    expect(legalVersionInput('الإصدار 2').ok).toBe(false);
+    expect(legalVersionInput('1 2').ok).toBe(false);
+    expect(legalVersionInput('1'.repeat(21)).ok).toBe(false);
+    expect(LEGAL_VERSION_RE.test('1.0')).toBe(true);
   });
 });
