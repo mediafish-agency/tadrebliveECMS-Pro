@@ -193,7 +193,7 @@ ecms-site's `/` on every deploy and refuses a rollback below `admin-base-capable
   — the same version string as the pinned binary of §4.6, whose first 80 modules are identical. So every rule the
   snippets use runs in the specs on the very build production has: `log_skip` (the `vars` handler, ≥ 2.8),
   `handle_errors` with status codes, `not path */`, the `file` matcher with its own `root`, `vars` / `path_regexp` /
-  `query` matchers, `lb_try_duration`, heredoc `respond`. Every Phase 1 snippet validates on it (`caddy.spec.ts`).
+  `query` / `expression` (CEL) matchers, `lb_try_duration`, heredoc `respond`. Every Phase 1 snippet validates on it (`caddy.spec.ts`).
 - Unit `/usr/lib/systemd/system/caddy.service`: `Type=notify`, `User=caddy`, `ExecStart=/usr/bin/caddy run --environ
   --config /etc/caddy/Caddyfile`, `ExecReload=… reload --config /etc/caddy/Caddyfile --force`, `ProtectSystem=full`,
   `PrivateTmp=true`, `AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE`; no drop-in, no environment file.
@@ -581,8 +581,8 @@ The DB server is shared with other clients: **no restart, nothing touched but th
 3. The grants, **always** (whether the role came before platform migration 0002 or after it): 0002 grants the tables
    when the role exists, but neither `CONNECT` on `ecms_platform` (revoked from `PUBLIC`) nor the role's read-only and
    5 s statement-timeout settings. **`scripts/dev/site-ro-grants.sql`** does all three (grants and the role's two
-   settings only: no role, no password; safe to rerun; before 0002 it grants `CONNECT` and the settings and says the
-   tables come with the migration — then run it once more after the first Phase 1 deploy). Again whenever a later
+   settings only: no role, no password; safe to rerun; run before 0002, it grants `CONNECT` and the settings and says
+   the tables come with the migration, which grants them itself once the role exists). Again whenever a later
    migration adds a table the site reads. On the DB server, as the superuser (the `ALTER ROLE` settings need it):
 
    ```bash
