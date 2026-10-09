@@ -58,6 +58,8 @@ describe('deploy/systemd/ecms-site.service', () => {
     expect(values('MemoryHigh')).toEqual(['400M']);
     expect(values('MemoryMax')).toEqual(['512M']);
     expect(values('Restart')).toEqual(['always']);
+    // a live release without the renderer (scripts/deploy.sh stops it then) is skipped at boot, never a restart loop
+    expect(values('ConditionPathExists')).toEqual(['/srv/ecms/current/api/dist/site/main.js']);
   });
 
   it('is confined: its own user, read-only /srv/ecms, strict system protection, loopback only', () => {

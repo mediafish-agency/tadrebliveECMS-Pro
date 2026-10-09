@@ -2,6 +2,8 @@
 Description=ECMS Pro public-site renderer (ecms-site)
 After=network-online.target
 Wants=network-online.target
+# a live release without the renderer (a rollback below Phase 1): skipped at boot, not a restart loop every 3 s
+ConditionPathExists=/srv/ecms/current/api/dist/site/main.js
 
 # docs/SAAS-DESIGN.md §1.1, §8.2; install and checks: docs/OPS.md §12. Restarted and health-checked by scripts/deploy.sh
 # with ecms-api. It reads only PUBLISHED data with the SELECT-only role (SITE_DATABASE_URL), serves on loopback and
