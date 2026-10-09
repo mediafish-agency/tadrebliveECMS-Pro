@@ -335,6 +335,13 @@ describe('the platform console menu per staff role (platform-perms.ts)', () => {
     for (const k of ['tenant', 'subscriptions', 'plans', 'signups', 'staff', 'audit', 'platform-settings', 'health']) expect(m).not.toContain(k);
   });
 
+  it('«فريق المنصة» stays the owner\'s: reading platform-admin (the team names in pickers) does not open it', () => {
+    for (const r of ['sales', 'support', 'accounting', 'content'] as const) {
+      expect(menuOf(staff(r, [...platformPermsFor(r), 'platform-admin:read'])), r).not.toContain('staff');
+    }
+    expect(menuOf(staff(null, ['staff:manage']))).toContain('staff');
+  });
+
   it('a session that names only its role gets that role\'s permissions; an unknown role gets none', () => {
     expect(menuOf(staff('sales', []))).toEqual(menuOf(staff('sales')));
     expect(menuOf({ id: 9, roles: ['ghost'], perms: [], isOwner: false } as unknown as PermUser)).toEqual(['me']);

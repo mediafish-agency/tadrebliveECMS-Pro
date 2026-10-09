@@ -164,7 +164,9 @@ export const PLATFORM_MENU: readonly MenuSection[] = [
     key: 'platform', label: 'nav.sections.platform', icon: 'server-cog',
     items: [
       { key: 'platform-settings', label: 'nav.platformSettings', icon: 'settings', link: '/settings', perms: ['settings:platform', 'integrations:test'] },
-      { key: 'staff', label: 'nav.platformStaff', icon: 'shield-user', link: '/staff', perms: ['staff:manage', 'platform-admin:read'] },
+      // the team page is the owner's (staff:manage); `platform-admin:read`, which every role may hold for the assignee and
+      // actor names, does not open it (members' e-mails and last sign-in)
+      { key: 'staff', label: 'nav.platformStaff', icon: 'shield-user', link: '/staff', perms: ['staff:manage'] },
       { key: 'audit', label: 'nav.audit', icon: 'scroll-text', link: '/audit', perms: read('platform-audit') },
       { key: 'health', label: 'nav.health', icon: 'activity', link: '/health', perms: ['ops-alert:read', 'tenant:provision'], badge: 'alertsOpen' },
       { key: 'me', label: 'nav.mySettings', icon: 'user-cog', link: '/settings/me' },

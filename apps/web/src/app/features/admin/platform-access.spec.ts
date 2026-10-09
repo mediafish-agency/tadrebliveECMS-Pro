@@ -45,4 +45,17 @@ describe('PlatformAccess and the console route guards', () => {
     expect(allowed('accounting')).toEqual(['dashboard', 'subscriptions', 'plans', 'settings/:section', 'audit', 'health']);
     expect(allowed('content')).toEqual(['dashboard', 'leads', 'leads/board']);
   });
+
+  it('engine actions follow `<model>:<action>`: the content role reads leads but has no export (the board hides «تصدير CSV»)', () => {
+    expect(as(role('content')).access.can('lead:read')).toBe(true);
+    expect(as(role('content')).access.can('lead:export')).toBe(false);
+    expect(as(role('content')).access.can('lead:update')).toBe(false);
+    expect(as(role('sales')).access.can('lead:export')).toBe(true);
+  });
+
+  it('the team page needs staff:manage; platform-admin:read (assignee and actor names) does not open it', () => {
+    const reader = { id: 5, roles: ['sales'], perms: [...platformPermsFor('sales'), 'platform-admin:read'], isOwner: false };
+    expect(as(reader).open('staff')).toBe(false);
+    expect(as({ id: 6, roles: [], perms: ['staff:manage'], isOwner: false }).open('staff')).toBe(true);
+  });
 });

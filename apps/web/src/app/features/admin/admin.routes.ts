@@ -22,7 +22,7 @@ export const ADMIN_ROUTES: Routes = [
   { path: 'signups', canActivate: [can('signup:read')], loadComponent: () => import('./signups/signups.page').then((m) => m.SignupsPage) },
   { path: 'settings', pathMatch: 'full', redirectTo: 'settings/signup' },
   { path: 'settings/:section', canActivate: [can('settings:platform', 'integrations:test')], loadComponent: () => import('./settings/platform-settings.page').then((m) => m.PlatformSettingsPage) },
-  { path: 'staff', canActivate: [can('staff:manage', 'platform-admin:read')], loadComponent: () => import('./staff/staff.page').then((m) => m.StaffPage) },
+  { path: 'staff', canActivate: [can('staff:manage')], loadComponent: () => import('./staff/staff.page').then((m) => m.StaffPage) },
   { path: 'audit', canActivate: [can('platform-audit:read')], loadComponent: () => import('./audit/audit.page').then((m) => m.AuditPage) },
   { path: 'health', canActivate: [can('ops-alert:read', 'tenant:provision')], loadComponent: () => import('./health/health.page').then((m) => m.HealthPage) },
 ];

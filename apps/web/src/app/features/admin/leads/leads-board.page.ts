@@ -61,6 +61,8 @@ export class LeadsBoardPage {
   readonly menuFor = signal<number | null>(null);
   readonly total = signal(0);
   protected readonly canMove = computed(() => this.access.can('lead:update'));
+  /** the engine export (`lead:export`): the content role reads leads but may not export them */
+  protected readonly canExport = computed(() => this.access.can('lead:export'));
   protected readonly shown = computed(() => {
     const q = this.query();
     return this.columns().map((c) => ({ ...c, cards: filterCards(c.cards, q) }));
@@ -124,6 +126,7 @@ export class LeadsBoardPage {
   }
 
   async exportCsv(): Promise<void> {
+    if (!this.canExport()) return;
     this.exporting.set(true);
     try {
       const file = await firstValueFrom(this.models.exportFile('lead', {

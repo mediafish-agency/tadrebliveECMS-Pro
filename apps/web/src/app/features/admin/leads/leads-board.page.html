@@ -1,8 +1,10 @@
 <div class="page board-page enter">
   <ecms-page-header [title]="'platform.leads.boardTitle' | transloco" [subtitle]="'platform.leads.boardSubtitle' | transloco">
     <a tuiButton appearance="secondary" iconStart="@tui.list" routerLink="/leads">{{ 'platform.leads.listView' | transloco }}</a>
-    <button tuiButton type="button" appearance="secondary" iconStart="@tui.download" (click)="exportCsv()" [loading]="exporting()"
-            [attr.data-testid]="TID.leadsExport">{{ 'platform.leads.exportCsv' | transloco }}</button>
+    @if (canExport()) {
+      <button tuiButton type="button" appearance="secondary" iconStart="@tui.download" (click)="exportCsv()" [loading]="exporting()"
+              [attr.data-testid]="TID.leadsExport">{{ 'platform.leads.exportCsv' | transloco }}</button>
+    }
   </ecms-page-header>
 
   <div class="toolbar">
