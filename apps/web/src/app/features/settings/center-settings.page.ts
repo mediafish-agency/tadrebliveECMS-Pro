@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRend
 import { Router, RouterLink } from '@angular/router';
 import { TuiButton, TuiCell, TuiIcon, TuiTitle, tuiCellOptionsProvider } from '@taiga-ui/core';
 import { TuiAvatar, TuiProgress } from '@taiga-ui/kit';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
 import { canManageLms } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
 import { AuthService } from '../../core/auth/auth.service';
@@ -19,13 +19,18 @@ import { IdentitySection } from './center/identity.section';
 import { LmsSection } from './center/lms.section';
 import { MarksSection } from './center/marks.section';
 import { RolesSection } from './center/roles.section';
+import { SubscriptionSection } from './center/subscription.section';
 import { UsersSection } from './center/users.section';
 import { WhatsappSection } from './center/whatsapp.section';
 
 interface SectionDef {
-  key: 'identity' | 'contact' | 'whatsapp' | 'marks' | 'finance' | 'academic' | 'domain' | 'users' | 'roles' | 'announcements' | 'lms';
+  key: 'identity' | 'contact' | 'whatsapp' | 'marks' | 'finance' | 'academic' | 'domain' | 'users' | 'roles' | 'announcements' | 'lms' | 'subscription';
   icon: string;
+  /** a permission, or `owner` = the center owner only (users.is_owner) */
   perm: string;
+  /** the tab's title / hint keys when they live outside the `settings` scope (default settings.center.sections|hints.<key>) */
+  title?: string;
+  hint?: string;
 }
 
 const SECTIONS: readonly SectionDef[] = [
@@ -41,7 +46,12 @@ const SECTIONS: readonly SectionDef[] = [
   { key: 'announcements', icon: 'megaphone', perm: 'announcement:send' },
   // «المنصة التعليمية»: never for teacher-limited users (canManageLms), whatever their roles grant
   { key: 'lms', icon: 'monitor-play', perm: 'lms:manage' },
+  // «اشتراك المركز» (W3): the owner only; a link to the one subscription route (texts in the `subscription` scope)
+  { key: 'subscription', icon: 'calendar-sync', perm: 'owner', title: 'subscription.settings.title', hint: 'subscription.settings.hint' },
 ];
+
+/** The center owner's own pseudo-permission in SECTIONS. */
+const OWNER_ONLY = 'owner';
 
 /** OWNER: F1. /settings/center/:section — vertical tabs (TuiCell rows), one card per section. */
 @Component({
@@ -49,9 +59,9 @@ const SECTIONS: readonly SectionDef[] = [
   imports: [
     RouterLink, TranslocoPipe, TuiAvatar, TuiButton, TuiCell, TuiIcon, TuiProgress, TuiTitle, PageHeader,
     IdentitySection, ContactSection, WhatsappSection, MarksSection, FinanceSection, AcademicSection, DomainSection, UsersSection, RolesSection,
-    AnnouncementsSection, LmsSection,
+    AnnouncementsSection, LmsSection, SubscriptionSection,
   ],
-  providers: [CenterSettingsStore, SETTINGS_SCOPE, tuiCellOptionsProvider({ size: 'm' })],
+  providers: [CenterSettingsStore, SETTINGS_SCOPE, provideTranslocoScope('subscription'), tuiCellOptionsProvider({ size: 'm' })],
   template: `
     <div class="page enter">
       <ecms-page-header [title]="'settings.center.title' | transloco" [subtitle]="'settings.center.subtitle' | transloco" />
@@ -68,8 +78,8 @@ const SECTIONS: readonly SectionDef[] = [
                  replaceUrl [attr.aria-current]="s.key === current() ? 'page' : null" [attr.data-testid]="'settings-tab-' + s.key">
                 <span class="tab-ico" size="s" [round]="false" [tuiAvatar]="'@tui.' + s.icon" aria-hidden="true"></span>
                 <span tuiTitle class="tab-text">
-                  <span class="tab-title">{{ 'settings.center.sections.' + s.key | transloco }}</span>
-                  <span tuiSubtitle class="tab-hint">{{ 'settings.center.hints.' + s.key | transloco }}</span>
+                  <span class="tab-title">{{ (s.title ?? 'settings.center.sections.' + s.key) | transloco }}</span>
+                  <span tuiSubtitle class="tab-hint">{{ (s.hint ?? 'settings.center.hints.' + s.key) | transloco }}</span>
                 </span>
               </a>
             }
@@ -97,6 +107,7 @@ const SECTIONS: readonly SectionDef[] = [
               @case ('roles') { <ecms-roles-section /> }
               @case ('announcements') { <ecms-announcements-section /> }
               @case ('lms') { <ecms-lms-section /> }
+              @case ('subscription') { <ecms-subscription-section /> }
             }
           </div>
         </div>
@@ -155,7 +166,9 @@ export class CenterSettingsPage {
 
   readonly sections = computed(() => {
     const user = this.auth.user();
-    return SECTIONS.filter((s) => (s.perm === 'lms:manage' ? canManageLms(user) : this.auth.can(s.perm)));
+    return SECTIONS.filter((s) =>
+      s.perm === OWNER_ONLY ? !!user?.isOwner : s.perm === 'lms:manage' ? canManageLms(user) : this.auth.can(s.perm),
+    );
   });
   readonly current = computed(() => {
     const list = this.sections();
