@@ -218,7 +218,14 @@ describe('the site’s own views', () => {
     expect(s).toContain('role="alert">لا يوجد مركز بهذا الرابط');
     expect(s).toContain('<span class="suffix" aria-hidden="true">.ecms.tadreb.live</span>');
     expect(s).toContain('href="/admin/login"');
+    // its GET answers 302 to the center's own sign-in: browsers apply form-action to a form's redirects
+    expect(view({ kind: 'signin', find: false, baseDomain: 'ecms.tadreb.live' }, { path: '/signin' }).headers['Content-Security-Policy'])
+      .toBe(SITE_CSP.replace("form-action 'self'", "form-action 'self' https://*.ecms.tadreb.live"));
+    expect(view({ kind: 'signin', find: false, baseDomain: 'ecms.localhost' }, { path: '/signin', origin: 'http://ecms.localhost:4300' }).headers['Content-Security-Policy'])
+      .toContain("form-action 'self' http://*.ecms.localhost:*;");
+    expect(view({ kind: 'signin', find: false, baseDomain: 'x; script-src *' }, { path: '/signin' }).headers['Content-Security-Policy']).toBe(SITE_CSP);
     const f = view({ kind: 'signin', find: true, baseDomain: 'ecms.tadreb.live' }, { path: '/signin' });
+    expect(f.headers['Content-Security-Policy']).toBe(SITE_CSP); // the find view only fetches and links
     expect(f.html).toContain('data-start="/api/public/find-center/start" data-verify="/api/public/find-center/verify"');
     expect(f.headers['X-Robots-Tag']).toBe('noindex');
     expect(head(f.html)).toContain(`<link rel="canonical" href="${ORIGIN}/signin">`);

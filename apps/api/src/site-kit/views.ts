@@ -229,6 +229,10 @@ function signin(ctx: RenderCtx, v: Extract<SiteView, { kind: 'signin' }>): View 
     required: t('signinRequired', lang), shape: t('signinShape', lang), not_found: t('signinNotFound', lang), rate: t('signinRate', lang), unavailable: t('signinUnavailable', lang),
   } as const;
   const error = v.error ? errors[v.error] : '';
+  // the form's answer is a 302 to https://<slug>.<base>/admin/login (development: http, the dev server's port)
+  if (/^[a-z0-9.-]{1,253}$/i.test(v.baseDomain)) {
+    ctx.needs.formRedirect = ctx.origin.startsWith('https:') ? `https://*.${v.baseDomain}` : `http://*.${v.baseDomain}:*`;
+  }
   const id = 'signin-center';
   const field = html`<div class="field"><label for="${id}">${t('signinLabel', lang)}</label><span class="slug-input" dir="ltr"><input${attrs({
     id, name: 'center', type: 'text', required: true, maxlength: 253, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', inputmode: 'url',
