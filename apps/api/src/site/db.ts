@@ -1,0 +1,95 @@
+/**
+ * ecms-site's database access (docs/SAAS-DESIGN.md §2.1 "Read-only role", §8.2): the platform DB only, a pool of 2,
+ * SELECT-only. With SITE_DATABASE_URL the role is `ecms_site_ro` (column-level grants on `tenants`: id, slug, status,
+ * access, name_ar, name_en). Without it (development) the app's connection is used with
+ * `default_transaction_read_only=on`, which guards against bugs, not a compromise. Every query is parameterized.
+ */
+import { env } from '../config/env.js';
+import { baseConn, pg } from '../db/pg.js';
+import type { RawCategory, RawMedia, RawPage, RawPlanRow, RawPost, RawRedirect, SiteData, SiteSource } from './store.js';
+
+export const SITE_POOL_MAX = 2;
+
+export function createSitePool(): pg.Pool {
+  const e = env();
+  const common = { max: SITE_POOL_MAX, idleTimeoutMillis: 60_000, connectionTimeoutMillis: 8_000, keepAlive: true, application_name: 'ecms-site' };
+  const pool = e.SITE_DATABASE_URL
+    ? new pg.Pool({ ...common, connectionString: e.SITE_DATABASE_URL, ssl: baseConn().ssl, options: '-c default_transaction_read_only=on' })
+    : new pg.Pool({ ...baseConn(), ...common, database: e.PLATFORM_DB, options: '-c default_transaction_read_only=on' });
+  // a dropped connection must reject its query, never crash the process
+  pool.on('error', () => undefined);
+  pool.on('connect', (client) => client.on('error', () => undefined));
+  return pool;
+}
+
+const PAGES_SQL = `
+  SELECT p.id, p.slug, p.kind, p.title, p.langs, p.legal_version AS "legalVersion", v.doc, v.published_at AS "publishedAt"
+    FROM cms_pages p JOIN cms_page_versions v ON v.id = p.published_version_id
+   WHERE p.status <> 'archived'
+   ORDER BY p.id`;
+const GLOBALS_SQL = `SELECT key, published FROM cms_globals WHERE published IS NOT NULL`;
+const POSTS_SQL = `
+  SELECT id, kind, slug, category_id AS "categoryId", title, excerpt, body_published AS body, cover_media_id AS "coverMediaId",
+         author_name AS "authorName", tags, seo, langs, published_at AS "publishedAt", updated_at AS "updatedAt", featured
+    FROM cms_posts
+   WHERE status = 'published' AND body_published IS NOT NULL AND (published_at IS NULL OR published_at <= now())
+   ORDER BY published_at DESC NULLS LAST, id DESC`;
+const CATEGORIES_SQL = `SELECT id, kind, slug, name, description, icon, sort FROM cms_categories WHERE active ORDER BY sort, id`;
+const REDIRECTS_SQL = `SELECT from_path AS "fromPath", to_path AS "toPath", code FROM cms_redirects`;
+const MEDIA_SQL = `SELECT id, mime, width, height, variants, og_variant AS "ogVariant", alt, focal FROM cms_media WHERE deleted_at IS NULL`;
+const PLANS_SQL = `
+  SELECT p.code, p.name, p.tagline, p.features, p.highlight, p.trial_days AS "trialDays", pr.period, pr.amount_gross AS "amountGross", pr.currency
+    FROM plans p LEFT JOIN plan_prices pr ON pr.plan_id = p.id AND pr.active
+   WHERE p.active AND p.is_public
+   ORDER BY p.sort, p.id, pr.period`;
+const SETTINGS_SQL = `SELECT key, value FROM platform_settings WHERE key IN ('brand', 'signup', 'lifecycle', 'analytics')`;
+const EPOCH_SQL = `SELECT epoch FROM site_state WHERE scope_key = 'platform'`;
+
+/** The SQL source of the snapshot. */
+export class PgSiteSource implements SiteSource {
+  constructor(private readonly pool: pg.Pool) {}
+
+  async epoch(): Promise<number> {
+    const r = await this.pool.query<{ epoch: number }>(EPOCH_SQL);
+    return Number(r.rows[0]?.epoch ?? 0);
+  }
+
+  async load(): Promise<SiteData> {
+    const c = await this.pool.connect();
+    try {
+      // one consistent view of everything a publish changes together
+      await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const q = async <T extends pg.QueryResultRow>(sql: string) => (await c.query<T>(sql)).rows;
+      const [epochRows, pages, globals, posts, categories, redirects, media, plans, settings] = [
+        await q<{ epoch: number }>(EPOCH_SQL), await q<RawPage>(PAGES_SQL), await q<{ key: string; published: unknown }>(GLOBALS_SQL), await q<RawPost>(POSTS_SQL),
+        await q<RawCategory>(CATEGORIES_SQL), await q<RawRedirect>(REDIRECTS_SQL), await q<RawMedia>(MEDIA_SQL), await q<RawPlanRow>(PLANS_SQL),
+        await q<{ key: string; value: unknown }>(SETTINGS_SQL),
+      ];
+      await c.query('COMMIT');
+      return { epoch: Number(epochRows[0]?.epoch ?? 0), pages, globals, posts, categories, redirects, media, plans, settings };
+    } catch (e) {
+      await c.query('ROLLBACK').catch(() => undefined);
+      throw e;
+    } finally {
+      c.release();
+    }
+  }
+
+  async tenantExists(slug: string): Promise<boolean> {
+    const r = await this.pool.query(`SELECT 1 FROM tenants WHERE slug = $1 AND status <> 'archived' LIMIT 1`, [slug]);
+    return (r.rowCount ?? 0) > 0;
+  }
+
+  async searchHelp(q: string, limit: number): Promise<number[]> {
+    // the same normalization as the stored search_text (ecms_norm: Arabic letters, case, diacritics)
+    const r = await this.pool.query<{ id: number }>(
+      `SELECT id FROM cms_posts
+        WHERE kind = 'help' AND status = 'published' AND body_published IS NOT NULL AND (published_at IS NULL OR published_at <= now())
+          AND search_text LIKE '%' || replace(replace(replace(ecms_norm($1), '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%'
+        ORDER BY featured DESC, published_at DESC NULLS LAST
+        LIMIT $2`,
+      [q, limit],
+    );
+    return r.rows.map((x) => x.id);
+  }
+}

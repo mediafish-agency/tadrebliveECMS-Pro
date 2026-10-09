@@ -1,34 +1,399 @@
 /**
- * The ecms-site HTTP handler (p1-0 skeleton; work package S1 replaces the page branch with the site-kit renderer).
- * GET / HEAD only (405 otherwise), `X-ECMS-Renderer: site` on every response, /__site/* only from loopback without
- * proxy headers (S1 adds the X-ECMS-Site-Key check, HKDF from ECMS_SECRET_KEY), and 503 for every page until then.
+ * The ecms-site HTTP handler (docs/SAAS-DESIGN.md §1.2, §1.4, §1.5, §5.1). Plain node:http, no framework:
+ *  - GET / HEAD only (405 otherwise); `X-ECMS-Renderer: site` on every response;
+ *  - `/__site/*` only from loopback, without X-Forwarded-For / Via / Forwarded, and (purge) with a valid X-ECMS-Site-Key;
+ *    Caddy answers 404 there on every host anyway;
+ *  - the platform host's routes: Arabic at `/…`, English at `/en/…` (home, CMS pages, blog, help, /signin), robots.txt,
+ *    sitemap.xml, /.well-known/security.txt, cms_redirects (301 / 302), trailing slashes (301), real 404 / 500 pages;
+ *  - every HTML answer from the HTML LRU when it can be (cache.ts key rules), with a weak ETag and 304s;
+ *  - any other host: the SPA-index fallback (Phase 3 center sites are not rendered yet), robots `Disallow: /`.
  */
+import { createReadStream, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { SITE_INTERNAL_PATHS, SITE_INTERNAL_PREFIX, SITE_RENDERER_HEADER, SITE_RENDERER_VALUE } from '@ecms/shared';
-import { isLoopback } from '../core/tenancy/host.js';
+import { extname, resolve, sep } from 'node:path';
+import {
+  SITE_INTERNAL_PATHS, SITE_INTERNAL_PREFIX, SITE_KEY_HEADER, SITE_RENDERER_HEADER, SITE_RENDERER_VALUE, SITE_SCOPE_PLATFORM, TRACKING_QUERY_KEYS,
+  cmsRedirectFrom, type Lang,
+} from '@ecms/shared';
+import { isLoopback, normalizeHost } from '../core/tenancy/host.js';
+import {
+  renderPlatformPage, renderPlatformView, type PlatformRenderInput, type PlatformViewRenderInput, type RenderResult, type SitePageView, type SitePostView, type SiteView,
+} from '../site-kit/api.js';
+import { siteKeyMatches } from '../site-kit/site-key.js';
+import { robotsTxt, securityTxt, sitemapEntries, sitemapXml } from '../site-kit/sitemap.js';
+import { splitLang } from '../site-kit/url.js';
+import { slugFromSigninInput } from '../site-kit/views.js';
+import { spaIndexResponse, type WebAssets } from './assets.js';
+import { etagMatches, htmlCacheKey, weakEtag, type CachedResponse, type HtmlCache, type PayloadCache } from './cache.js';
+import type { WindowLimiter } from './limiter.js';
+import type { Snapshot, SiteStore } from './store.js';
+
+export interface SiteServerDeps {
+  store: SiteStore;
+  html: HtmlCache;
+  payloads: PayloadCache<unknown>;
+  assets: WebAssets;
+  /** the X-ECMS-Site-Key the purge must present (null: purge refused) */
+  siteKey: string | null;
+  /** PLATFORM_HOST, normalized */
+  platformHost: string;
+  /** TENANT_BASE_DOMAIN */
+  tenantBaseDomain: string;
+  production: boolean;
+  /** development: the web dev server's port in the center links (/signin redirects) */
+  devWebPort: number;
+  /** development only: also serve site.css / site.js / media / brand / files (Caddy does it in production) */
+  devStatic?: { filesDir: string } | null;
+  limits: { signin: WindowLimiter; search: WindowLimiter };
+  log: (level: 'info' | 'warn' | 'error', msg: string, extra?: Record<string, unknown>) => void;
+}
 
 /** /__site/* comes from the API on this machine only: never through Caddy (which answers 404 there anyway). */
 export function isInternalCaller(req: IncomingMessage): boolean {
-  return isLoopback(req.socket.remoteAddress) && !req.headers['x-forwarded-for'] && !req.headers['via'];
+  const h = req.headers;
+  return isLoopback(req.socket.remoteAddress) && !h['x-forwarded-for'] && !h['via'] && !h['forwarded'] && !h['x-real-ip'];
 }
 
-export function handle(req: IncomingMessage, res: ServerResponse): void {
-  res.setHeader(SITE_RENDERER_HEADER, SITE_RENDERER_VALUE);
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
-    res.writeHead(405, { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' }).end('Method Not Allowed');
-    return;
+/**
+ * The client address for the in-memory limits. Behind Caddy (a loopback socket) it is the LAST X-Forwarded-For entry —
+ * the one Caddy itself appended; anything before it came from the client and can be forged.
+ */
+export function clientIp(req: IncomingMessage): string {
+  const sock = req.socket.remoteAddress ?? '';
+  const xff = req.headers['x-forwarded-for'];
+  if (isLoopback(sock) && typeof xff === 'string' && xff.trim()) return xff.split(',').pop()!.trim().slice(0, 64) || sock;
+  return sock;
+}
+
+/** The query as the routes see it: first value per key, tracking keys and oversized keys / values dropped. */
+export function parseQuery(search: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of new URLSearchParams(search)) {
+    if (k.length > 40 || v.length > 300 || Object.hasOwn(out, k) || (TRACKING_QUERY_KEYS as readonly string[]).includes(k) || k.startsWith('utm_')) continue;
+    out[k] = v;
   }
-  const path = (req.url ?? '/').split('?')[0]!;
-  if (path.startsWith(SITE_INTERNAL_PREFIX)) {
-    if (isInternalCaller(req) && path === SITE_INTERNAL_PATHS.health) {
-      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ ok: true, renderer: 'skeleton' }));
+  return out;
+}
+
+const TEXT = { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } as const;
+const NO_STORE = 'no-store';
+const REVALIDATE = 'public, max-age=0, must-revalidate';
+
+const STATIC_TYPES: Record<string, string> = {
+  '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.woff2': 'font/woff2', '.woff': 'font/woff', '.png': 'image/png', '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.json': 'application/json',
+};
+
+/** What a matched route renders. `query` = the allowlisted keys it reads; `cache: false` = depends on more than the URL key. */
+type Planned =
+  | { type: 'page'; page: SitePageView; lang: Lang; path: string; query: Record<string, string>; cache: boolean }
+  | { type: 'view'; view: SiteView; lang: Lang; path: string; query: Record<string, string>; cache: boolean; status?: number }
+  | { type: 'redirect'; location: string; status: 301 | 302 }
+  | { type: 'not-found'; lang: Lang; path: string };
+
+export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res: ServerResponse) => void {
+  const write = (res: ServerResponse, req: IncomingMessage, status: number, headers: Record<string, string>, body: Buffer | string) => {
+    const buf = typeof body === 'string' ? Buffer.from(body) : body;
+    res.writeHead(status, { ...headers, 'Content-Length': String(buf.byteLength) });
+    res.end(req.method === 'HEAD' ? undefined : buf);
+  };
+
+  /** A cacheable answer: from the LRU, or rendered and stored; 304 when the client has it. */
+  const answer = (req: IncomingMessage, res: ServerResponse, key: string | null, make: () => { status: number; headers: Record<string, string>; body: string }) => {
+    let hit = key ? d.html.get(key) : undefined;
+    if (!hit) {
+      const r = make();
+      const body = Buffer.from(r.body);
+      hit = { status: r.status, headers: r.headers, body, etag: weakEtag(body) } satisfies CachedResponse;
+      if (key && r.status === 200) d.html.set(key, hit);
+    }
+    if (!key) {
+      write(res, req, hit.status, { ...hit.headers, 'Cache-Control': NO_STORE }, hit.body);
       return;
     }
-    res.writeHead(404).end();
-    return;
-  }
-  res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'Retry-After': '60', 'X-Robots-Tag': 'noindex' })
-    .end('ECMS Pro');
+    if (hit.status === 200 && etagMatches(req.headers['if-none-match'] as string | undefined, hit.etag)) {
+      res.writeHead(304, { ETag: hit.etag, 'Cache-Control': hit.headers['Cache-Control'] ?? REVALIDATE });
+      res.end();
+      return;
+    }
+    write(res, req, hit.status, { ...hit.headers, ETag: hit.etag }, hit.body);
+  };
+
+  const originOf = (hostHeader: string): string => (d.production ? `https://${d.platformHost}` : `http://${hostHeader}`);
+
+  const base = (snap: Snapshot, origin: string, lang: Lang, path: string, query: Record<string, string>) => ({
+    lang, path, query, origin, globals: snap.globals, plans: snap.plans, settings: snap.settings, media: snap.media, assets: d.assets.urls, posts: snap.posts,
+  });
+
+  const renderPage = (snap: Snapshot, origin: string, p: Extract<Planned, { type: 'page' }>): RenderResult => {
+    const input: PlatformRenderInput = { ...base(snap, origin, p.lang, p.path, p.query), page: p.page, preview: false, csp: 'site' };
+    const r = renderPlatformPage(input);
+    for (const s of r.skipped ?? []) if (s.reason === 'error') d.log('error', 'site_section_failed', { page: p.page.slug, section: s.id, error: String((s.error as Error)?.message ?? s.error) });
+    return r;
+  };
+
+  const renderView = (snap: Snapshot, origin: string, lang: Lang, path: string, query: Record<string, string>, view: SiteView): RenderResult => {
+    const input: PlatformViewRenderInput = { ...base(snap, origin, lang, path, query), view, baseDomain: d.tenantBaseDomain, preview: false, csp: 'site' };
+    return renderPlatformView(input);
+  };
+
+  /** The editable 404 page when published, else the built-in one. */
+  const notFound = (snap: Snapshot, origin: string, lang: Lang, path: string): RenderResult => {
+    const page = snap.system404 && snap.system404.langs.includes(lang) ? snap.system404 : null;
+    return page ? renderPage(snap, origin, { type: 'page', page, lang, path, query: {}, cache: false }) : renderView(snap, origin, lang, path, {}, { kind: 'not-found' });
+  };
+
+  const serverError = (snap: Snapshot | null, origin: string, lang: Lang, path: string): RenderResult | null => {
+    if (!snap) return null;
+    try {
+      const page = snap.system500 && snap.system500.langs.includes(lang) ? snap.system500 : null;
+      return page ? renderPage(snap, origin, { type: 'page', page, lang, path, query: {}, cache: false }) : renderView(snap, origin, lang, path, {}, { kind: 'error' });
+    } catch {
+      return null;
+    }
+  };
+
+  /** Resolve a platform path (already normalized, no trailing slash) to what it renders. */
+  const plan = async (snap: Snapshot, req: IncomingMessage, fullPath: string, query: Record<string, string>): Promise<Planned> => {
+    const { lang, path } = splitLang(fullPath);
+    const pick = (keys: string[]) => Object.fromEntries(keys.filter((k) => Object.hasOwn(query, k)).map((k) => [k, query[k]!]));
+
+    if (path === '/blog') {
+      const page = /^\d{1,4}$/.test(query['page'] ?? '') ? Number(query['page']) : 1;
+      return { type: 'view', view: { kind: 'blog-index', page }, lang, path: fullPath, query: page > 1 ? { page: String(page) } : {}, cache: true };
+    }
+    if (path.startsWith('/blog/tag/')) {
+      let tag = '';
+      try { tag = decodeURIComponent(path.slice('/blog/tag/'.length)); } catch { tag = ''; }
+      if (!/^[\p{L}\p{N}-]{1,40}$/u.test(tag)) return { type: 'not-found', lang, path: fullPath };
+      return { type: 'view', view: { kind: 'blog-tag', tag }, lang, path: fullPath, query: {}, cache: true };
+    }
+    if (path.startsWith('/blog/')) {
+      const post = snap.blogBySlug.get(path.slice('/blog/'.length));
+      if (!post || !post.langs.includes(lang) || !post.title[lang] || !post.body[lang]) return { type: 'not-found', lang, path: fullPath };
+      return { type: 'view', view: { kind: 'blog-post', post }, lang, path: fullPath, query: {}, cache: true };
+    }
+    if (path === '/help') {
+      if (!Object.hasOwn(query, 'q')) return { type: 'view', view: { kind: 'help-hub' }, lang, path: fullPath, query: {}, cache: true };
+      const q = query['q']!.trim().slice(0, 100);
+      let results: readonly SitePostView[] | 'short' | 'rate';
+      if (q.length < 2) results = 'short';
+      else if (!d.limits.search.take(clientIp(req))) results = 'rate';
+      else {
+        const ids = await d.store.source.searchHelp(q, 30).catch((e: unknown) => {
+          d.log('error', 'site_help_search_failed', { error: String((e as Error)?.message ?? e) });
+          return [] as number[];
+        });
+        results = ids.map((id) => snap.postsById.get(id)).filter((p): p is NonNullable<typeof p> => !!p && p.langs.includes(lang) && !!p.title[lang]);
+      }
+      return { type: 'view', view: { kind: 'help-search', q, results }, lang, path: fullPath, query: { q }, cache: false };
+    }
+    if (path.startsWith('/help/')) {
+      const rest = path.slice('/help/'.length);
+      const [cat, slug, extra] = rest.split('/');
+      const category = cat ? snap.categoriesBySlug.get(cat) : undefined;
+      if (!category || extra !== undefined) return { type: 'not-found', lang, path: fullPath };
+      if (!slug) return { type: 'view', view: { kind: 'help-category', category }, lang, path: fullPath, query: {}, cache: true };
+      const hit = snap.helpByPath.get(`${cat}/${slug}`);
+      if (!hit || !hit.post.langs.includes(lang) || !hit.post.title[lang] || !hit.post.body[lang]) return { type: 'not-found', lang, path: fullPath };
+      return { type: 'view', view: { kind: 'help-article', category: hit.category, post: hit.post }, lang, path: fullPath, query: {}, cache: true };
+    }
+    if (path === '/signin') {
+      if (Object.hasOwn(query, 'center')) {
+        const value = query['center']!.slice(0, 253);
+        const view = (error: 'required' | 'shape' | 'not_found' | 'rate'): Planned => ({ type: 'view', view: { kind: 'signin', find: false, value, error, baseDomain: d.tenantBaseDomain }, lang, path: fullPath, query: {}, cache: false });
+        if (!value.trim()) return view('required');
+        const slug = slugFromSigninInput(value, d.tenantBaseDomain);
+        if (!slug) return view('shape');
+        if (!d.limits.signin.take(clientIp(req))) return view('rate');
+        const exists = await d.store.source.tenantExists(slug).catch((e: unknown) => {
+          d.log('error', 'site_signin_lookup_failed', { error: String((e as Error)?.message ?? e) });
+          return false;
+        });
+        if (!exists) return view('not_found');
+        // only an existing center's own address: never a host taken from the input (no open redirect)
+        const host = `${slug}.${d.tenantBaseDomain}`;
+        return { type: 'redirect', status: 302, location: d.production ? `https://${host}/admin/login` : `http://${host}:${d.devWebPort}/admin/login` };
+      }
+      const find = query['find'] === '1';
+      return { type: 'view', view: { kind: 'signin', find, baseDomain: d.tenantBaseDomain }, lang, path: fullPath, query: find ? { find: '1' } : {}, cache: true };
+    }
+
+    const page = snap.pagesByPath.get(path);
+    if (page && page.kind !== 'system_404' && page.kind !== 'system_500') {
+      if (!page.langs.includes(lang)) return { type: 'not-found', lang, path: fullPath };
+      // a lead form's no-JS result (?sent=1 / ?error=) depends on the query: rendered, never stored
+      const q = pick(['sent', 'error']);
+      return { type: 'page', page, lang, path: fullPath, query: q, cache: Object.keys(q).length === 0 };
+    }
+    const from = cmsRedirectFrom(fullPath);
+    const redirect = from ? snap.redirects.get(from) : undefined;
+    if (redirect) return { type: 'redirect', status: redirect.code, location: redirect.to };
+    return { type: 'not-found', lang, path: fullPath };
+  };
+
+  const internal = async (req: IncomingMessage, res: ServerResponse, path: string) => {
+    if (!isInternalCaller(req)) return write(res, req, 404, TEXT, 'Not Found');
+    if (path === SITE_INTERNAL_PATHS.health) {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return write(res, req, 405, { ...TEXT, Allow: 'GET, HEAD' }, 'Method Not Allowed');
+      const snap = d.store.snapshot;
+      const detail = siteKeyMatches(req.headers[SITE_KEY_HEADER.toLowerCase()], d.siteKey)
+        ? { epoch: snap?.epoch ?? null, loadedAt: snap ? new Date(snap.loadedAt).toISOString() : null, snapshotBytes: snap?.bytes ?? 0, reloads: d.store.reloads, lastError: d.store.lastError,
+          html: { entries: d.html.size, bytes: d.html.bytes, hits: d.html.hits, misses: d.html.misses }, payloads: { entries: d.payloads.size, bytes: d.payloads.bytes } }
+        : {};
+      return write(res, req, snap ? 200 : 503, { 'Content-Type': 'application/json', 'Cache-Control': NO_STORE }, JSON.stringify({ ok: !!snap, renderer: SITE_RENDERER_VALUE, ...detail }));
+    }
+    if (path === SITE_INTERNAL_PATHS.purge) {
+      if (req.method !== 'POST') return write(res, req, 405, { ...TEXT, Allow: 'POST' }, 'Method Not Allowed');
+      if (!siteKeyMatches(req.headers[SITE_KEY_HEADER.toLowerCase()], d.siteKey)) return write(res, req, 403, TEXT, 'Forbidden');
+      const raw = await readBody(req, 1024);
+      let body: { scope?: unknown; epoch?: unknown } | null = null;
+      try { body = raw === null ? null : JSON.parse(raw); } catch { body = null; }
+      const scope = body?.scope;
+      const epoch = body?.epoch;
+      if (typeof scope !== 'string' || typeof epoch !== 'number' || !Number.isSafeInteger(epoch) || epoch < 0) return write(res, req, 400, TEXT, 'Bad Request');
+      if (scope === SITE_SCOPE_PLATFORM) {
+        const before = d.store.snapshot?.epoch;
+        const now = await d.store.ensureEpoch(epoch).catch((e: unknown) => {
+          d.store.lastError = String((e as Error)?.message ?? e);
+          return d.store.snapshot?.epoch ?? -1;
+        });
+        if (now !== before) d.html.clear();
+        return write(res, req, now >= epoch ? 200 : 503, { 'Content-Type': 'application/json', 'Cache-Control': NO_STORE }, JSON.stringify({ ok: now >= epoch, epoch: now }));
+      }
+      const m = /^t:(\d{1,9})$/.exec(scope);
+      if (m) {
+        d.payloads.delete(Number(m[1]));
+        d.html.clear();
+        return write(res, req, 200, { 'Content-Type': 'application/json', 'Cache-Control': NO_STORE }, JSON.stringify({ ok: true }));
+      }
+      return write(res, req, 400, TEXT, 'Bad Request');
+    }
+    return write(res, req, 404, TEXT, 'Not Found');
+  };
+
+  const devStatic = (req: IncomingMessage, res: ServerResponse, path: string): boolean => {
+    if (!d.devStatic) return false;
+    let root: string | null = null;
+    let rel = path;
+    if (path === '/site.css' || path === '/site.js' || path === '/favicon.ico' || path.startsWith('/media/') || path.startsWith('/brand/')) root = d.assets.dir;
+    else if (path.startsWith('/files/')) { root = d.devStatic.filesDir; rel = path.slice('/files'.length); }
+    if (!root) return false;
+    let file: string;
+    try { file = resolve(root, `.${decodeURIComponent(rel)}`); } catch { return false; }
+    if (!file.startsWith(resolve(root) + sep)) return false;
+    try {
+      const st = statSync(file);
+      if (!st.isFile()) return false;
+      res.writeHead(200, { 'Content-Type': STATIC_TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream', 'Content-Length': String(st.size), 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+      if (req.method === 'HEAD') res.end();
+      else createReadStream(file).pipe(res);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const handle = async (req: IncomingMessage, res: ServerResponse) => {
+    res.setHeader(SITE_RENDERER_HEADER, SITE_RENDERER_VALUE);
+    const url = req.url ?? '/';
+    const q = url.indexOf('?');
+    const rawPath = q < 0 ? url : url.slice(0, q);
+    const search = q < 0 ? '' : url.slice(q + 1);
+
+    if (rawPath.startsWith(SITE_INTERNAL_PREFIX)) return internal(req, res, rawPath);
+    if (req.method !== 'GET' && req.method !== 'HEAD') return write(res, req, 405, { ...TEXT, Allow: 'GET, HEAD' }, 'Method Not Allowed');
+    if (url.length > 2048) return write(res, req, 414, TEXT, 'URI Too Long');
+    if (devStatic(req, res, rawPath)) return;
+
+    const hostHeader = String(req.headers.host ?? '').toLowerCase();
+    const host = normalizeHost(hostHeader);
+    if (!host) return write(res, req, 400, TEXT, 'Bad Request');
+    if (host !== d.platformHost) {
+      // center hosts (Phase 3): not rendered yet — robots says nothing is published, everything else is the SPA
+      if (rawPath === '/robots.txt') return write(res, req, 200, { ...TEXT, 'Cache-Control': REVALIDATE }, robotsTxt('unpublished', ''));
+      const spa = spaIndexResponse(d.assets);
+      return write(res, req, spa.status, spa.headers, spa.body);
+    }
+
+    const snap = d.store.snapshot;
+    const origin = originOf(hostHeader);
+    // the cache key's host: production pages name the fixed origin, so any Host spelling (a port, a trailing dot) is one
+    // entry; development pages embed the Host header itself
+    const keyHost = d.production ? host : hostHeader;
+    if (!snap) return write(res, req, 503, { ...TEXT, 'Cache-Control': NO_STORE, 'Retry-After': '10' }, 'ECMS Pro');
+
+    // a path must be a plain path: no encoded slashes or dots, no empty segments
+    if (!/^\/[A-Za-z0-9\-._~%/!$&'()*+,;=:@]*$/.test(rawPath) || /\/\/|%2f|%5c|(^|\/)\.\.?(\/|$)/i.test(rawPath)) {
+      const r = notFound(snap, origin, splitLang(rawPath).lang, '/');
+      return write(res, req, 404, { ...r.headers, 'Cache-Control': NO_STORE }, r.html);
+    }
+    if (rawPath.length > 1 && rawPath.endsWith('/')) {
+      const location = rawPath.replace(/\/+$/, '') + (search ? `?${search}` : '');
+      return write(res, req, 301, { ...TEXT, Location: location || '/', 'Cache-Control': REVALIDATE }, '');
+    }
+
+    if (rawPath === '/robots.txt') return answer(req, res, `${keyHost}|robots|${snap.epoch}`, () => ({ status: 200, headers: { ...TEXT, 'Cache-Control': REVALIDATE }, body: robotsTxt('platform', origin) }));
+    if (rawPath === '/sitemap.xml') {
+      return answer(req, res, `${keyHost}|sitemap|${snap.epoch}`, () => ({
+        status: 200, headers: { 'Content-Type': 'application/xml; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': REVALIDATE },
+        body: sitemapXml(origin, sitemapEntries({ pages: snap.pages, posts: [...snap.posts.blog, ...snap.posts.help], categories: snap.posts.categories })),
+      }));
+    }
+    if (rawPath === '/.well-known/security.txt') {
+      const email = snap.globals.contact?.email ?? snap.settings.brand.supportEmail;
+      return answer(req, res, `${keyHost}|security|${snap.epoch}`, () => ({ status: 200, headers: { ...TEXT, 'Cache-Control': REVALIDATE }, body: securityTxt(origin, { email }) }));
+    }
+
+    const query = parseQuery(search);
+    let planned: Planned;
+    let lang: Lang = splitLang(rawPath).lang;
+    try {
+      planned = await plan(snap, req, rawPath, query);
+      if (planned.type === 'redirect') return write(res, req, planned.status, { ...TEXT, Location: planned.location, 'Cache-Control': planned.status === 301 ? REVALIDATE : NO_STORE }, '');
+      lang = planned.lang;
+      const p = planned;
+      if (p.type === 'not-found') {
+        // never stored per path: random paths must not fill the cache
+        const r = notFound(snap, origin, lang, p.path);
+        return write(res, req, 404, { ...r.headers, 'Cache-Control': NO_STORE }, r.html);
+      }
+      const key = p.cache ? htmlCacheKey(keyHost, p.lang, p.path, p.query, Object.keys(p.query), snap.epoch) : null;
+      return answer(req, res, key, () => {
+        const r = p.type === 'page' ? renderPage(snap, origin, p) : renderView(snap, origin, p.lang, p.path, p.query, p.view);
+        return { status: r.status, headers: r.headers, body: r.html };
+      });
+    } catch (e) {
+      d.log('error', 'site_render_failed', { path: rawPath, error: String((e as Error)?.message ?? e) });
+      const r = serverError(snap, origin, lang, rawPath);
+      if (r) return write(res, req, 500, { ...r.headers, 'Cache-Control': NO_STORE }, r.html);
+      return write(res, req, 500, { ...TEXT, 'Cache-Control': NO_STORE }, 'Internal Server Error');
+    }
+  };
+
+  return (req, res) => {
+    handle(req, res).catch((e: unknown) => {
+      d.log('error', 'site_request_failed', { error: String((e as Error)?.message ?? e) });
+      if (!res.headersSent) res.writeHead(500, { ...TEXT, [SITE_RENDERER_HEADER]: SITE_RENDERER_VALUE });
+      res.end();
+    });
+  };
 }
 
-export const createSiteServer = (): Server => createServer(handle);
+/** The request body as text, at most `max` bytes (null when larger: the connection is told to close). */
+function readBody(req: IncomingMessage, max: number): Promise<string | null> {
+  return new Promise((done) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let over = false;
+    req.on('data', (c: Buffer) => {
+      size += c.byteLength;
+      if (size > max) over = true;
+      else chunks.push(c);
+    });
+    req.on('end', () => done(over ? null : Buffer.concat(chunks).toString('utf8')));
+    req.on('error', () => done(null));
+  });
+}
+
+export const createSiteServer = (deps: SiteServerDeps): Server => createServer(createSiteHandler(deps));
