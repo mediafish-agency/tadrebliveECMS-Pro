@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-08 21:45. **PRODUCTION = ec44c4e** (Release 0 of the sales program: /admin base, backups, /design dev-only; before it reception screen /pos + self check-in kiosk /kiosk + student cards + money privacy for teachers; marks «الدرجات»: recitation / homework on the attendance sheet, exams, results link /s/, WhatsApp results; refunds; receipt logo / QR; LMS integration; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notifications + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). **IN PROGRESS: the sales & marketing program (§6n, docs/SAAS-PLAN.md) — Phase 1 merged in int f21aef9, production rollout next.** All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
+> Read this first when resuming. Last updated: 2026-10-08 21:45. **PRODUCTION = 0a087e7 + Caddy 204541b (Phase 1 / M1.0: marketing site, /admin console, CMS, signup, ecms-site)**; before it ec44c4e (Release 0 of the sales program: /admin base, backups, /design dev-only; before it reception screen /pos + self check-in kiosk /kiosk + student cards + money privacy for teachers; marks «الدرجات»: recitation / homework on the attendance sheet, exams, results link /s/, WhatsApp results; refunds; receipt logo / QR; LMS integration; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notifications + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). **IN PROGRESS: the sales & marketing program (§6n, docs/SAAS-PLAN.md) — Phase 1 LIVE since 2026-10-10 (M1.0: marketing site at ecms.tadreb.live, console at /admin).** All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
 
 ## 1. Original task and final objectives
 - **Round 1:** a SaaS for Egyptian education centers.
@@ -357,13 +357,21 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
     - console home per role (content → /admin/content/pages);
     - zod jitless for the SPA CSP.
   - **Still open in Phase 1** (not blocking M1.0/M1.2): Q1 e2e suites; the post-handoff onboarding checklist (W3); signup language stored in the owner's settings (new migration); Lighthouse/axe re-run on the integrated build; 35 spec-only type errors in apps/web/tsconfig.spec.json.
-  - **NEXT: production rollout** per docs/OPS.md §2.1 (needs the owner):
-    - FILES_DIR folder + api.env;
-    - SITE_DATABASE_URL (ecms_site_ro DBA step on the shared DB server, or the read-only fallback URL);
-    - deploy.sh;
-    - the ecms-site unit;
-    - the Caddy split in its R0 state;
-    - then the M1.0 switch (platform_site).
+  - **PHASE 1 LIVE: M1.0 DEPLOYED 2026-10-10 00:10 Cairo (owner-approved). PRODUCTION = 0a087e7 code + Caddy 204541b (platform_site).**
+    - Backup + off-site copy ran first.
+    - FILES_DIR=/var/lib/ecms/files (ecms:caddy 2750; caddy has --x on /var/lib/ecms via ACL).
+    - The ecms_site_ro role was created on the shared DB server: SCRAM verifier only; pg_hba line 126 above ecms_app, backup pg_hba.conf.bak-20261010000327, reloaded with no restart; grants applied; read-only + statement_timeout 5s; CONNECTION LIMIT 5.
+    - SITE_DATABASE_URL is in /etc/ecms/api.env (backup api.env.bak-20261010000253).
+    - deploy.sh: platform migrations 0002 + 0003 ran; both centers on founding/free/active; CMS seeded (24 pages, 8 globals, 9 categories, 14 posts, epoch 1).
+    - ecms-site.service installed (systemd 259): health 200, purge key accepted, ~40 MB.
+    - Caddy split shipped (bak Caddyfile.bak-20261010000928), then the M1.0 switch (bak Caddyfile.bak-20261010001039 = the way back).
+    - Verified live: marketing site AR/EN (home, pricing, features, blog, help, demo, signin, legal) 0 console errors under the site CSP; X-ECMS-Renderer: site; www → apex; /m/tenant → 308 /admin/m/tenant; /admin/login; both centers' login, /admin/login, /r, /s, /pos unchanged; /__site/* 404; robots + sitemap; memory 1.29 GB free; 0 error logs.
+  - **Owner next steps:**
+    - in /admin: set prices (الباقات والأسعار); switch signup from «off» to «assisted» (الإعدادات › التسجيل) — until then «ابدأ تجربتك المجانية» leads to the demo request;
+    - edit content in /admin/content;
+    - add https://ecms.tadreb.live/ to an uptime monitor;
+    - lawyer review of the legal drafts (published noindex).
+  - **M1.3 (instant signup) waits for:** the live Odoo + OTP templates, the Cloudflare token (wildcard TLS).
   - **Release 0 code DEPLOYED 2026-10-08 21:33: PRODUCTION = ec44c4e** (saas-r0; VERSION carries `markers=admin-base-capable`). The owner approved it.
     - Backup ran at 21:28.
     - Migrations: 0 failed.
