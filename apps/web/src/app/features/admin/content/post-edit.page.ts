@@ -1,0 +1,403 @@
+import { ChangeDetectionStrategy, Component, DOCUMENT, DestroyRef, Injector, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { BreakpointObserver } from '@angular/cdk/layout';
+import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
+import { TuiButton, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
+import { TuiChevron, TuiChip, TuiSegmented, TuiSelect, TuiSwitch, TuiTabs } from '@taiga-ui/kit';
+import { catchError, map, throwError } from 'rxjs';
+import { CMS_LIMITS, TID, type CmsPostKind, type L, type Lang } from '@ecms/shared';
+import { ModelApi } from '../../../core/api/model-api.service';
+import { ConfirmService } from '../../../core/feedback/confirm.dialog';
+import { Toast } from '../../../core/feedback/toast.service';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { EcmsDialogs } from '../../../core/ui/dialogs';
+import { BilingualText } from '../../../shared/site-editor/bilingual-text';
+import { httpStatus } from '../../../shared/site-editor/draft-saver';
+import { PublishChip, SaveStateLine } from '../../../shared/site-editor/editor-ui';
+import { MediaField } from '../../../shared/site-editor/media-field';
+import { MediaStore } from '../../../shared/site-editor/media-store';
+import { PreviewTokenKeeper } from '../../../shared/site-editor/preview';
+import { PreviewPane } from '../../../shared/site-editor/preview-pane';
+import { PublishDialog, type PublishDialogData, type PublishDialogResult } from '../../../shared/site-editor/publish.dialog';
+import { SeoPanel } from '../../../shared/site-editor/seo-panel';
+import { EmptyState } from '../../../shared/ui/empty-state';
+import { CmsApi } from './cms-api';
+import { loadCategories, postPublicPath, type CategoryRow } from './categories';
+import { injectCmsAccess } from './global-frame';
+import { POST_LIMITS, POST_SLUG_RE, POST_TAG_RE, PostEditorState, postPublishIssues } from './post-editor.state';
+
+type Tab = 'content' | 'settings' | 'seo';
+type Pane = 'edit' | 'preview';
+
+/**
+ * /admin/content/blog/:id and /admin/content/help/:id — a blog post or a help article: title, summary and the Markdown
+ * body with its toolbar (bold, headings, lists, quote, link, image from the library, callout) in Arabic and English,
+ * then its address, category / tags, cover and SEO; the draft autosaves with If-Match; «نشر» checks it first and can
+ * schedule it. The live preview (the same sandboxed iframe as the pages) shows the post as the site renders it.
+ */
+@Component({
+  selector: 'ecms-cms-post-edit-page',
+  imports: [
+    FormsModule, RouterLink, TranslocoPipe, TuiButton, TuiChevron, TuiChip, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiSegmented,
+    TuiSelect, TuiSwitch, TuiTabs, TuiTextfield, BilingualText, EmptyState, MediaField, PreviewPane, PublishChip, SaveStateLine, SeoPanel,
+  ],
+  providers: [provideTranslocoScope('cms'), MediaStore],
+  host: { class: 'fill', '(document:keydown)': 'shortcut($event)', '(window:beforeunload)': 'beforeUnload($event)' },
+  template: `
+    @if (state.loadError(); as err) {
+      <ecms-empty-state icon="file-x" [title]="'cms.post.loadError' | transloco" [message]="loadMessage(err)">
+        <a tuiButton appearance="secondary" [routerLink]="backLink()">{{ 'cms.editor.back' | transloco }}</a>
+        <button tuiButton type="button" appearance="secondary" iconStart="@tui.refresh-cw" (click)="state.reload()">{{ 'common.retry' | transloco }}</button>
+      </ecms-empty-state>
+    } @else {
+      <header class="top">
+        <a tuiIconButton appearance="flat" size="s" iconStart="@tui.arrow-left" class="back" [routerLink]="backLink()">{{ 'cms.editor.back' | transloco }}</a>
+        <div class="ttl">
+          <h1>{{ title() || ('cms.post.untitled' | transloco) }}</h1>
+          <span class="path">{{ ('cms.post.kind.' + kind()) | transloco }}@if (path()) { · <bdi dir="ltr">{{ path() }}</bdi> }</span>
+        </div>
+        <ecms-publish-chip [state]="state.publishState()" [testId]="true" />
+        <ecms-save-state [state]="state.saver.state()" />
+        @if (access.publish()) {
+          <button tuiButton type="button" appearance="accent" size="s" iconStart="@tui.send" class="pub" [disabled]="!state.draft() || state.saver.state() === 'stale'"
+                  [attr.data-testid]="TID.cms.publish" (click)="publish()">{{ 'cms.editor.publish' | transloco }}</button>
+        }
+      </header>
+      @if (state.saver.state() === 'stale') {
+        <div class="notice warn banner" role="alert" [attr.data-testid]="TID.cms.stale">
+          <tui-icon icon="@tui.triangle-alert" /><span>{{ 'cms.save.staleMessage' | transloco }}</span>
+          <button tuiButton type="button" size="s" appearance="secondary" (click)="reloadAfterConflict()">{{ 'cms.save.reload' | transloco }}</button>
+        </div>
+      } @else if (state.saver.state() === 'invalid' || state.problems().length) {
+        <div class="notice bad banner" role="alert"><tui-icon icon="@tui.circle-alert" /><span>{{ 'cms.post.problems' | transloco }}</span></div>
+      }
+      @if (narrow() && previewOn()) {
+        <tui-segmented size="s" class="panes" [activeItemIndex]="pane() === 'edit' ? 0 : 1" (activeItemIndexChange)="pane.set($event === 0 ? 'edit' : 'preview')">
+          <button type="button">{{ 'cms.post.pane.edit' | transloco }}</button><button type="button">{{ 'cms.post.pane.preview' | transloco }}</button>
+        </tui-segmented>
+      }
+
+      <tui-loader class="body" [loading]="state.loading()" [overlay]="true">
+        @if (state.draft(); as d) {
+          <div class="grid" [class.with-preview]="previewOn()" [class.narrow]="narrow()" [attr.data-pane]="pane()">
+            <div class="col form">
+              <tui-tabs class="tabs" [activeItemIndex]="tabs.indexOf(tab())" (activeItemIndexChange)="tab.set(tabs[$event]!)">
+                @for (t of tabs; track t) {
+                  <button tuiTab type="button" role="tab" [attr.aria-selected]="tab() === t" [id]="'post-tab-' + t" aria-controls="post-panel">
+                    {{ ('cms.post.tab.' + t) | transloco }}
+                    @if (t === 'settings' && settingsMissing()) { <span class="dot" aria-hidden="true"></span> }
+                  </button>
+                }
+              </tui-tabs>
+              <div class="panel" id="post-panel" role="tabpanel" [attr.aria-labelledby]="'post-tab-' + tab()">
+                @switch (tab()) {
+                  @case ('content') {
+                    <ecms-bilingual-text [label]="'cms.post.title' | transloco" [value]="d.title" [max]="limits.titleMax" [required]="true" [readonly]="ro()" path="title"
+                                         [missing]="miss(d.title)" (valueChange)="state.patch({ title: $event })" />
+                    <ecms-bilingual-text kind="textarea" [label]="'cms.post.excerpt' | transloco" [value]="d.excerpt" [max]="limits.excerptMax" [readonly]="ro()" path="excerpt"
+                                         [hint]="'cms.post.excerptHint' | transloco" (valueChange)="state.patch({ excerpt: $event })" />
+                    <ecms-bilingual-text kind="markdown" [label]="'cms.post.body' | transloco" [value]="d.bodyMd" [max]="bodyMax" [required]="true" [readonly]="ro()" path="bodyMd"
+                                         [missing]="miss(d.bodyMd)" [hint]="'cms.post.bodyHint' | transloco" (valueChange)="state.patch({ bodyMd: $event })" />
+                  }
+                  @case ('settings') {
+                    <div class="field">
+                      <tui-textfield iconStart="@tui.link" [invalid]="!slugOk()">
+                        <label tuiLabel>{{ 'cms.page.slug' | transloco }}</label>
+                        <input tuiInput dir="ltr" autocomplete="off" spellcheck="false" [readOnly]="ro()" [ngModel]="slug()" (ngModelChange)="onSlug($event)"
+                               [attr.data-testid]="TID.cms.field('slug')" />
+                      </tui-textfield>
+                      @if (!slugOk()) { <tui-error [error]="'cms.post.slugInvalid' | transloco" /> }
+                      @else { <small class="field-hint">@if (path()) { <bdi dir="ltr">{{ path() }}</bdi> · }{{ 'cms.post.slugHint' | transloco }}</small> }
+                    </div>
+                    @if (kind() === 'help') {
+                      <div class="field">
+                        <tui-textfield tuiChevron [stringify]="categoryName" [invalid]="d.categoryId === null">
+                          <label tuiLabel>{{ 'cms.post.category' | transloco }}</label>
+                          <input tuiSelect [disabled]="ro()" [ngModel]="d.categoryId" (ngModelChange)="state.patch({ categoryId: $event })" [attr.data-testid]="TID.cms.field('categoryId')" />
+                          <tui-data-list *tuiDropdown>
+                            @for (c of categories(); track c.id) { <button tuiOption type="button" [value]="c.id">{{ i18n.l(c.name) || c.slug }}</button> }
+                          </tui-data-list>
+                        </tui-textfield>
+                        @if (d.categoryId === null) { <small class="field-hint warn">{{ 'cms.post.categoryRequired' | transloco }}</small> }
+                      </div>
+                    } @else {
+                      <div class="field">
+                        <span class="label">{{ 'cms.post.tags' | transloco }}</span>
+                        <div class="tags">
+                          @for (t of d.tags; track t) {
+                            <span tuiChip size="s" class="tag"><bdi>{{ t }}</bdi>
+                              @if (!ro()) { <button tuiIconButton type="button" size="xs" appearance="flat" iconStart="@tui.x" (click)="removeTag(t)">{{ 'common.remove' | transloco }}</button> }
+                            </span>
+                          } @empty { <span class="muted">{{ 'cms.post.noTags' | transloco }}</span> }
+                        </div>
+                        @if (!ro() && d.tags.length < limits.tagsMax) {
+                          <tui-textfield [invalid]="!!tagError()">
+                            <label tuiLabel>{{ 'cms.post.addTag' | transloco }}</label>
+                            <input tuiInput autocomplete="off" maxlength="40" [ngModel]="tagText()" (ngModelChange)="tagText.set($event)"
+                                   (keydown.enter)="$event.preventDefault(); addTag()" (blur)="addTag()" />
+                          </tui-textfield>
+                          @if (tagError()) { <tui-error [error]="tagError()" /> } @else { <small class="field-hint">{{ 'cms.post.tagsHint' | transloco }}</small> }
+                        }
+                      </div>
+                      <ecms-bilingual-text [label]="'cms.post.author' | transloco" [value]="d.authorName ?? empty" [max]="limits.authorMax" [readonly]="ro()" path="authorName"
+                                           (valueChange)="setAuthor($event)" />
+                      <label class="switch">
+                        <input tuiSwitch type="checkbox" [disabled]="ro()" [ngModel]="d.featured" (ngModelChange)="state.patch({ featured: !!$event })" />
+                        <span class="sw-text">{{ 'cms.post.featured' | transloco }}<small>{{ 'cms.post.featuredHint' | transloco }}</small></span>
+                      </label>
+                    }
+                    <ecms-media-field [label]="'cms.post.cover' | transloco" [value]="d.coverMediaId ? { mediaId: d.coverMediaId } : null" [readonly]="ro()" path="cover"
+                                      [hint]="'cms.post.coverHint' | transloco" (valueChange)="state.patch({ coverMediaId: $event?.mediaId ?? null })" />
+                    <label class="switch">
+                      <input tuiSwitch type="checkbox" [disabled]="ro()" [ngModel]="d.langs.includes('en')" (ngModelChange)="state.setEnglish(!!$event)"
+                             [attr.data-testid]="TID.cms.field('page.en')" />
+                      <span class="sw-text">{{ 'cms.post.english' | transloco }}<small>{{ 'cms.post.englishHint' | transloco }}</small></span>
+                    </label>
+                  }
+                  @case ('seo') {
+                    <ecms-seo-panel [seo]="d.seo" [pageTitle]="d.title" [path]="path() || '/'" [origin]="origin" [readonly]="ro()"
+                                    (seoChange)="state.patch({ seo: { ...d.seo, ...$event } })" />
+                  }
+                }
+              </div>
+            </div>
+            @if (previewOn()) {
+              <section class="col preview" [attr.aria-label]="'cms.preview.title' | transloco">
+                <ecms-preview-pane [keeper]="keeper" [reload]="state.previewReload()" [lang]="previewLang()" [englishOffered]="d.langs.includes('en')"
+                                   (langChange)="previewLang.set($event)" (link)="previewLinkBlocked($event)" />
+              </section>
+            }
+          </div>
+          @if (!previewOn() && previewUnsupported()) {
+            <p class="no-preview"><tui-icon icon="@tui.eye-off" />{{ 'cms.post.previewSoon' | transloco }}</p>
+          }
+        }
+      </tui-loader>
+    }
+  `,
+  styles: `
+    :host { display: flex; flex-direction: column; block-size: 100%; min-block-size: 0; background: var(--ecms-canvas); }
+    .top { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ecms-space-2) var(--ecms-space-3); padding: var(--ecms-space-2) var(--ecms-space-4);
+      background: var(--ecms-surface); box-shadow: 0 1px 0 var(--ecms-border); }
+    .back::before { transform: scaleX(var(--tui-inline, 1)); }
+    .ttl { display: flex; flex-direction: column; min-inline-size: 0; flex: 1 1 160px; }
+    h1 { margin: 0; font: var(--ecms-font-heading); overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
+    .path { font: var(--ecms-font-caption); color: var(--ecms-text-3); }
+    .banner { margin: var(--ecms-space-2) var(--ecms-space-4) 0; align-items: center; }
+    .banner span { flex: 1; }
+    .panes { align-self: center; margin-block-start: var(--ecms-space-2); }
+    .body { flex: 1; min-block-size: 0; display: block; }
+    .grid { block-size: 100%; display: grid; grid-template-columns: minmax(0, 860px); justify-content: center; min-block-size: 0; }
+    .grid.with-preview { grid-template-columns: minmax(420px, 1fr) minmax(0, 1fr); justify-content: stretch; }
+    .col { min-block-size: 0; overflow: auto; }
+    .form { padding: var(--ecms-space-3) var(--ecms-space-5) var(--ecms-space-6); }
+    .with-preview .form { background: var(--ecms-surface); border-inline-end: 1px solid var(--ecms-border); }
+    .preview { overflow: hidden; display: flex; flex-direction: column; }
+    .grid.narrow { grid-template-columns: minmax(0, 1fr); }
+    .grid.narrow.with-preview .col { display: none; border: 0; }
+    .grid.narrow.with-preview[data-pane='edit'] .form { display: block; }
+    .grid.narrow.with-preview[data-pane='preview'] .preview { display: flex; }
+    .tabs { border-block-end: 1px solid var(--ecms-border); margin-block-end: var(--ecms-space-4); }
+    .dot { display: inline-block; inline-size: 7px; block-size: 7px; border-radius: 50%; margin-inline-start: 6px; box-shadow: inset 0 0 0 2px var(--ecms-warn); }
+    .panel { display: flex; flex-direction: column; gap: var(--ecms-space-5); }
+    .label { font: var(--ecms-font-label); color: var(--ecms-text-2); }
+    .field-hint.warn { color: var(--ecms-warn); }
+    .tags { display: flex; flex-wrap: wrap; gap: 4px; min-block-size: 28px; align-items: center; }
+    .tag { gap: 2px; padding-inline-end: 2px; }
+    .muted { color: var(--ecms-text-3); font: var(--ecms-font-caption); }
+    .switch { display: flex; align-items: flex-start; gap: var(--ecms-space-2); cursor: pointer; }
+    .sw-text { display: flex; flex-direction: column; gap: 2px; }
+    .sw-text small { color: var(--ecms-text-3); font: var(--ecms-font-caption); }
+    .no-preview { display: flex; align-items: center; justify-content: center; gap: 6px; margin: var(--ecms-space-3); color: var(--ecms-text-3); font: var(--ecms-font-caption); }
+    @media (max-width: 599.98px) { .top { padding-inline: var(--ecms-space-3); } .form { padding-inline: var(--ecms-space-3); } .pub { margin-inline-start: auto; } }
+  `,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class CmsPostEditPage {
+  protected readonly TID = TID;
+  /** the route's `:id` (withComponentInputBinding) */
+  readonly id = input.required<string>();
+  protected readonly kind = signal<CmsPostKind>((inject(ActivatedRoute).snapshot.data['kind'] as CmsPostKind) ?? 'blog');
+  protected readonly backLink = computed(() => ['/content', this.kind()]);
+  protected readonly limits = POST_LIMITS;
+  protected readonly bodyMax = CMS_LIMITS.postBodyMax;
+  protected readonly empty: L = { ar: '', en: '' };
+
+  private readonly api = inject(CmsApi);
+  private readonly model = inject(ModelApi);
+  private readonly toast = inject(Toast);
+  private readonly dialogs = inject(EcmsDialogs);
+  private readonly confirm = inject(ConfirmService);
+  private readonly media = inject(MediaStore);
+  private readonly injector = inject(Injector);
+  protected readonly i18n = inject(I18nService);
+  protected readonly access = injectCmsAccess();
+  protected readonly ro = computed(() => !this.access.edit());
+  protected readonly origin = inject(DOCUMENT).location.origin;
+
+  readonly state = new PostEditorState({
+    api: { load: (id) => this.api.post(id), save: (id, rev, body) => this.api.savePost(id, rev, body), publish: (id, body) => this.api.publishPost(id, body) },
+    onSaveFailed: (e) => this.toast.error(e, 'cms.save.failed'),
+  });
+
+  /* the preview: the post preview token (a 404 means the API does not offer it yet: the editor goes full width) */
+  protected readonly previewUnsupported = signal(false);
+  readonly keeper = new PreviewTokenKeeper(() => this.api.postPreviewToken(this.postId()).pipe(
+    catchError((e) => {
+      if (httpStatus(e) === 404 || httpStatus(e) === 405) this.previewUnsupported.set(true);
+      return throwError(() => e);
+    }),
+  ));
+  protected readonly previewOn = computed(() => !this.previewUnsupported());
+  protected readonly previewLang = signal<Lang>('ar');
+
+  protected readonly tabs: readonly Tab[] = ['content', 'settings', 'seo'];
+  protected readonly tab = signal<Tab>('content');
+  protected readonly pane = signal<Pane>('edit');
+  protected readonly narrow = toSignal(inject(BreakpointObserver).observe('(max-width: 1099.98px)').pipe(map((r) => r.matches)), { initialValue: false });
+  protected readonly categories = signal<CategoryRow[]>([]);
+
+  private readonly postId = computed(() => Number(this.id()));
+  protected readonly title = computed(() => {
+    const d = this.state.draft();
+    return d ? this.i18n.l(d.title) : '';
+  });
+  protected readonly categorySlug = computed(() => this.categories().find((c) => c.id === this.state.draft()?.categoryId)?.slug ?? null);
+  protected readonly path = computed(() => {
+    const d = this.state.draft();
+    return d ? postPublicPath(this.kind(), this.slug() || d.slug, this.categorySlug()) : null;
+  });
+  protected readonly settingsMissing = computed(() => this.kind() === 'help' && this.state.draft()?.categoryId === null);
+
+  /* the slug keeps what was typed until it is valid */
+  protected readonly slug = signal('');
+  protected readonly slugOk = computed(() => POST_SLUG_RE.test(this.slug()) && this.slug().length <= CMS_LIMITS.slugMax);
+  protected readonly tagText = signal('');
+  protected readonly tagError = signal<string | null>(null);
+
+  protected readonly categoryName = (id: unknown): string => {
+    const c = this.categories().find((x) => x.id === id);
+    return c ? this.i18n.l(c.name) || c.slug : '';
+  };
+
+  constructor() {
+    effect(() => {
+      const id = this.postId();
+      untracked(() => {
+        void this.state.load(id).then(() => this.slug.set(this.state.draft()?.slug ?? ''));
+        this.keeper.stop();
+        this.keeper.start();
+      });
+    });
+    effect(() => {
+      if (!this.state.langs().includes('en') && untracked(this.previewLang) === 'en') this.previewLang.set('ar');
+    });
+    if (this.kind() === 'help') void loadCategories(this.model, 'help').then((c) => this.categories.set(c)).catch(() => this.categories.set([]));
+    void this.media.load();
+    inject(DestroyRef).onDestroy(() => {
+      this.state.dispose();
+      this.keeper.stop();
+    });
+  }
+
+  protected miss(v: L): { ar: boolean; en: boolean } {
+    const langs = this.state.langs();
+    return { ar: !v.ar.trim(), en: langs.includes('en') && !v.en.trim() };
+  }
+
+  protected onSlug(v: string): void {
+    const s = v.trim().toLowerCase();
+    this.slug.set(s);
+    if (POST_SLUG_RE.test(s) && s.length <= CMS_LIMITS.slugMax) this.state.patch({ slug: s });
+  }
+
+  protected setAuthor(v: L): void {
+    this.state.patch({ authorName: v.ar.trim() || v.en.trim() ? v : null });
+  }
+
+  protected addTag(): void {
+    const t = this.tagText().trim();
+    const d = this.state.draft();
+    if (!t || !d) return this.tagError.set(null);
+    if (!POST_TAG_RE.test(t)) return this.tagError.set(this.i18n.t('cms.post.tagInvalid'));
+    this.tagError.set(null);
+    this.tagText.set('');
+    if (!d.tags.includes(t) && d.tags.length < POST_LIMITS.tagsMax) this.state.patch({ tags: [...d.tags, t] });
+  }
+
+  protected removeTag(t: string): void {
+    const d = this.state.draft();
+    if (d) this.state.patch({ tags: d.tags.filter((x) => x !== t) });
+  }
+
+  /** The route's canDeactivate: save what is pending; ask before leaving with changes that could not be saved. */
+  async canLeave(): Promise<boolean> {
+    if (!this.state.saver.unsaved()) return true;
+    if (await this.state.saver.flush()) return true;
+    return this.confirm.ask({ title: this.i18n.t('cms.editor.leaveTitle'), message: this.i18n.t('cms.editor.leaveMessage'), danger: true, confirmText: this.i18n.t('cms.editor.leave') });
+  }
+
+  protected beforeUnload(e: BeforeUnloadEvent): void {
+    if (this.state.saver.unsaved()) {
+      void this.state.saver.flush();
+      e.preventDefault();
+    }
+  }
+
+  protected shortcut(e: KeyboardEvent): void {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      void this.state.saver.flush();
+    }
+  }
+
+  protected loadMessage(err: unknown): string {
+    return httpStatus(err) === 404 ? this.i18n.t('cms.post.notFound') : this.toast.message(err);
+  }
+
+  protected previewLinkBlocked(href: string): void {
+    this.toast.info(this.i18n.t('cms.preview.linkBlocked', { href }));
+  }
+
+  protected async reloadAfterConflict(): Promise<void> {
+    const ok = await this.confirm.ask({ title: this.i18n.t('cms.save.reloadTitle'), message: this.i18n.t('cms.save.reloadMessage'), confirmText: this.i18n.t('cms.save.reload') });
+    if (ok) await this.state.reload().then(() => this.slug.set(this.state.draft()?.slug ?? ''));
+  }
+
+  /** a field name of the post for the publish dialog's issue list */
+  private fieldName(path: string): string {
+    const key = path.startsWith('seo.description') ? 'cms.seo.description' : path.startsWith('seo') ? 'cms.seo.title'
+      : path === 'categoryId' ? 'cms.post.category' : path === 'coverMediaId' ? 'cms.post.cover' : path === 'bodyMd' ? 'cms.post.body' : path === 'title' ? 'cms.post.title' : 'cms.post.title';
+    return this.i18n.t(key);
+  }
+
+  protected async publish(): Promise<void> {
+    const d = this.state.draft();
+    if (!d) return;
+    await this.state.saver.flush();
+    const data: PublishDialogData = {
+      title: this.title(),
+      issues: postPublishIssues({ kind: this.kind(), draft: d, media: this.media.byId() }),
+      summary: null,
+      baseline: this.state.publishState() === 'draft' ? 'none' : 'published',
+      sectionName: () => '',
+      pageLevelLabel: this.i18n.t(`cms.post.kind.${this.kind()}`),
+      fieldName: (_sid, p) => this.fieldName(p),
+      publish: (opts) => this.state.publish(opts),
+    };
+    const res = await this.dialogs.open<PublishDialogResult, PublishDialogData>(PublishDialog, {
+      data, label: this.i18n.t('cms.publish.title', { title: data.title }), size: 'm', injector: this.injector,
+    });
+    if (!res) return;
+    if ('done' in res) this.toast.success(this.i18n.t(res.done === 'scheduled' ? 'cms.publish.scheduled' : 'cms.publish.published'));
+    else if ('goto' in res) this.tab.set(this.issueTab(data.issues));
+  }
+
+  /** the tab that holds the first problem («المحتوى» by default) */
+  private issueTab(issues: PublishDialogData['issues']): Tab {
+    const p = issues[0]?.path ?? '';
+    return p.startsWith('seo') ? 'seo' : p === 'categoryId' || p === 'coverMediaId' ? 'settings' : 'content';
+  }
+}
