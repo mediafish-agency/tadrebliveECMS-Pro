@@ -7,7 +7,7 @@
 import { InjectionToken } from '@angular/core';
 import type { Observable } from 'rxjs';
 import type {
-  CmsMediaDto, CmsMediaUploadMeta, CmsPageDto, CmsPageListItem, CmsPreviewTokenResponse, CmsPublishRequest, CmsPublishResponse,
+  CmsMediaDto, CmsMediaUploadMeta, CmsPageDto, CmsPageKind, CmsPageListItem, CmsPreviewTokenResponse, CmsPublishRequest, CmsPublishResponse,
   CmsSaveDraftResponse, CmsSavePageDraftRequest, CmsVersionDto,
 } from '@ecms/shared';
 import type { PreparedMedia } from './image-prepare';
@@ -51,7 +51,15 @@ export interface SiteEditorApi {
   /** the link picker's «صفحة» list and the broken-link check */
   pages(): Observable<CmsPageListItem[]>;
   readonly media: MediaLibraryApi;
+  /**
+   * Where a page of `kind` may live on this site: a fixed address (the home page, pricing…), or a slug under `prefix`
+   * (a free page under 'p/', a feature under 'features/'…). Absent = any valid slug.
+   */
+  pageAddress?(kind: CmsPageKind): PageAddressRule;
 }
+
+/** The address rule of a page kind (SiteEditorApi.pageAddress). */
+export type PageAddressRule = { fixed: true } | { fixed: false; prefix: string };
 
 export const SITE_EDITOR_API = new InjectionToken<SiteEditorApi>('SITE_EDITOR_API');
 

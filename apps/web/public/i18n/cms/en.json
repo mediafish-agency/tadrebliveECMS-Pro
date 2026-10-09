@@ -151,8 +151,8 @@
   "page": {
     "title": "Page name",
     "slug": "Page address",
-    "slugHint": "The address changes on publish, with an automatic redirect from the old one.",
-    "slugInvalid": "Use lowercase letters, digits and dashes, e.g. p/summer-offer",
+    "slugHint": "A published page's new address takes effect with the next publish, and a redirect from the old address is created automatically.",
+    "slugInvalid": "Use lowercase English letters, digits and dashes, e.g. summer-offer",
     "english": "Page offered in English",
     "englishHint": "Shown at /en/…; its English texts are required to publish.",
     "menus": "Shown in menus",
@@ -160,7 +160,8 @@
     "inFooter": "In the footer",
     "legalVersion": "Version",
     "legalVersionHint": "Recorded with each center's consent at signup. Change it whenever the text changes materially, e.g. 1.1 or 2026-10.",
-    "slugFixed": "This page’s address is fixed."
+    "slugFixed": "This page’s address is fixed.",
+    "slugSystem": "This page shows for any missing address or error; it has no address of its own."
   },
   "kinds": {
     "home": "Home page",

@@ -14,13 +14,14 @@ import { LangDots } from './editor-ui';
 import { InspectorField, type FieldChange, type FieldContext } from './inspector-field';
 import { blockOf, completeness, variantOf, visibleFields } from './inspector-model';
 import { pagePublicPath } from './links';
+import { SITE_EDITOR_API, type PageAddressRule } from './editor-api';
 import type { PageEditorState } from './page-editor.state';
 import { SeoPanel } from './seo-panel';
 
 type SectionTab = 'content' | 'design' | 'visibility';
 type PageTab = 'page' | 'seo';
 
-/** Kinds whose address is fixed (the renderer routes them by kind). */
+/** Kinds whose address is fixed when the editor API gives no rule (the renderer routes them by kind). */
 const FIXED_SLUG_KINDS: ReadonlySet<CmsPageKind> = new Set(['home', 'system_404', 'system_500']);
 
 /**
@@ -129,14 +130,19 @@ const FIXED_SLUG_KINDS: ReadonlySet<CmsPageKind> = new Set(['home', 'system_404'
             <ecms-bilingual-text [label]="'cms.page.title' | transloco" [value]="m.title" [max]="120" [required]="true" [readonly]="readonly()" path="page.title"
                                  [missing]="{ ar: !m.title.ar.trim(), en: m.langs.includes('en') && !m.title.en.trim() }" (valueChange)="state().setTitle($event)" />
             <div class="field">
-              <tui-textfield iconStart="@tui.link" [invalid]="!slugOk()">
-                <label tuiLabel>{{ 'cms.page.slug' | transloco }}</label>
-                <input tuiInput dir="ltr" autocomplete="off" [readOnly]="readonly() || fixedSlug()" [ngModel]="slug()" (ngModelChange)="onSlug($event)"
-                       [attr.data-testid]="TID.cms.field('page.slug')" />
-              </tui-textfield>
-              @if (!slugOk()) { <tui-error [error]="'cms.page.slugInvalid' | transloco" /> }
-              @else if (fixedSlug()) { <small class="field-hint"><bdi dir="ltr">{{ publicPath() || '—' }}</bdi> · {{ 'cms.page.slugFixed' | transloco }}</small> }
-              @else { <small class="field-hint"><bdi dir="ltr">{{ publicPath() }}</bdi> · {{ 'cms.page.slugHint' | transloco }}</small> }
+              @if (fixedSlug()) {
+                <span class="label">{{ 'cms.page.slug' | transloco }}</span>
+                <bdi dir="ltr" class="fixed-path">{{ publicPath() || '—' }}</bdi>
+                <small class="field-hint">{{ (m.kind === 'system_404' || m.kind === 'system_500' ? 'cms.page.slugSystem' : 'cms.page.slugFixed') | transloco }}</small>
+              } @else {
+                <tui-textfield iconStart="@tui.link" [invalid]="!slugOk()">
+                  <label tuiLabel>{{ 'cms.page.slug' | transloco }}@if (slugPrefix()) { · <bdi dir="ltr" class="prefix">/{{ slugPrefix() }}…</bdi>}</label>
+                  <input tuiInput dir="ltr" autocomplete="off" spellcheck="false" [readOnly]="readonly()" [ngModel]="slugRest()" (ngModelChange)="onSlug($event)"
+                         [attr.data-testid]="TID.cms.field('page.slug')" />
+                </tui-textfield>
+                @if (!slugOk()) { <tui-error [error]="'cms.page.slugInvalid' | transloco" /> }
+                @else { <small class="field-hint"><bdi dir="ltr">{{ publicPath() }}</bdi> · {{ 'cms.page.slugHint' | transloco }}</small> }
+              }
             </div>
             <label class="switch">
               <input tuiSwitch type="checkbox" [disabled]="readonly()" [ngModel]="m.langs.includes('en')" (ngModelChange)="setEnglish($event)"
@@ -192,6 +198,8 @@ const FIXED_SLUG_KINDS: ReadonlySet<CmsPageKind> = new Set(['home', 'system_404'
     .sw-text small { color: var(--ecms-text-3); font: var(--ecms-font-caption); }
     .nav { display: flex; flex-direction: column; gap: var(--ecms-space-2); margin: 0; padding: 0; border: 0; }
     tui-textfield { inline-size: 100%; }
+    .prefix { color: var(--ecms-text-3); }
+    .fixed-path { align-self: flex-start; padding: 6px 10px; border-radius: var(--ecms-radius-s); background: var(--ecms-surface-2); font: var(--ecms-font-body); }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -204,6 +212,7 @@ export class Inspector {
   readonly close = output<void>();
 
   private readonly i18n = inject(I18nService);
+  private readonly api = inject(SITE_EDITOR_API);
   protected readonly lang = this.i18n.lang;
   protected readonly sectionTabs: readonly SectionTab[] = ['content', 'design', 'visibility'];
   protected readonly pageTabs: readonly PageTab[] = ['page', 'seo'];
@@ -238,9 +247,17 @@ export class Inspector {
   /* anchor and slug keep what was typed until it is valid */
   protected readonly anchorText = linkedSignal(() => this.section()?.anchor ?? '');
   protected readonly anchorOk = computed(() => !this.anchorText() || ANCHOR_RE.test(this.anchorText()));
+  /** where this kind of page may live (the site's routing: SiteEditorApi.pageAddress) */
+  private readonly address = computed<PageAddressRule>(() => {
+    const kind = this.state().meta()?.kind ?? 'standard';
+    return this.api.pageAddress?.(kind) ?? (FIXED_SLUG_KINDS.has(kind) ? { fixed: true } : { fixed: false, prefix: '' });
+  });
+  protected readonly fixedSlug = computed(() => this.address().fixed);
+  protected readonly slugPrefix = computed(() => { const a = this.address(); return a.fixed ? '' : a.prefix; });
   protected readonly slug = linkedSignal(() => this.state().meta()?.slug ?? '');
-  protected readonly slugOk = computed(() => CMS_SLUG_RE.test(this.slug()) && this.slug().length <= 120);
-  protected readonly fixedSlug = computed(() => FIXED_SLUG_KINDS.has(this.state().meta()?.kind ?? 'standard'));
+  /** the part after the prefix, as typed */
+  protected readonly slugRest = computed(() => (this.slug().startsWith(this.slugPrefix()) ? this.slug().slice(this.slugPrefix().length) : this.slug()));
+  protected readonly slugOk = computed(() => this.slug().startsWith(this.slugPrefix()) && CMS_SLUG_RE.test(this.slug()) && this.slug().length <= 120);
   protected readonly publicPath = computed(() => {
     const m = this.state().meta();
     return m ? (pagePublicPath({ kind: m.kind, slug: this.slug() }) ?? '') : '';
@@ -271,9 +288,10 @@ export class Inspector {
   }
 
   protected onSlug(v: string): void {
-    const slug = v.trim().toLowerCase().replace(/^\/+/, '');
+    const rest = v.trim().toLowerCase().replace(/^\/+/, '');
+    const slug = this.slugPrefix() + (rest.startsWith(this.slugPrefix()) ? rest.slice(this.slugPrefix().length) : rest);
     this.slug.set(slug);
-    if (CMS_SLUG_RE.test(slug) && slug.length <= 120) this.state().setMeta({ slug });
+    if (this.slugOk()) this.state().setMeta({ slug });
   }
 
   protected setEnglish(on: boolean): void {

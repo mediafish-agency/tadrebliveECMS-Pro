@@ -2,6 +2,7 @@ import { inject, type Provider } from '@angular/core';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SITE_EDITOR_ACCESS, SITE_EDITOR_API, type SiteEditorAccess, type SiteEditorApi } from '../../../shared/site-editor/editor-api';
 import { CmsApi } from './cms-api';
+import { platformPageAddress } from './content-meta';
 
 /** The site editor's API for scope 'platform' (the marketing site): API.platform.cms.* through CmsApi. */
 export function platformEditorApi(api: CmsApi): SiteEditorApi {
@@ -15,6 +16,7 @@ export function platformEditorApi(api: CmsApi): SiteEditorApi {
     previewToken: (id) => api.previewToken(id),
     shareLink: (id) => api.shareLink(id),
     pages: () => api.pages(),
+    pageAddress: platformPageAddress,
     media: {
       list: (opts) => api.media(opts),
       upload: (media, meta) => api.uploadMedia(media, meta),

@@ -11,18 +11,9 @@ import { dialogContext } from '../../../core/ui/dialogs';
 import { BilingualText } from '../../../shared/site-editor/bilingual-text';
 import { apiCode } from '../../../shared/site-editor/draft-saver';
 import { CmsApi } from './cms-api';
+import { NEW_PAGE_KINDS } from './content-meta';
 
-/**
- * Kinds a new page may have, with the address prefix ecms-site routes them under (@ecms/shared PLATFORM_SITE_PATHS:
- * a free page lives under /p/, a feature under /features/, a legal page under /legal/; the API refuses any other
- * address with cms_slug_invalid). The home, pricing, contact… pages exist once and are not created here.
- */
-export const NEW_PAGE_KINDS: readonly { kind: CmsPageKind; prefix: string }[] = [
-  { kind: 'standard', prefix: 'p/' },
-  { kind: 'landing', prefix: 'p/' },
-  { kind: 'feature', prefix: 'features/' },
-  { kind: 'legal', prefix: 'legal/' },
-];
+export { NEW_PAGE_KINDS };
 
 /** The page title's limit per language (the API's pageTitleSchema). */
 export const PAGE_TITLE_MAX = 120;

@@ -2,7 +2,7 @@
  * Pure data of the content screens (menu order, the footer's social profiles, the signup texts' fields), kept apart
  * from the components so specs read them without Angular.
  */
-import type { SignupTextsGlobal, SocialGlobal } from '@ecms/shared';
+import type { CmsPageKind, SignupTextsGlobal, SocialGlobal } from '@ecms/shared';
 
 export interface ContentNavItem {
   key: string;
@@ -100,4 +100,27 @@ export function linkSegments(text: string): { text: string; link: 'terms' | 'pri
   }
   if (last < text.length) out.push({ text: text.slice(last), link: null });
   return out;
+}
+
+/* ------------------------------------------------------------------ page addresses on the platform site */
+
+/**
+ * Kinds a new page may have, with the address prefix ecms-site routes them under (@ecms/shared PLATFORM_SITE_PATHS:
+ * a free page lives under /p/, a feature under /features/, a legal page under /legal/; the API refuses any other
+ * address with cms_slug_invalid). The home, pricing, contact… pages exist once and are not created here.
+ */
+export const NEW_PAGE_KINDS: readonly { kind: CmsPageKind; prefix: string }[] = [
+  { kind: 'standard', prefix: 'p/' },
+  { kind: 'landing', prefix: 'p/' },
+  { kind: 'feature', prefix: 'features/' },
+  { kind: 'legal', prefix: 'legal/' },
+];
+
+/**
+ * The address rule of a platform page (SiteEditorApi.pageAddress): the pages that exist once (home, the features
+ * overview, pricing, demo, contact, about) and the error pages keep theirs; the others choose a slug under their prefix.
+ */
+export function platformPageAddress(kind: CmsPageKind): { fixed: true } | { fixed: false; prefix: string } {
+  const p = NEW_PAGE_KINDS.find((k) => k.kind === kind);
+  return p ? { fixed: false, prefix: p.prefix } : { fixed: true };
 }
