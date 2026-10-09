@@ -205,11 +205,11 @@ export function analyticsProblems(a: Analytics): string[] {
     .pv-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ecms-space-2); }
     .banner { display: flex; flex-direction: column; gap: 8px; padding: var(--ecms-space-4); border-radius: var(--ecms-radius-m); background: var(--ecms-surface);
       box-shadow: var(--ecms-elevation-2); }
-    .b-title { margin: 0; font: 600 15px/1.4 var(--tui-font-text, inherit); }
+    .b-title { margin: 0; font: 600 15px/1.4 var(--ecms-font); }
     .b-body { margin: 0; font: var(--ecms-font-caption); color: var(--ecms-text-2); white-space: pre-line; }
     .b-btns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
     .b-btn { display: grid; place-items: center; min-block-size: 32px; padding: 4px; border-radius: var(--ecms-radius-s); box-shadow: inset 0 0 0 1.5px var(--ecms-ink);
-      font: 500 12px/1.3 var(--tui-font-text, inherit); text-align: center; }
+      font: 500 12px/1.3 var(--ecms-font); text-align: center; }
     .b-note { margin: 0; font: var(--ecms-font-caption); color: var(--ecms-text-3); }
     .analytics { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
     .sec-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ecms-space-2); }

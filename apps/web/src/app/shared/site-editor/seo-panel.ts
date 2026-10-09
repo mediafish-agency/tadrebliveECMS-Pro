@@ -103,7 +103,7 @@ export function crumbs(origin: string, path: string): string {
     figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
     figcaption { font: var(--ecms-font-caption); color: var(--ecms-text-3); }
     .google { padding: var(--ecms-space-3); border-radius: var(--ecms-radius-m); background: #fff; color: #202124; box-shadow: inset 0 0 0 1px var(--ecms-border);
-      font-family: Arial, var(--tui-font-text, sans-serif); }
+      font-family: Arial, var(--ecms-font); }
     .g-site { display: flex; align-items: center; gap: 8px; font-size: 14px; }
     .g-fav { inline-size: 18px; block-size: 18px; border-radius: 50%; background: #f1f3f4 url('/brand/mark.svg') center / 12px no-repeat; }
     .g-url { display: block; font-size: 12px; color: #4d5156; text-align: start; }
@@ -117,7 +117,7 @@ export function crumbs(origin: string, path: string): string {
     .wa-text span { color: #54656f; }
     .host { font-size: 12px; color: #667781; text-align: start; }
     .wa-link { display: block; padding: 4px 6px 2px; font-size: 13px; color: #027eb5; overflow-wrap: anywhere; text-align: start; }
-    .fb-card { max-inline-size: 420px; border: 1px solid #dadde1; background: #f0f2f5; color: #050505; font-family: Helvetica, Arial, var(--tui-font-text, sans-serif); }
+    .fb-card { max-inline-size: 420px; border: 1px solid #dadde1; background: #f0f2f5; color: #050505; font-family: Helvetica, Arial, var(--ecms-font); }
     .fb-img { aspect-ratio: 1.91 / 1; background: #e4e6eb; display: grid; place-items: center; color: #8a8d91; overflow: hidden; }
     .fb-img img { inline-size: 100%; block-size: 100%; object-fit: cover; }
     .fb-text { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; font-size: 14px; }

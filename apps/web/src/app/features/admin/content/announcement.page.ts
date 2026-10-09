@@ -91,7 +91,7 @@ export function announcementLive(a: Pick<AnnouncementGlobal, 'enabled' | 'starts
     .pv-head h2 { margin: 0; font: var(--ecms-font-heading); }
     /* the site's ink bar (docs/DESIGN.md §9.3): ink background, light text, the link with a chevron */
     .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; padding: 10px 16px; border-radius: var(--ecms-radius-m);
-      background: var(--ecms-ink); color: var(--ecms-on-ink); font: 500 14px/1.5 var(--tui-font-text, inherit); text-align: center; }
+      background: var(--ecms-ink); color: var(--ecms-on-ink); font: 500 14px/1.5 var(--ecms-font); text-align: center; }
     .bar.off { opacity: .55; }
     .lnk { text-decoration: underline; text-underline-offset: 3px; }
     .chev { display: inline-block; color: var(--ecms-on-ink); font-weight: 700; }

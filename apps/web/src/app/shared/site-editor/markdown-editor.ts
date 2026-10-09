@@ -42,7 +42,7 @@ const ICON: Record<MarkdownToolbarAction, string> = {
     .bar { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px; border-block-end: 1px solid var(--ecms-border); background: var(--ecms-surface-2); }
     .ta {
       display: block; inline-size: 100%; box-sizing: border-box; border: 0; outline: 0; resize: vertical; padding: var(--ecms-space-3);
-      background: transparent; color: var(--ecms-text); font: 14px/1.7 var(--tui-font-text, inherit); min-block-size: 8rem;
+      background: transparent; color: var(--ecms-text); font: 14px/1.7 var(--ecms-font); min-block-size: 8rem;
     }
     .ta[dir='ltr'] { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
     .count { align-self: flex-end; }

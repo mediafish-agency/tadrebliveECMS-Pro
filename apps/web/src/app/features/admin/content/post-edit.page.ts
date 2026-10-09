@@ -17,7 +17,8 @@ import { BilingualText } from '../../../shared/site-editor/bilingual-text';
 import { httpStatus } from '../../../shared/site-editor/draft-saver';
 import { PublishChip, SaveStateLine } from '../../../shared/site-editor/editor-ui';
 import { MediaField } from '../../../shared/site-editor/media-field';
-import { MediaStore } from '../../../shared/site-editor/media-store';
+import { MarkdownPreview } from '../../../shared/site-editor/markdown-preview';
+import { MediaStore, variantFor } from '../../../shared/site-editor/media-store';
 import { PreviewTokenKeeper } from '../../../shared/site-editor/preview';
 import { PreviewPane } from '../../../shared/site-editor/preview-pane';
 import { PublishDialog, type PublishDialogData, type PublishDialogResult } from '../../../shared/site-editor/publish.dialog';
@@ -41,7 +42,7 @@ type Pane = 'edit' | 'preview';
   selector: 'ecms-cms-post-edit-page',
   imports: [
     FormsModule, RouterLink, TranslocoPipe, TuiButton, TuiChevron, TuiChip, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiSegmented,
-    TuiSelect, TuiSwitch, TuiTabs, TuiTextfield, BilingualText, EmptyState, MediaField, PreviewPane, PublishChip, SaveStateLine, SeoPanel,
+    TuiSelect, TuiSwitch, TuiTabs, TuiTextfield, BilingualText, EmptyState, MarkdownPreview, MediaField, PreviewPane, PublishChip, SaveStateLine, SeoPanel,
   ],
   providers: [provideTranslocoScope('cms'), MediaStore],
   host: { class: 'fill', '(document:keydown)': 'shortcut($event)', '(window:beforeunload)': 'beforeUnload($event)' },
@@ -73,7 +74,7 @@ type Pane = 'edit' | 'preview';
       } @else if (state.saver.state() === 'invalid' || state.problems().length) {
         <div class="notice bad banner" role="alert"><tui-icon icon="@tui.circle-alert" /><span>{{ 'cms.post.problems' | transloco }}</span></div>
       }
-      @if (narrow() && previewOn()) {
+      @if (narrow()) {
         <tui-segmented size="s" class="panes" [activeItemIndex]="pane() === 'edit' ? 0 : 1" (activeItemIndexChange)="pane.set($event === 0 ? 'edit' : 'preview')">
           <button type="button">{{ 'cms.post.pane.edit' | transloco }}</button><button type="button">{{ 'cms.post.pane.preview' | transloco }}</button>
         </tui-segmented>
@@ -81,7 +82,7 @@ type Pane = 'edit' | 'preview';
 
       <div class="body">
         @if (state.draft(); as d) {
-          <div class="grid" [class.with-preview]="previewOn()" [class.narrow]="narrow()" [attr.data-pane]="pane()" [attr.inert]="state.loading() || null">
+          <div class="grid with-preview" [class.narrow]="narrow()" [attr.data-pane]="pane()" [attr.inert]="state.loading() || null">
             <div class="col form">
               <tui-tabs class="tabs" [activeItemIndex]="tabs.indexOf(tab())" (activeItemIndexChange)="tab.set(tabs[$event]!)">
                 @for (t of tabs; track t) {
@@ -171,11 +172,26 @@ type Pane = 'edit' | 'preview';
                 <ecms-preview-pane [keeper]="keeper" [reload]="state.previewReload()" [lang]="previewLang()" [englishOffered]="d.langs.includes('en')"
                                    (langChange)="previewLang.set($event)" (link)="previewLinkBlocked($event)" />
               </section>
+            } @else {
+              <!-- the API offers no post preview yet: the editor's own reading of the Markdown (markdown-lite) -->
+              @let pl = previewLang();
+              <section class="col preview lite" [attr.aria-label]="'cms.preview.title' | transloco">
+                <div class="lite-bar">
+                  <span class="lite-note"><tui-icon icon="@tui.eye" />{{ 'cms.post.previewLite' | transloco }}</span>
+                  <tui-segmented size="s" [activeItemIndex]="pl === 'ar' ? 0 : 1" (activeItemIndexChange)="previewLang.set($event === 0 ? 'ar' : 'en')">
+                    <button type="button" [attr.data-testid]="TID.cms.previewLang('ar')">العربية</button>
+                    <button type="button" [attr.data-testid]="TID.cms.previewLang('en')" [disabled]="!d.langs.includes('en')">English</button>
+                  </tui-segmented>
+                </div>
+                <article class="lite-page" [attr.dir]="pl === 'ar' ? 'rtl' : 'ltr'" [attr.lang]="pl" [attr.data-testid]="TID.cms.preview">
+                  @if (coverSrc(); as src) { <img class="cover" [src]="src" alt="" /> }
+                  <h1>{{ d.title[pl] || ('cms.post.untitled' | transloco) }}</h1>
+                  @if (d.excerpt[pl]) { <p class="lead">{{ d.excerpt[pl] }}</p> }
+                  <ecms-markdown-preview [markdown]="d.bodyMd[pl]" />
+                </article>
+              </section>
             }
           </div>
-          @if (!previewOn() && previewUnsupported()) {
-            <p class="no-preview"><tui-icon icon="@tui.eye-off" />{{ 'cms.post.previewSoon' | transloco }}</p>
-          }
         }
         @if (state.loading()) { <div class="busy"><tui-loader size="l" /></div> }
       </div>
@@ -215,7 +231,17 @@ type Pane = 'edit' | 'preview';
     .switch { display: flex; align-items: flex-start; gap: var(--ecms-space-2); cursor: pointer; }
     .sw-text { display: flex; flex-direction: column; gap: 2px; }
     .sw-text small { color: var(--ecms-text-3); font: var(--ecms-font-caption); }
-    .no-preview { display: flex; align-items: center; justify-content: center; gap: 6px; margin: var(--ecms-space-3); color: var(--ecms-text-3); font: var(--ecms-font-caption); }
+    .lite { overflow: auto; background: var(--ecms-canvas); }
+    .lite-bar { position: sticky; inset-block-start: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ecms-space-2);
+      padding: var(--ecms-space-2) var(--ecms-space-4); background: var(--ecms-canvas); }
+    .lite-note { display: inline-flex; align-items: center; gap: 6px; color: var(--ecms-text-2); font: var(--ecms-font-caption); }
+    .lite-note tui-icon { font-size: 16px; flex: none; }
+    .lite-page { max-inline-size: 720px; margin: 0 auto var(--ecms-space-6); padding: var(--ecms-space-5) var(--ecms-space-5) var(--ecms-space-6);
+      border-radius: var(--ecms-radius-l); background: var(--ecms-surface); box-shadow: var(--ecms-elevation-1); }
+    .lite-page h1 { margin: 0 0 .4em; font: 700 28px/1.3 var(--ecms-font); }
+    .lite-page .lead { margin: 0 0 1.2em; color: var(--ecms-text-2); font: 400 17px/1.7 var(--ecms-font); }
+    .lite-page .cover { display: block; inline-size: 100%; aspect-ratio: 1200 / 630; object-fit: cover; margin-block-end: var(--ecms-space-4); border-radius: var(--ecms-radius-m); }
+    @media (max-width: 599.98px) { .lite-page { padding: var(--ecms-space-4) var(--ecms-space-3); border-radius: 0; } .lite-bar { padding-inline: var(--ecms-space-3); } }
     @media (max-width: 599.98px) { .top { padding-inline: var(--ecms-space-3); } .form { padding-inline: var(--ecms-space-3); } .pub { margin-inline-start: auto; } }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -274,6 +300,12 @@ export class CmsPostEditPage {
     const d = this.state.draft();
     return d ? postPublicPath(this.kind(), this.slug() || d.slug, this.categorySlug()) : null;
   });
+  /** the cover in the editor's own preview (the 1280 variant) */
+  protected readonly coverSrc = computed(() => {
+    const id = this.state.draft()?.coverMediaId;
+    const m = id ? this.media.byId().get(id) : null;
+    return m ? (variantFor(m, 1280)?.path ?? null) : null;
+  });
   /** the post is on the site: everything but the body changes there as soon as it saves (A2) */
   protected readonly live = computed(() => !!this.state.post()?.publishedAt);
   protected readonly settingsMissing = computed(() => this.kind() === 'help' && this.state.draft()?.categoryId === null);
@@ -300,6 +332,10 @@ export class CmsPostEditPage {
     });
     effect(() => {
       if (!this.state.langs().includes('en') && untracked(this.previewLang) === 'en') this.previewLang.set('ar');
+    });
+    effect(() => {
+      const id = this.state.draft()?.coverMediaId;
+      if (id && !this.media.loading() && !this.media.byId().has(id)) untracked(() => void this.media.ensure(id));
     });
     if (this.kind() === 'help') void loadCategories(this.model, 'help').then((c) => this.categories.set(c)).catch(() => this.categories.set([]));
     void this.media.load();

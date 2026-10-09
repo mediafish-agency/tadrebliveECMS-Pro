@@ -669,8 +669,8 @@
     "notFound": "This post was not found.",
     "create": "Create post",
     "created": "Post created",
-    "previewSoon": "Post previews are not available on this server yet.",
-    "liveNote": "This post is live: its title, summary and settings change on the site as soon as they save; the body text goes live when you publish."
+    "liveNote": "This post is live: its title, summary and settings change on the site as soon as they save; the body text goes live when you publish.",
+    "previewLite": "An approximate preview of the text; the site shows its final look once published."
   },
   "category": {
     "new": "New section",

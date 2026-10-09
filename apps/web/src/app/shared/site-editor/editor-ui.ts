@@ -29,7 +29,7 @@ import type { Completeness } from './inspector-model';
   `,
   styles: `
     :host { display: inline-flex; gap: 6px; align-items: center; flex: none; }
-    .dot { display: inline-flex; align-items: center; gap: 3px; font: 500 11px/1 var(--tui-font-text, inherit); color: var(--ecms-text-3); }
+    .dot { display: inline-flex; align-items: center; gap: 3px; font: 500 11px/1 var(--ecms-font); color: var(--ecms-text-3); }
     .code { min-inline-size: 1.4em; text-align: center; }
     .mark { inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--ecms-ok); }
     .dot[data-state='missing'] .mark { background: transparent; box-shadow: inset 0 0 0 2px var(--ecms-warn); }
