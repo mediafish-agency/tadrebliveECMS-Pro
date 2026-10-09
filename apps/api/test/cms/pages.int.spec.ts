@@ -125,6 +125,24 @@ describe('page drafts', () => {
     expect(list[0]!.kind).toBe('home');
     expect(list.map((x) => x.slug)).toEqual(expect.arrayContaining(['about', 'demo']));
   });
+
+  it('creates one system page of a kind even when two creates race', async (t) => {
+    need(t);
+    // another create of the same kind, mid-transaction (it holds the kind's lock and has inserted, not yet committed)
+    const other = await cms.pool.connect();
+    try {
+      await other.query('begin');
+      await other.query(`select pg_advisory_xact_lock(hashtext('cms_pages:system_404'))`);
+      await other.query(`insert into cms_pages (slug, kind, title) values ('not-found', 'system_404', '{"ar":"غير موجودة","en":"Not found"}')`);
+      const mine = apiErr(as(() => pages.create({ slug: 'not-found-2', kind: 'system_404', title: L('غير موجودة', 'Not found') })));
+      await sleep(300);
+      await other.query('commit');
+      expect(await mine).toMatchObject({ status: 409, code: 'cms_slug_taken' });
+    } finally {
+      other.release();
+    }
+    expect(await db.select().from(cmsPages).where(eq(cmsPages.kind, 'system_404'))).toHaveLength(1);
+  });
 });
 
 describe('publish, epoch and purge', () => {

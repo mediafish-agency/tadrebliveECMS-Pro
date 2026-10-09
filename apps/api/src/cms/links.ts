@@ -92,7 +92,8 @@ export async function freePaths(conn: PlatformConn, paths: readonly string[]): P
 
 /** Rewrite the nav / footer links of a page (by `pageId`, or by its old path) to its new path, drafts and live values. */
 export async function syncNavLinks(conn: PlatformConn, pageId: number, oldPath: string, newPath: string): Promise<boolean> {
-  const rows = await conn.select().from(cmsGlobals).where(inArray(cmsGlobals.key, ['nav', 'footer'])).for('update');
+  // locked in key order: two slug changes published at once never wait on each other's rows crosswise
+  const rows = await conn.select().from(cmsGlobals).where(inArray(cmsGlobals.key, ['nav', 'footer'])).orderBy(cmsGlobals.key).for('update');
   const oldEn = localizedPath(oldPath, 'en');
   /** the link moved to the new path, or null when it does not point at the page */
   const moved = (link: CmsNavLink): string | null => {

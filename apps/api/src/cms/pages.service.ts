@@ -134,6 +134,8 @@ export class PagesService {
     if (!isRoutablePageSlug(input.kind, input.slug)) throw cmsError('cms_slug_invalid', { slug: input.slug });
     const id = await runInPlatformTx(async (tx) => {
       if (SINGLETON_KINDS.includes(input.kind)) {
+        // one at a time per kind: two creates at once would both find none (no unique index says «one home page»)
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`cms_pages:${input.kind}`}))`);
         const [other] = await tx.select({ id: cmsPages.id }).from(cmsPages).where(and(eq(cmsPages.kind, input.kind), ne(cmsPages.status, 'archived')));
         if (other) throw cmsError('cms_slug_taken', { kind: input.kind });
       }
