@@ -26,7 +26,7 @@ export const ADMIN_TID = {
   odooTestResult: 'admin-odoo-test-result',
   /* staff */
   staffName: 'admin-staff-name', staffEmail: 'admin-staff-email', staffPhone: 'admin-staff-phone', staffSubmit: 'admin-staff-submit',
-  staffPassword: 'admin-staff-password', staffRow: (id: number) => `admin-staff-${id}`, staffReset: (id: number) => `admin-staff-reset-${id}`,
+  staffPassword: 'admin-staff-password', staffRow: (id: number) => `admin-staff-${id}`, staffMenu: (id: number) => `admin-staff-menu-${id}`, staffReset: (id: number) => `admin-staff-reset-${id}`,
   staffRoleChange: (id: number) => `admin-staff-role-${id}`, staffArchive: (id: number) => `admin-staff-archive-${id}`,
   /* audit and health */
   auditDetails: 'admin-audit-details', health: (part: string) => `admin-health-${part}`,

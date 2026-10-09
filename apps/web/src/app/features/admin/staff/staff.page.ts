@@ -99,7 +99,8 @@ const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) 
                     @if (canManage()) {
                       <td class="actions c-actions">
                         <button tuiIconButton type="button" size="s" appearance="flat" iconStart="@tui.ellipsis-vertical" [tuiDropdown]="menu"
-                                [tuiDropdownOpen]="menuFor() === r.id" (tuiDropdownOpenChange)="menuFor.set($event ? r.id : null)">{{ 'common.actions' | transloco }}</button>
+                                [tuiDropdownOpen]="menuFor() === r.id" (tuiDropdownOpenChange)="menuFor.set($event ? r.id : null)" tuiDropdownAlign="end"
+                                [attr.data-testid]="TID.staffMenu(r.id)">{{ 'common.actions' | transloco }}</button>
                         <ng-template #menu>
                           <tui-data-list size="m">
                             <button tuiOption type="button" iconStart="@tui.key-round" (click)="reset(r)" [disabled]="!r.active"
@@ -263,7 +264,7 @@ export class StaffPage {
 
   private async showPassword(login: string, password: string): Promise<void> {
     await this.dialogs.open<void, { login: string; password: string }>(StaffPasswordDialog, {
-      label: this.i18n.t('platform.staff.passwordTitle'), size: 's', dismissible: false, destroyRef: this.destroyRef, data: { login, password },
+      label: this.i18n.t('platform.staff.passwordTitle'), size: 'm', dismissible: false, destroyRef: this.destroyRef, data: { login, password },
     });
   }
 }

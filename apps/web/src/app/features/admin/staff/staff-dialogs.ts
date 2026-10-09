@@ -175,7 +175,7 @@ export class StaffRoleDialog {
     .done { display: flex; align-items: center; gap: 8px; color: var(--ecms-ok); font-weight: 500; margin-block-end: 16px; }
     .done tui-icon { font-size: 22px; }
     .creds { margin: 0 0 16px; border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m); overflow: hidden; }
-    .row { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: center; gap: 12px; padding: 10px 14px; }
+    .row { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 16px; padding: 10px 14px; }
     .row + .row { border-block-start: 1px solid var(--ecms-border); }
     dt { color: var(--ecms-text-2); font-size: 13px; }
     dd { margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 4px; min-inline-size: 0; font-size: 16px; }

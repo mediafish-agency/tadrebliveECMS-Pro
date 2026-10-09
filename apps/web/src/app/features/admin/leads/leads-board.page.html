@@ -43,7 +43,7 @@
                 <a class="lead-name" [routerLink]="['/leads', c.id]"><bdi class="trunc">{{ c.name }}</bdi></a>
                 @if (canMove()) {
                   <button tuiIconButton type="button" size="xs" appearance="flat" iconStart="@tui.ellipsis-vertical" class="menu"
-                          [tuiDropdown]="moveMenu" [tuiDropdownOpen]="menuFor() === c.id" (tuiDropdownOpenChange)="menuFor.set($event ? c.id : null)">
+                          [tuiDropdown]="moveMenu" [tuiDropdownOpen]="menuFor() === c.id" (tuiDropdownOpenChange)="menuFor.set($event ? c.id : null)" tuiDropdownAlign="end">
                     {{ 'platform.leads.moveTo' | transloco }}
                   </button>
                   <ng-template #moveMenu>
