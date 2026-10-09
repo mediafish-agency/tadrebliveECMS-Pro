@@ -166,10 +166,15 @@ describe('YouTube posters', () => {
 
     setPosterFetchForTests(async () => Buffer.from('<html>not an image</html>'));
     expect(await apiErr(as(() => media.capturePoster('aaaaaaaaaaa')))).toMatchObject({ status: 502, code: 'cms_poster_unavailable' });
+    let tries = 0;
     setPosterFetchForTests(async () => {
+      tries++;
       throw new Error('status 302');
     });
     expect(await apiErr(as(() => media.capturePoster('bbbbbbbbbbb')))).toMatchObject({ status: 502, code: 'cms_poster_unavailable' });
+    // a failed id is not fetched again right away (autosaves never wait on YouTube twice in a row)
+    expect(await apiErr(as(() => media.capturePoster('bbbbbbbbbbb')))).toMatchObject({ status: 502, code: 'cms_poster_unavailable' });
+    expect(tries).toBe(1);
     expect(await apiErr(as(() => media.capturePoster('../../evil')))).toMatchObject({ status: 422, code: 'cms_media_invalid' });
   });
 

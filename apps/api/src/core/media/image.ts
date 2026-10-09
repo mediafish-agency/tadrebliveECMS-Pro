@@ -2,8 +2,10 @@
  * What an uploaded CMS image really is, from its bytes (never the file name or the client's Content-Type), and the same
  * bytes with their metadata removed (docs/SAAS-DESIGN.md §5.3 "Media library"). Generalizes modules/settings/logo-image.ts
  * (same sniffing rules) for the media library: PNG / JPEG / WebP only (no SVG, GIF, BMP, HTML…), and
- *  - JPEG: every APPn segment (Exif, XMP, ICC, IPTC / Photoshop…) and COM is dropped, except a JFIF APP0 without a
- *    thumbnail and the 12-byte Adobe APP14 (it tells decoders the colour transform); bytes after EOI are dropped;
+ *  - JPEG: every APPn segment (Exif, XMP, ICC, IPTC / Photoshop…), COM and any reserved / extension segment is
+ *    dropped — only the segments that draw the image stay (SOF0–2, DHT, DQT, DRI, SOS and the scans), plus a JFIF APP0
+ *    without a thumbnail and the 12-byte Adobe APP14 (it tells decoders the colour transform); bytes after EOI are
+ *    dropped;
  *  - PNG: only the chunks needed to draw the image are kept (IHDR, PLTE, IDAT, IEND, tRNS and the colour-space chunks
  *    gAMA / cHRM / sRGB / sBIT / bKGD / pHYs / cICP); tEXt / iTXt / zTXt / eXIf / tIME / iCCP and anything unknown go,
  *    every kept chunk's CRC is checked, bytes after IEND are dropped; an animated PNG (acTL) is refused;
@@ -48,6 +50,8 @@ const STANDALONE = new Set([0x01, 0xd0, 0xd1, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7
 const SOF = new Set([0xc0, 0xc1, 0xc2]);
 /** Another frame coding (lossless, hierarchical, arithmetic): refused. DHT (c4), JPG (c8) and DAC (cc) are not frames. */
 const otherSof = (m: number): boolean => m >= 0xc3 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc;
+/** The segments a Huffman-coded JPEG is drawn from (besides the kept APP0 / APP14): SOF0–2, DHT, SOS, DQT, DRI. */
+const JPEG_KEEP = new Set([0xc0, 0xc1, 0xc2, 0xc4, 0xda, 0xdb, 0xdd]);
 
 function sniffJpeg(b: Uint8Array): SniffedImage | null {
   if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8 || b[2] !== 0xff) return null;
@@ -161,6 +165,13 @@ function stripJpeg(b: Buffer): StripResult {
       continue;
     }
     if (otherSof(marker)) return fail('malformed');
+    if (!JPEG_KEEP.has(marker)) {
+      // a reserved / extension segment (JPGn, DHP, EXP, DNL…): nothing a browser needs to draw the image, and room for
+      // arbitrary bytes — dropped like the metadata
+      removed.push(`0x${marker.toString(16).toUpperCase()}`);
+      at = end;
+      continue;
+    }
     if (SOF.has(marker)) frame = true;
     out.push(b.subarray(at - 2, end));
     at = end;

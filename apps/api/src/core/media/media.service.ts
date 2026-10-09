@@ -70,6 +70,17 @@ interface PreparedMedia {
 }
 
 const sha256Of = (b: Buffer): string => createHash('sha256').update(b).digest('hex');
+
+/** A failed poster capture is not retried for this long. */
+const POSTER_RETRY_MS = 10 * 60_000;
+/** The poster caches stay small: past this many ids the oldest half is dropped. */
+const POSTER_CACHE_MAX = 500;
+
+function remember<V>(map: Map<string, V>, key: string, value: V): void {
+  map.delete(key);
+  map.set(key, value);
+  if (map.size > POSTER_CACHE_MAX) for (const k of [...map.keys()].slice(0, POSTER_CACHE_MAX / 2)) map.delete(k);
+}
 const invalid = (field: string, reason: string) => cmsError('cms_media_invalid', { field, reason });
 
 function variantOf(sha: string, suffix: number | 'og', mime: CmsMediaMime, image: SniffedImage, bytes: Buffer): { file: PreparedFile; variant: CmsMediaVariant } {
@@ -185,6 +196,8 @@ export class MediaService {
   private readonly log = new Logger('Media');
   /** youtube id → media id (the poster is captured once per process; the sha256 dedupes across restarts) */
   private readonly posters = new Map<string, number>();
+  /** youtube id → when to try again after a failed capture (autosaves never wait on YouTube twice in a row) */
+  private readonly posterFailures = new Map<string, number>();
 
   /** POST API.platform.cms.media */
   async upload(parts: UploadedParts, metaRaw: unknown): Promise<CmsMediaDto> {
@@ -262,13 +275,16 @@ export class MediaService {
       await tx.update(cmsMedia).set({ deletedAt: sql`now()` }).where(eq(cmsMedia.id, id));
       return r;
     });
-    await removeMediaFiles(relsOf(row));
+    // an upload of the same picture may have revived the item meanwhile (it rewrites the files after its own commit)
+    const [after] = await pconn().select({ deletedAt: cmsMedia.deletedAt }).from(cmsMedia).where(eq(cmsMedia.id, id));
+    if (after?.deletedAt) await removeMediaFiles(relsOf(row));
   }
 
   /**
    * The poster of a YouTube video as a media item (POST …/media/youtube-poster, and a video section saved without a
    * poster): fetched once, stripped, stored like an upload (source `youtube_poster`, alt text empty until the editor
-   * writes it). 502 cms_poster_unavailable when YouTube does not answer with a JPEG thumbnail.
+   * writes it). 502 cms_poster_unavailable when YouTube does not answer with a JPEG thumbnail (then the id is not tried
+   * again for 10 minutes).
    */
   async capturePoster(youtubeId: string): Promise<CmsMediaDto> {
     const url = youtubePosterUrl(youtubeId);
@@ -279,22 +295,28 @@ export class MediaService {
       if (row) return toMediaDto(row);
       this.posters.delete(youtubeId);
     }
+    if ((this.posterFailures.get(youtubeId) ?? 0) > Date.now()) throw cmsError('cms_poster_unavailable');
+    const failed = (why: string) => {
+      this.log.warn(`youtube poster not fetched (${youtubeId}): ${why}`);
+      remember(this.posterFailures, youtubeId, Date.now() + POSTER_RETRY_MS);
+      return cmsError('cms_poster_unavailable');
+    };
     let bytes: Buffer;
     try {
       bytes = await posterFetch()(url);
     } catch (e) {
-      this.log.warn(`youtube poster not fetched (${youtubeId}): ${e instanceof Error ? e.message : String(e)}`);
-      throw cmsError('cms_poster_unavailable');
+      throw failed(e instanceof Error ? e.message : String(e));
     }
     const v = checkMediaImage(bytes);
-    if (!v.ok || v.image.mime !== 'image/jpeg' || v.image.width > 1280 || v.image.height > 720) throw cmsError('cms_poster_unavailable');
+    if (!v.ok || v.image.mime !== 'image/jpeg' || v.image.width > 1280 || v.image.height > 720) throw failed('not a JPEG thumbnail');
+    this.posterFailures.delete(youtubeId);
     const sha = sha256Of(v.bytes);
     const main = variantOf(sha, v.image.width, 'image/jpeg', v.image, v.bytes);
     const dto = await this.store(
       { sha256: sha, image: v.image, bytes: v.bytes.length, variants: [main.variant], og: null, files: [main.file] },
       { alt: emptyL(), focal: null }, 'youtube_poster',
     );
-    this.posters.set(youtubeId, dto.id);
+    remember(this.posters, youtubeId, dto.id);
     return dto;
   }
 

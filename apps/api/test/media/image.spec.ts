@@ -119,6 +119,20 @@ describe('stripMetadata: JPEG', () => {
     }
   });
 
+  it('drops reserved / extension segments (room for arbitrary bytes) and keeps only what draws the image', () => {
+    const src = fixture('exif-gps.jpg');
+    const at = src.indexOf(Buffer.from([0xff, 0xdb])); // before the first DQT
+    const payload = Buffer.from('smuggled payload <script>', 'latin1');
+    const seg = (marker: number) => Buffer.concat([Buffer.from([0xff, marker, 0, payload.length + 2]), payload]);
+    const smuggled = Buffer.concat([src.subarray(0, at), seg(0xf0), seg(0xdf), seg(0xc8), src.subarray(at)]);
+    const r = checkMediaImage(smuggled);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.removed).toEqual(expect.arrayContaining(['0xF0', '0xDF', '0xC8']));
+    expect(has(r.bytes, 'smuggled payload')).toBe(false);
+    expect(r.image).toEqual({ mime: 'image/jpeg', width: 64, height: 48 });
+  });
+
   it('refuses a truncated or corrupt JPEG instead of passing it through', () => {
     const src = fixture('exif-gps.jpg');
     expect(stripMetadata(src.subarray(0, 40), 'image/jpeg')).toEqual({ ok: false, code: 'malformed' });
