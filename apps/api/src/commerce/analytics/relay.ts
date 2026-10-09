@@ -14,6 +14,7 @@ import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import type { CollectEvent, SaasUtm } from '@ecms/shared';
 import { env, isProd } from '../../config/env.js';
 import { publicUrl } from '../../core/tenancy/host.js';
+import { platformDb } from '../../db/platform-db.js';
 import { getSetting } from '../settings/platform-settings.js';
 import { readPlatformSecret } from '../settings/secrets.js';
 
@@ -117,9 +118,10 @@ export class AnalyticsRelay implements OnModuleDestroy {
 
   private async configNow(): Promise<RelayConfig> {
     if (this.config && Date.now() - this.config.loadedAt < CONFIG_TTL_MS) return this.config;
-    const a = await getSetting('analytics');
-    const ga4Secret = a.ga4Enabled && a.ga4Id ? await readPlatformSecret('ga4.api_secret') : null;
-    const metaToken = a.metaEnabled && a.pixelId ? await readPlatformSecret('meta.capi_token') : null;
+    // the pool, never a caller's transaction: the drain outlives the request that started it
+    const a = await getSetting('analytics', platformDb());
+    const ga4Secret = a.ga4Enabled && a.ga4Id ? await readPlatformSecret('ga4.api_secret', platformDb()) : null;
+    const metaToken = a.metaEnabled && a.pixelId ? await readPlatformSecret('meta.capi_token', platformDb()) : null;
     this.config = {
       ga4: a.ga4Id && ga4Secret ? { id: a.ga4Id, secret: ga4Secret } : null,
       meta: a.pixelId && metaToken ? { pixelId: a.pixelId, token: metaToken } : null,

@@ -16,6 +16,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { OTP_LIMITS, cairoToday, type Lang, type OtpChallengeInfo, type OtpChannel, type OtpPrefer, type OtpPurpose } from '@ecms/shared';
 import { eq, sql } from 'drizzle-orm';
 import { runInPlatformTx } from '../../core/tenancy/tenant-context.js';
+import { platformDb } from '../../db/platform-db.js';
 import { otpChallenges } from '../../db/platform.schema.js';
 import type { PlatformConn } from '../../db/types.js';
 import { raiseOpsAlert } from '../../platform/ops-alerts.js';
@@ -206,14 +207,15 @@ export class OtpService {
     return { challengeId: step.id, info: { ...info, channel: delivery.sent ? delivery.channel : null }, delivery };
   }
 
+  /** The delivery outcome (after the send's transaction; a background delivery outlives its request: the pool). */
   private async record(id: string, d: OtpDeliveryResult, status: string): Promise<void> {
-    await platformConn().update(otpChallenges).set({ deliveryStatus: status, channel: d.channel, deliveryReason: d.reason }).where(eq(otpChallenges.id, id))
+    await platformDb().update(otpChallenges).set({ deliveryStatus: status, channel: d.channel, deliveryReason: d.reason }).where(eq(otpChallenges.id, id))
       .catch((e: unknown) => this.log.warn({ msg: 'otp delivery status not recorded', err: e instanceof Error ? e.message : String(e) }));
   }
 
   /** An `otp_failure_rate` alert when at least 5 of the last hour's deliveries of a purpose failed and they are ≥ 50 %. */
   private async watchFailures(purpose: OtpPurpose): Promise<void> {
-    const r = await platformConn().execute(sql`
+    const r = await platformDb().execute(sql`
       select count(*) filter (where delivery_status = 'failed')::int as failed, count(*) filter (where delivery_status in ('sent', 'failed'))::int as total
       from otp_challenges where purpose = ${purpose} and last_sent_at > now() - interval '1 hour'`);
     const { failed, total } = r.rows[0] as { failed: number; total: number };

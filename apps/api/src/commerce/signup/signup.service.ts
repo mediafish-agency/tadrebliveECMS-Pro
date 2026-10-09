@@ -165,7 +165,8 @@ export class SignupService {
     if (problem) return { slug, available: false, problem, host };
     if (await this.slugUsedByCenter(platformConn(), slug)) return { slug, available: false, problem: 'slug_taken', host };
     const own = publicId ? await this.findByPublicId(publicId) : null;
-    if (own && (own.status === 'started' || own.status === 'otp_sent' || own.status === 'verified')) {
+    // only a signup at step 3 holds a slug: assisted (`started`) or instant once the phone is proven (`verified`)
+    if (own && (own.status === 'started' || own.status === 'verified')) {
       const held = await this.reserveSlug(own.id, slug, now);
       return { slug, available: held, problem: held ? null : 'slug_taken', host };
     }
