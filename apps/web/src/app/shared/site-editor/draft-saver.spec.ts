@@ -2,7 +2,7 @@ import '@angular/compiler';
 import { describe, expect, it, vi } from 'vitest';
 import { Subject } from 'rxjs';
 import type { CmsSaveDraftResponse } from '@ecms/shared';
-import { DraftSaver, RETRY_MAX_MS, RETRY_MS, isStale, isTransient, publishIssuesOf } from './draft-saver';
+import { DraftSaver, RETRY_MAX_MS, RETRY_MS, SAVE_MAX_WAIT_MS, isStale, isTransient, publishIssuesOf } from './draft-saver';
 import { FakeTimers, flush, httpError } from './testing';
 
 interface Put {
@@ -67,6 +67,23 @@ describe('DraftSaver (autosave with If-Match)', () => {
     expect(h.saver.savedAt()).toBe('t8');
     expect(h.saver.unsaved()).toBe(false);
     expect(h.saved).toEqual([8]);
+  });
+
+  it('typing without a pause is still saved every 5 s (the debounce alone would wait for a pause)', async () => {
+    const h = harness();
+    for (let t = 0; t < SAVE_MAX_WAIT_MS + 1500; t += 300) {
+      h.edit(t);
+      h.timers.advance(300);
+    }
+    await flush();
+    expect(h.puts.length).toBe(1);
+    expect(h.puts[0]!.body.v).toBe(4800);
+    await h.ok(0, 8);
+    // the changes that kept coming are saved after their own debounce, or the next longest wait
+    h.timers.advance(800);
+    await flush();
+    expect(h.puts.length).toBe(2);
+    expect(h.puts[1]!.rev).toBe(8);
   });
 
   it('a change during a save is saved right after it, from the new revision (never two PUTs at once)', async () => {

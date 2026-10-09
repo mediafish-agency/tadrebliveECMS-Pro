@@ -3,6 +3,7 @@
  * restarts an 800 ms timer (CMS_LIMITS.autosaveMs); the save sends the revision it started from as `If-Match: "<rev>"`
  * and keeps the new one the server answers. Used by the page editor, the post editor and every global editor.
  *
+ *  - typing without a pause still saves at least every SAVE_MAX_WAIT_MS (the debounce alone would wait for one);
  *  - a change made while a save is in flight is saved right after it (nothing is ever sent twice at once);
  *  - 409 (cms_stale_draft): another editor saved in between → 'stale'; nothing is sent any more until the owner reloads
  *    («عدّل شخص آخر هذه الصفحة. أعد التحميل.»), so the other person's work is never overwritten;
@@ -32,6 +33,9 @@ export const browserTimers: Timers = {
   set: (fn, ms) => setTimeout(fn, ms),
   clear: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
 };
+
+/** continuous changes are saved at least this often (5 s), whatever the debounce */
+export const SAVE_MAX_WAIT_MS = 5000;
 
 /** first automatic retry after a transient failure; doubles up to RETRY_MAX_MS */
 export const RETRY_MS = 5000;
@@ -80,6 +84,8 @@ export interface DraftSaverOptions<B> {
   timers?: Timers;
   /** debounce (CMS_LIMITS.autosaveMs) */
   delayMs?: number;
+  /** the longest a change waits while changes keep coming (SAVE_MAX_WAIT_MS) */
+  maxWaitMs?: number;
   /** a save went through (the preview reloads) */
   onSaved?: (r: SaveAnswer) => void;
   /** a permanent failure (not stale, not invalid, not transient) */
@@ -111,7 +117,10 @@ export class DraftSaver<B> {
   private readonly savedSeq = signal(0);
   private readonly timers: Timers;
   private readonly delay: number;
+  private readonly maxWait: number;
   private timer: unknown = null;
+  /** started by the first change after a save: a save runs when it fires even if the changes never pause */
+  private maxTimer: unknown = null;
   private inflight: Promise<boolean> | null = null;
   private retryMs = RETRY_MS;
   private disposed = false;
@@ -121,11 +130,13 @@ export class DraftSaver<B> {
   constructor(private readonly opts: DraftSaverOptions<B>) {
     this.timers = opts.timers ?? browserTimers;
     this.delay = opts.delayMs ?? CMS_LIMITS.autosaveMs;
+    this.maxWait = opts.maxWaitMs ?? SAVE_MAX_WAIT_MS;
   }
 
   /** A freshly loaded draft: revision `rev`, nothing unsaved. */
   reset(rev: number, savedAt: string | null = null): void {
     this.cancel();
+    this.cancelMax();
     this.held = false;
     this.seq.set(0);
     this.savedSeq.set(0);
@@ -144,6 +155,10 @@ export class DraftSaver<B> {
     if (this.state() === 'stale' || this.held) return;
     if (this.state() !== 'saving') this.state.set('dirty');
     this.schedule(this.delay);
+    this.maxTimer ??= this.timers.set(() => {
+      this.maxTimer = null;
+      void this.run();
+    }, this.maxWait);
   }
 
   /** Save now (before publishing, leaving the page…): true when nothing unsaved is left. */
@@ -162,6 +177,7 @@ export class DraftSaver<B> {
   hold(): void {
     this.held = true;
     this.cancel();
+    this.cancelMax();
   }
 
   /** Undo hold() (the replacement failed): pending changes are saved again. */
@@ -175,6 +191,7 @@ export class DraftSaver<B> {
   dispose(): void {
     this.disposed = true;
     this.cancel();
+    this.cancelMax();
   }
 
   private pending(): boolean {
@@ -186,6 +203,11 @@ export class DraftSaver<B> {
     this.timer = null;
   }
 
+  private cancelMax(): void {
+    if (this.maxTimer !== null) this.timers.clear(this.maxTimer);
+    this.maxTimer = null;
+  }
+
   private schedule(ms: number): void {
     this.cancel();
     this.timer = this.timers.set(() => {
@@ -195,6 +217,8 @@ export class DraftSaver<B> {
   }
 
   private async run(): Promise<boolean> {
+    // whatever this run decides, the next change starts a new longest wait
+    this.cancelMax();
     if (this.disposed || this.held || this.state() === 'stale') return !this.pending();
     if (this.inflight) {
       await this.inflight;
