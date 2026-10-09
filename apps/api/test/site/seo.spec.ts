@@ -6,12 +6,12 @@
  */
 import { describe, expect, it } from 'vitest';
 import { newSection } from '@ecms/shared';
-import { renderPlatformPage, renderPlatformView, type PlatformViewRenderInput, type SiteView } from '../../src/site-kit/api.js';
+import { renderPlatformPage, renderPlatformView, renderPreviewDocument, type PlatformViewRenderInput, type SiteView } from '../../src/site-kit/api.js';
 import { buildCsp } from '../../src/site-kit/csp.js';
 import { jsonLdScript, scriptJson } from '../../src/site-kit/jsonld.js';
 import { robotsTxt, securityTxt, sitemapEntries, sitemapXml } from '../../src/site-kit/sitemap.js';
 import { themeCss, themeIssues } from '../../src/site-kit/themes.js';
-import { GLOBALS, MEDIA, ORIGIN, POSTS, SETTINGS, docOf, l, live, page, plans, post, showcaseSections } from './fixtures.js';
+import { GLOBALS, MEDIA, ORIGIN, POSTS, SETTINGS, docOf, draft, l, live, page, plans, post, showcaseSections } from './fixtures.js';
 
 const SITE_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; "
   + "form-action 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; upgrade-insecure-requests";
@@ -212,5 +212,9 @@ describe('the site’s own views', () => {
     expect(html).toContain('<link rel="stylesheet" href="/site.css?v=12345678">');
     expect(html).toContain('<a class="skip-link" href="#main">');
     expect(html).toContain('data-consent-banner hidden');
+    // the preview (a sandbox without cookies) asks no consent and sends no beacon
+    const p = renderPreviewDocument(draft(page(docOf([hero()])))).html;
+    expect(p).not.toContain('data-consent-banner');
+    expect(JSON.parse(/<script type="application\/json" id="ecms-site">([^<]*)<\/script>/.exec(p)![1]!)).toMatchObject({ collect: false, rumSample: 0 });
   });
 });

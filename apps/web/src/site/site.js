@@ -52,18 +52,25 @@
 
   const DAY = 86400;
   const secure = location.protocol === 'https:' ? '; Secure' : '';
+  // cookies throw in an opaque-origin document (the editor's sandboxed preview): every access is fail-safe
   /** @param {string} name */
   function getCookie(name) {
-    for (const part of d.cookie.split(';')) {
+    let all = '';
+    try { all = d.cookie; } catch { return null; }
+    for (const part of all.split(';')) {
       const i = part.indexOf('=');
-      if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+      if (i > 0 && part.slice(0, i).trim() === name) {
+        try { return decodeURIComponent(part.slice(i + 1).trim()); } catch { return null; }
+      }
     }
     return null;
   }
+  /** @param {string} cookie */
+  const writeCookie = (cookie) => { try { d.cookie = cookie; } catch { /* sandboxed */ } };
   /** @param {string} name @param {string} value @param {number} days */
-  const setCookie = (name, value, days) => { d.cookie = `${name}=${encodeURIComponent(value)}; Max-Age=${days * DAY}; Path=/; SameSite=Lax${secure}`; };
+  const setCookie = (name, value, days) => writeCookie(`${name}=${encodeURIComponent(value)}; Max-Age=${days * DAY}; Path=/; SameSite=Lax${secure}`);
   /** @param {string} name */
-  const dropCookie = (name) => { d.cookie = `${name}=; Max-Age=0; Path=/; SameSite=Lax${secure}`; };
+  const dropCookie = (name) => writeCookie(`${name}=; Max-Age=0; Path=/; SameSite=Lax${secure}`);
   /** A random URL-safe id (crypto, never Math.random). @param {number} bytes */
   function randomId(bytes) {
     const a = new Uint8Array(bytes);

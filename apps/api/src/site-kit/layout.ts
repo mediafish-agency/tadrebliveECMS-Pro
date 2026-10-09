@@ -184,9 +184,11 @@ export function renderDocument(d: DocumentInput, now: Date = new Date()): string
   const { ctx } = d;
   const { lang } = ctx;
   const config: SiteClientConfig = {
-    v: 1, lang, hostKind: 'platform', pageType: d.pageType, consent: { version: ctx.globals.consentTexts?.version ?? 1 }, collect: ctx.settings.collect, rumSample: RUM_SAMPLE_RATE,
+    // the preview (an opaque-origin sandbox in the editor) sends no beacon and asks no consent: it has no cookies
+    v: 1, lang, hostKind: 'platform', pageType: d.pageType, consent: { version: ctx.globals.consentTexts?.version ?? 1 },
+    collect: ctx.settings.collect && !ctx.preview, rumSample: ctx.preview ? 0 : RUM_SAMPLE_RATE,
   };
-  const body = join([announcement(ctx, now), header(ctx, d.otherLangPath), html`<main id="main">${d.main}</main>`, footer(ctx, d.otherLangPath, now), consent(ctx)]);
+  const body = join([announcement(ctx, now), header(ctx, d.otherLangPath), html`<main id="main">${d.main}</main>`, footer(ctx, d.otherLangPath, now), ctx.preview ? '' : consent(ctx)]);
   const sprite = spriteFor(body.html);
   const assets = d.assets ?? { css: '/site.css', js: '/site.js' };
   const font = assets.fonts?.[lang];
