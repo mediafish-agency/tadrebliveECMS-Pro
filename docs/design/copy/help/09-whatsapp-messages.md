@@ -41,7 +41,7 @@ excerpt_en: Absence, fees and marks messages: where they are sent from, who can 
 - رسائل الدرجات والنتائج: من لديه صلاحية إرسال النتائج، والمدرس لمجموعاته.
 - لا يرى المدرس المستحقات ولا يرسل رسائلها.
 
-كل رسالة تُسجَّل باسم من أرسلها ووقتها، فلا تُرسل الرسالة نفسها مرتين.
+كل رسالة تُسجَّل باسم من أرسلها ووقتها، فلا تُرسل الرسالة نفسها مرتين دون قصد.
 
 ## English
 
@@ -77,4 +77,4 @@ The guardian’s mobile number first, then the student’s if there is none. The
 - Marks and results messages: users allowed to send results, and teachers for their own groups.
 - Teachers never see dues and never send fees messages.
 
-Every message is logged with who sent it and when, so the same message is never sent twice.
+Every message is logged with who sent it and when, so the same message is never sent twice by mistake.

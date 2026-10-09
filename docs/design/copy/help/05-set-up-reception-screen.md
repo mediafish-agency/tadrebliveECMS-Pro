@@ -3,13 +3,15 @@ slug: set-up-reception-screen
 category: reception
 title_ar: تجهيز شاشة الاستقبال والطابعة الحرارية وقارئ الرموز
 title_en: Set up the reception screen, thermal printer and scanner
+seo_title_ar: تجهيز شاشة الاستقبال والطابعة وقارئ الرموز
+seo_title_en: Set up the reception screen, printer and scanner
 excerpt_ar: اختصار Chrome بملء الشاشة والطباعة الصامتة، وضبط طابعة الإيصالات وقارئ الرموز، وحساب لكل جهاز.
 excerpt_en: A full-screen Chrome shortcut with silent printing, the receipt printer and scanner settings, and an account per device.
 ---
 
 ## العربية
 
-ملخص الدليل الكامل `docs/POS-SETUP.md` لموظف الاستقبال وصاحب المركز.
+دليل مختصر لموظف الاستقبال وصاحب المركز: الأجهزة، واختصار الشاشة، والطابعة، وقارئ الرموز.
 
 ### ما تحتاجه
 
@@ -57,7 +59,7 @@ excerpt_en: A full-screen Chrome shortcut with silent printing, the receipt prin
 
 ## English
 
-A summary of the full guide, `docs/POS-SETUP.md`, for front-desk staff and center owners.
+A short guide for front-desk staff and center owners: the hardware, the screen shortcut, the printer and the scanner.
 
 ### What you need
 

@@ -1,8 +1,10 @@
 # Features (`/features`, `/features/:slug`)
 
 Every claim here is in the shipped product (production b732741) unless it is marked «قريبًا» / "Coming soon".
-Each feature page uses the blocks `hero` (centered, with a `mock-screen`), `feature-rows` (the four blocks below),
-`faq`, `cta-band`. The CTA band is the same on every page (see the end of this file).
+Each feature page uses the blocks `hero` (`mockup` with the feature's mock screen, or `centered` when there is none),
+`feature-rows` (`stacked`: the blocks below, four; five on the reception page), `faq`, `cta-band`. The CTA band is the same on every page (see the
+end of this file). The overview is one `feature-grid` per group, three cards each; a card's link is its title.
+**The seed is the source of truth** (`apps/api/src/cms/seed/pages/features.ts`); this file mirrors it.
 
 ---
 
@@ -13,7 +15,6 @@ Each feature page uses the blocks `hero` (centered, with a `mock-screen`), `feat
 | h1 | كل مزايا ECMS Pro | Every ECMS Pro feature |
 | lead | كل ما يحتاجه المركز التعليمي من الحضور حتى رسالة ولي الأمر، في باقة واحدة ودون إضافات مدفوعة. | Everything an education center needs, from attendance to the parent’s message, in one plan with no paid add-ons. |
 | group.daily | العمل اليومي | Day to day |
-| group.money | المال | Money |
 | group.families | الطلاب وأولياء الأمور | Students and parents |
 | group.admin | الإدارة | Running the center |
 | group.soon | قريبًا | Coming soon |
@@ -22,7 +23,7 @@ Each feature page uses the blocks `hero` (centered, with a `mock-screen`), `feat
 |---|---|---|---|
 | daily | `attendance` | الحضور والحضور الذاتي — كشف لكل حصة، ومسح البطاقة عند الباب. | Attendance and self check-in — A register for every session, and card scans at the door. |
 | daily | `reception` | شاشة الاستقبال والإيصالات — بحث وتحصيل وطباعة إيصال حراري في ثوانٍ. | Reception screen and receipts — Find, collect and print a thermal receipt in seconds. |
-| money | `payments` | المدفوعات والأقساط والاسترداد — خطط دفع مرنة، ورصيد ومتأخرات محسوبة دائمًا. | Payments, installments and refunds — Flexible plans, with credit and overdue amounts always up to date. |
+| daily | `payments` | المدفوعات والأقساط والاسترداد — خطط دفع مرنة، ورصيد ومتأخرات محسوبة دائمًا. | Payments, installments and refunds — Flexible plans, with credit and overdue amounts always up to date. |
 | families | `marks` | الدرجات ونتائج واتساب — تسميع وواجب واختبارات، ورابط نتائج لكل طالب. | Marks and WhatsApp results — Recitation, homework and exams, with a results link for every student. |
 | families | `reminders` | رسائل التذكير والإشعارات — رسائل جاهزة لأولياء الأمور، وتنبيهات فورية لفريقك. | Reminders and notifications — Ready messages for parents, live alerts for your team. |
 | families | `lms` | المنصة التعليمية — اشتراك تلقائي في دورة الشهر على tadreb.live عند السداد. | Learning platform — Automatic enrollment in the month’s course on tadreb.live once it is paid. |
@@ -43,7 +44,7 @@ Each feature page uses the blocks `hero` (centered, with a `mock-screen`), `feat
 - **lead:** سجّل حضور المجموعة كلها في أقل من دقيقة من كشف الحصة، أو دع الطلاب يسجّلون حضورهم بأنفسهم بمسح بطاقاتهم عند الباب.
 - **كشف لكل حصة** — أربع حالات: حاضر، متأخر، بعذر، غائب. اختر الطالب واضغط 1 أو 2 أو 3 أو 4، وتنقّل بالأسهم، أو امسح بطاقته فيُسجَّل حاضرًا. «الكل حاضر» و«الباقون غائبون» تُنهيان الكشف بضغطة، والتعديلات تُحفظ تلقائيًا.
 - **الحضور الذاتي عند الباب** — جهاز الحضور الذاتي يعرض «امسح بطاقتك»، فيمسح الطالب بطاقته ويُسجَّل حضوره في حصته الحالية. يبدأ التسجيل قبل الحصة بالمدة التي تحددها (30 دقيقة افتراضيًا)، ويُحتسب الطالب متأخرًا بعد عدد الدقائق الذي تختاره. ولا يعرض الجهاز أي مبالغ أو درجات؛ وإن لم تكن للطالب حصة ظهرت له رسالة «راجع الاستقبال».
-- **طالب من مجموعة أخرى** — إن حضر طالب حصة غير حصة مجموعته، أضفه إلى الكشف بحضور مجاني. ينبّهك النظام قبل الإضافة إن كانت لديه حصة في الموعد نفسه، أو كان في صف أو مادة أخرى. وإن كانت للحصتين رقم الدرس نفسه لدى المدرس نفسه، لا يُحتسب غائبًا في مجموعته.
+- **طالب من مجموعة أخرى** — إن حضر طالب حصة غير حصة مجموعته، أضفه إلى الكشف بحضور مجاني. ينبّهك النظام قبل الإضافة إن كانت لديه حصة في الموعد نفسه، أو كان في صف أو مادة أخرى. وإن كان للحصتين رقم الدرس نفسه، في مجموعتين للمدرس نفسه والمادة نفسها والصف نفسه، لا يُحتسب غائبًا في مجموعته.
 - **بطاقة الطالب** — اطبع بطاقات بشعار المركز واسم الطالب وكوده وصفه، مع رمز QR ورمز شريطي، على ورق A4 (10 بطاقات) أو على طابعة بطاقات PVC.
 - **FAQ:** «هل أحتاج إلى قارئ رموز؟» — لا. يمكنك كتابة الكود أو اختيار الحالة بالضغط، والقارئ يجعل المسح أسرع. / «ماذا لو سجّل جهازان الحضور في الوقت نفسه؟» — يحفظ النظام كل تعديل على حدة، ولا يكتب كشف قديم فوق حضور سُجِّل عند الباب.
 
@@ -53,7 +54,7 @@ Each feature page uses the blocks `hero` (centered, with a `mock-screen`), `feat
 - **lead:** Take the whole group’s attendance from the session register in under a minute, or let students check themselves in by scanning their cards at the door.
 - **A register for every session** — Four statuses: present, late, excused, absent. Pick a student and press 1, 2, 3 or 4, move with the arrow keys, or scan their card to mark them present. “All present” and “Rest absent” finish the register in one tap, and changes save automatically.
 - **Self check-in at the door** — The self check-in device shows “Scan your card”; the student scans it and is checked in to their current session. Check-in opens before the session by the time you set (30 minutes by default), and students count as late after the number of minutes you choose. The device never shows amounts or marks; a student with no session now is told to see the front desk.
-- **A student from another group** — When a student attends another group’s session, add them to that register as a free make-up. Before adding them, the system warns you about a clash with their own session, or a different grade or subject. When both sessions carry the same lesson number for the same teacher, the student is not counted absent in their own group.
+- **A student from another group** — When a student attends another group’s session, add them to that register as a free make-up. Before adding them, the system warns you about a clash with their own session, or a different grade or subject. When both sessions carry the same lesson number, in groups with the same teacher, subject and grade, the student is not counted absent in their own group.
 - **Student cards** — Print cards with your logo and the student’s name, code and grade, plus a QR code and a barcode, on A4 paper (10 cards a sheet) or on a PVC card printer.
 - **FAQ:** “Do I need a scanner?” — No. You can type the code or tap the status; a scanner just makes it faster. / “What if two devices take attendance at the same time?” — Every change is saved on its own, and an old register never overwrites a check-in made at the door.
 
@@ -110,41 +111,41 @@ Each feature page uses the blocks `hero` (centered, with a `mock-screen`), `feat
 - **h1:** الدرجات ونتائج واتساب
 - **lead:** التسميع والواجب في كشف الحضور، والاختبارات بنتائج تنشرها متى أردت، ورابط نتائج خاص لكل طالب يصل إلى ولي الأمر عبر واتساب.
 - **التسميع والواجب في الكشف** — خانتان لكل طالب في كشف الحصة، بدرجة عظمى تحددها (10 افتراضيًا)، وتقدير تلقائي: ممتاز، جيد جدًا، جيد، مقبول، ضعيف.
-- **اختبارات لكل مجموعة** — أنشئ الاختبار مرة واحدة لكل مجموعات المادة نفسها والصف نفسه، وارصد الدرجات في كشفه. لا يرى الطلاب وأولياء الأمور النتائج حتى تنشرها.
+- **اختبارات لكل مجموعة** — أنشئ الاختبار مرة واحدة لكل مجموعات المدرس في المادة نفسها والصف نفسه، وارصد الدرجات في كشفه. لا يرى الطلاب وأولياء الأمور النتائج حتى تنشرها.
 - **رابط نتائج لكل طالب** — صفحة خاصة تعرض الحضور والتسميع والواجب والاختبارات لكل مادة ومدرس، تفتح دون تسجيل دخول، ويمكنك إنشاء رابط جديد يوقف الرابط القديم فورًا.
 - **إرسال الدرجات عبر واتساب** — بعد الحصة أو بعد نشر النتائج، رسالة جاهزة إلى ولي الأمر وأخرى إلى الطالب، و«إرسال للتالي» يمرّ على الجميع بضغطة لكل رسالة. ويرسل المدرس رسائل مجموعاته بنفسه.
-- **FAQ:** «هل يمكن إيقاف التسميع أو الواجب؟» — نعم، من إعدادات المركز «الدرجات». / «هل يرصد المساعد درجات الاختبارات؟» — نعم، إذا منحته الصلاحية من «الأدوار والصلاحيات».
+- **FAQ:** «هل يمكن إيقاف التسميع أو الواجب؟» — نعم، من إعدادات المركز «الدرجات». / «هل يرصد المساعد درجات الاختبارات؟» — نعم، فرصد درجات الاختبارات من صلاحيات دور المساعد، ويمكنك تعديلها من «الأدوار والصلاحيات».
 
 **EN**
 
 - **h1:** Marks and WhatsApp results
 - **lead:** Recitation and homework on the attendance register, exams with results you publish when you choose, and a private results link for every student that reaches the parent on WhatsApp.
 - **Recitation and homework on the register** — Two boxes per student on the session register, with a maximum you set (10 by default) and an automatic rating: excellent, very good, good, pass, weak.
-- **Exams per group** — Create an exam once for all your groups of the same subject and grade, and enter the scores on its sheet. Students and parents see nothing until you publish the results.
+- **Exams per group** — Create an exam once for all of a teacher’s groups of the same subject and grade, and enter the scores on its sheet. Students and parents see nothing until you publish the results.
 - **A results link for every student** — A private page with attendance, recitation, homework and exams for each subject and teacher. It opens without signing in, and a new link stops the old one at once.
 - **Marks on WhatsApp** — After a session or once results are published, a ready message to the parent and another to the student, and “Send the next one” walks through everyone one tap at a time. Teachers send their own groups’ messages.
-- **FAQ:** “Can recitation or homework be turned off?” — Yes, in the center settings under “Marks”. / “Can an assistant enter exam scores?” — Yes, if you grant it under “Roles and permissions”.
+- **FAQ:** “Can recitation or homework be turned off?” — Yes, in the center settings under “Marks”. / “Can an assistant enter exam scores?” — Yes. Entering exam scores is part of the assistant role, and you can change that under “Roles and permissions”.
 
 ## 5. Reminders and notifications (`/features/reminders`)
 
 **AR**
 
 - **h1:** رسائل التذكير والإشعارات
-- **lead:** رسائل واتساب جاهزة لأولياء الأمور بالغياب والمستحقات، وإشعارات فورية لفريقك بكل ما يحدث في المركز.
+- **lead:** رسائل واتساب جاهزة لأولياء الأمور بالغياب والمستحقات، وإشعارات لفريقك بما يحدث في المركز.
 - **رسائل الغياب والمستحقات** — صفحة «رسائل واتساب» تعرض الغائبين في كل يوم والطلاب المستحق عليهم، ومع كل صف رسالة رسمية جاهزة. كل ضغطة تفتح محادثة ولي أمر واحد، و«إرسال إلى التالي» تمرّ على الباقين.
 - **نصوص تعدّلها بنفسك** — ستة قوالب: الغياب، والمستحقات، ودرجات الحصة لولي الأمر وللطالب، ونتيجة الاختبار لولي الأمر وللطالب، بمتغيرات مثل اسم الطالب والمجموعة والمبلغ.
-- **لا رسائل مكررة** — يُسجَّل كل ما أُرسل ومَن أرسله ومتى، فلا يُرسل التذكير نفسه مرتين.
-- **إشعارات فورية** — جرس الإشعارات يعرض التحصيل والغياب والمتأخرات وأحداث المجموعات لحظة وقوعها، مع تنبيهات سطح المكتب إن أردت، وإعلانات يرسلها المركز إلى فريقه.
+- **سجل لكل رسالة** — يُسجَّل كل ما أُرسل ومَن أرسله ومتى، ويتخطى «إرسال إلى التالي» مَن وصلته رسالته، فلا يُرسل التذكير نفسه مرتين دون قصد.
+- **إشعارات فورية** — جرس الإشعارات يعرض كل تحصيل وأحداث المجموعات لحظة وقوعها، وملخص الغياب بعد كل حصة، وملخصًا يوميًا بالمتأخرات، مع تنبيهات سطح المكتب إن أردت، وإعلانات يرسلها المركز إلى فريقه.
 - **FAQ:** «هل تُرسل الرسائل تلقائيًا؟» — لا. تُرسل من واتساب الموظف بضغطة لكل رسالة؛ فيبقى رقم المركز هو المرسل. / «هل يرسل المدرس رسائل المستحقات؟» — لا؛ يرسل المدرس رسائل الغياب والدرجات لمجموعاته فقط.
 
 **EN**
 
 - **h1:** Reminders and notifications
-- **lead:** Ready WhatsApp messages to parents about absences and dues, and live notifications for your team about everything happening at the center.
+- **lead:** Ready WhatsApp messages to parents about absences and dues, and notifications for your team about what happens at the center.
 - **Absence and dues messages** — The “WhatsApp reminders” page lists each day’s absences and the students who owe money, each with a formal message ready. Every tap opens one parent’s chat, and “Send the next one” walks through the rest.
 - **Text you edit yourself** — Six templates: absence, dues, session marks to the parent and to the student, and exam results to the parent and to the student, with fields such as the student’s name, the group and the amount.
-- **No duplicate messages** — Every message sent is logged with who sent it and when, so the same reminder never goes twice.
-- **Live notifications** — The bell shows payments, absences, overdue amounts and group events as they happen, with optional desktop alerts, plus announcements the center sends to its team.
+- **A log of every message** — Every message sent is logged with who sent it and when, and “Send the next one” skips anyone already messaged, so no reminder goes twice by mistake.
+- **Live notifications** — The bell shows every payment and group event as it happens, an absence summary after each session and a daily overdue summary, with optional desktop alerts, plus announcements the center sends to its team.
 - **FAQ:** “Are messages sent automatically?” — No. They go from the staff member’s WhatsApp, one tap per message, so the center’s own number is the sender. / “Do teachers send dues reminders?” — No. Teachers send absence and marks messages for their own groups only.
 
 ## 6. Learning platform (`/features/lms`)
@@ -290,7 +291,21 @@ Each feature page uses the blocks `hero` (centered, with a `mock-screen`), `feat
 | Key | AR | EN |
 |---|---|---|
 | h2 | جرّب {{feature}} في مركزك | Try {{feature}} at your center |
+| h2 (address, «قريبًا» pages and the overview) | جرّب ECMS Pro في مركزك | Try ECMS Pro at your center |
 | lead | تجربة مجانية لمدة 14 يومًا بكل المزايا، دون بيانات دفع. | A 14-day free trial with every feature, no payment details. |
 | cta.primary | ابدأ تجربتك المجانية | Start your free trial |
 | cta.secondary | احجز عرضًا توضيحيًا | Book a demo |
 | soon.primary (soon pages) | أخبرني عند الإصدار | Tell me when it ships |
+
+`{{feature}}` per page:
+
+| Page | AR | EN |
+|---|---|---|
+| `attendance` | الحضور والحضور الذاتي | attendance and self check-in |
+| `reception` | شاشة الاستقبال | the reception screen |
+| `payments` | المدفوعات والأقساط | payments and installments |
+| `marks` | الدرجات ونتائج واتساب | marks and WhatsApp results |
+| `reminders` | رسائل التذكير والإشعارات | reminders and notifications |
+| `lms` | ربط المنصة التعليمية | the learning platform |
+| `roles` | الأدوار والصلاحيات | roles and permissions |
+| `import-export` | الاستيراد والتصدير | import and export |

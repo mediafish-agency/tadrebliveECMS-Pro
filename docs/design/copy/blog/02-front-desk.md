@@ -5,6 +5,7 @@ author_ar: فريق ECMS Pro
 author_en: The ECMS Pro team
 title_ar: مكتب استقبال بلا طوابير: خمس خطوات لتجهيزه في مركزك
 title_en: "A front desk without queues: five setup steps"
+seo_title_ar: مكتب استقبال بلا طوابير: خمس خطوات لتجهيزه
 excerpt_ar: بطاقات للطلاب، وقارئ رموز، وطابعة حرارية، وجهاز عند الباب: كيف تختصر دقائق الانتظار قبل كل حصة.
 excerpt_en: Student cards, a scanner, a thermal printer and a device at the door: how to cut the wait before every session.
 ---

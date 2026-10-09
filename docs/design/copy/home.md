@@ -4,6 +4,11 @@ Blocks in order (site-kit names): `announcement`, header, `hero`, `stats`, `feat
 `product-tour`, `steps`, `testimonials`, `pricing` (teaser), `faq`, `cta-band`, footer. The M1.1 mock
 (`docs/design/mock/home.html`, `home-en.html`) renders exactly this copy.
 
+**The seed is the source of truth** (`apps/api/src/cms/seed/pages/home.ts`, `globals.ts`); this file mirrors it. What
+the seed publishes where this deck offers a choice: step 1 in its **assisted** variant (production signs up in assisted
+mode; switch it with the mode), the testimonials **hidden** in both languages until real quotes exist, and the CTA
+band's WhatsApp line **off** until the sales number is set (`contact.whatsapp`, then the band's `whatsapp` link).
+
 ## Announcement bar (global, editable)
 
 | Key | AR | EN |
@@ -68,7 +73,7 @@ Blocks in order (site-kit names): `announcement`, header, `hero`, `stats`, `feat
 | 2.before | إيصالات مكتوبة باليد، وحساب يدوي للمتبقي على كل طالب. | Handwritten receipts, and every student’s balance worked out by hand. |
 | 2.after | **تحصيل من شاشة الاستقبال** إيصال حراري مرقّم يُطبع فورًا، والمستحق والرصيد محسوبان لكل طالب في كل لحظة. | **Payments at the reception screen** A numbered thermal receipt prints at once, and every student’s dues and credit are always up to date. |
 | 3.before | مكالمات ورسائل لأولياء الأمور واحدًا بعد الآخر. | Calls and messages to parents, one after another. |
-| 3.after | **رسائل واتساب جاهزة** للغياب والمستحقات والدرجات، تُفتح لكل ولي أمر بضغطة، ويُسجَّل كل ما أُرسل فلا يتكرر. | **Ready WhatsApp messages** For absences, dues and marks, opened for each parent in one tap. Every message sent is logged, so none goes out twice. |
+| 3.after | **رسائل واتساب جاهزة** للغياب والمستحقات والدرجات، تُفتح لكل ولي أمر بضغطة، ويُسجَّل كل ما أُرسل حتى لا يتكرر دون قصد. | **Ready WhatsApp messages** For absences, dues and marks, opened for each parent in one tap. Every message sent is logged, so none goes out twice by mistake. |
 | 4.before | لا تعرف مَن تأخر في السداد إلا في آخر الشهر. | You find out who is behind on payments only at the end of the month. |
 | 4.after | **المتأخرات أمامك دائمًا** على الصفحة الرئيسية وفي قائمة المستحقات، مع إشعار فوري بكل تحصيل. | **Overdue amounts always in view** On the home page and the dues list, with a live notification for every payment. |
 | 5.before | بيانات الطلاب موزعة بين ملفات إكسل وأوراق. | Student data scattered across Excel files and paper. |
@@ -89,7 +94,7 @@ Blocks in order (site-kit names): `announcement`, header, `hero`, `stats`, `feat
 | marks.title | الدرجات ونتائج واتساب | Marks and WhatsApp results |
 | marks.text | التسميع والواجب في كشف الحضور، واختبارات تُنشر نتائجها، ورابط نتائج خاص بكل طالب يصل إلى ولي الأمر عبر واتساب بعد كل حصة. | Recitation and homework on the attendance register, exams with results you publish, and a private results link for every student that reaches the parent on WhatsApp after each session. |
 | reminders.title | رسائل التذكير والإشعارات | Reminders and notifications |
-| reminders.text | رسائل جاهزة للغياب والمستحقات، وإشعارات فورية بالتحصيل والغياب والمتأخرات. | Ready messages for absences and dues, and live notifications for payments, absences and overdue amounts. |
+| reminders.text | رسائل جاهزة للغياب والمستحقات، وإشعارات بالتحصيل والغياب والمتأخرات. | Ready messages for absences and dues, and notifications for payments, absences and overdue amounts. |
 | lms.title | المنصة التعليمية | Learning platform |
 | lms.text | إن كان لمركزك موقع تعليمي على tadreb.live، يشترك الطالب في دورة الشهر تلقائيًا عند سداده. | If your center has a learning site on tadreb.live, a paid month subscribes the student to that month’s course automatically. |
 | roles.title | الأدوار والصلاحيات | Roles and permissions |
@@ -143,8 +148,8 @@ Blocks in order (site-kit names): `announcement`, header, `hero`, `stats`, `feat
 | step label | الخطوة {{n}} | Step {{n}} |
 | 1.title | أنشئ حسابك | Create your account |
 | 1.text (instant) | أدخل اسمك ورقم المحمول، ثم رمز التأكيد الذي يصلك في رسالة. | Enter your name and mobile number, then the confirmation code we send you. |
-| 1.text (assisted) | أرسل اسمك ورقم المحمول وبيانات مركزك، ويتصل بك فريقنا لتفعيل مركزك [خلال يوم عمل]. | Send your name, mobile number and center details, and our team will call you to activate your center [within one working day]. |
-| 1.visual (assisted) | بدل خانات رمز التأكيد: بطاقة «تم استلام طلبك» | Instead of the code boxes: a “We have your request” card |
+| 1.text (assisted, **seeded**) | أرسل اسمك ورقم المحمول وبيانات مركزك، ويتصل بك فريقنا لتفعيل مركزك. | Send your name, mobile number and center details, and our team will call you to activate your center. |
+| 1.visual (assisted) | دون رسم: خانات رمز التأكيد للوضع الفوري فقط [للمراجعة: الرسم «otp» يعود مع الوضع الفوري] | None: the code boxes belong to instant mode [REVIEW: the `otp` visual comes back with instant mode] |
 | 2.title | جهّز مركزك | Set up your center |
 | 2.text | اختر اسم مركزك ورابطه، ثم استورد طلابك من ملف إكسل. | Choose your center’s name and address, then import your students from an Excel file. |
 | 3.title | ابدأ العمل | Start working |

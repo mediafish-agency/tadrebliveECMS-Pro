@@ -32,7 +32,7 @@ excerpt_en: Move your students over from an Excel or CSV file in four steps, rev
 
 ### ٣. المراجعة
 
-اضغط «مراجعة البيانات»، واختر من «خيارات الاستيراد»:
+في صفحة ربط الأعمدة، وقبل أن تضغط «مراجعة البيانات»، اختر من «خيارات الاستيراد»:
 - **مطابقة السجلات الموجودة:** «إضافة فقط»، أو المطابقة بكود الطالب مثلًا، ثم «تحديث بياناته» أو «تركه كما هو» أو «اعتباره خطأ».
 - **صيغة التاريخ في الملف:** يوم/شهر/سنة، أو سنة-شهر-يوم، أو شهر/يوم/سنة.
 - **عند وجود صفوف بها أخطاء:** «إلغاء الاستيراد بالكامل» أو «استيراد الصفوف السليمة فقط».
@@ -74,7 +74,7 @@ Known columns are mapped automatically (“Mapped automatically”), and others 
 
 ### 3. Review
 
-Press “Review data” and choose your “Import options”:
+On the column-mapping page, before you press “Review data”, choose your “Import options”:
 - **Match existing records:** “Create only (all rows are new)”, or match on the student code, for example, then “Update it”, “Leave it” or “Treat as error”.
 - **Date format in the file:** day/month/year, year-month-day or month/day/year.
 - **When rows have errors:** “Import nothing” or “Import valid rows only”.

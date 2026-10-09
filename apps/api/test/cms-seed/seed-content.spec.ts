@@ -1,0 +1,304 @@
+/**
+ * The CMS seed's content (apps/api/src/cms/seed/**, docs/SAAS-DESIGN.md §2.1, §5.1, §5.2), checked with the shared
+ * contracts before it ever reaches a database: every page document is valid for the block catalog and already in the
+ * form the parser returns, complete in Arabic AND English (missingRequired, both languages of every text), SEO within
+ * the publish limits, every link allowlisted and every same-site link pointing at something the site serves; the
+ * globals in their shared shapes; the help and blog posts; the plan texts; no price anywhere; placeholder
+ * testimonials never live.
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  CMS_GLOBAL_KEYS, CMS_SLUG_RE, PLATFORM_SITE_PATHS, SEO_LIMITS, SITE_BLOCKS, SPA_ROOT_PATHS, checkPlanFeatures, isAllowedImageSrc, isSafeHref,
+  matchesAnyPath, missingRequired, parsePageDoc, seoTitle, siteLinkSchema, siteSeoSchema, type CmsNavLink, type L, type SiteSection,
+} from '@ecms/shared';
+import {
+  BLOG_POSTS, HELP_ARTICLES, LEGAL_DRAFT_NOTE, SEED_CATEGORIES, SEED_GLOBAL_KEYS, SEED_LEGAL_VERSION, SEED_PAGES, SEED_PLAN_FEATURES, SEED_PLAN_TAGLINE,
+  SEED_POSTS, checkedSeedPages, seedGlobals,
+} from '../../src/cms/seed/index.js';
+
+/** platform_settings.brand.productName: what seoTitle() appends */
+const BRAND = 'ECMS Pro';
+
+const isL = (v: unknown): v is L =>
+  !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).sort().join() === 'ar,en' && typeof (v as L).ar === 'string' && typeof (v as L).en === 'string';
+
+/** Every `{ar, en}` value inside `value`, with its path. */
+function texts(value: unknown, path = ''): [string, L][] {
+  if (isL(value)) return [[path, value]];
+  if (Array.isArray(value)) return value.flatMap((v, i) => texts(v, `${path}.${i}`));
+  if (value && typeof value === 'object') return Object.entries(value).flatMap(([k, v]) => texts(v, path ? `${path}.${k}` : k));
+  return [];
+}
+
+/** Every link target: `href` fields, Markdown links `[x](href)` and bare URLs in Markdown. */
+function hrefs(value: unknown): string[] {
+  if (typeof value === 'string') return [...value.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1]!);
+  if (Array.isArray(value)) return value.flatMap(hrefs);
+  if (value && typeof value === 'object') {
+    return Object.entries(value).flatMap(([k, v]) => (k === 'href' && typeof v === 'string' ? [v] : hrefs(v)));
+  }
+  return [];
+}
+
+const pagePath = (slug: string, kind: string) => (kind === 'home' ? '/' : kind.startsWith('system_') ? null : `/${slug}`);
+const PAGE_PATHS = new Set(SEED_PAGES.map((p) => pagePath(p.slug, p.kind)).filter((p): p is string => !!p));
+const HELP_PATHS = new Set(HELP_ARTICLES.map((a) => `/help/${a.category}/${a.slug}`));
+const HOME = SEED_PAGES.find((p) => p.kind === 'home')!;
+const HOME_ANCHORS = new Set(HOME.doc.sections.map((s) => s.anchor).filter(Boolean));
+
+/** A same-site link the platform host answers: a seeded page, a seeded help article, a site route, the SPA's /signup. */
+function resolves(href: string): boolean {
+  if (!href.startsWith('/')) return true; // https / mailto / tel: allowlisted by isSafeHref
+  const [pathAndQuery, anchor] = href.split('#') as [string, string | undefined];
+  const path = pathAndQuery.split('?')[0]!;
+  if (anchor !== undefined) return path === '/' && HOME_ANCHORS.has(anchor);
+  if (PAGE_PATHS.has(path) || HELP_PATHS.has(path)) return true;
+  if (['/blog', '/help', '/signin'].includes(path)) return true;
+  if (path.startsWith('/features/') || path.startsWith('/legal/') || path.startsWith('/help/')) return false; // must be seeded
+  return matchesAnyPath(SPA_ROOT_PATHS, path) || matchesAnyPath(PLATFORM_SITE_PATHS, path);
+}
+
+describe('CMS seed: pages', () => {
+  it('has every marketing page of §5.1, each slug valid and unique', () => {
+    const slugs = SEED_PAGES.map((p) => p.slug);
+    expect(new Set(slugs).size).toBe(slugs.length);
+    for (const s of slugs) expect(CMS_SLUG_RE.test(s), s).toBe(true);
+    expect(slugs).toEqual([
+      'home', 'features',
+      'features/attendance', 'features/reception', 'features/payments', 'features/marks', 'features/reminders', 'features/lms', 'features/roles',
+      'features/import-export', 'features/center-address', 'features/desktop', 'features/center-website', 'features/portal',
+      'pricing', 'demo', 'contact', 'about', 'legal/terms', 'legal/privacy', 'legal/refund', 'legal/cookies', '404', '500',
+    ]);
+    const kind = Object.fromEntries(SEED_PAGES.map((p) => [p.slug, p.kind]));
+    expect(kind).toMatchObject({ home: 'home', features: 'features', 'features/portal': 'feature', pricing: 'pricing', demo: 'demo', contact: 'contact', about: 'about', 404: 'system_404', 500: 'system_500' });
+    for (const p of SEED_PAGES) {
+      expect(p.langs, p.slug).toEqual(['ar', 'en']);
+      expect(p.legalVersion, p.slug).toBe(p.kind === 'legal' ? SEED_LEGAL_VERSION : null);
+      expect(p.title.ar && p.title.en, p.slug).toBeTruthy();
+    }
+  });
+
+  it('every document is valid (sitePageDocSchema) and already in its parsed form', () => {
+    expect(() => checkedSeedPages()).not.toThrow();
+    for (const p of SEED_PAGES) {
+      const r = parsePageDoc(p.doc);
+      expect(r.success, `${p.slug}: ${r.error?.message}`).toBe(true);
+      // nothing to fill in or strip: what the seed writes is what the CMS would store after a save
+      expect(r.data, p.slug).toEqual(p.doc);
+    }
+  });
+
+  it('is complete in Arabic and in English: no required field left empty, no text in one language only', () => {
+    for (const p of SEED_PAGES) {
+      for (const s of p.doc.sections) {
+        for (const lang of ['ar', 'en'] as const) expect(missingRequired(s, lang), `${p.slug} ${s.id} ${lang}`).toEqual([]);
+        for (const [path, t] of texts(s.data)) expect(!!t.ar.trim(), `${p.slug} ${s.id} ${path}`).toBe(!!t.en.trim());
+      }
+      for (const [path, t] of texts(p.title)) expect(!!t.ar && !!t.en, `${p.slug} ${path}`).toBe(true);
+    }
+  });
+
+  it('every page has an h1 hero first, its SEO within the publish limits, and the system pages and legal drafts are noindex', () => {
+    for (const p of SEED_PAGES) {
+      expect(p.doc.sections[0]?.type, p.slug).toBe('hero');
+      expect(siteSeoSchema.safeParse(p.doc.seo).success, p.slug).toBe(true);
+      for (const lang of ['ar', 'en'] as const) {
+        const { title, description } = p.doc.seo;
+        expect(title[lang].length, `${p.slug} ${lang}`).toBeGreaterThan(0);
+        // the stored part; the renderer appends « | ECMS Pro» (seoTitle), and the whole <title> stays within the limit
+        expect(title[lang], `${p.slug} ${lang}`).not.toContain(BRAND);
+        expect(seoTitle(title[lang], BRAND).length, `${p.slug} ${lang} title`).toBeLessThanOrEqual(SEO_LIMITS.titleMax);
+        expect(description[lang].length, `${p.slug} ${lang}`).toBeGreaterThan(0);
+        expect(description[lang].length, `${p.slug} ${lang} description`).toBeLessThanOrEqual(SEO_LIMITS.descriptionMax);
+      }
+      expect(p.doc.seo.noindex, p.slug).toBe(p.kind.startsWith('system_') || p.kind === 'legal');
+    }
+  });
+
+  it('every link is allowlisted and every same-site link resolves', () => {
+    for (const p of SEED_PAGES) {
+      for (const h of hrefs(p.doc.sections)) {
+        expect(isSafeHref(h), `${p.slug}: ${h}`).toBe(true);
+        expect(resolves(h), `${p.slug}: ${h}`).toBe(true);
+      }
+    }
+  });
+
+  it('section ids are stable and unique across the whole seed', () => {
+    const ids = SEED_PAGES.flatMap((p) => p.doc.sections.map((s) => s.id));
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('writes no price: the pricing blocks are bound to the plans', () => {
+    const all = JSON.stringify(SEED_PAGES);
+    expect(all).not.toMatch(/ج\.م|EGP/);
+    const pricing = SEED_PAGES.flatMap((p) => p.doc.sections).filter((s) => s.type === 'pricing') as SiteSection<'pricing'>[];
+    expect(pricing.map((s) => s.variant)).toEqual(['teaser', 'cards', 'payments']);
+    for (const s of pricing) expect(s.data.planCodes).toEqual([]); // every public plan
+  });
+
+  it('keeps unproven or not-yet-true content off the live site', () => {
+    const sections = SEED_PAGES.flatMap((p) => p.doc.sections);
+    // placeholder testimonials: never published as real quotes
+    const quotes = sections.filter((s) => s.type === 'testimonials') as SiteSection<'testimonials'>[];
+    expect(quotes.length).toBe(1);
+    for (const s of quotes) {
+      expect(s.hidden).toEqual({ ar: true, en: true });
+      for (const q of s.data.items) expect(q.name).toEqual({ ar: 'اسم توضيحي', en: 'Placeholder name' });
+    }
+    // Fawry payment methods: Phase 2
+    const pay = sections.find((s) => s.id === 'pricingpay')!;
+    expect(pay.hidden).toEqual({ ar: true, en: true });
+    // the trial timeline stops before the read-only and closed states (enforcement is off in Phase 1)
+    expect((sections.find((s) => s.id === 'pricingtrial') as SiteSection<'steps'>).data.items).toHaveLength(3);
+    // no WhatsApp number exists yet: the CTA bands' WhatsApp line is off
+    for (const s of sections.filter((x) => x.type === 'cta-band') as SiteSection<'cta-band'>[]) expect(s.data.whatsapp, s.id).toBeNull();
+    // «قريبًا» features: flagged on the home bento and on their pages
+    const bento = sections.find((s) => s.id === 'homebento') as SiteSection<'feature-bento'>;
+    expect(bento.data.items.filter((t) => t.soon).map((t) => t.link?.href)).toEqual(['/features/desktop']);
+    for (const slug of ['features/desktop', 'features/center-website', 'features/portal']) {
+      const hero = SEED_PAGES.find((p) => p.slug === slug)!.doc.sections[0] as SiteSection<'hero'>;
+      expect(hero.data.eyebrow, slug).toEqual({ ar: 'قريبًا', en: 'Coming soon' });
+      expect(hero.data.primary?.href, slug).toBe('/contact');
+    }
+  });
+
+  it('the home page follows the M1.1 mock, block by block', () => {
+    expect(HOME.doc.sections.map((s) => `${s.type}:${s.variant}`)).toEqual([
+      'hero:split', 'stats:facts', 'feature-rows:pairs', 'feature-bento:default', 'product-tour:tabs', 'steps:row', 'testimonials:cards',
+      'pricing:teaser', 'faq:two-columns', 'cta-band:contrast',
+    ]);
+    const [hero, , , bento, tour] = HOME.doc.sections as [SiteSection<'hero'>, SiteSection, SiteSection, SiteSection<'feature-bento'>, SiteSection<'product-tour'>];
+    expect(hero.data.mock).toBe('pos'); // the composed stage
+    expect(hero.data.flow).toHaveLength(4);
+    expect(bento.data.items.map((t) => t.size).join('')).toBe('lmmlssssss'); // 7+5, 5+7, then 4+4+4 rows (§9.7)
+    expect(bento.data.items.every((t) => t.visual && t.link)).toBe(true);
+    expect(tour.data.tabs.map((t) => t.mock)).toEqual(['attendance', 'kiosk', 'student-account', 'results', 'kpis']);
+    expect(tour.design?.background).toBe('contrast');
+    // at most two ink bands, never adjacent; white and paper alternate among the visible sections (§9.3)
+    for (const p of SEED_PAGES) {
+      const bands = p.doc.sections.filter((s) => !s.hidden?.ar)
+        .map((s) => (s.type === 'cta-band' ? 'ink' : s.design?.background === 'contrast' ? 'ink' : s.design?.background ?? 'default'));
+      expect(bands.filter((b) => b === 'ink').length, p.slug).toBeLessThanOrEqual(2);
+      bands.forEach((b, i) => {
+        const closesHero = i === 1 && b === 'muted' && bands[0] === 'muted'; // the trust bar, the plan card, a form
+        if (i > 0) expect(closesHero || b !== bands[i - 1], `${p.slug}: ${bands.join(' ')}`).toBe(true);
+      });
+    }
+  });
+
+  it('legal pages carry the draft notice above the text, a version, and stay out of search results while drafts', () => {
+    expect(SEED_PAGES.filter((x) => x.kind === 'legal').map((x) => x.slug)).toEqual(['legal/terms', 'legal/privacy', 'legal/refund', 'legal/cookies']);
+    for (const p of SEED_PAGES.filter((x) => x.kind === 'legal')) {
+      expect(p.doc.seo.noindex, p.slug).toBe(true);
+      const body = (p.doc.sections[1] as SiteSection<'rich-text'>).data.body;
+      expect(body.ar.startsWith(LEGAL_DRAFT_NOTE.ar), p.slug).toBe(true);
+      expect(body.en.startsWith(LEGAL_DRAFT_NOTE.en), p.slug).toBe(true);
+      expect(p.legalVersion).toBe('1.0');
+    }
+  });
+});
+
+describe('CMS seed: globals', () => {
+  const g = seedGlobals(new Map(SEED_PAGES.map((p, i) => [p.slug, i + 1])));
+  const links = (list: CmsNavLink[]): CmsNavLink[] => list.flatMap((x) => [x, ...links(x.children ?? [])]);
+
+  it('seeds every global key', () => {
+    expect([...SEED_GLOBAL_KEYS].sort()).toEqual([...CMS_GLOBAL_KEYS].sort());
+    for (const k of SEED_GLOBAL_KEYS) expect(g[k], k).toBeTruthy();
+  });
+
+  it('menus: allowlisted links that resolve, page links carrying the page id', () => {
+    const all = [...links(g.nav.items), ...g.footer.columns.flatMap((c) => links(c.links))];
+    expect(g.footer.columns).toHaveLength(4);
+    for (const x of all) {
+      expect(siteLinkSchema.safeParse({ label: x.label, href: x.href }).success, x.href).toBe(true);
+      expect(resolves(x.href), x.href).toBe(true);
+      const page = SEED_PAGES.find((p) => pagePath(p.slug, p.kind) === x.href);
+      if (page) expect(x.pageId, x.href).toBe(SEED_PAGES.indexOf(page) + 1);
+    }
+    expect(siteLinkSchema.safeParse(g.nav.cta).success).toBe(true);
+    expect(siteLinkSchema.safeParse(g.announcement.link).success).toBe(true);
+    expect(resolves(g.announcement.link!.href)).toBe(true);
+    // without page ids (the spec's pure call) the links still stand on their href
+    expect(seedGlobals().nav.items.every((x) => x.pageId === null)).toBe(true);
+  });
+
+  it('every text is bilingual and within the catalog limits', () => {
+    for (const k of SEED_GLOBAL_KEYS) for (const [path, t] of texts(g[k])) expect(!!t.ar.trim(), `${k}.${path}`).toBe(!!t.en.trim());
+    expect(SITE_BLOCKS.announcement.schema.safeParse({ text: g.announcement.text, link: g.announcement.link }).success).toBe(true);
+    expect(g.consent_texts.version).toBe(1);
+    expect(g.signup_texts.termsLabel.ar).toContain('{{terms}}');
+    expect(g.signup_texts.privacyLabel.en).toContain('{{privacy}}');
+    expect(g.signup_texts.assistedSuccessText.ar).toContain('{{phone}}');
+    expect(g.footer.legalLine.en).toContain('{{year}}');
+    // the <title> template gives exactly the shared «page | site» rule the SEO lengths above were checked against
+    for (const lang of ['ar', 'en'] as const) {
+      const filled = g.seo_defaults.titleTemplate[lang].replace('{{page}}', 'الأسعار').replace('{{site}}', BRAND);
+      expect(filled, lang).toBe(seoTitle('الأسعار', BRAND));
+    }
+  });
+
+  it('invents no contact data: the owner fills the phones, WhatsApp, email, address, hours and social accounts', () => {
+    expect(g.contact).toEqual({ phones: [], whatsapp: null, email: null, address: { ar: '', en: '' }, hours: { ar: '', en: '' } });
+    expect(Object.values(g.social).every((v) => v === null)).toBe(true);
+    expect(g.seo_defaults.verification).toEqual({});
+  });
+});
+
+describe('CMS seed: posts, categories, plan', () => {
+  it('3 blog posts and 11 help articles, each in an existing category of its kind', () => {
+    expect(BLOG_POSTS).toHaveLength(3);
+    expect(HELP_ARTICLES).toHaveLength(11);
+    expect(SEED_POSTS).toHaveLength(14);
+    const cats = new Set(SEED_CATEGORIES.map((c) => `${c.kind}:${c.slug}`));
+    expect(cats.size).toBe(SEED_CATEGORIES.length);
+    for (const p of SEED_POSTS) {
+      expect(CMS_SLUG_RE.test(p.slug), p.slug).toBe(true);
+      expect(cats.has(`${p.kind}:${p.category}`), p.slug).toBe(true);
+    }
+    for (const kind of ['blog', 'help'] as const) {
+      const slugs = SEED_POSTS.filter((p) => p.kind === kind).map((p) => p.slug);
+      expect(new Set(slugs).size, kind).toBe(slugs.length);
+      expect(SEED_POSTS.filter((p) => p.kind === kind && p.featured), kind).toHaveLength(1);
+    }
+    // every help category has articles
+    for (const c of SEED_CATEGORIES.filter((x) => x.kind === 'help')) expect(SEED_POSTS.some((p) => p.category === c.slug), c.slug).toBe(true);
+  });
+
+  it('bilingual titles, excerpts and bodies; SEO within the limits', () => {
+    for (const p of SEED_POSTS) {
+      for (const [path, t] of texts({ title: p.title, excerpt: p.excerpt, body: p.body, author: p.author })) {
+        expect(!!t.ar.trim() && !!t.en.trim(), `${p.slug} ${path}`).toBe(true);
+      }
+      expect(siteSeoSchema.safeParse(p.seo).success, p.slug).toBe(true);
+      for (const lang of ['ar', 'en'] as const) {
+        expect(p.seo.title[lang], `${p.slug} ${lang}`).not.toContain(BRAND);
+        expect(seoTitle(p.seo.title[lang], BRAND).length, `${p.slug} ${lang}`).toBeLessThanOrEqual(SEO_LIMITS.titleMax);
+        expect(p.seo.description[lang].length, `${p.slug} ${lang}`).toBeLessThanOrEqual(SEO_LIMITS.descriptionMax);
+      }
+      if (p.kind === 'blog') expect(p.tags.length, p.slug).toBeGreaterThan(0);
+    }
+  });
+
+  it('Markdown bodies: no raw HTML block, links allowlisted and resolving, images only uploaded files, no review notes', () => {
+    for (const p of SEED_POSTS) {
+      for (const lang of ['ar', 'en'] as const) {
+        const body = p.body[lang];
+        for (const h of hrefs(body)) {
+          expect(isSafeHref(h), `${p.slug}: ${h}`).toBe(true);
+          expect(resolves(h), `${p.slug}: ${h}`).toBe(true);
+        }
+        for (const m of body.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g)) expect(isAllowedImageSrc(m[1]), `${p.slug}: ${m[1]}`).toBe(true);
+        expect(body, p.slug).not.toMatch(/\[(للمراجعة|REVIEW)\b/);
+        expect(body, p.slug).not.toMatch(/docs\/|\.md\b/); // no repository paths on the public site
+        expect(body.trim(), p.slug).toBe(body);
+      }
+    }
+  });
+
+  it('the plan texts pass the plan-features check', () => {
+    expect(checkPlanFeatures(SEED_PLAN_FEATURES)).toMatchObject({ ok: true });
+    expect(SEED_PLAN_TAGLINE.ar && SEED_PLAN_TAGLINE.en).toBeTruthy();
+  });
+});
