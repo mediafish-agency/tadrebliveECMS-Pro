@@ -127,6 +127,9 @@ function announcement(ctx: RenderCtx, now: Date): SafeHtml {
 
 /* ------------------------------------------------------------------ footer */
 
+/** Built once (native ICU memory per instance, freed only by a GC: see blocks/data.ts CAIRO_DAY). */
+const CAIRO_YEAR = new Intl.DateTimeFormat('en', { timeZone: 'Africa/Cairo', year: 'numeric' });
+
 function footer(ctx: RenderCtx, other: string | null, now: Date): SafeHtml {
   const { lang } = ctx;
   const f = ctx.globals.footer;
@@ -146,7 +149,7 @@ function footer(ctx: RenderCtx, other: string | null, now: Date): SafeHtml {
   const social = ctx.globals.social
     ? Object.entries(ctx.globals.social).filter(([, u]) => typeof u === 'string' && u.startsWith('https://')).map(([k, u]) => html`<li><a class="link" href="${u!}" rel="noopener" lang="en" dir="ltr">${k === 'x' ? 'X' : k[0]!.toUpperCase() + k.slice(1)}</a></li>`)
     : [];
-  const year = new Intl.DateTimeFormat('en', { timeZone: 'Africa/Cairo', year: 'numeric' }).format(now);
+  const year = CAIRO_YEAR.format(now);
   const legal = tl(f?.legalLine, lang);
   const copyright = legal ? numText(legal.replace('{{year}}', year)) : html`© ${num(year)} ${ctx.product}. ${lang === 'ar' ? 'جميع الحقوق محفوظة.' : 'All rights reserved.'}`;
   const powered = f?.poweredBy === false ? '' : html`<a class="powered" href="https://tadreb.live" lang="en" rel="noopener">Powered by ${TADREB_LOGO}</a>`;

@@ -172,6 +172,27 @@ describe('themes (hex and enum values only, AA contrast)', () => {
   });
 });
 
+describe('rendering allocates no ICU formatter', () => {
+  it('builds no Intl object per render (each holds native memory only a GC frees: hundreds of MB under load)', () => {
+    const real = Intl.DateTimeFormat;
+    let built = 0;
+    const counting = new Proxy(real, { construct(target, args) { built++; return Reflect.construct(target, args); }, apply(target, self, args) { built++; return Reflect.apply(target, self, args); } });
+    (Intl as { DateTimeFormat: unknown }).DateTimeFormat = counting;
+    try {
+      for (const lang of ['ar', 'en'] as const) {
+        renderPlatformPage(live(page(docOf(showcaseSections().slice(0, 30))), { lang }));
+        view({ kind: 'blog-index', page: 1 }, { lang });
+        view({ kind: 'blog-post', post: post() }, { lang, path: '/blog/launch' });
+        view({ kind: 'help-article', category: POSTS.categories[0]!, post: POSTS.help[0]! }, { lang, path: '/help/reception/print-receipt' });
+        view({ kind: 'not-found' }, { lang, path: '/x' });
+      }
+    } finally {
+      (Intl as { DateTimeFormat: unknown }).DateTimeFormat = real;
+    }
+    expect(built).toBe(0);
+  });
+});
+
 describe('the site’s own views', () => {
   it('blog: index, tag (404 when empty), post with its toc and share link', () => {
     expect(view({ kind: 'blog-index', page: 1 }).html).toContain('href="/blog/launch"');

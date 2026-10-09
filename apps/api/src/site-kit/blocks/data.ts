@@ -41,12 +41,18 @@ export function postPath(ctx: RenderCtx, p: SitePostView): string | null {
   return cat ? langPath(`/help/${cat.slug}/${p.slug}`, ctx.lang) : null;
 }
 
+/**
+ * The Cairo calendar day, built ONCE: an Intl.DateTimeFormat holds ~25 KB of native (ICU) memory that only a V8 GC
+ * frees, and the V8 heap of a renderer stays small, so one per render grew ecms-site by hundreds of MB under load.
+ */
+const CAIRO_DAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', day: '2-digit', month: '2-digit', year: 'numeric' });
+
 /** A date as «10/10/2026» (Cairo calendar day), one isolate. */
 export function dateText(iso: string | null | undefined): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', day: '2-digit', month: '2-digit', year: 'numeric' }).formatToParts(d);
+  const parts = CAIRO_DAY.formatToParts(d);
   const get = (type: string) => parts.find((x) => x.type === type)?.value ?? '';
   return `${get('day')}/${get('month')}/${get('year')}`;
 }
