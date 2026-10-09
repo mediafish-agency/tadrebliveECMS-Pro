@@ -33,6 +33,11 @@ export interface CenterDraft {
   studentsRange: StudentsRange | null;
 }
 
+/** Step 1 as sent and as now typed say the same (the honeypot aside). */
+function sameDetails(a: SignupDetails, b: SignupDetails): boolean {
+  return a.ownerName.trim() === b.ownerName.trim() && a.phone === b.phone && a.terms === b.terms && a.privacy === b.privacy && a.marketing === b.marketing;
+}
+
 /** Signup statuses after which «تجهيز مركزك» stops polling. */
 const FINAL_STATUSES = new Set(['done', 'failed', 'rejected', 'expired']);
 
@@ -130,8 +135,18 @@ export class SignupStore {
     this.error.set(null);
   }
 
-  /** Step 1 «بياناتك» → the code (instant) or the center step (assisted). */
+  /**
+   * Step 1 «بياناتك» → the code (instant) or the center step (assisted). Back on step 1 of an assisted signup
+   * («السابق») with nothing changed, the same signup goes on (no second signup: the slug it holds stays its own).
+   */
   async start(d: SignupDetails): Promise<boolean> {
+    const s = this.state();
+    const prev = this.details();
+    if (s.signupId && s.flow === 'assisted' && prev && sameDetails(prev, d)) {
+      this.error.set(null);
+      this.dispatch({ type: 'started', signupId: s.signupId, mode: 'assisted' });
+      return true;
+    }
     return this.run(async () => {
       const cfg = this.config();
       const formToken = await this.usableFormToken();

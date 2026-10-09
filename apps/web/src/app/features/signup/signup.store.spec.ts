@@ -280,6 +280,24 @@ describe('SignupStore: the wizard over the signup API', () => {
     expect(api.status).not.toHaveBeenCalled();
   });
 
+  it('assisted «السابق» then step 1 unchanged: the same signup goes on; changed details start a new one', async () => {
+    const { store, api } = harness({ mode: 'assisted', texts: null });
+    api.start.mockResolvedValue({ signupId: 'pub-3', mode: 'assisted', otp: null });
+    await store.init(URL_Q(''), '');
+    await store.start(DETAILS);
+    store.back();
+    expect(store.state()).toMatchObject({ step: 'details', signupId: 'pub-3' });
+    expect(await store.start({ ...DETAILS, ownerName: 'محمد صديق' })).toBe(true);
+    expect(api.start).toHaveBeenCalledTimes(1);
+    expect(store.state()).toMatchObject({ step: 'center', signupId: 'pub-3' });
+
+    store.back();
+    api.start.mockResolvedValueOnce({ signupId: 'pub-4', mode: 'assisted', otp: null });
+    await store.start({ ...DETAILS, phone: '+201112345678' });
+    expect(api.start).toHaveBeenCalledTimes(2);
+    expect(store.state()).toMatchObject({ step: 'center', signupId: 'pub-4' });
+  });
+
   it('an expired signup token goes back to step 1 (session notice), keeping what was typed', async () => {
     const { store, api } = harness();
     await store.init(URL_Q(''), '');
