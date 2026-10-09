@@ -2,6 +2,7 @@ import { Injectable, computed, inject } from '@angular/core';
 import { Router, type CanActivateFn } from '@angular/router';
 import { isPlatformRole, type PlatformRole } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
+import { platformHome } from '../../core/auth/landing';
 import { platformNavCan } from '../../core/layout/menu';
 
 /**
@@ -30,13 +31,11 @@ export class PlatformAccess {
   }
 }
 
-/** The console's home, where a page the member may not open sends them (every role holds dashboard:read). */
-export const PLATFORM_FALLBACK = '/dashboard';
-
 /**
  * Route guard of a console page: the member's role holds one of `perms` (the menu's rule, platformNavCan), else the
- * dashboard. The API refuses the page's requests anyway; this keeps a typed or old link from opening an empty page.
+ * member's console home (platformHome: the dashboard, the CMS for the content role — a page they may read). The API
+ * refuses the page's requests anyway; this keeps a typed or old link from opening an empty page.
  */
 export function requirePlatformPerm(...perms: string[]): CanActivateFn {
-  return () => inject(PlatformAccess).canAny(...perms) || inject(Router).createUrlTree([PLATFORM_FALLBACK]);
+  return () => inject(PlatformAccess).canAny(...perms) || inject(Router).parseUrl(platformHome(inject(AuthService).user()));
 }

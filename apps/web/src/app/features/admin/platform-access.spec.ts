@@ -5,11 +5,12 @@ import { Router, type ActivatedRouteSnapshot, type RouterStateSnapshot } from '@
 import { platformPermsFor, type PermUser, type PlatformRole } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { ADMIN_ROUTES } from './admin.routes';
-import { PLATFORM_FALLBACK, PlatformAccess, requirePlatformPerm } from './platform-access';
+import { CONTENT_HOME, PLATFORM_HOME } from '../../core/auth/landing';
+import { PlatformAccess, requirePlatformPerm } from './platform-access';
 
 function as(user: (Partial<PermUser> & { id?: number }) | null) {
   const auth = { user: signal(user as PermUser | null) };
-  const router = { createUrlTree: (cmds: unknown[]) => ({ redirect: cmds }) };
+  const router = { createUrlTree: (cmds: unknown[]) => ({ redirect: cmds }), parseUrl: (url: string) => ({ redirect: url }) };
   const injector = Injector.create({
     providers: [{ provide: AuthService, useValue: auth }, { provide: Router, useValue: router }, { provide: PlatformAccess, useClass: PlatformAccess }],
   });
@@ -30,10 +31,13 @@ describe('PlatformAccess and the console route guards', () => {
     expect(as(null).access.role()).toBeNull();
   });
 
-  it('a page the role may not open sends it to the dashboard', () => {
-    const { injector } = as(role('content'));
-    const result = runInInjectionContext(injector, () => requirePlatformPerm('staff:manage')({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot));
-    expect(result).toEqual({ redirect: [PLATFORM_FALLBACK] });
+  it('a page the role may not open sends it to its console home: the dashboard, the CMS\'s pages for the content role', () => {
+    const refused = (r: PlatformRole) => {
+      const { injector } = as(role(r));
+      return runInInjectionContext(injector, () => requirePlatformPerm('staff:manage')({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot));
+    };
+    expect(refused('sales')).toEqual({ redirect: PLATFORM_HOME });
+    expect(refused('content')).toEqual({ redirect: CONTENT_HOME });
   });
 
   it('per role, like the menu', () => {
