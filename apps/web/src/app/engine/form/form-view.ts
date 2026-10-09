@@ -6,6 +6,9 @@ import { resolveModel, statusField } from '../domain/model-meta';
 import { FieldWidget } from './field';
 import { FormShell } from './form-shell';
 
+/** json widgets the generic form can edit (field.ts); other json fields are left out of the automatic layout */
+const JSON_EDITORS: ReadonlySet<string> = new Set(['schedule', 'bilingual', 'plan-features']);
+
 interface SectionView {
   label: L | null;
   fields: string[];
@@ -55,9 +58,9 @@ export class FormView {
     const status = statusField(meta);
     const known = (k: string) => !!meta.fields[k] && !meta.fields[k]!.virtual && k !== status;
     if (meta.form?.length) return meta.form.map((s) => ({ label: s.label ?? null, fields: s.fields.filter(known) }));
-    // json fields need an editor widget: schedule, bilingual (plan-features / icon pickers: W1)
+    // json fields need an editor widget: schedule, bilingual, plan-features
     const editable = (k: string, f: FieldDef) =>
-      (isWritable(f) || k === meta.rec) && (f.type !== 'json' || f.widget === 'schedule' || f.widget === 'bilingual');
+      (isWritable(f) || k === meta.rec) && (f.type !== 'json' || JSON_EDITORS.has(f.widget ?? ''));
     const fields = Object.entries(meta.fields).filter(([k, f]) => known(k) && editable(k, f)).map(([k]) => k);
     return [{ label: null, fields }];
   });

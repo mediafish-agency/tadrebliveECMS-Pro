@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import {
-  TuiCalendar, TuiDataList, TuiDropdown, TuiError, TuiInput, TuiLabel, TuiNumberFormat, TuiTextfield,
+  TuiCalendar, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiNumberFormat, TuiTextfield,
   type TuiNumberFormatSettings,
 } from '@taiga-ui/core';
 import type { TuiStringHandler } from '@taiga-ui/cdk';
@@ -25,11 +25,14 @@ import { TimeInput } from '../../shared/ui/time-input';
 import { ListCell } from '../list/list-cell';
 import { FormStore } from './form-store';
 import { BilingualInput } from './bilingual-input';
+import { IconInput } from './icon-input';
+import { planFeatureRows } from './json-widget-validators';
+import { PlanFeaturesInput } from './plan-features-input';
 import { ScheduleEditor } from './schedule-editor';
 
 type Widget =
   | 'char' | 'textarea' | 'number' | 'money' | 'bool' | 'date' | 'time' | 'selection' | 'm2o' | 'tags'
-  | 'phone' | 'nid' | 'email' | 'schedule' | 'bilingual' | 'color' | 'password' | 'display';
+  | 'phone' | 'nid' | 'email' | 'schedule' | 'bilingual' | 'plan-features' | 'icon' | 'color' | 'password' | 'display';
 
 const INT_FORMAT: Partial<TuiNumberFormatSettings> = { maximumFractionDigits: 0 };
 const DECIMAL_FORMAT: Partial<TuiNumberFormatSettings> = { maximumFractionDigits: 4 };
@@ -43,9 +46,9 @@ const DECIMAL_FORMAT: Partial<TuiNumberFormatSettings> = { maximumFractionDigits
   selector: 'ecms-field',
   imports: [
     ReactiveFormsModule, TranslocoPipe, LabelPipe,
-    TuiCalendar, TuiDataList, TuiDropdown, TuiError, TuiInput, TuiLabel, TuiNumberFormat, TuiTextfield,
+    TuiCalendar, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiNumberFormat, TuiTextfield,
     TuiChevron, TuiInputChip, TuiInputColor, TuiInputDate, TuiInputNumber, TuiSelect, TuiSwitch, TuiTextarea,
-    M2oAutocomplete, MoneyInput, NidInput, PhoneInput, TimeInput, ListCell, ScheduleEditor, BilingualInput,
+    M2oAutocomplete, MoneyInput, NidInput, PhoneInput, TimeInput, ListCell, ScheduleEditor, BilingualInput, PlanFeaturesInput, IconInput,
   ],
   // fields are usually projected into custom forms, which provide their own scope: keep 'engine' for the widget itself
   providers: [provideTranslocoScope('engine')],
@@ -103,9 +106,11 @@ export class FieldWidget {
       case 'phone': return 'phone';
       case 'nid': return 'nid';
       case 'email': return 'email';
-      // plan-features / icon pickers: W1 (docs/CONTRACTS.md); until then those json fields are shown read-only
-      case 'json': return f.widget === 'schedule' ? 'schedule' : f.widget === 'bilingual' ? 'bilingual' : 'display';
+      // json widgets: schedule, bilingual, plan-features (W1); any other json field is shown read-only
+      case 'json':
+        return f.widget === 'schedule' || f.widget === 'bilingual' || f.widget === 'plan-features' ? f.widget : 'display';
       default:
+        if (f.widget === 'icon') return 'icon';
         if (f.widget === 'textarea') return 'textarea';
         if (f.widget === 'color') return 'color';
         if (f.widget === 'password') return 'password';
@@ -144,6 +149,9 @@ export class FieldWidget {
     const en = typeof v['en'] === 'string' ? v['en'] : '';
     return ar || en ? { ar, en } : null;
   });
+
+  /** a plan-features value in display mode: its rows (icon + texts) */
+  protected readonly featureRows = computed(() => planFeatureRows(this.displayValue()));
 
   /** selection / tags label for a stored value */
   protected readonly optionLabel: TuiStringHandler<unknown> = (value) =>
