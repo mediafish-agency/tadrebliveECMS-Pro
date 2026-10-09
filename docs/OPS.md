@@ -536,7 +536,9 @@ the old one refuses every purge (403) until it restarts (published content then 
 `odoo-server.conf` points its `addons_path` at `/mnt/D/odoo19/…`, which does not exist. `scripts/dev/odoo-ecms.sh` runs
 `odoo-bin -c odoo/odoo-server.conf` with the corrected list on `--http-port=8017`, passing every other argument through.
 The conf is never edited: `-s` / `--save` (Odoo would write the options into it) are refused, and so is port 8018, the
-developer's interactive server.
+developer's interactive server. With `-d <db>` it also passes `--db-filter=^<db>$` (unless you give a filter): the
+conf's own filter is `finance199`, so without it the HTTP requests of a test run on another database are served by
+finance199 and write its rows.
 
 ```bash
 scripts/dev/odoo-ecms.sh --print-addons-path

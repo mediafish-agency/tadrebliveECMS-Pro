@@ -62,5 +62,16 @@ for a in "$@"; do
   prev=$a
 done
 
+# The conf's dbfilter is finance199: without a filter of their own, the HttpCase requests of a test run on
+# another database are served by finance199 (and write its audit rows). Pin the filter to -d unless given.
+DB= FILTER=(--db-filter=)
+prev=
+for a in "$@"; do
+  case "$prev|$a" in '-d|'*|'--database|'*) DB=$a ;; esac
+  case "$a" in --database=*) DB=${a#*=} ;; -d?*) DB=${a#-d} ;; --db-filter*) FILTER=() ;; esac
+  prev=$a
+done
+if [[ -n "$DB" && ${#FILTER[@]} -gt 0 ]]; then FILTER=(--db-filter="^${DB}\$"); else FILTER=(); fi
+
 cd "$O/odoo"
-exec "$PY" ./odoo-bin -c "$CONF" --addons-path="$ADDONS" "${PORT[@]}" "$@"
+exec "$PY" ./odoo-bin -c "$CONF" --addons-path="$ADDONS" "${PORT[@]}" "${FILTER[@]}" "$@"
