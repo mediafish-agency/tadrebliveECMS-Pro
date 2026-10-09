@@ -3,6 +3,7 @@ import { TuiIcon } from '@taiga-ui/core';
 import { TuiSegmented } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
 import type { L, Lang, SaasPeriod } from '@ecms/shared';
+import { I18nService } from '../../../core/i18n/i18n.service';
 import { FormStore } from '../../../engine/form/form-store';
 import { planFeatureRows } from '../../../engine/form/json-widget-validators';
 import { ADMIN_TID } from '../admin-tid';
@@ -137,7 +138,8 @@ export class PlanPreview {
   private store = inject(FormStore);
   private prices = inject(PlanPricesStore);
   protected readonly periods: readonly SaasPeriod[] = ['month', 'year'];
-  protected readonly lang = signal<Lang>('ar');
+  /** the card's language: the reader's at first (the public site has both), switched with the toggle */
+  protected readonly lang = signal<Lang>(inject(I18nService).lang());
   protected readonly period = signal<SaasPeriod>('month');
 
   private readonly v = this.store.values;
