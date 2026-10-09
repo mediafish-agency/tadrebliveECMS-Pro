@@ -103,8 +103,8 @@ type Pane = 'outline' | 'preview' | 'inspector';
         </tui-segmented>
       }
 
-      <tui-loader class="body" [loading]="state.loading()" [overlay]="true">
-        <div class="grid" [class.narrow]="narrow()" [attr.data-pane]="pane()">
+      <div class="body">
+        <div class="grid" [class.narrow]="narrow()" [attr.data-pane]="pane()" [attr.inert]="state.loading() || null">
           <aside class="col outline" [attr.aria-label]="'cms.outline.title' | transloco">
             <ecms-outline [state]="state" [readonly]="!access.edit" (add)="addSection()" (remove)="removeSection($event)" (selected)="onOutlineSelect()" />
           </aside>
@@ -117,7 +117,8 @@ type Pane = 'outline' | 'preview' | 'inspector';
             <ecms-inspector [state]="state" [readonly]="!access.edit" [origin]="origin" (close)="state.select(null)" />
           </aside>
         </div>
-      </tui-loader>
+        @if (state.loading()) { <div class="busy"><tui-loader size="l" /></div> }
+      </div>
     }
   `,
   styles: `
@@ -136,8 +137,10 @@ type Pane = 'outline' | 'preview' | 'inspector';
     .size progress { flex: 0 1 200px; }
     .size.over { color: var(--ecms-bad); }
     .panes { align-self: center; margin-block-start: var(--ecms-space-2); }
-    .body { flex: 1; min-block-size: 0; display: block; }
-    .grid { block-size: 100%; display: grid; grid-template-columns: 300px minmax(0, 1fr) 400px; min-block-size: 0; }
+    /* the columns fill what is left of the viewport and scroll on their own (the top bar and the preview stay put) */
+    .body { flex: 1; min-block-size: 0; display: flex; position: relative; }
+    .grid { flex: 1; min-inline-size: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr) 400px; grid-template-rows: minmax(0, 1fr); }
+    .busy { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--ecms-canvas) 70%, transparent); }
     .col { min-block-size: 0; overflow: auto; }
     .outline { padding: var(--ecms-space-3); border-inline-end: 1px solid var(--ecms-border); background: var(--ecms-surface); }
     .inspector { padding: var(--ecms-space-3) var(--ecms-space-4); border-inline-start: 1px solid var(--ecms-border); background: var(--ecms-surface); }

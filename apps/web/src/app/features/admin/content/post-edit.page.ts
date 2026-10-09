@@ -79,9 +79,9 @@ type Pane = 'edit' | 'preview';
         </tui-segmented>
       }
 
-      <tui-loader class="body" [loading]="state.loading()" [overlay]="true">
+      <div class="body">
         @if (state.draft(); as d) {
-          <div class="grid" [class.with-preview]="previewOn()" [class.narrow]="narrow()" [attr.data-pane]="pane()">
+          <div class="grid" [class.with-preview]="previewOn()" [class.narrow]="narrow()" [attr.data-pane]="pane()" [attr.inert]="state.loading() || null">
             <div class="col form">
               <tui-tabs class="tabs" [activeItemIndex]="tabs.indexOf(tab())" (activeItemIndexChange)="tab.set(tabs[$event]!)">
                 @for (t of tabs; track t) {
@@ -177,7 +177,8 @@ type Pane = 'edit' | 'preview';
             <p class="no-preview"><tui-icon icon="@tui.eye-off" />{{ 'cms.post.previewSoon' | transloco }}</p>
           }
         }
-      </tui-loader>
+        @if (state.loading()) { <div class="busy"><tui-loader size="l" /></div> }
+      </div>
     }
   `,
   styles: `
@@ -191,8 +192,9 @@ type Pane = 'edit' | 'preview';
     .banner { margin: var(--ecms-space-2) var(--ecms-space-4) 0; align-items: center; }
     .banner span { flex: 1; }
     .panes { align-self: center; margin-block-start: var(--ecms-space-2); }
-    .body { flex: 1; min-block-size: 0; display: block; }
-    .grid { block-size: 100%; display: grid; grid-template-columns: minmax(0, 860px); justify-content: center; min-block-size: 0; }
+    .body { flex: 1; min-block-size: 0; display: flex; flex-direction: column; position: relative; }
+    .grid { flex: 1; min-block-size: 0; display: grid; grid-template-columns: minmax(0, 860px); grid-template-rows: minmax(0, 1fr); justify-content: center; }
+    .busy { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--ecms-canvas) 70%, transparent); }
     .grid.with-preview { grid-template-columns: minmax(420px, 1fr) minmax(0, 1fr); justify-content: stretch; }
     .col { min-block-size: 0; overflow: auto; }
     .form { padding: var(--ecms-space-3) var(--ecms-space-5) var(--ecms-space-6); }
