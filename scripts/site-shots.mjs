@@ -11,7 +11,10 @@
 // Usage (a running ecms-site, e.g. `npm run start:site -w @ecms/api` with the CMS seed; Chromium resolves *.localhost
 // to the loopback, so the Host header is the platform host):
 //   node scripts/site-shots.mjs [--base=http://ecms.localhost:3001] [--out=.tmp/site-shots] [--axe=/path/axe.min.js]
-//                               [--widths=390,1440] [path …]            (default paths: / /pricing /en /en/pricing)
+//                               [--widths=390,1440] [--js] [path …]     (default paths: / /pricing /en /en/pricing)
+// --js also drives site.js in the browser with the API mocked (page.route): consent banner and cookies, collect beacons
+// only after consent, withdrawal, the menu, the period toggle, a lead form and «نسيت رابط مركزك؟» (needs /demo and
+// /signin, i.e. the CMS seed).
 // Playwright comes from the repo's node_modules; axe-core is not a repo dependency, so its path is passed in.
 // The app screenshots of §5.1 («from a seeded demo center … imported into cms_media») are not taken here: the site's
 // product pictures are HTML mock screens (DESIGN §9.6), so there is nothing to import.
@@ -80,6 +83,7 @@ async function open(browser, path, width) {
 
 const browser = await chromium.launch();
 let failures = 0;
+if (args.includes('--js')) failures += await checkScript(browser);
 for (const path of targets) {
   const name = shotName(path);
   for (const width of widths) {
@@ -136,3 +140,103 @@ for (const path of targets) {
 await browser.close();
 console.log(failures ? `${failures} check(s) failed` : `all checks passed; shots in ${out}`);
 process.exitCode = failures ? 1 : 0;
+
+/** site.js in a real browser, the public API mocked: returns the number of failed checks. */
+async function checkScript(b) {
+  let failed = 0;
+  const ok = (cond, msg) => { console.log(`site.js: ${cond ? 'ok  ' : 'FAIL'} ${msg}`); if (!cond) failed++; };
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  const beacons = [];
+  await page.route('**/api/public/collect', (r) => { beacons.push(JSON.parse(r.request().postData() || '{}')); r.fulfill({ status: 204 }); });
+  await page.route('**/api/public/rum', (r) => r.fulfill({ status: 204 }));
+  await page.route('**/api/public/form-token', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ token: 'v1.1700000000.abcdefghijkl.0123456789abcdef0123456789abcdef', minSec: 3, maxAgeSec: 7200 }) }));
+  const cookies = async () => Object.fromEntries((await ctx.cookies()).map((c) => [c.name, c.value]));
+  const collectOn = async () => JSON.parse(await page.locator('#ecms-site').textContent()).collect === true;
+
+  await page.goto(`${base}/?utm_source=fb&utm_campaign=launch&fbclid=XYZ`);
+  ok(await page.locator('[data-consent-banner]').isVisible(), 'the consent banner shows until a choice is made');
+  await page.waitForTimeout(300);
+  ok(beacons.length === 0 && !(await cookies())['_ecms_cid'], 'nothing is sent or stored before consent');
+  await page.locator('[data-consent-banner] [data-consent=accept]').click();
+  await page.waitForTimeout(300);
+  let c = await cookies();
+  ok(/^v\d+\.11\.\d+$/.test(c['ecms_consent'] || ''), `accept all → ecms_consent=${c['ecms_consent']}`);
+  ok(/^[0-9a-f]{32}$/.test(c['_ecms_cid'] || '') && /^fb\.1\.\d+\.XYZ$/.test(c['_fbc'] || ''), '_ecms_cid and _fbc (from fbclid) after consent');
+  if (await collectOn()) ok(beacons.length === 1 && beacons[0].event === 'page_view' && beacons[0].utm?.source === 'fb' && beacons[0].cid === c['_ecms_cid'], 'one page_view with the utm and the cid');
+  else console.log('site.js: (analytics not configured on this site: no collect expected)');
+  await page.goto(`${base}/pricing`);
+  ok(!(await page.locator('[data-consent-banner]').isVisible()), 'the choice is remembered');
+  const year = page.locator('.period .l-year');
+  if (await year.count()) {
+    await year.click();
+    ok(/period=year/.test((await page.locator('a[data-period-link]').first().getAttribute('href')) || ''), 'the signup link follows the yearly toggle');
+  }
+  await page.locator('[data-consent-open]').click();
+  ok(await page.locator('dialog[data-consent-dialog]').evaluate((d) => d.open), 'the footer link opens the cookie settings');
+  await page.locator('dialog input[name=analytics]').uncheck();
+  await page.locator('dialog input[name=marketing]').uncheck();
+  await page.locator('dialog [data-consent=save]').click();
+  c = await cookies();
+  ok(/^v\d+\.00\.\d+$/.test(c['ecms_consent'] || '') && !c['_ecms_cid'] && !c['_fbc'] && !c['_fbp'], 'withdrawal deletes _ecms_cid / _fbp / _fbc');
+  const sent = beacons.length;
+  await page.goto(`${base}/`);
+  await page.waitForTimeout(300);
+  ok(beacons.length === sent, 'nothing is sent after withdrawal');
+
+  const m = await b.newContext({ viewport: { width: 390, height: 844 } });
+  const mp = await m.newPage();
+  await mp.goto(`${base}/`);
+  await mp.locator('details[data-menu] summary').click();
+  await mp.keyboard.press('Escape');
+  ok(!(await mp.locator('details[data-menu]').evaluate((d) => d.open)) && (await mp.evaluate(() => document.activeElement?.tagName)) === 'SUMMARY', 'Escape closes the menu and returns the focus');
+  await mp.locator('details[data-menu] summary').click();
+  await mp.mouse.click(200, 700);
+  ok(!(await mp.locator('details[data-menu]').evaluate((d) => d.open)), 'a click outside closes the menu');
+  await m.close();
+
+  let lead = null;
+  let status = 429;
+  await page.route('**/api/public/leads', (r) => { lead = JSON.parse(r.request().postData() || '{}'); r.fulfill({ status, contentType: 'application/json', body: status === 200 ? '{"ok":true}' : '{"statusCode":429,"code":"lead_rate_limited"}' }); });
+  if ((await page.goto(`${base}/demo`))?.status() === 200 && (await page.locator('form[data-lead-form]').count())) {
+    await page.locator('form[data-lead-form] button[type=submit]').click();
+    ok((await page.locator('form[data-lead-form] .field-error:not([hidden])').count()) >= 3, 'an empty form shows the field errors');
+    await page.fill('input[name=name]', 'أحمد علي');
+    await page.fill('input[name=phone]', '٠١٠ ١٢٣٤ ٥٦٧٨');
+    for (const f of await page.locator('form[data-lead-form] input[name=centerName]').all()) await f.fill('مركز النور');
+    for (const sel of ['governorate', 'studentsRange', 'topic']) if (await page.locator(`select[name=${sel}]`).count()) await page.selectOption(`select[name=${sel}]`, { index: 1 });
+    if (await page.locator('textarea[name=message][required]').count()) await page.fill('textarea[name=message]', 'سؤال عن الأسعار من فضلك');
+    await page.locator('form[data-lead-form] button[type=submit]').click();
+    await page.waitForTimeout(300);
+    ok(((await page.locator('[data-form-status]').first().textContent()) || '').length > 0, 'a 429 shows the rate message');
+    status = 200;
+    await page.locator('form[data-lead-form] button[type=submit]').click();
+    await page.waitForTimeout(300);
+    ok(lead?.phone === '01012345678' && lead?.consent?.privacy === true && lead?.formToken?.startsWith('v1.'), 'the lead is posted as JSON with the time-trap token');
+    ok(await page.locator('[data-form-success]').isVisible(), 'the success box replaces the form');
+  } else console.log('site.js: (no /demo lead form on this site: skipped)');
+
+  await page.goto(`${base}/signin?find=1`);
+  const baseDomain = await page.locator('[data-find-center]').getAttribute('data-base');
+  await page.route('**/api/public/find-center/start', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ challengeId: '0f8fad5b-d9cb-469f-a165-70867728950e', otp: { channel: null, resendAfterSec: 2, expiresInSec: 300 } }) }));
+  let tries = 0;
+  await page.route('**/api/public/find-center/verify', (r) => r.fulfill(++tries === 1
+    ? { status: 422, contentType: 'application/json', body: JSON.stringify({ statusCode: 422, code: 'otp_invalid', details: { attemptsLeft: 3 } }) }
+    : { status: 200, contentType: 'application/json', body: JSON.stringify({ centers: [{ slug: 'alnour', nameAr: 'مركز النور', nameEn: null, url: `https://alnour.${baseDomain}/admin/login` }, { slug: 'evil', nameAr: 'x', nameEn: null, url: 'https://evil.example/admin' }] }) }));
+  await page.fill('input[name=phone]', '01012345678');
+  await page.locator('[data-step=phone] button[type=submit]').click();
+  await page.waitForTimeout(200);
+  ok(await page.locator('[data-step=code]').isVisible() && await page.locator('[data-resend]').isDisabled(), 'find center: the code step, resend waiting');
+  await page.fill('input[name=code]', '123456');
+  await page.locator('[data-step=code] button[type=submit]').click();
+  await page.waitForTimeout(200);
+  ok(((await page.locator('[data-form-status]').textContent()) || '').includes('3'), 'a wrong code says how many attempts are left');
+  await page.locator('[data-step=code] button[type=submit]').click();
+  await page.waitForTimeout(200);
+  ok((await page.locator('[data-centers] li').count()) === 1 && (await page.locator('[data-centers] a').getAttribute('href')) === `https://alnour.${baseDomain}/admin/login`, 'only a center of this platform is listed');
+  ok(errors.length === 0, `no script error${errors.length ? `: ${errors.join(' | ')}` : ''}`);
+  await ctx.close();
+  return failed;
+}

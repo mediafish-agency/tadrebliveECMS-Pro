@@ -1,0 +1,166 @@
+# ECMS Pro public site: the renderer (`ecms-site`) and `site-kit`
+
+How the marketing site on `ecms.tadreb.live` is rendered, cached, purged and previewed. For operators and for whoever
+changes the renderer. Design source: `docs/SAAS-DESIGN.md` §1.1–1.7, §5.1–5.2; look: `docs/DESIGN.md` §9 (Signal Pro)
+and the approved M1.1 mock `docs/design/mock/**` (owner approval 2026-10-08); texts: `docs/design/copy/**`.
+
+## 1. The parts
+
+| Part | Where | What it does |
+|---|---|---|
+| `site-kit` | `apps/api/src/site-kit/**` | Pure renderer (no Nest, no DB, no env, no I/O): CMS data in, a complete HTTP response out. Shared by ecms-site and the API's draft preview. |
+| The seam | `apps/api/src/site-kit/api.ts` | The only module other code imports: `renderPlatformPage()`, `renderPreviewDocument()`, `renderPlatformView()`, plus `sitePagePath()` and `deriveSiteKey()`. |
+| `ecms-site` | `apps/api/src/site/**` → `dist/site/main.js` | A second Node process (systemd `ecms-site`, `SITE_PORT` on loopback). Reads only published platform data and answers every public URL of the platform host. |
+| Stylesheet | `apps/web/src/site/site.scss` → `browser/site.css` | Signal Pro (`--sp-*` tokens), the mock's `signal-pro.css` + `mock-screens.css` ported; self-hosted Rubik (`./media/rubik-*.woff2`, the SPA's files). ≈ 16.5 KB gzipped. |
+| Script | `apps/web/src/site/site.js` → `browser/site.js` | Consent, first-party analytics relay, Core Web Vitals, menu, forms, «نسيت رابط مركزك؟». `// @ts-check` (`npx tsc -p apps/web/tsconfig.site.json`). ≈ 5.4 KB gzipped. |
+
+The production web build writes `site.css` and `site.js` unhashed; ecms-site hashes both at boot and links
+`/site.css?v=<sha8>` / `/site.js?v=<sha8>` (Caddy serves them immutable). It also reads which Rubik subset each language
+uses and preloads that one file.
+
+## 2. Running it
+
+```bash
+npm run build:site                       # tsc -p apps/api/tsconfig.site.json → apps/api/dist/site/main.js (the API build emits it too)
+npm run start:site -w @ecms/api          # node --env-file-if-exists=.env dist/site/main.js
+```
+
+| Env | Meaning |
+|---|---|
+| `SITE_PORT` | Loopback port (default 3001). Caddy proxies the platform host's public paths here. |
+| `SITE_DATABASE_URL` | `postgres://ecms_site_ro:…@…/ecms_platform` — the SELECT-only role (column grants on `tenants`). Setting it also makes `ECMS_SECRET_KEY` required. **Unset in development:** the app's connection is used with `default_transaction_read_only=on` (guards against bugs only). |
+| `WEB_DIST_DIR` | The web build (`…/browser`): `site.css`, `site.js`, `index.html` (the SPA-index fallback), fonts. Default: the release layout, then `apps/web/dist/web/browser`. |
+| `SITE_CACHE_MB` | HTML cache size (default 64). |
+| `ECMS_SECRET_KEY` | Derives the purge key (below). Without it purges are refused and only the 15 s poll refreshes. |
+| `PLATFORM_HOST`, `TENANT_BASE_DOMAIN` | The platform host it renders; the centers' domain (`/signin` redirects). |
+
+Pool: 2 connections. Memory: snapshot (< 3 MB) + HTML LRU (64 MB) + payload LRU (48 MB, Phase 3) < 160 MB.
+In development (`NODE_ENV` ≠ production) it also serves `/site.css`, `/site.js`, `/media/*`, `/brand/*` and `/files/*`
+itself (Caddy does in production), so `http://ecms.localhost:<SITE_PORT>/` works alone.
+
+## 3. What it answers (platform host)
+
+Arabic at `/…`, English at `/en/…`. GET and HEAD only (405 with `Allow: GET, HEAD` otherwise). Every response carries
+`X-ECMS-Renderer: site`.
+
+| Path | Answer |
+|---|---|
+| `/`, `/<cms slug>` (`/pricing`, `/features/attendance`, `/legal/terms`, `/p/<slug>` …) | The published CMS page; 404 when the page is not offered in that language. |
+| `/blog`, `/blog?page=n`, `/blog/<slug>`, `/blog/tag/<tag>` | Posts (12 per page), the post with its table of contents, related posts; a tag with no post is 404. |
+| `/help`, `/help/<cat>`, `/help/<cat>/<slug>` | The help center. `/help?q=` searches `search_text` with `ecms_norm()` on the server: rate-limited, never cached, noindex. |
+| `/signin` | «أدخل رابط مركزك». `?center=<input>` → **302 to `https://<slug>.<TENANT_BASE_DOMAIN>/admin/login` only** when the input is a slug (`SLUG_RE`; a full address or URL is reduced to its slug) of an existing, non-archived center; otherwise the page with an inline error (never an open redirect: the location is built from the slug, never from the input). `?find=1` = «نسيت رابط مركزك؟» (noindex, canonical `/signin`), driven by site.js against `API.saas.findCenter.{start,verify}`. |
+| `/robots.txt`, `/sitemap.xml`, `/.well-known/security.txt` | Platform robots (disallow `/admin`, `/signup`, `/api`, `/__preview`), the sitemap with `lastmod` and `xhtml:link` alternates, RFC 9116 with a rolling `Expires`. |
+| A `cms_redirects` source | 301 / 302 to its target (rows `isSafeRedirectTo()` rejects are ignored). |
+| `…/` | 301 to the path without the trailing slash (query kept). |
+| Anything else | 404 with the published `system_404` page (else the built-in one); a render failure is 500 with the `system_500` page. Neither is ever cached. |
+| Any other host | The SPA `index.html` bytes as they are (`no-cache`, no CSP header): the Phase 3 fallback. `robots.txt` there is `Disallow: /`. |
+
+Before the first snapshot loads (DB unreachable at boot) every page is 503 with `Retry-After: 10`.
+
+## 4. Data and refresh
+
+On boot and on every epoch change ecms-site reads, in one repeatable-read transaction: pages with their **published**
+version, published globals, published posts (`publish_at` reached), active categories, redirects, media, public plans
+with active prices, and the non-secret `platform_settings` (`brand`, `signup`, `lifecycle`, `analytics`). Rows are
+re-validated with the shared schemas; a bad row is dropped or defaulted and a section that fails `parseSection` is left
+out of the page (logged when it throws), so content can never take a page down.
+
+- **Poll:** `site_state.epoch` of scope `platform` every 15 s.
+- **Purge:** the API, after a commit that bumped the epoch (A2's `cms/site-purge.ts`), sends
+  `POST 127.0.0.1:<SITE_PORT>/__site/purge {scope, epoch}` with `X-ECMS-Site-Key`. ecms-site re-reads until its epoch
+  is ≥ the one sent (at most 5 reads, 200 ms apart, under the API's 2 s timeout), then clears the HTML cache. Scope
+  `t:<id>` (Phase 3) evicts that center's payload. 200 `{ok, epoch}`, 503 when the epoch was not reached (the poll
+  catches up), 400 for a bad body, 403 for a bad key.
+- **`/__site/*` is accepted only from loopback, with no `X-Forwarded-For`, `Via`, `Forwarded` or `X-Real-IP`**
+  (404 otherwise), and Caddy answers 404 for `/__site/*` on every host before the upstream.
+- **The key:** `base64url(HKDF-SHA256(ikm = ECMS_SECRET_KEY bytes, salt = empty, info = 'ecms:site-key', 32))`, the
+  API's derivation (A2's `cms/site-key.ts`); `site-kit/site-key.ts` keeps ecms-site's copy and
+  `test/site/server.spec.ts` pins the value for a fixed key, so a change on one side fails a test. Compared in
+  constant time; never logged.
+- **Health:** `GET /__site/health` (loopback) → `{ok, renderer}`; with the key also the epoch, load time, snapshot
+  size, reload count, last error and cache counters.
+
+## 5. Caching
+
+- **HTML LRU** (`SITE_CACHE_MB`, 10-minute safety TTL), key `host|lang|path|allowlisted-query|epoch`. The only query keys
+  a route reads are `page` (blog) and `find` (/signin); `utm_*`, `fbclid`, `gclid` and every unknown key are left out
+  of the key, so random query strings never add entries (tested). Answers that depend on the query are never stored:
+  `/help?q=`, `/signin?center=`, a CMS page with `?sent=` / `?error=` (the no-JS lead form result). Only 200s are
+  stored; 404 / 500 are `no-store`. In production the host part is the normalized platform host (a port or a trailing
+  dot is the same entry).
+- **Headers:** `Cache-Control: public, max-age=0, must-revalidate` and a weak `ETag` on HTML; a matching
+  `If-None-Match` gets 304.
+- **Assets:** `?v=` assets, `/media/*` and `/files/*` are immutable for a year (Caddy). No CDN.
+
+## 6. Security headers and client code
+
+- **CSP** (set per response; Caddy adds its own only when absent): exactly §1.6 —
+  `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self';
+  connect-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none';
+  upgrade-insecure-requests`, plus `frame-src https://www.youtube-nocookie.com` only on a page with a video facade
+  (the frame loads on click). No inline script: site.js reads three JSON data blocks — `#ecms-site` (SiteClientConfig),
+  `#ecms-site-texts` (the copy-deck texts it shows) and `#ecms-site-api` (endpoints); JSON-LD is a data block too.
+- `Referrer-Policy: strict-origin-when-cross-origin`, `X-Content-Type-Options: nosniff`, `X-Robots-Tag: noindex` on
+  noindex pages.
+- **Escaping:** every value goes through `html```, which escapes unless the value is a `SafeHtml` minted by site-kit
+  itself (blocks, the mock drawings, `richtext.ts`). Markdown never passes raw HTML; links pass the shared `isSafeHref`
+  allowlist (same-site paths, anchors, https, mailto, tel, wa.me) and same-site paths are localized; images only from
+  `/files/`. `markdown-it` is not an API dependency yet, so `richtext.ts` implements the editor's subset itself (same
+  options: `html: false`, linkify https only, no typographer); swapping in markdown-it changes that file only.
+- **Consent** (site.js): «قبول الكل / رفض الكل / تخصيص», equal weight; `ecms_consent=v<ver>.<a><m>.<ts>`, 180 days;
+  bumping `consent_texts.version` asks again; the footer link «إعدادات ملفات تعريف الارتباط» reopens the dialog.
+  `_ecms_cid` (random, 180 days) only with analytics consent; `_fbp` / `_fbc` (from `fbclid`) only with marketing
+  consent; all three deleted on withdrawal. `page_view` / `generate_lead` go to `/api/public/collect` only after
+  analytics consent and only when the platform has analytics configured (`collect` in the config); the landing utm and
+  click ids are kept in `sessionStorage` for the visit only after consent.
+- **RUM:** LCP, CLS (largest session window) and INP for 20% of page views, no cookie or identifier, sent on page hide
+  to `/api/public/rum`.
+- **Rate limits:** ecms-site is read-only, so its two dynamic answers are limited in memory per client (Caddy's last
+  `X-Forwarded-For` entry): `/signin?center=` 20 / minute, `/help?q=` 30 / minute. They protect the DB, not a security
+  boundary; the API's own public limits are counted in the DB.
+- **The preview** (API `GET /__preview/:token`, A2) renders through `renderPreviewDocument()`: CSP
+  `sandbox allow-scripts allow-popups; frame-ancestors 'self'`, `X-Frame-Options: SAMEORIGIN`, `no-store`,
+  `no-referrer`, always 200; invalid / hidden / failed sections are shown flagged so they stay selectable; no consent
+  banner and no beacons (the sandbox has no cookies).
+
+## 7. Forms
+
+`/demo` and `/contact` (`lead-form` block): without JS the form posts to `API.publicSite.leadsForm` (urlencoded; the
+consents as flat `privacy=1` / `marketing=1`); the API answers 303 back to `sourcePath?sent=1` or
+`?error=invalid|rate_limited|rejected`, which the page renders. With JS, site.js checks the fields with the copy deck's
+messages, fetches the time-trap token (`GET /api/public/form-token`, A1), and posts `LeadRequest` JSON to
+`API.publicSite.leads`; the contact form's «الموضوع» opens the message (LeadRequest has no topic field).
+
+## 8. Checking the look and the budgets
+
+```bash
+node scripts/site-shots.mjs --base=http://ecms.localhost:<SITE_PORT> [--js] [--axe=/path/to/axe.min.js]
+```
+
+Screenshots AR / EN at 390 and 1440 into `.tmp/site-shots` (plus the yearly prices and every tour tab) to compare with
+`docs/design/mock/shots/*.png`, and the gates: 200 with `X-ECMS-Renderer`, no horizontal overflow, no console or CSP
+error, no mock-screen text under 6 px at 360 / 390 / 768 / 1101 / 1440 in every tour tab; `--axe` fails on a serious
+or critical violation; `--js` drives site.js with the API mocked. It needs content: a platform DB with the CMS seed.
+
+Measured on 2026-10-09 (local, CMS seed, Chromium):
+
+| Budget (§1.7) | Home | Pricing |
+|---|---|---|
+| Lighthouse mobile: Accessibility / Best Practices / SEO | 100 / 100 / 100 | 100 / 100 / 100 |
+| LCP / CLS (Slow 4G, 4× CPU, gzip as Caddy's `encode`) | 1.39 s / 0.00 | 0.91 s / 0.00 |
+| HTML gzipped (≤ 40 KB) | 17.6 KB | 7.4 KB |
+| CSS / JS gzipped (≤ 45 / 15 KB) | 16.5 KB / 5.4 KB | same files |
+| axe (WCAG 2.0–2.2 A/AA + best practice), 390 and 1440, AR and EN | 0 violations | 0 violations |
+
+The Lighthouse **Performance** score is not in that run (the tool used reports it separately); LCP, CLS and the near-zero
+script work above put it in the ≥ 95 range. Production needs HTML compression in Caddy (`encode zstd gzip` on the
+ecms-site upstream): uncompressed, the home page's LCP under the same throttling is ≈ 2.9 s.
+
+## 9. Changing the renderer
+
+- New block or field: the catalog is `packages/shared/src/site/blocks.ts` (the lead); add its renderer in
+  `site-kit/blocks/*.ts` and the `BLOCK_RENDERERS` map (a test fails when a page block has none), its CSS in
+  `apps/web/src/site/_pages.scss`, and showcase data in `apps/api/test/site/fixtures.ts`.
+- Chrome texts (everything around the CMS content) are `site-kit/i18n.ts`, copied from the copy deck; Arabic follows
+  `docs/ARABIC-STYLE.md`.
+- Numbers always go through `num()` / `numText()` (`<bdi dir="ltr">`), never as a flex item.
