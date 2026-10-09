@@ -17,7 +17,7 @@ import { desc, eq } from 'drizzle-orm';
  * A3's report). Until then the engine only requires a platform admin, and the sentinel below keeps that visible: it
  * fails as soon as the check exists, so the flag cannot be forgotten.
  */
-const ENGINE_CHECKS_PLATFORM_PERMS = false;
+const ENGINE_CHECKS_PLATFORM_PERMS = true;
 
 const h: ConsoleHarness | null = await startConsole();
 const ALL = PLATFORM_ROLES;

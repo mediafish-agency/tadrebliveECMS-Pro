@@ -81,6 +81,13 @@ export interface PlatformDashboardDto {
   computedAt: string;
 }
 
+/** POST API.platform.opsAlertAck(id) (ops-alert:ack): the alert, closed; one already closed is answered unchanged. */
+export interface PlatformAlertAckResponse extends PlatformAlertItem {
+  /** ISO timestamp */
+  ackedAt: string;
+  ackedBy: number | null;
+}
+
 /** GET API.platform.badges: the menu counters (polled; each is 0 for a role that may not read the model). */
 export interface PlatformBadges {
   /** leads with status `new` */
@@ -115,3 +122,14 @@ export interface PlatformStaffCreateResponse {
 export interface PlatformStaffResetPasswordResponse {
   oneTimePassword: string;
 }
+
+/* ------------------------------------------------------------------ errors */
+
+/** `ApiError.code` values of the console endpoints (staff, settings, secrets, alerts); the API also sends {ar, en}. */
+export const PLATFORM_CONSOLE_ERROR_CODES = [
+  'staff_not_found', 'email_taken', 'invalid_mobile', 'last_owner',
+  'setting_not_found', 'setting_read_only', 'setting_stale',
+  'secret_not_found', 'secret_cli_only', 'secret_server_key_missing',
+  'alert_not_found',
+] as const;
+export type PlatformConsoleErrorCode = (typeof PLATFORM_CONSOLE_ERROR_CODES)[number];

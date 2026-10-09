@@ -4,7 +4,7 @@
  * Acknowledging an alert that is already closed answers it unchanged.
  */
 import { Controller, HttpCode, Param, ParseIntPipe, Post } from '@nestjs/common';
-import type { PlatformAlertItem } from '@ecms/shared';
+import type { PlatformAlertAckResponse } from '@ecms/shared';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { Can, PlatformApi } from '../../auth/decorators.js';
 import { apiError } from '../../core/http/errors.js';
@@ -14,18 +14,12 @@ import { consoleAudit } from './console-audit.js';
 
 export const OPS_ALERT_ACK = 'ops-alert:ack';
 
-/** The acknowledged alert (PlatformAlertItem + who / when). */
-export interface PlatformAlertAckResponse extends PlatformAlertItem {
-  ackedAt: string;
-  ackedBy: number | null;
-}
-
 const notFound = () => apiError(404, 'alert_not_found', { ar: 'هذا التنبيه غير موجود', en: 'Alert not found' });
 
 @PlatformApi()
 @Controller('api/platform/ops-alerts')
 export class OpsAlertsController {
-  /** POST /api/platform/ops-alerts/:id/ack */
+  /** POST API.platform.opsAlertAck(id) */
   @Post(':id/ack')
   @HttpCode(200)
   @Can(OPS_ALERT_ACK)

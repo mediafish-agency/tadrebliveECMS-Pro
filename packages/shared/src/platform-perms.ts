@@ -46,22 +46,25 @@ export const PLATFORM_SPECIAL_PERMS: Record<string, L> = {
 const read = (...models: string[]) => models.map((m) => `${m}:read`);
 const all = (...models: string[]) => models.map((m) => `${m}:*`);
 
-/** §5.6 roles table. The owner has everything. */
+/**
+ * §5.6 roles table. The owner has everything. Every role reads `platform-admin` (the team list: names in the lead
+ * assignee, activity, audit and alert pickers); creating, editing and archiving staff stays the owner's (staff:manage).
+ */
 export const PLATFORM_ROLE_PERMS: Record<PlatformRole, readonly string[]> = {
   owner: ['*'],
   sales: [
-    'dashboard:read', ...all('lead', 'lead-activity'), ...read('signup', 'tenant', 'tenant-domain', 'saas-subscription', 'saas-plan', 'saas-plan-price'),
+    'dashboard:read', ...all('lead', 'lead-activity'), ...read('signup', 'tenant', 'tenant-domain', 'saas-subscription', 'saas-plan', 'saas-plan-price', 'platform-admin'),
     'signup:approve',
   ],
   support: [
-    'dashboard:read', ...read('tenant', 'saas-subscription', 'saas-plan', 'saas-plan-price', 'signup', 'ops-alert'), 'tenant:update',
+    'dashboard:read', ...read('tenant', 'saas-subscription', 'saas-plan', 'saas-plan-price', 'signup', 'ops-alert', 'platform-admin'), 'tenant:update',
     ...all('tenant-domain'), 'tenant:provision', 'subscription:extend_trial',
   ],
   accounting: [
-    'dashboard:read', ...all('saas-subscription', 'saas-plan', 'saas-plan-price', 'saas-invoice', 'saas-payment'), ...read('tenant', 'tenant-domain', 'ops-alert', 'platform-audit'),
+    'dashboard:read', ...all('saas-subscription', 'saas-plan', 'saas-plan-price', 'saas-invoice', 'saas-payment'), ...read('tenant', 'tenant-domain', 'ops-alert', 'platform-audit', 'platform-admin'),
     'subscription:override', 'subscription:extend_trial', 'ops-alert:ack', 'integrations:test',
   ],
-  content: ['dashboard:read', ...all('cms-post', 'cms-category', 'cms-redirect'), 'cms:edit', 'cms:publish', 'media:manage', 'lead:read'],
+  content: ['dashboard:read', ...all('cms-post', 'cms-category', 'cms-redirect'), 'cms:edit', 'cms:publish', 'media:manage', ...read('lead', 'platform-admin')],
 };
 
 /** The permissions of a role; an unknown role gets none (never `*`). */

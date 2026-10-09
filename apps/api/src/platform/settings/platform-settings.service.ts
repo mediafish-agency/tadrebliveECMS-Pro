@@ -19,7 +19,7 @@ import {
   type PlatformSecretKey, type PlatformSecretStatus, type PlatformSettingDto, type PlatformSettingKey, type PlatformSettings,
 } from '@ecms/shared';
 import { z } from 'zod';
-import { secretBox } from '../../core/crypto/secret-box.js';
+import { platformSecretAad, secretBox } from '../../core/crypto/secret-box.js';
 import { apiError } from '../../core/http/errors.js';
 import { findPgError } from '../../core/http/error-mapping.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
@@ -34,9 +34,6 @@ export const SECRETS_PERM = 'secrets:manage';
 
 /** Keys the marketing site renders (site-kit SiteSettingsView: brand, signup mode, lifecycle timers, analytics → collect). */
 export const SITE_SETTING_KEYS: ReadonlySet<PlatformSettingKey> = new Set<PlatformSettingKey>(['brand', 'signup', 'lifecycle', 'analytics']);
-
-/** AAD of a platform secret: the sealed value opens only as this key. */
-export const platformSecretAad = (key: PlatformSecretKey): string => `ecms:platform-secret:${key}`;
 
 const MAX_SECRET_LEN = 1024;
 

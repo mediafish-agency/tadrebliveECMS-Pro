@@ -522,6 +522,27 @@ interface RenderResult { status: number; headers: Record<string, string>; html: 
   bodies are a placeholder (an escaped page listing the sections) with the real headers, so A2's preview works end to
   end. `apps/api/test/site/site-kit-api.spec.ts` pins the above for both (S1 inherits it with `test/site/**`).
 
+### Platform console API (A3, `PlatformConsoleModule`)
+- **Roles.** `PlatformAccounts` (`auth/accounts.ts`) maps `platform_admins.role` through `platformPermsFor()`: only the
+  owner is `isOwner` and holds `*`; `SessionUser.roles` = `[role]`, `perms` = the role's list (the console hides what a
+  role cannot use with `userCan()`). The engine checks `<model>:<action>` on the platform host too (`registry/scope.ts`)
+  and audits platform writes in `platform_audit` as `<model>.<action>` (`registry/write/audit.ts`).
+- **Endpoints** (all `@PlatformApi()` + `@Can`): `POST API.platform.staff.create` / `resetPassword(id)` (staff:manage;
+  a generated one-time password, shown once; a reset revokes the member's tokens and sessions); `GET API.platform.
+  dashboard` / `badges` (dashboard:read; KPIs and series need `saas-subscription:read`, the funnel `signup:read`, the
+  leads `lead:read`, the alerts `ops-alert:read` — empty / null otherwise; a badge is 0 without its read permission);
+  `GET|PUT API.platform.settings(key)` (settings:platform; PUT `PlatformSettingWrite {value, version}`, 409
+  `setting_stale`; `founding_cutoff` read-only; bumps the platform site epoch for `brand`, `signup`, `lifecycle`,
+  `analytics`); `GET API.platform.secrets`, `PUT API.platform.secret(key)` (secrets:manage; analytics keys only, Odoo
+  keys 403 `secret_cli_only`; sealed with AAD `platformSecretAad(key)`; never returned); `POST API.platform.
+  opsAlertAck(id)` (ops-alert:ack). Errors: `PLATFORM_CONSOLE_ERROR_CODES`.
+- **Staff edits** go through the engine model `platform-admin` (create off): `StaffHooks` require staff:manage, keep
+  one active owner (409 `last_owner`), sign the member out on a role change or an archive (an archive also moves the
+  token version, so a restore revives no old access token), audit `staff.*`.
+- **Route inventory** `apps/api/test/auth/route-inventory.spec.ts`: every route with its `ecms:*` decorators against
+  the committed `route-inventory.snap.txt`; a WP that adds or re-decorates a route updates it with `-u` and the diff
+  is reviewed at integration. Every `/api/platform/*` route must be `@PlatformApi()` + `@Can(<a platform permission>)`.
+
 ### Odoo channel: `docs/ODOO-ECMS-API.md` v1 (p1-0's; read-only for O1 and A1)
 - Frozen: transport and auth (JSON-RPC `POST {ODOO_API_URL}`, `publickey` + `Authorization: Bearer`), the validation
   order, the envelope `{code, status, error, message, data, environment, schema_version, replayed, dry_run}`, the error

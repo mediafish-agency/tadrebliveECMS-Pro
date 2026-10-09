@@ -177,6 +177,8 @@ export const API = {
     dashboard: '/api/platform/dashboard',
     /** GET (PlatformBadges): the /admin menu counters (new leads, signups awaiting approval, open alerts) */
     badges: '/api/platform/badges',
+    /** POST (PlatformAlertAckResponse): close an open ops alert «تحتاج متابعة» (ops-alert:ack; the engine model is read-only) */
+    opsAlertAck: (id: number) => `/api/platform/ops-alerts/${id}/ack`,
     /** platform staff (staff:manage): the engine model `platform-admin` lists / edits them but never creates them */
     staff: {
       /** POST PlatformStaffCreateRequest (PlatformStaffCreateResponse: the one-time password, shown once) */

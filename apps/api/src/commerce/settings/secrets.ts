@@ -10,12 +10,10 @@
 import { Logger } from '@nestjs/common';
 import type { PlatformSecretKey } from '@ecms/shared';
 import { eq } from 'drizzle-orm';
-import { secretBox } from '../../core/crypto/secret-box.js';
+import { platformSecretAad, secretBox } from '../../core/crypto/secret-box.js';
 import { platformSecrets } from '../../db/platform.schema.js';
 import type { PlatformConn } from '../../db/types.js';
 import { platformConn } from './platform-settings.js';
-
-export const platformSecretAad = (key: PlatformSecretKey): string => `ecms:platform-secret:${key}`;
 
 const log = new Logger('PlatformSecrets');
 

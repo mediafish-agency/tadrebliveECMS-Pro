@@ -7,15 +7,14 @@ import { startConsole, type ConsoleHarness } from './console-harness.js';
 import { desc, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  PLATFORM_KPI_KEYS, addDays, cairoToday, saasNetOf,
-  type PlatformBadges, type PlatformDashboardDto, type PlatformKpiKey, type SubscriptionState,
+  API, PLATFORM_KPI_KEYS, addDays, cairoToday, saasNetOf,
+  type PlatformAlertAckResponse, type PlatformBadges, type PlatformDashboardDto, type PlatformKpiKey, type SubscriptionState,
 } from '@ecms/shared';
 import { platformDb } from '../../src/db/platform-db.js';
 import {
   authHandoffs, leads, opsAlerts, platformAudit, platformMetricsDaily, saasPlanPrices, saasPlans, saasSubscriptions, signups,
   subscriptionEvents, tenants, webVitalsDaily,
 } from '../../src/db/platform.schema.js';
-import type { PlatformAlertAckResponse } from '../../src/platform/admin-actions/ops-alerts.controller.js';
 
 const h: ConsoleHarness | null = await startConsole();
 const today = cairoToday();
@@ -215,13 +214,13 @@ describe.skipIf(!h)('platform dashboard (integration)', () => {
   });
 
   it('acknowledging an alert closes it once, is audited, and leaves the next occurrence free to open a new one', async () => {
-    const r = await h!.call<PlatformAlertAckResponse>('POST', `/api/platform/ops-alerts/${warningAlert}/ack`, { token: h!.staff.accounting.token });
+    const r = await h!.call<PlatformAlertAckResponse>('POST', API.platform.opsAlertAck(warningAlert), { token: h!.staff.accounting.token });
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ id: warningAlert, kind: 'otp_budget', ackedBy: h!.staff.accounting.id, ackedAt: expect.any(String) });
     const audits = () => platformDb().select().from(platformAudit).where(eq(platformAudit.action, 'ops_alert.acked')).orderBy(desc(platformAudit.id));
     expect((await audits())[0]).toMatchObject({ adminId: h!.staff.accounting.id, details: { alertId: warningAlert, kind: 'otp_budget', subject: tag } });
 
-    const again = await h!.call<PlatformAlertAckResponse>('POST', `/api/platform/ops-alerts/${warningAlert}/ack`, { token: h!.staff.owner.token });
+    const again = await h!.call<PlatformAlertAckResponse>('POST', API.platform.opsAlertAck(warningAlert), { token: h!.staff.owner.token });
     expect(again.status).toBe(200);
     expect(again.body.ackedBy).toBe(h!.staff.accounting.id);
     expect(await audits()).toHaveLength(1);

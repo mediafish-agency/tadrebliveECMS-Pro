@@ -142,6 +142,12 @@ export interface PlatformSecretStatus {
   updatedAt: string | null;
 }
 
+/** PUT API.platform.settings(key): the new value and the version the editor loaded (409 setting_stale otherwise). */
+export interface PlatformSettingWrite<K extends PlatformSettingKey = PlatformSettingKey> {
+  value: PlatformSettings[K];
+  version: number;
+}
+
 /** GET API.platform.settings(key) */
 export interface PlatformSettingDto<K extends PlatformSettingKey = PlatformSettingKey> {
   key: K;

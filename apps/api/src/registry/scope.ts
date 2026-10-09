@@ -31,7 +31,8 @@ const CRUD_DISABLED = { ar: 'هذه العملية غير متاحة هنا', en
 /**
  * Resolve model + connection + permission for the current request.
  * Tenant hosts: `assertCan('<model>:<action>')`, and never a money model (ModelDef.money) for a teacher-limited user.
- * Platform host: a platform admin must be signed in.
+ * Platform host: a platform admin must be signed in and hold `<model>:<action>` through their role (platform-perms.ts,
+ * auth/accounts.ts; the owner holds `*`).
  * Honors `meta.crud` switches (403 crud_disabled) and `exportable` for exports.
  */
 export function openScope(model: string, action: EngineAction): EngineScope {
@@ -45,6 +46,8 @@ export function openScope(model: string, action: EngineAction): EngineScope {
     if (binding.meta.money && isTeacherLimited(user)) throw new ForbiddenException({ code: 'forbidden', details: { model, teacherLimited: true } });
   } else if (user.kind !== 'platform') {
     throw new ForbiddenException({ code: 'forbidden', details: { model } });
+  } else {
+    assertCan(`${model}:${action}`);
   }
   if ((action === 'create' || action === 'update' || action === 'delete') && binding.meta.crud?.[action] === false) {
     throw apiError(403, 'crud_disabled', CRUD_DISABLED, { model, action });

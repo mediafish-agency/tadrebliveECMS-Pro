@@ -13,7 +13,8 @@ import { DEFAULT_PLATFORM_SETTINGS, PLATFORM_SECRET_KEYS, type PlatformSecretSta
 import { createSecretBox, setSecretBoxForTests } from '../../src/core/crypto/secret-box.js';
 import { platformDb } from '../../src/db/platform-db.js';
 import { platformAudit, platformSecrets, platformSettings, siteState } from '../../src/db/platform.schema.js';
-import { SITE_SETTING_KEYS, platformSecretAad } from '../../src/platform/settings/platform-settings.service.js';
+import { SITE_SETTING_KEYS } from '../../src/platform/settings/platform-settings.service.js';
+import { platformSecretAad } from '../../src/core/crypto/secret-box.js';
 
 const h: ConsoleHarness | null = await startConsole();
 const KEY = Buffer.alloc(32, 7).toString('base64');
