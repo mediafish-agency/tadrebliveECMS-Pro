@@ -86,7 +86,7 @@ export class PlanFormBridge {
 export class PlanEditPage {
   /** /plans/:id: 'new' or the plan id */
   readonly id = input<string | undefined>(undefined);
-  /** FORM_OVERRIDES host (/m/saas-plan/:id, proposed in W1's report) */
+  /** FORM_OVERRIDES host (/m/saas-plan/:id, features/views.ts) */
   readonly recordId = input<string | undefined>(undefined);
   protected readonly key = computed(() => this.recordId() ?? this.id() ?? 'new');
   private prices = inject(PlanPricesStore);

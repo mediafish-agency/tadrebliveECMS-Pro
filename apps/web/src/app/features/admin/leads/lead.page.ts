@@ -9,7 +9,7 @@ import { LeadActivities } from './lead-activities';
  * /admin/leads/:id «العميل المحتمل» (docs/SAAS-DESIGN.md §5.6): the engine form of `lead` (contact, center, kind,
  * status, assignment) beside its follow-up column (LeadActivities: next follow-up, activities timeline, call /
  * WhatsApp / «إسناد إليّ» / «تحويل إلى مركز»). Also usable as FORM_OVERRIDES.lead (`recordId` input) so /m/lead/:id
- * opens the same page (features/views.ts, proposed in W1's report).
+ * opens the same page (features/views.ts).
  */
 @Component({
   selector: 'ecms-lead-page',
