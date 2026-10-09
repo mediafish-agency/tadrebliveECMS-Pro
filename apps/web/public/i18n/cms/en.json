@@ -345,7 +345,7 @@
       "too_long": "The text is too long",
       "alt_missing": "The image has no alt text",
       "link_broken": "The link points to a page that does not exist",
-      "link_unsafe": "Link not allowed",
+      "link_unsafe": "Link not allowed. Use a link starting with https, mailto or tel, or a path starting with /",
       "seo_title_long": "The search title is longer than 60 characters",
       "seo_description_long": "The search description is longer than 160 characters"
     },
