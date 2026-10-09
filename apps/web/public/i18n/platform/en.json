@@ -656,58 +656,7 @@
     "system": "System",
     "action": "Action",
     "center": "Center",
-    "details": "Details",
-    "actions": {
-      "tenant": {
-        "created": "Center created",
-        "provisioned": "Center provisioned",
-        "provision_failed": "Center provisioning failed",
-        "retry": "Center provisioning retried",
-        "migrated": "Center migrations run",
-        "suspended": "Center suspended",
-        "activated": "Center activated"
-      },
-      "domain": {
-        "added": "Domain added",
-        "verified": "Domain verified",
-        "removed": "Domain removed",
-        "claim_expired": "Domain verification expired"
-      },
-      "signup": {
-        "awaiting_approval": "Signup awaiting approval",
-        "approved": "Signup approved",
-        "rejected": "Signup rejected",
-        "done": "Signup completed"
-      },
-      "subscription": {
-        "extend-trial": "Trial extended",
-        "exempt": "Complimentary days",
-        "set-founding": "Founding status changed",
-        "set-plan": "Plan or period changed",
-        "force-state": "Subscription state forced",
-        "note": "Subscription note"
-      },
-      "staff": {
-        "created": "Staff member added",
-        "updated": "Staff member updated",
-        "archived": "Staff member archived",
-        "restored": "Staff member restored",
-        "password_reset": "Staff password reset"
-      },
-      "settings": {
-        "updated": "Platform setting changed"
-      },
-      "secret": {
-        "set": "Secret changed"
-      },
-      "ops_alert": {
-        "acked": "Alert acknowledged"
-      },
-      "odoo": {
-        "ping": "Odoo connection test",
-        "test_otp": "Test code sent"
-      }
-    }
+    "details": "Details"
   },
   "health": {
     "title": "Platform health",

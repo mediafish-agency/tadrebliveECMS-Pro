@@ -67,7 +67,8 @@ export function coerceScalar(field: string, f: FieldDef, raw: unknown): Scalar {
       return bad(field, raw);
     case 'selection': {
       if (typeof raw !== 'string') return bad(field, raw);
-      if (f.options && !f.options.some((o) => o.value === raw)) return bad(field, raw);
+      // an open selection (FieldDef.openOptions) labels its known values only: any other stored value is valid too
+      if (f.options && !f.openOptions && !f.options.some((o) => o.value === raw)) return bad(field, raw);
       return raw;
     }
     case 'phone': {

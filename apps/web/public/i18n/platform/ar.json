@@ -656,58 +656,7 @@
     "system": "النظام",
     "action": "العملية",
     "center": "المركز",
-    "details": "التفاصيل",
-    "actions": {
-      "tenant": {
-        "created": "إنشاء مركز",
-        "provisioned": "اكتمال تجهيز مركز",
-        "provision_failed": "تعذّر تجهيز مركز",
-        "retry": "إعادة تجهيز مركز",
-        "migrated": "تشغيل ترحيلات مركز",
-        "suspended": "إيقاف مركز",
-        "activated": "تفعيل مركز"
-      },
-      "domain": {
-        "added": "إضافة نطاق",
-        "verified": "توثيق نطاق",
-        "removed": "حذف نطاق",
-        "claim_expired": "انتهاء مهلة توثيق نطاق"
-      },
-      "signup": {
-        "awaiting_approval": "طلب تسجيل بانتظار الاعتماد",
-        "approved": "اعتماد طلب تسجيل",
-        "rejected": "رفض طلب تسجيل",
-        "done": "اكتمال طلب تسجيل"
-      },
-      "subscription": {
-        "extend-trial": "تمديد الفترة التجريبية",
-        "exempt": "أيام مجانية",
-        "set-founding": "تغيير وضع المركز المؤسس",
-        "set-plan": "تغيير الباقة أو المدة",
-        "force-state": "تغيير حالة الاشتراك يدويًا",
-        "note": "ملاحظة على الاشتراك"
-      },
-      "staff": {
-        "created": "إضافة عضو إلى الفريق",
-        "updated": "تعديل بيانات عضو",
-        "archived": "أرشفة عضو",
-        "restored": "إعادة تفعيل عضو",
-        "password_reset": "إعادة تعيين كلمة مرور عضو"
-      },
-      "settings": {
-        "updated": "تعديل إعداد للمنصة"
-      },
-      "secret": {
-        "set": "تعديل مفتاح سري"
-      },
-      "ops_alert": {
-        "acked": "إغلاق تنبيه"
-      },
-      "odoo": {
-        "ping": "اختبار الاتصال بـ Odoo",
-        "test_otp": "إرسال رمز تجريبي"
-      }
-    }
+    "details": "التفاصيل"
   },
   "health": {
     "title": "حالة المنصة",

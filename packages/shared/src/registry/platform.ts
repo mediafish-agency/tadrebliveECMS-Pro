@@ -98,7 +98,7 @@ export const tenantModel: ModelDef = {
     primaryDomain: { type: 'char', label: { ar: 'النطاق', en: 'Domain' }, sql: '(select d.domain from tenant_domains d where d.tenant_id = t.id and d.is_primary limit 1)', list: true, exp: true },
     status: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, options: TENANT_STATUS, readonly: true, filter: true, groupBy: true, list: true, exp: true },
     // «اشتراك المركز» (the legacy `plan` column is no longer shown: every new row gets 'trial' and nothing reads it)
-    subscriptionPlan: { type: 'char', label: { ar: 'الباقة', en: 'Plan' }, sql: '(select p.code from subscriptions s join plans p on p.id = s.plan_id where s.tenant_id = t.id)', filter: true, list: true, exp: true },
+    subscriptionPlan: { type: 'char', label: { ar: 'الباقة', en: 'Plan' }, sql: "(select p.name ->> 'ar' from subscriptions s join plans p on p.id = s.plan_id where s.tenant_id = t.id)", filter: true, list: true, exp: true },
     subscriptionState: { type: 'selection', label: { ar: 'حالة الاشتراك', en: 'Subscription' }, options: SUBSCRIPTION_STATE_OPTIONS, sql: '(select s.state from subscriptions s where s.tenant_id = t.id)', filter: true, list: true, exp: true },
     access: { type: 'selection', label: { ar: 'صلاحية الوصول', en: 'Access' }, options: ACCESS_MODE_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
     source: { type: 'selection', label: { ar: 'مصدر الإنشاء', en: 'Source' }, options: TENANT_SOURCE_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
@@ -161,7 +161,8 @@ export const platformAdminModel: ModelDef = {
 export const saasPlanModel: ModelDef = {
   name: 'saas-plan', table: 'saasPlans', scope: 'platform', icon: 'badge-percent',
   label: { one: { ar: 'باقة', en: 'Plan' }, many: { ar: 'الباقات', en: 'Plans' } },
-  rec: 'code', order: 'sort asc', archivable: true,
+  // named by its Arabic name (computed from `name`): pickers, titles and the many2one cells of prices / subscriptions
+  rec: 'nameAr', order: 'sort asc', archivable: true,
   crud: { delete: false },
   fields: {
     code: { type: 'char', label: { ar: 'الرمز', en: 'Code' }, required: true, search: true, list: true, maxLen: 31 },
@@ -188,7 +189,7 @@ export const saasPlanPriceModel: ModelDef = {
   rec: 'id', order: 'id desc', archivable: true,
   crud: { delete: false },
   fields: {
-    planId: { type: 'many2one', label: { ar: 'الباقة', en: 'Plan' }, required: true, relation: { model: 'saas-plan', display: 'code', importKeys: [] }, filter: true, groupBy: true, list: true },
+    planId: { type: 'many2one', label: { ar: 'الباقة', en: 'Plan' }, required: true, relation: { model: 'saas-plan', display: 'nameAr', importKeys: [] }, filter: true, groupBy: true, list: true },
     period: { type: 'selection', label: { ar: 'الفترة', en: 'Period' }, options: SAAS_PERIOD_OPTIONS, required: true, filter: true, groupBy: true, list: true },
     amountGross: { type: 'money', label: { ar: 'السعر شامل الضريبة', en: 'Price incl. VAT' }, required: true, min: 0.01, list: true },
     currency: { type: 'char', label: { ar: 'العملة', en: 'Currency' }, readonly: true, list: 'optional' },
@@ -207,7 +208,7 @@ export const saasSubscriptionModel: ModelDef = {
   crud: { create: false, update: false, delete: false },
   fields: {
     tenantId: { type: 'many2one', label: { ar: 'المركز', en: 'Center' }, readonly: true, relation: { model: 'tenant', display: 'nameAr', importKeys: [] }, filter: true, list: true, exp: true },
-    planId: { type: 'many2one', label: { ar: 'الباقة', en: 'Plan' }, readonly: true, relation: { model: 'saas-plan', display: 'code', importKeys: [] }, filter: true, groupBy: true, list: true, exp: true },
+    planId: { type: 'many2one', label: { ar: 'الباقة', en: 'Plan' }, readonly: true, relation: { model: 'saas-plan', display: 'nameAr', importKeys: [] }, filter: true, groupBy: true, list: true, exp: true },
     state: { type: 'selection', label: { ar: 'الحالة', en: 'State' }, options: SUBSCRIPTION_STATE_OPTIONS, readonly: true, filter: true, groupBy: true, list: true, exp: true },
     billingMode: { type: 'selection', label: { ar: 'طريقة المحاسبة', en: 'Billing mode' }, options: BILLING_MODE_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
     period: { type: 'selection', label: { ar: 'الفترة', en: 'Period' }, options: SAAS_PERIOD_OPTIONS, readonly: true, filter: true, list: 'optional', exp: true },
@@ -335,7 +336,7 @@ export const cmsPostModel: ModelDef = {
     title: { type: 'json', label: { ar: 'العنوان', en: 'Title' }, required: true, widget: 'bilingual', maxLen: 200 },
     kind: { type: 'selection', label: { ar: 'القسم', en: 'Kind' }, options: CMS_POST_KIND_OPTIONS, required: true, filter: true, groupBy: true, list: true },
     slug: { type: 'char', label: { ar: 'المعرّف في الرابط', en: 'Slug' }, required: true, search: true, list: true, maxLen: 120 },
-    categoryId: { type: 'many2one', label: { ar: 'التصنيف', en: 'Category' }, relation: { model: 'cms-category', display: 'slug', importKeys: [] }, filter: true, groupBy: true, list: true },
+    categoryId: { type: 'many2one', label: { ar: 'التصنيف', en: 'Category' }, relation: { model: 'cms-category', display: 'nameAr', importKeys: [] }, filter: true, groupBy: true, list: true },
     status: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, options: CMS_STATUS_OPTIONS, readonly: true, filter: true, groupBy: true, list: true },
     excerpt: { type: 'json', label: { ar: 'الملخص', en: 'Excerpt' }, widget: 'bilingual', maxLen: 300 },
     authorName: { type: 'json', label: { ar: 'الكاتب', en: 'Author' }, widget: 'bilingual', maxLen: 80 },
@@ -356,7 +357,7 @@ export const cmsPostModel: ModelDef = {
 export const cmsCategoryModel: ModelDef = {
   name: 'cms-category', table: 'cmsCategories', scope: 'platform', icon: 'folder-tree',
   label: { one: { ar: 'تصنيف', en: 'Category' }, many: { ar: 'التصنيفات', en: 'Categories' } },
-  rec: 'slug', order: 'sort asc', archivable: true,
+  rec: 'nameAr', order: 'sort asc', archivable: true,
   crud: { delete: false },
   fields: {
     nameAr: { type: 'char', label: { ar: 'الاسم', en: 'Name (AR)' }, sql: lAr('name'), search: true, sort: true, list: true },
@@ -389,15 +390,54 @@ export const cmsRedirectModel: ModelDef = {
 
 /* ------------------------------------------------------------------ operations */
 
+/**
+ * The platform_audit actions named in words (/admin/audit «سجل العمليات»: the list, its filters and groups, the entry
+ * dialog). An open list (`openOptions`): the engine's `<model>.<create|update|delete|archive>` rows and any later
+ * action are valid values too, shown as their code.
+ */
+export const PLATFORM_AUDIT_ACTION_OPTIONS: SelectionOption[] = [
+  opt('tenant.created', 'إنشاء مركز', 'Center created'),
+  opt('tenant.provisioned', 'اكتمال تجهيز مركز', 'Center provisioned'),
+  opt('tenant.provision_failed', 'تعذّر تجهيز مركز', 'Center provisioning failed'),
+  opt('tenant.retry', 'إعادة تجهيز مركز', 'Center provisioning retried'),
+  opt('tenant.migrated', 'تشغيل ترحيلات مركز', 'Center migrations run'),
+  opt('tenant.suspended', 'إيقاف مركز', 'Center suspended'), opt('tenant.activated', 'تفعيل مركز', 'Center activated'),
+  opt('domain.added', 'إضافة نطاق', 'Domain added'), opt('domain.verified', 'توثيق نطاق', 'Domain verified'),
+  opt('domain.removed', 'حذف نطاق', 'Domain removed'),
+  opt('domain.claim_expired', 'انتهاء مهلة توثيق نطاق', 'Domain verification expired'),
+  opt('signup.awaiting_approval', 'طلب تسجيل بانتظار الاعتماد', 'Signup awaiting approval'),
+  opt('signup.approved', 'اعتماد طلب تسجيل', 'Signup approved'),
+  opt('signup.rejected', 'رفض طلب تسجيل', 'Signup rejected'),
+  opt('signup.done', 'اكتمال طلب تسجيل', 'Signup completed'),
+  opt('subscription.extend-trial', 'تمديد الفترة التجريبية', 'Trial extended'),
+  opt('subscription.exempt', 'أيام مجانية', 'Complimentary days'),
+  opt('subscription.set-founding', 'تغيير وضع المركز المؤسس', 'Founding status changed'),
+  opt('subscription.set-plan', 'تغيير الباقة أو المدة', 'Plan or period changed'),
+  opt('subscription.force-state', 'تغيير حالة الاشتراك يدويًا', 'Subscription state forced'),
+  opt('subscription.note', 'ملاحظة على الاشتراك', 'Subscription note'),
+  opt('staff.created', 'إضافة عضو إلى الفريق', 'Staff member added'),
+  opt('staff.updated', 'تعديل بيانات عضو', 'Staff member updated'),
+  opt('staff.archived', 'أرشفة عضو', 'Staff member archived'),
+  opt('staff.restored', 'إعادة تفعيل عضو', 'Staff member restored'),
+  opt('staff.password_reset', 'إعادة تعيين كلمة مرور عضو', 'Staff password reset'),
+  opt('settings.updated', 'تعديل إعداد للمنصة', 'Platform setting changed'),
+  opt('secret.set', 'تعديل مفتاح سري', 'Secret changed'), opt('ops_alert.acked', 'إغلاق تنبيه', 'Alert acknowledged'),
+  opt('odoo.ping', 'اختبار الاتصال بـ Odoo', 'Odoo connection test'),
+  opt('odoo.test_otp', 'إرسال رمز تجريبي', 'Test code sent'),
+];
+
 export const platformAuditModel: ModelDef = {
   name: 'platform-audit', table: 'platformAudit', scope: 'platform', icon: 'scroll-text',
-  label: { one: { ar: 'سجل إجراء', en: 'Audit entry' }, many: { ar: 'سجل الإجراءات', en: 'Audit log' } },
+  label: { one: { ar: 'سجل إجراء', en: 'Audit entry' }, many: { ar: 'سجل العمليات', en: 'Audit log' } },
   rec: 'action', order: 'at desc', exportable: true,
   crud: { create: false, update: false, delete: false },
   fields: {
     at: { type: 'datetime', label: { ar: 'الوقت', en: 'At' }, readonly: true, filter: true, sort: true, groupBy: ['day', 'month'], list: true, exp: true },
     adminId: { type: 'many2one', label: { ar: 'بواسطة', en: 'By' }, readonly: true, relation: { model: 'platform-admin', display: 'name', importKeys: [] }, filter: true, groupBy: true, list: true, exp: true },
-    action: { type: 'char', label: { ar: 'الإجراء', en: 'Action' }, readonly: true, search: true, filter: true, groupBy: true, list: true, exp: true },
+    action: {
+      type: 'selection', label: { ar: 'الإجراء', en: 'Action' }, options: PLATFORM_AUDIT_ACTION_OPTIONS, openOptions: true, readonly: true, search: true,
+      filter: true, groupBy: true, list: true, exp: true,
+    },
     tenantId: { type: 'many2one', label: { ar: 'المركز', en: 'Center' }, readonly: true, relation: { model: 'tenant', display: 'nameAr', importKeys: [] }, filter: true, groupBy: true, list: true, exp: true },
     details: { type: 'json', label: { ar: 'التفاصيل', en: 'Details' }, readonly: true },
     ip: { type: 'char', label: { ar: 'عنوان IP', en: 'IP' }, readonly: true, list: 'optional' },

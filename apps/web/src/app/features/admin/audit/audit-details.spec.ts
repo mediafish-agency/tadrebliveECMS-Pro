@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { auditActionKey, detailRows } from './audit-details';
+import { auditActionLabel, detailRows } from './audit-details';
 
 describe('audit details as rows', () => {
   it('nested objects flatten to dotted keys; empty values show «—»; lists by index', () => {
@@ -16,11 +16,11 @@ describe('audit details as rows', () => {
   });
 });
 
-describe('auditActionKey', () => {
-  it('names the known actions and leaves the others to their code', () => {
-    expect(auditActionKey('subscription.extend-trial')).toBe('platform.audit.actions.subscription.extend-trial');
-    expect(auditActionKey('ops_alert.acked')).toBe('platform.audit.actions.ops_alert.acked');
-    expect(auditActionKey('cms.page.create')).toBeNull();
-    expect(auditActionKey(null)).toBeNull();
+describe('auditActionLabel', () => {
+  it('names the known actions (the registry\'s labels) and leaves the others to their code', () => {
+    expect(auditActionLabel('subscription.extend-trial')).toEqual({ ar: 'تمديد الفترة التجريبية', en: 'Trial extended' });
+    expect(auditActionLabel('ops_alert.acked')).toEqual({ ar: 'إغلاق تنبيه', en: 'Alert acknowledged' });
+    expect(auditActionLabel('cms.page.create')).toBeNull();
+    expect(auditActionLabel(null)).toBeNull();
   });
 });

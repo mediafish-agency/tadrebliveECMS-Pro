@@ -63,6 +63,11 @@ export interface FieldDef {
   /** Import header synonyms (any language). */
   aliases?: string[];
   options?: SelectionOption[];
+  /**
+   * A read-only selection whose `options` label the KNOWN values only: any other stored value is valid too (a filter
+   * or group on it is accepted; the UI shows its code). E.g. platform-audit.action.
+   */
+  openOptions?: boolean;
   relation?: RelationDef;
   validator?: 'egMobile' | 'egPhone' | 'egNid' | 'email';
   min?: number;

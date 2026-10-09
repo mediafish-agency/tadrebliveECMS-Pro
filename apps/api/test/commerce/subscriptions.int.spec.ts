@@ -353,6 +353,41 @@ describe.skipIf(!h.up)('plans, subscriptions and the lifecycle (integration)', (
     });
   });
 
+  it('a plan is named by its Arabic name (a computed field): the many2one cells, filters, groups and order of prices / subscriptions, the centers list', async () => {
+    const standardPlan = (await planByCode('standard'))!;
+    const ar = (standardPlan.name as { ar: string }).ar;
+    type M2O = { id: number; display: string };
+    const search = (model: string, body: unknown) => h.call<{ records: (Record<string, unknown> & { id: number })[] }>('POST', API.search(model), { token: admin.token, body });
+    const subs = await search('saas-subscription', { domain: ['tenantId', '=', standard], fields: ['planId'] });
+    expect(subs.status, JSON.stringify(subs.body)).toBe(200);
+    expect(subs.body.records[0]!['planId']).toEqual({ id: standardPlan.id, display: ar });
+    // a many2one filter matches the display text; ordering and grouping by it work
+    const byName = await search('saas-subscription', { domain: ['planId', 'ilike', ar.slice(0, 3)], fields: ['planId'], order: 'planId asc' });
+    expect(byName.status, JSON.stringify(byName.body)).toBe(200);
+    expect(byName.body.records.map((r) => (r['planId'] as M2O).id)).toContain(standardPlan.id);
+    const groups = await h.call<{ groups: { key: unknown[]; labels: string[] }[] }>('POST', API.readGroup('saas-subscription'), { token: admin.token, body: { groupBy: ['planId'] } });
+    expect(groups.status, JSON.stringify(groups.body)).toBe(200);
+    expect(groups.body.groups.find((g) => g.key[0] === standardPlan.id)?.labels).toEqual([ar]);
+    const prices = await search('saas-plan-price', { domain: ['planId', '=', standardPlan.id], fields: ['planId'], limit: 1 });
+    expect((prices.body.records[0]?.['planId'] as M2O | undefined)?.display ?? ar).toBe(ar);
+    // the picker (name_search on the plan's rec) and the centers list say the same name
+    const names = await h.call<M2O[]>('POST', API.nameSearch('saas-plan'), { token: admin.token, body: { q: ar.slice(0, 3) } });
+    expect(names.body.map((n) => n.display)).toContain(ar);
+    const centers = await search('tenant', { domain: ['id', '=', standard], fields: ['subscriptionPlan'] });
+    expect(centers.body.records[0]!['subscriptionPlan']).toBe(ar);
+
+    // «سجل العمليات»: the action is a labelled, OPEN selection — a listed one is named, the engine's `<model>.<action>`
+    // rows (the plan edits above) still filter and group by their code
+    const engineRows = await search('platform-audit', { domain: ['action', '=', 'saas-plan.update'], fields: ['action'] });
+    expect(engineRows.status, JSON.stringify(engineRows.body)).toBe(200);
+    expect(engineRows.body.records.length).toBeGreaterThan(0);
+    const actions = await h.call<{ groups: { key: unknown[]; labels: string[] }[] }>('POST', API.readGroup('platform-audit'), { token: admin.token, body: { groupBy: ['action'] } });
+    expect(actions.status, JSON.stringify(actions.body)).toBe(200);
+    const label = (key: string) => actions.body.groups.find((g) => g.key[0] === key)?.labels[0];
+    expect(label('tenant.created')).toBe('إنشاء مركز');
+    expect(label('saas-plan.update')).toBe('saas-plan.update');
+  });
+
   it('the tenant list stays readable for the platform admin (the engine model gains the subscription columns)', async () => {
     const r = await h.call<{ status: string }[]>('GET', API.platform.tenants, { token: admin.token, ip: freshIp() });
     expect(r.status).toBe(200);

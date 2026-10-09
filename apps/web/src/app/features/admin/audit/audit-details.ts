@@ -1,3 +1,5 @@
+import { PLATFORM_AUDIT_ACTION_OPTIONS, type L } from '@ecms/shared';
+
 /** The `details` jsonb of an audit row as readable rows (nested values flattened with dotted keys). Pure; tested. */
 export interface DetailRow {
   key: string;
@@ -21,19 +23,9 @@ export function detailRows(details: unknown, prefix = ''): DetailRow[] {
 }
 
 /**
- * The platform_audit actions the console names in words (platform.audit.actions.<group>.<name>; written by A1, A2, A3
- * and the provisioning code). An unknown action shows its code.
+ * The words of a platform_audit action (registry/platform.ts PLATFORM_AUDIT_ACTION_OPTIONS — the list's labels too), or
+ * null for one without them (the engine's `<model>.<action>` rows, later actions): the console shows its code.
  */
-export const AUDIT_ACTIONS: ReadonlySet<string> = new Set([
-  'tenant.created', 'tenant.provisioned', 'tenant.provision_failed', 'tenant.retry', 'tenant.migrated', 'tenant.suspended', 'tenant.activated',
-  'domain.added', 'domain.verified', 'domain.removed', 'domain.claim_expired',
-  'signup.awaiting_approval', 'signup.approved', 'signup.rejected', 'signup.done',
-  'subscription.extend-trial', 'subscription.exempt', 'subscription.set-founding', 'subscription.set-plan', 'subscription.force-state', 'subscription.note',
-  'staff.created', 'staff.updated', 'staff.archived', 'staff.restored', 'staff.password_reset',
-  'settings.updated', 'secret.set', 'ops_alert.acked', 'odoo.ping', 'odoo.test_otp',
-]);
-
-/** i18n key of an audit action, or null for one the console does not know */
-export function auditActionKey(action: string | null | undefined): string | null {
-  return action && AUDIT_ACTIONS.has(action) ? `platform.audit.actions.${action}` : null;
+export function auditActionLabel(action: string | null | undefined): L | null {
+  return (action && PLATFORM_AUDIT_ACTION_OPTIONS.find((o) => o.value === action)?.label) || null;
 }

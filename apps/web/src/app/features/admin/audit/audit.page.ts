@@ -10,7 +10,7 @@ import { EcmsDialogs, dialogContext } from '../../../core/ui/dialogs';
 import { ListView } from '../../../engine/list/list-view';
 import { ADMIN_TID } from '../admin-tid';
 import { PLATFORM_SCOPE } from '../platform-api';
-import { auditActionKey, detailRows, type DetailRow } from './audit-details';
+import { auditActionLabel, detailRows, type DetailRow } from './audit-details';
 
 interface AuditRow {
   id: number;
@@ -34,7 +34,7 @@ interface AuditRow {
       <dt>{{ 'platform.audit.by' | transloco }}</dt><dd><bdi>{{ ctx.data.row.adminId?.display ?? ('platform.audit.system' | transloco) }}</bdi></dd>
       <dt>{{ 'platform.audit.action' | transloco }}</dt>
       <dd class="action">
-        @if (actionKey(ctx.data.row.action); as k) { <span>{{ k | transloco }}</span> }
+        @if (actionLabel(ctx.data.row.action); as l) { <span>{{ l | l }}</span> }
         <bdi dir="ltr" class="mono code">{{ ctx.data.row.action }}</bdi>
       </dd>
       @if (ctx.data.row.tenantId) { <dt>{{ 'platform.audit.center' | transloco }}</dt><dd><bdi>{{ ctx.data.row.tenantId.display }}</bdi></dd> }
@@ -63,7 +63,7 @@ interface AuditRow {
 export class AuditDialog {
   protected readonly TID = ADMIN_TID;
   protected readonly ctx = dialogContext<{ row: AuditRow; details: DetailRow[] }, void>();
-  protected readonly actionKey = auditActionKey;
+  protected readonly actionLabel = auditActionLabel;
 }
 
 /**
