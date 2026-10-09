@@ -1,28 +1,12 @@
 /*
- * The public sites' stylesheet ("Signal Pro", docs/SAAS-DESIGN.md §5.2). OWNER: S1.
+ * The public sites' stylesheet ("Signal Pro", docs/DESIGN.md §9, docs/SAAS-DESIGN.md §5.2). OWNER: S1.
  * Built by the Angular CLI as a global, NOT injected entry (angular.json: bundleName "site", inject: false); ecms-site
- * links it as /site.css?v=<sha8> (hashed at boot). Fonts resolve relatively (./media/rubik-*.woff2), next to the SPA's.
- * p1-0 skeleton: the self-hosted Rubik and the base tokens; no Taiga here.
+ * links it as /site.css?v=<sha8> (hashed at boot). Rubik is self-hosted: the same @fontsource-variable/rubik files the
+ * SPA uses, resolving as ./media/rubik-*.woff2 next to the SPA's (ecms-site preloads the page language's subset).
+ * No Taiga here: site tokens are `--sp-*`, so nothing collides with the app's `--ecms-*` / `--tui-*`.
+ * Light only (v1, by decision): every colour is explicit, the page reads the same whatever the OS theme.
  */
 @use '@fontsource-variable/rubik';
-
-:root {
-  --s-primary: #dc0022;
-  --s-charcoal: #444444;
-  --s-ink: #2b2b2b;
-  --s-muted: #6b6b6b;
-  --s-surface: #ffffff;
-  --s-surface-2: #f5f5f4;
-  --s-font-body: 'Rubik Variable', system-ui, sans-serif;
-}
-
-html {
-  font-family: var(--s-font-body);
-  color: var(--s-ink);
-  background: var(--s-surface);
-  -webkit-text-size-adjust: 100%;
-}
-
-body {
-  margin: 0;
-}
+@use 'signal-pro';
+@use 'mock-screens';
+@use 'pages';
