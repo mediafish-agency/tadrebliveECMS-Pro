@@ -196,8 +196,10 @@ describe.skipIf(!h.up)('public intake and platform jobs (integration)', () => {
 
   describe('analytics relay and RUM', () => {
     const sent: { url: string; body: Record<string, unknown> }[] = [];
+    // the body says what site.js read from the `ecms_consent` cookie, which travels along (the server checks both)
     const collect = (consent: { analytics: boolean; marketing: boolean }, host = PLATFORM) => h.call('POST', API.publicSite.collect, {
       host, body: { event: 'page_view', page: '/pricing?utm_source=fb', consent: { version: 1, ...consent }, cid: 'cid.abc123', fbp: 'fb.1.123.456' },
+      headers: { cookie: `ecms_consent=v1.${consent.analytics ? 1 : 0}${consent.marketing ? 1 : 0}.1791000000` },
     });
 
     beforeAll(async () => {

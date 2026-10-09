@@ -69,7 +69,7 @@ and to `platform_audit`):
 | Complimentary days | `subscription:override` (owner, accounting) | `exempt_until`: no restriction before that date |
 | Set / unset founding | same | founding = free and active, no timers; unset = a fresh standard trial |
 | Change plan / period | same | now, or at the next renewal (needs an active price for that period) |
-| Force a state | same | any state for an invoiced subscription; a founding one can only be `active` |
+| Force a state | same | any state for an invoiced subscription; a founding one can only be `active`; while billing is off (Phase 1) a state that reduces access (read only, locked, cancelled, ended) is refused — use «إيقاف المركز» (suspension) for an abusive center |
 | Note | same | a timeline entry only |
 
 ## 3. Founding centers

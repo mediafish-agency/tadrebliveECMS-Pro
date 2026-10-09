@@ -24,7 +24,7 @@ import { setOdooClientOptionsForTests } from '../../src/commerce/odoo/odoo.servi
 import { setOtpDeliveryModeForTests } from '../../src/commerce/otp/otp-delivery.js';
 import { putSetting } from '../../src/commerce/settings/platform-settings.js';
 import { platformDb } from '../../src/db/platform-db.js';
-import { leads, otpChallenges, saasSubscriptions, signups, subscriptionEvents, tenants } from '../../src/db/platform.schema.js';
+import { leads, otpChallenges, platformAudit, saasSubscriptions, signups, subscriptionEvents, tenants } from '../../src/db/platform.schema.js';
 import { TokenService } from '../../src/auth/token.service.js';
 import { startFakeOdooServer } from '../fakes/fake-odoo-server.js';
 
@@ -82,7 +82,8 @@ describe.skipIf(!h.up)('self-serve signup (integration)', () => {
     });
 
     it('start answers the same for any phone and sends the code through Odoo (key otp:<signupId>:1, SMS first)', async () => {
-      const r = await h.call<SignupStartResponse>('POST', API.saas.signup.start, { body: startBody(phone) });
+      // the analytics cid is kept because the visitor's consent cookie holds the analytics consent
+      const r = await h.call<SignupStartResponse>('POST', API.saas.signup.start, { body: startBody(phone), headers: { cookie: 'ecms_consent=v1.10.1791000000' } });
       expect(r.status).toBe(200);
       expect(r.body).toMatchObject({ mode: 'instant', otp: { channel: 'sms', resendAfterSec: 60, expiresInSec: 300 } });
       signupId = r.body.signupId;
@@ -183,6 +184,14 @@ describe.skipIf(!h.up)('self-serve signup (integration)', () => {
       const again = await h.call<{ code: string }>('POST', API.saas.handoff, { host, body: { token: handoff }, headers: { 'x-ecms': '1', origin: `http://${host}:4300` } });
       expect(again.status).toBe(401);
       expect(again.body.code).toBe('handoff_invalid');
+    });
+
+    it('the center\'s audit rows never hold the visitor\'s raw ip (only an admin\'s actions do)', async () => {
+      const t = (await tenantBySlug(slug))!;
+      const rows = await platformDb().select({ action: platformAudit.action, ip: platformAudit.ip, adminId: platformAudit.adminId }).from(platformAudit)
+        .where(eq(platformAudit.tenantId, t.id));
+      expect(rows.map((r) => r.action).sort()).toEqual(['signup.done', 'signup.handoff', 'tenant.created', 'tenant.provisioned']);
+      expect(rows.every((r) => r.ip === null && r.adminId === null)).toBe(true);
     });
 
     it('one trial per verified phone: the phone sees its center, a second trial is refused', async () => {

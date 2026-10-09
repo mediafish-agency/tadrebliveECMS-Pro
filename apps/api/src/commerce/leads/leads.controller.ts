@@ -13,23 +13,11 @@ import type { LeadResponse } from '@ecms/shared';
 import type { Request, Response } from 'express';
 import { PlatformApi, Public } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
-import { normalizeHost } from '../../core/tenancy/host.js';
-import { saasError } from '../common/messages.js';
+import { assertSameSite, sameSiteOrigin } from '../common/request.js';
 import { SourcePathSchema } from '../common/schemas.js';
 import { LeadSchema, LeadsService, type LeadInput } from './leads.service.js';
 
 const LEAD_THROTTLE = { default: { limit: 20, ttl: 60_000 } };
-
-/** false when the browser says the form was posted from another site. */
-export function sameSiteOrigin(req: Request): boolean {
-  const origin = req.header('origin');
-  if (!origin || origin === 'null') return !origin;
-  try {
-    return normalizeHost(new URL(origin).host) === normalizeHost(req.hostname);
-  } catch {
-    return false;
-  }
-}
 
 const truthy = (v: unknown): boolean => v === true || v === 'on' || v === '1' || v === 'true' || v === 'yes';
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
@@ -58,7 +46,7 @@ export class PublicLeadsController {
   @Post()
   @HttpCode(200)
   async submit(@Body(new ZodPipe(LeadSchema)) body: LeadInput, @Req() req: Request): Promise<LeadResponse> {
-    if (!sameSiteOrigin(req)) throw saasError('form_rejected', { reason: 'origin' });
+    assertSameSite(req);
     await this.leads.submit(body, req.ip ?? null);
     return { ok: true };
   }

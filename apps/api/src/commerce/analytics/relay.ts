@@ -24,7 +24,7 @@ export interface RelayEvent {
   name: RelayEventName;
   /** `_ecms_cid` (GA4's client id) */
   cid: string | null;
-  /** path + allowlisted query */
+  /** the page's path (never a query or fragment: intake.controller.ts) */
   page: string;
   referrer?: string | null;
   utm?: SaasUtm | null;

@@ -9,15 +9,17 @@
  *                          nextSubscriptionState() — with billing off (Phase 1) a trial ends in `past_due` with full
  *                          access and nothing restricts (enforcement off: blocked; shadow: a `shadow_transition`
  *                          event and an alert, access untouched);
- *  - override()            the admin overrides of §4.6 (audited in platform_audit and subscription_events);
+ *  - override()            the admin overrides of §4.6 (audited in platform_audit and subscription_events); a forced
+ *                          state that reduces access is refused while billing is off (§4.2 rule 6);
  *  - centerView() / detail()  GET /api/subscription (owner) and the console's subscription panel;
  *  - assertInvoiceable()   a free plan (founding) is never invoiced (§4.2 rule 5; Phase 2's checkout calls it).
  */
 import { Injectable } from '@nestjs/common';
 import {
-  SAAS_FOUNDING_PLAN, SAAS_STANDARD_PLAN, accessFor, addDays, cairoToday, nextSubscriptionState, type AccessMode, type CenterSubscriptionView,
-  type LifecycleTimers, type SaasPeriod, type SaasSubscriptionDetail, type SaasSubscriptionDto, type SaasSubscriptionEventDto, type SubscriptionActor,
-  type SubscriptionEventKind, type SubscriptionOverride, type SubscriptionOverrideRequest, type SubscriptionState, type TenantSource, type TransitionResult,
+  SAAS_FOUNDING_PLAN, SAAS_STANDARD_PLAN, accessFor, addDays, cairoToday, isAccessRestriction, nextSubscriptionState, type AccessMode,
+  type CenterSubscriptionView, type LifecycleTimers, type SaasPeriod, type SaasSubscriptionDetail, type SaasSubscriptionDto,
+  type SaasSubscriptionEventDto, type SubscriptionActor, type SubscriptionEventKind, type SubscriptionOverride, type SubscriptionOverrideRequest,
+  type SubscriptionState, type TenantSource, type TransitionResult,
 } from '@ecms/shared';
 import { and, desc, eq, gte, ne, sql } from 'drizzle-orm';
 import { env } from '../../config/env.js';
@@ -120,6 +122,11 @@ export async function createSubscription(tx: PlatformConn, i: CreateSubscription
   return row;
 }
 
+/** Billing is on: enabled in platform_settings and no BILLING_KILL_SWITCH (Phase 1 in production: off). */
+export async function billingEnabled(conn: PlatformConn = platformConn()): Promise<boolean> {
+  return !env().BILLING_KILL_SWITCH && (await getSetting('billing', conn)).enabled;
+}
+
 /** Phase 2's checkout guard (§4.2 rule 5): a free plan / founding center is never invoiced. */
 export function assertInvoiceable(s: Pick<SubscriptionRow, 'billingMode'>, plan: Pick<PlanRow, 'billable'>): void {
   if (s.billingMode === 'free' || !plan.billable) throw saasError('plan_not_billable');
@@ -201,9 +208,9 @@ export class SubscriptionsService {
     if (!s) throw saasError('subscription_not_found');
     const plan = (await planById(s.planId))!;
     const { billing, brand } = await getSettings(['billing', 'brand']);
-    const billingEnabled = billing.enabled && !env().BILLING_KILL_SWITCH;
+    const billingOn = billing.enabled && !env().BILLING_KILL_SWITCH;
     // a subscribe-page view offers a way to pay (RESTRICT_OK) — only once paying is actually possible
-    if (opts.markPayOffered && billingEnabled && s.billingMode === 'invoice' && !s.payOfferedAt && (s.state === 'trialing' || s.state === 'past_due')) {
+    if (opts.markPayOffered && billingOn && s.billingMode === 'invoice' && !s.payOfferedAt && (s.state === 'trialing' || s.state === 'past_due')) {
       await runInPlatformTx(async (tx) => {
         await tx.update(saasSubscriptions).set({ payOfferedAt: now, version: sql`${saasSubscriptions.version} + 1`, updatedAt: now })
           .where(and(eq(saasSubscriptions.id, s.id), sql`${saasSubscriptions.payOfferedAt} is null`));
@@ -212,7 +219,7 @@ export class SubscriptionsService {
     return {
       state: s.state, access: accessFor(s.state), plan: { code: plan.code, name: plan.name }, billingMode: s.billingMode, period: s.period,
       trialEndsAt: s.trialEndsAt, currentPeriodEnd: s.currentPeriodEnd, graceEndsAt: s.graceEndsAt, readOnlyEndsAt: s.readOnlyEndsAt,
-      lockedEndsAt: s.lockedEndsAt, cancelAtPeriodEnd: s.cancelAtPeriodEnd, daysLeft: daysLeft(s, cairoToday(now)), billingEnabled,
+      lockedEndsAt: s.lockedEndsAt, cancelAtPeriodEnd: s.cancelAtPeriodEnd, daysLeft: daysLeft(s, cairoToday(now)), billingEnabled: billingOn,
       contactWhatsApp: brand.salesWhatsApp,
     };
   }
@@ -320,6 +327,8 @@ export class SubscriptionsService {
           if (!to) throw invalid('state');
           if (to === s.state) throw invalid('same_state');
           if (s.billingMode === 'free' && to !== 'active') throw invalid('free_plan');
+          // §4.2 rule 6: while billing is off nothing restricts a center (no way to pay) — not even an admin's force
+          if (isAccessRestriction(accessFor(s.state), accessFor(to)) && !(await billingEnabled(tx))) throw invalid('billing_off');
           patch = { state: to, ...forcedTimers(s, to, today, lc) };
           details['state'] = to;
           break;

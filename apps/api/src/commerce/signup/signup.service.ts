@@ -22,7 +22,7 @@ import {
   type ProvisionStatus, type SaasConsents, type SaasPeriod, type SignupCompleteRequest, type SignupMode, type SignupSlugCheck, type SignupStartResponse,
   type SignupStatus, type SignupStatusResponse, type SignupVerifyResponse,
 } from '@ecms/shared';
-import { and, count, eq, gt, inArray, isNotNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, count, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { hashPassword } from '../../auth/password.js';
 import { env, isProd } from '../../config/env.js';
 import { findPgError } from '../../core/http/error-mapping.js';
@@ -37,6 +37,7 @@ import { AnalyticsRelay } from '../analytics/relay.js';
 import { assertHuman, FORM_TOKEN_MIN_SEC } from '../common/form-guard.js';
 import { ipHash, phoneHash } from '../common/keys.js';
 import { saasError, TRIAL_USED_MESSAGE } from '../common/messages.js';
+import { visitorAudit } from '../common/request.js';
 import { insertLead } from '../leads/leads.service.js';
 import { OtpService } from '../otp/otp.service.js';
 import { planByCode } from '../plans/plans.service.js';
@@ -54,6 +55,8 @@ export const ASSISTED_EXPIRE_DAYS = 30;
 export const HANDOFF_WINDOW_MS = 10 * 60_000;
 /** handoff links minted per signup at most */
 const HANDOFF_MAX_PER_SIGNUP = 10;
+/** a `provisioning` signup still without its center after this long was interrupted (the sweep settles it) */
+const ORPHAN_AFTER_MS = 10 * 60_000;
 
 export interface StartInput {
   ownerName: string;
@@ -122,7 +125,11 @@ export class SignupService {
         const r = await this.otp.issue({ purpose: 'signup', phoneE164: i.phoneE164, lang: i.lang, ip, id: publicId, prefer: 'sms_first' });
         if (r.delivery?.unavailable) mode = 'assisted';
         else {
-          await platformConn().update(signups).set({ status: 'otp_sent', updatedAt: new Date() }).where(eq(signups.id, row!.id));
+          // only from `started`: a complete racing this start (while the code was on its way) already made it an
+          // assisted request awaiting approval, which must not turn back into an OTP signup
+          const moved = await platformConn().update(signups).set({ status: 'otp_sent', updatedAt: new Date() })
+            .where(and(eq(signups.id, row!.id), eq(signups.status, 'started'))).returning({ id: signups.id });
+          if (!moved.length) return { signupId: publicId, mode: 'assisted', otp: null };
           // docs/ODOO-ECMS-API.md §9: a failed delivery is the visitor's otp_delivery_failed; the challenge stays, so
           // the wizard keeps the signup id from the details and offers «إعادة الإرسال» after the cooldown
           if (r.delivery && !r.delivery.sent) throw saasError('otp_delivery_failed', { signupId: publicId, resendAfterSec: r.info.resendAfterSec });
@@ -240,7 +247,7 @@ export class SignupService {
       });
       await tx.update(signups).set({ leadId: lead.id }).where(eq(signups.id, s.id));
     });
-    await platformAuditLog('signup.awaiting_approval', null, { signupId: s.id });
+    await visitorAudit('signup.awaiting_approval', null, { signupId: s.id });
     return this.statusOf(await this.byPublicId(s.publicId), null);
   }
 
@@ -363,7 +370,8 @@ export class SignupService {
   /* ------------------------------------------------------------------ the sweep (commerce/jobs.ts, every 15 min) */
 
   /**
-   * - provisioning / failed signups follow their center (done → handoff possible, analytics; failed → error);
+   * - provisioning / failed signups follow their center (done → handoff possible, analytics; failed → error); one
+ *   left in provisioning without a center for 10 minutes is linked to the center made for it, or failed;
    * - unverified signups (started, otp_sent) expire after 24 h; verified ones too, after becoming a `signup_abandoned`
    *   lead when the owner gave marketing consent;
    * - assisted signups nobody decided expire after 30 days. Expiring clears the password hash.
@@ -372,6 +380,16 @@ export class SignupService {
     let reconciled = 0;
     let expired = 0;
     let abandonedLeads = 0;
+    // a signup left in `provisioning` without its center (the process stopped between the claim and the center's
+    // transaction, or before the link was written): link the center made for it, else it failed — otherwise it would
+    // hold its slug and count as the phone's trial forever
+    const orphans = await platformConn().select({ id: signups.id }).from(signups).where(and(
+      eq(signups.status, 'provisioning'), isNull(signups.tenantId), lt(signups.updatedAt, new Date(now.getTime() - ORPHAN_AFTER_MS))));
+    for (const o of orphans) {
+      const [t] = await platformConn().select({ id: tenants.id }).from(tenants).where(eq(tenants.signupId, o.id)).limit(1);
+      if (t) await platformConn().update(signups).set({ tenantId: t.id, updatedAt: now }).where(and(eq(signups.id, o.id), isNull(signups.tenantId)));
+      else if (await this.markFailed(o.id, 'interrupted before the center was created')) reconciled++;
+    }
     const pending = await platformConn().select().from(signups).where(and(inArray(signups.status, ['provisioning', 'failed']), isNotNull(signups.tenantId)));
     for (const s of pending) if (await this.reconcile(s)) reconciled++;
 
@@ -509,13 +527,14 @@ export class SignupService {
     if (!s) return false;
     if (s.leadId) await platformConn().update(leads).set({ tenantId: t.id, updatedAt: new Date() }).where(eq(leads.id, s.leadId));
     this.analytics.signUp(s.cid, s.publicId);
-    await platformAuditLog('signup.done', t.id, { signupId: s.id });
+    await visitorAudit('signup.done', t.id, { signupId: s.id });
     this.log.log({ msg: 'signup done', signupId: s.id, tenantId: t.id });
     return true;
   }
 
+  /** provisioning → failed: the error kept; the password hash goes (a retried center uses the copy its own row holds). */
   private async markFailed(id: number, error: string): Promise<boolean> {
-    const r = await platformConn().update(signups).set({ status: 'failed', error: error.slice(0, 500), updatedAt: new Date() })
+    const r = await platformConn().update(signups).set({ status: 'failed', error: error.slice(0, 500), ownerPasswordHash: null, updatedAt: new Date() })
       .where(and(eq(signups.id, id), eq(signups.status, 'provisioning'))).returning({ id: signups.id });
     return r.length > 0;
   }

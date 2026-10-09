@@ -1,7 +1,9 @@
 /**
  * The signup wizard's API (API.saas.signup.*; platform host only, no sign-in; docs/SAAS-DESIGN.md §5.4). `:id` is the
  * signup's PUBLIC id (uuid). The signup JWT travels as `Authorization: Bearer` (complete, and status for the handoff
- * link). Every route is throttled in memory on top of the DB-counted limits of the services.
+ * link). Every route is throttled in memory on top of the DB-counted limits of the services; the POSTs refuse a
+ * cross-site Origin (common/request.ts). The analytics cid of start is kept only when the visitor's `ecms_consent`
+ * cookie holds the analytics consent (it feeds the server-side sign_up event).
  *   POST start · POST :id/otp/resend · POST :id/verify · POST :id/complete · GET :id/status · GET slug?s=[&id=] | ?name=[&nameEn=]
  * Also GET /api/public/form-token (the signed time trap of every public form; any host).
  */
@@ -18,6 +20,7 @@ import { bearerToken } from '../../auth/guards/jwt-auth.guard.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { ctx } from '../../core/tenancy/tenant-context.js';
 import { FORM_TOKEN_MAX_AGE_SEC, FORM_TOKEN_MIN_SEC, issueFormToken } from '../common/form-guard.js';
+import { assertSameSite, storedConsent } from '../common/request.js';
 import { EgMobileSchema, GOVERNORATE_VALUES, LangSchema, UtmSchema, idText } from '../common/schemas.js';
 import { SignupService } from './signup.service.js';
 
@@ -70,9 +73,11 @@ export class SignupController {
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   start(@Body(new ZodPipe(SignupStartSchema)) b: z.infer<typeof SignupStartSchema>, @Req() req: Request): Promise<SignupStartResponse> {
+    assertSameSite(req);
     return this.signup.start({
       ownerName: b.ownerName, phoneE164: b.phone, consents: { terms: true, privacy: true, marketing: b.consents.marketing, versions: b.consents.versions },
-      planCode: b.planCode ?? null, period: b.period ?? null, utm: b.utm, cid: b.cid, lang: b.lang, website: b.website, formToken: b.formToken,
+      planCode: b.planCode ?? null, period: b.period ?? null, utm: b.utm, cid: storedConsent(req)?.analytics ? b.cid : null, lang: b.lang,
+      website: b.website, formToken: b.formToken,
     }, req.ip ?? null);
   }
 
@@ -81,6 +86,7 @@ export class SignupController {
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   resend(@Param('id') id: string, @Body(new ZodPipe(ResendSchema)) b: z.infer<typeof ResendSchema>, @Req() req: Request): Promise<OtpChallengeInfo> {
+    assertSameSite(req);
     return this.signup.resend(publicIdOf(id), b?.lang ?? ctx().lang, req.ip ?? null);
   }
 
@@ -88,7 +94,8 @@ export class SignupController {
   @Post(':id/verify')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
-  verify(@Param('id') id: string, @Body(new ZodPipe(VerifySchema)) b: z.infer<typeof VerifySchema>): Promise<SignupVerifyResponse> {
+  verify(@Param('id') id: string, @Body(new ZodPipe(VerifySchema)) b: z.infer<typeof VerifySchema>, @Req() req: Request): Promise<SignupVerifyResponse> {
+    assertSameSite(req);
     return this.signup.verify(publicIdOf(id), b.code);
   }
 
@@ -97,6 +104,7 @@ export class SignupController {
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   complete(@Param('id') id: string, @Body(new ZodPipe(SignupCompleteSchema)) b: z.infer<typeof SignupCompleteSchema>, @Req() req: Request): Promise<SignupStatusResponse> {
+    assertSameSite(req);
     return this.signup.complete(publicIdOf(id), b, bearerToken(req));
   }
 

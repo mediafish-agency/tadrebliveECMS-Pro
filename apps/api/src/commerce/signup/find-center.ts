@@ -6,7 +6,8 @@
  *     either way, and `otp.channel` is always null;
  *  2. verify {challengeId, code}: the owner's centers, matched by the challenge's phone hash (the raw phone is never
  *     stored). Meta authentication templates carry only codes: links are never sent in a message.
- * With OTP delivery off, start answers 503 otp_not_configured for every phone.
+ * With OTP delivery off, start answers 503 otp_not_configured for every phone. Both POSTs refuse a cross-site Origin
+ * (common/request.ts): a page elsewhere must not make its visitors' browsers send codes to owner phones.
  */
 import { randomUUID } from 'node:crypto';
 import { Body, Controller, HttpCode, Injectable, Post, Req } from '@nestjs/common';
@@ -21,6 +22,7 @@ import { tenants } from '../../db/platform.schema.js';
 import { honeypotFilled } from '../common/form-guard.js';
 import { phoneHash } from '../common/keys.js';
 import { saasError } from '../common/messages.js';
+import { assertSameSite } from '../common/request.js';
 import { EgMobileSchema, LangSchema } from '../common/schemas.js';
 import { OtpService } from '../otp/otp.service.js';
 import { getSetting, platformConn } from '../settings/platform-settings.js';
@@ -70,13 +72,15 @@ export class FindCenterController {
   @Post('start')
   @HttpCode(200)
   start(@Body(new ZodPipe(FindCenterStartSchema)) b: z.infer<typeof FindCenterStartSchema>, @Req() req: Request): Promise<FindCenterStartResponse> {
+    assertSameSite(req);
     return this.find.start(b.phone, b.lang, req.ip ?? null, b.website);
   }
 
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Post('verify')
   @HttpCode(200)
-  verify(@Body(new ZodPipe(FindCenterVerifySchema)) b: z.infer<typeof FindCenterVerifySchema>): Promise<FindCenterVerifyResponse> {
+  verify(@Body(new ZodPipe(FindCenterVerifySchema)) b: z.infer<typeof FindCenterVerifySchema>, @Req() req: Request): Promise<FindCenterVerifyResponse> {
+    assertSameSite(req);
     return this.find.verify(b.challengeId, b.code);
   }
 }

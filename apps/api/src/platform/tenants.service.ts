@@ -22,6 +22,7 @@ import { platformDb } from '../db/platform-db.js';
 import { tenantDomains, tenants } from '../db/platform.schema.js';
 import type { TenantRecord } from '../db/types.js';
 import { generatePassword, hashPassword } from '../auth/password.js';
+import { detachedContext } from '../commerce/common/request.js';
 import { SubscriptionsService } from '../commerce/subscriptions/subscriptions.service.js';
 import { platformAuditLog } from './audit.js';
 import { initialSteps, ProvisioningService, type TenantSettings } from './provisioning.service.js';
@@ -112,9 +113,13 @@ export class TenantsService {
       });
       return { row, plan: sub.billingMode === 'free' ? 'free' : 'trial' };
     });
-    await platformAuditLog('tenant.created', t.row.id, { slug: input.slug, source, subscription: input.subscription?.planCode ?? null, billing: t.plan });
+    // a visitor's request (a self-serve signup: nobody is signed in): the center's audit rows and its provisioning run in
+    // a context of their own, so they never record the visitor's raw ip (docs/PRIVACY.md P12) nor share the request's
+    const visitor = !!maybeCtx() && !maybeCtx()?.user;
+    const own = <T>(fn: () => Promise<T>): Promise<T> => (visitor ? runWithContext(detachedContext(), fn) : fn());
+    await own(() => platformAuditLog('tenant.created', t.row.id, { slug: input.slug, source, subscription: input.subscription?.planCode ?? null, billing: t.plan }));
 
-    const run = this.provisioning.run(t.row.id).then(
+    const run = own(() => this.provisioning.run(t.row.id)).then(
       async (done) => {
         await this.callback(() => opts.onProvisioned?.(done), t.row.id);
         return done;
@@ -140,7 +145,7 @@ export class TenantsService {
    */
   private async callback(fn: () => unknown, tenantId: number): Promise<void> {
     try {
-      await runWithContext({ kind: 'public', tenant: null, db: null, platformDb: platformDb(), lang: 'ar', host: '' }, async () => fn());
+      await runWithContext(detachedContext(), async () => fn());
     } catch (err) {
       this.log.error({ msg: 'provisioning callback failed', tenantId, err: errorText(err) });
     }

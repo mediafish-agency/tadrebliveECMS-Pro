@@ -25,8 +25,8 @@ import { apiError } from '../../core/http/errors.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { ctx, currentTenant, runInPlatformTx } from '../../core/tenancy/tenant-context.js';
 import { authHandoffs, tenants } from '../../db/platform.schema.js';
-import { platformAuditLog } from '../../platform/audit.js';
 import { saasError } from '../common/messages.js';
+import { visitorAudit } from '../common/request.js';
 import { HANDOFF_WINDOW_MS } from '../signup/signup.service.js';
 import { sha256Hex, verifyHandoffToken } from '../signup/signup-tokens.js';
 
@@ -57,7 +57,7 @@ export class HandoffService {
     const refresh = await new RefreshTokens(accounts.sessions()).issue(account.id, meta, newFamilyId(user.tokenVersion));
     const accessToken = await this.tokens.signAccess(user.id, user.tokenVersion, accounts.audience);
     ctx().user = user;
-    await platformAuditLog('signup.handoff', t.id, { signupId: h.signupId });
+    await visitorAudit('signup.handoff', t.id, { signupId: h.signupId });
     return { response: { accessToken, expiresIn: ACCESS_TTL_SEC, user: await accounts.sessionUser(user) }, refresh };
   }
 }
