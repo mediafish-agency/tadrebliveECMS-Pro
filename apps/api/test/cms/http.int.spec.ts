@@ -233,6 +233,27 @@ describe('draft preview over HTTP', () => {
     const share = await call('POST', `/api/platform/cms/posts/${post!.id}/share-link`);
     expect(Date.parse((share.json as unknown as CmsPreviewTokenResponse).expiresAt) - Date.now()).toBeGreaterThan((CMS_PREVIEW_TTL.shareSec - 60) * 1000);
   });
+
+  it('a draft with «أحدث المقالات» previews the LIVE posts (never a draft-only or future one)', async (t) => {
+    need(t);
+    const past = new Date(Date.now() - 86_400_000);
+    await cms.db.insert(cmsPosts).values([
+      { kind: 'blog', slug: 'live-in-preview', title: L('مقال منشور للمعاينة', 'Live post'), langs: ['ar', 'en'], bodyMd: L('نص', 'Text'), bodyPublished: L('نص', 'Text'), status: 'published', publishedAt: past },
+      { kind: 'blog', slug: 'draft-in-preview', title: L('مسودة لا تظهر', 'Draft post'), langs: ['ar', 'en'], bodyMd: L('نص', 'Text') },
+      { kind: 'blog', slug: 'future-in-preview', title: L('مقال مجدول لاحقًا', 'Future post'), langs: ['ar', 'en'], bodyMd: L('نص', 'Text'), bodyPublished: L('نص', 'Text'), status: 'published', publishedAt: new Date(Date.now() + 86_400_000) },
+    ]);
+    const page = (await call('POST', API.platform.cms.pages, { body: { slug: 'p/latest-preview', kind: 'standard', title: L('أحدث', 'Latest') } })).json as unknown as CmsPageDto;
+    const latest = newSection('blog-latest', 'latest01');
+    (latest.data as { count: number }).count = 6;
+    expect((await call('PUT', API.platform.cms.pageDraft(page.id), { body: { draft: { ...emptyPageDoc(), sections: [latest] } }, headers: { 'if-match': '"1"' } })).status).toBe(200);
+    const { url } = (await call('POST', API.platform.cms.previewToken(page.id))).json as unknown as CmsPreviewTokenResponse;
+    const html = (await call('GET', url, { perms: null })).text;
+    expect(html).toContain('data-section-id="latest01"');
+    expect(html).toContain('مقال منشور للمعاينة');
+    expect(html).toContain('href="/blog/live-in-preview"');
+    expect(html).not.toContain('مسودة لا تظهر');
+    expect(html).not.toContain('مقال مجدول لاحقًا');
+  });
 });
 
 describe('media over HTTP', () => {

@@ -366,3 +366,5 @@
 // the preview marks a section the live site leaves out (invalid data, hidden in this language); it never ships live
 .section-flag { padding-block: var(--sp-5); }
 .flag-note { padding: 10px 14px; border-radius: var(--sp-r-m); border: 1.5px dashed #7a6cc4; background: #f4f2fd; color: #3d3374; font-size: 14px; }
+// the editor's selected section (site.js sets data-ecms-selected only in the preview frame, on the editor's highlight)
+[data-ecms-selected] { outline: 2px solid #7a6cc4; outline-offset: -2px; scroll-margin-block-start: var(--sp-4); }

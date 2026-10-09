@@ -70,6 +70,11 @@ describe('keys derived from ECMS_SECRET_KEY', () => {
     expect(siteKeyFrom(SECRET)).toMatch(/^[A-Za-z0-9_-]{43}$/);
   });
 
+  it('the site key is the vector ecms-site (site-kit/site-key.ts deriveSiteKey) and deploy/site-check.mjs pin', () => {
+    // 32 bytes of 7: the same vector in apps/api/test/site/server.spec.ts and scripts/test/deploy.spec.ts
+    expect(siteKeyFrom(SECRET)).toBe('06nGWvLkUJi3hQYxiu_vCSe3H27eSvihxK499mQRzL0');
+  });
+
   it('isValidSiteKey accepts exactly the site key', () => {
     const k = siteKeyFrom(SECRET);
     expect(isValidSiteKey(k, k)).toBe(true);

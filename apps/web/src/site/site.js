@@ -15,12 +15,13 @@
  *    captured from the landing URL; kept for the session only once analytics is accepted);
  *  - Core Web Vitals (LCP, CLS, INP) for a 20% sample, no cookie and no identifier, to /api/public/rum;
  *  - the mobile menu closing on Escape and on a click outside; the signup link following the monthly / yearly toggle;
- *    Home / End on the tour tabs; the YouTube facade; the lead forms and «نسيت رابط مركزك؟» through fetch.
+ *    Home / End on the tour tabs; the YouTube facade; the lead forms and «نسيت رابط مركزك؟» through fetch;
+ *  - in the CMS editor's preview frame only (`preview: true`), the preview bridge (@ecms/shared site/preview-protocol.ts).
  */
 (() => {
   const d = document;
 
-  /** @typedef {{ v: 1, lang: 'ar' | 'en', hostKind: 'platform' | 'center', pageType: string, consent: { version: number }, collect: boolean, rumSample: number }} SiteClientConfig */
+  /** @typedef {{ v: 1, lang: 'ar' | 'en', hostKind: 'platform' | 'center', pageType: string, consent: { version: number }, collect: boolean, rumSample: number, preview?: true }} SiteClientConfig */
   /** @typedef {{ leads: string, collect: string, rum: string, formToken: string }} SiteApi */
   /** @typedef {{ version: number, analytics: boolean, marketing: boolean }} Consent */
 
@@ -341,6 +342,57 @@
     a.replaceWith(frame);
     frame.focus();
   });
+
+  /* ---------------------------------------------------------------- the editor's preview frame (preview mode only) */
+
+  // @ecms/shared site/preview-protocol.ts: the frame posts ids and scroll positions only (targetOrigin '*': a sandboxed
+  // frame cannot know its parent's origin, and the editor checks event.source); it obeys highlight / scroll-to only from
+  // its own parent window. Links do not navigate inside the preview.
+  if (cfg.preview && window.parent !== window) {
+    const ID = /^[a-z0-9]{6,24}$/;
+    const MAX = 1000000;
+    /** @param {Record<string, unknown>} m */
+    const post = (m) => { try { parent.postMessage({ source: 'ecms-preview', v: 1, ...m }, '*'); } catch { /* the editor is gone */ } };
+    /** @param {string} id */
+    const section = (id) => /** @type {HTMLElement | null} */ (d.querySelector(`[data-section-id="${id}"]`));
+    const y = /(?:^|[#&])y=(\d{1,7})/.exec(location.hash);
+    addEventListener('load', () => {
+      if (y) scrollTo(0, Math.min(MAX, Number(y[1])));
+      const ids = [...d.querySelectorAll('[data-section-id]')].map((el) => /** @type {HTMLElement} */ (el).dataset['sectionId'] || '');
+      post({ type: 'ready', sections: ids.filter((i) => ID.test(i)).slice(0, 100), height: Math.min(MAX, d.documentElement.scrollHeight) });
+    });
+    d.addEventListener('click', (e) => {
+      const target = /** @type {Element} */ (e.target);
+      if (!target || !target.closest) return;
+      const a = target.closest('a[href]');
+      if (a && !a.matches('a.video-facade[data-youtube]')) {
+        e.preventDefault();
+        const href = a.getAttribute('href') || '';
+        if (href.length <= 500) post({ type: 'link', href });
+      }
+      const s = /** @type {HTMLElement | null} */ (target.closest('[data-section-id]'));
+      const id = s && s.dataset['sectionId'];
+      if (id && ID.test(id)) post({ type: 'select', sectionId: id });
+    }, true);
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
+    let scrolled;
+    addEventListener('scroll', () => {
+      clearTimeout(scrolled);
+      scrolled = setTimeout(() => post({ type: 'scroll', y: Math.min(MAX, Math.max(0, Math.round(scrollY))) }), 150);
+    }, { passive: true });
+    addEventListener('message', (e) => {
+      const m = e.data;
+      if (e.source !== parent || !m || typeof m !== 'object' || m.source !== 'ecms-preview' || m.v !== 1) return;
+      if (m.type === 'highlight') {
+        for (const el of d.querySelectorAll('[data-ecms-selected]')) el.removeAttribute('data-ecms-selected');
+        const el = typeof m.sectionId === 'string' && ID.test(m.sectionId) ? section(m.sectionId) : null;
+        if (el) el.setAttribute('data-ecms-selected', '');
+      } else if (m.type === 'scroll-to' && typeof m.sectionId === 'string' && ID.test(m.sectionId)) {
+        const el = section(m.sectionId);
+        if (el) el.scrollIntoView({ block: 'start' });
+      }
+    });
+  }
 
   /* ---------------------------------------------------------------- forms */
 

@@ -4,16 +4,18 @@
  * their active prices, the site settings (brand, signup mode, lifecycle, analytics switch: never a secret) and every
  * media item the page and the globals reference — handed to the site-kit seam `renderPreviewDocument()`, the same
  * renderer ecms-site uses for live pages. The page's public path (never /__preview/…) is what canonical, hreflang and
- * the active menu item derive from.
+ * the active menu item derive from. The LIVE posts and categories (the rows ecms-site loads: site/db.ts POSTS_SQL /
+ * CATEGORIES_SQL, site/store.ts sitePostsView) go in as `posts`, so `blog-latest` and `help-search` show real posts.
+ * No `tracking`: the editor's frame URL never carries campaign keys (a lead form's hidden utm fields are live-only).
  *
- * A blog / help post (§5.3: «preview in the same iframe») is previewed through the same entry point until the seam has
- * a post view: a page of the post's title, its cover and its Markdown DRAFT in `rich-text` sections (the renderer's own
- * Markdown rules — links, `/files/` images, callouts — exactly as live), at the post's public path. The blog layout
- * around it (date, author, table of contents) is the live view's; switching to the seam's post entry point, once S1
- * adds one, changes only postInput().
+ * A blog / help post (§5.3: «preview in the same iframe») is previewed through the same entry point: the seam's view
+ * entry point (renderPlatformView) is live-only (`preview: false`), so the preview is a page of the post's title, its
+ * cover and its Markdown DRAFT in `rich-text` sections (the renderer's own Markdown rules — links, `/files/` images,
+ * callouts — exactly as live), at the post's public path. The blog layout around it (date, author, table of contents)
+ * is the live view's; switching to a preview post entry point, once the seam has one, changes only postInput().
  */
 import { Injectable } from '@nestjs/common';
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
   DEFAULT_PLATFORM_SETTINGS, SAAS_CURRENCY, SAAS_VAT_RATE, emptySeo, newSection, parsePageDoc, parsePlatformSetting, siteSeoSchema,
   type CmsGlobalKey, type CmsPostKind, type L, type Lang, type PlatformSettingKey, type PlatformSettings, type SaasPlansResponse, type SaasPublicPlan,
@@ -27,7 +29,9 @@ import { env, isProd } from '../config/env.js';
 import { publicUrl } from '../core/tenancy/host.js';
 import type { PlatformConn } from '../db/types.js';
 import { cmsCategories, cmsGlobals, cmsMedia, cmsPages, cmsPosts, platformSettings, saasPlanPrices, saasPlans } from '../db/platform.schema.js';
-import type { PreviewRenderInput, SiteGlobalsView, SiteMediaView, SitePageView, SiteSettingsView } from '../site-kit/api.js';
+import type { PreviewRenderInput, SiteGlobalsView, SiteMediaView, SitePageView, SitePostsView, SiteSettingsView } from '../site-kit/api.js';
+import { CATEGORIES_SQL, POSTS_SQL } from '../site/db.js';
+import { sitePostsView, type RawCategory, type RawPost } from '../site/store.js';
 
 const GLOBAL_VIEW_KEYS: Record<keyof SiteGlobalsView, CmsGlobalKey> = {
   nav: 'nav', footer: 'footer', seoDefaults: 'seo_defaults', announcement: 'announcement', consentTexts: 'consent_texts', contact: 'contact', social: 'social',
@@ -72,6 +76,13 @@ export async function loadSiteSettings(conn: PlatformConn): Promise<SiteSettings
     lifecycle: get('lifecycle'),
     collect: (analytics.ga4Enabled && !!analytics.ga4Id) || (analytics.metaEnabled && !!analytics.pixelId),
   };
+}
+
+/** The live posts and categories exactly as ecms-site loads them (its SQL and its row checks). */
+export async function loadLivePosts(conn: PlatformConn): Promise<SitePostsView> {
+  const posts = (await conn.execute(sql.raw(POSTS_SQL))).rows as unknown as RawPost[];
+  const categories = (await conn.execute(sql.raw(CATEGORIES_SQL))).rows as unknown as RawCategory[];
+  return sitePostsView(posts, categories);
 }
 
 /** The `rich-text` block's limit per language (site/blocks.ts richTextSchema): a longer post body spans several sections. */
@@ -160,7 +171,10 @@ export class PreviewService {
       globals[view] = draft?.success ? draft.data : published?.success ? published.data : null;
     }
 
+    const posts = await loadLivePosts(conn);
     const ids = referencedMediaIds(globals, referencedMediaIds(page.doc));
+    // the post cards' covers (blog-latest)
+    for (const p of posts.blog) if (p.coverMediaId) ids.add(p.coverMediaId);
     const mediaRows = ids.size
       ? await conn.select().from(cmsMedia).where(and(inArray(cmsMedia.id, [...ids]), isNull(cmsMedia.deletedAt)))
       : [];
@@ -176,6 +190,7 @@ export class PreviewService {
       plans: await loadPublicPlans(conn),
       settings: await loadSiteSettings(conn),
       media,
+      posts,
     };
   }
 }

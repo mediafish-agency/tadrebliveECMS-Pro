@@ -22,13 +22,25 @@ export const SITE_SESSION_OPTIONS = '-c default_transaction_read_only=on -c stat
  */
 export const SITE_QUERY_TIMEOUT_MS = 8_000;
 
+/**
+ * SITE_DATABASE_URL as the pool takes it: an `options` in the URL (the read-only fallback URL of docs/OPS.md §12.1) is
+ * MERGED with SITE_SESSION_OPTIONS — node-postgres would otherwise let the URL's `options` replace them and lose the
+ * timeouts. SITE_SESSION_OPTIONS come last, so they win over the same setting in the URL.
+ */
+export function siteUrlConfig(raw: string): { connectionString: string; options: string } {
+  const url = new URL(raw);
+  const urlOptions = url.searchParams.get('options') ?? '';
+  url.searchParams.delete('options');
+  return { connectionString: url.toString(), options: `${urlOptions} ${SITE_SESSION_OPTIONS}`.trim() };
+}
+
 export function createSitePool(): pg.Pool {
   const e = env();
   const common = {
     max: SITE_POOL_MAX, idleTimeoutMillis: 60_000, connectionTimeoutMillis: 8_000, query_timeout: SITE_QUERY_TIMEOUT_MS, keepAlive: true, application_name: 'ecms-site',
   };
   const pool = e.SITE_DATABASE_URL
-    ? new pg.Pool({ ...common, connectionString: e.SITE_DATABASE_URL, ssl: baseConn().ssl, options: SITE_SESSION_OPTIONS })
+    ? new pg.Pool({ ...common, ...siteUrlConfig(e.SITE_DATABASE_URL), ssl: baseConn().ssl })
     : new pg.Pool({ ...baseConn(), ...common, database: e.PLATFORM_DB, options: SITE_SESSION_OPTIONS });
   // a dropped connection must reject its query, never crash the process
   pool.on('error', () => undefined);
@@ -44,13 +56,14 @@ const PAGES_SQL = `
    WHERE p.status <> 'archived'
    ORDER BY p.id`;
 const GLOBALS_SQL = `SELECT key, published FROM cms_globals WHERE published IS NOT NULL`;
-const POSTS_SQL = `
+/** The live posts, newest first (exported: the API's draft preview loads the same rows for blog-latest / help-search). */
+export const POSTS_SQL = `
   SELECT id, kind, slug, category_id AS "categoryId", title, excerpt, body_published AS body, cover_media_id AS "coverMediaId",
          author_name AS "authorName", tags, seo, langs, published_at AS "publishedAt", updated_at AS "updatedAt", featured
     FROM cms_posts
    WHERE ${LIVE_POST} AND (published_at IS NULL OR published_at <= now())
    ORDER BY published_at DESC NULLS LAST, id DESC`;
-const CATEGORIES_SQL = `SELECT id, kind, slug, name, description, icon, sort FROM cms_categories WHERE active ORDER BY sort, id`;
+export const CATEGORIES_SQL = `SELECT id, kind, slug, name, description, icon, sort FROM cms_categories WHERE active ORDER BY sort, id`;
 const REDIRECTS_SQL = `SELECT from_path AS "fromPath", to_path AS "toPath", code FROM cms_redirects`;
 const MEDIA_SQL = `SELECT id, mime, width, height, variants, og_variant AS "ogVariant", alt, focal FROM cms_media WHERE deleted_at IS NULL`;
 const PLANS_SQL = `

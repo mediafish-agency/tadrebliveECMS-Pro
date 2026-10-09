@@ -244,6 +244,6 @@ describe('the site’s own views', () => {
     // the preview (a sandbox without cookies) asks no consent and sends no beacon
     const p = renderPreviewDocument(draft(page(docOf([hero()])))).html;
     expect(p).not.toContain('data-consent-banner');
-    expect(JSON.parse(/<script type="application\/json" id="ecms-site">([^<]*)<\/script>/.exec(p)![1]!)).toMatchObject({ collect: false, rumSample: 0 });
+    expect(JSON.parse(/<script type="application\/json" id="ecms-site">([^<]*)<\/script>/.exec(p)![1]!)).toMatchObject({ collect: false, rumSample: 0, preview: true });
   });
 });

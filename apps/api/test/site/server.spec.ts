@@ -14,7 +14,7 @@ import { siteKeyMatches } from '../../src/site-kit/site-key.js';
 import type { WebAssets } from '../../src/site/assets.js';
 import { fontUrl, spaIndexResponse } from '../../src/site/assets.js';
 import { HtmlCache, PayloadCache, PAYLOAD_MAX_BYTES, etagMatches, htmlCacheKey, weakEtag } from '../../src/site/cache.js';
-import { SITE_QUERY_TIMEOUT_MS, SITE_SESSION_OPTIONS } from '../../src/site/db.js';
+import { SITE_QUERY_TIMEOUT_MS, SITE_SESSION_OPTIONS, siteUrlConfig } from '../../src/site/db.js';
 import { WindowLimiter } from '../../src/site/limiter.js';
 import { clientIp, createSiteServer, isInternalCaller, parseQuery, trackingQuery } from '../../src/site/server.js';
 import { SiteStore, buildSnapshot, type SiteData, type SiteSource } from '../../src/site/store.js';
@@ -394,6 +394,16 @@ describe('pieces behind the server', () => {
     expect(SITE_QUERY_TIMEOUT_MS).toBeLessThanOrEqual(10_000);
   });
 
+  it('SITE_DATABASE_URL: an `options` in the URL is merged with the session settings, never replaces them', () => {
+    const plain = siteUrlConfig('postgres://ecms_site_ro:pw%2Fx@db.example:5432/ecms_platform?sslmode=require');
+    expect(plain).toEqual({ connectionString: 'postgres://ecms_site_ro:pw%2Fx@db.example:5432/ecms_platform?sslmode=require', options: SITE_SESSION_OPTIONS });
+    const fallback = siteUrlConfig('postgres://ecms_app:pw@db.example:5432/ecms_platform?options=-c%20default_transaction_read_only%3Don%20-c%20statement_timeout%3D9000&sslmode=require');
+    expect(fallback.connectionString).toBe('postgres://ecms_app:pw@db.example:5432/ecms_platform?sslmode=require');
+    // the URL's settings first, ours last: ours win (statement_timeout=5000 after the URL's 9000)
+    expect(fallback.options).toBe(`-c default_transaction_read_only=on -c statement_timeout=9000 ${SITE_SESSION_OPTIONS}`);
+    expect(fallback.options.lastIndexOf('statement_timeout=5000')).toBeGreaterThan(fallback.options.indexOf('statement_timeout=9000'));
+  });
+
   it('site key: the API’s HKDF derivation (empty salt, info ecms:site-key), compared in constant time', () => {
     expect(KEY).toBe('5n_2mpMq5MCheSaXfWXFZAtRlIT2NwBCPOwXE5OVDE0');
     // the vector shared with the API's cms/site-key.ts siteKeyFrom() (its tokens.spec secret: 32 bytes of 7)
@@ -415,6 +425,25 @@ describe('pieces behind the server', () => {
     expect(clientIp(req('198.51.100.1', { 'x-forwarded-for': '6.6.6.6' }))).toBe('198.51.100.1');
     expect(parseQuery('utm_source=a&fbclid=b&gclid=c&utm_x=d&a=1&a=2&' + 'k'.repeat(50) + '=1')).toEqual({ a: '1' });
     expect(trackingQuery('utm_source=%20a%20&utm_source=b&utm_x=1&fbclid=' + 'f'.repeat(400) + '&gclid=&a=1')).toEqual({ utm_source: 'a', fbclid: 'f'.repeat(300) });
+  });
+
+  it('snapshot: a redirect row written outside the CMS hook is served in its WHATWG serialization (never a raw non-ASCII Location)', () => {
+    const d = data(3);
+    d.redirects = [
+      { fromPath: '/مقال-قديم/', toPath: '/blog/مقال جديد', code: 301 },
+      { fromPath: '/ext', toPath: 'https://Example.COM/دليل?x=1', code: 302 },
+      { fromPath: '/dots', toPath: '/a/../pricing', code: 301 },
+      { fromPath: '/escape', toPath: '/\\evil.com', code: 301 },
+      { fromPath: '/already', toPath: '/%D9%85', code: 301 },
+    ];
+    const s = buildSnapshot(d);
+    expect(Object.fromEntries(s.redirects)).toEqual({
+      '/%D9%85%D9%82%D8%A7%D9%84-%D9%82%D8%AF%D9%8A%D9%85': { to: '/blog/%D9%85%D9%82%D8%A7%D9%84%20%D8%AC%D8%AF%D9%8A%D8%AF', code: 301 },
+      '/ext': { to: 'https://example.com/%D8%AF%D9%84%D9%8A%D9%84?x=1', code: 302 },
+      '/dots': { to: '/pricing', code: 301 },
+      '/already': { to: '/%D9%85', code: 301 },
+    });
+    for (const { to } of s.redirects.values()) expect(to).toMatch(/^[\x21-\x7e]+$/);
   });
 
   it('snapshot: drops unknown kinds, unsafe redirects and bad rows; defaults the settings; groups plans', () => {

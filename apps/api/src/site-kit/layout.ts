@@ -191,6 +191,8 @@ export function renderDocument(d: DocumentInput, now: Date = new Date()): string
     // the preview (an opaque-origin sandbox in the editor) sends no beacon and asks no consent: it has no cookies
     v: 1, lang, hostKind: 'platform', pageType: d.pageType, consent: { version: ctx.globals.consentTexts?.version ?? 1 },
     collect: ctx.settings.collect && !ctx.preview, rumSample: ctx.preview ? 0 : RUM_SAMPLE_RATE,
+    // the editor's frame only: site.js talks to the editor (click-to-select, scroll restore)
+    ...(ctx.preview ? { preview: true as const } : {}),
   };
   const body = join([announcement(ctx, now), header(ctx, d.otherLangPath), html`<main id="main">${d.main}</main>`, footer(ctx, d.otherLangPath, now), ctx.preview ? '' : consent(ctx)]);
   const sprite = spriteFor(body.html);

@@ -28,7 +28,7 @@ npm run start:site -w @ecms/api          # node --env-file-if-exists=.env dist/s
 | Env | Meaning |
 |---|---|
 | `SITE_PORT` | Loopback port (default 3001). Caddy proxies the platform host's public paths here. |
-| `SITE_DATABASE_URL` | `postgres://ecms_site_ro:…@…/ecms_platform` — the SELECT-only role (column grants on `tenants`). Setting it also makes `ECMS_SECRET_KEY` required. **Unset in development:** the app's connection is used with `default_transaction_read_only=on` (guards against bugs only). |
+| `SITE_DATABASE_URL` | `postgres://ecms_site_ro:…@…/ecms_platform` — the SELECT-only role (column grants on `tenants`). Setting it also makes `ECMS_SECRET_KEY` required. An `options` in the URL (the read-only fallback URL of OPS §12.1) is merged with the session settings, which come last and win: the statement, lock and idle-in-transaction timeouts always apply. **Unset in development:** the app's connection is used with `default_transaction_read_only=on` (guards against bugs only). |
 | `WEB_DIST_DIR` | The web build (`…/browser`): `site.css`, `site.js`, `index.html` (the SPA-index fallback), fonts. Default: the release layout, then `apps/web/dist/web/browser`. |
 | `SITE_CACHE_MB` | HTML cache size (default 64). |
 | `ECMS_SECRET_KEY` | Derives the purge key (below). Without it purges are refused and only the 15 s poll refreshes. |
@@ -60,7 +60,7 @@ Arabic at `/…`, English at `/en/…`. GET and HEAD only (405 with `Allow: GET,
 | Anything else | 404 with the published `system_404` page (else the built-in one); a render failure is 500 with the `system_500` page. Neither is ever cached. |
 | Any other host | The SPA `index.html` bytes as they are (`no-cache`, no CSP header): the Phase 3 fallback. `robots.txt` there is `Disallow: /`. |
 
-Before the first snapshot loads (DB unreachable at boot) every page is 503 with `Retry-After: 10`.
+ecms-site opens its port only after the first snapshot loads: while the DB is unreachable at boot, Caddy gets no answer, retries, then shows its fallback page (`site-fallback.html`, 503), and `deploy/site-check.mjs` waits for the port. A snapshot that is somehow missing still answers 503 with `Retry-After: 10`.
 
 ## 4. Data and refresh
 

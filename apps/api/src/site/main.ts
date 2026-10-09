@@ -5,7 +5,9 @@
  * apps/api/src/site-kit, and never opens a tenant pool or loads Nest.
  *
  * Boot: hash the web build's site.css / site.js, derive the site key, load the snapshot (retrying until the DB answers),
- * listen, then poll `site_state` every 15 s. SIGTERM / SIGINT close the server and the pool.
+ * THEN listen — a restart never answers a bare 503: until the port opens Caddy retries and then shows its fallback page
+ * (deploy/site-check.mjs waits for the port) — and poll `site_state` every 15 s. SIGTERM / SIGINT close the server and
+ * the pool.
  * Contracts: @ecms/shared site/dto.ts (headers, SitePurgeRequest), site/paths.ts (SITE_INTERNAL_PATHS).
  */
 import { env } from '../config/env.js';
@@ -43,7 +45,7 @@ const server = createSiteServer({
   log,
 });
 
-/** Load until the DB answers (the process serves 503 meanwhile), then keep polling the epoch. */
+/** Load until the DB answers (the port stays closed meanwhile), then keep polling the epoch. */
 async function boot(): Promise<void> {
   for (let attempt = 1; !store.snapshot; attempt++) {
     try {
@@ -75,8 +77,9 @@ const poll = setInterval(() => {
 }, EPOCH_POLL_MS);
 poll.unref();
 
-server.listen(e.SITE_PORT, e.BIND, () => log('info', `ecms-site listening on ${e.BIND}:${e.SITE_PORT}`, { web: webDir, css: assets.urls.css }));
-void boot();
+void boot().then(() => {
+  server.listen(e.SITE_PORT, e.BIND, () => log('info', `ecms-site listening on ${e.BIND}:${e.SITE_PORT}`, { web: webDir, css: assets.urls.css }));
+});
 
 const stop = () => {
   clearInterval(poll);

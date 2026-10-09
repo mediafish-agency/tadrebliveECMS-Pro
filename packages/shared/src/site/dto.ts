@@ -61,6 +61,11 @@ export interface SiteClientConfig {
   collect: boolean;
   /** share of page views that send Core Web Vitals (0–1) */
   rumSample: number;
+  /**
+   * only in the CMS editor's preview frame (`/__preview/<token>`): site.js then runs the preview bridge (preview-protocol.ts
+   * — ready / select / link / scroll to the editor, highlight / scroll-to from it); absent on the live sites
+   */
+  preview?: true;
 }
 
 /* ------------------------------------------------------------------ consent */

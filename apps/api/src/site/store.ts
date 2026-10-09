@@ -120,6 +120,19 @@ function postView(r: RawPost): SitePostView | null {
   };
 }
 
+/**
+ * The posts and categories the data-bound blocks and views read, from the rows POSTS_SQL / CATEGORIES_SQL return (bad
+ * rows dropped or defaulted). Also the API's draft preview's `posts` input, so `blog-latest` / `help-search` preview
+ * with exactly the live posts.
+ */
+export function sitePostsView(rows: readonly RawPost[], categoryRows: readonly RawCategory[]): { blog: SitePostView[]; help: SitePostView[]; categories: SiteCategoryView[] } {
+  const categories = categoryRows.filter((c) => c.kind === 'blog' || c.kind === 'help').map((c): SiteCategoryView => ({
+    id: c.id, kind: c.kind as 'blog' | 'help', slug: c.slug, name: asL(c.name), description: asL(c.description), icon: c.icon, sort: c.sort,
+  }));
+  const posts = rows.map(postView).filter((p): p is SitePostView => !!p);
+  return { blog: posts.filter((p) => p.kind === 'blog'), help: posts.filter((p) => p.kind === 'help'), categories };
+}
+
 function mediaView(r: RawMedia): SiteMediaView | null {
   if (r.mime !== 'image/png' && r.mime !== 'image/jpeg' && r.mime !== 'image/webp') return null;
   const variants = Array.isArray(r.variants) ? (r.variants as SiteMediaView['variants']).filter((v) => v && typeof v.path === 'string' && Number.isFinite(v.w)) : [];
@@ -224,12 +237,8 @@ export function buildSnapshot(d: SiteData, now = Date.now()): Snapshot {
     const o = obj(g.published);
     if (k && o) (globals as unknown as Record<string, unknown>)[k] = GLOBAL_SHAPES[k](o);
   }
-  const categories = d.categories.filter((c) => c.kind === 'blog' || c.kind === 'help').map((c): SiteCategoryView => ({
-    id: c.id, kind: c.kind as 'blog' | 'help', slug: c.slug, name: asL(c.name), description: asL(c.description), icon: c.icon, sort: c.sort,
-  }));
-  const posts = d.posts.map(postView).filter((p): p is SitePostView => !!p);
-  const blog = posts.filter((p) => p.kind === 'blog');
-  const help = posts.filter((p) => p.kind === 'help');
+  const { blog, help, categories } = sitePostsView(d.posts, d.categories);
+  const posts = [...blog, ...help];
   const categoriesBySlug = new Map(categories.filter((c) => c.kind === 'help').map((c) => [c.slug, c]));
   const helpByPath = new Map<string, { category: SiteCategoryView; post: SitePostView }>();
   for (const p of help) {
@@ -238,8 +247,11 @@ export function buildSnapshot(d: SiteData, now = Date.now()): Snapshot {
   }
   const redirects = new Map<string, { to: string; code: 301 | 302 }>();
   for (const r of d.redirects) {
-    const from = cmsRedirectFrom(r.fromPath);
-    if (from && isSafeRedirectTo(r.toPath) && isCmsRedirectCode(r.code)) redirects.set(from, { to: r.toPath, code: r.code });
+    const raw = cmsRedirectFrom(r.fromPath);
+    const serialized = raw === null ? null : redirectSerialized(raw);
+    const from = serialized === null ? null : cmsRedirectFrom(serialized);
+    const to = redirectSerialized(r.toPath);
+    if (from && to && isSafeRedirectTo(to) && isCmsRedirectCode(r.code)) redirects.set(from, { to, code: r.code });
   }
   const media = new Map(d.media.map(mediaView).filter((m): m is SiteMediaView => !!m).map((m) => [m.id, m]));
   return {
@@ -249,6 +261,24 @@ export function buildSnapshot(d: SiteData, now = Date.now()): Snapshot {
     posts: { blog, help, categories }, blogBySlug: new Map(blog.map((p) => [p.slug, p])), helpByPath, categoriesBySlug,
     postsById: new Map(posts.map((p) => [p.id, p])), redirects, bytes: Buffer.byteLength(JSON.stringify(d)),
   };
+}
+
+const REDIRECT_BASE = 'https://redirect.invalid';
+
+/**
+ * A redirect path or target in its WHATWG serialization — what A2's cms-redirect hook stores (non-ASCII and spaces
+ * percent-encoded, dot segments resolved). A defence for rows written outside that hook: Node throws ERR_INVALID_CHAR
+ * on a non-ASCII `Location`, and browsers request an Arabic path percent-encoded. Null when it does not parse, or when
+ * a "path" leaves the site (`//host`).
+ */
+function redirectSerialized(target: string): string | null {
+  try {
+    if (!target.startsWith('/')) return new URL(target).href;
+    const u = new URL(target, REDIRECT_BASE);
+    return u.origin === REDIRECT_BASE ? u.pathname + u.search + u.hash : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The live snapshot, reloaded on an epoch change (poll, or a purge). */
