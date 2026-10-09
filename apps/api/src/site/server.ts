@@ -51,7 +51,8 @@ export interface SiteServerDeps {
 /** /__site/* comes from the API on this machine only: never through Caddy (which answers 404 there anyway). */
 export function isInternalCaller(req: IncomingMessage): boolean {
   const h = req.headers;
-  return isLoopback(req.socket.remoteAddress) && !h['x-forwarded-for'] && !h['via'] && !h['forwarded'] && !h['x-real-ip'];
+  // present at all (even empty) = it came through a proxy
+  return isLoopback(req.socket.remoteAddress) && ['x-forwarded-for', 'via', 'forwarded', 'x-real-ip'].every((name) => h[name] === undefined);
 }
 
 /**

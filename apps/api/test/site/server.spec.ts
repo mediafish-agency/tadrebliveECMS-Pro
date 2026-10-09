@@ -341,7 +341,7 @@ describe('the purge endpoint /__site/*', () => {
     expect((await purge({ scope: 'platform', epoch: 1 }, { 'X-ECMS-Site-Key': '' })).status).toBe(403);
     expect((await purge({ scope: 'platform', epoch: 1 }, { 'X-ECMS-Site-Key': `${KEY}x` })).status).toBe(403);
     expect((await purge({ scope: 'platform', epoch: 1 }, { 'X-ECMS-Site-Key': deriveSiteKey(Buffer.alloc(32, 7).toString('base64')) })).status).toBe(403);
-    for (const h of [{ 'X-Forwarded-For': '127.0.0.1' }, { Via: '1.1 caddy' }, { Forwarded: 'for=127.0.0.1' }, { 'X-Real-IP': '127.0.0.1' }] as Record<string, string>[]) {
+    for (const h of [{ 'X-Forwarded-For': '127.0.0.1' }, { 'X-Forwarded-For': '' }, { Via: '1.1 caddy' }, { Forwarded: 'for=127.0.0.1' }, { 'X-Real-IP': '127.0.0.1' }, { 'X-Real-IP': '' }] as Record<string, string>[]) {
       const r = await purge({ scope: 'platform', epoch: 1 }, h);
       expect(r.status, JSON.stringify(h)).toBe(404);
       expect(r.headers['x-ecms-renderer']).toBe('site');
