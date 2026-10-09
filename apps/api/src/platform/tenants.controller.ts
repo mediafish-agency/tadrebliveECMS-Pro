@@ -1,12 +1,14 @@
 /**
  * Platform console API (platform host only). Roles (platform-perms.ts): reading centers `tenant:read`; creating,
- * provisioning, suspending / activating and migrating them `tenant:provision`; custom domains `tenant-domain:<action>`.
+ * provisioning, suspending / activating and migrating them `tenant:provision` (a founding center also
+ * `subscription:override`, a lead's conversion `lead:update`); custom domains `tenant-domain:<action>`.
  */
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post } from '@nestjs/common';
-import type { CreateTenantResponse, ProvisionStatus } from '@ecms/shared';
+import { SAAS_FOUNDING_PLAN, type CreateTenantResponse, type ProvisionStatus } from '@ecms/shared';
 import type { z } from 'zod';
 import { Can, PlatformApi } from '../auth/decorators.js';
 import { ZodPipe } from '../core/http/zod.pipe.js';
+import { assertCan } from '../core/tenancy/tenant-context.js';
 import { DomainsService, type DomainInfo } from './domains.service.js';
 import { TenantsService, type TenantListItem } from './tenants.service.js';
 import { AddDomainSchema, CreateTenantSchema, type CreateTenantInput } from './validation.js';
@@ -22,9 +24,15 @@ export class TenantsController {
     return this.tenants.list();
   }
 
+  /**
+   * Beyond tenant:provision: a founding center is a subscription override (`subscription:override`; support creates
+   * standard trials only), and converting a lead writes it (`lead:update`). Both are checked before anything is created.
+   */
   @Post()
   @Can('tenant:provision')
   create(@Body(new ZodPipe(CreateTenantSchema)) body: CreateTenantInput): Promise<CreateTenantResponse> {
+    if (body.subscription?.planCode === SAAS_FOUNDING_PLAN) assertCan('subscription:override');
+    if (body.leadId) assertCan('lead:update');
     return this.tenants.create(body);
   }
 

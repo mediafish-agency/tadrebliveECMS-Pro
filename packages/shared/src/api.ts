@@ -916,6 +916,13 @@ export interface CreateTenantRequest {
    * while the console migrates (W1); the commerce service decides the default.
    */
   subscription?: { planCode: string };
+  /**
+   * The lead this center converts («تحويل إلى مركز» on /admin/leads/:id): in the same transaction `leads.tenant_id` is
+   * set and the lead becomes `won` (a `status` activity by the admin) unless it already is. Needs `lead:update` (403
+   * otherwise); 422 `lead_not_found`; 409 `lead_converted` when the lead already names another center.
+   * `planCode: 'founding'` needs `subscription:override` (403 otherwise: support creates standard trials only).
+   */
+  leadId?: number | null;
   ownerName: string;
   /** Egyptian mobile — also the owner's login */
   ownerPhone: string;

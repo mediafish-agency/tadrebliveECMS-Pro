@@ -42,7 +42,7 @@ interface PlanInfo {
   trialDays: number;
 }
 
-/** A lead being converted: the fields the wizard pre-fills (and the lead closed as «تم التعاقد» once the center is ready). */
+/** A lead being converted: the fields the wizard pre-fills (the API links the lead and marks it «تم التعاقد»). */
 interface LeadPrefill {
   id: number;
   name: string;
@@ -54,7 +54,8 @@ interface LeadPrefill {
  * OWNER: W1. /centers/new — create a center and follow provisioning live; then hand over the owner's credentials.
  * The center's subscription is an explicit choice (CreateTenantRequest.subscription.planCode): a standard trial
  * (the `standard` plan's trial days) or a founding center (free, never invoiced). `?lead=<id>` pre-fills the form from
- * a lead («تحويل إلى مركز» on the lead page) and marks that lead won once the center is ready.
+ * a lead («تحويل إلى مركز» on the lead page); with lead:update the request carries `leadId`, so the API links the lead to
+ * the new center (`leads.tenant_id`) and marks it won in the same transaction; a note naming the center follows.
  */
 @Component({
   selector: 'ecms-create-center',
@@ -211,6 +212,7 @@ export class CreateCenterPage {
       ownerPhone: toE164(v.ownerPhone) ?? v.ownerPhone,
       subscription: { planCode: this.canFound() ? v.start : SAAS_STANDARD_PLAN },
       ...(v.ownerPassword ? { ownerPassword: v.ownerPassword } : {}),
+      ...(this.convertsLead() ? { leadId: this.prefill()!.id } : {}),
     };
     this.submitting.set(true);
     try {
@@ -218,6 +220,7 @@ export class CreateCenterPage {
       this.result.set({ ...res, ownerPassword: res.ownerPassword || v.ownerPassword });
       this.status.set(res.status ?? null);
       this.phase.set('provisioning');
+      if (body.leadId) void this.badges.refresh(); // «العملاء المحتملون» counts new leads: this one may have been one
       await this.follow(res.tenantId);
     } catch (e) {
       this.toast.error(e);
@@ -258,23 +261,23 @@ export class CreateCenterPage {
     }
   }
 
+  /** The request converts the pre-filled lead (`leadId`): only with lead:update, which the API checks again. */
+  protected convertsLead(): boolean {
+    return !!this.prefill() && this.access.can('lead:update');
+  }
+
   /**
-   * The converted lead: «تم التعاقد» + a note naming the new center (best effort: the center exists either way). The
-   * center is not linked to the lead (`leads.tenant_id` is read-only in the engine; the signup flow sets it).
+   * The converted lead, once the center is ready: a note naming the new center (best effort: the center exists either
+   * way). The API already linked the lead and marked it won (with its `status` activity) when the center was created.
    */
   private async closeLead(): Promise<void> {
     const lead = this.prefill();
     const r = this.result();
-    if (!lead || !r || !this.access.can('lead:update')) return;
+    if (!lead || !r || !this.convertsLead() || !this.access.can('lead-activity:create')) return;
     try {
-      await firstValueFrom(this.models.update('lead', lead.id, { status: 'won' }));
-      // the status change itself is logged by the lead hook (A1); this note names the center
-      if (this.access.can('lead-activity:create')) {
-        await firstValueFrom(this.models.create('lead-activity', {
-          leadId: lead.id, kind: 'note', body: this.i18n.t('platform.leads.convertedNote', { slug: r.slug }),
-        }));
-      }
-      void this.badges.refresh(); // «العملاء المحتملون» counts new leads: this one may have been one
+      await firstValueFrom(this.models.create('lead-activity', {
+        leadId: lead.id, kind: 'note', body: this.i18n.t('platform.leads.convertedNote', { slug: r.slug }),
+      }));
     } catch (e) {
       this.toast.error(e);
     }

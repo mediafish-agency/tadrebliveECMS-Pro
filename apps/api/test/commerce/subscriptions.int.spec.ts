@@ -2,7 +2,8 @@
  * «اشتراك المركز» end to end (integration: throw-away platform DB, two real center databases `ecms_t_a1…` dropped
  * afterwards, the fake Odoo over HTTP for the readiness ping):
  *  - the console's explicit choice (founding) and the default (a standard trial: a center created after the founding
- *    cutoff is never founding); tenants.plan stays the legacy 'trial', source 'console';
+ *    cutoff is never founding); tenants.plan stays the legacy 'trial', source 'console'; founding needs
+ *    subscription:override (support: 403); a lead conversion (leadId) needs lead:update, links the lead and wins it;
  *  - founding is never invoiceable and never moves (overrides included);
  *  - GET /api/subscription: the owner only, on the center host;
  *  - the admin overrides (reason required, audited in platform_audit AND subscription_events);
@@ -11,7 +12,7 @@
  *  - the lifecycle tick with billing OFF (trial end → past_due, full access; grace end blocked), then shadow (an event +
  *    an alert, access untouched) and on (read_only, tenants.access + the resolver invalidated: /api/boot says so).
  */
-import { PLATFORM, centerHost, freshIp, runSlug, startHarness, tenantBySlug } from './harness.js';
+import { PLATFORM, centerHost, eventually, freshIp, runSlug, startHarness, tenantBySlug } from './harness.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import {
@@ -24,7 +25,10 @@ import { putSetting } from '../../src/commerce/settings/platform-settings.js';
 import { assertInvoiceable, dueSubscriptionIds } from '../../src/commerce/subscriptions/subscriptions.service.js';
 import { planByCode } from '../../src/commerce/plans/plans.service.js';
 import { platformDb, withClient } from '../../src/db/platform-db.js';
-import { opsAlerts, platformAudit, platformSettings, saasPlanPrices, saasSubscriptions, siteState, subscriptionEvents, tenants } from '../../src/db/platform.schema.js';
+import {
+  leadActivities, leads, opsAlerts, platformAdmins, platformAudit, platformSettings, saasPlanPrices, saasSubscriptions, siteState, subscriptionEvents, tenants,
+} from '../../src/db/platform.schema.js';
+import { hashPassword } from '../../src/auth/password.js';
 import { TenantsService } from '../../src/platform/tenants.service.js';
 import { startFakeOdooServer } from '../fakes/fake-odoo-server.js';
 import { recordSitePurges } from '../fakes/fake-site-purge.js';
@@ -108,6 +112,56 @@ describe.skipIf(!h.up)('plans, subscriptions and the lifecycle (integration)', (
     }
     expect(await subOf(founding)).toMatchObject({ billingMode: 'free', state: 'active' });
   });
+
+  it('a founding center needs subscription:override; a lead conversion (leadId) needs lead:update, links the lead and wins it', async () => {
+    const [sup] = await platformDb().insert(platformAdmins).values({
+      email: `a1-support-${Date.now().toString(36)}@test.local`, name: 'A1 support', role: 'support', passwordHash: await hashPassword('Platform-pw-123'),
+    }).returning();
+    const supportToken = await h.tokens.signAccess(sup!.id, 0, 'platform');
+    const center = (tag: string, extra: Record<string, unknown> = {}) => ({
+      slug: runSlug(tag), nameAr: 'مركز التحويل', ownerName: 'مالك المركز', ownerPhone: '01022200009', ownerPassword: 'Owner-pw-2026', ...extra,
+    });
+    const create = (token: string, body: ReturnType<typeof center>) => h.call<{ tenantId: number; code?: string; details?: Record<string, unknown> }>('POST', API.platform.tenants, { token, body });
+
+    // support provisions centers (tenant:provision) but a founding one is a subscription override: 403 before anything exists
+    const founding = center('sf', { subscription: { planCode: 'founding' } });
+    const refused = await create(supportToken, founding);
+    expect(refused.status).toBe(403);
+    expect(refused.body).toMatchObject({ code: 'forbidden', details: { permission: 'subscription:override' } });
+    expect(await tenantBySlug(founding.slug)).toBeFalsy();
+    // a conversion writes the lead: support has no lead:update
+    const [lead] = await platformDb().insert(leads).values({ kind: 'demo', name: 'عميل محتمل', phoneE164: '+201022200009', centerName: 'مركز التحويل' }).returning();
+    const supportConvert = center('sl', { leadId: lead!.id });
+    expect((await create(supportToken, supportConvert)).body).toMatchObject({ code: 'forbidden', details: { permission: 'lead:update' } });
+    expect(await tenantBySlug(supportConvert.slug)).toBeFalsy();
+
+    // an unknown lead: 422, nothing created
+    const unknown = center('lu', { leadId: 999_999 });
+    const missing = await create(admin.token, unknown);
+    expect(missing.status).toBe(422);
+    expect(missing.body.code).toBe('lead_not_found');
+    expect(await tenantBySlug(unknown.slug)).toBeFalsy();
+
+    // the owner converts: leads.tenant_id + won + closed, one `status` activity by the admin, the audit names the lead
+    const converts = center('lc', { leadId: lead!.id });
+    const ok = await create(admin.token, converts);
+    expect(ok.status).toBe(201);
+    const [linked] = await platformDb().select().from(leads).where(eq(leads.id, lead!.id));
+    expect(linked).toMatchObject({ tenantId: ok.body.tenantId, status: 'won' });
+    expect(linked!.closedAt).toBeInstanceOf(Date);
+    const acts = await platformDb().select().from(leadActivities).where(eq(leadActivities.leadId, lead!.id));
+    expect(acts.map((a) => [a.kind, a.body, a.adminId])).toEqual([['status', 'won', admin.id]]);
+    const [created] = await platformDb().select().from(platformAudit)
+      .where(and(eq(platformAudit.action, 'tenant.created'), eq(platformAudit.tenantId, ok.body.tenantId)));
+    expect(created!.details).toMatchObject({ leadId: lead!.id });
+    // the same lead cannot convert into a second center (the create rolls back)
+    const twice = center('l2', { leadId: lead!.id });
+    const conflict = await create(admin.token, twice);
+    expect(conflict.status).toBe(409);
+    expect(conflict.body.code).toBe('lead_converted');
+    expect(await tenantBySlug(twice.slug)).toBeFalsy();
+    await eventually(async () => ['active', 'failed'].includes((await tenantBySlug(converts.slug))?.status ?? '') || null);
+  }, 120_000);
 
   it('GET /api/subscription: the owner on the center host; anyone else is refused', async () => {
     const t = (await tenantBySlug(standardSlug))!;
@@ -302,7 +356,8 @@ describe.skipIf(!h.up)('plans, subscriptions and the lifecycle (integration)', (
   it('the tenant list stays readable for the platform admin (the engine model gains the subscription columns)', async () => {
     const r = await h.call<{ status: string }[]>('GET', API.platform.tenants, { token: admin.token, ip: freshIp() });
     expect(r.status).toBe(200);
-    expect(r.body.length).toBeGreaterThanOrEqual(2);
-    expect(await platformDb().select({ id: tenants.id }).from(tenants)).toHaveLength(2);
+    expect(r.body.length).toBeGreaterThanOrEqual(3);
+    // founding, standard and the converted lead's center: every refused create left nothing behind
+    expect(await platformDb().select({ id: tenants.id }).from(tenants)).toHaveLength(3);
   });
 });

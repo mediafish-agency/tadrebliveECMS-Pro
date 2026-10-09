@@ -7,12 +7,13 @@
  *  - are limited per ip hash (5 / hour) and per phone (3 / day), counted in the `leads` table itself, so the limits
  *    survive a restart (LEAD_LIMITS).
  */
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { LEAD_LIMITS, PUBLIC_LEAD_KINDS, STUDENTS_RANGES, type LeadKind, type Lang, type SaasUtm, type StudentsRange } from '@ecms/shared';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { runInPlatformTx } from '../../core/tenancy/tenant-context.js';
-import { leads } from '../../db/platform.schema.js';
+import { apiError } from '../../core/http/errors.js';
+import { leadActivities, leads } from '../../db/platform.schema.js';
 import type { PlatformConn } from '../../db/types.js';
 import { assertHuman, honeypotFilled } from '../common/form-guard.js';
 import { ipHash } from '../common/keys.js';
@@ -69,6 +70,29 @@ export async function insertLead(tx: PlatformConn, v: NewLead): Promise<{ id: nu
     signupId: v.signupId ?? null, tenantId: v.tenantId ?? null,
   }).returning({ id: leads.id, number: leads.number });
   return row!;
+}
+
+/**
+ * «تحويل إلى مركز»: the center `tenantId` (created in this same transaction by TenantsService.create) converts lead
+ * `leadId` — `leads.tenant_id` is set and the lead becomes `won` (closed now, with a `status` activity by `adminId`, as
+ * the lead hook does for an edit) unless it already is. 422 lead_not_found; 409 lead_converted when the lead already
+ * names another center (the whole create rolls back). The row is locked, so two conversions cannot both win.
+ */
+export async function convertLead(tx: PlatformConn, leadId: number, tenantId: number, adminId: number | null): Promise<void> {
+  const [lead] = await tx.select({ id: leads.id, status: leads.status, tenantId: leads.tenantId, closedAt: leads.closedAt })
+    .from(leads).where(eq(leads.id, leadId)).for('update').limit(1);
+  if (!lead) {
+    throw new UnprocessableEntityException({
+      code: 'lead_not_found', message: { ar: 'العميل المحتمل غير موجود', en: 'Lead not found' }, issues: [{ path: 'leadId', code: 'lead_not_found' }],
+    });
+  }
+  if (lead.tenantId !== null && lead.tenantId !== tenantId) {
+    throw apiError(409, 'lead_converted', { ar: 'هذا العميل المحتمل مرتبط بمركز آخر بالفعل', en: 'This lead is already linked to another center' }, { tenantId: lead.tenantId });
+  }
+  const won = lead.status !== 'won';
+  await tx.update(leads).set({ tenantId, ...(won ? { status: 'won' as const, closedAt: lead.closedAt ?? new Date() } : {}), updatedAt: new Date() })
+    .where(eq(leads.id, leadId));
+  if (won) await tx.insert(leadActivities).values({ leadId, adminId, kind: 'status', body: 'won' });
 }
 
 export type LeadOutcome = 'stored' | 'ignored';

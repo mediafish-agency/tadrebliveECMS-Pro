@@ -6,7 +6,8 @@
  * billable plan's trial (`standard`) — and `standard` when none is given, so a center created after the founding
  * cutoff is never founding by accident. The legacy `tenants.plan` is written 'trial' and never read. Self-serve
  * signups pass `source: 'signup'` + `signupId`, and assisted ones the owner's scrypt hash (`ownerPasswordHash`: the
- * password itself never reaches the server again).
+ * password itself never reaches the server again). A console conversion («تحويل إلى مركز») passes `leadId`: the lead is
+ * linked (`leads.tenant_id`) and won in the same transaction (commerce/leads convertLead).
  */
 import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { e164ToLocal, normalizeEgMobile, type CreateTenantResponse, type ProvisionStatus, type SaasPeriod, type SubscriptionActor, type TenantSource } from '@ecms/shared';
@@ -23,6 +24,7 @@ import { tenantDomains, tenants } from '../db/platform.schema.js';
 import type { TenantRecord } from '../db/types.js';
 import { generatePassword, hashPassword } from '../auth/password.js';
 import { detachedContext } from '../commerce/common/request.js';
+import { convertLead } from '../commerce/leads/leads.service.js';
 import { SubscriptionsService } from '../commerce/subscriptions/subscriptions.service.js';
 import { platformAuditLog } from './audit.js';
 import { initialSteps, ProvisioningService, type TenantSettings } from './provisioning.service.js';
@@ -67,10 +69,16 @@ const MSG = {
   badState: { ar: 'لا يمكن تنفيذ هذا الإجراء والمركز في حالته الحالية', en: 'Not allowed in the current center status' },
 };
 
+/** The signed-in platform admin of a console write, else null. */
+function consoleAdminId(): number | null {
+  const c = maybeCtx();
+  return c?.kind === 'platform' && c.user ? c.user.id : null;
+}
+
 /** The actor of a console write: `admin:<id>` on the platform host, else `system`. */
 function consoleActor(): SubscriptionActor {
-  const c = maybeCtx();
-  return c?.kind === 'platform' && c.user ? `admin:${c.user.id}` : 'system';
+  const id = consoleAdminId();
+  return id !== null ? `admin:${id}` : 'system';
 }
 
 @Injectable()
@@ -111,13 +119,16 @@ export class TenantsService {
       const sub = await this.subscriptions.create(tx, {
         tenantId: row.id, planCode: input.subscription?.planCode ?? null, periodPref: opts.periodPref ?? null, source, actor,
       });
+      if (input.leadId) await convertLead(tx, input.leadId, row.id, consoleAdminId());
       return { row, plan: sub.billingMode === 'free' ? 'free' : 'trial' };
     });
     // a visitor's request (a self-serve signup: nobody is signed in): the center's audit rows and its provisioning run in
     // a context of their own, so they never record the visitor's raw ip (docs/PRIVACY.md P12) nor share the request's
     const visitor = !!maybeCtx() && !maybeCtx()?.user;
     const own = <T>(fn: () => Promise<T>): Promise<T> => (visitor ? runWithContext(detachedContext(), fn) : fn());
-    await own(() => platformAuditLog('tenant.created', t.row.id, { slug: input.slug, source, subscription: input.subscription?.planCode ?? null, billing: t.plan }));
+    await own(() => platformAuditLog('tenant.created', t.row.id, {
+      slug: input.slug, source, subscription: input.subscription?.planCode ?? null, billing: t.plan, ...(input.leadId ? { leadId: input.leadId } : {}),
+    }));
 
     const run = own(() => this.provisioning.run(t.row.id)).then(
       async (done) => {

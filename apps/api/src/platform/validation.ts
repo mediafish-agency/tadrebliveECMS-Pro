@@ -47,6 +47,8 @@ export const CreateTenantSchema = z.object({
   plan: z.unknown().optional().transform(() => undefined),
   /** «اشتراك المركز»: `founding` (free) or a billable plan's trial (`standard`); A1 creates it with the center */
   subscription: z.object({ planCode: z.string().trim().regex(SAAS_PLAN_CODE_RE, { error: 'plan_code' }) }).optional(),
+  /** the lead this center converts (CreateTenantRequest.leadId): linked and marked won in the same transaction */
+  leadId: z.number().int().positive().nullish(),
   ownerName: z.string().trim().min(2, { error: 'required' }).max(120),
   ownerPhone: z.string().trim().refine((v) => normalizeEgMobile(v) !== null, { error: 'phone_eg' }),
   ownerPassword: z.string().min(8, { error: 'password_too_short' }).max(200).nullish(),

@@ -202,11 +202,15 @@ export interface PlatformStaffResetPasswordResponse {
 
 /* ------------------------------------------------------------------ errors */
 
-/** `ApiError.code` values of the console endpoints (staff, settings, secrets, alerts); the API also sends {ar, en}. */
+/**
+ * `ApiError.code` values of the console endpoints (staff, settings, secrets, alerts, a center created from a lead); the
+ * API also sends {ar, en}.
+ */
 export const PLATFORM_CONSOLE_ERROR_CODES = [
   'staff_not_found', 'email_taken', 'invalid_mobile', 'last_owner',
   'setting_not_found', 'setting_read_only', 'setting_stale',
   'secret_not_found', 'secret_cli_only', 'secret_server_key_missing',
   'alert_not_found',
+  'lead_not_found', 'lead_converted',
 ] as const;
 export type PlatformConsoleErrorCode = (typeof PLATFORM_CONSOLE_ERROR_CODES)[number];
