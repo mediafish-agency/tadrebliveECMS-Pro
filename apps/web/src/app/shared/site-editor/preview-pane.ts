@@ -6,7 +6,9 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiHint, TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { TuiSegmented } from '@taiga-ui/kit';
 import { TID, type Lang, type PreviewFromFrame } from '@ecms/shared';
-import { PREVIEW_DEVICES, acceptPreviewMessage, fittingDevice, isPreviewUrl, postToFrame, previewSrc, type PreviewDevice, type PreviewTokenKeeper } from './preview';
+import {
+  PREVIEW_DEVICES, PreviewPointer, acceptPreviewMessage, fittingDevice, isPreviewUrl, postToFrame, previewSrc, type PreviewDevice, type PreviewTokenKeeper,
+} from './preview';
 
 const DEVICE_ICON: Record<PreviewDevice, string> = { 390: '@tui.smartphone', 768: '@tui.tablet', 1280: '@tui.monitor' };
 
@@ -44,7 +46,7 @@ const DEVICE_ICON: Record<PreviewDevice, string> = { 390: '@tui.smartphone', 768
         <tui-loader class="loader" [loading]="loading()" [overlay]="true" [style.inline-size.px]="device() * scale()" [style.block-size.px]="stageH()">
           <iframe #frame class="frame" [src]="src" [title]="'cms.preview.title' | transloco" sandbox="allow-scripts allow-popups" referrerpolicy="no-referrer"
                   loading="eager" [attr.data-testid]="TID.cms.preview" [style.inline-size.px]="device()" [style.block-size.px]="stageH() / scale()"
-                  [style.transform]="'scale(' + scale() + ')'" (load)="loading.set(false)"></iframe>
+                  [style.transform]="'scale(' + scale() + ')'" (load)="onLoad()"></iframe>
         </tui-loader>
       } @else if (keeper().failed()) {
         <p class="msg bad"><tui-icon icon="@tui.cloud-off" />{{ 'cms.preview.unavailable' | transloco }}</p>
@@ -98,6 +100,8 @@ export class PreviewPane {
   /** the device width scaled down to the pane (never up) */
   protected readonly scale = computed(() => (this.stageW() ? Math.min(1, this.stageW() / this.device()) : 1));
   private readonly hasUrl = computed(() => !!this.keeper().url());
+  /** highlight / scroll-to commands: a reload keeps the owner's scroll position, a new selection scrolls to it */
+  private readonly pointer = new PreviewPointer((msg) => postToFrame(this.frame()?.nativeElement.contentWindow, msg));
 
   /** a new URL only when the editor asks for a reload (a fresh token alone never reloads the frame) */
   protected readonly frameSrc = computed<SafeResourceUrl | null>(() => {
@@ -137,13 +141,21 @@ export class PreviewPane {
     // a reload shows the loader until the frame's load event
     effect(() => {
       this.frameSrc();
-      untracked(() => this.loading.set(true));
+      untracked(() => {
+        this.loading.set(true);
+        this.pointer.reloading();
+      });
     });
-    // the editor's selection → the frame highlights and scrolls to it
+    // the editor's selection → the frame highlights it (and scrolls to it when it is a new selection)
     effect(() => {
       const id = this.selectedId();
-      untracked(() => this.point(id));
+      untracked(() => this.pointer.select(id));
     });
+  }
+
+  protected onLoad(): void {
+    this.loading.set(false);
+    this.pointer.rendered(this.selectedId());
   }
 
   protected pickDevice(d: PreviewDevice): void {
@@ -151,19 +163,14 @@ export class PreviewPane {
     this.device.set(d);
   }
 
-  private point(id: string | null): void {
-    const win = this.frame()?.nativeElement.contentWindow;
-    postToFrame(win, { type: 'highlight', sectionId: id });
-    if (id) postToFrame(win, { type: 'scroll-to', sectionId: id });
-  }
-
   private handle(msg: PreviewFromFrame): void {
     switch (msg.type) {
       case 'ready':
         this.loading.set(false);
-        this.point(this.selectedId());
+        this.pointer.rendered(this.selectedId());
         break;
       case 'select':
+        this.pointer.clicked(msg.sectionId);
         this.sectionSelect.emit(msg.sectionId);
         break;
       case 'scroll':

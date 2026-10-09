@@ -79,6 +79,47 @@ export function postToFrame(target: MessageTarget | null | undefined, msg: Omit<
   return true;
 }
 
+/**
+ * What the frame is told about the editor's selection: it always highlights the selected section, but it SCROLLS to it
+ * only when the selection is new to it — an autosave reload restores the owner's own scroll position (#y=) instead of
+ * jumping back to the top of the section being edited, and a section clicked in the frame is already in view.
+ * Commands reach the frame only between its `ready` and the next reload (a loading document drops messages).
+ */
+export class PreviewPointer {
+  private ready = false;
+  private scrolledTo: string | null = null;
+
+  constructor(private readonly post: (msg: Omit<PreviewToFrame, 'source' | 'v'>) => boolean) {}
+
+  /** the frame is loading a new document */
+  reloading(): void {
+    this.ready = false;
+  }
+
+  /** the frame rendered (its `ready` message or the iframe's load event) */
+  rendered(selected: string | null): void {
+    this.ready = true;
+    this.point(selected);
+  }
+
+  /** the editor's selection changed (outline, inspector, a click in the frame) */
+  select(id: string | null): void {
+    this.point(id);
+  }
+
+  /** the owner clicked this section in the frame: it is in view, the selection that follows must not scroll */
+  clicked(id: string): void {
+    this.scrolledTo = id;
+  }
+
+  private point(id: string | null): void {
+    if (!this.ready) return;
+    this.post({ type: 'highlight', sectionId: id });
+    if (!id) this.scrolledTo = null;
+    else if (id !== this.scrolledTo && this.post({ type: 'scroll-to', sectionId: id })) this.scrolledTo = id;
+  }
+}
+
 /** Fetch the next token this long before the current one expires. */
 export const TOKEN_REFRESH_LEAD_MS = 60_000;
 /** Never refresh sooner than this (a clock far off, a very short token). */

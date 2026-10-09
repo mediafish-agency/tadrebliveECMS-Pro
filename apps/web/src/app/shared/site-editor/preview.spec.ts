@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Subject, throwError } from 'rxjs';
 import { PREVIEW_MESSAGE_SOURCE, PREVIEW_PROTOCOL_VERSION, type CmsPreviewTokenResponse } from '@ecms/shared';
 import {
-  PreviewTokenKeeper, TOKEN_REFRESH_LEAD_MS, TOKEN_REFRESH_MIN_MS, TOKEN_RETRY_MS, acceptPreviewMessage, fittingDevice, isPreviewUrl, postToFrame, previewSrc, shareUrl,
+  PreviewPointer, PreviewTokenKeeper, TOKEN_REFRESH_LEAD_MS, TOKEN_REFRESH_MIN_MS, TOKEN_RETRY_MS, acceptPreviewMessage, fittingDevice, isPreviewUrl, postToFrame, previewSrc, shareUrl,
 } from './preview';
 import { FakeTimers, flush } from './testing';
 
@@ -134,5 +134,55 @@ describe('PreviewTokenKeeper', () => {
     for (const bad of ['/__preview/', '/__preview/short', '/__preview/a/../../admin', '//evil.example/__preview/abcdefghij', 'https://evil.example/x', '/__preview/abcdefghij?x=1', 'javascript:alert(1)']) {
       expect(isPreviewUrl(bad), bad).toBe(false);
     }
+  });
+});
+
+describe('PreviewPointer (what the frame is told about the selection)', () => {
+  function pointer() {
+    const sent: string[] = [];
+    const p = new PreviewPointer((m) => {
+      sent.push(`${m.type}:${m.sectionId}`);
+      return true;
+    });
+    return { p, sent };
+  }
+
+  it('nothing reaches a loading frame; once rendered it highlights and scrolls to the selection', () => {
+    const { p, sent } = pointer();
+    p.select('abc123');
+    expect(sent).toEqual([]);
+    p.rendered('abc123');
+    expect(sent).toEqual(['highlight:abc123', 'scroll-to:abc123']);
+  });
+
+  it('an autosave reload highlights again but keeps the owner\'s scroll position (#y=)', () => {
+    const { p, sent } = pointer();
+    p.rendered('abc123');
+    sent.length = 0;
+    p.reloading();
+    p.rendered('abc123');
+    expect(sent).toEqual(['highlight:abc123']);
+  });
+
+  it('a new selection scrolls; a section clicked in the frame does not', () => {
+    const { p, sent } = pointer();
+    p.rendered(null);
+    p.select('def456');
+    p.clicked('ghi789');
+    p.select('ghi789');
+    expect(sent).toEqual(['highlight:null', 'highlight:def456', 'scroll-to:def456', 'highlight:ghi789']);
+  });
+
+  it('a selection made while the frame reloads is scrolled to once it has rendered; clearing it allows scrolling back', () => {
+    const { p, sent } = pointer();
+    p.rendered('abc123');
+    p.reloading();
+    p.select('def456');
+    p.rendered('def456');
+    p.select(null);
+    p.select('abc123');
+    expect(sent).toEqual([
+      'highlight:abc123', 'scroll-to:abc123', 'highlight:def456', 'scroll-to:def456', 'highlight:null', 'highlight:abc123', 'scroll-to:abc123',
+    ]);
   });
 });
