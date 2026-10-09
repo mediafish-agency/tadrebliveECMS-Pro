@@ -302,7 +302,7 @@
       "days": "The number of days is 1 to 90."
     },
     "detail": {
-      "days": "{{n}} more days",
+      "days": "Days added: {{n}}",
       "exemptUntil": "Complimentary until {{date}}",
       "exemptCleared": "Complimentary days removed"
     }

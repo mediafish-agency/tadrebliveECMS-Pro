@@ -302,7 +302,7 @@
       "days": "عدد الأيام من 1 إلى 90."
     },
     "detail": {
-      "days": "{{n}} يوم إضافي",
+      "days": "الأيام الإضافية: {{n}}",
       "exemptUntil": "أيام مجانية حتى {{date}}",
       "exemptCleared": "أُلغيت الأيام المجانية"
     }
@@ -575,7 +575,7 @@
         "unreachable": "تعذّر الوصول إلى خادم Odoo",
         "bad_envelope": "رد Odoo بصيغة غير متوقعة",
         "missing_credentials": "بيانات الاتصال غير مرسلة",
-        "invalid_credentials": "المفتاح أو كلمة السر غير صحيحة",
+        "invalid_credentials": "المفتاح العام أو المفتاح السري غير صحيح",
         "client_suspended": "حساب ECMS موقوف في Odoo",
         "production_disabled": "بيئة الإنتاج غير مفعّلة لهذا الحساب في Odoo",
         "ip_not_allowed": "عنوان هذا الخادم غير مسموح به في Odoo",
