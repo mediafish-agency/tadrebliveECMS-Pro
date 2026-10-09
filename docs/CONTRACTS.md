@@ -666,6 +666,9 @@ shared names below.
   `analyticsSave`, `createSystemPage`); the post editor's iframe preview (the draft as a page of `rich-text` sections)
   replaces the approximate one where the API serves it. `apps/web/proxy.conf.json` sends `/files` to ecms-site's dev
   port (3001; it serves `FILES_DIR` in development) so the editor's images show under `ng serve` (docs/SITE.md).
+  **zod runs jitless in the SPA** (`apps/web/src/zod-jitless.ts`, main.ts's FIRST import): zod 4 probes
+  `new Function('')` when it builds its first object schema; the SPA's CSP has no `'unsafe-eval'`, so the CMS and
+  platform-settings screens logged a CSP violation (found by the front-door e2e). Keep it first in main.ts.
 - **Registry (integration).** A many2one may display a COMPUTED field of its target (`registry/query/fields.ts`: a
   derived table keeps the computed SQL's own `t`; display, `ilike` filters, order and groups work): `saas-plan` is named
   by `nameAr` (its `rec` and the `planId` cells of `saas-plan-price` / `saas-subscription`), `tenant.subscriptionPlan`
