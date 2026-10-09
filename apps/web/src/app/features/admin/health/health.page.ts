@@ -5,14 +5,14 @@ import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import { TuiBadge, TuiButtonLoading, TuiProgress, TuiStatus } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
-import { API, TENANT_STATUS, type PlatformAlertItem } from '@ecms/shared';
+import { API, TENANT_STATUS, type PlatformAlertItem, type PlatformHealthDto } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { AppContext } from '../../../core/context/app-context';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
 import { ECMS_CARD_OPTIONS } from '../../../core/ui/card-options';
 import { PageHeader } from '../../../core/ui/page-header';
 import { StatusBadge } from '../../../shared/ui/status-badge';
-import { AdminApi, isMissingEndpoint, type PlatformHealthView } from '../admin-api';
+import { AdminApi, isMissingEndpoint } from '../admin-api';
 import { ADMIN_TID } from '../admin-tid';
 import { AlertsCard } from '../dashboard/alerts-card';
 import { alertFromRecord, sortAlerts } from '../dashboard/dashboard-figures';
@@ -35,9 +35,10 @@ interface QueueRow {
 
 /**
  * /admin/health «الحالة» (docs/SAAS-DESIGN.md §5.6): the API itself (GET /api/public/health + the release), the
- * provisioning queue (centers being provisioned or failed), the open alerts, and — when GET /api/platform/health is
- * served (proposed to A3) — OTP sends against their daily budgets, the site renderer's cache and purges, the platform
- * DB connections and the periodic jobs. Each part says when the server does not expose it yet.
+ * provisioning queue (centers being provisioned or failed), the open alerts, and from GET API.platform.health
+ * (PlatformHealthDto, A3) the OTP sends against their daily budgets, the site renderer's cache and purges, the platform
+ * DB connections and the periodic jobs. An older API without that route: each part says it is not exposed, and the
+ * queue comes from the engine.
  */
 @Component({
   selector: 'ecms-health-page',
@@ -58,12 +59,13 @@ export class HealthPage {
   readonly loading = signal(false);
   readonly apiUp = signal<boolean | null>(null);
   readonly apiAt = signal<string | null>(null);
-  readonly health = signal<PlatformHealthView | null>(null);
+  readonly health = signal<PlatformHealthDto | null>(null);
   /** GET /api/platform/health is not served yet */
   readonly missing = signal(false);
   readonly queue = signal<QueueRow[]>([]);
   readonly alerts = signal<PlatformAlertItem[]>([]);
   readonly checkedAt = signal<string | null>(null);
+  protected readonly jobs = computed(() => this.health()?.jobs ?? []);
   protected readonly dbUse = computed(() => {
     const db = this.health()?.db;
     return db && db.max ? Math.round((db.total / db.max) * 100) : null;
@@ -99,10 +101,8 @@ export class HealthPage {
       const h = await firstValueFrom(this.api.health());
       this.health.set(h);
       this.missing.set(false);
-      if (h.provisioning) {
-        this.queue.set(h.provisioning.map((p) => ({ tenantId: p.tenantId, slug: p.slug, name: null, status: p.status, error: p.error, since: p.since })));
-        return;
-      }
+      this.queue.set(h.provisioning.map((p) => ({ tenantId: p.tenantId, slug: p.slug, name: null, status: p.status, error: p.error, since: p.since })));
+      return;
     } catch (e) {
       this.health.set(null);
       this.missing.set(isMissingEndpoint(e));

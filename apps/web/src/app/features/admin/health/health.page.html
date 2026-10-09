@@ -127,7 +127,7 @@
           @if (r.purgeFailuresToday) { <dt>{{ 'platform.health.purgeFailures' | transloco }}</dt><dd class="num bad">{{ r.purgeFailuresToday | num }}</dd> }
           @if (r.lastPurgeAt) { <dt>{{ 'platform.health.lastPurge' | transloco }}</dt><dd class="num">{{ r.lastPurgeAt | appDate: 'datetime' }}</dd> }
         </dl>
-        @if (r.epoch !== null && r.epoch !== undefined && r.committedEpoch !== null && r.committedEpoch !== undefined && r.epoch < r.committedEpoch) {
+        @if (r.epoch !== null && r.committedEpoch !== null && r.epoch < r.committedEpoch) {
           <p class="notice warn"><tui-icon icon="@tui.triangle-alert" /><span>{{ 'platform.health.epochBehind' | transloco }}</span></p>
         }
       } @else if (health()) {
@@ -138,7 +138,7 @@
     </section>
   </div>
 
-  @if (health()?.jobs?.length) {
+  @if (jobs().length) {
     <section class="card" [attr.data-testid]="TID.health('jobs')">
       <header class="section-header">
         <span class="section-icon"><tui-icon icon="@tui.timer" /></span>
@@ -148,7 +148,7 @@
         <table class="simple">
           <thead><tr><th>{{ 'platform.health.job' | transloco }}</th><th>{{ 'platform.health.lastRun' | transloco }}</th><th>{{ 'platform.health.state' | transloco }}</th></tr></thead>
           <tbody>
-            @for (j of health()!.jobs!; track j.name) {
+            @for (j of jobs(); track j.name) {
               <tr>
                 <td class="c-name"><bdi dir="ltr" class="mono">{{ j.name }}</bdi></td>
                 <td class="num c-since">{{ (j.lastRunAt | appDate: 'datetime') || '—' }}</td>

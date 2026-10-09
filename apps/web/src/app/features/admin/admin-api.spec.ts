@@ -4,7 +4,7 @@ import { Injector, runInInjectionContext } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom, of, throwError } from 'rxjs';
 import { API, DEFAULT_PLATFORM_SETTINGS } from '@ecms/shared';
-import { AdminApi, PROPOSED_PLATFORM_ROUTES, isMissingEndpoint } from './admin-api';
+import { AdminApi, isMissingEndpoint } from './admin-api';
 import { PLATFORM_BADGES_POLL_MS, PlatformBadgesStore } from './platform-badges';
 
 const httpError = (status: number, error: unknown = null) => new HttpErrorResponse({ status, error });
@@ -41,11 +41,13 @@ describe('AdminApi requests', () => {
     expect(http.put).toHaveBeenLastCalledWith(API.platform.settings('otp'), { value: DEFAULT_PLATFORM_SETTINGS.otp, version: 0 });
   });
 
-  it('alerts are acknowledged on A3\'s route; overrides, signups and Odoo checks on A1\'s', async () => {
+  it('alerts are acknowledged and the health read on A3\'s shared routes; overrides, signups and Odoo checks on A1\'s', async () => {
     const { http, api } = harness();
     await firstValueFrom(api.ackAlert(12));
-    expect(http.post).toHaveBeenLastCalledWith('/api/platform/ops-alerts/12/ack', {});
-    expect(PROPOSED_PLATFORM_ROUTES.alertAck(12)).toBe('/api/platform/ops-alerts/12/ack');
+    expect(http.post).toHaveBeenLastCalledWith(API.platform.opsAlertAck(12), {});
+    expect(API.platform.opsAlertAck(12)).toBe('/api/platform/ops-alerts/12/ack');
+    await firstValueFrom(api.health());
+    expect(http.get).toHaveBeenLastCalledWith(API.platform.health);
     await firstValueFrom(api.override(9, 'extend-trial', { reason: 'طلب المالك', days: 7 }));
     expect(http.post).toHaveBeenLastCalledWith(API.platform.subscriptions.action(9, 'extend-trial'), { reason: 'طلب المالك', days: 7 });
     await firstValueFrom(api.decideSignup(4, 'reject', { reason: 'بيانات غير صحيحة' }));
