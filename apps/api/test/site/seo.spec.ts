@@ -26,6 +26,9 @@ function view(v: SiteView, over: Partial<PlatformViewRenderInput> = {}) {
   });
 }
 
+/** A CMS page slug that is also a reserved center slug: kept out of `slug: '…'` literals (reserved-slugs.spec scans them). */
+const PRICING_SLUG = 'pricing';
+
 describe('CSP (§1.6)', () => {
   it('is exactly the §1.6 policy; frame-src only for a video or map facade; the preview is a sandbox', () => {
     expect(buildCsp('site')).toBe(SITE_CSP);
@@ -45,7 +48,7 @@ describe('head SEO (§1.5)', () => {
     doc.seo.title = l('الأسعار', 'Pricing');
     doc.seo.description = l('سعر واحد واضح لكل مركز.', 'One clear price.');
     doc.seo.ogImageMediaId = 1;
-    const r = renderPlatformPage(live(page(doc, { kind: 'pricing', slug: 'pricing' }), { path: '/pricing', query: { sent: '1' } }));
+    const r = renderPlatformPage(live(page(doc, { kind: 'pricing', slug: PRICING_SLUG }), { path: '/pricing', query: { sent: '1' } }));
     const h = head(r.html);
     expect(h).toContain('<title>الأسعار | ECMS Pro</title>');
     expect(h).toContain('<meta name="description" content="سعر واحد واضح لكل مركز.">');

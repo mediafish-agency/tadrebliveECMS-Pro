@@ -60,7 +60,7 @@ class MemorySource implements SiteSource {
   searches = 0;
   async epoch() { return this.epochNow; }
   async load() { this.loads++; return data(this.epochNow); }
-  async tenantExists(slug: string) { return slug === 'alnour'; }
+  async tenantExists(slug: string) { return slug === 'nour'; }
   async searchHelp(q: string) { this.searches++; return q.includes('إيصال') ? [1] : []; }
 }
 
@@ -170,12 +170,12 @@ describe('ecms-site routes', () => {
   });
 
   it('/signin redirects only to an existing center’s own sign-in page — never an open redirect', async () => {
-    const ok = await call('/signin?center=alnour');
+    const ok = await call('/signin?center=nour');
     expect(ok.status).toBe(302);
-    expect(ok.headers['location']).toBe('https://alnour.ecms.tadreb.live/admin/login');
+    expect(ok.headers['location']).toBe('https://nour.ecms.tadreb.live/admin/login');
     expect(ok.headers['cache-control']).toBe('no-store');
-    expect((await call('/signin?center=https%3A%2F%2Falnour.ecms.tadreb.live%2Fx')).headers['location']).toBe('https://alnour.ecms.tadreb.live/admin/login');
-    for (const [q, text] of [['nobody', 'لا يوجد مركز'], ['evil.com', 'هذا الرابط غير صحيح'], ['https%3A%2F%2Fevil.com', 'هذا الرابط غير صحيح'], ['alnour.evil.com', 'هذا الرابط غير صحيح'], ['', 'أدخل رابط مركزك']] as const) {
+    expect((await call('/signin?center=https%3A%2F%2Fnour.ecms.tadreb.live%2Fx')).headers['location']).toBe('https://nour.ecms.tadreb.live/admin/login');
+    for (const [q, text] of [['nobody', 'لا يوجد مركز'], ['evil.com', 'هذا الرابط غير صحيح'], ['https%3A%2F%2Fevil.com', 'هذا الرابط غير صحيح'], ['nour.evil.com', 'هذا الرابط غير صحيح'], ['', 'أدخل رابط مركزك']] as const) {
       const r = await call(`/signin?center=${q}`);
       expect(r.status, q).toBe(200);
       expect(r.headers['location'], q).toBeUndefined();
@@ -239,13 +239,13 @@ describe('ecms-site routes', () => {
   });
 
   it('another host gets the SPA index bytes as they are: no-cache, no CSP header (Phase 3 fallback)', async () => {
-    const r = await call('/', { host: 'alnour.ecms.tadreb.live' });
+    const r = await call('/', { host: 'nour.ecms.tadreb.live' });
     expect(r.status).toBe(200);
     expect(r.body).toBe(SPA.toString('utf8'));
     expect(r.headers['cache-control']).toBe('no-cache');
     expect(r.headers['content-security-policy']).toBeUndefined();
     expect(r.headers['x-ecms-renderer']).toBe('site');
-    expect((await call('/robots.txt', { host: 'alnour.ecms.tadreb.live' })).body).toBe('User-agent: *\nDisallow: /\n');
+    expect((await call('/robots.txt', { host: 'nour.ecms.tadreb.live' })).body).toBe('User-agent: *\nDisallow: /\n');
     expect(spaIndexResponse({ ...assets, spaIndex: null }).status).toBe(503);
   });
 

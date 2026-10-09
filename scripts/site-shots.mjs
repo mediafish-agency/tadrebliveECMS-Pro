@@ -211,7 +211,17 @@ async function checkScript(b) {
 
   let lead = null;
   let status = 429;
-  await page.route('**/api/public/leads', (r) => { lead = JSON.parse(r.request().postData() || '{}'); r.fulfill({ status, contentType: 'application/json', body: status === 200 ? '{"ok":true}' : '{"statusCode":429,"code":"lead_rate_limited"}' }); });
+  let rejectNext = false;
+  let posts = 0;
+  await page.route('**/api/public/leads', (r) => {
+    posts++;
+    lead = JSON.parse(r.request().postData() || '{}');
+    if (rejectNext) {
+      rejectNext = false;
+      return r.fulfill({ status: 422, contentType: 'application/json', body: '{"statusCode":422,"code":"form_rejected","details":{"reason":"expired"}}' });
+    }
+    return r.fulfill({ status, contentType: 'application/json', body: status === 200 ? '{"ok":true}' : '{"statusCode":429,"code":"lead_rate_limited"}' });
+  });
   if ((await page.goto(`${base}/demo`))?.status() === 200 && (await page.locator('form[data-lead-form]').count())) {
     await page.locator('form[data-lead-form] button[type=submit]').click();
     ok((await page.locator('form[data-lead-form] .field-error:not([hidden])').count()) >= 3, 'an empty form shows the field errors');
@@ -224,8 +234,11 @@ async function checkScript(b) {
     await page.waitForTimeout(300);
     ok(((await page.locator('[data-form-status]').first().textContent()) || '').length > 0, 'a 429 shows the rate message');
     status = 200;
+    rejectNext = true;
+    posts = 0;
     await page.locator('form[data-lead-form] button[type=submit]').click();
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(600);
+    ok(posts === 2, 'a refused (expired) time-trap token is replaced and the lead posted once more');
     ok(lead?.phone === '01012345678' && lead?.consent?.privacy === true && lead?.formToken?.startsWith('v1.'), 'the lead is posted as JSON with the time-trap token');
     ok(await page.locator('[data-form-success]').isVisible(), 'the success box replaces the form');
   } else console.log('site.js: (no /demo lead form on this site: skipped)');
@@ -236,7 +249,7 @@ async function checkScript(b) {
   let tries = 0;
   await page.route('**/api/public/find-center/verify', (r) => r.fulfill(++tries === 1
     ? { status: 422, contentType: 'application/json', body: JSON.stringify({ statusCode: 422, code: 'otp_invalid', details: { attemptsLeft: 3 } }) }
-    : { status: 200, contentType: 'application/json', body: JSON.stringify({ centers: [{ slug: 'alnour', nameAr: 'مركز النور', nameEn: null, url: `https://alnour.${baseDomain}/admin/login` }, { slug: 'evil', nameAr: 'x', nameEn: null, url: 'https://evil.example/admin' }] }) }));
+    : { status: 200, contentType: 'application/json', body: JSON.stringify({ centers: [{ slug: 'nour', nameAr: 'مركز النور', nameEn: null, url: `https://nour.${baseDomain}/admin/login` }, { slug: 'evil', nameAr: 'x', nameEn: null, url: 'https://evil.example/admin' }] }) }));
   await page.fill('input[name=phone]', '01012345678');
   await page.locator('[data-step=phone] button[type=submit]').click();
   await page.waitForTimeout(200);
@@ -247,7 +260,7 @@ async function checkScript(b) {
   ok(((await page.locator('[data-form-status]').textContent()) || '').includes('3'), 'a wrong code says how many attempts are left');
   await page.locator('[data-step=code] button[type=submit]').click();
   await page.waitForTimeout(200);
-  ok((await page.locator('[data-centers] li').count()) === 1 && (await page.locator('[data-centers] a').getAttribute('href')) === `https://alnour.${baseDomain}/admin/login`, 'only a center of this platform is listed');
+  ok((await page.locator('[data-centers] li').count()) === 1 && (await page.locator('[data-centers] a').getAttribute('href')) === `https://nour.${baseDomain}/admin/login`, 'only a center of this platform is listed');
   ok(errors.length === 0, `no script error${errors.length ? `: ${errors.join(' | ')}` : ''}`);
   await ctx.close();
   return failed;

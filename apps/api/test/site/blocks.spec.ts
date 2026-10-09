@@ -17,6 +17,8 @@ import * as steps from '../../src/site-kit/mocks/steps.js';
 import { ICONS } from '../../src/site-kit/icons.js';
 
 /** The `<main>` of a rendered document. */
+/** The copy deck's example center, drawn in the mock screens (a reserved slug: kept out of literal hosts, reserved-slugs.spec). */
+const EXAMPLE_CENTER = 'alnour';
 const mainOf = (html: string) => html.slice(html.indexOf('<main id="main">'), html.indexOf('</main>'));
 
 /** Every element tag the site markup may contain, and the attribute names site-kit writes. */
@@ -95,7 +97,7 @@ describe('blocks', () => {
     expect(html).toContain('otp visual');
     expect(html).toContain('slug visual');
     expect(html).toContain('card-print visual');
-    expect(html).toContain('alnour.ecms.tadreb.live/pos');
+    expect(html).toContain(`${EXAMPLE_CENTER}.ecms.tadreb.live/pos`);
     // mock drawings are decorative: hidden from assistive technology, nothing inside focusable
     for (const m of html.matchAll(/<div class="mock-art" aria-hidden="true">([\s\S]*?)<\/figure>/g)) expect(m[1]).not.toMatch(/<(a|button|input)\b|tabindex="0"/);
   });

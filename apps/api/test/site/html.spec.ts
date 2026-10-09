@@ -100,12 +100,12 @@ describe('public paths (paths.ts)', () => {
 describe('/signin input', () => {
   it('reads a slug from the field, the full address or a URL; nothing else', () => {
     const base = 'ecms.tadreb.live';
-    expect(slugFromSigninInput('alnour', base)).toBe('alnour');
-    expect(slugFromSigninInput('  AlNour ', base)).toBe('alnour');
-    expect(slugFromSigninInput('alnour.ecms.tadreb.live', base)).toBe('alnour');
-    expect(slugFromSigninInput('https://alnour.ecms.tadreb.live/admin/login?x=1', base)).toBe('alnour');
-    expect(slugFromSigninInput('alnour.ecms.tadreb.live:443', base)).toBe('alnour');
-    for (const bad of ['', 'evil.com', 'alnour.evil.com', 'https://evil.com/alnour', 'a b', 'alnour.ecms.tadreb.live.evil.com', '../admin', 'x'.repeat(80)]) {
+    expect(slugFromSigninInput('nour', base)).toBe('nour');
+    expect(slugFromSigninInput('  NoUr ', base)).toBe('nour');
+    expect(slugFromSigninInput('nour.ecms.tadreb.live', base)).toBe('nour');
+    expect(slugFromSigninInput('https://nour.ecms.tadreb.live/admin/login?x=1', base)).toBe('nour');
+    expect(slugFromSigninInput('nour.ecms.tadreb.live:443', base)).toBe('nour');
+    for (const bad of ['', 'evil.com', 'nour.evil.com', 'https://evil.com/nour', 'a b', 'nour.ecms.tadreb.live.evil.com', '../admin', 'x'.repeat(80)]) {
       expect(slugFromSigninInput(bad, base)).toBeNull();
     }
   });
