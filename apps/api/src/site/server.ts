@@ -75,6 +75,20 @@ export function parseQuery(search: string): Record<string, string> {
   return out;
 }
 
+/**
+ * The landing URL's campaign keys (utm_*, gclid, fbclid), first value each, trimmed and capped as the lead intake caps
+ * them: only a page with a lead form reads them (its no-JS post carries them), and that answer is then never cached.
+ */
+export function trackingQuery(search: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of new URLSearchParams(search)) {
+    if (!(TRACKING_QUERY_KEYS as readonly string[]).includes(k) || Object.hasOwn(out, k)) continue;
+    const value = v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, k === 'gclid' || k === 'fbclid' ? 300 : 200);
+    if (value) out[k] = value;
+  }
+  return out;
+}
+
 const TEXT = { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } as const;
 const NO_STORE = 'no-store';
 const REVALIDATE = 'public, max-age=0, must-revalidate';
@@ -86,7 +100,7 @@ const STATIC_TYPES: Record<string, string> = {
 
 /** What a matched route renders. `query` = the allowlisted keys it reads; `cache: false` = depends on more than the URL key. */
 type Planned =
-  | { type: 'page'; page: SitePageView; lang: Lang; path: string; query: Record<string, string>; cache: boolean }
+  | { type: 'page'; page: SitePageView; lang: Lang; path: string; query: Record<string, string>; tracking?: Record<string, string>; cache: boolean }
   | { type: 'view'; view: SiteView; lang: Lang; path: string; query: Record<string, string>; cache: boolean; status?: number }
   | { type: 'redirect'; location: string; status: 301 | 302 }
   | { type: 'not-found'; lang: Lang; path: string };
@@ -126,7 +140,7 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
   });
 
   const renderPage = (snap: Snapshot, origin: string, p: Extract<Planned, { type: 'page' }>): RenderResult => {
-    const input: PlatformRenderInput = { ...base(snap, origin, p.lang, p.path, p.query), page: p.page, preview: false, csp: 'site' };
+    const input: PlatformRenderInput = { ...base(snap, origin, p.lang, p.path, p.query), tracking: p.tracking, page: p.page, preview: false, csp: 'site' };
     const r = renderPlatformPage(input);
     for (const s of r.skipped ?? []) if (s.reason === 'error') d.log('error', 'site_section_failed', { page: p.page.slug, section: s.id, error: String((s.error as Error)?.message ?? s.error) });
     return r;
@@ -154,7 +168,7 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
   };
 
   /** Resolve a platform path (already normalized, no trailing slash) to what it renders. */
-  const plan = async (snap: Snapshot, req: IncomingMessage, fullPath: string, query: Record<string, string>): Promise<Planned> => {
+  const plan = async (snap: Snapshot, req: IncomingMessage, fullPath: string, query: Record<string, string>, search: string): Promise<Planned> => {
     const { lang, path } = splitLang(fullPath);
     const pick = (keys: string[]) => Object.fromEntries(keys.filter((k) => Object.hasOwn(query, k)).map((k) => [k, query[k]!]));
 
@@ -222,9 +236,10 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
     const page = snap.pagesByPath.get(path);
     if (page && page.kind !== 'system_404' && page.kind !== 'system_500') {
       if (!page.langs.includes(lang)) return { type: 'not-found', lang, path: fullPath };
-      // a lead form's no-JS result (?sent=1 / ?error=) depends on the query: rendered, never stored
+      // a lead form's no-JS result (?sent=1 / ?error=) and its campaign fields depend on the query: rendered, never stored
       const q = pick(['sent', 'error']);
-      return { type: 'page', page, lang, path: fullPath, query: q, cache: Object.keys(q).length === 0 };
+      const tracking = page.doc.sections.some((s) => s.type === 'lead-form') ? trackingQuery(search) : {};
+      return { type: 'page', page, lang, path: fullPath, query: q, tracking, cache: Object.keys(q).length === 0 && Object.keys(tracking).length === 0 };
     }
     const from = cmsRedirectFrom(fullPath);
     const redirect = from ? snap.redirects.get(from) : undefined;
@@ -349,7 +364,7 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
     let planned: Planned;
     let lang: Lang = splitLang(rawPath).lang;
     try {
-      planned = await plan(snap, req, rawPath, query);
+      planned = await plan(snap, req, rawPath, query, search);
       if (planned.type === 'redirect') return write(res, req, planned.status, { ...TEXT, Location: planned.location, 'Cache-Control': planned.status === 301 ? REVALIDATE : NO_STORE }, '');
       lang = planned.lang;
       const p = planned;

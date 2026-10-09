@@ -5,9 +5,11 @@
  *  - `lead-form`: the /demo and /contact forms. Without JS the form posts to `API.publicSite.leadsForm` (the API answers
  *    303 back to the page with `?sent=1`, or `?error=<code>`); site.js posts the same fields as JSON to
  *    `API.publicSite.leads` and shows field errors in place. Field names are LeadRequest's; the two consents are the flat
- *    `privacy` (always 1: the form states the privacy use) and `marketing` the no-JS endpoint reads (docs/SITE.md).
+ *    `privacy` (always 1: the form states the privacy use) and `marketing` the no-JS endpoint reads, and the landing
+ *    URL's `utm_*` / `gclid` / `fbclid` ride along as hidden fields (docs/SITE.md). No `formToken` without JS: the API
+ *    accepts a missing time-trap token (a cached page cannot carry one).
  */
-import { API, GOVERNORATES, LEAD_LIMITS, STUDENTS_RANGE_OPTIONS } from '@ecms/shared';
+import { API, GOVERNORATES, LEAD_LIMITS, STUDENTS_RANGE_OPTIONS, TRACKING_QUERY_KEYS } from '@ecms/shared';
 import { attrs, html, type SafeHtml } from '../html.js';
 import { t, tl, type ChromeKey } from '../i18n.js';
 import { icon } from '../icons.js';
@@ -116,11 +118,13 @@ export const renderLeadForm: BlockRenderer<'lead-form'> = ({ s, ctx, band, varia
       textarea(`${p}-msg`, 'message', f('fMessage'), { required: true, min: 10, max: LEAD_LIMITS.messageMax }),
     ];
 
+  // the landing URL's campaign keys ride along with the no-JS post (site.js sends its own `utm` object instead)
+  const tracking = TRACKING_QUERY_KEYS.filter((k) => ctx.tracking[k]).map((k) => html`<input type="hidden" name="${k}" value="${ctx.tracking[k]!}">`);
   // the no-JS post answers 303 back here with ?sent=1 or ?error=invalid | rate_limited | rejected (A1's leads controller)
   const errorText = error === 'rate_limited' ? f('eRate') : error === 'invalid' ? f('eInvalid') : error ? f('eServer') : '';
   const privacy = langPath('/legal/privacy', lang);
   const formHtml = html`<form class="lead-form" method="post" action="${API.publicSite.leadsForm}" data-lead-form="${d.form}" data-endpoint="${API.publicSite.leads}" novalidate${sent ? html` hidden` : ''}>
-<input type="hidden" name="kind" value="${d.form}"><input type="hidden" name="lang" value="${lang}"><input type="hidden" name="sourcePath" value="${ctx.path}"><input type="hidden" name="privacy" value="1">
+<input type="hidden" name="kind" value="${d.form}"><input type="hidden" name="lang" value="${lang}"><input type="hidden" name="sourcePath" value="${ctx.path}"><input type="hidden" name="privacy" value="1">${tracking}
 <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
 <div class="form-grid">${fields}</div>
 <label class="check"><input type="checkbox" name="marketing" value="1"><span>${f('fMarketing')}</span></label>

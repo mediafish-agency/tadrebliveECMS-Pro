@@ -15,7 +15,7 @@ import type { WebAssets } from '../../src/site/assets.js';
 import { fontUrl, spaIndexResponse } from '../../src/site/assets.js';
 import { HtmlCache, PayloadCache, PAYLOAD_MAX_BYTES, etagMatches, htmlCacheKey, weakEtag } from '../../src/site/cache.js';
 import { WindowLimiter } from '../../src/site/limiter.js';
-import { clientIp, createSiteServer, isInternalCaller, parseQuery } from '../../src/site/server.js';
+import { clientIp, createSiteServer, isInternalCaller, parseQuery, trackingQuery } from '../../src/site/server.js';
 import { SiteStore, buildSnapshot, type SiteData, type SiteSource } from '../../src/site/store.js';
 import { docOf, l, showcaseSections } from './fixtures.js';
 
@@ -214,6 +214,20 @@ describe('ecms-site routes', () => {
     expect((await call('/demo')).headers['cache-control']).toBe('public, max-age=0, must-revalidate');
   });
 
+  it('a lead form page keeps the landing campaign for its no-JS post: hidden fields, never stored', async () => {
+    const r = await call('/demo?utm_source=fb&utm_campaign=%22%3E%3Cb%3E&gclid=g1&zzz=1');
+    expect(r.headers['cache-control']).toBe('no-store');
+    expect(r.body).toContain('<input type="hidden" name="utm_source" value="fb">');
+    expect(r.body).toContain('<input type="hidden" name="utm_campaign" value="&quot;&gt;&lt;b&gt;">');
+    expect(r.body).toContain('<input type="hidden" name="gclid" value="g1">');
+    expect(r.body).not.toContain('name="zzz"');
+    // a page without a lead form ignores them (cached as usual)
+    const p = await call('/pricing?utm_source=fb');
+    expect(p.headers['cache-control']).toBe('public, max-age=0, must-revalidate');
+    expect(p.body).not.toContain('name="utm_source"');
+    expect((await call('/demo')).body).not.toContain('name="utm_source"');
+  });
+
   it('robots.txt, sitemap.xml and security.txt', async () => {
     const robots = await call('/robots.txt');
     expect(robots.headers['content-type']).toBe('text/plain; charset=utf-8');
@@ -347,6 +361,7 @@ describe('pieces behind the server', () => {
     expect(clientIp(req('127.0.0.1', { 'x-forwarded-for': '6.6.6.6, 203.0.113.9' }))).toBe('203.0.113.9');
     expect(clientIp(req('198.51.100.1', { 'x-forwarded-for': '6.6.6.6' }))).toBe('198.51.100.1');
     expect(parseQuery('utm_source=a&fbclid=b&gclid=c&utm_x=d&a=1&a=2&' + 'k'.repeat(50) + '=1')).toEqual({ a: '1' });
+    expect(trackingQuery('utm_source=%20a%20&utm_source=b&utm_x=1&fbclid=' + 'f'.repeat(400) + '&gclid=&a=1')).toEqual({ utm_source: 'a', fbclid: 'f'.repeat(300) });
   });
 
   it('snapshot: drops unknown kinds, unsafe redirects and bad rows; defaults the settings; groups plans', () => {

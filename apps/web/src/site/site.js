@@ -440,7 +440,18 @@
         consent: { privacy: true, marketing: !!el('marketing')?.checked }, website: val('website'), formToken: await tokenNow(),
       };
       try {
-        const r = await postJson(form.getAttribute('data-endpoint') || API.leads, body);
+        const endpoint = form.getAttribute('data-endpoint') || API.leads;
+        let r = await postJson(endpoint, body);
+        // the time trap refused the token (kept open too long, or sent within seconds): once more with a fresh one
+        const reason = r.status === 422 && r.body.code === 'form_rejected' && r.body.details ? r.body.details.reason : null;
+        if (reason === 'expired' || reason === 'invalid' || reason === 'too_fast') {
+          if (reason === 'too_fast') await new Promise((done) => setTimeout(done, 3000));
+          else {
+            formToken = null;
+            body.formToken = await tokenNow();
+          }
+          r = await postJson(endpoint, body);
+        }
         if (r.ok) {
           form.hidden = true;
           if (success) {

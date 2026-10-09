@@ -45,6 +45,11 @@ interface SiteRenderBase {
   path: string;
   /** the allowlisted query keys the page reads (e.g. `sent` after a no-JS lead form); never the tracking keys */
   query?: Readonly<Record<string, string>>;
+  /**
+   * the landing URL's campaign keys (`TRACKING_QUERY_KEYS`: utm_*, gclid, fbclid), passed only for a page with a lead
+   * form, whose no-JS post then carries them as hidden fields; such an answer is never cached (omitted = none)
+   */
+  tracking?: Readonly<Record<string, string>>;
   /** the site origin for canonical, OG and JSON-LD URLs (`https://ecms.tadreb.live`) */
   origin: string;
   page: SitePageView;
@@ -122,7 +127,7 @@ const BASE_HEADERS = { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Ty
 
 function contextOf(input: Omit<SiteRenderBase, 'page'> & { preview: boolean }, page: SitePageView | null): RenderCtx {
   return {
-    lang: input.lang, preview: input.preview, origin: input.origin.replace(/\/+$/, ''), path: input.path, query: input.query ?? {}, page,
+    lang: input.lang, preview: input.preview, origin: input.origin.replace(/\/+$/, ''), path: input.path, query: input.query ?? {}, tracking: input.tracking ?? {}, page,
     globals: input.globals, plans: input.plans, settings: input.settings, media: input.media, posts: input.posts ?? EMPTY_POSTS,
     product: input.settings.brand.productName[input.lang] || input.settings.brand.productName.ar || 'ECMS Pro',
     needs: {}, h1: false, jsonLd: [], forms: false,

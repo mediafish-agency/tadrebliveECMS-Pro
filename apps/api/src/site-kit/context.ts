@@ -21,6 +21,8 @@ export interface RenderCtx {
   /** the public path rendered (no query) */
   path: string;
   query: Readonly<Record<string, string>>;
+  /** the landing URL's campaign keys (utm_*, gclid, fbclid) for the no-JS lead form's hidden fields; empty when cached */
+  tracking: Readonly<Record<string, string>>;
   page: SitePageView | null;
   globals: SiteGlobalsView;
   plans: SaasPlansResponse;
