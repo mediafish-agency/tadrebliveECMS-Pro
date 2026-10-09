@@ -1,0 +1,224 @@
+/**
+ * One-time codes for every purpose (docs/SAAS-DESIGN.md §3.7; `otp_challenges`): signup, find-center, and the portal
+ * from Phase 4. ECMS generates and verifies every code; Odoo only delivers it.
+ *
+ * A send (first or resend) runs in two steps:
+ *  1. runInPlatformTx(), serialized per phone (advisory lock): the limits and the purpose's budget are counted in the
+ *     DB (they survive a restart), then the intent is persisted — a new code_hmac, `send_count + 1`, `last_sent_at`,
+ *     the new expiry — and committed BEFORE any delivery call (the lms-worker pattern);
+ *  2. the delivery with the key `otp:<challengeId>:<send_count>`: a resend is a new key and really sends again, while a
+ *     transport retry of the same send is deduplicated by Odoo. The outcome is written back to the row.
+ * The raw phone is never stored (phone_hash), nor the code (code_hmac); a code is compared in constant time and is
+ * consumed by the first successful verification.
+ */
+import { randomUUID } from 'node:crypto';
+import { Injectable, Logger } from '@nestjs/common';
+import { OTP_LIMITS, cairoToday, type Lang, type OtpChallengeInfo, type OtpChannel, type OtpPrefer, type OtpPurpose } from '@ecms/shared';
+import { eq, sql } from 'drizzle-orm';
+import { runInPlatformTx } from '../../core/tenancy/tenant-context.js';
+import { otpChallenges } from '../../db/platform.schema.js';
+import type { PlatformConn } from '../../db/types.js';
+import { raiseOpsAlert } from '../../platform/ops-alerts.js';
+import { ipHash, otpCodeHmac, phoneHash, sameHex } from '../common/keys.js';
+import { saasError } from '../common/messages.js';
+import { OdooService } from '../odoo/odoo.service.js';
+import { getSetting, platformConn } from '../settings/platform-settings.js';
+import { deliverOtp, otpDeliveryAvailable, type OtpDeliveryResult } from './otp-delivery.js';
+import {
+  CHALLENGE_RESEND_WINDOW_SEC, budgetOf, generateOtpCode, ipGroupOf, otpSendDecision, renderSmsText, resendWaitSec, verifyBlock,
+  type OtpSendCounts,
+} from './otp-policy.js';
+
+export interface OtpSendInput {
+  purpose: OtpPurpose;
+  phoneE164: string;
+  lang: Lang;
+  ip: string | null;
+  tenantId?: number | null;
+  /** the challenge id (a signup's public id); default a random uuid */
+  id?: string;
+  /** false: the send is counted and stored exactly like a real one, but nothing leaves (find-center for an unknown phone) */
+  deliver?: boolean;
+  /** deliver after answering (find-center: the same response time for any phone) */
+  background?: boolean;
+  prefer?: OtpPrefer;
+}
+
+export interface OtpSendResult {
+  challengeId: string;
+  info: OtpChallengeInfo;
+  /** null when nothing was delivered yet (background, or deliver: false) */
+  delivery: OtpDeliveryResult | null;
+}
+
+export interface OtpVerified {
+  challengeId: string;
+  phoneHash: string;
+  tenantId: number | null;
+}
+
+type Row = typeof otpChallenges.$inferSelect;
+
+/** The outcome of a send's first (transactional) step. */
+type SendStep =
+  | { blocked: 'otp_invalid' | 'otp_expired' | 'otp_resend_too_soon' | 'otp_rate_limited' | 'otp_budget_exhausted'; retryAfterSec?: number; used?: number }
+  | { id: string; sendCount: number; budgetAlert: boolean; counts: OtpSendCounts };
+
+/** Σ send_count per window (one query; the windows are anchored on created_at, see otp-policy.ts). */
+async function countSends(tx: PlatformConn, purpose: OtpPurpose, ph: string, ih: string | null, tenantId: number | null, now: Date): Promise<OtpSendCounts> {
+  const day = cairoToday(now);
+  const ipPurposes = sql.join(ipGroupOf(purpose).map((p) => sql`${p}`), sql`, `);
+  const sameTenant = purpose === 'portal_login' ? sql`and tenant_id is not distinct from ${tenantId}::int` : sql``;
+  const r = await tx.execute(sql`
+    select
+      coalesce(sum(send_count) filter (where phone_hash = ${ph} and created_at > ${now}::timestamptz - interval '15 minutes'), 0)::int as phone15m,
+      coalesce(sum(send_count) filter (where phone_hash = ${ph}), 0)::int as "phoneDay",
+      coalesce(sum(send_count) filter (where ${ih}::text is not null and ip_hash = ${ih} and purpose in (${ipPurposes})
+        and created_at > ${now}::timestamptz - interval '1 hour'), 0)::int as "ipHour",
+      coalesce(sum(send_count) filter (where purpose = ${purpose} ${sameTenant}
+        and created_at >= (${day}::date)::timestamp at time zone 'Africa/Cairo'), 0)::int as "purposeToday"
+    from otp_challenges
+    where created_at > ${now}::timestamptz - interval '1 day'`);
+  const row = r.rows[0] as { phone15m: number; phoneDay: number; ipHour: number; purposeToday: number };
+  return { phone15m: Number(row.phone15m), phoneDay: Number(row.phoneDay), ipHour: Number(row.ipHour), purposeToday: Number(row.purposeToday) };
+}
+
+@Injectable()
+export class OtpService {
+  private readonly log = new Logger('Otp');
+
+  constructor(private readonly odoo: OdooService) {}
+
+  /** Codes can be delivered right now (OTP_DELIVERY and the Odoo bridge). */
+  deliveryAvailable(): boolean {
+    return otpDeliveryAvailable(this.odoo);
+  }
+
+  /** A new challenge and its first send. Throws otp_rate_limited / otp_budget_exhausted (nothing stored then). */
+  async issue(i: OtpSendInput): Promise<OtpSendResult> {
+    return this.send(i, null);
+  }
+
+  /** Send a challenge again with a NEW code (its old one stops working). `phoneE164` must be the challenge's phone. */
+  async resend(challengeId: string, i: Omit<OtpSendInput, 'id'>): Promise<OtpSendResult> {
+    return this.send(i, challengeId);
+  }
+
+  /**
+   * Check a code; consumes the challenge on success. A wrong code counts an attempt (committed even though the call
+   * fails). Errors: otp_invalid (also an unknown or used challenge), otp_expired, otp_attempts_exceeded.
+   */
+  async verify(challengeId: string, code: string, purpose: OtpPurpose, now: Date = new Date()): Promise<OtpVerified> {
+    if (!/^[0-9a-f-]{36}$/i.test(challengeId)) throw saasError('otp_invalid');
+    const r = await runInPlatformTx(async (tx): Promise<{ ok: OtpVerified } | { err: 'otp_invalid' | 'otp_expired' | 'otp_attempts_exceeded'; left?: number }> => {
+      const [c] = await tx.select().from(otpChallenges).where(eq(otpChallenges.id, challengeId)).for('update');
+      if (!c) return { err: 'otp_invalid' };
+      const block = verifyBlock(c, purpose, now);
+      if (block) return { err: block };
+      if (!/^\d{6}$/.test(code) || !sameHex(otpCodeHmac(c.id, code), c.codeHmac)) {
+        const attempts = c.attempts + 1;
+        await tx.update(otpChallenges).set({ attempts }).where(eq(otpChallenges.id, c.id));
+        return attempts >= c.maxAttempts ? { err: 'otp_attempts_exceeded' } : { err: 'otp_invalid', left: c.maxAttempts - attempts };
+      }
+      await tx.update(otpChallenges).set({ verifiedAt: now, consumedAt: now }).where(eq(otpChallenges.id, c.id));
+      return { ok: { challengeId: c.id, phoneHash: c.phoneHash, tenantId: c.tenantId } };
+    });
+    if ('err' in r) throw saasError(r.err, r.left !== undefined ? { attemptsLeft: r.left } : undefined);
+    return r.ok;
+  }
+
+  /** The challenge row (status of a signup's OTP, tests). */
+  async get(challengeId: string, conn: PlatformConn = platformConn()): Promise<Row | null> {
+    const [c] = await conn.select().from(otpChallenges).where(eq(otpChallenges.id, challengeId)).limit(1);
+    return c ?? null;
+  }
+
+  private async send(i: OtpSendInput, resendOf: string | null): Promise<OtpSendResult> {
+    const now = new Date();
+    const otp = await getSetting('otp');
+    const ph = phoneHash(i.phoneE164);
+    const ih = ipHash(i.ip, now);
+    const code = generateOtpCode();
+    const prefer: OtpPrefer = i.prefer ?? (i.purpose === 'portal_login' ? 'whatsapp_first' : resendOf ? 'whatsapp_only' : 'sms_first');
+    const expiresAt = new Date(now.getTime() + otp.ttlSec * 1000);
+
+    const step = await runInPlatformTx(async (tx): Promise<SendStep> => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`otp:${ph}`}))`);
+      let existing: Row | null = null;
+      if (resendOf) {
+        const [c] = await tx.select().from(otpChallenges).where(eq(otpChallenges.id, resendOf)).for('update');
+        if (!c || c.phoneHash !== ph || c.purpose !== i.purpose || c.consumedAt) return { blocked: 'otp_invalid' };
+        if (now.getTime() - c.createdAt.getTime() > CHALLENGE_RESEND_WINDOW_SEC * 1000) return { blocked: 'otp_expired' };
+        const wait = resendWaitSec(c.lastSentAt, now);
+        if (wait > 0) return { blocked: 'otp_resend_too_soon', retryAfterSec: wait };
+        existing = c;
+      }
+      const counts = await countSends(tx, i.purpose, ph, ih, i.tenantId ?? null, now);
+      const decision = otpSendDecision(i.purpose, counts, otp);
+      if (!decision.ok) return { blocked: decision.code, used: counts.purposeToday };
+      const id = existing?.id ?? i.id ?? randomUUID();
+      const values = {
+        codeHmac: otpCodeHmac(id, code), attempts: 0, expiresAt, lastSentAt: now, deliveryStatus: 'pending', channel: null as OtpChannel | null,
+        deliveryReason: null as string | null,
+      };
+      let sendCount: number;
+      if (existing) {
+        sendCount = existing.sendCount + 1;
+        await tx.update(otpChallenges).set({ ...values, sendCount, ipHash: ih ?? existing.ipHash }).where(eq(otpChallenges.id, id));
+      } else {
+        sendCount = 1;
+        await tx.insert(otpChallenges).values({
+          id, purpose: i.purpose, tenantId: i.tenantId ?? null, phoneHash: ph, ipHash: ih, maxAttempts: OTP_LIMITS.maxAttempts, sendCount, createdAt: now, ...values,
+        });
+      }
+      return { id, sendCount, budgetAlert: decision.budgetAlert, counts };
+    });
+
+    if ('blocked' in step) {
+      if (step.blocked === 'otp_budget_exhausted') {
+        await raiseOpsAlert({ kind: 'otp_budget', severity: 'critical', subject: i.purpose, details: { day: cairoToday(now), used: step.used ?? null, budget: budgetOf(i.purpose, otp), exhausted: true } });
+      }
+      throw saasError(step.blocked, step.retryAfterSec !== undefined ? { retryAfterSec: step.retryAfterSec } : undefined);
+    }
+    if (step.budgetAlert) {
+      await raiseOpsAlert({ kind: 'otp_budget', severity: 'warning', subject: i.purpose, details: { day: cairoToday(now), used: step.counts.purposeToday + 1, budget: budgetOf(i.purpose, otp), alertAtPct: otp.alertAtPct } });
+    }
+
+    const info: OtpChallengeInfo = { channel: null, resendAfterSec: OTP_LIMITS.resendCooldownSec, expiresInSec: otp.ttlSec };
+    if (i.deliver === false) {
+      await this.record(step.id, { sent: false, channel: null, reason: 'not_sent', unavailable: false }, 'skipped');
+      return { challengeId: step.id, info, delivery: null };
+    }
+    const run = async (): Promise<OtpDeliveryResult> => {
+      const d = await deliverOtp(this.odoo, {
+        challengeId: step.id, sendCount: step.sendCount, purpose: i.purpose, phoneE164: i.phoneE164, code, lang: i.lang, prefer,
+        isResend: step.sendCount > 1, smsText: renderSmsText(otp.smsTemplate, i.lang, code),
+      });
+      await this.record(step.id, d, d.sent ? 'sent' : 'failed');
+      if (!d.sent && !d.unavailable) await this.watchFailures(i.purpose);
+      return d;
+    };
+    if (i.background) {
+      void run().catch((e: unknown) => this.log.warn({ msg: 'otp delivery failed', purpose: i.purpose, err: e instanceof Error ? e.message : String(e) }));
+      return { challengeId: step.id, info, delivery: null };
+    }
+    const delivery = await run();
+    return { challengeId: step.id, info: { ...info, channel: delivery.sent ? delivery.channel : null }, delivery };
+  }
+
+  private async record(id: string, d: OtpDeliveryResult, status: string): Promise<void> {
+    await platformConn().update(otpChallenges).set({ deliveryStatus: status, channel: d.channel, deliveryReason: d.reason }).where(eq(otpChallenges.id, id))
+      .catch((e: unknown) => this.log.warn({ msg: 'otp delivery status not recorded', err: e instanceof Error ? e.message : String(e) }));
+  }
+
+  /** An `otp_failure_rate` alert when at least 5 of the last hour's deliveries of a purpose failed and they are ≥ 50 %. */
+  private async watchFailures(purpose: OtpPurpose): Promise<void> {
+    const r = await platformConn().execute(sql`
+      select count(*) filter (where delivery_status = 'failed')::int as failed, count(*) filter (where delivery_status in ('sent', 'failed'))::int as total
+      from otp_challenges where purpose = ${purpose} and last_sent_at > now() - interval '1 hour'`);
+    const { failed, total } = r.rows[0] as { failed: number; total: number };
+    if (failed >= 5 && failed * 2 >= total) {
+      await raiseOpsAlert({ kind: 'otp_failure_rate', severity: 'warning', subject: purpose, details: { failed, total, window: '1h' } });
+    }
+  }
+}
