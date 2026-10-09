@@ -1,0 +1,122 @@
+<!-- light only, like the site it is entered from (docs/DESIGN.md §9.1) -->
+<div class="signup" tuiTheme="light" [attr.data-flow]="store.state().flow" [attr.data-step]="step()">
+  <header class="top">
+    <div class="wrap top-row">
+      <!-- the site's home (ecms-site): a full page load, never a router link -->
+      <a class="brand" href="/" [attr.aria-label]="'signup.home' | transloco">
+        <img src="brand/mark.svg" alt="" width="26" height="26" />
+        <span class="brand-name" dir="ltr">ECMS <b>Pro</b></span>
+      </a>
+      <div class="top-actions">
+        <span class="have">
+          <span class="have-q">{{ 'signup.haveAccount' | transloco }}</span>
+          <a class="link" href="/signin" data-testid="signup-signin">{{ 'signup.signIn' | transloco }}</a>
+        </span>
+        <button tuiButton type="button" appearance="flat" size="s" iconStart="@tui.languages" (click)="i18n.toggle()"
+                [attr.lang]="i18n.lang() === 'ar' ? 'en' : 'ar'" [attr.data-testid]="TID.shell.langToggle">
+          {{ i18n.lang() === 'ar' ? 'English' : 'العربية' }}
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap grid" id="main">
+    <section class="intro" aria-labelledby="signup-headline">
+      <h1 class="headline" id="signup-headline">{{ headline() }}</h1>
+      <p class="lead">{{ subheadline() }}</p>
+      @if (!closed()) {
+        <ul class="checks">
+          <li>{{ 'signup.perks.all' | transloco }}</li>
+          <li>{{ 'signup.perks.noCard' | transloco }}</li>
+          <li>{{ 'signup.perks.ownDb' | transloco }}</li>
+        </ul>
+      }
+    </section>
+
+    <section class="wizard" id="signup-wizard" aria-labelledby="signup-step-title" [attr.data-testid]="TID.signup.step(stepNumber())"
+             [attr.aria-busy]="!store.ready()">
+      @if (showStepper()) {
+        <!-- a picture of the progress (not a control): the same words are read out below -->
+        <tui-stepper class="steps" [activeItemIndex]="stepIndex()" aria-hidden="true">
+          @for (s of flowSteps(); track s; let i = $index) {
+            <button tuiStep type="button" tabindex="-1" [stepState]="i < stepIndex() ? 'pass' : 'normal'">
+              <span class="step-label">{{ 'signup.steps.' + s | transloco }}</span>
+            </button>
+          }
+        </tui-stepper>
+        <p class="sr-only" aria-live="polite">
+          {{ 'signup.stepOf' | transloco: { n: stepIndex() + 1, total: flowSteps().length, step: ('signup.steps.' + flowSteps()[stepIndex()] | transloco) } }}
+        </p>
+      }
+
+      <div class="body">
+        @if (!store.ready()) {
+          <div class="loading" aria-hidden="true">
+            <span class="sk sk-title" [tuiSkeleton]="true">—</span>
+            <span class="sk sk-field" [tuiSkeleton]="true">—</span>
+            <span class="sk sk-field" [tuiSkeleton]="true">—</span>
+            <span class="sk sk-field short" [tuiSkeleton]="true">—</span>
+          </div>
+        } @else {
+          @switch (step()) {
+            @case ('details') { <ecms-signup-details /> }
+            @case ('otp') { <ecms-signup-otp /> }
+            @case ('exists') { <ecms-signup-exists /> }
+            @case ('center') { <ecms-signup-center /> }
+            @case ('provision') { <ecms-signup-provision /> }
+            @case ('received') { <ecms-signup-received /> }
+            @case ('closed') { <ecms-signup-closed /> }
+          }
+        }
+      </div>
+    </section>
+
+    <!-- after the wizard in the page (and tab) order, so phones show the form first; under the pitch on wide screens -->
+    <aside class="aside" [attr.aria-label]="'signup.summary.title' | transloco">
+      @if (!closed()) {
+        <div class="summary" data-testid="signup-summary">
+          <div class="summary-head">
+            <span class="summary-label">{{ 'signup.summary.title' | transloco }}</span>
+            <a class="link" href="/pricing">{{ 'signup.summary.change' | transloco }}</a>
+          </div>
+          @if (store.ready()) {
+            <p class="summary-plan">
+              {{ 'signup.summary.plan' | transloco: { plan: planName(), period: ('signup.summary.period.' + store.period() | transloco) } }}
+            </p>
+            <p class="summary-trial">{{ 'signup.summary.trial' | transloco: { days: trialDays() } }}</p>
+            @if (price() !== null) {
+              <p class="summary-price">
+                {{ 'signup.summary.then' | transloco: { price: (price() | money), per: ('signup.summary.per.' + store.period() | transloco) } }}
+              </p>
+              <p class="summary-vat">{{ 'signup.summary.vat' | transloco }}</p>
+            } @else {
+              <p class="summary-price">{{ 'signup.summary.noPrice' | transloco }}</p>
+            }
+          } @else {
+            <span class="sk sk-line" [tuiSkeleton]="true">—</span>
+            <span class="sk sk-line short" [tuiSkeleton]="true">—</span>
+          }
+        </div>
+      }
+      @if (helpHref(); as href) {
+        <p class="help">
+          <span>{{ 'signup.help' | transloco }}</span>
+          <a class="link" [href]="href" target="_blank" rel="noopener noreferrer" data-testid="signup-help">{{ 'signup.helpLink' | transloco }}</a>
+        </p>
+      }
+    </aside>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-row">
+      <nav class="legal" [attr.aria-label]="'signup.legal.label' | transloco">
+        <a class="link" href="/legal/terms">{{ 'signup.legal.terms' | transloco }}</a>
+        <a class="link" href="/legal/privacy">{{ 'signup.legal.privacy' | transloco }}</a>
+      </nav>
+      <span class="powered" dir="ltr" lang="en">
+        <span>Powered by</span>
+        <img src="brand/tadreb-live.png" alt="tadreb.live" width="96" height="18" />
+      </span>
+    </div>
+  </footer>
+</div>
