@@ -237,6 +237,10 @@ describe('the site’s own views', () => {
     const cfg = JSON.parse(/<script type="application\/json" id="ecms-site">([^<]*)<\/script>/.exec(html)![1]!);
     expect(cfg).toEqual({ v: 1, lang: 'ar', hostKind: 'platform', pageType: 'home', consent: { version: 1 }, collect: true, rumSample: 0.2 });
     expect(JSON.parse(/id="ecms-site-api">([^<]*)</.exec(html)![1]!)).toEqual({ leads: '/api/public/leads', collect: '/api/public/collect', rum: '/api/public/rum', formToken: '/api/public/form-token' });
+    // «إعادة الإرسال بعد {{time}}» and the counted forms site.js picks from (rule 10)
+    const texts = JSON.parse(/id="ecms-site-texts">([^<]*)</.exec(html)![1]!) as Record<string, string>;
+    expect(texts['findResendWait']).toBe('إعادة الإرسال بعد {{time}}');
+    expect(['one', 'two', 'few', 'many', 'other'].map((f) => texts[`seconds.${f}`])).toEqual(['ثانية واحدة', 'ثانيتين', '{{n}} ثوانٍ', '{{n}} ثانية', '{{n}} ثانية']);
     expect(html).toContain('<link rel="preload" href="/media/rubik-arabic-wght-normal-X.woff2" as="font" type="font/woff2" crossorigin>');
     expect(html).toContain('<link rel="stylesheet" href="/site.css?v=12345678">');
     expect(html).toContain('<a class="skip-link" href="#main">');

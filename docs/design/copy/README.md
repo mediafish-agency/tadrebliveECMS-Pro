@@ -51,7 +51,10 @@ page's file (`home.md`, `pricing.md`, `signup.md`).
   wizard, `/subscription`, banners) and the legal definitions say «الفترة التجريبية», as the glossary prescribes.
   `lint.py` enforces the subscription, lifecycle and app-trial terms.
 - **Numbers** are written with Western digits in the source and rendered left to right by `num()` («14 يومًا»،
-  «350 ج.م»، «14%»). Counts that would force number–noun agreement use «label: {{n}}».
+  «350 ج.م»، «14%»). Counts that would force number–noun agreement use «label: {{n}}». Where a sentence has to count
+  a variable number (docs/ARABIC-STYLE.md rule 10), the deck writes `{{days}}` / `{{time}}` and lists the counted-noun
+  forms the renderer picks (`arCountForm()`: 1, 2, 3–10, 11–99, 100+ by its last two digits): «يوم واحد / يومين / 5 أيام
+  / 14 يومًا / 100 يوم», «ثانية واحدة / ثانيتين / 5 ثوانٍ / 45 ثانية» — never «{{n}} يومًا» or «{{s}} ثانية» alone.
 - **Placeholders** in `{{double_braces}}` are filled by the renderer; never translate them.
 - **Feature claims** come from the shipped product (`AI_PROGRESS.md`, `docs/POS-SETUP.md`, `docs/LMS.md`, the app's
   `public/i18n/**`). Features not live yet are marked «قريبًا»: the desktop app (downloads paused), center websites

@@ -178,7 +178,8 @@ band's WhatsApp line **off** until the sales number is set (`contact.whatsapp`, 
 | lead | سعر ثابت لكل مركز، شهريًا أو سنويًا، شامل ضريبة القيمة المضافة 14%. لا رسوم على عدد الطلاب ولا مزايا مخفية في باقات أعلى. | A flat price per center, monthly or yearly, including 14% VAT. No per-student fees and no features held back for a higher tier. |
 | list | الحضور والحضور الذاتي / شاشة الاستقبال والإيصالات / المدفوعات والأقساط والاسترداد / الدرجات والاختبارات والنتائج / رسائل واتساب والإشعارات / الأدوار والصلاحيات | Attendance and self check-in / Reception screen and receipts / Payments, installments and refunds / Marks, exams and results / WhatsApp messages and notifications / Roles and permissions |
 | plan.name | الباقة الاحترافية | Professional plan |
-| plan.trialTag | تجربة 14 يومًا مجانًا | 14-day free trial |
+| plan.trialTag | تجربة {{days}} مجانًا | {{n}}-day free trial |
+| {{days}} of plan.trialTag (rule 10 forms) | يوم واحد · يومين · {{n}} أيام (3–10) · {{n}} يومًا (11–99): «تجربة 14 يومًا مجانًا» | — |
 | price (no price yet) | تواصل معنا | Contact us |
 | price.note (no price yet) | يحدد فريق المبيعات السعر معك حسب مدة اشتراك المركز. | Our sales team sets the price with you based on the billing period. |
 | price (with price) | {{monthly}} ج.م شهريًا | EGP {{monthly}} a month |

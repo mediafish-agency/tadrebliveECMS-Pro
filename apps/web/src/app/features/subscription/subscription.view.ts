@@ -160,20 +160,5 @@ export const SUBSCRIPTION_STATE_TONE: Record<SubscriptionState, 'info' | 'positi
 /** States in which «الاشتراك الآن» is offered (not founding, not already paid up). */
 export const canSubscribe = (v: CenterSubscriptionView): boolean => v.billingMode !== 'free' && v.state !== 'active';
 
-/**
- * The Arabic counted-noun form of n (rule 10 of docs/ARABIC-STYLE.md when a sentence has to count): 1 «يوم واحد»,
- * 2 «يومان», 3–10 «أيام», 11–99 «يومًا», 100+ by its last two digits. The i18n key `<base>.<form>` holds each wording;
- * English uses `one` / `other` only.
- */
-export type CountForm = 'one' | 'two' | 'few' | 'many' | 'other';
-export function arCountForm(n: number): CountForm {
-  const k = Math.abs(Math.trunc(n));
-  if (k === 1) return 'one';
-  if (k === 2) return 'two';
-  const r = k % 100;
-  if (k >= 100) return r >= 3 && r <= 10 ? 'few' : r >= 11 ? 'many' : 'other';
-  if (k >= 3 && k <= 10) return 'few';
-  if (k >= 11) return 'many';
-  return 'other';
-}
-export const countForm = (n: number, lang: 'ar' | 'en'): CountForm => (lang === 'ar' ? arCountForm(n) : Math.abs(n) === 1 ? 'one' : 'other');
+/** The Arabic counted-noun forms (docs/ARABIC-STYLE.md rule 10) now live in @ecms/shared i18n.ts, shared with site-kit. */
+export { arCountForm, countForm, type CountForm } from '@ecms/shared';

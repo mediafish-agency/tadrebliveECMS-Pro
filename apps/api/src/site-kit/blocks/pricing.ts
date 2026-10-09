@@ -10,7 +10,7 @@
  */
 import { SAAS_PERIODS, saasYearlySavingPct, type SaasPeriod, type SaasPublicPlan } from '@ecms/shared';
 import { attrs, html, type SafeHtml } from '../html.js';
-import { t, tHtml, tl } from '../i18n.js';
+import { countedHtml, t, tHtml, tl } from '../i18n.js';
 import { icon } from '../icons.js';
 import { money, num, numText } from '../num.js';
 import { button, hrefOf, image, sectionHead, sectionOpen, titleId, type RenderCtx } from '../context.js';
@@ -37,7 +37,7 @@ const vatPct = (ctx: RenderCtx) => pct(Math.round(ctx.plans.vatRate * 100));
 
 function trialLine(ctx: RenderCtx, plan: Plan): SafeHtml {
   if (!plan.trialDays) return html``;
-  return html`<p class="trial-line">${icon('circle-check')}<span>${tHtml('trialLine', ctx.lang, { n: num(plan.trialDays) })}</span></p>`;
+  return html`<p class="trial-line">${icon('circle-check')}<span>${tHtml('trialLine', ctx.lang, { n: num(plan.trialDays), days: countedHtml('daysFor', plan.trialDays, ctx.lang, (n) => num(n)) })}</span></p>`;
 }
 
 function actions(ctx: RenderCtx, plan: Plan, period: SaasPeriod, secondary: 'demo' | 'pricing'): SafeHtml {
@@ -91,7 +91,7 @@ function planCard(ctx: RenderCtx, plan: Plan, o: { periods: readonly SaasPeriod[
       : year !== null
         ? html`<div class="price"><span class="amount">${money(year, lang, { small: true })}</span><span class="per">${t('perYear', lang)}</span></div>`
         : html`<div class="price-contact">${t('contactPrice', lang)}</div><p class="price-note">${t('contactNote', lang)}</p>`;
-    const tag = plan.trialDays ? html`<span class="tag tag-ok">${tHtml('trialTag', lang, { n: num(plan.trialDays) })}</span>` : '';
+    const tag = plan.trialDays ? html`<span class="tag tag-ok">${tHtml('trialTag', lang, { n: num(plan.trialDays), days: countedHtml('days', plan.trialDays, lang, (n) => num(n)) })}</span>` : '';
     return html`<article class="plan reveal" aria-labelledby="${o.id}"><div class="plan-top">${h}${tag}</div><div>${price}</div>${actions(ctx, plan, month !== null ? 'month' : year !== null ? 'year' : 'month', 'pricing')}</article>`;
   }
 

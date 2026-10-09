@@ -131,6 +131,30 @@ describe('blocks', () => {
     expect(en).toContain('<bdi dir="ltr"><small>EGP</small> 1,140</bdi>');
   });
 
+  it('counts the trial days with the Arabic counted-noun forms (docs/ARABIC-STYLE.md rule 10), the number an isolate', () => {
+    const cards = showcaseSections().find((s) => s.type === 'pricing' && s.variant === 'cards')!;
+    const teaser = showcaseSections().find((s) => s.type === 'pricing' && s.variant === 'teaser')!;
+    const withTrial = (n: number) => {
+      const p = plans(false);
+      return { ...p, plans: p.plans.map((x) => ({ ...x, trialDays: n })) };
+    };
+    const line = (n: number, lang: 'ar' | 'en' = 'ar') => {
+      const h = renderPlatformPage(live(page(docOf([cards])), { lang, path: lang === 'en' ? '/en/pricing' : '/pricing', plans: withTrial(n) })).html;
+      return /<p class="trial-line">.*?<span>(.*?)<\/span><\/p>/s.exec(h)?.[1]?.replace(/<bdi dir="ltr">(\d+)<\/bdi>/g, '$1') ?? null;
+    };
+    expect(line(14)).toBe('تجربة مجانية 14 يومًا، دون بيانات دفع'); // the approved mock's wording
+    expect(line(7)).toBe('تجربة مجانية 7 أيام، دون بيانات دفع');
+    expect(line(10)).toBe('تجربة مجانية 10 أيام، دون بيانات دفع');
+    expect(line(2)).toBe('تجربة مجانية يومين، دون بيانات دفع');
+    expect(line(1)).toBe('تجربة مجانية يومًا واحدًا، دون بيانات دفع');
+    expect(line(90)).toBe('تجربة مجانية 90 يومًا، دون بيانات دفع');
+    expect(line(7, 'en')).toBe('7-day free trial, no payment details');
+    expect(line(0)).toBeNull();
+    const tag = (n: number) => /<span class="tag tag-ok">(.*?)<\/span>/s.exec(renderPlatformPage(live(page(docOf([teaser])), { plans: withTrial(n) })).html)?.[1]
+      ?.replace(/<bdi dir="ltr">(\d+)<\/bdi>/g, '$1');
+    expect([tag(14), tag(5), tag(2), tag(1)]).toEqual(['تجربة 14 يومًا مجانًا', 'تجربة 5 أيام مجانًا', 'تجربة يومين مجانًا', 'تجربة يوم واحد مجانًا']);
+  });
+
   it('a section the catalog no longer accepts, or one hidden in the language, is left out live and flagged in the preview', () => {
     const doc = showcaseDocs()[0]!;
     const hidden = { ...doc.sections[1]!, hidden: { ar: true, en: false } } as SiteSection;

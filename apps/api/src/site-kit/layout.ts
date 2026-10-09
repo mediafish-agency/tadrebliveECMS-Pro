@@ -6,7 +6,7 @@
  */
 import { API, RUM_SAMPLE_RATE, SITE_CONFIG_SCRIPT_ID, type CmsNavLink, type L, type Lang, type SiteClientConfig } from '@ecms/shared';
 import { attrs, html, join, trusted, type SafeHtml } from './html.js';
-import { CHROME, t, tl, type ChromeKey } from './i18n.js';
+import { CHROME, COUNTED, t, tl, type ChromeKey } from './i18n.js';
 import { icon, spriteFor } from './icons.js';
 import { jsonLdScript, scriptJson } from './jsonld.js';
 import { TADREB_LOGO } from './mocks/index.js';
@@ -216,5 +216,8 @@ export function clientTexts(lang: Lang): Record<string, string> {
     'eRequired', 'eName', 'ePhone', 'eEmail', 'eMessageShort', 'eRate', 'eNetwork', 'eServer', 'fSending', 'consentSaved',
     'findSent', 'findResendWait', 'findResend', 'findBadCode', 'findBadCodePlain', 'findExpired', 'findLocked', 'findUnavailable', 'findNone', 'findOpen', 'findCodeHint',
   ];
-  return Object.fromEntries(keys.map((k) => [k, CHROME[k][lang]]));
+  const out: Record<string, string> = Object.fromEntries(keys.map((k) => [k, CHROME[k][lang]]));
+  // the counted forms of «إعادة الإرسال بعد {{time}}» (rule 10): site.js picks `seconds.<form>` by its own count form
+  for (const [form, text] of Object.entries(COUNTED.seconds[lang])) out[`seconds.${form}`] = text;
+  return out;
 }

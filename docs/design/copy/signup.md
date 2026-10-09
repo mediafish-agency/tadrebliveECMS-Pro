@@ -63,7 +63,8 @@ resends go by WhatsApp; the slug is reserved for 30 minutes; the password has at
 | sent.sms | تم إرسال الرمز في رسالة نصية إلى {{phone}} | We sent the code by text message to {{phone}} |
 | sent.whatsapp | تم إرسال الرمز عبر واتساب إلى {{phone}} | We sent the code on WhatsApp to {{phone}} |
 | code.instruction | أدخل الرمز المكوّن من 6 أرقام | Enter the 6-digit code |
-| resend.wait | إعادة الإرسال بعد {{s}} ثانية | Resend in {{s}} s |
+| resend.wait | إعادة الإرسال بعد {{time}} | Resend in {{time}} |
+| {{time}} (rule 10 forms) | ثانية واحدة · ثانيتين · {{n}} ثوانٍ (3–10) · {{n}} ثانية (11 فأكثر) | {{n}} s |
 | resend | إعادة إرسال الرمز عبر واتساب | Resend the code on WhatsApp |
 | resent | تم إرسال رمز جديد عبر واتساب | A new code was sent on WhatsApp |
 | change.phone | تغيير الرقم | Change number |

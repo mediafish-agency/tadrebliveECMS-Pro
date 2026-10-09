@@ -49,6 +49,19 @@
   /** A copy-deck text with `{{name}}` filled. @param {string} key @param {Record<string, string | number>} [vars] */
   const t = (key, vars = {}) => (T[key] || '').replace(/\{\{(\w+)\}\}/g, (all, k) => (k in vars ? String(vars[k]) : all));
 
+  /**
+   * A counted noun (docs/ARABIC-STYLE.md rule 10): `<base>.<form>` of the texts, the form as @ecms/shared arCountForm()
+   * picks it (1 one, 2 two, 3–10 few, 11–99 many, 100+ by the last two digits); English one / other.
+   * @param {string} base @param {number} n
+   */
+  const counted = (base, n) => {
+    const k = Math.abs(Math.trunc(n));
+    const r = k % 100;
+    const form = cfg.lang !== 'ar' ? (k === 1 ? 'one' : 'other')
+      : k === 1 ? 'one' : k === 2 ? 'two' : r >= 3 && r <= 10 ? 'few' : r >= 11 ? 'many' : 'other';
+    return t(`${base}.${form}`, { n });
+  };
+
   /* ---------------------------------------------------------------- cookies */
 
   const DAY = 86400;
@@ -571,7 +584,7 @@
       let left = Math.max(0, Math.round(seconds));
       const tick = () => {
         resend.disabled = left > 0;
-        resend.textContent = left > 0 ? t('findResendWait', { s: left }) : t('findResend');
+        resend.textContent = left > 0 ? t('findResendWait', { time: counted('seconds', left) }) : t('findResend');
         if (left-- <= 0) clearInterval(timer);
       };
       tick();

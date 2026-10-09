@@ -37,7 +37,8 @@ questions 3, 4, 5, 6, 11 and 12 once billing and enforcement are on.
 | contact.note | يحدد فريق المبيعات السعر معك حسب مدة اشتراك المركز. | Our sales team sets the price with you based on the billing period. |
 | cta.primary | ابدأ تجربتك المجانية | Start your free trial |
 | cta.secondary | احجز عرضًا توضيحيًا | Book a demo |
-| trial.line | تجربة مجانية 14 يومًا، دون بيانات دفع | 14-day free trial, no payment details |
+| trial.line | تجربة مجانية {{days}}، دون بيانات دفع | {{n}}-day free trial, no payment details |
+| {{days}} of trial.line (rule 10 forms) | يومًا واحدًا · يومين · {{n}} أيام (3–10) · {{n}} يومًا (11–99): «تجربة مجانية 14 يومًا، دون بيانات دفع» | — |
 | includes.title | تشمل الباقة | The plan includes |
 | includes (editable `features`) | الحضور والحضور الذاتي وبطاقات الطلاب / شاشة الاستقبال والإيصالات الحرارية / المدفوعات والأقساط والاسترداد / الدرجات والاختبارات ورابط النتائج / رسائل واتساب والإشعارات / كل المستخدمين والأدوار التي يحتاجها مركزك | Attendance, self check-in and student cards / The reception screen and thermal receipts / Payments, installments and refunds / Marks, exams and the results link / WhatsApp messages and notifications / All the users and roles your center needs |
 | mock-only label | سعر توضيحي | Illustrative price |

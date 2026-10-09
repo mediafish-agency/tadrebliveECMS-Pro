@@ -6,7 +6,7 @@
  * instructions). Placeholders `{{n}}` are filled by `fill()`; numbers go through num() where they are rendered.
  * The editable texts (nav, footer, consent banner, announcement) come from cms_globals; these are their defaults.
  */
-import type { L, Lang } from '@ecms/shared';
+import { countForm, type CountForm, type L, type Lang } from '@ecms/shared';
 import { join, type HtmlValue, type SafeHtml } from './html.js';
 
 const l = (ar: string, en: string): L => ({ ar, en });
@@ -61,8 +61,10 @@ export const CHROME = {
   vat: l('الأسعار شاملة ضريبة القيمة المضافة {{n}}', 'Prices include {{n}} VAT'),
   contactPrice: l('تواصل معنا', 'Contact us'),
   contactNote: l('يحدد فريق المبيعات السعر معك حسب مدة اشتراك المركز.', 'Our sales team sets the price with you based on the billing period.'),
-  trialLine: l('تجربة مجانية {{n}} يومًا، دون بيانات دفع', '{{n}}-day free trial, no payment details'),
-  trialTag: l('تجربة {{n}} يومًا مجانًا', '{{n}}-day free trial'),
+  /** `{{days}}`: COUNTED.daysFor (rule 10 forms: «تجربة مجانية 14 يومًا / 5 أيام / يومين»), `{{n}}`: the number (English) */
+  trialLine: l('تجربة مجانية {{days}}، دون بيانات دفع', '{{n}}-day free trial, no payment details'),
+  /** `{{days}}`: COUNTED.days («تجربة 14 يومًا / 5 أيام / يوم واحد مجانًا») */
+  trialTag: l('تجربة {{days}} مجانًا', '{{n}}-day free trial'),
   includes: l('تشمل الباقة', 'The plan includes'),
   pricingDetails: l('تفاصيل الأسعار', 'Pricing details'),
   plansLabel: l('الباقة والسعر', 'Plan and price'),
@@ -170,7 +172,8 @@ export const CHROME = {
   findCode: l('رمز التأكيد', 'Confirmation code'),
   findCodeHint: l('أدخل الرمز المكوّن من 6 أرقام', 'Enter the 6-digit code'),
   findNotArrived: l('إذا لم يصلك الرمز خلال دقيقة، فأعد المحاولة.', 'If the code has not arrived within a minute, try again.'),
-  findResendWait: l('إعادة الإرسال بعد {{s}} ثانية', 'Resend in {{s}} s'),
+  /** `{{time}}`: COUNTED.seconds in the page's language (site.js picks the form) */
+  findResendWait: l('إعادة الإرسال بعد {{time}}', 'Resend in {{time}}'),
   findResend: l('إعادة إرسال الرمز', 'Resend the code'),
   findChange: l('تغيير الرقم', 'Change number'),
   findVerify: l('تأكيد', 'Confirm'),
@@ -260,6 +263,32 @@ export function tHtml(key: ChromeKey, lang: Lang, vars: Readonly<Record<string, 
     const m = /^\{\{(\w+)\}\}$/.exec(part);
     return m && Object.hasOwn(vars, m[1]!) ? vars[m[1]!]! : part;
   }));
+}
+
+/**
+ * Counted nouns (docs/ARABIC-STYLE.md rule 10: the correct tamyeez where a sentence has to count), one wording per
+ * arCountForm() form; English uses one / other. `{{n}}` is the number. `days` and `seconds` are the forms a genitive
+ * slot takes — after «لمدة» / «بعد», or as the second term of an إضافة («تجربة 5 أيام»); `daysFor` is the accusative
+ * of a duration («تجربة مجانية يومًا واحدًا / 14 يومًا»). The SPA's signup scope holds the same seconds forms.
+ */
+export const COUNTED: Record<'days' | 'daysFor' | 'seconds', Record<Lang, Record<CountForm, string>>> = {
+  days: {
+    ar: { one: 'يوم واحد', two: 'يومين', few: '{{n}} أيام', many: '{{n}} يومًا', other: '{{n}} يوم' },
+    en: { one: '{{n}} day', two: '{{n}} days', few: '{{n}} days', many: '{{n}} days', other: '{{n}} days' },
+  },
+  daysFor: {
+    ar: { one: 'يومًا واحدًا', two: 'يومين', few: '{{n}} أيام', many: '{{n}} يومًا', other: '{{n}} يوم' },
+    en: { one: '{{n}} day', two: '{{n}} days', few: '{{n}} days', many: '{{n}} days', other: '{{n}} days' },
+  },
+  seconds: {
+    ar: { one: 'ثانية واحدة', two: 'ثانيتين', few: '{{n}} ثوانٍ', many: '{{n}} ثانية', other: '{{n}} ثانية' },
+    en: { one: '{{n}} s', two: '{{n}} s', few: '{{n}} s', many: '{{n}} s', other: '{{n}} s' },
+  },
+};
+
+/** The counted noun of n in `lang` as HTML, the number through `fmt` (num(): a left-to-right isolate). */
+export function countedHtml(kind: keyof typeof COUNTED, n: number, lang: Lang, fmt: (n: number) => HtmlValue): SafeHtml {
+  return join(COUNTED[kind][lang][countForm(n, lang)].split(/(\{\{n\}\})/).map((part) => (part === '{{n}}' ? fmt(n) : part)));
 }
 
 /** Fill `{{name}}` placeholders (unknown names stay as they are). */
