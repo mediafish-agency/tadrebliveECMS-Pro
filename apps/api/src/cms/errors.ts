@@ -1,11 +1,8 @@
-/**
- * The CMS's API errors (@ecms/shared CMS_ERROR_CODES) with their status and bilingual message, for tableError().
- * `cms_key_missing` and `cms_poster_unavailable` are A2's additions (proposed for CMS_ERROR_CODES in the report).
- */
+/** The CMS's API errors (@ecms/shared CMS_ERROR_CODES) with their status and bilingual message, for tableError(). */
 import type { CmsErrorCode, L } from '@ecms/shared';
 import { tableError } from '../core/http/errors.js';
 
-export type CmsApiErrorCode = CmsErrorCode | 'cms_key_missing' | 'cms_poster_unavailable';
+export type CmsApiErrorCode = CmsErrorCode;
 
 export const CMS_ERRORS: Readonly<Record<CmsApiErrorCode, { status: number; message: L }>> = {
   cms_stale_draft: { status: 409, message: { ar: 'عدّل شخص آخر هذا المحتوى. أعد التحميل.', en: 'Someone else changed this content. Reload it.' } },

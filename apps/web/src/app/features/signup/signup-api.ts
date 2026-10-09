@@ -3,46 +3,23 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom, type Observable } from 'rxjs';
 import {
   API,
-  type OtpChallengeInfo, type SaasPlansResponse, type SignupCompleteRequest, type SignupMode, type SignupSlugCheck, type SignupStartRequest,
-  type SignupStartResponse, type SignupStatusResponse, type SignupTextsGlobal, type SignupVerifyRequest, type SignupVerifyResponse,
+  type FormTokenResponse, type OtpChallengeInfo, type SaasPlansResponse, type SignupCompleteRequest, type SignupConfigResponse, type SignupSlugCheck,
+  type SignupStartRequest, type SignupStartResponse, type SignupStatusResponse, type SignupVerifyRequest, type SignupVerifyResponse,
 } from '@ecms/shared';
 import { I18nService } from '../../core/i18n/i18n.service';
 
 /**
- * GET — what /signup needs before step 1. NOT in the p1-0 contract yet: proposed to the lead as
- * `API.saas.signup.config` + `SignupConfigResponse` (commerce.ts), served by A1 (commerce/signup). Until it exists the
- * wizard falls back to its i18n texts, and learns the mode from step 1's answer (`SignupStartResponse.mode`, or 403
- * `signup_closed`).
+ * GET API.saas.signup.config — what /signup needs before step 1 (A1). When it fails the wizard falls back to its i18n
+ * texts and learns the mode from step 1's answer (`SignupStartResponse.mode`, or 403 `signup_closed`). Fields are read
+ * defensively (`?.`): an older API may omit one.
  */
-export const SIGNUP_CONFIG_URL = '/api/public/signup/config';
-
-/** The proposed `SignupConfigResponse` (see SIGNUP_CONFIG_URL). Every field is optional on read: an older API may omit it. */
-export interface SignupConfig {
-  /** platform_settings.signup.mode */
-  mode: SignupMode;
-  /** the PUBLISHED cms_globals.signup_texts; null = never published (the wizard's i18n texts apply) */
-  texts: SignupTextsGlobal | null;
-  /** versions of the published legal pages, recorded with the consent (`SaasConsents.versions`) */
-  legalVersions?: Record<string, string> | null;
-  /** platform_settings.brand.salesWhatsApp (digits): «تحتاج إلى مساعدة؟ راسلنا عبر واتساب» */
-  salesWhatsApp?: string | null;
-}
+export type SignupConfig = SignupConfigResponse;
 
 /**
- * GET — the signed time trap of every public form (`SignupStartRequest.formToken`), as A1 serves it (commerce/signup:
- * `{token, minSec, maxAgeSec}`; any host). NOT in `API.*` yet: proposed to the lead as `API.publicSite.formToken`.
- * A request without a token is still accepted by the API (a no-JS form cannot fetch one), so a failed fetch only
- * drops this one check.
+ * GET API.publicSite.formToken — the signed time trap of the public forms (`SignupStartRequest.formToken`). A request
+ * without a token is still accepted by the API (a no-JS form cannot fetch one), so a failed fetch only drops this check.
  */
-export const FORM_TOKEN_URL = '/api/public/form-token';
-
-export interface FormTokenResponse {
-  token: string;
-  /** the token is refused when posted sooner than this after it was issued */
-  minSec: number;
-  /** … or later than this */
-  maxAgeSec: number;
-}
+export type { FormTokenResponse };
 
 /**
  * The public signup API (API.saas.signup.*, platform host). It goes straight to the HTTP backend, past the app's
@@ -62,11 +39,11 @@ export class SignupApi {
   }
 
   config(): Promise<SignupConfig> {
-    return firstValueFrom(this.http.get<SignupConfig>(SIGNUP_CONFIG_URL, { headers: this.headers() }));
+    return firstValueFrom(this.http.get<SignupConfig>(API.saas.signup.config, { headers: this.headers() }));
   }
 
   formToken(): Promise<FormTokenResponse> {
-    return firstValueFrom(this.http.get<FormTokenResponse>(FORM_TOKEN_URL, { headers: this.headers() }));
+    return firstValueFrom(this.http.get<FormTokenResponse>(API.publicSite.formToken, { headers: this.headers() }));
   }
 
   plans(): Promise<SaasPlansResponse> {

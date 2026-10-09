@@ -18,7 +18,7 @@ import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
-import { MEDIA_LIMITS, YOUTUBE_ID_RE, type CmsMediaDto } from '@ecms/shared';
+import { MEDIA_LIMITS, YOUTUBE_ID_RE, type CmsMediaDto, type CmsYoutubePosterRequest } from '@ecms/shared';
 import { Can, PlatformApi } from '../../auth/decorators.js';
 import { CMS_ERRORS, cmsError } from '../../cms/errors.js';
 import { ZodPipe } from '../http/zod.pipe.js';
@@ -45,7 +45,7 @@ class UploadLimitFilter implements ExceptionFilter {
   }
 }
 
-const posterSchema = z.object({ youtubeId: z.string().regex(YOUTUBE_ID_RE) });
+const posterSchema: z.ZodType<CmsYoutubePosterRequest> = z.object({ youtubeId: z.string().regex(YOUTUBE_ID_RE) });
 
 @PlatformApi()
 @Controller('api/platform/cms/media')
@@ -75,7 +75,7 @@ export class MediaController {
   @Can('cms:edit')
   @HttpCode(200)
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
-  poster(@Body(new ZodPipe(posterSchema)) body: z.infer<typeof posterSchema>): Promise<CmsMediaDto> {
+  poster(@Body(new ZodPipe(posterSchema)) body: CmsYoutubePosterRequest): Promise<CmsMediaDto> {
     return this.media.capturePoster(body.youtubeId);
   }
 

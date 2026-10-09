@@ -10,7 +10,7 @@
 import { Body, Controller, Get, Header, HttpCode, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
-  SAAS_PERIODS, SAAS_PLAN_CODE_RE, SIGNUP_LIMITS, STUDENTS_RANGES, type OtpChallengeInfo, type SignupSlugCheck, type SignupStartResponse,
+  SAAS_PERIODS, SAAS_PLAN_CODE_RE, SIGNUP_LIMITS, STUDENTS_RANGES, type FormTokenResponse, type OtpChallengeInfo, type SignupSlugCheck, type SignupStartResponse,
   type SignupStatusResponse, type SignupVerifyResponse,
 } from '@ecms/shared';
 import type { Request } from 'express';
@@ -128,7 +128,7 @@ export class SignupController {
   }
 }
 
-/** GET /api/public/form-token: a fresh time-trap token (`{token, minSec, maxAgeSec}`), fetched when a form is shown. */
+/** GET API.publicSite.formToken: a fresh time-trap token (FormTokenResponse), fetched when a form is shown. */
 @AnyHost()
 @Public()
 @Controller('api/public/form-token')
@@ -136,7 +136,7 @@ export class FormTokenController {
   @Throttle(T(60))
   @Get()
   @Header('Cache-Control', 'no-store')
-  issue(): { token: string; minSec: number; maxAgeSec: number } {
+  issue(): FormTokenResponse {
     return { token: issueFormToken(), minSec: FORM_TOKEN_MIN_SEC, maxAgeSec: FORM_TOKEN_MAX_AGE_SEC };
   }
 }

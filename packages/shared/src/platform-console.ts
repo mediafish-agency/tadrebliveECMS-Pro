@@ -88,6 +88,83 @@ export interface PlatformAlertAckResponse extends PlatformAlertItem {
   ackedBy: number | null;
 }
 
+/* ------------------------------------------------------------------ health «الحالة» */
+
+/** A center whose provisioning runs or failed (status `provisioning` / `failed`, or a migration error). */
+export interface PlatformHealthProvisioning {
+  tenantId: number;
+  slug: string;
+  status: string;
+  /** the provisioning / migration error (no personal data) */
+  error: string | null;
+  /** ISO timestamp: when the center was created */
+  since: string | null;
+}
+
+/** Today's (Africa/Cairo) OTP sends of one purpose against its daily budget (platform_settings.otp.budgets). */
+export interface PlatformHealthOtp {
+  purpose: string;
+  /** codes handed to the provider today */
+  sent: number;
+  /** the purpose's daily budget; null = none */
+  budget: number | null;
+  /** sends the provider refused today */
+  failed: number;
+}
+
+/** The ecms-site renderer as the API sees it (its loopback health with the site key, and the API's own purges). */
+export interface PlatformHealthRenderer {
+  /** ecms-site answered its health check with a loaded snapshot */
+  up: boolean;
+  /** the snapshot's epoch, and the platform scope's committed epoch (`site_state`): equal once a purge went through */
+  epoch: number | null;
+  committedEpoch: number | null;
+  cacheEntries: number | null;
+  cacheBytes: number | null;
+  /** ISO timestamp of the last purge this API process sent */
+  lastPurgeAt: string | null;
+  /** purges sent / failed by this API process today (Cairo; counters restart with the process) */
+  purgesToday: number | null;
+  purgeFailuresToday: number | null;
+  /** open `purge_failed` alerts */
+  openAlerts: number;
+}
+
+/** pg_stat_activity of this API's own database roles only (never another client's sessions on a shared server). */
+export interface PlatformHealthDb {
+  total: number;
+  active: number;
+  idle: number;
+  idleInTx: number;
+  /** the server's max_connections; null when it cannot be read */
+  max: number | null;
+}
+
+/** A periodic job of this API process (lifecycle tick, signup sweep, metrics rollup, scheduled publishing…). */
+export interface PlatformHealthJob {
+  name: string;
+  /** ISO timestamp of the last finished run; null = not run since the process started */
+  lastRunAt: string | null;
+  ok: boolean;
+  error: string | null;
+}
+
+/** GET API.platform.health (ops-alert:read): /admin/health «الحالة». No personal data. */
+export interface PlatformHealthDto {
+  /** ISO timestamp */
+  computedAt: string;
+  provisioning: PlatformHealthProvisioning[];
+  otp: PlatformHealthOtp[];
+  /** OTP_DELIVERY of this API (off | log | odoo) and the Odoo environment (read-only, from env) */
+  otpDelivery: string;
+  odooEnvironment: string | null;
+  /** null = the site process is off on this server (SITE_DATABASE_URL unset) */
+  renderer: PlatformHealthRenderer | null;
+  /** null = pg_stat_activity could not be read */
+  db: PlatformHealthDb | null;
+  jobs: PlatformHealthJob[];
+}
+
 /** GET API.platform.badges: the menu counters (polled; each is 0 for a role that may not read the model). */
 export interface PlatformBadges {
   /** leads with status `new` */

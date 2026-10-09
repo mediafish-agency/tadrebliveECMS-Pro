@@ -24,7 +24,7 @@
 	import downloads {args[4]}
 
 	# The console's old URLs (LEGACY_CONSOLE_PATHS): the console now runs under /admin only. {uri} keeps the query.
-	@legacyConsole path /login /m/* /centers/* /settings/* /notifications* /attendance* /reminders* /lms/*
+	@legacyConsole path /login /m/* /centers/* /settings/* /notifications* /attendance* /reminders* /lms /lms/*
 	handle @legacyConsole {
 		redir * /admin{uri} 308
 	}

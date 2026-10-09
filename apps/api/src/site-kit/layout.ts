@@ -203,12 +203,9 @@ export function renderDocument(d: DocumentInput, now: Date = new Date()): string
   return `<!doctype html>\n<html lang="${lang}" dir="${dirOf(lang)}"><head>${head.html}</head><body>${sprite.html}<a class="skip-link" href="#main">${t('skip', lang)}</a>${body.html}${data.html}</body></html>`;
 }
 
-/**
- * The endpoints site.js calls (`#ecms-site-api`): the shared routes, and A1's form time trap (GET /api/public/form-token,
- * not in API.publicSite yet — see docs/SITE.md).
- */
+/** The endpoints site.js calls (`#ecms-site-api`): the shared routes (A1's form time trap is API.publicSite.formToken). */
 export const CLIENT_API = {
-  leads: API.publicSite.leads, collect: API.publicSite.collect, rum: API.publicSite.rum, formToken: '/api/public/form-token',
+  leads: API.publicSite.leads, collect: API.publicSite.collect, rum: API.publicSite.rum, formToken: API.publicSite.formToken,
 } as const;
 
 /** The texts site.js shows (forms, the find-center view, consent): from the copy deck, in the page's language. */

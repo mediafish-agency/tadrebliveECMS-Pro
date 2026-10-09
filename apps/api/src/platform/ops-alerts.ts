@@ -10,6 +10,10 @@ import type { PlatformConn } from '../db/types.js';
 /** Kinds raised so far (docs/SAAS-DESIGN.md §2.1); Phase 2 adds reconciliation, callback and env-switch kinds. */
 export const OPS_ALERT_KINDS = [
   'provisioning_failed', 'otp_failure_rate', 'otp_budget', 'reserved_slug_collision', 'purge_failed', 'tenant_without_subscription',
+  // enforcement `shadow`: a lifecycle move that would have happened (info; commerce/subscriptions)
+  'shadow_transition',
+  // a scheduled page / post whose draft no longer passes publish validation (cms/publish.job.ts)
+  'cms_publish_failed',
 ] as const;
 export type OpsAlertKind = (typeof OPS_ALERT_KINDS)[number] | (string & {});
 export type OpsAlertSeverity = 'info' | 'warning' | 'critical';

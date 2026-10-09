@@ -248,6 +248,8 @@ describe.skipIf(!h.up)('public intake and platform jobs (integration)', () => {
       }
       await h.call('POST', API.publicSite.rum, { host: centerHost('a1owner'), body: { metric: 'CLS', value: 0.05, pageType: 'home', hostKind: 'platform' } });
       expect((await h.call('POST', API.publicSite.rum, { body: { metric: 'LCP', value: -1, pageType: 'home', hostKind: 'platform' } })).status).toBe(422);
+      // only the closed SITE_PAGE_TYPES list: a well-formed but unknown type never becomes a row key
+      expect((await h.call('POST', API.publicSite.rum, { body: { metric: 'LCP', value: 900, pageType: 'made-up-page', hostKind: 'platform' } })).status).toBe(422);
       expect(await h.app.get(RumService).flush()).toBe(2);
       const rows = await platformDb().select().from(webVitalsDaily).where(eq(webVitalsDaily.day, cairoToday()));
       expect(rows.map((r) => [r.hostKind, r.pageType, r.metric, r.p75, r.count]).sort()).toEqual([['center', 'home', 'CLS', 0.05, 1], ['platform', 'home', 'LCP', 2400, 4]]);

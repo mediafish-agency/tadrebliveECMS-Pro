@@ -12,7 +12,7 @@
  */
 import { Body, Controller, HttpCode, Post, Req } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { COLLECT_EVENTS, RUM_LIMITS, RUM_METRICS, SITE_HOST_KINDS, type SiteHostKind } from '@ecms/shared';
+import { COLLECT_EVENTS, RUM_LIMITS, RUM_METRICS, SITE_HOST_KINDS, isSitePageType, type SiteHostKind } from '@ecms/shared';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { AnyHost, Public } from '../../auth/decorators.js';
@@ -52,7 +52,8 @@ export const CollectSchema = z.object({
 export const RumSchema = z.object({
   metric: z.enum(RUM_METRICS),
   value: z.number().finite().min(0).max(RUM_LIMITS.maxValueMs),
-  pageType: z.string().regex(RUM_LIMITS.pageTypeRe),
+  // the closed list only: a forged beacon never adds a web_vitals_daily key
+  pageType: z.string().regex(RUM_LIMITS.pageTypeRe).refine(isSitePageType),
   hostKind: z.enum(SITE_HOST_KINDS),
 });
 

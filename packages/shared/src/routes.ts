@@ -179,6 +179,11 @@ export const API = {
     badges: '/api/platform/badges',
     /** POST (PlatformAlertAckResponse): close an open ops alert «تحتاج متابعة» (ops-alert:ack; the engine model is read-only) */
     opsAlertAck: (id: number) => `/api/platform/ops-alerts/${id}/ack`,
+    /**
+     * GET (PlatformHealthDto): /admin/health «الحالة» — the provisioning queue, today's OTP sends against their budgets,
+     * the renderer's cache and purges, the platform DB connections, the API's jobs (ops-alert:read; no personal data)
+     */
+    health: '/api/platform/health',
     /** platform staff (staff:manage): the engine model `platform-admin` lists / edits them but never creates them */
     staff: {
       /** POST PlatformStaffCreateRequest (PlatformStaffCreateResponse: the one-time password, shown once) */
@@ -217,10 +222,19 @@ export const API = {
       postDraft: (id: number) => `/api/platform/cms/posts/${id}/draft`,
       /** POST CmsPublishRequest (CmsPublishResponse) */
       postPublish: (id: number) => `/api/platform/cms/posts/${id}/publish`,
-      /** POST multipart (CmsMediaDto), GET ?q=&before= (CmsMediaDto[]) */
+      /** POST (CmsPreviewTokenResponse): 5-minute editor token of a blog / help post (its Markdown draft; cms:edit) */
+      postPreviewToken: (id: number) => `/api/platform/cms/posts/${id}/preview-token`,
+      /** POST (CmsPreviewTokenResponse): 24-hour link «معاينة على الهاتف» of a post (cms:edit) */
+      postShareLink: (id: number) => `/api/platform/cms/posts/${id}/share-link`,
+      /** POST multipart CMS_MEDIA_UPLOAD_FIELDS (CmsMediaDto), GET ?q=&before= (CmsMediaDto[]) */
       media: '/api/platform/cms/media',
       /** DELETE (204; 409 cms_media_in_use) / PATCH CmsMediaUploadMeta */
       mediaItem: (id: number) => `/api/platform/cms/media/${id}`,
+      /**
+       * POST CmsYoutubePosterRequest (CmsMediaDto): the video's YouTube thumbnail captured as a media item (cms:edit;
+       * 502 cms_poster_unavailable when YouTube has no JPEG for it — upload a poster instead)
+       */
+      youtubePoster: '/api/platform/cms/media/youtube-poster',
     },
     /** GET / PUT PlatformSettingDto (platform-settings.ts) */
     settings: (key: string) => `/api/platform/settings/${key}`,
@@ -249,8 +263,17 @@ export const API = {
       complete: (id: string) => `/api/public/signup/${id}/complete`,
       /** GET (SignupStatusResponse) */
       status: (id: string) => `/api/public/signup/${id}/status`,
-      /** GET ?s= (SignupSlugCheck) */
+      /**
+       * GET (SignupSlugCheck; no-store): `?s=<slug>` checks one address, and with `&id=<signup public id>` also holds an
+       * available one for that signup for SIGNUP_LIMITS.slugReserveMinutes; `?name=<Arabic name>&nameEn=` (no `s`)
+       * answers suggestions for a center name instead
+       */
       slug: '/api/public/signup/slug',
+      /**
+       * GET (SignupConfigResponse; no-store): what /signup needs before step 1 — the mode, the published signup texts,
+       * the legal page versions the consent records, the sales WhatsApp number
+       */
+      config: '/api/public/signup/config',
     },
     /** «نسيت رابط مركزك؟» */
     findCenter: { start: '/api/public/find-center/start', verify: '/api/public/find-center/verify' },
@@ -270,5 +293,10 @@ export const API = {
     collect: '/api/public/collect',
     /** POST RumBeacon (204): Core Web Vitals, no cookie */
     rum: '/api/public/rum',
+    /**
+     * GET (FormTokenResponse; any host, no-store): the signed time trap of the public forms (`formToken` of the lead
+     * form and of signup step 1), fetched when the form is shown; a request without one is still accepted
+     */
+    formToken: '/api/public/form-token',
   },
 } as const;

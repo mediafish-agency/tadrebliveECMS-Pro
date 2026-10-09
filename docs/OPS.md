@@ -162,7 +162,7 @@ ecms.tadreb.live {
 ```
 
 `platform_site` (M1.0 and later): `/api/*`, `/files/*`, `/__preview/*`, `/downloads/*` as before; the console's old
-paths (`/login /m/* /centers/* /settings/* /notifications* /attendance* /reminders* /lms/*`) → 308 `/admin{uri}` (the
+paths (`/login /m/* /centers/* /settings/* /notifications* /attendance* /reminders* /lms /lms/*`) → 308 `/admin{uri}` (the
 query kept); `/admin*`, `/signup*`, `/subscription`, `/download` and the exact `/downloads` → the SPA's `index.html`;
 a file of the build → `file_server`; **everything else, `/` included, → ecms-site** (`lb_try_duration 2s`; when Caddy
 itself gets no answer — 502 / 503 / 504 it raised — the static page `site-fallback.html`, 503, `Retry-After: 30`; an

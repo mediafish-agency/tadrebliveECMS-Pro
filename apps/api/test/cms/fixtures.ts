@@ -8,6 +8,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
+import { platformPermsFor } from '@ecms/shared';
 import { createTestPlatformDb, dropTestPlatformDb, TEST_PLATFORM_DB } from '../platform/platform-test-db.js';
 import { runWithContext, type AuthUser, type ReqCtx } from '../../src/core/tenancy/tenant-context.js';
 import * as platformSchema from '../../src/db/platform.schema.js';
@@ -46,7 +47,8 @@ export async function openCmsDb(): Promise<CmsDb> {
 export async function mkAdmin(db: PlatformDb, name = 'محرر المحتوى'): Promise<AuthUser> {
   const email = `cms-${Date.now().toString(36)}${Math.floor(Math.random() * 1e6)}@ecms.test`;
   const [row] = await db.insert(platformSchema.platformAdmins).values({ name, email, passwordHash: 'x', role: 'content' }).returning({ id: platformSchema.platformAdmins.id });
-  return { id: row!.id, name, kind: 'platform', isOwner: false, roles: ['content'], perms: new Set(['cms:edit', 'cms:publish', 'media:manage']), teacherId: null, tokenVersion: 0 };
+  // the `content` role's real permissions (the engine checks <model>:<action> for platform staff too)
+  return { id: row!.id, name, kind: 'platform', isOwner: false, roles: ['content'], perms: new Set(platformPermsFor('content')), teacherId: null, tokenVersion: 0 };
 }
 
 export const platformCtx = (db: PlatformDb, user?: AuthUser): ReqCtx => ({ kind: 'platform', tenant: null, db: null, platformDb: db, lang: 'ar', host: 'ecms.localhost', user });

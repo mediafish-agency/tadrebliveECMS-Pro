@@ -543,6 +543,28 @@ interface RenderResult { status: number; headers: Record<string, string>; html: 
   the committed `route-inventory.snap.txt`; a WP that adds or re-decorates a route updates it with `-u` and the diff
   is reviewed at integration. Every `/api/platform/*` route must be `@PlatformApi()` + `@Can(<a platform permission>)`.
 
+### Phase 1 integration (`saas-p1-int`, the lead)
+Merged on top of int 03f02ef, in this order: A3, A1, A2, C1b, S1, W3, I1 (W1 and W2 follow after their review). The
+proposals of every WP's report that touch p1-0 files are applied here; **the WP-local stand-ins are gone** — use the
+shared names below.
+- **Shared additions.** `routes.ts`: `API.publicSite.formToken` (GET `FormTokenResponse`, any host), `API.saas.signup.
+  config` (GET `SignupConfigResponse {mode, texts, legalVersions, salesWhatsApp}`) and the documented `slug` query
+  (`?s=` + `&id=` holds it; `?name=&nameEn=` suggests), `API.platform.opsAlertAck(id)`, `API.platform.health` (GET
+  `PlatformHealthDto`), `API.platform.cms.{postPreviewToken, postShareLink}(id)` and `youtubePoster` (POST
+  `CmsYoutubePosterRequest`). `commerce.ts`: `SignupConfigResponse`, `FormTokenResponse`, the `otp_delivery_failed`
+  rule (502; on signup step 1 with `details: {signupId, resendAfterSec}` — the wizard goes on to step 2). `cms.ts`:
+  `CMS_ERROR_CODES` + `cms_key_missing` (503), `cms_poster_unavailable` (502); `CMS_MEDIA_UPLOAD_FIELDS` (the multipart
+  names `original`, `w<width>`, `og`, `meta`); `CmsYoutubePosterRequest`; `SeoDefaultsGlobal.titleTemplate`
+  (`{{page}}` / `{{site}}`; without `{{page}}` seoTitle() applies). `site/dto.ts`: **`SITE_PAGE_TYPES` /
+  `SitePageType` / `isSitePageType()`** (the closed RUM list; site-kit `page-types.ts` re-exports it and maps the CMS
+  kinds; `SiteClientConfig.pageType` and `RumBeacon.pageType` are typed with it; A1's RUM intake refuses anything else).
+  `site/paths.ts`: `LEGACY_CONSOLE_PATHS` gains the exact `/lms` (Caddy `@legacyConsole` too). `platform-console.ts`:
+  `PlatformAlertAckResponse`, `PLATFORM_CONSOLE_ERROR_CODES`, **`PlatformHealthDto`** (W1's `PlatformHealthView` shape,
+  every part filled; `renderer` / `db` null when unavailable). `platform-settings.ts`: `PlatformSettingWrite`.
+  `platform-perms.ts`: every role reads `platform-admin`. `testids.ts`: `TID.admin` holds W1's page ids (dashboard,
+  subscription panel, plans, leads, signups, settings, staff, audit, health). API: `OPS_ALERT_KINDS` +
+  `shadow_transition`, `cms_publish_failed`; ONE `platformSecretAad()` (`core/crypto/secret-box.ts`).
+
 ### Odoo channel: `docs/ODOO-ECMS-API.md` v1 (p1-0's; read-only for O1 and A1)
 - Frozen: transport and auth (JSON-RPC `POST {ODOO_API_URL}`, `publickey` + `Authorization: Bearer`), the validation
   order, the envelope `{code, status, error, message, data, environment, schema_version, replayed, dry_run}`, the error

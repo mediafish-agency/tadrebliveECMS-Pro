@@ -6,7 +6,7 @@ import { firstValueFrom, of, throwError } from 'rxjs';
 import { API } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { FORM_TOKEN_URL, SIGNUP_CONFIG_URL, SignupApi } from './signup-api';
+import { SignupApi } from './signup-api';
 
 /** The API over a recording HTTP backend: every request is answered with `reply(req)`. */
 function harness(reply: (req: HttpRequest<unknown>) => unknown = () => ({})) {
@@ -40,8 +40,8 @@ describe('SignupApi: the public signup endpoints at the HTTP layer', () => {
     await firstValueFrom(api.slug('al-nour'));
     await firstValueFrom(api.slug('al-nour', 'pub-1'));
     expect(requests.map((r) => [r.method, r.urlWithParams])).toEqual([
-      ['GET', SIGNUP_CONFIG_URL],
-      ['GET', FORM_TOKEN_URL],
+      ['GET', API.saas.signup.config],
+      ['GET', API.publicSite.formToken],
       ['GET', API.saas.plans],
       ['GET', API.saas.signup.status('pub%2F1')],
       ['GET', `${API.saas.signup.slug}?s=al-nour`],

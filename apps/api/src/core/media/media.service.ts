@@ -13,7 +13,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { and, desc, eq, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
-  MEDIA_LIMITS, OG_IMAGE, lText, type CmsMediaDto, type CmsMediaMime, type CmsMediaSource, type CmsMediaUploadMeta, type CmsMediaVariant, type L,
+  CMS_MEDIA_UPLOAD_FIELDS, MEDIA_LIMITS, OG_IMAGE, lText, type CmsMediaDto, type CmsMediaMime, type CmsMediaSource, type CmsMediaUploadMeta, type CmsMediaVariant, type L,
 } from '@ecms/shared';
 import { cmsError } from '../../cms/errors.js';
 import { bumpSiteEpoch } from '../../cms/site-purge.js';
@@ -26,17 +26,8 @@ import { checkMediaImage, type SniffedImage } from './image.js';
 import { mediaPublicPath, mediaRelPath, relFromPublicPath, removeMediaFiles, writeMediaFile } from './storage.js';
 import { posterFetch, youtubePosterUrl } from './youtube.js';
 
-/** Multipart field names of POST API.platform.cms.media (proposed for @ecms/shared cms.ts as CMS_MEDIA_UPLOAD_FIELDS). */
-export const MEDIA_UPLOAD_FIELDS = {
-  /** the image itself, at most MEDIA_LIMITS.maxEdgePx on its longer side (PNG / JPEG / WebP) */
-  original: 'original',
-  /** WebP variants `w640`, `w1280`, `w1920` (each only when narrower than the original; optional) */
-  variant: (w: number) => `w${w}`,
-  /** the 1200×630 JPEG Open Graph crop (optional) */
-  og: 'og',
-  /** CmsMediaUploadMeta as JSON text */
-  meta: 'meta',
-} as const;
+/** Multipart field names of POST API.platform.cms.media (@ecms/shared CMS_MEDIA_UPLOAD_FIELDS). */
+export const MEDIA_UPLOAD_FIELDS = CMS_MEDIA_UPLOAD_FIELDS;
 export const MEDIA_FILE_FIELDS = [MEDIA_UPLOAD_FIELDS.original, ...MEDIA_LIMITS.variantWidths.map(MEDIA_UPLOAD_FIELDS.variant), MEDIA_UPLOAD_FIELDS.og];
 
 export interface UploadedPart {
