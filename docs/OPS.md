@@ -1,7 +1,7 @@
 # ECMS Pro operations
 
 How the app VPS is run: shipping Caddy, rolling back, backups and the restore drill, the VPS resize, the systemd
-memory settings, the API environment and the public-site renderer ecms-site. The plan behind it is
+memory settings, the API environment, the public-site renderer ecms-site and the live Odoo addons. The plan behind it is
 docs/SAAS-DESIGN.md §8; the release order is §9 ("Release 0", then Phase 1's milestones M1.0–M1.3). Commands run from
 the repository root on a developer machine unless they say `on the VPS`.
 
@@ -516,6 +516,8 @@ placeholders. The file is `root:ecms 0640`; after a change, `systemctl restart e
 `node dist/cli/lms-reseal.js --all`; `lms-reseal --check` must report 0 secrets on an old key; remove the old key,
 restart. From Phase 1 the preview key, OTP pepper, IP-hash salt and site purge key derive from it (HKDF): a rotation
 then also invalidates live preview links, open OTP challenges and the site key, and resets the hash-based rate limits.
+Every "restart" is then `systemctl restart ecms-api ecms-site`: both read the key at start, and an ecms-site still on
+the old one refuses every purge (403) until it restarts (published content then waits for its 15 s epoch poll).
 
 ## 11. Local Odoo for ECMS development
 
@@ -542,17 +544,18 @@ loopback, never through Caddy (404 on every host).
 ### 12.1 The read-only role `ecms_site_ro` (one-time DBA step, the shared DB server)
 
 The DB server is shared with other clients: **no restart, nothing touched but this role and one pg_hba line.**
-1. As the server's superuser in psql, once. The password (`openssl rand -base64 24`) goes through `\password`, which
-   sends only its hash (never a statement the server could log); it is kept only in `SITE_DATABASE_URL` on the VPS and
-   in the owner's password manager:
+1. As the server's superuser in psql (`ssh -t root@159.89.183.70 'sudo -u postgres psql -d ecms_platform'`), once. The
+   password (`openssl rand -hex 24`: hex, so it goes into the URL as it is — base64's `/` and `+` would need
+   percent-encoding) goes through `\password`, which sends only its hash (never a statement the server could log); it
+   is kept only in `SITE_DATABASE_URL` on the VPS and in the owner's password manager:
 
    ```sql
    CREATE ROLE ecms_site_ro LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT CONNECTION LIMIT 5;
    \password ecms_site_ro
    ```
 2. One `pg_hba.conf` line (`SHOW hba_file;` names the file; copy it to `<file>.bak-<date>` first). PostgreSQL takes
-   the first line that matches, so it goes **above the existing host lines**, next to the `ecms_app` lines (TLS like
-   the API):
+   the first line that matches, so it goes **directly above the `ecms_app` line(s)** for this VPS: they already work
+   for this address and database, so no broader or `reject` line comes before it (TLS like the API):
 
    ```text
    hostssl  ecms_platform  ecms_site_ro  162.243.84.124/32  scram-sha-256
@@ -563,14 +566,15 @@ The DB server is shared with other clients: **no restart, nothing touched but th
    the backup back). Only then `SELECT pg_reload_conf();`, and check the line is there:
    `SELECT line_number, database, user_name, address FROM pg_hba_file_rules WHERE 'ecms_site_ro' = ANY(user_name);`.
    Never `systemctl restart postgresql`.
-3. The grants: platform migration 0002 grants the role what it reads when it exists; it ran on production before the
-   role, so apply them now — and again whenever a later migration adds a table the site reads — with
-   **`scripts/dev/site-ro-grants.sql`** (grants and the role's two settings only: no role, no password; safe to rerun).
-   On the DB server, as the superuser (the `ALTER ROLE` settings need it):
+3. The grants, **always** (whether the role came before platform migration 0002 or after it): 0002 grants the tables
+   when the role exists, but neither `CONNECT` on `ecms_platform` (revoked from `PUBLIC`) nor the role's read-only and
+   5 s statement-timeout settings. **`scripts/dev/site-ro-grants.sql`** does all three (grants and the role's two
+   settings only: no role, no password; safe to rerun; before 0002 it grants `CONNECT` and the settings and says the
+   tables come with the migration — then run it once more after the first Phase 1 deploy). Again whenever a later
+   migration adds a table the site reads. On the DB server, as the superuser (the `ALTER ROLE` settings need it):
 
    ```bash
-   scp scripts/dev/site-ro-grants.sql root@159.89.183.70:/tmp/site-ro-grants.sql
-   ssh root@159.89.183.70 'sudo -u postgres psql -d ecms_platform -v ON_ERROR_STOP=1 -f /tmp/site-ro-grants.sql && rm /tmp/site-ro-grants.sql'
+   ssh root@159.89.183.70 'sudo -u postgres psql -d ecms_platform -v ON_ERROR_STOP=1 -f -' < scripts/dev/site-ro-grants.sql
    ```
 
    **Never `scripts/dev/site-ro-role.sql`**: it creates the role with a development password (it refuses to run
@@ -580,22 +584,24 @@ The DB server is shared with other clients: **no restart, nothing touched but th
    and `tenant_domains` are column grants). The connection itself is proven by ecms-site's health check (§12.2).
 
 **Fallback until the DBA step is done:** the app role, forced read-only by the connection itself:
-`SITE_DATABASE_URL=postgres://ecms_app:<password>@159.89.183.70:5432/ecms_platform?options=-c%20default_transaction_read_only%3Don`
-(the password percent-encoded if it has URL characters). It guards against bugs, not a compromise: switch to
-`ecms_site_ro` as soon as it exists.
+`SITE_DATABASE_URL=postgres://ecms_app:<password>@159.89.183.70:5432/ecms_platform?options=-c%20default_transaction_read_only%3Don%20-c%20statement_timeout%3D5000%20-c%20lock_timeout%3D2000%20-c%20idle_in_transaction_session_timeout%3D30000`
+(the password percent-encoded if it has URL characters). All four settings: node-postgres lets a URL's `options`
+replace the ones ecms-site sets on every connection (`apps/api/src/site/db.ts`), and the timeouts keep a stalled
+database or a migration's lock from pinning its two connections. It guards against bugs, not a compromise (ecms-site
+then holds the app role's password): switch to `ecms_site_ro` as soon as it exists.
 
 ### 12.2 Installing the unit
 
 `deploy/systemd/ecms-site.service`: its own dynamic user (not `ecms`: it cannot read `.pgpass`, the backups, the
 imports or `/etc/ecms/*`, nor see or signal ecms-api), `/etc/ecms/api.env` without the staff secrets (`DB_PASSWORD`
 and `ECMS_SECRET_KEYS_OLD` removed, `JWT_SECRET` replaced by a placeholder that is no secret: the renderer faces the
-internet and never signs or checks a token), `NODE_ENV=production` forced (outside production it takes its origin and
-cache keys from the `Host` header and serves `/files` itself), the DB CA copied in as a credential, `--max-old-space-size=256`,
-`MemoryHigh=400M`, `MemoryMax=512M`, read-only `/srv/ecms`, `ProtectSystem=strict`, a system-call filter; loopback
-only (`BIND=127.0.0.1` forced by the unit, `SITE_PORT` from the env file, 3001 = Caddy's upstream). It needs systemd ≥
-247 (`LoadCredential=`; `systemctl --version`), and the release readable by any user (`scripts/deploy.sh` sets
-`a+rX`; check `sudo -u nobody test -r /srv/ecms/current/api/dist/site/main.js && echo readable`). Once, after a
-release with `api/dist/site/main.js` is live:
+internet and never signs or checks a token), `NODE_ENV=production` forced (outside production it takes its origin
+and cache keys from the `Host` header and serves `/files` itself), the DB CA copied in as a credential,
+`--max-old-space-size=256`, `MemoryHigh=400M`, `MemoryMax=512M`, read-only `/srv/ecms`, `ProtectSystem=strict`, a
+system-call filter; loopback only (`BIND=127.0.0.1` forced by the unit, `SITE_PORT` from the env file, 3001 = Caddy's
+upstream). It needs systemd ≥ 247 (`LoadCredential=`, `ProtectProc=`; the VPS runs Ubuntu 26.04) and the release
+readable by any user (`scripts/deploy.sh` sets `a+rX`; `/srv/ecms` itself must let others through): step 2 checks
+both before it starts anything. Once, after a release with `api/dist/site/main.js` is live:
 1. `/etc/ecms/api.env`: `SITE_DATABASE_URL` (§12.1) and `FILES_DIR=/var/lib/ecms/files` (§12.4); `ECMS_SECRET_KEY` is
    already set. Check key names only: `ssh root@162.243.84.124 "grep -cE '^(SITE_DATABASE_URL|ECMS_SECRET_KEY|DB_SSL_CA)=.' /etc/ecms/api.env"`
    → 3 (the unit reads the CA from `/etc/ecms/db-ca.pem`, `DB_SSL_CA`'s file). Then `systemctl restart ecms-api` (it
@@ -604,7 +610,10 @@ release with `api/dist/site/main.js` is live:
 
    ```bash
    scp deploy/systemd/ecms-site.service root@162.243.84.124:/etc/systemd/system/ecms-site.service
-   ssh root@162.243.84.124 'systemd-analyze verify /etc/systemd/system/ecms-site.service &&
+   ssh root@162.243.84.124 'v=$(systemctl --version | awk "NR==1 {print \$2}"); [ "$v" -ge 247 ] || { echo "systemd $v: needs 247"; exit 1; }
+     sudo -u nobody test -r /srv/ecms/current/api/dist/site/main.js && sudo -u nobody test -r /srv/ecms/current/web/index.html ||
+       { echo "the release is not readable by another user (ecms-site runs as a dynamic one)"; exit 1; }
+     systemd-analyze verify /etc/systemd/system/ecms-site.service &&
      systemctl daemon-reload && systemctl enable --now ecms-site && sleep 3 && systemctl is-active ecms-site &&
      cd /srv/ecms/current && sudo -u ecms node --env-file=/etc/ecms/api.env ops/site-check.mjs --release /srv/ecms/current --wait 20'
    ```
@@ -682,3 +691,21 @@ mirror never follows an unmounted, empty directory). Check `mountpoint /var/lib/
 **Spaces** (the encrypted off-site copy, §6.2): configured on 2026-10-08 with `scripts/ops/offsite-setup.sh` (the
 owner's keys never pass through anyone else); the nightly run mirrors `FILES_DIR` to `files/current/` with the
 deleted or replaced files kept 30 nights. Nothing changes for Phase 1 beyond `FILES_DIR` being set.
+
+## 13. The live Odoo addons (Phase 2; docs/SAAS-DESIGN.md §8.6)
+
+The live Odoo is also the production LMS (`api.tadreb.live`): installing `mf_ecms_billing_api` and
+`mf_ecms_billing_otp` there is a change to another production system, done with its owner, never from this repository's
+scripts.
+1. Back up the Odoo database and its filestore first.
+2. Install on a **staging copy** of the live database; run the modules' tests and the LMS developer-API smoke test there.
+3. Agree the install window with the owner (who installs, and when, is open question 12 of the design).
+4. Install only the new modules: `-i mf_ecms_billing_api,mf_ecms_billing_otp`. **Never `-u all`.**
+5. Create the sandbox company and run the setup button (it also enables portal payment).
+6. Smoke-test the LMS developer API and one LMS payment afterwards.
+7. Back: uninstall the two modules, or restore the backup if anything else changed.
+8. The `fawry_language_mode` commit touches the payment provider the LMS shares: it defaults to `en-gb` and ships only
+   after its own LMS payment regression run.
+
+ECMS's side stays off until then: `ODOO_API_URL` unset, `OTP_DELIVERY=off`, billing disabled in `platform_settings`
+(§10); M1.3 (§2.1 step 6) is the first step that turns any of it on.

@@ -90,6 +90,27 @@ describe('deploy/systemd/ecms-site.service', () => {
   });
 });
 
+describe('ecms-site\'s database: the documented fallback URL and the local role', () => {
+  /** ecms-site's own session settings (S1, apps/api/src/site/db.ts SITE_SESSION_OPTIONS). */
+  const SESSION = ['default_transaction_read_only=on', 'statement_timeout=5000', 'lock_timeout=2000', 'idle_in_transaction_session_timeout=30000'];
+
+  it('the fallback URL (app role) carries every session setting: a URL `options` replaces the ones ecms-site sets', () => {
+    const urls = [readFileSync(join(ROOT, 'deploy/api.env.example'), 'utf8'), readFileSync(join(ROOT, 'docs/OPS.md'), 'utf8')]
+      .flatMap((t) => [...t.matchAll(/postgres:\/\/ecms_app:[^\s`]+/g)].map((m) => m[0]));
+    expect(urls.length).toBeGreaterThanOrEqual(2);
+    for (const url of urls) {
+      const options = new URL(url).searchParams.get('options') ?? '';
+      expect(options.split(/\s*-c\s+/).filter(Boolean).sort(), url).toEqual([...SESSION].sort());
+    }
+  });
+
+  it('deploy/local-init.sql grants the local role CONNECT (revoked from PUBLIC; migration 0002 grants tables only)', () => {
+    const sql = readFileSync(join(ROOT, 'deploy/local-init.sql'), 'utf8');
+    expect(sql).toMatch(/REVOKE ALL ON DATABASE ecms_platform FROM PUBLIC;/);
+    expect(sql).toMatch(/^GRANT CONNECT ON DATABASE ecms_platform TO ecms_site_ro;$/m);
+  });
+});
+
 function freePort(): Promise<number> {
   return new Promise((ok, fail) => {
     const s = createNetServer();

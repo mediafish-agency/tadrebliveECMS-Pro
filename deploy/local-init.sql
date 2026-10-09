@@ -9,3 +9,5 @@ REVOKE ALL ON DATABASE ecms_platform FROM PUBLIC;
 CREATE ROLE ecms_site_ro LOGIN PASSWORD 'ecms_site_dev_pw' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT CONNECTION LIMIT 5;
 ALTER ROLE ecms_site_ro SET default_transaction_read_only = on;
 ALTER ROLE ecms_site_ro SET statement_timeout = '5s';
+-- CONNECT was revoked from PUBLIC above, and migration 0002 grants tables only (scripts/dev/site-ro-grants.sql grants it too)
+GRANT CONNECT ON DATABASE ecms_platform TO ecms_site_ro;
