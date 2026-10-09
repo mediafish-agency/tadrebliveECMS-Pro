@@ -198,13 +198,19 @@
 
   /* ---------------------------------------------------------------- beacons */
 
-  /** POST JSON without waiting (sendBeacon, else fetch keepalive). @param {string} url @param {unknown} body */
-  function beacon(url, body) {
+  /**
+   * POST JSON without waiting (sendBeacon, else fetch keepalive). `anonymous` (the Core Web Vitals) sends no cookie at
+   * all — sendBeacon always attaches the site's cookies (`_ecms_cid` once analytics is accepted), so it is not used.
+   * @param {string} url @param {unknown} body @param {boolean} [anonymous]
+   */
+  function beacon(url, body, anonymous = false) {
     const json = JSON.stringify(body);
-    try {
-      if (navigator.sendBeacon && navigator.sendBeacon(url, new Blob([json], { type: 'application/json' }))) return;
-    } catch { /* fall through */ }
-    fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: json, keepalive: true, credentials: 'same-origin' }).catch(() => undefined);
+    if (!anonymous) {
+      try {
+        if (navigator.sendBeacon && navigator.sendBeacon(url, new Blob([json], { type: 'application/json' }))) return;
+      } catch { /* fall through */ }
+    }
+    fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: json, keepalive: true, credentials: anonymous ? 'omit' : 'same-origin' }).catch(() => undefined);
   }
 
   /** The referrer as origin + path (never its query). */
@@ -272,7 +278,7 @@
         const v = vitals[metric];
         if (v === undefined || !isFinite(v) || v < 0) continue;
         const value = metric === 'CLS' ? Math.min(10, Math.round(v * 10000) / 10000) : Math.min(60000, Math.round(v));
-        beacon(API.rum, { metric, value, pageType: cfg.pageType, hostKind: cfg.hostKind });
+        beacon(API.rum, { metric, value, pageType: cfg.pageType, hostKind: cfg.hostKind }, true);
       }
     };
     d.addEventListener('visibilitychange', () => flush(false));
