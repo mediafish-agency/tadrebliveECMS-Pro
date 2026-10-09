@@ -616,7 +616,9 @@
           let url;
           try { url = new URL(String(c.url)); } catch { continue; }
           const host = url.hostname.toLowerCase();
-          if (!/^https?:$/.test(url.protocol) || host !== `${String(c.slug).toLowerCase()}.${base}`) continue;
+          // https on the live site (http only on a local http:// development host)
+          const proto = location.protocol === 'https:' ? /^https:$/ : /^https?:$/;
+          if (!proto.test(url.protocol) || host !== `${String(c.slug).toLowerCase()}.${base}`) continue;
           const li = d.createElement('li');
           const name = d.createElement('b');
           name.textContent = (cfg.lang === 'en' && c.nameEn) || c.nameAr || c.slug;
