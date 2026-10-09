@@ -27,6 +27,7 @@ import { platformDb, withClient } from '../../src/db/platform-db.js';
 import { opsAlerts, platformAudit, platformSettings, saasPlanPrices, saasSubscriptions, siteState, subscriptionEvents, tenants } from '../../src/db/platform.schema.js';
 import { TenantsService } from '../../src/platform/tenants.service.js';
 import { startFakeOdooServer } from '../fakes/fake-odoo-server.js';
+import { recordSitePurges } from '../fakes/fake-site-purge.js';
 
 const h = await startHarness();
 const odoo = await startFakeOdooServer(0);
@@ -175,11 +176,19 @@ describe.skipIf(!h.up)('plans, subscriptions and the lifecycle (integration)', (
     expect(tooMany.status).toBe(422);
 
     const before = await epoch();
-    const ok = await h.call<{ id: number }>('PATCH', API.record('saas-plan', standardPlan.id), {
-      token: admin.token, body: { tagline: { ar: 'كل ما يحتاجه مركزك', en: 'All your center needs' } },
-    });
-    expect(ok.status).toBe(200);
-    expect(await epoch()).toBeGreaterThan(before);
+    const site = await recordSitePurges(async () => epoch());
+    try {
+      const ok = await h.call<{ id: number }>('PATCH', API.record('saas-plan', standardPlan.id), {
+        token: admin.token, body: { tagline: { ar: 'كل ما يحتاجه مركزك', en: 'All your center needs' } },
+      });
+      expect(ok.status).toBe(200);
+      expect(await epoch()).toBeGreaterThan(before);
+      // the one site epoch of cms/site-purge.ts: the purge leaves after the commit, with the committed epoch
+      await site.waitFor(1);
+      expect(site.seen[0]).toEqual({ scope: SITE_SCOPE_PLATFORM, epoch: await epoch(), committedEpoch: await epoch() });
+    } finally {
+      await site.close();
+    }
 
     expect((await h.call<{ code: string }>('PATCH', API.record('saas-plan', standardPlan.id), { token: admin.token, body: { code: 'pro' } })).body.code).toBe('price_immutable');
     const archive = await h.call<{ code: string }>('POST', API.bulk('saas-plan'), { token: admin.token, body: { ids: [standardPlan.id], action: 'archive' } });

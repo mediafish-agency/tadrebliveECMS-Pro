@@ -15,6 +15,7 @@ import { platformDb } from '../../src/db/platform-db.js';
 import { platformAudit, platformSecrets, platformSettings, siteState } from '../../src/db/platform.schema.js';
 import { SITE_SETTING_KEYS } from '../../src/platform/settings/platform-settings.service.js';
 import { platformSecretAad } from '../../src/core/crypto/secret-box.js';
+import { recordSitePurges } from '../fakes/fake-site-purge.js';
 
 const h: ConsoleHarness | null = await startConsole();
 const KEY = Buffer.alloc(32, 7).toString('base64');
@@ -112,6 +113,23 @@ describe.skipIf(!h)('platform settings (integration)', () => {
     expect(await bump('billing', { enabled: false, testTenantIds: [1, 2] })).toBe(0);
     expect((await lastAudit())?.details).toMatchObject({ key: 'billing', changes: { testTenantIds: [[], [1, 2]] } });
     expect((await get('enforcement')).body.value).toBe('shadow');
+  });
+
+  it('a key the site renders sends the renderer purge after the commit (cms/site-purge.ts); the others send none', async () => {
+    const site = await recordSitePurges(async () => epoch());
+    try {
+      const brand = await get('brand');
+      const r = await put('brand', { version: brand.body.version, value: { ...brand.body.value as object, supportEmail: 'sales@ecms.test' } });
+      expect(r.status).toBe(200);
+      await site.waitFor(1);
+      expect(site.seen[0]).toEqual({ scope: 'platform', epoch: await epoch(), committedEpoch: await epoch() });
+      const otp = await get('otp');
+      expect((await put('otp', { version: otp.body.version, value: { ...DEFAULT_PLATFORM_SETTINGS.otp, ttlSec: 200 } })).status).toBe(200);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(site.seen).toHaveLength(1);
+    } finally {
+      await site.close();
+    }
   });
 
   it('a key without a row reads as its default at version 0, and the first write creates it at version 1', async () => {
