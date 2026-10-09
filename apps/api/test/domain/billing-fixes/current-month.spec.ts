@@ -125,8 +125,9 @@ describe.skipIf(!dbUp)('monthly charges up to the current month', () => {
     expect(N * MONTHS).toBeGreaterThan(INSERT_CHUNK);
     const w = await makeWorld({ capacity: N, endDate: null, startDate: month(-MONTHS) });
     const start = month(-(MONTHS - 1));
+    // (center_settings is left alone: a row lock on it taken before the run's student locks deadlocks with the specs
+    // that lock students first and then change a setting; the test DBs have no academic year end)
     await rolledBack(async (tx) => {
-      await tx.execute(sql`update center_settings set academic_year_end = null where id = 1`);
       const tag = `FXBULK${Date.now().toString(36)}`;
       // the students, enrollments and active monthly plans without any charge yet (as if every month were missing)
       const ours = (await tx.execute(sql`
@@ -140,6 +141,7 @@ describe.skipIf(!dbUp)('monthly charges up to the current month', () => {
         select e.student_id, e.id, ${w.planId}, 'monthly', 300, 5, ${start}::date, ${addDays(month(1), -1)}::date from e
         returning id, student_id as "studentId"`)).rows as { id: number; studentId: number }[];
       expect(ours).toHaveLength(N);
+      expect(await missingMonths(tx, today, ours.map((o) => o.studentId))).toHaveLength(N * MONTHS);
       expect(await ensureMonthlyCharges(tx, { asOf: today })).toBeGreaterThanOrEqual(N * MONTHS);
       const per = (await tx.execute(sql`
         select student_plan_id as "planId", count(*)::int as n, min(period_month)::text as first, max(period_month)::text as last
