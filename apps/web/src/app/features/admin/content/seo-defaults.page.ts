@@ -7,13 +7,9 @@ import { I18nService } from '../../../core/i18n/i18n.service';
 import { BilingualText } from '../../../shared/site-editor/bilingual-text';
 import { MediaField } from '../../../shared/site-editor/media-field';
 import { MediaStore } from '../../../shared/site-editor/media-store';
+import { titleTemplateOk, withTemplateTokens } from './content-meta';
 import { GlobalFrame, injectCmsAccess, injectGlobalEditor } from './global-frame';
 
-/** «{{page}} | {{site}}» with the two placeholders the renderer fills (an empty template = that default). */
-export const TITLE_TEMPLATE_DEFAULT = '{{page}} | {{site}}';
-
-/** A template keeps `{{page}}` (else every page would get the same title). */
-export const titleTemplateOk = (t: string): boolean => !t.trim() || t.includes('{{page}}');
 
 /**
  * /admin/content/seo «محركات البحث»: the site-wide SEO defaults (`seo_defaults`) — the `<title>` pattern, the
@@ -31,7 +27,7 @@ export const titleTemplateOk = (t: string): boolean => !t.trim() || t.includes('
           <div class="card stack">
             <h2 class="sub">{{ 'cms.seoDefaults.defaults' | transloco }}</h2>
             <ecms-bilingual-text [label]="'cms.seoDefaults.titleTemplate' | transloco" [value]="v.titleTemplate" [max]="120" [readonly]="ro()" path="titleTemplate"
-                                 [error]="templateError()" [hint]="'cms.seoDefaults.titleTemplateHint' | transloco: tokens" (valueChange)="seo.set({ ...v, titleTemplate: $event })" />
+                                 [error]="templateError()" [hint]="templateHint()" (valueChange)="seo.set({ ...v, titleTemplate: $event })" />
             <ecms-bilingual-text kind="textarea" [label]="'cms.seoDefaults.description' | transloco" [value]="v.description" [max]="300" [readonly]="ro()"
                                  path="description" [hint]="'cms.seoDefaults.descriptionHint' | transloco" (valueChange)="seo.set({ ...v, description: $event })" />
             <ecms-media-field [label]="'cms.seoDefaults.ogImage' | transloco" [value]="v.ogImageMediaId ? { mediaId: v.ogImageMediaId } : null" [readonly]="ro()"
@@ -71,11 +67,10 @@ export class CmsSeoDefaultsPage {
   protected readonly ro = computed(() => !this.access.edit());
   protected readonly seo = injectGlobalEditor('seo_defaults');
   protected readonly names = VERIFICATION_META_NAMES;
-  /** the template's placeholders, shown as they are typed (Transloco would read them as its own params) */
-  protected readonly tokens = { page: '{{page}}', site: '{{site}}' };
+  protected readonly templateHint = computed(() => withTemplateTokens(this.i18n.t('cms.seoDefaults.titleTemplateHint')));
   protected readonly templateError = computed(() => {
     const t = this.seo.value()?.titleTemplate;
-    return t && (!titleTemplateOk(t.ar) || !titleTemplateOk(t.en)) ? this.i18n.t('cms.seoDefaults.titleTemplateInvalid', this.tokens) : null;
+    return t && (!titleTemplateOk(t.ar) || !titleTemplateOk(t.en)) ? withTemplateTokens(this.i18n.t('cms.seoDefaults.titleTemplateInvalid')) : null;
   });
 
   /** an i18n-safe key for a meta name (`msvalidate.01` has a dot) */

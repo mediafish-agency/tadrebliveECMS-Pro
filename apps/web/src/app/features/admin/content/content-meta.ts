@@ -65,3 +65,17 @@ export const SIGNUP_TEXT_GROUPS: readonly { key: string; fields: readonly TextFi
     ],
   },
 ];
+
+/* ------------------------------------------------------------------ SEO defaults: the title template */
+
+/** «{{page}} | {{site}}» with the two placeholders the renderer fills (an empty template = that default). */
+export const TITLE_TEMPLATE_DEFAULT = '{{page}} | {{site}}';
+
+/** A template keeps `{{page}}` (else every page would get the same title). */
+export const titleTemplateOk = (t: string): boolean => !t.trim() || t.includes('{{page}}');
+
+/**
+ * The cms texts write the placeholders as `[page]` / `[site]`: a Transloco param whose value holds `{{page}}` is
+ * interpolated again and again (its transpiler re-scans what it replaced), so the tokens are put in after translating.
+ */
+export const withTemplateTokens = (text: string): string => text.replace(/\[(page|site)\]/g, (_, k: string) => `{{${k}}}`);

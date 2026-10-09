@@ -10,7 +10,7 @@ import {
   ADMIN_SETTABLE_SECRET_KEYS, CMS_PAGE_KINDS, CMS_PUBLISH_STATES, MARKDOWN_TOOLBAR, SECTION_BACKGROUNDS, SECTION_SPACINGS, VERIFICATION_META_NAMES,
 } from '@ecms/shared';
 import { PREVIEW_DEVICES } from '../../../shared/site-editor/preview';
-import { CONTENT_NAV, SIGNUP_TEXT_GROUPS, SOCIAL_KEYS } from './content-meta';
+import { CONTENT_NAV, SIGNUP_TEXT_GROUPS, SOCIAL_KEYS, withTemplateTokens } from './content-meta';
 
 const APP = resolve(__dirname, '../../..');
 const I18N = resolve(APP, '../../public/i18n/cms');
@@ -94,6 +94,11 @@ describe('cms translation scope', () => {
   it('every key the sources use exists', () => {
     const missing = [...literalKeys(), ...builtKeys()].filter((k) => !ar.has(k));
     expect(missing).toEqual([]);
+  });
+
+  it('writes the title-template tokens as [page] / [site]: a {{page}} param holding «{{page}}» loops Transloco forever', () => {
+    for (const [k, v] of [...ar, ...en]) expect(/\{\{\s*(page|site)\s*\}\}/.test(v), k).toBe(false);
+    expect(withTemplateTokens(ar.get('seoDefaults.titleTemplateInvalid')!)).toContain('{{page}}');
   });
 
   it('no empty texts, and the same {{params}} in both languages', () => {
