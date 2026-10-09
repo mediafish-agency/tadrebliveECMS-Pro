@@ -222,7 +222,9 @@ rsync -az --delete "$SRC/" "$HOST:$UP/"
 echo "→ migrate platform + all centers"
 if ! "${SSH[@]}" "cd $(q "$REL/api") && sudo -u $(q "${RUN_AS:-ecms}") node --env-file=$(q "${API_ENV:-/etc/ecms/api.env}") dist/cli/migrate.js --all"; then
   # migrations are expand-only: the live release keeps running on what did apply
-  "${SSH[@]}" "rm -rf $(q "$REL")"; echo "MIGRATION FAILED: nothing switched, $REL removed"; exit 1
+  "${SSH[@]}" "rm -rf $(q "$REL")" && echo "MIGRATION FAILED: nothing switched, $REL removed" ||
+    echo "MIGRATION FAILED: nothing switched; remove $REL by hand (never made live)"
+  exit 1
 fi
 
 echo "→ switch + restart (ecms-api, ecms-site)"
