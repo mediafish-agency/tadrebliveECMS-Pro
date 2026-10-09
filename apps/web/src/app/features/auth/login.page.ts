@@ -23,6 +23,7 @@ import { cleanDigits } from '../../core/forms/eg-validators';
 import { BootError } from './boot-error';
 import { loginPhone, takeHandoffFragment } from './login.page.handoff';
 import { DESKTOP_DOWNLOADS_ENABLED } from '../../core/layout/menu';
+import { LabelFor } from '../../engine/form/label-for';
 
 interface Perk {
   icon: string;
@@ -84,8 +85,8 @@ export class HandoffNotice {
 @Component({
   selector: 'ecms-login-page',
   imports: [
-    NgTemplateOutlet, ReactiveFormsModule, RouterLink, TranslocoPipe, TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLink, TuiTextfield,
-    TuiButtonLoading, BrandMark, BootError, HandoffNotice,
+    NgTemplateOutlet, ReactiveFormsModule, RouterLink, TranslocoPipe, TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, LabelFor, TuiLink,
+    TuiTextfield, TuiButtonLoading, BrandMark, BootError, HandoffNotice,
   ],
   templateUrl: './login.page.html',
   styleUrl: './login.page.scss',
