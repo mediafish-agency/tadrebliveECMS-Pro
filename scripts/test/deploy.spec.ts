@@ -31,6 +31,8 @@ describe('deploy/site-check.mjs: the site key', () => {
     expect(SITE_KEY_INFO).toBe('ecms:site-key');
     // the same vector belongs in the API's and ecms-site's own specs (docs/OPS.md §12.3)
     expect(siteKeyOf(Buffer.alloc(32, 1).toString('base64'))).toBe('rYKclfezB0jq-qTAjq-gIi173wOF9RS4efPvhv7kpl0');
+    // the vector ecms-site's spec (S1, test/site/server.spec.ts) and the API's (A2, cms/site-key.ts) pin: 32 bytes of 7
+    expect(siteKeyOf(Buffer.alloc(32, 7).toString('base64'))).toBe('06nGWvLkUJi3hQYxiu_vCSe3H27eSvihxK499mQRzL0');
     expect(siteKeyOf(SECRET)).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(() => siteKeyOf(randomBytes(16).toString('base64'))).toThrow('not base64 of 32 bytes');
   });

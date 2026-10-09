@@ -657,8 +657,8 @@ The key is the API's purge key: HKDF-SHA256 over the 32 bytes of `ECMS_SECRET_KE
 `info` = `ecms:site-key`, 32 bytes, base64url. The check derives it itself and, when the release ships them, compares
 it with the API's helper (`api/dist/cms/site-key.js` `siteKeyFrom`) and ecms-site's (`api/dist/site-kit/site-key.js`
 `deriveSiteKey`): a difference would make every purge a 403, so it fails the deploy. The key is never printed. Test
-vector (in `scripts/test/deploy.spec.ts`; the API's and ecms-site's specs should pin it too): the key of 32 bytes of
-`0x01` is `rYKclfezB0jq-qTAjq-gIi173wOF9RS4efPvhv7kpl0`.
+vectors (in `scripts/test/deploy.spec.ts`): the key of 32 bytes of `0x01` is `rYKclfezB0jq-qTAjq-gIi173wOF9RS4efPvhv7kpl0`;
+of 32 bytes of `0x07`, `06nGWvLkUJi3hQYxiu_vCSe3H27eSvihxK499mQRzL0`, the one ecms-site's and the API's specs pin.
 
 A manual check on the VPS, the key never shown (the same derivation in one line; `deploy.spec.ts` checks it equals the
 script's):
