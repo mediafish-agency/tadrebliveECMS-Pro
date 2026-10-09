@@ -4,7 +4,7 @@
  * only keeps the console from offering what would be refused. Unit-tested in subscription-view.spec.ts.
  */
 import {
-  SUBSCRIPTION_STATES,
+  SUBSCRIPTION_EVENTS, SUBSCRIPTION_STATES,
   type ApiError, type SaasSubscriptionDto, type SaasSubscriptionEventDto, type SubscriptionOverride, type SubscriptionState,
 } from '@ecms/shared';
 
@@ -109,6 +109,20 @@ export function eventIcon(e: Pick<SaasSubscriptionEventDto, 'kind'>): string {
 
 /** Event kinds with their own label (platform.subscription.events.*); others show the raw kind. */
 export const KNOWN_EVENT_KINDS: ReadonlySet<string> = new Set(Object.keys(EVENT_ICONS));
+
+/**
+ * The reason of an event the API wrote itself (not a staff member's free text): A1 records `created` on the first event
+ * (whoever created the center), the lifecycle event (`trial_end`, `grace_end`…) on a state change the tick made, and
+ * migration 0002 an English sentence on `backfill_founding`. Those read as platform.subscription.reasons.<key>; null =
+ * show the reason as written (an override's or a note's reason is always the staff member's own words).
+ */
+export function eventReasonKey(e: Pick<SaasSubscriptionEventDto, 'kind' | 'actor' | 'reason' | 'fromState'>): string | null {
+  if (!e.reason || e.kind === 'admin_override' || e.kind === 'note') return null;
+  if (e.reason === 'created' && !e.fromState && (e.kind === 'trial_started' || e.kind === 'state_changed')) return 'created';
+  if (e.actor !== 'system') return null;
+  if (e.kind === 'backfill_founding') return 'backfill';
+  return (SUBSCRIPTION_EVENTS as readonly string[]).includes(e.reason) ? e.reason : null;
+}
 
 /** The override an `admin_override` event recorded (details.action), when it names a known one. */
 export function overrideOfEvent(e: Pick<SaasSubscriptionEventDto, 'kind' | 'details'>): SubscriptionOverride | null {

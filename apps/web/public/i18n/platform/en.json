@@ -119,6 +119,11 @@
       "find_center": "«Find my center» codes",
       "portal_login": "Portal sign-in codes"
     },
+    "subjects": {
+      "platform": "The platform site",
+      "page": "Page #{{id}}",
+      "post": "Post #{{id}}"
+    },
     "more": "More open alerts: {{n}}"
   },
   "dashboard": {
@@ -133,7 +138,7 @@
       "mrr_net": "MRR (excl. VAT)",
       "arr": "ARR",
       "paying_centers": "Paying centers",
-      "trials": "On trial",
+      "trials": "Centers on trial",
       "trials_ending_7d": "Trials ending in 7 days",
       "conversion_30d": "Trial to paid (30 days)",
       "conversion_90d": "Trial to paid (90 days)",
@@ -286,6 +291,16 @@
       "backfill_founding": "Recorded as founding",
       "env_switch_cancel": "Cancelled on environment switch",
       "note": "Note"
+    },
+    "reasons": {
+      "created": "When the center was created",
+      "paid": "After a payment",
+      "trial_end": "The trial ended unpaid",
+      "period_end": "The period ended without a renewal",
+      "grace_end": "The grace period ended",
+      "read_only_end": "The read-only period ended",
+      "locked_end": "The lock period ended",
+      "backfill": "A center created before the founding cutoff"
     },
     "why": {
       "founding": "Does not apply to a founding center",
@@ -734,6 +749,15 @@
     "lastPurge": "Last refresh",
     "jobs": "Periodic jobs",
     "job": "Job",
-    "lastRun": "Last run"
+    "lastRun": "Last run",
+    "dbUnread": "The database connections could not be read.",
+    "rendererOff": "The platform site does not run on this server.",
+    "purgeFailures": "Failed refreshes today",
+    "epochBehind": "The site has not loaded the latest published changes yet.",
+    "delivery": {
+      "off": "Off",
+      "log": "Server log (development)",
+      "odoo": "Through Odoo"
+    }
   }
 }

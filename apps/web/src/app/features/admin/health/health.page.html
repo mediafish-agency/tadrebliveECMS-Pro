@@ -23,8 +23,15 @@
         </dd>
         <dt>{{ 'platform.health.version' | transloco }}</dt><dd><bdi dir="ltr" class="mono">{{ ctx.boot()?.version || '—' }}</bdi></dd>
         @if (health(); as h) {
-          @if (h.otpDelivery) { <dt>{{ 'platform.health.otpDelivery' | transloco }}</dt><dd><bdi dir="ltr" class="mono">{{ h.otpDelivery }}</bdi></dd> }
-          @if (h.odooEnvironment) { <dt>{{ 'platform.health.odooEnv' | transloco }}</dt><dd><bdi dir="ltr" class="mono">{{ h.odooEnvironment }}</bdi></dd> }
+          @if (h.otpDelivery) {
+            <dt>{{ 'platform.health.otpDelivery' | transloco }}</dt>
+            <dd>@if (knownDelivery(h.otpDelivery)) { {{ 'platform.health.delivery.' + h.otpDelivery | transloco }} } @else { <bdi dir="ltr" class="mono">{{ h.otpDelivery }}</bdi> }</dd>
+          }
+          @if (h.odooEnvironment) {
+            <dt>{{ 'platform.health.odooEnv' | transloco }}</dt>
+            <dd>@if (h.odooEnvironment === 'test' || h.odooEnvironment === 'production') { {{ 'platform.settings.odoo.env.' + h.odooEnvironment | transloco }} }
+                @else { <bdi dir="ltr" class="mono">{{ h.odooEnvironment }}</bdi> }</dd>
+          }
         }
       </dl>
     </section>
@@ -36,12 +43,14 @@
       </header>
       @if (health()?.db; as db) {
         <dl class="kv">
-          <dt>{{ 'platform.health.dbTotal' | transloco }}</dt><dd class="num">{{ db.total | num }}@if (db.max) { <span class="muted"> / {{ db.max | num }}</span> }</dd>
+          <dt>{{ 'platform.health.dbTotal' | transloco }}</dt><dd class="num"><bdi dir="ltr">{{ db.total | num }}@if (db.max) { <span class="muted"> / {{ db.max | num }}</span> }</bdi></dd>
           <dt>{{ 'platform.health.dbActive' | transloco }}</dt><dd class="num">{{ db.active | num }}</dd>
           <dt>{{ 'platform.health.dbIdle' | transloco }}</dt><dd class="num">{{ db.idle | num }}</dd>
           <dt>{{ 'platform.health.dbIdleTx' | transloco }}</dt><dd class="num">{{ db.idleInTx | num }}</dd>
         </dl>
         @if (dbUse() !== null) { <progress tuiProgressBar max="100" [value]="dbUse()!" size="s" [class.warn]="dbUse()! >= 80"></progress> }
+      } @else if (health()) {
+        <p class="muted">{{ 'platform.health.dbUnread' | transloco }}</p>
       } @else {
         <p class="muted">{{ 'platform.health.notExposed' | transloco }}</p>
       }
@@ -115,8 +124,14 @@
               @else { <span tuiBadge tuiStatus appearance="negative" size="m">{{ 'platform.health.down' | transloco }}</span> }</dd>
           @if (r.cacheEntries !== null) { <dt>{{ 'platform.health.cacheEntries' | transloco }}</dt><dd class="num">{{ r.cacheEntries | num }}</dd> }
           @if (r.purgesToday !== null) { <dt>{{ 'platform.health.purgesToday' | transloco }}</dt><dd class="num">{{ r.purgesToday | num }}</dd> }
+          @if (r.purgeFailuresToday) { <dt>{{ 'platform.health.purgeFailures' | transloco }}</dt><dd class="num bad">{{ r.purgeFailuresToday | num }}</dd> }
           @if (r.lastPurgeAt) { <dt>{{ 'platform.health.lastPurge' | transloco }}</dt><dd class="num">{{ r.lastPurgeAt | appDate: 'datetime' }}</dd> }
         </dl>
+        @if (r.epoch !== null && r.epoch !== undefined && r.committedEpoch !== null && r.committedEpoch !== undefined && r.epoch < r.committedEpoch) {
+          <p class="notice warn"><tui-icon icon="@tui.triangle-alert" /><span>{{ 'platform.health.epochBehind' | transloco }}</span></p>
+        }
+      } @else if (health()) {
+        <p class="muted">{{ 'platform.health.rendererOff' | transloco }}</p>
       } @else {
         <p class="muted">{{ 'platform.health.notExposed' | transloco }}</p>
       }

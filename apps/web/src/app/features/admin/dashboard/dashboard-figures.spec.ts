@@ -120,7 +120,17 @@ describe('alerts', () => {
     expect(alertSubjectText('t:9')).toEqual({ key: 'platform.alerts.center', params: { id: '9' } });
     expect(alertSubjectText('find_center')).toEqual({ key: 'platform.alerts.purposes.find_center', params: {} });
     expect(alertSubjectText('admin')).toBeNull();
-    expect(alertSubjectText('odoo:timeout')).toBeNull();
+    expect(alertSubjectText('odoo:something_new')).toBeNull();
+  });
+
+  it('the subjects the API raises read in words: an Odoo error, the platform site, a scheduled page or post', () => {
+    expect(alertSubjectText('odoo:timeout', 'otp_failure_rate')).toEqual({ key: 'platform.settings.odoo.errors.timeout', params: {} });
+    expect(alertSubjectText('platform', 'purge_failed')).toEqual({ key: 'platform.alerts.subjects.platform', params: {} });
+    // a center whose slug happens to be «platform» is not the platform site
+    expect(alertSubjectText('platform', 'reserved_slug_collision')).toBeNull();
+    expect(alertSubjectText('page:4', 'cms_publish_failed')).toEqual({ key: 'platform.alerts.subjects.page', params: { id: '4' } });
+    expect(alertSubjectText('post:12', 'cms_publish_failed')).toEqual({ key: 'platform.alerts.subjects.post', params: { id: '12' } });
+    expect(alertSubjectText('page:4', 'purge_failed')).toBeNull();
   });
 
   it('a subject links to its center: t:<id> → the center page, a slug → the centers list searched for it', () => {

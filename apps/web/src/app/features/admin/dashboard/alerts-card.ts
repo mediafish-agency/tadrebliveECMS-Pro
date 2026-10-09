@@ -47,7 +47,7 @@ const SEVERITY_ICON: Record<string, string> = { critical: 'siren', warning: 'tri
                 </div>
                 <div class="meta">
                   @if (a.subject) {
-                    @let text = subjectText(a.subject);
+                    @let text = subjectText(a.subject, a.kind);
                     @if (centerLink(a); as to) {
                       <a class="subject" [routerLink]="to.link" [queryParams]="to.query">
                         @if (text) { {{ text.key | transloco: text.params }} } @else { <bdi dir="ltr">{{ a.subject }}</bdi> }
@@ -147,8 +147,8 @@ export class AlertsCard {
     return alertSubjectLink(a);
   }
 
-  protected subjectText(subject: string) {
-    return alertSubjectText(subject);
+  protected subjectText(subject: string, kind: string) {
+    return alertSubjectText(subject, kind);
   }
 
   protected async ack(a: PlatformAlertItem): Promise<void> {

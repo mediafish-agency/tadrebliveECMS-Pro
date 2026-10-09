@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { platformPermsFor, type PlatformRole, type SaasSubscriptionDto } from '@ecms/shared';
 import {
-  actorOf, countdownTarget, daysLeft, eventIcon, forceStateTargets, overrideActions, overrideOfEvent, overridePerm, overrideRefusal,
+  actorOf, countdownTarget, daysLeft, eventIcon, eventReasonKey, forceStateTargets, overrideActions, overrideOfEvent, overridePerm, overrideRefusal,
 } from './subscription-view';
 
 const sub = (over: Partial<SaasSubscriptionDto> = {}): SaasSubscriptionDto => ({
@@ -117,5 +117,22 @@ describe('overrideRefusal', () => {
     expect(overrideRefusal(refusal('billing_off', 'plan_not_found'))).toBeNull();
     expect(overrideRefusal({ status: 500, error: null })).toBeNull();
     expect(overrideRefusal(null)).toBeNull();
+  });
+});
+
+describe('eventReasonKey: the reasons the API writes itself read in the console\'s words', () => {
+  const ev = (kind: string, actor: string, reason: string | null, fromState: string | null = null) => ({ kind, actor, reason, fromState });
+  it('the first event (whoever created the center), a lifecycle step and the 0002 founding backfill; anything else as written', () => {
+    expect(eventReasonKey(ev('trial_started', 'admin:1', 'created'))).toBe('created');
+    expect(eventReasonKey(ev('state_changed', 'system', 'created'))).toBe('created');
+    expect(eventReasonKey(ev('state_changed', 'system', 'trial_end', 'trialing'))).toBe('trial_end');
+    expect(eventReasonKey(ev('shadow_transition', 'system', 'grace_end', 'past_due'))).toBe('grace_end');
+    expect(eventReasonKey(ev('backfill_founding', 'system', 'platform migration 0002: center created before the founding cutoff'))).toBe('backfill');
+    // a staff member's own words are never replaced, even when they look like a key
+    expect(eventReasonKey(ev('admin_override', 'admin:3', 'created'))).toBeNull();
+    expect(eventReasonKey(ev('note', 'admin:3', 'trial_end'))).toBeNull();
+    expect(eventReasonKey(ev('state_changed', 'odoo', 'paid', 'past_due'))).toBeNull();
+    expect(eventReasonKey(ev('state_changed', 'system', 'something new', 'trialing'))).toBeNull();
+    expect(eventReasonKey(ev('state_changed', 'system', null))).toBeNull();
   });
 });

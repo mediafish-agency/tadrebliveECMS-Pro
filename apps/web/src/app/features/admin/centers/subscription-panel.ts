@@ -18,7 +18,7 @@ import { ADMIN_TID } from '../admin-tid';
 import { PlatformAccess } from '../platform-access';
 import { OverrideDialog, type OverrideDialogData } from './override.dialog';
 import {
-  KNOWN_EVENT_KINDS, actorOf, countdownTarget, daysLeft, eventIcon, overrideActions, overrideOfEvent, type OverrideAction,
+  KNOWN_EVENT_KINDS, actorOf, countdownTarget, daysLeft, eventIcon, eventReasonKey, overrideActions, overrideOfEvent, type OverrideAction,
 } from './subscription-view';
 
 type Load = 'loading' | 'ready' | 'none' | 'error';
@@ -155,7 +155,8 @@ interface SubscriptionRecord {
                             }
                           }
                         }
-                        @if (e.reason) { <p class="ev-reason"><bdi>{{ e.reason }}</bdi></p> }
+                        @if (reasonKey(e); as rk) { <p class="ev-detail">{{ 'platform.subscription.reasons.' + rk | transloco }}</p> }
+                        @else if (e.reason) { <p class="ev-reason"><bdi>{{ e.reason }}</bdi></p> }
                         <div class="ev-meta">
                           <span>{{ e.at | appDate: 'datetime' }}</span>
                           @let who = actor(e.actor);
@@ -332,6 +333,9 @@ export class SubscriptionPanel {
   }
   protected override(e: SaasSubscriptionEventDto) {
     return overrideOfEvent(e);
+  }
+  protected reasonKey(e: SaasSubscriptionEventDto): string | null {
+    return eventReasonKey(e);
   }
 
   /** a plan code of an event → its name when the plans are loaded (billable ones), else the code */

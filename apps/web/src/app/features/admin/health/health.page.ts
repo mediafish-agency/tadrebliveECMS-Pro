@@ -133,6 +133,11 @@ export class HealthPage {
     }
   }
 
+  /** OTP_DELIVERY values with their own words (platform.health.delivery.*) */
+  protected knownDelivery(mode: string): boolean {
+    return mode === 'off' || mode === 'log' || mode === 'odoo';
+  }
+
   protected otpPct(sent: number, budget: number | null): number {
     return budget ? Math.min(100, Math.round((sent / budget) * 100)) : 0;
   }

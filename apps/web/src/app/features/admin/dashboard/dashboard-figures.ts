@@ -9,6 +9,7 @@ import {
   type PlatformKpi, type PlatformKpiKey, type PlatformKpiUnit, type PlatformMetricsDay,
 } from '@ecms/shared';
 import { encodeJson } from '../../../engine/domain/url-state';
+import { odooCodeKey } from '../settings/odoo-checklist';
 
 export type KpiTone = 'ok' | 'warn' | 'bad' | 'info' | 'primary';
 
@@ -217,12 +218,22 @@ const SLUG_SUBJECT_KINDS: ReadonlySet<string> = new Set(['provisioning_failed', 
 const OTP_PURPOSE_SUBJECTS: ReadonlySet<string> = new Set(['signup', 'find_center', 'portal_login']);
 
 /**
- * How an alert's subject reads: `t:<id>` → «المركز رقم 9», an OTP purpose → its name, anything else (a slug, an Odoo
- * error code) as it is, left to right.
+ * How an alert's subject reads: `t:<id>` → «المركز رقم 9», an OTP purpose → its name, the Odoo error of an
+ * `otp_failure_rate` (`odoo:<code>`) → what the code means, a failed purge's `platform` scope → «موقع المنصة», a failed
+ * scheduled publish (`page:<id>` / `post:<id>`) → «الصفحة رقم 4»; anything else (a slug, an unknown code) as it is,
+ * left to right.
  */
-export function alertSubjectText(subject: string): { key: string; params: Record<string, unknown> } | null {
+export function alertSubjectText(subject: string, kind?: string): { key: string; params: Record<string, unknown> } | null {
   const t = /^t:(\d+)$/.exec(subject);
   if (t) return { key: 'platform.alerts.center', params: { id: t[1] } };
+  const odoo = /^odoo:(.+)$/.exec(subject);
+  if (odoo) {
+    const key = odooCodeKey(odoo[1]);
+    return key ? { key, params: {} } : null;
+  }
+  if (kind === 'purge_failed' && subject === 'platform') return { key: 'platform.alerts.subjects.platform', params: {} };
+  const cms = kind === 'cms_publish_failed' ? /^(page|post):(\d+)$/.exec(subject) : null;
+  if (cms) return { key: `platform.alerts.subjects.${cms[1]}`, params: { id: cms[2] } };
   return OTP_PURPOSE_SUBJECTS.has(subject) ? { key: `platform.alerts.purposes.${subject}`, params: {} } : null;
 }
 

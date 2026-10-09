@@ -50,9 +50,15 @@ export interface PlatformHealthView {
   /** OTP_DELIVERY and the Odoo environment of this API (read-only) */
   otpDelivery?: string;
   odooEnvironment?: string | null;
-  /** the ecms-site renderer (Phase 1: cache and purges), when the API can read them */
-  renderer?: { up: boolean; cacheEntries: number | null; cacheBytes: number | null; lastPurgeAt: string | null; purgesToday: number | null } | null;
-  /** pg_stat_activity of the platform role: connections by state */
+  /**
+   * the ecms-site renderer (Phase 1: cache and purges); null = the site process is off on this server. `epoch` below
+   * `committedEpoch` = the last publish has not reached the site yet
+   */
+  renderer?: {
+    up: boolean; cacheEntries: number | null; cacheBytes: number | null; lastPurgeAt: string | null; purgesToday: number | null;
+    purgeFailuresToday?: number | null; epoch?: number | null; committedEpoch?: number | null; openAlerts?: number;
+  } | null;
+  /** pg_stat_activity of the platform role: connections by state; null = it could not be read */
   db?: { total: number; active: number; idle: number; idleInTx: number; max: number | null } | null;
   /** jobs (lifecycle tick, metrics rollup…): name, last run, last error */
   jobs?: { name: string; lastRunAt: string | null; ok: boolean; error: string | null }[];
