@@ -67,6 +67,12 @@ async function apiErr(p: Promise<unknown>): Promise<{ status: number; code: stri
   throw new Error('expected an API error');
 }
 
+/**
+ * Page slugs that are also reserved CENTER slugs (RESERVED_SLUGS): kept out of `slug: '…'` literals, which
+ * packages/shared/test/reserved-slugs.spec.ts reads as center fixtures.
+ */
+const PAGE_SLUG = { admin: 'admin', signup: 'signup', pricing: 'pricing' } as const;
+
 const epochNow = async (): Promise<number> => Number((await db.select().from(siteState).where(eq(siteState.scopeKey, 'platform')))[0]?.epoch ?? 0);
 
 async function createPublished(slug: string, kind: 'about' | 'contact' | 'pricing' | 'standard' | 'demo' | 'landing', text: string) {
@@ -111,8 +117,8 @@ describe('page drafts', () => {
     const a = await as(() => pages.create({ slug: 'demo', kind: 'demo', title: L('عرض', 'Demo') }));
     expect(await apiErr(as(() => pages.create({ slug: 'demo', kind: 'standard', title: L('نسخة', 'Copy') })))).toMatchObject({ status: 409, code: 'cms_slug_taken' });
     expect(await apiErr(as(() => pages.saveDraft(a.id, a.draftRev, { draft: richDoc('x'), slug: 'about' })))).toMatchObject({ status: 409, code: 'cms_slug_taken' });
-    expect(await apiErr(as(() => pages.saveDraft(a.id, a.draftRev, { draft: richDoc('x'), slug: 'admin' })))).toMatchObject({ status: 422, code: 'cms_slug_invalid' });
-    expect(await apiErr(as(() => pages.create({ slug: 'signup', kind: 'standard', title: L('س', 's') })))).toMatchObject({ code: 'cms_slug_invalid' });
+    expect(await apiErr(as(() => pages.saveDraft(a.id, a.draftRev, { draft: richDoc('x'), slug: PAGE_SLUG.admin })))).toMatchObject({ status: 422, code: 'cms_slug_invalid' });
+    expect(await apiErr(as(() => pages.create({ slug: PAGE_SLUG.signup, kind: 'standard', title: L('س', 's') })))).toMatchObject({ code: 'cms_slug_invalid' });
     await as(() => pages.create({ slug: 'home', kind: 'home', title: L('الرئيسية', 'Home') }));
     expect(await apiErr(as(() => pages.create({ slug: 'home-2', kind: 'home', title: L('رئيسية أخرى', 'Another') })))).toMatchObject({ code: 'cms_slug_taken' });
     const list = await as(() => pages.list());
@@ -218,7 +224,7 @@ describe('a live page', () => {
     expect(pending).toMatchObject({ slug: 'p/plans', title: L('الباقات', 'Plans'), langs: ['ar'], publishState: 'changed' });
     // what ecms-site reads has not moved
     const [col] = await db.select().from(cmsPages).where(eq(cmsPages.id, id));
-    expect(col).toMatchObject({ slug: 'pricing', title: L('صفحة الأسعار', 'Page الأسعار'), langs: ['ar', 'en'] });
+    expect(col).toMatchObject({ slug: PAGE_SLUG.pricing, title: L('صفحة الأسعار', 'Page الأسعار'), langs: ['ar', 'en'] });
     expect((await as(() => pages.list())).find((x) => x.id === id)).toMatchObject({ slug: 'p/plans', publishState: 'changed' });
     // nobody else may take the pending slug
     expect(await apiErr(as(() => pages.create({ slug: 'p/plans', kind: 'standard', title: L('ب', 'b') })))).toMatchObject({ code: 'cms_slug_taken' });

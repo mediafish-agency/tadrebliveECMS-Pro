@@ -145,9 +145,11 @@ describe('posts', () => {
     need(t);
     const cur = await as(() => posts.get(postId));
     const n = site.seen.length;
-    await as(() => posts.saveDraft(postId, cur.draftRev, { slug: 'hello' }));
+    const saved = await as(() => posts.saveDraft(postId, cur.draftRev, { slug: 'hello' }));
     await nextPurge(n);
     await as(() => engine.update('cms-post', postId, { slug: 'hello-again' }));
+    // an engine edit is «someone else changed it» for an editor holding the post open
+    expect(await apiErr(as(() => posts.saveDraft(postId, saved.draftRev, { bodyMd: L('نص', 'Text') })))).toMatchObject({ status: 409, code: 'cms_stale_draft' });
     const r = (await db.select().from(cmsRedirects)).map((x) => [x.fromPath, x.toPath, x.auto]);
     expect(r).toEqual(expect.arrayContaining([
       ['/blog/welcome', '/blog/hello-again', true], ['/blog/hello', '/blog/hello-again', true], ['/en/blog/welcome', '/en/blog/hello-again', true],

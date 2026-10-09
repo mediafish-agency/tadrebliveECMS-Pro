@@ -38,7 +38,7 @@ const MESSAGES: Record<string, L> = {
   redirect_loop: { ar: 'لا يمكن التوجيه إلى المسار نفسه', en: 'A path cannot redirect to itself' },
   redirect_cycle: { ar: 'هذا التوجيه يكوّن حلقة مع توجيه آخر يعود إلى المسار نفسه', en: 'This redirect forms a loop with another redirect back to the same path' },
   tag_invalid: { ar: 'استخدم في الوسم حروفًا وأرقامًا ومسافات وشرطات فقط (40 حرفًا على الأكثر)', en: 'Use letters, digits, spaces and hyphens only in a tag (40 characters at most)' },
-  category_in_use: { ar: 'لا يمكن نقل التصنيف إلى قسم آخر لأن به مقالات', en: 'This category has posts: it cannot move to the other section' },
+  category_in_use: { ar: 'لا يمكن نقل التصنيف إلى قسم آخر لأنه يضم مقالات', en: 'This category has posts: it cannot move to the other section' },
 };
 const custom = (path: string, code: keyof typeof MESSAGES): WriteIssue => ({ path, code, message: MESSAGES[code] });
 
@@ -105,7 +105,9 @@ async function postBeforeUpdate(id: number, values: Values, tx: PlatformConn): P
   if ('categoryId' in values || kind !== old.kind) await assertCategory(tx, kind, categoryId);
   // a live post's new address (slug, section, help category): 301s from the old one
   if (isPostLive(old)) await movePost(tx, old, { kind, slug, categoryId });
-  return values;
+  // the editor saves with If-Match: an edit here is «someone else changed it» for an editor who has the post open
+  const changes = Object.entries(values).some(([k, v]) => JSON.stringify((old as Record<string, unknown>)[k]) !== JSON.stringify(v));
+  return changes ? { ...values, draftRev: old.draftRev + 1 } : values;
 }
 
 /** The engine passes only the written columns: the post's state is read back. */

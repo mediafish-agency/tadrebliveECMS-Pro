@@ -107,7 +107,7 @@ afterAll(async () => {
 describe('CMS API over HTTP', () => {
   it('is platform-host only and checks each route\'s permission', async (t) => {
     need(t);
-    expect((await call('GET', API.platform.cms.pages, { host: 'alnour.ecms.localhost' })).status).toBe(404);
+    expect((await call('GET', API.platform.cms.pages, { host: 'nour-center.ecms.localhost' })).status).toBe(404);
     expect((await call('GET', API.platform.cms.pages, { perms: null })).status).toBe(401);
     expect((await call('GET', API.platform.cms.pages, { perms: 'lead:read,dashboard:read' })).status).toBe(403);
     expect((await call('GET', API.platform.cms.pages, { perms: 'cms:edit' })).status).toBe(200);
@@ -199,7 +199,7 @@ describe('draft preview over HTTP', () => {
     for (const r of [
       await call('GET', `/__preview/${forged}`, { perms: null }),
       await call('GET', '/__preview/not-a-token', { perms: null }),
-      await call('GET', url, { perms: null, host: 'alnour.ecms.localhost' }),
+      await call('GET', url, { perms: null, host: 'nour-center.ecms.localhost' }),
       await call('GET', `/__preview/${(await call('POST', API.platform.cms.previewToken(999_999))).json['token'] ?? 'x'}`, { perms: null }),
     ]) {
       expect(r.status).toBe(404);
