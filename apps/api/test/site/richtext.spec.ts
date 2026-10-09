@@ -3,6 +3,7 @@
  * shared allowlist, images only from /files/, headings below the page's h1, numbers left to right — and an XSS corpus.
  */
 import { describe, expect, it } from 'vitest';
+import { plainText } from '../../src/site-kit/jsonld.js';
 import { markdown, renderMarkdown } from '../../src/site-kit/richtext.js';
 
 const md = (src: string, lang: 'ar' | 'en' = 'ar') => markdown(src, lang).html;
@@ -115,5 +116,30 @@ describe('rich text', () => {
     expect(() => md('- '.repeat(300) + 'x')).not.toThrow();
     expect(() => md('['.repeat(5000) + '](x)')).not.toThrow();
     expect(() => md('*'.repeat(5000))).not.toThrow();
+  });
+
+  it('renders a hostile 100 000-character body (the post cap) in linear time, without exhausting the stack', () => {
+    // each of these took seconds to tens of seconds when an opener re-scanned the rest of the text (or overflowed the
+    // stack): the API's preview renders drafts on its own event loop, ecms-site on its only one
+    const N = 100_000;
+    const hostile = {
+      openers: '*a '.repeat(N / 3), underscores: '_a '.repeat(N / 3), strong: '**a '.repeat(N / 4), brackets: '['.repeat(N), images: '!['.repeat(N / 2),
+      lines: 'a\n'.repeat(N / 2), lazyQuote: `> a\n${'b\n'.repeat(N / 2 - 4)}`, lazyList: `- a\n${'b\n'.repeat(N / 2 - 4)}`,
+      nestedLinks: `${'['.repeat(N / 5)}a${'](/x)'.repeat(N / 5)}`.slice(0, N), nestedEmphasis: `${'*a '.repeat(N / 6)}${'b*'.repeat(N / 4)}`.slice(0, N),
+      heading: `# ${'['.repeat(N - 2)}`,
+    };
+    for (const [name, src] of Object.entries(hostile)) {
+      const t0 = performance.now();
+      expect(() => renderMarkdown(src, { lang: 'ar' }), name).not.toThrow();
+      expect(performance.now() - t0, name).toBeLessThan(2000);
+    }
+    // the JSON-LD text of a post without an excerpt reads its body
+    const t1 = performance.now();
+    expect(plainText(hostile.images).length).toBeLessThanOrEqual(4000);
+    expect(performance.now() - t1).toBeLessThan(500);
+    // nesting deeper than the cap is text, still escaped
+    const deep = md(`${'['.repeat(40)}<b>${'](/x)'.repeat(40)}`);
+    assertInert(deep);
+    expect(deep).toContain('&lt;b&gt;');
   });
 });

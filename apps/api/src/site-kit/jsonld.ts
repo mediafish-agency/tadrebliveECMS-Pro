@@ -23,10 +23,14 @@ export function jsonLdScript(objects: readonly Json[]): SafeHtml {
   return trusted(`<script type="application/ld+json">${scriptJson({ '@context': 'https://schema.org', '@graph': objects })}</script>`);
 }
 
-/** Markdown → plain text for an answer or a description (no markup in JSON-LD). */
-export function plainText(md: string): string {
-  return md
-    .replace(/```[\s\S]*?```/g, ' ').replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+/**
+ * Markdown → plain text for an answer or a description (no markup in JSON-LD). `max` bounds the input read (a
+ * description needs its first 200 characters, not a 100 000-character body) and the quantifiers are bounded, so no
+ * input makes it quadratic.
+ */
+export function plainText(md: string, max = 4000): string {
+  return md.slice(0, max)
+    .replace(/```[\s\S]*?```/g, ' ').replace(/!\[([^\]\n]{0,500})\]\([^)\n]{0,2000}\)/g, '$1').replace(/\[([^\]\n]{0,500})\]\([^)\n]{0,2000}\)/g, '$1')
     .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s*/gm, '').replace(/[*_`|]+/g, '').replace(/\[!(info|tip|warning)\]/g, '')
     .replace(/\s+/g, ' ').trim();
 }

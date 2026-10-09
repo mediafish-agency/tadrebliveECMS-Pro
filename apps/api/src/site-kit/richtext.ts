@@ -193,47 +193,102 @@ const PUNCT_ESCAPABLE = /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/;
 /** linkify: a bare https URL (http and others stay text); trailing punctuation is not part of it */
 const BARE_URL = /^https:\/\/[^\s<>"'`]+/;
 
+/**
+ * Nesting of inline constructs (a link's text, emphasis inside emphasis) rendered as markup; deeper content is plain
+ * text. Real content nests two or three levels; the cap keeps hostile input from exhausting the stack.
+ */
+const MAX_INLINE_DEPTH = 12;
+
+/**
+ * The matching `]` of every `[` of `src` (-1 when unclosed), in one pass with the same rules as a scan from that `[`
+ * (a backslash hides the next character; brackets nest). Linear, so a body of `[[[[…` stays cheap.
+ */
+function bracketPairs(src: string): Int32Array {
+  const close = new Int32Array(src.length).fill(-1);
+  const open: number[] = [];
+  for (let k = 0; k < src.length; k++) {
+    const c = src.charCodeAt(k);
+    if (c === 0x5c) k++; // '\'
+    else if (c === 0x5b) open.push(k); // '['
+    else if (c === 0x5d && open.length) close[open.pop()!] = k; // ']'
+  }
+  return close;
+}
+
+/**
+ * The inline renderer. Every step is linear in the input (CMS bodies are up to 100 000 characters and the API's
+ * preview renders them on its own event loop): brackets are paired once per text, an emphasis delimiter with no closer
+ * is not searched again, trailing spaces are counted instead of re-scanned, and nesting is capped.
+ */
 class Inline {
+  private depth = 0;
+
   constructor(private readonly opts: MarkdownOptions) {}
 
   render(src: string): SafeHtml {
+    if (this.depth >= MAX_INLINE_DEPTH) return numText(src);
+    this.depth++;
+    try {
+      return this.renderRun(src);
+    } finally {
+      this.depth--;
+    }
+  }
+
+  private renderRun(src: string): SafeHtml {
     const parts: SafeHtml[] = [];
     let text = '';
-    const flush = () => { if (text) { parts.push(numText(text)); text = ''; } };
+    // spaces typed after the last other character: a hard break when 2+ of them end a line
+    let spaces = 0;
+    const put = (s: string) => {
+      if (spaces) { text += ' '.repeat(spaces); spaces = 0; }
+      text += s;
+    };
+    const flush = () => {
+      if (spaces) { text += ' '.repeat(spaces); spaces = 0; }
+      if (text) { parts.push(numText(text)); text = ''; }
+    };
+    let pairs: Int32Array | null = null;
+    const pairsOf = () => (pairs ??= bracketPairs(src));
+    // emphasis delimiters ('*', '**', '_', '__') found to have no closer after an opener: none after a later one either
+    const unclosed = new Set<string>();
     let i = 0;
     while (i < src.length) {
       const c = src[i]!;
+      if (c === ' ') { spaces++; i++; continue; }
       // backslash escape, or a hard break before a newline
       if (c === '\\') {
         if (src[i + 1] === '\n') { flush(); parts.push(trusted('<br>')); i += 2; continue; }
-        if (src[i + 1] && PUNCT_ESCAPABLE.test(src[i + 1]!)) { text += src[i + 1]; i += 2; continue; }
+        if (src[i + 1] && PUNCT_ESCAPABLE.test(src[i + 1]!)) { put(src[i + 1]!); i += 2; continue; }
       }
       // newline: two trailing spaces = hard break; otherwise a space (breaks: false)
       if (c === '\n') {
-        if (/ {2,}$/.test(text)) { text = text.replace(/ +$/, ''); flush(); parts.push(trusted('<br>')); }
-        else text = text.replace(/ +$/, '') + ' ';
+        if (spaces >= 2) { spaces = 0; flush(); parts.push(trusted('<br>')); }
+        else spaces = 1;
         i++;
         continue;
       }
       if (c === '`') {
-        const run = /^`+/.exec(src.slice(i))![0];
-        const end = src.indexOf(run, i + run.length);
+        let n = 1;
+        while (src[i + n] === '`') n++;
+        const run = '`'.repeat(n);
+        const end = src.indexOf(run, i + n);
         if (end > 0) {
           flush();
-          parts.push(html`<code>${src.slice(i + run.length, end).replace(/\n/g, ' ').trim()}</code>`);
-          i = end + run.length;
+          parts.push(html`<code>${src.slice(i + n, end).replace(/\n/g, ' ').trim()}</code>`);
+          i = end + n;
           continue;
         }
-        text += run;
-        i += run.length;
+        put(run);
+        i += n;
         continue;
       }
       if (c === '!' && src[i + 1] === '[') {
-        const link = parseLink(src, i + 1);
+        const link = parseLink(src, i + 1, pairsOf());
         if (link) { flush(); parts.push(this.image(link.text, link.href)); i = link.end; continue; }
       }
       if (c === '[') {
-        const link = parseLink(src, i);
+        const link = parseLink(src, i, pairsOf());
         if (link) { flush(); parts.push(this.link(link.href, this.render(link.text), link.text)); i = link.end; continue; }
       }
       if (c === '<') {
@@ -251,29 +306,36 @@ class Inline {
         }
       }
       if (c === '*' || c === '_') {
-        const em = this.emphasis(src, i);
+        const em = this.emphasis(src, i, unclosed);
         if (em) { flush(); parts.push(em.html); i = em.end; continue; }
       }
-      text += c;
+      put(c);
       i++;
     }
     flush();
     return join(parts);
   }
 
-  private emphasis(src: string, i: number): { html: SafeHtml; end: number } | null {
+  /**
+   * `*…*` / `**…**` / `_…_` / `__…__` opening at `i`. Whether a delimiter closes depends on the delimiter alone (its
+   * neighbours), never on the opener, so once an opener finds no closer, no later opener of that delimiter can:
+   * `unclosed` remembers it and the search is never repeated (linear on `*a *a *a …`).
+   */
+  private emphasis(src: string, i: number, unclosed: Set<string>): { html: SafeHtml; end: number } | null {
     const c = src[i]!;
-    const run = c === '*' ? /^\*+/.exec(src.slice(i))![0] : /^_+/.exec(src.slice(i))![0];
-    const size = Math.min(run.length, 2);
+    let n = 1;
+    while (src[i + n] === c) n++;
+    const size = Math.min(n, 2);
     const delim = c.repeat(size);
     const before = i > 0 ? src[i - 1]! : ' ';
-    const after = src[i + run.length] ?? ' ';
+    const after = src[i + n] ?? ' ';
     if (/\s/.test(after)) return null; // not left-flanking
     if (c === '_' && /[\p{L}\p{N}]/u.test(before)) return null; // snake_case stays text
+    if (unclosed.has(delim)) return null;
     let j = i + size;
     while (j < src.length) {
       const k = src.indexOf(delim, j);
-      if (k < 0) return null;
+      if (k < 0) break;
       const prev = src[k - 1] ?? ' ';
       const next = src[k + size] ?? ' ';
       const closes = !/\s/.test(prev) && (c === '*' || !/[\p{L}\p{N}]/u.test(next)) && (size === 2 || src[k + 1] !== c || src[k + 2] === c);
@@ -283,6 +345,7 @@ class Inline {
       }
       j = k + 1;
     }
+    unclosed.add(delim);
     return null;
   }
 
@@ -300,17 +363,10 @@ class Inline {
   }
 }
 
-/** `[text](href "title")` starting at `at` (the `[`); null when it is not a well-formed inline link. */
-function parseLink(src: string, at: number): { text: string; href: string; end: number } | null {
-  let depth = 0;
-  let k = at;
-  for (; k < src.length; k++) {
-    const c = src[k]!;
-    if (c === '\\') { k++; continue; }
-    if (c === '[') depth++;
-    else if (c === ']' && --depth === 0) break;
-  }
-  if (k >= src.length || src[k + 1] !== '(') return null;
+/** `[text](href "title")` starting at `at` (the `[`; `pairs` = bracketPairs(src)); null when it is not a well-formed inline link. */
+function parseLink(src: string, at: number, pairs: Int32Array): { text: string; href: string; end: number } | null {
+  const k = pairs[at] ?? -1;
+  if (k < 0 || src[k + 1] !== '(') return null;
   const m = /^\(\s*(<[^<>\n]*>|[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/.exec(src.slice(k + 1));
   if (!m) return null;
   const href = m[1]!.replace(/^<|>$/g, '');
@@ -328,8 +384,9 @@ function headingId(text: string, n: number, prefix: string, used: Set<string>): 
   return id;
 }
 
-/** Plain text of inline Markdown (the TOC and heading ids). */
-const plainText = (src: string): string => src.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '').replace(/\\(.)/g, '$1').trim();
+/** Plain text of inline Markdown (the TOC and heading ids); bounded quantifiers keep it linear on `[[[[…`. */
+const plainText = (src: string): string =>
+  src.slice(0, 2000).replace(/!?\[([^\]\n]{0,500})\]\([^)\n]{0,2000}\)/g, '$1').replace(/[*_`]+/g, '').replace(/\\(.)/g, '$1').trim();
 
 /** Render Markdown to safe HTML (and the h2 / h3 headings for a table of contents). */
 export function renderMarkdown(md: string, opts: MarkdownOptions): MarkdownResult {
