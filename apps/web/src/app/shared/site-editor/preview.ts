@@ -12,7 +12,7 @@
 import { signal } from '@angular/core';
 import { firstValueFrom, type Observable } from 'rxjs';
 import {
-  PREVIEW_MESSAGE_SOURCE, PREVIEW_PROTOCOL_VERSION, PREVIEW_SCROLL_HASH, parsePreviewFromFrame, parsePreviewToFrame,
+  PREVIEW_MESSAGE_SOURCE, PREVIEW_PREFIX, PREVIEW_PROTOCOL_VERSION, PREVIEW_SCROLL_HASH, parsePreviewFromFrame, parsePreviewToFrame,
   type CmsPreviewTokenResponse, type Lang, type PreviewFromFrame, type PreviewToFrame,
 } from '@ecms/shared';
 import { browserTimers, type Timers } from './draft-saver';
@@ -38,6 +38,12 @@ export function previewSrc(url: string, opts: { lang: Lang; reload: number; y: n
   const y = Math.max(0, Math.round(opts.y));
   return `${url}${sep}lang=${opts.lang}&r=${opts.reload}#${PREVIEW_SCROLL_HASH}=${y}`;
 }
+
+/**
+ * Whether `url` is our own preview route and nothing else: `/__preview/<token>` with the token as the API encodes it
+ * (site/paths.ts previewPath: encodeURIComponent of a base64url HMAC token). The only URL the editor ever frames.
+ */
+export const isPreviewUrl = (url: string): boolean => new RegExp(`^${PREVIEW_PREFIX}[A-Za-z0-9._~%-]{8,2048}$`).test(url);
 
 /** An absolute URL for the 24-hour share link («معاينة على الهاتف»), in the language asked for. */
 export function shareUrl(origin: string, url: string, lang: Lang): string {

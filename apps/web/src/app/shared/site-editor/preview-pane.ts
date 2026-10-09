@@ -5,8 +5,8 @@ import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiHint, TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { TuiSegmented } from '@taiga-ui/kit';
-import { PREVIEW_PREFIX, TID, type Lang, type PreviewFromFrame } from '@ecms/shared';
-import { PREVIEW_DEVICES, acceptPreviewMessage, fittingDevice, postToFrame, previewSrc, type PreviewDevice, type PreviewTokenKeeper } from './preview';
+import { TID, type Lang, type PreviewFromFrame } from '@ecms/shared';
+import { PREVIEW_DEVICES, acceptPreviewMessage, fittingDevice, isPreviewUrl, postToFrame, previewSrc, type PreviewDevice, type PreviewTokenKeeper } from './preview';
 
 const DEVICE_ICON: Record<PreviewDevice, string> = { 390: '@tui.smartphone', 768: '@tui.tablet', 1280: '@tui.monitor' };
 
@@ -107,7 +107,7 @@ export class PreviewPane {
     return untracked(() => {
       const url = this.keeper().url()!;
       // only our own preview route may ever be framed
-      if (!url.startsWith(PREVIEW_PREFIX)) return null;
+      if (!isPreviewUrl(url)) return null;
       return this.sanitizer.bypassSecurityTrustResourceUrl(previewSrc(url, { lang, reload: n, y: this.scrollY() }));
     });
   });

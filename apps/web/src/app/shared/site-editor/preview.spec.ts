@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Subject, throwError } from 'rxjs';
 import { PREVIEW_MESSAGE_SOURCE, PREVIEW_PROTOCOL_VERSION, type CmsPreviewTokenResponse } from '@ecms/shared';
 import {
-  PreviewTokenKeeper, TOKEN_REFRESH_LEAD_MS, TOKEN_REFRESH_MIN_MS, TOKEN_RETRY_MS, acceptPreviewMessage, fittingDevice, postToFrame, previewSrc, shareUrl,
+  PreviewTokenKeeper, TOKEN_REFRESH_LEAD_MS, TOKEN_REFRESH_MIN_MS, TOKEN_RETRY_MS, acceptPreviewMessage, fittingDevice, isPreviewUrl, postToFrame, previewSrc, shareUrl,
 } from './preview';
 import { FakeTimers, flush } from './testing';
 
@@ -126,5 +126,13 @@ describe('PreviewTokenKeeper', () => {
     expect(fittingDevice(560)).toBe(768);
     expect(fittingDevice(944)).toBe(1280);
     expect(fittingDevice(100)).toBe(390);
+  });
+
+  it('frames only the preview route with a token', () => {
+    expect(isPreviewUrl('/__preview/eyJwIjoxfQ.abc_DEF-123')).toBe(true);
+    expect(isPreviewUrl('/__preview/abc%2Edef.ghijklmn')).toBe(true);
+    for (const bad of ['/__preview/', '/__preview/short', '/__preview/a/../../admin', '//evil.example/__preview/abcdefghij', 'https://evil.example/x', '/__preview/abcdefghij?x=1', 'javascript:alert(1)']) {
+      expect(isPreviewUrl(bad), bad).toBe(false);
+    }
   });
 });
