@@ -5,7 +5,8 @@
  *  - email lowercased, mobile normalized (422 invalid_mobile), credentials and TOTP columns never written here;
  *  - the last active owner can be neither demoted nor archived (409 last_owner; serialized by an advisory lock);
  *  - a role change or an archive revokes the member's sessions (they sign in again with the new role) and drops the
- *    cached principal, so the new permissions apply at once;
+ *    cached principal, so the new permissions apply at once; an archive also moves the token version (a restored
+ *    member's old access tokens stay dead);
  *  - audited in platform_audit (`staff.updated` with `{field: [old, new]}`, `staff.archived`, `staff.restored`).
  */
 import { Injectable, type OnModuleInit } from '@nestjs/common';
@@ -70,7 +71,10 @@ export async function staffBeforeUpdate(id: number, values: Values, tx: Platform
 
 export async function staffAfterUpdate(row: Values & { id: number }, changed: Values, tx: PlatformConn): Promise<void> {
   // a privilege change ends every signed-in device of the member (they sign in again with the new role); a deactivated
-  // account keeps no session (restoring it later must not revive old ones)
+  // account keeps no session and no access token: its token version moves, so restoring it later revives neither
+  if (changed['active'] === false) {
+    await tx.update(platformAdmins).set({ tokenVersion: sql`${platformAdmins.tokenVersion} + 1` }).where(eq(platformAdmins.id, row.id));
+  }
   if ('role' in changed || changed['active'] === false) await revokeStaffSessions(tx, row.id);
   invalidateStaffAfterCommit(row.id);
 }

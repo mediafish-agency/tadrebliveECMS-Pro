@@ -74,6 +74,7 @@ describe.skipIf(!h)('platform dashboard (integration)', () => {
     await event(converted30, 'paid', daysAgo(12));
     const converted90 = await sub('converted_90', { state: 'active', price: yearly, trialEndsAt: addDays(today, -45) });
     await event(converted90, 'paid', daysAgo(50));
+    await event(converted90, 'paid', daysAgo(5)); // a renewal: the conversion still dates from the FIRST payment (90d, not 30d)
     // not paying
     await sub('founding', { state: 'active', mode: 'free', plan: founding });
     await sub('trial_soon', { state: 'trialing', trialEndsAt: addDays(today, 3) });

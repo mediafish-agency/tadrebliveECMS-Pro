@@ -8,7 +8,8 @@
  *    Controller.handler`; a decorator added later (@ReadOnlySafe, @AllowReadOnly, @BillingAccess, @PortalApi…) appears
  *    on its own as long as its metadata key starts with `ecms:` (auth/decorators.ts ROUTE_META_PREFIX).
  * 2. Rules checked on top of the snapshot (docs/SAAS-DESIGN.md §5.6):
- *    - every `/api/platform/*` route is @PlatformApi(), never @Public(), and carries @Can(<permission>);
+ *    - every `/api/platform/*` route is @PlatformApi(), never @Public(), and carries @Can(<permission>); so does any
+ *      other non-public @PlatformApi() route (a console route outside the prefix would otherwise be open to every role);
  *    - every permission of a platform route is one a platform role can be granted: a platform engine model's
  *      `<model>:<action>` or a PLATFORM_SPECIAL_PERMS entry (a misspelt permission would leave the route to `*` only);
  *    - no two routes share a method and a path.
@@ -65,14 +66,22 @@ function meta<T>(key: string, handler: object, cls: object): T | undefined {
   return h !== undefined ? h : (Reflect.getMetadata(key, cls) as T | undefined);
 }
 
+/** The controller's methods, its own and inherited ones (a base controller's routes are served too), nearest first. */
+function methodsOf(cls: Ctor): [string, object][] {
+  const out = new Map<string, object>();
+  for (let proto = cls.prototype as object | null; proto && proto !== Object.prototype; proto = Object.getPrototypeOf(proto) as object | null) {
+    for (const name of Object.getOwnPropertyNames(proto)) {
+      const fn = Object.getOwnPropertyDescriptor(proto, name)?.value as unknown;
+      if (name !== 'constructor' && typeof fn === 'function' && !out.has(name)) out.set(name, fn);
+    }
+  }
+  return [...out];
+}
+
 function routesOf(cls: Ctor): Route[] {
   const out: Route[] = [];
   const base = segments(Reflect.getMetadata(PATH_METADATA, cls));
-  const proto = cls.prototype as Record<string, unknown>;
-  for (const name of Object.getOwnPropertyNames(proto)) {
-    if (name === 'constructor') continue;
-    const fn = Object.getOwnPropertyDescriptor(proto, name)?.value as object | undefined;
-    if (typeof fn !== 'function') continue;
+  for (const [name, fn] of methodsOf(cls)) {
     const method = Reflect.getMetadata(METHOD_METADATA, fn) as RequestMethod | undefined;
     const sub = Reflect.getMetadata(PATH_METADATA, fn) as unknown;
     if (method === undefined || sub === undefined) continue;
@@ -124,6 +133,11 @@ describe('route inventory', () => {
     const platform = routes.filter((r) => r.path === '/api/platform' || r.path.startsWith('/api/platform/'));
     expect(platform.length).toBeGreaterThan(0);
     const bad = platform.filter((r) => r.kind !== 'platform' || r.isPublic || !r.can || !grantable(r.can)).map(line);
+    expect(bad).toEqual([]);
+  });
+
+  it('a @PlatformApi() route outside /api/platform is held to the same rule (no role-less console route anywhere)', () => {
+    const bad = routes.filter((r) => r.kind === 'platform' && !r.isPublic && (!r.can || !grantable(r.can))).map(line);
     expect(bad).toEqual([]);
   });
 

@@ -57,8 +57,8 @@ POST    /api/payments  tenant  can=payment:collect  BillingController.collect
 GET     /api/payments/:id/receipt  tenant  BillingController.receipt
 POST    /api/payments/:id/void  tenant  can=payment:void  BillingController.void
 POST    /api/plans/preview  tenant  BillingController.preview
-GET     /api/platform/badges  platform  can=dashboard:read  DashboardController.badges
-GET     /api/platform/dashboard  platform  can=dashboard:read  DashboardController.get
+GET     /api/platform/badges  platform  can=dashboard:read  PlatformDashboardController.badges
+GET     /api/platform/dashboard  platform  can=dashboard:read  PlatformDashboardController.get
 DELETE  /api/platform/domains/:id  platform  can=tenant-domain:delete  PlatformDomainsController.remove
 POST    /api/platform/domains/:id/verify  platform  can=tenant-domain:update  PlatformDomainsController.verify
 POST    /api/platform/ops-alerts/:id/ack  platform  can=ops-alert:ack  OpsAlertsController.ack

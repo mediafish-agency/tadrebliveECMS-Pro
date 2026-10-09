@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { OpsAlertsController } from './admin-actions/ops-alerts.controller.js';
-import { DashboardController } from './dashboard/dashboard.controller.js';
+import { PlatformDashboardController } from './dashboard/dashboard.controller.js';
 import { DashboardService } from './dashboard/dashboard.service.js';
 import { PlatformSettingsController } from './settings/platform-settings.controller.js';
 import { PlatformSettingsService } from './settings/platform-settings.service.js';
@@ -20,7 +20,7 @@ import { StaffService } from './staff/staff.service.js';
  * Odoo integration endpoints are A1's (CommerceModule).
  */
 @Module({
-  controllers: [DashboardController, StaffController, PlatformSettingsController, OpsAlertsController],
+  controllers: [PlatformDashboardController, StaffController, PlatformSettingsController, OpsAlertsController],
   providers: [DashboardService, StaffService, StaffHooks, PlatformSettingsService],
 })
 export class PlatformConsoleModule {}

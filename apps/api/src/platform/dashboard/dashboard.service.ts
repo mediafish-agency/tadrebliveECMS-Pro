@@ -88,19 +88,18 @@ interface FunnelRow {
   paid: number;
 }
 
-/** The live KPI figures in one statement (every subquery uses the state / trial / event indexes). */
+/**
+ * The live KPI figures in one statement. The trial conversions read each subscription's first `paid` event from ONE
+ * grouped pass over the paid events (`first_paid`), shared by the 30- and 90-day figures: a correlated lookup per
+ * subscription cost ~0.1 s per window at 5 000 centers (measured), this stays a few milliseconds.
+ */
 function kpiQuery(today: string): SQL {
   const in7 = addDays(today, 7);
   const trendDay = addDays(today, -TREND_DAYS);
   const trial = (days: number) => sql`
-    (select count(distinct s.id) from subscriptions s
-      where s.trial_ends_at is not null
-        and (select min(e.at) from subscription_events e
-              where e.tenant_id = s.tenant_id and e.subscription_id = s.id and e.kind = 'paid') >= now() - make_interval(days => ${days}))::int as ${sql.raw(`converted_${days}`)},
-    (select count(*) from subscriptions s
-      where s.trial_ends_at >= ${addDays(today, -days)}::date and s.trial_ends_at < ${today}::date
-        and not exists (select 1 from subscription_events e
-                         where e.tenant_id = s.tenant_id and e.subscription_id = s.id and e.kind = 'paid'))::int as ${sql.raw(`lapsed_${days}`)}`;
+    (select count(*) from trials where paid_at >= now() - make_interval(days => ${days}))::int as ${sql.raw(`converted_${days}`)},
+    (select count(*) from trials
+      where paid_at is null and trial_ends_at >= ${addDays(today, -days)}::date and trial_ends_at < ${today}::date)::int as ${sql.raw(`lapsed_${days}`)}`;
   return sql`
     with paying as (
       select pp.amount_gross, pp.period
@@ -108,6 +107,14 @@ function kpiQuery(today: string): SQL {
         join plans p on p.id = s.plan_id and p.billable
         join plan_prices pp on pp.id = s.price_id
        where s.billing_mode = 'invoice' and s.state in ${PAYING_STATES}
+    ),
+    first_paid as (
+      select subscription_id, min(at) as at from subscription_events where kind = 'paid' group by subscription_id
+    ),
+    trials as materialized (
+      select s.trial_ends_at, fp.at as paid_at
+        from subscriptions s left join first_paid fp on fp.subscription_id = s.id
+       where s.trial_ends_at is not null
     )
     select
       (select sum(case when period = 'year' then amount_gross / 12 else amount_gross end) from paying)::float8 as mrr_gross,

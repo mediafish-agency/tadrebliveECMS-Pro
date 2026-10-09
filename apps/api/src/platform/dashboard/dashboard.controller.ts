@@ -6,7 +6,7 @@ import { DashboardService } from './dashboard.service.js';
 
 @PlatformApi()
 @Controller('api/platform')
-export class DashboardController {
+export class PlatformDashboardController {
   constructor(private readonly dashboard: DashboardService) {}
 
   /** GET API.platform.dashboard */

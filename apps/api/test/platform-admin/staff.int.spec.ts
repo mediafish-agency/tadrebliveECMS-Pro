@@ -113,6 +113,24 @@ describe.skipIf(!h)('platform staff (integration)', () => {
     expect(audit).toMatchObject({ adminId: h!.staff.owner.id, details: { adminId: member.id, changes: { role: ['sales', 'content'] } } });
   });
 
+  it('an archive ends the member\'s access tokens and sessions for good: restoring the member revives neither', async () => {
+    const member: StaffMember = await h!.addStaff('sales', 'archive-revive');
+    const signedIn = await login(member.email, member.password);
+    expect(signedIn.status).toBe(200);
+    expect((await h!.call('GET', '/api/platform/tenants', { token: member.token })).status).toBe(200);
+    const owner = h!.staff.owner.token;
+    expect((await h!.call('POST', '/api/m/platform-admin/bulk', { token: owner, body: { action: 'archive', ids: [member.id] } })).status).toBe(200);
+    expect((await h!.call('GET', '/api/platform/tenants', { token: member.token })).status).toBe(401);
+    expect(await liveSessions(member.id)).toEqual([]);
+    expect((await h!.call('POST', '/api/m/platform-admin/bulk', { token: owner, body: { action: 'unarchive', ids: [member.id] } })).status).toBe(200);
+    for (const token of [member.token, signedIn.body.accessToken]) {
+      const old = await h!.call<{ code: string }>('GET', '/api/platform/tenants', { token });
+      expect(old.status).toBe(401);
+      expect(old.body.code).toBe('token_revoked');
+    }
+    expect((await login(member.email, member.password)).status).toBe(200); // the password itself still works
+  });
+
   it('edits need staff:manage (the owner), whatever the engine allows', async () => {
     const target = h!.staff.content.id;
     for (const role of ['sales', 'support', 'accounting', 'content'] as const) {
