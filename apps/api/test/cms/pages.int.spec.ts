@@ -300,6 +300,20 @@ describe('scheduled publish', () => {
     const [alert] = await db.select().from(opsAlerts).where(and(eq(opsAlerts.kind, 'cms_publish_failed'), eq(opsAlerts.subject, `page:${q.id}`)));
     expect(alert).toBeTruthy();
   });
+
+  it('two API processes running the job at once publish a due page once', async (t) => {
+    need(t);
+    const p = await as(() => pages.create({ slug: 'p/twice', kind: 'standard', title: L('مرة واحدة', 'Once') }));
+    const s = await as(() => pages.saveDraft(p.id, p.draftRev, { draft: richDoc('مرة') }));
+    const at = new Date(Date.now() + 3_600_000);
+    await as(() => pages.publish(p.id, { draftRev: s.draftRev, publishAt: at.toISOString() }));
+    const other = new CmsPublishJob(pages, new PostsService()); // the second process's job
+    const due = new Date(at.getTime() + 60_000);
+    const runs = await Promise.all([job.tick(due, db), other.tick(due, db)]);
+    expect(runs.flatMap((r) => r.published).filter((x) => x.id === p.id)).toHaveLength(1);
+    expect(runs.flatMap((r) => r.failed)).toEqual([]);
+    expect(await db.select().from(cmsPageVersions).where(eq(cmsPageVersions.pageId, p.id))).toHaveLength(1);
+  });
 });
 
 describe('versions', () => {
