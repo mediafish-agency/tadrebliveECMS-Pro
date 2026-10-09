@@ -6,6 +6,7 @@ import type { L } from '@ecms/shared';
 import { ControlBridge } from '../../shared/forms/control-bridge';
 import { errorText } from '../../shared/forms/errors';
 import { EngineText } from '../../shared/i18n/engine-text';
+import { LabelFor } from './label-for';
 
 const textOf = (o: Record<string, unknown>, k: 'ar' | 'en'): string => (typeof o[k] === 'string' ? (o[k] as string) : '');
 
@@ -14,11 +15,12 @@ const textOf = (o: Record<string, unknown>, k: 'ar' | 'en'): string => (typeof o
  * Arabic and English side by side (stacked on phones). Value: {ar, en} (null is written as two empty texts); the
  * outer control's validators (validatorsFor: Arabic required, maxLen per language) decide the error shown.
  *   <ecms-bilingual-input [formControl]="c" label="اسم الباقة" [required]="true" [maxLen]="60" />
- * Tests type into `[data-testid=<testId>-ar]` / `-en`.
+ * Tests type into `[data-testid=<testId>-ar]` / `-en`. Each input is named «<label> — بالعربية» for assistive technology (the
+ * visible «بالعربية» label alone would not say which field).
  */
 @Component({
   selector: 'ecms-bilingual-input',
-  imports: [ReactiveFormsModule, TranslocoPipe, TuiError, TuiInput, TuiLabel, TuiTextfield],
+  imports: [ReactiveFormsModule, TranslocoPipe, TuiError, TuiInput, TuiLabel, LabelFor, TuiTextfield],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host { display: block; }
@@ -39,11 +41,13 @@ const textOf = (o: Record<string, unknown>, k: 'ar' | 'en'): string => (typeof o
       <tui-textfield [invalid]="bridge.invalid()">
         <label tuiLabel>{{ 'engine.form.inArabic' | transloco }}</label>
         <input tuiInput formControlName="ar" dir="rtl" lang="ar" autocomplete="off" [attr.maxlength]="maxLen()"
+          [attr.aria-label]="label() ? label() + ' — ' + ('engine.form.inArabic' | transloco) : null"
           [attr.data-testid]="testId() ? testId() + '-ar' : null" (blur)="onTouched()" />
       </tui-textfield>
       <tui-textfield>
         <label tuiLabel>{{ 'engine.form.inEnglish' | transloco }}</label>
         <input tuiInput formControlName="en" dir="ltr" lang="en" autocomplete="off" [attr.maxlength]="maxLen()"
+          [attr.aria-label]="label() ? label() + ' — ' + ('engine.form.inEnglish' | transloco) : null"
           [attr.data-testid]="testId() ? testId() + '-en' : null" (blur)="onTouched()" />
       </tui-textfield>
     </div>

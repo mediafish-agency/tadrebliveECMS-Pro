@@ -9,6 +9,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { useLatinDigits } from '../../shared/forms/latin-digits';
 import { nextRowId, normalizeSchedule, reconcileRows, type ScheduleRow } from '../../shared/forms/schedule-slots';
 import { TimeInput } from '../../shared/ui/time-input';
+import { LabelFor } from './label-for';
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -19,7 +20,7 @@ interface SlotRow extends ScheduleRow { form: SlotForm }
 /** json widget 'schedule': weekly slots (day Sat→Fri + start/end 'HH:mm', typed on the 12h ecms-time-input). Value: ScheduleSlot[]. */
 @Component({
   selector: 'ecms-schedule-editor',
-  imports: [ReactiveFormsModule, TranslocoDirective, TimeInput, TuiButton, TuiChevron, TuiDataList, TuiDropdown, TuiIcon, TuiLabel, TuiSelect, TuiTextfield],
+  imports: [ReactiveFormsModule, TranslocoDirective, TimeInput, TuiButton, TuiChevron, TuiDataList, TuiDropdown, TuiIcon, TuiLabel, LabelFor, TuiSelect, TuiTextfield],
   providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: ScheduleEditor, multi: true }],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `

@@ -24,6 +24,24 @@
   bdi { min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
 }
 
+/* «اشتراك المركز»: two radio cards (standard trial | founding) */
+.choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ecms-space-3); }
+.choice {
+  display: flex; align-items: flex-start; gap: var(--ecms-space-3); padding: var(--ecms-space-3) var(--ecms-space-4); cursor: pointer;
+  border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m); background: var(--ecms-surface);
+  transition: border-color var(--ecms-dur) var(--ecms-ease), background-color var(--ecms-dur) var(--ecms-ease);
+  &:hover { background: var(--ecms-surface-2); }
+  &.on { border-color: var(--ecms-ink); box-shadow: inset 0 0 0 1px var(--ecms-ink); }
+  input { flex: none; margin-block-start: 2px; }
+}
+.choice-text { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
+.choice-title { color: var(--ecms-text); font-weight: 600; }
+.choice-hint { color: var(--ecms-text-2); font-size: 13px; }
+.choice-note { display: flex; align-items: flex-start; gap: var(--ecms-space-2); margin: 0; padding: var(--ecms-space-3);
+  color: var(--ecms-text-2); font-size: 13px; line-height: 1.5; tui-icon { flex: none; font-size: 16px; margin-block-start: 2px; } }
+.plan-name { font-weight: 500; }
+.lead-link { color: var(--ecms-link); font-weight: 500; }
+
 .submit-row {
   display: flex;
   justify-content: flex-end;
@@ -74,6 +92,7 @@
 .success .another { margin-inline-end: auto; }
 
 @media (max-width: 599.98px) {
+  .choices { grid-template-columns: minmax(0, 1fr); }
   .wizard-steps [tuiStep]:not(._active) .step-label { display: none; }
   .cred { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .submit-row button { inline-size: 100%; }

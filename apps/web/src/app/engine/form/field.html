@@ -9,6 +9,18 @@
             @if (bilingualText(); as t) {
               <span class="bi"><span lang="ar" dir="rtl">{{ t.ar || '—' }}</span><span class="muted" lang="en" dir="ltr">{{ t.en || '—' }}</span></span>
             } @else { <span class="muted">—</span> }
+          } @else if (f.widget === 'plan-features') {
+            @if (featureRows().length) {
+              <ul class="features">
+                @for (r of featureRows(); track $index) {
+                  <li><tui-icon [icon]="'@tui.' + (r.icon || 'circle-check')" /><span class="bi"><span lang="ar" dir="rtl">{{ r.text.ar || '—' }}</span><span class="muted" lang="en" dir="ltr">{{ r.text.en || '—' }}</span></span></li>
+                }
+              </ul>
+            } @else { <span class="muted">—</span> }
+          } @else if (f.widget === 'icon') {
+            @if (displayValue()) {
+              <span class="icon-value"><tui-icon [icon]="'@tui.' + displayValue()" /><bdi dir="ltr">{{ displayValue() }}</bdi></span>
+            } @else { <span class="muted">—</span> }
           } @else if (f.type === 'json' && f.widget !== 'schedule') {
             <span class="muted">—</span>
           } @else if (f.widget === 'schedule' && c) {
@@ -48,6 +60,12 @@
     }
     @case ('bilingual') {
       @if (c) { <ecms-bilingual-input [formControl]="c" [label]="caption()" [required]="required()" [maxLen]="f.maxLen ?? null" [testId]="testId()" /> }
+    }
+    @case ('plan-features') {
+      @if (c) { <ecms-plan-features-input [formControl]="c" [label]="caption()" [testId]="testId()" /> }
+    }
+    @case ('icon') {
+      @if (c) { <ecms-icon-input [formControl]="c" [label]="caption()" [required]="required()" [testId]="testId() + '-input'" /> }
     }
     @case ('date') {
       @if (c) {

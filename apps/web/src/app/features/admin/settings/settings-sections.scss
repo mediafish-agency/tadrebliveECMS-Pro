@@ -1,0 +1,57 @@
+// Shared look of the /admin/settings sections (each section imports this file as its styleUrl).
+:host { display: block; }
+form:not(.form-grid) { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
+/* a note under the fields or the radio cards */
+:is(form, .modes) + .notice { margin-block-start: var(--ecms-space-4); }
+
+/* radio cards (signup mode, enforcement) */
+.modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ecms-space-3); }
+.mode {
+  display: flex; align-items: flex-start; gap: var(--ecms-space-3); padding: var(--ecms-space-3) var(--ecms-space-4); cursor: pointer;
+  border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m); background: var(--ecms-surface);
+  transition: border-color var(--ecms-dur) var(--ecms-ease), background-color var(--ecms-dur) var(--ecms-ease);
+  &:hover { background: var(--ecms-surface-2); }
+  &.on { border-color: var(--ecms-ink); box-shadow: inset 0 0 0 1px var(--ecms-ink); }
+  input { flex: none; margin-block-start: 2px; }
+}
+.mode-ico { flex: none; font-size: 20px; color: var(--ecms-text-2); }
+.mode-text { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
+.mode-title { color: var(--ecms-text); font-weight: 600; }
+.mode-hint { color: var(--ecms-text-2); font-size: 13px; line-height: 1.5; }
+
+.caps { margin-block-start: var(--ecms-space-2); }
+.sub-title { margin: var(--ecms-space-2) 0 0; font: var(--ecms-font-subheading); font-weight: 600; color: var(--ecms-text); }
+.muted { color: var(--ecms-text-3); }
+
+/* SMS template preview */
+.sms {
+  max-inline-size: 360px; padding: var(--ecms-space-3) var(--ecms-space-4); border-radius: 16px 16px 16px 4px;
+  background: var(--ecms-surface-2); color: var(--ecms-text); white-space: pre-line; overflow-wrap: anywhere;
+}
+.sms-meta { display: flex; flex-wrap: wrap; gap: var(--ecms-space-3); color: var(--ecms-text-3); font: var(--ecms-font-caption); }
+.sms-meta .bad { color: var(--ecms-bad); font-weight: 600; }
+
+/* readiness checklist (Odoo ping) */
+.checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m); }
+.check { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: var(--ecms-space-3); padding: 10px var(--ecms-space-3); }
+.check + .check { border-block-start: 1px solid var(--ecms-border); }
+.check tui-icon { font-size: 18px; }
+.check[data-ok='true'] tui-icon { color: var(--ecms-ok); }
+.check[data-ok='false'] tui-icon { color: var(--ecms-bad); }
+.check[data-ok='na'] tui-icon { color: var(--ecms-text-3); }
+.check-label { color: var(--ecms-text); }
+.check-value { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; color: var(--ecms-text-2); font-size: 13px; text-align: end; overflow-wrap: anywhere; }
+.check-value .code { color: var(--ecms-text-3); font-size: 12px; }
+.divider { margin-block: var(--ecms-space-5) var(--ecms-space-1); }
+.sub-title + .row-actions, .sub-title + .muted { margin-block-start: var(--ecms-space-2); }
+.result { flex-wrap: wrap; }
+.row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2); }
+.result { display: flex; align-items: center; gap: var(--ecms-space-2); }
+
+@media (max-width: 959.98px) { .modes { grid-template-columns: minmax(0, 1fr); } }
+.token {
+  padding: 1px 6px; border-radius: var(--ecms-radius-xs); background: var(--ecms-surface); color: var(--ecms-text);
+  font-family: ui-monospace, monospace; font-size: 12px; unicode-bidi: isolate;
+}
+/* the server's Odoo environment under the «configured on the server» note */
+.notice + .kv.server { margin-block: var(--ecms-space-3) var(--ecms-space-2); }

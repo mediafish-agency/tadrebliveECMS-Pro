@@ -18,6 +18,11 @@
 .muted { color: var(--ecms-text-3); }
 // bilingual value: Arabic, then English
 .bi { display: flex; flex-wrap: wrap; gap: 4px 12px; min-inline-size: 0; }
+// plan-features value: one row per feature (icon + texts); icon value: the icon and its name
+.features { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; min-inline-size: 0; }
+.features li { display: flex; align-items: flex-start; gap: 8px; min-inline-size: 0; }
+.features tui-icon, .icon-value tui-icon { flex: none; font-size: 18px; color: var(--ecms-text-2); }
+.icon-value { display: inline-flex; align-items: center; gap: 8px; }
 
 .toggle {
   display: flex;

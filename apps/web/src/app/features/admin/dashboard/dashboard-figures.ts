@@ -1,0 +1,320 @@
+/**
+ * Pure figures of the /admin dashboard (no Angular): KPI meta and trends, the 90-day series, the signup funnel, the
+ * Web Vitals ratings and the fallback built from engine read_group answers while GET API.platform.dashboard is not
+ * served yet. Unit-tested in dashboard-figures.spec.ts.
+ */
+import {
+  LEAD_STATUSES, PLATFORM_FUNNEL_STEPS, PLATFORM_KPI_KEYS,
+  type LeadStatus, type OpsAlertSeverityLevel, type PlatformAlertItem, type PlatformDashboardDto, type PlatformFunnelStep,
+  type PlatformKpi, type PlatformKpiKey, type PlatformKpiUnit, type PlatformMetricsDay,
+} from '@ecms/shared';
+import { encodeJson } from '../../../engine/domain/url-state';
+import { odooCodeKey } from '../settings/odoo-checklist';
+
+export type KpiTone = 'ok' | 'warn' | 'bad' | 'info' | 'primary';
+
+/** The two KPI rows of the dashboard: money, then centers and conversion. */
+export type KpiGroupKey = 'revenue' | 'centers';
+
+interface KpiMeta {
+  /** its row; null = shown inside another tile (conversion over 90 days is the 30-day tile's second line) */
+  group: KpiGroupKey | null;
+  icon: string;
+  unit: PlatformKpiUnit;
+  /** a rise is good news (MRR) or bad news (churn, outstanding) */
+  upIsGood: boolean;
+  /** where the tile leads (router link), if anywhere */
+  link?: string;
+}
+
+/** Display meta of every KPI of PLATFORM_KPI_KEYS (the API sends the unit too; this is the fallback and the icon). */
+export const KPI_META: Record<PlatformKpiKey, KpiMeta> = {
+  mrr_gross: { group: 'revenue', icon: 'banknote', unit: 'egp', upIsGood: true },
+  mrr_net: { group: 'revenue', icon: 'receipt-text', unit: 'egp', upIsGood: true },
+  arr: { group: 'revenue', icon: 'trending-up', unit: 'egp', upIsGood: true },
+  paying_centers: { group: 'centers', icon: 'building-2', unit: 'count', upIsGood: true, link: '/subscriptions' },
+  trials: { group: 'centers', icon: 'hourglass', unit: 'count', upIsGood: true, link: '/subscriptions' },
+  trials_ending_7d: { group: 'centers', icon: 'alarm-clock', unit: 'count', upIsGood: false, link: '/subscriptions' },
+  conversion_30d: { group: 'centers', icon: 'percent', unit: 'pct', upIsGood: true },
+  conversion_90d: { group: null, icon: 'percent', unit: 'pct', upIsGood: true },
+  churn_30d: { group: 'centers', icon: 'user-minus', unit: 'pct', upIsGood: false },
+  collected_month: { group: 'revenue', icon: 'wallet', unit: 'egp', upIsGood: true },
+  outstanding: { group: 'revenue', icon: 'clock-alert', unit: 'egp', upIsGood: false },
+};
+
+/**
+ * The two KPI rows, five tiles each (equal widths on a desktop): money first, then centers and conversion. The 90-day
+ * conversion is the 30-day tile's second line (KPI_SECOND_LINE), so neither row has a lone tile.
+ */
+export const KPI_GROUPS: readonly { key: KpiGroupKey; keys: readonly PlatformKpiKey[] }[] = [
+  { key: 'revenue', keys: ['mrr_gross', 'mrr_net', 'arr', 'collected_month', 'outstanding'] },
+  { key: 'centers', keys: ['paying_centers', 'trials', 'trials_ending_7d', 'conversion_30d', 'churn_30d'] },
+];
+
+/** A tile whose second line is another KPI instead of the trend (conversion 30 days → 90 days). */
+export const KPI_SECOND_LINE: Partial<Record<PlatformKpiKey, PlatformKpiKey>> = { conversion_30d: 'conversion_90d' };
+
+/** The KPIs of each row (orderedKpis: a missing key shows as «—»). */
+export function kpiGroups(kpis: readonly PlatformKpi[] | null | undefined): { key: KpiGroupKey; kpis: PlatformKpi[] }[] {
+  const byKey = new Map(orderedKpis(kpis).map((k) => [k.key, k]));
+  return KPI_GROUPS.map((g) => ({ key: g.key, kpis: g.keys.map((k) => byKey.get(k)!) }));
+}
+
+/** Every KPI by key (the second lines read their value here). */
+export function kpiByKey(kpis: readonly PlatformKpi[] | null | undefined): ReadonlyMap<PlatformKpiKey, PlatformKpi> {
+  return new Map(orderedKpis(kpis).map((k) => [k.key, k]));
+}
+
+/** Percentage change against the previous value (null when either is unknown or the base is 0). */
+export function kpiDelta(value: number | null, previous: number | null): number | null {
+  if (value === null || previous === null || previous === 0) return null;
+  return Math.round(((value - previous) / Math.abs(previous)) * 1000) / 10;
+}
+
+/**
+ * Tile tone: red only for money that is owed or a number that is bad news when it is not zero (DESIGN.md: red is a
+ * signal); amber for trials about to end; neutral otherwise.
+ */
+export function kpiTone(k: Pick<PlatformKpi, 'key' | 'value'>): KpiTone {
+  if (k.value === null || k.value === 0) return 'primary';
+  if (k.key === 'outstanding') return 'bad';
+  if (k.key === 'trials_ending_7d' || k.key === 'churn_30d') return 'warn';
+  return 'primary';
+}
+
+/** The KPI list in display order, whatever the API sent (a missing key shows as «—»). */
+export function orderedKpis(kpis: readonly PlatformKpi[] | null | undefined): PlatformKpi[] {
+  const byKey = new Map((kpis ?? []).map((k) => [k.key, k]));
+  return PLATFORM_KPI_KEYS.map((key) => byKey.get(key) ?? { key, unit: KPI_META[key].unit, value: null, previous: null });
+}
+
+/* ------------------------------------------------------------------ 90-day series */
+
+export type SeriesKey = keyof PlatformMetricsDay['metrics'];
+
+/** The small multiples under the KPIs, one measure each (one axis per chart, never two scales on one). */
+export const SERIES_CHARTS: readonly { key: SeriesKey; unit: PlatformKpiUnit }[] = [
+  { key: 'mrr_gross', unit: 'egp' },
+  { key: 'paying', unit: 'count' },
+  { key: 'trialing', unit: 'count' },
+  { key: 'signups', unit: 'count' },
+  { key: 'conversions', unit: 'count' },
+  { key: 'churned', unit: 'count' },
+];
+
+export interface SeriesPoint {
+  day: string;
+  value: number;
+}
+
+/** One measure over the days, oldest first; a day without the key counts 0. */
+export function seriesPoints(series: readonly PlatformMetricsDay[] | null | undefined, key: SeriesKey): SeriesPoint[] {
+  return [...(series ?? [])]
+    .sort((a, b) => a.day.localeCompare(b.day))
+    .map((d) => ({ day: d.day, value: Number(d.metrics[key] ?? 0) || 0 }));
+}
+
+/** A clean axis maximum ≥ max: 1, 2, 2.5, 5 × 10^n (0 → 1). */
+export function niceMax(max: number): number {
+  if (!(max > 0)) return 1;
+  const pow = 10 ** Math.floor(Math.log10(max));
+  for (const m of [1, 2, 2.5, 5, 10]) if (m * pow >= max) return m * pow;
+  return 10 * pow;
+}
+
+export interface PlotGeometry {
+  /** the line through every point */
+  line: string;
+  /** the area under it, closed on the baseline */
+  area: string;
+  /** x, y of each point (same order as the points) */
+  xy: { x: number; y: number }[];
+  max: number;
+}
+
+/**
+ * SVG geometry of a single-series line in a `w` × `h` box (y grows downwards; the baseline is y = h). Time runs left
+ * to right in the data; the template mirrors it in RTL with a CSS transform, so a path is computed once.
+ */
+export function plotGeometry(points: readonly SeriesPoint[], w: number, h: number): PlotGeometry {
+  const max = niceMax(Math.max(0, ...points.map((p) => p.value)));
+  if (!points.length) return { line: '', area: '', xy: [], max };
+  const step = points.length > 1 ? w / (points.length - 1) : 0;
+  const xy = points.map((p, i) => ({ x: round1(points.length > 1 ? i * step : w / 2), y: round1(h - (Math.max(0, p.value) / max) * h) }));
+  const line = xy.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join(' ');
+  const area = `${line} L${xy[xy.length - 1]!.x} ${h} L${xy[0]!.x} ${h} Z`;
+  return { line, area, xy, max };
+}
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+/* ------------------------------------------------------------------ funnel */
+
+export interface FunnelRow {
+  step: PlatformFunnelStep;
+  count: number;
+  /** bar length, % of the first step (the widest) */
+  pct: number;
+  /** share of the previous step that got here (null for the first step or after a 0) */
+  fromPrevious: number | null;
+}
+
+export function funnelRows(funnel: PlatformDashboardDto['funnel'] | null | undefined): FunnelRow[] {
+  const byStep = new Map((funnel?.steps ?? []).map((s) => [s.step, s.count]));
+  const counts = PLATFORM_FUNNEL_STEPS.map((step) => ({ step, count: byStep.get(step) ?? 0 }));
+  const top = Math.max(1, ...counts.map((c) => c.count));
+  return counts.map((c, i) => {
+    const prev = i ? counts[i - 1]!.count : null;
+    return {
+      ...c,
+      pct: c.count > 0 ? Math.max(1, Math.round((c.count / top) * 1000) / 10) : 0,
+      fromPrevious: prev ? Math.round((c.count / prev) * 1000) / 10 : null,
+    };
+  });
+}
+
+/* ------------------------------------------------------------------ leads by status */
+
+export interface LeadStatusRow {
+  status: LeadStatus;
+  count: number;
+  pct: number;
+}
+
+export function leadStatusRows(rows: readonly { status: LeadStatus; count: number }[] | null | undefined): LeadStatusRow[] {
+  const byStatus = new Map((rows ?? []).map((r) => [r.status, r.count]));
+  const top = Math.max(1, ...LEAD_STATUSES.map((s) => byStatus.get(s) ?? 0));
+  return LEAD_STATUSES.map((status) => {
+    const count = byStatus.get(status) ?? 0;
+    return { status, count, pct: count ? Math.max(1, Math.round((count / top) * 1000) / 10) : 0 };
+  });
+}
+
+/* ------------------------------------------------------------------ Web Vitals */
+
+export type VitalKey = 'lcp' | 'inp' | 'cls';
+export type VitalRating = 'good' | 'needs' | 'poor' | 'unknown';
+
+/** Core Web Vitals thresholds at p75 (web.dev): good ≤ first, poor > second. */
+export const VITAL_THRESHOLDS: Record<VitalKey, [number, number]> = { lcp: [2500, 4000], inp: [200, 500], cls: [0.1, 0.25] };
+
+export function vitalRating(key: VitalKey, value: number | null | undefined): VitalRating {
+  if (value === null || value === undefined) return 'unknown';
+  const [good, poor] = VITAL_THRESHOLDS[key];
+  return value <= good ? 'good' : value <= poor ? 'needs' : 'poor';
+}
+
+/* ------------------------------------------------------------------ alerts */
+
+/** alert kinds with their own text (platform.alerts.kinds.*, the kinds the API raises); others show the raw kind */
+export const KNOWN_ALERT_KINDS: ReadonlySet<string> = new Set([
+  'provisioning_failed', 'otp_failure_rate', 'otp_budget', 'reserved_slug_collision', 'purge_failed', 'tenant_without_subscription',
+  'shadow_transition', 'cms_publish_failed',
+]);
+/** kinds whose subject is a center's slug */
+const SLUG_SUBJECT_KINDS: ReadonlySet<string> = new Set(['provisioning_failed', 'reserved_slug_collision', 'tenant_without_subscription']);
+
+/** OTP purposes an alert's subject can name (otp_budget, otp_failure_rate). */
+const OTP_PURPOSE_SUBJECTS: ReadonlySet<string> = new Set(['signup', 'find_center', 'portal_login']);
+
+/**
+ * How an alert's subject reads: `t:<id>` → «المركز رقم 9», an OTP purpose → its name, the Odoo error of an
+ * `otp_failure_rate` (`odoo:<code>`) → what the code means, a failed purge's `platform` scope → «موقع المنصة», a failed
+ * scheduled publish (`page:<id>` / `post:<id>`) → «الصفحة رقم 4»; anything else (a slug, an unknown code) as it is,
+ * left to right.
+ */
+export function alertSubjectText(subject: string, kind?: string): { key: string; params: Record<string, unknown> } | null {
+  const t = /^t:(\d+)$/.exec(subject);
+  if (t) return { key: 'platform.alerts.center', params: { id: t[1] } };
+  const odoo = /^odoo:(.+)$/.exec(subject);
+  if (odoo) {
+    const key = odooCodeKey(odoo[1]);
+    return key ? { key, params: {} } : null;
+  }
+  if (kind === 'purge_failed' && subject === 'platform') return { key: 'platform.alerts.subjects.platform', params: {} };
+  const cms = kind === 'cms_publish_failed' ? /^(page|post):(\d+)$/.exec(subject) : null;
+  if (cms) return { key: `platform.alerts.subjects.${cms[1]}`, params: { id: cms[2] } };
+  return OTP_PURPOSE_SUBJECTS.has(subject) ? { key: `platform.alerts.purposes.${subject}`, params: {} } : null;
+}
+
+/**
+ * Where an alert's subject leads: `t:<id>` (a subscription's shadow move) → that center's page; a center slug → the
+ * centers list searched for it; anything else (an OTP purpose, an Odoo error) → nowhere.
+ */
+export function alertSubjectLink(a: Pick<PlatformAlertItem, 'kind' | 'subject'>): { link: string; query: Record<string, string> | null } | null {
+  const t = /^t:(\d+)$/.exec(a.subject);
+  if (t) return { link: `/m/tenant/${t[1]}`, query: null };
+  if (!SLUG_SUBJECT_KINDS.has(a.kind) || !a.subject) return null;
+  // the list's own URL state (engine/domain/url-state.ts): a «المعرّف = slug» search chip
+  return { link: '/m/tenant', query: { q: encodeJson([{ kind: 'field', field: 'slug', values: [{ value: a.subject, label: a.subject, op: '=' }] }]) } };
+}
+
+
+const SEVERITY_RANK: Record<OpsAlertSeverityLevel, number> = { critical: 0, warning: 1, info: 2 };
+
+/** Critical first, then the most recent (the API already sorts; the console keeps the order after an ack). */
+export function sortAlerts(alerts: readonly PlatformAlertItem[]): PlatformAlertItem[] {
+  return [...alerts].sort((a, b) => (SEVERITY_RANK[a.severity] ?? 3) - (SEVERITY_RANK[b.severity] ?? 3) || b.lastAt.localeCompare(a.lastAt));
+}
+
+/** An `ops-alert` engine record (registry/platform.ts) as a dashboard alert item. */
+export function alertFromRecord(r: Record<string, unknown> & { id: number }): PlatformAlertItem {
+  const sev = String(r['severity'] ?? 'info');
+  return {
+    id: r.id,
+    kind: String(r['kind'] ?? ''),
+    severity: (sev === 'critical' || sev === 'warning' ? sev : 'info') as OpsAlertSeverityLevel,
+    subject: String(r['subject'] ?? ''),
+    firstAt: String(r['firstAt'] ?? r['lastAt'] ?? ''),
+    lastAt: String(r['lastAt'] ?? ''),
+    count: Number(r['count'] ?? 1) || 1,
+    details: r['details'] && typeof r['details'] === 'object' ? (r['details'] as Record<string, unknown>) : {},
+  };
+}
+
+/* ------------------------------------------------------------------ fallback (no dashboard endpoint yet) */
+
+export interface FallbackInputs {
+  /** saas-subscription read_group by state: [{key: [state], count}] */
+  subscriptionsByState: readonly { key: unknown[]; count: number }[];
+  /** paying = active or past_due with billingMode 'invoice' */
+  paying: number;
+  /** trialing subscriptions whose trial ends within 7 days */
+  trialsEnding7d: number;
+  /** lead read_group by status */
+  leadsByStatus: readonly { key: unknown[]; count: number }[];
+  alerts: PlatformAlertItem[];
+  now: string;
+}
+
+/**
+ * The part of the dashboard the engine can answer while A3's endpoint is missing: trials, paying centers, trials
+ * ending within 7 days, leads by status and the open alerts. Money, conversion, churn, the funnel, the series and
+ * Web Vitals stay unknown («—»).
+ */
+export function fallbackDashboard(i: FallbackInputs): PlatformDashboardDto {
+  const byState = new Map(i.subscriptionsByState.map((g) => [String(g.key[0]), g.count]));
+  const known: Partial<Record<PlatformKpiKey, number>> = {
+    trials: byState.get('trialing') ?? 0,
+    paying_centers: i.paying,
+    trials_ending_7d: i.trialsEnding7d,
+  };
+  return {
+    kpis: PLATFORM_KPI_KEYS.map((key) => ({ key, unit: KPI_META[key].unit, value: known[key] ?? null, previous: null })),
+    funnel: { days: 30, steps: [] },
+    leadsByStatus: i.leadsByStatus
+      .map((g) => ({ status: String(g.key[0]) as LeadStatus, count: g.count }))
+      .filter((r) => (LEAD_STATUSES as readonly string[]).includes(r.status)),
+    webVitals: { lcpMs: null, inpMs: null, cls: null, samples: 0 },
+    series: [],
+    alerts: sortAlerts(i.alerts),
+    computedAt: i.now,
+  };
+}
+
+/** 'YYYY-MM-DD' of `days` from `today` (both Cairo calendar dates, plain date arithmetic). */
+export function addDays(today: string, days: number): string {
+  const d = new Date(`${today}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}

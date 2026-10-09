@@ -31,4 +31,19 @@
 .sk-sub { inline-size: 160px; block-size: 14px; }
 .sk-block { display: block; block-size: 160px; }
 .sk-block.short { block-size: 96px; }
+/* the domains of a role that only reads them (no verify / remove buttons) */
+.ro-domains { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ro-domain {
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m);
+  &.empty { justify-content: center; color: var(--ecms-text-2); border-style: dashed; }
+}
+.ro-kind {
+  display: grid; place-items: center; flex: none; inline-size: 36px; block-size: 36px; border-radius: var(--ecms-radius-s);
+  background: var(--ecms-surface-2); color: var(--ecms-text-2);
+  tui-icon { font-size: 20px; }
+}
+.ro-main { flex: 1; min-inline-size: 0; display: flex; flex-direction: column; gap: 4px; }
+.ro-host { font-weight: 600; overflow-wrap: anywhere; }
+.ro-meta { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.ro-label { color: var(--ecms-text-3); font-size: 12px; }
 @media (max-width: 959.98px) { .grid { grid-template-columns: minmax(0, 1fr); } }
