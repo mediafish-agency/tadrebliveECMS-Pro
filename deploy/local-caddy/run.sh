@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# The local front door (deploy/local-caddy/Caddyfile, docs/OPS.md §4.6): production's Caddy rules on plain http, in
+# front of this worktree's API, ecms-site and production web build.
+# Usage: deploy/local-caddy/run.sh [--background | --stop | --validate | --print-env]
+#   (none)        run in the foreground (Ctrl+C stops it)
+#   --background  start, wait until it answers, write .tmp/front-door/caddy.pid
+#   --stop        stop the one --background started (that pid only)
+#   --validate    caddy validate with these settings; nothing starts
+#   --print-env   the settings it would use
+# Env (default):
+#   ECMS_DOOR_PORT  the front door's port (4400)
+#   ECMS_API        the API (127.0.0.1:<PORT of apps/api/.env, else 3300>)
+#   ECMS_SITE       ecms-site (127.0.0.1:<SITE_PORT of apps/api/.env, else 3001>)
+#   ECMS_WEB        a PRODUCTION `ng build` (apps/web/dist/web/browser): hashed chunks, the production CSP applies
+#   ECMS_FILES      uploaded media (FILES_DIR of apps/api/.env, relative to apps/api; else apps/api/.data/files)
+#   ECMS_DOWNLOADS  desktop installers (.tmp/front-door/downloads, created empty)
+#   ECMS_STATIC     the static pages (deploy/caddy/static)
+#   ECMS_PLATFORM   platform_site (M1.0: ecms-site at the root) or platform_spa (Release 0)
+#   CADDY_BIN       the Caddy binary (.tmp/caddy-bin/caddy, the pinned one of docs/OPS.md §4.6; else `caddy` on PATH)
+#   ECMS_DOOR_STATE its pid file, logs and Caddy's own state (.tmp/front-door)
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+STATE=${ECMS_DOOR_STATE:-$ROOT/.tmp/front-door}
+MODE=${1:-}
+case "$MODE" in ''|--background|--stop|--validate|--print-env) ;; *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;; esac
+mkdir -p "$STATE"
+PIDFILE=$STATE/caddy.pid
+
+if [[ $MODE == --stop ]]; then
+  if [[ -f $PIDFILE ]] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then kill "$(cat "$PIDFILE")"; echo "stopped $(cat "$PIDFILE")"; else echo "not running"; fi
+  rm -f "$PIDFILE"; exit 0
+fi
+
+# one key of apps/api/.env (non-secret keys only: ports and a directory)
+envkey() { [[ -f $ROOT/apps/api/.env ]] && sed -n "s/^$1=//p" "$ROOT/apps/api/.env" | tail -1 | tr -d '\r"' || true; }
+API_PORT=$(envkey PORT); SITE_PORT=$(envkey SITE_PORT); FILES=$(envkey FILES_DIR)
+[[ -z $FILES || $FILES == /* ]] || FILES=$ROOT/apps/api/$FILES
+
+export ECMS_DOOR_PORT=${ECMS_DOOR_PORT:-4400}
+export ECMS_API=${ECMS_API:-127.0.0.1:${API_PORT:-3300}}
+export ECMS_SITE=${ECMS_SITE:-127.0.0.1:${SITE_PORT:-3001}}
+export ECMS_WEB=${ECMS_WEB:-$ROOT/apps/web/dist/web/browser}
+export ECMS_FILES=${ECMS_FILES:-${FILES:-$ROOT/apps/api/.data/files}}
+export ECMS_DOWNLOADS=${ECMS_DOWNLOADS:-$STATE/downloads}
+export ECMS_STATIC=${ECMS_STATIC:-$ROOT/deploy/caddy/static}
+export ECMS_PLATFORM=${ECMS_PLATFORM:-platform_site}
+export ECMS_ACCESS_LOG=$STATE/access.log
+# Caddy's own state (autosave, storage) stays in the worktree, never the developer's home
+export XDG_DATA_HOME=$STATE/xdg-data XDG_CONFIG_HOME=$STATE/xdg-config
+
+if [[ $MODE == --print-env ]]; then
+  env | grep -E '^ECMS_(DOOR_PORT|API|SITE|WEB|FILES|DOWNLOADS|STATIC|PLATFORM|ACCESS_LOG)=' | sort; exit 0
+fi
+
+CADDY=${CADDY_BIN:-}
+[[ -n $CADDY ]] || { [[ -x $ROOT/.tmp/caddy-bin/caddy ]] && CADDY=$ROOT/.tmp/caddy-bin/caddy; } || CADDY=$(command -v caddy || true)
+[[ -n $CADDY && -x $CADDY ]] || { echo "no Caddy binary: download the pinned one (docs/OPS.md §4.6) into .tmp/caddy-bin/"; exit 1; }
+
+fail() { echo "front door: $*" >&2; exit 1; }
+[[ $ECMS_DOOR_PORT =~ ^[0-9]+$ ]] || fail "ECMS_DOOR_PORT must be a port"
+for v in ECMS_API ECMS_SITE; do [[ ${!v} =~ ^[A-Za-z0-9.-]+:[0-9]+$ ]] || fail "$v must be host:port (got '${!v}')"; done
+[[ $ECMS_PLATFORM == platform_site || $ECMS_PLATFORM == platform_spa ]] || fail "ECMS_PLATFORM: platform_site or platform_spa"
+[[ -f $ECMS_WEB/index.html ]] || fail "no web build at $ECMS_WEB (cd apps/web && npx ng build --configuration production)"
+shopt -s nullglob; MAINS=("$ECMS_WEB"/main-*.js); shopt -u nullglob
+[[ ${#MAINS[@]} -gt 0 && ${MAINS[0]##*/} =~ ^main-[0-9A-Za-z_-]{8}\.js$ ]] || fail "$ECMS_WEB is not a production build (no main-<hash>.js)"
+[[ -f $ECMS_STATIC/site-fallback.html ]] || fail "no $ECMS_STATIC/site-fallback.html"
+mkdir -p "$ECMS_FILES" "$ECMS_DOWNLOADS"
+
+CONF=$ROOT/deploy/local-caddy/Caddyfile
+if [[ $MODE == --validate ]]; then exec "$CADDY" validate --config "$CONF" --adapter caddyfile; fi
+
+if (exec 3<>"/dev/tcp/127.0.0.1/$ECMS_DOOR_PORT") 2>/dev/null; then fail "port $ECMS_DOOR_PORT is taken"; fi
+echo "front door: http://ecms.localhost:$ECMS_DOOR_PORT ($ECMS_PLATFORM) and http://<slug>.ecms.localhost:$ECMS_DOOR_PORT → API $ECMS_API, site $ECMS_SITE, web $ECMS_WEB"
+if [[ $MODE != --background ]]; then exec "$CADDY" run --config "$CONF" --adapter caddyfile; fi
+
+"$CADDY" run --config "$CONF" --adapter caddyfile </dev/null >"$STATE/caddy.log" 2>&1 &
+echo $! > "$PIDFILE"
+for _ in $(seq 1 50); do
+  if (exec 3<>"/dev/tcp/127.0.0.1/$ECMS_DOOR_PORT") 2>/dev/null; then echo "running (pid $(cat "$PIDFILE"); log $STATE/caddy.log)"; exit 0; fi
+  kill -0 "$(cat "$PIDFILE")" 2>/dev/null || break
+  sleep 0.1
+done
+tail -5 "$STATE/caddy.log" >&2; rm -f "$PIDFILE"; fail "did not start"

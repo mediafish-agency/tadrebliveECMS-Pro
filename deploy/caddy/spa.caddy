@@ -1,0 +1,78 @@
+# The Angular SPA (one build for every host). {args[0]} = the web root (the release's `web/`, a production `ng build`).
+#
+# Angular's content hashes: 8 characters of [0-9A-Za-z_-] (chunk-Bt0fa-qj.js, main-44L3RM36.js,
+# media/rubik-latin-wght-normal-POJXRJOT.woff2). Such a file is immutable only when it is there: a chunk gone with an
+# older release falls through to index.html, which must never be cached a year under the chunk's name. Every
+# path_regexp of these snippets is this one pattern (scripts/test/caddy.spec.ts).
+
+# The SPA answers every path the host's earlier rules left: a file of the build, else index.html (Angular routes it).
+# Center hosts, and the platform host before the M1.0 switch. boot/*.js, index.html and the rest are revalidated.
+(spa) {
+	handle {
+		root * {args[0]}
+		@hashed {
+			path_regexp hashed `-[0-9A-Za-z_-]{8}\.(js|css|woff2?)$`
+			file
+		}
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		@other not {
+			path_regexp `-[0-9A-Za-z_-]{8}\.(js|css|woff2?)$`
+			file
+		}
+		header @other Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# The platform host after the M1.0 switch: the SPA's own paths (@ecms/shared SPA_ROOT_PATHS; `/downloads` is the exact
+# path only, the installers stay files) always get index.html.
+(spa_paths) {
+	@spaRoot path /admin /admin/* /signup /signup/* /subscription /download /downloads
+	handle @spaRoot {
+		root * {args[0]}
+		header Cache-Control "no-cache"
+		rewrite * /index.html
+		file_server
+	}
+}
+
+# The platform host after the M1.0 switch: a file of the build (the SPA's chunks, fonts, boot scripts, i18n, brand,
+# site.css / site.js) — never a directory: without `not path */`, `/` would match the web root and file_server would
+# answer the SPA's index.html instead of the marketing home; nor /index.html itself (the SPA's paths above serve it).
+# Immutable when content-hashed or versioned (`?v=`, the links ecms-site writes: /site.css?v=<sha8>); revalidated
+# otherwise.
+(assets) {
+	@asset {
+		file {
+			root {args[0]}
+			try_files {path}
+		}
+		not path */ /index.html
+	}
+	handle @asset {
+		root * {args[0]}
+		@assetImmutable path_regexp assetHashed `-[0-9A-Za-z_-]{8}\.(js|css|woff2?)$`
+		@assetVersioned query v=*
+		header @assetImmutable Cache-Control "public, max-age=31536000, immutable"
+		header @assetVersioned Cache-Control "public, max-age=31536000, immutable"
+		@assetOther {
+			not path_regexp `-[0-9A-Za-z_-]{8}\.(js|css|woff2?)$`
+			not query v=*
+		}
+		header @assetOther Cache-Control "no-cache"
+		file_server
+	}
+}
+
+# Nothing indexed: a real answer instead of the SPA's index.html with a 200. Center hosts in Phase 1-2 (their sites
+# come in Phase 3), and the platform host before the M1.0 switch; after it, ecms-site serves the platform's robots.txt.
+(robots_disallow) {
+	handle /robots.txt {
+		header Content-Type "text/plain; charset=utf-8"
+		respond <<ROBOTS
+			User-agent: *
+			Disallow: /
+			ROBOTS 200
+	}
+}

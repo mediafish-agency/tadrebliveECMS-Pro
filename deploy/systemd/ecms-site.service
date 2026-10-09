@@ -1,0 +1,66 @@
+[Unit]
+Description=ECMS Pro public-site renderer (ecms-site)
+After=network-online.target
+Wants=network-online.target
+# a live release without the renderer (a rollback below Phase 1): skipped at boot, not a restart loop every 3 s
+ConditionPathExists=/srv/ecms/current/api/dist/site/main.js
+
+# docs/SAAS-DESIGN.md §1.1, §8.2; install and checks: docs/OPS.md §12. Restarted and health-checked by scripts/deploy.sh
+# with ecms-api. It reads only PUBLISHED data with the SELECT-only role (SITE_DATABASE_URL), serves on loopback and
+# writes nothing: no tenant pool, no file, no upload.
+[Service]
+# A user of its own, created at start: not `ecms`, so it cannot read .pgpass, the backups, the imports or
+# /etc/ecms/*, nor see or signal ecms-api (another uid: its environment holds the app role's password).
+DynamicUser=yes
+WorkingDirectory=/srv/ecms/current/api
+# read by systemd before it drops privileges. The renderer faces the internet (through Caddy) and needs only
+# SITE_DATABASE_URL, ECMS_SECRET_KEY (its purge key) and the host settings: the staff API's database password and the
+# retired LMS keys are removed, and JWT_SECRET (staff sign-in tokens) is replaced below by a value that is no secret
+# (config/env.ts requires one; ecms-site never signs or checks a token).
+EnvironmentFile=/etc/ecms/api.env
+UnsetEnvironment=DB_PASSWORD ECMS_SECRET_KEYS_OLD
+# The DB server's CA (DB_SSL=require, docs/OPS.md §12.2): copied for this unit's user, whatever the file's mode, and
+# DB_SSL_CA pointed at the copy. An EnvironmentFile value cannot be overridden by Environment=, so `env` sets the
+# overrides: NODE_ENV=production whatever the env file says (outside production ecms-site takes its origin and cache
+# keys from the Host header, links /signin to the dev web port and serves /files and the site assets itself), the CA
+# copy, the JWT_SECRET placeholder, and BIND=127.0.0.1 (loopback only: Caddy is its only client; SITE_PORT, default
+# 3001, comes from the env file, as for Caddy's (prod) and deploy.sh).
+LoadCredential=db-ca.pem:/etc/ecms/db-ca.pem
+ExecStart=/usr/bin/env NODE_ENV=production DB_SSL_CA=${CREDENTIALS_DIRECTORY}/db-ca.pem JWT_SECRET=ecms-site-never-signs-or-verifies-a-token BIND=127.0.0.1 /usr/bin/node --max-old-space-size=256 --enable-source-maps dist/site/main.js
+Restart=always
+RestartSec=3
+TimeoutStopSec=10s
+# caches: payload LRU 48 MB + HTML LRU (SITE_CACHE_MB, 64) stay under 160 MB; the rest is Node itself
+MemoryHigh=400M
+MemoryMax=512M
+LimitNOFILE=65536
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectProc=invisible
+ProtectHostname=true
+ProtectClock=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+# Node runs under the standard service set; a call outside it fails (EPERM) instead of killing the process
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# the release (code, and the web build it serves index.html, site.css and site.js from): read only
+ReadOnlyPaths=/srv/ecms
+# what the ecms user may read and this process never needs (its own user cannot anyway: belt and braces)
+InaccessiblePaths=-/var/backups/ecms -/var/lib/ecms/imports -/srv/ecms/.pgpass -/etc/ecms/rclone.conf -/etc/ecms/backup.env
+
+[Install]
+WantedBy=multi-user.target

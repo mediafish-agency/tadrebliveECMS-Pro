@@ -1,8 +1,9 @@
 # ECMS Pro operations
 
 How the app VPS is run: shipping Caddy, rolling back, backups and the restore drill, the VPS resize, the systemd
-memory settings and the API environment. The plan behind it is docs/SAAS-DESIGN.md §8; the release order is §9
-"Release 0". Commands run from the repository root on a developer machine unless they say `on the VPS`.
+memory settings, the API environment, the public-site renderer ecms-site and the live Odoo addons. The plan behind it is
+docs/SAAS-DESIGN.md §8; the release order is §9 ("Release 0", then Phase 1's milestones M1.0–M1.3). Commands run from
+the repository root on a developer machine unless they say `on the VPS`.
 
 Ground rules (unchanged): never build on the VPS; never restart the shared DB server (159.89.183.70); secrets live only
 in `/etc/ecms/*` on the VPS and are never committed, printed or pasted into a chat.
@@ -13,13 +14,16 @@ in `/etc/ecms/*` on the VPS and are never committed, printed or pasted into a ch
 |---|---|
 | Host | `root@162.243.84.124` (DigitalOcean) |
 | Size | 2 vCPU, 1962 MiB RAM, 2 GiB swap; disk `/dev/vda1` 33 GB, 5.9 GB used. AI_PROGRESS still says 1 vCPU / 1 GB: `nproc` and `free -m` say otherwise. |
-| Caddy | v2.11.7, standard build (no DNS modules) at `/usr/bin/caddy`; unit `/usr/lib/systemd/system/caddy.service` runs as `caddy`, `ExecReload=/usr/bin/caddy reload --config /etc/caddy/Caddyfile --force` |
-| Caddy config | `/etc/caddy/Caddyfile` (= `deploy/Caddyfile`, 3032 bytes before Release 0); earlier hand backups `Caddyfile.bak-<timestamp>` sit next to it |
+| Caddy | v2.11.7, standard build (no DNS modules) at `/usr/bin/caddy`; unit `/usr/lib/systemd/system/caddy.service` runs as `caddy`, `ExecReload=/usr/bin/caddy reload --config /etc/caddy/Caddyfile --force`. Details and what Phase 1 relies on: §4.3 (spike 3). |
+| Caddy config | `/etc/caddy/Caddyfile` (Release 0's `deploy/Caddyfile`, 4847 bytes, shipped 2026-10-08 21:38); backups `Caddyfile.bak-<timestamp>` and the deploy logs sit next to it. From Phase 1 the rules live in `/etc/caddy/caddy/` (§4.1). |
 | API | systemd `ecms-api`, `/srv/ecms/current` → `/srv/ecms/releases/<timestamp>` (5 kept), env `/etc/ecms/api.env` (root:ecms 0640) |
 | Data | `/var/lib/ecms` (imports, files), backups `/var/backups/ecms/<YYYY-MM-DD>/` |
-| Units | `deploy/systemd/ecms-backup.units.txt` (service + timer) is what is installed, plus the `EnvironmentFile=` line §6.2 adds. `deploy/systemd/ecms-api.service` is **ahead** of the installed unit until the resize: it already holds the 4 GB memory values (§8). **`scripts/deploy.sh` ships code only: no unit, no Caddyfile, no backup script.** Each of those is installed by hand as described below. |
+| Units | `deploy/systemd/ecms-backup.units.txt` (service + timer) is what is installed, plus the `EnvironmentFile=` line §6.2 adds. `deploy/systemd/ecms-api.service` is **ahead** of the installed unit until the resize: it already holds the 4 GB memory values (§8). `deploy/systemd/ecms-site.service` is installed once, by hand (§12.2). **`scripts/deploy.sh` ships code only: no unit, no Caddyfile, no backup script** (it restarts and checks ecms-site once its unit is installed). Each of those is installed by hand as described below. |
 
 ## 2. Release 0, in order
+
+Done on 2026-10-08 (production = `ec44c4e`, marker `admin-base-capable`; Caddy, the backup script and the encrypted
+off-site copy installed). Kept as the record of what ran.
 
 1. **Backup:** `ssh root@162.243.84.124 'systemctl start ecms-backup && journalctl -u ecms-backup -n 30 --no-pager'`.
 2. **Code:** `bash scripts/deploy.sh`. The new `VERSION` carries `markers=admin-base-capable` (§3). Then the production
@@ -33,6 +37,24 @@ in `/etc/ecms/*` on the VPS and are never committed, printed or pasted into a ch
 Acceptance (§9 of the design): every existing host and link behaves the same; `/admin/login` works on the platform
 host; the restore drill passes; hashed chunks are `immutable`.
 
+### 2.1 Phase 1, in order (M1.0 → M1.3)
+
+Code always before the Caddy set that routes to it; each step is its own run, with its own way back (§5).
+1. **Once, before the first Phase 1 deploy:** the backup (Release 0 step 1); `FILES_DIR=/var/lib/ecms/files` in
+   `/etc/ecms/api.env` and the directory (§12.4: `scripts/deploy.sh` refuses a Phase 1 release without them); the
+   `ecms_site_ro` DBA step (§12.1, or its fallback URL) and `SITE_DATABASE_URL` (§12.2 step 1).
+2. **Code:** `bash scripts/deploy.sh` (platform migration 0002 runs; nothing changes at the platform's root: Caddy still
+   sends it to the SPA). Never while the nightly backup runs (from 00:30 UTC; the script refuses while `ecms-backup` is
+   active: its `pg_dump` holds the locks a migration waits for). Then the ecms-site unit (§12.2): from now on every
+   deploy restarts and checks it.
+3. **Caddy split, Release 0 state:** `deploy/Caddyfile` as committed (`import prod platform_spa`) through
+   `deploy-caddy.sh --dry-run`, then for real (§4). Centers answer as before; `/files/*` and `/__preview/*` are new.
+4. **M1.0:** once ecms-site renders the platform's home (S1's renderer and the seeded pages are live; with
+   `SITE_SERVES=1` a deploy checks it), the switch to `platform_site` (§4.2), then `/` in the uptime monitor (§9).
+5. **M1.2:** the full site and console are code deploys (step 2's command); signup stays `assisted` (a runtime
+   setting, §5 step 4).
+6. **M1.3:** wildcard TLS (§4.4), then `OTP_DELIVERY=odoo` with the live Odoo (docs/ODOO-ECMS-API.md), restart.
+
 ## 3. Release markers (`VERSION`)
 
 `scripts/release.sh` writes `.deploy/VERSION`:
@@ -43,7 +65,8 @@ markers=admin-base-capable
 ```
 
 Line 1 is the commit; `markers=` lists capabilities later tooling may rely on. A marker is never dropped: every later
-release keeps all of them. Check what is live:
+release keeps all of them. ecms-site needs no marker: `scripts/deploy.sh` looks for `api/dist/site/main.js` in the
+release itself. Check what is live:
 
 ```bash
 ssh root@162.243.84.124 "grep -Eq '^markers=(.* )?admin-base-capable( |$)' /srv/ecms/current/VERSION && echo yes || echo no"
@@ -56,53 +79,205 @@ release has it, and from then on no rollback may go below it (§5).
 ## 4. Caddy: `scripts/deploy-caddy.sh`
 
 ```bash
-bash scripts/deploy-caddy.sh --dry-run   # upload, caddy validate on the VPS, diff against the live file; nothing else
-bash scripts/deploy-caddy.sh             # validate → back up → swap → reload → probe → auto-restore on any failure
+bash scripts/deploy-caddy.sh --dry-run   # upload, caddy validate on the VPS, the pre-flight, diff against the live set; nothing else
+bash scripts/deploy-caddy.sh             # validate → pre-flight → back up → swap → reload → probe → auto-restore on any failure
 bash scripts/deploy-caddy.sh --rollback Caddyfile.bak-<ts>   # put a backup on the VPS back, the same way (§5)
 ```
 
 Env: `DEPLOY_HOST` (default `root@162.243.84.124`), `PLATFORM_HOST` (`ecms.tadreb.live`), `PROBE_CENTER`
-(`demo.ecms.tadreb.live`: any live center).
+(`demo.ecms.tadreb.live`: any live center), `SITE_UPSTREAM` (`127.0.0.1:3001`, ecms-site), `RELEASE_DIR`
+(`/srv/ecms/current`), `CADDY_ENV_FILE` (`/etc/caddy/caddy.env`, §4.4).
 
 What it does:
-1. uploads `deploy/Caddyfile` as `/etc/caddy/Caddyfile.new-<ts>` (with `--rollback`, copies that backup there instead)
-   and runs `caddy validate` as the `caddy` user;
-2. copies the live file to `/etc/caddy/Caddyfile.bak-<ts>` (if that copy fails, nothing changes), moves the new one
-   in, `systemctl reload caddy`;
-3. probes the live Caddy directly (`curl --resolve <host>:443:127.0.0.1`, no DNS or Cloudflare in the way).
-   Health probes, always: platform `/` and `/admin/login` (the SPA), `/api/public/health` on both hosts, center `/`,
-   `/admin/login` and `/login` (SPA; `/login` with `X-Frame-Options: DENY`), center `/r/x` and `/s/x`
-   (`X-Robots-Tag: noindex`), the SPA's `main-<hash>.js` → `Cache-Control: … immutable`. Feature probes, only when the
-   shipped file has the rule (so an older Caddyfile ships, or rolls back, too): `GET` and `POST /__site/purge` → 404 on
-   both hosts (`import site_internal`), `/robots.txt` → `Disallow: /` on both (`handle /robots.txt`),
-   `www.ecms.tadreb.live` → 308, a warning only (its certificate is obtained in the background after the reload; the
-   `*.ecms` DNS record already points `www.ecms` at the VPS);
-4. any failure (swap, reload or a probe) → the backup goes back and Caddy reloads; exit 1.
+1. uploads `deploy/Caddyfile` and the snippet directory `deploy/caddy/` together into `/etc/caddy/ship-<ts>/` (with
+   `--rollback`, copies that backup and its `caddy.bak-<ts>/` there instead) and runs `caddy validate` on that set as
+   the `caddy` user (imports resolve next to the file, so the candidate is checked with its own snippets);
+2. **pre-flight**, before anything changes (refused = the upload is deleted, exit 1): a set with the console's `/admin`
+   308s needs the live release's `VERSION` to carry `admin-base-capable` (§3); a set that routes the platform to
+   ecms-site needs ecms-site to answer `Host: ecms.tadreb.live` `/` with 200 HTML and `X-ECMS-Renderer: site` at
+   `SITE_UPSTREAM`, and its route must dial that address; a set with wildcard TLS needs `CF_API_TOKEN` in Caddy's env
+   file (§4.4). The script reads what a set routes from `caddy adapt` (its effective JSON), not from the files' text;
+3. copies the live set to `/etc/caddy/Caddyfile.bak-<ts>` (+ `caddy.bak-<ts>/` when there is one; if a copy fails,
+   nothing changes), moves the new set in, `systemctl reload caddy`;
+4. probes the live Caddy directly (`curl --resolve <host>:443:127.0.0.1`, no DNS or Cloudflare in the way).
+   Health probes, always: platform `/` (in the M1.0 state: `X-ECMS-Renderer: site` and HTML, plus `/site.css` a
+   stylesheet) and `/admin/login` (the SPA), `/api/public/health` on both hosts, center `/`, `/admin/login` and `/login`
+   (SPA; `/login` with `X-Frame-Options: DENY`), center `/r/x` and `/s/x` (`X-Robots-Tag: noindex`), the SPA's
+   `main-<hash>.js` → `Cache-Control: … immutable`; in the M1.0 state `/m/tenant?q=1` → 308 `/admin/m/tenant?q=1` and
+   `/downloads` → the SPA. Feature probes, only when the shipped set has the rule (so an older Caddyfile ships, or rolls
+   back, too): `GET` and `POST /__site/purge` → 404 on both hosts (and `/__site/health/..` sent as is, `curl
+   --path-as-is`), `/robots.txt` (`Disallow: /` on centers, and on the
+   platform before M1.0; ecms-site's after), `/files/` misses and non-images → 404 (never the SPA), `/__preview/x` →
+   the API with `noindex`, `www.ecms.tadreb.live` → 308 (a warning only: its certificate comes in the background);
+5. any failure (swap, reload or a probe) → the backup goes back and Caddy reloads; exit 1.
 
 Everything after the upload runs on the VPS as one script that bash reads whole before running it and that ignores
 SIGHUP and SIGPIPE: if the SSH connection drops halfway (the local side then exits 255), it still runs to the end,
 probes and restore included. From the backup on, its output also goes to `/etc/caddy/deploy-caddy-<ts>.log`: after a
 dropped connection, read the newest one (`ls -t /etc/caddy/deploy-caddy-*.log | head -1`) to see how it ended.
 
-Manual rollback, if the script itself cannot run: `ls -t /etc/caddy/Caddyfile.bak-* | head -3`, then
-`cp -p /etc/caddy/Caddyfile.bak-<ts> /etc/caddy/Caddyfile && systemctl reload caddy` (on the VPS).
+Manual rollback, if the script itself cannot run (on the VPS): `ls -t /etc/caddy/Caddyfile.bak-* | head -3`, then
+`cp -p /etc/caddy/Caddyfile.bak-<ts> /etc/caddy/Caddyfile`, `rm -rf /etc/caddy/caddy` and, if `caddy.bak-<ts>/` exists,
+`cp -a /etc/caddy/caddy.bak-<ts> /etc/caddy/caddy`; then `systemctl reload caddy`.
 
-**Local checks before shipping.** `npx vitest run scripts/test/caddy.spec.ts` runs the real Caddyfile (rewritten for
-plain http on local ports) in front of an API stand-in, probes every rule, and rehearses deploy-caddy.sh (dry run, good
-swap, failing probes restored, invalid file untouched). It needs a Caddy binary; use the production version, pinned and
-verified, never installed system-wide:
+### 4.1 Files and snippets
 
-```bash
-mkdir -p .tmp/caddy-dl .tmp/caddy-bin && cd .tmp/caddy-dl
-V=2.11.7
-curl -fsSLO https://github.com/caddyserver/caddy/releases/download/v$V/caddy_${V}_checksums.txt
-curl -fsSLO https://github.com/caddyserver/caddy/releases/download/v$V/caddy_${V}_linux_amd64.tar.gz
-grep " caddy_${V}_linux_amd64.tar.gz$" caddy_${V}_checksums.txt | sha512sum -c -   # Caddy publishes SHA-512 sums
-sha256sum caddy_${V}_linux_amd64.tar.gz   # 727b91701a392de6ebc5027509f548bf39979e5216340d0faed8fa5e69c84f8b
-tar -xzf caddy_${V}_linux_amd64.tar.gz -C ../caddy-bin caddy
+`deploy/Caddyfile` holds only what is production's: the global options, the host blocks, TLS, the upstream addresses
+and directories, the access log. The rules are snippet files in `deploy/caddy/`, shared with the local front door
+(§4.6) so both run the same rules; on the VPS they live in `/etc/caddy/caddy/`.
+
+| File | Snippets | Used by |
+|---|---|---|
+| `common.caddy` | `(site_internal)` — `/__site/*` → 404, and any path with a `__site` segment as sent (`/__site/..` and the like, which Caddy's matchers clean to `/` but the proxy forwards as sent), the first import of every host block; `(common)` — compression (not the SSE stream), `/r/*` `/s/*` (and under `/admin`) noindex + no access log, HSTS, nosniff, the `?` defaults (`X-Frame-Options DENY`, `Referrer-Policy`, the SPA's CSP), each its own directive | every host |
+| `api.caddy` | `(api)` — `/api/*` (12 MB bodies) and the unbuffered SSE stream; `(preview)` — `/__preview/*` → the API, noindex, no access log; `/media/*` fonts with `Access-Control-Allow-Origin: *` (the sandboxed preview frame) | `api` every host; `preview` the platform |
+| `files.caddy` | `(files)` — `/files/*` from `FILES_DIR`: PNG / JPEG / WebP names only, immutable, `default-src 'none'; sandbox`, any miss a plain uncached 404; `(downloads)` — `/downloads/*` as before | every host |
+| `spa.caddy` | `(spa)` — the SPA answers every path left (Release 0); `(spa_paths)` — `SPA_ROOT_PATHS` → `index.html`; `(assets)` — a file of the build (`@asset { file … ; not path */ /index.html }`), immutable when hashed or `?v=`; `(robots_disallow)` | see the host snippets |
+| `platform.caddy` | `(platform_spa)` — Release 0's platform; `(platform_site)` — M1.0 (§4.2) | the platform host |
+| `center.caddy` | `(center)` — Release 0's center, plus `/files/*` | `https://` (centers, custom domains) |
+| `wildcard-tls.caddy` | the `*.ecms.tadreb.live` block with DNS-01 (§4.4) | not imported (off) |
+| `static/site-fallback.html` | the page Caddy answers (503) when ecms-site does not | `platform_site` |
+
+Every host snippet takes the same six arguments, in this order: the API, ecms-site, the SPA build, `FILES_DIR`, the
+desktop installers, the static pages. `deploy/Caddyfile` passes production's through `(prod)`
+(`127.0.0.1:3000 127.0.0.1:3001 /srv/ecms/current/web /var/lib/ecms/files /srv/ecms/downloads /etc/caddy/caddy/static`);
+no snippet holds a production value (a test checks it). The path lists in the snippets are `@ecms/shared`
+`site/paths.ts` (`SPA_ROOT_PATHS`, `LEGACY_CONSOLE_PATHS`); `scripts/test/caddy.spec.ts` keeps them equal and checks
+that the SPA's routes and the files of its build never overlap the marketing paths.
+
+**Center hosts answer exactly as in Release 0, `/files/*` aside**, and the platform before M1.0 only gains `/files/*`,
+`/__preview/*` and the fonts' CORS header: the spec compares the adapted routes with the file Release 0 shipped
+(`scripts/test/fixtures/Caddyfile.release0`). Center sites (`SITE_PATHS` → ecms-site, `/__preview/*` on centers) are
+Phase 3's.
+
+### 4.2 The M1.0 switch (the platform's root → ecms-site)
+
+One word on the platform block of `deploy/Caddyfile` selects the state:
+
+```text
+ecms.tadreb.live {
+	import site_internal
+	import prod platform_spa      # Release 0: the SPA answers every page (code with ecms-site may already be live)
+	import access_log
+}
 ```
 
-Release 0 Caddy changes (`deploy/Caddyfile`):
+`platform_site` (M1.0 and later): `/api/*`, `/files/*`, `/__preview/*`, `/downloads/*` as before; the console's old
+paths (`/login /m/* /centers/* /settings/* /notifications* /attendance* /reminders* /lms/*`) → 308 `/admin{uri}` (the
+query kept); `/admin*`, `/signup*`, `/subscription`, `/download` and the exact `/downloads` → the SPA's `index.html`;
+a file of the build → `file_server`; **everything else, `/` included, → ecms-site** (`lb_try_duration 2s`; when Caddy
+itself gets no answer — 502 / 503 / 504 it raised — the static page `site-fallback.html`, 503, `Retry-After: 30`; an
+error ecms-site answers itself passes through). The platform's `robots.txt` is then ecms-site's; centers keep
+`Disallow: /`.
+
+The code always ships first, the switch after it, in its own `deploy-caddy.sh` run:
+1. The live release is `admin-base-capable` (§3) and has `api/dist/site/main.js`; the ecms-site unit is installed and
+   healthy (§12.2); `/admin/login` works on the platform (Release 0).
+2. ecms-site serves the platform: `bash scripts/deploy.sh` with `SITE_SERVES=1` checks
+   `curl -H 'Host: ecms.tadreb.live' 127.0.0.1:3001/` → 200 HTML even before Caddy routes to it (or by hand:
+   `ssh root@162.243.84.124 "curl -sS -o /dev/null -w '%{http_code} %{content_type}\n' -H 'Host: ecms.tadreb.live' http://127.0.0.1:3001/"`).
+   The p1-0 skeleton answers 503: the switch waits for S1's renderer and the published home page.
+3. In a commit: `import prod platform_spa` → `import prod platform_site`; `npx vitest run scripts/test/caddy.spec.ts`.
+4. `bash scripts/deploy-caddy.sh --dry-run` (the pre-flight runs here too), read the diff, then
+   `bash scripts/deploy-caddy.sh`. Note the backup name it prints (`Caddyfile.bak-<ts>`): it is the way back.
+5. Check in a browser under the real CSP: `https://ecms.tadreb.live/` (the marketing home, 0 console errors),
+   `/en`, `/admin/login`, an old bookmark such as `/m/tenant` (→ `/admin/m/tenant`), `/download`, a center's `/` and
+   `/admin/login`. Add `https://ecms.tadreb.live/` to the uptime monitor (§9).
+
+Back: `bash scripts/deploy-caddy.sh --rollback Caddyfile.bak-<ts>` (§5). From the switch on, `scripts/deploy.sh` checks
+ecms-site's `/` on every deploy and refuses a rollback below `admin-base-capable` or to a release without ecms-site.
+
+### 4.3 Spike 3: the VPS Caddy (2026-10-09, read-only)
+
+`ssh root@162.243.84.124 'caddy version; caddy list-modules | head -80; systemctl cat caddy; ls -la /etc/caddy'`:
+- `v2.11.7 h1:yj0Y4fYZGPkSvibBJ1sTWE33xC0fxztVyXEW5iIdUT4=`, the standard build (135 standard modules, no DNS provider)
+  — the same version string as the pinned binary of §4.6, whose first 80 modules are identical. So every rule the
+  snippets use runs in the specs on the very build production has: `log_skip` (the `vars` handler, ≥ 2.8),
+  `handle_errors` with status codes, `not path */`, the `file` matcher with its own `root`, `vars` / `path_regexp` /
+  `query` / `expression` (CEL) matchers, `lb_try_duration`, heredoc `respond`. Every Phase 1 snippet validates on it (`caddy.spec.ts`).
+- Unit `/usr/lib/systemd/system/caddy.service`: `Type=notify`, `User=caddy`, `ExecStart=/usr/bin/caddy run --environ
+  --config /etc/caddy/Caddyfile`, `ExecReload=… reload --config /etc/caddy/Caddyfile --force`, `ProtectSystem=full`,
+  `PrivateTmp=true`, `AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE`; no drop-in, no environment file.
+  **`--environ` prints Caddy's whole environment to the journal at start**: the wildcard drop-in (§4.4) replaces
+  `ExecStart` without it before any token is added.
+- `/etc/caddy`: `root:root 0755`, files `0644` (Caddyfile 4847 bytes, five `Caddyfile.bak-*`, `Caddyfile.dist`, one
+  `deploy-caddy-*.log`); no `caddy/` directory yet. Caddy reads the set as `caddy` (`go=rX` after the upload).
+
+### 4.4 Wildcard TLS for `*.ecms.tadreb.live` (off until the owner supplies the token)
+
+Why: one certificate for every center's subdomain, so a new center's address works at once (instant signup, M1.3)
+instead of waiting for its on-demand certificate. Custom domains keep on-demand TLS (the `https://` block, tls-ask).
+
+Gates, all needed before the line `# import caddy/wildcard-tls.caddy` in `deploy/Caddyfile` is uncommented: the
+Cloudflare build of Caddy installed, the token in Caddy's environment, Caddy restarted once with it.
+
+1. **The binary** (on the developer machine; never compiled on the VPS). Caddy's download service builds v2.11.7 with
+   the one plugin on request; it publishes no checksum, so the pin is the SHA-256 of the build verified here:
+
+   ```bash
+   mkdir -p .tmp/caddy-cf-dl && cd .tmp/caddy-cf-dl
+   curl -fsSL -o caddy-cf 'https://caddyserver.com/api/download?os=linux&arch=amd64&p=github.com%2Fcaddy-dns%2Fcloudflare&version=v2.11.7'
+   chmod +x caddy-cf && ./caddy-cf version            # v2.11.7 h1:yj0Y4fYZGPkSvibBJ1sTWE33xC0fxztVyXEW5iIdUT4=
+   ./caddy-cf list-modules | grep -E '^dns\.providers\.|Non-standard'   # dns.providers.cloudflare / Non-standard modules: 1
+   ./caddy-cf build-info | grep -E 'caddy-dns/cloudflare|libdns/cloudflare'   # v0.2.4 / v0.2.2
+   sha256sum caddy-cf   # 22e29521abb1ce00c030192f3c6f9126ecd84c431a672872d04095c1b1c15aba (verified 2026-10-08, go1.26.4)
+   ```
+
+   A different hash means the service rebuilt it: repeat the checks (version, the one non-standard module, the
+   plugin versions) and record the new hash here before using it. `npx vitest run scripts/test/caddy.spec.ts` with
+   that binary in `.tmp/caddy-cf-bin/caddy` also runs the wildcard set through deploy-caddy.sh (refused without a
+   token, the token never printed).
+2. **The token** (the owner, in Cloudflare): an API token with `Zone → DNS → Edit` on the zone `tadreb.live` only. It is
+   typed on the VPS, never pasted into a chat or a file in the repository:
+
+   ```bash
+   # on the VPS, as root (read -s: the token is not echoed)
+   install -m 0640 -o root -g caddy /dev/null /etc/caddy/caddy.env
+   read -rs -p 'CF_API_TOKEN: ' T && printf 'CF_API_TOKEN=%s\n' "$T" > /etc/caddy/caddy.env && unset T
+   ```
+3. **Install** (a quiet window; the old binary stays for the way back):
+
+   ```bash
+   scp .tmp/caddy-cf-dl/caddy-cf root@162.243.84.124:/usr/bin/caddy.cloudflare
+   # a) prepare: nothing the running Caddy uses changes. caddy.standard is copied once only (a second run must not
+   #    overwrite it with the Cloudflare build) and must have no DNS module
+   ssh root@162.243.84.124 'set -e
+     echo "22e29521abb1ce00c030192f3c6f9126ecd84c431a672872d04095c1b1c15aba  /usr/bin/caddy.cloudflare" | sha256sum -c -
+     chmod 0755 /usr/bin/caddy.cloudflare
+     [ -e /usr/bin/caddy.standard ] || cp -p /usr/bin/caddy /usr/bin/caddy.standard
+     if /usr/bin/caddy.standard list-modules | grep -q "^dns\.providers\."; then echo "caddy.standard is not the standard build"; exit 1; fi
+     sudo -u caddy /usr/bin/caddy.cloudflare validate --config /etc/caddy/Caddyfile --adapter caddyfile'
+   # b) switch (every host restarts once); if Caddy does not come back, the standard binary and unit go back by themselves
+   ssh root@162.243.84.124 'mkdir -p /etc/systemd/system/caddy.service.d &&
+     printf "%s\n" "[Service]" "EnvironmentFile=-/etc/caddy/caddy.env" "ExecStart=" "ExecStart=/usr/bin/caddy run --config /etc/caddy/Caddyfile" \
+       > /etc/systemd/system/caddy.service.d/cloudflare.conf &&
+     cp -p /usr/bin/caddy.cloudflare /usr/bin/caddy.new && mv /usr/bin/caddy.new /usr/bin/caddy &&
+     systemctl daemon-reload && systemctl restart caddy && sleep 2 && systemctl is-active caddy ||
+     { echo "Caddy did not come back: the standard binary and unit go back"; cp -p /usr/bin/caddy.standard /usr/bin/caddy.new &&
+       mv /usr/bin/caddy.new /usr/bin/caddy; rm -f /etc/systemd/system/caddy.service.d/cloudflare.conf; systemctl daemon-reload;
+       systemctl restart caddy; systemctl is-active caddy; exit 1; }'
+   ```
+
+   The drop-in loads the token and drops `--environ` (§4.3). `-` = a missing env file is no error: a restart never
+   fails on it (every host would go down); without the token only a set that imports the wildcard file fails, and
+   `deploy-caddy.sh` refuses to ship that one. An environment change needs a restart (a reload keeps the old
+   environment); a restart with the live configuration is safe. A package upgrade of `caddy` would put the
+   standard binary back: hold it (`apt-mark hold caddy`) while the wildcard is on.
+4. **Ship**: uncomment `import caddy/wildcard-tls.caddy` in a commit, `bash scripts/deploy-caddy.sh --dry-run`, then
+   `bash scripts/deploy-caddy.sh`. The certificate is issued in the background (DNS-01 through Cloudflare); check
+   `journalctl -u caddy --since -10min | grep -i 'certificate obtained'` and a center over HTTPS
+   (`curl -sI https://demo.ecms.tadreb.live/ | head -1`), then the certificate's subject
+   (`echo | openssl s_client -connect demo.ecms.tadreb.live:443 -servername demo.ecms.tadreb.live 2>/dev/null | openssl x509 -noout -subject`
+   → `CN = *.ecms.tadreb.live`).
+
+Back: `deploy-caddy.sh --rollback` to the file before (centers return to on-demand certificates, still valid); the
+binary: `cp -p /usr/bin/caddy.standard /usr/bin/caddy.new && mv /usr/bin/caddy.new /usr/bin/caddy && rm
+/etc/systemd/system/caddy.service.d/cloudflare.conf && systemctl daemon-reload && systemctl restart caddy` (only with a
+set that does not import the wildcard file; a copy straight onto the running binary fails with "Text file busy").
+Rotating the token: write the new one as in step 2, `systemctl restart caddy`.
+
+### 4.5 Release 0's Caddy changes
+
+What Release 0 changed (all kept by the split):
 - the hashed-asset pattern `-[0-9A-Za-z_-]{8}\.(js|css|woff2?)$` (the old `[0-9A-Z]{8}` matched 11 of the 137 hashed
   files of a production build), and only for a file that exists: a chunk gone with an older release falls through to
   `index.html`, which gets `no-cache` (never a year of `immutable` HTML under the chunk's name);
@@ -118,26 +293,83 @@ Release 0 Caddy changes (`deploy/Caddyfile`):
 - `(site_internal)` — `/__site/*` → 404 — imported first by every site block. It is a `handle`, not a bare `respond`:
   Caddy orders `respond` after `handle`, so the SPA's catch-all would answer first.
 
-**For the Caddy split of Phase 1 (M1.0, I1):** the platform host's `/robots.txt` then comes from the marketing site;
-drop the `Disallow: /` rule for that host (keep it for the centers), or the site is never indexed. Keep the `?` defaults
-as separate directives: ecms-site sends its own CSP.
+### 4.6 Local checks and the front door (:4400)
+
+**The pinned Caddy binary**, the production version, never installed system-wide (the specs and the front door use it
+from `.tmp/caddy-bin/caddy`, or `CADDY_BIN`):
+
+```bash
+mkdir -p .tmp/caddy-dl .tmp/caddy-bin && cd .tmp/caddy-dl
+V=2.11.7
+curl -fsSLO https://github.com/caddyserver/caddy/releases/download/v$V/caddy_${V}_checksums.txt
+curl -fsSLO https://github.com/caddyserver/caddy/releases/download/v$V/caddy_${V}_linux_amd64.tar.gz
+grep " caddy_${V}_linux_amd64.tar.gz$" caddy_${V}_checksums.txt | sha512sum -c -   # Caddy publishes SHA-512 sums
+sha256sum caddy_${V}_linux_amd64.tar.gz   # 727b91701a392de6ebc5027509f548bf39979e5216340d0faed8fa5e69c84f8b
+tar -xzf caddy_${V}_linux_amd64.tar.gz -C ../caddy-bin caddy
+```
+
+**Specs** (`npx vitest run scripts/test/{caddy,front-door,deploy}.spec.ts`):
+- `caddy.spec.ts` — the static rules (hash pattern, `/__site` first in every block, the path lists equal `@ecms/shared`,
+  no overlap with the SPA's routes or files, no production value in a snippet, the wildcard file off); the adapted
+  routes against Release 0's file; the real configuration (rewritten for plain http on local ports) in front of an API
+  and an ecms-site stand-in, probed host by host in both states and with both upstreams down; and deploy-caddy.sh
+  rehearsed against that Caddy: dry run, good swap, failing probes restored, an invalid snippet, an older single-file
+  Caddyfile, `--rollback`, the M1.0 pre-flight refusals and the switch, wildcard TLS without the module (and, with
+  `.tmp/caddy-cf-bin/caddy`, without a token), a dropped connection, a script cut short.
+- `front-door.spec.ts` — `deploy/local-caddy/run.sh` against stand-ins (the contract checks of
+  docs/SAAS-DESIGN.md §1.2), and with `FRONT_DOOR=http://127.0.0.1:4400` the same checks against a running front door.
+- `deploy.spec.ts` — `scripts/deploy.sh` and `deploy/site-check.mjs` on a temp "VPS" (§5, §12.3).
+
+**The front door**: production's rules on plain http in front of this worktree's API, ecms-site and a production
+web build, so the production headers and CSP apply. The marketing e2e suites run there; the existing specs stay on the
+dev server (:4300).
+
+```bash
+(cd apps/web && npx ng build --configuration production)          # hashed chunks, site.css / site.js
+bash scripts/dev-api-restart.sh                                    # the API on PORT of apps/api/.env
+(cd apps/api && SITE_PORT=<site port> node --env-file=.env dist/site/main.js &)   # ecms-site
+ECMS_SITE=127.0.0.1:<site port> deploy/local-caddy/run.sh --background
+curl -sI -H 'Host: ecms.localhost' http://127.0.0.1:4400/ | grep -i x-ecms-renderer   # X-ECMS-Renderer: site
+FRONT_DOOR=http://127.0.0.1:4400 npx vitest run scripts/test/front-door.spec.ts
+deploy/local-caddy/run.sh --stop
+```
+
+Hosts: `ecms.localhost:4400` (platform), `www.ecms.localhost:4400`, `<slug>.ecms.localhost:4400` (any other host is a
+center). `run.sh` reads `PORT`, `SITE_PORT` and `FILES_DIR` from `apps/api/.env` (nothing else), refuses a dev build
+and an upstream that is not `host:port`, keeps Caddy's state and the access log in `.tmp/front-door/`;
+`ECMS_PLATFORM=platform_spa` runs the Release 0 state; `--validate`, `--print-env`, `--stop`.
 
 ## 5. Rollback order
 
-**Caddy first, then code.**
-1. Caddy: `bash scripts/deploy-caddy.sh --rollback Caddyfile.bak-<ts>` (the newest backup from before the release:
+**Caddy first, then code.** Caddy routes to what the code serves (the `/admin` 308s need an `admin-base-capable`
+release; the ecms-site routes need ecms-site), so the routes go back before the code they depend on.
+1. **Caddy:** `bash scripts/deploy-caddy.sh --rollback Caddyfile.bak-<ts>` (the backup the deploy you undo printed;
    `ssh root@162.243.84.124 'ls -t /etc/caddy/Caddyfile.bak-* | head -3'`). It validates, backs up, swaps, reloads and
-   probes like a deploy; the probes of a rule the older file lacks are skipped. Only if the script cannot run: the
-   manual `cp` + reload of §4. From Phase 1 on this removes the `/admin` 308s and the ecms-site routes, so the older code
-   is reachable again the way it expects.
-2. Code: `ssh root@162.243.84.124 'ln -sfn /srv/ecms/releases/<previous> /srv/ecms/current && systemctl restart ecms-api'`,
-   then `curl -fsS https://ecms.tadreb.live/api/public/health`. Migrations are expand-only, so an older release runs on
-   the migrated schema.
-3. **Floor:** while the live Caddyfile has the `/admin` redirects, never switch to a release without the
-   `admin-base-capable` marker (§3): its console would be redirected to `/admin`, which it cannot serve. Release 0 adds
-   no redirect, so today a rollback below it is still safe.
-4. Features: runtime switches without a deploy (later phases: `signup.mode`, `billing.enabled`, …).
-5. Caddy binary (Phase 1, wildcard TLS): keep the old binary next to the new one and swap back.
+   probes like a deploy, the backup's snippet directory with it; the probes of a rule the older set lacks are skipped.
+   Rolling back the M1.0 switch removes the `/admin` 308s and the ecms-site routes: the platform is the SPA again.
+   Only if the script cannot run: the manual copy + reload of §4.
+2. **Code:** `bash scripts/deploy.sh --rollback` (the release before the live one) or `--rollback <timestamp>` (one of
+   `ssh root@162.243.84.124 'ls /srv/ecms/releases'`). It switches the symlink, restarts ecms-api and (when its unit is
+   installed) ecms-site, health-checks both like a deploy — and goes back to where it was if they fail. Migrations are
+   expand-only, so an older release runs on the migrated schema. A deploy whose checks fail rolls back by itself, both
+   processes, and removes the failed release; so does one whose migration fails (nothing switched). An upload goes to
+   `releases/.upload-<ts>` and is renamed `releases/<ts>` only once complete, so an upload cut short is never a release
+   (the next deploy clears it); a rollback target must hold `VERSION`, `api/dist/main.js` and `web/index.html`.
+3. **Floors** (`scripts/deploy.sh` reads the live Caddy configuration from its admin API, else the adapted file; when
+   it can read neither it assumes both are on). While the live configuration redirects the console's old paths to
+   `/admin`, it refuses any release without the `admin-base-capable` marker (§3): that console would be redirected to
+   `/admin`, which it cannot serve. While it routes the platform to ecms-site, it refuses a release without
+   `api/dist/site/main.js`, and any deploy while the ecms-site unit is not installed. The message says
+   `roll Caddy back first`: step 1, then step 2 again. The automatic rollback of a failed deploy obeys the same floors
+   (when the previous release is below one, the new one stays live: fix forward, or roll Caddy back first).
+4. **Features:** runtime switches without a deploy (`signup.mode`, `billing.enabled`, `enforcement`, …).
+5. **Caddy binary** (wildcard TLS, §4.4): `/usr/bin/caddy.standard` is the old binary; roll the configuration back
+   first (a set that imports the wildcard file does not run on the standard build).
+
+By hand, only if `deploy.sh` cannot run: check the floors yourself
+(`curl -s localhost:2019/config/ | grep -c 'admin{http.request.uri}'` on the VPS: 0 = no redirects; the release's
+`VERSION` markers), then `ln -sfn /srv/ecms/releases/<ts> /srv/ecms/current && systemctl restart ecms-api` (and
+`systemctl restart ecms-site` when it is installed), then `curl -fsS https://ecms.tadreb.live/api/public/health`.
 
 ## 6. Backups
 
@@ -243,9 +475,9 @@ remote byte for byte.
    `curl -fsS https://ecms.tadreb.live/api/public/health`; the production smoke run; a browser check under the real CSP
    (platform and a center); `journalctl -p err -b --no-pager | tail`.
 5. **Then** the systemd memory settings (§8).
-6. **Optional, if approved:** a 50 GB Volume at `/var/lib/ecms/files` (fstab `nofail`; owner `ecms:caddy`, mode
-   `0750`). `ecms-api.service` already has `ReadWritePaths=/var/lib/ecms`. Then `FILES_VOLUME=1` in
-   `/etc/ecms/backup.env`, so the off-site mirror never follows an unmounted (empty) directory (§6.2).
+6. **Optional, if approved:** a 50 GB Volume at `/var/lib/ecms/files` (§12.4). `ecms-api.service` already has
+   `ReadWritePaths=/var/lib/ecms`. Then `FILES_VOLUME=1` in `/etc/ecms/backup.env`, so the off-site mirror never follows
+   an unmounted (empty) directory (§6.2).
 
 ## 8. systemd memory settings (after the resize only)
 
@@ -264,8 +496,10 @@ Rollback: put the previous unit back (384 / 500M / 650M), `daemon-reload`, resta
 ## 9. Monitoring
 
 An external uptime check (owner's account) on `https://ecms.tadreb.live/api/public/health`, the platform `/admin/login`
-and `https://demo.ecms.tadreb.live/admin/login` (design §8.5; this release serves it); the backup unit's failed state
-shows in `systemctl --failed`.
+and `https://demo.ecms.tadreb.live/admin/login` (design §8.5; this release serves it), and from the M1.0 switch on the
+marketing home `https://ecms.tadreb.live/` (expect 200: the fallback page Caddy answers when ecms-site is down is a
+503); the backup unit's failed state, and ecms-site restarting in a loop, show in `systemctl --failed` /
+`systemctl status ecms-site`.
 
 ## 10. API environment (`/etc/ecms/api.env`)
 
@@ -284,11 +518,18 @@ placeholders. The file is `root:ecms 0640`; after a change, `systemctl restart e
 | `LMS_OFF_GRACE_SEC`, `LMS_SWEEP_MS` | tests and e2e only: never set in production |
 | `DEV_WEB_PORT` | development only |
 | `ECMS_VERSION` | optional override of the version `/api/boot` reports |
+| `FILES_DIR` | **set it**: `/var/lib/ecms/files` (uploaded media; the default lies inside each release, §12.4) |
+| `SITE_PORT` | ecms-site's loopback port, default 3001 (Caddy's `(prod)` dials 127.0.0.1:3001: change both together) |
+| `SITE_DATABASE_URL` | ecms-site's database (the role `ecms_site_ro`, §12.1); set = the site process is on, which makes `ECMS_SECRET_KEY` required. Set before the unit is installed (§12.2). |
+| `WEB_DIST_DIR`, `SITE_CACHE_MB` | ecms-site: the web build it serves `index.html`, `site.css` and `site.js` from (default: the release's), its HTML cache (64 MB) |
+| `ODOO_API_URL`, `ODOO_ENV`, `ECMS_INSTANCE_ID`, `OTP_DELIVERY`, `BILLING_KILL_SWITCH` | the Odoo channel (docs/ODOO-ECMS-API.md): unset / `off` until the live Odoo is ready; `OTP_DELIVERY=log` is refused in production |
 
 **Rotating `ECMS_SECRET_KEY`** (docs/LMS.md): new key in `ECMS_SECRET_KEY`, old one in `ECMS_SECRET_KEYS_OLD`, restart;
 `node dist/cli/lms-reseal.js --all`; `lms-reseal --check` must report 0 secrets on an old key; remove the old key,
 restart. From Phase 1 the preview key, OTP pepper, IP-hash salt and site purge key derive from it (HKDF): a rotation
 then also invalidates live preview links, open OTP challenges and the site key, and resets the hash-based rate limits.
+Every "restart" is then `systemctl restart ecms-api ecms-site`: both read the key at start, and an ecms-site still on
+the old one refuses every purge (403) until it restarts (published content then waits for its 15 s epoch poll).
 
 ## 11. Local Odoo for ECMS development
 
@@ -304,3 +545,179 @@ scripts/dev/odoo-ecms.sh -d finance199 -u mf_ecms_billing_api --test-enable --te
 ```
 
 After an install, ask the developer to restart their 8018 server.
+
+## 12. ecms-site, the public-site renderer
+
+A second Node process from the same release (`api/dist/site/main.js`, docs/SAAS-DESIGN.md §1.1): it renders the
+marketing site from the platform DB's published CMS rows, on loopback port 3001, with a read-only role. The API purges
+its cache after a publish (`POST 127.0.0.1:3001/__site/purge` with `X-ECMS-Site-Key`); `/__site/*` is answered only on
+loopback, never through Caddy (404 on every host).
+
+### 12.1 The read-only role `ecms_site_ro` (one-time DBA step, the shared DB server)
+
+The DB server is shared with other clients: **no restart, nothing touched but this role and one pg_hba line.**
+1. As the server's superuser in psql (`ssh -t root@159.89.183.70 'sudo -u postgres psql -d ecms_platform'`), once. The
+   password (`openssl rand -hex 24`: hex, so it goes into the URL as it is — base64's `/` and `+` would need
+   percent-encoding) goes through `\password`, which sends only its hash (never a statement the server could log); it
+   is kept only in `SITE_DATABASE_URL` on the VPS and in the owner's password manager:
+
+   ```sql
+   CREATE ROLE ecms_site_ro LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT CONNECTION LIMIT 5;
+   \password ecms_site_ro
+   ```
+2. One `pg_hba.conf` line (`SHOW hba_file;` names the file; copy it to `<file>.bak-<date>` first). PostgreSQL takes
+   the first line that matches, so it goes **directly above the `ecms_app` line(s)** for this VPS: they already work
+   for this address and database, so no broader or `reject` line comes before it (TLS like the API):
+
+   ```text
+   hostssl  ecms_platform  ecms_site_ro  162.243.84.124/32  scram-sha-256
+   ```
+
+   Before reloading, check the file as PostgreSQL will read it (the view reads the file on disk, not the loaded rules):
+   `SELECT line_number, error FROM pg_hba_file_rules WHERE error IS NOT NULL;` must return **0 rows** (otherwise put
+   the backup back). Only then `SELECT pg_reload_conf();`, and check the line is there:
+   `SELECT line_number, database, user_name, address FROM pg_hba_file_rules WHERE 'ecms_site_ro' = ANY(user_name);`.
+   Never `systemctl restart postgresql`.
+3. The grants, **always** (whether the role came before platform migration 0002 or after it): 0002 grants the tables
+   when the role exists, but neither `CONNECT` on `ecms_platform` (revoked from `PUBLIC`) nor the role's read-only and
+   5 s statement-timeout settings. **`scripts/dev/site-ro-grants.sql`** does all three (grants and the role's two
+   settings only: no role, no password; safe to rerun; run before 0002, it grants `CONNECT` and the settings and says
+   the tables come with the migration, which grants them itself once the role exists). Again whenever a later
+   migration adds a table the site reads. On the DB server, as the superuser (the `ALTER ROLE` settings need it):
+
+   ```bash
+   ssh root@159.89.183.70 'sudo -u postgres psql -d ecms_platform -v ON_ERROR_STOP=1 -f -' < scripts/dev/site-ro-grants.sql
+   ```
+
+   **Never `scripts/dev/site-ro-role.sql`**: it creates the role with a development password (it refuses to run
+   without `-v dev=1`). Check (same psql): `\drds` shows `default_transaction_read_only=on, statement_timeout=5s` for
+   `ecms_site_ro`, and `SELECT DISTINCT table_name FROM information_schema.role_table_grants WHERE grantee =
+   'ecms_site_ro'` lists only the cms tables, `plans`, `plan_prices`, `site_state` and `platform_settings` (`tenants`
+   and `tenant_domains` are column grants). The connection itself is proven by ecms-site's health check (§12.2).
+
+**Fallback until the DBA step is done:** the app role, forced read-only by the connection itself:
+`SITE_DATABASE_URL=postgres://ecms_app:<password>@159.89.183.70:5432/ecms_platform?options=-c%20default_transaction_read_only%3Don%20-c%20statement_timeout%3D5000%20-c%20lock_timeout%3D2000%20-c%20idle_in_transaction_session_timeout%3D30000`
+(the password percent-encoded if it has URL characters). All four settings: node-postgres lets a URL's `options`
+replace the ones ecms-site sets on every connection (`apps/api/src/site/db.ts`), and the timeouts keep a stalled
+database or a migration's lock from pinning its two connections. It guards against bugs, not a compromise (ecms-site
+then holds the app role's password): switch to `ecms_site_ro` as soon as it exists.
+
+### 12.2 Installing the unit
+
+`deploy/systemd/ecms-site.service`: its own dynamic user (not `ecms`: it cannot read `.pgpass`, the backups, the
+imports or `/etc/ecms/*`, nor see or signal ecms-api), `/etc/ecms/api.env` without the staff secrets (`DB_PASSWORD`
+and `ECMS_SECRET_KEYS_OLD` removed, `JWT_SECRET` replaced by a placeholder that is no secret: the renderer faces the
+internet and never signs or checks a token), `NODE_ENV=production` forced (outside production it takes its origin
+and cache keys from the `Host` header and serves `/files` itself), the DB CA copied in as a credential,
+`--max-old-space-size=256`, `MemoryHigh=400M`, `MemoryMax=512M`, read-only `/srv/ecms`, `ProtectSystem=strict`, a
+system-call filter; loopback only (`BIND=127.0.0.1` forced by the unit, `SITE_PORT` from the env file, 3001 = Caddy's
+upstream). It needs systemd ≥ 247 (`LoadCredential=`, `ProtectProc=`; the VPS runs Ubuntu 26.04) and the release
+readable by any user (`scripts/deploy.sh` sets `a+rX`; `/srv/ecms` itself must let others through): step 2 checks
+both before it starts anything. Once, after a release with `api/dist/site/main.js` is live:
+1. `/etc/ecms/api.env`: `SITE_DATABASE_URL` (§12.1) and `FILES_DIR=/var/lib/ecms/files` (§12.4); `ECMS_SECRET_KEY` is
+   already set. Check key names only: `ssh root@162.243.84.124 "grep -cE '^(SITE_DATABASE_URL|ECMS_SECRET_KEY|DB_SSL_CA)=.' /etc/ecms/api.env"`
+   → 3 (the unit reads the CA from `/etc/ecms/db-ca.pem`, `DB_SSL_CA`'s file). Then `systemctl restart ecms-api` (it
+   reads `FILES_DIR`).
+2. Install and start:
+
+   ```bash
+   scp deploy/systemd/ecms-site.service root@162.243.84.124:/etc/systemd/system/ecms-site.service
+   ssh root@162.243.84.124 'v=$(systemctl --version | awk "NR==1 {print \$2}"); [ "$v" -ge 247 ] || { echo "systemd $v: needs 247"; exit 1; }
+     sudo -u nobody test -r /srv/ecms/current/api/dist/site/main.js && sudo -u nobody test -r /srv/ecms/current/web/index.html ||
+       { echo "the release is not readable by another user (ecms-site runs as a dynamic one)"; exit 1; }
+     systemd-analyze verify /etc/systemd/system/ecms-site.service &&
+     systemctl daemon-reload && systemctl enable --now ecms-site && sleep 3 && systemctl is-active ecms-site &&
+     cd /srv/ecms/current && sudo -u ecms node --env-file=/etc/ecms/api.env ops/site-check.mjs --release /srv/ecms/current --wait 20'
+   ```
+
+   `journalctl -u ecms-site -n 40 --no-pager` when it is not healthy (a database error: §12.1).
+3. From now on `scripts/deploy.sh` restarts and checks it with every deploy (and refuses to deploy while the unit is
+   installed without `SITE_DATABASE_URL`). It is not reachable from outside until the M1.0 switch (§4.2).
+
+Memory (§8, design §8.2): ecms-site typically uses 120–250 MB (ceiling 512 MB). On today's ~2 GB box the API's ceiling
+(650 MB) plus the site's leave little for Caddy, the backups and the page cache: install it before the resize (§7)
+only while `free -m` shows the room, and watch `systemctl status ecms-site` (its `Memory:` line) and swap use.
+
+Remove (before the switch, or after rolling it back): `systemctl disable --now ecms-site && rm
+/etc/systemd/system/ecms-site.service && systemctl daemon-reload`.
+
+### 12.3 The health check and the site key
+
+`scripts/deploy.sh` runs the release's `ops/site-check.mjs` (copied from `deploy/site-check.mjs` by
+`scripts/release.sh`) as `ecms` with the API's environment after it restarts ecms-site, straight at the process (no
+proxy headers) with `X-ECMS-Site-Key`:
+1. `GET 127.0.0.1:<SITE_PORT>/__site/health`, waiting up to 30 s for 200 (the published content is loaded). The key
+   only adds detail to that answer: a 200 says nothing about it;
+2. the API's own call, `POST /__site/purge {"scope":"platform","epoch":0}` (epoch 0 is never ahead of the loaded one:
+   nothing is reloaded or evicted): 200 = the key is accepted; **403 = refused, the deploy fails** (every purge after a
+   publish would be refused, and content would wait for the 15 s epoch poll); 404 / 405 = a renderer without the
+   endpoint yet (the p1-0 skeleton), noted.
+
+The key is the API's purge key: HKDF-SHA256 over the 32 bytes of `ECMS_SECRET_KEY`, an empty salt,
+`info` = `ecms:site-key`, 32 bytes, base64url. The check derives it itself and, when the release ships them, compares
+it with the API's helper (`api/dist/cms/site-key.js` `siteKeyFrom`) and ecms-site's (`api/dist/site-kit/site-key.js`
+`deriveSiteKey`): a difference would make every purge a 403, so it fails the deploy. The key is never printed. Test
+vectors (in `scripts/test/deploy.spec.ts`): the key of 32 bytes of `0x01` is `rYKclfezB0jq-qTAjq-gIi173wOF9RS4efPvhv7kpl0`;
+of 32 bytes of `0x07`, `06nGWvLkUJi3hQYxiu_vCSe3H27eSvihxK499mQRzL0`, the one ecms-site's and the API's specs pin.
+
+A manual check on the VPS, the key never shown (the same derivation in one line; `deploy.spec.ts` checks it equals the
+script's):
+
+```bash
+# on the VPS, as root: ecms-site's health with the key, piped straight into curl's header file
+cd /tmp && sudo -u ecms node --env-file=/etc/ecms/api.env -e 'const c=require("crypto");process.stdout.write(Buffer.from(c.hkdfSync("sha256",Buffer.from(process.env.ECMS_SECRET_KEY,"base64"),Buffer.alloc(0),"ecms:site-key",32)).toString("base64url"))' \
+  | sed 's/^/X-ECMS-Site-Key: /' | curl -sS -H @- -w ' %{http_code}\n' http://127.0.0.1:3001/__site/health
+```
+
+Then, once Caddy routes the platform to ecms-site (or with `SITE_SERVES=1`): `curl -H 'Host: ecms.tadreb.live'
+127.0.0.1:<SITE_PORT>/` must answer 200 HTML. Either check failing rolls both processes back (§5).
+
+### 12.4 Uploaded media (`FILES_DIR`), the Volume and Spaces
+
+The CMS's images live in `FILES_DIR=/var/lib/ecms/files` (content-addressed `p/<aa>/<sha256>-<w>.<ext>`): the API
+writes them, Caddy serves them as `/files/*` (§4.1), the nightly backup mirrors them off-site (§6.2). Without
+`FILES_DIR` in `api.env` they would go to `./.data/files` inside the release, which ecms-api cannot even write
+(`ProtectSystem=strict`, only `/var/lib/ecms` is writable) and which goes with the next deploy. So `scripts/deploy.sh`
+refuses, before the upload, a release that stores media (`api/dist/core/media`: every Phase 1 release) while
+`api.env` has no absolute `FILES_DIR`, the directory does not exist or `ecms` cannot write it: set it and create the
+directory (below) before the first Phase 1 deploy.
+
+Before the first upload (on the VPS):
+
+```bash
+install -d -o ecms -g caddy -m 2750 /var/lib/ecms/files   # setgid: what the API creates inside stays group caddy
+namei -l /var/lib/ecms/files                               # caddy needs x on /var/lib/ecms and r-x on files/
+sudo -u caddy ls /var/lib/ecms/files >/dev/null && echo caddy-can-read
+```
+
+If `/var/lib/ecms` is not traversable by `caddy` (e.g. `0750 ecms:ecms`), grant only the traversal:
+`setfacl -m u:caddy:--x /var/lib/ecms` (package `acl`), not a wider mode. After the first upload in the console, a
+`curl -sI https://ecms.tadreb.live/files/<path>` answers 200 `image/…` with `Cache-Control: … immutable`.
+
+**The Volume** (optional, after the resize, §7): attach a 50 GB DigitalOcean Volume and format it ext4; mount it on
+a temporary path and `rsync -a /var/lib/ecms/files/ <tmp>/` (what is there already), unmount it, then mount it at
+`/var/lib/ecms/files` with `nofail` in `/etc/fstab` (`UUID=<uuid> /var/lib/ecms/files ext4 defaults,nofail,noatime 0 2`),
+`chown ecms:caddy` and `chmod 2750` the mount point, and set `FILES_VOLUME=1` in `/etc/ecms/backup.env` (§6.2: the
+mirror never follows an unmounted, empty directory). Check `mountpoint /var/lib/ecms/files` and the `curl` above.
+
+**Spaces** (the encrypted off-site copy, §6.2): configured on 2026-10-08 with `scripts/ops/offsite-setup.sh` (the
+owner's keys never pass through anyone else); the nightly run mirrors `FILES_DIR` to `files/current/` with the
+deleted or replaced files kept 30 nights. Nothing changes for Phase 1 beyond `FILES_DIR` being set.
+
+## 13. The live Odoo addons (Phase 2; docs/SAAS-DESIGN.md §8.6)
+
+The live Odoo is also the production LMS (`api.tadreb.live`): installing `mf_ecms_billing_api` and
+`mf_ecms_billing_otp` there is a change to another production system, done with its owner, never from this repository's
+scripts.
+1. Back up the Odoo database and its filestore first.
+2. Install on a **staging copy** of the live database; run the modules' tests and the LMS developer-API smoke test there.
+3. Agree the install window with the owner (who installs, and when, is open question 12 of the design).
+4. Install only the new modules: `-i mf_ecms_billing_api,mf_ecms_billing_otp`. **Never `-u all`.**
+5. Create the sandbox company and run the setup button (it also enables portal payment).
+6. Smoke-test the LMS developer API and one LMS payment afterwards.
+7. Back: uninstall the two modules, or restore the backup if anything else changed.
+8. The `fawry_language_mode` commit touches the payment provider the LMS shares: it defaults to `en-gb` and ships only
+   after its own LMS payment regression run.
+
+ECMS's side stays off until then: `ODOO_API_URL` unset, `OTP_DELIVERY=off`, billing disabled in `platform_settings`
+(§10); M1.3 (§2.1 step 6) is the first step that turns any of it on.
