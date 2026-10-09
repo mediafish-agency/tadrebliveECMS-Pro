@@ -323,7 +323,7 @@
     "changes": "What changes",
     "firstPublish": "First publication of this page. Sections: {{n}}",
     "noChanges": "Nothing changed since the last publication.",
-    "sinceOpened": "Changes since the editor was opened:",
+    "sinceOpened": "Your changes since you opened the page (earlier unpublished changes go live with them):",
     "added": "Added",
     "changed": "Changed",
     "removed": "Removed",
@@ -352,7 +352,8 @@
     "published": "Published",
     "scheduled": "Publication scheduled",
     "failed": "Could not publish. Please try again.",
-    "alreadyScheduled": "Publishing is scheduled for {{at}}. “Publish now” publishes right away and cancels that time; picking another time replaces it."
+    "alreadyScheduled": "Publishing is scheduled for {{at}}. “Publish now” publishes right away and cancels that time; picking another time replaces it.",
+    "noChangesSinceOpened": "You haven't changed anything since you opened the page; earlier unpublished changes go live with it."
   },
   "history": {
     "title": "Publish history",

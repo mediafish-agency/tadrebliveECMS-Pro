@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Subject, throwError } from 'rxjs';
 import { PREVIEW_MESSAGE_SOURCE, PREVIEW_PROTOCOL_VERSION, type CmsPreviewTokenResponse } from '@ecms/shared';
 import {
-  PreviewTokenKeeper, TOKEN_REFRESH_LEAD_MS, TOKEN_REFRESH_MIN_MS, TOKEN_RETRY_MS, acceptPreviewMessage, postToFrame, previewSrc, shareUrl,
+  PreviewTokenKeeper, TOKEN_REFRESH_LEAD_MS, TOKEN_REFRESH_MIN_MS, TOKEN_RETRY_MS, acceptPreviewMessage, fittingDevice, postToFrame, previewSrc, shareUrl,
 } from './preview';
 import { FakeTimers, flush } from './testing';
 
@@ -119,5 +119,12 @@ describe('PreviewTokenKeeper', () => {
     await h.answer(0, 'late', 300_000);
     expect(h.keeper.url()).toBeNull();
     expect(h.timers.delays).toEqual([]);
+  });
+
+  it('starts on the widest device that stays readable in the pane', () => {
+    expect(fittingDevice(374)).toBe(390);
+    expect(fittingDevice(560)).toBe(768);
+    expect(fittingDevice(944)).toBe(1280);
+    expect(fittingDevice(100)).toBe(390);
   });
 });

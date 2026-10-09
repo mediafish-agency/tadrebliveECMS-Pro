@@ -6,7 +6,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiHint, TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { TuiSegmented } from '@taiga-ui/kit';
 import { PREVIEW_PREFIX, TID, type Lang, type PreviewFromFrame } from '@ecms/shared';
-import { PREVIEW_DEVICES, acceptPreviewMessage, postToFrame, previewSrc, type PreviewDevice, type PreviewTokenKeeper } from './preview';
+import { PREVIEW_DEVICES, acceptPreviewMessage, fittingDevice, postToFrame, previewSrc, type PreviewDevice, type PreviewTokenKeeper } from './preview';
 
 const DEVICE_ICON: Record<PreviewDevice, string> = { 390: '@tui.smartphone', 768: '@tui.tablet', 1280: '@tui.monitor' };
 
@@ -23,7 +23,7 @@ const DEVICE_ICON: Record<PreviewDevice, string> = { 390: '@tui.smartphone', 768
   imports: [TranslocoPipe, TuiButton, TuiHint, TuiIcon, TuiLoader, TuiSegmented],
   template: `
     <div class="bar">
-      <tui-segmented size="s" [activeItemIndex]="devices.indexOf(device())" (activeItemIndexChange)="device.set(devices[$event]!)"
+      <tui-segmented size="s" [activeItemIndex]="devices.indexOf(device())" (activeItemIndexChange)="pickDevice(devices[$event]!)"
                      [attr.aria-label]="'cms.preview.device' | transloco">
         @for (d of devices; track d) {
           <button type="button" [attr.data-testid]="TID.cms.device(d)" [tuiHint]="('cms.preview.devices.' + d) | transloco">
@@ -85,6 +85,8 @@ export class PreviewPane {
   readonly scrolled = output<number>();
   readonly link = output<string>();
   readonly device = signal<PreviewDevice>(1280);
+  /** the owner picked a device: the pane no longer chooses one for its width */
+  private devicePicked = false;
 
   private readonly sanitizer = inject(DomSanitizer);
   private readonly frame = viewChild<ElementRef<HTMLIFrameElement>>('frame');
@@ -123,6 +125,7 @@ export class PreviewPane {
       if (!entry) return;
       this.stageW.set(Math.max(0, entry.contentRect.width - 16));
       this.stageH.set(Math.max(240, entry.contentRect.height));
+      if (!this.devicePicked && this.stageW()) this.device.set(fittingDevice(this.stageW()));
     });
     effect((onCleanup) => {
       const el = this.stage().nativeElement;
@@ -141,6 +144,11 @@ export class PreviewPane {
       const id = this.selectedId();
       untracked(() => this.point(id));
     });
+  }
+
+  protected pickDevice(d: PreviewDevice): void {
+    this.devicePicked = true;
+    this.device.set(d);
   }
 
   private point(id: string | null): void {

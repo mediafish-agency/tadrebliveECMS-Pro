@@ -53,7 +53,7 @@ export type PublishDialogResult = { done: 'published' | 'scheduled' } | { goto: 
           @if (d.baseline === 'none') {
             <p class="muted">{{ 'cms.publish.firstPublish' | transloco: { n: (s.added.length | num) } }}</p>
           } @else if (s.none) {
-            <p class="muted">{{ 'cms.publish.noChanges' | transloco }}</p>
+            <p class="muted">{{ (d.baseline === 'opened' ? 'cms.publish.noChangesSinceOpened' : 'cms.publish.noChanges') | transloco }}</p>
           } @else {
             @if (d.baseline === 'opened') { <p class="note">{{ 'cms.publish.sinceOpened' | transloco }}</p> }
             <ul class="changes">

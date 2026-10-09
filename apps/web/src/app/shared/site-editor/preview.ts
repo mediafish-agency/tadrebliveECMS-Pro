@@ -21,6 +21,14 @@ import { browserTimers, type Timers } from './draft-saver';
 export const PREVIEW_DEVICES = [390, 768, 1280] as const;
 export type PreviewDevice = (typeof PREVIEW_DEVICES)[number];
 
+/** Below this scale the preview's text is too small to read: the pane starts on a narrower device. */
+export const PREVIEW_MIN_SCALE = 0.55;
+
+/** The widest device the pane shows at a readable scale (the phone when nothing fits); the owner may pick another. */
+export function fittingDevice(paneWidth: number): PreviewDevice {
+  return [...PREVIEW_DEVICES].reverse().find((d) => paneWidth / d >= PREVIEW_MIN_SCALE) ?? PREVIEW_DEVICES[0];
+}
+
 /**
  * The iframe URL: the token's path + `lang` + the reload counter `r` + `#y=<px>`. The API reads `lang` (Arabic when
  * absent) and ignores `r`; the frame's script reads the fragment and scrolls there once it has rendered.
