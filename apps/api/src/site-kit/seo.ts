@@ -19,15 +19,15 @@ export interface HeadSeo {
   ogType: 'website' | 'article';
   ogImageMediaId: number | null;
   noindex: boolean;
-  /** the page title is used as is (a full title that already names the product) */
-  verbatimTitle?: boolean;
 }
 
-/** `<title>`: «{page} | {site}» (or the SEO defaults' template `{{page}}`), the page's title as is when it names the product. */
-export function documentTitle(ctx: RenderCtx, page: string, verbatim = false): string {
+/**
+ * `<title>`: the page's own part + the site, by the shared rule (seoTitle(): «{page} | {site}», the copy deck's counts and
+ * the CMS counter use it), or the SEO defaults' template when it holds `{{page}}`; the site name alone for an empty part.
+ */
+export function documentTitle(ctx: RenderCtx, page: string): string {
   const p = page.trim();
   if (!p) return ctx.product;
-  if (verbatim || p.includes(ctx.product)) return p;
   const template = tl(ctx.globals.seoDefaults?.titleTemplate, ctx.lang);
   return template.includes('{{page}}') ? fill(template, { page: p, site: ctx.product }) : seoTitle(p, ctx.product);
 }
@@ -43,7 +43,7 @@ export function pageComplete(doc: SitePageDoc, title: { ar: string; en: string }
 
 export function headSeo(ctx: RenderCtx, s: HeadSeo): SafeHtml {
   const { lang, origin } = ctx;
-  const title = documentTitle(ctx, s.title, s.verbatimTitle);
+  const title = documentTitle(ctx, s.title);
   const description = s.description || tl(ctx.globals.seoDefaults?.description, lang);
   const canonical = origin + s.path;
   const alt = s.alternates.ar && s.alternates.en

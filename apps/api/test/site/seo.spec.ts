@@ -55,6 +55,11 @@ describe('head SEO (§1.5)', () => {
     expect(h).toContain('<meta property="og:locale" content="ar_EG">');
     expect(h).toContain('<html lang="ar" dir="rtl"');
     expect(r.html).toMatch(/^<!doctype html>\n<html lang="ar" dir="rtl">/);
+    // the home page follows the same shared rule (seoTitle: the copy deck counts the suffix too); no part = the site
+    const home = docOf([hero()]);
+    home.seo.title = l('نظام إدارة المراكز التعليمية في مصر', 'Education center management for Egypt');
+    expect(renderPlatformPage(live(page(home))).html).toContain('<title>نظام إدارة المراكز التعليمية في مصر | ECMS Pro</title>');
+    expect(renderPlatformPage(live(page(docOf([hero()])))).html).toContain('<title>ECMS Pro</title>');
   });
 
   it('hreflang ar-EG / en / x-default only when both languages are offered and complete', () => {

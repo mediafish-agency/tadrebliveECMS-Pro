@@ -161,7 +161,7 @@ function renderPage(input: PlatformRenderInput | PreviewRenderInput): RenderResu
   const noindex = page.doc.seo.noindex || system;
   const seo: HeadSeo = {
     title: tl(page.doc.seo.title, lang) || (page.kind === 'home' ? '' : title), description: tl(page.doc.seo.description, lang), path: input.path, alternates,
-    ogType: 'website', ogImageMediaId: page.doc.seo.ogImageMediaId, noindex, verbatimTitle: page.kind === 'home',
+    ogType: 'website', ogImageMediaId: page.doc.seo.ogImageMediaId, noindex,
   };
 
   const url = ctx.origin + input.path;
