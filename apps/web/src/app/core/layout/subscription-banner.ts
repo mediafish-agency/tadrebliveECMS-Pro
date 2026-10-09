@@ -12,12 +12,12 @@ import { I18nService } from '../i18n/i18n.service';
 import { CenterSubscriptionStore } from '../../features/subscription/subscription.store';
 import { type SubscriptionBannerModel, isSubscriptionPage, subscriptionBanner } from '../../features/subscription/subscription.view';
 
-/** sessionStorage: the plain trial notice hidden for the rest of the day («إخفاء»), as `<kind>:<YYYY-MM-DD>`. */
+/** localStorage (this browser, every tab): the plain trial notice hidden for the rest of the day («إخفاء»), as `<kind>:<YYYY-MM-DD>`. */
 const DISMISS_KEY = 'ecms.subscriptionBanner';
 
 function readDismissed(): string | null {
   try {
-    return sessionStorage.getItem(DISMISS_KEY);
+    return localStorage.getItem(DISMISS_KEY);
   } catch {
     return null;
   }
@@ -134,7 +134,7 @@ export class SubscriptionBanner {
     const value = `${b.kind}:${this.today}`;
     this.dismissed.set(value);
     try {
-      sessionStorage.setItem(DISMISS_KEY, value);
+      localStorage.setItem(DISMISS_KEY, value);
     } catch {
       /* private mode: hidden for this page view only */
     }

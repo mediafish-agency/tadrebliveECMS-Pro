@@ -20,44 +20,51 @@
     </div>
   </header>
 
-  <main class="wrap grid" id="main">
-    <section class="intro" aria-labelledby="signup-headline">
-      <h1 class="headline" id="signup-headline">{{ headline() }}</h1>
-      <p class="lead">{{ subheadline() }}</p>
-      @if (!closed()) {
-        <ul class="checks">
-          <li>{{ 'signup.perks.all' | transloco }}</li>
-          <li>{{ 'signup.perks.noCard' | transloco }}</li>
-          <li>{{ 'signup.perks.ownDb' | transloco }}</li>
-        </ul>
-      }
-    </section>
+  @if (!pageReady()) {
+    <!-- one render once the texts and the config are in (no layout shift): until then a still skeleton -->
+    <main class="wrap grid loading-page" id="main" aria-busy="true">
+      <div class="intro" aria-hidden="true">
+        <span class="sk sk-headline" [tuiSkeleton]="true">—</span>
+        <span class="sk sk-line" [tuiSkeleton]="true">—</span>
+      </div>
+      <div class="wizard" aria-hidden="true">
+        <span class="sk sk-title" [tuiSkeleton]="true">—</span>
+        <span class="sk sk-field" [tuiSkeleton]="true">—</span>
+        <span class="sk sk-field" [tuiSkeleton]="true">—</span>
+        <span class="sk sk-field short" [tuiSkeleton]="true">—</span>
+      </div>
+    </main>
+  } @else {
+    <main class="wrap grid" id="main">
+      <section class="intro" aria-labelledby="signup-headline">
+        <h1 class="headline" id="signup-headline">{{ headline() }}</h1>
+        <p class="lead">{{ subheadline() }}</p>
+        @if (!closed()) {
+          <ul class="checks">
+            <li>{{ 'signup.perks.all' | transloco }}</li>
+            <li>{{ 'signup.perks.noCard' | transloco }}</li>
+            <li>{{ 'signup.perks.ownDb' | transloco }}</li>
+          </ul>
+        }
+      </section>
 
-    <section class="wizard" id="signup-wizard" aria-labelledby="signup-step-title" [attr.data-testid]="TID.signup.step(stepNumber())"
-             [attr.aria-busy]="!store.ready()">
-      @if (showStepper()) {
-        <!-- a picture of the progress (not a control): the same words are read out below -->
-        <tui-stepper class="steps" [activeItemIndex]="stepIndex()" aria-hidden="true">
-          @for (s of flowSteps(); track s; let i = $index) {
-            <button tuiStep type="button" tabindex="-1" [stepState]="i < stepIndex() ? 'pass' : 'normal'">
-              <span class="step-label">{{ 'signup.steps.' + s | transloco }}</span>
-            </button>
-          }
-        </tui-stepper>
-        <p class="sr-only" aria-live="polite">
-          {{ 'signup.stepOf' | transloco: { n: stepIndex() + 1, total: flowSteps().length, step: ('signup.steps.' + flowSteps()[stepIndex()] | transloco) } }}
-        </p>
-      }
+      <section class="wizard" id="signup-wizard" aria-labelledby="signup-step-title" [attr.data-testid]="TID.signup.step(stepNumber())">
+        @if (showStepper()) {
+          <!-- a picture of the progress, not a control (inert: out of the tab order and the accessibility tree, though Taiga
+               gives the active step tabindex 0); the same words are read out below -->
+          <tui-stepper class="steps" [activeItemIndex]="stepIndex()" inert>
+            @for (s of flowSteps(); track s; let i = $index) {
+              <button tuiStep type="button" tabindex="-1" [stepState]="i < stepIndex() ? 'pass' : 'normal'">
+                <span class="step-label">{{ 'signup.steps.' + s | transloco }}</span>
+              </button>
+            }
+          </tui-stepper>
+          <p class="sr-only" aria-live="polite">
+            {{ 'signup.stepOf' | transloco: { n: stepIndex() + 1, total: flowSteps().length, step: ('signup.steps.' + flowSteps()[stepIndex()] | transloco) } }}
+          </p>
+        }
 
-      <div class="body">
-        @if (!store.ready()) {
-          <div class="loading" aria-hidden="true">
-            <span class="sk sk-title" [tuiSkeleton]="true">—</span>
-            <span class="sk sk-field" [tuiSkeleton]="true">—</span>
-            <span class="sk sk-field" [tuiSkeleton]="true">—</span>
-            <span class="sk sk-field short" [tuiSkeleton]="true">—</span>
-          </div>
-        } @else {
+        <div class="body">
           @switch (step()) {
             @case ('details') { <ecms-signup-details /> }
             @case ('otp') { <ecms-signup-otp /> }
@@ -67,19 +74,17 @@
             @case ('received') { <ecms-signup-received /> }
             @case ('closed') { <ecms-signup-closed /> }
           }
-        }
-      </div>
-    </section>
+        </div>
+      </section>
 
-    <!-- after the wizard in the page (and tab) order, so phones show the form first; under the pitch on wide screens -->
-    <aside class="aside" [attr.aria-label]="'signup.summary.title' | transloco">
-      @if (!closed()) {
-        <div class="summary" data-testid="signup-summary">
-          <div class="summary-head">
-            <span class="summary-label">{{ 'signup.summary.title' | transloco }}</span>
-            <a class="link" href="/pricing">{{ 'signup.summary.change' | transloco }}</a>
-          </div>
-          @if (store.ready()) {
+      <!-- after the wizard in the page (and tab) order, so phones show the form first; under the pitch on wide screens -->
+      <aside class="aside" [attr.aria-label]="'signup.summary.title' | transloco">
+        @if (!closed()) {
+          <div class="summary" data-testid="signup-summary">
+            <div class="summary-head">
+              <span class="summary-label">{{ 'signup.summary.title' | transloco }}</span>
+              <a class="link" href="/pricing">{{ 'signup.summary.change' | transloco }}</a>
+            </div>
             <p class="summary-plan">
               {{ 'signup.summary.plan' | transloco: { plan: planName(), period: ('signup.summary.period.' + store.period() | transloco) } }}
             </p>
@@ -92,20 +97,17 @@
             } @else {
               <p class="summary-price">{{ 'signup.summary.noPrice' | transloco }}</p>
             }
-          } @else {
-            <span class="sk sk-line" [tuiSkeleton]="true">—</span>
-            <span class="sk sk-line short" [tuiSkeleton]="true">—</span>
-          }
-        </div>
-      }
-      @if (helpHref(); as href) {
-        <p class="help">
-          <span>{{ 'signup.help' | transloco }}</span>
-          <a class="link" [href]="href" target="_blank" rel="noopener noreferrer" data-testid="signup-help">{{ 'signup.helpLink' | transloco }}</a>
-        </p>
-      }
-    </aside>
-  </main>
+          </div>
+        }
+        @if (helpHref(); as href) {
+          <p class="help">
+            <span>{{ 'signup.help' | transloco }}</span>
+            <a class="link" [href]="href" target="_blank" rel="noopener noreferrer" data-testid="signup-help">{{ 'signup.helpLink' | transloco }}</a>
+          </p>
+        }
+      </aside>
+    </main>
+  }
 
   <footer class="foot">
     <div class="wrap foot-row">

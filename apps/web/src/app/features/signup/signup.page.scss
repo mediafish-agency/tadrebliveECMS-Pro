@@ -224,9 +224,11 @@ ecms-signup-page {
   .centers [tuiButton] { margin: 0; }
   .more { margin: 0; color: var(--sp-text-2); }
 
-  // skeletons while the config loads
-  .loading { display: grid; gap: var(--ecms-space-4); }
+  // the still skeleton until the texts and the config are in (as tall as a screen, so the footer stays below it)
+  .loading-page { min-block-size: calc(100dvh - 72px); box-sizing: border-box; }
+  .loading-page .wizard { gap: var(--ecms-space-4); }
   .sk { display: block; border-radius: 8px; }
+  .sk-headline { block-size: clamp(64px, 50px + 3.8vw, 104px); inline-size: 85%; border-radius: 12px; }
   .sk-title { block-size: 28px; inline-size: 40%; }
   .sk-field { block-size: 48px; }
   .sk-line { block-size: 18px; inline-size: 70%; }

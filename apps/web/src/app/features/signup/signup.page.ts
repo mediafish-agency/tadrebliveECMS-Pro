@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, Injector, ViewEncapsulation, afterNextRender, computed, effect, inject, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, ViewEncapsulation, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { Title } from '@angular/platform-browser';
 import { ActivatedRoute } from '@angular/router';
@@ -17,6 +17,21 @@ import { SignupApi } from './signup-api';
 import { type SignupStep, SIGNUP_FLOW_STEPS, signupStepIndex } from './signup.machine';
 import { SignupStore } from './signup.store';
 import { signupText } from './signup-texts';
+
+/**
+ * Ask for the page font's subsets the first paint needs (a skeleton has no text, so the browser would fetch the Arabic
+ * subset only once the headline renders, then swap and reflow it): at most FONT_WAIT_MS, never failing.
+ */
+const FONT_WAIT_MS = 1500;
+function loadFonts(doc: Document): Promise<unknown> {
+  const fonts = doc.fonts;
+  if (!fonts?.load) return Promise.resolve();
+  const sample = 'ابدأ تجربتك Start 0123';
+  return Promise.race([
+    Promise.all(['400', '600'].map((w) => fonts.load(`${w} 16px "Rubik Variable"`, sample))).catch(() => undefined),
+    new Promise((r) => setTimeout(r, FONT_WAIT_MS)),
+  ]);
+}
 
 /** `TID.signup.step(n)`: the step's place in the full (instant) wizard, so a test id never depends on the flow. */
 const STEP_NUMBER: Record<SignupStep, number> = { details: 1, otp: 2, exists: 2, center: 3, provision: 4, received: 4, closed: 1 };
@@ -55,6 +70,13 @@ export class SignupPage {
   readonly flowSteps = computed(() => SIGNUP_FLOW_STEPS[this.store.state().flow]);
   readonly stepIndex = computed(() => signupStepIndex(this.store.state()));
   readonly stepNumber = computed(() => STEP_NUMBER[this.step()]);
+  /**
+   * the page renders once, when the config call answered (or failed) and the `signup` texts are in: no layout shift
+   * from texts or steps arriving after the first paint
+   */
+  readonly pageReady = computed(() => this.store.ready() && this.fontsReady() && !!this.i18n.t('signup.headline'));
+  /** Rubik's Arabic and Latin subsets are in (or 1.5 s passed): the text does not reflow under the visitor */
+  private readonly fontsReady = signal(false);
   /** the stepper is hidden on the off notice */
   readonly showStepper = computed(() => this.step() !== 'closed');
 
@@ -88,7 +110,9 @@ export class SignupPage {
 
   constructor() {
     const route = inject(ActivatedRoute);
-    void this.store.init(route.snapshot.queryParamMap, inject(DOCUMENT).cookie ?? '');
+    const doc = inject(DOCUMENT);
+    void this.store.init(route.snapshot.queryParamMap, doc.cookie ?? '');
+    void loadFonts(doc).then(() => this.fontsReady.set(true));
     // the tab title of a public page: «إنشاء حساب — ECMS Pro» (not the console's «… · لوحة تحكم المنصة»)
     effect(() => this.title.setTitle(this.i18n.t('signup.docTitle') || 'ECMS Pro'));
     // a new step takes the focus to its heading (keyboard and screen-reader users land on it); the first one does not

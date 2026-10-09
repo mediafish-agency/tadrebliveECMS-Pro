@@ -149,6 +149,18 @@
   "provision": {
     "title": "Setting up your center",
     "lead": "This takes less than a minute. Please keep this page open.",
+    "check": {
+      "database": "Creating the database",
+      "migrations": "Preparing the tables",
+      "seed": "Owner, permissions and starter data",
+      "domain": "Activating the address"
+    },
+    "state": {
+      "pending": "Waiting",
+      "running": "In progress…",
+      "done": "Done",
+      "failed": "Failed"
+    },
     "successTitle": "Your center is ready",
     "successBody": "Your 14-day free trial has started. Sign in now to import your students and create your groups.",
     "url": "Your center’s address:",
