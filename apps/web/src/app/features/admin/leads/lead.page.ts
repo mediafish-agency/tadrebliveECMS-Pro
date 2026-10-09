@@ -58,7 +58,8 @@ import { LeadActivities } from './lead-activities';
     .section-title { margin: 0 0 var(--ecms-space-4); font: var(--ecms-font-heading); color: var(--ecms-text); }
     .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ecms-space-4) var(--ecms-space-5); align-items: start; }
     .fields ecms-field.wide { grid-column: 1 / -1; }
-    @media (max-width: 1023.98px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+    /* on a phone the follow-up column (call / WhatsApp, the next appointment, the activities) comes first */
+    @media (max-width: 1023.98px) { .grid { grid-template-columns: minmax(0, 1fr); } ecms-lead-activities { order: -1; } }
     @media (max-width: 719.98px) { .fields { grid-template-columns: minmax(0, 1fr); } }
     @media (max-width: 599.98px) { .section { padding: var(--ecms-space-4); } }
   `,
