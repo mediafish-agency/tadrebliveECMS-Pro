@@ -4,9 +4,9 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
-import { TuiButton, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
+import { TuiButton, TuiDataList, TuiDropdown, TuiError, TuiHint, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
 import { TuiChevron, TuiChip, TuiSegmented, TuiSelect, TuiSwitch, TuiTabs } from '@taiga-ui/kit';
-import { catchError, map, throwError } from 'rxjs';
+import { catchError, firstValueFrom, map, throwError } from 'rxjs';
 import { CMS_LIMITS, TID, type CmsPostKind, type L, type Lang } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
@@ -23,6 +23,7 @@ import { PreviewTokenKeeper } from '../../../shared/site-editor/preview';
 import { PreviewPane } from '../../../shared/site-editor/preview-pane';
 import { PublishDialog, type PublishDialogData, type PublishDialogResult } from '../../../shared/site-editor/publish.dialog';
 import { SeoPanel } from '../../../shared/site-editor/seo-panel';
+import { ShareDialog, type ShareDialogData } from '../../../shared/site-editor/share.dialog';
 import { EmptyState } from '../../../shared/ui/empty-state';
 import { CmsApi } from './cms-api';
 import { loadCategories, postPublicPath, type CategoryRow } from './categories';
@@ -42,7 +43,7 @@ type Pane = 'edit' | 'preview';
 @Component({
   selector: 'ecms-cms-post-edit-page',
   imports: [
-    FormsModule, RouterLink, TranslocoPipe, TuiButton, TuiChevron, TuiChip, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, LabelFor, TuiLoader, TuiSegmented,
+    FormsModule, RouterLink, TranslocoPipe, TuiButton, TuiChevron, TuiChip, TuiDataList, TuiDropdown, TuiError, TuiHint, TuiIcon, TuiInput, TuiLabel, LabelFor, TuiLoader, TuiSegmented,
     TuiSelect, TuiSwitch, TuiTabs, TuiTextfield, BilingualText, EmptyState, MarkdownPreview, MediaField, PreviewPane, PublishChip, SaveStateLine, SeoPanel,
   ],
   providers: [provideTranslocoScope('cms'), MediaStore],
@@ -62,6 +63,10 @@ type Pane = 'edit' | 'preview';
         </div>
         <ecms-publish-chip [state]="state.publishState()" [at]="state.post()?.publishAt ?? null" [testId]="true" />
         <ecms-save-state [state]="state.saver.state()" />
+        @if (previewOn()) {
+          <button tuiIconButton type="button" appearance="secondary" size="s" iconStart="@tui.smartphone" class="share" [tuiHint]="'cms.editor.share' | transloco"
+                  [disabled]="!state.draft()" [attr.data-testid]="TID.cms.shareLink" (click)="share()">{{ 'cms.editor.share' | transloco }}</button>
+        }
         @if (access.publish()) {
           <button tuiButton type="button" appearance="accent" size="s" iconStart="@tui.send" class="pub" [disabled]="!state.draft() || state.saver.state() === 'stale'"
                   [attr.data-testid]="TID.cms.publish" (click)="publish()">{{ 'cms.editor.publish' | transloco }}</button>
@@ -258,7 +263,10 @@ type Pane = 'edit' | 'preview';
     .lite-page .lead { margin: 0 0 1.2em; color: var(--ecms-text-2); font: 400 17px/1.7 var(--ecms-font); }
     .lite-page .cover { display: block; inline-size: 100%; aspect-ratio: 1200 / 630; object-fit: cover; margin-block-end: var(--ecms-space-4); border-radius: var(--ecms-radius-m); }
     @media (max-width: 599.98px) { .lite-page { padding: var(--ecms-space-4) var(--ecms-space-3); border-radius: 0; } .lite-bar { padding-inline: var(--ecms-space-3); } }
-    @media (max-width: 599.98px) { .top { padding-inline: var(--ecms-space-3); } .form { padding-inline: var(--ecms-space-3); } .pub { margin-inline-start: auto; } }
+    @media (max-width: 599.98px) {
+      .top { padding-inline: var(--ecms-space-3); } .form { padding-inline: var(--ecms-space-3); }
+      .pub, .share { margin-inline-start: auto; } .share + .pub { margin-inline-start: 0; }
+    }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -452,6 +460,20 @@ export class CmsPostEditPage {
 
   protected loadMessage(err: unknown): string {
     return httpStatus(err) === 404 ? this.i18n.t('cms.post.notFound') : this.toast.message(err);
+  }
+
+  /** «معاينة على الهاتف»: the pending changes are saved, then a 24-hour link to the draft (text + QR code). */
+  protected async share(): Promise<void> {
+    if (!this.state.draft()) return;
+    try {
+      await this.state.saver.flush();
+      const link = await firstValueFrom(this.api.postShareLink(this.postId()));
+      await this.dialogs.open<void, ShareDialogData>(ShareDialog, {
+        data: { link, origin: this.origin, englishOffered: this.state.langs().includes('en') }, label: this.i18n.t('cms.share.title'), size: 's', injector: this.injector,
+      });
+    } catch (e) {
+      this.toast.error(e, 'cms.share.failed');
+    }
   }
 
   protected previewLinkBlocked(href: string): void {
