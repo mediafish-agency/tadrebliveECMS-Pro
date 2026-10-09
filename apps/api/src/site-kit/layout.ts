@@ -90,7 +90,7 @@ function langSwitch(ctx: RenderCtx, other: string | null, cls: string): SafeHtml
 }
 
 function brand(ctx: RenderCtx): SafeHtml {
-  return html`<a class="brand" href="${langPath('/', ctx.lang)}" aria-label="${t('homeLabel', ctx.lang, { product: ctx.product })}">${MARK}<span class="brand-text"><span class="brand-name" dir="ltr">${ctx.product}</span><span class="brand-tag">${t('tagline', ctx.lang)}</span></span></a>`;
+  return html`<a class="brand" href="${langPath('/', ctx.lang)}" aria-label="${t('homeLabel', ctx.lang, { product: ctx.product, tagline: t('tagline', ctx.lang) })}">${MARK}<span class="brand-text"><span class="brand-name" dir="ltr">${ctx.product}</span> <span class="brand-tag">${t('tagline', ctx.lang)}</span></span></a>`;
 }
 
 function header(ctx: RenderCtx, other: string | null): SafeHtml {

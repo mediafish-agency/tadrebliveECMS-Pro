@@ -170,7 +170,7 @@
 
 // ---------------------------------------------------------------- rich text (legal, blog, help, the rich-text block)
 .prose { font-size: var(--sp-fs-body); overflow-wrap: break-word; }
-.prose-narrow { max-inline-size: 720px; margin-inline: auto; }
+.prose-narrow { inline-size: 100%; max-inline-size: 720px; margin-inline: auto; }   /* fills a grid track too (post-layout), never wider */
 .prose > * + * { margin-block-start: var(--sp-4); }
 .prose h2 { font-size: clamp(24px, 22px + 0.6vw, 30px); margin-block-start: var(--sp-7); }
 .prose h3 { font-size: var(--sp-fs-heading); margin-block-start: var(--sp-6); }
@@ -179,7 +179,7 @@
 .prose li > :is(ul, ol) { margin-block-start: var(--sp-2); }
 .prose blockquote { padding-inline-start: var(--sp-4); border-inline-start: 3px solid var(--sp-line-strong); color: var(--sp-text-2); }
 .prose code { padding: 1px 6px; border-radius: 6px; background: var(--sp-surface-2); font-size: 0.92em; }
-.prose pre { padding: var(--sp-4); border-radius: var(--sp-r-m); background: var(--sp-surface-2); overflow-x: auto; text-align: start; }
+.prose pre { padding: var(--sp-4); border-radius: var(--sp-r-m); background: var(--sp-surface-2); white-space: pre-wrap; overflow-wrap: anywhere; text-align: start; }   /* wraps: no scroll region a keyboard cannot reach */
 .prose pre code { padding: 0; background: none; }
 .prose img { block-size: auto; border-radius: var(--sp-r-m); box-shadow: 0 0 0 1px var(--sp-line); }
 .prose hr { border: 0; border-block-start: 1px solid var(--sp-line); margin-block: var(--sp-6); }

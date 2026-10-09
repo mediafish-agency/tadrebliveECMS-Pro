@@ -22,6 +22,8 @@ export function createSitePool(): pg.Pool {
   return pool;
 }
 
+/** A live post: published, or published before and waiting for a scheduled re-publish (A2's cms/links.ts rule). */
+const LIVE_POST = `(status = 'published' OR (status = 'scheduled' AND published_at IS NOT NULL)) AND body_published IS NOT NULL`;
 const PAGES_SQL = `
   SELECT p.id, p.slug, p.kind, p.title, p.langs, p.legal_version AS "legalVersion", v.doc, v.published_at AS "publishedAt"
     FROM cms_pages p JOIN cms_page_versions v ON v.id = p.published_version_id
@@ -32,7 +34,7 @@ const POSTS_SQL = `
   SELECT id, kind, slug, category_id AS "categoryId", title, excerpt, body_published AS body, cover_media_id AS "coverMediaId",
          author_name AS "authorName", tags, seo, langs, published_at AS "publishedAt", updated_at AS "updatedAt", featured
     FROM cms_posts
-   WHERE status = 'published' AND body_published IS NOT NULL AND (published_at IS NULL OR published_at <= now())
+   WHERE ${LIVE_POST} AND (published_at IS NULL OR published_at <= now())
    ORDER BY published_at DESC NULLS LAST, id DESC`;
 const CATEGORIES_SQL = `SELECT id, kind, slug, name, description, icon, sort FROM cms_categories WHERE active ORDER BY sort, id`;
 const REDIRECTS_SQL = `SELECT from_path AS "fromPath", to_path AS "toPath", code FROM cms_redirects`;
@@ -84,7 +86,7 @@ export class PgSiteSource implements SiteSource {
     // the same normalization as the stored search_text (ecms_norm: Arabic letters, case, diacritics)
     const r = await this.pool.query<{ id: number }>(
       `SELECT id FROM cms_posts
-        WHERE kind = 'help' AND status = 'published' AND body_published IS NOT NULL AND (published_at IS NULL OR published_at <= now())
+        WHERE kind = 'help' AND ${LIVE_POST} AND (published_at IS NULL OR published_at <= now())
           AND search_text LIKE '%' || replace(replace(replace(ecms_norm($1), '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%'
         ORDER BY featured DESC, published_at DESC NULLS LAST
         LIMIT $2`,

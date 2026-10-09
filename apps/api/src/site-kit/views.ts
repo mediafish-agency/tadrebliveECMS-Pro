@@ -99,7 +99,7 @@ function blogTag(ctx: RenderCtx, tag: string): View {
   const posts = postsFor(ctx, 'blog', tag);
   const title = t('tagH1', lang, { tag });
   const list = posts.length ? html`<div class="post-grid">${posts.map((p) => postCard(ctx, p, 'h2'))}</div>` : html`<p class="empty">${t('tagEmpty', lang)}</p>`;
-  const main = html`${pageHeroFor(title, html`${t('tagLead', lang)} ${tHtml('tagCount', lang, { n: num(posts.length) })}`)}<section class="band band-white" aria-label="${title}"><div class="wrap">${list}<p class="back"><a class="link" href="${langPath('/blog', lang)}">${t('allPosts', lang)}</a></p></div></section>`;
+  const main = html`${pageHeroFor(title, html`${t('tagLead', lang)} ${tHtml('tagCount', lang, { n: num(posts.length) })}`)}<section class="band band-white"><div class="wrap">${list}<p class="back"><a class="link" href="${langPath('/blog', lang)}">${t('allPosts', lang)}</a></p></div></section>`;
   const path = `/blog/tag/${encodeURIComponent(tag)}`;
   return { main, seo: seo(ctx, path, title, t('tagLead', lang), { noindex: posts.length === 0 }), pageType: 'blog-tag', status: posts.length ? 200 : 404, otherLangPath: langPath(path, other(lang)) };
 }
@@ -175,7 +175,7 @@ function helpCategory(ctx: RenderCtx, c: SiteCategoryView): View {
   const path = `/help/${c.slug}`;
   const list = posts.length ? html`<ul class="article-list" role="list">${posts.map((p) => articleItem(ctx, p))}</ul>` : html`<p class="empty">${t('categoryEmpty', lang)}</p>`;
   const main = html`<section class="page-hero" aria-labelledby="page-title"><div class="wrap">${breadcrumb(ctx, [{ name: t('helpCenter', lang), path: langPath('/help', lang) }, { name, path: null }])}<h1 id="page-title">${numText(name)}</h1>${
-    tl(c.description, lang) ? html`<p>${numText(tl(c.description, lang))}</p>` : ''}<p class="post-meta">${tHtml('articleCount', lang, { n: num(posts.length) })}</p></div></section><section class="band band-white" aria-label="${name}"><div class="wrap">${list}</div></section>${
+    tl(c.description, lang) ? html`<p>${numText(tl(c.description, lang))}</p>` : ''}<p class="post-meta">${tHtml('articleCount', lang, { n: num(posts.length) })}</p></div></section><section class="band band-white"><div class="wrap">${list}</div></section>${
     others.length ? html`<section class="band band-paper" aria-labelledby="others"><div class="wrap"><h2 id="others" class="signal-title"><span class="chev" aria-hidden="true"></span>${t('otherCategories', lang)}</h2><ul class="chips" role="list">${others.map((x) => html`<li><a class="tag" href="${langPath(`/help/${x.slug}`, lang)}">${numText(tl(x.name, lang))}</a></li>`)}</ul></div></section>` : ''}`;
   return { main, seo: seo(ctx, path, name, tl(c.description, lang), { alternates: c.name.en ? both(path) : {} }), pageType: 'help-category', status: 200, otherLangPath: c.name.en ? langPath(path, other(lang)) : null };
 }
@@ -212,7 +212,7 @@ function helpSearch(ctx: RenderCtx, q: string, results: readonly SitePostView[] 
       : results.length
         ? html`<p class="post-meta">${tHtml('resultCount', lang, { n: num(results.length) })}</p><ul class="article-list" role="list">${results.map((p) => articleItem(ctx, p))}</ul>`
         : html`<div class="empty-state"><h2>${t('noResults', lang)}</h2><p>${t('noResultsHint', lang)}</p></div>`;
-  const main = html`${helpHero(ctx, q)}<section class="band band-white" aria-label="${title}"><div class="wrap"><h2 class="results-title">${title}</h2>${body}<p class="back"><a class="link" href="${langPath('/help', lang)}">${t('clearSearch', lang)}</a></p></div></section>`;
+  const main = html`${helpHero(ctx, q)}<section class="band band-white" aria-labelledby="results-title"><div class="wrap"><h2 id="results-title" class="results-title">${title}</h2>${body}<p class="back"><a class="link" href="${langPath('/help', lang)}">${t('clearSearch', lang)}</a></p></div></section>`;
   return { main, seo: seo(ctx, '/help', title, '', { noindex: true }), pageType: 'help-search', status: 200, otherLangPath: null };
 }
 

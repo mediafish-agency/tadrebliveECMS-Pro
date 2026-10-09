@@ -15,7 +15,8 @@ export const CHROME = {
   skip: l('انتقل إلى المحتوى', 'Skip to content'),
   menu: l('القائمة', 'Menu'),
   mainNav: l('القائمة الرئيسية', 'Main'),
-  homeLabel: l('{{product}}، الصفحة الرئيسية', '{{product}} home'),
+  /** the logo link's name: the visible brand text first (WCAG 2.5.3 label in name), then where it goes */
+  homeLabel: l('{{product}} {{tagline}}، الصفحة الرئيسية', '{{product}} {{tagline}}, home'),
   tagline: l('إدارة المراكز التعليمية', 'Education center management'),
   langName: l('العربية', 'English'),
   signin: l('دخول', 'Sign in'),

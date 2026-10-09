@@ -121,6 +121,9 @@ a { color: inherit; }
 /* ---------------------------------------------------------------- layout */
 .wrap { inline-size: 100%; max-inline-size: calc(var(--sp-max) + 2 * var(--sp-gutter)); margin-inline: auto; padding-inline: var(--sp-gutter); }
 .band { padding-block: var(--sp-section); }
+/* sections after the first are rendered when they near the viewport: their style, layout and paint stay off the load
+   (§1.7: the home page's mock screens are most of its DOM); the remembered size keeps the scrollbar steady */
+main > section + section { content-visibility: auto; contain-intrinsic-size: auto 720px; }
 .band-paper { background: var(--sp-paper); }
 .band-white { background: var(--sp-surface); }
 .band-ink { background: var(--sp-ink); color: var(--sp-on-ink); }
