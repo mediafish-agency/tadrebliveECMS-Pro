@@ -335,10 +335,15 @@ export function renderMarkdown(md: string, opts: MarkdownOptions): MarkdownResul
   const prefix = opts.idPrefix ?? '';
   let n = 0;
 
+  const lines = md.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n');
+  const blocks = parseBlocks(lines);
+  // the body's highest heading becomes h2 (the page owns the h1) and the others keep their distance, so the outline
+  // never skips a level («### …» alone is an h2; «# A / ## B» is h2 / h3)
+  const top = Math.min(6, ...blocks.filter((b): b is Extract<Block, { kind: 'heading' }> => b.kind === 'heading').map((b) => b.level));
   const block = (b: Block, tightItem = false): SafeHtml => {
     switch (b.kind) {
       case 'heading': {
-        const level = Math.min(Math.max(b.level, 2), 4);
+        const level = Math.min(Math.max(b.level - top + 2, 2), 4);
         if (level === 2 || level === 3) {
           const text = plainText(b.text);
           const id = headingId(text, ++n, prefix, used);
@@ -369,8 +374,7 @@ export function renderMarkdown(md: string, opts: MarkdownOptions): MarkdownResul
     }
   };
 
-  const lines = md.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n');
-  const out = join(parseBlocks(lines).map((b) => block(b)));
+  const out = join(blocks.map((b) => block(b)));
   return { html: out, headings };
 }
 

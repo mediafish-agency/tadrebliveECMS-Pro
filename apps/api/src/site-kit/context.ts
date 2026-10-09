@@ -76,6 +76,14 @@ export function sectionHead(sectionId: string, title: string, lead: HtmlValue, o
   return html`<div class="section-head${o.center ? ' center' : ''}">${h}${lead ? html`<p>${lead}</p>` : ''}</div>`;
 }
 
+/**
+ * An item's heading (a tile, a row, a step, a tour panel): h3 under the section's h2, or h2 when the section has no
+ * title, so the outline never skips a level after the page's h1.
+ */
+export function itemHeading(sectionTitled: boolean, content: HtmlValue): SafeHtml {
+  return sectionTitled ? html`<h3>${content}</h3>` : html`<h2>${content}</h2>`;
+}
+
 /* ------------------------------------------------------------------ links and buttons */
 
 /**

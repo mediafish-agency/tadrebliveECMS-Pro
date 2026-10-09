@@ -10,7 +10,7 @@ import { tHtml, tl } from '../i18n.js';
 import { icon } from '../icons.js';
 import { screenFigure, stepVisual } from '../mocks/index.js';
 import { num, numText } from '../num.js';
-import { image, inlineLink, sectionHead, sectionOpen, titleId } from '../context.js';
+import { image, inlineLink, itemHeading, sectionHead, sectionOpen, titleId } from '../context.js';
 import type { BlockRenderer } from './types.js';
 
 export const renderProductTour: BlockRenderer<'product-tour'> = ({ s, ctx, band }) => {
@@ -29,7 +29,7 @@ export const renderProductTour: BlockRenderer<'product-tour'> = ({ s, ctx, band 
     const picture = tab.mock
       ? screenFigure(tab.mock, lang)
       : tab.media ? html`<figure class="mock-fig reveal">${image(ctx, tab.media, { sizes: '(max-width: 960px) 100vw, 840px' })}</figure>` : '';
-    const lead = html`<div>${heading ? html`<h3>${numText(heading)}</h3>` : ''}${text ? html`<p>${numText(text)}</p>` : ''}</div>`;
+    const lead = html`<div>${heading ? itemHeading(!!title, numText(heading)) : ''}${text ? html`<p>${numText(text)}</p>` : ''}</div>`;
     const list = bullets.length ? html`<ul class="checks" role="list">${bullets.map((b) => html`<li>${numText(b)}</li>`)}</ul>` : '';
     return html`<div class="tour-panel"><div class="copy">${lead}${list}${link.html ? html`<p>${link}</p>` : ''}</div>${picture}</div>`;
   });
@@ -49,13 +49,13 @@ export const renderSteps: BlockRenderer<'steps'> = ({ s, ctx, band, variant }) =
   if (timeline) {
     const lis = items.map((it, i) => {
       const text = tl(it.text, lang);
-      return html`<li${i === 0 ? html` class="ok"` : ''}><span class="when">${numText(tl(it.when, lang))}</span><h3>${numText(tl(it.title, lang))}</h3>${text ? html`<p>${numText(text)}</p>` : ''}</li>`;
+      return html`<li${i === 0 ? html` class="ok"` : ''}><span class="when">${numText(tl(it.when, lang))}</span>${itemHeading(!!title, numText(tl(it.title, lang)))}${text ? html`<p>${numText(text)}</p>` : ''}</li>`;
     });
     return html`${open}<div class="wrap">${head}<ol class="timeline${col}" role="list" style="--n:${items.length}">${lis}</ol></div></section>`;
   }
   const lis = items.map((it, i) => {
     const text = tl(it.text, lang);
-    return html`<li class="step"><span class="step-n">${tHtml('step', lang, { n: num(i + 1) })}</span><h3>${numText(tl(it.title, lang))}</h3>${text ? html`<p>${numText(text)}</p>` : ''}${
+    return html`<li class="step"><span class="step-n">${tHtml('step', lang, { n: num(i + 1) })}</span>${itemHeading(!!title, numText(tl(it.title, lang)))}${text ? html`<p>${numText(text)}</p>` : ''}${
       it.visual ? stepVisual(it.visual, lang, ctx.settings.signupMode) : ''}</li>`;
   });
   return html`${open}<div class="wrap">${head}<ol class="steps${col}" role="list" style="--n:${items.length}">${lis}</ol></div></section>`;

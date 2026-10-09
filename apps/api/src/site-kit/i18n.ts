@@ -68,6 +68,8 @@ export const CHROME = {
   paymentMethods: l('طرق الدفع', 'Payment methods'),
 
   /* lead forms (docs/design/copy/demo-contact.md) */
+  formDemo: l('نموذج حجز العرض التوضيحي', 'Demo booking form'),
+  formContact: l('نموذج التواصل', 'Contact form'),
   fName: l('الاسم', 'Your name'),
   fNameHint: l('اكتب اسمك', 'Your full name'),
   fPhone: l('رقم المحمول', 'Mobile number'),

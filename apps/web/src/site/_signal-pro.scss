@@ -490,7 +490,7 @@ html[lang='en'] .hero h1 { line-height: 1.04; letter-spacing: -0.03em; }
 }
 .tile:hover { box-shadow: var(--sp-elev-2); translate: 0 -2px; }
 .tile-text { display: grid; gap: var(--sp-2); align-content: start; }
-.tile h3 { font-size: var(--sp-fs-title); display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+.tile :is(h2, h3) { font-size: var(--sp-fs-title); display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
 .tile p { color: var(--sp-text-2); font-size: 16px; line-height: 1.7; max-inline-size: 46ch; }
 .tile .more { position: absolute; inset-block-start: var(--sp-6); inset-inline-end: var(--sp-6); inline-size: 10px; block-size: 15px; background: var(--sp-line-strong); transition: background-color var(--sp-dur) var(--sp-ease), translate var(--sp-dur) var(--sp-ease); }
 .tile:hover .more { background: var(--sp-signal); translate: -3px 0; }
@@ -504,7 +504,7 @@ html[lang='en'] .hero h1 { line-height: 1.04; letter-spacing: -0.03em; }
 .tile.span-5 { grid-column: span 5; }
 .tile.span-4 { grid-column: span 4; }
 .tile.small { gap: var(--sp-4); padding: var(--sp-5); }
-.tile.small h3 { font-size: var(--sp-fs-heading); }
+.tile.small :is(h2, h3) { font-size: var(--sp-fs-heading); }
 .tile.small .more { inset-block-start: var(--sp-5); inset-inline-end: var(--sp-5); }
 .tile.small p { font-size: 15px; }
 .tile .frame { border-radius: var(--sp-r-l); overflow: hidden; box-shadow: 0 0 0 1px var(--sp-line); }
@@ -536,7 +536,7 @@ html[lang='en'] .hero h1 { line-height: 1.04; letter-spacing: -0.03em; }
 .tour-tabs label svg { inline-size: 18px; block-size: 18px; }
 .tour-panels { display: grid; }
 .tour-panel { grid-area: 1 / 1; visibility: hidden; display: grid; grid-template-columns: minmax(0, 3.6fr) minmax(0, 8.4fr); gap: clamp(32px, 4vw, 64px); align-items: center; }
-.tour-panel h3 { font-size: var(--sp-fs-title); margin-block-end: var(--sp-3); }
+.tour-panel :is(h2, h3) { font-size: var(--sp-fs-title); margin-block-end: var(--sp-3); }
 .tour-panel .copy { display: grid; gap: var(--sp-5); align-content: center; }
 .tour-panel .copy > p { color: var(--sp-on-ink-2); font-size: var(--sp-fs-lead); }
 .tour-panel .checks { color: var(--sp-on-ink); }
@@ -576,7 +576,7 @@ html[lang='en'] .hero h1 { line-height: 1.04; letter-spacing: -0.03em; }
 .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-5); counter-reset: step; padding: 0; list-style: none; }
 .step { display: grid; gap: var(--sp-4); align-content: start; padding-block-start: var(--sp-5); border-block-start: 2px solid var(--sp-ink); }
 .step-n { font-size: 15px; font-weight: 600; color: var(--sp-text-3); }
-.step h3 { font-size: var(--sp-fs-title); }
+.step :is(h2, h3) { font-size: var(--sp-fs-title); }
 .step p { color: var(--sp-text-2); }
 .step .visual { margin-block-start: var(--sp-2); }
 @media (max-width: 900px) { .steps { grid-template-columns: minmax(0, 1fr); gap: var(--sp-7); } }

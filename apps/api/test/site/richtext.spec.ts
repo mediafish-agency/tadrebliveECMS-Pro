@@ -60,7 +60,9 @@ describe('rich text', () => {
   it('renders the supported Markdown subset', () => {
     const r = renderMarkdown('# عنوان\n\n## أولًا\n\nفقرة فيها **غامق** و*مائل* و`كود`.\n\n### فرعي\n\n- أ\n- ب\n\n1. واحد\n2. اثنان\n\n> اقتباس\n\n---\n\n| أ | ب |\n|---|---|\n| 1 | 2 |', { lang: 'ar', idPrefix: 'p-' });
     const out = r.html.html;
-    expect(out).toContain('<h2 id="p-h-1">عنوان</h2>'); // '#' never competes with the page's h1
+    expect(out).toContain('<h2 id="p-h-1">عنوان</h2>'); // the body's top heading is an h2: the page owns the h1
+    expect(out).toContain('<h3 id="p-h-2">أولًا</h3>');
+    expect(out).toContain('<h4>فرعي</h4>');
     expect(out).toContain('<strong>غامق</strong>');
     expect(out).toContain('<em>مائل</em>');
     expect(out).toContain('<code>كود</code>');
@@ -70,7 +72,9 @@ describe('rich text', () => {
     expect(out).toContain('<hr>');
     expect(out).toContain('<th scope="col">أ</th>');
     expect(out).toContain('<td><bdi dir="ltr">1</bdi></td>');
-    expect(r.headings.map((h) => [h.level, h.text])).toEqual([[2, 'عنوان'], [2, 'أولًا'], [3, 'فرعي']]);
+    expect(r.headings.map((h) => [h.level, h.text])).toEqual([[2, 'عنوان'], [3, 'أولًا']]);
+    // a body that starts lower never skips a level after the h1
+    expect(md('### أولًا\n\n#### فرعي')).toBe('<h2 id="h-1">أولًا</h2><h3 id="h-2">فرعي</h3>');
   });
 
   it('links: same-site localized, external with noopener, refused targets as plain text', () => {

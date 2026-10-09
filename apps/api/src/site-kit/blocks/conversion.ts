@@ -135,7 +135,7 @@ export const renderLeadForm: BlockRenderer<'lead-form'> = ({ s, ctx, band, varia
   const id = titleId(s.id);
   const head = sectionHead(s.id, title, text ? numText(text) : '', { level: ctx.h1 ? 'h2' : 'h1' });
   if (title) ctx.h1 = true;
-  const open = sectionOpen(s.id, s.anchor, { band, labelledBy: title ? id : null, label: title ? null : f(demo ? 'ctaDemo' : 'contactUs'), spacing: s.design?.spacing });
+  const open = sectionOpen(s.id, s.anchor, { band, labelledBy: title ? id : null, label: title ? null : f(demo ? 'formDemo' : 'formContact'), spacing: s.design?.spacing });
   const card = html`<div class="form-card">${formHtml}${success}</div>`;
   return variant === 'split'
     ? html`${open}<div class="wrap form-split"><div>${head}${aside}</div>${card}</div></section>`
