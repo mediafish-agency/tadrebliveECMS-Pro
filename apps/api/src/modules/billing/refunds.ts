@@ -390,7 +390,8 @@ async function drawNewestFirst(tx: TenantConn, refundId: number, studentId: numb
       returning p.id, t.x, t.payment_date
     ),
     ins as (
-      insert into refund_sources (refund_id, payment_id, amount) select ${refundId}::int, id, x from upd
+      -- newest payment first in id order too (an UPDATE … RETURNING has no order of its own)
+      insert into refund_sources (refund_id, payment_id, amount) select ${refundId}::int, id, x from upd order by payment_date desc, id desc
       returning payment_id, amount
     )
     select i.payment_id as "paymentId", i.amount::float8 as amount
