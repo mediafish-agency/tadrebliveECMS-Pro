@@ -10,7 +10,7 @@ import { Toast } from '../../../core/feedback/toast.service';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { dialogContext } from '../../../core/ui/dialogs';
 import { BilingualText } from '../../../shared/site-editor/bilingual-text';
-import { apiCode } from '../../../shared/site-editor/draft-saver';
+import { apiCode, httpStatus } from '../../../shared/site-editor/draft-saver';
 import { IconField } from '../../../shared/site-editor/icon-picker';
 import { CATEGORY_MODEL, POST_MODEL, postPublicPath, type CategoryRow } from './categories';
 import { slugify } from './new-page.dialog';
@@ -23,6 +23,16 @@ export interface NewPostData {
 }
 
 /** «مقال جديد»: the title (Arabic required), the address and, for help, the section; opens the editor. */
+/**
+ * The address is taken: the engine answers a unique (kind, slug) row with 422 `validation` and an issue `duplicate`
+ * (on its first column, `kind`), the CMS endpoints with 409 `cms_slug_taken`.
+ */
+export function slugTakenError(e: unknown): boolean {
+  if (apiCode(e) === 'cms_slug_taken' || apiCode(e) === 'unique') return true;
+  const issues = (e as { error?: { issues?: unknown } } | null)?.error?.issues;
+  return httpStatus(e) === 422 && Array.isArray(issues) && issues.some((i) => (i as { code?: unknown } | null)?.code === 'duplicate');
+}
+
 @Component({
   selector: 'ecms-new-post-dialog',
   imports: [FormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiChevron, TuiDataList, TuiDropdown, TuiError, TuiInput, TuiLabel, LabelFor, TuiSelect, TuiTextfield, BilingualText],
@@ -71,7 +81,7 @@ export class NewPostDialog {
   protected readonly busy = signal(false);
   private readonly taken = signal(false);
   protected readonly slugError = computed(() => {
-    if (this.taken()) return this.i18n.t('cms.pages.slugTaken');
+    if (this.taken()) return this.i18n.t('cms.post.slugTaken');
     if (!this.slug()) return null;
     return POST_SLUG_RE.test(this.slug()) && this.slug().length <= CMS_LIMITS.slugMax ? null : this.i18n.t('cms.post.slugInvalid');
   });
@@ -105,7 +115,7 @@ export class NewPostDialog {
       }));
       this.ctx.close({ id: rec.id });
     } catch (e) {
-      if (apiCode(e) === 'cms_slug_taken' || apiCode(e) === 'unique') this.taken.set(true);
+      if (slugTakenError(e)) this.taken.set(true);
       else this.toast.error(e);
     } finally {
       this.busy.set(false);
@@ -179,7 +189,7 @@ export class CategoryDialog {
   protected readonly busy = signal(false);
   private readonly taken = signal(false);
   protected readonly slugError = computed(() => {
-    if (this.taken()) return this.i18n.t('cms.pages.slugTaken');
+    if (this.taken()) return this.i18n.t('cms.category.slugTaken');
     if (!this.slug()) return null;
     return POST_SLUG_RE.test(this.slug()) ? null : this.i18n.t('cms.post.slugInvalid');
   });
@@ -210,7 +220,7 @@ export class CategoryDialog {
       else await firstValueFrom(this.model.create(CATEGORY_MODEL, values));
       this.ctx.close({ saved: true });
     } catch (e) {
-      if (apiCode(e) === 'unique' || apiCode(e) === 'cms_slug_taken') this.taken.set(true);
+      if (slugTakenError(e)) this.taken.set(true);
       else this.toast.error(e);
     } finally {
       this.busy.set(false);

@@ -695,6 +695,7 @@
     "icon": "Icon",
     "sort": "Order",
     "active": "Section shown",
-    "activeHint": "Hiding a section removes it from the help center without deleting its articles."
+    "activeHint": "Hiding a section removes it from the help center without deleting its articles.",
+    "slugTaken": "Another section already uses this address. Choose another one."
   }
 }
