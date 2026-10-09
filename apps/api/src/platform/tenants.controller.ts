@@ -1,8 +1,11 @@
-/** Platform console API (platform host only, platform admins). */
+/**
+ * Platform console API (platform host only). Roles (platform-perms.ts): reading centers `tenant:read`; creating,
+ * provisioning, suspending / activating and migrating them `tenant:provision`; custom domains `tenant-domain:<action>`.
+ */
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post } from '@nestjs/common';
 import type { CreateTenantResponse, ProvisionStatus } from '@ecms/shared';
 import type { z } from 'zod';
-import { PlatformApi } from '../auth/decorators.js';
+import { Can, PlatformApi } from '../auth/decorators.js';
 import { ZodPipe } from '../core/http/zod.pipe.js';
 import { DomainsService, type DomainInfo } from './domains.service.js';
 import { TenantsService, type TenantListItem } from './tenants.service.js';
@@ -14,50 +17,59 @@ export class TenantsController {
   constructor(private readonly tenants: TenantsService, private readonly domains: DomainsService) {}
 
   @Get()
+  @Can('tenant', 'read')
   list(): Promise<TenantListItem[]> {
     return this.tenants.list();
   }
 
   @Post()
+  @Can('tenant:provision')
   create(@Body(new ZodPipe(CreateTenantSchema)) body: CreateTenantInput): Promise<CreateTenantResponse> {
     return this.tenants.create(body);
   }
 
   @Get(':id/status')
+  @Can('tenant', 'read')
   status(@Param('id', ParseIntPipe) id: number): Promise<ProvisionStatus> {
     return this.tenants.status(id);
   }
 
   @Post(':id/suspend')
   @HttpCode(200)
+  @Can('tenant:provision')
   suspend(@Param('id', ParseIntPipe) id: number): Promise<ProvisionStatus> {
     return this.tenants.suspend(id);
   }
 
   @Post(':id/activate')
   @HttpCode(200)
+  @Can('tenant:provision')
   activate(@Param('id', ParseIntPipe) id: number): Promise<ProvisionStatus> {
     return this.tenants.activate(id);
   }
 
   @Post(':id/retry')
   @HttpCode(200)
+  @Can('tenant:provision')
   retry(@Param('id', ParseIntPipe) id: number): Promise<ProvisionStatus> {
     return this.tenants.retry(id);
   }
 
   @Post(':id/migrate')
   @HttpCode(200)
+  @Can('tenant:provision')
   migrate(@Param('id', ParseIntPipe) id: number): Promise<ProvisionStatus> {
     return this.tenants.migrate(id);
   }
 
   @Get(':id/domains')
+  @Can('tenant-domain', 'read')
   listDomains(@Param('id', ParseIntPipe) id: number): Promise<DomainInfo[]> {
     return this.domains.list(id);
   }
 
   @Post(':id/domains')
+  @Can('tenant-domain', 'create')
   addDomain(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(AddDomainSchema)) body: z.infer<typeof AddDomainSchema>): Promise<DomainInfo> {
     return this.domains.add(id, body.domain);
   }
@@ -70,11 +82,13 @@ export class PlatformDomainsController {
 
   @Post(':id/verify')
   @HttpCode(200)
+  @Can('tenant-domain', 'update')
   verify(@Param('id', ParseIntPipe) id: number): Promise<DomainInfo> {
     return this.domains.verify(id);
   }
 
   @Delete(':id')
+  @Can('tenant-domain', 'delete')
   async remove(@Param('id', ParseIntPipe) id: number): Promise<{ ok: true }> {
     await this.domains.remove(id);
     return { ok: true };

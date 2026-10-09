@@ -3,7 +3,7 @@
  * so login / refresh / guards are written once. Pick one with accountsFor(ctx()).
  */
 import { UnauthorizedException } from '@nestjs/common';
-import { e164ToLocal, normalizeEgMobile, normalizeUserSettings, type SessionUser, type UserSettings } from '@ecms/shared';
+import { e164ToLocal, isPlatformRole, normalizeEgMobile, normalizeUserSettings, platformPermsFor, type SessionUser, type UserSettings } from '@ecms/shared';
 import { eq, or, sql } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import { platformAdmins } from '../db/platform.schema.js';
@@ -149,17 +149,27 @@ export class PlatformAccounts implements AccountRepo {
       .where(eq(platformAdmins.id, id));
   }
 
+  /**
+   * The admin's role «فريق المنصة» (platform_admins.role) → its permissions (platform-perms.ts platformPermsFor):
+   * `owner` holds `*` and is the only `isOwner`; an unknown role gets no permission at all (never `*`). `roles` is the
+   * one role, so the console can show it.
+   */
   async loadAuthUser(id: number): Promise<AuthUser | null> {
-    const [a] = await this.db.select().from(platformAdmins).where(eq(platformAdmins.id, id)).limit(1);
+    const [a] = await this.db.select({ id: platformAdmins.id, name: platformAdmins.name, role: platformAdmins.role, tokenVersion: platformAdmins.tokenVersion, active: platformAdmins.active })
+      .from(platformAdmins).where(eq(platformAdmins.id, id)).limit(1);
     if (!a || !a.active) return null;
-    return { id: a.id, name: a.name, kind: 'platform', isOwner: true, roles: ['platform_admin'], perms: new Set(['*']), teacherId: null, tokenVersion: a.tokenVersion };
+    const role = isPlatformRole(a.role) ? a.role : null;
+    return {
+      id: a.id, name: a.name, kind: 'platform', isOwner: role === 'owner', roles: role ? [role] : [], perms: new Set(platformPermsFor(role)),
+      teacherId: null, tokenVersion: a.tokenVersion,
+    };
   }
 
   async sessionUser(user: AuthUser): Promise<SessionUser> {
     const [a] = await this.db.select({ email: platformAdmins.email, settings: platformAdmins.settings }).from(platformAdmins).where(eq(platformAdmins.id, user.id)).limit(1);
     return {
-      id: user.id, name: user.name, login: a?.email ?? '', kind: 'platform', isOwner: true, roles: user.roles,
-      perms: ['*'], teacherId: null, settings: normalizeUserSettings(a?.settings as Partial<UserSettings> | undefined),
+      id: user.id, name: user.name, login: a?.email ?? '', kind: 'platform', isOwner: user.isOwner, roles: user.roles,
+      perms: [...user.perms], teacherId: null, settings: normalizeUserSettings(a?.settings as Partial<UserSettings> | undefined),
     };
   }
 
