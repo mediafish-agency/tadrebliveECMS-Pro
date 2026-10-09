@@ -10,12 +10,26 @@ import type { RawCategory, RawMedia, RawPage, RawPlanRow, RawPost, RawRedirect, 
 
 export const SITE_POOL_MAX = 2;
 
+/**
+ * Session settings of every connection: read-only, and no statement may wait long — a lock held by a migration or a
+ * stalled server must never pin one of the two connections (the epoch poll would stop, `/signin` lookups would queue).
+ */
+export const SITE_SESSION_OPTIONS = '-c default_transaction_read_only=on -c statement_timeout=5000 -c lock_timeout=2000 -c idle_in_transaction_session_timeout=30000';
+
+/**
+ * Client-side bound of a query: a network that drops packets (no RST) leaves the server's statement_timeout unheard,
+ * so the client gives up too; the pool then discards that connection (released with the error).
+ */
+export const SITE_QUERY_TIMEOUT_MS = 8_000;
+
 export function createSitePool(): pg.Pool {
   const e = env();
-  const common = { max: SITE_POOL_MAX, idleTimeoutMillis: 60_000, connectionTimeoutMillis: 8_000, keepAlive: true, application_name: 'ecms-site' };
+  const common = {
+    max: SITE_POOL_MAX, idleTimeoutMillis: 60_000, connectionTimeoutMillis: 8_000, query_timeout: SITE_QUERY_TIMEOUT_MS, keepAlive: true, application_name: 'ecms-site',
+  };
   const pool = e.SITE_DATABASE_URL
-    ? new pg.Pool({ ...common, connectionString: e.SITE_DATABASE_URL, ssl: baseConn().ssl, options: '-c default_transaction_read_only=on' })
-    : new pg.Pool({ ...baseConn(), ...common, database: e.PLATFORM_DB, options: '-c default_transaction_read_only=on' });
+    ? new pg.Pool({ ...common, connectionString: e.SITE_DATABASE_URL, ssl: baseConn().ssl, options: SITE_SESSION_OPTIONS })
+    : new pg.Pool({ ...baseConn(), ...common, database: e.PLATFORM_DB, options: SITE_SESSION_OPTIONS });
   // a dropped connection must reject its query, never crash the process
   pool.on('error', () => undefined);
   pool.on('connect', (client) => client.on('error', () => undefined));
@@ -58,6 +72,7 @@ export class PgSiteSource implements SiteSource {
 
   async load(): Promise<SiteData> {
     const c = await this.pool.connect();
+    let failed: Error | undefined;
     try {
       // one consistent view of everything a publish changes together
       await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
@@ -70,10 +85,12 @@ export class PgSiteSource implements SiteSource {
       await c.query('COMMIT');
       return { epoch: Number(epochRows[0]?.epoch ?? 0), pages, globals, posts, categories, redirects, media, plans, settings };
     } catch (e) {
+      failed = e instanceof Error ? e : new Error(String(e));
       await c.query('ROLLBACK').catch(() => undefined);
       throw e;
     } finally {
-      c.release();
+      // a failed load (a timeout above all) may leave the connection mid-query: the pool discards it
+      c.release(failed);
     }
   }
 

@@ -161,6 +161,7 @@ export const CHROME = {
   signinShape: l('هذا الرابط غير صحيح. استخدم الحروف الإنجليزية الصغيرة والأرقام والشرطة فقط.', 'This address is not valid. Use lowercase English letters, digits and hyphens only.'),
   signinNotFound: l('لا يوجد مركز بهذا الرابط. تحقق منه، أو استخدم «نسيت رابط مركزك؟».', 'No center has this address. Check it, or use “Forgot your center’s address?”.'),
   signinRate: l('محاولات كثيرة في وقت قصير. حاول مرة أخرى بعد قليل.', 'Too many attempts in a short time. Try again shortly.'),
+  signinUnavailable: l('تعذّر البحث عن مركزك الآن. حاول مرة أخرى بعد قليل.', 'We could not look up your center right now. Try again shortly.'),
   signinCustomDomain: l('إن كان لمركزك نطاق خاص، فيمكنك الدخول منه مباشرة.', 'If your center uses its own domain, you can sign in there directly.'),
   findH1: l('نسيت رابط مركزك؟', 'Forgot your center’s address?'),
   findLead: l('أدخل رقم المحمول الذي سجّلت به مركزك، وبعد التحقق منه نعرض لك روابط مراكزك.', 'Enter the mobile number you registered your center with; once it is verified we show you your centers’ addresses.'),

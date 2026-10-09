@@ -39,7 +39,7 @@ export type SiteView =
   | { kind: 'help-category'; category: SiteCategoryView }
   | { kind: 'help-article'; category: SiteCategoryView; post: SitePostView }
   | { kind: 'help-search'; q: string; results: readonly SitePostView[] | 'short' | 'rate' }
-  | { kind: 'signin'; find: boolean; value?: string; error?: 'required' | 'shape' | 'not_found' | 'rate' | null; baseDomain: string }
+  | { kind: 'signin'; find: boolean; value?: string; error?: 'required' | 'shape' | 'not_found' | 'rate' | 'unavailable' | null; baseDomain: string }
   | { kind: 'not-found' }
   | { kind: 'error' };
 
@@ -225,7 +225,9 @@ function helpSearch(ctx: RenderCtx, q: string, results: readonly SitePostView[] 
 function signin(ctx: RenderCtx, v: Extract<SiteView, { kind: 'signin' }>): View {
   const { lang } = ctx;
   if (v.find) return findCenter(ctx, v.baseDomain);
-  const errors = { required: t('signinRequired', lang), shape: t('signinShape', lang), not_found: t('signinNotFound', lang), rate: t('signinRate', lang) } as const;
+  const errors = {
+    required: t('signinRequired', lang), shape: t('signinShape', lang), not_found: t('signinNotFound', lang), rate: t('signinRate', lang), unavailable: t('signinUnavailable', lang),
+  } as const;
   const error = v.error ? errors[v.error] : '';
   const id = 'signin-center';
   const field = html`<div class="field"><label for="${id}">${t('signinLabel', lang)}</label><span class="slug-input" dir="ltr"><input${attrs({

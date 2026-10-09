@@ -218,15 +218,17 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
     if (path === '/signin') {
       if (Object.hasOwn(query, 'center')) {
         const value = query['center']!.slice(0, 253);
-        const view = (error: 'required' | 'shape' | 'not_found' | 'rate'): Planned => ({ type: 'view', view: { kind: 'signin', find: false, value, error, baseDomain: d.tenantBaseDomain }, lang, path: fullPath, query: {}, cache: false });
+        const view = (error: 'required' | 'shape' | 'not_found' | 'rate' | 'unavailable'): Planned => ({ type: 'view', view: { kind: 'signin', find: false, value, error, baseDomain: d.tenantBaseDomain }, lang, path: fullPath, query: {}, cache: false });
         if (!value.trim()) return view('required');
         const slug = slugFromSigninInput(value, d.tenantBaseDomain);
         if (!slug) return view('shape');
         if (!d.limits.signin.take(clientIp(req))) return view('rate');
+        // the DB not answering is not «no such center»: the visitor is told to retry
         const exists = await d.store.source.tenantExists(slug).catch((e: unknown) => {
           d.log('error', 'site_signin_lookup_failed', { error: String((e as Error)?.message ?? e) });
-          return false;
+          return null;
         });
+        if (exists === null) return view('unavailable');
         if (!exists) return view('not_found');
         // only an existing center's own address: never a host taken from the input (no open redirect)
         const host = `${slug}.${d.tenantBaseDomain}`;

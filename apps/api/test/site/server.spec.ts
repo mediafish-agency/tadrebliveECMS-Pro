@@ -14,6 +14,7 @@ import { siteKeyMatches } from '../../src/site-kit/site-key.js';
 import type { WebAssets } from '../../src/site/assets.js';
 import { fontUrl, spaIndexResponse } from '../../src/site/assets.js';
 import { HtmlCache, PayloadCache, PAYLOAD_MAX_BYTES, etagMatches, htmlCacheKey, weakEtag } from '../../src/site/cache.js';
+import { SITE_QUERY_TIMEOUT_MS, SITE_SESSION_OPTIONS } from '../../src/site/db.js';
 import { WindowLimiter } from '../../src/site/limiter.js';
 import { clientIp, createSiteServer, isInternalCaller, parseQuery, trackingQuery } from '../../src/site/server.js';
 import { SiteStore, buildSnapshot, type SiteData, type SiteSource } from '../../src/site/store.js';
@@ -65,7 +66,10 @@ class MemorySource implements SiteSource {
   searches = 0;
   async epoch() { return this.epochNow; }
   async load() { this.loads++; return data(this.epochNow); }
-  async tenantExists(slug: string) { return slug === 'nour'; }
+  async tenantExists(slug: string) {
+    if (slug === 'dbdown') throw new Error('Query read timeout');
+    return slug === 'nour';
+  }
   async searchHelp(q: string) { this.searches++; return q.includes('إيصال') ? [1] : []; }
 }
 
@@ -188,6 +192,11 @@ describe('ecms-site routes', () => {
       expect(r.headers['cache-control'], q).toBe('no-store');
     }
     expect((await call('/signin?find=1')).body).toContain('data-find-center');
+    // the DB not answering is never «no such center»
+    const down = await call('/signin?center=dbdown', { headers: { 'X-Forwarded-For': '203.0.113.70' } });
+    expect([down.status, down.headers['location'], down.headers['cache-control']]).toEqual([200, undefined, 'no-store']);
+    expect(down.body).toContain('تعذّر البحث عن مركزك الآن');
+    expect(down.body).not.toContain('لا يوجد مركز');
   });
 
   it('rate-limits /signin lookups and help searches per client (Caddy’s last X-Forwarded-For entry)', async () => {
@@ -372,6 +381,14 @@ describe('the purge endpoint /__site/*', () => {
 });
 
 describe('pieces behind the server', () => {
+  it('the DB session is read-only and no statement waits long (server and client side)', () => {
+    expect(SITE_SESSION_OPTIONS).toContain('default_transaction_read_only=on');
+    expect(SITE_SESSION_OPTIONS).toMatch(/statement_timeout=\d+/);
+    expect(SITE_SESSION_OPTIONS).toMatch(/lock_timeout=\d+/);
+    expect(SITE_QUERY_TIMEOUT_MS).toBeGreaterThan(5000);
+    expect(SITE_QUERY_TIMEOUT_MS).toBeLessThanOrEqual(10_000);
+  });
+
   it('site key: the API’s HKDF derivation (empty salt, info ecms:site-key), compared in constant time', () => {
     expect(KEY).toBe('5n_2mpMq5MCheSaXfWXFZAtRlIT2NwBCPOwXE5OVDE0');
     // the vector shared with the API's cms/site-key.ts siteKeyFrom() (its tokens.spec secret: 32 bytes of 7)
