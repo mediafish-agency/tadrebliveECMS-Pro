@@ -81,10 +81,14 @@ describe('site-kit seam', () => {
   it('escapes every value', () => {
     const d = doc();
     d.seo.title.ar = '</title><script>alert(1)</script>';
+    // without a hero the page title is the h1 (with one, the hero's title is)
+    d.sections = d.sections.filter((s) => s.type !== 'hero');
     const r = renderPreviewDocument(draft(page(d, { title: { ar: '<img src=x onerror=alert(1)>', en: '' } })));
-    expect(r.html).not.toContain('<script>');
+    expect(r.html).not.toContain('<script>alert');
     expect(r.html).not.toContain('<img');
-    expect(r.html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+    // numbers in visible text are left-to-right isolates (num.ts), so the «1» sits in a <bdi>
+    expect(r.html).toContain('&lt;img src=x onerror=alert(<bdi dir="ltr">1</bdi>)&gt;');
+    expect(r.html).toContain('&lt;/title&gt;&lt;script&gt;alert(1)&lt;/script&gt;');
   });
 
   it('never lets a bad section break the page: left out live, listed in the preview', () => {
