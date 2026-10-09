@@ -325,7 +325,13 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
     - C1a (Signal Pro addendum in DESIGN.md §9, M1.1 mock in docs/design/mock, copy deck docs/design/copy, PRIVACY.md).
   - O1 Odoo addons `mf_ecms_billing_api` + `mf_ecms_billing_otp` were written in /mnt/D/Dev27/odoo19/mediafish/{mediafish_accounting,mediafish_mobile_apps}. They are not committed (the Odoo repos hold the developer's uncommitted work) and pass 82 tests on a throw-away DB.
   - **M1.1: the owner APPROVED the design on 2026-10-08.** The mock is at https://claude.ai/artifact/MuxSZexPUpgWTcAMwVr3bD.
-  - Stage 2 workflow wf_24ad96db-d71 is running: p1-0b (saas-p1-0b in s-p10), then I1/A1/A2/A3/S1/C1b/W1/W2/W3 in worktrees ~/ecms-wt/s-* (ports 332x/432x) plus O2 (Odoo Phase 2).
+  - **Stage 2 (2026-10-08/09).** The workflow wf_24ad96db-d71 hit the account session limit.
+    - p1-0b finished and was merged into int (8569e25).
+    - A3 (saas-a3, dfbe45b + a7e9cef) and C1b (saas-c1b, 6c2904f + 00bc8a8) committed complete work, but their reviews never ran.
+    - I1, A1, A2, S1, W1, W2 and W3 were cut off mid-build. Their uncommitted work is in ~/ecms-wt/s-*.
+    - O2 has partial files in mf_ecms_billing_api.
+    - Resumed 2026-10-09 with individual background agents. Wave 1: S1, A1, A2, W1, W3 builders, plus review-and-fix for A3 and C1b. Wave 2 next: I1, W2, O2, then reviews.
+    - Worktrees and ports: s-i1 3320, s-a1 3321, s-a2 3322, s-a3 3323, s-s1 3324 (site 3424), s-c1 3325, s-w1 3326, s-w2 3327, s-w3 3328 (web = 43xx).
   - **Release 0 code DEPLOYED 2026-10-08 21:33: PRODUCTION = ec44c4e** (saas-r0; VERSION carries `markers=admin-base-capable`). The owner approved it.
     - Backup ran at 21:28.
     - Migrations: 0 failed.
