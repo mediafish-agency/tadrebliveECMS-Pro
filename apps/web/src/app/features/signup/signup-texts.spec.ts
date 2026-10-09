@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { L, SignupTextsGlobal } from '@ecms/shared';
-import { fillPlaceholders, nowrap, signupText } from './signup-texts';
+import { consentParts, fillPlaceholders, nowrap, signupText } from './signup-texts';
 
 const l = (ar: string, en = ''): L => ({ ar, en });
 const TEXTS: SignupTextsGlobal = {
@@ -50,5 +50,17 @@ describe('nowrap', () => {
   it('keeps the mobile on one line (no-break spaces), the bidi marks untouched', () => {
     expect(nowrap('010 1234 5678')).toBe('010\u00a01234\u00a05678');
     expect(nowrap('\u2066010\u200e 1234\u2069')).toBe('\u2066010\u200e\u00a01234\u2069');
+  });
+});
+
+describe('consentParts: a consent label around its legal link', () => {
+  const NAMES = { terms: 'الشروط والأحكام', privacy: 'سياسة الخصوصية', link: '' };
+  it('splits at the marker; without one the link follows the text', () => {
+    expect(consentParts('أوافق على {{terms}}.', '{{terms}}', NAMES)).toEqual(['أوافق على ', '.']);
+    expect(consentParts('أوافق على الشروط', '{{terms}}', NAMES)).toEqual(['أوافق على الشروط ', '']);
+  });
+  it('the other page named in the same CMS label reads as plain text, never as a placeholder', () => {
+    expect(consentParts('أوافق على {{terms}} و{{privacy}}.', '{{terms}}', NAMES)).toEqual(['أوافق على ', ' وسياسة الخصوصية.']);
+    expect(consentParts('{{link}} {{terms}}', '{{terms}}', NAMES)).toEqual([' ', '']);
   });
 });

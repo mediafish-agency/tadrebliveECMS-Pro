@@ -8,17 +8,13 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { PhoneInput } from '../../shared/ui/phone-input';
 import { formTick } from './form-tick';
 import { sitePath } from './signup-context';
+import { consentParts, fillPlaceholders } from './signup-texts';
 import { SignupStore } from './signup.store';
 
 /** «اسمك»: at least two letters once spaces and punctuation are gone. */
 const ownerNameValidator = (c: AbstractControl): ValidationErrors | null =>
   cleanName(String(c.value ?? '')).replace(/[^\p{L}]/gu, '').length >= 2 ? null : { ownerName: true };
 
-/** A consent label around its legal page link: the text before and after `{{link}}` (no placeholder = text, then the link). */
-export function linkParts(text: string, marker: string): [string, string] {
-  const i = text.indexOf(marker);
-  return i < 0 ? [`${text} `, ''] : [text.slice(0, i), text.slice(i + marker.length)];
-}
 /** Stand-in for `{{link}}` while a label is translated (never typed by anyone). */
 const LINK_MARK = '⁣link⁣';
 
@@ -131,9 +127,13 @@ export class DetailsStep {
     const own = cms?.[this.i18n.lang()]?.trim() ?? '';
     return own || this.i18n.t(key, { link: LINK_MARK });
   }
-  readonly terms = computed(() => linkParts(this.label(this.store.config()?.texts?.termsLabel, 'signup.details.terms'), this.markOf('terms')));
-  readonly privacy = computed(() => linkParts(this.label(this.store.config()?.texts?.privacyLabel, 'signup.details.privacy'), this.markOf('privacy')));
-  readonly marketing = computed(() => this.label(this.store.config()?.texts?.marketingLabel, 'signup.details.marketing'));
+  readonly terms = computed(() => consentParts(this.label(this.store.config()?.texts?.termsLabel, 'signup.details.terms'), this.markOf('terms'), this.pageNames()));
+  readonly privacy = computed(() => consentParts(this.label(this.store.config()?.texts?.privacyLabel, 'signup.details.privacy'), this.markOf('privacy'), this.pageNames()));
+  readonly marketing = computed(() => fillPlaceholders(this.label(this.store.config()?.texts?.marketingLabel, 'signup.details.marketing'), this.pageNames()));
+  /** the legal pages' names for a placeholder left in a CMS label (shown as plain text) */
+  private pageNames(): Record<string, string> {
+    return { terms: this.i18n.t('signup.legal.terms'), privacy: this.i18n.t('signup.legal.privacy'), link: '' };
+  }
 
   /** The i18n texts carry LINK_MARK; a CMS text writes the placeholder itself: `{{link}}`, or `{{terms}}` / `{{privacy}}`. */
   private markOf(which: 'terms' | 'privacy'): string {

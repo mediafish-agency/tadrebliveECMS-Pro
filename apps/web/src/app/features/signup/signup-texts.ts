@@ -25,3 +25,14 @@ export function signupText(
 
 /** A short value that must not break across lines (the mobile «010 1234 5678» inside a sentence): no-break spaces. */
 export const nowrap = (s: string): string => s.replace(/ /g, '\u00a0');
+
+/**
+ * A consent label split around its legal page link (the text before and after `marker`; no marker = the text, then the
+ * link). A CMS label may name the other page too («أوافق على {{terms}} و{{privacy}}.»): any placeholder left in the
+ * parts reads as that page's name in plain text (`names`), never as `{{privacy}}`.
+ */
+export function consentParts(text: string, marker: string, names: Readonly<Record<string, string>>): [string, string] {
+  const i = text.indexOf(marker);
+  const [before, after] = i < 0 ? [`${text} `, ''] : [text.slice(0, i), text.slice(i + marker.length)];
+  return [fillPlaceholders(before, names), fillPlaceholders(after, names)];
+}
