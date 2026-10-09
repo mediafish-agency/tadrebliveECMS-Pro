@@ -11,6 +11,7 @@ import { runInPlatformTx } from '../core/tenancy/tenant-context.js';
 import { platformDb } from '../db/platform-db.js';
 import { cmsPages, cmsPosts } from '../db/platform.schema.js';
 import type { PlatformConn, PlatformDb } from '../db/types.js';
+import { declareJob, recordJobRun } from '../platform/job-status.js';
 import { raiseOpsAlert } from '../platform/ops-alerts.js';
 import { platformAuditLog } from '../platform/audit.js';
 import { PagesService } from './pages.service.js';
@@ -18,6 +19,7 @@ import { PostsService } from './posts.service.js';
 
 const START_DELAY_MS = 10_000;
 const EVERY_MS = 60_000;
+const JOB_NAME = 'cms-publish';
 
 export const cmsPublishJobEnabled = (): boolean => !process.env['VITEST'] && process.env['NODE_ENV'] !== 'test';
 
@@ -43,10 +45,19 @@ export class CmsPublishJob implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit(): void {
     if (!cmsPublishJobEnabled()) return;
-    this.startTimer = setTimeout(() => void this.tick(), START_DELAY_MS);
+    declareJob(JOB_NAME);
+    this.startTimer = setTimeout(() => this.scheduledTick(), START_DELAY_MS);
     this.startTimer.unref();
-    this.timer = setInterval(() => void this.tick(), EVERY_MS);
+    this.timer = setInterval(() => this.scheduledTick(), EVERY_MS);
     this.timer.unref();
+  }
+
+  /** A timer's pass: reported to /admin/health (platform/job-status.ts); a failure is logged, never thrown. */
+  private scheduledTick(): void {
+    this.tick().then(() => recordJobRun(JOB_NAME), (e: unknown) => {
+      recordJobRun(JOB_NAME, e);
+      this.log.warn(JSON.stringify({ msg: 'scheduled publishing failed', err: e instanceof Error ? e.message : String(e) }));
+    });
   }
 
   onModuleDestroy(): void {

@@ -11,7 +11,7 @@
  * or without ECMS_SECRET_KEY.
  */
 import { sql } from 'drizzle-orm';
-import { SITE_INTERNAL_PATHS, SITE_KEY_HEADER, SITE_SCOPE_PLATFORM, type SitePurgeRequest } from '@ecms/shared';
+import { SITE_INTERNAL_PATHS, SITE_KEY_HEADER, SITE_SCOPE_PLATFORM, cairoToday, type SitePurgeRequest } from '@ecms/shared';
 import { env } from '../config/env.js';
 import { maybeCtx, queueAfterCommit } from '../core/tenancy/tenant-context.js';
 import type { PlatformConn } from '../db/types.js';
@@ -43,6 +43,50 @@ export function setPurgeTargetForTests(target: PurgeTarget | null | undefined): 
   targetOverride = target;
 }
 
+/** This process's purges today (Cairo day), for /admin/health; they restart with the process. */
+const stats = { day: '', sent: 0, failed: 0, lastAt: null as Date | null };
+
+function count(outcome: 'sent' | 'failed', now = new Date()): void {
+  const day = cairoToday(now);
+  if (stats.day !== day) Object.assign(stats, { day, sent: 0, failed: 0 });
+  stats[outcome]++;
+  stats.lastAt = now;
+}
+
+export interface SitePurgeStats {
+  lastPurgeAt: string | null;
+  purgesToday: number;
+  purgeFailuresToday: number;
+}
+
+export function sitePurgeStats(now: Date = new Date()): SitePurgeStats {
+  const today = stats.day === cairoToday(now);
+  return { lastPurgeAt: stats.lastAt?.toISOString() ?? null, purgesToday: today ? stats.sent : 0, purgeFailuresToday: today ? stats.failed : 0 };
+}
+
+/** What ecms-site's loopback `GET /__site/health` says with the site key (null: not running, or no answer in 1 s). */
+export interface SiteHealth {
+  ok: boolean;
+  epoch: number | null;
+  cacheEntries: number | null;
+  cacheBytes: number | null;
+}
+
+export async function fetchSiteHealth(): Promise<SiteHealth | null> {
+  const target = purgeTarget();
+  if (!target) return null;
+  try {
+    const res = await fetch(target.url.replace(SITE_INTERNAL_PATHS.purge, SITE_INTERNAL_PATHS.health), {
+      headers: { [SITE_KEY_HEADER]: target.key }, redirect: 'manual', signal: AbortSignal.timeout(1_000),
+    });
+    const b = (await res.json().catch(() => null)) as { ok?: unknown; epoch?: unknown; html?: { entries?: unknown; bytes?: unknown } } | null;
+    const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+    return { ok: res.ok && b?.ok === true, epoch: num(b?.epoch), cacheEntries: num(b?.html?.entries), cacheBytes: num(b?.html?.bytes) };
+  } catch {
+    return null;
+  }
+}
+
 /** One purge call. Never throws: a failure is logged and raised as an ops alert. */
 export async function sendSitePurge(scope: string, epoch: number): Promise<PurgeOutcome> {
   const target = purgeTarget();
@@ -58,8 +102,10 @@ export async function sendSitePurge(scope: string, epoch: number): Promise<Purge
     });
     await res.arrayBuffer().catch(() => undefined);
     if (!res.ok) throw new Error(`status ${res.status}`);
+    count('sent');
     return 'sent';
   } catch (e) {
+    count('failed');
     const error = e instanceof Error ? e.message : String(e);
     console.warn(JSON.stringify({ level: 'warn', msg: 'site purge failed', scope, epoch, err: error }));
     await raiseOpsAlert({ kind: 'purge_failed', severity: 'warning', subject: scope, details: { epoch, error } });

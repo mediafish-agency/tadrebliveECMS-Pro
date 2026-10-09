@@ -45,6 +45,7 @@ const CASES: Case[] = [
   { name: 'secrets status', method: 'GET', path: '/api/platform/secrets', allowed: ['owner'] },
   { name: 'secret write (bad body → 422 when allowed)', method: 'PUT', path: '/api/platform/secrets/ga4.api_secret', body: {}, allowed: ['owner'] },
   { name: 'ops alert ack (unknown id → 404 when allowed)', method: 'POST', path: '/api/platform/ops-alerts/999999/ack', allowed: ['owner', 'accounting'] },
+  { name: 'health «الحالة»', method: 'GET', path: '/api/platform/health', allowed: ['owner', 'support', 'accounting'] },
   { name: 'centers list', method: 'GET', path: '/api/platform/tenants', allowed: ['owner', 'sales', 'support', 'accounting'] },
   { name: 'center status', method: 'GET', path: () => `/api/platform/tenants/${tenantId}/status`, allowed: ['owner', 'sales', 'support', 'accounting'] },
   { name: 'center create (empty body → 422 when allowed)', method: 'POST', path: '/api/platform/tenants', body: {}, allowed: ['owner', 'support'] },

@@ -6,10 +6,11 @@
  *  - Web Vitals flush       every 5 min, and at shutdown (RumService)
  *  - metrics rollup         every hour (MetricsService)
  *  - retention purge        once per Cairo day, checked hourly (RetentionService)
- * A failed run is logged and retried at the next interval.
+ * A failed run is logged and retried at the next interval. Each run is reported to /admin/health (platform/job-status.ts).
  */
 import { Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import { cairoToday } from '@ecms/shared';
+import { declareJob, recordJobRun } from '../platform/job-status.js';
 import { RumService } from './analytics/rum.js';
 import { LifecycleService } from './lifecycle/lifecycle.service.js';
 import { MetricsService } from './metrics/metrics.service.js';
@@ -58,11 +59,16 @@ export class CommerceJobs implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   private every(name: string, ms: number, fn: () => Promise<unknown>): void {
+    declareJob(name);
     const run = () => {
       if (this.running.has(name)) return;
       this.running.add(name);
       void fn()
-        .catch((e: unknown) => this.log.warn({ msg: 'commerce job failed', job: name, err: e instanceof Error ? e.message : String(e) }))
+        .then(() => recordJobRun(name))
+        .catch((e: unknown) => {
+          recordJobRun(name, e);
+          this.log.warn({ msg: 'commerce job failed', job: name, err: e instanceof Error ? e.message : String(e) });
+        })
         .finally(() => this.running.delete(name));
     };
     const first = setTimeout(run, START_DELAY_MS);

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { PlatformHealthController, PlatformHealthService } from './admin-actions/health.js';
 import { OpsAlertsController } from './admin-actions/ops-alerts.controller.js';
 import { PlatformDashboardController } from './dashboard/dashboard.controller.js';
 import { DashboardService } from './dashboard/dashboard.service.js';
@@ -14,13 +15,14 @@ import { StaffService } from './staff/staff.service.js';
  *    `platform-admin` lists / edits / archives them through StaffHooks (staff:manage, last owner kept, audited);
  *  - `GET /api/platform/{dashboard,badges}`;
  *  - `GET|PUT /api/platform/settings/:key`, `GET /api/platform/secrets`, `PUT /api/platform/secrets/:key`;
- *  - `POST /api/platform/ops-alerts/:id/ack` (admin-actions/**: any other console action goes there too).
+ *  - `POST /api/platform/ops-alerts/:id/ack` and `GET /api/platform/health` (admin-actions/**: any other console action
+ *    goes there too).
  * Roles → permissions: auth/accounts.ts (platformPermsFor). Every route is @PlatformApi() + @Can(...); the route
  * inventory (test/auth/route-inventory.spec.ts) lists and checks them. The subscription overrides, signup decisions and
  * Odoo integration endpoints are A1's (CommerceModule).
  */
 @Module({
-  controllers: [PlatformDashboardController, StaffController, PlatformSettingsController, OpsAlertsController],
-  providers: [DashboardService, StaffService, StaffHooks, PlatformSettingsService],
+  controllers: [PlatformDashboardController, StaffController, PlatformSettingsController, OpsAlertsController, PlatformHealthController],
+  providers: [DashboardService, StaffService, StaffHooks, PlatformSettingsService, PlatformHealthService],
 })
 export class PlatformConsoleModule {}
