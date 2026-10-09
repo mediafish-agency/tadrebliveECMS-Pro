@@ -77,6 +77,11 @@ export class CreateCenterPage {
   protected readonly ctx = inject(AppContext);
   protected readonly i18n = inject(I18nService);
   protected readonly access = inject(PlatformAccess);
+  /**
+   * «مركز مؤسس» is a subscription override (§4.6: accounting or owner, subscription:override); support creates centers
+   * (tenant:provision) on a standard trial only, and the owner or accounting makes one founding from its page.
+   */
+  protected readonly canFound = computed(() => this.access.can('subscription:override'));
   private api = inject(PlatformApi);
   private models = inject(ModelApi);
   private toast = inject(Toast);
@@ -203,7 +208,7 @@ export class CreateCenterPage {
       nameEn: v.nameEn.trim() || null,
       ownerName: v.ownerName.trim(),
       ownerPhone: toE164(v.ownerPhone) ?? v.ownerPhone,
-      subscription: { planCode: v.start },
+      subscription: { planCode: this.canFound() ? v.start : SAAS_STANDARD_PLAN },
       ...(v.ownerPassword ? { ownerPassword: v.ownerPassword } : {}),
     };
     this.submitting.set(true);

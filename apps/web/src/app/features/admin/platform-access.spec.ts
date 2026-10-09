@@ -53,6 +53,13 @@ describe('PlatformAccess and the console route guards', () => {
     expect(as(role('sales')).access.can('lead:export')).toBe(true);
   });
 
+  it('«مركز مؤسس» at creation is a subscription override: support creates centers but on a standard trial only', () => {
+    const founds = (r: PlatformRole) => as(role(r)).access.can('tenant:provision') && as(role(r)).access.can('subscription:override');
+    expect(founds('owner')).toBe(true);
+    expect(founds('support')).toBe(false);
+    expect(as(role('support')).access.can('tenant:provision')).toBe(true);
+  });
+
   it('the team page needs staff:manage; platform-admin:read (assignee and actor names) does not open it', () => {
     const reader = { id: 5, roles: ['sales'], perms: [...platformPermsFor('sales'), 'platform-admin:read'], isOwner: false };
     expect(as(reader).open('staff')).toBe(false);

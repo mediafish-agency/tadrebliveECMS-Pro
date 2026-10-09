@@ -50,6 +50,7 @@
     "startTrialHint": "The center starts a free trial, then chooses monthly or yearly.",
     "startFounding": "Founding center (free)",
     "startFoundingHint": "Always free, no timers, never invoiced. Only for centers the management agreed with.",
+    "foundingByRole": "A founding center (free for good) is set by the owner or accounting from the center page once it exists.",
     "fromLead": "Filled in from the lead:"
   },
   "detail": {
@@ -116,7 +117,7 @@
     "center": "Center #{{id}}",
     "purposes": {
       "signup": "Signup codes",
-      "find_center": "«Find my center» codes",
+      "find_center": "“Find my center” codes",
       "portal_login": "Portal sign-in codes"
     },
     "subjects": {
@@ -202,7 +203,7 @@
     "title": "Center subscription",
     "founding": "Founding center",
     "reload": "Refresh",
-    "none": "This center has no subscription. See the «Center without a subscription» alert on the health page.",
+    "none": "This center has no subscription. See the “Center without a subscription” alert on the health page.",
     "readOnly": "Overrides and the event timeline are not available on this server yet; only the subscription itself is shown.",
     "cancelAtEnd": "Cancels at period end",
     "timeline": "Timeline",
@@ -331,7 +332,7 @@
     "vatNote": "Prices include 14% VAT, in Egyptian pounds.",
     "empty": "No plans yet",
     "free": "Free",
-    "noPrices": "No prices yet («Contact us» is shown)",
+    "noPrices": "No prices yet (“Contact us” is shown)",
     "perMonth": "a month",
     "perYear": "a year",
     "saving": "Save {{n}}",
@@ -366,7 +367,7 @@
     "reactivateTitle": "Make this price live again?",
     "reactivateMessage": "This price replaces the current price of the same period on the pricing page, and the current one is archived. Centers already subscribed keep their price.",
     "archiveTitle": "Archive this price?",
-    "archiveMessage": "This period will have no price on the pricing page («Contact us» shows instead). Subscriptions that use it keep it."
+    "archiveMessage": "This period will have no price on the pricing page (“Contact us” shows instead). Subscriptions that use it keep it."
   },
   "leads": {
     "boardTitle": "Leads pipeline",
@@ -379,7 +380,7 @@
     "boardCap": "The board shows the {{n}} newest leads; use the list for the rest.",
     "columnEmpty": "No leads in this status",
     "moveTo": "Move to",
-    "moved": "Moved to «{{status}}»",
+    "moved": "Moved to “{{status}}”",
     "contact": "Contact details",
     "pipeline": "Follow-up",
     "call": "Call",
@@ -463,11 +464,11 @@
         "instant": "Instant"
       },
       "modeHints": {
-        "off": "The site's signup button leads to «Book a demo».",
+        "off": "The site's signup button leads to “Book a demo”.",
         "assisted": "The owner signs up; the team approves before the center is provisioned.",
         "instant": "The owner verifies their mobile with a code and the center is provisioned at once."
       },
-      "instantWarning": "Instant signup needs verification codes sent through Odoo. Make sure «Test connection» and «Send a test code» succeed first.",
+      "instantWarning": "Instant signup needs verification codes sent through Odoo. Make sure “Test connection” and “Send a test code” succeed first.",
       "hourlyCap": "Per hour",
       "dailyCap": "Per day",
       "capsHint": "Above these numbers a new signup falls back to assisted."
@@ -522,7 +523,7 @@
       "budgets": "Daily code budgets",
       "budget": {
         "signup": "Signup",
-        "find_center": "«Forgot your center's link?»",
+        "find_center": "“Forgot your center's link?”",
         "portalPerCenterDaily": "Student portal (per center)"
       },
       "alertAtPct": "Alert at",
@@ -738,7 +739,7 @@
     "otpFailed": "Not delivered: {{n}}",
     "purpose": {
       "signup": "Signup",
-      "find_center": "«Forgot your center's link?»",
+      "find_center": "“Forgot your center's link?”",
       "portal_login": "Student portal",
       "admin_test": "Test codes"
     },

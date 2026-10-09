@@ -7,7 +7,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import {
   GOVERNORATE_OPTIONS, SAAS_PERIOD_OPTIONS, SIGNUP_STATUS_OPTIONS, STUDENTS_RANGE_OPTIONS, normalizeEgMobile, toLocalEgPhone,
-  type M2O, type ProvisionStatus, type SelectionOption, type SignupStatus,
+  type L, type M2O, type ProvisionStatus, type SelectionOption, type SignupStatus,
 } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { Toast } from '../../../core/feedback/toast.service';
@@ -74,7 +74,8 @@ export const SIGNUP_REASON_MAX = 500;
         <dt>{{ 'platform.signups.governorate' | transloco }}</dt><dd>{{ optionLabel(governorates, r.governorate) }}</dd>
         <dt>{{ 'platform.signups.students' | transloco }}</dt><dd>{{ optionLabel(ranges, r.studentsRange) }}</dd>
         <dt>{{ 'platform.signups.plan' | transloco }}</dt>
-        <dd><bdi dir="ltr" class="mono">{{ r.planCode || '—' }}</bdi>@if (r.periodPref) { · {{ optionLabel(periods, r.periodPref) }} }</dd>
+        <dd>@if (planName(); as name) { <bdi>{{ name | l }}</bdi> } @else { <bdi dir="ltr" class="mono">{{ r.planCode || '—' }}</bdi> }
+          @if (r.periodPref) { · {{ optionLabel(periods, r.periodPref) }} }</dd>
         <dt>{{ 'platform.signups.createdAt' | transloco }}</dt><dd class="num">{{ (r.createdAt | appDate: 'datetime') || '—' }}</dd>
         @if (r.tenantId) { <dt>{{ 'platform.signups.tenant' | transloco }}</dt><dd><bdi>{{ r.tenantId.display }}</bdi></dd> }
         @if (r.error) { <dt>{{ 'platform.signups.error' | transloco }}</dt><dd class="mono err" dir="auto">{{ r.error }}</dd> }
@@ -159,6 +160,8 @@ export class SignupDialog {
   protected readonly periods = SAAS_PERIOD_OPTIONS;
   protected readonly reasonMax = SIGNUP_REASON_MAX;
   readonly rec = signal<SignupRecord | null>(null);
+  /** the chosen plan's name (saas-plan by code); null = shown as its code */
+  readonly planName = signal<L | null>(null);
   readonly busy = signal(false);
   readonly mode = signal<'approve' | 'reject'>('approve');
   readonly reason = new FormControl('', { nonNullable: true, validators: [Validators.maxLength(SIGNUP_REASON_MAX)] });
@@ -200,6 +203,18 @@ export class SignupDialog {
     } catch (e) {
       this.toast.error(e);
       this.ctx.close(false);
+      return;
+    }
+    const code = this.rec()?.planCode;
+    if (!code) return;
+    try {
+      const r = await firstValueFrom(this.models.search<{ name: L | null; nameAr: string }>('saas-plan', {
+        domain: ['code', '=', code], fields: ['name', 'nameAr'], limit: 1,
+      }));
+      const p = r.records[0];
+      if (p) this.planName.set(p.name ?? { ar: p.nameAr, en: p.nameAr });
+    } catch {
+      /* the code stays (a role without saas-plan:read) */
     }
   }
 
