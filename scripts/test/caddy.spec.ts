@@ -196,6 +196,20 @@ describe('deploy/Caddyfile + deploy/caddy: static rules', () => {
   });
 });
 
+describe('scripts/deploy-caddy.sh: how it runs caddy on the VPS', () => {
+  const script = readFileSync(join(ROOT, 'scripts/deploy-caddy.sh'), 'utf8');
+
+  it('as the caddy user with plain `sudo -u` (Release 0\'s proven call); only a wildcard set\'s token goes through runuser, never an argument', () => {
+    expect(script).toContain('then AS=(sudo -u caddy); else AS=(); fi');
+    // sudo resets the environment and sudo-rs (Ubuntu 26.04) is not sure to honour --preserve-env: runuser keeps it
+    expect(script).not.toMatch(/^[^#\n]*sudo [^#\n]*--preserve-env/m);
+    expect(script).toMatch(/WILDCARD=1\n[\s\S]*?AS=\(runuser -u caddy --\)[\s\S]*?\nfi\n/);
+    expect(script).not.toMatch(/CF_API_TOKEN=\$|--env|env CF_API_TOKEN/);
+    // probes send the path as written (curl would clean /__site/health/.. itself)
+    expect(script).toMatch(/fetch\(\) \{\n\s+curl [^\n]*--path-as-is/);
+  });
+});
+
 // ── a real Caddy ──
 
 function findCaddy(): string | null {

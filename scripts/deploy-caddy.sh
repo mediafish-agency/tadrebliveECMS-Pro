@@ -71,12 +71,12 @@ STAGE=$1; ETC=$2; TS=$3; DRY=$4; PLATFORM=$5; CENTER=$6; SCHEME=$7; PORT=$8; REL
 NEW=$STAGE/Caddyfile; NEW_SNIPS=$STAGE/caddy
 LIVE=$ETC/Caddyfile; LIVE_SNIPS=$ETC/caddy
 BAK=$ETC/Caddyfile.bak-$TS; BAK_SNIPS=$ETC/caddy.bak-$TS; LOG=$ETC/deploy-caddy-$TS.log
-TMP=/tmp/deploy-caddy-$TS; mkdir -p "$TMP"
+TMP=$(mktemp -d /tmp/deploy-caddy-XXXXXX) || { echo "no temp directory: nothing changed"; rm -rf "$STAGE"; exit 1; }
 trap 'rm -rf "$TMP"' EXIT
 drop() { rm -rf "$STAGE"; }
 
-# run caddy as the caddy user when there is one (the log files it opens keep their owner)
-if id caddy >/dev/null 2>&1 && command -v sudo >/dev/null 2>&1; then AS=(sudo -u caddy --preserve-env=CF_API_TOKEN); else AS=(); fi
+# run caddy as the caddy user when there is one (the log files it opens keep their owner), as Release 0 did
+if id caddy >/dev/null 2>&1 && command -v sudo >/dev/null 2>&1; then AS=(sudo -u caddy); else AS=(); fi
 # the candidate's effective config (JSON): what it really routes, whatever the files look like (a snippet file that is
 # never imported routes nothing). adapt loads no module; a set it cannot adapt fails validate below.
 "${AS[@]}" caddy adapt --config "$NEW" --adapter caddyfile >"$TMP/new.json" 2>/dev/null || : >"$TMP/new.json"
@@ -88,6 +88,9 @@ if grep -qF '"name":"cloudflare"' "$TMP/new.json"; then
   if [ -r "$CADDY_ENV" ]; then
     while IFS= read -r line || [ -n "$line" ]; do case $line in CF_API_TOKEN=?*) export CF_API_TOKEN="${line#CF_API_TOKEN=}" ;; esac; done < "$CADDY_ENV"
   fi
+  # the token must reach `caddy validate`: sudo resets the environment (and sudo / sudo-rs differ on --preserve-env);
+  # runuser (util-linux) keeps it, never an argument
+  if [ ${#AS[@]} -gt 0 ]; then AS=(runuser -u caddy --); fi
 fi
 redact() { awk '{ t = ENVIRON["CF_API_TOKEN"]; if (t != "") while ((i = index($0, t)) > 0) $0 = substr($0, 1, i - 1) "<redacted>" substr($0, i + length(t)); print }'; }
 refuse() { echo "REFUSED: $1: nothing changed"; drop; exit 1; }
