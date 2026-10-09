@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-08 21:45. **PRODUCTION = ec44c4e** (Release 0 of the sales program: /admin base, backups, /design dev-only; before it reception screen /pos + self check-in kiosk /kiosk + student cards + money privacy for teachers; marks «الدرجات»: recitation / homework on the attendance sheet, exams, results link /s/, WhatsApp results; refunds; receipt logo / QR; LMS integration; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notifications + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). **IN PROGRESS: the sales & marketing program (§6n, docs/SAAS-PLAN.md).** All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
+> Read this first when resuming. Last updated: 2026-10-08 21:45. **PRODUCTION = ec44c4e** (Release 0 of the sales program: /admin base, backups, /design dev-only; before it reception screen /pos + self check-in kiosk /kiosk + student cards + money privacy for teachers; marks «الدرجات»: recitation / homework on the attendance sheet, exams, results link /s/, WhatsApp results; refunds; receipt logo / QR; LMS integration; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notifications + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). **IN PROGRESS: the sales & marketing program (§6n, docs/SAAS-PLAN.md) — Phase 1 merged in int f21aef9, production rollout next.** All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
 
 ## 1. Original task and final objectives
 - **Round 1:** a SaaS for Egyptian education centers.
@@ -342,6 +342,28 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
     - The ECMS modules were found already installed in finance199. They need `-u` on 8017 and a restart of 8018.
   - **Pre-existing bug found by reviews:** modules/billing/plans.ts bulk insert can exceed PostgreSQL's 65 535-parameter limit for a big center. Being fixed in saas-p1-int.
   - **Production rollout order for Phase 1:** I1 review, mirrored in docs/OPS.md §2.1 on saas-i1.
+  - **PHASE 1 MERGED INTO int (f21aef9, 2026-10-09 late).** saas-p1-int contains every package, all reviewed. Gates on fresh DBs:
+    - vitest 2931 passed / 0 failed; typechecks clean;
+    - production build, initial 963.03 kB;
+    - migrate + seed + rerun no-op (platform migrations 0000–0003; 0003_otp_sms_template; Phase 2 billing moves to 0004, Phase 3 site to 0005);
+    - I1 Caddy specs 85 passed with real caddy 2.11.7;
+    - front door :4400 end to end 9/9 (82+ marketing URLs 0 console errors under the production CSP, per-role homes, CMS publish reaches the public site, /signin redirect, assisted signup, legacy 308s, /__site 404);
+    - local e2e: smoke, full, route-move, navigation.
+  - **Decisions made at integration:**
+    - /signin form-action allows https://*.<TENANT_BASE_DOMAIN> (SAAS-DESIGN §1.6 note);
+    - markdown-it not added (linear-time richtext emulation);
+    - founding plan needs subscription:override;
+    - CreateTenantRequest.leadId links leads;
+    - console home per role (content → /admin/content/pages);
+    - zod jitless for the SPA CSP.
+  - **Still open in Phase 1** (not blocking M1.0/M1.2): Q1 e2e suites; the post-handoff onboarding checklist (W3); signup language stored in the owner's settings (new migration); Lighthouse/axe re-run on the integrated build; 35 spec-only type errors in apps/web/tsconfig.spec.json.
+  - **NEXT: production rollout** per docs/OPS.md §2.1 (needs the owner):
+    - FILES_DIR folder + api.env;
+    - SITE_DATABASE_URL (ecms_site_ro DBA step on the shared DB server, or the read-only fallback URL);
+    - deploy.sh;
+    - the ecms-site unit;
+    - the Caddy split in its R0 state;
+    - then the M1.0 switch (platform_site).
   - **Release 0 code DEPLOYED 2026-10-08 21:33: PRODUCTION = ec44c4e** (saas-r0; VERSION carries `markers=admin-base-capable`). The owner approved it.
     - Backup ran at 21:28.
     - Migrations: 0 failed.
