@@ -1,0 +1,43 @@
+# Files Caddy serves straight from disk. {args[0]} = the directory.
+
+# Uploaded media (docs/SAAS-DESIGN.md §5.3, §8.3): content-addressed images under FILES_DIR (the API writes
+# p/<aa>/<sha256>-<w>.<ext>; Phase 3: t<tenantId>/…), on every host. Only PNG, JPEG and WebP names of letters, digits,
+# `_` and `-` (no dot file, no directory, no other type); a name never changes content, so a hit is immutable. A file
+# is never run or framed: `nosniff` (common.caddy) and a CSP of `default-src 'none'; sandbox`. A miss is a plain 404
+# that is not cached (an upload in flight shows up at its next request), never the SPA.
+(files) {
+	handle_path /files/* {
+		root * {args[0]}
+		header Content-Security-Policy "default-src 'none'; sandbox"
+		@media {
+			path_regexp media ^/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*\.(webp|jpe?g|png)$
+			file
+		}
+		handle @media {
+			header Cache-Control "public, max-age=31536000, immutable"
+			file_server
+		}
+		handle {
+			header Cache-Control "no-store"
+			respond 404
+		}
+	}
+}
+
+# Desktop installers + manifest.json (uploaded by scripts/publish-desktop.sh), on every host; the /download page reads
+# /downloads/manifest.json. Installers are attachments; the manifest stays a normal JSON response.
+(downloads) {
+	handle_path /downloads/* {
+		root * {args[0]}
+		@installer path_regexp installer `(?i)\.(exe|msi|dmg|deb|appimage)$`
+		header @installer Content-Disposition attachment
+		header Cache-Control "public, max-age=300"
+		# nothing published yet: 204 instead of a 404, so the page shows «قريباً» without a console error
+		@nomanifest {
+			path /manifest.json
+			not file
+		}
+		respond @nomanifest 204
+		file_server
+	}
+}

@@ -1,0 +1,57 @@
+# Caddy snippets shared by production (deploy/Caddyfile) and the local front door (deploy/local-caddy/Caddyfile), so
+# both run exactly these rules (docs/SAAS-DESIGN.md §1.2, §8.3; docs/OPS.md §4). No host, upstream or directory is
+# written here: the importing file passes them.
+#
+# The host snippets (platform.caddy, center.caddy) all take the same six arguments, in this order:
+#   {args[0]} the API (host:port)              {args[1]} ecms-site, the public-site renderer (host:port)
+#   {args[2]} the SPA build (the web root)     {args[3]} uploaded media (FILES_DIR)
+#   {args[4]} the desktop installers           {args[5]} the static pages (deploy/caddy/static)
+# A snippet that does not need an argument ignores it (center.caddy has no ecms-site in Phase 1-2).
+
+# The first rule of every site block: renderer-internal endpoints (/__site/*, docs/SAAS-DESIGN.md §1.2) are never
+# proxied, on any host. A `handle` with a matcher, not a bare `respond`: Caddy runs `respond` after the `handle` blocks,
+# so a catch-all `handle` (the SPA, ecms-site) would answer first.
+(site_internal) {
+	handle /__site/* {
+		respond 404
+	}
+}
+
+# Every host: compression, the token pages' rules, the security headers and their `?` defaults — Release 0's rules
+# unchanged (center hosts must answer exactly as before Phase 1, /files/* aside). What only the platform host needs
+# (the draft preview, its fonts in CORS mode) is in api.caddy `(preview)`.
+(common) {
+	# the live notification stream (SSE) must never be compressed: encoders buffer, the client would see nothing
+	@compressible not path /api/notifications/stream
+	encode @compressible zstd gzip
+
+	# The receipt behind a printed QR (/r/<token>, and its API): never indexed, and never in the access log — the
+	# token is the only key to the receipt. log_skip needs Caddy >= 2.8 (older: skip_log).
+	# The SPA also renders them under /admin (/admin/r/<token>, /admin/s/<token>): the same rules there.
+	@receiptPage path /r/* /admin/r/*
+	header @receiptPage X-Robots-Tag "noindex, nofollow"
+	@receiptLinks path /r/* /admin/r/* /api/public/receipts/*
+	log_skip @receiptLinks
+
+	# A student's results page (/s/<token>, the link in the marks WhatsApp messages, and its API): the same rules —
+	# never indexed, never in the access log.
+	@resultsPage path /s/* /admin/s/*
+	header @resultsPage X-Robots-Tag "noindex, nofollow"
+	@resultsLinks path /s/* /admin/s/* /api/public/results/*
+	log_skip @resultsLinks
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+	# `?` = only when the upstream did not set its own: the API's are stricter (helmet's no-referrer on every answer, the
+	# logo's `default-src 'none'; sandbox`, the preview's sandbox), ecms-site sends the site CSP; SPA pages get these. One
+	# directive each, never grouped in a `header { }` block: Caddy turns a block's `?` fields into one handler that
+	# applies only when ALL of them are absent, so an upstream CSP alone would drop the X-Frame-Options and
+	# Referrer-Policy defaults.
+	header ?X-Frame-Options "DENY"
+	# Referrer: origin only, never a path such as /r/<token> or /s/<token>; same-origin requests keep their Origin (CSRF check)
+	header ?Referrer-Policy "strict-origin"
+	header ?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+}

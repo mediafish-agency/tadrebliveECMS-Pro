@@ -1,19 +1,26 @@
 #!/usr/bin/env bash
-# Ship deploy/Caddyfile to the app VPS (scripts/deploy.sh never touches Caddy): upload → caddy validate → back up the
-# live /etc/caddy/Caddyfile (Caddyfile.bak-<timestamp>) → swap → systemctl reload caddy → probe the live hosts →
-# on ANY failure restore the backup and reload again. Everything after the upload runs on the VPS in one script that
-# bash reads whole before running it and that ignores SIGHUP and SIGPIPE: a connection dropped halfway never stops it
-# (it runs to the end, probes and restore included), and from the swap on its output also goes to
-# /etc/caddy/deploy-caddy-<timestamp>.log, to read afterwards.
+# Ship the Caddy configuration to the app VPS (scripts/deploy.sh never touches Caddy): deploy/Caddyfile AND its snippet
+# directory deploy/caddy/ (the rules, the static fallback page) go up together as one set → caddy validate → the
+# M1.0 pre-flight → back up the live set (Caddyfile.bak-<ts> + caddy.bak-<ts>/) → swap → systemctl reload caddy →
+# probe the live hosts → on ANY failure restore the backup and reload again. Everything after the upload runs on the
+# VPS in one script that bash reads whole before running it and that ignores SIGHUP and SIGPIPE: a connection dropped
+# halfway never stops it (it runs to the end, probes and restore included), and from the swap on its output also goes
+# to /etc/caddy/deploy-caddy-<timestamp>.log, to read afterwards.
 # Usage: scripts/deploy-caddy.sh [--dry-run] [--rollback Caddyfile.bak-<timestamp>]
-#   --dry-run    upload, validate and show the diff against the live file; nothing is swapped or reloaded
-#   --rollback   ship a backup already on the VPS (/etc/caddy/Caddyfile.bak-<…>) instead of deploy/Caddyfile, the same
-#                way: validate, back up the live file, swap, reload, probe, restore on failure
+#   --dry-run    upload, validate, pre-flight and show the diff against the live set; nothing is swapped or reloaded
+#   --rollback   ship a backup already on the VPS (/etc/caddy/Caddyfile.bak-<…>, with its caddy.bak-<…>/ when it has
+#                one) instead of deploy/, the same way: validate, back up the live set, swap, reload, probe, restore
+# Pre-flight (refused before anything changes, docs/OPS.md §4.2): a set with the console's /admin 308s needs the live
+# release's VERSION to carry `admin-base-capable`; a set that routes the platform to ecms-site needs ecms-site to
+# answer `/` with 200 HTML first; a set with wildcard TLS needs CF_API_TOKEN in Caddy's env file.
 # Probes: the health ones always (SPA, API, noindex, X-Frame-Options, immutable chunk); a feature's (/__site/* → 404,
-# robots.txt) only when the shipped file has its rule, so an older Caddyfile ships (or rolls back) too.
+# robots.txt, www, /files/*, /__preview/*) only when the shipped set has its rule, so an older Caddyfile ships (or
+# rolls back) too; in the M1.0 state the platform's `/` must be ecms-site's (X-ECMS-Renderer: site), /site.css a
+# stylesheet and its old console paths 308 to /admin.
 # Env: DEPLOY_HOST (root@162.243.84.124), PLATFORM_HOST (ecms.tadreb.live), PROBE_CENTER (demo.ecms.tadreb.live: a live
-# center), CADDY_ETC (/etc/caddy); CADDYFILE (deploy/Caddyfile), PROBE_SCHEME / PROBE_PORT (https / 443) only for a
-# local rehearsal (scripts/test/caddy.spec.ts). Rollback order and the probes: docs/OPS.md.
+# center), CADDY_ETC (/etc/caddy), RELEASE_DIR (/srv/ecms/current), SITE_UPSTREAM (127.0.0.1:3001), CADDY_ENV_FILE
+# (/etc/caddy/caddy.env); CADDYFILE (deploy/Caddyfile; the caddy/ directory next to it ships with it), PROBE_SCHEME /
+# PROBE_PORT (https / 443) only for a local rehearsal (scripts/test/caddy.spec.ts). Rollback order: docs/OPS.md §5.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
 HOST=${DEPLOY_HOST:-root@162.243.84.124}
@@ -32,42 +39,96 @@ done
 # a backup's name only (it is quoted into a remote command): no path, no quote, no space
 [[ -z "$BACKUP" || "$BACKUP" =~ ^Caddyfile\.bak-[A-Za-z0-9._-]+$ ]] || { echo "--rollback takes a name such as Caddyfile.bak-20261008120000"; exit 2; }
 SRC=${CADDYFILE:-deploy/Caddyfile}
+SNIPS=$(dirname "$SRC")/caddy
 [[ -n "$BACKUP" || -f "$SRC" ]] || { echo "no $SRC"; exit 1; }
 
 TS=$(date +%Y%m%d%H%M%S)
 ETC=${CADDY_ETC:-/etc/caddy}
-NEW=$ETC/Caddyfile.new-$TS
+STAGE=$ETC/ship-$TS
 
 if [[ -n "$BACKUP" ]]; then
-  echo "→ rollback: $HOST:$ETC/$BACKUP becomes the candidate $NEW"
-  "${SSH[@]}" "test -f '$ETC/$BACKUP' || { echo 'no $ETC/$BACKUP: nothing changed'; exit 1; }; cp -p '$ETC/$BACKUP' '$NEW'"
+  echo "→ rollback: $HOST:$ETC/$BACKUP (and ${BACKUP/Caddyfile/caddy}/ if there) becomes the candidate $STAGE"
+  "${SSH[@]}" "test -f '$ETC/$BACKUP' || { echo 'no $ETC/$BACKUP: nothing changed'; exit 1; }; mkdir -m 0755 '$STAGE' && cp -p '$ETC/$BACKUP' '$STAGE/Caddyfile' &&
+    if [ -d '$ETC/${BACKUP/Caddyfile/caddy}' ]; then cp -a '$ETC/${BACKUP/Caddyfile/caddy}' '$STAGE/caddy'; fi"
 else
-  echo "→ upload $SRC to $HOST:$NEW"
-  "${SSH[@]}" "cat > '$NEW' && chmod 0644 '$NEW'" < "$SRC"
+  echo "→ upload $SRC$([[ -d $SNIPS ]] && echo " + $SNIPS/") to $HOST:$STAGE"
+  PACK=$(mktemp -d); trap 'rm -rf "$PACK"' EXIT
+  cp "$SRC" "$PACK/Caddyfile"
+  [[ -d $SNIPS ]] && cp -R "$SNIPS" "$PACK/caddy"
+  tar -C "$PACK" -cf - . | "${SSH[@]}" "mkdir -m 0755 '$STAGE' && tar --no-same-owner -C '$STAGE' -xf - && chmod -R u=rwX,go=rX '$STAGE'"
 fi
 
-echo "→ validate$([[ $DRY == 1 ]] && echo ' (dry run)' || echo ', back up, swap, reload, probe')"
-"${SSH[@]}" bash -s -- "$NEW" "$ETC" "$TS" "$DRY" "${PLATFORM_HOST:-ecms.tadreb.live}" "${PROBE_CENTER:-demo.ecms.tadreb.live}" \
-  "${PROBE_SCHEME:-https}" "${PROBE_PORT:-443}" <<'REMOTE'
+echo "→ validate$([[ $DRY == 1 ]] && echo ', pre-flight (dry run)' || echo ', pre-flight, back up, swap, reload, probe')"
+"${SSH[@]}" bash -s -- "$STAGE" "$ETC" "$TS" "$DRY" "${PLATFORM_HOST:-ecms.tadreb.live}" "${PROBE_CENTER:-demo.ecms.tadreb.live}" \
+  "${PROBE_SCHEME:-https}" "${PROBE_PORT:-443}" "${RELEASE_DIR:-/srv/ecms/current}" "${SITE_UPSTREAM:-127.0.0.1:3001}" \
+  "${CADDY_ENV_FILE:-/etc/caddy/caddy.env}" <<'REMOTE'
 set -uo pipefail
 # a dropped connection: no SIGHUP, and writes to the gone reader fail instead of killing the script
 trap '' HUP PIPE
 # one function, called on the last line: bash runs nothing before it has read all of it
 main() {
-NEW=$1; ETC=$2; TS=$3; DRY=$4; PLATFORM=$5; CENTER=$6; SCHEME=$7; PORT=$8
-LIVE=$ETC/Caddyfile; BAK=$ETC/Caddyfile.bak-$TS; LOG=$ETC/deploy-caddy-$TS.log
+STAGE=$1; ETC=$2; TS=$3; DRY=$4; PLATFORM=$5; CENTER=$6; SCHEME=$7; PORT=$8; RELEASE=$9; SITE=${10}; CADDY_ENV=${11}
+NEW=$STAGE/Caddyfile; NEW_SNIPS=$STAGE/caddy
+LIVE=$ETC/Caddyfile; LIVE_SNIPS=$ETC/caddy
+BAK=$ETC/Caddyfile.bak-$TS; BAK_SNIPS=$ETC/caddy.bak-$TS; LOG=$ETC/deploy-caddy-$TS.log
+TMP=/tmp/deploy-caddy-$TS; mkdir -p "$TMP"
+trap 'rm -rf "$TMP"' EXIT
+drop() { rm -rf "$STAGE"; }
 
-# validate as the caddy user when there is one (the log files it opens keep their owner)
-if id caddy >/dev/null 2>&1 && command -v sudo >/dev/null 2>&1; then AS=(sudo -u caddy); else AS=(); fi
-if ! "${AS[@]}" caddy validate --config "$NEW" --adapter caddyfile >/tmp/caddy-validate-$TS.log 2>&1; then
-  tail -20 /tmp/caddy-validate-$TS.log; rm -f "$NEW" /tmp/caddy-validate-$TS.log
+# run caddy as the caddy user when there is one (the log files it opens keep their owner)
+if id caddy >/dev/null 2>&1 && command -v sudo >/dev/null 2>&1; then AS=(sudo -u caddy --preserve-env=CF_API_TOKEN); else AS=(); fi
+# the candidate's effective config (JSON): what it really routes, whatever the files look like (a snippet file that is
+# never imported routes nothing). adapt loads no module; a set it cannot adapt fails validate below.
+"${AS[@]}" caddy adapt --config "$NEW" --adapter caddyfile >"$TMP/new.json" 2>/dev/null || : >"$TMP/new.json"
+# wildcard TLS: the Cloudflare provider checks its token when the config loads, validate included. Read from Caddy's env
+# file into this shell only (never an argument, never printed); every caddy output below is redacted.
+WILDCARD=0
+if grep -qF '"name":"cloudflare"' "$TMP/new.json"; then
+  WILDCARD=1
+  if [ -r "$CADDY_ENV" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do case $line in CF_API_TOKEN=?*) export CF_API_TOKEN="${line#CF_API_TOKEN=}" ;; esac; done < "$CADDY_ENV"
+  fi
+fi
+redact() { awk '{ t = ENVIRON["CF_API_TOKEN"]; if (t != "") while ((i = index($0, t)) > 0) $0 = substr($0, 1, i - 1) "<redacted>" substr($0, i + length(t)); print }'; }
+refuse() { echo "REFUSED: $1: nothing changed"; drop; exit 1; }
+if [ "$WILDCARD" = 1 ] && [ -z "${CF_API_TOKEN:-}" ]; then
+  refuse "this set has wildcard TLS, but $CADDY_ENV has no CF_API_TOKEN (docs/OPS.md §4.4)"
+fi
+
+if ! "${AS[@]}" caddy validate --config "$NEW" --adapter caddyfile >"$TMP/validate.log" 2>&1; then
+  tail -20 "$TMP/validate.log" | redact; drop
   echo "INVALID: nothing changed"; exit 1
 fi
-rm -f /tmp/caddy-validate-$TS.log
 echo "valid"
+REDIRECTS=0; grep -qF '"/admin{http.request.uri}"' "$TMP/new.json" && REDIRECTS=1
+# the platform_site snippet marks its ecms-site route (vars ecms_upstream site); a set may also dial $SITE without it
+MARKED=0; grep -qF '"ecms_upstream":"site"' "$TMP/new.json" && MARKED=1
+DIALS=0; grep -qF "\"dial\":\"$SITE\"" "$TMP/new.json" && DIALS=1
+TO_SITE=0; [ "$MARKED" = 1 ] || [ "$DIALS" = 1 ] && TO_SITE=1
+
+# ── pre-flight: nothing has changed yet ──
+if [ "$MARKED" = 1 ] && [ "$DIALS" = 0 ]; then
+  refuse "this set routes the platform to ecms-site, but not at $SITE (SITE_UPSTREAM): the pre-flight would check another process"
+fi
+if [ "$REDIRECTS" = 1 ] && ! grep -Eqs '^markers=(.* )?admin-base-capable( |$)' "$RELEASE/VERSION"; then
+  refuse "this set redirects the console's old paths to /admin, but the live release ($RELEASE/VERSION) is not admin-base-capable (docs/OPS.md §3)"
+fi
+if [ "$TO_SITE" = 1 ]; then
+  site_code=$(curl -sS -o "$TMP/site.html" -D "$TMP/site.h" -w '%{http_code}' --max-time 10 -H "Host: $PLATFORM" "http://$SITE/" 2>/dev/null || true)
+  site_type=$(tr -d '\r' < "$TMP/site.h" 2>/dev/null | grep -i '^content-type:' | head -1)
+  if [ "$site_code" != 200 ] || [[ "$site_type" != *text/html* ]] || ! tr -d '\r' < "$TMP/site.h" | grep -qi '^x-ecms-renderer: site$'; then
+    refuse "this set routes the platform to ecms-site, but $SITE answers $PLATFORM/ with HTTP $site_code (${site_type:-no content type}): deploy the code and start ecms-site first (docs/OPS.md §4.2)"
+  fi
+  echo "pre-flight: ecms-site answers $PLATFORM/ (200 HTML)"
+fi
 if [ "$DRY" = 1 ]; then
-  diff -u "$LIVE" "$NEW" && echo "(no difference from the live file)"
-  rm -f "$NEW"; echo "dry run: nothing swapped"; exit 0
+  diff -ru --label "live/Caddyfile" --label "new/Caddyfile" "$LIVE" "$NEW" && echo "(Caddyfile: no difference from the live file)"
+  if [ -d "$LIVE_SNIPS" ] || [ -d "$NEW_SNIPS" ]; then
+    mkdir -p "$TMP/none"
+    diff -ru "$([ -d "$LIVE_SNIPS" ] && echo "$LIVE_SNIPS" || echo "$TMP/none")" "$([ -d "$NEW_SNIPS" ] && echo "$NEW_SNIPS" || echo "$TMP/none")" \
+      && echo "(caddy/: no difference from the live snippets)"
+  fi
+  drop; echo "dry run: nothing swapped"; exit 0
 fi
 
 # from here on the output also goes to $LOG (tee -p: a gone reader never stops the log)
@@ -75,18 +136,27 @@ exec > >(tee -p -a "$LOG") 2>&1
 echo "log: $LOG"
 
 restore() {
-  echo "FAILED: $1 → restoring $BAK"
-  cp -p "$BAK" "$LIVE" && systemctl reload caddy && echo "restored and reloaded" || echo "RESTORE FAILED: fix $LIVE by hand (backup $BAK)"
-  exit 1
+  echo "FAILED: $1 → restoring $BAK$([ -d "$BAK_SNIPS" ] && echo " + $BAK_SNIPS/")"
+  if cp -p "$BAK" "$LIVE" && rm -rf "$LIVE_SNIPS" && { [ ! -d "$BAK_SNIPS" ] || cp -a "$BAK_SNIPS" "$LIVE_SNIPS"; } && systemctl reload caddy; then
+    echo "restored and reloaded"
+  else
+    echo "RESTORE FAILED: fix $LIVE by hand (backup $BAK, snippets $BAK_SNIPS)"
+  fi
+  drop; exit 1
 }
-cp -p "$LIVE" "$BAK" || { echo "cannot back up $LIVE: nothing changed"; rm -f "$NEW"; exit 1; }
-echo "backup: $BAK"
+cp -p "$LIVE" "$BAK" || { echo "cannot back up $LIVE: nothing changed"; drop; exit 1; }
+if [ -d "$LIVE_SNIPS" ]; then
+  cp -a "$LIVE_SNIPS" "$BAK_SNIPS" || { rm -f "$BAK"; echo "cannot back up $LIVE_SNIPS: nothing changed"; drop; exit 1; }
+fi
+echo "backup: $BAK$([ -d "$BAK_SNIPS" ] && echo " + $BAK_SNIPS/")"
 mv -f "$NEW" "$LIVE" || restore "swap"
+rm -rf "$LIVE_SNIPS" || restore "swap (snippets)"
+if [ -d "$NEW_SNIPS" ]; then mv "$NEW_SNIPS" "$LIVE_SNIPS" || restore "swap (snippets)"; fi
+drop
 systemctl reload caddy || restore "systemctl reload caddy"
 
 # ── probes (straight at this Caddy: --resolve skips DNS and Cloudflare) ──
-H=/tmp/caddy-probe-h-$TS; B=/tmp/caddy-probe-b-$TS
-trap 'rm -f "$H" "$B"' EXIT
+H=$TMP/probe.h; B=$TMP/probe.b
 # fetch HOST PATH [METHOD] → the status code; headers in $H, body in $B
 fetch() {
   curl -sS -o "$B" -D "$H" -w '%{http_code}' --max-time 15 --resolve "$1:$PORT:127.0.0.1" -X "${3:-GET}" \
@@ -101,17 +171,30 @@ check() { # LABEL WANTED-STATUS GOT-STATUS [WHAT-IS-WRONG CONDITION-STATUS (0 = 
 }
 has() { grep -q "$1" "$B"; echo $?; }
 spa() { grep -q '<ecms-root' "$B"; echo $?; }
-# a feature's probes run only when the shipped (now live) file has its rule
+notspa() { grep -q '<ecms-root' "$B" && echo 1 || echo 0; }
+site() { [ "$(header X-ECMS-Renderer)" = site ]; echo $?; }
+# a feature's probes run only when the shipped (now live) set routes it: its effective config (a snippet defined but
+# never imported routes nothing), else the files' text
 feature() {
-  grep -q "$1" "$LIVE" && return 0
-  echo "  - $2 probes skipped: the shipped file has no '$1'"; return 1
+  if [ -s "$TMP/new.json" ]; then grep -qF -- "$1" "$TMP/new.json" && return 0; else grep -rqsF -- "$3" "$LIVE" "$LIVE_SNIPS" && return 0; fi
+  echo "  - $2 probes skipped: the shipped set has no $2 rule"; return 1
 }
 
 sleep 1
 # health: whatever the file's age
-s=$(fetch "$PLATFORM" /); check "platform /" 200 "$s"
+if [ "$TO_SITE" = 1 ]; then
+  s=$(fetch "$PLATFORM" /); [ "$(site)" = 0 ] && [[ "$(header Content-Type)" == text/html* ]]
+  check "platform / (ecms-site)" 200 "$s" "X-ECMS-Renderer '$(header X-ECMS-Renderer)', Content-Type '$(header Content-Type)'" $?
+else
+  s=$(fetch "$PLATFORM" /); check "platform /" 200 "$s"
+fi
 s=$(fetch "$PLATFORM" /admin/login); check "platform /admin/login (SPA)" 200 "$s" "not the SPA" "$(spa)"
 MAIN=$(grep -o 'main-[0-9A-Za-z_-]*\.js' "$B" | head -1)
+if [ "$TO_SITE" = 1 ]; then
+  # the stylesheet every site page links (a file of the SPA's build, served by Caddy)
+  s=$(fetch "$PLATFORM" /site.css); [[ "$(header Content-Type)" == text/css* ]]
+  check "platform /site.css" 200 "$s" "Content-Type '$(header Content-Type)'" $?
+fi
 s=$(fetch "$PLATFORM" /api/public/health); check "platform /api/public/health" 200 "$s" "no ok:true" "$(has '"ok":true')"
 s=$(fetch "$CENTER" /); check "center / (SPA)" 200 "$s" "not the SPA" "$(spa)"
 s=$(fetch "$CENTER" /admin/login); check "center /admin/login (SPA)" 200 "$s" "not the SPA" "$(spa)"
@@ -126,20 +209,42 @@ if [ -n "$MAIN" ]; then
 else
   FAILS+=("no main-<hash>.js in the SPA's index.html"); echo "  ✗ hashed asset (none found)"
 fi
-# features: only when the shipped file has them
-if feature 'import site_internal' '/__site/*'; then
+# the M1.0 state: the console's old paths go to /admin (query kept), /downloads (exact) is still the SPA's
+if [ "$REDIRECTS" = 1 ]; then
+  s=$(fetch "$PLATFORM" "/m/tenant?q=1"); [ "$(header Location)" = "/admin/m/tenant?q=1" ]
+  check "platform /m/tenant → 308 /admin/m/tenant" 308 "$s" "Location '$(header Location)'" $?
+  s=$(fetch "$PLATFORM" /downloads); check "platform /downloads (SPA)" 200 "$s" "not the SPA" "$(spa)"
+fi
+# features: only when the shipped set has them
+if feature '"path":["/__site/*"]' '/__site/*' 'import site_internal'; then
   for h in "$PLATFORM" "$CENTER"; do
     label=$([ "$h" = "$PLATFORM" ] && echo platform || echo center)
     s=$(fetch "$h" /__site/purge); check "$label GET /__site/purge" 404 "$s"
     s=$(fetch "$h" /__site/purge POST); check "$label POST /__site/purge" 404 "$s"
   done
 fi
-if feature 'handle /robots.txt' 'robots.txt'; then
-  s=$(fetch "$PLATFORM" /robots.txt); check "platform /robots.txt" 200 "$s" "not Disallow: /" "$(has '^Disallow: /$')"
+if feature '"path":["/robots.txt"]' robots.txt 'handle /robots.txt'; then
+  if [ "$TO_SITE" = 1 ]; then
+    s=$(fetch "$PLATFORM" /robots.txt); check "platform /robots.txt (ecms-site)" 200 "$s" "not ecms-site's" "$(site)"
+  else
+    s=$(fetch "$PLATFORM" /robots.txt); check "platform /robots.txt" 200 "$s" "not Disallow: /" "$(has '^Disallow: /$')"
+  fi
   s=$(fetch "$CENTER" /robots.txt); check "center /robots.txt" 200 "$s" "not Disallow: /" "$(has '^Disallow: /$')"
 fi
+if feature '"path":["/files/*"]' '/files/*' 'handle_path /files/*'; then
+  for h in "$PLATFORM" "$CENTER"; do
+    label=$([ "$h" = "$PLATFORM" ] && echo platform || echo center)
+    s=$(fetch "$h" /files/p/00/missing-probe.webp); check "$label /files/ miss → 404" 404 "$s" "the SPA answered" "$(notspa)"
+    s=$(fetch "$h" /files/probe.svg); check "$label /files/*.svg → 404" 404 "$s" "the SPA answered" "$(notspa)"
+  done
+fi
+if feature '"path":["/__preview/*"]' '/__preview/*' 'handle /__preview/*'; then
+  # the API answers (its status for an unknown token is its own), never the SPA, and never indexed
+  s=$(fetch "$PLATFORM" /__preview/x); [ "$s" != 000 ] && [ "$(notspa)" = 0 ] && [[ "$(header X-Robots-Tag)" == noindex* ]]
+  check "platform /__preview/x (API, noindex)" "$s" "$s" "no answer, the SPA answered or no X-Robots-Tag" $?
+fi
 # www gets its certificate in the background after the reload: a warning only, retried for 30 s
-if feature "www.$PLATFORM" www; then
+if feature "\"host\":[\"www.$PLATFORM\"]" www "www.$PLATFORM"; then
   for i in $(seq 1 6); do
     s=$(fetch "www.$PLATFORM" "/m/x?y=1"); [ "$s" = 308 ] && break; sleep 5
   done
@@ -148,7 +253,7 @@ if feature "www.$PLATFORM" www; then
 fi
 
 [ ${#FAILS[@]} -eq 0 ] || { printf '  %s\n' "${FAILS[@]}"; restore "probes"; }
-echo "live: $LIVE (backup $BAK)"
+echo "live: $LIVE$([ -d "$LIVE_SNIPS" ] && echo " + $LIVE_SNIPS/") (backup $BAK)"
 }
 main "$@"
 REMOTE
