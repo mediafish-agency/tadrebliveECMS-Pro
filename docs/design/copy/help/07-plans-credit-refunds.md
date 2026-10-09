@@ -20,7 +20,7 @@ excerpt_en: How each student’s dues are worked out, when an installment become
 
 ### المستحقات
 
-- في خطة «اشتراك شهري» يُضاف مستحق كل شهر في بدايته تلقائيًا، ولا تُضاف شهور مستقبلية قبل موعدها.
+- في الخطط الشهرية يُضاف مستحق كل شهر في بدايته تلقائيًا، ولا تُضاف شهور مستقبلية قبل موعدها.
 - «المستحقات» في قسم «الحسابات» تعرض كل البنود: «مدفوع»، و«مستحق»، و«جزئي»، و«متأخر في السداد»، و«قادم».
 - يصبح القسط «متأخرًا في السداد» بعد «أيام السماح قبل التأخير» من «إعدادات المركز» ← «المالية».
 
@@ -38,7 +38,7 @@ excerpt_en: How each student’s dues are worked out, when an installment become
 4. أدخل «المبلغ المسترد»، و«مبلغ مستقطع» إن أراد المركز الاحتفاظ بجزء، و«طريقة الصرف» و«سبب الاسترداد».
 5. اضغط «استرداد»، ثم «طباعة إيصال الاسترداد».
 
-ما لا يُسترد ولا يُستقطع يبقى رصيدًا للطالب. ورسوم التسجيل لا تُسترد. و«إلغاء الاسترداد» يعيد المبلغ إلى مصادره، لكنه لا يعيد الطالب إلى المجموعات.
+ما لا يُسترد ولا يُستقطع يبقى رصيدًا للطالب. ورسوم التسجيل لا تُسترد. و«إلغاء الاسترداد» يعيد المبلغ إلى رصيد الطالب فقط، ولا يعيد الطالب إلى المجموعات ولا الشهور أو الأقساط التي أُلغيت.
 
 ## English
 
@@ -71,4 +71,4 @@ The student’s page → “Plan & payments” → “Refund”. (Owner, adminis
 4. Enter the refund amount, an optional deduction the center keeps, the payout method and the reason.
 5. Press “Refund”, then “Print refund voucher”.
 
-Whatever is neither refunded nor deducted stays as the student’s credit. Registration fees are never refunded. Cancelling a refund puts the money back where it came from, but does not re-enroll the student.
+Whatever is neither refunded nor deducted stays as the student’s credit. Registration fees are never refunded. Cancelling a refund puts the amount back on the student’s credit only; it does not re-enroll the student or restore cancelled months or installments.

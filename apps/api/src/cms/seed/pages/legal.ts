@@ -1,9 +1,11 @@
 /**
  * The legal pages (`/legal/{terms,privacy,refund,cookies}`, docs/SAAS-DESIGN.md §5.1; Fawry onboarding needs them).
  * DRAFTS for review by a lawyer licensed in Egypt (docs/design/copy/legal/*.md): each opens with a visible
- * draft notice, and the bracketed fields «[…]» are the owner's to complete. After the review, remove the notice, fill
- * the fields and publish: the version is `legal_version` (recorded with the signup consents), the effective date is
- * the published version's `published_at`; ecms-site prints both above the text.
+ * draft notice, the bracketed fields «[…]» are the owner's to complete, and the page is `noindex` so search engines
+ * never list a draft. They are published all the same: the signup consents and the footer link to them. After the
+ * review, remove the notice, fill the fields, clear «noindex» and publish: the version is `legal_version` (recorded
+ * with the signup consents), the effective date is the published version's `published_at`; ecms-site prints both above
+ * the text.
  */
 import type { L } from '@ecms/shared';
 import { LEGAL_TEXTS } from '../content/legal.js';
@@ -68,7 +70,8 @@ function legalPage(c: LegalCopy): SeedPage {
         section(`legal${c.key}hero`, 'hero', 'centered', pageHero(title, noText()), { band: 'paper' }),
         section(`legal${c.key}body`, 'rich-text', 'narrow', { body: legalBody(text.body) }, { band: 'white' }),
       ],
-      seo: seo(...c.seo),
+      // a draft stays out of search results until the lawyer's review (see above)
+      seo: seo(...c.seo, true),
     },
   };
 }

@@ -70,8 +70,8 @@ const pairs = section('homepairs', 'feature-rows', 'pairs', {
       'A paper register for every session, copied into a notebook at the end of the day.', 'An on-screen register', 'Present, late, excused or absent in one tap or a card scan, saved automatically.'),
     pair('إيصالات مكتوبة باليد، وحساب يدوي للمتبقي على كل طالب.', 'تحصيل من شاشة الاستقبال', 'إيصال حراري مرقّم يُطبع فورًا، والمستحق والرصيد محسوبان لكل طالب في كل لحظة.',
       'Handwritten receipts, and every student’s balance worked out by hand.', 'Payments at the reception screen', 'A numbered thermal receipt prints at once, and every student’s dues and credit are always up to date.'),
-    pair('مكالمات ورسائل لأولياء الأمور واحدًا بعد الآخر.', 'رسائل واتساب جاهزة', 'للغياب والمستحقات والدرجات، تُفتح لكل ولي أمر بضغطة، ويُسجَّل كل ما أُرسل فلا يتكرر.',
-      'Calls and messages to parents, one after another.', 'Ready WhatsApp messages', 'For absences, dues and marks, opened for each parent in one tap. Every message sent is logged, so none goes out twice.'),
+    pair('مكالمات ورسائل لأولياء الأمور واحدًا بعد الآخر.', 'رسائل واتساب جاهزة', 'للغياب والمستحقات والدرجات، تُفتح لكل ولي أمر بضغطة، ويُسجَّل كل ما أُرسل حتى لا يتكرر دون قصد.',
+      'Calls and messages to parents, one after another.', 'Ready WhatsApp messages', 'For absences, dues and marks, opened for each parent in one tap. Every message sent is logged, so none goes out twice by mistake.'),
     pair('لا تعرف مَن تأخر في السداد إلا في آخر الشهر.', 'المتأخرات أمامك دائمًا', 'على الصفحة الرئيسية وفي قائمة المستحقات، مع إشعار فوري بكل تحصيل.',
       'You find out who is behind on payments only at the end of the month.', 'Overdue amounts always in view', 'On the home page and the dues list, with a live notification for every payment.'),
     pair('بيانات الطلاب موزعة بين ملفات إكسل وأوراق.', 'كل البيانات في مكان واحد', 'استيراد من إكسل بربط الأعمدة، وبحث وتصفية وتصدير في كل قائمة.',
@@ -124,7 +124,7 @@ const bento = section('homebento', 'feature-bento', 'default', {
     tile({
       icon: 'bell', size: 's', visual: 'notifications', href: '/features/reminders',
       title: ['رسائل التذكير والإشعارات', 'Reminders and notifications'],
-      text: ['رسائل جاهزة للغياب والمستحقات، وإشعارات فورية بالتحصيل والغياب والمتأخرات.', 'Ready messages for absences and dues, and live notifications for payments, absences and overdue amounts.'],
+      text: ['رسائل جاهزة للغياب والمستحقات، وإشعارات بالتحصيل والغياب والمتأخرات.', 'Ready messages for absences and dues, and notifications for payments, absences and overdue amounts.'],
     }),
     tile({
       icon: 'book-open', size: 's', visual: 'lms', href: '/features/lms',

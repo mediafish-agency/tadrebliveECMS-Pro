@@ -98,7 +98,7 @@ describe('CMS seed: pages', () => {
     }
   });
 
-  it('every page has an h1 hero first, its SEO within the publish limits, and the system pages are noindex', () => {
+  it('every page has an h1 hero first, its SEO within the publish limits, and the system pages and legal drafts are noindex', () => {
     for (const p of SEED_PAGES) {
       expect(p.doc.sections[0]?.type, p.slug).toBe('hero');
       expect(siteSeoSchema.safeParse(p.doc.seo).success, p.slug).toBe(true);
@@ -111,7 +111,7 @@ describe('CMS seed: pages', () => {
         expect(description[lang].length, `${p.slug} ${lang}`).toBeGreaterThan(0);
         expect(description[lang].length, `${p.slug} ${lang} description`).toBeLessThanOrEqual(SEO_LIMITS.descriptionMax);
       }
-      expect(p.doc.seo.noindex, p.slug).toBe(p.kind.startsWith('system_'));
+      expect(p.doc.seo.noindex, p.slug).toBe(p.kind.startsWith('system_') || p.kind === 'legal');
     }
   });
 
@@ -187,8 +187,10 @@ describe('CMS seed: pages', () => {
     }
   });
 
-  it('legal pages carry the draft notice above the text, and a version', () => {
+  it('legal pages carry the draft notice above the text, a version, and stay out of search results while drafts', () => {
+    expect(SEED_PAGES.filter((x) => x.kind === 'legal').map((x) => x.slug)).toEqual(['legal/terms', 'legal/privacy', 'legal/refund', 'legal/cookies']);
     for (const p of SEED_PAGES.filter((x) => x.kind === 'legal')) {
+      expect(p.doc.seo.noindex, p.slug).toBe(true);
       const body = (p.doc.sections[1] as SiteSection<'rich-text'>).data.body;
       expect(body.ar.startsWith(LEGAL_DRAFT_NOTE.ar), p.slug).toBe(true);
       expect(body.en.startsWith(LEGAL_DRAFT_NOTE.en), p.slug).toBe(true);
@@ -230,6 +232,11 @@ describe('CMS seed: globals', () => {
     expect(g.signup_texts.privacyLabel.en).toContain('{{privacy}}');
     expect(g.signup_texts.assistedSuccessText.ar).toContain('{{phone}}');
     expect(g.footer.legalLine.en).toContain('{{year}}');
+    // the <title> template gives exactly the shared «page | site» rule the SEO lengths above were checked against
+    for (const lang of ['ar', 'en'] as const) {
+      const filled = g.seo_defaults.titleTemplate[lang].replace('{{page}}', 'الأسعار').replace('{{site}}', BRAND);
+      expect(filled, lang).toBe(seoTitle('الأسعار', BRAND));
+    }
   });
 
   it('invents no contact data: the owner fills the phones, WhatsApp, email, address, hours and social accounts', () => {

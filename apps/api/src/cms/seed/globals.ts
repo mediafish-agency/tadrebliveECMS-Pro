@@ -91,9 +91,11 @@ export function seedGlobals(pageIds: ReadonlyMap<string, number> = new Map()): S
       legalLine: l('© {{year}} ECMS Pro. جميع الحقوق محفوظة.', '© {{year}} ECMS Pro. All rights reserved.'),
       poweredBy: true,
     },
-    // every seeded page has its whole <title> in seo.title; the template serves pages whose seo.title is empty
+    // the <title> rule of docs/design/copy/seo.md: {{page}} = the page's SEO title part (every seeded page and post stores
+    // only that part, never the brand), {{site}} = platform_settings.brand.productName, e.g. «الأسعار | ECMS Pro»; it is
+    // the shared seoTitle() pattern, which the renderer also applies when a template has no {{page}}
     seo_defaults: {
-      titleTemplate: l('{{title}} | ECMS Pro', '{{title}} | ECMS Pro'),
+      titleTemplate: l('{{page}} | {{site}}', '{{page}} | {{site}}'),
       description: l(
         'سجّل الحضور بمسح البطاقة، وحصّل الرسوم واطبع الإيصال فورًا، وأرسل الدرجات إلى أولياء الأمور عبر واتساب. جرّب ECMS Pro مجانًا لمدة 14 يومًا.',
         'Take attendance with a card scan, collect fees and print receipts on the spot, and send marks to parents on WhatsApp. Try ECMS Pro free for 14 days.',

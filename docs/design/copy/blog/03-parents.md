@@ -29,12 +29,12 @@ ECMS Pro يجعل هذه الإجابة جزءًا من الحصة نفسها، 
 
 ### الاختبار حين تقرر أنت
 
-يُنشأ الاختبار مرة واحدة لكل مجموعات المادة نفسها والصف نفسه، وتُرصد الدرجات في كشفه. لا يرى أحد النتيجة قبل أن تضغط «نشر
+يُنشأ الاختبار مرة واحدة لكل مجموعات المدرس في المادة نفسها والصف نفسه، وتُرصد الدرجات في كشفه. لا يرى أحد النتيجة قبل أن تضغط «نشر
 النتائج». بعدها تصل رسالة النتيجة: الدرجة من الدرجة العظمى، والنسبة، والتقدير.
 
 ### رابط نتائج يبقى مع الطالب
 
-كل رسالة تحمل رابط النتائج الخاص بالطالب: صفحة تفتح على الهاتف دون تسجيل دخول، وتعرض لكل مادة الحضور والتسميع والواجب
+رسائل الدرجات والنتائج تحمل رابط النتائج الخاص بالطالب: صفحة تفتح على الهاتف دون تسجيل دخول، وتعرض لكل مادة الحضور والتسميع والواجب
 والاختبارات المنشورة. لا يظهر فيها أي طالب آخر، ولا أي مبلغ. وإن أردت إيقاف رابط، فأنشئ رابطًا جديدًا ويتوقف القديم فورًا.
 
 ### خمس نصائح لرسائل يقرؤها ولي الأمر
@@ -43,11 +43,11 @@ ECMS Pro يجعل هذه الإجابة جزءًا من الحصة نفسها، 
 2. **اختصر.** النص الافتراضي في ECMS Pro رسمي وقصير؛ عدّله إن أردت، وأبقه في حدود ما يُقرأ في نظرة.
 3. **استخدم رقمًا واحدًا للمركز.** يعرف ولي الأمر رقم المركز فيفتح رسائله.
 4. **اجعل المدرس شريكًا.** يرسل المدرس رسائل الغياب والدرجات لمجموعاته بنفسه، دون أن يرى أي مبالغ.
-5. **لا تكرر.** يسجّل النظام كل رسالة أُرسلت ومَن أرسلها، فلا تصل الرسالة نفسها مرتين.
+5. **لا تكرر.** يسجّل النظام كل رسالة أُرسلت ومَن أرسلها، فلا تصل الرسالة نفسها مرتين دون قصد.
 
 ### ابدأ من الحصة القادمة
 
-فعّل التسميع والواجب من «إعدادات المركز» ← «الدرجات»، وراجع نصوص الرسائل في «رسائل واتساب»، ثم سجّل الحصة القادمة كالمعتاد.
+تأكد من تفعيل التسميع والواجب في «إعدادات المركز» ← «الدرجات» (مفعّلان افتراضيًا)، وراجع نصوص الرسائل في «رسائل واتساب»، ثم سجّل الحصة القادمة كالمعتاد.
 ستجد الرسائل جاهزة بعد الحفظ.
 
 ## English
@@ -70,13 +70,13 @@ good, good, pass and weak. “Send the next one” walks through everyone, one t
 
 ### Exams when you decide
 
-An exam is created once for all your groups of the same subject and grade, and scores go on its sheet. Nobody sees a
+An exam is created once for all of the teacher’s groups of the same subject and grade, and scores go on its sheet. Nobody sees a
 result until you press “Publish results”. Then the result message goes out: the score out of the maximum, the percentage
 and the rating.
 
 ### A results link that stays with the student
 
-Every message carries the student’s private results link: a page that opens on a phone without signing in and shows, for
+Marks and results messages carry the student’s private results link: a page that opens on a phone without signing in and shows, for
 each subject, attendance, recitation, homework and published exams. No other student and no amount ever appears on it.
 To stop a link, create a new one and the old one stops at once.
 
@@ -86,9 +86,9 @@ To stop a link, create a new one and the old one stops at once.
 2. **Keep it short.** ECMS Pro’s default text is formal and short; edit it if you like, but keep it readable at a glance.
 3. **Use one number for the center.** Parents recognize the center’s number and open its messages.
 4. **Make teachers partners.** Teachers send absence and marks messages for their own groups, without seeing any amounts.
-5. **Don’t repeat yourself.** Every message sent is logged with who sent it, so the same message never arrives twice.
+5. **Don’t repeat yourself.** Every message sent is logged with who sent it, so the same message never goes out twice by mistake.
 
 ### Start with your next session
 
-Switch on recitation and homework under “Center settings” → “Marks”, check the message texts under “WhatsApp messages”,
+Check that recitation and homework are on under “Center settings” → “Marks” (they are by default), check the message texts under “WhatsApp messages”,
 then take your next session’s attendance as usual. The messages will be ready once you save.

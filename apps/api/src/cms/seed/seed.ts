@@ -4,14 +4,17 @@
  * development database — so content the team edited is never touched, and a second run is a no-op.
  *
  * One runInPlatformTx() transaction (all or nothing), serialized by a transaction-level advisory lock so two migrate
- * processes cannot both seed:
+ * processes cannot both seed. Once `cms_pages` has a row the seed does nothing else — not even validate its documents —
+ * so a later catalog change can never make a production `migrate --all` fail over content it would not write. When it
+ * does write:
  *  - every page with its draft AND an immutable version 1 (`published_version_id`, status `published`);
  *  - the globals (draft = published), the help and blog categories and the published posts, each skipped when a row
  *    with its key already exists;
  *  - the `standard` plan's tagline and features, only while they are still what migration 0002 wrote;
  *  - the `platform` site epoch bumped, so a running ecms-site reloads within its 15 s poll (no purge call: the CLI has
  *    no site key, and nothing serves the new content before the epoch moves).
- * Every document is validated with the shared zod schemas before anything is written.
+ * Every document is validated with the shared zod schemas before anything is written (a failure rolls back: nothing
+ * is written, and the next migrate tries again).
  */
 import { and, eq, sql } from 'drizzle-orm';
 import { CMS_SLUG_RE, SITE_SCOPE_PLATFORM, checkPlanFeatures, parsePageDoc, siteSeoSchema, type SitePageDoc } from '@ecms/shared';
@@ -24,6 +27,7 @@ import { SEED_GLOBAL_KEYS, seedGlobals } from './globals.js';
 import { SEED_PAGES } from './pages/index.js';
 import { PLAN_TAGLINE_0002, SEED_PLAN_CODE, SEED_PLAN_FEATURES, SEED_PLAN_TAGLINE } from './plans.js';
 import { SEED_CATEGORIES, SEED_POSTS } from './posts.js';
+import type { SeedPage } from './types.js';
 
 /** pg_advisory_xact_lock key of the seed (the migrator's session lock is 727001). */
 const SEED_LOCK_KEY = 727102;
@@ -46,9 +50,9 @@ export interface CmsSeedResult {
 }
 
 /** Every seeded page document, validated (parsePageDoc) and as the parser returns it; throws on the first problem. */
-export function checkedSeedPages(): { slug: string; doc: SitePageDoc }[] {
+export function checkedSeedPages(pages: readonly SeedPage[] = SEED_PAGES): { slug: string; doc: SitePageDoc }[] {
   const seen = new Set<string>();
-  return SEED_PAGES.map((p) => {
+  return pages.map((p) => {
     if (!CMS_SLUG_RE.test(p.slug) || seen.has(p.slug)) throw new Error(`cms seed: bad or duplicate page slug '${p.slug}'`);
     seen.add(p.slug);
     const r = parsePageDoc(p.doc);
@@ -71,23 +75,26 @@ const skipped = (): CmsSeedResult => ({ seeded: false, pages: 0, globals: 0, cat
 
 /**
  * Seed the CMS when `cms_pages` is empty. `db`: a platform database handle (tests); `now`: the publish time of every
- * seeded row (the posts are staggered a minute apart before it, newest first).
+ * seeded row (the posts are staggered a minute apart before it, newest first); `pages`: the pages to write (tests
+ * only; SEED_PAGES otherwise).
  */
-export async function seedCms(opts: { db?: PlatformDb; now?: Date } = {}): Promise<CmsSeedResult> {
+export async function seedCms(opts: { db?: PlatformDb; now?: Date; pages?: readonly SeedPage[] } = {}): Promise<CmsSeedResult> {
   // like migratePlatform(): a spec must never write into the development database every worktree shares
   if (process.env['VITEST'] && !opts.db && env().PLATFORM_DB === SHARED_DEV_PLATFORM_DB) {
     throw new Error(`tests must not seed the shared '${SHARED_DEV_PLATFORM_DB}' database: use test/platform/platform-test-db.ts`);
   }
-  const docs = new Map(checkedSeedPages().map((p) => [p.slug, p.doc]));
-  checkPosts();
+  const pages = opts.pages ?? SEED_PAGES;
   return runInPlatformTx(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(${SEED_LOCK_KEY})`);
     const [existing] = await tx.select({ id: cmsPages.id }).from(cmsPages).limit(1);
     if (existing) return skipped();
+    // validated only now that they will be written; a failure rolls the (still empty) transaction back
+    const docs = new Map(checkedSeedPages(pages).map((p) => [p.slug, p.doc]));
+    checkPosts();
     const now = opts.now ?? new Date();
 
     const pageIds = new Map<string, number>();
-    for (const p of SEED_PAGES) {
+    for (const p of pages) {
       const doc = docs.get(p.slug)!;
       const [page] = await tx.insert(cmsPages).values({
         slug: p.slug, kind: p.kind, title: p.title, nav: p.nav, langs: p.langs, draft: doc, draftRev: 1, draftUpdatedAt: now,

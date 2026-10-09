@@ -10,8 +10,10 @@ categories and posts (`posts.ts`) and the long Markdown (`content/{help,blog,leg
 published, on the first migration that finds `cms_pages` empty; from then on the team edits the site in
 `/admin/content`, and this deck is the reference for a fresh install. `apps/api/test/cms-seed/deck-sync.spec.ts` keeps
 the two equal: the help articles, blog posts and legal texts line for line, every other seeded text as it appears here
-(or as a `{{placeholder}}` template of this deck filled with its own texts). **Change both together.** Where the deck
-offers a choice, the seed's pick is recorded at the top of the page's file (`home.md`, `pricing.md`, `signup.md`).
+(or as a `{{placeholder}}` template of this deck filled with its own texts), and `mock-fidelity.spec.ts` checks the
+seeded home and pricing pages against the approved mock, text by text, with every deliberate difference listed and
+explained. **Change both together.** Where the deck offers a choice, the seed's pick is recorded at the top of the
+page's file (`home.md`, `pricing.md`, `signup.md`).
 
 | File | Content |
 |---|---|

@@ -73,7 +73,7 @@ band's WhatsApp line **off** until the sales number is set (`contact.whatsapp`, 
 | 2.before | إيصالات مكتوبة باليد، وحساب يدوي للمتبقي على كل طالب. | Handwritten receipts, and every student’s balance worked out by hand. |
 | 2.after | **تحصيل من شاشة الاستقبال** إيصال حراري مرقّم يُطبع فورًا، والمستحق والرصيد محسوبان لكل طالب في كل لحظة. | **Payments at the reception screen** A numbered thermal receipt prints at once, and every student’s dues and credit are always up to date. |
 | 3.before | مكالمات ورسائل لأولياء الأمور واحدًا بعد الآخر. | Calls and messages to parents, one after another. |
-| 3.after | **رسائل واتساب جاهزة** للغياب والمستحقات والدرجات، تُفتح لكل ولي أمر بضغطة، ويُسجَّل كل ما أُرسل فلا يتكرر. | **Ready WhatsApp messages** For absences, dues and marks, opened for each parent in one tap. Every message sent is logged, so none goes out twice. |
+| 3.after | **رسائل واتساب جاهزة** للغياب والمستحقات والدرجات، تُفتح لكل ولي أمر بضغطة، ويُسجَّل كل ما أُرسل حتى لا يتكرر دون قصد. | **Ready WhatsApp messages** For absences, dues and marks, opened for each parent in one tap. Every message sent is logged, so none goes out twice by mistake. |
 | 4.before | لا تعرف مَن تأخر في السداد إلا في آخر الشهر. | You find out who is behind on payments only at the end of the month. |
 | 4.after | **المتأخرات أمامك دائمًا** على الصفحة الرئيسية وفي قائمة المستحقات، مع إشعار فوري بكل تحصيل. | **Overdue amounts always in view** On the home page and the dues list, with a live notification for every payment. |
 | 5.before | بيانات الطلاب موزعة بين ملفات إكسل وأوراق. | Student data scattered across Excel files and paper. |
@@ -94,7 +94,7 @@ band's WhatsApp line **off** until the sales number is set (`contact.whatsapp`, 
 | marks.title | الدرجات ونتائج واتساب | Marks and WhatsApp results |
 | marks.text | التسميع والواجب في كشف الحضور، واختبارات تُنشر نتائجها، ورابط نتائج خاص بكل طالب يصل إلى ولي الأمر عبر واتساب بعد كل حصة. | Recitation and homework on the attendance register, exams with results you publish, and a private results link for every student that reaches the parent on WhatsApp after each session. |
 | reminders.title | رسائل التذكير والإشعارات | Reminders and notifications |
-| reminders.text | رسائل جاهزة للغياب والمستحقات، وإشعارات فورية بالتحصيل والغياب والمتأخرات. | Ready messages for absences and dues, and live notifications for payments, absences and overdue amounts. |
+| reminders.text | رسائل جاهزة للغياب والمستحقات، وإشعارات بالتحصيل والغياب والمتأخرات. | Ready messages for absences and dues, and notifications for payments, absences and overdue amounts. |
 | lms.title | المنصة التعليمية | Learning platform |
 | lms.text | إن كان لمركزك موقع تعليمي على tadreb.live، يشترك الطالب في دورة الشهر تلقائيًا عند سداده. | If your center has a learning site on tadreb.live, a paid month subscribes the student to that month’s course automatically. |
 | roles.title | الأدوار والصلاحيات | Roles and permissions |

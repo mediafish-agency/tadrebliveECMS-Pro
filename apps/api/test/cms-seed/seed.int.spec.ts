@@ -10,13 +10,16 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { parsePageDoc, SITE_SCOPE_PLATFORM } from '@ecms/shared';
 import {
   PLAN_TAGLINE_0002, SEED_CATEGORIES, SEED_GLOBAL_KEYS, SEED_PAGES, SEED_PLAN_FEATURES, SEED_PLAN_TAGLINE, SEED_POSTS, SEED_VERSION_NOTE,
-  describeSeed, migratePlatformAndSeed, seedCms,
+  describeSeed, migratePlatformAndSeed, seedCms, type SeedPage,
 } from '../../src/cms/seed/index.js';
 import { env } from '../../src/config/env.js';
 import { platformDb } from '../../src/db/platform-db.js';
 import { cmsCategories, cmsGlobals, cmsPages, cmsPageVersions, cmsPosts, saasPlans, siteState } from '../../src/db/platform.schema.js';
 
 const up = await createTestPlatformDb();
+
+/** A page the block catalog refuses (a section id it does not accept): stands for seed content a later catalog outgrew. */
+const BROKEN: SeedPage = { ...SEED_PAGES[0]!, doc: { ...SEED_PAGES[0]!.doc, sections: [{ ...SEED_PAGES[0]!.doc.sections[0]!, id: 'x' }] } };
 
 describe.skipIf(!up)('CMS seed (integration, throw-away platform DB)', () => {
   afterAll(async () => {
@@ -120,6 +123,12 @@ describe.skipIf(!up)('CMS seed (integration, throw-away platform DB)', () => {
     expect(await epoch()).toBe(1);
   });
 
+  it('once there is content, a later migrate never even validates the seed (a catalog change cannot fail a deploy)', async () => {
+    const before = await counts();
+    expect(await seedCms({ pages: [BROKEN] })).toMatchObject({ seeded: false });
+    expect(await counts()).toEqual(before);
+  });
+
   it('never touches what editors wrote: no seed while cms_pages has a row, and a curated plan is kept', async () => {
     const db = platformDb();
     // the team's own plan texts and a deleted page set: the seed still does nothing (cms_pages is not empty)
@@ -134,6 +143,10 @@ describe.skipIf(!up)('CMS seed (integration, throw-away platform DB)', () => {
   it('on an empty cms_pages beside existing globals, categories and posts, seeds the pages and keeps the rest', async () => {
     const db = platformDb();
     await db.delete(cmsPages);
+    // an invalid document stops the seed before anything is written; the next migrate tries again
+    await expect(seedCms({ pages: [BROKEN] })).rejects.toThrow(/page 'home' is not a valid document: sections\.0\.id/);
+    expect((await counts()).pages).toBe(0);
+    expect(await epoch()).toBe(1);
     await db.update(cmsGlobals).set({ draft: { edited: true }, published: { edited: true } }).where(eq(cmsGlobals.key, 'contact'));
     await db.update(saasPlans).set({ features: [{ icon: 'star', text: { ar: 'ميزة', en: 'Feature' } }], tagline: { ar: 'شعار', en: 'Tagline' } }).where(eq(saasPlans.code, 'standard'));
     const r = await seedCms();

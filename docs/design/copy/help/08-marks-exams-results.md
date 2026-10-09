@@ -11,7 +11,7 @@ excerpt_en: Enter session marks on the register, create exams and publish their 
 
 ### التسميع والواجب
 
-فعّلهما من «إعدادات المركز» ← «الدرجات»: «درجة التسميع» و«درجة الواجب»، و«الدرجة العظمى» لكل منهما (من 1 إلى 1000، والافتراضي 10). تحتفظ كل درجة مسجلة بدرجتها العظمى، فتغييرها يُطبَّق على الدرجات الجديدة فقط.
+تجدهما مفعّلين افتراضيًا في «إعدادات المركز» ← «الدرجات»: «درجة التسميع» و«درجة الواجب»، و«الدرجة العظمى» لكل منهما (حتى 1000، والافتراضي 10). تحتفظ كل درجة مسجلة بدرجتها العظمى، فتغييرها يُطبَّق على الدرجات الجديدة فقط.
 
 في كشف الحصة تظهر لكل طالب خانتا «تسميع» و«واجب». اكتب الدرجة، واضغط Enter أو ↓ للانتقال إلى الطالب التالي. تُقبل الأرقام العربية والإنجليزية. ولا تُسجَّل درجة لطالب غائب أو بعذر؛ وكتابة درجة لطالب لم يُسجَّل بعد تسجّله حاضرًا.
 
@@ -26,7 +26,7 @@ excerpt_en: Enter session marks on the register, create exams and publish their 
 3. في كشف الاختبار اكتب درجة كل طالب، أو اختر «غائب»، مع ملاحظة إن أردت.
 4. اضغط «نشر النتائج» لتظهر للطلاب وأولياء الأمور. ويمكنك «إلغاء النشر» في أي وقت.
 
-> لا يرى الطلاب وأولياء الأمور أي نتيجة قبل نشرها. ويمكن منح المساعد صلاحية رصد درجات الاختبارات من «الأدوار والصلاحيات».
+> لا يرى الطلاب وأولياء الأمور أي نتيجة قبل نشرها. ويرصد المساعد درجات الاختبارات أيضًا، ويمكنك تعديل صلاحياته من «الأدوار والصلاحيات».
 
 ### رابط النتائج
 
@@ -42,7 +42,7 @@ excerpt_en: Enter session marks on the register, create exams and publish their 
 
 ### Recitation and homework
 
-Switch them on under “Center settings” → “Marks”: “Recitation mark” and “Homework mark”, each with a “Maximum mark” (1 to 1000, 10 by default). Every recorded mark keeps its own maximum, so a change applies to new marks only.
+Both are on by default under “Center settings” → “Marks”: “Recitation mark” and “Homework mark”, each with a “Maximum mark” (up to 1000, 10 by default). Every recorded mark keeps its own maximum, so a change applies to new marks only.
 
 On the session register each student gets “Recitation” and “Homework” boxes. Type the mark and press Enter or ↓ to move to the next student. Arabic-Indic and Western digits both work. Absent or excused students take no marks, and typing a mark for an unmarked student checks them in.
 
@@ -57,7 +57,7 @@ Excellent from 85%, very good from 75%, good from 65%, pass from 50%, weak below
 3. On the exam sheet, type each student’s score or choose “Absent”, with a note if you like.
 4. Press “Publish results” so students and parents can see them. You can “Unpublish” at any time.
 
-> Students and parents see no result before it is published. An assistant can be allowed to enter exam scores under “Roles & permissions”.
+> Students and parents see no result before it is published. Assistants enter exam scores too, and you can change their permissions under “Roles & permissions”.
 
 ### The results link
 
