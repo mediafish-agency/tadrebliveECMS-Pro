@@ -37,3 +37,22 @@ export function signupError(err: unknown): SignupError {
   if (e?.status === 422 || e?.status === 400) return { key: 'signup.errors.validation', code: null };
   return { key: 'signup.errors.generic', code: null };
 }
+
+/**
+ * 502 otp_delivery_failed of step 1 (A1: the signup and its code challenge exist, only the first send failed): the
+ * signup's id and the resend countdown from the error's details; null for any other failure.
+ */
+export function deliveryFailure(err: unknown): { signupId: string; resendAfterSec: number } | null {
+  const body = (err as { error?: Partial<ApiError> | null } | null)?.error;
+  if (!body || typeof body !== 'object' || body.code !== 'otp_delivery_failed') return null;
+  const id = body.details?.['signupId'];
+  const wait = Number(body.details?.['resendAfterSec']);
+  return typeof id === 'string' && id ? { signupId: id, resendAfterSec: Number.isFinite(wait) && wait >= 0 ? wait : 60 } : null;
+}
+
+/** `details.retryAfterSec` of a refused send (otp_resend_too_soon), or null. */
+export function retryAfterSec(err: unknown): number | null {
+  const body = (err as { error?: Partial<ApiError> | null } | null)?.error;
+  const n = Number(body && typeof body === 'object' ? body.details?.['retryAfterSec'] : NaN);
+  return Number.isFinite(n) && n > 0 ? Math.ceil(n) : null;
+}

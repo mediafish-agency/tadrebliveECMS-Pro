@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { L, SignupTextsGlobal } from '@ecms/shared';
-import { fillPlaceholders, signupText } from './signup-texts';
+import { fillPlaceholders, nowrap, signupText } from './signup-texts';
 
 const l = (ar: string, en = ''): L => ({ ar, en });
 const TEXTS: SignupTextsGlobal = {
@@ -43,5 +43,12 @@ describe('fillPlaceholders', () => {
   it('a null value prints nothing; a name from the prototype is not a parameter', () => {
     expect(fillPlaceholders('[{{a}}]', { a: null })).toBe('[]');
     expect(fillPlaceholders('{{toString}}', {})).toBe('{{toString}}');
+  });
+});
+
+describe('nowrap', () => {
+  it('keeps the mobile on one line (no-break spaces), the bidi marks untouched', () => {
+    expect(nowrap('010 1234 5678')).toBe('010\u00a01234\u00a05678');
+    expect(nowrap('\u2066010\u200e 1234\u2069')).toBe('\u2066010\u200e\u00a01234\u2069');
   });
 });

@@ -7,7 +7,7 @@
  * be a center of this platform before a full page load goes there.
  */
 import {
-  ANALYTICS_CID_COOKIE, CONSENT_COOKIE, SAAS_PERIODS, SAAS_PLAN_CODE_RE, normalizeEgMobile, e164ToLocal, parseConsentCookie,
+  ANALYTICS_CID_COOKIE, CONSENT_COOKIE, RESERVED_SLUGS, SAAS_PERIODS, SAAS_PLAN_CODE_RE, SLUG_RE, normalizeEgMobile, e164ToLocal, parseConsentCookie,
   type SaasPeriod, type SaasUtm,
 } from '@ecms/shared';
 
@@ -65,11 +65,16 @@ export function readAnalyticsCid(cookies: string): string | null {
   return cid && /^[A-Za-z0-9._-]{8,100}$/.test(cid) ? cid : null;
 }
 
-/** Host of `url` when it is a center of this platform (`<slug>.<platformHost>`, any port), else null. */
+/**
+ * Host of `url` when it is a center of this platform (`<slug>.<platformHost>`, any port), else null: the label must be
+ * a center slug (SLUG_RE) and not a reserved one (`www` is the platform's own alias, `api`, `admin`…).
+ */
 function centerHostOf(url: URL, platformHost: string): string | null {
   const host = url.hostname.toLowerCase();
   const base = `.${platformHost.toLowerCase()}`;
-  return host.endsWith(base) && /^[a-z][a-z0-9-]{1,30}$/.test(host.slice(0, -base.length)) ? host : null;
+  if (!host.endsWith(base)) return null;
+  const label = host.slice(0, -base.length);
+  return SLUG_RE.test(label) && !(RESERVED_SLUGS as readonly string[]).includes(label) ? host : null;
 }
 
 /**
@@ -99,4 +104,13 @@ export function withLoginPhone(url: string, phone: string | null | undefined): s
   const e164 = normalizeEgMobile(phone);
   if (!e164) return url;
   return `${url}${url.includes('#') ? '&' : '#'}phone=${e164ToLocal(e164)}`;
+}
+
+/**
+ * A page of the public site (ecms-site) in the wizard's language: Arabic at the root, English under `/en`
+ * (`/legal/terms` → `/en/legal/terms`, `/` → `/en`). The links are plain hrefs (full page loads).
+ */
+export function sitePath(path: string, lang: 'ar' | 'en'): string {
+  if (lang !== 'en') return path;
+  return path === '/' ? '/en' : `/en${path}`;
 }

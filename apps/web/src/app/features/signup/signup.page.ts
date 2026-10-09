@@ -17,6 +17,7 @@ import { SignupApi } from './signup-api';
 import { type SignupStep, SIGNUP_FLOW_STEPS, signupStepIndex } from './signup.machine';
 import { SignupStore } from './signup.store';
 import { signupText } from './signup-texts';
+import { sitePath } from './signup-context';
 
 /**
  * Ask for the page font's subsets the first paint needs (a skeleton has no text, so the browser would fetch the Arabic
@@ -107,6 +108,10 @@ export class SignupPage {
     return this.i18n.t(`signup.days.${countForm(n, lang)}`, { n: lang === 'ar' ? ltrNumber(String(n)) : String(n) });
   });
   readonly helpHref = computed(() => whatsappLink(this.store.config()?.salesWhatsApp, this.i18n.t('signup.helpMessage')));
+  /** a public-site page in the wizard's language (`/en/…` in English) */
+  protected site(path: string): string {
+    return sitePath(path, this.i18n.lang());
+  }
 
   constructor() {
     const route = inject(ActivatedRoute);

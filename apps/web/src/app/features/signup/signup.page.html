@@ -2,15 +2,15 @@
 <div class="signup" tuiTheme="light" [attr.data-flow]="store.state().flow" [attr.data-step]="step()">
   <header class="top">
     <div class="wrap top-row">
-      <!-- the site's home (ecms-site): a full page load, never a router link -->
-      <a class="brand" href="/" [attr.aria-label]="'signup.home' | transloco">
+      <!-- the site's home (ecms-site, in this language): a full page load, never a router link -->
+      <a class="brand" [href]="site('/')" [attr.aria-label]="'signup.home' | transloco">
         <img src="brand/mark.svg" alt="" width="26" height="26" />
         <span class="brand-name" dir="ltr">ECMS <b>Pro</b></span>
       </a>
       <div class="top-actions">
         <span class="have">
           <span class="have-q">{{ 'signup.haveAccount' | transloco }}</span>
-          <a class="link" href="/signin" data-testid="signup-signin">{{ 'signup.signIn' | transloco }}</a>
+          <a class="link" [href]="site('/signin')" data-testid="signup-signin">{{ 'signup.signIn' | transloco }}</a>
         </span>
         <button tuiButton type="button" appearance="flat" size="s" iconStart="@tui.languages" (click)="i18n.toggle()"
                 [attr.lang]="i18n.lang() === 'ar' ? 'en' : 'ar'" [attr.data-testid]="TID.shell.langToggle">
@@ -83,7 +83,7 @@
           <div class="summary" data-testid="signup-summary">
             <div class="summary-head">
               <span class="summary-label">{{ 'signup.summary.title' | transloco }}</span>
-              <a class="link" href="/pricing">{{ 'signup.summary.change' | transloco }}</a>
+              <a class="link" [href]="site('/pricing')">{{ 'signup.summary.change' | transloco }}</a>
             </div>
             <p class="summary-plan">
               {{ 'signup.summary.plan' | transloco: { plan: planName(), period: ('signup.summary.period.' + store.period() | transloco) } }}
@@ -112,8 +112,8 @@
   <footer class="foot">
     <div class="wrap foot-row">
       <nav class="legal" [attr.aria-label]="'signup.legal.label' | transloco">
-        <a class="link" href="/legal/terms">{{ 'signup.legal.terms' | transloco }}</a>
-        <a class="link" href="/legal/privacy">{{ 'signup.legal.privacy' | transloco }}</a>
+        <a class="link" [href]="site('/legal/terms')">{{ 'signup.legal.terms' | transloco }}</a>
+        <a class="link" [href]="site('/legal/privacy')">{{ 'signup.legal.privacy' | transloco }}</a>
       </nav>
       <span class="powered" dir="ltr" lang="en">
         <span>Powered by</span>

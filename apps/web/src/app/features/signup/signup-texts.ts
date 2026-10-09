@@ -22,3 +22,6 @@ export function signupText(
   const s = v ? (pick(v) ?? '').trim() : '';
   return s ? fillPlaceholders(s, params) : null;
 }
+
+/** A short value that must not break across lines (the mobile «010 1234 5678» inside a sentence): no-break spaces. */
+export const nowrap = (s: string): string => s.replace(/ /g, '\u00a0');

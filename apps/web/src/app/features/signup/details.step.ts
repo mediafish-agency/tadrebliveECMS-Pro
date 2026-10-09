@@ -7,6 +7,7 @@ import { TID, cleanName, normalizeEgMobile, type L } from '@ecms/shared';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { PhoneInput } from '../../shared/ui/phone-input';
 import { formTick } from './form-tick';
+import { sitePath } from './signup-context';
 import { SignupStore } from './signup.store';
 
 /** «اسمك»: at least two letters once spaces and punctuation are gone. */
@@ -51,11 +52,11 @@ const LINK_MARK = '⁣link⁣';
         <legend class="sr-only">{{ 'signup.details.consents' | transloco }}</legend>
         <label tuiLabel class="check">
           <input tuiCheckbox type="checkbox" formControlName="terms" [attr.data-testid]="TID.signup.terms" />
-          <span>{{ terms()[0] }}<a class="consent-link" href="/legal/terms" target="_blank" rel="noopener">{{ 'signup.legal.terms' | transloco }}</a>{{ terms()[1] }}</span>
+          <span>{{ terms()[0] }}<a class="consent-link" [href]="site('/legal/terms')" target="_blank" rel="noopener">{{ 'signup.legal.terms' | transloco }}</a>{{ terms()[1] }}</span>
         </label>
         <label tuiLabel class="check">
           <input tuiCheckbox type="checkbox" formControlName="privacy" [attr.data-testid]="TID.signup.privacy" />
-          <span>{{ privacy()[0] }}<a class="consent-link" href="/legal/privacy" target="_blank" rel="noopener">{{ 'signup.legal.privacy' | transloco }}</a>{{ privacy()[1] }}</span>
+          <span>{{ privacy()[0] }}<a class="consent-link" [href]="site('/legal/privacy')" target="_blank" rel="noopener">{{ 'signup.legal.privacy' | transloco }}</a>{{ privacy()[1] }}</span>
         </label>
         <label tuiLabel class="check">
           <input tuiCheckbox type="checkbox" formControlName="marketing" [attr.data-testid]="TID.signup.marketing" />
@@ -119,6 +120,11 @@ export class DetailsStep {
   readonly phoneHint = computed(() =>
     this.sendsCode() ? 'signup.details.phoneHint' : this.store.flowKnown() ? 'signup.details.phoneHintAssisted' : 'signup.details.phoneHintNeutral',
   );
+
+  /** a public-site page in the wizard's language (`/en/…` in English) */
+  protected site(path: string): string {
+    return sitePath(path, this.i18n.lang());
+  }
 
   /** CMS label (signup_texts) when published in this language, else the i18n one; `{{link}}` marks where the legal link goes */
   private label(cms: L | undefined, key: string): string {

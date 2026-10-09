@@ -4,7 +4,8 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SAAS_ERROR_CODES } from '@ecms/shared';
 import { otpDigits, secondsUntil } from './otp-input';
-import { signupError } from './signup-errors';
+import { HttpErrorResponse } from '@angular/common/http';
+import { deliveryFailure, retryAfterSec, signupError } from './signup-errors';
 
 const I18N = resolve(__dirname, '../../../../public/i18n');
 const load = (scope: string, lang: string) => JSON.parse(readFileSync(resolve(I18N, scope, `${lang}.json`), 'utf8')) as Record<string, unknown>;
@@ -96,5 +97,21 @@ describe('the code field helpers', () => {
     expect(secondsUntil(61_000, 1_000)).toBe(60);
     expect(secondsUntil(1_500, 1_000)).toBe(1);
     expect(secondsUntil(1_000, 5_000)).toBe(0);
+  });
+});
+
+describe('deliveryFailure / retryAfterSec: the details of two refused sends', () => {
+  const err = (status: number, code: string, details?: Record<string, unknown>) => new HttpErrorResponse({ status, error: { statusCode: status, code, details } });
+  it('502 otp_delivery_failed of step 1 carries the signup to go on with', () => {
+    expect(deliveryFailure(err(502, 'otp_delivery_failed', { signupId: 'u-1', resendAfterSec: 45 }))).toEqual({ signupId: 'u-1', resendAfterSec: 45 });
+    expect(deliveryFailure(err(502, 'otp_delivery_failed', { signupId: 'u-1' }))).toEqual({ signupId: 'u-1', resendAfterSec: 60 });
+    expect(deliveryFailure(err(502, 'otp_delivery_failed'))).toBeNull(); // a resend's failure: no signup in it
+    expect(deliveryFailure(err(503, 'otp_not_configured', { signupId: 'u-1' }))).toBeNull();
+    expect(deliveryFailure(new Error('x'))).toBeNull();
+  });
+  it('otp_resend_too_soon: the seconds the API still wants', () => {
+    expect(retryAfterSec(err(429, 'otp_resend_too_soon', { retryAfterSec: 19.2 }))).toBe(20);
+    expect(retryAfterSec(err(429, 'otp_resend_too_soon'))).toBeNull();
+    expect(retryAfterSec(null)).toBeNull();
   });
 });

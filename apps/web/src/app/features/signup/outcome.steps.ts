@@ -4,13 +4,13 @@ import { TuiButton, TuiIcon, TuiLink } from '@taiga-ui/core';
 import { TuiButtonLoading } from '@taiga-ui/kit';
 import { TID, type FoundCenter, type ProvisionStatus, type SignupTextsGlobal } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
-import { I18N_PIPES } from '../../core/i18n/pipes';
+import { I18N_PIPES, PhonePipe } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { ProvisionChecklist } from '../../shared/ui/provision-checklist';
 import { whatsappLink } from '../subscription/subscription.view';
-import { isCenterUrl, withLoginPhone } from './signup-context';
+import { isCenterUrl, sitePath, withLoginPhone } from './signup-context';
 import { SignupStore } from './signup.store';
-import { signupText } from './signup-texts';
+import { nowrap, signupText } from './signup-texts';
 
 /** Shared bits of the last steps: the CMS texts, the sales WhatsApp link, the platform host. */
 @Directive()
@@ -23,6 +23,13 @@ abstract class OutcomeBase {
   /** A published `signup_texts` value in this language with its placeholders filled, or null (the i18n text applies). */
   protected text(key: keyof SignupTextsGlobal, params?: Record<string, unknown>): string | null {
     return signupText(this.store.config()?.texts, key, (v) => v[this.i18n.lang()], params);
+  }
+  /** the owner's mobile as the app writes it, on one line («010 1234 5678» inside a sentence) */
+  protected readonly phoneText = computed(() => nowrap(this.phonePipe.transform(this.store.details()?.phone)));
+  private phonePipe = new PhonePipe();
+  /** a public-site page in the wizard's language (`/en/…` in English) */
+  protected site(path: string): string {
+    return sitePath(path, this.i18n.lang());
   }
   /** «تحتاج إلى مساعدة؟» / «تواصل معنا»: WhatsApp to sales when the platform has a number */
   protected readonly salesHref = computed(() => whatsappLink(this.store.config()?.salesWhatsApp, this.i18n.t('signup.helpMessage')));
@@ -56,7 +63,7 @@ abstract class OutcomeBase {
       <div class="outcome bad" role="alert">
         <span class="outcome-ico" aria-hidden="true"><tui-icon icon="@tui.triangle-alert" /></span>
         <h2 class="step-title" id="signup-step-title" tabindex="-1">{{ (slow() ? 'signup.provision.slowTitle' : 'signup.provision.failureTitle') | transloco }}</h2>
-        <p class="outcome-body">{{ (slow() ? 'signup.provision.slowBody' : 'signup.provision.failureBody') | transloco: { phone: (store.details()?.phone | phone) } }}</p>
+        <p class="outcome-body">{{ (slow() ? 'signup.provision.slowBody' : 'signup.provision.failureBody') | transloco: { phone: phoneText() } }}</p>
         @if (salesHref(); as href) {
           <a tuiButton appearance="secondary" size="l" iconStart="@tui.message-circle" [href]="href" target="_blank" rel="noopener noreferrer">
             {{ 'signup.provision.failureCta' | transloco }}
@@ -129,9 +136,8 @@ export class ProvisionStep extends OutcomeBase {
     <div class="outcome ok" role="status" [attr.data-testid]="TID.signup.assistedDone">
       <span class="outcome-ico" aria-hidden="true"><tui-icon icon="@tui.mail-check" /></span>
       <h2 class="step-title" id="signup-step-title" tabindex="-1">{{ 'signup.received.title' | transloco }}</h2>
-      @let phone = store.details()?.phone | phone;
-      <p class="outcome-body">{{ text('assistedSuccessText', { phone }) ?? ('signup.received.body' | transloco: { phone }) }}</p>
-      <a tuiButton appearance="secondary" size="l" href="/features">{{ 'signup.received.cta' | transloco }}</a>
+      <p class="outcome-body">{{ text('assistedSuccessText', { phone: phoneText() }) ?? ('signup.received.body' | transloco: { phone: phoneText() }) }}</p>
+      <a tuiButton appearance="secondary" size="l" [href]="site('/features')">{{ 'signup.received.cta' | transloco }}</a>
     </div>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -166,7 +172,7 @@ export class ReceivedStep extends OutcomeBase {}
       </ul>
       <p class="more">
         {{ 'signup.otp.existsMore' | transloco }}
-        <a tuiLink [href]="salesHref() ?? '/contact'" [attr.target]="salesHref() ? '_blank' : null" rel="noopener noreferrer">{{ 'signup.otp.existsContact' | transloco }}</a>
+        <a tuiLink [href]="salesHref() ?? site('/contact')" [attr.target]="salesHref() ? '_blank' : null" rel="noopener noreferrer">{{ 'signup.otp.existsContact' | transloco }}</a>
       </p>
       <button tuiButton type="button" appearance="flat" size="m" (click)="store.restart()">{{ 'signup.otp.existsOther' | transloco }}</button>
     </div>
@@ -203,7 +209,7 @@ export class ExistsStep extends OutcomeBase {
       <span class="outcome-ico" aria-hidden="true"><tui-icon icon="@tui.calendar-check" /></span>
       <h2 class="step-title" id="signup-step-title" tabindex="-1">{{ 'signup.closed.title' | transloco }}</h2>
       <p class="outcome-body">{{ 'signup.closed.body' | transloco }}</p>
-      <a tuiButton appearance="accent" size="l" class="primary" href="/demo" data-testid="signup-demo">{{ 'signup.closed.cta' | transloco }}</a>
+      <a tuiButton appearance="accent" size="l" class="primary" [href]="site('/demo')" data-testid="signup-demo">{{ 'signup.closed.cta' | transloco }}</a>
     </div>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

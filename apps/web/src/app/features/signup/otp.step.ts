@@ -3,11 +3,12 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiIcon, TuiLink } from '@taiga-ui/core';
 import { TuiButtonLoading } from '@taiga-ui/kit';
 import { OTP_LIMITS, TID } from '@ecms/shared';
-import { I18N_PIPES, ltrNumber } from '../../core/i18n/pipes';
+import { I18N_PIPES, PhonePipe, ltrNumber } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { countForm } from '../subscription/subscription.view';
 import { OtpInput, secondsUntil } from './otp-input';
 import { SignupStore } from './signup.store';
+import { nowrap } from './signup-texts';
 
 /**
  * Step 2 «تأكيد الرقم»: where the code went («تم إرسال الرمز في رسالة نصية / عبر واتساب إلى …»), the six boxes
@@ -19,10 +20,17 @@ import { SignupStore } from './signup.store';
   imports: [TranslocoPipe, TuiButton, TuiButtonLoading, TuiIcon, TuiLink, OtpInput, ...I18N_PIPES],
   template: `
     <h2 class="step-title" id="signup-step-title" tabindex="-1">{{ 'signup.otp.title' | transloco }}</h2>
-    <p class="sent" [attr.data-testid]="TID.signup.channel" [attr.data-channel]="channel() ?? 'none'">
-      <tui-icon [icon]="channel() === 'whatsapp' ? '@tui.message-circle' : '@tui.message-square-text'" />
-      <span>{{ sentKey() | transloco: { phone: (store.details()?.phone | phone) } }}</span>
-    </p>
+    @if (store.sendFailed()) {
+      <!-- step 1 was accepted but the code did not go out: resend by WhatsApp after the countdown, or another number -->
+      <div class="notice warn" role="alert" [attr.data-testid]="TID.signup.channel" data-channel="failed">
+        <tui-icon icon="@tui.triangle-alert" /><span>{{ 'signup.otp.sendFailed' | transloco: { phone: phoneText() } }}</span>
+      </div>
+    } @else {
+      <p class="sent" [attr.data-testid]="TID.signup.channel" [attr.data-channel]="channel() ?? 'none'">
+        <tui-icon [icon]="channel() === 'whatsapp' ? '@tui.message-circle' : '@tui.message-square-text'" />
+        <span>{{ sentKey() | transloco: { phone: phoneText() } }}</span>
+      </p>
+    }
     @if (store.resent()) {
       <div class="notice ok" role="status"><tui-icon icon="@tui.circle-check" /><span>{{ 'signup.otp.resent' | transloco }}</span></div>
     }
@@ -59,9 +67,12 @@ export class OtpStep {
   protected readonly TID = TID;
   protected readonly store = inject(SignupStore);
   private i18n = inject(I18nService);
+  private phonePipe = new PhonePipe();
   protected readonly length = OTP_LIMITS.codeLength;
 
   readonly code = signal('');
+  /** the mobile as the app writes it, kept on one line (its spaces do not break: «010 1234 5678») */
+  readonly phoneText = computed(() => nowrap(this.phonePipe.transform(this.store.details()?.phone)));
   private readonly now = signal(this.store.now());
   readonly channel = computed(() => this.store.otp()?.channel ?? null);
   readonly sentKey = computed(() => {

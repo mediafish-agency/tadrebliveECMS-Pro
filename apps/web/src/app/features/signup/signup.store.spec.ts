@@ -7,7 +7,7 @@ import type {
 } from '@ecms/shared';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { type FormTokenResponse, SignupApi, type SignupConfig } from './signup-api';
-import { type SignupDetails, SignupStore } from './signup.store';
+import { type SignupDetails, SignupStore, pollDelayMs } from './signup.store';
 
 const PLANS: SaasPlansResponse = {
   vatRate: 0.14,
@@ -243,16 +243,19 @@ describe('SignupStore: the wizard over the signup API', () => {
     expect(store.result()?.handoffUrl).toBeNull();
   });
 
-  it('polling gives up after maxPolls (the slow card) and stops when the page goes away', async () => {
-    const { store, api, destroy } = harness();
-    api.status.mockResolvedValue({ signupId: 'pub-1', status: 'provisioning', provision: null, handoffUrl: null, centerUrl: null });
-    store.maxPolls = 3;
+  it('polling gives up after maxPollMs (the slow card) and stops when the page goes away', async () => {
+    const { store, api, destroy, tick } = harness();
+    // every poll takes 70 s of the (fake) clock: polls at 0, 70, 140, 210 and 280 s, then the five minutes are over
+    api.status.mockImplementation(async () => {
+      tick(70_000);
+      return { signupId: 'pub-1', status: 'provisioning', provision: null, handoffUrl: null, centerUrl: null };
+    });
     await store.init(URL_Q(''), '');
     await store.start(DETAILS);
     await store.verify('123456');
     await store.complete(CENTER);
     await vi.waitFor(() => expect(store.pollTimedOut()).toBe(true));
-    expect(api.status).toHaveBeenCalledTimes(3);
+    expect(api.status).toHaveBeenCalledTimes(5);
 
     const second = harness();
     second.api.status.mockResolvedValue({ signupId: 'pub-1', status: 'provisioning', provision: null, handoffUrl: null, centerUrl: null });
@@ -327,6 +330,87 @@ describe('SignupStore: the wizard over the signup API', () => {
     await store.complete(CENTER);
     expect(store.state().step).toBe('center');
     expect(store.error()?.code).toBe('slug_taken');
+  });
+
+  it('the poll backs off: every pollMs for 30 s, then 2×, then 4× after two minutes', () => {
+    expect([0, 29_999, 30_000, 119_999, 120_000, 290_000].map((t) => pollDelayMs(1500, t))).toEqual([1500, 1500, 3000, 3000, 6000, 6000]);
+  });
+
+  it('502 otp_delivery_failed on step 1: the same signup goes on to the code step, which offers the WhatsApp resend', async () => {
+    const { store, api, tick } = harness();
+    api.start.mockRejectedValueOnce(apiError(502, 'otp_delivery_failed', { signupId: 'pub-9', resendAfterSec: 45 }));
+    await store.init(URL_Q(''), '');
+    expect(await store.start(DETAILS)).toBe(true);
+    expect(store.state()).toMatchObject({ step: 'otp', signupId: 'pub-9', flow: 'instant' });
+    expect(store.sendFailed()).toBe(true);
+    expect(store.error()).toBeNull();
+    expect(store.otp()?.channel).toBeNull();
+    expect(store.resendAt()).toBe(1_000_000 + 45_000);
+    expect(store.details()?.phone).toBe('+201012345678');
+
+    tick(45_000);
+    expect(await store.resend()).toBe(true);
+    expect(api.resend).toHaveBeenCalledWith('pub-9');
+    expect(store.sendFailed()).toBe(false);
+    expect(api.start).toHaveBeenCalledTimes(1); // never a second signup
+
+    // without the signup's id in the details: an ordinary error on step 1
+    const other = harness();
+    other.api.start.mockRejectedValueOnce(apiError(502, 'otp_delivery_failed'));
+    await other.store.init(URL_Q(''), '');
+    expect(await other.store.start(DETAILS)).toBe(false);
+    expect(other.store.state().step).toBe('details');
+    expect(other.store.error()?.key).toBe('signup.errors.otp_delivery_failed');
+  });
+
+  it('a resend the API refuses for good (challenge too old / used, signup moved on) starts over at step 1', async () => {
+    for (const code of ['otp_expired', 'otp_invalid', 'signup_bad_state']) {
+      const { store, api, tick } = harness();
+      await store.init(URL_Q(''), '');
+      await store.start(DETAILS);
+      tick(60_000);
+      api.resend.mockRejectedValueOnce(apiError(code === 'otp_invalid' ? 422 : 410, code));
+      expect(await store.resend(), code).toBe(false);
+      expect(store.state(), code).toMatchObject({ step: 'details', signupId: null, notice: 'session' });
+      expect(store.error(), code).toBeNull();
+    }
+  });
+
+  it('«انتظر قليلًا»: the API\'s own countdown (retryAfterSec) replaces the wizard\'s', async () => {
+    const { store, api, tick } = harness();
+    await store.init(URL_Q(''), '');
+    await store.start(DETAILS);
+    tick(60_000);
+    api.resend.mockRejectedValueOnce(apiError(429, 'otp_resend_too_soon', { retryAfterSec: 20 }));
+    expect(await store.resend()).toBe(false);
+    expect(store.state().step).toBe('otp');
+    expect(store.error()?.code).toBe('otp_resend_too_soon');
+    expect(store.resendAt()).toBe(1_060_000 + 20_000);
+  });
+
+  it('verify on a signup that left `otp_sent` (expired meanwhile) starts over; a code error stays on the step', async () => {
+    const { store, api } = harness();
+    await store.init(URL_Q(''), '');
+    await store.start(DETAILS);
+    api.verify.mockRejectedValueOnce(apiError(429, 'otp_attempts_exceeded'));
+    expect(await store.verify('111111')).toBe(false);
+    expect(store.state().step).toBe('otp');
+    expect(store.error()?.key).toBe('signup.errors.otp_attempts_exceeded');
+    api.verify.mockRejectedValueOnce(apiError(409, 'signup_bad_state'));
+    expect(await store.verify('123456')).toBe(false);
+    expect(store.state()).toMatchObject({ step: 'details', notice: 'session' });
+  });
+
+  it('form_rejected: a fresh time trap is fetched, so the next try can pass', async () => {
+    const { store, api } = harness();
+    await store.init(URL_Q(''), '');
+    api.start.mockRejectedValueOnce(apiError(422, 'form_rejected', { reason: 'invalid' }));
+    api.formToken.mockResolvedValueOnce({ token: 'ft-new', minSec: 0, maxAgeSec: 7200 });
+    expect(await store.start(DETAILS)).toBe(false);
+    expect(store.error()?.key).toBe('signup.errors.form_rejected');
+    expect(api.formToken).toHaveBeenCalledTimes(2);
+    expect(await store.start(DETAILS)).toBe(true);
+    expect(api.start.mock.calls[1]![0].formToken).toBe('ft-new');
   });
 
   it('one call at a time (a double click sends once)', async () => {

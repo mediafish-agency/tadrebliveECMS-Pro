@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isCenterUrl, readAnalyticsCid, readPlanChoice, readUtm, withLoginPhone } from './signup-context';
+import { isCenterUrl, readAnalyticsCid, readPlanChoice, readUtm, sitePath, withLoginPhone } from './signup-context';
 
 const q = (s: string) => new URLSearchParams(s);
 
@@ -59,6 +59,21 @@ describe('isCenterUrl: links the wizard may open by a full page load', () => {
     ]) {
       expect(isCenterUrl(url, 'ecms.tadreb.live', 'https:'), String(url)).toBe(false);
     }
+  });
+  it('the label must be a center slug (SLUG_RE) that is not reserved: never www (the platform alias), api, admin…', () => {
+    for (const label of ['www', 'api', 'admin', 'ab', '1nour', 'nour_center']) {
+      expect(isCenterUrl(`https://${label}.ecms.tadreb.live/admin/login#handoff=a.b.c`, 'ecms.tadreb.live', 'https:'), label).toBe(false);
+    }
+    expect(isCenterUrl('https://demo.ecms.tadreb.live/admin/login', 'ecms.tadreb.live', 'https:')).toBe(true);
+  });
+});
+
+describe('sitePath: public-site links in the wizard\'s language', () => {
+  it('Arabic at the root, English under /en', () => {
+    expect(sitePath('/legal/terms', 'ar')).toBe('/legal/terms');
+    expect(sitePath('/legal/terms', 'en')).toBe('/en/legal/terms');
+    expect(sitePath('/', 'en')).toBe('/en');
+    expect(sitePath('/', 'ar')).toBe('/');
   });
 });
 
