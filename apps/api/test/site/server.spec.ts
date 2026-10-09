@@ -42,7 +42,12 @@ function data(epoch: number): SiteData {
     posts: [{
       id: 1, kind: 'help', slug: 'print-receipt', categoryId: 10, title: l('طباعة الإيصال', 'Printing a receipt'), excerpt: l('', ''), body: l('نص', 'Text'),
       coverMediaId: null, authorName: null, tags: [], seo: null, langs: ['ar', 'en'], publishedAt: '2026-10-01T10:00:00Z', updatedAt: null, featured: false,
-    }],
+    },
+    // 13 blog posts: two pages of 12
+    ...Array.from({ length: 13 }, (_, i) => ({
+      id: 100 + i, kind: 'blog', slug: `post-${i}`, categoryId: null, title: l(`مقال ${i}`, `Post ${i}`), excerpt: l('', ''), body: l('نص', 'Text'),
+      coverMediaId: null, authorName: null, tags: ['أخبار'], seo: null, langs: ['ar', 'en'], publishedAt: '2026-10-01T10:00:00Z', updatedAt: null, featured: false,
+    }))],
     categories: [{ id: 10, kind: 'help', slug: 'reception', name: l('شاشة الاستقبال', 'Reception'), description: l('', ''), icon: 'monitor', sort: 1 }],
     redirects: [
       { fromPath: '/old-pricing', toPath: '/pricing', code: 301 }, { fromPath: '/promo', toPath: '/p/spring', code: 302 },
@@ -290,6 +295,32 @@ describe('the HTML cache', () => {
     await call('/blog');
     expect(html.size).toBe(4);
     expect(htmlCacheKey('h', 'ar', '/blog', { page: '2', utm_source: 'x', z: '1' }, ['page'], 7)).toBe('h|ar|/blog|page=2|7');
+  });
+
+  it('a blog page past the last one is a 404 that is never stored; a tag is one entry however it is encoded', async () => {
+    html.clear();
+    const two = await call('/blog?page=2');
+    expect(two.status).toBe(200);
+    expect(two.body).toContain('<link rel="canonical" href="https://ecms.tadreb.live/blog?page=2">');
+    const before = html.size;
+    for (let n = 3; n < 40; n++) {
+      const r = await call(`/blog?page=${n}`);
+      expect(r.status, String(n)).toBe(404);
+      expect(r.headers['cache-control']).toBe('no-store');
+      expect(r.headers['etag']).toBeUndefined();
+    }
+    expect(html.size).toBe(before);
+    const canonical = encodeURIComponent('أخبار');
+    const a = await call(`/blog/tag/${canonical}`);
+    expect(a.status).toBe(200);
+    for (const spelling of [canonical.toLowerCase(), canonical.replace('%D8%A3', '%d8%A3')]) {
+      const r = await call(`/blog/tag/${spelling}`);
+      expect(r.headers['etag'], spelling).toBe(a.headers['etag']);
+    }
+    expect(html.size).toBe(before + 1);
+    const empty = await call('/blog/tag/nothing');
+    expect([empty.status, empty.headers['cache-control']]).toEqual([404, 'no-store']);
+    expect(html.size).toBe(before + 1);
   });
 });
 

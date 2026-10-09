@@ -76,11 +76,13 @@ function postCta(ctx: RenderCtx): SafeHtml {
 
 const PAGE_SIZE = 12;
 
-function blogIndex(ctx: RenderCtx, page: number): View {
+function blogIndex(ctx: RenderCtx, page: number): View | null {
   const { lang } = ctx;
   const posts = postsFor(ctx, 'blog');
   const pages = Math.max(1, Math.ceil(posts.length / PAGE_SIZE));
-  const n = Math.min(Math.max(1, page), pages);
+  // a page past the last one does not exist: the 404 (never stored), so `?page=1…9999` cannot fill the HTML cache
+  if (page > pages) return null;
+  const n = Math.max(1, page);
   const slice = posts.slice((n - 1) * PAGE_SIZE, n * PAGE_SIZE);
   const list = slice.length
     ? html`<div class="post-grid">${slice.map((p) => postCard(ctx, p, 'h2'))}</div>`
@@ -91,7 +93,9 @@ function blogIndex(ctx: RenderCtx, page: number): View {
       tHtml('pageOf', lang, { n: num(n), total: num(pages) })}</span>${n < pages ? html`<a class="btn btn-secondary btn-s" rel="next" href="${`${base}?page=${n + 1}`}">${t('next', lang)}</a>` : ''}</nav>`
     : '';
   const main = html`${pageHeroFor(t('blogH1', lang), numText(t('blogLead', lang)))}<section class="band band-white" aria-label="${t('latest', lang)}"><div class="wrap">${list}${pager}</div></section>`;
-  return { main, seo: seo(ctx, '/blog', t('blogH1', lang), t('blogLead', lang)), pageType: 'blog', status: 200, otherLangPath: langPath('/blog', other(lang)) };
+  // a later page is its own canonical (never folded into page 1), with its own alternates
+  const self = n > 1 ? `/blog?page=${n}` : '/blog';
+  return { main, seo: seo(ctx, self, t('blogH1', lang), t('blogLead', lang)), pageType: 'blog', status: 200, otherLangPath: langPath(self, other(lang)) };
 }
 
 function blogTag(ctx: RenderCtx, tag: string): View {
@@ -268,7 +272,7 @@ function serverError(ctx: RenderCtx): View {
 /** Render a view's content (the caller wraps it in the document). */
 export function renderView(ctx: RenderCtx, v: SiteView, baseDomain: string): View {
   switch (v.kind) {
-    case 'blog-index': return blogIndex(ctx, v.page);
+    case 'blog-index': return blogIndex(ctx, v.page) ?? notFound(ctx, baseDomain);
     case 'blog-tag': return blogTag(ctx, v.tag);
     case 'blog-post': return blogPost(ctx, v.post);
     case 'help-hub': return helpHub(ctx);

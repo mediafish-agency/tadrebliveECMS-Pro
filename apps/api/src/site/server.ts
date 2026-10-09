@@ -21,7 +21,7 @@ import {
 } from '../site-kit/api.js';
 import { siteKeyMatches } from '../site-kit/site-key.js';
 import { robotsTxt, securityTxt, sitemapEntries, sitemapXml } from '../site-kit/sitemap.js';
-import { splitLang } from '../site-kit/url.js';
+import { langPath, splitLang } from '../site-kit/url.js';
 import { slugFromSigninInput } from '../site-kit/views.js';
 import { spaIndexResponse, type WebAssets } from './assets.js';
 import { etagMatches, htmlCacheKey, weakEtag, type CachedResponse, type HtmlCache, type PayloadCache } from './cache.js';
@@ -121,7 +121,9 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
       hit = { status: r.status, headers: r.headers, body, etag: weakEtag(body) } satisfies CachedResponse;
       if (key && r.status === 200) d.html.set(key, hit);
     }
-    if (!key) {
+    // an answer that depends on more than the key, or any status but 200 (a tag without posts, a page past the last
+    // one), is never stored anywhere
+    if (!key || hit.status !== 200) {
       write(res, req, hit.status, { ...hit.headers, 'Cache-Control': NO_STORE }, hit.body);
       return;
     }
@@ -180,7 +182,8 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
       let tag = '';
       try { tag = decodeURIComponent(path.slice('/blog/tag/'.length)); } catch { tag = ''; }
       if (!/^[\p{L}\p{N}-]{1,40}$/u.test(tag)) return { type: 'not-found', lang, path: fullPath };
-      return { type: 'view', view: { kind: 'blog-tag', tag }, lang, path: fullPath, query: {}, cache: true };
+      // one entry per tag, however the client percent-encoded it (`%D8%A3` / `%d8%a3` / `%61`): the canonical spelling
+      return { type: 'view', view: { kind: 'blog-tag', tag }, lang, path: langPath(`/blog/tag/${encodeURIComponent(tag)}`, lang), query: {}, cache: true };
     }
     if (path.startsWith('/blog/')) {
       const post = snap.blogBySlug.get(path.slice('/blog/'.length));
