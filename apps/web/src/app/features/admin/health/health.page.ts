@@ -18,6 +18,12 @@ import { AlertsCard } from '../dashboard/alerts-card';
 import { alertFromRecord, sortAlerts } from '../dashboard/dashboard-figures';
 import { PLATFORM_SCOPE } from '../platform-api';
 
+/**
+ * GET /api/platform/health answered "no such route" earlier in this session: the page does not ask again (one 404 per
+ * session instead of one per visit) until the app reloads (a newer API).
+ */
+let healthRouteMissing = false;
+
 interface QueueRow {
   tenantId: number;
   slug: string;
@@ -85,6 +91,10 @@ export class HealthPage {
   }
 
   private async loadHealth(): Promise<void> {
+    if (healthRouteMissing) {
+      this.missing.set(true);
+      return this.loadQueueFromEngine();
+    }
     try {
       const h = await firstValueFrom(this.api.health());
       this.health.set(h);
@@ -96,6 +106,7 @@ export class HealthPage {
     } catch (e) {
       this.health.set(null);
       this.missing.set(isMissingEndpoint(e));
+      healthRouteMissing = this.missing();
     }
     await this.loadQueueFromEngine();
   }

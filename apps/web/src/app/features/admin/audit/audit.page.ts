@@ -10,7 +10,7 @@ import { EcmsDialogs, dialogContext } from '../../../core/ui/dialogs';
 import { ListView } from '../../../engine/list/list-view';
 import { ADMIN_TID } from '../admin-tid';
 import { PLATFORM_SCOPE } from '../platform-api';
-import { detailRows, type DetailRow } from './audit-details';
+import { auditActionKey, detailRows, type DetailRow } from './audit-details';
 
 interface AuditRow {
   id: number;
@@ -32,7 +32,11 @@ interface AuditRow {
     <dl class="kv" [attr.data-testid]="TID.auditDetails">
       <dt>{{ 'platform.audit.at' | transloco }}</dt><dd class="num">{{ ctx.data.row.at | appDate: 'datetime' }}</dd>
       <dt>{{ 'platform.audit.by' | transloco }}</dt><dd><bdi>{{ ctx.data.row.adminId?.display ?? ('platform.audit.system' | transloco) }}</bdi></dd>
-      <dt>{{ 'platform.audit.action' | transloco }}</dt><dd><bdi dir="ltr" class="mono">{{ ctx.data.row.action }}</bdi></dd>
+      <dt>{{ 'platform.audit.action' | transloco }}</dt>
+      <dd class="action">
+        @if (actionKey(ctx.data.row.action); as k) { <span>{{ k | transloco }}</span> }
+        <bdi dir="ltr" class="mono code">{{ ctx.data.row.action }}</bdi>
+      </dd>
       @if (ctx.data.row.tenantId) { <dt>{{ 'platform.audit.center' | transloco }}</dt><dd><bdi>{{ ctx.data.row.tenantId.display }}</bdi></dd> }
       @if (ctx.data.row.ip) { <dt>IP</dt><dd><bdi dir="ltr" class="mono">{{ ctx.data.row.ip }}</bdi></dd> }
     </dl>
@@ -52,11 +56,14 @@ interface AuditRow {
     .sub { margin: var(--ecms-space-4) 0 var(--ecms-space-2); font: var(--ecms-font-subheading); font-weight: 600; }
     .details th { inline-size: 40%; font-weight: 500; }
     .details td, .details th { overflow-wrap: anywhere; }
+    .action { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ecms-space-2); }
+    .action .code { color: var(--ecms-text-3); font-size: 12px; font-weight: 400; }
   `,
 })
 export class AuditDialog {
   protected readonly TID = ADMIN_TID;
   protected readonly ctx = dialogContext<{ row: AuditRow; details: DetailRow[] }, void>();
+  protected readonly actionKey = auditActionKey;
 }
 
 /**
