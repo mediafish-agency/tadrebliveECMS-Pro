@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiIcon } from '@taiga-ui/core';
@@ -153,6 +153,10 @@ export class SeoPanel {
   readonly titleTemplate = input<L | null>(null);
   /** the home page: without an SEO title of its own its `<title>` is the site name alone */
   readonly home = input(false);
+  /** what the site shows without a description of the page's own (the SEO defaults', a post's summary) */
+  readonly fallbackDescription = input<L | null>(null);
+  /** the share image the site uses without one of the page's own (the SEO defaults', a blog post's cover) */
+  readonly fallbackOgImageId = input<number | null>(null);
   readonly origin = input('https://ecms.tadreb.live');
   readonly readonly = input(false);
   readonly seoChange = output<Partial<SiteSeo>>();
@@ -171,13 +175,24 @@ export class SeoPanel {
     const site = this.siteName()[lang] || this.siteName().ar;
     return documentTitle(this.seo().title[lang], this.pageTitle()[lang] || this.pageTitle().ar, site, this.titleTemplate()?.[lang] ?? null, this.home());
   });
-  protected readonly shownDescription = computed(() => this.seo().description[this.lang()]);
+  /** the site's description: the page's own, else the fallback (no other language: the site never mixes them) */
+  protected readonly shownDescription = computed(() => this.seo().description[this.lang()].trim() || (this.fallbackDescription()?.[this.lang()] ?? '').trim());
   protected readonly ogRef = computed(() => (this.seo().ogImageMediaId ? { mediaId: this.seo().ogImageMediaId! } : null));
+  /** the share image the site uses: the page's own, else the fallback */
+  private readonly ogId = computed(() => this.seo().ogImageMediaId ?? this.fallbackOgImageId());
   protected readonly ogSrc = computed(() => {
-    const id = this.seo().ogImageMediaId;
+    const id = this.ogId();
     const m = id ? this.media.byId().get(id) : null;
     return m ? (m.ogVariant?.path ?? variantFor(m, 1200)?.path ?? null) : null;
   });
+
+  constructor() {
+    // a fallback image the library's first page does not hold: fetch that one row
+    effect(() => {
+      const id = this.ogId();
+      if (id && !this.media.loading() && !this.media.byId().has(id)) untracked(() => void this.media.ensure(id));
+    });
+  }
 
   protected patch(p: Partial<SiteSeo>): void {
     if (!this.readonly()) this.seoChange.emit(p);

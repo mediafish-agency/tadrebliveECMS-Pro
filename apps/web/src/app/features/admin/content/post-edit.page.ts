@@ -6,8 +6,8 @@ import { BreakpointObserver } from '@angular/cdk/layout';
 import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiButton, TuiDataList, TuiDropdown, TuiError, TuiHint, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
 import { TuiChevron, TuiChip, TuiSegmented, TuiSelect, TuiSwitch, TuiTabs } from '@taiga-ui/kit';
-import { catchError, firstValueFrom, map, of, throwError } from 'rxjs';
-import { CMS_LIMITS, TID, type CmsPostKind, type L, type Lang, type SeoDefaultsGlobal } from '@ecms/shared';
+import { catchError, firstValueFrom, map, throwError } from 'rxjs';
+import { CMS_LIMITS, TID, type CmsPostKind, type L, type Lang } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
 import { Toast } from '../../../core/feedback/toast.service';
@@ -28,6 +28,7 @@ import { EmptyState } from '../../../shared/ui/empty-state';
 import { CmsApi } from './cms-api';
 import { loadCategories, postPublicPath, type CategoryRow } from './categories';
 import { injectCmsAccess } from './global-frame';
+import { liveSeoDefaults } from './platform-editor-api';
 import { POST_LIMITS, POST_SLUG_RE, POST_TAG_RE, PostEditorState, postPublishIssues } from './post-editor.state';
 import { LabelFor } from '../../../shared/site-editor/label-for';
 
@@ -180,7 +181,9 @@ type Pane = 'edit' | 'preview';
                     </label>
                   }
                   @case ('seo') {
-                    <ecms-seo-panel [seo]="d.seo" [pageTitle]="d.title" [path]="path() || '/'" [origin]="origin" [readonly]="ro()" [titleTemplate]="titleTemplate()"
+                    <ecms-seo-panel [seo]="d.seo" [pageTitle]="d.title" [path]="path() || '/'" [origin]="origin" [readonly]="ro()" [titleTemplate]="seoDefaults()?.titleTemplate ?? null"
+                                    [fallbackDescription]="fallbackDescription(d.excerpt)"
+                                    [fallbackOgImageId]="(kind() === 'blog' ? d.coverMediaId : null) ?? seoDefaults()?.ogImageMediaId ?? null"
                                     (seoChange)="state.patch({ seo: { ...d.seo, ...$event } })" />
                   }
                 }
@@ -307,10 +310,13 @@ export class CmsPostEditPage {
     }),
   ));
   protected readonly previewOn = computed(() => !this.previewUnsupported());
-  /** the site's live `<title>` template (the SEO tab's Google preview) */
-  protected readonly titleTemplate = toSignal(
-    this.api.global<SeoDefaultsGlobal>('seo_defaults').pipe(map((g) => g.published?.titleTemplate ?? null), catchError(() => of(null))), { initialValue: null },
-  );
+  /** the site's live SEO defaults (the SEO tab's previews; a post falls back to its summary, a blog post to its cover) */
+  protected readonly seoDefaults = toSignal(liveSeoDefaults(this.api), { initialValue: null });
+  /** the site's description of a post without its own: its summary, else the SEO defaults' (per language) */
+  protected fallbackDescription(excerpt: L): L {
+    const d = this.seoDefaults()?.description;
+    return { ar: excerpt.ar.trim() || d?.ar || '', en: excerpt.en.trim() || d?.en || '' };
+  }
   protected readonly previewLang = signal<Lang>('ar');
 
   protected readonly tabs: readonly Tab[] = ['content', 'settings', 'seo'];

@@ -8,7 +8,7 @@ import { InjectionToken } from '@angular/core';
 import type { Observable } from 'rxjs';
 import type {
   CmsMediaDto, CmsMediaUploadMeta, CmsPageDto, CmsPageKind, CmsPageListItem, CmsPreviewTokenResponse, CmsPublishRequest, CmsPublishResponse,
-  CmsSaveDraftResponse, CmsSavePageDraftRequest, CmsVersionDto, L,
+  CmsSaveDraftResponse, CmsSavePageDraftRequest, CmsVersionDto, SeoDefaultsGlobal,
 } from '@ecms/shared';
 import type { PreparedMedia } from './image-prepare';
 
@@ -56,9 +56,15 @@ export interface SiteEditorApi {
    * (a free page under 'p/', a feature under 'features/'…). Absent = any valid slug.
    */
   pageAddress?(kind: CmsPageKind): PageAddressRule;
-  /** the live `<title>` template of the site's SEO defaults (the SEO panel's Google preview); absent = «{page} | {site}» */
-  titleTemplate?(): Observable<L | null>;
+  /**
+   * The site's live SEO defaults (the SEO panel's previews: the `<title>` template, and the description and share image
+   * a page without its own falls back to); absent / null = «{page} | {site}» and no fallbacks.
+   */
+  seoDefaults?(): Observable<SeoDefaultsView | null>;
 }
+
+/** What the SEO previews take from the site's SEO defaults. */
+export type SeoDefaultsView = Pick<SeoDefaultsGlobal, 'titleTemplate' | 'description' | 'ogImageMediaId'>;
 
 /** The address rule of a page kind (SiteEditorApi.pageAddress). */
 export type PageAddressRule = { fixed: true } | { fixed: false; prefix: string };

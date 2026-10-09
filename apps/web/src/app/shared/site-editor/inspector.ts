@@ -173,7 +173,8 @@ const FIXED_SLUG_KINDS: ReadonlySet<CmsPageKind> = new Set(['home', 'system_404'
             }
           } @else {
             <ecms-seo-panel [seo]="state().doc().seo" [pageTitle]="m.title" [path]="publicPath() || '/'" [origin]="origin()" [readonly]="readonly()"
-                            [home]="m.kind === 'home'" [titleTemplate]="titleTemplate()"
+                            [home]="m.kind === 'home'" [titleTemplate]="seoDefaults()?.titleTemplate ?? null"
+                            [fallbackDescription]="seoDefaults()?.description ?? null" [fallbackOgImageId]="seoDefaults()?.ogImageMediaId ?? null"
                             (seoChange)="state().setSeo($event)" />
           }
         </div>
@@ -265,8 +266,8 @@ export class Inspector {
     return this.api.pageAddress?.(kind) ?? (FIXED_SLUG_KINDS.has(kind) ? { fixed: true } : { fixed: false, prefix: '' });
   });
   protected readonly fixedSlug = computed(() => this.address().fixed);
-  /** the site's live `<title>` template (the SEO tab's Google preview) */
-  protected readonly titleTemplate = toSignal(this.api.titleTemplate?.() ?? of(null), { initialValue: null });
+  /** the site's live SEO defaults (the SEO tab's previews) */
+  protected readonly seoDefaults = toSignal(this.api.seoDefaults?.() ?? of(null), { initialValue: null });
   protected readonly slugPrefix = computed(() => { const a = this.address(); return a.fixed ? '' : a.prefix; });
   protected readonly slug = linkedSignal(() => this.state().meta()?.slug ?? '');
   /** the part after the prefix, as typed */
