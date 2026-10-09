@@ -15,8 +15,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { JwtService } from '@nestjs/jwt';
 import { and, eq, sql } from 'drizzle-orm';
 import {
-  API, addDays, cairoToday, handoffAudience, type AuthResponse, type SignupSlugCheck, type SignupStartResponse, type SignupStatusResponse,
-  type SignupVerifyResponse,
+  API, addDays, cairoToday, handoffAudience, type AuthResponse, type SignupConfigResponse, type SignupSlugCheck, type SignupStartResponse,
+  type SignupStatusResponse, type SignupTextsGlobal, type SignupVerifyResponse,
 } from '@ecms/shared';
 import { issueFormToken } from '../../src/commerce/common/form-guard.js';
 import { saveOdooCredentials } from '../../src/commerce/odoo/credentials.js';
@@ -24,7 +24,9 @@ import { setOdooClientOptionsForTests } from '../../src/commerce/odoo/odoo.servi
 import { setOtpDeliveryModeForTests } from '../../src/commerce/otp/otp-delivery.js';
 import { putSetting } from '../../src/commerce/settings/platform-settings.js';
 import { platformDb } from '../../src/db/platform-db.js';
-import { leads, otpChallenges, platformAudit, saasSubscriptions, signups, subscriptionEvents, tenants } from '../../src/db/platform.schema.js';
+import {
+  cmsGlobals, cmsPageVersions, cmsPages, leads, otpChallenges, platformAudit, saasSubscriptions, signups, subscriptionEvents, tenants,
+} from '../../src/db/platform.schema.js';
 import { TokenService } from '../../src/auth/token.service.js';
 import { startFakeOdooServer } from '../fakes/fake-odoo-server.js';
 
@@ -67,6 +69,45 @@ describe.skipIf(!h.up)('self-serve signup (integration)', () => {
     expect(r.body.code).toBe('signup_closed');
     // and only on the platform host
     expect((await h.call('POST', API.saas.signup.start, { host: centerHost('nowhere'), body: startBody('01011100001') })).status).toBe(404);
+  });
+
+  it('GET config: mode, the PUBLISHED signup texts, the published legal versions, the sales WhatsApp (no-store, platform host)', async () => {
+    const off = await h.call<SignupConfigResponse>('GET', API.saas.signup.config);
+    expect(off.status).toBe(200);
+    expect(off.headers['cache-control']).toBe('no-store');
+    expect(off.body).toEqual({ mode: 'off', texts: null, legalVersions: {}, salesWhatsApp: null });
+    expect((await h.call('GET', API.saas.signup.config, { host: centerHost('nowhere') })).status).toBe(404);
+
+    const L = (ar: string, en: string) => ({ ar, en });
+    const texts: SignupTextsGlobal = {
+      headline: L('ابدأ تجربتك المجانية', 'Start your free trial'), subheadline: L('', ''), termsLabel: L('أوافق على الشروط', 'I accept the terms'),
+      privacyLabel: L('أوافق على سياسة الخصوصية', 'I accept the privacy policy'), marketingLabel: L('', ''), successTitle: L('تم', 'Done'),
+      successText: L('مركزك جاهز', 'Your center is ready'), assistedSuccessText: L('سنتواصل معك', 'We will contact you'),
+    };
+    // a draft is never served: only `published`
+    await platformDb().insert(cmsGlobals).values({ key: 'signup_texts', draft: { ...texts, headline: L('مسودة', 'Draft') }, published: texts, publishedAt: new Date() });
+    const legal = async (slug: string, version: string | null, live: boolean) => {
+      const [page] = await platformDb().insert(cmsPages).values({ slug, kind: 'legal', title: L('صفحة', 'Page'), legalVersion: version, status: live ? 'published' : 'draft' }).returning();
+      if (!live) return;
+      const [v] = await platformDb().insert(cmsPageVersions).values({ pageId: page!.id, versionNo: 1, doc: { sections: [], seo: { title: L('', ''), description: L('', ''), ogImageMediaId: null, noindex: false } } }).returning();
+      await platformDb().update(cmsPages).set({ publishedVersionId: v!.id }).where(eq(cmsPages.id, page!.id));
+    };
+    await legal('legal/terms', '2026-10', true);
+    await legal('legal/privacy', '2026-11', true);
+    await legal('legal/refund-policy', '1.0', false); // never published: not offered
+    await putSetting('brand', { productName: L('ECMS Pro', 'ECMS Pro'), salesWhatsApp: '201001234567', supportEmail: null }, platformDb());
+    await putSetting('signup', { mode: 'instant', hourlyCap: 50, dailyCap: 100 }, platformDb());
+
+    const on = await h.call<SignupConfigResponse>('GET', API.saas.signup.config);
+    expect(on.body).toEqual({ mode: 'instant', texts, legalVersions: { terms: '2026-10', privacy: '2026-11' }, salesWhatsApp: '201001234567' });
+    // instant without a way to deliver codes on this server: the wizard is told assisted, as step 1 would answer
+    setOtpDeliveryModeForTests('off');
+    try {
+      expect((await h.call<SignupConfigResponse>('GET', API.saas.signup.config)).body.mode).toBe('assisted');
+    } finally {
+      setOtpDeliveryModeForTests('odoo');
+    }
+    await putSetting('signup', { mode: 'off', hourlyCap: 5, dailyCap: 25 }, platformDb());
   });
 
   describe('instant', () => {

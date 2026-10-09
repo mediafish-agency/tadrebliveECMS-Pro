@@ -4,14 +4,14 @@
  * link). Every route is throttled in memory on top of the DB-counted limits of the services; the POSTs refuse a
  * cross-site Origin (common/request.ts). The analytics cid of start is kept only when the visitor's `ecms_consent`
  * cookie holds the analytics consent (it feeds the server-side sign_up event).
- *   POST start · POST :id/otp/resend · POST :id/verify · POST :id/complete · GET :id/status · GET slug?s=[&id=] | ?name=[&nameEn=]
+ *   GET config · POST start · POST :id/otp/resend · POST :id/verify · POST :id/complete · GET :id/status · GET slug?s=[&id=] | ?name=[&nameEn=]
  * Also GET /api/public/form-token (the signed time trap of every public form; any host).
  */
 import { Body, Controller, Get, Header, HttpCode, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
   SAAS_PERIODS, SAAS_PLAN_CODE_RE, SIGNUP_LIMITS, STUDENTS_RANGES, type FormTokenResponse, type OtpChallengeInfo, type SignupSlugCheck, type SignupStartResponse,
-  type SignupStatusResponse, type SignupVerifyResponse,
+  type SignupConfigResponse, type SignupStatusResponse, type SignupVerifyResponse,
 } from '@ecms/shared';
 import type { Request } from 'express';
 import { z } from 'zod';
@@ -22,6 +22,7 @@ import { ctx } from '../../core/tenancy/tenant-context.js';
 import { FORM_TOKEN_MAX_AGE_SEC, FORM_TOKEN_MIN_SEC, issueFormToken } from '../common/form-guard.js';
 import { assertSameSite, storedConsent } from '../common/request.js';
 import { EgMobileSchema, GOVERNORATE_VALUES, LangSchema, UtmSchema, idText } from '../common/schemas.js';
+import { SignupConfigService } from './signup-config.js';
 import { SignupService } from './signup.service.js';
 
 export const SignupStartSchema = z.object({
@@ -66,7 +67,15 @@ function publicIdOf(id: string): string {
 @Public()
 @Controller('api/public/signup')
 export class SignupController {
-  constructor(private readonly signup: SignupService) {}
+  constructor(private readonly signup: SignupService, private readonly signupConfig: SignupConfigService) {}
+
+  /** GET API.saas.signup.config: the mode, the published texts, the legal versions, the sales WhatsApp. */
+  @Throttle(T(60))
+  @Get('config')
+  @Header('Cache-Control', 'no-store')
+  config(): Promise<SignupConfigResponse> {
+    return this.signupConfig.config();
+  }
 
   @Throttle(T(10))
   @Post('start')

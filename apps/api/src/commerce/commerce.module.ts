@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
+import { CmsModule } from '../cms/cms.module.js';
 import { PlatformModule } from '../platform/platform.module.js';
 import { PublicIntakeController } from './analytics/intake.controller.js';
 import { AnalyticsRelay } from './analytics/relay.js';
@@ -19,6 +20,7 @@ import { PlanHooks } from './plans/plans.hooks.js';
 import { PlansService } from './plans/plans.service.js';
 import { RetentionService } from './retention/retention.service.js';
 import { FindCenterController, FindCenterService } from './signup/find-center.js';
+import { SignupConfigService } from './signup/signup-config.js';
 import { FormTokenController, SignupController } from './signup/signup.controller.js';
 import { SignupService } from './signup/signup.service.js';
 import { SignupsAdminController } from './signup/signups-admin.controller.js';
@@ -39,13 +41,13 @@ import { CenterSubscriptionController, PlatformSubscriptionsController } from '.
  * @PlatformApi() + @Can(...).
  */
 @Module({
-  imports: [AuthModule, PlatformModule],
+  imports: [AuthModule, PlatformModule, CmsModule],
   controllers: [
     PublicPlansController, CenterSubscriptionController, PlatformSubscriptionsController, SignupController, FormTokenController,
     FindCenterController, SignupsAdminController, HandoffController, PublicLeadsController, PublicIntakeController, OdooIntegrationController,
   ],
   providers: [
-    PlansService, PlanHooks, LeadHooks, LeadsService, OdooService, OtpService, SignupService, FindCenterService, HandoffService, AnalyticsRelay,
+    PlansService, PlanHooks, LeadHooks, LeadsService, OdooService, OtpService, SignupService, SignupConfigService, FindCenterService, HandoffService, AnalyticsRelay,
     RumService, LifecycleService, MetricsService, RetentionService, CommerceJobs,
   ],
   exports: [OdooService, OtpService, SignupService, AnalyticsRelay, LifecycleService],
