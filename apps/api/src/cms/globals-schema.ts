@@ -11,10 +11,10 @@ import {
   type AnnouncementGlobal, type CmsGlobalKey, type ConsentTextsGlobal, type ContactGlobal, type FooterGlobal, type L, type NavGlobal,
   type SeoDefaultsGlobal, type SignupTextsGlobal, type SocialGlobal,
 } from '@ecms/shared';
+import { isoTimeSchema } from './schemas.js';
 
 const href = z.string().max(500).refine((h) => isSafeHref(h), { message: 'link_unsafe' });
 const httpsUrl = z.string().max(500).refine((h) => isSafeHref(h) && h.startsWith('https://'), { message: 'link_unsafe' });
-const isoTime = z.string().max(40).refine((s) => !Number.isNaN(Date.parse(s)), { message: 'invalid_date' });
 const emptyL = (): L => ({ ar: '', en: '' });
 
 const leafLink = z.object({ label: lText(60), href, pageId: z.number().int().positive().nullable().optional() });
@@ -42,8 +42,8 @@ export const announcementGlobalSchema = z.object({
   enabled: z.boolean(),
   text: lText(160),
   link: z.object({ label: lText(60), href }).nullable(),
-  startsAt: isoTime.nullable(),
-  endsAt: isoTime.nullable(),
+  startsAt: isoTimeSchema.nullable(),
+  endsAt: isoTimeSchema.nullable(),
 }).refine((a) => !a.startsAt || !a.endsAt || Date.parse(a.endsAt) > Date.parse(a.startsAt), { message: 'invalid_date', path: ['endsAt'] });
 
 export const consentTextsGlobalSchema = z.object({

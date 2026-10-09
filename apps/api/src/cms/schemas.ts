@@ -19,7 +19,13 @@ export const pageNavSchema = z.object({ header: z.boolean(), footer: z.boolean()
 export const pageLangsSchema = z.array(z.enum(['ar', 'en'])).min(1).max(2)
   .refine((l) => l.includes('ar') && new Set(l).size === l.length, { message: 'langs_invalid' });
 export const legalVersionSchema = z.string().regex(/^[A-Za-z0-9._-]{1,20}$/).nullable();
-const isoTime = z.string().max(40).refine((s) => !Number.isNaN(Date.parse(s)), { message: 'invalid_date' });
+/**
+ * An instant as ISO 8601 with its offset (`2026-10-10T07:00:00.000Z`, what toISOString() sends): Date.parse alone also
+ * takes '1', 'Oct 10' or a local time without an offset, and a typo would then publish at once instead of scheduling.
+ */
+export const isoTimeSchema = z.string().max(40)
+  .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:\d{2})$/, { message: 'invalid_date' })
+  .refine((s) => !Number.isNaN(Date.parse(s)), { message: 'invalid_date' });
 
 export const createPageSchema = z.object({
   slug: cmsSlugSchema,
@@ -41,7 +47,7 @@ export type SavePageDraftInput = z.infer<typeof savePageDraftSchema>;
 
 export const publishSchema = z.object({
   note: z.string().trim().max(300).nullable().optional(),
-  publishAt: isoTime.nullable().optional(),
+  publishAt: isoTimeSchema.nullable().optional(),
   draftRev: z.number().int().min(0),
 });
 export type PublishInput = z.infer<typeof publishSchema>;

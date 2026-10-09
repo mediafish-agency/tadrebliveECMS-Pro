@@ -13,7 +13,7 @@ import { emptyPageDoc, newSection, type SitePageDoc, type SiteSection } from '@e
 import { CMS_GLOBAL_SCHEMAS, defaultGlobal } from '../../src/cms/globals-schema.js';
 import { cmsPagePath, isRoutablePageSlug, localizedPath, stripLangPrefix } from '../../src/cms/paths.js';
 import { globalIssues, internalLinkOk, pageIssues, postIssues, type LinkContext } from '../../src/cms/publish-check.js';
-import { validatePageDoc } from '../../src/cms/schemas.js';
+import { publishSchema, validatePageDoc } from '../../src/cms/schemas.js';
 
 function errorOf(fn: () => unknown): { status: number; code: string; details: Record<string, unknown> } {
   try {
@@ -113,6 +113,19 @@ describe('globals schemas', () => {
     expect(CMS_GLOBAL_SCHEMAS.seo_defaults.safeParse({ ...seo, verification: { 'http-equiv': 'refresh' } }).success).toBe(false);
     expect(CMS_GLOBAL_SCHEMAS.seo_defaults.safeParse({ ...seo, verification: { 'google-site-verification': '"><script>' } }).success).toBe(false);
     expect(CMS_GLOBAL_SCHEMAS.announcement.safeParse({ ...(defaultGlobal('announcement') as object), startsAt: '2026-10-10T00:00:00Z', endsAt: '2026-10-01T00:00:00Z' }).success).toBe(false);
+  });
+});
+
+describe('times', () => {
+  it('are ISO 8601 instants with an offset: a typo never turns «جدولة النشر» into «نشر الآن»', () => {
+    for (const ok of [new Date('2026-10-10T07:00:00Z').toISOString(), '2026-10-10T09:00:00+02:00', '2026-10-10T07:00Z']) {
+      expect(publishSchema.safeParse({ draftRev: 1, publishAt: ok }).success, ok).toBe(true);
+      expect(CMS_GLOBAL_SCHEMAS.announcement.safeParse({ ...(defaultGlobal('announcement') as object), startsAt: ok }).success, ok).toBe(true);
+    }
+    for (const bad of ['1', 'Oct 10 2026', '2026-10-10', '2026-10-10T07:00:00', '2026-10-10 07:00:00Z', '2026-13-40T07:00:00Z']) {
+      expect(publishSchema.safeParse({ draftRev: 1, publishAt: bad }).success, bad).toBe(false);
+      expect(CMS_GLOBAL_SCHEMAS.announcement.safeParse({ ...(defaultGlobal('announcement') as object), endsAt: bad }).success, bad).toBe(false);
+    }
   });
 });
 
