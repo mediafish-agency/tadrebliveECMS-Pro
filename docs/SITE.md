@@ -158,8 +158,8 @@ door like Caddy's `encode`; axe-core 4.14 in Chromium):
 
 | Budget (§1.7) | Home | Pricing |
 |---|---|---|
-| Lighthouse mobile: Performance / Accessibility / Best Practices / SEO | 98–100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| LCP / CLS / TBT (Lighthouse, simulated) | 1.7–1.8 s / 0 / 60–100 ms | 1.5 s / 0 / 0 ms |
+| Lighthouse mobile: Performance / Accessibility / Best Practices / SEO | 96–100 (EN 100) / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| LCP / CLS / TBT (Lighthouse, simulated) | 1.7–1.8 s / 0 / 50–100 ms | 1.6 s / 0 / 0 ms |
 | HTML gzipped (≤ 40 KB) | 17.6 KB (EN 16.5) | 7.4 KB (EN 6.7) |
 | CSS / JS gzipped (≤ 45 / 15 KB) | 16.7 KB / 5.5 KB | same files |
 | axe (WCAG 2.0–2.2 A/AA + best practice), 390 and 1440, AR and EN | 0 violations | 0 violations |
@@ -169,7 +169,8 @@ Every URL of the sitemap (90, AR and EN) passes the same axe run and the overflo
 
 **Sections after the first render on approach** (`main > section + section { content-visibility: auto }` with a
 remembered intrinsic size): the home page's mock screens are most of its DOM, and laying them out at load cost the
-home page 5 points of Lighthouse Performance (93–95 without it). Full-page screenshots and the checks in
+home page 5 points of Lighthouse Performance (93–95 without it; the low end of 96–100 is a run whose first paint
+was late on a busy machine). Full-page screenshots and the checks in
 `site-shots.mjs` turn it off first, so they see the whole page. Production needs HTML compression in Caddy (`encode
 zstd gzip` on the ecms-site upstream): uncompressed, the home page's LCP under the same throttling is ≈ 2.9 s.
 
