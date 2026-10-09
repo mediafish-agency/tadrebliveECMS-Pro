@@ -6,7 +6,8 @@
  *  - inline links and images `[t](dest "title")`, `![a](dest)`, `<dest>` in angle brackets;
  *  - reference definitions `[id]: dest` (an image reference `![a][id]` / `![id]` makes its definition an image);
  *  - autolinks `<scheme:…>` / `<a@b.c>`;
- *  - linkify: bare `http://` / `https://` / `www.` URLs (MARKDOWN_OPTIONS.linkify).
+ *  - linkify: bare `http://` / `https://` / `ftp://` / protocol-relative `//host` / `www.` URLs (MARKDOWN_OPTIONS.linkify;
+ *    linkify-it's fuzzy bare domains such as `example.com` are the renderer's to turn off: fuzzyLink false).
  * Code spans and fenced code blocks are skipped (markdown-it renders them as text). The extraction errs on the side of
  * finding more: a false find only asks the editor to fix a link.
  *
@@ -108,8 +109,9 @@ export function markdownRefs(md: string): MarkdownRef[] {
   const body = text.replace(definitions, '');
   for (const m of body.matchAll(/<([A-Za-z][A-Za-z0-9+.-]{1,31}:[^<>\s]*)>/g)) out.push({ kind: 'link', target: m[1]! });
   for (const m of body.matchAll(/<([^<>\s@]+@[^<>\s@]+\.[^<>\s@]+)>/g)) out.push({ kind: 'link', target: `mailto:${m[1]}` });
-  for (const m of body.matchAll(/(^|[^\w/(<])((?:https?:\/\/|www\.)[^\s<>()]+)/gi)) {
+  for (const m of body.matchAll(/(^|[^\w/(<:])((?:https?:\/\/|ftp:\/\/|\/\/|www\.)[^\s<>()]+)/gi)) {
     const url = m[2]!.replace(/[.,;:!?'"*_~]+$/, '');
+    if (url.startsWith('//') && !/^\/\/[a-z0-9-]+\.[a-z0-9.-]/i.test(url)) continue; // '//' not followed by a host
     out.push({ kind: 'link', target: url.toLowerCase().startsWith('www.') ? `http://${url}` : url });
   }
   return out;

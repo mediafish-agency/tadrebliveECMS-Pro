@@ -19,7 +19,7 @@ import { CmsPublishJob } from './publish.job.js';
   imports: [MediaModule],
   controllers: [CmsController],
   providers: [PagesService, GlobalsService, PostsService, CmsPublishJob],
-  exports: [PagesService],
+  exports: [PagesService, GlobalsService],
 })
 export class CmsModule implements OnModuleInit {
   onModuleInit(): void {

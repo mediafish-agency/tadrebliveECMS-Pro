@@ -3,8 +3,8 @@
  * (the editor lists them; publish answers 422 cms_publish_invalid with `details.issues`). Saving a draft only checks
  * the schema; these are the completeness and integrity rules on top:
  *  - every required field is filled in each language the page is offered in, unless the section is hidden in that
- *    language (missingRequired of the block catalog) — so English is required on the marketing pages, which are
- *    offered in both languages;
+ *    language (missingRequired of the block catalog) — so English is required on the marketing pages, which must be
+ *    offered in both languages (BILINGUAL_PAGE_KINDS);
  *  - every image has alt text in each shown language (the use's own alt, or the library's), and still exists;
  *  - internal links resolve: a live page, a published post, a redirect, an SPA / console route, an uploaded file, or
  *    an anchor of the page itself; external links were checked by the schema (isSafeHref);
@@ -15,7 +15,7 @@
  */
 import {
   CMS_LIMITS, LEGACY_CONSOLE_PATHS, SITE_BLOCKS, SPA_ROOT_PATHS, isAllowedImageSrc, isSafeHref, isSiteBlockType, matchesAnyPath, missingRequired,
-  type BlockDef, type BlockField, type CmsGlobalKey, type CmsPublishIssue, type L, type Lang, type SitePageDoc, type SiteSection, type SiteSeo,
+  type BlockDef, type BlockField, type CmsGlobalKey, type CmsPageKind, type CmsPublishIssue, type L, type Lang, type SitePageDoc, type SiteSection, type SiteSeo,
 } from '@ecms/shared';
 import { relFromPublicPath } from '../core/media/storage.js';
 import { requiredGlobalTexts } from './globals-schema.js';
@@ -36,7 +36,7 @@ export interface LinkContext {
 }
 
 /** Routes ecms-site serves from other data than CMS pages (always there). */
-const FIXED_SITE_PATHS = new Set(['/signin', '/blog', '/help', '/robots.txt', '/sitemap.xml']);
+const FIXED_SITE_PATHS = new Set(['/signin', '/blog', '/help', '/robots.txt', '/sitemap.xml', '/.well-known/security.txt']);
 
 const issue = (sectionId: string | null, path: string, lang: Lang | null, code: CmsPublishIssue['code']): CmsPublishIssue => ({ sectionId, path, lang, code });
 const blank = (s: string | undefined | null): boolean => !s || !s.trim();
@@ -139,9 +139,16 @@ function linkIssues(data: unknown, sectionId: string | null, ctx: LinkContext, a
   return out;
 }
 
+/**
+ * The marketing site's core pages (and the error pages every `/en/…` URL can hit): always offered in English as well
+ * (§5.1, Arabic at `/…` and English at `/en/…`). Landing, legal and standard pages may be Arabic only.
+ */
+export const BILINGUAL_PAGE_KINDS: readonly CmsPageKind[] = ['home', 'features', 'feature', 'pricing', 'contact', 'demo', 'about', 'system_404', 'system_500'];
+
 /** Every problem that keeps a page document from going live. */
-export function pageIssues(doc: SitePageDoc, page: { title: L; langs: readonly Lang[] }, ctx: LinkContext): CmsPublishIssue[] {
+export function pageIssues(doc: SitePageDoc, page: { title: L; langs: readonly Lang[]; kind?: CmsPageKind }, ctx: LinkContext): CmsPublishIssue[] {
   const out: CmsPublishIssue[] = [];
+  if (page.kind && BILINGUAL_PAGE_KINDS.includes(page.kind) && !page.langs.includes('en')) out.push(issue(null, 'langs', 'en', 'required'));
   for (const lang of page.langs) if (blank(page.title[lang])) out.push(issue(null, 'title', lang, 'required'));
   const anchors = new Set(doc.sections.map((s) => s.anchor).filter((a): a is string => !!a));
   for (const section of doc.sections) {
@@ -176,12 +183,14 @@ export function globalIssues(key: CmsGlobalKey, value: unknown, ctx: LinkContext
   return dedupe(out);
 }
 
-/** Problems of a blog / help post before it goes live. */
+/** Problems of a blog / help post before it goes live (`hasPath` false: a help article without its category). */
 export function postIssues(
-  post: { title: L; bodyMd: L; langs: readonly Lang[]; seo: SiteSeo; coverMediaId: number | null },
+  post: { title: L; bodyMd: L; langs: readonly Lang[]; seo: SiteSeo; coverMediaId: number | null; hasPath?: boolean },
   ctx: LinkContext,
 ): CmsPublishIssue[] {
   const out: CmsPublishIssue[] = [];
+  // a help article lives at /help/<category>/<slug>: without a category it has no address
+  if (post.hasPath === false) out.push(issue(null, 'categoryId', null, 'required'));
   for (const lang of post.langs) {
     if (blank(post.title[lang])) out.push(issue(null, 'title', lang, 'required'));
     if (blank(post.bodyMd[lang])) out.push(issue(null, 'bodyMd', lang, 'required'));

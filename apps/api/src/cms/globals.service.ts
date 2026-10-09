@@ -10,6 +10,7 @@ import { eq, sql } from 'drizzle-orm';
 import { CMS_GLOBAL_KEYS, type CmsGlobalDto, type CmsGlobalKey, type CmsPublishResponse, type CmsSaveDraftResponse } from '@ecms/shared';
 import { maybeUser, pconn, runInPlatformTx } from '../core/tenancy/tenant-context.js';
 import { cmsGlobals } from '../db/platform.schema.js';
+import type { PlatformConn } from '../db/types.js';
 import { platformAuditLog } from '../platform/audit.js';
 import { cmsError } from './errors.js';
 import { CMS_GLOBAL_SCHEMAS, defaultGlobal } from './globals-schema.js';
@@ -41,6 +42,18 @@ export class GlobalsService {
   async get(key: CmsGlobalKey): Promise<CmsGlobalDto> {
     const [row] = await pconn().select().from(cmsGlobals).where(eq(cmsGlobals.key, key));
     return toDto(key, row);
+  }
+
+  /**
+   * The live value of a global, checked against its schema; null when it was never published (or no longer parses).
+   * For other modules (exported by CmsModule): e.g. the /signup wizard's texts (`signup_texts`, SignupTextsGlobal) that
+   * the signup API hands to the SPA — the SPA itself never reads cms_globals.
+   */
+  async published(key: CmsGlobalKey, conn: PlatformConn = pconn()): Promise<unknown | null> {
+    const [row] = await conn.select({ published: cmsGlobals.published }).from(cmsGlobals).where(eq(cmsGlobals.key, key));
+    if (!row?.published) return null;
+    const r = CMS_GLOBAL_SCHEMAS[key].safeParse(row.published);
+    return r.success ? r.data : null;
   }
 
   /** PUT API.platform.cms.global(key): body `{draft}` (or the value itself), header If-Match. */

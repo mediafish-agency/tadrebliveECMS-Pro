@@ -53,6 +53,8 @@ type StoredDraft = SitePageDoc & { _meta?: Partial<PageMeta> };
 const SINGLETON_KINDS: readonly CmsPageKind[] = ['home', 'system_404', 'system_500'];
 /** Scheduling this close to now publishes now. */
 const SCHEDULE_MIN_AHEAD_MS = 5_000;
+/** Video posters captured by one draft save (the rest on the next saves): an autosave never waits long on YouTube. */
+const MAX_POSTERS_PER_SAVE = 2;
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 const isLive = (p: Pick<PageRow, 'publishedVersionId'>): boolean => p.publishedVersionId !== null;
@@ -157,14 +159,17 @@ export class PagesService {
 
   /**
    * Fill the poster of each video section saved without one (captured from YouTube, outside any transaction: the
-   * fetch may take seconds). The editor gets the stored draft back when this changed it.
+   * fetch may take seconds; at most MAX_POSTERS_PER_SAVE per save, a failed id is not retried for a while). The editor
+   * gets the stored draft back when this changed it.
    */
   private async fillVideoPosters(doc: SitePageDoc): Promise<boolean> {
     let changed = false;
+    let tries = 0;
     for (const s of doc.sections) {
       if (s.type !== 'video') continue;
       const data = s.data as { youtubeId: string | null; poster: { mediaId: number } | null };
       if (!data.youtubeId || data.poster || !YOUTUBE_ID_RE.test(data.youtubeId)) continue;
+      if (++tries > MAX_POSTERS_PER_SAVE) break;
       const mediaId = await this.media.posterFor(data.youtubeId);
       if (mediaId) {
         data.poster = { mediaId };
@@ -233,7 +238,7 @@ export class PagesService {
     if (!valid) throw cmsError('cms_invalid_section', { issues: [{ path: 'draft', code: 'invalid' }] });
     const path = cmsPagePath(page.kind, meta.slug);
     const ctx = await loadLinkContext(tx, path ? [path] : []);
-    const issues = pageIssues(doc, meta, ctx);
+    const issues = pageIssues(doc, { ...meta, kind: page.kind }, ctx);
     if (issues.length) throw cmsError('cms_publish_invalid', { issues });
     return { doc, meta };
   }

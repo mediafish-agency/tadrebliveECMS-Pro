@@ -51,6 +51,8 @@ describe('markdownRefs', () => {
       '![x](data:image/svg+xml;base64,PHN2Zy8+)',
       '![x](javascript:alert(1))',
       'http://evil.example/bare',
+      'see //evil.example/bare for more',
+      'ftp://evil.example/file',
     ];
     for (const md of corpus) expect(unsafe(md).length, md).toBeGreaterThan(0);
   });

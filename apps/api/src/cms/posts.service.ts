@@ -2,8 +2,9 @@
  * Blog and help posts (`cms_posts`): the engine model `cms-post` creates them and edits their metadata (hooks.ts); the
  * editor loads and saves them here with the page rules (`If-Match: "<draftRev>"`, 409 cms_stale_draft). Only the
  * Markdown body has a draft (`body_md`) and a live copy (`body_published`); the other fields are what the site shows,
- * so a change to a published post bumps the site epoch, and a new slug of a published post adds the 301s (an editor
- * should save the slug on confirm, not per keystroke). Publish checks the post (publish-check.ts postIssues: titles and
+ * so a change to a published post bumps the site epoch, and a new address of a published post (slug, or a help
+ * article's category: `/help/<category>/<slug>`) adds the 301s (an editor should save the slug on confirm, not per
+ * keystroke). Publish checks the post (publish-check.ts postIssues: titles and
  * bodies in each offered language, Markdown links and `/files/` images, cover alt text, SEO lengths), copies the body
  * live and keeps the first publish date; a future `publishAt` schedules it (publish.job.ts).
  */
@@ -18,8 +19,8 @@ import { platformAuditLog } from '../platform/audit.js';
 import { pgError } from '../registry/write/pg-errors.js';
 import { issue, validationError } from '../registry/write/validator.js';
 import { cmsError } from './errors.js';
-import { freePaths, loadLinkContext, redirectMovedPath } from './links.js';
-import { bothLangPaths, cmsPostPath } from './paths.js';
+import { freePaths, loadLinkContext, movePost, postPathOf } from './links.js';
+import { bothLangPaths } from './paths.js';
 import { postIssues } from './publish-check.js';
 import type { PublishInput, SavePostDraftInput } from './schemas.js';
 import { bumpSiteEpoch } from './site-purge.js';
@@ -76,7 +77,9 @@ export class PostsService {
       if (input.slug !== undefined && input.slug !== post.slug) {
         const [clash] = await tx.select({ id: cmsPosts.id }).from(cmsPosts).where(and(eq(cmsPosts.kind, post.kind), eq(cmsPosts.slug, input.slug), ne(cmsPosts.id, id)));
         if (clash) throw cmsError('cms_slug_taken', { slug: input.slug });
-        if (isPostLive(post)) await redirectMovedPath(tx, cmsPostPath(post.kind, post.slug), cmsPostPath(post.kind, input.slug));
+      }
+      if (isPostLive(post)) {
+        await movePost(tx, post, { kind: post.kind, slug: input.slug ?? post.slug, categoryId: input.categoryId !== undefined ? input.categoryId : post.categoryId });
       }
       const [row] = await tx.update(cmsPosts)
         .set({ ...input, draftRev: sql`${cmsPosts.draftRev} + 1`, updatedAt: sql`now()`, updatedBy: by })
@@ -113,11 +116,12 @@ export class PostsService {
     return out;
   }
 
-  /** 422 cms_publish_invalid with every issue of the post. */
+  /** 422 cms_publish_invalid with every issue of the post (a help article needs a category: its address). */
   async checkPublishable(tx: PlatformConn, post: PostRow): Promise<void> {
+    const path = await postPathOf(tx, post);
     const issues = postIssues(
-      { title: post.title, bodyMd: post.bodyMd, langs: post.langs as Lang[], seo: seoOf(post.seo), coverMediaId: post.coverMediaId },
-      await loadLinkContext(tx, [cmsPostPath(post.kind, post.slug)]),
+      { title: post.title, bodyMd: post.bodyMd, langs: post.langs as Lang[], seo: seoOf(post.seo), coverMediaId: post.coverMediaId, hasPath: path !== null },
+      await loadLinkContext(tx, path ? [path] : []),
     );
     if (issues.length) throw cmsError('cms_publish_invalid', { issues });
   }
@@ -127,7 +131,8 @@ export class PostsService {
     const [row] = await tx.update(cmsPosts).set({
       bodyPublished: post.bodyMd, status: 'published', publishedAt: sql`coalesce(${cmsPosts.publishedAt}, now())`, publishAt: null, updatedAt: sql`now()`,
     }).where(eq(cmsPosts.id, post.id)).returning({ publishedAt: cmsPosts.publishedAt });
-    await freePaths(tx, bothLangPaths(cmsPostPath(post.kind, post.slug)));
+    const path = await postPathOf(tx, post);
+    if (path) await freePaths(tx, bothLangPaths(path));
     const epoch = await bumpSiteEpoch(tx);
     return { versionId: null, versionNo: null, publishedAt: row!.publishedAt!.toISOString(), publishAt: null, epoch };
   }

@@ -4,25 +4,31 @@
  * and the purge it queues follow that transaction (sent after its commit, never after a rollback). ecms-site renders
  * these rows straight from the database, so the hooks re-check what the generic write path accepted:
  *  - posts / categories: their bilingual JSON with registry/json-widgets.ts checkBilingual (and the model's limits), the
- *    slug as one path segment, a post's category of the same section; a published post's new slug (or section) adds
- *    the 301s from its old paths; a change to a published post or to any category bumps the epoch;
+ *    slug as one path segment, a post's tags and its category of the same section; a published post's new address
+ *    (slug, section, help category) and a help category's new slug add the 301s from the old paths; a category with
+ *    posts keeps its section; a change to a published post or to any category bumps the epoch;
  *  - redirects: `fromPath` stored as cmsRedirectFrom() returns it (null → 422), `toPath` must pass isSafeRedirectTo()
- *    (no javascript:, protocol-relative or http:), the code is 301 or 302, a redirect to itself is refused; every
- *    change bumps the epoch.
+ *    (no javascript:, protocol-relative or http:), the code is 301 or 302, a redirect to itself or one that leads back
+ *    to its own source through other redirects is refused; every change bumps the epoch.
  */
-import { eq } from 'drizzle-orm';
+import { and, eq, or } from 'drizzle-orm';
 import { checkBilingual, cmsRedirectFrom, isCmsRedirectCode, isSafeRedirectTo, type CmsPostKind, type L } from '@ecms/shared';
-import { cmsPosts, cmsRedirects } from '../db/platform.schema.js';
+import { cmsCategories, cmsPosts, cmsRedirects } from '../db/platform.schema.js';
 import type { PlatformConn } from '../db/types.js';
 import { registerHooks, type Values } from '../registry/hooks.js';
 import { issue, validationError, type WriteIssue } from '../registry/write/validator.js';
-import { redirectMovedPath } from './links.js';
-import { cmsPostPath, normalizePath } from './paths.js';
+import { movePost, redirectMovedPath } from './links.js';
+import { cmsPostPath, helpCategoryPath, normalizePath } from './paths.js';
 import { assertCategory, isPostLive } from './posts.service.js';
 import { bumpSiteEpoch } from './site-purge.js';
 
 const SEGMENT_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ICON_RE = /^[a-z0-9-]{1,40}$/;
+/** schemas.ts savePostDraftSchema's tag rule */
+const TAG_RE = /^[\p{L}\p{N} _-]+$/u;
+const MAX_TAGS = 12;
+/** Hops followed through cms_redirects when checking a new redirect for a loop. */
+const MAX_REDIRECT_HOPS = 10;
 
 const MESSAGES: Record<string, L> = {
   slug_invalid: { ar: 'استخدم حروفًا إنجليزية صغيرة وأرقامًا وشرطات فقط', en: 'Use lowercase letters, digits and hyphens only' },
@@ -30,6 +36,9 @@ const MESSAGES: Record<string, L> = {
   target_unsafe: { ar: 'الرابط غير مسموح به. استخدم مسارًا يبدأ بـ / أو رابطًا يبدأ بـ https://', en: 'Not allowed: use a path starting with / or an https:// link' },
   code_invalid: { ar: 'اختر 301 (دائم) أو 302 (مؤقت)', en: 'Choose 301 (permanent) or 302 (temporary)' },
   redirect_loop: { ar: 'لا يمكن التوجيه إلى المسار نفسه', en: 'A path cannot redirect to itself' },
+  redirect_cycle: { ar: 'هذا التوجيه يكوّن حلقة مع توجيه آخر يعود إلى المسار نفسه', en: 'This redirect forms a loop with another redirect back to the same path' },
+  tag_invalid: { ar: 'استخدم في الوسم حروفًا وأرقامًا ومسافات وشرطات فقط (40 حرفًا على الأكثر)', en: 'Use letters, digits, spaces and hyphens only in a tag (40 characters at most)' },
+  category_in_use: { ar: 'لا يمكن نقل التصنيف إلى قسم آخر لأن به مقالات', en: 'This category has posts: it cannot move to the other section' },
 };
 const custom = (path: string, code: keyof typeof MESSAGES): WriteIssue => ({ path, code, message: MESSAGES[code] });
 
@@ -51,6 +60,19 @@ function checkSegment(values: Values, key: string, out: WriteIssue[]): void {
   else values[key] = v;
 }
 
+/** Tags: what the CMS endpoint accepts (≤ 12, letters / digits / spaces / '-' / '_', ≤ 40 characters each), trimmed. */
+function checkTags(values: Values, out: WriteIssue[]): void {
+  if (!('tags' in values) || values['tags'] === null) return;
+  const tags = values['tags'];
+  if (!Array.isArray(tags) || tags.length > MAX_TAGS) {
+    out.push(issue('tags', 'too_big'));
+    return;
+  }
+  const clean = tags.map((t) => (typeof t === 'string' ? t.trim() : ''));
+  if (clean.some((t) => !TAG_RE.test(t) || t.length > 40)) out.push(custom('tags', 'tag_invalid'));
+  else values['tags'] = clean;
+}
+
 function fail(out: WriteIssue[]): void {
   if (out.length) throw validationError(out);
 }
@@ -63,6 +85,7 @@ async function postBeforeCreate(values: Values, tx: PlatformConn): Promise<Value
   const out: WriteIssue[] = [];
   checkTexts(values, POST_TEXTS, out);
   checkSegment(values, 'slug', out);
+  checkTags(values, out);
   fail(out);
   await assertCategory(tx, values['kind'] as CmsPostKind, values['categoryId'] as number | null | undefined);
   return values;
@@ -72,13 +95,16 @@ async function postBeforeUpdate(id: number, values: Values, tx: PlatformConn): P
   const out: WriteIssue[] = [];
   checkTexts(values, POST_TEXTS, out);
   checkSegment(values, 'slug', out);
+  checkTags(values, out);
   fail(out);
   const [old] = await tx.select().from(cmsPosts).where(eq(cmsPosts.id, id));
   if (!old) return values;
   const kind = (values['kind'] as CmsPostKind | undefined) ?? old.kind;
   const slug = (values['slug'] as string | undefined) ?? old.slug;
-  if ('categoryId' in values || kind !== old.kind) await assertCategory(tx, kind, 'categoryId' in values ? (values['categoryId'] as number | null) : old.categoryId);
-  if (isPostLive(old) && (kind !== old.kind || slug !== old.slug)) await redirectMovedPath(tx, cmsPostPath(old.kind, old.slug), cmsPostPath(kind, slug));
+  const categoryId = 'categoryId' in values ? (values['categoryId'] as number | null) : old.categoryId;
+  if ('categoryId' in values || kind !== old.kind) await assertCategory(tx, kind, categoryId);
+  // a live post's new address (slug, section, help category): 301s from the old one
+  if (isPostLive(old)) await movePost(tx, old, { kind, slug, categoryId });
   return values;
 }
 
@@ -98,6 +124,31 @@ function categoryValues(values: Values): Values {
   checkSegment(values, 'slug', out);
   if ('icon' in values && values['icon'] !== null && (typeof values['icon'] !== 'string' || !ICON_RE.test(values['icon']))) out.push(issue('icon', 'invalid_type'));
   fail(out);
+  return values;
+}
+
+/**
+ * A category edit: a category with posts keeps its section (its posts must match it); a help category's new slug moves
+ * its page (`/help/<category>`) and every live article in it (`/help/<category>/<slug>`), with 301s from the old paths.
+ */
+async function categoryBeforeUpdate(id: number, values: Values, tx: PlatformConn): Promise<Values> {
+  categoryValues(values);
+  const [old] = await tx.select().from(cmsCategories).where(eq(cmsCategories.id, id));
+  if (!old) return values;
+  const kind = (values['kind'] as CmsPostKind | undefined) ?? old.kind;
+  const slug = (values['slug'] as string | undefined) ?? old.slug;
+  if (kind !== old.kind) {
+    const [used] = await tx.select({ id: cmsPosts.id }).from(cmsPosts).where(eq(cmsPosts.categoryId, id)).limit(1);
+    if (used) throw validationError([custom('kind', 'category_in_use')]);
+  }
+  if (old.kind === 'help' && kind === 'help' && slug !== old.slug) {
+    await redirectMovedPath(tx, helpCategoryPath(old.slug), helpCategoryPath(slug));
+    const live = await tx.select({ slug: cmsPosts.slug, status: cmsPosts.status, publishedAt: cmsPosts.publishedAt }).from(cmsPosts)
+      .where(and(eq(cmsPosts.categoryId, id), eq(cmsPosts.kind, 'help'), or(eq(cmsPosts.status, 'published'), eq(cmsPosts.status, 'scheduled'))));
+    for (const p of live) {
+      if (isPostLive(p)) await redirectMovedPath(tx, cmsPostPath('help', p.slug, old.slug)!, cmsPostPath('help', p.slug, slug)!);
+    }
+  }
   return values;
 }
 
@@ -125,7 +176,25 @@ async function redirectValues(values: Values, tx: PlatformConn, id: number | nul
     to ??= old?.toPath;
   }
   if (from && to && to.startsWith('/') && normalizePath(to) === from) throw validationError([custom('toPath', 'redirect_loop')]);
+  if (from && to && (await leadsBackTo(tx, to, from, id))) throw validationError([custom('toPath', 'redirect_cycle')]);
   return values;
+}
+
+/**
+ * Whether following the redirects from `to` (same-site paths, as ecms-site would, up to MAX_REDIRECT_HOPS) comes back
+ * to `from`: a visitor would bounce between them forever. `selfId` = the redirect being edited (its old row is ignored).
+ */
+async function leadsBackTo(tx: PlatformConn, to: string, from: string, selfId: number | null): Promise<boolean> {
+  let at = to;
+  for (let hop = 0; hop < MAX_REDIRECT_HOPS && at.startsWith('/'); hop++) {
+    const path = cmsRedirectFrom(at);
+    if (path === null) return false;
+    if (path === from) return true;
+    const [next] = await tx.select({ id: cmsRedirects.id, to: cmsRedirects.toPath }).from(cmsRedirects).where(eq(cmsRedirects.fromPath, path));
+    if (!next || next.id === selfId) return false;
+    at = next.to;
+  }
+  return false;
 }
 
 /* ------------------------------------------------------------------ registration */
@@ -138,7 +207,7 @@ export function registerCmsHooks(): void {
   registerHooks<PlatformConn>('cms-post', { beforeCreate: postBeforeCreate, beforeUpdate: postBeforeUpdate, afterUpdate: postAfterUpdate });
   registerHooks<PlatformConn>('cms-category', {
     beforeCreate: (values) => categoryValues(values),
-    beforeUpdate: (_id, values) => categoryValues(values),
+    beforeUpdate: categoryBeforeUpdate,
     afterCreate: (_row, tx) => bump(tx),
     afterUpdate: (_row, _changed, tx) => bump(tx),
   });

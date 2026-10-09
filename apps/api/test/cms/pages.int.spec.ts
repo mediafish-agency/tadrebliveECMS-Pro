@@ -69,7 +69,7 @@ async function apiErr(p: Promise<unknown>): Promise<{ status: number; code: stri
 
 const epochNow = async (): Promise<number> => Number((await db.select().from(siteState).where(eq(siteState.scopeKey, 'platform')))[0]?.epoch ?? 0);
 
-async function createPublished(slug: string, kind: 'about' | 'contact' | 'pricing' | 'standard' | 'demo', text: string) {
+async function createPublished(slug: string, kind: 'about' | 'contact' | 'pricing' | 'standard' | 'demo' | 'landing', text: string) {
   const p = await as(() => pages.create({ slug, kind, title: L(`صفحة ${text}`, `Page ${text}`) }));
   const saved = await as(() => pages.saveDraft(p.id, p.draftRev, { draft: richDoc(text) }));
   const pub = await as(() => pages.publish(p.id, { draftRev: saved.draftRev }));
@@ -202,7 +202,8 @@ describe('publish, epoch and purge', () => {
 describe('a live page', () => {
   it('keeps slug, title and languages with the draft until publish; a slug change adds 301s and rewrites the navigation', async (t) => {
     need(t);
-    const { id } = await createPublished('pricing', 'pricing', 'الأسعار');
+    // a campaign page may drop English; the core marketing pages may not
+    const { id } = await createPublished('pricing', 'landing', 'الأسعار');
     // the navigation links to the page by id and by path, in both languages
     const nav = {
       items: [{ label: L('الأسعار', 'Pricing'), href: '/pricing', pageId: id }, { label: L('Pricing', 'Pricing'), href: '/en/pricing#plans' }],
@@ -236,8 +237,13 @@ describe('a live page', () => {
     expect((navNow.published as typeof nav).items.map((i) => i.href)).toEqual(['/p/plans', '/en/p/plans#plans']);
     expect((navNow.draft as typeof nav).items.map((i) => i.href)).toEqual(['/p/plans', '/en/p/plans#plans']);
 
-    // a new page published at the old address frees it (no redirect hides it)
-    await createPublished('pricing', 'pricing', 'أسعار جديدة');
+    // a new page published at the old address frees it (no redirect hides it); the pricing page must offer English
+    const priced = await createPublished('pricing', 'pricing', 'أسعار جديدة');
+    const p2 = await as(() => pages.get(priced.id));
+    const arOnly = await as(() => pages.saveDraft(priced.id, p2.draftRev, { draft: p2.draft, langs: ['ar'] }));
+    expect(await apiErr(as(() => pages.publish(priced.id, { draftRev: arOnly.draftRev })))).toMatchObject({
+      status: 422, code: 'cms_publish_invalid', details: { issues: [{ sectionId: null, path: 'langs', lang: 'en', code: 'required' }] },
+    });
     const left = (await db.select().from(cmsRedirects)).map((r) => r.fromPath);
     expect(left).not.toContain('/pricing');
     expect(left).not.toContain('/en/pricing');

@@ -3,7 +3,8 @@
  *  - globals: revision 0 before the first save, If-Match rules, schema refusals (unsafe links), publish validation,
  *    epoch + purge on publish;
  *  - posts (created through the engine): draft / publish / schedule, Markdown checks, a body-only edit of a live post
- *    does not purge, a new slug of a live post adds 301s;
+ *    does not purge, a new slug of a live post adds 301s, a help article needs its category (`/help/<cat>/<slug>`) and
+ *    moves with it;
  *  - engine hooks: cms-redirect paths normalized and unsafe targets / loops / codes refused, cms-category and cms-post
  *    bilingual JSON and slugs re-checked, every change that reaches the live site bumps the epoch (purged after commit).
  */
@@ -11,7 +12,7 @@ import { removeTestFilesDir } from './cms-test-env.js';
 import { HttpException } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
-import type { L } from '@ecms/shared';
+import { emptyPageDoc, newSection, type L } from '@ecms/shared';
 import { GlobalsService } from '../../src/cms/globals.service.js';
 import { registerCmsHooks } from '../../src/cms/hooks.js';
 import { PagesService } from '../../src/cms/pages.service.js';
@@ -19,7 +20,7 @@ import { PostsService } from '../../src/cms/posts.service.js';
 import { CmsPublishJob } from '../../src/cms/publish.job.js';
 import { MediaService } from '../../src/core/media/media.service.js';
 import type { AuthUser } from '../../src/core/tenancy/tenant-context.js';
-import { cmsPosts, cmsRedirects } from '../../src/db/platform.schema.js';
+import { cmsCategories, cmsPosts, cmsRedirects } from '../../src/db/platform.schema.js';
 import { EngineService } from '../../src/registry/engine.service.js';
 import { asAdmin, fakeSite, mkAdmin, openCmsDb, sleep, type FakeSite } from './fixtures.js';
 
@@ -28,7 +29,8 @@ const { db } = cms;
 const globals = new GlobalsService();
 const posts = new PostsService();
 const engine = new EngineService();
-const job = new CmsPublishJob(new PagesService(new MediaService()), posts);
+const pages = new PagesService(new MediaService());
+const job = new CmsPublishJob(pages, posts);
 let admin: AuthUser;
 let site: FakeSite;
 
@@ -47,6 +49,13 @@ async function apiErr(p: Promise<unknown>): Promise<{ status: number; code: stri
     throw e;
   }
   throw new Error('expected an API error');
+}
+
+/** A rich-text section. */
+function richText(ar: string, en: string) {
+  const s = newSection('rich-text', 'rich01');
+  (s.data as { body: L }).body = L(ar, en);
+  return s;
 }
 
 /** Wait for the next purge after `n` purges were seen; returns its epoch. */
@@ -91,6 +100,9 @@ describe('globals', () => {
     expect(r.epoch).toBe(await nextPurge(n));
     const g = await as(() => globals.get('footer'));
     expect(g.published).toEqual(g.draft);
+    // other modules read the live value (e.g. the signup API: signup_texts); never published = null
+    expect(await as(() => globals.published('footer'))).toEqual(g.published);
+    expect(await as(() => globals.published('signup_texts'))).toBeNull();
     expect(g).toMatchObject({ publishedBy: admin.id, draftRev: 1 });
     // the signup texts must be complete in both languages before they go live
     const e = await apiErr(as(() => globals.publish('signup_texts', 0)));
@@ -150,13 +162,42 @@ describe('posts', () => {
     need(t);
     const p = await as(() => engine.create('cms-post', { kind: 'help', slug: 'start', title: L('البداية', 'Getting started') }));
     const id = Number(p['id']);
-    const s = await as(() => posts.saveDraft(id, 1, { bodyMd: L('الخطوة الأولى', 'Step one') }));
+    const s0 = await as(() => posts.saveDraft(id, 1, { bodyMd: L('الخطوة الأولى', 'Step one') }));
+    // a help article lives at /help/<category>/<slug>: no category, no address
+    expect(await apiErr(as(() => posts.publish(id, { draftRev: s0.draftRev })))).toMatchObject({
+      code: 'cms_publish_invalid', details: { issues: [{ sectionId: null, path: 'categoryId', lang: null, code: 'required' }] },
+    });
+    const cat = await as(() => engine.create('cms-category', { kind: 'help', slug: 'getting-started', name: L('البداية', 'Getting started') }));
+    const s = await as(() => posts.saveDraft(id, s0.draftRev, { categoryId: Number(cat['id']) }));
     const at = new Date(Date.now() + 3_600_000);
     await as(() => posts.publish(id, { draftRev: s.draftRev, publishAt: at.toISOString() }));
     expect(await as(() => posts.get(id))).toMatchObject({ status: 'scheduled', publishAt: at.toISOString(), bodyPublished: null });
     const run = await job.tick(new Date(at.getTime() + 1000), db);
     expect(run.published).toEqual([{ kind: 'post', id }]);
     expect(await as(() => posts.get(id))).toMatchObject({ status: 'published', publishAt: null, bodyPublished: L('الخطوة الأولى', 'Step one') });
+  });
+
+  it('a help article moves with its category: 301s for the category page and its live articles; a live article keeps a category', async (t) => {
+    need(t);
+    const [cat] = await db.select().from(cmsCategories).where(eq(cmsCategories.slug, 'getting-started'));
+    const [post] = await db.select().from(cmsPosts).where(eq(cmsPosts.slug, 'start'));
+    // links to the category page and to the article resolve
+    const page = await as(() => pages.create({ slug: 'p/links', kind: 'standard', title: L('روابط', 'Links') }));
+    const linkDoc = { ...emptyPageDoc(), sections: [richText('[القسم](/help/getting-started) و[المقال](/en/help/getting-started/start)', 'en')] };
+    const saved = await as(() => pages.saveDraft(page.id, page.draftRev, { draft: linkDoc }));
+    await as(() => pages.publish(page.id, { draftRev: saved.draftRev }));
+
+    const n = site.seen.length;
+    await as(() => engine.update('cms-category', cat!.id, { slug: 'first-steps' }));
+    await nextPurge(n);
+    const r = (await db.select().from(cmsRedirects)).map((x) => [x.fromPath, x.toPath]);
+    expect(r).toEqual(expect.arrayContaining([
+      ['/help/getting-started', '/help/first-steps'], ['/en/help/getting-started', '/en/help/first-steps'],
+      ['/help/getting-started/start', '/help/first-steps/start'], ['/en/help/getting-started/start', '/en/help/first-steps/start'],
+    ]));
+    // a live article cannot lose its category (no address), and a category with posts keeps its section
+    expect(await apiErr(as(() => posts.saveDraft(post!.id, post!.draftRev, { categoryId: null })))).toMatchObject({ status: 422, code: 'validation' });
+    expect(await apiErr(as(() => engine.update('cms-category', cat!.id, { kind: 'blog' })))).toMatchObject({ status: 422 });
   });
 });
 
@@ -186,6 +227,13 @@ describe('engine hooks', () => {
     const m = site.seen.length;
     await as(() => engine.remove('cms-redirect', id));
     await nextPurge(m);
+    // a redirect that leads back to its own source through others would bounce visitors forever
+    await as(() => engine.create('cms-redirect', { fromPath: '/x1', toPath: '/x2', code: 301 }));
+    await as(() => engine.create('cms-redirect', { fromPath: '/x2', toPath: '/x3/', code: 302 }));
+    expect((await apiErr(as(() => engine.create('cms-redirect', { fromPath: '/x3', toPath: '/x1', code: 301 })))).issues)
+      .toEqual([expect.objectContaining({ path: 'toPath', code: 'redirect_cycle' })]);
+    // …but a chain that ends somewhere is fine
+    await as(() => engine.create('cms-redirect', { fromPath: '/x3', toPath: '/pricing', code: 301 }));
   });
 
   it('cms-category / cms-post: bilingual JSON, slugs and the category section are re-checked', async (t) => {
@@ -201,5 +249,9 @@ describe('engine hooks', () => {
     expect(e3.issues).toEqual([expect.objectContaining({ path: 'categoryId', code: 'invalid_reference' })]);
     const e4 = await apiErr(as(() => engine.create('cms-post', { kind: 'blog', slug: '../etc', title: L('س', 'x') })));
     expect(e4.issues).toEqual([expect.objectContaining({ path: 'slug', code: 'slug_invalid' })]);
+    const e5 = await apiErr(as(() => engine.create('cms-post', { kind: 'blog', slug: 'tagged', title: L('س', 'x'), tags: ['أخبار', '<script>'] })));
+    expect(e5.issues).toEqual([expect.objectContaining({ path: 'tags', code: 'tag_invalid' })]);
+    const ok = await as(() => engine.create('cms-post', { kind: 'blog', slug: 'tagged', title: L('س', 'x'), tags: [' أخبار المنصة '] }));
+    expect((await db.select().from(cmsPosts).where(eq(cmsPosts.id, Number(ok['id']))))[0]!.tags).toEqual(['أخبار المنصة']);
   });
 });
