@@ -1,0 +1,80 @@
+<div class="page board-page enter">
+  <ecms-page-header [title]="'platform.leads.boardTitle' | transloco" [subtitle]="'platform.leads.boardSubtitle' | transloco">
+    <a tuiButton appearance="secondary" iconStart="@tui.list" routerLink="/leads">{{ 'platform.leads.listView' | transloco }}</a>
+    @if (canExport()) {
+      <button tuiButton type="button" appearance="secondary" iconStart="@tui.download" (click)="exportCsv()" [loading]="exporting()"
+              [attr.data-testid]="TID.leadsExport">{{ 'platform.leads.exportCsv' | transloco }}</button>
+    }
+  </ecms-page-header>
+
+  <div class="toolbar">
+    <tui-textfield iconStart="@tui.search" class="search">
+      <label tuiLabel>{{ 'platform.leads.search' | transloco }}</label>
+      <input tuiInput [value]="query()" (input)="query.set($any($event.target).value)" autocomplete="off" />
+    </tui-textfield>
+    <button tuiChip type="button" size="m" [appearance]="mine() ? 'primary' : 'neutral'" [attr.aria-pressed]="mine()" (click)="toggleMine()">
+      <tui-icon icon="@tui.user-check" />{{ 'platform.leads.mine' | transloco }}
+    </button>
+    <button tuiIconButton type="button" appearance="flat" iconStart="@tui.refresh-cw" (click)="load()" [loading]="loading()">{{ 'common.reload' | transloco }}</button>
+    @if (total() > columns().length && total() > 200) {
+      <span class="cap">{{ 'platform.leads.boardCap' | transloco: { n: 200 } }}</span>
+    }
+  </div>
+
+  @if (failed()) {
+    <div class="notice bad"><tui-icon icon="@tui.cloud-off" /><span class="grow">{{ 'errors.generic' | transloco }}</span>
+      <button tuiButton type="button" size="s" appearance="secondary" (click)="load()">{{ 'common.retry' | transloco }}</button></div>
+  }
+
+  <div class="board" cdkDropListGroup [attr.data-testid]="TID.leadsBoard" [attr.aria-busy]="loading()">
+    @for (col of shown(); track col.status) {
+      <section class="column" [class.closed]="col.closed">
+        <header class="col-head">
+          <ecms-status-badge [value]="col.status" [options]="statusOptions" />
+          <span class="count num">{{ col.cards.length | num }}</span>
+        </header>
+        <div class="cards" cdkDropList [cdkDropListData]="col.status" [cdkDropListDisabled]="!canMove()" (cdkDropListDropped)="onDrop($event)"
+             [attr.data-testid]="TID.leadColumn(col.status)">
+          @if (loading() && !col.cards.length) {
+            <span class="sk" [tuiSkeleton]="true"></span>
+          }
+          @for (c of col.cards; track c.id) {
+            <article class="lead" cdkDrag [cdkDragData]="c" [cdkDragDisabled]="!canMove()" [attr.data-testid]="TID.leadCard(c.id)">
+              <div class="lead-placeholder" *cdkDragPlaceholder></div>
+              <div class="lead-top">
+                <a class="lead-name" [routerLink]="['/leads', c.id]"><bdi class="trunc">{{ c.name }}</bdi></a>
+                @if (canMove()) {
+                  <button tuiIconButton type="button" size="xs" appearance="flat" iconStart="@tui.ellipsis-vertical" class="menu"
+                          [tuiDropdown]="moveMenu" [tuiDropdownOpen]="menuFor() === c.id" (tuiDropdownOpenChange)="menuFor.set($event ? c.id : null)" tuiDropdownAlign="end">
+                    {{ 'platform.leads.moveTo' | transloco }}
+                  </button>
+                  <ng-template #moveMenu>
+                    <tui-data-list size="s" [attr.aria-label]="'platform.leads.moveTo' | transloco">
+                      @for (o of statusOptions; track o.value) {
+                        @if (o.value !== c.status) {
+                          <button tuiOption type="button" (click)="move(c, $any(o.value))">{{ o.label | l }}</button>
+                        }
+                      }
+                    </tui-data-list>
+                  </ng-template>
+                }
+              </div>
+              @if (c.centerName) { <div class="lead-center"><tui-icon icon="@tui.building-2" /><bdi class="trunc">{{ c.centerName }}</bdi></div> }
+              @if (c.phoneE164) { <div class="lead-phone"><tui-icon icon="@tui.smartphone" /><bdi dir="ltr" class="num">{{ c.phoneE164 | phone }}</bdi></div> }
+              <div class="lead-foot">
+                <ecms-status-badge [value]="c.kind" [options]="kindOptions" />
+                @if (follow(c); as f) {
+                  <span class="follow" [attr.data-state]="f"><tui-icon icon="@tui.alarm-clock" />{{ c.nextFollowUpAt | appDate: 'datetime' }}</span>
+                }
+                @if (c.assignedTo) { <span class="owner"><tui-icon icon="@tui.user" /><bdi class="trunc">{{ c.assignedTo.display }}</bdi></span> }
+              </div>
+            </article>
+          }
+          @if (!loading() && !col.cards.length) {
+            <p class="empty">{{ 'platform.leads.columnEmpty' | transloco }}</p>
+          }
+        </div>
+      </section>
+    }
+  </div>
+</div>

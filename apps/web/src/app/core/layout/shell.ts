@@ -4,7 +4,8 @@ import { NavigationEnd, NavigationStart, Router, RouterOutlet } from '@angular/r
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { filter, map } from 'rxjs';
 import { AppContext } from '../context/app-context';
-import { PLATFORM_HOME, landingUrl } from '../auth/home';
+import { AuthService } from '../auth/auth.service';
+import { landingUrl, platformHome } from '../auth/home';
 import { UserPrefs } from '../prefs/user-prefs.service';
 import { ThemeService } from '../theme/theme.service';
 import { Toast } from '../feedback/toast.service';
@@ -23,7 +24,7 @@ const MOBILE_QUERY = '(max-width: 959.98px)';
  * (UserPrefs.sidebarCollapsed: the top bar toggle and the menu's own Collapse item). Below 960px: the same aside,
  * always expanded, as an off-canvas drawer; its behaviour lives here (backdrop, Escape, close on navigation and on a
  * row click, inert/aria-hidden when closed, focus in on open and back to the toggle on close).
- * The platform host has no dashboard, so '/' redirects to the centers list.
+ * On the platform host '/' (the console's root, `/admin`) redirects to the member's console home (platformHome).
  */
 @Component({
   selector: 'ecms-shell',
@@ -77,6 +78,7 @@ const MOBILE_QUERY = '(max-width: 959.98px)';
 export class Shell {
   private router = inject(Router);
   private ctx = inject(AppContext);
+  private auth = inject(AuthService);
   private prefs = inject(UserPrefs);
   private toast = inject(Toast);
   private pageTitle = inject(PageTitle);
@@ -152,7 +154,7 @@ export class Shell {
     const first = navigationId === 1;
     if (path !== '/') return;
     if (this.ctx.isPlatform()) {
-      void this.router.navigateByUrl(PLATFORM_HOME, { replaceUrl: true });
+      void this.router.navigateByUrl(platformHome(this.auth.user()), { replaceUrl: true });
     } else if (first) {
       const home = landingUrl(false, this.prefs.settings());
       if (home !== '/') void this.router.navigateByUrl(home, { replaceUrl: true });

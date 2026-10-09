@@ -77,13 +77,23 @@ export function selectExpr(b: ModelBinding, key: string): PgColumn | SQL {
   return f.sql ? sql.raw(`(${f.sql})`) : baseColumn(b, key);
 }
 
+/**
+ * The trusted SQL of a COMPUTED display field of the related model (e.g. `saas-plan.nameAr` = `(t.name ->> 'ar')`), or
+ * null when the display is a stored column (or `id`). Computed SQL is written on the base alias `t`.
+ */
+function computedDisplaySql(target: ModelBinding, display: string): string | null {
+  if (display === 'id' || target.columns[display] || target.allColumns[display]) return null;
+  const f = target.meta.fields[display];
+  return f?.sql && !f.virtual ? f.sql : null;
+}
+
 export function relationTarget(b: ModelBinding, key: string): { target: ModelBinding; display: string } {
   const f = requireField(b, key);
   const rel = f.relation;
   const target = rel ? getBinding(rel.model, b.meta.scope) : undefined;
   if (!rel || !target) throw queryError('field_unknown', { field: key });
-  const display = rel.display === 'id' || target.columns[rel.display] || target.allColumns[rel.display] ? rel.display : 'id';
-  return { target, display };
+  const known = rel.display === 'id' || !!target.columns[rel.display] || !!target.allColumns[rel.display] || computedDisplaySql(target, rel.display) !== null;
+  return { target, display: known ? rel.display : 'id' };
 }
 
 /** Display column of the related record (aliased `r`), as text. */
@@ -96,9 +106,19 @@ function relId(target: ModelBinding): SQL {
   return sql`${aliased(target, REL_ALIAS).columns['id']}`;
 }
 
+/**
+ * `(id, v)` rows of the related table with a computed display `v`, as a derived table `d`: the computed SQL keeps its
+ * own `t` inside, and a correlation outside (`d.id = <outer t.field>`) still reaches the OUTER query's `t`.
+ */
+function computedDisplayRows(target: ModelBinding, computed: string): SQL {
+  return sql`(select ${aliased(target, BASE_ALIAS).columns['id']} as id, (${sql.raw(computed)})::text as v from ${tableRef(target, BASE_ALIAS)}) d`;
+}
+
 /** Correlated subquery returning the display name of a many2one value (`idExpr` defaults to the field itself). */
 export function m2oDisplayExpr(b: ModelBinding, key: string, idExpr: SQL = fieldExpr(b, key)): SQL {
   const { target, display } = relationTarget(b, key);
+  const computed = computedDisplaySql(target, display);
+  if (computed) return sql`(select d.v from ${computedDisplayRows(target, computed)} where d.id = ${idExpr})`;
   return sql`(select ${relDisplay(target, display)} from ${tableRef(target, REL_ALIAS)} where ${relId(target)} = ${idExpr})`;
 }
 
@@ -112,5 +132,7 @@ export function m2oColumnExpr(b: ModelBinding, key: string, column: string, idEx
 /** `<field> in (select r.id from target r where <cond(display)>)` — e.g. many2one ilike on the display name. */
 export function m2oMatch(b: ModelBinding, key: string, cond: (display: SQL) => SQL): SQL {
   const { target, display } = relationTarget(b, key);
+  const computed = computedDisplaySql(target, display);
+  if (computed) return sql`${fieldExpr(b, key)} in (select d.id from ${computedDisplayRows(target, computed)} where ${cond(sql`d.v`)})`;
   return sql`${fieldExpr(b, key)} in (select ${relId(target)} from ${tableRef(target, REL_ALIAS)} where ${cond(relDisplay(target, display))})`;
 }

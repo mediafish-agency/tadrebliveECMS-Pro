@@ -354,7 +354,9 @@ from Google Fonts only because they are standalone files.
 ### 9.5 Blocks
 
 The third column maps each mock block to the platform catalog of p1-0 (`packages/shared/src/site/blocks.ts`, s-p10
-f1fbaa3), so S1 renders exactly these blocks from CMS data. **Bold** = the mock needs a catalog change, listed in 9.5.1.
+f1fbaa3), so S1 renders exactly these blocks from CMS data. **Bold** = a catalog change of 9.5.1, all in the catalog since
+p1-0b (`saas-p1-0b` 6d8dfcc). The CMS seed (`apps/api/src/cms/seed/pages/{home,pricing}.ts`, C1b) writes the home
+and pricing pages with exactly these blocks, so a fresh install renders the mock from CMS data.
 
 | Block (site-kit) | Mock class | Catalog type · fields | Rules |
 |---|---|---|---|
@@ -364,20 +366,20 @@ f1fbaa3), so S1 renders exactly these blocks from CMS data. **Bold** = the mock 
 | device frames | `.device-browser`, `.device-phone`, `.paper-receipt`, `.card-print` | drawn by site-kit around a `mock` | CSS only (no images); the browser bar carries the real URL shape `alnour.ecms.tadreb.live/...`; the receipt has the zigzag tear and prints pure black like the 80 mm roll |
 | `mock-screen` | `.screen` > `.ui` | `mock-screen` · `screen`, `device`, `title`, `caption` | see 9.6 |
 | `stats` (trust bar) | `.trust` | `stats` · **text facts, not numbers** | closes the hero on the same paper, under a hairline; 4 facts in hairline cells (2×2 on phones); facts about the product, never invented customer counts |
-| `feature-rows` (problem → solution) | `.pairs` | `feature-rows` · **a `pairs` variant** | paired rows «قبل ECMS Pro» → «مع ECMS Pro» with a red chevron between; stacked with an inline label on phones |
+| `feature-rows` (problem → solution) | `.pairs` | `feature-rows` · **a `pairs` variant** (item `before`) + section `subtitle` (the lead) | paired rows «قبل ECMS Pro» → «مع ECMS Pro» with a red chevron between; stacked with an inline label on phones |
 | `feature-bento` | `.bento`, `.tile` | `feature-bento` · `icon`, `title`, `text`, `size` (`l` = 7, `m` = 5, `s` = 4 columns) + **10 items, `link`, `visual`, `soon`** | see 9.7 |
 | `product-tour` | `.tour` | `product-tour` · `label`, `title`, `text`, `mock` + **tab `icon`, `bullets` (≤ 3), `link`; screens `kiosk`, `student-account`** | ink band; up to 5 tabs as a radio group (`input` + `label`, no JS); each panel = copy (title, lead, ≤ 3 checks, one link) beside a device frame; the panels share one grid cell, so switching tabs never moves the page |
 | `steps` | `.steps` | `steps` · `title`, `text` + **item `visual`** | a real sequence, so numbered «الخطوة 1»; a 2px ink rule over each step; each step may hold one small visual (code boxes, slug field, student card) |
 | `testimonials` | `.quotes` | `testimonials` · `quote`, `name`, `role`, `center` (no `photo` → initials) | 3 cards; quote 19px/500; initials avatar; **only real, consented quotes ship** (placeholders carry a review note) |
-| `pricing` (teaser on home, the page on /pricing) | `.teaser`, `.plan`, `.period` | `pricing` · `showToggle`, `defaultPeriod`, `planCodes`, `note`; plans and features are data-bound + **a `teaser` variant** | see 9.8 |
+| `pricing` (teaser on home, the page on /pricing) | `.teaser`, `.plan`, `.period` | `pricing` · `showToggle`, `defaultPeriod`, `planCodes`, `note`; plans and features are data-bound + **a `teaser` variant** (`bullets` beside the card; empty = the plan's features) | see 9.8 |
 | `faq` | `.faq`, `.faq-grid` | `faq` `two-columns` · `items`, `jsonLd` + **a `more` link** | `<details>`/`<summary>`; the first item open; question 19px; a down/up chevron (vertical, so physical borders on purpose); FAQPage JSON-LD |
 | `cta-band` | `.cta-band` | `cta-band` `contrast` · `title`, `text`, `primary`, `secondary` + **optional `whatsapp` link** | ink; page-size headline; red CTA + outline secondary; optional WhatsApp line (`.link`); the giant tone-on-tone chevron |
 | footer | `.site-footer` | site chrome (`cms_globals`) | brand + one line; 4 link columns (product, company, help, legal incl. «إعدادات ملفات تعريف الارتباط»); © line, language switch, «Powered by tadreb.live» lockup (always `dir="ltr"`) |
 | /pricing: «كل شيء مشمول» | `.groups` | `feature-grid` · **item `bullets`** | 3 × 2 groups, icon + title + 4 checks |
 | /pricing: trial timeline | `.timeline` | `steps` `row` · **item `when` label** | 5 steps, horizontal on desktop, vertical on phones |
-| /pricing: payment methods | `.paychips` | **no block yet** (a `pricing` field or a `feature-grid` `chips` variant) | see 9.8 |
+| /pricing: payment methods | `.paychips` | `pricing` **`payments` variant** · `title`, `subtitle`, `paymentMethods` (`icon`, `label`, `media`), `note` | see 9.8 |
 
-#### 9.5.1 Catalog changes the mock needs (for p1-0 / the integrator, before M1.1 sign-off)
+#### 9.5.1 Catalog changes the mock needs (all accepted in p1-0b, 6d8dfcc; the last column applies only if the owner refuses a row at M1.1)
 
 The owner approves a look S1 must be able to render. Each row is either added to `blocks.ts` (all fields optional or
 defaulted, so existing data stays valid) or, if refused, the mock is trimmed as in the last column.

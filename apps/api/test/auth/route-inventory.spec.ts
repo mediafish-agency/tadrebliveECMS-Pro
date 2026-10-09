@@ -1,0 +1,148 @@
+/**
+ * Route inventory: EVERY HTTP route of the API with its access decorators, read from the Nest metadata of the
+ * controllers that AppModule reaches (its imports, recursively; no app is started, no database is needed).
+ *
+ * 1. The list is a committed snapshot (route-inventory.snap.txt beside this file): adding, removing or re-decorating a
+ *    route fails here until the snapshot is updated on purpose — `npx vitest run apps/api/test/auth/route-inventory.spec.ts -u`
+ *    — and the diff is reviewed with the change. Each line is `METHOD path  kind  public? can=<perm>  other ecms:* keys
+ *    Controller.handler`; a decorator added later (@ReadOnlySafe, @AllowReadOnly, @BillingAccess, @PortalApi…) appears
+ *    on its own as long as its metadata key starts with `ecms:` (auth/decorators.ts ROUTE_META_PREFIX).
+ * 2. Rules checked on top of the snapshot (docs/SAAS-DESIGN.md §5.6):
+ *    - every `/api/platform/*` route is @PlatformApi(), never @Public(), and carries @Can(<permission>); so does any
+ *      other non-public @PlatformApi() route (a console route outside the prefix would otherwise be open to every role);
+ *    - every permission of a platform route is one a platform role can be granted: a platform engine model's
+ *      `<model>:<action>` or a PLATFORM_SPECIAL_PERMS entry (a misspelt permission would leave the route to `*` only);
+ *    - no two routes share a method and a path.
+ */
+import 'reflect-metadata';
+import { RequestMethod } from '@nestjs/common';
+import { METHOD_METADATA, MODULE_METADATA, PATH_METADATA } from '@nestjs/common/constants.js';
+import { describe, expect, it } from 'vitest';
+import { CRUD_ACTIONS, PLATFORM_MODELS, PLATFORM_SPECIAL_PERMS } from '@ecms/shared';
+import { AppModule } from '../../src/app.module.js';
+import { IS_PUBLIC, PERMISSION, ROUTE_KIND, ROUTE_META_PREFIX } from '../../src/auth/decorators.js';
+
+type Ctor = abstract new (...args: never[]) => unknown;
+
+interface Route {
+  method: string;
+  path: string;
+  kind: 'tenant' | 'platform' | 'any';
+  isPublic: boolean;
+  can: string | null;
+  /** other `ecms:*` metadata, `key=value` */
+  extra: string[];
+  handler: string;
+}
+
+/** Controllers reachable from a module: its own, then those of its imports (dynamic modules and forwardRef included). */
+function controllersOf(root: unknown): Ctor[] {
+  const seen = new Set<unknown>();
+  const out: Ctor[] = [];
+  const visit = (m: unknown): void => {
+    if (!m) return;
+    const ref = (m as { forwardRef?: () => unknown }).forwardRef;
+    if (typeof ref === 'function') return visit(ref());
+    const dynamic = typeof m === 'object' && 'module' in (m as object) ? (m as { module: unknown; controllers?: Ctor[]; imports?: unknown[] }) : null;
+    const cls = dynamic ? dynamic.module : m;
+    if (seen.has(m) || (seen.has(cls) && !dynamic)) return;
+    seen.add(m);
+    seen.add(cls);
+    const own = (Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, cls as object) ?? []) as Ctor[];
+    for (const c of [...own, ...(dynamic?.controllers ?? [])]) if (!out.includes(c)) out.push(c);
+    const imports = [...((Reflect.getMetadata(MODULE_METADATA.IMPORTS, cls as object) ?? []) as unknown[]), ...(dynamic?.imports ?? [])];
+    for (const i of imports) visit(i);
+  };
+  visit(root);
+  return out;
+}
+
+const segments = (p: unknown): string[] => (Array.isArray(p) ? p.map(String) : [String(p ?? '')]);
+const joinPath = (a: string, b: string): string => '/' + [a, b].map((s) => s.replace(/^\/+|\/+$/g, '')).filter(Boolean).join('/');
+
+/** The handler's value of a metadata key, else the controller's (Reflector.getAllAndOverride order). */
+function meta<T>(key: string, handler: object, cls: object): T | undefined {
+  const h = Reflect.getMetadata(key, handler) as T | undefined;
+  return h !== undefined ? h : (Reflect.getMetadata(key, cls) as T | undefined);
+}
+
+/** The controller's methods, its own and inherited ones (a base controller's routes are served too), nearest first. */
+function methodsOf(cls: Ctor): [string, object][] {
+  const out = new Map<string, object>();
+  for (let proto = cls.prototype as object | null; proto && proto !== Object.prototype; proto = Object.getPrototypeOf(proto) as object | null) {
+    for (const name of Object.getOwnPropertyNames(proto)) {
+      const fn = Object.getOwnPropertyDescriptor(proto, name)?.value as unknown;
+      if (name !== 'constructor' && typeof fn === 'function' && !out.has(name)) out.set(name, fn);
+    }
+  }
+  return [...out];
+}
+
+function routesOf(cls: Ctor): Route[] {
+  const out: Route[] = [];
+  const base = segments(Reflect.getMetadata(PATH_METADATA, cls));
+  for (const [name, fn] of methodsOf(cls)) {
+    const method = Reflect.getMetadata(METHOD_METADATA, fn) as RequestMethod | undefined;
+    const sub = Reflect.getMetadata(PATH_METADATA, fn) as unknown;
+    if (method === undefined || sub === undefined) continue;
+    const keys = new Set([...Reflect.getMetadataKeys(fn), ...Reflect.getMetadataKeys(cls)].filter((k): k is string => typeof k === 'string' && k.startsWith(ROUTE_META_PREFIX)));
+    const extra = [...keys].filter((k) => k !== IS_PUBLIC && k !== PERMISSION && k !== ROUTE_KIND).sort()
+      .map((k) => `${k.slice(ROUTE_META_PREFIX.length)}=${JSON.stringify(meta(k, fn, cls))}`);
+    for (const b of base) {
+      for (const s of segments(sub)) {
+        out.push({
+          method: RequestMethod[method] ?? String(method),
+          path: joinPath(b, s),
+          kind: meta<'platform' | 'any'>(ROUTE_KIND, fn, cls) ?? 'tenant',
+          isPublic: meta<boolean>(IS_PUBLIC, fn, cls) === true,
+          can: meta<string>(PERMISSION, fn, cls) ?? null,
+          extra,
+          handler: `${cls.name}.${name}`,
+        });
+      }
+    }
+  }
+  return out;
+}
+
+const routes = controllersOf(AppModule).flatMap(routesOf)
+  .sort((a, b) => a.path.localeCompare(b.path) || a.method.localeCompare(b.method));
+
+const line = (r: Route): string =>
+  [r.method.padEnd(6), r.path, r.kind, ...(r.isPublic ? ['public'] : []), ...(r.can ? [`can=${r.can}`] : []), ...r.extra, r.handler].join('  ');
+
+/** A permission a platform role can be granted: `<platform engine model>:<CRUD action>` or a special one. */
+const grantable = (perm: string): boolean => {
+  const [model = '', action = ''] = perm.split(':');
+  return perm in PLATFORM_SPECIAL_PERMS || (model in PLATFORM_MODELS && (CRUD_ACTIONS as readonly string[]).includes(action));
+};
+
+describe('route inventory', () => {
+  it('finds the routes (sanity: the scanner reaches the platform console and the engine)', () => {
+    expect(routes.length).toBeGreaterThan(50);
+    expect(routes.some((r) => r.path === '/api/platform/dashboard' && r.method === 'GET')).toBe(true);
+    expect(routes.some((r) => r.path === '/api/m/:model/search' && r.method === 'POST')).toBe(true);
+  });
+
+  it('matches the committed snapshot (update with -u after reviewing the change)', async () => {
+    const text = `# GENERATED by apps/api/test/auth/route-inventory.spec.ts — review every change, then update with -u.\n${routes.map(line).join('\n')}\n`;
+    await expect(text).toMatchFileSnapshot('./route-inventory.snap.txt');
+  });
+
+  it('every /api/platform route is @PlatformApi() + @Can(<a platform permission>) and never @Public()', () => {
+    const platform = routes.filter((r) => r.path === '/api/platform' || r.path.startsWith('/api/platform/'));
+    expect(platform.length).toBeGreaterThan(0);
+    const bad = platform.filter((r) => r.kind !== 'platform' || r.isPublic || !r.can || !grantable(r.can)).map(line);
+    expect(bad).toEqual([]);
+  });
+
+  it('a @PlatformApi() route outside /api/platform is held to the same rule (no role-less console route anywhere)', () => {
+    const bad = routes.filter((r) => r.kind === 'platform' && !r.isPublic && (!r.can || !grantable(r.can))).map(line);
+    expect(bad).toEqual([]);
+  });
+
+  it('no two routes share a method and a path', () => {
+    const keys = routes.map((r) => `${r.method} ${r.path}`);
+    expect(keys.filter((k, i) => keys.indexOf(k) !== i)).toEqual([]);
+  });
+});

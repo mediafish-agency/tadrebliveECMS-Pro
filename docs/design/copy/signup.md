@@ -1,9 +1,12 @@
 # Signup wizard (`/signup`, platform host only)
 
 `docs/SAAS-DESIGN.md` §5.4. Taiga UI styled like the site. The plan and period come from the pricing CTA
-(`?plan=&period=`) and show as a summary card. **Editable** in `cms_globals.signup_texts`: the headline, the consent
-labels (linked to the legal versions) and the success text (marked ✎ below). Everything else is i18n
-(`public/i18n/signup/*.json`, W3) and ships with releases.
+(`?plan=&period=`) and show as a summary card. **Editable** in `cms_globals.signup_texts` (`SignupTextsGlobal`,
+seeded by `apps/api/src/cms/seed/globals.ts`): the headline, the consent labels (linked to the legal versions) and the
+success texts (marked ✎ below, with their field). Everything else is i18n (`public/i18n/signup/*.json`, W3) and ships
+with releases. The two consent boxes are separate (`signups.consents` records terms and privacy apart);
+`{{terms}}` / `{{privacy}}` are the links «الشروط والأحكام» / «سياسة الخصوصية». The seed publishes the **assisted**
+subhead and keeps both success texts (`successText` instant, `assistedSuccessText` assisted).
 
 Rules carried by the copy: one trial per verified phone; the code is sent by SMS first with WhatsApp as fallback, and
 resends go by WhatsApp; the slug is reserved for 30 minutes; the password has at least 8 characters; the slug matches
@@ -14,8 +17,9 @@ resends go by WhatsApp; the slug is reserved for 30 minutes; the password has at
 | Key | AR | EN |
 |---|---|---|
 | title (tab) | إنشاء حساب — ECMS Pro | Create your account — ECMS Pro |
-| headline ✎ | ابدأ تجربتك المجانية لمدة 14 يومًا | Start your 14-day free trial |
-| subhead ✎ | كل المزايا، دون بيانات دفع. يستغرق التسجيل دقيقتين. [للمراجعة: في الوضع assisted: «كل المزايا، دون بيانات دفع. أرسل طلبك ويتصل بك فريقنا لتفعيل مركزك.»] | Every feature, no payment details. Signing up takes two minutes. [REVIEW: assisted mode: “Every feature, no payment details. Send your request and our team will call you to activate your center.”] |
+| headline ✎ (`headline`) | ابدأ تجربتك المجانية لمدة 14 يومًا | Start your 14-day free trial |
+| subhead, instant mode ✎ (`subheadline`) | كل المزايا، دون بيانات دفع. يستغرق التسجيل دقيقتين. | Every feature, no payment details. Signing up takes two minutes. |
+| subhead, assisted mode ✎ (`subheadline`, **seeded**) | كل المزايا، دون بيانات دفع. أرسل طلبك ويتصل بك فريقنا لتفعيل مركزك. | Every feature, no payment details. Send your request and our team will call you to activate your center. |
 | step.1 | بياناتك | Your details |
 | step.2 | تأكيد الرقم | Confirm your number |
 | step.3 | بيانات مركزك | Your center |
@@ -40,10 +44,11 @@ resends go by WhatsApp; the slug is reserved for 30 minutes; the password has at
 | name.placeholder | الاسم كما سيظهر في النظام | Your name as it will appear in the system |
 | phone.label | رقم المحمول | Mobile number |
 | phone.hint | سنرسل إليه رمز تأكيد، وستستخدمه لتسجيل الدخول إلى مركزك. | We will send a confirmation code to it, and you will use it to sign in to your center. |
-| consent.terms ✎ | أوافق على {{terms}} و{{privacy}}. | I agree to the {{terms}} and the {{privacy}}. |
+| consent.terms ✎ (`termsLabel`) | أوافق على {{terms}}. | I agree to the {{terms}}. |
+| consent.privacy ✎ (`privacyLabel`) | أوافق على {{privacy}}. | I agree to the {{privacy}}. |
 | consent.terms.link | الشروط والأحكام | Terms of service |
 | consent.privacy.link | سياسة الخصوصية | Privacy policy |
-| consent.marketing ✎ | أرغب في تلقي أخبار ECMS Pro وعروضه على رقم المحمول. (اختياري) | Send me ECMS Pro news and offers on my mobile. (optional) |
+| consent.marketing ✎ (`marketingLabel`) | أرغب في تلقي أخبار ECMS Pro وعروضه على رقم المحمول. (اختياري) | Send me ECMS Pro news and offers on my mobile. (optional) |
 | submit | إرسال رمز التأكيد | Send confirmation code |
 | error.name | أدخل اسمك (حرفان على الأقل) | Enter your name (at least two letters) |
 | error.phone | رقم المحمول غير صحيح | This mobile number is not valid |
@@ -58,7 +63,8 @@ resends go by WhatsApp; the slug is reserved for 30 minutes; the password has at
 | sent.sms | تم إرسال الرمز في رسالة نصية إلى {{phone}} | We sent the code by text message to {{phone}} |
 | sent.whatsapp | تم إرسال الرمز عبر واتساب إلى {{phone}} | We sent the code on WhatsApp to {{phone}} |
 | code.instruction | أدخل الرمز المكوّن من 6 أرقام | Enter the 6-digit code |
-| resend.wait | إعادة الإرسال بعد {{s}} ثانية | Resend in {{s}} s |
+| resend.wait | إعادة الإرسال بعد {{time}} | Resend in {{time}} |
+| {{time}} (rule 10 forms) | ثانية واحدة · ثانيتين · {{n}} ثوانٍ (3–10) · {{n}} ثانية (11 فأكثر) | {{n}} s |
 | resend | إعادة إرسال الرمز عبر واتساب | Resend the code on WhatsApp |
 | resent | تم إرسال رمز جديد عبر واتساب | A new code was sent on WhatsApp |
 | change.phone | تغيير الرقم | Change number |
@@ -115,8 +121,8 @@ resends go by WhatsApp; the slug is reserved for 30 minutes; the password has at
 | check.seed | المالك والصلاحيات والبيانات الأساسية | Owner, permissions and starter data |
 | check.domain | تفعيل الرابط | Activating the address |
 | state.pending / running / done / failed | في الانتظار / قيد التنفيذ… / تم / تعذّر | Waiting / In progress… / Done / Failed |
-| success.title ✎ | مركزك جاهز | Your center is ready |
-| success.body ✎ | بدأت الفترة التجريبية لمركزك، ومدتها 14 يومًا. سجّل الدخول الآن لتستورد طلابك وتنشئ مجموعاتك. | Your 14-day free trial has started. Sign in now to import your students and create your groups. |
+| success.title ✎ (`successTitle`) | مركزك جاهز | Your center is ready |
+| success.body ✎ (`successText`) | بدأت الفترة التجريبية لمركزك، ومدتها 14 يومًا. سجّل الدخول الآن لتستورد طلابك وتنشئ مجموعاتك. | Your 14-day free trial has started. Sign in now to import your students and create your groups. |
 | success.url | رابط مركزك: {{url}} | Your center’s address: {{url}} |
 | success.cta | الدخول إلى مركزك | Go to your center |
 | failure.title | تعذّر تجهيز المركز | We could not set up your center |
@@ -144,8 +150,8 @@ Steps 1 and 3 without the code; the password is stored hashed until an admin app
 |---|---|---|
 | step.labels | بياناتك · بيانات مركزك · تم استلام الطلب | Your details · Your center · Request received |
 | submit | إرسال الطلب | Send request |
-| success.title ✎ | تم استلام طلبك | We have your request |
-| success.body ✎ | سيتصل بك فريقنا على {{phone}} لتفعيل مركزك، ثم تصلك عبر واتساب رسالة فيها رابط مركزك ورقم الدخول. كلمة المرور هي التي اخترتها، ولا يراها أحد غيرك. | Our team will call you on {{phone}} to activate your center, then send you a WhatsApp message with its address and your sign-in number. The password is the one you chose, and nobody else ever sees it. |
+| success.title (i18n: `SignupTextsGlobal` has no assisted title) | تم استلام طلبك | We have your request |
+| success.body ✎ (`assistedSuccessText`) | سيتصل بك فريقنا على {{phone}} لتفعيل مركزك، ثم تصلك عبر واتساب رسالة فيها رابط مركزك ورقم الدخول. كلمة المرور هي التي اخترتها، ولا يراها أحد غيرك. | Our team will call you on {{phone}} to activate your center, then send you a WhatsApp message with its address and your sign-in number. The password is the one you chose, and nobody else ever sees it. |
 | success.cta | تصفح المزايا | Explore the features |
 | caps | نستقبل عددًا كبيرًا من الطلبات الآن، فسيتصل بك فريقنا لتفعيل مركزك. | We are receiving many requests right now, so our team will call you to activate your center. |
 | off.mode | التسجيل المباشر غير متاح الآن. احجز عرضًا توضيحيًا وسنجهّز مركزك معك. | Self-service signup is not available right now. Book a demo and we will set up your center with you. |

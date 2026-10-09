@@ -1,0 +1,13 @@
+# Center hosts (<slug>.ecms.tadreb.live and verified custom domains), docs/SAAS-DESIGN.md §1.2. Phase 1-2: exactly as
+# Release 0 — the SPA at the root, the API, the installers, robots.txt `Disallow: /` — plus /files/*. Same six
+# arguments as the platform snippets (common.caddy); ecms-site ({args[1]}) and the static pages ({args[5]}) are not
+# used before Phase 3, when SITE_PATHS move to ecms-site and /__preview/* to the API here.
+
+(center) {
+	import common
+	import api {args[0]}
+	import files {args[3]}
+	import downloads {args[4]}
+	import robots_disallow
+	import spa {args[2]}
+}

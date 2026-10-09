@@ -1,0 +1,170 @@
+<div class="page enter">
+  <ecms-page-header [title]="'platform.health.title' | transloco"
+                    [subtitle]="checkedAt() ? ('platform.health.checked' | transloco: { at: (checkedAt() | appDate: 'datetime') }) : null">
+    <button tuiButton type="button" appearance="secondary" iconStart="@tui.refresh-cw" (click)="load()" [loading]="loading()">{{ 'platform.dashboard.refresh' | transloco }}</button>
+  </ecms-page-header>
+
+  @if (missing()) {
+    <div class="notice info"><tui-icon icon="@tui.info" /><span>{{ 'platform.health.partial' | transloco }}</span></div>
+  }
+
+  <div class="grid">
+    <section class="card" [attr.data-testid]="TID.health('api')">
+      <header class="section-header">
+        <span class="section-icon"><tui-icon icon="@tui.server" /></span>
+        <h2>{{ 'platform.health.api' | transloco }}</h2>
+      </header>
+      <dl class="kv">
+        <dt>{{ 'platform.health.state' | transloco }}</dt>
+        <dd>
+          @if (apiUp() === null) { — }
+          @else if (apiUp()) { <span tuiBadge tuiStatus appearance="positive" size="m">{{ 'platform.health.up' | transloco }}</span> }
+          @else { <span tuiBadge tuiStatus appearance="negative" size="m">{{ 'platform.health.down' | transloco }}</span> }
+        </dd>
+        <dt>{{ 'platform.health.version' | transloco }}</dt><dd><bdi dir="ltr" class="mono">{{ ctx.boot()?.version || '—' }}</bdi></dd>
+        @if (health(); as h) {
+          @if (h.otpDelivery) {
+            <dt>{{ 'platform.health.otpDelivery' | transloco }}</dt>
+            <dd>@if (knownDelivery(h.otpDelivery)) { {{ 'platform.health.delivery.' + h.otpDelivery | transloco }} } @else { <bdi dir="ltr" class="mono">{{ h.otpDelivery }}</bdi> }</dd>
+          }
+          @if (h.odooEnvironment) {
+            <dt>{{ 'platform.health.odooEnv' | transloco }}</dt>
+            <dd>@if (h.odooEnvironment === 'test' || h.odooEnvironment === 'production') { {{ 'platform.settings.odoo.env.' + h.odooEnvironment | transloco }} }
+                @else { <bdi dir="ltr" class="mono">{{ h.odooEnvironment }}</bdi> }</dd>
+          }
+          @if (h.odooHost) {
+            <dt>{{ 'platform.health.odooHost' | transloco }}</dt>
+            <dd><bdi dir="ltr" class="mono">{{ h.odooHost }}</bdi></dd>
+          }
+        }
+      </dl>
+    </section>
+
+    <section class="card" [attr.data-testid]="TID.health('db')">
+      <header class="section-header">
+        <span class="section-icon"><tui-icon icon="@tui.database" /></span>
+        <h2>{{ 'platform.health.db' | transloco }}</h2>
+      </header>
+      @if (health()?.db; as db) {
+        <dl class="kv">
+          <dt>{{ 'platform.health.dbTotal' | transloco }}</dt><dd class="num"><bdi dir="ltr">{{ db.total | num }}@if (db.max) { <span class="muted"> / {{ db.max | num }}</span> }</bdi></dd>
+          <dt>{{ 'platform.health.dbActive' | transloco }}</dt><dd class="num">{{ db.active | num }}</dd>
+          <dt>{{ 'platform.health.dbIdle' | transloco }}</dt><dd class="num">{{ db.idle | num }}</dd>
+          <dt>{{ 'platform.health.dbIdleTx' | transloco }}</dt><dd class="num">{{ db.idleInTx | num }}</dd>
+        </dl>
+        @if (dbUse() !== null) { <progress tuiProgressBar max="100" [value]="dbUse()!" size="s" [class.warn]="dbUse()! >= 80"></progress> }
+      } @else if (health()) {
+        <p class="muted">{{ 'platform.health.dbUnread' | transloco }}</p>
+      } @else {
+        <p class="muted">{{ 'platform.health.notExposed' | transloco }}</p>
+      }
+    </section>
+  </div>
+
+  <section class="card" [attr.data-testid]="TID.health('provisioning')">
+    <header class="section-header">
+      <span class="section-icon"><tui-icon icon="@tui.list-checks" /></span>
+      <div><h2>{{ 'platform.health.queue' | transloco }}</h2><div class="hint">{{ 'platform.health.queueHint' | transloco }}</div></div>
+    </header>
+    @if (!queue().length) {
+      <p class="ok-line"><tui-icon icon="@tui.circle-check" />{{ 'platform.health.queueEmpty' | transloco }}</p>
+    } @else {
+      <div class="table-wrap stack-sm queue">
+        <table class="simple">
+          <thead><tr>
+            <th>{{ 'platform.health.center' | transloco }}</th><th>{{ 'platform.health.state' | transloco }}</th>
+            <th>{{ 'platform.health.since' | transloco }}</th><th>{{ 'platform.health.error' | transloco }}</th>
+          </tr></thead>
+          <tbody>
+            @for (q of queue(); track q.tenantId) {
+              <tr>
+                <td class="c-name"><a class="center" [routerLink]="['/m/tenant', q.tenantId]"><bdi>{{ q.name || q.slug }}</bdi></a> <bdi dir="ltr" class="mono muted">{{ q.slug }}</bdi></td>
+                <td class="c-state"><ecms-status-badge [value]="q.status" [options]="tenantStatus" /></td>
+                <td class="num c-since">{{ (q.since | appDate: 'datetime') || '—' }}</td>
+                <td class="err-cell c-error">@if (q.error) { <span class="mono err clamp" dir="ltr" [attr.title]="q.error">{{ q.error }}</span> } @else { — }</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+
+  <ecms-alerts-card [limit]="8" [items]="alerts()" />
+
+  <div class="grid">
+    <section class="card" [attr.data-testid]="TID.health('otp')">
+      <header class="section-header">
+        <span class="section-icon"><tui-icon icon="@tui.message-square-lock" /></span>
+        <div><h2>{{ 'platform.health.otp' | transloco }}</h2><div class="hint">{{ 'platform.health.otpHint' | transloco }}</div></div>
+      </header>
+      @if (health()?.otp; as otp) {
+        <ul class="meters">
+          @for (o of otp; track o.purpose) {
+            <li>
+              <div class="meter-head">
+                <span>{{ 'platform.health.purpose.' + o.purpose | transloco }}</span>
+                <span class="num"><bdi dir="ltr">{{ o.sent | num }}@if (o.budget !== null) { / {{ o.budget | num }} }</bdi></span>
+              </div>
+              @if (o.budget) { <progress tuiProgressBar max="100" [value]="otpPct(o.sent, o.budget)" size="s" [class.warn]="otpPct(o.sent, o.budget) >= 80"></progress> }
+              @if (o.failed) { <small class="muted">{{ 'platform.health.otpFailed' | transloco: { n: (o.failed | num) } }}</small> }
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="muted">{{ 'platform.health.notExposed' | transloco }}</p>
+      }
+    </section>
+
+    <section class="card" [attr.data-testid]="TID.health('renderer')">
+      <header class="section-header">
+        <span class="section-icon"><tui-icon icon="@tui.globe" /></span>
+        <div><h2>{{ 'platform.health.renderer' | transloco }}</h2><div class="hint">{{ 'platform.health.rendererHint' | transloco }}</div></div>
+      </header>
+      @if (health()?.renderer; as r) {
+        <dl class="kv">
+          <dt>{{ 'platform.health.state' | transloco }}</dt>
+          <dd>@if (r.up) { <span tuiBadge tuiStatus appearance="positive" size="m">{{ 'platform.health.up' | transloco }}</span> }
+              @else { <span tuiBadge tuiStatus appearance="negative" size="m">{{ 'platform.health.down' | transloco }}</span> }</dd>
+          @if (r.cacheEntries !== null) { <dt>{{ 'platform.health.cacheEntries' | transloco }}</dt><dd class="num">{{ r.cacheEntries | num }}</dd> }
+          @if (r.purgesToday !== null) { <dt>{{ 'platform.health.purgesToday' | transloco }}</dt><dd class="num">{{ r.purgesToday | num }}</dd> }
+          @if (r.purgeFailuresToday) { <dt>{{ 'platform.health.purgeFailures' | transloco }}</dt><dd class="num bad">{{ r.purgeFailuresToday | num }}</dd> }
+          @if (r.lastPurgeAt) { <dt>{{ 'platform.health.lastPurge' | transloco }}</dt><dd class="num">{{ r.lastPurgeAt | appDate: 'datetime' }}</dd> }
+        </dl>
+        @if (r.epoch !== null && r.committedEpoch !== null && r.epoch < r.committedEpoch) {
+          <p class="notice warn"><tui-icon icon="@tui.triangle-alert" /><span>{{ 'platform.health.epochBehind' | transloco }}</span></p>
+        }
+      } @else if (health()) {
+        <p class="muted">{{ 'platform.health.rendererOff' | transloco }}</p>
+      } @else {
+        <p class="muted">{{ 'platform.health.notExposed' | transloco }}</p>
+      }
+    </section>
+  </div>
+
+  @if (jobs().length) {
+    <section class="card" [attr.data-testid]="TID.health('jobs')">
+      <header class="section-header">
+        <span class="section-icon"><tui-icon icon="@tui.timer" /></span>
+        <h2>{{ 'platform.health.jobs' | transloco }}</h2>
+      </header>
+      <div class="table-wrap stack-sm jobs">
+        <table class="simple">
+          <thead><tr><th>{{ 'platform.health.job' | transloco }}</th><th>{{ 'platform.health.lastRun' | transloco }}</th><th>{{ 'platform.health.state' | transloco }}</th></tr></thead>
+          <tbody>
+            @for (j of jobs(); track j.name) {
+              <tr>
+                <td class="c-name"><bdi dir="ltr" class="mono">{{ j.name }}</bdi></td>
+                <td class="num c-since">{{ (j.lastRunAt | appDate: 'datetime') || '—' }}</td>
+                <td class="c-state">
+                  @if (j.ok) { <span tuiBadge tuiStatus appearance="positive" size="s">{{ 'platform.health.ok' | transloco }}</span> }
+                  @else { <span tuiBadge tuiStatus appearance="negative" size="s">{{ 'platform.health.failed' | transloco }}</span> <bdi dir="auto" class="mono err">{{ j.error }}</bdi> }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  }
+</div>

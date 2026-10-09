@@ -5,6 +5,12 @@ through `num()` with «ج.م» / "EGP". Until a price row exists the page shows 
 computed: `round((1 − yearly ÷ (monthly × 12)) × 100)`. The M1.1 mock (`docs/design/mock/pricing.html`) shows both
 states with the illustrative prices 1,140 ج.م a month and 11,400 ج.م a year (saving 17%).
 
+**The seed is the source of truth** (`apps/api/src/cms/seed/pages/pricing.ts`, the plan texts in `seed/plans.ts`); this
+file mirrors it. Phase 1 has no online payments (`docs/SAAS-DESIGN.md` §9), so the seed publishes only what is true
+then: the trial timeline's steps 1 to 3, the payment-methods band **hidden** in both languages, and the billing FAQ's
+questions 1, 2, 7, 8, 9 and 10. The rest of this file is ready for Phase 2: un-hide the band, add steps 4 and 5 and
+questions 3, 4, 5, 6, 11 and 12 once billing and enforcement are on.
+
 ## Page head and toggle
 
 | Key | AR | EN |
@@ -31,7 +37,8 @@ states with the illustrative prices 1,140 ج.م a month and 11,400 ج.م a year 
 | contact.note | يحدد فريق المبيعات السعر معك حسب مدة اشتراك المركز. | Our sales team sets the price with you based on the billing period. |
 | cta.primary | ابدأ تجربتك المجانية | Start your free trial |
 | cta.secondary | احجز عرضًا توضيحيًا | Book a demo |
-| trial.line | تجربة مجانية 14 يومًا، دون بيانات دفع | 14-day free trial, no payment details |
+| trial.line | تجربة مجانية {{days}}، دون بيانات دفع | {{n}}-day free trial, no payment details |
+| {{days}} of trial.line (rule 10 forms) | يومًا واحدًا · يومين · {{n}} أيام (3–10) · {{n}} يومًا (11–99): «تجربة مجانية 14 يومًا، دون بيانات دفع» | — |
 | includes.title | تشمل الباقة | The plan includes |
 | includes (editable `features`) | الحضور والحضور الذاتي وبطاقات الطلاب / شاشة الاستقبال والإيصالات الحرارية / المدفوعات والأقساط والاسترداد / الدرجات والاختبارات ورابط النتائج / رسائل واتساب والإشعارات / كل المستخدمين والأدوار التي يحتاجها مركزك | Attendance, self check-in and student cards / The reception screen and thermal receipts / Payments, installments and refunds / Marks, exams and the results link / WhatsApp messages and notifications / All the users and roles your center needs |
 | mock-only label | سعر توضيحي | Illustrative price |

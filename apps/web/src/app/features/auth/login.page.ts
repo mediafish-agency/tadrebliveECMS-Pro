@@ -1,14 +1,14 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, inject, input, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import type { HttpErrorResponse } from '@angular/common/http';
-import { TranslocoPipe } from '@jsverse/transloco';
-import { TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLink, TuiTextfield } from '@taiga-ui/core';
+import { HttpClient, type HttpErrorResponse } from '@angular/common/http';
+import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
+import { TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLink, TuiLoader, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading } from '@taiga-ui/kit';
-import { map } from 'rxjs';
-import { TID } from '@ecms/shared';
+import { firstValueFrom, map, merge } from 'rxjs';
+import { API, TID, type AuthResponse, type HandoffRequest } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
 import { IS_DESKTOP_APP } from '../../core/context/desktop-shell';
 import { AuthService } from '../../core/auth/auth.service';
@@ -21,7 +21,9 @@ import { PageTitle } from '../../core/layout/page-title.service';
 import { BrandMark } from '../../core/ui/brand-mark';
 import { cleanDigits } from '../../core/forms/eg-validators';
 import { BootError } from './boot-error';
+import { loginPhone, takeHandoffFragment } from './login.page.handoff';
 import { DESKTOP_DOWNLOADS_ENABLED } from '../../core/layout/menu';
+import { LabelFor } from '../../engine/form/label-for';
 
 interface Perk {
   icon: string;
@@ -39,15 +41,52 @@ const PLATFORM_PERKS: readonly Perk[] = [
   { icon: 'activity', key: 'auth.hero.platformHealth' },
 ];
 
+/** Where the signup → center handoff stands on this page (docs/SAAS-DESIGN.md §5.4 step 5). */
+type HandoffState = 'none' | 'working' | 'failed';
+
 /**
- * OWNER: F1. Sign-in for centers (mobile/username) and the platform console (email). Split screen; full-page boot states;
- * «حمّل تطبيق الكمبيوتر» (/download) above the footer, except inside the desktop app.
+ * The handoff's line above the sign-in form: «جارٍ الدخول إلى مركزك…» while the token is exchanged, then (when it
+ * expired, was used or the center cannot take it) the fallback «سجّل الدخول برقم المحمول وكلمة المرور التي اخترتها.».
+ * Its texts are the `signup` scope's, loaded only when a handoff arrives.
+ */
+@Component({
+  selector: 'ecms-handoff-notice',
+  imports: [TranslocoPipe, TuiIcon, TuiLoader],
+  providers: [provideTranslocoScope('signup')],
+  template: `
+    @if (state() === 'working') {
+      <div class="notice" role="status" data-testid="login-handoff"><tui-loader size="s" /><span>{{ 'signup.handoff.working' | transloco }}</span></div>
+    } @else if (state() === 'failed') {
+      <div class="notice warn" role="alert" data-testid="login-handoff-failed">
+        <tui-icon icon="@tui.info" />
+        <span><b>{{ 'signup.handoff.failedTitle' | transloco }}</b><br />{{ 'signup.handoff.fallback' | transloco }}</span>
+      </div>
+    }
+  `,
+  styles: `:host { display: block; } .notice { margin-block-end: var(--ecms-space-1); } tui-loader { flex: none; }`,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class HandoffNotice {
+  readonly state = input<HandoffState>('none');
+}
+
+/**
+ * OWNER: F1 (the handoff and the phone prefill: W3). Sign-in for centers (mobile/username) and the platform console
+ * (email). Split screen; full-page boot states; «حمّل تطبيق الكمبيوتر» (/download) above the footer, except inside the
+ * desktop app.
+ *
+ * The signup → center handoff (docs/SAAS-DESIGN.md §5.4 step 5): the wizard's «الدخول إلى مركزك» opens
+ * `/admin/login#handoff=<token>&phone=<mobile>` on the new center. The fragment is read and removed from the address
+ * bar at once (`takeHandoffFragment`, login.page.handoff.ts, before any request), the token is exchanged for the normal session
+ * (POST API.saas.handoff, `X-ECMS: 1` + the browser's Origin) and the owner lands on their home page. When that fails
+ * (expired, already used), the form stays with the mobile number prefilled. `?phone=` prefills it too (any link that
+ * knows the owner's number); only a valid Egyptian mobile is ever put in the field.
  */
 @Component({
   selector: 'ecms-login-page',
   imports: [
-    NgTemplateOutlet, ReactiveFormsModule, RouterLink, TranslocoPipe, TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLink, TuiTextfield,
-    TuiButtonLoading, BrandMark, BootError,
+    NgTemplateOutlet, ReactiveFormsModule, RouterLink, TranslocoPipe, TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, LabelFor, TuiLink,
+    TuiTextfield, TuiButtonLoading, BrandMark, BootError, HandoffNotice,
   ],
   templateUrl: './login.page.html',
   styleUrl: './login.page.scss',
@@ -67,6 +106,8 @@ export class LoginPage {
   private toast = inject(Toast);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
+  private http = inject(HttpClient);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly form = inject(NonNullableFormBuilder).group({
     login: ['', [Validators.required]],
@@ -75,12 +116,22 @@ export class LoginPage {
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   readonly showPassword = signal(false);
+  /** the signup → center handoff on this page load */
+  readonly handoff = signal<HandoffState>('none');
   readonly siteName = computed(() => this.i18n.l(this.ctx.displayName()));
   readonly perks = computed(() => (this.ctx.isPlatform() ? PLATFORM_PERKS : CENTER_PERKS));
   private langChanged = false;
+  /** settles once the router no longer holds the handoff fragment (forgetFragment) */
+  private fragmentForgotten: Promise<void> = Promise.resolve();
 
-  /** re-evaluates the field errors below on every form event (touched / value / status) */
-  private readonly formTick = toSignal(this.form.events.pipe(map((_, i) => i)), { initialValue: -1 });
+  /**
+   * re-evaluates the field errors below on every form event (touched / value / status) — of the group and of each
+   * field: once the group is touched, a field's own blur or `markAllAsTouched()` emits on the field only
+   */
+  private readonly formTick = toSignal(
+    merge(this.form.events, this.form.controls.login.events, this.form.controls.password.events).pipe(map((_, i) => i)),
+    { initialValue: -1 },
+  );
   readonly loginError = computed(() => {
     this.formTick();
     const c = this.form.controls.login;
@@ -94,6 +145,53 @@ export class LoginPage {
 
   constructor() {
     inject(PageTitle).set('');
+    // first thing: the handoff token leaves the address bar and the history entry before anything else runs
+    const fragment = takeHandoffFragment();
+    if (fragment) this.fragmentForgotten = this.forgetFragment();
+    if (this.ctx.isPlatform() || this.ctx.error()) return;
+    const phone = fragment?.phone ?? loginPhone(this.route.snapshot.queryParamMap.get('phone'));
+    if (phone) {
+      this.form.controls.login.setValue(phone);
+      // the number is known: the password is what is left to type
+      afterNextRender(() => this.host.nativeElement.querySelector<HTMLInputElement>('input[autocomplete="current-password"]')?.focus());
+    }
+    if (fragment?.handoff) void this.exchangeHandoff(fragment.token);
+  }
+
+  /** The handoff token → the normal session (AuthResponse), then the owner's landing page; on failure the form stays. */
+  private async exchangeHandoff(token: string | null): Promise<void> {
+    if (!token) {
+      this.handoff.set('failed');
+      return;
+    }
+    this.handoff.set('working');
+    this.busy.set(true);
+    try {
+      await this.fragmentForgotten;
+      const body: HandoffRequest = { token };
+      const r = await firstValueFrom(this.http.post<AuthResponse>(API.saas.handoff, body, { headers: { 'X-ECMS': '1' } }));
+      // the same session a sign-in gives (AuthService keeps its access token and user in these signals)
+      this.auth.accessToken.set(r.accessToken);
+      this.auth.user.set(r.user);
+      this.prefs.applyUserSettings();
+      await this.router.navigateByUrl(landingUrl(false, r.user.settings, r.user));
+    } catch {
+      this.handoff.set('failed');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /**
+   * The address bar lost the fragment at once (takeHandoffFragment); the router still holds the URL it started with,
+   * and a later cancelled navigation writes that URL back (Router.restoreHistory). Once the first navigation has ended
+   * (a task later), one replace-navigation to this same page without the fragment lets the router forget it too
+   * (same route and params: no guard runs again, the page is kept).
+   */
+  private async forgetFragment(): Promise<void> {
+    await new Promise((r) => setTimeout(r));
+    if (!this.router.url.includes('#')) return;
+    await this.router.navigate([], { relativeTo: this.route, queryParamsHandling: 'preserve', replaceUrl: true }).catch(() => false);
   }
 
   toggleLang() {
@@ -109,6 +207,7 @@ export class LoginPage {
     }
     this.busy.set(true);
     this.error.set(null);
+    this.handoff.set('none');
     const { login, password } = this.form.getRawValue();
     try {
       const user = await this.auth.login({ login: cleanDigits(login), password });

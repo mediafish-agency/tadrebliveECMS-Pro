@@ -5,6 +5,7 @@ import { TuiBadge, TuiButtonLoading, TuiProgress, TuiSkeleton } from '@taiga-ui/
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { TID } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
+import { PageTitle } from '../../core/layout/page-title.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { LabelPipe, NumPipe } from '../../core/i18n/pipes';
 import { ConfirmService } from '../../shared/ui/confirm-dialog';
@@ -84,6 +85,13 @@ export class FormShell {
         }
         void this.store.init(model, id, id === 'new' ? { ...this.routeDefaults(), ...defaults } : undefined);
       });
+    });
+    // the record's name is the tab title («أحمد علي · …»), as on a page with a header; until it loads (and for a new
+    // record) the menu's title stays — which a page opened directly (reload, link) does not get from the shell
+    const pageTitle = inject(PageTitle);
+    effect(() => {
+      const name = this.store.record() ? this.store.displayName() : '';
+      if (name) untracked(() => pageTitle.set(name));
     });
   }
 

@@ -1,14 +1,29 @@
 import type { Routes } from '@angular/router';
+import { requirePlatformPerm as can } from './platform-access';
 
 /**
  * The platform console's own pages (platform host only: app.routes.ts mounts these with canMatch platformHostOnly,
- * inside the shell). OWNER: W1 — add the console pages here (plans, leads board, staff, audit, health…) and move the
- * centers pages from features/platform-admin into features/admin/centers; app.routes.ts stays untouched.
+ * inside the shell; under the `/admin` base, so `dashboard` is /admin/dashboard). OWNER: W1. Every page is its own lazy
+ * chunk; the generic engine lists stay at /m/<model> (centers /m/tenant, the record forms /m/<model>/<id>).
  * The CMS editor lives under `content` (features/admin/content/content.routes.ts, W2).
  */
 export const ADMIN_ROUTES: Routes = [
+  // every page checks the member's role (platform-perms.ts) like the menu; the dashboard is every role's home
   { path: 'dashboard', loadComponent: () => import('./dashboard/dashboard.page').then((m) => m.AdminDashboardPage) },
-  { path: 'settings/:section', loadComponent: () => import('./settings/platform-settings.page').then((m) => m.PlatformSettingsPage) },
-  { path: 'centers/new', loadComponent: () => import('../platform-admin/create-center.page').then((m) => m.CreateCenterPage) },
-  { path: 'centers/:id', loadComponent: () => import('../platform-admin/center-detail.page').then((m) => m.CenterDetailPage) },
+  // centers: the list is the engine (/m/tenant, its form is FORM_OVERRIDES.tenant = CenterDetailPage)
+  { path: 'centers/new', canActivate: [can('tenant:provision')], loadComponent: () => import('./centers/create-center.page').then((m) => m.CreateCenterPage) },
+  { path: 'centers/:id', canActivate: [can('tenant:read')], loadComponent: () => import('./centers/center-detail.page').then((m) => m.CenterDetailPage) },
+  { path: 'subscriptions', canActivate: [can('saas-subscription:read')], loadComponent: () => import('./subscriptions/subscriptions.page').then((m) => m.SubscriptionsPage) },
+  { path: 'plans', canActivate: [can('saas-plan:read')], loadComponent: () => import('./plans/plans.page').then((m) => m.PlansPage) },
+  { path: 'plans/new', canActivate: [can('saas-plan:create')], loadComponent: () => import('./plans/plan-edit.page').then((m) => m.PlanEditPage), data: { id: 'new' } },
+  { path: 'plans/:id', canActivate: [can('saas-plan:read')], loadComponent: () => import('./plans/plan-edit.page').then((m) => m.PlanEditPage) },
+  { path: 'leads', canActivate: [can('lead:read')], loadComponent: () => import('./leads/leads.page').then((m) => m.LeadsPage) },
+  { path: 'leads/board', canActivate: [can('lead:read')], loadComponent: () => import('./leads/leads-board.page').then((m) => m.LeadsBoardPage) },
+  { path: 'leads/:id', canActivate: [can('lead:read')], loadComponent: () => import('./leads/lead.page').then((m) => m.LeadPage) },
+  { path: 'signups', canActivate: [can('signup:read')], loadComponent: () => import('./signups/signups.page').then((m) => m.SignupsPage) },
+  { path: 'settings', pathMatch: 'full', redirectTo: 'settings/signup' },
+  { path: 'settings/:section', canActivate: [can('settings:platform', 'integrations:test')], loadComponent: () => import('./settings/platform-settings.page').then((m) => m.PlatformSettingsPage) },
+  { path: 'staff', canActivate: [can('staff:manage')], loadComponent: () => import('./staff/staff.page').then((m) => m.StaffPage) },
+  { path: 'audit', canActivate: [can('platform-audit:read')], loadComponent: () => import('./audit/audit.page').then((m) => m.AuditPage) },
+  { path: 'health', canActivate: [can('ops-alert:read', 'tenant:provision')], loadComponent: () => import('./health/health.page').then((m) => m.HealthPage) },
 ];

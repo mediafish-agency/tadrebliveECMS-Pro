@@ -1,4 +1,6 @@
 import { auditLog } from '../../db/tenant.schema.js';
+import { platformAudit } from '../../db/platform.schema.js';
+import type { PlatformConn } from '../../db/types.js';
 import { maybeCtx } from '../../core/tenancy/tenant-context.js';
 import type { EngineScope } from '../scope.js';
 
@@ -37,10 +39,24 @@ export function diffChanges(old: Record<string, unknown> | null, next: Record<st
   return out;
 }
 
-/** Append audit_log rows (tenant scope only; platform writes are audited by platform services). */
+/**
+ * Append the audit rows of engine writes: audit_log on a center; platform_audit on the platform host (action
+ * `<model>.<create|update|delete|archive>`, details `{model, recordId, changes}`, the center's id for `tenant` rows), in
+ * the write's own transaction like the tenant rows.
+ */
 export async function writeAudit(s: EngineScope, entries: AuditEntry[]): Promise<void> {
-  if (s.kind !== 'tenant' || !entries.length) return;
+  if (!entries.length) return;
   const ip = maybeCtx()?.ip ?? null;
+  if (s.kind === 'platform') {
+    const model = s.binding.meta.name;
+    const rows = entries.map((e) => ({
+      action: `${model}.${e.action}`, adminId: s.user.id, tenantId: model === 'tenant' ? e.recordId : null,
+      details: { model, recordId: e.recordId, changes: e.changes }, ip,
+    }));
+    const conn = s.conn as unknown as PlatformConn;
+    for (let i = 0; i < rows.length; i += CHUNK) await conn.insert(platformAudit).values(rows.slice(i, i + CHUNK));
+    return;
+  }
   const rows = entries.map((e) => ({
     userId: s.user.id, model: s.binding.meta.name, recordId: e.recordId, action: e.action, changes: e.changes, ip,
   }));

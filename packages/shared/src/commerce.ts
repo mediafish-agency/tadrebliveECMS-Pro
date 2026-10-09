@@ -9,6 +9,7 @@
  * enrollment and «اشتراك المنصة» the LMS (docs/ARABIC-STYLE.md).
  */
 import type { ProvisionStatus } from './api.js';
+import type { SignupTextsGlobal } from './cms.js';
 import type { L, Lang } from './i18n.js';
 import { round2 } from './eg/money.js';
 
@@ -446,6 +447,39 @@ export interface SignupStartRequest {
   formToken?: string;
 }
 
+/**
+ * GET API.saas.signup.config (no-store) — what /signup needs before step 1. `texts` null = the global was never
+ * published (the wizard's own i18n texts apply).
+ */
+export interface SignupConfigResponse {
+  /** platform_settings.signup.mode (the hourly / daily caps may still switch one request to assisted) */
+  mode: SignupMode;
+  /** the PUBLISHED cms_globals.signup_texts */
+  texts: SignupTextsGlobal | null;
+  /**
+   * the `legal_version` of each published legal page (`legal/terms` → `terms`), sent back in `SaasConsents.versions`;
+   * empty while none is published with a version
+   */
+  legalVersions: Record<string, string>;
+  /** platform_settings.brand.salesWhatsApp (digits, no +): «تحتاج إلى مساعدة؟ راسلنا عبر واتساب»; null = not set */
+  salesWhatsApp: string | null;
+}
+
+/** GET API.publicSite.formToken — the signed time trap of a public form, fetched when the form is shown. */
+export interface FormTokenResponse {
+  /** `formToken` of the form's POST */
+  token: string;
+  /** the token is refused (form_rejected) when posted sooner than this after it was issued… */
+  minSec: number;
+  /** …or later than this (fetch a new one) */
+  maxAgeSec: number;
+}
+
+/**
+ * Step 1's answer. When the first code cannot be delivered the API answers **502 `otp_delivery_failed`** with
+ * `details: {signupId, resendAfterSec}` instead: the signup and its code challenge exist, so the wizard goes on to step 2
+ * with that id and offers «إعادة الإرسال» (or WhatsApp) after the cooldown (docs/ODOO-ECMS-API.md §9).
+ */
 export interface SignupStartResponse {
   signupId: string;
   /** the mode this signup runs in (the caps may switch instant → assisted) */
@@ -696,7 +730,9 @@ export interface HandoffRequest {
 
 /**
  * `ApiError.code` values of the commerce endpoints (web i18n: errors.<code>). 402 subscription_* come from the
- * SubscriptionAccessGuard (Phase 2).
+ * SubscriptionAccessGuard (Phase 2). `otp_delivery_failed` (502): the provider did not take the code — on signup step 1
+ * it carries `details: {signupId, resendAfterSec}` (see SignupStartResponse); on a resend or find-center it has no
+ * details (try again after the cooldown). `otp_not_configured` (503): delivery is off on this server.
  */
 export const SAAS_ERROR_CODES = [
   'signup_closed', 'signup_rate_limited', 'signup_not_found', 'signup_bad_state', 'signup_token_invalid', 'signup_expired',

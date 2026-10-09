@@ -1,0 +1,139 @@
+{
+	email admin@tadreb.live
+	on_demand_tls {
+		ask http://127.0.0.1:3000/internal/tls-ask
+	}
+}
+
+# The first rule of every site block: renderer-internal endpoints (/__site/*, docs/SAAS-DESIGN.md §1.2) are never
+# proxied, on any host. A `handle` with a matcher, not a bare `respond`: Caddy runs `respond` after the `handle` blocks,
+# so the SPA's catch-all `handle` would answer first.
+(site_internal) {
+	handle /__site/* {
+		respond 404
+	}
+}
+
+(ecms) {
+	# the live notification stream (SSE) must never be compressed: encoders buffer, the client would see nothing
+	@compressible not path /api/notifications/stream
+	encode @compressible zstd gzip
+
+	# The receipt behind a printed QR (/r/<token>, and its API): never indexed, and never in the access log — the
+	# token is the only key to the receipt. log_skip needs Caddy >= 2.8 (older: skip_log).
+	# The SPA also renders them under /admin (/admin/r/<token>, /admin/s/<token>): the same rules there.
+	@receiptPage path /r/* /admin/r/*
+	header @receiptPage X-Robots-Tag "noindex, nofollow"
+	@receiptLinks path /r/* /admin/r/* /api/public/receipts/*
+	log_skip @receiptLinks
+
+	# A student's results page (/s/<token>, the link in the marks WhatsApp messages, and its API): the same rules —
+	# never indexed, never in the access log.
+	@resultsPage path /s/* /admin/s/*
+	header @resultsPage X-Robots-Tag "noindex, nofollow"
+	@resultsLinks path /s/* /admin/s/* /api/public/results/*
+	log_skip @resultsLinks
+
+	# SSE: every event goes out as soon as the API writes it (more specific than /api/*, so it wins)
+	handle /api/notifications/stream {
+		reverse_proxy 127.0.0.1:3000 {
+			flush_interval -1
+		}
+	}
+
+	handle /api/* {
+		request_body {
+			max_size 12MB
+		}
+		reverse_proxy 127.0.0.1:3000
+	}
+
+	# Desktop installers + manifest.json (uploaded by scripts/publish-desktop.sh), on every host; the /download page
+	# reads /downloads/manifest.json. Installers are attachments; the manifest stays a normal JSON response.
+	handle_path /downloads/* {
+		root * /srv/ecms/downloads
+		@installer path_regexp installer `(?i)\.(exe|msi|dmg|deb|appimage)$`
+		header @installer Content-Disposition attachment
+		header Cache-Control "public, max-age=300"
+		# nothing published yet: 204 instead of a 404, so the page shows «قريباً» without a console error
+		@nomanifest {
+			path /manifest.json
+			not file
+		}
+		respond @nomanifest 204
+		file_server
+	}
+
+	# Nothing is indexed for now: a real answer instead of the SPA's index.html with a 200. The marketing site brings
+	# its own robots.txt to the platform host: the Caddy split of Phase 1 (M1.0) drops this rule there, keeps it for the
+	# centers (docs/OPS.md §4).
+	handle /robots.txt {
+		header Content-Type "text/plain; charset=utf-8"
+		respond <<ROBOTS
+			User-agent: *
+			Disallow: /
+			ROBOTS 200
+	}
+
+	handle {
+		root * /srv/ecms/current/web
+		# Angular's content hashes: 8 characters of [0-9A-Za-z_-] (chunk-Bt0fa-qj.js, main-44L3RM36.js,
+		# media/rubik-latin-wght-normal-POJXRJOT.woff2), and only when the file is there: a chunk gone with an older
+		# release falls through to index.html, which must never be cached a year under the chunk's name. boot/*.js,
+		# index.html and the rest are revalidated.
+		@hashed {
+			path_regexp hashed `-[0-9A-Za-z_-]{8}\.(js|css|woff2?)$`
+			file
+		}
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		@other not {
+			path_regexp `-[0-9A-Za-z_-]{8}\.(js|css|woff2?)$`
+			file
+		}
+		header @other Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+	# `?` = only when the upstream did not set its own: the API's are stricter (helmet's no-referrer on every answer, the
+	# logo's `default-src 'none'; sandbox`); pages get these. One directive each, never grouped in a `header { }` block:
+	# Caddy turns a block's `?` fields into one handler that applies only when ALL of them are absent, so an upstream CSP
+	# alone would drop the X-Frame-Options and Referrer-Policy defaults.
+	header ?X-Frame-Options "DENY"
+	# Referrer: origin only, never a path such as /r/<token> or /s/<token>; same-origin requests keep their Origin (CSRF check)
+	header ?Referrer-Policy "strict-origin"
+	header ?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+
+	log {
+		output file /var/log/caddy/ecms.log {
+			roll_size 20MiB
+			roll_keep 5
+		}
+	}
+}
+
+ecms.tadreb.live {
+	import site_internal
+	import ecms
+}
+
+# www: one canonical host (its own ACME certificate; tls-ask refuses `www` as a center name)
+www.ecms.tadreb.live {
+	import site_internal
+	handle {
+		redir https://ecms.tadreb.live{uri} 308
+	}
+}
+
+https:// {
+	import site_internal
+	tls {
+		on_demand
+	}
+	import ecms
+}

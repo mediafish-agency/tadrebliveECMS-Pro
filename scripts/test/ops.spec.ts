@@ -375,11 +375,21 @@ describe('scripts/dev/odoo-ecms.sh', () => {
     expect(cwd).toBe(join(home, 'odoo'));
     expect(argv).toEqual([
       '-c', conf, `--addons-path=${[join(home, 'odoo/addons'), join(home, 'odoo/odoo/addons'), join(home, 'extra/a'), join(home, 'extra/b')].join(',')}`,
-      '--http-port=8017', '-d', 'finance199', '-i', 'mf_ecms_billing_api,payment_demo', '--test-enable', '--stop-after-init',
+      '--http-port=8017', '--db-filter=^finance199$', '-d', 'finance199', '-i', 'mf_ecms_billing_api,payment_demo', '--test-enable', '--stop-after-init',
     ]);
     // the conf is never edited, its secrets never printed
     expect(createHash('sha256').update(readFileSync(conf)).digest('hex')).toBe(before);
     expect(r.stdout + r.stderr).not.toContain(SECRET);
+  });
+
+  it('pins --db-filter to the -d database (the conf\'s filter is finance199: a test run elsewhere would be served by it); the caller\'s filter wins', () => {
+    const filters = (...args: string[]) => ran(odoo(...args)).argv.filter((a) => a.startsWith('--db-filter'));
+    expect(filters('-d', 'ecms_o2_dev', '--stop-after-init')).toEqual(['--db-filter=^ecms_o2_dev$']);
+    expect(filters('--database=ecms_x', '--stop-after-init')).toEqual(['--db-filter=^ecms_x$']);
+    expect(filters('--database', 'ecms_y')).toEqual(['--db-filter=^ecms_y$']);
+    expect(filters('-decms_z')).toEqual(['--db-filter=^ecms_z$']);
+    expect(filters('-d', 'ecms_x', '--db-filter=^mine$')).toEqual(['--db-filter=^mine$']);
+    expect(filters('--stop-after-init')).toEqual([]); // no -d: the conf's own filter
   });
 
   it('the caller\'s port replaces the default; 8018 (the developer\'s server) is refused', () => {

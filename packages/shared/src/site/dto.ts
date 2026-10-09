@@ -33,17 +33,39 @@ export type SiteHostKind = (typeof SITE_HOST_KINDS)[number];
 /** `<script type="application/json" id="ecms-site">` — the only configuration site.js reads (CSP: no inline JS). */
 export const SITE_CONFIG_SCRIPT_ID = 'ecms-site';
 
+/**
+ * The closed list of page types the public site reports (§1.6 RUM): every rendered page names one in its config block
+ * and site.js sends it with each Core Web Vitals beacon; `POST API.publicSite.rum` accepts only these
+ * (`isSitePageType()`), so a forged beacon never creates a new `web_vitals_daily` key. CMS page kinds map onto it
+ * (site-kit page-types.ts: `standard` → `page`, `system_404` → `not-found`, `system_500` → `error`); the site's own
+ * views (blog, help, /signin) add theirs. A new type is added here only.
+ */
+export const SITE_PAGE_TYPES = [
+  'home', 'features', 'feature', 'pricing', 'contact', 'demo', 'about', 'legal', 'landing', 'page', 'not-found', 'error',
+  'blog', 'blog-tag', 'blog-post', 'help', 'help-category', 'help-article', 'help-search', 'signin', 'signin-find',
+] as const;
+export type SitePageType = (typeof SITE_PAGE_TYPES)[number];
+
+const PAGE_TYPE_SET: ReadonlySet<string> = new Set(SITE_PAGE_TYPES);
+/** true for a value of SITE_PAGE_TYPES (the RUM intake's check). */
+export const isSitePageType = (v: unknown): v is SitePageType => typeof v === 'string' && PAGE_TYPE_SET.has(v);
+
 export interface SiteClientConfig {
   v: 1;
   lang: Lang;
   hostKind: SiteHostKind;
-  /** a stable page type for RUM grouping ('home', 'pricing', 'blog-post', …) */
-  pageType: string;
+  /** the page type for RUM grouping (SITE_PAGE_TYPES) */
+  pageType: SitePageType;
   consent: { version: number };
   /** server-side analytics configured and enabled (collect is still sent only after consent) */
   collect: boolean;
   /** share of page views that send Core Web Vitals (0–1) */
   rumSample: number;
+  /**
+   * only in the CMS editor's preview frame (`/__preview/<token>`): site.js then runs the preview bridge (preview-protocol.ts
+   * — ready / select / link / scroll to the editor, highlight / scroll-to from it); absent on the live sites
+   */
+  preview?: true;
 }
 
 /* ------------------------------------------------------------------ consent */
@@ -104,7 +126,8 @@ export interface RumBeacon {
   metric: RumMetric;
   /** ms for LCP / INP, unitless for CLS */
   value: number;
-  pageType: string;
+  /** SITE_PAGE_TYPES only (anything else is refused) */
+  pageType: SitePageType;
   hostKind: SiteHostKind;
 }
 

@@ -1,6 +1,6 @@
 {
   "/api": { "target": "http://127.0.0.1:3300", "secure": false, "changeOrigin": false },
-  "/files": { "target": "http://127.0.0.1:3300", "secure": false, "changeOrigin": false },
+  "/files": { "target": "http://127.0.0.1:3001", "secure": false, "changeOrigin": false },
   "/__preview": { "target": "http://127.0.0.1:3300", "secure": false, "changeOrigin": false },
   "/downloads/": { "target": "http://127.0.0.1:3300", "secure": false, "changeOrigin": false }
 }

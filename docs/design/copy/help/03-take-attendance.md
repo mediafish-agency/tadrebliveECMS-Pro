@@ -33,7 +33,7 @@ excerpt_en: The four statuses, keyboard shortcuts, card scans, students from oth
 
 ### رقم الحصة وعنوان الدرس
 
-اكتب «رقم الحصة» (والعنوان إن أردت) في رأس الكشف، أو اضغط الرقم المقترح. الحصص التي تحمل الرقم نفسه في مجموعات المدرس نفسه للمادة نفسها والصف نفسه تُعد حصة واحدة: من حضرها في مجموعة أخرى لا يُحتسب غائبًا في مجموعته، ويظهر «حضر في مجموعة أخرى».
+اكتب «رقم الحصة» (والعنوان إن أردت) في رأس الكشف، أو اضغط الرقم المقترح. الحصص التي تحمل الرقم نفسه في مجموعات المدرس نفسه للمادة نفسها والصف نفسه تُعد حصة واحدة: من حضرها في مجموعة أخرى لا يُحتسب غائبًا في مجموعته، ويظهر في كشف مجموعته «حضر الحصة … مع مجموعة …».
 
 ### التسميع والواجب ورسائل ولي الأمر
 
@@ -69,7 +69,7 @@ When a student attends a session that isn’t their group’s, press “Student 
 
 ### Lesson number and title
 
-Enter the “Lesson no.” (and a “Lesson title” if you like) at the top of the register, or press the suggested number. Sessions with the same number in the same teacher’s groups for the same subject and grade count as one lesson: a student who attended it in another group is not counted absent in their own, and shows “Another group”.
+Enter the “Lesson no.” (and a “Lesson title” if you like) at the top of the register, or press the suggested number. Sessions with the same number in the same teacher’s groups for the same subject and grade count as one lesson: a student who attended it in another group is not counted absent in their own, and their register shows “Attended lesson … with …”.
 
 ### Recitation, homework and messages to parents
 

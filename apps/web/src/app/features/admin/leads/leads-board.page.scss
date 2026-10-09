@@ -1,0 +1,53 @@
+:host { display: block; }
+.board-page { max-inline-size: none; }
+
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2); }
+.search { inline-size: min(360px, 100%); }
+.toolbar [tuiChip] tui-icon { font-size: 16px; margin-inline-end: 4px; }
+.cap { color: var(--ecms-text-3); font: var(--ecms-font-caption); }
+.grow { flex: 1; align-self: center; }
+
+/* columns scroll sideways as one row (reading direction: the first status sits on the start edge) */
+.board {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(260px, 1fr); gap: var(--ecms-space-3);
+  overflow-x: auto; padding-block-end: var(--ecms-space-2); align-items: start;
+}
+.column {
+  display: flex; flex-direction: column; min-inline-size: 0; max-block-size: calc(100dvh - 260px);
+  background: var(--ecms-surface-2); border-radius: var(--ecms-radius-l);
+}
+.column.closed { background: var(--ecms-canvas); box-shadow: inset 0 0 0 1px var(--ecms-border); }
+.col-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ecms-space-2); padding: var(--ecms-space-3) var(--ecms-space-3) var(--ecms-space-2); }
+.count { color: var(--ecms-text-2); font-weight: 600; font-size: 13px; }
+.cards { display: flex; flex-direction: column; gap: var(--ecms-space-2); min-block-size: 80px; padding: 0 var(--ecms-space-2) var(--ecms-space-3); overflow-y: auto; }
+.empty { margin: 0; padding: var(--ecms-space-3); color: var(--ecms-text-3); font: var(--ecms-font-caption); text-align: center; }
+.sk { display: block; block-size: 96px; border-radius: var(--ecms-radius-m); }
+
+.lead {
+  display: flex; flex-direction: column; gap: 6px; padding: var(--ecms-space-3); background: var(--ecms-surface);
+  border-radius: var(--ecms-radius-m); box-shadow: var(--ecms-elevation-1); cursor: grab;
+  transition: box-shadow var(--ecms-dur) var(--ecms-ease);
+  &:hover { box-shadow: var(--ecms-elevation-2); }
+}
+.lead.cdk-drag-disabled { cursor: default; }
+.lead-placeholder { min-block-size: 88px; border: 2px dashed var(--ecms-border-strong); border-radius: var(--ecms-radius-m); background: transparent; }
+.lead-top { display: flex; align-items: center; justify-content: space-between; gap: var(--ecms-space-2); min-inline-size: 0; }
+.lead-name { min-inline-size: 0; color: var(--ecms-text); font-weight: 600; text-decoration: none; }
+.lead-name:hover { color: var(--ecms-link); text-decoration: underline; }
+.lead-center, .lead-phone, .owner, .follow { display: flex; align-items: center; gap: 6px; min-inline-size: 0; color: var(--ecms-text-2); font-size: 12px; }
+.lead-center tui-icon, .lead-phone tui-icon, .owner tui-icon, .follow tui-icon { flex: none; font-size: 14px; color: var(--ecms-text-3); }
+.lead-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--ecms-space-2); }
+.follow[data-state='overdue'] { color: var(--ecms-warn); font-weight: 600; tui-icon { color: var(--ecms-warn); } }
+.follow[data-state='today'] { color: var(--ecms-info); tui-icon { color: var(--ecms-info); } }
+
+/* CDK drag preview / animation */
+.cdk-drag-preview { box-shadow: var(--ecms-elevation-3); border-radius: var(--ecms-radius-m); }
+.cdk-drag-animating { transition: transform 200ms var(--ecms-ease); }
+.cards.cdk-drop-list-dragging .lead:not(.cdk-drag-placeholder) { transition: transform 200ms var(--ecms-ease); }
+@media (prefers-reduced-motion: reduce) {
+  .cdk-drag-animating, .cards.cdk-drop-list-dragging .lead { transition: none; }
+}
+@media (max-width: 599.98px) {
+  .board { grid-auto-columns: minmax(84vw, 1fr); }
+  .column { max-block-size: none; }
+}

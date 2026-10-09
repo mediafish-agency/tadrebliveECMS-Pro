@@ -1,0 +1,223 @@
+/**
+ * The document around a page (docs/DESIGN.md §9.3–9.5, §9.11): `<head>` (SEO, the one font preload, the hashed CSS and
+ * the deferred site.js), the skip link, the announcement bar (home page only), the sticky header with its `<details>`
+ * menu, `<main id="main">`, the footer, the consent banner and dialog (shown by site.js) and the two JSON data blocks
+ * site.js reads (no inline script anywhere).
+ */
+import { API, RUM_SAMPLE_RATE, SITE_CONFIG_SCRIPT_ID, type CmsNavLink, type L, type Lang, type SiteClientConfig } from '@ecms/shared';
+import { attrs, html, join, trusted, type SafeHtml } from './html.js';
+import { CHROME, COUNTED, t, tl, type ChromeKey } from './i18n.js';
+import { icon, spriteFor } from './icons.js';
+import { jsonLdScript, scriptJson } from './jsonld.js';
+import { TADREB_LOGO } from './mocks/index.js';
+import { num, numText } from './num.js';
+import type { SitePageType } from './page-types.js';
+import { headSeo, type HeadSeo } from './seo.js';
+import { dirOf, hrefOf, type RenderCtx } from './context.js';
+import type { SiteAssetUrls } from './types.js';
+import { langPath, linkRel } from './url.js';
+
+/** The app mark (brand/mark.svg's polygon): a logo, it never mirrors. */
+const MARK = trusted('<svg class="brand-mark" viewBox="-18 -24 559 559" aria-hidden="true" focusable="false"><polygon points="78,4 445,212 445,298 78,507 78,418 352,253 78,89" fill="#DC0022"/></svg>');
+
+const l = (ar: string, en: string): L => ({ ar, en });
+
+/** Nav when `cms_globals.nav` was never published. */
+const DEFAULT_NAV: CmsNavLink[] = [
+  { label: l('المزايا', 'Features'), href: '/features' },
+  { label: l('الأسعار', 'Pricing'), href: '/pricing' },
+  { label: l('المدونة', 'Blog'), href: '/blog' },
+  { label: l('المساعدة', 'Help'), href: '/help' },
+  { label: l('تواصل معنا', 'Contact us'), href: '/contact' },
+];
+
+/** Footer columns when `cms_globals.footer` was never published (the mock's). */
+const DEFAULT_FOOTER: { title: L; links: CmsNavLink[] }[] = [
+  { title: l('المنتج', 'Product'), links: [{ label: l('المزايا', 'Features'), href: '/features' }, { label: l('الأسعار', 'Pricing'), href: '/pricing' }] },
+  {
+    title: l('الشركة', 'Company'),
+    links: [{ label: l('من نحن', 'About us'), href: '/about' }, { label: l('المدونة', 'Blog'), href: '/blog' }, { label: l('تواصل معنا', 'Contact us'), href: '/contact' }, { label: l('احجز عرضًا توضيحيًا', 'Book a demo'), href: '/demo' }],
+  },
+  {
+    title: l('المساعدة', 'Help'),
+    links: [{ label: l('مركز المساعدة', 'Help center'), href: '/help' }, { label: l('دخول', 'Sign in'), href: '/signin' }, { label: l('نسيت رابط مركزك؟', 'Forgot your center’s address?'), href: '/signin?find=1' }],
+  },
+  {
+    title: l('القانونية', 'Legal'),
+    links: [
+      { label: l('الشروط والأحكام', 'Terms of service'), href: '/legal/terms' }, { label: l('سياسة الخصوصية', 'Privacy policy'), href: '/legal/privacy' },
+      { label: l('سياسة الاسترداد', 'Refund policy'), href: '/legal/refund' }, { label: l('سياسة ملفات تعريف الارتباط', 'Cookie policy'), href: '/legal/cookies' },
+    ],
+  },
+];
+
+export interface DocumentInput {
+  ctx: RenderCtx;
+  seo: HeadSeo;
+  main: SafeHtml;
+  /** RUM grouping: one of the closed SITE_PAGE_TYPES (page-types.ts) */
+  pageType: SitePageType;
+  assets?: SiteAssetUrls;
+  /** the other language's public path (the switch is hidden when the page is not offered in it) */
+  otherLangPath: string | null;
+  /** extra JSON-LD of the page (Organization, BlogPosting …); the blocks' own come from ctx.jsonLd */
+  jsonLd?: Record<string, unknown>[];
+}
+
+/* ------------------------------------------------------------------ header */
+
+function isCurrent(ctx: RenderCtx, href: string): boolean {
+  // an anchor on a page («/#tour», «/#faq») is a place on that page, never the current page itself
+  if (href.includes('#')) return false;
+  const p = href.split('?')[0] || '/';
+  return p === ctx.path || (p !== '/' && p !== '/en' && ctx.path.startsWith(`${p}/`));
+}
+
+function navLinks(ctx: RenderCtx, items: readonly CmsNavLink[]): SafeHtml[] {
+  return items.flatMap((it) => {
+    const label = tl(it.label, ctx.lang);
+    const href = hrefOf(ctx, it.href);
+    if (!label || !href) return [];
+    const { rel, target } = linkRel(href);
+    return [html`<a${attrs({ href, rel, target, 'aria-current': isCurrent(ctx, href) ? 'page' : null })}>${numText(label)}</a>`];
+  });
+}
+
+function langSwitch(ctx: RenderCtx, other: string | null, cls: string): SafeHtml {
+  if (!other) return html``;
+  const to: Lang = ctx.lang === 'ar' ? 'en' : 'ar';
+  return html`<a${attrs({ class: cls || null, href: other, lang: to, hreflang: to, dir: to === 'ar' ? 'rtl' : null })}>${CHROME.langName[to]}</a>`;
+}
+
+function brand(ctx: RenderCtx): SafeHtml {
+  return html`<a class="brand" href="${langPath('/', ctx.lang)}" aria-label="${t('homeLabel', ctx.lang, { product: ctx.product, tagline: t('tagline', ctx.lang) })}">${MARK}<span class="brand-text"><span class="brand-name" dir="ltr">${ctx.product}</span> <span class="brand-tag">${t('tagline', ctx.lang)}</span></span></a>`;
+}
+
+function header(ctx: RenderCtx, other: string | null): SafeHtml {
+  const { lang } = ctx;
+  const nav = ctx.globals.nav;
+  const items = navLinks(ctx, nav?.items?.length ? nav.items : DEFAULT_NAV);
+  const children = nav?.items?.flatMap((it) => navLinks(ctx, it.children ?? [])) ?? [];
+  const cta = nav?.cta ?? { label: CHROME.ctaTrial, href: '/signup' };
+  const ctaLabel = tl(cta.label, lang);
+  const ctaHref = hrefOf(ctx, cta.href);
+  const signin = langPath('/signin', lang);
+  const ctaBtn = (cls: string) => (ctaLabel && ctaHref ? html`<a class="${cls}" href="${ctaHref}"><span>${numText(ctaLabel)}</span></a>` : '');
+  const signinLink = (cls: string | null) => html`<a${attrs({ class: cls, href: signin })}>${t('signin', lang)}</a>`;
+  const menu = html`<details class="menu" data-menu><summary aria-label="${t('menu', lang)}">${icon('menu')}</summary><nav class="menu-panel" aria-label="${t('mainNav', lang)}">${items}${children}${signinLink(null)}${langSwitch(ctx, other, '')}${ctaBtn('btn btn-primary')}</nav></details>`;
+  const actions = html`<div class="header-actions">${langSwitch(ctx, other, 'btn btn-quiet btn-s lang-switch')}${signinLink('btn btn-quiet btn-s')}${ctaBtn('btn btn-primary btn-s')}${menu}</div>`;
+  return html`<header class="site-header"><div class="wrap">${brand(ctx)}<nav class="main-nav" aria-label="${t('mainNav', lang)}">${items}</nav>${actions}</div></header>`;
+}
+
+/* ------------------------------------------------------------------ announcement */
+
+function announcement(ctx: RenderCtx, now: Date): SafeHtml {
+  const a = ctx.globals.announcement;
+  if (!a?.enabled || ctx.page?.kind !== 'home') return html``;
+  if (a.startsAt && Date.parse(a.startsAt) > now.getTime()) return html``;
+  if (a.endsAt && Date.parse(a.endsAt) <= now.getTime()) return html``;
+  const text = tl(a.text, ctx.lang);
+  if (!text) return html``;
+  const tag = t('announcementTag', ctx.lang);
+  const href = a.link ? hrefOf(ctx, a.link.href) : null;
+  const label = a.link ? tl(a.link.label, ctx.lang) : '';
+  return html`<div class="announce" role="region" aria-label="${t('announcement', ctx.lang)}"><div class="wrap"><span class="tag" aria-hidden="true">${tag}</span><span><span class="sr-only-desk">${tag}:</span> ${numText(text)}</span>${
+    href && label ? html`<a class="link" href="${href}">${numText(label)}</a>` : ''}</div></div>`;
+}
+
+/* ------------------------------------------------------------------ footer */
+
+/** Built once (native ICU memory per instance, freed only by a GC: see blocks/data.ts CAIRO_DAY). */
+const CAIRO_YEAR = new Intl.DateTimeFormat('en', { timeZone: 'Africa/Cairo', year: 'numeric' });
+
+function footer(ctx: RenderCtx, other: string | null, now: Date): SafeHtml {
+  const { lang } = ctx;
+  const f = ctx.globals.footer;
+  const columns = f?.columns?.length ? f.columns : DEFAULT_FOOTER;
+  const consentLabel = tl(ctx.globals.consentTexts?.settingsLink, lang) || t('cookieSettings', lang);
+  const cols = columns.map((c, i) => {
+    const id = `f-col-${i}`;
+    const links = c.links.flatMap((lk) => {
+      const label = tl(lk.label, lang);
+      const href = hrefOf(ctx, lk.href);
+      return label && href ? [html`<li><a href="${href}">${numText(label)}</a></li>`] : [];
+    });
+    const last = i === columns.length - 1;
+    const consent = last ? html`<li><a href="${langPath('/legal/cookies', lang)}" data-consent-open>${consentLabel}</a></li>` : '';
+    return html`<nav aria-labelledby="${id}"><h2 id="${id}">${tl(c.title, lang)}</h2><ul role="list">${links}${consent}</ul></nav>`;
+  });
+  const social = ctx.globals.social
+    ? Object.entries(ctx.globals.social).filter(([, u]) => typeof u === 'string' && u.startsWith('https://')).map(([k, u]) => html`<li><a class="link" href="${u!}" rel="noopener" lang="en" dir="ltr">${k === 'x' ? 'X' : k[0]!.toUpperCase() + k.slice(1)}</a></li>`)
+    : [];
+  const year = CAIRO_YEAR.format(now);
+  const legal = tl(f?.legalLine, lang);
+  const copyright = legal ? numText(legal.replace('{{year}}', year)) : html`© ${num(year)} ${ctx.product}. ${lang === 'ar' ? 'جميع الحقوق محفوظة.' : 'All rights reserved.'}`;
+  const powered = f?.poweredBy === false ? '' : html`<a class="powered" href="https://tadreb.live" lang="en" rel="noopener">Powered by ${TADREB_LOGO}</a>`;
+  const langLink = other
+    ? html`<a${attrs({ class: 'lang', href: other, lang: lang === 'ar' ? 'en' : 'ar', hreflang: lang === 'ar' ? 'en' : 'ar', dir: lang === 'ar' ? null : 'rtl' })}>${icon('languages')}${CHROME.langName[lang === 'ar' ? 'en' : 'ar']}</a>`
+    : '';
+  return html`<footer class="site-footer"><div class="wrap"><div class="footer-grid"><div class="footer-about">${brand(ctx)}<p>${t('footerAbout', lang)}</p>${
+    social.length ? html`<ul class="social" role="list" aria-label="${t('social', lang)}">${social}</ul>` : ''}</div>${cols}</div><div class="footer-bottom"><span>${copyright}</span>${langLink}${powered}</div></div></footer>`;
+}
+
+/* ------------------------------------------------------------------ consent */
+
+function consent(ctx: RenderCtx): SafeHtml {
+  const { lang } = ctx;
+  const c = ctx.globals.consentTexts;
+  const pick = (key: Exclude<keyof NonNullable<typeof c>, 'version'>, fallback: ChromeKey) => (c ? tl(c[key], lang) : '') || t(fallback, lang);
+  const policy = langPath('/legal/cookies', lang);
+  // three buttons of equal weight (§1.6): same size and style, none red
+  const btn = (action: string, label: string) => html`<button type="button" class="btn btn-secondary btn-s" data-consent="${action}">${label}</button>`;
+  const accept = btn('accept', pick('acceptAll', 'consentAccept'));
+  const reject = btn('reject', pick('rejectAll', 'consentReject'));
+  const banner = html`<div class="consent" role="region" aria-label="${t('consentRegion', lang)}" data-consent-banner hidden><div class="consent-box"><p class="consent-title">${pick('title', 'consentTitle')}</p><p>${
+    pick('body', 'consentBody')} <a class="link" href="${policy}">${t('consentPolicy', lang)}</a></p><div class="consent-actions">${accept}${reject}${btn('customize', pick('customize', 'consentCustomize'))}</div></div></div>`;
+  const category = (name: string, title: string, text: string, locked: boolean) => html`<div class="consent-cat"><label class="check"><input${attrs({
+    type: 'checkbox', name, value: '1', checked: locked, disabled: locked,
+  })}><span><b>${title}</b>${locked ? html` <span class="tag tag-ok">${t('consentAlwaysOn', lang)}</span>` : ''}</span></label><p>${text}</p></div>`;
+  const dialog = html`<dialog class="consent-dialog" aria-labelledby="consent-dialog-title" data-consent-dialog><form method="dialog"><h2 id="consent-dialog-title">${t('cookieSettings', lang)}</h2><p>${t('consentIntro', lang)}</p>${
+    category('necessary', pick('necessary', 'consentNecessary'), t('consentNecessaryText', lang), true)}${category('analytics', pick('analytics', 'consentAnalytics'), t('consentAnalyticsText', lang), false)}${
+    category('marketing', pick('marketing', 'consentMarketing'), t('consentMarketingText', lang), false)}<div class="consent-actions">${btn('save', pick('save', 'consentSave'))}${accept}${reject}</div><button type="button" class="dialog-close" data-consent="close" aria-label="${t('consentClose', lang)}">${icon('x')}</button></form></dialog>`;
+  return html`${banner}${dialog}`;
+}
+
+/* ------------------------------------------------------------------ the document */
+
+export function renderDocument(d: DocumentInput, now: Date = new Date()): string {
+  const { ctx } = d;
+  const { lang } = ctx;
+  const config: SiteClientConfig = {
+    // the preview (an opaque-origin sandbox in the editor) sends no beacon and asks no consent: it has no cookies
+    v: 1, lang, hostKind: 'platform', pageType: d.pageType, consent: { version: ctx.globals.consentTexts?.version ?? 1 },
+    collect: ctx.settings.collect && !ctx.preview, rumSample: ctx.preview ? 0 : RUM_SAMPLE_RATE,
+    // the editor's frame only: site.js talks to the editor (click-to-select, scroll restore)
+    ...(ctx.preview ? { preview: true as const } : {}),
+  };
+  const body = join([announcement(ctx, now), header(ctx, d.otherLangPath), html`<main id="main">${d.main}</main>`, footer(ctx, d.otherLangPath, now), ctx.preview ? '' : consent(ctx)]);
+  const sprite = spriteFor(body.html);
+  const assets = d.assets ?? { css: '/site.css', js: '/site.js' };
+  const font = assets.fonts?.[lang];
+  const head = html`<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">${headSeo(ctx, d.seo)}<meta name="theme-color" content="#F5F4F1"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/svg+xml" href="/brand/mark.svg"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">${
+    font ? html`<link rel="preload" href="${font}" as="font" type="font/woff2" crossorigin>` : ''}<link rel="stylesheet" href="${assets.css}"><script src="${assets.js}" defer></script>${jsonLdScript([...(d.jsonLd ?? []), ...ctx.jsonLd])}`;
+  const data = trusted(`<script type="application/json" id="${SITE_CONFIG_SCRIPT_ID}">${scriptJson(config)}</script><script type="application/json" id="ecms-site-texts">${
+    scriptJson(clientTexts(lang))}</script><script type="application/json" id="ecms-site-api">${scriptJson(CLIENT_API)}</script>`);
+  return `<!doctype html>\n<html lang="${lang}" dir="${dirOf(lang)}"><head>${head.html}</head><body>${sprite.html}<a class="skip-link" href="#main">${t('skip', lang)}</a>${body.html}${data.html}</body></html>`;
+}
+
+/** The endpoints site.js calls (`#ecms-site-api`): the shared routes (A1's form time trap is API.publicSite.formToken). */
+export const CLIENT_API = {
+  leads: API.publicSite.leads, collect: API.publicSite.collect, rum: API.publicSite.rum, formToken: API.publicSite.formToken,
+} as const;
+
+/** The texts site.js shows (forms, the find-center view, consent): from the copy deck, in the page's language. */
+export function clientTexts(lang: Lang): Record<string, string> {
+  const keys: ChromeKey[] = [
+    'eRequired', 'eName', 'ePhone', 'eEmail', 'eMessageShort', 'eRate', 'eNetwork', 'eServer', 'fSending', 'consentSaved',
+    'findSent', 'findResendWait', 'findResend', 'findBadCode', 'findBadCodePlain', 'findExpired', 'findLocked', 'findUnavailable', 'findNone', 'findOpen', 'findCodeHint',
+  ];
+  const out: Record<string, string> = Object.fromEntries(keys.map((k) => [k, CHROME[k][lang]]));
+  // the counted forms of «إعادة الإرسال بعد {{time}}» (rule 10): site.js picks `seconds.<form>` by its own count form
+  for (const [form, text] of Object.entries(COUNTED.seconds[lang])) out[`seconds.${form}`] = text;
+  return out;
+}

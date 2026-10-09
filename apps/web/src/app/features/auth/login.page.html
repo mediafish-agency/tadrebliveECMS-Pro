@@ -58,6 +58,7 @@
         <p class="subtitle">{{ (ctx.isPlatform() ? 'auth.platformSubtitle' : 'auth.subtitle') | transloco }}</p>
 
         <form [formGroup]="form" (ngSubmit)="submit()" [attr.data-testid]="TID.login.form" novalidate>
+          @if (handoff() !== 'none') { <ecms-handoff-notice [state]="handoff()" /> }
           @if (error(); as msg) {
             <div class="notice bad" role="alert" [attr.data-testid]="TID.login.error">
               <tui-icon icon="@tui.circle-alert" /><span>{{ msg }}</span>

@@ -262,6 +262,11 @@ export interface FooterGlobal {
 
 /** `seo_defaults`: site-wide SEO + the allowlisted verification meta tags. */
 export interface SeoDefaultsGlobal {
+  /**
+   * `<title>` of every page but the home page: `{{page}}` = the page's own title, `{{site}}` = the product name
+   * (e.g. «{{page}} | {{site}}»). A template without `{{page}}` (or empty) is ignored and seoTitle() applies; a page
+   * without a title of its own shows the site name alone.
+   */
   titleTemplate: L;
   description: L;
   ogImageMediaId: number | null;
@@ -406,6 +411,23 @@ export interface CmsMediaUploadMeta {
   focal?: { x: number; y: number } | null;
 }
 
+/** The multipart field names of POST API.platform.cms.media (the browser makes the variants; the API checks each). */
+export const CMS_MEDIA_UPLOAD_FIELDS = {
+  /** the image itself, at most MEDIA_LIMITS.maxEdgePx on its longer side (PNG / JPEG / WebP; required) */
+  original: 'original',
+  /** WebP variants `w640`, `w1280`, `w1920` (MEDIA_LIMITS.variantWidths; each only when narrower than the original) */
+  variant: (w: number) => `w${w}`,
+  /** the 1200×630 JPEG Open Graph crop (optional) */
+  og: 'og',
+  /** CmsMediaUploadMeta as JSON text */
+  meta: 'meta',
+} as const;
+
+/** POST API.platform.cms.youtubePoster: the YouTube video id (YOUTUBE_ID_RE). */
+export interface CmsYoutubePosterRequest {
+  youtubeId: string;
+}
+
 /* ------------------------------------------------------------------ preview */
 
 /** POST API.platform.cms.previewToken (5 min, the editor's iframe) / shareLink (24 h, «معاينة على الهاتف»). */
@@ -436,5 +458,9 @@ export const CMS_ERROR_CODES = [
   'cms_stale_draft', 'cms_if_match_required', 'cms_invalid_section', 'cms_unknown_block', 'cms_doc_too_large', 'cms_slug_taken',
   'cms_slug_invalid', 'cms_publish_invalid', 'cms_not_found', 'cms_media_invalid', 'cms_media_too_large', 'cms_media_in_use',
   'cms_preview_invalid',
+  /** 503: no ECMS_SECRET_KEY on the server, so no preview token can be made */
+  'cms_key_missing',
+  /** 502: YouTube has no JPEG thumbnail for the video (POST API.platform.cms.youtubePoster): upload a poster instead */
+  'cms_poster_unavailable',
 ] as const;
 export type CmsErrorCode = (typeof CMS_ERROR_CODES)[number];

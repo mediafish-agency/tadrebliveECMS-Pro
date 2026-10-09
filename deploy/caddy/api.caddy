@@ -1,0 +1,38 @@
+# The API (ecms-api) behind every host. {args[0]} = its address (host:port).
+
+(api) {
+	# SSE: every event goes out as soon as the API writes it (more specific than /api/*, so it wins)
+	handle /api/notifications/stream {
+		reverse_proxy {args[0]} {
+			flush_interval -1
+		}
+	}
+
+	handle /api/* {
+		request_body {
+			max_size 12MB
+		}
+		reverse_proxy {args[0]}
+	}
+}
+
+# Draft previews (docs/SAAS-DESIGN.md §1.4 item 7): the API renders /__preview/<token> through site-kit with its own
+# sandbox CSP, X-Frame-Options SAMEORIGIN and noindex. The platform host from Phase 1; center hosts from Phase 3 (the
+# builder's iframe runs on the center host). The student portal (/portal/*, Phase 4) gets the same noindex and
+# log_skip rules when it is routed.
+(preview) {
+	# the token is the key to an unpublished draft: never indexed (`?`: the API's own X-Robots-Tag wins), never in the
+	# access log
+	@preview path /__preview/*
+	header @preview ?X-Robots-Tag "noindex, nofollow"
+	log_skip @preview
+
+	# The app's fonts (/media/rubik-*.woff2, which site.css links too): the sandboxed preview frame has an opaque
+	# origin, so it fetches them in CORS mode.
+	@fonts path /media/*
+	header @fonts Access-Control-Allow-Origin "*"
+
+	handle /__preview/* {
+		reverse_proxy {args[0]}
+	}
+}

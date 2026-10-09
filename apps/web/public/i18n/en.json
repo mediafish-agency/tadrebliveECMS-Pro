@@ -81,7 +81,10 @@
       "master": "Master data",
       "admin": "Administration",
       "platform": "Platform",
-      "lms": "LMS"
+      "lms": "LMS",
+      "centers": "Centers",
+      "sales": "Sales",
+      "content": "Content"
     },
     "desktopApp": "Desktop app",
     "favorites": "Favorites",
@@ -90,7 +93,23 @@
     "unpin": "Remove from favorites",
     "pinned": "Pinned to the menu",
     "pinsFull": "Pinned pages limit: {{max}}. Remove a page from Favorites first.",
-    "pinTooLong": "This page’s link is too long to pin. Remove some filters and try again."
+    "pinTooLong": "This page’s link is too long to pin. Remove some filters and try again.",
+    "platformDashboard": "Dashboard",
+    "subscriptions": "Subscriptions",
+    "plans": "Plans and prices",
+    "leads": "Leads",
+    "leadsBoard": "Leads pipeline",
+    "signups": "Signups",
+    "contentPages": "Site pages",
+    "contentBlog": "Blog",
+    "contentHelp": "Help center",
+    "contentMedia": "Media library",
+    "contentNavigation": "Menu and footer",
+    "contentSignupTexts": "Signup texts",
+    "platformSettings": "Settings",
+    "platformStaff": "Platform staff",
+    "audit": "Audit log",
+    "health": "Health"
   },
   "shell": {
     "navigation": "Main navigation",

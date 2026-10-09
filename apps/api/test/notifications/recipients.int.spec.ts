@@ -121,7 +121,9 @@ describe.skipIf(!up)('notification recipients', () => {
     const [n] = (await db.execute(sql`select params from notifications where dedupe_key = ${`guest:${s5}:${guest}`}`)).rows as { params: Record<string, unknown> }[];
     const groupName = ((await db.execute(sql`select name from groups where id = ${g1}`)).rows[0] as { name: string }).name;
     expect(n!.params).toMatchObject({ sessionId: s5, groupId: g1, groupName, startTime: '16:00', studentId: guest, studentName: { ar: expect.any(String) } });
-    expect(JSON.stringify(n!.params)).not.toContain(String(own));
+    // the guest's own group is not the notification's group (an id check: a substring of the JSON matched other ids)
+    expect(n!.params['groupId']).toBe(g1);
+    expect(n!.params['groupId']).not.toBe(own);
   });
 
   it('a user who becomes a teacher keeps no money notification', async () => {

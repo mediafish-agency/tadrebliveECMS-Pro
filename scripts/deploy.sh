@@ -1,37 +1,232 @@
 #!/usr/bin/env bash
-# Deploy .deploy/ to the app VPS: rsync → migrate all DBs → switch symlink → restart → health check (auto-rollback).
+# Deploy .deploy/ to the app VPS: pre-flight → rsync → migrate all DBs → switch the symlink → restart ecms-api, health
+# check → restart ecms-site, health check with the site key → once Caddy routes the platform to ecms-site, its `/` must
+# answer 200 HTML → keep 5 releases. Any failure after the switch puts BOTH processes back on the previous release.
 # Usage: scripts/deploy.sh [--skip-build]
+#        scripts/deploy.sh --rollback [<release timestamp>]   back to an older release (default: the one before the
+#                                                             live one), with the same floors and checks; no build
+# Floors (docs/OPS.md §5), for a rollback and the automatic one alike: while the live Caddy config redirects the
+# console's old paths to /admin, never below a release with the `admin-base-capable` marker; while it routes the
+# platform to ecms-site, never to a release without dist/site/main.js. Roll Caddy back first (deploy-caddy.sh
+# --rollback), then the code.
+# Pre-flight (before the upload): refused while Caddy routes to an ecms-site whose unit is not installed (or SITE_SERVES=1
+# asks for a check of an ecms-site that has no unit), while the unit is installed without SITE_DATABASE_URL, while the
+# nightly backup runs (its pg_dump holds the locks a migration waits for), and for a release that stores uploaded media
+# (api/dist/core/media) while api.env has no absolute FILES_DIR that exists and the app's user can write (the API may
+# write only /var/lib/ecms: docs/OPS.md §12.4).
+# The upload goes to releases/.upload-<ts> and becomes releases/<ts> only once complete: a cut-short upload is never a
+# release (`--rollback` picks among releases/<ts>, and refuses one without VERSION, api/dist/main.js or web/index.html).
+# Everything on the VPS runs as one script that bash reads whole first and that ignores SIGHUP / SIGPIPE: a dropped
+# connection never stops it halfway (switch, checks and rollback included); its output also goes to
+# /srv/ecms/deploy-<ts>.log.
+# Env: DEPLOY_HOST (root@162.243.84.124), PLATFORM_HOST (ecms.tadreb.live), SITE_SERVES (1 = check ecms-site's `/` even
+# before Caddy routes to it, e.g. the deploy right before the M1.0 switch; it never turns the check off); for a local
+# rehearsal only (scripts/test/deploy.spec.ts): ECMS_HOME
+# (/srv/ecms), API_ENV (/etc/ecms/api.env), CADDY_ADMIN (http://127.0.0.1:2019), CADDY_CONFIG (/etc/caddy/Caddyfile),
+# API_HEALTH (http://127.0.0.1:3000/api/public/health), RUN_AS (ecms), HEALTH_WAIT (30), DEPLOY_SRC (.deploy).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
 HOST=${DEPLOY_HOST:-root@162.243.84.124}
-TS=$(date +%Y%m%d%H%M%S); REL=/srv/ecms/releases/$TS
 SSH=(ssh -o BatchMode=yes "$HOST")
+HOME_DIR=${ECMS_HOME:-/srv/ecms}
+TS=$(date +%Y%m%d%H%M%S)
+MODE=deploy TARGET=
+case "${1:-}" in
+  ''|--skip-build) ;;
+  --rollback) MODE=rollback; TARGET=${2:-} ;;
+  *) echo "usage: $0 [--skip-build] | --rollback [<release timestamp>]"; exit 2 ;;
+esac
+# a release name only (it is quoted into a remote command)
+[[ -z "$TARGET" || "$TARGET" =~ ^[0-9]{14}$ ]] || { echo "--rollback takes a release timestamp such as 20261008120000"; exit 2; }
+
+remote() { # MODE REL [NEED_FILES] — the VPS part (below). ssh joins its arguments into one command line: each is quoted
+  # (%q), so an empty one (no REL, SITE_SERVES unset) keeps its place
+  local cmd
+  printf -v cmd '%q ' bash -s -- "$1" "$2" "$HOME_DIR" "${API_ENV:-/etc/ecms/api.env}" "${CADDY_ADMIN:-http://127.0.0.1:2019}" \
+    "${CADDY_CONFIG:-/etc/caddy/Caddyfile}" "${API_HEALTH:-http://127.0.0.1:3000/api/public/health}" "${RUN_AS:-ecms}" \
+    "${PLATFORM_HOST:-ecms.tadreb.live}" "${SITE_SERVES:-}" "${HEALTH_WAIT:-30}" "$TS" "${3:-}"
+  "${SSH[@]}" "$cmd" <<'REMOTE'
+set -uo pipefail
+trap '' HUP PIPE
+main() {
+MODE=$1; REL=$2; HOME_DIR=$3; API_ENV=$4; CADDY_ADMIN=$5; CADDY_CONFIG=$6; API_HEALTH=$7; RUN_AS=$8; PLATFORM=$9
+SITE_SERVES=${10}; WAIT=${11}; TS=${12}; NEED_FILES=${13}
+# canonical paths: the live release is compared with release paths
+HOME_DIR=$(readlink -f "$HOME_DIR"); [ -n "$REL" ] && [ -d "$REL" ] && REL=$(readlink -f "$REL")
+CUR_LINK=$HOME_DIR/current; RELEASES=$HOME_DIR/releases
+LIVE=$(readlink -f "$CUR_LINK" || true)
+if [ "$MODE" = rollback ]; then
+  if [ -z "$REL" ]; then
+    # the newest release older than the live one
+    REL=$(ls -1d "$RELEASES"/2* 2>/dev/null | sort | awk -v live="$LIVE" '$0 < live' | tail -1)
+    [ -n "$REL" ] || { echo "no release older than $LIVE: nothing changed"; exit 1; }
+  else
+    REL=$RELEASES/$REL
+  fi
+  [ -d "$REL/api" ] || { echo "no release $REL: nothing changed"; exit 1; }
+  [ "$REL" != "$LIVE" ] || { echo "$REL is already live: nothing changed"; exit 1; }
+fi
+
+# ── what the live Caddy routes (its running config: the admin API, else the adapted file) ──
+CFG=$(curl -fsS --max-time 5 "$CADDY_ADMIN/config/" 2>/dev/null || caddy adapt --config "$CADDY_CONFIG" --adapter caddyfile 2>/dev/null || true)
+SITE_PORT=$(sed -n 's/^SITE_PORT=//p' "$API_ENV" 2>/dev/null | tail -1 | tr -d '\r"'); SITE_PORT=${SITE_PORT:-3001}
+if [ -z "$CFG" ]; then
+  # unknown: the floors assume the worst
+  echo "! WARN the live Caddy config could not be read: assuming the /admin redirects and the ecms-site routes are on"
+  REDIRECTS=1; TO_SITE=1
+else
+  REDIRECTS=0; case $CFG in *'"/admin{http.request.uri}"'*) REDIRECTS=1 ;; esac
+  # the platform_site snippet marks its ecms-site route (vars ecms_upstream site), whatever port it dials
+  TO_SITE=0; case $CFG in *'"ecms_upstream":"site"'*|*"\"dial\":\"127.0.0.1:$SITE_PORT\""*) TO_SITE=1 ;; esac
+fi
+SERVES=$TO_SITE; [ "$SITE_SERVES" = 1 ] && SERVES=1
+SITE_UNIT=0; systemctl cat ecms-site >/dev/null 2>&1 && SITE_UNIT=1
+echo "live Caddy: /admin redirects $([ $REDIRECTS = 1 ] && echo on || echo off), platform → ecms-site $([ $TO_SITE = 1 ] && echo on || echo off); ecms-site unit $([ $SITE_UNIT = 1 ] && echo installed || echo 'not installed')"
+# the unit drops DB_PASSWORD: without SITE_DATABASE_URL ecms-site cannot reach its database (key name only, never a value)
+if [ "$SITE_UNIT" = 1 ] && ! grep -Eq '^SITE_DATABASE_URL=.' "$API_ENV" 2>/dev/null; then
+  echo "REFUSED: the ecms-site unit is installed, but $API_ENV sets no SITE_DATABASE_URL (docs/OPS.md §12.2): nothing changed"; exit 1
+fi
+
+# floor TARGET → 0 when TARGET may be live with this Caddy config (and is a whole release)
+floor() {
+  local f
+  for f in VERSION api/dist/main.js web/index.html; do
+    [ -f "$1/$f" ] || { echo "REFUSED: $1 is not a complete release (no $f)"; return 1; }
+  done
+  if [ "$REDIRECTS" = 1 ] && ! grep -Eqs '^markers=(.* )?admin-base-capable( |$)' "$1/VERSION"; then
+    echo "REFUSED: $1 is below the admin-base-capable marker while Caddy redirects the console to /admin: roll Caddy back first (docs/OPS.md §5)"; return 1
+  fi
+  if [ "$TO_SITE" = 1 ] && [ ! -f "$1/api/dist/site/main.js" ]; then
+    echo "REFUSED: $1 has no ecms-site (dist/site/main.js) while Caddy routes the platform to it: roll Caddy back first (docs/OPS.md §5)"; return 1
+  fi
+  if [ "$TO_SITE" = 1 ] && [ "$SITE_UNIT" = 0 ]; then
+    echo "REFUSED: Caddy routes the platform to ecms-site, but its unit is not installed (docs/OPS.md §12.2)"; return 1
+  fi
+  return 0
+}
+
+# activate TARGET → 0 when both processes are healthy on it
+activate() {
+  ln -sfn "$1" "$CUR_LINK"
+  systemctl restart ecms-api
+  local ok=0
+  for _ in $(seq 1 "$WAIT"); do curl -fs "$API_HEALTH" >/dev/null 2>&1 && { ok=1; break; }; sleep 1; done
+  [ $ok = 1 ] || { echo "ecms-api UNHEALTHY on $1"; journalctl -u ecms-api -n 40 --no-pager 2>/dev/null; return 1; }
+  echo "ecms-api healthy: $(head -n1 "$1/VERSION")"
+  if [ "$SITE_UNIT" = 1 ]; then
+    if [ -f "$1/api/dist/site/main.js" ]; then
+      systemctl restart ecms-site
+      local check=$1/ops/site-check.mjs; [ -f "$check" ] || check=$NEWEST_CHECK
+      # as the app's user, like the migrations: release code never runs as root
+      if ! sudo -u "$RUN_AS" node --env-file="$API_ENV" "$check" --release "$1" --wait "$WAIT"; then
+        echo "ecms-site UNHEALTHY on $1"; journalctl -u ecms-site -n 40 --no-pager 2>/dev/null; return 1
+      fi
+    else
+      # an older release without the renderer (Caddy does not route to it: the floor)
+      systemctl stop ecms-site; echo "ecms-site stopped: $1 has no renderer"
+    fi
+  fi
+  if [ "$SERVES" = 1 ]; then
+    local got
+    got=$(curl -sS -o /dev/null -w '%{http_code} %{content_type}' --max-time 10 -H "Host: $PLATFORM" "http://127.0.0.1:$SITE_PORT/" 2>/dev/null || true)
+    case $got in
+      "200 text/html"*) echo "ecms-site serves $PLATFORM/ (200 HTML)" ;;
+      *) echo "ecms-site does NOT serve $PLATFORM/: HTTP ${got:-no answer}"; return 1 ;;
+    esac
+  fi
+  return 0
+}
+
+# the site check script of the newest release that has one (an older target may predate it)
+NEWEST_CHECK=$(ls -1d "$RELEASES"/2*/ops/site-check.mjs 2>/dev/null | sort | tail -1)
+
+if [ "$MODE" = preflight ]; then
+  # before the upload: a deploy must not start when Caddy routes to an ecms-site this box cannot run
+  if [ "$TO_SITE" = 1 ] && [ "$SITE_UNIT" = 0 ]; then echo "REFUSED: Caddy routes the platform to ecms-site, but its unit is not installed (docs/OPS.md §12.2): nothing changed"; exit 1; fi
+  if [ "$SITE_SERVES" = 1 ] && [ "$SITE_UNIT" = 0 ]; then echo "REFUSED: SITE_SERVES=1 checks ecms-site's \`/\`, but its unit is not installed (docs/OPS.md §12.2): nothing changed"; exit 1; fi
+  # the nightly pg_dump holds a share lock on every table it dumps: a migration's ALTER would wait behind it (live
+  # requests queued behind the ALTER) until lock_timeout, then fail the deploy
+  case $(systemctl is-active ecms-backup 2>/dev/null) in
+    active|activating|reloading|deactivating) echo "REFUSED: the nightly backup (ecms-backup) is running; deploy once it has ended (systemctl status ecms-backup): nothing changed"; exit 1 ;;
+  esac
+  # uploaded media: the default ./.data/files lies inside the release, which ecms-api cannot write (ProtectSystem=strict)
+  # and which goes with the next deploy. A path, no secret: printed.
+  if [ "$NEED_FILES" = 1 ]; then
+    FILES=$(sed -n 's/^FILES_DIR=//p' "$API_ENV" 2>/dev/null | tail -1 | tr -d "\r\"'")
+    case $FILES in
+      /*) [ -d "$FILES" ] || { echo "REFUSED: FILES_DIR=$FILES does not exist: create it as docs/OPS.md §12.4 says: nothing changed"; exit 1; }
+          sudo -u "$RUN_AS" test -w "$FILES" || { echo "REFUSED: FILES_DIR=$FILES is not writable by $RUN_AS (docs/OPS.md §12.4): nothing changed"; exit 1; } ;;
+      *) echo "REFUSED: this release stores uploaded media, but $API_ENV sets no absolute FILES_DIR (production: FILES_DIR=/var/lib/ecms/files, docs/OPS.md §12.4): nothing changed"; exit 1 ;;
+    esac
+    echo "uploaded media: FILES_DIR=$FILES"
+  fi
+  exit 0
+fi
+
+# the log holds journal lines: readable by root only
+(umask 077 && : >> "$HOME_DIR/deploy-$TS.log")
+exec > >(tee -p -a "$HOME_DIR/deploy-$TS.log") 2>&1
+echo "log: $HOME_DIR/deploy-$TS.log"
+floor "$REL" || exit 1
+PREV=$LIVE
+echo "→ $MODE: $PREV → $REL"
+if activate "$REL"; then
+  if [ "$MODE" = deploy ]; then
+    # keep 5 releases: this one, the one before it and the 3 newest others (names are upload timestamps)
+    ls -1d "$RELEASES"/2* 2>/dev/null | sort -r | grep -vxF -e "$REL" -e "$PREV" | tail -n +4 | xargs -r rm -rf
+  fi
+  echo "live: $(head -n1 "$REL/VERSION") [$(sed -n 's/^markers=//p' "$REL/VERSION")]"; exit 0
+fi
+echo "FAILED on $REL → back to $PREV"
+if [ -n "$PREV" ] && [ -d "$PREV/api" ] && floor "$PREV"; then
+  if activate "$PREV"; then
+    echo "rolled back: $(head -n1 "$PREV/VERSION")"
+    # a release that failed its checks never stays where a later --rollback would pick it (this log keeps the story)
+    [ "$MODE" = deploy ] && rm -rf "$REL" && echo "removed $REL"
+  else
+    echo "ROLLBACK UNHEALTHY too: check by hand (docs/OPS.md §5)"
+  fi
+else
+  echo "NOT rolled back: $REL stays live; fix forward or roll Caddy back first (docs/OPS.md §5)"
+fi
+exit 1
+}
+main "$@"
+REMOTE
+}
+
+if [[ $MODE == rollback ]]; then
+  echo "→ rollback to ${TARGET:-the release before the live one}"
+  remote rollback "$TARGET"
+  echo "✓ rolled back"; exit 0
+fi
 
 [[ "${1:-}" == "--skip-build" ]] || bash scripts/release.sh
-[[ -f .deploy/VERSION ]] || { echo "no .deploy/ — run scripts/release.sh"; exit 1; }
+SRC=${DEPLOY_SRC:-.deploy}
+[[ -f $SRC/VERSION ]] || { echo "no $SRC/ — run scripts/release.sh"; exit 1; }
+REL=$HOME_DIR/releases/$TS
+UP=$HOME_DIR/releases/.upload-$TS
+q() { printf '%q' "$1"; } # a path inside a remote command line
 
-echo "→ upload $(head -n1 .deploy/VERSION) [$(sed -n 's/^markers=//p' .deploy/VERSION)] to $REL"
-rsync -az --delete .deploy/ "$HOST:$REL/"
-"${SSH[@]}" "chown -R root:root $REL && chmod -R a+rX,go-w $REL"
+echo "→ pre-flight"
+NEED_FILES=0; [[ -d $SRC/api/dist/core/media ]] && NEED_FILES=1
+remote preflight "" "$NEED_FILES"
+
+echo "→ upload $(head -n1 "$SRC/VERSION") [$(sed -n 's/^markers=//p' "$SRC/VERSION")] to $REL"
+# into a staging name, renamed once complete: an upload cut short never looks like a release (an earlier one's
+# leftovers go first)
+"${SSH[@]}" "rm -rf $(q "$HOME_DIR/releases")/.upload-* && mkdir -p $(q "$UP")"
+rsync -az --delete "$SRC/" "$HOST:$UP/"
+"${SSH[@]}" "chown -R root:root $(q "$UP") && chmod -R a+rX,go-w $(q "$UP") && [ ! -e $(q "$REL") ] && mv $(q "$UP") $(q "$REL")"
 
 echo "→ migrate platform + all centers"
-"${SSH[@]}" "cd $REL/api && sudo -u ecms node --env-file=/etc/ecms/api.env dist/cli/migrate.js --all"
+if ! "${SSH[@]}" "cd $(q "$REL/api") && sudo -u $(q "${RUN_AS:-ecms}") node --env-file=$(q "${API_ENV:-/etc/ecms/api.env}") dist/cli/migrate.js --all"; then
+  # migrations are expand-only: the live release keeps running on what did apply
+  "${SSH[@]}" "rm -rf $(q "$REL")" && echo "MIGRATION FAILED: nothing switched, $REL removed" ||
+    echo "MIGRATION FAILED: nothing switched; remove $REL by hand (never made live)"
+  exit 1
+fi
 
-echo "→ switch + restart"
-"${SSH[@]}" bash -s -- "$REL" <<'REMOTE'
-set -e
-REL=$1; PREV=$(readlink -f /srv/ecms/current || true)
-ln -sfn "$REL" /srv/ecms/current
-systemctl restart ecms-api
-for i in $(seq 1 30); do
-  if curl -fs http://127.0.0.1:3000/api/public/health >/dev/null 2>&1; then
-    ls -1dt /srv/ecms/releases/2* 2>/dev/null | tail -n +6 | xargs -r rm -rf
-    echo "healthy: $(head -n1 "$REL/VERSION")"; exit 0
-  fi
-  sleep 1
-done
-echo "UNHEALTHY → rollback to $PREV"; journalctl -u ecms-api -n 40 --no-pager || true
-if [ -n "$PREV" ] && [ -d "$PREV/api" ]; then ln -sfn "$PREV" /srv/ecms/current && systemctl restart ecms-api; fi
-exit 1
-REMOTE
+echo "→ switch + restart (ecms-api, ecms-site)"
+remote deploy "$REL"
 echo "✓ deployed"

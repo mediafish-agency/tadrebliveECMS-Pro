@@ -165,5 +165,21 @@
     "time": "Invalid time",
     "number": "Must be a number"
   },
-  "notFound": { "title": "This screen doesn't exist", "message": "Check the link or go back home", "home": "Home" }
+  "notFound": { "title": "This screen doesn't exist", "message": "Check the link or go back home", "home": "Home" },
+  "icon": {
+    "placeholder": "Icon name, e.g. circle-check",
+    "pick": "Choose an icon",
+    "invalid": "Invalid icon name: lowercase letters, digits and dashes only"
+  },
+  "planFeatures": {
+    "icon": "Icon",
+    "up": "Move up",
+    "down": "Move down",
+    "remove": "Remove feature",
+    "add": "Add a feature",
+    "empty": "No features yet. Add what the plan includes, as it will appear on the pricing page.",
+    "tooMany": "At most {{max}} features",
+    "textRequired": "Feature {{n}}: the Arabic text is required",
+    "iconInvalid": "Feature {{n}}: invalid icon name"
+  }
 }

@@ -1,0 +1,73 @@
+# The platform host (ecms.tadreb.live; ecms.localhost on the front door), docs/SAAS-DESIGN.md §1.2. Two states, the
+# same six arguments (common.caddy); the importing file picks one with ONE word — the "M1.0 switch" (docs/OPS.md §4.2):
+#   platform_spa   Release 0 behaviour: the SPA answers every page. Code with ecms-site can be live behind it.
+#   platform_site  M1.0 and later: the marketing site (ecms-site) at the root, the console at /admin, its old paths
+#                  308 → /admin{uri}. Needs the admin-base-capable release live and ecms-site serving (docs/OPS.md).
+# The path lists mirror @ecms/shared site/paths.ts (SPA_ROOT_PATHS, LEGACY_CONSOLE_PATHS); scripts/test/caddy.spec.ts
+# keeps them equal.
+
+(platform_spa) {
+	import common
+	import api {args[0]}
+	import preview {args[0]}
+	import files {args[3]}
+	import downloads {args[4]}
+	import robots_disallow
+	import spa {args[2]}
+}
+
+(platform_site) {
+	import common
+	import api {args[0]}
+	import preview {args[0]}
+	import files {args[3]}
+	import downloads {args[4]}
+
+	# The console's old URLs (LEGACY_CONSOLE_PATHS): the console now runs under /admin only. {uri} keeps the query.
+	@legacyConsole path /login /m/* /centers/* /settings/* /notifications* /attendance* /reminders* /lms /lms/*
+	handle @legacyConsole {
+		redir * /admin{uri} 308
+	}
+
+	import spa_paths {args[2]}
+	import assets {args[2]}
+
+	# Everything else, `/` included, is the marketing site (it answers with X-ECMS-Renderer: site, its own CSP, its
+	# robots.txt, sitemap and 404 page). A restart of ecms-site is covered by retrying for 2 s; a renderer that hangs
+	# gets 15 s for its headers (then 504); the var marks a request as the site's, so only its failures get the
+	# fallback page.
+	handle {
+		vars ecms_upstream site
+		reverse_proxy {args[1]} {
+			lb_try_duration 2s
+			transport http {
+				response_header_timeout 15s
+			}
+		}
+	}
+
+	# ecms-site down (Caddy raised 502/503/504 itself: no answer within 2 s): the static fallback page, 503. An error
+	# the site answers itself (its 404 / 500 / 503 pages) passes through untouched, and so does any API error. Error
+	# routes run without the site's header directives (common.caddy), so the page's headers are all set here.
+	handle_errors 502 503 504 {
+		@siteDown vars ecms_upstream site
+		handle @siteDown {
+			root * {args[5]}
+			rewrite * /site-fallback.html
+			header {
+				Cache-Control "no-store"
+				Retry-After "30"
+				Strict-Transport-Security "max-age=31536000"
+				X-Robots-Tag "noindex"
+				X-Content-Type-Options "nosniff"
+				X-Frame-Options "DENY"
+				Referrer-Policy "strict-origin"
+				Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+				-Server
+			}
+			file_server {
+				status 503
+			}
+		}
+	}
+}

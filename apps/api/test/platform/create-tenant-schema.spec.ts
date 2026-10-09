@@ -20,6 +20,13 @@ describe('CreateTenantSchema', () => {
     expect(CreateTenantSchema.safeParse({ ...body, subscription: {} }).success).toBe(false);
   });
 
+  it('takes an optional lead id (a positive integer: the lead this center converts)', () => {
+    expect(CreateTenantSchema.parse({ ...body, leadId: 12 }).leadId).toBe(12);
+    expect(CreateTenantSchema.parse({ ...body, leadId: null }).leadId).toBeNull();
+    expect(CreateTenantSchema.parse(body).leadId).toBeUndefined();
+    for (const leadId of [0, -1, 1.5, '12']) expect(CreateTenantSchema.safeParse({ ...body, leadId }).success, String(leadId)).toBe(false);
+  });
+
   it('refuses the new reserved slugs', () => {
     for (const slug of ['pricing', 'signup', 'portal', 'subscription']) {
       expect(CreateTenantSchema.safeParse({ ...body, slug }).success, slug).toBe(false);

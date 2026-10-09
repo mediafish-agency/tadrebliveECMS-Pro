@@ -136,3 +136,6 @@ export function setSecretBoxForTests(box: SecretBox | null): void {
 
 /** AAD of a center's LMS secret: bound to the center's database name. */
 export const lmsSecretAad = (dbName: string): string => `ecms:lms-secret:${dbName}`;
+
+/** AAD of a platform secret (`platform_secrets.key`: odoo.secret, ga4.api_secret…): a sealed value opens only as its key. */
+export const platformSecretAad = (key: string): string => `ecms:platform-secret:${key}`;

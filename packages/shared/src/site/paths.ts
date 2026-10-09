@@ -18,7 +18,7 @@ export const SPA_ROOT_PATHS = ['/admin', '/admin/*', '/signup', '/signup/*', '/s
  * Platform host: the console's old URLs, 308 → `/admin{uri}` once the admin-base-capable release is live (Caddy, M1.0).
  * Everything else on the platform host (including `/`) is ecms-site.
  */
-export const LEGACY_CONSOLE_PATHS = ['/login', '/m/*', '/centers/*', '/settings/*', '/notifications*', '/attendance*', '/reminders*', '/lms/*'] as const;
+export const LEGACY_CONSOLE_PATHS = ['/login', '/m/*', '/centers/*', '/settings/*', '/notifications*', '/attendance*', '/reminders*', '/lms', '/lms/*'] as const;
 
 /** Center hosts: the SPA routes that keep working at the root (they never become site pages). */
 export const CENTER_SPA_ROOT_PATHS = [

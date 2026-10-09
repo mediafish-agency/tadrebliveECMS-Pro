@@ -38,7 +38,7 @@ excerpt_en: Add your team, give each user the right role and adjust what every r
 
 ### المدرس والمبالغ
 
-مهما كانت صلاحياته، لا يرى المدرس أو المساعد المستحقات أو المدفوعات أو المتأخرات في أي شاشة، ولا في البحث أو التصدير.
+مهما كانت صلاحياته، لا يرى المدرس المستحقات أو المدفوعات أو المتأخرات في أي شاشة، ولا في البحث أو التصدير. ولا يرى المساعد المبالغ أيضًا، ما لم تمنحه صلاحياتها.
 
 ## English
 
@@ -71,4 +71,4 @@ The password is shown once only: copy it and send it to the user. At any time: �
 
 ### Teachers and money
 
-Whatever their permissions, teachers and assistants never see dues, payments or overdue amounts on any screen, nor in search or exports.
+Whatever their permissions, teachers never see dues, payments or overdue amounts on any screen, nor in search or exports. Assistants do not see amounts either, unless you grant them those permissions.

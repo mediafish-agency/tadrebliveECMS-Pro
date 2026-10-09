@@ -1,3 +1,69 @@
 {
-  "title": "Center subscription"
+  "title": "Center subscription",
+  "subtitle": "Plan, status and dates",
+  "states": {
+    "trialing": "Trial",
+    "active": "Active",
+    "past_due": "Payment overdue",
+    "read_only": "Read-only",
+    "locked": "Locked",
+    "cancelled": "Cancelled",
+    "ended": "Ended"
+  },
+  "trialEndedBadge": "Trial ended",
+  "periods": {
+    "month": "Monthly",
+    "year": "Yearly"
+  },
+  "plan": "Plan",
+  "state": "Status",
+  "period": "Billing period",
+  "trialEndsAt": "Last day of the trial",
+  "currentPeriodEnd": "Current period ends on",
+  "graceEndsAt": "Grace period ends on",
+  "readOnlyEndsAt": "Read-only ends on",
+  "lockedEndsAt": "Lock ends on",
+  "cancelAtPeriodEnd": "The subscription will be cancelled at the end of the current period.",
+  "days": {
+    "trial": "Days left in the trial: {{n}}",
+    "trialLastDay": "Today is the last day of the trial.",
+    "window": "Days left: {{n}}"
+  },
+  "foundingTitle": "Founding centers plan",
+  "founding": "Your center is a founding center: its subscription is free, with no end date.",
+  "trialNote": "The trial includes every ECMS Pro feature. To keep using the system after it ends, activate the center's subscription.",
+  "trialEndedNote": "The trial has ended, and your center still has every feature. Contact our sales team to activate the center's subscription.",
+  "activeNote": "The center's subscription is active.",
+  "subscribe": "Subscribe now",
+  "contactTitle": "Activate the center's subscription",
+  "contactBody": "Online payment is not available yet. Contact our sales team on WhatsApp and we will activate your center's subscription.",
+  "contact": "Contact us",
+  "contactNoNumber": "Contact the ECMS Pro team to activate your center's subscription.",
+  "whatsappText": "I would like to activate the ECMS Pro subscription of “{{center}}” ({{host}}).",
+  "ownerOnly": "Only the center owner can open this page",
+  "ownerOnlyHint": "Ask the center owner about the center's subscription.",
+  "missing": "This center has no subscription on record",
+  "missingHint": "Contact the ECMS Pro team.",
+  "loadFailed": "We could not load the center's subscription",
+  "retry": "Retry",
+  "banner": {
+    "label": "Center subscription notice",
+    "trial": "Days left in the trial: {{n}}",
+    "trialEnding": "The trial ends soon. Days left: {{n}}",
+    "trialLastDay": "Today is the last day of the trial.",
+    "trialEnded": "The trial has ended.",
+    "pastDue": "The center's subscription period has ended and the renewal is not paid yet.",
+    "readOnly": "The center's subscription is read-only: you can view and export data, not change it.",
+    "readOnlyMember": "The center is read-only right now. Contact the center owner.",
+    "open": "Center subscription",
+    "subscribe": "Subscribe now",
+    "contact": "Contact us",
+    "dismiss": "Hide"
+  },
+  "settings": {
+    "title": "Center subscription",
+    "hint": "Plan and subscription status",
+    "body": "See your center's plan, its subscription status and the trial dates, and activate the subscription from its page.",
+    "open": "View the center subscription"
+  }
 }

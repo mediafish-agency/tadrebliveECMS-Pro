@@ -26,6 +26,14 @@ releases. Counts use «label: {{n}}» (docs/ARABIC-STYLE.md rule 10); dates go t
 | pager.next | التالي | Next |
 | pager.page | الصفحة: {{n}} من {{total}} | Page {{n}} of {{total}} |
 
+Blog categories (`cms_categories`, kind `blog`; the editor's grouping: the site lists posts by date and by tag). A
+post's `tags` hold its Arabic and its English tags; each language's pages show the tags written in its script.
+
+| Category | AR | EN | Posts |
+|---|---|---|---|
+| `news` | أخبار ECMS Pro | ECMS Pro news | `ecms-pro-launch` |
+| `guides` | أدلة عملية | Practical guides | `front-desk-without-queues`, `a-message-after-every-session` |
+
 ## Tag page (`/blog/tag/:tag`)
 
 | Key | AR | EN |

@@ -5,6 +5,8 @@ author_ar: فريق ECMS Pro
 author_en: The ECMS Pro team
 title_ar: ECMS Pro متاح الآن لكل المراكز التعليمية في مصر
 title_en: ECMS Pro is now open to every education center in Egypt
+seo_title_ar: متاح الآن لكل المراكز التعليمية في مصر
+seo_title_en: Now open to every education center in Egypt
 excerpt_ar: نظام عربي لإدارة المراكز التعليمية، من مسح بطاقة الطالب إلى رسالة ولي الأمر، يمكنك تجربته في مركزك 14 يومًا مجانًا.
 excerpt_en: An Arabic-first system for running education centers, from the card scan to the parent’s message, that you can try at your center free for 14 days.
 ---

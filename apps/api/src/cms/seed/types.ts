@@ -1,0 +1,62 @@
+/**
+ * Shapes of the CMS seed (docs/SAAS-DESIGN.md §2.1 «Seed content»): what seed.ts writes into the platform DB on the first
+ * migration that finds `cms_pages` empty. Texts are `L` ({ar, en}); page documents are the block catalog's
+ * (packages/shared/src/site/blocks.ts), already in the form `parsePageDoc()` returns.
+ */
+import type { CmsPageKind, CmsPageNav, CmsPostKind, L, SitePageDoc } from '@ecms/shared';
+
+/**
+ * A marketing page. Its public path is `/` + `slug` (`/en/` + `slug` in English), except the home page (`/`) and the
+ * system pages, which ecms-site looks up by `kind` and never serves at a path of their own.
+ */
+export interface SeedPage {
+  slug: string;
+  kind: CmsPageKind;
+  /** the editor's page name (and breadcrumbs) */
+  title: L;
+  nav: CmsPageNav;
+  langs: ('ar' | 'en')[];
+  /** legal pages: the version recorded with consents; the effective date is the published version's `published_at` */
+  legalVersion: string | null;
+  doc: SitePageDoc;
+}
+
+/** A blog or help category (`cms_categories`). */
+export interface SeedCategory {
+  kind: CmsPostKind;
+  slug: string;
+  name: L;
+  description: L;
+  /** Lucide icon name */
+  icon: string | null;
+  sort: number;
+}
+
+/** A help-center article: content/help.ts (docs/design/copy/help/<file> mirrors it). */
+export interface SeedArticle {
+  /** the deck file that mirrors it */
+  file: string;
+  slug: string;
+  /** a help category slug */
+  category: string;
+  title: L;
+  /** the SEO title part when the title does not fit « | ECMS Pro» in 60 characters (front matter `seo_title_*`) */
+  seoTitle?: L;
+  excerpt: L;
+  /** Markdown */
+  body: L;
+}
+
+/** A launch post: content/blog.ts (docs/design/copy/blog/<file> mirrors it). */
+export interface SeedBlogPost extends SeedArticle {
+  tags: string[];
+  author: L;
+}
+
+/** A legal page's text: content/legal.ts (docs/design/copy/legal/<file> mirrors it). */
+export interface SeedLegalText {
+  file: string;
+  key: 'terms' | 'privacy' | 'refund' | 'cookies';
+  /** Markdown */
+  body: L;
+}

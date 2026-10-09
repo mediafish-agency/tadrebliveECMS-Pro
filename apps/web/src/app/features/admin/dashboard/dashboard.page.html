@@ -1,0 +1,156 @@
+<div class="page dash enter" [attr.data-testid]="TID.dashboard">
+  <ecms-page-header [title]="'platform.dashboard.title' | transloco"
+                    [subtitle]="data() ? ('platform.dashboard.updated' | transloco: { at: (data()!.computedAt | appDate: 'datetime') }) : null">
+    <button tuiButton type="button" appearance="secondary" iconStart="@tui.refresh-cw" (click)="load()" [loading]="loading()">
+      {{ 'platform.dashboard.refresh' | transloco }}
+    </button>
+  </ecms-page-header>
+
+  @if (partial()) {
+    <div class="notice info"><tui-icon icon="@tui.info" /><span>{{ 'platform.dashboard.partial' | transloco }}</span></div>
+  }
+
+  @if (failed()) {
+    <div tuiCardLarge class="panel">
+      <ecms-empty-state icon="cloud-off" [title]="'platform.dashboard.loadError' | transloco" message="">
+        <button tuiButton type="button" appearance="secondary" iconStart="@tui.refresh-cw" (click)="load()">{{ 'common.retry' | transloco }}</button>
+      </ecms-empty-state>
+    </div>
+  } @else {
+    @for (g of (show().money ? kpiGroups() : []); track g.key) {
+      <section class="kpi-group" [attr.aria-labelledby]="'kpi-group-' + g.key">
+        <h2 class="overline" [id]="'kpi-group-' + g.key">{{ 'platform.dashboard.kpiGroups.' + g.key | transloco }}</h2>
+        <div class="kpis stagger" [style.--n]="g.kpis.length">
+          @for (k of g.kpis; track k.key) {
+            @let meta = KPI_META[k.key];
+            @if (meta.link) {
+              <a class="kpi-link" [routerLink]="meta.link">
+                <ecms-kpi-card [label]="'platform.dashboard.kpi.' + k.key | transloco" [value]="value(k)" [icon]="meta.icon" [tone]="tone(k)"
+                               [hint]="hint(k)"
+                               [attr.data-testid]="TID.kpi(k.key)" />
+              </a>
+            } @else {
+              <ecms-kpi-card [label]="'platform.dashboard.kpi.' + k.key | transloco" [value]="value(k)" [icon]="meta.icon" [tone]="tone(k)"
+                             [hint]="hint(k)"
+                             [attr.data-testid]="TID.kpi(k.key)" />
+            }
+          }
+        </div>
+      </section>
+    }
+
+    <div class="cols" [class.single]="!show().alerts || !show().funnel">
+      @if (show().alerts) {
+        <ecms-alerts-card [limit]="6" [items]="data()?.alerts ?? []" (acked)="onAcked($event)" />
+      }
+
+      @if (show().funnel) {
+      <section tuiCardLarge class="panel" [attr.data-testid]="TID.funnel" [attr.aria-busy]="!data()">
+        <header tuiHeader class="panel-head">
+          <hgroup tuiTitle>
+            <h2 class="ttl">{{ 'platform.dashboard.funnel.title' | transloco }}</h2>
+            <p tuiSubtitle class="sub">{{ 'platform.dashboard.funnel.subtitle' | transloco: { days: data()?.funnel?.days ?? 30 } }}</p>
+          </hgroup>
+        </header>
+        @if (!data()) {
+          <span class="sk sk-block" [tuiSkeleton]="true"></span>
+        } @else if (funnelEmpty()) {
+          <p class="empty"><span class="empty-ico"><tui-icon icon="@tui.filter" /></span>{{ 'platform.dashboard.funnel.empty' | transloco }}</p>
+        } @else {
+          <ol class="bars">
+            @for (r of funnel(); track r.step) {
+              <li class="bar-row">
+                <span class="bar-label">{{ 'platform.dashboard.funnel.steps.' + r.step | transloco }}</span>
+                <span class="bar-track" aria-hidden="true"><span class="bar" [style.inline-size.%]="r.pct"></span></span>
+                <span class="bar-value">
+                  <strong>{{ r.count | num }}</strong>
+                  @if (r.fromPrevious !== null) { <small>{{ r.fromPrevious | num: 1 : 'percent' }}</small> }
+                </span>
+              </li>
+            }
+          </ol>
+          <p class="caption">{{ 'platform.dashboard.funnel.note' | transloco }}</p>
+        }
+      </section>
+      }
+    </div>
+
+    @if (show().money) {
+    <section tuiCardLarge class="panel" [attr.data-testid]="TID.series">
+      <header tuiHeader class="panel-head">
+        <hgroup tuiTitle>
+          <h2 class="ttl">{{ 'platform.dashboard.series.title' | transloco }}</h2>
+          <p tuiSubtitle class="sub">{{ 'platform.dashboard.series.subtitle' | transloco }}</p>
+        </hgroup>
+      </header>
+      @if (!data()) {
+        <span class="sk sk-chart" [tuiSkeleton]="true"></span>
+      } @else {
+        <div class="multiples">
+          @for (c of series(); track c.key) {
+            <ecms-series-chart [title]="'platform.dashboard.series.' + c.key | transloco" [points]="c.points" [unit]="c.unit"
+                               [emptyText]="'platform.dashboard.series.empty' | transloco" />
+          }
+        </div>
+      }
+    </section>
+    }
+
+    <div class="cols even" [class.single]="!show().leads">
+      @if (show().leads) {
+      <section tuiCardLarge class="panel" [attr.data-testid]="TID.leadsByStatus">
+        <header tuiHeader class="panel-head">
+          <h2 tuiTitle class="ttl">{{ 'platform.dashboard.leads.title' | transloco }}
+            @if (data()) { <span class="badge num">{{ leadsTotal() | num }}</span> }
+          </h2>
+          <a class="more nudge-chevron" routerLink="/leads/board">{{ 'platform.dashboard.leads.board' | transloco }}<span class="chevron" aria-hidden="true"></span></a>
+        </header>
+        @if (!data()) {
+          <span class="sk sk-block" [tuiSkeleton]="true"></span>
+        } @else if (!leadsTotal()) {
+          <p class="empty"><span class="empty-ico"><tui-icon icon="@tui.contact-round" /></span>{{ 'platform.dashboard.leads.empty' | transloco }}</p>
+        } @else {
+          <ul class="bars wide-label">
+            @for (r of leads(); track r.status) {
+              <li class="bar-row">
+                <span class="bar-label"><ecms-status-badge [value]="r.status" [options]="LEAD_STATUS_OPTIONS" /></span>
+                <span class="bar-track" aria-hidden="true"><span class="bar" [style.inline-size.%]="r.pct"></span></span>
+                <span class="bar-value"><strong>{{ r.count | num }}</strong></span>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+      }
+
+      <section tuiCardLarge class="panel" [attr.data-testid]="TID.webVitals">
+        <header tuiHeader class="panel-head">
+          <hgroup tuiTitle>
+            <h2 class="ttl">{{ 'platform.dashboard.vitals.title' | transloco }}</h2>
+            <p tuiSubtitle class="sub">{{ 'platform.dashboard.vitals.subtitle' | transloco }}</p>
+          </hgroup>
+        </header>
+        @if (!data()) {
+          <span class="sk sk-block" [tuiSkeleton]="true"></span>
+        } @else {
+          <div class="vitals">
+            @for (v of vitals(); track v.key) {
+              <div class="vital">
+                <span class="vital-name">{{ 'platform.dashboard.vitals.' + v.key | transloco }}</span>
+                <span class="vital-value num">
+                  @if (v.value === null) { — }
+                  @else if (v.key === 'cls') { {{ v.value | num: 3 }} }
+                  @else { {{ 'platform.dashboard.vitals.ms' | transloco: { n: (v.value | num: 0) } }} }
+                </span>
+                <span tuiBadge tuiStatus size="s" [appearance]="vitalAppearance(v.rating)">
+                  <tui-icon [icon]="'@tui.' + vitalIcon(v.rating)" />{{ 'platform.dashboard.vitals.rating.' + v.rating | transloco }}
+                </span>
+              </div>
+            }
+          </div>
+          <p class="caption">{{ 'platform.dashboard.vitals.samples' | transloco: { n: (vitalSamples() | num) } }}</p>
+        }
+      </section>
+    </div>
+  }
+</div>

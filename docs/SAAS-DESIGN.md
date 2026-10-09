@@ -376,6 +376,11 @@ Contract tests:
     - Video posters: when a section is saved, the API fetches the YouTube thumbnail once into `cms_media`/`site_media`. Only `https://i.ytimg.com/vi/<id>/hqdefault.jpg` is allowed, with `<id>` matching `^[A-Za-z0-9_-]{11}$`, no redirects and a size cap. The editor can require an uploaded poster instead.
     - Maps show a self-hosted placeholder image.
   - There are **no inline scripts**. Configuration travels in `<script type="application/json" id="ecms-site">`, and JSON-LD is a data block.
+  - **Accepted deviation (Phase 1 integration): `/signin`** (not its find view `?find=1`) adds the center hosts to
+    `form-action`: `https://*.<TENANT_BASE_DOMAIN>` (development `http://*.<base>:*`). Its sign-in form is a GET that
+    answers 302 to the center's `/admin/login`, and browsers enforce `form-action` on a form's redirect target too, so
+    `'self'` alone blocked the sign-in (found by the front-door e2e). Only that view gains it; every other page keeps
+    the policy above exactly.
   - The SPA CSP stays exactly as it is.
 - **Referrer-Policy** on site pages: `strict-origin-when-cross-origin`. The API keeps helmet's `no-referrer`.
 
@@ -493,6 +498,10 @@ Contract tests:
 - **Fallback** if no role can be created: the app role with `default_transaction_read_only=on`. That guards against bugs only, not against a compromise.
 
 ### 2.2 Platform DB: `0003_odoo_billing.sql` (Phase 2)
+
+> **Numbering (Phase 1 integration):** `0003` went to `0003_otp_sms_template.sql` (data only: the one-SMS OTP
+> template). This migration ships as the next free number (`0004_odoo_billing.sql`) and §2.3's as
+> `0005_site_publications.sql`; the planned names below stay as written.
 
 | Table | Columns and constraints |
 |---|---|

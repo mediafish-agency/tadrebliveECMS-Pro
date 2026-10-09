@@ -428,6 +428,10 @@ the mock is trimmed as that row says and the catalog keeps the (optional) field.
   in-place edit: drizzle tracks applied migrations by the journal `when`, not by content, so an edited 0002 never
   re-applies to a database that already ran it. The review round edited 0002 only where the produced schema is
   identical (the pg_trgm block now turns every failure into a warning; header comments).
+- **`0003_otp_sms_template.sql`** (integration, data only): moves the stored `otp` row's Arabic SMS template from 0002's
+  default (two SMS parts) to today's one-part default, only while it is still 0002's text; version + 1; idempotent
+  (`test/platform/migration-0003.int.spec.ts`). **Numbering:** the design's planned `0003_odoo_billing` (Phase 2) and
+  `0004_site_publications` (Phase 3) take the next free numbers (0004, 0005) when they are written.
 - **The shared dev DB `ecms_platform` is already at 0002** (applied with hash `f494ee79…` by two older specs that
   migrated the default platform DB during a full vitest run of this branch; `founding_cutoff` 2026-10-08T19:58:27+03:00,
   so the local e2e centers created before it got founding subscriptions). Its schema equals what the frozen 0002
@@ -521,6 +525,166 @@ interface RenderResult { status: number; headers: Record<string, string>; html: 
   through the lead) and replaces the placeholder bodies; **A2 imports nothing else from site-kit.** Until S1 lands, the
   bodies are a placeholder (an escaped page listing the sections) with the real headers, so A2's preview works end to
   end. `apps/api/test/site/site-kit-api.spec.ts` pins the above for both (S1 inherits it with `test/site/**`).
+- **Additions (S1, integrated in `saas-p1-int`; all additive):** a third entry point **`renderPlatformView(input:
+  PlatformViewRenderInput)`** (ecms-site's own views — blog index / tag / post, help hub / category / article / search,
+  `/signin` and its find view, the built-in 404 / 500; `preview: false` only, so the API's post preview stays a page of
+  the draft); optional inputs **`tracking?`** (the landing URL's `TRACKING_QUERY_KEYS`, only for a page with a lead
+  form, never cached; the preview passes none) and **`posts?: SitePostsView`** (published posts + categories for
+  `blog-latest` / `help-search`; the preview passes the LIVE ones, loaded with ecms-site's own `site/db.ts`
+  `POSTS_SQL` / `CATEGORIES_SQL` and `site/store.ts` `sitePostsView()`); `RenderResult.skipped?` (sections left out
+  live, for ecms-site's log); exports `sitePagePath()`, `deriveSiteKey()` (= A2's `siteKeyFrom()`: HKDF, empty salt,
+  info `ecms:site-key`; the vector for 32 bytes of 7 is `06nGWvLkUJi3hQYxiu_vCSe3H27eSvihxK499mQRzL0`, pinned in
+  `test/cms/tokens.spec.ts`, `test/site/server.spec.ts` and `scripts/test/deploy.spec.ts`), `SITE_PAGE_TYPES` /
+  `isSitePageType` / `SitePageType` (re-exported from shared) and the view types.
+- **The preview frame** (integration): `SiteClientConfig.preview: true` only in a `renderPreviewDocument()` page;
+  `site.js` then runs the preview bridge of `preview-protocol.ts` — `ready` (section ids, height), `select`, `link`
+  (navigation is blocked), `scroll` (debounced, for `#y=`), all with `source: 'ecms-preview', v: 1` and targetOrigin
+  `'*'`; it obeys `highlight` (sets `[data-ecms-selected]`, outlined by the site stylesheet) and `scroll-to` only when
+  `event.source === parent`. The live sites never run it.
+
+### Platform console API (A3, `PlatformConsoleModule`)
+- **Roles.** `PlatformAccounts` (`auth/accounts.ts`) maps `platform_admins.role` through `platformPermsFor()`: only the
+  owner is `isOwner` and holds `*`; `SessionUser.roles` = `[role]`, `perms` = the role's list (the console hides what a
+  role cannot use with `userCan()`). The engine checks `<model>:<action>` on the platform host too (`registry/scope.ts`)
+  and audits platform writes in `platform_audit` as `<model>.<action>` (`registry/write/audit.ts`).
+- **Endpoints** (all `@PlatformApi()` + `@Can`): `POST API.platform.staff.create` / `resetPassword(id)` (staff:manage;
+  a generated one-time password, shown once; a reset revokes the member's tokens and sessions); `GET API.platform.
+  dashboard` / `badges` (dashboard:read; KPIs and series need `saas-subscription:read`, the funnel `signup:read`, the
+  leads `lead:read`, the alerts `ops-alert:read` — empty / null otherwise; a badge is 0 without its read permission);
+  `GET|PUT API.platform.settings(key)` (settings:platform; PUT `PlatformSettingWrite {value, version}`, 409
+  `setting_stale`; `founding_cutoff` read-only; bumps the platform site epoch for `brand`, `signup`, `lifecycle`,
+  `analytics`); `GET API.platform.secrets`, `PUT API.platform.secret(key)` (secrets:manage; analytics keys only, Odoo
+  keys 403 `secret_cli_only`; sealed with AAD `platformSecretAad(key)`; never returned); `POST API.platform.
+  opsAlertAck(id)` (ops-alert:ack). Errors: `PLATFORM_CONSOLE_ERROR_CODES`.
+- **Staff edits** go through the engine model `platform-admin` (create off): `StaffHooks` require staff:manage, keep
+  one active owner (409 `last_owner`), sign the member out on a role change or an archive (an archive also moves the
+  token version, so a restore revives no old access token), audit `staff.*`.
+- **Route inventory** `apps/api/test/auth/route-inventory.spec.ts`: every route with its `ecms:*` decorators against
+  the committed `route-inventory.snap.txt`; a WP that adds or re-decorates a route updates it with `-u` and the diff
+  is reviewed at integration. Every `/api/platform/*` route must be `@PlatformApi()` + `@Can(<a platform permission>)`.
+
+### Phase 1 integration (`saas-p1-int`, the lead)
+Merged on top of int 03f02ef, in this order: A3, A1, A2, C1b, S1, W3, I1, then W1 and W2 (after their reviews). The
+proposals of every WP's report that touch p1-0 files are applied here; **the WP-local stand-ins are gone** — use the
+shared names below.
+- **Shared additions.** `routes.ts`: `API.publicSite.formToken` (GET `FormTokenResponse`, any host), `API.saas.signup.
+  config` (GET `SignupConfigResponse {mode, texts, legalVersions, salesWhatsApp}`) and the documented `slug` query
+  (`?s=` + `&id=` holds it; `?name=&nameEn=` suggests), `API.platform.opsAlertAck(id)`, `API.platform.health` (GET
+  `PlatformHealthDto`), `API.platform.cms.{postPreviewToken, postShareLink}(id)` and `youtubePoster` (POST
+  `CmsYoutubePosterRequest`). `commerce.ts`: `SignupConfigResponse`, `FormTokenResponse`, the `otp_delivery_failed`
+  rule (502; on signup step 1 with `details: {signupId, resendAfterSec}` — the wizard goes on to step 2). `cms.ts`:
+  `CMS_ERROR_CODES` + `cms_key_missing` (503), `cms_poster_unavailable` (502); `CMS_MEDIA_UPLOAD_FIELDS` (the multipart
+  names `original`, `w<width>`, `og`, `meta`); `CmsYoutubePosterRequest`; `SeoDefaultsGlobal.titleTemplate`
+  (`{{page}}` / `{{site}}`; without `{{page}}` seoTitle() applies). `site/dto.ts`: **`SITE_PAGE_TYPES` /
+  `SitePageType` / `isSitePageType()`** (the closed RUM list; site-kit `page-types.ts` re-exports it and maps the CMS
+  kinds; `SiteClientConfig.pageType` and `RumBeacon.pageType` are typed with it; A1's RUM intake refuses anything else).
+  `site/paths.ts`: `LEGACY_CONSOLE_PATHS` gains the exact `/lms` (Caddy `@legacyConsole` too). `platform-console.ts`:
+  `PlatformAlertAckResponse`, `PLATFORM_CONSOLE_ERROR_CODES`, **`PlatformHealthDto`** (W1's `PlatformHealthView` shape,
+  every part filled; `renderer` / `db` null when unavailable). `platform-settings.ts`: `PlatformSettingWrite`.
+  `platform-perms.ts`: every role reads `platform-admin`. `testids.ts`: `TID.admin` holds W1's page ids (dashboard,
+  subscription panel, plans, leads, signups, settings, staff, audit, health). API: `OPS_ALERT_KINDS` +
+  `shadow_transition`, `cms_publish_failed`; ONE `platformSecretAad()` (`core/crypto/secret-box.ts`).
+- **Markdown: no `markdown-it` (decision).** docs/SAAS-DESIGN.md §1 item 12 planned `markdown-it` as the one new
+  runtime dependency; Phase 1 keeps S1's reviewed emulation instead: `apps/api/src/site-kit/richtext.ts` renders the
+  subset the editor offers (`MARKDOWN_TOOLBAR`) and the seeded posts use, with `MARKDOWN_OPTIONS` (`html: false`,
+  linkify with `fuzzyLink: false`, `validateLink` = `isSafeHref`, images `isAllowedImageSrc`, no typographer), in
+  **linear time** (the S1 review's blocker fix 42f6388: no CMS body can freeze ecms-site or the API preview;
+  `apps/api/test/site/richtext.spec.ts` holds the timing and depth cases). Why: no new dependency in the ~150 MB
+  ecms-site process or the API, and one renderer for the live site and the preview. A2's publish check
+  (`cms/markdown.ts`) stays a conservative scanner of every destination markdown-it would link (a bare `www.` /
+  `http://` blocks publish although the renderer shows it as text — accepted). W2's editor preview is approximate
+  (`markdown-lite.ts`); the iframe preview is the exact one. Adding markdown-it later changes `site-kit/richtext.ts`
+  only (and may replace the scanner), through the lead.
+- **Counted nouns (ARABIC-STYLE rule 10).** `@ecms/shared` `arCountForm()` / `countForm()` / `CountForm` (from W3's
+  `subscription.view.ts`, which re-exports them): one wording per form (1, 2, 3–10, 11–99, 100+ by the last two
+  digits). site-kit `COUNTED.{days, daysFor, seconds}` + `countedHtml()`; the trial line / tag and «إعادة الإرسال بعد
+  {{time}}» (site.js picks `seconds.<form>` from the client texts) use them; the copy deck lists the forms.
+- **A1 (commerce) as integrated.** Public, platform host: `GET API.saas.plans`, the signup wizard (`start`, `verify`,
+  `otp/resend`, `status`, `complete`, `slug`, **`config`**), find-center (`start`, `verify`), leads (JSON and the no-JS
+  form, 303 to a same-site `sourcePath` only); any host: `form-token`, `collect` (after consent), `rum` (no cookie;
+  `pageType` must pass `isSitePageType()`). Tenant: `GET /api/subscription` (the center's view), `POST
+  /api/auth/handoff` (public: redeems the signup → center token). Platform: signups approve / reject, subscription
+  detail + overrides, Odoo ping / test-otp (A1's own `@PlatformApi` + `@Can`). The plan and platform-settings writes
+  bump the site epoch through the CMS's ONE `bumpSiteEpoch()` (purge after the commit). **Center creation (console):**
+  `subscription.planCode: 'founding'` also needs `subscription:override` (403 otherwise: support creates standard
+  trials only); `CreateTenantRequest.leadId` converts a lead — `lead:update` (403 otherwise), then in the create's own
+  transaction `commerce/leads convertLead()` locks the lead, sets `leads.tenant_id`, marks it `won` (+ `closed_at`, a
+  `status` activity by the admin) unless it already is; 422 `lead_not_found`, 409 `lead_converted` (another center:
+  the whole create rolls back); the `tenant.created` audit names the lead (`PLATFORM_CONSOLE_ERROR_CODES` + both
+  codes). NOT done: storing the signup language into the owner's settings (a new platform migration, the next free
+  number).
+- **A2 (CMS, media, preview) as integrated.** Preview tokens name their target: `v1.<scope>.<page|post>.<id>.<exp>.
+  <e|s>` (a page token never opens the post with the same id); `POST …/posts/:id/{preview-token, share-link}`
+  (cms:edit) preview a post's Markdown DRAFT as a page of `rich-text` sections at its public path; every preview render
+  gets the live `posts`. Redirects are stored in their WHATWG serialization (`fromPath` = `cmsRedirectFrom()` of the
+  serialized path; ASCII only), and ecms-site normalizes a row written outside the hook the same way. `publishAt` and
+  the announcement window are ISO 8601 instants with an offset. Engine writes of `cms-redirect`, `cms-category` and a
+  live post's fields are audited in `platform_audit` after the commit. A re-upload never rewrites a live item's
+  files. Left as decisions: a scheduled publish ships the draft as it is at fire time (no unschedule endpoint); a
+  published post's title / excerpt / tags / cover / SEO go live on save; the Markdown scanner's false positive on a
+  bare `www.` / `http://`; orphan files after a failed upload; no storage quota.
+- **A3 (console API) as integrated.** The engine checks `<model>:<action>` on the platform host and audits platform
+  writes (`registry/scope.ts`, `registry/write/audit.ts`); `apps/api/test/platform-admin/roles.int.spec.ts` runs the
+  role matrix (`ENGINE_CHECKS_PLATFORM_PERMS = true`). Every role reads `platform-admin` (`platform-admin:read`).
+  **`GET API.platform.health`** (ops-alert:read) answers `PlatformHealthDto`: the provisioning queue, OTP use against
+  its budgets, the renderer (its loopback `/__site/health` with the site key: epoch, HTML cache; null when
+  unreachable), platform DB connections, the
+  jobs. The route inventory snapshot lists every merged route (reviewed: every non-public `/api/platform` route is
+  `@PlatformApi()` + a grantable `@Can`).
+- **S1 (ecms-site) as integrated.** One immutable snapshot of the published content, reloaded on an epoch change (15 s
+  poll or the API's purge, `X-ECMS-Site-Key`); **the port opens only after the first load** (a restart is Caddy's
+  retry, then its fallback page; `deploy/site-check.mjs` waits for it); `SITE_DATABASE_URL`'s own `options` are merged
+  with `SITE_SESSION_OPTIONS` (ours last: the statement / lock / idle-in-transaction timeouts always apply); the unit
+  runs with `NODE_ENV=production` (I1). **CSP:** `/signin` (not its find view) adds the center hosts to `form-action`
+  (`https://*.<TENANT_BASE_DOMAIN>`; development `http://*.<base>:*`): its GET answers 302 to the center's
+  `/admin/login`, and browsers enforce `form-action` on a form's redirects — found by the front-door e2e; every other
+  page keeps the §1.6 policy exactly. `docs/SITE.md` is the operators' reference.
+- **I1 (infra) as integrated.** Caddy split into `deploy/caddy/{common,api,files,spa,platform,center,wildcard-tls}.
+  caddy` with the platform block's state switch (`import prod platform_spa` = Release 0, `platform_site` = M1.0;
+  `deploy-caddy.sh` refuses M1.0 until ecms-site answers `/` 200 HTML); `/__site` never leaves Caddy (also as sent);
+  the local front door `:4400` (`deploy/local-caddy/run.sh`); the ecms-site unit (`LoadCredential`, systemd ≥ 247,
+  skipped when the release has no `dist/site/main.js`); `deploy.sh` ships `dist/site` + `deploy/site-check.mjs`, checks
+  and rolls back both processes, refuses a media-storing release without an absolute, writable `FILES_DIR`.
+  `site-check.mjs` imports `api/dist/cms/site-key.js` (`siteKeyFrom`, A2) and `api/dist/site-kit/site-key.js`
+  (`deriveSiteKey`, S1): keep both names. Specs: `scripts/test/{caddy,deploy,front-door}.spec.ts` +
+  `scripts/test/fixtures/**` (the real `caddy`: `CADDY_BIN`, `.tmp/caddy-bin/caddy` or PATH; the running door's contract with
+  `FRONT_DOOR=http://ecms.localhost:4400`, `FRONT_DOOR_CENTER=<slug>.ecms.localhost`), and `ops.spec.ts`. Rollout order: `docs/OPS.md` §2.1.
+- **W1 (the /admin console) as integrated.** The stand-ins are gone: `features/admin/admin-tid.ts` is `TID.admin`, the
+  alert ack / health calls use `API.platform.opsAlertAck(id)` / `API.platform.health` typed `PlatformHealthDto`, a
+  setting is saved as `PlatformSettingWrite`. `features/views.ts`: `FORM_OVERRIDES.tenant` → `admin/centers/
+  center-detail.page`, `saas-plan` → `admin/plans/plan-edit.page` (`PlanEditPage`), `lead` → `admin/leads/lead.page`
+  (`LeadPage`); `CREATE_ROUTES['saas-plan'] = '/plans/new'`; `features/platform-admin/` is deleted. **Console home per
+  role** (`core/auth/landing.ts` `platformHome()`): the dashboard for every role (each holds `dashboard:read`) except
+  the content role (`cms:edit` without `tenant:read`), which opens `/admin/content/pages`; used after sign-in, by the
+  `''` route, by the shell's «/» and by a refused console page (`requirePlatformPerm`). The route-move e2e expects
+  `/admin/dashboard` after the platform sign-in, then opens `/admin/m/tenant`. `PlatformHealthDto.odooHost` (A3:
+  `ODOO_API_URL`'s host only — no scheme, path, user-info or key) shows in «التكاملات» and «الحالة». The login page
+  (W3) names its textboxes through `engine/form/label-for.ts` `LabelFor`, like every console textfield.
+- **W2 (the CMS editor) as integrated.** `cms-api.ts` / `image-prepare.ts` use `API.platform.cms.{postPreviewToken,
+  postShareLink, youtubePoster}`, `CmsYoutubePosterRequest` and `CMS_MEDIA_UPLOAD_FIELDS`; the content screens' test
+  ids moved into `TID.cms` (`nav`, `newPost`, `postRow`, `newRedirect`, `globalSave`, `globalPublish`, `secret`,
+  `analyticsSave`, `createSystemPage`); the post editor's iframe preview (the draft as a page of `rich-text` sections)
+  replaces the approximate one where the API serves it. `apps/web/proxy.conf.json` sends `/files` to ecms-site's dev
+  port (3001; it serves `FILES_DIR` in development) so the editor's images show under `ng serve` (docs/SITE.md).
+  **zod runs jitless in the SPA** (`apps/web/src/zod-jitless.ts`, main.ts's FIRST import): zod 4 probes
+  `new Function('')` when it builds its first object schema; the SPA's CSP has no `'unsafe-eval'`, so the CMS and
+  platform-settings screens logged a CSP violation (found by the front-door e2e). Keep it first in main.ts.
+- **Registry (integration).** A many2one may display a COMPUTED field of its target (`registry/query/fields.ts`: a
+  derived table keeps the computed SQL's own `t`; display, `ilike` filters, order and groups work): `saas-plan` is named
+  by `nameAr` (its `rec` and the `planId` cells of `saas-plan-price` / `saas-subscription`), `tenant.subscriptionPlan`
+  shows the plan's Arabic name, `cms-category` by `nameAr` (`rec` and `cms-post.categoryId`). `platform-audit`:
+  `many.ar` «سجل العمليات» (the menu's word); `action` is a selection labelled with `PLATFORM_AUDIT_ACTION_OPTIONS`
+  (W1's texts, moved into the registry; the audit dialog reads them) and **open** — `FieldDef.openOptions`: the
+  options label the known values, any other stored value (the engine's `<model>.<action>` rows, later actions) is
+  valid in a filter or a group and shows its code.
+- **OTP SMS template.** `DEFAULT_PLATFORM_SETTINGS.otp.smsTemplate.ar` = «رمز التحقق في ECMS Pro: {{code}}. صالح لمدة
+  5 دقائق، لا تشاركه مع أحد.» (68 characters with the code: one UCS-2 part; 0002's was two); migration 0003 above.
+- **Dev tooling.** `scripts/dev/odoo-ecms.sh -d <db>` adds `--db-filter=^<db>$` (unless a filter is given): the conf's
+  filter is `finance199`, which served another database's test requests.
+- **Billing (pre-existing bug, fixed here).** A whole-center monthly run inserts its charges in statements of
+  `INSERT_CHUNK` (1000) rows, in the same transaction: one INSERT of a big center passed PostgreSQL's 65 535 bind
+  parameters ("bind message has N parameter formats but 0 parameters").
+  `refund_sources` rows are written newest payment first (their id order is the draw order).
 
 ### Odoo channel: `docs/ODOO-ECMS-API.md` v1 (p1-0's; read-only for O1 and A1)
 - Frozen: transport and auth (JSON-RPC `POST {ODOO_API_URL}`, `publickey` + `Authorization: Bearer`), the validation
@@ -554,7 +718,8 @@ interface RenderResult { status: number; headers: Record<string, string>; html: 
   referenced by `index.html`); `site.css`'s fonts are `url("./media/rubik-<subset>-wght-normal-<HASH>.woff2")` — the
   same files the SPA uses, resolving from `/site.css` to `/media/…`. ecms-site hashes the two files at boot
   (`/site.css?v=<sha8>`).
-- `proxy.conf.json`: `/files`, `/__preview`, `/downloads/` → the API (the exact `/downloads` stays the SPA's redirect).
+- `proxy.conf.json`: `/__preview`, `/downloads/` → the API (the exact `/downloads` stays the SPA's redirect); `/files` →
+  ecms-site's dev port 3001 (integration: the API never serves `/files`; ecms-site does in development).
 - `shared/ui/provision-checklist.ts` (moved from features/platform-admin; brings the `platform` scope). i18n scopes
   `cms`, `signup`, `subscription` (a `title` only); admin strings extend `platform`.
 
@@ -572,7 +737,7 @@ the short colloquial words مش، ده، دي، زي match only bare, so «لد�
 |---|---|---|
 | **p1-0 lead** | `packages/shared/**`, `apps/api/src/db/*.schema.ts`, `apps/api/drizzle/**`, `package.json` files and the lockfile, `apps/api/src/app.module.ts`, `apps/api/src/config/env.ts`, `apps/api/src/core/tenancy/**`, `apps/api/src/registry/{scope,hooks}.ts`, `apps/api/src/platform/{ops-alerts,startup-checks,validation}.ts`, `apps/api/src/auth/boot.controller.ts`, `apps/web/src/app/app.routes.ts` (except R0's `/design` line), `apps/web/src/app/core/context/**`, `apps/web/angular.json`, `apps/web/proxy.conf.json`, `apps/web/tsconfig.site.json`, `docs/CONTRACTS.md`, `docs/ARABIC-STYLE.md`, **`docs/ODOO-ECMS-API.md`**, `scripts/dev/site-ro-{role,grants}.sql`, `apps/api/src/db/{platform-db,migrator}.ts`, `apps/api/src/registry/write/coerce.ts`, `apps/web/src/app/shared/forms/validators.ts`, the p1-0 tests listed above | Contract changes only through the lead. The review round also changed `tls-ask.controller.ts` (A1's) by one line (`concurrency: 1`) before A1 branched. |
 | **R0 release 0** (running in parallel) | `apps/web/src/app/app.config.ts`, the `/design` route line of `app.routes.ts`, `deploy/**` (incl. `deploy/api.env.example`), `scripts/deploy*.sh` | Merged (int a90dd65); then I1 inherits `deploy/**`. The p1-0 keys of `deploy/api.env.example` were added by the lead in p1-0b (commented placeholders), before I1 takes it. **Spike 2** (§9: base `/admin` with lazy chunks, transloco, `/print` `window.open`, notification links) is R0's: its route-move e2e (`saas-r0` 82dac62) covers chunks, i18n and API calls; `/print` and the notification links are asserted again by Q1's `links-regression`. |
-| **I1 infra** | `deploy/**` (after R0), `scripts/{release,deploy,deploy-caddy}.sh`, `deploy/local-caddy/**`, `deploy/systemd/ecms-site.service`, `docs/OPS.md` | `api.env.example` already lists the new env keys (p1-0b): uncomment what production sets (`FILES_DIR=/var/lib/ecms/files` at least); ship `dist/site/main.js`; the ecms_site_ro DBA step + grant re-apply (`scripts/dev/site-ro-grants.sql`, never `site-ro-role.sql`) in the runbook. **Spike 3** (§9): the VPS Caddy version supports `log_skip`, `handle_errors` and `not path */` (read-only SSH). |
+| **I1 infra** | `deploy/**` (after R0), `scripts/{release,deploy,deploy-caddy}.sh`, `deploy/local-caddy/**`, `deploy/systemd/ecms-site.service`, `deploy/site-check.mjs`, `docs/OPS.md`, `scripts/test/{caddy,deploy,front-door}.spec.ts`, `scripts/test/fixtures/**` | `api.env.example` already lists the new env keys (p1-0b): uncomment what production sets (`FILES_DIR=/var/lib/ecms/files` at least); ship `dist/site/main.js`; the ecms_site_ro DBA step + grant re-apply (`scripts/dev/site-ro-grants.sql`, never `site-ro-role.sql`) in the runbook. **Spike 3** (§9): the VPS Caddy version supports `log_skip`, `handle_errors` and `not path */` (read-only SSH). |
 | **A1 commerce core** | `apps/api/src/commerce/**` (incl. `commerce.module.ts`), `apps/api/src/platform/{tenants.service,tls-ask.controller,platform.module}.ts`, `apps/api/src/cli/odoo-credentials.ts`, `apps/api/test/commerce/**`, `apps/api/test/fakes/fake-odoo-server.ts` | Hooks of `saas-plan`, `saas-plan-price`, `lead`, `lead-activity`, `signup` live in commerce/** (the plan hooks re-check `name` / `tagline` / `features` with `registry/json-widgets.ts`). `platform.module.ts` is A1's for the DI wiring between TenantsService and the subscription service. The Odoo client and the fake follow `docs/ODOO-ECMS-API.md` v1 (read-only). Also **`docs/SALES.md`** (a §9 step-0 doc, moved to A1 by the review: how signups, leads, plans, trials and founding centers are operated). **Stage 2 (p1-0b):** the subscription overrides `POST /api/platform/subscriptions/:tenantId/*`, signup approve / reject and the Odoo integration endpoints (ping, test-otp), in commerce/** (below). |
 | **A2 CMS and media** | `apps/api/src/cms/**` (incl. `cms.module.ts`, except `cms/seed/**`), `apps/api/src/core/media/**`, `apps/api/src/site-preview/**`, `apps/api/src/core/http/request-log.ts` (redaction), `apps/api/test/{cms,media}/**` | Hooks of `cms-post`, `cms-category`, `cms-redirect`; renders the preview ONLY through the site-kit seam `site-kit/api.ts` `renderPreviewDocument()` (read-only for A2; nothing else from site-kit). The `cms-redirect` hook stores `fromPath` as `cmsRedirectFrom()` returns it (no query, no trailing slash; null → 422), refuses a `toPath` that `isSafeRedirectTo()` rejects (javascript:, protocol-relative, http:) and any code but 301 / 302; the post / category hooks re-check their bilingual JSON (`registry/json-widgets.ts`). |
 | **A3 platform auth and admin API** | `apps/api/src/auth/accounts.ts`, `apps/api/src/auth/decorators.ts` (additions), `apps/api/src/platform/{staff,dashboard,admin-actions,settings}/**`, `apps/api/src/platform/console.module.ts` (registrations), `@Can`/`@PlatformApi` on platform controllers (A1 decorates its own, below), `apps/api/test/auth/route-inventory.spec.ts`, `apps/api/test/platform-admin/**` | `API.platform.staff.{create, resetPassword}` (`PlatformStaff*` DTOs: the one-time password, shown once) live in platform/staff/**; the engine model `platform-admin` has create off. `API.platform.dashboard` / `badges` answer `PlatformDashboardDto` / `PlatformBadges`. **Stage 2 (p1-0b):** also the platform settings and secrets endpoints (`apps/api/src/platform/settings/**`), roles and the route inventory; the subscription overrides moved to A1 (below). |

@@ -2,8 +2,8 @@
  * The staff app under the `/admin` base (docs/SAAS-DESIGN.md §1.3, Release 0): the same build entered at /admin/… keeps
  * every in-app URL under /admin, while today's root links (`/login`, `/m/…`, `/print/…`, `/r/<token>`) behave exactly
  * as before. On a fresh center:
- *   1. the platform console: /admin/login → the centers list at /admin/m/tenant (a reload stays there), the wizard at
- *      /admin/centers/new creates the center;
+ *   1. the platform console: /admin/login → its home, the dashboard at /admin/dashboard; the centers list at
+ *      /admin/m/tenant (a reload stays there), the wizard at /admin/centers/new creates the center;
  *   2. the center, under /admin and then at the root, the same flow: a deep link while signed out → <base>/login with
  *      the returnUrl → back on <base>/m/student once signed in; sign out → <base>/login; sign in → the dashboard at
  *      <base>; every side-menu link points under the base; «الطلاب» → <base>/m/student → the record at
@@ -149,8 +149,12 @@ test('route move: the staff app under /admin and at the root, print pages and pu
   const errors: string[] = [];
   watchErrors(page.context(), errors);
 
-  const center = await test.step('platform console under /admin: sign in, the centers list, a reload, a new center', async () => {
+  const center = await test.step('platform console under /admin: sign in, the dashboard, the centers list, a reload, a new center', async () => {
     await loginAs(page, `${ENV.platformUrl}${ADMIN}`, ENV.platformEmail!, ENV.platformPassword!);
+    // the console's home is its dashboard (W1: PLATFORM_HOME = /dashboard); the centers list is one menu click away
+    await expect(page.getByTestId(TID.admin.dashboard)).toBeVisible();
+    expect(pathOf(page)).toBe('/admin/dashboard');
+    await page.goto(`${ENV.platformUrl}${ADMIN}/m/tenant`);
     await expect(page.getByTestId(TID.list.table)).toBeVisible();
     expect(pathOf(page)).toBe('/admin/m/tenant');
     await page.reload();

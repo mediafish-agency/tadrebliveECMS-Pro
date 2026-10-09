@@ -46,7 +46,17 @@ export async function dropTestPlatformDb(): Promise<void> {
   const c = adminClient();
   await c.connect();
   try {
-    await c.query(`DROP DATABASE IF EXISTS ${c.escapeIdentifier(TEST_PLATFORM_DB)} WITH (FORCE)`);
+    // an autovacuum worker busy on the freshly migrated database has no role FORCE may terminate (42501
+    // "permission denied to terminate process"): it finishes within moments, so try again
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await c.query(`DROP DATABASE IF EXISTS ${c.escapeIdentifier(TEST_PLATFORM_DB)} WITH (FORCE)`);
+        break;
+      } catch (e) {
+        if ((e as { code?: string }).code !== '42501' || attempt >= 10) throw e;
+        await new Promise((r) => setTimeout(r, 300 * attempt));
+      }
+    }
   } finally {
     await c.end().catch(() => undefined);
   }

@@ -1,27 +1,714 @@
 // @ts-check
 /**
- * site.js — the only script of the public sites (docs/SAAS-DESIGN.md §1.6). OWNER: S1.
+ * site.js — the only script of the public sites (docs/SAAS-DESIGN.md §1.6, docs/DESIGN.md §9; docs/SITE.md). OWNER: S1.
  * Plain JavaScript checked by `tsc -p tsconfig.site.json` (allowJs + checkJs): Angular CLI `scripts` entries are not
  * compiled from TypeScript. Built as a global, NOT injected entry (angular.json: bundleName "site", inject: false);
- * ecms-site links it as /site.js?v=<sha8>. No inline script anywhere (CSP): the page configuration is the
- * `<script type="application/json" id="ecms-site">` block (@ecms/shared site/dto.ts SiteClientConfig).
- * p1-0 skeleton: reads the configuration; the consent banner, the collect relay and Core Web Vitals come with S1.
+ * ecms-site links it as /site.js?v=<sha8> with `defer`. No inline script anywhere (CSP `script-src 'self'`): it reads
+ * three JSON data blocks the renderer writes — `#ecms-site` (SiteClientConfig, @ecms/shared site/dto.ts), `#ecms-site-texts`
+ * (the copy-deck texts it shows) and `#ecms-site-api` (the endpoints).
+ *
+ * Every page works without it (radios for tabs and the period toggle, <details> menus and FAQ, plain form posts). It adds:
+ *  - the consent banner «قبول الكل / رفض الكل / تخصيص» (equal weight) and its dialog, the `ecms_consent` cookie (180 days),
+ *    re-opened from the footer link «إعدادات ملفات تعريف الارتباط»;
+ *  - `_ecms_cid` only with analytics consent (deleted when withdrawn), `_fbp` / `_fbc` only with marketing consent;
+ *  - first-party analytics: `page_view` / `generate_lead` to /api/public/collect, only after consent (utm / click ids
+ *    captured from the landing URL; kept for the session only once analytics is accepted);
+ *  - Core Web Vitals (LCP, CLS, INP) for a 20% sample, no cookie and no identifier, to /api/public/rum;
+ *  - the mobile menu closing on Escape and on a click outside; the signup link following the monthly / yearly toggle;
+ *    Home / End on the tour tabs; the YouTube facade; the lead forms and «نسيت رابط مركزك؟» through fetch;
+ *  - in the CMS editor's preview frame only (`preview: true`), the preview bridge (@ecms/shared site/preview-protocol.ts).
  */
 (() => {
-  /** @typedef {{ v: 1, lang: 'ar' | 'en', hostKind: 'platform' | 'center', pageType: string, consent: { version: number }, collect: boolean, rumSample: number }} SiteClientConfig */
+  const d = document;
 
-  /** @returns {SiteClientConfig | null} */
-  function readConfig() {
-    const el = document.getElementById('ecms-site');
+  /** @typedef {{ v: 1, lang: 'ar' | 'en', hostKind: 'platform' | 'center', pageType: string, consent: { version: number }, collect: boolean, rumSample: number, preview?: true }} SiteClientConfig */
+  /** @typedef {{ leads: string, collect: string, rum: string, formToken: string }} SiteApi */
+  /** @typedef {{ version: number, analytics: boolean, marketing: boolean }} Consent */
+
+  /** @param {string} id */
+  function readJson(id) {
+    const el = d.getElementById(id);
     if (!el || !el.textContent) return null;
     try {
-      const value = JSON.parse(el.textContent);
-      return value && value.v === 1 ? /** @type {SiteClientConfig} */ (value) : null;
+      return JSON.parse(el.textContent);
     } catch {
       return null;
     }
   }
 
-  const config = readConfig();
-  if (config) document.documentElement.dataset['ecmsSite'] = config.pageType;
+  /** @type {SiteClientConfig | null} */
+  const config = readJson('ecms-site');
+  if (!config || config.v !== 1) return;
+  const cfg = config;
+  /** @type {Record<string, string>} */
+  const T = readJson('ecms-site-texts') || {};
+  /** @type {SiteApi} */
+  const API = readJson('ecms-site-api') || { leads: '/api/public/leads', collect: '/api/public/collect', rum: '/api/public/rum', formToken: '/api/public/form-token' };
+  d.documentElement.dataset['ecmsSite'] = cfg.pageType;
+
+  /** A copy-deck text with `{{name}}` filled. @param {string} key @param {Record<string, string | number>} [vars] */
+  const t = (key, vars = {}) => (T[key] || '').replace(/\{\{(\w+)\}\}/g, (all, k) => (k in vars ? String(vars[k]) : all));
+
+  /**
+   * A counted noun (docs/ARABIC-STYLE.md rule 10): `<base>.<form>` of the texts, the form as @ecms/shared arCountForm()
+   * picks it (1 one, 2 two, 3–10 few, 11–99 many, 100+ by the last two digits); English one / other.
+   * @param {string} base @param {number} n
+   */
+  const counted = (base, n) => {
+    const k = Math.abs(Math.trunc(n));
+    const r = k % 100;
+    const form = cfg.lang !== 'ar' ? (k === 1 ? 'one' : 'other')
+      : k === 1 ? 'one' : k === 2 ? 'two' : r >= 3 && r <= 10 ? 'few' : r >= 11 ? 'many' : 'other';
+    return t(`${base}.${form}`, { n });
+  };
+
+  /* ---------------------------------------------------------------- cookies */
+
+  const DAY = 86400;
+  const secure = location.protocol === 'https:' ? '; Secure' : '';
+  // cookies throw in an opaque-origin document (the editor's sandboxed preview): every access is fail-safe
+  /** @param {string} name */
+  function getCookie(name) {
+    let all = '';
+    try { all = d.cookie; } catch { return null; }
+    for (const part of all.split(';')) {
+      const i = part.indexOf('=');
+      if (i > 0 && part.slice(0, i).trim() === name) {
+        try { return decodeURIComponent(part.slice(i + 1).trim()); } catch { return null; }
+      }
+    }
+    return null;
+  }
+  /** @param {string} cookie */
+  const writeCookie = (cookie) => { try { d.cookie = cookie; } catch { /* sandboxed */ } };
+  /** @param {string} name @param {string} value @param {number} days */
+  const setCookie = (name, value, days) => writeCookie(`${name}=${encodeURIComponent(value)}; Max-Age=${days * DAY}; Path=/; SameSite=Lax${secure}`);
+  /** @param {string} name */
+  const dropCookie = (name) => writeCookie(`${name}=; Max-Age=0; Path=/; SameSite=Lax${secure}`);
+  /** A random URL-safe id (crypto, never Math.random). @param {number} bytes */
+  function randomId(bytes) {
+    const a = new Uint8Array(bytes);
+    crypto.getRandomValues(a);
+    return Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  /* ---------------------------------------------------------------- campaign parameters */
+
+  const UTM = /** @type {const} */ ([['utm_source', 'source'], ['utm_medium', 'medium'], ['utm_campaign', 'campaign'], ['utm_term', 'term'], ['utm_content', 'content'], ['gclid', 'gclid'], ['fbclid', 'fbclid']]);
+  const UTM_STORE = 'ecms_utm';
+  /** @returns {Record<string, string>} */
+  function urlUtm() {
+    const q = new URLSearchParams(location.search);
+    /** @type {Record<string, string>} */
+    const out = {};
+    for (const [param, key] of UTM) {
+      const v = (q.get(param) || '').trim().slice(0, key === 'gclid' || key === 'fbclid' ? 300 : 200);
+      if (v) out[key] = v;
+    }
+    return out;
+  }
+  const landing = urlUtm();
+  /** The visit's campaign: this URL's, else the one kept for the session (only after analytics consent). */
+  function utm() {
+    if (Object.keys(landing).length) return landing;
+    try {
+      return JSON.parse(sessionStorage.getItem(UTM_STORE) || 'null');
+    } catch {
+      return null;
+    }
+  }
+
+  /* ---------------------------------------------------------------- consent (ecms_consent=v<ver>.<a><m>.<ts>) */
+
+  const CONSENT = 'ecms_consent';
+  const CID = '_ecms_cid';
+  const KEEP_DAYS = 180;
+
+  /** @returns {Consent | null} the stored choice for this version of the texts (another version asks again) */
+  function readConsent() {
+    const m = /^v(\d{1,6})\.([01])([01])\.(\d{1,12})$/.exec(getCookie(CONSENT) || '');
+    if (!m || Number(m[1]) !== cfg.consent.version) return null;
+    return { version: Number(m[1]), analytics: m[2] === '1', marketing: m[3] === '1' };
+  }
+  let consent = readConsent();
+  const banner = /** @type {HTMLElement | null} */ (d.querySelector('[data-consent-banner]'));
+  const dialog = /** @type {HTMLDialogElement | null} */ (d.querySelector('[data-consent-dialog]'));
+  /** @type {HTMLElement | null} */
+  let dialogOpener = null;
+
+  /** Store a choice and apply it at once (identifiers created or deleted, page view sent). @param {boolean} analytics @param {boolean} marketing */
+  function choose(analytics, marketing) {
+    const before = consent;
+    consent = { version: cfg.consent.version, analytics, marketing };
+    setCookie(CONSENT, `v${consent.version}.${analytics ? 1 : 0}${marketing ? 1 : 0}.${Math.floor(Date.now() / 1000)}`, KEEP_DAYS);
+    if (analytics) {
+      if (!getCookie(CID)) setCookie(CID, randomId(16), KEEP_DAYS);
+      if (Object.keys(landing).length) try { sessionStorage.setItem(UTM_STORE, JSON.stringify(landing)); } catch { /* storage off */ }
+    } else {
+      dropCookie(CID);
+      try { sessionStorage.removeItem(UTM_STORE); } catch { /* storage off */ }
+    }
+    if (marketing) {
+      if (!getCookie('_fbp')) setCookie('_fbp', `fb.1.${Date.now()}.${parseInt(randomId(4), 16)}`, 90);
+      if (landing['fbclid']) setCookie('_fbc', `fb.1.${Date.now()}.${landing['fbclid']}`, 90);
+    } else {
+      dropCookie('_fbp');
+      dropCookie('_fbc');
+    }
+    if (banner) banner.hidden = true;
+    if (dialog && dialog.open) dialog.close();
+    announce(t('consentSaved'));
+    if (analytics && !(before && before.analytics)) pageView();
+  }
+
+  function openDialog() {
+    if (!dialog) return;
+    dialogOpener = /** @type {HTMLElement | null} */ (d.activeElement);
+    for (const name of ['analytics', 'marketing']) {
+      const box = /** @type {HTMLInputElement | null} */ (dialog.querySelector(`input[name="${name}"]`));
+      if (box) box.checked = !!consent && consent[/** @type {'analytics' | 'marketing'} */ (name)];
+    }
+    dialog.showModal();
+  }
+  if (dialog) dialog.addEventListener('close', () => { if (dialogOpener && d.contains(dialogOpener)) dialogOpener.focus(); });
+
+  d.addEventListener('click', (e) => {
+    const target = /** @type {Element} */ (e.target);
+    const btn = target.closest && target.closest('[data-consent]');
+    if (btn) {
+      const action = btn.getAttribute('data-consent');
+      if (action === 'accept') choose(true, true);
+      else if (action === 'reject') choose(false, false);
+      else if (action === 'customize') openDialog();
+      else if (action === 'close' && dialog) dialog.close();
+      else if (action === 'save' && dialog) {
+        const on = (/** @type {string} */ n) => !!(/** @type {HTMLInputElement | null} */ (dialog.querySelector(`input[name="${n}"]`)))?.checked;
+        choose(on('analytics'), on('marketing'));
+      }
+      return;
+    }
+    const opener = target.closest && target.closest('[data-consent-open]');
+    if (opener && dialog) {
+      e.preventDefault();
+      openDialog();
+    }
+  });
+  if (banner && !consent) banner.hidden = false;
+
+  /** A polite announcement for screen readers (the consent saved, a form state). @param {string} text */
+  function announce(text) {
+    if (!text) return;
+    let live = d.getElementById('ecms-live');
+    if (!live) {
+      live = d.createElement('p');
+      live.id = 'ecms-live';
+      live.className = 'sr-only';
+      live.setAttribute('role', 'status');
+      d.body.append(live);
+    }
+    live.textContent = '';
+    setTimeout(() => { if (live) live.textContent = text; }, 50);
+  }
+
+  /* ---------------------------------------------------------------- beacons */
+
+  /**
+   * POST JSON without waiting (sendBeacon, else fetch keepalive). `anonymous` (the Core Web Vitals) sends no cookie at
+   * all — sendBeacon always attaches the site's cookies (`_ecms_cid` once analytics is accepted), so it is not used.
+   * @param {string} url @param {unknown} body @param {boolean} [anonymous]
+   */
+  function beacon(url, body, anonymous = false) {
+    const json = JSON.stringify(body);
+    if (!anonymous) {
+      try {
+        if (navigator.sendBeacon && navigator.sendBeacon(url, new Blob([json], { type: 'application/json' }))) return;
+      } catch { /* fall through */ }
+    }
+    fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: json, keepalive: true, credentials: anonymous ? 'omit' : 'same-origin' }).catch(() => undefined);
+  }
+
+  /** The referrer as origin + path (never its query). */
+  function referrer() {
+    try {
+      if (!d.referrer) return null;
+      const r = new URL(d.referrer);
+      return r.origin === location.origin ? null : (r.origin + r.pathname).slice(0, 500);
+    } catch {
+      return null;
+    }
+  }
+
+  /** One analytics event: nothing at all without analytics consent (or when the server has nothing configured). @param {'page_view' | 'generate_lead'} event */
+  function collect(event) {
+    if (!cfg.collect || !consent || !consent.analytics) return;
+    beacon(API.collect, {
+      event, page: location.pathname.slice(0, 500), referrer: referrer(), utm: utm(),
+      consent: { version: consent.version, analytics: consent.analytics, marketing: consent.marketing },
+      cid: getCookie(CID), fbc: consent.marketing ? getCookie('_fbc') : null, fbp: consent.marketing ? getCookie('_fbp') : null,
+    });
+  }
+  let viewSent = false;
+  function pageView() {
+    if (viewSent) return;
+    viewSent = true;
+    collect('page_view');
+  }
+  if (consent && consent.analytics) pageView();
+
+  /* ---------------------------------------------------------------- Core Web Vitals (a sample, no identifier) */
+
+  if (Math.random() < cfg.rumSample && typeof PerformanceObserver === 'function') {
+    /** @type {Record<string, number>} */
+    const vitals = {};
+    let cls = 0;
+    let session = 0;
+    let first = 0;
+    let last = 0;
+    /** @param {string} type @param {(e: any) => void} fn @param {Record<string, unknown>} [extra] */
+    const observe = (type, fn, extra = {}) => {
+      try {
+        new PerformanceObserver((list) => list.getEntries().forEach(fn)).observe(/** @type {PerformanceObserverInit} */ ({ type, buffered: true, ...extra }));
+      } catch { /* not supported */ }
+    };
+    observe('largest-contentful-paint', (e) => { vitals['LCP'] = e.startTime; });
+    // CLS: the largest session window (shifts < 1 s apart, ≤ 5 s long), input-driven shifts excluded
+    observe('layout-shift', (e) => {
+      if (e.hadRecentInput) return;
+      if (session && e.startTime - last < 1000 && e.startTime - first < 5000) session += e.value;
+      else { session = e.value; first = e.startTime; }
+      last = e.startTime;
+      cls = Math.max(cls, session);
+      vitals['CLS'] = cls;
+    });
+    // INP: the slowest interaction seen (a close estimate for a page with few interactions)
+    observe('event', (e) => { if (e.interactionId) vitals['INP'] = Math.max(vitals['INP'] || 0, e.duration); }, { durationThreshold: 40 });
+    observe('first-input', (e) => { vitals['INP'] = Math.max(vitals['INP'] || 0, e.duration); });
+    let sent = false;
+    /** Once, when the page is hidden or left (the values are final then). @param {boolean} leaving */
+    const flush = (leaving) => {
+      if (sent || (!leaving && d.visibilityState !== 'hidden')) return;
+      sent = true;
+      for (const metric of ['LCP', 'CLS', 'INP']) {
+        const v = vitals[metric];
+        if (v === undefined || !isFinite(v) || v < 0) continue;
+        const value = metric === 'CLS' ? Math.min(10, Math.round(v * 10000) / 10000) : Math.min(60000, Math.round(v));
+        beacon(API.rum, { metric, value, pageType: cfg.pageType, hostKind: cfg.hostKind }, true);
+      }
+    };
+    d.addEventListener('visibilitychange', () => flush(false));
+    addEventListener('pagehide', () => flush(true));
+  }
+
+  /* ---------------------------------------------------------------- menu, tabs, pricing, video */
+
+  for (const menu of /** @type {NodeListOf<HTMLDetailsElement>} */ (d.querySelectorAll('details[data-menu]'))) {
+    const summary = menu.querySelector('summary');
+    menu.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && menu.open) {
+        menu.open = false;
+        if (summary) summary.focus();
+      }
+    });
+    d.addEventListener('click', (e) => { if (menu.open && !menu.contains(/** @type {Node} */ (e.target))) menu.open = false; });
+  }
+
+  // tour tabs are a native radio group (arrows work); Home / End jump to the first / last tab
+  for (const tour of d.querySelectorAll('.tour')) {
+    const radios = /** @type {HTMLInputElement[]} */ ([...tour.querySelectorAll(':scope > input[type="radio"]')]);
+    tour.addEventListener('keydown', (e) => {
+      const ke = /** @type {KeyboardEvent} */ (e);
+      if ((ke.key !== 'Home' && ke.key !== 'End') || !radios.includes(/** @type {HTMLInputElement} */ (ke.target))) return;
+      const to = ke.key === 'Home' ? radios[0] : radios[radios.length - 1];
+      if (!to) return;
+      ke.preventDefault();
+      to.checked = true;
+      to.focus();
+    });
+  }
+
+  // the signup links follow the monthly / yearly toggle (?plan=…&period=…)
+  for (const root of d.querySelectorAll('[data-pricing]')) {
+    root.addEventListener('change', (e) => {
+      const input = /** @type {HTMLInputElement} */ (e.target);
+      const period = input.classList.contains('period-year') ? 'year' : input.classList.contains('period-month') ? 'month' : null;
+      if (!period) return;
+      for (const a of /** @type {NodeListOf<HTMLAnchorElement>} */ (root.querySelectorAll('a[data-period-link]'))) {
+        const url = new URL(a.getAttribute('href') || '', location.href);
+        url.searchParams.set('period', period);
+        a.setAttribute('href', url.pathname + url.search);
+      }
+    });
+  }
+
+  // the YouTube facade: the frame (youtube-nocookie.com, allowed by this page's frame-src) loads on click only
+  d.addEventListener('click', (e) => {
+    const a = /** @type {Element} */ (e.target).closest && /** @type {HTMLAnchorElement | null} */ (/** @type {Element} */ (e.target).closest('a.video-facade[data-youtube]'));
+    const id = a && a.getAttribute('data-youtube');
+    if (!a || !id || !/^[A-Za-z0-9_-]{11}$/.test(id)) return;
+    e.preventDefault();
+    const frame = d.createElement('iframe');
+    frame.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`;
+    frame.title = a.getAttribute('aria-label') || '';
+    frame.allow = 'autoplay; encrypted-media; picture-in-picture';
+    frame.allowFullscreen = true;
+    frame.className = 'video-frame';
+    a.replaceWith(frame);
+    frame.focus();
+  });
+
+  /* ---------------------------------------------------------------- the editor's preview frame (preview mode only) */
+
+  // @ecms/shared site/preview-protocol.ts: the frame posts ids and scroll positions only (targetOrigin '*': a sandboxed
+  // frame cannot know its parent's origin, and the editor checks event.source); it obeys highlight / scroll-to only from
+  // its own parent window. Links do not navigate inside the preview.
+  if (cfg.preview && window.parent !== window) {
+    const ID = /^[a-z0-9]{6,24}$/;
+    const MAX = 1000000;
+    /** @param {Record<string, unknown>} m */
+    const post = (m) => { try { parent.postMessage({ source: 'ecms-preview', v: 1, ...m }, '*'); } catch { /* the editor is gone */ } };
+    /** @param {string} id */
+    const section = (id) => /** @type {HTMLElement | null} */ (d.querySelector(`[data-section-id="${id}"]`));
+    const y = /(?:^|[#&])y=(\d{1,7})/.exec(location.hash);
+    addEventListener('load', () => {
+      // instant: the stylesheet's smooth scrolling would replay the way down after every autosave reload
+      if (y) scrollTo({ top: Math.min(MAX, Number(y[1])), behavior: 'instant' });
+      const ids = [...d.querySelectorAll('[data-section-id]')].map((el) => /** @type {HTMLElement} */ (el).dataset['sectionId'] || '');
+      post({ type: 'ready', sections: ids.filter((i) => ID.test(i)).slice(0, 100), height: Math.min(MAX, d.documentElement.scrollHeight) });
+    });
+    d.addEventListener('click', (e) => {
+      const target = /** @type {Element} */ (e.target);
+      if (!target || !target.closest) return;
+      const a = target.closest('a[href]');
+      if (a && !a.matches('a.video-facade[data-youtube]')) {
+        e.preventDefault();
+        const href = a.getAttribute('href') || '';
+        if (href.length <= 500) post({ type: 'link', href });
+      }
+      const s = /** @type {HTMLElement | null} */ (target.closest('[data-section-id]'));
+      const id = s && s.dataset['sectionId'];
+      if (id && ID.test(id)) post({ type: 'select', sectionId: id });
+    }, true);
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
+    let scrolled;
+    addEventListener('scroll', () => {
+      clearTimeout(scrolled);
+      scrolled = setTimeout(() => post({ type: 'scroll', y: Math.min(MAX, Math.max(0, Math.round(scrollY))) }), 150);
+    }, { passive: true });
+    addEventListener('message', (e) => {
+      const m = e.data;
+      if (e.source !== parent || !m || typeof m !== 'object' || m.source !== 'ecms-preview' || m.v !== 1) return;
+      if (m.type === 'highlight') {
+        for (const el of d.querySelectorAll('[data-ecms-selected]')) el.removeAttribute('data-ecms-selected');
+        const el = typeof m.sectionId === 'string' && ID.test(m.sectionId) ? section(m.sectionId) : null;
+        if (el) el.setAttribute('data-ecms-selected', '');
+      } else if (m.type === 'scroll-to' && typeof m.sectionId === 'string' && ID.test(m.sectionId)) {
+        const el = section(m.sectionId);
+        if (el) el.scrollIntoView({ block: 'start' });
+      }
+    });
+  }
+
+  /* ---------------------------------------------------------------- forms */
+
+  /** Egyptian mobile → 01XXXXXXXXX (Arabic-Indic digits, spaces and the +20 prefix accepted), or null. @param {string} raw */
+  function egMobile(raw) {
+    const digits = raw.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x06f0)).replace(/[\s\-().]/g, '');
+    const local = digits.replace(/^(\+|00)?20(?=1)/, '0');
+    return /^01[0125]\d{8}$/.test(local) ? local : null;
+  }
+
+  /** @param {HTMLElement} field @param {string} message */
+  function fieldError(field, message) {
+    const id = (field.getAttribute('aria-describedby') || '').split(' ').find((x) => x.endsWith('-err'));
+    const box = id ? d.getElementById(id) : null;
+    if (box) {
+      box.textContent = message;
+      box.hidden = !message;
+    }
+    if (message) field.setAttribute('aria-invalid', 'true');
+    else field.removeAttribute('aria-invalid');
+  }
+
+  /** @param {HTMLElement | null} box @param {string} text */
+  function status(box, text) {
+    if (!box) return;
+    box.textContent = text;
+    box.hidden = !text;
+  }
+
+  /** The time-trap token of the public forms (A1: GET /api/public/form-token); a missing token is still accepted. */
+  let formToken = /** @type {Promise<string | null> | null} */ (null);
+  const tokenNow = () => {
+    formToken ??= fetch(API.formToken, { credentials: 'same-origin', cache: 'no-store' })
+      .then((r) => {
+        if (r.ok) return r.json();
+        void r.body?.cancel(); // an unread error body keeps the request open
+        return null;
+      })
+      .then((j) => (j && typeof j.token === 'string' ? j.token : null)).catch(() => null);
+    return formToken;
+  };
+
+  /** POST JSON; resolves {ok, status, body} (never throws but for a network error). @param {string} url @param {unknown} body */
+  async function postJson(url, body) {
+    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
+    let json = null;
+    try { json = await res.json(); } catch { /* empty body */ }
+    return { ok: res.ok, status: res.status, body: json || {} };
+  }
+
+  /** @param {HTMLButtonElement | null} btn @param {boolean} busy */
+  function busy(btn, busy) {
+    if (!btn) return;
+    const label = btn.querySelector('span') || btn;
+    if (busy) {
+      btn.dataset['label'] = label.textContent || '';
+      label.textContent = btn.dataset['sending'] || t('fSending');
+    } else if (btn.dataset['label'] !== undefined) label.textContent = btn.dataset['label'];
+    btn.disabled = busy;
+    btn.setAttribute('aria-busy', String(busy));
+  }
+
+  for (const form of /** @type {NodeListOf<HTMLFormElement>} */ (d.querySelectorAll('form[data-lead-form]'))) {
+    void tokenNow();
+    const statusBox = /** @type {HTMLElement | null} */ (form.querySelector('[data-form-status]'));
+    const success = /** @type {HTMLElement | null} */ (form.parentElement && form.parentElement.querySelector('[data-form-success]'));
+    const el = (/** @type {string} */ name) => /** @type {HTMLInputElement | null} */ (form.elements.namedItem(name));
+    const val = (/** @type {string} */ name) => (el(name)?.value || '').trim();
+
+    /** Client checks with the copy deck's messages; the first invalid field gets the focus. */
+    function validate() {
+      let firstBad = /** @type {HTMLElement | null} */ (null);
+      for (const field of /** @type {NodeListOf<HTMLInputElement>} */ (form.querySelectorAll('.form-grid input, .form-grid select, .form-grid textarea'))) {
+        const v = field.value.trim();
+        let msg = '';
+        if (field.required && !v) msg = t('eRequired');
+        else if (field.name === 'name' && v.length < 2) msg = t('eName');
+        else if (field.name === 'phone' && v && !egMobile(v)) msg = t('ePhone');
+        else if (field.name === 'email' && v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) msg = t('eEmail');
+        else if (field.minLength > 0 && v && v.length < field.minLength) msg = field.tagName === 'TEXTAREA' ? t('eMessageShort') : t('eName');
+        fieldError(field, msg);
+        if (msg && !firstBad) firstBad = field;
+      }
+      if (firstBad) firstBad.focus();
+      return !firstBad;
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      status(statusBox, '');
+      if (!validate()) return;
+      const btn = /** @type {HTMLButtonElement | null} */ (form.querySelector('button[type="submit"]'));
+      busy(btn, true);
+      const kind = form.getAttribute('data-lead-form') === 'demo' ? 'demo' : 'contact';
+      // the contact form's topic has no field of its own in the lead: it opens the message
+      const topic = el('topic');
+      const topicLabel = topic instanceof HTMLSelectElement && topic.value ? topic.selectedOptions[0]?.textContent || '' : '';
+      const message = [topicLabel ? `${topicLabel}:` : '', val('message')].filter(Boolean).join('\n') || null;
+      const body = {
+        kind, name: val('name'), phone: egMobile(val('phone')) || val('phone'), email: val('email') || null, centerName: val('centerName') || null,
+        governorate: val('governorate') || null, studentsRange: val('studentsRange') || null, message, preferredTime: val('preferredTime') || null,
+        sourcePath: location.pathname, utm: utm(), lang: cfg.lang,
+        consent: { privacy: true, marketing: !!el('marketing')?.checked }, website: val('website'), formToken: await tokenNow(),
+      };
+      try {
+        const endpoint = form.getAttribute('data-endpoint') || API.leads;
+        let r = await postJson(endpoint, body);
+        // the time trap refused the token (kept open too long, or sent within seconds): once more with a fresh one
+        const reason = r.status === 422 && r.body.code === 'form_rejected' && r.body.details ? r.body.details.reason : null;
+        if (reason === 'expired' || reason === 'invalid' || reason === 'too_fast') {
+          if (reason === 'too_fast') await new Promise((done) => setTimeout(done, 3000));
+          else {
+            formToken = null;
+            body.formToken = await tokenNow();
+          }
+          r = await postJson(endpoint, body);
+        }
+        if (r.ok) {
+          form.hidden = true;
+          if (success) {
+            success.hidden = false;
+            success.focus();
+          }
+          collect('generate_lead');
+          return;
+        }
+        const code = r.body && r.body.code;
+        if (r.status === 429 || code === 'lead_rate_limited') status(statusBox, t('eRate'));
+        else if (r.status === 422 && Array.isArray(r.body.issues) && r.body.issues.length) {
+          let first = /** @type {HTMLElement | null} */ (null);
+          for (const issue of r.body.issues) {
+            const field = el(String(issue.path || '').split('.')[0] || '');
+            if (!field) continue;
+            fieldError(field, field.name === 'phone' ? t('ePhone') : field.name === 'email' ? t('eEmail') : t('eRequired'));
+            first ??= field;
+          }
+          if (first) first.focus();
+          else status(statusBox, t('eServer'));
+        } else status(statusBox, t('eServer'));
+      } catch {
+        status(statusBox, t('eNetwork'));
+      } finally {
+        busy(btn, false);
+      }
+    });
+  }
+
+  /* ---------------------------------------------------------------- «نسيت رابط مركزك؟» (/signin?find=1) */
+
+  const findRoot = /** @type {HTMLElement | null} */ (d.querySelector('[data-find-center]'));
+  if (findRoot) {
+    const find = findRoot;
+    const base = (find.getAttribute('data-base') || '').toLowerCase();
+    const step = (/** @type {string} */ name) => /** @type {HTMLFormElement | HTMLElement} */ (find.querySelector(`[data-step="${name}"]`));
+    const phoneForm = /** @type {HTMLFormElement} */ (step('phone'));
+    const codeForm = /** @type {HTMLFormElement} */ (step('code'));
+    const result = step('result');
+    const statusBox = /** @type {HTMLElement | null} */ (find.querySelector('[data-form-status]'));
+    const phoneInput = /** @type {HTMLInputElement} */ (phoneForm.querySelector('input[name="phone"]'));
+    const codeInput = /** @type {HTMLInputElement} */ (codeForm.querySelector('input[name="code"]'));
+    const resend = /** @type {HTMLButtonElement} */ (codeForm.querySelector('[data-resend]'));
+    let challengeId = '';
+    let phone = '';
+    let timer = 0;
+
+    /** @param {'phone' | 'code' | 'result'} name */
+    const show = (name) => {
+      for (const s of [phoneForm, codeForm, result]) s.hidden = s !== step(name);
+      const focus = name === 'phone' ? phoneInput : name === 'code' ? codeInput : result;
+      if (focus) focus.focus();
+    };
+
+    /** «إعادة الإرسال بعد 30 ثانية», then the enabled button. @param {number} seconds */
+    function countdown(seconds) {
+      clearInterval(timer);
+      let left = Math.max(0, Math.round(seconds));
+      const tick = () => {
+        resend.disabled = left > 0;
+        resend.textContent = left > 0 ? t('findResendWait', { time: counted('seconds', left) }) : t('findResend');
+        if (left-- <= 0) clearInterval(timer);
+      };
+      tick();
+      timer = window.setInterval(tick, 1000);
+    }
+
+    /** The message of an API error (OTP codes of SAAS_ERROR_CODES). @param {number} status @param {{ code?: string, details?: { attemptsLeft?: number } }} body */
+    function errorText(status, body) {
+      const code = body.code || '';
+      if (code === 'otp_invalid') {
+        const n = body.details && body.details.attemptsLeft;
+        return typeof n === 'number' ? t('findBadCode', { n }) : t('findBadCodePlain');
+      }
+      if (code === 'otp_expired') return t('findExpired');
+      if (code === 'otp_attempts_exceeded' || code === 'otp_rate_limited' || code === 'otp_budget_exhausted' || code === 'otp_resend_too_soon' || status === 429) return t('findLocked');
+      if (code === 'otp_not_configured' || code === 'otp_delivery_failed' || status === 503) return t('findUnavailable');
+      if (status === 422) return t('ePhone');
+      return t('eServer');
+    }
+
+    async function start() {
+      const r = await postJson(find.getAttribute('data-start') || '', {
+        phone, lang: cfg.lang, website: (/** @type {HTMLInputElement | null} */ (phoneForm.querySelector('input[name="website"]')))?.value || '',
+      });
+      if (!r.ok) return errorText(r.status, r.body);
+      challengeId = String(r.body.challengeId || '');
+      countdown((r.body.otp && r.body.otp.resendAfterSec) || 60);
+      return '';
+    }
+
+    phoneForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      status(statusBox, '');
+      const p = egMobile(phoneInput.value.trim());
+      fieldError(phoneInput, p ? '' : phoneInput.value.trim() ? t('ePhone') : t('eRequired'));
+      if (!p) return phoneInput.focus();
+      phone = p;
+      const btn = /** @type {HTMLButtonElement | null} */ (phoneForm.querySelector('button[type="submit"]'));
+      busy(btn, true);
+      try {
+        const err = await start();
+        if (err) status(statusBox, err);
+        else {
+          codeInput.value = '';
+          show('code');
+        }
+      } catch {
+        status(statusBox, t('eNetwork'));
+      } finally {
+        busy(btn, false);
+      }
+    });
+
+    resend.addEventListener('click', async () => {
+      status(statusBox, '');
+      resend.disabled = true;
+      try {
+        const err = await start();
+        if (err) {
+          status(statusBox, err);
+          resend.disabled = false;
+        }
+      } catch {
+        status(statusBox, t('eNetwork'));
+        resend.disabled = false;
+      }
+    });
+
+    /** @type {HTMLButtonElement} */ (codeForm.querySelector('[data-change]')).addEventListener('click', () => {
+      clearInterval(timer);
+      status(statusBox, '');
+      show('phone');
+    });
+
+    codeForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      status(statusBox, '');
+      const code = codeInput.value.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660)).replace(/\s/g, '');
+      fieldError(codeInput, /^\d{6}$/.test(code) ? '' : t('findCodeHint') || t('eRequired'));
+      if (!/^\d{6}$/.test(code)) return codeInput.focus();
+      const btn = /** @type {HTMLButtonElement | null} */ (codeForm.querySelector('button[type="submit"]'));
+      busy(btn, true);
+      try {
+        const r = await postJson(find.getAttribute('data-verify') || '', { challengeId, code });
+        if (!r.ok) {
+          status(statusBox, errorText(r.status, r.body));
+          return;
+        }
+        clearInterval(timer);
+        const list = /** @type {HTMLElement} */ (result.querySelector('[data-centers]'));
+        list.replaceChildren();
+        for (const c of Array.isArray(r.body.centers) ? r.body.centers : []) {
+          // only a center's own address on this platform: never a host the answer could smuggle in
+          let url;
+          try { url = new URL(String(c.url)); } catch { continue; }
+          const host = url.hostname.toLowerCase();
+          // https on the live site (http only on a local http:// development host)
+          const proto = location.protocol === 'https:' ? /^https:$/ : /^https?:$/;
+          if (!proto.test(url.protocol) || host !== `${String(c.slug).toLowerCase()}.${base}`) continue;
+          const li = d.createElement('li');
+          const name = d.createElement('b');
+          name.textContent = (cfg.lang === 'en' && c.nameEn) || c.nameAr || c.slug;
+          const addr = d.createElement('span');
+          addr.dir = 'ltr';
+          addr.textContent = host;
+          const a = d.createElement('a');
+          a.className = 'btn btn-secondary btn-s';
+          a.href = url.href;
+          a.textContent = t('findOpen');
+          li.append(name, addr, a);
+          list.append(li);
+        }
+        if (!list.children.length) {
+          const li = d.createElement('li');
+          li.textContent = t('findNone');
+          list.append(li);
+        }
+        show('result');
+      } catch {
+        status(statusBox, t('eNetwork'));
+      } finally {
+        busy(btn, false);
+      }
+    });
+  }
 })();

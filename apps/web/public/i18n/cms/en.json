@@ -1,3 +1,702 @@
 {
-  "title": "Site content"
+  "title": "Site content",
+  "saved": "Saved",
+  "nav": {
+    "pages": "Site pages",
+    "blog": "Blog",
+    "help": "Help center",
+    "media": "Media library",
+    "navigation": "Menus and footer",
+    "announcement": "Announcement bar",
+    "seo": "Search engines",
+    "redirects": "Redirects",
+    "legal": "Legal pages",
+    "signup-texts": "Signup page texts",
+    "consent-analytics": "Consent and analytics",
+    "system-pages": "Error pages",
+    "add": "Add link",
+    "children": "Sub-links",
+    "empty": "No links yet",
+    "link": "Link",
+    "subLinks": "Sub-links: {{n}}",
+    "untitled": "Untitled link"
+  },
+  "status": {
+    "draft": "Draft",
+    "published": "Published",
+    "changed": "Unpublished changes",
+    "scheduled": "Scheduled"
+  },
+  "save": {
+    "idle": "No new changes",
+    "dirty": "Unsaved changes",
+    "saving": "Saving…",
+    "saved": "Saved",
+    "error": "Could not save; retrying automatically",
+    "stale": "Someone else edited this page",
+    "invalid": "Latest changes not saved",
+    "failed": "Could not save. Please try again.",
+    "invalidMessage": "Your latest changes were not saved because some fields are invalid. Fix them and saving resumes automatically.",
+    "staleMessage": "Someone else edited this page. Reload it.",
+    "reload": "Reload",
+    "reloadTitle": "Reload the page?",
+    "reloadMessage": "The latest saved version is shown and your unsaved changes are discarded.",
+    "show": "Show section"
+  },
+  "dots": {
+    "ar": {
+      "complete": "Arabic texts complete",
+      "missing": "Required Arabic texts are empty"
+    },
+    "en": {
+      "complete": "English texts complete",
+      "missing": "Required English texts are empty"
+    }
+  },
+  "editor": {
+    "back": "Back",
+    "history": "Publish history",
+    "publish": "Publish",
+    "share": "Preview on a phone",
+    "size": "Page size: {{pct}}% of the limit",
+    "loadError": "Could not open the page",
+    "notFound": "This page was not found.",
+    "leaveTitle": "Leave the editor?",
+    "leaveMessage": "Some changes could not be saved and will be lost if you leave now.",
+    "leave": "Leave without saving",
+    "pane": {
+      "outline": "Sections",
+      "preview": "Preview",
+      "inspector": "Properties"
+    },
+    "scheduledNote": "Publishing is scheduled: every change you save before then goes live with it."
+  },
+  "outline": {
+    "title": "Page sections",
+    "pageSettings": "Page settings and SEO",
+    "add": "Add section",
+    "empty": "No sections yet. Press “Add section” to start.",
+    "full": "The page has reached its maximum number of sections",
+    "hide": "Hide",
+    "show": "Show",
+    "hidden": "Hidden",
+    "hiddenIn": {
+      "ar": "Hidden in Arabic",
+      "en": "Hidden in English"
+    },
+    "duplicate": "Duplicate",
+    "deleteTitle": "Delete this section?",
+    "invalid": "Invalid data",
+    "keyboardHint": "Drag a section to reorder it, or press Alt with the up or down arrow."
+  },
+  "catalog": {
+    "title": "Add section",
+    "search": "Search sections",
+    "noMatch": "No matching sections",
+    "dataBound": "Shows live data"
+  },
+  "inspector": {
+    "title": "Section properties",
+    "pageTitle": "Page",
+    "pageHint": "Pick a section in the list or in the preview to edit it",
+    "tab": {
+      "content": "Content",
+      "design": "Design",
+      "visibility": "Visibility",
+      "page": "Page",
+      "seo": "Search engines"
+    },
+    "in": {
+      "ar": "Arabic",
+      "en": "English",
+      "both": "Arabic and English"
+    },
+    "copyArabic": "Copy from Arabic",
+    "layout": "Layout",
+    "background": "Background",
+    "bg_default": "Default",
+    "bg_muted": "Light grey",
+    "bg_contrast": "Dark",
+    "bg_brand": "Brand color",
+    "spacing": "Spacing around the section",
+    "spacing_s": "Small",
+    "spacing_m": "Medium",
+    "spacing_l": "Large",
+    "anchor": "Section anchor",
+    "anchorHint": "Used by in-page links, e.g. #pricing.",
+    "anchorInvalid": "Starts with a lowercase letter, then lowercase letters, digits or dashes only",
+    "showIn": {
+      "ar": "Show on the Arabic page",
+      "en": "Show on the English page"
+    },
+    "notOffered": "The page is not offered in this language",
+    "visibilityHint": "A section hidden in a language does not appear on that page, and its texts in that language are not required to publish.",
+    "addItem": "Add item",
+    "addLine": "Add line",
+    "addTag": "Type a plan code and press Enter",
+    "tagInvalid": "A code starts with a lowercase letter, then lowercase letters, digits or _ only",
+    "itemN": "Item {{n}}",
+    "itemIncomplete": "Required fields are empty",
+    "up": "Move up",
+    "down": "Move down",
+    "duplicate": "Duplicate",
+    "drag": "Drag to reorder",
+    "none": "None",
+    "invalid": "Invalid value",
+    "numberInvalid": "Enter a number, e.g. 1200 or 98.5",
+    "videoInvalid": "Paste a YouTube link or its 11-character video ID",
+    "unknownBlock": "The section type “{{type}}” is unknown and cannot be edited here.",
+    "posterAuto": "The poster is taken from YouTube automatically when the page saves.",
+    "posterCapture": "Take the poster now",
+    "posterFailed": "Couldn't get the poster from YouTube. Pick an image from the media library."
+  },
+  "page": {
+    "title": "Page name",
+    "slug": "Page address",
+    "slugHint": "A published page's new address takes effect with the next publish, and a redirect from the old address is created automatically.",
+    "slugInvalid": "Use lowercase English letters, digits and dashes, e.g. summer-offer",
+    "english": "Page offered in English",
+    "englishHint": "Shown at /en/…; its English texts are required to publish.",
+    "menus": "Shown in menus",
+    "inHeader": "In the header menu",
+    "inFooter": "In the footer",
+    "legalVersion": "Version",
+    "legalVersionHint": "Recorded with each center's consent at signup. Change it whenever the text changes materially, e.g. 1.1 or 2026-10.",
+    "slugFixed": "This page’s address is fixed.",
+    "slugSystem": "This page shows for any missing address or error; it has no address of its own.",
+    "slugTaken": "Another page already uses this address. Choose another one.",
+    "slugReserved": "The site reserves this address. Choose another one.",
+    "slugFixFirst": "Fix the page’s address before publishing.",
+    "legalVersionInvalid": "Use digits, English letters, dots, - and _ only, e.g. 1.1 or 2026-10. The version is not saved until it is fixed."
+  },
+  "kinds": {
+    "home": "Home page",
+    "features": "Features",
+    "feature": "Feature page",
+    "pricing": "Pricing",
+    "contact": "Contact",
+    "demo": "Demo request",
+    "about": "About",
+    "legal": "Legal page",
+    "landing": "Campaign page",
+    "system_404": "404 page",
+    "system_500": "500 page",
+    "standard": "Standard page"
+  },
+  "pages": {
+    "title": "Site pages",
+    "subtitle": "The public site's pages in Arabic and English: open a page to edit, preview and publish it.",
+    "new": "New page",
+    "newTitle": "New page",
+    "create": "Create page",
+    "created": "Page created",
+    "search": "Search by name or address",
+    "archived": "Show archived pages",
+    "empty": "No pages yet",
+    "emptyHint": "Create a page to start.",
+    "noMatch": "No matching pages",
+    "loadError": "Could not load the pages",
+    "slugTaken": "This address is already used by another page",
+    "addressWillBe": "The address will be:",
+    "col": {
+      "title": "Page",
+      "kind": "Type",
+      "status": "Status",
+      "updated": "Last edited",
+      "langs": "Languages"
+    },
+    "inMenus": {
+      "header": "In the header menu",
+      "footer": "In the footer",
+      "both": "In the header menu and footer"
+    }
+  },
+  "preview": {
+    "title": "Page preview",
+    "device": "Screen size",
+    "devices": {
+      "390": "Phone",
+      "768": "Tablet",
+      "1280": "Desktop"
+    },
+    "language": "Preview language",
+    "reload": "Refresh preview",
+    "unavailable": "Could not load the preview. Retrying automatically.",
+    "linkBlocked": "Links do not open inside the preview: {{href}}"
+  },
+  "link": {
+    "title": "Choose link",
+    "tab": {
+      "page": "Site page",
+      "url": "URL",
+      "anchor": "Section on this page"
+    },
+    "searchPages": "Search pages",
+    "noPages": "No matching pages",
+    "noAnchors": "No section on this page has an anchor. Add one in the section's “Design” tab.",
+    "url": "URL",
+    "urlHint": "e.g. https://example.com, https://wa.me/201000000000 or /pricing",
+    "unsafe": "This link is not allowed. Use https, mailto, tel or a path starting with /",
+    "whatsapp": "WhatsApp",
+    "phone": "Phone number",
+    "email": "Email",
+    "choose": "Choose",
+    "add": "Add link",
+    "change": "Change",
+    "remove": "Remove link",
+    "builtIn": {
+      "signup": "Create a center account",
+      "signin": "Sign in to a center",
+      "blog": "Blog",
+      "help": "Help center"
+    }
+  },
+  "md": {
+    "toolbar": "Formatting",
+    "bold": "Bold (Ctrl+B)",
+    "h2": "Heading",
+    "h3": "Subheading",
+    "bulletList": "Bulleted list",
+    "orderedList": "Numbered list",
+    "quote": "Quote",
+    "link": "Link (Ctrl+K)",
+    "image": "Image from the library",
+    "callout": "Callout"
+  },
+  "icon": {
+    "search": "Search icons (in English)",
+    "noMatch": "No icon with that name",
+    "none": "No icon",
+    "clear": "Remove icon"
+  },
+  "media": {
+    "title": "Media library",
+    "subtitle": "The site's and posts' images and their alt texts",
+    "rules": "Images are resized in the browser before upload to at most {{edge}} px, with WebP copies in three sizes and a {{w}}×{{h}} share image. Accepted: PNG, JPEG and WebP.",
+    "search": "Search by alt text",
+    "upload": "Upload images",
+    "uploading": "Uploading…",
+    "uploadConfirm": "Upload",
+    "uploaded": "Image uploaded",
+    "newTitle": "New image: {{name}}",
+    "edit": "Edit",
+    "editTitle": "Edit image",
+    "alt": "Alt text",
+    "altHint": "Describes the image for people who cannot see it and for search engines, e.g. A receptionist scanning a student card.",
+    "altRequired": "This image has no Arabic alt text. Add it now: publishing requires it.",
+    "focalHint": "Click the most important part of the image so it stays visible when cropped, or use the arrow keys.",
+    "noAlt": "No alt text",
+    "usage": "Used: {{n}}",
+    "inUse": "The image is used on a page or post and cannot be deleted",
+    "deleteTitle": "Delete this image?",
+    "deleteMessage": "This cannot be undone.",
+    "deleted": "Image deleted",
+    "empty": "No images yet",
+    "emptyHint": "Upload an image to use it on the site's pages and posts.",
+    "noMatch": "No matching images",
+    "loadError": "Could not load the library",
+    "more": "Show more",
+    "pick": "Choose image",
+    "pickTitle": "Choose an image from the library",
+    "change": "Change",
+    "choose": "Choose",
+    "ownAlt": "Alt text for this place",
+    "ownAltHint": "Leave empty to use the alt text saved in the library.",
+    "prepare": {
+      "unsupported": "This file type is not supported. Use PNG, JPEG or WebP.",
+      "unreadable": "Could not read the image. Try another file.",
+      "too_large": "The image is too large. The limit is 30 MB.",
+      "too_detailed": "The image could not be compressed below 2 MB. Try a smaller or less detailed image."
+    },
+    "unused": "Not used",
+    "focalHintEdit": "Click the most important part of the image to keep it in view in thumbnails, or use the arrow keys. The share image was cropped at upload and does not change."
+  },
+  "seo": {
+    "title": "Title in search results",
+    "titleHint": "At most 60 characters. Leave empty to use the page name.",
+    "description": "Description in search results",
+    "descriptionHint": "At most 160 characters. Leave empty to use the site's default description.",
+    "ogImage": "Share image",
+    "ogImageHint": "Shown when the link is shared on WhatsApp and Facebook (cropped to 1200×630).",
+    "noindex": "Hide the page from search engines",
+    "noindexHint": "The page stays reachable for anyone with the link but does not appear in search results.",
+    "previews": "How it appears",
+    "google": "Google result",
+    "whatsapp": "WhatsApp message",
+    "facebook": "Facebook post",
+    "noDescription": "No description",
+    "hiddenFromSearch": "Hidden from search results"
+  },
+  "publish": {
+    "title": "Publish: {{title}}",
+    "changes": "What changes",
+    "firstPublish": "First publication of this page. Sections: {{n}}",
+    "noChanges": "Nothing changed since the last publication.",
+    "sinceOpened": "Your changes since you opened the page (earlier unpublished changes go live with them):",
+    "added": "Added",
+    "changed": "Changed",
+    "removed": "Removed",
+    "reordered": "Sections reordered",
+    "seoChanged": "Search engine settings changed",
+    "issuesTitle": "Problems blocking publication: {{n}}",
+    "pageLevel": "Page settings",
+    "noIssues": "No problems: the page is ready to publish.",
+    "issue": {
+      "required": "A required field is empty",
+      "too_long": "The text is too long",
+      "alt_missing": "The image has no alt text",
+      "link_broken": "The link points to a page that does not exist",
+      "link_unsafe": "Link not allowed. Use a link starting with https, mailto or tel, or a path starting with /",
+      "seo_title_long": "The search title is longer than 60 characters",
+      "seo_description_long": "The search description is longer than 160 characters"
+    },
+    "when": "When",
+    "now": "Publish now",
+    "later": "Schedule",
+    "date": "Date",
+    "time": "Time",
+    "cairoTime": "Cairo time.",
+    "pastTime": "Choose a time at least two minutes from now",
+    "note": "Note about this version (optional)",
+    "published": "Published",
+    "scheduled": "Publication scheduled",
+    "failed": "Could not publish. Please try again.",
+    "alreadyScheduled": "Publishing is scheduled for {{at}}. “Publish now” publishes right away and cancels that time; picking another time replaces it.",
+    "noChangesSinceOpened": "You haven't changed anything since you opened the page; earlier unpublished changes go live with it."
+  },
+  "history": {
+    "title": "Publish history",
+    "live": "Live now",
+    "unknown": "Automatically",
+    "restore": "Restore",
+    "restoreTitle": "Restore version {{n}}?",
+    "restoreMessage": "This version replaces the current draft and does not appear on the site until you publish it.",
+    "restored": "Restored to the draft",
+    "empty": "This page has not been published yet",
+    "emptyHint": "Each published version appears here; the last 30 are kept.",
+    "loadError": "Could not load the history",
+    "hint": "Restoring copies the version into the draft only; it does not publish it."
+  },
+  "share": {
+    "title": "Preview on a phone",
+    "qrAlt": "QR code of the preview link",
+    "expires": "The link expires on {{at}}",
+    "warning": "Anyone with this link can see the draft until it expires.",
+    "open": "Open link",
+    "failed": "Could not create the preview link"
+  },
+  "global": {
+    "loadError": "Could not load",
+    "problems": "Some highlighted fields have invalid values; changes are not saved until they are fixed.",
+    "incomplete": "Before publishing: complete the required texts in Arabic and English (missing: {{n}}).",
+    "publishedAt": "Last published: {{at}}",
+    "publishTitle": "Publish “{{name}}”?",
+    "publishMessage": "The changes appear on every page of the site within seconds."
+  },
+  "navigation": {
+    "title": "Menus and footer",
+    "subtitle": "What appears above and below every page of the site, and the contact details.",
+    "tab": {
+      "header": "Header menu",
+      "footer": "Footer",
+      "contact": "Contact details",
+      "social": "Social profiles"
+    },
+    "headerHint": "The menu links at the top of every page; each link can have sub-links.",
+    "menuLinks": "Menu links",
+    "cta": "Header button",
+    "ctaHint": "One prominent button next to the menu, e.g. Start your free trial.",
+    "footerHint": "The link columns at the bottom of every page, and the copyright line.",
+    "column": "Untitled column",
+    "columnTitle": "Column title",
+    "columnLinks": "Column links",
+    "addColumn": "Add column",
+    "legalLine": "Copyright line",
+    "legalLineHint": "e.g. © 2026 ECMS Pro. All rights reserved.",
+    "poweredBy": "Show “Powered by tadreb.live”",
+    "contactHint": "Shown in the footer, on the contact page and in search results.",
+    "socialHint": "https links to the platform's profiles; their icons appear in the footer."
+  },
+  "contact": {
+    "phones": "Phone numbers",
+    "phone": "Number {{n}}",
+    "addPhone": "Add number",
+    "phoneInvalid": "Invalid number. Use digits, spaces, dashes and + only.",
+    "whatsapp": "Sales WhatsApp number",
+    "whatsappHint": "International format without + or spaces, e.g. 201000000000.",
+    "whatsappInvalid": "Enter the number in international format, e.g. 201000000000",
+    "email": "Email",
+    "emailInvalid": "Invalid email address",
+    "address": "Address",
+    "hours": "Working hours",
+    "hoursHint": "e.g. Saturday to Thursday, 10 AM to 6 PM"
+  },
+  "social": {
+    "facebook": "Facebook",
+    "instagram": "Instagram",
+    "youtube": "YouTube",
+    "linkedin": "LinkedIn",
+    "tiktok": "TikTok",
+    "x": "X (Twitter)",
+    "invalid": "Enter a link starting with https://"
+  },
+  "announcement": {
+    "title": "Announcement bar",
+    "subtitle": "One line above every page of the site, for an offer or short news.",
+    "enabled": "Show the announcement bar",
+    "live": "Showing on the site now (once published)",
+    "scheduled": "Shows from {{at}}",
+    "ended": "Its period has ended",
+    "off": "Off",
+    "text": "Announcement text",
+    "link": "Announcement link",
+    "startsAt": "Starts",
+    "endsAt": "Ends",
+    "windowHint": "Leave both empty to show the bar all the time. Times are Cairo time.",
+    "endBeforeStart": "The end must be after the start",
+    "preview": "Bar preview",
+    "emptyText": "Announcement text",
+    "hiddenNow": "The bar does not show right now."
+  },
+  "seoDefaults": {
+    "title": "Search engines",
+    "subtitle": "The site-wide values every page uses unless it sets its own.",
+    "defaults": "Defaults",
+    "titleTemplate": "Page title pattern",
+    "titleTemplateHint": "[page] = the page name, [site] = the site name. e.g. [page] | [site]",
+    "titleTemplateInvalid": "The pattern must contain [page]",
+    "description": "Site description",
+    "descriptionHint": "Used by any page without its own description. Best kept under 160 characters.",
+    "ogImage": "Default share image",
+    "verification": "Site ownership verification",
+    "verificationHint": "Paste only the content value of the tag the service gives you.",
+    "tag": {
+      "googlesiteverification": "Google Search Console",
+      "facebookdomainverification": "Facebook domain verification",
+      "msvalidate": "Bing Webmaster Tools"
+    },
+    "tagInvalid": "Use English letters, digits, _ and - only (at most 100 characters)"
+  },
+  "redirects": {
+    "title": "Redirects",
+    "subtitle": "Send visitors of old addresses to new ones.",
+    "new": "New redirect",
+    "newTitle": "New redirect",
+    "editTitle": "Edit redirect",
+    "autoHint": "When the address of a published page or post changes, a permanent (301) redirect from the old address is created automatically.",
+    "autoNote": "This redirect was created automatically when a published address changed.",
+    "from": "From",
+    "fromHint": "A path on this site starting with /, e.g. /old-page",
+    "to": "To",
+    "toHint": "A path on the site such as /pricing, or a full https link",
+    "code": "Type",
+    "codeName": {
+      "301": "Permanent",
+      "302": "Temporary"
+    },
+    "codeHint": {
+      "301": "For addresses that will not come back: search engines move the page's ranking to the new address.",
+      "302": "For a temporary move, such as a limited-time offer."
+    },
+    "fromError": {
+      "required": "This field is required",
+      "invalid": "Enter a path starting with / without spaces",
+      "home": "The home page cannot be redirected"
+    },
+    "toError": {
+      "required": "This field is required",
+      "invalid": "Enter a path starting with / or a link starting with https://",
+      "same": "Both addresses are the same"
+    },
+    "deleteTitle": "Delete this redirect?",
+    "deleted": "Deleted"
+  },
+  "legal": {
+    "title": "Legal pages",
+    "subtitle": "Terms and conditions, privacy policy, refund policy and cookie policy.",
+    "new": "New legal page",
+    "versionNote": "The version of the terms and the privacy policy is recorded with each center's consent at signup, and a text applies from the date it is published. Change the version in the editor's “Page” tab whenever the text changes materially.",
+    "version": "Version",
+    "effective": "Effective from",
+    "notPublished": "Not published yet",
+    "empty": "No legal pages yet"
+  },
+  "system": {
+    "title": "Error pages",
+    "subtitle": "The pages the site shows for an address that does not exist or when an error occurs.",
+    "when": {
+      "404": "Shown when someone opens an address that does not exist on the site.",
+      "500": "Shown when a page cannot be displayed because of an error."
+    },
+    "updated": "Last edited: {{at}}",
+    "missing": "Missing",
+    "create": "Create page"
+  },
+  "signupTexts": {
+    "title": "Signup page texts",
+    "subtitle": "The texts a center owner sees on the “Create your center's account” page.",
+    "group": {
+      "header": "Page header",
+      "consents": "Consents",
+      "done": "After the request is sent"
+    },
+    "f": {
+      "headline": "Headline",
+      "subheadline": "Intro text",
+      "termsLabel": "Terms and conditions consent",
+      "privacyLabel": "Privacy policy consent",
+      "marketingLabel": "Marketing messages consent",
+      "successTitle": "Success title",
+      "successText": "Success message",
+      "assistedSuccessText": "Request received message"
+    },
+    "marketingHint": "Optional: signing up does not depend on it.",
+    "successHint": "Shown right after the center is ready.",
+    "assistedHint": "Shown when the platform team reviews the request before the center is set up. Type [phone] where the mobile number they signed up with goes.",
+    "chromeNote": "Step names, field labels, buttons and error messages ship with the app and are not edited here.",
+    "preview": "Preview",
+    "termsHint": "Type [terms] where the “Terms and Conditions” link goes. The page’s version is recorded with the consent.",
+    "privacyHint": "Type [privacy] where the “Privacy Policy” link goes. The page’s version is recorded with the consent.",
+    "pv": {
+      "assisted": "When the request is reviewed"
+    }
+  },
+  "consent": {
+    "pageTitle": "Consent and analytics",
+    "pageSubtitle": "The cookie consent banner and the analytics tools' IDs.",
+    "tab": {
+      "consent": "Consent text",
+      "analytics": "Analytics"
+    },
+    "bannerTitle": "Cookie consent banner",
+    "bannerHint": "Shown to every new visitor; no analytics data is collected before they agree.",
+    "version": "Text version:",
+    "versionHint": "Raising the version asks every visitor for consent again after publishing.",
+    "askAgain": "Ask for consent again",
+    "askAgainTitle": "Ask every visitor for consent again?",
+    "askAgainMessage": "The version goes up and, once published, the banner shows to every visitor again.",
+    "f": {
+      "title": "Title",
+      "body": "Text",
+      "acceptAll": "“Accept all” button",
+      "rejectAll": "“Reject all” button",
+      "customize": "“Customize” button",
+      "save": "“Save choices” button",
+      "necessary": "Necessary cookies",
+      "analytics": "Analytics cookies",
+      "marketing": "Marketing cookies",
+      "settingsLink": "Settings link in the footer"
+    },
+    "preview": "Banner preview",
+    "equalNote": "The three buttons have the same size and look."
+  },
+  "analytics": {
+    "ids": "Analytics IDs",
+    "idsHint": "Public IDs that receive visits only after the visitor consents.",
+    "ownerOnly": "Only the platform owner can change these settings.",
+    "loadError": "Could not load the settings",
+    "ga4Id": "Google Analytics 4 measurement ID",
+    "ga4Invalid": "Starts with G- followed by uppercase letters and digits",
+    "ga4Enabled": "Send visits to Google Analytics",
+    "pixelId": "Meta Pixel ID",
+    "pixelInvalid": "Digits only (5 to 20)",
+    "metaEnabled": "Send events to Meta",
+    "consentNote": "Nothing is sent before the visitor agrees to analytics or marketing cookies.",
+    "secrets": "Secret keys",
+    "secretsHint": "Used for server-side sending. Never shown again after saving; you can only replace them.",
+    "secret": {
+      "ga4_api_secret": "GA4 Measurement Protocol API secret",
+      "meta_capi_token": "Meta Conversions API token"
+    },
+    "secretSet": "Saved",
+    "secretUnset": "Not set",
+    "secretNew": "Key",
+    "secretReplace": "New key to replace the current one",
+    "secretSave": "Save key",
+    "secretSaved": "Key saved",
+    "secretInvalid": "At least 8 characters, no spaces",
+    "replaceTitle": "Replace the current key?",
+    "replaceMessage": "The current key stops working as soon as you save."
+  },
+  "posts": {
+    "title": {
+      "blog": "Blog",
+      "help": "Help center"
+    },
+    "subtitle": {
+      "blog": "Blog posts at /blog: open a post to edit and publish it.",
+      "help": "Help articles at /help, organized in sections."
+    },
+    "new": {
+      "blog": "New post",
+      "help": "New help article"
+    },
+    "tab": {
+      "posts": "Articles",
+      "categories": "Sections"
+    },
+    "noCategories": "Create at least one section in the “Sections” tab before writing help articles."
+  },
+  "post": {
+    "kind": {
+      "blog": "Post",
+      "help": "Help article"
+    },
+    "tab": {
+      "content": "Content",
+      "settings": "Settings",
+      "seo": "Search engines"
+    },
+    "pane": {
+      "edit": "Edit",
+      "preview": "Preview"
+    },
+    "untitled": "Untitled post",
+    "title": "Title",
+    "excerpt": "Summary",
+    "excerptHint": "Shown in post lists and in search results when there is no description of its own.",
+    "body": "Body",
+    "bodyHint": "Use the toolbar for headings, lists, links and images. Images come from the media library only.",
+    "category": "Section",
+    "categoryRequired": "Choose a section: a help article has no address without one.",
+    "tags": "Tags",
+    "addTag": "Type a tag and press Enter",
+    "tagsHint": "Up to 12 tags; each tag has a page on the blog.",
+    "tagInvalid": "Letters, digits, spaces, _ and - only (at most 40 characters)",
+    "noTags": "No tags",
+    "author": "Author",
+    "featured": "Featured post",
+    "featuredHint": "Shown first on the blog.",
+    "cover": "Cover image",
+    "coverHint": "Shown at the top of the post and in post lists.",
+    "english": "Post offered in English",
+    "englishHint": "Shown at /en/…; its English title and body are required to publish.",
+    "slugHint": "A live post’s address changes when you apply it, and the old address redirects to it.",
+    "slugInvalid": "Use lowercase letters, digits and dashes only, e.g. attendance-tips",
+    "problems": "Some settings have invalid values; changes are not saved until they are fixed.",
+    "loadError": "Could not open the post",
+    "notFound": "This post was not found.",
+    "create": "Create post",
+    "created": "Post created",
+    "liveNote": "This post is live: its title, summary and settings change on the site as soon as they save; the body text goes live when you publish.",
+    "previewLite": "An approximate preview of the text; the site shows its final look once published.",
+    "slugApply": "Apply address",
+    "slugApplyTitle": "Change the post’s address?",
+    "slugApplyMessage": "The post is live: the new address “{{to}}” works at once, and visitors of the old address “{{from}}” are redirected to it.",
+    "slugPending": "The new address is not applied yet. Press “Apply address” or Enter.",
+    "slugHintDraft": "The address is saved when you press Enter or leave the field.",
+    "slugTaken": "Another post already uses this address. Choose another one."
+  },
+  "category": {
+    "new": "New section",
+    "editTitle": "Edit section",
+    "hint": "Each section is a help-center page at /help/section-name; sections appear in the order set here.",
+    "name": "Section name",
+    "description": "Section description",
+    "icon": "Icon",
+    "sort": "Order",
+    "active": "Section shown",
+    "activeHint": "Hiding a section removes it from the help center without deleting its articles.",
+    "slugTaken": "Another section already uses this address. Choose another one."
+  }
 }

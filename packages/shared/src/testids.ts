@@ -345,6 +345,32 @@ export const TID = {
     settingsSave: 'admin-settings-save', settingsField: (key: string) => `admin-setting-${key}`,
     odooPing: 'admin-odoo-ping', odooTestOtp: 'admin-odoo-test-otp',
     staffCreate: 'admin-staff-create', staffRole: 'admin-staff-role',
+    /* W1's pages (integration): dashboard */
+    funnel: 'admin-funnel', leadsByStatus: 'admin-leads-by-status', webVitals: 'admin-web-vitals', series: 'admin-series',
+    /* centers: the subscription panel */
+    subscriptionState: 'admin-subscription-state', subscriptionMissing: 'subscription-missing', timeline: 'admin-subscription-timeline',
+    overrideSubmit: 'admin-override-submit', overrideRefused: 'admin-override-refused',
+    /* plans & prices */
+    planRow: (id: number) => `admin-plan-${id}`, planPreview: 'admin-plan-preview', previewPeriod: (p: string) => `admin-preview-${p}`,
+    priceAdd: 'admin-price-add', pricePeriod: 'admin-price-period', priceAmount: 'admin-price-amount', priceSubmit: 'admin-price-submit',
+    priceHistory: 'admin-price-history',
+    /* leads */
+    leadsExport: 'admin-leads-export', leadConvert: 'admin-lead-convert', leadActivityBody: 'admin-lead-activity-body',
+    leadActivityKind: 'admin-lead-activity-kind', leadActivityAdd: 'admin-lead-activity-add', leadTimeline: 'admin-lead-timeline',
+    leadStatus: 'admin-lead-status',
+    /* signups */
+    signupReason: 'admin-signup-reason', signupConfirm: 'admin-signup-confirm', signupApproved: 'admin-signup-approved',
+    signupProvisionFailed: 'admin-signup-provision-failed', signupWhatsApp: 'admin-signup-whatsapp',
+    /* settings */
+    settingsTab: (key: string) => `admin-settings-tab-${key}`, odooPingResult: 'admin-odoo-ping-result', odooTestPhone: 'admin-odoo-test-phone',
+    odooTestResult: 'admin-odoo-test-result',
+    /* staff */
+    staffName: 'admin-staff-name', staffEmail: 'admin-staff-email', staffPhone: 'admin-staff-phone', staffSubmit: 'admin-staff-submit',
+    staffPassword: 'admin-staff-password', staffRow: (id: number) => `admin-staff-${id}`, staffMenu: (id: number) => `admin-staff-menu-${id}`,
+    staffReset: (id: number) => `admin-staff-reset-${id}`, staffRoleChange: (id: number) => `admin-staff-role-${id}`,
+    staffArchive: (id: number) => `admin-staff-archive-${id}`,
+    /* audit and health */
+    auditDetails: 'admin-audit-details', health: (part: string) => `admin-health-${part}`,
   },
   /** the CMS editor (W2): outline, preview, inspector, top bar, media library */
   cms: {
@@ -356,5 +382,9 @@ export const TID = {
     status: 'cms-status', saved: 'cms-saved', publish: 'cms-publish', publishNow: 'cms-publish-now', schedule: 'cms-schedule',
     history: 'cms-history', restore: (versionNo: number) => `cms-restore-${versionNo}`, shareLink: 'cms-share-link', stale: 'cms-stale',
     mediaUpload: 'cms-media-upload', mediaItem: (id: number) => `cms-media-${id}`, mediaAlt: 'cms-media-alt',
+    /* W2's content screens (integration): the content menu, posts, redirects, globals, consent & analytics, system pages */
+    nav: (key: string) => `cms-nav-${key}`, newPost: 'cms-new-post', postRow: (id: number) => `cms-post-${id}`, newRedirect: 'cms-new-redirect',
+    globalSave: 'cms-global-save', globalPublish: 'cms-global-publish', secret: (key: string) => `cms-secret-${key}`,
+    analyticsSave: 'cms-analytics-save', createSystemPage: (kind: string) => `cms-create-${kind}`,
   },
 } as const;

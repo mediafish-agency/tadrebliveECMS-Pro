@@ -1,14 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_USER_SETTINGS, SEEDED_ROLES, type PermUser, type UserSettings } from '@ecms/shared';
-import { KIOSK_HOME, PLATFORM_HOME, isSafeReturnUrl, landingUrl } from './landing';
+import { DEFAULT_USER_SETTINGS, PLATFORM_ROLES, SEEDED_ROLES, platformPermsFor, type PermUser, type UserSettings } from '@ecms/shared';
+import { CONTENT_HOME, KIOSK_HOME, PLATFORM_HOME, isSafeReturnUrl, landingUrl, platformHome } from './landing';
 
 const settings = (home: string): UserSettings => ({ ...DEFAULT_USER_SETTINGS, home });
 const user = (perms: string[], roles: string[] = ['secretary'], isOwner = false): PermUser => ({ isOwner, roles, perms });
 const kioskRole = SEEDED_ROLES.find((r) => r.key === 'kiosk')!;
 
 describe('landingUrl: where a user lands after signing in', () => {
-  it('the platform console → the centers list', () => {
+  it('the platform console → its dashboard (/admin/dashboard under the console\'s base), whatever the settings say', () => {
+    expect(PLATFORM_HOME).toBe('/dashboard');
     expect(landingUrl(true, settings('/pos'), user(['*']))).toBe(PLATFORM_HOME);
+    expect(landingUrl(true, null, user(['dashboard:read'], ['sales']))).toBe(PLATFORM_HOME);
+  });
+
+  it('every platform role lands on a console page it may read: the dashboard, the CMS\'s pages list for the content role', () => {
+    const homes = Object.fromEntries(PLATFORM_ROLES.map((r) => [r, landingUrl(true, null, user([...platformPermsFor(r)], [r], r === 'owner'))]));
+    expect(homes).toEqual({ owner: PLATFORM_HOME, sales: PLATFORM_HOME, support: PLATFORM_HOME, accounting: PLATFORM_HOME, content: CONTENT_HOME });
+    expect(CONTENT_HOME).toBe('/content/pages');
+    // each home's own permission: the dashboard (dashboard:read, every role), /admin/content (cms:edit)
+    for (const r of PLATFORM_ROLES) {
+      const perms = platformPermsFor(r);
+      expect(perms.includes('*') || perms.includes(homes[r] === CONTENT_HOME ? 'cms:edit' : 'dashboard:read')).toBe(true);
+    }
+    // a session without its permission list: the role's own (as the side menu reads it)
+    expect(platformHome(user([], ['content']))).toBe(CONTENT_HOME);
+    expect(platformHome(user([], ['sales']))).toBe(PLATFORM_HOME);
+    expect(platformHome(null)).toBe(PLATFORM_HOME);
   });
 
   it('a center user → the home page they chose (only a safe in-app path), else the dashboard', () => {

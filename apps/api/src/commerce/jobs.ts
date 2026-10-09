@@ -1,0 +1,80 @@
+/**
+ * The commerce jobs (docs/SAAS-DESIGN.md §1.2 "jobs"), one timer each, deferred after boot, never overlapping
+ * themselves, off under tests (the specs call the services directly):
+ *  - lifecycle tick         every 15 min (LifecycleService)
+ *  - signup sweep           every 15 min (SignupService.sweep: provisioning follow-up, expiry, abandoned leads)
+ *  - Web Vitals flush       every 5 min, and at shutdown (RumService)
+ *  - metrics rollup         every hour (MetricsService)
+ *  - retention purge        once per Cairo day, checked hourly (RetentionService)
+ * A failed run is logged and retried at the next interval. Each run is reported to /admin/health (platform/job-status.ts).
+ */
+import { Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
+import { cairoToday } from '@ecms/shared';
+import { declareJob, recordJobRun } from '../platform/job-status.js';
+import { RumService } from './analytics/rum.js';
+import { LifecycleService } from './lifecycle/lifecycle.service.js';
+import { MetricsService } from './metrics/metrics.service.js';
+import { RetentionService } from './retention/retention.service.js';
+import { SignupService } from './signup/signup.service.js';
+
+export const commerceJobsEnabled = (): boolean => !process.env['VITEST'] && process.env['NODE_ENV'] !== 'test';
+
+const MIN = 60_000;
+const START_DELAY_MS = 30_000;
+
+@Injectable()
+export class CommerceJobs implements OnApplicationBootstrap, OnModuleDestroy {
+  private readonly log = new Logger('CommerceJobs');
+  private readonly timers: NodeJS.Timeout[] = [];
+  private readonly running = new Set<string>();
+  private retentionDay: string | null = null;
+
+  constructor(
+    private readonly lifecycle: LifecycleService,
+    private readonly signups: SignupService,
+    private readonly rum: RumService,
+    private readonly metrics: MetricsService,
+    private readonly retention: RetentionService,
+  ) {}
+
+  onApplicationBootstrap(): void {
+    if (!commerceJobsEnabled()) return;
+    this.every('lifecycle', 15 * MIN, () => this.lifecycle.tick());
+    this.every('signup-sweep', 15 * MIN, () => this.signups.sweep());
+    this.every('web-vitals', 5 * MIN, () => this.rum.flush());
+    this.every('metrics', 60 * MIN, () => this.metrics.rollup());
+    this.every('retention', 60 * MIN, async () => {
+      const today = cairoToday();
+      if (this.retentionDay === today) return;
+      const r = await this.retention.run();
+      this.retentionDay = today;
+      this.log.log({ msg: 'retention purge', ...r });
+    });
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    for (const t of this.timers) clearInterval(t);
+    this.timers.length = 0;
+    if (commerceJobsEnabled()) await this.rum.flush().catch(() => undefined);
+  }
+
+  private every(name: string, ms: number, fn: () => Promise<unknown>): void {
+    declareJob(name);
+    const run = () => {
+      if (this.running.has(name)) return;
+      this.running.add(name);
+      void fn()
+        .then(() => recordJobRun(name))
+        .catch((e: unknown) => {
+          recordJobRun(name, e);
+          this.log.warn({ msg: 'commerce job failed', job: name, err: e instanceof Error ? e.message : String(e) });
+        })
+        .finally(() => this.running.delete(name));
+    };
+    const first = setTimeout(run, START_DELAY_MS);
+    first.unref();
+    const t = setInterval(run, ms);
+    t.unref();
+    this.timers.push(first, t);
+  }
+}

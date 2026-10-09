@@ -27,6 +27,7 @@ view is `noindex` with the canonical `/signin`.
 | error.shape | هذا الرابط غير صحيح. استخدم الحروف الإنجليزية الصغيرة والأرقام والشرطة فقط. | This address is not valid. Use lowercase English letters, digits and hyphens only. |
 | error.notFound | لا يوجد مركز بهذا الرابط. تحقق منه، أو استخدم «نسيت رابط مركزك؟». | No center has this address. Check it, or use “Forgot your center’s address?”. |
 | error.rate | محاولات كثيرة في وقت قصير. حاول مرة أخرى بعد قليل. | Too many attempts in a short time. Try again shortly. |
+| error.unavailable | تعذّر البحث عن مركزك الآن. حاول مرة أخرى بعد قليل. | We could not look up your center right now. Try again shortly. |
 | custom.domain.note | إن كان لمركزك نطاق خاص، فيمكنك الدخول منه مباشرة. | If your center uses its own domain, you can sign in there directly. |
 
 ## `/signin?find=1` — «نسيت رابط مركزك؟»
@@ -50,7 +51,8 @@ channel lines of `signup.md` (`sent.sms`, `sent.whatsapp`, `resent`) are signup-
 | code.label | رمز التأكيد | Confirmation code |
 | code.instruction | أدخل الرمز المكوّن من 6 أرقام | Enter the 6-digit code |
 | code.notArrived | إذا لم يصلك الرمز خلال دقيقة، فأعد المحاولة. | If the code has not arrived within a minute, try again. |
-| resend.wait | إعادة الإرسال بعد {{s}} ثانية | Resend in {{s}} s |
+| resend.wait | إعادة الإرسال بعد {{time}} | Resend in {{time}} |
+| {{time}} (rule 10 forms) | ثانية واحدة · ثانيتين · {{n}} ثوانٍ (3–10) · {{n}} ثانية (11 فأكثر) | {{n}} s |
 | resend | إعادة إرسال الرمز | Resend the code |
 | change.phone | تغيير الرقم | Change number |
 | verify | تأكيد | Confirm |
