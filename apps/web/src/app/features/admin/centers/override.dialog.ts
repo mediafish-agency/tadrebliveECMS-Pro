@@ -164,7 +164,9 @@ export class OverrideDialog {
     exemptUntil: [this.d.subscription.exemptUntil as string | null],
     planCode: [(this.d.plans[0]?.code ?? null) as string | null, this.d.action === 'set-plan' ? [Validators.required] : []],
     period: [(this.d.subscription.period ?? 'month') as SaasPeriod],
-    when: ['renewal' as 'now' | 'renewal'],
+    // a trial (or a founding center) has no paid renewal to wait for: A1 applies its change now; a paying center
+    // changes at its next renewal unless «الآن» is picked
+    when: [(this.d.subscription.state === 'trialing' || this.d.subscription.billingMode === 'free' ? 'now' : 'renewal') as 'now' | 'renewal'],
     state: [null as SubscriptionState | null, this.d.action === 'force-state' ? [Validators.required] : []],
   });
 
