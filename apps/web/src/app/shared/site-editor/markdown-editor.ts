@@ -31,6 +31,7 @@ const ICON: Record<MarkdownToolbarAction, string> = {
       }
       <textarea #ta class="ta" [dir]="dir()" [attr.lang]="lang()" [readOnly]="readonly()" [value]="value()" [attr.maxlength]="max()"
                 [attr.rows]="rows()" [attr.data-testid]="testId()" [attr.aria-label]="label() || null"
+                [attr.aria-labelledby]="labelledBy() || null"
                 (input)="valueChange.emit(ta.value)" (keydown)="key($event)"></textarea>
     </div>
     @if (max()) { <ecms-char-count class="count" [text]="value()" [max]="max()!" /> }
@@ -57,6 +58,8 @@ export class MarkdownEditor {
   readonly max = input<number | null>(null);
   readonly rows = input(8);
   readonly label = input('');
+  /** ids of the elements that name the textarea (BilingualText: the field's label and the language) */
+  readonly labelledBy = input<string | null>(null);
   readonly testId = input<string | null>(null);
   readonly valueChange = output<string>();
 

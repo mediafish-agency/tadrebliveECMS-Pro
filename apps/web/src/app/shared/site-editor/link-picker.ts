@@ -11,6 +11,7 @@ import { EcmsDialogs, dialogContext } from '../../core/ui/dialogs';
 import { BilingualText } from './bilingual-text';
 import { SITE_EDITOR_API } from './editor-api';
 import { normalizeHref, pagePublicPath, type LinkTargetKind } from './links';
+import { LabelFor } from './label-for';
 
 /** The anchors of the page being edited (the page editor provides it; a post has none). */
 export const SITE_EDITOR_ANCHORS = new InjectionToken<() => string[]>('SITE_EDITOR_ANCHORS');
@@ -32,7 +33,7 @@ interface LinkDialogData {
  */
 @Component({
   selector: 'ecms-link-dialog',
-  imports: [FormsModule, TranslocoPipe, TuiButton, TuiChip, TuiError, TuiIcon, TuiInput, TuiLabel, TuiSegmented, TuiTextfield],
+  imports: [FormsModule, TranslocoPipe, TuiButton, TuiChip, TuiError, TuiIcon, TuiInput, TuiLabel, LabelFor, TuiSegmented, TuiTextfield],
   template: `
     <div class="dialog-form">
       <tui-segmented size="s" class="tabs" [activeItemIndex]="tabIndex()" (activeItemIndexChange)="tab.set(tabs[$event]!)">

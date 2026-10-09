@@ -28,6 +28,7 @@ import { CmsApi } from './cms-api';
 import { loadCategories, postPublicPath, type CategoryRow } from './categories';
 import { injectCmsAccess } from './global-frame';
 import { POST_LIMITS, POST_SLUG_RE, POST_TAG_RE, PostEditorState, postPublishIssues } from './post-editor.state';
+import { LabelFor } from '../../../shared/site-editor/label-for';
 
 type Tab = 'content' | 'settings' | 'seo';
 type Pane = 'edit' | 'preview';
@@ -41,7 +42,7 @@ type Pane = 'edit' | 'preview';
 @Component({
   selector: 'ecms-cms-post-edit-page',
   imports: [
-    FormsModule, RouterLink, TranslocoPipe, TuiButton, TuiChevron, TuiChip, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiSegmented,
+    FormsModule, RouterLink, TranslocoPipe, TuiButton, TuiChevron, TuiChip, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, LabelFor, TuiLoader, TuiSegmented,
     TuiSelect, TuiSwitch, TuiTabs, TuiTextfield, BilingualText, EmptyState, MarkdownPreview, MediaField, PreviewPane, PublishChip, SaveStateLine, SeoPanel,
   ],
   providers: [provideTranslocoScope('cms'), MediaStore],

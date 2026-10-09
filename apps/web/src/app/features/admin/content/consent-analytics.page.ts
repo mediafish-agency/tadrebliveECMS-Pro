@@ -20,6 +20,7 @@ import { CmsApi } from './cms-api';
 import { CMS_TID } from './cms-tid';
 import { missingMarks } from './global-editor.state';
 import { GlobalFrame, injectCmsAccess, injectGlobalEditor } from './global-frame';
+import { LabelFor } from '../../../shared/site-editor/label-for';
 
 type Tab = 'consent' | 'analytics';
 type Analytics = PlatformSettings['analytics'];
@@ -56,7 +57,7 @@ export function analyticsProblems(a: Analytics): string[] {
 @Component({
   selector: 'ecms-cms-consent-analytics-page',
   imports: [
-    FormsModule, TranslocoPipe, TuiBadge, TuiButton, TuiButtonLoading, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiSegmented, TuiStatus, TuiSwitch, TuiTabs,
+    FormsModule, TranslocoPipe, TuiBadge, TuiButton, TuiButtonLoading, TuiError, TuiIcon, TuiInput, TuiLabel, LabelFor, TuiLoader, TuiSegmented, TuiStatus, TuiSwitch, TuiTabs,
     TuiTextfield, AppDatePipe, BilingualText, GlobalFrame, NumPipe, PageHeader,
   ],
   providers: [provideTranslocoScope('cms')],

@@ -14,6 +14,7 @@ import { apiCode } from './draft-saver';
 import { MEDIA_ACCEPT, MediaPrepareError } from './image-prepare';
 import { MediaEditDialog, type MediaEditData, type MediaEditResult } from './media-edit.dialog';
 import { MediaStore, thumbSrc } from './media-store';
+import { LabelFor } from './label-for';
 
 /**
  * The media library grid «مكتبة الوسائط» (docs/SAAS-DESIGN.md §5.3): search by alt text, upload (several files; each
@@ -23,7 +24,7 @@ import { MediaStore, thumbSrc } from './media-store';
  */
 @Component({
   selector: 'ecms-media-library',
-  imports: [TuiButtonLoading, FormsModule, TranslocoPipe, TuiBadge, TuiButton, TuiHint, TuiInput, TuiLabel, TuiLoader, TuiTextfield, EmptyState, NumPipe],
+  imports: [TuiButtonLoading, FormsModule, TranslocoPipe, TuiBadge, TuiButton, TuiHint, TuiInput, TuiLabel, LabelFor, TuiLoader, TuiTextfield, EmptyState, NumPipe],
   template: `
     <div class="bar">
       <tui-textfield iconStart="@tui.search" class="search">

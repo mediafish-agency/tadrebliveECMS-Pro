@@ -9,6 +9,7 @@ import { MediaField } from '../../../shared/site-editor/media-field';
 import { MediaStore } from '../../../shared/site-editor/media-store';
 import { titleTemplateOk, withTemplateTokens } from './content-meta';
 import { GlobalFrame, injectCmsAccess, injectGlobalEditor } from './global-frame';
+import { LabelFor } from '../../../shared/site-editor/label-for';
 
 
 /**
@@ -18,7 +19,7 @@ import { GlobalFrame, injectCmsAccess, injectGlobalEditor } from './global-frame
  */
 @Component({
   selector: 'ecms-cms-seo-defaults-page',
-  imports: [FormsModule, TranslocoPipe, TuiError, TuiInput, TuiLabel, TuiTextfield, BilingualText, GlobalFrame, MediaField],
+  imports: [FormsModule, TranslocoPipe, TuiError, TuiInput, TuiLabel, LabelFor, TuiTextfield, BilingualText, GlobalFrame, MediaField],
   providers: [provideTranslocoScope('cms'), MediaStore],
   template: `
     <section class="page narrow">

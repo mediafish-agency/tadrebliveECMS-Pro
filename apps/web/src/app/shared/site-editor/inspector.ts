@@ -17,6 +17,7 @@ import { pagePublicPath } from './links';
 import { SITE_EDITOR_API, type PageAddressRule } from './editor-api';
 import type { PageEditorState } from './page-editor.state';
 import { SeoPanel } from './seo-panel';
+import { LabelFor } from './label-for';
 
 type SectionTab = 'content' | 'design' | 'visibility';
 type PageTab = 'page' | 'seo';
@@ -33,7 +34,7 @@ const FIXED_SLUG_KINDS: ReadonlySet<CmsPageKind> = new Set(['home', 'system_404'
 @Component({
   selector: 'ecms-inspector',
   imports: [
-    FormsModule, TranslocoPipe, TuiButton, TuiChevron, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiSegmented, TuiSelect, TuiSwitch,
+    FormsModule, TranslocoPipe, TuiButton, TuiChevron, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, LabelFor, TuiSegmented, TuiSelect, TuiSwitch,
     TuiTabs, TuiTextfield, BilingualText, BlockThumb, InspectorField, LabelPipe, LangDots, SeoPanel,
   ],
   template: `

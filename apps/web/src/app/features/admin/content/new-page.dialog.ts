@@ -12,6 +12,7 @@ import { BilingualText } from '../../../shared/site-editor/bilingual-text';
 import { apiCode } from '../../../shared/site-editor/draft-saver';
 import { CmsApi } from './cms-api';
 import { NEW_PAGE_KINDS } from './content-meta';
+import { LabelFor } from '../../../shared/site-editor/label-for';
 
 export { NEW_PAGE_KINDS };
 
@@ -31,7 +32,7 @@ export function slugify(text: string): string {
 /** «صفحة جديدة»: title (Arabic required), kind and address; opens the editor on the new page. */
 @Component({
   selector: 'ecms-new-page-dialog',
-  imports: [FormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiChevron, TuiDataList, TuiDropdown, TuiError, TuiInput, TuiLabel, TuiSelect, TuiTextfield, BilingualText],
+  imports: [FormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiChevron, TuiDataList, TuiDropdown, TuiError, TuiInput, TuiLabel, LabelFor, TuiSelect, TuiTextfield, BilingualText],
   template: `
     <div class="dialog-form">
       <ecms-bilingual-text [label]="'cms.page.title' | transloco" [value]="title()" [max]="titleMax" [required]="true" path="new.title"

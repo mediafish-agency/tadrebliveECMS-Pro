@@ -17,6 +17,7 @@ import { pagePublicPath } from '../../../shared/site-editor/links';
 import { EmptyState } from '../../../shared/ui/empty-state';
 import { CmsApi } from './cms-api';
 import { NewPageDialog } from './new-page.dialog';
+import { LabelFor } from '../../../shared/site-editor/label-for';
 
 /**
  * /admin/content/pages «صفحات الموقع»: every CMS page (home first), its public address, kind, publish state, last
@@ -24,7 +25,7 @@ import { NewPageDialog } from './new-page.dialog';
  */
 @Component({
   selector: 'ecms-cms-pages-page',
-  imports: [FormsModule, TranslocoPipe, TuiBadge, TuiButton, TuiInput, TuiLabel, TuiLoader, TuiSwitch, TuiTextfield, AppDatePipe, EmptyState, PageHeader, PublishChip],
+  imports: [FormsModule, TranslocoPipe, TuiBadge, TuiButton, TuiInput, TuiLabel, LabelFor, TuiLoader, TuiSwitch, TuiTextfield, AppDatePipe, EmptyState, PageHeader, PublishChip],
   providers: [provideTranslocoScope('cms')],
   template: `
     <section class="page">

@@ -7,8 +7,11 @@ import { TID, type L, type Lang } from '@ecms/shared';
 import { copyArabic } from './doc-ops';
 import { CharCount } from './editor-ui';
 import { MarkdownEditor } from './markdown-editor';
+import { LabelFor } from './label-for';
 
 export type BilingualKind = 'text' | 'textarea' | 'markdown';
+
+let seq = 0;
 
 /**
  * A bilingual text of the inspector (every catalog text is `L`): Arabic and English side by side — stacked when the
@@ -18,10 +21,10 @@ export type BilingualKind = 'text' | 'textarea' | 'markdown';
  */
 @Component({
   selector: 'ecms-bilingual-text',
-  imports: [FormsModule, TranslocoPipe, TuiButton, TuiError, TuiInput, TuiLabel, TuiTextfield, TuiTextarea, CharCount, MarkdownEditor],
+  imports: [FormsModule, TranslocoPipe, TuiButton, TuiError, TuiInput, TuiLabel, LabelFor, TuiTextfield, TuiTextarea, CharCount, MarkdownEditor],
   template: `
     <div class="head">
-      <span class="label">{{ label() }}@if (required()) {<span class="req" aria-hidden="true">*</span>}</span>
+      <span class="label" [id]="uid + '-l'">{{ label() }}@if (required()) {<span class="req" aria-hidden="true">*</span>}</span>
       @if (!readonly()) {
         <button tuiButton type="button" appearance="flat" size="xs" iconStart="@tui.copy" class="copy" [disabled]="!value().ar.trim()"
                 [attr.data-testid]="TID.cms.copyArabic(path())" (click)="emit(copy(value()))">{{ 'cms.inspector.copyArabic' | transloco }}</button>
@@ -31,17 +34,19 @@ export type BilingualKind = 'text' | 'textarea' | 'markdown';
       @for (side of sides; track side.lang) {
         <div class="side" [attr.data-missing]="missingIn(side.lang)">
           @if (kind() === 'markdown') {
-            <span class="side-label">{{ ('cms.inspector.in.' + side.lang) | transloco }}<span class="mark" aria-hidden="true"></span></span>
+            <span class="side-label" [id]="uid + '-' + side.lang">{{ ('cms.inspector.in.' + side.lang) | transloco }}<span class="mark" aria-hidden="true"></span></span>
             <ecms-markdown-editor [value]="value()[side.lang]" [dir]="side.dir" [lang]="side.lang" [readonly]="readonly()" [max]="max()"
-                                  [testId]="base() + '-' + side.lang" (valueChange)="set(side.lang, $event)" />
+                                  [labelledBy]="uid + '-l ' + uid + '-' + side.lang" [testId]="base() + '-' + side.lang" (valueChange)="set(side.lang, $event)" />
           } @else {
             <tui-textfield [invalid]="!!error()">
-              <label tuiLabel>{{ ('cms.inspector.in.' + side.lang) | transloco }}<span class="mark" aria-hidden="true"></span></label>
+              <label tuiLabel [id]="uid + '-' + side.lang">{{ ('cms.inspector.in.' + side.lang) | transloco }}<span class="mark" aria-hidden="true"></span></label>
               @if (kind() === 'textarea') {
                 <textarea tuiTextarea [min]="2" [max]="8" [dir]="side.dir" [lang]="side.lang" [readOnly]="readonly()" [attr.maxlength]="maxLength()"
+                          [attr.aria-labelledby]="uid + '-l ' + uid + '-' + side.lang"
                           [ngModel]="value()[side.lang]" (ngModelChange)="set(side.lang, $event)" [attr.data-testid]="base() + '-' + side.lang"></textarea>
               } @else {
                 <input tuiInput autocomplete="off" [dir]="side.dir" [lang]="side.lang" [readOnly]="readonly()" [attr.maxlength]="maxLength()"
+                       [attr.aria-labelledby]="uid + '-l ' + uid + '-' + side.lang"
                        [ngModel]="value()[side.lang]" (ngModelChange)="set(side.lang, $event)" [attr.data-testid]="base() + '-' + side.lang" />
               }
             </tui-textfield>
@@ -75,6 +80,8 @@ export type BilingualKind = 'text' | 'textarea' | 'markdown';
 })
 export class BilingualText {
   protected readonly TID = TID;
+  /** ids of the field's label and of each language's label: an input is named «<field> بالعربية» (aria-labelledby) */
+  protected readonly uid = `ecms-bl-${++seq}`;
   readonly label = input('');
   readonly value = input<L>({ ar: '', en: '' });
   readonly kind = input<BilingualKind>('text');

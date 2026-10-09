@@ -7,6 +7,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { LabelPipe } from '../../core/i18n/pipes';
 import { dialogContext } from '../../core/ui/dialogs';
 import { BlockThumb } from './block-thumb';
+import { LabelFor } from './label-for';
 
 export interface BlockChoice {
   type: SiteBlockType;
@@ -19,7 +20,7 @@ export interface BlockChoice {
  */
 @Component({
   selector: 'ecms-block-catalog-dialog',
-  imports: [FormsModule, TranslocoPipe, TuiIcon, TuiInput, TuiLabel, TuiTextfield, BlockThumb, LabelPipe],
+  imports: [FormsModule, TranslocoPipe, TuiIcon, TuiInput, TuiLabel, LabelFor, TuiTextfield, BlockThumb, LabelPipe],
   template: `
     <div class="dialog-form">
       <tui-textfield iconStart="@tui.search">
@@ -37,6 +38,7 @@ export interface BlockChoice {
                 <div class="variants">
                   @for (v of b.variants; track v.value) {
                     <button type="button" class="variant" [attr.data-testid]="$first ? TID.cms.blockOption(b.type) : TID.cms.blockOption(b.type + '-' + v.value)"
+                            [attr.aria-label]="(b.label | l) + ' — ' + (v.label | l)"
                             (click)="ctx.close({ type: $any(b.type), variant: v.value })">
                       <ecms-block-thumb [type]="b.type" [variant]="v.value" />
                       <span>{{ v.label | l }}</span>

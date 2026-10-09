@@ -13,6 +13,7 @@ import { missingMarks } from './global-editor.state';
 import { GlobalFrame, injectCmsAccess, injectGlobalEditor } from './global-frame';
 import { SOCIAL_KEYS } from './content-meta';
 import { NavLinksEditor } from './nav-links-editor';
+import { LabelFor } from '../../../shared/site-editor/label-for';
 
 type NavTab = 'header' | 'footer' | 'contact' | 'social';
 
@@ -25,7 +26,7 @@ type NavTab = 'header' | 'footer' | 'contact' | 'social';
 @Component({
   selector: 'ecms-cms-navigation-page',
   imports: [
-    FormsModule, TranslocoPipe, TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiSwitch, TuiTabs, TuiTextfield, BilingualText, GlobalFrame, LinkField,
+    FormsModule, TranslocoPipe, TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, LabelFor, TuiSwitch, TuiTabs, TuiTextfield, BilingualText, GlobalFrame, LinkField,
     NavLinksEditor, NumPipe,
   ],
   providers: [provideTranslocoScope('cms')],

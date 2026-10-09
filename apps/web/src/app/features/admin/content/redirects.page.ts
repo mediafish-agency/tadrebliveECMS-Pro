@@ -14,6 +14,7 @@ import { EcmsDialogs, dialogContext } from '../../../core/ui/dialogs';
 import { PageHeader } from '../../../core/ui/page-header';
 import { ListView } from '../../../engine/list/list-view';
 import { CMS_TID } from './cms-tid';
+import { LabelFor } from '../../../shared/site-editor/label-for';
 
 export const REDIRECT_MODEL = 'cms-redirect';
 
@@ -43,7 +44,7 @@ export function redirectProblems(r: Pick<RedirectRow, 'fromPath' | 'toPath'>): {
 /** «إعادة توجيه جديدة» / «تعديل إعادة التوجيه»: from a path on this site to a path or an https address; 301 or 302. */
 @Component({
   selector: 'ecms-redirect-dialog',
-  imports: [FormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiError, TuiIcon, TuiInput, TuiLabel, TuiSegmented, TuiTextfield],
+  imports: [FormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiError, TuiIcon, TuiInput, TuiLabel, LabelFor, TuiSegmented, TuiTextfield],
   template: `
     <div class="dialog-form">
       @if (row().auto) { <p class="notice"><tui-icon icon="@tui.sparkles" /><span>{{ 'cms.redirects.autoNote' | transloco }}</span></p> }

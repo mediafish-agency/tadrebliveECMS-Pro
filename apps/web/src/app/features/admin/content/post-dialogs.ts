@@ -15,6 +15,7 @@ import { IconField } from '../../../shared/site-editor/icon-picker';
 import { CATEGORY_MODEL, POST_MODEL, postPublicPath, type CategoryRow } from './categories';
 import { slugify } from './new-page.dialog';
 import { POST_LIMITS, POST_SLUG_RE } from './post-editor.state';
+import { LabelFor } from '../../../shared/site-editor/label-for';
 
 export interface NewPostData {
   kind: CmsPostKind;
@@ -24,7 +25,7 @@ export interface NewPostData {
 /** «مقال جديد»: the title (Arabic required), the address and, for help, the section; opens the editor. */
 @Component({
   selector: 'ecms-new-post-dialog',
-  imports: [FormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiChevron, TuiDataList, TuiDropdown, TuiError, TuiInput, TuiLabel, TuiSelect, TuiTextfield, BilingualText],
+  imports: [FormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiChevron, TuiDataList, TuiDropdown, TuiError, TuiInput, TuiLabel, LabelFor, TuiSelect, TuiTextfield, BilingualText],
   template: `
     <div class="dialog-form">
       <ecms-bilingual-text [label]="'cms.post.title' | transloco" [value]="title()" [max]="limits.titleMax" [required]="true" path="new.title"
@@ -123,7 +124,7 @@ export interface CategoryDialogData {
 /** «قسم جديد» / «تعديل القسم»: a help-center section — its name and description in both languages, address, icon, order. */
 @Component({
   selector: 'ecms-category-dialog',
-  imports: [FormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiError, TuiInput, TuiInputNumber, TuiLabel, TuiSwitch, TuiTextfield, BilingualText, IconField],
+  imports: [FormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiError, TuiInput, TuiInputNumber, TuiLabel, LabelFor, TuiSwitch, TuiTextfield, BilingualText, IconField],
   template: `
     <div class="dialog-form">
       <ecms-bilingual-text [label]="'cms.category.name' | transloco" [value]="name()" [max]="80" [required]="true" path="category.name"

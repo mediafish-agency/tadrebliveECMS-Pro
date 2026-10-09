@@ -4,6 +4,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiDropdown, TuiHint, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { TuiChevron } from '@taiga-ui/kit';
 import { siteIconSchema } from '@ecms/shared';
+import { LabelFor } from './label-for';
 
 /**
  * Lucide icons offered first in the picker (the meanings a marketing page needs: the product's own features, trust,
@@ -34,7 +35,7 @@ export const isIconName = (name: string): boolean => siteIconSchema.safeParse(na
  */
 @Component({
   selector: 'ecms-icon-field',
-  imports: [FormsModule, TranslocoPipe, TuiButton, TuiChevron, TuiDropdown, TuiHint, TuiIcon, TuiInput, TuiLabel, TuiTextfield],
+  imports: [FormsModule, TranslocoPipe, TuiButton, TuiChevron, TuiDropdown, TuiHint, TuiIcon, TuiInput, TuiLabel, LabelFor, TuiTextfield],
   template: `
     <span class="label">{{ label() }}</span>
     <button tuiButton type="button" size="s" appearance="secondary" tuiChevron class="trigger" [disabled]="readonly()"

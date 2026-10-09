@@ -11,6 +11,7 @@ import { TimeInput } from '../ui/time-input';
 import type { PublishOutcome } from './page-editor.state';
 import { groupIssues, type ChangeSummary } from './publish-check';
 import { cairoToIso, isFutureEnough } from './schedule';
+import { LabelFor } from './label-for';
 
 export interface PublishDialogData {
   /** what is being published (the page or post title) */
@@ -43,7 +44,7 @@ export type PublishDialogResult = { done: 'published' | 'scheduled' } | { goto: 
   selector: 'ecms-publish-dialog',
   imports: [
     FormsModule, ReactiveFormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiCalendar, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiInputDate,
-    TuiLabel, TuiRadio, TuiTextfield, TimeInput, AppDatePipe, NumPipe,
+    TuiLabel, LabelFor, TuiRadio, TuiTextfield, TimeInput, AppDatePipe, NumPipe,
   ],
   template: `
     <div class="dialog-form">

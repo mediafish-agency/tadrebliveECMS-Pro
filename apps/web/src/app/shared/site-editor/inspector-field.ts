@@ -20,6 +20,7 @@ import { LinkField } from './link-picker';
 import { MediaField } from './media-field';
 import { MediaStore } from './media-store';
 import { openMediaPicker } from './media-picker.dialog';
+import { LabelFor } from './label-for';
 
 /** A change of one value at `path` (inside the section's data). */
 export interface FieldChange {
@@ -50,7 +51,7 @@ const TAG_RE = /^[a-z][a-z0-9_]{1,30}$/;
   selector: 'ecms-inspector-field',
   imports: [
     NgTemplateOutlet, FormsModule, CdkDrag, CdkDragHandle, CdkDropList, TranslocoPipe, TuiButton, TuiButtonLoading, TuiChevron, TuiChip, TuiDataList, TuiDropdown, TuiError, TuiHint, TuiIcon,
-    TuiInput, TuiLabel, TuiSelect, TuiSwitch, TuiTextfield, BilingualText, IconField, LinkField, MediaField, NumPipe,
+    TuiInput, TuiLabel, LabelFor, TuiSelect, TuiSwitch, TuiTextfield, BilingualText, IconField, LinkField, MediaField, NumPipe,
   ],
   template: `
     @switch (control()) {

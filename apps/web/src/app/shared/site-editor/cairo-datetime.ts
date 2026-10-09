@@ -6,6 +6,7 @@ import { TuiInputDate } from '@taiga-ui/kit';
 import { merge } from 'rxjs';
 import { TimeInput } from '../ui/time-input';
 import { cairoToIso, isoToCairo } from './schedule';
+import { LabelFor } from './label-for';
 
 /**
  * A moment typed as a date and a 12-hour time in Egypt's clock (schedule.ts), whatever the browser's time zone:
@@ -13,7 +14,7 @@ import { cairoToIso, isoToCairo } from './schedule';
  */
 @Component({
   selector: 'ecms-cairo-datetime',
-  imports: [ReactiveFormsModule, TranslocoPipe, TuiButton, TuiCalendar, TuiDropdown, TuiInputDate, TuiLabel, TuiTextfield, TimeInput],
+  imports: [ReactiveFormsModule, TranslocoPipe, TuiButton, TuiCalendar, TuiDropdown, TuiInputDate, TuiLabel, LabelFor, TuiTextfield, TimeInput],
   template: `
     <span class="label">{{ label() }}</span>
     <div class="row">
