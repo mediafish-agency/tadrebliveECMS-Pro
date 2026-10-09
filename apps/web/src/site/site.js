@@ -370,7 +370,8 @@
     const section = (id) => /** @type {HTMLElement | null} */ (d.querySelector(`[data-section-id="${id}"]`));
     const y = /(?:^|[#&])y=(\d{1,7})/.exec(location.hash);
     addEventListener('load', () => {
-      if (y) scrollTo(0, Math.min(MAX, Number(y[1])));
+      // instant: the stylesheet's smooth scrolling would replay the way down after every autosave reload
+      if (y) scrollTo({ top: Math.min(MAX, Number(y[1])), behavior: 'instant' });
       const ids = [...d.querySelectorAll('[data-section-id]')].map((el) => /** @type {HTMLElement} */ (el).dataset['sectionId'] || '');
       post({ type: 'ready', sections: ids.filter((i) => ID.test(i)).slice(0, 100), height: Math.min(MAX, d.documentElement.scrollHeight) });
     });
