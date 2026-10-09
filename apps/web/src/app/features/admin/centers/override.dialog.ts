@@ -16,6 +16,7 @@ import { AdminApi, isMissingEndpoint } from '../admin-api';
 import { ADMIN_TID } from '../admin-tid';
 import { forceStateTargets, overrideRefusal, type OverrideRefusal } from './subscription-view';
 import { PLATFORM_SCOPE } from '../platform-api';
+import { LabelFor } from '../../../engine/form/label-for';
 
 export interface OverrideDialogData {
   tenantId: number;
@@ -37,7 +38,7 @@ export const OVERRIDE_REASON_MAX = 500;
   selector: 'ecms-override-dialog',
   imports: [
     ReactiveFormsModule, TranslocoPipe, LabelPipe, TuiButton, TuiButtonLoading, TuiCalendar, TuiChevron, TuiDataList, TuiDropdown, TuiError,
-    TuiIcon, TuiInput, TuiInputDate, TuiInputNumber, TuiLabel, TuiSegmented, TuiSelect, TuiTextarea, TuiTextfield,
+    TuiIcon, TuiInput, TuiInputDate, TuiInputNumber, TuiLabel, LabelFor, TuiSegmented, TuiSelect, TuiTextarea, TuiTextfield,
   ],
   providers: [PLATFORM_SCOPE],
   changeDetection: ChangeDetectionStrategy.OnPush,

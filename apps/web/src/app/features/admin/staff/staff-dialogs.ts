@@ -15,6 +15,7 @@ import { PhoneInput } from '../../../shared/ui/phone-input';
 import { AdminApi, isMissingEndpoint } from '../admin-api';
 import { ADMIN_TID } from '../admin-tid';
 import { PLATFORM_SCOPE } from '../platform-api';
+import { LabelFor } from '../../../engine/form/label-for';
 
 /** The role radio list with what each role may do (platform-perms.ts), shared by «إضافة عضو» and «تغيير الدور». */
 @Component({
@@ -57,7 +58,7 @@ export class StaffRolePicker {
 /** «إضافة عضو إلى فريق المنصة» (owner, staff:manage): name, email (the login), role (always chosen), mobile. */
 @Component({
   selector: 'ecms-staff-create-dialog',
-  imports: [ReactiveFormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiError, TuiInput, TuiLabel, TuiTextfield, PhoneInput, StaffRolePicker],
+  imports: [ReactiveFormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiError, TuiInput, TuiLabel, LabelFor, TuiTextfield, PhoneInput, StaffRolePicker],
   providers: [PLATFORM_SCOPE],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `

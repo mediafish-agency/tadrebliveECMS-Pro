@@ -20,6 +20,7 @@ import { AdminApi, isMissingEndpoint } from '../admin-api';
 import { ADMIN_TID } from '../admin-tid';
 import { plainParam } from '../i18n-params';
 import { PLATFORM_SCOPE, PlatformApi } from '../platform-api';
+import { LabelFor } from '../../../engine/form/label-for';
 
 /** How often (ms) and how long the dialog follows the provisioning an approval started. */
 const POLL_MS = 1500;
@@ -56,7 +57,7 @@ export const SIGNUP_REASON_MAX = 500;
  */
 @Component({
   selector: 'ecms-signup-dialog',
-  imports: [ReactiveFormsModule, RouterLink, TranslocoPipe, ProvisionChecklist, TuiButton, TuiButtonLoading, TuiError, TuiIcon, TuiLabel, TuiLoader, TuiTextarea, TuiTextfield, StatusBadge, ...I18N_PIPES],
+  imports: [ReactiveFormsModule, RouterLink, TranslocoPipe, ProvisionChecklist, TuiButton, TuiButtonLoading, TuiError, TuiIcon, TuiLabel, LabelFor, TuiLoader, TuiTextarea, TuiTextfield, StatusBadge, ...I18N_PIPES],
   providers: [PLATFORM_SCOPE],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `

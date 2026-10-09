@@ -9,6 +9,7 @@ import { SettingsSection } from '../../settings/center/settings-section';
 import { ADMIN_TID } from '../admin-tid';
 import { PlatformAccess } from '../platform-access';
 import { settingResource } from './setting-resource';
+import { LabelFor } from '../../../engine/form/label-for';
 
 type TimerKey = keyof LifecycleTimers;
 
@@ -32,7 +33,7 @@ export const LIFECYCLE_FIELDS: readonly { key: TimerKey; max: number }[] = [
  */
 @Component({
   selector: 'ecms-platform-lifecycle-section',
-  imports: [ReactiveFormsModule, TranslocoPipe, TuiButton, TuiError, TuiInputNumber, TuiLabel, TuiTextfield, SettingsSection],
+  imports: [ReactiveFormsModule, TranslocoPipe, TuiButton, TuiError, TuiInputNumber, TuiLabel, LabelFor, TuiTextfield, SettingsSection],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ecms-settings-section icon="calendar-clock" [title]="'platform.settings.sections.lifecycle' | transloco" [hint]="'platform.settings.hints.lifecycle' | transloco"

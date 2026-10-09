@@ -6,6 +6,7 @@ import { PLAN_FEATURE_ICON_RE } from '@ecms/shared';
 import { ControlBridge } from '../../shared/forms/control-bridge';
 import { EngineText } from '../../shared/i18n/engine-text';
 import { ICON_SUGGESTIONS, iconNameValidator } from './json-widget-validators';
+import { LabelFor } from './label-for';
 
 /**
  * Field widget `icon` (registry `widget: 'icon'` on a char field, e.g. cms-category.icon; also a plan feature's icon):
@@ -16,7 +17,7 @@ import { ICON_SUGGESTIONS, iconNameValidator } from './json-widget-validators';
  */
 @Component({
   selector: 'ecms-icon-input',
-  imports: [ReactiveFormsModule, TranslocoPipe, TuiButton, TuiDropdown, TuiError, TuiHint, TuiIcon, TuiInput, TuiLabel, TuiTextfield],
+  imports: [ReactiveFormsModule, TranslocoPipe, TuiButton, TuiDropdown, TuiError, TuiHint, TuiIcon, TuiInput, TuiLabel, LabelFor, TuiTextfield],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host { display: block; min-inline-size: 0; }

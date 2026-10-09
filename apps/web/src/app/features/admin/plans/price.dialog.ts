@@ -13,6 +13,7 @@ import { MoneyInput } from '../../../shared/ui/money-input';
 import { ADMIN_TID } from '../admin-tid';
 import type { PriceRow } from './plan-pricing';
 import { PLATFORM_SCOPE } from '../platform-api';
+import { LabelFor } from '../../../engine/form/label-for';
 
 export interface PriceDialogData {
   planId: number;
@@ -29,7 +30,7 @@ export interface PriceDialogData {
   selector: 'ecms-price-dialog',
   imports: [
     ReactiveFormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiCalendar, TuiDropdown, TuiIcon, TuiInput, TuiInputDate,
-    TuiLabel, TuiSegmented, TuiTextfield, MoneyInput, ...I18N_PIPES,
+    TuiLabel, LabelFor, TuiSegmented, TuiTextfield, MoneyInput, ...I18N_PIPES,
   ],
   providers: [PLATFORM_SCOPE],
   changeDetection: ChangeDetectionStrategy.OnPush,

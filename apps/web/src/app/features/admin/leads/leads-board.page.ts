@@ -17,6 +17,7 @@ import { PLATFORM_SCOPE } from '../platform-api';
 import { PlatformAccess } from '../platform-access';
 import { PlatformBadgesStore } from '../platform-badges';
 import { LEAD_CARD_FIELDS, boardColumns, filterCards, followUpState, moveCard, type BoardColumn, type LeadCard } from './leads-board';
+import { LabelFor } from '../../../engine/form/label-for';
 
 /** Leads the board loads (newest first); older closed ones stay in the list view. */
 const BOARD_LIMIT = 200;
@@ -33,7 +34,7 @@ const EXPORT_FIELDS = ['number', 'name', 'phoneE164', 'email', 'centerName', 'ki
   selector: 'ecms-leads-board-page',
   imports: [
     RouterLink, TranslocoPipe, CdkDropListGroup, CdkDropList, CdkDrag, CdkDragPlaceholder, TuiButton, TuiButtonLoading, TuiChip,
-    TuiDataList, TuiDropdown, TuiIcon, TuiInput, TuiLabel, TuiSkeleton, TuiTextfield, PageHeader, StatusBadge, ...I18N_PIPES,
+    TuiDataList, TuiDropdown, TuiIcon, TuiInput, TuiLabel, LabelFor, TuiSkeleton, TuiTextfield, PageHeader, StatusBadge, ...I18N_PIPES,
   ],
   providers: [PLATFORM_SCOPE],
   changeDetection: ChangeDetectionStrategy.OnPush,

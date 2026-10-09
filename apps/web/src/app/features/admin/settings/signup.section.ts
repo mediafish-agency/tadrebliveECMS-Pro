@@ -9,6 +9,7 @@ import { SettingsSection } from '../../settings/center/settings-section';
 import { ADMIN_TID } from '../admin-tid';
 import { PlatformAccess } from '../platform-access';
 import { settingResource } from './setting-resource';
+import { LabelFor } from '../../../engine/form/label-for';
 
 const MODE_ICON: Record<SignupMode, string> = { off: 'circle-off', assisted: 'user-round-check', instant: 'zap' };
 
@@ -19,7 +20,7 @@ const MODE_ICON: Record<SignupMode, string> = { off: 'circle-off', assisted: 'us
  */
 @Component({
   selector: 'ecms-platform-signup-section',
-  imports: [ReactiveFormsModule, TranslocoPipe, TuiError, TuiIcon, TuiInputNumber, TuiLabel, TuiRadio, TuiTextfield, SettingsSection],
+  imports: [ReactiveFormsModule, TranslocoPipe, TuiError, TuiIcon, TuiInputNumber, TuiLabel, LabelFor, TuiRadio, TuiTextfield, SettingsSection],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ecms-settings-section icon="user-round-plus" [title]="'platform.settings.sections.signup' | transloco" [hint]="'platform.settings.hints.signup' | transloco"

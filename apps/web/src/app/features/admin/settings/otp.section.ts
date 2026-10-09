@@ -13,6 +13,7 @@ import { ADMIN_TID } from '../admin-tid';
 import { PlatformAccess } from '../platform-access';
 import { PORTAL_CHANNEL_CHOICES, SMS_TEMPLATE_LIMITS, channelChoiceKey, smsPreview, smsSize, smsTemplateIssue } from './otp-template';
 import { settingResource } from './setting-resource';
+import { LabelFor } from '../../../engine/form/label-for';
 
 const templateValidator = (c: AbstractControl): ValidationErrors | null => {
   const issue = smsTemplateIssue(c.value as string);
@@ -29,7 +30,7 @@ type OtpValue = PlatformSettings['otp'];
 @Component({
   selector: 'ecms-platform-otp-section',
   imports: [
-    ReactiveFormsModule, TranslocoPipe, TuiChevron, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInputNumber, TuiLabel, TuiSelect, TuiTextarea,
+    ReactiveFormsModule, TranslocoPipe, TuiChevron, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInputNumber, TuiLabel, LabelFor, TuiSelect, TuiTextarea,
     TuiTextfield, SettingsSection, ...I18N_PIPES,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
