@@ -124,3 +124,15 @@ export function changeSummary(before: SitePageDoc | null, after: SitePageDoc): C
   const seo = !!before && !same(before.seo, after.seo);
   return { added, removed, changed, reordered, seo, none: !added.length && !removed.length && !changed.length && !reordered && !seo && !!before };
 }
+
+/** Issues of the same field and problem merged, with the languages they concern (in order of first appearance). */
+export function groupIssues(issues: readonly CmsPublishIssue[]): { issue: CmsPublishIssue; langs: ('ar' | 'en')[] }[] {
+  const out = new Map<string, { issue: CmsPublishIssue; langs: ('ar' | 'en')[] }>();
+  for (const i of issues) {
+    const key = `${i.sectionId ?? ''}|${i.path}|${i.code}`;
+    const g = out.get(key) ?? { issue: i, langs: [] };
+    if (i.lang && !g.langs.includes(i.lang)) g.langs.push(i.lang);
+    out.set(key, g);
+  }
+  return [...out.values()];
+}

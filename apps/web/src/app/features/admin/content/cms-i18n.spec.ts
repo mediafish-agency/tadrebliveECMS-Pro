@@ -54,6 +54,7 @@ function builtKeys(): string[] {
     ...langs.flatMap((l) => ['complete', 'missing'].map((s) => `dots.${l}.${s}`)),
     ...['outline', 'preview', 'inspector'].map((p) => `editor.pane.${p}`),
     ...langs.flatMap((l) => [`outline.hiddenIn.${l}`, `inspector.in.${l}`, `inspector.showIn.${l}`]),
+    'inspector.in.both',
     ...['content', 'design', 'visibility', 'page', 'seo'].map((t) => `inspector.tab.${t}`),
     ...SECTION_BACKGROUNDS.map((b) => `inspector.bg_${b}`),
     ...SECTION_SPACINGS.map((s) => `inspector.spacing_${s}`),

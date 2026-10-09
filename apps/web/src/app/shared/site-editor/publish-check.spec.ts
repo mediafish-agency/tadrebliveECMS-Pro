@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyPageDoc, newSection, type SitePageDoc, type SiteSection } from '@ecms/shared';
 import { setAt } from './doc-ops';
-import { changeSummary, publishIssues } from './publish-check';
+import { changeSummary, groupIssues, publishIssues } from './publish-check';
 
 const L = (ar: string, en: string) => ({ ar, en });
 
@@ -101,5 +101,18 @@ describe('changeSummary', () => {
 
   it('a removal alone does not count as a reorder', () => {
     expect(changeSummary(page(a, b, c), page(a, c)).reordered).toBe(false);
+  });
+});
+
+describe('groupIssues', () => {
+  it('one row per field and problem, with the languages it concerns', () => {
+    const g = groupIssues([
+      { sectionId: 'a', path: 'title', lang: 'ar', code: 'required' },
+      { sectionId: 'a', path: 'title', lang: 'en', code: 'required' },
+      { sectionId: 'a', path: 'media', lang: 'en', code: 'alt_missing' },
+      { sectionId: null, path: 'langs', lang: 'en', code: 'required' },
+      { sectionId: 'b', path: 'primary', lang: null, code: 'link_broken' },
+    ]);
+    expect(g.map((x) => `${x.issue.sectionId}:${x.issue.path}:${x.langs.join('+')}`)).toEqual(['a:title:ar+en', 'a:media:en', 'null:langs:en', 'b:primary:']);
   });
 });

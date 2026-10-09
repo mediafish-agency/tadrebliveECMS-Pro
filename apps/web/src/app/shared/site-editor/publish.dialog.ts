@@ -9,7 +9,7 @@ import { AppDatePipe, NumPipe } from '../../core/i18n/pipes';
 import { dialogContext } from '../../core/ui/dialogs';
 import { TimeInput } from '../ui/time-input';
 import type { PublishOutcome } from './page-editor.state';
-import type { ChangeSummary } from './publish-check';
+import { groupIssues, type ChangeSummary } from './publish-check';
 import { cairoToIso, isFutureEnough } from './schedule';
 
 export interface PublishDialogData {
@@ -69,14 +69,14 @@ export type PublishDialogResult = { done: 'published' | 'scheduled' } | { goto: 
 
       @if (issues().length) {
         <section class="issues" aria-labelledby="pub-iss" role="alert">
-          <h3 id="pub-iss"><tui-icon icon="@tui.circle-alert" />{{ 'cms.publish.issuesTitle' | transloco: { n: (issues().length | num) } }}</h3>
+          <h3 id="pub-iss"><tui-icon icon="@tui.circle-alert" />{{ 'cms.publish.issuesTitle' | transloco: { n: (grouped().length | num) } }}</h3>
           <ul>
-            @for (i of issues(); track $index) {
+            @for (g of grouped(); track $index) {
               <li>
-                <button type="button" class="issue" (click)="ctx.close({ goto: i.sectionId })">
-                  <span class="where">{{ i.sectionId ? d.sectionName(i.sectionId) : (d.pageLevelLabel ?? ('cms.publish.pageLevel' | transloco)) }}</span>
-                  <span class="what">{{ d.fieldName(i.sectionId, i.path) }}@if (i.lang) { · {{ ('cms.inspector.in.' + i.lang) | transloco }} }</span>
-                  <span class="why">{{ ('cms.publish.issue.' + i.code) | transloco }}</span>
+                <button type="button" class="issue" (click)="ctx.close({ goto: g.issue.sectionId })">
+                  <span class="where">{{ g.issue.sectionId ? d.sectionName(g.issue.sectionId) : (d.pageLevelLabel ?? ('cms.publish.pageLevel' | transloco)) }}</span>
+                  <span class="what">{{ d.fieldName(g.issue.sectionId, g.issue.path) }}@if (g.langs.length) { · {{ ('cms.inspector.in.' + (g.langs.length > 1 ? 'both' : g.langs[0])) | transloco }} }</span>
+                  <span class="why">{{ ('cms.publish.issue.' + g.issue.code) | transloco }}</span>
                 </button>
               </li>
             }
@@ -164,6 +164,8 @@ export class PublishDialog {
   protected readonly busy = signal(false);
   protected readonly serverIssues = signal<CmsPublishIssue[] | null>(null);
   protected readonly issues = computed(() => this.serverIssues() ?? this.d.issues);
+  /** one row per field and problem, naming the languages it affects («بالعربية والإنجليزية») */
+  protected readonly grouped = computed(() => groupIssues(this.issues()));
   protected readonly date = new FormControl<string | null>(cairoToday());
   protected readonly time = new FormControl<string | null>('09:00');
   private readonly tick = signal(0);

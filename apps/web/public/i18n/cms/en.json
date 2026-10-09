@@ -107,7 +107,8 @@
     },
     "in": {
       "ar": "Arabic",
-      "en": "English"
+      "en": "English",
+      "both": "Arabic and English"
     },
     "copyArabic": "Copy from Arabic",
     "layout": "Layout",
@@ -358,7 +359,7 @@
   "history": {
     "title": "Publish history",
     "live": "Live now",
-    "unknown": "Unknown",
+    "unknown": "Automatically",
     "restore": "Restore",
     "restoreTitle": "Restore version {{n}}?",
     "restoreMessage": "This version replaces the current draft and does not appear on the site until you publish it.",
