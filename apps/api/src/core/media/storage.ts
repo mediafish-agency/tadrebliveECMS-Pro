@@ -1,10 +1,11 @@
 /**
  * Content-addressed storage of the media library (docs/SAAS-DESIGN.md §5.3): every file of a media item lives at
  * `FILES_DIR/p/<aa>/<sha256>-<w>.<ext>` (`<aa>` = the first two hex digits of the item's sha256, `<w>` = the variant's
- * width; the Open Graph crop is `-og.jpg`), served by Caddy at `/files/p/…` (immutable, nosniff, sandboxed). The
- * name is derived from the content, so a write is idempotent and a path never changes meaning. Writes go to a temp file
- * renamed into place (a reader never sees half a file). Production sets FILES_DIR=/var/lib/ecms/files (outside the
- * release directory).
+ * width; the Open Graph crop is `-og.jpg`), served by Caddy at `/files/p/…` (immutable, nosniff, sandboxed). Every
+ * file of an item is named after the item's address (its stripped original's sha256), not its own bytes: the media
+ * service writes an item's files only while the item is new or being revived (never under a live item), so a path never
+ * changes meaning. Writes go to a temp file renamed into place (a reader never sees half a file). Production sets
+ * FILES_DIR=/var/lib/ecms/files (outside the release directory).
  */
 import { randomBytes } from 'node:crypto';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';

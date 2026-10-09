@@ -10,7 +10,8 @@
  *    gAMA / cHRM / sRGB / sBIT / bKGD / pHYs / cICP); tEXt / iTXt / zTXt / eXIf / tIME / iCCP and anything unknown go,
  *    every kept chunk's CRC is checked, bytes after IEND are dropped; an animated PNG (acTL) is refused;
  *  - WebP: EXIF, XMP and ICCP chunks go (and their VP8X flags are cleared), only VP8X / ALPH / VP8 / VP8L stay; an
- *    animated WebP is refused; bytes after the RIFF size are dropped.
+ *    animated WebP and a VP8X canvas that is not the bitstream's own size are refused; bytes after the RIFF size are
+ *    dropped.
  * A file whose structure does not parse is refused rather than passed through. Pure (unit-tested in test/media).
  */
 import { crc32 } from 'node:zlib';
@@ -241,6 +242,17 @@ function riffChunk(fourcc: string, data: Uint8Array): Buffer {
   return Buffer.concat([head, data, data.length % 2 ? Buffer.alloc(1) : Buffer.alloc(0)]);
 }
 
+/** The pixel size a VP8 (lossy key frame) / VP8L (lossless) bitstream declares, or null when its header does not parse. */
+function bitstreamSize(fourcc: string, d: Uint8Array): { width: number; height: number } | null {
+  if (fourcc === 'VP8 ') {
+    if (d.length < 10 || d[3] !== 0x9d || d[4] !== 0x01 || d[5] !== 0x2a) return null;
+    return { width: u16le(d, 6) & 0x3fff, height: u16le(d, 8) & 0x3fff };
+  }
+  if (d.length < 5 || d[0] !== 0x2f) return null;
+  const bits = u32le(d, 1);
+  return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
+}
+
 function stripWebp(b: Buffer): StripResult {
   if (b.length < 20 || !ascii(b, 0, 'RIFF') || !ascii(b, 8, 'WEBP')) return fail('malformed');
   const riffEnd = 8 + u32le(b, 4);
@@ -270,6 +282,10 @@ function stripWebp(b: Buffer): StripResult {
     const flags = head.data[0]!;
     if (flags & VP8X.animation || chunks.some((c) => c.fourcc === 'ANIM' || c.fourcc === 'ANMF')) return fail('animated');
     if (images.length !== 1) return fail('malformed');
+    // the canvas (what was sized and checked against the limits) must be the bitstream's own size: decoders refuse
+    // anything else, and a small canvas around a huge bitstream is how a decompression bomb would pass the size check
+    const own = bitstreamSize(images[0]!.fourcc, images[0]!.data);
+    if (!own || own.width !== u24le(head.data, 4) + 1 || own.height !== u24le(head.data, 7) + 1) return fail('malformed');
     const vp8x = Buffer.from(head.data);
     vp8x[0] = flags & ~(VP8X.icc | VP8X.exif | VP8X.xmp);
     kept.push(riffChunk('VP8X', vp8x));

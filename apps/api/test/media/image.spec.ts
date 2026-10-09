@@ -177,6 +177,18 @@ describe('stripMetadata: WebP', () => {
     src.writeUInt32LE(src.length * 2, 4);
     expect(stripMetadata(src, 'image/webp')).toEqual({ ok: false, code: 'malformed' });
   });
+
+  it('refuses a VP8X canvas that is not the bitstream\'s own size (a small canvas around a huge bitstream)', () => {
+    for (const name of ['meta.webp', 'lossless-meta.webp']) {
+      const src = Buffer.from(fixture(name));
+      expect(checkMediaImage(src).ok, name).toBe(true);
+      // 64×48 / 40×30 bitstream, canvas declared 16×16: sniffing alone would size it 16×16
+      src.writeUIntLE(15, 24, 3);
+      src.writeUIntLE(15, 27, 3);
+      expect(sniffMediaImage(src), name).toMatchObject({ width: 16, height: 16 });
+      expect(checkMediaImage(src), name).toEqual({ ok: false, reason: 'malformed' });
+    }
+  });
 });
 
 describe('stripMetadata: PNG', () => {

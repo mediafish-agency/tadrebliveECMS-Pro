@@ -97,6 +97,21 @@ describe('upload and storage', () => {
     for (const v of [...m.variants, m.ogVariant!]) expect(existsSync(fileOf(v.path))).toBe(true);
     expect(m.alt).toEqual(L('', ''));
   });
+
+  it('a later upload of an original already in the library writes nothing: the live variants are never swapped', async (t) => {
+    need(t);
+    const original = png(1280, 720, (x) => [x % 256, 10, 20, 255]);
+    const first = await as(() => media.upload(parts({ original, w640: webpVp8(640, 360) }), JSON.stringify({ alt: L('صورة', 'Picture') })));
+    const w640 = first.variants.find((v) => v.w === 640)!;
+    const before = readFileSync(fileOf(w640.path));
+    // the same original (anyone can download it from /files/) with another picture of the right size as its 640 px variant
+    const other = Buffer.from(webpVp8(640, 360));
+    other[21] = 0x02; // another frame tag: other bytes, the same size
+    const again = await as(() => media.upload(parts({ original, w640: other }), undefined));
+    expect(again).toMatchObject({ id: first.id, variants: first.variants });
+    expect(readFileSync(fileOf(w640.path)).equals(before)).toBe(true);
+    expect(again.ogVariant).toBeNull();
+  });
 });
 
 describe('usage, delete, alt text', () => {

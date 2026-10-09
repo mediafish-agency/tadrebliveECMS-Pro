@@ -204,13 +204,22 @@ export class MediaService {
   async upload(parts: UploadedParts, metaRaw: unknown): Promise<CmsMediaDto> {
     const prepared = prepareUpload(parts);
     const meta = parseUploadMeta(metaRaw);
-    const dto = await this.store(prepared, meta, 'upload');
-    void platformAuditLog('cms.media.upload', null, { mediaId: dto.id, mime: dto.mime, width: dto.width, height: dto.height, files: prepared.files.length });
+    const { dto, existing } = await this.store(prepared, meta, 'upload');
+    void platformAuditLog('cms.media.upload', null, {
+      mediaId: dto.id, mime: dto.mime, width: dto.width, height: dto.height, files: existing ? 0 : prepared.files.length, ...(existing ? { existing: true } : {}),
+    });
     return dto;
   }
 
-  /** Write the files, then the row (an existing item with the same content is returned, a deleted one revived). */
-  private async store(p: PreparedMedia, meta: CmsMediaUploadMeta, source: CmsMediaSource): Promise<CmsMediaDto> {
+  /**
+   * Write the files, then the row; a deleted item with the same content is revived. An item already in the library is
+   * returned as it is and NOTHING is written: its variant files are named after the original's address, not their own,
+   * so writing a new upload's variants would swap what live pages show (and what browsers keep for a year) without a
+   * publish.
+   */
+  private async store(p: PreparedMedia, meta: CmsMediaUploadMeta, source: CmsMediaSource): Promise<{ dto: CmsMediaDto; existing: boolean }> {
+    const [live] = await pconn().select().from(cmsMedia).where(and(eq(cmsMedia.sha256, p.sha256), isNull(cmsMedia.deletedAt)));
+    if (live) return { dto: toMediaDto(live), existing: true };
     for (const f of p.files) await writeMediaFile(f.rel, f.bytes);
     const uid = maybeUser()?.id ?? null;
     const save = () => runInPlatformTx(async (tx) => {
@@ -236,7 +245,7 @@ export class MediaService {
     }
     // a delete of this content that committed just before may have removed the files after we wrote them
     if (out.revived) for (const f of p.files) await writeMediaFile(f.rel, f.bytes);
-    return toMediaDto(out.row, out.revived ? 0 : undefined);
+    return { dto: toMediaDto(out.row, out.revived ? 0 : undefined), existing: false };
   }
 
   /** GET API.platform.cms.media?q=&before= : newest first, 60 at a time, with usage counts. */
@@ -280,9 +289,13 @@ export class MediaService {
       await tx.update(cmsMedia).set({ deletedAt: sql`now()` }).where(eq(cmsMedia.id, id));
       return r;
     });
-    // an upload of the same picture may have revived the item meanwhile (it rewrites the files after its own commit)
-    const [after] = await pconn().select({ deletedAt: cmsMedia.deletedAt }).from(cmsMedia).where(eq(cmsMedia.id, id));
-    if (after?.deletedAt) await removeMediaFiles(relsOf(row));
+    // the files go once the delete committed, under the row's lock: an upload of the same picture that revives the item
+    // waits for the lock (its transaction locks the row too) and writes its files again after its own commit; one that
+    // revived it before we got the lock leaves the item live, and its files stay
+    await runInPlatformTx(async (tx) => {
+      const [now] = await tx.select({ deletedAt: cmsMedia.deletedAt }).from(cmsMedia).where(eq(cmsMedia.id, id)).for('update');
+      if (now?.deletedAt) await removeMediaFiles(relsOf(row));
+    });
     void platformAuditLog('cms.media.delete', null, { mediaId: id });
   }
 
@@ -318,7 +331,7 @@ export class MediaService {
     this.posterFailures.delete(youtubeId);
     const sha = sha256Of(v.bytes);
     const main = variantOf(sha, v.image.width, 'image/jpeg', v.image, v.bytes);
-    const dto = await this.store(
+    const { dto } = await this.store(
       { sha256: sha, image: v.image, bytes: v.bytes.length, variants: [main.variant], og: null, files: [main.file] },
       { alt: emptyL(), focal: null }, 'youtube_poster',
     );
