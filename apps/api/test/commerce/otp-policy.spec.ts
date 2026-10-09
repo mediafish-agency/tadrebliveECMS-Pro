@@ -1,0 +1,92 @@
+/**
+ * OTP rules (docs/SAAS-DESIGN.md §3.7) as pure functions: the code, the per-phone / per-ip limits, the per-purpose
+ * budgets and their 80 % alert, the resend cooldown, the verification checks, the SMS text and the Odoo key per send.
+ */
+import '../core/test-env.js';
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_PLATFORM_SETTINGS, OTP_LIMITS, otpSendKey } from '@ecms/shared';
+import {
+  budgetOf, generateOtpCode, ipGroupOf, maskPhone, otpSendDecision, perIpPerHour, renderSmsText, resendWaitSec, verifyBlock, type OtpSendCounts,
+} from '../../src/commerce/otp/otp-policy.js';
+
+const OTP = DEFAULT_PLATFORM_SETTINGS.otp;
+const zero: OtpSendCounts = { phone15m: 0, phoneDay: 0, ipHour: 0, purposeToday: 0 };
+
+describe('OTP codes', () => {
+  it('are 6 digits, keep leading zeros and vary', () => {
+    const codes = Array.from({ length: 2000 }, generateOtpCode);
+    expect(codes.every((c) => /^\d{6}$/.test(c))).toBe(true);
+    expect(new Set(codes).size).toBeGreaterThan(1990);
+    // ~10 % start with 0: a numeric code would have lost them
+    expect(codes.filter((c) => c.startsWith('0')).length).toBeGreaterThan(100);
+  });
+
+  it('the Odoo key changes with every send of a challenge (a resend really sends; a retry of one send does not)', () => {
+    const id = '3f0b8c1e-2a4d-4b8e-9c1f-0123456789ab';
+    expect(otpSendKey(id, 1)).toBe(`otp:${id}:1`);
+    expect(otpSendKey(id, 2)).not.toBe(otpSendKey(id, 1));
+    expect(otpSendKey(id, 2)).toMatch(/^otp:[A-Za-z0-9_-]{1,100}:[0-9]{1,6}$/);
+  });
+});
+
+describe('send limits and budgets', () => {
+  it('per phone: 3 sends in 15 minutes, 6 a day (every purpose together)', () => {
+    expect(otpSendDecision('signup', { ...zero, phone15m: 2, phoneDay: 2 }, OTP)).toEqual({ ok: true, budgetAlert: false });
+    expect(otpSendDecision('signup', { ...zero, phone15m: 3, phoneDay: 3 }, OTP)).toEqual({ ok: false, code: 'otp_rate_limited' });
+    expect(otpSendDecision('find_center', { ...zero, phone15m: 0, phoneDay: OTP_LIMITS.perPhonePerDay }, OTP)).toEqual({ ok: false, code: 'otp_rate_limited' });
+  });
+
+  it('per ip: 20 an hour for signup and find-center together, 60 for the portal', () => {
+    expect(perIpPerHour('signup')).toBe(20);
+    expect(perIpPerHour('find_center')).toBe(20);
+    expect(perIpPerHour('portal_login')).toBe(60);
+    expect(ipGroupOf('find_center')).toEqual(['signup', 'find_center']);
+    expect(ipGroupOf('portal_login')).toEqual(['portal_login']);
+    expect(otpSendDecision('signup', { ...zero, ipHour: 19 }, OTP).ok).toBe(true);
+    expect(otpSendDecision('signup', { ...zero, ipHour: 20 }, OTP)).toEqual({ ok: false, code: 'otp_rate_limited' });
+    expect(otpSendDecision('portal_login', { ...zero, ipHour: 59 }, OTP).ok).toBe(true);
+  });
+
+  it('per purpose and day: an alert once at 80 %, a hard stop at 100 % (the portal per center)', () => {
+    expect(budgetOf('signup', OTP)).toBe(300);
+    expect(budgetOf('find_center', OTP)).toBe(300);
+    expect(budgetOf('portal_login', OTP)).toBe(OTP.budgets.portalPerCenterDaily);
+    // 240 = 80 % of 300: the 240th send (239 before it) crosses the threshold, the next ones do not alert again
+    expect(otpSendDecision('signup', { ...zero, purposeToday: 238 }, OTP)).toEqual({ ok: true, budgetAlert: false });
+    expect(otpSendDecision('signup', { ...zero, purposeToday: 239 }, OTP)).toEqual({ ok: true, budgetAlert: true });
+    expect(otpSendDecision('signup', { ...zero, purposeToday: 240 }, OTP)).toEqual({ ok: true, budgetAlert: false });
+    expect(otpSendDecision('signup', { ...zero, purposeToday: 299 }, OTP)).toEqual({ ok: true, budgetAlert: false });
+    expect(otpSendDecision('signup', { ...zero, purposeToday: 300 }, OTP)).toEqual({ ok: false, code: 'otp_budget_exhausted' });
+    // the phone limits come first (a phone over its limit never touches the budget)
+    expect(otpSendDecision('signup', { ...zero, phone15m: 3, purposeToday: 300 }, OTP)).toEqual({ ok: false, code: 'otp_rate_limited' });
+    // a zero budget stops everything (and never divides by zero)
+    const closed = { ...OTP, budgets: { ...OTP.budgets, find_center: 0 } };
+    expect(otpSendDecision('find_center', zero, closed)).toEqual({ ok: false, code: 'otp_budget_exhausted' });
+  });
+});
+
+describe('resend and verify', () => {
+  it('a challenge is re-sent at most once a minute', () => {
+    const now = new Date('2026-10-08T10:00:00Z');
+    expect(resendWaitSec(null, now)).toBe(0);
+    expect(resendWaitSec(new Date(now.getTime() - 10_000), now)).toBe(50);
+    expect(resendWaitSec(new Date(now.getTime() - 60_000), now)).toBe(0);
+  });
+
+  it('verification needs the same purpose, an unused, unexpired challenge with attempts left', () => {
+    const now = new Date('2026-10-08T10:00:00Z');
+    const c = { purpose: 'signup' as const, expiresAt: new Date(now.getTime() + 60_000), attempts: 0, maxAttempts: 5, consumedAt: null };
+    expect(verifyBlock(c, 'signup', now)).toBeNull();
+    expect(verifyBlock(c, 'find_center', now)).toBe('otp_invalid');
+    expect(verifyBlock({ ...c, consumedAt: now }, 'signup', now)).toBe('otp_invalid');
+    expect(verifyBlock({ ...c, attempts: 5 }, 'signup', now)).toBe('otp_attempts_exceeded');
+    expect(verifyBlock({ ...c, expiresAt: now }, 'signup', now)).toBe('otp_expired');
+  });
+
+  it('the SMS text is the template with the code; the phone is masked in logs', () => {
+    expect(renderSmsText(OTP.smsTemplate, 'ar', '012345')).toContain('012345');
+    expect(renderSmsText(OTP.smsTemplate, 'en', '012345')).toMatch(/^Your ECMS Pro verification code is 012345\./);
+    expect(renderSmsText({ ar: 'الرمز {{code}}', en: '' }, 'en', '111111')).toBe('الرمز 111111');
+    expect(maskPhone('+201012345678')).toBe('+2010****5678');
+  });
+});

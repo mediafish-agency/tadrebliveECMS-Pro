@@ -6,7 +6,10 @@
  * Caddy asks for EVERY handshake whose SNI has no certificate yet, and anyone can pick the SNI, so this endpoint
  * must stay cheap under a flood of random names without starving the 3-connection platform pool that tenancy
  * resolution and auth depend on:
- *   1. names that can never be ours are refused without a lookup (syntax, deeper names under the center base domain);
+ *   1. names that can never be ours are refused without a lookup (syntax, deeper names under the center base domain,
+ *      a label under it that is not slug-SHAPED, and `www` — the platform's own alias, ACME-certified with it).
+ *      Shape only, never RESERVED_SLUGS: a reserved word that is (or was) a live center's slug must keep its
+ *      certificate, so the DB lookup decides (docs/SAAS-DESIGN.md §2.6; the startup check reports such collisions);
  *   2. "no" answers are cached (LRU) — 2 min, 1 min for center-shaped names under the base domain: a center
  *      being created, or a custom domain being verified, must not wait long for its certificate (the
  *      verification / provisioning code can also call forgetTlsDenial(domain) to drop a cached "no" at once);
@@ -15,6 +18,7 @@
  *   4. concurrent asks for the same name share one lookup.
  */
 import { Controller, Get, HttpCode, NotFoundException, Query, Req } from '@nestjs/common';
+import { SLUG_RE } from '@ecms/shared';
 import { SkipThrottle } from '@nestjs/throttler';
 import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import type { Request } from 'express';
@@ -24,7 +28,6 @@ import { env } from '../config/env.js';
 import { isLoopback, normalizeHost } from '../core/tenancy/host.js';
 import { platformDb } from '../db/platform-db.js';
 import { tenantDomains, tenants } from '../db/platform.schema.js';
-import { slugProblem } from './validation.js';
 
 export interface TlsAskOptions {
   /** platform host (always yes) and center base domain (`<slug>.<base>`) */
@@ -41,6 +44,12 @@ export interface TlsAskOptions {
 }
 
 export type TlsVerdict = 'yes' | 'no' | 'busy';
+
+/** `www.<base>`: the platform's own alias (a 308 to the platform host), never a center. */
+const PLATFORM_ALIAS = 'www';
+
+/** The SHAPE of a center slug (SLUG_RE, no trailing or double dash) — deliberately not RESERVED_SLUGS. */
+export const slugShaped = (label: string): boolean => SLUG_RE.test(label) && !label.endsWith('-') && !label.includes('--');
 
 const LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const TLD_RE = /^(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/;
@@ -99,12 +108,12 @@ export class TlsAskAnswers {
     return ok ? 'yes' : 'no';
   }
 
-  /** true: `<valid slug>.<base>`; false: any other name under the base domain (never ours); null: not under it. */
+  /** true: `<slug-shaped label>.<base>`; false: any other name under the base domain (never ours); null: not under it. */
   private centerShaped(domain: string): boolean | null {
     const base = this.o.baseDomain;
     if (domain === base || !domain.endsWith(`.${base}`)) return null;
     const label = domain.slice(0, -(base.length + 1));
-    return !label.includes('.') && slugProblem(label) === null;
+    return !label.includes('.') && slugShaped(label) && label !== PLATFORM_ALIAS;
   }
 
   private async limited<T>(fn: () => Promise<T>): Promise<T> {
