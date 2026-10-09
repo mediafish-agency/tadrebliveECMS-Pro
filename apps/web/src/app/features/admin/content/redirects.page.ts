@@ -4,7 +4,7 @@ import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiSegmented } from '@taiga-ui/kit';
 import { firstValueFrom } from 'rxjs';
-import { CMS_REDIRECT_CODES, CMS_REDIRECT_LIMITS, cmsRedirectFrom, isSafeRedirectTo, type CmsRedirectCode } from '@ecms/shared';
+import { CMS_REDIRECT_CODES, CMS_REDIRECT_LIMITS, cmsRedirectFrom, isSafeRedirectTo, type CmsRedirectCode, type L } from '@ecms/shared';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
@@ -13,6 +13,7 @@ import { I18nService } from '../../../core/i18n/i18n.service';
 import { EcmsDialogs, dialogContext } from '../../../core/ui/dialogs';
 import { PageHeader } from '../../../core/ui/page-header';
 import { ListView } from '../../../engine/list/list-view';
+import { httpStatus } from '../../../shared/site-editor/draft-saver';
 import { CMS_TID } from './cms-tid';
 import { LabelFor } from '../../../shared/site-editor/label-for';
 
@@ -41,6 +42,32 @@ export function redirectProblems(r: Pick<RedirectRow, 'fromPath' | 'toPath'>): {
   return out;
 }
 
+/**
+ * A stored path as the owner typed it: the API keeps redirects in their WHATWG serialization (`/مقال` →
+ * `/%D9%85%D9%82%D8%A7%D9%84`), which the dialog shows decoded; saving serializes it again to the same value.
+ */
+export function displayPath(stored: string): string {
+  try {
+    return decodeURI(stored);
+  } catch {
+    return stored;
+  }
+}
+
+/** The API's own refusals of a redirect (422 `issues`: a duplicate source, a loop through other redirects…) by field. */
+export function redirectServerErrors(err: unknown): { from?: L; to?: L } | null {
+  const issues = (err as { error?: { issues?: unknown } } | null)?.error?.issues;
+  if (httpStatus(err) !== 422 || !Array.isArray(issues)) return null;
+  const out: { from?: L; to?: L } = {};
+  for (const i of issues as { path?: unknown; message?: unknown }[]) {
+    const m = i.message as L | undefined;
+    if (!m || typeof m.ar !== 'string') continue;
+    if (i.path === 'fromPath') out.from ??= m;
+    else if (i.path === 'toPath') out.to ??= m;
+  }
+  return out.from || out.to ? out : null;
+}
+
 /** «إعادة توجيه جديدة» / «تعديل إعادة التوجيه»: from a path on this site to a path or an https address; 301 or 302. */
 @Component({
   selector: 'ecms-redirect-dialog',
@@ -55,6 +82,7 @@ export function redirectProblems(r: Pick<RedirectRow, 'fromPath' | 'toPath'>): {
                  (ngModelChange)="patch({ fromPath: $event })" (blur)="touched.set(true)" data-testid="cms-redirect-from" />
         </tui-textfield>
         @if (touched() && problems().from) { <tui-error [error]="('cms.redirects.fromError.' + problems().from) | transloco" /> }
+        @else if (server()?.from; as m) { <tui-error [error]="i18n.l(m)" data-testid="cms-redirect-from-error" /> }
         @else { <small class="field-hint">{{ 'cms.redirects.fromHint' | transloco }}</small> }
       </div>
       <div class="field">
@@ -64,6 +92,7 @@ export function redirectProblems(r: Pick<RedirectRow, 'fromPath' | 'toPath'>): {
                  (ngModelChange)="patch({ toPath: $event })" (blur)="touched.set(true)" data-testid="cms-redirect-to" />
         </tui-textfield>
         @if (touched() && problems().to) { <tui-error [error]="('cms.redirects.toError.' + problems().to) | transloco" /> }
+        @else if (server()?.to; as m) { <tui-error [error]="i18n.l(m)" data-testid="cms-redirect-to-error" /> }
         @else { <small class="field-hint">{{ 'cms.redirects.toHint' | transloco }}</small> }
       </div>
       <div class="field">
@@ -93,10 +122,15 @@ export class RedirectDialog {
   protected readonly ctx = dialogContext<{ row: RedirectRow; canDelete: boolean }, { saved: true } | { deleted: true }>();
   private readonly model = inject(ModelApi);
   private readonly toast = inject(Toast);
+  protected readonly i18n = inject(I18nService);
   protected readonly limits = CMS_REDIRECT_LIMITS;
   protected readonly codes = CMS_REDIRECT_CODES;
   protected readonly canDelete = this.ctx.data.canDelete;
-  protected readonly row = signal<RedirectRow>({ ...this.ctx.data.row });
+  protected readonly row = signal<RedirectRow>({
+    ...this.ctx.data.row, fromPath: displayPath(this.ctx.data.row.fromPath), toPath: displayPath(this.ctx.data.row.toPath),
+  });
+  /** what the API refused in the last save, shown under its field until that field changes */
+  protected readonly server = signal<{ from?: L; to?: L } | null>(null);
   protected readonly touched = signal(!!this.ctx.data.row.id);
   protected readonly busy = signal(false);
   protected readonly problems = computed(() => redirectProblems(this.row()));
@@ -104,6 +138,11 @@ export class RedirectDialog {
 
   protected patch(p: Partial<RedirectRow>): void {
     this.row.set({ ...this.row(), ...p });
+    const s = this.server();
+    if (s && ('fromPath' in p || 'toPath' in p)) {
+      const left = { from: 'fromPath' in p ? undefined : s.from, to: 'toPath' in p ? undefined : s.to };
+      this.server.set(left.from || left.to ? left : null);
+    }
   }
 
   protected async save(): Promise<void> {
@@ -117,7 +156,9 @@ export class RedirectDialog {
       else await firstValueFrom(this.model.create(REDIRECT_MODEL, values));
       this.ctx.close({ saved: true });
     } catch (e) {
-      this.toast.error(e);
+      const server = redirectServerErrors(e);
+      this.server.set(server);
+      if (!server) this.toast.error(e);
     } finally {
       this.busy.set(false);
       this.ctx.busy(false);
@@ -175,7 +216,9 @@ export class CmsRedirectsPage {
     });
     if (!res) return;
     if ('deleted' in res && row.id) {
-      const ok = await this.confirm.ask({ title: this.i18n.t('cms.redirects.deleteTitle'), message: row.fromPath, danger: true, icon: 'trash-2', confirmText: this.i18n.t('common.delete') });
+      const ok = await this.confirm.ask({
+        title: this.i18n.t('cms.redirects.deleteTitle'), message: displayPath(row.fromPath), danger: true, icon: 'trash-2', confirmText: this.i18n.t('common.delete'),
+      });
       if (!ok) return;
       try {
         await firstValueFrom(this.api.remove(REDIRECT_MODEL, row.id));
