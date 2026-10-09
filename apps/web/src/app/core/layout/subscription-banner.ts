@@ -102,13 +102,15 @@ export class SubscriptionBanner {
 
   readonly model = computed(() => {
     if (this.onSubscriptionPage()) return null;
+    const view = this.store.view();
     const b = subscriptionBanner({
       isPlatform: this.ctx.isPlatform(),
       access: this.ctx.access(),
       isOwner: !!this.auth.user()?.isOwner,
-      view: this.store.view(),
+      view,
       today: this.today,
-      whatsappText: this.i18n.t('subscription.whatsappText', { center: this.i18n.l(this.ctx.displayName()), host: location.host }),
+      // only the «التواصل معنا» of a past_due center carries it (and its scope may still be loading for the others)
+      whatsappText: view?.state === 'past_due' ? this.i18n.t('subscription.whatsappText', { center: this.i18n.l(this.ctx.displayName()), host: location.host }) : undefined,
     });
     return b && b.dismissible && this.dismissed() === `${b.kind}:${this.today}` ? null : b;
   });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CenterSubscriptionView, SubscriptionState } from '@ecms/shared';
 import {
-  arCountForm, cairoDateOf, canSubscribe, countForm, daysUntil, isSubscriptionPage, subscriptionBanner, subscriptionFacts, subscriptionDaysLeft, trialEnded, whatsappLink, type SubscriptionBannerInput,
+  arCountForm, cairoDateOf, canSubscribe, countForm, daysUntil, isSubscriptionPage, subscriptionBanner, subscriptionFacts, subscriptionDaysLeft, trialEnded, trialLastDay, whatsappLink, type SubscriptionBannerInput,
 } from './subscription.view';
 
 const TODAY = '2026-10-08';
@@ -29,6 +29,9 @@ describe('subscriptionBanner: what the shell says per state (billing off in Phas
   it('trialing: the days left with a link to «اشتراك المركز»; dismissible until the last days', () => {
     expect(subscriptionBanner(owner(view()))).toEqual({ kind: 'trial', tone: 'info', days: 10, action: { kind: 'route', label: 'open' }, dismissible: true });
     expect(subscriptionBanner(owner(view({ daysLeft: 3 })))).toMatchObject({ kind: 'trialEnding', tone: 'warn', days: 3, dismissible: false });
+    expect(subscriptionBanner(owner(view({ daysLeft: 2 })))).toMatchObject({ kind: 'trialEnding', days: 2 });
+    // daysLeft counts today: 1 = today is the trial's last day (the lifecycle ends it once today >= trial_ends_at)
+    expect(subscriptionBanner(owner(view({ daysLeft: 1 })))).toMatchObject({ kind: 'trialLastDay', tone: 'warn', days: 1, dismissible: false });
     expect(subscriptionBanner(owner(view({ daysLeft: 0 })))).toMatchObject({ kind: 'trialLastDay', tone: 'warn', days: 0, dismissible: false });
   });
 
@@ -36,7 +39,9 @@ describe('subscriptionBanner: what the shell says per state (billing off in Phas
     expect(subscriptionBanner(owner(view({ daysLeft: null, trialEndsAt: '2026-10-20' })))?.days).toBe(12);
     // a timestamp counts by its Cairo day: 23:00 Cairo is still today, midnight is tomorrow
     expect(subscriptionBanner(owner(view({ daysLeft: null, trialEndsAt: '2026-10-08T20:00:00Z' })))?.kind).toBe('trialLastDay');
-    expect(subscriptionBanner(owner(view({ daysLeft: null, trialEndsAt: '2026-10-08T21:00:00Z' })))).toMatchObject({ kind: 'trialEnding', days: 1 });
+    expect(subscriptionBanner(owner(view({ daysLeft: null, trialEndsAt: '2026-10-08T21:00:00Z' })))).toMatchObject({ kind: 'trialLastDay', days: 1 });
+    expect(subscriptionBanner(owner(view({ daysLeft: null, trialEndsAt: '2026-10-11' })))).toMatchObject({ kind: 'trialEnding', days: 3 });
+    expect(subscriptionBanner(owner(view({ daysLeft: null, trialEndsAt: '2026-10-09' })))).toMatchObject({ kind: 'trialLastDay', days: 1 });
   });
 
   it('past_due with billing off: «انتهت الفترة التجريبية» + «التواصل معنا» on WhatsApp (sales), never dismissible', () => {
@@ -114,21 +119,31 @@ describe('isSubscriptionPage: where the banner steps aside', () => {
 });
 
 describe('subscriptionFacts: the countdown and the dates of the subscription page', () => {
-  it('trialing: the trial days, then its last day; the trial end date', () => {
-    expect(subscriptionFacts(view(), TODAY)).toEqual({ days: { kind: 'trial', n: 10 }, dates: [{ key: 'trialEndsAt', date: '2026-10-18' }] });
+  it('trialing: the trial days, then its last day; the date is the trial\'s LAST day (the day before trial_ends_at)', () => {
+    // started 2026-10-04, trial_ends_at = +14 = 2026-10-18: the trial runs 04…17, so 10 days are left on the 8th
+    expect(subscriptionFacts(view(), TODAY)).toEqual({ days: { kind: 'trial', n: 10 }, dates: [{ key: 'trialEndsAt', date: '2026-10-17' }] });
+    expect(subscriptionFacts(view({ daysLeft: 1, trialEndsAt: '2026-10-09' }), TODAY).days).toEqual({ kind: 'trialLastDay', n: 1 });
     expect(subscriptionFacts(view({ daysLeft: 0, trialEndsAt: '2026-10-08' }), TODAY).days).toEqual({ kind: 'trialLastDay', n: 0 });
+    expect(subscriptionFacts(view({ daysLeft: 2, trialEndsAt: '2026-10-10' }), TODAY).days).toEqual({ kind: 'trial', n: 2 });
+  });
+
+  it('trialLastDay: the day before a date; for a timestamp the Cairo day just before that moment', () => {
+    expect(trialLastDay('2026-10-23')).toBe('2026-10-22');
+    expect(trialLastDay('2026-03-01')).toBe('2026-02-28');
+    expect(trialLastDay('2026-10-08T21:00:00Z')).toBe('2026-10-08'); // midnight in Cairo: the 8th was the last day
+    expect(trialLastDay('2026-10-08T20:00:00Z')).toBe('2026-10-08'); // 23:00 in Cairo
   });
 
   it('billing off: past_due shows no countdown and no grace / read-only / lock dates (those timers do not run)', () => {
     const v = view({ state: 'past_due', daysLeft: 0, trialEndsAt: '2026-10-05', graceEndsAt: '2026-10-08', readOnlyEndsAt: '2026-10-20' });
-    expect(subscriptionFacts(v, TODAY)).toEqual({ days: null, dates: [{ key: 'trialEndsAt', date: '2026-10-05' }] });
+    expect(subscriptionFacts(v, TODAY)).toEqual({ days: null, dates: [{ key: 'trialEndsAt', date: '2026-10-04' }] });
   });
 
   it('billing on (Phase 2): the window countdown and every date', () => {
     const v = view({ state: 'past_due', billingEnabled: true, daysLeft: 2, trialEndsAt: '2026-10-05', graceEndsAt: '2026-10-10', readOnlyEndsAt: '2026-10-20' });
     expect(subscriptionFacts(v, TODAY)).toEqual({
       days: { kind: 'window', n: 2 },
-      dates: [{ key: 'trialEndsAt', date: '2026-10-05' }, { key: 'graceEndsAt', date: '2026-10-10' }, { key: 'readOnlyEndsAt', date: '2026-10-20' }],
+      dates: [{ key: 'trialEndsAt', date: '2026-10-04' }, { key: 'graceEndsAt', date: '2026-10-10' }, { key: 'readOnlyEndsAt', date: '2026-10-20' }],
     });
   });
 

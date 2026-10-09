@@ -18,7 +18,7 @@
   "plan": "Plan",
   "state": "Status",
   "period": "Billing period",
-  "trialEndsAt": "Trial ends on",
+  "trialEndsAt": "Last day of the trial",
   "currentPeriodEnd": "Current period ends on",
   "graceEndsAt": "Grace period ends on",
   "readOnlyEndsAt": "Read-only ends on",

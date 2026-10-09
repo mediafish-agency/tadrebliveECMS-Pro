@@ -11,7 +11,7 @@
  *  - read_only / cancelled: read-only notice (the owner gets the link, others «تواصل مع مالك المركز»);
  *  - locked / ended belong to the paywall shell (Phase 2, p2-0), not to a banner.
  */
-import { cairoToday, type AccessMode, type CenterSubscriptionView, type SubscriptionState } from '@ecms/shared';
+import { addDays, cairoToday, type AccessMode, type CenterSubscriptionView, type SubscriptionState } from '@ecms/shared';
 
 /** The last days of a trial that turn the banner to a warning. */
 export const TRIAL_WARN_DAYS = 3;
@@ -52,7 +52,21 @@ export function cairoDateOf(value: string): string {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : cairoToday(new Date(value));
 }
 
-/** The days left of the view's running timer: the API's `daysLeft`, else counted from the trial end. */
+/**
+ * The trial's LAST day (Africa/Cairo). `trialEndsAt` is the day the trial is over (A1's lifecycle ends it once `today >=
+ * trial_ends_at`: start + 14 days), so the last day of the trial is the day before; a timestamp ends at that moment, so
+ * its last day is the Cairo day of the instant just before it.
+ */
+export function trialLastDay(trialEndsAt: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trialEndsAt)) return addDays(trialEndsAt, -1);
+  const t = new Date(trialEndsAt).getTime();
+  return Number.isNaN(t) ? trialEndsAt : cairoToday(new Date(t - 1));
+}
+
+/**
+ * The days left of the view's running timer: the API's `daysLeft`, else counted from the trial end — the days from today
+ * up to that end, today included (1 = today is the last day; 0 = the end is today, the lifecycle job has not run yet).
+ */
 export function subscriptionDaysLeft(v: CenterSubscriptionView, today = cairoToday()): number | null {
   if (v.daysLeft !== null && v.daysLeft !== undefined) return Math.max(0, v.daysLeft);
   if (v.state === 'trialing' && v.trialEndsAt) return Math.max(0, daysUntil(cairoDateOf(v.trialEndsAt), today));
@@ -78,10 +92,11 @@ export interface SubscriptionFacts {
 export function subscriptionFacts(v: CenterSubscriptionView, today = cairoToday()): SubscriptionFacts {
   if (v.billingMode === 'free') return { days: null, dates: [] };
   const keys = v.billingEnabled ? SUBSCRIPTION_DATE_KEYS : SUBSCRIPTION_DATE_KEYS.filter((k) => k === 'trialEndsAt' || k === 'currentPeriodEnd');
-  const dates = keys.flatMap((key) => (v[key] ? [{ key, date: cairoDateOf(v[key]!) }] : []));
+  // the trial row shows its last day («آخر يوم في الفترة التجريبية»), not the day it is over
+  const dates = keys.flatMap((key) => (v[key] ? [{ key, date: key === 'trialEndsAt' ? trialLastDay(v[key]!) : cairoDateOf(v[key]!) }] : []));
   const n = subscriptionDaysLeft(v, today);
   let days: SubscriptionFacts['days'] = null;
-  if (v.state === 'trialing') days = { kind: n ? 'trial' : 'trialLastDay', n: n ?? 0 };
+  if (v.state === 'trialing') days = { kind: n !== null && n > 1 ? 'trial' : 'trialLastDay', n: n ?? 0 };
   else if (v.billingEnabled && n !== null && (v.state === 'past_due' || v.state === 'read_only')) days = { kind: 'window', n };
   return { days, dates };
 }
@@ -111,7 +126,8 @@ export function subscriptionBanner(i: SubscriptionBannerInput): SubscriptionBann
   switch (v.state) {
     case 'trialing': {
       const days = subscriptionDaysLeft(v, i.today) ?? 0;
-      if (days <= 0) return { kind: 'trialLastDay', tone: 'warn', days: 0, action: { kind: 'route', label: 'open' }, dismissible: false };
+      // 1 day left = today is the last one (subscriptionDaysLeft counts today)
+      if (days <= 1) return { kind: 'trialLastDay', tone: 'warn', days, action: { kind: 'route', label: 'open' }, dismissible: false };
       if (days <= TRIAL_WARN_DAYS) return { kind: 'trialEnding', tone: 'warn', days, action: { kind: 'route', label: 'open' }, dismissible: false };
       return { kind: 'trial', tone: 'info', days, action: { kind: 'route', label: 'open' }, dismissible: true };
     }
