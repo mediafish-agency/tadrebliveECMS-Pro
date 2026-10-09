@@ -258,14 +258,26 @@
 /* the wide bento tiles share a row from 1080px down: their lists re-flow at 56em, so no label drops below 6px */
 @media (max-width: 1080px) { .tile.span-7 { --mini-w: 56; } }
 
-/* phones: the tour screens drop the side menu and zoom in on the start side */
+/* Narrow screens. The mock defines these for the tour (and the hero stage, _signal-pro.scss); every other single framed
+   screen follows the same rules: the hero's `mockup` screen, feature rows and the mock-screen block. */
+$framed: ':is(.tour, .rows, .mock-block, .hero-grid > .mock-fig)';
+/* the hero's screen in the two-column hero just above its one-column breakpoint: no side menu, zoomed a little */
+@media (min-width: 1101px) and (max-width: 1240px) {
+  .hero-grid > .mock-fig .ui :is(.m-sidebar) { display: none; }
+  .hero-grid > .mock-fig .ui:is(.sheet, .acct, .dash) { grid-template-columns: minmax(0, 1fr); --z: 1.2; }
+}
+/* phones: drop the side menu and zoom in on the start side; the reception screen is the stage's simplified one */
 @media (max-width: 640px) {
-  .tour .ui :is(.m-sidebar) { display: none; }
-  .tour .ui:is(.sheet, .acct, .dash) { grid-template-columns: minmax(0, 1fr); --z: 1.8; }
-  .tour .ui.kiosk { --z: 1.25; }
+  #{$framed} .ui :is(.m-sidebar) { display: none; }
+  #{$framed} .ui:is(.sheet, .acct, .dash) { grid-template-columns: minmax(0, 1fr); --z: 1.8; }
+  #{$framed} .ui.kiosk { --z: 1.25; }
+  #{$framed} .ui.pos { --pos-w: 50; }
+  #{$framed} .ui.pos :is(.pos-top .meta > span:first-child, .pos-top > .m-btn, .pos-top .icons, .pos-scan .m-btn:last-child, .pos-tabs, .pos-keys, .pos-preview, .pos-collect .m-btn) { display: none; }
+  #{$framed} .ui.pos :is(.pos-body, .pos-collect) { grid-template-columns: minmax(0, 1fr); }
+  #{$framed} .ui.pos .money > .under { order: 1; }
   .tour .card-print { display: none; }      /* the printed card is in «كيف تبدأ»; here it would be too small to read */
 }
 @media (max-width: 380px) {
-  .tour .ui:is(.sheet, .acct, .dash) { --z: 1.95; }
+  #{$framed} .ui:is(.sheet, .acct, .dash) { --z: 1.95; }
   .tile.span-7 { --mini-w: 52; }
 }

@@ -53,10 +53,13 @@
 .rows { display: grid; gap: clamp(48px, 6vw, 96px); }
 .row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 5vw, 80px); align-items: center; }
 .rows-alternate .row:nth-child(even) > .row-copy { order: 2; }
+// a row with a framed screen gives it the tour's share (3.6 / 8.4), so its labels stay ≥ 6px down to the one-column layout
+@media (min-width: 961px) { .rows-alternate > .row:has(> .mock-fig) { grid-template-columns: minmax(0, 3.6fr) minmax(0, 8.4fr); } }
 .rows-stacked .row, .row-solo { grid-template-columns: minmax(0, 1fr); }
 .row-copy { display: grid; gap: var(--sp-4); align-content: center; }
 .row-copy h3 { font-size: var(--sp-fs-title); }
-.row-copy > p { color: var(--sp-text-2); font-size: var(--sp-fs-lead); }
+.row-copy > p { color: var(--sp-text-2); font-size: var(--sp-fs-lead); max-inline-size: 64ch; }   /* running text ≤ 64ch (§9.2) */
+.row-copy .checks { max-inline-size: 64ch; }
 .row-img img { inline-size: 100%; block-size: auto; border-radius: var(--sp-r-xl); box-shadow: var(--sp-elev-2); }
 @media (max-width: 960px) {
   .row { grid-template-columns: minmax(0, 1fr); }
@@ -265,8 +268,10 @@
 .consent-box { pointer-events: auto; max-inline-size: 760px; display: grid; gap: var(--sp-3); padding: var(--sp-5) var(--sp-6); border-radius: var(--sp-r-l); background: var(--sp-surface); box-shadow: var(--sp-elev-3); font-size: var(--sp-fs-small); }
 .consent-title { font-size: var(--sp-fs-heading); font-weight: 600; }
 // three buttons of equal weight: same size and style, none red (docs/SAAS-DESIGN.md §1.6)
-.consent-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-.consent-actions .btn { flex: 1 1 0; min-inline-size: 120px; }
+// the three choices carry equal weight (§1.6): one row of equal buttons, or one equal column on narrow screens
+.consent-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
+.consent-actions .btn { inline-size: 100%; }
+@media (max-width: 340px) { .consent-actions { grid-template-columns: minmax(0, 1fr); } }
 .consent-dialog { inline-size: min(560px, calc(100vw - 32px)); max-block-size: calc(100dvh - 32px); padding: var(--sp-6); border: 0; border-radius: var(--sp-r-xl); background: var(--sp-surface); color: var(--sp-text); box-shadow: var(--sp-elev-3); }
 .consent-dialog::backdrop { background: rgba(43, 43, 43, 0.55); }
 .consent-dialog form { display: grid; gap: var(--sp-4); position: relative; }

@@ -367,7 +367,13 @@
   /** The time-trap token of the public forms (A1: GET /api/public/form-token); a missing token is still accepted. */
   let formToken = /** @type {Promise<string | null> | null} */ (null);
   const tokenNow = () => {
-    formToken ??= fetch(API.formToken, { credentials: 'same-origin', cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => (j && typeof j.token === 'string' ? j.token : null)).catch(() => null);
+    formToken ??= fetch(API.formToken, { credentials: 'same-origin', cache: 'no-store' })
+      .then((r) => {
+        if (r.ok) return r.json();
+        void r.body?.cancel(); // an unread error body keeps the request open
+        return null;
+      })
+      .then((j) => (j && typeof j.token === 'string' ? j.token : null)).catch(() => null);
     return formToken;
   };
 

@@ -68,6 +68,9 @@ async function tinyEverywhere(p) {
 async function open(browser, path, width) {
   const ctx = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, reducedMotion: 'reduce' });
   const p = await ctx.newPage();
+  // the public API is not part of ecms-site: stub what site.js calls, so the gate does not depend on the API process
+  await p.route('**/api/public/form-token', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"token":"v1.1700000000.abcdefghijkl.0123456789abcdef0123456789abcdef","minSec":3,"maxAgeSec":7200}' }));
+  await p.route(/\/api\/public\/(collect|rum)$/, (r) => r.fulfill({ status: 204 }));
   const errors = [];
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   p.on('pageerror', (e) => errors.push(String(e)));
@@ -88,6 +91,12 @@ for (const path of targets) {
   const name = shotName(path);
   for (const width of widths) {
     const { ctx, p, errors, problems } = await open(browser, path, width);
+    // a first visit shows the consent banner (fixed to the viewport): shot once on its own, then out of the way
+    const banner = p.locator('[data-consent-banner]');
+    if (await banner.isVisible()) {
+      if (path === targets[0]) await p.screenshot({ path: join(out, `consent-${width}.png`) });
+      await banner.evaluate((b) => { b.hidden = true; });
+    }
     await p.screenshot({ path: join(out, `${name}-${width}.png`), fullPage: true });
     const tiny = await tinyEverywhere(p);
     if (tiny.length) problems.push(`text below 6px: ${tiny.length} — ${tiny.slice(0, 8).join(' | ')}`);
