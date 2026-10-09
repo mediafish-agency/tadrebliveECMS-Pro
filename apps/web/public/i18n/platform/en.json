@@ -411,9 +411,12 @@
     "rejectReason": "Reason for rejection",
     "approved": "Signup approved; the center is being provisioned",
     "rejected": "Signup rejected",
-    "approvedHint": "The signup is approved and the center is being set up. Send the owner the center's address and the login mobile; the password is the one they chose.",
+    "approvedHint": "The center is ready. Send the owner the center link and the sign-in mobile; the password is the one they chose when signing up.",
     "sendWhatsApp": "Send login details on WhatsApp",
-    "whatsAppText": "Hello {{name}}, your signup for {{center}} on ECMS Pro is approved.\nCenter address: {{url}}\nLogin mobile: {{login}}\nPassword: the one you chose when signing up."
+    "whatsAppText": "Hello {{name}}, your signup for {{center}} on ECMS Pro is approved.\nCenter address: {{url}}\nLogin mobile: {{login}}\nPassword: the one you chose when signing up.",
+    "provisioning": "Request approved. Setting up the center…",
+    "provisionFailed": "The center could not be set up. Open the center page to retry.",
+    "openCenter": "Open the center page"
   },
   "settings": {
     "subtitle": "Signup, subscription lifecycle, restrictions, verification codes and integrations",

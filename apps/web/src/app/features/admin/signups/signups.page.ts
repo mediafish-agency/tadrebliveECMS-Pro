@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signa
 import { ListView } from '../../../engine/list/list-view';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { EcmsDialogs } from '../../../core/ui/dialogs';
-import { PLATFORM_SCOPE } from '../platform-api';
+import { PLATFORM_SCOPE, loadPlatformScope } from '../platform-api';
 import { PlatformAccess } from '../platform-access';
 import { PlatformBadgesStore } from '../platform-badges';
 import { SignupDialog, type SignupDialogData } from './signup.dialog';
@@ -27,6 +27,10 @@ export class SignupsPage {
   private destroyRef = inject(DestroyRef);
   protected readonly refresh = signal(0);
   private readonly canDecide = computed(() => this.access.can('signup:approve'));
+
+  constructor() {
+    loadPlatformScope(); // the dialog title and the toasts read platform.* keys; this page's own template is the engine list
+  }
 
   protected async open(row: { id: number }): Promise<void> {
     const decided = await this.dialogs.open<boolean, SignupDialogData>(SignupDialog, {

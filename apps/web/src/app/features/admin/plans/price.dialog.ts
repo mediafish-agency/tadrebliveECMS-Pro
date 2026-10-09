@@ -12,6 +12,7 @@ import { dialogContext } from '../../../core/ui/dialogs';
 import { MoneyInput } from '../../../shared/ui/money-input';
 import { ADMIN_TID } from '../admin-tid';
 import type { PriceRow } from './plan-pricing';
+import { PLATFORM_SCOPE } from '../platform-api';
 
 export interface PriceDialogData {
   planId: number;
@@ -30,6 +31,7 @@ export interface PriceDialogData {
     ReactiveFormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiCalendar, TuiDropdown, TuiIcon, TuiInput, TuiInputDate,
     TuiLabel, TuiSegmented, TuiTextfield, MoneyInput, ...I18N_PIPES,
   ],
+  providers: [PLATFORM_SCOPE],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <form class="dialog-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>

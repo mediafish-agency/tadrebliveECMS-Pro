@@ -26,6 +26,7 @@ interface AuditRow {
 @Component({
   selector: 'ecms-audit-dialog',
   imports: [TranslocoPipe, TuiButton, ...I18N_PIPES],
+  providers: [PLATFORM_SCOPE],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <dl class="kv" [attr.data-testid]="TID.auditDetails">

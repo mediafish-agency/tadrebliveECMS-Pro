@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TuiButton, TuiError, TuiIcon, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiTextarea } from '@taiga-ui/kit';
@@ -6,17 +7,23 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import {
   GOVERNORATE_OPTIONS, SAAS_PERIOD_OPTIONS, SIGNUP_STATUS_OPTIONS, STUDENTS_RANGE_OPTIONS, normalizeEgMobile, toLocalEgPhone,
-  type M2O, type SelectionOption, type SignupStatus,
+  type M2O, type ProvisionStatus, type SelectionOption, type SignupStatus,
 } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { Toast } from '../../../core/feedback/toast.service';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { dialogContext } from '../../../core/ui/dialogs';
+import { ProvisionChecklist } from '../../../shared/ui/provision-checklist';
 import { StatusBadge } from '../../../shared/ui/status-badge';
 import { AdminApi, isMissingEndpoint } from '../admin-api';
 import { ADMIN_TID } from '../admin-tid';
 import { plainParam } from '../i18n-params';
+import { PLATFORM_SCOPE, PlatformApi } from '../platform-api';
+
+/** How often (ms) and how long the dialog follows the provisioning an approval started. */
+const POLL_MS = 1500;
+const MAX_POLLS = 120;
 
 export interface SignupDialogData {
   id: number;
@@ -49,7 +56,8 @@ export const SIGNUP_REASON_MAX = 500;
  */
 @Component({
   selector: 'ecms-signup-dialog',
-  imports: [ReactiveFormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiError, TuiIcon, TuiLabel, TuiLoader, TuiTextarea, TuiTextfield, StatusBadge, ...I18N_PIPES],
+  imports: [ReactiveFormsModule, RouterLink, TranslocoPipe, ProvisionChecklist, TuiButton, TuiButtonLoading, TuiError, TuiIcon, TuiLabel, TuiLoader, TuiTextarea, TuiTextfield, StatusBadge, ...I18N_PIPES],
+  providers: [PLATFORM_SCOPE],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (!rec()) {
@@ -72,9 +80,22 @@ export const SIGNUP_REASON_MAX = 500;
       </dl>
 
       @if (approved(); as a) {
-        <div class="notice ok" data-testid="admin-signup-approved"><tui-icon icon="@tui.circle-check" />
-          <span>{{ 'platform.signups.approvedHint' | transloco }}</span></div>
-        @if (a.url) { <p class="url"><a [href]="a.url" target="_blank" rel="noopener"><bdi dir="ltr">{{ a.url }}</bdi></a></p> }
+        @let p = provision();
+        @if (p && p.status !== 'active') {
+          @if (p.status === 'failed') {
+            <div class="notice bad" data-testid="admin-signup-provision-failed"><tui-icon icon="@tui.circle-x" />
+              <span class="grow">{{ 'platform.signups.provisionFailed' | transloco }}</span>
+              <a tuiButton size="s" appearance="secondary" [routerLink]="['/centers', p.tenantId]" (click)="ctx.close(true)">{{ 'platform.signups.openCenter' | transloco }}</a>
+            </div>
+          } @else {
+            <p class="provisioning">{{ 'platform.signups.provisioning' | transloco }}</p>
+          }
+          <ecms-provision-checklist [status]="p" />
+        } @else {
+          <div class="notice ok" data-testid="admin-signup-approved"><tui-icon icon="@tui.circle-check" />
+            <span>{{ 'platform.signups.approvedHint' | transloco }}</span></div>
+          @if (a.url) { <p class="url"><a [href]="a.url" target="_blank" rel="noopener"><bdi dir="ltr">{{ a.url }}</bdi></a></p> }
+        }
       } @else if (decidable()) {
         @if (mode() === 'reject') {
           <tui-textfield>
@@ -90,7 +111,7 @@ export const SIGNUP_REASON_MAX = 500;
       <div class="dialog-actions">
         <button tuiButton type="button" appearance="secondary" (click)="ctx.close(!!approved())" [disabled]="busy()">{{ 'common.close' | transloco }}</button>
         @if (approved(); as a) {
-          @if (a.wa) {
+          @if (a.wa && provision()?.status !== 'failed' && (!provision() || provision()!.status === 'active')) {
             <!-- «بيانات الدخول» to the owner through WhatsApp: the address and the login mobile, never a password -->
             <a tuiButton appearance="accent" iconStart="@tui.message-circle" [href]="a.wa" target="_blank" rel="noopener noreferrer"
                data-testid="admin-signup-whatsapp">{{ 'platform.signups.sendWhatsApp' | transloco }}</a>
@@ -120,6 +141,8 @@ export const SIGNUP_REASON_MAX = 500;
     .err { color: var(--ecms-bad); }
     .url { margin: var(--ecms-space-3) 0 0; font-weight: 500; overflow-wrap: anywhere; }
     .url a { color: var(--ecms-link); }
+    .provisioning { margin: 0 0 var(--ecms-space-3); color: var(--ecms-text-2); }
+    .grow { flex: 1; align-self: center; }
   `,
 })
 export class SignupDialog {
@@ -141,9 +164,33 @@ export class SignupDialog {
   protected readonly decidable = computed(() => this.ctx.data.canDecide && this.rec()?.status === 'awaiting_approval');
   /** after «اعتماد»: the center's address and a WhatsApp message to the owner with it (the dialog stays open) */
   readonly approved = signal<{ url: string | null; wa: string | null } | null>(null);
+  /** the provisioning an approval started (followed until the center is active or failed) */
+  readonly provision = signal<ProvisionStatus | null>(null);
+  private platform = inject(PlatformApi);
+  private destroyed = false;
 
   constructor() {
     void this.load();
+    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
+  }
+
+  /** Poll the new center's provisioning (the same status the create-center page follows). */
+  private async follow(tenantId: number): Promise<void> {
+    for (let i = 0; i < MAX_POLLS && !this.destroyed; i++) {
+      const st = this.provision()?.status;
+      if (st === 'active' || st === 'failed') {
+        // what the signup became (A1 marks it done / failed with its center)
+        this.rec.update((r) => (r ? { ...r, status: st === 'active' ? 'done' : 'failed' } : r));
+        return;
+      }
+      await new Promise((r) => setTimeout(r, POLL_MS));
+      if (this.destroyed) return;
+      try {
+        this.provision.set(await firstValueFrom(this.platform.status(tenantId)));
+      } catch {
+        return; // the checklist keeps its last state; the center page has the details
+      }
+    }
   }
 
   private async load(): Promise<void> {
@@ -186,7 +233,12 @@ export class SignupDialog {
       this.toast.success(this.i18n.t(action === 'approve' ? 'platform.signups.approved' : 'platform.signups.rejected'));
       this.ctx.busy(false);
       if (action === 'reject') return this.ctx.close(true);
+      if (res?.status) this.rec.update((r) => (r ? { ...r, status: res.status } : r));
       this.approved.set({ url: res?.centerUrl ?? null, wa: this.whatsAppLink(res?.centerUrl ?? null) });
+      if (res?.provision) {
+        this.provision.set(res.provision);
+        void this.follow(res.provision.tenantId);
+      }
     } catch (e) {
       if (isMissingEndpoint(e)) this.toast.info(this.i18n.t('platform.notAvailable'));
       else this.toast.error(e);

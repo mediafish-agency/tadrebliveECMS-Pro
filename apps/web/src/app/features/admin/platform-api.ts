@@ -1,10 +1,25 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, effect, inject, untracked } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
-import { provideTranslocoScope } from '@jsverse/transloco';
+import { TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
+import { I18nService } from '../../core/i18n/i18n.service';
 import { API, type CreateTenantRequest, type CreateTenantResponse, type ProvisionStatus, type TenantDomainInfo } from '@ecms/shared';
 
 export const PLATFORM_SCOPE = provideTranslocoScope('platform');
+
+/**
+ * Loads the `platform` scope (and again on a language switch) for a page whose own template shows no scoped key —
+ * e.g. an engine list — but whose code reads `platform.*` keys with I18nService.t() (a dialog title, a toast). The
+ * scope provider alone loads it only when a template pipe asks. Call from a constructor (injection context).
+ */
+export function loadPlatformScope(): void {
+  const transloco = inject(TranslocoService);
+  const i18n = inject(I18nService);
+  effect(() => {
+    const lang = i18n.lang();
+    untracked(() => transloco.load(`platform/${lang}`).subscribe({ error: () => undefined }));
+  });
+}
 
 export type TenantAction = 'suspend' | 'activate' | 'retry' | 'migrate';
 

@@ -15,6 +15,7 @@ import { dialogContext } from '../../../core/ui/dialogs';
 import { AdminApi, isMissingEndpoint } from '../admin-api';
 import { ADMIN_TID } from '../admin-tid';
 import { forceStateTargets, overrideRefusal, type OverrideRefusal } from './subscription-view';
+import { PLATFORM_SCOPE } from '../platform-api';
 
 export interface OverrideDialogData {
   tenantId: number;
@@ -38,6 +39,7 @@ export const OVERRIDE_REASON_MAX = 500;
     ReactiveFormsModule, TranslocoPipe, LabelPipe, TuiButton, TuiButtonLoading, TuiCalendar, TuiChevron, TuiDataList, TuiDropdown, TuiError,
     TuiIcon, TuiInput, TuiInputDate, TuiInputNumber, TuiLabel, TuiSegmented, TuiSelect, TuiTextarea, TuiTextfield,
   ],
+  providers: [PLATFORM_SCOPE],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <form class="dialog-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>

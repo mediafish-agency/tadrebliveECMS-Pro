@@ -14,11 +14,13 @@ import { dialogContext } from '../../../core/ui/dialogs';
 import { PhoneInput } from '../../../shared/ui/phone-input';
 import { AdminApi, isMissingEndpoint } from '../admin-api';
 import { ADMIN_TID } from '../admin-tid';
+import { PLATFORM_SCOPE } from '../platform-api';
 
 /** The role radio list with what each role may do (platform-perms.ts), shared by «إضافة عضو» and «تغيير الدور». */
 @Component({
   selector: 'ecms-staff-role-picker',
   imports: [ReactiveFormsModule, TranslocoPipe, LabelPipe, TuiRadio],
+  providers: [PLATFORM_SCOPE],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="roles" role="radiogroup" [attr.aria-label]="'platform.staff.role' | transloco">
@@ -56,6 +58,7 @@ export class StaffRolePicker {
 @Component({
   selector: 'ecms-staff-create-dialog',
   imports: [ReactiveFormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiError, TuiInput, TuiLabel, TuiTextfield, PhoneInput, StaffRolePicker],
+  providers: [PLATFORM_SCOPE],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <form class="dialog-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
@@ -128,6 +131,7 @@ export class StaffCreateDialog {
 @Component({
   selector: 'ecms-staff-role-dialog',
   imports: [TranslocoPipe, TuiButton, StaffRolePicker],
+  providers: [PLATFORM_SCOPE],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <p class="lead"><bdi>{{ ctx.data.name }}</bdi></p>
@@ -148,6 +152,7 @@ export class StaffRoleDialog {
 @Component({
   selector: 'ecms-staff-password-dialog',
   imports: [TranslocoPipe, TuiButton, TuiIcon, CopyButton],
+  providers: [PLATFORM_SCOPE],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="done"><tui-icon icon="@tui.circle-check-big" /><span>{{ 'platform.staff.shareHint' | transloco }}</span></div>
