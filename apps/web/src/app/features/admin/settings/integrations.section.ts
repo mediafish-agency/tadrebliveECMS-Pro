@@ -41,6 +41,10 @@ import { LabelFor } from '../../../engine/form/label-for';
           <dd>@if (sv.env === 'test' || sv.env === 'production') { {{ 'platform.settings.odoo.env.' + sv.env | transloco }} }
               @else if (sv.env) { <bdi dir="ltr" class="mono">{{ sv.env }}</bdi> }
               @else { {{ 'platform.settings.odoo.errors.not_configured' | transloco }} }</dd>
+          @if (sv.host) {
+            <dt>{{ 'platform.health.odooHost' | transloco }}</dt>
+            <dd><bdi dir="ltr" class="mono">{{ sv.host }}</bdi></dd>
+          }
           @if (sv.delivery) {
             <dt>{{ 'platform.health.otpDelivery' | transloco }}</dt>
             <dd>@if (sv.delivery === 'off' || sv.delivery === 'log' || sv.delivery === 'odoo') { {{ 'platform.health.delivery.' + sv.delivery | transloco }} }
@@ -133,8 +137,8 @@ export class PlatformIntegrationsSection {
   readonly phone = new FormControl<string | null>(null, { validators: [Validators.required, egMobileValidator] });
   readonly prefer = new FormControl<OtpPrefer>('sms_first', { nonNullable: true });
   protected readonly codeKey = odooCodeKey;
-  /** the server's Odoo environment and OTP delivery (read-only, from env), through «الحالة» (ops-alert:read) */
-  readonly server = signal<{ env: string | null; delivery: string | null } | null>(null);
+  /** the server's Odoo environment, Odoo host and OTP delivery (read-only, from env), through «الحالة» (ops-alert:read) */
+  readonly server = signal<{ env: string | null; host: string | null; delivery: string | null } | null>(null);
 
   constructor() {
     if (this.access.can('ops-alert:read')) void this.loadServer();
@@ -143,7 +147,7 @@ export class PlatformIntegrationsSection {
   private async loadServer(): Promise<void> {
     try {
       const h = await firstValueFrom(this.api.health());
-      this.server.set({ env: h.odooEnvironment ?? null, delivery: h.otpDelivery ?? null });
+      this.server.set({ env: h.odooEnvironment, host: h.odooHost ?? null, delivery: h.otpDelivery || null });
     } catch {
       this.server.set(null); // not served yet: the note above says where it is configured
     }

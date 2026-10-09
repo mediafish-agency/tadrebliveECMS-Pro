@@ -722,6 +722,7 @@
     "version": "الإصدار",
     "otpDelivery": "إرسال رموز التحقق",
     "odooEnv": "بيئة Odoo",
+    "odooHost": "خادم Odoo",
     "db": "قاعدة بيانات المنصة",
     "dbTotal": "الاتصالات",
     "dbActive": "نشطة",

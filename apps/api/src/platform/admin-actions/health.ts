@@ -4,7 +4,7 @@
  *  - the provisioning queue: centers being provisioned or failed, or with a migration error;
  *  - today's (Cairo) OTP sends per purpose against platform_settings.otp.budgets, and the failed deliveries (the
  *    portal's budget is per center, so it shows none here);
- *  - OTP_DELIVERY and the Odoo environment of this API;
+ *  - OTP_DELIVERY, the Odoo environment and the Odoo host (ODOO_API_URL's host only) of this API;
  *  - the ecms-site renderer: its loopback health with the site key (snapshot epoch, HTML cache), the committed platform
  *    epoch, this process's purges today and the open `purge_failed` alerts; null while the site process is off;
  *  - the platform DB connections of OUR roles only (pg_stat_activity: the production server is shared with other
@@ -26,6 +26,19 @@ import { jobStatuses } from '../job-status.js';
 
 export const HEALTH_PERM = 'ops-alert:read';
 
+/**
+ * The host of the Odoo API URL for «التكاملات» / «الحالة»: `host[:port]` only — never the scheme, path, user-info,
+ * query or fragment (a misconfigured URL with a key in it shows nothing secret); null when unset or unparsable.
+ */
+export function odooHostOf(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).host || null;
+  } catch {
+    return null;
+  }
+}
+
 const QUEUE_LIMIT = 50;
 /** The roles whose sessions the health page counts (never another client's on a shared server). */
 const SITE_RO_ROLE = 'ecms_site_ro';
@@ -38,6 +51,7 @@ export class PlatformHealthService {
     const e = env();
     return {
       computedAt: now.toISOString(), provisioning, otp, otpDelivery: otpDeliveryMode(), odooEnvironment: e.ODOO_API_URL ? e.ODOO_ENV : null,
+      odooHost: odooHostOf(e.ODOO_API_URL),
       renderer, db, jobs: jobStatuses(),
     };
   }

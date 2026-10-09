@@ -158,6 +158,11 @@ export interface PlatformHealthDto {
   /** OTP_DELIVERY of this API (off | log | odoo) and the Odoo environment (read-only, from env) */
   otpDelivery: string;
   odooEnvironment: string | null;
+  /**
+   * The host of ODOO_API_URL (`erp.example.com` or `host:port`): never the scheme, the path, a user-info part, a query
+   * or a key; null when Odoo is not configured on this server.
+   */
+  odooHost: string | null;
   /** null = the site process is off on this server (SITE_DATABASE_URL unset) */
   renderer: PlatformHealthRenderer | null;
   /** null = pg_stat_activity could not be read */

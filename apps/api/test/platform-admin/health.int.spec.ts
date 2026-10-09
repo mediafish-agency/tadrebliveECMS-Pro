@@ -12,6 +12,7 @@ import { API, DEFAULT_PLATFORM_SETTINGS, type PlatformHealthDto } from '@ecms/sh
 import { sendSitePurge, setPurgeTargetForTests, sitePurgeStats } from '../../src/cms/site-purge.js';
 import { platformDb } from '../../src/db/platform-db.js';
 import { opsAlerts, otpChallenges, siteState, tenants } from '../../src/db/platform.schema.js';
+import { odooHostOf } from '../../src/platform/admin-actions/health.js';
 import { declareJob, recordJobRun, resetJobStatusesForTests } from '../../src/platform/job-status.js';
 
 const h: ConsoleHarness | null = await startConsole();
@@ -21,6 +22,16 @@ afterAll(async () => {
   resetJobStatusesForTests();
   await h?.close();
 }, 60_000);
+
+describe('odooHostOf: the Odoo host «التكاملات» shows', () => {
+  it('host[:port] only — never the scheme, user-info, path, query or fragment; null when unset or unparsable', () => {
+    expect(odooHostOf('https://erp.mediafish.example/lms/api/developer?db=x')).toBe('erp.mediafish.example');
+    expect(odooHostOf('https://user:secret@127.0.0.1:8017/json/2/ecms#k')).toBe('127.0.0.1:8017');
+    expect(odooHostOf(undefined)).toBeNull();
+    expect(odooHostOf('')).toBeNull();
+    expect(odooHostOf('not a url')).toBeNull();
+  });
+});
 
 describe.skipIf(!h)('platform health (integration)', () => {
   const health = (token = h!.staff.support.token) => h!.call<PlatformHealthDto>('GET', API.platform.health, { token });
@@ -57,6 +68,8 @@ describe.skipIf(!h)('platform health (integration)', () => {
       { purpose: 'portal_login', sent: 0, budget: null, failed: 0 },
     ]);
     expect(['off', 'log', 'odoo']).toContain(b.otpDelivery);
+    expect('odooHost' in b).toBe(true);
+    expect(b.odooHost === null || /^[^/@?#\s]+$/.test(b.odooHost)).toBe(true);
     expect(b.renderer).toBeNull(); // no site process in this test
     expect(b.db).not.toBeNull();
     expect(b.db!.total).toBeGreaterThanOrEqual(1);

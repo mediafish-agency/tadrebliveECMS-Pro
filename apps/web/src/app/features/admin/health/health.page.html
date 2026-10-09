@@ -32,6 +32,10 @@
             <dd>@if (h.odooEnvironment === 'test' || h.odooEnvironment === 'production') { {{ 'platform.settings.odoo.env.' + h.odooEnvironment | transloco }} }
                 @else { <bdi dir="ltr" class="mono">{{ h.odooEnvironment }}</bdi> }</dd>
           }
+          @if (h.odooHost) {
+            <dt>{{ 'platform.health.odooHost' | transloco }}</dt>
+            <dd><bdi dir="ltr" class="mono">{{ h.odooHost }}</bdi></dd>
+          }
         }
       </dl>
     </section>

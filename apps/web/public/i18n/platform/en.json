@@ -722,6 +722,7 @@
     "version": "Release",
     "otpDelivery": "Code delivery",
     "odooEnv": "Odoo environment",
+    "odooHost": "Odoo server",
     "db": "Platform database",
     "dbTotal": "Connections",
     "dbActive": "Active",
