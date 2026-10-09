@@ -428,6 +428,10 @@ the mock is trimmed as that row says and the catalog keeps the (optional) field.
   in-place edit: drizzle tracks applied migrations by the journal `when`, not by content, so an edited 0002 never
   re-applies to a database that already ran it. The review round edited 0002 only where the produced schema is
   identical (the pg_trgm block now turns every failure into a warning; header comments).
+- **`0003_otp_sms_template.sql`** (integration, data only): moves the stored `otp` row's Arabic SMS template from 0002's
+  default (two SMS parts) to today's one-part default, only while it is still 0002's text; version + 1; idempotent
+  (`test/platform/migration-0003.int.spec.ts`). **Numbering:** the design's planned `0003_odoo_billing` (Phase 2) and
+  `0004_site_publications` (Phase 3) take the next free numbers (0004, 0005) when they are written.
 - **The shared dev DB `ecms_platform` is already at 0002** (applied with hash `f494ee79…` by two older specs that
   migrated the default platform DB during a full vitest run of this branch; `founding_cutoff` 2026-10-08T19:58:27+03:00,
   so the local e2e centers created before it got founding subscriptions). Its schema equals what the frozen 0002
@@ -560,7 +564,7 @@ interface RenderResult { status: number; headers: Record<string, string>; html: 
   is reviewed at integration. Every `/api/platform/*` route must be `@PlatformApi()` + `@Can(<a platform permission>)`.
 
 ### Phase 1 integration (`saas-p1-int`, the lead)
-Merged on top of int 03f02ef, in this order: A3, A1, A2, C1b, S1, W3, I1 (W1 and W2 follow after their review). The
+Merged on top of int 03f02ef, in this order: A3, A1, A2, C1b, S1, W3, I1, then W1 and W2 (after their reviews). The
 proposals of every WP's report that touch p1-0 files are applied here; **the WP-local stand-ins are gone** — use the
 shared names below.
 - **Shared additions.** `routes.ts`: `API.publicSite.formToken` (GET `FormTokenResponse`, any host), `API.saas.signup.
@@ -601,9 +605,14 @@ shared names below.
   `pageType` must pass `isSitePageType()`). Tenant: `GET /api/subscription` (the center's view), `POST
   /api/auth/handoff` (public: redeems the signup → center token). Platform: signups approve / reject, subscription
   detail + overrides, Odoo ping / test-otp (A1's own `@PlatformApi` + `@Can`). The plan and platform-settings writes
-  bump the site epoch through the CMS's ONE `bumpSiteEpoch()` (purge after the commit). Proposed and NOT done here: a
-  `leadId` on tenant create to link `lead.tenantId` (W1's ask; A1 follow-up), storing the signup language into the
-  owner's settings (needs a new platform migration, not 0002 / 0003).
+  bump the site epoch through the CMS's ONE `bumpSiteEpoch()` (purge after the commit). **Center creation (console):**
+  `subscription.planCode: 'founding'` also needs `subscription:override` (403 otherwise: support creates standard
+  trials only); `CreateTenantRequest.leadId` converts a lead — `lead:update` (403 otherwise), then in the create's own
+  transaction `commerce/leads convertLead()` locks the lead, sets `leads.tenant_id`, marks it `won` (+ `closed_at`, a
+  `status` activity by the admin) unless it already is; 422 `lead_not_found`, 409 `lead_converted` (another center:
+  the whole create rolls back); the `tenant.created` audit names the lead (`PLATFORM_CONSOLE_ERROR_CODES` + both
+  codes). NOT done: storing the signup language into the owner's settings (a new platform migration, the next free
+  number).
 - **A2 (CMS, media, preview) as integrated.** Preview tokens name their target: `v1.<scope>.<page|post>.<id>.<exp>.
   <e|s>` (a page token never opens the post with the same id); `POST …/posts/:id/{preview-token, share-link}`
   (cms:edit) preview a post's Markdown DRAFT as a page of `rich-text` sections at its public path; every preview render
@@ -640,6 +649,33 @@ shared names below.
   (`deriveSiteKey`, S1): keep both names. Specs: `scripts/test/{caddy,deploy,front-door}.spec.ts` +
   `scripts/test/fixtures/**` (the real `caddy`: `CADDY_BIN`, `.tmp/caddy-bin/caddy` or PATH; the running door's contract with
   `FRONT_DOOR=http://ecms.localhost:4400`, `FRONT_DOOR_CENTER=<slug>.ecms.localhost`), and `ops.spec.ts`. Rollout order: `docs/OPS.md` §2.1.
+- **W1 (the /admin console) as integrated.** The stand-ins are gone: `features/admin/admin-tid.ts` is `TID.admin`, the
+  alert ack / health calls use `API.platform.opsAlertAck(id)` / `API.platform.health` typed `PlatformHealthDto`, a
+  setting is saved as `PlatformSettingWrite`. `features/views.ts`: `FORM_OVERRIDES.tenant` → `admin/centers/
+  center-detail.page`, `saas-plan` → `admin/plans/plan-edit.page` (`PlanEditPage`), `lead` → `admin/leads/lead.page`
+  (`LeadPage`); `CREATE_ROUTES['saas-plan'] = '/plans/new'`; `features/platform-admin/` is deleted. **Console home per
+  role** (`core/auth/landing.ts` `platformHome()`): the dashboard for every role (each holds `dashboard:read`) except
+  the content role (`cms:edit` without `tenant:read`), which opens `/admin/content/pages`; used after sign-in, by the
+  `''` route, by the shell's «/» and by a refused console page (`requirePlatformPerm`). The route-move e2e expects
+  `/admin/dashboard` after the platform sign-in, then opens `/admin/m/tenant`. `PlatformHealthDto.odooHost` (A3:
+  `ODOO_API_URL`'s host only — no scheme, path, user-info or key) shows in «التكاملات» and «الحالة». The login page
+  (W3) names its textboxes through `engine/form/label-for.ts` `LabelFor`, like every console textfield.
+- **W2 (the CMS editor) as integrated.** `cms-api.ts` / `image-prepare.ts` use `API.platform.cms.{postPreviewToken,
+  postShareLink, youtubePoster}`, `CmsYoutubePosterRequest` and `CMS_MEDIA_UPLOAD_FIELDS`; the content screens' test
+  ids moved into `TID.cms` (`nav`, `newPost`, `postRow`, `newRedirect`, `globalSave`, `globalPublish`, `secret`,
+  `analyticsSave`, `createSystemPage`); the post editor's iframe preview (the draft as a page of `rich-text` sections)
+  replaces the approximate one where the API serves it. `apps/web/proxy.conf.json` sends `/files` to ecms-site's dev
+  port (3001; it serves `FILES_DIR` in development) so the editor's images show under `ng serve` (docs/SITE.md).
+- **Registry (integration).** A many2one may display a COMPUTED field of its target (`registry/query/fields.ts`: a
+  derived table keeps the computed SQL's own `t`; display, `ilike` filters, order and groups work): `saas-plan` is named
+  by `nameAr` (its `rec` and the `planId` cells of `saas-plan-price` / `saas-subscription`), `tenant.subscriptionPlan`
+  shows the plan's Arabic name, `cms-category` by `nameAr` (`rec` and `cms-post.categoryId`). `platform-audit`:
+  `many.ar` «سجل العمليات» (the menu's word); `action` is a selection labelled with `PLATFORM_AUDIT_ACTION_OPTIONS`
+  (W1's texts, moved into the registry; the audit dialog reads them) and **open** — `FieldDef.openOptions`: the
+  options label the known values, any other stored value (the engine's `<model>.<action>` rows, later actions) is
+  valid in a filter or a group and shows its code.
+- **OTP SMS template.** `DEFAULT_PLATFORM_SETTINGS.otp.smsTemplate.ar` = «رمز التحقق في ECMS Pro: {{code}}. صالح لمدة
+  5 دقائق، لا تشاركه مع أحد.» (68 characters with the code: one UCS-2 part; 0002's was two); migration 0003 above.
 - **Dev tooling.** `scripts/dev/odoo-ecms.sh -d <db>` adds `--db-filter=^<db>$` (unless a filter is given): the conf's
   filter is `finance199`, which served another database's test requests.
 - **Billing (pre-existing bug, fixed here).** A whole-center monthly run inserts its charges in statements of
@@ -679,7 +715,8 @@ shared names below.
   referenced by `index.html`); `site.css`'s fonts are `url("./media/rubik-<subset>-wght-normal-<HASH>.woff2")` — the
   same files the SPA uses, resolving from `/site.css` to `/media/…`. ecms-site hashes the two files at boot
   (`/site.css?v=<sha8>`).
-- `proxy.conf.json`: `/files`, `/__preview`, `/downloads/` → the API (the exact `/downloads` stays the SPA's redirect).
+- `proxy.conf.json`: `/__preview`, `/downloads/` → the API (the exact `/downloads` stays the SPA's redirect); `/files` →
+  ecms-site's dev port 3001 (integration: the API never serves `/files`; ecms-site does in development).
 - `shared/ui/provision-checklist.ts` (moved from features/platform-admin; brings the `platform` scope). i18n scopes
   `cms`, `signup`, `subscription` (a `title` only); admin strings extend `platform`.
 

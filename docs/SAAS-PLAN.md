@@ -147,7 +147,8 @@ Money is `numeric(12,2)`, periods are Cairo dates, and bilingual text is `jsonb 
     - a startup alert for any tenant without a subscription (it never creates one by itself).
   - Guarded grants for `ecms_site_ro` (column-level on `tenants`: never `settings` or `owner_phone`).
   - The legacy `tenants.plan` column is kept, always written `'trial'` and never read.
-- **Platform `0003_odoo_billing` (Phase 2).**
+- **Platform `0003_odoo_billing` (Phase 2)** — ships as the next free number (`0004`): the Phase 1 integration took
+  `0003` for the OTP SMS template (data only); `0004_site_publications` below becomes `0005` the same way.
   - New tables:
     - `billing_customers`, PK `(tenant_id, environment)`;
     - `billing_invoices`. Unique per environment and period, plus **at most one open invoice per subscription and environment**;
