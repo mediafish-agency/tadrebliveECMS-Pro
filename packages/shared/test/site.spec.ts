@@ -4,10 +4,11 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  CENTER_SPA_ROOT_PATHS, LEGACY_CONSOLE_PATHS, PAGE_BLOCK_TYPES, PLATFORM_SITE_PATHS, SITE_BLOCKS, SITE_BLOCK_TYPES, SITE_PATHS, SITE_THEMES,
-  SPA_ROOT_PATHS, contrastRatio, emptyPageDoc, formatConsentCookie, isAllowedImageSrc, isSafeHref, jsonBytes, legacyConsoleRedirect,
-  matchesAnyPath, matchesPathPattern, meetsAA, missingRequired, newSection, newSectionId, onColorFor, parseConsentCookie, parsePageDoc,
-  parsePreviewFromFrame, parsePreviewToFrame, parseSection, previewPath, utf8Bytes, type BlockDef, type BlockField,
+  BENTO_VISUALS, CENTER_SPA_ROOT_PATHS, LEGACY_CONSOLE_PATHS, MOCK_SCREENS, PAGE_BLOCK_TYPES, PLATFORM_SITE_PATHS, SITE_BLOCKS, SITE_BLOCK_TYPES,
+  SITE_PATHS, SITE_THEMES, SPA_ROOT_PATHS, STEP_VISUALS, blockFieldApplies, contrastRatio, emptyPageDoc, formatConsentCookie, isAllowedImageSrc,
+  isSafeHref, jsonBytes, legacyConsoleRedirect, matchesAnyPath, matchesPathPattern, meetsAA, missingRequired, newSection, newSectionId,
+  onColorFor, parseConsentCookie, parsePageDoc, parsePreviewFromFrame, parsePreviewToFrame, parseSection, previewPath, utf8Bytes,
+  type BlockDef, type BlockField,
 } from '../src/site/index.js';
 import { CMS_LIMITS, cmsRedirectFrom, cmsRevTag, isCmsRedirectCode, isSafeRedirectTo, parseCmsRevTag } from '../src/cms.js';
 import { PLAN_FEATURE_ICON_RE, checkBilingual, checkPlanFeatures } from '../src/registry/json-widgets.js';
@@ -102,10 +103,146 @@ describe('block catalog', () => {
     expect(missingRequired(cta, 'ar')).toEqual(['title']);
   });
 
+  it('variant and list hints are consistent', () => {
+    const walk = (t: string, variants: string[], fields: readonly BlockField[]) => fields.forEach((f) => {
+      for (const v of f.variants ?? []) expect(variants, `${t}.${f.key} names variant ${v}`).toContain(v);
+      if (f.scalar) {
+        expect(f.kind, `${t}.${f.key}`).toBe('list');
+        expect(f.item?.length, `${t}.${f.key}: one item field`).toBe(1);
+      }
+      if (f.item) walk(t, variants, f.item);
+    });
+    for (const t of SITE_BLOCK_TYPES) walk(t, defOf(t).variants.map((v) => v.value), defOf(t).fields);
+    // the pickers offer exactly the enums
+    const options = (t: string, key: string, list = 'items') => {
+      const fields = defOf(t).fields;
+      const inList = fields.find((f) => f.key === list)?.item ?? fields;
+      return inList.find((f) => f.key === key)!.options!.map((o) => o.value);
+    };
+    expect(options('mock-screen', 'screen')).toEqual([...MOCK_SCREENS]);
+    expect(options('feature-bento', 'visual')).toEqual([...BENTO_VISUALS]);
+    expect(options('steps', 'visual')).toEqual([...STEP_VISUALS]);
+    expect(blockFieldApplies({}, undefined)).toBe(true);
+    expect(blockFieldApplies({ variants: ['pairs'] }, 'pairs')).toBe(true);
+    expect(blockFieldApplies({ variants: ['pairs'] }, 'stacked')).toBe(false);
+    expect(blockFieldApplies({ variants: ['pairs'] }, undefined)).toBe(false);
+  });
+
   it('makes distinct section ids', () => {
     const ids = new Set(Array.from({ length: 200 }, () => newSectionId()));
     expect(ids.size).toBe(200);
     for (const id of ids) expect(id).toMatch(/^[a-z0-9]{12}$/);
+  });
+});
+
+describe('Signal Pro catalog changes (docs/DESIGN.md §9.5.1)', () => {
+  const L = (ar: string, en = ar) => ({ ar, en });
+  const link = (href: string) => ({ label: L('رابط', 'Link'), href });
+  /** Sections as p1-0 saved them, before the §9.5.1 fields existed. */
+  const before = {
+    hero: { eyebrow: L(''), title: L('مركزك'), subtitle: L(''), primary: null, secondary: null, media: null, mock: 'pos', badges: [] },
+    'feature-grid': { title: L(''), subtitle: L(''), columns: 3, items: [{ icon: 'check', title: L('الحضور'), text: L(''), link: null }] },
+    'feature-bento': { title: L(''), subtitle: L(''), items: [{ icon: 'check', title: L('الحضور'), text: L(''), media: null, mock: null, size: 'l' }] },
+    'feature-rows': { title: L(''), items: [{ title: L('كشف'), text: L(''), bullets: [L('أ')], media: null, mock: null, link: null }] },
+    'product-tour': { title: L(''), subtitle: L(''), tabs: [{ label: L('كشف'), title: L(''), text: L(''), media: null, mock: 'attendance' }] },
+    steps: { title: L(''), subtitle: L(''), items: [{ icon: 'check', title: L('أنشئ حسابك'), text: L('') }] },
+    stats: { title: L(''), items: [{ value: '14', prefix: L(''), suffix: L(''), label: L('يومًا') }] },
+    'cta-band': { title: L('جرّب'), text: L(''), primary: link('/signup'), secondary: null },
+    pricing: { title: L(''), subtitle: L(''), showToggle: true, defaultPeriod: 'month', planCodes: [], note: L('') },
+    faq: { title: L(''), items: [{ q: L('سؤال؟'), a: L('إجابة.') }], jsonLd: true },
+  };
+  const parse = (type: keyof typeof before, data: unknown, variant?: string) => parseSection({ id: 'sec001', type, ...(variant ? { variant } : {}), data });
+  const ok = (type: keyof typeof before, data: unknown, variant?: string) => {
+    const r = parse(type, data, variant);
+    expect(r.success, `${type}: ${r.error?.message}`).toBe(true);
+    return (r.data as { data: Record<string, any> }).data;
+  };
+
+  it('keeps data saved before them valid, filling the new fields with their defaults', () => {
+    expect(ok('hero', before.hero).flow).toEqual([]);
+    expect(ok('feature-grid', before['feature-grid']).items[0].bullets).toEqual([]);
+    expect(ok('feature-bento', before['feature-bento']).items[0]).toMatchObject({ link: null, visual: null, soon: false });
+    const rows = ok('feature-rows', before['feature-rows']);
+    expect(rows.subtitle).toEqual(L(''));
+    expect(rows.items[0].before).toEqual(L(''));
+    expect(ok('product-tour', before['product-tour']).tabs[0]).toMatchObject({ icon: null, bullets: [], link: null });
+    expect(ok('steps', before.steps).items[0]).toMatchObject({ visual: null, when: L('') });
+    expect(ok('stats', before.stats).facts).toEqual([]);
+    expect(ok('cta-band', before['cta-band']).whatsapp).toBeNull();
+    expect(ok('pricing', before.pricing)).toMatchObject({ bullets: [], paymentMethods: [] });
+    expect(ok('faq', before.faq).more).toBeNull();
+    // a default is a fresh value per parse, never a shared instance
+    expect(ok('hero', before.hero).flow).not.toBe(ok('hero', before.hero).flow);
+  });
+
+  it('accepts the mock’s content within the new limits', () => {
+    const tile = (i: number) => ({ ...before['feature-bento'].items[0], title: L(`ميزة ${i}`), link: link('/features/attendance'), visual: 'attendance', soon: i === 9 });
+    expect(ok('feature-bento', { ...before['feature-bento'], items: Array.from({ length: 12 }, (_, i) => tile(i)) }).items).toHaveLength(12);
+    expect(parse('feature-bento', { ...before['feature-bento'], items: Array.from({ length: 13 }, (_, i) => tile(i)) }).success).toBe(false);
+    for (const visual of BENTO_VISUALS) ok('feature-bento', { ...before['feature-bento'], items: [{ ...tile(0), visual }] });
+    expect(parse('feature-bento', { ...before['feature-bento'], items: [{ ...tile(0), visual: 'pos' }] }).success).toBe(false);
+    expect(parse('feature-bento', { ...before['feature-bento'], items: [{ ...tile(0), link: link('javascript:alert(1)') }] }).success).toBe(false);
+
+    ok('stats', { ...before.stats, items: [], facts: [{ title: L('قاعدة بيانات مستقلة'), text: L('لكل مركز، على رابطه الخاص') }] }, 'facts');
+    expect(parse('stats', { ...before.stats, facts: [{ title: L('x'.repeat(41)), text: L('') }] }, 'facts').success).toBe(false);
+
+    for (const mock of ['kiosk', 'student-account', 'kpis'] as const) {
+      ok('product-tour', { ...before['product-tour'], tabs: [{ ...before['product-tour'].tabs[0], mock }] });
+      expect(parseSection({ ...newSection('mock-screen', 'mock01'), data: { ...newSection('mock-screen').data, screen: mock } }).success, mock).toBe(true);
+    }
+    const tab = { ...before['product-tour'].tabs[0], icon: 'clipboard-check', bullets: [L('أ'), L('ب'), L('ج')], link: link('/features/attendance') };
+    ok('product-tour', { ...before['product-tour'], tabs: [tab] });
+    expect(parse('product-tour', { ...before['product-tour'], tabs: [{ ...tab, bullets: [L('أ'), L('ب'), L('ج'), L('د')] }] }).success).toBe(false);
+    expect(parse('product-tour', { ...before['product-tour'], tabs: [{ ...tab, icon: '@tui.check' }] }).success).toBe(false);
+
+    ok('feature-rows', { ...before['feature-rows'], subtitle: L('هذا ما يتغيّر'), items: [{ ...before['feature-rows'].items[0], before: L('كشف حضور ورقي لكل حصة.') }] }, 'pairs');
+    expect(parse('feature-rows', { ...before['feature-rows'], items: [{ ...before['feature-rows'].items[0], before: L('x'.repeat(161)) }] }, 'pairs').success).toBe(false);
+
+    for (const visual of [...STEP_VISUALS, null]) ok('steps', { ...before.steps, items: [{ ...before.steps.items[0], visual, when: L('اليوم 1', 'Day 1') }] }, 'row');
+    expect(parse('steps', { ...before.steps, items: [{ ...before.steps.items[0], visual: 'qr' }] }).success).toBe(false);
+
+    ok('cta-band', { ...before['cta-band'], whatsapp: link('https://wa.me/201000000000') });
+    expect(parse('cta-band', { ...before['cta-band'], whatsapp: link('http://wa.me/201000000000') }).success).toBe(false);
+    ok('faq', { ...before.faq, more: link('/contact') }, 'two-columns');
+
+    ok('pricing', { ...before.pricing, bullets: [L('الحضور والحضور الذاتي')] }, 'teaser');
+    const chip = { icon: 'store', label: L('الدفع في منافذ فوري', 'Pay at any Fawry outlet'), media: null };
+    ok('pricing', { ...before.pricing, paymentMethods: [chip] }, 'payments');
+    expect(parse('pricing', { ...before.pricing, paymentMethods: Array.from({ length: 9 }, () => chip) }, 'payments').success).toBe(false);
+    expect(parse('pricing', before.pricing, 'carousel').success).toBe(false);
+
+    ok('feature-grid', { ...before['feature-grid'], items: [{ ...before['feature-grid'].items[0], bullets: Array.from({ length: 6 }, () => L('بند')) }] });
+    expect(parse('feature-grid', { ...before['feature-grid'], items: [{ ...before['feature-grid'].items[0], bullets: Array.from({ length: 7 }, () => L('بند')) }] }).success).toBe(false);
+
+    ok('hero', { ...before.hero, flow: [L('مسح البطاقة'), L('تسجيل الحضور'), L('التحصيل وطباعة الإيصال'), L('رسالة ولي الأمر')] }, 'split');
+    expect(parse('hero', { ...before.hero, flow: Array.from({ length: 5 }, () => L('خطوة')) }).success).toBe(false);
+  });
+
+  it('checks required fields only for the layout that uses them, and bare lines one by one', () => {
+    const rows = newSection('feature-rows', 'rows01');
+    rows.data.items = [{ ...before['feature-rows'].items[0], before: L('') } as (typeof rows.data.items)[number]];
+    expect(missingRequired(rows, 'ar')).toEqual([]); // alternate: «قبل» unused
+    expect(missingRequired({ ...rows, variant: 'pairs' }, 'ar')).toEqual(['items.0.before']);
+
+    const stats = newSection('stats', 'stat01');
+    stats.data.facts = [{ title: L(''), text: L('') }];
+    stats.data.items = [{ value: '14', prefix: L(''), suffix: L(''), label: L('') }];
+    expect(missingRequired(stats, 'ar')).toEqual(['items.0.label']);
+    expect(missingRequired({ ...stats, variant: 'facts' }, 'ar')).toEqual(['facts.0.title']);
+
+    // a filled `L[]` list is complete; a blank line is reported by its index (a p1-0 bug reported every bullet)
+    rows.data.items[0]!.bullets = [L('أ', 'A'), L('', 'B')];
+    expect(missingRequired(rows, 'en')).toEqual([]);
+    expect(missingRequired(rows, 'ar')).toEqual(['items.0.bullets.1']);
+    const tour = newSection('product-tour', 'tour01');
+    tour.data.tabs = [{ ...before['product-tour'].tabs[0], icon: null, bullets: [L('أ', 'A')], link: null } as (typeof tour.data.tabs)[number]];
+    expect(missingRequired(tour, 'ar')).toEqual([]);
+    const hero = newSection('hero', 'hero01');
+    hero.data.title = L('مركزك');
+    hero.data.flow = [L('مسح البطاقة', '')];
+    expect(missingRequired(hero, 'ar')).toEqual([]);
+    expect(missingRequired(hero, 'en')).toEqual(['flow.0']);
+    expect(missingRequired({ ...hero, variant: 'centered' }, 'en')).toEqual([]);
   });
 });
 
