@@ -73,6 +73,12 @@ describe('deploy/systemd/ecms-site.service', () => {
     expect(execStart).not.toMatch(/SITE_PORT=/);
   });
 
+  it('runs in production mode whatever api.env says (else origins and cache keys follow the Host header)', () => {
+    // an EnvironmentFile value wins over Environment=: only the `env` overrides of ExecStart are sure to apply
+    expect(execStart).toMatch(/^\/usr\/bin\/env (\S+=\S+ )*NODE_ENV=production /);
+    expect(values('Environment').join(' ')).not.toMatch(/NODE_ENV/);
+  });
+
   it('never holds the staff secrets: no DB_PASSWORD or retired keys, a JWT_SECRET that is no secret (env.ts wants ≥ 32)', () => {
     expect(values('UnsetEnvironment').join(' ').split(/\s+/)).toEqual(expect.arrayContaining(['DB_PASSWORD', 'ECMS_SECRET_KEYS_OLD']));
     const jwt = / JWT_SECRET=(\S+) /.exec(execStart)?.[1] ?? '';

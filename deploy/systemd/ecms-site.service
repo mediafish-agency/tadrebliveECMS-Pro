@@ -19,10 +19,12 @@ EnvironmentFile=/etc/ecms/api.env
 UnsetEnvironment=DB_PASSWORD ECMS_SECRET_KEYS_OLD
 # The DB server's CA (DB_SSL=require, docs/OPS.md §12.2): copied for this unit's user, whatever the file's mode, and
 # DB_SSL_CA pointed at the copy. An EnvironmentFile value cannot be overridden by Environment=, so `env` sets the
-# overrides: the CA copy, the JWT_SECRET placeholder, and BIND=127.0.0.1 whatever the env file says (loopback only:
-# Caddy is its only client; SITE_PORT, default 3001, comes from the env file, as for Caddy's (prod) and deploy.sh).
+# overrides: NODE_ENV=production whatever the env file says (outside production ecms-site takes its origin and cache
+# keys from the Host header, links /signin to the dev web port and serves /files and the site assets itself), the CA
+# copy, the JWT_SECRET placeholder, and BIND=127.0.0.1 (loopback only: Caddy is its only client; SITE_PORT, default
+# 3001, comes from the env file, as for Caddy's (prod) and deploy.sh).
 LoadCredential=db-ca.pem:/etc/ecms/db-ca.pem
-ExecStart=/usr/bin/env DB_SSL_CA=${CREDENTIALS_DIRECTORY}/db-ca.pem JWT_SECRET=ecms-site-never-signs-or-verifies-a-token BIND=127.0.0.1 /usr/bin/node --max-old-space-size=256 --enable-source-maps dist/site/main.js
+ExecStart=/usr/bin/env NODE_ENV=production DB_SSL_CA=${CREDENTIALS_DIRECTORY}/db-ca.pem JWT_SECRET=ecms-site-never-signs-or-verifies-a-token BIND=127.0.0.1 /usr/bin/node --max-old-space-size=256 --enable-source-maps dist/site/main.js
 Restart=always
 RestartSec=3
 TimeoutStopSec=10s
