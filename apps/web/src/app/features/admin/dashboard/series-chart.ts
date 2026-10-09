@@ -33,7 +33,7 @@ const H = 100;
       }
     </div>
     @if (points().length) {
-      <div class="plot" tabindex="0" [attr.aria-label]="title()" (pointermove)="onPointer($event)" (pointerleave)="hover.set(null)"
+      <div class="plot" tabindex="0" role="group" [attr.aria-label]="title()" (pointermove)="onPointer($event)" (pointerleave)="hover.set(null)"
            (keydown.arrowleft)="step($event, -1)" (keydown.arrowright)="step($event, 1)" (blur)="hover.set(null)">
         <svg class="svg" [attr.viewBox]="viewBox" preserveAspectRatio="none" aria-hidden="true" focusable="false">
           <line class="grid" x1="0" [attr.x2]="w" y1="0.5" y2="0.5" />
