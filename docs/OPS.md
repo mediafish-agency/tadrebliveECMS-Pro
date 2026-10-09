@@ -221,14 +221,16 @@ Cloudflare build of Caddy installed, the token in Caddy's environment, Caddy res
    scp .tmp/caddy-cf-dl/caddy-cf root@162.243.84.124:/usr/bin/caddy.cloudflare
    ssh root@162.243.84.124 'echo "22e29521abb1ce00c030192f3c6f9126ecd84c431a672872d04095c1b1c15aba  /usr/bin/caddy.cloudflare" | sha256sum -c - &&
      chmod 0755 /usr/bin/caddy.cloudflare && cp -p /usr/bin/caddy /usr/bin/caddy.standard &&
-     mkdir -p /etc/systemd/system/caddy.service.d && printf "%s\n" "[Service]" "EnvironmentFile=/etc/caddy/caddy.env" "ExecStart=" \
+     mkdir -p /etc/systemd/system/caddy.service.d && printf "%s\n" "[Service]" "EnvironmentFile=-/etc/caddy/caddy.env" "ExecStart=" \
        "ExecStart=/usr/bin/caddy run --config /etc/caddy/Caddyfile" > /etc/systemd/system/caddy.service.d/cloudflare.conf &&
      sudo -u caddy /usr/bin/caddy.cloudflare validate --config /etc/caddy/Caddyfile --adapter caddyfile &&
      mv /usr/bin/caddy.cloudflare /usr/bin/caddy && systemctl daemon-reload && systemctl restart caddy && systemctl is-active caddy'
    ```
 
-   The drop-in loads the token and drops `--environ` (§4.3). An environment change needs a restart (a reload keeps the
-   old environment); a restart with the live configuration is safe. A package upgrade of `caddy` would put the
+   The drop-in loads the token and drops `--environ` (§4.3). `-` = a missing env file is no error: a restart never
+   fails on it (every host would go down); without the token only a set that imports the wildcard file fails, and
+   `deploy-caddy.sh` refuses to ship that one. An environment change needs a restart (a reload keeps the old
+   environment); a restart with the live configuration is safe. A package upgrade of `caddy` would put the
    standard binary back: hold it (`apt-mark hold caddy`) while the wildcard is on.
 4. **Ship**: uncomment `import caddy/wildcard-tls.caddy` in a commit, `bash scripts/deploy-caddy.sh --dry-run`, then
    `bash scripts/deploy-caddy.sh`. The certificate is issued in the background (DNS-01 through Cloudflare); check
