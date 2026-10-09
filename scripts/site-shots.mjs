@@ -76,6 +76,9 @@ async function open(browser, path, width) {
   p.on('pageerror', (e) => errors.push(String(e)));
   const res = await p.goto(base + path, { waitUntil: 'networkidle' });
   await p.evaluate(() => document.fonts.ready);
+  // lay out every section as it is once scrolled to (content-visibility: auto skips the off-screen ones at load), so the
+  // checks and the full-page shot see the whole page
+  await p.addStyleTag({ content: 'main > section { content-visibility: visible !important; }' });
   const problems = [];
   if (!res || res.status() !== 200) problems.push(`status ${res?.status()}`);
   else if (res.headers()['x-ecms-renderer'] !== 'site') problems.push('no X-ECMS-Renderer: site');

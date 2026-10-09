@@ -19,6 +19,7 @@
  */
 import { CALLOUT_RE, isAllowedImageSrc, type Lang } from '@ecms/shared';
 import { attrs, html, join, trusted, type SafeHtml } from './html.js';
+import { t } from './i18n.js';
 import { numText } from './num.js';
 import { linkRel, localizeHref } from './url.js';
 
@@ -372,7 +373,10 @@ export function renderMarkdown(md: string, opts: MarkdownOptions): MarkdownResul
       case 'table': {
         const head = b.head.map((h) => html`<th scope="col">${inline.render(h)}</th>`);
         const rows = b.rows.map((r) => html`<tr>${r.map((c) => html`<td>${inline.render(c)}</td>`)}</tr>`);
-        return html`<div class="table-wrap"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+        // a table wider than a phone scrolls inside its frame: the frame is a named, focusable region, so the keyboard
+        // can scroll it too (WCAG 2.1.1; axe scrollable-region-focusable)
+        const label = t('tableLabel', opts.lang, { cols: b.head.map(plainText).filter(Boolean).join(opts.lang === 'ar' ? '، ' : ', ') });
+        return html`<div class="table-wrap" role="region" tabindex="0"${attrs({ 'aria-label': label })}><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
       }
     }
   };

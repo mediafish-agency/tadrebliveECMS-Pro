@@ -67,6 +67,8 @@ export const CHROME = {
   pricingDetails: l('تفاصيل الأسعار', 'Pricing details'),
   plansLabel: l('الباقة والسعر', 'Plan and price'),
   paymentMethods: l('طرق الدفع', 'Payment methods'),
+  /** a Markdown table's scroll frame, named by its columns */
+  tableLabel: l('جدول: {{cols}}', 'Table: {{cols}}'),
 
   /* lead forms (docs/design/copy/demo-contact.md) */
   formDemo: l('نموذج حجز العرض التوضيحي', 'Demo booking form'),

@@ -123,7 +123,8 @@ a { color: inherit; }
 .band { padding-block: var(--sp-section); }
 /* sections after the first are rendered when they near the viewport: their style, layout and paint stay off the load
    (§1.7: the home page's mock screens are most of its DOM); the remembered size keeps the scrollbar steady */
-main > section + section { content-visibility: auto; contain-intrinsic-size: auto 720px; }
+main > section + section { content-visibility: auto; contain-intrinsic-size: auto 900px; }
+@media (max-width: 720px) { main > section + section { contain-intrinsic-size: auto 1100px; } }
 .band-paper { background: var(--sp-paper); }
 .band-white { background: var(--sp-surface); }
 .band-ink { background: var(--sp-ink); color: var(--sp-on-ink); }
@@ -420,7 +421,7 @@ html[lang='en'] .hero h1 { line-height: 1.04; letter-spacing: -0.03em; }
 .ui .wa-msg { justify-self: start; max-inline-size: 92%; padding: 1em 1.2em 0.6em; border-radius: 1.1em; border-start-start-radius: 0.3em; background: #fff; font-size: 1.3em; line-height: 1.6; box-shadow: 0 0.1em 0.1em rgba(0,0,0,.08); white-space: pre-line; }
 .ui .wa-msg .t { display: block; text-align: end; font-size: 0.9em; color: #6d6d6a; margin-block-start: 0.2em; }
 .ui .wa-msg .lnk { color: #1d6fb8; direction: ltr; unicode-bidi: isolate; word-break: break-all; }
-.ui .wa-input { margin: 0 1.2em 1.4em; display: flex; align-items: center; gap: 0.8em; padding: 0 1.2em; block-size: 4.2em; border-radius: 3em; background: #fff; color: #8a8a87; font-size: 1.25em; }
+.ui .wa-input { margin: 0 1.2em 1.4em; display: flex; align-items: center; gap: 0.8em; padding: 0 1.2em; block-size: 4.2em; border-radius: 3em; background: #fff; color: #70706d; font-size: 1.25em; }   /* 5:1, a readable placeholder */
 
 /* thermal receipt (pure black, like the 80 mm print) */
 .ui.rc { background: #fff; color: #111; padding: 2.4em 2.2em 3.4em; display: grid; gap: 1.1em; font-size: calc(100cqi / var(--w)); }

@@ -8,7 +8,7 @@ import { markdown, renderMarkdown } from '../../src/site-kit/richtext.js';
 const md = (src: string, lang: 'ar' | 'en' = 'ar') => markdown(src, lang).html;
 
 const RICH_TAGS = new Set(['p', 'a', 'img', 'h2', 'h3', 'h4', 'strong', 'em', 'code', 'pre', 'ul', 'ol', 'li', 'blockquote', 'aside', 'hr', 'br', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'div', 'bdi']);
-const RICH_ATTRS = new Set(['class', 'id', 'href', 'src', 'alt', 'width', 'height', 'loading', 'decoding', 'rel', 'target', 'dir', 'start', 'scope']);
+const RICH_ATTRS = new Set(['class', 'id', 'href', 'src', 'alt', 'width', 'height', 'loading', 'decoding', 'rel', 'target', 'dir', 'start', 'scope', 'role', 'tabindex']);
 
 /**
  * Every REAL tag of `out` (escaped text is just text) is an allowlisted element with allowlisted attributes, and every
@@ -71,6 +71,7 @@ describe('rich text', () => {
     expect(out).toContain('<blockquote><p>اقتباس</p></blockquote>');
     expect(out).toContain('<hr>');
     expect(out).toContain('<th scope="col">أ</th>');
+    expect(out).toContain('<div class="table-wrap" role="region" tabindex="0" aria-label="جدول: أ، ب"><table>'); // scrollable by keyboard
     expect(out).toContain('<td><bdi dir="ltr">1</bdi></td>');
     expect(r.headings.map((h) => [h.level, h.text])).toEqual([[2, 'عنوان'], [3, 'أولًا']]);
     // a body that starts lower never skips a level after the h1

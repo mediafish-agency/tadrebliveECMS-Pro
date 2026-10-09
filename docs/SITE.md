@@ -9,7 +9,7 @@ and the approved M1.1 mock `docs/design/mock/**` (owner approval 2026-10-08); te
 | Part | Where | What it does |
 |---|---|---|
 | `site-kit` | `apps/api/src/site-kit/**` | Pure renderer (no Nest, no DB, no env, no I/O): CMS data in, a complete HTTP response out. Shared by ecms-site and the API's draft preview. |
-| The seam | `apps/api/src/site-kit/api.ts` | The only module other code imports: `renderPlatformPage()`, `renderPreviewDocument()`, `renderPlatformView()`, plus `sitePagePath()` and `deriveSiteKey()`. |
+| The seam | `apps/api/src/site-kit/api.ts` | The only module other code imports: `renderPlatformPage()`, `renderPreviewDocument()`, `renderPlatformView()`, plus `sitePagePath()`, `deriveSiteKey()` and the closed page-type list `SITE_PAGE_TYPES` / `isSitePageType()` (below). |
 | `ecms-site` | `apps/api/src/site/**` → `dist/site/main.js` | A second Node process (systemd `ecms-site`, `SITE_PORT` on loopback). Reads only published platform data and answers every public URL of the platform host. |
 | Stylesheet | `apps/web/src/site/site.scss` → `browser/site.css` | Signal Pro (`--sp-*` tokens), the mock's `signal-pro.css` + `mock-screens.css` ported; self-hosted Rubik (`./media/rubik-*.woff2`, the SPA's files). ≈ 16.5 KB gzipped. |
 | Script | `apps/web/src/site/site.js` → `browser/site.js` | Consent, first-party analytics relay, Core Web Vitals, menu, forms, «نسيت رابط مركزك؟». `// @ts-check` (`npx tsc -p apps/web/tsconfig.site.json`). ≈ 5.4 KB gzipped. |
@@ -85,7 +85,8 @@ out of the page (logged when it throws), so content can never take a page down.
 - **HTML LRU** (`SITE_CACHE_MB`, 10-minute safety TTL), key `host|lang|path|allowlisted-query|epoch`. The only query keys
   a route reads are `page` (blog) and `find` (/signin); `utm_*`, `fbclid`, `gclid` and every unknown key are left out
   of the key, so random query strings never add entries (tested). Answers that depend on the query are never stored:
-  `/help?q=`, `/signin?center=`, a CMS page with `?sent=` / `?error=` (the no-JS lead form result). Only 200s are
+  `/help?q=`, `/signin?center=`, a CMS page with `?sent=` / `?error=` (the no-JS lead form result), and a page with a
+  lead form whose URL carries `utm_*` / `gclid` / `fbclid` (its no-JS post repeats them as hidden fields). Only 200s are
   stored; 404 / 500 are `no-store`. In production the host part is the normalized platform host (a port or a trailing
   dot is the same entry).
 - **Headers:** `Cache-Control: public, max-age=0, must-revalidate` and a weak `ETag` on HTML; a matching
@@ -106,7 +107,9 @@ out of the page (logged when it throws), so content can never take a page down.
   itself (blocks, the mock drawings, `richtext.ts`). Markdown never passes raw HTML; links pass the shared `isSafeHref`
   allowlist (same-site paths, anchors, https, mailto, tel, wa.me) and same-site paths are localized; images only from
   `/files/`. `markdown-it` is not an API dependency yet, so `richtext.ts` implements the editor's subset itself (same
-  options: `html: false`, linkify https only, no typographer); swapping in markdown-it changes that file only.
+  options: `html: false`, linkify with `fuzzyLink: false` — only `https://` URLs, never a bare `www.` or host —,
+  `validateLink` = `isSafeHref`, images `isAllowedImageSrc`, no typographer); swapping in markdown-it changes that file
+  only. JSON data blocks (config, texts, JSON-LD) escape `<`, `>`, `&`, U+2028 / U+2029, so no `</script>` can end them.
 - **Consent** (site.js): «قبول الكل / رفض الكل / تخصيص», equal weight; `ecms_consent=v<ver>.<a><m>.<ts>`, 180 days;
   bumping `consent_texts.version` asks again; the footer link «إعدادات ملفات تعريف الارتباط» reopens the dialog.
   `_ecms_cid` (random, 180 days) only with analytics consent; `_fbp` / `_fbc` (from `fbclid`) only with marketing
@@ -114,7 +117,11 @@ out of the page (logged when it throws), so content can never take a page down.
   analytics consent and only when the platform has analytics configured (`collect` in the config); the landing utm and
   click ids are kept in `sessionStorage` for the visit only after consent.
 - **RUM:** LCP, CLS (largest session window) and INP for 20% of page views, no cookie or identifier, sent on page hide
-  to `/api/public/rum`.
+  to `/api/public/rum` with the page's type. **Page types are a closed list** (`site-kit/page-types.ts`, exported by
+  the seam): `home, features, feature, pricing, contact, demo, about, legal, landing, page, not-found, error, blog,
+  blog-tag, blog-post, help, help-category, help-article, help-search, signin, signin-find`. CMS kinds map onto it
+  (`standard` → `page`, `system_404` → `not-found`, `system_500` → `error`); the RUM intake should accept only these
+  (`isSitePageType()`), so a forged beacon never adds a `web_vitals_daily` key.
 - **Rate limits:** ecms-site is read-only, so its two dynamic answers are limited in memory per client (Caddy's last
   `X-Forwarded-For` entry): `/signin?center=` 20 / minute, `/help?q=` 30 / minute. They protect the DB, not a security
   boundary; the API's own public limits are counted in the DB.
@@ -125,11 +132,15 @@ out of the page (logged when it throws), so content can never take a page down.
 
 ## 7. Forms
 
-`/demo` and `/contact` (`lead-form` block): without JS the form posts to `API.publicSite.leadsForm` (urlencoded; the
-consents as flat `privacy=1` / `marketing=1`); the API answers 303 back to `sourcePath?sent=1` or
-`?error=invalid|rate_limited|rejected`, which the page renders. With JS, site.js checks the fields with the copy deck's
-messages, fetches the time-trap token (`GET /api/public/form-token`, A1), and posts `LeadRequest` JSON to
-`API.publicSite.leads`; the contact form's «الموضوع» opens the message (LeadRequest has no topic field).
+`/demo` and `/contact` (`lead-form` block): without JS the form posts to `API.publicSite.leadsForm` (urlencoded, flat
+fields: `kind`, `lang`, `name`, `phone`, … , `sourcePath`, the honeypot `website`, the consents `privacy=1` /
+`marketing=1`, and the landing URL's `utm_*` / `gclid` / `fbclid` as hidden fields; no `formToken`, which the API
+accepts as missing); the API answers 303 back to `sourcePath?sent=1` or `?error=invalid|rate_limited|rejected`, which
+the page renders. With JS, site.js checks the fields with the copy deck's messages, fetches the time-trap token
+(`GET /api/public/form-token`, A1) when the form is shown, and posts `LeadRequest` JSON (with `utm` and `formToken`) to
+`API.publicSite.leads`; when the API refuses the token (`422 form_rejected`, reason `expired` / `invalid` / `too_fast`)
+it posts once more, with a fresh token or after 3 s. The contact form's «الموضوع» opens the message (LeadRequest has no
+topic field).
 
 ## 8. Checking the look and the budgets
 
@@ -142,19 +153,25 @@ Screenshots AR / EN at 390 and 1440 into `.tmp/site-shots` (plus the yearly pric
 error, no mock-screen text under 6 px at 360 / 390 / 768 / 1101 / 1440 in every tour tab; `--axe` fails on a serious
 or critical violation; `--js` drives site.js with the API mocked. It needs content: a platform DB with the CMS seed.
 
-Measured on 2026-10-09 (local, CMS seed, Chromium):
+Measured on 2026-10-09 (local, CMS seed; Lighthouse 13.5.0 mobile, simulated Slow 4G + 4× CPU, behind a gzip front
+door like Caddy's `encode`; axe-core 4.14 in Chromium):
 
 | Budget (§1.7) | Home | Pricing |
 |---|---|---|
-| Lighthouse mobile: Accessibility / Best Practices / SEO | 100 / 100 / 100 | 100 / 100 / 100 |
-| LCP / CLS (Slow 4G, 4× CPU, gzip as Caddy's `encode`) | 1.39 s / 0.00 | 0.91 s / 0.00 |
-| HTML gzipped (≤ 40 KB) | 17.6 KB | 7.4 KB |
-| CSS / JS gzipped (≤ 45 / 15 KB) | 16.5 KB / 5.4 KB | same files |
+| Lighthouse mobile: Performance / Accessibility / Best Practices / SEO | 98–100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| LCP / CLS / TBT (Lighthouse, simulated) | 1.7–1.8 s / 0 / 60–100 ms | 1.5 s / 0 / 0 ms |
+| HTML gzipped (≤ 40 KB) | 17.6 KB (EN 16.5) | 7.4 KB (EN 6.7) |
+| CSS / JS gzipped (≤ 45 / 15 KB) | 16.7 KB / 5.5 KB | same files |
 | axe (WCAG 2.0–2.2 A/AA + best practice), 390 and 1440, AR and EN | 0 violations | 0 violations |
 
-The Lighthouse **Performance** score is not in that run (the tool used reports it separately); LCP, CLS and the near-zero
-script work above put it in the ≥ 95 range. Production needs HTML compression in Caddy (`encode zstd gzip` on the
-ecms-site upstream): uncompressed, the home page's LCP under the same throttling is ≈ 2.9 s.
+Every URL of the sitemap (90, AR and EN) passes the same axe run and the overflow / console / tiny-text checks at 360,
+390, 768, 1101 and 1440 (`node scripts/site-shots.mjs … $(sitemap paths)`).
+
+**Sections after the first render on approach** (`main > section + section { content-visibility: auto }` with a
+remembered intrinsic size): the home page's mock screens are most of its DOM, and laying them out at load cost the
+home page 5 points of Lighthouse Performance (93–95 without it). Full-page screenshots and the checks in
+`site-shots.mjs` turn it off first, so they see the whole page. Production needs HTML compression in Caddy (`encode
+zstd gzip` on the ecms-site upstream): uncompressed, the home page's LCP under the same throttling is ≈ 2.9 s.
 
 ## 9. Changing the renderer
 
