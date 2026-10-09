@@ -8,7 +8,7 @@ import { InjectionToken } from '@angular/core';
 import type { Observable } from 'rxjs';
 import type {
   CmsMediaDto, CmsMediaUploadMeta, CmsPageDto, CmsPageKind, CmsPageListItem, CmsPreviewTokenResponse, CmsPublishRequest, CmsPublishResponse,
-  CmsSaveDraftResponse, CmsSavePageDraftRequest, CmsVersionDto,
+  CmsSaveDraftResponse, CmsSavePageDraftRequest, CmsVersionDto, L,
 } from '@ecms/shared';
 import type { PreparedMedia } from './image-prepare';
 
@@ -56,6 +56,8 @@ export interface SiteEditorApi {
    * (a free page under 'p/', a feature under 'features/'…). Absent = any valid slug.
    */
   pageAddress?(kind: CmsPageKind): PageAddressRule;
+  /** the live `<title>` template of the site's SEO defaults (the SEO panel's Google preview); absent = «{page} | {site}» */
+  titleTemplate?(): Observable<L | null>;
 }
 
 /** The address rule of a page kind (SiteEditorApi.pageAddress). */

@@ -6,8 +6,8 @@ import { BreakpointObserver } from '@angular/cdk/layout';
 import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiButton, TuiDataList, TuiDropdown, TuiError, TuiHint, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
 import { TuiChevron, TuiChip, TuiSegmented, TuiSelect, TuiSwitch, TuiTabs } from '@taiga-ui/kit';
-import { catchError, firstValueFrom, map, throwError } from 'rxjs';
-import { CMS_LIMITS, TID, type CmsPostKind, type L, type Lang } from '@ecms/shared';
+import { catchError, firstValueFrom, map, of, throwError } from 'rxjs';
+import { CMS_LIMITS, TID, type CmsPostKind, type L, type Lang, type SeoDefaultsGlobal } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
 import { Toast } from '../../../core/feedback/toast.service';
@@ -180,7 +180,7 @@ type Pane = 'edit' | 'preview';
                     </label>
                   }
                   @case ('seo') {
-                    <ecms-seo-panel [seo]="d.seo" [pageTitle]="d.title" [path]="path() || '/'" [origin]="origin" [readonly]="ro()"
+                    <ecms-seo-panel [seo]="d.seo" [pageTitle]="d.title" [path]="path() || '/'" [origin]="origin" [readonly]="ro()" [titleTemplate]="titleTemplate()"
                                     (seoChange)="state.patch({ seo: { ...d.seo, ...$event } })" />
                   }
                 }
@@ -307,6 +307,10 @@ export class CmsPostEditPage {
     }),
   ));
   protected readonly previewOn = computed(() => !this.previewUnsupported());
+  /** the site's live `<title>` template (the SEO tab's Google preview) */
+  protected readonly titleTemplate = toSignal(
+    this.api.global<SeoDefaultsGlobal>('seo_defaults').pipe(map((g) => g.published?.titleTemplate ?? null), catchError(() => of(null))), { initialValue: null },
+  );
   protected readonly previewLang = signal<Lang>('ar');
 
   protected readonly tabs: readonly Tab[] = ['content', 'settings', 'seo'];

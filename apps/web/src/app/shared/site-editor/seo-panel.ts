@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiIcon } from '@taiga-ui/core';
 import { TuiSegmented, TuiSwitch } from '@taiga-ui/kit';
-import { CMS_LIMITS, SEO_LIMITS, TID, type L, type Lang, type SiteSeo } from '@ecms/shared';
+import { CMS_LIMITS, SEO_LIMITS, TID, seoTitle, type L, type Lang, type SiteSeo } from '@ecms/shared';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { BilingualText } from './bilingual-text';
 import { englishPath } from './links';
@@ -21,6 +21,19 @@ export function crumbs(origin: string, path: string): string {
   const host = origin.replace(/^https?:\/\//, '').replace(/\/$/, '');
   const parts = path.split('/').filter(Boolean);
   return [host, ...parts].join(' › ');
+}
+
+/**
+ * The page's `<title>` as the site renders it (site-kit seo.ts documentTitle): its own part — the SEO title, else the
+ * page title, nothing for the home page — then the SEO defaults' template when it holds `{{page}}`, else the shared
+ * rule «{page} | {site}»; the site name alone when there is no own part.
+ */
+export function documentTitle(own: string, pageTitle: string, site: string, template: string | null, home: boolean): string {
+  const part = own.trim() || (home ? '' : pageTitle.trim());
+  if (!part) return site;
+  return template?.includes('{{page}}')
+    ? template.replace(/\{\{(page|site)\}\}/g, (_, k: string) => (k === 'page' ? part : site))
+    : seoTitle(part, site);
 }
 
 /**
@@ -136,6 +149,10 @@ export class SeoPanel {
   readonly path = input('/');
   /** the site name shown by Google («ECMS Pro») */
   readonly siteName = input<L>({ ar: 'ECMS Pro', en: 'ECMS Pro' });
+  /** the live SEO defaults' `<title>` template (`{{page}}` / `{{site}}`); null = the shared «{page} | {site}» */
+  readonly titleTemplate = input<L | null>(null);
+  /** the home page: without an SEO title of its own its `<title>` is the site name alone */
+  readonly home = input(false);
   readonly origin = input('https://ecms.tadreb.live');
   readonly readonly = input(false);
   readonly seoChange = output<Partial<SiteSeo>>();
@@ -150,10 +167,9 @@ export class SeoPanel {
   protected readonly host = computed(() => this.origin().replace(/^https?:\/\//, '').replace(/\/$/, ''));
   protected readonly fullUrl = computed(() => `${this.origin().replace(/\/$/, '')}${this.localPath() === '/' ? '' : this.localPath()}`);
   protected readonly shownTitle = computed(() => {
-    const own = this.seo().title[this.lang()].trim();
-    const page = this.pageTitle()[this.lang()].trim() || this.pageTitle().ar.trim();
-    const site = this.siteName()[this.lang()] || this.siteName().ar;
-    return own || (page && page !== site ? `${page} | ${site}` : site);
+    const lang = this.lang();
+    const site = this.siteName()[lang] || this.siteName().ar;
+    return documentTitle(this.seo().title[lang], this.pageTitle()[lang] || this.pageTitle().ar, site, this.titleTemplate()?.[lang] ?? null, this.home());
   });
   protected readonly shownDescription = computed(() => this.seo().description[this.lang()]);
   protected readonly ogRef = computed(() => (this.seo().ogImageMediaId ? { mediaId: this.seo().ogImageMediaId! } : null));

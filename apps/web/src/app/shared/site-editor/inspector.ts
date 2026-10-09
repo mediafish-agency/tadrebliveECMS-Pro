@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { of } from 'rxjs';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { TuiChevron, TuiSegmented, TuiSelect, TuiSwitch, TuiTabs } from '@taiga-ui/kit';
@@ -171,6 +173,7 @@ const FIXED_SLUG_KINDS: ReadonlySet<CmsPageKind> = new Set(['home', 'system_404'
             }
           } @else {
             <ecms-seo-panel [seo]="state().doc().seo" [pageTitle]="m.title" [path]="publicPath() || '/'" [origin]="origin()" [readonly]="readonly()"
+                            [home]="m.kind === 'home'" [titleTemplate]="titleTemplate()"
                             (seoChange)="state().setSeo($event)" />
           }
         </div>
@@ -262,6 +265,8 @@ export class Inspector {
     return this.api.pageAddress?.(kind) ?? (FIXED_SLUG_KINDS.has(kind) ? { fixed: true } : { fixed: false, prefix: '' });
   });
   protected readonly fixedSlug = computed(() => this.address().fixed);
+  /** the site's live `<title>` template (the SEO tab's Google preview) */
+  protected readonly titleTemplate = toSignal(this.api.titleTemplate?.() ?? of(null), { initialValue: null });
   protected readonly slugPrefix = computed(() => { const a = this.address(); return a.fixed ? '' : a.prefix; });
   protected readonly slug = linkedSignal(() => this.state().meta()?.slug ?? '');
   /** the part after the prefix, as typed */
