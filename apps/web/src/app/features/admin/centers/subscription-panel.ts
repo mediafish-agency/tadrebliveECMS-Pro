@@ -360,7 +360,7 @@ export class SubscriptionPanel {
       data: { tenantId: this.tenantId(), centerName: this.centerName(), action: a.action, subscription: s, plans },
     });
     if (!ok) return;
-    this.toast.success(this.i18n.t('platform.subscription.saved'));
+    this.toast.success(this.i18n.t(a.action === 'note' ? 'platform.subscription.noteSaved' : 'platform.subscription.saved'));
     await this.load();
   }
 

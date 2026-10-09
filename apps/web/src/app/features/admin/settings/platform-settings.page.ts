@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterRenderEffect, computed, effect, inject, input, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { TuiCell, TuiIcon, TuiTitle, tuiCellOptionsProvider } from '@taiga-ui/core';
 import { TuiAvatar } from '@taiga-ui/kit';
@@ -31,6 +31,17 @@ const SECTIONS: readonly SectionDef[] = [
 ];
 
 /**
+ * Scroll a section chip into the middle of its row when the row scrolls sideways (phones) and the chip is out of view.
+ */
+function revealTab(tab: HTMLElement): void {
+  const nav = tab.parentElement;
+  if (!nav || nav.scrollWidth <= nav.clientWidth) return;
+  const t = tab.getBoundingClientRect();
+  const n = nav.getBoundingClientRect();
+  if (t.left < n.left || t.right > n.right) nav.scrollBy({ left: t.left - n.left - (n.width - t.width) / 2, behavior: 'instant' });
+}
+
+/**
  * /admin/settings/:section «إعدادات المنصة» (docs/SAAS-DESIGN.md §5.6): vertical tabs (TuiCell rows, the center
  * settings' recipe) and one card per section — signup mode and caps, the subscription lifecycle timers, enforcement
  * off / shadow / on, OTP budgets and the SMS template, and the Odoo integration checks. platform_settings through A3's
@@ -53,7 +64,7 @@ const SECTIONS: readonly SectionDef[] = [
         <div class="layout">
           <nav class="tabs" [attr.aria-label]="'platform.admin.settings' | transloco">
             @for (s of sections(); track s.key) {
-              <a tuiCell class="tab" [routerLink]="['/settings', s.key]" [class.on]="s.key === current()" [class.signal-notch]="s.key === current()" replaceUrl
+              <a tuiCell class="tab" [attr.data-key]="s.key" [routerLink]="['/settings', s.key]" [class.on]="s.key === current()" [class.signal-notch]="s.key === current()" replaceUrl
                  [attr.aria-current]="s.key === current() ? 'page' : null" [attr.data-testid]="TID.settingsTab(s.key)">
                 <span class="tab-ico" size="s" [round]="false" [tuiAvatar]="'@tui.' + s.icon" aria-hidden="true"></span>
                 <span tuiTitle class="tab-text">
@@ -120,6 +131,20 @@ export class PlatformSettingsPage {
   });
 
   constructor() {
+    // phones: the sections are one row of chips that scrolls sideways; the open one is scrolled into view (the last
+    // ones, «رموز التحقق» and «التكاملات», start off-screen at 390px). The chips take their width when the texts load,
+    // after the first render: the open chip is watched (ResizeObserver) and revealed once it has its size
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    let watch: ResizeObserver | null = null;
+    afterRenderEffect(() => {
+      const key = this.current();
+      watch?.disconnect();
+      const tab = key ? host.querySelector<HTMLElement>(`.tab[data-key="${key}"]`) : null;
+      if (!tab || typeof ResizeObserver === 'undefined') return;
+      watch = new ResizeObserver(() => revealTab(tab));
+      watch.observe(tab);
+    });
+    inject(DestroyRef).onDestroy(() => watch?.disconnect());
     // an unknown or forbidden section: show the first allowed one in the address bar too
     effect(() => {
       const cur = this.current();

@@ -48,4 +48,11 @@ describe('«اختبار الاتصال»: the Odoo readiness checklist', () => 
     expect(row(p, 'environment')!.value).toBe('test · dry run');
     expect(row(ping({ clockSkewSec: null }), 'clock')!.ok).toBeNull();
   });
+
+  it('names typed in Odoo (company, journal, tax, payment methods) are text in their own direction; codes stay codes', () => {
+    const p = ping({ journal: { id: 7, name: 'اشتراكات ECMS', code: 'ECMS' } });
+    for (const key of ['company', 'journal', 'tax', 'providers']) expect(row(p, key)!.text).toBe(true);
+    for (const key of ['connection', 'environment', 'currency', 'clock']) expect(row(p, key)!.text).toBeUndefined();
+    expect(row(p, 'journal')!.value).toBe('اشتراكات ECMS (ECMS)');
+  });
 });

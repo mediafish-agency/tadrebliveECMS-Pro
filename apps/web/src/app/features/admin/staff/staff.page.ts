@@ -29,8 +29,12 @@ interface StaffRow {
   active: boolean;
 }
 
-/** initials for the avatar (first letters of the first two words) */
-const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0] ?? '').join('');
+/**
+ * initials for the avatar: the first letters of the first two words, skipping the Arabic article «ال» (and the joined
+ * «لل») so «موظف المراجعة» reads «مم», not «ما»
+ */
+export const initials = (name: string): string =>
+  name.trim().split(/\s+/).slice(0, 2).map((w) => (/^(ال|لل)./.test(w) ? w.slice(2) : w)[0] ?? '').join('');
 
 /**
  * /admin/staff «فريق المنصة» (docs/SAAS-DESIGN.md §5.6; owner only to change anything: `staff:manage`): the members

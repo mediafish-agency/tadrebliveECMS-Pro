@@ -25,6 +25,8 @@ import { PLATFORM_SCOPE, PlatformApi, statusAppearance } from '../platform-api';
 import { plainParam } from '../i18n-params';
 import { daysText } from '../plans/plan-pricing';
 import { PlatformAccess } from '../platform-access';
+import { PlatformBadgesStore } from '../platform-badges';
+import { LabelFor } from '../../../engine/form/label-for';
 
 type Phase = 'form' | 'provisioning' | 'failed' | 'done';
 /** «اشتراك المركز» of a center created in the console (docs/SAAS-DESIGN.md §5.6): founding (free) or a standard trial. */
@@ -57,7 +59,7 @@ interface LeadPrefill {
 @Component({
   selector: 'ecms-create-center',
   imports: [
-    ReactiveFormsModule, RouterLink, TranslocoPipe, TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiRadio,
+    ReactiveFormsModule, RouterLink, TranslocoPipe, TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, LabelFor, TuiLoader, TuiRadio,
     TuiTextfield, TuiBadge, TuiButtonLoading, TuiStatus, TuiStepper, CopyButton, PageHeader, ProvisionChecklist,
   ],
   providers: [PLATFORM_SCOPE, NumPipe],
@@ -80,6 +82,7 @@ export class CreateCenterPage {
   private toast = inject(Toast);
   private clipboard = inject(Clipboard);
   private num = inject(NumPipe);
+  private badges = inject(PlatformBadgesStore);
   private destroyed = false;
 
   readonly form = inject(NonNullableFormBuilder).group({
@@ -263,6 +266,7 @@ export class CreateCenterPage {
       await firstValueFrom(this.models.create('lead-activity', {
         leadId: lead.id, kind: 'note', body: this.i18n.t('platform.leads.convertedNote', { slug: r.slug }),
       }));
+      void this.badges.refresh(); // «العملاء المحتملون» counts new leads: this one may have been one
     } catch (e) {
       this.toast.error(e);
     }

@@ -20,6 +20,11 @@ export interface CheckRow {
   value: string | null;
   /** an i18n key (platform.settings.odoo.*) that says the value in words, when the console knows it */
   explain?: string | null;
+  /**
+   * the value is a name typed in Odoo (company, journal, tax, payment methods): it can be Arabic, so it is shown in
+   * its own direction and the body font — codes and numbers stay left to right in the monospace font
+   */
+  text?: true;
 }
 
 /**
@@ -54,13 +59,13 @@ export function odooChecklist(p: OdooPingResult): CheckRow[] {
   return [
     row('connection', true, p.schemaVersion ? `v${p.schemaVersion}` : null),
     { ...row('environment', null, p.environment + (p.dryRun ? ' · dry run' : '')), explain: p.dryRun ? 'platform.settings.odoo.env.dryRun' : envKey(p.environment) },
-    row('company', !!p.company, p.company ? p.company.name + (p.company.vat ? ` · ${p.company.vat}` : '') : null),
+    { ...row('company', !!p.company, p.company ? p.company.name + (p.company.vat ? ` · ${p.company.vat}` : '') : null), text: true },
     row('currency', p.currency === 'EGP', p.currency),
-    row('journal', p.journalOk, p.journal ? `${p.journal.name} (${p.journal.code})` : null),
-    row('tax', p.taxOk, p.tax ? p.tax.name : null),
+    { ...row('journal', p.journalOk, p.journal ? `${p.journal.name} (${p.journal.code})` : null), text: true },
+    { ...row('tax', p.taxOk, p.tax ? p.tax.name : null), text: true },
     row('outstandingAccount', p.outstandingAccountOk),
     row('portalPayment', p.portalPaymentEnabled),
-    row('providers', enabled.length > 0, p.providers.map((x) => `${x.name} (${x.state})`).join(', ') || null),
+    { ...row('providers', enabled.length > 0, p.providers.map((x) => `${x.name} (${x.state})`).join(', ') || null), text: true },
     row('otpInstalled', p.otp.installed),
     row('otpSms', p.otp.sms),
     row('otpWhatsappAr', p.otp.whatsappAr),

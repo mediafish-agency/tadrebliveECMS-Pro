@@ -15,6 +15,7 @@ import { AdminApi, isMissingEndpoint } from '../admin-api';
 import { ADMIN_TID } from '../admin-tid';
 import { PlatformAccess } from '../platform-access';
 import { odooChecklist, odooCodeKey, type CheckRow } from './odoo-checklist';
+import { LabelFor } from '../../../engine/form/label-for';
 
 /**
  * «التكاملات» → Odoo (docs/SAAS-DESIGN.md §3, §5.6): the connection is configured on the server (ODOO_API_URL,
@@ -26,7 +27,7 @@ import { odooChecklist, odooCodeKey, type CheckRow } from './odoo-checklist';
 @Component({
   selector: 'ecms-platform-integrations-section',
   imports: [
-    ReactiveFormsModule, TranslocoPipe, TuiBadge, TuiButton, TuiButtonLoading, TuiChevron, TuiDataList, TuiDropdown, TuiIcon, TuiLabel, TuiSelect,
+    ReactiveFormsModule, TranslocoPipe, TuiBadge, TuiButton, TuiButtonLoading, TuiChevron, TuiDataList, TuiDropdown, TuiIcon, TuiLabel, LabelFor, TuiSelect,
     TuiStatus, TuiTextfield, PhoneInput, SettingsSection, ...I18N_PIPES,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -54,7 +55,9 @@ import { odooChecklist, odooCodeKey, type CheckRow } from './odoo-checklist';
               <span class="check-label">{{ 'platform.settings.odoo.checks.' + c.key | transloco }}</span>
               <span class="check-value">
                 @if (c.explain) { <span class="explain">{{ c.explain | transloco }}</span> }
-                @if (c.value) { <bdi dir="ltr" class="mono code">{{ c.value }}</bdi> }
+                @if (c.value) {
+                  @if (c.text) { <bdi dir="auto" class="code">{{ c.value }}</bdi> } @else { <bdi dir="ltr" class="mono code">{{ c.value }}</bdi> }
+                }
               </span>
             </li>
           }

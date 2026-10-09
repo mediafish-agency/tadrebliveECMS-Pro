@@ -204,6 +204,7 @@
     "noEvents": "No events yet",
     "shadow": "Shadow",
     "saved": "Subscription updated",
+    "noteSaved": "Note added",
     "countdown": {
       "trial": "Trial ends in {{n}} days ({{date}})",
       "grace": "Grace period ends in {{n}} days ({{date}})",
@@ -384,6 +385,7 @@
     "addActivity": "Log activity",
     "activityAdded": "Activity logged",
     "noActivities": "No activities yet",
+    "noFollowUp": "No follow-up scheduled",
     "due": "Follow-up:",
     "activity": {
       "note": "Note",
