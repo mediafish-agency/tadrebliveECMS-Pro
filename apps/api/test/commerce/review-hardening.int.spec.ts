@@ -162,6 +162,28 @@ describe.skipIf(!h.up)('review hardening (integration)', () => {
       setOtpDeliveryModeForTests('odoo');
     });
 
+    it('OTP brute force: 5 wrong codes lock the code (even the right one is refused); only a new send unlocks', async () => {
+      await putSetting('signup', { mode: 'instant', hourlyCap: 50, dailyCap: 100 }, platformDb());
+      const e164 = '+201077700070';
+      const r = await h.call<SignupStartResponse>('POST', API.saas.signup.start, { body: startBody('01077700070') });
+      expect(r.body.mode).toBe('instant');
+      const code = () => [...odoo.fake.deliveries].reverse().find((d) => d.phone === e164)!.code;
+      const wrong = () => (code() === '000000' ? '000001' : '000000');
+      for (let i = 4; i >= 1; i--) {
+        const bad = await h.call<{ code: string; details: { attemptsLeft: number } }>('POST', API.saas.signup.verify(r.body.signupId), { body: { code: wrong() } });
+        expect(bad.body).toMatchObject({ code: 'otp_invalid', details: { attemptsLeft: i } });
+      }
+      expect((await h.call<{ code: string }>('POST', API.saas.signup.verify(r.body.signupId), { body: { code: wrong() } })).body.code).toBe('otp_attempts_exceeded');
+      const right = await h.call<{ code: string }>('POST', API.saas.signup.verify(r.body.signupId), { body: { code: code() } });
+      expect(right.status).toBe(429);
+      expect(right.body.code).toBe('otp_attempts_exceeded');
+      // a resend (after the cooldown) is a new code with 5 new attempts; the phone limits bound the total
+      await platformDb().update(otpChallenges).set({ lastSentAt: new Date(Date.now() - 61_000) }).where(eq(otpChallenges.id, r.body.signupId));
+      expect((await h.call('POST', API.saas.signup.resend(r.body.signupId), { body: {} })).status).toBe(200);
+      expect((await h.call('POST', API.saas.signup.verify(r.body.signupId), { body: { code: code() } })).status).toBe(200);
+      await putSetting('signup', { mode: 'assisted', hourlyCap: 50, dailyCap: 100 }, platformDb());
+    });
+
     it('signup start limits are counted in the DB per ip (they survive a restart)', async () => {
       const ip = freshIp();
       const ih = ipHash(ip)!;

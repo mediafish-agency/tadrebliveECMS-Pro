@@ -163,7 +163,9 @@ put in the message itself). It uses the find-center OTP budget and limits.
 
 - No third-party script runs on any ECMS origin. After the visitor's consent the site sends events to
   `/api/public/collect`, and the API forwards them to GA4 (Measurement Protocol) and, with marketing consent, to the
-  Meta Conversions API. Center hosts are never forwarded.
+  Meta Conversions API. Center hosts are never forwarded. The API checks the consent itself (the `ecms_consent`
+  cookie must hold what the event claims) and forwards a page as its path only and a referrer as its origin and path:
+  a query string never reaches Google or Meta.
 - Configure at `/admin/content/consent-analytics`: the GA4 measurement id and the Meta pixel id in
   `platform_settings.analytics`, the GA4 API secret and the Meta access token as write-only secrets (owner only).
 - The server sends `sign_up` to GA4 when a signup completes (with the visitor's analytics id captured at the start of
