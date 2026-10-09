@@ -11,7 +11,7 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -184,7 +184,10 @@ describe('scripts/deploy.sh, rehearsed on a temp "VPS"', { timeout: 60_000 }, ()
     await new Promise<void>((ok) => admin.listen(0, '127.0.0.1', ok));
 
     // ssh: drop the options and the host, run the (quoted) command here
-    script(join(bin, 'ssh'), 'while [[ $1 == -* ]]; do shift 2; done\nshift\nexec bash -c "$*"\n');
+    // ssh: drop the options and the host, run the (quoted) command here; FAKE_SSH_DROP=1: the connection of the switch
+    // step (`bash -s … deploy`) goes after the first line of output (the script goes on; ssh says 255)
+    script(join(bin, 'ssh'), 'while [[ $1 == -* ]]; do shift 2; done\nshift\n' +
+      'if [[ -n ${FAKE_SSH_DROP:-} && $* == *" deploy "* ]]; then bash -c "$*" | head -n 1; exit 255; fi\nexec bash -c "$*"\n');
     // rsync -az --delete SRC/ HOST:DST/; FAKE_RSYNC_CUT=1: the connection goes after VERSION and api/ (rsync's order)
     script(join(bin, 'rsync'), 'src=${@: -2:1}; dst=${@: -1}; dst=${dst#*:}; mkdir -p "$dst" || exit 1\n' +
       'if [ -n "${FAKE_RSYNC_CUT:-}" ]; then cp -a "$src/VERSION" "$src/api" "$dst/"; echo "rsync: connection unexpectedly closed" >&2; exit 12; fi\n' +
@@ -580,6 +583,24 @@ createServer((req, res) => {
     expect(r.status).toBe(1);
     expect(r.out).toContain('! WARN the live Caddy config could not be read');
     expect(r.out).toContain('below the admin-base-capable marker');
+  });
+
+  it('the connection drops during the switch: the VPS part still runs to the end (checks included) and logs it', async () => {
+    const before = current();
+    const logsBefore = readdirSync(vps).filter((f) => /^deploy-\d{14}\.log$/.test(f));
+    const r = await run(['--skip-build'], {}, { FAKE_SSH_DROP: '1' });
+    expect(r.status).toBe(255);
+    expect(r.out).not.toContain('live:'); // nothing reached the caller after the drop...
+    const log = readdirSync(vps).filter((f) => /^deploy-\d{14}\.log$/.test(f) && !logsBefore.includes(f));
+    expect(log).toHaveLength(1);
+    // ...but the switch, both checks and the cleanup ran
+    const text = readFileSync(join(vps, log[0]!), 'utf8');
+    expect(text).toContain('ecms-api healthy');
+    expect(text).toContain('purge with the site key: 200');
+    expect(text).toMatch(/^live: /m);
+    expect(current()).not.toBe(before);
+    expect(current()).toBe(newest());
+    expect(statSync(join(vps, log[0]!)).mode & 0o077).toBe(0); // root-only: it holds journal lines
   });
 
   it('keeps 5 releases: never the live one or the one before it', async () => {
