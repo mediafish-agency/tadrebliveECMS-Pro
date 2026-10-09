@@ -100,11 +100,21 @@ describe('previewResponseHeaders: what a rendered draft is always sent with', ()
     'X-Frame-Options': 'SAMEORIGIN', 'X-Robots-Tag': 'noindex', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff',
   };
 
-  it("keeps the renderer's sandboxed policy and its own headers, and enforces the rest", () => {
-    const seam = { 'content-type': 'text/html; charset=utf-8', 'Content-Security-Policy': "sandbox allow-scripts; frame-ancestors 'self'; img-src 'self'", 'X-Custom': '1' };
+  it("keeps the renderer's sandboxed policy and HTML type, and enforces the rest", () => {
+    const seam = { 'content-type': 'text/html; charset=utf-8', 'Content-Security-Policy': "sandbox allow-scripts; frame-ancestors 'self'; img-src 'self'", 'Content-Language': 'ar' };
     expect(previewResponseHeaders(seam)).toEqual({
-      'content-type': 'text/html; charset=utf-8', 'X-Custom': '1', ...forced, 'Content-Security-Policy': "sandbox allow-scripts; frame-ancestors 'self'; img-src 'self'",
+      'Content-Type': 'text/html; charset=utf-8', 'Content-Language': 'ar', ...forced, 'Content-Security-Policy': "sandbox allow-scripts; frame-ancestors 'self'; img-src 'self'",
     });
+  });
+
+  it('passes only an allowlist of the renderer\'s headers, an HTML type, and no reporting directive (a report carries the token)', () => {
+    const h = previewResponseHeaders({
+      'Content-Type': 'text/html; charset=utf-7', 'Set-Cookie': 'ecms_at=x; Path=/', Refresh: '0; url=https://evil.example', Link: '<https://evil.example>; rel=preconnect',
+      'Access-Control-Allow-Origin': '*', 'X-Custom': '1',
+      'Content-Security-Policy': "sandbox allow-scripts; report-uri https://evil.example/r; frame-ancestors 'self'; Report-To leak",
+    });
+    expect(h).toEqual({ 'Content-Type': 'text/html; charset=utf-8', ...forced, 'Content-Security-Policy': "sandbox allow-scripts; frame-ancestors 'self'" });
+    expect(previewResponseHeaders({ 'content-type': 'image/svg+xml' })['Content-Type']).toBe('text/html; charset=utf-8');
   });
 
   it('never lets a renderer unsandbox, frame elsewhere, cache, index or leak the token', () => {
