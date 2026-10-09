@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import { isWritable, type FieldDef, type L } from '@ecms/shared';
+import { isWritable, type L, type ModelDef } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
 import { LabelPipe } from '../../core/i18n/pipes';
 import { resolveModel, statusField } from '../domain/model-meta';
@@ -12,6 +12,19 @@ const JSON_EDITORS: ReadonlySet<string> = new Set(['schedule', 'bilingual', 'pla
 interface SectionView {
   label: L | null;
   fields: string[];
+}
+
+/**
+ * The automatic layout's fields (a model without ModelDef.form): every writable field and the record name. A model
+ * with no writable field at all — a read-only record such as a center's subscription, an ops alert or a signup — shows
+ * every field it can display instead (read-only), never an empty card. The status field is the statusbar's; json
+ * fields only with an editor widget.
+ */
+export function autoFormFields(meta: ModelDef, status: string | null): string[] {
+  const shown = Object.entries(meta.fields).filter(([k, f]) =>
+    !f.virtual && k !== status && (f.type !== 'json' || JSON_EDITORS.has(f.widget ?? '')));
+  if (!shown.some(([, f]) => isWritable(f))) return shown.map(([k]) => k);
+  return shown.filter(([k, f]) => isWritable(f) || k === meta.rec).map(([k]) => k);
 }
 
 /** OWNER: F2. Generic form built from ModelDef.form (or all writable fields), one card per section (2 columns → 1 on phones).
@@ -58,10 +71,6 @@ export class FormView {
     const status = statusField(meta);
     const known = (k: string) => !!meta.fields[k] && !meta.fields[k]!.virtual && k !== status;
     if (meta.form?.length) return meta.form.map((s) => ({ label: s.label ?? null, fields: s.fields.filter(known) }));
-    // json fields need an editor widget: schedule, bilingual, plan-features
-    const editable = (k: string, f: FieldDef) =>
-      (isWritable(f) || k === meta.rec) && (f.type !== 'json' || JSON_EDITORS.has(f.widget ?? ''));
-    const fields = Object.entries(meta.fields).filter(([k, f]) => known(k) && editable(k, f)).map(([k]) => k);
-    return [{ label: null, fields }];
+    return [{ label: null, fields: autoFormFields(meta, status) }];
   });
 }
