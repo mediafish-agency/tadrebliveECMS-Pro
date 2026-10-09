@@ -167,9 +167,8 @@ describe.skipIf(!h.up)('public intake and platform jobs (integration)', () => {
       const code = await eventually(async () => lastLoggedOtp('+201033300001'));
       expect(loggedOtps().slice(sentBefore).map((o) => o.phoneE164)).toEqual(['+201033300001']);
       // both challenges exist and count against the limits
-      const [c1] = await platformDb().select().from(otpChallenges).where(eq(otpChallenges.id, owner.body.challengeId));
-      const [c2] = await platformDb().select().from(otpChallenges).where(eq(otpChallenges.id, stranger.body.challengeId));
-      expect([c1!.deliveryStatus, c2!.deliveryStatus]).toEqual(['sent', 'skipped']);
+      const status = async (id: string) => (await platformDb().select().from(otpChallenges).where(eq(otpChallenges.id, id)))[0]!.deliveryStatus;
+      await eventually(async () => (await status(owner.body.challengeId)) === 'sent' && (await status(stranger.body.challengeId)) === 'skipped');
 
       const bad = await h.call<{ code: string }>('POST', API.saas.findCenter.verify, { body: { challengeId: stranger.body.challengeId, code: code! } });
       expect(bad.status).toBe(422);

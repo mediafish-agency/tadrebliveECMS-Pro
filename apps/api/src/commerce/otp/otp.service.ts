@@ -187,7 +187,8 @@ export class OtpService {
 
     const info: OtpChallengeInfo = { channel: null, resendAfterSec: OTP_LIMITS.resendCooldownSec, expiresInSec: otp.ttlSec };
     if (i.deliver === false) {
-      await this.record(step.id, { sent: false, channel: null, reason: 'not_sent', unavailable: false }, 'skipped');
+      // not awaited: an unknown phone must not answer later (or sooner) than an owner's, whose delivery runs after
+      void this.record(step.id, { sent: false, channel: null, reason: 'not_sent', unavailable: false }, 'skipped');
       return { challengeId: step.id, info, delivery: null };
     }
     const run = async (): Promise<OtpDeliveryResult> => {
