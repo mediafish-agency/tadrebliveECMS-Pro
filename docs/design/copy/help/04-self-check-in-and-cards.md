@@ -24,7 +24,7 @@ excerpt_en: Print student cards and set up a device at the door where students s
 
 ### جهاز الحضور الذاتي
 
-جهاز عند الباب يعرض «امسح بطاقتك». يمسح الطالب بطاقته، فيظهر «أهلًا {{name}}» ويُسجَّل حضوره في حصته الحالية. لا يعرض الجهاز أي مبالغ أو درجات. إن لم تكن للطالب حصة الآن، أو كانت البطاقة غير مسجلة، يظهر «راجع الاستقبال».
+جهاز عند الباب يعرض «امسح بطاقتك». يمسح الطالب بطاقته، فيرحّب به الجهاز باسمه ويُسجَّل حضوره في حصته الحالية. لا يعرض الجهاز أي مبالغ أو درجات. إن لم تكن للطالب حصة الآن، أو كانت البطاقة غير مسجلة، يظهر «راجع الاستقبال».
 
 **١. أنشئ حسابًا للجهاز.** «إعدادات المركز» ← «المستخدمون» ← «مستخدم جديد». اكتب اسمًا واضحًا مثل «جهاز الباب الرئيسي»، واختر الدور «جهاز الحضور الذاتي» وحده. هذا الحساب لا يفتح إلا صفحة الحضور الذاتي.
 
@@ -67,7 +67,7 @@ The cards page opens in a new tab. Choose:
 
 ### The self check-in device
 
-A device at the door shows “Scan your card”. The student scans it, sees “Welcome, {{name}}” and is checked in to their current session. The device never shows amounts or marks. When the student has no session now, or the card is not registered, it shows “Please see the front desk”.
+A device at the door shows “Scan your card”. The student scans it, is greeted by name and is checked in to their current session. The device never shows amounts or marks. When the student has no session now, or the card is not registered, it shows “Please see the front desk”.
 
 **1. Create an account for the device.** “Center settings” → “Users” → “New user”. Give it a clear name such as “Main door device” and choose the “Self check-in kiosk” role only. This account can open only the self check-in page.
 

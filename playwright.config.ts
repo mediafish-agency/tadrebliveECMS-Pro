@@ -1,12 +1,26 @@
 import { defineConfig, devices } from '@playwright/test';
+import { DOOR } from './e2e/helpers/door.js';
 import { ENV } from './e2e/helpers/env.js';
 
 /**
- * ECMS Pro e2e. Servers are started separately (API :3300, web :4300 locally; production for the smoke run):
+ * ECMS Pro e2e (docs/QA.md). Two projects:
+ *  - `chromium`: the existing suites against the dev servers (API :3300, `ng serve` :4300 locally; production for the
+ *    smoke run). `npm run e2e`.
+ *  - `front-door`: the Phase 1 suites against the local front door (deploy/local-caddy: production's Caddy rules, a
+ *    production web build and its CSP, ecms-site in production mode), started with `e2e/helpers/stack.sh up`.
+ *    `npm run e2e:door`, or one suite: `npm run e2e:marketing` … Its setup project checks the door and moves the e2e
+ *    DB's rate-limit history back (stack.sh reset-limits).
  *   npm run e2e                                   full flow against local docker PG (needs E2E_PLATFORM_EMAIL/PASSWORD)
  *   E2E_BASE_URL=https://demo.ecms.tadreb.live E2E_LOGIN=… E2E_PASSWORD=… npm run e2e:smoke
  * `*.localhost` resolves natively in Chromium, so every center gets its own origin locally too.
  */
+/** The Phase 1 suites that need the front door (marketing site, ecms-site, Caddy's rules). */
+const DOOR_ONLY = /\/(marketing|signup|find-center|admin-cms|links-regression|site-internal)\.spec\.ts$/;
+/** Suites that run on both: the console and the /admin route move need only the SPA and the API. */
+const BOTH = /\/(admin-console|route-move)\.spec\.ts$/;
+
+const browser = { ...devices['Desktop Chrome'], locale: 'ar-EG', timezoneId: 'Africa/Cairo' };
+
 export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.spec.ts',
@@ -29,5 +43,17 @@ export default defineConfig({
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], locale: 'ar-EG', timezoneId: 'Africa/Cairo' } }],
+  projects: [
+    {
+      name: 'chromium', testIgnore: DOOR_ONLY,
+      metadata: { platformUrl: ENV.platformUrl, ownerEmail: ENV.platformEmail, ownerPassword: ENV.platformPassword, door: false },
+      use: browser,
+    },
+    { name: 'door-setup', testMatch: /\/door\.setup\.ts$/, use: { ...browser, baseURL: DOOR.url } },
+    {
+      name: 'front-door', testMatch: [DOOR_ONLY, BOTH], dependencies: ['door-setup'],
+      metadata: { platformUrl: DOOR.url, ownerEmail: DOOR.ownerEmail, ownerPassword: DOOR.ownerPassword, door: true },
+      use: { ...browser, baseURL: DOOR.url },
+    },
+  ],
 });

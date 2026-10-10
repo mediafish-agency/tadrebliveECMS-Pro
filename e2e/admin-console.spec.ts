@@ -1,0 +1,218 @@
+/**
+ * The platform console under /admin (docs/SAAS-DESIGN.md §1.3, §4.6, §5.6; platform-perms.ts roles), on the front door
+ * and on the dev setup:
+ *  1. the owner: home /admin/dashboard, the full menu; «إضافة عضو» shows the one-time password once (and only once),
+ *     and that password signs the new member in;
+ *  2. every role's home and menu (sales, support, accounting, content): exactly the items its permissions open; a page
+ *     outside them sends the member back to its home; the content role lands on /admin/content/pages;
+ *  3. plans and prices: a new monthly price on the standard plan becomes the live one and, at the door, reaches
+ *     /pricing and its JSON-LD Offer within 5 s;
+ *  4. a center's subscription override needs a reason, then shows in the timeline and moves the trial's end;
+ *  5. (door) the console's old paths answer 308 to /admin with the query kept.
+ */
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { API, TID, cairoToday, type PlatformRole } from '@ecms/shared';
+import { createStaff, freshPage, ownerApi, provisionCenter, runStamp, signIn, target, type Target, type Watch } from './helpers/door.js';
+import { fillIn } from './helpers/ui.js';
+
+test.describe.configure({ mode: 'serial' });
+
+/**
+ * The side-menu rows each role sees (docs/SAAS-DESIGN.md §5.6, core/layout/menu.ts PLATFORM_MENU through
+ * platform-perms.ts). `new-center` is the row whose test id is TID.platform.newCenter.
+ */
+const MENUS: Record<PlatformRole, string[]> = {
+  owner: ['dashboard', 'tenant', 'new-center', 'subscriptions', 'plans', 'leads', 'leads-board', 'signups', 'content-pages', 'content-blog',
+    'content-help', 'content-media', 'content-navigation', 'content-signup-texts', 'platform-settings', 'staff', 'audit', 'health', 'me'],
+  sales: ['dashboard', 'tenant', 'subscriptions', 'plans', 'leads', 'leads-board', 'signups', 'me'],
+  support: ['dashboard', 'tenant', 'new-center', 'subscriptions', 'plans', 'signups', 'health', 'me'],
+  accounting: ['dashboard', 'tenant', 'subscriptions', 'plans', 'platform-settings', 'audit', 'health', 'me'],
+  content: ['dashboard', 'leads', 'leads-board', 'content-pages', 'content-blog', 'content-help', 'content-media', 'content-navigation', 'content-signup-texts', 'me'],
+};
+const HOMES: Record<PlatformRole, string> = { owner: '/admin/dashboard', sales: '/admin/dashboard', support: '/admin/dashboard', accounting: '/admin/dashboard', content: '/admin/content/pages' };
+/** a page each non-owner role may not open (its guard sends the member home) */
+const FORBIDDEN: Record<Exclude<PlatformRole, 'owner'>, string> = { sales: '/admin/staff', support: '/admin/leads', accounting: '/admin/content/pages', content: '/admin/plans' };
+
+let t: Target;
+const startedAt = Date.now();
+let owner: { ctx: BrowserContext; page: Page; w: Watch };
+let supportMember: { email: string; password: string } | null = null;
+const watches: Watch[] = [];
+
+/** The menu rows in the sidebar (closed groups included), as MENUS keys. */
+async function menuKeys(page: Page): Promise<string[]> {
+  const aside = page.getByTestId(TID.shell.sidebar);
+  await expect(aside.locator('[data-testid^="nav-"]').first()).toBeAttached();
+  const ids = await aside.locator('[data-testid]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!));
+  const keys = ids
+    .map((id) => (id === TID.platform.newCenter ? 'nav-new-center' : id))
+    .filter((id) => id.startsWith('nav-') && !/^nav-(group|badge|pin|collapse|favorites)(-|$)/.test(id))
+    .map((id) => id.slice(4));
+  return [...new Set(keys)].sort();
+}
+
+async function signedIn(browser: Browser, login: string, password: string, viewport = { width: 1440, height: 900 }): Promise<{ ctx: BrowserContext; page: Page; w: Watch }> {
+  const { page, ctx, w } = await freshPage(browser, { viewport, platform: t.platformUrl });
+  watches.push(w);
+  await signIn(page, `${t.platformUrl}/admin`, login, password);
+  return { ctx, page, w };
+}
+
+test.beforeAll(async ({ browser }, info) => {
+  t = target(info);
+  test.skip(!t.ownerEmail || !t.ownerPassword, 'set E2E_PLATFORM_EMAIL and E2E_PLATFORM_PASSWORD (the platform owner)');
+  owner = await signedIn(browser, t.ownerEmail!, t.ownerPassword!);
+});
+
+test.afterAll(async () => {
+  await owner?.ctx.close();
+  for (const w of watches) {
+    expect(w.errors, 'console errors').toEqual([]);
+    expect(w.googleOrMeta).toEqual([]);
+  }
+});
+
+test('the owner: the dashboard home and the full menu; «إضافة عضو» shows the one-time password once', async () => {
+  const { page } = owner;
+  await expect(page.getByTestId(TID.admin.dashboard)).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe(HOMES.owner);
+  expect(await menuKeys(page)).toEqual([...MENUS.owner].sort());
+
+  const stamp = runStamp();
+  const email = `support-${stamp}@e2e.local`;
+  await page.goto(`${t.platformUrl}/admin/staff`);
+  await page.getByTestId(TID.admin.staffCreate).click();
+  await fillIn(page.getByTestId(TID.admin.staffName), `دعم فني ${stamp}`);
+  await fillIn(page.getByTestId(TID.admin.staffEmail), email);
+  await page.getByTestId(`${TID.admin.staffRole}-support`).check();
+  await page.getByTestId(TID.admin.staffSubmit).click();
+  const shown = page.getByTestId(TID.admin.staffPassword);
+  await expect(shown).toBeVisible();
+  const password = (await shown.innerText()).trim();
+  expect(password.length, 'a generated password').toBeGreaterThanOrEqual(10);
+  await page.locator('ecms-staff-password-dialog').getByRole('button', { name: /^(إغلاق|Close)$/ }).click();
+  await expect(shown).toHaveCount(0);
+  // shown once: the team list never repeats it, a reload neither
+  const row = page.locator('tr', { hasText: email });
+  await expect(row).toBeVisible();
+  await expect(page.locator('body')).not.toContainText(password);
+  await page.reload();
+  await expect(page.locator('tr', { hasText: email })).toBeVisible();
+  await expect(page.locator('body')).not.toContainText(password);
+  supportMember = { email, password };
+});
+
+test('each role\'s home and menu; a page outside the role sends the member home', async ({ browser }) => {
+  test.setTimeout(3 * 60_000);
+  expect(supportMember, 'the support member made by the previous test').not.toBeNull();
+  const api = await ownerApi(t);
+  const members: [Exclude<PlatformRole, 'owner'>, { email: string; password: string }][] = [
+    ['support', supportMember!],
+    ['sales', await createStaff(api, 'sales')],
+    ['accounting', await createStaff(api, 'accounting')],
+    ['content', await createStaff(api, 'content')],
+  ];
+  for (const [role, m] of members) {
+    await test.step(role, async () => {
+      const { ctx, page } = await signedIn(browser, m.email, m.password);
+      await expect.poll(() => new URL(page.url()).pathname, { message: `${role}'s home` }).toBe(HOMES[role]);
+      expect(await menuKeys(page), `${role}'s menu`).toEqual([...MENUS[role]].sort());
+      await page.goto(`${t.platformUrl}${FORBIDDEN[role]}`);
+      await expect.poll(() => new URL(page.url()).pathname, { message: `${role} at ${FORBIDDEN[role]}` }).toBe(HOMES[role]);
+      await ctx.close();
+    });
+  }
+});
+
+test('plans and prices: a new monthly price goes live (and, at the door, reaches /pricing and its JSON-LD within 5 s)', async ({ request }) => {
+  const { page } = owner;
+  const amount = 400 + Math.floor(Math.random() * 500);
+  await page.goto(`${t.platformUrl}/admin/plans`);
+  const api = await ownerApi(t);
+  const plan = (await api.search<{ code: string }>('saas-plan', { domain: ['code', '=', 'standard'], fields: ['code'] })).records[0]!;
+  await page.getByTestId(TID.admin.planRow(plan.id)).click();
+  await page.getByTestId(TID.admin.priceAdd).click();
+  await page.getByTestId(TID.admin.pricePeriod).locator('label', { hasText: /^\s*(شهري|Monthly)\s*$/ }).click();
+  // Taiga's number field formats as it goes: type like a person
+  const amountInput = page.getByTestId(TID.admin.priceAmount);
+  await amountInput.click();
+  await amountInput.pressSequentially(String(amount));
+  await expect(amountInput).toHaveValue(new RegExp(String(amount).split('').join('[\\s,٬]?')));
+  const created = page.waitForResponse((r) => new URL(r.url()).pathname === API.m('saas-plan-price') && r.request().method() === 'POST');
+  await page.getByTestId(TID.admin.priceSubmit).click();
+  expect((await created).status()).toBeLessThan(300);
+  const history = page.getByTestId(TID.admin.priceHistory);
+  await expect(history.locator('tr').filter({ hasText: String(amount) }).first()).toBeVisible();
+
+  const live = await api.search<{ amountGross: number | string; active: boolean; period: string }>('saas-plan-price', {
+    domain: [['planId', '=', plan.id], ['period', '=', 'month'], ['active', '=', true]], fields: ['amountGross', 'active', 'period'],
+  });
+  expect(live.records.map((r) => Number(r.amountGross)), 'the live monthly price').toEqual([amount]);
+
+  if (!t.door) return;
+  const started = Date.now();
+  await expect.poll(async () => {
+    const html = await (await request.get(`${t.platformUrl}/pricing`)).text();
+    const ld = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]!) as unknown);
+    const offers = JSON.stringify(ld);
+    return html.includes(String(amount)) && offers.includes(`"price":"${amount}`) && offers.includes('"priceCurrency":"EGP"');
+  }, { timeout: 5_000, intervals: [250, 500], message: `/pricing shows ${amount} ج.م and its Offer` }).toBe(true);
+  console.log(`price live on /pricing after ${Date.now() - started} ms`);
+});
+
+test('a center\'s subscription: an override needs a reason, then shows in the timeline and moves the trial\'s end', async () => {
+  test.setTimeout(2 * 60_000);
+  const { page } = owner;
+  const center = await provisionCenter(await ownerApi(t), { planCode: 'standard', platform: t.platformUrl });
+  await page.goto(`${t.platformUrl}/admin/m/tenant/${center.tenantId}`);
+  const panel = page.getByTestId(TID.admin.subscriptionPanel);
+  await expect(panel.getByTestId(TID.admin.subscriptionState)).toHaveAttribute('data-state', 'trialing');
+  const api = await ownerApi(t);
+  const before = (await api.get<{ subscription: { trialEndsAt: string } }>(API.platform.subscriptions.get(center.tenantId))).subscription.trialEndsAt;
+
+  await panel.getByTestId(TID.admin.override('extend-trial')).click();
+  const submit = page.getByTestId(TID.admin.overrideSubmit);
+  await expect(submit).toBeVisible();
+  // no reason: nothing is sent, the field says why
+  let posted = false;
+  const onRequest = (r: { url(): string; method(): string }) => { if (r.method() === 'POST' && r.url().includes('/api/platform/subscriptions/')) posted = true; };
+  page.on('request', onRequest);
+  await submit.click();
+  await expect(page.locator('tui-error').filter({ hasText: /\S/ }).first()).toBeVisible();
+  page.off('request', onRequest);
+  expect(posted, 'an override without a reason is not sent').toBe(false);
+
+  const reason = `تمديد للتجربة بعد مكالمة المبيعات ${runStamp()}`;
+  await fillIn(page.getByTestId(TID.admin.overrideReason), reason);
+  const sent = page.waitForResponse((r) => new URL(r.url()).pathname === API.platform.subscriptions.action(center.tenantId, 'extend-trial'));
+  await submit.click();
+  expect((await sent).status()).toBeLessThan(300);
+  await expect(submit).toHaveCount(0);
+  await expect(panel.getByTestId(TID.admin.timeline)).toContainText(reason);
+
+  const after = (await api.get<{ subscription: { trialEndsAt: string } }>(API.platform.subscriptions.get(center.tenantId))).subscription.trialEndsAt;
+  expect(Date.parse(after) - Date.parse(before), 'the trial moved by 7 days').toBe(7 * 86_400_000);
+  expect(after.slice(0, 10) > cairoToday()).toBe(true);
+});
+
+test('every action above is in the platform audit log', async () => {
+  const api = await ownerApi(t);
+  const audit = await api.search<{ action: string; at: string; tenantId: number | null }>('platform-audit', { limit: 200, order: 'id desc', fields: ['action', 'at', 'tenantId'] });
+  const since = audit.records.filter((r) => Date.parse(r.at) >= startedAt - 1_000).map((r) => r.action);
+  for (const action of ['staff.created', 'saas-plan-price.create', 'subscription.extend-trial']) expect(since, `audit «${action}»`).toContain(action);
+});
+
+test('the console\'s old paths answer 308 to /admin, the query kept (door)', async ({ request }) => {
+  test.skip(!t.door, 'Caddy\'s rules: front door only');
+  for (const path of ['/login', '/m/tenant?q=1', '/m/tenant/5', '/centers/new', '/settings/me', '/notifications', '/attendance', '/reminders', '/lms', '/lms/subscriptions']) {
+    const res = await request.get(`${t.platformUrl}${path}`, { maxRedirects: 0 });
+    expect(res.status(), path).toBe(308);
+    const location = res.headers()['location'] ?? '';
+    expect(new URL(location, t.platformUrl).toString(), path).toBe(`${t.platformUrl}/admin${path}`);
+  }
+  // and the console itself is the SPA under /admin
+  const login = await request.get(`${t.platformUrl}/admin/login`);
+  expect(login.status()).toBe(200);
+  expect(await login.text()).toContain('<base href="/">');
+});
+
