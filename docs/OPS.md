@@ -326,7 +326,7 @@ web build, so the production headers and CSP apply. The marketing e2e suites run
 dev server (:4300).
 
 ```bash
-(cd apps/web && npx ng build --configuration production)          # hashed chunks, site.css / site.js
+(cd apps/web && node ../../scripts/sync-taiga-icons.mjs && npx ng build --configuration production)   # as release.sh: the Taiga icons, hashed chunks, site.css / site.js
 bash scripts/dev-api-restart.sh                                    # the API on PORT of apps/api/.env
 (cd apps/api && SITE_PORT=<site port> node --env-file=.env dist/site/main.js &)   # ecms-site
 ECMS_SITE=127.0.0.1:<site port> deploy/local-caddy/run.sh --background
@@ -335,6 +335,8 @@ FRONT_DOOR=http://127.0.0.1:4400 npx vitest run scripts/test/front-door.spec.ts
 deploy/local-caddy/run.sh --stop
 ```
 
+The icon sync copies `@taiga-ui/icons` into `apps/web/public/assets/taiga-ui/icons` (`npm run build -w @ecms/web` runs
+it as its `prebuild`); a bare `ng build` ships no icon, and every icon of the SPA is then a 404 at the door.
 Hosts: `ecms.localhost:4400` (platform), `www.ecms.localhost:4400`, `<slug>.ecms.localhost:4400` (any other host is a
 center). `run.sh` reads `PORT`, `SITE_PORT` and `FILES_DIR` from `apps/api/.env` (nothing else), refuses a dev build
 and an upstream that is not `host:port`, keeps Caddy's state and the access log in `.tmp/front-door/`;
