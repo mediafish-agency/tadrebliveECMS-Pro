@@ -393,7 +393,9 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
   - **Phase 2 progress:**
     - p2-0 merged (ODOO-ECMS-API v1.1, 0005, seams).
     - B1 billing API merged into int (841a3a8): real-Odoo smoke 14/14 with a stub sink.
-    - Next: B3 lifecycle/dunning + B2 access gate, then A4 TOTP + W4 billing UI, then R1 money review.
+    - Merged into int: B3 lifecycle/dunning (ef3ccd5), B2 access gate + paywall (896b743), A4 TOTP (2d43199), W4 billing UI (f4a4428). Each was built and self-reviewed with a 0-failure full vitest (largest run 3215 tests).
+    - R1 (independent money-safety review: property + fault-injection suites) is running on saas-r1.
+    - Then the Phase 2 integration follow-ups (scratchpad integration-notes.md) and a production deploy with billing OFF.
   - **Owner next steps:**
     - in /admin: set prices (الباقات والأسعار); switch signup from «off» to «assisted» (الإعدادات › التسجيل) — until then «ابدأ تجربتك المجانية» leads to the demo request;
     - edit content in /admin/content;
