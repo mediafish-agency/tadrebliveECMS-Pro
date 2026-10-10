@@ -78,15 +78,15 @@ function setup(production = true) {
     pool: undefined as never, payloads, html, assets, production, platformHost: BASE, tenantBaseDomain: BASE,
     log: (level, msg, extra) => logs.push({ level, msg, extra }), source: src, now: () => clock,
   });
-  src.hosts.set(`alnour.${BASE}`, { tenantId: 7, slug: 'alnour', status: 'active', access: 'full' });
-  src.hosts.set('www.alnour-center.example', { tenantId: 7, slug: 'alnour', status: 'active', access: 'full' });
+  src.hosts.set(`nour.${BASE}`, { tenantId: 7, slug: 'nour', status: 'active', access: 'full' });
+  src.hosts.set('www.alnour-center.example', { tenantId: 7, slug: 'nour', status: 'active', access: 'full' });
   src.publish(7, demoPayload());
 }
 
 const req = (path: string, o: Partial<CenterSiteRequest> = {}): CenterSiteRequest => {
   const q = path.indexOf('?');
   return {
-    method: 'GET', host: `alnour.${BASE}`, hostHeader: `alnour.${BASE}`, path: q < 0 ? path : path.slice(0, q), search: q < 0 ? '' : path.slice(q + 1),
+    method: 'GET', host: `nour.${BASE}`, hostHeader: `nour.${BASE}`, path: q < 0 ? path : path.slice(0, q), search: q < 0 ? '' : path.slice(q + 1),
     ifNoneMatch: undefined, clientIp: '127.0.0.1', raw: {} as CenterSiteRequest['raw'], ...o,
   };
 };
@@ -119,14 +119,14 @@ describe('a published center', () => {
     const again = (await ask('/', { ifNoneMatch: first.headers['ETag'] }))!;
     expect(again.status).toBe(304);
     expect(text(again.body)).toBe('');
-    expect(text(first.body)).toContain('<link rel="canonical" href="https://alnour.ecms.tadreb.live/">');
+    expect(text(first.body)).toContain('<link rel="canonical" href="https://nour.ecms.tadreb.live/">');
     // a custom domain answers the same site; the canonical stays the configured one
     const custom = demoPayload({ canonicalDomain: 'www.alnour-center.example' });
     src.publish(7, custom);
     payloads.delete(7);
     expect(text((await ask('/', { host: 'www.alnour-center.example', hostHeader: 'www.alnour-center.example' }))!.body)).toContain('<link rel="canonical" href="https://www.alnour-center.example/">');
     setup(false);
-    expect(text((await ask('/', { hostHeader: `alnour.${BASE}:3432` }))!.body)).toContain(`<link rel="canonical" href="http://alnour.${BASE}:3432/">`);
+    expect(text((await ask('/', { hostHeader: `nour.${BASE}:3432` }))!.body)).toContain(`<link rel="canonical" href="http://nour.${BASE}:3432/">`);
   });
 
   it('a page that is not published, a bad slug, English while it is off: the center’s 404 — a real 404, never stored', async () => {
@@ -155,10 +155,10 @@ describe('a published center', () => {
     const robots = text((await ask('/robots.txt'))!.body);
     expect(robots).toContain('Disallow: /admin\n');
     expect(robots).toContain('Disallow: /r/\n');
-    expect(robots).toContain('Sitemap: https://alnour.ecms.tadreb.live/sitemap.xml');
+    expect(robots).toContain('Sitemap: https://nour.ecms.tadreb.live/sitemap.xml');
     const sm = (await ask('/sitemap.xml'))!;
     expect(sm.headers['Content-Type']).toBe('application/xml; charset=utf-8');
-    expect(text(sm.body)).toContain('<loc>https://alnour.ecms.tadreb.live/courses/math-sec3</loc>');
+    expect(text(sm.body)).toContain('<loc>https://nour.ecms.tadreb.live/courses/math-sec3</loc>');
     expect(text(sm.body)).toContain('hreflang="x-default"');
   });
 
@@ -237,14 +237,14 @@ describe('an unavailable center (A5\'s rule: status ≠ active, or access billin
   });
 
   it('read_only: the site stays live', async () => {
-    src.hosts.set(`alnour.${BASE}`, { tenantId: 7, slug: 'alnour', status: 'active', access: 'read_only' });
+    src.hosts.set(`nour.${BASE}`, { tenantId: 7, slug: 'nour', status: 'active', access: 'read_only' });
     expect((await ask('/'))!.status).toBe(200);
   });
 
   it('the neutral 503 on every page of its published site (Retry-After, noindex, never stored); robots unchanged; sitemap 503; staff paths untouched', async () => {
     for (const row of [{ status: 'suspended', access: 'full' }, { status: 'archived', access: 'full' }, { status: 'active', access: 'billing_only' }]) {
       setup();
-      src.hosts.set(`alnour.${BASE}`, { tenantId: 7, slug: 'alnour', ...row });
+      src.hosts.set(`nour.${BASE}`, { tenantId: 7, slug: 'nour', ...row });
       for (const path of ['/', '/courses', '/courses/math-sec3', '/p/nope', '/en/about']) {
         const a = (await ask(path))!;
         expect(a.status, `${row.status} ${path}`).toBe(503);
@@ -342,17 +342,17 @@ describe('through ecms-site and the seam', () => {
   }
 
   it('a published center’s `/` is its website; its /admin and an unknown center are the SPA index bytes; HEAD has no body', async () => {
-    const site = await call('/', `alnour.${BASE}`);
+    const site = await call('/', `nour.${BASE}`);
     expect(site.status).toBe(200);
     expect(site.headers['x-ecms-renderer']).toBe('site');
     expect(site.headers['content-security-policy']).toContain("script-src 'self'");
     expect(site.body).toContain('data-theme="signal"');
-    const admin = await call('/admin/login', `alnour.${BASE}`);
+    const admin = await call('/admin/login', `nour.${BASE}`);
     expect(admin.body).toBe(SPA.toString());
     expect(admin.headers['content-security-policy']).toBeUndefined();
     const unknown = await call('/', `nobody.${BASE}`);
     expect(unknown.body).toBe(SPA.toString());
     expect((await call('/robots.txt', `nobody.${BASE}`)).body).toBe('User-agent: *\nDisallow: /\n');
-    expect((await call('/', `alnour.${BASE}`, 'HEAD')).body).toBe('');
+    expect((await call('/', `nour.${BASE}`, 'HEAD')).body).toBe('');
   });
 });

@@ -320,10 +320,10 @@ describe('SEO', () => {
   it('title «{page} | {center}», description, canonical, OG with the 1200×630 JPEG, verification allowlisted', () => {
     const about = live(site, site.pages.find((p) => p.kind === 'about')!).html;
     expect(about).toContain('<title>عن المركز | مركز النور التعليمي</title>');
-    expect(about).toContain('<link rel="canonical" href="https://alnour.ecms.tadreb.live/about">');
+    expect(about).toContain('<link rel="canonical" href="https://nour.ecms.tadreb.live/about">');
     expect(about).toContain(`<meta name="description" content="${site.settings.seoDefaults.description.ar}">`);
     const h = live(site, home).html;
-    expect(h).toContain('<meta property="og:image" content="https://alnour.ecms.tadreb.live/files/t7/site/hero-og.jpg">');
+    expect(h).toContain('<meta property="og:image" content="https://nour.ecms.tadreb.live/files/t7/site/hero-og.jpg">');
     expect(h).toContain('<meta name="google-site-verification" content="abc123">');
     const evil = demoPayload();
     evil.settings.seoDefaults.verification = [{ name: 'evil" onload="x', value: 'a' }, { name: 'google-site-verification', value: 'bad value"><script>' }];
@@ -332,9 +332,9 @@ describe('SEO', () => {
 
   it('hreflang ar-EG / en / x-default only when the center turned English on (and the switch / the /en pages exist)', () => {
     const on = live(site, home).html;
-    expect(on).toContain('<link rel="alternate" hreflang="ar-EG" href="https://alnour.ecms.tadreb.live/">');
-    expect(on).toContain('<link rel="alternate" hreflang="en" href="https://alnour.ecms.tadreb.live/en">');
-    expect(on).toContain('<link rel="alternate" hreflang="x-default" href="https://alnour.ecms.tadreb.live/">');
+    expect(on).toContain('<link rel="alternate" hreflang="ar-EG" href="https://nour.ecms.tadreb.live/">');
+    expect(on).toContain('<link rel="alternate" hreflang="en" href="https://nour.ecms.tadreb.live/en">');
+    expect(on).toContain('<link rel="alternate" hreflang="x-default" href="https://nour.ecms.tadreb.live/">');
     expect(on).toContain('href="/en" lang="en" hreflang="en"');
     const arOnly = demoPayload({ english: false });
     const off = live(arOnly, arOnly.pages[0]!).html;
@@ -356,7 +356,7 @@ describe('SEO', () => {
     expect(org).toMatchObject({ name: 'مركز النور التعليمي', telephone: '+201012345678', email: 'info@alnour.example', address: { streetAddress: '15 شارع التحرير، الدقي، الجيزة', addressCountry: 'EG' } });
     const course = ld(view(site, { kind: 'course', slug: 'math-sec3' }).html);
     expect(course.map((x) => x['@type'])).toEqual(['Course', 'BreadcrumbList']);
-    expect(course[0]).toMatchObject({ name: 'الرياضيات البحتة – الثالث الثانوي', provider: { '@type': 'EducationalOrganization', '@id': 'https://alnour.ecms.tadreb.live/#org', name: 'مركز النور التعليمي' }, offers: { price: '350.00', priceCurrency: 'EGP' } });
+    expect(course[0]).toMatchObject({ name: 'الرياضيات البحتة – الثالث الثانوي', provider: { '@type': 'EducationalOrganization', '@id': 'https://nour.ecms.tadreb.live/#org', name: 'مركز النور التعليمي' }, offers: { price: '350.00', priceCurrency: 'EGP' } });
     expect((course[0]!['hasCourseInstance'] as { courseSchedule: { byDay: string[] } }).courseSchedule.byDay).toEqual(['https://schema.org/Saturday', 'https://schema.org/Tuesday']);
     const person = ld(view(site, { kind: 'teacher', slug: 'ahmed-abdelrahman' }).html)[0]!;
     expect(person).toMatchObject({ '@type': 'Person', name: 'أ. أحمد عبد الرحمن', jobTitle: 'مدرس أول الرياضيات للمرحلة الثانوية', knowsAbout: ['الرياضيات'] });

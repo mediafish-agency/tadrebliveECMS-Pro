@@ -60,9 +60,9 @@ describe.skipIf(!up)('ecms-site center reads (integration, the read-only role)',
     await migrateDb(DB, 'platform');
     owner = await client(DB);
     await owner.query(`INSERT INTO tenants (id, slug, name_ar, status, db_name, access) VALUES
-      (7, 'alnour', 'مركز النور', 'active', 'ecms_t_s2int_alnour', 'full'), (8, 'draft', 'مسودة', 'active', 'ecms_t_s2int_draft', 'full')`);
+      (7, 'nour', 'مركز النور', 'active', 'ecms_t_s2int_nour', 'full'), (8, 'draft', 'مسودة', 'active', 'ecms_t_s2int_draft', 'full')`);
     await owner.query(`INSERT INTO tenant_domains (tenant_id, domain, kind, is_primary, verified_at) VALUES
-      (7, 'alnour.${BASE}', 'subdomain', true, now()), (8, 'draft.${BASE}', 'subdomain', true, now()), (7, 'pending.example', 'custom', false, null)`);
+      (7, 'nour.${BASE}', 'subdomain', true, now()), (8, 'draft.${BASE}', 'subdomain', true, now()), (7, 'pending.example', 'custom', false, null)`);
     const text = JSON.stringify(demoPayload());
     await owner.query(`INSERT INTO site_publications (tenant_id, version, published, payload, payload_bytes, published_at, data_refreshed_at) VALUES ($1, 1, true, $2::jsonb, $3, now(), now())`, [7, text, Buffer.byteLength(text)]);
     await owner.query(`INSERT INTO site_publications (tenant_id, version, published) VALUES (8, 0, false)`);
@@ -84,7 +84,7 @@ describe.skipIf(!up)('ecms-site center reads (integration, the read-only role)',
   it('the role reads exactly the named columns: host → center, the publication, its stamp; SELECT * is refused', async () => {
     expect((await pool.query('select current_user')).rows[0].current_user).toBe(SITE_ROLE);
     const src = new PgCenterSource(pool);
-    expect(await src.resolveHost(`alnour.${BASE}`)).toEqual({ tenantId: 7, slug: 'alnour', status: 'active', access: 'full' });
+    expect(await src.resolveHost(`nour.${BASE}`)).toEqual({ tenantId: 7, slug: 'nour', status: 'active', access: 'full' });
     expect(await src.resolveHost('pending.example')).toBeNull(); // an unverified claim is no host
     expect(await src.resolveHost('nobody.example')).toBeNull();
     const pub = await src.publication(7);
@@ -109,11 +109,11 @@ describe.skipIf(!up)('ecms-site center reads (integration, the read-only role)',
     const handler = createCenterSiteHandler({ pool, payloads, html, assets, production: true, platformHost: BASE, tenantBaseDomain: BASE, log: (_l, msg) => logs.push(msg) });
     const req = (host: string, path: string): CenterSiteRequest => ({ method: 'GET', host, hostHeader: host, path, search: '', ifNoneMatch: undefined, clientIp: '127.0.0.1', raw: {} as CenterSiteRequest['raw'] });
 
-    const home = await handler.answer(req(`alnour.${BASE}`, '/'));
+    const home = await handler.answer(req(`nour.${BASE}`, '/'));
     expect(home?.status).toBe(200);
     expect(home!.body.toString()).toContain('مركز النور التعليمي');
-    expect((await handler.answer(req(`alnour.${BASE}`, '/courses/math-sec3')))?.status).toBe(200);
-    expect((await handler.answer(req(`alnour.${BASE}`, '/sitemap.xml')))!.body.toString()).toContain('<loc>https://alnour.ecms.localhost/courses/math-sec3</loc>');
+    expect((await handler.answer(req(`nour.${BASE}`, '/courses/math-sec3')))?.status).toBe(200);
+    expect((await handler.answer(req(`nour.${BASE}`, '/sitemap.xml')))!.body.toString()).toContain('<loc>https://nour.ecms.localhost/courses/math-sec3</loc>');
     expect(await handler.answer(req(`draft.${BASE}`, '/'))).toBeNull();
     expect(await handler.answer(req('pending.example', '/'))).toBeNull();
 
@@ -122,12 +122,12 @@ describe.skipIf(!up)('ecms-site center reads (integration, the read-only role)',
     await owner.query(`UPDATE site_publications SET version = 2, payload = $1::jsonb, prev_version = 1 WHERE tenant_id = 7`, [JSON.stringify(next)]);
     payloads.delete(7); // what /__site/purge {scope: 't:7'} does (server.ts)
     html.clear();
-    expect((await handler.answer(req(`alnour.${BASE}`, '/')))!.body.toString()).toContain('مركز النور الجديد');
+    expect((await handler.answer(req(`nour.${BASE}`, '/')))!.body.toString()).toContain('مركز النور الجديد');
 
     await owner.query(`UPDATE site_publications SET published = false WHERE tenant_id = 7`);
     payloads.delete(7);
     html.clear();
-    expect(await handler.answer(req(`alnour.${BASE}`, '/'))).toBeNull();
+    expect(await handler.answer(req(`nour.${BASE}`, '/'))).toBeNull();
     expect(logs.filter((m) => m === 'site_center_error')).toEqual([]);
     expect(tenantPools().size).toBe(0);
   });

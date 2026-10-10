@@ -70,6 +70,8 @@
     radial-gradient(circle at 97% 30%, color-mix(in srgb, var(--s-accent) 13%, transparent) 0 88px, transparent 89px),
     radial-gradient(circle at 3% 92%, color-mix(in srgb, var(--s-primary) 10%, transparent) 0 72px, transparent 73px);
 }
+// on a phone the text fills the width: no shape behind it
+@media (max-width: 720px) { [data-theme='fresh'] .c-hero.band-paper, [data-theme='fresh'] .page-head { background-image: none; } }
 [data-theme='fresh'] .hero-img { border-radius: 40px 40px 40px 140px; }
 [data-theme='fresh'][dir='rtl'] .hero-img { border-radius: 40px 40px 140px 40px; }
 [data-theme='fresh'] .stat-value { color: var(--s-primary); }

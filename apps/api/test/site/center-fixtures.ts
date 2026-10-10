@@ -13,8 +13,8 @@ import {
 
 export const l = (ar: string, en: string): L => ({ ar, en });
 export const TENANT_ID = 7;
-export const SLUG = 'alnour';
-export const ORIGIN = 'https://alnour.ecms.tadreb.live';
+export const SLUG = 'nour';
+export const ORIGIN = 'https://nour.ecms.tadreb.live';
 const STAMP = { at: '2026-10-01T09:00:00Z', by: 1 };
 
 /** Media ids 1–9: hero, about, cover images, gallery shots (the files: /files/t7/site/<name>-<w>.webp). */
