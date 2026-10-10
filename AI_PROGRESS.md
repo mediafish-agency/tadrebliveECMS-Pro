@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-10 12:05 (Phase 1 finish on `saas-p1-finish`, §6n). **PRODUCTION = 75057d0 + Caddy 204541b (Phase 1 / M1.0 + iPhone fix + onboarding checklist + signup language)**; before it ec44c4e (Release 0 of the sales program: /admin base, backups, /design dev-only; before it reception screen /pos + self check-in kiosk /kiosk + student cards + money privacy for teachers; marks «الدرجات»: recitation / homework on the attendance sheet, exams, results link /s/, WhatsApp results; refunds; receipt logo / QR; LMS integration; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notifications + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). **IN PROGRESS: the sales & marketing program (§6n, docs/SAAS-PLAN.md) — Phase 1 LIVE since 2026-10-10 (M1.0: marketing site at ecms.tadreb.live, console at /admin).** All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
+> Read this first when resuming. Last updated: 2026-10-10 12:05 (Phase 1 finish on `saas-p1-finish`, §6n). **PRODUCTION = 7772309 + Caddy (Phase 1 live + iPhone fix + onboarding + signup language + Q1 hotfix; Phase 2 tables present, billing off)**; before it ec44c4e (Release 0 of the sales program: /admin base, backups, /design dev-only; before it reception screen /pos + self check-in kiosk /kiosk + student cards + money privacy for teachers; marks «الدرجات»: recitation / homework on the attendance sheet, exams, results link /s/, WhatsApp results; refunds; receipt logo / QR; LMS integration; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notifications + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). **IN PROGRESS: the sales & marketing program (§6n, docs/SAAS-PLAN.md) — Phase 1 LIVE since 2026-10-10 (M1.0: marketing site at ecms.tadreb.live, console at /admin).** All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
 
 ## 1. Original task and final objectives
 - **Round 1:** a SaaS for Egyptian education centers.
@@ -380,6 +380,20 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
     - Root menu; groups «ECMS Pro / User» and «ECMS Pro / Manager»; 161/161 tests.
     - finance199 upgraded to 19.0.1.2.0 (backup taken); the owner restarts 8018.
     - Production Odoo = https://api.tadreb.live.
+  - **DEPLOYED 2026-10-10 14:26 Cairo: PRODUCTION = 7772309 + Caddy (common.caddy @tokenReferer log_skip)** (backup first).
+    - Q1 QA suites merged (36 front-door e2e, Lighthouse/axe/visual).
+    - Hotfix:
+      - {{phone}} on the demo form;
+      - the find-center hint;
+      - the 2 live help articles' raw placeholders (platform migration 0006_help_placeholders);
+      - receipt/results tokens kept out of Referer (icons fetched without a referrer) and out of Caddy's access log.
+    - Platform 0005_odoo_billing ran (empty billing tables; billing off).
+    - Verified live: probe not logged / control logged; help pages clean; token pages 0 console errors.
+    - **Owner decision pending:** purge the receipt/results tokens already in /var/log/caddy/ecms.log* from before the fix.
+  - **Phase 2 progress:**
+    - p2-0 merged (ODOO-ECMS-API v1.1, 0005, seams).
+    - B1 billing API merged into int (841a3a8): real-Odoo smoke 14/14 with a stub sink.
+    - Next: B3 lifecycle/dunning + B2 access gate, then A4 TOTP + W4 billing UI, then R1 money review.
   - **Owner next steps:**
     - in /admin: set prices (الباقات والأسعار); switch signup from «off» to «assisted» (الإعدادات › التسجيل) — until then «ابدأ تجربتك المجانية» leads to the demo request;
     - edit content in /admin/content;
