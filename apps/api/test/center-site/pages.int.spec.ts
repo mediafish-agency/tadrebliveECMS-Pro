@@ -19,7 +19,7 @@ import { CenterMediaService } from '../../src/cms/center/media.service.js';
 import { CenterPagesService } from '../../src/cms/center/pages.service.js';
 import { CenterProfilesService } from '../../src/cms/center/profiles.service.js';
 import { CenterSettingsService } from '../../src/cms/center/settings.service.js';
-import { generateStarterSite } from '../../src/cms/center/starter.js';
+import { generateStarterSite, generateStarterSiteFor } from '../../src/cms/center/starter.js';
 import { runWithContext } from '../../src/core/tenancy/tenant-context.js';
 import { centerCtx } from './fixtures.js';
 
@@ -173,5 +173,9 @@ describe.skipIf(!env.up)('A5 website pages and their rules', () => {
     expect(second.kept.sort()).toEqual([...first.created, ...first.kept].sort());
     const drafts = (await c.db.execute(sql`select count(*)::int as n from site_pages where kind <> 'custom' and status <> 'archived' and published_version_id is null`)).rows[0] as { n: number };
     expect(drafts.n).toBeGreaterThanOrEqual(6); // drafts only (the home page of this spec was created empty earlier)
+    // by id (the provisioning callback's one line): the same, through its own short connection
+    const byId = await generateStarterSiteFor(c.tenant.id);
+    expect(byId?.created).toEqual([]);
+    expect(await generateStarterSiteFor(999_999)).toBeNull();
   });
 });

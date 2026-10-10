@@ -17,8 +17,13 @@ import {
   CENTER_PAGE_TITLES, emptySeo, newCenterSection, normalizeEgMobile,
   type CenterBlockType, type CenterPageDoc, type CenterPageKind, type CenterSection, type CenterSiteSettingsDto, type CenterStarterResponse, type L, type SiteThemeKey,
 } from '@ecms/shared';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { runInTx, runWithContext, type ReqCtx } from '../../core/tenancy/tenant-context.js';
+import { baseConn, pg } from '../../db/pg.js';
 import { platformDb } from '../../db/platform-db.js';
+import { tenants } from '../../db/platform.schema.js';
+import { guardPoolClients } from '../../db/tenant-pools.js';
+import * as tenantSchema from '../../db/tenant.schema.js';
 import { sitePages, siteSettings } from '../../db/tenant.schema.js';
 import type { PlatformDb, TenantConn, TenantDb, TenantRecord } from '../../db/types.js';
 import { loadCenter, type CenterRow } from '../../modules/billing/sql.js';
@@ -194,4 +199,22 @@ export async function generateStarterSite(
 ): Promise<CenterStarterResponse> {
   const c: ReqCtx = { kind: 'tenant', tenant: target.tenant, db: target.db, platformDb: target.platformDb ?? platformDb(), lang: 'ar', host: '' };
   return runWithContext(c, () => runInTx((tx) => buildStarterSite(tx, target.tenant, opts.themeKey ?? 'signal', opts.overwrite ?? false)));
+}
+
+/**
+ * generateStarterSite() for a center known by its id (the provisioning callback's one line): loads the `tenants` row
+ * and works through a short private connection to its database (closed after; the shared pool LRU is untouched).
+ * null when the center does not exist or is not active.
+ *   await this.callback(() => generateStarterSiteFor(t.row.id), t.row.id);
+ */
+export async function generateStarterSiteFor(tenantId: number, opts: { themeKey?: SiteThemeKey } = {}): Promise<CenterStarterResponse | null> {
+  const [tenant] = await platformDb().select().from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+  if (!tenant || tenant.status !== 'active') return null;
+  const pool = new pg.Pool({ ...baseConn(), database: tenant.dbName, max: 1, idleTimeoutMillis: 1_000, connectionTimeoutMillis: 8_000, application_name: 'ecms-site-starter' });
+  guardPoolClients(pool, 'site-starter', { dbName: tenant.dbName });
+  try {
+    return await generateStarterSite({ tenant, db: drizzle({ client: pool, schema: tenantSchema, casing: 'snake_case' }) }, opts);
+  } finally {
+    await pool.end().catch(() => undefined);
+  }
 }
