@@ -4,6 +4,7 @@
  *  - at boot      the ODOO_ENV switch (env-switch.ts) — before anything else is sent — and the readiness hook of the
  *                 settings PUT (platform/settings/billing-rule.ts);
  *  - every 10 s   the worker tick (it is also woken after every commit that queued an op);
+ *  - every hour   a ping (billingReady() needs a successful one within 24 h; also lifts a pause when healthy);
  *  - every 60 s   pulls of the invoices being paid (clicked in the last 2 h; pending references every 5 min);
  *  - every 5 min  list_events polling; the nightly reconciliation when due (03:00 Cairo, once a day);
  *  - once a day   retention of the billing tables (billing-retention.ts).
@@ -15,6 +16,7 @@ import { env } from '../../config/env.js';
 import { declareJob, recordJobRun } from '../../platform/job-status.js';
 import { registerBillingEnableCheck } from '../../platform/settings/billing-rule.js';
 import { commerceJobsEnabled } from '../jobs.js';
+import { OdooService } from '../odoo/odoo.service.js';
 import { BillingWorker } from './billing-worker.js';
 import { purgeBillingTables } from './billing-retention.js';
 import { EnvSwitch } from './env-switch.js';
@@ -38,6 +40,7 @@ export class BillingJobs implements OnModuleInit, OnApplicationBootstrap, OnModu
     private readonly reconciler: BillingReconciler,
     private readonly envSwitch: EnvSwitch,
     private readonly readiness: BillingReadinessService,
+    private readonly odoo: OdooService,
   ) {}
 
   onModuleInit(): void {
@@ -52,6 +55,8 @@ export class BillingJobs implements OnModuleInit, OnApplicationBootstrap, OnModu
     // the switch runs before any op of the new environment is sent (a failure is retried by the next boot / the tick)
     await this.envSwitch.run().catch((e: unknown) => this.log.warn({ msg: 'billing env switch failed', err: (e as Error).message }));
     this.every('billing-worker', SAAS_BILLING_LIMITS.tickSec * SEC, () => this.worker.drain());
+    // billingReady() / RESTRICT_OK and the checkout need a successful ping within 24 h: one every hour keeps it fresh
+    this.every('billing-ping', 3600 * SEC, () => this.odoo.ping());
     this.every('billing-pay-pulls', SAAS_BILLING_LIMITS.payClickPullSec * SEC, () => this.poller.pullWatched());
     this.every('billing-poll', SAAS_BILLING_LIMITS.pollEventsSec * SEC, async () => {
       await this.poller.pollEvents();

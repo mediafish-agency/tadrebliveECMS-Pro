@@ -21,7 +21,8 @@
  * (critical alert; the console's «مزامنة» re-queues it).
  *
  * Order: create_invoice waits for the center's and the product's pending upserts; a cancel / credit / reference
- * cancellation / pull of an invoice waits while its create_invoice is unresolved; while BILLING_KILL_SWITCH is on no
+ * cancellation of an invoice waits while its create_invoice is unresolved (a pull of it is dropped: the reply of the
+ * create queues one when needed); while BILLING_KILL_SWITCH is on no
  * create_invoice is sent (payments, pulls and voids still are: money received is always applied).
  * Woken after the commit that queued an op (wake(), afterCommit) and by the 10 s tick (billing-jobs.ts); runNow() works
  * given ops at once for a request (checkout, «تحديث حالة الدفع») — still outside any transaction.
@@ -296,7 +297,9 @@ export class BillingWorker implements OnModuleDestroy {
         limit 1`);
       return waiting.rows.length ? { defer: DEFER_SEC } : 'go';
     }
-    if (inv === 'pending') return { defer: 5 };
+    // create_invoice is unresolved: a pull has nothing to read yet (its reply queues one when it was a replay or an
+    // existing move), the writes wait for it — in place, never a new row per wait
+    if (inv === 'pending') return op.kind === 'pull_invoice' ? { done: 'invoice_pending' } : { defer: 5 };
     if (inv === 'failed') return { done: 'invoice_failed' };
     if (op.kind === 'cancel_invoice') {
       if (inv === 'cancelled' || inv === 'credited') return { done: `invoice_${inv}` };

@@ -61,7 +61,7 @@ interface Context {
   plan: PlanRow;
   prices: (typeof saasPlanPrices.$inferSelect)[];
   blockedBy: SaasCheckoutBlock | null;
-  /** billing is usable at all (the first four blocks clear): «الدفع الآن» may be offered */
+  /** an existing invoice may be paid (billing on, no kill switch, the test allowlist): «الدفع الآن» may be offered */
   usable: boolean;
   open: InvoiceRow | null;
 }
@@ -133,7 +133,8 @@ export class CenterBillingService {
       ['invoice_open', !!open && (open.kind === 'renewal' || open.state === 'pending' || !!activePending(open))],
     ];
     const blockedBy = checks.find(([, b]) => b)?.[0] ?? null;
-    const usable = billing.enabled && !env_kill() && ready && allowed;
+    // paying an invoice that already exists needs billing on and the allowlist — not a fresh ping (that gates new ones)
+    const usable = billing.enabled && !env_kill() && allowed;
     return { sub, plan, prices, blockedBy, usable, open: open ?? null };
   }
 
@@ -165,10 +166,15 @@ export class CenterBillingService {
       if (v === 'payment_pending') throw billingError('payment_pending');
       if (v === 'queued') {
         const ids = await this.unfinishedOps(sql`kind = 'cancel_invoice' and invoice_id = ${c.open.id}`);
-        await this.worker.runNow(ids, RUN_NOW_MS);
+        const [op] = await this.worker.runNow(ids, RUN_NOW_MS);
         const after = await invoiceById(platformDb(), c.open.id);
         if (after?.state === 'paid') throw billingError('invoice_state_conflict');
-        if (after && (after.state === 'open' || after.state === 'pending')) throw saasError('billing_unavailable');
+        if (after && (after.state === 'open' || after.state === 'pending')) {
+          // Odoo refused the cancel: it knows of a payment ECMS did not see yet (the pull it queued will tell)
+          if (op?.state === 'failed' && op.lastError === 'payment_pending') throw billingError('payment_pending');
+          if (op?.state === 'failed' && op.lastError === 'invoice_paid') throw billingError('invoice_state_conflict');
+          throw saasError('billing_unavailable');
+        }
       }
       c = await this.context(tenantId);
     }
