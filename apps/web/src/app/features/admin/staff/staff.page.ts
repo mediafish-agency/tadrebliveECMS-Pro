@@ -17,6 +17,7 @@ import { ADMIN_TID } from '../admin-tid';
 import { PLATFORM_SCOPE } from '../platform-api';
 import { PlatformAccess } from '../platform-access';
 import { StaffCreateDialog, StaffPasswordDialog, StaffRoleDialog } from './staff-dialogs';
+import { SECURITY_SCOPE, SecurityApi, staffTotpResetTid, totpRequiredRole } from '../security/security-api';
 
 interface StaffRow {
   id: number;
@@ -47,7 +48,7 @@ export const initials = (name: string): string =>
   imports: [
     TranslocoPipe, TuiAvatar, TuiBadge, TuiButton, TuiDataList, TuiDropdown, TuiHint, TuiIcon, TuiSkeleton, TuiStatus, PageHeader, EmptyState, ...I18N_PIPES,
   ],
-  providers: [PLATFORM_SCOPE],
+  providers: [PLATFORM_SCOPE, SECURITY_SCOPE],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="page enter">
@@ -98,7 +99,11 @@ export const initials = (name: string): string =>
                     <td class="c-state">
                       @if (r.active) { <span tuiBadge tuiStatus appearance="positive" size="s">{{ 'platform.staff.active' | transloco }}</span> }
                       @else { <span tuiBadge tuiStatus appearance="neutral" size="s">{{ 'platform.staff.archived' | transloco }}</span> }
-                      @if (r.totpEnabled) { <tui-icon icon="@tui.shield-check" class="totp" [tuiHint]="'platform.staff.totp' | transloco" /> }
+                      @if (r.totpEnabled) { <tui-icon icon="@tui.shield-check" class="totp" [tuiHint]="'platform.staff.totp' | transloco" [attr.aria-label]="'security.staff.on' | transloco" /> }
+                      @else if (r.active && needsTotp(r)) {
+                        <tui-icon icon="@tui.shield-alert" class="totp missing" [tuiHint]="'security.staff.missing' | transloco"
+                                  [attr.aria-label]="'security.staff.missing' | transloco" [attr.data-testid]="'admin-staff-totp-missing-' + r.id" />
+                      }
                     </td>
                     @if (canManage()) {
                       <td class="actions c-actions">
@@ -109,6 +114,8 @@ export const initials = (name: string): string =>
                           <tui-data-list size="m">
                             <button tuiOption type="button" iconStart="@tui.key-round" (click)="reset(r)" [disabled]="!r.active"
                                     [attr.data-testid]="TID.staffReset(r.id)">{{ 'platform.staff.resetPassword' | transloco }}</button>
+                            <button tuiOption type="button" iconStart="@tui.shield-off" (click)="resetTotp(r)" [disabled]="!r.totpEnabled || r.id === me()"
+                                    [attr.data-testid]="totpResetTid(r.id)">{{ 'security.staff.reset' | transloco }}</button>
                             <button tuiOption type="button" iconStart="@tui.shield-user" (click)="changeRole(r)" [disabled]="r.id === me() || !r.active"
                                     [attr.data-testid]="TID.staffRoleChange(r.id)">{{ 'platform.staff.changeRole' | transloco }}</button>
                             <button tuiOption type="button" [iconStart]="r.active ? '@tui.archive' : '@tui.archive-restore'" (click)="setActive(r, !r.active)"
@@ -138,6 +145,7 @@ export const initials = (name: string): string =>
     .email { color: var(--ecms-text-2); font-size: 12px; }
     tr.archived td { color: var(--ecms-text-3); }
     .totp { margin-inline-start: 6px; font-size: 16px; color: var(--ecms-ok); vertical-align: middle; }
+    .totp.missing { color: var(--ecms-warn); }
     .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     /* the visually hidden header text is positioned inside the scrolling table, never beside it (a phone would scroll sideways) */
     .table-wrap { position: relative; }
@@ -173,6 +181,8 @@ export class StaffPage {
   private i18n = inject(I18nService);
   private access = inject(PlatformAccess);
   private destroyRef = inject(DestroyRef);
+  private security = inject(SecurityApi);
+  protected readonly totpResetTid = staffTotpResetTid;
   readonly rows = signal<StaffRow[]>([]);
   readonly loading = signal(false);
   readonly failed = signal(false);
@@ -196,6 +206,29 @@ export class StaffPage {
       this.failed.set(true);
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  /** owner / accounting without two-step verification (A4): the readiness item `totp_enrolled` waits for them */
+  protected needsTotp(row: StaffRow): boolean {
+    return !row.totpEnabled && totpRequiredRole(row.role);
+  }
+
+  /** «إعادة ضبط التحقق بخطوتين» (A4): the member lost their device — their sessions end and they set it up again. */
+  async resetTotp(row: StaffRow): Promise<void> {
+    this.menuFor.set(null);
+    const ok = await this.confirm.ask({
+      title: this.i18n.t('security.staff.reset'), message: `${row.name}\n${this.i18n.t('security.staff.resetConfirm')}`,
+      danger: true, icon: 'shield-off', confirmText: this.i18n.t('security.staff.reset'),
+    });
+    if (!ok) return;
+    try {
+      await this.security.resetStaff(row.id);
+      this.toast.success(this.i18n.t('security.staff.resetDone'));
+      await this.load();
+    } catch (e) {
+      if (isMissingEndpoint(e)) this.toast.info(this.i18n.t('platform.notAvailable'));
+      else this.toast.error(e);
     }
   }
 

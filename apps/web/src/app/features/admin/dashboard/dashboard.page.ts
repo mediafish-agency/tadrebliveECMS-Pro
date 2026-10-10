@@ -26,6 +26,7 @@ import {
   seriesPoints, vitalRating, type VitalKey, type VitalRating,
 } from './dashboard-figures';
 import { SeriesChart } from './series-chart';
+import { TotpNudge } from '../security/totp-nudge';
 
 const VITAL_APPEARANCE: Record<VitalRating, string> = { good: 'positive', needs: 'warning', poor: 'negative', unknown: 'neutral' };
 const VITAL_ICON: Record<VitalRating, string> = { good: 'circle-check', needs: 'triangle-alert', poor: 'circle-x', unknown: 'circle-help' };
@@ -41,7 +42,7 @@ const VITAL_ICON: Record<VitalRating, string> = { good: 'circle-check', needs: '
   selector: 'ecms-admin-dashboard-page',
   imports: [
     RouterLink, TranslocoPipe, TuiBadge, TuiButton, TuiButtonLoading, TuiCardLarge, TuiHeader, TuiIcon, TuiSkeleton, TuiStatus, TuiTitle,
-    PageHeader, EmptyState, KpiCard, StatusBadge, AlertsCard, SeriesChart, ...I18N_PIPES,
+    PageHeader, EmptyState, KpiCard, StatusBadge, AlertsCard, SeriesChart, TotpNudge, ...I18N_PIPES,
   ],
   providers: [PLATFORM_SCOPE, ECMS_CARD_OPTIONS, MoneyPipe, NumPipe],
   host: { class: 'ecms-canvas' },

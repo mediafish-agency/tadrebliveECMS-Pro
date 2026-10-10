@@ -7,10 +7,11 @@ import { TID } from '@ecms/shared';
 import { AppContext } from '../context/app-context';
 import { IS_DESKTOP_APP } from '../context/desktop-shell';
 import { AuthService } from '../auth/auth.service';
+import { I18nService } from '../i18n/i18n.service';
 import { LoginPipe } from '../i18n/pipes';
 import { DESKTOP_DOWNLOADS_ENABLED } from './menu';
 
-/** OWNER: F1. Avatar button + Taiga dropdown: إعداداتي, إعدادات المركز, تطبيق الكمبيوتر (not inside the desktop app), تسجيل الخروج. */
+/** OWNER: F1. Avatar button + Taiga dropdown: إعداداتي, الأمان (platform staff, A4), إعدادات المركز, تطبيق الكمبيوتر (not inside the desktop app), تسجيل الخروج. */
 @Component({
   selector: 'ecms-user-menu',
   imports: [RouterLink, TranslocoPipe, TuiAvatar, TuiCell, TuiDataList, TuiDropdown, TuiIcon, TuiTitle, LoginPipe],
@@ -33,6 +34,12 @@ import { DESKTOP_DOWNLOADS_ENABLED } from './menu';
         <a tuiOption iconStart="@tui.user-cog" routerLink="/settings/me" data-testid="menu-my-settings" (click)="close()">
           {{ 'nav.mySettings' | transloco }}
         </a>
+        @if (isPlatform()) {
+          <!-- «الأمان» (A4): the member's two-step verification -->
+          <a tuiOption iconStart="@tui.shield-check" routerLink="/security" data-testid="menu-security" (click)="close()">
+            {{ i18n.l(securityLabel) }}
+          </a>
+        }
         @if (showCenterSettings()) {
           <a tuiOption iconStart="@tui.settings" routerLink="/settings/center" data-testid="menu-center-settings" (click)="close()">
             {{ 'nav.centerSettings' | transloco }}
@@ -88,6 +95,9 @@ export class UserMenu {
   readonly open = signal(false);
   readonly user = this.auth.user;
   readonly initials = computed(() => initialsOf(this.user()?.name ?? ''));
+  protected readonly i18n = inject(I18nService);
+  protected readonly securityLabel = { ar: 'الأمان', en: 'Security' };
+  readonly isPlatform = computed(() => this.ctx.isPlatform() && this.user()?.kind === 'platform');
   readonly showCenterSettings = computed(() => {
     this.user();
     return !this.ctx.isPlatform() && this.auth.canAny('settings:center', 'users:manage');

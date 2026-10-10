@@ -26,4 +26,6 @@ export const ADMIN_ROUTES: Routes = [
   { path: 'staff', canActivate: [can('staff:manage')], loadComponent: () => import('./staff/staff.page').then((m) => m.StaffPage) },
   { path: 'audit', canActivate: [can('platform-audit:read')], loadComponent: () => import('./audit/audit.page').then((m) => m.AuditPage) },
   { path: 'health', canActivate: [can('ops-alert:read', 'tenant:provision')], loadComponent: () => import('./health/health.page').then((m) => m.HealthPage) },
+  // «الأمان» (A4): the signed-in member's own two-step verification — every role
+  { path: 'security', loadComponent: () => import('./security/security.page').then((m) => m.SecurityPage) },
 ];
