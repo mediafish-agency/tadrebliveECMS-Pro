@@ -16,6 +16,7 @@
 #   ECMS_DOWNLOADS  desktop installers (.tmp/front-door/downloads, created empty)
 #   ECMS_STATIC     the static pages (deploy/caddy/static)
 #   ECMS_PLATFORM   platform_site (M1.0: ecms-site at the root) or platform_spa (Release 0)
+#   ECMS_CENTER     center_site (Phase 3: the centers' SITE_PATHS → ecms-site, fail-open to the SPA) or center (Release 0)
 #   CADDY_BIN       the Caddy binary (.tmp/caddy-bin/caddy, the pinned one of docs/OPS.md §4.6; else `caddy` on PATH)
 #   ECMS_DOOR_STATE its pid file, logs and Caddy's own state (.tmp/front-door)
 set -euo pipefail
@@ -44,12 +45,13 @@ export ECMS_FILES=${ECMS_FILES:-${FILES:-$ROOT/apps/api/.data/files}}
 export ECMS_DOWNLOADS=${ECMS_DOWNLOADS:-$STATE/downloads}
 export ECMS_STATIC=${ECMS_STATIC:-$ROOT/deploy/caddy/static}
 export ECMS_PLATFORM=${ECMS_PLATFORM:-platform_site}
+export ECMS_CENTER=${ECMS_CENTER:-center_site}
 export ECMS_ACCESS_LOG=$STATE/access.log
 # Caddy's own state (autosave, storage) stays in the worktree, never the developer's home
 export XDG_DATA_HOME=$STATE/xdg-data XDG_CONFIG_HOME=$STATE/xdg-config
 
 if [[ $MODE == --print-env ]]; then
-  env | grep -E '^ECMS_(DOOR_PORT|API|SITE|WEB|FILES|DOWNLOADS|STATIC|PLATFORM|ACCESS_LOG)=' | sort; exit 0
+  env | grep -E '^ECMS_(DOOR_PORT|API|SITE|WEB|FILES|DOWNLOADS|STATIC|PLATFORM|CENTER|ACCESS_LOG)=' | sort; exit 0
 fi
 
 CADDY=${CADDY_BIN:-}
@@ -60,6 +62,7 @@ fail() { echo "front door: $*" >&2; exit 1; }
 [[ $ECMS_DOOR_PORT =~ ^[0-9]+$ ]] || fail "ECMS_DOOR_PORT must be a port"
 for v in ECMS_API ECMS_SITE; do [[ ${!v} =~ ^[A-Za-z0-9.-]+:[0-9]+$ ]] || fail "$v must be host:port (got '${!v}')"; done
 [[ $ECMS_PLATFORM == platform_site || $ECMS_PLATFORM == platform_spa ]] || fail "ECMS_PLATFORM: platform_site or platform_spa"
+[[ $ECMS_CENTER == center_site || $ECMS_CENTER == center ]] || fail "ECMS_CENTER: center_site or center"
 [[ -f $ECMS_WEB/index.html ]] || fail "no web build at $ECMS_WEB (cd apps/web && npx ng build --configuration production)"
 shopt -s nullglob; MAINS=("$ECMS_WEB"/main-*.js); shopt -u nullglob
 [[ ${#MAINS[@]} -gt 0 && ${MAINS[0]##*/} =~ ^main-[0-9A-Za-z_-]{8}\.js$ ]] || fail "$ECMS_WEB is not a production build (no main-<hash>.js)"
@@ -70,7 +73,7 @@ CONF=$ROOT/deploy/local-caddy/Caddyfile
 if [[ $MODE == --validate ]]; then exec "$CADDY" validate --config "$CONF" --adapter caddyfile; fi
 
 if (exec 3<>"/dev/tcp/127.0.0.1/$ECMS_DOOR_PORT") 2>/dev/null; then fail "port $ECMS_DOOR_PORT is taken"; fi
-echo "front door: http://ecms.localhost:$ECMS_DOOR_PORT ($ECMS_PLATFORM) and http://<slug>.ecms.localhost:$ECMS_DOOR_PORT → API $ECMS_API, site $ECMS_SITE, web $ECMS_WEB"
+echo "front door: http://ecms.localhost:$ECMS_DOOR_PORT ($ECMS_PLATFORM) and http://<slug>.ecms.localhost:$ECMS_DOOR_PORT ($ECMS_CENTER) → API $ECMS_API, site $ECMS_SITE, web $ECMS_WEB"
 if [[ $MODE != --background ]]; then exec "$CADDY" run --config "$CONF" --adapter caddyfile; fi
 
 "$CADDY" run --config "$CONF" --adapter caddyfile </dev/null >"$STATE/caddy.log" 2>&1 &

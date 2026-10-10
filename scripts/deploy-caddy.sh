@@ -10,13 +10,16 @@
 #   --dry-run    upload, validate, pre-flight and show the diff against the live set; nothing is swapped or reloaded
 #   --rollback   ship a backup already on the VPS (/etc/caddy/Caddyfile.bak-<…>, with its caddy.bak-<…>/ when it has
 #                one) instead of deploy/, the same way: validate, back up the live set, swap, reload, probe, restore
-# Pre-flight (refused before anything changes, docs/OPS.md §4.2): a set with the console's /admin 308s needs the live
-# release's VERSION to carry `admin-base-capable`; a set that routes the platform to ecms-site needs ecms-site to
-# answer `/` with 200 HTML first; a set with wildcard TLS needs CF_API_TOKEN in Caddy's env file.
+# Pre-flight (refused before anything changes, docs/OPS.md §4.2, §4.7): a set with the console's /admin 308s needs the
+# live release's VERSION to carry `admin-base-capable`; a set that routes the platform to ecms-site needs ecms-site to
+# answer `/` with 200 HTML first; a set that routes the centers' sites to ecms-site (center_site) needs the live release
+# to carry `center-sites` and ecms-site to answer a center's `/` with 200 HTML — the live release's index.html byte for
+# byte when that center has no published site; a set with wildcard TLS needs CF_API_TOKEN in Caddy's env file.
 # Probes: the health ones always (SPA, API, noindex, X-Frame-Options, immutable chunk); a feature's (/__site/* → 404,
 # robots.txt, www, /files/*, /__preview/*) only when the shipped set has its rule, so an older Caddyfile ships (or
 # rolls back) too; in the M1.0 state the platform's `/` must be ecms-site's (X-ECMS-Renderer: site), /site.css a
-# stylesheet and its old console paths 308 to /admin.
+# stylesheet and its old console paths 308 to /admin; in the center-site state a center's `/` and robots.txt must be
+# ecms-site's (its fallback: the live index.html byte for byte) and its /__preview/* the API's.
 # Env: DEPLOY_HOST (root@162.243.84.124), PLATFORM_HOST (ecms.tadreb.live), PROBE_CENTER (demo.ecms.tadreb.live: a live
 # center), CADDY_ETC (/etc/caddy), RELEASE_DIR (/srv/ecms/current), SITE_UPSTREAM (127.0.0.1:3001), CADDY_ENV_FILE
 # (/etc/caddy/caddy.env); CADDYFILE (deploy/Caddyfile; the caddy/ directory next to it ships with it), PROBE_SCHEME /
@@ -104,14 +107,20 @@ if ! "${AS[@]}" caddy validate --config "$NEW" --adapter caddyfile >"$TMP/valida
 fi
 echo "valid"
 REDIRECTS=0; grep -qF '"/admin{http.request.uri}"' "$TMP/new.json" && REDIRECTS=1
-# the platform_site snippet marks its ecms-site route (vars ecms_upstream site); a set may also dial $SITE without it
+# the platform_site snippet marks its ecms-site route (vars ecms_upstream site), center_site its own (vars
+# ecms_upstream center); a set may also dial $SITE without either (then it is the platform's, as before Phase 3)
 MARKED=0; grep -qF '"ecms_upstream":"site"' "$TMP/new.json" && MARKED=1
+CENTERS=0; grep -qF '"ecms_upstream":"center"' "$TMP/new.json" && CENTERS=1
 DIALS=0; grep -qF "\"dial\":\"$SITE\"" "$TMP/new.json" && DIALS=1
-TO_SITE=0; [ "$MARKED" = 1 ] || [ "$DIALS" = 1 ] && TO_SITE=1
+TO_SITE=0; { [ "$MARKED" = 1 ] || { [ "$DIALS" = 1 ] && [ "$CENTERS" = 0 ]; }; } && TO_SITE=1
+IDX=$RELEASE/web/index.html
 
 # ── pre-flight: nothing has changed yet ──
 if [ "$MARKED" = 1 ] && [ "$DIALS" = 0 ]; then
   refuse "this set routes the platform to ecms-site, but not at $SITE (SITE_UPSTREAM): the pre-flight would check another process"
+fi
+if [ "$CENTERS" = 1 ] && [ "$DIALS" = 0 ]; then
+  refuse "this set routes the centers' sites to ecms-site, but not at $SITE (SITE_UPSTREAM): the pre-flight would check another process"
 fi
 if [ "$REDIRECTS" = 1 ] && ! grep -Eqs '^markers=(.* )?admin-base-capable( |$)' "$RELEASE/VERSION"; then
   refuse "this set redirects the console's old paths to /admin, but the live release ($RELEASE/VERSION) is not admin-base-capable (docs/OPS.md §3)"
@@ -123,6 +132,26 @@ if [ "$TO_SITE" = 1 ]; then
     refuse "this set routes the platform to ecms-site, but $SITE answers $PLATFORM/ with HTTP $site_code (${site_type:-no content type}): deploy the code and start ecms-site first (docs/OPS.md §4.2)"
   fi
   echo "pre-flight: ecms-site answers $PLATFORM/ (200 HTML)"
+fi
+# the centers' sites (center_site): the code first — a release with the center renderer — and an ecms-site whose
+# fallback is the live SPA (it reads index.html at its start: one left running on an older release would hand out an
+# index.html whose chunks are gone)
+if [ "$CENTERS" = 1 ]; then
+  if ! grep -Eqs '^markers=(.* )?center-sites( |$)' "$RELEASE/VERSION"; then
+    refuse "this set routes the centers' sites to ecms-site, but the live release ($RELEASE/VERSION) has no center-sites marker: deploy the code first (docs/OPS.md §4.7)"
+  fi
+  c_code=$(curl -sS -o "$TMP/center.html" -D "$TMP/center.h" -w '%{http_code}' --max-time 10 -H "Host: $CENTER" "http://$SITE/" 2>/dev/null || true)
+  c_type=$(tr -d '\r' < "$TMP/center.h" 2>/dev/null | grep -i '^content-type:' | head -1)
+  if [ "$c_code" != 200 ] || [[ "$c_type" != *text/html* ]] || ! tr -d '\r' < "$TMP/center.h" | grep -qi '^x-ecms-renderer: site$'; then
+    refuse "this set routes the centers' sites to ecms-site, but $SITE answers $CENTER/ with HTTP $c_code (${c_type:-no content type}): deploy the code and start ecms-site first (docs/OPS.md §4.7)"
+  fi
+  if grep -q '<ecms-root' "$TMP/center.html"; then
+    cmp -s "$TMP/center.html" "$IDX" ||
+      refuse "this set routes the centers' sites to ecms-site, but its answer for $CENTER/ (the SPA's fallback) is not the live release's $IDX: restart ecms-site (docs/OPS.md §4.7)"
+    echo "pre-flight: ecms-site answers $CENTER/ (200 HTML: the SPA's index.html, byte for byte)"
+  else
+    echo "pre-flight: ecms-site answers $CENTER/ (200 HTML: its published site)"
+  fi
 fi
 if [ "$DRY" = 1 ]; then
   diff -ru --label "live/Caddyfile" --label "new/Caddyfile" "$LIVE" "$NEW" && echo "(Caddyfile: no difference from the live file)"
@@ -199,7 +228,13 @@ if [ "$TO_SITE" = 1 ]; then
   check "platform /site.css" 200 "$s" "Content-Type '$(header Content-Type)'" $?
 fi
 s=$(fetch "$PLATFORM" /api/public/health); check "platform /api/public/health" 200 "$s" "no ok:true" "$(has '"ok":true')"
-s=$(fetch "$CENTER" /); check "center / (SPA)" 200 "$s" "not the SPA" "$(spa)"
+if [ "$CENTERS" = 1 ]; then
+  # ecms-site's answer: the center's published home, or (no site) the live index.html byte for byte
+  s=$(fetch "$CENTER" /); [ "$(site)" = 0 ] && [[ "$(header Content-Type)" == text/html* ]] && { [ "$(spa)" != 0 ] || cmp -s "$B" "$IDX"; }
+  check "center / (ecms-site)" 200 "$s" "X-ECMS-Renderer '$(header X-ECMS-Renderer)', Content-Type '$(header Content-Type)', or a fallback that is not $IDX" $?
+else
+  s=$(fetch "$CENTER" /); check "center / (SPA)" 200 "$s" "not the SPA" "$(spa)"
+fi
 s=$(fetch "$CENTER" /admin/login); check "center /admin/login (SPA)" 200 "$s" "not the SPA" "$(spa)"
 s=$(fetch "$CENTER" /login); check "center /login (SPA)" 200 "$s" "not the SPA" "$(spa)"
 xfo=$(header X-Frame-Options); [ "$xfo" = DENY ]; check "center page X-Frame-Options DENY" 200 "$s" "X-Frame-Options '$xfo'" $?
@@ -239,7 +274,12 @@ if feature '"path":["/robots.txt"]' robots.txt 'handle /robots.txt'; then
   else
     s=$(fetch "$PLATFORM" /robots.txt); check "platform /robots.txt" 200 "$s" "not Disallow: /" "$(has '^Disallow: /$')"
   fi
-  s=$(fetch "$CENTER" /robots.txt); check "center /robots.txt" 200 "$s" "not Disallow: /" "$(has '^Disallow: /$')"
+  if [ "$CENTERS" = 1 ]; then
+    s=$(fetch "$CENTER" /robots.txt); [ "$(site)" = 0 ] && grep -q '^User-agent: ' "$B"
+    check "center /robots.txt (ecms-site)" 200 "$s" "not ecms-site's" $?
+  else
+    s=$(fetch "$CENTER" /robots.txt); check "center /robots.txt" 200 "$s" "not Disallow: /" "$(has '^Disallow: /$')"
+  fi
 fi
 if feature '"path":["/files/*"]' '/files/*' 'handle_path /files/*'; then
   for h in "$PLATFORM" "$CENTER"; do
@@ -252,6 +292,11 @@ if feature '"path":["/__preview/*"]' '/__preview/*' 'handle /__preview/*'; then
   # the API answers (its status for an unknown token is its own), never the SPA, and never indexed
   s=$(fetch "$PLATFORM" /__preview/x); [ "$s" != 000 ] && [ "$(notspa)" = 0 ] && [[ "$(header X-Robots-Tag)" == noindex* ]]
   check "platform /__preview/x (API, noindex)" "$s" "$s" "no answer, the SPA answered or no X-Robots-Tag" $?
+  if [ "$CENTERS" = 1 ]; then
+    # the builder's preview frame runs on the center's own host (center_site)
+    s=$(fetch "$CENTER" /__preview/x); [ "$s" != 000 ] && [ "$(notspa)" = 0 ] && [ "$(site)" != 0 ] && [[ "$(header X-Robots-Tag)" == noindex* ]]
+    check "center /__preview/x (API, noindex)" "$s" "$s" "no answer, the SPA or ecms-site answered, or no X-Robots-Tag" $?
+  fi
 fi
 # www gets its certificate in the background after the reload: a warning only, retried for 30 s
 if feature "\"host\":[\"www.$PLATFORM\"]" www "www.$PLATFORM"; then
