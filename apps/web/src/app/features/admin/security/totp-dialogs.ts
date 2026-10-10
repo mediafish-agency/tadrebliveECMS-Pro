@@ -1,11 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { Clipboard } from '@angular/cdk/clipboard';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading } from '@taiga-ui/kit';
 import type { PlatformTotpSetupResponse } from '@ecms/shared';
 import { Toast } from '../../../core/feedback/toast.service';
-import { CopyButton } from '../../../core/ui/copy-button';
 import { dialogContext } from '../../../core/ui/dialogs';
 import { saveBlob } from '../../../core/api/model-api.service';
 import { LabelFor } from '../../../engine/form/label-for';
@@ -57,7 +57,7 @@ export type TotpProveResult =
       </div>
       <div class="dialog-actions">
         <button tuiButton type="button" appearance="secondary" (click)="ctx.close(null)" [disabled]="busy()">{{ 'common.cancel' | transloco }}</button>
-        <button tuiButton type="submit" [appearance]="ctx.data.mode === 'disable' ? 'destructive' : 'accent'" [loading]="busy()" data-testid="admin-totp-prove-submit">
+        <button tuiButton type="submit" [appearance]="ctx.data.mode === 'disable' ? 'primary-destructive' : 'accent'" [loading]="busy()" data-testid="admin-totp-prove-submit">
           {{ action() | transloco }}
         </button>
       </div>
@@ -126,7 +126,7 @@ export class TotpProveDialog {
 /** The recovery codes, shown ONCE (after the setup or a regeneration): copy, download as a text file, «تم حفظ الرموز». */
 @Component({
   selector: 'ecms-totp-recovery-codes',
-  imports: [TranslocoPipe, TuiButton, TuiIcon, CopyButton],
+  imports: [TranslocoPipe, TuiButton, TuiIcon],
   providers: [SECURITY_SCOPE],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -137,7 +137,8 @@ export class TotpProveDialog {
     </ol>
     <div class="notice warn"><tui-icon icon="@tui.lock-keyhole" /><span>{{ 'security.recovery.once' | transloco }}</span></div>
     <div class="row-actions">
-      <span class="copy"><ecms-copy-button [value]="codes().join('\\n')" testId="admin-totp-recovery-copy" /> {{ 'security.recovery.copy' | transloco }}</span>
+      <button tuiButton type="button" appearance="secondary" size="s" [iconStart]="copied() ? '@tui.check' : '@tui.copy'" (click)="copy()"
+              data-testid="admin-totp-recovery-copy">{{ (copied() ? 'common.copied' : 'security.recovery.copy') | transloco }}</button>
       <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.download" (click)="download()" data-testid="admin-totp-recovery-download">
         {{ 'security.recovery.download' | transloco }}
       </button>
@@ -156,7 +157,6 @@ export class TotpProveDialog {
     .codes li { color: var(--ecms-text-3); }
     .codes code { color: var(--ecms-text); font-size: 15px; font-weight: 600; letter-spacing: 0.06em; }
     .row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-3); }
-    .copy { display: inline-flex; align-items: center; gap: 4px; color: var(--ecms-text-2); }
     @media (max-width: 399.98px) { .codes { grid-template-columns: minmax(0, 1fr); } }
   `,
 })
@@ -165,6 +165,13 @@ export class TotpRecoveryCodes {
   readonly codes = input.required<string[]>();
   /** the account, written at the top of the downloaded file */
   readonly email = input('');
+  readonly copied = signal(false);
+  private clipboard = inject(Clipboard);
+
+  copy(): void {
+    this.copied.set(this.clipboard.copy(this.codes().join('\n')));
+    setTimeout(() => this.copied.set(false), 2000);
+  }
 
   download(): void {
     saveBlob({ blob: new Blob([recoveryCodesFile(this.email(), this.codes())], { type: 'text/plain;charset=utf-8' }), filename: 'ecms-recovery-codes.txt' });

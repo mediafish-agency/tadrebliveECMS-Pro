@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
-import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
@@ -81,7 +81,7 @@ type Phase = 'view' | 'enrol' | 'codes';
                     </li>
                     <li>
                       <p class="step-title">{{ 'security.enterCode' | transloco }}</p>
-                      <form class="code-row" (ngSubmit)="confirm()" novalidate>
+                      <form class="code-row" [formGroup]="codeForm" (ngSubmit)="confirm()" novalidate>
                         <div class="field code-field">
                           <tui-textfield iconStart="@tui.smartphone">
                             <label tuiLabel>{{ 'security.code' | transloco }}</label>
@@ -207,6 +207,8 @@ export class SecurityPage {
   readonly codes = signal<string[]>([]);
   readonly codeError = signal<string | null>(null);
   readonly code = new FormControl('', { nonNullable: true });
+  /** a bare <form> has no forms directive here: the group makes (ngSubmit) work and stops the native submit */
+  protected readonly codeForm = new FormGroup({ code: this.code });
   protected readonly qr = computed(() => {
     const s = this.setup();
     return s ? totpQr(s.otpauthUrl) : '';

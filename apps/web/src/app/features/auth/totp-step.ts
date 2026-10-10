@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, inject, input, output, signal } from '@angular/core';
-import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLink, TuiTextfield } from '@taiga-ui/core';
@@ -19,7 +19,7 @@ import { cleanTotpInput, isRecoveryCode, isTotpCode } from './totp-input';
   imports: [ReactiveFormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiError, TuiIcon, TuiInput, TuiLabel, LabelFor, TuiLink, TuiTextfield],
   providers: [provideTranslocoScope('security')],
   template: `
-    <form (ngSubmit)="send()" novalidate class="step">
+    <form [formGroup]="form" (ngSubmit)="send()" novalidate class="step">
       <div class="head">
         <span class="badge" aria-hidden="true"><tui-icon icon="@tui.shield-check" /></span>
         <div>
@@ -88,6 +88,8 @@ export class LoginTotpStep {
   readonly back = output<void>();
 
   readonly code = new FormControl('', { nonNullable: true });
+  /** the group makes (ngSubmit) work (a bare <form> would submit natively and reload the page) */
+  protected readonly form = new FormGroup({ code: this.code });
   readonly recovery = signal(false);
   readonly missing = signal(false);
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
