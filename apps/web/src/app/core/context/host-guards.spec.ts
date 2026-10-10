@@ -10,7 +10,7 @@ import { billingOnlyAccess, centerHostOnly, platformHostOnly } from './host-guar
 /** Runs a canMatch guard against a fake AppContext. */
 function match(guard: typeof billingOnlyAccess, platform: boolean, access: AccessMode): unknown {
   const injector = Injector.create({ providers: [{ provide: AppContext, useValue: { isPlatform: () => platform, access: () => access } }] });
-  return runInInjectionContext(injector, () => guard({} as Route, [] as UrlSegment[]));
+  return runInInjectionContext(injector, () => guard({} as Route, [] as UrlSegment[], {} as Parameters<typeof guard>[2]));
 }
 
 describe('host and access guards', () => {
