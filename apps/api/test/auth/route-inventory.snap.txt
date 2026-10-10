@@ -119,6 +119,7 @@ POST    /api/platform/tenants/:id/suspend  platform  can=tenant:provision  Tenan
 GET     /api/pos/lookup  tenant  PosController.lookup
 GET     /api/pos/students/:studentId  tenant  PosController.student
 GET     /api/pos/summary  tenant  PosController.summary
+POST    /api/public/billing/odoo-events  any  public  OdooEventsController.receive
 GET     /api/public/center-logo  tenant  public  CenterLogoController.logo
 POST    /api/public/collect  any  public  PublicIntakeController.collect
 POST    /api/public/find-center/start  platform  public  FindCenterController.start

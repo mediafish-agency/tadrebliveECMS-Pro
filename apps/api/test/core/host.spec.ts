@@ -34,6 +34,12 @@ describe('route kind classification', () => {
     expect(isPublicPath('/internalx')).toBe(false);
     expect(classifyRequest('/internal/tls-ask', '127.0.0.1', P)).toBe('public');
     expect(classifyRequest('/api/public/health', 'demo.ecms.tadreb.live', P)).toBe('public');
+    // Phase 2: Odoo's signed billing doorbell, on whatever host the Odoo client's Callback URL names
+    expect(isPublicPath('/api/public/billing/odoo-events')).toBe(true);
+    expect(classifyRequest('/api/public/billing/odoo-events', '127.0.0.1', P)).toBe('public');
+    expect(classifyRequest('/api/public/billing/odoo-events', 'demo.ecms.tadreb.live', P)).toBe('public');
+    expect(isPublicPath('/api/public/billing')).toBe(false);
+    expect(isPublicPath('/api/public/billing/odoo-events/x')).toBe(false);
   });
   it('platform host vs center hosts', () => {
     expect(classifyRequest('/api/boot', 'ecms.tadreb.live', P)).toBe('platform');

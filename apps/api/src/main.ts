@@ -11,6 +11,10 @@ async function bootstrap() {
   const e = env();
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,
+    // keeps the exact request bytes as `req.rawBody` next to the parsed body: Odoo's billing doorbell is HMAC-signed
+    // over them (docs/ODOO-ECMS-API.md §11). configureApp() cannot set it (useBodyParser inherits this flag), and there is
+    // no shared test app factory: every HTTP spec of a raw-body route passes `{ rawBody: true }` to createNestApplication().
+    rawBody: true,
     // JSON lines in production (journald), with request ids added by the tenancy middleware / exception filter
     logger: new ConsoleLogger({ json: isProd(), prefix: 'ecms' }),
   });
