@@ -138,6 +138,9 @@ export function overrideOfEvent(e: Pick<SaasSubscriptionEventDto, 'kind' | 'deta
  */
 export const OVERRIDE_REFUSALS = [
   'billing_off', 'free_plan', 'not_a_trial', 'already_founding', 'not_founding', 'renewal_needs_price', 'same_state', 'when', 'days',
+  // Phase 2 (B3, billing ON): an override that must void an open invoice while a payment is pending on it; a plan change
+  // «at the renewal» that names another plan (only the period of the same plan changes there)
+  'payment_pending', 'renewal_same_plan',
 ] as const;
 export type OverrideRefusal = (typeof OVERRIDE_REFUSALS)[number];
 

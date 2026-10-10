@@ -316,7 +316,9 @@
       "renewal_needs_price": "A change at renewal needs a paying center and an active price for the chosen period. Choose Now or add the price first.",
       "same_state": "The center is already in this state.",
       "when": "A free plan applies now only, not at renewal.",
-      "days": "The number of days is 1 to 90."
+      "days": "The number of days is 1 to 90.",
+      "payment_pending": "A payment is pending on the center's invoice (a Fawry reference, for instance), so the invoice cannot be cancelled now. Wait for it to end, or cancel the reference on the invoice page first.",
+      "renewal_same_plan": "At the renewal only the billing period of the same plan changes. To change the plan, choose “Now”."
     },
     "detail": {
       "days": "Days added: {{n}}",
@@ -448,14 +450,16 @@
       "lifecycle": "Subscription lifecycle",
       "enforcement": "Restrictions",
       "otp": "Verification codes",
-      "integrations": "Integrations"
+      "integrations": "Integrations",
+      "billing": "Billing"
     },
     "hints": {
       "signup": "Signup mode and caps",
       "lifecycle": "Periods and grace",
       "enforcement": "Off, shadow or on",
       "otp": "Budgets and the message",
-      "integrations": "Odoo and tests"
+      "integrations": "Odoo and tests",
+      "billing": "Invoicing on/off and the test centers"
     },
     "signup": {
       "mode": "Signup mode",
@@ -609,7 +613,24 @@
         "whatsapp_debug_logging": "The WhatsApp account logs messages in debug mode; turn it off first so codes are never logged",
         "whatsapp_template_unusable": "The WhatsApp verification template is not approved or not usable",
         "whatsapp_failed": "WhatsApp delivery failed"
-      }
+      },
+      "lastCallbackAt": "Last signed callback from Odoo: {{at}}"
+    },
+    "billing": {
+      "enabled": "Collect payments from centers",
+      "enabledOn": "Centers can subscribe and pay through Fawry, and renewal invoices are issued automatically.",
+      "enabledOff": "Billing is off: “Subscribe now” shows “Contact us” and no invoice is issued. On the production server billing cannot be switched on before the billing readiness passes.",
+      "readinessFailed": "Billing was not switched on because these readiness items do not pass:",
+      "testTitle": "Test centers",
+      "testHint": "While Odoo runs the test environment, only these centers can be invoiced.",
+      "noTests": "No test centers.",
+      "addTest": "Add a test center",
+      "ownerOnly": "Only the platform owner can change the test centers.",
+      "readinessLink": "Billing readiness",
+      "openInvoices": "Subscription invoices",
+      "confirmTitle": "Switch billing on",
+      "confirmMessage": "Centers will be able to subscribe and pay, and renewal invoices will be issued automatically. Do you want to switch billing on?",
+      "confirmOk": "Switch billing on"
     }
   },
   "staff": {
@@ -710,6 +731,296 @@
       "off": "Off",
       "log": "Server log (development)",
       "odoo": "Through Odoo"
+    }
+  },
+  "billing": {
+    "title": "Subscription invoices",
+    "nav": {
+      "invoices": "Invoices",
+      "payments": "Payments",
+      "revenue": "Revenue",
+      "aging": "AR aging",
+      "reconciliation": "Reconciliation with Odoo"
+    },
+    "openInOdoo": "Open in Odoo",
+    "reconcileMismatch": "Does not match Odoo",
+    "pendingPayment": "Payment pending",
+    "vatIncluded": "VAT {{pct}} included",
+    "range": "{{from}} to {{to}}",
+    "currency": "EGP",
+    "testEnvNote": "These are the test environment's figures; they never mix with production's.",
+    "detail": {
+      "invoice": "Invoice",
+      "gross": "Amount incl. VAT",
+      "residual": "Amount due",
+      "center": "Center",
+      "period": "Period",
+      "invoiceDate": "Invoice date",
+      "dueDate": "Due date",
+      "paidAt": "Paid on",
+      "cancelReason": "Cancel reason",
+      "pending": "Pending payment",
+      "until": "until {{at}}",
+      "offeredAt": "Payment offered on",
+      "createdBy": "Issued by",
+      "createdAt": "Created on",
+      "odoo": "In Odoo",
+      "odooHint": "A copy of the invoice in Odoo, the book of record",
+      "odooName": "Odoo number",
+      "odooState": "Move and payment state",
+      "untaxed": "Untaxed",
+      "tax": "VAT",
+      "total": "Total",
+      "overpaid": "Overpaid",
+      "lastPulled": "Last pulled from Odoo",
+      "notPosted": "Not posted in Odoo yet.",
+      "payments": "Payments",
+      "noPayments": "No payments recorded for this invoice.",
+      "events": "Events",
+      "noEvents": "No events.",
+      "badSignature": "Bad signature",
+      "ops": "Calls to Odoo",
+      "opsHint": "Every request goes to Odoo with a fixed key, so it never runs twice.",
+      "noOps": "No calls.",
+      "actions": "Actions",
+      "audited": "Every action needs a reason and is recorded in the audit log and on the center's subscription timeline."
+    },
+    "sources": {
+      "callback": "Odoo callback",
+      "poll": "Polling",
+      "return": "Payer's return",
+      "reconcile": "Nightly reconciliation",
+      "admin": "Admin action"
+    },
+    "actors": {
+      "system": "System",
+      "owner": "Center owner",
+      "admin": "Platform team"
+    },
+    "opStates": {
+      "pending": "Pending",
+      "in_flight": "Sending",
+      "in_doubt": "In doubt",
+      "done": "Done",
+      "failed": "Refused",
+      "dead": "Gave up"
+    },
+    "cols": {
+      "date": "Date",
+      "amount": "Amount",
+      "method": "Method",
+      "ref": "Reference",
+      "op": "Call",
+      "state": "State",
+      "attempts": "Attempts",
+      "updated": "Updated",
+      "month": "Month",
+      "invoice": "Invoice",
+      "center": "Center",
+      "dueDate": "Due date",
+      "overdue": "Days overdue",
+      "residual": "Amount due",
+      "subscription": "Subscription",
+      "finding": "Finding",
+      "ecms": "In ECMS",
+      "handled": "Handling",
+      "detected": "Detected"
+    },
+    "actions": {
+      "resync": "Resync",
+      "refresh-link": "Refresh pay link",
+      "cancel-reference": "Cancel reference",
+      "cancel": "Cancel invoice",
+      "credit": "Credit note",
+      "resyncHint": "Asks Odoo for the invoice now and runs the calls that gave up again under their own keys. Invoice:",
+      "refresh-linkHint": "Asks Odoo for a new pay link and stores it for the center owner. Invoice:",
+      "cancel-referenceHint": "Cancels the pending Fawry reference so the owner can pay another way. Invoice:",
+      "cancelHint": "Cancels the invoice in Odoo (or credits it when it is locked). A paid invoice is never cancelled. Invoice:",
+      "creditHint": "Odoo issues a credit note for the amount given. Invoice:",
+      "resyncShort": "Ask Odoo for the state now",
+      "refresh-linkShort": "A new pay link for the owner",
+      "cancel-referenceShort": "Cancel the pending reference",
+      "cancelShort": "Cancel an unpaid invoice",
+      "creditShort": "A credit note for part or all of it",
+      "creditPaidNote": "The invoice is paid: the money stays as the center's credit in Odoo and must be refunded by hand in Odoo or Fawry.",
+      "queued": "The request went to Odoo; the invoice updates when Odoo answers.",
+      "done": "Done"
+    },
+    "why": {
+      "notOpen": "Only for invoices that are due",
+      "noReference": "No payment is pending",
+      "paid": "The invoice is paid: use a credit note",
+      "void": "The invoice is void",
+      "paymentPending": "A payment is pending: cancel the reference first",
+      "notPosted": "Not posted in Odoo yet"
+    },
+    "fields": {
+      "amount": "Amount incl. VAT",
+      "amountHint": "Leave empty to credit everything not credited yet (at most {{max}}).",
+      "amountErrors": {
+        "positive": "Enter an amount above zero",
+        "decimals": "At most two decimals",
+        "ceiling": "More than the invoice total"
+      },
+      "reason": "Reason",
+      "reasonRequired": "Please give a reason"
+    },
+    "kinds": {
+      "initial": "First period",
+      "reactivation": "Reactivation",
+      "manual": "Manual invoice"
+    },
+    "issue": {
+      "button": "Issue an invoice",
+      "hint": "A new invoice is issued in Odoo for:",
+      "kind": "Invoice kind",
+      "kindHints": {
+        "initial": "The first paid period, e.g. a founding center moving to the paid plan",
+        "reactivation": "Reactivates a locked or ended center; the period starts on the issue date",
+        "manual": "A manual invoice with the same rules"
+      },
+      "period": "Billing period",
+      "periodStart": "First day of the period (optional)",
+      "periodStartHint": "Leave empty to apply the kind's rule.",
+      "submit": "Issue the invoice",
+      "done": "Invoice issued"
+    },
+    "center": {
+      "title": "Center invoices",
+      "all": "All invoices",
+      "none": "This center has no invoices.",
+      "payments": "Payments",
+      "paidOn": "Paid on {{date}}",
+      "dueOn": "Due on {{date}}"
+    },
+    "revenue": {
+      "subtitle": "By Cairo month, in the current Odoo environment",
+      "range": "Period",
+      "months": {
+        "3": "Last 3 months",
+        "6": "Last 6 months",
+        "12": "Last 12 months",
+        "24": "Last 24 months"
+      },
+      "collected": "Collected",
+      "paidCount": "Paid invoices: {{n}}",
+      "net": "Net of VAT",
+      "netHint": "Collected ÷ 1.14",
+      "vat": "VAT",
+      "vatHint": "Due on what was collected",
+      "invoiced": "Invoiced",
+      "invoiceCount": "Invoices: {{n}}",
+      "credited": "Credit notes",
+      "byMonth": "By month",
+      "byMonthHint": "Collected by payment date, invoiced by invoice date",
+      "total": "Total",
+      "creditedHint": "Credited: {{amount}}"
+    },
+    "aging": {
+      "subtitle": "Open invoices by days past their due date",
+      "asOf": "As of",
+      "buckets": {
+        "current": "Not due yet",
+        "1_30": "1–30 days late",
+        "31_60": "31–60 days late",
+        "61_90": "61–90 days late",
+        "90_plus": "Over 90 days late"
+      },
+      "count": "Invoices: {{n}}",
+      "rows": "Open invoices",
+      "total": "Total due: {{amount}}",
+      "none": "No open invoices."
+    },
+    "reconcile": {
+      "subtitle": "Every night at 03:00 Cairo time, the last 35 days of invoices are compared with Odoo",
+      "window": "Period",
+      "windows": {
+        "1": "Last day",
+        "7": "Last 7 days",
+        "35": "Last 35 days"
+      },
+      "never": "The reconciliation has not run yet",
+      "neverHint": "It runs every night once billing is on.",
+      "clean": "The last reconciliation was clean",
+      "findings": "The last reconciliation found issues",
+      "lastRun": "Last run: {{at}} · invoices compared: {{n}}",
+      "cleanNights": "Clean nights in a row",
+      "gateMet": "The shadow → enforcement gate is met.",
+      "gateHint": "7 clean nights in a row are needed before enforcement is switched on.",
+      "items": "Findings",
+      "itemsHint": "“Paid in Odoo” is fixed automatically; every other finding is an alert to follow up.",
+      "none": "No findings in this period.",
+      "fixed": "Fixed automatically",
+      "alert": "Alert",
+      "kinds": {
+        "odoo_paid_ecms_open": "Paid in Odoo, open in ECMS",
+        "ecms_paid_odoo_unpaid": "Paid in ECMS, unpaid in Odoo",
+        "amount_mismatch": "Amount mismatch",
+        "missing_in_odoo": "Missing in Odoo",
+        "cancelled_in_odoo": "Cancelled in Odoo",
+        "credited_in_odoo": "Credited in Odoo",
+        "overpaid": "Overpaid",
+        "environment_mismatch": "Environment mismatch"
+      },
+      "failed": "The last reconciliation did not complete",
+      "failedHint": "It runs again next night. Check the Odoo connection in Settings › Integrations."
+    },
+    "readiness": {
+      "title": "Billing readiness",
+      "hint": "Every required item must pass before billing can be switched on on the production server.",
+      "check": "Check readiness",
+      "ready": "Ready",
+      "notReady": "Not ready",
+      "informative": "For information",
+      "gateHint": "Billing cannot be switched on on the production server until the required items pass.",
+      "items": {
+        "odoo_configured": "Odoo connection set on the server",
+        "credentials": "API keys",
+        "callback_secret": "Callback signing secret",
+        "ping_recent": "Connection now",
+        "billing_addon": "Billing add-on in Odoo",
+        "journal": "Subscriptions journal",
+        "tax": "VAT 14% included",
+        "outstanding_account": "Outstanding payment accounts",
+        "portal_payment": "Payment in the customer portal",
+        "providers_enabled": "Payment providers enabled",
+        "prices_set": "Plan prices",
+        "products_synced": "Plan products in Odoo",
+        "totp_enrolled": "Two-step verification for owner and accounting",
+        "clock_skew": "Clock difference with Odoo",
+        "callback_seen": "A callback from Odoo received"
+      },
+      "fix": {
+        "totp_enrolled": "Set up two-step verification",
+        "prices_set": "Plans and prices"
+      }
+    },
+    "errors": {
+      "network": "We could not reach the server. Please try again.",
+      "billing_reason_required": "Please give a reason.",
+      "credit_amount_invalid": "The amount must be above zero and at most the invoice total.",
+      "payment_pending": "A payment is pending on the invoice. Cancel the reference first.",
+      "invoice_state_conflict": "The invoice changed meanwhile. Reload the page.",
+      "invoice_not_payable": "This is not possible in the invoice's current state.",
+      "no_pending_reference": "There is no pending reference on this invoice.",
+      "invoice_not_found": "Invoice not found",
+      "billing_unavailable": "Odoo did not answer now. The request is retried automatically; reload in a few minutes.",
+      "checkout_blocked": "An invoice cannot be issued for this center right now.",
+      "readiness_failed": "Billing cannot be switched on before the readiness checklist passes.",
+      "owner_only": "Only the platform owner can do this.",
+      "details_required": "The center owner has not entered the billing details yet.",
+      "forbidden": "You are not allowed to do this.",
+      "blocked": {
+        "billing_disabled": "Billing is off.",
+        "kill_switch": "Invoicing is stopped by the kill switch.",
+        "billing_not_ready": "No healthy Odoo connection in the last 24 hours.",
+        "test_tenant_only": "The center is not a test center and Odoo runs the test environment.",
+        "founding": "The center is a free founding center and is never invoiced.",
+        "plan_not_billable": "The center's plan is not invoiced.",
+        "price_not_set": "There is no active price for that billing period.",
+        "details_required": "The center owner has not entered the billing details yet.",
+        "invoice_open": "The center already has an open invoice."
+      }
     }
   }
 }

@@ -21,6 +21,8 @@ export const FORM_OVERRIDES: Record<string, () => Promise<Type<unknown>>> = {
   tenant: () => import('./admin/centers/center-detail.page').then((m) => m.CenterDetailPage),
   'saas-plan': () => import('./admin/plans/plan-edit.page').then((m) => m.PlanEditPage),
   lead: () => import('./admin/leads/lead.page').then((m) => m.LeadPage),
+  /** «فاتورة اشتراك» (W4): the invoice detail with its Odoo mirror, payments, events, ops and the console actions */
+  'saas-invoice': () => import('./admin/billing/invoice-detail.page').then((m) => m.InvoiceDetailPage),
   student: () => import('./students/student-form').then((m) => m.StudentForm),
   group: () => import('./groups/group-form').then((m) => m.GroupForm),
   'lms-subscription': () => import('./lms/lms-subscription-form').then((m) => m.LmsSubscriptionForm),

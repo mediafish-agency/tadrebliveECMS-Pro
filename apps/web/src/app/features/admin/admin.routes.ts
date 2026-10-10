@@ -26,4 +26,16 @@ export const ADMIN_ROUTES: Routes = [
   { path: 'staff', canActivate: [can('staff:manage')], loadComponent: () => import('./staff/staff.page').then((m) => m.StaffPage) },
   { path: 'audit', canActivate: [can('platform-audit:read')], loadComponent: () => import('./audit/audit.page').then((m) => m.AuditPage) },
   { path: 'health', canActivate: [can('ops-alert:read', 'tenant:provision')], loadComponent: () => import('./health/health.page').then((m) => m.HealthPage) },
+  // «فواتير الاشتراكات» (Phase 2, W4): the billing screens in their own layout; an invoice opens at /m/saas-invoice/:id
+  {
+    path: 'billing', canActivate: [can('saas-invoice:read')], loadComponent: () => import('./billing/billing-layout').then((m) => m.BillingLayout),
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'invoices' },
+      { path: 'invoices', loadComponent: () => import('./billing/billing-lists.page').then((m) => m.BillingInvoicesPage) },
+      { path: 'payments', loadComponent: () => import('./billing/billing-lists.page').then((m) => m.BillingPaymentsPage) },
+      { path: 'revenue', loadComponent: () => import('./billing/revenue.page').then((m) => m.BillingRevenuePage) },
+      { path: 'aging', loadComponent: () => import('./billing/aging.page').then((m) => m.BillingAgingPage) },
+      { path: 'reconciliation', loadComponent: () => import('./billing/reconciliation.page').then((m) => m.BillingReconciliationPage) },
+    ],
+  },
 ];
