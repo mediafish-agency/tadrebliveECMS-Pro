@@ -61,6 +61,15 @@ const WRITES_REFUSED_IN_READ_ONLY: Record<string, string> = {
   'PUT /api/users/:id/roles': 'users',
 };
 
+/**
+ * Routes on any host that refuse a center host by themselves: A4's two-step verification of the platform staff
+ * (`API.auth.totp.*`, 403 totp_platform_only on a center host). They need no access decision; listed ahead of A4's
+ * merge (a missing one is fine).
+ */
+const NOT_CENTER_ROUTES = new Set([
+  'POST /api/auth/totp/setup', 'POST /api/auth/totp/confirm', 'POST /api/auth/totp/disable', 'POST /api/auth/totp/recovery-codes',
+]);
+
 /** Writes that only read: open in read_only (B2's tags; B1 / B3 / A4 own /api/subscription* and /api/auth/*). */
 const READ_ONLY_SAFE = [
   'POST /api/lms/students/:id/lookup',
@@ -96,7 +105,7 @@ describe('access decisions («اشتراك المركز»)', () => {
   });
 
   it('every non-GET center route is tagged or listed as a write refused in read_only', () => {
-    const undecided = gated.filter((r) => !isRead(r) && !r.access && !(routeKey(r) in WRITES_REFUSED_IN_READ_ONLY));
+    const undecided = gated.filter((r) => !isRead(r) && !r.access && !(routeKey(r) in WRITES_REFUSED_IN_READ_ONLY) && !NOT_CENTER_ROUTES.has(routeKey(r)));
     expect(undecided.map((r) => `${routeKey(r)}  ${r.handler}`)).toEqual([]);
   });
 
