@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_USER_SETTINGS, PLATFORM_ROLES, SEEDED_ROLES, platformPermsFor, type PermUser, type UserSettings } from '@ecms/shared';
-import { CONTENT_HOME, KIOSK_HOME, PLATFORM_HOME, isSafeReturnUrl, landingUrl, platformHome } from './landing';
+import { CONTENT_HOME, KIOSK_HOME, PLATFORM_HOME, isSafeReturnUrl, landingUrl, platformHome, staffEntryHref } from './landing';
 
 const settings = (home: string): UserSettings => ({ ...DEFAULT_USER_SETTINGS, home });
 const user = (perms: string[], roles: string[] = ['secretary'], isOwner = false): PermUser => ({ isOwner, roles, perms });
@@ -57,5 +57,30 @@ describe('isSafeReturnUrl', () => {
     expect(isSafeReturnUrl('/login')).toBe(false);
     expect(isSafeReturnUrl('https://x')).toBe(false);
     expect(isSafeReturnUrl(null)).toBe(false);
+  });
+});
+
+describe('staffEntryHref: a center with its website on makes /admin the staff entry (Phase 3)', () => {
+  const on = { isPlatform: false, siteEnabled: true, baseHref: '/' };
+  it('no website (every center today), the platform, or already under /admin: navigate in-app exactly as before', () => {
+    for (const path of ['/', '/m/student', '/attendance', '/pos', '/kiosk']) {
+      expect(staffEntryHref(path, { ...on, siteEnabled: false }), path).toBeNull();
+      expect(staffEntryHref(path, { ...on, isPlatform: true }), path).toBeNull();
+      expect(staffEntryHref(path, { ...on, baseHref: '/admin' }), path).toBeNull();
+    }
+  });
+
+  it('website on, at the root base: one full load to /admin<path>', () => {
+    expect(staffEntryHref('/', on)).toBe('/admin');
+    expect(staffEntryHref('/m/student?q=1', on)).toBe('/admin/m/student?q=1');
+    expect(staffEntryHref(landingUrl(false, settings('/attendance'), user(['attendance:mark'])), on)).toBe('/admin/attendance');
+  });
+
+  it('the full-screen pages stay at the root (the reception PC and the door device bookmark them); nothing unsafe passes', () => {
+    for (const path of ['/pos', '/kiosk', '/print/cards?ids=1', '/print/receipt/3', landingUrl(false, null, user(kioskRole.permissions, ['kiosk']))]) {
+      expect(staffEntryHref(path, on), path).toBeNull();
+    }
+    for (const path of ['//evil.com', 'https://evil.com', '/login', '/\\evil']) expect(staffEntryHref(path, on), path).toBeNull();
+    expect(staffEntryHref('/positions', on)).toBe('/admin/positions'); // only /pos itself, not a prefix
   });
 });

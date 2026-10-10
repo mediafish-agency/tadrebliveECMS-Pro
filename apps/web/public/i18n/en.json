@@ -380,6 +380,13 @@
           "many": "New users: {{count}}"
         }
       },
+      "inquiry": {
+        "new": {
+          "title": "A new inquiry from the center’s website",
+          "body": "{{name}}",
+          "many": "New inquiries: {{count}}"
+        }
+      },
       "lms": {
         "sync_failed": {
           "title": "LMS sync failed",
