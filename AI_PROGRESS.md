@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-10 23:30 (Phase 2 deployed billing-off + production Odoo connected; Phase 3 starting, §6n). **PRODUCTION = ffe4a7f + Caddy (Phase 1 live + Phase 2 code with billing OFF; ECMS connected to the production Odoo api.tadreb.live in test mode)**; before it 7772309 (Phase 1 + iPhone fix + onboarding + signup language + Q1 hotfix); before it ec44c4e (Release 0 of the sales program: /admin base, backups, /design dev-only; before it reception screen /pos + self check-in kiosk /kiosk + student cards + money privacy for teachers; marks «الدرجات»: recitation / homework on the attendance sheet, exams, results link /s/, WhatsApp results; refunds; receipt logo / QR; LMS integration; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notifications + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). **IN PROGRESS: the sales & marketing program (§6n, docs/SAAS-PLAN.md) — Phase 1 LIVE since 2026-10-10 (M1.0: marketing site at ecms.tadreb.live, console at /admin).** All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
+> Read this first when resuming. Last updated: 2026-10-11 00:30 (Phase 3 step 0 `p3-0` built on saas-p3-0, not merged; Phase 2 deployed billing-off + production Odoo connected, §6n). **PRODUCTION = ffe4a7f + Caddy (Phase 1 live + Phase 2 code with billing OFF; ECMS connected to the production Odoo api.tadreb.live in test mode)**; before it 7772309 (Phase 1 + iPhone fix + onboarding + signup language + Q1 hotfix); before it ec44c4e (Release 0 of the sales program: /admin base, backups, /design dev-only; before it reception screen /pos + self check-in kiosk /kiosk + student cards + money privacy for teachers; marks «الدرجات»: recitation / homework on the attendance sheet, exams, results link /s/, WhatsApp results; refunds; receipt logo / QR; LMS integration; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notifications + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). **IN PROGRESS: the sales & marketing program (§6n, docs/SAAS-PLAN.md) — Phase 1 LIVE since 2026-10-10 (M1.0: marketing site at ecms.tadreb.live, console at /admin).** All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
 
 ## 1. Original task and final objectives
 - **Round 1:** a SaaS for Egyptian education centers.
@@ -430,6 +430,23 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
       review (table in CONTRACTS).
     - Gates: see the p2-0 report (typechecks clean; vitest 0 failed on fresh DBs; ng build initial 970.67 kB, +7.41 kB
       over 963.26 — the two registry models ≈ 6 kB; migrate + rerun no-op on a throw-away platform DB).
+  - **PHASE 3 STEP 0 `p3-0` BUILT (branch `saas-p3-0`, ~/ecms-wt/s-p30, from int 8ee72f7; 2026-10-11) — not merged.**
+    Contracts and seams only (no work-package features); everything in docs/CONTRACTS.md «Phase 3 (center websites) —
+    step 0 `p3-0`» (incl. 14 deviations from SAAS-DESIGN and the A5 / S2 / W5 / I2 / Q3 ownership table).
+    - Shared: `site/center-blocks.ts` (16 center blocks behind ONE `BlockCatalog` seam with the platform catalog;
+      guardian consent toggle + server stamp `stampGuardianConsents`; page kinds + paths), `site/center-dto.ts` (the
+      public-catalog whitelist + `forbiddenPublicKeys`, seat buckets, settings / builder / inquiry DTOs, the
+      `CenterSitePayload` snapshot), themes (`checkCenterTheme`: AA on-primary 4.5 etc.), exact `SITE_PATHS` +
+      `CENTER_NEVER_SITE_PATHS`, `site:edit` / `site:publish`, model `site-inquiry` «طلبات الالتحاق», `API.website.*`,
+      `API.publicSite.inquiries`, `TID.website`, `inquiry.new`, `BootResponse.siteEnabled`.
+    - DB: tenant **0013_center_site** (7 new tables, the settings singleton, admin + secretary grants; NOWAIT on
+      teachers / groups) and platform **0007_site_publications** (512 KB payload + one-step rollback, refresh queue,
+      `ecms_site_ro` column grants); run-twice specs. Production: deploy.sh runs both (expand-only).
+    - Seams: `CenterSiteModule` skeleton (501 until A5), `CENTER_PREVIEW_RENDERER` (a `t:<id>` preview renders on its
+      own center only), `site-kit/center-api.ts` (S2's bodies), ecms-site `site/center-seam.ts` (FAIL-OPEN to the SPA
+      index on null / throw / timeout), web `staffEntryHref` (site ON → sign-in at the root lands on `/admin`; site OFF
+      → exactly as today), lazy `settings/website` → `WEBSITE_ROUTES`, `center.css` entry, fonts IBM Plex Sans Arabic +
+      Tajawal (OFL).
   - **Production hotfix `saas-hotfix-q1`** (worktree s-a3, from int d96cc7e; ready, NOT deployed, 2026-10-10):
     - Live help text: platform migration **`0006_help_placeholders`** (data only, idempotent) — the four sentences with raw
       `{{n}}` / `{{name}}` (take-attendance, self-check-in-and-cards; AR + EN) become the seed's, in `body_md` and
