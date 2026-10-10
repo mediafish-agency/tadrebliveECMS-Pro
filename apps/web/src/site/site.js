@@ -22,7 +22,7 @@
   const d = document;
 
   /** @typedef {{ v: 1, lang: 'ar' | 'en', hostKind: 'platform' | 'center', pageType: string, consent: { version: number }, collect: boolean, rumSample: number, preview?: true }} SiteClientConfig */
-  /** @typedef {{ leads: string, collect: string, rum: string, formToken: string }} SiteApi */
+  /** @typedef {{ leads: string, collect: string, rum: string, formToken: string, inquiries?: string }} SiteApi */
   /** @typedef {{ version: number, analytics: boolean, marketing: boolean }} Consent */
 
   /** @param {string} id */
@@ -715,5 +715,180 @@
         busy(btn, false);
       }
     });
+  }
+  /* ---------------------------------------------------------------- center sites (Phase 3, S2) */
+  // Everything below finds its markup only on a center site's pages (site-kit/blocks/center/**): the platform's pages
+  // carry none of these hooks, so nothing changes there.
+
+  // the inquiry / registration form «طلبات الالتحاق»: the time trap token, the JSON post, inline errors, the success in
+  // place; without this script the form posts to API.publicSite.inquiriesForm and the API answers 303 with ?sent=1 / ?error=
+  for (const form of /** @type {NodeListOf<HTMLFormElement>} */ (d.querySelectorAll('form[data-inquiry-form]'))) {
+    void tokenNow();
+    const statusBox = /** @type {HTMLElement | null} */ (form.querySelector('[data-form-status]'));
+    const success = /** @type {HTMLElement | null} */ (form.parentElement && form.parentElement.querySelector('[data-form-success]'));
+    const el = (/** @type {string} */ name) => /** @type {HTMLInputElement | null} */ (form.elements.namedItem(name));
+    const val = (/** @type {string} */ name) => (el(name)?.value || '').trim();
+    const id = (/** @type {string} */ name) => {
+      const n = Number(val(name));
+      return Number.isSafeInteger(n) && n > 0 ? n : null;
+    };
+    // the course chosen on its page («سجّل الآن» → /register?course=<slug>)
+    const chosen = new URLSearchParams(location.search).get('course');
+    const course = form.elements.namedItem('courseSlug');
+    if (chosen && course instanceof HTMLSelectElement && [...course.options].some((o) => o.value === chosen)) course.value = chosen;
+
+    /** The checks of the form, with the same messages as the renderer; the first invalid field gets the focus. */
+    function validate() {
+      let firstBad = /** @type {HTMLElement | null} */ (null);
+      for (const field of /** @type {NodeListOf<HTMLInputElement>} */ (form.querySelectorAll('.form-grid input, .form-grid select, .form-grid textarea, input[name="consent"]'))) {
+        const v = field.type === 'checkbox' ? '' : field.value.trim();
+        let msg = '';
+        if (field.type === 'checkbox') msg = field.required && !field.checked ? t('eConsent') : '';
+        else if (field.required && !v) msg = t('eRequired');
+        else if (field.name === 'studentName' && v.length < 2) msg = t('eName');
+        else if ((field.name === 'phone' || field.name === 'guardianPhone') && v && !egMobile(v)) msg = t('ePhone');
+        fieldError(field, msg);
+        if (msg && !firstBad) firstBad = field;
+      }
+      if (firstBad) firstBad.focus();
+      return !firstBad;
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      status(statusBox, '');
+      if (!validate()) return;
+      const btn = /** @type {HTMLButtonElement | null} */ (form.querySelector('button[type="submit"]'));
+      busy(btn, true);
+      const guardianPhone = val('guardianPhone');
+      const body = {
+        kind: form.getAttribute('data-inquiry-form') === 'registration' ? 'registration' : 'inquiry',
+        studentName: val('studentName'), guardianName: val('guardianName') || null, phone: egMobile(val('phone')) || val('phone'),
+        guardianPhone: guardianPhone ? egMobile(guardianPhone) || guardianPhone : null, gradeId: id('gradeId'), subjectId: id('subjectId'),
+        courseSlug: val('courseSlug') || null, message: val('message') || null, sourcePath: location.pathname, utm: utm(), lang: cfg.lang,
+        consent: true, website: val('website'), formToken: await tokenNow(),
+      };
+      try {
+        const endpoint = form.getAttribute('data-endpoint') || API.inquiries || '/api/public/site/inquiries';
+        let r = await postJson(endpoint, body);
+        // the time trap refused the token (kept open too long, or sent within seconds): once more with a fresh one
+        const reason = (r.status === 422 || r.status === 400) && r.body.code === 'form_rejected' && r.body.details ? r.body.details.reason : null;
+        if (reason === 'expired' || reason === 'invalid' || reason === 'too_fast') {
+          if (reason === 'too_fast') await new Promise((done) => setTimeout(done, 3000));
+          else {
+            formToken = null;
+            body.formToken = await tokenNow();
+          }
+          r = await postJson(endpoint, body);
+        }
+        if (r.ok) {
+          form.hidden = true;
+          if (success) {
+            success.hidden = false;
+            success.focus();
+          }
+          return;
+        }
+        const code = r.body && r.body.code;
+        if (r.status === 429 || code === 'inquiry_rate_limited') status(statusBox, t('eRate'));
+        else if (r.status === 422 && Array.isArray(r.body.issues) && r.body.issues.length) {
+          let first = /** @type {HTMLElement | null} */ (null);
+          for (const issue of r.body.issues) {
+            const field = el(String(issue.path || '').split('.')[0] || '');
+            if (!field) continue;
+            fieldError(field, field.name === 'phone' || field.name === 'guardianPhone' ? t('ePhone') : t('eRequired'));
+            first ??= field;
+          }
+          if (first) first.focus();
+          else status(statusBox, t('eInvalid'));
+        } else status(statusBox, r.status === 422 ? t('eInvalid') : t('eServer'));
+      } catch {
+        status(statusBox, t('eNetwork'));
+      } finally {
+        busy(btn, false);
+      }
+    });
+  }
+
+  // the map facade: the embed (www.google.com, allowed by this page's frame-src only) loads after a click; without this
+  // script the button stays hidden and the link opens Google Maps
+  for (const box of /** @type {NodeListOf<HTMLElement>} */ (d.querySelectorAll('[data-map]'))) {
+    const q = box.getAttribute('data-map') || '';
+    const btn = /** @type {HTMLButtonElement | null} */ (box.querySelector('[data-map-load]'));
+    if (!btn || !/^-?\d{1,2}(\.\d{1,8})?,-?\d{1,3}(\.\d{1,8})?$/.test(q)) continue;
+    btn.hidden = false;
+    btn.addEventListener('click', () => {
+      const frame = d.createElement('iframe');
+      frame.src = `https://www.google.com/maps?q=${encodeURIComponent(q)}&z=16&output=embed`;
+      frame.title = box.getAttribute('data-map-title') || '';
+      frame.loading = 'lazy';
+      frame.referrerPolicy = 'strict-origin-when-cross-origin';
+      frame.className = 'map-frame';
+      const art = box.querySelector('.map-art');
+      if (art) art.replaceWith(frame);
+      else box.prepend(frame);
+      btn.hidden = true;
+      frame.focus();
+    });
+  }
+
+  // the gallery's lightbox: one modal <dialog> per gallery (Escape closes it, the arrow keys move in reading order,
+  // the focus returns to the picture); without this script each picture is a link to its file
+  const svg = (/** @type {string} */ path) => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
+  for (const list of /** @type {NodeListOf<HTMLElement>} */ (d.querySelectorAll('[data-gallery]'))) {
+    const links = /** @type {HTMLAnchorElement[]} */ ([...list.querySelectorAll('a[data-lightbox]')]);
+    if (!links.length || typeof HTMLDialogElement !== 'function') continue;
+    const dialog = d.createElement('dialog');
+    dialog.className = 'lightbox';
+    const fig = d.createElement('figure');
+    const img = d.createElement('img');
+    const cap = d.createElement('figcaption');
+    fig.append(img, cap);
+    const button = (/** @type {string} */ cls, /** @type {string} */ label, /** @type {string} */ path) => {
+      const b = d.createElement('button');
+      b.type = 'button';
+      b.className = cls;
+      b.setAttribute('aria-label', label);
+      b.innerHTML = svg(path);
+      return b;
+    };
+    const close = button('lb-close', t('close'), 'M18 6 6 18M6 6l12 12');
+    const prev = button('lb-prev', t('prev'), 'm15 18-6-6 6-6');
+    const next = button('lb-next', t('next'), 'm9 18 6-6-6-6');
+    dialog.append(fig, close, prev, next);
+    if (links.length < 2) { prev.hidden = true; next.hidden = true; }
+    d.body.append(dialog);
+    let at = 0;
+    /** @type {HTMLElement | null} */
+    let opener = null;
+    const show = (/** @type {number} */ i) => {
+      at = (i + links.length) % links.length;
+      const a = /** @type {HTMLAnchorElement} */ (links[at]);
+      const thumb = a.querySelector('img');
+      img.src = a.href;
+      img.alt = thumb ? thumb.alt : '';
+      const caption = a.closest('figure')?.querySelector('figcaption');
+      cap.textContent = caption ? caption.textContent : '';
+      dialog.setAttribute('aria-label', img.alt || cap.textContent || t('close'));
+    };
+    links.forEach((a, i) => a.addEventListener('click', (e) => {
+      e.preventDefault();
+      opener = a;
+      show(i);
+      dialog.showModal();
+      close.focus();
+    }));
+    close.addEventListener('click', () => dialog.close());
+    prev.addEventListener('click', () => show(at - 1));
+    next.addEventListener('click', () => show(at + 1));
+    const rtl = d.documentElement.dir === 'rtl';
+    dialog.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      show(at + ((e.key === 'ArrowRight') !== rtl ? 1 : -1));
+    });
+    // a click on the dark area around the picture closes it
+    dialog.addEventListener('click', (e) => { if (e.target === dialog || e.target === fig) dialog.close(); });
+    dialog.addEventListener('close', () => { if (opener && d.contains(opener)) opener.focus(); });
   }
 })();

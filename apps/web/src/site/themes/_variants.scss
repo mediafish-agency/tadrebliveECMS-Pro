@@ -1,0 +1,90 @@
+// The four themes' fixed looks (S2; @ecms/shared SITE_THEMES: headerStyle, buttonShape, shadow, and each theme's
+// ornament), keyed on the `<html>` attributes site-kit writes. The colours always come from the `--s-*` tokens, so a
+// center's own primary / accent / corner style apply to every variant.
+
+/* ---------------------------------------------------------------- header styles */
+[data-header='solid'] { --s-header-bg: var(--s-surface); --s-header-line: var(--s-line); }
+[data-header='light'] { --s-header-bg: var(--s-surface-2); --s-header-line: transparent; }
+[data-header='brand'] {
+  --s-header-bg: var(--s-primary); --s-header-ink: var(--s-on-primary); --s-header-line: transparent; --s-header-current: var(--s-on-primary);
+  --s-mono-bg: var(--s-on-primary); --s-mono-ink: var(--s-primary);
+}
+// on a brand header the header's own CTA is the inverse button (the page's primary colour IS the header)
+[data-header='brand'] .site-header .header-actions > .btn-primary { background: var(--s-surface); color: var(--s-ink); }
+[data-header='brand'] .site-header .header-actions > .btn-primary:hover { background: color-mix(in srgb, var(--s-surface) 88%, var(--s-ink)); }
+[data-header='brand'] .site-header :focus-visible { outline-color: var(--s-on-primary); }
+// the light header sits on the hero's own surface: a hairline appears once the page scrolls
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    [data-header='light'] .site-header { animation: header-lift linear both; animation-timeline: scroll(root); animation-range: 0 120px; }
+    @keyframes header-lift { to { border-block-end-color: var(--s-line); } }
+  }
+}
+
+/* ---------------------------------------------------------------- button shapes */
+[data-buttons='square'] { --s-btn-radius: min(var(--s-radius), 4px); }
+[data-buttons='rounded'] { --s-btn-radius: min(var(--s-radius), 14px); }
+[data-buttons='pill'] { --s-btn-radius: 999px; }
+
+/* ---------------------------------------------------------------- shadows */
+[data-shadow='none'] { --s-card-shadow: none; --s-card-shadow-hover: none; --s-card-border: var(--s-line); }
+[data-shadow='none'] .card:has(.card-link-main):hover { border-color: var(--s-line-strong); }
+[data-shadow='soft'] { --s-card-shadow: var(--s-elev-1); --s-card-shadow-hover: var(--s-elev-2); }
+[data-shadow='lifted'] { --s-card-shadow: var(--s-elev-2); --s-card-shadow-hover: var(--s-elev-3); }
+@media (prefers-reduced-motion: no-preference) {
+  [data-shadow='lifted'] .card:has(.card-link-main):hover { transform: translateY(-3px); }
+}
+
+/* ---------------------------------------------------------------- «إشارة»: the tadreb.live chevron, red only for actions */
+[data-theme='signal'] .mark {
+  inline-size: 0.32em; block-size: 0.46em; background: var(--s-primary);
+  clip-path: polygon(0 0, 100% 41.4%, 100% 58.4%, 0 100%, 0 82.3%, 74.7% 49.5%, 0 16.9%);
+}
+[data-theme='signal'][dir='rtl'] .mark { transform: scaleX(-1); }
+// red is never a background (docs/DESIGN.md §9.4): the brand band of «إشارة» is the ink band
+[data-theme='signal'] .band-brand { background: var(--s-ink); color: var(--s-on-ink); }
+[data-theme='signal'] .band-ink .btn-inverse, [data-theme='signal'] .band-brand .btn-inverse { background: var(--s-primary); color: var(--s-on-primary); }
+[data-theme='signal'] .band-ink .btn-inverse:hover, [data-theme='signal'] .band-brand .btn-inverse:hover { background: var(--s-primary-hover); }
+[data-theme='signal'] .c-hero.band-paper { background-image: radial-gradient(color-mix(in srgb, var(--s-ink) 7%, transparent) 1px, transparent 1.2px); background-size: 18px 18px; }
+[data-theme='signal'] .hero-img { box-shadow: 0 0 0 1px rgb(24 24 24 / 10%), 0 40px 80px -32px rgb(24 24 24 / 34%), 0 16px 32px -16px rgb(24 24 24 / 18%); }
+
+/* ---------------------------------------------------------------- «أكاديمي»: navy and gold, formal rules */
+[data-theme='academic'] .mark { inline-size: 4px; block-size: 0.9em; align-self: center; background: var(--s-accent); border-radius: 1px; }
+[data-theme='academic'] .section-head .s-title { padding-block-end: var(--s-3); border-block-end: 1px solid var(--s-line); }
+[data-theme='academic'] .section-head.center .s-title { border: 0; padding: 0; }
+[data-theme='academic'] .hero-img { box-shadow: none; outline: 1px solid var(--s-accent); outline-offset: 10px; }
+[data-theme='academic'] .eyebrow { border-radius: 2px; box-shadow: inset 0 0 0 1px var(--s-accent); background: transparent; }
+[data-theme='academic'] .hero-image .eyebrow { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6); }
+[data-theme='academic'] .card { border-block-start: 3px solid var(--s-accent); }
+[data-theme='academic'] .stat-value { color: var(--s-primary); }
+[data-theme='academic'] .band-ink .stat-value, [data-theme='academic'] .band-brand .stat-value { color: inherit; }
+[data-theme='academic'] .gtab-bar span, [data-theme='academic'] .social-link, [data-theme='academic'] .chip, [data-theme='academic'] .seat { border-radius: 3px; }
+[data-theme='academic'] .page-head { border-block-end: 3px solid var(--s-accent); }
+
+/* ---------------------------------------------------------------- «نضارة»: teal and coral, soft and round */
+[data-theme='fresh'] .mark { inline-size: 0.5em; block-size: 0.5em; border-radius: 50%; background: var(--s-accent); box-shadow: 0.32em 0 0 -0.08em color-mix(in srgb, var(--s-primary) 70%, transparent); }
+[data-theme='fresh'][dir='rtl'] .mark { box-shadow: -0.32em 0 0 -0.08em color-mix(in srgb, var(--s-primary) 70%, transparent); margin-inline-end: 0.16em; }
+[data-theme='fresh'][dir='ltr'] .mark { margin-inline-end: 0.16em; }
+[data-theme='fresh'] .c-hero.band-paper, [data-theme='fresh'] .page-head {
+  background-image:
+    radial-gradient(circle at 92% 12%, color-mix(in srgb, var(--s-accent) 16%, transparent) 0 120px, transparent 121px),
+    radial-gradient(circle at 6% 88%, color-mix(in srgb, var(--s-primary) 12%, transparent) 0 90px, transparent 91px);
+}
+[data-theme='fresh'] .hero-img { border-radius: 40px 40px 40px 140px; }
+[data-theme='fresh'][dir='rtl'] .hero-img { border-radius: 40px 40px 140px 40px; }
+[data-theme='fresh'] .stat-value { color: var(--s-primary); }
+[data-theme='fresh'] .band-ink .stat-value, [data-theme='fresh'] .band-brand .stat-value { color: inherit; }
+[data-theme='fresh'] .sched-day h3 { border-block-start-width: 0; background: var(--s-accent-tint); }
+[data-theme='fresh'] .avatar, [data-theme='fresh'] .ach-icon { background: color-mix(in srgb, var(--s-primary) 14%, var(--s-surface)); }
+
+/* ---------------------------------------------------------------- «هادئ»: monochrome and one accent, lines not boxes */
+[data-theme='minimal'] .mark { display: none; }
+[data-theme='minimal'] .c-hero.band-paper, [data-theme='minimal'] .page-head { background: var(--s-surface); border-block-end: 1px solid var(--s-line); }
+[data-theme='minimal'] .hero-img { box-shadow: none; }
+[data-theme='minimal'] .eyebrow { box-shadow: none; padding: 0; background: transparent; color: var(--s-accent); }
+[data-theme='minimal'] .hero-image .eyebrow { color: #fff; }
+[data-theme='minimal'] .section-head h2 { font-weight: 500; }
+[data-theme='minimal'] .link { text-decoration-color: var(--s-accent); }
+[data-theme='minimal'] .chip-accent { background: transparent; box-shadow: inset 0 0 0 1px var(--s-accent); }
+[data-theme='minimal'] .main-nav a[aria-current='page'] { box-shadow: inset 0 -2px 0 var(--s-accent); }
+[data-theme='minimal'] .highlights li, [data-theme='minimal'] .band-surface .highlights li { background: transparent; box-shadow: inset 0 0 0 1px var(--s-line); }

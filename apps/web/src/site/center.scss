@@ -1,16 +1,23 @@
 /*
- * The CENTER sites' stylesheet (Phase 3, docs/SAAS-DESIGN.md §6; p3-0 creates the entry, S2 owns it and
+ * The CENTER sites' stylesheet (Phase 3, docs/SAAS-DESIGN.md §6, docs/DESIGN.md §9.14; OWNER: S2, with
  * src/site/themes/**). Built by the Angular CLI as a global, NOT injected entry (angular.json: bundleName "center",
- * inject: false) → `browser/center.css` unhashed, like site.css; ecms-site links it on center pages as
- * `/center.css?v=<sha8>` (hashed at boot) — the marketing site's site.css never loads there, and this file never on the
- * platform. The theme reaches CSS only as the `--s-*` custom properties site-kit/themes.ts writes in one `:root{…}` rule
- * per page (validated hex / enum values: SiteThemeTokens + onPrimary, CenterThemeTokens); the font pairs are
+ * inject: false) → `browser/center.css`, unhashed like site.css; ecms-site links it on center pages as
+ * `/center.css?v=<sha8>` (hashed at boot). The marketing site's site.css never loads on a center page, and this file
+ * never on the platform.
+ *
+ * One stylesheet for the four themes «إشارة» «أكاديمي» «نضارة» «هادئ»: a center's palette reaches CSS ONLY as the
+ * `--s-*` custom properties site-kit/themes/center.ts writes in one `:root{…}` rule per page (validated hex / enum
+ * values), and the theme's fixed look (header style, button shape, shadow, title ornament) is keyed on the `<html>`
+ * attributes `data-theme` / `data-header` / `data-buttons` / `data-shadow` / `data-font`. The font pairs are
  * self-hosted (@fontsource-variable/rubik, @fontsource/ibm-plex-sans-arabic, @fontsource/tajawal: OFL), resolving as
- * ./media/*.woff2 next to the SPA's. Light only (v1), RTL first with logical properties, AA contrast by construction.
+ * ./media/*.woff2 next to the SPA's; only the pair a page uses is ever downloaded (and its body subset preloaded).
+ * Light only (v1), RTL first with logical properties, numbers left to right, every animation inside
+ * `prefers-reduced-motion: no-preference`.
  */
-:root {
-  --s-primary: #dc0022;
-  --s-on-primary: #ffffff;
-  --s-ink: #2b2b2b;
-  --s-surface: #ffffff;
-}
+@use 'themes/fonts';
+@use 'themes/tokens';
+@use 'themes/base';
+@use 'themes/chrome';
+@use 'themes/blocks';
+@use 'themes/forms';
+@use 'themes/variants';
