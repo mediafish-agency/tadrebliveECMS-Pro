@@ -1,7 +1,9 @@
 /**
  * The commerce jobs (docs/SAAS-DESIGN.md §1.2 "jobs"), one timer each, deferred after boot, never overlapping
  * themselves, off under tests (the specs call the services directly):
- *  - lifecycle tick         every 15 min (LifecycleService)
+ *  - lifecycle tick         every 15 min (LifecycleService): timers, and with billing ON the renewals (T-7 / T-14),
+ *                           the voids a pending payment held back (hourly) and the reminders (§4.5); the post-commit
+ *                           kicks (lifecycle/kicks.ts) are awaited at shutdown
  *  - signup sweep           every 15 min (SignupService.sweep: provisioning follow-up, expiry, abandoned leads)
  *  - Web Vitals flush       every 5 min, and at shutdown (RumService)
  *  - metrics rollup         every hour (MetricsService)
@@ -12,6 +14,7 @@ import { Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy }
 import { cairoToday } from '@ecms/shared';
 import { declareJob, recordJobRun } from '../platform/job-status.js';
 import { RumService } from './analytics/rum.js';
+import { LifecycleKicks } from './lifecycle/kicks.js';
 import { LifecycleService } from './lifecycle/lifecycle.service.js';
 import { MetricsService } from './metrics/metrics.service.js';
 import { RetentionService } from './retention/retention.service.js';
@@ -35,6 +38,7 @@ export class CommerceJobs implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly rum: RumService,
     private readonly metrics: MetricsService,
     private readonly retention: RetentionService,
+    private readonly kicks: LifecycleKicks,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -56,6 +60,7 @@ export class CommerceJobs implements OnApplicationBootstrap, OnModuleDestroy {
     for (const t of this.timers) clearInterval(t);
     this.timers.length = 0;
     if (commerceJobsEnabled()) await this.rum.flush().catch(() => undefined);
+    await this.kicks.idle();
   }
 
   private every(name: string, ms: number, fn: () => Promise<unknown>): void {

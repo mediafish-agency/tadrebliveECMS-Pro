@@ -8,7 +8,7 @@
  * The grace after an unpaid trial / period is anchored on the scheduled end (a late tick never lengthens it); the
  * read-only and locked windows start on the day the move happens (a restriction is never shortened by a late tick).
  */
-import { addDays, type LifecycleTimers, type SubscriptionEvent, type SubscriptionState } from '@ecms/shared';
+import { addDays, type LifecycleTimers, type SaasPeriod, type SubscriptionEvent, type SubscriptionState } from '@ecms/shared';
 
 export interface LifecycleDates {
   state: SubscriptionState;
@@ -75,3 +75,75 @@ export function payOffered(payOfferedAt: Date | null, now: Date, lc: Pick<Lifecy
 
 /** `exempt_until` is unset or has passed. */
 export const exemptOver = (exemptUntil: string | null, today: string): boolean => !exemptUntil || exemptUntil < today;
+
+/* ------------------------------------------------------------------ Phase 2 (billing ON): renewals and offers */
+
+/** Days before the period end a renewal invoice goes out: T-7 for a monthly period, T-14 for a yearly one (§4.4). */
+export const renewalLeadDays = (period: SaasPeriod | null, lc: Pick<LifecycleTimers, 'renewalLeadDaysMonthly' | 'renewalLeadDaysYearly'>): number =>
+  period === 'year' ? lc.renewalLeadDaysYearly : lc.renewalLeadDaysMonthly;
+
+/** The facts of a subscription a renewal depends on. */
+export interface RenewalFacts {
+  billingMode: 'free' | 'invoice';
+  state: SubscriptionState;
+  period: SaasPeriod | null;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+}
+
+/**
+ * The first day of the renewal that is due for issue `today`, or null. A paid period (current_period_end) that has not
+ * been cancelled renews from current_period_end + 1 once `today` reaches the period end − the lead days; the subscription
+ * is still running (active), or its renewal is overdue (past_due / read_only, e.g. after an environment switch voided it).
+ * Founding, trials (no paid period), cancelling, cancelled, locked and ended subscriptions never get one (a locked center
+ * pays a reactivation invoice, from the checkout).
+ */
+export function renewalStart(s: RenewalFacts, today: string, lc: LifecycleTimers): string | null {
+  if (s.billingMode !== 'invoice' || !s.currentPeriodEnd || s.cancelAtPeriodEnd) return null;
+  if (s.state !== 'active' && s.state !== 'past_due' && s.state !== 'read_only') return null;
+  if (today < addDays(s.currentPeriodEnd, -renewalLeadDays(s.period, lc))) return null;
+  return addDays(s.currentPeriodEnd, 1);
+}
+
+/** After a click on «الدفع الآن» the payer may be on the pay page: no restriction meanwhile (B1 pulls every 60 s for 2 h). */
+export const PAY_CLICK_GRACE_MS = 2 * 3_600_000;
+
+/** What the lifecycle reads of a pending / open invoice (billing_invoices; B1's row). */
+export interface InvoiceOfferFacts {
+  state: string;
+  reconcileStatus: string | null;
+  payUrl: string | null;
+  offeredAt: Date | null;
+  payClickedAt: Date | null;
+  pendingReference: { expires_at: string | null } | null;
+}
+
+/** The invoice can be paid from the owner's page: open in Odoo, its amount checked, a pay link (dto.ts invoicePayable, minus the pending reference). */
+export const invoiceOfferable = (i: InvoiceOfferFacts): boolean => i.state === 'open' && i.reconcileStatus !== 'mismatch' && !!i.payUrl;
+
+/**
+ * A payment may be under way: a Pay-at-Fawry reference that has not expired, or a click on «الدفع الآن» less than
+ * PAY_CLICK_GRACE_MS ago. A restriction waits (B1 refuses a void meanwhile too: `payment_pending`).
+ */
+export function paymentInProgress(i: InvoiceOfferFacts | null, now: Date): boolean {
+  if (!i || (i.state !== 'open' && i.state !== 'pending')) return false;
+  const p = i.pendingReference;
+  if (p && (!p.expires_at || Date.parse(p.expires_at) > now.getTime())) return true;
+  return !!i.payClickedAt && now.getTime() - i.payClickedAt.getTime() < PAY_CLICK_GRACE_MS;
+}
+
+/**
+ * When a way to pay was offered (§4.2 rule 1), for RESTRICT_OK:
+ *  - an invoice is pending / open (at most one per environment): it IS the way to pay — its `offered_at` counts only while
+ *    it can be paid (open, amount checked, a link); a pending one, or one with an amount mismatch, offers nothing;
+ *  - none, after a paid period (a renewal is due but missing, e.g. voided by the accountant): nothing was offered;
+ *  - none, for a lapsed trial: `pay_offered_at` (a delivered reminder or a page view while a checkout was possible), and
+ *    only while a checkout is possible now (`checkoutPossible`).
+ */
+export function offeredSince(
+  s: { currentPeriodEnd: string | null; payOfferedAt: Date | null }, live: InvoiceOfferFacts | null, checkoutPossible: boolean,
+): Date | null {
+  if (live) return invoiceOfferable(live) ? live.offeredAt : null;
+  if (s.currentPeriodEnd) return null;
+  return checkoutPossible ? s.payOfferedAt : null;
+}

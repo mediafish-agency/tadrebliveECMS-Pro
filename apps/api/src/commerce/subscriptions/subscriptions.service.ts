@@ -5,28 +5,36 @@
  * — invalidates the tenant resolver's cache after the commit (TenantResolver.invalidateTenant).
  *  - createSubscription()  inside TenantsService.create(), in the same transaction as the tenant row: a free plan
  *                          (founding) is `active` with no timers; a billable plan starts `trialing` (plan.trial_days);
- *  - applyDueEvent()       one lifecycle step (lifecycle/lifecycle.job.ts): the due timer event through
+ *  - applyDueEvent()       one lifecycle step (lifecycle/lifecycle.service.ts): the due timer event through
  *                          nextSubscriptionState() — with billing off (Phase 1) a trial ends in `past_due` with full
  *                          access and nothing restricts (enforcement off: blocked; shadow: a `shadow_transition`
- *                          event and an alert, access untouched);
+ *                          event and an alert, access untouched). With billing ON the lifecycle passes DueStepHooks
+ *                          (lifecycle/subscription-billing.ts): RESTRICT_OK per center (billing ready for it, the
+ *                          offer of the open invoice / the trial, no payment under way) and the voids at the lock;
+ *  - applyPaid()           a paid invoice (B3's SubscriptionPaymentSink, inside B1's apply transaction): → active,
+ *                          the period extended monotonically (greatest), exactly once per invoice (the `paid` event);
+ *  - invoiceVoided()       an open invoice was voided: the trial's pay offer is forgotten (a NEW offer is needed);
+ *  - setCancelAtPeriodEnd() POST /api/subscription/cancel (the owner): cancel at the period end, or keep;
  *  - override()            the admin overrides of §4.6 (audited in platform_audit and subscription_events); a forced
- *                          state that reduces access is refused while billing is off (§4.2 rule 6);
+ *                          state that reduces access is refused while billing is off (§4.2 rule 6); OverrideHooks
+ *                          (billing ON) void what the new plan / state must not leave payable;
  *  - centerView() / detail()  GET /api/subscription (owner) and the console's subscription panel;
  *  - assertInvoiceable()   a free plan (founding) is never invoiced (§4.2 rule 5; Phase 2's checkout calls it).
  */
 import { Injectable } from '@nestjs/common';
 import {
   SAAS_FOUNDING_PLAN, SAAS_STANDARD_PLAN, accessFor, addDays, cairoToday, isAccessRestriction, nextSubscriptionState, type AccessMode,
-  type CenterSubscriptionView, type LifecycleTimers, type SaasPeriod, type SaasSubscriptionDetail, type SaasSubscriptionDto,
-  type SaasSubscriptionEventDto, type SubscriptionActor, type SubscriptionEventKind, type SubscriptionOverride, type SubscriptionOverrideRequest,
-  type SubscriptionState, type TenantSource, type TransitionResult,
+  type CenterSubscriptionView, type LifecycleTimers, type RestrictBlock, type SaasCancelSubscriptionRequest, type SaasPeriod, type SaasSubscriptionDetail,
+  type SaasSubscriptionDto, type SaasSubscriptionEventDto, type SubscriptionActor, type SubscriptionEventKind, type SubscriptionOverride,
+  type SubscriptionOverrideRequest, type SubscriptionState, type TenantSource, type TransitionResult,
 } from '@ecms/shared';
 import { and, desc, eq, gte, ne, sql } from 'drizzle-orm';
 import { env } from '../../config/env.js';
 import { runInPlatformTx } from '../../core/tenancy/tenant-context.js';
 import { TenantResolver } from '../../core/tenancy/tenant-resolver.service.js';
-import { saasSubscriptions, subscriptionEvents, tenants } from '../../db/platform.schema.js';
+import { saasPlanPrices, saasSubscriptions, subscriptionEvents, tenants } from '../../db/platform.schema.js';
 import type { PlatformConn } from '../../db/types.js';
+import type { PaidInvoiceFacts, VoidedInvoiceFacts } from '../billing/contracts.js';
 import { afterCommit } from '../../modules/notifications/bus.js';
 import { platformAuditLog } from '../../platform/audit.js';
 import { raiseOpsAlert } from '../../platform/ops-alerts.js';
@@ -55,6 +63,45 @@ export interface TickContext {
   lifecycle: LifecycleTimers;
 }
 
+/**
+ * What the lifecycle adds to a due step when billing is ON (lifecycle/subscription-billing.ts). Without hooks
+ * applyDueEvent() applies the Phase 1 rules exactly (billing off: as live).
+ */
+export interface DueStepHooks {
+  /**
+   * RESTRICT_OK beyond the tick's settings, for THIS center (asked only when the due move would reduce access):
+   * billing ready for it (the tick's billingReady and the test-tenant allowlist), a way to pay offered offeredMinDays
+   * earlier (lifecycle.ts offeredSince), and whether a payment is under way (a live Pay-at-Fawry reference, a recent
+   * «الدفع الآن» click) — a restriction then waits.
+   */
+  restrictFacts(tx: PlatformConn, s: SubscriptionRow, now: Date): Promise<{ billingReady: boolean; payOffered: boolean; paymentPending: boolean }>;
+  /** After a move was written, in the same transaction (the voids at the lock / a cancellation); returns details for the event. */
+  afterMove(tx: PlatformConn, s: SubscriptionRow, from: SubscriptionState, to: SubscriptionState): Promise<Record<string, unknown> | null>;
+}
+
+/** A due step's outcome: nextSubscriptionState()'s, or blocked because a payment is under way. */
+export type DueStepResult = TransitionResult | { kind: 'blocked'; from: SubscriptionState; to: SubscriptionState; reason: RestrictBlock | 'payment_pending' };
+
+/** The admin overrides' billing side (billing ON): called with the computed patch before it is written, same transaction. */
+export interface OverrideHooks {
+  onOverride(tx: PlatformConn, s: SubscriptionRow, action: SubscriptionOverride, patch: Partial<SubscriptionRow>, actor: SubscriptionActor): Promise<Record<string, unknown> | null>;
+}
+
+/** The owner's cancellation's billing side: void the open renewal (`owner`), same transaction. */
+export interface CancelHooks {
+  voidRenewal(tx: PlatformConn, s: SubscriptionRow, actor: SubscriptionActor): Promise<Record<string, unknown> | null>;
+}
+
+/** The outcome of applyPaid() (the sink raises the alerts and sends the notifications after the commit). */
+export type PaidOutcome =
+  | { kind: 'applied'; tenantId: number; from: SubscriptionState; to: SubscriptionState; extended: boolean; reactivated: boolean }
+  /** this invoice was already applied (the `paid` event exists): nothing changed */
+  | { kind: 'duplicate' }
+  /** a free (founding) subscription: never invoiced, so the money is recorded and a human refunds it */
+  | { kind: 'free_plan'; tenantId: number }
+  /** the invoice covers no day after the current period end: recorded, nothing extended or moved */
+  | { kind: 'no_extension'; tenantId: number };
+
 const CLEARED_TIMERS = { graceEndsAt: null, readOnlyEndsAt: null, lockedEndsAt: null } as const;
 
 /** The subscription DTO of the console (center-detail «الاشتراك» panel). */
@@ -66,6 +113,24 @@ export function subscriptionDto(s: SubscriptionRow, plan: Pick<PlanRow, 'code' |
     exemptUntil: s.exemptUntil, payOfferedAt: s.payOfferedAt?.toISOString() ?? null, version: s.version,
   };
 }
+
+/**
+ * B3's additions to GET API.saas.subscription (Phase 2; a superset of @ecms/shared CenterSubscriptionView — proposed to
+ * the lead for commerce.ts, the web reads them as optional until then).
+ */
+export interface CenterSubscriptionBilling {
+  /** the first day of the last paid period (Cairo date) */
+  currentPeriodStart: string | null;
+  /** a monthly ↔ yearly change waiting for the next renewal (next_price_id), else null */
+  nextPeriod: SaasPeriod | null;
+  /** «إلغاء الاشتراك» (POST API.saas.subscriptionBilling.cancel {cancel: true}) is possible: a paid period runs and no cancellation is set */
+  cancellable: boolean;
+}
+export type CenterSubscriptionViewB3 = CenterSubscriptionView & CenterSubscriptionBilling;
+
+/** A paid, running period that is not set to cancel yet (the owner may cancel at its end). */
+export const cancellable = (s: Pick<SubscriptionRow, 'billingMode' | 'state' | 'currentPeriodEnd' | 'cancelAtPeriodEnd'>, today: string): boolean =>
+  s.billingMode === 'invoice' && s.state === 'active' && !!s.currentPeriodEnd && s.currentPeriodEnd >= today && !s.cancelAtPeriodEnd;
 
 export interface EventInput {
   kind: SubscriptionEventKind;
@@ -169,21 +234,28 @@ export class SubscriptionsService {
    * move → state, timers, event, access; shadow → one `shadow_transition` event per target (+ an alert); blocked /
    * none → nothing (the next tick tries again).
    */
-  async applyDueEvent(subscriptionId: number, c: TickContext, now: Date = new Date()): Promise<TransitionResult | null> {
+  async applyDueEvent(subscriptionId: number, c: TickContext, now: Date = new Date(), hooks?: DueStepHooks): Promise<DueStepResult | null> {
     const today = cairoToday(now);
     let shadowAlert: { tenantId: number; from: SubscriptionState; to: SubscriptionState } | null = null;
-    const result = await runInPlatformTx(async (tx) => {
+    const result = await runInPlatformTx(async (tx): Promise<DueStepResult | null> => {
       const [s] = await tx.select().from(saasSubscriptions).where(eq(saasSubscriptions.id, subscriptionId)).for('update');
       if (!s) return null;
       const event = dueEvent(s, today);
       if (!event) return null;
-      const r = nextSubscriptionState(s.state, event, {
-        billingMode: s.billingMode, enforcement: c.enforcement, billingReady: c.billingReady,
-        payOffered: payOffered(s.payOfferedAt, now, c.lifecycle), exemptOver: exemptOver(s.exemptUntil, today), cancelAtPeriodEnd: s.cancelAtPeriodEnd,
-      });
+      const base = {
+        billingMode: s.billingMode, enforcement: c.enforcement, exemptOver: exemptOver(s.exemptUntil, today), cancelAtPeriodEnd: s.cancelAtPeriodEnd,
+      };
+      let r: DueStepResult = nextSubscriptionState(s.state, event, { ...base, billingReady: c.billingReady, payOffered: payOffered(s.payOfferedAt, now, c.lifecycle) });
+      // billing ON: a due restriction is decided with THIS center's facts (asked only then: no queries for the rest)
+      if (hooks && c.enforcement !== 'off' && r.kind !== 'none' && isAccessRestriction(accessFor(r.from), accessFor(r.to))) {
+        const f = await hooks.restrictFacts(tx, s, now);
+        r = nextSubscriptionState(s.state, event, { ...base, billingReady: f.billingReady, payOffered: f.payOffered });
+        if (f.paymentPending && (r.kind === 'move' || r.kind === 'shadow')) r = { kind: 'blocked', from: r.from, to: r.to, reason: 'payment_pending' };
+      }
       if (r.kind === 'move') {
         await this.write(tx, s, { state: r.to, ...timersOnMove(s, r.to, today, c.lifecycle) });
-        await writeEvent(tx, s, { kind: 'state_changed', from: r.from, to: r.to, actor: 'system', reason: event, details: { event } });
+        const extra = hooks ? await hooks.afterMove(tx, s, r.from, r.to) : null;
+        await writeEvent(tx, s, { kind: 'state_changed', from: r.from, to: r.to, actor: 'system', reason: event, details: { event, ...extra } });
       } else if (r.kind === 'shadow') {
         const seen = await tx.select({ id: subscriptionEvents.id }).from(subscriptionEvents).where(and(
           eq(subscriptionEvents.subscriptionId, s.id), eq(subscriptionEvents.kind, 'shadow_transition'), eq(subscriptionEvents.toState, r.to),
@@ -202,25 +274,39 @@ export class SubscriptionsService {
     return result;
   }
 
-  /** GET API.saas.subscription (the center owner): state, dates, days left, and whether checkout is possible. */
-  async centerView(tenantId: number, opts: { markPayOffered?: boolean } = {}, now: Date = new Date()): Promise<CenterSubscriptionView> {
-    const s = await this.byTenant(tenantId);
+  /**
+   * GET API.saas.subscription (the center owner): state, dates, days left, whether billing is on — and B3's billing
+   * state (CenterSubscriptionBilling). `offerCheckout` (the owner's page view, billing ON): when it says a checkout is
+   * possible right now, a lapsed or running trial's `pay_offered_at` is set (a way to pay was offered, RESTRICT_OK).
+   */
+  async centerView(
+    tenantId: number, opts: { offerCheckout?: (s: SubscriptionRow) => Promise<boolean> } = {}, now: Date = new Date(),
+  ): Promise<CenterSubscriptionViewB3> {
+    let s = await this.byTenant(tenantId);
     if (!s) throw saasError('subscription_not_found');
     const plan = (await planById(s.planId))!;
     const { billing, brand } = await getSettings(['billing', 'brand']);
     const billingOn = billing.enabled && !env().BILLING_KILL_SWITCH;
     // a subscribe-page view offers a way to pay (RESTRICT_OK) — only once paying is actually possible
-    if (opts.markPayOffered && billingOn && s.billingMode === 'invoice' && !s.payOfferedAt && (s.state === 'trialing' || s.state === 'past_due')) {
+    if (opts.offerCheckout && billingOn && s.billingMode === 'invoice' && !s.payOfferedAt && (s.state === 'trialing' || s.state === 'past_due')
+      && !s.currentPeriodEnd && (await opts.offerCheckout(s))) {
       await runInPlatformTx(async (tx) => {
         await tx.update(saasSubscriptions).set({ payOfferedAt: now, version: sql`${saasSubscriptions.version} + 1`, updatedAt: now })
-          .where(and(eq(saasSubscriptions.id, s.id), sql`${saasSubscriptions.payOfferedAt} is null`));
+          .where(and(eq(saasSubscriptions.id, s!.id), sql`${saasSubscriptions.payOfferedAt} is null`));
       });
+      s = { ...s, payOfferedAt: now };
+    }
+    let nextPeriod: SaasPeriod | null = null;
+    if (s.nextPriceId && s.nextPriceId !== s.priceId) {
+      const [p] = await platformConn().select({ period: saasPlanPrices.period }).from(saasPlanPrices).where(eq(saasPlanPrices.id, s.nextPriceId)).limit(1);
+      nextPeriod = p?.period ?? null;
     }
     return {
       state: s.state, access: accessFor(s.state), plan: { code: plan.code, name: plan.name }, billingMode: s.billingMode, period: s.period,
       trialEndsAt: s.trialEndsAt, currentPeriodEnd: s.currentPeriodEnd, graceEndsAt: s.graceEndsAt, readOnlyEndsAt: s.readOnlyEndsAt,
       lockedEndsAt: s.lockedEndsAt, cancelAtPeriodEnd: s.cancelAtPeriodEnd, daysLeft: daysLeft(s, cairoToday(now)), billingEnabled: billingOn,
       contactWhatsApp: brand.salesWhatsApp,
+      currentPeriodStart: s.currentPeriodStart, nextPeriod, cancellable: cancellable(s, cairoToday(now)),
     };
   }
 
@@ -245,7 +331,9 @@ export class SubscriptionsService {
    * `subscription:override` otherwise) and the body (a reason is required). 409 subscription_override_invalid when the
    * action makes no sense in the current state; a free (founding) subscription only ever is `active`.
    */
-  async override(tenantId: number, action: SubscriptionOverride, body: SubscriptionOverrideRequest, adminId: number): Promise<SaasSubscriptionDetail> {
+  async override(
+    tenantId: number, action: SubscriptionOverride, body: SubscriptionOverrideRequest, adminId: number, hooks?: OverrideHooks,
+  ): Promise<SaasSubscriptionDetail> {
     const actor: SubscriptionActor = `admin:${adminId}`;
     const today = cairoToday();
     const invalid = (why: string) => saasError('subscription_override_invalid', { action, why });
@@ -338,6 +426,9 @@ export class SubscriptionsService {
       }
 
       const before = s.state;
+      // billing ON: what the new plan / state must not leave payable is voided first (a pending payment refuses the override)
+      const billing = hooks && action !== 'note' && action !== 'exempt' ? await hooks.onOverride(tx, s, action, patch, actor) : null;
+      if (billing) details['billing'] = billing;
       if (Object.keys(patch).length) await this.write(tx, s, patch);
       const after = (patch.state ?? s.state) as SubscriptionState;
       await writeEvent(tx, s, {
@@ -347,6 +438,114 @@ export class SubscriptionsService {
     });
     await platformAuditLog(audit.action, tenantId, audit.details);
     return this.detail(tenantId);
+  }
+
+  /**
+   * A paid invoice (SubscriptionPaymentSink.onInvoicePaid, inside B1's apply transaction, right after its exactly-once
+   * `UPDATE billing_invoices … WHERE state = 'open'`). Under the subscription's row lock:
+   *  - exactly once per invoice: a second call for the same invoice finds its `paid` event and changes nothing;
+   *  - founding (free): never invoiced — the money is recorded (`paid` event, applied: false), nothing moves;
+   *  - the period as invoiced (fixed at issue: a trial paid during the trial from its end + 1, a renewal from the period
+   *    end + 1, a reactivation from its issue date), MONOTONIC: current_period_end = greatest(current, invoice end);
+   *    an invoice that adds no day after the current end changes nothing (recorded; the sink raises an alert);
+   *  - trialing / past_due / read_only / locked / cancelled / ended → active (nextSubscriptionState 'paid'), timers
+   *    cleared, a cancellation at the period end withdrawn (the owner paid for another period); price / period of the
+   *    invoice, next_price_id cleared once it is the one paid;
+   *  - events `paid` (+ `period_extended`, `state_changed`); tenants.access + the resolver invalidated after the commit.
+   */
+  async applyPaid(tx: PlatformConn, f: PaidInvoiceFacts, invoiceNo: string | null): Promise<PaidOutcome> {
+    const [s] = await tx.select().from(saasSubscriptions).where(eq(saasSubscriptions.id, f.subscriptionId)).for('update');
+    if (!s) throw new Error(`subscription ${f.subscriptionId} not found for paid invoice ${f.invoiceId}`);
+    if (s.tenantId !== f.tenantId) throw new Error(`paid invoice ${f.invoiceId}: tenant ${f.tenantId} does not own subscription ${s.id}`);
+    const seen = await tx.execute(sql`select 1 from subscription_events where tenant_id = ${s.tenantId} and subscription_id = ${s.id}
+      and kind = 'paid' and details->>'invoiceId' = ${String(f.invoiceId)} limit 1`);
+    if (seen.rows.length) return { kind: 'duplicate' };
+    const paid = {
+      invoiceId: f.invoiceId, number: invoiceNo, kind: f.kind, amount: f.amountTotal, environment: f.environment, period: f.period,
+      periodStart: f.periodStart, periodEnd: f.periodEnd,
+    };
+    if (s.billingMode === 'free') {
+      await writeEvent(tx, s, { kind: 'paid', from: s.state, to: s.state, actor: 'odoo', reason: f.kind, details: { ...paid, applied: false, why: 'free_plan' } });
+      return { kind: 'free_plan', tenantId: s.tenantId };
+    }
+    const extended = !s.currentPeriodEnd || f.periodEnd > s.currentPeriodEnd;
+    if (!extended) {
+      await writeEvent(tx, s, { kind: 'paid', from: s.state, to: s.state, actor: 'odoo', reason: f.kind, details: { ...paid, applied: false, why: 'no_extension' } });
+      return { kind: 'no_extension', tenantId: s.tenantId };
+    }
+    const r = nextSubscriptionState(s.state, 'paid', { billingMode: s.billingMode, enforcement: 'on', billingReady: true, payOffered: true, exemptOver: true });
+    const to: SubscriptionState = r.kind === 'move' ? r.to : s.state;
+    const reactivated = accessFor(s.state) !== 'full';
+    const patch: Patch = {
+      priceId: f.priceId, period: f.period, cancelAtPeriodEnd: false, currentPeriodStart: f.periodStart, currentPeriodEnd: f.periodEnd,
+      ...(s.nextPriceId === f.priceId ? { nextPriceId: null } : {}),
+      ...(r.kind === 'move' ? { state: r.to, ...CLEARED_TIMERS } : {}),
+    };
+    await this.write(tx, s, patch);
+    await writeEvent(tx, s, { kind: 'paid', from: s.state, to, actor: 'odoo', reason: f.kind, details: { ...paid, applied: true, reactivated } });
+    await writeEvent(tx, s, {
+      kind: 'period_extended', from: s.state, to, actor: 'odoo', reason: f.kind,
+      details: { invoiceId: f.invoiceId, from: s.currentPeriodEnd, to: f.periodEnd, periodStart: f.periodStart },
+    });
+    if (r.kind === 'move') await writeEvent(tx, s, { kind: 'state_changed', from: s.state, to, actor: 'odoo', reason: 'paid', details: { invoiceId: f.invoiceId } });
+    return { kind: 'applied', tenantId: s.tenantId, from: s.state, to, extended, reactivated };
+  }
+
+  /**
+   * An open invoice was voided (SubscriptionPaymentSink.onInvoiceVoided; inside the voiding transaction). Never moves a
+   * state. The offer it carried is gone with it (offered_at lives on the invoice); a trial's `pay_offered_at` is
+   * forgotten too, so a restriction needs a NEW offer at least offeredMinDays old. Returns the locked row (null when gone).
+   */
+  async invoiceVoided(tx: PlatformConn, f: VoidedInvoiceFacts): Promise<SubscriptionRow | null> {
+    const [s] = await tx.select().from(saasSubscriptions).where(eq(saasSubscriptions.id, f.subscriptionId)).for('update');
+    if (!s) return null;
+    if (s.payOfferedAt) {
+      await this.write(tx, s, { payOfferedAt: null });
+      await writeEvent(tx, s, {
+        kind: 'note', from: s.state, to: s.state, actor: 'system', reason: 'pay_offer_forgotten',
+        details: { invoiceId: f.invoiceId, kind: f.kind, cancelReason: f.reason, payOfferedAt: s.payOfferedAt.toISOString() },
+      });
+    }
+    return s;
+  }
+
+  /**
+   * POST API.saas.subscriptionBilling.cancel (the owner): `cancel: true` → cancel at the end of the running paid period
+   * (active only; the open renewal is voided, reason `owner`); `cancel: false` → keep it (only before the period
+   * ended; the renewal is issued again by the lifecycle). Idempotent. 409 subscription_override_invalid otherwise.
+   */
+  async setCancelAtPeriodEnd(tenantId: number, userId: number, req: SaasCancelSubscriptionRequest, hooks?: CancelHooks): Promise<void> {
+    const actor: SubscriptionActor = `owner:${userId}`;
+    const today = cairoToday();
+    const invalid = (why: string) => saasError('subscription_override_invalid', { action: 'cancel', why });
+    await runInPlatformTx(async (tx) => {
+      const [s] = await tx.select().from(saasSubscriptions).where(eq(saasSubscriptions.tenantId, tenantId)).for('update');
+      if (!s) throw saasError('subscription_not_found');
+      if (s.billingMode === 'free') throw invalid('free_plan');
+      const feedback = req.reason?.trim().slice(0, 500) || null;
+      if (req.cancel) {
+        if (s.cancelAtPeriodEnd && s.state === 'active') return;
+        if (!cancellable(s, today)) throw invalid(s.state === 'active' ? 'no_paid_period' : 'not_active');
+        const billing = hooks ? await hooks.voidRenewal(tx, s, actor) : null;
+        await this.write(tx, s, { cancelAtPeriodEnd: true });
+        await writeEvent(tx, s, {
+          kind: 'note', from: s.state, to: s.state, actor, reason: 'cancel_at_period_end',
+          details: { cancel: true, periodEnd: s.currentPeriodEnd, ...(feedback ? { feedback } : {}), ...(billing ? { billing } : {}) },
+        });
+      } else {
+        if (!s.cancelAtPeriodEnd) return;
+        if (s.state !== 'active') throw invalid('already_cancelled');
+        await this.write(tx, s, { cancelAtPeriodEnd: false });
+        await writeEvent(tx, s, { kind: 'note', from: s.state, to: s.state, actor, reason: 'cancel_withdrawn', details: { cancel: false } });
+      }
+    });
+  }
+
+  /** A delivered trial reminder offered a checkout (lifecycle/reminders.ts): `pay_offered_at` set once (RESTRICT_OK). `s` is locked. */
+  async markPayOffered(tx: PlatformConn, s: SubscriptionRow, at: Date): Promise<boolean> {
+    if (s.payOfferedAt) return false;
+    await this.write(tx, s, { payOfferedAt: at });
+    return true;
   }
 
   /** Update a locked row (version + 1); a state change sets the tenant's access mode (a no-op when it is already right). */
