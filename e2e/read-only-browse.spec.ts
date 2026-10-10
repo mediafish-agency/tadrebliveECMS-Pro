@@ -22,6 +22,13 @@ import { createCenter, uniqueCenter } from './helpers/platform.js';
 const TAG = 'قراءة';
 const NAMES = [`سارة ${TAG} أحمد`, `مريم ${TAG} محمود`, `يوسف ${TAG} علي`];
 
+/** billing back off once the spec is done (the other suites run with it off) */
+let restoreBilling: (() => Promise<void>) | null = null;
+test.afterEach(async () => {
+  await restoreBilling?.();
+  restoreBilling = null;
+});
+
 test('read_only: the owner browses lists, opens a record, groups and exports; a save is refused once, politely', async ({ page }) => {
   test.skip(!ENV.platformEmail || !ENV.platformPassword, 'set E2E_PLATFORM_EMAIL and E2E_PLATFORM_PASSWORD to provision a center');
   test.setTimeout(5 * 60_000);
@@ -42,7 +49,7 @@ test('read_only: the owner browses lists, opens a record, groups and exports; a 
 
   await test.step('the platform forces the center into read_only', async () => {
     const id = await platform.tenantId(center.slug);
-    await platform.enableBilling();
+    restoreBilling = await platform.enableBilling();
     await platform.forceState(id, 'read_only');
   });
 

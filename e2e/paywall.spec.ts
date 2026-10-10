@@ -21,6 +21,13 @@ const STAFF = { name: 'منى السكرتيرة', phone: '01123456785', passwor
 /** what the paywall must never start (the full shell's polling and streams) */
 const SHELL_CALLS = /\/api\/(notifications|lms|dashboard|onboarding)\b/;
 
+/** billing back off once the spec is done (the other suites run with it off) */
+let restoreBilling: (() => Promise<void>) | null = null;
+test.afterEach(async () => {
+  await restoreBilling?.();
+  restoreBilling = null;
+});
+
 test('billing_only: the owner gets the paywall and the subscription page, staff get the message; no 402 burst', async ({ page, browser }) => {
   test.skip(!ENV.platformEmail || !ENV.platformPassword, 'set E2E_PLATFORM_EMAIL and E2E_PLATFORM_PASSWORD to provision a center');
   test.setTimeout(5 * 60_000);
@@ -42,7 +49,7 @@ test('billing_only: the owner gets the paywall and the subscription page, staff 
 
   const tenantId = await test.step('the platform locks the center (billing_only)', async () => {
     const id = await platform.tenantId(center.slug);
-    await platform.enableBilling();
+    restoreBilling = await platform.enableBilling();
     await platform.forceState(id, 'locked');
     return id;
   });

@@ -29,11 +29,19 @@ export class PlatformApi {
     return r.records[0]!.id as number;
   }
 
-  /** Billing on (a restriction needs it, §4.2 rule 6); a no-op when it already is. */
-  async enableBilling(): Promise<void> {
+  /**
+   * Billing on (a restriction needs it, §4.2 rule 6); a no-op when it already is. Returns what puts the setting back
+   * as it was (billing off again when this turned it on), for the spec's afterEach: the other suites run with it off.
+   */
+  async enableBilling(): Promise<() => Promise<void>> {
     const cur = await this.call<PlatformSettingDto<'billing'>>('GET', API.platform.settings('billing'));
-    if (cur.value.enabled) return;
+    if (cur.value.enabled) return async () => undefined;
     await this.call('PUT', API.platform.settings('billing'), { value: { ...cur.value, enabled: true }, version: cur.version });
+    return async () => {
+      const now = await this.call<PlatformSettingDto<'billing'>>('GET', API.platform.settings('billing'));
+      if (!now.value.enabled) return;
+      await this.call('PUT', API.platform.settings('billing'), { value: { ...now.value, enabled: false }, version: now.version });
+    };
   }
 
   /** «فرض حالة»: the subscription service writes tenants.access and the API forgets the cached center at once. */
