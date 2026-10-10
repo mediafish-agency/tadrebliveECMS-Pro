@@ -12,13 +12,15 @@
  *   3. the public receipt link: /r/<token> signed out; /admin/r/<token> restores no session either;
  *   4. under /admin no script, style, icon, translation or API request goes to /admin/… (index.html keeps
  *      <base href="/">); no console errors.
- *   E2E_PLATFORM_URL=http://ecms.localhost:4310 E2E_PLATFORM_EMAIL=… E2E_PLATFORM_PASSWORD=… npx playwright test e2e/route-move.spec.ts
+ *   E2E_PLATFORM_URL=http://ecms.localhost:4310 E2E_PLATFORM_EMAIL=… E2E_PLATFORM_PASSWORD=… npx playwright test --project=chromium e2e/route-move.spec.ts
+ * It also runs in the front-door project (playwright.config.ts; docs/QA.md), on the production build behind Caddy.
  */
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { API, TID, cairoToday, type CollectPaymentResponse, type RecordData, type ReceiptData, type ScheduleSlot } from '@ecms/shared';
 import { ApiSession } from './helpers/api.js';
 import { loginAs } from './helpers/auth.js';
-import { ENV, centerUrl } from './helpers/env.js';
+import { signInSlot, target } from './helpers/door.js';
+import { centerUrl } from './helpers/env.js';
 import { ListPage } from './helpers/list.js';
 import { navItem } from './helpers/nav.js';
 import { createCenter, uniqueCenter, type ProvisionedCenter } from './helpers/platform.js';
@@ -144,26 +146,28 @@ async function staffFlow(browser: Browser, center: ProvisionedCenter, setup: Set
 }
 
 test('route move: the staff app under /admin and at the root, print pages and public links at the root', async ({ page, browser }) => {
-  test.skip(!ENV.platformEmail || !ENV.platformPassword, 'set E2E_PLATFORM_EMAIL and E2E_PLATFORM_PASSWORD to provision a center');
+  const t = target(test.info());
+  test.skip(!t.ownerEmail || !t.ownerPassword, 'set E2E_PLATFORM_EMAIL and E2E_PLATFORM_PASSWORD to provision a center');
   test.setTimeout(5 * 60_000);
   const errors: string[] = [];
   watchErrors(page.context(), errors);
 
   const center = await test.step('platform console under /admin: sign in, the dashboard, the centers list, a reload, a new center', async () => {
-    await loginAs(page, `${ENV.platformUrl}${ADMIN}`, ENV.platformEmail!, ENV.platformPassword!);
+    await signInSlot(t.platformUrl);
+    await loginAs(page, `${t.platformUrl}${ADMIN}`, t.ownerEmail!, t.ownerPassword!);
     // the console's home is its dashboard (W1: PLATFORM_HOME = /dashboard); the centers list is one menu click away
     await expect(page.getByTestId(TID.admin.dashboard)).toBeVisible();
     expect(pathOf(page)).toBe('/admin/dashboard');
-    await page.goto(`${ENV.platformUrl}${ADMIN}/m/tenant`);
+    await page.goto(`${t.platformUrl}${ADMIN}/m/tenant`);
     await expect(page.getByTestId(TID.list.table)).toBeVisible();
     expect(pathOf(page)).toBe('/admin/m/tenant');
     await page.reload();
     await expect(page.getByTestId(TID.list.table)).toBeVisible();
     expect(pathOf(page)).toBe('/admin/m/tenant');
-    const made = await createCenter(page, `${ENV.platformUrl}${ADMIN}`, uniqueCenter());
+    const made = await createCenter(page, `${t.platformUrl}${ADMIN}`, uniqueCenter());
     expect(pathOf(page)).toBe('/admin/centers/new');
     // the helper derives the center's URL from the console's; the center itself is entered at its root
-    return { ...made, url: centerUrl(made.slug) };
+    return { ...made, url: centerUrl(made.slug, t.platformUrl) };
   });
 
   const setup = await test.step('a student with a cash payment (API setup)', async (): Promise<Setup> => {
