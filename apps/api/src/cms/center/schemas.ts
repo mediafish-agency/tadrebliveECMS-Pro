@@ -248,7 +248,8 @@ export function inquiryFromForm(f: Record<string, unknown>): Record<string, unkn
     kind: str(f['kind']) ?? 'inquiry', studentName: str(f['studentName']), guardianName: str(f['guardianName']) || null,
     phone: str(f['phone']), guardianPhone: str(f['guardianPhone']) || null,
     gradeId: str(f['gradeId']) || null, subjectId: str(f['subjectId']) || null, courseSlug: str(f['courseSlug']) || null,
-    message: str(f['message']) || null, sourcePath: str(f['sourcePath']) || null,
+    // a page path that is not this site's is dropped (the 303 goes to /contact then), not a reason to lose the request
+    message: str(f['message']) || null, sourcePath: SourcePathSchema.safeParse(str(f['sourcePath']) || null).data ?? null,
     utm: { ...utm, gclid: str(f['gclid']), fbclid: str(f['fbclid']) }, lang: str(f['lang']) === 'en' ? 'en' : 'ar',
     consent: truthy(f['consent']) ? true : false, website: str(f['website']) ?? null, formToken: str(f['formToken']) ?? null,
   };
