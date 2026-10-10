@@ -8,6 +8,23 @@ export const API = {
     logout: '/api/auth/logout',
     me: '/api/auth/me',
     changePassword: '/api/auth/change-password',
+    /**
+     * Two-step verification «التحقق بخطوتين» of the platform staff (A4, Phase 2; DTOs PlatformTotp* in platform-console.ts).
+     * Any host, signed in; the handlers answer 403 totp_platform_only on a center host. Mandatory for the roles of
+     * TOTP_REQUIRED_ROLES (owner, accounting) before billing goes live (readiness item `totp_enrolled`).
+     */
+    totp: {
+      /** GET (PlatformTotpStatus) */
+      status: '/api/auth/totp',
+      /** POST (PlatformTotpSetupResponse): a new pending secret (sealed), shown once as text and an otpauth:// URI */
+      setup: '/api/auth/totp/setup',
+      /** POST PlatformTotpConfirmRequest (PlatformTotpRecoveryCodes): the first code turns it on; the recovery codes are shown once */
+      confirm: '/api/auth/totp/confirm',
+      /** POST PlatformTotpDisableRequest (204): the password and a current code */
+      disable: '/api/auth/totp/disable',
+      /** POST PlatformTotpConfirmRequest (PlatformTotpRecoveryCodes): new recovery codes (the old ones stop working) */
+      recoveryCodes: '/api/auth/totp/recovery-codes',
+    },
   },
   m: (model: string) => `/api/m/${model}`,
   search: (model: string) => `/api/m/${model}/search`,
@@ -252,6 +269,27 @@ export const API = {
     secret: (key: string) => `/api/platform/secrets/${encodeURIComponent(key)}`,
     /** Odoo (integrations:test): POST «اختبار الاتصال» (OdooPingResult) and «إرسال رمز تجريبي» OdooTestOtpRequest (OdooTestOtpResponse) */
     integrations: { odooPing: '/api/platform/integrations/odoo/ping', odooTestOtp: '/api/platform/integrations/odoo/test-otp' },
+    /**
+     * «فواتير الاشتراكات» (Phase 2, saas-billing.ts; B1). Lists are the engine models `saas-invoice` / `saas-payment`
+     * (read-only); `id` here is the ENGINE id (billing_invoices.id), never the uuid ref. Reads need `saas-invoice:read`,
+     * actions `saas-invoice:manage` (accounting, owner); every action needs a reason and is audited.
+     */
+    billing: {
+      /** GET (SaasInvoiceAdminDetail): the invoice, its payments, events and ops */
+      invoice: (id: number) => `/api/platform/billing/invoices/${id}`,
+      /** POST SaasAdminInvoiceActionRequest (SaasAdminInvoiceActionResponse): resync = pull now, cancel, credit, refresh-link, cancel-reference */
+      invoiceAction: (id: number, action: 'resync' | 'cancel' | 'credit' | 'refresh-link' | 'cancel-reference') => `/api/platform/billing/invoices/${id}/${action}`,
+      /** POST SaasAdminIssueInvoiceRequest (SaasAdminInvoiceActionResponse): founding → paid, a reactivation, a manual invoice */
+      issue: (tenantId: number) => `/api/platform/billing/subscriptions/${tenantId}/issue`,
+      /** GET ?from=YYYY-MM&to=YYYY-MM (SaasRevenueReport): invoiced, collected, VAT and net by Cairo month */
+      revenue: '/api/platform/billing/revenue',
+      /** GET ?asOf=YYYY-MM-DD (SaasAgingReport): open invoices by days past due */
+      aging: '/api/platform/billing/aging',
+      /** GET ?days=1..35 (SaasReconciliationReport): the nightly reconciliation's findings */
+      reconciliation: '/api/platform/billing/reconciliation',
+      /** GET (SaasBillingReadiness): «جاهزية الفوترة», the integrations readiness checklist (integrations:test) */
+      readiness: '/api/platform/billing/readiness',
+    },
   },
   /**
    * The center's own SaaS subscription «اشتراك المركز» and self-serve signup (commerce.ts). Never `billing` / `plans`:
@@ -288,9 +326,33 @@ export const API = {
     findCenter: { start: '/api/public/find-center/start', verify: '/api/public/find-center/verify' },
     /** GET (CenterSubscriptionView): center host, the owner only */
     subscription: '/api/subscription',
+    /**
+     * The center's billing «الدفع» (Phase 2, saas-billing.ts; B1): center host, the owner (`users.is_owner`; 403
+     * owner_only), every route @BillingAccess() — they keep working in `billing_only`. `ref` = the invoice's uuid
+     * (`billing_invoices.ref`, the `?inv=` of the return URL).
+     */
+    subscriptionBilling: {
+      /** GET (SaasCenterBillingView): checkout availability and prices, billing details, the open invoice, invoices */
+      view: '/api/subscription/billing',
+      /** PUT SaasBillingDetailsRequest (SaasBillingDetails): «بيانات الفاتورة» (queued to Odoo as upsert_customer) */
+      details: '/api/subscription/billing-details',
+      /** POST SaasCheckoutRequest (SaasCheckoutResponse): «الاشتراك الآن» — issue (or re-issue for another period) and pay */
+      checkout: '/api/subscription/checkout',
+      /** POST (SaasPayResponse): «الدفع الآن» — the pay link, refreshed; records the click */
+      pay: (ref: string) => `/api/subscription/invoices/${ref}/pay`,
+      /** POST (SaasInvoiceRefreshResponse): «تحديث حالة الدفع» / the return page — pull now */
+      refresh: (ref: string) => `/api/subscription/invoices/${ref}/refresh`,
+      /** POST (SaasCancelReferenceResponse): «إلغاء الرقم المرجعي» — cancel the pending Pay-at-Fawry reference */
+      cancelReference: (ref: string) => `/api/subscription/invoices/${ref}/cancel-reference`,
+      /** POST SaasCancelSubscriptionRequest (CenterSubscriptionView): cancel at the period end, or undo it */
+      cancel: '/api/subscription/cancel',
+    },
     /** POST HandoffRequest (AuthResponse): center host, X-ECMS + Origin (1b) */
     handoff: '/api/auth/handoff',
-    /** POST: the Odoo doorbell (Phase 2; any host, HMAC) */
+    /**
+     * POST: the Odoo doorbell (Phase 2; any host — isPublicPath, @AnyHost() @Public(); raw body; HMAC
+     * `X-ECMS-Signature`; 204). OdooCallbackBody, docs/ODOO-ECMS-API.md §11
+     */
     odooEvents: '/api/public/billing/odoo-events',
   },
   /** Intake of the public sites (any host, isPublicPath: no tenant resolution except leads on the platform host). */

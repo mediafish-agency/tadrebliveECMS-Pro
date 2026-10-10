@@ -135,6 +135,11 @@ export interface LoginRequest {
   /** username, email (platform) or Egyptian mobile */
   login: string;
   password: string;
+  /**
+   * Platform staff with two-step verification (Phase 2, A4; platform-console.ts PlatformTotp*): the 6-digit code or a
+   * recovery code, sent again with the password after a 401 `totp_required`.
+   */
+  totp?: string;
 }
 
 export interface AuthResponse {

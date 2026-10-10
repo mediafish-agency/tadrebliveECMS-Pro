@@ -447,6 +447,10 @@
         "paid": {
           "title": "Center subscription paid",
           "body": "Invoice {{invoiceNo}} for {{amount}}. The subscription is active until {{periodEnd}}."
+        },
+        "cancelled": {
+          "title": "Center subscription cancelled",
+          "body": "You can view and export the data, without changing it, until {{endsAt}}. You can renew the subscription at any time."
         }
       },
       "announcement": {

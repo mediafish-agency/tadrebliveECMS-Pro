@@ -638,15 +638,26 @@ export interface OdooPingResult {
   schemaVersion: string | null;
   /** Odoo's clock minus ours, seconds (callbacks are refused beyond ±300 s); null when unknown */
   clockSkewSec: number | null;
-  /** every billing condition holds: ok, journalOk, taxOk, outstandingAccountOk, portalPaymentEnabled (odooBillingReady) */
+  /**
+   * every billing condition holds (odooBillingReady): ok, journalOk, taxOk, outstandingAccountOk, portalPaymentEnabled,
+   * and in production at least one provider with every one `enabled` (docs/ODOO-ECMS-API.md v1.1 §14 D4)
+   */
   billingReady: boolean;
   /** ISO timestamp of this check */
   checkedAt: string;
 }
 
-/** The billing part of the readiness checklist (TransitionContext.billingReady also needs a check within 24 h). */
-export const odooBillingReady = (p: Pick<OdooPingResult, 'ok' | 'journalOk' | 'taxOk' | 'outstandingAccountOk' | 'portalPaymentEnabled'>): boolean =>
-  p.ok && p.journalOk && p.taxOk && p.outstandingAccountOk && p.portalPaymentEnabled;
+/**
+ * The billing part of the readiness checklist (TransitionContext.billingReady also needs a check within 24 h).
+ * v1.1 (docs/ODOO-ECMS-API.md §14 D4): in `production` the client's providers must exist and ALL be `enabled` — a `test`
+ * provider of the production company would accept sandbox payments (Odoo does not refuse it). `test` keeps accepting
+ * `test` providers (payment_demo, Fawry staging).
+ */
+export const odooBillingReady = (
+  p: Pick<OdooPingResult, 'ok' | 'journalOk' | 'taxOk' | 'outstandingAccountOk' | 'portalPaymentEnabled' | 'environment' | 'providers'>,
+): boolean =>
+  p.ok && p.journalOk && p.taxOk && p.outstandingAccountOk && p.portalPaymentEnabled &&
+  (p.environment !== 'production' || (p.providers.length > 0 && p.providers.every((x) => x.state === 'enabled')));
 
 /**
  * POST API.platform.integrations.odooTestOtp (`integrations:test`): «إرسال رمز تجريبي» to a staff phone through

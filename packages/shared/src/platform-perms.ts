@@ -33,8 +33,13 @@ export const PLATFORM_SPECIAL_PERMS: Record<string, L> = {
   'cms:publish': { ar: 'نشر محتوى الموقع', en: 'Publish site content' },
   'media:manage': { ar: 'إدارة مكتبة الوسائط', en: 'Manage the media library' },
   'ops-alert:ack': { ar: 'إغلاق التنبيهات', en: 'Acknowledge alerts' },
-  /** Odoo «اختبار الاتصال» and «إرسال رمز تجريبي» */
+  /** Odoo «اختبار الاتصال» and «إرسال رمز تجريبي»; the billing readiness checklist «جاهزية الفوترة» (Phase 2) */
   'integrations:test': { ar: 'اختبار التكاملات', en: 'Test integrations' },
+  /**
+   * Phase 2 console invoice actions (API.platform.billing.invoiceAction / issue): pull now, cancel, credit, refresh the
+   * pay link, cancel a pending reference, issue an invoice. `saas-invoice:*` (accounting) and `*` (owner) include it.
+   */
+  'saas-invoice:manage': { ar: 'إدارة فواتير اشتراكات المراكز', en: 'Manage center subscription invoices' },
   /** platform settings (signup, lifecycle, enforcement, OTP, billing.testTenantIds): owner only */
   'settings:platform': { ar: 'إعدادات المنصة', en: 'Platform settings' },
   /** write-only secrets (analytics keys): owner only */
@@ -57,7 +62,9 @@ export const PLATFORM_ROLE_PERMS: Record<PlatformRole, readonly string[]> = {
     'signup:approve',
   ],
   support: [
-    'dashboard:read', ...read('tenant', 'saas-subscription', 'saas-plan', 'saas-plan-price', 'signup', 'ops-alert', 'platform-admin'), 'tenant:update',
+    // Phase 2: support also reads the invoices and payments of the center-detail panel (payment questions); no actions
+    'dashboard:read', ...read('tenant', 'saas-subscription', 'saas-plan', 'saas-plan-price', 'signup', 'ops-alert', 'platform-admin', 'saas-invoice', 'saas-payment'),
+    'tenant:update',
     ...all('tenant-domain'), 'tenant:provision', 'subscription:extend_trial',
   ],
   accounting: [

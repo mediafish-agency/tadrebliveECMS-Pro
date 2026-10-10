@@ -12,6 +12,8 @@ const STATUS_FIELDS = new Set([
   'status', 'state', 'payStatus', 'effectiveStatus', 'rating',
   // platform: a center's subscription state and access mode, an alert's severity (signals, not kinds)
   'subscriptionState', 'access', 'severity',
+  // Phase 2: a subscription invoice's reconciliation with Odoo
+  'reconcileStatus',
 ]);
 
 const colouredFields = (models: Record<string, ModelDef>) =>
@@ -29,7 +31,7 @@ describe('registry selection colours', () => {
 
   it('real states keep their colours', () => {
     const coloured = new Set([...colouredFields(MODELS), ...colouredFields(PLATFORM_MODELS)]);
-    for (const k of ['student.status', 'group.state', 'enrollment.state', 'attendance.status', 'session.state', 'installment.payStatus', 'payment.state', 'tenant.status']) {
+    for (const k of ['student.status', 'group.state', 'enrollment.state', 'attendance.status', 'session.state', 'installment.payStatus', 'payment.state', 'tenant.status', 'saas-invoice.state']) {
       expect(coloured.has(k), k).toBe(true);
     }
   });

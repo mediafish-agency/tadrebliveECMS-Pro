@@ -233,6 +233,101 @@ export const saasSubscriptionModel: ModelDef = {
   ],
 };
 
+/* ------------------------------------------------------------------ invoices and payments (Phase 2, saas-billing.ts) */
+
+export const SAAS_INVOICE_STATE_OPTIONS: SelectionOption[] = [
+  opt('pending', 'قيد الإصدار', 'Issuing', 'info'),
+  opt('open', 'مستحقة', 'Open', 'warn'),
+  opt('paid', 'مدفوعة', 'Paid', 'ok'),
+  opt('cancelled', 'ملغاة', 'Cancelled', 'muted'),
+  opt('credited', 'ملغاة بإشعار دائن', 'Credited', 'muted'),
+  opt('failed', 'تعذّر إصدارها', 'Failed', 'bad'),
+];
+export const SAAS_INVOICE_KIND_OPTIONS: SelectionOption[] = [
+  opt('initial', 'أول فترة', 'First period'),
+  opt('renewal', 'تجديد', 'Renewal'),
+  opt('reactivation', 'إعادة تفعيل', 'Reactivation'),
+  opt('manual', 'يدوية', 'Manual'),
+];
+export const SAAS_INVOICE_CANCEL_REASON_OPTIONS: SelectionOption[] = [
+  opt('lock', 'إغلاق المركز', 'Center locked'),
+  opt('plan_change', 'تغيير الباقة أو الفترة', 'Plan or period change'),
+  opt('env_switch', 'تغيير بيئة Odoo', 'Odoo environment switch'),
+  opt('admin', 'إجراء إداري', 'Admin action'),
+  opt('owner', 'إلغاء من مالك المركز', 'Cancelled by the owner'),
+  opt('odoo', 'من Odoo', 'In Odoo'),
+];
+export const SAAS_PAYMENT_METHOD_OPTIONS: SelectionOption[] = [
+  opt('card', 'بطاقة بنكية', 'Card'),
+  opt('pay_at_fawry', 'الدفع في منافذ فوري', 'Pay at Fawry'),
+  opt('wallet', 'محفظة إلكترونية', 'Mobile wallet'),
+  opt('myfawry', 'تطبيق myFawry', 'myFawry'),
+  opt('bank', 'تحويل بنكي', 'Bank transfer'),
+  opt('manual', 'تسوية يدوية', 'Manual'),
+  opt('other', 'أخرى', 'Other'),
+];
+/** a kind, not a signal: plain chips */
+export const ODOO_ENVIRONMENT_OPTIONS: SelectionOption[] = [opt('test', 'تجريبية', 'Test'), opt('production', 'فعلية', 'Production')];
+const RECONCILE_STATUS_OPTIONS = [opt('ok', 'مطابقة', 'Matched', 'ok'), opt('fixed', 'صُحّحت تلقائيًا', 'Fixed', 'info'), opt('mismatch', 'غير مطابقة', 'Mismatch', 'bad')];
+
+/**
+ * «فواتير الاشتراكات»: a read-only mirror of `billing_invoices` (Phase 2). Created and changed only by the billing
+ * service (commerce/billing/**) and the console actions (API.platform.billing.*). The pay / PDF links (secret-bearing)
+ * and the pending reference are never fields of the model.
+ */
+export const saasInvoiceModel: ModelDef = {
+  name: 'saas-invoice', table: 'saasInvoices', scope: 'platform', icon: 'receipt-text',
+  label: { one: { ar: 'فاتورة اشتراك', en: 'Subscription invoice' }, many: { ar: 'فواتير الاشتراكات', en: 'Subscription invoices' } },
+  rec: 'number', order: 'id desc', exportable: true,
+  crud: { create: false, update: false, delete: false },
+  fields: {
+    number: { type: 'char', label: { ar: 'رقم الفاتورة', en: 'Invoice no.' }, readonly: true, search: true, sort: true, list: true, exp: true },
+    tenantId: { type: 'many2one', label: { ar: 'المركز', en: 'Center' }, readonly: true, relation: { model: 'tenant', display: 'nameAr', importKeys: [] }, filter: true, groupBy: true, list: true, exp: true },
+    kind: { type: 'selection', label: { ar: 'النوع', en: 'Kind' }, options: SAAS_INVOICE_KIND_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
+    state: { type: 'selection', label: { ar: 'الحالة', en: 'State' }, options: SAAS_INVOICE_STATE_OPTIONS, readonly: true, filter: true, groupBy: true, list: true, exp: true },
+    environment: { type: 'selection', label: { ar: 'بيئة Odoo', en: 'Odoo environment' }, options: ODOO_ENVIRONMENT_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
+    planId: { type: 'many2one', label: { ar: 'الباقة', en: 'Plan' }, readonly: true, relation: { model: 'saas-plan', display: 'nameAr', importKeys: [] }, filter: true, groupBy: true, list: 'optional', exp: true },
+    period: { type: 'selection', label: { ar: 'الفترة', en: 'Period' }, options: SAAS_PERIOD_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
+    periodStart: { type: 'date', label: { ar: 'بداية الفترة', en: 'Period start' }, readonly: true, filter: true, sort: true, list: true, exp: true },
+    periodEnd: { type: 'date', label: { ar: 'نهاية الفترة', en: 'Period end' }, readonly: true, sort: true, list: true, exp: true },
+    expectedGross: { type: 'money', label: { ar: 'المبلغ شامل الضريبة', en: 'Amount incl. VAT' }, readonly: true, list: true, exp: true },
+    amountResidual: { type: 'money', label: { ar: 'المتبقي', en: 'Amount due' }, readonly: true, list: 'optional', exp: true },
+    invoiceDate: { type: 'date', label: { ar: 'تاريخ الفاتورة', en: 'Invoice date' }, readonly: true, filter: true, sort: true, list: 'optional', exp: true },
+    dueDate: { type: 'date', label: { ar: 'تاريخ الاستحقاق', en: 'Due date' }, readonly: true, filter: true, sort: true, list: true, exp: true },
+    paidAt: { type: 'datetime', label: { ar: 'تاريخ السداد', en: 'Paid on' }, readonly: true, filter: true, sort: true, list: 'optional', exp: true },
+    odooName: { type: 'char', label: { ar: 'رقم الفاتورة في Odoo', en: 'Odoo number' }, readonly: true, search: true, list: 'optional', exp: true },
+    odooPaymentState: { type: 'char', label: { ar: 'حالة السداد في Odoo', en: 'Odoo payment state' }, readonly: true, filter: true, list: 'optional' },
+    cancelReason: { type: 'selection', label: { ar: 'سبب الإلغاء', en: 'Cancel reason' }, options: SAAS_INVOICE_CANCEL_REASON_OPTIONS, readonly: true, filter: true, list: 'optional', exp: true },
+    reconcileStatus: { type: 'selection', label: { ar: 'المطابقة', en: 'Reconciliation' }, options: RECONCILE_STATUS_OPTIONS, readonly: true, filter: true, list: 'optional' },
+    lastPulledAt: { type: 'datetime', label: { ar: 'آخر تحديث من Odoo', en: 'Last pulled from Odoo' }, readonly: true, list: 'optional' },
+    createdAt: CREATED_AT,
+  },
+  filters: [
+    { key: 'open', group: 'state', label: { ar: 'مستحقة', en: 'Open' }, domain: ['state', 'in', ['pending', 'open']] },
+    { key: 'paid', group: 'state', label: { ar: 'مدفوعة', en: 'Paid' }, domain: ['state', '=', 'paid'] },
+    { key: 'void', group: 'state', label: { ar: 'ملغاة', en: 'Void' }, domain: ['state', 'in', ['cancelled', 'credited', 'failed']] },
+    { key: 'mismatch', group: 'reconcile', label: { ar: 'غير مطابقة', en: 'Mismatch' }, domain: ['reconcileStatus', '=', 'mismatch'] },
+    { key: 'production', group: 'environment', label: { ar: 'الفعلية', en: 'Production' }, domain: ['environment', '=', 'production'] },
+  ],
+};
+
+/** «مدفوعات الاشتراكات»: the payments Odoo reported for each invoice (from pulled get_invoice answers); read-only. */
+export const saasPaymentModel: ModelDef = {
+  name: 'saas-payment', table: 'saasPayments', scope: 'platform', icon: 'banknote',
+  label: { one: { ar: 'دفعة اشتراك', en: 'Subscription payment' }, many: { ar: 'مدفوعات الاشتراكات', en: 'Subscription payments' } },
+  rec: 'odooPaymentRef', order: 'id desc', exportable: true,
+  crud: { create: false, update: false, delete: false },
+  fields: {
+    invoiceId: { type: 'many2one', label: { ar: 'الفاتورة', en: 'Invoice' }, readonly: true, relation: { model: 'saas-invoice', display: 'number', importKeys: [] }, filter: true, list: true, exp: true },
+    odooPaymentRef: { type: 'char', label: { ar: 'مرجع الدفعة في Odoo', en: 'Odoo payment ref' }, readonly: true, search: true, list: true, exp: true },
+    amount: { type: 'money', label: { ar: 'المبلغ', en: 'Amount' }, readonly: true, list: true, exp: true },
+    method: { type: 'selection', label: { ar: 'طريقة الدفع', en: 'Method' }, options: SAAS_PAYMENT_METHOD_OPTIONS, readonly: true, filter: true, groupBy: true, list: true, exp: true },
+    providerReference: { type: 'char', label: { ar: 'مرجع فوري', en: 'Provider reference' }, readonly: true, search: true, list: 'optional', exp: true },
+    paymentDate: { type: 'date', label: { ar: 'تاريخ الدفع', en: 'Payment date' }, readonly: true, filter: true, sort: true, list: true, exp: true },
+    createdAt: CREATED_AT,
+  },
+};
+
 /* ------------------------------------------------------------------ leads and signups */
 
 /** «العملاء المحتملون» (leads from /demo, /contact, pricing and assisted signups). Created by the public forms. */

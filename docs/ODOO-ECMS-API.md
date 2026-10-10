@@ -315,7 +315,8 @@ off (signup falls back to `assisted`, `otp_not_configured`) and an alert is rais
   errors included — carries `dry_run: true`.
 - **Invoice references** (`ecms_invoice_ref`, `refs[]`) are **lowercase** UUIDs
   (`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`, `SAAS_INVOICE_REF_RE`), else `400 invalid_field`.
-  ECMS uses `billing_invoices.id` (a PostgreSQL uuid, printed lowercase) as the ref.
+  ECMS uses `billing_invoices.ref` (a PostgreSQL uuid, printed lowercase) as the ref; the table's `id` is the engine's
+  integer key (like `signups.id` / `public_id`).
 - `lang` is `ar` or `en` (`ar_EG`, `en-US`… are accepted and reduced).
 - The API runs in the `en_US` context whatever `Accept-Language` the caller sends: `message` is always the fixed English
   sentence.
@@ -895,15 +896,16 @@ The 60-second `list_events` visibility lag is an Odoo detail the fake skips (eve
   |---|---|---|
   | `upsert_customer` | the tenant id | the first 12 hex of `billing_customers.sync_hash` (same data → same key → replay) |
   | `upsert_product` | the product code | the first 12 hex of a hash of `{name, period}` |
-  | `create_invoice` | the invoice uuid | `1` (a re-issue is a new invoice, never a new key) |
-  | `cancel_pending_reference` | the invoice uuid | the n-th cancellation of that invoice |
-  | `cancel_invoice` | the invoice uuid | `1` |
-  | `credit_invoice` | the invoice uuid | the n-th credit of that invoice |
+  | `create_invoice` | the invoice ref (uuid) | `1` (a re-issue is a new invoice, never a new key) |
+  | `cancel_pending_reference` | the invoice ref (uuid) | the n-th cancellation of that invoice |
+  | `cancel_invoice` | the invoice ref (uuid) | `1` |
+  | `credit_invoice` | the invoice ref (uuid) | the n-th credit of that invoice |
   | `send_notification` | `<tenantId>.<notification kind>.<Cairo date>` | `1` |
-  | `pull_invoice` (a read: no key is sent) | the invoice uuid | a counter (one pending pull per invoice is coalesced) |
+  | `pull_invoice` (a read: no key is sent) | the invoice ref (uuid) | a counter (one pending pull per invoice is coalesced) |
 
 - **Storage** (platform migration `0005_odoo_billing.sql`, docs/CONTRACTS.md «Phase 2 step 0»): `billing_customers`
-  (PK `(tenant_id, environment)`), `billing_invoices` (id = `ecms_invoice_ref`; `pay_url` / `pdf_url` secret-bearing),
+  (PK `(tenant_id, environment)`), `billing_invoices` (`ref` = `ecms_invoice_ref`, `id` = the engine's integer; `pay_url` / `pdf_url`
+  secret-bearing),
   `billing_payments`, `billing_ops` (the outbox / intent store), `billing_events` (`event_id` UNIQUE), `billing_calls`
   (one row per call: never a phone, a code, params or a pay link), `billing_cursor` (singleton: environment, the
   `list_events` cursor, the last ping). `ecms_site_ro` reads none of them.
