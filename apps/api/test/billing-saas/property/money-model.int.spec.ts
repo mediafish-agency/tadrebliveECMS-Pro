@@ -800,9 +800,13 @@ describe.skipIf(!h.up)('R1 money model (seeded random sequences, invariants afte
   /** A worker claimed a due op, maybe reached Odoo with it, and died (its 2-second lease expires; the next holder resends). */
   async function crash(r: Rng): Promise<void> {
     const token = randomUUID();
+    // the seed picks the op (reproducible), not the database
+    const due = (await platformDb().execute(sql`select id from billing_ops where environment = ${o.env} and state in ('pending', 'in_doubt') order by id`)).rows as { id: number }[];
+    if (!due.length) return;
+    const pick = Number(r.pick(due).id);
     const res = await platformDb().execute(sql`
       update billing_ops o set state = 'in_flight', lease_until = now() + interval '2 seconds', lock_token = ${token}::uuid, attempts = o.attempts + 1, updated_at = now()
-       where o.id = (select id from billing_ops where environment = ${o.env} and state in ('pending', 'in_doubt') order by random() limit 1 for update skip locked)
+       where o.id = ${pick} and o.state in ('pending', 'in_doubt')
       returning o.kind, o.params`);
     const op = res.rows[0] as { kind: string; params: Record<string, unknown> } | undefined;
     if (!op) return;
