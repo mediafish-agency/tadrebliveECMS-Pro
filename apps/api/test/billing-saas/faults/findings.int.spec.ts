@@ -288,14 +288,11 @@ describe.skipIf(!h.up)('R1 findings (repros)', () => {
   }, 60_000);
 
   /**
-   * FINDING R1-F9: RESTRICT_OK counts the offer's age from `offered_at` only. When billing was switched off (or the kill
-   * switch was on, or the center left billing.testTenantIds) the owner had no way to pay — «الدفع الآن» is not offered,
-   * invoicePayable() is false — yet the days still count: back on, the next tick restricts at once. Proposed: an offer
-   * counts from max(offered_at, the moment billing became usable for the center again) — e.g. reset `offered_at` of the open
-   * invoices (and a trial's pay_offered_at) when billing is enabled / the kill switch lifted, or keep a billing_cursor
-   * `usable_since` that RESTRICT_OK reads.
+   * R1-F9 (FIXED): RESTRICT_OK counted the offer's age from `offered_at` only, also while billing was off (or the kill
+   * switch on, or the center outside billing.testTenantIds) and the owner had no way to pay. Now every tick forgets the
+   * offers of a center that cannot pay: back on, the 3 days start over from the next reminder / page view.
    */
-  it.fails('R1-F9: billing off for 4 days, back on: no restriction before the invoice was offered again for 3 days', async () => {
+  it('R1-F9: billing off for 4 days, back on: no restriction before the invoice was offered again for 3 days', async () => {
     const lc = h.app.get(LifecycleService, { strict: false });
     const c = await openInvoice();
     const today = cairoToday();

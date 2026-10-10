@@ -7,6 +7,8 @@
  *    within 24 h (OdooService.billingReady; B1's hourly ping keeps it fresh); the lifecycle timers.
  *
  * Steps:
+ *  0. offers (R1-F9) — while billing is off / the kill switch is on / a center is outside the test allowlist, its offers
+ *     (`offered_at`, a trial's `pay_offered_at`) are forgotten: an offer never ages while it cannot be paid;
  *  1. timers — every billable subscription with a due timer goes through SubscriptionsService.applyDueEvent() (at most
  *     4 steps per tick, a subscription that was down for several windows catches up one step at a time). With billing
  *     ON the DueStepHooks decide a restriction per center (RESTRICT_OK: billing ready for it, an offer ≥ offeredMinDays
@@ -78,6 +80,14 @@ export class LifecycleService {
     const ctx = await this.context(now);
     const today = cairoToday(now);
     const hooks = ctx.billingOn ? this.billing.dueHooks(ctx.lifecycle, ctx.billingReady) : undefined;
+
+    // 0. offers never age while they cannot be paid
+    try {
+      await this.billing.forgetUnusableOffers(ctx.billingOn);
+    } catch (e) {
+      out.failed++;
+      this.log.warn({ msg: 'offers not forgotten', err: errText(e) });
+    }
 
     // 1. timers
     const ids = await dueSubscriptionIds(platformDb(), today, { restrictions: ctx.enforcement !== 'off' });

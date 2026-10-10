@@ -19,20 +19,22 @@
  *                      price voided (`plan_change`) and re-issued once Odoo confirms (onInvoiceVoided); a forced lock /
  *                      end → `lock`; a forced cancellation → `admin`. A pending payment refuses the override;
  *  - cancelHooks()     the owner's cancellation: the open renewal voided (`owner`);
- *  - checkoutPossible() a checkout would be offered now (billing ready for the center, a billable plan with a price).
+ *  - checkoutPossible() a checkout would be offered now (billing ready for the center, a billable plan with a price);
+ *  - forgetUnusableOffers() an offer never ages while the center cannot pay (R1-F9; the tick's first step).
  * Everything runs in the caller's runInPlatformTx() under the subscription's row lock (the lock order of every billing
  * path: subscription, then invoice); the issuer only stores ops, B1's worker calls Odoo after the commit.
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { cairoToday, type LifecycleTimers, type SaasInvoiceCancelReason, type SubscriptionActor, type SubscriptionState } from '@ecms/shared';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, sql, type SQL } from 'drizzle-orm';
 import { runInPlatformTx } from '../../core/tenancy/tenant-context.js';
+import { platformDb } from '../../db/platform-db.js';
 import { saasPlanPrices, saasSubscriptions } from '../../db/platform.schema.js';
 import type { PlatformConn } from '../../db/types.js';
 import { invoicesWhere, type InvoiceRow } from '../billing/apply.js';
 import { SAAS_INVOICE_ISSUER, type IssueInvoiceResult, type SaasInvoiceIssuer, type VoidInvoiceResult } from '../billing/contracts.js';
-import { currentBillingEnv, tenantAllowedIn } from '../billing/deployment.js';
+import { currentBillingEnv, tenantAllowedIn, testAllowlistApplies } from '../billing/deployment.js';
 import { dueDateFor, saasPeriodEnd } from '../billing/period.js';
 import { OdooService } from '../odoo/odoo.service.js';
 import { activePrice, planById } from '../plans/plans.service.js';
@@ -107,6 +109,30 @@ export class SubscriptionBilling {
     const [p] = await conn.select({ id: saasPlanPrices.id }).from(saasPlanPrices)
       .where(and(eq(saasPlanPrices.planId, plan.id), eq(saasPlanPrices.active, true))).limit(1);
     return !!p;
+  }
+
+  /**
+   * R1-F9: an offer never ages while the center cannot pay — billing switched off, the kill switch, or (a production
+   * deployment on ODOO_ENV=test) a center outside billing.testTenantIds: «الدفع الآن» is not offered then, yet RESTRICT_OK
+   * counts from `offered_at` / `pay_offered_at`. Every tick meanwhile forgets the live invoices' `offered_at` and the
+   * trials' `pay_offered_at` of those centers, so once billing is usable again the offeredMinDays wait starts over from
+   * the next delivered reminder or page view. With billing off nothing was ever offered (Phase 1): nothing matches.
+   * Two single-table statements outside any row lock (never a lock-order conflict with the per-subscription steps).
+   */
+  async forgetUnusableOffers(billingOn: boolean, conn: PlatformConn = platformDb()): Promise<number> {
+    let scope: SQL;
+    if (!billingOn) scope = sql`true`;
+    else if (testAllowlistApplies(currentBillingEnv())) {
+      const { testTenantIds } = await getSetting('billing', conn);
+      scope = sql`not (tenant_id = any(${sql.param(testTenantIds)}::int[]))`;
+    } else return 0;
+    const inv = await conn.execute(sql`update billing_invoices set offered_at = null
+      where state in ('pending', 'open') and offered_at is not null and ${scope}`);
+    const subs = await conn.execute(sql`update subscriptions set pay_offered_at = null, version = version + 1, updated_at = now()
+      where pay_offered_at is not null and state in ('trialing', 'past_due') and ${scope}`);
+    const n = (inv.rowCount ?? 0) + (subs.rowCount ?? 0);
+    if (n) this.log.log({ msg: 'offers forgotten while billing is unusable', invoices: inv.rowCount ?? 0, trials: subs.rowCount ?? 0, billingOn });
+    return n;
   }
 
   /** The DueStepHooks of a tick with billing ON (`billingReady` = the tick's global readiness). */
