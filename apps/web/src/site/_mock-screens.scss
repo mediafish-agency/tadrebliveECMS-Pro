@@ -1,6 +1,7 @@
 // HTML/CSS mock screens of the real app (docs/DESIGN.md §9.6; site-kit/mocks). OWNER: S1.
 // Ported from docs/design/mock/mock-screens.css: /pos, /attendance/:id, /kiosk, the student account, /s/:token, the
-// dashboard, the 80 mm receipt and the printed student card. Sizes are in em (see `.ui`: 1em = frame width / --w).
+// dashboard, the 80 mm receipt and the printed student card. Sizes are in em: 1em = 10px and the screen is scaled to its
+// frame by a transform (the end of this file); in a browser without what that needs, 1em = frame width / --w (`.ui`).
 
 
 .paper-receipt, .frame, .card-print { container-type: inline-size; }
@@ -176,10 +177,10 @@
 .dash-owe .amt { margin-inline-start: auto; color: #c4001f; font-weight: 600; font-size: 1.3em; }
 
 /* ---------- bento mini visuals (simplified, larger type) */
-.ui.mini { --w: 56; padding: 1.6em; display: grid; gap: 0.8em; align-content: start; }
+.ui.mini { --w: 56; padding: 1.6em; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.8em; align-content: start; }   /* rows are the screen's width in every engine */
 .mini-row { display: flex; align-items: center; gap: 1em; padding: 0.9em 1.1em; border-radius: 1.1em; background: #fff; box-shadow: 0 0 0 0.1em rgba(68,68,68,.09); }
 .mini-row .who { flex: 1; min-inline-size: 0; }
-.mini-row .who b { display: block; font-size: 1.35em; font-weight: 600; white-space: nowrap; }
+.mini-row .who b { display: block; font-size: 1.35em; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini-row .who small { font-size: 1.1em; color: #6d6d6a; }
 .mini-row .m-chip { font-size: 1.2em; }
 .mini-split { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8em; }
@@ -255,8 +256,9 @@
 .tour-card { position: absolute; inline-size: 34%; inset-inline-end: max(-5%, 16px - var(--sp-gutter)); inset-block-end: -14%; border-radius: 14px; overflow: hidden; box-shadow: 0 30px 60px -20px rgb(0 0 0 / 60%); rotate: 4deg; }
 [dir='rtl'] .tour-card { rotate: -4deg; }
 
-/* the wide bento tiles share a row from 1080px down: their lists re-flow at 56em, so no label drops below 6px */
-@media (max-width: 1080px) { .tile.span-7 { --mini-w: 56; } }
+/* the wide bento tiles share a row from 1080px down: their lists re-flow at 56em, so no label drops below 6px; the English
+   status labels are longer, so their icons go and the student's name keeps its room */
+@media (max-width: 1080px) { .tile.span-7 { --mini-w: 56; } .ui.mini:lang(en) .m-seg svg { display: none; } }
 
 /* Narrow screens. The mock defines these for the tour (and the hero stage, _signal-pro.scss); every other single framed
    screen follows the same rules: the hero's `mockup` screen, feature rows and the mock-screen block. */
@@ -264,14 +266,14 @@ $framed: ':is(.tour, .rows, .mock-block, .hero-grid > .mock-fig)';
 /* the hero's screen in the two-column hero just above its one-column breakpoint: no side menu, zoomed a little */
 @media (min-width: 1101px) and (max-width: 1240px) {
   .hero-grid > .mock-fig .ui :is(.m-sidebar) { display: none; }
-  .hero-grid > .mock-fig .ui:is(.sheet, .acct, .dash) { grid-template-columns: minmax(0, 1fr); --z: 1.2; }
+  .hero-grid > .mock-fig .ui:is(.sheet, .acct, .dash) { grid-template-columns: minmax(0, 1fr); --z: 1.2; --uh: var(--h-narrow, var(--h)); }
 }
 /* phones: drop the side menu and zoom in on the start side; the reception screen is the stage's simplified one */
 @media (max-width: 640px) {
   #{$framed} .ui :is(.m-sidebar) { display: none; }
-  #{$framed} .ui:is(.sheet, .acct, .dash) { grid-template-columns: minmax(0, 1fr); --z: 1.8; }
+  #{$framed} .ui:is(.sheet, .acct, .dash) { grid-template-columns: minmax(0, 1fr); --z: 1.8; --uh: var(--h-narrow, var(--h)); }
   #{$framed} .ui.kiosk { --z: 1.25; }
-  #{$framed} .ui.pos { --pos-w: 50; }
+  #{$framed} .ui.pos { --pos-w: 50; --uh: var(--h-narrow, var(--h)); }
   #{$framed} .ui.pos :is(.pos-top .meta > span:first-child, .pos-top > .m-btn, .pos-top .icons, .pos-scan .m-btn:last-child, .pos-tabs, .pos-keys, .pos-preview, .pos-collect .m-btn) { display: none; }
   #{$framed} .ui.pos :is(.pos-body, .pos-collect) { grid-template-columns: minmax(0, 1fr); }
   #{$framed} .ui.pos .money > .under { order: 1; }
@@ -280,4 +282,38 @@ $framed: ':is(.tour, .rows, .mock-block, .hero-grid > .mock-fig)';
 @media (max-width: 380px) {
   #{$framed} .ui:is(.sheet, .acct, .dash) { --z: 1.95; }
   .tile.span-7 { --mini-w: 52; }
+  .ui.mini .m-seg span { padding-inline: 0.5em; }   /* the four statuses beside a full name at 52em */
+}
+
+
+/* ---------- fitted screens (docs/DESIGN.md §9.6)
+   Every screen is laid out at 1em = 10px (its smallest text ≈ 10.5px), --w × --h em, and a transform scales it to its
+   frame. The em rules above make 1em = frame width / --w ≈ 3–7px on a phone, and iPhones drew text that small larger
+   than the boxes laid out around it (words over icons and neighbours, cut names); laid out at 10px no text is near a
+   font-size floor or text autosizing, and the transform shrinks glyphs and boxes together. No script:
+   - the scale = frame width ÷ (--w × 10px) × --z, a number from two lengths: tan(atan2(a, b)) = a / b, with the frame
+     width registered as a <length> (--ui-frame: 100cqi computes to px, so atan2 never mixes units);
+   - the frame keeps the scaled size: margin-block-end = the scaled height − --h em (the scaled em is 100cqi × --z / --w of
+     the frame; every .ui is the direct child of its size container), margin-inline-end = the frame width − --w em;
+   - --h is each drawing's height in em (site-kit/mocks: measured, `site-shots.mjs` fails when content outgrows it);
+     --h-narrow is its height where the narrow rules drop the side menu or simplify the reception screen (--uh).
+   Gate: relative colours (Chrome 119, Safari 16.4, Firefox 128) stand in for @property, which Safari and Firefox shipped in
+   the same versions (without it atan2 would mix cqi and px); older browsers keep the em rules above. */
+@property --ui-frame { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@supports (color: rgb(from red r g b)) and (inline-size: calc(1px * tan(atan2(1cqi, 1px)))) {
+  .ui, .ui.rc {
+    --ui-frame: 100cqi; --uh: var(--h);
+    font-size: 10px; block-size: calc(var(--uh) * 1em); overflow: clip;
+    transform: scale(calc(tan(atan2(var(--ui-frame), var(--w) * 10px)) * var(--z, 1))); transform-origin: 0 0;
+    margin-block-end: calc(var(--uh) * var(--z, 1) * 100cqi / var(--w) - var(--uh) * 1em);
+    margin-inline-end: calc(100cqi - var(--w) * 1em);
+  }
+  [dir='rtl'] .ui { transform-origin: 100% 0; }   /* the screen starts at the frame's inline start */
+  :is(.paper-receipt, .card-print) { overflow: hidden; }
+  /* phone screens keep a phone's proportions (the frame is 9 / 19), so does the printed card (85.6 × 54 mm) */
+  .ui:is(.wa, .results) { --h: calc(var(--w) * 19 / 9); }
+  .device-phone .screen > .ui { block-size: calc(var(--uh) * 1em); }
+  .ui.cardp { --h: calc(var(--w) * 54 / 85.6); }
+  /* a bento frame grows into its row: the screen sits at its top (the small tiles centre it) on the frame's paper */
+  .tile.small .frame > .ui { align-self: center; }
 }

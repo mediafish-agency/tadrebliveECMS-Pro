@@ -11,7 +11,7 @@ and the approved M1.1 mock `docs/design/mock/**` (owner approval 2026-10-08); te
 | `site-kit` | `apps/api/src/site-kit/**` | Pure renderer (no Nest, no DB, no env, no I/O): CMS data in, a complete HTTP response out. Shared by ecms-site and the API's draft preview. |
 | The seam | `apps/api/src/site-kit/api.ts` | The only module other code imports: `renderPlatformPage()`, `renderPreviewDocument()`, `renderPlatformView()`, plus `sitePagePath()`, `deriveSiteKey()` and the closed page-type list `SITE_PAGE_TYPES` / `isSitePageType()` (below). |
 | `ecms-site` | `apps/api/src/site/**` → `dist/site/main.js` | A second Node process (systemd `ecms-site`, `SITE_PORT` on loopback). Reads only published platform data and answers every public URL of the platform host. |
-| Stylesheet | `apps/web/src/site/site.scss` → `browser/site.css` | Signal Pro (`--sp-*` tokens), the mock's `signal-pro.css` + `mock-screens.css` ported; self-hosted Rubik (`./media/rubik-*.woff2`, the SPA's files). ≈ 16.5 KB gzipped. |
+| Stylesheet | `apps/web/src/site/site.scss` → `browser/site.css` | Signal Pro (`--sp-*` tokens), the mock's `signal-pro.css` + `mock-screens.css` ported; self-hosted Rubik (`./media/rubik-*.woff2`, the SPA's files). The mock screens are laid out at 1em = 10px and scaled to their frames by CSS alone (DESIGN §9.6). ≈ 17.3 KB gzipped. |
 | Script | `apps/web/src/site/site.js` → `browser/site.js` | Consent, first-party analytics relay, Core Web Vitals, menu, forms, «نسيت رابط مركزك؟». `// @ts-check` (`npx tsc -p apps/web/tsconfig.site.json`). ≈ 5.4 KB gzipped. |
 
 The production web build writes `site.css` and `site.js` unhashed; ecms-site hashes both at boot and links
@@ -163,8 +163,17 @@ node scripts/site-shots.mjs --base=http://ecms.localhost:<SITE_PORT> [--js] [--a
 
 Screenshots AR / EN at 390 and 1440 into `.tmp/site-shots` (plus the yearly prices and every tour tab) to compare with
 `docs/design/mock/shots/*.png`, and the gates: 200 with `X-ECMS-Renderer`, no horizontal overflow, no console or CSP
-error, no mock-screen text under 6 px at 360 / 390 / 768 / 1101 / 1440 in every tour tab; `--axe` fails on a serious
-or critical violation; `--js` drives site.js with the API mocked. It needs content: a platform DB with the CMS seed.
+error, and the mock screens as designed (DESIGN §9.6) — each drawn at its frame's width × `--z`, its content inside its
+`--h`, no text laid out below 10px or rendered below 6px, no text over another text or an icon — at 360 / 390 / 768 /
+1101 / 1440 in every tour tab; then the same in **WebKit on iPhone and iPad descriptors** (375, 390, 430, 768; mobile, DPR
+3), with full-page shots `<name>-webkit-<width>.png` (`--no-webkit` skips it; `npx playwright install webkit` once).
+`--axe` fails on a serious or critical violation; `--js` drives site.js with the API mocked. It needs content: a platform
+DB with the CMS seed. Against a local `http://` base the WebKit pass drops the CSP's `upgrade-insecure-requests` (WebKit,
+unlike Chromium, upgrades `ecms.localhost` subresources to https); against the live site nothing is changed.
+
+Playwright's WebKit is the Linux port: it shares WebCore's layout with Safari but not iOS's own font stack, settings or
+text autosizing, so it did **not** reproduce the iPhone garbling of 2026-10-10 (text drawn larger than its box in the
+em-scaled mock screens). The gate therefore checks the cause, not the picture: no mock text is laid out below 10px.
 
 Measured on 2026-10-09 (local, CMS seed; Lighthouse 13.5.0 mobile, simulated Slow 4G + 4× CPU, behind a gzip front
 door like Caddy's `encode`; axe-core 4.14 in Chromium):
@@ -180,6 +189,13 @@ door like Caddy's `encode`; axe-core 4.14 in Chromium):
 Re-measured after the review fixes (same setup): home 99 / 100 / 100 / 100 (LCP 1.8 s, CLS 0, TBT 0 ms), pricing and
 `/en` 100 / 100 / 100 / 100; HTML 17.6 / 7.4 KB, CSS 16.7 KB, JS 5.6 KB gzipped; axe 0 on home and pricing (AR and
 EN), `/demo`, `/signin`, `/blog` and `/help`, at 390 and 1440.
+
+Re-measured on 2026-10-10 after fitting the mock screens (1em = 10px + a transform, DESIGN §9.6; same setup): home
+98–99 / 100 / 100 / 100 (LCP 1.7–1.8 s, CLS 0, TBT 100 ms), `/en` 99 / 100 / 100 / 100, pricing 100 / 100 / 100 / 100;
+HTML 17.7 / 7.4 KB (EN 16.6 / 6.7), CSS 17.3 KB, JS unchanged; axe 0 on home, pricing and two feature pages (AR and EN,
+390 and 1440); the mock-screen gates pass on every page with a mock screen (home, pricing and the five feature pages, AR
+and EN) at 360 / 390 / 430 / 768 / 1101 / 1440 and in WebKit at 375 / 390 / 430 / 768; all 90 sitemap URLs pass the
+Chromium checks at 360 / 390 / 768 / 1101 / 1440.
 
 Every URL of the sitemap (90, AR and EN) passes the same axe run and the overflow / console / tiny-text checks at 360,
 390, 768, 1101 and 1440 (`node scripts/site-shots.mjs … $(sitemap paths)`).
