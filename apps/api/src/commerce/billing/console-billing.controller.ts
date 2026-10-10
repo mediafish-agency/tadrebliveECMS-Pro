@@ -2,13 +2,14 @@
  * «فواتير الاشتراكات» in the console — API.platform.billing.* (docs/SAAS-DESIGN.md §5.6; @ecms/shared saas-billing.ts).
  * Platform host only (@PlatformApi()); reads need `saas-invoice:read` (accounting, owner; support reads too), every
  * action and `issue` `saas-invoice:manage` (accounting's `saas-invoice:*`, the owner's `*`), the readiness checklist
- * `integrations:test`. `id` is the ENGINE id (billing_invoices.id), never the uuid ref; no answer ever carries a pay or
+ * `integrations:test`. One route per action of SAAS_ADMIN_INVOICE_ACTIONS (API.platform.billing.invoiceAction).
+ * `id` is the ENGINE id (billing_invoices.id), never the uuid ref; no answer ever carries a pay or
  * PDF link.
  */
 import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
-  SAAS_ADMIN_INVOICE_ACTIONS, SAAS_PERIODS,
+  SAAS_PERIODS,
   type SaasAdminInvoiceAction, type SaasAdminInvoiceActionResponse, type SaasAgingReport, type SaasBillingReadiness, type SaasInvoiceAdminDetail,
   type SaasReconciliationReport, type SaasRevenueReport,
 } from '@ecms/shared';
@@ -17,7 +18,6 @@ import { Can, PlatformApi } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { currentUser } from '../../core/tenancy/tenant-context.js';
 import { ConsoleBillingService } from './console-billing.service.js';
-import { billingError } from './errors.js';
 import { BillingReadinessService } from './readiness.js';
 import { BillingReportsService } from './reports.js';
 
@@ -26,6 +26,7 @@ const ActionSchema = z.object({
   reason: z.string().trim().max(500).default(''),
   amount: z.number().positive().max(1_000_000_000).nullish(),
 });
+type ActionBody = z.infer<typeof ActionSchema>;
 const IssueSchema = z.object({
   kind: z.enum(['initial', 'reactivation', 'manual']),
   period: z.enum(SAAS_PERIODS),
@@ -50,13 +51,53 @@ export class ConsoleBillingController {
     return this.billing.detail(id);
   }
 
+  /** «مزامنة»: ops that gave up run again under their keys, then a pull. */
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
-  @Post('invoices/:id/:action')
+  @Post('invoices/:id/resync')
   @HttpCode(200)
   @Can('saas-invoice:manage')
-  action(@Param('id', Id) id: number, @Param('action') action: string, @Body(new ZodPipe(ActionSchema)) b: z.infer<typeof ActionSchema>): Promise<SaasAdminInvoiceActionResponse> {
-    if (!(SAAS_ADMIN_INVOICE_ACTIONS as readonly string[]).includes(action)) throw billingError('invoice_not_found');
-    return this.billing.action(id, action as SaasAdminInvoiceAction, { reason: b.reason, amount: b.amount ?? null }, currentUser().id);
+  resync(@Param('id', Id) id: number, @Body(new ZodPipe(ActionSchema)) b: ActionBody): Promise<SaasAdminInvoiceActionResponse> {
+    return this.act(id, 'resync', b);
+  }
+
+  /** «إلغاء الفاتورة» (Odoo cancels, or credits a hash-locked / ETA invoice). */
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Post('invoices/:id/cancel')
+  @HttpCode(200)
+  @Can('saas-invoice:manage')
+  cancel(@Param('id', Id) id: number, @Body(new ZodPipe(ActionSchema)) b: ActionBody): Promise<SaasAdminInvoiceActionResponse> {
+    return this.act(id, 'cancel', b);
+  }
+
+  /** «إشعار دائن» (`amount` gross; default: all that is not credited yet). */
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Post('invoices/:id/credit')
+  @HttpCode(200)
+  @Can('saas-invoice:manage')
+  credit(@Param('id', Id) id: number, @Body(new ZodPipe(ActionSchema)) b: ActionBody): Promise<SaasAdminInvoiceActionResponse> {
+    return this.act(id, 'credit', b);
+  }
+
+  /** «تحديث رابط الدفع» (stored; never answered). */
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Post('invoices/:id/refresh-link')
+  @HttpCode(200)
+  @Can('saas-invoice:manage')
+  refreshLink(@Param('id', Id) id: number, @Body(new ZodPipe(ActionSchema)) b: ActionBody): Promise<SaasAdminInvoiceActionResponse> {
+    return this.act(id, 'refresh-link', b);
+  }
+
+  /** «إلغاء الرقم المرجعي». */
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Post('invoices/:id/cancel-reference')
+  @HttpCode(200)
+  @Can('saas-invoice:manage')
+  cancelReference(@Param('id', Id) id: number, @Body(new ZodPipe(ActionSchema)) b: ActionBody): Promise<SaasAdminInvoiceActionResponse> {
+    return this.act(id, 'cancel-reference', b);
+  }
+
+  private act(id: number, action: SaasAdminInvoiceAction, b: ActionBody): Promise<SaasAdminInvoiceActionResponse> {
+    return this.billing.action(id, action, { reason: b.reason, amount: b.amount ?? null }, currentUser().id);
   }
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } })

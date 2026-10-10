@@ -43,6 +43,9 @@ const { platformDb, platformPool } = await import('../../src/db/platform-db.js')
 const { platformAdmins, saasPlanPrices, saasSubscriptions, tenants } = await import('../../src/db/platform.schema.js');
 const { tenantPools } = await import('../../src/db/tenant-pools.js');
 const { PlatformModule } = await import('../../src/platform/platform.module.js');
+const { PlatformConsoleModule } = await import('../../src/platform/console.module.js');
+const { TenantsService } = await import('../../src/platform/tenants.service.js');
+const { withClient } = await import('../../src/db/platform-db.js');
 const { RegistryModule } = await import('../../src/registry/registry.module.js');
 const { FakeOdoo, startFakeOdooServer } = await import('../fakes/fake-odoo-server.js');
 const defaultEnv = () => FakeOdoo.defaultEnv();
@@ -121,7 +124,7 @@ export async function startBillingHarness() {
   let port = 0;
   const boot = async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [TenancyModule, AuthModule, PlatformModule, RegistryModule, CommerceModule, SaasBillingModule],
+      imports: [TenancyModule, AuthModule, PlatformModule, RegistryModule, CommerceModule, PlatformConsoleModule, SaasBillingModule],
       providers: [{ provide: SUBSCRIPTION_PAYMENT_SINK, useValue: sink }],
     }).compile();
     app = configureApp(moduleRef.createNestApplication<NestExpressApplication>({ rawBody: true, logger: ['error'] }));
@@ -243,6 +246,23 @@ export async function startBillingHarness() {
         currentPeriodStart: o.currentPeriodEnd ? '2026-01-01' : null,
       }).returning();
       return { tenantId: t!.id, slug, subscriptionId: s!.id };
+    },
+    /** A real center (its database and owner): the owner's user id and a token for the center host. */
+    async provisionCenter(phone: string) {
+      const slug = runSlug('p');
+      const created = await app!.get(TenantsService).create(
+        { slug, nameAr: `مركز ${slug}`, nameEn: null, plan: undefined, ownerName: 'مالك المركز', ownerPhone: phone, ownerPassword: 'Owner-pw-2026' },
+        { wait: true },
+      );
+      const [t] = await platformDb().select().from(tenants).where(eq(tenants.id, created.tenantId));
+      const ownerId = await withClient(t!.dbName, 'b1-test', async (c) => (await c.query<{ id: number }>('select id from users where is_owner')).rows[0]!.id);
+      const staffId = await withClient(t!.dbName, 'b1-test', async (c) => (await c.query<{ id: number }>(
+        `insert into users (name, login, phone, password_hash) values ('موظف', $1, $2, 'x') returning id`, [`0102${String(created.tenantId).padStart(7, '0')}`, `+20102${String(created.tenantId).padStart(7, '0')}`])).rows[0]!.id);
+      const [s] = await platformDb().select().from(saasSubscriptions).where(eq(saasSubscriptions.tenantId, created.tenantId));
+      return {
+        tenantId: created.tenantId, slug, host: centerHost(slug), subscriptionId: s!.id, ownerId,
+        ownerToken: await tokens.signAccess(ownerId, 0, `t:${created.tenantId}`), staffToken: await tokens.signAccess(staffId, 0, `t:${created.tenantId}`),
+      };
     },
     async subscriptionOf(id: number) {
       return (await platformDb().select().from(saasSubscriptions).where(eq(saasSubscriptions.id, id)))[0]!;

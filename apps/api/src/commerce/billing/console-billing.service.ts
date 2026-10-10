@@ -191,6 +191,8 @@ export class ConsoleBillingService {
     if (!reason) throw billingError('billing_reason_required');
     const [sub] = await platformDb().select().from(saasSubscriptions).where(eq(saasSubscriptions.tenantId, tenantId)).limit(1);
     if (!sub) throw saasError('subscription_not_found');
+    // §4.2 rule 5: never invoiced (the issuer refuses it too; said first so the console shows why)
+    if (sub.billingMode === 'free') throw billingError('checkout_blocked', { blockedBy: 'founding' });
     const [price] = await platformDb().select().from(saasPlanPrices).where(sql`${saasPlanPrices.planId} = ${sub.planId} and ${saasPlanPrices.period} = ${body.period} and ${saasPlanPrices.active}`).limit(1);
     if (!price) throw billingError('checkout_blocked', { blockedBy: 'price_not_set' });
     const today = cairoToday(now);
