@@ -147,7 +147,7 @@ export type SaasReconcileStatus = (typeof SAAS_RECONCILE_STATUSES)[number];
 /**
  * What the nightly reconciliation (03:00 Cairo, `get_invoices` over every invoice open or changed in the last 35 days)
  * can find. Only `odoo_paid_ecms_open` is fixed automatically (the pull is applied); every other one is a critical
- * `ops_alert` (`billing_reconcile_<kind>`).
+ * `ops_alert` (kind `billing_reconcile`, subject `<mismatch>:<invoice number>`; platform/ops-alerts.ts OPS_ALERT_KINDS).
  */
 export const SAAS_RECONCILE_MISMATCHES = [
   'odoo_paid_ecms_open', 'ecms_paid_odoo_unpaid', 'amount_mismatch', 'missing_in_odoo', 'cancelled_in_odoo', 'credited_in_odoo', 'overpaid',

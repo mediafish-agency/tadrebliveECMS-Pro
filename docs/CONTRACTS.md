@@ -985,6 +985,9 @@ a p2-0 file goes to the lead with the exact diff in the WP's final report. The n
   `portalFallback`, `returnUrlPattern` (default accepts `ecms.tadreb.live` and `ecms.localhost` with a port),
   `templates`, `amountDrift`, `hashLocked`, `foreignRefs`, `phase2`; faults `in_progress`, `not_sent`). Spec
   `test/fakes/fake-odoo-server.spec.ts` (19 cases).
+- **`platform/ops-alerts.ts`** `OPS_ALERT_KINDS` gains the billing kinds B1 raises: `billing_paused`,
+  `billing_amount_mismatch`, `billing_overpaid`, `billing_refund_manual`, `billing_callback_forged`, `billing_reconcile`
+  (subject `<SaasReconcileMismatch>:<invoice number>`), `billing_env_switch`, `billing_op_dead`, `billing_invoice_failed`.
 - Specs added: `test/billing-saas/odoo-events-seam.int.spec.ts` (any host — `127.0.0.1:<port>`, the platform host, an
   unknown center host — no token, the exact raw bytes), `test/auth/access-tags.spec.ts`, `test/core/host.spec.ts`.
 
