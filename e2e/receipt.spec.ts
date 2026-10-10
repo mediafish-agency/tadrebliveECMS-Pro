@@ -139,7 +139,7 @@ test('receipt: logo upload, title, QR to the public receipt (logged out), void, 
     await expect(doc).toContainText(paid.receiptNo);
     await expect(anon.getByTestId(TID.payment.receiptLogo)).toHaveAttribute('src', logoUrl);
     await expect(anon.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
-    await expect(anon.locator('meta[name="referrer"]')).toHaveAttribute('content', 'strict-origin');
+    await expect(anon.locator('meta[name="referrer"]')).toHaveAttribute('content', 'no-referrer');
     await expect(anon).toHaveTitle(new RegExp(paid.receiptNo));
     // the cashier and the student's phone are not on the public receipt
     await expect(doc).not.toContainText('المستلم');
