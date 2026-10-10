@@ -100,7 +100,8 @@ export interface RefreshRun {
 
 interface Claimed {
   tenantId: number;
-  dirtySince: Date;
+  /** exactly as stored (text: a JS Date would drop the microseconds and never match again) */
+  dirtySince: string;
   attempts: number;
 }
 
@@ -260,9 +261,9 @@ export class SiteDataRefresher implements OnApplicationBootstrap, OnModuleDestro
         select tenant_id from site_refresh_queue
         where (lease_until is null or lease_until < now()) and attempts < ${MAX_ATTEMPTS}
         order by dirty_since limit ${BATCH} for update skip locked)
-      returning q.tenant_id as "tenantId", q.dirty_since as "dirtySince", q.attempts`);
-    return (r.rows as { tenantId: number; dirtySince: Date | string; attempts: number }[])
-      .map((x) => ({ tenantId: Number(x.tenantId), dirtySince: new Date(x.dirtySince), attempts: Number(x.attempts) }));
+      returning q.tenant_id as "tenantId", q.dirty_since::text as "dirtySince", q.attempts`);
+    return (r.rows as { tenantId: number; dirtySince: string; attempts: number }[])
+      .map((x) => ({ tenantId: Number(x.tenantId), dirtySince: String(x.dirtySince), attempts: Number(x.attempts) }));
   }
 
   private async one(c: Claimed, db: PlatformDb, run: RefreshRun): Promise<void> {
@@ -273,7 +274,7 @@ export class SiteDataRefresher implements OnApplicationBootstrap, OnModuleDestro
         await db.execute(sql`update site_refresh_queue set lease_until = null, attempts = greatest(attempts - 1, 0) where tenant_id = ${c.tenantId}`);
         return;
       }
-      const del = await db.execute(sql`delete from site_refresh_queue where tenant_id = ${c.tenantId} and dirty_since = ${c.dirtySince}`);
+      const del = await db.execute(sql`delete from site_refresh_queue where tenant_id = ${c.tenantId} and dirty_since = ${c.dirtySince}::timestamptz`);
       if (!del.rowCount) {
         // marked again during the rebuild: keep it for the next pass
         await db.execute(sql`update site_refresh_queue set lease_until = null, attempts = 0, last_error = null where tenant_id = ${c.tenantId}`);

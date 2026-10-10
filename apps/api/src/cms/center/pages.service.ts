@@ -30,7 +30,7 @@ import type { TenantConn, TenantRecord } from '../../db/types.js';
 import { rows } from '../../modules/billing/sql.js';
 import { pgError } from '../../registry/write/pg-errors.js';
 import { cmsError } from '../errors.js';
-import { auditDraftSave, jsonChanges, nowIso, siteAudit, uid } from './common.js';
+import { auditDraftSave, jsonChanges, nowIso, sameJson, siteAudit, uid } from './common.js';
 import { markSiteDirtyAfterCommit } from './dirty.js';
 import { siteError } from './errors.js';
 import { CenterMediaService } from './media.service.js';
@@ -54,7 +54,7 @@ type StoredDraft = CenterPageDoc & { _meta?: Partial<PageMeta> };
 /** Video posters captured by one draft save (the rest on the next saves). */
 const MAX_POSTERS_PER_SAVE = 2;
 
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+const same = sameJson;
 const isLive = (p: Pick<PageRow, 'publishedVersionId'>): boolean => p.publishedVersionId !== null;
 const columnsMeta = (p: PageRow): PageMeta => ({ slug: p.slug, title: p.title, nav: p.nav, langs: p.langs as Lang[] });
 

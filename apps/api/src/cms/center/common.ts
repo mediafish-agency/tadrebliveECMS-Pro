@@ -52,12 +52,25 @@ export async function auditDraftSave(conn: TenantConn, pageId: number, changes: 
   if (!r.rows.length) await siteAudit(conn, 'site-page', pageId, 'update', changes);
 }
 
+/**
+ * JSON with every object's keys sorted: jsonb stores an object's keys in its own order, so a value read back never
+ * equals a fresh one textually — compare through this.
+ */
+export function canonicalJson(v: unknown): string {
+  return JSON.stringify(v ?? null, (_k, x: unknown) => (x && typeof x === 'object' && !Array.isArray(x) && !(x instanceof Date)
+    ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+    : x));
+}
+
+/** Deep equality of two JSON values (key order ignored). */
+export const sameJson = (a: unknown, b: unknown): boolean => canonicalJson(a) === canonicalJson(b);
+
 /** `{key: [old, new]}` for the keys of `next` whose JSON differs from `prev`. */
 export function jsonChanges(prev: Record<string, unknown> | null, next: Record<string, unknown>): Changes {
   const out: Changes = {};
   for (const [k, v] of Object.entries(next)) {
     const before = prev ? prev[k] : null;
-    if (JSON.stringify(before ?? null) !== JSON.stringify(v ?? null)) out[k] = [before ?? null, v ?? null];
+    if (!sameJson(before, v)) out[k] = [before ?? null, v ?? null];
   }
   return out;
 }

@@ -42,6 +42,7 @@ import { loadCenter, rows } from '../../modules/billing/sql.js';
 import { pgError } from '../../registry/write/pg-errors.js';
 import { bumpSiteEpoch } from '../site-purge.js';
 import { liveCanonical } from './canonical.js';
+import { canonicalJson } from './common.js';
 import { siteError } from './errors.js';
 import { buildPublicCatalog, catalogMediaIds } from './public-catalog.js';
 import { storedCenterDoc } from './schemas.js';
@@ -258,7 +259,7 @@ export interface SnapshotData {
 export type RefreshOutcome = 'refreshed' | 'unchanged' | 'unpublished' | 'stale';
 
 /** The data part of a payload (what a refresh compares). */
-const dataOf = (p: CenterSitePayload): string => JSON.stringify([p.catalog, p.media, p.settings.showFees, p.settings.showSeats]);
+const dataOf = (p: CenterSitePayload): string => canonicalJson([p.catalog, p.media, p.settings.showFees, p.settings.showSeats]);
 
 /**
  * The data refresher's write: `data` into the published payload of `tenantId` when the row is still the one read at
