@@ -17,6 +17,7 @@ import {
   accessMessage, accessModeOf, accessRefusal, isReadMethod, publicResultsClosed, skipsCenterJobs,
 } from '../../src/auth/subscription-access.js';
 import { runWithContext, type AuthUser, type ReqCtx } from '../../src/core/tenancy/tenant-context.js';
+import { gateTenant } from '../../src/core/tenancy/tenant-gate.js';
 import type { TenantRecord } from '../../src/db/types.js';
 
 const TAGS: (AccessTag | undefined)[] = [undefined, 'read', 'read_only', 'billing'];
@@ -73,6 +74,15 @@ describe('accessRefusal (the §4.3 matrix)', () => {
     expect(skipsCenterJobs(null)).toBe(false);
     expect(publicResultsClosed(t('billing_only'))).toBe(true);
     expect(publicResultsClosed(t('read_only'))).toBe(false);
+  });
+
+  it('an admin suspension stays 423 whatever the access mode (gateTenant, in the tenancy middleware before any guard)', () => {
+    for (const access of ACCESS_MODES) {
+      const t = (status: TenantRecord['status']) => ({ status, schemaVersion: 7, access }) as TenantRecord;
+      expect(gateTenant(t('suspended'), 7), access).toMatchObject({ status: 423, code: 'tenant_suspended' });
+      // an active center is served by the gate: the access mode is the guard's business only
+      expect(gateTenant(t('active'), 7), access).toBeNull();
+    }
   });
 });
 
