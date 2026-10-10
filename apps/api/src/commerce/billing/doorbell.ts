@@ -69,6 +69,8 @@ export async function ringDoorbell(tx: PlatformConn, d: Doorbell): Promise<Doorb
 
 const FORGED_WINDOW_MS = 3600_000;
 const FORGED_CRITICAL = 5;
+/** forged doorbells remembered for the hourly count (a flood saturates it) */
+const FORGED_KEEP = 200;
 
 const forged = () => billingError('invalid_signature');
 const badBody = () => billingError('invalid_body');
@@ -77,6 +79,7 @@ const badBody = () => billingError('invalid_body');
 export class DoorbellService {
   private readonly log = new Logger('BillingDoorbell');
   private readonly forgedAt: number[] = [];
+  private forgedTotal = 0;
 
   constructor(private readonly worker: BillingWorker) {}
 
@@ -109,7 +112,12 @@ export class DoorbellService {
     const now = Date.now();
     while (this.forgedAt.length && now - this.forgedAt[0]! > FORGED_WINDOW_MS) this.forgedAt.shift();
     this.forgedAt.push(now);
+    // a flood never grows the window without bound (memory) nor writes an alert per request (the database): the count
+    // saturates at FORGED_KEEP, the log and the alert are bumped for the first FORGED_KEEP of an hour, then every 100th
+    if (this.forgedAt.length > FORGED_KEEP) this.forgedAt.shift();
+    this.forgedTotal++;
     const n = this.forgedAt.length;
+    if (n >= FORGED_KEEP && this.forgedTotal % 100 !== 0) return;
     this.log.warn({ msg: 'odoo doorbell refused', reason, lastHour: n });
     await raiseOpsAlert({
       kind: 'billing_callback_forged', severity: n >= FORGED_CRITICAL ? 'critical' : 'warning', subject: 'invalid_signature',

@@ -476,4 +476,18 @@ describe.skipIf(!h.up)('R1 findings (repros)', () => {
     const a = await alert('billing_refund_manual', inv.number);
     expect(a).toMatchObject({ severity: 'critical', details: { why: 'void_refused_money_received', reason: 'lock', received: 500 } });
   }, 60_000);
+
+  it('R1 low: a flood of forged doorbells keeps a bounded count and does not write an alert per request', async () => {
+    const { DoorbellService } = await import('../../../src/commerce/billing/doorbell.js');
+    const doorbell = h.app.get(DoorbellService);
+    const raw = Buffer.from('{"event_id":"x"}');
+    const ts = String(Math.floor(Date.now() / 1000));
+    for (let i = 0; i < 260; i++) {
+      await doorbell.receive({ 'x-ecms-event-id': `e${i}`, 'x-ecms-timestamp': ts, 'x-ecms-signature': 'v1=00' }, raw).catch(() => undefined);
+    }
+    expect((doorbell as unknown as { forgedAt: number[] }).forgedAt.length).toBeLessThanOrEqual(200);
+    const a = await alert('billing_callback_forged', 'invalid_signature');
+    expect(a?.severity).toBe('critical');
+    expect(a!.count).toBeLessThan(220);
+  }, 60_000);
 });
