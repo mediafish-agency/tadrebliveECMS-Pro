@@ -82,6 +82,15 @@ export async function loadOdooCredentials(conn?: PlatformConn): Promise<OdooCred
   }
 }
 
+/**
+ * The callback secret of §11 (`odoo.callback_secret`) as TEXT — its UTF-8 bytes are the HMAC key — or null (not stored,
+ * no ECMS_SECRET_KEY, or it does not open). Read for one verification; never logged or returned.
+ */
+export async function loadOdooCallbackSecret(conn?: PlatformConn): Promise<string | null> {
+  const v = await readPlatformSecret('odoo.callback_secret', conn);
+  return v && v.length >= 16 ? v : null;
+}
+
 /** Seal and store the keys (the CLI, after a successful ping). */
 export async function saveOdooCredentials(keys: OdooKeys, conn?: PlatformConn): Promise<void> {
   await writePlatformSecret('odoo.secret', JSON.stringify({ publicKey: keys.publicKey, secret: keys.secret }), conn);

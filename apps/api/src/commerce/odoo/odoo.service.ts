@@ -1,8 +1,12 @@
 /**
  * The Odoo channel as commerce uses it in Phase 1 (docs/ODOO-ECMS-API.md §8–§9, docs/SAAS-DESIGN.md §3.6–3.7, §5.6):
  *  - ping()      «اختبار الاتصال»: the readiness checklist as OdooPingResult. Every result is recorded in
- *                platform_audit (`odoo.ping`, no secret), which is where billingReady() finds the last one (§4.2 rule 1:
- *                billing enabled AND a successful ping within 24 h with portal payment enabled);
+ *                platform_audit (`odoo.ping`, no secret) and in `billing_cursor` (last_ping_at / last_ping_ok =
+ *                ok ∧ odooBillingReady), which is where billingReady() / pingReady() read it (§4.2 rule 1: billing
+ *                enabled AND a successful ping within 24 h that passed the billing checklist, portal payment included);
+ *  - billing calls (Phase 2, docs/ODOO-ECMS-API.md v1.1): client() logs every call into `billing_calls` (callname,
+ *                code, ms, op key — never params, a phone or a pay link); billingSlot() caps the Odoo billing calls in
+ *                flight at SAAS_BILLING_LIMITS.maxInFlight for the whole process; config() caches get_config;
  *  - testOtp()   «إرسال رمز تجريبي»: send_otp, purpose `admin_test`, key `otp:test-<uuid>:1`, a random code never shown,
  *                stored or logged;
  *  - sendOtp()   the delivery of the OTP service (otp/otp-delivery.ts). An in-doubt transport failure is resent ONCE
@@ -14,16 +18,23 @@
  */
 import { randomInt, randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
-import { odooBillingReady, type Lang, type OdooPingResult, type OdooTestOtpResponse, type OtpChannel, type OtpPrefer } from '@ecms/shared';
-import { and, desc, eq, gt } from 'drizzle-orm';
+import {
+  ODOO_PHASE2_CALLS, SAAS_BILLING_LIMITS, odooBillingReady,
+  type Lang, type OdooPingResult, type OdooTestOtpResponse, type OtpChannel, type OtpPrefer,
+} from '@ecms/shared';
+import { desc, eq, sql } from 'drizzle-orm';
 import { env } from '../../config/env.js';
-import { platformAudit } from '../../db/platform.schema.js';
+import { platformDb } from '../../db/platform-db.js';
+import { platformAudit, saasBillingCalls } from '../../db/platform.schema.js';
 import type { PlatformConn } from '../../db/types.js';
 import { platformAuditLog } from '../../platform/audit.js';
 import { raiseOpsAlert } from '../../platform/ops-alerts.js';
 import { getSetting, platformConn } from '../settings/platform-settings.js';
 import { loadOdooCredentials } from './credentials.js';
-import { OdooClient, OdooTransportError, type OdooCallLog, type OdooClientOptions, type OdooTransportKind, type SendOtpInput } from './odoo-client.js';
+import {
+  OdooClient, OdooTransportError, type OdooCallLog, type OdooCallResult, type OdooClientOptions, type OdooPhase2Data, type OdooTransportKind,
+  type SendOtpInput,
+} from './odoo-client.js';
 
 /** How long OTP delivery stays "unavailable" after Odoo refused it (not installed, credentials): no call meanwhile. */
 const UNAVAILABLE_MS = 10 * 60_000;
@@ -51,16 +62,94 @@ export function setOdooClientOptionsForTests(o: OdooClientOptions | null): void 
   testClientOptions = o;
 }
 
+const PHASE2: ReadonlySet<string> = new Set(ODOO_PHASE2_CALLS);
+
+/** The process-wide cap on Odoo billing calls in flight (SAAS_BILLING_LIMITS.maxInFlight): a FIFO semaphore. */
+class Slots {
+  private used = 0;
+  private readonly waiting: (() => void)[] = [];
+  constructor(private readonly max: number) {}
+
+  async run<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.used >= this.max) await new Promise<void>((r) => this.waiting.push(r));
+    else this.used++;
+    try {
+      return await fn();
+    } finally {
+      const next = this.waiting.shift();
+      if (next) next();
+      else this.used--;
+    }
+  }
+
+  get inFlight(): number {
+    return this.used;
+  }
+}
+
+const slots = new Slots(SAAS_BILLING_LIMITS.maxInFlight);
+
+/** What billingReady() / pingReady() read: the cursor row written by ping() (and reset by the environment switch). */
+export interface PingState {
+  at: Date | null;
+  ok: boolean;
+}
+
 @Injectable()
 export class OdooService {
   private readonly log = new Logger('Odoo');
   private unavailableUntil = 0;
+
+  private configCache: { at: number; data: OdooPhase2Data<'get_config'> | null; error: string | null } | null = null;
 
   /** A client over the stored keys, or null when Odoo is not configured. */
   async client(conn?: PlatformConn): Promise<OdooClient | null> {
     const creds = await loadOdooCredentials(conn);
     if (!creds) return null;
     return new OdooClient(creds, { ...(testClientOptions ?? {}), onCall: (l) => this.logCall(l) });
+  }
+
+  /**
+   * Run one Odoo billing call under the process-wide cap (≤ SAAS_BILLING_LIMITS.maxInFlight at once). Never call it
+   * inside a database transaction: the slot may wait, and no transaction is ever held across an HTTP call.
+   */
+  billingSlot<T>(fn: () => Promise<T>): Promise<T> {
+    return slots.run(fn);
+  }
+
+  /** Billing calls in flight right now (tests, health). */
+  get billingCallsInFlight(): number {
+    return slots.inFlight;
+  }
+
+  /**
+   * get_config (§10.1), cached for `maxAgeMs`: `data` null with `error` = the envelope error (`unknown_call_name` /
+   * `not_implemented`: no Phase 2 addon) or the transport kind; `not_configured` without keys.
+   */
+  async config(maxAgeMs = 10 * 60_000): Promise<{ data: OdooPhase2Data<'get_config'> | null; error: string | null }> {
+    const c = this.configCache;
+    if (c && Date.now() - c.at < maxAgeMs) return { data: c.data, error: c.error };
+    const client = await this.client();
+    let out: { data: OdooPhase2Data<'get_config'> | null; error: string | null };
+    if (!client) out = { data: null, error: 'not_configured' };
+    else {
+      try {
+        const r: OdooCallResult<OdooPhase2Data<'get_config'>> = await this.billingSlot(() => client.getConfig());
+        out = r.outcome.kind === 'ok' ? { data: r.data, error: null } : { data: null, error: r.outcome.error };
+      } catch (e) {
+        if (!(e instanceof OdooTransportError)) throw e;
+        out = { data: null, error: transportError(e.kind) };
+      }
+    }
+    this.configCache = { at: Date.now(), ...out };
+    return out;
+  }
+
+  /** The cached get_config answer without calling Odoo (null when none yet); refreshed in the background when old. */
+  cachedConfig(): OdooPhase2Data<'get_config'> | null {
+    const c = this.configCache;
+    if (!c || Date.now() - c.at > 10 * 60_000) void this.config().catch(() => undefined);
+    return c?.data ?? null;
   }
 
   /** «اختبار الاتصال»: always answers (a failure is `ok: false` + `error`); recorded for billingReady(). */
@@ -100,7 +189,27 @@ export class OdooService {
       }
     }
     await platformAuditLog('odoo.ping', null, { result });
+    // the billing gate's copy (billing_cursor is a singleton: written by 0005 — inserted here on an older database)
+    await platformDb().execute(sql`
+      insert into billing_cursor (id, last_ping_at, last_ping_ok, updated_at) values (1, ${checkedAt}, ${result.ok && result.billingReady}, now())
+      on conflict (id) do update set last_ping_at = excluded.last_ping_at, last_ping_ok = excluded.last_ping_ok, updated_at = now()`)
+      .catch((e: unknown) => this.log.warn(`billing_cursor ping not recorded: ${(e as Error).message}`));
     return result;
+  }
+
+  /** The last ping as the billing gate sees it (billing_cursor, the current environment only). */
+  async pingState(conn: PlatformConn = platformConn()): Promise<PingState> {
+    const r = await conn.execute(sql`select environment, last_ping_at as at, last_ping_ok as ok from billing_cursor where id = 1`);
+    const row = r.rows[0] as { environment: string | null; at: Date | string | null; ok: boolean | null } | undefined;
+    // a ping recorded before an environment switch counts for nothing (env-switch.ts resets it anyway)
+    if (!row || (row.environment !== null && row.environment !== env().ODOO_ENV)) return { at: null, ok: false };
+    return { at: row.at ? new Date(row.at) : null, ok: row.ok === true };
+  }
+
+  /** A successful ping within 24 h that passed the billing checklist (odooBillingReady), in this environment. */
+  async pingReady(conn: PlatformConn = platformConn(), now: Date = new Date()): Promise<boolean> {
+    const p = await this.pingState(conn);
+    return p.ok && !!p.at && now.getTime() - p.at.getTime() <= PING_FRESH_MS;
   }
 
   /** The newest recorded ping (any age), or null. */
@@ -111,18 +220,15 @@ export class OdooService {
   }
 
   /**
-   * TransitionContext.billingReady (§4.2 rule 1): billing enabled in platform_settings, no BILLING_KILL_SWITCH, and a
-   * successful ping within 24 h that passed the billing checklist (portal payment enabled included).
+   * TransitionContext.billingReady (§4.2 rule 1; B3's RESTRICT_OK): billing enabled in platform_settings, no
+   * BILLING_KILL_SWITCH, and a successful ping within 24 h that passed the billing checklist (portal payment enabled
+   * included; in production every provider `enabled`, D4) — read from billing_cursor (pingReady).
    */
   async billingReady(conn: PlatformConn = platformConn(), now: Date = new Date()): Promise<boolean> {
     if (env().BILLING_KILL_SWITCH) return false;
     const billing = await getSetting('billing', conn);
     if (!billing.enabled) return false;
-    const since = new Date(now.getTime() - PING_FRESH_MS);
-    const [row] = await conn.select({ details: platformAudit.details }).from(platformAudit)
-      .where(and(eq(platformAudit.action, 'odoo.ping'), gt(platformAudit.at, since))).orderBy(desc(platformAudit.id)).limit(1);
-    const ping = (row?.details as { result?: OdooPingResult } | null)?.result;
-    return !!ping && ping.ok && ping.billingReady === true;
+    return this.pingReady(conn, now);
   }
 
   /** false while a recent refusal (not installed / credentials) says Odoo cannot deliver codes. */
@@ -171,9 +277,16 @@ export class OdooService {
   }
 
   private logCall(l: OdooCallLog): void {
-    // one line per call: never the phone, the code, the SMS text or a key
+    // one line per call: never the phone, the code, the SMS text, params, a pay link or a key
     const line = { level: l.outcome === 'ok' ? 'info' : 'warn', msg: 'odoo call', callname: l.callname, code: l.code, error: l.error, ms: l.ms, replayed: l.replayed, dryRun: l.dryRun };
     if (l.outcome === 'ok') this.log.log(line);
     else this.log.warn(line);
+    // the billing call log (Phase 2 calls): outside any transaction, never failing the call
+    if (PHASE2.has(l.callname)) {
+      void platformDb().insert(saasBillingCalls).values({
+        callname: l.callname, environment: env().ODOO_ENV, code: l.code, error: l.error, ms: l.ms, replayed: l.replayed, dryRun: l.dryRun,
+        opKey: l.opKey, outcome: l.outcome,
+      }).catch((e: unknown) => this.log.warn(`billing_calls not recorded: ${(e as Error).message}`));
+    }
   }
 }

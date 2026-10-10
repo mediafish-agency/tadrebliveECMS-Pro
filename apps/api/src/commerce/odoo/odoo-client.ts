@@ -1,5 +1,5 @@
 /**
- * Typed client of the ECMS ↔ Odoo billing channel (docs/ODOO-ECMS-API.md v1; JSON-RPC over HTTPS, addon
+ * Typed client of the ECMS ↔ Odoo billing channel (docs/ODOO-ECMS-API.md v1 + v1.1; JSON-RPC over HTTPS, addon
  * `mf_ecms_billing_api` + `mf_ecms_billing_otp`). COPIED from modules/lms/lms-client.ts, not refactored, so the live
  * LMS integration stays untouched (docs/SAAS-DESIGN.md §3.6).
  *
@@ -20,13 +20,20 @@
  */
 import { inspect } from 'node:util';
 import { z } from 'zod';
-import type { Lang, OdooEnvironment, OtpChannel, OtpPrefer } from '@ecms/shared';
+import {
+  ODOO_BILLING_WRITE_CALLS, ODOO_ENVIRONMENTS, ODOO_MOVE_STATES, ODOO_PAYMENT_STATES, ODOO_PHASE2_CALLS, SAAS_INVOICE_REF_RE, SAAS_PAYMENT_METHODS,
+  type Lang, type OdooCancelInvoiceData, type OdooCancelPendingReferenceData, type OdooCreateInvoiceData, type OdooCreditInvoiceData,
+  type OdooEnvironment, type OdooGetConfigData, type OdooGetInvoicesData, type OdooInvoice, type OdooPhase2Call,
+  type OdooRefreshPayLinkData, type OdooSendNotificationData, type OdooUpsertCustomerData, type OdooUpsertProductData, type OtpChannel, type OtpPrefer,
+  type SaasPaymentMethod,
+} from '@ecms/shared';
 import { env } from '../../config/env.js';
 
-/** Phase 1 callnames (Phase 2 adds the billing ones at p2-0). */
-export const ODOO_CALLS = ['ping', 'send_otp'] as const;
+/** Phase 1 callnames, then the Phase 2 (v1.1) billing ones. */
+export const ODOO_CALLS = ['ping', 'send_otp', ...ODOO_PHASE2_CALLS] as const;
 export type OdooCallName = (typeof ODOO_CALLS)[number];
-export const ODOO_WRITE_CALLS: ReadonlySet<OdooCallName> = new Set(['send_otp']);
+/** The writes: they carry `idempotency_key`, and a transport failure leaves them in doubt. */
+export const ODOO_WRITE_CALLS: ReadonlySet<OdooCallName> = new Set<OdooCallName>(['send_otp', ...ODOO_BILLING_WRITE_CALLS]);
 
 export const ODOO_KEY_RE = /^pk_ecms_[0-9a-f]{32}$/;
 /** `pk_ecms_ab12…` → `pk_ecms_ab12…` (never the whole key in logs or answers) */
@@ -135,6 +142,126 @@ const SendOtpSchema = z.object({
 });
 export type OdooSendOtpData = z.infer<typeof SendOtpSchema>;
 
+/* ------------------------------------------------------------------ v1.1 wire schemas (§10), typed against @ecms/shared */
+
+/** a nullable field the server may leave out: absent / null → null */
+const nul = <S extends z.ZodType>(s: S) => s.nullish().transform((v): z.infer<S> | null => (v ?? null) as z.infer<S> | null);
+const money = z.number().refine(Number.isFinite);
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const invoiceRef = z.string().regex(SAAS_INVOICE_REF_RE);
+const environmentSchema = z.enum(ODOO_ENVIRONMENTS);
+/**
+ * An ECMS payment method code (§10.1). The set is closed by the contract ("anything else → other"); a code this
+ * client does not know is read as `other` rather than failing a pull that carries a payment.
+ */
+const methodSchema = z.enum(SAAS_PAYMENT_METHODS).catch('other' as SaasPaymentMethod);
+const companySchema = named.extend({ vat: nul(z.string()) });
+
+const GetConfigSchema = z.object({
+  environment: environmentSchema,
+  company: nul(companySchema),
+  currency: z.string(),
+  journal: nul(named.extend({ code: z.string() })),
+  tax: nul(named.extend({ amount: z.number(), price_include: z.boolean() })),
+  pay_page_base_url: nul(z.string()),
+  portal_payment_enabled: z.boolean(),
+  payment_methods: z.array(z.object({ code: methodSchema, provider: z.string(), provider_state: z.enum(['enabled', 'test']) })).default([]),
+}) satisfies z.ZodType<OdooGetConfigData>;
+
+const UpsertCustomerSchema = z.object({ partner_id: int, created: z.boolean() }) satisfies z.ZodType<OdooUpsertCustomerData>;
+const UpsertProductSchema = z.object({ product_id: int, created: z.boolean() }) satisfies z.ZodType<OdooUpsertProductData>;
+
+const CreateInvoiceSchema = z.object({
+  move_id: int,
+  name: z.string(),
+  ecms_invoice_ref: invoiceRef,
+  state: z.enum(ODOO_MOVE_STATES),
+  currency: z.string(),
+  amount_total: money,
+  amount_untaxed: money,
+  amount_tax: money,
+  amount_residual: money,
+  payment_state: z.enum(ODOO_PAYMENT_STATES),
+  pay_url: nul(z.string()),
+  created: z.boolean(),
+}) satisfies z.ZodType<OdooCreateInvoiceData>;
+
+const InvoiceSchema = z.object({
+  ecms_invoice_ref: invoiceRef,
+  move_id: int,
+  name: nul(z.string()).transform((v) => v ?? ''),
+  environment: environmentSchema,
+  state: z.enum(ODOO_MOVE_STATES),
+  payment_state: z.enum(ODOO_PAYMENT_STATES),
+  currency: z.string(),
+  amount_total: money,
+  amount_untaxed: money,
+  amount_tax: money,
+  amount_residual: money,
+  overpaid_amount: money.default(0),
+  invoice_date: day,
+  due_date: day,
+  period_start: day,
+  period_end: day,
+  payments: z.array(z.object({ ref: z.string(), date: day, amount: money, method: methodSchema, provider_reference: nul(z.string()) })).default([]),
+  pending_transactions: z.array(z.object({ method: methodSchema, reference: nul(z.string()), expires_at: nul(z.string()) })).default([]),
+  credit_notes: z.array(z.object({ move_id: int, name: nul(z.string()), amount_total: money, state: z.enum(ODOO_MOVE_STATES) })).default([]),
+  pdf_url: nul(z.string()),
+}) satisfies z.ZodType<OdooInvoice>;
+
+const GetInvoicesSchema = z.object({ invoices: z.array(InvoiceSchema), missing: z.array(z.string()).default([]) }) satisfies z.ZodType<OdooGetInvoicesData>;
+
+/**
+ * list_events (§10.6). The event `type` is read as a plain string: an event is a doorbell (ECMS pulls the invoice
+ * whatever the type), so a type this client does not know yet never stops the polling.
+ */
+const ListEventsSchema = z.object({
+  events: z.array(z.object({ event_id: z.string().min(1).max(64), type: z.string(), ecms_invoice_ref: invoiceRef, occurred_at: z.string() })),
+  next_cursor: nul(z.string()),
+  has_more: z.boolean().default(false),
+});
+/** OdooListEventsData with `type` widened to string (every OdooListEventsData is one). */
+export type OdooListEventsPage = z.infer<typeof ListEventsSchema>;
+
+const RefreshPayLinkSchema = z.object({ pay_url: z.string().min(1) }) satisfies z.ZodType<OdooRefreshPayLinkData>;
+const CancelPendingReferenceSchema = z.object({
+  cancelled: z.boolean(), method: nul(methodSchema), reference: nul(z.string()),
+}) satisfies z.ZodType<OdooCancelPendingReferenceData>;
+const CancelInvoiceSchema = z.discriminatedUnion('method', [
+  z.object({ state: z.literal('cancel'), method: z.literal('cancelled'), credit_note: z.null().optional().transform(() => null) }),
+  z.object({
+    state: z.literal('posted'), payment_state: z.literal('reversed'), method: z.literal('credit_note'),
+    credit_note: z.object({ move_id: int, name: nul(z.string()).transform((v) => v ?? '') }),
+  }),
+]) satisfies z.ZodType<OdooCancelInvoiceData>;
+const CreditInvoiceSchema = z.object({
+  credit_note: z.object({ move_id: int, name: nul(z.string()).transform((v) => v ?? ''), amount_total: nul(money), state: z.enum(ODOO_MOVE_STATES) }),
+  invoice: z.object({ payment_state: z.enum(ODOO_PAYMENT_STATES), amount_residual: nul(money) }),
+}) satisfies z.ZodType<OdooCreditInvoiceData>;
+const SendNotificationSchema = z.object({
+  sent: z.boolean(),
+  channel: z.enum(['sms', 'whatsapp']).nullish().transform((v): 'sms' | 'whatsapp' | null => v ?? null),
+  reason_code: nul(z.string()),
+}) satisfies z.ZodType<OdooSendNotificationData>;
+
+/** The data schema of every Phase 2 callname. */
+export const ODOO_PHASE2_SCHEMAS = {
+  get_config: GetConfigSchema,
+  upsert_customer: UpsertCustomerSchema,
+  upsert_product: UpsertProductSchema,
+  create_invoice: CreateInvoiceSchema,
+  get_invoice: InvoiceSchema,
+  get_invoices: GetInvoicesSchema,
+  list_events: ListEventsSchema,
+  refresh_pay_link: RefreshPayLinkSchema,
+  cancel_pending_reference: CancelPendingReferenceSchema,
+  cancel_invoice: CancelInvoiceSchema,
+  credit_invoice: CreditInvoiceSchema,
+  send_notification: SendNotificationSchema,
+} as const satisfies Record<OdooPhase2Call, z.ZodType>;
+/** The validated `data` of a Phase 2 call. */
+export type OdooPhase2Data<C extends OdooPhase2Call> = z.infer<(typeof ODOO_PHASE2_SCHEMAS)[C]>;
+
 export type OdooOutcome = { kind: 'ok'; code: 200 } | { kind: 'error'; code: number; error: string; message: string | null };
 
 export interface OdooCallResult<T> {
@@ -214,6 +341,36 @@ export class OdooClient {
     if (i.brand) data['brand'] = i.brand.slice(0, 64);
     if (i.smsText) data['sms_text'] = i.smsText;
     return this.call('send_otp', data, SendOtpSchema, i.idempotencyKey);
+  }
+
+  /**
+   * A Phase 2 call (§10). `data` is sent as given: a write must carry `idempotency_key` (= billing_ops.op_key, sent
+   * again unchanged on a resend), a read none. The billing worker stores `data` before the call (the intent).
+   */
+  billing<C extends OdooPhase2Call>(callname: C, data: Record<string, unknown>): Promise<OdooCallResult<OdooPhase2Data<C>>> {
+    const key = ODOO_WRITE_CALLS.has(callname) ? data['idempotency_key'] : null;
+    if (ODOO_WRITE_CALLS.has(callname) && (typeof key !== 'string' || !key || key.length > 128)) throw new Error(`Odoo ${callname}: idempotency key required`);
+    return this.call(callname, data, ODOO_PHASE2_SCHEMAS[callname] as unknown as z.ZodType<OdooPhase2Data<C>>, typeof key === 'string' ? key : null);
+  }
+
+  getConfig(): Promise<OdooCallResult<OdooPhase2Data<'get_config'>>> {
+    return this.billing('get_config', {});
+  }
+
+  getInvoice(ref: string): Promise<OdooCallResult<OdooPhase2Data<'get_invoice'>>> {
+    return this.billing('get_invoice', { ecms_invoice_ref: ref });
+  }
+
+  getInvoices(refs: readonly string[]): Promise<OdooCallResult<OdooPhase2Data<'get_invoices'>>> {
+    return this.billing('get_invoices', { refs: [...refs] });
+  }
+
+  listEvents(cursor: string | null, limit: number): Promise<OdooCallResult<OdooPhase2Data<'list_events'>>> {
+    return this.billing('list_events', { cursor, limit });
+  }
+
+  refreshPayLink(ref: string): Promise<OdooCallResult<OdooPhase2Data<'refresh_pay_link'>>> {
+    return this.billing('refresh_pay_link', { ecms_invoice_ref: ref });
   }
 
   /** One JSON-RPC call (see the file comment for the failure kinds). */
