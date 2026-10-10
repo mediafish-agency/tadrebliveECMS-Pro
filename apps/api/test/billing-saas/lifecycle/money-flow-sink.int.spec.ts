@@ -13,7 +13,7 @@
 import { eventually, startBillingHarness } from '../harness.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
-import { API, addDays, cairoToday, type SaasCheckoutResponse, type SaasInvoiceRefreshResponse } from '@ecms/shared';
+import { API, addDays, cairoToday, type CenterSubscriptionView, type SaasCheckoutResponse, type SaasInvoiceRefreshResponse } from '@ecms/shared';
 import { invoiceByRef } from '../../../src/commerce/billing/apply.js';
 import { BillingWorker } from '../../../src/commerce/billing/billing-worker.js';
 import { saasPeriodEnd } from '../../../src/commerce/billing/period.js';
@@ -23,7 +23,6 @@ import { LifecyclePaymentSink } from '../../../src/commerce/lifecycle/payment-si
 import { SubscriptionReminders } from '../../../src/commerce/lifecycle/reminders.js';
 import { OdooService } from '../../../src/commerce/odoo/odoo.service.js';
 import { putSetting } from '../../../src/commerce/settings/platform-settings.js';
-import type { CenterSubscriptionViewB3 } from '../../../src/commerce/subscriptions/subscriptions.service.js';
 import { runInPlatformTx } from '../../../src/core/tenancy/tenant-context.js';
 import { platformDb, withClient } from '../../../src/db/platform-db.js';
 import { saasBillingEvents, saasPayments, subscriptionEvents, tenants } from '../../../src/db/platform.schema.js';
@@ -106,7 +105,7 @@ describe.skipIf(!h.up)('B3 money flow end to end (HTTP, signed callbacks, the re
     expect(co.status).toBe(200);
     expect(co.body.invoice).toMatchObject({ state: 'open', kind: 'initial', periodStart: T, amountGross: 1140 });
     const ref = co.body.invoice.ref;
-    const before = await h.call<CenterSubscriptionViewB3>('GET', API.saas.subscription, as);
+    const before = await h.call<CenterSubscriptionView>('GET', API.saas.subscription, as);
     expect(before.body).toMatchObject({ state: 'trialing', access: 'full', billingEnabled: true, cancellable: false, currentPeriodStart: null });
 
     // the payer pays on Odoo's page; Odoo rings the doorbell (signed, over HTTP); the worker pulls and applies
@@ -139,7 +138,7 @@ describe.skipIf(!h.up)('B3 money flow end to end (HTTP, signed callbacks, the re
     expect((await events(c.subscriptionId, 'reminder_sent')).map((e) => e.details)).toEqual([expect.objectContaining({ key: `paid:${inv.id}`, inApp: true })]);
     expect(await h.app.get(SubscriptionReminders).forSubscription(c.subscriptionId)).toBe(0);
 
-    const after = await h.call<CenterSubscriptionViewB3>('GET', API.saas.subscription, as);
+    const after = await h.call<CenterSubscriptionView>('GET', API.saas.subscription, as);
     expect(after.body).toMatchObject({ state: 'active', access: 'full', currentPeriodStart: T, currentPeriodEnd: periodEnd, cancellable: true, nextPeriod: null });
   }, 90_000);
 
@@ -224,11 +223,11 @@ describe.skipIf(!h.up)('B3 money flow end to end (HTTP, signed callbacks, the re
     expect((await h.call('POST', url, { ...as, body: { cancel: 'yes' } })).status).toBe(422);
     expect((await h.call('POST', url, { ...as, body: {} })).status).toBe(422);
 
-    const cancelled = await h.call<CenterSubscriptionViewB3>('POST', url, { ...as, body: { cancel: true, reason: 'نغلق في الصيف' } });
+    const cancelled = await h.call<CenterSubscriptionView>('POST', url, { ...as, body: { cancel: true, reason: 'نغلق في الصيف' } });
     expect(cancelled.status).toBe(200);
     expect(cancelled.body).toMatchObject({ state: 'active', cancelAtPeriodEnd: true, cancellable: false, currentPeriodEnd: addDays(today, 20) });
     expect((await h.call('POST', url, { ...as, body: { cancel: true } })).status).toBe(200); // idempotent
-    const kept = await h.call<CenterSubscriptionViewB3>('POST', url, { ...as, body: { cancel: false } });
+    const kept = await h.call<CenterSubscriptionView>('POST', url, { ...as, body: { cancel: false } });
     expect(kept.body).toMatchObject({ state: 'active', cancelAtPeriodEnd: false, cancellable: true });
     const notes = (await events(c.subscriptionId, 'note')).map((e) => [e.reason, e.actor]);
     expect(notes).toEqual([['cancel_at_period_end', `owner:${c.ownerId}`], ['cancel_withdrawn', `owner:${c.ownerId}`]]);
