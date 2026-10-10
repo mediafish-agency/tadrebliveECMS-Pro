@@ -48,8 +48,16 @@ export function invoiceActions(
     .map((action) => ({ action, icon: ICONS[action], danger: action === 'cancel' || action === 'credit', disabledWhy: why[action] }));
 }
 
-/** The most a credit note may take (gross): Odoo's total, else the list price. */
-export const creditCeiling = (inv: Pick<SaasInvoiceAdminDto, 'amountTotal' | 'amountGross'>): number => inv.amountTotal ?? inv.amountGross;
+/**
+ * The most a credit note may take (gross): Odoo's total, else the list price — on an OPEN invoice with money received
+ * (`received` = Σ its payments), only the residual (B1 refuses more and credits the residual by default, R1-F7: a
+ * credit beyond it would settle the invoice with the money and the credit note together).
+ */
+export const creditCeiling = (inv: Pick<SaasInvoiceAdminDto, 'amountTotal' | 'amountGross'> & Partial<Pick<SaasInvoiceAdminDto, 'state' | 'amountResidual'>>, received = 0): number =>
+  creditCapped(inv, received) ? Math.max(0, inv.amountResidual ?? (inv.amountTotal ?? inv.amountGross) - received) : inv.amountTotal ?? inv.amountGross;
+
+/** The credit is capped at the residual: an open invoice with money received. */
+export const creditCapped = (inv: Partial<Pick<SaasInvoiceAdminDto, 'state'>>, received: number): boolean => inv.state === 'open' && received > 0;
 
 /** A credit amount typed in the dialog: positive, at most two decimals, at most the ceiling; null = the default (all). */
 export function creditAmountError(amount: number | null, ceiling: number): 'positive' | 'decimals' | 'ceiling' | null {

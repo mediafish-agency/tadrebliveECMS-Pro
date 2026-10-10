@@ -8,12 +8,15 @@
  *         duplicate and the payment was never pulled — FIXED;
  *  R1-F5  billing details A → B → A: the key of A was done, so nothing was sent and Odoo kept B on every new tax invoice
  *         — FIXED;
- *  R1-F7  (it.fails) the console's default credit ("everything not credited yet") on a partly paid open invoice makes
- *         Odoo answer `paid` (money + credit note): ECMS grants the whole period for part of the price;
+ *  R1-F7  the console's default credit ("everything not credited yet") on a partly paid open invoice made Odoo answer
+ *         `paid` (money + credit note): ECMS granted the whole period for part of the price — FIXED: the console caps a
+ *         credit on an open invoice with money received at the residual (its default), and apply.ts extends only when
+ *         the money received covers the total (else a critical `odoo_paid_ecms_open` alert, reconcile_status mismatch);
  *  R1-F8  (it.fails) retention: a failed / dead upsert_customer or send_notification keeps the center's personal data
  *         for 400 days (only done ops are scrubbed after 30);
- *  R1-F9  (it.fails) an offer interrupted by billing off / the kill switch / the allowlist keeps its age: back on, a center
- *         is restricted at once although it could not pay during the interruption;
+ *  R1-F9  an offer interrupted by billing off / the kill switch / the allowlist kept its age: back on, a center was
+ *         restricted at once although it could not pay during the interruption — FIXED: the tick forgets the offers
+ *         while billing is unusable for the center (the 3 days start over from the next reminder / page view);
  *  R1-F10 a failed billing / lifecycle job logged the error's whole message — a DrizzleQueryError carries the query's
  *         parameters: the invoice PDF link's access token, the owner's phone and details — FIXED (loggableError);
  *  B3 residual "a renewal paid after its whole period elapsed": applied as invoiced (full access meant no lost days), the
@@ -194,23 +197,57 @@ describe.skipIf(!h.up)('R1 findings (repros)', () => {
   }, 60_000);
 
   /**
-   * FINDING R1-F7: on an OPEN invoice with money received (partial), the console's credit with no amount credits
-   * "everything not credited yet" (the whole total), Odoo reconciles the residual with the credit note and answers
-   * `payment_state: paid` (money + credit note), and ECMS applies it like a payment: the whole period for half the price
-   * (the other half stays a customer credit to refund by hand). Proposed: cap the console's credit at the residual when
-   * money was received (refuse more, 422 credit_amount_invalid), and/or have apply.ts require Σ payments ≥ total before
-   * extending (an invoice settled partly by a credit note → a critical alert for a human, no extension).
+   * R1-F7 (FIXED): on an OPEN invoice with money received (partial), the console's credit with no amount credited
+   * "everything not credited yet", Odoo reconciled the residual with the credit note and answered `payment_state: paid`
+   * (money + credit note), and ECMS applied it like a payment: the whole period for half the price. Now the console's
+   * credit is capped at the residual (and is the residual by default), and apply.ts extends only when Σ payments ≥ the
+   * total — a credit-settled invoice stays open with reconcile_status `mismatch` and a critical alert for a human.
    */
-  it.fails('R1-F7: a credit note the admin asks for never grants a period by itself (partly paid invoice, default credit)', async () => {
+  it('R1-F7: a credit note the admin asks for never grants a period by itself (partly paid invoice, default credit)', async () => {
     const c = await openInvoice();
-    h.odoo.fake.pay(c.ref, { method: 'bank', amount: 570 });
+    h.odoo.fake.pay(c.ref, { method: 'bank', amount: 570 }); // a partial payment rings no doorbell: ECMS does not know yet
     await settleOps();
-    expect((await invoiceById(platformDb(), c.id))!).toMatchObject({ state: 'open', amountResidual: 570 });
+    expect((await invoiceById(platformDb(), c.id))!).toMatchObject({ state: 'open', amountResidual: 1140 });
     const before = (await h.subscriptionOf(c.subscriptionId)).currentPeriodEnd;
+    // more than the residual is refused (the cap is in the answer): the credit pulls the invoice first
+    const over = await h.call<{ code: string; details: { max: number } }>('POST', API.platform.billing.invoiceAction(c.id, 'credit'), {
+      token: admin.token, body: { reason: 'refund all', amount: 1140 },
+    });
+    expect(over.status).toBe(422);
+    expect(over.body).toMatchObject({ code: 'credit_amount_invalid', details: { max: 570 } });
+    expect((await invoiceById(platformDb(), c.id))!).toMatchObject({ state: 'open', amountResidual: 570 });
+    // the default credit: the residual (570), never "everything"
     const res = await h.call('POST', API.platform.billing.invoiceAction(c.id, 'credit'), { token: admin.token, body: { reason: 'cancel and refund' } });
     expect(res.status).toBeLessThan(500);
     await settleOps();
+    expect(h.odoo.fake.invoices.get(c.ref)!.credit_notes.map((x) => x.amount_total)).toEqual([570]);
+    expect(h.odoo.fake.invoices.get(c.ref)!.payment_state).toBe('paid'); // Odoo: 570 money + 570 credit note
     expect((await h.subscriptionOf(c.subscriptionId)).currentPeriodEnd).toBe(before);
+    expect((await invoiceById(platformDb(), c.id))!).toMatchObject({ state: 'open', reconcileStatus: 'mismatch' });
+    const inv = (await invoiceById(platformDb(), c.id))!;
+    expect((await alert('billing_reconcile', `odoo_paid_ecms_open:${inv.number}`))?.severity).toBe('critical');
+    expect(h.sink.paid.filter((p) => p.invoiceId === c.id)).toHaveLength(0);
+    // the nightly run reports it, never fixes it
+    const run = await h.app.get(BillingReconciler).run();
+    expect(run.mismatches).toContainEqual({ kind: 'odoo_paid_ecms_open', number: inv.number });
+    expect((await h.subscriptionOf(c.subscriptionId)).currentPeriodEnd).toBe(before);
+  }, 60_000);
+
+  it('R1-F7: an accountant\'s credit note on a partly paid invoice in Odoo never extends either (apply.ts: Σ payments < total)', async () => {
+    const c = await openInvoice();
+    h.odoo.fake.pay(c.ref, { method: 'bank', amount: 1000 });
+    h.odoo.fake.creditInOdoo(c.ref, 140); // a "discount" posted in Odoo: money 1000 + credit 140 → paid
+    await settleOps();
+    await h.app.get(BillingPoller).pollEvents();
+    await settleOps();
+    expect(h.odoo.fake.invoices.get(c.ref)!.payment_state).toBe('paid');
+    expect((await invoiceById(platformDb(), c.id))!).toMatchObject({ state: 'open', reconcileStatus: 'mismatch' });
+    expect((await h.subscriptionOf(c.subscriptionId)).state).toBe('trialing');
+    // a full payment still applies (the money covers the total)
+    const d = await openInvoice();
+    h.odoo.fake.pay(d.ref);
+    await settleOps();
+    expect((await invoiceById(platformDb(), d.id))!.state).toBe('paid');
   }, 60_000);
 
   /**

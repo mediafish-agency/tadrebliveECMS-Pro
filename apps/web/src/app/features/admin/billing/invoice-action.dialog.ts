@@ -12,11 +12,13 @@ import { SaasMoneyPipe } from '../../subscription/billing-money';
 import { ADMIN_TID } from '../admin-tid';
 import { PLATFORM_SCOPE } from '../platform-api';
 import { BillingApi } from './billing-api';
-import { billingAdminErrorKey, creditAmountError, creditCeiling } from './billing-view';
+import { billingAdminErrorKey, creditAmountError, creditCapped, creditCeiling } from './billing-view';
 
 export interface InvoiceActionData {
   action: SaasAdminInvoiceAction;
   invoice: SaasInvoiceAdminDto;
+  /** Σ the invoice's payments (the detail's): money received caps a credit on an open invoice at the residual */
+  received?: number;
 }
 
 export const BILLING_REASON_MAX = 500;
@@ -24,7 +26,8 @@ export const BILLING_REASON_MAX = 500;
 /**
  * One console action on an invoice (POST API.platform.billing.invoiceAction; `saas-invoice:manage`): what it does, the
  * required reason «سبب الإجراء» (platform_audit and the subscription's timeline) and, for «إشعار دائن», the gross
- * amount (empty = everything not credited yet). Sends the request itself (busy while Odoo answers) and closes with the
+ * amount (empty = everything not credited yet; once money was received on an open invoice, at most — and by default —
+ * the residual). Sends the request itself (busy while Odoo answers) and closes with the
  * detail the API answered; a refusal stays in the dialog in the console's words.
  */
 @Component({
@@ -45,8 +48,12 @@ export const BILLING_REASON_MAX = 500;
             <input tuiInputNumber formControlName="amount" [min]="0" [max]="ceiling" [postfix]="' ' + ('platform.billing.currency' | transloco)"
                    [attr.data-testid]="TID.invoiceAmount" />
           </tui-textfield>
-          @if (amountError(); as e) { <tui-error [error]="'platform.billing.fields.amountErrors.' + e | transloco" /> }
-          @else { <small class="field-hint">{{ 'platform.billing.fields.amountHint' | transloco: { max: (ceiling | saasMoney) } }}</small> }
+          @if (amountError(); as e) { <tui-error [error]="'platform.billing.fields.amountErrors.' + (e === 'ceiling' && capped ? 'residual' : e) | transloco" /> }
+          @else {
+            <small class="field-hint" [attr.data-capped]="capped || null">
+              {{ 'platform.billing.fields.' + (capped ? 'amountHintResidual' : 'amountHint') | transloco: { max: (ceiling | saasMoney) } }}
+            </small>
+          }
         </div>
         @if (d.invoice.state === 'paid') {
           <div class="notice warn"><tui-icon icon="@tui.hand-coins" /><span>{{ 'platform.billing.actions.creditPaidNote' | transloco }}</span></div>
@@ -85,7 +92,8 @@ export class InvoiceActionDialog {
   private toast = inject(Toast);
   private i18n = inject(I18nService);
   protected readonly reasonMax = BILLING_REASON_MAX;
-  protected readonly ceiling = creditCeiling(this.d.invoice);
+  protected readonly capped = creditCapped(this.d.invoice, this.d.received ?? 0);
+  protected readonly ceiling = creditCeiling(this.d.invoice, this.d.received ?? 0);
   protected readonly danger = this.d.action === 'cancel' || this.d.action === 'credit';
   protected readonly busy = signal(false);
   protected readonly refusal = signal<string | null>(null);

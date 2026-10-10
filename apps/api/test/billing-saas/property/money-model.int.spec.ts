@@ -28,6 +28,8 @@
  *  I3  current_period_end never decreases;
  *  I4  each paid invoice is applied (`paid` applied event, `period_extended`, the sink) at most once;
  *  I5  a paid invoice's Odoo total equals its expected gross; an amount mismatch is never paid;
+ *  I12 an invoice ECMS marks paid had the money for it: Σ its payments (as mirrored by the pull that applied it) ≥ its
+ *      total — a credit note never pays a period (R1-F7);
  *  I6  a founding center is never invoiced, moved or extended;
  *  I8  no restriction (an access mode reduced) except by the tick under RESTRICT_OK — enforcement on, billing on (no kill
  *      switch), a successful ping ≤ 24 h, the center allowed, exempt over, a way to pay offered ≥ 3 days earlier (read_only /
@@ -37,7 +39,8 @@
  *  I11 no pay link / PDF link / access token in logs, op results, events, the call log, audit rows, alerts.
  * And at the end of each seed (everything delivered, drained, polled, reconciled):
  *  L1  no payment lost: every invoice Odoo has paid (current environment, the right amount, the center allowed) is paid in
- *      ECMS, or — ECMS voided it — reported (`odoo_paid_ecms_open:<number>`); a wrong amount is reported, never paid;
+ *      ECMS, or — ECMS voided it, or a credit note settled part of it (R1-F7) — reported (`odoo_paid_ecms_open:<number>`);
+ *      a wrong amount is reported, never paid;
  *  L2  no op stuck in flight.
  */
 import { CALLBACK_SECRET, CLIENT_SECRET, PUBLIC_KEY, startBillingHarness, type BillingHarness } from '../harness.js';
@@ -192,6 +195,8 @@ interface InvSnap {
   pendingReference: { expires_at: string | null } | null;
   hasPayUrl: boolean;
   reconcileStatus: string | null;
+  /** Σ billing_payments (the mirror) */
+  received: number;
 }
 interface Snap {
   subs: Map<number, SubSnap>;
@@ -213,7 +218,8 @@ async function snapshot(): Promise<Snap> {
     });
   }
   const i = await platformDb().execute(sql`select id, ref::text as ref, number, subscription_id, tenant_id, kind, state, environment, expected_gross::float8 as eg,
-    amount_total::float8 as at, period_end::text as pe, offered_at, pay_clicked_at, pending_reference, pay_url is not null as has_url, reconcile_status from billing_invoices`);
+    amount_total::float8 as at, period_end::text as pe, offered_at, pay_clicked_at, pending_reference, pay_url is not null as has_url, reconcile_status,
+    coalesce((select sum(p.amount) from billing_payments p where p.invoice_id = billing_invoices.id), 0)::float8 as received from billing_invoices`);
   const invs = new Map<number, InvSnap>();
   for (const x of i.rows as Record<string, unknown>[]) {
     invs.set(Number(x['id']), {
@@ -221,6 +227,7 @@ async function snapshot(): Promise<Snap> {
       kind: String(x['kind']), state: String(x['state']), environment: x['environment'] as OdooEnvironment, expectedGross: Number(x['eg']),
       amountTotal: x['at'] == null ? null : Number(x['at']), periodEnd: String(x['pe']), offeredAt: d(x['offered_at']), payClickedAt: d(x['pay_clicked_at']),
       pendingReference: (x['pending_reference'] as { expires_at: string | null } | null) ?? null, hasPayUrl: x['has_url'] === true, reconcileStatus: (x['reconcile_status'] as string | null) ?? null,
+      received: Number(x['received'] ?? 0),
     });
   }
   const c = (await platformDb().execute(sql`select environment, last_ping_at, last_ping_ok from billing_cursor where id = 1`)).rows[0] as Record<string, unknown> | undefined;
@@ -365,6 +372,12 @@ describe.skipIf(!h.up)('R1 money model (seeded random sequences, invariants afte
     // I5 paid ⇒ the Odoo total equals the list price
     for (const i of after.invs.values()) {
       if (i.state === 'paid' && (i.amountTotal === null || round2(i.amountTotal) !== round2(i.expectedGross))) fail(`I5 invoice ${i.number} paid with total ${i.amountTotal} ≠ ${i.expectedGross}`);
+    }
+
+    // I12 newly paid ⇒ the money mirrored with it covers the total (a credit note never pays a period)
+    for (const i of after.invs.values()) {
+      if (i.state !== 'paid' || before.invs.get(i.id)?.state === 'paid') continue;
+      if (round2(i.received) < round2(i.amountTotal ?? i.expectedGross)) fail(`I12 invoice ${i.number} paid with ${i.received} received of ${i.amountTotal}`);
     }
 
     // I3 current_period_end never decreases
@@ -889,6 +902,12 @@ describe.skipIf(!h.up)('R1 money model (seeded random sequences, invariants afte
       }
       if (e.state === 'paid' || !okTenant) continue;
       if ((e.state === 'cancelled' || e.state === 'credited') && alerts.has(`billing_reconcile|odoo_paid_ecms_open:${e.number}`)) continue;
+      // settled partly by a credit note (money + credit note = Odoo's `paid`): never applied, reported (R1-F7)
+      const money = round2(f.payments.reduce((sum, p) => sum + p.amount, 0));
+      if (e.state === 'open' && money < round2(f.amount_total) && alerts.has(`billing_reconcile|odoo_paid_ecms_open:${e.number}`)) {
+        bump('creditSettledReported');
+        continue;
+      }
       violations.push(`${where} L1 lost payment: ${e.number} paid in Odoo (${f.payment_state}), ECMS ${e.state} (${sub?.state}), nothing reported`);
     }
     if (otherEnv) bump('otherEnvPaymentsNotApplied', otherEnv);

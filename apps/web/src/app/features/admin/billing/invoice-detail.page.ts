@@ -327,7 +327,8 @@ export class InvoiceDetailPage {
     const det = this.detail();
     if (!det || a.disabledWhy) return;
     const r = await this.dialogs.open<SaasAdminInvoiceActionResponse, InvoiceActionData>(InvoiceActionDialog, {
-      label: this.i18n.t(`platform.billing.actions.${a.action}`), size: 's', destroyRef: this.destroyRef, data: { action: a.action, invoice: det.invoice },
+      label: this.i18n.t(`platform.billing.actions.${a.action}`), size: 's', destroyRef: this.destroyRef,
+      data: { action: a.action, invoice: det.invoice, received: det.payments.reduce((sum, p) => sum + p.amount, 0) },
     });
     if (!r) return;
     this.detail.set({ invoice: r.invoice, payments: r.payments, events: r.events, ops: r.ops });

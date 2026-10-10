@@ -11,8 +11,11 @@
  *                    ONE mapping saasInvoiceStateFromOdoo() decides:
  *                      paid      → `UPDATE … SET state = 'paid' WHERE id = $1 AND state = 'open' AND environment = $env`
  *                                  (exactly once), only when amount_total == expected_gross (else a critical
- *                                  billing_amount_mismatch alert and nothing is applied), then the lifecycle through
- *                                  SubscriptionPaymentSink.onInvoicePaid in this transaction;
+ *                                  billing_amount_mismatch alert and nothing is applied) and the MONEY received covers
+ *                                  the total — Σ payments ≥ amount_total (R1-F7: Odoo also answers `paid` for an invoice
+ *                                  settled partly by a credit note; that never grants a period by itself: a critical
+ *                                  `odoo_paid_ecms_open` alert, reconcile_status `mismatch`, nothing applied) —, then the
+ *                                  lifecycle through SubscriptionPaymentSink.onInvoicePaid in this transaction;
  *                      cancelled / credited → open → void (+ onInvoiceVoided); the reason is ours when we asked
  *                                  for it (cancel_invoice / credit_invoice), else `odoo` (the accountant);
  *                      open      → nothing moves. A state never goes backwards: ECMS paid but Odoo unpaid, or a payment
@@ -48,6 +51,8 @@ export type ApplyOutcome =
   | 'env_mismatch'
   | 'not_test_tenant'
   | 'amount_mismatch'
+  /** Odoo says paid, but the money received is less than the total (a credit note settled the rest): a human decides */
+  | 'credit_settled'
   | 'ref_mismatch'
   /** Odoo has a payment on an invoice ECMS voided: a human decides (critical alert) */
   | 'paid_after_void'
@@ -232,6 +237,19 @@ export async function applyPulled(tx: PlatformConn, inv: InvoiceRow, odoo: OdooI
         details: { expectedGross: inv.expectedGross, amountTotal: odoo.amount_total, environment: inv.environment, at: 'paid' },
       }, tx);
       return done('amount_mismatch', { ...mirrored, reconcileStatus: 'mismatch' });
+    }
+    const received = round2(odoo.payments.reduce((sum, p) => sum + (Number.isFinite(p.amount) ? p.amount : 0), 0));
+    if (received < round2(odoo.amount_total)) {
+      // settled by money AND a credit note (e.g. a credit on a partly paid invoice): the period is not paid for
+      await tx.execute(sql`update billing_invoices set reconcile_status = 'mismatch', updated_at = now() where id = ${inv.id}`);
+      await raiseOpsAlert({
+        kind: 'billing_reconcile', severity: 'critical', subject: `odoo_paid_ecms_open:${inv.number}`,
+        details: {
+          ecmsState: inv.state, odooPaymentState: odoo.payment_state, fixed: false, why: 'settled_by_credit_note', received, amountTotal: odoo.amount_total,
+          credited: round2(odoo.credit_notes.filter((c) => c.state === 'posted').reduce((sum, c) => sum + c.amount_total, 0)), environment: inv.environment,
+        },
+      }, tx);
+      return done('credit_settled', { ...mirrored, reconcileStatus: 'mismatch' });
     }
     const sink = deps.sink.require();
     const r = await tx.execute(sql`

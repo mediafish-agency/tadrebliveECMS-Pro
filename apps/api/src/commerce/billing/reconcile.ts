@@ -4,8 +4,9 @@
  * open or changed in the last 35 days, compared with ECMS:
  *
  *   odoo_paid_ecms_open    Odoo paid / in payment, ECMS open → FIXED automatically: the pull is applied (apply.ts,
- *                          source `reconcile`; the amount check still holds) — the only automatic fix; Odoo paid while
- *                          ECMS voided it (cancelled / credited) → the same finding, never fixed (a human decides);
+ *                          source `reconcile`; the amount check and the money check still hold) — the only automatic
+ *                          fix; Odoo paid while ECMS voided it (cancelled / credited), or paid partly by a credit note
+ *                          (R1-F7) → the same finding, never fixed (a human decides);
  *   ecms_paid_odoo_unpaid  ECMS paid, Odoo not                ┐
  *   amount_mismatch        amount_total ≠ expected_gross      │
  *   missing_in_odoo        ECMS open / paid, Odoo unknown     │ a critical ops_alert `billing_reconcile`
@@ -148,6 +149,8 @@ export class BillingReconciler {
         const r = await applyPulled(tx, inv, odoo, { sink: this.sinks }, { source: 'reconcile', eventType: 'reconcile' });
         fixed = r.outcome === 'applied';
         if (r.outcome === 'amount_mismatch' && !c.findings.includes('amount_mismatch')) c.findings.push('amount_mismatch');
+        // Odoo paid by money AND a credit note (R1-F7): never applied, reported like a payment ECMS cannot apply
+        if (r.outcome === 'credit_settled' && !c.findings.includes('odoo_paid_ecms_open')) c.findings.push('odoo_paid_ecms_open');
       }
       for (const kind of c.findings) {
         out.mismatches.push({ kind, number: inv.number });
