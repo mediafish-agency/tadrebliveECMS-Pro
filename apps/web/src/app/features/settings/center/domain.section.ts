@@ -9,6 +9,7 @@ import { Toast } from '../../../core/feedback/toast.service';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { CopyButton } from '../../../core/ui/copy-button';
 import { DomainList } from '../../../core/ui/domain-list';
+import { SiteCanonicalDomain } from '../../website/canonical-domain';
 import { SettingsApi } from '../settings-api';
 import { DomainVerificationSteps, pendingVerifications, type DomainWithVerification } from './domain-verification';
 import { SettingsSection } from './settings-section';
@@ -20,7 +21,7 @@ import { SettingsSection } from './settings-section';
  */
 @Component({
   selector: 'ecms-domain-section',
-  imports: [TuiIcon, TranslocoPipe, CopyButton, DomainList, DomainVerificationSteps, SettingsSection],
+  imports: [TuiIcon, TranslocoPipe, CopyButton, DomainList, DomainVerificationSteps, SettingsSection, SiteCanonicalDomain],
   template: `
     <ecms-settings-section icon="globe" [title]="'settings.center.sections.domain' | transloco"
                            [hint]="'settings.center.hints.domain' | transloco" [savable]="false">
@@ -44,6 +45,8 @@ import { SettingsSection } from './settings-section';
       @for (d of pending(); track d.id) {
         <ecms-domain-verification [domain]="d" />
       }
+      <!-- «تعيينه نطاقًا أساسيًا للموقع» (Phase 3, W5): the website's canonical domain among the verified custom ones -->
+      <ecms-site-canonical-domain [domains]="customDomains()" />
     </ecms-settings-section>
   `,
   styles: `
