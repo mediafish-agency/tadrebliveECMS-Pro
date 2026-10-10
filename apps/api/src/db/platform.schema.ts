@@ -11,7 +11,7 @@
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, check, date, doublePrecision, index, integer, jsonb, numeric, pgSequence, pgTable, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import type {
-  AccessMode, CmsGlobalKey, CmsMediaMime, CmsMediaSource, CmsMediaVariant, CmsPageKind, CmsPageNav, CmsPageStatus, CmsPostKind, L, LeadActivityKind,
+  AccessMode, CmsGlobalKey, CmsMediaMime, CmsMediaSource, CmsMediaVariant, CmsPageKind, CmsPageNav, CmsPageStatus, CmsPostKind, L, Lang, LeadActivityKind,
   LeadKind, LeadStatus, OtpChannel, OtpPurpose, PlatformRole, SaasConsents, SaasPeriod, SaasPlanFeature, SaasUtm, SignupStatus, SitePageDoc,
   SiteSeo, StudentsRange, SubscriptionBillingMode, SubscriptionState, TenantSource,
 } from '@ecms/shared';
@@ -234,7 +234,8 @@ export const subscriptionEvents = pgTable('subscription_events', {
 /**
  * Self-serve signups. `id` is the engine's integer key (model `signup`); `publicId` (uuid) is the only id the public
  * API and the wizard ever see. `ownerPasswordHash` (assisted mode only, scrypt as auth/password.ts) is set to NULL
- * when the signup reaches done / rejected / expired; no plaintext password is ever stored.
+ * when the signup reaches done / rejected / expired; no plaintext password is ever stored. `lang` (0004) is the
+ * wizard's language — the new owner's `user_settings.lang`; null on rows written before 0004 (the default `ar` applies).
  */
 export const signups = pgTable('signups', {
   id: integer().primaryKey().generatedByDefaultAsIdentity(),
@@ -261,9 +262,11 @@ export const signups = pgTable('signups', {
   verifiedAt: ts(),
   createdAt: ts().notNull().defaultNow(),
   updatedAt: ts().notNull().defaultNow(),
+  lang: text().$type<Lang>(),
 }, (t) => [
   check('signups_status_chk', sql`${t.status} in ('started','otp_sent','verified','awaiting_approval','provisioning','done','failed','rejected','expired')`),
   check('signups_period_pref_chk', sql`${t.periodPref} is null or ${t.periodPref} in ('month','year')`),
+  check('signups_lang_chk', sql`${t.lang} is null or ${t.lang} in ('ar','en')`),
   index('signups_phone_created_idx').on(t.phoneE164, t.createdAt),
   uniqueIndex('signups_open_slug_uq').on(t.slug).where(sql`${t.status} in ('started','otp_sent','verified','awaiting_approval','provisioning')`),
 ]);

@@ -419,6 +419,7 @@
     "slug": "Slug",
     "governorate": "Governorate",
     "students": "Students",
+    "lang": "Owner's language",
     "plan": "Plan",
     "createdAt": "Requested",
     "tenant": "Center",

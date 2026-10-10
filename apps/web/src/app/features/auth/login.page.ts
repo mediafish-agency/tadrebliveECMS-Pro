@@ -148,6 +148,8 @@ export class LoginPage {
     // first thing: the handoff token leaves the address bar and the history entry before anything else runs
     const fragment = takeHandoffFragment();
     if (fragment) this.fragmentForgotten = this.forgetFragment();
+    // the signup wizard's language: this center's sign-in page is a new origin (nothing remembered here yet)
+    if (fragment?.lang) this.i18n.setLang(fragment.lang);
     if (this.ctx.isPlatform() || this.ctx.error()) return;
     const phone = fragment?.phone ?? loginPhone(this.route.snapshot.queryParamMap.get('phone'));
     if (phone) {

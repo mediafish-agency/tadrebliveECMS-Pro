@@ -17,6 +17,7 @@ import { LmsModule } from './modules/lms/lms.module.js';
 import { MarksModule } from './modules/marks/marks.module.js';
 import { ExamsModule } from './modules/marks/exams.module.js';
 import { PosModule } from './modules/pos/pos.module.js';
+import { OnboardingModule } from './modules/onboarding/onboarding.module.js';
 import { CommerceModule } from './commerce/commerce.module.js';
 import { CmsModule } from './cms/cms.module.js';
 import { MediaModule } from './core/media/media.module.js';
@@ -32,7 +33,7 @@ import { PlatformConsoleModule } from './platform/console.module.js';
     TenancyModule, AuthModule, PlatformModule, HealthModule,
     RegistryModule, ImportExportModule, SettingsModule, UsersModule,
     GroupsModule, AttendanceModule, BillingModule, DashboardModule, RemindersModule, NotificationsModule, LmsModule,
-    MarksModule, ExamsModule, PosModule,
+    MarksModule, ExamsModule, PosModule, OnboardingModule,
     // sales & marketing (docs/SAAS-DESIGN.md): A1 commerce, A2 CMS / media / draft preview, A3 console API
     CommerceModule, CmsModule, MediaModule, SitePreviewModule, PlatformConsoleModule,
   ],

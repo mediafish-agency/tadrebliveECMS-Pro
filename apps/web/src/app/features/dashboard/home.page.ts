@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
+import { NgComponentOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
@@ -7,7 +8,7 @@ import { TuiAvatar, TuiSkeleton } from '@taiga-ui/kit';
 import { TuiCardLarge, TuiHeader } from '@taiga-ui/layout';
 import { ECMS_CARD_OPTIONS } from '../../core/ui/card-options';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
-import { API, TID, canCollectAtPos, isTeacherLimited, round2, type DashboardData } from '@ecms/shared';
+import { API, TID, canCollectAtPos, isTeacherLimited, round2, type DashboardData, type OnboardingState } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { AppContext } from '../../core/context/app-context';
 import { I18N_PIPES, MoneyPipe, NumPipe } from '../../core/i18n/pipes';
@@ -44,7 +45,8 @@ const MONEY_TILES: ReadonlySet<string> = new Set(['collectedMonth', 'overdue']);
 @Component({
   selector: 'ecms-home',
   imports: [
-    RouterLink, TuiAvatar, TuiButton, TuiCardLarge, TuiHeader, TuiIcon, TuiSkeleton, TuiTitle, TranslocoDirective, KpiCard, EmptyState, CollectionsChart, ...I18N_PIPES,
+    NgComponentOutlet, RouterLink, TuiAvatar, TuiButton, TuiCardLarge, TuiHeader, TuiIcon, TuiSkeleton, TuiTitle, TranslocoDirective, KpiCard, EmptyState,
+    CollectionsChart, ...I18N_PIPES,
   ],
   providers: [provideTranslocoScope('dashboard', 'attendance'), MoneyPipe, NumPipe, ECMS_CARD_OPTIONS],
   host: { class: 'ecms-canvas' },
@@ -66,6 +68,24 @@ export class HomePage {
 
   readonly dashboard = rxResource({ stream: () => this.http.get<DashboardData>(API.dashboard) });
   readonly data = computed(() => (this.dashboard.hasValue() ? this.dashboard.value() : null));
+
+  /**
+   * «ابدأ مركزك في خمس خطوات» (onboarding.ts): the owner's checklist on a new center — where the signup handoff lands
+   * (docs/SAAS-DESIGN.md §5.4). Asked for only by the owner; its card (onboarding-checklist.ts) is a chunk of its own,
+   * imported only once the API says it is visible (an established center never downloads it). A dynamic import and
+   * NgComponentOutlet, like model-host's form overrides — not `@defer`, whose runtime would add ~6 kB to the initial bundle.
+   */
+  readonly onboarding = rxResource({
+    params: () => (this.auth.user()?.isOwner && !this.ctx.isPlatform() ? true : undefined),
+    stream: () => this.http.get<OnboardingState>(API.onboarding.state),
+  });
+  readonly onboardingState = computed(() => (this.onboarding.hasValue() && this.onboarding.value()?.visible ? this.onboarding.value() : null));
+  protected readonly onboardingCard = resource({
+    params: () => (this.onboardingState() ? true : undefined),
+    loader: () => import('./onboarding-checklist').then((m) => m.OnboardingChecklist),
+  });
+  /** the card hands back the state after «إخفاء القائمة» (hidden) */
+  protected readonly onboardingChanged = (s: OnboardingState) => this.onboarding.set(s);
 
   /** «تحصيل»: payment:collect, never a teacher-limited user */
   readonly canCollect = computed(() => canCollectAtPos(this.auth.user()));

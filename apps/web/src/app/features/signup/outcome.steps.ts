@@ -102,9 +102,10 @@ export class ProvisionStep extends OutcomeBase {
   readonly enterUrl = computed(() => {
     const phone = this.store.details()?.phone;
     const h = this.handoff();
-    if (h) return withLoginPhone(h, phone);
+    const lang = this.i18n.lang();
+    if (h) return withLoginPhone(h, phone, lang);
     const center = this.result()?.centerUrl;
-    return isCenterUrl(center, this.ctx.platformHost(), location.protocol) ? withLoginPhone(`${new URL(center).origin}/admin/login`, phone) : null;
+    return isCenterUrl(center, this.ctx.platformHost(), location.protocol) ? withLoginPhone(`${new URL(center).origin}/admin/login`, phone, lang) : null;
   });
   readonly entering = signal(false);
 
@@ -196,7 +197,7 @@ export class ExistsStep extends OutcomeBase {
   }
   /** the center's sign-in page with the (now proven) mobile prefilled */
   signInUrl(c: FoundCenter): string {
-    return withLoginPhone(c.url, this.store.details()?.phone);
+    return withLoginPhone(c.url, this.store.details()?.phone, this.i18n.lang());
   }
 }
 

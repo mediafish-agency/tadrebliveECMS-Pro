@@ -243,6 +243,8 @@ export const TID = {
     selfCheckinBefore: 'settings-self-checkin-before',
   },
   dashboard: { kpi: (key: string) => `kpi-${key}` },
+  /** the home page's «ابدأ مركزك في خمس خطوات» card (onboarding.ts): the card, a step's link (by OnboardingStepKey), «إخفاء القائمة» */
+  onboarding: { card: 'onboarding-card', step: (key: string) => `onboarding-step-${key}`, dismiss: 'onboarding-dismiss' },
   /**
    * LMS integration (features/lms, settings section «المنصة التعليمية», student tab «المنصة»). `month` is a
    * periodMonth ('YYYY-MM-01'; only 'YYYY-MM' is used), `status` an LmsSyncStatus.

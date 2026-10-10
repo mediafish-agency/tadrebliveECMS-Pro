@@ -84,6 +84,13 @@ describe('withLoginPhone: the owner’s mobile rides in the fragment (never a qu
     );
     expect(withLoginPhone('https://nour.ecms.tadreb.live/admin/login', '+201012345678')).toBe('https://nour.ecms.tadreb.live/admin/login#phone=01012345678');
   });
+  it('carries the wizard\'s language too (the center\'s sign-in page shows it at once)', () => {
+    expect(withLoginPhone('https://nour.ecms.tadreb.live/admin/login#handoff=a.b.c', '+201012345678', 'en')).toBe(
+      'https://nour.ecms.tadreb.live/admin/login#handoff=a.b.c&phone=01012345678&lang=en',
+    );
+    expect(withLoginPhone('https://nour.ecms.tadreb.live/admin/login', null, 'ar')).toBe('https://nour.ecms.tadreb.live/admin/login#lang=ar');
+    expect(withLoginPhone('https://nour.ecms.tadreb.live/admin/login', '+201012345678', 'fr' as never)).toBe('https://nour.ecms.tadreb.live/admin/login#phone=01012345678');
+  });
   it('leaves the URL alone without a valid mobile', () => {
     expect(withLoginPhone('https://nour.ecms.tadreb.live/admin/login#handoff=a.b.c', 'x')).toBe('https://nour.ecms.tadreb.live/admin/login#handoff=a.b.c');
     expect(withLoginPhone('https://nour.ecms.tadreb.live/admin/login', null)).toBe('https://nour.ecms.tadreb.live/admin/login');

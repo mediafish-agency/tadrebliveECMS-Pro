@@ -55,6 +55,9 @@ GET     /api/notifications/badges  tenant  NotificationsController.badges
 GET     /api/notifications/poll  tenant  NotificationsController.poll
 POST    /api/notifications/read-all  tenant  NotificationsController.readAll
 GET     /api/notifications/stream  tenant  NotificationsStreamController.stream
+GET     /api/onboarding  tenant  OnboardingController.state
+POST    /api/onboarding/cards-printed  tenant  can=student:read  OnboardingController.cardsPrinted
+POST    /api/onboarding/dismiss  tenant  OnboardingController.dismiss
 POST    /api/payments  tenant  can=payment:collect  BillingController.collect
 GET     /api/payments/:id/receipt  tenant  BillingController.receipt
 POST    /api/payments/:id/void  tenant  can=payment:void  BillingController.void

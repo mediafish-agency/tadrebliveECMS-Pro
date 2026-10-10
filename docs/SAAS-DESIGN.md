@@ -493,15 +493,16 @@ Contract tests:
   - `SELECT` on `cms_*` (except nothing secret), `plans`, `plan_prices`, `site_state` and `platform_settings`;
   - **column-level** `SELECT (id, slug, status, access, name_ar, name_en)` on `tenants`. `settings` (which holds `pendingOwner.passwordHash`) and `owner_phone` stay hidden;
   - `SELECT (domain, tenant_id, verified_at)` on `tenant_domains`.
-- The `site_publications` grant is in 0004 (§2.3).
+- The `site_publications` grant is in §2.3's migration (planned `0004`, shipping as `0006`).
 - `deploy/local-init.sql` creates the role locally, so dev and CI exercise the same grants.
 - **Fallback** if no role can be created: the app role with `default_transaction_read_only=on`. That guards against bugs only, not against a compromise.
 
 ### 2.2 Platform DB: `0003_odoo_billing.sql` (Phase 2)
 
-> **Numbering (Phase 1 integration):** `0003` went to `0003_otp_sms_template.sql` (data only: the one-SMS OTP
-> template). This migration ships as the next free number (`0004_odoo_billing.sql`) and §2.3's as
-> `0005_site_publications.sql`; the planned names below stay as written.
+> **Numbering (Phase 1 integration, then the Phase 1 finish):** `0003` went to `0003_otp_sms_template.sql` (data only:
+> the one-SMS OTP template) and `0004` to `0004_signup_lang.sql` (`signups.lang`, §5.4: the signup's language becomes
+> the owner's). This migration ships as the next free number (`0005_odoo_billing.sql`) and §2.3's as
+> `0006_site_publications.sql`; the planned names below stay as written.
 
 | Table | Columns and constraints |
 |---|---|
@@ -1029,6 +1030,13 @@ The plan and period come from the pricing CTA (`?plan=&period=`) and appear as a
    - Arabic name (English optional);
    - a slug suggested by transliterating the name, with a live check (`GET /api/public/signup/slug?s=`: `SLUG_RE`, `RESERVED_SLUGS`, taken or reserved) and a `slug.ecms.tadreb.live` preview. The slug is reserved for 30 minutes;
    - governorate, approximate student count, and a password with a strength meter.
+
+   The wizard's language goes with step 1 (`lang`) and again with `complete` (the visitor may have switched it): it is
+   kept on the signup (`signups.lang`, platform migration `0004_signup_lang.sql`) and handed to
+   `TenantsService.create()` (`ownerLang`) by instant completion and assisted approval alike, which seeds the owner's
+   `user_settings.lang` — an owner who signed up in English lands in an English center. The center itself has no
+   default language (the language is per user, and the sign-in page remembers the browser's choice per origin), so the
+   handoff link also carries `&lang=` in its fragment: the new center's sign-in page shows the wizard's language at once.
 4. **«تجهيز مركزك»:**
    - `POST …/complete` calls `TenantsService.create()` (**[v]** `platform/tenants.service.ts:44`) with the password and `source:'signup'`, and creates the `trialing` subscription in the same service call. Provisioning stays serialized by the existing advisory lock.
    - Progress reuses `provision-checklist.ts`, which p1-0 moves to `shared/ui/`, by polling `GET …/status`.
@@ -1037,7 +1045,12 @@ The plan and period come from the pricing CTA (`?plan=&period=`) and appear as a
    - single use, 120 s, `jti` stored hashed in `auth_handoffs`, aud `handoff:t:<id>`;
    - delivered in the URL fragment, so it never reaches server logs. **`/admin/login` reads `#handoff=` and immediately calls `history.replaceState` to remove it**;
    - `POST /api/auth/handoff` on the center host checks `X-ECMS: 1` and Origin, and works only for the owner of a center created by that signup within the last 10 minutes;
-   - it issues the normal session and lands on an onboarding checklist;
+   - it issues the normal session and lands on an onboarding checklist: the owner's home page (`/`, the dashboard)
+     shows «ابدأ مركزك في خمس خطوات» at the top (`features/dashboard/onboarding-checklist.ts`, a lazy chunk; the copy
+     deck's five steps, each detected from the center's data by `GET /api/onboarding`, owner only; hidden for the
+     founding centers, after «إخفاء القائمة» and once every step is done — `@ecms/shared` onboarding.ts). The
+     dashboard rather than a dedicated `/onboarding` route: every later sign-in lands there too, so the list stays in
+     sight until it is done, with no redirect to maintain and no route to leave;
    - staff guards reject both the `signup` and `handoff:t:<id>` audiences. **[v]** `token.service.ts:26-29` checks the audience, and a regression test covers it;
    - fallback: the login page with the phone prefilled.
 
@@ -1598,7 +1611,7 @@ Any host:
 - **Step 0 `p3-0`:**
   - shared `site/center-blocks.ts`, center themes and public DTOs;
   - `drizzle/tenant/0013_center_site.sql` (including the 404 and 503 texts);
-  - `drizzle/platform/0004_site_publications.sql`, with the payload capped at 512 KB and the guarded `ecms_site_ro` grant;
+  - `drizzle/platform/0006_site_publications.sql` (planned as `0004`; §2.2's numbering note), with the payload capped at 512 KB and the guarded `ecms_site_ro` grant;
   - permissions in `perms.ts` and `SEEDED_ROLES`;
   - registry `site-inquiry`;
   - the `SITE_PATHS` Caddy spec, including `/__preview/*` on center hosts;

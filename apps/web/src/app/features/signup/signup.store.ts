@@ -234,12 +234,15 @@ export class SignupStore {
     }, VERIFY_LOST_CODES);
   }
 
-  /** Step 3 «بيانات مركزك» → provisioning (instant) or «تم استلام طلبك» (assisted). */
+  /**
+   * Step 3 «بيانات مركزك» → provisioning (instant) or «تم استلام طلبك» (assisted). The wizard's language goes with it:
+   * the new owner's language in the center (signups.lang), the visitor may have switched it since step 1.
+   */
   async complete(body: SignupCompleteRequest): Promise<boolean> {
     const s = this.state();
     if (!s.signupId) return false;
     const ok = await this.run(async () => {
-      const res = await this.api.complete(s.signupId!, body, s.token);
+      const res = await this.api.complete(s.signupId!, { ...body, lang: this.i18n.lang() }, s.token);
       this.setResult(res);
       this.dispatch({ type: 'completed', status: res.status });
     });

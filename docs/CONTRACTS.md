@@ -430,8 +430,9 @@ the mock is trimmed as that row says and the catalog keeps the (optional) field.
   identical (the pg_trgm block now turns every failure into a warning; header comments).
 - **`0003_otp_sms_template.sql`** (integration, data only): moves the stored `otp` row's Arabic SMS template from 0002's
   default (two SMS parts) to today's one-part default, only while it is still 0002's text; version + 1; idempotent
-  (`test/platform/migration-0003.int.spec.ts`). **Numbering:** the design's planned `0003_odoo_billing` (Phase 2) and
-  `0004_site_publications` (Phase 3) take the next free numbers (0004, 0005) when they are written.
+  (`test/platform/migration-0003.int.spec.ts`). **`0004_signup_lang.sql`** (the Phase 1 finish, below): `signups.lang`.
+  **Numbering:** the design's planned `0003_odoo_billing` (Phase 2) and `0004_site_publications` (Phase 3) take the
+  next free numbers (**0005, 0006**) when they are written.
 - **The shared dev DB `ecms_platform` is already at 0002** (applied with hash `f494ee79…` by two older specs that
   migrated the default platform DB during a full vitest run of this branch; `founding_cutoff` 2026-10-08T19:58:27+03:00,
   so the local e2e centers created before it got founding subscriptions). Its schema equals what the frozen 0002
@@ -611,8 +612,7 @@ shared names below.
   transaction `commerce/leads convertLead()` locks the lead, sets `leads.tenant_id`, marks it `won` (+ `closed_at`, a
   `status` activity by the admin) unless it already is; 422 `lead_not_found`, 409 `lead_converted` (another center:
   the whole create rolls back); the `tenant.created` audit names the lead (`PLATFORM_CONSOLE_ERROR_CODES` + both
-  codes). NOT done: storing the signup language into the owner's settings (a new platform migration, the next free
-  number).
+  codes). The signup language stored into the owner's settings: done in the Phase 1 finish (below, migration 0004).
 - **A2 (CMS, media, preview) as integrated.** Preview tokens name their target: `v1.<scope>.<page|post>.<id>.<exp>.
   <e|s>` (a page token never opens the post with the same id); `POST …/posts/:id/{preview-token, share-link}`
   (cms:edit) preview a post's Markdown DRAFT as a page of `rich-text` sections at its public path; every preview render
@@ -685,6 +685,43 @@ shared names below.
   `INSERT_CHUNK` (1000) rows, in the same transaction: one INSERT of a big center passed PostgreSQL's 65 535 bind
   parameters ("bind message has N parameter formats but 0 parameters").
   `refund_sources` rows are written newest payment first (their id order is the draw order).
+
+### Phase 1 finish (`saas-p1-finish`): the onboarding checklist and the owner's language
+The two items Phase 1 left open (AI_PROGRESS.md §6n). Both additive; the integrator runs the new platform migration
+with `deploy.sh` like any other.
+- **The signup's language is the owner's.** Platform migration **`0004_signup_lang.sql`**: `signups.lang text NULL`
+  + `signups_lang_chk` (ar | en | NULL; NOT VALID, then validated), NOWAIT lock preamble on `signups`, idempotent; it
+  copies the `assisted_signup` lead's language onto signups still NULL (an assisted request already waiting keeps the
+  visitor's language). Spec `test/platform/migration-0004.int.spec.ts` (from 0003, three runs, the copy, the CHECK);
+  0003's spec counts the journal instead of a fixed 4. `SignupCompleteRequest.lang?` (shared; the API's
+  `SignupCompleteSchema` takes `ar | en`): start stores the start request's `lang`, complete overwrites it when sent;
+  `TenantsService.create()` option **`ownerLang`** → `tenants.settings.pendingOwner.lang` (`OwnerSeed.lang`) →
+  `seedTenant()` writes the owner's `user_settings.lang`. Instant completion passes `body.lang ?? signups.lang`, assisted
+  approval `signups.lang`; the assisted lead and the abandoned-signup lead use it too. **The center has no default
+  language** (`center_settings` has none; the UI language is per user, and per origin before sign-in), so nothing else
+  changes. The wizard sends `lang` with `complete` too; its handoff / sign-in links carry `&lang=` in the fragment
+  (`withLoginPhone(url, phone, lang)`), which `takeHandoffFragment()` returns and the login page applies at once.
+  Engine model `signup` gains the read-only `lang` field («اللغة»); the console's signup dialog shows «لغة المالك».
+- **«ابدأ مركزك في خمس خطوات»** (SAAS-DESIGN §5.4 step 4; the copy deck's checklist). Shared **`onboarding.ts`**:
+  `ONBOARDING_STEPS` (`logo`, `students`, `group`, `cards`, `attendance` — the deck's order), `OnboardingState
+  {visible, hiddenBy: 'established' | 'dismissed' | 'complete' | null, steps: {key, done}[], groupId}`,
+  `OnboardingFacts`, the pure `onboardingStateOf()`. `API.onboarding.{state (GET), dismiss (POST), cardsPrinted (POST,
+  204)}`, `TID.onboarding.{card, step(key), dismiss}`. API **`modules/onboarding/`** (`OnboardingModule` in
+  `AppModule`; center hosts): GET and dismiss are the **owner's only** (`users.is_owner`; 403 `owner_only`),
+  `cards-printed` needs `student:read` (the cards page's «طباعة» posts it). Who gets it: `tenants.source = 'signup'`, or
+  any center whose subscription is not `billing_mode = 'free'` (the founding centers, and a center without a
+  subscription, are `established` — their database is never read). Each step is read from the center's data in one
+  query: an uploaded logo (`center_settings.logo_url`), any student, any session, the cards printed once, any attendance
+  mark (or a session marked taken); `groupId` = the active group with the most active members, else the newest. Kept
+  in **`center_settings.extra.onboarding`** `{dismissedAt, dismissedBy, cardsPrintedAt, completedAt}` (no tenant
+  migration; the center-settings PATCH never writes `extra`): `completedAt` is written the first time every step is
+  seen done, so the card never comes back. Spec `test/onboarding/onboarding.int.spec.ts` (throw-away platform + center
+  databases); `test/commerce/signup.int.spec.ts` asserts the language end to end (instant and assisted, ar and en) and
+  the checklist over HTTP right after the handoff (the commerce harness mounts `OnboardingModule`). Web:
+  `features/dashboard/onboarding-checklist.ts` (`OnboardingChecklist`, `onboardingLink()`), created by the home page
+  with a dynamic `import()` + `NgComponentOutlet` only when the API says `visible` — **not `@defer`**, whose runtime
+  adds ~6 kB to the initial bundle (measured); strings in the `dashboard` scope (`dashboard.onboarding.*`). The
+  handoff lands on the owner's home page (`/`), where the card sits under the greeting.
 
 ### Odoo channel: `docs/ODOO-ECMS-API.md` v1 (p1-0's; read-only for O1 and A1)
 - Frozen: transport and auth (JSON-RPC `POST {ODOO_API_URL}`, `publickey` + `Authorization: Bearer`), the validation

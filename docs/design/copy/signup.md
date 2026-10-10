@@ -132,15 +132,29 @@ resends go by WhatsApp; the slug is reserved for 30 minutes; the password has at
 
 ## Onboarding checklist (first sign-in, inside the app)
 
+The owner's home page, under the greeting (`dashboard.onboarding.*` in `public/i18n/dashboard/*.json`; @ecms/shared
+onboarding.ts). Each step is detected from the center's data; a step is a link whose second line is its action (a
+verbal noun, ARABIC-STYLE rule 2) or «تمت».
+
 | Key | AR | EN |
 |---|---|---|
 | title | ابدأ مركزك في خمس خطوات | Get your center started in five steps |
-| 1 | أضف شعار مركزك | Add your center’s logo |
-| 2 | استورد طلابك من ملف إكسل | Import your students from Excel |
-| 3 | أنشئ مجموعة وولّد حصصها | Create a group and generate its sessions |
-| 4 | اطبع بطاقات الطلاب | Print the student cards |
-| 5 | سجّل حضور أول حصة | Take your first session’s attendance |
+| lead | يُحدَّث التقدم تلقائيًا كلما أكملت خطوة. | Your progress updates on its own as you complete each step. |
+| progress | {{done}} من {{total}} | {{done}} of {{total}} |
+| progressLabel (the bar's name) | الخطوات المكتملة | Steps completed |
+| 1 `logo` | أضف شعار مركزك | Add your center’s logo |
+| 2 `students` | استورد طلابك من ملف إكسل | Import your students from Excel |
+| 3 `group` | أنشئ مجموعة وولّد حصصها | Create a group and generate its sessions |
+| 4 `cards` | اطبع بطاقات الطلاب | Print the student cards |
+| 5 `attendance` | سجّل حضور أول حصة | Take your first session’s attendance |
+| action.logo / students / group / groupOpen / cards / attendance | رفع الشعار / استيراد الطلاب / إنشاء مجموعة / فتح المجموعة / طباعة البطاقات / تسجيل الحضور | Upload the logo / Import students / Create a group / Open the group / Print the cards / Take attendance |
+| done | تمت | Done |
+| next (screen readers, before the current step's action) | الخطوة التالية | Next step |
 | dismiss | إخفاء القائمة | Hide this list |
+| dismissTitle | هل تريد إخفاء القائمة؟ | Hide this list? |
+| dismissMessage | لن تظهر هذه القائمة مرة أخرى، ويمكنك الوصول إلى كل خطوة من القائمة الجانبية. | This list will not appear again. Every step stays one click away in the side menu. |
+| dismissConfirm | إخفاء | Hide |
+| dismissed (toast) | تم إخفاء القائمة | The list is hidden |
 
 ## Assisted mode (production until instant signup opens)
 

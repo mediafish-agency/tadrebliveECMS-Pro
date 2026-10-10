@@ -2,7 +2,8 @@
  * Integration harness of the commerce specs: a throw-away platform DB (test/platform/platform-test-db.ts), the env the
  * commerce module needs (a random ECMS_SECRET_KEY; an Odoo URL placeholder — the in-process fake's real URL is set with
  * setOdooClientOptionsForTests), and a real Nest HTTP server with the production middleware and global guards
- * (TenancyModule, AuthModule, PlatformModule, RegistryModule, CommerceModule) on an ephemeral port, called with a Host
+ * (TenancyModule, AuthModule, PlatformModule, RegistryModule, CommerceModule, and OnboardingModule — where the
+ * handoff lands) on an ephemeral port, called with a Host
  * header like Caddy would. Centers provisioned by a spec are real tenant databases (`ecms_t_a1…`): dropAll() drops them
  * with the platform DB. Import this module FIRST in a spec.
  *
@@ -36,6 +37,7 @@ const { platformAdmins, tenants } = await import('../../src/db/platform.schema.j
 const { tenantPools } = await import('../../src/db/tenant-pools.js');
 const { PlatformModule } = await import('../../src/platform/platform.module.js');
 const { RegistryModule } = await import('../../src/registry/registry.module.js');
+const { OnboardingModule } = await import('../../src/modules/onboarding/onboarding.module.js');
 
 export { TEST_PLATFORM_DB };
 export const PLATFORM = 'ecms.localhost';
@@ -87,7 +89,7 @@ export async function startHarness(): Promise<Harness> {
   let app: NestExpressApplication | null = null;
   let port = 0;
   const boot = async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [TenancyModule, AuthModule, PlatformModule, RegistryModule, CommerceModule] }).compile();
+    const moduleRef = await Test.createTestingModule({ imports: [TenancyModule, AuthModule, PlatformModule, RegistryModule, CommerceModule, OnboardingModule] }).compile();
     app = configureApp(moduleRef.createNestApplication<NestExpressApplication>({ logger: ['error'] }));
     await app.listen(0, '127.0.0.1');
     port = (app.getHttpServer().address() as AddressInfo).port;

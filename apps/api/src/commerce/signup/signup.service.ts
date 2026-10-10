@@ -9,6 +9,8 @@
  *  - instant   start → OTP (challenge id = the signup's public id) → verify → a 30-minute signup JWT (aud `signup`,
  *              bound to the phone) → complete → TenantsService.create() (source `signup`, a trialing subscription)
  *              → the wizard polls status → the handoff link into the new center.
+ * The wizard's language (`signups.lang`, platform migration 0004: start's `lang`, then complete's when it sends one)
+ * becomes the new owner's language (TenantsService.create `ownerLang` → user_settings.lang), in both modes.
  * An instant request falls back to assisted when the hourly / daily cap is reached (counted in `signups`), when codes
  * cannot be delivered (OTP_DELIVERY off, Odoo refusing), or when the signup budget is exhausted.
  * Rules: start answers the same for any phone (nothing says whether it owns a center: that is shown only after the
@@ -117,7 +119,7 @@ export class SignupService {
     const [row] = await runInPlatformTx((tx) => tx.insert(signups).values({
       publicId, status: 'started', phoneE164: i.phoneE164, ownerName: i.ownerName, planCode, periodPref: i.period ?? null,
       consents: { terms: i.consents.terms, privacy: i.consents.privacy, marketing: i.consents.marketing, versions: i.consents.versions ?? {}, at: now.toISOString() },
-      utm: i.utm ?? null, cid: i.cid ?? null, ipHash: ih,
+      utm: i.utm ?? null, cid: i.cid ?? null, ipHash: ih, lang: i.lang,
     }).returning());
 
     if (mode === 'instant') {
@@ -221,7 +223,7 @@ export class SignupService {
         slug: body.slug, nameAr: body.centerNameAr, nameEn: body.centerNameEn ?? null, ownerName: s.ownerName ?? body.centerNameAr, ownerPhone: s.phoneE164,
         ownerPassword: body.password, subscription: { planCode: s.planCode ?? SAAS_STANDARD_PLAN }, plan: undefined,
       }, {
-        source: 'signup', signupId: s.id, periodPref: s.periodPref, actor: 'system',
+        source: 'signup', signupId: s.id, periodPref: s.periodPref, actor: 'system', ownerLang: body.lang ?? s.lang,
         onProvisioned: (t) => this.markDone(s.id, t),
         onFailed: (_id, err) => this.markFailed(s.id, err),
       });
@@ -238,7 +240,7 @@ export class SignupService {
     // the signup's own time trap: a human needs more than a few seconds between step 1 and step 3
     if (now.getTime() - s.createdAt.getTime() < FORM_TOKEN_MIN_SEC * 1000) throw saasError('form_rejected', { reason: 'too_fast' });
     const hash = await hashPassword(body.password);
-    const lang = maybeCtx()?.lang ?? 'ar';
+    const lang = body.lang ?? s.lang ?? maybeCtx()?.lang ?? 'ar';
     await this.claim(s, body, 'awaiting_approval', hash, now, async (tx) => {
       const lead = await insertLead(tx, {
         kind: 'assisted_signup', name: s.ownerName ?? body.centerNameAr, phoneE164: s.phoneE164, centerName: body.centerNameAr, governorate: body.governorate,
@@ -270,7 +272,7 @@ export class SignupService {
         await tx.transaction(async (sp) => {
           await sp.update(signups).set({
             status, slug, slugReservedUntil: null, centerNameAr: body.centerNameAr, centerNameEn: body.centerNameEn ?? null, governorate: body.governorate,
-            studentsRange: body.studentsRange, ownerPasswordHash: hash, updatedAt: now,
+            studentsRange: body.studentsRange, ownerPasswordHash: hash, updatedAt: now, ...(body.lang ? { lang: body.lang } : {}),
           }).where(eq(signups.id, s.id));
         });
       } catch (e) {
@@ -342,7 +344,7 @@ export class SignupService {
         slug: s.slug, nameAr: s.centerNameAr, nameEn: s.centerNameEn, ownerName: s.ownerName ?? s.centerNameAr, ownerPhone: s.phoneE164, ownerPassword: null,
         subscription: { planCode: s.planCode ?? SAAS_STANDARD_PLAN }, plan: undefined,
       }, {
-        source: 'signup', signupId: s.id, ownerPasswordHash: s.ownerPasswordHash, periodPref: s.periodPref, actor: `admin:${adminId}`,
+        source: 'signup', signupId: s.id, ownerPasswordHash: s.ownerPasswordHash, periodPref: s.periodPref, actor: `admin:${adminId}`, ownerLang: s.lang,
         onProvisioned: (t) => this.markDone(s.id, t),
         onFailed: (_id, err) => this.markFailed(s.id, err),
       });
@@ -403,7 +405,7 @@ export class SignupService {
         if (cur.consents.marketing) {
           const lead = await insertLead(tx, {
             kind: 'signup_abandoned', name: cur.ownerName ?? '—', phoneE164: cur.phoneE164, centerName: cur.centerNameAr, governorate: cur.governorate,
-            studentsRange: cur.studentsRange, utm: cur.utm, lang: 'ar', consent: { privacy: cur.consents.privacy ?? true, marketing: true },
+            studentsRange: cur.studentsRange, utm: cur.utm, lang: cur.lang ?? 'ar', consent: { privacy: cur.consents.privacy ?? true, marketing: true },
             ipHash: cur.ipHash, signupId: cur.id, sourcePath: '/signup',
           });
           await tx.update(signups).set({ leadId: lead.id }).where(eq(signups.id, cur.id));

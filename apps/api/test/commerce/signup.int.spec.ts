@@ -8,15 +8,18 @@
  *  - one trial per verified phone; the caps switch instant to assisted;
  *  - assisted: the password kept only as a scrypt hash, an `assisted_signup` lead, approval provisions with the hash,
  *    which is then cleared (and at reject); the owner signs in with the password;
- *  - the slug check, a slug race → 409.
+ *  - the slug check, a slug race → 409;
+ *  - the wizard's language (signups.lang, platform migration 0004) becomes the owner's (user_settings.lang): instant
+ *    and assisted, Arabic and English, the complete request's language winning over the start's; the owner the handoff
+ *    signs in finds «ابدأ مركزك في خمس خطوات» (GET API.onboarding.state) with nothing done.
  */
 import { PLATFORM, centerHost, eventually, runSlug, startHarness, tenantBySlug } from './harness.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { JwtService } from '@nestjs/jwt';
 import { and, eq, sql } from 'drizzle-orm';
 import {
-  API, addDays, cairoToday, handoffAudience, type AuthResponse, type SignupConfigResponse, type SignupSlugCheck, type SignupStartResponse,
-  type SignupStatusResponse, type SignupTextsGlobal, type SignupVerifyResponse,
+  API, addDays, cairoToday, handoffAudience, type AuthResponse, type OnboardingState, type SignupConfigResponse, type SignupSlugCheck,
+  type SignupStartResponse, type SignupStatusResponse, type SignupTextsGlobal, type SignupVerifyResponse,
 } from '@ecms/shared';
 import { issueFormToken } from '../../src/commerce/common/form-guard.js';
 import { saveOdooCredentials } from '../../src/commerce/odoo/credentials.js';
@@ -372,6 +375,9 @@ describe.skipIf(!h.up)('self-serve signup (integration)', () => {
       const login = await h.call<AuthResponse>('POST', API.auth.login, { host: centerHost(slug), body: { login: '01011100006', password: 'Owner-pw-2026' } });
       expect(login.status).toBe(200);
       expect(login.body.user.isOwner).toBe(true);
+      // signed up in Arabic: an Arabic center
+      expect((await signupRow(publicId)).lang).toBe('ar');
+      expect(login.body.user.settings.lang).toBe('ar');
       // approving twice is a bad state
       expect((await h.call('POST', API.platform.signups.action(row.id, 'approve'), { token: admin.token, body: {} })).status).toBe(409);
       const audit = await platformDb().execute(sql`select action from platform_audit where action like 'signup.%' order by id`);
@@ -389,6 +395,83 @@ describe.skipIf(!h.up)('self-serve signup (integration)', () => {
       expect(ok.body.status).toBe('rejected');
       expect(await signupRow(r.body.signupId)).toMatchObject({ status: 'rejected', ownerPasswordHash: null, error: 'بيانات غير مكتملة' });
     });
+  });
+
+  describe('the wizard\'s language becomes the owner\'s (signups.lang); the handoff lands on the checklist', () => {
+    const origin = (host: string) => ({ 'x-ecms': '1', origin: `http://${host}:4300` });
+
+    /** An instant signup through the handoff: the owner's session on the new center. */
+    async function instantOwner(phone: string, slug: string, startLang: 'ar' | 'en', completeLang?: 'ar' | 'en') {
+      const e164 = `+2${phone}`;
+      const r = await h.call<SignupStartResponse>('POST', API.saas.signup.start, { body: startBody(phone, { lang: startLang }) });
+      expect(r.body.mode).toBe('instant');
+      expect((await signupRow(r.body.signupId)).lang).toBe(startLang);
+      const v = await h.call<SignupVerifyResponse>('POST', API.saas.signup.verify(r.body.signupId), { body: { code: lastCode(e164) } });
+      const c = await h.call<SignupStatusResponse>('POST', API.saas.signup.complete(r.body.signupId), {
+        body: completeBody(slug, completeLang ? { lang: completeLang } : {}), token: v.body.token,
+      });
+      expect(c.status).toBe(200);
+      const done = await eventually(async () => {
+        const s = await h.call<SignupStatusResponse>('GET', API.saas.signup.status(r.body.signupId), { token: v.body.token });
+        return s.body.status === 'done' && s.body.handoffUrl ? s.body : null;
+      }, 90_000);
+      const host = centerHost(slug);
+      const ok = await h.call<AuthResponse>('POST', API.saas.handoff, { host, body: { token: decodeURIComponent(done.handoffUrl!.split('#handoff=')[1]!) }, headers: origin(host) });
+      expect(ok.status).toBe(200);
+      return { auth: ok.body, row: await signupRow(r.body.signupId), host };
+    }
+
+    beforeAll(async () => {
+      await putSetting('signup', { mode: 'instant', hourlyCap: 50, dailyCap: 100 }, platformDb());
+    });
+
+    it('instant in English (no language at complete: the start\'s stays): an English owner, who finds the checklist with nothing done', async () => {
+      const { auth, row, host } = await instantOwner('01011100020', runSlug('e'), 'en');
+      expect(row.lang).toBe('en');
+      expect(auth.user).toMatchObject({ isOwner: true, settings: { lang: 'en' } });
+      // the same on every later sign-in (the stored settings, not the handoff's answer)
+      const me = await h.call<{ settings: { lang: string } }>('GET', API.auth.me, { host, token: auth.accessToken });
+      expect(me.body.settings.lang).toBe('en');
+      // where the handoff lands (the owner's home): «ابدأ مركزك في خمس خطوات», 0 of 5
+      const ob = await h.call<OnboardingState>('GET', API.onboarding.state, { host, token: auth.accessToken });
+      expect(ob.status).toBe(200);
+      expect(ob.body).toMatchObject({ visible: true, hiddenBy: null, groupId: null });
+      expect(ob.body.steps.map((s) => [s.key, s.done])).toEqual([['logo', false], ['students', false], ['group', false], ['cards', false], ['attendance', false]]);
+      // «إخفاء القائمة» over HTTP: hidden from then on
+      const hidden = await h.call<OnboardingState>('POST', API.onboarding.dismiss, { host, token: auth.accessToken, body: {} });
+      expect(hidden.body).toMatchObject({ visible: false, hiddenBy: 'dismissed' });
+      expect((await h.call<OnboardingState>('GET', API.onboarding.state, { host, token: auth.accessToken })).body.visible).toBe(false);
+    }, 120_000);
+
+    it('instant, switched to Arabic on «بيانات مركزك» (start en, complete ar): an Arabic owner', async () => {
+      const { auth, row } = await instantOwner('01011100021', runSlug('w'), 'en', 'ar');
+      expect(row.lang).toBe('ar');
+      expect(auth.user.settings.lang).toBe('ar');
+    }, 120_000);
+
+    it('assisted in English (complete in English): kept on the signup and its lead; approval makes an English owner', async () => {
+      await putSetting('signup', { mode: 'assisted', hourlyCap: 5, dailyCap: 25 }, platformDb());
+      const slug = runSlug('n');
+      const r = await h.call<SignupStartResponse>('POST', API.saas.signup.start, { body: startBody('01011100022') });
+      expect((await signupRow(r.body.signupId)).lang).toBe('ar');
+      await backdate(r.body.signupId, 10);
+      const c = await h.call<SignupStatusResponse>('POST', API.saas.signup.complete(r.body.signupId), { body: completeBody(slug, { lang: 'en' }) });
+      expect(c.body.status).toBe('awaiting_approval');
+      const row = await signupRow(r.body.signupId);
+      expect(row.lang).toBe('en');
+      const [lead] = await platformDb().select().from(leads).where(eq(leads.signupId, row.id));
+      expect(lead!.lang).toBe('en');
+      // a bad language is refused like any other bad field
+      expect((await h.call('POST', API.saas.signup.complete(r.body.signupId), { body: completeBody(slug, { lang: 'fr' }) })).status).toBe(422);
+      expect((await h.call('POST', API.platform.signups.action(row.id, 'approve'), { token: admin.token, body: {} })).status).toBe(200);
+      await eventually(async () => (await signupRow(r.body.signupId)).status === 'done', 90_000);
+      const login = await h.call<AuthResponse>('POST', API.auth.login, { host: centerHost(slug), body: { login: '01011100022', password: 'Owner-pw-2026' } });
+      expect(login.status).toBe(200);
+      expect(login.body.user).toMatchObject({ isOwner: true, settings: { lang: 'en' } });
+      // and the owner finds the checklist on the home page
+      const ob = await h.call<OnboardingState>('GET', API.onboarding.state, { host: centerHost(slug), token: login.body.accessToken });
+      expect(ob.body.visible).toBe(true);
+    }, 120_000);
   });
 
   it('the slug check: shape, reserved words, a center\'s slug; a suggestion from the name', async () => {

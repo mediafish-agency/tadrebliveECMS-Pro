@@ -5,12 +5,13 @@
  * (docs/SAAS-DESIGN.md §2.1, §5.4): an explicit `subscription.planCode` — `founding` (free, never invoiced) or a
  * billable plan's trial (`standard`) — and `standard` when none is given, so a center created after the founding
  * cutoff is never founding by accident. The legacy `tenants.plan` is written 'trial' and never read. Self-serve
- * signups pass `source: 'signup'` + `signupId`, and assisted ones the owner's scrypt hash (`ownerPasswordHash`: the
- * password itself never reaches the server again). A console conversion («تحويل إلى مركز») passes `leadId`: the lead is
- * linked (`leads.tenant_id`) and won in the same transaction (commerce/leads convertLead).
+ * signups pass `source: 'signup'` + `signupId` + the signup's language (`ownerLang`: the owner's user_settings.lang),
+ * and assisted ones the owner's scrypt hash (`ownerPasswordHash`: the password itself never reaches the server again).
+ * A console conversion («تحويل إلى مركز») passes `leadId`: the lead is linked (`leads.tenant_id`) and won in the same
+ * transaction (commerce/leads convertLead).
  */
 import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { e164ToLocal, normalizeEgMobile, type CreateTenantResponse, type ProvisionStatus, type SaasPeriod, type SubscriptionActor, type TenantSource } from '@ecms/shared';
+import { e164ToLocal, normalizeEgMobile, type CreateTenantResponse, type Lang, type ProvisionStatus, type SaasPeriod, type SubscriptionActor, type TenantSource } from '@ecms/shared';
 import { desc, eq } from 'drizzle-orm';
 import { env, isProd } from '../config/env.js';
 import { primaryDomainFor, publicUrl } from '../core/tenancy/host.js';
@@ -55,6 +56,11 @@ export interface CreateTenantOptions {
   signupId?: number | null;
   /** assisted signup: the owner's scrypt hash (auth/password.ts format); `ownerPassword` is then ignored */
   ownerPasswordHash?: string | null;
+  /**
+   * The owner's language (self-serve: the signup's `lang`, migration 0004): seeded as the owner's user_settings.lang, so
+   * an owner who signed up in English lands in an English center. null / absent = the default `ar`.
+   */
+  ownerLang?: Lang | null;
   /** the period the signup preferred (kept on the trial) */
   periodPref?: SaasPeriod | null;
   /** the subscription event's actor (default: the signed-in platform admin, else `system`) */
@@ -110,7 +116,7 @@ export class TenantsService {
       const taken = await tx.select({ id: tenants.id }).from(tenants).where(eq(tenants.slug, input.slug)).limit(1);
       const domainTaken = await tx.select({ id: tenantDomains.id }).from(tenantDomains).where(eq(tenantDomains.domain, domain)).limit(1);
       if (taken.length || domainTaken.length) throw new ConflictException({ code: 'slug_taken', message: MSG.slugTaken, issues: [{ path: 'slug', code: 'slug_taken' }] });
-      const settings: TenantSettings = { pendingOwner: { name: input.ownerName, phone, passwordHash } };
+      const settings: TenantSettings = { pendingOwner: { name: input.ownerName, phone, passwordHash, ...(opts.ownerLang ? { lang: opts.ownerLang } : {}) } };
       const [row] = await tx.insert(tenants).values({
         slug: input.slug, nameAr: input.nameAr, nameEn: input.nameEn ?? null, plan: 'trial', status: 'provisioning', dbName,
         ownerName: input.ownerName, ownerPhone: phone, settings, provisionSteps: initialSteps(), source, signupId: opts.signupId ?? null,

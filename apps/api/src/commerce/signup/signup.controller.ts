@@ -50,6 +50,8 @@ export const SignupCompleteSchema = z.object({
   governorate: z.enum(GOVERNORATE_VALUES),
   studentsRange: z.enum(STUDENTS_RANGES),
   password: z.string().min(SIGNUP_LIMITS.passwordMin, { error: 'password_too_short' }).max(SIGNUP_LIMITS.passwordMax),
+  /** the wizard's language now (the owner's language; absent = the start request's stays) */
+  lang: z.enum(['ar', 'en']).optional(),
 });
 
 const VerifySchema = z.object({ code: z.string().trim().regex(/^\d{6}$/, { error: 'otp_invalid' }) });

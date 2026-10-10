@@ -25,6 +25,8 @@ const conn = { host: process.env.DB_HOST, port: Number(process.env.DB_PORT), use
 const OLD_AR = 'رمز التحقق في ECMS Pro هو {{code}}، وهو صالح لمدة 5 دقائق. لا تشارك هذا الرمز مع أحد.';
 const NEW_AR = DEFAULT_PLATFORM_SETTINGS.otp.smsTemplate.ar;
 
+/** the migrations a full `migrate` applies (this one and every later one) */
+const JOURNAL_ENTRIES = (JSON.parse(readFileSync(fileURLToPath(new URL('../../drizzle/platform/meta/_journal.json', import.meta.url)), 'utf8')) as { entries: unknown[] }).entries.length;
 const MIGRATION = readFileSync(fileURLToPath(new URL('../../drizzle/platform/0003_otp_sms_template.sql', import.meta.url)), 'utf8')
   .split('--> statement-breakpoint').map((s) => s.trim()).filter(Boolean);
 
@@ -101,7 +103,7 @@ describe.skipIf(!up)('platform migration 0003_otp_sms_template (integration)', (
     expect(await otpRow()).toEqual(after);
     await migrateDb(DB, 'platform'); // already applied: a no-op
     expect(await otpRow()).toEqual(after);
-    expect((await db.query(`select count(*)::int as n from drizzle.__drizzle_migrations`)).rows[0]).toEqual({ n: 4 });
+    expect((await db.query(`select count(*)::int as n from drizzle.__drizzle_migrations`)).rows[0]).toEqual({ n: JOURNAL_ENTRIES }); // every migration once (later ones too)
   });
 
   it('never overwrites an operator\'s own template', async () => {

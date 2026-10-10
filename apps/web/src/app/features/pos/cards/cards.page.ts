@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, DOCUMENT, DestroyRef, ElementRef, Injector, computed, effect, inject, input, signal } from '@angular/core';
 import { HttpClient, type HttpErrorResponse } from '@angular/common/http';
 import { rxResource } from '@angular/core/rxjs-interop';
+import { firstValueFrom } from 'rxjs';
 import { RouterLink } from '@angular/router';
 import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import { TuiSegmented, TuiSkeleton } from '@taiga-ui/kit';
@@ -262,8 +263,12 @@ export class CardsPage {
     }
   }
 
-  /** The print dialog, once the fonts and every QR / barcode / logo image are ready. Never automatic. */
+  /**
+   * The print dialog, once the fonts and every QR / barcode / logo image are ready. Never automatic. Also ticks the
+   * `cards` step of the owner's checklist «ابدأ مركزك في خمس خطوات» (only the first time counts; a failure is ignored).
+   */
   print() {
     void printWhenReady(this.injector, () => this.host.nativeElement.querySelector('.stage'));
+    if (this.data()?.students.length) void firstValueFrom(this.http.post(API.onboarding.cardsPrinted, {})).catch(() => undefined);
   }
 }

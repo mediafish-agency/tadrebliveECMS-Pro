@@ -24,6 +24,7 @@ const apiError = (status: number, code?: string, details?: Record<string, unknow
 
 /** The store over a fake SignupApi (the HTTP layer itself: signup-api.spec.ts). */
 function harness(config: Partial<SignupConfig> | null = { mode: 'instant', texts: null, legalVersions: { terms: '1.0', privacy: '1.0' } }) {
+  const ui = { lang: 'ar' as 'ar' | 'en' };
   const api = {
     config: vi.fn(async () => {
       if (!config) throw apiError(404);
@@ -44,14 +45,14 @@ function harness(config: Partial<SignupConfig> | null = { mode: 'instant', texts
   const injector = Injector.create({
     providers: [
       { provide: SignupApi, useValue: api },
-      { provide: I18nService, useValue: { lang: () => 'ar' } },
+      { provide: I18nService, useValue: { lang: () => ui.lang } },
     ],
   });
   const store = runInInjectionContext(injector, () => new SignupStore());
   let clock = 1_000_000;
   store.now = () => clock;
   store.pollMs = 0;
-  return { api, store, tick: (ms: number) => (clock += ms), destroy: () => (injector as unknown as { destroy(): void }).destroy() };
+  return { api, store, ui, tick: (ms: number) => (clock += ms), destroy: () => (injector as unknown as { destroy(): void }).destroy() };
 }
 
 const URL_Q = (s: string) => new URLSearchParams(s);
@@ -207,7 +208,7 @@ describe('SignupStore: the wizard over the signup API', () => {
     await store.start(DETAILS);
     await store.verify('123456');
     expect(await store.complete(CENTER)).toBe(true);
-    expect(api.complete).toHaveBeenCalledWith('pub-1', CENTER, 'signup-jwt');
+    expect(api.complete).toHaveBeenCalledWith('pub-1', { ...CENTER, lang: 'ar' }, 'signup-jwt');
     expect(store.state().step).toBe('provision');
     await vi.waitFor(() => expect(store.result()?.status).toBe('done'));
     expect(api.status).toHaveBeenCalledWith('pub-1', 'signup-jwt');
@@ -278,9 +279,27 @@ describe('SignupStore: the wizard over the signup API', () => {
     await store.init(URL_Q(''), '');
     await store.start(DETAILS);
     await store.complete(CENTER);
-    expect(api.complete).toHaveBeenCalledWith('pub-3', CENTER, null);
+    expect(api.complete).toHaveBeenCalledWith('pub-3', { ...CENTER, lang: 'ar' }, null);
     expect(store.state().step).toBe('received');
     expect(api.status).not.toHaveBeenCalled();
+  });
+
+  it('the wizard\'s language is the owner\'s: start sends it, complete sends the language shown then (switched or not)', async () => {
+    const { store, api, ui } = harness({ mode: 'assisted', texts: null });
+    api.start.mockResolvedValueOnce({ signupId: 'pub-4', mode: 'assisted', otp: null });
+    ui.lang = 'en';
+    await store.init(URL_Q(''), '');
+    await store.start(DETAILS);
+    expect(api.start.mock.calls[0]![0]).toMatchObject({ lang: 'en' });
+    api.complete.mockRejectedValueOnce(apiError(409, 'slug_taken'));
+    expect(await store.complete(CENTER)).toBe(false);
+    expect(api.complete).toHaveBeenLastCalledWith('pub-4', { ...CENTER, lang: 'en' }, null);
+    // the visitor switched to Arabic on «بيانات مركزك» before sending again: the language of the moment wins
+    ui.lang = 'ar';
+    api.complete.mockResolvedValueOnce({ signupId: 'pub-4', status: 'awaiting_approval', provision: null, handoffUrl: null, centerUrl: null });
+    expect(await store.complete(CENTER)).toBe(true);
+    expect(api.complete).toHaveBeenLastCalledWith('pub-4', { ...CENTER, lang: 'ar' }, null);
+    expect(store.state().step).toBe('received');
   });
 
   it('assisted «السابق» then step 1 unchanged: the same signup goes on; changed details start a new one', async () => {
