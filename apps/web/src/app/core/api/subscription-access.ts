@@ -12,8 +12,11 @@ export type Access402Code = (typeof ACCESS_402_CODES)[number];
 export const isAccess402 = (status: number, code: unknown): code is Access402Code =>
   status === 402 && (ACCESS_402_CODES as readonly unknown[]).includes(code);
 
-/** At most one read-only notice per this many ms (a page that saves several things at once shows one). */
-export const READ_ONLY_NOTICE_EVERY_MS = 30_000;
+/**
+ * At most one read-only notice per this many ms: it explains the mode once; after that the shell's banner says it and
+ * each refused action shows its own error (the API's message), so a notice per write would only repeat them.
+ */
+export const READ_ONLY_NOTICE_EVERY_MS = 10 * 60_000;
 /** A boot reload already done this recently answers every 402 that follows (a burst costs one GET /api/boot). */
 export const BOOT_RELOAD_FRESH_MS = 5_000;
 
@@ -27,8 +30,8 @@ const NOTICE_TEXT: L = {
  * «اشتراك المركز» on the SPA side of the API gate (docs/SAAS-DESIGN.md §4.3). OWNER: B2. The HTTP interceptor
  * (api.interceptor.ts) hands it every 402 `subscription_*`; it never throws and never fires more than one boot reload
  * for a burst:
- *  - `subscription_read_only`: one warning notice (at most every 30 s); when the boot still said `full`, the boot is
- *    reloaded so `AppContext.access()` — and the shell's banner (W4's subscription-banner.ts reads it) — follow;
+ *  - `subscription_read_only`: one warning notice (at most every 10 minutes); when the boot still said `full`, the
+ *    boot is reloaded so `AppContext.access()` — and the shell's banner (W4's subscription-banner.ts reads it) — follow;
  *  - `subscription_billing_only`: the boot is reloaded and, once it says `billing_only`, the app goes to
  *    `/subscription`, which the router now matches to the minimal paywall shell (app.routes.ts `billingOnlyAccess`):
  *    the full Shell, its stream, badges and LMS calls are torn down. Inside the paywall it never navigates again.

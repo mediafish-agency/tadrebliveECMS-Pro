@@ -63,7 +63,7 @@ describe('isAccess402', () => {
 });
 
 describe('SubscriptionAccess', () => {
-  it('read_only: one warning notice per 30 s, never a navigation; the boot is reloaded when it still said full', async () => {
+  it('read_only: one warning notice per 10 minutes, never a navigation; the boot is reloaded when it still said full', async () => {
     const h = harness('full', 'read_only');
     const t0 = 1_000_000;
     for (let i = 0; i < 5; i++) h.svc.blocked('subscription_read_only', t0 + i);
