@@ -30,8 +30,7 @@ export type BillingNavKey = (typeof BILLING_NAV)[number]['key'];
       <nav class="side" [attr.aria-label]="'platform.billing.title' | transloco">
         <span class="head">{{ 'platform.billing.title' | transloco }}</span>
         @for (n of nav; track n.key) {
-          <a class="item" [routerLink]="n.key" routerLinkActive="on" #rla="routerLinkActive" [attr.aria-current]="rla.isActive ? 'page' : null"
-             [attr.data-testid]="TID.billingNav(n.key)">
+          <a class="item" [routerLink]="n.key" routerLinkActive="on" ariaCurrentWhenActive="page" [attr.data-testid]="TID.billingNav(n.key)">
             <tui-icon [icon]="'@tui.' + n.icon" /><span>{{ 'platform.billing.nav.' + n.key | transloco }}</span>
           </a>
         }
