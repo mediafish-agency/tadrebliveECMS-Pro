@@ -1,22 +1,18 @@
-# ECMS ↔ Odoo billing channel: API contract v1
+# ECMS ↔ Odoo billing channel: API contract v1.1
 
 | | |
 |---|---|
-| Version | **v1**, wire `schema_version: "1.0"`; frozen at Phase 1 step 0 (`p1-0`, branch `saas-p1-0`, 2026-10-08) |
-| Source | `docs/SAAS-DESIGN.md` §3.1–3.9 (decisions), this file (the wire contract) |
-| Owner | the p1-0 lead. **Read-only** for O1 (the Odoo addons `mf_ecms_billing_api` + `mf_ecms_billing_otp`) and A1 (the ECMS client `apps/api/src/commerce/odoo/**`, the fake `apps/api/test/fakes/fake-odoo-server.ts`) |
-| Frozen | §1–§9 (transport, authentication, envelope, errors, idempotency, environments, conventions, `ping`, `send_otp`) |
-| Draft | §10–§11 (the Phase 2 callnames and callbacks): frozen as v1.1 at Phase 2 step 0 (`p2-0`) |
+| Version | **v1.1**, wire `schema_version: "1.0"` (unchanged on purpose, §14 D1). **v1** (§1–§9: transport, authentication, envelope, errors, idempotency, environments, conventions, `ping`, `send_otp`) was frozen at Phase 1 step 0 (`p1-0`, 2026-10-08). **v1.1** (§10–§15, plus the paragraphs marked «v1.1» inside §3–§8) is frozen at Phase 2 step 0 (`p2-0`, branch `saas-p2-0`, 2026-10-10) |
+| Source | `docs/SAAS-DESIGN.md` §3 (decisions), the Odoo addon's `doc/API.md` v1.1 (its §14 lists every difference from the v1 draft; all of them are folded in here), this file (the wire contract) |
+| Owner | the step-0 lead (`p1-0`, then `p2-0`). **Read-only** for O1 / O2 (the Odoo addons `mf_ecms_billing_api` + `mf_ecms_billing_otp`), B1 (the ECMS client `apps/api/src/commerce/odoo/**`, the billing worker, the fake `apps/api/test/fakes/fake-odoo-server.ts`) and R1 (the money review) |
+| Frozen | everything. A change is a new version section (v1.2, v2…), never an in-place edit; additive response keys are allowed in a minor version and clients ignore unknown keys |
+| ECMS types | `@ecms/shared` `commerce.ts` (v1: `OdooEnvironment`, `ODOO_OTP_REASONS`, `OdooPingResult`, `odooBillingReady()`, `OdooTestOtp*`, `otpSendKey()`, `OTP_PREFER`, `OTP_PURPOSES`) and **`saas-billing.ts`** (v1.1: every Phase 2 request / response as `Odoo<Call>Request` / `Odoo<Call>Data`, `OdooInvoice`, `OdooEvent`, `OdooCallbackBody`, `ODOO_PHASE2_CALLS`, `ODOO_EVENT_TYPES`, `ODOO_PAYMENT_STATES`, `ODOO_BILLING_ERRORS` + `ODOO_ERROR_ACTIONS`, `saasInvoiceStateFromOdoo()`, `saasEcmsRef()`, `saasBillingOpKey()`, `SAAS_PAYMENT_METHODS`) |
 
-The addon's own `doc/API.md` (`$O/mediafish/mediafish_ecms_app/mf_ecms_billing_api/doc/API.md` (the modules live in their own repo `mediafish_ecms_app` since 2026-10-10; production Odoo = https://api.tadreb.live)) mirrors this file
-and adds Odoo-internal detail (models, setup, deployment). Where the two differ, this file wins: the WP that finds a
-difference reports it to the lead, who fixes one side. A change to a frozen section is a new version section here
-(v1.1, v2…), never an in-place edit; additive response keys are allowed in a minor version and clients ignore unknown
-keys.
-
-ECMS-side shapes derived from it live in `@ecms/shared` `commerce.ts`: `OdooEnvironment`, `ODOO_OTP_REASONS`,
-`OdooPingResult` / `odooBillingReady()` (the admin «اختبار الاتصال» answer), `OdooTestOtpRequest` / `Response`,
-`otpSendKey()`, `OTP_PREFER`, `OTP_PURPOSES`.
+The addon's own `doc/API.md` (`$O/mediafish/mediafish_ecms_app/mf_ecms_billing_api/doc/API.md`; the modules live in their
+own repository `mediafish_ecms_app` since 2026-10-10; production Odoo = https://api.tadreb.live, also the production LMS)
+mirrors this file and adds Odoo-internal detail (models, menus, groups, setup, deployment). Where the two differ, this
+file wins: the WP that finds a difference reports it to the lead, who fixes one side. At v1.1 the two agree word for
+word on every name, code, message, shape and fixture (§14).
 
 ---
 
@@ -84,7 +80,7 @@ Then the call's own validation (`400 invalid_field` with `data.field`, `400 miss
 | `message` | string | a fixed English sentence (never caller input or personal data); `""` on success |
 | `data` | object | the call's result; `{}` on most errors; `{"field": "<name>"}` on `invalid_field` |
 | `environment` | `"test"` \| `"production"` \| null | the validated environment |
-| `schema_version` | string | `"1.0"` |
+| `schema_version` | string | `"1.0"` (v1.1 keeps it: §14 D1) |
 | `replayed` | boolean | the stored reply of an earlier call with the same `idempotency_key` (§5); nothing ran again |
 | `dry_run` | boolean | `test` without a sandbox company (§6): validated and answered from fixtures, nothing written or sent |
 
@@ -106,17 +102,41 @@ A result that breaks this shape is a transport error of kind `envelope` (in doub
 | 400 | `invalid_field` | call validation (`data.field`) | bug or bad input: no retry |
 | 400 | `missing_idempotency_key` | a write without a key of 1–128 characters | bug: no retry |
 | 409 | `idempotency_key_conflict` | same key, different params hash (§5) | bug: alert; a new key only after investigation |
-| 409 | `request_in_progress` | **reserved** (not emitted by v1) | transient: retry later with the same key |
+| 409 | `request_in_progress` | **reserved** (not emitted by v1 or v1.1) | transient: retry later with the same key |
 | 400 | `invalid_request` | an Odoo validation error inside a call | no retry, alert |
 | 500 | `internal_error` | unexpected; rolled back | transient: retry with the same key |
 | 501 | `otp_not_installed` | `send_otp` without `mf_ecms_billing_otp` | OTP delivery unavailable: signup falls back to `assisted` |
-| 501 | `not_implemented` | a Phase 2 callname before O2 is deployed | billing stays off |
-| 502 / 503 | (Phase 2, §10) | provider or configuration | transient: retry with the same key |
+| 501 | `not_implemented` | a Phase 2 callname on an Odoo that still runs the Phase 1 addon (**not emitted by v1.1**, §14 D2) | billing stays off: readiness item `billing_addon` fails, alert (critical) |
 
-Phase 2 adds `environment_not_configured`, `customer_not_found`, `customer_ref_conflict`, `product_not_found`,
-`invoice_not_found`, `invalid_return_url`, `invoice_ref_conflict`, `invoice_paid`, `payment_pending`,
-`invoice_cancelled`, `invoice_not_posted`, `no_pending_reference`, `invalid_amount`, `provider_error`,
-`template_not_found` (draft, §10).
+**v1.1 — the messages.** `message` is a fixed English sentence per code: `Missing API credentials.`, `Invalid call
+name.`, `Invalid API credentials.`, `This API client is suspended.`, `Invalid environment. Use 'test' or 'production'.`,
+`Production access is not enabled for this client.`, `This IP address is not allowed for this client.`, `data must be an
+object.`, `Unknown call name.`, `idempotency_key is required and must be a string of 1 to 128 characters.`, `This
+idempotency_key was already used with different parameters.`, `An identical request is still being processed. Please
+retry in a few seconds.`, `Invalid request.`, `Internal server error.`, `OTP delivery is not installed on this server.`,
+`This call is not available on this server yet.`; `invalid_field` carries the field's own message (§9, §10). ECMS never
+branches on a message.
+
+**v1.1 — the Phase 2 codes** (`ODOO_BILLING_ERRORS`; how ECMS treats each = `ODOO_ERROR_ACTIONS`, §15). Error envelopes
+in a dry run carry `dry_run: true` like the successes.
+
+| `code` | `error` | `message` | When (exact triggers) | ECMS (`ODOO_ERROR_ACTIONS`) |
+|---|---|---|---|---|
+| 503 | `environment_not_configured` | `The environment is not configured on this server.` | the environment's journal or tax is missing or not a 14 % sales tax included in the price (run «Setup»); **also `create_invoice` when the computed total differs from `price_gross`** (nothing is booked) | `pause`: billing calls stop, critical alert; the op stays pending and is resent with the same key once ping is healthy |
+| 404 | `customer_not_found` | `Customer not found.` | `create_invoice` with an unknown `customer_ref` (or one of another API client) | `retry`: upsert the customer first, then resend the same key |
+| 409 | `customer_ref_conflict` | `This ecms_ref belongs to another API client.` | `upsert_customer` | `pause`: two deployments share `ECMS_INSTANCE_ID`; critical alert |
+| 404 | `product_not_found` | `Product not found.` | `create_invoice` with a `product_code` that has no product in the environment's company | `retry`: upsert the product first, then resend the same key |
+| 404 | `invoice_not_found` | `Invoice not found.` | an unknown `ecms_invoice_ref` **for this client and environment** (always in a dry run) | `pull`: a pending invoice resends `create_invoice`; an open one is a reconciliation mismatch (`missing_in_odoo`) |
+| 400 | `invalid_return_url` | `return_url does not match the allowed pattern.` | `create_invoice` | `fail`: the invoice is `failed`; critical alert (the client's Return URL Pattern) |
+| 409 | `invoice_ref_conflict` | `This ecms_invoice_ref already exists with different data.` | `create_invoice`: the ref exists for another client, environment **or customer**, or with another `price_gross` | `fail`: the invoice is `failed`; critical alert; the ref is never reused |
+| 409 | `invoice_paid` | `The invoice is already paid.` | `cancel_invoice` (paid, **in payment, or partially paid with money received**), `refresh_pay_link` and `cancel_pending_reference` (paid or in payment) | `pull`: apply the pulled state |
+| 409 | `payment_pending` | `A payment is pending on this invoice.` | `cancel_invoice` while an online transaction is pending or authorized | `pull`: cancel and credit are refused while a payment is pending; retried after the reference expires or is cancelled |
+| 409 | `invoice_cancelled` | `The invoice is cancelled.` | `refresh_pay_link` on a cancelled **or fully credited (reversed)** invoice | `pull` |
+| 409 | `invoice_not_posted` | `The invoice is not posted.` | `credit_invoice` on a draft or cancelled invoice | `pull` |
+| 409 | `no_pending_reference` | `There is no pending payment reference on this invoice.` | `cancel_pending_reference` (always in a dry run) | `pull`: clears `pending_reference` |
+| 400 | `invalid_amount` | `amount must be positive and at most the invoice total.` | `credit_invoice`: `amount` not a positive number with at most 2 decimals, more than what is not credited yet, **or nothing left to credit** | `fail` (the admin's input: 422 to the console) |
+| 502 | `provider_error` | `The payment provider refused the operation.` | `cancel_pending_reference`: Fawry refused **and** its status says the order is still open or paid | `retry`: the same key later; pull meanwhile |
+| 404 | `template_not_found` | `Notification template not found.` | `send_notification`: no active «ECMS Notification Template» with that code | `unavailable`: that reminder stays in-app only; alert (warning) |
 
 ## 5. Idempotency
 
@@ -138,8 +158,22 @@ Phase 2 adds `environment_not_configured`, `customer_not_found`, `customer_ref_c
 - **`send_otp` key = `otp:<challengeId>:<send_count>`** (`otpSendKey()`; `^otp:[A-Za-z0-9_-]{1,100}:[0-9]{1,6}$`):
   every resend increments `send_count`, so it is a new operation that **really sends**; a network retry of the same
   send is deduplicated. Odoo stores no request or response body for it.
-- Phase 2 natural keys: `create_invoice` also locks `ecms_invoice_ref` (`pg_advisory_xact_lock(hashtext(ref))`): the
-  same ref under another key returns the existing move when `price_gross` matches, else `409 invoice_ref_conflict`.
+- **v1.1 — natural keys** (each serialized with `pg_advisory_xact_lock(hashtext(…))` and backed by a unique index):
+  `create_invoice` locks `ecms_invoice_ref`: a second `create_invoice` with **another** key but the same ref returns the
+  existing move (`created: false`) when the client, the environment, the customer (`customer_ref`) and `price_gross`
+  **all** match, else `409 invoice_ref_conflict`; `upsert_customer` locks `ecms_ref` (unique on `res.partner`);
+  `upsert_product` locks the code per company; `cancel_pending_reference`, `cancel_invoice` and `credit_invoice` lock
+  the invoice and rewrite its row first, so two writers of one invoice never both act on a stale view (the second is
+  retried by Odoo on a fresh snapshot, then answers from the new state). A twin that committed while a call waited is
+  refused by the unique index and the request is retried the same way: never a duplicate, never an error.
+- **v1.1 — calls that act outside Odoo** (`send_otp`, `send_notification`, `cancel_pending_reference`) commit their
+  outcome right after acting: a retry of the request (by ECMS, or by Odoo after a serialization failure later in the
+  same request) replays it instead of sending or calling the provider again. Only a crash between the action and that
+  commit leaves no trace, and the next retry then acts again.
+- **v1.1 — replays of a redacted reply.** The ledger keeps the reply redacted (masked phones, `access_token=***`); a
+  redacted reply is served as a replay only when the redaction changed nothing, otherwise it is rebuilt from the
+  database (`create_invoice`: the move, read again by `ecms_invoice_ref`, so a replay carries a **working** `pay_url`)
+  or the call runs again on its natural key.
 
 ## 6. Environments
 
@@ -153,6 +187,12 @@ Phase 2 adds `environment_not_configured`, `customer_not_found`, `customer_ref_c
   (`finance199`, http 8018). In a production deployment with `ODOO_ENV=test`, invoices are issued only for
   `platform_settings.billing.testTenantIds` (§3.6 of the design).
 - A state pulled from Odoo is applied only when its `environment` equals the current one.
+- **v1.1 — the dry run of the Phase 2 calls:** writes are validated and answered with the fixtures of §10, invoice reads
+  answer `404 invoice_not_found` (nothing is stored), `list_events` has no events. The audit log and the idempotency
+  ledger are still written, so idempotency behaves exactly as elsewhere.
+- **v1.1 — switching `ODOO_ENV`:** at boot, when `billing_cursor.environment` differs from `ODOO_ENV`, ECMS cancels every
+  `pending` / `open` invoice of the old environment locally (`cancel_reason = 'env_switch'`, an event, an `ops_alert`),
+  resets the `list_events` cursor and never blocks issuing in the new environment (B1 `env-switch.ts`).
 
 ## 7. Wire conventions
 
@@ -160,6 +200,8 @@ Phase 2 adds `environment_not_configured`, `customer_not_found`, `customer_ref_c
 - Dates `"YYYY-MM-DD"`; date-times ISO 8601 UTC with `Z`.
 - Phones E.164 (`+201012345678`); languages `"ar"` | `"en"`; localized texts `{"ar": "…", "en": "…"}`.
 - Odoo ids are integers of the environment's database (`0` in a dry run).
+- **v1.1:** invoice references are lowercase UUIDs; money in requests (`price_gross`, `amount`) has at most 2 decimals;
+  the API answers in the `en_US` context whatever `Accept-Language` says.
 
 ## 8. `ping` (Phase 1, read)
 
@@ -205,7 +247,8 @@ Dry-run fixture (`test` without a sandbox company): `company {id: 0, name: "ECMS
 
 ECMS maps it to `OdooPingResult` (camelCase, plus `ok`, `error`, `dryRun`, `clockSkewSec`, `billingReady`,
 `checkedAt`); `billingReady = odooBillingReady()` = ok ∧ journal_ok ∧ tax_ok ∧ outstanding_account_ok ∧
-portal_payment_enabled.
+portal_payment_enabled; **v1.1 (§14 D4): for `environment: "production"` also at least one provider and every
+`providers[].state === "enabled"`** (a `test` provider of the production company would accept sandbox payments).
 
 ## 9. `send_otp` (Phase 1, write; needs `mf_ecms_billing_otp`)
 
@@ -248,38 +291,627 @@ an `otp_failure_rate` alert when failures pile up; `501 otp_not_installed`, `401
 off (signup falls back to `assisted`, `otp_not_configured`) and an alert is raised. The client never logs `code`,
 `sms_text` or the full phone.
 
-## 10. Phase 2 callnames (DRAFT — frozen as v1.1 at `p2-0`; answered `501 not_implemented` until then)
 
-Common rules: writes take `idempotency_key` (§5); a client only sees its own customers, invoices and events of the
-call's environment.
+---
 
-| Callname | Kind | Input → output |
-|---|---|---|
-| `get_config` | read | → payment methods, pay page base URL, journal / tax names, `portal_payment_enabled` |
-| `upsert_customer` | write | `{ecms_ref: 'ecms:<instance>:<env>:<tenantId>', name, name_en?, phone_e164, email?, vat?, national_id?, address?, lang}` → `{partner_id, created}`; matches on `ecms_ref` only (never by phone), globally unique |
-| `upsert_product` | write | `{code: 'ECMS-STD-M' \| 'ECMS-STD-Y', name L, period}` → a service product with the VAT-included tax |
-| `create_invoice` | write | `{idempotency_key, ecms_invoice_ref, customer_ref, product_code, description L, price_gross, period_start, period_end, invoice_date, due_date, return_url, lang, send_email?}` → `{move_id, name, amount_total, amount_untaxed, amount_tax, amount_residual, payment_state, pay_url}`; posted, portal token ensured; `return_url` must match the client's regex |
-| `get_invoice` / `get_invoices` | read | `{ecms_invoice_ref}` / `{refs ≤ 100}` → state, payment_state, residual, `environment`, `payments[]`, `pending_transactions[]`, `overpaid_amount`, `pdf_url` |
-| `list_events` | read | `{cursor, limit ≤ 200}` → `{events[{event_id, type, ecms_invoice_ref, occurred_at}], next_cursor}` (kept 30 days) |
-| `refresh_pay_link` | read | `{ecms_invoice_ref}` → `{pay_url}` |
-| `cancel_pending_reference` | write | `{idempotency_key, ecms_invoice_ref}` → cancels a pending Pay-at-Fawry charge |
-| `cancel_invoice` | write | `{idempotency_key, ecms_invoice_ref, reason}`: unpaid → draft + cancel, or a full credit note when the journal is locked / sent to ETA; paid → `409 invoice_paid`; pending → `409 payment_pending` |
-| `credit_invoice` | write | `{idempotency_key, ecms_invoice_ref, amount?, reason}` → a credit note (refunding the money stays manual) |
-| `send_notification` | write (2b) | `{idempotency_key, phone_e164, template_code, lang, params}` through WhatsApp utility templates or SMS |
+## 10. Phase 2 callnames (v1.1, implemented by O2)
 
-## 11. Callbacks Odoo → ECMS (DRAFT, Phase 2)
+### 10.0 Common rules
 
-`POST https://ecms.tadreb.live/api/public/billing/odoo-events` (`API.saas.odooEvents`, any host, `@AnyHost()
-@Public()`, raw body). Body `{event_id, type, occurred_at, environment, data: {ecms_invoice_ref}}` — **no amounts and
-no states**; headers `X-ECMS-Event-Id`, `X-ECMS-Timestamp`, `X-ECMS-Signature: v1=hex(HMAC_SHA256(callback_secret, ts
-+ "." + rawBody))`. ECMS checks the timestamp (±300 s), the HMAC (constant time), dedupes on `event_id`, enqueues a
-`get_invoice` pull and answers 204; states change only from a pulled invoice of the current environment. Retries at
-1 m, 5 m, 15 m, 1 h, 6 h, 24 h, then the event is dead; `list_events` polling every 5 minutes is the fallback.
+- Writes (`upsert_customer`, `upsert_product`, `create_invoice`, `cancel_pending_reference`, `cancel_invoice`,
+  `credit_invoice`, `send_notification`) take `idempotency_key` (§5). Every write **validates the shape of its input
+  before claiming the key** (an invalid request leaves no ledger row) and answers `400 invalid_field` with
+  `data.field`; checks against the stored state (unknown invoice, nothing left to credit…) run under the key and leave a
+  `failed` ledger row, so the **same key may be resent**.
+- Reads (`get_config`, `get_invoice`, `get_invoices`, `list_events`, `refresh_pay_link`) take no key.
+- **Client scoping.** Every customer, invoice and event call only sees the documents of the **calling API client** and of
+  the **call's environment** (Odoo records the client on what it creates: `res.partner.ecms_client_id`,
+  `account.move.ecms_client_id`). An invoice of another client or of the other environment is `404 invoice_not_found`;
+  events are per client and environment.
+- **Environment.** `production` books into the client's company, journal and tax; `test` into the sandbox company's (§6).
+  A missing journal or tax → `503 environment_not_configured`.
+- **Dry run** (`test` without a sandbox company): writes are validated and answered with the fixtures given per call,
+  invoice reads answer `404 invoice_not_found` (nothing is stored), `list_events` answers no events; every envelope —
+  errors included — carries `dry_run: true`.
+- **Invoice references** (`ecms_invoice_ref`, `refs[]`) are **lowercase** UUIDs
+  (`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`, `SAAS_INVOICE_REF_RE`), else `400 invalid_field`.
+  ECMS uses `billing_invoices.id` (a PostgreSQL uuid, printed lowercase) as the ref.
+- `lang` is `ar` or `en` (`ar_EG`, `en-US`… are accepted and reduced).
+- The API runs in the `en_US` context whatever `Accept-Language` the caller sends: `message` is always the fixed English
+  sentence.
 
-## 12. The ECMS fake (`apps/api/test/fakes/fake-odoo-server.ts`, A1)
+### 10.1 `get_config` (read)
+
+Request `data`: `{}`. Response `data` (`OdooGetConfigData`):
+
+```json
+{
+  "environment": "production",
+  "company": {"id": 1, "name": "Mediafish", "vat": "100200300"},
+  "currency": "EGP",
+  "journal": {"id": 31, "name": "اشتراكات ECMS", "code": "ECMS"},
+  "tax": {"id": 55, "name": "VAT 14% (incl.)", "amount": 14.0, "price_include": true},
+  "pay_page_base_url": "https://erp.example.com/ecms/pay/",
+  "portal_payment_enabled": true,
+  "payment_methods": [
+    {"code": "card", "provider": "fawry", "provider_state": "enabled"},
+    {"code": "pay_at_fawry", "provider": "fawry", "provider_state": "enabled"},
+    {"code": "wallet", "provider": "fawry", "provider_state": "enabled"},
+    {"code": "myfawry", "provider": "fawry", "provider_state": "enabled"}
+  ]
+}
+```
+
+- `journal` / `tax`: `null` when not configured (no `_ok` flags here: `ping` reports readiness).
+- `pay_page_base_url`: `<odoo>/ecms/pay/`, or `<odoo>/my/invoices/` when the client uses the standard portal page (§12).
+- `payment_methods`: one entry per ECMS method code of each of the client's providers of the environment's company in
+  state `enabled` or `test` (active payment methods only), providers by id, codes in this order: `card`,
+  `pay_at_fawry`, `wallet`, `myfawry`, `bank`, `manual`, `other` (= `SAAS_PAYMENT_METHODS`, `billing_payments.method`).
+  Odoo `payment.method` codes map as: `card` → `card`, `kiosk` → `pay_at_fawry`, `mobile_wallet_eg` and its brands
+  (Vodafone Cash…) → `wallet`, `my_fawry` → `myfawry`, `demo` (payment_demo) → `card`; a `custom` (wire transfer)
+  provider → `bank`; anything else → `other`.
+- Dry run: `company`, `currency`, `journal`, `tax`, `portal_payment_enabled` from the `ping` fixture (§8), plus
+  `"environment": "test"`, `"pay_page_base_url": null` and
+  `"payment_methods": [{"code": "card", "provider": "demo", "provider_state": "test"}]`.
+- An Odoo without the Phase 2 addon answers `404 unknown_call_name` (older than v1) or `501 not_implemented` (the Phase 1
+  addon): ECMS's readiness checklist reports «billing addon missing» and billing stays off (§14 D1, D2).
+
+### 10.2 `upsert_customer` (write)
+
+Request `data` (`OdooUpsertCustomerRequest`):
+
+```json
+{
+  "idempotency_key": "ecms-test-upsert_customer-42-9c1e5b7a2f10",
+  "ecms_ref": "ecms:dev-mo:test:42",
+  "name": "مركز النور التعليمي",
+  "name_en": "Al Nour Learning Center",
+  "phone_e164": "+201012345678",
+  "email": "owner@example.com",
+  "vat": null,
+  "national_id": null,
+  "address": {"governorate": "القاهرة", "city": "مدينة نصر", "street": "15 شارع مكرم عبيد"},
+  "lang": "ar"
+}
+```
+
+Response `data` (`OdooUpsertCustomerData`): `{"partner_id": 812, "created": true}` (`created: false` when the partner
+existed and was updated).
+
+- `ecms_ref` = `ecms:<instance>:<env>:<tenantId>` (`saasEcmsRef()`), `^ecms:[a-z0-9-]{1,40}:(test|production):[0-9]{1,12}$`;
+  its `<env>` must equal the call's `environment` (else `400 invalid_field`, field `ecms_ref`). **Globally unique** in
+  Odoo (`res.partner.ecms_ref`, a unique index), so each environment has its own partner.
+- Matching is on `ecms_ref` **only** — never on the phone or the email — so a center never merges with an LMS partner.
+  An `ecms_ref` that belongs to another API client → `409 customer_ref_conflict` (two ECMS deployments sharing one
+  `ECMS_INSTANCE_ID`). An archived partner is reactivated.
+- New partner: a company-type contact without a company (shared by both environment companies), country Egypt, customer
+  language = the installed Odoo language of `lang`.
+- `name` (required, ≤ 128) and `phone_e164` (required, E.164) are written on every call. `name_en` (≤ 128), `email`
+  (≤ 254), `vat` (≤ 32, the center's tax id; refused with `invalid_field` `vat` when Odoo's VAT check rejects it),
+  `national_id` (≤ 32 letters, digits or dashes) and `address` are optional: **absent or `null` leaves the stored value
+  unchanged** (so ECMS cannot clear a field through this call).
+- `address`: an object with only the keys `governorate`, `city`, `street` (each a string ≤ 128 or null). `governorate`
+  becomes the Egyptian state it names (English or Arabic name, or code), else it is kept as the second street line.
+- `invalid_field` messages: `ecms_ref must look like ecms:<instance>:<environment>:<tenantId> and name the call's
+  environment.`, `name must be a non-empty string of at most 128 characters.`, `name_en must be a string of at most 128
+  characters.`, `phone_e164 must be a phone number in E.164 format, e.g. +201012345678.`, `email must be an email address
+  of at most 254 characters.`, `vat must be a string of at most 32 characters.` / `vat is not a valid tax id.`,
+  `national_id must be at most 32 letters, digits or dashes.`, `address must be an object with governorate, city and
+  street strings of at most 128 characters.`, `lang must be 'ar' or 'en'.`
+- Natural key: `ecms_ref` (advisory lock + the unique index): two concurrent upserts never create two partners.
+- Dry run: `{"partner_id": 0, "created": true}`.
+- ECMS: `billing_customers` (PK `(tenant_id, environment)`) keeps what was sent, `sync_hash` (of the sent fields) and the
+  partner id; a changed hash is a new op key (§15).
+
+### 10.3 `upsert_product` (write)
+
+Request `data` (`OdooUpsertProductRequest`):
+
+```json
+{
+  "idempotency_key": "ecms-test-upsert_product-ECMS-STD-M-1a2b3c4d5e6f",
+  "code": "ECMS-STD-M",
+  "name": {"ar": "اشتراك ECMS Pro الشهري", "en": "ECMS Pro monthly subscription"},
+  "period": "month"
+}
+```
+
+Response `data` (`OdooUpsertProductData`): `{"product_id": 77, "created": true}` (`product_id` = the `product.product` id).
+
+- One service product **per environment company** and code (`ecms_product_code`, unique per company): sale only,
+  customer taxes = the environment's tax (VAT 14 % included), `ecms_period`, list price 0 (the price comes with each
+  `create_invoice`). An existing product is updated (and reactivated).
+- `code` `^[A-Z0-9-]{1,32}$` (`SAAS_ODOO_PRODUCT_CODE_RE`; ECMS uses `plan_prices.odoo_product_code`, default `ECMS-STD-M`
+  / `ECMS-STD-Y`); `name` needs both texts (≤ 128): English is the product name, Arabic its translation (when Arabic is
+  installed); `period` ∈ `month`, `year`.
+- `503 environment_not_configured` when the environment's tax is not usable (the journal is not needed).
+- `invalid_field` messages: `code must be 1 to 32 uppercase letters, digits or dashes.`, `name must be {"ar": …, "en": …}
+  with non-empty texts of at most 128 characters.`, `period must be 'month' or 'year'.`
+- Natural key: (company, code).
+- Dry run: `{"product_id": 0, "created": true}`.
+
+### 10.4 `create_invoice` (write)
+
+Request `data` (`OdooCreateInvoiceRequest`):
+
+```json
+{
+  "idempotency_key": "ecms-test-create_invoice-7d0f1c9a-3b0e-4c38-9a51-2f7a1c0e5b11-1",
+  "ecms_invoice_ref": "7d0f1c9a-3b0e-4c38-9a51-2f7a1c0e5b11",
+  "customer_ref": "ecms:dev-mo:test:42",
+  "product_code": "ECMS-STD-M",
+  "description": {"ar": "اشتراك ECMS Pro من 2026-11-01 إلى 2026-11-30",
+                  "en": "ECMS Pro subscription 2026-11-01 to 2026-11-30"},
+  "price_gross": 1140.0,
+  "period_start": "2026-11-01",
+  "period_end": "2026-11-30",
+  "invoice_date": "2026-10-25",
+  "due_date": "2026-11-01",
+  "return_url": "https://nour.ecms.tadreb.live/admin/subscription?inv=7d0f1c9a-3b0e-4c38-9a51-2f7a1c0e5b11",
+  "lang": "ar",
+  "send_email": false
+}
+```
+
+Response `data` (`OdooCreateInvoiceData`):
+
+```json
+{
+  "move_id": 1201,
+  "name": "ECMS/2026/00017",
+  "ecms_invoice_ref": "7d0f1c9a-3b0e-4c38-9a51-2f7a1c0e5b11",
+  "state": "posted",
+  "currency": "EGP",
+  "amount_total": 1140.0,
+  "amount_untaxed": 1000.0,
+  "amount_tax": 140.0,
+  "amount_residual": 1140.0,
+  "payment_state": "not_paid",
+  "pay_url": "https://erp.example.com/ecms/pay/1201?access_token=0f2c…",
+  "created": true
+}
+```
+
+- One customer invoice (`out_invoice`) in the environment's ECMS journal, for the partner of `customer_ref` **of the
+  calling client**, one line: the environment company's product of `product_code`, `description[lang]` (or the other
+  language when that one is empty), quantity 1, `price_unit = price_gross`, the VAT 14 % **included** tax (1140.00 →
+  1000.00 + 140.00; 999.00 → 876.32 + 122.68), no payment terms (`due_date` is the due date). Posted with
+  `action_post()` (a future `invoice_date` is posted too); the portal token is created (`_portal_ensure_token()`); the
+  move stores `ecms_invoice_ref`, `ecms_period_start/end`, `ecms_return_url`, `ecms_environment` and `ecms_client_id`.
+- **Amount check on both sides.** Odoo compares the computed `amount_total` with `price_gross` before posting and answers
+  `503 environment_not_configured` (nothing booked) when they differ. ECMS asserts `amount_total == expected_gross`
+  again: a mismatch raises a critical `ops_alert` (`billing_amount_mismatch`) and the invoice is never offered or applied.
+- **Natural key.** `ecms_invoice_ref` is globally unique (`account.move.ecms_invoice_ref`). An existing ref of the same
+  client, environment and customer with the same `price_gross` returns that move with `created: false` (even under
+  another key); anything else → `409 invoice_ref_conflict`. A pay link is therefore never handed to another center.
+- A **replay** (same key, same params) returns the first reply with `replayed: true` and a **valid** `pay_url` (the move
+  is read again by `ecms_invoice_ref` and the link re-derived; the token is kept, so it is the same URL); every other
+  field is the first answer's.
+- `return_url`: an absolute http(s) URL of at most 2048 characters without whitespace or control characters (else `400
+  invalid_field`) that matches the client's Return URL Pattern (default `^https://([a-z0-9-]+\.)?ecms\.tadreb\.live/`;
+  matched from the **start** of the URL even if the pattern lacks its `^`, so `https://evil.example/?next=https://x.ecms.
+  tadreb.live/` never passes; an empty pattern refuses everything) → else `400 invalid_return_url`. It is checked **again**
+  when `/ecms/pay/return/<ref>` redirects (§12). ECMS sends `https://<center host>/admin/subscription?inv=<ref>`
+  (development: `http://<slug>.ecms.localhost:4400/admin/subscription?inv=<ref>`).
+- `pay_url` is `<odoo>/ecms/pay/<move_id>?access_token=<token>`, or `<odoo>/my/invoices/<move_id>?access_token=<token>`
+  in portal-fallback mode. It is a **secret-bearing link**: ECMS stores it only in `billing_invoices.pay_url`, never in a
+  log, an op's `result`, an event, an audit row or an engine model.
+- Errors: `404 customer_not_found`, `404 product_not_found`, `409 invoice_ref_conflict`, `503
+  environment_not_configured`, `400 invalid_field` / `invalid_return_url`.
+- `invalid_field` messages: `ecms_invoice_ref must be a lowercase UUID.`, `customer_ref must look like
+  ecms:<instance>:<environment>:<tenantId> and name the call's environment.`, `product_code must be 1 to 32 uppercase
+  letters, digits or dashes.`, `lang must be 'ar' or 'en'.`, `description must be {"ar": …, "en": …} with a non-empty
+  text of at most 512 characters.`, `price_gross must be a positive number with at most 2 decimals.` (and at most
+  1,000,000,000), `<field> must be a date (YYYY-MM-DD).` for `period_start`, `period_end`, `invoice_date`, `due_date`,
+  `period_end must not be before period_start.`, `due_date must not be before invoice_date.`, `return_url must be an
+  absolute http(s) URL.`, `send_email must be a boolean.`
+- `send_email: true` sends Odoo's invoice email (with its PDF) when the partner has an email — best effort: a failure is
+  logged and never undoes the invoice. ECMS sends `false` (it sends its own notices) unless the owner asked for it.
+- Dry run: amounts computed locally (`amount_untaxed = round(price_gross / 1.14, 2)`, `amount_tax = price_gross −
+  amount_untaxed`), `move_id: 0`, `name: "DRYRUN/<first 8 chars of the ref>"`, `state: "posted"`, `currency: "EGP"`,
+  `payment_state: "not_paid"`, `amount_residual = price_gross`, `pay_url: null`, `created: true`.
+
+### 10.5 `get_invoice` / `get_invoices` (read)
+
+`get_invoice` request `{"ecms_invoice_ref": "7d0f…"}` (`OdooInvoiceRefRequest`); response `data` is one **invoice
+object** (`OdooInvoice`):
+
+```json
+{
+  "ecms_invoice_ref": "7d0f1c9a-3b0e-4c38-9a51-2f7a1c0e5b11",
+  "move_id": 1201,
+  "name": "ECMS/2026/00017",
+  "environment": "production",
+  "state": "posted",
+  "payment_state": "paid",
+  "currency": "EGP",
+  "amount_total": 1140.0,
+  "amount_untaxed": 1000.0,
+  "amount_tax": 140.0,
+  "amount_residual": 0.0,
+  "overpaid_amount": 0.0,
+  "invoice_date": "2026-10-25",
+  "due_date": "2026-11-01",
+  "period_start": "2026-11-01",
+  "period_end": "2026-11-30",
+  "payments": [
+    {"ref": "PBNK1/2026/00031", "date": "2026-10-26", "amount": 1140.0, "method": "card", "provider_reference": "9990001234"}
+  ],
+  "pending_transactions": [],
+  "credit_notes": [],
+  "pdf_url": "https://erp.example.com/my/invoices/1201?access_token=0f2c…&report_type=pdf&download=true"
+}
+```
+
+- `state` ∈ `draft`, `posted`, `cancel` (`ODOO_MOVE_STATES`); `payment_state` is Odoo's: `not_paid`, `in_payment`,
+  `paid`, `partial`, `reversed` (fully credited), `blocked` (an accountant blocked it; treat as unpaid)
+  (`ODOO_PAYMENT_STATES`). **ECMS applies a payment only on `paid` or `in_payment` of its current environment**
+  (`ODOO_PAID_PAYMENT_STATES`; Enterprise's `accountant` keeps reconciled-but-unmatched payments `in_payment`).
+- `payments`: what paid the invoice — reconciled payments (one entry per payment, with the reconciled amount), bank
+  statement lines (`method: "bank"`), other reconciled entries (`method: "manual"`), and payments matched to the invoice
+  without being reconciled (e.g. a double payment). `method` as in §10.1 (from the payment's transaction; `manual`
+  without one); `provider_reference` = Fawry's own order number when known (`fawry_ref_number`), else the provider
+  reference, else `null`. Credit notes are not payments. The same `ref` may appear on two invoices when one payment
+  settled both (ECMS: `billing_payments` is unique per `(invoice_id, odoo_payment_ref)`).
+- `pending_transactions`: every online transaction that blocks a new payment (state `pending` or `authorized`, provider
+  not manual): `[{"method": "pay_at_fawry", "reference": "9876543210", "expires_at": "2026-10-28T10:15:30Z"}]`
+  (`expires_at` from Fawry's expiry, `null` when unknown). While one exists Odoo refuses a new online payment (§10.8).
+  ECMS keeps the last entry in `billing_invoices.pending_reference` `{method, reference, expires_at}` (null when empty).
+- `credit_notes`: draft or posted credit notes reversing the invoice: `[{"move_id": 1250, "name": "RECMS/2026/00002",
+  "amount_total": 1140.0, "state": "posted"}]` (`name` null while draft).
+- `overpaid_amount`: money received (payments + applied credit notes) above the total; > 0 only after a double
+  payment. Refunding it stays manual (ECMS: an `ops_alert` `billing_overpaid`).
+- `pdf_url`: the portal PDF link (secret-bearing like `pay_url`).
+
+`get_invoices` (1–100 refs, duplicates ignored; unknown refs, and refs of another client or of the other environment, are
+listed in `missing`; both lists keep the request order):
+
+```json
+// request data (OdooGetInvoicesRequest)
+{"refs": ["7d0f1c9a-3b0e-4c38-9a51-2f7a1c0e5b11", "aa11c2d3-0000-4000-8000-000000000009"]}
+// response data (OdooGetInvoicesData)
+{"invoices": [{"ecms_invoice_ref": "7d0f1c9a-3b0e-4c38-9a51-2f7a1c0e5b11", "move_id": 1201, "...": "the get_invoice object"}],
+ "missing": ["aa11c2d3-0000-4000-8000-000000000009"]}
+```
+
+Not a list of 1–100 lowercase UUIDs → `400 invalid_field` (field `refs`, `refs must be a list of 1 to 100 lowercase
+UUIDs.`). Dry run: `get_invoice` → `404 invoice_not_found`; `get_invoices` → `{"invoices": [], "missing": [<all refs>]}`.
+
+**ECMS state mapping** (`saasInvoiceStateFromOdoo()`, the only one): `payment_state` `paid` | `in_payment` → `paid`;
+else `state` `cancel` → `cancelled`; else `payment_state` `reversed` → `credited`; else (`not_paid`, `partial`,
+`blocked`, a `draft` move) → `open`.
+
+### 10.6 `list_events` (read)
+
+The same feed as the callbacks (§11), kept 30 days; ECMS polls it every 5 minutes as the fallback.
+
+Request (`OdooListEventsRequest`): `{"cursor": null, "limit": 100}` — `cursor`: `null` / absent (from the oldest retained
+event) or the opaque string returned last time; `limit` 1–200, default 100.
+
+Response `data` (`OdooListEventsData`):
+
+```json
+{
+  "events": [
+    {"event_id": "0b6f8f0e-5c3a-4d0e-9d6b-3f1c2a7e9b10", "type": "invoice.paid",
+     "ecms_invoice_ref": "7d0f1c9a-3b0e-4c38-9a51-2f7a1c0e5b11", "occurred_at": "2026-10-26T09:01:12Z"}
+  ],
+  "next_cursor": "eyJpZCI6MTIzfQ",
+  "has_more": false
+}
+```
+
+- Events of the calling client and of the call's environment only, oldest first (by the outbox id).
+- `next_cursor` is always returned: the cursor after the last event served, or the input cursor when there is nothing new
+  (`null` stays `null`). ECMS stores it in `billing_cursor.list_events_cursor` and passes it next time. `has_more: true`
+  → call again right away.
+- An event is served once the transaction that wrote it began **at least 60 seconds ago**, and the page stops at the
+  first younger one (outbox ids are allocated before their transaction commits, so a cursor must never move past an id
+  that may still appear). A transaction running longer than that can still be overtaken; its callback and the nightly
+  reconciliation cover it.
+- A cursor older than the retention simply continues from the oldest retained event.
+- `invalid_field`: `cursor must be null or a cursor returned by list_events.`, `limit must be an integer from 1 to 200.`
+- Dry run: `{"events": [], "next_cursor": <the input cursor>, "has_more": false}`.
+- ECMS: each event is deduped on `billing_events.event_id` (source `poll`) and enqueues one `pull_invoice` op, exactly
+  like a callback.
+
+### 10.7 `refresh_pay_link` (read)
+
+Request `{"ecms_invoice_ref": "7d0f…"}` → `{"pay_url": "https://erp.example.com/ecms/pay/1201?access_token=…"}`
+(`OdooRefreshPayLinkData`) — the same link as `create_invoice` (the token is kept). Errors: `404 invoice_not_found`,
+`409 invoice_paid` (paid or in payment), `409 invoice_cancelled` (cancelled or fully credited). Dry run: `404
+invoice_not_found`.
+
+### 10.8 `cancel_pending_reference` (write)
+
+Request `{"idempotency_key": "ecms-test-cancel_pending_reference-7d0f…-1", "ecms_invoice_ref": "7d0f…"}`. Cancels
+**every** online transaction that blocks a new payment of the invoice (a Pay-at-Fawry reference, a wallet request, an
+unfinished 3DS card payment…) so that a card payment becomes possible. Response `data`
+(`OdooCancelPendingReferenceData`): `{"cancelled": true, "method": "pay_at_fawry", "reference": "9876543210"}` (of the
+last one cancelled).
+
+- A transaction with a Fawry order (`fawry_ref_number`; `mf_payment_fawry` is a soft dependency) is cancelled **at Fawry
+  first** (`_fawry_cancel_charge`), only then locally. When Fawry refuses, its authoritative status is asked once
+  (`_fawry_poll_status`; an inquiry that fails counts as the refusal): an order Fawry already cancelled or expired no
+  longer blocks the invoice and counts as cancelled; a paid or still open order → `502 provider_error` and nothing is
+  cancelled locally (ECMS retries with the same key; once the payment settles the answer becomes `409 invoice_paid`).
+  A transaction without a remote order is cancelled locally.
+- The call acts outside Odoo, so its outcome is committed at once (§5 v1.1 note).
+- Errors: `404 invoice_not_found`, `409 no_pending_reference`, `409 invoice_paid`, `502 provider_error`.
+- Dry run: `409 no_pending_reference`.
+- The pay page's «إلغاء الرقم المرجعي والدفع بالبطاقة» button does the same for the payer (§12).
+- ECMS: the part of the op key is the n-th cancellation of that invoice (a reference issued after a cancellation needs a
+  new key: the first key's reply would be replayed).
+
+### 10.9 `cancel_invoice` (write)
+
+Request `{"idempotency_key": "ecms-test-cancel_invoice-7d0f…-1", "ecms_invoice_ref": "7d0f…", "reason": "plan_change"}`
+(`OdooCancelInvoiceRequest`; `reason` optional, ≤ 128, written in the chatter; ECMS sends `billing_invoices.cancel_reason`).
+
+- Paid, in payment, or partially paid **with money received** → `409 invoice_paid`; an online transaction pending or
+  authorized → `409 payment_pending` (cancel it first, §10.8); unknown → `404 invoice_not_found`.
+- Partially credited only (`partial` because of an earlier `credit_invoice`, no money received) → a credit note of what
+  is left (never a reset to draft, which would unreconcile the posted credit note): the second shape below,
+  `payment_state: "reversed"`.
+- Otherwise, when the entry is not hash-locked (journal without inalterability hash, no hash on the entry) and was not
+  sent to the tax authority (no cancel request needed, no ETA submission number) → `button_cancel` (Odoo resets the
+  posted invoice to draft, then cancels it): `{"state": "cancel", "method": "cancelled", "credit_note": null}`.
+- Else (or when Odoo refuses to reset it to draft) → a full credit note (`_reverse_moves(cancel=True)`, posted and
+  reconciled): `{"state": "posted", "payment_state": "reversed", "method": "credit_note", "credit_note": {"move_id":
+  1250, "name": "RECMS/2026/00002"}}`.
+- Idempotent on the state as well: an invoice already cancelled answers the first shape, one already fully credited the
+  second (with its last posted credit note).
+- Response `data` = `OdooCancelInvoiceData` (one of the two shapes). Emits `invoice.cancelled` or `invoice.credited`.
+- Dry run: the first shape.
+- ECMS: `method: "cancelled"` → `billing_invoices.state = 'cancelled'`; `"credit_note"` → `'credited'` (the pulled state
+  decides in the end, §10.5).
+
+### 10.10 `credit_invoice` (write)
+
+Request `{"idempotency_key": "ecms-test-credit_invoice-7d0f…-1", "ecms_invoice_ref": "7d0f…", "amount": 570.0,
+"reason": "refund half"}` (`OdooCreditInvoiceRequest`; `amount` gross, optional; `reason` optional ≤ 128). Response
+`data` (`OdooCreditInvoiceData`):
+
+```json
+{"credit_note": {"move_id": 1251, "name": "RECMS/2026/00003", "amount_total": 570.0, "state": "posted"},
+ "invoice": {"payment_state": "partial", "amount_residual": 570.0}}
+```
+
+- A posted credit note of `amount` (default: everything **not credited yet**), with the invoice's tax (VAT included),
+  reconciled with the invoice while the invoice is still open. On a paid invoice it stays an open customer credit:
+  **refunding the money is a manual Odoo / Fawry action** (ECMS raises an `ops_alert` `billing_refund_manual`).
+- `amount` must be a positive number with at most 2 decimals and at most what is not credited yet (earlier posted credit
+  notes count) → else `400 invalid_amount`; nothing left to credit → `400 invalid_amount`. Draft or cancelled invoice →
+  `409 invoice_not_posted`; unknown → `404 invoice_not_found`.
+- Emits `invoice.credited`.
+- Dry run: `{"credit_note": {"move_id": 0, "name": "DRYRUN/RECMS", "amount_total": <amount or null>, "state": "posted"},
+  "invoice": {"payment_state": "not_paid", "amount_residual": null}}`.
+
+### 10.11 `send_notification` (write, Phase 2b; needs `mf_ecms_billing_otp`)
+
+Request (`OdooSendNotificationRequest`):
+
+```json
+{"idempotency_key": "ecms-production-send_notification-42.payment_due.2026-11-01-1", "phone_e164": "+201012345678",
+ "template_code": "invoice_due", "lang": "ar",
+ "params": {"center": "مركز النور", "amount": "1,140.00", "due_date": "2026-11-01"}, "prefer": "whatsapp_first"}
+```
+
+- `template_code` names an «ECMS Notification Template» (`mf.ecms.notification.template`, ECMS Pro › Configuration ›
+  Notification Templates): its parameter names (in the order of the WhatsApp body variables `{{1}}`, `{{2}}`…), an
+  approved WhatsApp **utility** template per language (Meta approval required) on the OTP app's WhatsApp account, and an
+  SMS text per language with `{{name}}` placeholders. Unknown or archived code → `404 template_not_found`.
+- `params`: an object of at most 20 entries; names `^[a-z][a-z0-9_]{0,31}$`; values strings or numbers of 1–200
+  characters; **every** parameter of the template is required (`400 invalid_field` `params`); extra ones are ignored.
+- `prefer` (optional): `whatsapp_first` (default), `sms_first`, `whatsapp_only` — the channel order, as for `send_otp`.
+  WhatsApp is refused when the account has debug logging on, and the template is re-validated at send time (utility,
+  approved, quality not red, same account).
+- Response `data` (`OdooSendNotificationData`): `{"sent": true, "channel": "whatsapp", "reason_code": null}` — the
+  semantics and `reason_code` values of `send_otp` (§9). Always `200` once validated.
+- Delivered synchronously through the client's OTP app; the outcome is committed at once (§5 v1.1 note). The only record
+  is an `mf.ecms.otp.delivery` row of kind `notification` (masked phone, template code, channel, status); `params` are
+  never stored (masked in the audit log, left out of the ledger body).
+- `invalid_field`: `phone_e164 must be a phone number in E.164 format, e.g. +201012345678.`, `template_code must be a
+  short lowercase identifier, e.g. invoice_due.` (`^[a-z][a-z0-9_]{0,63}$`), `lang must be 'ar' or 'en'.`, `params must
+  be an object of at most 20 parameters whose values are texts or numbers of 1 to 200 characters.` / `params must contain
+  every parameter of the template.`, `prefer must be 'sms_first', 'whatsapp_first' or 'whatsapp_only'.`
+- Without the bridge: `501 otp_not_installed`. Dry run: `{"sent": false, "channel": null, "reason_code": "dry_run"}`.
+
+## 11. Callbacks Odoo → ECMS (v1.1)
+
+A callback is a **doorbell**: it says *something happened to this invoice*; ECMS then pulls `get_invoice` and acts only
+on the pulled state. Callbacks carry **no amounts and no states**. Each event belongs to the API client that issued the
+invoice and is sent to **that client's Callback URL** (§14 D3), signed with that client's callback secret.
+
+```
+POST <client.callback_url>            production: https://ecms.tadreb.live/api/public/billing/odoo-events
+Content-Type: application/json        development: http://127.0.0.1:<API port>/api/public/billing/odoo-events
+X-ECMS-Event-Id: 0b6f8f0e-5c3a-4d0e-9d6b-3f1c2a7e9b10
+X-ECMS-Timestamp: 1791454530
+X-ECMS-Signature: v1=<hex>
+```
+
+Body (`OdooCallbackBody`; compact JSON, UTF-8, exactly the bytes that were signed):
+
+```json
+{"event_id":"0b6f8f0e-5c3a-4d0e-9d6b-3f1c2a7e9b10","type":"invoice.paid","occurred_at":"2026-10-08T10:15:30Z","environment":"test","data":{"ecms_invoice_ref":"7d0f1c9a-3b0e-4c38-9a51-2f7a1c0e5b11"}}
+```
+
+- `event_id`: a UUID, unique per event (the dedupe key); `occurred_at`: when the event was recorded (ISO 8601 UTC);
+  `environment`: the invoice's.
+- `X-ECMS-Timestamp`: Unix time in seconds (a decimal string) **at sending time** — every attempt is signed again with a
+  fresh timestamp.
+- `X-ECMS-Signature`: `v1=` + lowercase hex of `HMAC_SHA256(key, timestamp + "." + rawBody)`, where **`key` is the
+  callback secret as text** (its UTF-8 bytes, i.e. the 64 hex characters as shown in Odoo — not hex-decoded),
+  `timestamp` the header value and `rawBody` the exact request body bytes.
+- **Worked example** (pinned in `apps/api/test/fakes/fake-odoo-server.spec.ts`): secret `test-callback-secret`,
+  timestamp `1791454530`, the 198-byte body above → `X-ECMS-Signature:
+  v1=44f68e73ccfeb8abc8068d26deff627fc8c23f5a0600f793d185adca634d1d18`.
+- **Event types** (`ODOO_EVENT_TYPES`):
+
+  | `type` | Emitted when |
+  |---|---|
+  | `invoice.paid` | the invoice becomes `paid` (Odoo `_invoice_paid_hook`: provider, manual and bank-reconciled payments alike, also `in_payment` → `paid`) |
+  | `invoice.in_payment` | the invoice becomes `in_payment` (a payment not yet matched with the bank) |
+  | `payment.pending` | a transaction on the invoice becomes pending (`payment.transaction._set_pending`): a Pay-at-Fawry reference was issued, a wallet request or a 3DS challenge started. The reference and expiry are never in the callback: ECMS reads them from `get_invoice` |
+  | `invoice.cancelled` | the invoice is cancelled (`button_cancel`, `cancel_invoice`) |
+  | `invoice.credited` | a credit note reversing the invoice is posted (`credit_invoice`, the credit note of `cancel_invoice`, or one made in Odoo) |
+
+  Issuing an invoice is not an event (ECMS has the `create_invoice` reply). A 2-minute Odoo safety cron emits the events
+  a hook missed, so **the same type can repeat for one invoice** (e.g. paid → unreconciled → paid): an event is a
+  doorbell, never a state.
+- **Delivery.** First POST within seconds (every new event wakes the sender cron, which also runs every minute). Any
+  `2xx` marks it sent. Anything else — another status, a redirect (never followed), a network error, or no answer within
+  15 s — is retried after 1 min, 5 min, 15 min, 1 h, 6 h and 24 h (`ODOO_CALLBACK_RETRY_SEC`; 7 attempts in about
+  31.5 hours), then the event is **dead** (Odoo's «Callback Events» screen can «Send Again»; `list_events` still serves
+  it). A client without a Callback URL or a callback secret counts as a failed attempt (`callback_not_configured`).
+  **At-least-once delivery**: a crash right after a POST resends it, so ECMS dedupes on `event_id`.
+- Events are kept 30 days and are also served by `list_events` (§10.6).
+
+**The ECMS receiver** (`API.saas.odooEvents` = `POST /api/public/billing/odoo-events`; B1 implements the p2-0 skeleton
+`apps/api/src/commerce/billing/odoo-events.controller.ts`):
+
+- Any host, no tenant lookup: the path is in `isPublicPath()` (`core/tenancy/host.ts`), the controller is `@AnyHost()
+  @Public()`. It reads the **raw body** (`req.rawBody`: `main.ts` creates the app with `rawBody: true`; every HTTP spec
+  passes `{ rawBody: true }` to `createNestApplication()` itself) — never a re-serialized JSON.
+- Order: the three headers present and the timestamp within **±300 s** of ECMS's clock (`ODOO_CALLBACK_SKEW_SEC`) → the
+  constant-time HMAC check against `platform_secrets` `odoo.callback_secret` → the body parses as `OdooCallbackBody` and
+  its `event_id` equals the header → insert into `billing_events` (source `callback`, `signature_ok`, `ON CONFLICT
+  (event_id) DO NOTHING`) → enqueue one `pull_invoice` op (coalesced with a pending one) → **204**.
+- Answers: `204` accepted, a duplicate included; `204` with outcome `env_mismatch` recorded when `environment` ≠
+  `ODOO_ENV` (nothing is pulled; Odoo must not retry it); `400 invalid_body` for a body that does not parse; `401
+  invalid_signature` for a missing / bad signature or a timestamp outside the window (a critical `ops_alert`
+  `billing_callback_forged` after repeats; nothing is enqueued); `503 billing_unavailable` while no callback secret is
+  stored (Odoo retries; polling covers the gap). Until B1 lands the skeleton answers `501 not_implemented`.
+- **State changes only from a pulled `get_invoice` of the current environment**, applied exactly once (§15).
+
+## 12. Pay page (v1.1, Odoo side)
+
+`pay_url` opens a minimal bilingual, mobile-first page on Odoo (QWeb, `web.frontend_layout` without the portal or website
+header and footer, styles inline and scoped, nothing added to the shared frontend bundle):
+
+- **`GET /ecms/pay/<move_id>?access_token=<token>`** — `404` unless the token matches (constant time) the portal token of
+  an invoice issued through `create_invoice`. Headers `Cache-Control: no-store`, `Referrer-Policy: no-referrer`,
+  `X-Robots-Tag: noindex, nofollow`, `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'` (never
+  framed: ECMS opens it as a top-level navigation, never in an iframe). It shows the ECMS Pro logo, «دفع اشتراك المركز»,
+  the invoice number, the period, «الإجمالي شامل ضريبة القيمة المضافة 14%» (and the amount due when it differs), a PDF
+  link, and by state:
+  - **payable**: Odoo's **standard payment form** (`payment.form`, the values of account_payment's portal invoice page)
+    limited to the providers that are both compatible with the invoice and in the client's Payment Providers;
+    transaction route `/invoice/transaction/<move_id>` (with the page's access token), landing route
+    `/ecms/pay/return/<ecms_invoice_ref>`;
+  - **pending**: each pending reference with its method text («ادفع هذا الرقم المرجعي في أي منفذ من منافذ فوري.» for Pay
+    at Fawry), the number, «صالح حتى» + the expiry in Cairo time, and «إلغاء الرقم المرجعي والدفع بالبطاقة» (`POST
+    /ecms/pay/<move_id>/cancel_reference` with the CSRF token and the access token: the cancellation of §10.8, then `303`
+    back to the page with `&reference=cancelled|failed|none` and a matching note);
+  - **paid** (paid or in payment): «تم دفع الفاتورة.» and «العودة إلى ECMS Pro»;
+  - **cancelled** (cancelled or fully credited): «تم إلغاء هذه الفاتورة.»;
+  - **unavailable** (portal payment disabled, nothing due…): «لا يمكن دفع هذه الفاتورة عبر الإنترنت الآن.»
+- **`GET /ecms/pay/return/<ecms_invoice_ref>`** — `302` to the invoice's stored `return_url`, **anchored and checked again**
+  against the client's current Return URL Pattern (`404` when it no longer matches, for an unknown ref or one that is not
+  a UUID). Every transaction of an ECMS invoice gets this landing route, whichever page started it (`/ecms/pay` or the
+  standard `/my/invoices`), so the payer always comes back to ECMS (`?inv=<ref>`: the center page pulls at once).
+- **Provider guard: only the client's providers settle an ECMS invoice.** A transaction on an ECMS invoice must use one
+  of the API client's Payment Providers of the invoice's company (state `enabled` or `test`), whatever route creates it
+  (the pay page, `/my/invoices`, a crafted `/invoice/transaction/<id>` call, the portal's overdue-invoices route or a
+  payment link). Any other provider is refused (a `ValidationError` → JSON-RPC error; nothing is created). Refund
+  transactions are not checked; plain (non-ECMS) invoices are not affected.
+- **Portal fallback** (client option «Use the Standard Portal Pay Page»): `pay_url` becomes
+  `/my/invoices/<move_id>?access_token=<token>` and `/ecms/pay/<move_id>` redirects there; the landing route still
+  applies. **Spike O2-0** proved the branded page in Odoo 19 (the standard form renders and a Demo payment runs to
+  `invoice.paid`), so the fallback is not needed.
+- Paths (`ODOO_PAY_PATHS`): `/ecms/pay/`, `/ecms/pay/return/`, `/my/invoices/`.
+
+## 13. The ECMS fake (`apps/api/test/fakes/fake-odoo-server.ts`; p2-0, then B1)
 
 Built on Node built-ins like `test/lms/fake-lms-server.ts`, stateful, with the full §5 semantics (including one key per
-`send_count`). Phase 1 needs `ping` and `send_otp`, the §2 validation order and the §4 codes, plus the control
-endpoints `/__reset`, `/__calls`, `/__faults {callname, kind: timeout|drop_response|http500|rpc_error|envelope,
-times}`, `/__otp` (the deliveries with their codes, for e2e: the only place a code may be readable, and only in the
-fake), `/__clock`, `/__env`. Phase 2 adds `/__pay`, `/__pending`, `/__callbacks`.
+`send_count`), every v1.1 callname, the dry-run fixtures, the §2 validation order and the exact §4 / §10 messages. Its
+wire answers are typed with the `@ecms/shared` `Odoo*Data` types, so a contract change breaks its compilation.
+`apps/api/test/fakes/fake-odoo-server.spec.ts` pins it (the worked HMAC example, the natural key, replays, the
+`cancel_invoice` shapes, `list_events` paging, callbacks with duplicates / reordering / bad signatures).
+
+| Control endpoint | Effect |
+|---|---|
+| `POST /__reset` | everything back to the start (calls, deliveries, keys, faults, env, clock, customers, products, invoices, events, callbacks) |
+| `GET /__calls[?callname=]` | every call: `{at, callname, environment, data (code / sms_text / params redacted, pay links masked), code, error, replayed}` |
+| `GET\|POST /__otp` | the OTP deliveries WITH their codes (the only place a code is readable) / record one made elsewhere (`OTP_DELIVERY=log`) |
+| `POST /__faults {callname?, kind, times?, applied?, delayMs?}` | `kind`: `timeout`, `drop_response`, `http500`, `rpc_error`, `envelope`, `in_progress` (`409 request_in_progress`, never applied), `not_sent` (a `send_otp` / `send_notification` answered `200 sent: false`, reason `sms_failed`); `applied: true` runs the call first (Odoo acted, the answer is lost — the in-doubt path); `drop_response` always runs it |
+| `POST /__clock {advanceSec}` | moves the fake clock (`server_time`, key expiry after 30 days, callback timestamps) |
+| `GET\|POST /__env {…}` | v1 flags plus `callbackUrl`, `callbackSecret`, `providers: [{code, name, state}]`, `paymentMethods`, `portalFallback`, `returnUrlPattern`, `templates: string[]`, `amountDrift` (Odoo computes `amount_total = price_gross + amountDrift`: a misconfigured tax, answered `503 environment_not_configured` like Odoo) |
+| `POST /__pay {ref, method?, amount?, inPayment?, providerReference?}` | the invoice becomes `paid` (or `partial` when `amount` < residual; `in_payment` when `inPayment`), with a payment entry; clears its pending transactions; emits `invoice.paid` / `invoice.in_payment` |
+| `POST /__pending {ref, method?, reference?, expiresAt?}` | adds a `pending_transactions` entry and emits `payment.pending` |
+| `POST /__cancel {ref}` / `POST /__credit {ref, amount?}` | an accountant's action in Odoo: emits `invoice.cancelled` / `invoice.credited` |
+| `POST /__callbacks {duplicate?, reorder?, badSignature?, delayMs?, hold?}` + `POST /__callbacks/flush` | callback delivery: each event is POSTed to `callbackUrl`, signed like Odoo (§11); `duplicate` sends each twice, `reorder` sends a held batch newest first, `badSignature` signs with a wrong key, `delayMs` waits, `hold` queues until `flush`. `GET /__callbacks` = the attempts `{eventId, type, status, at}` |
+| `GET /__invoices` | the fake's invoices (refs, states, payments; no tokens) for assertions |
+| `GET /__health` | `{ok: true}` |
+
+The 60-second `list_events` visibility lag is an Odoo detail the fake skips (events are visible at once).
+
+## 14. v1.1: decisions and the changes folded in
+
+**Decisions (lead, p2-0):**
+
+- **D1 — `schema_version` stays `"1.0"` on the wire.** v1.1 only adds callnames and response keys, which §3 allows in a
+  minor version. ECMS detects a Phase 2 Odoo by the answer of `get_config` (200, versus `404 unknown_call_name` /
+  `501 not_implemented`), which the readiness checklist calls; the fake and every fixture keep `"1.0"`.
+- **D2 — `501 not_implemented` is not emitted by v1.1** (every Phase 2 callname is served). ECMS keeps handling it for an
+  Odoo that still runs the Phase 1 addon: billing stays off, readiness item `billing_addon` fails, a critical alert.
+- **D3 — the callback URL is per Odoo API client** (one client per ECMS deployment: production, staging, a developer's
+  machine). Production sets `https://ecms.tadreb.live/api/public/billing/odoo-events`; the route answers on any host.
+- **D4 — production readiness also requires every provider to be `enabled`.** Adopted from the addon's proposal:
+  `odooBillingReady()` (`commerce.ts`) for `environment: 'production'` also requires `providers.length > 0` and every
+  `ping.providers[].state === 'enabled'` (a `test` provider of the production company would accept sandbox payments,
+  and Odoo does not refuse it). `test` keeps accepting `test` providers.
+- **D5 — ECMS idempotency keys** (§15) carry the environment: Odoo keys are unique per API client across environments,
+  and a key reused under the other environment would answer `409 idempotency_key_conflict`.
+
+**Folded in from the addon's §14** (all additive or stricter; nothing of v1 changed):
+
+- §4: the 15 Phase 2 codes with their exact messages and triggers (§4 «v1.1» table); error envelopes in a dry run carry
+  `dry_run: true`.
+- §5: the stricter natural key of `create_invoice` (client + environment + customer + price); natural keys of
+  `upsert_customer` (`ecms_ref`) and `upsert_product` (company, code); the invoice writers serialized per invoice;
+  `send_notification` and `cancel_pending_reference` commit their outcome at once (like `send_otp`).
+- §10: every shape above: validation before claiming the key; lowercase UUID refs; `get_config`'s concrete shape and
+  method mapping; `upsert_customer` / `upsert_product` replies `{…_id, created}`; `create_invoice` adds
+  `ecms_invoice_ref`, `state`, `currency`, `created`, the anchored `return_url` (≤ 2048, re-checked at redirect), the
+  portal link in fallback mode; `get_invoice`'s `amount_residual`, `move_id`, `name`, `currency`, amounts, dates,
+  `credit_notes[]`, `payment_state: blocked`, the item shapes; `get_invoices` → `{invoices, missing}`; `list_events`'
+  `has_more`, default limit 100, the echoed cursor, the 60 s lag, per client and environment; `refresh_pay_link`'s
+  errors and stable link; `cancel_pending_reference` cancels every blocking transaction, Fawry first, reply `{cancelled,
+  method, reference}`; `cancel_invoice`'s optional reason, two reply shapes, `invoice_paid` for in-payment / partial
+  with money, the partial-credit rule, idempotent on the state; `credit_invoice`'s reply and default amount;
+  `send_notification`'s `prefer`, template rules and `501 otp_not_installed`.
+- §11: the five event types, the HMAC key = the secret's text, re-signing per attempt, any 2xx = delivered, redirects not
+  followed, 15 s timeout, at-least-once delivery.
+- New: the pay page routes and the provider guard (§12); the `en_US` API context (§10.0).
+
+## 15. ECMS side of the contract (shared names, keys, storage)
+
+- **Op keys** (`saasBillingOpKey(env, kind, subject, part)`; `ecms-<env>-<kind>-<subject>-<part>`, ≤ 128 characters,
+  `SAAS_BILLING_OP_KEY_RE`; stored UNIQUE in `billing_ops.op_key` and sent as `idempotency_key` for the writes):
+
+  | `kind` (`billing_ops.kind`) | `subject` | `part` |
+  |---|---|---|
+  | `upsert_customer` | the tenant id | the first 12 hex of `billing_customers.sync_hash` (same data → same key → replay) |
+  | `upsert_product` | the product code | the first 12 hex of a hash of `{name, period}` |
+  | `create_invoice` | the invoice uuid | `1` (a re-issue is a new invoice, never a new key) |
+  | `cancel_pending_reference` | the invoice uuid | the n-th cancellation of that invoice |
+  | `cancel_invoice` | the invoice uuid | `1` |
+  | `credit_invoice` | the invoice uuid | the n-th credit of that invoice |
+  | `send_notification` | `<tenantId>.<notification kind>.<Cairo date>` | `1` |
+  | `pull_invoice` (a read: no key is sent) | the invoice uuid | a counter (one pending pull per invoice is coalesced) |
+
+- **Storage** (platform migration `0005_odoo_billing.sql`, docs/CONTRACTS.md «Phase 2 step 0»): `billing_customers`
+  (PK `(tenant_id, environment)`), `billing_invoices` (id = `ecms_invoice_ref`; `pay_url` / `pdf_url` secret-bearing),
+  `billing_payments`, `billing_ops` (the outbox / intent store), `billing_events` (`event_id` UNIQUE), `billing_calls`
+  (one row per call: never a phone, a code, params or a pay link), `billing_cursor` (singleton: environment, the
+  `list_events` cursor, the last ping). `ecms_site_ro` reads none of them.
+- **Applying a pull** (B1's `apply.ts`, the only writer of a pulled state): refused unless the invoice's environment is
+  the current `ODOO_ENV` (and, for `test` in a production deployment, the tenant is in `billing.testTenantIds`);
+  `UPDATE billing_invoices SET state = 'paid' … WHERE id = $1 AND state = 'open' AND environment = $env` applies once;
+  `amount_total == expected_gross` is asserted; the subscription moves through the lifecycle seam
+  (`commerce/billing/contracts.ts` `SubscriptionPaymentSink`, B3) with a monotonic `greatest()` period end.
+- **Error handling** by code: `ODOO_ERROR_ACTIONS` (`pause` = stop billing calls and raise a critical alert, `retry` =
+  transient: the same key later, `pull` = a state answer: pull `get_invoice` and act on it, `fail` = the op is `failed`
+  and an alert is raised, `unavailable` = the feature is off on that Odoo).
