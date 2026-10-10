@@ -219,7 +219,7 @@ describe.skipIf(!h.up)('R1 faults: crashes, races and database failures', () => 
   }, 30_000);
 
   it('two workers drain one queue at once: one call in flight per key, one effect per key, every payment applied once', async () => {
-    const cs = [];
+    const cs: Awaited<ReturnType<typeof openInvoice>>[] = [];
     for (let i = 0; i < 8; i++) cs.push(await openInvoice());
     h.odoo.fake.callbackSettings.duplicate = true;
     for (const c of cs) h.odoo.fake.pay(c.ref, { method: 'card' });

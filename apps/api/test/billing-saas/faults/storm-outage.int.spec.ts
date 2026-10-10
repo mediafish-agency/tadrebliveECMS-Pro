@@ -98,7 +98,7 @@ describe.skipIf(!h.up)('R1 faults: a callback storm and Odoo outages', () => {
   });
 
   it('a callback storm while two workers drain: every payment applied once, one pending pull per invoice, forged ones refused', async () => {
-    const cs = [];
+    const cs: Awaited<ReturnType<typeof openInvoice>>[] = [];
     for (let i = 0; i < 12; i++) cs.push(await openInvoice());
     h.odoo.fake.callbackSettings.hold = true; // the real deliveries are part of the storm
     for (const c of cs) {
