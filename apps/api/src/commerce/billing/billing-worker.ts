@@ -75,7 +75,7 @@ const dataOf = (op: OpRow): Record<string, unknown> => Object.fromEntries(Object
 
 const isReason = (v: unknown): v is SaasInvoiceCancelReason => typeof v === 'string' && (SAAS_INVOICE_CANCEL_REASONS as readonly string[]).includes(v);
 
-type Pre = 'go' | { defer: number } | { done: string } | { failed: string };
+type Pre = 'go' | { defer: number } | { done: string } | { failed: string } | { dead: string };
 
 /**
  * Pause answers caused by a WRITE's own data or Odoo's write configuration (a tax / journal Odoo computes differently,
@@ -284,6 +284,7 @@ export class BillingWorker implements OnModuleDestroy {
       if (pre !== 'go') {
         if ('defer' in pre) await this.retryLater(op, token, pre.defer, null, { countAttempt: false });
         else if ('done' in pre) await this.finish(op, token, 'done', { result: { skipped: pre.done } });
+        else if ('dead' in pre) await this.finish(op, token, 'dead', { error: pre.dead });
         else await this.finish(op, token, 'failed', { error: pre.failed });
         return;
       }
@@ -332,8 +333,13 @@ export class BillingWorker implements OnModuleDestroy {
       return waiting.rows.length ? { defer: DEFER_SEC } : 'go';
     }
     // create_invoice is unresolved: a pull has nothing to read yet (its reply queues one when it was a replay or an
-    // existing move), the writes wait for it — in place, never a new row per wait
-    if (inv === 'pending') return op.kind === 'pull_invoice' ? { done: 'invoice_pending' } : { defer: 5 };
+    // existing move), the writes wait for it — in place, never a new row per wait; a create that gave up (`dead`) takes
+    // the waiting write with it (dead + alert) instead of a deferral every 5 s forever: «مزامنة» re-queues both
+    if (inv === 'pending') {
+      if (op.kind === 'pull_invoice') return { done: 'invoice_pending' };
+      const create = await platformDb().execute(sql`select state from billing_ops where invoice_id = ${op.invoiceId} and kind = 'create_invoice' order by id desc limit 1`);
+      return (create.rows[0] as { state?: string } | undefined)?.state === 'dead' ? { dead: 'create_invoice_dead' } : { defer: 5 };
+    }
     if (inv === 'failed') return { done: 'invoice_failed' };
     if (op.kind === 'cancel_invoice') {
       if (inv === 'cancelled' || inv === 'credited') return { done: `invoice_${inv}` };
@@ -486,7 +492,10 @@ export class BillingWorker implements OnModuleDestroy {
       case 'credit_invoice':
         if (action === 'retry') return this.retryLater(op, token, backoffSec(op.attempts), error, { countAttempt: true });
         // invoice_paid / payment_pending / invoice_not_posted / invoice_not_found / invalid_amount: not done; the pull tells the truth
-        await this.finish(op, token, 'failed', { error }, pull);
+        await this.finish(op, token, 'failed', { error }, async (tx) => {
+          await pull(tx);
+          if (op.kind === 'cancel_invoice' && error === 'invoice_paid') await voidRefusedAlert(tx, op);
+        });
         return;
       case 'upsert_customer':
         if (action === 'retry') return this.retryLater(op, token, backoffSec(op.attempts), error, { countAttempt: true });
@@ -592,6 +601,23 @@ export class BillingWorker implements OnModuleDestroy {
       details: { opId: op.id, attempts: op.attempts, error, environment: op.environment },
     });
   }
+}
+
+/**
+ * A void (the lock's, the owner's, an admin's) Odoo refused because money was received on a still-open invoice (a
+ * partial payment): ECMS keeps it open and the hourly void sweep tries again — a human decides (refund it or collect the
+ * rest), so say so. A fully paid one is not reported here: its pull applies the payment.
+ */
+async function voidRefusedAlert(tx: PlatformConn, op: OpRow): Promise<void> {
+  if (!op.invoiceId) return;
+  const r = await tx.execute(sql`select i.number, i.state, coalesce((select sum(p.amount) from billing_payments p where p.invoice_id = i.id), 0)::float8 as received
+    from billing_invoices i where i.id = ${op.invoiceId}`);
+  const row = r.rows[0] as { number: string; state: string; received: number } | undefined;
+  if (!row || row.state !== 'open' || !(Number(row.received) > 0)) return;
+  await raiseOpsAlert({
+    kind: 'billing_refund_manual', severity: 'critical', subject: row.number,
+    details: { why: 'void_refused_money_received', reason: isReason(op.params['reason']) ? op.params['reason'] : null, received: Number(row.received) },
+  }, tx);
 }
 
 /**

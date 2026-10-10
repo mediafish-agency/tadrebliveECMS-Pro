@@ -435,4 +435,45 @@ describe.skipIf(!h.up)('R1 findings (repros)', () => {
     expect(text).not.toContain('+201077788899');
     expect(text).not.toContain('01077788899');
   }, 60_000);
+  /* ------------------------------------------------------------------ the review's cheap Low / Info items */
+
+  it('R1 low: a cancel waiting on a create_invoice that gave up (dead) ends dead with an alert, never deferred forever; «مزامنة» brings both back', async () => {
+    const c = await h.center({ trialEndsAt: addDays(cairoToday(), 4) });
+    await billing.saveDetails(c.tenantId, 1, details);
+    h.odoo.fake.faults.push({ callname: 'create_invoice', kind: 'http500', applied: false, times: 50 });
+    await billing.checkout(c.tenantId, 1, 'month').catch(() => undefined);
+    for (let i = 0; i < 10; i++) {
+      await platformDb().execute(sql`update billing_ops set next_attempt_at = now() where state in ('pending', 'in_doubt')`);
+      await worker.drain();
+    }
+    const [create] = await platformDb().select().from(saasBillingOps).where(and(eq(saasBillingOps.tenantId, c.tenantId), eq(saasBillingOps.kind, 'create_invoice')));
+    expect(create!.state).toBe('dead');
+    const inv = (await invoiceById(platformDb(), create!.invoiceId!))!;
+    const cancel = await h.call('POST', API.platform.billing.invoiceAction(inv.id, 'cancel'), { token: admin.token, body: { reason: 'wrong period' } });
+    expect(cancel.status).toBe(200);
+    const [op] = await platformDb().select().from(saasBillingOps).where(and(eq(saasBillingOps.invoiceId, inv.id), eq(saasBillingOps.kind, 'cancel_invoice')));
+    expect(await worker.opById(op!.id)).toMatchObject({ state: 'dead', lastError: 'create_invoice_dead' });
+    expect((await alert('billing_op_dead', `cancel_invoice:${inv.ref}`))?.severity).toBe('critical');
+    // Odoo is fine again: «مزامنة» re-queues both, the create first, then the cancel reaches Odoo
+    h.odoo.fake.faults = [];
+    expect((await h.call('POST', API.platform.billing.invoiceAction(inv.id, 'resync'), { token: admin.token, body: { reason: 'Odoo is back' } })).status).toBe(200);
+    await settleOps();
+    expect((await invoiceById(platformDb(), inv.id))!).toMatchObject({ state: 'cancelled', cancelReason: 'admin' });
+    expect(h.odoo.fake.invoices.get(inv.ref)!.state).toBe('cancel');
+  }, 60_000);
+
+  it('R1 low: a lock void Odoo refuses because money was received (a partial payment) raises an alert for a human', async () => {
+    const c = await openInvoice();
+    h.odoo.fake.pay(c.ref, { method: 'bank', amount: 500 });
+    expect((await h.call('POST', API.platform.billing.invoiceAction(c.id, 'resync'), { token: admin.token, body: { reason: 'pull' } })).status).toBe(200);
+    expect((await invoiceById(platformDb(), c.id))!).toMatchObject({ state: 'open', amountResidual: 640 });
+    const { SaasInvoiceIssuerService } = await import('../../../src/commerce/billing/issuer.js');
+    const { runInPlatformTx } = await import('../../../src/core/tenancy/tenant-context.js');
+    expect(await runInPlatformTx((tx) => h.app.get(SaasInvoiceIssuerService).void(c.id, 'lock', 'system', tx), platformDb())).toBe('queued');
+    await settleOps();
+    expect((await invoiceById(platformDb(), c.id))!.state).toBe('open');
+    const inv = (await invoiceById(platformDb(), c.id))!;
+    const a = await alert('billing_refund_manual', inv.number);
+    expect(a).toMatchObject({ severity: 'critical', details: { why: 'void_refused_money_received', reason: 'lock', received: 500 } });
+  }, 60_000);
 });
