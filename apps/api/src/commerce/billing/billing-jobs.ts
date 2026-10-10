@@ -52,9 +52,13 @@ export class BillingJobs implements OnModuleInit, OnApplicationBootstrap, OnModu
 
   async onApplicationBootstrap(): Promise<void> {
     if (!commerceJobsEnabled() || !env().ODOO_API_URL) return;
-    // the switch runs before any op of the new environment is sent (a failure is retried by the next boot / the tick)
-    await this.envSwitch.run().catch((e: unknown) => this.log.warn({ msg: 'billing env switch failed', err: (e as Error).message }));
-    this.every('billing-worker', SAAS_BILLING_LIMITS.tickSec * SEC, () => this.worker.drain());
+    // the switch runs before any op of the new environment is sent; a failure (the database not reachable at boot) is
+    // retried by every tick until it went through
+    await this.switchEnvironment();
+    this.every('billing-worker', SAAS_BILLING_LIMITS.tickSec * SEC, async () => {
+      if (!this.switched && !(await this.switchEnvironment())) return;
+      await this.worker.drain();
+    });
     // billingReady() / RESTRICT_OK and the checkout need a successful ping within 24 h: one every hour keeps it fresh
     this.every('billing-ping', 3600 * SEC, () => this.odoo.ping());
     this.every('billing-pay-pulls', SAAS_BILLING_LIMITS.payClickPullSec * SEC, () => this.poller.pullWatched());
@@ -69,6 +73,19 @@ export class BillingJobs implements OnModuleInit, OnApplicationBootstrap, OnModu
       this.retentionDay = today;
       this.log.log({ msg: 'billing retention', ...r });
     });
+  }
+
+  private switched = false;
+
+  /** The ODOO_ENV switch (env-switch.ts); true once it ran in this process. */
+  private async switchEnvironment(): Promise<boolean> {
+    try {
+      await this.envSwitch.run();
+      this.switched = true;
+    } catch (e) {
+      this.log.warn({ msg: 'billing env switch failed', err: (e as Error).message });
+    }
+    return this.switched;
   }
 
   onModuleDestroy(): void {
