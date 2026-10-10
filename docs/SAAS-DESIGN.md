@@ -519,6 +519,17 @@ Contract tests:
 - partial unique **`(environment, subscription_id) WHERE state IN ('pending','open')`**, so there is at most one open invoice per environment;
 - CHECK `period_end >= period_start`.
 
+> **As built at p2-0 (`0005_odoo_billing.sql`, adjusted to `docs/ODOO-ECMS-API.md` v1.1; details in docs/CONTRACTS.md
+> «Phase 2 (billing) — step 0»):** `billing_invoices.id` is an integer (the engine model `saas-invoice` needs integer
+> ids, like `signups.id` / `public_id`) and the uuid sent to Odoo is **`ref`**; added `invoice_date`, `odoo_state`,
+> `overpaid_amount`, `pdf_url` (secret-bearing like `pay_url`), `pay_clicked_at`, `created_by`, a CHECK `due_date >=
+> invoice_date` and a unique `(environment, odoo_move_id)`; `cancel_reason` also takes `owner` and `odoo`;
+> `billing_payments` is unique per `(invoice_id, odoo_payment_ref)` (one Odoo payment may settle two invoices) with
+> `payment_date`; `billing_customers` adds `legal_name_en` and `updated_by`; `billing_ops` adds `environment`,
+> `tenant_id`, `invoice_id` and coalesces pending pulls; `billing_events` adds `environment` and `occurred_at`;
+> `billing_calls` adds `environment`, `error`, `dry_run`; `billing_cursor` is a row `id = 1` with the last poll /
+> callback / reconciliation. `ecms_site_ro` gets nothing (a guarded REVOKE).
+
 ### 2.3 Platform DB: `0004_site_publications.sql` (Phase 3)
 
 - `site_publications`:
@@ -1536,7 +1547,8 @@ Any host:
 
 ### Phase 2: Fawry payments and Odoo accounting
 
-- **Step 0 `p2-0`:**
+- **Step 0 `p2-0`** (delivered on branch `saas-p2-0`; the contracts, the paywall-seam decision and the work-package
+  ownership table that supersedes the one below are in docs/CONTRACTS.md «Phase 2 (billing) — step 0»):
   - shared `saas-billing.ts`;
   - `0003_odoo_billing.sql`: `billing_customers` PK `(tenant_id, environment)`, unique indexes that include the environment, `cancel_reason`, `billing_cursor`;
   - the final billing section of `docs/ODOO-ECMS-API.md`;
