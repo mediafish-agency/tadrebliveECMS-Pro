@@ -147,14 +147,15 @@ Money is `numeric(12,2)`, periods are Cairo dates, and bilingual text is `jsonb 
     - a startup alert for any tenant without a subscription (it never creates one by itself).
   - Guarded grants for `ecms_site_ro` (column-level on `tenants`: never `settings` or `owner_phone`).
   - The legacy `tenants.plan` column is kept, always written `'trial'` and never read.
-- **Platform `0003_odoo_billing` (Phase 2)** — ships as the next free number (`0004`): the Phase 1 integration took
-  `0003` for the OTP SMS template (data only); `0004_site_publications` below becomes `0005` the same way.
+- **Platform `0003_odoo_billing` (Phase 2)** — ships as the next free number (`0005`): the Phase 1 integration took
+  `0003` for the OTP SMS template (data only) and the Phase 1 finish `0004` for `0004_signup_lang` (the signup's
+  language becomes the owner's); `0004_site_publications` below becomes `0006` the same way.
   - New tables:
     - `billing_customers`, PK `(tenant_id, environment)`;
     - `billing_invoices`. Unique per environment and period, plus **at most one open invoice per subscription and environment**;
     - `billing_payments`, `billing_events` (deduplicated by `event_id`), `billing_calls`, `billing_cursor`;
     - `billing_ops`: an outbox in the LMS-worker style (intent persisted before each call, `in_doubt` resend with the same key).
-- **Platform `0004_site_publications` (Phase 3):**
+- **Platform `0004_site_publications` (Phase 3; ships as `0006`):**
   - `site_publications`: the snapshot payload (≤ 512 KB), with the previous version kept for a one-step rollback;
   - `site_refresh_queue`.
 - **Tenant `0013_center_site` (Phase 3; new tables only):**
@@ -296,7 +297,7 @@ founding: always active, never invoiced
   1. «بياناتك»: name, «رقم المحمول», acceptance of terms and privacy, honeypot and time trap. The response is identical for every phone.
   2. «تأكيد الرقم»: 6 boxes, 60 s resend, «تم إرسال الرمز عبر واتساب / في رسالة نصية». If the phone already owns a center: «لديك مركز مسجّل بالفعل» with its link.
   3. «بيانات مركزك»: Arabic name, a suggested slug with a live check and a `slug.ecms.tadreb.live` preview (reserved 30 min), governorate, approximate student count, password.
-  4. «تجهيز مركزك»: `TenantsService.create()` + the trialing subscription, with a provisioning checklist. Then a single-use 120 s handoff in the URL fragment signs the owner into `/admin` with an onboarding checklist. Fallback: the login page with the phone prefilled.
+  4. «تجهيز مركزك»: `TenantsService.create()` + the trialing subscription, with a provisioning checklist. Then a single-use 120 s handoff in the URL fragment signs the owner into `/admin` with an onboarding checklist («ابدأ مركزك في خمس خطوات» at the top of the owner's home page, each step detected from the center's data). Fallback: the login page with the phone prefilled. The wizard's language becomes the owner's (`signups.lang` → `user_settings.lang`), in instant and assisted mode alike.
 - **Admin portal (`/admin`):**
   - **Dashboard:** MRR/ARR net of VAT, paying centers, trials and trials ending, conversion, churn, collected and outstanding, the signup funnel, leads, Core Web Vitals, «يحتاج إلى متابعة» alerts.
   - **Commerce:** centers (+ a subscription panel and timeline), subscriptions, plans and prices (live pricing preview, price history), leads (list + pipeline board, activities, follow-ups, CSV), signups (approve or reject in assisted mode).
@@ -460,7 +461,7 @@ founding: always active, never invoiced
   4. Shadow mode for 14 days, then enforcement `on`.
 
 **Phase 3 — center websites:**
-- **Step 0 `p3-0`:** `0013` + `0004`, center blocks and themes, public DTOs, permissions, `SITE_PATHS`, `/admin` staff entry.
+- **Step 0 `p3-0`:** `0013` + platform `0006` (planned `0004`), center blocks and themes, public DTOs, permissions, `SITE_PATHS`, `/admin` staff entry.
 - **Work packages:**
   - A5: center site API (snapshot, refresher, inquiries, profiles, starter site);
   - S2: center renderer and themes (503, 404, fail-open);

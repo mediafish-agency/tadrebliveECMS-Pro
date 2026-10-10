@@ -98,7 +98,11 @@ Settings: `/admin/settings/signup` (`platform_settings.signup`):
   «اعتماد» provisions the center with the password the owner chose (kept only as a scrypt hash, cleared once the center
   holds it) or «رفض» with a reason. After approval send «بيانات الدخول» by WhatsApp: the center's address and the login
   mobile number. **The password is never sent and nobody on the team ever sees it.** Undecided requests expire after
-  30 days.
+  30 days. The request shows «لغة المالك» — the language the owner used in the wizard: call in it; the new center opens
+  in it for the owner (their own language setting; staff keep theirs).
+- **First sign-in:** the owner's home page shows «ابدأ مركزك في خمس خطوات» (logo, students, a group with its sessions,
+  student cards, the first attendance), ticked from the center's own data. Self-serve centers and new console trials
+  get it; founding centers do not. The owner can hide it; it goes away for good once every step is done.
 - **One trial per verified phone:** a phone that already completed a signup, or owns a center that came from a signup
   or had a trial, is refused a second trial («استُخدمت الفترة التجريبية لهذا الرقم من قبل»). Add a second center for
   that customer from the console.
