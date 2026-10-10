@@ -20,6 +20,7 @@
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { cairoToday } from '@ecms/shared';
+import { loggableError } from '../../core/http/all-exceptions.filter.js';
 import { platformDb } from '../../db/platform-db.js';
 import { OdooService } from '../odoo/odoo.service.js';
 import { getSettings } from '../settings/platform-settings.js';
@@ -40,6 +41,9 @@ export interface LifecycleTickResult {
 }
 
 const MAX_STEPS = 4;
+
+/** An error as a log line without a query's bound parameters (a DrizzleQueryError carries them: the owner's phone…). */
+const errText = (e: unknown): string => (e instanceof Error ? loggableError(e).msg : String(e));
 const VOID_SWEEP_MS = 3_600_000;
 
 @Injectable()
@@ -90,7 +94,7 @@ export class LifecycleService {
         }
       } catch (e) {
         out.failed++;
-        this.log.warn({ msg: 'lifecycle step failed', subscriptionId: id, err: e instanceof Error ? e.message : String(e) });
+        this.log.warn({ msg: 'lifecycle step failed', subscriptionId: id, err: errText(e) });
       }
     }
 
@@ -103,7 +107,7 @@ export class LifecycleService {
           else if (r.kind === 'refused') this.log.warn({ msg: 'renewal not issued', subscriptionId: id, why: r.why });
         } catch (e) {
           out.failed++;
-          this.log.warn({ msg: 'renewal failed', subscriptionId: id, err: e instanceof Error ? e.message : String(e) });
+          this.log.warn({ msg: 'renewal failed', subscriptionId: id, err: errText(e) });
         }
       }
       // 3. voids a pending payment held back (hourly: a queued cancel needs no second request)
@@ -113,7 +117,7 @@ export class LifecycleService {
           this.lastVoidSweep = now.getTime();
         } catch (e) {
           out.failed++;
-          this.log.warn({ msg: 'void sweep failed', err: e instanceof Error ? e.message : String(e) });
+          this.log.warn({ msg: 'void sweep failed', err: errText(e) });
         }
       }
       // 4. reminders
