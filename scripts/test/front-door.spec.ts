@@ -3,10 +3,13 @@
  * production's Caddy rules on plain http in front of a local API, ecms-site and a production web build.
  *   - with a Caddy binary (CADDY_BIN, .tmp/caddy-bin/caddy or `caddy` on PATH): run.sh starts it against stand-ins, then
  *     the contract checks of §1.2 — platform `/` answers with X-ECMS-Renderer: site, GET and POST /__site/purge → 404
- *     on every host, the legacy /m/tenant → 308 /admin/m/tenant, /downloads reaches the SPA — plus the production CSP on
- *     the SPA's pages, the Release 0 state (ECMS_PLATFORM=platform_spa), and what run.sh refuses;
+ *     on every host, the legacy /m/tenant → 308 /admin/m/tenant, /downloads reaches the SPA; a center's `/` is
+ *     ecms-site's (Phase 3, center_site: the SPA's index.html for a center without a site), its staff paths the SPA's,
+ *     its /__preview/* the API's — plus the production CSP on the SPA's pages, the Release 0 states (ECMS_PLATFORM=
+ *     platform_spa, ECMS_CENTER=center), the centers' fail-open with ecms-site down, and what run.sh refuses;
  *   - FRONT_DOOR=http://127.0.0.1:4400 (opt-in): the same contract checks against a front door already running in front
- *     of the real API, ecms-site and production build (FRONT_DOOR_CENTER: a center host, uidemo.ecms.localhost).
+ *     of the real API, ecms-site and production build (FRONT_DOOR_CENTER: a center host without a published site,
+ *     uidemo.ecms.localhost; FRONT_DOOR_CENTERS: the door's center state, center_site).
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -44,22 +47,29 @@ interface Reply {
   headers: IncomingHttpHeaders;
   body: string;
 }
-function get(base: string, host: string, path: string, method = 'GET'): Promise<Reply> {
+function get(base: string, host: string, path: string, method = 'GET'): Promise<Reply & { raw: Buffer }> {
   const u = new URL(base);
   return new Promise((ok, fail) => {
-    const req = request({ host: u.hostname, port: Number(u.port), path, method, headers: { Host: host } }, (res) => {
-      let body = '';
-      res.setEncoding('utf8');
-      res.on('data', (c: string) => (body += c));
-      res.on('end', () => ok({ status: res.statusCode!, headers: res.headers, body }));
+    // a new connection each time (no keep-alive pool): a door stopped and started again between two requests must never
+    // be met through a socket of the one before
+    const req = request({ host: u.hostname, port: Number(u.port), path, method, headers: { Host: host }, agent: false }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (c: Buffer) => chunks.push(c));
+      res.on('end', () => {
+        const raw = Buffer.concat(chunks);
+        ok({ status: res.statusCode!, headers: res.headers, body: raw.toString('utf8'), raw });
+      });
     });
     req.on('error', fail);
     req.end();
   });
 }
 
-/** §1.2's contract checks, for a front door at `base` (hosts: ecms.localhost, `center`, www.ecms.localhost). */
-async function contract(base: string, center: string): Promise<void> {
+/**
+ * §1.2's contract checks, for a front door at `base` (hosts: ecms.localhost, `center` — a center without a published
+ * site —, www.ecms.localhost) whose centers are in the `centers` state.
+ */
+async function contract(base: string, center: string, centers: 'center' | 'center_site' = 'center_site'): Promise<void> {
   const home = await get(base, 'ecms.localhost', '/');
   expect(home.headers['x-ecms-renderer'], 'platform / is ecms-site').toBe('site');
   // every host: the platform, a center, www, a custom domain, an IP literal; also a path Caddy's matchers clean to `/`
@@ -79,10 +89,27 @@ async function contract(base: string, center: string): Promise<void> {
   expect(admin.body).toContain('<ecms-root');
   expect(admin.headers['content-security-policy']).toBe(PROD_CSP);
   expect(admin.headers['x-frame-options']).toBe('DENY');
+  // a center without a published site: `/` is the SPA either way — Caddy's file, or ecms-site's fallback (its bytes)
   const centerHome = await get(base, center, '/');
+  expect(centerHome.status).toBe(200);
   expect(centerHome.body).toContain('<ecms-root');
-  expect(centerHome.headers['x-ecms-renderer']).toBeUndefined();
+  expect(centerHome.headers['x-ecms-renderer']).toBe(centers === 'center_site' ? 'site' : undefined);
+  expect(centerHome.headers['content-security-policy']).toBe(PROD_CSP);
+  expect(centerHome.headers['cache-control']).toBe('no-cache');
+  // its staff paths stay Caddy's SPA, whatever the state
+  const centerLogin = await get(base, center, '/admin/login');
+  expect(centerLogin.body).toContain('<ecms-root');
+  expect(centerLogin.headers['x-ecms-renderer']).toBeUndefined();
+  expect(centerLogin.raw.equals(centerHome.raw), 'the fallback is the very same index.html').toBe(true);
   expect((await get(base, center, '/api/public/health')).body).toContain('"ok":true');
+  // the builder's draft preview runs on the center's own host from Phase 3 (the API's, never indexed)
+  const preview = await get(base, center, '/__preview/x');
+  if (centers === 'center_site') {
+    expect(preview.body).not.toContain('<ecms-root');
+    expect(preview.headers['x-robots-tag']).toMatch(/^noindex/);
+  } else {
+    expect(preview.body).toContain('<ecms-root');
+  }
 }
 
 describe('docs/OPS.md §4.6: the front door as documented', () => {
@@ -111,18 +138,25 @@ describe.skipIf(!CADDY)('deploy/local-caddy: the front door against stand-ins', 
   let site: Server;
   let env: Record<string, string> = {};
   let base = '';
+  let web = '';
   const sh = (args: string[], extra: Record<string, string> = {}) =>
     spawnSync('bash', [RUN, ...args], { env: { ...process.env, ...env, ...extra }, encoding: 'utf8', timeout: 30_000 });
 
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), 'ecms-door-'));
-    const web = join(dir, 'web');
+    web = join(dir, 'web');
     mkdirSync(web);
     writeFileSync(join(web, 'index.html'), '<!doctype html><base href="/"><script src="main-44L3RM36.js" type="module"></script><ecms-root></ecms-root>');
     writeFileSync(join(web, 'main-44L3RM36.js'), '/* */');
     api = createServer((req, res) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(req.url === '/api/public/health' ? '{"ok":true}' : '{}'));
+    // ecms-site: the platform's pages; on any other host (a center without a site) its fallback, the SPA's index.html
+    // bytes with no CSP (apps/api/src/site/center-seam.ts)
     site = createServer((req, res) => {
       res.setHeader('X-ECMS-Renderer', 'site');
+      if (req.headers.host !== 'ecms.localhost' && req.headers.host !== `ecms.localhost:${env['ECMS_DOOR_PORT']}`) {
+        if (req.url === '/robots.txt') return void res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }).end('User-agent: *\nDisallow: /\n');
+        return void res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }).end(readFileSync(join(web, 'index.html')));
+      }
       res.writeHead(req.url?.startsWith('/__site/') ? 404 : 200, { 'Content-Type': 'text/html; charset=utf-8' }).end('<!doctype html><title>site</title>');
     });
     await new Promise<void>((ok) => api.listen(0, '127.0.0.1', ok));
@@ -156,6 +190,9 @@ describe.skipIf(!CADDY)('deploy/local-caddy: the front door against stand-ins', 
     expect(r.stderr).toContain("ECMS_API must be host:port (got 'localhost')");
     r = sh(['--validate'], { ECMS_PLATFORM: 'platform_x' });
     expect(r.status).toBe(1);
+    r = sh(['--validate'], { ECMS_CENTER: 'center_x' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('ECMS_CENTER: center_site or center');
     r = sh(['--validate']);
     expect(r.status, r.stdout + r.stderr).toBe(0);
   });
@@ -164,7 +201,10 @@ describe.skipIf(!CADDY)('deploy/local-caddy: the front door against stand-ins', 
     const r = sh(['--background']);
     expect(r.status, r.stdout + r.stderr).toBe(0);
     expect(r.stdout).toContain('(platform_site)');
+    expect(r.stdout).toContain('(center_site)');
     await contract(base, 'uidemo.ecms.localhost');
+    // a custom domain is a center like any slug host
+    await contract(base, 'school.example.com');
     const www = await get(base, 'www.ecms.localhost', '/pricing?x=1');
     expect(www.status).toBe(308);
     expect(www.headers['location']).toBe(`http://ecms.localhost:${env['ECMS_DOOR_PORT']}/pricing?x=1`);
@@ -174,6 +214,34 @@ describe.skipIf(!CADDY)('deploy/local-caddy: the front door against stand-ins', 
     expect(sh(['--stop']).stdout).toMatch(/^stopped \d+/);
     await expect(get(base, 'ecms.localhost', '/')).rejects.toThrow();
   });
+
+  it('ECMS_CENTER=center: the centers as before Phase 3 (Caddy\'s SPA at the root, robots `Disallow: /` from Caddy)', async () => {
+    const r = sh(['--background'], { ECMS_CENTER: 'center' });
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout).toContain('(center)');
+    await contract(base, 'uidemo.ecms.localhost', 'center');
+    const robots = await get(base, 'uidemo.ecms.localhost', '/robots.txt');
+    expect(robots.body).toBe('User-agent: *\nDisallow: /');
+    expect(robots.headers['x-ecms-renderer']).toBeUndefined();
+    sh(['--stop']);
+  });
+
+  it('center_site with ecms-site down: a center\'s `/` fails open to the SPA\'s index.html (byte for byte), robots to `Disallow: /`', async () => {
+    const r = sh(['--background'], { ECMS_SITE: `127.0.0.1:${await freePort()}` });
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    const home = await get(base, 'uidemo.ecms.localhost', '/');
+    expect(home.status).toBe(200);
+    expect(home.raw.equals(readFileSync(join(web, 'index.html')))).toBe(true);
+    expect(home.headers['x-ecms-renderer']).toBeUndefined();
+    expect(home.headers['content-security-policy']).toBe(PROD_CSP);
+    const robots = await get(base, 'uidemo.ecms.localhost', '/robots.txt');
+    expect(robots.body).toBe('User-agent: *\nDisallow: /');
+    // the platform's own fallback stays its static page (503), never the SPA
+    const platform = await get(base, 'ecms.localhost', '/');
+    expect(platform.status).toBe(503);
+    expect(platform.body).not.toContain('<ecms-root');
+    sh(['--stop']);
+  }, 20_000);
 
   it('ECMS_PLATFORM=platform_spa: the Release 0 state (the SPA at the platform root, no 308)', async () => {
     const r = sh(['--background'], { ECMS_PLATFORM: 'platform_spa' });
@@ -189,6 +257,7 @@ describe.skipIf(!CADDY)('deploy/local-caddy: the front door against stand-ins', 
 
 describe.skipIf(!process.env['FRONT_DOOR'])('the running front door (FRONT_DOOR): the real API, ecms-site and build', () => {
   it('passes the contract checks of §1.2', async () => {
-    await contract(process.env['FRONT_DOOR']!, process.env['FRONT_DOOR_CENTER'] ?? 'uidemo.ecms.localhost');
+    const centers = process.env['FRONT_DOOR_CENTERS'] === 'center' ? 'center' : 'center_site';
+    await contract(process.env['FRONT_DOOR']!, process.env['FRONT_DOOR_CENTER'] ?? 'uidemo.ecms.localhost', centers);
   });
 });

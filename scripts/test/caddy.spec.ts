@@ -14,81 +14,42 @@
  *     refusals and the switch itself, wildcard TLS on a build without the DNS module, a connection that drops halfway,
  *     a script cut short.
  */
-import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { createServer, request, type IncomingHttpHeaders, type Server } from 'node:http';
-import { createServer as createNetServer } from 'node:net';
+import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
-import { basename, join, relative, resolve } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import {
   CENTER_SPA_ROOT_PATHS, LEGACY_CONSOLE_PATHS, PLATFORM_SITE_PATHS, SITE_PATHS, SPA_ROOT_PATHS, legacyConsoleRedirect, matchesAnyPath,
 } from '@ecms/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  CADDY, CADDYFILE, LOCAL_CADDYFILE, PROD_LINE, ROOT, SNIPPETS, SNIPPET_DIR, SNIPPET_FILES, SPA_CSP, adapt, caddyEnv, freePort, get, hostRoutes,
+  localCaddyfile as harnessCaddyfile, matcherPaths, runCaddy, sample, siteBlocks, snippet, spaRoutePaths, waitFor, withoutRoutes, writeConfDir, type Adapted,
+  type Running,
+} from './fixtures/caddy-harness.js';
 
-const ROOT = resolve(__dirname, '../..');
 const DEPLOY = join(ROOT, 'deploy');
-const CADDYFILE = readFileSync(join(DEPLOY, 'Caddyfile'), 'utf8');
-const SNIPPET_DIR = join(DEPLOY, 'caddy');
-const SNIPPET_FILES = readdirSync(SNIPPET_DIR).filter((f) => f.endsWith('.caddy')).sort();
-const SNIPPETS = new Map(SNIPPET_FILES.map((f) => [f, readFileSync(join(SNIPPET_DIR, f), 'utf8')]));
-const ALL_SNIPPETS = [...SNIPPETS.values()].join('\n');
-const LOCAL_CADDYFILE = readFileSync(join(DEPLOY, 'local-caddy/Caddyfile'), 'utf8');
-
-/** The production arguments of `(prod)`, in the order of caddy/common.caddy. */
-const PROD_ARGS = ['127.0.0.1:3000', '127.0.0.1:3001', '/srv/ecms/current/web', '/var/lib/ecms/files', '/srv/ecms/downloads', '/etc/caddy/caddy/static'];
-const PROD_LINE = `import {args[0]} ${PROD_ARGS.join(' ')}`;
 
 /** Names from a production `ng build` (Angular 22, esbuild): hashes of [0-9A-Za-z_-], with `-` and `_` inside. */
 const HASHED = [
   'chunk-Bt0fa-qj.js', 'chunk-D_MeeKzo.js', 'chunk-4_zod2HZ.js', 'chunk-CtsQrVqp.js', 'chunk-27SKQGJB.js',
   'main-44L3RM36.js', 'styles-4SWBHYHM.css', 'media/rubik-latin-wght-normal-POJXRJOT.woff2', 'media/rubik-arabic-wght-normal-3Z32PKGB.woff2',
 ];
-const SPA_CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'";
 
 /** Every content-hash pattern of the SPA snippets (spa, assets): they must all be the same one. */
 function assetPatterns(): string[] {
   return [...SNIPPETS.get('spa.caddy')!.matchAll(/path_regexp (?:\w+ )?`([^`]+)`/g)].map((m) => m[1]!);
 }
 
+/** The file imports of a Caddyfile, as file names. */
+const fileImports = (src: string) => [...src.matchAll(/^import (\S+\.caddy)$/gm)].map((m) => basename(m[1]!));
+
 function filesUnder(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const p = join(dir, name);
     return statSync(p).isDirectory() ? filesUnder(p) : [p];
   });
-}
-
-/** The site blocks (address line → body), outside the snippets and the global options. */
-function siteBlocks(src: string): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const m of src.matchAll(/^([^\s#({][^\n]*?) \{\n([\s\S]*?)^\}/gm)) out.set(m[1]!.trim(), m[2]!);
-  return out;
-}
-
-/** A snippet's body, from whichever file defines it. */
-function snippet(name: string): string {
-  const m = new RegExp(`^\\(${name}\\) \\{\\n([\\s\\S]*?)^\\}`, 'm').exec(ALL_SNIPPETS);
-  if (!m) throw new Error(`no snippet (${name})`);
-  return m[1]!;
-}
-
-/** The paths of a `@name path …` matcher. */
-function matcherPaths(text: string, name: string): string[] {
-  const m = new RegExp(`@${name} path (.+)$`, 'm').exec(text);
-  if (!m) throw new Error(`no @${name} path matcher`);
-  return m[1]!.trim().split(/\s+/);
-}
-
-/** The file imports of a Caddyfile, as file names. */
-const fileImports = (src: string) => [...src.matchAll(/^import (\S+\.caddy)$/gm)].map((m) => basename(m[1]!));
-
-/** One concrete path for a Caddy-style pattern ('/x' exact, '/x/*' under, '/x*' prefix). */
-const sample = (p: string): string => (p.endsWith('/*') ? p.slice(0, -1) + 'probe' : p.endsWith('*') ? p.slice(0, -1) : p);
-
-/** The SPA's top-level routes as root paths (app.routes.ts, the shell's children, ADMIN_ROUTES, CONTENT_ROUTES). */
-function spaRoutePaths(): string[] {
-  const files = ['apps/web/src/app/app.routes.ts', 'apps/web/src/app/features/admin/admin.routes.ts'];
-  const paths = files.flatMap((f) => [...readFileSync(join(ROOT, f), 'utf8').matchAll(/\bpath: '([^']*)'/g)].map((m) => m[1]!));
-  return [...new Set(paths.filter((p) => p !== '**').map((p) => '/' + p.replace(/:[A-Za-z]+/g, 'x')))];
 }
 
 describe('deploy/Caddyfile + deploy/caddy: static rules', () => {
@@ -151,11 +112,13 @@ describe('deploy/Caddyfile + deploy/caddy: static rules', () => {
     expect(common).toContain(`header ?Content-Security-Policy "${SPA_CSP}"`);
     for (const [file, src] of [['Caddyfile', CADDYFILE], ...SNIPPETS] as const) {
       expect(src, file).not.toMatch(/^\s*\?/m);
-      // only as a `?` default; the static fallback page sets its own (error routes run without common.caddy's headers)
+      // only as a `?` default; the fallbacks set their own (error routes run without common.caddy's headers): the
+      // platform's static page, the centers' fail-open to the SPA
       const fixed = src.match(/^\s*X-Frame-Options "DENY"$/gm) ?? [];
-      expect(fixed, file).toHaveLength(file === 'platform.caddy' ? 1 : 0);
+      expect(fixed, file).toHaveLength(file === 'platform.caddy' || file === 'center.caddy' ? 1 : 0);
     }
     expect(snippet('platform_site')).toMatch(/handle_errors 502 503 504 \{[\s\S]*X-Frame-Options "DENY"[\s\S]*\}/);
+    expect(snippet('center_site')).toMatch(/handle_errors 502 503 504 \{[\s\S]*X-Frame-Options "DENY"[\s\S]*\}/);
     expect(snippet('robots_disallow')).toMatch(/handle \/robots\.txt \{[\s\S]*?User-agent: \*\n\s*Disallow: \/\n/);
   });
 
@@ -203,11 +166,18 @@ describe('deploy/Caddyfile + deploy/caddy: static rules', () => {
     expect(CADDYFILE).not.toMatch(/^import caddy\/wildcard-tls\.caddy$/m);
   });
 
-  it('the M1.0 switch is one word on the platform block; the front door has no default upstream', () => {
+  it('the M1.0 switch is one word on the platform block, the center-site switch one word in (centers); the front door has no default upstream', () => {
     const platform = siteBlocks(CADDYFILE).get('ecms.tadreb.live')!;
     expect(platform.match(/^\timport prod platform_(spa|site)$/gm)).toHaveLength(1);
-    expect(siteBlocks(CADDYFILE).get('https://')).toContain('\timport prod center\n');
+    // every center block takes its state from (centers), the wildcard one too: one word switches them all
+    expect(siteBlocks(CADDYFILE).get('https://')).toContain('\timport centers\n');
+    expect(siteBlocks(SNIPPETS.get('wildcard-tls.caddy')!).get('*.ecms.tadreb.live')).toContain('\timport centers\n');
+    expect(CADDYFILE.match(/^\(centers\) \{\n\timport prod center(_site)?\n\}$/gm)).toHaveLength(1);
+    expect(CADDYFILE.match(/import prod center/g)).toHaveLength(1);
+    // defined before the (commented) wildcard import that uses it
+    expect(CADDYFILE.indexOf('(centers) {')).toBeLessThan(CADDYFILE.indexOf('# import caddy/wildcard-tls.caddy'));
     expect(LOCAL_CADDYFILE).toContain('import {args[0]} {$ECMS_API} {$ECMS_SITE} {$ECMS_WEB} {$ECMS_FILES} {$ECMS_DOWNLOADS} {$ECMS_STATIC}');
+    expect(siteBlocks(LOCAL_CADDYFILE).get('http://:{$ECMS_DOOR_PORT}')).toContain('\timport local {$ECMS_CENTER:center_site}\n');
   });
 });
 
@@ -226,101 +196,6 @@ describe('scripts/deploy-caddy.sh: how it runs caddy on the VPS', () => {
 });
 
 // ── a real Caddy ──
-
-function findCaddy(): string | null {
-  const candidates = [process.env['CADDY_BIN'], join(ROOT, '.tmp/caddy-bin/caddy')].filter((c): c is string => !!c);
-  for (const c of candidates) if (existsSync(c)) return c;
-  const which = spawnSync('bash', ['-c', 'command -v caddy'], { encoding: 'utf8' });
-  return which.status === 0 ? which.stdout.trim() : null;
-}
-const CADDY = findCaddy();
-
-interface AdaptedRoute {
-  match?: Record<string, unknown>[];
-  handle?: ({ handler: string; routes?: AdaptedRoute[] } & Record<string, unknown>)[];
-}
-interface Adapted {
-  apps: { http: { servers: Record<string, { listen: string[]; routes: AdaptedRoute[] } & Record<string, unknown>> }; tls?: unknown };
-  logging?: unknown;
-}
-/** `caddy adapt` of a Caddyfile written into `dir` (with the snippet directory next to it). */
-function adapt(dir: string, caddyfile: string): Adapted {
-  writeConfDir(dir, caddyfile);
-  return JSON.parse(execFileSync(CADDY!, ['adapt', '--config', join(dir, 'Caddyfile'), '--adapter', 'caddyfile'], { encoding: 'utf8', env: caddyEnv(dir) })) as Adapted;
-}
-/**
- * One host's effective routes, one line per route (indented by depth), in the order Caddy runs them: what a request
- * meets. Group names and file_server's `hide` list (the config files' own paths) are left out: they differ by layout.
- */
-function hostRoutes(cfg: Adapted, host: string | null): string[] {
-  const server = Object.values(cfg.apps.http.servers).find((s) => s.listen.includes(':443'))!;
-  const top = server.routes.find((r) => (host ? (r.match ?? []).some((m) => (m['host'] as string[] | undefined)?.includes(host)) : !r.match));
-  expect(top, host ?? 'the catch-all').toBeDefined();
-  const lines: string[] = [];
-  const walk = (r: AdaptedRoute, depth: string) => {
-    for (const h of r.handle ?? []) {
-      if (h.handler !== 'subroute') continue;
-      for (const sub of h.routes ?? []) {
-        const own = { match: sub.match, handle: (sub.handle ?? []).filter((x) => x.handler !== 'subroute') };
-        lines.push(depth + JSON.stringify(own, (k, v: unknown) => (k === 'group' || k === 'hide' ? undefined : v)));
-        walk(sub, depth + '  ');
-      }
-    }
-  };
-  walk(top!, '');
-  return lines;
-}
-/** `lines` without the top-level routes that mention one of `markers`, and their sub-routes. */
-function withoutRoutes(lines: string[], markers: string[]): string[] {
-  const out: string[] = [];
-  let skipping = false;
-  for (const l of lines) {
-    if (!l.startsWith(' ')) skipping = markers.some((m) => l.includes(m));
-    if (!skipping) out.push(l);
-  }
-  return out;
-}
-
-function freePort(): Promise<number> {
-  return new Promise((ok, fail) => {
-    const s = createNetServer();
-    s.once('error', fail);
-    s.listen(0, '127.0.0.1', () => {
-      const { port } = s.address() as { port: number };
-      s.close(() => ok(port));
-    });
-  });
-}
-
-interface Reply {
-  status: number;
-  headers: IncomingHttpHeaders;
-  body: string;
-}
-function get(port: number, host: string, path: string, method = 'GET', headers: Record<string, string> = {}): Promise<Reply> {
-  return new Promise((ok, fail) => {
-    const req = request({ host: '127.0.0.1', port, path, method, headers: { Host: host, ...headers } }, (res) => {
-      let body = '';
-      res.setEncoding('utf8');
-      res.on('data', (c: string) => (body += c));
-      res.on('end', () => ok({ status: res.statusCode!, headers: res.headers, body }));
-    });
-    req.on('error', fail);
-    req.end();
-  });
-}
-
-/** Caddy keeps its state (autosave, storage) under XDG dirs: the temp dir's, never the developer's home. */
-const caddyEnv = (dir: string) => ({ ...process.env, XDG_DATA_HOME: join(dir, 'xdg-data'), XDG_CONFIG_HOME: join(dir, 'xdg-config') });
-
-async function waitFor(check: () => Promise<boolean>, ms = 10_000): Promise<void> {
-  const until = Date.now() + ms;
-  while (Date.now() < until) {
-    if (await check().catch(() => false)) return;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  throw new Error('timed out');
-}
 
 /** A SPA build, the media files and the installers' directory in miniature, shared by every Caddy below. */
 interface Fixture {
@@ -348,43 +223,9 @@ function makeFixture(): Fixture {
   return f;
 }
 
-/**
- * The production Caddyfile for plain http on 127.0.0.1:`port`: platform ecms.localhost, www.ecms.localhost, any other
- * host a center (the `https://` block); `(prod)`'s arguments moved to the stand-ins and the fixture, the log to `dir`.
- * The snippets ship unchanged (they hold no production value).
- */
-function localCaddyfile(src: string, o: { port: number; admin: number; api: number; site: number; fx: Fixture; dir: string; state?: 'platform_spa' | 'platform_site' }): string {
-  const out = src
-    .replace(/^\{\n[\s\S]*?\n\}\n/, `{\n\tadmin 127.0.0.1:${o.admin}\n\tauto_https off\n}\n`)
-    .replace(PROD_LINE, `import {args[0]} 127.0.0.1:${o.api} 127.0.0.1:${o.site} ${o.fx.web} ${o.fx.files} ${o.fx.downloads} ${join(o.dir, 'caddy/static')}`)
-    .replaceAll('ecms.tadreb.live', 'ecms.localhost')
-    .replace(/^ecms\.localhost \{$/m, `http://ecms.localhost:${o.port} {`)
-    .replace(/^www\.ecms\.localhost \{$/m, `http://www.ecms.localhost:${o.port} {`)
-    .replace(/^https:\/\/ \{$/m, `http://:${o.port} {`)
-    .replace(/\ttls \{\n\t\ton_demand\n\t\}\n/, '')
-    .replaceAll('/var/log/caddy/ecms.log', join(o.dir, 'access.log'));
-  return o.state ? out.replace(/^\timport prod platform_(spa|site)$/m, `\timport prod ${o.state}`) : out;
-}
-
-/** A configuration directory as on the VPS: Caddyfile + caddy/ (the snippets, the static pages). */
-function writeConfDir(dir: string, caddyfile: string): void {
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'Caddyfile'), caddyfile);
-  rmSync(join(dir, 'caddy'), { recursive: true, force: true });
-  cpSync(SNIPPET_DIR, join(dir, 'caddy'), { recursive: true });
-}
-
-interface Running {
-  dir: string;
-  port: number;
-  admin: number;
-  proc: ChildProcess;
-}
-async function runCaddy(dir: string, caddyfile: string, port: number, admin: number, readyHost = 'ecms.localhost'): Promise<Running> {
-  writeConfDir(dir, caddyfile);
-  const proc = spawn(CADDY!, ['run', '--config', join(dir, 'Caddyfile'), '--adapter', 'caddyfile'], { stdio: 'ignore', env: caddyEnv(dir) });
-  await waitFor(async () => (await get(port, readyHost, '/api/public/health').catch(() => ({ status: 0 }))).status > 0);
-  return { dir, port, admin, proc };
+/** The production Caddyfile for plain http on local ports, in front of the stand-ins and the fixture (caddy-harness.ts). */
+function localCaddyfile(src: string, o: { port: number; admin: number; api: number; site: number; fx: Fixture; dir: string; state?: 'platform_spa' | 'platform_site'; centers?: 'center' | 'center_site' }): string {
+  return harnessCaddyfile(src, { ...o, web: o.fx.web, files: o.fx.files, downloads: o.fx.downloads });
 }
 
 /** Stand-ins: the API (health, a header of its own Caddy's `?` defaults must keep, the preview) and ecms-site. */
@@ -506,11 +347,15 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     expect(servers(now)).toEqual(servers(r0));
   });
 
-  it('validates as it ships, in both M1.0 states (log path aside, which only exists on the VPS)', () => {
+  it('validates as it ships, in both M1.0 states and both center-site states (log path aside, which only exists on the VPS)', () => {
     for (const state of ['platform_spa', 'platform_site'] as const) {
-      const dir = join(fx.dir, `validate-${state}`);
-      writeConfDir(dir, CADDYFILE.replaceAll('/var/log/caddy/ecms.log', join(dir, 'validate.log')).replace(/^\timport prod platform_(spa|site)$/m, `\timport prod ${state}`));
-      expect(() => execFileSync(CADDY!, ['validate', '--config', join(dir, 'Caddyfile'), '--adapter', 'caddyfile'], { stdio: 'pipe', env: caddyEnv(dir) }), state).not.toThrow();
+      for (const centers of ['center', 'center_site'] as const) {
+        const dir = join(fx.dir, `validate-${state}-${centers}`);
+        writeConfDir(dir, CADDYFILE.replaceAll('/var/log/caddy/ecms.log', join(dir, 'validate.log'))
+          .replace(/^\timport prod platform_(spa|site)$/m, `\timport prod ${state}`).replace(/^\timport prod center(_site)?$/m, `\timport prod ${centers}`));
+        expect(readFileSync(join(dir, 'Caddyfile'), 'utf8')).toContain(`(centers) {\n\timport prod ${centers}\n}`);
+        expect(() => execFileSync(CADDY!, ['validate', '--config', join(dir, 'Caddyfile'), '--adapter', 'caddyfile'], { stdio: 'pipe', env: caddyEnv(dir) }), `${state} ${centers}`).not.toThrow();
+      }
     }
   });
 

@@ -28,7 +28,12 @@ mkdir -p "$STATE"
 PIDFILE=$STATE/caddy.pid
 
 if [[ $MODE == --stop ]]; then
-  if [[ -f $PIDFILE ]] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then kill "$(cat "$PIDFILE")"; echo "stopped $(cat "$PIDFILE")"; else echo "not running"; fi
+  if [[ -f $PIDFILE ]] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+    PID=$(cat "$PIDFILE"); kill "$PID"
+    # gone, and its port free, before this returns: a start right after it must not meet the old one
+    for _ in $(seq 1 50); do kill -0 "$PID" 2>/dev/null || break; sleep 0.1; done
+    echo "stopped $PID"
+  else echo "not running"; fi
   rm -f "$PIDFILE"; exit 0
 fi
 
