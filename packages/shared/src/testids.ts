@@ -1,6 +1,10 @@
 /** data-testid values shared by the Angular app and Playwright e2e tests. */
 export const TID = {
-  login: { form: 'login-form', login: 'login-input', password: 'password-input', submit: 'login-submit', error: 'login-error' },
+  login: {
+    form: 'login-form', login: 'login-input', password: 'password-input', submit: 'login-submit', error: 'login-error',
+    /** Phase 2 (A4): the two-step code step of a platform sign-in */
+    totp: 'login-totp', totpSubmit: 'login-totp-submit',
+  },
   shell: {
     sidebar: 'shell-sidebar', langToggle: 'lang-toggle', userMenu: 'user-menu', logout: 'logout', nav: (key: string) => `nav-${key}`,
     /** an accordion section of the side menu (its toggle button), by MenuSection key */
@@ -334,6 +338,14 @@ export const TID = {
     page: 'subscription-page', state: 'subscription-state', plan: 'subscription-plan', daysLeft: 'subscription-days-left',
     subscribe: 'subscription-subscribe', contact: 'subscription-contact',
     banner: 'subscription-banner', bannerAction: 'subscription-banner-action', bannerDismiss: 'subscription-banner-dismiss',
+    /* Phase 2 (W4): checkout, billing details, the open invoice, the Pay-at-Fawry card, invoices, cancellation, the paywall */
+    period: (p: string) => `subscription-period-${p}`, checkout: 'subscription-checkout', testEnvironment: 'subscription-test-environment',
+    details: 'subscription-billing-details', detailsField: (key: string) => `subscription-details-${key}`, detailsSave: 'subscription-details-save',
+    openInvoice: 'subscription-open-invoice', pay: 'subscription-pay', refresh: 'subscription-refresh', confirming: 'subscription-confirming',
+    reference: 'subscription-reference', referenceCancel: 'subscription-reference-cancel',
+    invoices: 'subscription-invoices', invoiceRow: (ref: string) => `subscription-invoice-${ref}`, invoicePdf: (ref: string) => `subscription-invoice-pdf-${ref}`,
+    cancel: 'subscription-cancel', cancelConfirm: 'subscription-cancel-confirm', keep: 'subscription-keep',
+    paywall: 'subscription-paywall', paywallLogout: 'subscription-paywall-logout',
   },
   /** the /admin console (W1) */
   admin: {
@@ -373,6 +385,15 @@ export const TID = {
     staffArchive: (id: number) => `admin-staff-archive-${id}`,
     /* audit and health */
     auditDetails: 'admin-audit-details', health: (part: string) => `admin-health-${part}`,
+    /* Phase 2 (W4): «فواتير الاشتراكات», reports, the readiness checklist, the center panel's invoices */
+    billingNav: (key: string) => `admin-billing-nav-${key}`, invoiceAction: (action: string) => `admin-invoice-${action}`,
+    invoiceReason: 'admin-invoice-reason', invoiceAmount: 'admin-invoice-amount', invoiceSubmit: 'admin-invoice-submit', invoiceOdoo: 'admin-invoice-odoo',
+    issueInvoice: 'admin-issue-invoice', centerInvoices: 'admin-center-invoices',
+    revenue: 'admin-billing-revenue', aging: 'admin-billing-aging', reconciliation: 'admin-billing-reconciliation',
+    readiness: 'admin-billing-readiness', readinessItem: (key: string) => `admin-readiness-${key}`,
+    /* Phase 2 (A4): two-step verification of the signed-in staff member */
+    totpSetup: 'admin-totp-setup', totpCode: 'admin-totp-code', totpConfirm: 'admin-totp-confirm', totpRecovery: 'admin-totp-recovery',
+    totpDisable: 'admin-totp-disable',
   },
   /** the CMS editor (W2): outline, preview, inspector, top bar, media library */
   cms: {

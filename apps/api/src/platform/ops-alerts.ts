@@ -7,13 +7,20 @@ import { sql } from 'drizzle-orm';
 import { platformDb } from '../db/platform-db.js';
 import type { PlatformConn } from '../db/types.js';
 
-/** Kinds raised so far (docs/SAAS-DESIGN.md §2.1); Phase 2 adds reconciliation, callback and env-switch kinds. */
+/** Kinds raised so far (docs/SAAS-DESIGN.md §2.1), and the Phase 2 billing kinds (p2-0). */
 export const OPS_ALERT_KINDS = [
   'provisioning_failed', 'otp_failure_rate', 'otp_budget', 'reserved_slug_collision', 'purge_failed', 'tenant_without_subscription',
   // enforcement `shadow`: a lifecycle move that would have happened (info; commerce/subscriptions)
   'shadow_transition',
   // a scheduled page / post whose draft no longer passes publish validation (cms/publish.job.ts)
   'cms_publish_failed',
+  // Phase 2 billing (B1 raises them; docs/ODOO-ECMS-API.md v1.1 §10–§15; subject = the invoice number or the cause):
+  // billing calls paused (credentials / configuration: ODOO_ERROR_ACTIONS `pause`), Odoo's total ≠ the list price, an
+  // overpayment or a credit on a paid invoice (refunds are manual), forged or unverifiable callbacks, a reconciliation
+  // finding (subject `<SaasReconcileMismatch>:<invoice number>`), the ODOO_ENV switch, an op given up, an invoice Odoo
+  // refused for good
+  'billing_paused', 'billing_amount_mismatch', 'billing_overpaid', 'billing_refund_manual', 'billing_callback_forged', 'billing_reconcile',
+  'billing_env_switch', 'billing_op_dead', 'billing_invoice_failed',
 ] as const;
 export type OpsAlertKind = (typeof OPS_ALERT_KINDS)[number] | (string & {});
 export type OpsAlertSeverity = 'info' | 'warning' | 'critical';

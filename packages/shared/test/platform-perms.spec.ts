@@ -4,8 +4,8 @@ import { hasPerm } from '../src/perms.js';
 import { PLATFORM_ROLES, PLATFORM_ROLE_PERMS, PLATFORM_SPECIAL_PERMS, isPlatformRole, platformPermsFor } from '../src/platform-perms.js';
 import { PLATFORM_MODELS } from '../src/registry/index.js';
 
-/** Phase 2 models, already granted to accounting. */
-const FUTURE_MODELS = ['saas-invoice', 'saas-payment'];
+/** Models granted before they exist (none since Phase 2 step 0 added saas-invoice / saas-payment). */
+const FUTURE_MODELS: string[] = [];
 
 describe('platform roles', () => {
   it('owner has everything; an unknown role nothing', () => {
@@ -47,6 +47,15 @@ describe('platform roles', () => {
     expect(can('accounting', 'subscription:override')).toBe(true);
     expect(can('accounting', 'saas-invoice:read')).toBe(true);
     expect(can('accounting', 'lead:read')).toBe(false);
+    // Phase 2: invoices are accounting's (and the owner's) to act on; support reads them for payment questions
+    expect(can('accounting', 'saas-invoice:manage')).toBe(true);
+    expect(can('accounting', 'saas-payment:read')).toBe(true);
+    expect(can('support', 'saas-invoice:read')).toBe(true);
+    expect(can('support', 'saas-payment:read')).toBe(true);
+    expect(can('support', 'saas-invoice:manage')).toBe(false);
+    expect(can('sales', 'saas-invoice:read')).toBe(false);
+    expect(can('content', 'saas-invoice:read')).toBe(false);
+    expect(can('owner', 'saas-invoice:manage')).toBe(true);
     // content: CMS, media, lead read
     expect(can('content', 'cms:publish')).toBe(true);
     expect(can('content', 'media:manage')).toBe(true);

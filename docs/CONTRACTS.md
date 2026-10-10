@@ -742,8 +742,8 @@ with `deploy.sh` like any other.
 - Shell: `<ecms-subscription-banner />` slot between the top bar and the page (`core/layout/subscription-banner.ts`,
   W3; renders nothing yet). Placeholder pages in `features/{signup,subscription,admin}/**`.
 - **Phase 2 seam:** `subscription` is a child of the full Shell. The §4.3 minimal paywall shell for `billing_only` is
-  **p2-0's**: it moves `subscription` out of the Shell in `app.routes.ts` (or B2, owning `shell.ts` then, renders the
-  minimal shell when `AppContext.access() === 'billing_only'`).
+  **p2-0's** — resolved in p2-0 (see «Phase 2 (billing) — step 0», Web): a `billingOnlyAccess` route block with the
+  minimal `PaywallShell`; `shell.ts` stays untouched.
 - Engine form: `engine/form/bilingual-input.ts` (`widget: 'bilingual'`: Arabic and English side by side, stacked on
   phones; `validatorsFor()` = the API's check) is wired in `field.ts` / `field.html` and offered by the automatic form
   layout (`form-view.ts`); display mode shows both texts. Checked in the browser on a throw-away platform DB: create
@@ -790,7 +790,7 @@ Overlaps resolved here: `app.routes.ts` and `app.module.ts` stay p1-0's — ever
 (`ADMIN_ROUTES`, `CONTENT_ROUTES`, the placeholder pages; `CommerceModule`, `CmsModule`, `MediaModule`,
 `SitePreviewModule`, `PlatformConsoleModule`); `platform.module.ts` is A1's (DI with the subscription service), A3
 registers in `console.module.ts`; registry hooks live with the WP that owns the behaviour (above); `shell.ts` is W1's
-in Phase 1 (B2 takes it in Phase 2 for the paywall shell); core `ar.json` / `en.json` are W1's (W3 uses its own
+in Phase 1 (Phase 2 never touches it: the paywall is the separate `paywall-shell.ts`, B2's); core `ar.json` / `en.json` are W1's (W3 uses its own
 scopes; `notif.k.subscription.*` are written).
 
 **Stage 2 ownership decisions (p1-0b; they override `docs/SAAS-DESIGN.md` §9's WP table where it differs):**
@@ -807,3 +807,228 @@ scopes; `notif.k.subscription.*` are written).
 - **W2** owns the signup texts editor (`cms_globals.signup_texts`) and every CMS screen.
 - **S1** renders `/signin`, including the find-center view `/signin?find=1`; its `site.js` calls A1's find-center API
   (`API.saas.findCenter.{start, verify}`).
+
+## Phase 2 (billing) — step 0 `p2-0` contracts
+
+Source of truth: `docs/SAAS-DESIGN.md` §2.2 (tables), §3 (Odoo integration), §4 (lifecycle, safety rules, the gate by
+access mode, renewals, reminders, overrides), §9 Phase 2; the wire contract **`docs/ODOO-ECMS-API.md` v1.1** (frozen at
+p2-0; the Odoo side — `mf_ecms_billing_api` + `mf_ecms_billing_otp`, 161 tests, its `doc/API.md` v1.1 — is built and
+read-only). Everything below exists on branch **`saas-p2-0`** (from int e308bca = production 75057d0), compiles and is
+covered by tests. Work packages build behind it and change ONLY their own files (table at the end); a needed change to
+a p2-0 file goes to the lead with the exact diff in the WP's final report. The naming rule holds: `Saas*` / `SAAS_*` /
+`saas-*` for ECMS things, `Odoo*` / `ODOO_*` for the wire — never bare `billing*` / `invoice*` / `payment*` / `plans`.
+
+### Odoo channel: `docs/ODOO-ECMS-API.md` v1.1
+- §1–§9 (v1) unchanged except the paragraphs marked «v1.1»: the §4 messages and the 15 Phase 2 codes with their exact
+  triggers and how ECMS treats each (`ODOO_ERROR_ACTIONS`); the §5 natural keys (create_invoice: client + environment +
+  customer + price; upsert_customer `ecms_ref`; upsert_product company + code; the invoice writers serialized), calls
+  that act outside Odoo commit at once, replays of a redacted reply; the §6 dry run and the environment switch; the §7
+  conventions (lowercase uuid refs, 2-decimal money, the `en_US` context); §8 `billingReady` (D4).
+- §10 every Phase 2 callname with its request / response, validation messages and dry-run fixture; §11 the callbacks
+  (five event types, HMAC key = the secret's TEXT, the worked example, at-least-once delivery, retries) and the ECMS
+  receiver's contract; §12 the pay page (routes, headers, states, the anchored and re-checked return URL, the provider
+  guard, the portal fallback); §13 the fake; §14 the decisions and what was folded in; §15 ECMS op keys, storage, apply
+  rules, error actions.
+- **Decisions:** **D1** `schema_version` stays `"1.0"` (a Phase 2 Odoo is detected by `get_config`); **D2** `501
+  not_implemented` is not emitted by v1.1 but still handled (billing off, readiness item `billing_addon`); **D3** the
+  callback URL is per Odoo API client (production: `https://ecms.tadreb.live/api/public/billing/odoo-events`); **D4**
+  (the addon's proposal, adopted) `odooBillingReady()` in **production** also needs ≥ 1 provider and every
+  `ping.providers[].state === 'enabled'` (`cli/odoo-credentials.ts` passes them); **D5** op keys carry the environment.
+
+### Shared (`@ecms/shared`; read-only for every WP)
+- **`saas-billing.ts`** (new, plain TS — no zod, so SPA chunks stay schema-free; the API's zod wire schemas are typed
+  against it):
+  - ECMS vocabulary: `SAAS_INVOICE_STATES` (pending, open, paid, cancelled, credited, failed) + `SAAS_INVOICE_OPEN_STATES`
+    / `SAAS_INVOICE_VOID_STATES`, `SAAS_INVOICE_KINDS` (initial, renewal, reactivation, manual),
+    `SAAS_INVOICE_CANCEL_REASONS` (lock, plan_change, env_switch, admin, owner, odoo), `SAAS_PAYMENT_METHODS` (Odoo's
+    order: card, pay_at_fawry, wallet, myfawry, bank, manual, other), `saasInvoiceNumber()` (`SUB-<year>-<6 digits>`),
+    `SAAS_INVOICE_REF_RE` / `isSaasInvoiceRef()`, `saasEcmsRef()` / `parseSaasEcmsRef()`
+    (`ecms:<instance>:<env>:<tenantId>`), `SAAS_ODOO_PRODUCT_CODE_RE` / `saasDefaultOdooProductCode()` (`ECMS-STD-M|Y`),
+    `SAAS_BILLING_OP_KINDS` / `SAAS_BILLING_WRITE_OPS` / `SAAS_BILLING_OP_STATES`, **`saasBillingOpKey(env, kind,
+    subject, part)`** (`ecms-<env>-<kind>-<subject>-<part>`, ≤ 128, throws otherwise), `SAAS_BILLING_EVENT_SOURCES`,
+    `SAAS_RECONCILE_STATUSES` / `SAAS_RECONCILE_MISMATCHES`, `SAAS_BILLING_LIMITS` (lease 180 s, 2 in flight, 10 s tick,
+    5-minute polling, 60 s pulls for 2 h after a pay click, 03:00 reconciliation over 35 days, page sizes, 8 attempts,
+    10 s refresh floor).
+  - The wire (snake_case, exactly the JSON): `ODOO_PHASE2_CALLS`, `ODOO_BILLING_WRITE_CALLS`, `ODOO_MOVE_STATES`,
+    `ODOO_PAYMENT_STATES` (+ `blocked`), `ODOO_PAID_PAYMENT_STATES` (paid, in_payment), `ODOO_EVENT_TYPES`,
+    `ODOO_CALLBACK_HEADERS`, `ODOO_SIGNATURE_PREFIX`, `ODOO_CALLBACK_SKEW_SEC` (300), `ODOO_CALLBACK_RETRY_SEC`,
+    `ODOO_PAY_PATHS`, `ODOO_BILLING_ERRORS` (the 15), `ODOO_ERROR_ACTIONS` + `odooErrorAction()` (pause | retry | pull |
+    fail | unavailable; an unknown code fails), `OdooGetConfigData`, `OdooUpsertCustomerRequest/Data`,
+    `OdooUpsertProductRequest/Data`, `OdooCreateInvoiceRequest/Data`, `OdooInvoiceRefRequest`, `OdooInvoice` (+
+    `OdooInvoicePayment`, `OdooPendingTransaction`, `OdooCreditNoteRef`), `OdooGetInvoicesRequest/Data`,
+    `OdooListEventsRequest/Data` + `OdooEvent`, `OdooRefreshPayLinkData`, `OdooCancelPendingReferenceRequest/Data`,
+    `OdooCancelInvoiceRequest` + the two-shape `OdooCancelInvoiceData`, `OdooCreditInvoiceRequest/Data`,
+    `OdooSendNotificationRequest/Data`, `OdooCallbackBody`; **`saasInvoiceStateFromOdoo()`** — the ONE mapping of a
+    pulled invoice (paid / in_payment → paid; cancel → cancelled; reversed → credited; else open).
+  - Center endpoints' DTOs: `SaasBillingAddress`, `SaasBillingDetailsRequest` / `SaasBillingDetails`,
+    `SaasPendingReference`, `SaasInvoiceDto` (`ref` = the uuid; never the pay link; `pdfUrl` for the owner),
+    `SAAS_CHECKOUT_BLOCKS`, `SaasCenterBillingView` (checkout availability + prices + `periodStart`, details, the open
+    invoice, invoices, pay methods), `SaasCheckoutRequest/Response`, `SaasPayResponse`, `SaasInvoiceRefreshResponse`,
+    `SaasCancelReferenceResponse`, `SaasCancelSubscriptionRequest`.
+  - Console DTOs: `SaasInvoiceAdminDto` (engine `id`, tenant, Odoo fields, `odooUrl`, never a link with a token),
+    `SaasPaymentDto`, `SaasBillingEventDto`, `SaasBillingOpDto`, `SaasInvoiceAdminDetail`, `SAAS_ADMIN_INVOICE_ACTIONS`
+    + `SaasAdminInvoiceActionRequest/Response`, `SaasAdminIssueInvoiceRequest`, `SaasRevenueReport` (+ row),
+    `SAAS_AGING_BUCKETS` + `SaasAgingReport`, `SaasReconciliationReport` (+ `cleanDays` for the shadow → on gate),
+    `SAAS_READINESS_KEYS` + `SaasBillingReadiness`; `SAAS_BILLING_ERROR_CODES`.
+- **`commerce.ts`:** `odooBillingReady()` takes `environment` and `providers` too (D4); `OdooPingResult.billingReady`
+  documents it.
+- **`routes.ts`:** `API.saas.subscriptionBilling.{view (GET /api/subscription/billing), details (PUT
+  /api/subscription/billing-details), checkout (POST), pay(ref), refresh(ref), cancelReference(ref) (POST
+  /api/subscription/invoices/:ref/{pay,refresh,cancel-reference}), cancel (POST /api/subscription/cancel)}` — `ref` is
+  the invoice's uuid; `API.saas.odooEvents` (documented: any host, raw body, HMAC, 204); `API.platform.billing.{invoice(id),
+  invoiceAction(id, resync|cancel|credit|refresh-link|cancel-reference), issue(tenantId), revenue, aging,
+  reconciliation, readiness}` — `id` is the ENGINE id; `API.auth.totp.{status, setup, confirm, disable,
+  recoveryCodes}`.
+- **TOTP (A4):** `LoginRequest.totp?` (api.ts); `platform-console.ts` `PlatformTotpStatus`, `PlatformTotpSetupResponse`,
+  `PlatformTotpConfirmRequest`, `PlatformTotpRecoveryCodes`, `PlatformTotpDisableRequest`, `PLATFORM_TOTP_ERROR_CODES`
+  (`totp_required` / `totp_invalid` 401 at sign-in, `totp_not_pending`, `totp_already_enabled`, `totp_platform_only`,
+  `totp_mandatory`). The DB columns exist since 0002 (`platform_admins.totp_sealed`, `totp_enabled`, `recovery_hashes`).
+- **`notifications.ts`:** the ten `subscription.*` kinds were already there (trial_ending, trial_ended, past_due,
+  read_only, locked, reactivated, invoice_issued, payment_due, reference_issued, paid); p2-0 adds
+  **`subscription.cancelled`** (`endsAt`: read-only for the export) with its core i18n texts (ar / en) and documents
+  which §4.5 reminder sends which kind.
+- **`platform-perms.ts`:** `PLATFORM_SPECIAL_PERMS['saas-invoice:manage']` (the console invoice actions and `issue`;
+  `saas-invoice:*` of accounting and the owner's `*` include it); support also reads `saas-invoice` / `saas-payment`
+  (the center panel's invoices; no actions). `platform_settings.billing` (`{enabled, testTenantIds}`) and
+  `enforcement` were already p1-0's — unchanged.
+- **Registry (`registry/platform.ts`):** read-only engine models **`saas-invoice`** («فواتير الاشتراكات», table
+  `saasInvoices`, rec `number`; filters open / paid / void / mismatch / production) and **`saas-payment`** («مدفوعات
+  الاشتراكات», table `saasPayments`), with `SAAS_INVOICE_STATE_OPTIONS` (coloured: a signal), `SAAS_INVOICE_KIND_OPTIONS`,
+  `SAAS_INVOICE_CANCEL_REASON_OPTIONS`, `SAAS_PAYMENT_METHOD_OPTIONS`, `ODOO_ENVIRONMENT_OPTIONS` (plain chips). Neither
+  model declares a pay / PDF link or the pending reference.
+- **`testids.ts`:** `TID.login.{totp, totpSubmit}`; `TID.subscription.{period(p), checkout, testEnvironment, details,
+  detailsField(k), detailsSave, openInvoice, pay, refresh, confirming, reference, referenceCancel, invoices,
+  invoiceRow(ref), invoicePdf(ref), cancel, cancelConfirm, keep, paywall, paywallLogout}`; `TID.admin.{billingNav(k),
+  invoiceAction(a), invoiceReason, invoiceAmount, invoiceSubmit, invoiceOdoo, issueInvoice, centerInvoices, revenue,
+  aging, reconciliation, readiness, readinessItem(k), totpSetup, totpCode, totpConfirm, totpRecovery, totpDisable}`.
+- Tests: `packages/shared/test/saas-billing.spec.ts` (mapping, op keys, refs, numbers, the error table, D4, registry /
+  routes mirror the lists), `platform-perms.spec.ts` (Phase 2 rows), `registry-colors.spec.ts` (`reconcileStatus`).
+
+### Database: platform migration `0005_odoo_billing.sql` + `db/platform.schema.ts`
+- The design's planned `0003_odoo_billing` ships as **0005** (0003 = OTP SMS template, 0004 = `signups.lang`); Phase 3's
+  site publications take **0006**. Generated by drizzle-kit, then hand-edited: idempotent (IF NOT EXISTS, constraints
+  checked first, the cursor row ON CONFLICT DO NOTHING), expand-only (new tables only), a NOWAIT preamble taking
+  `tenants`, `subscriptions`, `plans`, `plan_prices` together in SHARE ROW EXCLUSIVE (the new foreign keys reference
+  them; reads never wait), retried 60 s.
+- Tables (TS exports `saas*`): **`billing_customers`** (`saasBillingCustomers`; PK `(tenant_id, environment)`,
+  `ecms_ref` UNIQUE, `legal_name`, `legal_name_en`, `tax_id`, `national_id`, `email`, `phone_e164`, `address` jsonb,
+  `lang`, `sync_hash`, `synced_at`, `sync_error`, `updated_by`), **`billing_invoices`** (`saasInvoices`; **integer
+  `id`** for the engine + **`ref uuid` UNIQUE** = Odoo's `ecms_invoice_ref` — the engine needs integer ids, the same
+  deviation as `signups.id` / `public_id`; `number` UNIQUE from `billing_invoice_no_seq`; tenant / subscription / plan /
+  price FKs; `kind`, `period`, `period_start/end` fixed at issue, `expected_gross`, `currency`, `state`,
+  `cancel_reason`, `environment`, `invoice_date`, `due_date`, the Odoo mirror `odoo_move_id`, `odoo_name`,
+  `odoo_state`, `odoo_payment_state`, `amount_total/untaxed/tax/residual`, `overpaid_amount`, the secret-bearing
+  `pay_url` / `pdf_url`, `pending_reference` jsonb (the wire's `{method, reference, expires_at}`), `offered_at`,
+  `pay_clicked_at`, `paid_at`, `last_pulled_at`, `reconcile_status`, `created_by`), **`billing_payments`**
+  (`saasPayments`; UNIQUE `(invoice_id, odoo_payment_ref)` — one Odoo payment may settle two invoices, so not the
+  design's global UNIQUE; `payment_date` is a date), **`billing_ops`** (`saasBillingOps`; `op_key` UNIQUE ≤ 128 =
+  Odoo's idempotency key, `environment`, `subject_ref`, `tenant_id`, `invoice_id`, `params` = the exact data sent,
+  `state`, `attempts`, `next_attempt_at`, `lease_until`, `lock_token`, `last_error`, `result`; at most ONE pending
+  `pull_invoice` per (environment, subject)), **`billing_events`** (`saasBillingEvents`; `event_id` UNIQUE (NULL for
+  return / reconcile / admin), `source`, `type`, `environment`, `invoice_ref`, `occurred_at`, `received_at`,
+  `signature_ok`, `processed_at`, `outcome`), **`billing_calls`** (`saasBillingCalls`; the call log: never a phone, a
+  code, params or a pay link), **`billing_cursor`** (`saasBillingCursor`; singleton `id = 1` written with `environment`
+  NULL = billing never ran; `list_events_cursor`, last ping / poll / callback / reconciliation).
+- **Money invariants** (R1's anchors): partial unique **`(environment, subscription_id, period_start) WHERE state NOT IN
+  ('cancelled','credited','failed')`** and **`(environment, subscription_id) WHERE state IN ('pending','open')`**; CHECKs
+  `period_end >= period_start`, `due_date >= invoice_date`, `expected_gross > 0`, `currency = 'EGP'`; one move per
+  invoice (`(environment, odoo_move_id) WHERE odoo_move_id > 0`); the FKs.
+- **Grants:** `ecms_site_ro` gets NOTHING: a guarded block REVOKEs everything on the seven tables and the sequence from it
+  (even after a stray GRANT). Spec **`apps/api/test/platform/migration-0005.int.spec.ts`**: from 0004 with centers, run
+  three times (a written cursor survives), a later migrate is a no-op, the invariants, uniques and checks, the renderer
+  role, the NOWAIT preamble waits for a writer on `tenants` without blocking readers.
+
+### API wiring
+- **`main.ts`:** `NestFactory.create(AppModule, {…, rawBody: true})` — configureApp's JSON parser inherits it, so
+  `req.rawBody` holds the exact bytes. There is no shared test app factory: **every HTTP spec of a raw-body route passes
+  `{ rawBody: true }` to `createNestApplication()` itself** (`test/billing-saas/odoo-events-seam.int.spec.ts` shows how).
+- **`core/tenancy/host.ts`:** `isPublicPath()` gains `/api/public/billing/odoo-events` (kind `public` on every host,
+  `127.0.0.1:<port>` included; no tenant lookup).
+- **`commerce/billing/`** (new; B1's): `billing.module.ts` **`SaasBillingModule`**, registered in AppModule (B1
+  registers everything of commerce/billing there and imports what it needs — never edits commerce.module.ts or
+  app.module.ts); `odoo-events.controller.ts` — the skeleton `POST /api/public/billing/odoo-events`, `@AnyHost()
+  @Public()`, `@HttpCode(204)`, answering `501 not_implemented` with `details.received` = the raw body's length until B1
+  replaces the BODY (path, decorators and `req.rawBody` stay); **`contracts.ts`** (the lead's, read-only for B1 / B3) —
+  the seams between them, provided under DI tokens:
+  - `SUBSCRIPTION_PAYMENT_SINK` → **`SubscriptionPaymentSink`** (B3 implements): `onInvoicePaid(PaidInvoiceFacts, tx)`
+    — called exactly once per paid invoice inside B1's transaction right after `UPDATE … WHERE state = 'open'`; B3 locks
+    the subscription, applies `nextSubscriptionState(…, 'paid')`, `greatest()` on the period end, events, and after
+    commit `tenants.access` + invalidate + purge + the notification — and `onInvoiceVoided(VoidedInvoiceFacts, tx)`.
+  - `SAAS_INVOICE_ISSUER` → **`SaasInvoiceIssuer`** (B1 implements): `issue(IssueInvoiceRequest, tx)` →
+    `IssueInvoiceResult` (`exists` / `free_plan` / `not_test_tenant` / `billing_disabled` / `no_price`),
+    `void(invoiceId, reason, actor, tx)` → `queued | already_void | paid | payment_pending`,
+    `queueNotification(QueueNotificationRequest, tx)` (Phase 2b; false = in-app only).
+  - Module direction: `SaasBillingModule` imports `CommerceModule` (B3's sink is exported from there); B3 resolves the
+    issuer lazily with `ModuleRef.get(SAAS_INVOICE_ISSUER, { strict: false })` — CommerceModule never imports
+    SaasBillingModule (no cycle).
+- **`auth/decorators.ts`:** **`@ReadOnlySafe()`**, **`@AllowReadOnly()`**, **`@BillingAccess()`** — ONE metadata key
+  `ACCESS_TAG = 'ecms:access'` with the value `read` | `read_only` | `billing` (`AccessTag`; the handler's tag
+  overrides the controller's; the route inventory prints `access="…"`). No guard yet. The matrix B2 enforces (center
+  hosts, authenticated requests only; platform and `@Public()` routes are never gated; an admin suspension keeps 423):
+
+  | access | untagged GET | untagged write | `@ReadOnlySafe` | `@AllowReadOnly` | `@BillingAccess` |
+  |---|---|---|---|---|---|
+  | full | ✓ | ✓ | ✓ | ✓ | ✓ |
+  | read_only | ✓ | 402 `subscription_read_only` | ✓ | ✓ | ✓ |
+  | billing_only | 402 `subscription_billing_only` | 402 | 402 | 402 | ✓ for the owner (`users.is_owner`); 402 for anyone else |
+
+  A non-owner of a `billing_only` center still signs in (login is public) and lands on the paywall page, which shows
+  «انتهى اشتراك المركز. تواصل مع مالك المركز.»; every other call answers 402. Already tagged by p2-0 (so A4, B3 and B2
+  never share lines): `GET /api/auth/me` and `GET /api/subscription` `@BillingAccess()`, `POST
+  /api/auth/change-password` `@AllowReadOnly()`.
+- **The fake Odoo** (`apps/api/test/fakes/fake-odoo-server.ts`, p2-0 then B1): every v1.1 callname, the dry run, the
+  v1.1 messages, the natural keys and idempotency, VAT-included totals, the cancel / credit rules, events with an opaque
+  `list_events` cursor, signed callbacks (`signOdooCallback()` = the worked example, `odooCallbackBody()`), `settle()`
+  for in-process specs, and the control endpoints of `docs/ODOO-ECMS-API.md` §13 (`/__pay` incl. `inPayment` /
+  `settle`, `/__pending` incl. `refuse`, `/__cancel`, `/__credit`, `/__invoices`, `/__events`, `/__notifications`,
+  `/__callbacks` + `/flush`, `/__env` with `callbackUrl`, `callbackSecret`, `providers`, `paymentMethods`,
+  `portalFallback`, `returnUrlPattern` (default accepts `ecms.tadreb.live` and `ecms.localhost` with a port),
+  `templates`, `amountDrift`, `hashLocked`, `foreignRefs`, `phase2`; faults `in_progress`, `not_sent`). Spec
+  `test/fakes/fake-odoo-server.spec.ts` (19 cases).
+- **`platform/ops-alerts.ts`** `OPS_ALERT_KINDS` gains the billing kinds B1 raises: `billing_paused`,
+  `billing_amount_mismatch`, `billing_overpaid`, `billing_refund_manual`, `billing_callback_forged`, `billing_reconcile`
+  (subject `<SaasReconcileMismatch>:<invoice number>`), `billing_env_switch`, `billing_op_dead`, `billing_invoice_failed`.
+- Specs added: `test/billing-saas/odoo-events-seam.int.spec.ts` (any host — `127.0.0.1:<port>`, the platform host, an
+  unknown center host — no token, the exact raw bytes), `test/auth/access-tags.spec.ts`, `test/core/host.spec.ts`.
+
+### Web
+- **Paywall seam (decision): a route-level minimal shell, not a `shell.ts` change.** `app.routes.ts` gains, right after
+  the public pages (`login`, `download(s)`, `signup`, `r/:token`, `s/:token`) and before every signed-in page (the print
+  routes moved below it, then `pos`, `kiosk`, the full Shell), a block `{ path: '', canMatch: [billingOnlyAccess],
+  canActivate: [authGuard], loadComponent: PaywallShell, children: [subscription → SubscriptionPage, '**' →
+  subscription] }`. **`billingOnlyAccess`** (`core/context/host-guards.ts`) = a center whose boot says `access ===
+  'billing_only'`. **`core/layout/paywall-shell.ts`** (`PaywallShell`, B2's from now on): the center's logo and name,
+  a local language switch, sign-out, the outlet — no side menu or top bar, so no SSE stream, badge polling or LMS
+  status calls (no 402 burst). Full and read_only centers keep `subscription` inside the full Shell, which Phase 2 never
+  touches. A payment that lifts the lock reloads the boot (`AppContext.load()`) and navigates (W4 / B2). Spec
+  `core/context/host-guards.spec.ts` (the guard, the block's position and children).
+- Why not B2 owning `shell.ts`: the full Shell's constructor and its children start the stream, badges and LMS status;
+  a separate route-level shell keeps billing_only free of them by construction, keeps W1's file closed, and lets W4's ONE
+  SubscriptionPage serve both shells.
+
+### Phase 2 work-package ownership (exclusive; everything else read-only)
+| WP | Owns | Notes |
+|---|---|---|
+| **p2-0 lead** | `packages/shared/**`, `apps/api/src/db/*.schema.ts`, `apps/api/drizzle/**`, `package.json` files + lockfile, `apps/api/src/app.module.ts`, `apps/api/src/main.ts`, `apps/api/src/core/tenancy/**`, `apps/api/src/auth/decorators.ts`, `apps/api/src/commerce/billing/contracts.ts`, `apps/web/src/app/app.routes.ts`, `apps/web/src/app/core/context/**`, `docs/CONTRACTS.md`, `docs/ODOO-ECMS-API.md`, `docs/SAAS-DESIGN.md`, the p2-0 specs above | Contract changes only through the lead. |
+| **B1 API billing** | `apps/api/src/commerce/billing/**` except `contracts.ts` (incl. `billing.module.ts`, the BODY of `odoo-events.controller.ts`, and new: worker, checkout, apply, env-switch, poll, reconcile, readiness, reports, the center billing controller for `API.saas.subscriptionBilling.*` **except `cancel`**, the console controller for `API.platform.billing.*`, the `SAAS_INVOICE_ISSUER` provider, retention of the billing tables), `apps/api/src/commerce/odoo/**` (the Phase 2 calls + zod wire schemas typed against `saas-billing.ts`, `ODOO_CALLS`, `OdooService` incl. `billingReady()` reading `billing_cursor` / the last ping, the callback secret in `credentials.ts`), `apps/api/src/cli/{odoo-credentials,lms-reseal}.ts` (`--platform`), the billing KPIs of `apps/api/src/commerce/metrics/**` (collected, outstanding), the `billing` key's write rule in `apps/api/src/platform/settings/**` (refuse `enabled: true` in production unless readiness passes; `testTenantIds` owner-only), `apps/api/test/fakes/fake-odoo-server.ts` + `.spec.ts`, `apps/api/test/billing-saas/**` except R1's folders, `scripts/test/odoo-billing-smoke.mjs`, `docs/BILLING.md` (new: operating billing, env switch, test tenants, reconciliation) | Tags its own controllers: center routes `@BillingAccess()`, console routes `@PlatformApi()` + `@Can('saas-invoice', 'read')` / `@Can('saas-invoice:manage')` (readiness: `integrations:test`). The doorbell (§11 receiver), apply.ts (§15) and the checkout guard (free plan, test allowlist, billing off, kill switch) are its rules. Updates the route inventory for its routes. |
+| **B2 access gate** | `apps/api/src/auth/guards/subscription-access.guard.ts` (new), `apps/api/src/auth/auth.module.ts` (the APP_GUARD order: after JwtAuthGuard, before PermissionsGuard), the access tags on every controller outside B1 / B3 / A4 (`registry/generic.controller.ts`: search / read_group / name_search `@ReadOnlySafe`, export `@BillingAccess`; `modules/**`: settings/me and notification reads `@AllowReadOnly`, dashboard / report POST queries `@ReadOnlySafe`, POS collection and kiosk check-in left untagged = blocked in read_only), `apps/api/src/auth/boot.controller.ts` (Phase 2 changes, if any), the jobs and public pages that skip `billing_only` centers (monthly student billing, LMS sweeps except revocations, digests / reminders, `/s/:token` results), `apps/web/src/app/core/layout/paywall-shell.ts`, the SPA's 402 handling (`apps/web/src/app/core/api/**`: `subscription_billing_only` → reload the boot and go to /subscription; `subscription_read_only` → a toast), e2e `e2e/{read-only-browse,paywall}.spec.ts` | Never edits B1's or B3's controllers (they tag their own) nor the p2-0 tags above. `auth.module.ts` is shared with A4 on disjoint lines: B2 only the guard registrations. Updates the route inventory for its tags. |
+| **B3 lifecycle and dunning** | `apps/api/src/commerce/lifecycle/**`, `apps/api/src/commerce/subscriptions/**` (incl. `GET /api/subscription` and **`POST /api/subscription/cancel`** = `API.saas.subscriptionBilling.cancel`, the overrides), `apps/api/src/commerce/commerce.module.ts` (registrations, exporting the `SUBSCRIPTION_PAYMENT_SINK` provider), `apps/api/src/commerce/jobs.ts` (the lifecycle tick, renewals T-7 / T-14, reminders), `apps/api/test/commerce/lifecycle*.spec.ts` + `apps/api/test/billing-saas/lifecycle/**` | Implements `SubscriptionPaymentSink`; issues renewals / reactivations and cancels or credits at the lock through `SaasInvoiceIssuer`; RESTRICT_OK and shadow (`nextSubscriptionState` is the shared pure function: a change goes through the lead); reminders = `subscription.*` in-app notifications + `queueNotification` (2b); `pay_offered_at` / `offered_at` on the first DELIVERED reminder; reactivation. Reads `OdooService.billingReady()` (B1's) for RESTRICT_OK. |
+| **A4 TOTP** | `apps/api/src/auth/totp.ts` (new; RFC 6238 over node:crypto, hashed recovery codes), `apps/api/src/auth/{auth.controller,auth.service,accounts,auth.schemas}.ts` (the `totp` login step, `API.auth.totp.*`), its providers / controllers in `auth.module.ts` (disjoint lines from B2), `apps/web/src/app/features/auth/**` (the login TOTP step), `apps/web/src/app/features/admin/security/**` (new: enrolment, recovery codes, disable) + its one route line in `features/admin/admin.routes.ts`, `apps/web/public/i18n/security/**` (new scope), `apps/api/test/auth/totp*.spec.ts` | Mandatory for `TOTP_REQUIRED_ROLES` (owner, accounting) before billing goes live: B1's readiness item `totp_enrolled` lists who has not; `PlatformTotpDisableRequest` is refused (403 `totp_mandatory`) for a required role while billing is enabled in production. Keeps the p2-0 tags on `me` / `change-password`. |
+| **W4 billing UI** | `apps/web/src/app/features/subscription/**` (the center page: plan and period, «بيانات الفاتورة», «الاشتراك الآن» / «الدفع الآن» as a top-level navigation to `payUrl`, the return page «جارٍ تأكيد الدفع…» on `?inv=` → `refresh`, the Pay-at-Fawry card with its expiry and «إلغاء الرقم المرجعي», invoices with PDF, cancel at the period end, the paywall view incl. the non-owner message), `apps/web/src/app/core/layout/subscription-banner.ts`, `apps/web/public/i18n/subscription/**`, `apps/web/src/app/features/admin/billing/**` (new: invoices + detail with actions and «فتح في Odoo», payments, revenue, AR aging, reconciliation, readiness «جاهزية الفوترة»), `features/admin/settings/{integrations.section,odoo-checklist}*` + a new `billing.section.ts` (`enabled`, `testTenantIds`), the invoices part of `features/admin/centers/**` (subscription panel), its lines in `features/admin/admin.routes.ts`, `core/layout/menu.ts` (PLATFORM_MENU «الفواتير»), `features/views.ts` (`FORM_OVERRIDES['saas-invoice']`), `public/i18n/platform/**` (billing keys), e2e `e2e/subscription-billing.spec.ts` (Demo payment on local finance199) | Uses `TID.subscription.*` / `TID.admin.*` (p2-0). Arabic per docs/ARABIC-STYLE.md (in-app buttons use the verbal noun: «الاشتراك الآن»، «الدفع الآن» stay as the design names them). |
+| **R1 money review** | `apps/api/test/billing-saas/property/**`, `apps/api/test/billing-saas/faults/**` (property suites over random event sequences and fault injection through the fake: no extension without a paid pull, at most one open invoice per environment, the period end never decreases, no restriction without an offered way to pay, a founding center never invoiced, a test-environment payment never extends a non-test tenant, an env switch never blocks issuing, lost / duplicate / reordered / forged callbacks, in-doubt writes), the adversarial review report | No production code: findings go to B1 / B3 (or the lead for contracts). |
+| **O2 Odoo** (done) | `mediafish_ecms_app/**` (its own repo; read-only for every ECMS WP) | A difference with `docs/ODOO-ECMS-API.md` v1.1 goes to the lead. |
+
+**Overlaps resolved here:**
+- `/api/subscription*` is served by two controllers on one prefix: B3's `CenterSubscriptionController` (`GET` and
+  `POST cancel`) and B1's center billing controller (everything else of `API.saas.subscriptionBilling`).
+- Subscription state, periods and `tenants.access` are B3's alone; B1 reaches them only through
+  `SubscriptionPaymentSink`. Invoices, ops and Odoo calls are B1's alone; B3 reaches them only through
+  `SaasInvoiceIssuer` (contracts.ts).
+- Tags: p2-0 tagged the shared auth and subscription routes; B1 and B3 tag their own controllers; B2 tags everything else.
+  The route-inventory snapshot is updated with `-u` by each WP for its routes; the integrator merges the snapshot.
+- `auth.module.ts`: B2 (guard order) and A4 (TOTP providers / controller) on disjoint lines. `admin.routes.ts`: W4's
+  billing lines and A4's one `security` line.
+- The readiness checklist: B1 computes it (`GET API.platform.billing.readiness`, incl. `totp_enrolled` from
+  `platform_admins`), W4 renders it, A4 makes the `totp_enrolled` item satisfiable.
+- `odoo-checklist.ts` / `integrations.section.ts` (W1's in Phase 1) and `subscription-banner.ts` (W3's) move to W4;
+  `paywall-shell.ts` (p2-0's skeleton) moves to B2.

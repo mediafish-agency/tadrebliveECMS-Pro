@@ -7,13 +7,20 @@
  * renderer's epochs, metrics and ops alerts. TS exports of SaaS tables are `saas*` (never bare `plans`: those are
  * student fees); the SQL table names follow the design. ecms_norm() (Arabic search) and the guarded grants to the
  * read-only renderer role `ecms_site_ro` live in the migration.
+ *
+ * Phase 2 «فواتير الاشتراكات» (docs/SAAS-DESIGN.md §2.2 adjusted to docs/ODOO-ECMS-API.md v1.1; migration
+ * drizzle/platform/0005_odoo_billing.sql, hand-edited to be idempotent): billing_customers, billing_invoices,
+ * billing_payments, billing_ops (the outbox / intent store), billing_events, billing_calls, billing_cursor. TS exports
+ * are `saas*` (never bare `billing*` / `payments`: those are student fees). ecms_site_ro reads none of them.
  */
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, check, date, doublePrecision, index, integer, jsonb, numeric, pgSequence, pgTable, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import type {
   AccessMode, CmsGlobalKey, CmsMediaMime, CmsMediaSource, CmsMediaVariant, CmsPageKind, CmsPageNav, CmsPageStatus, CmsPostKind, L, Lang, LeadActivityKind,
-  LeadKind, LeadStatus, OtpChannel, OtpPurpose, PlatformRole, SaasConsents, SaasPeriod, SaasPlanFeature, SaasUtm, SignupStatus, SitePageDoc,
-  SiteSeo, StudentsRange, SubscriptionBillingMode, SubscriptionState, TenantSource,
+  LeadKind, LeadStatus, OdooEnvironment, OdooMoveState, OdooPaymentState, OdooPendingTransaction, OtpChannel, OtpPurpose, PlatformRole,
+  SaasBillingAddress, SaasBillingEventSource, SaasBillingOpKind, SaasBillingOpState, SaasConsents, SaasInvoiceCancelReason, SaasInvoiceKind,
+  SaasInvoiceState, SaasPaymentMethod, SaasPeriod, SaasPlanFeature, SaasReconcileStatus, SaasUtm, SignupStatus, SitePageDoc, SiteSeo, StudentsRange,
+  SubscriptionBillingMode, SubscriptionState, TenantSource,
 } from '@ecms/shared';
 
 const ts = () => timestamp({ withTimezone: true });
@@ -546,4 +553,238 @@ export const opsAlerts = pgTable('ops_alerts', {
   check('ops_alerts_severity_chk', sql`${t.severity} in ('info','warning','critical')`),
   uniqueIndex('ops_alerts_open_uq').on(t.kind, t.subject).where(sql`${t.ackedAt} is null`),
   index('ops_alerts_last_idx').on(sql`${t.lastAt} desc`),
+]);
+
+/* ------------------------------------------------------------------ Odoo billing (Phase 2, migration 0005) */
+
+/**
+ * «بيانات الفاتورة»: what a center's invoices are made out to, one row per Odoo environment (each environment has its
+ * own Odoo partner: `ecms_ref` = `ecms:<instance>:<env>:<tenantId>`, globally unique). `sync_hash` = the hash of the
+ * fields last sent with upsert_customer (a change is a new op key); `sync_error` = the last failure (no personal data).
+ */
+export const saasBillingCustomers = pgTable('billing_customers', {
+  tenantId: integer().notNull().references(() => tenants.id),
+  environment: text().$type<OdooEnvironment>().notNull(),
+  ecmsRef: text().notNull().unique('billing_customers_ecms_ref_unique'),
+  odooPartnerId: integer(),
+  legalName: text().notNull(),
+  legalNameEn: text(),
+  taxId: text(),
+  nationalId: text(),
+  email: text(),
+  phoneE164: text('phone_e164').notNull(),
+  address: jsonb().$type<SaasBillingAddress>(),
+  lang: text().$type<Lang>().notNull().default('ar'),
+  syncHash: text(),
+  syncedAt: ts(),
+  syncError: text(),
+  /** `owner:<userId>` | `admin:<id>` | `system` */
+  updatedBy: text().notNull().default('system'),
+  createdAt: ts().notNull().defaultNow(),
+  updatedAt: ts().notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ name: 'billing_customers_pk', columns: [t.tenantId, t.environment] }),
+  check('billing_customers_environment_chk', sql`${t.environment} in ('test','production')`),
+  check('billing_customers_lang_chk', sql`${t.lang} in ('ar','en')`),
+]);
+
+/** `SUB-<year>-<6 digits>` (saasInvoiceNumber); one sequence for every environment. */
+export const saasInvoiceNoSeq = pgSequence('billing_invoice_no_seq', { startWith: 1, increment: 1, minValue: 1 });
+
+/**
+ * A subscription invoice. `id` = the engine's integer (model `saas-invoice`, console routes); `ref` = the uuid sent to
+ * Odoo as `ecms_invoice_ref` (center routes, `?inv=`). The period is fixed at issue and never shifted.
+ * Invariants (partial unique indexes, docs/SAAS-DESIGN.md §2.2): one LIVE invoice per (environment, subscription,
+ * period_start) and at most ONE pending / open invoice per (environment, subscription). `pay_url` / `pdf_url` carry
+ * Odoo's access token: never logged, never in an engine model, never granted to ecms_site_ro. `pending_reference` is
+ * the last pulled `pending_transactions[]` entry ({method, reference, expires_at}, the wire's snake_case) or null.
+ */
+export const saasInvoices = pgTable('billing_invoices', {
+  id: integer().primaryKey().generatedByDefaultAsIdentity(),
+  ref: uuid().notNull().defaultRandom().unique('billing_invoices_ref_unique'),
+  number: text().notNull().unique('billing_invoices_number_unique'),
+  tenantId: integer().notNull().references(() => tenants.id),
+  subscriptionId: integer().notNull().references(() => saasSubscriptions.id),
+  kind: text().$type<SaasInvoiceKind>().notNull(),
+  planId: integer().notNull().references(() => saasPlans.id),
+  priceId: integer().notNull().references(() => saasPlanPrices.id),
+  period: text().$type<SaasPeriod>().notNull(),
+  periodStart: day().notNull(),
+  periodEnd: day().notNull(),
+  /** the list price VAT included at issue; Odoo's amount_total must equal it */
+  expectedGross: money().notNull(),
+  currency: text().$type<'EGP'>().notNull().default('EGP'),
+  state: text().$type<SaasInvoiceState>().notNull().default('pending'),
+  cancelReason: text().$type<SaasInvoiceCancelReason>(),
+  environment: text().$type<OdooEnvironment>().notNull(),
+  invoiceDate: day().notNull(),
+  dueDate: day().notNull(),
+  odooMoveId: integer(),
+  odooName: text(),
+  odooState: text().$type<OdooMoveState>(),
+  odooPaymentState: text().$type<OdooPaymentState>(),
+  amountTotal: money(),
+  amountUntaxed: money(),
+  amountTax: money(),
+  amountResidual: money(),
+  overpaidAmount: money(),
+  /** secret-bearing (access_token) */
+  payUrl: text(),
+  /** secret-bearing (access_token) */
+  pdfUrl: text(),
+  pendingReference: jsonb().$type<OdooPendingTransaction>(),
+  /** the first delivered reminder or page view that offered this invoice (RESTRICT_OK) */
+  offeredAt: ts(),
+  /** «الدفع الآن» was pressed: pulled every 60 s for 2 h */
+  payClickedAt: ts(),
+  paidAt: ts(),
+  lastPulledAt: ts(),
+  reconcileStatus: text().$type<SaasReconcileStatus>(),
+  /** `system` | `owner:<userId>` | `admin:<id>` */
+  createdBy: text().notNull().default('system'),
+  createdAt: ts().notNull().defaultNow(),
+  updatedAt: ts().notNull().defaultNow(),
+}, (t) => [
+  check('billing_invoices_kind_chk', sql`${t.kind} in ('initial','renewal','reactivation','manual')`),
+  check('billing_invoices_state_chk', sql`${t.state} in ('pending','open','paid','cancelled','credited','failed')`),
+  check('billing_invoices_cancel_reason_chk', sql`${t.cancelReason} is null or ${t.cancelReason} in ('lock','plan_change','env_switch','admin','owner','odoo')`),
+  check('billing_invoices_environment_chk', sql`${t.environment} in ('test','production')`),
+  check('billing_invoices_period_chk', sql`${t.period} in ('month','year')`),
+  check('billing_invoices_currency_chk', sql`${t.currency} = 'EGP'`),
+  check('billing_invoices_gross_chk', sql`${t.expectedGross} > 0`),
+  check('billing_invoices_period_order_chk', sql`${t.periodEnd} >= ${t.periodStart}`),
+  check('billing_invoices_due_chk', sql`${t.dueDate} >= ${t.invoiceDate}`),
+  check('billing_invoices_reconcile_chk', sql`${t.reconcileStatus} is null or ${t.reconcileStatus} in ('ok','fixed','mismatch')`),
+  uniqueIndex('billing_invoices_live_period_uq').on(t.environment, t.subscriptionId, t.periodStart).where(sql`${t.state} not in ('cancelled','credited','failed')`),
+  uniqueIndex('billing_invoices_one_open_uq').on(t.environment, t.subscriptionId).where(sql`${t.state} in ('pending','open')`),
+  uniqueIndex('billing_invoices_move_uq').on(t.environment, t.odooMoveId).where(sql`${t.odooMoveId} > 0`),
+  index('billing_invoices_tenant_idx').on(t.tenantId, sql`${t.createdAt} desc`),
+  index('billing_invoices_subscription_idx').on(t.subscriptionId),
+  index('billing_invoices_open_idx').on(t.environment, t.dueDate).where(sql`${t.state} in ('pending','open')`),
+]);
+
+/** What paid an invoice, as Odoo reported it (get_invoice `payments[]`); one payment may settle two invoices. */
+export const saasPayments = pgTable('billing_payments', {
+  id: bigint({ mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+  invoiceId: integer().notNull().references(() => saasInvoices.id),
+  odooPaymentRef: text().notNull(),
+  amount: money().notNull(),
+  currency: text().$type<'EGP'>().notNull().default('EGP'),
+  method: text().$type<SaasPaymentMethod>().notNull(),
+  providerReference: text(),
+  paymentDate: day().notNull(),
+  createdAt: ts().notNull().defaultNow(),
+}, (t) => [
+  check('billing_payments_method_chk', sql`${t.method} in ('card','pay_at_fawry','wallet','myfawry','bank','manual','other')`),
+  check('billing_payments_currency_chk', sql`${t.currency} = 'EGP'`),
+  uniqueIndex('billing_payments_invoice_ref_uq').on(t.invoiceId, t.odooPaymentRef),
+  index('billing_payments_date_idx').on(t.paymentDate),
+]);
+
+/**
+ * The outbox / intent store of every Odoo call (the lms-worker pattern): the intent and its key are written BEFORE the
+ * call; a worker leases due rows `FOR UPDATE SKIP LOCKED` (`lease_until`, `lock_token`), never holds a transaction
+ * across HTTP, resends an in-doubt write with the same `op_key` (= Odoo's idempotency_key, saasBillingOpKey()). `params`
+ * = the exact data sent (a resend must match it: Odoo answers 409 otherwise; personal data for upsert_customer /
+ * send_notification, purged with the row); `result` = the answer without pay / PDF links. At most one PENDING
+ * pull_invoice per (environment, invoice ref): callback storms coalesce.
+ */
+export const saasBillingOps = pgTable('billing_ops', {
+  id: bigint({ mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+  kind: text().$type<SaasBillingOpKind>().notNull(),
+  environment: text().$type<OdooEnvironment>().notNull(),
+  /** the invoice ref, the tenant id, the product code… (docs/ODOO-ECMS-API.md §15) */
+  subjectRef: text().notNull(),
+  opKey: text().notNull().unique('billing_ops_op_key_unique'),
+  tenantId: integer(),
+  invoiceId: integer().references(() => saasInvoices.id),
+  params: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+  state: text().$type<SaasBillingOpState>().notNull().default('pending'),
+  attempts: integer().notNull().default(0),
+  nextAttemptAt: ts().notNull().defaultNow(),
+  leaseUntil: ts(),
+  lockToken: uuid(),
+  lastError: text(),
+  result: jsonb().$type<Record<string, unknown>>(),
+  createdAt: ts().notNull().defaultNow(),
+  updatedAt: ts().notNull().defaultNow(),
+}, (t) => [
+  check('billing_ops_kind_chk', sql`${t.kind} in ('upsert_customer','upsert_product','create_invoice','cancel_invoice','credit_invoice','cancel_pending_reference','pull_invoice','send_notification')`),
+  check('billing_ops_state_chk', sql`${t.state} in ('pending','in_flight','in_doubt','done','failed','dead')`),
+  check('billing_ops_environment_chk', sql`${t.environment} in ('test','production')`),
+  check('billing_ops_op_key_chk', sql`char_length(${t.opKey}) between 1 and 128`),
+  index('billing_ops_due_idx').on(t.nextAttemptAt).where(sql`${t.state} in ('pending','in_doubt')`),
+  index('billing_ops_lease_idx').on(t.leaseUntil).where(sql`${t.state} = 'in_flight'`),
+  uniqueIndex('billing_ops_pull_pending_uq').on(t.environment, t.subjectRef).where(sql`${t.kind} = 'pull_invoice' and ${t.state} = 'pending'`),
+  index('billing_ops_invoice_idx').on(t.invoiceId).where(sql`${t.invoiceId} is not null`),
+]);
+
+/**
+ * Every doorbell and pulled state ECMS received: callbacks (deduped on `event_id`, at-least-once delivery), list_events
+ * pages (the same event ids), the return page, the nightly reconciliation, console actions. No personal data.
+ */
+export const saasBillingEvents = pgTable('billing_events', {
+  id: bigint({ mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+  source: text().$type<SaasBillingEventSource>().notNull(),
+  /** Odoo's event id (callback / poll); null for the other sources */
+  eventId: text().unique('billing_events_event_id_unique'),
+  /** an OdooEventType, `pull`, `reconcile` or the console action */
+  type: text().notNull(),
+  environment: text().$type<OdooEnvironment>(),
+  invoiceRef: text(),
+  occurredAt: ts(),
+  receivedAt: ts().notNull().defaultNow(),
+  signatureOk: boolean(),
+  processedAt: ts(),
+  /** applied, duplicate, env_mismatch, stale, amount_mismatch, … */
+  outcome: text(),
+}, (t) => [
+  check('billing_events_source_chk', sql`${t.source} in ('callback','poll','return','reconcile','admin')`),
+  check('billing_events_environment_chk', sql`${t.environment} is null or ${t.environment} in ('test','production')`),
+  index('billing_events_invoice_idx').on(t.invoiceRef, sql`${t.receivedAt} desc`),
+  index('billing_events_received_idx').on(sql`${t.receivedAt} desc`),
+]);
+
+/** One row per Odoo billing call (copied from the tenant `lms_events`): never a phone, a code, params or a pay link. */
+export const saasBillingCalls = pgTable('billing_calls', {
+  id: bigint({ mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+  at: ts().notNull().defaultNow(),
+  callname: text().notNull(),
+  environment: text().$type<OdooEnvironment>().notNull(),
+  /** envelope code; null on a transport failure */
+  code: integer(),
+  /** envelope `error`, or the transport kind */
+  error: text(),
+  ms: integer(),
+  replayed: boolean().notNull().default(false),
+  dryRun: boolean().notNull().default(false),
+  opKey: text(),
+  /** ok | error | transport */
+  outcome: text().notNull(),
+}, (t) => [
+  check('billing_calls_outcome_chk', sql`${t.outcome} in ('ok','error','transport')`),
+  check('billing_calls_environment_chk', sql`${t.environment} in ('test','production')`),
+  index('billing_calls_at_idx').on(t.at),
+  index('billing_calls_op_key_idx').on(t.opKey).where(sql`${t.opKey} is not null`),
+]);
+
+/**
+ * Singleton (`id = 1`, written by 0005 with `environment` NULL): the environment billing last ran in (a different
+ * ODOO_ENV at boot = the environment switch, B1 env-switch.ts; NULL = the first boot), the list_events cursor, the last
+ * ping / poll / callback / reconciliation.
+ */
+export const saasBillingCursor = pgTable('billing_cursor', {
+  id: smallint().primaryKey().default(1),
+  environment: text().$type<OdooEnvironment>(),
+  listEventsCursor: text(),
+  lastPolledAt: ts(),
+  lastPingAt: ts(),
+  lastPingOk: boolean(),
+  lastCallbackAt: ts(),
+  lastReconcileAt: ts(),
+  lastReconcileOk: boolean(),
+  updatedAt: ts().notNull().defaultNow(),
+}, (t) => [
+  check('billing_cursor_singleton_chk', sql`${t.id} = 1`),
+  check('billing_cursor_environment_chk', sql`${t.environment} is null or ${t.environment} in ('test','production')`),
 ]);

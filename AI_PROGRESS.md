@@ -386,6 +386,26 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
     - add https://ecms.tadreb.live/ to an uptime monitor;
     - lawyer review of the legal drafts (published noindex).
   - **M1.3 (instant signup) waits for:** the live Odoo + OTP templates, the Cloudflare token (wildcard TLS).
+  - **PHASE 2 STEP 0 `p2-0` BUILT (branch `saas-p2-0`, ~/ecms-wt/s-p10, from int e308bca; 2026-10-10) — not merged.**
+    Contracts only (no work-package features); everything in docs/CONTRACTS.md «Phase 2 (billing) — step 0 p2-0».
+    - `docs/ODOO-ECMS-API.md` **v1.1** (frozen): every difference of the addon's doc/API.md §14 folded in; decisions D1
+      `schema_version` stays "1.0" (get_config detects a Phase 2 Odoo), D2 501 not_implemented still handled, D3 callback
+      URL per Odoo client, **D4 `odooBillingReady()` in production needs every ping provider `enabled`**, D5 op keys
+      carry the environment.
+    - Shared `saas-billing.ts` (ECMS vocabulary, the v1.1 wire types, `saasInvoiceStateFromOdoo()`, `saasBillingOpKey()`,
+      center + console DTOs), routes `API.saas.subscriptionBilling.*` / `API.platform.billing.*` / `API.auth.totp.*`,
+      TOTP DTOs, testids, `subscription.cancelled`, `saas-invoice:manage`, read-only engine models `saas-invoice` /
+      `saas-payment`, ops-alert kinds `billing_*`.
+    - **Platform migration `0005_odoo_billing.sql`** (7 tables; integer id + uuid `ref` on invoices; the per-environment
+      partial uniques; NOWAIT preamble; REVOKE from ecms_site_ro; spec migration-0005).
+    - Seams: `rawBody: true`, `isPublicPath` + the `@AnyHost() @Public()` doorbell skeleton (501 until B1),
+      `@ReadOnlySafe` / `@AllowReadOnly` / `@BillingAccess` (one key `ecms:access`), the B1↔B3 seams
+      (`commerce/billing/contracts.ts`), the v1.1 fake Odoo (+ signed callbacks), the **paywall seam: a `billingOnlyAccess`
+      route block with a minimal `PaywallShell`** (shell.ts untouched).
+    - Ownership: B1 billing API, B2 access gate + paywall shell, B3 lifecycle / dunning, A4 TOTP, W4 billing UI, R1 money
+      review (table in CONTRACTS).
+    - Gates: see the p2-0 report (typechecks clean; vitest 0 failed on fresh DBs; ng build initial 970.67 kB, +7.41 kB
+      over 963.26 — the two registry models ≈ 6 kB; migrate + rerun no-op on a throw-away platform DB).
   - **Release 0 code DEPLOYED 2026-10-08 21:33: PRODUCTION = ec44c4e** (saas-r0; VERSION carries `markers=admin-base-capable`). The owner approved it.
     - Backup ran at 21:28.
     - Migrations: 0 failed.

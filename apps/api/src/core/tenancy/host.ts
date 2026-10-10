@@ -22,10 +22,12 @@ export function normalizeHost(raw: string | null | undefined): string | null {
 
 /**
  * Exact paths served the same on every host without a tenant lookup (and so without opening a tenant pool): the
- * deploy health check, and the public sites' beacons — the first-party analytics relay and Core Web Vitals, which
- * record the host only as 'platform' / 'center' (docs/SAAS-DESIGN.md §1.6). Their controllers are @AnyHost() @Public().
+ * deploy health check, the public sites' beacons — the first-party analytics relay and Core Web Vitals, which record
+ * the host only as 'platform' / 'center' (docs/SAAS-DESIGN.md §1.6) — and Odoo's signed billing doorbell (Phase 2,
+ * docs/ODOO-ECMS-API.md §11: Odoo posts to whatever host its client's Callback URL names, `127.0.0.1:<port>` locally).
+ * Their controllers are @AnyHost() @Public().
  */
-const PUBLIC_PATHS: ReadonlySet<string> = new Set(['/api/public/health', '/api/public/collect', '/api/public/rum']);
+const PUBLIC_PATHS: ReadonlySet<string> = new Set(['/api/public/health', '/api/public/collect', '/api/public/rum', '/api/public/billing/odoo-events']);
 
 /** Paths that skip tenant resolution entirely (health, beacons, Caddy's on-demand TLS ask under /internal). */
 export function isPublicPath(path: string): boolean {

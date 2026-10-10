@@ -441,7 +441,7 @@ founding: always active, never invoiced
   - the handoff security review.
 
 **Phase 2 — Fawry & Odoo accounting:**
-- **Step 0 `p2-0`:** `0003`; `saas-billing.ts`; `rawBody`; the callback route (`@AnyHost @Public`); the access decorators; `subscription.*` notifications.
+- **Step 0 `p2-0`** (built on `saas-p2-0`): platform migration `0005_odoo_billing` (planned as `0003`); `saas-billing.ts`; `docs/ODOO-ECMS-API.md` v1.1; `rawBody`; the callback route (`@AnyHost @Public`); the access decorators; `subscription.*` notifications; the fake Odoo's Phase 2 callnames; the minimal paywall shell seam; the work-package ownership table (docs/CONTRACTS.md).
 - **Work packages:**
 
   | WP | Scope |

@@ -19,3 +19,40 @@ export const Can = (modelOrPerm: string, action?: string) => SetMetadata(PERMISS
 export const PlatformApi = () => SetMetadata(ROUTE_KIND, 'platform');
 /** Served on any host (platform, tenant, or public context). */
 export const AnyHost = () => SetMetadata(ROUTE_KIND, 'any');
+
+/*
+ * «اشتراك المركز» access tags (Phase 2, docs/SAAS-DESIGN.md §4.3; p2-0 defines them, B2 enforces them). The center's
+ * access mode (`tenants.access`, cached in the TenantRecord) is decided by the subscription service; the global
+ * SubscriptionAccessGuard (B2: auth/guards/subscription-access.guard.ts, after JwtAuthGuard, before PermissionsGuard)
+ * reads ONE tag per route (the handler's, else the controller's) and only on center hosts — platform and public routes
+ * are never gated, and an admin suspension keeps today's 423 in gateTenant. The matrix:
+ *
+ *   access mode     untagged GET   untagged write   @ReadOnlySafe   @AllowReadOnly   @BillingAccess
+ *   full            ✓              ✓                ✓               ✓                ✓
+ *   read_only       ✓              402 read_only    ✓               ✓                ✓
+ *   billing_only    402 billing    402 billing      402 billing     402 billing      ✓ — the owner (users.is_owner) only;
+ *                                                                                    anyone else 402 subscription_billing_only
+ *
+ * 402 bodies: `subscription_read_only` / `subscription_billing_only` (SAAS_ERROR_CODES). Every tagged route is listed by
+ * the route inventory (test/auth/route-inventory.spec.ts: `access="…"`).
+ */
+export const ACCESS_TAG = 'ecms:access';
+/** `read` = @ReadOnlySafe, `read_only` = @AllowReadOnly, `billing` = @BillingAccess */
+export type AccessTag = 'read' | 'read_only' | 'billing';
+
+/**
+ * A POST (or other non-GET) route that only READS, so it stays open in `read_only`: the engine's search, read_group,
+ * name_search and export (`registry/generic.controller.ts`), dashboard and report queries. Never on a write (`bulk`).
+ */
+export const ReadOnlySafe = () => SetMetadata(ACCESS_TAG, 'read' satisfies AccessTag);
+/**
+ * A write that stays open in `read_only`: sign-in / refresh / logout / change-password, `settings/me`, marking
+ * notifications read, the subscription page's own actions (these are @BillingAccess anyway).
+ */
+export const AllowReadOnly = () => SetMetadata(ACCESS_TAG, 'read_only' satisfies AccessTag);
+/**
+ * Open in every access mode, `billing_only` included — for the center OWNER only there: GET /api/subscription, the
+ * center billing endpoints (API.saas.subscriptionBilling.*: B1 tags its own controllers), the auth routes the paywall
+ * needs (boot, me, refresh, logout) and the export the owner may still run (§4.3 "export only"). Implies @AllowReadOnly.
+ */
+export const BillingAccess = () => SetMetadata(ACCESS_TAG, 'billing' satisfies AccessTag);

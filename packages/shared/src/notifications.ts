@@ -81,7 +81,12 @@ export const NOTIF_KINDS = {
    *   read_only         endsAt                              locked                   —
    *   reactivated       periodEnd                           paid                     invoiceNo, amount, periodEnd
    *   invoice_issued / payment_due   invoiceNo, amount, dueDate    reference_issued  reference, amount, expiresAt
+   *   cancelled         endsAt (read-only for the export until then; Phase 2)
    * Link: /subscription (the top-level route; /admin/subscription under the /admin base).
+   * Phase 2 (B3 sends them, docs/SAAS-DESIGN.md §4.5): trial 7 / 3 / 1 days before the end → trial_ending, at the end →
+   * trial_ended; a renewal issued → invoice_issued, 3 days before due and on the due date → payment_due, 3 days into
+   * the grace → past_due; read_only / locked / reactivated / cancelled on those moves; a Pay-at-Fawry reference →
+   * reference_issued; a payment applied → paid. The first DELIVERED reminder sets `offered_at` / `pay_offered_at`.
    */
   'subscription.trial_ending': { category: 'account', severity: 'warning', icon: 'hourglass' },
   'subscription.trial_ended': { category: 'account', severity: 'warning', icon: 'calendar-x-2' },
@@ -93,6 +98,8 @@ export const NOTIF_KINDS = {
   'subscription.payment_due': { category: 'account', severity: 'warning', icon: 'calendar-clock' },
   'subscription.reference_issued': { category: 'account', severity: 'info', icon: 'ticket' },
   'subscription.paid': { category: 'account', severity: 'success', icon: 'badge-check' },
+  /** the owner's cancellation took effect at the period end: read-only for the export, then ended */
+  'subscription.cancelled': { category: 'account', severity: 'warning', icon: 'calendar-x' },
   /* owner / admin announcement: `title` + `body` are the text, cannot be muted */
   announcement: { category: 'announcement', severity: 'info', icon: 'megaphone' },
 } as const satisfies Record<string, NotifKindDef>;

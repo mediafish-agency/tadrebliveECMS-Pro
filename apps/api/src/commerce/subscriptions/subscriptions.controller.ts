@@ -12,7 +12,7 @@ import {
   SAAS_PERIODS, SAAS_PLAN_CODE_RE, SUBSCRIPTION_STATES, type CenterSubscriptionView, type SaasSubscriptionDetail, type SubscriptionOverride,
 } from '@ecms/shared';
 import { z } from 'zod';
-import { Can, PlatformApi } from '../../auth/decorators.js';
+import { BillingAccess, Can, PlatformApi } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { currentTenant, currentUser } from '../../core/tenancy/tenant-context.js';
 import { saasError } from '../common/messages.js';
@@ -37,6 +37,8 @@ const TenantId = new ParseIntPipe({ errorHttpStatusCode: 404 });
 export class CenterSubscriptionController {
   constructor(private readonly subscriptions: SubscriptionsService) {}
 
+  /** the paywall's own page: open in every access mode (Phase 2 tag, p2-0) */
+  @BillingAccess()
   @Get()
   view(): Promise<CenterSubscriptionView> {
     if (!currentUser().isOwner) throw saasError('owner_only');

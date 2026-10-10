@@ -205,6 +205,52 @@ export interface PlatformStaffResetPasswordResponse {
   oneTimePassword: string;
 }
 
+/* ------------------------------------------------------------------ two-step verification (A4, Phase 2) */
+
+/**
+ * «التحقق بخطوتين» of a platform staff member (RFC 6238 TOTP: SHA-1, 6 digits, 30 s, ±1 step; `auth/totp.ts` over
+ * node:crypto). The secret is sealed in `platform_admins.totp_sealed` (secret-box `v1.*`), recovery codes are stored as
+ * hashes only (`recovery_hashes`). TOTP_REQUIRED_ROLES (owner, accounting) must enrol before billing goes live: the
+ * readiness item `totp_enrolled` (saas-billing.ts) lists who has not.
+ * Sign-in: `LoginRequest.totp` carries the code (or a recovery code) once the password is right; without it a TOTP
+ * user gets 401 `totp_required` (nothing else is said), a wrong one 401 `totp_invalid` (counts as a failed login).
+ */
+export interface PlatformTotpStatus {
+  enabled: boolean;
+  /** the member's role is in TOTP_REQUIRED_ROLES */
+  required: boolean;
+  /** unused recovery codes left */
+  recoveryCodesLeft: number;
+}
+
+/** POST API.auth.totp.setup: a new PENDING secret (replaces an unconfirmed one); confirm turns it on. */
+export interface PlatformTotpSetupResponse {
+  /** base32, for typing by hand (shown once) */
+  secret: string;
+  /** `otpauth://totp/ECMS%20Pro:<email>?secret=…&issuer=ECMS%20Pro` (the QR is drawn by the browser; no third party) */
+  otpauthUrl: string;
+}
+
+/** POST API.auth.totp.confirm / recoveryCodes: a current 6-digit code. */
+export interface PlatformTotpConfirmRequest {
+  code: string;
+}
+
+/** The recovery codes, shown ONCE (10 codes `xxxx-xxxx`); only their hashes are kept. */
+export interface PlatformTotpRecoveryCodes {
+  recoveryCodes: string[];
+}
+
+/** POST API.auth.totp.disable: the password and a current code (or a recovery code). Refused (403) for a required role while billing is live. */
+export interface PlatformTotpDisableRequest {
+  password: string;
+  code: string;
+}
+
+/** Error codes of the TOTP endpoints and the TOTP sign-in step. */
+export const PLATFORM_TOTP_ERROR_CODES = ['totp_required', 'totp_invalid', 'totp_not_pending', 'totp_already_enabled', 'totp_platform_only', 'totp_mandatory'] as const;
+export type PlatformTotpErrorCode = (typeof PLATFORM_TOTP_ERROR_CODES)[number];
+
 /* ------------------------------------------------------------------ errors */
 
 /**

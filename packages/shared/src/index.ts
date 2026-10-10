@@ -21,3 +21,4 @@ export * from './cms.js';
 export * from './site/index.js';
 export * from './platform-console.js';
 export * from './onboarding.js';
+export * from './saas-billing.js';

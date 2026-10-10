@@ -3,11 +3,11 @@ GET     /__preview/:token  any  public  PreviewController.render
 GET     /api/announcements  tenant  can=announcement:send  AnnouncementsController.list
 POST    /api/announcements  tenant  can=announcement:send  AnnouncementsController.create
 GET     /api/attendance/day  tenant  AttendanceController.day
-POST    /api/auth/change-password  any  AuthController.changePassword
+POST    /api/auth/change-password  any  access="read_only"  AuthController.changePassword
 POST    /api/auth/handoff  tenant  public  HandoffController.redeem
 POST    /api/auth/login  any  public  AuthController.login
 POST    /api/auth/logout  any  public  AuthController.logout
-GET     /api/auth/me  any  AuthController.me
+GET     /api/auth/me  any  access="billing"  AuthController.me
 POST    /api/auth/refresh  any  public  AuthController.refresh
 GET     /api/boot  any  public  BootController.boot
 GET     /api/dashboard  tenant  DashboardController.get
@@ -119,6 +119,7 @@ POST    /api/platform/tenants/:id/suspend  platform  can=tenant:provision  Tenan
 GET     /api/pos/lookup  tenant  PosController.lookup
 GET     /api/pos/students/:studentId  tenant  PosController.student
 GET     /api/pos/summary  tenant  PosController.summary
+POST    /api/public/billing/odoo-events  any  public  OdooEventsController.receive
 GET     /api/public/center-logo  tenant  public  CenterLogoController.logo
 POST    /api/public/collect  any  public  PublicIntakeController.collect
 POST    /api/public/find-center/start  platform  public  FindCenterController.start
@@ -168,7 +169,7 @@ POST    /api/students/:studentId/plans  tenant  BillingController.assignPlan
 GET     /api/students/:studentId/results  tenant  can=student:read  MarksController.results
 POST    /api/students/:studentId/results-link  tenant  can=student:update  MarksController.regenerate
 GET     /api/students/cards  tenant  can=student:read  StudentCardsController.cards
-GET     /api/subscription  tenant  CenterSubscriptionController.view
+GET     /api/subscription  tenant  access="billing"  CenterSubscriptionController.view
 POST    /api/users  tenant  can=users:manage  UsersController.create
 POST    /api/users/:id/password  tenant  can=users:manage  UsersController.setPassword
 GET     /api/users/:id/roles  tenant  can=users:manage  UsersController.roles

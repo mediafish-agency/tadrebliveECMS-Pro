@@ -8,7 +8,7 @@ import { ZodPipe } from '../core/http/zod.pipe.js';
 import { AuthService, type AuthResult } from './auth.service.js';
 import { ChangePasswordSchema, LoginSchema } from './auth.schemas.js';
 import { assertSameOriginApiCall, clearRefreshCookie, hasRefreshCookie, readRefreshCookie, setRefreshCookie } from './cookies.js';
-import { AnyHost, Public } from './decorators.js';
+import { AllowReadOnly, AnyHost, BillingAccess, Public } from './decorators.js';
 import type { SessionMeta } from './refresh-tokens.js';
 
 /** Password guessing: 10 logins / min per host + ip. */
@@ -67,11 +67,14 @@ export class AuthController {
     return { ok: true };
   }
 
+  // Phase 2 access tags (p2-0, so A4 and B2 never edit the same lines): `me` serves the paywall too
+  @BillingAccess()
   @Get('me')
   me(): Promise<SessionUser> {
     return this.auth.me();
   }
 
+  @AllowReadOnly()
   @Post('change-password')
   @HttpCode(200)
   async changePassword(@Body(new ZodPipe(ChangePasswordSchema)) body: z.infer<typeof ChangePasswordSchema>, @Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<AuthResponse> {
