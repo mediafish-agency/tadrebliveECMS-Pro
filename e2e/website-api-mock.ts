@@ -14,7 +14,8 @@
  *    consents (422 site_publish_invalid, CenterPublishIssue[] in `details`);
  *  - a custom page past 20 → 409 site_custom_pages_limit; a taken address → 409 cms_slug_taken; a fixed page cannot be
  *    deleted (409 site_page_fixed); consent-only problems → 422 site_consent_missing; POST publish `{rollback: true}`;
- *  - status carries `availability` and `canonicalDomain`; the teacher / group rows their `name`; the inquiry prefill;
+ *  - status carries `availability` and `canonicalDomain`; the teacher rows their `name` (L), the group rows theirs (a
+ *    string); the inquiry prefill;
  *  - `/__preview/<token>` answers a small document with every section's `data-section-id`.
  */
 import type { BrowserContext, Page, Route } from '@playwright/test';
@@ -352,7 +353,7 @@ async function handle(route: Route, site: MockSite): Promise<void> {
     if (method === 'PATCH') { site.media[i] = { ...site.media[i]!, ...(body() as Partial<CenterMediaDto>) }; return json(200, site.media[i]); }
     if (method === 'DELETE') { site.media.splice(i, 1); return route.fulfill({ status: 204 }); }
   }
-  if (p === '/teachers' && method === 'GET') return json(200, site.teachers.map((x) => ({ ...x, name: site.names.teachers.get(x.teacherId) ?? '' })));
+  if (p === '/teachers' && method === 'GET') return json(200, site.teachers.map((x) => ({ ...x, name: l(site.names.teachers.get(x.teacherId) ?? '') })));
   if ((m = /^\/teachers\/(\d+)$/.exec(p))) {
     const i = site.teachers.findIndex((x) => x.teacherId === Number(m![1]));
     if (i < 0) return refuse(404, 'cms_not_found');

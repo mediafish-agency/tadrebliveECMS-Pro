@@ -3,7 +3,7 @@
  * inquiry form and the domain section do not load the builder's code. Every item is a contract request in W5's
  * report: the integrator moves them to @ecms/shared (routes.ts, site/center-dto.ts) and these become re-exports.
  */
-import type { CenterSiteStatus, GroupPublicDto, TeacherProfileDto } from '@ecms/shared';
+import type { CenterSiteStatus, GroupPublicDto, L, TeacherProfileDto } from '@ecms/shared';
 
 /**
  * A5's routes that are not in `API.website` yet (the integrator adds them to packages/shared/src/routes.ts).
@@ -27,8 +27,11 @@ export type CenterSiteStatusView = CenterSiteStatus & {
   canonicalDomain?: string | null;
 };
 
-/** A teacher / group of the builder's lists: A5 adds the record's own name. TODO(integration): into center-dto.ts. */
-export type TeacherProfileRow = TeacherProfileDto & { name?: string };
+/**
+ * A teacher / group of the builder's lists: A5 adds the record's own name — a teacher's as `L` (Arabic and English), a
+ * group's as its one name. TODO(integration): into center-dto.ts.
+ */
+export type TeacherProfileRow = TeacherProfileDto & { name?: L | string };
 export type GroupPublicRow = GroupPublicDto & { name?: string };
 
 /** GET inquiries/:id/prefill (A5's SiteInquiryStudentPrefill): the student form's values from an inquiry. */

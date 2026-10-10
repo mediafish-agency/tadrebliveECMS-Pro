@@ -106,7 +106,7 @@ export class WebsiteTeachersPage {
     try {
       const profiles = await firstValueFrom(this.api.teachers());
       // A5's rows carry the teacher's own name; an older answer without it falls back to the teacher records
-      const names = new Map(profiles.filter((p) => p.name).map((p) => [p.teacherId, p.name!] as const));
+      const names = new Map(profiles.filter((p) => p.name).map((p) => [p.teacherId, typeof p.name === 'string' ? p.name : this.i18n.l(p.name)] as const));
       if (names.size < profiles.length) {
         const rows = await firstValueFrom(this.models.search<{ nameAr: string }>('teacher', { fields: ['nameAr'], limit: 200 }).pipe(
           map((r) => r.records), catchError(() => of([] as { id: number; nameAr: string }[])),
