@@ -92,6 +92,52 @@ export const API = {
     /** POST (204): the cards page's «طباعة» was pressed (the `cards` step); student:read */
     cardsPrinted: '/api/onboarding/cards-printed',
   },
+  /**
+   * «الموقع الإلكتروني» — a center's own website (Phase 3, site/center-dto.ts; A5's endpoints, W5's builder). Center
+   * hosts only. `site:edit` unless noted; publish needs `site:publish`; the teacher / group public tabs also need
+   * teacher:update / group:update. Drafts use `If-Match: "<draftRev>"` (409 cms_stale_draft) like the CMS. The
+   * inquiries «طلبات الالتحاق» are the engine model `site-inquiry` (API.m('site-inquiry')…).
+   */
+  website: {
+    /** GET (CenterSiteStatus): enabled / published / versions / the media quota */
+    status: '/api/website/status',
+    /** GET (CenterSiteSettingsDto) · PUT CenterSiteSettingsWrite + If-Match (CenterSiteSettingsDto) */
+    settings: '/api/website/settings',
+    /** GET (CenterSitePageListItem[]) · POST CenterCreatePageRequest (CenterSitePageDto): a custom page (≤ 20) */
+    pages: '/api/website/pages',
+    /** DELETE (204): archive a custom page (fixed pages cannot be deleted) */
+    page: (id: number) => `/api/website/pages/${id}`,
+    /** GET (CenterSitePageDto) · PUT CenterSavePageDraftRequest + If-Match (CmsSaveDraftResponse & {draft?}) */
+    pageDraft: (id: number) => `/api/website/pages/${id}/draft`,
+    /** POST CenterPublishRequest (CenterPublishResponse): site:publish; 422 site_publish_invalid with CenterPublishIssue[] */
+    pagePublish: (id: number) => `/api/website/pages/${id}/publish`,
+    /** GET (CmsVersionDto[]) */
+    pageVersions: (id: number) => `/api/website/pages/${id}/versions`,
+    /** POST: copy a version into the draft (not published until «نشر») */
+    pageRestore: (id: number, versionNo: number) => `/api/website/pages/${id}/versions/${versionNo}/restore`,
+    /** POST (CmsPreviewTokenResponse): the editor's 5-minute iframe token — `/__preview/<token>` on THIS center's host */
+    pagePreviewToken: (id: number) => `/api/website/pages/${id}/preview-token`,
+    /** POST (CmsPreviewTokenResponse): the 24-hour «معاينة على الهاتف» link */
+    pageShareLink: (id: number) => `/api/website/pages/${id}/share-link`,
+    /** POST (CenterPublishResponse): site:publish — republish the settings / theme and rebuild the snapshot (also turns the site off when `enabled` is false) */
+    publish: '/api/website/publish',
+    /** GET (CenterMediaDto[]; `?before=&q=`) · POST multipart CMS_MEDIA_UPLOAD_FIELDS (CenterMediaDto); 409 site_media_quota */
+    media: '/api/website/media',
+    /** PATCH CmsMediaUploadMeta (CenterMediaDto) · DELETE (409 cms_media_in_use) */
+    mediaItem: (id: number) => `/api/website/media/${id}`,
+    /** POST CmsYoutubePosterRequest (CenterMediaDto) */
+    youtubePoster: '/api/website/media/youtube-poster',
+    /** GET: every teacher with its public profile state (TeacherProfileDto[]) */
+    teachers: '/api/website/teachers',
+    /** GET|PUT TeacherProfileWrite (TeacherProfileDto): teacher:update + site:edit */
+    teacher: (teacherId: number) => `/api/website/teachers/${teacherId}`,
+    /** GET: every group with its public state (GroupPublicDto[]) */
+    groups: '/api/website/groups',
+    /** GET|PUT GroupPublicWrite (GroupPublicDto): group:update + site:edit */
+    group: (groupId: number) => `/api/website/groups/${groupId}`,
+    /** POST CenterStarterRequest (CenterStarterResponse): the starter site as drafts */
+    starter: '/api/website/starter',
+  },
   billing: {
     previewPlan: '/api/plans/preview',
     assignPlan: (studentId: number) => `/api/students/${studentId}/plans`,
@@ -374,5 +420,12 @@ export const API = {
      * form and of signup step 1), fetched when the form is shown; a request without one is still accepted
      */
     formToken: '/api/public/form-token',
+    /**
+     * POST SiteInquiryRequest (SiteInquiryResponse) on a CENTER host (Phase 3, A5): the website's inquiry / registration
+     * form «طلبات الالتحاق». A normal tenant route (@Public, not in isPublicPath): the only public site path that opens
+     * a tenant pool. `inquiriesForm` = the no-JS form post (303 → `/contact?sent=1`, or the page with `?error=`).
+     */
+    inquiries: '/api/public/site/inquiries',
+    inquiriesForm: '/api/public/site/inquiries/form',
   },
 } as const;

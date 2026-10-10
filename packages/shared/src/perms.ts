@@ -30,6 +30,14 @@ export const SPECIAL_PERMS: Record<string, L> = {
    * account holding nothing else (isKioskOnly in pos.ts: that account only ever sees /kiosk). Never seeded on a staff role.
    */
   'kiosk:checkin': { ar: 'الحضور الذاتي بالبطاقة', en: 'Self check-in by card (kiosk)' },
+  /**
+   * «الموقع الإلكتروني» (center websites, Phase 3; site/center-dto.ts): `site:edit` = drafts, settings, theme, media,
+   * the public tabs of teachers (with teacher:update) and groups (with group:update); `site:publish` = publish pages and
+   * the site. Never for a teacher-limited user, whatever their roles grant (canEditSite / canPublishSite). The website's
+   * inquiries «طلبات الالتحاق» are the engine model `site-inquiry` (site-inquiry:read / :update), not a special one.
+   */
+  'site:edit': { ar: 'تعديل الموقع الإلكتروني', en: 'Edit the website' },
+  'site:publish': { ar: 'نشر الموقع الإلكتروني', en: 'Publish the website' },
 };
 
 export const perm = (model: string, action: CrudAction | string): string => `${model}:${action}`;
@@ -83,6 +91,15 @@ export function canRefund(u: PermUser | null | undefined): boolean {
   return !!u && !isTeacherLimited(u) && userCan(u, 'payment:refund');
 }
 
+/** The website builder (site:edit): never a teacher-limited user. */
+export function canEditSite(u: PermUser | null | undefined): boolean {
+  return !!u && !isTeacherLimited(u) && userCan(u, 'site:edit');
+}
+/** Publishing the website (site:publish): never a teacher-limited user. */
+export function canPublishSite(u: PermUser | null | undefined): boolean {
+  return !!u && !isTeacherLimited(u) && userCan(u, 'site:publish');
+}
+
 /**
  * The actions the roles matrix offers for a model: read always; create / update / delete unless the model switches
  * them off in `crud` (then only custom endpoints write) — or lists them in `grantable` because a custom endpoint
@@ -116,7 +133,7 @@ export const SEEDED_ROLES: RoleSeed[] = [
   { key: 'owner', nameAr: 'المالك', nameEn: 'Owner', permissions: ['*'] },
   {
     key: 'admin', nameAr: 'مدير المركز', nameEn: 'Administrator',
-    permissions: Object.keys(MODELS).flatMap((m) => CRUD_ACTIONS.map((a) => perm(m, a))).concat(['attendance:mark', 'payment:collect', 'payment:void', 'payment:refund', 'settings:center', 'users:manage', 'report:finance', 'reminder:send', 'announcement:send', 'lms:manage', 'lms:sync', 'exam:mark', 'result:send', 'kiosk:checkin']),
+    permissions: Object.keys(MODELS).flatMap((m) => CRUD_ACTIONS.map((a) => perm(m, a))).concat(['attendance:mark', 'payment:collect', 'payment:void', 'payment:refund', 'settings:center', 'users:manage', 'report:finance', 'reminder:send', 'announcement:send', 'lms:manage', 'lms:sync', 'exam:mark', 'result:send', 'kiosk:checkin', 'site:edit', 'site:publish']),
   },
   {
     key: 'secretary', nameAr: 'السكرتير', nameEn: 'Secretary',
@@ -127,6 +144,8 @@ export const SEEDED_ROLES: RoleSeed[] = [
       'attendance:mark', 'attendance:update', 'payment:collect', 'reminder:send',
       'lms:sync', 'lms-subscription:read',
       'exam:read', 'exam:create', 'exam:update', 'exam-result:read', 'exam-result:export', 'exam:mark', 'result:send',
+      // the front desk answers the website's inquiries «طلبات الالتحاق» (tenant migration 0013 grants existing centers)
+      'site-inquiry:read', 'site-inquiry:update',
     ],
   },
   {

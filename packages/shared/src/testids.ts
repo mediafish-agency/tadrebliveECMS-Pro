@@ -414,4 +414,21 @@ export const TID = {
     globalSave: 'cms-global-save', globalPublish: 'cms-global-publish', secret: (key: string) => `cms-secret-${key}`,
     analyticsSave: 'cms-analytics-save', createSystemPage: (kind: string) => `cms-create-${kind}`,
   },
+  /**
+   * «الموقع الإلكتروني» — a center's website builder (Phase 3, W5; the page editor itself reuses TID.cms.* through
+   * shared/site-editor). Q3's suites and W5's e2e use these.
+   */
+  website: {
+    nav: (key: string) => `website-nav-${key}`, status: 'website-status', enable: 'website-enable', publishSite: 'website-publish-site',
+    viewSite: 'website-view-site', starter: 'website-starter', starterConfirm: 'website-starter-confirm',
+    theme: (key: string) => `website-theme-${key}`, themeApply: 'website-theme-apply', color: (token: string) => `website-color-${token}`,
+    radius: (r: string) => `website-radius-${r}`, fontPair: (f: string) => `website-font-${f}`, contrastIssue: (pair: string) => `website-contrast-${pair}`,
+    pageRow: (id: number) => `website-page-${id}`, newPage: 'website-new-page', settingsField: (key: string) => `website-settings-${key}`,
+    settingsSave: 'website-settings-save', showFees: 'website-show-fees', showSeats: 'website-show-seats', autoPublish: 'website-auto-publish',
+    english: 'website-english', notFoundText: 'website-404-text', unavailableText: 'website-503-text',
+    teacherRow: (id: number) => `website-teacher-${id}`, teacherVisible: (id: number) => `website-teacher-visible-${id}`,
+    groupRow: (id: number) => `website-group-${id}`, groupVisible: (id: number) => `website-group-visible-${id}`,
+    consent: (path: string) => `website-consent-${path}`, canonical: (domainId: number) => `website-canonical-${domainId}`,
+    inquiryRow: (id: number) => `website-inquiry-${id}`, inquiryRegister: 'website-inquiry-register', mediaQuota: 'website-media-quota',
+  },
 } as const;

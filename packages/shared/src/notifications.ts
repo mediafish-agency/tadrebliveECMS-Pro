@@ -62,6 +62,12 @@ export const NOTIF_KINDS = {
   'import.done': { category: 'system', severity: 'success', icon: 'file-check' },
   'import.failed': { category: 'system', severity: 'danger', icon: 'file-x' },
   'user.created': { category: 'system', severity: 'info', icon: 'user-plus' },
+  /**
+   * «طلبات الالتحاق» (center websites, Phase 3; A5): a new inquiry / registration request from the public site, to
+   * users with site-inquiry:read. Params: inquiryId, name (the student's name as sent), kind ('inquiry' | 'registration').
+   * Link: /m/site-inquiry/<inquiryId>.
+   */
+  'inquiry.new': { category: 'system', severity: 'info', icon: 'inbox' },
   /* LMS integration (lms.ts LmsNotifParams has the params; audience perms ['lms:sync'], never teacher-limited users) */
   /** a subscription row ended `failed`, or the center's LMS calls are paused (401 / 403) */
   'lms.sync_failed': { category: 'system', severity: 'danger', icon: 'cloud-off' },
@@ -204,12 +210,15 @@ export type NotifStreamEvent = { [K in NotifStreamEventName]: { event: K; data: 
 
 /**
  * GET API.notifications.badges: counts shown on side-menu items, permission-scoped (a key is absent when the user may
- * not see it). `unread` = notifications, `overdueStudents` = «المستحقات», `attendancePending` = «تسجيل الحضور».
+ * not see it). `unread` = notifications, `overdueStudents` = «المستحقات», `attendancePending` = «تسجيل الحضور»,
+ * `inquiriesNew` = «طلبات الالتحاق».
  */
 export interface NavBadges {
   unread?: number;
   overdueStudents?: number;
   attendancePending?: number;
+  /** «طلبات الالتحاق» with status `new` (site-inquiry:read; Phase 3, A5) */
+  inquiriesNew?: number;
 }
 export type NavBadgeKey = keyof NavBadges;
 

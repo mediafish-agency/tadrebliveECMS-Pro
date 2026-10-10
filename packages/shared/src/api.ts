@@ -40,6 +40,12 @@ export interface BootResponse {
    * shell). Center hosts only; absent on the platform host. Subscription details come from API.saas.subscription.
    */
   access?: AccessMode;
+  /**
+   * Center hosts (Phase 3): the center's website is switched on (`site_settings.enabled`). Then the staff app's entry is
+   * `/admin` — a sign-in at the root base lands there with a full page load (landing.ts staffEntryHref), because `/`
+   * becomes the public site once published. Absent / false: everything behaves exactly as before Phase 3.
+   */
+  siteEnabled?: boolean;
 }
 
 export interface UserSettings {
