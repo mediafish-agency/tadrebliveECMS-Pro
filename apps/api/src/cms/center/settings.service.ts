@@ -9,17 +9,17 @@
  *
  * What goes live when: the layout settings (header, footer, contact, social, SEO, 404 / 503 texts, theme, languages,
  * canonical domain) only with «نشر الموقع» (the snapshot); the catalog's visibility settings (showFees, showSeats,
- * autoPublishGroups) are data — the refresher applies them within about a minute; «تفعيل الموقع» (site:publish: it
- * moves the staff entry) off takes the public site down at once (site_publications.published = false, epoch + purge
+ * autoPublishGroups; site:publish) are data — the refresher applies them within about a minute; «تفعيل الموقع»
+ * (site:publish: it moves the staff entry) off takes the public site down at once (site_publications.published = false, epoch + purge
  * after the commit) so `/` is the staff app again — turning it on needs «نشر الموقع».
  */
 import { Injectable } from '@nestjs/common';
 import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import {
-  DEFAULT_CENTER_SITE_SETTINGS, SITE_THEMES, checkCenterTheme, siteScopeForTenant,
+  DEFAULT_CENTER_SITE_SETTINGS, SITE_THEMES, canPublishSite, checkCenterTheme, siteScopeForTenant,
   type CenterSiteSettingsDto, type Lang, type SiteThemeChoice, type SiteThemeKey,
 } from '@ecms/shared';
-import { currentTenant, pconn, runInPlatformTx, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
+import { currentTenant, currentUser, pconn, runInPlatformTx, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import { sitePublications } from '../../db/platform.schema.js';
 import { siteMedia, sitePages, siteSettings } from '../../db/tenant.schema.js';
 import type { TenantConn } from '../../db/types.js';
@@ -109,8 +109,9 @@ export class CenterSettingsService {
 
       const changes = jsonChanges(settingsDto(old) as unknown as Record<string, unknown>, next as Record<string, unknown>);
       if (!Object.keys(changes).length) return old;
-      // «تفعيل الموقع» moves the staff entry and (off) takes the public site down: a publisher's decision
-      if ('enabled' in changes) assertSitePublisher();
+      // «تفعيل الموقع» moves the staff entry and (off) takes the public site down, and the catalog's visibility settings
+      // go live with the next data refresh: a publisher's decisions
+      if ('enabled' in changes || DATA_KEYS.some((k) => k in changes)) assertSitePublisher();
       const [saved] = await tx.update(siteSettings)
         .set({ ...next, draftRev: sql`${siteSettings.draftRev} + 1`, updatedAt: sql`now()`, updatedBy: uid() })
         .where(eq(siteSettings.id, 1)).returning();
@@ -119,7 +120,8 @@ export class CenterSettingsService {
       turnedOff = old.enabled && saved!.enabled === false;
       return saved!;
     });
-    if (turnedOff) await unpublishSite(t.id);
+    // off: take the site down (again: a takedown that failed after an earlier save is retried by saving «off» again)
+    if (turnedOff || (input.enabled === false && !row.enabled && canPublishSite(currentUser()))) await unpublishSite(t.id);
     return settingsDto(row);
   }
 

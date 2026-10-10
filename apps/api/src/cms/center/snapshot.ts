@@ -15,8 +15,10 @@
  * Writes (one runInPlatformTx each; the row locked, so publishes of one center never interleave; the `t:<id>` epoch
  * bumped in the same transaction and ecms-site purged after the commit through cms/site-purge.ts):
  *  - writeSnapshot: version + 1, the previous payload kept for the one-step rollback (prev_version / prev_payload);
- *  - rollbackSnapshot: the previous payload republished as a NEW version (versions only grow), the current one kept as
- *    the previous (so a second rollback undoes the first);
+ *  - rollbackSnapshot: the previous payload's PAGES and layout republished as a NEW version (versions only grow), the
+ *    current one kept as the previous (so a second rollback undoes the first); pages archived since stay out, and the
+ *    data (catalog, media, visibility) and the canonical domain are today's — a hidden group or a withdrawn photo
+ *    consent never comes back with it;
  *  - refreshSnapshotData: the data refresher — catalog, media and the catalog's visibility settings only, SAME version,
  *    `dataRefreshedAt`; skipped when a publish wrote the row after the refresher read it.
  * Every payload is ≤ CENTER_SITE_LIMITS.payloadMaxBytes (422 site_payload_too_large; the DB CHECK is the backstop) and
@@ -79,13 +81,15 @@ export function payloadLeaks(p: CenterSitePayload): string[] {
   });
 }
 
-/** The center's logo as a file of its website (`/files/t<id>/<aa>/<sha>-logo.<ext>`), written once; null without a logo. */
+/** The center's logo as a file of its website (`/files/t<id>/<aa>/<sha>-logo.<ext>`), written once; null without a (clean) logo. */
 export async function logoFileUrl(conn: TenantConn, tenantId: number): Promise<string | null> {
   const [logo] = await conn.select({ data: centerLogo.data, mime: centerLogo.mime }).from(centerLogo).where(eq(centerLogo.id, 1));
   if (!logo) return null;
+  // only a logo the media check accepts (metadata stripped): never the stored bytes as they came
   const checked = checkMediaImage(logo.data);
-  const bytes = checked.ok ? checked.bytes : logo.data;
-  const mime = (checked.ok ? checked.image.mime : logo.mime) as CmsMediaMime;
+  if (!checked.ok) return null;
+  const bytes = checked.bytes;
+  const mime = checked.image.mime as CmsMediaMime;
   const sha = createHash('sha256').update(bytes).digest('hex');
   const rel = centerMediaRelPath(tenantId, sha, 'logo', mime);
   const exists = await stat(join(filesRoot(), rel)).then((s) => s.isFile(), () => false);
@@ -129,7 +133,7 @@ export async function publishedPages(conn: TenantConn, siteLangs: readonly Lang[
 }
 
 /** The header without menu items of pages that are not published. */
-function liveHeader(header: CenterSiteHeader, pages: readonly CenterSitePageView[]): CenterSiteHeader {
+export function liveHeader(header: CenterSiteHeader, pages: readonly CenterSitePageView[]): CenterSiteHeader {
   const kinds = new Set(pages.filter((p) => p.kind !== 'custom').map((p) => p.kind));
   const ids = new Set(pages.map((p) => p.id));
   return { ...header, nav: header.nav.filter((n) => ('kind' in n ? kinds.has(n.kind) : 'pageId' in n ? ids.has(n.pageId) : true)) };
@@ -230,15 +234,18 @@ export function writeSnapshot(tenantId: number, payload: CenterSitePayload, publ
   });
 }
 
-/** One step back: the previous payload as a new version (422 site_publish_invalid when there is none). */
-export function rollbackSnapshot(tenantId: number, now: Date = new Date()): Promise<SnapshotWrite> {
+/**
+ * One step back: the previous payload as a new version (422 site_publish_invalid when there is none), passed through
+ * `adjust` first (the caller brings what is not content up to date: archived pages out, today's catalog, the domain).
+ */
+export function rollbackSnapshot(tenantId: number, adjust: (prev: CenterSitePayload) => Promise<CenterSitePayload>, now: Date = new Date()): Promise<SnapshotWrite> {
   return runInPlatformTx(async (tx) => {
     const row = await lockPublication(tx, tenantId);
     if (!row.prevPayload || !row.payload) {
       throw siteError('site_publish_invalid', { issues: [{ sectionId: null, path: 'rollback', lang: null, code: 'required' }] });
     }
     const version = row.version + 1;
-    const out: CenterSitePayload = { ...row.prevPayload, version, publishedAt: now.toISOString() };
+    const out: CenterSitePayload = { ...(await adjust(row.prevPayload)), version, publishedAt: now.toISOString() };
     const payloadBytes = assertPublishable(out);
     await tx.update(sitePublications).set({
       version, payload: out, payloadBytes, prevVersion: row.version, prevPayload: row.payload, publishedAt: now, updatedAt: sql`now()`,

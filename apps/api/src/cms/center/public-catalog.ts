@@ -11,8 +11,10 @@
  *   never   a room (the schedule loses its roomId), a teacher's phone / WhatsApp / share / notes, the group's internal
  *           name / code / notes, a roster, a student, an exact count (enrolled / capacity), a balance.
  *
- * A group is a public course when `group_public.visible`, or every active group under `auto_publish_groups` (an
- * auto-published group without a group_public row gets the slug `group-<id>`); never an archived or closed group, nor
+ * A group is a public course when `group_public.visible`, or — under `auto_publish_groups` — every active group the
+ * center did not hide explicitly (no group_public row, or one with `visible`; an auto-published group without a row gets
+ * the slug `group-<id>`): a group hidden on purpose stays hidden when auto-publish is switched on. Never an archived or
+ * closed group, nor
  * one whose end date passed. A teacher is public when `teacher_profiles.visible` and the teacher is active; their photo
  * only with the teacher's consent (`photo_consent_at`). Media ids are kept only while the item exists. The built
  * snapshot is walked with forbiddenPublicKeys() before it is written (snapshot.ts).
@@ -148,7 +150,7 @@ export async function buildPublicCatalog(conn: TenantConn, settings: CatalogSett
     left join group_public gp on gp.group_id = g.id
     left join teacher_profiles tp on tp.teacher_id = g.teacher_id
     where g.active and g.state <> 'closed' and (g.end_date is null or g.end_date >= ${today}::date)
-      and (coalesce(gp.visible, false) or (${settings.autoPublishGroups}::boolean and g.state = 'active'))
+      and coalesce(gp.visible, ${settings.autoPublishGroups}::boolean and g.state = 'active')
     order by coalesce(gp.sort, 0), g.start_date, g.id`);
 
   const profiles = await rows<ProfileRow>(conn, sql`

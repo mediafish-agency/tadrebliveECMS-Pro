@@ -22,7 +22,7 @@ import { and, desc, eq, ne, sql } from 'drizzle-orm';
 import {
   CENTER_PAGE_KINDS, CENTER_PAGE_TITLES, CENTER_SITE_LIMITS, YOUTUBE_ID_RE, centerDetailPath, centerPagePath, emptyCenterPageDoc, isCenterSlug, stampGuardianConsents,
   type CenterPageDoc, type CenterPageKind, type CenterPublishIssue, type CenterPublishResponse, type CenterSitePageDto, type CenterSitePageListItem,
-  type CmsPageNav, type CmsPublishState, type CmsSaveDraftResponse, type CmsVersionDto, type L, type Lang,
+  type CenterSitePayload, type CmsPageNav, type CmsPublishState, type CmsSaveDraftResponse, type CmsVersionDto, type L, type Lang,
 } from '@ecms/shared';
 import { currentTenant, currentUser, pconn, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import { sitePageVersions, sitePages, users } from '../../db/tenant.schema.js';
@@ -31,13 +31,13 @@ import { rows } from '../../modules/billing/sql.js';
 import { pgError } from '../../registry/write/pg-errors.js';
 import { cmsError } from '../errors.js';
 import { auditDraftSave, jsonChanges, nowIso, sameJson, siteAudit, uid } from './common.js';
-import { markSiteDirtyAfterCommit } from './dirty.js';
 import { siteError } from './errors.js';
 import { CenterMediaService } from './media.service.js';
 import { centerPageIssues, centerSettingsIssues, type CenterLinkContext } from './publish-check.js';
 import { storedCenterDoc, validateCenterDoc, type CreatePageInput, type PublishPageInput, type SavePageDraftInput } from './schemas.js';
 import { loadSettings, type SettingsRow } from './settings.service.js';
-import { buildSitePayload, rollbackSnapshot, writeSnapshot, type SnapshotWrite } from './snapshot.js';
+import { buildSitePayload, liveHeader, rebuildSnapshotData, rollbackSnapshot, writeSnapshot, type SnapshotWrite } from './snapshot.js';
+import { liveCanonical } from './canonical.js';
 
 export type PageRow = typeof sitePages.$inferSelect;
 
@@ -51,6 +51,8 @@ export interface PageMeta {
 const META_KEYS = ['slug', 'title', 'nav', 'langs'] as const;
 type StoredDraft = CenterPageDoc & { _meta?: Partial<PageMeta> };
 
+/** Archived custom pages kept (the oldest beyond it are deleted when a custom page is created). */
+const ARCHIVED_KEPT = 50;
 /** Video posters captured by one draft save (the rest on the next saves). */
 const MAX_POSTERS_PER_SAVE = 2;
 
@@ -117,7 +119,7 @@ export async function loadLinkContext(conn: TenantConn, tenantId: number, catalo
 async function catalogSlugs(conn: TenantConn, s: Pick<SettingsRow, 'autoPublishGroups'>): Promise<{ courses: { slug: string }[]; teachers: { slug: string }[] }> {
   const courses = await rows<{ slug: string }>(conn, sql`
     select coalesce(gp.slug, 'group-' || g.id) as slug from groups g left join group_public gp on gp.group_id = g.id
-    where g.active and g.state <> 'closed' and (coalesce(gp.visible, false) or (${s.autoPublishGroups}::boolean and g.state = 'active'))`);
+    where g.active and g.state <> 'closed' and coalesce(gp.visible, ${s.autoPublishGroups}::boolean and g.state = 'active')`);
   const teachers = await rows<{ slug: string }>(conn, sql`select tp.slug from teacher_profiles tp join teachers t on t.id = tp.teacher_id where tp.visible and t.active`);
   return { courses, teachers };
 }
@@ -312,12 +314,20 @@ export class CenterPagesService {
     const t = currentTenant();
     if (rollback) {
       const out = await runInTx(async (tx) => {
-        await loadSettings(tx, true);
-        const w = await rollbackSnapshot(t.id);
-        await siteAudit(tx, 'site-publication', w.version, 'update', { rollback: [null, w.version] });
-        return w;
+        const settings = await loadSettings(tx, true);
+        const archived = new Set((await tx.select({ id: sitePages.id }).from(sitePages).where(eq(sitePages.status, 'archived'))).map((r) => r.id));
+        await siteAudit(tx, 'site-publication', null, 'update', { rollback: [null, true] });
+        // the older pages and layout; today's data, domain and archive (never a hidden group or a withdrawn consent back)
+        return rollbackSnapshot(t.id, async (prev) => {
+          const pages = prev.pages.filter((p) => !archived.has(p.id));
+          const base: CenterSitePayload = { ...prev, pages, settings: { ...prev.settings, header: liveHeader(prev.settings.header, pages) } };
+          const data = await rebuildSnapshotData(tx, base, settings);
+          return {
+            ...base, catalog: data.catalog, media: data.media, settings: { ...base.settings, showFees: data.showFees, showSeats: data.showSeats },
+            canonicalDomain: await liveCanonical(pconn(), t.id, prev.canonicalDomain), dataRefreshedAt: new Date().toISOString(),
+          };
+        });
       });
-      markSiteDirtyAfterCommit(t.id, 'rollback'); // the catalog of the older snapshot is brought up to date
       return { versionNo: out.version, publishedAt: out.publishedAt, siteVersion: out.version, payloadBytes: out.payloadBytes };
     }
     return runInTx(async (tx) => {
@@ -360,6 +370,10 @@ export async function createPage(tx: TenantConn, input: CreatePageInput & { draf
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('site_pages:custom'))`);
     const [{ n }] = (await tx.execute(sql`select count(*)::int as n from site_pages where kind = 'custom' and status <> 'archived'`)).rows as [{ n: number }];
     if (Number(n) >= CENTER_SITE_LIMITS.maxCustomPages) throw siteError('site_custom_pages_limit', { max: CENTER_SITE_LIMITS.maxCustomPages });
+    // archived custom pages are kept for a while, not for ever: beyond the newest ARCHIVED_KEPT the oldest go (versions with them)
+    await tx.execute(sql`
+      delete from site_pages where id in (
+        select id from site_pages where kind = 'custom' and status = 'archived' order by updated_at desc, id desc offset ${ARCHIVED_KEPT})`);
     const [clash] = await tx.select({ id: sitePages.id }).from(sitePages)
       .where(and(eq(sitePages.kind, 'custom'), ne(sitePages.status, 'archived'), sql`(${sitePages.slug} = ${slug} or ${sitePages.draft} -> '_meta' ->> 'slug' = ${slug})`)).limit(1);
     if (clash) throw cmsError('cms_slug_taken', { slug });

@@ -25,7 +25,7 @@ import { API, cmsRevTag, type CenterSiteSettingsDto, type NavBadges } from '@ecm
 import { AuthModule } from '../../src/auth/auth.module.js';
 import { TokenService } from '../../src/auth/token.service.js';
 import { CenterSiteModule } from '../../src/cms/center/center-site.module.js';
-import { purgeClosedInquiries } from '../../src/cms/center/inquiries.service.js';
+import { CENTER_HOURLY_CAP, limitAddress, purgeClosedInquiries } from '../../src/cms/center/inquiries.service.js';
 import { issueFormToken } from '../../src/commerce/common/form-guard.js';
 import { AllExceptionsFilter } from '../../src/core/http/all-exceptions.filter.js';
 import { configureApp } from '../../src/core/http/app-setup.js';
@@ -243,6 +243,29 @@ describe.skipIf(!env.up)('A5 center site over HTTP', () => {
     await startApp();
     expect((await call('POST', API.publicSite.inquiries, { body: inquiry(), ip })).status).toBe(429);
     expect((await call('POST', API.publicSite.inquiries, { body: inquiry({ phone: same }), ip: '198.51.100.31' })).status).toBe(429);
+  });
+
+  it('a flood from many addresses: past the center’s hourly cap requests are kept as spam, unannounced, same answer', async () => {
+    await c2.db.execute(sql`
+      insert into site_inquiries (kind, student_name, phone_e164, consent, ip_hash)
+      select 'inquiry', 'زائر ' || g, '+2010' || lpad(g::text, 8, '0'), '{}'::jsonb, md5(g::text) from generate_series(1, ${CENTER_HOURLY_CAP}) g`);
+    const r = await call('POST', API.publicSite.inquiries, { body: inquiry(), ip: '192.0.2.99', center: 2 });
+    expect([r.status, r.json]).toEqual([200, { ok: true }]);
+    const row = (await c2.db.execute(sql`select id, status, closed_at from site_inquiries order by id desc limit 1`)).rows[0] as { id: number; status: string; closed_at: Date | null };
+    expect(row.status).toBe('spam');
+    expect(row.closed_at).not.toBeNull();
+    const notified = (await c2.db.execute(sql`select count(*)::int as n from notifications where kind = 'inquiry.new' and (params ->> 'inquiryId')::int = ${row.id}`)).rows[0] as { n: number };
+    expect(notified.n).toBe(0);
+  });
+
+  it('the per-address limit counts an IPv6 address by its /64', () => {
+    expect(limitAddress('2001:db8:1:2:aaaa::1')).toBe('2001:db8:1:2::/64');
+    expect(limitAddress('2001:db8:1:2:bbbb:cccc:dddd:eeee')).toBe('2001:db8:1:2::/64');
+    expect(limitAddress('2001:db8::1')).toBe('2001:db8:0:0::/64');
+    expect(limitAddress('fe80::1%eth0')).toBe('fe80:0:0:0::/64');
+    expect(limitAddress('::ffff:203.0.113.5')).toBe('203.0.113.5');
+    expect(limitAddress('203.0.113.5')).toBe('203.0.113.5');
+    expect(limitAddress(null)).toBeNull();
   });
 
   it('the no-JS form answers 303 back to its page', async () => {

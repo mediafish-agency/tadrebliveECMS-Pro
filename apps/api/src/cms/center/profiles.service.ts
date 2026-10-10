@@ -21,6 +21,7 @@ import { cmsError } from '../errors.js';
 import { jsonChanges, siteAudit } from './common.js';
 import { markSiteDirtyAfterCommit } from './dirty.js';
 import type { GroupPublicInput, TeacherProfileInput } from './schemas.js';
+import { loadSettings } from './settings.service.js';
 
 type TeacherRow = typeof teachers.$inferSelect;
 type ProfileRow = typeof teacherProfiles.$inferSelect;
@@ -61,10 +62,14 @@ function teacherDto(t: TeacherRow, p: ProfileRow | null): TeacherProfileDto & { 
   };
 }
 
-function groupDto(g: Pick<GroupRow, 'id' | 'name'>, p: GroupPublicRow | null): GroupPublicDto & { name: string } {
+/**
+ * A group's public state. Without a group_public row it is visible exactly when auto-publish shows it (an active group
+ * under `auto_publish_groups`), so the first save of its texts keeps it as it was on the site.
+ */
+function groupDto(g: Pick<GroupRow, 'id' | 'name' | 'state'>, p: GroupPublicRow | null, autoPublish: boolean): GroupPublicDto & { name: string } {
   return {
     groupId: g.id,
-    visible: p?.visible ?? false,
+    visible: p?.visible ?? (autoPublish && g.state === 'active'),
     slug: p?.slug ?? `group-${g.id}`,
     title: p?.title ?? emptyL(),
     description: p?.description ?? emptyL(),
@@ -147,19 +152,20 @@ export class CenterProfilesService {
 
   /** GET API.website.groups: every group that is not archived (running first) with its public state (+ `name`). */
   async groups(): Promise<(GroupPublicDto & { name: string })[]> {
-    const list = await tdb().select({ g: { id: groups.id, name: groups.name }, p: groupPublic }).from(groups)
+    const auto = (await loadSettings(tdb())).autoPublishGroups;
+    const list = await tdb().select({ g: { id: groups.id, name: groups.name, state: groups.state }, p: groupPublic }).from(groups)
       .leftJoin(groupPublic, eq(groupPublic.groupId, groups.id))
       .where(eq(groups.active, true))
       .orderBy(sql`case ${groups.state} when 'active' then 0 when 'draft' then 1 else 2 end`, sql`coalesce(${groupPublic.sort}, 0)`, groups.id);
-    return list.map((r) => groupDto(r.g, r.p));
+    return list.map((r) => groupDto(r.g, r.p, auto));
   }
 
   /** GET API.website.group(id) */
   async group(id: number, conn: TenantConn = tdb()): Promise<GroupPublicDto & { name: string }> {
-    const [r] = await conn.select({ g: { id: groups.id, name: groups.name }, p: groupPublic }).from(groups)
+    const [r] = await conn.select({ g: { id: groups.id, name: groups.name, state: groups.state }, p: groupPublic }).from(groups)
       .leftJoin(groupPublic, eq(groupPublic.groupId, groups.id)).where(eq(groups.id, id));
     if (!r) throw cmsError('cms_not_found');
-    return groupDto(r.g, r.p);
+    return groupDto(r.g, r.p, (await loadSettings(conn)).autoPublishGroups);
   }
 
   /** PUT API.website.group(id): how the group shows as a public course (created on the first save). */
@@ -167,10 +173,10 @@ export class CenterProfilesService {
     const tenantId = currentTenant().id;
     const by = currentUser().id;
     return runInTx(async (tx) => {
-      const [g] = await tx.select({ id: groups.id, name: groups.name }).from(groups).where(eq(groups.id, id)).for('update');
+      const [g] = await tx.select({ id: groups.id, name: groups.name, state: groups.state }).from(groups).where(eq(groups.id, id)).for('update');
       if (!g) throw cmsError('cms_not_found');
       const [old] = await tx.select().from(groupPublic).where(eq(groupPublic.groupId, id)).for('update');
-      const base = groupDto(g, old ?? null);
+      const base = groupDto(g, old ?? null, (await loadSettings(tx)).autoPublishGroups);
       const next = {
         visible: input.visible ?? base.visible,
         slug: input.slug ?? base.slug,

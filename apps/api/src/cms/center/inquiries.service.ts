@@ -11,7 +11,9 @@
  *  - limits COUNTED IN THE DATABASE (site_inquiries itself, so they survive restarts and hold across API processes):
  *    SITE_INQUIRY_LIMITS.perHostIpPerHour per daily-salted ip hash within this center ("per host": the center's own
  *    database; all its hosts share it) and perPhonePerDay per mobile — both answer the same 429 inquiry_rate_limited,
- *    so a caller cannot tell which one it hit; one submission per address and per phone at a time (advisory locks);
+ *    so a caller cannot tell which one it hit (an IPv6 address counts by its /64: limitAddress); one submission per
+ *    address and per phone at a time (advisory locks); past CENTER_HOURLY_CAP requests an hour (a flood from many
+ *    addresses) the rest are kept as «غير جاد» without a notification;
  *  - a course is named by its public slug (never a group id); an unknown slug, grade or subject is dropped silently
  *    (the answer never says what exists);
  *  - the row, an audit row (no personal data in it) and the `inquiry.new` notification (users with
@@ -60,6 +62,26 @@ export interface SiteInquiryStudentPrefill {
   subjectId: number | null;
 }
 
+/** Requests a center takes per hour before the rest of the hour's are kept as «غير جاد» without a notification. */
+export const CENTER_HOURLY_CAP = 60;
+
+/**
+ * The address the per-address limit counts: an IPv4 address as it is, an IPv6 one by its /64 (one subscriber's block:
+ * a client rotating addresses inside it is still one client). null without an address.
+ */
+export function limitAddress(ip: string | null | undefined): string | null {
+  if (!ip) return null;
+  const raw = ip.trim().replace(/%.*$/, '');
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(raw);
+  if (mapped) return mapped[1]!;
+  if (!raw.includes(':')) return raw;
+  const [head, tail] = raw.split('::') as [string, string | undefined];
+  const h = head ? head.split(':') : [];
+  const t = tail === undefined ? [] : tail ? tail.split(':') : [];
+  const groups = tail === undefined ? h : [...h, ...Array<string>(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t];
+  return `${groups.slice(0, 4).map((g) => (parseInt(g || '0', 16) || 0).toString(16)).join(':')}::/64`;
+}
+
 /** Refresh the «طلبات الالتحاق» badge counts of `tenantId` once the current transaction committed. */
 function badgesAfterCommit(tenantId: number): void {
   const run = () => invalidateBadgeCache(tenantId);
@@ -78,30 +100,36 @@ export class SiteInquiriesService {
     if (verdict === 'invalid' || verdict === 'too_fast') return 'ignored';
     if (verdict === 'expired') throw siteError('form_rejected', { reason: 'expired' });
     const t = currentTenant();
-    const ih = ipHash(ip, now);
+    const ih = ipHash(limitAddress(ip), now);
     await runInTx(async (tx) => {
       // one submission at a time per address and per phone (always in this order: no deadlock), so parallel posts
       // cannot both pass a count
       if (ih) await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`site_inquiry_ip:${ih}`}))`);
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`site_inquiry:${input.phone}`}))`);
-      const c = await one<{ perIp: number; perPhone: number }>(tx, sql`
+      const c = await one<{ perIp: number; perPhone: number; perCenter: number }>(tx, sql`
         select
           count(*) filter (where ${ih}::text is not null and ip_hash = ${ih} and created_at > ${now}::timestamptz - interval '1 hour')::int as "perIp",
-          count(*) filter (where phone_e164 = ${input.phone} and created_at > ${now}::timestamptz - interval '1 day')::int as "perPhone"
+          count(*) filter (where phone_e164 = ${input.phone} and created_at > ${now}::timestamptz - interval '1 day')::int as "perPhone",
+          count(*) filter (where created_at > ${now}::timestamptz - interval '1 hour')::int as "perCenter"
         from site_inquiries where created_at > ${now}::timestamptz - interval '1 day'`);
       if (Number(c?.perIp ?? 0) >= SITE_INQUIRY_LIMITS.perHostIpPerHour || Number(c?.perPhone ?? 0) >= SITE_INQUIRY_LIMITS.perPhonePerDay) {
         throw siteError('inquiry_rate_limited');
       }
+      // a flood from many addresses: past the center's hourly cap, requests are kept as «غير جاد» (closed now, so the
+      // retention purges them) and nobody is notified — the answer stays the same
+      const flood = Number(c?.perCenter ?? 0) >= CENTER_HOURLY_CAP;
       const refs = await this.resolveRefs(tx, input);
       const row = await one<{ id: number }>(tx, sql`
-        insert into site_inquiries (kind, student_name, guardian_name, phone_e164, guardian_phone_e164, grade_id, subject_id, group_id, message, source_path,
-          utm, consent, ip_hash, lang, created_at, updated_at)
-        values (${input.kind}, ${input.studentName}, ${input.guardianName}, ${input.phone}, ${input.guardianPhone}, ${refs.gradeId}::int, ${refs.subjectId}::int,
-          ${refs.groupId}::int, ${input.message}, ${input.sourcePath}, ${input.utm ? JSON.stringify(input.utm) : null}::jsonb,
-          ${JSON.stringify({ contact: true, at: now.toISOString(), lang: input.lang })}::jsonb, ${ih}, ${input.lang}, ${now}, ${now})
+        insert into site_inquiries (kind, status, closed_at, student_name, guardian_name, phone_e164, guardian_phone_e164, grade_id, subject_id, group_id,
+          message, source_path, utm, consent, ip_hash, lang, created_at, updated_at)
+        values (${input.kind}, ${flood ? 'spam' : 'new'}, ${flood ? now : null}::timestamptz, ${input.studentName}, ${input.guardianName}, ${input.phone},
+          ${input.guardianPhone}, ${refs.gradeId}::int, ${refs.subjectId}::int, ${refs.groupId}::int, ${input.message}, ${input.sourcePath},
+          ${input.utm ? JSON.stringify(input.utm) : null}::jsonb, ${JSON.stringify({ contact: true, at: now.toISOString(), lang: input.lang })}::jsonb,
+          ${ih}, ${input.lang}, ${now}, ${now})
         returning id`);
       const id = Number(row!.id);
-      await siteAudit(tx, 'site-inquiry', id, 'create', { kind: [null, input.kind], sourcePath: [null, input.sourcePath] });
+      await siteAudit(tx, 'site-inquiry', id, 'create', { kind: [null, input.kind], sourcePath: [null, input.sourcePath], ...(flood ? { status: [null, 'spam'] as [unknown, unknown] } : {}) });
+      if (flood) return;
       await notify({
         kind: 'inquiry.new', params: { inquiryId: id, name: input.studentName, kind: input.kind satisfies SiteInquiryKind }, link: `/m/site-inquiry/${id}`,
         ref: { inquiryId: id }, audience: { perms: ['site-inquiry:read'], excludeTeacherLimited: true }, actorId: null,
@@ -120,6 +148,7 @@ export class SiteInquiriesService {
       const g = await one<{ id: number; gradeId: number; subjectId: number }>(tx, sql`
         select g.id, g.grade_id as "gradeId", g.subject_id as "subjectId" from groups g left join group_public gp on gp.group_id = g.id
         where g.active and g.state <> 'closed' and (gp.slug = ${input.courseSlug} or (gp.group_id is null and 'group-' || g.id = ${input.courseSlug}))
+          and coalesce(gp.visible, (select auto_publish_groups from site_settings where id = 1) and g.state = 'active')
         limit 1`);
       if (g) [groupId, gradeId, subjectId] = [Number(g.id), Number(g.gradeId), Number(g.subjectId)];
     }

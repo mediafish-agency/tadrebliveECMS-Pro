@@ -156,13 +156,15 @@ describe.skipIf(!env.up)('A5 website pages and their rules', () => {
     expect(JSON.stringify(list)).not.toContain('01099998888');
   });
 
-  it('«تفعيل الموقع» is a publisher’s decision: an editor without site:publish cannot switch it', async () => {
+  it('«تفعيل الموقع» and the catalog’s visibility are a publisher’s decisions: an editor without site:publish cannot change them', async () => {
     const editor = { ...c.users.admin.actor, roles: ['custom'], perms: new Set(['site:edit']) };
     const s = await asAdmin(() => settings.get());
     const refused = await runWithContext(centerCtx(env, c, editor), () => failure(settings.save(s.draftRev, { enabled: true })));
     expect(refused).toMatchObject({ status: 403 });
-    const fine = await runWithContext(centerCtx(env, c, editor), () => settings.save(s.draftRev, { showSeats: false }));
-    expect(fine.showSeats).toBe(false);
+    // the catalog's visibility settings go live with the next refresh: a publisher's too
+    expect(await runWithContext(centerCtx(env, c, editor), () => failure(settings.save(s.draftRev, { showSeats: false })))).toMatchObject({ status: 403 });
+    const fine = await runWithContext(centerCtx(env, c, editor), () => settings.save(s.draftRev, { footer: { text: L('جميع الحقوق محفوظة'), links: [] } }));
+    expect(fine.footer.text.ar).toBe('جميع الحقوق محفوظة');
   });
 
   it('generateStarterSite (the signup hook) works outside a request and is idempotent', async () => {

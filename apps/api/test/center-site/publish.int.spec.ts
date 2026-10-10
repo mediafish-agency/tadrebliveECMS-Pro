@@ -19,6 +19,10 @@ import {
   CENTER_PUBLIC_FORBIDDEN_KEYS, CENTER_SITE_LIMITS, forbiddenPublicKeys, newCenterSection, siteScopeForTenant,
   type CenterPageDoc, type CenterSitePayload, type PublicCourse,
 } from '@ecms/shared';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { TEST_FILES_DIR } from '../cms/cms-test-env.js';
+import { png } from '../helpers/images.js';
 import { openSiteTestEnv, asUser, failure, mkGroup, enrollN, type Center } from './fixtures.js';
 import { recordSitePurges, type SitePurgeRecorder } from '../fakes/fake-site-purge.js';
 import { CenterMediaService } from '../../src/cms/center/media.service.js';
@@ -44,6 +48,7 @@ let purges: SitePurgeRecorder;
 
 const admin = () => c.users.admin;
 const asAdmin = <T>(fn: () => Promise<T>) => asUser(env, c, admin(), fn);
+const L = (ar: string) => ({ ar, en: '' });
 const publication = async () => (await env.platform.select().from(sitePublications).where(eq(sitePublications.tenantId, c.tenant.id)))[0];
 const pageId = async (kind: string) => (await asAdmin(() => pages.list())).find((p) => p.kind === kind)!.id;
 
@@ -154,14 +159,21 @@ describe.skipIf(!env.up)('A5 center site — publish → snapshot', () => {
   });
 
   it('fees, auto-published groups and the photo consent follow the settings', async () => {
+    const hidden = await mkGroup(c, { name: 'مجموعة خاصة' });
+    await asAdmin(() => profiles.saveGroup(hidden, { visible: false, slug: 'private-group' }));
+    const fresh = await mkGroup(c, { name: 'مجموعة جديدة' });
+    expect((await asAdmin(() => profiles.group(fresh))).visible).toBe(false); // auto-publish off: not shown
     await asAdmin(async () => settings.save((await settings.get()).draftRev, { autoPublishGroups: true }));
+    expect((await asAdmin(() => profiles.group(fresh))).visible).toBe(true); // shown by auto-publish
+    await asAdmin(() => profiles.saveGroup(fresh, { title: L('مجموعة جديدة للعامة') })); // a first save keeps it shown
     await asAdmin(() => profiles.saveGroup(visibleGroup, { showFee: true }));
     await asAdmin(() => profiles.saveTeacher(c.teacherId, { photoConsent: true }));
     const home = await pageId('home');
     await asAdmin(async () => pages.publishPage(home, { draftRev: (await pages.get(home)).draftRev }));
     const p = (await publication())!.payload as CenterSitePayload;
     expect(p.version).toBe(2);
-    expect(p.catalog.courses.map((x) => x.slug).sort()).toEqual(['group-' + autoGroup, 'math-sec3'].sort());
+    // a group hidden on purpose stays hidden when auto-publish is switched on
+    expect(p.catalog.courses.map((x) => x.slug).sort()).toEqual(['group-' + autoGroup, `group-${fresh}`, 'math-sec3'].sort());
     const math = p.catalog.courses.find((x) => x.slug === 'math-sec3')!;
     expect(math.fee).toEqual({ amount: 300, type: 'monthly' }); // the group's override
     const auto = p.catalog.courses.find((x) => x.slug === `group-${autoGroup}`)!;
@@ -251,6 +263,8 @@ describe.skipIf(!env.up)('A5 center site — publish → snapshot', () => {
     const after = await publication();
     expect(after!.version).toBe(before!.version + 1);
     expect(JSON.stringify(after!.payload)).toContain('عنوان جديد للمركز');
+    // the math group is hidden meanwhile: the rollback brings the old pages back, never the old catalog
+    await asAdmin(() => profiles.saveGroup(visibleGroup, { visible: false }));
     const rb = await asAdmin(() => pages.publishSite(true));
     const rolled = await publication();
     expect(rb.siteVersion).toBe(after!.version + 1); // versions only grow
@@ -258,6 +272,9 @@ describe.skipIf(!env.up)('A5 center site — publish → snapshot', () => {
     expect(rolled!.prevVersion).toBe(after!.version);
     expect(JSON.stringify(rolled!.payload)).not.toContain('عنوان جديد للمركز');
     expect((rolled!.payload as CenterSitePayload).version).toBe(rolled!.version);
+    expect((rolled!.payload as CenterSitePayload).catalog.courses.some((x) => x.slug === 'math-sec3')).toBe(false);
+    expect((rolled!.payload as CenterSitePayload).pages.some((x) => x.slug.startsWith('big-'))).toBe(false); // archived since
+    await asAdmin(() => profiles.saveGroup(visibleGroup, { visible: true }));
     const audit = await c.db.execute(sql`select count(*)::int as n from audit_log where model = 'site-publication'`);
     expect((audit.rows[0] as { n: number }).n).toBeGreaterThanOrEqual(1);
   });
@@ -298,8 +315,24 @@ describe.skipIf(!env.up)('A5 center site — publish → snapshot', () => {
     expect(out.siteVersion).toBe((await publication())!.version);
     const st = await asAdmin(() => status.status());
     expect(st).toMatchObject({ enabled: true, published: true, availability: { available: true, reason: null } });
-    await asAdmin(() => settings.save(on.draftRev, { enabled: false }));
+    const off = await asAdmin(() => settings.save(on.draftRev, { enabled: false }));
     expect((await publication())!.published).toBe(false);
+    // a takedown that did not happen (e.g. the platform write failed) is retried by saving «off» again
+    await env.platform.update(sitePublications).set({ published: true }).where(eq(sitePublications.tenantId, c.tenant.id));
+    await asAdmin(() => settings.save(off.draftRev, { enabled: false }));
+    expect((await publication())!.published).toBe(false);
+  });
+
+  it('the logo is published as a clean file of the site, never as stored bytes that fail the check', async () => {
+    await c.db.execute(sql`insert into center_logo (id, data, mime, etag, width, height) values (1, ${png(32, 32)}, 'image/png', 'e1', 32, 32)
+      on conflict (id) do update set data = excluded.data, mime = excluded.mime`);
+    await asAdmin(() => pages.publishSite());
+    const url = ((await publication())!.payload as CenterSitePayload).center.logoUrl!;
+    expect(url).toMatch(new RegExp(`^/files/t${c.tenant.id}/[0-9a-f]{2}/[0-9a-f]{64}-logo\\.png$`));
+    expect(existsSync(join(TEST_FILES_DIR, url.replace(/^\/files\//, '')))).toBe(true);
+    await c.db.execute(sql`update center_logo set data = ${Buffer.from('not an image at all')} where id = 1`);
+    await asAdmin(() => pages.publishSite());
+    expect(((await publication())!.payload as CenterSitePayload).center.logoUrl).toBeNull();
   });
 
   it('every edit and publish is audited', async () => {
@@ -311,7 +344,7 @@ describe.skipIf(!env.up)('A5 center site — publish → snapshot', () => {
     expect(got['site-settings.update']).toBeGreaterThanOrEqual(3);
     expect(got['site-publication.update']).toBeGreaterThanOrEqual(1);
     expect(got['teacher-profile.create']).toBe(1);
-    expect(got['group-public.create']).toBe(1);
+    expect(got['group-public.create']).toBe(3);
   });
 
   it('the preview renders a draft through the site-kit seam (null for a missing page)', async () => {
