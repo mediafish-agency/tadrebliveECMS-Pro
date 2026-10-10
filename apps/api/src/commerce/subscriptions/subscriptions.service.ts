@@ -400,6 +400,9 @@ export class SubscriptionsService {
             const price = period ? await activePrice(p.id, period, tx) : null;
             if (when === 'renewal') {
               if (s.billingMode !== 'invoice' || !period || !price) throw invalid('renewal_needs_price');
+              // at the renewal only the period (price) of the SAME plan changes: the renewal is issued for the subscription's
+              // plan (the issuer refuses another plan's price), so another plan would never renew — that change is «now»
+              if (p.id !== s.planId) throw invalid('renewal_same_plan');
               patch = { nextPriceId: price.id };
             } else if (s.billingMode === 'free') {
               patch = toTrial(p, period);

@@ -212,8 +212,8 @@ export class SubscriptionBilling {
 
   /**
    * The voids the lock / cancellation could not do (a payment was pending then): locked / ended subscriptions with a
-   * live initial / renewal, cancelled ones with a live renewal — once no payment is under way. Each in its own
-   * transaction under the row lock.
+   * live initial / renewal, cancelled or cancelling (active, cancel_at_period_end) ones with a live renewal — once no
+   * payment is under way. Each in its own transaction under the row lock.
    */
   async voidSweep(now: Date = new Date()): Promise<{ checked: number; queued: number; pending: number }> {
     const out = { checked: 0, queued: 0, pending: 0 };
@@ -222,7 +222,8 @@ export class SubscriptionBilling {
     const r = await runInPlatformTx((tx) => tx.execute(sql`
       select s.id from subscriptions s join billing_invoices i on i.subscription_id = s.id
        where s.billing_mode = 'invoice' and i.environment = ${env} and i.state in ('pending', 'open')
-         and ((s.state in ('locked', 'ended') and i.kind in ('initial', 'renewal')) or (s.state = 'cancelled' and i.kind = 'renewal'))
+         and ((s.state in ('locked', 'ended') and i.kind in ('initial', 'renewal'))
+           or ((s.state = 'cancelled' or (s.state = 'active' and s.cancel_at_period_end)) and i.kind = 'renewal'))
        order by s.id`));
     for (const row of r.rows as { id: number }[]) {
       out.checked++;
@@ -234,7 +235,10 @@ export class SubscriptionBilling {
           if (live) out.pending++;
           return;
         }
+        // re-checked under the lock: a payment or «الإبقاء على الاشتراك» may have come in since the select
+        const cancelling = s.state === 'cancelled' || (s.state === 'active' && s.cancelAtPeriodEnd);
         const locked = s.state === 'locked' || s.state === 'ended';
+        if (!locked && !cancelling) return;
         const v = await this.voidLive(tx, s, locked ? 'lock' : 'owner', 'system', locked ? ['initial', 'renewal'] : ['renewal']);
         for (const x of v) if (x.result === 'queued') out.queued++;
         else if (x.result === 'payment_pending') out.pending++;

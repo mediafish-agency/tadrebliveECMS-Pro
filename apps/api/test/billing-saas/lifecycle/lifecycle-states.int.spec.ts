@@ -288,6 +288,51 @@ describe.skipIf(!h.up)('B3 lifecycle with billing ON (integration, real sink)', 
     expect(await access(c.tenantId)).toBe('billing_only');
   });
 
+  it('cancel while a Pay-at-Fawry reference is live: the renewal stays (paying it keeps the subscription); once the reference expires the sweep voids it (`owner`)', async () => {
+    const E = addDays(today, 5);
+    const c = await paidCenter(E);
+    const r = await renewed(c);
+    const ref = (await invoice(r.invoiceId)).ref;
+    const live = { method: 'pay_at_fawry', reference: '9100200301', expires_at: new Date(Date.now() + DAY).toISOString() };
+    h.odoo.fake.pending(ref, { method: 'pay_at_fawry', reference: live.reference, expiresAt: live.expires_at });
+    await platformDb().execute(sql`update billing_invoices set pending_reference = ${JSON.stringify(live)}::jsonb where id = ${r.invoiceId}`);
+    await subs.setCancelAtPeriodEnd(c.tenantId, 7, { cancel: true }, lb.cancelHooks());
+    const [note] = (await events(c.subscriptionId, 'note')).filter((e) => e.reason === 'cancel_at_period_end');
+    expect(note!.details).toMatchObject({ billing: { voids: [{ invoiceId: r.invoiceId, result: 'payment_pending' }] } });
+    expect((await invoice(r.invoiceId)).state).toBe('open');
+    // still live: the sweep leaves it
+    expect(await lb.voidSweep()).toMatchObject({ queued: 0 });
+    // the reference expires (Odoo drops the transaction)
+    h.odoo.fake.invoices.get(ref)!.pending_transactions.length = 0;
+    await platformDb().execute(sql`update billing_invoices set pending_reference = ${JSON.stringify({ ...live, expires_at: new Date(Date.now() - 60_000).toISOString() })}::jsonb where id = ${r.invoiceId}`);
+    // «keep» before the sweep: nothing to void any more
+    await subs.setCancelAtPeriodEnd(c.tenantId, 7, { cancel: false }, lb.cancelHooks());
+    expect(await lb.voidSweep()).toMatchObject({ queued: 0 });
+    expect((await invoice(r.invoiceId)).state).toBe('open');
+    // cancelled again — the hook voids it at once now; with the hook missing (a crash in between), the sweep does
+    await subs.setCancelAtPeriodEnd(c.tenantId, 7, { cancel: true });
+    expect((await sub(c.subscriptionId)).cancelAtPeriodEnd).toBe(true);
+    expect(await lb.voidSweep()).toMatchObject({ queued: 1 });
+    await worker.drain();
+    expect(await invoice(r.invoiceId)).toMatchObject({ state: 'cancelled', cancelReason: 'owner' });
+    expect(await sub(c.subscriptionId)).toMatchObject({ state: 'active', cancelAtPeriodEnd: true, currentPeriodEnd: E });
+  });
+
+  it('set-plan at the renewal changes the period of the SAME plan only (another plan would never renew: «now»)', async () => {
+    const c = await paidCenter(addDays(today, 20));
+    const [pro] = await platformDb().execute(sql`insert into plans (code, name, billable, is_public) values ('b3pro', '{"ar":"احترافي","en":"Pro"}'::jsonb, true, false)
+      on conflict (code) do update set active = true returning id`).then((x) => x.rows as { id: number }[]);
+    await platformDb().execute(sql`insert into plan_prices (plan_id, period, amount_gross) select ${pro!.id}, 'year', 22800
+      where not exists (select 1 from plan_prices where plan_id = ${pro!.id} and period = 'year' and active)`);
+    const admin = await h.adminToken();
+    const hooks = lb.overrideHooks((why) => new Error(why));
+    await expect(subs.override(c.tenantId, 'set-plan', { reason: 'ترقية', planCode: 'b3pro', period: 'year', when: 'renewal' }, admin.id, hooks))
+      .rejects.toMatchObject({ response: { code: 'subscription_override_invalid', details: { why: 'renewal_same_plan' } } });
+    expect(await sub(c.subscriptionId)).toMatchObject({ nextPriceId: null });
+    await subs.override(c.tenantId, 'set-plan', { reason: 'سنوي', planCode: 'standard', period: 'year', when: 'renewal' }, admin.id, hooks);
+    expect(await sub(c.subscriptionId)).toMatchObject({ nextPriceId: price.year });
+  });
+
   it('cancel is refused without a running paid period (a trial, past_due, founding)', async () => {
     const t = await h.center({ trialEndsAt: addDays(today, 5) });
     await expect(subs.setCancelAtPeriodEnd(t.tenantId, 1, { cancel: true })).rejects.toMatchObject({ response: { code: 'subscription_override_invalid', details: { why: 'not_active' } } });
