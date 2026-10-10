@@ -52,14 +52,25 @@ describe.skipIf(!h.up)('B3 lifecycle, day by day (time travel, the real tick)', 
   const E = day(7);
 
   const worker = () => h.app.get(BillingWorker);
-  /** the callbacks answered and every billing op of this environment finished (the worker defers a create_invoice briefly) */
+  /**
+   * The callbacks answered and every billing op finished. A slow machine (the whole suite in parallel) can time an
+   * Odoo call out and put its op on a backoff: those are run now (runNow ignores the backoff), so the clock never waits.
+   */
   const settleAll = async () => {
-    await eventually(async () => {
-      await h.odoo.fake.settle();
-      await worker().drain();
-      const r = await platformDb().execute(sql`select count(*)::int as n from billing_ops where state in ('pending', 'in_flight', 'in_doubt')`);
-      return (r.rows[0] as { n: number }).n === 0;
-    }, 30_000, 200);
+    const left = async () => (await platformDb().execute(sql`select id, kind, state, attempts, last_error from billing_ops
+      where state in ('pending', 'in_flight', 'in_doubt') order by next_attempt_at, id`)).rows as { id: number; kind: string; state: string }[];
+    try {
+      await eventually(async () => {
+        await h.odoo.fake.settle();
+        await worker().drain();
+        const ops = await left();
+        if (!ops.length) return true;
+        await worker().runNow(ops.map((o) => Number(o.id)), 10_000);
+        return false;
+      }, 60_000, 100);
+    } catch (e) {
+      throw new Error(`billing ops not settled: ${JSON.stringify(await left())}`, { cause: e });
+    }
   };
   const subOf = (c: Center) => h.subscriptionOf(c.subscriptionId);
   const invoicesOf = (c: Center) => platformDb().select().from(saasInvoices).where(eq(saasInvoices.subscriptionId, c.subscriptionId)).orderBy(saasInvoices.id);

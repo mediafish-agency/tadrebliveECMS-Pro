@@ -46,10 +46,17 @@ describe.skipIf(!h.up)('B3 money flow end to end (HTTP, signed callbacks, the re
     expect(r.status, path).toBe(200);
     return r.json() as Promise<unknown>;
   };
+  /** the worker's due ops, then any op a timeout put on a backoff (a slow machine): runNow ignores the backoff */
+  const drainAll = async () => {
+    await worker.drain();
+    const r = await platformDb().execute(sql`select id from billing_ops where state in ('pending', 'in_doubt') order by next_attempt_at, id`);
+    const ids = (r.rows as { id: number }[]).map((x) => Number(x.id));
+    if (ids.length) await worker.runNow(ids, 10_000);
+  };
   /** every callback in flight answered, the worker's due ops done, the post-commit kicks finished */
   const quiet = async () => {
     await h.odoo.fake.settle();
-    await worker.drain();
+    await drainAll();
     await kicks.idle();
   };
   const sub = (id: number) => h.subscriptionOf(id);
@@ -104,7 +111,11 @@ describe.skipIf(!h.up)('B3 money flow end to end (HTTP, signed callbacks, the re
 
     // the payer pays on Odoo's page; Odoo rings the doorbell (signed, over HTTP); the worker pulls and applies
     await fakeCtl('/__pay', { ref, method: 'card' });
-    await eventually(async () => (await sub(c.subscriptionId)).state === 'active');
+    await eventually(async () => {
+      await h.odoo.fake.settle();
+      await drainAll();
+      return (await sub(c.subscriptionId)).state === 'active';
+    });
     await quiet();
 
     const periodEnd = saasPeriodEnd(addDays(T, 1), 'month');
@@ -149,7 +160,7 @@ describe.skipIf(!h.up)('B3 money flow end to end (HTTP, signed callbacks, the re
     const [issued] = await events(c.subscriptionId, 'invoice_issued');
     const invoiceId = Number(issued!.details['invoiceId']);
     await eventually(async () => {
-      await worker.drain();
+      await drainAll();
       return (await platformDb().execute(sql`select 1 from billing_invoices where id = ${invoiceId} and state = 'open'`)).rows.length > 0;
     });
     await lifecycle.tick();
@@ -172,7 +183,11 @@ describe.skipIf(!h.up)('B3 money flow end to end (HTTP, signed callbacks, the re
       fakeCtl('/__callbacks/flush'),
     ]);
     expect(refresh.status).toBe(200);
-    await eventually(async () => (await sub(c.subscriptionId)).currentPeriodEnd === open.pe);
+    await eventually(async () => {
+      await h.odoo.fake.settle();
+      await drainAll();
+      return (await sub(c.subscriptionId)).currentPeriodEnd === open.pe;
+    });
     await quiet();
     await fakeCtl('/__callbacks/flush'); // nothing held any more
     await quiet();

@@ -53,9 +53,16 @@ describe.skipIf(!h.up)('B3 lifecycle with billing ON (integration, real sink)', 
   /** a moment of a Cairo date (noon there) */
   const at = (date: string): Date => new Date(`${date}T10:00:00Z`);
 
+  /** the worker's due ops, then any op a timeout put on a backoff (a slow machine): runNow ignores the backoff */
+  const drainAll = async () => {
+    await worker.drain();
+    const r = await platformDb().execute(sql`select id from billing_ops where state in ('pending', 'in_doubt') order by next_attempt_at, id`);
+    const ids = (r.rows as { id: number }[]).map((x) => Number(x.id));
+    if (ids.length) await worker.runNow(ids, 10_000);
+  };
   const settle = async () => {
     await h.odoo.fake.settle();
-    await worker.drain();
+    await drainAll();
   };
   /** the Odoo ping moved to `now` (RESTRICT_OK: a healthy ping within 24 h of the tick) */
   const pingAt = (now: Date, ok = true) => platformDb().execute(sql`update billing_cursor set last_ping_at = ${now}, last_ping_ok = ${ok} where id = 1`);
@@ -89,7 +96,7 @@ describe.skipIf(!h.up)('B3 lifecycle with billing ON (integration, real sink)', 
     const c = await h.center({ state: 'active', currentPeriodEnd: end });
     await platformDb().execute(sql`update subscriptions set price_id = ${price[period]}, period = ${period}, current_period_start = ${addDays(end, -27)}::date where id = ${c.subscriptionId}`);
     await billing.saveDetails(c.tenantId, 1, details);
-    await worker.drain();
+    await drainAll();
     return c;
   };
   /** its renewal issued and created in Odoo (open, with a pay link) */
@@ -98,7 +105,7 @@ describe.skipIf(!h.up)('B3 lifecycle with billing ON (integration, real sink)', 
     if (r.kind !== 'issued') throw new Error(`renewal not issued: ${JSON.stringify(r)}`);
     // the worker defers a create_invoice while the customer / product upsert of the same drain is in flight: drain again
     await eventually(async () => {
-      await worker.drain();
+      await drainAll();
       return (await invoice(r.invoiceId)).state !== 'pending';
     });
     expect((await invoice(r.invoiceId)).state).toBe('open');
@@ -227,7 +234,7 @@ describe.skipIf(!h.up)('B3 lifecycle with billing ON (integration, real sink)', 
     expect(await access(c.tenantId)).toBe('billing_only');
     const [locked] = (await events(c.subscriptionId, 'state_changed')).filter((e) => e.toState === 'locked');
     expect(locked!.details).toMatchObject({ event: 'read_only_end', voids: [{ invoiceId: r.invoiceId, kind: 'renewal', result: 'queued' }] });
-    await worker.drain();
+    await drainAll();
     expect(await invoice(r.invoiceId)).toMatchObject({ state: 'cancelled', cancelReason: 'lock' });
     expect(h.sink.voided).toEqual([expect.objectContaining({ invoiceId: r.invoiceId, reason: 'lock' })]);
     // no renewal while locked
@@ -261,7 +268,7 @@ describe.skipIf(!h.up)('B3 lifecycle with billing ON (integration, real sink)', 
     expect(await sub(c.subscriptionId)).toMatchObject({ state: 'active', cancelAtPeriodEnd: true });
     const [note] = (await events(c.subscriptionId, 'note')).filter((e) => e.reason === 'cancel_at_period_end');
     expect(note).toMatchObject({ actor: 'owner:7', details: { cancel: true, periodEnd: E, feedback: 'نغلق المركز في الصيف', billing: { voids: [{ invoiceId: r1.invoiceId, result: 'queued' }] } } });
-    await worker.drain();
+    await drainAll();
     expect(await invoice(r1.invoiceId)).toMatchObject({ state: 'cancelled', cancelReason: 'owner' });
     expect(await lb.renew(c.subscriptionId)).toEqual({ kind: 'skip', why: 'not_due' });
     // idempotent
@@ -273,7 +280,7 @@ describe.skipIf(!h.up)('B3 lifecycle with billing ON (integration, real sink)', 
     expect(r2.periodStart).toBe(addDays(E, 1));
     expect(r2.invoiceId).not.toBe(r1.invoiceId);
     await subs.setCancelAtPeriodEnd(c.tenantId, 7, { cancel: true }, lb.cancelHooks());
-    await worker.drain();
+    await drainAll();
     expect((await invoice(r2.invoiceId)).state).toBe('cancelled');
 
     // the period ends: cancelled, read-only for the export
@@ -313,7 +320,7 @@ describe.skipIf(!h.up)('B3 lifecycle with billing ON (integration, real sink)', 
     await subs.setCancelAtPeriodEnd(c.tenantId, 7, { cancel: true });
     expect((await sub(c.subscriptionId)).cancelAtPeriodEnd).toBe(true);
     expect(await lb.voidSweep()).toMatchObject({ queued: 1 });
-    await worker.drain();
+    await drainAll();
     expect(await invoice(r.invoiceId)).toMatchObject({ state: 'cancelled', cancelReason: 'owner' });
     expect(await sub(c.subscriptionId)).toMatchObject({ state: 'active', cancelAtPeriodEnd: true, currentPeriodEnd: E });
   });
@@ -350,7 +357,7 @@ describe.skipIf(!h.up)('B3 lifecycle with billing ON (integration, real sink)', 
     const hooks = lb.overrideHooks((why) => new Error(why));
     await subs.override(c.tenantId, 'set-plan', { reason: 'طلب المالك', planCode: 'standard', period: 'year', when: 'renewal' }, admin.id, hooks);
     expect(await sub(c.subscriptionId)).toMatchObject({ nextPriceId: price.year, priceId: price.month, period: 'month' });
-    await worker.drain();
+    await drainAll();
     expect(await invoice(r1.invoiceId)).toMatchObject({ state: 'cancelled', cancelReason: 'plan_change' });
     expect(h.sink.voided).toEqual([expect.objectContaining({ invoiceId: r1.invoiceId, reason: 'plan_change', kind: 'renewal' })]);
     const r2 = await renewed(c);
@@ -370,7 +377,7 @@ describe.skipIf(!h.up)('B3 lifecycle with billing ON (integration, real sink)', 
     const r = await renewed(c);
     const admin = await h.adminToken();
     await subs.override(c.tenantId, 'set-founding', { reason: 'مركز مؤسس', founding: true }, admin.id, lb.overrideHooks((why) => new Error(why)));
-    await worker.drain();
+    await drainAll();
     expect(await invoice(r.invoiceId)).toMatchObject({ state: 'cancelled', cancelReason: 'admin' });
     expect(await sub(c.subscriptionId)).toMatchObject({ billingMode: 'free', state: 'active', currentPeriodEnd: null });
 
@@ -528,7 +535,7 @@ describe.skipIf(!h.up)('B3 lifecycle with billing ON (integration, real sink)', 
     await billing.saveDetails(c.tenantId, 1, details);
     const co = await billing.checkout(c.tenantId, 1, 'month');
     await billing.checkout(c.tenantId, 1, 'year');
-    await worker.drain();
+    await drainAll();
     expect(h.sink.voided).toEqual([expect.objectContaining({ ref: co.invoice.ref, reason: 'plan_change' })]);
     expect((await sub(c.subscriptionId)).payOfferedAt).toBeNull();
     expect((await events(c.subscriptionId, 'note')).map((e) => e.reason)).toContain('pay_offer_forgotten');
@@ -561,7 +568,10 @@ describe.skipIf(!h.up)('B3 lifecycle with billing ON (integration, real sink)', 
     h.odoo.fake.pay((await invoice(rd.invoiceId)).ref);
     await h.odoo.fake.settle();
     await Promise.all([worker.drain(), tickOne(d.subscriptionId, new Date()), lb.renew(d.subscriptionId), lb.renew(d.subscriptionId)]);
-    await eventually(async () => (await invoice(rd.invoiceId)).state === 'paid');
+    await eventually(async () => {
+      await drainAll();
+      return (await invoice(rd.invoiceId)).state === 'paid';
+    });
     expect(await events(d.subscriptionId, 'paid')).toHaveLength(1);
     expect(await sub(d.subscriptionId)).toMatchObject({ state: 'active', currentPeriodEnd: rd.periodEnd });
     expect(h.sink.paid.filter((p) => p.invoiceId === rd.invoiceId)).toHaveLength(1);
