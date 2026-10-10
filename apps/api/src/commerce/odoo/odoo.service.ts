@@ -39,6 +39,11 @@ import {
 /** How long OTP delivery stays "unavailable" after Odoo refused it (not installed, credentials): no call meanwhile. */
 const UNAVAILABLE_MS = 10 * 60_000;
 const PING_FRESH_MS = 24 * 3600_000;
+/**
+ * A `billing_paused` alert bumped this recently means the billing worker is paused (it re-raises it on every pause, the
+ * probe cycle is 5 minutes): billingReady() is false meanwhile (R1-F4 — a payment may be waiting behind the pause).
+ */
+export const BILLING_PAUSE_FRESH_MS = 10 * 60_000;
 
 export interface OdooOtpDelivery {
   sent: boolean;
@@ -221,14 +226,24 @@ export class OdooService {
 
   /**
    * TransitionContext.billingReady (§4.2 rule 1; B3's RESTRICT_OK): billing enabled in platform_settings, no
-   * BILLING_KILL_SWITCH, and a successful ping within 24 h that passed the billing checklist (portal payment enabled
-   * included; in production every provider `enabled`, D4) — read from billing_cursor (pingReady).
+   * BILLING_KILL_SWITCH, a successful ping within 24 h that passed the billing checklist (portal payment enabled
+   * included; in production every provider `enabled`, D4) — read from billing_cursor (pingReady) — and the billing
+   * worker not paused: no unacknowledged `billing_paused` alert raised or bumped in the last 10 minutes (R1-F4; the
+   * pause itself lives in the worker's memory, the alert is what every process sees).
    */
   async billingReady(conn: PlatformConn = platformConn(), now: Date = new Date()): Promise<boolean> {
     if (env().BILLING_KILL_SWITCH) return false;
     const billing = await getSetting('billing', conn);
     if (!billing.enabled) return false;
-    return this.pingReady(conn, now);
+    if (!(await this.pingReady(conn, now))) return false;
+    return !(await this.recentlyPaused(conn, now));
+  }
+
+  /** An open `billing_paused` alert bumped within BILLING_PAUSE_FRESH_MS of `now`. */
+  async recentlyPaused(conn: PlatformConn = platformConn(), now: Date = new Date()): Promise<boolean> {
+    const since = new Date(now.getTime() - BILLING_PAUSE_FRESH_MS);
+    const r = await conn.execute(sql`select 1 from ops_alerts where kind = 'billing_paused' and acked_at is null and last_at > ${since} and last_at <= ${new Date(now.getTime() + 60_000)} limit 1`);
+    return r.rows.length > 0;
   }
 
   /** false while a recent refusal (not installed / credentials) says Odoo cannot deliver codes. */

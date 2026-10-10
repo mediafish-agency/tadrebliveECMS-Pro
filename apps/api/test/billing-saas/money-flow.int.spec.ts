@@ -246,7 +246,9 @@ describe.skipIf(!h.up)('B1 money paths (integration, fake Odoo)', () => {
     expect((await alerts('billing_paused')).some((a) => a.subject === 'environment_not_configured' && a.severity === 'critical')).toBe(true);
     const [op] = await platformDb().select().from(saasBillingOps).where(and(eq(saasBillingOps.tenantId, d.tenantId), eq(saasBillingOps.kind, 'create_invoice')));
     expect(op!.state).toBe('pending'); // kept, resent with the same key once Odoo is healthy
-    expect(op!.attempts).toBe(0); // a pause does not count as an attempt
+    // a pause counts as an attempt (R1-F4): an op that pauses billing after every healthy probe ends dead, never loops
+    expect(op!.attempts).toBe(1);
+    expect(worker.paused?.writesOnly).toBe(true); // a write's own data: the pulls go on
   });
 
   it('a pending Pay-at-Fawry reference → «إلغاء الرقم المرجعي» → paid by card', async () => {

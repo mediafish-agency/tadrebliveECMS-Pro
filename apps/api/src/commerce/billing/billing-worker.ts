@@ -13,7 +13,12 @@
  *     new state through apply.ts.
  *
  * Answers: success → done (+ apply); an error envelope → ODOO_ERROR_ACTIONS: `pause` (credentials / configuration /
- * no Phase 2 addon: every billing call stops, a critical billing_paused alert, a ping probe every 5 minutes resumes),
+ * no Phase 2 addon: every billing call stops, a critical billing_paused alert, a ping probe every 5 minutes resumes; a
+ * write answered `environment_not_configured` / `customer_ref_conflict` pauses the WRITES only — pulls, the poll and the
+ * reconciliation keep reading, so money received is still applied (R1-F4); a pause answer counts as an attempt, so an op
+ * whose own data pauses billing again after every healthy probe goes `dead` after SAAS_BILLING_LIMITS.maxAttempts
+ * cycles instead of pausing forever; OdooService.billingReady() is false while the pause's alert is fresh: no
+ * restriction while a payment may be waiting behind it),
  * `retry` (the same key later; customer_not_found / product_not_found first re-queue the upsert), `pull` (a state answer:
  * a pull is queued), `fail` (failed + alert; create_invoice → the invoice is `failed`), `unavailable` (the feature is off).
  * A transport failure of a write is IN DOUBT (a JSON-RPC error included, §1): the op is resent with the SAME key after
@@ -72,6 +77,16 @@ const isReason = (v: unknown): v is SaasInvoiceCancelReason => typeof v === 'str
 
 type Pre = 'go' | { defer: number } | { done: string } | { failed: string };
 
+/**
+ * Pause answers caused by a WRITE's own data or Odoo's write configuration (a tax / journal Odoo computes differently,
+ * an ecms_ref of another API client): reads still work, so only the writes stop. Credentials, a suspended client, a
+ * disabled production environment, a missing addon stop everything.
+ */
+const WRITE_PAUSES: ReadonlySet<string> = new Set(['environment_not_configured', 'customer_ref_conflict']);
+
+/** What the worker may send right now: everything, reads (pulls) only during a write pause, or nothing. */
+export type WorkMode = 'all' | 'reads' | 'none';
+
 export interface DrainResult {
   processed: number;
   paused: boolean;
@@ -83,7 +98,7 @@ export class BillingWorker implements OnModuleDestroy {
   private current: Promise<DrainResult> | null = null;
   private again = false;
   private stopped = false;
-  private pausedState: { since: number; reason: string } | null = null;
+  private pausedState: { since: number; reason: string; writesOnly: boolean } | null = null;
   private lastProbe = 0;
   /** wake() starts a drain (false: only explicit drain() / runNow() — deterministic specs) */
   autoWake = true;
@@ -98,9 +113,18 @@ export class BillingWorker implements OnModuleDestroy {
     return this.current ?? undefined;
   }
 
-  /** The pause (credentials, configuration, no Phase 2 addon), or null. */
-  get paused(): { since: number; reason: string } | null {
+  /** The pause (credentials, configuration, no Phase 2 addon; `writesOnly`: reads go on), or null. */
+  get paused(): { since: number; reason: string; writesOnly: boolean } | null {
     return this.pausedState;
+  }
+
+  /** Reads stop too (a full pause): the poll and the reconciliation skip their run. */
+  get readsPaused(): boolean {
+    return !!this.pausedState && !this.pausedState.writesOnly;
+  }
+
+  private mode(): WorkMode {
+    return !this.pausedState ? 'all' : this.pausedState.writesOnly ? 'reads' : 'none';
   }
 
   /** Start a drain now (after the commit that queued an op); a drain in progress runs once more. */
@@ -125,7 +149,7 @@ export class BillingWorker implements OnModuleDestroy {
         do {
           this.again = false;
           processed += await this.drainOnce(o.budgetMs ?? DRAIN_BUDGET_MS, o.maxOps ?? DRAIN_MAX_OPS);
-        } while (this.again && !this.stopped && !this.pausedState);
+        } while (this.again && !this.stopped && this.mode() !== 'none');
       } finally {
         this.current = null;
       }
@@ -136,12 +160,12 @@ export class BillingWorker implements OnModuleDestroy {
   }
 
   private async drainOnce(budgetMs: number, maxOps: number): Promise<number> {
-    if (!(await this.checkPause())) return 0;
+    if ((await this.checkPause()) === 'none') return 0;
     const started = Date.now();
     let processed = 0;
-    while (!this.stopped && !this.pausedState && Date.now() - started < budgetMs && processed < maxOps) {
+    while (!this.stopped && this.mode() !== 'none' && Date.now() - started < budgetMs && processed < maxOps) {
       const token = randomUUID();
-      const ops = await this.claim(token, SAAS_BILLING_LIMITS.maxInFlight);
+      const ops = await this.claim(token, SAAS_BILLING_LIMITS.maxInFlight, undefined, this.mode() === 'reads');
       if (!ops.length) break;
       await Promise.all(ops.map((op) => this.process(op, token)));
       processed += ops.length;
@@ -155,15 +179,15 @@ export class BillingWorker implements OnModuleDestroy {
    */
   async runNow(ids: readonly number[], budgetMs = 25_000): Promise<OpRow[]> {
     const until = Date.now() + budgetMs;
-    if (await this.checkPause()) {
+    if ((await this.checkPause()) !== 'none') {
       for (const id of ids) {
         // the ops are given in dependency order (customer, product, invoice): one that did not get through stops the rest
         const prev = ids.indexOf(id) > 0 ? await this.opById(ids[ids.indexOf(id) - 1]!) : null;
         if (prev && prev.state !== 'done' && prev.state !== 'failed') break;
         for (;;) {
-          if (this.pausedState || this.stopped) break;
+          if (this.mode() === 'none' || this.stopped) break;
           const token = randomUUID();
-          const [op] = await this.claim(token, 1, id);
+          const [op] = await this.claim(token, 1, id, this.mode() === 'reads');
           if (op) {
             await this.process(op, token);
             // a dependency deferral (e.g. the customer upsert held by another worker): try again within the budget
@@ -176,6 +200,7 @@ export class BillingWorker implements OnModuleDestroy {
           }
           const cur = await this.opById(id);
           if (!cur || cur.state === 'done' || cur.state === 'failed' || cur.state === 'dead' || cur.environment !== currentBillingEnv()) break;
+          if (this.mode() === 'reads' && cur.kind !== 'pull_invoice') break; // a write waits for the pause to lift
           if (Date.now() >= until) break;
           await sleep(200); // held by another worker
         }
@@ -197,14 +222,19 @@ export class BillingWorker implements OnModuleDestroy {
 
   /* ------------------------------------------------------------------ pause */
 
-  /** Stop every billing call (an ODOO_ERROR_ACTIONS `pause` answer) and raise the critical alert. */
-  async pause(reason: string, details: Record<string, unknown> = {}): Promise<void> {
-    if (!this.pausedState) {
-      this.pausedState = { since: Date.now(), reason };
+  /**
+   * Stop the billing calls (an ODOO_ERROR_ACTIONS `pause` answer) and raise the critical alert — every call, or the
+   * writes only (`writesOnly`); a full pause wins over a write pause. The alert is what OdooService.billingReady() reads
+   * (fresh = paused: no restriction meanwhile), in every process.
+   */
+  async pause(reason: string, details: Record<string, unknown> = {}, o: { writesOnly?: boolean } = {}): Promise<void> {
+    const writesOnly = o.writesOnly === true;
+    if (!this.pausedState || (this.pausedState.writesOnly && !writesOnly)) {
+      this.pausedState = { since: this.pausedState?.since ?? Date.now(), reason, writesOnly };
       this.lastProbe = Date.now();
-      this.log.warn(`billing paused: ${reason}`);
+      this.log.warn(`billing paused${writesOnly ? ' (writes)' : ''}: ${reason}`);
     }
-    await raiseOpsAlert({ kind: 'billing_paused', severity: 'critical', subject: reason, details: { ...details, environment: currentBillingEnv() } });
+    await raiseOpsAlert({ kind: 'billing_paused', severity: 'critical', subject: reason, details: { ...details, writesOnly, environment: currentBillingEnv() } });
   }
 
   /** Lift the pause (a successful probe, or tests). */
@@ -213,23 +243,23 @@ export class BillingWorker implements OnModuleDestroy {
     this.pausedState = null;
   }
 
-  /** true = not paused (a due probe that passes lifts the pause). */
-  private async checkPause(): Promise<boolean> {
-    if (!this.pausedState) return true;
-    if (Date.now() - this.lastProbe < PROBE_MS) return false;
+  /** What may run now (a due probe that passes lifts the pause). */
+  private async checkPause(): Promise<WorkMode> {
+    if (!this.pausedState) return 'all';
+    if (Date.now() - this.lastProbe < PROBE_MS) return this.mode();
     this.lastProbe = Date.now();
     const p = await this.odoo.ping().catch(() => null);
     if (p?.ok && p.billingReady) {
       this.resume();
-      return true;
+      return 'all';
     }
-    return false;
+    return this.mode();
   }
 
   /* ------------------------------------------------------------------ claiming */
 
-  private async claim(token: string, n: number, onlyId?: number): Promise<OpRow[]> {
-    const only = onlyId === undefined ? sql`` : sql`and id = ${onlyId}`;
+  private async claim(token: string, n: number, onlyId?: number, readsOnly = false): Promise<OpRow[]> {
+    const only = sql`${onlyId === undefined ? sql`` : sql`and id = ${onlyId}`} ${readsOnly ? sql`and kind = 'pull_invoice'` : sql``}`;
     // runNow (onlyId) ignores the backoff of a pending / in-doubt op: someone is waiting for it
     const due = onlyId === undefined ? sql`and next_attempt_at <= now()` : sql``;
     const r = await platformDb().execute(sql`
@@ -399,8 +429,10 @@ export class BillingWorker implements OnModuleDestroy {
     const action = odooErrorAction(error);
     const noAddon = error === 'unknown_call_name' || error === 'not_implemented';
     if (action === 'pause' || (noAddon && op.kind !== 'send_notification')) {
-      await this.pause(noAddon ? 'billing_addon' : error, { op: op.kind });
-      await this.retryLater(op, token, 60, error, { countAttempt: false });
+      await this.pause(noAddon ? 'billing_addon' : error, { op: op.kind }, { writesOnly: op.kind !== 'pull_invoice' && WRITE_PAUSES.has(error) });
+      // counted: the probe lifts a pause only while the ping is healthy, so an op that pauses billing again after every
+      // probe (its own data: a total Odoo computes differently…) ends `dead` after maxAttempts cycles instead of forever
+      await this.retryLater(op, token, 60, error, { countAttempt: true });
       return;
     }
     const pull = (tx: PlatformConn) => this.pullAfter(tx, op);

@@ -43,7 +43,7 @@ export class BillingPoller {
 
   async pollEvents(): Promise<PollResult> {
     const out: PollResult = { pages: 0, events: 0, queued: 0, skipped: null };
-    if (this.worker.paused) return { ...out, skipped: 'paused' };
+    if (this.worker.readsPaused) return { ...out, skipped: 'paused' }; // a write pause lets the reads go on (R1-F4)
     const client = await this.odoo.client(platformDb());
     if (!client) return { ...out, skipped: 'not_configured' };
     const env = currentBillingEnv();

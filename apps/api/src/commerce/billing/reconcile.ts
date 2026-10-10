@@ -113,7 +113,7 @@ export class BillingReconciler {
       this.log.log({ msg: 'billing reconciliation', compared: out.compared, fixed: out.fixed, mismatches: out.mismatches.length, ok, error });
       return out;
     };
-    if (this.worker.paused) return finish(false, 'paused');
+    if (this.worker.readsPaused) return finish(false, 'paused'); // a write pause lets the reads go on (R1-F4)
     const client = await this.odoo.client(platformDb());
     if (!client) return finish(false, 'not_configured');
     const since = new Date(now.getTime() - SAAS_BILLING_LIMITS.reconcileLookbackDays * 86_400_000);
