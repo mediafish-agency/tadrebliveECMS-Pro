@@ -2,23 +2,26 @@
  * Re-seal the centers' LMS secrets with the current ECMS_SECRET_KEY after a key rotation (docs/LMS.md):
  *
  *   node --env-file=.env dist/cli/lms-reseal.js --all | --tenant <slug> [--check]
+ *   node --env-file=.env dist/cli/lms-reseal.js --platform [--check]
  *
  * --check only counts the secrets still sealed with an old key (exit 1 when any, or when one does not open).
  * One short pool per center (max 1 connection, closed right after), centers one at a time. Prints counts and center
  * slugs only — never a secret or a sealed value.
+ * --platform does the same for `platform_secrets` (the Odoo client keys and callback secret, the analytics tokens;
+ * AAD `ecms:platform-secret:<key>`), each row only if nobody changed it meanwhile; prints the keys' names only.
  */
 import { parseArgs } from 'node:util';
-import { eq, inArray } from 'drizzle-orm';
-import { lmsSecretAad, secretBox, SecretBoxError } from '../core/crypto/secret-box.js';
+import { and, eq, inArray } from 'drizzle-orm';
+import { lmsSecretAad, platformSecretAad, secretBox, SecretBoxError } from '../core/crypto/secret-box.js';
 import { errorText } from '../db/migrator.js';
 import { baseConn, pg } from '../db/pg.js';
 import { platformDb } from '../db/platform-db.js';
-import { tenants } from '../db/platform.schema.js';
+import { platformSecrets, tenants } from '../db/platform.schema.js';
 import { guardPoolClients } from '../db/tenant-pools.js';
 import type { TenantRecord } from '../db/types.js';
 import { runCli, UsageError } from './run.js';
 
-const USAGE = 'lms-reseal.js --all | --tenant <slug> [--check]';
+const USAGE = 'lms-reseal.js --all | --tenant <slug> | --platform [--check]';
 
 interface Counts {
   centers: number;
@@ -30,11 +33,47 @@ interface Counts {
   failed: number;
 }
 
+/** --platform: the platform_secrets rows (never printed: key names and counts only). */
+async function resealPlatform(check: boolean): Promise<number> {
+  const box = secretBox();
+  const rows = await platformDb().select({ key: platformSecrets.key, sealed: platformSecrets.sealed }).from(platformSecrets);
+  let current = 0;
+  let old = 0;
+  let resealed = 0;
+  let failed = 0;
+  for (const r of rows) {
+    try {
+      if (!box.needsReseal(r.sealed)) {
+        current++;
+        continue;
+      }
+      if (check) {
+        old++;
+        console.log(`still on an old key: ${r.key}`);
+        continue;
+      }
+      const aad = platformSecretAad(r.key);
+      const next = box.seal(box.open(r.sealed, aad).plain, aad);
+      const u = await platformDb().update(platformSecrets).set({ sealed: next, kid: box.currentKid, updatedAt: new Date() })
+        .where(and(eq(platformSecrets.key, r.key), eq(platformSecrets.sealed, r.sealed))).returning({ key: platformSecrets.key });
+      if (u.length) resealed++;
+      else current++;
+    } catch (e) {
+      failed++;
+      console.log(`failed: ${r.key} (${e instanceof SecretBoxError ? e.code : errorText(e).split('\n')[0]})`);
+    }
+  }
+  console.log(`platform secrets: ${rows.length}, on the current key: ${current}, ${check ? `still on an old key: ${old}` : `resealed: ${resealed}`}, failed: ${failed}`);
+  return failed || (check && old) ? 1 : 0;
+}
+
 runCli(USAGE, async () => {
-  const { values } = parseArgs({ options: { all: { type: 'boolean' }, tenant: { type: 'string' }, check: { type: 'boolean' } } });
-  if (!values.all && !values.tenant) throw new UsageError('choose --all or --tenant <slug>');
+  const { values } = parseArgs({ options: { all: { type: 'boolean' }, tenant: { type: 'string' }, platform: { type: 'boolean' }, check: { type: 'boolean' } } });
+  if (!values.all && !values.tenant && !values.platform) throw new UsageError('choose --all, --tenant <slug> or --platform');
+  if (values.platform && (values.all || values.tenant)) throw new UsageError('--platform runs alone');
   const box = secretBox();
   if (!box.ready) throw new Error('ECMS_SECRET_KEY is not set');
+  if (values.platform) return resealPlatform(!!values.check);
 
   const list: TenantRecord[] = values.tenant
     ? await platformDb().select().from(tenants).where(eq(tenants.slug, values.tenant))
