@@ -1,20 +1,31 @@
 /**
- * The lifecycle tick (every 15 minutes, commerce/jobs.ts; docs/SAAS-DESIGN.md §4): every billable subscription with a
- * due timer goes through SubscriptionsService.applyDueEvent() with the platform's current rules:
- *  - `enforcement` (off | shadow | on) from platform_settings;
- *  - `billingReady` = billing enabled, no kill switch, and a fresh successful Odoo ping (OdooService.billingReady);
- *  - the lifecycle timers.
- * With billing off (Phase 1 in production) this means: a trial that ends moves to `past_due` (full access, the banner),
- * and nothing is ever restricted — the grace end would be `blocked` (enforcement off), so the tick does not even pick
- * those timers up until enforcement is shadow / on. A subscription that was down for several windows catches up one
- * step at a time (at most 4 per tick).
+ * The lifecycle tick (every 15 minutes, commerce/jobs.ts; docs/SAAS-DESIGN.md §4). Idempotent and restart-safe:
+ * every step re-derives what is due from the database, each subscription in its own short platform transaction
+ * under `SELECT … FOR UPDATE`, and no transaction is ever open across an Odoo call (the issuer only stores ops; B1's
+ * worker sends them after the commit). The rules come from platform_settings at the start of the tick:
+ *  - `enforcement` (off | shadow | on); `billingReady` = billing enabled, no kill switch, and a successful Odoo ping
+ *    within 24 h (OdooService.billingReady; B1's hourly ping keeps it fresh); the lifecycle timers.
+ *
+ * Steps:
+ *  1. timers — every billable subscription with a due timer goes through SubscriptionsService.applyDueEvent() (at most
+ *     4 steps per tick, a subscription that was down for several windows catches up one step at a time). With billing
+ *     ON the DueStepHooks decide a restriction per center (RESTRICT_OK: billing ready for it, an offer ≥ offeredMinDays
+ *     old, no payment under way; shadow = an event + an alert only) and void the unpaid invoice at the lock.
+ *  2. renewals (billing ON) — T-7 / T-14 (SubscriptionBilling.renew).
+ *  3. voids (billing ON, hourly) — what a lock / cancellation could not void because a payment was pending.
+ *  4. reminders (billing ON) — §4.5 (reminders.ts).
+ * With billing OFF (Phase 1 in production) only step 1 runs, exactly as live: a trial that ends moves to `past_due`
+ * (full access, the banner) and nothing is ever restricted — the grace end would be `blocked` (enforcement off), so the
+ * tick does not even pick those timers up until enforcement is shadow / on.
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { cairoToday } from '@ecms/shared';
 import { platformDb } from '../../db/platform-db.js';
 import { OdooService } from '../odoo/odoo.service.js';
 import { getSettings } from '../settings/platform-settings.js';
-import { SubscriptionsService, dueSubscriptionIds, type TickContext } from '../subscriptions/subscriptions.service.js';
+import { SubscriptionsService, billingEnabled, dueSubscriptionIds, type TickContext } from '../subscriptions/subscriptions.service.js';
+import { SubscriptionReminders } from './reminders.js';
+import { SubscriptionBilling } from './subscription-billing.js';
 
 export interface LifecycleTickResult {
   checked: number;
@@ -22,16 +33,27 @@ export interface LifecycleTickResult {
   shadow: number;
   blocked: number;
   failed: number;
+  /** billing ON only */
+  renewals: number;
+  voids: number;
+  reminders: number;
 }
 
 const MAX_STEPS = 4;
+const VOID_SWEEP_MS = 3_600_000;
 
 @Injectable()
 export class LifecycleService {
   private readonly log = new Logger('Lifecycle');
   private running: Promise<LifecycleTickResult> | null = null;
+  private lastVoidSweep = 0;
 
-  constructor(private readonly subscriptions: SubscriptionsService, private readonly odoo: OdooService) {}
+  constructor(
+    private readonly subscriptions: SubscriptionsService,
+    private readonly odoo: OdooService,
+    private readonly billing: SubscriptionBilling,
+    private readonly reminders: SubscriptionReminders,
+  ) {}
 
   /** One tick (never overlapping itself). */
   tick(now: Date = new Date()): Promise<LifecycleTickResult> {
@@ -41,22 +63,25 @@ export class LifecycleService {
     return this.running;
   }
 
-  /** The rules the tick applies right now. */
-  async context(now: Date = new Date()): Promise<TickContext> {
+  /** The rules the tick applies right now (+ whether billing is on: enabled and no kill switch). */
+  async context(now: Date = new Date()): Promise<TickContext & { billingOn: boolean }> {
     const { lifecycle, enforcement } = await getSettings(['lifecycle', 'enforcement'], platformDb());
-    return { lifecycle, enforcement, billingReady: await this.odoo.billingReady(platformDb(), now) };
+    return { lifecycle, enforcement, billingReady: await this.odoo.billingReady(platformDb(), now), billingOn: await billingEnabled(platformDb()) };
   }
 
   private async run(now: Date): Promise<LifecycleTickResult> {
-    const out: LifecycleTickResult = { checked: 0, moved: 0, shadow: 0, blocked: 0, failed: 0 };
+    const out: LifecycleTickResult = { checked: 0, moved: 0, shadow: 0, blocked: 0, failed: 0, renewals: 0, voids: 0, reminders: 0 };
     const ctx = await this.context(now);
-    const ids = await dueSubscriptionIds(platformDb(), cairoToday(now), { restrictions: ctx.enforcement !== 'off' });
-    if (!ids.length) return out;
+    const today = cairoToday(now);
+    const hooks = ctx.billingOn ? this.billing.dueHooks(ctx.lifecycle, ctx.billingReady) : undefined;
+
+    // 1. timers
+    const ids = await dueSubscriptionIds(platformDb(), today, { restrictions: ctx.enforcement !== 'off' });
     for (const id of ids) {
       out.checked++;
       try {
         for (let step = 0; step < MAX_STEPS; step++) {
-          const r = await this.subscriptions.applyDueEvent(id, ctx, now);
+          const r = await this.subscriptions.applyDueEvent(id, ctx, now, hooks);
           if (!r) break;
           if (r.kind === 'move') out.moved++;
           else if (r.kind === 'shadow') out.shadow++;
@@ -68,7 +93,35 @@ export class LifecycleService {
         this.log.warn({ msg: 'lifecycle step failed', subscriptionId: id, err: e instanceof Error ? e.message : String(e) });
       }
     }
-    if (out.moved || out.shadow || out.failed) this.log.log({ msg: 'lifecycle tick', ...out });
+
+    if (ctx.billingOn) {
+      // 2. renewals
+      for (const id of await this.billing.renewalCandidates(platformDb(), today, ctx.lifecycle)) {
+        try {
+          const r = await this.billing.renew(id, now, ctx.lifecycle);
+          if (r.kind === 'issued') out.renewals++;
+          else if (r.kind === 'refused') this.log.warn({ msg: 'renewal not issued', subscriptionId: id, why: r.why });
+        } catch (e) {
+          out.failed++;
+          this.log.warn({ msg: 'renewal failed', subscriptionId: id, err: e instanceof Error ? e.message : String(e) });
+        }
+      }
+      // 3. voids a pending payment held back (hourly: a queued cancel needs no second request)
+      if (now.getTime() - this.lastVoidSweep >= VOID_SWEEP_MS) {
+        try {
+          out.voids = (await this.billing.voidSweep(now)).queued;
+          this.lastVoidSweep = now.getTime();
+        } catch (e) {
+          out.failed++;
+          this.log.warn({ msg: 'void sweep failed', err: e instanceof Error ? e.message : String(e) });
+        }
+      }
+      // 4. reminders
+      const rem = await this.reminders.run(now);
+      out.reminders = rem.sent;
+      out.failed += rem.failed;
+    }
+    if (out.moved || out.shadow || out.failed || out.renewals || out.voids || out.reminders) this.log.log({ msg: 'lifecycle tick', ...out });
     return out;
   }
 }

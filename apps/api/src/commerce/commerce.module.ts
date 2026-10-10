@@ -10,7 +10,12 @@ import { CommerceJobs } from './jobs.js';
 import { PublicLeadsController } from './leads/leads.controller.js';
 import { LeadHooks } from './leads/leads.hooks.js';
 import { LeadsService } from './leads/leads.service.js';
+import { SUBSCRIPTION_PAYMENT_SINK } from './billing/contracts.js';
+import { LifecycleKicks } from './lifecycle/kicks.js';
 import { LifecycleService } from './lifecycle/lifecycle.service.js';
+import { LifecyclePaymentSink } from './lifecycle/payment-sink.js';
+import { SubscriptionReminders } from './lifecycle/reminders.js';
+import { InvoiceIssuerRef, SubscriptionBilling } from './lifecycle/subscription-billing.js';
 import { MetricsService } from './metrics/metrics.service.js';
 import { OdooIntegrationController } from './odoo/odoo.controller.js';
 import { OdooService } from './odoo/odoo.service.js';
@@ -33,6 +38,9 @@ import { CenterSubscriptionController, PlatformSubscriptionsController } from '.
  * intake), retention, odoo (client; Phase 2 adds billing/), and jobs.ts (the timers). Controllers and providers are
  * registered HERE (A1 owns this file); SubscriptionsService and TenantsService come from PlatformModule (the subscription
  * is created inside TenantsService.create()).
+ * Phase 2 (B3): the lifecycle's billing side — SubscriptionBilling (RESTRICT_OK per center, renewals, voids through
+ * B1's SaasInvoiceIssuer, resolved lazily by InvoiceIssuerRef: this module never imports SaasBillingModule), the
+ * reminders, the post-commit kicks, and SUBSCRIPTION_PAYMENT_SINK (LifecyclePaymentSink) exported for B1's apply.ts.
  * Contracts: @ecms/shared commerce.ts, platform-settings.ts, platform-perms.ts; routes API.saas.*, API.publicSite.*,
  * API.platform.{subscriptions,signups,integrations}. Rules: every platform write runs in runInPlatformTx()
  * (core/tenancy/tenant-context.ts) and its side effects (resolver invalidation, purge, alerts) are queued with
@@ -49,7 +57,9 @@ import { CenterSubscriptionController, PlatformSubscriptionsController } from '.
   providers: [
     PlansService, PlanHooks, LeadHooks, LeadsService, OdooService, OtpService, SignupService, SignupConfigService, FindCenterService, HandoffService, AnalyticsRelay,
     RumService, LifecycleService, MetricsService, RetentionService, CommerceJobs,
+    InvoiceIssuerRef, SubscriptionBilling, SubscriptionReminders, LifecycleKicks, LifecyclePaymentSink,
+    { provide: SUBSCRIPTION_PAYMENT_SINK, useExisting: LifecyclePaymentSink },
   ],
-  exports: [OdooService, OtpService, SignupService, AnalyticsRelay, LifecycleService],
+  exports: [OdooService, OtpService, SignupService, AnalyticsRelay, LifecycleService, SUBSCRIPTION_PAYMENT_SINK, LifecyclePaymentSink],
 })
 export class CommerceModule {}

@@ -1,0 +1,189 @@
+/**
+ * Subscription reminders (docs/SAAS-DESIGN.md §4.5; the plan is reminder-plan.ts). Billing ON only — with billing off
+ * nothing is sent (Phase 1 as live), except the receipt of a payment that still arrives (`paid` / `reactivated`).
+ *
+ * One reminder = (1) the in-app `subscription.*` notification to the owner(s) in the center's database (owner-notify.ts;
+ * dedupe key `sub:<key>`), then (2) ONE short platform transaction under the subscription's row lock that records it
+ * (`subscription_events` kind `reminder_sent`, details {key, kind, inApp, whatsapp, offer}; never a phone or a
+ * reference number), queues the WhatsApp / SMS copy through B1's SaasInvoiceIssuer.queueNotification (Phase 2b; op
+ * dedupe `<tenantId>.<kind>.<Cairo date>`; false = in-app only), and — only when the in-app copy was DELIVERED — records
+ * the offer it carried: `billing_invoices.offered_at` of the open invoice it is about (still open and payable), or a
+ * trial's `subscriptions.pay_offered_at` (a checkout still possible). That offer is what RESTRICT_OK waits 3 days for:
+ * a WhatsApp message whose delivery is not confirmed never counts. A center whose database cannot be reached gets
+ * nothing recorded (tried again at the next tick); one without an active owner is recorded `inApp: false` (no offer).
+ */
+import { Injectable, Logger } from '@nestjs/common';
+import { cairoToday, type Lang } from '@ecms/shared';
+import { eq, sql } from 'drizzle-orm';
+import { runInPlatformTx } from '../../core/tenancy/tenant-context.js';
+import { platformDb } from '../../db/platform-db.js';
+import { saasSubscriptions, tenants } from '../../db/platform.schema.js';
+import type { PlatformConn } from '../../db/types.js';
+import { activePending } from '../billing/dto.js';
+import { customerOf } from '../billing/customers.js';
+import { currentBillingEnv } from '../billing/deployment.js';
+import { OdooService } from '../odoo/odoo.service.js';
+import { billingEnabled, SubscriptionsService, writeEvent, type SubscriptionRow } from '../subscriptions/subscriptions.service.js';
+import { invoiceOfferable } from './lifecycle.js';
+import { notifyOwners } from './owner-notify.js';
+import { dueReminders, reminderTemplateCode, reminderWireParams, type ReminderInvoice, type ReminderPaid, type ReminderSpec } from './reminder-plan.js';
+import { SubscriptionBilling } from './subscription-billing.js';
+
+export interface RemindRun {
+  checked: number;
+  sent: number;
+  failed: number;
+}
+
+/** How long after a payment its `paid` / `reactivated` reminder may still go out (catch-up after a crash). */
+const PAID_LOOKBACK_DAYS = 3;
+const RECEIPT_KINDS = new Set(['subscription.paid', 'subscription.reactivated']);
+
+@Injectable()
+export class SubscriptionReminders {
+  private readonly log = new Logger('Lifecycle');
+
+  constructor(
+    private readonly subscriptions: SubscriptionsService,
+    private readonly billing: SubscriptionBilling,
+    private readonly odoo: OdooService,
+  ) {}
+
+  /** Every candidate (the tick; billing ON). */
+  async run(now: Date = new Date()): Promise<RemindRun> {
+    const out: RemindRun = { checked: 0, sent: 0, failed: 0 };
+    if (!(await billingEnabled(platformDb()))) return out;
+    const ready = await this.odoo.billingReady(platformDb(), now);
+    for (const id of await this.candidates(platformDb(), cairoToday(now))) {
+      out.checked++;
+      try {
+        out.sent += await this.forSubscription(id, now, ready);
+      } catch (e) {
+        out.failed++;
+        this.log.warn({ msg: 'subscription reminders failed', subscriptionId: id, err: e instanceof Error ? e.message : String(e) });
+      }
+    }
+    return out;
+  }
+
+  /** Subscriptions that may have a reminder due (dueReminders decides). */
+  async candidates(conn: PlatformConn, today: string): Promise<number[]> {
+    const r = await conn.execute(sql`
+      select s.id from subscriptions s join tenants t on t.id = s.tenant_id
+       where s.billing_mode = 'invoice' and t.status = 'active' and (
+         (s.state = 'trialing' and s.trial_ends_at <= ${today}::date + 7)
+         or s.state in ('past_due', 'read_only', 'locked', 'cancelled')
+         or exists (select 1 from billing_invoices i where i.subscription_id = s.id and i.environment = ${currentBillingEnv()} and i.state = 'open')
+         or exists (select 1 from subscription_events e where e.tenant_id = s.tenant_id and e.subscription_id = s.id and e.kind = 'paid'
+           and e.at > now() - make_interval(days => ${PAID_LOOKBACK_DAYS})))
+       order by s.id`);
+    return (r.rows as { id: number }[]).map((x) => Number(x.id));
+  }
+
+  /** The reminders of one subscription that are due and not sent yet; answers how many went out. */
+  async forSubscription(subscriptionId: number, now: Date = new Date(), ready?: boolean): Promise<number> {
+    const conn = platformDb();
+    const today = cairoToday(now);
+    const [s] = await conn.select().from(saasSubscriptions).where(eq(saasSubscriptions.id, subscriptionId)).limit(1);
+    if (!s || s.billingMode !== 'invoice') return 0;
+    const [t] = await conn.select().from(tenants).where(eq(tenants.id, s.tenantId)).limit(1);
+    if (!t || t.status !== 'active') return 0;
+    const billingOn = await billingEnabled(conn);
+    const live = await this.billing.liveInvoice(conn, s.id);
+    const checkout = !live && !s.currentPeriodEnd ? await this.billing.checkoutPossible(conn, s, now, ready) : false;
+    let specs = dueReminders({ sub: s, live: live ? reminderInvoice(live, now) : null, paid: await this.recentPaid(conn, s), checkoutPossible: checkout }, today);
+    if (!billingOn) specs = specs.filter((x) => RECEIPT_KINDS.has(x.kind));
+    if (!specs.length) return 0;
+    const sent = await this.sentKeys(conn, s, specs.map((x) => x.key));
+    let n = 0;
+    for (const spec of specs) {
+      if (sent.has(spec.key)) continue;
+      const delivery = await notifyOwners(t, { kind: spec.kind, params: spec.params, dedupeKey: `sub:${spec.key}`, ref: { subscriptionId: s.id, key: spec.key } });
+      if (delivery === 'error') continue;
+      if (await this.record(s.id, spec, delivery === 'no_owner' ? null : delivery.at, now, t)) n++;
+    }
+    return n;
+  }
+
+  /** The `paid` events of the last days (applied ones only). */
+  private async recentPaid(conn: PlatformConn, s: SubscriptionRow): Promise<ReminderPaid[]> {
+    const r = await conn.execute(sql`select details from subscription_events where tenant_id = ${s.tenantId} and subscription_id = ${s.id}
+      and kind = 'paid' and at > now() - make_interval(days => ${PAID_LOOKBACK_DAYS}) order by id`);
+    const out: ReminderPaid[] = [];
+    for (const row of r.rows as { details: Record<string, unknown> }[]) {
+      const d = row.details ?? {};
+      if (d['applied'] !== true || typeof d['invoiceId'] !== 'number' || typeof d['periodEnd'] !== 'string') continue;
+      out.push({
+        invoiceId: d['invoiceId'], number: typeof d['number'] === 'string' ? d['number'] : null, amount: Number(d['amount'] ?? 0), periodEnd: d['periodEnd'],
+        reactivated: d['reactivated'] === true,
+      });
+    }
+    return out;
+  }
+
+  private async sentKeys(conn: PlatformConn, s: Pick<SubscriptionRow, 'id' | 'tenantId'>, keys: string[]): Promise<Set<string>> {
+    const r = await conn.execute(sql`select details->>'key' as key from subscription_events where tenant_id = ${s.tenantId} and subscription_id = ${s.id}
+      and kind = 'reminder_sent' and details->>'key' = any(${sql.param(keys)}::text[])`);
+    return new Set((r.rows as { key: string }[]).map((x) => x.key));
+  }
+
+  /** The platform side of one reminder (see the file comment). false when another run recorded it first. */
+  private async record(subscriptionId: number, spec: ReminderSpec, deliveredAt: Date | null, now: Date, t: typeof tenants.$inferSelect): Promise<boolean> {
+    return runInPlatformTx(async (tx) => {
+      const [s] = await tx.select().from(saasSubscriptions).where(eq(saasSubscriptions.id, subscriptionId)).for('update');
+      if (!s) return false;
+      if ((await this.sentKeys(tx, s, [spec.key])).size) return false;
+      let offer: 'invoice' | 'trial' | null = null;
+      if (deliveredAt && spec.offer === 'invoice' && spec.invoiceId) {
+        const live = await this.billing.liveInvoice(tx, s.id);
+        if (live && live.id === spec.invoiceId && invoiceOfferable(live)) {
+          await tx.execute(sql`update billing_invoices set offered_at = ${deliveredAt} where id = ${live.id} and state = 'open' and offered_at is null`);
+          offer = 'invoice';
+        }
+      } else if (deliveredAt && spec.offer === 'trial' && !s.currentPeriodEnd && (s.state === 'trialing' || s.state === 'past_due')) {
+        if (!(await this.billing.liveInvoice(tx, s.id)) && (await this.billing.checkoutPossible(tx, s, now))) {
+          await this.subscriptions.markPayOffered(tx, s, deliveredAt);
+          offer = 'trial';
+        }
+      }
+      const whatsapp = await this.queueWhatsApp(tx, s, spec, t, now);
+      await writeEvent(tx, s, {
+        kind: 'reminder_sent', from: s.state, to: s.state, actor: 'system', reason: spec.kind,
+        details: { key: spec.key, kind: spec.kind, inApp: !!deliveredAt, whatsapp, offer, ...(spec.invoiceId ? { invoiceId: spec.invoiceId } : {}) },
+      });
+      return true;
+    });
+  }
+
+  /** The WhatsApp / SMS copy (Phase 2b), in a savepoint: a failure here never loses the in-app record. */
+  private async queueWhatsApp(tx: PlatformConn, s: SubscriptionRow, spec: ReminderSpec, t: typeof tenants.$inferSelect, now: Date): Promise<boolean> {
+    const issuer = this.billing.issuer();
+    if (!issuer) return false;
+    try {
+      return await tx.transaction(async (sp) => {
+        const conn = sp as unknown as PlatformConn;
+        const customer = await customerOf(conn, s.tenantId, currentBillingEnv());
+        const phone = customer?.phoneE164 ?? t.ownerPhone;
+        if (!phone) return false;
+        const lang: Lang = customer?.lang === 'en' ? 'en' : 'ar';
+        return issuer.queueNotification({
+          tenantId: s.tenantId, phone, templateCode: reminderTemplateCode(spec.kind), lang,
+          params: reminderWireParams(spec, lang === 'en' ? (t.nameEn ?? t.nameAr) : t.nameAr),
+          dedupeKey: `${s.tenantId}.${spec.kind}.${cairoToday(now)}`,
+        }, conn);
+      });
+    } catch (e) {
+      this.log.warn({ msg: 'subscription reminder: WhatsApp not queued', subscriptionId: s.id, kind: spec.kind, err: e instanceof Error ? e.message : String(e) });
+      return false;
+    }
+  }
+}
+
+/** The live invoice as the reminder plan needs it. */
+function reminderInvoice(i: Awaited<ReturnType<SubscriptionBilling['liveInvoice']>> & object, now: Date): ReminderInvoice {
+  const p = activePending(i, now.getTime());
+  return {
+    id: i.id, number: i.number, kind: i.kind, state: i.state, amount: i.expectedGross, invoiceDate: i.invoiceDate, dueDate: i.dueDate,
+    offerable: invoiceOfferable(i) && !p, reference: p?.reference ? { reference: p.reference, expiresAt: p.expiresAt } : null,
+  };
+}
