@@ -708,7 +708,7 @@ deleted or replaced files kept 30 nights. Nothing changes for Phase 1 beyond `FI
 
 ## 13. The live Odoo addons (Phase 2; docs/SAAS-DESIGN.md §8.6)
 
-The live Odoo is also the production LMS (`api.tadreb.live`): installing `mf_ecms_billing_api` and
+The live Odoo is https://api.tadreb.live, also the production LMS (confirmed by the owner 2026-10-10; the modules come from the `mediafish_ecms_app` repo/folder): installing `mf_ecms_billing_api` and
 `mf_ecms_billing_otp` there is a change to another production system, done with its owner, never from this repository's
 scripts.
 1. Back up the Odoo database and its filestore first.

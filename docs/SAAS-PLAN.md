@@ -20,7 +20,7 @@ The design comes from a judge panel: 3 architectures (delivery-first, experience
 | Pricing | One flat price per center, monthly and yearly, editable in `/admin`, VAT 14% included. 14-day free trial. |
 | Signup | Mobile OTP sent through Odoo SMS/WhatsApp, then a center is created at once on a trial |
 | Money | Odoo collects and books: a new Odoo addon on the LMS developer-API pattern, the pay page uses `mf_payment_fawry`, Odoo notifies ECMS, ECMS activates the center. Renewal = a new invoice + pay link each period (Fawry cards can't auto-charge). |
-| Odoo | Local `finance199` (`odoo-server.conf`, port 8018) for development; the live Odoo comes later, so billing ships switched off and configurable |
+| Odoo | Local `finance199` (`odoo-server.conf`, port 8018) for development; **production Odoo = https://api.tadreb.live** (the instance that also runs the production LMS); billing ships switched off and configurable until it is set up there. The ECMS modules live in their own repo/folder `mediafish/mediafish_ecms_app` as a stand-alone «ECMS Pro» app (owner's request, 2026-10-10) |
 | Live centers | `demo` and `ibrahiemel-tatawy` move to a free «founding» plan and are never invoiced |
 | Site extras | Book-a-demo / contact + leads list, blog, help center / FAQ, analytics with a cookie banner |
 | Center sites | Section builder + themes, editable by center staff |
@@ -173,7 +173,7 @@ Money is `numeric(12,2)`, periods are Cairo dates, and bilingual text is `jsonb 
   - CI and startup checks make sure no live slug becomes reserved (that would cut its TLS).
 
 ## Odoo integration
-- **Addon A: `mediafish_accounting/mf_ecms_billing_api`.**
+- **Addon A: `mediafish_ecms_app/mf_ecms_billing_api`** (moved from mediafish_accounting on 2026-10-10; a stand-alone app with its own «ECMS Pro» root menu and User/Manager groups).
   - A copy of the `mf_lms_api_developer` skeleton:
     - `pk_` key + Bearer secret, constant-time checks, no account enumeration;
     - callname dispatch;
@@ -183,7 +183,7 @@ Money is `numeric(12,2)`, periods are Cairo dates, and bilingual text is `jsonb 
   - A setup button creates the VAT-included tax and the journal, and enables `account_payment.enable_portal_payment`.
   - `res.partner.ecms_ref` is globally unique (`ecms:<instance>:<env>:<tenantId>`).
   - Fawry is a soft dependency, so tests run on `payment_demo`.
-- **Addon B: `mediafish_mobile_apps/mf_ecms_billing_otp`.** A `send_otp` bridge over `mf_mobile_app_otp` (e& SMS + WhatsApp authentication template). The code, or any hash of it, is never stored.
+- **Addon B: `mediafish_ecms_app/mf_ecms_billing_otp`** (moved from mediafish_mobile_apps). A `send_otp` bridge over `mf_mobile_app_otp` (e& SMS + WhatsApp authentication template). The code, or any hash of it, is never stored.
 - **Callnames** (contract frozen in `docs/ODOO-ECMS-API.md` in step 0):
 
   | Phase 1 | Phase 2 |

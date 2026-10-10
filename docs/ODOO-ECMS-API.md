@@ -8,7 +8,7 @@
 | Frozen | §1–§9 (transport, authentication, envelope, errors, idempotency, environments, conventions, `ping`, `send_otp`) |
 | Draft | §10–§11 (the Phase 2 callnames and callbacks): frozen as v1.1 at Phase 2 step 0 (`p2-0`) |
 
-The addon's own `doc/API.md` (`$O/mediafish/mediafish_accounting/mf_ecms_billing_api/doc/API.md`) mirrors this file
+The addon's own `doc/API.md` (`$O/mediafish/mediafish_ecms_app/mf_ecms_billing_api/doc/API.md` (the modules live in their own repo `mediafish_ecms_app` since 2026-10-10; production Odoo = https://api.tadreb.live)) mirrors this file
 and adds Odoo-internal detail (models, setup, deployment). Where the two differ, this file wins: the WP that finds a
 difference reports it to the lead, who fixes one side. A change to a frozen section is a new version section here
 (v1.1, v2…), never an in-place edit; additive response keys are allowed in a minor version and clients ignore unknown
