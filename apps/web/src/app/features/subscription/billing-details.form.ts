@@ -232,8 +232,6 @@ export class BillingDetailsForm {
   readonly saving = input(false);
   /** «حفظ» of the card (the page runs it through the store, so one action at a time) */
   readonly saveRequest = output<SaasBillingDetailsRequest>();
-  /** the editing state changed (the checkout card hides its CTA hint while the form is open) */
-  readonly editingChange = output<boolean>();
 
   private readonly editingSig = signal(false);
   /** the form shows: editing, or nothing saved yet */
@@ -276,7 +274,6 @@ export class BillingDetailsForm {
       const busy = this.locked();
       untracked(() => (busy ? this.form.disable({ emitEvent: false }) : this.form.enable({ emitEvent: false })));
     });
-    effect(() => this.editingChange.emit(this.editing()));
   }
 
   private fill(d: SaasBillingDetails | null, def: { legalName: string; phone: string | null }): void {

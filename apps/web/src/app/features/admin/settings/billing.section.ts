@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { TuiButton, TuiIcon, TuiLabel } from '@taiga-ui/core';
+import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import { TuiChip, TuiSwitch } from '@taiga-ui/kit';
 import { firstValueFrom } from 'rxjs';
 import type { ApiError, Domain, M2O, PlatformSettings, SaasReadinessKey } from '@ecms/shared';
@@ -28,7 +28,7 @@ import { settingResource } from './setting-resource';
  */
 @Component({
   selector: 'ecms-platform-billing-section',
-  imports: [ReactiveFormsModule, RouterLink, TranslocoPipe, TuiButton, TuiChip, TuiIcon, TuiLabel, TuiSwitch, SettingsSection, M2oAutocomplete],
+  imports: [ReactiveFormsModule, RouterLink, TranslocoPipe, TuiButton, TuiChip, TuiIcon, TuiSwitch, SettingsSection, M2oAutocomplete],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ecms-settings-section icon="receipt-text" [title]="'platform.settings.sections.billing' | transloco" [hint]="'platform.settings.hints.billing' | transloco"

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { TuiButton, TuiIcon, TuiLoader } from '@taiga-ui/core';
+import { TuiButton, TuiLoader } from '@taiga-ui/core';
 import { firstValueFrom } from 'rxjs';
 import { SAAS_INVOICE_STATE_OPTIONS, SAAS_PAYMENT_METHOD_OPTIONS, type SaasAdminInvoiceActionResponse, type SaasInvoiceState, type SaasPeriod } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
@@ -49,7 +49,7 @@ const SHOWN = 12;
  */
 @Component({
   selector: 'ecms-center-invoices',
-  imports: [RouterLink, TranslocoPipe, TuiButton, TuiIcon, TuiLoader, StatusBadge, SaasMoneyPipe, ...I18N_PIPES],
+  imports: [RouterLink, TranslocoPipe, TuiButton, TuiLoader, StatusBadge, SaasMoneyPipe, ...I18N_PIPES],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (canRead()) {

@@ -36,8 +36,30 @@ export class SubscriptionActions {
   private destroyRef = inject(DestroyRef);
   private base = inject(APP_BASE_HREF, { optional: true }) ?? '/';
 
+  constructor() {
+    // «رجوع» from the pay page may restore this page from the back/forward cache with `leaving` still set: wake it up
+    const win = this.doc.defaultView;
+    const onShow = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      this.stopLeaving();
+      void this.billing.reload();
+    };
+    win?.addEventListener('pageshow', onShow);
+    this.destroyRef.onDestroy(() => {
+      win?.removeEventListener('pageshow', onShow);
+      this.stopLeaving();
+    });
+  }
+
+  private stopLeaving(): void {
+    if (this.leavingTimer) clearTimeout(this.leavingTimer);
+    this.leavingTimer = null;
+    this.leaving.set(false);
+  }
+
   /** the page is on its way to the pay page: every button stays disabled until it unloads */
   readonly leaving = signal(false);
+  private leavingTimer: ReturnType<typeof setTimeout> | null = null;
   /** a payment was just confirmed on this page view (the success notice) */
   readonly paidNow = signal<SaasInvoiceDto | null>(null);
   /** the boot still says `billing_only` after a payment that lifted the lock (the «الدخول إلى المركز» fallback) */
@@ -233,6 +255,8 @@ export class SubscriptionActions {
       return;
     }
     this.leaving.set(true);
+    // a navigation that never happens (blocked, cancelled) must not leave the page frozen
+    this.leavingTimer = setTimeout(() => this.stopLeaving(), 20_000);
     this.doc.location.assign(url);
   }
 
