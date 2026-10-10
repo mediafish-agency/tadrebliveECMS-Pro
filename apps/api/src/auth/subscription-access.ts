@@ -11,6 +11,7 @@
  *                 the center and `/s/:token` answers as an unknown link; `/r/:token` keeps working (proof of payment).
  * An admin suspension is not an access mode: gateTenant answers 423 before any of this runs.
  */
+import { Logger } from '@nestjs/common';
 import { isAccessMode, type AccessMode, type L } from '@ecms/shared';
 import { SAAS_MESSAGES } from '../commerce/common/messages.js';
 import type { TenantRecord } from '../db/types.js';
@@ -23,13 +24,26 @@ const READ_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 export const isReadMethod = (method: string): boolean => READ_METHODS.has(method.toUpperCase());
 
+const log = new Logger('SubscriptionAccess');
+/** unknown values already logged (once each: the gate runs on every request) */
+const loggedUnknown = new Set<string>();
+
 /**
  * The center's access mode as the gate reads it: an unknown or missing value (a hand-built record in a test, an older
- * cached row) counts as `full` — the gate never restricts a center by accident.
+ * cached row) counts as `full` — the gate never restricts a center by accident. A value that is SET but unknown (a newer
+ * mode, a bad write) is logged once per value: failing open must not go unnoticed.
  */
 export function accessModeOf(t: Pick<TenantRecord, 'access'> | null | undefined): AccessMode {
   const mode: unknown = t?.access;
-  return isAccessMode(mode) ? mode : 'full';
+  if (isAccessMode(mode)) return mode;
+  if (mode !== undefined && mode !== null) {
+    const v = String(mode).slice(0, 40);
+    if (!loggedUnknown.has(v) && loggedUnknown.size < 20) {
+      loggedUnknown.add(v);
+      log.warn({ msg: 'unknown access mode: served as full', access: v });
+    }
+  }
+  return 'full';
 }
 
 /**
