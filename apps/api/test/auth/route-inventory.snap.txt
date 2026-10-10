@@ -203,6 +203,7 @@ PUT     /api/users/:id/roles  tenant  can=users:manage  UsersController.setRoles
 GET     /api/website/groups  tenant  can=site:edit  WebsiteController.groups
 GET     /api/website/groups/:id  tenant  can=site:edit  WebsiteController.group
 PUT     /api/website/groups/:id  tenant  can=site:edit  WebsiteController.saveGroup
+GET     /api/website/inquiries/:id/prefill  tenant  can=site-inquiry:read  WebsiteController.inquiryPrefill
 GET     /api/website/media  tenant  can=site:edit  WebsiteController.media
 POST    /api/website/media  tenant  can=site:edit  WebsiteController.upload
 DELETE  /api/website/media/:id  tenant  can=site:edit  WebsiteController.deleteMedia
