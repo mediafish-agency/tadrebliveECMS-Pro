@@ -78,24 +78,24 @@ const RANGES = [3, 6, 12, 24] as const;
                   @for (row of rowsDesc(); track row.month) {
                     <tr [attr.data-month]="row.month" [class.empty]="!row.invoiceCount && !row.collectedGross && !row.creditedGross">
                       <th scope="row" class="m">{{ row.month + '-01' | appDate: 'month' }}</th>
-                      <td class="n">{{ row.invoicedGross | saasMoney }}<span class="sub">{{ 'platform.billing.revenue.invoiceCount' | transloco: { n: (row.invoiceCount | num) } }}</span></td>
-                      <td class="n bar-col">
+                      <td class="n" [attr.data-label]="'platform.billing.revenue.invoiced' | transloco">{{ row.invoicedGross | saasMoney }}<span class="sub">{{ 'platform.billing.revenue.invoiceCount' | transloco: { n: (row.invoiceCount | num) } }}</span></td>
+                      <td class="n bar-col" [attr.data-label]="'platform.billing.revenue.collected' | transloco">
                         <span class="bar-val">{{ row.collectedGross | saasMoney }}</span>
                         <span class="bar" aria-hidden="true"><span class="fill" [style.inline-size.%]="pct(row)"></span></span>
                       </td>
-                      <td class="n">{{ row.collectedVat | saasMoney }}</td>
-                      <td class="n">{{ row.collectedNet | saasMoney }}</td>
-                      <td class="n" [class.warn]="row.creditedGross > 0">{{ row.creditedGross | saasMoney }}</td>
+                      <td class="n" [attr.data-label]="'platform.billing.revenue.vat' | transloco">{{ row.collectedVat | saasMoney }}</td>
+                      <td class="n" [attr.data-label]="'platform.billing.revenue.net' | transloco">{{ row.collectedNet | saasMoney }}</td>
+                      <td class="n" [class.warn]="row.creditedGross > 0" [attr.data-label]="'platform.billing.revenue.credited' | transloco">{{ row.creditedGross | saasMoney }}</td>
                     </tr>
                   }
                 </tbody>
                 <tfoot><tr>
                   <th scope="row">{{ 'platform.billing.revenue.total' | transloco }}</th>
-                  <td class="n">{{ r.totals.invoicedGross | saasMoney }}</td>
-                  <td class="n">{{ r.totals.collectedGross | saasMoney }}</td>
-                  <td class="n">{{ r.totals.collectedVat | saasMoney }}</td>
-                  <td class="n">{{ r.totals.collectedNet | saasMoney }}</td>
-                  <td class="n">{{ r.totals.creditedGross | saasMoney }}</td>
+                  <td class="n" [attr.data-label]="'platform.billing.revenue.invoiced' | transloco">{{ r.totals.invoicedGross | saasMoney }}</td>
+                  <td class="n" [attr.data-label]="'platform.billing.revenue.collected' | transloco">{{ r.totals.collectedGross | saasMoney }}</td>
+                  <td class="n" [attr.data-label]="'platform.billing.revenue.vat' | transloco">{{ r.totals.collectedVat | saasMoney }}</td>
+                  <td class="n" [attr.data-label]="'platform.billing.revenue.net' | transloco">{{ r.totals.collectedNet | saasMoney }}</td>
+                  <td class="n" [attr.data-label]="'platform.billing.revenue.credited' | transloco">{{ r.totals.creditedGross | saasMoney }}</td>
                 </tr></tfoot>
               </table>
             </div>
@@ -106,7 +106,7 @@ const RANGES = [3, 6, 12, 24] as const;
   `,
   styles: `
     :host { display: block; }
-    .range { inline-size: 200px; }
+    .range { flex: none; inline-size: 190px; }
     .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ecms-space-3); }
     @media (max-width: 1199.98px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .card.flush { gap: 0; }
@@ -126,7 +126,18 @@ const RANGES = [3, 6, 12, 24] as const;
     .rev tr.empty .bar-val { font-weight: 400; }
     tfoot th, tfoot td { font-weight: 600; border-block-start: 2px solid var(--ecms-border); border-block-end: 0; background: var(--ecms-surface-2); color: var(--ecms-text); }
     @media (max-width: 599.98px) {
-      .range { inline-size: 100%; }
+      /* a phone: one small card per month (the empty ones left out), the labels inline */
+      .rev thead { display: none; }
+      .rev, .rev tbody, .rev tfoot { display: block; }
+      .rev tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ecms-space-2) var(--ecms-space-3); padding: var(--ecms-space-3) var(--ecms-space-4);
+        border-block-end: 1px solid var(--ecms-border); }
+      .rev tr.empty { display: none; }
+      .rev th, .rev td, .rev td.n { display: block; padding: 0; border: 0; text-align: start; background: none; }
+      .rev th[scope='row'] { grid-column: 1 / -1; }
+      .rev td::before { content: attr(data-label); display: block; color: var(--ecms-text-3); font: var(--ecms-font-caption); font-weight: 400; }
+      .rev .bar-col { grid-column: 1 / -1; min-inline-size: 0; }
+      .rev tbody tr:hover > :first-child { box-shadow: none; }
+      tfoot tr { background: var(--ecms-surface-2); }
     }
   `,
 })

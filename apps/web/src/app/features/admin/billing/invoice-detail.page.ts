@@ -254,6 +254,11 @@ const OP_TONE: Record<string, string> = { pending: 'info', in_flight: 'info', in
     @media (max-width: 1099.98px) {
       .grid { grid-template-columns: minmax(0, 1fr); }
       .side { position: static; order: -1; }
+      /* the actions in a row of buttons above the invoice; the reasons stay in their hints */
+      .actions-card { flex-direction: row; flex-wrap: wrap; align-items: center; }
+      .actions-card > .section-header, .actions-card > .small { flex-basis: 100%; }
+      .act { padding: 0; border: 0; }
+      .act-hint { display: none; }
     }
   `,
 })
