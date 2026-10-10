@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseIntPipe, Patch, Post, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import type { BulkResponse, M2O, ReadGroupResponse, RecordData, SearchResponse } from '@ecms/shared';
-import { AnyHost } from '../auth/decorators.js';
+import { AnyHost, BillingAccess, ReadOnlySafe } from '../auth/decorators.js';
 import { ZodPipe } from '../core/http/zod.pipe.js';
 import {
   BulkBody, ExportBody, NameSearchBody, ReadGroupBody, RecordBody, SearchBody,
@@ -17,6 +17,9 @@ const RecordId = new ParseIntPipe({ errorHttpStatusCode: 404 });
  * Generic model API, served on center AND platform hosts (`bindingFor` picks the registry by host kind).
  * Permissions are checked per model/action in the engine (`<model>:<action>` on tenants, platform admin
  * on the platform host). `:model/import*` routes belong to the import module.
+ * «اشتراك المركز» (Phase 2, auth/subscription-access.ts): search / read_group / name_search only read, so a read_only
+ * center keeps browsing (@ReadOnlySafe); export is also the one thing a locked center's owner may still run
+ * (@BillingAccess, §4.3 «export only»); create / update / remove / bulk are writes (untagged: 402 in read_only).
  */
 @AnyHost()
 @Controller('api/m')
@@ -28,18 +31,21 @@ export class GenericController {
 
   @Post(':model/search')
   @HttpCode(200)
+  @ReadOnlySafe()
   search(@Param('model') model: string, @Body(new ZodPipe(SearchBody)) body: SearchBodyT): Promise<SearchResponse> {
     return this.engine.search(model, body);
   }
 
   @Post(':model/read_group')
   @HttpCode(200)
+  @ReadOnlySafe()
   readGroup(@Param('model') model: string, @Body(new ZodPipe(ReadGroupBody)) body: ReadGroupBodyT): Promise<ReadGroupResponse> {
     return this.engine.readGroup(model, body);
   }
 
   @Post(':model/name_search')
   @HttpCode(200)
+  @ReadOnlySafe()
   nameSearch(@Param('model') model: string, @Body(new ZodPipe(NameSearchBody)) body: NameSearchBodyT): Promise<M2O[]> {
     return this.engine.nameSearch(model, body);
   }
@@ -52,6 +58,7 @@ export class GenericController {
 
   @Post(':model/export')
   @HttpCode(200)
+  @BillingAccess()
   export(@Param('model') model: string, @Body(new ZodPipe(ExportBody)) body: ExportBodyT, @Res() res: Response): Promise<void> {
     return this.exporter.export(model, body, res);
   }

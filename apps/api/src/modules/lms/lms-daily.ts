@@ -8,11 +8,13 @@
  *   - lms.mapping_missing: grades with active monthly plans but no mapping for (grade, subject) this month — and next
  *     month from the 20th;
  *   - lms_events retention (LMS_TIMING.eventsRetentionDays), in batches.
- * Best-effort: every step logs its own failure.
+ * Best-effort: every step logs its own failure. A center whose access is `billing_only` («اشتراك المركز» locked / ended,
+ * docs/SAAS-DESIGN.md §4.3) gets what a disabled integration gets: retention and the revocation re-arm only.
  */
 import { Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { LMS_TIMING, firstOfMonth, shiftMonth, type L } from '@ecms/shared';
+import { skipsCenterJobs } from '../../auth/subscription-access.js';
 import type { TenantConn, TenantDb, TenantRecord } from '../../db/types.js';
 import { rows } from '../billing/sql.js';
 import { notifyMappingMissing } from './lms-notify.js';
@@ -55,6 +57,8 @@ export async function lmsDaily(db: TenantDb | TenantConn, tenant: TenantRecord, 
   const s = await loadSettings(conn);
   if (s.instanceId == null) return out;
   const scope = { environment: s.environment, instanceId: s.instanceId };
+  // the sync proper runs only while enabled and the center is not locked / ended (revocations always)
+  const working = s.enabled && !skipsCenterJobs(tenant);
 
   // re-arm every row whose LMS side still differs from the month and that has no next attempt (a lost timer, an old
   // version, a restart): a remove / suspend / unsuspend / re-create to do, or a write in doubt (a create only within
@@ -66,10 +70,10 @@ export async function lmsDaily(db: TenantDb | TenantConn, tenant: TenantRecord, 
         and (r.locked_until is null or r.locked_until < now()) and r.status <> 'failed'
         and ((r.in_doubt and r.op is not null and (r.op <> 'create' or r.doubt_since > now() - make_interval(hours => ${LMS_TIMING.inDoubtConfirmHours})))
           or (not r.in_doubt and ((not r.desired and r.status in ('active', 'removing'))
-            or (r.desired and r.status in ('suspended', 'removing', 'removed') and ${s.enabled}))))`);
+            or (r.desired and r.status in ('suspended', 'removing', 'removed') and ${working}))))`);
     out.rearmed = r.rowCount ?? 0;
   });
-  if (!s.enabled) {
+  if (!working) {
     lmsWake(tenant);
     return out;
   }

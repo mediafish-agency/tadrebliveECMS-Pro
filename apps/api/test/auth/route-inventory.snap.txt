@@ -33,7 +33,7 @@ POST    /api/lms/settings/test  tenant  LmsController.test
 GET     /api/lms/status  tenant  LmsController.status
 GET     /api/lms/students/:id  tenant  LmsController.student
 PUT     /api/lms/students/:id/account  tenant  LmsController.account
-POST    /api/lms/students/:id/lookup  tenant  LmsController.lookup
+POST    /api/lms/students/:id/lookup  tenant  access="read"  LmsController.lookup
 POST    /api/lms/subscriptions/:id/retry  tenant  LmsController.retry
 POST    /api/lms/subscriptions/:id/skip  tenant  LmsController.skip
 POST    /api/lms/subscriptions/retry  tenant  LmsController.retryMany
@@ -42,26 +42,26 @@ DELETE  /api/m/:model/:id  any  GenericController.remove
 GET     /api/m/:model/:id  any  GenericController.get
 PATCH   /api/m/:model/:id  any  GenericController.update
 POST    /api/m/:model/bulk  any  GenericController.bulk
-POST    /api/m/:model/export  any  GenericController.export
+POST    /api/m/:model/export  any  access="billing"  GenericController.export
 POST    /api/m/:model/import  tenant  ImportController.upload
 GET     /api/m/:model/import/template  tenant  ImportController.template
-POST    /api/m/:model/name_search  any  GenericController.nameSearch
-POST    /api/m/:model/read_group  any  GenericController.readGroup
-POST    /api/m/:model/search  any  GenericController.search
+POST    /api/m/:model/name_search  any  access="read"  GenericController.nameSearch
+POST    /api/m/:model/read_group  any  access="read"  GenericController.readGroup
+POST    /api/m/:model/search  any  access="read"  GenericController.search
 GET     /api/notifications  tenant  NotificationsController.list
-DELETE  /api/notifications/:id  tenant  NotificationsController.remove
-POST    /api/notifications/:id/read  tenant  NotificationsController.read
+DELETE  /api/notifications/:id  tenant  access="read_only"  NotificationsController.remove
+POST    /api/notifications/:id/read  tenant  access="read_only"  NotificationsController.read
 GET     /api/notifications/badges  tenant  NotificationsController.badges
 GET     /api/notifications/poll  tenant  NotificationsController.poll
-POST    /api/notifications/read-all  tenant  NotificationsController.readAll
+POST    /api/notifications/read-all  tenant  access="read_only"  NotificationsController.readAll
 GET     /api/notifications/stream  tenant  NotificationsStreamController.stream
 GET     /api/onboarding  tenant  OnboardingController.state
-POST    /api/onboarding/cards-printed  tenant  can=student:read  OnboardingController.cardsPrinted
-POST    /api/onboarding/dismiss  tenant  OnboardingController.dismiss
+POST    /api/onboarding/cards-printed  tenant  can=student:read  access="read_only"  OnboardingController.cardsPrinted
+POST    /api/onboarding/dismiss  tenant  access="read_only"  OnboardingController.dismiss
 POST    /api/payments  tenant  can=payment:collect  BillingController.collect
 GET     /api/payments/:id/receipt  tenant  BillingController.receipt
 POST    /api/payments/:id/void  tenant  can=payment:void  BillingController.void
-POST    /api/plans/preview  tenant  BillingController.preview
+POST    /api/plans/preview  tenant  access="read"  BillingController.preview
 GET     /api/platform/badges  platform  can=dashboard:read  PlatformDashboardController.badges
 GET     /api/platform/billing/aging  platform  can=saas-invoice:read  ConsoleBillingController.aging
 GET     /api/platform/billing/invoices/:id  platform  can=saas-invoice:read  ConsoleBillingController.invoice
@@ -153,11 +153,11 @@ POST    /api/public/signup/start  platform  public  SignupController.start
 POST    /api/refunds  tenant  can=payment:refund  RefundsController.refund
 POST    /api/refunds/:id/void  tenant  can=payment:refund  RefundsController.void
 GET     /api/refunds/:id/voucher  tenant  RefundsController.voucher
-POST    /api/refunds/preview  tenant  can=payment:refund  RefundsController.preview
+POST    /api/refunds/preview  tenant  can=payment:refund  access="read"  RefundsController.preview
 GET     /api/reminders/absences  tenant  can=reminder:send  RemindersController.absences
 GET     /api/reminders/dues  tenant  can=reminder:send  RemindersController.dues
 GET     /api/reminders/history  tenant  RemindersController.history
-POST    /api/reminders/log  tenant  RemindersController.log
+POST    /api/reminders/log  tenant  access="read_only"  RemindersController.log
 PUT     /api/sessions/:sessionId/attendance  tenant  can=attendance:mark  AttendanceController.save
 DELETE  /api/sessions/:sessionId/attendance/:studentId  tenant  can=attendance:mark  AttendanceController.removeGuest
 PATCH   /api/sessions/:sessionId/attendance/:studentId/marks  tenant  can=attendance:mark  AttendanceController.studentMarks
@@ -174,7 +174,7 @@ POST    /api/settings/domains  tenant  can=settings:center  CenterDomainsControl
 DELETE  /api/settings/domains/:id  tenant  can=settings:center  CenterDomainsController.remove
 POST    /api/settings/domains/:id/verify  tenant  can=settings:center  CenterDomainsController.verify
 GET     /api/settings/me  any  MySettingsController.get
-PATCH   /api/settings/me  any  MySettingsController.patch
+PATCH   /api/settings/me  any  access="read_only"  MySettingsController.patch
 GET     /api/students/:studentId/account  tenant  BillingController.account
 POST    /api/students/:studentId/plans  tenant  BillingController.assignPlan
 GET     /api/students/:studentId/results  tenant  can=student:read  MarksController.results

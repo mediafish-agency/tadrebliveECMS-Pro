@@ -6,7 +6,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query } from '@ne
 import { SkipThrottle } from '@nestjs/throttler';
 import type { z } from 'zod';
 import type { AnnouncementRow, NavBadges, NotificationPage, NotificationPoll, NotificationReadResponse } from '@ecms/shared';
-import { Can } from '../../auth/decorators.js';
+import { AllowReadOnly, Can } from '../../auth/decorators.js';
 import { apiError } from '../../core/http/errors.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { currentTenant, currentUser, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
@@ -39,9 +39,10 @@ export class NotificationsController {
     return navBadges(tdb(), currentTenant().id, currentUser());
   }
 
-  /** POST /api/notifications/:id/read */
+  /** POST /api/notifications/:id/read — the user's own inbox: open in read_only («اشتراك المركز», §4.3), like read-all and delete */
   @Post(':id/read')
   @HttpCode(200)
+  @AllowReadOnly()
   async read(@Param('id', new ZodPipe(IdParamSchema)) id: number): Promise<NotificationReadResponse> {
     const user = currentUser();
     const r = await markRead(tdb(), user.id, id);
@@ -53,6 +54,7 @@ export class NotificationsController {
   /** POST /api/notifications/read-all `{ category? }` — the user's other tabs get a `read` event. */
   @Post('read-all')
   @HttpCode(200)
+  @AllowReadOnly()
   async readAll(@Body(new ZodPipe(ReadAllSchema)) body: z.infer<typeof ReadAllSchema>): Promise<NotificationReadResponse> {
     const user = currentUser();
     const category = body?.category;
@@ -64,6 +66,7 @@ export class NotificationsController {
   /** DELETE /api/notifications/:id — removes it from the user's list (204, also when it was already gone). */
   @Delete(':id')
   @HttpCode(204)
+  @AllowReadOnly()
   async remove(@Param('id', new ZodPipe(IdParamSchema)) id: number): Promise<void> {
     const user = currentUser();
     const r = await removeNotification(tdb(), user.id, id);

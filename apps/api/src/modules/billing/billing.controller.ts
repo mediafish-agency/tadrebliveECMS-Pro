@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Headers, HttpCode, Param, ParseIntPipe, Post } from '@nestjs/common';
 import type { z } from 'zod';
 import { type CollectPaymentResponse, type InstallmentPreview, type ReceiptData, type StudentAccount } from '@ecms/shared';
-import { Can } from '../../auth/decorators.js';
+import { Can, ReadOnlySafe } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { apiError } from '../../core/http/errors.js';
 import { can, ctx, currentTenant, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
@@ -25,6 +25,7 @@ export class BillingController {
   /** POST /api/plans/preview — installments a plan would generate (nothing is saved). */
   @Post('plans/preview')
   @HttpCode(200)
+  @ReadOnlySafe() // computes, saves nothing: open in read_only («اشتراك المركز», §4.3)
   preview(@Body(new ZodPipe(PreviewPlanSchema)) body: z.infer<typeof PreviewPlanSchema>): Promise<InstallmentPreview[]> {
     assertMoneyAccess(...PLAN_PERMS);
     return previewPlan(tdb(), body);

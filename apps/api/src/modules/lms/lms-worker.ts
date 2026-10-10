@@ -14,7 +14,9 @@
  * ledger (401 / 403 / 400 / JSON-RPC error / transport) never clear an earlier doubt. A 401 / 403 pauses the center
  * (lms_settings.paused_reason): no calls until the settings are saved, a test succeeds, or the 30-minute probe passes.
  * A saved secret that no longer opens pauses it too (lms_secret_unreadable, told once). While the integration is
- * disabled, the money-relevant rows of the scope (an unpaid live subscription, a write in doubt) are still worked.
+ * disabled, the money-relevant rows of the scope (an unpaid live subscription, a write in doubt) are still worked — and
+ * the same holds while the center's access is `billing_only` («اشتراك المركز» locked / ended, docs/SAAS-DESIGN.md §4.3:
+ * the LMS sync stops except its revocations; the queue and the pending rows wait for the reactivation).
  * Budget per drain: DRAIN_BUDGET_MS or DRAIN_MAX_CALLS calls. Notifications are delivered at the end, outside any
  * transaction; the result says when the next row falls due (the wake-up timer of idle centers).
  */
@@ -22,6 +24,7 @@ import { randomUUID } from 'node:crypto';
 import { Logger } from '@nestjs/common';
 import { sql, type SQL } from 'drizzle-orm';
 import { LMS_ERRORS, LMS_TIMING, lmsOpKey, parseLmsSlotKey, type LmsOp } from '@ecms/shared';
+import { skipsCenterJobs } from '../../auth/subscription-access.js';
 import { secretBox } from '../../core/crypto/secret-box.js';
 import { lmsSubscriptions } from '../../db/tenant.schema.js';
 import type { TenantConn, TenantRecord } from '../../db/types.js';
@@ -125,7 +128,8 @@ export async function drainCenter(db: TenantConn, tenant: TenantRecord, o: Drain
   const s = await loadSettings(db);
   if (s.instanceId == null) return { ...out, skipped: 'disabled' };
   const scope: Scope = { environment: s.environment, instanceId: s.instanceId };
-  const revocationsOnly = !s.enabled;
+  // disabled, or a locked / ended center (billing_only): only the money-relevant rows
+  const revocationsOnly = !s.enabled || skipsCenterJobs(tenant);
   if (revocationsOnly) {
     const left = await rows<{ n: number }>(db, sql`select count(*)::int as n from lms_subscriptions r
       where r.environment = ${scope.environment} and r.instance_id = ${scope.instanceId} and ${REVOCATION_SQL}`);

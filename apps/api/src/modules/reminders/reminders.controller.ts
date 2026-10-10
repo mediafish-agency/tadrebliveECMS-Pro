@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
 import { cairoToday, type AbsenceReminderRow, type DueReminderRow, type ReminderLogEntry } from '@ecms/shared';
-import { Can } from '../../auth/decorators.js';
+import { AllowReadOnly, Can } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { tdb } from '../../core/tenancy/tenant-context.js';
 import { actor, teacherScope } from '../billing/access.js';
@@ -41,6 +41,9 @@ export class RemindersController {
    */
   @Post('log')
   @HttpCode(201)
+  // «اشتراك المركز» (§4.3): open in read_only — the message already left from the browser (WhatsApp); refusing only
+  // its record would lose the history, not stop the message
+  @AllowReadOnly()
   log(@Body(new ZodPipe(LogReminderSchema)) body: LogReminderInput): Promise<ReminderLogEntry> {
     assertLogReminder(body.kind);
     return logReminder(tdb(), body, { teacherId: teacherScope(), userId: actor().userId });

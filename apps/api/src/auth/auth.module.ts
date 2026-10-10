@@ -9,12 +9,14 @@ import { BootController } from './boot.controller.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { PermissionsGuard } from './guards/permissions.guard.js';
 import { RouteKindGuard } from './guards/route-kind.guard.js';
+import { SubscriptionAccessGuard } from './guards/subscription-access.guard.js';
 import { EcmsThrottlerGuard } from './guards/throttler.guard.js';
 import { TokenService } from './token.service.js';
 
 /**
  * Auth + RBAC. Global guards run in this order:
- *   RouteKindGuard (404 on the wrong host kind) → throttler (host+ip) → JwtAuthGuard (skips @Public) → PermissionsGuard (@Can).
+ *   RouteKindGuard (404 on the wrong host kind) → throttler (host+ip) → JwtAuthGuard (skips @Public) →
+ *   SubscriptionAccessGuard (402 by the center's access mode, Phase 2) → PermissionsGuard (@Can).
  */
 @Module({
   imports: [
@@ -28,6 +30,7 @@ import { TokenService } from './token.service.js';
     { provide: APP_GUARD, useClass: RouteKindGuard },
     { provide: APP_GUARD, useClass: EcmsThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: SubscriptionAccessGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
   ],
   exports: [TokenService, AuthService],

@@ -1,7 +1,7 @@
 import { Body, Controller, ForbiddenException, Get, Headers, HttpCode, Param, ParseIntPipe, Post } from '@nestjs/common';
 import type { z } from 'zod';
 import { canRefund, isTeacherLimited, type RefundPreview, type RefundResponse, type RefundVoidResponse, type RefundVoucherData } from '@ecms/shared';
-import { Can } from '../../auth/decorators.js';
+import { Can, ReadOnlySafe } from '../../auth/decorators.js';
 import { apiError } from '../../core/http/errors.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { ctx, currentTenant, currentUser, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
@@ -27,6 +27,7 @@ export class RefundsController {
   /** POST /api/refunds/preview — what the refund would do (nothing is kept). */
   @Post('preview')
   @HttpCode(200)
+  @ReadOnlySafe() // a dry run, rolled back: open in read_only («اشتراك المركز», §4.3); the refund itself is not
   @Can('payment:refund')
   preview(@Body(new ZodPipe(RefundPreviewSchema)) body: z.infer<typeof RefundPreviewSchema>): Promise<RefundPreview> {
     assertCanRefund();

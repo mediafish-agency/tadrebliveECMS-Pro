@@ -5,10 +5,11 @@
  * schema version are skipped. Per center: today's sessions are generated once a day (ensureSessionsForDate), then one
  * statement per digest kind for the sessions that ended 15 minutes ago (digests.ts deliverSessionDigest: one row per
  * session, one summary per user when several). Idle centers are covered by the daily pass's catch-up. Off under tests
- * (they call tick()).
+ * (they call tick()). A center whose access is `billing_only` (locked / ended, «اشتراك المركز» §4.3) is skipped.
  */
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { cairoToday } from '@ecms/shared';
+import { skipsCenterJobs } from '../../auth/subscription-access.js';
 import { recentTenants } from '../../core/tenancy/tenant-activity.js';
 import { latestSchemaVersion } from '../../db/migrator.js';
 import { tenantPools } from '../../db/tenant-pools.js';
@@ -96,7 +97,7 @@ export class AttendanceSweepJob implements OnModuleInit, OnModuleDestroy {
 
   private async run(): Promise<SweepRun> {
     const latest = latestSchemaVersion('tenant');
-    const list = this.activeCenters().filter((t) => t.status === 'active' && t.schemaVersion === latest);
+    const list = this.activeCenters().filter((t) => t.status === 'active' && t.schemaVersion === latest && !skipsCenterJobs(t));
     const out: SweepRun = { centers: 0, skipped: 0, delivered: 0, failed: 0 };
     let next = 0;
     const worker = async () => {
