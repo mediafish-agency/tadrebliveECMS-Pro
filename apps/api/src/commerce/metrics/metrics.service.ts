@@ -3,8 +3,9 @@
  * yesterday's is finalized once after midnight (Cairo). Archived centers are left out.
  */
 import { Injectable } from '@nestjs/common';
-import { addDays, cairoToday } from '@ecms/shared';
+import { addDays, cairoToday, round2 } from '@ecms/shared';
 import { sql } from 'drizzle-orm';
+import { env } from '../../config/env.js';
 import { platformDb } from '../../db/platform-db.js';
 import { platformMetricsDaily } from '../../db/platform.schema.js';
 import type { PlatformConn } from '../../db/types.js';
@@ -42,10 +43,40 @@ export class MetricsService {
         (select count(*) from subscription_events where at >= ${dayStart(day)} and at < ${dayEnd(day)} and not shadow
           and to_state in ('cancelled', 'ended') and from_state is distinct from to_state)::int as churned`);
     const a = act.rows[0] as { signups: number; conversions: number; churned: number };
+    const b = await billingDay(conn, day);
     const metrics = dailyMetrics(subs.rows as unknown as MetricSubscription[], {
-      signups: Number(a.signups), conversions: Number(a.conversions), churned: Number(a.churned), collected: 0,
+      signups: Number(a.signups), conversions: Number(a.conversions), churned: Number(a.churned), collected: b.collected, outstanding: b.outstanding,
     });
     await conn.insert(platformMetricsDaily).values({ day, metrics }).onConflictDoUpdate({ target: platformMetricsDaily.day, set: { metrics, computedAt: new Date() } });
     return metrics;
   }
+}
+
+/**
+ * The billing KPIs of a Cairo day (Phase 2, B1), current Odoo environment only: the payments dated that day and what
+ * the open invoices still owe now. Also what the dashboard's `collected_month` / `outstanding` need (billingKpis).
+ */
+export async function billingDay(conn: PlatformConn, day: string): Promise<{ collected: number; outstanding: number }> {
+  const environment = env().ODOO_ENV;
+  const r = await conn.execute(sql`
+    select
+      (select coalesce(sum(p.amount), 0) from billing_payments p join billing_invoices i on i.id = p.invoice_id
+        where i.environment = ${environment} and p.payment_date = ${day}::date)::float8 as collected,
+      (select coalesce(sum(coalesce(amount_residual, expected_gross)), 0) from billing_invoices
+        where environment = ${environment} and state = 'open')::float8 as outstanding`);
+  const row = r.rows[0] as { collected: number; outstanding: number };
+  return { collected: round2(Number(row.collected)), outstanding: round2(Number(row.outstanding)) };
+}
+
+/** The dashboard's billing KPIs (A3's DashboardService may call it): collected this Cairo month, outstanding now. */
+export async function billingKpis(conn: PlatformConn, today: string = cairoToday()): Promise<{ collectedMonth: number; outstanding: number }> {
+  const environment = env().ODOO_ENV;
+  const r = await conn.execute(sql`
+    select
+      (select coalesce(sum(p.amount), 0) from billing_payments p join billing_invoices i on i.id = p.invoice_id
+        where i.environment = ${environment} and p.payment_date >= date_trunc('month', ${today}::date) and p.payment_date <= ${today}::date)::float8 as collected,
+      (select coalesce(sum(coalesce(amount_residual, expected_gross)), 0) from billing_invoices
+        where environment = ${environment} and state = 'open')::float8 as outstanding`);
+  const row = r.rows[0] as { collected: number; outstanding: number };
+  return { collectedMonth: round2(Number(row.collected)), outstanding: round2(Number(row.outstanding)) };
 }

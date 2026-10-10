@@ -27,6 +27,7 @@ import { assertCan, currentUser, pconn, runInPlatformTx } from '../../core/tenan
 import { platformSecrets, platformSettings } from '../../db/platform.schema.js';
 import { diffChanges } from '../../registry/write/audit.js';
 import { consoleAudit } from '../admin-actions/console-audit.js';
+import { assertBillingWrite, billingEnableChecked } from './billing-rule.js';
 import { bumpPlatformSiteEpoch } from './site-epoch.js';
 
 export const SETTINGS_PERM = 'settings:platform';
@@ -82,11 +83,20 @@ export class PlatformSettingsService {
     if (!(EDITABLE_PLATFORM_SETTING_KEYS as readonly string[]).includes(key)) throw settingsErrors.readOnly();
     const { value, version } = new ZodPipe(putSchemaFor(key)).transform(body) as { value: PlatformSettings[typeof key]; version: number };
     const user = currentUser();
+    // `billing` (B1, billing-rule.ts): testTenantIds owner-only; enabling in production needs the readiness checklist,
+    // which calls Odoo — so it runs here, before the transaction opens
+    let billingChecked = false;
+    if (key === 'billing') {
+      const [stored] = await pconn().select().from(platformSettings).where(eq(platformSettings.key, key)).limit(1);
+      const prev = (stored ? parsePlatformSetting('billing', stored.value) : null) ?? DEFAULT_PLATFORM_SETTINGS.billing;
+      billingChecked = await assertBillingWrite(prev, value as PlatformSettings['billing'], user);
+    }
     return runInPlatformTx(async (tx) => {
       const [cur] = await tx.select().from(platformSettings).where(eq(platformSettings.key, key)).for('update');
       const curVersion = cur?.version ?? 0;
       if (version !== curVersion) throw settingsErrors.stale(curVersion);
       const before = cur ? (parsePlatformSetting(key, cur.value) ?? cur.value) : this.defaultOf(key);
+      if (key === 'billing' && !billingEnableChecked(before as PlatformSettings['billing'], value as PlatformSettings['billing'], billingChecked)) throw settingsErrors.stale(curVersion);
       // both sides come out of the key's schema, so their keys are in the same order (jsonb reorders the stored ones)
       if (cur && sameJson(before, value)) return { key, value, version: curVersion, updatedAt: cur.updatedAt.toISOString() };
       const [saved] = cur

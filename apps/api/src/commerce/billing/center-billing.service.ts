@@ -1,0 +1,326 @@
+/**
+ * The center owner's billing (API.saas.subscriptionBilling.*, every route @BillingAccess() and owner-only;
+ * docs/SAAS-DESIGN.md §3.6, §4.1, §9 W4 page). Nothing here holds a transaction across an Odoo call: decisions are
+ * written in short platform transactions, then the worker sends the ops at once (runNow) while the request waits a
+ * bounded time.
+ *
+ *  - view()           what the page shows: whether «الاشتراك الآن» is offered (the first block of SAAS_CHECKOUT_BLOCKS:
+ *                     billing off, the kill switch, no healthy Odoo ping within 24 h, the test allowlist, founding,
+ *                     a non-billable plan, no price, no billing details, a renewal or a pending payment on the open
+ *                     invoice), the prices, the first day a checkout covers, the details, the open invoice (shown = an
+ *                     offer: `offered_at`), the last 24 invoices and Odoo's pay methods;
+ *  - saveDetails()    «بيانات الفاتورة» → billing_customers + upsert_customer (customers.ts);
+ *  - checkout()       «الاشتراك الآن»: the same period again → the existing invoice; another period on an unpaid
+ *                     initial / reactivation invoice → it is voided (`plan_change`, confirmed by Odoo) and a new one
+ *                     issued; then customer → product → create_invoice are sent now and the pay link is answered. Odoo
+ *                     down → 503 billing_unavailable «خدمة الدفع غير متاحة الآن…» (the invoice stays queued; the worker
+ *                     keeps trying with the same keys, and a retried checkout picks it up);
+ *  - pay()            «الدفع الآن»: refresh_pay_link (the same link; the stored one when Odoo is unreachable), records the
+ *                     click (pulled every 60 s for 2 h);
+ *  - refresh()        «تحديث حالة الدفع» / the return page `?inv=`: a pull now (at most once per 10 s per invoice), then
+ *                     the invoice and the subscription as they are;
+ *  - cancelReference() «إلغاء الرقم المرجعي»: cancel_pending_reference (the n-th of the invoice), sent now.
+ */
+import { Injectable } from '@nestjs/common';
+import {
+  SAAS_BILLING_LIMITS, SAAS_PAYMENT_METHODS, cairoToday,
+  type SaasBillingDetails, type SaasCancelReferenceResponse, type SaasCenterBillingView, type SaasCheckoutBlock, type SaasCheckoutResponse,
+  type SaasInvoiceRefreshResponse, type SaasPayResponse, type SaasPaymentMethod, type SaasPeriod,
+} from '@ecms/shared';
+import { and, eq, sql, type SQL } from 'drizzle-orm';
+import { env } from '../../config/env.js';
+import { runInPlatformTx } from '../../core/tenancy/tenant-context.js';
+import { platformDb } from '../../db/platform-db.js';
+import { saasPlanPrices, saasSubscriptions } from '../../db/platform.schema.js';
+import type { PlatformConn } from '../../db/types.js';
+import { saasError } from '../common/messages.js';
+import { OdooTransportError } from '../odoo/odoo-client.js';
+import { OdooService } from '../odoo/odoo.service.js';
+import { planById, type PlanRow } from '../plans/plans.service.js';
+import { getSetting } from '../settings/platform-settings.js';
+import { SubscriptionsService, type SubscriptionRow } from '../subscriptions/subscriptions.service.js';
+import { invoiceById, invoiceByRef, invoicesWhere, recordEvent, type InvoiceRow } from './apply.js';
+import { BillingWorker } from './billing-worker.js';
+import { customerOf, detailsDto, saveCustomer, type CustomerInput } from './customers.js';
+import { currentBillingEnv, tenantAllowedIn } from './deployment.js';
+import { ringDoorbell } from './doorbell.js';
+import { activePending, invoiceDto } from './dto.js';
+import { billingError } from './errors.js';
+import { SaasInvoiceIssuerService } from './issuer.js';
+import { cancelReferenceOpKey } from './keys.js';
+import { ensureOp } from './ops.js';
+import { checkoutPlan, dueDateFor, saasPeriodEnd } from './period.js';
+import { productCodeOf } from './products.js';
+
+/** How long a request waits for its ops (customer, product, invoice) before answering billing_unavailable. */
+const RUN_NOW_MS = 25_000;
+const INVOICES_SHOWN = 24;
+
+interface Context {
+  sub: SubscriptionRow;
+  plan: PlanRow;
+  prices: (typeof saasPlanPrices.$inferSelect)[];
+  blockedBy: SaasCheckoutBlock | null;
+  /** billing is usable at all (the first four blocks clear): «الدفع الآن» may be offered */
+  usable: boolean;
+  open: InvoiceRow | null;
+}
+
+@Injectable()
+export class CenterBillingService {
+  constructor(
+    private readonly odoo: OdooService,
+    private readonly worker: BillingWorker,
+    private readonly issuer: SaasInvoiceIssuerService,
+    private readonly subscriptions: SubscriptionsService,
+  ) {}
+
+  /* ------------------------------------------------------------------ the page */
+
+  async view(tenantId: number, now: Date = new Date()): Promise<SaasCenterBillingView> {
+    const env = currentBillingEnv();
+    const c = await this.context(tenantId);
+    if (c.open && c.usable && c.open.state === 'open' && !c.open.offeredAt) {
+      // the owner sees the open invoice with «الدفع الآن»: a way to pay was offered (RESTRICT_OK, B3)
+      await platformDb().execute(sql`update billing_invoices set offered_at = ${now} where id = ${c.open.id} and offered_at is null`);
+    }
+    const details = (await customerOf(platformDb(), tenantId, env)) ?? (await customerOf(platformDb(), tenantId, env === 'test' ? 'production' : 'test'));
+    const invoices = await invoicesWhere(platformDb(), sql`tenant_id = ${tenantId} and environment = ${env}`, INVOICES_SHOWN, sql`created_at desc, id desc`);
+    const free = c.sub.billingMode === 'free' || !c.plan.billable;
+    return {
+      environment: env,
+      checkout: {
+        available: c.blockedBy === null, blockedBy: c.blockedBy,
+        periods: c.prices.map((p) => ({ period: p.period, amountGross: p.amountGross, currency: 'EGP' as const })),
+        periodStart: free ? null : checkoutPlan(c.sub, cairoToday(now)).periodStart,
+      },
+      details: details ? detailsDto(details) : null,
+      openInvoice: c.open ? invoiceDto(c.open, c.usable) : null,
+      invoices: invoices.map((i) => invoiceDto(i, c.usable)),
+      payMethods: this.payMethods(),
+    };
+  }
+
+  /** The methods Odoo offers in this environment (get_config, cached; empty while unknown). */
+  private payMethods(): SaasPaymentMethod[] {
+    const cfg = this.odoo.cachedConfig();
+    const seen = new Set((cfg?.payment_methods ?? []).map((m) => m.code));
+    return SAAS_PAYMENT_METHODS.filter((m) => seen.has(m));
+  }
+
+  /** The subscription, its plan and prices, the open invoice and the first checkout block. */
+  private async context(tenantId: number, conn: PlatformConn = platformDb()): Promise<Context> {
+    const env = currentBillingEnv();
+    const [sub] = await conn.select().from(saasSubscriptions).where(eq(saasSubscriptions.tenantId, tenantId)).limit(1);
+    if (!sub) throw saasError('subscription_not_found');
+    const plan = (await planById(sub.planId, conn))!;
+    const prices = (await conn.select().from(saasPlanPrices).where(and(eq(saasPlanPrices.planId, plan.id), eq(saasPlanPrices.active, true))))
+      .sort((a, b) => (a.period === b.period ? 0 : a.period === 'month' ? -1 : 1));
+    const [open] = await invoicesWhere(conn, sql`tenant_id = ${tenantId} and environment = ${env} and state in ('pending', 'open')`, 1);
+    const billing = await getSetting('billing', conn);
+    const ready = await this.odoo.pingReady(conn);
+    const allowed = await tenantAllowedIn(env, tenantId, conn);
+    const hasDetails = !!(await customerOf(conn, tenantId, env)) || !!(await customerOf(conn, tenantId, env === 'test' ? 'production' : 'test'));
+    const checks: [SaasCheckoutBlock, boolean][] = [
+      ['billing_disabled', !billing.enabled],
+      ['kill_switch', env_kill()],
+      ['billing_not_ready', !ready],
+      ['test_tenant_only', !allowed],
+      ['founding', sub.billingMode === 'free'],
+      ['plan_not_billable', !plan.billable],
+      ['price_not_set', !prices.length],
+      ['details_required', !hasDetails],
+      ['invoice_open', !!open && (open.kind === 'renewal' || open.state === 'pending' || !!activePending(open))],
+    ];
+    const blockedBy = checks.find(([, b]) => b)?.[0] ?? null;
+    const usable = billing.enabled && !env_kill() && ready && allowed;
+    return { sub, plan, prices, blockedBy, usable, open: open ?? null };
+  }
+
+  /* ------------------------------------------------------------------ «بيانات الفاتورة» */
+
+  async saveDetails(tenantId: number, userId: number, i: CustomerInput): Promise<SaasBillingDetails> {
+    const env = currentBillingEnv();
+    const row = await runInPlatformTx((tx) => saveCustomer(tx, tenantId, env, i, `owner:${userId}`), platformDb());
+    this.worker.wake();
+    return detailsDto(row);
+  }
+
+  /* ------------------------------------------------------------------ «الاشتراك الآن» */
+
+  async checkout(tenantId: number, userId: number, period: SaasPeriod, now: Date = new Date()): Promise<SaasCheckoutResponse> {
+    const actor = `owner:${userId}`;
+    let c = await this.context(tenantId);
+    if (c.blockedBy && c.blockedBy !== 'invoice_open') throw billingError(c.blockedBy === 'details_required' ? 'details_required' : 'checkout_blocked', { blockedBy: c.blockedBy });
+    const price = c.prices.find((p) => p.period === period);
+    if (!price) throw billingError('checkout_blocked', { blockedBy: 'price_not_set' });
+
+    if (c.open) {
+      if (c.open.period === period && c.open.priceId === price.id) return this.finish(c.open, now);
+      if (activePending(c.open)) throw billingError('payment_pending');
+      if (c.open.kind === 'renewal' || c.open.state === 'pending') throw billingError('checkout_blocked', { blockedBy: 'invoice_open' });
+      // another period before payment: the open invoice is voided (plan_change), confirmed by Odoo before the new one
+      const v = await runInPlatformTx((tx) => this.issuer.void(c.open!.id, 'plan_change', actor, tx), platformDb());
+      if (v === 'paid') throw billingError('invoice_state_conflict');
+      if (v === 'payment_pending') throw billingError('payment_pending');
+      if (v === 'queued') {
+        const ids = await this.unfinishedOps(sql`kind = 'cancel_invoice' and invoice_id = ${c.open.id}`);
+        await this.worker.runNow(ids, RUN_NOW_MS);
+        const after = await invoiceById(platformDb(), c.open.id);
+        if (after?.state === 'paid') throw billingError('invoice_state_conflict');
+        if (after && (after.state === 'open' || after.state === 'pending')) throw saasError('billing_unavailable');
+      }
+      c = await this.context(tenantId);
+    }
+
+    const today = cairoToday(now);
+    const plan = checkoutPlan(c.sub, today);
+    const periodEnd = saasPeriodEnd(plan.periodStart, period);
+    const r = await runInPlatformTx((tx) => this.issuer.issue({
+      subscriptionId: c.sub.id, kind: plan.kind, priceId: price.id, periodStart: plan.periodStart, periodEnd, invoiceDate: today,
+      dueDate: dueDateFor(plan.kind, plan.periodStart, today), actor,
+    }, tx), platformDb());
+    if (!r.ok) {
+      if (r.reason === 'exists' && r.invoiceId) {
+        const inv = await invoiceById(platformDb(), r.invoiceId);
+        if (inv && inv.period === period && (inv.state === 'pending' || inv.state === 'open')) return this.finish(inv, now);
+        throw billingError('checkout_blocked', { blockedBy: 'invoice_open' });
+      }
+      const blockedBy: SaasCheckoutBlock = r.reason === 'free_plan' ? 'founding' : r.reason === 'billing_disabled' ? 'billing_disabled'
+        : r.reason === 'not_test_tenant' ? 'test_tenant_only' : 'price_not_set';
+      throw billingError('checkout_blocked', { blockedBy });
+    }
+    return this.finish((await invoiceById(platformDb(), r.invoiceId))!, now);
+  }
+
+  /** Send a pending invoice's ops now, then answer the invoice and its pay link (the checkout counts as a pay click). */
+  private async finish(inv: InvoiceRow, now: Date): Promise<SaasCheckoutResponse> {
+    if (inv.state === 'pending') {
+      const code = await this.productCodeOfInvoice(inv);
+      const ids = await this.unfinishedOps(sql`(kind = 'upsert_customer' and tenant_id = ${inv.tenantId})
+        or (kind = 'upsert_product' and subject_ref = ${code}) or (kind = 'create_invoice' and invoice_id = ${inv.id})`);
+      await this.worker.runNow(ids, RUN_NOW_MS);
+      inv = (await invoiceById(platformDb(), inv.id))!;
+      if (inv.state === 'pending') throw saasError('billing_unavailable');
+    }
+    if (inv.state === 'failed') throw billingError('invoice_not_payable');
+    if (inv.state !== 'open') throw billingError('invoice_state_conflict');
+    if (inv.reconcileStatus === 'mismatch') throw billingError('invoice_not_payable');
+    await platformDb().execute(sql`update billing_invoices set pay_clicked_at = ${now}, offered_at = coalesce(offered_at, ${now}), updated_at = now() where id = ${inv.id}`);
+    inv = { ...inv, payClickedAt: now, offeredAt: inv.offeredAt ?? now };
+    return { invoice: invoiceDto(inv, true), payUrl: inv.payUrl ?? null };
+  }
+
+  /* ------------------------------------------------------------------ «الدفع الآن» */
+
+  async pay(tenantId: number, ref: string, now: Date = new Date()): Promise<SaasPayResponse> {
+    const inv = await this.ownInvoice(tenantId, ref);
+    const c = await this.context(tenantId);
+    if (!c.usable) throw billingError('invoice_not_payable', { blockedBy: c.blockedBy });
+    if (inv.state === 'paid' || inv.state === 'cancelled' || inv.state === 'credited') throw billingError('invoice_state_conflict');
+    if (inv.state !== 'open') throw billingError('invoice_not_payable');
+    if (activePending(inv)) throw billingError('payment_pending');
+    if (inv.reconcileStatus === 'mismatch') throw billingError('invoice_not_payable');
+    let url = inv.payUrl;
+    const client = await this.odoo.client(platformDb());
+    if (client) {
+      try {
+        const r = await this.odoo.billingSlot(() => client.refreshPayLink(inv.ref));
+        if (r.outcome.kind === 'ok' && r.data) url = r.data.pay_url;
+        else if (r.outcome.kind === 'error' && (r.outcome.error === 'invoice_paid' || r.outcome.error === 'invoice_cancelled')) {
+          // Odoo knows more than ECMS: learn it now and tell the owner
+          await this.pullNow(inv, 'admin');
+          throw billingError('invoice_state_conflict');
+        }
+      } catch (e) {
+        if (!(e instanceof OdooTransportError)) throw e;
+        // the link is stable (Odoo keeps the token): the stored one still opens the pay page
+      }
+    }
+    if (!url) throw saasError('billing_unavailable');
+    await platformDb().execute(sql`update billing_invoices set pay_url = ${url}, pay_clicked_at = ${now}, offered_at = coalesce(offered_at, ${now}), updated_at = now()
+      where id = ${inv.id} and state = 'open'`);
+    return { payUrl: url };
+  }
+
+  /* ------------------------------------------------------------------ «تحديث حالة الدفع» */
+
+  async refresh(tenantId: number, ref: string, now: Date = new Date()): Promise<SaasInvoiceRefreshResponse> {
+    let inv = await this.ownInvoice(tenantId, ref);
+    const fresh = inv.lastPulledAt && now.getTime() - inv.lastPulledAt.getTime() < SAAS_BILLING_LIMITS.refreshMinSec * 1000;
+    if (!fresh && inv.state !== 'pending' && inv.state !== 'failed') inv = await this.pullNow(inv, 'return');
+    const c = await this.context(tenantId);
+    return { invoice: invoiceDto(inv, c.usable), subscription: await this.subscriptions.centerView(tenantId) };
+  }
+
+  /** Ring the doorbell for one invoice and run its pull now (bounded); the invoice as it is afterwards. */
+  private async pullNow(inv: InvoiceRow, source: 'return' | 'admin'): Promise<InvoiceRow> {
+    await runInPlatformTx(async (tx) => {
+      await ringDoorbell(tx, { source, eventId: null, type: source === 'return' ? 'return' : 'refresh', environment: inv.environment, invoiceRef: inv.ref });
+    }, platformDb());
+    const ids = await this.unfinishedOps(sql`kind = 'pull_invoice' and invoice_id = ${inv.id} and state = 'pending'`);
+    await this.worker.runNow(ids, 15_000);
+    return (await invoiceById(platformDb(), inv.id)) ?? inv;
+  }
+
+  /* ------------------------------------------------------------------ «إلغاء الرقم المرجعي» */
+
+  async cancelReference(tenantId: number, ref: string, actor: string): Promise<SaasCancelReferenceResponse> {
+    const inv = await this.ownInvoice(tenantId, ref);
+    const c = await this.context(tenantId);
+    return { invoice: invoiceDto(await cancelPendingReference(this.worker, inv, actor), c.usable) };
+  }
+
+  /* ------------------------------------------------------------------ helpers */
+
+  /** An invoice of this center in the current environment (404 otherwise: never another center's). */
+  private async ownInvoice(tenantId: number, ref: string): Promise<InvoiceRow> {
+    const inv = await invoiceByRef(platformDb(), ref);
+    if (!inv || inv.tenantId !== tenantId || inv.environment !== currentBillingEnv()) throw billingError('invoice_not_found');
+    return inv;
+  }
+
+  private async productCodeOfInvoice(inv: InvoiceRow): Promise<string> {
+    const [price] = await platformDb().select().from(saasPlanPrices).where(eq(saasPlanPrices.id, inv.priceId)).limit(1);
+    return price ? productCodeOf(price) : '';
+  }
+
+  /** Unfinished ops of the current environment matching `where`, in the order they must run. */
+  private async unfinishedOps(where: SQL): Promise<number[]> {
+    const r = await platformDb().execute(sql`
+      select id from billing_ops where environment = ${currentBillingEnv()} and state in ('pending', 'in_flight', 'in_doubt') and (${where})
+       order by case kind when 'upsert_customer' then 0 when 'upsert_product' then 1 else 2 end, id`);
+    return (r.rows as { id: number }[]).map((x) => Number(x.id));
+  }
+}
+
+const env_kill = (): boolean => env().BILLING_KILL_SWITCH;
+
+/**
+ * cancel_pending_reference (§10.8) for the owner or a console action: the unfinished one of the invoice is reused, else
+ * the n-th of the invoice is queued (a reference issued after a cancellation needs a new key); sent now. 409
+ * no_pending_reference when there is none; 503 billing_unavailable when Odoo could not answer in time (it is retried).
+ */
+export async function cancelPendingReference(worker: BillingWorker, inv: InvoiceRow, actor: string): Promise<InvoiceRow> {
+  if (inv.state !== 'open') throw billingError(inv.state === 'paid' ? 'invoice_state_conflict' : 'invoice_not_payable');
+  if (!inv.pendingReference) throw billingError('no_pending_reference');
+  const opId = await runInPlatformTx(async (tx) => {
+    const r = await tx.execute(sql`select id, state from billing_ops where invoice_id = ${inv.id} and kind = 'cancel_pending_reference' order by id desc`);
+    const list = r.rows as { id: number; state: string }[];
+    const unfinished = list.find((x) => x.state === 'pending' || x.state === 'in_flight' || x.state === 'in_doubt');
+    if (unfinished) return Number(unfinished.id);
+    const key = cancelReferenceOpKey(inv.environment, inv.ref, list.length + 1);
+    const { row } = await ensureOp(tx, {
+      kind: 'cancel_pending_reference', environment: inv.environment, subjectRef: inv.ref, opKey: key, tenantId: inv.tenantId, invoiceId: inv.id,
+      params: { idempotency_key: key, ecms_invoice_ref: inv.ref },
+    });
+    await recordEvent(tx, { source: 'admin', type: 'cancel_reference', environment: inv.environment, invoiceRef: inv.ref, outcome: `requested:${actor.split(':')[0]}` });
+    return row.id;
+  }, platformDb());
+  const [op] = await worker.runNow([opId], RUN_NOW_MS);
+  if (op && (op.state === 'pending' || op.state === 'in_doubt' || op.state === 'in_flight')) throw saasError('billing_unavailable');
+  if (op?.state === 'failed' && op.lastError === 'invoice_not_found') throw billingError('invoice_not_found');
+  const after = (await invoiceById(platformDb(), inv.id)) ?? inv;
+  if (op?.result && (op.result as { error?: string }).error === 'no_pending_reference') throw billingError('no_pending_reference');
+  return after;
+}

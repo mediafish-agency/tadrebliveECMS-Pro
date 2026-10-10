@@ -23,7 +23,7 @@
  * template is known to be missing, the phone is unusable or the center may not use this environment.
  */
 import { Injectable } from '@nestjs/common';
-import { normalizeEgMobile, saasInvoiceNumber, type SaasInvoiceCancelReason } from '@ecms/shared';
+import { normalizeEgMobile, saasInvoiceNumber, type SaasInvoiceCancelReason, type SubscriptionActor } from '@ecms/shared';
 import { eq, sql } from 'drizzle-orm';
 import { env, isProd } from '../../config/env.js';
 import { primaryDomainFor, publicUrl } from '../../core/tenancy/host.js';
@@ -33,7 +33,7 @@ import { findPgError } from '../../core/http/error-mapping.js';
 import { afterCommit } from '../../modules/notifications/bus.js';
 import { OdooService } from '../odoo/odoo.service.js';
 import { planById } from '../plans/plans.service.js';
-import { billingEnabled } from '../subscriptions/subscriptions.service.js';
+import { billingEnabled, writeEvent } from '../subscriptions/subscriptions.service.js';
 import { applyVoided, lockInvoice, recordEvent } from './apply.js';
 import { BillingWorker } from './billing-worker.js';
 import type { IssueInvoiceRequest, IssueInvoiceResult, QueueNotificationRequest, SaasInvoiceIssuer, VoidInvoiceResult } from './contracts.js';
@@ -46,6 +46,9 @@ import { ensureProductOp } from './products.js';
 import { SinkResolver } from './sink.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** `system` | `odoo` | `admin:<id>` | `owner:<userId>` (anything else is recorded as `system`). */
+export const actorOf = (a: string): SubscriptionActor => (/^(admin|owner):\d+$/.test(a) || a === 'odoo' ? (a as SubscriptionActor) : 'system');
 
 /** Thrown when an issue cannot even be attempted (bad dates, no customer data): B3 / the console log and retry. */
 export class IssueError extends Error {
@@ -126,6 +129,10 @@ export class SaasInvoiceIssuerService implements SaasInvoiceIssuer {
           },
         });
         await recordEvent(sp as unknown as PlatformConn, { source: 'admin', type: 'issue', environment, invoiceRef: row.ref, outcome: `${r.kind}:${r.actor.split(':')[0]}` });
+        await writeEvent(sp as unknown as PlatformConn, sub, {
+          kind: 'invoice_issued', from: sub.state, to: sub.state, actor: actorOf(r.actor), reason: r.kind,
+          details: { invoiceId: Number(row.id), number, kind: r.kind, period: price.period, periodStart: r.periodStart, periodEnd: r.periodEnd, amountGross: price.amountGross, environment },
+        });
         return { id: Number(row.id), ref: row.ref };
       });
     } catch (e) {

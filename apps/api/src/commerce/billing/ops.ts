@@ -9,7 +9,7 @@
  *  - requeueOp()    a failed / dead op back to pending with the SAME key and params (an error envelope leaves no write in
  *                   Odoo, so the same key runs again; Odoo answers 409 for other params under one key).
  */
-import type { OdooEnvironment, SaasBillingOpKind } from '@ecms/shared';
+import type { OdooEnvironment, SaasBillingEventSource, SaasBillingOpKind } from '@ecms/shared';
 import { sql } from 'drizzle-orm';
 import { saasBillingOps } from '../../db/platform.schema.js';
 import type { PlatformConn } from '../../db/types.js';
@@ -48,6 +48,8 @@ export interface PullInput {
   delaySec?: number;
   /** attempts carried over from a failed pull (the dead threshold counts across the chain) */
   attempts?: number;
+  /** who rang (recorded on the applied event; an ECMS note, never sent: `_source`) */
+  source?: SaasBillingEventSource;
 }
 
 /** Enqueue a pull of one invoice, coalesced with a pending one (which is brought forward when this one is sooner). */
@@ -56,7 +58,7 @@ export async function enqueuePull(tx: PlatformConn, p: PullInput): Promise<void>
   await tx.execute(sql`
     insert into billing_ops (kind, environment, subject_ref, op_key, tenant_id, invoice_id, params, state, attempts, next_attempt_at)
     values ('pull_invoice', ${p.environment}, ${p.ref}, ${pullOpKey(p.environment, p.ref)}, ${p.tenantId}, ${p.invoiceId},
-      ${JSON.stringify({ ecms_invoice_ref: p.ref })}::jsonb, 'pending', ${p.attempts ?? 0}, now() + make_interval(secs => ${delay}))
+      ${JSON.stringify({ ecms_invoice_ref: p.ref, ...(p.source ? { _source: p.source } : {}) })}::jsonb, 'pending', ${p.attempts ?? 0}, now() + make_interval(secs => ${delay}))
     on conflict (environment, subject_ref) where kind = 'pull_invoice' and state = 'pending'
     do update set next_attempt_at = least(billing_ops.next_attempt_at, excluded.next_attempt_at),
       attempts = greatest(billing_ops.attempts, excluded.attempts), updated_at = now()`);

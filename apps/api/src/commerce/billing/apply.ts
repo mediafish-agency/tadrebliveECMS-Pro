@@ -102,9 +102,9 @@ export async function invoiceByRef(conn: PlatformConn, ref: string): Promise<Inv
   return r.rows[0] ? invoiceOf(r.rows[0]) : null;
 }
 
-/** Invoices matching a raw condition (reports, jobs). */
-export async function invoicesWhere(conn: PlatformConn, where: SQL, limit = 1000): Promise<InvoiceRow[]> {
-  const r = await conn.execute(sql`select ${invoiceCols} from billing_invoices where ${where} order by id limit ${limit}`);
+/** Invoices matching a raw condition (reports, jobs), by id unless `order` says otherwise. */
+export async function invoicesWhere(conn: PlatformConn, where: SQL, limit = 1000, order: SQL = sql`id`): Promise<InvoiceRow[]> {
+  const r = await conn.execute(sql`select ${invoiceCols} from billing_invoices where ${where} order by ${order} limit ${limit}`);
   return r.rows.map(invoiceOf);
 }
 

@@ -5,7 +5,10 @@
  *    a yearly price counts ÷ 12 (saasMonthlyGross); MRR net = gross ÷ 1.14 (prices include VAT, saasNetOf); ARR = 12 ×;
  *  - state counts are over billable subscriptions (founding centers are counted apart);
  *  - signups = signups started that day; conversions = trial → active moves that day; churned = moves to cancelled /
- *    ended that day; collected = payments that day (Phase 2: 0 until billing exists).
+ *    ended that day;
+ *  - billing (Phase 2, B1; the CURRENT Odoo environment only — test money never mixes with production's): collected =
+ *    the Odoo payments of invoices dated that day (billing_payments.payment_date); outstanding = what the open invoices
+ *    still owe (amount_residual, else the expected gross), as of the rollup.
  */
 import { round2, saasMonthlyGross, saasNetOf, type SaasPeriod, type SubscriptionBillingMode, type SubscriptionState } from '@ecms/shared';
 
@@ -22,11 +25,13 @@ export interface DayActivity {
   conversions: number;
   churned: number;
   collected: number;
+  /** open invoices' residual (Phase 2 billing) */
+  outstanding?: number;
 }
 
 export const PLATFORM_METRIC_KEYS = [
   'mrr_gross', 'mrr_net', 'arr', 'paying', 'trialing', 'past_due', 'read_only', 'locked', 'cancelled', 'ended', 'founding',
-  'signups', 'conversions', 'churned', 'collected',
+  'signups', 'conversions', 'churned', 'collected', 'outstanding',
 ] as const;
 export type PlatformMetricKey = (typeof PLATFORM_METRIC_KEYS)[number];
 
@@ -50,6 +55,6 @@ export function dailyMetrics(subs: readonly MetricSubscription[], day: DayActivi
     mrr_gross: mrr.gross, mrr_net: mrr.net, arr: round2(mrr.gross * 12),
     paying: n('active'), trialing: n('trialing'), past_due: n('past_due'), read_only: n('read_only'), locked: n('locked'), cancelled: n('cancelled'),
     ended: n('ended'), founding: subs.filter((s) => s.billingMode === 'free').length,
-    signups: day.signups, conversions: day.conversions, churned: day.churned, collected: round2(day.collected),
+    signups: day.signups, conversions: day.conversions, churned: day.churned, collected: round2(day.collected), outstanding: round2(day.outstanding ?? 0),
   };
 }
