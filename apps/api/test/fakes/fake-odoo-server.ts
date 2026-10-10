@@ -263,8 +263,16 @@ export function odooCallbackBody(e: { event_id: string; type: OdooEventType; occ
   return JSON.stringify(body);
 }
 
+// no parameter properties: e2e/helpers/stack.sh runs this file with Node's type stripping (strip-only mode)
 class FieldError {
-  constructor(readonly field: string, readonly message: string, readonly error = 'invalid_field') {}
+  readonly field: string;
+  readonly message: string;
+  readonly error: string;
+  constructor(field: string, message: string, error = 'invalid_field') {
+    this.field = field;
+    this.message = message;
+    this.error = error;
+  }
 }
 
 export class FakeOdoo {
