@@ -44,5 +44,33 @@
     "titleNet": "Net collections, last 6 months",
     "empty": "No collections yet",
     "total": "Total"
+  },
+  "onboarding": {
+    "title": "Get your center started in five steps",
+    "lead": "Your progress updates on its own as you complete each step.",
+    "progress": "{{done}} of {{total}}",
+    "progressLabel": "Steps completed",
+    "done": "Done",
+    "next": "Next step",
+    "step": {
+      "logo": "Add your center’s logo",
+      "students": "Import your students from Excel",
+      "group": "Create a group and generate its sessions",
+      "cards": "Print the student cards",
+      "attendance": "Take your first session’s attendance"
+    },
+    "action": {
+      "logo": "Upload the logo",
+      "students": "Import students",
+      "group": "Create a group",
+      "groupOpen": "Open the group",
+      "cards": "Print the cards",
+      "attendance": "Take attendance"
+    },
+    "dismiss": "Hide this list",
+    "dismissTitle": "Hide this list?",
+    "dismissMessage": "This list will not appear again. Every step stays one click away in the side menu.",
+    "dismissConfirm": "Hide",
+    "dismissed": "The list is hidden"
   }
 }

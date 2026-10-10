@@ -66,6 +66,15 @@ export const API = {
   },
   /** GET ?ids=1,2,3 | ?groupId= (StudentCardsResponse): «طباعة بطاقة الطالب» / «طباعة بطاقات الطلاب»; student:read */
   cards: '/api/students/cards',
+  /** «ابدأ مركزك في خمس خطوات» (onboarding.ts; center host) */
+  onboarding: {
+    /** GET (OnboardingState): the owner only (403 owner_only) */
+    state: '/api/onboarding',
+    /** POST (OnboardingState): «إخفاء القائمة», for good; the owner only */
+    dismiss: '/api/onboarding/dismiss',
+    /** POST (204): the cards page's «طباعة» was pressed (the `cards` step); student:read */
+    cardsPrinted: '/api/onboarding/cards-printed',
+  },
   billing: {
     previewPlan: '/api/plans/preview',
     assignPlan: (studentId: number) => `/api/students/${studentId}/plans`,

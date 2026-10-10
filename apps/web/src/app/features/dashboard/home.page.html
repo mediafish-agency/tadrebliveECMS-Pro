@@ -26,6 +26,12 @@
     </nav>
   </header>
 
+  @if (onboardingState(); as ob) {
+    @if (onboardingCard.value(); as card) {
+      <ng-container *ngComponentOutlet="card; inputs: { state: ob, changed: onboardingChanged }" />
+    }
+  }
+
   @if (dashboard.error() && !data()) {
     <div tuiCardLarge class="panel">
       <ecms-empty-state icon="cloud-off" [title]="t('dashboard.loadError')" message="">
