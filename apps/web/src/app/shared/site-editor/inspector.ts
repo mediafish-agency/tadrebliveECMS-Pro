@@ -6,7 +6,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { TuiChevron, TuiSegmented, TuiSelect, TuiSwitch, TuiTabs } from '@taiga-ui/kit';
 import {
-  ANCHOR_RE, CMS_SLUG_RE, SECTION_BACKGROUNDS, SECTION_SPACINGS, TID, type BlockField, type CmsPageKind, type Lang, type SiteSection,
+  ANCHOR_RE, CMS_SLUG_RE, SECTION_BACKGROUNDS, SECTION_SPACINGS, TID, type AnySection, type BlockField, type CmsPageKind, type Lang,
 } from '@ecms/shared';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { LabelPipe } from '../../core/i18n/pipes';
@@ -15,8 +15,8 @@ import { BlockThumb } from './block-thumb';
 import { LangDots } from './editor-ui';
 import { InspectorField, type FieldChange, type FieldContext } from './inspector-field';
 import { blockOf, completeness, legalVersionInput, variantOf, visibleFields } from './inspector-model';
-import { pagePublicPath } from './links';
-import { SITE_EDITOR_API, type PageAddressRule } from './editor-api';
+import { publicPathIn } from './links';
+import { SITE_EDITOR_API, SITE_EDITOR_CATALOG, type PageAddressRule } from './editor-api';
 import type { PageEditorState } from './page-editor.state';
 import { SeoPanel } from './seo-panel';
 import { LabelFor } from './label-for';
@@ -25,7 +25,7 @@ type SectionTab = 'content' | 'design' | 'visibility';
 type PageTab = 'page' | 'seo';
 
 /** Kinds whose address is fixed when the editor API gives no rule (the renderer routes them by kind). */
-const FIXED_SLUG_KINDS: ReadonlySet<CmsPageKind> = new Set(['home', 'system_404', 'system_500']);
+const FIXED_SLUG_KINDS: ReadonlySet<string> = new Set<CmsPageKind>(['home', 'system_404', 'system_500']);
 
 /**
  * The inspector (end side of the editor, docs/SAAS-DESIGN.md §5.3), generated from the block's field hints:
@@ -150,10 +150,10 @@ const FIXED_SLUG_KINDS: ReadonlySet<CmsPageKind> = new Set(['home', 'system_404'
                 @else { <small class="field-hint"><bdi dir="ltr">{{ publicPath() }}</bdi> · {{ 'cms.page.slugHint' | transloco }}</small> }
               }
             </div>
-            <label class="switch">
-              <input tuiSwitch type="checkbox" [disabled]="readonly()" [ngModel]="m.langs.includes('en')" (ngModelChange)="setEnglish($event)"
-                     [attr.data-testid]="TID.cms.field('page.en')" />
-              <span class="sw-text">{{ 'cms.page.english' | transloco }}<small>{{ 'cms.page.englishHint' | transloco }}</small></span>
+            <label class="switch" [class.off]="!!englishBlocked() && !m.langs.includes('en')">
+              <input tuiSwitch type="checkbox" [disabled]="readonly() || (!!englishBlocked() && !m.langs.includes('en'))" [ngModel]="m.langs.includes('en')"
+                     (ngModelChange)="setEnglish($event)" [attr.data-testid]="TID.cms.field('page.en')" />
+              <span class="sw-text">{{ 'cms.page.english' | transloco }}<small>{{ englishBlocked() ?? ('cms.page.englishHint' | transloco) }}</small></span>
             </label>
             <fieldset class="nav">
               <legend class="label">{{ 'cms.page.menus' | transloco }}</legend>
@@ -173,6 +173,7 @@ const FIXED_SLUG_KINDS: ReadonlySet<CmsPageKind> = new Set(['home', 'system_404'
             }
           } @else {
             <ecms-seo-panel [seo]="state().doc().seo" [pageTitle]="m.title" [path]="publicPath() || '/'" [origin]="origin()" [readonly]="readonly()"
+                            [siteName]="siteName()"
                             [home]="m.kind === 'home'" [titleTemplate]="seoDefaults()?.titleTemplate ?? null"
                             [fallbackDescription]="seoDefaults()?.description ?? null" [fallbackOgImageId]="seoDefaults()?.ogImageMediaId ?? null"
                             (seoChange)="state().setSeo($event)" />
@@ -222,6 +223,7 @@ export class Inspector {
 
   private readonly i18n = inject(I18nService);
   private readonly api = inject(SITE_EDITOR_API);
+  private readonly catalog = inject(SITE_EDITOR_CATALOG);
   protected readonly lang = this.i18n.lang;
   protected readonly sectionTabs: readonly SectionTab[] = ['content', 'design', 'visibility'];
   protected readonly pageTabs: readonly PageTab[] = ['page', 'seo'];
@@ -231,9 +233,9 @@ export class Inspector {
   protected readonly tab = signal<SectionTab>('content');
   protected readonly pageTab = signal<PageTab>('page');
 
-  protected readonly section = computed<SiteSection | null>(() => this.state().selected());
-  protected readonly block = computed(() => (this.section() ? blockOf(this.section()!.type) : null));
-  protected readonly variant = computed(() => (this.section() ? variantOf(this.section()!) : null));
+  protected readonly section = computed<AnySection | null>(() => this.state().selected());
+  protected readonly block = computed(() => (this.section() ? blockOf(this.section()!.type, this.catalog) : null));
+  protected readonly variant = computed(() => (this.section() ? variantOf(this.section()!, this.catalog) : null));
   protected readonly data = computed(() => (this.section()?.data ?? {}) as Record<string, unknown>);
   protected readonly fields = computed<BlockField[]>(() => (this.block() ? visibleFields(this.block()!.fields, this.variant()) : []));
   protected readonly variantLabel = computed(() => {
@@ -250,6 +252,7 @@ export class Inspector {
       missing: missing ?? { ar: new Set(), en: new Set() },
       issues: (s && this.state().issues().get(s.id)) || new Map(),
       readonly: this.readonly(),
+      scopeIssues: s && this.api.sectionIssues ? new Map(this.api.sectionIssues(s).map((i) => [i.path, i.code] as const)) : undefined,
     };
   });
 
@@ -268,11 +271,16 @@ export class Inspector {
   protected readonly fixedSlug = computed(() => this.address().fixed);
   /** the site's live SEO defaults (the SEO tab's previews) */
   protected readonly seoDefaults = toSignal(this.api.seoDefaults?.() ?? of(null), { initialValue: null });
+  /** the site's name in the SEO previews (a center's own name; «ECMS Pro» on the platform) */
+  protected readonly siteName = computed(() => this.api.siteName?.() ?? { ar: 'ECMS Pro', en: 'ECMS Pro' });
+  /** why English cannot be switched on for this page (a center site offered in Arabic only) */
+  protected readonly englishBlocked = computed(() => this.api.texts?.englishBlocked?.() ?? null);
+  private readonly slugRule = this.api.slugRule ?? { re: CMS_SLUG_RE, max: 120 };
   protected readonly slugPrefix = computed(() => { const a = this.address(); return a.fixed ? '' : a.prefix; });
   protected readonly slug = linkedSignal(() => this.state().meta()?.slug ?? '');
   /** the part after the prefix, as typed */
   protected readonly slugRest = computed(() => (this.slug().startsWith(this.slugPrefix()) ? this.slug().slice(this.slugPrefix().length) : this.slug()));
-  protected readonly slugOk = computed(() => this.slug().startsWith(this.slugPrefix()) && CMS_SLUG_RE.test(this.slug()) && this.slug().length <= 120);
+  protected readonly slugOk = computed(() => this.slug().startsWith(this.slugPrefix()) && this.slugRule.re.test(this.slug()) && this.slug().length <= this.slugRule.max);
   /** the server refused the address shown (another page has it, or it is reserved) */
   protected readonly slugRefused = computed(() => {
     const e = this.state().slugError();
@@ -280,7 +288,7 @@ export class Inspector {
   });
   protected readonly publicPath = computed(() => {
     const m = this.state().meta();
-    return m ? (pagePublicPath({ kind: m.kind, slug: this.slug() }) ?? '') : '';
+    return m ? (publicPathIn(this.api, { kind: m.kind, slug: this.slug() }) ?? '') : '';
   });
 
   protected readonly bgText = (v: unknown): string => this.i18n.t(`cms.inspector.bg_${String(v)}`);
@@ -307,7 +315,7 @@ export class Inspector {
     if (r.ok) this.state().setMeta({ legalVersion: r.value });
   }
 
-  protected onAnchor(s: SiteSection, v: string): void {
+  protected onAnchor(s: AnySection, v: string): void {
     const a = v.trim().toLowerCase();
     this.anchorText.set(a);
     if (!a || ANCHOR_RE.test(a)) this.state().setAnchor(s.id, a || null);

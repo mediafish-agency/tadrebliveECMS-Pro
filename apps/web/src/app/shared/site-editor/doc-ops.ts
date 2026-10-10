@@ -3,7 +3,7 @@
  * state: paths into section data, list moves, section insert / duplicate / remove. Every function returns new objects
  * along the changed path and shares the rest, so signals see a new value and untouched sections keep their identity.
  */
-import { newSectionId, type L, type Lang, type SitePageDoc, type SiteSection } from '@ecms/shared';
+import { newSectionId, type AnyPageDoc, type AnySection, type L, type Lang } from '@ecms/shared';
 
 /** A path into section data: keys and list indexes ('items', 2, 'title'). */
 export type FieldPath = readonly (string | number)[];
@@ -60,22 +60,25 @@ export function removeAt<T>(list: readonly T[], index: number): T[] {
 
 /* ------------------------------------------------------------------ sections */
 
-export const sectionIndex = (doc: SitePageDoc, id: string): number => doc.sections.findIndex((s) => s.id === id);
+/* every section operation works on a page document of any catalog (the platform's SitePageDoc, a center's CenterPageDoc) */
+type SectionOf<D extends AnyPageDoc> = D['sections'][number];
 
-export function insertSection(doc: SitePageDoc, section: SiteSection, index = doc.sections.length): SitePageDoc {
+export const sectionIndex = (doc: AnyPageDoc, id: string): number => doc.sections.findIndex((s) => s.id === id);
+
+export function insertSection<D extends AnyPageDoc>(doc: D, section: SectionOf<D>, index = doc.sections.length): D {
   return { ...doc, sections: insertAt(doc.sections, index, section) };
 }
 
-export function moveSection(doc: SitePageDoc, from: number, to: number): SitePageDoc {
+export function moveSection<D extends AnyPageDoc>(doc: D, from: number, to: number): D {
   return from === to ? doc : { ...doc, sections: moveItem(doc.sections, from, to) };
 }
 
-export function removeSection(doc: SitePageDoc, id: string): SitePageDoc {
+export function removeSection<D extends AnyPageDoc>(doc: D, id: string): D {
   return { ...doc, sections: doc.sections.filter((s) => s.id !== id) };
 }
 
 /** `doc` with the section `id` replaced by `fn(section)` (unchanged when there is no such section). */
-export function updateSection(doc: SitePageDoc, id: string, fn: (s: SiteSection) => SiteSection): SitePageDoc {
+export function updateSection<D extends AnyPageDoc>(doc: D, id: string, fn: (s: SectionOf<D>) => SectionOf<D>): D {
   const i = sectionIndex(doc, id);
   if (i < 0) return doc;
   const sections = [...doc.sections];
@@ -84,15 +87,15 @@ export function updateSection(doc: SitePageDoc, id: string, fn: (s: SiteSection)
 }
 
 /** A deep copy with a new id and no anchor (an anchor must stay unique on the page). */
-export function duplicateSection(section: SiteSection, id: string = newSectionId()): SiteSection {
-  const copy = structuredClone(section) as SiteSection;
+export function duplicateSection<S extends AnySection>(section: S, id: string = newSectionId()): S {
+  const copy = structuredClone(section);
   copy.id = id;
   delete copy.anchor;
   return copy;
 }
 
 /** A section id not used on the page yet. */
-export function freshSectionId(doc: SitePageDoc, make: () => string = newSectionId): string {
+export function freshSectionId(doc: AnyPageDoc, make: () => string = newSectionId): string {
   const used = new Set(doc.sections.map((s) => s.id));
   let id = make();
   while (used.has(id)) id = make();
@@ -105,7 +108,7 @@ const textOf = (v: unknown, lang: Lang): string => (isRecord(v) && typeof v[lang
  * A short caption for the outline row: the section's own title (or text, label, question…) in `lang`, falling back to
  * the other language, then to the first list item's title; '' when the section has no text yet.
  */
-export function sectionCaption(section: SiteSection, lang: Lang): string {
+export function sectionCaption(section: Pick<AnySection, 'data'>, lang: Lang): string {
   const data = section.data as Record<string, unknown>;
   const other: Lang = lang === 'ar' ? 'en' : 'ar';
   for (const key of ['title', 'text', 'body', 'caption']) {

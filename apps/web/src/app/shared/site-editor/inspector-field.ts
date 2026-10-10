@@ -10,10 +10,11 @@ import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { NumPipe } from '../../core/i18n/pipes';
 import { BilingualText } from './bilingual-text';
-import { insertAt, moveItem, pathKey, removeAt, type FieldPath } from './doc-ops';
+import { getAt, insertAt, moveItem, pathKey, removeAt, type FieldPath } from './doc-ops';
+import { SITE_EDITOR_API } from './editor-api';
 import { IconField } from './icon-picker';
 import {
-  canAddItem, canRemoveItem, controlOf, itemCaption, itemPrerequisite, issueUnder, missingUnder, newListItem, optionKey, parseYoutubeId, selectValue,
+  CONSENT_STAMP_KEY, canAddItem, canRemoveItem, controlOf, itemCaption, itemPrerequisite, issueUnder, missingUnder, newListItem, optionKey, parseYoutubeId, selectValue,
   visibleFields,
 } from './inspector-model';
 import { LinkField } from './link-picker';
@@ -36,6 +37,11 @@ export interface FieldContext {
   missing: { ar: ReadonlySet<string>; en: ReadonlySet<string> };
   issues: ReadonlyMap<string, string>;
   readonly: boolean;
+  /**
+   * The scope's own problems of the section by field path (SiteEditorApi.sectionIssues: a center's
+   * `items.2.guardianConsent` → `consent_missing`); absent on the platform.
+   */
+  scopeIssues?: ReadonlyMap<string, string>;
 }
 
 const NUMBER_RE = /^[0-9]{1,9}(?:[.,][0-9]{1,2})?$/;
@@ -102,6 +108,21 @@ const TAG_RE = /^[a-z][a-z0-9_]{1,30}$/;
           <input tuiSwitch type="checkbox" [disabled]="ctx().readonly" [attr.data-testid]="testId()" [ngModel]="!!value()" (ngModelChange)="emit(!!$event)" />
           <span>{{ label() }}</span>
         </label>
+        <ng-container [ngTemplateOutlet]="foot" />
+      }
+      @case ('consent') {
+        <label class="switch">
+          <input tuiSwitch type="checkbox" [disabled]="ctx().readonly" [attr.data-testid]="TID.website.consent(key())" [ngModel]="!!value()"
+                 (ngModelChange)="onConsent(!!$event)" />
+          <span>{{ label() }}</span>
+        </label>
+        @if (consentLine(); as line) {
+          <small class="consent" [class.stamped]="!!stamp()" [attr.data-testid]="TID.website.consent(key()) + '-stamp'">
+            <tui-icon [icon]="stamp() ? '@tui.shield-check' : '@tui.clock'" /><span>{{ line }}</span></small>
+        } @else if (consentNeeded()) {
+          <small class="consent need" role="alert" [attr.data-testid]="TID.website.consent(key()) + '-needed'">
+            <tui-icon icon="@tui.triangle-alert" /><span>{{ consentNeeded() }}</span></small>
+        }
         <ng-container [ngTemplateOutlet]="foot" />
       }
       @case ('number') {
@@ -240,6 +261,11 @@ const TAG_RE = /^[a-z][a-z0-9_]{1,30}$/;
     .field-hint { color: var(--ecms-text-3); font: var(--ecms-font-caption); }
     .switch { display: flex; align-items: center; gap: var(--ecms-space-2); min-block-size: 32px; cursor: pointer; }
     .poster { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--ecms-space-2); }
+    .consent { display: flex; align-items: flex-start; gap: 6px; padding: 6px 8px; border-radius: var(--ecms-radius-s); font: var(--ecms-font-caption);
+      color: var(--ecms-text-2); background: var(--ecms-surface-2); }
+    .consent tui-icon { font-size: 14px; flex: none; margin-block-start: 1px; }
+    .consent.stamped { color: var(--ecms-ok); background: var(--ecms-ok-bg); }
+    .consent.need { color: var(--ecms-warn); background: var(--ecms-warn-bg); }
     .ok { display: inline-flex; align-items: center; gap: 4px; color: var(--ecms-ok); font: var(--ecms-font-caption); }
     .ok tui-icon { font-size: 14px; }
     .tags { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -284,6 +310,7 @@ export class InspectorField {
   private readonly injector = inject(Injector);
   private readonly media = inject(MediaStore);
   private readonly toast = inject(Toast);
+  private readonly scope = inject(SITE_EDITOR_API, { optional: true });
   protected readonly lang = this.i18n.lang;
   protected readonly capturing = signal(false);
   protected readonly control = computed(() => controlOf(this.field()));
@@ -301,6 +328,33 @@ export class InspectorField {
     ar: !!this.field().required && missingUnder(this.ctx().missing.ar, this.key()),
     en: !!this.field().required && missingUnder(this.ctx().missing.en, this.key()),
   }));
+
+  /* ------------------------------------------------------------------ the guardian's consent (center blocks) */
+
+  /** the server's stamp beside the toggle (`consentStamp`): who confirmed the consent and when */
+  protected readonly stamp = computed(() => {
+    if (this.control() !== 'consent') return null;
+    const v = getAt(this.ctx().data, [...this.path().slice(0, -1), CONSENT_STAMP_KEY]) as { at?: unknown; by?: unknown } | null | undefined;
+    return v && typeof v.at === 'string' && typeof v.by === 'number' ? { at: v.at, by: v.by } : null;
+  });
+  /** under a toggle that is on: the stamp, or «saved shortly» until the server stamps it */
+  protected readonly consentLine = computed(() => {
+    if (this.control() !== 'consent' || !this.value()) return null;
+    const texts = this.scope?.texts;
+    const st = this.stamp();
+    return st ? (texts?.consentStamp?.(st) ?? null) : (texts?.consentPending?.() ?? null);
+  });
+  /** the toggle is off while the item names a student or shows a photo: publishing needs it */
+  protected readonly consentNeeded = computed(() => {
+    if (this.control() !== 'consent' || this.value() || !this.ctx().scopeIssues?.has(this.key())) return null;
+    return this.scope?.texts?.consentNeeded?.() ?? null;
+  });
+
+  /** switched off, the stamp goes too (the server would drop it; the line under the toggle must not keep it) */
+  protected onConsent(on: boolean): void {
+    this.emit(on);
+    if (!on && this.stamp()) this.emit(null, [...this.path().slice(0, -1), CONSENT_STAMP_KEY]);
+  }
 
   /* ------------------------------------------------------------------ typed views of the value */
 
@@ -413,8 +467,8 @@ export class InspectorField {
 
   /* ------------------------------------------------------------------ value inputs */
 
-  protected emit(value: unknown): void {
-    if (!this.ctx().readonly) this.fieldChange.emit({ path: this.path(), value });
+  protected emit(value: unknown, path: FieldPath = this.path()): void {
+    if (!this.ctx().readonly) this.fieldChange.emit({ path, value });
   }
 
   /** a plain text: an optional one is stored as null when empty (the blog block's tag) */

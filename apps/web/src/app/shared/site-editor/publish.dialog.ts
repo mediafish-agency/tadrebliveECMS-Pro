@@ -3,11 +3,13 @@ import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiCalendar, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiRadio, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiInputDate } from '@taiga-ui/kit';
-import { cairoToday, TID, type CmsPublishIssue, type SiteSection } from '@ecms/shared';
+import { cairoToday, TID, type AnySection } from '@ecms/shared';
+import { I18nService } from '../../core/i18n/i18n.service';
 import { Toast } from '../../core/feedback/toast.service';
 import { AppDatePipe, NumPipe } from '../../core/i18n/pipes';
 import { dialogContext } from '../../core/ui/dialogs';
 import { TimeInput } from '../ui/time-input';
+import type { EditorPublishIssue } from './editor-api';
 import type { PublishOutcome } from './page-editor.state';
 import { groupIssues, type ChangeSummary } from './publish-check';
 import { cairoToIso, isFutureEnough } from './schedule';
@@ -17,7 +19,7 @@ export interface PublishDialogData {
   /** what is being published (the page or post title) */
   title: string;
   /** the browser's own check (publish-check.ts); the server's answer is added when it refuses */
-  issues: CmsPublishIssue[];
+  issues: EditorPublishIssue[];
   /** null for content without sections (a post, a global) */
   summary: ChangeSummary | null;
   /** what the summary compares with: the live version, the draft as it was opened, or nothing (first publish) */
@@ -27,12 +29,16 @@ export interface PublishDialogData {
   /** a section's name / a field's label trail for the issue list */
   sectionName: (id: string) => string;
   fieldName: (sectionId: string | null, path: string) => string;
-  sections?: readonly SiteSection[];
+  sections?: readonly AnySection[];
   /** the «where» of an issue that is not in a section (default «إعدادات الصفحة»; a post says «المقال») */
   pageLevelLabel?: string;
   /** false for a field that is one value in every language (an image, a video): its row names no language */
-  perLanguage?: (issue: CmsPublishIssue) => boolean;
+  perLanguage?: (issue: EditorPublishIssue) => boolean;
   publish: (opts: { publishAt: string | null; note: string | null }) => Promise<PublishOutcome>;
+  /** «جدولة النشر» is offered (default true; a center's website publishes now only) */
+  canSchedule?: boolean;
+  /** the text of an issue code the cms scope does not know (a center's `consent_missing`); null = the cms text */
+  issueText?: (code: string) => string | null;
 }
 
 export type PublishDialogResult = { done: 'published' | 'scheduled' } | { goto: string | null } | { stale: true };
@@ -79,7 +85,7 @@ export type PublishDialogResult = { done: 'published' | 'scheduled' } | { goto: 
                 <button type="button" class="issue" (click)="ctx.close({ goto: g.issue.sectionId })">
                   <span class="where">{{ g.issue.sectionId ? d.sectionName(g.issue.sectionId) : (d.pageLevelLabel ?? ('cms.publish.pageLevel' | transloco)) }}</span>
                   <span class="what">{{ d.fieldName(g.issue.sectionId, g.issue.path) }}@if (g.langs.length) { · {{ ('cms.inspector.in.' + (g.langs.length > 1 ? 'both' : g.langs[0])) | transloco }} }</span>
-                  <span class="why">{{ ('cms.publish.issue.' + g.issue.code) | transloco }}</span>
+                  <span class="why">{{ issueWhy(g.issue.code) }}</span>
                 </button>
               </li>
             }
@@ -93,6 +99,7 @@ export type PublishDialogResult = { done: 'published' | 'scheduled' } | { goto: 
         <p class="notice info sched"><tui-icon icon="@tui.calendar-clock" />
           <span>{{ 'cms.publish.alreadyScheduled' | transloco: { at: (d.scheduledAt | appDate: 'datetime') } }}</span></p>
       }
+      @if (d.canSchedule !== false) {
       <fieldset class="when">
         <legend class="label">{{ 'cms.publish.when' | transloco }}</legend>
         <label class="opt"><input tuiRadio type="radio" name="when" value="now" [ngModel]="mode()" (ngModelChange)="mode.set($event)" />{{ 'cms.publish.now' | transloco }}</label>
@@ -110,6 +117,7 @@ export type PublishDialogResult = { done: 'published' | 'scheduled' } | { goto: 
           <small class="hint">{{ 'cms.publish.cairoTime' | transloco }}</small>
         }
       </fieldset>
+      }
 
       <tui-textfield>
         <label tuiLabel>{{ 'cms.publish.note' | transloco }}</label>
@@ -162,10 +170,11 @@ export class PublishDialog {
   protected readonly ctx = dialogContext<PublishDialogData, PublishDialogResult>();
   protected readonly d = this.ctx.data;
   private readonly toast = inject(Toast);
+  private readonly i18n = inject(I18nService);
   protected readonly mode = signal<'now' | 'later'>('now');
   protected readonly note = signal('');
   protected readonly busy = signal(false);
-  protected readonly serverIssues = signal<CmsPublishIssue[] | null>(null);
+  protected readonly serverIssues = signal<EditorPublishIssue[] | null>(null);
   protected readonly issues = computed(() => this.serverIssues() ?? this.d.issues);
   /** one row per field and problem, naming the languages it affects («بالعربية والإنجليزية») */
   protected readonly grouped = computed(() => groupIssues(this.issues(), this.d.perLanguage));
@@ -185,6 +194,10 @@ export class PublishDialog {
   constructor() {
     this.date.valueChanges.subscribe(() => this.tick.update((n) => n + 1));
     this.time.valueChanges.subscribe(() => this.tick.update((n) => n + 1));
+  }
+
+  protected issueWhy(code: string): string {
+    return this.d.issueText?.(code) ?? this.i18n.t(`cms.publish.issue.${code}`);
   }
 
   protected async go(): Promise<void> {

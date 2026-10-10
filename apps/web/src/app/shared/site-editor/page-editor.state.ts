@@ -7,25 +7,27 @@
 import { computed, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
-  SITE_DOC_LIMITS, emptyPageDoc, emptySeo, jsonBytes, newSection, newSectionId, parsePageDoc,
-  type CmsPageDto, type CmsPageNav, type CmsPublishIssue, type CmsPublishResponse, type CmsPublishState, type CmsSavePageDraftRequest,
-  type L, type Lang, type SitePageDoc, type SiteSection, type SiteBlockType, type SiteSeo,
+  PLATFORM_BLOCK_CATALOG, emptySeo, jsonBytes, newSectionId,
+  type AnyPageDoc, type AnySection, type BlockCatalog, type CmsPageNav, type CmsPublishIssue, type CmsPublishResponse, type CmsPublishState,
+  type L, type Lang, type SiteSeo,
 } from '@ecms/shared';
 import { DraftSaver, apiCode, httpStatus, isStale, publishIssuesOf, type SaveAnswer, type Timers } from './draft-saver';
 import {
   duplicateSection, freshSectionId, insertSection, moveSection, removeSection, sectionIndex, setAt, updateSection, type FieldPath,
 } from './doc-ops';
-import type { SiteEditorApi } from './editor-api';
+import type { EditorPageDto, EditorPublishIssue, EditorSaveDraftRequest, SiteEditorApi } from './editor-api';
 import { missingByLang, sectionIssues } from './inspector-model';
 
 /** A page without its draft (what the top bar and the page tab show). */
-export type PageMeta = Omit<CmsPageDto, 'draft' | 'draftRev'>;
+export type PageMeta = Omit<EditorPageDto, 'draft' | 'draftRev'>;
 
 /** The fields of the page tab (sent with every save). */
 export type PageMetaPatch = Partial<Pick<PageMeta, 'title' | 'slug' | 'langs' | 'nav' | 'legalVersion'>>;
 
 export interface PageEditorDeps {
-  api: Pick<SiteEditorApi, 'loadPage' | 'saveDraft' | 'publish' | 'restore'>;
+  api: Pick<SiteEditorApi, 'loadPage' | 'saveDraft' | 'publish' | 'restore'> & Partial<Pick<SiteEditorApi, 'adoptServerDraft'>>;
+  /** the scope's block catalog (PLATFORM_BLOCK_CATALOG by default; a center's in Phase 3) */
+  catalog?: BlockCatalog;
   timers?: Timers;
   /** autosave debounce (CMS_LIMITS.autosaveMs) */
   delayMs?: number;
@@ -47,34 +49,34 @@ export const slugErrorCode = (e: unknown): SlugErrorCode | null => {
 
 export type PublishOutcome =
   | { ok: true; result: CmsPublishResponse }
-  | { ok: false; reason: 'issues'; issues: CmsPublishIssue[] }
+  | { ok: false; reason: 'issues'; issues: EditorPublishIssue[] }
   | { ok: false; reason: 'stale' }
   | { ok: false; reason: 'error'; error: unknown };
 
 /** The draft as the editor holds it: parsed with the catalog (defaults filled) when valid, kept as is otherwise. */
-export function normalizeDoc(raw: unknown): SitePageDoc {
-  const r = parsePageDoc(raw);
+export function normalizeDoc(raw: unknown, catalog: BlockCatalog = PLATFORM_BLOCK_CATALOG): AnyPageDoc {
+  const r = catalog.parsePageDoc(raw);
   if (r.success) return r.data;
-  const d = (raw && typeof raw === 'object' ? raw : {}) as Partial<SitePageDoc>;
+  const d = (raw && typeof raw === 'object' ? raw : {}) as Partial<AnyPageDoc>;
   return { sections: Array.isArray(d.sections) ? d.sections : [], seo: d.seo && typeof d.seo === 'object' ? { ...emptySeo(), ...d.seo } : emptySeo() };
 }
 
 /** Optional on CmsPageDto (proposed contract addition): the doc of the published version, for the change summary. */
-const publishedDocOf = (p: CmsPageDto): SitePageDoc | null => {
-  const raw = (p as CmsPageDto & { published?: unknown }).published;
-  return raw && typeof raw === 'object' ? normalizeDoc(raw) : null;
+const publishedDocOf = (p: EditorPageDto, catalog: BlockCatalog): AnyPageDoc | null => {
+  const raw = (p as EditorPageDto & { published?: unknown }).published;
+  return raw && typeof raw === 'object' ? normalizeDoc(raw, catalog) : null;
 };
 
 export class PageEditorState {
   readonly loading = signal(true);
   readonly loadError = signal<unknown>(null);
   readonly meta = signal<PageMeta | null>(null);
-  readonly doc = signal<SitePageDoc>(emptyPageDoc());
+  readonly doc = signal<AnyPageDoc>({ sections: [], seo: emptySeo() });
   /**
    * What the change summary compares with: the published doc when the API sends it, else the draft as it was when
    * the editor opened it (`baselineKind` says which), or null for a page never published.
    */
-  readonly baseline = signal<SitePageDoc | null>(null);
+  readonly baseline = signal<AnyPageDoc | null>(null);
   readonly baselineKind = signal<'published' | 'opened' | 'none'>('none');
   readonly selectedId = signal<string | null>(null);
   /** bumped after every successful save / restore: the preview reloads */
@@ -87,22 +89,24 @@ export class PageEditorState {
    */
   readonly slugError = signal<{ slug: string; code: SlugErrorCode } | null>(null);
 
-  readonly saver: DraftSaver<CmsSavePageDraftRequest>;
+  readonly saver: DraftSaver<EditorSaveDraftRequest>;
   readonly saveState = computed(() => this.saver.state());
+  /** the block catalog of the editor's scope */
+  readonly catalog: BlockCatalog;
 
-  readonly selected = computed<SiteSection | null>(() => this.doc().sections.find((s) => s.id === this.selectedId()) ?? null);
+  readonly selected = computed<AnySection | null>(() => this.doc().sections.find((s) => s.id === this.selectedId()) ?? null);
   readonly langs = computed<Lang[]>(() => this.meta()?.langs ?? ['ar']);
   /** required-but-empty paths of every section, per offered language */
   readonly missing = computed(() => {
     const langs = this.langs();
-    return new Map(this.doc().sections.map((s) => [s.id, missingByLang(s, langs)] as const));
+    return new Map(this.doc().sections.map((s) => [s.id, missingByLang(s, langs, this.catalog)] as const));
   });
   /** zod problems of every section (`dataPath → message`); empty maps for valid sections */
-  readonly issues = computed(() => new Map(this.doc().sections.map((s) => [s.id, sectionIssues(s)] as const)));
+  readonly issues = computed(() => new Map(this.doc().sections.map((s) => [s.id, sectionIssues(s, this.catalog)] as const)));
   /** UTF-8 size of the document against the 256 KB limit */
   readonly docBytes = computed(() => jsonBytes(this.doc()));
-  readonly docTooLarge = computed(() => this.docBytes() > SITE_DOC_LIMITS.maxBytes);
-  readonly sectionsFull = computed(() => this.doc().sections.length >= SITE_DOC_LIMITS.maxSections);
+  readonly docTooLarge = computed(() => this.docBytes() > this.catalog.limits.maxBytes);
+  readonly sectionsFull = computed(() => this.doc().sections.length >= this.catalog.limits.maxSections);
   /** the status chip: «مسودة» / «منشورة» / «تعديلات غير منشورة» / «مجدولة» */
   readonly publishState = computed<CmsPublishState>(() => this.meta()?.publishState ?? 'draft');
 
@@ -117,7 +121,8 @@ export class PageEditorState {
 
   constructor(private readonly deps: PageEditorDeps) {
     this.newId = deps.newId ?? newSectionId;
-    this.saver = new DraftSaver<CmsSavePageDraftRequest>({
+    this.catalog = deps.catalog ?? PLATFORM_BLOCK_CATALOG;
+    this.saver = new DraftSaver<EditorSaveDraftRequest>({
       save: (rev, body) => this.deps.api.saveDraft(this.pageId, rev, body),
       body: () => this.body(),
       check: () => this.localProblems(),
@@ -149,15 +154,15 @@ export class PageEditorState {
     return this.load(this.pageId);
   }
 
-  private apply(p: CmsPageDto, fresh: boolean): void {
+  private apply(p: EditorPageDto, fresh: boolean): void {
     const { draft, draftRev, ...meta } = p;
     this.meta.set(meta);
-    const doc = normalizeDoc(draft);
+    const doc = normalizeDoc(draft, this.catalog);
     this.doc.set(doc);
     this.savedSlug = p.slug;
     this.sentSlug = null;
     this.slugError.set(null);
-    const published = publishedDocOf(p);
+    const published = publishedDocOf(p, this.catalog);
     if (published) {
       this.baseline.set(published);
       this.baselineKind.set('published');
@@ -186,7 +191,7 @@ export class PageEditorState {
 
   /* ------------------------------------------------------------------ outline operations */
 
-  private change(fn: (doc: SitePageDoc) => SitePageDoc): void {
+  private change(fn: (doc: AnyPageDoc) => AnyPageDoc): void {
     const before = this.doc();
     const next = fn(before);
     if (next === before) return;
@@ -195,15 +200,15 @@ export class PageEditorState {
   }
 
   /** «إضافة قسم»: a new section of `type` (its defaults, the given layout) at `index` (after the selection, else last). */
-  addSection(type: SiteBlockType, variant?: string, index?: number): string | null {
+  addSection(type: string, variant?: string, index?: number): string | null {
     const doc = this.doc();
-    if (doc.sections.length >= SITE_DOC_LIMITS.maxSections) return null;
+    if (doc.sections.length >= this.catalog.limits.maxSections || !this.catalog.isBlockType(type)) return null;
     const id = freshSectionId(doc, this.newId);
-    const section = newSection(type, id);
+    const section = this.catalog.newSection(type, id);
     if (variant) section.variant = variant;
     const sel = this.selectedId() ? sectionIndex(doc, this.selectedId()!) : -1;
     const at = index ?? (sel >= 0 ? sel + 1 : doc.sections.length);
-    this.change((d) => insertSection(d, section as SiteSection, at));
+    this.change((d) => insertSection(d, section, at));
     this.selectedId.set(id);
     return id;
   }
@@ -216,7 +221,7 @@ export class PageEditorState {
   duplicate(id: string): string | null {
     const doc = this.doc();
     const i = sectionIndex(doc, id);
-    if (i < 0 || doc.sections.length >= SITE_DOC_LIMITS.maxSections) return null;
+    if (i < 0 || doc.sections.length >= this.catalog.limits.maxSections) return null;
     const copy = duplicateSection(doc.sections[i]!, freshSectionId(doc, this.newId));
     this.change((d) => insertSection(d, copy, i + 1));
     this.selectedId.set(copy.id);
@@ -239,7 +244,7 @@ export class PageEditorState {
   setHidden(id: string, lang: Lang, hidden: boolean): void {
     this.change((d) => updateSection(d, id, (s) => {
       const h = { ar: s.hidden?.ar ?? false, en: s.hidden?.en ?? false, [lang]: hidden };
-      const next: SiteSection = { ...s, hidden: h };
+      const next: AnySection = { ...s, hidden: h };
       if (!h.ar && !h.en) delete next.hidden;
       return next;
     }));
@@ -258,7 +263,7 @@ export class PageEditorState {
     }));
   }
 
-  isHiddenEverywhere(s: SiteSection): boolean {
+  isHiddenEverywhere(s: Pick<AnySection, 'hidden'>): boolean {
     return this.langs().every((l) => !!s.hidden?.[l]);
   }
 
@@ -277,7 +282,7 @@ export class PageEditorState {
     this.change((d) => updateSection(d, id, (s) => (s.variant === variant ? s : { ...s, variant })));
   }
 
-  setDesign(id: string, patch: Partial<NonNullable<SiteSection['design']>>): void {
+  setDesign(id: string, patch: Partial<NonNullable<AnySection['design']>>): void {
     this.change((d) => updateSection(d, id, (s) => ({ ...s, design: { background: 'default', spacing: 'm', ...s.design, ...patch } })));
   }
 
@@ -309,9 +314,10 @@ export class PageEditorState {
 
   /* ------------------------------------------------------------------ saving */
 
-  private body(): CmsSavePageDraftRequest {
+  private body(): EditorSaveDraftRequest {
     const m = this.meta()!;
-    const body: CmsSavePageDraftRequest = { draft: this.doc(), title: m.title, nav: m.nav, langs: m.langs, legalVersion: m.legalVersion };
+    // the scope's page document (a center's CenterPageDoc travels in the platform-shaped request: editor-api.ts)
+    const body: EditorSaveDraftRequest = { draft: this.doc() as EditorSaveDraftRequest['draft'], title: m.title, nav: m.nav, langs: m.langs, legalVersion: m.legalVersion };
     // a new address, unless the server just refused that very one
     if (m.slug !== this.savedSlug && m.slug !== this.slugError()?.slug) body.slug = m.slug;
     this.sentSlug = body.slug ?? null;
@@ -330,7 +336,7 @@ export class PageEditorState {
 
   /** What keeps a save from being sent: the page doc fails its zod schema (paths, 'sections.3.data.items.0.icon'). */
   private localProblems(): string[] {
-    const r = parsePageDoc(this.doc());
+    const r = this.catalog.parsePageDoc(this.doc());
     return r.success ? [] : r.error.issues.map((i) => i.path.map(String).join('.') || i.message);
   }
 
@@ -352,7 +358,8 @@ export class PageEditorState {
    * server already stored them, so this is no new change to save.
    */
   private adoptServerDraft(raw: unknown): void {
-    const server = new Map(normalizeDoc(raw).sections.map((s) => [s.id, s] as const));
+    const serverDoc = normalizeDoc(raw, this.catalog);
+    const server = new Map(serverDoc.sections.map((s) => [s.id, s] as const));
     type Video = { youtubeId: string | null; poster: unknown };
     const doc = this.doc();
     let changed = false;
@@ -363,9 +370,13 @@ export class PageEditorState {
       const filled = theirs.data as Video;
       if (mine.poster || !filled.poster || filled.youtubeId !== mine.youtubeId) return s;
       changed = true;
-      return { ...s, data: { ...s.data, poster: filled.poster } } as SiteSection;
+      return { ...s, data: { ...mine, poster: filled.poster } };
     });
-    if (changed) this.doc.set({ ...doc, sections });
+    let next: AnyPageDoc = changed ? { ...doc, sections } : doc;
+    // what else the scope's server fills in (a center: who confirmed a guardian's consent, and when)
+    const adopted = this.deps.api.adoptServerDraft?.(next, serverDoc);
+    if (adopted) next = adopted;
+    if (next !== doc) this.doc.set(next);
   }
 
   /* ------------------------------------------------------------------ publish / restore */
@@ -377,7 +388,7 @@ export class PageEditorState {
       const st = this.saver.state();
       if (st === 'stale') return { ok: false, reason: 'stale' };
       if (st === 'invalid') {
-        const issues = this.saver.problems().filter((p): p is CmsPublishIssue => typeof p === 'object');
+        const issues: EditorPublishIssue[] = this.saver.problems().filter((p): p is CmsPublishIssue => typeof p === 'object');
         return { ok: false, reason: 'issues', issues };
       }
       return { ok: false, reason: 'error', error: this.saver.lastError() };

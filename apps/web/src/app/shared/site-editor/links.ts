@@ -4,15 +4,15 @@
  * isSafeHref, the rule the API's zod check and the renderer apply too). Pure helpers for the link picker and the
  * publish check's broken-link rule.
  */
-import { isSafeHref, type CmsPageKind, type CmsPageListItem } from '@ecms/shared';
+import { isSafeHref, type CmsPageKind } from '@ecms/shared';
 
 export type LinkTargetKind = 'page' | 'anchor' | 'url';
 
 /** Pages without a public path of their own (the renderer answers them for errors). */
-const SYSTEM_KINDS: ReadonlySet<CmsPageKind> = new Set(['system_404', 'system_500']);
+const SYSTEM_KINDS: ReadonlySet<string> = new Set<CmsPageKind>(['system_404', 'system_500']);
 
-/** The Arabic public path of a page ('/' for home, '/<slug>' otherwise); null for the 404 / 500 pages. */
-export function pagePublicPath(page: Pick<CmsPageListItem, 'kind' | 'slug'>): string | null {
+/** The Arabic public path of a marketing-site page ('/' for home, '/<slug>' otherwise); null for the 404 / 500 pages. */
+export function pagePublicPath(page: { kind: string; slug: string }): string | null {
   if (SYSTEM_KINDS.has(page.kind)) return null;
   return page.kind === 'home' ? '/' : `/${page.slug}`;
 }
@@ -26,8 +26,8 @@ export const englishPath = (path: string): string => (path === '/' ? '/en' : `/e
  */
 export const BUILT_IN_PATHS: readonly string[] = ['/signup', '/signin', '/blog*', '/help*', '/download', '/downloads', '/admin*', '/files/*'];
 
-const builtIn = (path: string): boolean =>
-  BUILT_IN_PATHS.some((p) => {
+const builtIn = (path: string, list: readonly string[]): boolean =>
+  list.some((p) => {
     if (!p.endsWith('*')) return path === p;
     const base = p.slice(0, -1).replace(/\/$/, '');
     return path === base || path.startsWith(`${base}/`);
@@ -50,12 +50,14 @@ export const stripLang = (path: string): string => (path === '/en' ? '/' : path.
  * Whether a same-site href points nowhere: a path that is neither a CMS page nor a built-in route, or an anchor that
  * no section of the page carries. External links (https, mailto, tel, wa.me) are never checked.
  */
-export function isBrokenLink(href: string, pagePaths: ReadonlySet<string>, anchors: ReadonlySet<string>): boolean {
+export function isBrokenLink(
+  href: string, pagePaths: ReadonlySet<string>, anchors: ReadonlySet<string>, builtInPaths: readonly string[] = BUILT_IN_PATHS,
+): boolean {
   if (href.startsWith('#')) return !anchors.has(href.slice(1));
   if (!href.startsWith('/')) return false;
   const path = stripLang(pathOf(href));
   const p = path.length > 1 ? path.replace(/\/+$/, '') : path;
-  return !pagePaths.has(p) && !builtIn(p);
+  return !pagePaths.has(p) && !builtIn(p, builtInPaths);
 }
 
 /** A URL typed in the picker, made allowlisted when it can be: 'wa.me/2010…' and 'example.com' get https://. */
@@ -69,3 +71,8 @@ export function normalizeHref(input: string): string {
 
 /** A WhatsApp click-to-chat link for a number in international digits ('2010…'). */
 export const whatsappHref = (digits: string): string => `https://wa.me/${digits.replace(/\D/g, '')}`;
+
+/** The public path of a page in the editor's scope (SiteEditorApi.publicPath; the marketing site's rule without one). */
+export function publicPathIn(api: { publicPath?(page: { kind: string; slug: string }): string | null } | null | undefined, page: { kind: string; slug: string }): string | null {
+  return api?.publicPath ? api.publicPath(page) : pagePublicPath(page);
+}
