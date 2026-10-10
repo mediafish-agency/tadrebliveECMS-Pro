@@ -12,8 +12,9 @@
  *         `paid` (money + credit note): ECMS granted the whole period for part of the price — FIXED: the console caps a
  *         credit on an open invoice with money received at the residual (its default), and apply.ts extends only when
  *         the money received covers the total (else a critical `odoo_paid_ecms_open` alert, reconcile_status mismatch);
- *  R1-F8  (it.fails) retention: a failed / dead upsert_customer or send_notification keeps the center's personal data
- *         for 400 days (only done ops are scrubbed after 30);
+ *  R1-F8  retention: a failed / dead upsert_customer or send_notification kept the center's personal data for 400 days
+ *         (only done ops were scrubbed after 30) — FIXED: every finished one after 30 days; a re-queued upsert is rebuilt
+ *         from the current billing_customers row;
  *  R1-F9  an offer interrupted by billing off / the kill switch / the allowlist kept its age: back on, a center was
  *         restricted at once although it could not pay during the interruption — FIXED: the tick forgets the offers
  *         while billing is unusable for the center (the 3 days start over from the next reminder / page view);
@@ -250,14 +251,8 @@ describe.skipIf(!h.up)('R1 findings (repros)', () => {
     expect((await invoiceById(platformDb(), d.id))!.state).toBe('paid');
   }, 60_000);
 
-  /**
-   * FINDING R1-F8 (retention, docs/BILLING.md §8): only DONE upsert_customer / send_notification ops lose their personal
-   * data after 30 days; a failed or dead one (Odoo refused the phone, a template is missing, the env switch failed it)
-   * keeps the legal name, phone, tax id, national id and address for 400 days. Proposed: scrub every finished one after 30
-   * days, and make queueCustomerSync() rebuild a re-queued upsert from the current billing_customers row (a scrubbed op is
-   * never resent as is).
-   */
-  it.fails('R1-F8: a failed upsert_customer loses its personal data after 30 days like a done one', async () => {
+  /** R1-F8 (FIXED, docs/BILLING.md §8): every FINISHED upsert_customer / send_notification loses its personal data after 30 days. */
+  it('R1-F8: a failed upsert_customer loses its personal data after 30 days like a done one; re-queued, it is rebuilt from the current details', async () => {
     const c = await h.center({ trialEndsAt: addDays(cairoToday(), 4) });
     await billing.saveDetails(c.tenantId, 1, { ...details, nationalId: '29001011234567' });
     await platformDb().execute(sql`update billing_ops set state = 'failed', last_error = 'invalid_field', updated_at = now() - interval '31 days'
@@ -266,6 +261,29 @@ describe.skipIf(!h.up)('R1 findings (repros)', () => {
     const [op] = await platformDb().select().from(saasBillingOps).where(and(eq(saasBillingOps.tenantId, c.tenantId), eq(saasBillingOps.kind, 'upsert_customer')));
     expect(JSON.stringify(op!.params)).not.toContain('29001011234567');
     expect(JSON.stringify(op!.params)).not.toContain('+201012345678');
+    expect(op!.params).toMatchObject({ scrubbed: true });
+    // a dead one too
+    await platformDb().execute(sql`update billing_ops set state = 'dead', params = ${JSON.stringify({ idempotency_key: op!.opKey, phone_e164: '+201000000001' })}::jsonb,
+      updated_at = now() - interval '31 days' where id = ${op!.id}`);
+    await purgeBillingTables();
+    expect(JSON.stringify((await worker.opById(op!.id))!.params)).not.toContain('+201000000001');
+    // the same details saved again: the op runs again under its key with the data rebuilt from billing_customers
+    await billing.saveDetails(c.tenantId, 1, { ...details, nationalId: '29001011234567' });
+    const again = (await worker.opById(op!.id))!;
+    expect(again).toMatchObject({ state: 'pending', opKey: op!.opKey });
+    expect(again.params).toMatchObject({ idempotency_key: op!.opKey, national_id: '29001011234567', phone_e164: '+201012345678' });
+    expect(again.params['scrubbed']).toBeUndefined();
+    await settleOps();
+    expect((await worker.opById(op!.id))!.state).toBe('done');
+    expect(h.odoo.fake.customers.get(`ecms:test-b1:test:${c.tenantId}`)?.data['national_id']).toBe('29001011234567');
+    // a scrubbed op is never sent as it is
+    const [scrubbed] = await platformDb().select().from(saasBillingOps).where(eq(saasBillingOps.id, op!.id));
+    await platformDb().execute(sql`update billing_ops set state = 'pending', attempts = 0, next_attempt_at = now(),
+      params = ${JSON.stringify({ idempotency_key: scrubbed!.opKey, scrubbed: true })}::jsonb where id = ${op!.id}`);
+    const calls = h.odoo.fake.callsOf('upsert_customer').length;
+    await worker.drain();
+    expect((await worker.opById(op!.id))!).toMatchObject({ state: 'failed', lastError: 'scrubbed' });
+    expect(h.odoo.fake.callsOf('upsert_customer')).toHaveLength(calls);
   }, 60_000);
 
   it('B3 residual: a renewal paid after its whole period elapsed — applied as invoiced, past_due again with the next renewal, no restriction before a new 3-day offer', async () => {

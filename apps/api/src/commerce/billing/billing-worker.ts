@@ -47,7 +47,7 @@ import { raiseOpsAlert } from '../../platform/ops-alerts.js';
 import { OdooTransportError, type OdooCallResult, type OdooCallName } from '../odoo/odoo-client.js';
 import { OdooService } from '../odoo/odoo.service.js';
 import { applyCreated, applyPulled, applyVoided, lockInvoice, markFailed, recordEvent, type ApplyResult } from './apply.js';
-import { customerOf, customerWire } from './customers.js';
+import { customerOf, customerWire, queueCustomerSync } from './customers.js';
 import { currentBillingEnv } from './deployment.js';
 import { customerOpKey } from './keys.js';
 import { enqueuePull, rowOf, type OpRow } from './ops.js';
@@ -316,6 +316,8 @@ export class BillingWorker implements OnModuleDestroy {
   /** What must hold before the call (see the file comment). */
   private async precheck(op: OpRow): Promise<Pre> {
     if (op.environment !== currentBillingEnv()) return { failed: 'env_switch' };
+    // a finished op's personal data is scrubbed after 30 days (billing-retention.ts): never sent as it is now
+    if (op.params['scrubbed'] === true) return { failed: 'scrubbed' };
     if (op.kind === 'upsert_customer' || op.kind === 'upsert_product' || op.kind === 'send_notification') return 'go';
     const inv = op.invoiceId ? await this.invoiceState(op.invoiceId) : null;
     if (!inv) return { failed: 'invoice_missing' };
@@ -603,6 +605,15 @@ async function requeueLatest(tx: PlatformConn, op: OpRow, kind: 'upsert_customer
   const r = await tx.execute(sql`select * from billing_ops where kind = ${kind} and environment = ${op.environment} and ${subject} order by id desc limit 1 for update`);
   const latest = r.rows[0] ? rowOf(r.rows[0]) : null;
   if (latest && (latest.state === 'failed' || latest.state === 'dead')) {
+    if (kind === 'upsert_customer') {
+      // rebuilt from the customer's CURRENT row (its params may be scrubbed after 30 days, R1-F8): the same key when the
+      // data is the same, else the current data's op
+      const c = await customerOf(tx, op.tenantId!, op.environment);
+      if (c?.syncHash) {
+        await queueCustomerSync(tx, { ...c, syncedAt: null });
+        return;
+      }
+    }
     await tx.execute(sql`update billing_ops set state = 'pending', attempts = 0, next_attempt_at = now(), lease_until = null, lock_token = null, updated_at = now()
       where id = ${latest.id}`);
     return;

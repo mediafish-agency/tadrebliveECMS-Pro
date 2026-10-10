@@ -11,7 +11,7 @@
 import { normalizeEgMobile, saasEcmsRef, type OdooEnvironment, type SaasBillingDetails, type SaasBillingDetailsRequest } from '@ecms/shared';
 import { and, eq, ne, sql } from 'drizzle-orm';
 import { env } from '../../config/env.js';
-import { saasBillingCustomers, tenants } from '../../db/platform.schema.js';
+import { saasBillingCustomers, saasBillingOps, tenants } from '../../db/platform.schema.js';
 import type { PlatformConn } from '../../db/types.js';
 import { customerOpKey, customerSyncHash, type CustomerWire } from './keys.js';
 import { ensureOp, requeueOp } from './ops.js';
@@ -89,6 +89,9 @@ export async function queueCustomerSync(tx: PlatformConn, c: CustomerRow): Promi
     params: { idempotency_key: key, ...wire },
   });
   if (!created && (row.state === 'failed' || row.state === 'dead')) {
+    // the data again from THIS row (same hash = the same data under the same key): a finished op's params are scrubbed
+    // after 30 days (billing-retention.ts, R1-F8)
+    await tx.update(saasBillingOps).set({ params: { idempotency_key: key, ...wire } }).where(eq(saasBillingOps.id, row.id));
     await requeueOp(tx, row.id);
     await tx.update(saasBillingCustomers).set({ syncError: null }).where(and(eq(saasBillingCustomers.tenantId, c.tenantId), eq(saasBillingCustomers.environment, c.environment)));
   } else if (!created && row.state === 'done' && !c.syncedAt) {
