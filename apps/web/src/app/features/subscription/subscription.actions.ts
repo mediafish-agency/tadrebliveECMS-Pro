@@ -36,6 +36,14 @@ export class SubscriptionActions {
   private destroyRef = inject(DestroyRef);
   private base = inject(APP_BASE_HREF, { optional: true }) ?? '/';
 
+  /** the page is on its way to the pay page: every button stays disabled until it unloads */
+  readonly leaving = signal(false);
+  private leavingTimer: ReturnType<typeof setTimeout> | null = null;
+  /** a payment was just confirmed on this page view (the success notice) */
+  readonly paidNow = signal<SaasInvoiceDto | null>(null);
+  /** the boot still says `billing_only` after a payment that lifted the lock (the «الدخول إلى المركز» fallback) */
+  readonly stuckOnPaywall = signal(false);
+
   constructor() {
     // «رجوع» from the pay page may restore this page from the back/forward cache with `leaving` still set: wake it up
     const win = this.doc.defaultView;
@@ -56,14 +64,6 @@ export class SubscriptionActions {
     this.leavingTimer = null;
     this.leaving.set(false);
   }
-
-  /** the page is on its way to the pay page: every button stays disabled until it unloads */
-  readonly leaving = signal(false);
-  private leavingTimer: ReturnType<typeof setTimeout> | null = null;
-  /** a payment was just confirmed on this page view (the success notice) */
-  readonly paidNow = signal<SaasInvoiceDto | null>(null);
-  /** the boot still says `billing_only` after a payment that lifted the lock (the «الدخول إلى المركز» fallback) */
-  readonly stuckOnPaywall = signal(false);
 
   /** «حفظ» of «بيانات الفاتورة». */
   async saveDetails(form: BillingDetailsForm): Promise<void> {
