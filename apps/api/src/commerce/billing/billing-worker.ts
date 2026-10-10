@@ -82,6 +82,8 @@ export class BillingWorker implements OnModuleDestroy {
   private stopped = false;
   private pausedState: { since: number; reason: string } | null = null;
   private lastProbe = 0;
+  /** wake() starts a drain (false: only explicit drain() / runNow() — deterministic specs) */
+  autoWake = true;
 
   constructor(
     private readonly odoo: OdooService,
@@ -100,7 +102,7 @@ export class BillingWorker implements OnModuleDestroy {
 
   /** Start a drain now (after the commit that queued an op); a drain in progress runs once more. */
   wake(): void {
-    if (this.stopped) return;
+    if (this.stopped || !this.autoWake) return;
     if (this.current) {
       this.again = true;
       return;
@@ -152,6 +154,9 @@ export class BillingWorker implements OnModuleDestroy {
     const until = Date.now() + budgetMs;
     if (await this.checkPause()) {
       for (const id of ids) {
+        // the ops are given in dependency order (customer, product, invoice): one that did not get through stops the rest
+        const prev = ids.indexOf(id) > 0 ? await this.opById(ids[ids.indexOf(id) - 1]!) : null;
+        if (prev && prev.state !== 'done' && prev.state !== 'failed') break;
         for (;;) {
           if (this.pausedState || this.stopped) break;
           const token = randomUUID();
@@ -314,7 +319,8 @@ export class BillingWorker implements OnModuleDestroy {
     switch (op.kind) {
       case 'upsert_customer':
         await this.finish(op, token, 'done', { result: { partner_id: d['partner_id'], created: d['created'], replayed: res.replayed } }, async (tx) => {
-          const part = op.opKey.slice(op.opKey.lastIndexOf('-') + 1);
+          // the key's part is the first 12 hex of the sync hash (a recovery op adds `r<n>`)
+          const part = op.opKey.slice(op.opKey.lastIndexOf('-') + 1).replace(/r\d+$/, '');
           await tx.execute(sql`
             update billing_customers set odoo_partner_id = ${Number(d['partner_id']) || null}, synced_at = now(), sync_error = null, updated_at = now()
              where tenant_id = ${op.tenantId} and environment = ${op.environment} and left(sync_hash, 12) = ${part}`);
@@ -549,13 +555,32 @@ export class BillingWorker implements OnModuleDestroy {
   }
 }
 
-/** create_invoice was told the customer / product is unknown: the latest upsert of it runs again (or a new one waits). */
+/**
+ * create_invoice was told the customer / product is unknown in Odoo: the latest upsert of it must run (again).
+ * failed / dead → re-queued under its key; done → Odoo no longer has it (an archived product, a restored database) and a
+ * resend of the same key would only be replayed, so a RECOVERY op is queued with the same data under the key part
+ * `<hash>r<n>`; pending / in flight → it is on its way.
+ */
 async function requeueLatest(tx: PlatformConn, op: OpRow, kind: 'upsert_customer' | 'upsert_product'): Promise<void> {
   const subject = kind === 'upsert_customer' ? sql`tenant_id = ${op.tenantId}` : sql`subject_ref = ${String(op.params['product_code'] ?? '')}`;
+  const r = await tx.execute(sql`select * from billing_ops where kind = ${kind} and environment = ${op.environment} and ${subject} order by id desc limit 1 for update`);
+  if (!r.rows[0]) return;
+  const latest = rowOf(r.rows[0]);
+  if (latest.state === 'failed' || latest.state === 'dead') {
+    await tx.execute(sql`update billing_ops set state = 'pending', attempts = 0, next_attempt_at = now(), lease_until = null, lock_token = null, updated_at = now()
+      where id = ${latest.id}`);
+    return;
+  }
+  if (latest.state !== 'done') return;
+  const base = latest.opKey.slice(0, latest.opKey.lastIndexOf('-'));
+  const part = latest.opKey.slice(latest.opKey.lastIndexOf('-') + 1).replace(/r\d+$/, '');
+  const n = Number(/r(\d+)$/.exec(latest.opKey)?.[1] ?? 0) + 1;
+  const key = `${base}-${part}r${n}`;
+  if (key.length > 128) return;
   await tx.execute(sql`
-    update billing_ops set state = 'pending', attempts = 0, next_attempt_at = now(), lease_until = null, lock_token = null, updated_at = now()
-     where id = (select id from billing_ops where kind = ${kind} and environment = ${op.environment} and ${subject} order by id desc limit 1)
-       and state in ('done', 'failed', 'dead')`);
+    insert into billing_ops (kind, environment, subject_ref, op_key, tenant_id, params)
+    values (${kind}, ${latest.environment}, ${latest.subjectRef}, ${key}, ${latest.tenantId}, ${JSON.stringify({ ...latest.params, idempotency_key: key })}::jsonb)
+    on conflict (op_key) do nothing`);
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
