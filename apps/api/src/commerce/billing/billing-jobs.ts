@@ -13,6 +13,7 @@
 import { Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { SAAS_BILLING_LIMITS, cairoToday } from '@ecms/shared';
 import { env } from '../../config/env.js';
+import { loggableError } from '../../core/http/all-exceptions.filter.js';
 import { declareJob, recordJobRun } from '../../platform/job-status.js';
 import { registerBillingEnableCheck } from '../../platform/settings/billing-rule.js';
 import { commerceJobsEnabled } from '../jobs.js';
@@ -25,6 +26,9 @@ import { BillingReadinessService } from './readiness.js';
 import { BillingReconciler } from './reconcile.js';
 
 const SEC = 1000;
+
+/** An error as a log line without a query's bound parameters (core/http/all-exceptions.filter.ts loggableError). */
+const errText = (e: unknown): string => (e instanceof Error ? loggableError(e).msg : String(e));
 const START_DELAY_MS = 20_000;
 
 @Injectable()
@@ -83,7 +87,7 @@ export class BillingJobs implements OnModuleInit, OnApplicationBootstrap, OnModu
       await this.envSwitch.run();
       this.switched = true;
     } catch (e) {
-      this.log.warn({ msg: 'billing env switch failed', err: (e as Error).message });
+      this.log.warn({ msg: 'billing env switch failed', err: errText(e) });
     }
     return this.switched;
   }
@@ -102,8 +106,11 @@ export class BillingJobs implements OnModuleInit, OnApplicationBootstrap, OnModu
       void fn()
         .then(() => recordJobRun(name))
         .catch((e: unknown) => {
-          recordJobRun(name, e);
-          this.log.warn({ msg: 'billing job failed', job: name, err: e instanceof Error ? e.message : String(e) });
+          // never a query's bound parameters (a DrizzleQueryError carries them in its message: a pay / PDF link's
+          // token, a phone): neither in the log nor in /admin/health
+          const err = errText(e);
+          recordJobRun(name, err);
+          this.log.warn({ msg: 'billing job failed', job: name, err });
         })
         .finally(() => this.running.delete(name));
     };

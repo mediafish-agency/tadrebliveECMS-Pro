@@ -54,7 +54,14 @@ export async function ringDoorbell(tx: PlatformConn, d: Doorbell): Promise<Doorb
   const inv = await invoiceByRef(tx, d.invoiceRef);
   const known = !!inv && inv.environment === env;
   const fresh = await recordEvent(tx, { ...base, outcome: known ? 'queued' : 'unknown_invoice' });
-  if (!fresh) return 'duplicate';
+  if (!fresh) {
+    // an event first rung while ECMS ran the OTHER environment was recorded `env_mismatch` and never pulled: back in its
+    // environment (list_events serves it again) it counts now — once (the outcome changes), never a burnt event id
+    if (!known || !d.eventId) return 'duplicate';
+    const late = await tx.execute(sql`update billing_events set outcome = 'queued', processed_at = now()
+      where event_id = ${d.eventId} and outcome = 'env_mismatch' and environment = ${env} returning id`);
+    if (!late.rowCount) return 'duplicate';
+  }
   if (!known) return 'unknown_invoice';
   await enqueuePull(tx, { environment: env, ref: inv.ref, invoiceId: inv.id, tenantId: inv.tenantId, source: d.source });
   return 'queued';

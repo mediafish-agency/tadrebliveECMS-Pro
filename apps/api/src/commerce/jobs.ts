@@ -12,6 +12,7 @@
  */
 import { Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import { cairoToday } from '@ecms/shared';
+import { loggableError } from '../core/http/all-exceptions.filter.js';
 import { declareJob, recordJobRun } from '../platform/job-status.js';
 import { RumService } from './analytics/rum.js';
 import { LifecycleKicks } from './lifecycle/kicks.js';
@@ -71,8 +72,10 @@ export class CommerceJobs implements OnApplicationBootstrap, OnModuleDestroy {
       void fn()
         .then(() => recordJobRun(name))
         .catch((e: unknown) => {
-          recordJobRun(name, e);
-          this.log.warn({ msg: 'commerce job failed', job: name, err: e instanceof Error ? e.message : String(e) });
+          // never a query's bound parameters (a DrizzleQueryError carries them in its message), here or in /admin/health
+          const err = e instanceof Error ? loggableError(e).msg : String(e);
+          recordJobRun(name, err);
+          this.log.warn({ msg: 'commerce job failed', job: name, err });
         })
         .finally(() => this.running.delete(name));
     };

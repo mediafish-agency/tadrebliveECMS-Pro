@@ -7,6 +7,7 @@
  * unless a spec turns `enabled` on (deterministic specs call the services directly); `idle()` waits for the running ones.
  */
 import { Injectable, Logger } from '@nestjs/common';
+import { loggableError } from '../../core/http/all-exceptions.filter.js';
 import { SubscriptionReminders } from './reminders.js';
 import { SubscriptionBilling } from './subscription-billing.js';
 
@@ -39,7 +40,7 @@ export class LifecycleKicks {
   private run(what: string, subscriptionId: number, fn: () => Promise<unknown>): void {
     if (!this.enabled) return;
     const p: Promise<unknown> = fn()
-      .catch((e: unknown) => this.log.warn({ msg: `lifecycle ${what} failed`, subscriptionId, err: e instanceof Error ? e.message : String(e) }))
+      .catch((e: unknown) => this.log.warn({ msg: `lifecycle ${what} failed`, subscriptionId, err: e instanceof Error ? loggableError(e).msg : String(e) }))
       .finally(() => this.running.delete(p));
     this.running.add(p);
   }

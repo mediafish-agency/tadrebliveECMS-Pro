@@ -4,7 +4,8 @@
  * open or changed in the last 35 days, compared with ECMS:
  *
  *   odoo_paid_ecms_open    Odoo paid / in payment, ECMS open → FIXED automatically: the pull is applied (apply.ts,
- *                          source `reconcile`; the amount check still holds) — the only automatic fix;
+ *                          source `reconcile`; the amount check still holds) — the only automatic fix; Odoo paid while
+ *                          ECMS voided it (cancelled / credited) → the same finding, never fixed (a human decides);
  *   ecms_paid_odoo_unpaid  ECMS paid, Odoo not                ┐
  *   amount_mismatch        amount_total ≠ expected_gross      │
  *   missing_in_odoo        ECMS open / paid, Odoo unknown     │ a critical ops_alert `billing_reconcile`
@@ -68,6 +69,10 @@ export function compareInvoice(inv: Pick<InvoiceRow, 'state' | 'expectedGross' |
   let fix = false;
   if (target === 'paid' && inv.state === 'open') {
     if (amountOk) fix = true;
+  } else if (target === 'paid' && (inv.state === 'cancelled' || inv.state === 'credited')) {
+    // money received for an invoice ECMS voided (a local void — the ODOO_ENV switch, a never-sent void — or a cancel Odoo
+    // later undid): never applied automatically, always reported (the doorbell's apply.ts raises the same `paid_after_void`)
+    findings.push('odoo_paid_ecms_open');
   } else if (inv.state === 'paid' && target !== 'paid') findings.push('ecms_paid_odoo_unpaid');
   else if (target === 'cancelled' && inv.state !== 'cancelled') findings.push('cancelled_in_odoo');
   else if (target === 'credited' && inv.state !== 'credited' && inv.state !== 'cancelled') findings.push('credited_in_odoo');
