@@ -294,6 +294,8 @@ import { SUBSCRIPTION_STATE_TONE, type SubscriptionFacts, canSubscribe, subscrip
     .sk-line { block-size: 16px; inline-size: 30%; }
     .sk-block { block-size: 96px; }
     @media (max-width: 599.98px) {
+      .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ecms-space-2); }
+      .facts div:only-child { grid-column: 1 / -1; }
       .actions button { inline-size: 100%; }
       .contact a, .blocked a { align-self: stretch; }
       .paid { flex-direction: column; }
