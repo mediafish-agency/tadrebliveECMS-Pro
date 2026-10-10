@@ -27,10 +27,10 @@ import {
   TOTP_REQUIRED_ROLES, isPlatformRole, type L, type PlatformTotpErrorCode, type PlatformTotpRecoveryCodes, type PlatformTotpSetupResponse,
   type PlatformTotpStatus,
 } from '@ecms/shared';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import { isProductionDeployment } from '../commerce/billing/deployment.js';
 import { getSetting } from '../commerce/settings/platform-settings.js';
-import { secretBox } from '../core/crypto/secret-box.js';
+import { secretBox, type SecretBox } from '../core/crypto/secret-box.js';
 import { apiError } from '../core/http/errors.js';
 import { assertCan, ctx, currentUser, maybeCtx, pconn, runInPlatformTx } from '../core/tenancy/tenant-context.js';
 import { platformAdmins, platformAudit } from '../db/platform.schema.js';
@@ -218,6 +218,34 @@ export async function resetTotpByEmail(db: PlatformDb, email: string): Promise<{
   });
   invalidatePlatformAdminCache(a.id);
   return { id: a.id, wasEnabled: a.totpEnabled };
+}
+
+/**
+ * After an ECMS_SECRET_KEY rotation: reseal every TOTP state still on an old key (B1's `lms-reseal --platform` can call
+ * it; every accepted code reseals its member's state anyway). Compare-and-set per row (a sign-in racing it wins);
+ * `check` only counts. A state that does not open is counted in `failed` and left as it is (its member signs in with a
+ * recovery code). Never logs or returns a secret.
+ */
+export async function resealTotpStates(db: PlatformDb, box: SecretBox = secretBox(), check = false): Promise<{ total: number; resealed: number; failed: number }> {
+  const rows = await db.select({ id: platformAdmins.id, sealed: platformAdmins.totpSealed }).from(platformAdmins).where(isNotNull(platformAdmins.totpSealed));
+  let resealed = 0;
+  let failed = 0;
+  for (const r of rows) {
+    if (!box.needsReseal(r.sealed!)) continue;
+    const opened = openTotpState(box, r.id, r.sealed);
+    if (!opened) {
+      failed++;
+      continue;
+    }
+    if (check) {
+      resealed++;
+      continue;
+    }
+    const done = await db.update(platformAdmins).set({ totpSealed: sealTotpState(box, r.id, opened.state) })
+      .where(and(eq(platformAdmins.id, r.id), eq(platformAdmins.totpSealed, r.sealed!))).returning({ id: platformAdmins.id });
+    if (done.length) resealed++;
+  }
+  return { total: rows.length, resealed, failed };
 }
 
 /* ------------------------------------------------------------------ the endpoints */

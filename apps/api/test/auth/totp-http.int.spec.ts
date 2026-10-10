@@ -22,7 +22,7 @@ import {
 } from '@ecms/shared';
 import { AuthModule } from '../../src/auth/auth.module.js';
 import { totpCode } from '../../src/auth/totp.js';
-import { TotpService, resetTotpByEmail } from '../../src/auth/totp.service.js';
+import { TotpService, resealTotpStates, resetTotpByEmail } from '../../src/auth/totp.service.js';
 import { setBillingDeploymentForTests } from '../../src/commerce/billing/deployment.js';
 import { BillingReadinessService } from '../../src/commerce/billing/readiness.js';
 import type { OdooService } from '../../src/commerce/odoo/odoo.service.js';
@@ -428,6 +428,14 @@ describe.skipIf(!h)('two-step verification of the platform staff (HTTP)', () => 
       const newKid = await kidOf();
       expect(newKid).not.toBe(oldKid);
       expect(newKid).toBe(createSecretBox(NEW_KEY).currentKid);
+      // the others on the old key: resealed in one go (the reseal CLI's helper); `check` only counts
+      const box = createSecretBox(NEW_KEY, [KEY]);
+      const counted = await resealTotpStates(platformDb(), box, true);
+      expect(counted.resealed).toBeGreaterThan(0);
+      expect(counted.failed).toBe(0);
+      const done = await resealTotpStates(platformDb(), box);
+      expect(done.resealed).toBe(counted.resealed);
+      expect((await resealTotpStates(platformDb(), box)).resealed).toBe(0);
       // the old key dropped too early, or no key at all: TOTP codes fail, a recovery code still signs in
       setSecretBoxForTests(createSecretBox(Buffer.alloc(32, 13).toString('base64')));
       tick();
@@ -441,7 +449,8 @@ describe.skipIf(!h)('two-step verification of the platform staff (HTTP)', () => 
       expect(noKey.status).toBe(503);
       expect(noKey.body.code).toBe('secret_server_key_missing');
     } finally {
-      setSecretBoxForTests(createSecretBox(KEY));
+      // the states resealed above stay readable for the tests after this one
+      setSecretBoxForTests(createSecretBox(KEY, [NEW_KEY]));
     }
   });
 
