@@ -85,6 +85,26 @@ async function contract(base: string, center: string): Promise<void> {
   expect((await get(base, center, '/api/public/health')).body).toContain('"ok":true');
 }
 
+describe('docs/OPS.md §4.6: the front door as documented', () => {
+  it('run.sh is executable in a fresh checkout (git mode 100755): §4.6 calls it directly', () => {
+    const mode = spawnSync('git', ['-c', 'safe.directory=*', 'ls-files', '-s', 'deploy/local-caddy/run.sh'], { cwd: ROOT, encoding: 'utf8' }).stdout;
+    expect(mode.split(' ')[0]).toBe('100755');
+  });
+
+  it('the documented production build is release.sh\'s: the Taiga icon sync first (a bare `ng build` ships no icon)', () => {
+    const release = /^\((cd apps\/web && node \.\.\/\.\.\/scripts\/sync-taiga-icons\.mjs && npx ng build --configuration production)\)$/m
+      .exec(readFileSync(join(ROOT, 'scripts/release.sh'), 'utf8'))?.[1];
+    expect(release).toBeDefined();
+    const ops = readFileSync(join(ROOT, 'docs/OPS.md'), 'utf8');
+    const front = ops.slice(ops.indexOf('### 4.6 '), ops.indexOf('## 5. '));
+    // the commands of the section's code blocks that build the web app
+    const commands = front.split('```').filter((_, i) => i % 2 === 1).join('\n').split('\n');
+    const builds = commands.filter((l) => /\bng build\b/.test(l));
+    expect(builds).toHaveLength(1);
+    expect(builds[0]).toContain(`(${release!})`);
+  });
+});
+
 describe.skipIf(!CADDY)('deploy/local-caddy: the front door against stand-ins', () => {
   let dir = '';
   let api: Server;

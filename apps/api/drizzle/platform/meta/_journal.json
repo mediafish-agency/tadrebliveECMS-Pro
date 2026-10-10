@@ -43,6 +43,13 @@
       "when": 1791625551442,
       "tag": "0005_odoo_billing",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1791630215345,
+      "tag": "0006_help_placeholders",
+      "breakpoints": true
     }
   ]
 }

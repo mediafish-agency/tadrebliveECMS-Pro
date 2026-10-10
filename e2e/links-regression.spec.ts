@@ -3,7 +3,8 @@
  * §9 «links regression»): center hosts answer exactly as in Release 0 while the platform's root moved to ecms-site.
  * On a fresh center (made by the platform API, data set up through the center API):
  *  1. the public links, signed out: the receipt /r/<token> (and /admin/r/<token>) and the results /s/<token> — noindex,
- *     kept out of the access log, no session restored;
+ *     no session restored, no request of theirs carrying the token in its Referer (their icons included: docs/QA.md
+ *     Q1-B2), kept out of the access log;
  *  2. the owner, signed in on the center: /pos, /print/cards, /print/receipt/<id> at the ROOT, /kiosk, and a
  *     notification's link opened under /admin stays under /admin;
  *  3. /download and /downloads (platform and center), the center's /login and /admin/login (the SPA, framing denied),
@@ -87,24 +88,39 @@ test('the public links, signed out: /r/<token>, /admin/r/<token>, /s/<token> (no
   }
   const { page, ctx, w } = await freshPage(browser);
   watches.push(w);
+  // every request's headers as the browser sent them (allHeaders: the network stack's own, Referer included)
+  const sent: Promise<{ url: string; referer: string | undefined }>[] = [];
+  ctx.on('request', (r) => sent.push(r.allHeaders().then((h) => ({ url: r.url(), referer: h['referer'] }), () => ({ url: r.url(), referer: undefined }))));
+  /** the icon a Taiga icon mask shows: a data: URL on the public links, never a request (public-link-icons.ts) */
+  const DRAWN_ICON = /^url\("data:image\/svg\+xml;charset=UTF-8,[^"]*%3Csvg[^"]*%3C(path|rect|circle|line|polyline)/;
+  const iconOf = (testId: string) => page.getByTestId(testId).evaluate((el) => el.style.getPropertyValue('--t-icon-start'));
   for (const base of ['', '/admin']) {
     await page.goto(`${center.url}${base}/r/${data.receiptToken}`);
     await expect(page.getByTestId(TID.payment.receiptDoc)).toContainText(STUDENT);
+    await expect.poll(() => iconOf(TID.payment.receiptPrint), 'the print button\'s icon').toMatch(DRAWN_ICON);
     await page.goto(`${center.url}${base}/s/${data.resultsToken}`);
     await expect(page.getByTestId(TID.marks.results.page)).toBeVisible();
     await expect(page.getByTestId(TID.marks.results.student)).toHaveText(STUDENT);
+    await expect.poll(() => iconOf(TID.marks.results.lang), 'the language button\'s icon').toMatch(DRAWN_ICON);
   }
+  // while a public link is shown, nothing it loads or links to gets a Referer (index.html says strict-origin)
+  expect(await page.locator('meta[name="referrer"]').getAttribute('content')).toBe('no-referrer');
   const sessionCalls = w.requests.filter((r) => new URL(r.url).pathname.startsWith('/api/auth/') && r.method === 'POST');
   expect(sessionCalls, 'session calls on a public link').toEqual([]);
+  const requests = await Promise.all(sent);
+  const icons = requests.filter((r) => new URL(r.url).pathname.startsWith('/assets/taiga-ui/icons/'));
+  expect(icons.length, 'the pages\' icons were fetched').toBeGreaterThan(0);
+  expect(icons.filter((r) => r.referer !== undefined), 'icon requests with a Referer').toEqual([]);
+  const leaks = requests.filter((r) => r.referer?.includes(data.receiptToken) || r.referer?.includes(data.resultsToken));
+  expect(leaks.map((r) => `${r.url} ← ${r.referer}`), 'requests whose Referer holds a token').toEqual([]);
   await ctx.close();
 });
 
 test('the receipt and results tokens never reach the access log (the pages, their API, their sub-requests)', async () => {
-  // KNOWN BUG (docs/QA.md «Open findings», Q1-B2): the pages' Taiga icons are CSS masks, fetched in CORS mode, and
-  // Chromium sends them with the page's full URL as Referer whatever the Referrer-Policy (strict-origin) says; Caddy
-  // logs request headers, so /r/<token> and /s/<token> reach the access log through those Referer headers. Remove this
-  // marker once deploy/caddy/common.caddy keeps such requests out of the log: the test then passes.
-  test.fail(true, 'Q1-B2: tokens leak into the access log through the Referer of the pages\' icon requests');
+  // Q1-B2 (docs/QA.md): Chromium sends the URLs of inline styles — the pages' Taiga icon masks — with the page's full
+  // URL as Referer whatever its referrer policy says, and Caddy logs request headers. Both layers hold now: the pages
+  // fetch their icons without a Referer (the test above), and deploy/caddy/common.caddy keeps any request whose
+  // Referer is a token page out of the log.
   const log = doorAccessLog();
   test.skip(!log, `no access log at ${DOOR.accessLog}`);
   expect(log, 'the door logged this center').toContain(center.slug);

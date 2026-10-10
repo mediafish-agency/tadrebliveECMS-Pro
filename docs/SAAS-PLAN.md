@@ -149,13 +149,14 @@ Money is `numeric(12,2)`, periods are Cairo dates, and bilingual text is `jsonb 
   - The legacy `tenants.plan` column is kept, always written `'trial'` and never read.
 - **Platform `0003_odoo_billing` (Phase 2)** — ships as the next free number (`0005`): the Phase 1 integration took
   `0003` for the OTP SMS template (data only) and the Phase 1 finish `0004` for `0004_signup_lang` (the signup's
-  language becomes the owner's); `0004_site_publications` below becomes `0006` the same way.
+  language becomes the owner's); `0004_site_publications` below becomes `0007` the same way (`0006` went to the Q1
+  hotfix `0006_help_placeholders`, data only).
   - New tables:
     - `billing_customers`, PK `(tenant_id, environment)`;
     - `billing_invoices`. Unique per environment and period, plus **at most one open invoice per subscription and environment**;
     - `billing_payments`, `billing_events` (deduplicated by `event_id`), `billing_calls`, `billing_cursor`;
     - `billing_ops`: an outbox in the LMS-worker style (intent persisted before each call, `in_doubt` resend with the same key).
-- **Platform `0004_site_publications` (Phase 3; ships as `0006`):**
+- **Platform `0004_site_publications` (Phase 3; ships as `0007`):**
   - `site_publications`: the snapshot payload (≤ 512 KB), with the previous version kept for a one-step rollback;
   - `site_refresh_queue`.
 - **Tenant `0013_center_site` (Phase 3; new tables only):**
@@ -461,7 +462,7 @@ founding: always active, never invoiced
   4. Shadow mode for 14 days, then enforcement `on`.
 
 **Phase 3 — center websites:**
-- **Step 0 `p3-0`:** `0013` + platform `0006` (planned `0004`), center blocks and themes, public DTOs, permissions, `SITE_PATHS`, `/admin` staff entry.
+- **Step 0 `p3-0`:** `0013` + platform `0007` (planned `0004`), center blocks and themes, public DTOs, permissions, `SITE_PATHS`, `/admin` staff entry.
 - **Work packages:**
   - A5: center site API (snapshot, refresher, inquiries, profiles, starter site);
   - S2: center renderer and themes (503, 404, fail-open);

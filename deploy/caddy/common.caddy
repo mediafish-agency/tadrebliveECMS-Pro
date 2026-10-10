@@ -47,6 +47,13 @@
 	@resultsLinks path /s/* /admin/s/* /api/public/results/*
 	log_skip @resultsLinks
 
+	# What those pages load, too: the access log records request headers, and Chromium sends the URLs of inline styles
+	# (Taiga's icon masks) with the page's FULL URL as Referer whatever its referrer policy says — the token again
+	# (docs/QA.md Q1-B2; the SPA fetches those pages' icons without a Referer, apps/web/…/public-link-icons.ts). Any
+	# request whose Referer is a token page, at the root or under /admin, on any host, stays out of the log.
+	@tokenReferer header_regexp Referer ^https?://[^/]+(/admin)?/(r|s)/
+	log_skip @tokenReferer
+
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"

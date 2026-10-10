@@ -151,7 +151,17 @@ export async function startHarness(): Promise<Harness> {
         await tenantPools().evictNow(t.dbName).catch(() => undefined);
         const client = await platformPool().connect();
         try {
-          await client.query(`DROP DATABASE IF EXISTS ${client.escapeIdentifier(t.dbName)} WITH (FORCE)`);
+          // an autovacuum worker busy on the freshly migrated center DB has no role FORCE may terminate (42501
+          // "permission denied to terminate process"): it finishes within moments, so try again (platform-test-db.ts)
+          for (let attempt = 1; ; attempt++) {
+            try {
+              await client.query(`DROP DATABASE IF EXISTS ${client.escapeIdentifier(t.dbName)} WITH (FORCE)`);
+              break;
+            } catch (e) {
+              if ((e as { code?: string }).code !== '42501' || attempt >= 10) throw e;
+              await new Promise((r) => setTimeout(r, 300 * attempt));
+            }
+          }
         } finally {
           client.release();
         }

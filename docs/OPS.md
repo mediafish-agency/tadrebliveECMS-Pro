@@ -128,7 +128,7 @@ and directories, the access log. The rules are snippet files in `deploy/caddy/`,
 
 | File | Snippets | Used by |
 |---|---|---|
-| `common.caddy` | `(site_internal)` — `/__site/*` → 404, and any path with a `__site` segment as sent (`/__site/..` and the like, which Caddy's matchers clean to `/` but the proxy forwards as sent), the first import of every host block; `(common)` — compression (not the SSE stream), `/r/*` `/s/*` (and under `/admin`) noindex + no access log, HSTS, nosniff, the `?` defaults (`X-Frame-Options DENY`, `Referrer-Policy`, the SPA's CSP), each its own directive | every host |
+| `common.caddy` | `(site_internal)` — `/__site/*` → 404, and any path with a `__site` segment as sent (`/__site/..` and the like, which Caddy's matchers clean to `/` but the proxy forwards as sent), the first import of every host block; `(common)` — compression (not the SSE stream), `/r/*` `/s/*` (and under `/admin`) noindex + no access log, nor any request whose `Referer` is such a page (docs/QA.md Q1-B2), HSTS, nosniff, the `?` defaults (`X-Frame-Options DENY`, `Referrer-Policy`, the SPA's CSP), each its own directive | every host |
 | `api.caddy` | `(api)` — `/api/*` (12 MB bodies) and the unbuffered SSE stream; `(preview)` — `/__preview/*` → the API, noindex, no access log; `/media/*` fonts with `Access-Control-Allow-Origin: *` (the sandboxed preview frame) | `api` every host; `preview` the platform |
 | `files.caddy` | `(files)` — `/files/*` from `FILES_DIR`: PNG / JPEG / WebP names only, immutable, `default-src 'none'; sandbox`, any miss a plain uncached 404; `(downloads)` — `/downloads/*` as before | every host |
 | `spa.caddy` | `(spa)` — the SPA answers every path left (Release 0); `(spa_paths)` — `SPA_ROOT_PATHS` → `index.html`; `(assets)` — a file of the build (`@asset { file … ; not path */ /index.html }`), immutable when hashed or `?v=`; `(robots_disallow)` | see the host snippets |
@@ -146,7 +146,8 @@ that the SPA's routes and the files of its build never overlap the marketing pat
 
 **Center hosts answer exactly as in Release 0, `/files/*` aside**, and the platform before M1.0 only gains `/files/*`,
 `/__preview/*` and the fonts' CORS header: the spec compares the adapted routes with the file Release 0 shipped
-(`scripts/test/fixtures/Caddyfile.release0`). Center sites (`SITE_PATHS` → ecms-site, `/__preview/*` on centers) are
+(`scripts/test/fixtures/Caddyfile.release0`), apart from the rules that change no answer (`/__site/*` → 404 first, and
+the `log_skip` of requests whose `Referer` is a token page, Q1-B2). Center sites (`SITE_PATHS` → ecms-site, `/__preview/*` on centers) are
 Phase 3's.
 
 ### 4.2 The M1.0 switch (the platform's root → ecms-site)
@@ -325,7 +326,7 @@ web build, so the production headers and CSP apply. The marketing e2e suites run
 dev server (:4300).
 
 ```bash
-(cd apps/web && npx ng build --configuration production)          # hashed chunks, site.css / site.js
+(cd apps/web && node ../../scripts/sync-taiga-icons.mjs && npx ng build --configuration production)   # as release.sh: the Taiga icons, hashed chunks, site.css / site.js
 bash scripts/dev-api-restart.sh                                    # the API on PORT of apps/api/.env
 (cd apps/api && SITE_PORT=<site port> node --env-file=.env dist/site/main.js &)   # ecms-site
 ECMS_SITE=127.0.0.1:<site port> deploy/local-caddy/run.sh --background
@@ -334,6 +335,8 @@ FRONT_DOOR=http://127.0.0.1:4400 npx vitest run scripts/test/front-door.spec.ts
 deploy/local-caddy/run.sh --stop
 ```
 
+The icon sync copies `@taiga-ui/icons` into `apps/web/public/assets/taiga-ui/icons` (`npm run build -w @ecms/web` runs
+it as its `prebuild`); a bare `ng build` ships no icon, and every icon of the SPA is then a 404 at the door.
 Hosts: `ecms.localhost:4400` (platform), `www.ecms.localhost:4400`, `<slug>.ecms.localhost:4400` (any other host is a
 center). `run.sh` reads `PORT`, `SITE_PORT` and `FILES_DIR` from `apps/api/.env` (nothing else), refuses a dev build
 and an upstream that is not `host:port`, keeps Caddy's state and the access log in `.tmp/front-door/`;

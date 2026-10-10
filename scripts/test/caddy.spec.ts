@@ -126,6 +126,21 @@ describe('deploy/Caddyfile + deploy/caddy: static rules', () => {
     );
   });
 
+  it('the token pages (/r, /s, at the root and under /admin): never indexed, never in the access log, nor what they load', () => {
+    const common = snippet('common');
+    expect(common).toContain('\t@receiptLinks path /r/* /admin/r/* /api/public/receipts/*\n\tlog_skip @receiptLinks\n');
+    expect(common).toContain('\t@resultsLinks path /s/* /admin/s/* /api/public/results/*\n\tlog_skip @resultsLinks\n');
+    // Q1-B2 (docs/QA.md): a request whose Referer is a token page (the pages' icon masks in Chromium)
+    expect(common).toContain('\t@tokenReferer header_regexp Referer ^https?://[^/]+(/admin)?/(r|s)/\n\tlog_skip @tokenReferer\n');
+    const re = /^https?:\/\/[^/]+(\/admin)?\/(r|s)\//; // the same expression (RE2 and JavaScript agree on it)
+    for (const ref of ['https://demo.ecms.tadreb.live/r/AbC', 'https://demo.ecms.tadreb.live/admin/s/x?lang=en', 'http://school.example.com:8080/s/t']) {
+      expect(re.test(ref), ref).toBe(true);
+    }
+    for (const ref of ['https://demo.ecms.tadreb.live/m/r/x', 'https://demo.ecms.tadreb.live/rx/1', 'https://demo.ecms.tadreb.live/', '/r/x', 'android-app://r/s/']) {
+      expect(re.test(ref), ref).toBe(false);
+    }
+  });
+
   it('www → 308 to the platform host; X-Frame-Options is a default the upstream may override; robots.txt disallows all', () => {
     expect(siteBlocks(CADDYFILE).get('www.ecms.tadreb.live')).toContain('redir https://ecms.tadreb.live{uri} 308');
     // each `?` default is its own directive: in one `header { }` block they would apply only when ALL are absent
@@ -458,9 +473,17 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     // apart from the rest, which keeps its order
     const siteRule = '"path":["/__site/*"]';
     const asSent = '"name":"siteInternalAsSent"';
-    const others = (lines: string[], also: string[] = []) => withoutRoutes(lines, [siteRule, asSent, ...also]);
+    // Q1-B2 (docs/QA.md): every host also keeps the requests whose Referer is a token page out of the access log — a
+    // log rule only (a `vars` handler: log_skip), so it changes no answer: compared apart too
+    const tokenReferer = '"name":"tokenReferer"';
+    const others = (lines: string[], also: string[] = []) => withoutRoutes(lines, [siteRule, asSent, tokenReferer, ...also]);
     const center = hostRoutes(now, null);
     expect(center.join('\n')).toContain('"path":["/files/*"]');
+    for (const lines of [center, hostRoutes(now, 'ecms.tadreb.live')]) {
+      const rule = lines.filter((l) => l.includes(tokenReferer));
+      expect(rule).toEqual(['{"match":[{"header_regexp":{"Referer":{"name":"tokenReferer","pattern":"^https?://[^/]+(/admin)?/(r|s)/"}}}],"handle":[{"handler":"vars","log_skip":true}]}']);
+    }
+    for (const host of [null, 'ecms.tadreb.live']) expect(hostRoutes(r0, host).join('\n')).not.toContain(tokenReferer);
     expect(others(center, ['"/files/*"'])).toEqual(others(hostRoutes(r0, null)));
     const platform = hostRoutes(now, 'ecms.tadreb.live');
     const added = ['"/files/*"', '"/__preview/*"', '"/media/*"', asSent];
@@ -618,6 +641,40 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     const logged = () => (existsSync(join(spa.dir, 'access.log')) ? readFileSync(join(spa.dir, 'access.log'), 'utf8') : '');
     await waitFor(async () => logged().includes('/m/logged-marker'));
     for (const path of [...tokens, '/__preview/tok-p-2']) expect(logged(), path).not.toContain(path.split('/').pop()!);
+  });
+
+  it('nor does what those pages load: a request whose Referer is a token page is never logged, on any host (Q1-B2)', async () => {
+    // Chromium sends the URLs of inline styles (the pages' Taiga icon masks) with the page's full URL as Referer
+    // whatever its referrer policy says; the access log records request headers (docs/QA.md Q1-B2)
+    const hidden: [string, string][] = [
+      ['uidemo.ecms.localhost', 'https://uidemo.ecms.localhost/r/tok-ref-1'],
+      ['uidemo.ecms.localhost', 'https://uidemo.ecms.localhost/s/tok-ref-2'],
+      ['uidemo.ecms.localhost', 'https://uidemo.ecms.localhost/admin/r/tok-ref-3?lang=en'],
+      ['uidemo.ecms.localhost', 'http://uidemo.ecms.localhost:4400/admin/s/tok-ref-4'],
+      ['school.example.com', 'https://school.example.com/r/tok-ref-5'], // a custom domain
+      ['ecms.localhost', 'https://ecms.localhost/s/tok-ref-6'],
+    ];
+    // look-alikes stay logged: a token path deeper in the path, other first segments, a Referer that is no URL
+    const shown: [string, string][] = [
+      ['uidemo.ecms.localhost', 'https://uidemo.ecms.localhost/m/r/kept-ref-1'],
+      ['uidemo.ecms.localhost', 'https://uidemo.ecms.localhost/rx/kept-ref-2'],
+      ['uidemo.ecms.localhost', 'https://uidemo.ecms.localhost/print/receipt/kept-ref-3'],
+      ['uidemo.ecms.localhost', 'https://uidemo.ecms.localhost/admin/m/s/kept-ref-4'],
+      ['uidemo.ecms.localhost', '/r/kept-ref-5'],
+    ];
+    for (const r of [spa, site]) {
+      for (const [host, referer] of [...hidden, ...shown]) {
+        for (const path of ['/assets/taiga-ui/icons/printer.svg', '/main-44L3RM36.js', '/api/public/health']) {
+          const res = await get(r.port, host, path, 'GET', { Referer: referer });
+          expect(res.status, `${host}${path} ← ${referer}`).toBeLessThan(500); // answered as ever: only the log changes
+        }
+      }
+      await get(r.port, 'uidemo.ecms.localhost', '/m/referer-marker');
+      const logged = () => (existsSync(join(r.dir, 'access.log')) ? readFileSync(join(r.dir, 'access.log'), 'utf8') : '');
+      await waitFor(async () => logged().includes('/m/referer-marker'));
+      for (const [, referer] of hidden) expect(logged(), referer).not.toContain(referer.split('/').pop()!.split('?')[0]!);
+      for (const [, referer] of shown) expect(logged(), referer).toContain(referer.split('/').pop()!);
+    }
   });
 
   it('www → 308 https://<platform>{uri}', async () => {
