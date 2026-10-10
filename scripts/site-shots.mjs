@@ -3,22 +3,27 @@
 // Arabic and English, 390 and 1440 wide, full page, plus the interactive states a full-page shot cannot show (the yearly
 // prices, every product-tour tab) — to compare with the approved M1.1 mock (docs/design/mock/shots/*.png).
 // Also a gate (exit 1), the mock's own (docs/design/mock/shots.mjs) applied to the live renderer: every page answers
-// 200 with `X-ECMS-Renderer: site`, no horizontal overflow, no console error (CSP violations included), and no text
-// inside a mock screen (.ui) rendered below 6px (docs/DESIGN.md §9.6) — at the shot widths and at 360, 768 and 1101,
-// in every tour tab. With --axe=<axe.min.js> every page × width also runs axe (WCAG 2.0–2.2 A/AA + best practice) and
-// fails on a serious or critical violation (DESIGN §9.11).
+// 200 with `X-ECMS-Renderer: site`, no horizontal overflow, no console error (CSP violations included), and the mock
+// screens (.ui, docs/DESIGN.md §9.6) drawn as designed — no text rendered below 6px; laid out at 1em = 10px, so no text
+// below 10px before the transform (WebKit on iPhones paints smaller text larger than the boxes around it: words over
+// icons, the 2026-10 report); scaled to exactly its frame's width × --z; its content inside its --h; no text running
+// out of its own box — at the shot widths and at 360, 768 and 1101, in every tour tab. Then the same in WebKit with
+// iPhone descriptors (375, 390, 430 wide, DPR 3, mobile) and an iPad mini, full-page shots `<name>-webkit-<width>.png`
+// (`--no-webkit` skips it). With --axe=<axe.min.js> every page × width also runs axe (WCAG 2.0–2.2 A/AA + best
+// practice) and fails on a serious or critical violation (DESIGN §9.11).
 //
 // Usage (a running ecms-site, e.g. `npm run start:site -w @ecms/api` with the CMS seed; Chromium resolves *.localhost
 // to the loopback, so the Host header is the platform host):
 //   node scripts/site-shots.mjs [--base=http://ecms.localhost:3001] [--out=.tmp/site-shots] [--axe=/path/axe.min.js]
-//                               [--widths=390,1440] [--js] [path …]     (default paths: / /pricing /en /en/pricing)
+//                               [--widths=390,1440] [--js] [--no-webkit] [path …]   (default: / /pricing /en /en/pricing)
 // --js also drives site.js in the browser with the API mocked (page.route): consent banner and cookies, collect beacons
 // only after consent, withdrawal, the menu, the period toggle, a lead form and «نسيت رابط مركزك؟» (needs /demo and
 // /signin, i.e. the CMS seed).
-// Playwright comes from the repo's node_modules; axe-core is not a repo dependency, so its path is passed in.
+// Playwright comes from the repo's node_modules (`npx playwright install webkit` once for the WebKit pass); axe-core is
+// not a repo dependency, so its path is passed in.
 // The app screenshots of §5.1 («from a seeded demo center … imported into cms_media») are not taken here: the site's
 // product pictures are HTML mock screens (DESIGN §9.6), so there is nothing to import.
-import { chromium } from 'playwright';
+import { chromium, devices, webkit } from 'playwright';
 import { mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,6 +36,7 @@ const out = resolve(root, opt('out', '.tmp/site-shots'));
 const axePath = opt('axe', null);
 const widths = opt('widths', '390,1440').split(',').map(Number).filter((n) => n > 0);
 const checkOnly = [360, 768, 1101].filter((w) => !widths.includes(w));
+const withWebkit = !args.includes('--no-webkit');
 const paths = args.filter((a) => !a.startsWith('--'));
 const targets = paths.length ? paths : ['/', '/pricing', '/en', '/en/pricing'];
 mkdirSync(out, { recursive: true });
@@ -42,31 +48,93 @@ const shotName = (path) => {
   return en ? `${rest}-en` : rest;
 };
 
-/** Visible text inside mock screens rendered below 6px: «size label» for each offender (empty = pass). */
-const tinyText = (p) => p.evaluate(() => [...document.querySelectorAll('.ui, .ui *')]
-  .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && el.checkVisibility({ visibilityProperty: true }))
-  .map((el) => [parseFloat(getComputedStyle(el).fontSize), el.textContent.trim().slice(0, 24)])
-  .filter(([fs]) => fs < 6)
-  .map(([fs, s]) => `${fs.toFixed(2)}px «${s}»`));
+/**
+ * The mock screens as drawn (docs/DESIGN.md §9.6), one line per offender (empty = pass). For every visible .ui: its scale
+ * is its frame's width × --z ÷ its laid-out width (±1px); its content fits its --h; every element with text of its own is
+ * rendered (font size × the screen's scale) ≥ 6px and laid out ≥ 10px (no font-size floor or text autosizing reaches
+ * it); and no text overlaps another text or an icon of the screen (their rectangles after the transform, a text's
+ * clipped by an ancestor that clips it — an ellipsis —, its line's middle half only: a line's content area may
+ * overhang its line box without any glyph touching the next).
+ */
+const screenProblems = (p) => p.evaluate(() => {
+  const found = [];
+  const meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+  for (const ui of document.querySelectorAll('.ui')) {
+    if (!ui.offsetWidth || !ui.checkVisibility({ visibilityProperty: true })) continue;
+    const cs = getComputedStyle(ui);
+    const m = new DOMMatrix(cs.transform === 'none' ? undefined : cs.transform);
+    const scale = Math.hypot(m.a, m.b);
+    const z = parseFloat(cs.getPropertyValue('--z')) || 1;
+    const name = ui.className.replace(/^ui /, '.ui.');
+    const drawn = ui.offsetWidth * scale;
+    const frame = ui.parentElement.clientWidth * z;
+    if (Math.abs(drawn - frame) > 1) found.push(`${name} drawn ${drawn.toFixed(1)}px wide in a ${frame.toFixed(1)}px frame`);
+    if (ui.scrollHeight - ui.clientHeight > 1) found.push(`${name} content ${((ui.scrollHeight - ui.clientHeight) / 10).toFixed(1)}em taller than its --h`);
+    /** @type {{ r: { left: number, right: number, top: number, bottom: number }, label: string, node: Node }[]} */
+    const texts = [];
+    const icons = [];
+    for (const el of [ui, ...ui.querySelectorAll('*')]) {
+      if (!el.checkVisibility({ visibilityProperty: true })) continue;
+      if (el instanceof SVGSVGElement) {
+        const r = el.getBoundingClientRect();
+        if (r.width) icons.push({ r, label: 'an icon', node: el });
+        continue;
+      }
+      const own = [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim());
+      if (!own.length) continue;
+      const fs = parseFloat(getComputedStyle(el).fontSize);
+      const label = `«${el.textContent.trim().slice(0, 24)}»`;
+      if (fs * scale < 6) found.push(`${name} ${label} rendered ${(fs * scale).toFixed(2)}px (< 6)`);
+      if (fs < 10) found.push(`${name} ${label} laid out at ${fs.toFixed(2)}px (< 10)`);
+      const clips = [];
+      for (let a = el; a && a !== ui; a = a.parentElement) if (getComputedStyle(a).overflowX !== 'visible') clips.push(a.getBoundingClientRect());
+      for (const t of own) {
+        const range = document.createRange();
+        range.selectNodeContents(t);
+        for (const line of range.getClientRects()) {
+          const r = { left: line.left, right: line.right, top: line.top + line.height / 4, bottom: line.bottom - line.height / 4 };
+          for (const c of clips) Object.assign(r, { left: Math.max(r.left, c.left), right: Math.min(r.right, c.right) });
+          if (r.right - r.left > 1) texts.push({ r, label, node: t });
+        }
+      }
+    }
+    for (const [i, a] of texts.entries()) {
+      const hit = texts.slice(i + 1).find((b) => b.node !== a.node && meet(a.r, b.r)) ?? icons.find((b) => meet(a.r, b.r));
+      if (hit) found.push(`${name} ${a.label} overlaps ${hit.label}`);
+    }
+  }
+  return found;
+});
 
 /** The labels of every product-tour tab on the page (radio + label, no JS). */
 const tourLabels = (p) => p.$$eval('.tour > input[type=radio]', (inputs) => inputs.map((i) => `label[for="${i.id}"]`));
 
-/** tinyText in the page as it is and in every other tour tab (ends back on the first tab). */
-async function tinyEverywhere(p) {
-  const found = await tinyText(p);
+/** screenProblems in the page as it is and in every other tour tab (ends back on the first tab). */
+async function screensEverywhere(p) {
+  const found = await screenProblems(p);
   const labels = await tourLabels(p);
   for (const [n, sel] of labels.entries()) {
     if (n === 0) continue;
     await p.click(sel);
-    found.push(...(await tinyText(p)).map((s) => `tour ${n + 1}: ${s}`));
+    found.push(...(await screenProblems(p)).map((s) => `tour ${n + 1}: ${s}`));
   }
   if (labels.length) await p.click(labels[0]);
   return found;
 }
 
-async function open(browser, path, width) {
-  const ctx = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, reducedMotion: 'reduce' });
+async function open(browser, path, width, device = null) {
+  const ctx = await browser.newContext({ ...(device ?? { viewport: { width, height: width < 600 ? 844 : 900 } }), reducedMotion: 'reduce' });
+  if (device && base.startsWith('http:')) {
+    // a local http base only: WebKit applies the CSP's upgrade-insecure-requests to http://ecms.localhost (Chromium treats
+    // *.localhost as secure), so the stylesheet and script would go to https on the http port; that one directive goes
+    await ctx.route('**/*', async (r) => {
+      if (r.request().resourceType() !== 'document') return r.continue();
+      const res = await r.fetch();
+      const headers = res.headers();
+      if (headers['content-security-policy']) headers['content-security-policy'] = headers['content-security-policy'].replace(/;\s*upgrade-insecure-requests/, '');
+      return r.fulfill({ response: res, headers });
+    });
+  }
   const p = await ctx.newPage();
   // the public API is not part of ecms-site: stub what site.js calls, so the gate does not depend on the API process
   await p.route('**/api/public/form-token', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"token":"v1.1700000000.abcdefghijkl.0123456789abcdef0123456789abcdef","minSec":3,"maxAgeSec":7200}' }));
@@ -74,7 +142,8 @@ async function open(browser, path, width) {
   const errors = [];
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   p.on('pageerror', (e) => errors.push(String(e)));
-  const res = await p.goto(base + path, { waitUntil: 'networkidle' });
+  // WebKit: `load` (its networkidle can wait on a live site's open connections); the fonts are awaited below
+  const res = await p.goto(base + path, { waitUntil: device ? 'load' : 'networkidle' });
   await p.evaluate(() => document.fonts.ready);
   // lay out every section as it is once scrolled to (content-visibility: auto skips the off-screen ones at load), so the
   // checks and the full-page shot see the whole page
@@ -101,8 +170,8 @@ for (const path of targets) {
       await banner.evaluate((b) => { b.hidden = true; });
     }
     await p.screenshot({ path: join(out, `${name}-${width}.png`), fullPage: true });
-    const tiny = await tinyEverywhere(p);
-    if (tiny.length) problems.push(`text below 6px: ${tiny.length} — ${tiny.slice(0, 8).join(' | ')}`);
+    const screens = await screensEverywhere(p);
+    if (screens.length) problems.push(`mock screens: ${screens.length} — ${screens.slice(0, 8).join(' | ')}`);
     if (errors.length) problems.push(`console errors: ${errors.join(' | ')}`);
     const mock = join(root, 'docs/design/mock/shots', `${name}-${width}.png`);
     console.log(`${name}-${width}: ${problems.length ? problems.join('; ') : 'ok'}${existsSync(mock) ? `  (mock: ${mock.slice(root.length + 1)})` : ''}`);
@@ -138,11 +207,11 @@ for (const path of targets) {
     }
     await ctx.close();
   }
-  // the 6px floor and the overflow between and below the shot widths (layouts change at 640, 860, 1080, 1100, 1181)
+  // the mock screens and the overflow between and below the shot widths (layouts change at 640, 860, 1080, 1100, 1181)
   for (const width of checkOnly) {
     const { ctx, p, errors, problems } = await open(browser, path, width);
-    const tiny = await tinyEverywhere(p);
-    if (tiny.length) problems.push(`text below 6px: ${tiny.length} — ${tiny.slice(0, 8).join(' | ')}`);
+    const screens = await screensEverywhere(p);
+    if (screens.length) problems.push(`mock screens: ${screens.length} — ${screens.slice(0, 8).join(' | ')}`);
     if (errors.length) problems.push(`console errors: ${errors.join(' | ')}`);
     console.log(`${name}-${width} (check only): ${problems.length ? problems.join('; ') : 'ok'}`);
     if (problems.length) failures++;
@@ -150,6 +219,7 @@ for (const path of targets) {
   }
 }
 await browser.close();
+if (withWebkit) failures += await webkitPass();
 console.log(failures ? `${failures} check(s) failed` : `all checks passed; shots in ${out}`);
 process.exitCode = failures ? 1 : 0;
 
@@ -263,5 +333,34 @@ async function checkScript(b) {
   ok((await page.locator('[data-centers] li').count()) === 1 && (await page.locator('[data-centers] a').getAttribute('href')) === `https://nour.${baseDomain}/admin/login`, 'only a center of this platform is listed');
   ok(errors.length === 0, `no script error${errors.length ? `: ${errors.join(' | ')}` : ''}`);
   await ctx.close();
+  return failed;
+}
+
+/**
+ * The same page checks in WebKit with iPhone (and iPad) descriptors — mobile viewport, DPR 3, touch — where the mock
+ * screens' small text broke (2026-10); a full-page shot each (CSS pixels: a DPR-3 page is taller than WebKit's limit).
+ * Returns the number of failed checks.
+ */
+async function webkitPass() {
+  // a snap-packaged editor's terminal exports GIO_MODULE_DIR, whose modules crash WebKit's network process
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'GIO_MODULE_DIR'));
+  const b = await webkit.launch({ env });
+  let failed = 0;
+  for (const path of targets) {
+    for (const name of ['iPhone 13 Mini', 'iPhone 13', 'iPhone 15 Pro Max', 'iPad Mini']) {
+      const device = devices[name];
+      const { ctx, p, errors, problems } = await open(b, path, device.viewport.width, device);
+      const banner = p.locator('[data-consent-banner]');
+      if (await banner.isVisible()) await banner.evaluate((x) => { x.hidden = true; });
+      await p.screenshot({ path: join(out, `${shotName(path)}-webkit-${device.viewport.width}.png`), fullPage: true, scale: 'css' });
+      const screens = await screensEverywhere(p);
+      if (screens.length) problems.push(`mock screens: ${screens.length} — ${screens.slice(0, 8).join(' | ')}`);
+      if (errors.length) problems.push(`console errors: ${errors.join(' | ')}`);
+      console.log(`${shotName(path)}-webkit-${device.viewport.width} (${name}): ${problems.length ? problems.join('; ') : 'ok'}`);
+      if (problems.length) failed++;
+      await ctx.close();
+    }
+  }
+  await b.close();
   return failed;
 }

@@ -102,6 +102,32 @@ describe('blocks', () => {
     for (const m of html.matchAll(/<div class="mock-art" aria-hidden="true">([\s\S]*?)<\/figure>/g)) expect(m[1]).not.toMatch(/<(a|button|input)\b|tabindex="0"/);
   });
 
+  it('draws every mock screen at a fixed design size, as the first child of its frame (DESIGN §9.6)', () => {
+    // laid out at 1em = 10px, --w × --h em, and scaled to the frame by CSS: each drawing declares both (the frame keeps
+    // the scaled --h); the phone screens and the printed card take their height from their frame's proportions
+    const derived = new Set(['wa', 'results', 'cardp']);
+    const drawings: string[] = [];
+    const walk = (v: unknown) => { if (typeof v === 'string') drawings.push(v); else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
+    [bento, screens, steps].forEach(walk);
+    let n = 0;
+    for (const src of drawings) {
+      for (const m of src.matchAll(/<div class="ui ([a-z-]+)"([^>]*)>/g)) {
+        n++;
+        const style = /style="([^"]*)"/.exec(m[2]!)?.[1] ?? '';
+        if (derived.has(m[1]!)) expect(style, m[0]).not.toMatch(/--h:/);
+        else expect(style, m[0]).toMatch(/^--w:[^;]+;--h:\d+(\.\d+)?(;--h-narrow:\d+(\.\d+)?)?$/);
+      }
+    }
+    expect(n).toBe(38);
+    // 100cqi in the CSS is the frame's width: in a rendered page every screen is the first child of a size container
+    const html = showcaseDocs().flatMap((d) => (['ar', 'en'] as const).map((lang) => renderPlatformPage(live(page(d), { lang, path: lang === 'ar' ? '/' : '/en' })).html)).join('');
+    const uis = html.match(/<div class="ui /g)?.length ?? 0;
+    const frames = [...html.matchAll(/<div class="([^"]*)"[^>]*><div class="ui /g)].map((m) => m[1]!);
+    expect(uis).toBeGreaterThan(20);
+    expect(frames.length).toBe(uis);
+    for (const f of frames) expect(f).toMatch(/(^| )(screen|paper-receipt|frame|card-print)( |$)/);
+  });
+
   it('follows the signup mode: «off» sends trial CTAs to the demo request and drops the duplicate secondary', () => {
     const hero = showcaseSections().find((s) => s.type === 'hero')!;
     const assisted = renderPlatformPage(live(page(docOf([hero]))));

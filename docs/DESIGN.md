@@ -406,14 +406,29 @@ defaulted, so existing data stays valid) or, if refused, the mock is trimmed as 
 Product pictures are **HTML/CSS reconstructions of the real app**, not bitmaps: they stay sharp, translate with the
 page, cost no image bytes and never go stale silently (they are built from the app's own strings and tokens).
 
-- **Scaling:** `.screen { container-type: inline-size }`, and `.ui { --w: 100; font-size: calc(100cqi / var(--w) * var(--z, 1)) }`:
-  a screen is designed `--w × 10px` wide and every size inside is in `em`. `--z > 1` zooms in and crops the end side
-  (phones show the start of the reception screen at `--z: 1.55`; tour screens drop the side menu at ≤ 640px).
-- **Keep text ≥ 6px rendered, at every width.** Chromium clamps smaller text but measures it unclamped, so tiny chips
-  wrap one letter per line; anything short and small gets `white-space: nowrap`. `shots.mjs` fails when any visible
-  `.ui` text computes below 6px at 360, 390, 768, 1101 or 1440, in every tour tab. The levers: a narrower design width
-  (`--w`, e.g. `--mini-w: 56` for the wide bento lists ≤ 1080px, `--pos-w` for the hero POS), `--z`, or dropping a
-  device that cannot be legible at that width (the hero's phone and receipt ≤ 640px, the tour's printed card).
+- **Scaling:** a screen is designed `--w × --h` em with **1em = 10px** and every size inside is in `em`; a CSS
+  transform scales it to its frame (`.screen`, `.paper-receipt`, `.frame`, `.card-print`: size containers, the screen
+  their first child): scale = frame width ÷ (`--w` × 10px) × `--z`, computed as `tan(atan2(frame, --w × 10px))` with
+  the frame's width registered as a `<length>` (`@property --ui-frame: 100cqi`), and the frame keeps the scaled size
+  through the screen's margins (`--h` × the scaled em). `--h` is each drawing's measured height in site-kit
+  (`--h-narrow` where the narrow rules drop the side menu or simplify the reception screen); the phone screens and
+  the printed card take theirs from their frame's proportions. `--z > 1` zooms in and crops the end side (tour
+  screens drop the side menu at ≤ 640px). No script. A browser without what this needs (relative colours stand in for
+  `@property`: Chrome 119, Safari 16.4, Firefox 128) keeps the old rule, `.ui { font-size: calc(100cqi / var(--w) *
+  var(--z, 1)) }`, the same picture with 1em = frame width / `--w`.
+- **Why 10px, not em off the frame:** on a phone the frame makes 1em ≈ 3–7px, and WebKit on iPhones (Safari and every
+  in-app browser, WhatsApp's included) drew text that small larger than the boxes laid out around it: words over their
+  icons and neighbours, numbers over labels, cut names (owner's report, 2026-10-10). Laid out at ≥ 10px no text is near
+  a font-size floor or text autosizing (`.ui { text-size-adjust: none }` as well), and the transform shrinks glyphs and
+  boxes together. **No `.ui` text is laid out below 10px.**
+- **Keep text ≥ 6px rendered, at every width** (font size × the screen's scale), for legibility. The levers: a
+  narrower design width (`--w`, e.g. `--mini-w: 56` for the wide bento lists ≤ 1080px, `--pos-w` for the hero POS),
+  `--z`, or dropping a device that cannot be legible at that width (the hero's phone and receipt ≤ 640px, the tour's
+  printed card). Anything short and small gets `white-space: nowrap`; a name that can meet a neighbour ends in an
+  ellipsis (rows are the screen's width in every engine).
+- **The gate:** `scripts/site-shots.mjs` fails when a visible screen is not drawn at its frame's width × `--z`, its
+  content outgrows its `--h`, a text is laid out below 10px or rendered below 6px, or a text overlaps another text or an
+  icon — at 360, 390, 768, 1101 and 1440 in Chromium and on iPhone / iPad descriptors in WebKit, in every tour tab.
 - **Fidelity:** the same layout as the live screen (the side menu on the start side with its red notch, the four
   status buttons, «تسميع / واجب» boxes, the keypad, KPI tiles), the app's labels (`public/i18n/**`), its status words
   («مدفوع»، «مستحق»، «قادم»), money as «350 ج.م», times as «4:00 م», and sample people and the center «مركز النور

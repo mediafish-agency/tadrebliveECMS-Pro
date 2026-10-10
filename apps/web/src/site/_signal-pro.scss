@@ -305,7 +305,7 @@ html[lang='en'] .hero h1 { line-height: 1.04; letter-spacing: -0.03em; }
   .stage { padding-block: 52px 8px; }
   .stage .device-browser { inline-size: 100%; }
   .stage :is(.device-phone, .paper-receipt) { display: none; }
-  .stage .ui.pos { --pos-w: 50; }
+  .stage .ui.pos { --pos-w: 50; --uh: var(--h-narrow, var(--h)); }
   .stage .ui.pos :is(.pos-top .meta > span:first-child, .pos-top > .m-btn, .pos-top .icons, .pos-scan .m-btn:last-child, .pos-tabs, .pos-keys, .pos-preview, .pos-collect .m-btn) { display: none; }
   .stage .ui.pos :is(.pos-body, .pos-collect) { grid-template-columns: minmax(0, 1fr); }
   .stage .ui.pos :is(.pos-pay, .money > .under, .pos-tabs > span:nth-child(n + 3)) { visibility: visible; }
@@ -347,12 +347,14 @@ html[lang='en'] .hero h1 { line-height: 1.04; letter-spacing: -0.03em; }
 }
 
 /* ---------------------------------------------------------------- mock UI kit (scales with its frame)
-   .screen is a size container; .ui sets 1em = (frame width / --w). Design a screen at --w × 10px and size everything in em. */
+   Design a screen at --w × --h em (1em = 10px) and size everything in em. A transform scales it to its frame
+   (_mock-screens.scss, «fitted screens»); in a browser without what that needs, these rules make the frame a size
+   container and 1em = frame width / --w. Text-size adjustment (iOS text autosizing) never touches a drawing. */
 .ui {
   --w: 100;
   font-size: calc(100cqi / var(--w) * var(--z, 1)); inline-size: calc(var(--w) * 1em); /* --z > 1 zooms in and crops at the end side */
   font-family: var(--sp-font); color: #2b2b2b; line-height: 1.45; background: #f5f4f1;
-  -webkit-user-select: none; user-select: none;
+  -webkit-user-select: none; user-select: none; -webkit-text-size-adjust: none; text-size-adjust: none;
 }
 .ui * { line-height: inherit; }
 .ui .m-card { background: #fff; border-radius: 1.2em; box-shadow: 0 0 0 0.1em rgb(24 24 24 / 7%), 0 0.1em 0.3em rgb(24 24 24 / 5%); }

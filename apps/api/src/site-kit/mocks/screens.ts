@@ -1,6 +1,8 @@
 /**
- * The mock screens of the product (docs/DESIGN.md §9.6): the `.ui` element of each live screen, drawn at `--w × 10px`
- * and sized in em, in Arabic and English. The frames (browser, phone, paper) are added by mocks/index.ts.
+ * The mock screens of the product (docs/DESIGN.md §9.6): the `.ui` element of each live screen, drawn `--w` × `--h` em
+ * (1em = 10px; the CSS scales it to its frame) and sized in em, in Arabic and English. `--h` is the drawing's measured
+ * height (`--h-narrow` without the side menu / the simplified reception screen); scripts/site-shots.mjs fails when the
+ * content outgrows it, so change it with the drawing. The frames (browser, phone, paper) are added by mocks/index.ts.
  * GENERATED from the M1.1 mocks (docs/design/mock/home.html and home-en.html) and kept in step with them by hand:
  * markup and texts as the mock draws them. `<!--QR-->`, `<!--BARCODE-->`, `<!--TADREB-->` are filled by mocks/index.ts.
  * Static drawings authored here, never data: index.ts wraps them with trusted().
@@ -10,7 +12,7 @@ import type { L } from '@ecms/shared';
 /** شاشة الاستقبال (/pos) after a card scan: the student card, the amount, the keypad and the payment column. */
 export const POS_UI: L = {
   ar: `
-    <div class="ui pos" style="--w:var(--pos-w, 100)">
+    <div class="ui pos" style="--w:var(--pos-w, 100);--h:65.4;--h-narrow:73.1">
       <div class="pos-top">
         <div class="brand-b"><span class="m-chev"></span><div><b>شاشة الاستقبال</b><small>مركز النور التعليمي</small></div></div>
         <div class="meta"><span><svg class="i"><use href="#i-circle-user"/></svg> سارة محمود</span><span class="clock m-ltr">4:12 م</span></div>
@@ -64,7 +66,7 @@ export const POS_UI: L = {
     </div>
   `,
   en: `
-    <div class="ui pos" style="--w:var(--pos-w, 100)">
+    <div class="ui pos" style="--w:var(--pos-w, 100);--h:65.4;--h-narrow:73.1">
       <div class="pos-top">
         <div class="brand-b"><span class="m-chev"></span><div><b>Reception screen</b><small>Al Nour Education Center</small></div></div>
         <div class="meta"><span><svg class="i"><use href="#i-circle-user"/></svg> Sara Mahmoud</span><span class="clock m-ltr">4:12 PM</span></div>
@@ -122,7 +124,7 @@ export const POS_UI: L = {
 /** The 80 mm thermal receipt. */
 export const RECEIPT_UI: L = {
   ar: `
-    <div class="ui rc" style="--w:27">
+    <div class="ui rc" style="--w:27;--h:51.4">
       <span class="logo">ن</span>
       <div class="c"><b style="font-size:1.45em">مركز النور التعليمي</b></div>
       <div class="c m-b" style="font-size:1.35em">إيصال استلام نقدية</div>
@@ -138,7 +140,7 @@ export const RECEIPT_UI: L = {
     </div>
   `,
   en: `
-    <div class="ui rc" style="--w:27">
+    <div class="ui rc" style="--w:27;--h:53.1">
       <span class="logo">AN</span>
       <div class="c"><b style="font-size:1.45em">Al Nour Education Center</b></div>
       <div class="c m-b" style="font-size:1.35em">Cash receipt</div>
@@ -194,7 +196,7 @@ export const WHATSAPP_UI: L = {
 /** كشف الحضور (/attendance/:id) with the side menu. */
 export const ATTENDANCE_UI: L = {
   ar: `
-    <div class="ui sheet" style="--w:104">
+    <div class="ui sheet" style="--w:104;--h:57.6">
       <div class="m-sidebar">
         <div class="it"><svg class="i"><use href="#i-layout-dashboard"/></svg>الرئيسية</div>
         <div class="it"><svg class="i"><use href="#i-bell"/></svg>الإشعارات</div>
@@ -255,7 +257,7 @@ export const ATTENDANCE_UI: L = {
     </div>
   `,
   en: `
-    <div class="ui sheet" style="--w:104">
+    <div class="ui sheet" style="--w:104;--h:61.3;--h-narrow:57.6">
       <div class="m-sidebar">
         <div class="it"><svg class="i"><use href="#i-layout-dashboard"/></svg>Home</div>
         <div class="it"><svg class="i"><use href="#i-bell"/></svg>Notifications</div>
@@ -320,7 +322,7 @@ export const ATTENDANCE_UI: L = {
 /** جهاز الحضور الذاتي (/kiosk) after a scan. */
 export const KIOSK_UI: L = {
   ar: `
-    <div class="ui kiosk" style="--w:100">
+    <div class="ui kiosk" style="--w:100;--h:56">
       <div class="brand-k"><span class="m-chev"></span>مركز النور التعليمي</div>
       <div class="ring"><svg class="i"><use href="#i-scan-face"/></svg></div>
       <h4>امسح بطاقتك</h4>
@@ -329,7 +331,7 @@ export const KIOSK_UI: L = {
     </div>
   `,
   en: `
-    <div class="ui kiosk" style="--w:100">
+    <div class="ui kiosk" style="--w:100;--h:56">
       <div class="brand-k"><span class="m-chev"></span>Al Nour Education Center</div>
       <div class="ring"><svg class="i"><use href="#i-scan-face"/></svg></div>
       <h4>Scan your card</h4>
@@ -360,7 +362,7 @@ export const CARD_UI: L = {
 /** حساب الطالب: dues, credit, installments. */
 export const ACCOUNT_UI: L = {
   ar: `
-    <div class="ui acct" style="--w:104">
+    <div class="ui acct" style="--w:104;--h:58.7">
       <div class="m-sidebar">
         <div class="it"><svg class="i"><use href="#i-layout-dashboard"/></svg>الرئيسية</div>
         <div class="it"><svg class="i"><use href="#i-bell"/></svg>الإشعارات</div>
@@ -398,7 +400,7 @@ export const ACCOUNT_UI: L = {
     </div>
   `,
   en: `
-    <div class="ui acct" style="--w:104">
+    <div class="ui acct" style="--w:104;--h:60.3">
       <div class="m-sidebar">
         <div class="it"><svg class="i"><use href="#i-layout-dashboard"/></svg>Home</div>
         <div class="it"><svg class="i"><use href="#i-bell"/></svg>Notifications</div>
@@ -496,7 +498,7 @@ export const RESULTS_UI: L = {
 /** The home dashboard with its KPIs. */
 export const DASHBOARD_UI: L = {
   ar: `
-    <div class="ui dash" style="--w:116">
+    <div class="ui dash" style="--w:116;--h:49.3">
       <div class="m-sidebar">
         <div class="it on"><svg class="i"><use href="#i-layout-dashboard"/></svg>الرئيسية</div>
         <div class="it"><svg class="i"><use href="#i-bell"/></svg>الإشعارات</div>
@@ -541,7 +543,7 @@ export const DASHBOARD_UI: L = {
     </div>
   `,
   en: `
-    <div class="ui dash" style="--w:116">
+    <div class="ui dash" style="--w:116;--h:49.3">
       <div class="m-sidebar">
         <div class="it on"><svg class="i"><use href="#i-layout-dashboard"/></svg>Home</div>
         <div class="it"><svg class="i"><use href="#i-bell"/></svg>Notifications</div>
