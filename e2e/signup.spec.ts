@@ -11,8 +11,8 @@
  * waits that out like a person would.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { API, TID, type SignupMode } from '@ecms/shared';
-import { DOOR, centerAt, freshPage, getPlatformSetting, otpCode, ownerApi, setSignupMode, shownMobile, signIn, uniqueMobile, uniqueSlug, type Watch } from './helpers/door.js';
+import { API, TID, type CenterSubscriptionView, type SignupMode } from '@ecms/shared';
+import { Api, DOOR, centerAt, freshPage, getPlatformSetting, otpCode, ownerApi, provisionCenter, setSignupMode, shownMobile, signIn, uniqueMobile, uniqueSlug, type Watch } from './helpers/door.js';
 import { fillIn } from './helpers/ui.js';
 
 test.describe.configure({ mode: 'serial' });
@@ -131,6 +131,16 @@ test('assisted (default): the wizard → awaiting approval in /admin → «اع�
     await expect(page.locator(`[data-testid^="onboarding-step-"]`)).toHaveCount(5);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, 'horizontal overflow at 390 px').toBeLessThanOrEqual(0);
+
+    // the trial: the shell's banner counts the days and leads to «اشتراك المركز», where billing (off in Phase 1)
+    // turns «الاشتراك الآن» into «التواصل معنا»
+    await expect(page.getByTestId(TID.subscription.banner)).toContainText(/14/);
+    await page.goto(`${centerAt(slug)}/admin/subscription`);
+    await expect(page.getByTestId(TID.subscription.page)).toBeVisible();
+    await expect(page.getByTestId(TID.subscription.state)).toHaveAttribute('data-subscription-state', 'trialing');
+    await expect(page.getByTestId(TID.subscription.daysLeft)).toContainText(/14/);
+    await page.getByTestId(TID.subscription.subscribe).click();
+    await expect(page.locator('#subscription-contact')).toBeVisible();
     expect(w.errors).toEqual([]);
     await ctx.close();
   });
@@ -160,9 +170,13 @@ test('instant (OTP_DELIVERY=log): the code from the fake Odoo → provisioning �
     await page.getByTestId(TID.signup.otp).fill(code);
   });
 
-  await test.step('«بيانات مركزك» → «تجهيز مركزك» → «الدخول إلى مركزك»', async () => {
+  await test.step('«بيانات مركزك» → «تجهيز مركزك» (≤ 60 s) → «الدخول إلى مركزك»', async () => {
     await centerStep(page, slug, startedAt, null);
+    const completedAt = Date.now();
     await expect(page.getByTestId(TID.signup.enter)).toBeVisible({ timeout: 90_000 });
+    const provisionMs = Date.now() - completedAt;
+    console.log(`instant signup: center ready ${provisionMs} ms after «إنشاء المركز»`);
+    expect(provisionMs, 'provisioned within 60 s (§9 acceptance)').toBeLessThanOrEqual(60_000);
     await page.getByTestId(TID.signup.enter).click();
     await page.waitForURL((u) => u.hostname === new URL(centerAt(slug)).hostname, { timeout: 20_000 });
   });
@@ -189,9 +203,73 @@ test('instant (OTP_DELIVERY=log): the code from the fake Odoo → provisioning �
   const owner = await ownerApi();
   const signup = await owner.search<{ status: string }>('signup', { domain: ['slug', '=', slug], fields: ['status'] });
   expect(signup.records[0]?.status).toBe('done');
+  // a 14-day trial of the standard plan
+  const center = await Api.login(centerAt(slug), phone.local, PASSWORD);
+  const sub = await center.get<CenterSubscriptionView>(API.saas.subscription);
+  expect(sub).toMatchObject({ state: 'trialing', plan: { code: 'standard' }, daysLeft: 14 });
+  await center.dispose();
   expect(w.errors).toEqual([]);
   expect(w.thirdParty).toEqual([]);
   await ctx.close();
+});
+
+test('«ابدأ مركزك في خمس خطوات»: steps detected from the center\'s data, «طباعة» counts, «إخفاء القائمة» hides it for good; founding centers never see it', async ({ browser }) => {
+  test.setTimeout(3 * 60_000);
+  const owner = await ownerApi();
+  const trial = await provisionCenter(owner, { planCode: 'standard' });
+  const founding = await provisionCenter(owner, { planCode: 'founding' });
+  const { page, ctx, w } = await freshPage(browser);
+  watches.push(w);
+  const card = page.getByTestId(TID.onboarding.card);
+  const progress = () => card.locator('progress').evaluate((p: HTMLProgressElement) => `${p.value}/${p.max}`);
+  const done = (key: string) => page.getByTestId(TID.onboarding.step(key)).locator('xpath=..');
+
+  await signIn(page, `${trial.url}/admin`, trial.ownerPhone, trial.ownerPassword);
+  await expect(card).toBeVisible();
+  expect(await progress()).toBe('0/5');
+  await expect(page.getByTestId(TID.onboarding.step('logo'))).toHaveAttribute('aria-current', 'step');
+
+  // a student (through the API, as the owner) → «استورد طلابك» done
+  const center = await Api.login(trial.url, trial.ownerPhone, trial.ownerPassword);
+  const student = await center.post<{ id: number }>(API.m('student'), { nameAr: 'طالب التجربة الأول' });
+  await page.reload();
+  await expect(card).toBeVisible();
+  await expect.poll(progress).toBe('1/5');
+  await expect(done('students')).toHaveClass(/\bdone\b/);
+
+  // the cards page's «طباعة» → «اطبع بطاقات الطلاب» done
+  await page.goto(`${trial.url}/admin/print/cards?ids=${student.id}`);
+  const printed = page.waitForResponse((r) => new URL(r.url()).pathname === API.onboarding.cardsPrinted);
+  await page.getByTestId('cards-print').click();
+  expect((await printed).status()).toBeLessThan(300);
+  await page.goto(`${trial.url}/admin`);
+  await expect.poll(progress).toBe('2/5');
+  await expect(done('cards')).toHaveClass(/\bdone\b/);
+
+  // «إخفاء القائمة» asks first, then the card is gone, also after a reload
+  await page.getByTestId(TID.onboarding.dismiss).click();
+  await page.getByTestId('confirm-ok').click();
+  await expect(card).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId(TID.shell.sidebar)).toBeVisible();
+  await expect(card).toHaveCount(0);
+  const state = await center.get<{ visible: boolean; hiddenBy: string | null }>(API.onboarding.state);
+  expect(state).toMatchObject({ visible: false, hiddenBy: 'dismissed' });
+  await center.dispose();
+  await ctx.close();
+
+  // a founding center (established): no checklist
+  const f = await freshPage(browser);
+  watches.push(f.w);
+  const asked = f.page.waitForResponse((r) => new URL(r.url()).pathname === API.onboarding.state, { timeout: 20_000 });
+  await signIn(f.page, `${founding.url}/admin`, founding.ownerPhone, founding.ownerPassword);
+  // the home page asks for the checklist's state (the API says hidden: established), then shows the KPIs alone
+  expect(await (await asked).json()).toMatchObject({ visible: false, hiddenBy: 'established' });
+  await expect(f.page.getByTestId('kpi-activeStudents')).toBeVisible();
+  await expect(f.page.getByTestId(TID.onboarding.card)).toHaveCount(0);
+  expect(w.errors).toEqual([]);
+  expect(f.w.errors).toEqual([]);
+  await f.ctx.close();
 });
 
 test('/signup on a center host goes to the platform (a full redirect, the query kept)', async ({ browser }) => {

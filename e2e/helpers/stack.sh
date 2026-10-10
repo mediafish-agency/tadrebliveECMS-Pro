@@ -18,6 +18,8 @@
 #   E2E_PLATFORM_EMAIL     its owner (admin@e2e.local), E2E_PLATFORM_PASSWORD (E2e#Owner2026) — a local test account
 #   ECMS_DOOR_PORT         the front door (4400); E2E_SITE_PORT ecms-site (PORT+100); E2E_ODOO_PORT the fake Odoo (PORT+200)
 #   API port = PORT of apps/api/.env (3300); web dev port = DEV_WEB_PORT of apps/api/.env (4300)
+#   E2E_LINK_PORT          the port the API writes into the links it builds (the door's; the dev server's port for the
+#                          existing suites on `ng serve`, e.g. E2E_LINK_PORT=4300)
 # The API runs NODE_ENV=development: OTP_DELIVERY=log is refused in production, and the links it builds (the signup
 # handoff, receipt links) carry the door's port only in development. ecms-site runs NODE_ENV=production (Caddy serves
 # its assets; canonical URLs name https://<PLATFORM_HOST>). Needs a production web build made by the npm script, which
@@ -37,6 +39,7 @@ PREFIX=$(envkey TENANT_DB_PREFIX); PREFIX=${PREFIX:-ecms_t_}
 SITE_PORT=${E2E_SITE_PORT:-$((API_PORT + 100))}
 ODOO_PORT=${E2E_ODOO_PORT:-$((API_PORT + 200))}
 DOOR_PORT=${ECMS_DOOR_PORT:-4400}
+LINK_PORT=${E2E_LINK_PORT:-$DOOR_PORT}
 DB=${E2E_PLATFORM_DB:-ecms_platform_e2e}
 EMAIL=${E2E_PLATFORM_EMAIL:-admin@e2e.local}
 PASSWORD=${E2E_PLATFORM_PASSWORD:-E2e#Owner2026}
@@ -96,8 +99,8 @@ create_db() {
 
 case "$CMD" in
   env)
-    printf 'E2E_PLATFORM_DB=%s\nAPI=127.0.0.1:%s\nSITE=127.0.0.1:%s\nODOO=127.0.0.1:%s\nDOOR=http://ecms.localhost:%s\nWEB_DEV=http://ecms.localhost:%s\nE2E_PLATFORM_EMAIL=%s\n' \
-      "$DB" "$API_PORT" "$SITE_PORT" "$ODOO_PORT" "$DOOR_PORT" "$WEB_PORT" "$EMAIL" ;;
+    printf 'E2E_PLATFORM_DB=%s\nAPI=127.0.0.1:%s\nSITE=127.0.0.1:%s\nODOO=127.0.0.1:%s\nDOOR=http://ecms.localhost:%s\nWEB_DEV=http://ecms.localhost:%s\nLINKS_PORT=%s\nE2E_PLATFORM_EMAIL=%s\n' \
+      "$DB" "$API_PORT" "$SITE_PORT" "$ODOO_PORT" "$DOOR_PORT" "$WEB_PORT" "$LINK_PORT" "$EMAIL" ;;
   up)
     [[ -f $ROOT/apps/api/dist/main.js && -f $ROOT/apps/api/dist/site/main.js ]] || { echo "build the API first: npm run build:shared && npm run build:api"; exit 1; }
     [[ -f $ROOT/apps/web/dist/web/browser/assets/taiga-ui/icons/check.svg ]] \
@@ -106,7 +109,7 @@ case "$CMD" in
     db_exists || create_db
     mkdir -p "$FILES"
     start fake-odoo "$ODOO_PORT" "$ROOT" node apps/api/test/fakes/fake-odoo-server.ts --port "$ODOO_PORT"
-    start api "$API_PORT" "$ROOT/apps/api" env PLATFORM_DB="$DB" SITE_PORT="$SITE_PORT" SITE_DATABASE_URL="$API_SITE_DB_URL" FILES_DIR="$FILES" DEV_WEB_PORT="$DOOR_PORT" \
+    start api "$API_PORT" "$ROOT/apps/api" env PLATFORM_DB="$DB" SITE_PORT="$SITE_PORT" SITE_DATABASE_URL="$API_SITE_DB_URL" FILES_DIR="$FILES" DEV_WEB_PORT="$LINK_PORT" \
       OTP_DELIVERY=log ODOO_API_URL="http://127.0.0.1:$ODOO_PORT/ecms/api/v1" ODOO_ENV=test ECMS_INSTANCE_ID=e2e \
       node --env-file=.env dist/main.js
     start site "$SITE_PORT" "$ROOT/apps/api" env NODE_ENV=production PLATFORM_DB="$DB" SITE_PORT="$SITE_PORT" SITE_DATABASE_URL="$SITE_DB_URL" FILES_DIR="$FILES" \
