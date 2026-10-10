@@ -69,7 +69,7 @@ describe.skipIf(!h.up)('billing routes (HTTP)', () => {
     expect(v.status).toBe(200);
     expect(v.body).toMatchObject({
       environment: 'test', details: null, openInvoice: null, invoices: [],
-      checkout: { available: false, blockedBy: 'details_required', periods: [{ period: 'month', amountGross: 1140 }, { period: 'year', amountGross: 11400 }], periodStart: addDays(cairoToday(), 15) },
+      checkout: { available: false, blockedBy: 'details_required', periods: [{ period: 'month', amountGross: 1140 }, { period: 'year', amountGross: 11400 }], periodStart: addDays(cairoToday(), 14) }, // trial_ends_at (R1-F6)
     });
     const blocked = await h.call<{ code: string }>('POST', API.saas.subscriptionBilling.checkout, { host: center.host, token: center.ownerToken, body: { period: 'month' } });
     expect(blocked.status).toBe(422);

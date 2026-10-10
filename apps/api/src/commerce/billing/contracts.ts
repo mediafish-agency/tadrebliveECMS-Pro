@@ -54,7 +54,7 @@ export interface SubscriptionPaymentSink {
   /**
    * Called exactly once per paid invoice (B1 guarantees it), inside B1's platform transaction. B3 locks the
    * subscription (`SELECT … FOR UPDATE`), applies nextSubscriptionState(state, 'paid') (initial: the period starts at
-   * the trial end + 1 when paid during the trial; renewal: extends; reactivation: from the issue date), sets
+   * trial_ends_at when paid during the trial — the trial covers [start, trial_ends_at); renewal: extends; reactivation: from the issue date), sets
    * `current_period_end = greatest(current_period_end, periodEnd)` — never backwards —, `price_id` / `period`, writes
    * subscription_events (`paid`, `period_extended`, `state_changed`) and queues after commit: `tenants.access`
    * (accessFor) + TenantResolver.invalidateTenant(), the purge and the `subscription.paid` / `subscription.reactivated`

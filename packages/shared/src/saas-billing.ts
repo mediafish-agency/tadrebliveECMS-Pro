@@ -612,7 +612,8 @@ export interface SaasCenterBillingView {
     /** the active prices of the center's plan (VAT included) */
     periods: { period: SaasPeriod; amountGross: number; currency: 'EGP' }[];
     /**
-     * the first day a checkout now would cover (Cairo date): the trial end + 1 during a trial, the current period end + 1
+     * the first day a checkout now would cover (Cairo date): `trialEndsAt` during a trial (the trial covers [start,
+     * trialEndsAt): its first uncovered day), the current period end + 1
      * for an active subscription, the issue date after a lock (§4.1); null when no checkout applies
      */
     periodStart: string | null;

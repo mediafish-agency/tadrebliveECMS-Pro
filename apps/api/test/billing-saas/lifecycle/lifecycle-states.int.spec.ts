@@ -3,7 +3,7 @@
  * real Nest app) with B3's REAL SubscriptionPaymentSink behind the harness's recording stub. Time travels by passing
  * `now` to the lifecycle (the Odoo ping is moved along with it: RESTRICT_OK needs one within 24 h); B1's checkout and
  * payments run at the real time. Covered (docs/SAAS-DESIGN.md §4):
- *  - the state table: trial paid early (from the trial end + 1) and late (period as invoiced, timers cleared); renewal
+ *  - the state table: trial paid early (from trial_ends_at: the trial covers [start, T), R1-F6) and late (period as invoiced, timers cleared); renewal
  *    issued T-7 / T-14 and paid (monotonic extension, once); renewal unpaid → past_due → read_only → locked (the renewal
  *    voided `lock`) → reactivation from the issue date; cancel at the period end → cancelled → ended, «keep» re-issues;
  *    monthly → yearly at the renewal (the open renewal voided `plan_change` and re-issued at the new price);
@@ -142,16 +142,16 @@ describe.skipIf(!h.up)('B3 lifecycle with billing ON (integration, real sink)', 
 
   /* ------------------------------------------------------------------ the state table */
 
-  it('trial paid during the trial: active from the trial end + 1 (as invoiced), exactly once — a replayed sink call changes nothing', async () => {
+  it('trial paid during the trial: active from trial_ends_at (as invoiced; no free day — R1-F6), exactly once — a replayed sink call changes nothing', async () => {
     const T = addDays(today, 5);
     const c = await h.center({ trialEndsAt: T });
     await billing.saveDetails(c.tenantId, 1, details);
     const co = await billing.checkout(c.tenantId, 1, 'month');
-    expect(co.invoice).toMatchObject({ kind: 'initial', periodStart: addDays(T, 1) });
+    expect(co.invoice).toMatchObject({ kind: 'initial', periodStart: T });
     await payAndApply(co.invoice.ref);
     const s = await sub(c.subscriptionId);
     expect(s).toMatchObject({
-      state: 'active', currentPeriodStart: addDays(T, 1), currentPeriodEnd: saasPeriodEnd(addDays(T, 1), 'month'), priceId: price.month, period: 'month',
+      state: 'active', currentPeriodStart: T, currentPeriodEnd: saasPeriodEnd(T, 'month'), priceId: price.month, period: 'month',
       graceEndsAt: null, cancelAtPeriodEnd: false, trialEndsAt: T,
     });
     expect(await access(c.tenantId)).toBe('full');
@@ -181,7 +181,7 @@ describe.skipIf(!h.up)('B3 lifecycle with billing ON (integration, real sink)', 
     expect(await access(c.tenantId)).toBe('full');
     await payAndApply(co.invoice.ref);
     expect(await sub(c.subscriptionId)).toMatchObject({
-      state: 'active', currentPeriodStart: addDays(T, 1), currentPeriodEnd: saasPeriodEnd(addDays(T, 1), 'month'), graceEndsAt: null, readOnlyEndsAt: null,
+      state: 'active', currentPeriodStart: T, currentPeriodEnd: saasPeriodEnd(T, 'month'), graceEndsAt: null, readOnlyEndsAt: null,
     });
   });
 

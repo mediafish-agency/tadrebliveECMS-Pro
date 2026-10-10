@@ -22,7 +22,7 @@ function view(patch: Partial<CenterSubscriptionView> = {}): CenterSubscriptionVi
 function invoice(patch: Partial<SaasInvoiceDto> = {}): SaasInvoiceDto {
   return {
     ref: '0b5c2e1a-3c1d-4f5e-9a7b-1c2d3e4f5a6b', number: 'SUB-2026-000001', odooName: 'ECMS/2026/00001', kind: 'initial', state: 'open', period: 'month',
-    periodStart: '2026-10-25', periodEnd: '2026-11-24', amountGross: 1140, amountTotal: 1140, amountResidual: 1140, currency: 'EGP', invoiceDate: TODAY,
+    periodStart: '2026-10-24', periodEnd: '2026-11-23', amountGross: 1140, amountTotal: 1140, amountResidual: 1140, currency: 'EGP', invoiceDate: TODAY,
     dueDate: TODAY, paidAt: null, pendingReference: null, cancelReason: null, payable: true, pdfUrl: 'https://odoo.example/my/invoices/1?access_token=x',
     createdAt: '2026-10-10T10:00:00Z', ...patch,
   };
@@ -32,7 +32,7 @@ function billing(patch: Partial<SaasCenterBillingView> = {}, checkout: Partial<S
   return {
     environment: 'test',
     checkout: {
-      available: true, blockedBy: null, periodStart: '2026-10-25',
+      available: true, blockedBy: null, periodStart: '2026-10-24',
       periods: [{ period: 'month', amountGross: 1140, currency: 'EGP' }, { period: 'year', amountGross: 11400, currency: 'EGP' }], ...checkout,
     },
     details: null, openInvoice: null, invoices: [], payMethods: ['card', 'pay_at_fawry'], ...patch,

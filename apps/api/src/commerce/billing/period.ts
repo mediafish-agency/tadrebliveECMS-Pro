@@ -3,7 +3,8 @@
  *  - a period of `month` / `year` starting on S ends the day before S + 1 / 12 months, the month end clamped
  *    (2026-01-31 + 1 month = 2026-02-28, so [2026-01-31, 2026-02-27]);
  *  - what a checkout or a console issue would invoice now (checkoutPlan): the kind and the first day it covers —
- *    trialing → `initial` from the trial end + 1 (issued during the trial) or today (a trial that already ended);
+ *    trialing → `initial` from trial_ends_at (issued during the trial: the trial covers [start, trial_ends_at), so its
+ *    first uncovered day — R1-F6, no free day between the two) or today (a trial that already ended);
  *    a subscription with a paid period (active, past_due, read_only) → `renewal` from the current period end + 1;
  *    past_due / read_only without one (a lapsed trial) → `initial` from today; cancelled / locked / ended →
  *    `reactivation` from today (the issue date);
@@ -50,7 +51,8 @@ export interface CheckoutPlan {
 export function checkoutPlan(s: PeriodFacts, today: string): CheckoutPlan {
   switch (s.state) {
     case 'trialing':
-      return { kind: 'initial', periodStart: s.trialEndsAt && s.trialEndsAt >= today ? addDays(s.trialEndsAt, 1) : today };
+      // the trial covers [start, trial_ends_at) (lifecycle.ts): the paid period starts on trial_ends_at itself
+      return { kind: 'initial', periodStart: s.trialEndsAt && s.trialEndsAt >= today ? s.trialEndsAt : today };
     case 'active':
     case 'past_due':
     case 'read_only':

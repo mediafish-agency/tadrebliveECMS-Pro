@@ -837,7 +837,7 @@ The live Odoo also runs the production LMS (`api.tadreb.live`). Installing the a
 
 ```
 signup ─► trialing (trial_ends_at = start + 14d)
-trialing ──paid (invoice issued on «الاشتراك الآن»)──► active  [period S..; S = trial_end+1 if issued during trial, else issue date]
+trialing ──paid (invoice issued on «الاشتراك الآن»)──► active  [period S..; S = trial_ends_at if issued during trial (the trial covers [start, trial_ends_at): R1-F6), else issue date]
 trialing ──trial end, unpaid──► past_due (full access; grace = trialGraceDays 3)
 active ──period end, renewal unpaid──► past_due (full access; grace 7)   [renewal issued T-7 monthly / T-14 yearly
                                                                            for [period_end+1, next_end]; dates fixed]

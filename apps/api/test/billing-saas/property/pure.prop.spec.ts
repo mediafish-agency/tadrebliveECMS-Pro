@@ -202,13 +202,11 @@ describe('R1 properties: invoice periods', () => {
   }
 
   /**
-   * FINDING R1-F6 (B3 residual "one free day"): lifecycle.ts defines a trial as covering [start, trial_ends_at) — it is
-   * over ON trial_ends_at — but checkoutPlan() starts a trial-time checkout's paid period on trial_ends_at + 1, so the day
-   * trial_ends_at is covered by neither (the subscription is `active` that day, before its period starts). One free day per
-   * converted trial (≈ 3.3 % of the first month). Expected to fail until the lead decides (proposed: `periodStart:
-   * s.trialEndsAt`). Flip `it.fails` → `it` with the fix.
+   * R1-F6 (FIXED; B3 residual "one free day"): lifecycle.ts defines a trial as covering [start, trial_ends_at) — it is
+   * over ON trial_ends_at — and checkoutPlan() started a trial-time checkout's paid period on trial_ends_at + 1, so the day
+   * trial_ends_at was covered by neither. Now the paid period starts on trial_ends_at itself.
    */
-  it.fails('R1-F6: a trial paid during the trial is invoiced from the first day the trial no longer covers', () => {
+  it('R1-F6: a trial paid during the trial is invoiced from the first day the trial no longer covers', () => {
     forAll(SEEDS[0]!, 200, (r) => {
       const today = randomDate(r, '2026-01-01', '2027-12-31');
       const trialEndsAt = addDays(today, r.int(1, 14));
