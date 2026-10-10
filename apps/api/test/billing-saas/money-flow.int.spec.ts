@@ -448,6 +448,47 @@ describe.skipIf(!h.up)('B1 money paths (integration, fake Odoo)', () => {
     expect(await runInPlatformTx(async (tx) => issuer.void((await invoiceByRef(tx, r.invoice.ref))!.id, 'lock', 'system', tx))).toBe('paid');
   }, 30_000);
 
+  it('Odoo lost the product (archived, a restored database): a recovery upsert under a new key, then the invoice', async () => {
+    const c = await h.center({ trialEndsAt: addDays(cairoToday(), 3) });
+    await billing.saveDetails(c.tenantId, 1, details);
+    expect((await billing.checkout(c.tenantId, 1, 'month')).invoice.state).toBe('open');
+    // the product op of ECMS-STD-M is `done` under its key (a resend would only be replayed): Odoo forgets the product
+    h.odoo.fake.products.delete('test:ECMS-STD-M');
+    const d = await h.center({ trialEndsAt: addDays(cairoToday(), 3) });
+    await billing.saveDetails(d.tenantId, 1, details);
+    await expect(billing.checkout(d.tenantId, 1, 'month')).rejects.toMatchObject({ response: { code: 'billing_unavailable' } });
+    expect(h.odoo.fake.callsOf('create_invoice').at(-1)).toMatchObject({ error: 'product_not_found' });
+    await eventually(async () => {
+      await platformDb().execute(sql`update billing_ops set next_attempt_at = now() where state in ('pending', 'in_doubt')`);
+      await worker.drain();
+      const [inv] = await platformDb().select().from(saasInvoices).where(eq(saasInvoices.tenantId, d.tenantId));
+      return inv?.state === 'open';
+    }, 20_000, 300);
+    const ops = await platformDb().select().from(saasBillingOps).where(eq(saasBillingOps.kind, 'upsert_product'));
+    expect(ops.some((o) => /-[0-9a-f]{12}r1$/.test(o.opKey) && o.state === 'done')).toBe(true);
+    expect(h.odoo.fake.products.has('test:ECMS-STD-M')).toBe(true);
+  }, 30_000);
+
+  it('a recovery customer upsert rebuilds the data from billing_customers (an old op\'s params are scrubbed)', async () => {
+    const c = await h.center({ trialEndsAt: addDays(cairoToday(), 3) });
+    await billing.saveDetails(c.tenantId, 1, details);
+    await worker.drain();
+    const [op] = await platformDb().select().from(saasBillingOps).where(and(eq(saasBillingOps.tenantId, c.tenantId), eq(saasBillingOps.kind, 'upsert_customer')));
+    expect(op!.state).toBe('done');
+    // retention scrubbed it (30 days later) and Odoo lost the partner
+    await platformDb().execute(sql`update billing_ops set params = jsonb_build_object('idempotency_key', op_key, 'scrubbed', true) where id = ${op!.id}`);
+    h.odoo.fake.customers.delete(`ecms:test-b1:test:${c.tenantId}`);
+    await expect(billing.checkout(c.tenantId, 1, 'month')).rejects.toMatchObject({ response: { code: 'billing_unavailable' } });
+    await eventually(async () => {
+      await platformDb().execute(sql`update billing_ops set next_attempt_at = now() where state in ('pending', 'in_doubt')`);
+      await worker.drain();
+      const [inv] = await platformDb().select().from(saasInvoices).where(eq(saasInvoices.tenantId, c.tenantId));
+      return inv?.state === 'open';
+    }, 20_000, 300);
+    const recovered = h.odoo.fake.customers.get(`ecms:test-b1:test:${c.tenantId}`);
+    expect(recovered?.data).toMatchObject({ name: details.legalName, phone_e164: details.phoneE164 });
+  }, 30_000);
+
   it('never more than 2 Odoo billing calls in flight (worker, polling, get_config and a request together)', async () => {
     const centers = await Promise.all([1, 2, 3, 4, 5, 6].map(() => h.center({ trialEndsAt: addDays(cairoToday(), 3) })));
     for (const c of centers) await billing.saveDetails(c.tenantId, 1, { ...details, legalName: `مركز ${c.slug}` });

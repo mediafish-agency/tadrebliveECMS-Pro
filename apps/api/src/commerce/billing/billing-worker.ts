@@ -42,7 +42,9 @@ import { raiseOpsAlert } from '../../platform/ops-alerts.js';
 import { OdooTransportError, type OdooCallResult, type OdooCallName } from '../odoo/odoo-client.js';
 import { OdooService } from '../odoo/odoo.service.js';
 import { applyCreated, applyPulled, applyVoided, lockInvoice, markFailed, recordEvent, type ApplyResult } from './apply.js';
+import { customerOf, customerWire } from './customers.js';
 import { currentBillingEnv } from './deployment.js';
+import { customerOpKey } from './keys.js';
 import { enqueuePull, rowOf, type OpRow } from './ops.js';
 import { SinkMissingError, SinkResolver } from './sink.js';
 
@@ -567,22 +569,35 @@ export class BillingWorker implements OnModuleDestroy {
 async function requeueLatest(tx: PlatformConn, op: OpRow, kind: 'upsert_customer' | 'upsert_product'): Promise<void> {
   const subject = kind === 'upsert_customer' ? sql`tenant_id = ${op.tenantId}` : sql`subject_ref = ${String(op.params['product_code'] ?? '')}`;
   const r = await tx.execute(sql`select * from billing_ops where kind = ${kind} and environment = ${op.environment} and ${subject} order by id desc limit 1 for update`);
-  if (!r.rows[0]) return;
-  const latest = rowOf(r.rows[0]);
-  if (latest.state === 'failed' || latest.state === 'dead') {
+  const latest = r.rows[0] ? rowOf(r.rows[0]) : null;
+  if (latest && (latest.state === 'failed' || latest.state === 'dead')) {
     await tx.execute(sql`update billing_ops set state = 'pending', attempts = 0, next_attempt_at = now(), lease_until = null, lock_token = null, updated_at = now()
       where id = ${latest.id}`);
     return;
   }
-  if (latest.state !== 'done') return;
-  const base = latest.opKey.slice(0, latest.opKey.lastIndexOf('-'));
-  const part = latest.opKey.slice(latest.opKey.lastIndexOf('-') + 1).replace(/r\d+$/, '');
-  const n = Number(/r(\d+)$/.exec(latest.opKey)?.[1] ?? 0) + 1;
-  const key = `${base}-${part}r${n}`;
+  if (latest && latest.state !== 'done') return;
+  // the data: the customer's CURRENT row (a finished upsert's params are scrubbed after 30 days), the product's op
+  let params: Record<string, unknown>;
+  let base: string;
+  let subjectRef: string;
+  if (kind === 'upsert_customer') {
+    const c = await customerOf(tx, op.tenantId!, op.environment);
+    if (!c?.syncHash) return;
+    base = customerOpKey(op.environment, c.tenantId, c.syncHash);
+    params = { ...customerWire(c) };
+    subjectRef = String(c.tenantId);
+  } else {
+    if (!latest) return;
+    base = latest.opKey.replace(/r\d+$/, '');
+    params = { ...latest.params };
+    subjectRef = latest.subjectRef;
+  }
+  const n = await tx.execute(sql`select count(*)::int as n from billing_ops where op_key like ${`${base}r%`}`);
+  const key = `${base}r${Number((n.rows[0] as { n: number }).n) + 1}`;
   if (key.length > 128) return;
   await tx.execute(sql`
     insert into billing_ops (kind, environment, subject_ref, op_key, tenant_id, params)
-    values (${kind}, ${latest.environment}, ${latest.subjectRef}, ${key}, ${latest.tenantId}, ${JSON.stringify({ ...latest.params, idempotency_key: key })}::jsonb)
+    values (${kind}, ${op.environment}, ${subjectRef}, ${key}, ${kind === 'upsert_customer' ? op.tenantId : null}, ${JSON.stringify({ ...params, idempotency_key: key })}::jsonb)
     on conflict (op_key) do nothing`);
 }
 

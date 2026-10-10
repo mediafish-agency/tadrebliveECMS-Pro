@@ -1,7 +1,8 @@
 /**
  * The console's billing reports (API.platform.billing.{revenue, aging, reconciliation}; `saas-invoice:read`), all of the
  * CURRENT environment (a test environment's figures never mix with production's), Cairo months and dates:
- *  - revenue        by month: invoiced (posted invoices by invoice date: gross and count), collected (Odoo payments by
+ *  - revenue        by month: invoiced (posted invoices by invoice date — a cancelled one never counted, a credited one
+ *                   counts and appears again as credited — gross and count), collected (Odoo payments by
  *                   payment date) with its VAT split (prices include 14 %: net = gross ÷ 1.14, saasNetOf), credited
  *                   (fully reversed invoices), paid count (by the day ECMS applied the payment);
  *  - aging          open invoices by days past their due date (current, 1–30, 31–60, 61–90, 90+) on `asOf`;
@@ -65,7 +66,7 @@ export class BillingReportsService {
       select to_char(invoice_date, 'YYYY-MM') as m, count(*)::int as n, sum(expected_gross)::float8 as gross,
              sum(case when state = 'credited' then coalesce(amount_total, expected_gross) else 0 end)::float8 as credited
         from billing_invoices
-       where environment = ${environment} and state not in ('pending', 'failed') and invoice_date >= ${start}::date and invoice_date < ${end}::date
+       where environment = ${environment} and state in ('open', 'paid', 'credited') and invoice_date >= ${start}::date and invoice_date < ${end}::date
        group by 1`);
     const pay = await platformDb().execute(sql`
       select to_char(p.payment_date, 'YYYY-MM') as m, sum(p.amount)::float8 as collected
