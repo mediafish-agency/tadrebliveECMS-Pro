@@ -11,7 +11,9 @@ import { fontStack, previewTokens, radiusPx, type ThemeDraft } from './theme-mod
   selector: 'ecms-theme-preview',
   imports: [TranslocoPipe],
   template: `
-    <div class="site" [class]="'hs-' + t().headerStyle + ' sh-' + t().shadow" [style]="vars()" aria-hidden="true">
+    <div class="site" [attr.data-header]="t().headerStyle" [attr.data-shadow]="t().shadow" aria-hidden="true"
+         [style.--p]="t().primary" [style.--op]="t().onPrimary" [style.--a]="t().accent" [style.--oa]="t().onAccent" [style.--s]="t().surface"
+         [style.--s2]="t().surface2" [style.--ink]="t().ink" [style.--muted]="t().muted" [style.--r]="radius()" [style.--btn-r]="buttonRadius()" [style.--font]="font()">
       <div class="hdr">
         <span class="logo"></span>
         @if (!compact()) { <span class="links"><i></i><i></i><i></i></span> }
@@ -46,13 +48,12 @@ export class ThemePreview {
 
   protected readonly t = computed(() => previewTokens(this.draft()));
   protected readonly cards = computed(() => (this.compact() ? [0, 1] : [0, 1, 2]));
-  protected readonly vars = computed(() => {
+  /* single style bindings (no style map: its styling code would join the initial bundle for this one screen) */
+  protected readonly radius = computed(() => `${Math.min(radiusPx(this.t().radius), 16)}px`);
+  protected readonly buttonRadius = computed(() => {
     const t = this.t();
     const r = radiusPx(t.radius);
-    const btn = t.buttonShape === 'pill' ? 999 : t.buttonShape === 'square' ? Math.min(r, 2) : Math.max(r, 6);
-    return {
-      '--p': t.primary, '--op': t.onPrimary, '--a': t.accent, '--oa': t.onAccent, '--s': t.surface, '--s2': t.surface2, '--ink': t.ink, '--muted': t.muted,
-      '--r': `${Math.min(r, 16)}px`, '--btn-r': `${btn}px`, '--font': fontStack(this.draft()),
-    };
+    return `${t.buttonShape === 'pill' ? 999 : t.buttonShape === 'square' ? Math.min(r, 2) : Math.max(r, 6)}px`;
   });
+  protected readonly font = computed(() => fontStack(this.draft()));
 }
