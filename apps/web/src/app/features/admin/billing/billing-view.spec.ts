@@ -145,3 +145,23 @@ describe('the console menu «الفواتير» (saas-invoice:read)', () => {
     expect(menuOf('content')).toEqual([]);
   });
 });
+
+describe('the console\'s words exist in both languages (platform scope)', () => {
+  it('every readiness item, reconciliation finding, action and its hints, refusal, issue block', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { SAAS_READINESS_KEYS, SAAS_RECONCILE_MISMATCHES, SAAS_ADMIN_INVOICE_ACTIONS, SAAS_CHECKOUT_BLOCKS, SAAS_AGING_BUCKETS, SAAS_BILLING_OP_STATES } = await import('@ecms/shared');
+    const get = (o: unknown, path: string) => path.split('.').reduce<unknown>((x, k) => (x && typeof x === 'object' ? (x as Record<string, unknown>)[k] : undefined), o);
+    const keys = [
+      ...SAAS_READINESS_KEYS.map((k) => `billing.readiness.items.${k}`), ...SAAS_RECONCILE_MISMATCHES.map((k) => `billing.reconcile.kinds.${k}`),
+      ...SAAS_ADMIN_INVOICE_ACTIONS.flatMap((a) => [`billing.actions.${a}`, `billing.actions.${a}Hint`, `billing.actions.${a}Short`]),
+      ...SAAS_CHECKOUT_BLOCKS.map((b) => `billing.errors.blocked.${b}`), ...SAAS_AGING_BUCKETS.map((b) => `billing.aging.buckets.${b}`),
+      ...SAAS_BILLING_OP_STATES.map((s) => `billing.opStates.${s}`),
+      ...['notOpen', 'noReference', 'paid', 'void', 'paymentPending', 'notPosted'].map((w) => `billing.why.${w}`),
+      'settings.sections.billing', 'settings.hints.billing', 'subscription.refused.payment_pending', 'subscription.refused.renewal_same_plan',
+    ];
+    for (const lang of ['ar', 'en']) {
+      const texts = JSON.parse(readFileSync(new URL(`../../../../../public/i18n/platform/${lang}.json`, import.meta.url), 'utf8'));
+      for (const k of keys) expect(get(texts, k), `${lang}: platform.${k}`).toEqual(expect.any(String));
+    }
+  });
+});

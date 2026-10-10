@@ -244,3 +244,27 @@ describe('«بيانات الفاتورة»: the form → the request', () => {
     expect(governorateText('nowhere', 'ar')).toBeNull();
   });
 });
+
+describe('the page\'s words exist in both languages (subscription scope)', () => {
+  it('every block, refusal, invoice state, kind, method, note and countdown', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { SAAS_CHECKOUT_BLOCKS, SAAS_INVOICE_STATES, SAAS_INVOICE_KINDS, SAAS_PAYMENT_METHODS } = await import('@ecms/shared');
+    const { CANCEL_REFUSALS } = await import('./billing.view');
+    const get = (o: unknown, path: string) => path.split('.').reduce<unknown>((x, k) => (x && typeof x === 'object' ? (x as Record<string, unknown>)[k] : undefined), o);
+    const keys = [
+      ...SAAS_CHECKOUT_BLOCKS.flatMap((b) => [`blocked.${b}`, `errors.blocked.${b}`]),
+      ...CANCEL_REFUSALS.map((w) => `errors.cancel.${w}`),
+      ...SAAS_INVOICE_STATES.map((s) => `invoiceStates.${s}`), ...SAAS_INVOICE_KINDS.map((k) => `kinds.${k}`), ...SAAS_PAYMENT_METHODS.map((m) => `methods.${m}`),
+      ...['trial', 'trialInvoice', 'cancelling', 'renewalOpen', 'active', 'graceOver', 'trialEnded', 'trialEndedInvoice', 'trialEndedNoDate', 'pastDue', 'pastDueNoDate',
+        'readOnly', 'readOnlyNoDate', 'cancelled', 'cancelledNoDate', 'locked', 'lockedNoDate', 'ended'].map((n) => `notes.${n}`),
+      ...['trial', 'trialLastDay', 'grace', 'graceLastDay', 'readOnly', 'readOnlyLastDay', 'cancelled', 'cancelledLastDay', 'locked', 'lockedLastDay'].map((d) => `days.${d}`),
+      ...['trialEndedUntil', 'pastDueUntil', 'graceOver', 'readOnlyUntil', 'cancelled', 'cancelledUntil', 'locked', 'pay', 'resubscribe', 'open', 'subscribe'].map((b) => `banner.${b}`),
+      ...['invoice_not_found', 'invoice_not_payable', 'invoice_state_conflict', 'payment_pending', 'no_pending_reference', 'details_required', 'details_invalid',
+        'billing_unavailable', 'owner_only', 'network', 'rate_limited', 'generic'].map((e) => `errors.${e}`),
+    ];
+    for (const lang of ['ar', 'en']) {
+      const texts = JSON.parse(readFileSync(new URL(`../../../../public/i18n/subscription/${lang}.json`, import.meta.url), 'utf8'));
+      for (const k of keys) expect(get(texts, k), `${lang}: subscription.${k}`).toEqual(expect.any(String));
+    }
+  });
+});
