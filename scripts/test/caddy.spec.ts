@@ -177,7 +177,7 @@ describe('deploy/Caddyfile + deploy/caddy: static rules', () => {
     // defined before the (commented) wildcard import that uses it
     expect(CADDYFILE.indexOf('(centers) {')).toBeLessThan(CADDYFILE.indexOf('# import caddy/wildcard-tls.caddy'));
     expect(LOCAL_CADDYFILE).toContain('import {args[0]} {$ECMS_API} {$ECMS_SITE} {$ECMS_WEB} {$ECMS_FILES} {$ECMS_DOWNLOADS} {$ECMS_STATIC}');
-    expect(siteBlocks(LOCAL_CADDYFILE).get('http://:{$ECMS_DOOR_PORT}')).toContain('\timport local {$ECMS_CENTER:center_site}\n');
+    expect(siteBlocks(LOCAL_CADDYFILE).get('http://:{$ECMS_DOOR_PORT}')).toContain('\timport local {$ECMS_CENTER:center}\n');
   });
 });
 

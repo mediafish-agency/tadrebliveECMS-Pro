@@ -67,11 +67,20 @@ describe('center hosts, Phase 3: the routing contract (static)', () => {
     expect(SNIPPETS.get('common.caddy')).toMatch(/\(site_internal\) \{\n\thandle \/__site\/\* \{\n\t\trespond 404/);
   });
 
-  it('the switch: ONE word in deploy/Caddyfile\'s (centers), shipped OFF (`center`); the front door runs center_site', () => {
+  it('the switch: ONE word in deploy/Caddyfile\'s (centers), shipped OFF (`center`); the front door follows it, ECMS_CENTER picks either', () => {
     expect(CADDYFILE).toContain('(centers) {\n\timport prod center\n}');
     expect(CADDYFILE.match(/^\s*import prod center(_site)?$/gm)).toEqual(['\timport prod center']);
-    expect(siteBlocks(LOCAL_CADDYFILE).get('http://:{$ECMS_DOOR_PORT}')).toContain('\timport local {$ECMS_CENTER:center_site}\n');
-    expect(readFileSync(join(ROOT, 'deploy/local-caddy/run.sh'), 'utf8')).toContain('export ECMS_CENTER=${ECMS_CENTER:-center_site}');
+    expect(siteBlocks(LOCAL_CADDYFILE).get('http://:{$ECMS_DOOR_PORT}')).toContain('\timport local {$ECMS_CENTER:center}\n');
+    const { ECMS_CENTER: _drop, ...outer } = process.env;
+    const state = mkdtempSync(join(tmpdir(), 'ecms-door-env-'));
+    const env = (extra: Record<string, string>) =>
+      spawnSync('bash', [join(ROOT, 'deploy/local-caddy/run.sh'), '--print-env'], { encoding: 'utf8', env: { ...outer, ECMS_DOOR_STATE: state, ...extra } }).stdout;
+    try {
+      expect(env({})).toContain('ECMS_CENTER=center\n'); // production's word
+      expect(env({ ECMS_CENTER: 'center_site' })).toContain('ECMS_CENTER=center_site\n');
+    } finally {
+      rmSync(state, { recursive: true, force: true });
+    }
   });
 
   it('`center` (the switch off) is Release 0\'s center plus /files/* — nothing of Phase 3', () => {

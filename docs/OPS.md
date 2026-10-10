@@ -376,8 +376,10 @@ it as its `prebuild`); a bare `ng build` ships no icon, and every icon of the SP
 Hosts: `ecms.localhost:4400` (platform), `www.ecms.localhost:4400`, `<slug>.ecms.localhost:4400` (any other host is a
 center, a custom domain too). `run.sh` reads `PORT`, `SITE_PORT` and `FILES_DIR` from `apps/api/.env` (nothing else),
 refuses a dev build and an upstream that is not `host:port`, keeps Caddy's state and the access log in
-`.tmp/front-door/`; `ECMS_PLATFORM=platform_spa` runs the platform's Release 0 state; the centers run `center_site`
-(Phase 3: their `SITE_PATHS` → ecms-site, failing open to the SPA) unless `ECMS_CENTER=center`; `--validate`,
+`.tmp/front-door/`; `ECMS_PLATFORM=platform_spa` runs the platform's Release 0 state; the centers run the state
+production ships (the word in `deploy/Caddyfile`'s `(centers)`, §4.7: `center` today), `ECMS_CENTER=center_site` their
+websites (Phase 3: `SITE_PATHS` → ecms-site, failing open to the SPA — the Phase 3 suites run so:
+`ECMS_CENTER=center_site e2e/helpers/stack.sh up`), `ECMS_CENTER=center` the Release 0 state; `--validate`,
 `--print-env`, `--stop` (it waits until that Caddy is gone).
 
 ### 4.7 The center-site switch (the centers' websites → ecms-site; Phase 3)

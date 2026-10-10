@@ -16,7 +16,8 @@
 #   ECMS_DOWNLOADS  desktop installers (.tmp/front-door/downloads, created empty)
 #   ECMS_STATIC     the static pages (deploy/caddy/static)
 #   ECMS_PLATFORM   platform_site (M1.0: ecms-site at the root) or platform_spa (Release 0)
-#   ECMS_CENTER     center_site (Phase 3: the centers' SITE_PATHS → ecms-site, fail-open to the SPA) or center (Release 0)
+#   ECMS_CENTER     center_site (Phase 3: the centers' SITE_PATHS → ecms-site, fail-open to the SPA) or center (Release 0);
+#                   default: production's, the word in deploy/Caddyfile's (centers) — the door mirrors what ships
 #   CADDY_BIN       the Caddy binary (.tmp/caddy-bin/caddy, the pinned one of docs/OPS.md §4.6; else `caddy` on PATH)
 #   ECMS_DOOR_STATE its pid file, logs and Caddy's own state (.tmp/front-door)
 set -euo pipefail
@@ -50,7 +51,9 @@ export ECMS_FILES=${ECMS_FILES:-${FILES:-$ROOT/apps/api/.data/files}}
 export ECMS_DOWNLOADS=${ECMS_DOWNLOADS:-$STATE/downloads}
 export ECMS_STATIC=${ECMS_STATIC:-$ROOT/deploy/caddy/static}
 export ECMS_PLATFORM=${ECMS_PLATFORM:-platform_site}
-export ECMS_CENTER=${ECMS_CENTER:-center_site}
+# the centers' state production ships (docs/OPS.md §4.7): the door follows the switch when it flips
+PROD_CENTERS=$(sed -n 's/^\timport prod \(center_site\|center\)$/\1/p' "$ROOT/deploy/Caddyfile" | head -1)
+export ECMS_CENTER=${ECMS_CENTER:-${PROD_CENTERS:-center}}
 export ECMS_ACCESS_LOG=$STATE/access.log
 # Caddy's own state (autosave, storage) stays in the worktree, never the developer's home
 export XDG_DATA_HOME=$STATE/xdg-data XDG_CONFIG_HOME=$STATE/xdg-config

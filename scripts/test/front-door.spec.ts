@@ -3,13 +3,14 @@
  * production's Caddy rules on plain http in front of a local API, ecms-site and a production web build.
  *   - with a Caddy binary (CADDY_BIN, .tmp/caddy-bin/caddy or `caddy` on PATH): run.sh starts it against stand-ins, then
  *     the contract checks of §1.2 — platform `/` answers with X-ECMS-Renderer: site, GET and POST /__site/purge → 404
- *     on every host, the legacy /m/tenant → 308 /admin/m/tenant, /downloads reaches the SPA; a center's `/` is
- *     ecms-site's (Phase 3, center_site: the SPA's index.html for a center without a site), its staff paths the SPA's,
- *     its /__preview/* the API's — plus the production CSP on the SPA's pages, the Release 0 states (ECMS_PLATFORM=
- *     platform_spa, ECMS_CENTER=center), the centers' fail-open with ecms-site down, and what run.sh refuses;
+ *     on every host, the legacy /m/tenant → 308 /admin/m/tenant, /downloads reaches the SPA; a center's `/` is the SPA
+ *     (with ECMS_CENTER=center_site, Phase 3: ecms-site's fallback, the same bytes), its staff paths the SPA's, its
+ *     /__preview/* the API's in center_site — plus the production CSP on the SPA's pages, the door's center state
+ *     following production's switch, the Release 0 states (ECMS_PLATFORM=platform_spa, ECMS_CENTER=center), the centers'
+ *     fail-open with ecms-site down, and what run.sh refuses;
  *   - FRONT_DOOR=http://127.0.0.1:4400 (opt-in): the same contract checks against a front door already running in front
  *     of the real API, ecms-site and production build (FRONT_DOOR_CENTER: a center host without a published site,
- *     uidemo.ecms.localhost; FRONT_DOOR_CENTERS: the door's center state, center_site).
+ *     uidemo.ecms.localhost; FRONT_DOOR_CENTERS: the door's center state, by default production's).
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -22,6 +23,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 const ROOT = resolve(__dirname, '../..');
 const RUN = join(ROOT, 'deploy/local-caddy/run.sh');
 const PROD_CSP = /^\theader \?Content-Security-Policy "([^"]+)"$/m.exec(readFileSync(join(ROOT, 'deploy/caddy/common.caddy'), 'utf8'))![1]!;
+/** The centers' state production ships (deploy/Caddyfile's `(centers)`): the door's default. */
+const PROD_CENTERS = /^\(centers\) \{\n\timport prod (center_site|center)\n\}$/m.exec(readFileSync(join(ROOT, 'deploy/Caddyfile'), 'utf8'))![1] as 'center' | 'center_site';
 
 function findCaddy(): string | null {
   const candidates = [process.env['CADDY_BIN'], join(ROOT, '.tmp/caddy-bin/caddy')].filter((c): c is string => !!c);
@@ -69,7 +72,7 @@ function get(base: string, host: string, path: string, method = 'GET'): Promise<
  * §1.2's contract checks, for a front door at `base` (hosts: ecms.localhost, `center` — a center without a published
  * site —, www.ecms.localhost) whose centers are in the `centers` state.
  */
-async function contract(base: string, center: string, centers: 'center' | 'center_site' = 'center_site'): Promise<void> {
+async function contract(base: string, center: string, centers: 'center' | 'center_site' = PROD_CENTERS): Promise<void> {
   const home = await get(base, 'ecms.localhost', '/');
   expect(home.headers['x-ecms-renderer'], 'platform / is ecms-site').toBe('site');
   // every host: the platform, a center, www, a custom domain, an IP literal; also a path Caddy's matchers clean to `/`
@@ -201,7 +204,7 @@ describe.skipIf(!CADDY)('deploy/local-caddy: the front door against stand-ins', 
     const r = sh(['--background']);
     expect(r.status, r.stdout + r.stderr).toBe(0);
     expect(r.stdout).toContain('(platform_site)');
-    expect(r.stdout).toContain('(center_site)');
+    expect(r.stdout).toContain(`(${PROD_CENTERS})`); // production's center state
     await contract(base, 'uidemo.ecms.localhost');
     // a custom domain is a center like any slug host
     await contract(base, 'school.example.com');
@@ -213,6 +216,18 @@ describe.skipIf(!CADDY)('deploy/local-caddy: the front door against stand-ins', 
     expect(sh(['--background']).stderr).toContain(`port ${env['ECMS_DOOR_PORT']} is taken`);
     expect(sh(['--stop']).stdout).toMatch(/^stopped \d+/);
     await expect(get(base, 'ecms.localhost', '/')).rejects.toThrow();
+  });
+
+  it('ECMS_CENTER=center_site: the centers\' websites (Phase 3) — a center\'s `/` is ecms-site\'s fallback, its preview the API\'s', async () => {
+    const r = sh(['--background'], { ECMS_CENTER: 'center_site' });
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout).toContain('(center_site)');
+    await contract(base, 'uidemo.ecms.localhost', 'center_site');
+    await contract(base, 'school.example.com', 'center_site');
+    const robots = await get(base, 'uidemo.ecms.localhost', '/robots.txt');
+    expect(robots.body).toBe('User-agent: *\nDisallow: /\n'); // ecms-site's own
+    expect(robots.headers['x-ecms-renderer']).toBe('site');
+    sh(['--stop']);
   });
 
   it('ECMS_CENTER=center: the centers as before Phase 3 (Caddy\'s SPA at the root, robots `Disallow: /` from Caddy)', async () => {
@@ -227,7 +242,7 @@ describe.skipIf(!CADDY)('deploy/local-caddy: the front door against stand-ins', 
   });
 
   it('center_site with ecms-site down: a center\'s `/` fails open to the SPA\'s index.html (byte for byte), robots to `Disallow: /`', async () => {
-    const r = sh(['--background'], { ECMS_SITE: `127.0.0.1:${await freePort()}` });
+    const r = sh(['--background'], { ECMS_SITE: `127.0.0.1:${await freePort()}`, ECMS_CENTER: 'center_site' });
     expect(r.status, r.stdout + r.stderr).toBe(0);
     const home = await get(base, 'uidemo.ecms.localhost', '/');
     expect(home.status).toBe(200);
@@ -257,7 +272,7 @@ describe.skipIf(!CADDY)('deploy/local-caddy: the front door against stand-ins', 
 
 describe.skipIf(!process.env['FRONT_DOOR'])('the running front door (FRONT_DOOR): the real API, ecms-site and build', () => {
   it('passes the contract checks of §1.2', async () => {
-    const centers = process.env['FRONT_DOOR_CENTERS'] === 'center' ? 'center' : 'center_site';
+    const centers = (process.env['FRONT_DOOR_CENTERS'] as 'center' | 'center_site' | undefined) ?? PROD_CENTERS;
     await contract(process.env['FRONT_DOOR']!, process.env['FRONT_DOOR_CENTER'] ?? 'uidemo.ecms.localhost', centers);
   });
 });
