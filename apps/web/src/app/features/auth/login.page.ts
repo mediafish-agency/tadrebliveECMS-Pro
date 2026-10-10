@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, input, signal, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -24,6 +24,8 @@ import { BootError } from './boot-error';
 import { loginPhone, takeHandoffFragment } from './login.page.handoff';
 import { DESKTOP_DOWNLOADS_ENABLED } from '../../core/layout/menu';
 import { LabelFor } from '../../engine/form/label-for';
+import { LoginTotpStep } from './totp-step';
+import { isTotpRequired } from './totp-input';
 
 interface Perk {
   icon: string;
@@ -86,7 +88,7 @@ export class HandoffNotice {
   selector: 'ecms-login-page',
   imports: [
     NgTemplateOutlet, ReactiveFormsModule, RouterLink, TranslocoPipe, TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, LabelFor, TuiLink,
-    TuiTextfield, TuiButtonLoading, BrandMark, BootError, HandoffNotice,
+    TuiTextfield, TuiButtonLoading, BrandMark, BootError, HandoffNotice, LoginTotpStep,
   ],
   templateUrl: './login.page.html',
   styleUrl: './login.page.scss',
@@ -108,6 +110,7 @@ export class LoginPage {
   private route = inject(ActivatedRoute);
   private http = inject(HttpClient);
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private injector = inject(Injector);
 
   readonly form = inject(NonNullableFormBuilder).group({
     login: ['', [Validators.required]],
@@ -116,6 +119,13 @@ export class LoginPage {
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   readonly showPassword = signal(false);
+  /**
+   * Platform staff with two-step verification (A4): after 401 `totp_required` the page asks for the code; the email
+   * and password stay in the form (never shown again) and are sent again with it.
+   */
+  readonly totpStep = signal(false);
+  readonly totpError = signal<string | null>(null);
+  private readonly totpForm = viewChild(LoginTotpStep);
   /** the signup → center handoff on this page load */
   readonly handoff = signal<HandoffState>('none');
   readonly siteName = computed(() => this.i18n.l(this.ctx.displayName()));
@@ -210,14 +220,15 @@ export class LoginPage {
     this.busy.set(true);
     this.error.set(null);
     this.handoff.set('none');
-    const { login, password } = this.form.getRawValue();
     try {
-      const user = await this.auth.login({ login: cleanDigits(login), password });
-      if (this.langChanged) await this.prefs.save({ lang: this.i18n.lang() }).catch(() => undefined);
-      else this.prefs.applyUserSettings();
-      const ret = this.route.snapshot.queryParamMap.get('returnUrl');
-      await this.router.navigateByUrl(isSafeReturnUrl(ret) ? ret : landingUrl(this.ctx.isPlatform(), user.settings, user));
+      await this.signIn();
     } catch (e) {
+      if (isTotpRequired(e)) {
+        // the password was right: the second step (nothing else is said, and the password is kept for it)
+        this.totpError.set(null);
+        this.totpStep.set(true);
+        return;
+      }
       const status = (e as HttpErrorResponse).status;
       const fallback = status === 401 ? 'errors.invalid_credentials' : status === 0 ? 'errors.network' : status === 429 ? 'errors.too_many_requests' : 'errors.generic';
       this.error.set(this.toast.message(e, fallback));
@@ -226,4 +237,38 @@ export class LoginPage {
       this.busy.set(false);
     }
   }
+
+  /** The second step: the code (or a recovery code) with the same email and password. */
+  async submitTotp(code: string) {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.totpError.set(null);
+    try {
+      await this.signIn(code);
+    } catch (e) {
+      const status = (e as HttpErrorResponse).status;
+      this.totpError.set(this.toast.message(e, status === 0 ? 'errors.network' : status === 429 ? 'errors.too_many_requests' : 'errors.generic'));
+      this.totpForm()?.reset();
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** Back to the email and password (the password is typed again). */
+  leaveTotp() {
+    this.totpStep.set(false);
+    this.totpError.set(null);
+    this.form.controls.password.reset();
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLInputElement>('input[autocomplete="current-password"]')?.focus(), { injector: this.injector });
+  }
+
+  private async signIn(totp?: string): Promise<void> {
+    const { login, password } = this.form.getRawValue();
+    const user = await this.auth.login({ login: cleanDigits(login), password, ...(totp ? { totp } : {}) });
+    if (this.langChanged) await this.prefs.save({ lang: this.i18n.lang() }).catch(() => undefined);
+    else this.prefs.applyUserSettings();
+    const ret = this.route.snapshot.queryParamMap.get('returnUrl');
+    await this.router.navigateByUrl(isSafeReturnUrl(ret) ? ret : landingUrl(this.ctx.isPlatform(), user.settings, user));
+  }
 }
+

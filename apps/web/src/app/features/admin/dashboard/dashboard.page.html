@@ -6,6 +6,8 @@
     </button>
   </ecms-page-header>
 
+  <ecms-totp-nudge />
+
   @if (partial()) {
     <div class="notice info"><tui-icon icon="@tui.info" /><span>{{ 'platform.dashboard.partial' | transloco }}</span></div>
   }
