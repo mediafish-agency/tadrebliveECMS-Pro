@@ -20,7 +20,9 @@
  *  - churn_30d = paying subscriptions that left for read_only / locked / cancelled / ended in the last 30 days (shadow
  *    transitions excluded) ÷ the paying count 30 days ago (platform_metrics_daily; without that row, paying now +
  *    churned) × 100;
- *  - collected_month / outstanding: null until billing is live (Phase 2: saas_invoices / saas_payments);
+ *  - collected_month / outstanding: commerce/metrics billingKpis() — the payments dated this Cairo month and what the
+ *    open invoices still owe, current Odoo environment — once billing was used (enabled, or an invoice exists); null
+ *    before (Phase 1, billing off: as live);
  *  - `previous` = the platform_metrics_daily row of 30 days ago (mrr_gross, mrr_net, arr, paying, trialing), else null.
  * Funnel (signups created in the last 30 days): started → verified (phone verified) → provisioned (status done) →
  * first_login (the signup's handoff was used; an assisted-mode owner's first sign-in is not visible to the platform DB
@@ -33,6 +35,8 @@ import {
   type LeadStatus, type OpsAlertSeverityLevel, type PlatformAlertItem, type PlatformBadges, type PlatformDashboardDto, type PlatformKpi,
   type PlatformKpiKey, type PlatformKpiUnit, type PlatformMetricsDay, type PlatformWebVitals,
 } from '@ecms/shared';
+import { billingKpis } from '../../commerce/metrics/metrics.service.js';
+import { getSetting } from '../../commerce/settings/platform-settings.js';
 import { can, pdb } from '../../core/tenancy/tenant-context.js';
 import type { PlatformConn } from '../../db/types.js';
 
@@ -158,7 +162,9 @@ export class DashboardService {
 
     return pdb().transaction(async (tx) => {
       const conn = tx as unknown as PlatformConn;
-      const kpis = money ? this.kpis((await rows<KpiRow>(conn, kpiQuery(today)))[0]!) : PLATFORM_KPI_KEYS.map((key) => kpi(key, null, null));
+      const kpis = money
+        ? this.kpis((await rows<KpiRow>(conn, kpiQuery(today)))[0]!, await this.billingFigures(conn, today))
+        : PLATFORM_KPI_KEYS.map((key) => kpi(key, null, null));
       const funnel = showFunnel ? (await rows<FunnelRow>(conn, funnelQuery()))[0]! : null;
       const leads = showLeads ? await rows<{ status: LeadStatus; n: number }>(conn, sql`select status, count(*)::int as n from leads group by status`) : null;
       const webVitals = await this.webVitals(conn, today);
@@ -188,7 +194,16 @@ export class DashboardService {
     return { leadsNew: num(r?.leads_new), signupsAwaiting: num(r?.signups_awaiting), alertsOpen: num(r?.alerts_open) };
   }
 
-  private kpis(r: KpiRow): PlatformKpi[] {
+  /** collected this month / outstanding (billingKpis), or null while billing was never used (see the file comment). */
+  private async billingFigures(conn: PlatformConn, today: string): Promise<{ collectedMonth: number; outstanding: number } | null> {
+    if (!(await getSetting('billing', conn)).enabled) {
+      const any = await rows(conn, sql`select 1 from billing_invoices limit 1`);
+      if (!any.length) return null;
+    }
+    return billingKpis(conn, today);
+  }
+
+  private kpis(r: KpiRow, billing: { collectedMonth: number; outstanding: number } | null): PlatformKpi[] {
     const mrrGross = round2(num(r.mrr_gross));
     const paying = num(r.paying);
     const churned = num(r.churned_30);
@@ -209,8 +224,8 @@ export class DashboardService {
       conversion_30d: pct(num(r.converted_30), num(r.converted_30) + num(r.lapsed_30)),
       conversion_90d: pct(num(r.converted_90), num(r.converted_90) + num(r.lapsed_90)),
       churn_30d: pct(churned, payingBefore),
-      collected_month: null,
-      outstanding: null,
+      collected_month: billing?.collectedMonth ?? null,
+      outstanding: billing?.outstanding ?? null,
     };
     return PLATFORM_KPI_KEYS.map((key) => kpi(key, values[key], prev(key)));
   }
