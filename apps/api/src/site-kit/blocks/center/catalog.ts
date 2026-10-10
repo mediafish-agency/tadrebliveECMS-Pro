@@ -135,7 +135,7 @@ function gradeTabs(ctx: CenterCtx, sectionId: string, courses: readonly PublicCo
   const name = (id: number) => lt(ctx, byGrade.get(id)![0]!.grade.name) || `#${id}`;
   const group = `g-${sectionId}`;
   const bar = html`<fieldset class="gtab-bar"><legend class="sr-only">${CT.gradeTabs[ctx.lang]}</legend>${grades.map((g, i) => html`<label><input${attrs({ type: 'radio', name: group, value: String(g), checked: i === 0 })}><span>${numText(name(g))}</span></label>`)}</fieldset>`;
-  const panels = grades.map((g) => html`<div class="gtab-panel"><h3 class="gtab-title">${numText(name(g))}</h3><ul class="cards cards-3" role="list">${byGrade.get(g)!.map((c) => courseCard(ctx, c, true))}</ul></div>`);
+  const panels = grades.map((g) => html`<div class="gtab-panel"><p class="gtab-title">${numText(name(g))}</p><ul class="cards cards-3" role="list">${byGrade.get(g)!.map((c) => courseCard(ctx, c, titled))}</ul></div>`);
   return html`<div class="gtabs">${bar}<div class="gtab-panels">${panels}</div></div>`;
 }
 
