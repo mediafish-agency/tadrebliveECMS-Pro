@@ -84,7 +84,9 @@ describe.skipIf(!up)('platform migration 0006_help_placeholders (integration)', 
     // production: migrated to 0005, then seeded by the seed of that release (the broken sentences)
     expect((await seedCms()).seeded).toBe(true);
     for (const slug of ['take-attendance', 'self-check-in-and-cards']) await setBodies(slug, brokenBody(slug), brokenBody(slug));
-    await db.query('delete from drizzle.__drizzle_migrations where created_at = $1', [WHEN]); // 0006 has not run there
+    // 0006 has not run there, nor anything after it (the migrator runs what is newer than the last row it finds; the
+    // later migrations are idempotent and run again with it)
+    await db.query('delete from drizzle.__drizzle_migrations where created_at >= $1', [WHEN]);
   }, 60_000);
 
   afterAll(async () => {

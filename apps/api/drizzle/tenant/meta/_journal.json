@@ -92,6 +92,13 @@
       "when": 1791466223285,
       "tag": "0012_admin_kiosk",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1791665147807,
+      "tag": "0013_center_site",
+      "breakpoints": true
     }
   ]
 }

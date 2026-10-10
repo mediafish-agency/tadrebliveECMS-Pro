@@ -12,11 +12,16 @@
  * drizzle/platform/0005_odoo_billing.sql, hand-edited to be idempotent): billing_customers, billing_invoices,
  * billing_payments, billing_ops (the outbox / intent store), billing_events, billing_calls, billing_cursor. TS exports
  * are `saas*` (never bare `billing*` / `payments`: those are student fees). ecms_site_ro reads none of them.
+ *
+ * Phase 3 center websites (docs/SAAS-DESIGN.md §2.3; migration drizzle/platform/0007_site_publications.sql, hand-edited
+ * to be idempotent; p3-0): site_publications (one published snapshot per center, the previous one kept for a one-step
+ * rollback; ecms_site_ro reads its live columns only) and site_refresh_queue (durable dirty marks for the data
+ * refresher; never granted to the renderer).
  */
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, check, date, doublePrecision, index, integer, jsonb, numeric, pgSequence, pgTable, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import type {
-  AccessMode, CmsGlobalKey, CmsMediaMime, CmsMediaSource, CmsMediaVariant, CmsPageKind, CmsPageNav, CmsPageStatus, CmsPostKind, L, Lang, LeadActivityKind,
+  AccessMode, CenterSitePayload, CmsGlobalKey, CmsMediaMime, CmsMediaSource, CmsMediaVariant, CmsPageKind, CmsPageNav, CmsPageStatus, CmsPostKind, L, Lang, LeadActivityKind,
   LeadKind, LeadStatus, OdooEnvironment, OdooMoveState, OdooPaymentState, OdooPendingTransaction, OtpChannel, OtpPurpose, PlatformRole,
   SaasBillingAddress, SaasBillingEventSource, SaasBillingOpKind, SaasBillingOpState, SaasConsents, SaasInvoiceCancelReason, SaasInvoiceKind,
   SaasInvoiceState, SaasPaymentMethod, SaasPeriod, SaasPlanFeature, SaasReconcileStatus, SaasUtm, SignupStatus, SitePageDoc, SiteSeo, StudentsRange,
@@ -788,3 +793,49 @@ export const saasBillingCursor = pgTable('billing_cursor', {
   check('billing_cursor_singleton_chk', sql`${t.id} = 1`),
   check('billing_cursor_environment_chk', sql`${t.environment} is null or ${t.environment} in ('test','production')`),
 ]);
+
+/* ------------------------------------------------------------------ center websites (Phase 3, 0007) */
+
+/**
+ * One row per center that ever published its website (A5 writes it in runInPlatformTx(), then bumps `site_state`
+ * `t:<tenantId>` and purges ecms-site after the commit). `payload` = CenterSitePayload (@ecms/shared site/center-dto.ts),
+ * ≤ 512 KB (the CHECK; A5 refuses before with `site_payload_too_large`); a publish moves the current payload / version to
+ * `prev_*` (the one-step rollback «الرجوع إلى النسخة السابقة»); the data refresher rewrites `payload.catalog` in place
+ * (same version, `data_refreshed_at`). `published` false (the site switched off, or never published) = ecms-site answers
+ * the SPA for `/` exactly as before Phase 3. ecms_site_ro may SELECT (tenant_id, version, published, payload,
+ * published_at, data_refreshed_at) only — never `prev_payload`.
+ */
+export const sitePublications = pgTable('site_publications', {
+  tenantId: integer().primaryKey().references(() => tenants.id, { onDelete: 'cascade' }),
+  version: integer().notNull().default(0),
+  published: boolean().notNull().default(false),
+  payload: jsonb().$type<CenterSitePayload>(),
+  /** UTF-8 bytes of the payload's JSON text, as A5 measured it (the publish response, /admin health) */
+  payloadBytes: integer().notNull().default(0),
+  prevVersion: integer(),
+  prevPayload: jsonb().$type<CenterSitePayload>(),
+  publishedAt: ts(),
+  dataRefreshedAt: ts(),
+  updatedAt: ts().notNull().defaultNow(),
+}, (t) => [
+  check('site_publications_payload_size_chk', sql`${t.payload} is null or pg_column_size(${t.payload}) <= 524288`),
+  check('site_publications_prev_size_chk', sql`${t.prevPayload} is null or pg_column_size(${t.prevPayload}) <= 524288`),
+  check('site_publications_published_chk', sql`not ${t.published} or ${t.payload} is not null`),
+  check('site_publications_version_chk', sql`${t.version} >= 0 and (${t.prevVersion} is null or ${t.prevVersion} < ${t.version})`),
+]);
+
+/**
+ * Durable dirty marks of the data refresher (SiteDataRefresher, A5): the tenant hooks on group / teacher / enrollment /
+ * payment-plan and the teacher_profiles / group_public editors upsert a row AFTER their commit (ON CONFLICT DO NOTHING
+ * keeps the oldest `dirty_since`); the refresher (every 60 s, concurrency 2, leased) rebuilds the catalog of the centers
+ * listed, then deletes the row. Never granted to the renderer.
+ */
+export const siteRefreshQueue = pgTable('site_refresh_queue', {
+  tenantId: integer().primaryKey().references(() => tenants.id, { onDelete: 'cascade' }),
+  dirtySince: ts().notNull().defaultNow(),
+  /** what marked it (group, teacher, enrollment, payment-plan, profile, sweep…): for the log only */
+  reason: text(),
+  attempts: integer().notNull().default(0),
+  leaseUntil: ts(),
+  lastError: text(),
+}, (t) => [index('site_refresh_queue_dirty_idx').on(t.dirtySince)]);

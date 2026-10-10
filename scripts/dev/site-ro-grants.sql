@@ -33,4 +33,10 @@ BEGIN
 		"plans", "plan_prices", "site_state", "platform_settings" TO ecms_site_ro;
 	GRANT SELECT ("id", "slug", "status", "access", "name_ar", "name_en") ON "tenants" TO ecms_site_ro;
 	GRANT SELECT ("domain", "tenant_id", "verified_at") ON "tenant_domains" TO ecms_site_ro;
+	-- Phase 3 (platform migration 0007): the published center sites, live columns only (never prev_payload); nothing of
+	-- site_refresh_queue
+	IF to_regclass('public.site_publications') IS NOT NULL THEN
+		REVOKE ALL ON "site_publications", "site_refresh_queue" FROM ecms_site_ro;
+		GRANT SELECT ("tenant_id", "version", "published", "payload", "published_at", "data_refreshed_at") ON "site_publications" TO ecms_site_ro;
+	END IF;
 END $$;
