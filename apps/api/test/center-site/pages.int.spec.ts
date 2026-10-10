@@ -19,6 +19,9 @@ import { CenterMediaService } from '../../src/cms/center/media.service.js';
 import { CenterPagesService } from '../../src/cms/center/pages.service.js';
 import { CenterProfilesService } from '../../src/cms/center/profiles.service.js';
 import { CenterSettingsService } from '../../src/cms/center/settings.service.js';
+import { generateStarterSite } from '../../src/cms/center/starter.js';
+import { runWithContext } from '../../src/core/tenancy/tenant-context.js';
+import { centerCtx } from './fixtures.js';
 
 const env = await openSiteTestEnv(1);
 const c = env.centers[0] as Center;
@@ -151,5 +154,24 @@ describe.skipIf(!env.up)('A5 website pages and their rules', () => {
     expect(list.find((t) => t.teacherId === t2)).toMatchObject({ visible: false, slug: `teacher-${t2}`, displayName: { ar: 'أ. منى علي' } }); // the teacher's default title «أستاذ»
     // never a phone, a share or a note in what the builder lists for the public profile
     expect(JSON.stringify(list)).not.toContain('01099998888');
+  });
+
+  it('«تفعيل الموقع» is a publisher’s decision: an editor without site:publish cannot switch it', async () => {
+    const editor = { ...c.users.admin.actor, roles: ['custom'], perms: new Set(['site:edit']) };
+    const s = await asAdmin(() => settings.get());
+    const refused = await runWithContext(centerCtx(env, c, editor), () => failure(settings.save(s.draftRev, { enabled: true })));
+    expect(refused).toMatchObject({ status: 403 });
+    const fine = await runWithContext(centerCtx(env, c, editor), () => settings.save(s.draftRev, { showSeats: false }));
+    expect(fine.showSeats).toBe(false);
+  });
+
+  it('generateStarterSite (the signup hook) works outside a request and is idempotent', async () => {
+    const first = await generateStarterSite({ tenant: c.tenant, db: c.db, platformDb: env.platform }, { themeKey: 'academic' });
+    expect(first.created.length + first.kept.length).toBe(7);
+    const second = await generateStarterSite({ tenant: c.tenant, db: c.db, platformDb: env.platform });
+    expect(second.created).toEqual([]);
+    expect(second.kept.sort()).toEqual([...first.created, ...first.kept].sort());
+    const drafts = (await c.db.execute(sql`select count(*)::int as n from site_pages where kind <> 'custom' and status <> 'archived' and published_version_id is null`)).rows[0] as { n: number };
+    expect(drafts.n).toBeGreaterThanOrEqual(6); // drafts only (the home page of this spec was created empty earlier)
   });
 });

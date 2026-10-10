@@ -11,7 +11,7 @@
  *  - limits COUNTED IN THE DATABASE (site_inquiries itself, so they survive restarts and hold across API processes):
  *    SITE_INQUIRY_LIMITS.perHostIpPerHour per daily-salted ip hash within this center ("per host": the center's own
  *    database; all its hosts share it) and perPhonePerDay per mobile — both answer the same 429 inquiry_rate_limited,
- *    so a caller cannot tell which one it hit; one submission per phone at a time (advisory lock);
+ *    so a caller cannot tell which one it hit; one submission per address and per phone at a time (advisory locks);
  *  - a course is named by its public slug (never a group id); an unknown slug, grade or subject is dropped silently
  *    (the answer never says what exists);
  *  - the row, an audit row (no personal data in it) and the `inquiry.new` notification (users with
@@ -80,7 +80,9 @@ export class SiteInquiriesService {
     const t = currentTenant();
     const ih = ipHash(ip, now);
     await runInTx(async (tx) => {
-      // one submission at a time per phone: two parallel posts cannot both pass the count
+      // one submission at a time per address and per phone (always in this order: no deadlock), so parallel posts
+      // cannot both pass a count
+      if (ih) await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`site_inquiry_ip:${ih}`}))`);
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`site_inquiry:${input.phone}`}))`);
       const c = await one<{ perIp: number; perPhone: number }>(tx, sql`
         select

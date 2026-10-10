@@ -9,9 +9,9 @@
  *
  * What goes live when: the layout settings (header, footer, contact, social, SEO, 404 / 503 texts, theme, languages,
  * canonical domain) only with «نشر الموقع» (the snapshot); the catalog's visibility settings (showFees, showSeats,
- * autoPublishGroups) are data — the refresher applies them within about a minute; «تفعيل الموقع» off takes the public
- * site down at once (site_publications.published = false, epoch + purge after the commit) so `/` is the staff app again
- * — turning it on needs «نشر الموقع».
+ * autoPublishGroups) are data — the refresher applies them within about a minute; «تفعيل الموقع» (site:publish: it
+ * moves the staff entry) off takes the public site down at once (site_publications.published = false, epoch + purge
+ * after the commit) so `/` is the staff app again — turning it on needs «نشر الموقع».
  */
 import { Injectable } from '@nestjs/common';
 import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
@@ -26,7 +26,7 @@ import type { TenantConn } from '../../db/types.js';
 import { cmsError } from '../errors.js';
 import { bumpSiteEpoch } from '../site-purge.js';
 import { checkCanonicalDomain } from './canonical.js';
-import { jsonChanges, siteAudit, uid } from './common.js';
+import { assertSitePublisher, jsonChanges, siteAudit, uid } from './common.js';
 import { markSiteDirtyAfterCommit } from './dirty.js';
 import { siteError } from './errors.js';
 import type { SettingsWriteInput } from './schemas.js';
@@ -109,6 +109,8 @@ export class CenterSettingsService {
 
       const changes = jsonChanges(settingsDto(old) as unknown as Record<string, unknown>, next as Record<string, unknown>);
       if (!Object.keys(changes).length) return old;
+      // «تفعيل الموقع» moves the staff entry and (off) takes the public site down: a publisher's decision
+      if ('enabled' in changes) assertSitePublisher();
       const [saved] = await tx.update(siteSettings)
         .set({ ...next, draftRev: sql`${siteSettings.draftRev} + 1`, updatedAt: sql`now()`, updatedBy: uid() })
         .where(eq(siteSettings.id, 1)).returning();
