@@ -9,6 +9,7 @@ import { accountsFor, type Account, type AccountRepo } from './accounts.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { RefreshTokens, isStaleFamily, newFamilyId, type IssuedToken, type SessionMeta } from './refresh-tokens.js';
 import { ACCESS_TTL_SEC, TokenService } from './token.service.js';
+import { platformSignInStep } from './totp.service.js';
 import { invalidatePlatformAdminCache, invalidateUserCache } from './user-cache.js';
 
 export interface AuthResult {
@@ -30,7 +31,11 @@ let dummyHash: Promise<string> | null = null;
 export class AuthService {
   constructor(private readonly tokens: TokenService) {}
 
-  async login(login: string, password: string, meta: SessionMeta): Promise<AuthResult> {
+  /**
+   * `totp`: platform staff with two-step verification (A4) send the code (or a recovery code) with the password; without
+   * it they get 401 totp_required once the password is right (no session, nothing counted). Center users never.
+   */
+  async login(login: string, password: string, meta: SessionMeta, totp?: string | null): Promise<AuthResult> {
     const accounts = accountsFor(ctx());
     const account = await accounts.findForLogin(login);
     if (!account) {
@@ -45,6 +50,8 @@ export class AuthService {
       throw this.badCredentials();
     }
     if (!account.active) throw new ForbiddenException({ code: 'account_disabled', message: MSG.disabled });
+    // the second step: failures are counted in the account's row, success only resets the counter below
+    if (accounts.kind === 'platform' && account.totpEnabled) await platformSignInStep(account.id, totp);
     await accounts.recordSuccess(account.id);
     return this.startSession(accounts, account, meta);
   }

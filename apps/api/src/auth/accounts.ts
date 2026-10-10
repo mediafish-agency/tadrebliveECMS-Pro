@@ -23,6 +23,8 @@ export interface Account {
   active: boolean;
   lockedUntil: Date | null;
   tokenVersion: number;
+  /** platform staff: two-step verification is on (Phase 2, A4: auth/totp.service.ts); center users never have it */
+  totpEnabled?: boolean;
 }
 
 export interface AccountRepo {

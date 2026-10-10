@@ -11,6 +11,8 @@ import { PermissionsGuard } from './guards/permissions.guard.js';
 import { RouteKindGuard } from './guards/route-kind.guard.js';
 import { EcmsThrottlerGuard } from './guards/throttler.guard.js';
 import { TokenService } from './token.service.js';
+import { StaffTotpController, TotpController } from './totp.controller.js';
+import { TotpService } from './totp.service.js';
 
 /**
  * Auth + RBAC. Global guards run in this order:
@@ -21,10 +23,11 @@ import { TokenService } from './token.service.js';
     JwtModule.registerAsync({ useFactory: () => ({ secret: env().JWT_SECRET, signOptions: { algorithm: 'HS256' }, verifyOptions: { algorithms: ['HS256'] } }) }),
     ThrottlerModule.forRoot({ throttlers: [{ name: 'default', ttl: 60_000, limit: 300 }] }),
   ],
-  controllers: [AuthController, BootController],
+  controllers: [AuthController, BootController, TotpController, StaffTotpController],
   providers: [
     TokenService,
     AuthService,
+    TotpService,
     { provide: APP_GUARD, useClass: RouteKindGuard },
     { provide: APP_GUARD, useClass: EcmsThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },

@@ -31,7 +31,7 @@ export class AuthController {
   @Post('login')
   @HttpCode(200)
   async login(@Body(new ZodPipe(LoginSchema)) body: z.infer<typeof LoginSchema>, @Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<AuthResponse> {
-    return this.withCookie(res, await this.auth.login(body.login, body.password, metaOf(req)));
+    return this.withCookie(res, await this.auth.login(body.login, body.password, metaOf(req), body.totp));
   }
 
   /**
