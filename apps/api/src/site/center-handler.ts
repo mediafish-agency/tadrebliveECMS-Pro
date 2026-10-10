@@ -254,7 +254,7 @@ export function createCenterSiteHandler(deps: CenterHandlerDeps): CenterSiteHand
     const page = payload.pages.find((p) => p.id === route.page.id);
     if (!page) return null;
     // a page with an inquiry form carries the landing URL's campaign keys in its no-JS post: then never stored
-    const hasForm = page.doc.sections.some((s) => s && (s as { type?: unknown }).type === 'inquiry-form');
+    const hasForm = route.page.sections.some((s) => !!s && typeof s === 'object' && (s as { type?: unknown }).type === 'inquiry-form');
     const tracking = hasForm ? trackingQuery(req.search) : {};
     const cacheable = Object.keys(q).length === 0 && Object.keys(tracking).length === 0;
     const key = htmlCacheKey(keyBase, route.lang, path, {}, [], 0);

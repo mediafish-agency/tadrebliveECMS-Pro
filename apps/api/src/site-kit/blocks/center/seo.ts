@@ -83,6 +83,8 @@ export function centerHeadSeo(ctx: CenterCtx, s: CenterHeadSeo): SafeHtml {
 
 const abs = (ctx: CenterCtx, path: string): string => ctx.origin + path;
 const orgId = (ctx: CenterCtx): string => `${ctx.origin}/#org`;
+/** The center as a reference with its name (a course / teacher page does not carry the full organization node). */
+const orgRef = (ctx: CenterCtx): Json => ({ '@type': 'EducationalOrganization', '@id': orgId(ctx), name: ctx.name, url: `${ctx.origin}/` });
 
 /** The center: name, url, logo, the published address / phones / e-mail, sameAs (its social profiles), geo. */
 export function educationalOrganization(ctx: CenterCtx): Json {
@@ -113,7 +115,7 @@ export function courseJsonLd(ctx: CenterCtx, c: PublicCourse, title: string, url
   const byDay = [...new Set(c.schedule.map((s) => s.day))].map((d) => SCHEMA_DAYS[d]!);
   const first = c.schedule[0];
   const instance: Json = {
-    '@type': 'CourseInstance', courseMode: 'onsite', location: { '@id': orgId(ctx) },
+    '@type': 'CourseInstance', courseMode: 'onsite', location: orgRef(ctx),
     ...(lt(ctx, c.teacher.displayName) ? { instructor: { '@type': 'Person', name: lt(ctx, c.teacher.displayName) } } : {}),
     ...(first ? {
       courseSchedule: {
@@ -123,7 +125,7 @@ export function courseJsonLd(ctx: CenterCtx, c: PublicCourse, title: string, url
     } : {}),
   };
   return {
-    '@type': 'Course', name: title, description, url, inLanguage: ctx.lang === 'ar' ? 'ar' : 'en', provider: { '@id': orgId(ctx) },
+    '@type': 'Course', name: title, description, url, inLanguage: ctx.lang === 'ar' ? 'ar' : 'en', provider: orgRef(ctx),
     ...(lt(ctx, c.subject.name) ? { about: lt(ctx, c.subject.name) } : {}),
     ...(lt(ctx, c.grade.name) ? { educationalLevel: lt(ctx, c.grade.name) } : {}),
     hasCourseInstance: instance,
@@ -137,7 +139,7 @@ export function personJsonLd(ctx: CenterCtx, t: PublicTeacher, url: string, imag
   const bio = plainText(lt(ctx, t.bio), 600);
   const subjects = t.subjects.map((x) => lt(ctx, x)).filter(Boolean);
   return {
-    '@type': 'Person', name: lt(ctx, t.displayName), url, worksFor: { '@id': orgId(ctx) },
+    '@type': 'Person', name: lt(ctx, t.displayName), url, worksFor: orgRef(ctx),
     ...(headline ? { jobTitle: headline } : {}),
     ...(bio ? { description: bio } : {}),
     ...(subjects.length ? { knowsAbout: subjects } : {}),

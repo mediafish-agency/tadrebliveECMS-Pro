@@ -356,7 +356,7 @@ describe('SEO', () => {
     expect(org).toMatchObject({ name: 'مركز النور التعليمي', telephone: '+201012345678', email: 'info@alnour.example', address: { streetAddress: '15 شارع التحرير، الدقي، الجيزة', addressCountry: 'EG' } });
     const course = ld(view(site, { kind: 'course', slug: 'math-sec3' }).html);
     expect(course.map((x) => x['@type'])).toEqual(['Course', 'BreadcrumbList']);
-    expect(course[0]).toMatchObject({ name: 'الرياضيات البحتة – الثالث الثانوي', provider: { '@id': 'https://alnour.ecms.tadreb.live/#org' }, offers: { price: '350.00', priceCurrency: 'EGP' } });
+    expect(course[0]).toMatchObject({ name: 'الرياضيات البحتة – الثالث الثانوي', provider: { '@type': 'EducationalOrganization', '@id': 'https://alnour.ecms.tadreb.live/#org', name: 'مركز النور التعليمي' }, offers: { price: '350.00', priceCurrency: 'EGP' } });
     expect((course[0]!['hasCourseInstance'] as { courseSchedule: { byDay: string[] } }).courseSchedule.byDay).toEqual(['https://schema.org/Saturday', 'https://schema.org/Tuesday']);
     const person = ld(view(site, { kind: 'teacher', slug: 'ahmed-abdelrahman' }).html)[0]!;
     expect(person).toMatchObject({ '@type': 'Person', name: 'أ. أحمد عبد الرحمن', jobTitle: 'مدرس أول الرياضيات للمرحلة الثانوية', knowsAbout: ['الرياضيات'] });
