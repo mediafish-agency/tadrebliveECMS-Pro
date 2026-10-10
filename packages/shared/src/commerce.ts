@@ -359,6 +359,16 @@ export interface CenterSubscriptionView {
   billingEnabled: boolean;
   /** wa.me target of «التواصل معنا» (platform_settings.brand.salesWhatsApp), digits only */
   contactWhatsApp: string | null;
+  /*
+   * Phase 2 (B3, lifecycle): the billing state of the page. Optional on the wire type so an API without them still
+   * types (the page treats a missing one as null / false).
+   */
+  /** the first day of the last paid period (Cairo date; the end is `currentPeriodEnd`, inclusive) */
+  currentPeriodStart?: string | null;
+  /** a monthly ↔ yearly change waiting for the next renewal (next_price_id), else null */
+  nextPeriod?: SaasPeriod | null;
+  /** «إلغاء الاشتراك» at the period end is possible (POST API.saas.subscriptionBilling.cancel {cancel: true}) */
+  cancellable?: boolean;
 }
 
 /* ------------------------------------------------------------------ signup (§5.4) */
