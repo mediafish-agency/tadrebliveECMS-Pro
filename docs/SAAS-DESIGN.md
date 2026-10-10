@@ -493,7 +493,7 @@ Contract tests:
   - `SELECT` on `cms_*` (except nothing secret), `plans`, `plan_prices`, `site_state` and `platform_settings`;
   - **column-level** `SELECT (id, slug, status, access, name_ar, name_en)` on `tenants`. `settings` (which holds `pendingOwner.passwordHash`) and `owner_phone` stay hidden;
   - `SELECT (domain, tenant_id, verified_at)` on `tenant_domains`.
-- The `site_publications` grant is in §2.3's migration (planned `0004`, shipping as `0006`).
+- The `site_publications` grant is in §2.3's migration (planned `0004`, shipping as `0007`).
 - `deploy/local-init.sql` creates the role locally, so dev and CI exercise the same grants.
 - **Fallback** if no role can be created: the app role with `default_transaction_read_only=on`. That guards against bugs only, not against a compromise.
 
@@ -502,7 +502,8 @@ Contract tests:
 > **Numbering (Phase 1 integration, then the Phase 1 finish):** `0003` went to `0003_otp_sms_template.sql` (data only:
 > the one-SMS OTP template) and `0004` to `0004_signup_lang.sql` (`signups.lang`, §5.4: the signup's language becomes
 > the owner's). This migration ships as the next free number (`0005_odoo_billing.sql`) and §2.3's as
-> `0006_site_publications.sql`; the planned names below stay as written.
+> `0007_site_publications.sql` (`0006` went to the Q1 hotfix `0006_help_placeholders.sql`, data only); the planned
+> names below stay as written.
 
 | Table | Columns and constraints |
 |---|---|
@@ -1623,7 +1624,7 @@ Any host:
 - **Step 0 `p3-0`:**
   - shared `site/center-blocks.ts`, center themes and public DTOs;
   - `drizzle/tenant/0013_center_site.sql` (including the 404 and 503 texts);
-  - `drizzle/platform/0006_site_publications.sql` (planned as `0004`; §2.2's numbering note), with the payload capped at 512 KB and the guarded `ecms_site_ro` grant;
+  - `drizzle/platform/0007_site_publications.sql` (planned as `0004`; §2.2's numbering note), with the payload capped at 512 KB and the guarded `ecms_site_ro` grant;
   - permissions in `perms.ts` and `SEEDED_ROLES`;
   - registry `site-inquiry`;
   - the `SITE_PATHS` Caddy spec, including `/__preview/*` on center hosts;
