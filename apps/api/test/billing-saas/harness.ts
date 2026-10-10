@@ -4,9 +4,10 @@
  * created with `{ rawBody: true }` (main.ts sets it; there is no shared app factory) with the production middleware
  * and global guards plus SaasBillingModule — whose doorbell the fake's callbacks reach on 127.0.0.1:<port>.
  *
- * B3's SubscriptionPaymentSink is not merged yet: `sink` is a STUB provided under SUBSCRIPTION_PAYMENT_SINK. It records
- * every call and does the least the lifecycle would (state `active`, `current_period_end = greatest(…, periodEnd)`,
- * price / period) so the money assertions can be made; B3's real sink replaces it when merged.
+ * B3's SubscriptionPaymentSink: `sink` overrides SUBSCRIPTION_PAYMENT_SINK. It records every call and hands it to B3's
+ * real sink (LifecyclePaymentSink, `sink.delegate`) — so the money specs run the real lifecycle (state, monotonic period,
+ * events, access) and can still count the calls; without a delegate it does the least the lifecycle would (state
+ * `active`, `current_period_end = greatest(…, periodEnd)`, price / period).
  *
  * Centers come in two kinds: `center()` = platform rows only (a tenant, its subscription) for the service-level money
  * specs; `provisionCenter()` = a real center database with its owner (the HTTP specs of the owner endpoints).
@@ -32,6 +33,7 @@ const { AuthModule } = await import('../../src/auth/auth.module.js');
 const { hashPassword } = await import('../../src/auth/password.js');
 const { TokenService } = await import('../../src/auth/token.service.js');
 const { CommerceModule } = await import('../../src/commerce/commerce.module.js');
+const { LifecyclePaymentSink } = await import('../../src/commerce/lifecycle/payment-sink.js');
 const { SaasBillingModule } = await import('../../src/commerce/billing/billing.module.js');
 const { SUBSCRIPTION_PAYMENT_SINK } = await import('../../src/commerce/billing/contracts.js');
 const { saveOdooCredentials } = await import('../../src/commerce/odoo/credentials.js');
@@ -60,17 +62,24 @@ export const PUBLIC_KEY = `pk_ecms_${'cd34'.repeat(8)}`;
 export const CLIENT_SECRET = 'fake-odoo-client-secret-0123456789abcdef';
 export const CALLBACK_SECRET = 'b1-callback-secret-0123456789abcdef0123456789abcdef0123456789ab';
 
-/** The stub of B3's SubscriptionPaymentSink (see the file comment). */
+/** The recording sink in front of B3's SubscriptionPaymentSink (see the file comment). */
 export class StubSink implements Sink {
   paid: PaidFacts[] = [];
   voided: VoidedFacts[] = [];
   /** throw from onInvoicePaid (a lifecycle failure must roll the payment back) */
   failNext = false;
+  /** B3's real sink: every call goes on to it (set by the harness at boot) */
+  delegate: Sink | null = null;
 
   async onInvoicePaid(f: PaidFacts, tx: Parameters<Sink['onInvoicePaid']>[1]): Promise<void> {
     if (this.failNext) {
       this.failNext = false;
       throw new Error('stub sink failure');
+    }
+    if (this.delegate) {
+      await this.delegate.onInvoicePaid(f, tx);
+      this.paid.push(f);
+      return;
     }
     this.paid.push(f);
     await tx.execute(sql`update subscriptions set state = 'active', price_id = ${f.priceId}, period = ${f.period},
@@ -79,7 +88,8 @@ export class StubSink implements Sink {
       where id = ${f.subscriptionId}`);
   }
 
-  async onInvoiceVoided(f: VoidedFacts): Promise<void> {
+  async onInvoiceVoided(f: VoidedFacts, tx: Parameters<Sink['onInvoiceVoided']>[1]): Promise<void> {
+    if (this.delegate) await this.delegate.onInvoiceVoided(f, tx);
     this.voided.push(f);
   }
 
@@ -125,8 +135,8 @@ export async function startBillingHarness() {
   const boot = async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [TenancyModule, AuthModule, PlatformModule, RegistryModule, CommerceModule, PlatformConsoleModule, SaasBillingModule],
-      providers: [{ provide: SUBSCRIPTION_PAYMENT_SINK, useValue: sink }],
-    }).compile();
+    }).overrideProvider(SUBSCRIPTION_PAYMENT_SINK).useValue(sink).compile();
+    sink.delegate = moduleRef.get(LifecyclePaymentSink, { strict: false });
     app = configureApp(moduleRef.createNestApplication<NestExpressApplication>({ rawBody: true, logger: ['error'] }));
     await app.listen(0, '127.0.0.1');
     port = (app.getHttpServer().address() as AddressInfo).port;
