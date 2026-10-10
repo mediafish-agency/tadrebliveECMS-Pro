@@ -114,7 +114,7 @@ test('enrol → sign out → sign in with a generated code; a wrong code, then a
   const row = o.page.getByTestId(TID.admin.staffRow(member.id));
   await expect(row.locator('tui-icon.totp')).toBeVisible();
   await o.page.getByTestId(TID.admin.staffMenu(member.id)).click();
-  await o.page.getByTestId(`admin-staff-totp-reset-${member.id}`).click();
+  await o.page.getByTestId(TID.admin.staffTotpReset(member.id)).click();
   await o.page.getByRole('button', { name: /^(إعادة ضبط التحقق بخطوتين|Reset two-step verification)$/ }).last().click();
   await expect(row.getByTestId(`admin-staff-totp-missing-${member.id}`)).toBeVisible();
   await o.ctx.close();

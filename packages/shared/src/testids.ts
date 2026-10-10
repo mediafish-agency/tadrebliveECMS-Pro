@@ -382,7 +382,7 @@ export const TID = {
     staffName: 'admin-staff-name', staffEmail: 'admin-staff-email', staffPhone: 'admin-staff-phone', staffSubmit: 'admin-staff-submit',
     staffPassword: 'admin-staff-password', staffRow: (id: number) => `admin-staff-${id}`, staffMenu: (id: number) => `admin-staff-menu-${id}`,
     staffReset: (id: number) => `admin-staff-reset-${id}`, staffRoleChange: (id: number) => `admin-staff-role-${id}`,
-    staffArchive: (id: number) => `admin-staff-archive-${id}`,
+    staffArchive: (id: number) => `admin-staff-archive-${id}`, staffTotpReset: (id: number) => `admin-staff-totp-reset-${id}`,
     /* audit and health */
     auditDetails: 'admin-audit-details', health: (part: string) => `admin-health-${part}`,
     /* Phase 2 (W4): «فواتير الاشتراكات», reports, the readiness checklist, the center panel's invoices */

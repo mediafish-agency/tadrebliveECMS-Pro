@@ -885,9 +885,15 @@ a p2-0 file goes to the lead with the exact diff in the WP's final report. The n
   reconciliation, readiness}` — `id` is the ENGINE id; `API.auth.totp.{status, setup, confirm, disable,
   recoveryCodes}`.
 - **TOTP (A4):** `LoginRequest.totp?` (api.ts); `platform-console.ts` `PlatformTotpStatus`, `PlatformTotpSetupResponse`,
-  `PlatformTotpConfirmRequest`, `PlatformTotpRecoveryCodes`, `PlatformTotpDisableRequest`, `PLATFORM_TOTP_ERROR_CODES`
-  (`totp_required` / `totp_invalid` 401 at sign-in, `totp_not_pending`, `totp_already_enabled`, `totp_platform_only`,
-  `totp_mandatory`). The DB columns exist since 0002 (`platform_admins.totp_sealed`, `totp_enabled`, `recovery_hashes`).
+  `PlatformTotpConfirmRequest`, `PlatformTotpRecoveryCodes`, `PlatformTotpDisableRequest` (also the body of the
+  owner's reset of their OWN account), `PLATFORM_TOTP_ERROR_CODES` (`totp_required` / `totp_invalid` 401 at sign-in,
+  `totp_not_pending` 409 — nothing pending to confirm, or TOTP not on —, `totp_already_enabled` 409,
+  `totp_platform_only` 403, **`totp_mandatory` 403** — the disable refusal for a required role while billing is live).
+  The DB columns exist since 0002 (`platform_admins.totp_sealed`, `totp_enabled`, `recovery_hashes`). Integration
+  (`saas-p2-int`) added A4's proposals: `API.platform.staff.resetTotp(id)` (POST, 204; another member: no body),
+  `TID.admin.staffTotpReset(id)`, and the audit labels `staff.totp_reset`, `auth.totp_enabled / _disabled /
+  _recovery_regenerated / _recovery_used / _failed` (with the console's `billing.invoice.*`) in
+  `PLATFORM_AUDIT_ACTION_OPTIONS`.
 - **`notifications.ts`:** the ten `subscription.*` kinds were already there (trial_ending, trial_ended, past_due,
   read_only, locked, reactivated, invoice_issued, payment_due, reference_issued, paid); p2-0 adds
   **`subscription.cancelled`** (`endsAt`: read-only for the export) with its core i18n texts (ar / en) and documents

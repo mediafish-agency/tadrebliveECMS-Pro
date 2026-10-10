@@ -241,13 +241,22 @@ export interface PlatformTotpRecoveryCodes {
   recoveryCodes: string[];
 }
 
-/** POST API.auth.totp.disable: the password and a current code (or a recovery code). Refused (403) for a required role while billing is live. */
+/**
+ * POST API.auth.totp.disable: the password and a current code (or a recovery code). Refused (403 `totp_mandatory`) for a
+ * required role while billing is live. Also the body of POST API.platform.staff.resetTotp(id) when the owner resets
+ * their OWN account (another member's reset has no body).
+ */
 export interface PlatformTotpDisableRequest {
   password: string;
   code: string;
 }
 
-/** Error codes of the TOTP endpoints and the TOTP sign-in step. */
+/**
+ * Error codes of the TOTP endpoints and the TOTP sign-in step: `totp_required` / `totp_invalid` 401 at sign-in;
+ * `totp_not_pending` 409 — no pending secret to confirm, or (disable / recovery codes) TOTP is not on; 409
+ * `totp_already_enabled`; 403 `totp_platform_only`; 403 `totp_mandatory` — a required role (owner, accounting) cannot
+ * turn it off while billing is live.
+ */
 export const PLATFORM_TOTP_ERROR_CODES = ['totp_required', 'totp_invalid', 'totp_not_pending', 'totp_already_enabled', 'totp_platform_only', 'totp_mandatory'] as const;
 export type PlatformTotpErrorCode = (typeof PLATFORM_TOTP_ERROR_CODES)[number];
 

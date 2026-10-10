@@ -3,7 +3,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { provideTranslocoScope } from '@jsverse/transloco';
 import { firstValueFrom, type Observable } from 'rxjs';
 import {
-  API, TOTP_REQUIRED_ROLES, isPlatformRole, type PlatformTotpDisableRequest, type PlatformTotpRecoveryCodes, type PlatformTotpSetupResponse,
+  API, TID, TOTP_REQUIRED_ROLES, isPlatformRole, type PlatformTotpDisableRequest, type PlatformTotpRecoveryCodes, type PlatformTotpSetupResponse,
   type PlatformTotpStatus,
 } from '@ecms/shared';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -12,13 +12,13 @@ import { AuthService } from '../../../core/auth/auth.service';
 export const SECURITY_SCOPE = provideTranslocoScope('security');
 
 /**
- * POST /api/platform/staff/:id/reset-totp (A4; the owner, staff:manage): another member — no body; the owner's own —
- * the password and a code (PlatformTotpDisableRequest). Not in `API` yet (a shared addition proposed to the lead).
+ * POST API.platform.staff.resetTotp(id) (A4; the owner, staff:manage): another member — no body; the owner's own —
+ * the password and a code (PlatformTotpDisableRequest).
  */
-export const staffResetTotpUrl = (id: number): string => `/api/platform/staff/${id}/reset-totp`;
+export const staffResetTotpUrl = (id: number): string => API.platform.staff.resetTotp(id);
 
-/** data-testid of the staff menu's «إعادة ضبط التحقق بخطوتين» (not in TID yet: proposed with the route). */
-export const staffTotpResetTid = (id: number): string => `admin-staff-totp-reset-${id}`;
+/** data-testid of the staff menu's «إعادة ضبط التحقق بخطوتين» (TID.admin.staffTotpReset). */
+export const staffTotpResetTid = (id: number): string => TID.admin.staffTotpReset(id);
 
 /** The member's role must have TOTP before billing goes live (platform-perms.ts TOTP_REQUIRED_ROLES). */
 export const totpRequiredRole = (role: string | null | undefined): boolean => isPlatformRole(role) && TOTP_REQUIRED_ROLES.includes(role);
