@@ -14,7 +14,7 @@ import { getAt, insertAt, moveItem, pathKey, removeAt, type FieldPath } from './
 import { SITE_EDITOR_API, SITE_EDITOR_CATALOG } from './editor-api';
 import { IconField } from './icon-picker';
 import {
-  CONSENT_STAMP_KEY, canAddItem, canRemoveItem, controlOf, itemCaption, itemPrerequisite, issueUnder, missingUnder, newListItem, newListItemIn, optionKey, parseYoutubeId, selectValue,
+  CONSENT_STAMP_KEY, isConsentField, type InspectorControl, canAddItem, canRemoveItem, controlOf, itemCaption, itemPrerequisite, issueUnder, missingUnder, newListItem, newListItemIn, optionKey, parseYoutubeId, selectValue,
   visibleFields,
 } from './inspector-model';
 import { LinkField } from './link-picker';
@@ -316,7 +316,8 @@ export class InspectorField {
   private readonly catalog = inject(SITE_EDITOR_CATALOG);
   protected readonly lang = this.i18n.lang;
   protected readonly capturing = signal(false);
-  protected readonly control = computed(() => controlOf(this.field()));
+  /** the control drawn; a center block's guardian-consent toggle is its own (inspector-model.ts isConsentField) */
+  protected readonly control = computed<InspectorControl | 'consent'>(() => (isConsentField(this.field()) ? 'consent' : controlOf(this.field())));
   protected readonly key = computed(() => pathKey(this.path()));
   protected readonly testId = computed(() => TID.cms.field(this.key()));
   protected readonly label = computed(() => this.i18n.l(this.field().label));

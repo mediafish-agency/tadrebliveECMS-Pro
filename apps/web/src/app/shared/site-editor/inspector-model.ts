@@ -33,16 +33,17 @@ export type InspectorControl =
   /** a site-kit drawing from `options`, or none */
   | 'mock'
   /** a list of short codes (plan codes) */
-  | 'tags'
-  /**
-   * the guardian's consent toggle of a center block (`guardianConsent`, site/center-blocks.ts): a switch with the
-   * server's stamp under it (who confirmed it and when) and a warning while publishing needs it
-   */
-  | 'consent';
+  | 'tags';
 
 /** The data key of a center block's guardian-consent toggle; its stamp sits beside it (`consentStamp`, server-written). */
 export const CONSENT_KEY = 'guardianConsent';
 export const CONSENT_STAMP_KEY = 'consentStamp';
+
+/**
+ * The guardian's consent toggle of a center block (`guardianConsent`, site/center-blocks.ts): the inspector draws it as
+ * a switch with the server's stamp under it (who confirmed it and when) and a warning while publishing needs it.
+ */
+export const isConsentField = (field: Pick<BlockField, 'key' | 'kind'>): boolean => field.kind === 'toggle' && field.key === CONSENT_KEY;
 
 export const BILINGUAL_CONTROLS: ReadonlySet<InspectorControl> = new Set(['text-l', 'textarea-l', 'markdown-l']);
 
@@ -52,7 +53,6 @@ export function controlOf(field: BlockField): InspectorControl {
     case 'textarea': return 'textarea-l';
     case 'markdown': return 'markdown-l';
     case 'list': return field.scalar ? 'lines' : 'list';
-    case 'toggle': return field.key === CONSENT_KEY ? 'consent' : 'toggle';
     default: return field.kind;
   }
 }
@@ -89,7 +89,7 @@ export function emptyValue(field: BlockField, current?: unknown): unknown {
       const first = field.options?.[0]?.value;
       return first === undefined ? null : selectValue(first, current);
     }
-    case 'toggle': case 'consent': return false;
+    case 'toggle': return false;
     case 'number': return '0';
     case 'list': case 'lines': return Array.from({ length: field.min ?? 0 }, () => newListItem(field));
     case 'tags': return [];
