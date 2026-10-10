@@ -447,6 +447,13 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
       index on null / throw / timeout), web `staffEntryHref` (site ON → sign-in at the root lands on `/admin`; site OFF
       → exactly as today), lazy `settings/website` → `WEBSITE_ROUTES`, `center.css` entry, fonts IBM Plex Sans Arabic +
       Tajawal (OFL).
+    - Gates: typechecks clean (shared, api, api site, web app, web site, e2e); vitest on fresh DBs 313 files / 3460
+      passed / 14 skipped / 9 todo / 0 failed (flakes seen in other runs, each green alone: the kiosk HTTP spec between
+      00:00 and 00:15 Cairo, R1's transport fault and the CMS afterAll under load); `npm run migrate` on a throw-away
+      platform at 0006 + a center at 0012 → 0007 + 0013 applied, rerun no-op; ng build initial **978.32 kB** (+5.36 over
+      972.96: the `site-inquiry` model, routes, boot flag; the builder is lazy); e2e full, pos, kiosk, receipt, marks
+      5/5 and the door's links-regression, route-move, site-internal 12/12; browser: site ON → root /login lands on
+      /admin/, /pos stays root; site OFF → / as today; 0 console errors.
   - **Production hotfix `saas-hotfix-q1`** (worktree s-a3, from int d96cc7e; ready, NOT deployed, 2026-10-10):
     - Live help text: platform migration **`0006_help_placeholders`** (data only, idempotent) — the four sentences with raw
       `{{n}}` / `{{name}}` (take-attendance, self-check-in-and-cards; AR + EN) become the seed's, in `body_md` and
