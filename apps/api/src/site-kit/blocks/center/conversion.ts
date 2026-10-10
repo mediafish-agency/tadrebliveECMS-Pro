@@ -7,7 +7,7 @@
  *    `?error=`), with a honeypot and the consent box, and progressively with it (site.js: the time trap token, JSON
  *    post, inline errors, the success message in place).
  */
-import { API, SITE_INQUIRY_LIMITS, TRACKING_QUERY_KEYS } from '@ecms/shared';
+import { API, SITE_INQUIRY_LIMITS, TRACKING_QUERY_KEYS, type SiteLink } from '@ecms/shared';
 import { attrs, html, type SafeHtml } from '../../html.js';
 import { icon } from '../../icons.js';
 import { numText } from '../../num.js';
@@ -110,7 +110,8 @@ export const renderInquiryForm: CenterBlockRenderer<'inquiry-form'> = ({ s, ctx,
   ctx.forms = true;
   const sent = ctx.query['sent'] === '1';
   const error = ctx.query['error'];
-  const errorText = error === 'rate_limited' ? CT.eRate[lang] : error === 'invalid' ? CT.eInvalid[lang] : error ? CT.eServer[lang] : '';
+  // the no-JS post's answer (A5: 303 back here with ?error=invalid | rate_limited | rejected)
+  const errorText = error === 'rate_limited' ? CT.eRate[lang] : error === 'invalid' ? CT.eInvalid[lang] : error === 'rejected' ? CT.eRejected[lang] : error ? CT.eServer[lang] : '';
 
   const fields: SafeHtml[] = [
     input({ id: `${p}-name`, name: 'studentName', label: CT.studentName[lang], hint: CT.studentNameHint[lang], required: true, max: SITE_INQUIRY_LIMITS.nameMax, min: 2, autocomplete: 'name' }),
@@ -180,7 +181,9 @@ export const renderCtaBand: CenterBlockRenderer<'cta-band'> = ({ s, ctx, band })
   const strong = band === 'ink' || band === 'brand';
   const actions = [button(ctx, d.primary, strong ? 'inverse' : 'primary'), button(ctx, d.secondary, 'secondary')].filter((b) => b.html);
   if (!title && !actions.length) return html``;
-  const wa = inlineLink(ctx, d.whatsapp);
+  // A5 may rename the field `whatsappLink` at integration (forbiddenPublicKeys flags a `whatsapp` key): read either
+  const links = d as { whatsappLink?: SiteLink | null; whatsapp?: SiteLink | null };
+  const wa = inlineLink(ctx, links.whatsappLink ?? links.whatsapp);
   const id = titleId(s.id);
   const open = sectionOpen(s.id, s.anchor, { cls: 'c-cta', band, labelledBy: title ? id : null, label: title ? null : ct('contactUs', ctx.lang), spacing: s.design?.spacing });
   return html`${open}<div class="wrap cta-inner"><div class="cta-copy">${title ? html`<h2 id="${id}" class="cta-title">${numText(title)}</h2>` : ''}${text ? html`<p>${numText(text)}</p>` : ''}</div><div class="cta-actions"><div class="actions">${actions}</div>${

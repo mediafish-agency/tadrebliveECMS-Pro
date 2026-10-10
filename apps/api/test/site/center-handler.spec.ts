@@ -15,6 +15,7 @@ import { tenantPools } from '../../src/db/tenant-pools.js';
 import type { WebAssets } from '../../src/site/assets.js';
 import { HtmlCache, PayloadCache } from '../../src/site/cache.js';
 import { CENTER_REVALIDATE_MS, createCenterSiteHandler } from '../../src/site/center-handler.js';
+import { centerSiteAvailability } from '../../src/site/center-availability.js';
 import type { CenterSiteRequest } from '../../src/site/center-seam.js';
 import type { CenterHostRow, CenterPublicationRow, CenterPublicationStamp, CenterSource } from '../../src/site/center-source.js';
 import { WindowLimiter } from '../../src/site/limiter.js';
@@ -178,15 +179,15 @@ describe('a published center', () => {
 });
 
 describe('fail-open: null (the SPA index, exactly as before Phase 3)', () => {
-  it('an unknown host, a center without a publication, an unpublished one, a not-yet-active one', async () => {
+  it('an unknown host, a center without a publication, an unpublished one (whatever its status)', async () => {
     expect(await ask('/', { host: 'nobody.ecms.tadreb.live' })).toBeNull();
     src.hosts.set(`draft.${BASE}`, { tenantId: 8, slug: 'draft', status: 'active', access: 'full' });
     expect(await ask('/', { host: `draft.${BASE}` })).toBeNull();
     src.publish(8, null);
     expect(await ask('/', { host: `draft.${BASE}` })).toBeNull();
     expect(await ask('/robots.txt', { host: `draft.${BASE}` })).toBeNull();
-    for (const status of ['provisioning', 'failed', 'archived']) {
-      src.hosts.set(`p-${status}.${BASE}`, { tenantId: 7, slug: 'alnour', status, access: 'full' });
+    for (const status of ['provisioning', 'suspended', 'archived']) {
+      src.hosts.set(`p-${status}.${BASE}`, { tenantId: 8, slug: 'draft', status, access: 'billing_only' });
       expect(await ask('/', { host: `p-${status}.${BASE}` }), status).toBeNull();
     }
   });
@@ -227,9 +228,21 @@ describe('fail-open: null (the SPA index, exactly as before Phase 3)', () => {
   });
 });
 
-describe('a suspended or locked center', () => {
-  it('the neutral 503 on every page (Retry-After, noindex, never stored); robots unchanged; sitemap 503; staff paths untouched', async () => {
-    for (const row of [{ status: 'suspended', access: 'full' }, { status: 'active', access: 'billing_only' }]) {
+describe('an unavailable center (A5\'s rule: status ≠ active, or access billing_only; read_only stays live)', () => {
+  it('the rule', () => {
+    expect(centerSiteAvailability({ status: 'active', access: 'full' })).toEqual({ available: true, reason: null });
+    expect(centerSiteAvailability({ status: 'active', access: 'read_only' })).toEqual({ available: true, reason: null });
+    expect(centerSiteAvailability({ status: 'active', access: 'billing_only' })).toEqual({ available: false, reason: 'locked' });
+    for (const status of ['suspended', 'provisioning', 'failed', 'archived']) expect(centerSiteAvailability({ status, access: 'full' })).toEqual({ available: false, reason: 'suspended' });
+  });
+
+  it('read_only: the site stays live', async () => {
+    src.hosts.set(`alnour.${BASE}`, { tenantId: 7, slug: 'alnour', status: 'active', access: 'read_only' });
+    expect((await ask('/'))!.status).toBe(200);
+  });
+
+  it('the neutral 503 on every page of its published site (Retry-After, noindex, never stored); robots unchanged; sitemap 503; staff paths untouched', async () => {
+    for (const row of [{ status: 'suspended', access: 'full' }, { status: 'archived', access: 'full' }, { status: 'active', access: 'billing_only' }]) {
       setup();
       src.hosts.set(`alnour.${BASE}`, { tenantId: 7, slug: 'alnour', ...row });
       for (const path of ['/', '/courses', '/courses/math-sec3', '/p/nope', '/en/about']) {

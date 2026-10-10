@@ -4,15 +4,16 @@
  * then serves exactly what ecms-site answered before Phase 3 (the SPA's index.html bytes, robots `Disallow: /`).
  *
  *  - host → center: a VERIFIED `tenant_domains` row (the `<slug>` subdomain or a custom domain), cached 60 s (30 s for
- *    an unknown host); a center that is not active, suspended or locked (provisioning, failed, archived) → null;
+ *    an unknown host);
  *  - its snapshot: `site_publications` by NAMED columns over the read-only pool (center-source.ts), kept in the payload
  *    LRU (48 MB, ≤ 512 KB each; `/__site/purge {scope: 't:<id>'}` drops the entry — server.ts) and revalidated with a
  *    payload-less stamp query at most every 15 s (a lost purge, the data refresher's catalog rewrite); a payload that is
  *    not v1, names another tenant or does not parse → null;
  *  - not published (or switched off) → null; a SITE_PATHS page of a published center → the page, its course / teacher
  *    views, robots.txt and sitemap.xml (on the canonical origin), the center's own 404 page (a real 404, never cached),
- *    a trailing slash → 301; a suspended / locked center (`status = 'suspended'` or `access = 'billing_only'`) → the
- *    neutral 503 page (Retry-After, noindex) on every page — its `/r`, `/s` links are not SITE_PATHS and keep working;
+ *    a trailing slash → 301; an unavailable center (center-availability.ts, A5's rule: `status ≠ 'active'` or
+ *    `access = 'billing_only'`; read_only stays live) → the neutral 503 page (Retry-After, noindex) on every page of its
+ *    published site — its `/r`, `/s` links are not SITE_PATHS and keep working;
  *  - every page from the HTML LRU when the query does not change it (key: tenant + language + path + allowlisted query
  *    + snapshot version; utm_* / fbclid / gclid never reach it), with a weak ETag and 304s;
  *  - ANY failure (the DB, a render, a bug) → logged and null: fail-open, a renderer problem never breaks a center's `/`.
@@ -31,6 +32,7 @@ import type { SiteAssetUrls } from '../site-kit/types.js';
 import { centerAssets, type WebAssets } from './assets.js';
 import { etagMatches, htmlCacheKey, weakEtag, type HtmlCache, type PayloadCache } from './cache.js';
 import { type CenterAnswer, type CenterSiteHandler, type CenterSiteRequest } from './center-seam.js';
+import { centerSiteAvailability } from './center-availability.js';
 import { PgCenterSource, type CenterHostRow, type CenterPublicationStamp, type CenterSource } from './center-source.js';
 import { parseQuery, trackingQuery } from './server.js';
 
@@ -192,8 +194,8 @@ export function createCenterSiteHandler(deps: CenterHandlerDeps): CenterSiteHand
     const entry = await hosts.fetch(req.host);
     if (!entry || !('center' in entry)) return null;
     const center = entry.center;
-    const locked = center.status === 'suspended' || center.access === 'billing_only';
-    if (center.status !== 'active' && !locked) return null;
+    // A5's rule (center-availability.ts): not active, or locked / ended → the neutral 503 of a PUBLISHED site
+    const locked = !centerSiteAvailability(center).available;
 
     const site = await siteOf(center.tenantId);
     if (!site.stamp.published || !site.model || !site.payload) return null;

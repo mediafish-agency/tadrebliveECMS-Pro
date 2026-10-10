@@ -113,6 +113,7 @@ export const CT = {
   eNetwork: l('تعذّر إرسال طلبك. تحقق من اتصالك بالإنترنت وحاول مرة أخرى.', 'Your request could not be sent. Check your connection and try again.'),
   eServer: l('حدث خطأ. حاول مرة أخرى.', 'Something went wrong. Please try again.'),
   eInvalid: l('بعض البيانات غير صحيحة. راجع الحقول وحاول مرة أخرى.', 'Some details are not valid. Check the fields and try again.'),
+  eRejected: l('تعذّر قبول الطلب. أعد تحميل الصفحة وحاول مرة أخرى.', 'The request could not be accepted. Reload the page and try again.'),
 
   /* system pages */
   notFoundTitle: l('الصفحة غير موجودة', 'Page not found'),

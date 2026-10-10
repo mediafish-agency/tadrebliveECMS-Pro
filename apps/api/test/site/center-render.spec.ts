@@ -306,6 +306,8 @@ describe('the inquiry form works without JavaScript', () => {
     expect(sent).toMatch(/<form class="inquiry-form"[^>]* hidden>/);
     expect(sent).toContain('<div class="form-success" data-form-success tabindex="-1">');
     expect(live(site, register, 'ar', { query: { error: 'rate_limited' } }).html).toContain('أرسلت طلبات كثيرة في وقت قصير');
+    expect(live(site, register, 'ar', { query: { error: 'invalid' } }).html).toContain('بعض البيانات غير صحيحة');
+    expect(live(site, register, 'ar', { query: { error: 'rejected' } }).html).toContain('تعذّر قبول الطلب');
     const home = live(site, site.pages[0]!, 'ar', { query: { sent: '1' } }).html;
     expect(home).toContain('class="sent-notice"');
   });
