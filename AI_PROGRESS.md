@@ -406,6 +406,24 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
       review (table in CONTRACTS).
     - Gates: see the p2-0 report (typechecks clean; vitest 0 failed on fresh DBs; ng build initial 970.67 kB, +7.41 kB
       over 963.26 — the two registry models ≈ 6 kB; migrate + rerun no-op on a throw-away platform DB).
+  - **Production hotfix `saas-hotfix-q1`** (worktree s-a3, from int d96cc7e; ready, NOT deployed, 2026-10-10):
+    - Live help text: platform migration **`0006_help_placeholders`** (data only, idempotent) — the four sentences with raw
+      `{{n}}` / `{{name}}` (take-attendance, self-check-in-and-cards; AR + EN) become the seed's, in `body_md` and
+      `body_published`, only where the exact broken sentence still stands; `draft_rev` + 1; platform epoch + 1. Phase 3's
+      `site_publications` moves to **0007**. `seed-placeholders.spec.ts` renders every seeded page / view: no `{{`.
+    - **Q1-B2:** Chromium sends inline-style URLs (Taiga icon masks) with the page's full URL as Referer whatever the
+      referrer policy (no-referrer too). The /r and /s pages now fetch their icons with `fetch(no-referrer)` → `data:`
+      masks (`providePublicLinkIcons`), and set the referrer meta to no-referrer; Caddy `(common)` also `log_skip`s any
+      request whose Referer is a token page (`@tokenReferer`). The e2e access-log test is a normal test now.
+    - OPS §4.6: the front-door build runs the Taiga icon sync (release.sh's command); `deploy/local-caddy/run.sh` is
+      100755. Also fixed: the fake Odoo's parameter properties (stack.sh could not start on int), the commerce harness's
+      DROP retry (autovacuum, 42501).
+    - Gates: typechecks clean (shared, api, api site, web app, web site, e2e); vitest 277 files / 3052 passed / 14 skipped
+      / 0 failed on fresh test DBs; I1 script specs with the real Caddy 110 passed / 3 skipped; production-like DB
+      (75057d0's migrations + seed) → `npm run migrate` fixes both articles (14/14 posts = the seed, epoch 1 → 2), rerun
+      no-op; `npm run e2e:door` 36 passed.
+    - Production: `scripts/deploy.sh` (runs 0005_odoo_billing — empty billing tables, billing stays off — and 0006),
+      then `scripts/deploy-caddy.sh --dry-run`, then for real.
   - **Release 0 code DEPLOYED 2026-10-08 21:33: PRODUCTION = ec44c4e** (saas-r0; VERSION carries `markers=admin-base-capable`). The owner approved it.
     - Backup ran at 21:28.
     - Migrations: 0 failed.

@@ -100,6 +100,11 @@ others), with the Chromium Playwright installed.
 - Visual matrix: 148 shots (34 marketing pages, the consent banner, 2 SPA pages, 18 /admin screens × AR/EN), no console
   error, no horizontal overflow.
 
+Hotfix `saas-hotfix-q1` (2026-10-10, on int d96cc7e, a fresh e2e DB migrated through `0006`): `npm run e2e:door` 36
+passed (35 + the setup) with no expected failure left; `npm run e2e:links` also green against the door's old Caddy rules
+(the app layer alone). The door's access log has no line with a token page in its URI or `Referer` after the fix (the
+baseline run before it logged 14 icon requests, each with the full `/r/…` or `/s/…` URL as `Referer`).
+
 ## 5. Findings
 
 | Id | Finding | Fixed in |
