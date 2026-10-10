@@ -106,6 +106,8 @@ export function groupReference(ref: string): string {
           <button tuiButton type="button" appearance="secondary" iconStart="@tui.refresh-cw" [loading]="store.busy() === 'refresh'" [disabled]="busyOther('refresh')"
                   (click)="reload.emit()" [attr.data-testid]="TID.subscription.refresh">{{ 'subscription.invoice.refresh' | transloco }}</button>
         </div>
+      } @else if (confirming()) {
+        <div class="notice muted"><tui-icon icon="@tui.hourglass" /><span>{{ 'subscription.invoice.confirming' | transloco }}</span></div>
       } @else if (inv.payable) {
         <div class="actions">
           <button tuiButton type="button" appearance="flat" iconStart="@tui.refresh-cw" [loading]="store.busy() === 'refresh'" [disabled]="busyOther('refresh')"
@@ -197,6 +199,8 @@ export class OpenInvoiceCard {
 
   readonly invoice = input.required<SaasInvoiceDto>();
   readonly billing = input.required<SaasCenterBillingView>();
+  /** the return page is confirming a payment of this invoice: no «الدفع الآن» meanwhile (no second payment) */
+  readonly confirming = input(false);
   /** «التواصل معنا» (wa.me), when sales has a number */
   readonly contactHref = input<string | null>(null);
   /** «تغيير دورة الدفع إلى …» was pressed (the page shows the checkout for the other period) */

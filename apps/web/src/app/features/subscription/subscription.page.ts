@@ -17,7 +17,7 @@ import { CheckoutCard } from './checkout.card';
 import { ConfirmingCard } from './confirming.card';
 import { InvoicesList } from './invoices.list';
 import { OpenInvoiceCard } from './open-invoice.card';
-import { PaymentConfirmation } from './payment-confirmation';
+import { CONFIRM_PATIENCE, PaymentConfirmation } from './payment-confirmation';
 import { SubscriptionActions } from './subscription.actions';
 import { CenterSubscriptionStore } from './subscription.store';
 import { SUBSCRIPTION_STATE_TONE, type SubscriptionFacts, canSubscribe, subscriptionFacts, trialEnded, whatsappLink } from './subscription.view';
@@ -161,7 +161,8 @@ import { SUBSCRIPTION_STATE_TONE, type SubscriptionFacts, canSubscribe, subscrip
                   @switch (panel()) {
                     @case ('checkout') { <ecms-checkout-card [view]="v" [billing]="b" /> }
                     @case ('invoice') {
-                      <ecms-open-invoice-card [invoice]="b.openInvoice!" [billing]="b" [contactHref]="contactHref()" (changePeriod)="changing.set(true)"
+                      <ecms-open-invoice-card [invoice]="b.openInvoice!" [billing]="b" [contactHref]="contactHref()" [confirming]="confirmingRef() === b.openInvoice!.ref"
+                                              (changePeriod)="changing.set(true)"
                                               (reload)="billing.reload()" />
                       @if (changing()) { <ecms-checkout-card class="enter" [view]="v" [billing]="b" [replaces]="b.openInvoice" /> }
                     }
@@ -324,6 +325,12 @@ export class SubscriptionPage {
   readonly confirmation = signal<PaymentConfirmation | null>(null);
 
   readonly isOwner = computed(() => !!this.auth.user()?.isOwner);
+  /** the invoice the return page is still confirming (its «الدفع الآن» waits) */
+  readonly confirmingRef = computed(() => {
+    const c = this.confirmation();
+    const p = c?.phase();
+    return c && (p === 'checking' || (p === 'waiting' && c.attempts() < CONFIRM_PATIENCE)) ? c.ref : null;
+  });
   protected readonly view = computed<CenterSubscriptionView | null>(() => (this.store.load() === 'ready' ? this.store.view() : null));
   readonly billingOn = computed(() => {
     const v = this.view();

@@ -192,7 +192,8 @@
     "issuing": "The invoice was issued; payment will be available in a moment.",
     "issuingNote": "The accounting system is issuing the invoice; payment will be available in a moment.",
     "notYet": "The payment is not confirmed yet. If you completed it, it will show within minutes.",
-    "notPayable": "This invoice cannot be paid online right now. Please try again later or contact us."
+    "notPayable": "This invoice cannot be paid online right now. Please try again later or contact us.",
+    "confirming": "We are waiting for this invoice's payment to be confirmed. Please do not pay again."
   },
   "reference": {
     "title": "Pay at any Fawry outlet",
@@ -232,15 +233,15 @@
     "title": "Confirming the payment…",
     "body": "We are checking the payment with the accounting system. This can take a minute; please keep this page open.",
     "timeoutTitle": "The payment is not confirmed yet",
-    "timeoutBody": "If you completed the payment, the center's subscription will be activated automatically within minutes — there is no need to pay again. If you came back without paying, you can pay now.",
-    "payAgain": "Pay now",
+    "timeoutBody": "If you completed the payment, the center's subscription will be activated automatically within minutes — there is no need to pay again. If you came back without paying, you can pay from the invoice below.",
     "notFoundBody": "Check the link, or open the center subscription page from the menu.",
     "failedTitle": "We could not check the payment",
     "paidTitle": "Payment received, thank you",
     "paidBody": "The center's subscription is active until the end of {{date}}.",
     "paidBodyNoDate": "The center's subscription is active now.",
     "reopened": "Payment received; the center is open again.",
-    "enter": "Go to the center"
+    "enter": "Go to the center",
+    "lateBody": "Confirming the payment is taking longer than usual; we are still checking. If you completed the payment, do not pay again. If the card was declined or you came back without paying, you can pay from the invoice below."
   },
   "cancel": {
     "title": "Cancel the center's subscription",

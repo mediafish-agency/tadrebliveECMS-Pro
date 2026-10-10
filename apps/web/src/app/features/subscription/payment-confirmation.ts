@@ -21,6 +21,12 @@ import type { SaasInvoiceDto, SaasInvoiceRefreshResponse } from '@ecms/shared';
  */
 export type ConfirmPhase = 'checking' | 'waiting' | 'paid' | 'reference' | 'void' | 'timeout' | 'notFound' | 'failed';
 
+/**
+ * After this many answers without a result the page says the confirmation is taking long and offers «الدفع الآن» again
+ * (a payer whose card was declined comes back to the same return URL), while it keeps asking (≈ 15 s).
+ */
+export const CONFIRM_PATIENCE = 5;
+
 /** The pauses between the pulls after the first one (≈ 2 minutes in all; ≤ 15 requests, well under the route's 30/min). */
 export const CONFIRM_DELAYS_MS: readonly number[] = [2_000, 3_000, 5_000, 5_000, 10_000, 10_000, 15_000, 15_000, 20_000, 30_000];
 

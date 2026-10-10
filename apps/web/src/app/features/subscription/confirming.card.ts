@@ -1,21 +1,19 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiIcon, TuiLoader } from '@taiga-ui/core';
-import { TuiButtonLoading } from '@taiga-ui/kit';
 import { TID } from '@ecms/shared';
 import { I18N_PIPES } from '../../core/i18n/pipes';
-import { CenterBillingStore } from './billing.store';
-import type { PaymentConfirmation } from './payment-confirmation';
-import { SubscriptionActions } from './subscription.actions';
+import { CONFIRM_PATIENCE, type PaymentConfirmation } from './payment-confirmation';
 
 /**
- * The return page «جارٍ تأكيد الدفع…» (PaymentConfirmation's phases): a calm live region while the pulls run; after
- * ≈ 2 minutes without an answer «لم يصل تأكيد الدفع بعد» with «تحديث حالة الدفع» and — for a payer who came back
- * without paying — «الدفع الآن», with the warning not to pay twice. Paid / reference / void hand over to the page.
+ * The return page «جارٍ تأكيد الدفع…» (PaymentConfirmation's phases): a calm live region while the pulls run (the
+ * invoice's «الدفع الآن» waits meanwhile); after CONFIRM_PATIENCE answers it says it takes long and the invoice offers
+ * «الدفع الآن» again (a declined card comes back here too) with the warning not to pay twice; after ≈ 2 minutes
+ * «لم يصل تأكيد الدفع بعد» with «تحديث حالة الدفع». Paid / reference / void hand over to the page.
  */
 @Component({
   selector: 'ecms-confirming-card',
-  imports: [TranslocoPipe, TuiButton, TuiButtonLoading, TuiIcon, TuiLoader, ...I18N_PIPES],
+  imports: [TranslocoPipe, TuiButton, TuiIcon, TuiLoader, ...I18N_PIPES],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let p = confirmation().phase();
@@ -29,10 +27,6 @@ import { SubscriptionActions } from './subscription.actions';
             <div class="actions">
               <button tuiButton type="button" appearance="secondary" iconStart="@tui.refresh-cw" (click)="confirmation().retry()"
                       [attr.data-testid]="TID.subscription.refresh">{{ 'subscription.invoice.refresh' | transloco }}</button>
-              @if (payable(); as inv) {
-                <button tuiButton type="button" appearance="flat" iconStart="@tui.credit-card" [loading]="store.busy() === 'pay' || actions.leaving()"
-                        [disabled]="!!store.busy() && store.busy() !== 'pay'" (click)="actions.pay(inv)">{{ 'subscription.confirm.payAgain' | transloco }}</button>
-              }
             </div>
           </div>
         }
@@ -48,7 +42,11 @@ import { SubscriptionActions } from './subscription.actions';
           <span class="ico" aria-hidden="true"><tui-loader size="m" /></span>
           <div class="text">
             <h2>{{ 'subscription.confirm.title' | transloco }}</h2>
-            <p>{{ 'subscription.confirm.body' | transloco }}</p>
+            @if (late()) {
+              <p>{{ 'subscription.confirm.lateBody' | transloco }}</p>
+            } @else {
+              <p>{{ 'subscription.confirm.body' | transloco }}</p>
+            }
           </div>
         }
       }
@@ -75,13 +73,8 @@ import { SubscriptionActions } from './subscription.actions';
 })
 export class ConfirmingCard {
   protected readonly TID = TID;
-  protected readonly store = inject(CenterBillingStore);
-  protected readonly actions = inject(SubscriptionActions);
   readonly confirmation = input.required<PaymentConfirmation>();
+  /** still waiting after CONFIRM_PATIENCE answers: say so, and offer to pay again (a declined card comes back here too) */
+  protected readonly late = computed(() => this.confirmation().attempts() >= CONFIRM_PATIENCE);
 
-  /** the invoice as last answered, when it can still be paid (a payer who came back without paying) */
-  protected readonly payable = computed(() => {
-    const inv = this.confirmation().last()?.invoice ?? null;
-    return inv && inv.payable && inv.state === 'open' && !inv.pendingReference ? inv : null;
-  });
 }
