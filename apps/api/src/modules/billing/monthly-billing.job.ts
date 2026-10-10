@@ -11,11 +11,16 @@
  * Off under tests (they call tick()). The screens that show or collect money due bill a missing month themselves
  * (refreshMonthlyCharges), so the job only has to be timely. After billing, the center's daily notifications run on the
  * same pool (notifications/digests.ts, best-effort), then the registered daily hooks (registerDailyCenterHook).
+ * «اشتراك المركز» (docs/SAAS-DESIGN.md §4.3): a center whose access is `billing_only` (locked / ended) is neither billed
+ * nor sent its daily notifications; only the daily hooks run, and they see the access mode (the LMS daily pass then
+ * keeps only its revocation work). The months it missed are billed by the first run after it is reactivated (and by
+ * the money screens themselves, refreshMonthlyCharges).
  */
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { cairoToday } from '@ecms/shared';
+import { skipsCenterJobs } from '../../auth/subscription-access.js';
 import { runWithContext, type ReqCtx } from '../../core/tenancy/tenant-context.js';
 import { errorText, latestSchemaVersion } from '../../db/migrator.js';
 import { baseConn, pg } from '../../db/pg.js';
@@ -152,6 +157,11 @@ export class MonthlyBillingJob implements OnModuleInit, OnModuleDestroy {
       const db: TenantDb = drizzle({ client: pool, schema: tenantSchema, casing: 'snake_case' });
       const c: ReqCtx = { kind: 'tenant', tenant: t, db, platformDb: platformDb(), lang: 'ar', host: '' };
       return await runWithContext(c, async () => {
+        if (skipsCenterJobs(t)) {
+          // locked / ended: no student billing, no digests — only the hooks (LMS revocations)
+          await this.runDailyHooks(db, t, asOf);
+          return { cancelled: 0, credited: 0, billed: 0 };
+        }
         const cancelled = await cancelFutureMonths(db, asOf);
         const credited = await spendReleasedCredit(db);
         const billed = await refreshMonthlyCharges(db, { asOf });

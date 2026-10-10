@@ -5,6 +5,7 @@ import type {
   LmsBulkRetryResult, LmsCatalogResponse, LmsLookupResult, LmsMappingsResponse, LmsMappingsUpdateResult, LmsSettingsDto,
   LmsStatus, LmsStudentLms, LmsSubscriptionRow, LmsTestResult,
 } from '@ecms/shared';
+import { ReadOnlySafe } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { currentTenant, tdb } from '../../core/tenancy/tenant-context.js';
 import { actor } from '../billing/access.js';
@@ -119,9 +120,10 @@ export class LmsController {
     return setManualAccount(currentTenant(), id, body.accountNumber, actor(), body.force === true);
   }
 
-  /** POST /api/lms/students/:id/lookup — candidates from the LMS; nothing is stored. */
+  /** POST /api/lms/students/:id/lookup — candidates from the LMS; nothing is stored (open in read_only, «اشتراك المركز»). */
   @Post('students/:id/lookup')
   @HttpCode(200)
+  @ReadOnlySafe()
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   lookup(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(LmsLookupSchema)) body: z.infer<typeof LmsLookupSchema>): Promise<LmsLookupResult> {
     assertSyncLms();
