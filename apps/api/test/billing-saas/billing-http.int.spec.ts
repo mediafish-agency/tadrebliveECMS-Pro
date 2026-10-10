@@ -8,13 +8,14 @@
  */
 import { startBillingHarness } from './harness.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import {
   API, addDays, cairoToday,
   type SaasAdminInvoiceActionResponse, type SaasAgingReport, type SaasBillingDetails, type SaasBillingReadiness, type SaasCenterBillingView,
   type SaasCheckoutResponse, type SaasInvoiceAdminDetail, type SaasInvoiceRefreshResponse, type SaasPayResponse, type SaasReconciliationReport,
   type SaasRevenueReport,
 } from '@ecms/shared';
+import { purgeBillingTables } from '../../src/commerce/billing/billing-retention.js';
 import { BillingWorker } from '../../src/commerce/billing/billing-worker.js';
 import { hashPassword } from '../../src/auth/password.js';
 import { platformDb } from '../../src/db/platform-db.js';
@@ -192,6 +193,19 @@ describe.skipIf(!h.up)('billing routes (HTTP)', () => {
     expect(refused.status).toBe(409);
     expect(refused.body.details.blockedBy).toBe('founding');
   }, 60_000);
+
+  it('retention: the call log after 90 days; a finished customer upsert loses its personal data after 30 days; invoices stay', async () => {
+    await platformDb().execute(sql`update billing_calls set at = now() - interval '91 days' where id = (select min(id) from billing_calls)`);
+    await platformDb().execute(sql`update billing_ops set updated_at = now() - interval '31 days' where kind = 'upsert_customer' and state = 'done' and tenant_id = ${center.tenantId}`);
+    const invoicesBefore = (await platformDb().select().from(saasInvoices)).length;
+    const r = await purgeBillingTables();
+    expect(r.calls).toBe(1);
+    expect(r.scrubbed).toBeGreaterThanOrEqual(1);
+    const [op] = await platformDb().select().from(saasBillingOps).where(and(eq(saasBillingOps.tenantId, center.tenantId), eq(saasBillingOps.kind, 'upsert_customer')));
+    expect(op!.params).toEqual({ idempotency_key: op!.opKey, scrubbed: true });
+    expect((await platformDb().select().from(saasInvoices)).length).toBe(invoicesBefore);
+    expect((await purgeBillingTables()).scrubbed).toBe(0); // once
+  });
 
   it('the billing setting: testTenantIds owner-only; enabling in production needs «جاهزية الفوترة»', async () => {
     await putSetting('billing', { enabled: false, testTenantIds: [] }, platformDb());
