@@ -1043,3 +1043,52 @@ a p2-0 file goes to the lead with the exact diff in the WP's final report. The n
   `platform_admins`), W4 renders it, A4 makes the `totp_enrolled` item satisfiable.
 - `odoo-checklist.ts` / `integrations.section.ts` (W1's in Phase 1) and `subscription-banner.ts` (W3's) move to W4;
   `paywall-shell.ts` (p2-0's skeleton) moves to B2.
+
+### Phase 2 integration (`saas-p2-int`, the lead)
+
+Merged in order B1, B3, B2, A4, W4 (int `22554e8`), then R1 (`saas-r1`, no conflicts: its five fixes F1 F2 F3 F5 F10
+in B1 / B3 files and the property + fault suites under `apps/api/test/billing-saas/{property,faults}/`). The open R1
+findings were fixed here; each pinned `it.fails` is a plain `it` now (0 expected-fails left):
+
+- **R1-F4 — a billing pause is part of RESTRICT_OK.** `OdooService.billingReady()` is also false while an
+  unacknowledged `billing_paused` alert was raised or bumped in the last 10 minutes (`BILLING_PAUSE_FRESH_MS`,
+  `recentlyPaused()`; the pause lives in the worker's memory, the alert is what every process sees; the worker re-raises
+  it on every pause, the probe cycle is 5 minutes). `BillingWorker.pause(reason, details, {writesOnly})`: a WRITE
+  answered `environment_not_configured` / `customer_ref_conflict` pauses the writes only — `paused.writesOnly`,
+  `readsPaused` false — so pull_invoice ops, `BillingPoller.pollEvents()` and the reconciliation keep reading; a pause
+  answer counts an attempt (the op ends `dead` after `maxAttempts` probe cycles).
+- **R1-F9 — an offer never ages while billing is unusable for the center.** The lifecycle tick's new step 0
+  (`SubscriptionBilling.forgetUnusableOffers(billingOn)`) clears the live invoices' `offered_at` and the trials'
+  `pay_offered_at` while billing is off / the kill switch is on / (production on `ODOO_ENV=test`) the center is outside
+  `testTenantIds`. With billing off nothing was ever offered, so it matches nothing (Phase 1 unchanged).
+- **R1-F7 — a credit note never pays a period.** `apply.ts`: Odoo's `paid` is applied only when Σ `payments` ≥
+  `amount_total` (new `ApplyOutcome` `credit_settled`: `reconcile_status = 'mismatch'`, a critical `billing_reconcile`
+  `odoo_paid_ecms_open:<number>` with `why: settled_by_credit_note`; the reconciliation reports it, never fixes it).
+  The console's `credit` on an OPEN invoice with money received (mirrored `billing_payments`, after a pull) is capped
+  at the residual and defaults to it: more answers 422 `credit_amount_invalid` `details {max, why: 'money_received'}`;
+  the web dialog shows the cap (`creditCeiling(inv, received)`, `creditCapped()`, `amountHintResidual`).
+- **R1-F6 — no free day.** `checkoutPlan()`: a trial-time checkout starts on `trial_ends_at` (the trial covers
+  `[start, trial_ends_at)`); `SaasCenterBillingView.checkout.periodStart` documents it. The owner's texts («تبدأ الفترة
+  المدفوعة بعد انتهاء الفترة التجريبية», with the trial's last day shown) were already right.
+- **R1-F8 — retention.** Every FINISHED (`done` / `failed` / `dead`) `upsert_customer` / `send_notification` is
+  scrubbed after 30 days; a re-queued upsert is rebuilt from the current `billing_customers` row; the worker fails a
+  scrubbed op (`scrubbed`) instead of sending it.
+- **Low items fixed:** the reconciliation compares every invoice when one fails (`failed:invoices_failed:<n>`, not
+  clean) and skips a stale pair; a cancel / credit waiting on a `dead` create_invoice ends `dead`
+  (`create_invoice_dead`, alert) — «مزامنة» re-queues both; a void Odoo refuses because money was received raises a
+  critical `billing_refund_manual` (`why: void_refused_money_received`); the forged-doorbell count is bounded (200, the
+  alert every 100th after that); an access mode that is set but unknown is logged once per value; `loggableError()`
+  also scrubs a parameter value the driver's message quotes and any `access_token=`.
+- **Low items left (documented, not money-unsafe):** the cursor's first switch from NULL (unreachable: the boot sets it
+  before any invoice exists); the `in_doubt` marker lost after a later non-transport error (display only; the local-void
+  rule reads `last_error`); a payment made while create_invoice is unresolved (no pay link exists yet; the create's reply
+  queues a pull when it was a replay / paid); a re-queued cancel keeps its first reason (one key = one params, Odoo's
+  idempotency); an initial invoice after a lapse covers the read-only days it was issued for (pricing policy, owner's call).
+- **Follow-ups done:** A4's shared additions (`API.platform.staff.resetTotp(id)`, `TID.admin.staffTotpReset(id)`, the
+  TOTP and `billing.invoice.*` audit labels, the TOTP doc notes above); `lms-reseal --platform` reseals the TOTP states
+  too; B3's local `CenterSubscriptionViewB3` removed (the shared `CenterSubscriptionView` carries `currentPeriodStart`,
+  `nextPeriod`, `cancellable`); W4's string test ids are `TID.subscription.{paid, notice, checkoutCard, changePeriod,
+  referenceNumber, cancelReason, blocked, cancelCard}` and `TID.admin.invoiceDetail`; the dashboard's `collected_month`
+  / `outstanding` come from `billingKpis()` once billing was used (null before, as live).
+- **Deploy (2a):** no new migration (platform 0005 / 0006 are already live), env keys unchanged, billing stays OFF,
+  enforcement `off`; the rollout and the shadow gate are docs/BILLING.md §4.

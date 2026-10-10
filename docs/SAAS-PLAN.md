@@ -455,11 +455,16 @@ founding: always active, never invoiced
   | W4 | center subscription page (plan and period, «بيانات الفاتورة», «الدفع الآن», «جارٍ تأكيد الدفع…», Pay-at-Fawry card with «إلغاء الرقم المرجعي», invoices) + admin billing views |
   | R1 | money review: property and fault-injection suites |
 
+- **Integration `saas-p2-int`** (all WPs merged, then R1's findings fixed: a billing pause is part of RESTRICT_OK, an
+  offer never ages while billing is unusable, a credit note never pays a period, no free day between the trial and the
+  paid period, every finished op's personal data scrubbed after 30 days; docs/BILLING.md is the runbook).
 - **Rollout:**
-  1. **2a:** deploy with billing off.
-  2. **2b:** live Odoo in `test` (sandbox company), with only an internal test center invoiceable.
+  1. **2a:** deploy with billing off — no new migration (0005 / 0006 are live), no env key changes; nothing visible changes.
+  2. **2b:** live Odoo in `test` (sandbox company), with only an internal test center invoiceable (`billing.testTenantIds`);
+     enforcement `shadow`.
   3. **2c:** switch to `production`; one real small payment, checked by the accountant; then invoicing opens.
-  4. Shadow mode for 14 days, then enforcement `on`.
+  4. Enforcement stays `shadow` until the reconciliation report shows ≥ 7 clean nights in production (never fewer than
+     14 days of shadow), then `on`.
 
 **Phase 3 — center websites:**
 - **Step 0 `p3-0`:** `0013` + platform `0007` (planned `0004`), center blocks and themes, public DTOs, permissions, `SITE_PATHS`, `/admin` staff entry.
