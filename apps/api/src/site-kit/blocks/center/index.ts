@@ -129,6 +129,6 @@ export function pageHead(ctx: CenterCtx, title: string, lead = '', crumbs: { lab
   const home = { label: CT.home[ctx.lang], href: centerLangPath('/', ctx.lang) };
   const trail = ctx.path === home.href ? [] : [home, ...crumbs];
   return html`<section class="page-head band band-paper" aria-labelledby="page-title"><div class="wrap">${
-    trail.length ? html`<nav class="crumbs" aria-label="${CT.breadcrumb[ctx.lang]}"><ol role="list">${trail.map((c) => html`<li><a href="${c.href}">${numText(c.label)}</a></li>`)}<li aria-current="page">${numText(title)}</li></ol></nav>` : ''}<h1 id="page-title">${
+    trail.length ? html`<nav class="crumbs" aria-label="${CT.breadcrumb[ctx.lang]}"><ol role="list">${trail.map((c) => html`<li><a href="${c.href}"><span>${numText(c.label)}</span></a></li>`)}<li aria-current="page"><span>${numText(title)}</span></li></ol></nav>` : ''}<h1 id="page-title">${
     numText(title)}</h1>${lead ? html`<p class="lead">${numText(lead)}</p>` : ''}</div></section>`;
 }

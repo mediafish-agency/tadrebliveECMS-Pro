@@ -70,7 +70,9 @@ svg.i { inline-size: 1.2em; block-size: 1.2em; flex: none; fill: none; stroke: c
 .note { margin-block-start: var(--s-5); font-size: var(--s-fs-small); }
 .empty svg.i, .note svg.i { margin-block-start: 0.3em; }
 .more { margin-block-start: var(--s-6); display: flex; justify-content: center; }
-.meta { font-size: var(--s-fs-small); color: var(--s-muted); display: flex; align-items: center; gap: var(--s-2); }
+// text with numbers is ONE inline run (a <bdi> must never be a flex item): .meta is a block, .meta-i the icon line
+.meta { font-size: var(--s-fs-small); color: var(--s-muted); }
+.meta-i { display: flex; align-items: center; gap: var(--s-2); }
 .label { font-size: var(--s-fs-caption); font-weight: 600; color: var(--s-muted); }
 .pre { white-space: pre-line; }
 
@@ -115,7 +117,7 @@ svg.i { inline-size: 1.2em; block-size: 1.2em; flex: none; fill: none; stroke: c
 /* ---------------------------------------------------------------- chips and seat badges */
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip {
-  display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; white-space: nowrap;
+  display: inline-block; padding: 2px 10px; border-radius: 999px; white-space: nowrap;
   font: 500 var(--s-fs-caption)/1.6 var(--s-font-body); background: color-mix(in srgb, var(--s-ink) 7%, var(--s-surface)); color: var(--s-ink);
 }
 .chip-accent { background: var(--s-accent-tint); }

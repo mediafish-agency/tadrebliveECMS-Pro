@@ -48,7 +48,7 @@ export function inlineLink(ctx: CenterCtx, link: SiteLink | null | undefined, cl
   const href = centerHref(ctx, link.href);
   if (!label || !href) return html``;
   const { rel, target } = linkRel(href);
-  return html`<a${attrs({ class: cls, href, rel, target })}>${numText(label)}</a>`;
+  return html`<a${attrs({ class: cls, href, rel, target })}><span>${numText(label)}</span></a>`;
 }
 
 /* ------------------------------------------------------------------ sections */

@@ -103,7 +103,7 @@ export function teacherView(ctx: CenterCtx, t: PublicTeacher): CenterViewResult 
   const courses = coursesOf(ctx, t.slug);
   const aside = html`<aside class="detail-aside card teacher-card-lg" aria-label="${ct('profileOf', lang, { name })}"><div class="teacher-face">${photo.html ? photo : avatar(name, 'avatar avatar-xl')}</div>${
     subjects.length ? html`<div><p class="label">${CT.subjects[lang]}</p><p class="chips">${subjects.map((x) => html`<span class="chip chip-accent">${numText(x)}</span>`)}</p></div>` : ''}${
-    t.yearsExperience ? html`<p class="meta">${icon('award')}<span>${experienceText(t.yearsExperience, lang)}</span></p>` : ''}${
+    t.yearsExperience ? html`<p class="meta meta-i">${icon('award')}<span>${experienceText(t.yearsExperience, lang)}</span></p>` : ''}${
     quals.length ? html`<div><p class="label">${CT.qualifications[lang]}</p><ul class="checks" role="list">${quals.map((q) => html`<li>${numText(q)}</li>`)}</ul></div>` : ''}</aside>`;
   const body = html`<div class="detail-main">${bio ? html`<h2 class="s-title"><span class="mark" aria-hidden="true"></span><span>${CT.aboutTeacher[lang]}</span></h2><div class="prose">${
     markdown(bio, lang, { idPrefix: `bio-`, imageSize: mediaSizeOf(ctx) })}</div>` : ''}${

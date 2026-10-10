@@ -60,7 +60,7 @@ export function courseFacts(ctx: CenterCtx, c: PublicCourse, o: { full?: boolean
   const row = (label: string, value: SafeHtml | string, ico: string) => html`<div><dt>${icon(ico)}<span>${label}</span></dt><dd>${value}</dd></div>`;
   const teacher = courseTeacher(ctx, c);
   const teacherValue = o.full && c.teacher.slug && ctx.m.teachers.some((t) => t.slug === c.teacher.slug)
-    ? html`<a class="link" href="${teacherPath(ctx, c.teacher.slug)}">${numText(teacher)}</a>` : numText(teacher);
+    ? html`<a class="link" href="${teacherPath(ctx, c.teacher.slug)}"><span>${numText(teacher)}</span></a>` : numText(teacher);
   const lines = slotLines(ctx, c.schedule);
   const audience = c.audience ? AUDIENCE[c.audience]?.[lang] : '';
   return html`<dl class="facts">${[
@@ -167,7 +167,7 @@ export const renderSchedule: CenterBlockRenderer<'schedule'> = ({ s, ctx, band, 
   const courses = ctx.m.courses.filter((c) => c.schedule.length);
   const noteHtml = note ? html`<p class="note">${icon('info')}<span>${numText(note)}</span></p>` : '';
   if (!courses.length) return html`${open}<div class="wrap">${head}<p class="empty">${icon('calendar-days')}<span>${CT.noSchedule[lang]}</span></p>${noteHtml}</div></section>`;
-  const courseLink = (c: PublicCourse) => html`<a class="link" href="${coursePath(ctx, c.slug)}">${numText(courseTitle(ctx, c))}</a>`;
+  const courseLink = (c: PublicCourse) => html`<a class="link" href="${coursePath(ctx, c.slug)}"><span>${numText(courseTitle(ctx, c))}</span></a>`;
 
   if (variant === 'by-grade') {
     const order = new Map(ctx.m.grades.map((g, i) => [g.id, i]));

@@ -88,7 +88,7 @@ html[lang='en'] .hero-title { line-height: 1.1; letter-spacing: -0.02em; }
 .gtab-bar label { position: relative; cursor: pointer; }
 .gtab-bar input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .gtab-bar span {
-  display: inline-flex; align-items: center; min-block-size: 44px; padding-inline: 18px; border-radius: 999px;
+  display: inline-block; padding: 11px 18px; line-height: 20px; border-radius: 999px;
   border: 1px solid var(--s-line-strong); background: var(--s-surface); font-weight: 600; font-size: var(--s-fs-small);
 }
 .gtab-bar input:checked + span { background: var(--s-ink); color: var(--s-surface); border-color: var(--s-ink); }
