@@ -1,7 +1,7 @@
 import { inject, isDevMode } from '@angular/core';
 import { Router, type Routes } from '@angular/router';
 import { AppContext } from './core/context/app-context';
-import { centerHostOnly, platformHostOnly, signupHostGuard } from './core/context/host-guards';
+import { billingOnlyAccess, centerHostOnly, platformHostOnly, signupHostGuard } from './core/context/host-guards';
 import { authGuard, guestGuard } from './core/auth/auth.guard';
 import { homeRedirectGuard } from './core/auth/home';
 import { kioskGuard, kioskLockGuard, posGuard } from './core/auth/kiosk-lock.guard';
@@ -14,6 +14,11 @@ import { unsavedChangesGuard } from './engine/form/pending-changes';
  * center host), the ONE `subscription` route (W3/W4, center hosts), and two lazy seams on the platform host that their
  * owners fill without touching this file — ADMIN_ROUTES (W1: dashboard, settings/:section, centers, plans, leads…) and
  * CONTENT_ROUTES (W2: the CMS editor under content/). Under the /admin base every path here is /admin/<path>.
+ * Phase 2 seam (p2-0, docs/SAAS-DESIGN.md §4.3): a center in `billing_only` (locked / ended) matches the paywall block
+ * first — the minimal PaywallShell (core/layout/paywall-shell.ts, B2) with the same SubscriptionPage, every other path
+ * redirected to `subscription` — so it never builds the full Shell (no SSE, badges or LMS status). Full and read_only
+ * centers keep `subscription` inside the full Shell. Only the public pages above it (login, download, signup, /r, /s)
+ * stay reachable.
  */
 export const routes: Routes = [
   // DEV-ONLY design system showcase (docs/DESIGN.md); not linked anywhere, and no route at all in a production build.
@@ -24,14 +29,25 @@ export const routes: Routes = [
   { path: 'downloads', redirectTo: 'download' }, // the installers' folder itself (Caddy serves only /downloads/<file>)
   // «إنشاء حساب لمركزك» (W3): platform host only — a center host is sent to the platform's /signup by a full page load
   { path: 'signup', canActivate: [signupHostGuard], loadComponent: () => import('./features/signup/signup.page').then((m) => m.SignupPage) },
-  { path: 'print/receipt/:id', canActivate: [authGuard], loadComponent: () => import('./features/payments/receipt-pages').then((m) => m.ReceiptPage) },
-  { path: 'print/cards', canActivate: [authGuard], loadComponent: () => import('./features/pos/cards/cards.page').then((m) => m.CardsPage) }, // «بطاقة الطالب» ?ids=|groupId=
-  // «إيصال استرداد» (the API checks payment:refund or refund:read)
-  { path: 'print/refund/:id', canActivate: [authGuard], loadComponent: () => import('./features/payments/receipt-pages').then((m) => m.RefundVoucherPage) },
   // The receipt behind a printed QR: public (no guard, no shell, no session restore: see SESSION_FREE_PATH)
   { path: 'r/:token', loadComponent: () => import('./features/payments/receipt-pages').then((m) => m.PublicReceiptPage) },
   // A student's results «الدرجات» (the link in the marks WhatsApp messages): public, like /r/:token
   { path: 's/:token', loadComponent: () => import('./features/marks/public-results.page').then((m) => m.PublicResultsPage) },
+  // «اشتراك المركز» paywall (Phase 2): a `billing_only` center reaches only the subscription page, in the minimal shell
+  {
+    path: '',
+    canMatch: [billingOnlyAccess],
+    canActivate: [authGuard],
+    loadComponent: () => import('./core/layout/paywall-shell').then((m) => m.PaywallShell),
+    children: [
+      { path: 'subscription', loadComponent: () => import('./features/subscription/subscription.page').then((m) => m.SubscriptionPage) },
+      { path: '**', redirectTo: 'subscription' },
+    ],
+  },
+  { path: 'print/receipt/:id', canActivate: [authGuard], loadComponent: () => import('./features/payments/receipt-pages').then((m) => m.ReceiptPage) },
+  { path: 'print/cards', canActivate: [authGuard], loadComponent: () => import('./features/pos/cards/cards.page').then((m) => m.CardsPage) }, // «بطاقة الطالب» ?ids=|groupId=
+  // «إيصال استرداد» (the API checks payment:refund or refund:read)
+  { path: 'print/refund/:id', canActivate: [authGuard], loadComponent: () => import('./features/payments/receipt-pages').then((m) => m.RefundVoucherPage) },
   // The reception screen «شاشة الاستقبال» (any of POS_PERMS) and the self check-in device «جهاز الحضور الذاتي»
   // (kiosk:checkin): full screen, outside the shell, each in its own lazy chunk.
   { path: 'pos', canActivate: [authGuard, posGuard], loadComponent: () => import('./features/pos/pos.page').then((m) => m.PosPage) },
