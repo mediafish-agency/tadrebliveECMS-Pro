@@ -25,7 +25,8 @@ p { text-wrap: pretty; }
 a { color: inherit; }
 :focus-visible { outline: 2px solid var(--s-focus); outline-offset: 2px; border-radius: 4px; }
 .band-ink, .band-brand { --s-focus: currentColor; }
-bdi[dir='ltr'] { font-variant-numeric: tabular-nums; }
+// a number, an amount, a time range never breaks inside
+bdi[dir='ltr'] { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .sr-only {
   position: absolute; inline-size: 1px; block-size: 1px; padding: 0; margin: -1px;
@@ -50,8 +51,6 @@ svg.i { inline-size: 1.2em; block-size: 1.2em; flex: none; fill: none; stroke: c
 .band-paper { background: var(--s-surface-2); }
 .band-ink { background: var(--s-ink); color: var(--s-on-ink); }
 .band-brand { background: var(--s-primary); color: var(--s-on-primary); }
-// sections below the fold render when they near the viewport (their style, layout and paint stay off the load)
-main > section + section { content-visibility: auto; contain-intrinsic-size: auto 720px; }
 
 .section-head { display: grid; gap: var(--s-3); max-inline-size: 760px; margin-block-end: clamp(28px, 3.4vw, 48px); }
 .section-head.center { margin-inline: auto; text-align: center; justify-items: center; }

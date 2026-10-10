@@ -44,3 +44,5 @@
 .form-success-title svg.i { inline-size: 28px; block-size: 28px; }
 .form-aside { display: grid; gap: var(--s-3); }
 .form-aside a { font-weight: 600; }
+// phone numbers are typed left to right, but line up with the other fields of an Arabic form
+[dir='rtl'] .field input[dir='ltr'] { text-align: right; }

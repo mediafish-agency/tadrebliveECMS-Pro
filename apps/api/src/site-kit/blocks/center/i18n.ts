@@ -159,8 +159,11 @@ export function time12(hhmm: string, lang: Lang): string {
   return `${h12}:${String(m).padStart(2, '0')} ${mark}`;
 }
 
-/** A time range as ONE left-to-right isolate («4:00 م – 5:30 م»). */
-export const timeRange = (start: string, end: string, lang: Lang): SafeHtml => num(`${time12(start, lang)} – ${time12(end, lang)}`);
+/**
+ * A time range as ONE left-to-right isolate («4:00 م – 5:30 م»), each time its own isolate inside it: «م» is an Arabic
+ * letter, and without the inner isolates the bidi algorithm would reorder «م – 5:30 م» inside the range.
+ */
+export const timeRange = (start: string, end: string, lang: Lang): SafeHtml => html`<bdi dir="ltr">${num(time12(start, lang))} – ${num(time12(end, lang))}</bdi>`;
 
 /** 'YYYY-MM-DD' → «15 أكتوبر 2026» / «15 October 2026» (numbers isolated); '' → nothing. */
 export function dateText(iso: string, lang: Lang): SafeHtml {

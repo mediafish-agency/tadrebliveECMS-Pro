@@ -720,6 +720,22 @@
   // Everything below finds its markup only on a center site's pages (site-kit/blocks/center/**): the platform's pages
   // carry none of these hooks, so nothing changes there.
 
+  // the header of a center page: the menu takes over when the desktop row does not fit (center.css `nav-fold`)
+  const headerRow = /** @type {HTMLElement | null} */ (d.documentElement.dataset['theme'] ? d.querySelector('.site-header .wrap') : null);
+  const mainNav = headerRow && headerRow.querySelector('.main-nav');
+  if (headerRow && mainNav) {
+    const root = d.documentElement;
+    const fit = () => {
+      root.classList.remove('nav-fold');
+      if (getComputedStyle(mainNav).display !== 'none' && headerRow.scrollWidth > headerRow.clientWidth + 1) root.classList.add('nav-fold');
+    };
+    fit();
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
+    let refit;
+    addEventListener('resize', () => { clearTimeout(refit); refit = setTimeout(fit, 120); });
+    if (d.fonts) d.fonts.ready.then(fit).catch(() => undefined);
+  }
+
   // the inquiry / registration form «طلبات الالتحاق»: the time trap token, the JSON post, inline errors, the success in
   // place; without this script the form posts to API.publicSite.inquiriesForm and the API answers 303 with ?sent=1 / ?error=
   for (const form of /** @type {NodeListOf<HTMLFormElement>} */ (d.querySelectorAll('form[data-inquiry-form]'))) {

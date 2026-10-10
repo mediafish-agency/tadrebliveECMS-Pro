@@ -12,12 +12,12 @@ html[lang='en'] .hero-title { line-height: 1.1; letter-spacing: -0.02em; }
   display: inline-flex; align-items: center; gap: 10px; padding: 6px 14px; border-radius: 999px;
   background: var(--s-surface); box-shadow: var(--s-ring); font-size: var(--s-fs-small); font-weight: 600; color: var(--s-ink);
 }
-.eyebrow .mark { font-size: 15px; }
+.eyebrow .mark { font-size: 22px; }
 .hero-badges { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-5); color: var(--s-ink-2); font-size: var(--s-fs-small); }
 .hero-badges li { display: inline-flex; align-items: center; gap: 8px; }
 .hero-badges svg.i { color: var(--s-accent); inline-size: 20px; block-size: 20px; }
 .hero-media { position: relative; }
-.hero-img { inline-size: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: calc(var(--s-card-radius) + 8px); box-shadow: var(--s-elev-3); }
+.hero-img { inline-size: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: calc(var(--s-card-radius) * 1.4); box-shadow: var(--s-elev-3); }
 .hero-center { display: grid; gap: var(--s-7); justify-items: center; text-align: center; }
 .hero-center .hero-copy { justify-items: center; }
 .hero-center .hero-title { max-inline-size: 16em; }
@@ -36,7 +36,6 @@ html[lang='en'] .hero-title { line-height: 1.1; letter-spacing: -0.02em; }
 .hero-image { --s-focus: #fff; }
 @media (max-width: 900px) {
   .hero-grid { grid-template-columns: minmax(0, 1fr); }
-  .hero-split .hero-media { order: -1; }
   .hero-img { aspect-ratio: 16 / 10; }
 }
 
@@ -114,6 +113,15 @@ html[lang='en'] .hero-title { line-height: 1.1; letter-spacing: -0.02em; }
 .teacher-rows .teacher .card-body { align-items: flex-start; }
 .teacher-rows .teacher .chips { justify-content: flex-start; }
 .teacher-rows .avatar-l { inline-size: 64px; block-size: 64px; font-size: 26px; }
+// two teachers per row on a phone: a smaller face, the same card
+@media (max-width: 560px) {
+  .c-teachers .cards-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
+  .c-teachers .cards-4 .teacher-face { padding-block-start: var(--s-5); }
+  .c-teachers .cards-4 .avatar-l, .c-teachers .cards-4 .teacher-photo { inline-size: 64px; block-size: 64px; font-size: 26px; }
+  .c-teachers .cards-4 .card-body { padding: var(--s-3) var(--s-3) var(--s-4); }
+  .c-teachers .cards-4 .card-title { font-size: 17px; }
+  .c-teachers .cards-4 .card-text { font-size: var(--s-fs-small); }
+}
 
 /* ---------------------------------------------------------------- schedule */
 .sched-week { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: var(--s-4); }
@@ -128,11 +136,13 @@ html[lang='en'] .hero-title { line-height: 1.1; letter-spacing: -0.02em; }
 .sched-day .meta { font-size: var(--s-fs-caption); }
 .sched-grades { display: grid; gap: var(--s-7); }
 .sched-grade h3 { font-size: var(--s-fs-title); margin-block-end: var(--s-3); }
-.sched-table { inline-size: 100%; border-collapse: collapse; font-size: var(--s-fs-small); background: var(--s-surface); border-radius: var(--s-card-radius); overflow: hidden; box-shadow: var(--s-ring); }
+.sched-table { inline-size: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--s-fs-small); background: var(--s-surface); border-radius: var(--s-card-radius); overflow: hidden; box-shadow: var(--s-ring); }
 .sched-table :is(th, td) { padding: 12px 16px; text-align: start; vertical-align: top; border-block-end: 1px solid var(--s-line); }
 .sched-table thead th { background: var(--s-surface-2); font-size: var(--s-fs-caption); color: var(--s-muted); font-weight: 600; }
 .sched-table tbody tr:last-child :is(th, td) { border-block-end: 0; }
 .sched-table tbody th { font-weight: 600; }
+.sched-grade .sched-table thead th:nth-child(1) { inline-size: 40%; }
+.sched-grade .sched-table thead th:nth-child(2) { inline-size: 24%; }
 @media (max-width: 640px) {
   .sched-table :is(th, td) { padding: 10px; }
   .sched-table thead { display: none; }
@@ -205,7 +215,7 @@ html[lang='en'] .quote blockquote p::before { content: '“'; } html[lang='en'] 
 }
 .faq summary::-webkit-details-marker { display: none; }
 // a down / up chevron (vertical: physical on purpose)
-.faq summary::after { content: ''; flex: none; inline-size: 10px; block-size: 10px; border-inline-end: 2px solid currentColor; border-block-end: 2px solid currentColor; rotate: 45deg; translate: 0 -3px; }
+.faq summary::after { content: ''; flex: none; inline-size: 10px; block-size: 10px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; rotate: 45deg; translate: 0 -3px; }
 .faq details[open] summary::after { rotate: 225deg; translate: 0 3px; }
 .faq-a { padding-block-end: var(--s-5); color: var(--s-ink-2); }
 .faq-grid { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: clamp(32px, 5vw, 80px); align-items: start; }
