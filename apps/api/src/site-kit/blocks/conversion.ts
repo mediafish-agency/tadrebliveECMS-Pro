@@ -9,8 +9,8 @@
  *    URL's `utm_*` / `gclid` / `fbclid` ride along as hidden fields (docs/SITE.md). No `formToken` without JS: the API
  *    accepts a missing time-trap token (a cached page cannot carry one).
  */
-import { API, GOVERNORATES, LEAD_LIMITS, STUDENTS_RANGE_OPTIONS, TRACKING_QUERY_KEYS } from '@ecms/shared';
-import { attrs, html, type SafeHtml } from '../html.js';
+import { API, GOVERNORATES, LEAD_LIMITS, STUDENTS_RANGE_OPTIONS, TRACKING_QUERY_KEYS, type Lang } from '@ecms/shared';
+import { attrs, html, join, type SafeHtml } from '../html.js';
 import { t, tl, type ChromeKey } from '../i18n.js';
 import { icon } from '../icons.js';
 import { numText } from '../num.js';
@@ -81,6 +81,16 @@ function textarea(id: string, name: string, label: string, o: { required?: boole
 const TIME_KEYS: [string, ChromeKey][] = [['any', 'timeAny'], ['morning', 'timeMorning'], ['evening', 'timeEvening']];
 const TOPIC_KEYS: [string, ChromeKey][] = [['system', 'topicSystem'], ['pricing', 'topicPricing'], ['payments', 'topicPayments'], ['partnership', 'topicPartner'], ['other', 'topicOther']];
 
+/**
+ * A lead form's success text: its `{{phone}}` (the copy deck's «على رقم {{phone}}») becomes a slot that site.js fills
+ * with the number just sent; without JS the 303 back to `?sent=1` never names the number, so the slot keeps a neutral
+ * «المحمول الذي أدخلته». The template is never shown raw.
+ */
+export function leadSuccessText(text: string, lang: Lang): SafeHtml {
+  const slot = html`<bdi data-lead-phone>${t('successPhone', lang)}</bdi>`;
+  return join(text.split('{{phone}}').flatMap((part, i) => (i === 0 ? [numText(part)] : [slot, numText(part)])));
+}
+
 export const renderLeadForm: BlockRenderer<'lead-form'> = ({ s, ctx, band, variant }) => {
   const d = s.data;
   const { lang } = ctx;
@@ -93,7 +103,7 @@ export const renderLeadForm: BlockRenderer<'lead-form'> = ({ s, ctx, band, varia
 
   const sent = ctx.query['sent'] === '1';
   const error = ctx.query['error'];
-  const success = html`<div class="form-success" data-form-success tabindex="-1"${sent ? '' : html` hidden`}><p class="form-success-title">${icon('circle-check')}<span>${f(demo ? 'successDemo' : 'successContact')}</span></p><p>${numText(tl(d.successText, lang))}</p><p>${f('successNext')}</p><div class="actions">${
+  const success = html`<div class="form-success" data-form-success tabindex="-1"${sent ? '' : html` hidden`}><p class="form-success-title">${icon('circle-check')}<span>${f(demo ? 'successDemo' : 'successContact')}</span></p><p>${leadSuccessText(tl(d.successText, lang), lang)}</p><p>${f('successNext')}</p><div class="actions">${
     button(ctx, { label: { ar: t('ctaTrial', 'ar'), en: t('ctaTrial', 'en') }, href: '/signup' }, 'primary', '')}${button(ctx, { label: { ar: t('successBack', 'ar'), en: t('successBack', 'en') }, href: '/' }, 'secondary', '')}</div></div>`;
 
   const governorates = GOVERNORATES.map((g) => ({ value: g.value, label: g.label[lang] }));

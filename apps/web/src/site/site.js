@@ -527,6 +527,11 @@
         if (r.ok) {
           form.hidden = true;
           if (success) {
+            // «على رقم {{phone}}»: the number just sent, left to right (the renderer's slot)
+            for (const slot of success.querySelectorAll('[data-lead-phone]')) {
+              slot.textContent = body.phone;
+              slot.setAttribute('dir', 'ltr');
+            }
             success.hidden = false;
             success.focus();
           }

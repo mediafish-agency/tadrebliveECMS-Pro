@@ -15,6 +15,7 @@ import * as bento from '../../src/site-kit/mocks/bento.js';
 import * as screens from '../../src/site-kit/mocks/screens.js';
 import * as steps from '../../src/site-kit/mocks/steps.js';
 import { ICONS } from '../../src/site-kit/icons.js';
+import { leadSuccessText } from '../../src/site-kit/blocks/conversion.js';
 
 /** The `<main>` of a rendered document. */
 /** The copy deck's example center, drawn in the mock screens (a reserved slug: kept out of literal hosts, reserved-slugs.spec). */
@@ -129,6 +130,16 @@ describe('blocks', () => {
     expect(priced).toContain('href="/signup?plan=standard&amp;period=month"');
     const en = renderPlatformPage(live(page(docOf([cards])), { lang: 'en', path: '/en/pricing', plans: plans(true) })).html;
     expect(en).toContain('<bdi dir="ltr"><small>EGP</small> 1,140</bdi>');
+  });
+
+  it('never shows a lead form success text\'s {{phone}} raw: a slot site.js fills, a neutral wording without JS (Q1)', () => {
+    const ar = leadSuccessText('سيتواصل معك فريق المبيعات على رقم {{phone}} لتحديد موعد العرض.', 'ar').html;
+    expect(ar).not.toContain('{{');
+    expect(ar).toContain('على رقم <bdi data-lead-phone>المحمول الذي أدخلته</bdi> لتحديد موعد العرض.');
+    const en = leadSuccessText('{{phone}} gets a call within 1 day; {{phone}} again.', 'en').html;
+    expect(en.match(/data-lead-phone/g)).toHaveLength(2);
+    expect(en.startsWith('<bdi data-lead-phone>the number you entered</bdi>')).toBe(true);
+    expect(leadSuccessText('Our team will call you within one working day.', 'en').html).not.toContain('data-lead-phone');
   });
 
   it('counts the trial days with the Arabic counted-noun forms (docs/ARABIC-STYLE.md rule 10), the number an isolate', () => {

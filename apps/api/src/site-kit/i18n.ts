@@ -116,6 +116,8 @@ export const CHROME = {
   eServer: l('حدث خطأ. حاول مرة أخرى، أو راسلنا عبر واتساب.', 'Something went wrong. Try again, or message us on WhatsApp.'),
   eInvalid: l('بعض البيانات غير صحيحة. راجع الحقول وحاول مرة أخرى.', 'Some details are not valid. Check the fields and try again.'),
   successNext: l('في انتظار ذلك، يمكنك أن تبدأ تجربتك المجانية الآن.', 'In the meantime, you can start your free trial now.'),
+  /** what a success text's {{phone}} says until site.js puts the number sent in it (the no-JS post never names it back) */
+  successPhone: l('المحمول الذي أدخلته', 'the number you entered'),
   successBack: l('العودة إلى الصفحة الرئيسية', 'Back to the home page'),
   waDemo: l('السلام عليكم، أرغب في حجز عرض توضيحي لنظام ECMS Pro لمركزي.', 'Hello, I would like to book an ECMS Pro demo for my center.'),
   waSales: l('السلام عليكم، لديّ سؤال عن نظام ECMS Pro.', 'Hello, I have a question about ECMS Pro.'),
