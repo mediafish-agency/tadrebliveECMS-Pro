@@ -14,7 +14,7 @@
  *      pulls get_invoice → paid → the subscription is extended through SubscriptionPaymentSink;
  *   6. optional (--extended): a second center checks out monthly then yearly before paying (the monthly invoice is
  *      cancelled in Odoo, plan_change), pays with a Demo «pending» payment, sees the pending reference, cancels it
- *      «إلغاء الرقم المرجعي» and pays by card;
+ *      «إلغاء الرقم المرجعي» and pays by card; the console credits half of the first (paid) invoice and resyncs it;
  *   7. optional (--otp <phone>): a real send_otp and one resend to that phone through «إرسال رمز تجريبي».
  *
  *   node scripts/test/odoo-billing-smoke.mjs --admin-email a@b.c --owner-phone 01012345678 [--api http://127.0.0.1:3321]
@@ -267,6 +267,16 @@ try {
         if (Date.now() > until) throw new Error(`not active (${s.state})`);
         await sleep(3000);
       }
+    });
+    await step('extended: console «إشعار دائن» (half) on the paid invoice → an Odoo credit note; «مزامنة»', async () => {
+      const id = await invoiceId();
+      const cr = expectOk(await call('POST', `/api/platform/billing/invoices/${id}/credit`, { token: admin, body: { reason: 'smoke: a partial refund', amount: round2(invoice.amountGross / 2) } }), 'credit');
+      const op = cr.ops.find((o) => o.kind === 'credit_invoice');
+      if (op?.state !== 'done') throw new Error(`credit op ${op?.state} ${op?.lastError ?? ''}`);
+      const rs = expectOk(await call('POST', `/api/platform/billing/invoices/${id}/resync`, { token: admin, body: { reason: 'smoke: check' } }), 'resync');
+      if (rs.invoice.state !== 'paid') throw new Error(`after the credit the invoice is ${rs.invoice.state} (a paid invoice stays paid)`);
+      if (JSON.stringify(rs).includes('access_token')) throw new Error('a token leaked into the console answer');
+      return `credit note ${op.opKey.split('-').pop()} done · invoice stays ${rs.invoice.state} (refund by hand: billing_refund_manual) · odoo ${rs.invoice.odooPaymentState}`;
     });
   }
 
