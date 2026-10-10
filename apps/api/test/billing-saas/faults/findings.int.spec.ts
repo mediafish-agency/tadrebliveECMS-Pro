@@ -372,23 +372,38 @@ describe.skipIf(!h.up)('R1 findings (repros)', () => {
     Logger.overrideLogger(['log', 'error', 'warn', 'debug', 'verbose']);
     Logger.overrideLogger({ log: cap, error: cap, warn: cap, debug: cap, verbose: cap });
     const c = await openInvoice();
-    h.odoo.fake.callbackSettings.hold = true; // the nightly run finds the payment
+    const other = await openInvoice();
+    h.odoo.fake.callbackSettings.hold = true; // the nightly run finds the payments
     h.odoo.fake.pay(c.ref);
+    h.odoo.fake.pay(other.ref);
     const token = h.odoo.fake.invoices.get(c.ref)!.token;
     await platformDb().execute(sql.raw(`
       create or replace function r1_fail() returns trigger language plpgsql as $$
       begin raise exception 'r1 injected' using errcode = '40001'; end $$;
       drop trigger if exists r1_fail on billing_invoices;
-      create trigger r1_fail before update on billing_invoices for each row when (new.pdf_url is distinct from old.pdf_url) execute function r1_fail();`));
-    const jobs = h.app.get(BillingJobs);
+      create trigger r1_fail before update on billing_invoices for each row when (new.pdf_url is distinct from old.pdf_url and new.id = ${c.id})
+        execute function r1_fail();`));
+    let run;
     try {
-      (jobs as unknown as { every(name: string, ms: number, fn: () => Promise<unknown>): void }).every('r1-reconcile', 10, () => h.app.get(BillingReconciler).run());
-      for (let i = 0; i < 100 && !jobStatuses().find((j) => j.name === 'r1-reconcile')?.lastRunAt; i++) await new Promise((r) => setTimeout(r, 20));
+      run = await h.app.get(BillingReconciler).run();
     } finally {
-      jobs.onModuleDestroy();
       await platformDb().execute(sql`drop trigger if exists r1_fail on billing_invoices`);
     }
-    const status = jobStatuses().find((j) => j.name === 'r1-reconcile');
+    // one invoice failing never ends the night: the other one is compared and fixed; the run is not clean
+    expect(run).toMatchObject({ ok: false, error: 'invoices_failed:1', fixed: 1 });
+    expect((await invoiceById(platformDb(), other.id))!.state).toBe('paid');
+    expect((await invoiceById(platformDb(), c.id))!.state).toBe('open');
+    expect(lines.join('\n')).toContain('invoice not compared');
+    // a job whose query fails with the token as a bound parameter (a DrizzleQueryError carries it in its message)
+    const jobs = h.app.get(BillingJobs);
+    try {
+      (jobs as unknown as { every(name: string, ms: number, fn: () => Promise<unknown>): void })
+        .every('r1-fail', 10, () => platformDb().execute(sql`select ${`https://odoo.example/my/invoices/1?access_token=${token}`}::int`));
+      for (let i = 0; i < 100 && !jobStatuses().find((j) => j.name === 'r1-fail')?.lastRunAt; i++) await new Promise((r) => setTimeout(r, 20));
+    } finally {
+      jobs.onModuleDestroy();
+    }
+    const status = jobStatuses().find((j) => j.name === 'r1-fail');
     expect(status?.ok).toBe(false); // it did fail…
     expect(lines.join('\n')).toContain('billing job failed');
     expect(lines.join('\n')).not.toContain(token); // …without the token

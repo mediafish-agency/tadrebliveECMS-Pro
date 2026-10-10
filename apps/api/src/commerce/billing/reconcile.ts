@@ -25,6 +25,7 @@ import {
   type OdooInvoice, type SaasReconcileMismatch,
 } from '@ecms/shared';
 import { sql } from 'drizzle-orm';
+import { loggableError } from '../../core/http/all-exceptions.filter.js';
 import { runInPlatformTx } from '../../core/tenancy/tenant-context.js';
 import { platformDb } from '../../db/platform-db.js';
 import { raiseOpsAlert } from '../../platform/ops-alerts.js';
@@ -119,6 +120,7 @@ export class BillingReconciler {
     if (!client) return finish(false, 'not_configured');
     const since = new Date(now.getTime() - SAAS_BILLING_LIMITS.reconcileLookbackDays * 86_400_000);
     const list = await invoicesWhere(platformDb(), sql`environment = ${env} and state not in ('pending', 'failed') and (state = 'open' or updated_at > ${since})`, 10_000);
+    let failedInvoices = 0;
     for (let i = 0; i < list.length; i += SAAS_BILLING_LIMITS.getInvoicesMax) {
       const batch = list.slice(i, i + SAAS_BILLING_LIMITS.getInvoicesMax);
       let res;
@@ -133,16 +135,25 @@ export class BillingReconciler {
       const byRef = new Map(res.data!.invoices.map((x) => [x.ecms_invoice_ref, x]));
       for (const inv of batch) {
         out.compared++;
-        await this.one(inv, byRef.get(inv.ref) ?? null, out);
+        try {
+          await this.one(inv, byRef.get(inv.ref) ?? null, out);
+        } catch (e) {
+          // one invoice's failure (a deadlock, a sink error) never ends the night for the others; the run is not clean
+          failedInvoices++;
+          this.log.warn({ msg: 'billing reconciliation: invoice not compared', invoiceId: inv.id, err: e instanceof Error ? loggableError(e).msg : String(e) });
+        }
       }
     }
-    return finish(true);
+    return failedInvoices ? finish(false, `invoices_failed:${failedInvoices}`) : finish(true);
   }
 
   private async one(listed: InvoiceRow, odoo: OdooInvoice | null, out: ReconcileResult): Promise<void> {
     await runInPlatformTx(async (tx) => {
       const inv = await lockInvoice(tx, listed.id);
       if (!inv) return;
+      // ECMS moved since the listing (a doorbell applied a payment, a void): Odoo's answer may predate it — compared
+      // again next night, never reported from a stale pair
+      if (inv.state !== listed.state) return;
       const c = compareInvoice(inv, odoo);
       let fixed = false;
       if (c.fix && odoo) {
