@@ -15,6 +15,7 @@ import { normalizeHost } from '../core/tenancy/host.js';
 import { deriveSiteKey } from '../site-kit/api.js';
 import { loadWebAssets, resolveWebDist } from './assets.js';
 import { HtmlCache, PayloadCache } from './cache.js';
+import { createCenterSiteHandler } from './center-handler.js';
 import { createSitePool, PgSiteSource } from './db.js';
 import { WindowLimiter } from './limiter.js';
 import { createSiteServer } from './server.js';
@@ -36,13 +37,18 @@ if (!siteKey) log('warn', 'ecms-site: ECMS_SECRET_KEY is not set; /__site/purge 
 const pool = createSitePool();
 const store = new SiteStore(new PgSiteSource(pool));
 const html = new HtmlCache(e.SITE_CACHE_MB * 1024 * 1024);
+const payloads = new PayloadCache();
+const platformHost = normalizeHost(e.PLATFORM_HOST) ?? e.PLATFORM_HOST;
+const tenantBaseDomain = e.TENANT_BASE_DOMAIN.toLowerCase();
 
 const server = createSiteServer({
-  store, html, payloads: new PayloadCache(), assets, siteKey,
-  platformHost: normalizeHost(e.PLATFORM_HOST) ?? e.PLATFORM_HOST, tenantBaseDomain: e.TENANT_BASE_DOMAIN.toLowerCase(), production, devWebPort: e.DEV_WEB_PORT,
+  store, html, payloads, assets, siteKey,
+  platformHost, tenantBaseDomain, production, devWebPort: e.DEV_WEB_PORT,
   devStatic: production ? null : { filesDir: e.FILES_DIR },
   limits: { signin: new WindowLimiter(20, 60_000), search: new WindowLimiter(30, 60_000) },
   log,
+  // Phase 3: the center sites (S2); every failure there falls back to the SPA index (site/center-seam.ts)
+  center: createCenterSiteHandler({ pool, payloads, html, assets, production, platformHost, tenantBaseDomain, log }),
 });
 
 /** Load until the DB answers (the port stays closed meanwhile), then keep polling the epoch. */

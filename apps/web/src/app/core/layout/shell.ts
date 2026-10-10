@@ -1,11 +1,12 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DOCUMENT, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal } from '@angular/core';
+import { APP_BASE_HREF } from '@angular/common';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, NavigationStart, Router, RouterOutlet } from '@angular/router';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { filter, map } from 'rxjs';
 import { AppContext } from '../context/app-context';
 import { AuthService } from '../auth/auth.service';
-import { landingUrl, platformHome } from '../auth/home';
+import { landingUrl, platformHome, staffEntryHref } from '../auth/home';
 import { UserPrefs } from '../prefs/user-prefs.service';
 import { ThemeService } from '../theme/theme.service';
 import { Toast } from '../feedback/toast.service';
@@ -84,6 +85,8 @@ export class Shell {
   private pageTitle = inject(PageTitle);
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
   private injector = inject(Injector);
+  private document = inject(DOCUMENT);
+  private baseHref = inject(APP_BASE_HREF, { optional: true }) ?? '/';
 
   readonly isMobile = toSignal(inject(BreakpointObserver).observe(MOBILE_QUERY).pipe(map((s) => s.matches)), {
     initialValue: typeof matchMedia === 'function' && matchMedia(MOBILE_QUERY).matches,
@@ -157,7 +160,10 @@ export class Shell {
       void this.router.navigateByUrl(platformHome(this.auth.user()), { replaceUrl: true });
     } else if (first) {
       const home = landingUrl(false, this.prefs.settings());
-      if (home !== '/') void this.router.navigateByUrl(home, { replaceUrl: true });
+      // a center with its website on: the app opened at the root's `/` moves to the staff entry `/admin` (Phase 3)
+      const href = staffEntryHref(home, { isPlatform: false, siteEnabled: this.ctx.siteEnabled(), baseHref: this.baseHref });
+      if (href) this.document.location.replace(href);
+      else if (home !== '/') void this.router.navigateByUrl(home, { replaceUrl: true });
     }
   }
 

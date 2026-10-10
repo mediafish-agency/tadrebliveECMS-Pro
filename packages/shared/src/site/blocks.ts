@@ -2,7 +2,9 @@
  * The PLATFORM block catalog (docs/SAAS-DESIGN.md §1.1, §5.2): one zod schema, field UI hints and defaults per block.
  * It drives three things — the renderer's validation (site-kit), the inspector forms the Angular editor generates
  * (shared/site-editor), and server-side validation when a draft is saved or published (cms). Center blocks are Phase 3
- * (site/center-blocks.ts, p3-0).
+ * (site/center-blocks.ts, p3-0): they are built with the same helpers (blockField, blockOptions, defineBlock) and the
+ * same section / page-doc builders (sectionSchemaOf, pageDocSchemaOf), and both catalogs implement `BlockCatalog`, the
+ * one shape the editor, the API's save / publish checks and the renderer take.
  *
  * Rules:
  *  - every text field is bilingual `L` ({ar, en}); drafts may hold empty strings, publish checks completeness
@@ -123,8 +125,11 @@ export interface BlockDef<T = unknown> {
   fields: readonly BlockField[];
   schema: z.ZodType<T>;
   defaults: () => T;
-  /** filled from live data at render time (plans, posts…), not only from the section */
-  dataBound?: 'pricing' | 'faq' | 'posts' | 'help';
+  /**
+   * filled from live data at render time, not only from the section: plans, posts… (platform); the center's public
+   * catalog — courses, teachers, schedule — its contact details and its inquiry form (center, site/center-blocks.ts)
+   */
+  dataBound?: 'pricing' | 'faq' | 'posts' | 'help' | 'courses' | 'teachers' | 'schedule' | 'contact' | 'inquiry';
   /** a site-wide block (lives in a global, not in a page) */
   global?: boolean;
 }
@@ -134,6 +139,9 @@ const f = (key: string, kind: BlockFieldKind, ar: string, en: string, extra: Par
   key, kind, label: l(ar, en), ...(kind === 'text' || kind === 'textarea' || kind === 'markdown' ? { bilingual: true } : {}), ...extra,
 });
 const def = <S extends z.ZodType>(d: Omit<BlockDef<z.infer<S>>, 'schema'> & { schema: S }): BlockDef<z.infer<S>> => d as BlockDef<z.infer<S>>;
+
+/** The catalog-building helpers (exported for site/center-blocks.ts; the platform catalog below uses them as f / opts / def). */
+export { f as blockField, opts as blockOptions, def as defineBlock, emptyL as emptyLText, l as bilingualText };
 
 const TITLE = (max = 120) => f('title', 'text', 'العنوان', 'Title', { max });
 const SUBTITLE = (max = 300) => f('subtitle', 'textarea', 'النص التمهيدي', 'Subtitle', { max });
@@ -584,14 +592,22 @@ const sectionBase = {
   design: sectionDesignSchema.optional(),
 };
 
-const sectionSchemas = PAGE_BLOCK_TYPES.map((type) => {
-  const b = SITE_BLOCKS[type] as BlockDef;
-  const variants = b.variants.map((v) => v.value) as [string, ...string[]];
-  return z.object({ ...sectionBase, type: z.literal(type), variant: z.enum(variants).optional(), data: b.schema });
-});
+/**
+ * The section schema of a catalog: `{ id, type, variant?, anchor?, hidden?, design?, data }` for each of `types`
+ * (a discriminated union on `type`; an unknown type is refused). Used for the platform catalog here and the center
+ * catalog (site/center-blocks.ts).
+ */
+export function sectionSchemaOf(blocks: Readonly<Record<string, BlockDef>>, types: readonly string[]) {
+  const schemas = types.map((type) => {
+    const b = blocks[type]!;
+    const variants = b.variants.map((v) => v.value) as [string, ...string[]];
+    return z.object({ ...sectionBase, type: z.literal(type), variant: z.enum(variants).optional(), data: b.schema });
+  });
+  return z.discriminatedUnion('type', schemas as unknown as [typeof schemas[number], ...typeof schemas]);
+}
 
 /** One section of a page: `{ id, type, variant?, anchor?, hidden?, design?, data }`; an unknown `type` is refused. */
-export const siteSectionSchema = z.discriminatedUnion('type', sectionSchemas as unknown as [typeof sectionSchemas[number], ...typeof sectionSchemas]);
+export const siteSectionSchema = sectionSchemaOf(SITE_BLOCKS as unknown as Readonly<Record<string, BlockDef>>, PAGE_BLOCK_TYPES);
 
 export interface SiteSection<T extends SiteBlockType = SiteBlockType> {
   id: string;
@@ -623,18 +639,26 @@ export function utf8Bytes(s: string): number {
 /** UTF-8 size of a JSON document (the page limit and the DB CHECK count bytes, not characters). */
 export const jsonBytes = (doc: unknown): number => utf8Bytes(JSON.stringify(doc) ?? '');
 
-/** A page draft or published version: `{ sections, seo }`, at most 40 sections and 256 KB. */
-export const sitePageDocSchema = z.object({
-  sections: z.array(siteSectionSchema).max(SITE_DOC_LIMITS.maxSections),
-  seo: siteSeoSchema,
-}).superRefine((doc, ctx) => {
-  if (jsonBytes(doc) > SITE_DOC_LIMITS.maxBytes) ctx.addIssue({ code: 'custom', message: 'cms_doc_too_large', path: [] });
-  const ids = new Set<string>();
-  doc.sections.forEach((s, i) => {
-    if (ids.has(s.id)) ctx.addIssue({ code: 'custom', message: 'duplicate_section_id', path: ['sections', i, 'id'] });
-    ids.add(s.id);
+/**
+ * The page-document schema over a section schema: `{ sections, seo }`, at most `limits.maxSections` sections and
+ * `limits.maxBytes` UTF-8 bytes, unique section ids (issues `cms_doc_too_large`, `duplicate_section_id`).
+ */
+export function pageDocSchemaOf<S extends z.ZodType<{ id: string }>>(section: S, limits: { maxSections: number; maxBytes: number } = SITE_DOC_LIMITS) {
+  return z.object({
+    sections: z.array(section).max(limits.maxSections),
+    seo: siteSeoSchema,
+  }).superRefine((doc, ctx) => {
+    if (jsonBytes(doc) > limits.maxBytes) ctx.addIssue({ code: 'custom', message: 'cms_doc_too_large', path: [] });
+    const ids = new Set<string>();
+    (doc.sections as { id: string }[]).forEach((s, i) => {
+      if (ids.has(s.id)) ctx.addIssue({ code: 'custom', message: 'duplicate_section_id', path: ['sections', i, 'id'] });
+      ids.add(s.id);
+    });
   });
-});
+}
+
+/** A page draft or published version: `{ sections, seo }`, at most 40 sections and 256 KB. */
+export const sitePageDocSchema = pageDocSchemaOf(siteSectionSchema);
 
 export interface SitePageDoc {
   sections: SiteSection[];
@@ -684,8 +708,13 @@ const blank = (v: unknown, lang: 'ar' | 'en'): boolean => {
  * dot; publish refuses them for each offered language unless the section is hidden in it.
  */
 export function missingRequired(section: Pick<SiteSection, 'type' | 'variant' | 'data' | 'hidden'>, lang: 'ar' | 'en'): string[] {
-  if (section.hidden?.[lang] || !isSiteBlockType(section.type)) return [];
-  const block = SITE_BLOCKS[section.type] as BlockDef;
+  return missingRequiredIn(SITE_BLOCKS as unknown as Readonly<Record<string, BlockDef>>, section, lang);
+}
+
+/** missingRequired over any catalog (the center catalog's centerMissingRequired is this over CENTER_BLOCKS). */
+export function missingRequiredIn(blocks: Readonly<Record<string, BlockDef>>, section: SectionLike, lang: 'ar' | 'en'): string[] {
+  if (section.hidden?.[lang] || !Object.prototype.hasOwnProperty.call(blocks, section.type)) return [];
+  const block = blocks[section.type]!;
   const variant = section.variant ?? block.variants[0]?.value;
   const out: string[] = [];
   const walk = (fields: readonly BlockField[], data: Record<string, unknown>, prefix: string) => {
@@ -708,3 +737,64 @@ export function missingRequired(section: Pick<SiteSection, 'type' | 'variant' | 
   walk(block.fields, section.data as Record<string, unknown>, '');
   return out;
 }
+
+/* ------------------------------------------------------------------ the catalog seam (p3-0) */
+
+/** What the catalog-generic helpers read of a section (platform or center). */
+export interface SectionLike {
+  type: string;
+  variant?: string;
+  data: unknown;
+  hidden?: { ar: boolean; en: boolean };
+}
+
+/** A section of either catalog, as the editor holds it (the catalog's own type narrows `type` / `data`). */
+export interface AnySection {
+  id: string;
+  type: string;
+  variant?: string;
+  anchor?: string | null;
+  hidden?: { ar: boolean; en: boolean };
+  design?: z.infer<typeof sectionDesignSchema>;
+  data: unknown;
+}
+
+/** A page document of either catalog: `{ sections, seo }`. */
+export interface AnyPageDoc<S extends AnySection = AnySection> {
+  sections: S[];
+  seo: z.infer<typeof siteSeoSchema>;
+}
+
+/**
+ * One block catalog, as every consumer takes it (p3-0): the site editor (W2's for the platform, W5's for centers:
+ * `shared/site-editor` is given the catalog of its scope), the API's save / publish checks (A2 / A5) and the renderers
+ * (S1 / S2). `PLATFORM_BLOCK_CATALOG` (here) and `CENTER_BLOCK_CATALOG` (site/center-blocks.ts) implement it.
+ */
+export interface BlockCatalog<S extends AnySection = AnySection, D extends AnyPageDoc<S> = AnyPageDoc<S>> {
+  readonly scope: 'platform' | 'center';
+  /** every block of the catalog by type (incl. site-wide globals such as the platform's announcement bar) */
+  readonly blocks: Readonly<Record<string, BlockDef>>;
+  /** the blocks a page may contain, in catalog order («إضافة قسم») */
+  readonly pageBlockTypes: readonly string[];
+  readonly limits: { readonly maxSections: number; readonly maxBytes: number };
+  isBlockType(t: unknown): boolean;
+  /** a new section of `type` with its defaults and first variant */
+  newSection(type: string, id?: string): S;
+  parseSection(input: unknown): z.ZodSafeParseResult<S>;
+  parsePageDoc(input: unknown): z.ZodSafeParseResult<D>;
+  /** required fields left empty for `lang` (dotted paths), as missingRequired */
+  missingRequired(section: SectionLike, lang: 'ar' | 'en'): string[];
+}
+
+/** The platform (marketing site) catalog behind the BlockCatalog seam. */
+export const PLATFORM_BLOCK_CATALOG: BlockCatalog<SiteSection, SitePageDoc> = {
+  scope: 'platform',
+  blocks: SITE_BLOCKS as unknown as Readonly<Record<string, BlockDef>>,
+  pageBlockTypes: PAGE_BLOCK_TYPES,
+  limits: SITE_DOC_LIMITS,
+  isBlockType: isSiteBlockType,
+  newSection: (type, id) => newSection(type as SiteBlockType, id) as SiteSection,
+  parseSection,
+  parsePageDoc,
+  missingRequired: (section, lang) => missingRequired(section as SiteSection, lang),
+};

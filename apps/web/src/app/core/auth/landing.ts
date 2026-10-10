@@ -39,6 +39,25 @@ export function landingUrl(isPlatform: boolean, settings: UserSettings | null | 
   return home && isSafeReturnUrl(home) ? home : '/';
 }
 
+/** The staff app's mount point on a center with a website (core/context/app-base.ts ADMIN_BASE; kept pure here). */
+const STAFF_ENTRY = '/admin';
+/** Full-screen pages that stay at the root whatever the base: the reception PC and the door device bookmark them. */
+const ROOT_ONLY = /^\/(pos|kiosk|print)(\/|\?|#|$)/;
+
+/**
+ * Center websites (Phase 3, docs/SAAS-DESIGN.md §1.3): once a center switches its website on (`siteEnabled`), its `/`
+ * becomes the public site and `/admin` the staff entry. A staff member who signs in (or is handed off, or opens the app)
+ * at the ROOT base is then sent to `/admin<path>` with ONE full page load (the base is read at startup). null = navigate
+ * in-app exactly as before Phase 3: the platform, a center without a website, the app already under `/admin`, and the
+ * full-screen pages (/pos, /kiosk, /print/…), which keep working at the root.
+ */
+export function staffEntryHref(routerPath: string, o: { isPlatform: boolean; siteEnabled: boolean; baseHref: string }): string | null {
+  if (o.isPlatform || !o.siteEnabled || o.baseHref !== '/') return null;
+  if (routerPath !== '/' && !isSafeReturnUrl(routerPath)) return null;
+  if (ROOT_ONLY.test(routerPath)) return null;
+  return routerPath === '/' ? STAFF_ENTRY : `${STAFF_ENTRY}${routerPath}`;
+}
+
 /** Only same-app absolute paths (no protocol-relative `//evil`, no loops back to /login). */
 export function isSafeReturnUrl(url: string | null | undefined): url is string {
   return !!url && url.startsWith('/') && !url.startsWith('//') && !url.startsWith('/\\') && !url.startsWith('/login');

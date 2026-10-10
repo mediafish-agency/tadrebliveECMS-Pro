@@ -38,4 +38,15 @@ describe('host and access guards', () => {
     const shell = routes.find((r) => r.path === '' && r.children?.some((c) => c.path === 'm/:model'));
     expect(shell?.children?.some((c) => c.path === 'subscription')).toBe(true);
   });
+
+  it('the website builder (Phase 3) is a lazy center-only seam inside the shell; the root pages are untouched', () => {
+    const shell = routes.find((r) => r.path === '' && r.children?.some((c) => c.path === 'm/:model'))!;
+    const website = shell.children!.find((c) => c.path === 'settings/website')!;
+    expect(website.canMatch).toEqual([centerHostOnly]);
+    expect(typeof website.loadChildren).toBe('function');
+    expect(website.component ?? website.loadComponent).toBeUndefined();
+    // the staff app's root pages a center keeps whatever its website does (CENTER_SPA_ROOT_PATHS)
+    const top = routes.map((r) => r.path);
+    for (const p of ['login', 'download', 'downloads', 'r/:token', 's/:token', 'print/receipt/:id', 'print/cards', 'print/refund/:id', 'pos', 'kiosk']) expect(top).toContain(p);
+  });
 });

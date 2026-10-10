@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, input, signal, viewChild } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
+import { ChangeDetectionStrategy, Component, DOCUMENT, ElementRef, Injector, afterNextRender, computed, inject, input, signal, viewChild } from '@angular/core';
+import { APP_BASE_HREF, NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -12,7 +12,7 @@ import { API, TID, type AuthResponse, type HandoffRequest } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
 import { IS_DESKTOP_APP } from '../../core/context/desktop-shell';
 import { AuthService } from '../../core/auth/auth.service';
-import { isSafeReturnUrl, landingUrl } from '../../core/auth/home';
+import { isSafeReturnUrl, landingUrl, staffEntryHref } from '../../core/auth/home';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { UserPrefs } from '../../core/prefs/user-prefs.service';
 import { ThemeService } from '../../core/theme/theme.service';
@@ -111,6 +111,8 @@ export class LoginPage {
   private http = inject(HttpClient);
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
   private injector = inject(Injector);
+  private document = inject(DOCUMENT);
+  private baseHref = inject(APP_BASE_HREF, { optional: true }) ?? '/';
 
   readonly form = inject(NonNullableFormBuilder).group({
     login: ['', [Validators.required]],
@@ -186,7 +188,7 @@ export class LoginPage {
       this.auth.accessToken.set(r.accessToken);
       this.auth.user.set(r.user);
       this.prefs.applyUserSettings();
-      await this.router.navigateByUrl(landingUrl(false, r.user.settings, r.user));
+      await this.land(landingUrl(false, r.user.settings, r.user));
     } catch {
       this.handoff.set('failed');
     } finally {
@@ -268,7 +270,20 @@ export class LoginPage {
     if (this.langChanged) await this.prefs.save({ lang: this.i18n.lang() }).catch(() => undefined);
     else this.prefs.applyUserSettings();
     const ret = this.route.snapshot.queryParamMap.get('returnUrl');
-    await this.router.navigateByUrl(isSafeReturnUrl(ret) ? ret : landingUrl(this.ctx.isPlatform(), user.settings, user));
+    await this.land(isSafeReturnUrl(ret) ? ret : landingUrl(this.ctx.isPlatform(), user.settings, user));
+  }
+
+  /**
+   * Go to the signed-in page: in-app as always, except on a center whose website is on while the app runs at the root
+   * base — then one full page load to `/admin<path>` (Phase 3 staff entry, landing.ts staffEntryHref).
+   */
+  private async land(target: string): Promise<void> {
+    const href = staffEntryHref(target, { isPlatform: this.ctx.isPlatform(), siteEnabled: this.ctx.siteEnabled(), baseHref: this.baseHref });
+    if (href) {
+      this.document.location.assign(href);
+      return;
+    }
+    await this.router.navigateByUrl(target);
   }
 }
 

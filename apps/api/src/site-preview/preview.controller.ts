@@ -11,12 +11,17 @@
  *        (the seam's headers, with these protections enforced: previewResponseHeaders). A bad, expired or foreign token
  *        is a small 404 page with the same protections. The token is redacted from the access logs
  *        (core/http/request-log.ts).
+ *        Phase 3 (p3-0): a center page's token (scope `t:<tenantId>`) is answered only on a host of THAT center, by
+ *        the CENTER_PREVIEW_RENDERER provider (cms/center/contracts.ts; A5) — the same protections; until A5 provides
+ *        it, the 404 page.
  */
 import { Controller, Get, HttpCode, Param, ParseIntPipe, Post, Query, Res } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { eq } from 'drizzle-orm';
 import type { Response } from 'express';
-import { SITE_SCOPE_PLATFORM, previewPath, type CmsPreviewTokenResponse } from '@ecms/shared';
+import { SITE_SCOPE_PLATFORM, previewPath, siteScopeForTenant, type CmsPreviewTokenResponse } from '@ecms/shared';
 import { AnyHost, Can, PlatformApi, Public } from '../auth/decorators.js';
+import { CENTER_PREVIEW_RENDERER, type CenterPreviewRenderer } from '../cms/center/contracts.js';
 import { CMS_ERRORS, cmsError } from '../cms/errors.js';
 import { ctx, pconn } from '../core/tenancy/tenant-context.js';
 import { cmsPages, cmsPosts } from '../db/platform.schema.js';
@@ -93,19 +98,39 @@ export class PreviewTokenController {
 @Public()
 @Controller('__preview')
 export class PreviewController {
-  constructor(private readonly preview: PreviewService) {}
+  constructor(private readonly preview: PreviewService, private readonly modules: ModuleRef) {}
 
   @Get(':token')
   async render(@Param('token') token: string, @Query('lang') lang: string | undefined, @Res() res: Response): Promise<void> {
     const key = previewKey();
     if (!key) return notFoundPage(res, 503);
     const claims = verifyPreviewToken(token, new Date(), key);
-    // a platform page previews on the platform host only (center pages, Phase 3: on their own center's hosts)
-    if (!claims || claims.scope !== SITE_SCOPE_PLATFORM || ctx().kind !== 'platform') return notFoundPage(res);
+    if (!claims) return notFoundPage(res);
     const wanted = lang === 'en' ? 'en' : lang === 'ar' ? 'ar' : null;
+    // a center page (Phase 3) previews on a host of its own center only: never on the platform or another center
+    const c = ctx();
+    if (claims.scope !== SITE_SCOPE_PLATFORM) {
+      if (c.kind !== 'tenant' || !c.tenant || claims.scope !== siteScopeForTenant(c.tenant.id) || claims.target !== 'page') return notFoundPage(res);
+      const renderer = this.centerRenderer();
+      const out = renderer ? await renderer.render(claims.id, wanted) : null;
+      if (!out) return notFoundPage(res);
+      res.status(out.status).set(previewResponseHeaders(out.headers)).send(out.html);
+      return;
+    }
+    // a platform page previews on the platform host only
+    if (c.kind !== 'platform') return notFoundPage(res);
     const input = claims.target === 'page' ? await this.preview.input(pconn(), claims.id, wanted) : await this.preview.postInput(pconn(), claims.id, wanted);
     if (!input) return notFoundPage(res);
     const out = renderPreviewDocument(input);
     res.status(out.status).set(previewResponseHeaders(out.headers)).send(out.html);
+  }
+
+  /** A5's provider (cms/center/contracts.ts), when registered; resolved lazily so no module imports the other. */
+  private centerRenderer(): CenterPreviewRenderer | null {
+    try {
+      return this.modules.get<CenterPreviewRenderer>(CENTER_PREVIEW_RENDERER, { strict: false });
+    } catch {
+      return null;
+    }
   }
 }

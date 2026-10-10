@@ -50,6 +50,13 @@
       "when": 1791630215345,
       "tag": "0006_help_placeholders",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1791665239204,
+      "tag": "0007_site_publications",
+      "breakpoints": true
     }
   ]
 }

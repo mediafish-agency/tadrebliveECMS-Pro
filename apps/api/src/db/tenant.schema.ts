@@ -7,9 +7,13 @@
  * hand-edited migration drizzle/tenant/0000_*.sql (prepended / appended to generated DDL).
  */
 import { sql } from 'drizzle-orm';
-import type {
-  LmsAccountSource, LmsCourseMeta, LmsEnvironment, LmsOp, LmsSubscriptionType, LmsSyncStatus, LogoMime, NavPrefs, NotifCategory, NotificationPrefs,
-  NotifKind, NotifParams, NotifSeverity, ReceiptPaper, ReminderKind, ReminderRef, StoredRefundBreakdown, StudentBalance,
+import {
+  DEFAULT_CENTER_SITE_SETTINGS,
+  type CenterPageDoc, type CenterPageKind, type CenterSiteContact, type CenterSiteFooter, type CenterSiteHeader, type CenterSiteSeoDefaults,
+  type CenterSiteSocial, type CmsMediaMime, type CmsMediaSource, type CmsMediaVariant, type CmsPageNav, type L, type Lang, type LmsAccountSource,
+  type LmsCourseMeta, type LmsEnvironment, type LmsOp, type LmsSubscriptionType, type LmsSyncStatus, type LogoMime, type NavPrefs, type NotifCategory,
+  type NotificationPrefs, type NotifKind, type NotifParams, type NotifSeverity, type ReceiptPaper, type ReminderKind, type ReminderRef,
+  type SiteInquiryKind, type SiteInquiryStatus, type SiteThemeChoice, type SiteThemeKey, type StoredRefundBreakdown, type StudentBalance,
 } from '@ecms/shared';
 import {
   bigint, boolean, check, customType, date, index, integer, jsonb, numeric, pgTable, primaryKey, smallint, text, time, timestamp, uniqueIndex, uuid,
@@ -871,3 +875,191 @@ export const auditLog = pgTable('audit_log', {
   importJobId: integer(),
   ip: text(),
 }, (t) => [index('audit_log_model_record_idx').on(t.model, t.recordId), index('audit_log_at_idx').on(sql`${t.at} desc`)]);
+
+/* ------------------------------------------------------------------ center website (Phase 3, tenant migration 0013) */
+/*
+ * docs/SAAS-DESIGN.md §2.4 / §6; contracts in @ecms/shared site/center-dto.ts and site/center-blocks.ts (p3-0). New
+ * tables only. A5 (apps/api/src/cms/center/**) reads and writes them; ecms-site never does (it renders the platform
+ * site_publications snapshot A5 builds from them).
+ */
+/** A JSON value as a SQL default (the shared defaults are the one source; single quotes doubled). */
+const jsonDefault = (v: unknown) => sql.raw(`'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb`);
+const lJson = () => jsonb().$type<L>();
+const emptyLJson = sql`'{"ar":"","en":""}'::jsonb`;
+const SITE = DEFAULT_CENTER_SITE_SETTINGS;
+
+/** The website's settings (singleton, inserted by 0013 with these defaults: the site OFF, fees hidden, English off). */
+export const siteSettings = pgTable('site_settings', {
+  id: smallint().primaryKey().default(1),
+  enabled: boolean().notNull().default(false),
+  themeKey: text().$type<SiteThemeKey>().notNull().default('signal'),
+  /** the center's choice over the theme (primary, accent, radius, fontPair): checkCenterTheme passes */
+  tokens: jsonb().$type<SiteThemeChoice>().notNull().default(jsonDefault(SITE.tokens)),
+  langs: text().array().$type<Lang[]>().notNull().default(sql`'{ar}'::text[]`),
+  header: jsonb().$type<CenterSiteHeader>().notNull().default(jsonDefault(SITE.header)),
+  footer: jsonb().$type<CenterSiteFooter>().notNull().default(jsonDefault(SITE.footer)),
+  contact: jsonb().$type<CenterSiteContact>().notNull().default(jsonDefault(SITE.contact)),
+  social: jsonb().$type<CenterSiteSocial>().notNull().default(jsonDefault(SITE.social)),
+  seoDefaults: jsonb().$type<CenterSiteSeoDefaults>().notNull().default(jsonDefault(SITE.seoDefaults)),
+  /** a VERIFIED custom domain of this center, the only source of the canonical (tenant_domains.is_primary is never changed) */
+  canonicalDomain: text(),
+  /** the 404 / 503 pages' texts */
+  notFoundText: lJson().notNull().default(jsonDefault(SITE.notFoundText)),
+  unavailableText: lJson().notNull().default(jsonDefault(SITE.unavailableText)),
+  showFees: boolean().notNull().default(false),
+  showSeats: boolean().notNull().default(true),
+  autoPublishGroups: boolean().notNull().default(false),
+  poweredBy: boolean().notNull().default(true),
+  draftRev: integer().notNull().default(1),
+  /** the last site publish (settings + snapshot) */
+  publishedAt: ts(),
+  updatedAt: ts().notNull().defaultNow(),
+  updatedBy: integer(),
+}, (t) => [
+  check('site_settings_singleton', sql`${t.id} = 1`),
+  check('site_settings_theme_chk', sql`${t.themeKey} in ('signal','academic','fresh','minimal')`),
+  check('site_settings_langs_chk', sql`${t.langs} <@ array['ar','en']::text[] and 'ar' = any(${t.langs})`),
+]);
+
+/** The website's media library «مكتبة الوسائط» (files under FILES_DIR/t<tenantId>/…, served at /files/t<id>/…). */
+export const siteMedia = pgTable('site_media', {
+  id: id(),
+  sha256: text().notNull().unique(),
+  mime: text().$type<CmsMediaMime>().notNull(),
+  width: integer().notNull(),
+  height: integer().notNull(),
+  /** the original's bytes */
+  bytes: integer().notNull(),
+  /** every stored file of the item (original, variants, OG crop): what counts against the quota (SUM over live rows) */
+  totalBytes: integer().notNull().default(0),
+  variants: jsonb().$type<CmsMediaVariant[]>().notNull().default(sql`'[]'::jsonb`),
+  ogVariant: jsonb().$type<CmsMediaVariant>(),
+  alt: lJson().notNull().default(emptyLJson),
+  focal: jsonb().$type<{ x: number; y: number }>(),
+  source: text().$type<CmsMediaSource>().notNull().default('upload'),
+  createdBy: integer(),
+  createdAt: ts().notNull().defaultNow(),
+  deletedAt: ts(),
+}, (t) => [
+  check('site_media_mime_chk', sql`${t.mime} in ('image/png','image/jpeg','image/webp')`),
+  check('site_media_source_chk', sql`${t.source} in ('upload','youtube_poster')`),
+  check('site_media_bytes_chk', sql`${t.bytes} > 0 and ${t.totalBytes} >= 0`),
+]);
+
+/** The website's pages: fixed kinds (one live page each) and up to 20 custom pages under /p/<slug>. */
+export const sitePages = pgTable('site_pages', {
+  id: id(),
+  kind: text().$type<CenterPageKind>().notNull(),
+  /** '' for a fixed page; the /p/<slug> of a custom page (CENTER_SLUG_RE, ≤ 60) */
+  slug: text().notNull().default(''),
+  title: lJson().notNull(),
+  nav: jsonb().$type<CmsPageNav>().notNull().default(sql`'{"header":false,"footer":false,"order":0}'::jsonb`),
+  langs: text().array().$type<Lang[]>().notNull().default(sql`'{ar}'::text[]`),
+  draft: jsonb().$type<CenterPageDoc>().notNull().default(sql`'{"sections":[],"seo":{"title":{"ar":"","en":""},"description":{"ar":"","en":""},"ogImageMediaId":null,"noindex":false}}'::jsonb`),
+  draftRev: integer().notNull().default(1),
+  draftUpdatedAt: ts().notNull().defaultNow(),
+  draftUpdatedBy: integer(),
+  publishedVersionId: integer(),
+  status: text().$type<'draft' | 'published' | 'archived'>().notNull().default('draft'),
+  createdAt: ts().notNull().defaultNow(),
+  updatedAt: ts().notNull().defaultNow(),
+}, (t) => [
+  check('site_pages_kind_chk', sql`${t.kind} in ('home','courses','teachers','schedule','about','contact','register','gallery','results','news','custom')`),
+  check('site_pages_status_chk', sql`${t.status} in ('draft','published','archived')`),
+  check('site_pages_slug_chk', sql`case when ${t.kind} = 'custom' then ${t.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and length(${t.slug}) <= 60 else ${t.slug} = '' end`),
+  check('site_pages_draft_size_chk', sql`octet_length(${t.draft}::text) <= 262144`),
+  /** one live page per fixed kind; custom slugs unique among live pages */
+  uniqueIndex('site_pages_kind_uq').on(t.kind).where(sql`${t.kind} <> 'custom' and ${t.status} <> 'archived'`),
+  uniqueIndex('site_pages_custom_slug_uq').on(t.slug).where(sql`${t.kind} = 'custom' and ${t.status} <> 'archived'`),
+]);
+
+/** Immutable published versions of a page (an UPDATE raises); the last 30 per page are kept. */
+export const sitePageVersions = pgTable('site_page_versions', {
+  id: id(),
+  pageId: integer().notNull().references(() => sitePages.id, { onDelete: 'cascade' }),
+  versionNo: integer().notNull(),
+  /** the published {sections, seo} (+ the title at the time) */
+  doc: jsonb().$type<CenterPageDoc & { title?: L }>().notNull(),
+  publishedAt: ts().notNull().defaultNow(),
+  publishedBy: integer(),
+  note: text(),
+}, (t) => [
+  uniqueIndex('site_page_versions_page_no_uq').on(t.pageId, t.versionNo),
+  check('site_page_versions_doc_size_chk', sql`octet_length(${t.doc}::text) <= 262144`),
+]);
+
+/** A teacher's public profile (/teachers/<slug>): never a phone, WhatsApp, share or note. */
+export const teacherProfiles = pgTable('teacher_profiles', {
+  teacherId: integer().primaryKey().references(() => teachers.id, { onDelete: 'cascade' }),
+  visible: boolean().notNull().default(false),
+  slug: text().notNull().unique(),
+  displayName: lJson().notNull(),
+  headline: lJson().notNull().default(emptyLJson),
+  bioMd: lJson().notNull().default(emptyLJson),
+  photoMediaId: integer().references(() => siteMedia.id, { onDelete: 'set null' }),
+  /** the teacher agreed to the photo being published (stamped by the server) */
+  photoConsentAt: ts(),
+  photoConsentBy: integer(),
+  qualifications: jsonb().$type<L[]>().notNull().default(sql`'[]'::jsonb`),
+  yearsExperience: smallint(),
+  sort: integer().notNull().default(0),
+  updatedAt: ts().notNull().defaultNow(),
+  updatedBy: integer(),
+}, (t) => [
+  check('teacher_profiles_slug_chk', sql`${t.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and length(${t.slug}) <= 60`),
+  check('teacher_profiles_years_chk', sql`${t.yearsExperience} is null or (${t.yearsExperience} >= 0 and ${t.yearsExperience} <= 80)`),
+]);
+
+/** How a group shows as a public course (/courses/<slug>). */
+export const groupPublic = pgTable('group_public', {
+  groupId: integer().primaryKey().references(() => groups.id, { onDelete: 'cascade' }),
+  visible: boolean().notNull().default(false),
+  slug: text().notNull().unique(),
+  title: lJson().notNull().default(emptyLJson),
+  description: lJson().notNull().default(emptyLJson),
+  coverMediaId: integer().references(() => siteMedia.id, { onDelete: 'set null' }),
+  /** null = inherit site_settings.show_fees */
+  showFee: boolean(),
+  sort: integer().notNull().default(0),
+  updatedAt: ts().notNull().defaultNow(),
+  updatedBy: integer(),
+}, (t) => [check('group_public_slug_chk', sql`${t.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and length(${t.slug}) <= 60`)]);
+
+/**
+ * «طلبات الالتحاق»: the website's inquiry / registration requests (engine model `site-inquiry`). grade / subject /
+ * group / student / assignee are plain ids (no foreign keys: the hot students / groups tables are never locked by this
+ * migration, and a request outlives a deleted group). Limits are counted here (ip_hash, phone). Purged 12 months after
+ * closing (A5).
+ */
+export const siteInquiries = pgTable('site_inquiries', {
+  id: id(),
+  kind: text().$type<SiteInquiryKind>().notNull(),
+  status: text().$type<SiteInquiryStatus>().notNull().default('new'),
+  studentName: text().notNull(),
+  guardianName: text(),
+  phoneE164: text('phone_e164').notNull(),
+  guardianPhoneE164: text('guardian_phone_e164'),
+  gradeId: integer(),
+  subjectId: integer(),
+  groupId: integer(),
+  message: text(),
+  sourcePath: text(),
+  utm: jsonb(),
+  /** what the visitor agreed to, with the time and the text version */
+  consent: jsonb().notNull(),
+  /** HMAC of the client address with the day's salt (the hourly limit; never the address) */
+  ipHash: text(),
+  lang: text().$type<Lang>(),
+  assignedTo: integer(),
+  notes: text(),
+  studentId: integer(),
+  closedAt: ts(),
+  searchText: text().generatedAlwaysAs(sql`ecms_norm(student_name || ' ' || coalesce(guardian_name,'') || ' ' || phone_e164 || ' ' || coalesce(guardian_phone_e164,''))`),
+  ...std,
+}, (t) => [
+  check('site_inquiries_kind_chk', sql`${t.kind} in ('inquiry','registration')`),
+  check('site_inquiries_status_chk', sql`${t.status} in ('new','contacted','enrolled','closed','spam')`),
+  index('site_inquiries_status_idx').on(t.status, sql`${t.createdAt} desc`),
+  index('site_inquiries_ip_idx').on(t.ipHash, sql`${t.createdAt} desc`),
+  index('site_inquiries_phone_idx').on(t.phoneE164, sql`${t.createdAt} desc`),
+]);

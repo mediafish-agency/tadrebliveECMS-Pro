@@ -19,6 +19,8 @@ import { unsavedChangesGuard } from './engine/form/pending-changes';
  * redirected to `subscription` — so it never builds the full Shell (no SSE, badges or LMS status). Full and read_only
  * centers keep `subscription` inside the full Shell. Only the public pages above it (login, download, signup, /r, /s)
  * stay reachable.
+ * Phase 3 seam (p3-0): `settings/website` → WEBSITE_ROUTES (W5's builder, center hosts, lazy). The staff entry of a
+ * center whose website is on is `/admin` (core/auth/landing.ts staffEntryHref); every route here stays as it is.
  */
 export const routes: Routes = [
   // DEV-ONLY design system showcase (docs/DESIGN.md); not linked anywhere, and no route at all in a production build.
@@ -80,6 +82,8 @@ export const routes: Routes = [
       { path: 'settings/center/:section', loadComponent: () => import('./features/settings/center-settings.page').then((m) => m.CenterSettingsPage) },
       // «اشتراك المركز»: the one subscription route (center hosts; the page is the owner's)
       { path: 'subscription', canMatch: [centerHostOnly], loadComponent: () => import('./features/subscription/subscription.page').then((m) => m.SubscriptionPage) },
+      // «الموقع الإلكتروني» (Phase 3): the center's website builder, a lazy seam W5 fills (features/website/website.routes.ts)
+      { path: 'settings/website', canMatch: [centerHostOnly], loadChildren: () => import('./features/website/website.routes').then((m) => m.WEBSITE_ROUTES) },
       // the platform console's pages (platform host only): the CMS editor, then everything else W1 adds
       { path: 'content', canMatch: [platformHostOnly], loadChildren: () => import('./features/admin/content/content.routes').then((m) => m.CONTENT_ROUTES) },
       { path: '', canMatch: [platformHostOnly], loadChildren: () => import('./features/admin/admin.routes').then((m) => m.ADMIN_ROUTES) },

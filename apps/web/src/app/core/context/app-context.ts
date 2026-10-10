@@ -22,6 +22,11 @@ export class AppContext {
    * paywall shell: the owner reaches only the subscription route). 'full' on the platform host and before boot.
    */
   readonly access = computed<AccessMode>(() => this.boot()?.access ?? 'full');
+  /**
+   * The center's website is switched on (BootResponse.siteEnabled, Phase 3): the staff app's entry is then `/admin`
+   * (core/auth/landing.ts staffEntryHref). false on the platform host, before boot and for every center without one.
+   */
+  readonly siteEnabled = computed(() => this.boot()?.kind === 'tenant' && this.boot()?.siteEnabled === true);
   /** Boot error code (see BootErrorCode) or null when the host resolved fine. */
   readonly error = signal<string | null>(null);
 

@@ -37,6 +37,11 @@
                 "input": "src/site/site.scss",
                 "bundleName": "site",
                 "inject": false
+              },
+              {
+                "input": "src/site/center.scss",
+                "bundleName": "center",
+                "inject": false
               }
             ],
             "scripts": [

@@ -6,7 +6,9 @@
  *  - the platform host's routes: Arabic at `/…`, English at `/en/…` (home, CMS pages, blog, help, /signin), robots.txt,
  *    sitemap.xml, /.well-known/security.txt, cms_redirects (301 / 302), trailing slashes (301), real 404 / 500 pages;
  *  - every HTML answer from the HTML LRU when it can be (cache.ts key rules), with a weak ETag and 304s;
- *  - any other host: the SPA-index fallback (Phase 3 center sites are not rendered yet), robots `Disallow: /`.
+ *  - any other host (a center): the center handler's answer (site/center-seam.ts, S2), else the FAIL-OPEN fallback —
+ *    robots `Disallow: /` and the SPA-index bytes for every other path, exactly as before Phase 3 (also when the
+ *    handler throws or is slow).
  */
 import { createReadStream, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
@@ -25,6 +27,7 @@ import { langPath, splitLang } from '../site-kit/url.js';
 import { slugFromSigninInput } from '../site-kit/views.js';
 import { spaIndexResponse, type WebAssets } from './assets.js';
 import { etagMatches, htmlCacheKey, weakEtag, type CachedResponse, type HtmlCache, type PayloadCache } from './cache.js';
+import { centerAnswerOrFallback, type CenterSiteHandler } from './center-seam.js';
 import type { WindowLimiter } from './limiter.js';
 import type { Snapshot, SiteStore } from './store.js';
 
@@ -46,6 +49,8 @@ export interface SiteServerDeps {
   devStatic?: { filesDir: string } | null;
   limits: { signin: WindowLimiter; search: WindowLimiter };
   log: (level: 'info' | 'warn' | 'error', msg: string, extra?: Record<string, unknown>) => void;
+  /** Phase 3: the center sites (site/center-handler.ts, S2); absent = every center host falls back (before Phase 3) */
+  center?: CenterSiteHandler;
 }
 
 /** /__site/* comes from the API on this machine only: never through Caddy (which answers 404 there anyway). */
@@ -335,7 +340,16 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
     const host = normalizeHost(hostHeader);
     if (!host) return write(res, req, 400, TEXT, 'Bad Request');
     if (host !== d.platformHost) {
-      // center hosts (Phase 3): not rendered yet — robots says nothing is published, everything else is the SPA
+      // center hosts (Phase 3): the center handler's answer when it has one (a published site's page, its 404, the 503
+      // of a locked center)…
+      if (d.center) {
+        const answer = await centerAnswerOrFallback(d.center, {
+          method: req.method as 'GET' | 'HEAD', host, hostHeader, path: rawPath, search, ifNoneMatch: req.headers['if-none-match'] as string | undefined,
+          clientIp: clientIp(req), raw: req,
+        }, (reason) => d.log('error', 'site_center_failed', { host, path: rawPath, reason }));
+        if (answer) return write(res, req, answer.status, answer.headers, answer.body);
+      }
+      // …else FAIL-OPEN, exactly as before Phase 3: robots says nothing is published, everything else is the SPA
       if (rawPath === '/robots.txt') return write(res, req, 200, { ...TEXT, 'Cache-Control': REVALIDATE }, robotsTxt('unpublished', ''));
       const spa = spaIndexResponse(d.assets);
       return write(res, req, spa.status, spa.headers, spa.body);
