@@ -104,7 +104,7 @@ const coursesSchema = z.object({
   limit: LIMIT,
   /** shown when no course is published («ستُعلن المجموعات الجديدة قريبًا») */
   emptyText: lText(200),
-  /** «عرض كل الدورات» under the cards (→ /courses) */
+  /** «عرض كل المجموعات» under the cards (→ /courses) */
   more: siteLinkSchema.nullable(),
 });
 const teachersSchema = z.object({ title: lText(120), subtitle: lText(300), limit: LIMIT, more: siteLinkSchema.nullable() });
@@ -230,7 +230,7 @@ export const CENTER_BLOCKS = {
     defaults: () => ({
       eyebrow: emptyL(), title: emptyL(), subtitle: emptyL(),
       primary: { label: l('سجّل الآن', 'Register now'), href: '/register' },
-      secondary: { label: l('تعرّف على الدورات', 'See our courses'), href: '/courses' },
+      secondary: { label: l('تعرّف على المجموعات', 'See our courses'), href: '/courses' },
       media: null, badges: [],
     }),
   }),
@@ -258,15 +258,15 @@ export const CENTER_BLOCKS = {
     defaults: () => ({ title: emptyL(), items: [] }),
   }),
   courses: def({
-    type: 'courses', group: 'data', label: l('الدورات والمجموعات', 'Courses'), icon: 'book-open', dataBound: 'courses',
+    type: 'courses', group: 'data', label: l('المجموعات الدراسية', 'Courses'), icon: 'book-open', dataBound: 'courses',
     variants: opts(['grid', 'بطاقات', 'Cards'], ['list', 'قائمة', 'List'], ['grade-tabs', 'تبويبات حسب الصف', 'Tabs by grade']),
     schema: coursesSchema,
     fields: [
-      TITLE(), SUBTITLE(), LIMIT_FIELD, f('emptyText', 'textarea', 'نص عند عدم وجود دورات منشورة', 'Text when no course is published', { max: 200 }),
+      TITLE(), SUBTITLE(), LIMIT_FIELD, f('emptyText', 'textarea', 'نص عند عدم وجود مجموعات منشورة', 'Text when no course is published', { max: 200 }),
       LINK('more', 'رابط «عرض الكل»', '“See all” link'),
     ],
     defaults: () => ({
-      title: l('الدورات المتاحة', 'Our courses'), subtitle: emptyL(), limit: 0 as const,
+      title: l('المجموعات المتاحة', 'Our courses'), subtitle: emptyL(), limit: 0 as const,
       emptyText: l('ستُعلن المجموعات الجديدة قريبًا.', 'New groups will be announced soon.'), more: null,
     }),
   }),
@@ -571,7 +571,7 @@ export const CENTER_PAGE_PATHS: Readonly<Record<Exclude<CenterPageKind, 'custom'
 
 /** The default title (and menu label) of each page kind. */
 export const CENTER_PAGE_TITLES: Readonly<Record<CenterPageKind, L>> = {
-  home: l('الرئيسية', 'Home'), courses: l('الدورات', 'Courses'), teachers: l('المدرسون', 'Teachers'), schedule: l('المواعيد', 'Schedule'),
+  home: l('الرئيسية', 'Home'), courses: l('المجموعات الدراسية', 'Courses'), teachers: l('المدرسون', 'Teachers'), schedule: l('المواعيد', 'Schedule'),
   about: l('عن المركز', 'About'), contact: l('تواصل معنا', 'Contact'), register: l('التسجيل', 'Register'), gallery: l('معرض الصور', 'Gallery'),
   results: l('النتائج والإنجازات', 'Results'), news: l('الأخبار', 'News'), custom: l('صفحة', 'Page'),
 };
