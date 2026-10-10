@@ -59,6 +59,23 @@ const WRITES_REFUSED_IN_READ_ONLY: Record<string, string> = {
   'POST /api/users': 'users',
   'POST /api/users/:id/password': 'users',
   'PUT /api/users/:id/roles': 'users',
+  // «الموقع الإلكتروني» (Phase 3, p3-0's skeleton, A5's bodies): the builder is closed while the center is read_only
+  'PUT /api/website/settings': 'website settings',
+  'POST /api/website/publish': 'publishes the website',
+  'POST /api/website/starter': 'writes the starter drafts',
+  'POST /api/website/pages': 'a website page',
+  'DELETE /api/website/pages/:id': 'a website page',
+  'PUT /api/website/pages/:id/draft': 'a website page draft',
+  'POST /api/website/pages/:id/publish': 'publishes a website page',
+  'POST /api/website/pages/:id/versions/:versionNo/restore': 'restores a website page version',
+  'POST /api/website/pages/:id/preview-token': 'the builder (a preview of a draft nobody may edit)',
+  'POST /api/website/pages/:id/share-link': 'the builder (a preview of a draft nobody may edit)',
+  'POST /api/website/media': 'website media',
+  'POST /api/website/media/youtube-poster': 'website media',
+  'PATCH /api/website/media/:id': 'website media',
+  'DELETE /api/website/media/:id': 'website media',
+  'PUT /api/website/teachers/:id': "a teacher's public profile",
+  'PUT /api/website/groups/:id': "a group's public page",
 };
 
 /**

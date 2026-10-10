@@ -24,6 +24,7 @@ import { CmsModule } from './cms/cms.module.js';
 import { MediaModule } from './core/media/media.module.js';
 import { SitePreviewModule } from './site-preview/site-preview.module.js';
 import { PlatformConsoleModule } from './platform/console.module.js';
+import { CenterSiteModule } from './cms/center/center-site.module.js';
 
 /**
  * Root module. Routes are declared with FULL paths on each controller ('api/...', 'internal/...'):
@@ -39,6 +40,8 @@ import { PlatformConsoleModule } from './platform/console.module.js';
     CommerceModule, CmsModule, MediaModule, SitePreviewModule, PlatformConsoleModule,
     // Phase 2 «فواتير الاشتراكات» (B1 fills it: Fawry payments booked by Odoo)
     SaasBillingModule,
+    // Phase 3 «الموقع الإلكتروني»: center websites (A5 fills it: the builder API, publish, the catalog, inquiries)
+    CenterSiteModule,
   ],
 })
 export class AppModule {}

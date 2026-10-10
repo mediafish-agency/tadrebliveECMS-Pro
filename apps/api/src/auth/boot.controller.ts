@@ -2,6 +2,8 @@
  * GET /api/boot — which host this is (platform console or a center), the center's public branding, and its access mode
  * (`tenants.access`: full | read_only | billing_only — the SPA starts the minimal paywall shell in billing_only).
  * Subscription details come from the owner-only GET /api/subscription.
+ * Phase 3 (p3-0): `siteEnabled` = the center's website is switched on (`site_settings.enabled`): the SPA then makes
+ * `/admin` its staff entry (landing.ts staffEntryHref). Off (the default, and any read failure): nothing changes.
  */
 import { readFileSync } from 'node:fs';
 import { Controller, Get } from '@nestjs/common';
@@ -10,7 +12,7 @@ import { renderableLogo, type BootResponse, type TenantPublicInfo } from '@ecms/
 import { eq } from 'drizzle-orm';
 import { env } from '../config/env.js';
 import { ctx } from '../core/tenancy/tenant-context.js';
-import { centerSettings } from '../db/tenant.schema.js';
+import { centerSettings, siteSettings } from '../db/tenant.schema.js';
 import { AnyHost, Public } from './decorators.js';
 
 function readVersion(): string {
@@ -37,11 +39,13 @@ export class BootController {
     const t = c.tenant;
     const [s] = await c.db.select({ nameAr: centerSettings.nameAr, nameEn: centerSettings.nameEn, logoUrl: centerSettings.logoUrl, brand: centerSettings.brand })
       .from(centerSettings).where(eq(centerSettings.id, 1)).limit(1);
+    // fail-closed to today's behaviour: a missing row (or any error) is "no website"
+    const [site] = await c.db.select({ enabled: siteSettings.enabled }).from(siteSettings).where(eq(siteSettings.id, 1)).limit(1).catch(() => []);
     const tenant: TenantPublicInfo = {
       id: t.id, slug: t.slug, nameAr: s?.nameAr ?? t.nameAr, nameEn: s?.nameEn ?? t.nameEn,
       // only the uploaded logo (a same-origin path): the CSP blocks a link to another site anyway
       logoUrl: renderableLogo(s?.logoUrl), brand: s?.brand ?? null, status: t.status,
     };
-    return { kind: 'tenant', tenant, ...base, access: t.access };
+    return { kind: 'tenant', tenant, ...base, access: t.access, siteEnabled: site?.enabled === true };
   }
 }
