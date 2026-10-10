@@ -346,6 +346,10 @@ export const TID = {
     invoices: 'subscription-invoices', invoiceRow: (ref: string) => `subscription-invoice-${ref}`, invoicePdf: (ref: string) => `subscription-invoice-pdf-${ref}`,
     cancel: 'subscription-cancel', cancelConfirm: 'subscription-cancel-confirm', keep: 'subscription-keep',
     paywall: 'subscription-paywall', paywallLogout: 'subscription-paywall-logout',
+    /* W4's own (moved here at integration) */
+    paid: 'subscription-paid', notice: 'subscription-notice', checkoutCard: 'subscription-checkout-card', changePeriod: 'subscription-change-period',
+    referenceNumber: 'subscription-reference-number', cancelReason: 'subscription-cancel-reason', blocked: 'subscription-blocked',
+    cancelCard: 'subscription-cancel-card',
   },
   /** the /admin console (W1) */
   admin: {
@@ -388,7 +392,7 @@ export const TID = {
     /* Phase 2 (W4): «فواتير الاشتراكات», reports, the readiness checklist, the center panel's invoices */
     billingNav: (key: string) => `admin-billing-nav-${key}`, invoiceAction: (action: string) => `admin-invoice-${action}`,
     invoiceReason: 'admin-invoice-reason', invoiceAmount: 'admin-invoice-amount', invoiceSubmit: 'admin-invoice-submit', invoiceOdoo: 'admin-invoice-odoo',
-    issueInvoice: 'admin-issue-invoice', centerInvoices: 'admin-center-invoices',
+    issueInvoice: 'admin-issue-invoice', centerInvoices: 'admin-center-invoices', invoiceDetail: 'admin-invoice-detail',
     revenue: 'admin-billing-revenue', aging: 'admin-billing-aging', reconciliation: 'admin-billing-reconciliation',
     readiness: 'admin-billing-readiness', readinessItem: (key: string) => `admin-readiness-${key}`,
     /* Phase 2 (A4): two-step verification of the signed-in staff member */

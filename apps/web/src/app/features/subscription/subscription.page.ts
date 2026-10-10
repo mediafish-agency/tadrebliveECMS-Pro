@@ -55,7 +55,7 @@ import { SUBSCRIPTION_STATE_TONE, type SubscriptionFacts, canSubscribe, subscrip
           @if (c.phase() !== 'paid' && c.phase() !== 'reference' && c.phase() !== 'void') { <ecms-confirming-card [confirmation]="c" /> }
         }
         @if (actions.paidNow(); as paid) {
-          <section class="card paid" role="status" [attr.data-testid]="'subscription-paid'">
+          <section class="card paid" role="status" [attr.data-testid]="TID.subscription.paid">
             <span class="paid-ico" aria-hidden="true"><tui-icon icon="@tui.circle-check-big" /></span>
             <div class="paid-text">
               <h2>{{ 'subscription.confirm.paidTitle' | transloco }}</h2>
@@ -111,7 +111,7 @@ import { SUBSCRIPTION_STATE_TONE, type SubscriptionFacts, canSubscribe, subscrip
 
               @if (notice(); as n) {
                 <div class="notice" [class.ok]="n.tone === 'ok'" [class.warn]="n.tone === 'warn'" [class.bad]="n.tone === 'bad'" [class.muted]="n.tone === 'muted'"
-                     [attr.data-testid]="'subscription-notice'" [attr.data-key]="n.key">
+                     [attr.data-testid]="TID.subscription.notice" [attr.data-key]="n.key">
                   <tui-icon [icon]="n.icon" />
                   <span>{{ n.key | transloco: { date: (n.params['date'] | appDate), periodEnd: (n.params['periodEnd'] | appDate), due: (n.params['due'] | appDate) } }}</span>
                 </div>
@@ -167,7 +167,7 @@ import { SUBSCRIPTION_STATE_TONE, type SubscriptionFacts, canSubscribe, subscrip
                       @if (changing()) { <ecms-checkout-card class="enter" [view]="v" [billing]="b" [replaces]="b.openInvoice" /> }
                     }
                     @case ('blocked') {
-                      <section class="card blocked" [attr.data-testid]="'subscription-blocked'" [attr.data-block]="b.checkout.blockedBy">
+                      <section class="card blocked" [attr.data-testid]="TID.subscription.blocked" [attr.data-block]="b.checkout.blockedBy">
                         <header class="section-header">
                           <span class="section-icon"><tui-icon icon="@tui.message-circle" /></span>
                           <h2>{{ 'subscription.contactTitle' | transloco }}</h2>
@@ -195,7 +195,7 @@ import { SUBSCRIPTION_STATE_TONE, type SubscriptionFacts, canSubscribe, subscrip
                   @if (b.invoices.length) { <ecms-invoices-list [invoices]="b.invoices" /> }
 
                   @if (v.cancellable) {
-                    <section class="card quiet" [attr.data-testid]="'subscription-cancel-card'">
+                    <section class="card quiet" [attr.data-testid]="TID.subscription.cancelCard">
                       <div class="quiet-text">
                         <h2>{{ 'subscription.cancel.title' | transloco }}</h2>
                         <p>{{ 'subscription.cancel.body' | transloco: { date: (v.currentPeriodEnd | appDate) } }}</p>

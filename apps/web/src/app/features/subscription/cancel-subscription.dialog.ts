@@ -36,7 +36,7 @@ export interface CancelSubscriptionData {
       </ul>
       <tui-textfield>
         <label tuiLabel>{{ 'subscription.cancel.reason' | transloco }}</label>
-        <textarea tuiTextarea [formControl]="reason" [max]="5" maxlength="500" [attr.data-testid]="'subscription-cancel-reason'"></textarea>
+        <textarea tuiTextarea [formControl]="reason" [max]="5" maxlength="500" [attr.data-testid]="TID.subscription.cancelReason"></textarea>
       </tui-textfield>
       <div class="dialog-actions">
         <button tuiButton type="button" appearance="secondary" (click)="ctx.dismiss()">{{ 'subscription.cancel.back' | transloco }}</button>

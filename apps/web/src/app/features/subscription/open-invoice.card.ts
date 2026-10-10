@@ -79,7 +79,7 @@ export function groupReference(ref: string): string {
             <p class="ref-text">{{ 'subscription.reference.body' | transloco }}</p>
             <div class="ref-number">
               <span class="ref-label">{{ 'subscription.reference.number' | transloco }}</span>
-              <bdi dir="ltr" class="ref-value" [attr.data-testid]="'subscription-reference-number'">{{ grouped(pr.reference) }}</bdi>
+              <bdi dir="ltr" class="ref-value" [attr.data-testid]="TID.subscription.referenceNumber">{{ grouped(pr.reference) }}</bdi>
               <ecms-copy-button [value]="pr.reference" />
             </div>
           } @else {
@@ -136,7 +136,7 @@ export function groupReference(ref: string): string {
             </a>
           }
           @if (changeable()) {
-            <button type="button" class="link" (click)="changePeriod.emit()" [disabled]="!!store.busy() || actions.leaving()" [attr.data-testid]="'subscription-change-period'">
+            <button type="button" class="link" (click)="changePeriod.emit()" [disabled]="!!store.busy() || actions.leaving()" [attr.data-testid]="TID.subscription.changePeriod">
               <tui-icon icon="@tui.repeat" />{{ 'subscription.change.link' | transloco: { period: ('subscription.periods.' + otherPeriod() | transloco) } }}
             </button>
           }

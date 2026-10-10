@@ -43,7 +43,7 @@ const OP_TONE: Record<string, string> = { pending: 'info', in_flight: 'info', in
   providers: [PLATFORM_SCOPE],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="page enter" [attr.data-testid]="'admin-invoice-detail'">
+    <div class="page enter" [attr.data-testid]="TID.invoiceDetail">
       @switch (state()) {
         @case ('loading') { <div class="loading"><tui-loader size="l" /></div> }
         @case ('missing') {
