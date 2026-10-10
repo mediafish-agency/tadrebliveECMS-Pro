@@ -21,7 +21,7 @@ excerpt_en: The four statuses, keyboard shortcuts, card scans, students from oth
 - تنقّل بين الطلاب بالسهمين ↑ و↓.
 - **«الكل حاضر»** يسجّل الحاضرين دفعة واحدة، و**«الباقون غائبون»** يسجّل من لم يُسجَّل بعد غائبًا.
 
-تُحفظ التعديلات تلقائيًا، ويظهر في أسفل الكشف «تم الحفظ ✓». إن انقطع الاتصال تظهر «تعديلات غير محفوظة: {{n}}» ويعيد النظام المحاولة وحده.
+تُحفظ التعديلات تلقائيًا، ويظهر في أسفل الكشف «تم الحفظ ✓». إن انقطع الاتصال تظهر «تعديلات غير محفوظة» مع عددها، ويعيد النظام المحاولة وحده.
 
 ### مسح البطاقة
 
@@ -57,7 +57,7 @@ Each student on the register has four buttons: “Present”, “Late”, “Exc
 - Move between students with ↑ and ↓.
 - **“All present”** marks everyone present at once, and **“Rest absent”** marks everyone not yet marked as absent.
 
-Changes save automatically and “Saved ✓” shows at the bottom of the register. If the connection drops, “{{n}} unsaved changes” shows and the system retries on its own.
+Changes save automatically and “Saved ✓” shows at the bottom of the register. If the connection drops, “unsaved changes” shows with their number and the system retries on its own.
 
 ### Card scans
 
