@@ -5,6 +5,7 @@ import { TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { RESULTS_TOKEN_RE, TID, type PublicResultsData } from '@ecms/shared';
 import { usePublicLinkMeta } from '../../core/http/public-link';
+import { providePublicLinkIcons } from '../../core/http/public-link-icons';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { PageTitle } from '../../core/layout/page-title.service';
@@ -17,13 +18,13 @@ type LoadState = 'loading' | 'ready' | 'not-found' | 'failed';
 /**
  * /s/:token — a student's results «الدرجات» for anyone holding the link (the student, the guardian: it is in the marks
  * WhatsApp messages): no sign-in, no app shell, no session restore (SESSION_FREE_PATH), never indexed and never sending
- * its URL on (usePublicLinkMeta; the API and the proxy add their own headers). Read-only, with a language switch.
- * Shows only what the API's whitelist carries: the center, the student's name / code / grade, and one card per subject.
+ * its URL on (usePublicLinkMeta, providePublicLinkIcons; the API and the proxy add their own headers). Read-only, with
+ * a language switch. Shows only what the API's whitelist carries: the center, the student's name / code / grade, and one card per subject.
  */
 @Component({
   selector: 'ecms-public-results',
   imports: [TuiButton, TuiIcon, TuiSkeleton, TranslocoDirective, EmptyState, ResultsView, ...I18N_PIPES],
-  providers: [provideTranslocoScope('marks')],
+  providers: [provideTranslocoScope('marks'), providePublicLinkIcons()],
   template: `
     <main class="page" *transloco="let t">
       <nav class="toolbar">

@@ -5,6 +5,7 @@ import { TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { RECEIPT_TOKEN_RE, TID, type PublicReceiptData } from '@ecms/shared';
 import { usePublicLinkMeta } from '../../core/http/public-link';
+import { providePublicLinkIcons } from '../../core/http/public-link-icons';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { PageTitle } from '../../core/layout/page-title.service';
 import { EmptyState } from '../../shared/ui/empty-state';
@@ -17,12 +18,13 @@ type LoadState = 'loading' | 'ready' | 'not-found' | 'failed';
 /**
  * /r/:token — the receipt behind the QR on a printed receipt, for anyone holding the link (a student, a guardian):
  * no sign-in, no app shell, no session restore (app.config.ts skips it on /r/), no notifications. Read-only; print and
- * language only (no automatic print). Never indexed (robots meta here, X-Robots-Tag on the API and at the proxy).
+ * language only (no automatic print). Never indexed (robots meta here, X-Robots-Tag on the API and at the proxy), and its
+ * URL (the token) never leaves as a Referer (usePublicLinkMeta, providePublicLinkIcons).
  */
 @Component({
   selector: 'ecms-public-receipt',
   imports: [TuiButton, TuiSkeleton, TranslocoDirective, EmptyState, ReceiptDocument],
-  providers: [provideTranslocoScope('payments')],
+  providers: [provideTranslocoScope('payments'), providePublicLinkIcons()],
   templateUrl: './public-receipt.page.html',
   styleUrl: './receipt.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

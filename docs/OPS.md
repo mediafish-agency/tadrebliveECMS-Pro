@@ -128,7 +128,7 @@ and directories, the access log. The rules are snippet files in `deploy/caddy/`,
 
 | File | Snippets | Used by |
 |---|---|---|
-| `common.caddy` | `(site_internal)` — `/__site/*` → 404, and any path with a `__site` segment as sent (`/__site/..` and the like, which Caddy's matchers clean to `/` but the proxy forwards as sent), the first import of every host block; `(common)` — compression (not the SSE stream), `/r/*` `/s/*` (and under `/admin`) noindex + no access log, HSTS, nosniff, the `?` defaults (`X-Frame-Options DENY`, `Referrer-Policy`, the SPA's CSP), each its own directive | every host |
+| `common.caddy` | `(site_internal)` — `/__site/*` → 404, and any path with a `__site` segment as sent (`/__site/..` and the like, which Caddy's matchers clean to `/` but the proxy forwards as sent), the first import of every host block; `(common)` — compression (not the SSE stream), `/r/*` `/s/*` (and under `/admin`) noindex + no access log, nor any request whose `Referer` is such a page (docs/QA.md Q1-B2), HSTS, nosniff, the `?` defaults (`X-Frame-Options DENY`, `Referrer-Policy`, the SPA's CSP), each its own directive | every host |
 | `api.caddy` | `(api)` — `/api/*` (12 MB bodies) and the unbuffered SSE stream; `(preview)` — `/__preview/*` → the API, noindex, no access log; `/media/*` fonts with `Access-Control-Allow-Origin: *` (the sandboxed preview frame) | `api` every host; `preview` the platform |
 | `files.caddy` | `(files)` — `/files/*` from `FILES_DIR`: PNG / JPEG / WebP names only, immutable, `default-src 'none'; sandbox`, any miss a plain uncached 404; `(downloads)` — `/downloads/*` as before | every host |
 | `spa.caddy` | `(spa)` — the SPA answers every path left (Release 0); `(spa_paths)` — `SPA_ROOT_PATHS` → `index.html`; `(assets)` — a file of the build (`@asset { file … ; not path */ /index.html }`), immutable when hashed or `?v=`; `(robots_disallow)` | see the host snippets |
@@ -146,7 +146,8 @@ that the SPA's routes and the files of its build never overlap the marketing pat
 
 **Center hosts answer exactly as in Release 0, `/files/*` aside**, and the platform before M1.0 only gains `/files/*`,
 `/__preview/*` and the fonts' CORS header: the spec compares the adapted routes with the file Release 0 shipped
-(`scripts/test/fixtures/Caddyfile.release0`). Center sites (`SITE_PATHS` → ecms-site, `/__preview/*` on centers) are
+(`scripts/test/fixtures/Caddyfile.release0`), apart from the rules that change no answer (`/__site/*` → 404 first, and
+the `log_skip` of requests whose `Referer` is a token page, Q1-B2). Center sites (`SITE_PATHS` → ecms-site, `/__preview/*` on centers) are
 Phase 3's.
 
 ### 4.2 The M1.0 switch (the platform's root → ecms-site)
