@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, Injector, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { TuiBadge, TuiStatus, TuiSwitch } from '@taiga-ui/kit';
@@ -35,7 +36,7 @@ const SEAT_APPEARANCE: Record<SeatBucket, string> = { available: 'positive', lim
  */
 @Component({
   selector: 'ecms-website-groups',
-  imports: [TranslocoPipe, TuiBadge, TuiButton, TuiIcon, TuiLoader, TuiStatus, TuiSwitch, LabelPipe, EmptyState],
+  imports: [FormsModule, TranslocoPipe, TuiBadge, TuiButton, TuiIcon, TuiLoader, TuiStatus, TuiSwitch, LabelPipe, EmptyState],
   template: `
     <section class="card">
       <header class="section-header">
@@ -73,7 +74,7 @@ const SEAT_APPEARANCE: Record<SeatBucket, string> = { available: 'positive', lim
                   </span>
                 </div>
                 <label class="vis">
-                  <input tuiSwitch type="checkbox" [checked]="r.g.visible" [disabled]="busy() === r.g.groupId" (change)="setVisible(r.g, $event)"
+                  <input tuiSwitch type="checkbox" [ngModel]="shown(r.g)" [disabled]="busy() === r.g.groupId" (ngModelChange)="setVisible(r.g, !!$event)"
                          [attr.data-testid]="TID.website.groupVisible(r.g.groupId)" />
                   <span>{{ (r.g.visible ? 'website.shown' : 'website.hidden') | transloco }}</span>
                 </label>
@@ -160,21 +161,28 @@ export class WebsiteGroupsPage {
     }
   }
 
-  protected async setVisible(g: GroupPublicDto, e: Event): Promise<void> {
-    const box = e.target as HTMLInputElement;
-    const visible = box.checked;
-    box.checked = g.visible;
+  /** the switch as shown: what was just switched while it saves, else the stored state */
+  private readonly switched = signal<ReadonlyMap<number, boolean>>(new Map());
+  protected shown(g: GroupPublicDto): boolean {
+    return this.switched().get(g.groupId) ?? g.visible;
+  }
+  private show(id: number, v: boolean | null): void {
+    this.switched.update((m) => { const n = new Map(m); if (v === null) n.delete(id); else n.set(id, v); return n; });
+  }
+
+  protected async setVisible(g: GroupPublicDto, visible: boolean): Promise<void> {
+    this.show(g.groupId, visible);
     if (visible && groupProblems(g).length) {
       await this.edit({ ...g, visible: true }, this.infos().get(g.groupId)?.name ?? '');
       return;
     }
     this.busy.set(g.groupId);
     try {
-      const saved = await firstValueFrom(this.api.saveGroup(g.groupId, { ...groupWrite(g), visible }));
-      this.replace(saved);
-      box.checked = saved.visible;
+      this.replace(await firstValueFrom(this.api.saveGroup(g.groupId, { ...groupWrite(g), visible })));
+      this.show(g.groupId, null);
     } catch (err) {
       this.toast.error(err);
+      this.show(g.groupId, g.visible);
     } finally {
       this.busy.set(null);
     }
@@ -186,6 +194,7 @@ export class WebsiteGroupsPage {
       label: this.i18n.t('website.groups.editTitle', { name: name || this.i18n.l(g.title) }), size: 'l', injector: this.injector,
     });
     if (saved) this.replace(saved);
+    this.show(g.groupId, saved ? null : this.groups().find((x) => x.groupId === g.groupId)?.visible ?? false);
   }
 
   private replace(g: GroupPublicDto): void {

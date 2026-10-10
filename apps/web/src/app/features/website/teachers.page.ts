@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, Injector, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { TuiSwitch } from '@taiga-ui/kit';
@@ -22,7 +23,7 @@ import { WebsiteApi } from './website-api';
  */
 @Component({
   selector: 'ecms-website-teachers',
-  imports: [TranslocoPipe, TuiButton, TuiIcon, TuiLoader, TuiSwitch, LabelPipe, EmptyState],
+  imports: [FormsModule, TranslocoPipe, TuiButton, TuiIcon, TuiLoader, TuiSwitch, LabelPipe, EmptyState],
   template: `
     <section class="card">
       <header class="section-header">
@@ -50,7 +51,7 @@ import { WebsiteApi } from './website-api';
                   </span>
                 </div>
                 <label class="vis">
-                  <input tuiSwitch type="checkbox" [checked]="r.p.visible" [disabled]="busy() === r.p.teacherId" (change)="setVisible(r.p, $event)"
+                  <input tuiSwitch type="checkbox" [ngModel]="shown(r.p)" [disabled]="busy() === r.p.teacherId" (ngModelChange)="setVisible(r.p, !!$event)"
                          [attr.data-testid]="TID.website.teacherVisible(r.p.teacherId)" />
                   <span>{{ (r.p.visible ? 'website.shown' : 'website.hidden') | transloco }}</span>
                 </label>
@@ -123,11 +124,17 @@ export class WebsiteTeachersPage {
 
   protected readonly initials = initialsOf;
 
-  protected async setVisible(p: TeacherProfileDto, e: Event): Promise<void> {
-    const box = e.target as HTMLInputElement;
-    const visible = box.checked;
-    // the switch shows the stored state until the server says otherwise
-    box.checked = p.visible;
+  /** the switch as shown: what was just switched while it saves, else the stored state */
+  private readonly switched = signal<ReadonlyMap<number, boolean>>(new Map());
+  protected shown(p: TeacherProfileDto): boolean {
+    return this.switched().get(p.teacherId) ?? p.visible;
+  }
+  private show(id: number, v: boolean | null): void {
+    this.switched.update((m) => { const n = new Map(m); if (v === null) n.delete(id); else n.set(id, v); return n; });
+  }
+
+  protected async setVisible(p: TeacherProfileDto, visible: boolean): Promise<void> {
+    this.show(p.teacherId, visible);
     // a profile without its address or public name opens the dialog first
     if (visible && teacherProblems(p).length) {
       await this.edit({ ...p, visible: true }, this.names().get(p.teacherId) ?? '');
@@ -135,11 +142,12 @@ export class WebsiteTeachersPage {
     }
     this.busy.set(p.teacherId);
     try {
-      const saved = await firstValueFrom(this.api.saveTeacher(p.teacherId, { ...teacherWrite(p), visible }));
-      this.replace(saved);
-      box.checked = saved.visible;
+      this.replace(await firstValueFrom(this.api.saveTeacher(p.teacherId, { ...teacherWrite(p), visible })));
+      this.show(p.teacherId, null);
     } catch (err) {
       this.toast.error(err);
+      // back to the stored state (a value change, so the switch is redrawn)
+      this.show(p.teacherId, p.visible);
     } finally {
       this.busy.set(null);
     }
@@ -150,6 +158,8 @@ export class WebsiteTeachersPage {
       data: { profile: p, name }, label: this.i18n.t('website.teachers.editTitle', { name: name || this.i18n.l(p.displayName) }), size: 'l', injector: this.injector,
     });
     if (saved) this.replace(saved);
+    // the switch shows what is stored again (cancelled: off as before)
+    this.show(p.teacherId, saved ? null : this.profiles().find((x) => x.teacherId === p.teacherId)?.visible ?? false);
   }
 
   private replace(p: TeacherProfileDto): void {

@@ -26,7 +26,7 @@ const STATE_APPEARANCE: Record<SiteState, string> = { off: 'neutral', unpublishe
 @Component({
   selector: 'ecms-site-state-chip',
   imports: [TranslocoPipe, TuiBadge, TuiStatus],
-  template: `<span tuiBadge tuiStatus size="m" [appearance]="appearance()" [attr.data-testid]="TID.website.status" [attr.data-state]="state()">
+  template: `<span tuiBadge tuiStatus size="m" [appearance]="appearance()" [attr.data-testid]="TID.website.status" [attr.data-site-state]="state()">
     {{ ('website.state.' + state()) | transloco }}</span>`,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
