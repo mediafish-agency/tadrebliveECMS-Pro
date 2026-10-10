@@ -9,6 +9,11 @@ POST    /api/auth/login  any  public  AuthController.login
 POST    /api/auth/logout  any  public  AuthController.logout
 GET     /api/auth/me  any  access="billing"  AuthController.me
 POST    /api/auth/refresh  any  public  AuthController.refresh
+GET     /api/auth/totp  any  TotpController.status
+POST    /api/auth/totp/confirm  any  TotpController.confirm
+POST    /api/auth/totp/disable  any  TotpController.disable
+POST    /api/auth/totp/recovery-codes  any  TotpController.recoveryCodes
+POST    /api/auth/totp/setup  any  TotpController.setup
 GET     /api/boot  any  public  BootController.boot
 GET     /api/dashboard  tenant  DashboardController.get
 POST    /api/exams  tenant  can=exam:create  ExamsController.create
@@ -111,6 +116,7 @@ POST    /api/platform/signups/:id/approve  platform  can=signup:approve  Signups
 POST    /api/platform/signups/:id/reject  platform  can=signup:approve  SignupsAdminController.reject
 POST    /api/platform/staff  platform  can=staff:manage  StaffController.create
 POST    /api/platform/staff/:id/reset-password  platform  can=staff:manage  StaffController.resetPassword
+POST    /api/platform/staff/:id/reset-totp  platform  can=staff:manage  StaffTotpController.reset
 GET     /api/platform/subscriptions/:tenantId  platform  can=saas-subscription:read  PlatformSubscriptionsController.detail
 POST    /api/platform/subscriptions/:tenantId/exempt  platform  can=subscription:override  PlatformSubscriptionsController.exempt
 POST    /api/platform/subscriptions/:tenantId/extend-trial  platform  can=subscription:extend_trial  PlatformSubscriptionsController.extendTrial

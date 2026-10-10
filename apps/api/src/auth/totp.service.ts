@@ -34,9 +34,11 @@ import { secretBox } from '../core/crypto/secret-box.js';
 import { apiError } from '../core/http/errors.js';
 import { assertCan, ctx, currentUser, maybeCtx, pconn, runInPlatformTx } from '../core/tenancy/tenant-context.js';
 import { platformAdmins, platformAudit } from '../db/platform.schema.js';
-import type { PlatformConn } from '../db/types.js';
+import type { PlatformConn, PlatformDb } from '../db/types.js';
 import { invalidateStaffAfterCommit, revokeStaffSessions } from '../platform/staff/staff.service.js';
 import { PlatformAccounts } from './accounts.js';
+import { PlatformSessionStore } from './session-stores.js';
+import { invalidatePlatformAdminCache } from './user-cache.js';
 import { verifyPassword } from './password.js';
 import {
   RECOVERY_CODE_COUNT, hashRecoveryCodes, matchRecoveryCode, newRecoveryCodes, newTotpSecret, openTotpState, otpauthUrl, parseSecondFactor,
@@ -191,6 +193,26 @@ export async function platformSignInStep(adminId: number, raw: string | null | u
     throw totpErrors.invalid(401, v.replayed);
   }
   if (v.method === 'recovery') await audit(conn, 'auth.totp_recovery_used', adminId, { step: 'sign_in', recoveryCodesLeft: v.recoveryLeft });
+}
+
+/**
+ * The server's last resort (`dist/cli/platform-admin.js reset-totp --email …`): an owner lost the device AND the
+ * recovery codes and no other owner can reset it in the console. TOTP off, the lock lifted, every session revoked,
+ * audited (`staff.totp_reset`, `by: 'cli'`). Null when no member has that email.
+ */
+export async function resetTotpByEmail(db: PlatformDb, email: string): Promise<{ id: number; wasEnabled: boolean } | null> {
+  const [a] = await db.select({ id: platformAdmins.id, totpEnabled: platformAdmins.totpEnabled }).from(platformAdmins)
+    .where(sql`lower(${platformAdmins.email}) = ${email.trim().toLowerCase()}`).limit(1);
+  if (!a) return null;
+  await db.transaction(async (tx) => {
+    await tx.update(platformAdmins)
+      .set({ totpEnabled: false, totpSealed: null, recoveryHashes: null, failedLogins: 0, lockedUntil: null, tokenVersion: sql`${platformAdmins.tokenVersion} + 1` })
+      .where(eq(platformAdmins.id, a.id));
+    await new PlatformSessionStore(tx as unknown as PlatformConn).revokeSubject(a.id, new Date());
+    await audit(tx as unknown as PlatformConn, 'staff.totp_reset', null, { adminId: a.id, email: email.trim().toLowerCase(), self: false, wasEnabled: a.totpEnabled, by: 'cli' });
+  });
+  invalidatePlatformAdminCache(a.id);
+  return { id: a.id, wasEnabled: a.totpEnabled };
 }
 
 /* ------------------------------------------------------------------ the endpoints */
