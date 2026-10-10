@@ -308,6 +308,8 @@ export const signupModel: ModelDef = {
     studentsRange: { type: 'selection', label: { ar: 'عدد الطلاب التقريبي', en: 'Students' }, options: STUDENTS_RANGE_OPTIONS, readonly: true, filter: true, list: 'optional', exp: true },
     planCode: { type: 'char', label: { ar: 'الباقة', en: 'Plan' }, readonly: true, filter: true, list: 'optional', exp: true },
     periodPref: { type: 'selection', label: { ar: 'الفترة المفضلة', en: 'Preferred period' }, options: SAAS_PERIOD_OPTIONS, readonly: true, list: 'optional' },
+    // the wizard's language = the owner's language in the new center (platform migration 0004; empty on older rows)
+    lang: { type: 'selection', label: { ar: 'اللغة', en: 'Language' }, options: LANG_OPTIONS, readonly: true, filter: true, list: 'optional', exp: true },
     tenantId: { type: 'many2one', label: { ar: 'المركز', en: 'Center' }, readonly: true, relation: { model: 'tenant', display: 'nameAr', importKeys: [] }, filter: true, list: 'optional' },
     error: { type: 'text', label: { ar: 'الخطأ', en: 'Error' }, readonly: true },
     createdAt: CREATED_AT,

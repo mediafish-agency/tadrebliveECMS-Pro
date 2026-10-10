@@ -97,13 +97,16 @@ export function isCenterUrl(raw: string | null | undefined, platformHost: string
 /**
  * A center sign-in link carrying the owner's mobile in its fragment, so the login page prefills it: the API's
  * `…/admin/login#handoff=<token>` gets `&phone=` (the fallback if the handoff fails), a plain sign-in link gets
- * `#phone=`. Fragments never reach a server or a log; the login page removes the whole fragment at once
- * (features/auth/login.page.handoff.ts). Without a valid mobile the link is returned as is.
+ * `#phone=`. With `lang`, also `lang=` — the wizard's language, which the center's sign-in page (a new origin: nothing
+ * remembered there yet) shows at once; the owner's own language (user_settings.lang, the signup's) applies once signed
+ * in. Fragments never reach a server or a log; the login page removes the whole fragment at once
+ * (features/auth/login.page.handoff.ts). Without a valid mobile or language the link is returned as is.
  */
-export function withLoginPhone(url: string, phone: string | null | undefined): string {
+export function withLoginPhone(url: string, phone: string | null | undefined, lang?: 'ar' | 'en' | null): string {
   const e164 = normalizeEgMobile(phone);
-  if (!e164) return url;
-  return `${url}${url.includes('#') ? '&' : '#'}phone=${e164ToLocal(e164)}`;
+  const parts = [...(e164 ? [`phone=${e164ToLocal(e164)}`] : []), ...(lang === 'ar' || lang === 'en' ? [`lang=${lang}`] : [])];
+  if (!parts.length) return url;
+  return `${url}${url.includes('#') ? '&' : '#'}${parts.join('&')}`;
 }
 
 /**

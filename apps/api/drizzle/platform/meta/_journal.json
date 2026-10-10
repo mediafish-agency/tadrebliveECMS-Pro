@@ -29,6 +29,13 @@
       "when": 1791577957976,
       "tag": "0003_otp_sms_template",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1791621132868,
+      "tag": "0004_signup_lang",
+      "breakpoints": true
     }
   ]
 }

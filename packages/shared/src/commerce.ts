@@ -518,6 +518,11 @@ export interface SignupCompleteRequest {
   studentsRange: StudentsRange;
   /** instant: goes straight to TenantsService.create(); assisted: stored only as a scrypt hash until approval */
   password: string;
+  /**
+   * The wizard's language now (it may have changed since «بياناتك»): kept on the signup (`signups.lang`, platform
+   * migration 0004) and seeded as the new owner's language. Absent = the start request's `lang` stays.
+   */
+  lang?: Lang;
 }
 
 /** GET API.saas.signup.status — step 4 «تجهيز مركزك» polls it (reuses shared/ui provision-checklist). */

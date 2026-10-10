@@ -2,7 +2,7 @@
  * Initial data of a new center database, in ONE transaction (all or nothing), idempotent:
  * an existing center_settings row means the seed already ran.
  */
-import { SEEDED_ROLES, e164ToLocal } from '@ecms/shared';
+import { SEEDED_ROLES, e164ToLocal, type Lang } from '@ecms/shared';
 import { eq } from 'drizzle-orm';
 import { SEED_GRADES, SEED_PLANS, SEED_SEQUENCES } from '../db/seed-data.js';
 import { centerSettings, grades, paymentPlans, roles, sequences, userRoles, userSettings, users } from '../db/tenant.schema.js';
@@ -13,6 +13,11 @@ export interface OwnerSeed {
   /** E.164 (+201XXXXXXXXX); the login is the local form 01XXXXXXXXX */
   phone: string;
   passwordHash: string;
+  /**
+   * The owner's language (user_settings.lang): a self-serve owner's signup language (signups.lang, migration 0004).
+   * Absent = the column default `ar` (console centers, signups from before 0004).
+   */
+  lang?: Lang;
 }
 
 export interface SeedInput {
@@ -34,7 +39,7 @@ export async function seedTenant(db: TenantDb, input: SeedInput): Promise<{ seed
     const [owner] = await tx.select({ id: users.id }).from(users).where(eq(users.login, login)).limit(1);
     if (!owner || !ownerRole) throw new Error('seed: owner user/role missing');
     await tx.insert(userRoles).values({ userId: owner.id, roleId: ownerRole.id }).onConflictDoNothing();
-    await tx.insert(userSettings).values({ userId: owner.id }).onConflictDoNothing();
+    await tx.insert(userSettings).values({ userId: owner.id, ...(input.owner.lang === 'en' || input.owner.lang === 'ar' ? { lang: input.owner.lang } : {}) }).onConflictDoNothing();
 
     await tx.insert(grades).values(SEED_GRADES);
     const plans = await tx.insert(paymentPlans).values(SEED_PLANS).returning({ id: paymentPlans.id });

@@ -43,12 +43,20 @@ interface SignupRecord {
   studentsRange: string | null;
   planCode: string | null;
   periodPref: string | null;
+  /** the wizard's language: the owner's language in the new center (null on signups from before platform migration 0004) */
+  lang: string | null;
   tenantId: M2O | null;
   error: string | null;
   createdAt: string | null;
 }
 
 export const SIGNUP_REASON_MAX = 500;
+
+/** `signups.lang` (as the engine model `signup` labels it) */
+const SIGNUP_LANG_OPTIONS: readonly SelectionOption[] = [
+  { value: 'ar', label: { ar: 'العربية', en: 'Arabic' } },
+  { value: 'en', label: { ar: 'الإنجليزية', en: 'English' } },
+];
 
 /**
  * One signup «طلب التسجيل» (read-only engine record) and, in assisted mode, its decision: «اعتماد» provisions the
@@ -73,6 +81,7 @@ export const SIGNUP_REASON_MAX = 500;
         <dt>{{ 'platform.signups.slug' | transloco }}</dt><dd><bdi dir="ltr" class="mono">{{ r.slug || '—' }}</bdi></dd>
         <dt>{{ 'platform.signups.governorate' | transloco }}</dt><dd>{{ optionLabel(governorates, r.governorate) }}</dd>
         <dt>{{ 'platform.signups.students' | transloco }}</dt><dd>{{ optionLabel(ranges, r.studentsRange) }}</dd>
+        @if (r.lang) { <dt>{{ 'platform.signups.lang' | transloco }}</dt><dd>{{ optionLabel(langs, r.lang) }}</dd> }
         <dt>{{ 'platform.signups.plan' | transloco }}</dt>
         <dd>@if (planName(); as name) { <bdi>{{ name | l }}</bdi> } @else { <bdi dir="ltr" class="mono">{{ r.planCode || '—' }}</bdi> }
           @if (r.periodPref) { · {{ optionLabel(periods, r.periodPref) }} }</dd>
@@ -158,6 +167,7 @@ export class SignupDialog {
   protected readonly governorates = GOVERNORATE_OPTIONS;
   protected readonly ranges = STUDENTS_RANGE_OPTIONS;
   protected readonly periods = SAAS_PERIOD_OPTIONS;
+  protected readonly langs = SIGNUP_LANG_OPTIONS;
   protected readonly reasonMax = SIGNUP_REASON_MAX;
   readonly rec = signal<SignupRecord | null>(null);
   /** the chosen plan's name (saas-plan by code); null = shown as its code */

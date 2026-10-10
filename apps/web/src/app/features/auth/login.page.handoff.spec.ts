@@ -20,7 +20,7 @@ function browser(url: string) {
 describe('takeHandoffFragment: #handoff= is read and removed at once', () => {
   it('reads the token and the phone, and leaves no fragment in the address bar or the history entry', () => {
     const b = browser(`https://nour.ecms.tadreb.live/admin/login#handoff=${JWT}&phone=01012345678`);
-    expect(takeHandoffFragment(b.loc, b.hist)).toEqual({ handoff: true, token: JWT, phone: '01012345678' });
+    expect(takeHandoffFragment(b.loc, b.hist)).toEqual({ handoff: true, token: JWT, phone: '01012345678', lang: null });
     expect(b.hist.replaceState).toHaveBeenCalledTimes(1);
     // the same history entry (replace, not push), its state kept, the URL without the fragment
     expect(b.hist.replaceState).toHaveBeenCalledWith({ navigationId: 1 }, '', '/admin/login');
@@ -30,7 +30,7 @@ describe('takeHandoffFragment: #handoff= is read and removed at once', () => {
 
   it('keeps the query string (e.g. ?phone=) and works under the root base too', () => {
     const b = browser(`http://nour.ecms.localhost:4300/login?x=1#handoff=${JWT}`);
-    expect(takeHandoffFragment(b.loc, b.hist)).toEqual({ handoff: true, token: JWT, phone: null });
+    expect(takeHandoffFragment(b.loc, b.hist)).toEqual({ handoff: true, token: JWT, phone: null, lang: null });
     expect(b.href()).toBe('http://nour.ecms.localhost:4300/login?x=1');
   });
 
@@ -44,7 +44,7 @@ describe('takeHandoffFragment: #handoff= is read and removed at once', () => {
 
   it('#phone= alone (no handoff could be issued): the number to prefill, no sign-in attempted, the fragment removed', () => {
     const b = browser('https://nour.ecms.tadreb.live/admin/login#phone=01012345678');
-    expect(takeHandoffFragment(b.loc, b.hist)).toEqual({ handoff: false, token: null, phone: '01012345678' });
+    expect(takeHandoffFragment(b.loc, b.hist)).toEqual({ handoff: false, token: null, phone: '01012345678', lang: null });
     expect(b.href()).toBe('https://nour.ecms.tadreb.live/admin/login');
   });
 
@@ -56,9 +56,20 @@ describe('takeHandoffFragment: #handoff= is read and removed at once', () => {
     }
   });
 
+  it('the signup wizard\'s language: ar / en only, removed with the rest', () => {
+    const b = browser(`https://nour.ecms.tadreb.live/admin/login#handoff=${JWT}&phone=01012345678&lang=en`);
+    expect(takeHandoffFragment(b.loc, b.hist)).toEqual({ handoff: true, token: JWT, phone: '01012345678', lang: 'en' });
+    expect(b.href()).toBe('https://nour.ecms.tadreb.live/admin/login');
+    const alone = browser('https://nour.ecms.tadreb.live/admin/login#lang=ar');
+    expect(takeHandoffFragment(alone.loc, alone.hist)).toEqual({ handoff: false, token: null, phone: null, lang: 'ar' });
+    expect(alone.loc.hash).toBe('');
+    const other = browser(`https://nour.ecms.tadreb.live/admin/login#handoff=${JWT}&lang=fr`);
+    expect(takeHandoffFragment(other.loc, other.hist)).toMatchObject({ handoff: true, lang: null });
+  });
+
   it('an invalid phone in the fragment is ignored', () => {
     const b = browser(`https://nour.ecms.tadreb.live/admin/login#handoff=${JWT}&phone=123`);
-    expect(takeHandoffFragment(b.loc, b.hist)).toEqual({ handoff: true, token: JWT, phone: null });
+    expect(takeHandoffFragment(b.loc, b.hist)).toEqual({ handoff: true, token: JWT, phone: null, lang: null });
   });
 
   it('HANDOFF_TOKEN_RE accepts a JWT shape only', () => {
