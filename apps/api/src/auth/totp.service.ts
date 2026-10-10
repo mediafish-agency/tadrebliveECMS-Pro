@@ -221,8 +221,8 @@ export async function resetTotpByEmail(db: PlatformDb, email: string): Promise<{
 }
 
 /**
- * After an ECMS_SECRET_KEY rotation: reseal every TOTP state still on an old key (B1's `lms-reseal --platform` can call
- * it; every accepted code reseals its member's state anyway). Compare-and-set per row (a sign-in racing it wins);
+ * After an ECMS_SECRET_KEY rotation: reseal every TOTP state still on an old key (`lms-reseal --platform` runs it after
+ * the platform secrets; every accepted code reseals its member's state anyway). Compare-and-set per row (a sign-in racing it wins);
  * `check` only counts. A state that does not open is counted in `failed` and left as it is (its member signs in with a
  * recovery code). Never logs or returns a secret.
  */

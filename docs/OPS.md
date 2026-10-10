@@ -528,7 +528,8 @@ placeholders. The file is `root:ecms 0640`; after a change, `systemctl restart e
 | `ODOO_API_URL`, `ODOO_ENV`, `ECMS_INSTANCE_ID`, `OTP_DELIVERY`, `BILLING_KILL_SWITCH` | the Odoo channel (docs/ODOO-ECMS-API.md): unset / `off` until the live Odoo is ready; `OTP_DELIVERY=log` is refused in production |
 
 **Rotating `ECMS_SECRET_KEY`** (docs/LMS.md): new key in `ECMS_SECRET_KEY`, old one in `ECMS_SECRET_KEYS_OLD`, restart;
-`node dist/cli/lms-reseal.js --all`; `lms-reseal --check` must report 0 secrets on an old key; remove the old key,
+`node dist/cli/lms-reseal.js --all` and `lms-reseal --platform` (the Odoo keys, the analytics tokens and the staff's
+two-step verification states); both with `--check` must report 0 on an old key; remove the old key,
 restart. From Phase 1 the preview key, OTP pepper, IP-hash salt and site purge key derive from it (HKDF): a rotation
 then also invalidates live preview links, open OTP challenges and the site key, and resets the hash-based rate limits.
 Every "restart" is then `systemctl restart ecms-api ecms-site`: both read the key at start, and an ecms-site still on

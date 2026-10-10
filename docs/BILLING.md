@@ -45,7 +45,8 @@ node --env-file=/etc/ecms/api.env dist/cli/odoo-credentials.js --stdin --callbac
 
 The CLI pings Odoo first (nothing is saved when Odoo refuses the keys), asks `get_config` (is the billing addon
 there?), prints the checklist and the providers, and stores the keys sealed. After an `ECMS_SECRET_KEY` rotation:
-`node dist/cli/lms-reseal.js --platform` (add `--check` to only count).
+`node dist/cli/lms-reseal.js --platform` (add `--check` to only count) — the platform secrets and the staff's
+two-step verification states.
 
 ## 3. Readiness «جاهزية الفوترة» and switching billing on
 
