@@ -8,7 +8,9 @@
  *   C. a read-only center: the banner with the last day and «الدفع الآن»; a locked center: the paywall with the
  *      reactivation checkout → paid while Odoo's callback is held (the return page's pull applies it) → the full app;
  *   D. the console: the invoices list and an invoice's detail (Odoo mirror, payment, «فتح في Odoo», resync with a
- *      reason), revenue, «جاهزية الفوترة», the center panel's invoices.
+ *      reason), revenue, «جاهزية الفوترة», the center panel's invoices;
+ *   E. an unpaid first invoice's period changes before payment (the old one cancelled in Odoo, a yearly one issued);
+ *   and on A: «إلغاء الاشتراك» at the period end with a reason, then «الإبقاء على الاشتراك».
  * 0 console errors throughout. Run against e2e/helpers/billing-stack.sh (API + ng serve + the fake Odoo):
  *   E2E_PLATFORM_URL=http://ecms.localhost:4326 E2E_PLATFORM_EMAIL=admin@e2e.local E2E_PLATFORM_PASSWORD='E2e#Owner2026' \
  *   E2E_ODOO_URL=http://127.0.0.1:3426 npx playwright test --project=chromium e2e/subscription-billing.spec.ts
@@ -162,7 +164,15 @@ test('billing ON: checkout → pay page → paid; Pay-at-Fawry → card; read-on
     const row = p.getByTestId(TID.subscription.invoiceRow(inv.ecms_invoice_ref));
     await expect(row).toHaveAttribute('data-state', 'paid');
     await expect(p.getByTestId(TID.subscription.invoicePdf(inv.ecms_invoice_ref)).first()).toHaveAttribute('href', new RegExp(`^${ODOO.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/my/invoices/`));
-    await expect(p.getByTestId(TID.subscription.cancel)).toBeVisible(); // a paid period may be cancelled at its end
+    // cancel at the period end (an optional reason), then keep it
+    await p.getByTestId(TID.subscription.cancel).click();
+    await p.getByTestId('subscription-cancel-reason').fill('e2e: نجرب الإلغاء');
+    await p.getByTestId(TID.subscription.cancelConfirm).click();
+    await expect(p.getByTestId('subscription-notice')).toHaveAttribute('data-key', 'subscription.notes.cancelling');
+    await expect(p.getByTestId(TID.subscription.cancel)).toHaveCount(0);
+    await p.getByTestId(TID.subscription.keep).click();
+    await expect(p.getByTestId('subscription-notice')).toHaveAttribute('data-key', /subscription\.notes\.(active|renewalOpen)/);
+    await expect(p.getByTestId(TID.subscription.cancel)).toBeVisible();
     await p.goto(`${a.url}/`);
     await expect(p.getByTestId(TID.shell.sidebar)).toBeVisible();
     await expect(p.getByTestId(TID.subscription.banner)).toHaveCount(0);
@@ -235,6 +245,32 @@ test('billing ON: checkout → pay page → paid; Pay-at-Fawry → card; read-on
     await fake('/__callbacks', { hold: false });
     await fake('/__callbacks/flush', {});
     expect(watch.errors.filter((e) => !/status of 402/.test(e))).toEqual([]);
+    await ctx.close();
+  });
+
+  await test.step('E. an unpaid first invoice changes its period: the old one is cancelled, a yearly one issued', async () => {
+    const d = await createCenter(platform, `bill-d-${stamp}`, phone(4));
+    const cur = await platform.call<PlatformSettingDto<'billing'>>('GET', API.platform.settings('billing'));
+    await platform.call('PUT', API.platform.settings('billing'), { value: { ...cur.value, testTenantIds: [...cur.value.testTenantIds, d.id] }, version: cur.version });
+    const { page: p, ctx, watch } = await ownerPage(browser, d);
+    await p.goto(`${d.url}/subscription`);
+    await p.getByTestId(TID.subscription.checkout).click();
+    const first = await onPayPage(p);
+    await p.goBack(); // the payer comes back without paying
+    await expect(p.getByTestId(TID.subscription.openInvoice)).toHaveAttribute('data-ref', first.ecms_invoice_ref);
+    await expect(p.getByTestId(TID.subscription.pay)).toBeVisible();
+    await p.getByTestId('subscription-change-period').click();
+    await expect(p.getByTestId(TID.subscription.period('year'))).toBeChecked();
+    await p.getByTestId(TID.subscription.checkout).last().click();
+    await p.getByTestId('confirm-ok').click();
+    const second = await onPayPage(p);
+    expect(second.ecms_invoice_ref).not.toBe(first.ecms_invoice_ref);
+    const list = await fake<(FakeInvoice & { amount_total: number })[]>('/__invoices');
+    expect(list.find((i) => i.ecms_invoice_ref === second.ecms_invoice_ref)?.amount_total).toBe(YEARLY);
+    expect(list.find((i) => i.ecms_invoice_ref === first.ecms_invoice_ref)?.state).toBe('cancel');
+    await p.goBack();
+    await expect(p.getByTestId(TID.subscription.invoiceRow(first.ecms_invoice_ref))).toHaveAttribute('data-state', 'cancelled');
+    expect(watch.errors).toEqual([]);
     await ctx.close();
   });
 
