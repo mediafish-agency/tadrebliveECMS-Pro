@@ -4,7 +4,9 @@
  * open or changed in the last 35 days, compared with ECMS:
  *
  *   odoo_paid_ecms_open    Odoo paid / in payment, ECMS open → FIXED automatically: the pull is applied (apply.ts,
- *                          source `reconcile`; the amount check still holds) — the only automatic fix;
+ *                          source `reconcile`; the amount check and the money check still hold) — the only automatic
+ *                          fix; Odoo paid while ECMS voided it (cancelled / credited), or paid partly by a credit note
+ *                          (R1-F7) → the same finding, never fixed (a human decides);
  *   ecms_paid_odoo_unpaid  ECMS paid, Odoo not                ┐
  *   amount_mismatch        amount_total ≠ expected_gross      │
  *   missing_in_odoo        ECMS open / paid, Odoo unknown     │ a critical ops_alert `billing_reconcile`
@@ -23,6 +25,7 @@ import {
   type OdooInvoice, type SaasReconcileMismatch,
 } from '@ecms/shared';
 import { sql } from 'drizzle-orm';
+import { loggableError } from '../../core/http/all-exceptions.filter.js';
 import { runInPlatformTx } from '../../core/tenancy/tenant-context.js';
 import { platformDb } from '../../db/platform-db.js';
 import { raiseOpsAlert } from '../../platform/ops-alerts.js';
@@ -68,6 +71,10 @@ export function compareInvoice(inv: Pick<InvoiceRow, 'state' | 'expectedGross' |
   let fix = false;
   if (target === 'paid' && inv.state === 'open') {
     if (amountOk) fix = true;
+  } else if (target === 'paid' && (inv.state === 'cancelled' || inv.state === 'credited')) {
+    // money received for an invoice ECMS voided (a local void — the ODOO_ENV switch, a never-sent void — or a cancel Odoo
+    // later undid): never applied automatically, always reported (the doorbell's apply.ts raises the same `paid_after_void`)
+    findings.push('odoo_paid_ecms_open');
   } else if (inv.state === 'paid' && target !== 'paid') findings.push('ecms_paid_odoo_unpaid');
   else if (target === 'cancelled' && inv.state !== 'cancelled') findings.push('cancelled_in_odoo');
   else if (target === 'credited' && inv.state !== 'credited' && inv.state !== 'cancelled') findings.push('credited_in_odoo');
@@ -108,11 +115,12 @@ export class BillingReconciler {
       this.log.log({ msg: 'billing reconciliation', compared: out.compared, fixed: out.fixed, mismatches: out.mismatches.length, ok, error });
       return out;
     };
-    if (this.worker.paused) return finish(false, 'paused');
+    if (this.worker.readsPaused) return finish(false, 'paused'); // a write pause lets the reads go on (R1-F4)
     const client = await this.odoo.client(platformDb());
     if (!client) return finish(false, 'not_configured');
     const since = new Date(now.getTime() - SAAS_BILLING_LIMITS.reconcileLookbackDays * 86_400_000);
     const list = await invoicesWhere(platformDb(), sql`environment = ${env} and state not in ('pending', 'failed') and (state = 'open' or updated_at > ${since})`, 10_000);
+    let failedInvoices = 0;
     for (let i = 0; i < list.length; i += SAAS_BILLING_LIMITS.getInvoicesMax) {
       const batch = list.slice(i, i + SAAS_BILLING_LIMITS.getInvoicesMax);
       let res;
@@ -127,22 +135,33 @@ export class BillingReconciler {
       const byRef = new Map(res.data!.invoices.map((x) => [x.ecms_invoice_ref, x]));
       for (const inv of batch) {
         out.compared++;
-        await this.one(inv, byRef.get(inv.ref) ?? null, out);
+        try {
+          await this.one(inv, byRef.get(inv.ref) ?? null, out);
+        } catch (e) {
+          // one invoice's failure (a deadlock, a sink error) never ends the night for the others; the run is not clean
+          failedInvoices++;
+          this.log.warn({ msg: 'billing reconciliation: invoice not compared', invoiceId: inv.id, err: e instanceof Error ? loggableError(e).msg : String(e) });
+        }
       }
     }
-    return finish(true);
+    return failedInvoices ? finish(false, `invoices_failed:${failedInvoices}`) : finish(true);
   }
 
   private async one(listed: InvoiceRow, odoo: OdooInvoice | null, out: ReconcileResult): Promise<void> {
     await runInPlatformTx(async (tx) => {
       const inv = await lockInvoice(tx, listed.id);
       if (!inv) return;
+      // ECMS moved since the listing (a doorbell applied a payment, a void): Odoo's answer may predate it — compared
+      // again next night, never reported from a stale pair
+      if (inv.state !== listed.state) return;
       const c = compareInvoice(inv, odoo);
       let fixed = false;
       if (c.fix && odoo) {
         const r = await applyPulled(tx, inv, odoo, { sink: this.sinks }, { source: 'reconcile', eventType: 'reconcile' });
         fixed = r.outcome === 'applied';
         if (r.outcome === 'amount_mismatch' && !c.findings.includes('amount_mismatch')) c.findings.push('amount_mismatch');
+        // Odoo paid by money AND a credit note (R1-F7): never applied, reported like a payment ECMS cannot apply
+        if (r.outcome === 'credit_settled' && !c.findings.includes('odoo_paid_ecms_open')) c.findings.push('odoo_paid_ecms_open');
       }
       for (const kind of c.findings) {
         out.mismatches.push({ kind, number: inv.number });

@@ -4,7 +4,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { PLATFORM_ROLES, platformPermsFor, type SaasBillingReadiness, type SaasInvoiceAdminDto } from '@ecms/shared';
 import { PLATFORM_MENU, platformNavCan, visibleMenu } from '../../../core/layout/menu';
 import {
-  AGING_TONE, barPct, billingAdminErrorKey, creditAmountError, creditCeiling, defaultRevenueRange, invoiceActions, readinessBlockers, readinessFailed,
+  AGING_TONE, barPct, billingAdminErrorKey, creditAmountError, creditCapped, creditCeiling, defaultRevenueRange, invoiceActions, readinessBlockers, readinessFailed,
   readinessRows, shiftMonth,
 } from './billing-view';
 
@@ -48,6 +48,17 @@ describe('the credit amount', () => {
   it('ceiling: Odoo\'s total, else the list price', () => {
     expect(creditCeiling(inv())).toBe(1140);
     expect(creditCeiling(inv({ amountTotal: null, amountGross: 11400 }))).toBe(11400);
+  });
+
+  it('an open invoice with money received: at most the residual (R1-F7); a paid one or no money: the total', () => {
+    expect(creditCapped(inv(), 570)).toBe(true);
+    expect(creditCeiling(inv({ amountResidual: 570 }), 570)).toBe(570);
+    expect(creditCeiling(inv({ amountResidual: null }), 600)).toBe(540);
+    expect(creditCapped(inv(), 0)).toBe(false);
+    expect(creditCeiling(inv({ amountResidual: 1140 }), 0)).toBe(1140);
+    expect(creditCapped(inv({ state: 'paid' }), 1140)).toBe(false);
+    expect(creditCeiling(inv({ state: 'paid', amountResidual: 0 }), 1140)).toBe(1140);
+    expect(creditAmountError(600, creditCeiling(inv({ amountResidual: 570 }), 570))).toBe('ceiling');
   });
 
   it('empty = all; positive, two decimals, at most the ceiling', () => {

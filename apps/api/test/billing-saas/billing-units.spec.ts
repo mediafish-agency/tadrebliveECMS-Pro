@@ -190,8 +190,8 @@ describe('period math (Cairo dates, the end inclusive)', () => {
 
   it('what a checkout covers by state (§4.1) and the due dates', () => {
     const today = '2026-10-10';
-    expect(checkoutPlan({ state: 'trialing', trialEndsAt: '2026-10-20', currentPeriodEnd: null }, today)).toEqual({ kind: 'initial', periodStart: '2026-10-21' });
-    expect(checkoutPlan({ state: 'trialing', trialEndsAt: '2026-10-10', currentPeriodEnd: null }, today)).toEqual({ kind: 'initial', periodStart: '2026-10-11' });
+    expect(checkoutPlan({ state: 'trialing', trialEndsAt: '2026-10-20', currentPeriodEnd: null }, today)).toEqual({ kind: 'initial', periodStart: '2026-10-20' }); // the trial covers [start, 2026-10-20) (R1-F6)
+    expect(checkoutPlan({ state: 'trialing', trialEndsAt: '2026-10-10', currentPeriodEnd: null }, today)).toEqual({ kind: 'initial', periodStart: '2026-10-10' });
     expect(checkoutPlan({ state: 'trialing', trialEndsAt: '2026-10-01', currentPeriodEnd: null }, today)).toEqual({ kind: 'initial', periodStart: today });
     expect(checkoutPlan({ state: 'past_due', trialEndsAt: '2026-10-01', currentPeriodEnd: null }, today)).toEqual({ kind: 'initial', periodStart: today });
     expect(checkoutPlan({ state: 'past_due', trialEndsAt: null, currentPeriodEnd: '2026-10-05' }, today)).toEqual({ kind: 'renewal', periodStart: '2026-10-06' });

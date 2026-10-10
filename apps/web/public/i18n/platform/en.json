@@ -857,10 +857,12 @@
     "fields": {
       "amount": "Amount incl. VAT",
       "amountHint": "Leave empty to credit everything not credited yet (at most {{max}}).",
+      "amountHintResidual": "Money was received for this invoice: a credit note takes at most the remaining {{max}}; leave empty to credit all of it.",
       "amountErrors": {
         "positive": "Enter an amount above zero",
         "decimals": "At most two decimals",
-        "ceiling": "More than the invoice total"
+        "ceiling": "More than the invoice total",
+        "residual": "More than what is left to pay on the invoice"
       },
       "reason": "Reason",
       "reasonRequired": "Please give a reason"

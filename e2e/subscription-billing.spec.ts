@@ -158,7 +158,7 @@ test('billing ON: checkout → pay page → paid; Pay-at-Fawry → card; read-on
     await fake('/__pay', { ref: inv.ecms_invoice_ref, method: 'card' });
 
     await p.goto(returnUrl(a, inv.ecms_invoice_ref));
-    await expect(p.getByTestId('subscription-paid')).toBeVisible({ timeout: 30_000 });
+    await expect(p.getByTestId(TID.subscription.paid)).toBeVisible({ timeout: 30_000 });
     await expect(p.getByTestId(TID.subscription.state)).toHaveAttribute('data-subscription-state', 'active');
     await expect(p).not.toHaveURL(/inv=/); // the return URL is done with
     const row = p.getByTestId(TID.subscription.invoiceRow(inv.ecms_invoice_ref));
@@ -166,12 +166,12 @@ test('billing ON: checkout → pay page → paid; Pay-at-Fawry → card; read-on
     await expect(p.getByTestId(TID.subscription.invoicePdf(inv.ecms_invoice_ref)).first()).toHaveAttribute('href', new RegExp(`^${ODOO.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/my/invoices/`));
     // cancel at the period end (an optional reason), then keep it
     await p.getByTestId(TID.subscription.cancel).click();
-    await p.getByTestId('subscription-cancel-reason').fill('e2e: نجرب الإلغاء');
+    await p.getByTestId(TID.subscription.cancelReason).fill('e2e: نجرب الإلغاء');
     await p.getByTestId(TID.subscription.cancelConfirm).click();
-    await expect(p.getByTestId('subscription-notice')).toHaveAttribute('data-key', 'subscription.notes.cancelling');
+    await expect(p.getByTestId(TID.subscription.notice)).toHaveAttribute('data-key', 'subscription.notes.cancelling');
     await expect(p.getByTestId(TID.subscription.cancel)).toHaveCount(0);
     await p.getByTestId(TID.subscription.keep).click();
-    await expect(p.getByTestId('subscription-notice')).toHaveAttribute('data-key', /subscription\.notes\.(active|renewalOpen)/);
+    await expect(p.getByTestId(TID.subscription.notice)).toHaveAttribute('data-key', /subscription\.notes\.(active|renewalOpen)/);
     await expect(p.getByTestId(TID.subscription.cancel)).toBeVisible();
     await p.goto(`${a.url}/`);
     await expect(p.getByTestId(TID.shell.sidebar)).toBeVisible();
@@ -204,8 +204,8 @@ test('billing ON: checkout → pay page → paid; Pay-at-Fawry → card; read-on
     expect(again.ecms_invoice_ref).toBe(inv.ecms_invoice_ref);
     await fake('/__pay', { ref: inv.ecms_invoice_ref, method: 'card' });
     await p.goto(returnUrl(b, inv.ecms_invoice_ref));
-    await expect(p.getByTestId('subscription-paid')).toBeVisible({ timeout: 30_000 });
-    await expect(p.getByTestId('subscription-paid')).toContainText('Payment received');
+    await expect(p.getByTestId(TID.subscription.paid)).toBeVisible({ timeout: 30_000 });
+    await expect(p.getByTestId(TID.subscription.paid)).toContainText('Payment received');
     expect(await noOverflow(p)).toBe(true);
     expect(watch.errors).toEqual([]);
     await ctx.close();
@@ -220,7 +220,7 @@ test('billing ON: checkout → pay page → paid; Pay-at-Fawry → card; read-on
     await expect(banner).toContainText('حتى لا يُغلق المركز');
     await expect(p.getByTestId(TID.subscription.bannerAction)).toHaveAttribute('data-action', 'pay');
     await p.getByTestId(TID.subscription.bannerAction).click();
-    await expect(p.getByTestId('subscription-notice')).toHaveAttribute('data-key', 'subscription.notes.readOnly');
+    await expect(p.getByTestId(TID.subscription.notice)).toHaveAttribute('data-key', 'subscription.notes.readOnly');
     await expect(p.getByTestId(TID.subscription.checkout)).toBeVisible();
 
     await platform.forceState(c.id, 'locked');
@@ -228,7 +228,7 @@ test('billing ON: checkout → pay page → paid; Pay-at-Fawry → card; read-on
     await p.goto(`${c.url}/m/student`);
     await expect(p).toHaveURL(/\/subscription$/);
     await expect(p.getByTestId(TID.subscription.paywall)).toBeVisible();
-    await expect(p.getByTestId('subscription-notice')).toHaveAttribute('data-key', 'subscription.notes.locked');
+    await expect(p.getByTestId(TID.subscription.notice)).toHaveAttribute('data-key', 'subscription.notes.locked');
     await expect(p.locator('#checkout-title')).toContainText('إعادة تفعيل اشتراك المركز');
     expect(watch.gated).toEqual([]);
 
@@ -259,7 +259,7 @@ test('billing ON: checkout → pay page → paid; Pay-at-Fawry → card; read-on
     await p.goBack(); // the payer comes back without paying
     await expect(p.getByTestId(TID.subscription.openInvoice)).toHaveAttribute('data-ref', first.ecms_invoice_ref);
     await expect(p.getByTestId(TID.subscription.pay)).toBeVisible();
-    await p.getByTestId('subscription-change-period').click();
+    await p.getByTestId(TID.subscription.changePeriod).click();
     await expect(p.getByTestId(TID.subscription.period('year'))).toBeChecked();
     await p.getByTestId(TID.subscription.checkout).last().click();
     await p.getByTestId('confirm-ok').click();
@@ -283,10 +283,10 @@ test('billing ON: checkout → pay page → paid; Pay-at-Fawry → card; read-on
     });
     const id = ids.records[0]!.id;
     await page.goto(`${ENV.platformUrl}/m/saas-invoice/${id}`);
-    await expect(page.getByTestId('admin-invoice-detail')).toBeVisible();
+    await expect(page.getByTestId(TID.admin.invoiceDetail)).toBeVisible();
     await expect(page.locator('[data-invoice-state]').first()).toHaveAttribute('data-invoice-state', 'paid');
     await expect(page.getByTestId(TID.admin.invoiceOdoo)).toHaveAttribute('href', /\/odoo\/account\.move\/\d+$/);
-    expect(bidiFree(await page.getByTestId('admin-invoice-detail').textContent())).toContain('1,140 ج.م');
+    expect(bidiFree(await page.getByTestId(TID.admin.invoiceDetail).textContent())).toContain('1,140 ج.م');
     await expect(page.getByTestId(TID.admin.invoiceAction('cancel'))).toBeDisabled(); // paid: a credit note instead
     await page.getByTestId(TID.admin.invoiceAction('resync')).click();
     await page.getByTestId(TID.admin.invoiceReason).fill('e2e: مزامنة يدوية');

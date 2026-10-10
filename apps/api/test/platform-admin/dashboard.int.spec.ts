@@ -12,7 +12,7 @@ import {
 } from '@ecms/shared';
 import { platformDb } from '../../src/db/platform-db.js';
 import {
-  authHandoffs, leads, opsAlerts, platformAudit, platformMetricsDaily, saasPlanPrices, saasPlans, saasSubscriptions, signups,
+  authHandoffs, leads, opsAlerts, platformAudit, platformMetricsDaily, saasInvoices, saasPayments, saasPlanPrices, saasPlans, saasSubscriptions, signups,
   subscriptionEvents, tenants, webVitalsDaily,
 } from '../../src/db/platform.schema.js';
 
@@ -161,6 +161,29 @@ describe.skipIf(!h)('platform dashboard (integration)', () => {
     expect(kpiOf(d, 'conversion_30d')).toMatchObject({ unit: 'pct', previous: null });
     expect(kpiOf(d, 'trials_ending_7d').unit).toBe('count');
     expect(Date.parse(d.computedAt)).toBeGreaterThan(Date.now() - 60_000);
+  });
+
+  it('collected this month / outstanding: null while billing was never used; then the current environment\'s payments and open invoices', async () => {
+    const db = platformDb();
+    const s = (await db.select().from(saasSubscriptions).where(eq(saasSubscriptions.tenantId, tenantOf['paying_monthly']!)))[0]!;
+    const env = process.env.ODOO_ENV === 'production' ? 'production' : 'test';
+    const invoice = async (n: number, state: 'open' | 'paid', residual: number | null, environment: string = env) =>
+      (await db.insert(saasInvoices).values({
+        number: `SUB-2026-8${tag.slice(-3)}${n}`.slice(0, 15), tenantId: s.tenantId, subscriptionId: s.id, kind: 'renewal', planId: standard, priceId: monthly,
+        period: 'month', periodStart: addDays(today, n * 40), periodEnd: addDays(today, n * 40 + 29), expectedGross: 1140, state, environment: environment as 'test',
+        invoiceDate: today, dueDate: addDays(today, n * 40), amountResidual: residual,
+      }).returning({ id: saasInvoices.id }))[0]!.id;
+    const paid = await invoice(1, 'paid', 0);
+    await db.insert(saasPayments).values([
+      { invoiceId: paid, odooPaymentRef: `P-${tag}-1`, amount: 1140, method: 'card', paymentDate: today },
+      { invoiceId: paid, odooPaymentRef: `P-${tag}-0`, amount: 99, method: 'bank', paymentDate: addDays(today, -40) }, // an earlier month
+    ]);
+    await invoice(2, 'open', 570);
+    await invoice(3, 'open', 1140, env === 'test' ? 'production' : 'test'); // the other environment: not counted
+    const value = async (k: PlatformKpiKey) => kpiOf(await dashboard(), k).value;
+    expect(await value('collected_month')).toBe(1140);
+    expect(await value('outstanding')).toBe(570);
+    expect(kpiOf(await dashboard(), 'collected_month').unit).toBe('egp');
   });
 
   it('the funnel, the leads by status, the Web Vitals p75, the 90-day series and the open alerts', async () => {

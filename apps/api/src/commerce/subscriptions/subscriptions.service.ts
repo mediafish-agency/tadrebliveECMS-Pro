@@ -114,19 +114,6 @@ export function subscriptionDto(s: SubscriptionRow, plan: Pick<PlanRow, 'code' |
   };
 }
 
-/**
- * B3's additions to GET API.saas.subscription (Phase 2; a superset of @ecms/shared CenterSubscriptionView — proposed to
- * the lead for commerce.ts, the web reads them as optional until then).
- */
-export interface CenterSubscriptionBilling {
-  /** the first day of the last paid period (Cairo date) */
-  currentPeriodStart: string | null;
-  /** a monthly ↔ yearly change waiting for the next renewal (next_price_id), else null */
-  nextPeriod: SaasPeriod | null;
-  /** «إلغاء الاشتراك» (POST API.saas.subscriptionBilling.cancel {cancel: true}) is possible: a paid period runs and no cancellation is set */
-  cancellable: boolean;
-}
-export type CenterSubscriptionViewB3 = CenterSubscriptionView & CenterSubscriptionBilling;
 
 /** A paid, running period that is not set to cancel yet (the owner may cancel at its end). */
 export const cancellable = (s: Pick<SubscriptionRow, 'billingMode' | 'state' | 'currentPeriodEnd' | 'cancelAtPeriodEnd'>, today: string): boolean =>
@@ -276,12 +263,12 @@ export class SubscriptionsService {
 
   /**
    * GET API.saas.subscription (the center owner): state, dates, days left, whether billing is on — and B3's billing
-   * state (CenterSubscriptionBilling). `offerCheckout` (the owner's page view, billing ON): when it says a checkout is
-   * possible right now, a lapsed or running trial's `pay_offered_at` is set (a way to pay was offered, RESTRICT_OK).
+   * state (CenterSubscriptionView's currentPeriodStart, nextPeriod, cancellable: always set here). `offerCheckout` (the
+   * owner's page view, billing ON): when it says a checkout is possible right now, a lapsed or running trial's `pay_offered_at` is set (a way to pay was offered, RESTRICT_OK).
    */
   async centerView(
     tenantId: number, opts: { offerCheckout?: (s: SubscriptionRow) => Promise<boolean> } = {}, now: Date = new Date(),
-  ): Promise<CenterSubscriptionViewB3> {
+  ): Promise<CenterSubscriptionView> {
     let s = await this.byTenant(tenantId);
     if (!s) throw saasError('subscription_not_found');
     const plan = (await planById(s.planId))!;

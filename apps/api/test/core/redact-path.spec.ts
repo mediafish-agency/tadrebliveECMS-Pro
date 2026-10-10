@@ -63,6 +63,18 @@ describe('AllExceptionsFilter log of an unexpected database error', () => {
     }
   });
 
+  it('never a parameter the driver\'s own message quotes (invalid input syntax), nor any access_token', () => {
+    const link = `https://odoo.example/my/invoices/7?access_token=${TOKEN}`;
+    const cause = new Error(`invalid input syntax for type integer: "${link}"`);
+    const err = new DrizzleQueryError('select $1::int', [link], cause);
+    const out = loggableError(err);
+    expect(JSON.stringify(out)).not.toContain(TOKEN);
+    expect(out.msg).toBe('Failed query: select $1::int (invalid input syntax for type integer: "[param]")');
+    const other = loggableError(new DrizzleQueryError('select 1', [], new Error(`bad url ${link}`)));
+    expect(other.msg).toContain('access_token=[redacted]');
+    expect(JSON.stringify(other)).not.toContain(TOKEN);
+  });
+
   it('logs other errors unchanged', () => {
     const err = new Error('boom');
     expect(loggableError(err)).toEqual({ msg: 'boom', stack: err.stack });

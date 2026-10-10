@@ -15,7 +15,8 @@
  */
 import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post } from '@nestjs/common';
 import {
-  SAAS_PERIODS, SAAS_PLAN_CODE_RE, SUBSCRIPTION_STATES, type SaasCancelSubscriptionRequest, type SaasSubscriptionDetail, type SubscriptionOverride,
+  SAAS_PERIODS, SAAS_PLAN_CODE_RE, SUBSCRIPTION_STATES,
+  type CenterSubscriptionView, type SaasCancelSubscriptionRequest, type SaasSubscriptionDetail, type SubscriptionOverride,
 } from '@ecms/shared';
 import { z } from 'zod';
 import { BillingAccess, Can, PlatformApi } from '../../auth/decorators.js';
@@ -25,7 +26,7 @@ import { platformDb } from '../../db/platform-db.js';
 import { saasError } from '../common/messages.js';
 import { LifecycleKicks } from '../lifecycle/kicks.js';
 import { SubscriptionBilling } from '../lifecycle/subscription-billing.js';
-import { SubscriptionsService, type CenterSubscriptionViewB3 } from './subscriptions.service.js';
+import { SubscriptionsService } from './subscriptions.service.js';
 
 export const SubscriptionOverrideSchema = z.object({
   reason: z.string().trim().min(2, { error: 'required' }).max(500),
@@ -60,7 +61,7 @@ export class CenterSubscriptionController {
   /** the paywall's own page: open in every access mode (Phase 2 tag, p2-0) */
   @BillingAccess()
   @Get()
-  view(): Promise<CenterSubscriptionViewB3> {
+  view(): Promise<CenterSubscriptionView> {
     if (!currentUser().isOwner) throw saasError('owner_only');
     return this.ownerView();
   }
@@ -69,7 +70,7 @@ export class CenterSubscriptionController {
   @BillingAccess()
   @Post('cancel')
   @HttpCode(200)
-  async cancel(@Body(cancelBody) b: SaasCancelSubscriptionRequest): Promise<CenterSubscriptionViewB3> {
+  async cancel(@Body(cancelBody) b: SaasCancelSubscriptionRequest): Promise<CenterSubscriptionView> {
     const user = currentUser();
     if (!user.isOwner) throw saasError('owner_only');
     const tenantId = currentTenant().id;
@@ -81,7 +82,7 @@ export class CenterSubscriptionController {
     return this.ownerView();
   }
 
-  private ownerView(): Promise<CenterSubscriptionViewB3> {
+  private ownerView(): Promise<CenterSubscriptionView> {
     return this.subscriptions.centerView(currentTenant().id, { offerCheckout: (s) => this.billing.checkoutPossible(platformDb(), s) });
   }
 }

@@ -162,10 +162,12 @@ export class SaasInvoiceIssuerService implements SaasInvoiceIssuer {
     const pending = inv.pendingReference;
     if (pending && (!pending.expires_at || Date.parse(pending.expires_at) > Date.now())) return 'payment_pending';
     if (inv.state === 'pending') {
-      // never sent to Odoo yet: nothing exists there, so the void is local (the op is withdrawn before any attempt)
+      // never sent to Odoo yet: nothing exists there, so the void is local (the op is withdrawn before any attempt).
+      // `attempts = 0` alone is not proof: «مزامنة» / requeueOp() reset the attempts of a dead op that may have reached
+      // Odoo (in doubt) — an attempt that got no answer always leaves `last_error`, a deferral before sending never does
       const w = await tx.execute(sql`
         update billing_ops set state = 'failed', last_error = 'voided_before_send', updated_at = now()
-         where invoice_id = ${inv.id} and kind = 'create_invoice' and state = 'pending' and attempts = 0 returning id`);
+         where invoice_id = ${inv.id} and kind = 'create_invoice' and state = 'pending' and attempts = 0 and last_error is null returning id`);
       if (w.rowCount) {
         await applyVoided(tx, inv, 'cancelled', reason, deps, { source: 'admin', eventType: 'void', local: true });
         return 'queued';

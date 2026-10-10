@@ -7,7 +7,7 @@
  */
 import '../core/test-env.js';
 import 'reflect-metadata';
-import { Controller, Get, HttpException, Post, type ExecutionContext } from '@nestjs/common';
+import { Controller, Get, HttpException, Logger, Post, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { describe, expect, it, vi } from 'vitest';
 import { ACCESS_MODES, type AccessMode } from '@ecms/shared';
@@ -57,6 +57,18 @@ describe('accessRefusal (the §4.3 matrix)', () => {
     expect(accessModeOf({} as TenantRecord)).toBe('full');
     expect(accessModeOf({ access: 'weird' } as unknown as TenantRecord)).toBe('full');
     for (const m of ACCESS_MODES) expect(accessModeOf({ access: m } as TenantRecord)).toBe(m);
+  });
+
+  it('an unknown access value that is SET is logged once per value (failing open never goes unnoticed)', () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      for (let i = 0; i < 3; i++) expect(accessModeOf({ access: 'suspended_v9' } as unknown as TenantRecord)).toBe('full');
+      expect(accessModeOf({} as TenantRecord)).toBe('full');
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]![0]).toMatchObject({ msg: 'unknown access mode: served as full', access: 'suspended_v9' });
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('messages: Egyptian MSA; the non-owner is sent to the owner, the owner to the subscription page', () => {

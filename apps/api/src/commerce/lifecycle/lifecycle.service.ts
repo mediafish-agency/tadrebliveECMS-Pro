@@ -7,6 +7,8 @@
  *    within 24 h (OdooService.billingReady; B1's hourly ping keeps it fresh); the lifecycle timers.
  *
  * Steps:
+ *  0. offers (R1-F9) — while billing is off / the kill switch is on / a center is outside the test allowlist, its offers
+ *     (`offered_at`, a trial's `pay_offered_at`) are forgotten: an offer never ages while it cannot be paid;
  *  1. timers — every billable subscription with a due timer goes through SubscriptionsService.applyDueEvent() (at most
  *     4 steps per tick, a subscription that was down for several windows catches up one step at a time). With billing
  *     ON the DueStepHooks decide a restriction per center (RESTRICT_OK: billing ready for it, an offer ≥ offeredMinDays
@@ -20,6 +22,7 @@
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { cairoToday } from '@ecms/shared';
+import { loggableError } from '../../core/http/all-exceptions.filter.js';
 import { platformDb } from '../../db/platform-db.js';
 import { OdooService } from '../odoo/odoo.service.js';
 import { getSettings } from '../settings/platform-settings.js';
@@ -40,6 +43,9 @@ export interface LifecycleTickResult {
 }
 
 const MAX_STEPS = 4;
+
+/** An error as a log line without a query's bound parameters (a DrizzleQueryError carries them: the owner's phone…). */
+const errText = (e: unknown): string => (e instanceof Error ? loggableError(e).msg : String(e));
 const VOID_SWEEP_MS = 3_600_000;
 
 @Injectable()
@@ -75,6 +81,14 @@ export class LifecycleService {
     const today = cairoToday(now);
     const hooks = ctx.billingOn ? this.billing.dueHooks(ctx.lifecycle, ctx.billingReady) : undefined;
 
+    // 0. offers never age while they cannot be paid
+    try {
+      await this.billing.forgetUnusableOffers(ctx.billingOn);
+    } catch (e) {
+      out.failed++;
+      this.log.warn({ msg: 'offers not forgotten', err: errText(e) });
+    }
+
     // 1. timers
     const ids = await dueSubscriptionIds(platformDb(), today, { restrictions: ctx.enforcement !== 'off' });
     for (const id of ids) {
@@ -90,7 +104,7 @@ export class LifecycleService {
         }
       } catch (e) {
         out.failed++;
-        this.log.warn({ msg: 'lifecycle step failed', subscriptionId: id, err: e instanceof Error ? e.message : String(e) });
+        this.log.warn({ msg: 'lifecycle step failed', subscriptionId: id, err: errText(e) });
       }
     }
 
@@ -103,7 +117,7 @@ export class LifecycleService {
           else if (r.kind === 'refused') this.log.warn({ msg: 'renewal not issued', subscriptionId: id, why: r.why });
         } catch (e) {
           out.failed++;
-          this.log.warn({ msg: 'renewal failed', subscriptionId: id, err: e instanceof Error ? e.message : String(e) });
+          this.log.warn({ msg: 'renewal failed', subscriptionId: id, err: errText(e) });
         }
       }
       // 3. voids a pending payment held back (hourly: a queued cancel needs no second request)
@@ -113,7 +127,7 @@ export class LifecycleService {
           this.lastVoidSweep = now.getTime();
         } catch (e) {
           out.failed++;
-          this.log.warn({ msg: 'void sweep failed', err: e instanceof Error ? e.message : String(e) });
+          this.log.warn({ msg: 'void sweep failed', err: errText(e) });
         }
       }
       // 4. reminders

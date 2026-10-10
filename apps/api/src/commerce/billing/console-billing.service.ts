@@ -8,7 +8,10 @@
  *                     (a definitive refusal) and never a new key;
  *   cancel            issuer.void(…, 'admin'): paid → 409, a pending payment → 409 payment_pending;
  *   credit            credit_invoice (the n-th of the invoice; `amount` gross ≤ 2 decimals ≤ the total, default all that
- *                     is not credited yet); on a paid invoice the refund stays manual (billing_refund_manual);
+ *                     is not credited yet); on an OPEN invoice with money received (billing_payments) at most the
+ *                     residual, and the residual by default (R1-F7: more would settle it with the money and the credit
+ *                     note together — apply.ts never extends for that either); on a paid invoice the refund stays
+ *                     manual (billing_refund_manual);
  *   refresh-link      refresh_pay_link → stored, never answered (the console never sees a token);
  *   cancel-reference  cancel_pending_reference.
  * issue: an admin issues an invoice (founding → paid after set-founding false, a reactivation, a manual one) through
@@ -16,7 +19,7 @@
  */
 import { Injectable } from '@nestjs/common';
 import {
-  addDays, cairoToday,
+  addDays, cairoToday, round2,
   type SaasAdminInvoiceAction, type SaasAdminInvoiceActionRequest, type SaasAdminInvoiceActionResponse, type SaasAdminIssueInvoiceRequest,
   type SaasInvoiceAdminDetail,
 } from '@ecms/shared';
@@ -43,6 +46,7 @@ import { checkoutPlan, dueDateFor, saasPeriodEnd } from './period.js';
 import { productCodeOf } from './products.js';
 
 const RUN_NOW_MS = 20_000;
+const PULL_NOW_MS = 8_000;
 
 @Injectable()
 export class ConsoleBillingService {
@@ -150,9 +154,17 @@ export class ConsoleBillingService {
       throw billingError('credit_amount_invalid');
     }
     if (inv.environment !== currentBillingEnv() || (inv.state !== 'open' && inv.state !== 'paid')) throw billingError('invoice_state_conflict', { state: inv.state });
+    // the cap needs Odoo's latest payments (a partial payment rings no doorbell): pull the open invoice first, bounded
+    // (Odoo down → the mirror as it is; apply.ts's money check stays the safety net)
+    if (inv.state === 'open') await this.pullNow(inv);
     const opId = await runInPlatformTx(async (tx) => {
       const locked = await lockInvoice(tx, inv.id);
       if (!locked || (locked.state !== 'open' && locked.state !== 'paid')) throw billingError('invoice_state_conflict');
+      const cap = locked.state === 'open' ? await creditCap(tx, locked) : null;
+      if (cap !== null) {
+        if (cap <= 0 || (amount !== null && amount > cap)) throw billingError('credit_amount_invalid', { max: Math.max(0, cap), why: 'money_received' });
+        amount ??= cap;
+      }
       const n = await tx.execute(sql`select count(*)::int as n from billing_ops where invoice_id = ${inv.id} and kind = 'credit_invoice'`);
       const key = creditInvoiceOpKey(inv.environment, inv.ref, Number((n.rows[0] as { n: number }).n) + 1);
       const { row } = await ensureOp(tx, {
@@ -164,6 +176,16 @@ export class ConsoleBillingService {
     }, platformDb());
     await this.worker.runNow([opId], RUN_NOW_MS);
     return true;
+  }
+
+  /** A pull of the invoice now (queued, then run within PULL_NOW_MS). */
+  private async pullNow(inv: InvoiceRow): Promise<void> {
+    const ids = await runInPlatformTx(async (tx) => {
+      await enqueuePull(tx, { environment: inv.environment, ref: inv.ref, invoiceId: inv.id, tenantId: inv.tenantId, source: 'admin' });
+      const r = await tx.execute(sql`select id from billing_ops where invoice_id = ${inv.id} and kind = 'pull_invoice' and state = 'pending'`);
+      return (r.rows as { id: number }[]).map((x) => Number(x.id));
+    }, platformDb());
+    if (ids.length) await this.worker.runNow(ids, PULL_NOW_MS);
   }
 
   private async refreshLink(inv: InvoiceRow): Promise<void> {
@@ -225,6 +247,17 @@ export class ConsoleBillingService {
     await this.worker.runNow(ids, RUN_NOW_MS);
     return { ...(await this.detail(r.invoiceId)), queued: true };
   }
+}
+
+/**
+ * The most a credit note may take on an OPEN invoice, or null when nothing caps it below Odoo's own rule: once money was
+ * received (the mirrored payments), the residual (Odoo's mirror, else the total less the money) — R1-F7.
+ */
+export async function creditCap(conn: PlatformConn, inv: InvoiceRow): Promise<number | null> {
+  const r = await conn.execute(sql`select coalesce(sum(amount), 0)::float8 as received from billing_payments where invoice_id = ${inv.id}`);
+  const received = round2(Number((r.rows[0] as { received: number }).received));
+  if (received <= 0) return null;
+  return round2(inv.amountResidual ?? Math.max(0, (inv.amountTotal ?? inv.expectedGross) - received));
 }
 
 /** The console admin of the request as a subscription actor. */

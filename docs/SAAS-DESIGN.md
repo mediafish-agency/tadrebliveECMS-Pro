@@ -837,7 +837,7 @@ The live Odoo also runs the production LMS (`api.tadreb.live`). Installing the a
 
 ```
 signup ─► trialing (trial_ends_at = start + 14d)
-trialing ──paid (invoice issued on «الاشتراك الآن»)──► active  [period S..; S = trial_end+1 if issued during trial, else issue date]
+trialing ──paid (invoice issued on «الاشتراك الآن»)──► active  [period S..; S = trial_ends_at if issued during trial (the trial covers [start, trial_ends_at): R1-F6), else issue date]
 trialing ──trial end, unpaid──► past_due (full access; grace = trialGraceDays 3)
 active ──period end, renewal unpaid──► past_due (full access; grace 7)   [renewal issued T-7 monthly / T-14 yearly
                                                                            for [period_end+1, next_end]; dates fixed]
@@ -855,8 +855,9 @@ founding (billing_mode=free): always active; no timers; never invoiced
 
 1. **`RESTRICT_OK`.** A move to `read_only` or `locked` requires **all** of the following:
    - `enforcement='on'`. In `shadow` the move is recorded as a `shadow_transition` event plus an alert, and access is left alone.
-   - Billing is enabled, and the last Odoo `ping` succeeded within 24 h with `portal_payment_enabled`.
-   - A way to pay was offered at least `offeredMinDays` (3) days earlier: an open invoice whose `offered_at` is that old, or, for trials, a `subscriptions.pay_offered_at` that old.
+   - Billing is enabled, and the last Odoo `ping` succeeded within 24 h with `portal_payment_enabled`, and the billing worker is not paused (no unacknowledged `billing_paused` alert bumped in the last 10 minutes — R1-F4: a payment may be waiting behind the pause).
+   - A way to pay was offered at least `offeredMinDays` (3) days earlier: an open invoice whose `offered_at` is that old, or, for trials, a `subscriptions.pay_offered_at` that old. An offer never ages while billing is unusable for the center (off, the kill switch, outside the test allowlist): the tick forgets it meanwhile (R1-F9).
+   - A paid invoice extends only when the money received covers it (Σ payments ≥ total): a credit note never pays a period (R1-F7).
    - `exempt_until` has passed.
 2. **State changes come only from a pulled Odoo state** (`paid` or `in_payment`) **of the current environment**. They are applied exactly once and monotonically (§3.6). A test-environment payment affects only allowlisted test tenants.
 3. **Every transition** runs inside `runInPlatformTx()`, under `SELECT … FOR UPDATE` on the subscription row. It writes `subscription_events` and sends side effects through `billing_ops` after commit.

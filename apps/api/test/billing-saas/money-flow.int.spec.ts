@@ -86,12 +86,12 @@ describe.skipIf(!h.up)('B1 money paths (integration, fake Odoo)', () => {
     await h.app.get(OdooService).ping();
   });
 
-  it('checkout: customer → product → create_invoice now; the pay link; VAT-included totals; the period from the trial end + 1', async () => {
+  it('checkout: customer → product → create_invoice now; the pay link; VAT-included totals; the period from trial_ends_at (the trial covers [start, T))', async () => {
     const trialEnd = addDays(cairoToday(), 5);
     const c = await paidReady({ trialEndsAt: trialEnd });
     expect(c.checkout.payUrl).toMatch(/\/ecms\/pay\/\d+\?access_token=/);
     expect(c.checkout.invoice).toMatchObject({
-      state: 'open', kind: 'initial', period: 'month', periodStart: addDays(trialEnd, 1), amountGross: 1140, amountTotal: 1140, payable: true, currency: 'EGP',
+      state: 'open', kind: 'initial', period: 'month', periodStart: trialEnd, amountGross: 1140, amountTotal: 1140, payable: true, currency: 'EGP',
     });
     expect(c.checkout.invoice.number).toMatch(/^SUB-\d{4}-\d{6}$/);
     const calls = h.odoo.fake.calls.map((x) => x.callname).filter((n) => n !== 'ping');
@@ -246,7 +246,9 @@ describe.skipIf(!h.up)('B1 money paths (integration, fake Odoo)', () => {
     expect((await alerts('billing_paused')).some((a) => a.subject === 'environment_not_configured' && a.severity === 'critical')).toBe(true);
     const [op] = await platformDb().select().from(saasBillingOps).where(and(eq(saasBillingOps.tenantId, d.tenantId), eq(saasBillingOps.kind, 'create_invoice')));
     expect(op!.state).toBe('pending'); // kept, resent with the same key once Odoo is healthy
-    expect(op!.attempts).toBe(0); // a pause does not count as an attempt
+    // a pause counts as an attempt (R1-F4): an op that pauses billing after every healthy probe ends dead, never loops
+    expect(op!.attempts).toBe(1);
+    expect(worker.paused?.writesOnly).toBe(true); // a write's own data: the pulls go on
   });
 
   it('a pending Pay-at-Fawry reference → «إلغاء الرقم المرجعي» → paid by card', async () => {
@@ -310,7 +312,7 @@ describe.skipIf(!h.up)('B1 money paths (integration, fake Odoo)', () => {
     const { month } = await h.prices();
     const [old] = await platformDb().insert(saasInvoices).values({
       number: `SUB-2026-9${String(c.tenantId).padStart(5, '0')}`, tenantId: c.tenantId, subscriptionId: c.subscriptionId, kind: 'initial',
-      planId: (await h.subscriptionOf(c.subscriptionId)).planId, priceId: month, period: 'month', periodStart: addDays(cairoToday(), 5), periodEnd: addDays(cairoToday(), 34),
+      planId: (await h.subscriptionOf(c.subscriptionId)).planId, priceId: month, period: 'month', periodStart: addDays(cairoToday(), 4), periodEnd: addDays(cairoToday(), 33),
       expectedGross: 1140, state: 'open', environment: 'production', invoiceDate: cairoToday(), dueDate: cairoToday(), odooMoveId: 999_001,
     }).returning();
     await platformDb().insert(saasBillingOps).values({

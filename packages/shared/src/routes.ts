@@ -216,6 +216,11 @@ export const API = {
       create: '/api/platform/staff',
       /** POST (PlatformStaffResetPasswordResponse) */
       resetPassword: (id: number) => `/api/platform/staff/${id}/reset-password`,
+      /**
+       * POST (204; the owner, staff:manage — A4): «إعادة ضبط التحقق بخطوتين». Another member: no body; the owner's own
+       * account: PlatformTotpDisableRequest (the password and a code)
+       */
+      resetTotp: (id: number) => `/api/platform/staff/${id}/reset-totp`,
     },
     /** GET (SaasSubscriptionDetail) of one center; POST overrides (SubscriptionOverrideRequest) */
     subscriptions: {

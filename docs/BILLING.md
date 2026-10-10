@@ -17,8 +17,10 @@ centers, the switch to production, the nightly reconciliation, alerts and what t
 - **Callbacks are doorbells.** Odoo POSTs `{event_id, type, environment, invoice ref}` signed with HMAC to
   `/api/public/billing/odoo-events`; ECMS checks the signature and the clock (±300 s), records the event once and
   queues a **pull** (`get_invoice`). The invoice changes state only from the pulled answer, in `apply.ts`, once:
-  `UPDATE … SET state = 'paid' WHERE state = 'open'`, after checking Odoo's total equals the list price. The paid
-  invoice is then handed to the subscription lifecycle (`SubscriptionPaymentSink`, B3), which extends the period.
+  `UPDATE … SET state = 'paid' WHERE state = 'open'`, after checking Odoo's total equals the list price **and the money
+  received covers it** (Σ payments ≥ total: Odoo also says `paid` when a credit note settled part of an invoice, and a
+  credit note never pays a period). The paid invoice is then handed to the subscription lifecycle
+  (`SubscriptionPaymentSink`, B3), which extends the period.
 - **Fallbacks** for lost doorbells: `list_events` every 5 minutes; a pull when the owner lands back on
   `/admin/subscription?inv=…` or presses «تحديث حالة الدفع»; a pull every 60 s for 2 h after «الدفع الآن»; the
   nightly reconciliation at 03:00 Cairo.
@@ -45,7 +47,8 @@ node --env-file=/etc/ecms/api.env dist/cli/odoo-credentials.js --stdin --callbac
 
 The CLI pings Odoo first (nothing is saved when Odoo refuses the keys), asks `get_config` (is the billing addon
 there?), prints the checklist and the providers, and stores the keys sealed. After an `ECMS_SECRET_KEY` rotation:
-`node dist/cli/lms-reseal.js --platform` (add `--check` to only count).
+`node dist/cli/lms-reseal.js --platform` (add `--check` to only count) — the platform secrets and the staff's
+two-step verification states.
 
 ## 3. Readiness «جاهزية الفوترة» and switching billing on
 
@@ -61,12 +64,25 @@ In a production deployment the settings page **refuses `billing.enabled = true` 
 Billing off (the Phase 1 state) means: no checkout («الاشتراك الآن» shows «التواصل معنا»), nothing is issued, trials end
 in `past_due` with full access. Pulls and payments already in flight are still applied.
 
+**No restriction while a center cannot pay** (RESTRICT_OK, `docs/SAAS-DESIGN.md` §4.2): billing must be ready — enabled,
+no kill switch, a successful ping within 24 h, **and the billing worker not paused** (no unacknowledged
+`billing_paused` alert bumped in the last 10 minutes) —, the center allowed in this environment, and a way to pay
+offered ≥ 3 days earlier. **An offer never ages while billing is unusable for the center**: while billing is off, the
+kill switch is on, or (production on `ODOO_ENV=test`) the center is outside `testTenantIds`, every lifecycle tick
+forgets its offers (`offered_at`, a trial's `pay_offered_at`); back on, the 3 days start over from the next delivered
+reminder or page view.
+
 ## 4. Rollout (§9 of the design)
 
-1. **2a — deploy with billing off.** Nothing visible changes.
-2. **2b — test environment on the live Odoo.** Install the addon on the live Odoo (runbook `docs/OPS.md`), configure
-   the sandbox company, run Setup, store the keys with `ODOO_ENV=test`. Put the internal test center's id in
-   `billing.testTenantIds`, then enable billing. **Only the centers in `testTenantIds` can be invoiced** while a
+Enforcement (`platform_settings.enforcement`) is `off` until 2c and **stays `shadow` until the reconciliation report
+shows at least 7 clean nights in a row in production** (`cleanDays` ≥ 7, and no less than 14 days of shadow); only then
+`on`.
+
+1. **2a — deploy with billing off.** Nothing visible changes: migrations none new (0005 / 0006 are live), billing
+   disabled, enforcement `off`, `ODOO_API_URL` unset or the Phase 1 value, env keys unchanged.
+2. **2b — test environment on the live Odoo, one internal test center.** Install the addon on the live Odoo (runbook
+   `docs/OPS.md`), configure the sandbox company, run Setup, store the keys with `ODOO_ENV=test`. Put the internal test
+   center's id in `billing.testTenantIds`, enforcement `shadow`, then enable billing. **Only the centers in `testTenantIds` can be invoiced** while a
    production deployment runs `ODOO_ENV=test`; every other center's checkout says `test_tenant_only`, and a
    test-environment payment is never applied to a center outside the list (`not_test_tenant` in the invoice's events).
 3. **2c — production.** Set `ODOO_ENV=production` and restart. At boot the **environment switch** cancels every
@@ -76,8 +92,9 @@ in `past_due` with full access. Pulls and payments already in flight are still a
    right after the switch works; the billing details are copied over to the new environment's partner). Store the
    production keys if they differ, check «جاهزية الفوترة», pay one small real invoice for the internal center, and
    have the accountant check the VAT lines, the journal and the reconciliation. Then open invoicing.
-4. **Enforcement** runs in `shadow` for 14 days with at least 7 clean reconciliation nights (the reconciliation report's
-   `cleanDays`), then `on` (B3's lifecycle; not this module).
+4. **Enforcement** stays `shadow` (moves are only logged as `shadow_transition` events and alerts) until at least 7
+   clean reconciliation nights in production (the reconciliation report's `cleanDays`, never fewer than 14 days of
+   shadow), then `on` (B3's lifecycle; not this module).
 
 ## 5. Day to day
 
@@ -91,8 +108,11 @@ in `past_due` with full access. Pulls and payments already in flight are still a
   - **مزامنة (resync)** — pull now; ops that gave up (`dead`) run again under their keys. Safe any time.
   - **إلغاء (cancel)** — Odoo cancels the invoice (or posts a credit note when the journal is hash-locked / sent to ETA).
     Refused while a payment is pending (cancel the reference first) or after payment.
-  - **إشعار دائن (credit)** — a credit note of an amount (default: everything not credited yet). On a paid invoice the
-    money stays a customer credit in Odoo: **refund it by hand** in Odoo / Fawry (alert `billing_refund_manual`).
+  - **إشعار دائن (credit)** — a credit note of an amount (default: everything not credited yet). On an **open invoice
+    with money received** (a partial payment; the action pulls the invoice first) at most — and by default — the
+    **residual**: more would settle the invoice with the money and the credit note together. Such an invoice is never
+    paid by ECMS anyway (§6). On a paid invoice the money stays a customer credit in Odoo: **refund it by hand** in
+    Odoo / Fawry (alert `billing_refund_manual`).
   - **تحديث رابط الدفع (refresh-link)**, **إلغاء الرقم المرجعي (cancel-reference)**.
   - **إصدار فاتورة** (`POST /api/platform/billing/subscriptions/:tenantId/issue`): founding → paid after «set
     founding: no», a reactivation, a manual invoice. Founding (free) centers are **never** invoiced.
@@ -106,7 +126,9 @@ in `past_due` with full access. Pulls and payments already in flight are still a
 
 | Finding | What ECMS does | What you do |
 |---|---|---|
-| Odoo paid, ECMS open | **applied automatically** (the only fix; the amount check still holds) | nothing |
+| Odoo paid, ECMS open | **applied automatically** (the only fix; the amount and money checks still hold) | nothing |
+| Odoo paid by money **and a credit note**, ECMS open | `odoo_paid_ecms_open`, critical alert, never applied, `reconcile_status` mismatch | decide: refund the money, or extend by hand (the console's overrides) |
+| Odoo paid, ECMS voided it | `odoo_paid_ecms_open`, critical alert, never applied | refund, or issue and settle a new invoice |
 | ECMS paid, Odoo not paid | critical alert | check the payment in Odoo (unreconciled? reversed?) |
 | amount mismatch | critical alert, never applied | fix the invoice in Odoo, or cancel it and issue a new one |
 | missing in Odoo | critical alert | wrong Odoo database / client? |
@@ -115,18 +137,20 @@ in `past_due` with full access. Pulls and payments already in flight are still a
 | environment mismatch | critical alert | configuration error |
 
 Alerts are `ops_alerts` kind `billing_reconcile`, subject `<finding>:<invoice number>`, on the dashboard's «تحتاج
-متابعة». Acknowledge them once handled.
+متابعة». Acknowledge them once handled. One invoice that cannot be compared (a database error) never ends the night for
+the others: it is logged and the run counts as not clean (`failed:invoices_failed:<n>`); an invoice ECMS changed while
+the run was reading Odoo is compared the next night instead of being reported from a stale pair.
 
 ## 7. Alerts and what to do
 
 | Alert | Meaning | Action |
 |---|---|---|
-| `billing_paused` (critical) | Odoo refused the credentials / production / IP, the environment is not configured (tax, journal, or Odoo's total ≠ the price), the addon is missing, or the payment sink is missing. **Every billing call stops**; a ping every 5 minutes resumes it when healthy; queued ops keep their keys | fix Odoo or the keys; «اختبار الاتصال» |
+| `billing_paused` (critical) | Odoo refused the credentials / production / IP, the environment is not configured (tax, journal, or Odoo's total ≠ the price), the addon is missing, or the payment sink is missing. **Every billing call stops** — except when a WRITE's own answer paused it (`environment_not_configured`, `customer_ref_conflict`): then only the writes stop and pulls, the poll and the reconciliation go on (money received is still applied). A ping every 5 minutes resumes it when healthy; queued ops keep their keys; the op that paused it counts an attempt each time and goes `dead` after 8 cycles instead of pausing forever. **No center is restricted while the alert is fresh (< 10 min) and unacknowledged** | fix Odoo or the keys; «اختبار الاتصال»; acknowledge once fixed |
 | `billing_amount_mismatch` (critical) | Odoo's total ≠ the list price: the invoice is never offered or applied | the tax / price setup in Odoo |
-| `billing_callback_forged` (warning, critical from the 5th in an hour) | a callback with a bad signature or an old timestamp (nothing is recorded under its event id) | wrong callback secret? clock? an attack? |
-| `billing_op_dead` | an op gave up after 8 attempts (≈ 4 h of backoff) | «مزامنة» on the invoice once Odoo is reachable |
+| `billing_callback_forged` (warning, critical from the 5th in an hour) | a callback with a bad signature or an old timestamp (nothing is recorded under its event id); a flood keeps a bounded count and bumps the alert every 100th after the first 200 an hour | wrong callback secret? clock? an attack? |
+| `billing_op_dead` | an op gave up after 8 attempts (≈ 4 h of backoff), or a cancel / credit was waiting for a `create_invoice` that gave up (`create_invoice_dead`) | «مزامنة» on the invoice once Odoo is reachable (it re-queues both) |
 | `billing_invoice_failed` (critical) | Odoo refused an invoice for good (return URL pattern, ref conflict) | fix the client's Return URL Pattern; issue again |
-| `billing_overpaid`, `billing_refund_manual` | money to give back | refund by hand in Odoo / Fawry |
+| `billing_overpaid`, `billing_refund_manual` | money to give back — also a void (lock, cancellation, admin) Odoo refused because money was received on a still-open invoice (`why: void_refused_money_received`; the hourly sweep keeps trying) | refund by hand in Odoo / Fawry, or collect the rest |
 | `billing_env_switch` | the environment changed at boot (count of voided invoices) | expected at rollout 2c |
 | `billing_reconcile` | a reconciliation finding (§6) | per §6 |
 
@@ -136,7 +160,8 @@ Odoo — while payments already made are still pulled and applied. Use it if inv
 ## 8. Retention
 
 Daily: the call log (`billing_calls`) after 90 days; finished ops after 400 days, and the personal data of finished
-`upsert_customer` / `send_notification` ops after 30 days; billing events after 400 days. Invoices and payments are
+`upsert_customer` / `send_notification` ops — done, failed **and dead** — after 30 days (a re-queued upsert is rebuilt
+from the center's current billing details; a scrubbed op is never sent); billing events after 400 days. Invoices and payments are
 accounting records and are never purged.
 
 ## 9. Local development and the smoke test

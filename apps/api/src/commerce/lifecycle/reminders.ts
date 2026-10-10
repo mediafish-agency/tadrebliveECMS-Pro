@@ -15,6 +15,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { cairoToday, type Lang } from '@ecms/shared';
 import { eq, sql } from 'drizzle-orm';
+import { loggableError } from '../../core/http/all-exceptions.filter.js';
 import { runInPlatformTx } from '../../core/tenancy/tenant-context.js';
 import { platformDb } from '../../db/platform-db.js';
 import { saasSubscriptions, tenants } from '../../db/platform.schema.js';
@@ -60,7 +61,7 @@ export class SubscriptionReminders {
         out.sent += await this.forSubscription(id, now, ready);
       } catch (e) {
         out.failed++;
-        this.log.warn({ msg: 'subscription reminders failed', subscriptionId: id, err: e instanceof Error ? e.message : String(e) });
+        this.log.warn({ msg: 'subscription reminders failed', subscriptionId: id, err: e instanceof Error ? loggableError(e).msg : String(e) });
       }
     }
     return out;
@@ -173,7 +174,7 @@ export class SubscriptionReminders {
         }, conn);
       });
     } catch (e) {
-      this.log.warn({ msg: 'subscription reminder: WhatsApp not queued', subscriptionId: s.id, kind: spec.kind, err: e instanceof Error ? e.message : String(e) });
+      this.log.warn({ msg: 'subscription reminder: WhatsApp not queued', subscriptionId: s.id, kind: spec.kind, err: e instanceof Error ? loggableError(e).msg : String(e) });
       return false;
     }
   }

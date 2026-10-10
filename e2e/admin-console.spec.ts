@@ -21,12 +21,14 @@ test.describe.configure({ mode: 'serial' });
  * The side-menu rows each role sees (docs/SAAS-DESIGN.md §5.6, core/layout/menu.ts PLATFORM_MENU through
  * platform-perms.ts). `new-center` is the row whose test id is TID.platform.newCenter.
  */
+/** Phase 2 (W4): «الفواتير» for every role that reads saas-invoice / saas-payment (owner, support, accounting) */
+const BILLING = ['billing-invoices', 'billing-payments', 'billing-revenue', 'billing-aging', 'billing-reconciliation'];
 const MENUS: Record<PlatformRole, string[]> = {
   owner: ['dashboard', 'tenant', 'new-center', 'subscriptions', 'plans', 'leads', 'leads-board', 'signups', 'content-pages', 'content-blog',
-    'content-help', 'content-media', 'content-navigation', 'content-signup-texts', 'platform-settings', 'staff', 'audit', 'health', 'me'],
+    'content-help', 'content-media', 'content-navigation', 'content-signup-texts', 'platform-settings', 'staff', 'audit', 'health', 'me', ...BILLING],
   sales: ['dashboard', 'tenant', 'subscriptions', 'plans', 'leads', 'leads-board', 'signups', 'me'],
-  support: ['dashboard', 'tenant', 'new-center', 'subscriptions', 'plans', 'signups', 'health', 'me'],
-  accounting: ['dashboard', 'tenant', 'subscriptions', 'plans', 'platform-settings', 'audit', 'health', 'me'],
+  support: ['dashboard', 'tenant', 'new-center', 'subscriptions', 'plans', 'signups', 'health', 'me', ...BILLING],
+  accounting: ['dashboard', 'tenant', 'subscriptions', 'plans', 'platform-settings', 'audit', 'health', 'me', ...BILLING],
   content: ['dashboard', 'leads', 'leads-board', 'content-pages', 'content-blog', 'content-help', 'content-media', 'content-navigation', 'content-signup-texts', 'me'],
 };
 const HOMES: Record<PlatformRole, string> = { owner: '/admin/dashboard', sales: '/admin/dashboard', support: '/admin/dashboard', accounting: '/admin/dashboard', content: '/admin/content/pages' };

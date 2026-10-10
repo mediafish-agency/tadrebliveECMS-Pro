@@ -92,7 +92,7 @@ case "$CMD" in
     printf 'E2E_PLATFORM_DB=%s\nAPI=127.0.0.1:%s\nODOO=http://127.0.0.1:%s\nWEB=http://ecms.localhost:%s\nE2E_PLATFORM_EMAIL=%s\n' "$DB" "$API_PORT" "$ODOO_PORT" "$WEB_PORT" "$EMAIL" ;;
   up)
     [[ -f $ROOT/apps/api/dist/main.js ]] || { echo "build the API first: npm run build:shared && npm run build:api"; exit 1; }
-    if [[ $FRESH == --fresh ]]; then "$0" down; drop_db; fi
+    if [[ $FRESH == --fresh ]]; then bash "$0" down; drop_db; fi
     db_exists || create_db
     mkdir -p "$FILES"
     start fake-odoo "$ODOO_PORT" "$ROOT" node apps/api/test/fakes/fake-odoo-server.ts --port "$ODOO_PORT"
@@ -110,11 +110,11 @@ case "$CMD" in
 }
 JSON
     start web "$WEB_PORT" "$ROOT/apps/web" "$ROOT/node_modules/.bin/ng" serve --port "$WEB_PORT" --proxy-config "$STATE/proxy.json"
-    "$0" status ;;
+    bash "$0" status ;;
   down)
     stop web; stop api; stop fake-odoo ;;
   drop)
-    "$0" down; drop_db ;;
+    bash "$0" down; drop_db ;;
   status)
     ok=0
     answers "http://127.0.0.1:$ODOO_PORT/__health" && echo "fake Odoo   ok   127.0.0.1:$ODOO_PORT" || { echo "fake Odoo   DOWN 127.0.0.1:$ODOO_PORT"; ok=1; }

@@ -24,7 +24,7 @@ import { SubscriptionActions } from './subscription.actions';
   imports: [ReactiveFormsModule, TranslocoPipe, TuiBadge, TuiButton, TuiButtonLoading, TuiIcon, TuiRadio, BillingDetailsForm, SaasMoneyPipe, ...I18N_PIPES],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="card checkout" [attr.aria-labelledby]="'checkout-title'" [attr.data-testid]="'subscription-checkout-card'">
+    <section class="card checkout" [attr.aria-labelledby]="'checkout-title'" [attr.data-testid]="TID.subscription.checkoutCard">
       <header class="section-header">
         <span class="section-icon"><tui-icon icon="@tui.credit-card" /></span>
         <div class="head-text">

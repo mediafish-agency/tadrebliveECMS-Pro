@@ -8,10 +8,13 @@
  * One short pool per center (max 1 connection, closed right after), centers one at a time. Prints counts and center
  * slugs only — never a secret or a sealed value.
  * --platform does the same for `platform_secrets` (the Odoo client keys and callback secret, the analytics tokens;
- * AAD `ecms:platform-secret:<key>`), each row only if nobody changed it meanwhile; prints the keys' names only.
+ * AAD `ecms:platform-secret:<key>`), each row only if nobody changed it meanwhile; prints the keys' names only — and
+ * for the staff's two-step verification states (`platform_admins.totp_sealed`, auth/totp.service.ts
+ * resealTotpStates; counts only).
  */
 import { parseArgs } from 'node:util';
 import { and, eq, inArray } from 'drizzle-orm';
+import { resealTotpStates } from '../auth/totp.service.js';
 import { lmsSecretAad, platformSecretAad, secretBox, SecretBoxError } from '../core/crypto/secret-box.js';
 import { errorText } from '../db/migrator.js';
 import { baseConn, pg } from '../db/pg.js';
@@ -64,7 +67,10 @@ async function resealPlatform(check: boolean): Promise<number> {
     }
   }
   console.log(`platform secrets: ${rows.length}, on the current key: ${current}, ${check ? `still on an old key: ${old}` : `resealed: ${resealed}`}, failed: ${failed}`);
-  return failed || (check && old) ? 1 : 0;
+  // the staff's two-step verification states (a state that does not open stays as it is: its member uses a recovery code)
+  const totp = await resealTotpStates(platformDb(), box, check);
+  console.log(`two-step verification states: ${totp.total}, ${check ? `still on an old key: ${totp.resealed}` : `resealed: ${totp.resealed}`}, failed: ${totp.failed}`);
+  return failed || totp.failed || (check && (old || totp.resealed)) ? 1 : 0;
 }
 
 runCli(USAGE, async () => {

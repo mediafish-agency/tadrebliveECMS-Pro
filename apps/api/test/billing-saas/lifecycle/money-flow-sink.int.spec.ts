@@ -4,7 +4,7 @@
  * HTTP, real center databases with their owners). Nothing is short-circuited: the worker wakes itself (autoWake) and
  * the lifecycle's post-commit kicks run (the `subscription.*` notification lands in the center's database):
  *  - «الاشتراك الآن» → the fake's /__pay → callback → doorbell → pull → apply → sink → active (the period as invoiced,
- *    from the trial end + 1), tenants.access, `subscription.paid` to the owner once, GET /api/subscription;
+ *    from trial_ends_at — the trial covers [start, T)), tenants.access, `subscription.paid` to the owner once, GET /api/subscription;
  *  - a renewal issued by the lifecycle tick (T-7), offered by the DELIVERED «invoice_issued» reminder (offered_at), paid
  *    at Fawry while the callbacks arrive duplicated and newest first, the owner's return page pulls at the same time,
  *    and the flush is repeated → ONE `paid` event, ONE extension, ONE payment row; a replayed sink call changes nothing;
@@ -13,7 +13,7 @@
 import { eventually, startBillingHarness } from '../harness.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
-import { API, addDays, cairoToday, type SaasCheckoutResponse, type SaasInvoiceRefreshResponse } from '@ecms/shared';
+import { API, addDays, cairoToday, type CenterSubscriptionView, type SaasCheckoutResponse, type SaasInvoiceRefreshResponse } from '@ecms/shared';
 import { invoiceByRef } from '../../../src/commerce/billing/apply.js';
 import { BillingWorker } from '../../../src/commerce/billing/billing-worker.js';
 import { saasPeriodEnd } from '../../../src/commerce/billing/period.js';
@@ -23,7 +23,6 @@ import { LifecyclePaymentSink } from '../../../src/commerce/lifecycle/payment-si
 import { SubscriptionReminders } from '../../../src/commerce/lifecycle/reminders.js';
 import { OdooService } from '../../../src/commerce/odoo/odoo.service.js';
 import { putSetting } from '../../../src/commerce/settings/platform-settings.js';
-import type { CenterSubscriptionViewB3 } from '../../../src/commerce/subscriptions/subscriptions.service.js';
 import { runInPlatformTx } from '../../../src/core/tenancy/tenant-context.js';
 import { platformDb, withClient } from '../../../src/db/platform-db.js';
 import { saasBillingEvents, saasPayments, subscriptionEvents, tenants } from '../../../src/db/platform.schema.js';
@@ -95,7 +94,7 @@ describe.skipIf(!h.up)('B3 money flow end to end (HTTP, signed callbacks, the re
     await h.app.get(OdooService).ping();
   });
 
-  it('«الاشتراك الآن» → /__pay → signed callback → pull → apply → the real sink → active from the trial end + 1; the owner is told once', async () => {
+  it('«الاشتراك الآن» → /__pay → signed callback → pull → apply → the real sink → active from trial_ends_at; the owner is told once', async () => {
     const c = await h.provisionCenter('01033300011');
     const s0 = await sub(c.subscriptionId);
     expect(s0.state).toBe('trialing');
@@ -104,9 +103,9 @@ describe.skipIf(!h.up)('B3 money flow end to end (HTTP, signed callbacks, the re
     expect((await h.call('PUT', API.saas.subscriptionBilling.details, { ...as, body: details })).status).toBe(200);
     const co = await h.call<SaasCheckoutResponse>('POST', API.saas.subscriptionBilling.checkout, { ...as, body: { period: 'month' } });
     expect(co.status).toBe(200);
-    expect(co.body.invoice).toMatchObject({ state: 'open', kind: 'initial', periodStart: addDays(T, 1), amountGross: 1140 });
+    expect(co.body.invoice).toMatchObject({ state: 'open', kind: 'initial', periodStart: T, amountGross: 1140 });
     const ref = co.body.invoice.ref;
-    const before = await h.call<CenterSubscriptionViewB3>('GET', API.saas.subscription, as);
+    const before = await h.call<CenterSubscriptionView>('GET', API.saas.subscription, as);
     expect(before.body).toMatchObject({ state: 'trialing', access: 'full', billingEnabled: true, cancellable: false, currentPeriodStart: null });
 
     // the payer pays on Odoo's page; Odoo rings the doorbell (signed, over HTTP); the worker pulls and applies
@@ -118,12 +117,12 @@ describe.skipIf(!h.up)('B3 money flow end to end (HTTP, signed callbacks, the re
     });
     await quiet();
 
-    const periodEnd = saasPeriodEnd(addDays(T, 1), 'month');
+    const periodEnd = saasPeriodEnd(T, 'month');
     expect(await sub(c.subscriptionId)).toMatchObject({
-      state: 'active', currentPeriodStart: addDays(T, 1), currentPeriodEnd: periodEnd, period: 'month', trialEndsAt: T, graceEndsAt: null, cancelAtPeriodEnd: false,
+      state: 'active', currentPeriodStart: T, currentPeriodEnd: periodEnd, period: 'month', trialEndsAt: T, graceEndsAt: null, cancelAtPeriodEnd: false,
     });
     expect(await access(c.tenantId)).toBe('full');
-    expect(h.sink.paid).toEqual([expect.objectContaining({ ref, kind: 'initial', amountTotal: 1140, periodStart: addDays(T, 1), periodEnd })]);
+    expect(h.sink.paid).toEqual([expect.objectContaining({ ref, kind: 'initial', amountTotal: 1140, periodStart: T, periodEnd })]);
     const inv = (await invoiceByRef(platformDb(), ref))!;
     expect(inv.state).toBe('paid');
     const ev = await platformDb().select().from(saasBillingEvents).where(eq(saasBillingEvents.invoiceRef, ref));
@@ -139,8 +138,8 @@ describe.skipIf(!h.up)('B3 money flow end to end (HTTP, signed callbacks, the re
     expect((await events(c.subscriptionId, 'reminder_sent')).map((e) => e.details)).toEqual([expect.objectContaining({ key: `paid:${inv.id}`, inApp: true })]);
     expect(await h.app.get(SubscriptionReminders).forSubscription(c.subscriptionId)).toBe(0);
 
-    const after = await h.call<CenterSubscriptionViewB3>('GET', API.saas.subscription, as);
-    expect(after.body).toMatchObject({ state: 'active', access: 'full', currentPeriodStart: addDays(T, 1), currentPeriodEnd: periodEnd, cancellable: true, nextPeriod: null });
+    const after = await h.call<CenterSubscriptionView>('GET', API.saas.subscription, as);
+    expect(after.body).toMatchObject({ state: 'active', access: 'full', currentPeriodStart: T, currentPeriodEnd: periodEnd, cancellable: true, nextPeriod: null });
   }, 90_000);
 
   it('a renewal (tick, T-7), offered by the DELIVERED reminder, paid at Fawry with duplicated, reordered callbacks and a racing return page → ONE extension', async () => {
@@ -224,11 +223,11 @@ describe.skipIf(!h.up)('B3 money flow end to end (HTTP, signed callbacks, the re
     expect((await h.call('POST', url, { ...as, body: { cancel: 'yes' } })).status).toBe(422);
     expect((await h.call('POST', url, { ...as, body: {} })).status).toBe(422);
 
-    const cancelled = await h.call<CenterSubscriptionViewB3>('POST', url, { ...as, body: { cancel: true, reason: 'نغلق في الصيف' } });
+    const cancelled = await h.call<CenterSubscriptionView>('POST', url, { ...as, body: { cancel: true, reason: 'نغلق في الصيف' } });
     expect(cancelled.status).toBe(200);
     expect(cancelled.body).toMatchObject({ state: 'active', cancelAtPeriodEnd: true, cancellable: false, currentPeriodEnd: addDays(today, 20) });
     expect((await h.call('POST', url, { ...as, body: { cancel: true } })).status).toBe(200); // idempotent
-    const kept = await h.call<CenterSubscriptionViewB3>('POST', url, { ...as, body: { cancel: false } });
+    const kept = await h.call<CenterSubscriptionView>('POST', url, { ...as, body: { cancel: false } });
     expect(kept.body).toMatchObject({ state: 'active', cancelAtPeriodEnd: false, cancellable: true });
     const notes = (await events(c.subscriptionId, 'note')).map((e) => [e.reason, e.actor]);
     expect(notes).toEqual([['cancel_at_period_end', `owner:${c.ownerId}`], ['cancel_withdrawn', `owner:${c.ownerId}`]]);

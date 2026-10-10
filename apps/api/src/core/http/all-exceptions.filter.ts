@@ -13,10 +13,21 @@ import { redactPath } from './request-log.js';
  */
 export function loggableError(err: Error): { msg: string; stack?: string } {
   if (!(err instanceof DrizzleQueryError)) return { msg: err.message, stack: err.stack };
-  const cause = err.cause instanceof Error ? err.cause.message : undefined;
+  // the driver's message may quote a parameter's value (`invalid input syntax for type integer: "…"`): never that either
+  const cause = err.cause instanceof Error ? scrubValues(err.cause.message, err.params) : undefined;
   const msg = `Failed query: ${err.query}${cause ? ` (${cause})` : ''}`;
   const frames = (err.stack ?? '').split('\n').filter((line) => /^\s+at /.test(line));
   return { msg, stack: [`${err.name}: ${msg}`, ...frames].join('\n') };
+}
+
+/** `text` without the values of `params` (strings ≥ 4 characters) and without any `access_token=…`. */
+function scrubValues(text: string, params: readonly unknown[] | undefined): string {
+  let out = text;
+  for (const p of params ?? []) {
+    const v = typeof p === 'string' ? p : null;
+    if (v && v.length >= 4 && out.includes(v)) out = out.split(v).join('[param]');
+  }
+  return out.replace(/(access_token=)[^\s"'&]+/gi, '$1[redacted]');
 }
 
 @Catch()

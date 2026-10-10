@@ -11,7 +11,7 @@
 import { normalizeEgMobile, saasEcmsRef, type OdooEnvironment, type SaasBillingDetails, type SaasBillingDetailsRequest } from '@ecms/shared';
 import { and, eq, ne, sql } from 'drizzle-orm';
 import { env } from '../../config/env.js';
-import { saasBillingCustomers, tenants } from '../../db/platform.schema.js';
+import { saasBillingCustomers, saasBillingOps, tenants } from '../../db/platform.schema.js';
 import type { PlatformConn } from '../../db/types.js';
 import { customerOpKey, customerSyncHash, type CustomerWire } from './keys.js';
 import { ensureOp, requeueOp } from './ops.js';
@@ -89,8 +89,23 @@ export async function queueCustomerSync(tx: PlatformConn, c: CustomerRow): Promi
     params: { idempotency_key: key, ...wire },
   });
   if (!created && (row.state === 'failed' || row.state === 'dead')) {
+    // the data again from THIS row (same hash = the same data under the same key): a finished op's params are scrubbed
+    // after 30 days (billing-retention.ts, R1-F8)
+    await tx.update(saasBillingOps).set({ params: { idempotency_key: key, ...wire } }).where(eq(saasBillingOps.id, row.id));
     await requeueOp(tx, row.id);
     await tx.update(saasBillingCustomers).set({ syncError: null }).where(and(eq(saasBillingCustomers.tenantId, c.tenantId), eq(saasBillingCustomers.environment, c.environment)));
+  } else if (!created && row.state === 'done' && !c.syncedAt) {
+    // this data was synced once, then other data was (A → B → A): Odoo holds B now and A's key would only be replayed —
+    // a recovery op under `<key>r<n>` sends A again (the worker's done handler reads the key's hash without the suffix)
+    const open = await tx.execute(sql`select 1 from billing_ops where op_key like ${`${key}r%`} and state in ('pending', 'in_flight', 'in_doubt') limit 1`);
+    if (open.rows.length) return;
+    const n = await tx.execute(sql`select count(*)::int as n from billing_ops where op_key like ${`${key}r%`}`);
+    const recovery = `${key}r${Number((n.rows[0] as { n: number }).n) + 1}`;
+    if (recovery.length > 128) return;
+    await ensureOp(tx, {
+      kind: 'upsert_customer', environment: c.environment, subjectRef: String(c.tenantId), opKey: recovery, tenantId: c.tenantId,
+      params: { idempotency_key: recovery, ...wire },
+    });
   }
 }
 
