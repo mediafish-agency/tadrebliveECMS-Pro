@@ -1,6 +1,6 @@
 # AI_PROGRESS — ECMS Pro (Education Centers Management SaaS)
 
-> Read this first when resuming. Last updated: 2026-10-10 12:05 (Phase 1 finish on `saas-p1-finish`, §6n). **PRODUCTION = 0a087e7 + Caddy 204541b (Phase 1 / M1.0: marketing site, /admin console, CMS, signup, ecms-site)**; before it ec44c4e (Release 0 of the sales program: /admin base, backups, /design dev-only; before it reception screen /pos + self check-in kiosk /kiosk + student cards + money privacy for teachers; marks «الدرجات»: recitation / homework on the attendance sheet, exams, results link /s/, WhatsApp results; refunds; receipt logo / QR; LMS integration; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notifications + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). **IN PROGRESS: the sales & marketing program (§6n, docs/SAAS-PLAN.md) — Phase 1 LIVE since 2026-10-10 (M1.0: marketing site at ecms.tadreb.live, console at /admin).** All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
+> Read this first when resuming. Last updated: 2026-10-10 12:05 (Phase 1 finish on `saas-p1-finish`, §6n). **PRODUCTION = 75057d0 + Caddy 204541b (Phase 1 / M1.0 + iPhone fix + onboarding checklist + signup language)**; before it ec44c4e (Release 0 of the sales program: /admin base, backups, /design dev-only; before it reception screen /pos + self check-in kiosk /kiosk + student cards + money privacy for teachers; marks «الدرجات»: recitation / homework on the attendance sheet, exams, results link /s/, WhatsApp results; refunds; receipt logo / QR; LMS integration; round 4 + numbers LTR + remove-guest + Egyptian MSA + lesson numbers + notifications + Taiga Navigation side menu). 2 centers live. Desktop PAUSED by user (DESKTOP_DOWNLOADS_ENABLED=false in apps/web/src/app/core/layout/menu.ts). **IN PROGRESS: the sales & marketing program (§6n, docs/SAAS-PLAN.md) — Phase 1 LIVE since 2026-10-10 (M1.0: marketing site at ecms.tadreb.live, console at /admin).** All Arabic is Egyptian MSA — follow docs/ARABIC-STYLE.md for every new string.
 
 ## 1. Original task and final objectives
 - **Round 1:** a SaaS for Egyptian education centers.
@@ -371,6 +371,15 @@ Ports/DBs per worktree: bill 3301/4301 db `r4bill`; roles 3302/4302 `r4roles`; g
     - ecms-site.service installed (systemd 259): health 200, purge key accepted, ~40 MB.
     - Caddy split shipped (bak Caddyfile.bak-20261010000928), then the M1.0 switch (bak Caddyfile.bak-20261010001039 = the way back).
     - Verified live: marketing site AR/EN (home, pricing, features, blog, help, demo, signin, legal) 0 console errors under the site CSP; X-ECMS-Renderer: site; www → apex; /m/tenant → 308 /admin/m/tenant; /admin/login; both centers' login, /admin/login, /r, /s, /pos unchanged; /__site/* 404; robots + sitemap; memory 1.29 GB free; 0 error logs.
+  - **DEPLOYED 2026-10-10 12:21 Cairo: PRODUCTION = 75057d0** (backup + off-site first).
+    - iPhone fix: mock screens laid out at 1em = 10px and scaled by a CSS transform (iOS WebKit drew sub-9px relative text larger than its boxes). The WebKit iPhone/iPad gate in scripts/site-shots.mjs passes against the live site.
+    - Onboarding checklist «ابدأ مركزك في خمس خطوات» on new centers' home.
+    - Signup language → owner's language (platform migration 0004_signup_lang; Phase 2 billing is now 0005, Phase 3 site 0006).
+    - Checks: ecms-site health 200, key accepted, 0 migration failures. Content epoch was already 3 (the owner published edits).
+  - **Odoo (2026-10-10, owner request):** the ECMS modules live in mediafish/mediafish_ecms_app (own repo, 3 local commits, not pushed) as the stand-alone «ECMS Pro» app.
+    - Root menu; groups «ECMS Pro / User» and «ECMS Pro / Manager»; 161/161 tests.
+    - finance199 upgraded to 19.0.1.2.0 (backup taken); the owner restarts 8018.
+    - Production Odoo = https://api.tadreb.live.
   - **Owner next steps:**
     - in /admin: set prices (الباقات والأسعار); switch signup from «off» to «assisted» (الإعدادات › التسجيل) — until then «ابدأ تجربتك المجانية» leads to the demo request;
     - edit content in /admin/content;
