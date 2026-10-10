@@ -1092,3 +1092,239 @@ findings were fixed here; each pinned `it.fails` is a plain `it` now (0 expected
   / `outstanding` come from `billingKpis()` once billing was used (null before, as live).
 - **Deploy (2a):** no new migration (platform 0005 / 0006 are already live), env keys unchanged, billing stays OFF,
   enforcement `off`; the rollout and the shadow gate are docs/BILLING.md §4.
+
+## Phase 3 (center websites) — step 0 `p3-0` contracts
+
+Source of truth: `docs/SAAS-DESIGN.md` §1.2 (hosts, `ecms-site`, fail-open), §1.3 (`/admin` as the staff entry), §2.3
+(platform `site_publications`), §2.4 (tenant `0013_center_site`), §6 (center websites and the builder), §8.3 (Caddy),
+§9 «Phase 3». The design predates Phase 1–2; everything below is reconciled with the code AS BUILT and every difference
+is listed under «Deviations». Everything exists on branch **`saas-p3-0`** (from int 8ee72f7 = production ffe4a7f + a
+docs commit), compiles and is covered by tests. Work packages build behind it and change ONLY their own files (table at
+the end); a needed change to a p3-0 file goes to the lead with the exact diff in the WP's final report.
+
+**The invariant every WP keeps: a center whose website is not switched on and published sees ZERO change** — `/`,
+`/login`, `/pos`, `/kiosk`, `/r/:token`, `/s/:token`, `/print/*`, the desktop app and every existing link behave exactly
+as today. The two switches are per center: `site_settings.enabled` (tenant, «تفعيل الموقع»: the SPA's staff entry moves
+to `/admin`) and `site_publications.published` (platform, set by A5's publish: ecms-site renders `/`). Both default off.
+
+### Shared (`@ecms/shared`; read-only for every WP)
+- **`site/blocks.ts` — the catalog seam (additive; the platform catalog is unchanged).** The building helpers are
+  exported (`blockField`, `blockOptions`, `defineBlock`, `emptyLText`, `bilingualText`), with `sectionSchemaOf(blocks,
+  types)`, `pageDocSchemaOf(section, limits)` and the catalog-generic `missingRequiredIn(blocks, section, lang)`
+  (`missingRequired` = it over SITE_BLOCKS). **`BlockCatalog<S, D>`** — `{scope, blocks, pageBlockTypes, limits,
+  isBlockType, newSection, parseSection, parsePageDoc, missingRequired}` — is the ONE shape the editor, the API's save /
+  publish checks and the renderers take; `PLATFORM_BLOCK_CATALOG` implements it here. `BlockDef.dataBound` gains
+  `'courses' | 'teachers' | 'schedule' | 'contact' | 'inquiry'`. `SectionLike`, `AnySection`, `AnyPageDoc`.
+- **`site/center-blocks.ts`** (zod; never imported by the SPA's initial bundle) — `CENTER_BLOCKS`: `hero`, `about`,
+  `stats`, `courses` / `teachers` / `schedule` (data-bound: layout + texts only; the data is the public catalog),
+  `achievements`, `gallery` (≤ 60 images), `testimonials`, `faq` (+ JSON-LD toggle), `contact` (data-bound: the map
+  facade, hours, WhatsApp click-to-chat from `site_settings.contact`), `inquiry-form` (data-bound; `form: inquiry |
+  registration`, which optional questions), `news` (items with a date), `cta-band`, `rich-text`, `video` (facade, poster)
+  — every text `L`, links `isSafeHref`, images = `site_media` ids. `CenterBlockType`, `CENTER_BLOCK_TYPES`,
+  `centerSectionSchema`, `CenterSection`, `centerPageDocSchema` (≤ 40 sections, ≤ 256 KB), `CenterPageDoc`,
+  `newCenterSection`, `parseCenterSection`, `parseCenterPageDoc`, `centerMissingRequired`, **`CENTER_BLOCK_CATALOG`**.
+  `CENTER_SITE_LIMITS` (40 sections, 256 KB docs, 20 custom pages, 60 gallery images, 30 versions, **512 KB payload**,
+  media quota 300 MB / 300 assets, slugs ≤ 60), `CENTER_SLUG_RE` / `isCenterSlug`.
+  - **Guardian consent** «تم الحصول على موافقة ولي الأمر على النشر» (`GUARDIAN_CONSENT_LABEL`): an achievement that
+    names a student or shows a photo, a testimonial by a student (`who: 'student'`) or with a photo, and a gallery marked
+    «تظهر فيها صور طلاب» (`showsStudents`) carry `guardianConsent` (the inspector's toggle) + `consentStamp {at, by}`.
+    `consentTargets()` / `consentIssues()` (the publish check: issue code `consent_missing`, path
+    `items.<i>.guardianConsent`), `CONSENT_BLOCK_TYPES`, and the SERVER's **`stampGuardianConsents(next, prev, by, at)`**
+    (A5 runs it on every draft save: a client never writes a stamp; on → stamped now unless the stored draft already
+    holds that exact stamp in the same section; off → null).
+  - **Pages:** `CENTER_PAGE_KINDS` = home, courses, teachers, schedule, about, contact, register, gallery, results,
+    news, custom; `CENTER_PAGE_PATHS` (fixed kinds), `CENTER_PAGE_TITLES`, `centerPagePath(page, lang)` (`/p/<slug>`
+    for custom; English under `/en`), `centerDetailPath('course' | 'teacher', slug, lang)` (`/courses/<slug>`,
+    `/teachers/<slug>`: views of the catalog, not pages).
+- **`site/center-dto.ts`** (plain TS, no zod — safe for any chunk) — the public catalog **whitelist**: `PublicCourse`
+  (slug, title, description, subject, grade, audience, the teacher's DISPLAY name / title / profile slug, weekly
+  `PublicScheduleSlot`s without rooms, start date, `fee` only when shown, `seats` bucket only when shown, cover),
+  `PublicTeacher` (never a phone / WhatsApp / share / note; a photo only with the teacher's consent), `PublicCatalog`;
+  `SEAT_BUCKETS` + `SEAT_BUCKET_LABELS` («متاح» / «أماكن محدودة» / «مكتمل») + `seatBucket(enrolled, capacity)` (full at
+  capacity; limited at ≤ max(3, 20%) left); **`CENTER_PUBLIC_FORBIDDEN_KEYS` + `forbiddenPublicKeys(payload)`** (room,
+  phone, whatsapp, shareType / shareValue, notes, students, enrolled / capacity, roster, nationalId, guardianPhone,
+  balance, payments, searchText… — allowed only under the center's own `settings.contact`). Settings:
+  `CenterSiteSettingsDto` / `CenterSiteSettingsWrite` (enabled, themeKey, tokens, langs, header — menu, CTA, «دخول
+  المركز» `staffLogin` —, footer, contact, social, seoDefaults, canonicalDomain, **notFoundText / unavailableText**,
+  **showFees false**, showSeats true, autoPublishGroups false, **poweredBy true**, draftRev), `DEFAULT_CENTER_SITE_SETTINGS`
+  (= the 0013 column defaults; **English off**: `langs ['ar']`), `DEFAULT_CENTER_SITE_TEXTS`, `POWERED_BY_TEXT` +
+  `poweredByHref(slug)` (UTM-tagged link to the marketing site). Builder DTOs: `CenterSitePageDto` (the CmsPageDto shape,
+  center kinds), `CenterSitePageListItem`, `CenterSavePageDraftRequest`, `CenterCreatePageRequest`,
+  `CenterPublishRequest` / `CenterPublishResponse`, `CenterPublishIssue` (+ `consent_missing`, `site_payload_too_large`),
+  `CenterSiteStatus`, `CenterMediaQuota`, `CenterStarterRequest` / `Response`, `TeacherProfileDto` / `Write`,
+  `GroupPublicDto` / `Write`, `CenterMediaDto` (= CmsMediaDto). **The snapshot `CenterSitePayload`** (`v: 1`,
+  tenantId, slug, version, publishedAt, dataRefreshedAt, center name + logo, canonicalDomain, langs, theme `{key,
+  tokens: CenterThemeTokens}`, the public settings, published pages `CenterSitePageView`, `catalog`, referenced
+  `media`), `CENTER_PAYLOAD_VERSION`. Inquiries: `SITE_INQUIRY_KINDS`, `SITE_INQUIRY_STATUSES`, `SITE_INQUIRY_LIMITS`
+  (5 / hour per host + IP hash, 3 / day per phone, purge 12 months after closing), `SiteInquiryRequest` (consent `true`,
+  honeypot `website`, `formToken`, a course by its public SLUG — never a group id) / `SiteInquiryResponse`.
+  `CENTER_SITE_ERROR_CODES`.
+- **`site/themes.ts`** — `SITE_THEMES` gains `description`, `headerStyle`, `buttonShape`, `shadow` (`SiteThemeDef`):
+  «إشارة» signal, «أكاديمي» academic, «نضارة» fresh, «هادئ» minimal; `SITE_FONT_STACKS` (Rubik, IBM Plex Sans Arabic,
+  Tajawal), `SITE_RADIUS_LABELS` (the corner style), `SITE_HEADER_STYLES` / `SITE_BUTTON_SHAPES` / `SITE_SHADOWS`.
+  **The save check:** `THEME_CONTRAST_RULES` (on-primary ≥ 4.5; primary-on-surface, accent-on-surface, on-accent ≥ 3),
+  `resolveCenterTheme(key, choice)` → `CenterThemeTokens` (+ onPrimary / onAccent), `themeContrastIssues()`,
+  **`checkCenterTheme(key, choice)`** → `{ok, tokens, issues}` (A5 refuses with 422 `site_theme_contrast` + the issues;
+  W5 shows them live). `onColorFor(bg, ink)` takes any ink.
+- **`site/paths.ts`** — **`SITE_PATHS` is exact now** (`/courses`, `/courses/*`, `/teachers`, `/teachers/*`, `/news`,
+  `/news/*` instead of the p1-0 prefixes `/courses*` …): `/`, `/en`, `/en/*`, `/about`, `/courses`, `/courses/*`,
+  `/teachers`, `/teachers/*`, `/schedule`, `/gallery`, `/results`, `/contact`, `/register`, `/news`, `/news/*`, `/p/*`,
+  `/robots.txt`, `/sitemap.xml`. **`CENTER_NEVER_SITE_PATHS`** (`/api/*`, `/files/*`, `/__preview/*`, `/__site/*`,
+  `/downloads/*`, `/media/*`, `/i18n/*`, `/boot/*`, `/brand/*`, `/site.css`, `/site.js`, `/favicon.ico`).
+- **`perms.ts`** — `SPECIAL_PERMS['site:edit']` «تعديل الموقع الإلكتروني», `['site:publish']` «نشر الموقع
+  الإلكتروني»; `canEditSite()` / `canPublishSite()` (never a teacher-limited user). `SEEDED_ROLES`: **admin** +
+  `site:edit`, `site:publish` (and `site-inquiry:*` through the MODELS loop); **secretary** + `site-inquiry:read`,
+  `site-inquiry:update`.
+- **`registry/site.ts`** — engine model **`site-inquiry`** «طلبات الالتحاق» (table `siteInquiries`; create / delete
+  off: only the intake creates; status «جديد / تم التواصل / تم التسجيل / مغلق / غير جاد», assignee, follow-up notes,
+  `studentId` once registered; filters open / new / mine / registration; teacher-limited users see no rows),
+  `SITE_INQUIRY_STATUS_OPTIONS`; registered in `MODELS`.
+- **`routes.ts`** — **`API.website.*`** (status, settings, pages, page(id), pageDraft(id), pagePublish(id),
+  pageVersions(id), pageRestore(id, versionNo), pagePreviewToken(id), pageShareLink(id), publish, media, mediaItem(id),
+  youtubePoster, teachers, teacher(id), groups, group(id), starter — every comment names its DTO and permission) and
+  **`API.publicSite.inquiries` / `inquiriesForm`** (`/api/public/site/inquiries[/form]`).
+- **`testids.ts`** `TID.website.*` (builder: nav, status, enable, publishSite, viewSite, starter, theme(key), color,
+  radius, fontPair, contrastIssue, pageRow, newPage, settings fields, showFees / showSeats / autoPublish / english, 404 /
+  503 texts, teacher / group rows and visibility, consent(path), canonical(domainId), inquiryRow, inquiryRegister,
+  mediaQuota); the page editor keeps `TID.cms.*`. **`notifications.ts`** `inquiry.new` (system, info, `inbox`; params
+  inquiryId, name, kind; core i18n `notif.k.inquiry.new.{title, body, many}`), `NavBadges.inquiriesNew`. **`api.ts`**
+  `BootResponse.siteEnabled?`.
+- Tests: `packages/shared/test/center-site.spec.ts` (catalog, consent and stamps, themes and the AA check, paths and the
+  SPA / never-site disjointness, seat buckets, forbidden keys, defaults, permissions, the model, routes).
+
+### Database
+- **Tenant `drizzle/tenant/0013_center_site.sql`** + `db/tenant.schema.ts` — NEW TABLES ONLY: `site_settings`
+  (singleton `id = 1`, **inserted by the migration** with `DEFAULT_CENTER_SITE_SETTINGS`; CHECKs on theme_key and langs ⊆
+  {ar, en} ∋ ar; `canonical_domain`, `not_found_text`, `unavailable_text`, `show_fees` false, `show_seats` true,
+  `auto_publish_groups` false, `powered_by` true, `draft_rev`, `published_at`), `site_pages` (kinds above; slug `''`
+  for fixed pages, CENTER_SLUG_RE for custom; one live page per fixed kind and one per custom slug — partial uniques;
+  draft ≤ 256 KB), `site_page_versions` (append-only trigger `ecms_append_only()`, unique `(page_id, version_no)`, doc ≤
+  256 KB, cascade with its page), `site_media` (= cms_media + **`total_bytes`**, the quota sum), `teacher_profiles` (PK
+  FK teachers CASCADE, unique slug, display name, headline, bio, photo FK site_media SET NULL, photo consent stamp,
+  qualifications, years 0–80, sort), `group_public` (PK FK groups CASCADE, **unique `slug`**, title, description, cover,
+  `show_fee` NULL = inherit, sort), `site_inquiries` (kind, status, student / guardian names and E.164 phones, plain
+  grade / subject / group / student / assignee ids, message, source path, utm, consent, ip_hash, lang, notes,
+  closed_at, generated `search_text` + trigram index, indexes for the DB-counted limits). Data: system `admin` +
+  `site:edit`, `site:publish`, `site-inquiry:{read, create, update, delete, import, export}`; system `secretary` +
+  `site-inquiry:{read, update}` — appended only where missing, a center's own roles untouched. NOWAIT preamble on
+  `teachers` + `groups` (SHARE ROW EXCLUSIVE, retried 60 s). Idempotent; spec
+  **`apps/api/test/center-site/migration-0013.int.spec.ts`** (from 0012 with seeded roles, three runs, a later migrate
+  no-op, the grants, the checks, cascades, the append-only versions, NOWAIT).
+- **Platform `drizzle/platform/0007_site_publications.sql`** + `db/platform.schema.ts` — `site_publications` (PK FK
+  tenants CASCADE; `version` ≥ 0, `published`, `payload` jsonb **CHECK pg_column_size ≤ 524288**, `payload_bytes`,
+  **`prev_version` / `prev_payload`** (same cap) for the one-step rollback — a rollback is a NEW version: versions only
+  grow, CHECK `prev_version < version`; `published` needs a payload; `published_at`, `data_refreshed_at`), and
+  `site_refresh_queue` (PK FK tenants CASCADE, `dirty_since`, `reason`, `attempts`, `lease_until`, `last_error`).
+  Guarded grants: `ecms_site_ro` may SELECT only `(tenant_id, version, published, payload, published_at,
+  data_refreshed_at)` of site_publications (column grants: S2 selects NAMED columns) and nothing of the queue (REVOKE,
+  even after a stray GRANT); `scripts/dev/site-ro-grants.sql` re-applies the same. NOWAIT preamble on `tenants`.
+  Idempotent; spec **`apps/api/test/platform/migration-0007.int.spec.ts`**. The 0006 spec now forgets every migration
+  from 0006 on before re-running it (a later migration made the migrator skip it).
+- **Production is at platform 0006 / tenant 0012**: `scripts/deploy.sh` runs 0007 then 0013 on every center (expand-only:
+  the previous release never reads the new tables; rollback = the symlink). After deploy, re-apply
+  `scripts/dev/site-ro-grants.sql` if 0007 ran before the role existed (it does exist in production).
+
+### API wiring
+- **`cms/center/`** — **`CenterSiteModule`** (registered in AppModule; A5 registers everything else HERE) with the
+  skeletons **`WebsiteController`** (`api/website/*`, every route of `API.website.*` with its final method, path and
+  `@Can('site:edit' | 'site:publish')`; 501 `not_implemented` until A5 replaces the bodies; a route needing a second
+  permission — teacher:update / group:update — checks it in its body) and **`SiteInquiryController`** (`POST
+  /api/public/site/inquiries` and `/form`, `@Public()`, the default route kind = CENTER hosts; deliberately NOT in
+  `isPublicPath()`: the only public site path that opens a tenant pool; @Public routes are never access-gated, so a
+  read_only center still receives inquiries). The website writes are untagged = refused in `read_only`
+  (`test/auth/access-decisions.spec.ts` lists them); the route inventory snapshot lists them.
+- **`cms/center/contracts.ts`** (the lead's) — **`CENTER_PREVIEW_RENDERER`** / `CenterPreviewRenderer.render(pageId,
+  lang)` → `RenderResult | null`. **`site-preview/preview.controller.ts`** answers a token whose scope is `t:<tenantId>`
+  (`siteScopeForTenant`) only on a host of THAT center and only for target `page`, through the provider resolved lazily
+  (`ModuleRef.get(…, {strict: false})`; none yet → the 404 page); `previewResponseHeaders()` forces the sandbox on
+  whatever the provider returns. A5 mints center tokens with `mintPreviewToken({scope: siteScopeForTenant(id), target:
+  'page', id: site_pages.id, kind})`.
+- **`auth/boot.controller.ts`** — `siteEnabled` = `site_settings.enabled` on center hosts (false on any read failure).
+- **`site-kit/center-api.ts` — the center renderer seam** (S2 owns the BODIES; names and signatures are p3-0's):
+  `renderCenterPage(CenterPageRenderInput)`, `renderCenterPreviewDocument(CenterPreviewRenderInput)`,
+  `renderCenterView(CenterViewRenderInput)` with `CenterView` = course | teacher | not-found | unavailable; inputs
+  `{lang, path, query?, tracking?, origin, site: CenterSitePayload, assets?, platformOrigin?}`. The placeholder renders
+  an escaped page with every section's `data-section-id` and THE CONTRACT HEADERS: live — the §1.6 CSP, revalidate,
+  strict-origin-when-cross-origin, noindex when asked; preview — sandbox / SAMEORIGIN / noindex / no-store /
+  no-referrer; 404 (noindex) and 503 (`Retry-After: 3600`, noindex, the center's texts). A5 imports only this module
+  (and `RenderResult`).
+- **`site/center-seam.ts` — the ecms-site center-host seam** (the lead's): server.ts asks
+  `SiteServerDeps.center.answer(CenterSiteRequest)` for every GET / HEAD on a non-platform host and writes the
+  `CenterAnswer` it returns; **null, a throw, a 3 s timeout or an invalid status → the FAIL-OPEN fallback, exactly as
+  before Phase 3** (robots `Disallow: /`, every other path the SPA's index.html bytes, no-cache, no CSP header; logged
+  `site_center_failed`). The handler never writes the response itself. **`site/center-handler.ts`**
+  (`createCenterSiteHandler(CenterHandlerDeps)`, S2's) answers nothing yet; `site/main.ts` wires it with the read-only
+  pool, the payload LRU (the `t:<id>` purge already evicts it), the HTML LRU, the assets. Spec
+  `apps/api/test/site/center-seam.spec.ts`; `apps/api/test/center-site/seams.int.spec.ts` (boot, preview delegation,
+  the 501 skeletons).
+
+### Web
+- **Staff entry (`core/auth/landing.ts` `staffEntryHref(routerPath, {isPlatform, siteEnabled, baseHref})`)**: on a
+  center whose website is ON, a sign-in, a signup handoff or the app opened at the ROOT base goes to `/admin<path>` with
+  ONE full page load (`location.assign` / `replace`); `/pos`, `/kiosk`, `/print/*` stay at the root; null (navigate
+  in-app as before) on the platform, for a center without a website and under `/admin`. Used by
+  `features/auth/login.page.ts` (`land()`) and the shell's first `/` navigation. `AppContext.siteEnabled()`. Phase 1
+  already serves `/admin` on every host (verified: `APP_BASE_HREF` factory, the route-move e2e).
+- **`app.routes.ts`** — `settings/website` (inside the full Shell, `canMatch: [centerHostOnly]`, `loadChildren` →
+  `features/website/website.routes.ts` `WEBSITE_ROUTES`, a placeholder page): `/admin/settings/website` under the staff
+  entry. Lazy: the initial bundle carries only the model, the routes and the boot flag.
+- i18n scope **`website`** (`public/i18n/website/{ar,en}.json`, a title). `angular.json`: a third global entry
+  **`src/site/center.scss` → `browser/center.css`** (unhashed like site.css, `inject: false`; S2's). `apps/web`
+  dependencies **`@fontsource/ibm-plex-sans-arabic` 5.3.0** and **`@fontsource/tajawal` 5.3.0** (OFL-1.1, exact) for the
+  font pairs; nothing imports them yet.
+
+### Caddy (I2)
+`scripts/test/caddy-center-site.spec.ts` — the static checks (SITE_PATHS never shadow an SPA route or a never-site path;
+the center block still starts with `/__site/*` → 404) and the contract as `it.todo`s I2 turns into checks: one
+`@centerSite path …` matcher equal to SITE_PATHS → ecms-site (`lb_try_duration 2s`); `/__preview/*` → the API
+(noindex, log_skip) on center hosts; everything else exactly as the Release 0 Caddyfile; robots / sitemap → ecms-site;
+**`handle_errors` 502 / 503 / 504 on a center host → the SPA's index.html, never the platform's static fallback**;
+ecms-site's own 404 / 503 pass through; verified custom domains route like `<slug>.ecms.tadreb.live`; `/files/t<id>/…`
+stays the file_server.
+
+### Deviations from `docs/SAAS-DESIGN.md` (decided at p3-0)
+1. **Inquiry permissions are the engine model's.** §2.4 / §9 named `inquiry:read` / `inquiry:manage`; the inquiries are
+   the engine model `site-inquiry`, whose permissions are `site-inquiry:<action>`: `inquiry:read` = `site-inquiry:read`
+   (list, badge, `inquiry.new`), `inquiry:manage` = `site-inquiry:update` (+ `:export`). Only `site:edit` /
+   `site:publish` are special permissions.
+2. **"The reception role" is the seeded `secretary` («السكرتير»)**: there is no `reception` role in SEEDED_ROLES (the
+   front desk is the secretary; «الاستقبال» is the POS screen).
+3. **`site_inquiries` has no foreign keys** (grade / subject / group / student / assignee are plain ids): the migration
+   never locks students / users / grades / subjects, and a request outlives a deleted group. The NOWAIT preamble covers
+   teachers + groups (teacher_profiles, group_public), as §2.4 says.
+4. **`group_public.slug`** (unique) added — `/courses/<slug>` needs one; **`site_media.total_bytes`** added — the quota
+   counts every stored file of an item.
+5. **Page kinds `schedule` and `register`** added (§6 listed home, courses, teachers, about, contact, gallery, results,
+   news, custom; §1.2's SITE_PATHS already reserved `/schedule` and `/register`). `/news/*` stays reserved (news items
+   have no page of their own in v1).
+6. **`SITE_PATHS` lost its prefix patterns** (`/courses*` → `/courses` + `/courses/*`, likewise teachers and news).
+7. **`site_publications`**: + `payload_bytes`, `prev_version`, `updated_at`; versions only grow (a rollback republishes
+   the previous payload as a new version); the renderer role gets column grants (never `prev_payload`).
+   `site_refresh_queue`: + `reason`, `attempts`, `lease_until`, `last_error`.
+8. **Guardian consent is a toggle + a server stamp per item** (`guardianConsent` + `consentStamp`), and a gallery has a
+   section-level «تظهر فيها صور طلاب» + consent (§6 named achievements and testimonials only).
+9. **Center media are `CmsMediaDto`-shaped** (`CenterMediaDto`), served from `/files/t<tenantId>/…` as §6 says.
+10. **The 404 / 503 texts live in `site_settings`** as §6 says (no `system_404` page kind for centers).
+11. **Public "courses" are «المجموعات الدراسية» in Arabic** (the LMS keeps «الدورة / الدورات», ARABIC-STYLE); the path
+    stays `/courses`.
+12. **Center CSS is its own bundle** (`center.css`), not site.css: a center page never loads the marketing stylesheet.
+13. **The design's "landingUrl() returns /admin"** is `staffEntryHref()` beside an unchanged `landingUrl()` (router-level
+    paths stay router-level; the full load is the caller's).
+14. Rollout item, not done here: the paused desktop app (`apps/desktop/src-tauri/src/lib.rs` opens `/`) must open
+    `/admin` before any center publishes a site (§1.3) — the integrator's, with the next desktop build.
+
+### Phase 3 work-package ownership (exclusive; everything else read-only)
+| WP | Owns | Notes |
+|---|---|---|
+| **p3-0 lead** | `packages/shared/**`, `apps/api/src/db/*.schema.ts`, `apps/api/drizzle/**`, `package.json` files + lockfile, `apps/api/src/app.module.ts`, `apps/api/src/core/tenancy/**`, `apps/api/src/auth/boot.controller.ts`, `apps/api/src/cms/center/contracts.ts`, `apps/api/src/site/center-seam.ts`, `apps/api/src/site/server.ts` + `main.ts` (the seam wiring), `apps/api/src/site-preview/preview.controller.ts` (the delegation), `apps/web/src/app/app.routes.ts`, `apps/web/src/app/core/context/**`, `apps/web/src/app/core/auth/landing.ts`, `apps/web/angular.json`, `scripts/dev/site-ro-grants.sql`, `docs/CONTRACTS.md`, `docs/SAAS-DESIGN.md`, `docs/ARABIC-STYLE.md`, the p3-0 specs (`packages/shared/test/center-site.spec.ts`, `apps/api/test/center-site/{migration-0013.int,seams.int}.spec.ts`, `apps/api/test/platform/migration-0007.int.spec.ts`, `apps/api/test/site/center-seam.spec.ts`) | Contract changes only through the lead. |
+| **A5 center site API** | `apps/api/src/cms/center/**` except `contracts.ts` (the BODIES of `website.controller.ts` and `inquiry.controller.ts`, keeping paths and `@Can`; new: settings / pages / publish → snapshot (`site_publications` upsert, version + 1, prev kept, `site_state` `t:<id>` bump, purge after commit through `cms/site-purge.ts`), **`public-catalog.ts`** (the whitelist; `forbiddenPublicKeys()` must find nothing), the `SiteDataRefresher` job (60 s, concurrency 2, lease; `tenantPools().leaseIfOpen()` or a short private connection; daily sweep) and the hooks on group / teacher / enrollment / payment-plan that upsert `site_refresh_queue` after commit, teacher profiles, group publication, the starter site (drafts per theme from center_settings + the catalog), the media library + quota (files under `FILES_DIR/t<tenantId>/`), the canonical-domain check (a verified custom domain of this center; `tenant_domains.is_primary` never changes), consent stamping (`stampGuardianConsents`) and the publish check (`centerMissingRequired`, `consentIssues`, links, SEO, the 512 KB cap), the `CENTER_PREVIEW_RENDERER` provider, the inquiry intake + DB-counted limits + `inquiry.new` + `NavBadges.inquiriesNew`, retention), `apps/api/test/center-site/**` except the lead's two specs, the route inventory lines of its routes | Reads tenant `site_*` and platform `site_publications` / `site_refresh_queue`; renders the preview ONLY through `site-kit/center-api.ts`. Notifications through `modules/notifications` (`inquiry.new` to users with `site-inquiry:read`); the badge key in the badges endpoint is A5's one line there. |
+| **S2 center renderer + themes** | `apps/api/src/site-kit/center-api.ts` (bodies), `apps/api/src/site-kit/blocks/center/**`, `apps/api/src/site-kit/themes/**` and `site-kit/themes.ts` (center tokens → CSS), `apps/api/src/site/center-*.ts` except `center-seam.ts` (incl. `center-handler.ts`: host → center, `site_publications` named columns, the payload LRU, the HTML LRU, robots / sitemap per host, the 404 / 503 pages, course / teacher views, `X-ECMS-Renderer`), `apps/web/src/site/center.scss` + `apps/web/src/site/themes/**`, the center parts of `apps/web/src/site/site.js` (inquiry form time trap, map / video facades, gallery lightbox: additive, the platform pages unchanged), `apps/api/src/site/assets.ts` (additive: hash `center.css`), `apps/api/test/site/center-*.spec.ts` (new files) | Never a tenant DB, never an API call from ecms-site (0 tenant pools on a crawl). The fail-open fallback is the seam's: return null for anything not a published center's page. Platform rendering (`site-kit/api.ts`, S1's views) stays byte-identical. |
+| **W5 builder for centers** | `apps/web/src/app/features/website/**` (incl. `website.routes.ts`), **`apps/web/src/app/shared/site-editor/**`** (sole owner in Phase 3: generalize it over `BlockCatalog` — the platform scope keeps `PLATFORM_BLOCK_CATALOG` and behaves exactly as today), `apps/web/public/i18n/website/**`, the menu items «الموقع الإلكتروني» / «طلبات الالتحاق» + the `inquiriesNew` badge in `core/layout/menu.ts`, `features/views.ts` (`FORM_OVERRIDES['site-inquiry']` if any: «تسجيل طالب جديد بهذه البيانات» opens the student form prefilled), the «تعيينه نطاقًا أساسيًا للموقع» action in `features/settings/center/domain.section.ts`, e2e `e2e/website*.spec.ts` | Uses `TID.website.*` (+ `TID.cms.*` inside the editor), `API.website.*`, `checkCenterTheme()` live. Theme gallery, teachers panel, group publishing, inquiries inbox (the engine list of `site-inquiry`), 404 / 503 text editors, «تفعيل الموقع» / «نشر الموقع». Guards with `canEditSite` / `canPublishSite`. |
+| **I2 infra** | `deploy/**` (the center block: SITE_PATHS → ecms-site, `/__preview/*` → API, `handle_errors` fail-open to the SPA index, robots / sitemap), `deploy/local-caddy/**`, `scripts/{deploy,deploy-caddy,release}.sh`, `docs/OPS.md`, `scripts/test/{caddy,caddy-center-site,deploy,front-door}.spec.ts`, `scripts/test/fixtures/**`, media permissions + backups of `FILES_DIR/t*/` | The `it.todo`s of `caddy-center-site.spec.ts` become checks; Release 0 behaviour for every non-site path; the M1.0 platform switch untouched. |
+| **Q3 QA** | `e2e/center-site*.spec.ts` (new), `e2e/helpers/**` (additive), `scripts/test/{lighthouse,axe,visual}.mjs` (center targets, additive) | The 4 themes × AR/EN × 390/1440 visual matrix + Lighthouse per theme; the SITE_PATHS / SPA disjointness (already in the shared spec — Q3 runs it through the door); **an unpublished `/` byte-identical to index.html, including when ecms-site throws**; the XSS corpus over center-editor input; a crawl load test from the dev machine (never the VPS) asserting **0 tenant pool opens** for site GETs and RUM beacons on center hosts; custom-domain removal protection still holds after a canonical domain is set; the existing suites (full, pos, kiosk, receipt, marks, links-regression) green with the site OFF. |
+
+**Overlaps resolved here:** `shared/site-editor/**` is W5's alone (W2 is done); the platform CMS screens
+(`features/admin/content/**`) are read-only for W5 except the one-line change to pass `PLATFORM_BLOCK_CATALOG` if the
+editor's API needs it. `site/server.ts` / `main.ts` stay the lead's (S2 plugs in through `center-handler.ts`).
+`cms/center/contracts.ts` is the lead's (A5 implements, the preview controller consumes). A5 owns the data in
+`site_publications`; S2 only reads it. `core/layout/menu.ts` is W5's for its two items in Phase 3.

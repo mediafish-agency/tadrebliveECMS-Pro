@@ -540,6 +540,13 @@ Contract tests:
 - `site_refresh_queue(tenant_id PK, dirty_since)`: durable dirty marks, written after commit by the tenant hooks.
 - A guarded block grants `SELECT` on `site_publications` (not `site_refresh_queue`) to `ecms_site_ro`.
 
+> **As built at p3-0 (`0007_site_publications.sql`; docs/CONTRACTS.md «Phase 3 — step 0»):** + `payload_bytes`,
+> `prev_version` (+ `prev_payload`, the same 512 KB cap) and `updated_at`; versions only grow (a rollback republishes the
+> previous payload as a new version: CHECK `prev_version < version`); `published` needs a payload; the renderer role
+> gets COLUMN grants on the live columns only (never `prev_payload`) and nothing of the queue (a guarded REVOKE).
+> `site_refresh_queue` + `reason`, `attempts`, `lease_until`, `last_error`. The payload is `CenterSitePayload`
+> (`@ecms/shared` site/center-dto.ts).
+
 ### 2.4 Tenant DB: `0013_center_site.sql` (Phase 3; **new tables only**)
 
 The NOWAIT preamble covers `groups` and `teachers`, which the new FKs reference.
@@ -555,6 +562,14 @@ The NOWAIT preamble covers `groups` and `teachers`, which the new FKs reference.
 | roles (data only) | System `admin` gains `site:edit`, `site:publish`, `inquiry:read`, `inquiry:manage`. The reception role gains `inquiry:read`, `inquiry:manage`. Same idempotent `UPDATE … WHERE NOT (x = ANY(permissions))` as 0012, mirrored in `SEEDED_ROLES` and `SPECIAL_PERMS` (**[v]** `packages/shared/src/perms.ts:9,115`). |
 
 `canonical_domain` is the only source of the canonical domain. It must be a verified custom domain of this center, and it is copied into the `site_publications` payload. `tenant_domains.is_primary` is never changed.
+
+> **As built at p3-0 (`0013_center_site.sql`; docs/CONTRACTS.md «Phase 3 — step 0», Deviations):** the `site_settings`
+> singleton is inserted by the migration (the site off, fees hidden, English off, the 404 / 503 texts); page kinds also
+> `schedule` and `register`; `group_public.slug` (unique, for `/courses/<slug>`) and `site_media.total_bytes` (the
+> quota) added; `site_inquiries` keeps plain ids (no foreign keys: no lock on the hot tables) plus `lang`; the inquiry
+> permissions are the engine model's — `inquiry:read` = `site-inquiry:read`, `inquiry:manage` = `site-inquiry:update`
+> (+ `:export`) — and "the reception role" is the seeded `secretary`; consent is a per-item `guardianConsent` toggle +
+> a server-written `consentStamp` (a gallery has a section-level «تظهر فيها صور طلاب»).
 
 ### 2.5 Tenant DB: `0014_portal.sql` (Phase 4)
 
@@ -1193,6 +1208,14 @@ The types in `registry/hooks.ts` widen to `TenantConn | PlatformConn` (**[v]** `
 - **Builder UI:** `shared/site-editor` with `scope='center'`, at `/admin/settings/website` (menu «الموقع الإلكتروني»), plus a theme gallery, the teachers panel, a group-publishing list and the inquiries inbox. The preview iframe loads `/__preview/*` on the center host.
 - **Staff entry:** `/admin` becomes the staff entry (§1.3). The site header gets «دخول المركز» and, in Phase 4, «دخول الطلاب وأولياء الأمور». Both are absolute links.
 
+> **As built at p3-0:** the staff entry moves only for a center whose `site_settings.enabled` is on (`BootResponse.
+> siteEnabled`; the web's `staffEntryHref()` beside an unchanged `landingUrl()`: one full load to `/admin<path>` from
+> the root base, `/pos` `/kiosk` `/print/*` stay at the root); ecms-site renders `/` only once `site_publications.
+> published`, and every failure on a center host falls back to the SPA index (`apps/api/src/site/center-seam.ts`).
+> Public "courses" are «المجموعات الدراسية» in Arabic (the LMS keeps «الدورة»). Center pages use their own stylesheet
+> (`center.css`), not site.css. Contracts: `@ecms/shared` site/center-blocks.ts (`CENTER_BLOCK_CATALOG` behind the
+> `BlockCatalog` seam), site/center-dto.ts, site/themes.ts (`checkCenterTheme`).
+
 ---
 
 ## 7. Student and guardian portal (Phase 4)
@@ -1654,6 +1677,12 @@ Any host:
   - `POST /api/website/starter`
   - `POST /api/public/site/inquiries`
   - engine `site-inquiry`
+- **As built at p3-0:** the step-0 contracts, seams, file paths and the adjusted ownership table are in docs/CONTRACTS.md
+  «Phase 3 (center websites) — step 0 `p3-0`» (it wins over this section on names and paths): A5 also owns the inquiry
+  intake body and the preview provider (`CENTER_PREVIEW_RENDERER`); S2 plugs into ecms-site through
+  `site/center-handler.ts` and owns `site-kit/center-api.ts`'s bodies and `center.scss`; W5 is the sole owner of
+  `shared/site-editor/**` (generalized over `BlockCatalog`); I2 turns `scripts/test/caddy-center-site.spec.ts`'s todos
+  into checks.
 - **Rollout:** starter drafts for both live centers; the desktop app opens `/admin`; a pilot on `demo`, then opt-in for each center.
 - **Acceptance:**
   - a center picks a theme, edits, previews and publishes; `/` becomes the site and staff use `/admin`;

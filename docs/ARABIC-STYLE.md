@@ -199,6 +199,22 @@ Example from the owner: «رقم المحمول». Not the Gulf «رقم الج�
 | Barcode (Code128 on the card; the QR stays «رمز QR») | الرمز الشريطي | الباركود |
 | Kiosk prompt | «امسح بطاقتك» | امسح الكارت |
 | Kiosk: go to the front desk | «راجع الاستقبال» | روح للاستقبال |
+| The center's own website (menu, builder) | الموقع الإلكتروني («موقع المركز» in a sentence) | الويب سايت، السايت |
+| Switch the website on / publish it | تفعيل الموقع / نشر الموقع («تعديلات غير منشورة» as in the CMS) | تشغيل الموقع، بابليش |
+| The website's inquiries (menu, list) / one of them | طلبات الالتحاق / طلب التحاق؛ its kinds «استفسار» / «طلب تسجيل» | الليدز، الاستفسارات (alone, for the list) |
+| Inquiry statuses | جديد، تم التواصل، تم التسجيل، مغلق، غير جاد | سبام |
+| Register a student from an inquiry | «تسجيل طالب جديد بهذه البيانات» | حوّله لطالب |
+| The staff sign-in link in the site header | «دخول المركز» | دخول الموظفين، الأدمن |
+| Guardian consent before a student's name or photo is published | «تم الحصول على موافقة ولي الأمر على النشر» | موافقة الأهل |
+| A gallery that shows students | «تظهر فيها صور طلاب» | فيها عيال |
+| Seats on a public course card | متاح / أماكن محدودة / مكتمل | فاضل أماكن، كامل العدد |
+| Published groups on the public site (page, block) | المجموعات الدراسية («المجموعات المتاحة»؛ the path stays `/courses`) | الكورسات، الدورات (that is the LMS's «الدورة») |
+| Website theme / the four themes | التصميم / «إشارة»، «أكاديمي»، «نضارة»، «هادئ» | الثيم، القالب |
+| Corner style / font (theme gallery) | شكل الزوايا («زوايا حادة»، «استدارة متوسطة»…) / الخط | الراديوس، الفونت |
+| The starter site | الموقع المبدئي | التمبلت |
+| Make a custom domain the site's main address | «تعيينه نطاقًا أساسيًا للموقع» | خليه الدومين الأساسي |
+| A center site's public CTAs | «سجّل الآن»، «تعرّف على المجموعات»، «تواصل معنا» (imperative: public site only, rule 12) | |
+| A center site's 404 / 503 texts | «الصفحة التي تبحث عنها غير موجودة.» / «موقع المركز غير متاح الآن. حاول مرة أخرى لاحقًا.» | الصفحة مش موجودة |
 
 When a term is missing here, choose the word an Egyptian ministry or school letter would use. Report the choice so that it can be added to this glossary.
 
