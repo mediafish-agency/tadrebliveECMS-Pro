@@ -9,7 +9,8 @@
  *                      After the commit the `subscription.paid` / `subscription.reactivated` reminders go out at once
  *                      (the tick catches them up after a crash: they are derived from the `paid` event).
  *  - onInvoiceVoided → SubscriptionsService.invoiceVoided() (the trial's pay offer forgotten; never a state move); a
- *                      renewal voided for a plan change is re-issued right after the commit (the next price).
+ *                      renewal voided for a plan change (the next price) or by the owner's cancellation (withdrawn
+ *                      meanwhile) is re-issued right after the commit when renew() finds it due.
  */
 import { Injectable, Logger } from '@nestjs/common';
 import type { PlatformConn } from '../../db/types.js';
@@ -43,6 +44,8 @@ export class LifecyclePaymentSink implements SubscriptionPaymentSink {
 
   async onInvoiceVoided(f: VoidedInvoiceFacts, tx: PlatformConn): Promise<void> {
     const s = await this.subscriptions.invoiceVoided(tx, f);
-    if (s && f.reason === 'plan_change' && f.kind === 'renewal') afterCommit(() => this.kicks.renew(f.subscriptionId));
+    // a renewal voided for a plan change (the next price), or by a cancellation the owner may already have withdrawn
+    // («الإبقاء على الاشتراك» while the cancel was in flight): issue it again now (renew() decides; the tick would too)
+    if (s && f.kind === 'renewal' && (f.reason === 'plan_change' || f.reason === 'owner')) afterCommit(() => this.kicks.renew(f.subscriptionId));
   }
 }
