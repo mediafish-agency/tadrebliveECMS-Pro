@@ -1,0 +1,167 @@
+import '@angular/compiler'; // JIT for the partially compiled Angular packages (HttpErrorResponse's module)
+import { describe, expect, it } from 'vitest';
+import { HttpErrorResponse } from '@angular/common/http';
+import { PLATFORM_ROLES, platformPermsFor, type SaasBillingReadiness, type SaasInvoiceAdminDto } from '@ecms/shared';
+import { PLATFORM_MENU, platformNavCan, visibleMenu } from '../../../core/layout/menu';
+import {
+  AGING_TONE, barPct, billingAdminErrorKey, creditAmountError, creditCeiling, defaultRevenueRange, invoiceActions, readinessBlockers, readinessFailed,
+  readinessRows, shiftMonth,
+} from './billing-view';
+
+const inv = (patch: Partial<SaasInvoiceAdminDto> = {}) =>
+  ({ state: 'open', pendingReference: null, odooMoveId: 17, amountTotal: 1140, amountGross: 1140, ...patch }) as SaasInvoiceAdminDto;
+const all = () => true;
+const keyed = (opts: ReturnType<typeof invoiceActions>) => Object.fromEntries(opts.map((o) => [o.action, o.disabledWhy]));
+
+describe('invoiceActions: what the console offers on an invoice (saas-invoice:manage)', () => {
+  it('nothing without saas-invoice:manage (support reads, accounting and the owner act)', () => {
+    expect(invoiceActions(inv(), (p) => p === 'saas-invoice:read')).toEqual([]);
+    const can = (role: (typeof PLATFORM_ROLES)[number]) => platformNavCan({ id: 1, roles: [role], perms: [...platformPermsFor(role)], isOwner: role === 'owner' } as never);
+    expect(invoiceActions(inv(), can('support'))).toEqual([]);
+    expect(invoiceActions(inv(), can('accounting')).map((a) => a.action)).toEqual(['resync', 'refresh-link', 'cancel-reference', 'cancel', 'credit']);
+    expect(invoiceActions(inv(), can('owner'))).toHaveLength(5);
+  });
+
+  it('an open invoice: everything but cancel-reference (no payment pending)', () => {
+    expect(keyed(invoiceActions(inv(), all))).toEqual({ resync: null, 'refresh-link': null, 'cancel-reference': 'noReference', cancel: null, credit: null });
+  });
+
+  it('a pending Pay-at-Fawry reference: cancel the reference first, the invoice cannot be cancelled meanwhile', () => {
+    const pending = inv({ pendingReference: { method: 'pay_at_fawry', reference: '987654321', expiresAt: null } });
+    expect(keyed(invoiceActions(pending, all))).toMatchObject({ 'cancel-reference': null, cancel: 'paymentPending' });
+  });
+
+  it('paid: credit only (the refund stays manual); void: resync only; not posted: no credit', () => {
+    expect(keyed(invoiceActions(inv({ state: 'paid' }), all))).toEqual({ resync: null, 'refresh-link': 'notOpen', 'cancel-reference': 'notOpen', cancel: 'paid', credit: null });
+    for (const state of ['cancelled', 'credited', 'failed'] as const) {
+      expect(keyed(invoiceActions(inv({ state }), all)), state).toMatchObject({ resync: null, cancel: 'void', credit: 'void' });
+    }
+    expect(keyed(invoiceActions(inv({ state: 'pending', odooMoveId: null }), all))).toMatchObject({ cancel: null, credit: 'notPosted', 'refresh-link': 'notOpen' });
+  });
+
+  it('cancel and credit are the destructive ones', () => {
+    expect(invoiceActions(inv(), all).filter((a) => a.danger).map((a) => a.action)).toEqual(['cancel', 'credit']);
+  });
+});
+
+describe('the credit amount', () => {
+  it('ceiling: Odoo\'s total, else the list price', () => {
+    expect(creditCeiling(inv())).toBe(1140);
+    expect(creditCeiling(inv({ amountTotal: null, amountGross: 11400 }))).toBe(11400);
+  });
+
+  it('empty = all; positive, two decimals, at most the ceiling', () => {
+    expect(creditAmountError(null, 1140)).toBeNull();
+    expect(creditAmountError(500, 1140)).toBeNull();
+    expect(creditAmountError(1140, 1140)).toBeNull();
+    expect(creditAmountError(0.01, 1140)).toBeNull();
+    expect(creditAmountError(100.25, 1140)).toBeNull();
+    expect(creditAmountError(0, 1140)).toBe('positive');
+    expect(creditAmountError(-5, 1140)).toBe('positive');
+    expect(creditAmountError(10.005, 1140)).toBe('decimals');
+    expect(creditAmountError(1140.01, 1140)).toBe('ceiling');
+  });
+});
+
+describe('reports', () => {
+  it('months: shift across years; the default range is the 12 Cairo months ending with this one', () => {
+    expect(shiftMonth('2026-10', -11)).toBe('2025-11');
+    expect(shiftMonth('2026-01', -1)).toBe('2025-12');
+    expect(shiftMonth('2026-12', 1)).toBe('2027-01');
+    expect(defaultRevenueRange('2026-10-10')).toEqual({ from: '2025-11', to: '2026-10' });
+  });
+
+  it('barPct: each month against the period\'s best one', () => {
+    const rows = [{ collectedGross: 3420 }, { collectedGross: 1140 }, { collectedGross: 0 }];
+    expect(rows.map((r) => barPct(r, rows))).toEqual([100, 33, 0]);
+    expect(barPct({ collectedGross: 0 }, [{ collectedGross: 0 }])).toBe(0);
+  });
+
+  it('aging tones grow with the delay', () => {
+    expect(AGING_TONE).toEqual({ current: 'ok', '1_30': 'info', '31_60': 'warn', '61_90': 'bad', '90_plus': 'bad' });
+  });
+});
+
+describe('readiness «جاهزية الفوترة»', () => {
+  const r: SaasBillingReadiness = {
+    environment: 'production', ready: false, checkedAt: '2026-10-10T10:00:00Z',
+    items: [
+      { key: 'totp_enrolled', ok: false, required: true, detail: '0/1' },
+      { key: 'callback_seen', ok: true, required: false, detail: '2026-10-10T09:59:00.000Z' },
+      { key: 'odoo_configured', ok: true, required: true, detail: 'api.tadreb.live' },
+      { key: 'products_synced', ok: false, required: false, detail: '2' },
+      { key: 'prices_set', ok: false, required: true, detail: 'standard' },
+    ],
+  };
+
+  it('rows in the shared order: ok / fail (required) / info (informative), the fix link, timestamps as dates', () => {
+    expect(readinessRows(r)).toEqual([
+      { key: 'odoo_configured', status: 'ok', required: true, detail: 'api.tadreb.live', detailAt: null, link: null },
+      { key: 'prices_set', status: 'fail', required: true, detail: 'standard', detailAt: null, link: '/plans' },
+      { key: 'products_synced', status: 'info', required: false, detail: '2', detailAt: null, link: null },
+      { key: 'totp_enrolled', status: 'fail', required: true, detail: '0/1', detailAt: null, link: '/security' },
+      { key: 'callback_seen', status: 'ok', required: false, detail: null, detailAt: '2026-10-10T09:59:00.000Z', link: null },
+    ]);
+    expect(readinessBlockers(r)).toEqual(['totp_enrolled', 'prices_set']);
+  });
+
+  it('a refused «تفعيل التحصيل» (422 readiness_failed) names its failing items (known keys only)', () => {
+    const e = new HttpErrorResponse({ status: 422, error: { code: 'readiness_failed', message: { ar: 'x', en: 'x' }, details: { failed: ['totp_enrolled', 'billing_module'] } } });
+    expect(readinessFailed(e)).toEqual(['totp_enrolled']);
+    expect(readinessFailed(new HttpErrorResponse({ status: 403, error: { code: 'owner_only' } }))).toEqual([]);
+  });
+});
+
+describe('billingAdminErrorKey: B1\'s refusals in the console\'s words', () => {
+  const err = (status: number, code: string, details?: Record<string, unknown>) => new HttpErrorResponse({ status, error: { code, message: { ar: 'x', en: 'x' }, details } });
+
+  it('the action codes, the issue blocks, the settings rule', () => {
+    expect(billingAdminErrorKey(err(422, 'billing_reason_required'))).toBe('platform.billing.errors.billing_reason_required');
+    expect(billingAdminErrorKey(err(422, 'credit_amount_invalid'))).toBe('platform.billing.errors.credit_amount_invalid');
+    expect(billingAdminErrorKey(err(409, 'payment_pending'))).toBe('platform.billing.errors.payment_pending');
+    expect(billingAdminErrorKey(err(503, 'billing_unavailable'))).toBe('platform.billing.errors.billing_unavailable');
+    expect(billingAdminErrorKey(err(409, 'checkout_blocked', { blockedBy: 'founding' }))).toBe('platform.billing.errors.blocked.founding');
+    expect(billingAdminErrorKey(err(422, 'readiness_failed'))).toBe('platform.billing.errors.readiness_failed');
+    expect(billingAdminErrorKey(err(403, 'owner_only'))).toBe('platform.billing.errors.owner_only');
+  });
+
+  it('anything else: the API\'s own message (null); no answer: the network', () => {
+    expect(billingAdminErrorKey(err(500, 'internal'))).toBeNull();
+    expect(billingAdminErrorKey(new HttpErrorResponse({ status: 0 }))).toBe('platform.billing.errors.network');
+  });
+});
+
+describe('the console menu «الفواتير» (saas-invoice:read)', () => {
+  const menuOf = (role: (typeof PLATFORM_ROLES)[number]) =>
+    visibleMenu(PLATFORM_MENU, platformNavCan({ id: 1, roles: [role], perms: [...platformPermsFor(role)], isOwner: role === 'owner' } as never))
+      .find((s) => s.key === 'billing')?.items.map((i) => i.key) ?? [];
+
+  it('the owner and accounting see every billing screen; support reads them too; sales and content none', () => {
+    const every = ['billing-invoices', 'billing-payments', 'billing-revenue', 'billing-aging', 'billing-reconciliation'];
+    expect(menuOf('owner')).toEqual(every);
+    expect(menuOf('accounting')).toEqual(every);
+    expect(menuOf('support')).toEqual(every);
+    expect(menuOf('sales')).toEqual([]);
+    expect(menuOf('content')).toEqual([]);
+  });
+});
+
+describe('the console\'s words exist in both languages (platform scope)', () => {
+  it('every readiness item, reconciliation finding, action and its hints, refusal, issue block', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { SAAS_READINESS_KEYS, SAAS_RECONCILE_MISMATCHES, SAAS_ADMIN_INVOICE_ACTIONS, SAAS_CHECKOUT_BLOCKS, SAAS_AGING_BUCKETS, SAAS_BILLING_OP_STATES } = await import('@ecms/shared');
+    const get = (o: unknown, path: string) => path.split('.').reduce<unknown>((x, k) => (x && typeof x === 'object' ? (x as Record<string, unknown>)[k] : undefined), o);
+    const keys = [
+      ...SAAS_READINESS_KEYS.map((k) => `billing.readiness.items.${k}`), ...SAAS_RECONCILE_MISMATCHES.map((k) => `billing.reconcile.kinds.${k}`),
+      ...SAAS_ADMIN_INVOICE_ACTIONS.flatMap((a) => [`billing.actions.${a}`, `billing.actions.${a}Hint`, `billing.actions.${a}Short`]),
+      ...SAAS_CHECKOUT_BLOCKS.map((b) => `billing.errors.blocked.${b}`), ...SAAS_AGING_BUCKETS.map((b) => `billing.aging.buckets.${b}`),
+      ...SAAS_BILLING_OP_STATES.map((s) => `billing.opStates.${s}`),
+      ...['notOpen', 'noReference', 'paid', 'void', 'paymentPending', 'notPosted'].map((w) => `billing.why.${w}`),
+      'settings.sections.billing', 'settings.hints.billing', 'subscription.refused.payment_pending', 'subscription.refused.renewal_same_plan',
+    ];
+    for (const lang of ['ar', 'en']) {
+      const texts = JSON.parse(readFileSync(new URL(`../../../../../public/i18n/platform/${lang}.json`, import.meta.url), 'utf8'));
+      for (const k of keys) expect(get(texts, k), `${lang}: platform.${k}`).toEqual(expect.any(String));
+    }
+  });
+});

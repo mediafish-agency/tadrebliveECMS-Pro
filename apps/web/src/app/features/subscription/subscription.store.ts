@@ -61,6 +61,18 @@ export class CenterSubscriptionStore {
     return run;
   }
 
+  /**
+   * A fresh view the page got from another answer (the return page's refresh after a payment, «إلغاء الاشتراك»): the
+   * banner follows at once, without another GET.
+   */
+  set(v: CenterSubscriptionView): void {
+    const user = this.auth.user();
+    if (!this.eligible() || !user) return;
+    this.loadedFor = user.id;
+    this.view.set(v);
+    this.load.set('ready');
+  }
+
   private reset(): void {
     this.loadedFor = null;
     this.view.set(null);

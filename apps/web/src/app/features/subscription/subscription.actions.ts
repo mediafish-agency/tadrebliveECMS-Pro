@@ -1,0 +1,279 @@
+import { APP_BASE_HREF } from '@angular/common';
+import { DOCUMENT, DestroyRef, Injectable, Injector, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import type { ApiError, SaasInvoiceDto, SaasInvoiceRefreshResponse, SaasPeriod } from '@ecms/shared';
+import { AppContext } from '../../core/context/app-context';
+import { ConfirmService } from '../../core/feedback/confirm.dialog';
+import { Toast } from '../../core/feedback/toast.service';
+import { I18nService } from '../../core/i18n/i18n.service';
+import { EcmsDialogs } from '../../core/ui/dialogs';
+import type { BillingDetailsForm } from './billing-details.form';
+import { CenterBillingStore } from './billing.store';
+import { billingErrorText, isPayUrl } from './billing.view';
+import { CancelSubscriptionDialog, type CancelSubscriptionData } from './cancel-subscription.dialog';
+import { CenterSubscriptionStore } from './subscription.store';
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * The owner's billing actions on «اشتراك المركز» (provided by the page, so one set per page view). Every write goes
+ * through CenterBillingStore.run(): one action at a time, a second press is ignored (no double checkout or payment).
+ * The pay page is ALWAYS a top-level navigation (`location.assign`) — never an iframe, never a new window: Odoo's page
+ * refuses to be framed and comes back to `return_url` (`/subscription?inv=<ref>`).
+ */
+@Injectable()
+export class SubscriptionActions {
+  private billing = inject(CenterBillingStore);
+  private subscription = inject(CenterSubscriptionStore);
+  private toast = inject(Toast);
+  private i18n = inject(I18nService);
+  private router = inject(Router);
+  private ctx = inject(AppContext);
+  private confirm = inject(ConfirmService);
+  private dialogs = inject(EcmsDialogs);
+  private injector = inject(Injector);
+  private doc = inject(DOCUMENT);
+  private destroyRef = inject(DestroyRef);
+  private base = inject(APP_BASE_HREF, { optional: true }) ?? '/';
+
+  /** the page is on its way to the pay page: every button stays disabled until it unloads */
+  readonly leaving = signal(false);
+  private leavingTimer: ReturnType<typeof setTimeout> | null = null;
+  /** a payment was just confirmed on this page view (the success notice) */
+  readonly paidNow = signal<SaasInvoiceDto | null>(null);
+  /** the boot still says `billing_only` after a payment that lifted the lock (the «الدخول إلى المركز» fallback) */
+  readonly stuckOnPaywall = signal(false);
+
+  constructor() {
+    // «رجوع» from the pay page may restore this page from the back/forward cache with `leaving` still set: wake it up
+    const win = this.doc.defaultView;
+    const onShow = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      this.stopLeaving();
+      void this.billing.reload();
+    };
+    win?.addEventListener('pageshow', onShow);
+    this.destroyRef.onDestroy(() => {
+      win?.removeEventListener('pageshow', onShow);
+      this.stopLeaving();
+    });
+  }
+
+  private stopLeaving(): void {
+    if (this.leavingTimer) clearTimeout(this.leavingTimer);
+    this.leavingTimer = null;
+    this.leaving.set(false);
+  }
+
+  /** «حفظ» of «بيانات الفاتورة». */
+  async saveDetails(form: BillingDetailsForm): Promise<void> {
+    const req = form.request();
+    if (!req) return;
+    await this.billing.run('details', async () => {
+      try {
+        await this.billing.saveDetails(req);
+        form.saved();
+        this.toast.success(this.i18n.t('subscription.details.saved'));
+      } catch (e) {
+        this.detailsFailed(e, form);
+      }
+    });
+  }
+
+  /**
+   * «الاشتراك الآن»: the details first when the form is open (one press saves them and checks out), then the checkout,
+   * then the pay page. Another period than the open invoice's re-issues it (B1 voids the old one: `plan_change`).
+   */
+  async subscribe(period: SaasPeriod, form: BillingDetailsForm | null, opts: { replaces?: SaasInvoiceDto | null } = {}): Promise<void> {
+    if (this.leaving()) return;
+    const req = form?.needsSave() ? form.request() : null;
+    if (form?.needsSave() && !req) return;
+    if (opts.replaces && opts.replaces.period !== period) {
+      const ok = await this.confirm.ask({
+        title: this.i18n.t('subscription.change.title'),
+        message: this.i18n.t('subscription.change.message', { period: this.i18n.t(`subscription.periods.${period}`) }),
+        confirmText: this.i18n.t('subscription.change.confirm'), icon: 'repeat',
+      });
+      if (!ok) return;
+    }
+    await this.billing.run('checkout', async () => {
+      if (req && form) {
+        try {
+          await this.billing.saveDetails(req);
+          form.saved();
+        } catch (e) {
+          this.detailsFailed(e, form);
+          return;
+        }
+      }
+      try {
+        const r = await this.billing.checkout(period);
+        if (r.payUrl) this.goToPay(r.payUrl);
+        else {
+          // a dry run, or create_invoice still in doubt: the invoice shows; «الدفع الآن» once Odoo answered
+          this.toast.info(this.i18n.t('subscription.invoice.issuing'));
+          void this.billing.reload();
+        }
+      } catch (e) {
+        this.failed(e);
+      }
+    });
+  }
+
+  /** «الدفع الآن» on the open invoice: a fresh pay link, then the pay page. */
+  async pay(inv: SaasInvoiceDto): Promise<void> {
+    if (this.leaving()) return;
+    await this.billing.run('pay', async () => {
+      try {
+        const r = await this.billing.pay(inv.ref);
+        this.goToPay(r.payUrl);
+      } catch (e) {
+        this.failed(e);
+      }
+    });
+  }
+
+  /** «تحديث حالة الدفع»: a pull now; a payment that landed meanwhile completes as on the return page. */
+  async refresh(inv: SaasInvoiceDto): Promise<void> {
+    await this.billing.run('refresh', async () => {
+      try {
+        const r = await this.billing.refresh(inv.ref);
+        if (r.invoice.state === 'paid') await this.paid(r);
+        else {
+          this.subscription.set(r.subscription);
+          this.toast.info(this.i18n.t(r.invoice.pendingReference ? 'subscription.reference.stillPending' : 'subscription.invoice.notYet'));
+        }
+      } catch (e) {
+        this.failed(e);
+      }
+    });
+  }
+
+  /**
+   * «إلغاء الرقم المرجعي والدفع بالبطاقة»: asks first (a reference already paid at a Fawry outlet must not be
+   * cancelled), cancels it (cancel_pending_reference), then opens the pay page for the card.
+   */
+  async cancelReference(inv: SaasInvoiceDto): Promise<void> {
+    if (this.leaving()) return;
+    const ok = await this.confirm.ask({
+      title: this.i18n.t('subscription.reference.confirmTitle'),
+      message: this.i18n.t('subscription.reference.confirmMessage'),
+      confirmText: this.i18n.t('subscription.reference.confirmOk'), icon: 'ticket-x',
+    });
+    if (!ok) return;
+    await this.billing.run('cancelReference', async () => {
+      let after: SaasInvoiceDto;
+      try {
+        after = (await this.billing.cancelReference(inv.ref)).invoice;
+      } catch (e) {
+        this.failed(e);
+        return;
+      }
+      if (after.state !== 'open' || after.pendingReference) {
+        this.toast.info(this.i18n.t('subscription.reference.cancelPending'));
+        return;
+      }
+      this.toast.success(this.i18n.t('subscription.reference.cancelled'));
+      try {
+        this.goToPay((await this.billing.pay(after.ref)).payUrl);
+      } catch (e) {
+        // the reference is gone; «الدفع الآن» is there to try again
+        this.failed(e);
+      }
+    });
+  }
+
+  /** «إلغاء الاشتراك» at the period end (B3): the reason is optional feedback. */
+  async cancelSubscription(periodEnd: string | null): Promise<void> {
+    const res = await this.dialogs.open<{ reason: string | null }, CancelSubscriptionData>(CancelSubscriptionDialog, {
+      label: this.i18n.t('subscription.cancel.title'), size: 's', data: { periodEnd }, destroyRef: this.destroyRef,
+    });
+    if (!res) return;
+    await this.billing.run('cancel', async () => {
+      try {
+        this.subscription.set(await this.billing.cancel({ cancel: true, reason: res.reason }));
+        this.toast.success(this.i18n.t('subscription.cancel.done'));
+        void this.billing.reload();
+      } catch (e) {
+        this.failed(e);
+      }
+    });
+  }
+
+  /** «الإبقاء على الاشتراك»: withdraws the cancellation (the renewal is issued again by the lifecycle). */
+  async keep(): Promise<void> {
+    await this.billing.run('keep', async () => {
+      try {
+        this.subscription.set(await this.billing.cancel({ cancel: false }));
+        this.toast.success(this.i18n.t('subscription.cancel.kept'));
+        void this.billing.reload();
+      } catch (e) {
+        this.failed(e);
+      }
+    });
+  }
+
+  /**
+   * A confirmed payment (the return page or «تحديث حالة الدفع»): the banner and the page follow the answer at once,
+   * the boot is read again (the access may widen: read_only → full, billing_only → full) and, when the payment lifted
+   * the lock, the app leaves the paywall for the home page.
+   */
+  async paid(r: SaasInvoiceRefreshResponse): Promise<void> {
+    const wasPaywall = this.ctx.access() === 'billing_only';
+    this.subscription.set(r.subscription);
+    this.paidNow.set(r.invoice);
+    void this.billing.reload();
+    const { SubscriptionAccess } = await import('../../core/api/subscription-access');
+    const access = this.injector.get(SubscriptionAccess);
+    await access.reloadBoot();
+    // the boot may have been read a moment before the lifecycle widened the access: ask again a couple of times
+    for (const wait of [1_000, 2_500]) {
+      if (this.ctx.access() !== 'billing_only' || r.subscription.access === 'billing_only') break;
+      await sleep(wait);
+      await this.ctx.load().catch(() => undefined);
+    }
+    if (wasPaywall) {
+      if (this.ctx.access() !== 'billing_only') {
+        this.toast.success(this.i18n.t('subscription.confirm.reopened'));
+        await this.router.navigateByUrl('/', { replaceUrl: true });
+      } else this.stuckOnPaywall.set(true);
+      return;
+    }
+    // the return URL's ?inv= is done with (a reload would only say «paid» again)
+    void this.router.navigate([], { queryParams: { inv: null }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
+  /** The paywall fallback: a full load of the app at its root. */
+  enterCenter(): void {
+    this.doc.location.assign(this.base === '/' ? '/' : `${this.base.replace(/\/+$/, '')}/`);
+  }
+
+  /** The pay page, as a top-level navigation of this tab. */
+  private goToPay(url: string): void {
+    if (!isPayUrl(url)) {
+      this.toast.error({ message: this.i18n.t('subscription.errors.billing_unavailable') });
+      return;
+    }
+    this.leaving.set(true);
+    // a navigation that never happens (blocked, cancelled) must not leave the page frozen
+    this.leavingTimer = setTimeout(() => this.stopLeaving(), 20_000);
+    this.doc.location.assign(url);
+  }
+
+  /** A refusal → the page's words (or the API's message); a stale page reloads its data. */
+  failed(e: unknown): void {
+    const t = billingErrorText(e);
+    if (t) this.toast.error({ message: this.i18n.t(t.key) });
+    else this.toast.error(e, 'subscription.errors.generic');
+    if (t?.reload) {
+      void this.billing.reload();
+      void this.subscription.reload();
+    }
+  }
+
+  private detailsFailed(e: unknown, form: BillingDetailsForm): void {
+    const body = (e as { error?: Partial<ApiError> & { issues?: { path: string }[] } } | null)?.error;
+    if (body?.code === 'validation' && Array.isArray(body.issues)) form.markServerErrors(body.issues.map((i) => i.path));
+    this.failed(e);
+  }
+}

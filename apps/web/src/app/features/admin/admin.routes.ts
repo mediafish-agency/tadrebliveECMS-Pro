@@ -28,4 +28,16 @@ export const ADMIN_ROUTES: Routes = [
   { path: 'health', canActivate: [can('ops-alert:read', 'tenant:provision')], loadComponent: () => import('./health/health.page').then((m) => m.HealthPage) },
   // «الأمان» (A4): the signed-in member's own two-step verification — every role
   { path: 'security', loadComponent: () => import('./security/security.page').then((m) => m.SecurityPage) },
+  // «فواتير الاشتراكات» (Phase 2, W4): the billing screens in their own layout; an invoice opens at /m/saas-invoice/:id
+  {
+    path: 'billing', canActivate: [can('saas-invoice:read')], loadComponent: () => import('./billing/billing-layout').then((m) => m.BillingLayout),
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'invoices' },
+      { path: 'invoices', loadComponent: () => import('./billing/billing-lists.page').then((m) => m.BillingInvoicesPage) },
+      { path: 'payments', loadComponent: () => import('./billing/billing-lists.page').then((m) => m.BillingPaymentsPage) },
+      { path: 'revenue', loadComponent: () => import('./billing/revenue.page').then((m) => m.BillingRevenuePage) },
+      { path: 'aging', loadComponent: () => import('./billing/aging.page').then((m) => m.BillingAgingPage) },
+      { path: 'reconciliation', loadComponent: () => import('./billing/reconciliation.page').then((m) => m.BillingReconciliationPage) },
+    ],
+  },
 ];

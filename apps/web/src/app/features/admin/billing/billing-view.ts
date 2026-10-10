@@ -1,0 +1,158 @@
+/**
+ * Pure rules of the console's «فواتير الاشتراكات» (docs/SAAS-DESIGN.md §4.6, §5.6; docs/BILLING.md §5): which invoice
+ * actions a staff member is offered (and why one is not), the default credit, the revenue months, the aging tones,
+ * the readiness rows and every refusal of B1's console endpoints in the console's words. The API checks everything
+ * again; this only keeps the console from offering what would be refused. Unit-tested in billing-view.spec.ts.
+ */
+import {
+  SAAS_ADMIN_INVOICE_ACTIONS, SAAS_READINESS_KEYS, addDays,
+  type ApiError, type SaasAdminInvoiceAction, type SaasAgingBucket, type SaasBillingReadiness, type SaasInvoiceAdminDto, type SaasReadinessKey,
+  type SaasRevenueRow,
+} from '@ecms/shared';
+
+export interface InvoiceActionOption {
+  action: SaasAdminInvoiceAction;
+  icon: string;
+  /** a destructive action (the dialog's confirm is red) */
+  danger: boolean;
+  /** shown disabled with this reason (platform.billing.why.*), null = allowed */
+  disabledWhy: string | null;
+}
+
+const ICONS: Record<SaasAdminInvoiceAction, string> = {
+  resync: 'refresh-cw', 'refresh-link': 'link', 'cancel-reference': 'ticket-x', cancel: 'circle-x', credit: 'receipt-text',
+};
+
+/**
+ * The action buttons of an invoice for a member who may `saas-invoice:manage` (none otherwise), in display order:
+ *  - resync («مزامنة»)            any time (a pull; ops that gave up run again under their keys)
+ *  - refresh-link                 an open invoice
+ *  - cancel-reference             an open invoice with a pending payment (Pay-at-Fawry reference, wallet, 3DS)
+ *  - cancel                       pending / open without a pending payment (paid → credit instead; a reference first)
+ *  - credit («إشعار دائن»)        posted in Odoo and open or paid (on a paid one the refund itself stays manual)
+ */
+export function invoiceActions(
+  inv: Pick<SaasInvoiceAdminDto, 'state' | 'pendingReference' | 'odooMoveId'>, can: (perm: string) => boolean,
+): InvoiceActionOption[] {
+  if (!can('saas-invoice:manage')) return [];
+  const voided = inv.state === 'cancelled' || inv.state === 'credited' || inv.state === 'failed';
+  const why: Record<SaasAdminInvoiceAction, string | null> = {
+    resync: null,
+    'refresh-link': inv.state === 'open' ? null : 'notOpen',
+    'cancel-reference': inv.state !== 'open' ? 'notOpen' : inv.pendingReference ? null : 'noReference',
+    cancel: inv.state === 'paid' ? 'paid' : voided ? 'void' : inv.pendingReference ? 'paymentPending' : null,
+    credit: voided ? 'void' : inv.state === 'pending' || !inv.odooMoveId ? 'notPosted' : null,
+  };
+  const order: SaasAdminInvoiceAction[] = ['resync', 'refresh-link', 'cancel-reference', 'cancel', 'credit'];
+  return order.filter((a) => (SAAS_ADMIN_INVOICE_ACTIONS as readonly string[]).includes(a))
+    .map((action) => ({ action, icon: ICONS[action], danger: action === 'cancel' || action === 'credit', disabledWhy: why[action] }));
+}
+
+/** The most a credit note may take (gross): Odoo's total, else the list price. */
+export const creditCeiling = (inv: Pick<SaasInvoiceAdminDto, 'amountTotal' | 'amountGross'>): number => inv.amountTotal ?? inv.amountGross;
+
+/** A credit amount typed in the dialog: positive, at most two decimals, at most the ceiling; null = the default (all). */
+export function creditAmountError(amount: number | null, ceiling: number): 'positive' | 'decimals' | 'ceiling' | null {
+  if (amount === null) return null;
+  if (!(amount > 0)) return 'positive';
+  if (Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-6) return 'decimals';
+  if (amount > ceiling + 1e-9) return 'ceiling';
+  return null;
+}
+
+/* ------------------------------------------------------------------ reports */
+
+/** `YYYY-MM` shifted by n months. */
+export function shiftMonth(m: string, n: number): string {
+  const [y, mo] = m.split('-').map(Number) as [number, number];
+  const t = y * 12 + (mo - 1) + n;
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`;
+}
+
+/** The revenue report's default: the 12 Cairo months ending with this one (B1's default too). */
+export function defaultRevenueRange(today: string): { from: string; to: string } {
+  const to = today.slice(0, 7);
+  return { from: shiftMonth(to, -11), to };
+}
+
+/** The share of a month's collected money in the period's best month (the row's bar), 0–100. */
+export function barPct(row: Pick<SaasRevenueRow, 'collectedGross'>, rows: readonly Pick<SaasRevenueRow, 'collectedGross'>[]): number {
+  const max = Math.max(0, ...rows.map((r) => r.collectedGross));
+  return max > 0 ? Math.round((row.collectedGross / max) * 100) : 0;
+}
+
+/** AR aging buckets: older money owed is a stronger signal. */
+export const AGING_TONE: Record<SaasAgingBucket, 'ok' | 'info' | 'warn' | 'bad'> = {
+  current: 'ok', '1_30': 'info', '31_60': 'warn', '61_90': 'bad', '90_plus': 'bad',
+};
+
+/** The day before `asOf` and so on: an aging as of a past day (the date input's max is today). */
+export const yesterday = (today: string): string => addDays(today, -1);
+
+/* ------------------------------------------------------------------ readiness «جاهزية الفوترة» */
+
+export interface ReadinessRow {
+  key: SaasReadinessKey;
+  /** ok = passes; fail = a required item that does not; info = an informative item that does not yet */
+  status: 'ok' | 'fail' | 'info';
+  required: boolean;
+  detail: string | null;
+  /** a console page that fixes it (TOTP → «التحقق بخطوتين», prices → «الباقات والأسعار») */
+  link: string | null;
+  /** the detail is a timestamp (the ping, the last callback): shown as a date and time */
+  detailAt: string | null;
+}
+
+const ISO_TS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
+
+/** Where an item is fixed in the console (A4's /security; the plans page); the rest is Odoo's or the server's. */
+export const READINESS_LINKS: Partial<Record<SaasReadinessKey, string>> = { totp_enrolled: '/security', prices_set: '/plans' };
+
+/** The checklist in the shared key order (unknown keys from a newer API at the end). */
+export function readinessRows(r: SaasBillingReadiness): ReadinessRow[] {
+  const rank = (k: string) => {
+    const i = (SAAS_READINESS_KEYS as readonly string[]).indexOf(k);
+    return i < 0 ? SAAS_READINESS_KEYS.length : i;
+  };
+  return [...r.items].sort((a, b) => rank(a.key) - rank(b.key)).map((i) => ({
+    key: i.key, required: i.required, link: i.ok ? null : (READINESS_LINKS[i.key] ?? null),
+    detail: i.detail && ISO_TS.test(i.detail) ? null : i.detail, detailAt: i.detail && ISO_TS.test(i.detail) ? i.detail : null,
+    status: i.ok ? 'ok' : i.required ? 'fail' : 'info',
+  }));
+}
+
+/** The required items that fail (what keeps billing from being switched on in production). */
+export const readinessBlockers = (r: SaasBillingReadiness): SaasReadinessKey[] => r.items.filter((i) => i.required && !i.ok).map((i) => i.key);
+
+/** Known readiness keys (a 422 readiness_failed lists them in details.failed). */
+export const isReadinessKey = (k: unknown): k is SaasReadinessKey => (SAAS_READINESS_KEYS as readonly unknown[]).includes(k);
+
+/* ------------------------------------------------------------------ refusals */
+
+const KNOWN: ReadonlySet<string> = new Set([
+  'billing_reason_required', 'credit_amount_invalid', 'payment_pending', 'invoice_state_conflict', 'invoice_not_payable', 'no_pending_reference',
+  'invoice_not_found', 'billing_unavailable', 'checkout_blocked', 'readiness_failed', 'owner_only', 'details_required', 'forbidden',
+]);
+
+/**
+ * The console's own text for a refusal of API.platform.billing.* / the `billing` setting (platform.billing.errors.*),
+ * or null (the API's message is shown). `checkout_blocked` of an «إصدار فاتورة» names its block.
+ */
+export function billingAdminErrorKey(err: unknown): string | null {
+  const body = ((err as { error?: unknown } | null)?.error ?? null) as Partial<ApiError> | null;
+  const code = typeof body?.code === 'string' ? body.code : null;
+  if (!code || !KNOWN.has(code)) return (err as { status?: number } | null)?.status === 0 ? 'platform.billing.errors.network' : null;
+  if (code === 'checkout_blocked') {
+    const b = body?.details?.['blockedBy'];
+    return typeof b === 'string' ? `platform.billing.errors.blocked.${b}` : 'platform.billing.errors.checkout_blocked';
+  }
+  return `platform.billing.errors.${code}`;
+}
+
+/** The failing readiness items of a 422 readiness_failed (enabling billing in production), known keys only. */
+export function readinessFailed(err: unknown): SaasReadinessKey[] {
+  const body = ((err as { error?: unknown } | null)?.error ?? null) as Partial<ApiError> | null;
+  if (body?.code !== 'readiness_failed') return [];
+  const f = body.details?.['failed'];
+  return Array.isArray(f) ? f.filter(isReadinessKey) : [];
+}

@@ -10,7 +10,7 @@ import { AuthService } from '../auth/auth.service';
 import { I18N_PIPES } from '../i18n/pipes';
 import { I18nService } from '../i18n/i18n.service';
 import { CenterSubscriptionStore } from '../../features/subscription/subscription.store';
-import { type SubscriptionBannerModel, isSubscriptionPage, subscriptionBanner } from '../../features/subscription/subscription.view';
+import { type BannerRouteLabel, type SubscriptionBannerModel, isSubscriptionPage, subscriptionBanner } from '../../features/subscription/subscription.view';
 
 /** localStorage (this browser, every tab): the plain trial notice hidden for the rest of the day («إخفاء»), as `<kind>:<YYYY-MM-DD>`. */
 const DISMISS_KEY = 'ecms.subscriptionBanner';
@@ -26,10 +26,11 @@ function readDismissed(): string | null {
 const ICONS: Record<SubscriptionBannerModel['tone'], string> = { info: '@tui.calendar-clock', warn: '@tui.triangle-alert', bad: '@tui.lock' };
 
 /**
- * OWNER: W3. The shell's «اشتراك المركز» banner (docs/SAAS-DESIGN.md §4.2 rule 6, §4.3, §4.5), between the top bar
- * and the page: the trial's days left with a link to the subscription page; after the trial (billing off) «انتهت
- * الفترة التجريبية» with «التواصل معنا» on WhatsApp; read-only notices. Nothing for founding or active centers, nothing
- * on the platform host. The owner's details come from CenterSubscriptionStore (one request per sign-in); other
+ * OWNER: W3, then W4 (Phase 2). The shell's «اشتراك المركز» banner (docs/SAAS-DESIGN.md §4.2 rule 6, §4.3, §4.5),
+ * between the top bar and the page: the trial's days left with a link to the subscription page; after the trial
+ * (billing off) «انتهت الفترة التجريبية» with «التواصل معنا» on WhatsApp; read-only notices. With billing ON: the last
+ * day of the running window (grace, read-only, the export after a cancellation) and «الاشتراك الآن» / «الدفع الآن» to
+ * the page. Nothing for founding or active centers, nothing on the platform host. The owner's details come from CenterSubscriptionStore (one request per sign-in); other
  * staff only see what `AppContext.access()` says. The rules are `subscriptionBanner()` (features/subscription). Not
  * shown on the subscription page itself (it says the same, and more).
  */
@@ -41,13 +42,12 @@ const ICONS: Record<SubscriptionBannerModel['tone'], string> = { info: '@tui.cal
     @if (model(); as b) {
       <div class="bar" role="region" [attr.data-tone]="b.tone" [attr.data-kind]="b.kind" [attr.aria-label]="'subscription.banner.label' | transloco"
            [attr.data-testid]="TID.subscription.banner">
-        <tui-icon class="ico" [icon]="icons[b.tone]" />
-        <span class="text">{{ 'subscription.banner.' + b.kind | transloco: { n: (b.days | num) } }}</span>
+        <tui-icon class="ico" [icon]="b.kind === 'locked' ? '@tui.lock-keyhole' : icons[b.tone]" />
+        <span class="text">{{ 'subscription.banner.' + b.text | transloco: { n: (b.days | num), date: (b.date | appDate) } }}</span>
         @switch (b.action?.kind) {
           @case ('route') {
-            <a tuiButton size="s" appearance="secondary" class="act" routerLink="/subscription" [attr.data-testid]="TID.subscription.bannerAction">
-              {{ (routeLabel(b) === 'subscribe' ? 'subscription.banner.subscribe' : 'subscription.banner.open') | transloco }}
-            </a>
+            <a tuiButton size="s" appearance="secondary" class="act" routerLink="/subscription" [attr.data-testid]="TID.subscription.bannerAction"
+               [attr.data-action]="routeLabel(b)">{{ 'subscription.banner.' + (routeLabel(b) ?? 'open') | transloco }}</a>
           }
           @case ('whatsapp') {
             <a tuiButton size="s" appearance="secondary" class="act" iconStart="@tui.message-circle" [href]="whatsappHref(b)" target="_blank"
@@ -124,7 +124,7 @@ export class SubscriptionBanner {
     });
   }
 
-  protected routeLabel(b: SubscriptionBannerModel): 'open' | 'subscribe' | null {
+  protected routeLabel(b: SubscriptionBannerModel): BannerRouteLabel | null {
     return b.action?.kind === 'route' ? b.action.label : null;
   }
 

@@ -112,6 +112,20 @@ describe('overrideRefusal', () => {
     expect(overrideRefusal(refusal('renewal_needs_price'))).toBe('renewal_needs_price');
   });
 
+  it('billing ON (B3): a payment pending on the invoice the override would void; a plan change «at the renewal» to another plan', () => {
+    expect(overrideRefusal(refusal('payment_pending'))).toBe('payment_pending');
+    expect(overrideRefusal(refusal('renewal_same_plan'))).toBe('renewal_same_plan');
+  });
+
+  it('every explained refusal has its words in both languages (platform.subscription.refused.*)', async () => {
+    const { OVERRIDE_REFUSALS } = await import('./subscription-view');
+    const { readFileSync } = await import('node:fs');
+    for (const lang of ['ar', 'en']) {
+      const texts = JSON.parse(readFileSync(new URL(`../../../../../public/i18n/platform/${lang}.json`, import.meta.url), 'utf8')) as { subscription: { refused: Record<string, string> } };
+      for (const why of OVERRIDE_REFUSALS) expect(texts.subscription.refused[why], `${lang} ${why}`).toBeTruthy();
+    }
+  });
+
   it('leaves other errors to the API message', () => {
     expect(overrideRefusal(refusal('something_new'))).toBeNull();
     expect(overrideRefusal(refusal('billing_off', 'plan_not_found'))).toBeNull();

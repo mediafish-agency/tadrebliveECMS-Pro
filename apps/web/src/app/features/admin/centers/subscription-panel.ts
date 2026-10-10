@@ -16,6 +16,7 @@ import { StatusBadge } from '../../../shared/ui/status-badge';
 import { AdminApi, isMissingEndpoint } from '../admin-api';
 import { ADMIN_TID } from '../admin-tid';
 import { PlatformAccess } from '../platform-access';
+import { CenterInvoices } from '../billing/center-invoices';
 import { OverrideDialog, type OverrideDialogData } from './override.dialog';
 import {
   KNOWN_EVENT_KINDS, actorOf, countdownTarget, daysLeft, eventIcon, eventReasonKey, overrideActions, overrideOfEvent, type OverrideAction,
@@ -43,13 +44,14 @@ interface SubscriptionRecord {
 
 /**
  * The center-detail «اشتراك المركز» panel (docs/SAAS-DESIGN.md §5.6, §4.6): plan, state and access, the dates that
- * matter for the state (with the days left), the overrides (each in OverrideDialog with a required reason) and the
- * event timeline (subscription_events, newest first). Data: GET API.platform.subscriptions.get (A1). While that
+ * matter for the state (with the days left), the overrides (each in OverrideDialog with a required reason), the
+ * center's invoices and payments with «إصدار فاتورة» (Phase 2, W4: billing/center-invoices.ts) and the event timeline
+ * (subscription_events, newest first). Data: GET API.platform.subscriptions.get (A1). While that
  * endpoint is missing the panel shows the engine's `saas-subscription` row without a timeline or overrides.
  */
 @Component({
   selector: 'ecms-subscription-panel',
-  imports: [TranslocoPipe, TuiBadge, TuiButton, TuiHint, TuiIcon, TuiLoader, TuiStatus, StatusBadge, ...I18N_PIPES],
+  imports: [TranslocoPipe, TuiBadge, TuiButton, TuiHint, TuiIcon, TuiLoader, TuiStatus, StatusBadge, CenterInvoices, ...I18N_PIPES],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="card" [attr.data-testid]="TID.subscriptionPanel">
@@ -114,6 +116,8 @@ interface SubscriptionRecord {
                 }
               </div>
             }
+
+            <ecms-center-invoices [tenantId]="tenantId()" [centerName]="centerName()" (issued)="load()" />
 
             @if (!readOnly()) {
               <h3 class="tl-title">{{ 'platform.subscription.timeline' | transloco }}</h3>

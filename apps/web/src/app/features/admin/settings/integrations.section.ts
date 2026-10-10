@@ -4,7 +4,7 @@ import { TuiButton, TuiDataList, TuiDropdown, TuiIcon, TuiLabel, TuiTextfield } 
 import { TuiBadge, TuiButtonLoading, TuiChevron, TuiSelect, TuiStatus } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
-import { OTP_PREFER, normalizeEgMobile, type OdooPingResult, type OdooTestOtpResponse, type OtpPrefer } from '@ecms/shared';
+import { OTP_PREFER, normalizeEgMobile, type OdooPingResult, type OdooTestOtpResponse, type OtpPrefer, type SaasBillingReadiness } from '@ecms/shared';
 import { Toast } from '../../../core/feedback/toast.service';
 import { egMobileValidator } from '../../../core/forms/eg-validators';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
@@ -14,6 +14,7 @@ import { SettingsSection } from '../../settings/center/settings-section';
 import { AdminApi, isMissingEndpoint } from '../admin-api';
 import { ADMIN_TID } from '../admin-tid';
 import { PlatformAccess } from '../platform-access';
+import { BillingReadinessCard } from '../billing/readiness-card';
 import { odooChecklist, odooCodeKey, type CheckRow } from './odoo-checklist';
 import { LabelFor } from '../../../engine/form/label-for';
 
@@ -21,14 +22,14 @@ import { LabelFor } from '../../../engine/form/label-for';
  * «التكاملات» → Odoo (docs/SAAS-DESIGN.md §3, §5.6): the connection is configured on the server (ODOO_API_URL,
  * ODOO_ENV, the credentials through the CLI over stdin: never shown here). «اختبار الاتصال» runs `ping` and shows the
  * readiness checklist (billing needs every item, including online payment in the portal); «إرسال رمز تجريبي» sends a
- * random code to a staff phone through `send_otp` (the code is never shown, stored or logged). The last Odoo callback
- * arrives with Phase 2 billing.
+ * random code to a staff phone through `send_otp` (the code is never shown, stored or logged). Phase 2 (W4): «جاهزية
+ * الفوترة» (billing/readiness-card.ts, integrations:test) and the last signed callback Odoo sent.
  */
 @Component({
   selector: 'ecms-platform-integrations-section',
   imports: [
     ReactiveFormsModule, TranslocoPipe, TuiBadge, TuiButton, TuiButtonLoading, TuiChevron, TuiDataList, TuiDropdown, TuiIcon, TuiLabel, LabelFor, TuiSelect,
-    TuiStatus, TuiTextfield, PhoneInput, SettingsSection, ...I18N_PIPES,
+    TuiStatus, TuiTextfield, PhoneInput, SettingsSection, BillingReadinessCard, ...I18N_PIPES,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -111,9 +112,20 @@ import { LabelFor } from '../../../engine/form/label-for';
         }
       </div>
 
+      @if (canTest()) {
+        <hr class="divider" />
+        <h3 class="sub-title">{{ 'platform.billing.readiness.title' | transloco }}</h3>
+        <p class="muted">{{ 'platform.billing.readiness.hint' | transloco }}</p>
+        <ecms-billing-readiness (checked)="lastCallback.set(callbackOf($event))" />
+      }
+
       <hr class="divider" />
       <h3 class="sub-title">{{ 'platform.settings.odoo.lastCallback' | transloco }}</h3>
-      <p class="muted">{{ 'platform.settings.odoo.noCallback' | transloco }}</p>
+      @if (lastCallback(); as at) {
+        <p class="muted" [attr.data-testid]="'admin-odoo-last-callback'">{{ 'platform.settings.odoo.lastCallbackAt' | transloco: { at: (at | appDate: 'datetime') } }}</p>
+      } @else {
+        <p class="muted">{{ 'platform.settings.odoo.noCallback' | transloco }}</p>
+      }
     </ecms-settings-section>
   `,
   styleUrl: './settings-sections.scss',
@@ -127,6 +139,8 @@ export class PlatformIntegrationsSection {
   private access = inject(PlatformAccess);
   protected readonly canTest = computed(() => this.access.can('integrations:test'));
   readonly result = signal<OdooPingResult | null>(null);
+  /** the last signed callback Odoo sent (the readiness item `callback_seen`), ISO */
+  readonly lastCallback = signal<string | null>(null);
   readonly otpResult = signal<OdooTestOtpResponse | null>(null);
   readonly pinging = signal(false);
   readonly sending = signal(false);
@@ -151,6 +165,10 @@ export class PlatformIntegrationsSection {
     } catch {
       this.server.set(null); // not served yet: the note above says where it is configured
     }
+  }
+  protected callbackOf(r: SaasBillingReadiness): string | null {
+    const i = r.items.find((x) => x.key === 'callback_seen');
+    return i?.ok && i.detail && !Number.isNaN(Date.parse(i.detail)) ? i.detail : null;
   }
   protected readonly preferLabel = (p: unknown): string => this.i18n.t(`platform.settings.odoo.preferOptions.${String(p)}`);
 

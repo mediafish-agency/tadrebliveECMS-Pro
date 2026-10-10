@@ -7,13 +7,14 @@ import { PageHeader } from '../../../core/ui/page-header';
 import { ADMIN_TID } from '../admin-tid';
 import { PLATFORM_SCOPE } from '../platform-api';
 import { PlatformAccess } from '../platform-access';
+import { PlatformBillingSection } from './billing.section';
 import { PlatformEnforcementSection } from './enforcement.section';
 import { PlatformIntegrationsSection } from './integrations.section';
 import { PlatformLifecycleSection } from './lifecycle.section';
 import { PlatformOtpSection } from './otp.section';
 import { PlatformSignupSection } from './signup.section';
 
-export type PlatformSettingsSectionKey = 'signup' | 'lifecycle' | 'enforcement' | 'otp' | 'integrations';
+export type PlatformSettingsSectionKey = 'signup' | 'lifecycle' | 'enforcement' | 'otp' | 'billing' | 'integrations';
 
 interface SectionDef {
   key: PlatformSettingsSectionKey;
@@ -27,6 +28,8 @@ const SECTIONS: readonly SectionDef[] = [
   { key: 'lifecycle', icon: 'calendar-clock', perms: ['settings:platform'] },
   { key: 'enforcement', icon: 'shield-check', perms: ['settings:platform'] },
   { key: 'otp', icon: 'message-square-lock', perms: ['settings:platform'] },
+  // Phase 2 (W4): invoicing on / off and the test centers
+  { key: 'billing', icon: 'receipt-text', perms: ['settings:platform'] },
   { key: 'integrations', icon: 'plug', perms: ['settings:platform', 'integrations:test'] },
 ];
 
@@ -51,7 +54,7 @@ function revealTab(tab: HTMLElement): void {
   selector: 'ecms-platform-settings-page',
   imports: [
     RouterLink, TranslocoPipe, TuiAvatar, TuiCell, TuiIcon, TuiTitle, PageHeader,
-    PlatformSignupSection, PlatformLifecycleSection, PlatformEnforcementSection, PlatformOtpSection, PlatformIntegrationsSection,
+    PlatformSignupSection, PlatformLifecycleSection, PlatformEnforcementSection, PlatformOtpSection, PlatformBillingSection, PlatformIntegrationsSection,
   ],
   providers: [PLATFORM_SCOPE, tuiCellOptionsProvider({ size: 'm' })],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -80,6 +83,7 @@ function revealTab(tab: HTMLElement): void {
               @case ('lifecycle') { <ecms-platform-lifecycle-section /> }
               @case ('enforcement') { <ecms-platform-enforcement-section /> }
               @case ('otp') { <ecms-platform-otp-section /> }
+              @case ('billing') { <ecms-platform-billing-section /> }
               @case ('integrations') { <ecms-platform-integrations-section /> }
             }
           </div>

@@ -84,7 +84,8 @@
       "lms": "LMS",
       "centers": "Centers",
       "sales": "Sales",
-      "content": "Content"
+      "content": "Content",
+      "billing": "Billing"
     },
     "desktopApp": "Desktop app",
     "favorites": "Favorites",
@@ -109,7 +110,12 @@
     "platformSettings": "Settings",
     "platformStaff": "Platform staff",
     "audit": "Audit log",
-    "health": "Health"
+    "health": "Health",
+    "billingInvoices": "Subscription invoices",
+    "billingPayments": "Subscription payments",
+    "billingRevenue": "Revenue",
+    "billingAging": "AR aging",
+    "billingReconciliation": "Reconciliation with Odoo"
   },
   "shell": {
     "navigation": "Main navigation",

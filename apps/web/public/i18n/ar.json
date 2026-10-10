@@ -84,7 +84,8 @@
       "lms": "المنصة التعليمية",
       "centers": "المراكز والاشتراكات",
       "sales": "المبيعات",
-      "content": "المحتوى"
+      "content": "المحتوى",
+      "billing": "الفواتير"
     },
     "desktopApp": "تطبيق الكمبيوتر",
     "favorites": "المفضلة",
@@ -109,7 +110,12 @@
     "platformSettings": "الإعدادات",
     "platformStaff": "فريق المنصة",
     "audit": "سجل العمليات",
-    "health": "الحالة"
+    "health": "الحالة",
+    "billingInvoices": "فواتير الاشتراكات",
+    "billingPayments": "مدفوعات الاشتراكات",
+    "billingRevenue": "الإيرادات",
+    "billingAging": "أعمار الديون",
+    "billingReconciliation": "المطابقة مع Odoo"
   },
   "shell": {
     "navigation": "القائمة الرئيسية",

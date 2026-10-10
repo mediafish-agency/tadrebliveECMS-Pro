@@ -141,6 +141,17 @@ export const PLATFORM_MENU: readonly MenuSection[] = [
     ],
   },
   {
+    // «فواتير الاشتراكات» (Phase 2, W4): invoices and payments (engine lists), revenue, AR aging, the reconciliation
+    key: 'billing', label: 'nav.sections.billing', icon: 'receipt-text', perms: read('saas-invoice'),
+    items: [
+      { key: 'billing-invoices', label: 'nav.billingInvoices', icon: 'receipt-text', link: '/billing/invoices', perms: read('saas-invoice') },
+      { key: 'billing-payments', label: 'nav.billingPayments', icon: 'banknote', link: '/billing/payments', perms: read('saas-payment') },
+      { key: 'billing-revenue', label: 'nav.billingRevenue', icon: 'chart-column', link: '/billing/revenue', perms: read('saas-invoice') },
+      { key: 'billing-aging', label: 'nav.billingAging', icon: 'hourglass', link: '/billing/aging', perms: read('saas-invoice') },
+      { key: 'billing-reconciliation', label: 'nav.billingReconciliation', icon: 'scale', link: '/billing/reconciliation', perms: read('saas-invoice') },
+    ],
+  },
+  {
     key: 'sales', label: 'nav.sections.sales', icon: 'contact-round',
     items: [
       { key: 'leads', label: 'nav.leads', icon: 'contact-round', link: '/leads', perms: read('lead'), badge: 'leadsNew' },

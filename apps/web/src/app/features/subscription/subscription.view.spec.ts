@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { CenterSubscriptionView, SubscriptionState } from '@ecms/shared';
 import {
-  arCountForm, cairoDateOf, canSubscribe, countForm, daysUntil, isSubscriptionPage, subscriptionBanner, subscriptionFacts, subscriptionDaysLeft, trialEnded, trialLastDay, whatsappLink, type SubscriptionBannerInput,
+  arCountForm, cairoDateOf, canSubscribe, countForm, daysUntil, isSubscriptionPage, shownDate, subscriptionBanner, subscriptionFacts, subscriptionDaysLeft, trialEnded,
+  trialLastDay, whatsappLink, type SubscriptionBannerInput,
 } from './subscription.view';
 
 const TODAY = '2026-10-08';
@@ -27,7 +28,9 @@ describe('subscriptionBanner: what the shell says per state (billing off in Phas
   });
 
   it('trialing: the days left with a link to «اشتراك المركز»; dismissible until the last days', () => {
-    expect(subscriptionBanner(owner(view()))).toEqual({ kind: 'trial', tone: 'info', days: 10, action: { kind: 'route', label: 'open' }, dismissible: true });
+    expect(subscriptionBanner(owner(view()))).toEqual({
+      kind: 'trial', text: 'trial', tone: 'info', days: 10, date: null, action: { kind: 'route', label: 'open' }, dismissible: true,
+    });
     expect(subscriptionBanner(owner(view({ daysLeft: 3 })))).toMatchObject({ kind: 'trialEnding', tone: 'warn', days: 3, dismissible: false });
     expect(subscriptionBanner(owner(view({ daysLeft: 2 })))).toMatchObject({ kind: 'trialEnding', days: 2 });
     // daysLeft counts today: 1 = today is the trial's last day (the lifecycle ends it once today >= trial_ends_at)
@@ -57,7 +60,7 @@ describe('subscriptionBanner: what the shell says per state (billing off in Phas
   it('past_due after a paid period, and past_due with billing on (Phase 2): «الاشتراك الآن»', () => {
     expect(subscriptionBanner(owner(view({ state: 'past_due', trialEndsAt: null, currentPeriodEnd: '2026-10-01' })))?.kind).toBe('pastDue');
     expect(subscriptionBanner(owner(view({ state: 'past_due', billingEnabled: true })))).toMatchObject({
-      kind: 'trialEnded', action: { kind: 'route', label: 'subscribe' },
+      kind: 'trialEnded', text: 'trialEnded', date: null, action: { kind: 'route', label: 'subscribe' },
     });
   });
 
@@ -77,6 +80,49 @@ describe('subscriptionBanner: what the shell says per state (billing off in Phas
     expect(subscriptionBanner({ isPlatform: false, access: 'full', isOwner: false, view: view() })).toBeNull();
     // the owner whose details failed to load: what /api/boot says
     expect(subscriptionBanner({ isPlatform: false, access: 'read_only', isOwner: true, view: null })).toMatchObject({ kind: 'readOnly', action: { kind: 'route' } });
+  });
+});
+
+describe('subscriptionBanner with billing ON (Phase 2): the last day of the running window and the way to pay', () => {
+  const on = (patch: Partial<CenterSubscriptionView>) => view({ billingEnabled: true, ...patch });
+
+  it('trialing: the days as before; «الاشتراك الآن» in the last days', () => {
+    expect(subscriptionBanner(owner(on({ daysLeft: 10 })))).toMatchObject({ kind: 'trial', action: { kind: 'route', label: 'open' }, dismissible: true });
+    expect(subscriptionBanner(owner(on({ daysLeft: 3 })))).toMatchObject({ kind: 'trialEnding', action: { kind: 'route', label: 'subscribe' } });
+    expect(subscriptionBanner(owner(on({ daysLeft: 1 })))).toMatchObject({ kind: 'trialLastDay', action: { kind: 'route', label: 'subscribe' } });
+  });
+
+  it('past_due: the grace\'s last day; «الاشتراك الآن» after a trial, «الدفع الآن» for an unpaid renewal', () => {
+    expect(subscriptionBanner(owner(on({ state: 'past_due', trialEndsAt: '2026-10-05', graceEndsAt: '2026-10-11' })))).toEqual({
+      kind: 'trialEnded', text: 'trialEndedUntil', tone: 'warn', days: null, date: '2026-10-10', action: { kind: 'route', label: 'subscribe' }, dismissible: false,
+    });
+    expect(subscriptionBanner(owner(on({ state: 'past_due', trialEndsAt: null, currentPeriodEnd: '2026-10-05', graceEndsAt: '2026-10-13' })))).toMatchObject({
+      kind: 'pastDue', text: 'pastDueUntil', date: '2026-10-12', action: { kind: 'route', label: 'pay' },
+    });
+    // the grace is over (TODAY = Oct 8) but the enforcement holds the restriction
+    expect(subscriptionBanner(owner(on({ state: 'past_due', graceEndsAt: '2026-10-08' })))).toMatchObject({ kind: 'graceOver', text: 'graceOver', date: null, tone: 'warn' });
+  });
+
+  it('read_only: «الدفع الآن» and the last day before the lock; cancelled: the export window and «الاشتراك من جديد»', () => {
+    expect(subscriptionBanner(owner(on({ state: 'read_only', access: 'read_only', readOnlyEndsAt: '2026-10-15' })))).toMatchObject({
+      kind: 'readOnly', text: 'readOnlyUntil', tone: 'bad', date: '2026-10-14', action: { kind: 'route', label: 'pay' },
+    });
+    expect(subscriptionBanner(owner(on({ state: 'cancelled', access: 'read_only', readOnlyEndsAt: '2026-11-07' })))).toMatchObject({
+      kind: 'cancelled', text: 'cancelledUntil', date: '2026-11-06', action: { kind: 'route', label: 'resubscribe' },
+    });
+    expect(subscriptionBanner(owner(on({ state: 'cancelled', access: 'read_only', readOnlyEndsAt: null })))).toMatchObject({ kind: 'cancelled', text: 'cancelled' });
+  });
+
+  it('locked / ended: «الدفع الآن» (the paywall normally takes over first); staff still only get the read-only notice', () => {
+    for (const state of ['locked', 'ended'] as SubscriptionState[]) {
+      expect(subscriptionBanner(owner(on({ state, access: 'billing_only' }))), state).toMatchObject({ kind: 'locked', tone: 'bad', action: { kind: 'route', label: 'pay' } });
+    }
+    expect(subscriptionBanner({ isPlatform: false, access: 'read_only', isOwner: false, view: on({ state: 'read_only' }) })).toMatchObject({ kind: 'readOnlyMember' });
+  });
+
+  it('active and founding: nothing, as with billing off', () => {
+    expect(subscriptionBanner(owner(on({ state: 'active', trialEndsAt: null, currentPeriodEnd: '2026-11-01', daysLeft: null })))).toBeNull();
+    expect(subscriptionBanner(owner(on({ billingMode: 'free', state: 'active' })))).toBeNull();
   });
 });
 
@@ -139,16 +185,47 @@ describe('subscriptionFacts: the countdown and the dates of the subscription pag
     expect(subscriptionFacts(v, TODAY)).toEqual({ days: null, dates: [{ key: 'trialEndsAt', date: '2026-10-04' }] });
   });
 
-  it('billing on (Phase 2): the window countdown and every date', () => {
+  it('billing on (Phase 2): the running window\'s countdown and the dates of the state, every window by its LAST day', () => {
+    // past_due after a trial that was over on Oct 5 (last day Oct 4); the grace is over on Oct 10 (last day Oct 9)
     const v = view({ state: 'past_due', billingEnabled: true, daysLeft: 2, trialEndsAt: '2026-10-05', graceEndsAt: '2026-10-10', readOnlyEndsAt: '2026-10-20' });
     expect(subscriptionFacts(v, TODAY)).toEqual({
-      days: { kind: 'window', n: 2 },
-      dates: [{ key: 'trialEndsAt', date: '2026-10-04' }, { key: 'graceEndsAt', date: '2026-10-10' }, { key: 'readOnlyEndsAt', date: '2026-10-20' }],
+      days: { kind: 'grace', n: 2 },
+      dates: [{ key: 'trialEndsAt', date: '2026-10-04' }, { key: 'graceEndsAt', date: '2026-10-09' }],
     });
+    expect(subscriptionFacts({ ...v, daysLeft: 1 }, TODAY).days).toEqual({ kind: 'graceLastDay', n: 1 });
+    // held past its end (the enforcement): no countdown
+    expect(subscriptionFacts({ ...v, daysLeft: 0 }, TODAY).days).toBeNull();
+  });
+
+  it('billing on: a paid period shows its own dates (inclusive), the other states their window', () => {
+    const on = { billingEnabled: true, trialEndsAt: '2026-09-20' };
+    expect(subscriptionFacts(view({ ...on, state: 'active', daysLeft: null, currentPeriodStart: '2026-10-01', currentPeriodEnd: '2026-10-31' }), TODAY)).toEqual({
+      days: null, dates: [{ key: 'currentPeriodStart', date: '2026-10-01' }, { key: 'currentPeriodEnd', date: '2026-10-31' }],
+    });
+    expect(subscriptionFacts(view({ ...on, state: 'past_due', daysLeft: 5, currentPeriodEnd: '2026-10-05', graceEndsAt: '2026-10-13' }), TODAY)).toEqual({
+      days: { kind: 'grace', n: 5 }, dates: [{ key: 'currentPeriodEnd', date: '2026-10-05' }, { key: 'graceEndsAt', date: '2026-10-12' }],
+    });
+    expect(subscriptionFacts(view({ ...on, state: 'read_only', daysLeft: 7, readOnlyEndsAt: '2026-10-15' }), TODAY)).toEqual({
+      days: { kind: 'readOnly', n: 7 }, dates: [{ key: 'readOnlyEndsAt', date: '2026-10-14' }],
+    });
+    expect(subscriptionFacts(view({ ...on, state: 'cancelled', daysLeft: 30, currentPeriodEnd: '2026-10-07', readOnlyEndsAt: '2026-11-07' }), TODAY)).toEqual({
+      days: { kind: 'cancelled', n: 30 }, dates: [{ key: 'currentPeriodEnd', date: '2026-10-07' }, { key: 'readOnlyEndsAt', date: '2026-11-06' }],
+    });
+    expect(subscriptionFacts(view({ ...on, state: 'locked', daysLeft: 1, lockedEndsAt: '2026-10-09' }), TODAY)).toEqual({
+      days: { kind: 'lockedLastDay', n: 1 }, dates: [{ key: 'lockedEndsAt', date: '2026-10-08' }],
+    });
+    expect(subscriptionFacts(view({ ...on, state: 'ended', daysLeft: null }), TODAY)).toEqual({ days: null, dates: [] });
   });
 
   it('founding: nothing to count, no dates', () => {
     expect(subscriptionFacts(view({ billingMode: 'free', state: 'active', trialEndsAt: null, daysLeft: null }), TODAY)).toEqual({ days: null, dates: [] });
+  });
+
+  it('shownDate: a window by its last day, a paid period\'s dates as they are', () => {
+    expect(shownDate('graceEndsAt', '2026-10-11')).toBe('2026-10-10');
+    expect(shownDate('lockedEndsAt', '2026-11-01')).toBe('2026-10-31');
+    expect(shownDate('currentPeriodEnd', '2026-10-31')).toBe('2026-10-31');
+    expect(shownDate('currentPeriodStart', '2026-10-01')).toBe('2026-10-01');
   });
 
   it('cairoDateOf: a date stays, a timestamp becomes its Cairo day', () => {
