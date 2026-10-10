@@ -1,4 +1,6 @@
 import '@angular/compiler'; // JIT for the partially compiled Angular packages (no TestBed in these node tests)
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { Injector, runInInjectionContext, signal } from '@angular/core';
 import { HttpErrorResponse, HttpRequest, HttpResponse, type HttpEvent } from '@angular/common/http';
@@ -141,6 +143,11 @@ describe('apiInterceptor: the gate\'s 402', () => {
     const res = firstValueFrom(runInInjectionContext(injector, () => apiInterceptor(new HttpRequest('POST', '/api/m/student', {}), next)));
     return { res, blocked, auth };
   }
+  /** the hand-over loads SubscriptionAccess first (a lazy chunk in the app): wait for it */
+  const handedOver = async () => {
+    await import('./subscription-access');
+    await new Promise((r) => setTimeout(r, 0));
+  };
   const gate402 = (code: string) => (req: HttpRequest<unknown>) =>
     throwError(() => new HttpErrorResponse({ status: 402, url: req.url, error: { statusCode: 402, code, message: { ar: 'x', en: 'x' } } }));
 
@@ -149,6 +156,7 @@ describe('apiInterceptor: the gate\'s 402', () => {
       const h = run([gate402(code)]);
       const e = (await h.res.then(() => null, (x: unknown) => x)) as HttpErrorResponse;
       expect(e.status).toBe(402);
+      await handedOver();
       expect(h.blocked).toHaveBeenCalledWith(code);
       expect(h.auth.refreshOnce).not.toHaveBeenCalled();
     }
@@ -157,10 +165,12 @@ describe('apiInterceptor: the gate\'s 402', () => {
   it('another 402 code is just the caller\'s error; a 402 after a refresh is handed over too', async () => {
     const other = run([gate402('something_else')]);
     expect(((await other.res.then(() => null, (x: unknown) => x)) as HttpErrorResponse).status).toBe(402);
+    await handedOver();
     expect(other.blocked).not.toHaveBeenCalled();
 
     const after = run([(req) => throwError(() => new HttpErrorResponse({ status: 401, url: req.url })), gate402('subscription_read_only')]);
     expect(((await after.res.then(() => null, (x: unknown) => x)) as HttpErrorResponse).status).toBe(402);
+    await handedOver();
     expect(after.blocked).toHaveBeenCalledWith('subscription_read_only');
     expect(after.auth.expire).not.toHaveBeenCalled();
   });
@@ -168,8 +178,16 @@ describe('apiInterceptor: the gate\'s 402', () => {
   it('never crashes without the service (e.g. outside the app) and leaves successes alone', async () => {
     const h = run([gate402('subscription_read_only')], false);
     expect(((await h.res.then(() => null, (x: unknown) => x)) as HttpErrorResponse).status).toBe(402);
+    await handedOver();
     const ok = run([() => of(new HttpResponse({ status: 200, body: { ok: true } }))]);
     await expect(ok.res).resolves.toMatchObject({ status: 200 });
+    await handedOver();
     expect(ok.blocked).not.toHaveBeenCalled();
+  });
+
+  it('the interceptor does not import SubscriptionAccess itself (a lazy chunk: the initial bundle does not carry it)', () => {
+    const src = readFileSync(fileURLToPath(new URL('./api.interceptor.ts', import.meta.url)), 'utf8');
+    expect(src).not.toMatch(/^import[^;]*from '\.\/subscription-access'/m);
+    expect(src).toContain("import('./subscription-access')");
   });
 });

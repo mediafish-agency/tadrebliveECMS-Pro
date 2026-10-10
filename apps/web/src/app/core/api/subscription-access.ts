@@ -4,13 +4,9 @@ import { TuiNotificationService } from '@taiga-ui/core';
 import type { L } from '@ecms/shared';
 import { AppContext } from '../context/app-context';
 import { I18nService } from '../i18n/i18n.service';
+import type { Access402Code } from './access-402';
 
-/** The 402 codes of the API's «اشتراك المركز» gate (SubscriptionAccessGuard; SAAS_ERROR_CODES). */
-export const ACCESS_402_CODES = ['subscription_read_only', 'subscription_billing_only'] as const;
-export type Access402Code = (typeof ACCESS_402_CODES)[number];
-
-export const isAccess402 = (status: number, code: unknown): code is Access402Code =>
-  status === 402 && (ACCESS_402_CODES as readonly unknown[]).includes(code);
+export { ACCESS_402_CODES, isAccess402, type Access402Code } from './access-402';
 
 /**
  * At most one read-only notice per this many ms: it explains the mode once; after that the shell's banner says it and
@@ -28,7 +24,7 @@ const NOTICE_TEXT: L = {
 
 /**
  * «اشتراك المركز» on the SPA side of the API gate (docs/SAAS-DESIGN.md §4.3). OWNER: B2. The HTTP interceptor
- * (api.interceptor.ts) hands it every 402 `subscription_*`; it never throws and never fires more than one boot reload
+ * (api.interceptor.ts) hands it every 402 `subscription_*` (loading this file on the first one); it never throws and never fires more than one boot reload
  * for a burst:
  *  - `subscription_read_only`: one warning notice (at most every 10 minutes); when the boot still said `full`, the
  *    boot is reloaded so `AppContext.access()` — and the shell's banner (W4's subscription-banner.ts reads it) — follow;

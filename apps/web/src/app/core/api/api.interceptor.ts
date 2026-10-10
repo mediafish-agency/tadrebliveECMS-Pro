@@ -3,12 +3,13 @@ import { Injector, inject } from '@angular/core';
 import { catchError, switchMap, throwError } from 'rxjs';
 import { AuthService, NoSessionError } from '../auth/auth.service';
 import { I18nService } from '../i18n/i18n.service';
-import { SubscriptionAccess, isAccess402 } from './subscription-access';
+import { isAccess402 } from './access-402';
 
 /**
  * Adds Bearer token + Accept-Language to /api calls; on a 401 refreshes once and retries with the new token.
  * A 402 of the «اشتراك المركز» gate (`subscription_read_only` / `subscription_billing_only`) is handed to
- * SubscriptionAccess (a notice, or the paywall) and still reaches the caller as an error.
+ * SubscriptionAccess (a notice, or the paywall) and still reaches the caller as an error. SubscriptionAccess (and the
+ * notification service it uses) is a lazy chunk, loaded with the first such 402: the initial bundle stays as it was.
  */
 export const apiInterceptor: HttpInterceptorFn = (req, next) => {
   if (!req.url.startsWith('/api')) return next(req);
@@ -17,10 +18,14 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
   const injector = inject(Injector);
   const withAuth = (token: string | null) =>
     req.clone({ setHeaders: { 'Accept-Language': i18n.lang(), ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
-  /** the gate's 402: resolved only when one arrives (never a cost on the ordinary request) */
+  /** the gate's 402: SubscriptionAccess is loaded only when one arrives (never a cost on the ordinary request) */
   const gate = (e: HttpErrorResponse) => {
     const code = (e.error as { code?: unknown } | null)?.code;
-    if (isAccess402(e.status, code)) injector.get(SubscriptionAccess, null)?.blocked(code);
+    if (isAccess402(e.status, code)) {
+      import('./subscription-access')
+        .then((m) => injector.get(m.SubscriptionAccess, null)?.blocked(code))
+        .catch(() => undefined); // an app being torn down: the caller has its error anyway
+    }
     return throwError(() => e);
   };
   return next(withAuth(auth.accessToken())).pipe(

@@ -1,6 +1,8 @@
 /**
  * «اشتراك المركز» billing_only — the minimal paywall shell (docs/SAAS-DESIGN.md §4.3; B2): on a fresh center that the
  * platform forces into `locked` (billing on, «فرض حالة»):
+ *   0. a tab left open on the full app: its next API call answers 402, the boot is read again and the paywall takes
+ *      over (the full shell, its stream and badges torn down);
  *   1. the owner, on any page (a deep link to the student list too), gets the paywall shell with the subscription page:
  *      no side menu, no notification stream, no badges, no LMS calls, no 402 at all, no console error; the language
  *      switch is local;
@@ -52,6 +54,29 @@ test('billing_only: the owner gets the paywall and the subscription page, staff 
     restoreBilling = await platform.enableBilling();
     await platform.forceState(id, 'locked');
     return id;
+  });
+
+  await test.step('a tab left open on the full app: its next call answers 402, the boot is read again, the paywall takes over', async () => {
+    await expect(page.getByTestId(TID.shell.sidebar)).toBeVisible(); // signed in above, the full shell (the boot said full)
+    watch.reset();
+    // a client-side navigation (no page load): the student list asks the API, which now answers 402 billing_only
+    await page.evaluate(() => {
+      history.pushState(null, '', '/m/student');
+      dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    });
+    await expect(page).toHaveURL(/\/subscription$/);
+    await expect(page.getByTestId(TID.subscription.paywall)).toBeVisible();
+    await expect(page.getByTestId(TID.subscription.page)).toBeVisible();
+    await expect(page.getByTestId(TID.shell.sidebar)).toHaveCount(0);
+    expect(watch.gated.length).toBeGreaterThan(0); // the refused call(s) of the full app
+    expect(watch.api).toContain(`GET ${API.boot}`); // read again
+    // the browser logs each refused request («Failed to load resource … 402»); nothing else, no crash
+    expect(watch.errors.filter((e) => !/status of 402/.test(e))).toEqual([]);
+    // the full shell is gone with its stream, badges and LMS calls: no more 402
+    watch.reset();
+    await page.waitForTimeout(1_500);
+    expect(watch.gated).toEqual([]);
+    expect(watch.api.filter((k) => SHELL_CALLS.test(k))).toEqual([]);
   });
 
   await test.step('the owner: any page → the paywall with the subscription page, nothing else running', async () => {
