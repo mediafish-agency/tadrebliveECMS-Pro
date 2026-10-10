@@ -34,6 +34,7 @@ const HOMES: Record<PlatformRole, string> = { owner: '/admin/dashboard', sales: 
 const FORBIDDEN: Record<Exclude<PlatformRole, 'owner'>, string> = { sales: '/admin/staff', support: '/admin/leads', accounting: '/admin/content/pages', content: '/admin/plans' };
 
 let t: Target;
+const startedAt = Date.now();
 let owner: { ctx: BrowserContext; page: Page; w: Watch };
 let supportMember: { email: string; password: string } | null = null;
 const watches: Watch[] = [];
@@ -192,6 +193,13 @@ test('a center\'s subscription: an override needs a reason, then shows in the ti
   const after = (await api.get<{ subscription: { trialEndsAt: string } }>(API.platform.subscriptions.get(center.tenantId))).subscription.trialEndsAt;
   expect(Date.parse(after) - Date.parse(before), 'the trial moved by 7 days').toBe(7 * 86_400_000);
   expect(after.slice(0, 10) > cairoToday()).toBe(true);
+});
+
+test('every action above is in the platform audit log', async () => {
+  const api = await ownerApi(t);
+  const audit = await api.search<{ action: string; at: string; tenantId: number | null }>('platform-audit', { limit: 200, order: 'id desc', fields: ['action', 'at', 'tenantId'] });
+  const since = audit.records.filter((r) => Date.parse(r.at) >= startedAt - 1_000).map((r) => r.action);
+  for (const action of ['staff.created', 'saas-plan-price.create', 'subscription.extend-trial']) expect(since, `audit «${action}»`).toContain(action);
 });
 
 test('the console\'s old paths answer 308 to /admin, the query kept (door)', async ({ request }) => {

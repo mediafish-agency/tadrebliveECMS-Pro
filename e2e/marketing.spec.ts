@@ -12,7 +12,7 @@
  *     consent) and without JS (the 303 back to `?sent=1`).
  */
 import { expect, test, type Page } from '@playwright/test';
-import { API, CONSENT_COOKIE, ANALYTICS_CID_COOKIE, SITE_RENDERER_HEADER, type LeadKind } from '@ecms/shared';
+import { API, CONSENT_COOKIE, ANALYTICS_CID_COOKIE, SITE_RENDERER_HEADER, type LeadKind, type PlatformBadges } from '@ecms/shared';
 import { DOOR, freshPage, ownerApi, requestsTo, seeBeaconBodies, setPlatformSetting, shownMobile, uniqueMobile, type Watch } from './helpers/door.js';
 
 test.describe.configure({ mode: 'serial' });
@@ -131,6 +131,15 @@ test('real 404s, a trailing slash → 301, www → 308; robots.txt keeps the con
   expect(wwwRes.status()).toBe(308);
   expect(wwwRes.headers()['location']).toBe(`${DOOR.url}/pricing?x=1`);
 
+  // noindex pages (the legal drafts until the lawyer's review, the find view) say so and stay out of the sitemap
+  const sitemap = await (await request.get(`${DOOR.url}/sitemap.xml`)).text();
+  for (const path of ['/legal/privacy', '/legal/terms', '/en/legal/cookies', '/signin?find=1']) {
+    const res = await request.get(`${DOOR.url}${path}`);
+    expect(res.status(), path).toBe(200);
+    expect(res.headers()['x-robots-tag'], path).toMatch(/noindex/);
+    expect(await res.text(), path).toContain('<meta name="robots" content="noindex">');
+    expect(sitemap, `${path} not in the sitemap`).not.toContain(`<loc>${PROD_ORIGIN}${path}</loc>`);
+  }
   const robots = await (await request.get(`${DOOR.url}/robots.txt`)).text();
   for (const line of ['Disallow: /admin', 'Disallow: /signup', 'Disallow: /api', 'Disallow: /__preview']) expect(robots).toContain(line);
   expect(robots).toContain(`Sitemap: ${PROD_ORIGIN}/sitemap.xml`);
@@ -270,6 +279,8 @@ test('the lead form with JS, at a person\'s pace: one post, the success panel wi
 
   const lead = await leadFor(phone.e164);
   expect(lead).toMatchObject({ kind: 'demo', name: 'سارة الإمام', sourcePath: '/demo', lang: 'ar', status: 'new' });
+  // «Leads from /demo and /contact appear with a badge» (the console's menu counter)
+  expect((await (await ownerApi()).get<PlatformBadges>(API.platform.badges)).leadsNew).toBeGreaterThanOrEqual(1);
   expect(w.errors).toEqual([]);
   expect(w.thirdParty).toEqual([]);
   await ctx.close();

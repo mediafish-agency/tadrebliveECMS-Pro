@@ -22,6 +22,7 @@ let pageId = 0;
 let original = '';
 let edited = '';
 let versionBefore = 0;
+const startedAt = Date.now();
 
 const preview = (): FrameLocator => page.frameLocator(`[data-testid="${TID.cms.preview}"]`);
 const titleAr = () => page.getByTestId(`${TID.cms.field('title')}-ar`);
@@ -113,4 +114,9 @@ test('«السجل» → restore the version before → «نشر» → the old t
 
   const versions = await (await ownerApi()).get<{ versionNo: number }[]>(API.platform.cms.pageVersions(pageId));
   expect(Math.max(...versions.map((v) => v.versionNo)), 'two new versions: the edit, then the restore').toBe(versionBefore + 2);
+  // audited: both publishes and the restore
+  const audit = await (await ownerApi()).search<{ action: string; at: string }>('platform-audit', { limit: 50, order: 'id desc', fields: ['action', 'at'] });
+  const recent = audit.records.filter((r) => Date.parse(r.at) >= startedAt - 1_000).map((r) => r.action);
+  expect(recent.filter((a) => a === 'cms.page.publish'), 'audited publishes').toHaveLength(2);
+  expect(recent, 'audited restore').toContain('cms.page.restore');
 });

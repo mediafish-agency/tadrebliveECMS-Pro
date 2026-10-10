@@ -197,6 +197,9 @@ test('instant (OTP_DELIVERY=log): the code from the fake Odoo â†’ provisioning â
     await other.goto(used);
     await expect(other.getByTestId(TID.login.form)).toBeVisible({ timeout: 15_000 });
     await expect(other.getByTestId(TID.shell.sidebar)).toHaveCount(0);
+    // the link's fallback: the sign-in form waits with the owner's mobile filled in, and the fragment is gone
+    await expect(other.getByTestId(TID.login.login)).toHaveValue(phone.local);
+    expect(new URL(other.url()).hash).toBe('');
     await otherCtx.close();
   });
 
