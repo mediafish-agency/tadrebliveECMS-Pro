@@ -10,7 +10,7 @@ import {
   PLATFORM_BLOCK_CATALOG, blockFieldApplies,
   type AnySection, type BlockCatalog, type BlockDef, type BlockField, type BlockFieldOption, type L, type Lang,
 } from '@ecms/shared';
-import { getAt, pathKey, type FieldPath } from './doc-ops';
+import { getAt, pathKey, setAt, type FieldPath } from './doc-ops';
 
 /** The control drawn for a field. Bilingual ones (`-l`) show Arabic and English side by side with «نسخ من العربية». */
 export type InspectorControl =
@@ -103,6 +103,46 @@ export function newListItem(list: BlockField): unknown {
   const item: Record<string, unknown> = {};
   for (const f of list.item ?? []) item[f.key] = emptyValue(f);
   return item;
+}
+
+/**
+ * A new element of `list` that the section's own schema accepts (catalog-generic): a plain text the schema refuses as
+ * null starts as '' (a center achievement's optional «العام»), one that needs a date as today's (a news item); the
+ * fields the schema takes as they are stay untouched. `section` is the section before the item is added, `listPath`
+ * its data path, `parse` the catalog's section parser.
+ */
+export function newListItemIn(
+  list: BlockField, section: { type: string; variant?: string; data: unknown }, listPath: FieldPath, parse: (s: unknown) => { success: boolean; error?: { issues: { path: PropertyKey[] }[] } },
+  today: string,
+): unknown {
+  const item = newListItem(list);
+  if (list.scalar || !item || typeof item !== 'object') return item;
+  const current = getAt(section.data, listPath);
+  const index = Array.isArray(current) ? current.length : 0;
+  const failing = (candidate: Record<string, unknown>): Set<string> => {
+    const data = setAt(section.data, listPath, [...(Array.isArray(current) ? current : []), candidate]);
+    const r = parse({ id: 'probe0', type: section.type, ...(section.variant ? { variant: section.variant } : {}), data });
+    const out = new Set<string>();
+    const prefix = ['data', ...listPath, index].map(String).join('.');
+    for (const issue of r.success ? [] : (r.error?.issues ?? [])) {
+      const p = issue.path.map(String).join('.');
+      if (p.startsWith(`${prefix}.`)) out.add(p.slice(prefix.length + 1).split('.')[0]!);
+    }
+    return out;
+  };
+  let next = { ...(item as Record<string, unknown>) };
+  for (const key of failing(next)) {
+    const field = (list.item ?? []).find((f) => f.key === key);
+    if (!field || controlOf(field) !== 'text') continue;
+    for (const candidate of ['', today]) {
+      const tried = { ...next, [key]: candidate };
+      if (!failing(tried).has(key)) {
+        next = tried;
+        break;
+      }
+    }
+  }
+  return next;
 }
 
 /**

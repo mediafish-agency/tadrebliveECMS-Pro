@@ -52,7 +52,13 @@
     "publishFailed": "The website could not be published. Please try again.",
     "pagesCount": "Published: {{published}} of {{total}}",
     "inquiriesHint": "New requests from the site's form",
-    "media": "Media library"
+    "media": "Media library",
+    "rollback": "Undo the last publish",
+    "rollbackTitle": "Undo the last publish?",
+    "rollbackMessage": "The site’s pages and design go back to the previous publish; the drafts stay as they are.",
+    "rolledBack": "The last publish was undone",
+    "homeFirst": "Publish the home page first in «Pages», then publish the site.",
+    "settingsIssues": "The site could not be published: check the header and footer links in the settings ({{paths}})."
   },
   "enable": {
     "title": "Turn the website on",
@@ -68,7 +74,8 @@
     "confirmOff": "The main address goes back to the center's app and the website stops showing to visitors.",
     "turnOff": "Turn off",
     "doneOn": "The website is on",
-    "doneOff": "The website is off"
+    "doneOff": "The website is off",
+    "needsPublish": "Turning the website on or off needs the «Publish the website» permission."
   },
   "starter": {
     "title": "Create a starter site",
@@ -119,7 +126,6 @@
   },
   "pages": {
     "hint": "Fixed pages, then additional pages",
-    "custom": "additional pages",
     "new": "New page",
     "newTitle": "New additional page",
     "loadError": "The pages could not be loaded",
@@ -132,7 +138,8 @@
     "deleted": "Page deleted",
     "addressWillBe": "The address will be:",
     "slugInvalid": "Use lowercase English letters, digits and dashes only, e.g. summer-camp",
-    "limit": "The site has reached the maximum number of additional pages ({{max}})."
+    "limit": "The site has reached the maximum number of additional pages ({{max}}).",
+    "customCount": "Additional pages: {{n}} of {{max}}"
   },
   "teachers": {
     "hint": "Choose which teachers appear on the teachers page and what is shown about each. A mobile number is never shown.",
@@ -243,7 +250,8 @@
     "canonicalNone": "The main domain is now the center's link. You can pick a verified custom domain in the domain settings.",
     "domainManage": "Domain settings",
     "afterSave": "Visitors see the changes after «Publish the site».",
-    "saved": "Website settings saved"
+    "saved": "Website settings saved",
+    "needsPublish": "Showing fees, the seat status and publishing groups automatically need the «Publish the website» permission."
   },
   "editor": {
     "issue": {
@@ -275,5 +283,9 @@
     "cleared": "The center's link is the website's main domain now",
     "stale": "The website settings changed on another device. Please try again.",
     "invalid": "This domain cannot be used: it must be a verified custom domain of the center."
+  },
+  "availability": {
+    "suspended": "Visitors cannot reach the center’s website now because the center’s account is suspended: they see the «site unavailable» page.",
+    "locked": "Visitors cannot reach the center’s website now because the center’s subscription has stopped: they see the «site unavailable» page. Renew the subscription to bring it back."
   }
 }

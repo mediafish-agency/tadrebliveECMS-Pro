@@ -5,6 +5,7 @@ import { TuiSwitch } from '@taiga-ui/kit';
 import { catchError, firstValueFrom, map, of } from 'rxjs';
 import { TID, type TeacherProfileDto } from '@ecms/shared';
 import { ModelApi } from '../../core/api/model-api.service';
+import { initialsOf } from '../../core/layout/user-menu';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { LabelPipe } from '../../core/i18n/pipes';
@@ -49,7 +50,7 @@ import { WebsiteApi } from './website-api';
                   </span>
                 </div>
                 <label class="vis">
-                  <input tuiSwitch type="checkbox" size="s" [checked]="r.p.visible" [disabled]="busy() === r.p.teacherId" (change)="setVisible(r.p, $event)"
+                  <input tuiSwitch type="checkbox" [checked]="r.p.visible" [disabled]="busy() === r.p.teacherId" (change)="setVisible(r.p, $event)"
                          [attr.data-testid]="TID.website.teacherVisible(r.p.teacherId)" />
                   <span>{{ (r.p.visible ? 'website.shown' : 'website.hidden') | transloco }}</span>
                 </label>
@@ -102,12 +103,15 @@ export class WebsiteTeachersPage {
     this.loading.set(true);
     this.error.set(false);
     try {
-      const [profiles, names] = await Promise.all([
-        firstValueFrom(this.api.teachers()),
-        firstValueFrom(this.models.search<{ nameAr: string }>('teacher', { fields: ['nameAr'], limit: 200 }).pipe(
-          map((r) => new Map(r.records.map((t) => [t.id, t.nameAr] as const))), catchError(() => of(new Map<number, string>())),
-        )),
-      ]);
+      const profiles = await firstValueFrom(this.api.teachers());
+      // A5's rows carry the teacher's own name; an older answer without it falls back to the teacher records
+      const names = new Map(profiles.filter((p) => p.name).map((p) => [p.teacherId, p.name!] as const));
+      if (names.size < profiles.length) {
+        const rows = await firstValueFrom(this.models.search<{ nameAr: string }>('teacher', { fields: ['nameAr'], limit: 200 }).pipe(
+          map((r) => r.records), catchError(() => of([] as { id: number; nameAr: string }[])),
+        ));
+        for (const t of rows) if (!names.has(t.id)) names.set(t.id, t.nameAr);
+      }
       this.profiles.set(profiles);
       this.names.set(names);
     } catch {
@@ -117,9 +121,7 @@ export class WebsiteTeachersPage {
     }
   }
 
-  protected initials(name: string): string {
-    return name.trim().split(/\s+/).slice(0, 2).map((w) => w[0] ?? '').join('');
-  }
+  protected readonly initials = initialsOf;
 
   protected async setVisible(p: TeacherProfileDto, e: Event): Promise<void> {
     const box = e.target as HTMLInputElement;

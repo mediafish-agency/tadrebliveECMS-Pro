@@ -43,3 +43,13 @@ export function inquiryWhatsapp(e164: unknown): string | null {
   const digits = typeof e164 === 'string' ? whatsappNumber(e164) : '';
   return digits ? `https://wa.me/${digits}` : null;
 }
+
+/**
+ * The student form's values from A5's prefill (GET inquiries/:id/prefill): its values as they are, empty ones left out
+ * so the form keeps its own defaults.
+ */
+export function prefillDefaults(p: { values: Record<string, unknown> }): Rec {
+  const out: Rec = {};
+  for (const [k, v] of Object.entries(p.values ?? {})) if (v !== null && v !== undefined && v !== '') out[k] = v;
+  return out;
+}

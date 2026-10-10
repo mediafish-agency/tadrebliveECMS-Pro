@@ -33,10 +33,21 @@ function stampFrom(mine: Holder, theirs: Holder | undefined): ConsentStamp | nul
   return sameStamp(mine.consentStamp, theirs.consentStamp) ? null : theirs.consentStamp;
 }
 
+const sameDoc = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
 /**
- * The doc on screen with the stamps the server stored on save (CmsSaveDraftResponse.draft): only where the toggle is
- * on in both (by section id, then item position), so nothing typed or switched off meanwhile is lost. null = no change.
+ * The center editor's take of a saved draft (A5 answers every save with the stored, server-stamped draft):
+ *  - `clean` (nothing changed on screen since the save was sent): the server's draft replaces the doc on screen;
+ *  - otherwise only the stamps, where the toggle is on in both (by section id, then item position), so nothing typed or
+ *    switched off meanwhile is lost.
+ * null = no change.
  */
+export function adoptCenterDraft(mine: AnyPageDoc, server: AnyPageDoc, clean: boolean): AnyPageDoc | null {
+  if (clean) return sameDoc(mine, server) ? null : server;
+  return adoptConsentStamps(mine, server);
+}
+
+/** The doc on screen with the stamps the server stored on save; null = no change. */
 export function adoptConsentStamps(mine: AnyPageDoc, server: AnyPageDoc): AnyPageDoc | null {
   const theirs = new Map(server.sections.map((s) => [s.id, s] as const));
   let changed = false;

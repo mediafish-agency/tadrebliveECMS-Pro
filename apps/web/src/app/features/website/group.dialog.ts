@@ -46,7 +46,7 @@ const feeValue = (c: FeeChoice): boolean | null => (c === 'inherit' ? null : c =
       </label>
       <ecms-bilingual-text [label]="'website.groups.publicTitle' | transloco" [value]="g().title" [max]="120" [required]="true" path="group.title"
                            [missing]="{ ar: !g().title.ar.trim(), en: false }" (valueChange)="setTitle($event)" />
-      <ecms-bilingual-text kind="markdown" [label]="'website.groups.description' | transloco" [value]="g().description" [max]="2000" path="group.description"
+      <ecms-bilingual-text kind="textarea" [label]="'website.groups.description' | transloco" [value]="g().description" [max]="2000" path="group.description"
                            (valueChange)="patch({ description: $event })" />
       <div class="field">
         <tui-textfield iconStart="@tui.link" [invalid]="!!slugError()">

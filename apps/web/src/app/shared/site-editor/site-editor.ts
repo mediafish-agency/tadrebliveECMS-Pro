@@ -51,6 +51,10 @@ type Pane = 'outline' | 'preview' | 'inspector';
   providers: [
     MediaStore,
     { provide: SITE_EDITOR_ANCHORS, useFactory: () => { const ed = inject(SiteEditor); return () => ed.anchors(); } },
+    // the scope's API and catalog come from the route (an environment injector); the dialogs the editor opens get its
+    // element injector, which does not reach the route's providers: they are re-provided here for them
+    { provide: SITE_EDITOR_API, useFactory: () => inject(SITE_EDITOR_API, { skipSelf: true }) },
+    { provide: SITE_EDITOR_CATALOG, useFactory: () => inject(SITE_EDITOR_CATALOG, { skipSelf: true }) },
   ],
   host: { '(document:keydown)': 'shortcut($event)', '(window:beforeunload)': 'beforeUnload($event)' },
   template: `

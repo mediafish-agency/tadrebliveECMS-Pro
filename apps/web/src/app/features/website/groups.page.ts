@@ -12,7 +12,7 @@ import { EcmsDialogs } from '../../core/ui/dialogs';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { GroupDialog, type GroupDialogData } from './group.dialog';
 import { feeShown, groupProblems, groupPublished, groupWrite, m2oText, seatsShown } from './profile-model';
-import { WebsiteApi } from './website-api';
+import { WebsiteApi, type GroupPublicRow } from './website-api';
 import { WebsiteStore } from './website.store';
 
 interface GroupInfo {
@@ -73,7 +73,7 @@ const SEAT_APPEARANCE: Record<SeatBucket, string> = { available: 'positive', lim
                   </span>
                 </div>
                 <label class="vis">
-                  <input tuiSwitch type="checkbox" size="s" [checked]="r.g.visible" [disabled]="busy() === r.g.groupId" (change)="setVisible(r.g, $event)"
+                  <input tuiSwitch type="checkbox" [checked]="r.g.visible" [disabled]="busy() === r.g.groupId" (change)="setVisible(r.g, $event)"
                          [attr.data-testid]="TID.website.groupVisible(r.g.groupId)" />
                   <span>{{ (r.g.visible ? 'website.shown' : 'website.hidden') | transloco }}</span>
                 </label>
@@ -118,7 +118,7 @@ export class WebsiteGroupsPage {
   protected readonly loading = signal(true);
   protected readonly error = signal(false);
   protected readonly busy = signal<number | null>(null);
-  private readonly groups = signal<GroupPublicDto[]>([]);
+  private readonly groups = signal<GroupPublicRow[]>([]);
   private readonly infos = signal<ReadonlyMap<number, GroupInfo>>(new Map());
 
   protected readonly rows = computed(() => {
@@ -149,6 +149,8 @@ export class WebsiteGroupsPage {
           catchError(() => of(new Map<number, GroupInfo>())),
         )),
       ]);
+      // A5's rows carry the group's own name (the engine's fields add the subject, grade and seats)
+      for (const g of groups) if (g.name && !infos.has(g.groupId)) infos.set(g.groupId, { name: g.name, subject: '', grade: '', teacher: '', active: true, enrolled: null, capacity: null });
       this.groups.set(groups);
       this.infos.set(infos);
     } catch {

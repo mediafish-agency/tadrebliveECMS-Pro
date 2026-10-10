@@ -9,6 +9,7 @@ import { TID } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { PageHeader } from '../../core/ui/page-header';
+import { websiteElementProviders } from './center-editor-api';
 import { INQUIRIES_LINK, websiteAccess } from './website-access';
 import { WebsiteStore } from './website.store';
 
@@ -39,7 +40,7 @@ const TABS: readonly Tab[] = [
 @Component({
   selector: 'ecms-website-layout',
   imports: [RouterLink, RouterOutlet, TranslocoPipe, TuiAvatar, TuiButton, TuiCell, TuiIcon, TuiProgress, TuiTitle, PageHeader],
-  providers: [provideTranslocoScope('website', 'cms'), tuiCellOptionsProvider({ size: 'm' })],
+  providers: [...websiteElementProviders(), provideTranslocoScope('website', 'cms'), tuiCellOptionsProvider({ size: 'm' })],
   template: `
     <div class="page enter">
       <ecms-page-header [title]="'website.title' | transloco" [subtitle]="'website.subtitle' | transloco" />
@@ -58,6 +59,11 @@ const TABS: readonly Tab[] = [
         </nav>
         <div class="body">
           @if (store.load() === 'loading') { <progress tuiProgressBar size="xs" class="loading" [attr.aria-label]="'common.loading' | transloco"></progress> }
+          @if (store.unavailableReason(); as why) {
+            <div class="notice warn" role="status" data-testid="website-unavailable-site">
+              <tui-icon icon="@tui.circle-off" /><span>{{ ('website.availability.' + why) | transloco }}</span>
+            </div>
+          }
           @if (store.unavailable()) {
             <div class="notice warn" role="status" data-testid="website-unavailable">
               <tui-icon icon="@tui.construction" /><span>{{ 'website.unavailable' | transloco }}</span>

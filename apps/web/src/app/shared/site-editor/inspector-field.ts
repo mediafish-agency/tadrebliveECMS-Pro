@@ -5,16 +5,16 @@ import { CdkDrag, CdkDragHandle, CdkDropList, type CdkDragDrop } from '@angular/
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiDataList, TuiDropdown, TuiError, TuiHint, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiChevron, TuiChip, TuiSelect, TuiSwitch } from '@taiga-ui/kit';
-import { TID, isSafeHref, toLatinDigits, type BlockField, type L, type SiteLink, type SiteMediaRef } from '@ecms/shared';
+import { TID, cairoToday, isSafeHref, toLatinDigits, type BlockField, type L, type SiteLink, type SiteMediaRef } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { NumPipe } from '../../core/i18n/pipes';
 import { BilingualText } from './bilingual-text';
 import { getAt, insertAt, moveItem, pathKey, removeAt, type FieldPath } from './doc-ops';
-import { SITE_EDITOR_API } from './editor-api';
+import { SITE_EDITOR_API, SITE_EDITOR_CATALOG } from './editor-api';
 import { IconField } from './icon-picker';
 import {
-  CONSENT_STAMP_KEY, canAddItem, canRemoveItem, controlOf, itemCaption, itemPrerequisite, issueUnder, missingUnder, newListItem, optionKey, parseYoutubeId, selectValue,
+  CONSENT_STAMP_KEY, canAddItem, canRemoveItem, controlOf, itemCaption, itemPrerequisite, issueUnder, missingUnder, newListItem, newListItemIn, optionKey, parseYoutubeId, selectValue,
   visibleFields,
 } from './inspector-model';
 import { LinkField } from './link-picker';
@@ -37,6 +37,8 @@ export interface FieldContext {
   missing: { ar: ReadonlySet<string>; en: ReadonlySet<string> };
   issues: ReadonlyMap<string, string>;
   readonly: boolean;
+  /** the section's block type (a new list item is checked against its schema) */
+  sectionType?: string;
   /**
    * The scope's own problems of the section by field path (SiteEditorApi.sectionIssues: a center's
    * `items.2.guardianConsent` → `consent_missing`); absent on the platform.
@@ -311,6 +313,7 @@ export class InspectorField {
   private readonly media = inject(MediaStore);
   private readonly toast = inject(Toast);
   private readonly scope = inject(SITE_EDITOR_API, { optional: true });
+  private readonly catalog = inject(SITE_EDITOR_CATALOG);
   protected readonly lang = this.i18n.lang;
   protected readonly capturing = signal(false);
   protected readonly control = computed(() => controlOf(this.field()));
@@ -427,7 +430,10 @@ export class InspectorField {
 
   protected async add(): Promise<void> {
     if (!this.canAdd()) return;
-    let item = newListItem(this.field());
+    const ctx = this.ctx();
+    let item = ctx.sectionType && ctx.data
+      ? newListItemIn(this.field(), { type: ctx.sectionType, variant: ctx.variant ?? undefined, data: ctx.data }, this.path(), (x: unknown) => this.catalog.parseSection(x), cairoToday())
+      : newListItem(this.field());
     const need = itemPrerequisite(this.field());
     if (need) {
       const pick = await openMediaPicker(this.injector);

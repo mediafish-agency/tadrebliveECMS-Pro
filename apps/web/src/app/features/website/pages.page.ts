@@ -51,7 +51,7 @@ export function missingFixedKinds(list: readonly CenterSitePageListItem[]): Excl
       <header class="section-header pad">
         <span class="section-icon"><tui-icon icon="@tui.files" /></span>
         <div class="heads"><h2>{{ 'website.nav.pages' | transloco }}</h2>
-          <div class="hint">{{ 'website.pages.hint' | transloco }} · <bdi dir="ltr">{{ store.customPages().length | num }} / {{ maxCustom | num }}</bdi> {{ 'website.pages.custom' | transloco }}</div></div>
+          <div class="hint">{{ 'website.pages.hint' | transloco }} · {{ 'website.pages.customCount' | transloco: { n: (store.customPages().length | num), max: (maxCustom | num) } }}</div></div>
         @if (canEdit()) {
           <div class="actions">
             <button tuiButton type="button" appearance="accent" size="m" iconStart="@tui.plus" [disabled]="store.customPages().length >= maxCustom || !store.pages()"
@@ -86,7 +86,7 @@ export function missingFixedKinds(list: readonly CenterSitePageListItem[]): Excl
                   <td class="date">{{ p.draftUpdatedAt | appDate: 'datetime' }}</td>
                   <td><span class="langs">@for (l of p.langs; track l) { <span tuiBadge size="s" appearance="neutral">{{ l === 'ar' ? 'ع' : 'EN' }}</span> }</span></td>
                   <td class="act">
-                    @if (canEdit() && p.kind === 'custom') {
+                    @if (canDelete(p)) {
                       <button tuiIconButton type="button" size="s" appearance="flat" iconStart="@tui.trash-2" [tuiHint]="'common.delete' | transloco"
                               (click)="$event.stopPropagation(); remove(p)" (keydown.enter)="$event.stopPropagation()">{{ 'common.delete' | transloco }}</button>
                     }
@@ -130,6 +130,7 @@ export function missingFixedKinds(list: readonly CenterSitePageListItem[]): Excl
     .missing { display: flex; flex-wrap: wrap; gap: var(--ecms-space-2); }
     @media (max-width: 719.98px) {
       .pad { padding: var(--ecms-space-4); flex-wrap: wrap; }
+      .pad .heads { flex: 1 1 200px; min-inline-size: 0; }
       .pad .actions { inline-size: 100%; margin-inline-start: 0; }
       .rows thead { display: none; }
       .rows tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px var(--ecms-space-3); padding: var(--ecms-space-3) var(--ecms-space-4);
@@ -156,6 +157,11 @@ export class WebsitePagesPage {
   protected readonly maxCustom = CENTER_SITE_LIMITS.maxCustomPages;
   protected readonly pathOf = centerPublicPath;
   protected readonly canEdit = computed(() => websiteAccess(this.auth.user()).edit);
+  private readonly canPublish = computed(() => websiteAccess(this.auth.user()).publish);
+  /** a custom page; one on the live site comes off it, so that needs site:publish too (A5) */
+  protected canDelete(p: CenterSitePageListItem): boolean {
+    return this.canEdit() && p.kind === 'custom' && (p.publishedVersionId === null || this.canPublish());
+  }
   protected readonly rows = computed(() => sortCenterPages((this.store.pages() ?? []).filter((p) => p.status !== 'archived')));
   protected readonly missing = computed(() => missingFixedKinds(this.store.pages() ?? []));
   protected readonly adding = signal<string | null>(null);

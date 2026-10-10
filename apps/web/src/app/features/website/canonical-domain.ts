@@ -32,6 +32,7 @@ export const canonicalCandidates = (domains: readonly TenantDomainInfo[]): Tenan
   providers: [provideTranslocoScope('website')],
   template: `
     @if (settings(); as s) {
+      @if (domains().length || s.canonicalDomain) {
       <div class="canon" data-testid="website-canonical">
         <span class="field-label">{{ 'website.canonical.title' | transloco }}</span>
         <p class="field-hint">{{ 'website.canonical.hint' | transloco }}</p>
@@ -58,6 +59,7 @@ export const canonicalCandidates = (domains: readonly TenantDomainInfo[]): Tenan
           <p class="none warn"><tui-icon icon="@tui.triangle-alert" />{{ 'website.canonical.gone' | transloco: { domain: s.canonicalDomain } }}</p>
         }
       </div>
+      }
     }
   `,
   styles: `

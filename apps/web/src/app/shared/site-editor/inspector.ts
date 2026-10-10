@@ -252,6 +252,7 @@ export class Inspector {
       missing: missing ?? { ar: new Set(), en: new Set() },
       issues: (s && this.state().issues().get(s.id)) || new Map(),
       readonly: this.readonly(),
+      sectionType: s?.type,
       scopeIssues: s && this.api.sectionIssues ? new Map(this.api.sectionIssues(s).map((i) => [i.path, i.code] as const)) : undefined,
     };
   });

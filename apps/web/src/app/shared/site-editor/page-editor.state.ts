@@ -115,6 +115,8 @@ export class PageEditorState {
   private savedSlug = '';
   /** the slug the save in flight carries (null: none) */
   private sentSlug: string | null = null;
+  /** the doc the save in flight carries (still on screen = nothing typed since) */
+  private sentDoc: AnyPageDoc | null = null;
   /** the address the server has (the top bar shows it while a typed one is refused) */
   readonly storedSlug = (): string => this.savedSlug;
   private pageId = 0;
@@ -317,6 +319,7 @@ export class PageEditorState {
   private body(): EditorSaveDraftRequest {
     const m = this.meta()!;
     // the scope's page document (a center's CenterPageDoc travels in the platform-shaped request: editor-api.ts)
+    this.sentDoc = this.doc();
     const body: EditorSaveDraftRequest = { draft: this.doc() as EditorSaveDraftRequest['draft'], title: m.title, nav: m.nav, langs: m.langs, legalVersion: m.legalVersion };
     // a new address, unless the server just refused that very one
     if (m.slug !== this.savedSlug && m.slug !== this.slugError()?.slug) body.slug = m.slug;
@@ -358,6 +361,7 @@ export class PageEditorState {
    * server already stored them, so this is no new change to save.
    */
   private adoptServerDraft(raw: unknown): void {
+    const clean = this.doc() === this.sentDoc;
     const serverDoc = normalizeDoc(raw, this.catalog);
     const server = new Map(serverDoc.sections.map((s) => [s.id, s] as const));
     type Video = { youtubeId: string | null; poster: unknown };
@@ -374,7 +378,7 @@ export class PageEditorState {
     });
     let next: AnyPageDoc = changed ? { ...doc, sections } : doc;
     // what else the scope's server fills in (a center: who confirmed a guardian's consent, and when)
-    const adopted = this.deps.api.adoptServerDraft?.(next, serverDoc);
+    const adopted = this.deps.api.adoptServerDraft?.(next, serverDoc, clean);
     if (adopted) next = adopted;
     if (next !== doc) this.doc.set(next);
   }

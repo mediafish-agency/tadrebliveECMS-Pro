@@ -38,16 +38,17 @@ const SOCIAL_KEYS: readonly (keyof CenterSiteSocial)[] = ['facebook', 'instagram
           <div class="heads"><h2>{{ 'website.settings.showTitle' | transloco }}</h2><div class="hint">{{ 'website.settings.showHint' | transloco }}</div></div>
         </header>
         <div class="switches">
+          @if (!canPublish() && !ro()) { <p class="perm">{{ 'website.settings.needsPublish' | transloco }}</p> }
           <label class="switch"><input tuiSwitch type="checkbox" [disabled]="ro()" [ngModel]="f.langs.includes('en')" (ngModelChange)="set({ langs: langsWith(!!$event) })"
                  [attr.data-testid]="TID.website.english" />
             <span class="sw-text">{{ 'website.settings.english' | transloco }}<small>{{ 'website.settings.englishHint' | transloco }}</small></span></label>
-          <label class="switch"><input tuiSwitch type="checkbox" [disabled]="ro()" [ngModel]="f.showFees" (ngModelChange)="set({ showFees: !!$event })"
+          <label class="switch"><input tuiSwitch type="checkbox" [disabled]="ro() || !canPublish()" [ngModel]="f.showFees" (ngModelChange)="set({ showFees: !!$event })"
                  [attr.data-testid]="TID.website.showFees" />
             <span class="sw-text">{{ 'website.settings.showFees' | transloco }}<small>{{ 'website.settings.showFeesHint' | transloco }}</small></span></label>
-          <label class="switch"><input tuiSwitch type="checkbox" [disabled]="ro()" [ngModel]="f.showSeats" (ngModelChange)="set({ showSeats: !!$event })"
+          <label class="switch"><input tuiSwitch type="checkbox" [disabled]="ro() || !canPublish()" [ngModel]="f.showSeats" (ngModelChange)="set({ showSeats: !!$event })"
                  [attr.data-testid]="TID.website.showSeats" />
             <span class="sw-text">{{ 'website.settings.showSeats' | transloco }}<small>{{ 'website.settings.showSeatsHint' | transloco }}</small></span></label>
-          <label class="switch"><input tuiSwitch type="checkbox" [disabled]="ro()" [ngModel]="f.autoPublishGroups" (ngModelChange)="set({ autoPublishGroups: !!$event })"
+          <label class="switch"><input tuiSwitch type="checkbox" [disabled]="ro() || !canPublish()" [ngModel]="f.autoPublishGroups" (ngModelChange)="set({ autoPublishGroups: !!$event })"
                  [attr.data-testid]="TID.website.autoPublish" />
             <span class="sw-text">{{ 'website.settings.autoPublish' | transloco }}<small>{{ 'website.settings.autoPublishHint' | transloco }}</small></span></label>
           <label class="switch"><input tuiSwitch type="checkbox" [disabled]="ro()" [ngModel]="f.header.staffLogin" (ngModelChange)="set({ header: { ...f.header, staffLogin: !!$event } })"
@@ -55,7 +56,7 @@ const SOCIAL_KEYS: readonly (keyof CenterSiteSocial)[] = ['facebook', 'instagram
             <span class="sw-text">{{ 'website.settings.staffLogin' | transloco }}<small>{{ 'website.settings.staffLoginHint' | transloco }}</small></span></label>
           <label class="switch"><input tuiSwitch type="checkbox" [disabled]="ro()" [ngModel]="f.poweredBy" (ngModelChange)="set({ poweredBy: !!$event })"
                  [attr.data-testid]="TID.website.settingsField('poweredBy')" />
-            <span class="sw-text">{{ 'website.settings.poweredBy' | transloco }} <bdi dir="ltr" class="brand">«{{ poweredByText }}»</bdi>
+            <span class="sw-text"><span>{{ 'website.settings.poweredBy' | transloco }} «<bdi dir="ltr" class="brand">{{ poweredByText }}</bdi>»</span>
               <small>{{ 'website.settings.poweredByHint' | transloco }}</small></span></label>
         </div>
         <ecms-link-field class="cta" [label]="'website.settings.headerCta' | transloco" [value]="f.header.cta" [readonly]="ro()" path="settings.cta"
@@ -195,6 +196,7 @@ const SOCIAL_KEYS: readonly (keyof CenterSiteSocial)[] = ['facebook', 'instagram
     .sw-text { display: flex; flex-direction: column; gap: 2px; font-weight: 500; }
     .sw-text small { color: var(--ecms-text-2); font: var(--ecms-font-caption); font-weight: 400; }
     .brand { font-weight: 400; color: var(--ecms-text-2); }
+    .perm { grid-column: 1 / -1; margin: 0; font: var(--ecms-font-caption); color: var(--ecms-warn); }
     .cta { display: block; margin-block-start: var(--ecms-space-4); }
     .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ecms-space-4) var(--ecms-space-5); align-items: start; }
     .fields .wide { grid-column: 1 / -1; }
@@ -228,6 +230,8 @@ export class WebsiteSettingsPage {
   protected readonly mapFrom = mapFrom;
 
   protected readonly ro = computed(() => !websiteAccess(this.auth.user()).edit);
+  /** what visitors see of the catalog (fees, seats, automatic publishing) is site:publish's (A5) */
+  protected readonly canPublish = computed(() => websiteAccess(this.auth.user()).publish);
   /** the form (starts from the stored settings; follows them after a save or a reload) */
   protected readonly f = linkedSignal<SettingsForm | null>(() => {
     const s = this.store.settings();

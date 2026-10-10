@@ -1,4 +1,4 @@
-import { inject, signal, type Provider } from '@angular/core';
+import { inject, signal, type Provider, type ProviderToken } from '@angular/core';
 import { catchError, map, throwError, type Observable } from 'rxjs';
 import {
   CENTER_BLOCK_CATALOG, CENTER_SITE_LIMITS, CENTER_SLUG_RE, canEditSite, canPublishSite, centerPagePath, isCenterPageKind,
@@ -14,7 +14,7 @@ import { apiCode, httpStatus } from '../../shared/site-editor/draft-saver';
 import {
   SITE_EDITOR_ACCESS, SITE_EDITOR_API, SITE_EDITOR_CATALOG, type MediaQuotaView, type SiteEditorAccess, type SiteEditorApi, type SiteEditorTexts,
 } from '../../shared/site-editor/editor-api';
-import { adoptConsentStamps, centerConsentIssues } from './consent';
+import { adoptCenterDraft, centerConsentIssues } from './consent';
 import { WebsiteApi } from './website-api';
 import { WebsiteStore } from './website.store';
 import { formatBytes } from './website-format';
@@ -100,7 +100,7 @@ export function centerEditorApi(api: WebsiteApi, ctx: CenterEditorContext): Site
     canSchedule: false,
     siteName: () => ctx.siteName(),
     sectionIssues: centerConsentIssues,
-    adoptServerDraft: adoptConsentStamps,
+    adoptServerDraft: adoptCenterDraft,
     texts: ctx.texts,
     media: {
       list: (opts) => api.media(opts),
@@ -141,6 +141,15 @@ export class StampNames {
     }
     return null;
   }
+}
+
+/**
+ * The route-level services re-provided on a component (WebsiteLayout, the page editor's page): the dialogs a screen
+ * opens get its element injector, which does not reach the route's own providers, so they are made visible there.
+ */
+export function websiteElementProviders(): Provider[] {
+  const again = <T>(token: ProviderToken<T>): Provider => ({ provide: token, useFactory: () => inject(token, { skipSelf: true }) });
+  return [again(WebsiteApi), again(WebsiteStore), again(SITE_EDITOR_API), again(SITE_EDITOR_CATALOG), again(SITE_EDITOR_ACCESS)];
 }
 
 /** The editor's providers for every /settings/website screen (website.routes.ts). */

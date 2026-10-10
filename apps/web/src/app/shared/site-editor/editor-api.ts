@@ -136,10 +136,12 @@ export interface SiteEditorApi {
   /** problems of a section the catalog's zod schema cannot see (a center: the guardian consent, `consent_missing`) */
   sectionIssues?(section: AnySection): EditorPublishIssue[];
   /**
-   * Takes what the server filled into a saved draft (besides the video posters the editor adopts itself) into the doc
-   * on screen without losing anything typed meanwhile (a center: the consent stamps); null = nothing to take.
+   * Takes the draft the server stored (its answer to a save) into the doc on screen; null = nothing to take. `clean` =
+   * nothing changed on screen since that save was sent, so the server's draft may replace it as a whole (a center: the
+   * server stamps the guardian consents); otherwise only what the server filled in, without losing what was typed
+   * meanwhile. The video posters the editor adopts itself first, in both scopes.
    */
-  adoptServerDraft?(mine: AnyPageDoc, server: AnyPageDoc): AnyPageDoc | null;
+  adoptServerDraft?(mine: AnyPageDoc, server: AnyPageDoc, clean: boolean): AnyPageDoc | null;
   readonly texts?: SiteEditorTexts;
   /**
    * The site's live SEO defaults (the SEO panel's previews: the `<title>` template, and the description and share image

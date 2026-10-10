@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, viewChild } from '@angular/core';
 import { provideTranslocoScope } from '@jsverse/transloco';
 import { SiteEditor } from '../../shared/site-editor/site-editor';
+import { websiteElementProviders } from './center-editor-api';
 import { WEBSITE_BASE } from './website-layout';
 import { WebsiteStore } from './website.store';
 
@@ -12,7 +13,7 @@ import { WebsiteStore } from './website.store';
 @Component({
   selector: 'ecms-website-page-edit',
   imports: [SiteEditor],
-  providers: [provideTranslocoScope('cms', 'website')],
+  providers: [...websiteElementProviders(), provideTranslocoScope('cms', 'website')],
   host: { class: 'fill' },
   template: `<ecms-site-editor [pageId]="pageId()" [backLink]="back" />`,
   styles: `:host { display: block; block-size: 100%; }`,

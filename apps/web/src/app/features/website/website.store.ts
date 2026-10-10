@@ -1,11 +1,10 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type {
-  CenterPublishResponse, CenterSitePageListItem, CenterSiteSettingsDto, CenterSiteSettingsWrite, CenterSiteStatus, CenterStarterResponse,
-  SiteThemeKey, ThemeContrastIssue,
+  CenterPublishResponse, CenterSitePageListItem, CenterSiteSettingsDto, CenterSiteSettingsWrite, CenterStarterResponse, SiteThemeKey, ThemeContrastIssue,
 } from '@ecms/shared';
 import { apiCode, httpStatus, isStale } from '../../shared/site-editor/draft-saver';
-import { WebsiteApi } from './website-api';
+import { WebsiteApi, type CenterSiteStatusView } from './website-api';
 
 export type WebsiteLoad = 'idle' | 'loading' | 'ready' | 'failed';
 
@@ -39,7 +38,7 @@ export const isNotImplemented = (e: unknown): boolean => httpStatus(e) === 501 |
 export class WebsiteStore {
   private readonly api = inject(WebsiteApi);
 
-  readonly status = signal<CenterSiteStatus | null>(null);
+  readonly status = signal<CenterSiteStatusView | null>(null);
   readonly settings = signal<CenterSiteSettingsDto | null>(null);
   readonly pages = signal<CenterSitePageListItem[] | null>(null);
   readonly load = signal<WebsiteLoad>('idle');
@@ -54,6 +53,11 @@ export class WebsiteStore {
   /** no page at all yet: the overview offers «إنشاء موقع مبدئي» */
   readonly empty = computed(() => this.pages() !== null && this.pages()!.filter((p) => p.status !== 'archived').length === 0);
   readonly home = computed(() => (this.pages() ?? []).find((p) => p.kind === 'home' && p.status !== 'archived') ?? null);
+  /** visitors get the 503 page (a suspended or locked center): null while it is reachable or not known */
+  readonly unavailableReason = computed(() => {
+    const a = this.status()?.availability;
+    return a && !a.available ? (a.reason ?? 'suspended') : null;
+  });
 
   private loading: Promise<void> | null = null;
 
@@ -127,10 +131,10 @@ export class WebsiteStore {
     }
   }
 
-  /** «نشر الموقع»: the settings and theme go live with the published pages (site:publish). */
-  async publishSite(): Promise<CenterPublishResponse> {
-    const r = await firstValueFrom(this.api.publishSite());
-    await this.refreshStatus();
+  /** «نشر الموقع»: the settings and theme go live with the published pages; `rollback` republishes the previous ones. */
+  async publishSite(rollback = false): Promise<CenterPublishResponse> {
+    const r = await firstValueFrom(this.api.publishSite(rollback));
+    await Promise.all([this.refreshStatus(), rollback ? this.refreshPages() : Promise.resolve()]);
     return r;
   }
 
