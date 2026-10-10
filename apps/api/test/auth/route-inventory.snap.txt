@@ -183,6 +183,7 @@ GET     /api/students/cards  tenant  can=student:read  StudentCardsController.ca
 GET     /api/subscription  tenant  access="billing"  CenterSubscriptionController.view
 GET     /api/subscription/billing  tenant  access="billing"  CenterBillingController.view
 PUT     /api/subscription/billing-details  tenant  access="billing"  CenterBillingController.details
+POST    /api/subscription/cancel  tenant  access="billing"  CenterSubscriptionController.cancel
 POST    /api/subscription/checkout  tenant  access="billing"  CenterBillingController.checkout
 POST    /api/subscription/invoices/:ref/cancel-reference  tenant  access="billing"  CenterBillingController.cancelReference
 POST    /api/subscription/invoices/:ref/pay  tenant  access="billing"  CenterBillingController.pay
