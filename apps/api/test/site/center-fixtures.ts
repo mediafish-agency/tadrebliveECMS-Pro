@@ -262,8 +262,12 @@ export const ALL_CENTER_BLOCKS = CENTER_BLOCK_TYPES;
 
 export interface DemoOptions { theme?: SiteThemeKey; english?: boolean; tenantId?: number; slug?: string; canonicalDomain?: string | null }
 
-/** The published snapshot of the demo center. */
+/** The published snapshot of the demo center (a fresh deep copy every call: specs mutate it freely). */
 export function demoPayload(o: DemoOptions = {}): CenterSitePayload {
+  return structuredClone(buildPayload(o));
+}
+
+function buildPayload(o: DemoOptions): CenterSitePayload {
   const theme = o.theme ?? 'signal';
   const tenantId = o.tenantId ?? TENANT_ID;
   const english = o.english ?? true;
