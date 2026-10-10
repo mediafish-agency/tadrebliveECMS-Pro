@@ -15,7 +15,7 @@ import { centerModel } from '../../src/site-kit/blocks/center/model.js';
 import { centerSitemapEntries, headerNav, resolveCenterRoute } from '../../src/site-kit/blocks/center/routes.js';
 import { initials } from '../../src/site-kit/blocks/center/ui.js';
 import { renderCenterPage, renderCenterPreviewDocument, renderCenterView, type CenterView } from '../../src/site-kit/center-api.js';
-import { centerFontUrl, centerTheme } from '../../src/site-kit/themes/center.js';
+import { centerFontUrl, centerFontUrls, centerTheme } from '../../src/site-kit/themes/center.js';
 import { ORIGIN, demoBlockCoverage, demoPayload, demoPages } from './center-fixtures.js';
 
 const ASSETS = { css: '/center.css?v=c0ffee00', js: '/site.js?v=abcdef01', fonts: { ar: '/media/rubik-arabic-wght-normal-X.woff2', en: '/media/rubik-latin-wght-normal-Y.woff2' } };
@@ -397,6 +397,8 @@ describe('the theme tokens reach CSS only validated', () => {
     expect(centerFontUrl(css, 'tajawal', 'en')).toBe('/media/tajawal-latin-400-normal-FDC6VRGD.woff2');
     expect(centerFontUrl(css, 'rubik', 'en')).toBe('/media/rubik-latin-wght-normal-POJ.woff2');
     expect(centerFontUrl(css, 'ibm-plex-sans-arabic', 'ar')).toBeNull();
+    const plex = 'url(./media/ibm-plex-sans-arabic-arabic-400-normal-H.woff2) url(./media/ibm-plex-sans-arabic-arabic-600-normal-L.woff2)';
+    expect(centerFontUrls(plex, 'ibm-plex-sans-arabic', 'ar')).toEqual(['/media/ibm-plex-sans-arabic-arabic-400-normal-H.woff2', '/media/ibm-plex-sans-arabic-arabic-600-normal-L.woff2']);
   });
 });
 

@@ -15,7 +15,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SITE_FONT_PAIRS, type Lang, type SiteFontPair } from '@ecms/shared';
 import type { SiteAssetUrls } from '../site-kit/api.js';
-import { centerFontUrl } from '../site-kit/themes/center.js';
+import { centerFontUrls } from '../site-kit/themes/center.js';
 
 /** The web build: WEB_DIST_DIR, else the release layout (`<release>/web`), else the repo's `apps/web/dist/web/browser`. */
 export function resolveWebDist(configured: string | undefined, here = dirname(fileURLToPath(import.meta.url))): string | null {
@@ -46,7 +46,8 @@ export function fontUrl(css: string, subset: 'arabic' | 'latin'): string | null 
 export interface CenterAssetUrls {
   css: string;
   js: string;
-  fonts: Partial<Record<SiteFontPair, Partial<Record<Lang, string>>>>;
+  /** the woff2 files each pair's pages preload per language (body weight first) */
+  fonts: Partial<Record<SiteFontPair, Partial<Record<Lang, string[]>>>>;
 }
 
 export interface WebAssets {
@@ -64,9 +65,7 @@ export function centerAssets(dir: string | null, js: string): CenterAssetUrls {
   const text = css?.toString('utf8') ?? '';
   const fonts: CenterAssetUrls['fonts'] = {};
   for (const pair of SITE_FONT_PAIRS) {
-    const ar = centerFontUrl(text, pair, 'ar');
-    const en = centerFontUrl(text, pair, 'en');
-    fonts[pair] = { ...(ar ? { ar } : {}), ...(en ? { en } : {}) };
+    fonts[pair] = { ar: centerFontUrls(text, pair, 'ar'), en: centerFontUrls(text, pair, 'en') };
   }
   return { css: css ? `/center.css?v=${sha8(css)}` : '/center.css', js, fonts };
 }

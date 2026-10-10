@@ -20,13 +20,17 @@ export const CENTER_RADIUS_PX: Readonly<Record<SiteRadius, string>> = { none: '0
 export const CENTER_DISPLAY_WEIGHT: Readonly<Record<SiteFontPair, number>> = { rubik: 600, 'ibm-plex-sans-arabic': 600, tajawal: 700 };
 
 /**
- * The woff2 file each font pair's body text uses per language (the subset a page preloads): the base names of the
- * @fontsource files center.css references (the build adds a hash: `media/<name>-<HASH>.woff2`).
+ * The woff2 files a page preloads per font pair and language: the body weight and, for a pair without a variable file,
+ * the headings' weight too (it arrives with the first batch, so the hero never re-flows when it swaps in). The base
+ * names of the @fontsource files center.css references (the build adds a hash: `media/<name>-<HASH>.woff2`).
  */
-export const CENTER_FONT_FILES: Readonly<Record<SiteFontPair, { ar: string; en: string }>> = {
-  rubik: { ar: 'rubik-arabic-wght-normal', en: 'rubik-latin-wght-normal' },
-  'ibm-plex-sans-arabic': { ar: 'ibm-plex-sans-arabic-arabic-400-normal', en: 'ibm-plex-sans-arabic-latin-400-normal' },
-  tajawal: { ar: 'tajawal-arabic-400-normal', en: 'tajawal-latin-400-normal' },
+export const CENTER_FONT_FILES: Readonly<Record<SiteFontPair, { ar: readonly string[]; en: readonly string[] }>> = {
+  rubik: { ar: ['rubik-arabic-wght-normal'], en: ['rubik-latin-wght-normal'] },
+  'ibm-plex-sans-arabic': {
+    ar: ['ibm-plex-sans-arabic-arabic-400-normal', 'ibm-plex-sans-arabic-arabic-600-normal'],
+    en: ['ibm-plex-sans-arabic-latin-400-normal', 'ibm-plex-sans-arabic-latin-600-normal'],
+  },
+  tajawal: { ar: ['tajawal-arabic-400-normal', 'tajawal-arabic-700-normal'], en: ['tajawal-latin-400-normal', 'tajawal-latin-700-normal'] },
 };
 
 export interface CenterThemeRender {
@@ -103,12 +107,16 @@ export function themeColor(t: CenterThemeTokens): string {
   return t.headerStyle === 'brand' ? t.primary : t.headerStyle === 'light' ? t.surface2 : t.surface;
 }
 
-/**
- * The font file URL a page preloads, read from the built center.css (`url(./media/tajawal-arabic-400-normal-AB12CD.woff2)`);
- * null when the build does not reference it.
- */
-export function centerFontUrl(css: string, pair: SiteFontPair, lang: 'ar' | 'en'): string | null {
-  const name = CENTER_FONT_FILES[pair][lang];
+/** The URL of one font file in the built center.css (`url(./media/tajawal-arabic-400-normal-AB12CD.woff2)`), or null. */
+function fontFileUrl(css: string, name: string): string | null {
   const m = new RegExp(`url\\(["']?\\.?/?(media/${name}(?:-[A-Za-z0-9_-]+)?\\.woff2)["']?\\)`).exec(css);
   return m ? `/${m[1]}` : null;
 }
+
+/** The font files a page of `pair` in `lang` preloads, read from the built center.css (those it does not reference left out). */
+export function centerFontUrls(css: string, pair: SiteFontPair, lang: 'ar' | 'en'): string[] {
+  return CENTER_FONT_FILES[pair][lang].map((name) => fontFileUrl(css, name)).filter((u): u is string => !!u);
+}
+
+/** The body font file of `pair` in `lang` (the first preload), or null. */
+export const centerFontUrl = (css: string, pair: SiteFontPair, lang: 'ar' | 'en'): string | null => centerFontUrls(css, pair, lang)[0] ?? null;

@@ -144,9 +144,10 @@ export function createCenterSiteHandler(deps: CenterHandlerDeps): CenterSiteHand
   };
 
   /** The center's asset URLs: center.css, site.js, the theme's font for the page's language. */
-  const assetsFor = (m: CenterModel): SiteAssetUrls => {
+  const assetsFor = (m: CenterModel): { assets: SiteAssetUrls; fontPreloads: Partial<Record<Lang, readonly string[]>> } => {
     const c = deps.assets.center ?? centerAssets(null, deps.assets.urls.js);
-    return { css: c.css, js: c.js, fonts: c.fonts[m.theme.tokens.fontPair] ?? {} };
+    const fonts = c.fonts[m.theme.tokens.fontPair] ?? {};
+    return { assets: { css: c.css, js: c.js }, fontPreloads: fonts };
   };
 
   const originOf = (m: CenterModel, hostHeader: string): string => {
@@ -208,8 +209,8 @@ export function createCenterSiteHandler(deps: CenterHandlerDeps): CenterSiteHand
       return respond(req, `${keyBase}|robots`, () => ({ status: 200, headers: { ...TEXT, 'Cache-Control': REVALIDATE }, body: robotsTxt('center', origin) }));
     }
 
-    const assets = assetsFor(m);
-    const base = { origin, site: payload, assets, platformOrigin };
+    const { assets, fontPreloads } = assetsFor(m);
+    const base = { origin, site: payload, assets, fontPreloads, platformOrigin };
     const view = (lang: Lang, v: CenterView, viewPath: string): RenderResult =>
       renderCenterView({ ...base, lang, path: viewPath, view: v, preview: false, csp: 'site' });
 

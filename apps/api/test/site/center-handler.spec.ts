@@ -26,7 +26,7 @@ const BASE = 'ecms.tadreb.live';
 const SPA = Buffer.from('<!doctype html><title>ECMS Pro</title><app-root></app-root>');
 const assets: WebAssets = {
   urls: { css: '/site.css?v=11111111', js: '/site.js?v=22222222' }, spaIndex: SPA, dir: null,
-  center: { css: '/center.css?v=33333333', js: '/site.js?v=22222222', fonts: { rubik: { ar: '/media/rubik-arabic-wght-normal-A.woff2' }, tajawal: { ar: '/media/tajawal-arabic-400-normal-B.woff2' } } },
+  center: { css: '/center.css?v=33333333', js: '/site.js?v=22222222', fonts: { rubik: { ar: ['/media/rubik-arabic-wght-normal-A.woff2'] }, tajawal: { ar: ['/media/tajawal-arabic-400-normal-B.woff2', '/media/tajawal-arabic-700-normal-C.woff2'] } } },
 };
 
 /** The in-memory platform rows. */
@@ -106,6 +106,11 @@ describe('a published center', () => {
       expect(text(a!.body)).toContain('<link rel="stylesheet" href="/center.css?v=33333333">');
     }
     expect(text((await ask('/'))!.body)).toContain('<link rel="preload" href="/media/rubik-arabic-wght-normal-A.woff2"');
+    // a pair without a variable file preloads its body AND heading weights
+    src.publish(7, demoPayload({ theme: 'fresh' }));
+    payloads.delete(7);
+    const fresh = text((await ask('/'))!.body);
+    expect(fresh).toContain('<link rel="preload" href="/media/tajawal-arabic-400-normal-B.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/media/tajawal-arabic-700-normal-C.woff2"');
   });
 
   it('a 304 for a matching If-None-Match; the canonical origin in production, the Host as sent in development', async () => {

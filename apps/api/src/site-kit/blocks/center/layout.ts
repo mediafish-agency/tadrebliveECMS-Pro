@@ -28,6 +28,8 @@ export interface CenterDocumentInput {
   main: SafeHtml;
   pageType: SitePageType;
   assets?: SiteAssetUrls;
+  /** the font files to preload per language (else `assets.fonts[lang]`) */
+  fontPreloads?: Partial<Record<Lang, readonly string[]>>;
   /** the other language's path of this page (the switch is hidden when the page is not offered there) */
   otherLangPath: string | null;
   jsonLd?: Record<string, unknown>[];
@@ -149,10 +151,10 @@ export function renderCenterDocument(d: CenterDocumentInput, now: Date = new Dat
   const body = join([header(ctx, d.otherLangPath, minimal), sent, html`<main id="main">${d.main}</main>`, footer(ctx, d.otherLangPath, now, minimal)]);
   const sprite = spriteFor(body.html);
   const assets = d.assets ?? { css: '/center.css', js: '/site.js' };
-  const font = assets.fonts?.[lang];
+  const fonts = d.fontPreloads?.[lang] ?? (assets.fonts?.[lang] ? [assets.fonts[lang]!] : []);
   const themeAttrs = m.theme.attrs;
   const head = html`<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">${centerHeadSeo(ctx, d.seo)}<meta name="theme-color" content="${themeColor(m.theme.tokens)}">${favicon(ctx)}${
-    font ? html`<link rel="preload" href="${font}" as="font" type="font/woff2" crossorigin>` : ''}<link rel="stylesheet" href="${assets.css}"><style>${trusted(m.theme.css)}</style><script src="${assets.js}" defer></script>${
+    fonts.map((f) => html`<link rel="preload" href="${f}" as="font" type="font/woff2" crossorigin>`)}<link rel="stylesheet" href="${assets.css}"><style>${trusted(m.theme.css)}</style><script src="${assets.js}" defer></script>${
     jsonLdScript([...(d.jsonLd ?? []), ...ctx.jsonLd])}`;
   const data = trusted(`<script type="application/json" id="${SITE_CONFIG_SCRIPT_ID}">${scriptJson(config)}</script><script type="application/json" id="ecms-site-texts">${
     scriptJson(centerClientTexts(lang))}</script><script type="application/json" id="ecms-site-api">${scriptJson(CENTER_CLIENT_API)}</script>`);

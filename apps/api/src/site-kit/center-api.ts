@@ -51,8 +51,13 @@ interface CenterRenderBase {
   origin: string;
   /** the published snapshot (live), or one A5 built from the drafts (preview) */
   site: CenterSitePayload;
-  /** omitted = `/site.css` and `/site.js` unversioned (the preview) */
+  /** omitted = `/center.css` and `/site.js` unversioned (the preview); `fonts[lang]` = the one font preload */
   assets?: SiteAssetUrls;
+  /**
+   * S2 addition (optional): the font files to preload per language (the theme's pair: its body and heading weights),
+   * in place of `assets.fonts`; ecms-site passes them from the built center.css (site/assets.ts centerAssets)
+   */
+  fontPreloads?: Partial<Record<Lang, readonly string[]>>;
   /** the platform's origin, for «Powered by tadreb.live» (poweredByHref); default https://ecms.tadreb.live */
   platformOrigin?: string;
 }
@@ -118,7 +123,7 @@ export function renderCenterView(input: CenterViewRenderInput): RenderResult {
   if (v.status === 404) pageType = 'not-found';
   else if (v.status === 503) pageType = 'error';
   const html = renderCenterDocument({
-    ctx, main: v.main, pageType, assets: input.assets, otherLangPath: v.otherLangPath, jsonLd: v.jsonLd, minimal: v.status === 503,
+    ctx, main: v.main, pageType, assets: input.assets, fontPreloads: input.fontPreloads, otherLangPath: v.otherLangPath, jsonLd: v.jsonLd, minimal: v.status === 503,
     seo: { title: v.title, description: v.description, path: input.path, alternates: v.alternates, ogType: v.ogType, ogImageMediaId: v.ogImageMediaId, noindex: v.noindex },
   });
   const headers = liveHeaders(ctx.needs, v.noindex);
@@ -179,7 +184,7 @@ function renderPage(input: CenterPageRenderInput | CenterPreviewRenderInput): Re
   const noindex = page.seo.noindex;
   const jsonLd = page.kind === 'home' ? [educationalOrganization(ctx), centerWebsite(ctx)] : page.kind === 'about' || page.kind === 'contact' ? [educationalOrganization(ctx)] : [];
   const html = renderCenterDocument({
-    ctx, main: composed.html, pageType: PAGE_TYPES[page.kind], assets: input.assets, otherLangPath, jsonLd,
+    ctx, main: composed.html, pageType: PAGE_TYPES[page.kind], assets: input.assets, fontPreloads: input.fontPreloads, otherLangPath, jsonLd,
     seo: {
       title: lt(page.seo.title, lang) || (page.kind === 'home' ? '' : title), description: lt(page.seo.description, lang), path: input.path, alternates,
       ogType: 'website', ogImageMediaId: page.seo.ogImageMediaId, noindex,
