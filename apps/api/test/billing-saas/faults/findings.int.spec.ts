@@ -12,15 +12,21 @@
  *         Odoo answer `paid` (money + credit note): ECMS grants the whole period for part of the price;
  *  R1-F8  (it.fails) retention: a failed / dead upsert_customer or send_notification keeps the center's personal data
  *         for 400 days (only done ops are scrubbed after 30);
+ *  R1-F9  (it.fails) an offer interrupted by billing off / the kill switch / the allowlist keeps its age: back on, a center
+ *         is restricted at once although it could not pay during the interruption;
+ *  R1-F10 a failed billing / lifecycle job logged the error's whole message — a DrizzleQueryError carries the query's
+ *         parameters: the invoice PDF link's access token, the owner's phone and details — FIXED (loggableError);
  *  B3 residual "a renewal paid after its whole period elapsed": applied as invoiced (full access meant no lost days), the
  *         subscription is past_due again at once with the next renewal issued, and NOT restricted before that renewal was
  *         offered 3 days — documented, safe.
  */
 import { CALLBACK_SECRET, CLIENT_SECRET, PUBLIC_KEY, startBillingHarness } from '../harness.js';
+import { Logger } from '@nestjs/common';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
 import { API, addDays, cairoToday, type OdooEnvironment } from '@ecms/shared';
 import { invoiceById, invoiceByRef } from '../../../src/commerce/billing/apply.js';
+import { BillingJobs } from '../../../src/commerce/billing/billing-jobs.js';
 import { purgeBillingTables } from '../../../src/commerce/billing/billing-retention.js';
 import { BillingWorker } from '../../../src/commerce/billing/billing-worker.js';
 import { CenterBillingService } from '../../../src/commerce/billing/center-billing.service.js';
@@ -34,6 +40,7 @@ import { putSetting } from '../../../src/commerce/settings/platform-settings.js'
 import { env } from '../../../src/config/env.js';
 import { platformDb } from '../../../src/db/platform-db.js';
 import { opsAlerts, saasBillingOps } from '../../../src/db/platform.schema.js';
+import { jobStatuses } from '../../../src/platform/job-status.js';
 
 const h = await startBillingHarness();
 
@@ -278,5 +285,87 @@ describe.skipIf(!h.up)('R1 findings (repros)', () => {
     } finally {
       await saveOdooCredentials({ publicKey: PUBLIC_KEY, secret: CLIENT_SECRET, callbackSecret: CALLBACK_SECRET }, platformDb());
     }
+  }, 60_000);
+
+  /**
+   * FINDING R1-F9: RESTRICT_OK counts the offer's age from `offered_at` only. When billing was switched off (or the kill
+   * switch was on, or the center left billing.testTenantIds) the owner had no way to pay — «الدفع الآن» is not offered,
+   * invoicePayable() is false — yet the days still count: back on, the next tick restricts at once. Proposed: an offer
+   * counts from max(offered_at, the moment billing became usable for the center again) — e.g. reset `offered_at` of the open
+   * invoices (and a trial's pay_offered_at) when billing is enabled / the kill switch lifted, or keep a billing_cursor
+   * `usable_since` that RESTRICT_OK reads.
+   */
+  it.fails('R1-F9: billing off for 4 days, back on: no restriction before the invoice was offered again for 3 days', async () => {
+    const lc = h.app.get(LifecycleService, { strict: false });
+    const c = await openInvoice();
+    const today = cairoToday();
+    await platformDb().execute(sql`update subscriptions set state = 'past_due', trial_ends_at = ${addDays(today, -6)}::date, grace_ends_at = ${addDays(today, -1)}::date
+      where id = ${c.subscriptionId}`);
+    await platformDb().execute(sql`update billing_invoices set offered_at = now() - interval '5 days', pay_clicked_at = null where id = ${c.id}`);
+    // billing was switched off from 4 days ago until now: the owner saw «التواصل معنا», no way to pay
+    await putSetting('billing', { enabled: false, testTenantIds: [] }, platformDb());
+    expect((await billing.view(c.tenantId)).openInvoice?.payable).toBe(false);
+    await lc.tick(new Date());
+    expect((await h.subscriptionOf(c.subscriptionId)).state).toBe('past_due');
+    // switched on again now
+    await putSetting('billing', { enabled: true, testTenantIds: [] }, platformDb());
+    await h.app.get(OdooService).ping();
+    await lc.tick(new Date());
+    expect((await h.subscriptionOf(c.subscriptionId)).state).toBe('past_due'); // today: read_only at once
+  }, 60_000);
+
+  it('R1-F10: a failed billing job never logs a query\'s parameters (the PDF link\'s token) nor keeps them in /admin/health', async () => {
+    const lines: string[] = [];
+    const cap = (...a: unknown[]) => lines.push(JSON.stringify(a));
+    Logger.overrideLogger(['log', 'error', 'warn', 'debug', 'verbose']);
+    Logger.overrideLogger({ log: cap, error: cap, warn: cap, debug: cap, verbose: cap });
+    const c = await openInvoice();
+    h.odoo.fake.callbackSettings.hold = true; // the nightly run finds the payment
+    h.odoo.fake.pay(c.ref);
+    const token = h.odoo.fake.invoices.get(c.ref)!.token;
+    await platformDb().execute(sql.raw(`
+      create or replace function r1_fail() returns trigger language plpgsql as $$
+      begin raise exception 'r1 injected' using errcode = '40001'; end $$;
+      drop trigger if exists r1_fail on billing_invoices;
+      create trigger r1_fail before update on billing_invoices for each row when (new.pdf_url is distinct from old.pdf_url) execute function r1_fail();`));
+    const jobs = h.app.get(BillingJobs);
+    try {
+      (jobs as unknown as { every(name: string, ms: number, fn: () => Promise<unknown>): void }).every('r1-reconcile', 10, () => h.app.get(BillingReconciler).run());
+      for (let i = 0; i < 100 && !jobStatuses().find((j) => j.name === 'r1-reconcile')?.lastRunAt; i++) await new Promise((r) => setTimeout(r, 20));
+    } finally {
+      jobs.onModuleDestroy();
+      await platformDb().execute(sql`drop trigger if exists r1_fail on billing_invoices`);
+    }
+    const status = jobStatuses().find((j) => j.name === 'r1-reconcile');
+    expect(status?.ok).toBe(false); // it did fail…
+    expect(lines.join('\n')).toContain('billing job failed');
+    expect(lines.join('\n')).not.toContain(token); // …without the token
+    expect(lines.join('\n')).not.toMatch(/access_token/);
+    expect(status?.error ?? '').not.toMatch(/access_token/);
+  }, 60_000);
+
+  it('R1-F10: a failed renewal never logs the owner\'s phone / details (the upsert_customer op\'s parameters)', async () => {
+    const lines: string[] = [];
+    const cap = (...a: unknown[]) => lines.push(JSON.stringify(a));
+    Logger.overrideLogger(['log', 'error', 'warn', 'debug', 'verbose']);
+    Logger.overrideLogger({ log: cap, error: cap, warn: cap, debug: cap, verbose: cap });
+    const { month } = await h.prices();
+    // no billing details: the renewal makes them out of the center's names and the owner's phone (an upsert_customer op)
+    const c = await h.center({ state: 'active', currentPeriodEnd: addDays(cairoToday(), 3), phone: '01077788899' });
+    await platformDb().execute(sql`update subscriptions set price_id = ${month}, period = 'month', trial_ends_at = null where id = ${c.subscriptionId}`);
+    await platformDb().execute(sql.raw(`
+      create or replace function r1_fail() returns trigger language plpgsql as $$
+      begin raise exception 'r1 injected' using errcode = '40001'; end $$;
+      drop trigger if exists r1_fail on billing_ops;
+      create trigger r1_fail before insert on billing_ops for each row when (new.kind = 'upsert_customer') execute function r1_fail();`));
+    try {
+      await h.app.get(LifecycleService, { strict: false }).tick(new Date());
+    } finally {
+      await platformDb().execute(sql`drop trigger if exists r1_fail on billing_ops`);
+    }
+    const text = lines.join('\n');
+    expect(text).toContain('renewal failed');
+    expect(text).not.toContain('+201077788899');
+    expect(text).not.toContain('01077788899');
   }, 60_000);
 });
