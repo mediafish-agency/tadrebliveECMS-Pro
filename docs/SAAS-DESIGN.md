@@ -589,7 +589,7 @@ The NOWAIT preamble covers `groups` and `teachers`, which the new FKs reference.
 
 ### 3.1 Addons (existing `addons_path` families, with their own git history)
 
-**A. `$O/mediafish/mediafish_accounting/mf_ecms_billing_api`**
+**A. `$O/mediafish/mediafish_ecms_app/mf_ecms_billing_api`**
 - **Depends on** `account`, `account_payment`, `payment` and `portal`. `l10n_eg` and `mf_payment_fawry` are *soft* dependencies detected at runtime, so CI can use `payment_demo` (**[v]** present in `odoo/addons`).
 - **Skeleton** copied from `mf_lms_api_developer`:
   - the controller's 7-step validation (`controllers/developer_api.py:78-136`);
@@ -610,7 +610,7 @@ The NOWAIT preamble covers `groups` and `teachers`, which the new FKs reference.
   - `account.move.ecms_invoice_ref` (unique where set), `ecms_period_start/end`, `ecms_return_url`, `ecms_environment`, `ecms_notified_state`.
   - `product.template.ecms_product_code`.
 
-**B. `$O/mediafish/mediafish_mobile_apps/mf_ecms_billing_otp`** (bridge)
+**B. `$O/mediafish/mediafish_ecms_app/mf_ecms_billing_otp`** (bridge)
 - **Depends on** `mf_ecms_billing_api` and `mf_mobile_app_otp`.
 - **Ports the two senders:**
   - SMS through `mf.mobile_app._get_otp_sms_api(company)` and `send_sms`. The body comes from ECMS (`platform_settings.otp.smsTemplate`).
@@ -1416,7 +1416,7 @@ The live Odoo is the production LMS (`api.tadreb.live`), so:
 | **W1 admin console** | `core/auth/**`, `core/layout/{menu,sidebar,topbar}.ts`, `features/platform-admin/**` → `features/admin/{dashboard,centers,plans,subscriptions,leads,signups,settings,staff,audit,health}/**`, `public/i18n/platform/**`. **Not** `features/auth/login.page.*`. | Console under `/admin`, `PLATFORM_HOME`, menus, every module except content; plan selects replaced in create-center and center-detail | L |
 | **W2 CMS editor** | `apps/web/src/app/shared/site-editor/**`, `features/admin/content/**`, `public/i18n/cms/**` | §5.3 | L |
 | **W3 signup and center trial UX** | `features/signup/**`, `features/subscription/**` (the top-level page), `features/settings/center/subscription.section.ts` (a link only), `features/settings/center-settings.page.ts` (section registry, Phase 1), `core/layout/subscription-banner.ts`, `features/auth/login.page.*` (handoff fragment and `replaceState`, phone prefill), `core/http/public-link.ts`, `public/i18n/{signup,subscription}/**` | The wizard; the trial banner; the subscription page (trial view, where «الاشتراك الآن» shows «التواصل معنا» while billing is off) | M |
-| **O1 Odoo channel** (Odoo repo) | `$O/mediafish/mediafish_accounting/mf_ecms_billing_api/**` (authentication, dispatch, idempotency, redacted audit, environments, `ping` with `portal_payment_enabled`), `$O/mediafish/mediafish_mobile_apps/mf_ecms_billing_otp/**` (`send_otp` with a key per send and no code or hash stored), their tests and `docs/API.md` | The Phase 1 rows of §3.1–3.3 | M |
+| **O1 Odoo channel** (Odoo repo) | `$O/mediafish/mediafish_ecms_app/mf_ecms_billing_api/**` (authentication, dispatch, idempotency, redacted audit, environments, `ping` with `portal_payment_enabled`), `$O/mediafish/mediafish_ecms_app/mf_ecms_billing_otp/**` (`send_otp` with a key per send and no code or hash stored), their tests and `docs/API.md` | The Phase 1 rows of §3.1–3.3 | M |
 | **Q1 QA** | `e2e/{marketing,signup,find-center,admin-console,admin-cms,route-move,links-regression,site-internal}.spec.ts`, `e2e/helpers/**`, a Playwright project for :4400, `scripts/test/{lighthouse,axe,visual}.mjs` | §Tests below | M |
 
 **Phase 1 endpoints.**
@@ -1738,4 +1738,4 @@ Any host:
 - `/home/mohamed/ecms-wt/int/apps/api/src/core/tenancy/tenant-context.ts` and `/home/mohamed/ecms-wt/int/apps/api/src/registry/scope.ts` (`runInPlatformTx()`, after-commit for platform writes), with `/home/mohamed/ecms-wt/int/apps/api/src/core/tenancy/host.ts` and `/home/mohamed/ecms-wt/int/apps/api/src/auth/guards/route-kind.guard.ts` (public paths for the callback, RUM and collect)
 - `/home/mohamed/ecms-wt/int/deploy/Caddyfile`, split into `deploy/caddy/*.caddy` (`/__site` block, `@asset not path */`, `/downloads`, center `/__preview`), plus `/home/mohamed/ecms-wt/int/scripts/deploy.sh` and the new `scripts/deploy-caddy.sh` (rollback order and marker)
 - `/home/mohamed/ecms-wt/int/apps/web/src/app/app.config.ts`, with `app.routes.ts` and `core/auth/landing.ts` (`APP_BASE_HREF` factory, `/admin`, top-level `subscription`, platform-only `/signup`)
-- `/mnt/D/Dev27/odoo19/mediafish/mediafish_lms/mf_lms_api_developer/controllers/developer_api.py` (pattern for the new `mediafish_accounting/mf_ecms_billing_api`, with redaction and the `send_otp` idempotency exception), with `/mnt/D/Dev27/odoo19/odoo/addons/account_payment/models/account_move.py` (pay-button gating) and `/mnt/D/Dev27/odoo19/mediafish/mediafish_mobile_apps/mf_mobile_app_otp/models/mf_mobile_app.py` (OTP helpers for the bridge)
+- `/mnt/D/Dev27/odoo19/mediafish/mediafish_lms/mf_lms_api_developer/controllers/developer_api.py` (pattern for the new `mediafish_ecms_app/mf_ecms_billing_api`, with redaction and the `send_otp` idempotency exception), with `/mnt/D/Dev27/odoo19/odoo/addons/account_payment/models/account_move.py` (pay-button gating) and `/mnt/D/Dev27/odoo19/mediafish/mediafish_mobile_apps/mf_mobile_app_otp/models/mf_mobile_app.py` (OTP helpers for the bridge)
