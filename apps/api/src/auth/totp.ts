@@ -107,15 +107,17 @@ export function verifyTotp(secret: string, code: string, nowMs: number, lastStep
   if (!key || !/^\d{6}$/.test(code)) return { ok: false, reason: 'invalid' };
   const now = totpStep(nowMs);
   const given = Buffer.from(code, 'utf8');
-  let matched: number | null = null;
+  let fresh: number | null = null;
+  let used = false;
   for (let step = now - TOTP_WINDOW; step <= now + TOTP_WINDOW; step++) {
-    const expected = Buffer.from(hotp(key, step), 'utf8');
-    // every candidate is compared (timingSafeEqual runs first); the earliest match is kept
-    if (timingSafeEqual(expected, given) && matched === null) matched = step;
+    // every candidate is compared (timingSafeEqual runs first); the earliest step not used yet wins
+    const same = timingSafeEqual(Buffer.from(hotp(key, step), 'utf8'), given);
+    if (!same) continue;
+    if (lastStep !== null && step <= lastStep) used = true;
+    else if (fresh === null) fresh = step;
   }
-  if (matched === null) return { ok: false, reason: 'invalid' };
-  if (lastStep !== null && matched <= lastStep) return { ok: false, reason: 'replayed' };
-  return { ok: true, step: matched };
+  if (fresh !== null) return { ok: true, step: fresh };
+  return { ok: false, reason: used ? 'replayed' : 'invalid' };
 }
 
 /** `otpauth://totp/ECMS%20Pro:<email>?secret=…&issuer=ECMS%20Pro&algorithm=SHA1&digits=6&period=30` (Key Uri Format). */

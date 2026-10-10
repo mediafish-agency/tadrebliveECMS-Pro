@@ -22,7 +22,7 @@
  * platform_audit rows (never a code, a secret or a hash): auth.totp_enabled, auth.totp_disabled,
  * auth.totp_recovery_regenerated, auth.totp_recovery_used, auth.totp_failed, staff.totp_reset.
  */
-import { HttpException, Injectable } from '@nestjs/common';
+import { HttpException, Injectable, Logger } from '@nestjs/common';
 import {
   TOTP_REQUIRED_ROLES, isPlatformRole, type L, type PlatformTotpErrorCode, type PlatformTotpRecoveryCodes, type PlatformTotpSetupResponse,
   type PlatformTotpStatus,
@@ -44,6 +44,8 @@ import {
   RECOVERY_CODE_COUNT, hashRecoveryCodes, matchRecoveryCode, newRecoveryCodes, newTotpSecret, openTotpState, otpauthUrl, parseSecondFactor,
   sealTotpState, verifyTotp, type SecondFactor,
 } from './totp.js';
+
+const log = new Logger('Totp');
 
 /* ------------------------------------------------------------------ errors */
 
@@ -162,7 +164,10 @@ async function verifyAndConsume(conn: PlatformConn, row: TotpRow, factor: Exclud
   const box = secretBox();
   const opened = openTotpState(box, row.id, row.totpSealed);
   // the state does not open (no ECMS_SECRET_KEY, a key rotated away): only recovery codes can sign in now
-  if (!opened) return { ok: false, replayed: false };
+  if (!opened) {
+    log.warn(`the TOTP state of platform admin ${row.id} does not open (ECMS_SECRET_KEY missing or rotated away): only recovery codes work`);
+    return { ok: false, replayed: false };
+  }
   const check = verifyTotp(opened.state.secret, factor.code, now, opened.state.lastStep);
   if (!check.ok) return { ok: false, replayed: check.reason === 'replayed' };
   const resealed = sealTotpState(box, row.id, { ...opened.state, lastStep: check.step });

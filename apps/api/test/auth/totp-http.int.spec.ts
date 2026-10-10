@@ -413,6 +413,38 @@ describe.skipIf(!h)('two-step verification of the platform staff (HTTP)', () => 
     }
   });
 
+  it('ECMS_SECRET_KEY rotation: an old key still opens (and the state is resealed with the new one); with the key gone only recovery codes sign in', async () => {
+    const m = await h!.addStaff('accounting', 'rotate');
+    const { secret, recovery } = await enrol(m);
+    seen.push(secret, ...recovery);
+    const NEW_KEY = Buffer.alloc(32, 12).toString('base64');
+    const kidOf = async () => (await row(m.id)).totpSealed!.split('.')[1];
+    const oldKid = await kidOf();
+    try {
+      // rotated: the old key is kept for opening (ECMS_SECRET_KEYS_OLD)
+      setSecretBoxForTests(createSecretBox(NEW_KEY, [KEY]));
+      tick();
+      expect((await login(m, totpCode(secret))).status).toBe(200);
+      const newKid = await kidOf();
+      expect(newKid).not.toBe(oldKid);
+      expect(newKid).toBe(createSecretBox(NEW_KEY).currentKid);
+      // the old key dropped too early, or no key at all: TOTP codes fail, a recovery code still signs in
+      setSecretBoxForTests(createSecretBox(Buffer.alloc(32, 13).toString('base64')));
+      tick();
+      expect((await login(m, totpCode(secret))).body.code).toBe('totp_invalid');
+      expect((await login(m, recovery[0]!)).status).toBe(200);
+      setSecretBoxForTests(createSecretBox(null));
+      expect((await login(m, recovery[1]!)).status).toBe(200);
+      // nothing new can be set up without a key
+      const other = await h!.addStaff('sales', 'nokey');
+      const noKey = await h!.call<Err>('POST', T.setup, { token: other.token });
+      expect(noKey.status).toBe(503);
+      expect(noKey.body.code).toBe('secret_server_key_missing');
+    } finally {
+      setSecretBoxForTests(createSecretBox(KEY));
+    }
+  });
+
   it('the server\'s last resort (platform-admin.js reset-totp): TOTP off, lock lifted, sessions revoked, audited', async () => {
     const m = await h!.addStaff('owner', 'cli');
     const { secret, recovery } = await enrol(m);
