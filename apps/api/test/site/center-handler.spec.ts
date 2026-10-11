@@ -248,12 +248,15 @@ describe('an unavailable center (A5\'s rule: status ≠ active, or access billin
       for (const path of ['/', '/courses', '/courses/math-sec3', '/p/nope', '/en/about']) {
         const a = (await ask(path))!;
         expect(a.status, `${row.status} ${path}`).toBe(503);
+        // HTML: Caddy passes this 503 through; a text/plain 503 would be taken for ecms-site failing (fail-open)
+        expect(a.headers['Content-Type']).toBe('text/html; charset=utf-8');
         expect(a.headers['Retry-After']).toBe('3600');
         expect(a.headers['X-Robots-Tag']).toBe('noindex');
         expect(a.headers['Cache-Control']).toBe('no-store');
         expect(text(a.body)).toContain(path.startsWith('/en') ? 'website is not available right now' : 'موقع المركز غير متاح الآن');
       }
-      expect((await ask('/sitemap.xml'))!.status).toBe(503);
+      const sitemap = (await ask('/sitemap.xml'))!;
+      expect([sitemap.status, sitemap.headers['Content-Type'], sitemap.headers['Retry-After']]).toEqual([503, 'text/html; charset=utf-8', '3600']);
       expect((await ask('/robots.txt'))!.status).toBe(200);
       expect(await ask('/r/receipt-token')).toBeNull();
       expect(await ask('/admin/login')).toBeNull();

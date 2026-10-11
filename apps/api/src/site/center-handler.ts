@@ -214,7 +214,8 @@ export function createCenterSiteHandler(deps: CenterHandlerDeps): CenterSiteHand
 
     if (locked) {
       const lang: Lang = path === '/en' || path.startsWith('/en/') ? (m.langs.includes('en') ? 'en' : 'ar') : 'ar';
-      if (path === '/sitemap.xml') return { status: 503, headers: { ...TEXT, 'Cache-Control': 'no-store', 'Retry-After': '3600', [SITE_RENDERER_HEADER]: SITE_RENDERER_VALUE }, body: 'Service Unavailable' };
+      // the sitemap too answers the 503 PAGE (HTML): Caddy treats a text/plain 503 as ecms-site failing (deploy/caddy/
+      // center.caddy @centerSiteFailedPlain → the SPA's index.html), never a deliberate 503
       return respond(req, null, () => {
         const r = view(lang, { kind: 'unavailable' }, path);
         return { status: r.status, headers: r.headers, body: r.html };
