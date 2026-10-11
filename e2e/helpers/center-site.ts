@@ -9,15 +9,31 @@
  * a custom /p/faq page) + English when asked; every page published, the site switched on and published.
  * setSiteTheme(): «التصميم» → a theme (the save resets its tokens), then «نشر الموقع».
  */
-import { expect } from '@playwright/test';
+import { expect, request as pwRequest } from '@playwright/test';
 import {
   API, CMS_IF_MATCH_HEADER, cmsRevTag, newCenterSection, cairoToday,
   type CenterPageDoc, type CenterPageKind, type CenterSection, type CenterSitePageDto, type CenterSitePageListItem, type CenterSiteSettingsDto,
   type CenterSiteSettingsWrite, type CenterSiteStatus, type CollectPaymentResponse, type L, type Lang, type ReceiptData, type ResultsLinkResponse,
-  type ScheduleSlot, type SiteThemeKey,
+  type ScheduleSlot, type SiteThemeKey, SITE_RENDERER_HEADER,
 } from '@ecms/shared';
-import { Api, provisionCenter, runStamp, uniqueMobile, type DoorCenter } from './door.js';
+import { Api, DOOR, centerAt, provisionCenter, runStamp, uniqueMobile, type DoorCenter } from './door.js';
 import { png } from './png.js';
+
+/**
+ * Whether the door runs the centers in Phase 3's state (`ECMS_CENTER=center_site`): a center host's `/` is answered
+ * by ecms-site (its fail-open answer carries X-ECMS-Renderer), not by Caddy's SPA as in Release 0 (`center`, the
+ * state production ships until the switch commit; docs/OPS.md §4.7).
+ */
+export async function centerSiteDoor(): Promise<boolean> {
+  const ctx = await pwRequest.newContext();
+  try {
+    const res = await ctx.get(`${centerAt('q3-mode-check')}/`, { maxRedirects: 0, failOnStatusCode: false });
+    return res.headers()[SITE_RENDERER_HEADER.toLowerCase()] !== undefined;
+  } finally {
+    await ctx.dispose();
+  }
+}
+export const CENTER_SITE_DOOR_HINT = `the door at ${DOOR.url} runs the centers in Release 0's state: start it with ECMS_CENTER=center_site e2e/helpers/stack.sh up (docs/QA.md §6)`;
 
 export const THEMES = ['signal', 'academic', 'fresh', 'minimal'] as const satisfies readonly SiteThemeKey[];
 

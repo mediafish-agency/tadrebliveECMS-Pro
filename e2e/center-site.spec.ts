@@ -36,7 +36,7 @@ import {
   type CenterSection, type CenterSitePageDto, type CmsPreviewTokenResponse, type TenantDomainInfo,
 } from '@ecms/shared';
 import { Api, DOOR, freshPage, ownerApi, provisionCenter, runStamp, signIn, uniqueMobile, type DoorCenter, type Watch } from './helpers/door.js';
-import { SITE_PHONES, THEMES, buildCenterSite, putSettings, savePublishPage, setSiteTheme, sitePaths, type CenterSite } from './helpers/center-site.js';
+import { CENTER_SITE_DOOR_HINT, SITE_PHONES, THEMES, buildCenterSite, centerSiteDoor, putSettings, savePublishPage, setSiteTheme, sitePaths, type CenterSite } from './helpers/center-site.js';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -102,6 +102,7 @@ const sameBytes = async (res: { body(): Promise<Buffer> }, label: string) => {
 
 test.beforeAll(async () => {
   test.setTimeout(4 * 60_000);
+  test.skip(!(await centerSiteDoor()), CENTER_SITE_DOOR_HINT);
   owner = await ownerApi();
   site = await buildCenterSite(owner, { theme: 'signal', nameAr: 'مركز المستقبل التعليمي', nameEn: 'Al-Mostaqbal Learning Center' });
   fresh = await provisionCenter(owner, { nameAr: 'مركز بلا موقع' });

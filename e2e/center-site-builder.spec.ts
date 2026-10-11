@@ -16,12 +16,16 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { API, TID, type CenterSitePageDto, type CenterSitePageListItem, type CenterSiteSettingsDto } from '@ecms/shared';
 import { Api, freshPage, ownerApi, provisionCenter, runStamp, signIn, uniqueMobile } from './helpers/door.js';
-import { savePublishPage } from './helpers/center-site.js';
+import { CENTER_SITE_DOOR_HINT, centerSiteDoor, savePublishPage } from './helpers/center-site.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = resolve(ROOT, '.tmp/qa/center-site-builder');
 const PLATFORM_DB = process.env['E2E_PLATFORM_DB'] ?? 'ecms_platform_e2e';
 mkdirSync(SHOTS, { recursive: true });
+
+test.beforeAll(async () => {
+  test.skip(!(await centerSiteDoor()), CENTER_SITE_DOOR_HINT);
+});
 
 function psql(db: string, sql: string): string {
   if (!/^ecms_[a-z0-9_]+$/.test(db)) throw new Error(`db ${db}`);
