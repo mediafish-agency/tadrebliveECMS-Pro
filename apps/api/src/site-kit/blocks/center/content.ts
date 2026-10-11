@@ -41,7 +41,9 @@ export const renderAbout: CenterBlockRenderer<'about'> = ({ s, ctx, band, varian
 export const renderRichText: CenterBlockRenderer<'rich-text'> = ({ s, ctx, band, variant }) => {
   const body = lt(ctx, s.data.body);
   if (!body) return html``;
-  const open = sectionOpen(s.id, s.anchor, { cls: `c-rich rich-${variant}`, band, label: ctx.page ? lt(ctx, ctx.page.title) || null : null, spacing: s.design?.spacing });
+  // prose without a title of its own: no region landmark (named after the page, it read like the page's other
+  // sections — a FAQ titled like its page, a second prose section: axe landmark-unique)
+  const open = sectionOpen(s.id, s.anchor, { cls: `c-rich rich-${variant}`, band, label: null, spacing: s.design?.spacing });
   return html`${open}<div class="wrap"><div class="prose${variant === 'wide' ? ' prose-wide' : ''}">${md(ctx, body, `${s.id}-`)}</div></div></section>`;
 };
 

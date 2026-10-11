@@ -130,12 +130,26 @@ describe('every page and view, in every theme, Arabic and English', () => {
     // «عن المركز» page whose about block says «عن المركز»): the head's h1 and the section's title read the same
     const about = site.pages.find((p) => p.kind === 'about')!;
     about.title = { ar: 'عن مركز النور', en: 'About Al Nour' };
+    // a custom «الأسئلة الشائعة» page: its FAQ titled like the page, then two prose sections (the door's /p/faq: axe
+    // landmark-unique on the prose, which was named after the page)
+    const camp = site.pages.find((p) => p.kind === 'custom')!;
+    const faqTitle = { ar: 'الأسئلة الشائعة', en: 'FAQ' };
+    const sec = (type: string, id: string, data: Record<string, unknown>) => ({ id, type, variant: type === 'faq' ? 'accordion' : 'narrow', data });
+    site.pages.push({
+      ...camp, id: 99, slug: 'faq', title: faqTitle,
+      doc: { ...camp.doc, sections: [
+        sec('faq', 'faq0001', { title: faqTitle, jsonLd: false, items: [{ q: { ar: 'سؤال؟', en: 'Q?' }, a: { ar: 'جواب.', en: 'A.' } }] }),
+        sec('rich-text', 'rich0001', { body: { ar: '**مواعيد العمل:** يوميًا.', en: '**Hours:** daily.' } }),
+        sec('rich-text', 'rich0002', { body: { ar: 'نص آخر.', en: 'More text.' } }),
+      ] } as never,
+    });
     let checked = 0;
     for (const lang of ['ar', 'en'] as const) {
       for (const page of site.pages) {
         const r = live(site, page, lang);
         const names = landmarks(r.html);
         expect(names.filter((n, i) => names.indexOf(n) !== i), `${lang} ${page.kind} ${page.slug}`).toEqual([]);
+        if (page.slug === 'faq' && lang === 'ar') expect(names).toContain('section:الأسئلة الشائعة'); // the FAQ itself
         expect(r.html).not.toMatch(/<section class="page-head[^"]*"[^>]*aria-label/);
         checked++;
       }
