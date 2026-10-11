@@ -1,0 +1,524 @@
+/**
+ * Q3 — the centers' websites through the front door in production's Phase 3 state (docs/SAAS-DESIGN.md §6, §9
+ * «Phase 3»; docs/CONTRACTS.md «Phase 3»; docs/OPS.md §4.7 / §12.5). Needs the door in `center_site` mode:
+ *
+ *   ECMS_CENTER=center_site E2E_PLATFORM_DB=… ECMS_DOOR_PORT=… bash e2e/helpers/stack.sh up
+ *   npx playwright test --project=front-door e2e/center-site.spec.ts      (same env: the spec restarts ecms-site)
+ *
+ * On a center whose website is built and published through the real API (helpers/center-site.ts):
+ *  1. every page, Arabic and English, in each of the 4 themes (switched through the API + «نشر الموقع»): 200 from
+ *     ecms-site, the theme applied, `<html lang dir>`, 0 console errors, 0 CSP violations, NO request to any other host
+ *     (Google, Facebook, YouTube…) — the published 404 too;
+ *  2. the map and the video load only after a click (and their frames are allowed by the page's CSP);
+ *  3. the contact phones read as Egyptians write them («010 1234 5678», left to right) and dial E.164;
+ *  4. the inquiry form with JS (time trap, JSON) and without JS (form post → 303 `?sent=1`), both in «طلبات الالتحاق»;
+ *     `/login` signs in to `/admin/`;
+ *  5. the staff and public links unchanged: /pos, /kiosk, /r/<token>, /s/<token>, /print/* (Caddy's SPA);
+ *  6. a center WITHOUT a published site (fresh; switched on but never published): its `/` and every site path are the
+ *     SPA's index.html byte for byte, robots `Disallow: /` — also with ecms-site STOPPED (Caddy's fail-open; the test
+ *     brings it back through stack.sh with helpers/pool-probe.mjs preloaded) and, on a published center, when the
+ *     renderer THROWS (the probe's fault: `<probe dir>/faults.json`) or the snapshot is one it refuses;
+ *  7. a locked (access billing_only) and a suspended center → the 503 page (Retry-After, noindex, the center's text);
+ *  8. `/__site/*` is a 404 on center hosts and a custom domain; robots / sitemap per host;
+ *  9. a custom domain serves the site; «تعيينه نطاقًا أساسيًا للموقع» in the builder + «نشر الموقع» moves the
+ *     canonical to it, and the center's own subdomain still cannot be removed.
+ */
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { expect, test, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test';
+import { API, SITE_RENDERER_HEADER, TID, type TenantDomainInfo } from '@ecms/shared';
+import { Api, DOOR, freshPage, ownerApi, provisionCenter, runStamp, signIn, uniqueMobile, type DoorCenter, type Watch } from './helpers/door.js';
+import { SITE_PHONES, THEMES, buildCenterSite, putSettings, setSiteTheme, sitePaths, type CenterSite } from './helpers/center-site.js';
+
+test.describe.configure({ mode: 'serial' });
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const STACK = resolve(ROOT, 'e2e/helpers/stack.sh');
+const STATE = resolve(ROOT, '.tmp/e2e-stack');
+/** Q3's probe (helpers/pool-probe.mjs): preloaded into ecms-site when the stopped-site test brings it back up */
+const PROBE = resolve(ROOT, 'e2e/helpers/pool-probe.mjs');
+const PROBE_DIR = process.env['E2E_POOL_PROBE_DIR'] ?? resolve(ROOT, '.tmp/q3-probe');
+mkdirSync(PROBE_DIR, { recursive: true });
+const PLATFORM_DB = process.env['E2E_PLATFORM_DB'] ?? 'ecms_platform_e2e';
+/** the SPA's index.html — what a center without a published site answers on every site path */
+const INDEX = readFileSync(resolve(ROOT, 'apps/web/dist/web/browser/index.html'));
+const RENDERER = SITE_RENDERER_HEADER.toLowerCase();
+
+let owner: Api;
+let site: CenterSite;
+let fresh: DoorCenter;
+let switchedOn: DoorCenter;
+let customHost = '';
+let customOrigin = '';
+let customDomainId = 0;
+const watches: Watch[] = [];
+
+/** SQL on the e2e platform DB (the stack's own throw-away database; never `ecms_platform`). */
+function platformSql(sql: string): string {
+  if (!/^ecms_platform_[a-z0-9_]+$/.test(PLATFORM_DB)) throw new Error(`E2E_PLATFORM_DB ${PLATFORM_DB}`);
+  return execFileSync('docker', ['compose', '-f', resolve(ROOT, 'docker-compose.yml'), 'exec', '-T', 'db', 'psql', '-v', 'ON_ERROR_STOP=1', '-qAt', '-U', 'ecms_app', '-d', PLATFORM_DB, '-c', sql],
+    { encoding: 'utf8', timeout: 30_000 }).trim();
+}
+
+/** Records the page's CSP violations (the console reports them too; this sees every one, frames included). */
+async function recordCsp(ctx: BrowserContext): Promise<void> {
+  await ctx.addInitScript(() => {
+    const w = window as unknown as { __csp: string[] };
+    w.__csp = [];
+    document.addEventListener('securitypolicyviolation', (e) => w.__csp.push(`${e.violatedDirective} ${e.blockedURI} @ ${location.pathname}`));
+  });
+}
+const cspOf = (page: Page): Promise<string[]> => page.evaluate(() => (window as unknown as { __csp?: string[] }).__csp ?? []);
+
+/** The third-party frames the facades load, answered locally (the suite never reaches the internet). */
+async function stubThirdParty(ctx: BrowserContext): Promise<void> {
+  await ctx.route(/^https:\/\/(www\.google\.com|www\.youtube-nocookie\.com)\//, (r) =>
+    r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>stub</title><p>stub</p>' }));
+}
+
+/**
+ * The UI sign-in. On a center whose website is on, the app moves to /admin with ONE full page load right after the
+ * login answers, and Chromium may drop that response's body; the sign-in itself went through (the helper saw the side
+ * menu), so only that read is forgiven (as e2e/website.spec.ts does).
+ */
+async function signInUi(page: Page, url: string, login: string, password: string): Promise<void> {
+  await signIn(page, url, login, password).catch((e: unknown) => {
+    if (!/getResponseBody|Response body is not available/.test(String(e))) throw e;
+  });
+}
+
+const sameBytes = async (res: { body(): Promise<Buffer> }, label: string) => {
+  const body = await res.body();
+  expect(body.equals(INDEX), `${label}: the SPA's index.html byte for byte (${body.length} vs ${INDEX.length} bytes)`).toBe(true);
+};
+
+test.beforeAll(async () => {
+  test.setTimeout(4 * 60_000);
+  owner = await ownerApi();
+  site = await buildCenterSite(owner, { theme: 'signal', nameAr: 'مركز المستقبل التعليمي', nameEn: 'Al-Mostaqbal Learning Center' });
+  fresh = await provisionCenter(owner, { nameAr: 'مركز بلا موقع' });
+  // switched on («تفعيل الموقع») but never published: still the SPA at `/`
+  switchedOn = await provisionCenter(owner, { nameAr: 'مركز لم ينشر موقعه' });
+  const on = await Api.login(switchedOn.url, switchedOn.ownerPhone, switchedOn.ownerPassword);
+  await putSettings(on, { enabled: true });
+  await on.dispose();
+
+  // a custom domain: *.localhost passes the DNS check in development (dns-check.ts); Chromium and Node resolve it
+  customHost = `q${runStamp()}.localhost`;
+  const domain = await site.api.post<TenantDomainInfo>(API.settings.domains, { domain: customHost });
+  const verified = await site.api.post<TenantDomainInfo>(API.settings.verifyDomain(domain.id));
+  expect(verified.verifiedAt).not.toBeNull();
+  customDomainId = domain.id;
+  const door = new URL(DOOR.url);
+  customOrigin = `${door.protocol}//${customHost}:${door.port}`;
+});
+
+test.afterAll(async () => {
+  for (const w of watches) {
+    expect(w.errors, 'console errors').toEqual([]);
+  }
+  await site?.api.dispose();
+});
+
+/* ================================================================ 1. every page × language × theme */
+
+for (const theme of THEMES) {
+  test(`every page in Arabic and English, theme «${theme}»: 200, the theme, 0 console errors, 0 CSP violations, no third party`, async ({ browser, request }) => {
+    test.setTimeout(3 * 60_000);
+    await setSiteTheme(site.api, theme);
+    await expect.poll(async () => (await (await request.get(`${site.center.url}/`)).text()).match(/data-theme="([a-z]+)"/)?.[1], {
+      message: `the published theme reaches ${site.center.url}/`, timeout: 20_000,
+    }).toBe(theme);
+
+    const { page, ctx, w } = await freshPage(browser);
+    await recordCsp(ctx);
+    const csp: string[] = [];
+    for (const lang of ['ar', 'en'] as const) {
+      for (const path of sitePaths(site, lang)) {
+        const res = await page.goto(`${site.center.url}${path}`);
+        expect(res?.status(), `${theme} ${path}`).toBe(200);
+        expect(res?.headers()[RENDERER], `${path} from ecms-site`).toBe('site');
+        expect(res?.headers()['content-security-policy'], `${path} has the site's CSP`).toMatch(/script-src 'self'/);
+        const html = page.locator('html');
+        await expect(html).toHaveAttribute('lang', lang);
+        await expect(html).toHaveAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
+        await expect(html).toHaveAttribute('data-theme', theme);
+        await expect(page.locator('main')).toBeVisible();
+        csp.push(...await cspOf(page));
+      }
+    }
+    // the published site's own 404: a real 404, never indexed, never stored
+    for (const path of ['/p/no-such-page', '/en/courses/no-such-course', '/teachers/no-such-teacher']) {
+      const missing = await request.get(`${site.center.url}${path}`);
+      expect(missing.status(), path).toBe(404);
+      expect(missing.headers()[RENDERER]).toBe('site');
+      expect(missing.headers()['cache-control']).toMatch(/no-store/);
+      expect(await missing.text()).toMatch(/<meta name="robots" content="[^"]*noindex/);
+    }
+
+    expect(w.errors, 'console errors').toEqual([]);
+    expect(csp, 'CSP violations').toEqual([]);
+    expect(w.thirdParty, 'requests to other hosts').toEqual([]);
+    await ctx.close();
+  });
+}
+
+/* ================================================================ 2. the facades */
+
+test('the map and the video load only after a click (Google / YouTube never before)', async ({ browser }) => {
+  const { page, ctx, w } = await freshPage(browser);
+  await recordCsp(ctx);
+  await stubThirdParty(ctx);
+  watches.push(w);
+
+  await page.goto(`${site.center.url}/contact`);
+  const load = page.locator('[data-map-load]').first();
+  await expect(load).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect(w.thirdParty, 'third party before the click (contact)').toEqual([]);
+  await expect(page.locator('iframe')).toHaveCount(0);
+  await load.click();
+  await expect(page.locator('[data-map] iframe')).toHaveAttribute('src', /^https:\/\/www\.google\.com\/maps\?/);
+  await expect.poll(() => w.thirdParty.filter((r) => r.includes('www.google.com/maps')).length).toBeGreaterThan(0);
+
+  const before = w.thirdParty.length;
+  await page.goto(`${site.center.url}/en/gallery`);
+  await page.waitForLoadState('networkidle');
+  expect(w.thirdParty.slice(before), 'third party before the click (gallery)').toEqual([]);
+  await page.locator('a.video-facade[data-youtube]').first().click();
+  await expect(page.locator('iframe[src*="youtube-nocookie.com/embed/"]')).toHaveCount(1);
+  await expect.poll(() => w.thirdParty.filter((r) => r.includes('youtube-nocookie.com/embed/')).length).toBeGreaterThan(0);
+  expect(w.thirdParty.every((r) => /^GET https:\/\/www\.(google\.com\/maps\?|youtube-nocookie\.com\/embed\/)/.test(r)), w.thirdParty.join('\n')).toBe(true);
+  expect(await cspOf(page), 'CSP violations (the frame is allowed)').toEqual([]);
+  await ctx.close();
+});
+
+/* ================================================================ 3. the phones */
+
+test('the contact phones read as an Egyptian writes them (010 1234 5678, left to right) and dial E.164', async ({ browser }) => {
+  const { page, ctx, w } = await freshPage(browser);
+  watches.push(w);
+  for (const path of ['/contact', '/en/contact']) {
+    await page.goto(`${site.center.url}${path}`);
+    for (const p of SITE_PHONES) {
+      const links = page.locator(`a[href="tel:${p.e164}"]`);
+      expect(await links.count(), `${path}: links to tel:${p.e164}`).toBeGreaterThan(0);
+      for (const a of await links.all()) {
+        await expect(a, `${path} ${p.e164}`).toHaveText(p.shown);
+        // the number is an LTR isolate (its own dir, or a <bdi dir="ltr"> inside the link)
+        expect(await a.evaluate((el) => el.closest('[dir="ltr"]') !== null || el.querySelector('bdi[dir="ltr"]') !== null)).toBe(true);
+      }
+    }
+    expect(await page.locator('body').innerText(), `${path}: no E.164 number shown as text`).not.toMatch(/\+20\d/);
+  }
+  await ctx.close();
+});
+
+/* ================================================================ 4. inquiries, /login → /admin */
+
+test('the inquiry form with JS and without JS: both reach «طلبات الالتحاق»; /login signs in to /admin/', async ({ browser }) => {
+  test.setTimeout(2 * 60_000);
+  const withJs = `يوسف ${runStamp().slice(-4)}`;
+  const noJs = `مريم ${runStamp().slice(-4)}`;
+
+  // with JS: site.js fetches the time-trap token, posts JSON once the person took their time, shows the success in place
+  {
+    const { page, ctx, w } = await freshPage(browser, { viewport: { width: 390, height: 844 } });
+    watches.push(w);
+    await page.goto(`${site.center.url}/contact`);
+    const form = page.locator('form[data-inquiry-form]').first();
+    await form.locator('input[name="studentName"]').fill(withJs);
+    await form.locator('input[name="phone"]').fill(uniqueMobile().local);
+    await form.locator('input[name="consent"]').check();
+    await page.waitForTimeout(3_500);
+    const posted = page.waitForResponse((r) => new URL(r.url()).pathname === API.publicSite.inquiries && r.request().method() === 'POST');
+    await form.locator('button[type="submit"]').click();
+    expect((await posted).status()).toBeLessThan(300);
+    await expect(page.locator('[data-form-success]').first()).toBeVisible();
+    expect(w.thirdParty).toEqual([]);
+    await ctx.close();
+  }
+  // without JS: the plain form post, 303 back to the page with ?sent=1
+  {
+    const { page, ctx } = await freshPage(browser, { javaScriptEnabled: false });
+    await page.goto(`${site.center.url}/register`);
+    const form = page.locator('form[data-inquiry-form]').first();
+    await form.locator('input[name="studentName"]').fill(noJs);
+    await form.locator('input[name="phone"]').fill(uniqueMobile().local);
+    await form.locator('input[name="consent"]').check();
+    await form.locator('button[type="submit"]').click();
+    await expect(page).toHaveURL(/\/register\?sent=1$/);
+    await expect(page.locator('[data-form-success]').first()).toBeVisible();
+    await ctx.close();
+  }
+
+  // the staff: /login on a center whose website is on → signed in under /admin
+  const { page, ctx, w } = await freshPage(browser);
+  watches.push(w);
+  await signInUi(page, site.center.url, site.center.ownerPhone, site.center.ownerPassword);
+  await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/admin(\/|$)/);
+  await page.goto(`${site.center.url}/admin/m/site-inquiry`);
+  await expect(page.getByTestId(TID.list.table)).toContainText(withJs);
+  await expect(page.getByTestId(TID.list.table)).toContainText(noJs);
+  await ctx.close();
+});
+
+/* ================================================================ 5. staff and public links */
+
+test('the staff and public links are unchanged: /admin/login, /pos, /kiosk, /r/<token>, /s/<token>, /print/*', async ({ browser, request }) => {
+  const paths = ['/login', '/admin/login', '/pos', '/kiosk', `/r/${site.receiptToken}`, `/s/${site.resultsToken}`, `/print/receipt/${site.paymentId}`, `/print/cards?ids=${site.studentId}`, '/admin/m/student'];
+  for (const path of paths) {
+    const res = await request.get(`${site.center.url}${path}`, { maxRedirects: 0 });
+    expect(res.status(), path).toBe(200);
+    expect(res.headers()[RENDERER], `${path} is Caddy's SPA, not ecms-site`).toBeUndefined();
+    expect(await res.text(), `${path} is the SPA`).toContain('<base href="/">');
+  }
+  const { page, ctx, w } = await freshPage(browser);
+  watches.push(w);
+  await page.goto(`${site.center.url}/r/${site.receiptToken}`);
+  await expect(page.getByTestId(TID.payment.receiptDoc)).toContainText('نورهان سامح الشافعي');
+  await page.goto(`${site.center.url}/s/${site.resultsToken}`);
+  await expect(page.getByTestId(TID.marks.results.student)).toHaveText('نورهان سامح الشافعي');
+  await signInUi(page, `${site.center.url}/admin`, site.center.ownerPhone, site.center.ownerPassword);
+  await page.goto(`${site.center.url}/pos`);
+  await expect(page.getByTestId(TID.pos.page)).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/pos');
+  await page.goto(`${site.center.url}/print/receipt/${site.paymentId}`);
+  await expect(page.getByTestId(TID.payment.receiptDoc)).toContainText('نورهان سامح الشافعي');
+  await page.goto(`${site.center.url}/print/cards?ids=${site.studentId}`);
+  await expect(page.locator('ecms-student-card')).toHaveCount(1);
+  await page.goto(`${site.center.url}/kiosk`);
+  await expect(page.getByTestId(TID.kiosk.page)).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/kiosk');
+  await ctx.close();
+});
+
+/* ================================================================ 6. no published site: the SPA, byte for byte */
+
+const SITE_SAMPLE = ['/', '/en', '/about', '/courses', '/courses/x', '/teachers', '/contact', '/register', '/p/x', '/sitemap.xml'];
+
+async function expectSpaEverywhere(request: APIRequestContext, c: DoorCenter, viaSite: boolean): Promise<void> {
+  for (const path of SITE_SAMPLE) {
+    const res = await request.get(`${c.url}${path}`, { maxRedirects: 0 });
+    expect(res.status(), `${c.slug} ${path}`).toBe(200);
+    await sameBytes(res, `${c.slug} ${path}`);
+    expect(res.headers()['cache-control'], `${path} no-cache`).toMatch(/no-cache/);
+    if (viaSite) expect(res.headers()[RENDERER], `${path}: ecms-site's fail-open answer`).toBe('site');
+    expect(res.headers()['x-frame-options'], `${path}: the SPA's headers`).toBe('DENY');
+  }
+  const robots = await request.get(`${c.url}/robots.txt`);
+  expect(robots.status()).toBe(200);
+  expect(await robots.text()).toMatch(/Disallow: \/\s*$/m);
+}
+
+test('a center without a published site: every site path is the SPA\'s index.html byte for byte (fresh, and switched on but never published)', async ({ request, browser }) => {
+  for (const c of [fresh, switchedOn]) await expectSpaEverywhere(request, c, true);
+  // the same bytes Caddy serves for the SPA's own routes
+  await sameBytes(await request.get(`${fresh.url}/login`), `${fresh.slug} /login (Caddy)`);
+  // and the app works there: the sign-in page renders
+  const { page, ctx, w } = await freshPage(browser);
+  watches.push(w);
+  await page.goto(`${fresh.url}/`);
+  await expect(page.getByTestId(TID.login.form)).toBeVisible();
+  await ctx.close();
+});
+
+test('ecms-site stopped: Caddy fails open — the SPA\'s index.html on every center\'s site paths, robots Disallow', async ({ request }) => {
+  test.setTimeout(4 * 60_000);
+  const pid = Number(readFileSync(resolve(STATE, 'site.pid'), 'utf8'));
+  expect(pid, 'ecms-site was started by stack.sh').toBeGreaterThan(0);
+  process.kill(pid, 'SIGTERM');
+  await expect.poll(() => { try { process.kill(pid, 0); return true; } catch { return false; } }, { timeout: 15_000 }).toBe(false);
+  try {
+    for (const c of [fresh, site.center]) {
+      for (const path of ['/', '/about', '/en', '/courses']) {
+        const res = await request.get(`${c.url}${path}`, { maxRedirects: 0 });
+        expect(res.status(), `${c.slug} ${path} with ecms-site down`).toBe(200);
+        await sameBytes(res, `${c.slug} ${path} (ecms-site down)`);
+        expect(res.headers()[RENDERER], 'Caddy answered').toBeUndefined();
+        expect(res.headers()['cache-control'], `${path} no-cache`).toMatch(/no-cache/);
+      }
+      expect(await (await request.get(`${c.url}/robots.txt`)).text()).toMatch(/Disallow: \/\s*$/m);
+      // the staff app never touched ecms-site
+      expect((await request.get(`${c.url}/admin/login`)).status()).toBe(200);
+    }
+  } finally {
+    // back up through stack.sh, with Q3's probe preloaded (pool counters + the render fault of the next test)
+    execFileSync('bash', [STACK, 'up'], { encoding: 'utf8', timeout: 120_000, env: { ...process.env, NODE_OPTIONS: `--import=${PROBE}`, E2E_POOL_PROBE_DIR: PROBE_DIR } });
+  }
+  await expect.poll(async () => (await request.get(`${site.center.url}/`)).headers()[RENDERER], { timeout: 30_000 }).toBe('site');
+});
+
+test('the renderer throws on a published center: its `/` and site paths fall open to the SPA\'s index.html', async ({ request }) => {
+  test.setTimeout(2 * 60_000);
+  const sitePid = readFileSync(resolve(STATE, 'site.pid'), 'utf8').trim();
+  const probe = JSON.parse(readFileSync(resolve(PROBE_DIR, 'site.json'), 'utf8')) as { pid: number };
+  expect(String(probe.pid), 'ecms-site runs with the Q3 probe (restarted by the previous test)').toBe(sitePid);
+  const broken = await buildCenterSite(owner, { rich: false, english: false, nameAr: 'مركز تعطل عرض موقعه', nameEn: 'Render Fault Center' });
+  expect(await (await request.get(`${broken.center.url}/`)).text()).toContain('data-theme=');
+  writeFileSync(resolve(PROBE_DIR, 'faults.json'), JSON.stringify({ renderThrows: [broken.center.tenantId] }));
+  try {
+    await expect.poll(async () => (await (await request.get(`${broken.center.url}/`)).body()).equals(INDEX), { timeout: 10_000 }).toBe(true);
+    for (const path of ['/', '/courses', '/contact']) {
+      const res = await request.get(`${broken.center.url}${path}`);
+      expect(res.status(), path).toBe(200);
+      await sameBytes(res, `render fault ${path}`);
+      expect(res.headers()[RENDERER], 'ecms-site\'s fail-open answer').toBe('site');
+      expect(res.headers()['cache-control']).toMatch(/no-cache/);
+      expect(res.headers()['x-frame-options']).toBe('DENY');
+    }
+    // another published center is untouched
+    expect(await (await request.get(`${site.center.url}/`)).text()).toContain('data-theme=');
+    const log = readFileSync(resolve(STATE, 'site.log'), 'utf8');
+    expect(log, 'ecms-site logged the failure').toMatch(new RegExp(`"msg":"site_center_error"[^\\n]*q3 fault`));
+  } finally {
+    writeFileSync(resolve(PROBE_DIR, 'faults.json'), JSON.stringify({ renderThrows: [] }));
+  }
+  await expect.poll(async () => (await (await request.get(`${broken.center.url}/`)).text()).includes('data-theme='), { timeout: 10_000 }).toBe(true);
+
+  // a snapshot this renderer does not take (another payload version): refused, the SPA's bytes too
+  platformSql(`update site_publications set payload = jsonb_set(payload, '{v}', '2'::jsonb), data_refreshed_at = now() where tenant_id = ${broken.center.tenantId}`);
+  await expect.poll(async () => (await (await request.get(`${broken.center.url}/`)).body()).equals(INDEX), {
+    message: 'a refused snapshot falls open (ecms-site revalidates within 15 s)', timeout: 40_000, intervals: [1000, 2000],
+  }).toBe(true);
+  await broken.api.dispose();
+});
+
+test.fixme('Q3-B1 (S2): a published snapshot without a renderable home page answers `/` with the center\'s 404 instead of failing open', async ({ request }) => {
+  // Repro: publish a site, then `update site_publications set payload = jsonb_set(payload, '{pages}', '"broken"')` (or any
+  // payload whose home page the model drops): `/` → 404 «الصفحة غير موجودة» (X-ECMS-Renderer: site) — the staff and the
+  // students who type the center's address lose the app at `/`. A5 never publishes without a home page, so only a
+  // damaged snapshot gets here; the fail-open rule («a renderer problem never breaks a center's `/`») says null.
+  const broken = await buildCenterSite(owner, { rich: false, english: false, nameAr: 'مركز بلا صفحة رئيسية', nameEn: 'No Home Center' });
+  platformSql(`update site_publications set payload = jsonb_set(payload, '{pages}', '"broken"'::jsonb), data_refreshed_at = now() where tenant_id = ${broken.center.tenantId}`);
+  await expect.poll(async () => (await (await request.get(`${broken.center.url}/`)).body()).equals(INDEX), { timeout: 40_000 }).toBe(true);
+});
+
+/* ================================================================ 7. locked and suspended centers */
+
+test('a locked center (access billing_only) and a suspended one answer the 503 page; their staff links still work', async ({ request }) => {
+  test.setTimeout(4 * 60_000);
+  const locked = await buildCenterSite(owner, { rich: false, english: false, nameAr: 'مركز انتهى اشتراكه', nameEn: 'Locked Center' });
+  const suspended = await buildCenterSite(owner, { rich: false, english: false, nameAr: 'مركز موقوف', nameEn: 'Suspended Center' });
+  const text = 'الموقع متوقف مؤقتًا. تواصل مع المركز.';
+  await putSettings(locked.api, { unavailableText: { ar: text, en: '' } });
+  await locked.api.post(API.website.publish, {});
+  // both sites served (and cached by ecms-site) before the change: the change must get through its caches
+  for (const c of [locked, suspended]) expect((await request.get(`${c.center.url}/`)).status()).toBe(200);
+  const changedAt = Date.now();
+  platformSql(`update tenants set access = 'billing_only' where id = ${locked.center.tenantId}`);
+  await owner.post(API.platform.tenantAction(suspended.center.tenantId, 'suspend'));
+  try {
+    for (const c of [locked, suspended]) {
+      await expect.poll(async () => (await request.get(`${c.center.url}/`)).status(), {
+        message: `${c.center.slug}: the 503 page (ecms-site's host cache lives 60 s)`, timeout: 100_000, intervals: [1000, 2000],
+      }).toBe(503);
+      test.info().annotations.push({ type: 'unavailable after', description: `${c === locked ? 'locked' : 'suspended'}: ${((Date.now() - changedAt) / 1000).toFixed(1)} s` });
+      console.log(`${c === locked ? 'locked' : 'suspended'} center → 503 after ${((Date.now() - changedAt) / 1000).toFixed(1)} s`);
+      for (const path of ['/', '/courses', '/sitemap.xml']) {
+        const res = await request.get(`${c.center.url}${path}`);
+        expect(res.status(), `${c.center.slug} ${path}`).toBe(503);
+        expect(res.headers()['retry-after']).toBe('3600');
+        expect(res.headers()[RENDERER]).toBe('site');
+        expect(res.headers()['content-type']).toMatch(/text\/html/);
+        const body = await res.text();
+        expect(body).toMatch(/<meta name="robots" content="[^"]*noindex/);
+        if (c === locked) expect(body).toContain(text);
+      }
+    }
+    // the SPA routes never went through ecms-site
+    const r = await request.get(`${locked.center.url}/r/${locked.receiptToken}`);
+    expect(r.status()).toBe(200);
+    expect(r.headers()[RENDERER]).toBeUndefined();
+    expect((await request.get(`${locked.center.url}/admin/login`)).status()).toBe(200);
+  } finally {
+    platformSql(`update tenants set access = 'full' where id = ${locked.center.tenantId}`);
+    await owner.post(API.platform.tenantAction(suspended.center.tenantId, 'activate')).catch(() => undefined);
+    await locked.api.dispose();
+    await suspended.api.dispose();
+  }
+});
+
+/* ================================================================ 8. /__site, robots, sitemap */
+
+test('/__site/* is a 404 on center hosts (published, unpublished, custom domain), GET and POST', async ({ request }) => {
+  for (const origin of [site.center.url, fresh.url, customOrigin]) {
+    for (const path of ['/__site/purge', '/__site/health', '/__site/', '/__site']) {
+      for (const method of ['GET', 'POST'] as const) {
+        const res = await request.fetch(`${origin}${path}`, { method, data: method === 'POST' ? { scope: 'all' } : undefined, maxRedirects: 0 });
+        expect(res.status(), `${method} ${origin}${path}`).toBe(404);
+        expect(res.headers()[RENDERER], `${method} ${origin}${path} never reaches ecms-site`).toBeUndefined();
+      }
+    }
+  }
+});
+
+test('robots.txt and sitemap.xml per host', async ({ request }) => {
+  const own = `https://${site.center.slug}.ecms.localhost`;
+  const robots = await (await request.get(`${site.center.url}/robots.txt`)).text();
+  expect(robots).not.toMatch(/Disallow: \/\s*$/m);
+  expect(robots).toContain(`Sitemap: ${own}/sitemap.xml`);
+  const sitemap = await request.get(`${site.center.url}/sitemap.xml`);
+  expect(sitemap.headers()['content-type']).toMatch(/xml/);
+  const locs = [...(await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]!);
+  expect(locs.length).toBeGreaterThanOrEqual(site.pages.length);
+  expect(locs.every((u) => u.startsWith(`${own}/`)), locs.join('\n')).toBe(true);
+  for (const p of ['/', '/en', '/courses', `/courses/${site.courses[0]}`, `/teachers/${site.teachers[0]}`, '/en/contact', '/p/faq']) {
+    expect(locs, `the sitemap lists ${p}`).toContain(`${own}${p}`);
+  }
+  // another published center: its own sitemap, nothing of this one
+  const other = await (await request.get(`${fresh.url}/robots.txt`)).text();
+  expect(other).toMatch(/Disallow: \/\s*$/m);
+});
+
+/* ================================================================ 9. the custom domain and its canonical */
+
+test('a custom domain serves the site; «تعيينه نطاقًا أساسيًا للموقع» + «نشر الموقع» make it canonical; the subdomain stays protected', async ({ browser, request }) => {
+  test.setTimeout(3 * 60_000);
+  const own = `https://${site.center.slug}.ecms.localhost`;
+  const canonicalOf = async (origin: string, path: string) =>
+    (await (await request.get(`${origin}${path}`)).text()).match(/<link rel="canonical" href="([^"]+)"/)?.[1];
+
+  const res = await request.get(`${customOrigin}/courses`);
+  expect(res.status()).toBe(200);
+  expect(res.headers()[RENDERER]).toBe('site');
+  expect(await canonicalOf(customOrigin, '/courses')).toBe(`${own}/courses`);
+
+  const { page, ctx, w } = await freshPage(browser, { platform: customOrigin });
+  watches.push(w);
+  await page.goto(`${customOrigin}/`);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', /.+/);
+  expect(w.thirdParty, 'third party on the custom domain').toEqual([]);
+
+  // the builder's action, in «إعدادات المركز › النطاق» (the staff app under /admin: the website is on)
+  await signInUi(page, `${site.center.url}/admin`, site.center.ownerPhone, site.center.ownerPassword);
+  await page.goto(`${site.center.url}/admin/settings/center/domain`);
+  await page.getByTestId(TID.website.canonical(customDomainId)).click();
+  await expect(page.getByTestId(`${TID.website.canonical(customDomainId)}-clear`)).toBeVisible();
+  // the subdomain still has no remove action
+  await expect(page.getByTestId(`domain-${site.center.slug}.ecms.localhost`).locator('[data-testid^="domain-delete-"]')).toHaveCount(0);
+  await expect(page.getByTestId(`domain-${customHost}`).locator(`[data-testid="domain-delete-${customDomainId}"]`)).toBeVisible();
+
+  // «نشر الموقع» carries the canonical into the snapshot
+  await page.goto(`${site.center.url}/admin/settings/website`);
+  await page.getByTestId(TID.website.publishSite).click();
+  await page.getByTestId('website-publish-confirm').click();
+  await expect.poll(() => canonicalOf(customOrigin, '/courses'), { timeout: 20_000 }).toBe(`https://${customHost}/courses`);
+  expect(await canonicalOf(site.center.url, '/en/contact')).toBe(`https://${customHost}/en/contact`);
+  const robots = await (await request.get(`${customOrigin}/robots.txt`)).text();
+  expect(robots).toContain(`Sitemap: https://${customHost}/sitemap.xml`);
+  const locs = [...(await (await request.get(`${site.center.url}/sitemap.xml`)).text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]!);
+  expect(locs.every((u) => u.startsWith(`https://${customHost}/`)), locs.join('\n')).toBe(true);
+
+  // the removal protection holds: the center's own subdomain is still the primary one and cannot be removed
+  const domains = await site.api.get<TenantDomainInfo[]>(API.settings.domains);
+  const primary = domains.find((d) => d.isPrimary)!;
+  expect(primary.domain).toBe(`${site.center.slug}.ecms.localhost`);
+  const refused = await site.api.raw('DELETE', `${API.settings.domains}/${primary.id}`);
+  expect(refused.status()).toBe(409);
+  expect(((await refused.json()) as { code: string }).code).toBe('domain_primary');
+  expect((await request.get(`${site.center.url}/`)).headers()[RENDERER]).toBe('site');
+  await ctx.close();
+});

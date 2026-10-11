@@ -213,6 +213,13 @@ export class Api {
     return (res.status() === 204 ? null : await res.json()) as T;
   }
 
+  /** A multipart POST (a media upload: `{original: {name, mimeType, buffer}, meta: '…'}`), the JSON answer. */
+  async upload<T>(path: string, multipart: Record<string, string | { name: string; mimeType: string; buffer: Buffer }>): Promise<T> {
+    const res = await withThrottle(() => this.ctx.fetch(path, { method: 'POST', multipart, headers: { Authorization: `Bearer ${this.token}` } }));
+    expect(res.ok(), `POST ${path} → ${res.status()} ${await res.text()}`).toBe(true);
+    return (await res.json()) as T;
+  }
+
   get<T>(path: string): Promise<T> { return this.json<T>('GET', path); }
   post<T>(path: string, body: unknown = {}): Promise<T> { return this.json<T>('POST', path, body); }
   put<T>(path: string, body: unknown, headers?: Record<string, string>): Promise<T> { return this.json<T>('PUT', path, body, headers); }
@@ -274,13 +281,13 @@ export interface DoorCenter { tenantId: number; slug: string; url: string; owner
  * A center made by the platform owner's API (POST /api/platform/tenants), provisioned and active: its door URL and the
  * owner's sign-in. `planCode` standard = a 14-day trial, founding = free.
  */
-export async function provisionCenter(api: Api, opts: { planCode?: 'standard' | 'founding'; slug?: string; nameAr?: string; platform?: string } = {}): Promise<DoorCenter> {
+export async function provisionCenter(api: Api, opts: { planCode?: 'standard' | 'founding'; slug?: string; nameAr?: string; nameEn?: string; platform?: string } = {}): Promise<DoorCenter> {
   const phone = uniqueMobile();
   const slug = opts.slug ?? uniqueSlug('qc');
   const nameAr = opts.nameAr ?? `مركز الاختبار ${slug.slice(-4)}`;
   const ownerPassword = 'Center-pw-2026';
   const made = await api.post<CreateTenantResponse>(API.platform.tenants, {
-    slug, nameAr, ownerName: 'أ. هالة سمير', ownerPhone: phone.local, ownerPassword, subscription: { planCode: opts.planCode ?? 'standard' },
+    slug, nameAr, ...(opts.nameEn ? { nameEn: opts.nameEn } : {}), ownerName: 'أ. هالة سمير', ownerPhone: phone.local, ownerPassword, subscription: { planCode: opts.planCode ?? 'standard' },
   });
   await expect.poll(async () => (await api.get<ProvisionStatus>(API.platform.tenantStatus(made.tenantId))).status, {
     message: `center ${slug} provisioned`, timeout: 90_000, intervals: [500, 1000, 2000],
