@@ -240,7 +240,12 @@ export interface World {
   end(): Promise<void>;
 }
 
-export async function openWorld(): Promise<World> {
+export interface WorldOptions {
+  /** the Nest logger levels (default error + warn) */
+  logLevels?: ('log' | 'error' | 'warn' | 'debug' | 'verbose' | 'fatal')[];
+}
+
+export async function openWorld(opts: WorldOptions = {}): Promise<World> {
   const reachable = await admin(async () => true).catch(() => false);
   if (!reachable) return { up: false } as World;
   await admin((c) => c.query(`CREATE DATABASE ${c.escapeIdentifier(PLATFORM_TEST_DB)}`));
@@ -264,7 +269,7 @@ export async function openWorld(): Promise<World> {
       imports: [TenancyModule, AuthModule, PortalModule],
       providers: [{ provide: APP_FILTER, useClass: AllExceptionsFilter }],
     }).overrideProvider(PORTAL_ACCESS_RESOLVER).useValue(resolver).compile();
-    app = configureApp(moduleRef.createNestApplication<NestExpressApplication>({ logger: ['error', 'warn'] }));
+    app = configureApp(moduleRef.createNestApplication<NestExpressApplication>({ logger: opts.logLevels ?? ['error', 'warn'] }));
     await app.listen(0, '127.0.0.1');
     port = (app.getHttpServer().address() as AddressInfo).port;
   };
