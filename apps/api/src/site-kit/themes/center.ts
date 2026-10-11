@@ -30,7 +30,12 @@ export const CENTER_FONT_FILES: Readonly<Record<SiteFontPair, { ar: readonly str
     ar: ['ibm-plex-sans-arabic-arabic-400-normal', 'ibm-plex-sans-arabic-arabic-600-normal'],
     en: ['ibm-plex-sans-arabic-latin-400-normal', 'ibm-plex-sans-arabic-latin-600-normal'],
   },
-  tajawal: { ar: ['tajawal-arabic-400-normal', 'tajawal-arabic-700-normal'], en: ['tajawal-latin-400-normal', 'tajawal-latin-700-normal'] },
+  // Arabic pages carry Western digits and Latin names (prices, dates, phones): with Tajawal (no shared file) the Latin
+  // files load late and re-flow the page (CLS 0.2 on a course page) unless they come with the first batch.
+  tajawal: {
+    ar: ['tajawal-arabic-400-normal', 'tajawal-arabic-700-normal', 'tajawal-latin-400-normal', 'tajawal-latin-700-normal'],
+    en: ['tajawal-latin-400-normal', 'tajawal-latin-700-normal'],
+  },
 };
 
 export interface CenterThemeRender {

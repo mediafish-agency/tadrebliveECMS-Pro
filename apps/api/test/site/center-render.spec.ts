@@ -415,6 +415,16 @@ describe('the theme tokens reach CSS only validated', () => {
     const plex = 'url(./media/ibm-plex-sans-arabic-arabic-400-normal-H.woff2) url(./media/ibm-plex-sans-arabic-arabic-600-normal-L.woff2)';
     expect(centerFontUrls(plex, 'ibm-plex-sans-arabic', 'ar')).toEqual(['/media/ibm-plex-sans-arabic-arabic-400-normal-H.woff2', '/media/ibm-plex-sans-arabic-arabic-600-normal-L.woff2']);
   });
+
+  it('«نضارة» (Tajawal) Arabic pages preload the Latin files too: the digits and Latin names swap in late otherwise (Q3-B3: CLS 0.206)', () => {
+    const css = ['tajawal-arabic-400-normal-A1', 'tajawal-arabic-700-normal-A2', 'tajawal-latin-400-normal-L1', 'tajawal-latin-700-normal-L2']
+      .map((n) => `url(./media/${n}.woff2)`).join(' ');
+    expect(centerFontUrls(css, 'tajawal', 'ar')).toEqual([
+      '/media/tajawal-arabic-400-normal-A1.woff2', '/media/tajawal-arabic-700-normal-A2.woff2',
+      '/media/tajawal-latin-400-normal-L1.woff2', '/media/tajawal-latin-700-normal-L2.woff2',
+    ]);
+    expect(centerFontUrls(css, 'tajawal', 'en')).toEqual(['/media/tajawal-latin-400-normal-L1.woff2', '/media/tajawal-latin-700-normal-L2.woff2']);
+  });
 });
 
 describe('the menus and small helpers', () => {
