@@ -21,7 +21,7 @@
  */
 import { Injectable } from '@nestjs/common';
 import { sql, type SQL } from 'drizzle-orm';
-import type { PortalLinkKind } from '@ecms/shared';
+import { PORTAL_PHONE_RE, type PortalLinkKind } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
 import { pgArray, rows } from '../../modules/billing/sql.js';
 import type { PortalAccessResolver, PortalSettingsRow } from '../contracts.js';
@@ -65,9 +65,12 @@ export class PortalAccessService implements PortalAccessResolver {
   }
 }
 
-/** The rule itself (also used by the staff panel's `eligible`). Nothing for an empty phone or no allowed status. */
+/**
+ * The rule itself. Nothing for anything but an E.164 Egyptian mobile (PORTAL_PHONE_RE: what an identity holds) or when
+ * no status is allowed — no query then.
+ */
 export async function resolveLinks(conn: TenantConn, phoneE164: string, settings: AccessSettings): Promise<PortalLink[]> {
-  if (!phoneE164 || !settings.allowedStatuses?.length) return [];
+  if (!PORTAL_PHONE_RE.test(phoneE164 ?? '') || !settings.allowedStatuses?.length) return [];
   const r = await rows<{ studentId: number; rank: number }>(conn, accessQuery(phoneE164, settings));
   return r.map((x) => ({ studentId: x.studentId, via: VIA_OF[x.rank] ?? 'contact' }));
 }
