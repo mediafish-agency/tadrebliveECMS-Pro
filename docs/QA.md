@@ -114,8 +114,9 @@ baseline run before it logged 14 icon requests, each with the full `/r/…` or `
 
 ## 6. Phase 3: the centers' websites (Q3)
 
-The door in production's Phase 3 state (`ECMS_CENTER=center_site`: the centers' `SITE_PATHS` → ecms-site, failing open
-to the SPA; docs/OPS.md §4.7), with Q3's probe preloaded into the API and ecms-site for the crawl:
+The door in production's Phase 3 state (`center_site`: the centers' `SITE_PATHS` → ecms-site, failing open to the SPA;
+docs/OPS.md §4.7 — production's since 2026-10-11, so the door's default; `ECMS_CENTER=center` runs Release 0's), with
+Q3's probe preloaded into the API and ecms-site for the crawl:
 
 ```bash
 export PATH=$HOME/.nvm/versions/node/v22.22.3/bin:$PATH E2E_PLATFORM_DB=ecms_platform_<name> ECMS_DOOR_PORT=<port> ECMS_CENTER=center_site

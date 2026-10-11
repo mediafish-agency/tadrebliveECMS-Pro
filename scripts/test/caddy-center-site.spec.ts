@@ -705,6 +705,9 @@ describe('docs/OPS.md: the center-site switch is documented where the specs say'
     const switchSection = ops.slice(ops.indexOf('### 4.7 '), ops.indexOf('## 5. '));
     expect(switchSection).toContain('(centers) {');
     expect(switchSection).toContain('import prod center_site');
+    // its `(centers)` block shows the word production runs, and it names the backup that is the way back
+    expect(switchSection).toMatch(new RegExp(`\\(centers\\) \\{\\n\\timport prod ${COMMITTED_CENTERS}\\b`));
+    expect(switchSection).toContain('--rollback Caddyfile.bak-20261011223054');
     expect(switchSection).toContain('center-sites');
     expect(switchSection).toContain('deploy-caddy.sh --rollback');
     const runbook = ops.slice(ops.indexOf('### 12.5 '));
