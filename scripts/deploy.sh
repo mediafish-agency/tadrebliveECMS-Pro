@@ -176,6 +176,19 @@ activate() {
   return 0
 }
 
+# restamp TARGET: TARGET's own `migrate --all`, before it goes (back) live. migrate.js stamps tenants.schema_version with
+# its release's newest migration, and a release's jobs (monthly billing, the attendance sweep, LMS sync) take only the
+# centers stamped with exactly theirs: an older release put back after a newer one migrated would skip every center until
+# the next deploy. On a database ahead of TARGET it applies nothing (expand-only migrations) and only re-stamps. A
+# failure is reported and never stops the way back.
+restamp() {
+  if ( cd "$1/api" && sudo -u "$RUN_AS" node --env-file="$API_ENV" dist/cli/migrate.js --all ); then
+    echo "schema versions re-stamped by $1"
+  else
+    echo "! WARN the schema versions were not re-stamped by $1: its jobs may skip the centers until the next deploy (run its dist/cli/migrate.js --all by hand, docs/OPS.md §5)"
+  fi
+}
+
 # the site check script of the newest release that has one (an older target may predate it)
 NEWEST_CHECK=$(ls -1d "$RELEASES"/2*/ops/site-check.mjs 2>/dev/null | sort | tail -1)
 
@@ -218,6 +231,8 @@ echo "log: $HOME_DIR/deploy-$TS.log"
 floor "$REL" || exit 1
 PREV=$LIVE
 echo "→ $MODE: $PREV → $REL"
+# a deploy migrated with REL itself (before the switch); a rollback puts back a release that did not
+[ "$MODE" = rollback ] && restamp "$REL"
 if activate "$REL"; then
   if [ "$MODE" = deploy ]; then
     # keep 5 releases: this one, the one before it and the 3 newest others (names are upload timestamps)
@@ -227,6 +242,7 @@ if activate "$REL"; then
 fi
 echo "FAILED on $REL → back to $PREV"
 if [ -n "$PREV" ] && [ -d "$PREV/api" ] && floor "$PREV"; then
+  restamp "$PREV"
   if activate "$PREV"; then
     echo "rolled back: $(head -n1 "$PREV/VERSION")"
     # a release that failed its checks never stays where a later --rollback would pick it (this log keeps the story)
@@ -272,6 +288,13 @@ if ! "${SSH[@]}" "cd $(q "$REL/api") && sudo -u $(q "${RUN_AS:-ecms}") node --en
   # migrations are expand-only: the live release keeps running on what did apply
   "${SSH[@]}" "rm -rf $(q "$REL")" && echo "MIGRATION FAILED: nothing switched, $REL removed" ||
     echo "MIGRATION FAILED: nothing switched; remove $REL by hand (never made live)"
+  # the centers that did migrate carry the new schema version: the live release's jobs would skip them (the remote
+  # restamp() above, for the live release)
+  if "${SSH[@]}" "[ -f $(q "$HOME_DIR/current/api/dist/cli/migrate.js") ]"; then
+    "${SSH[@]}" "cd $(q "$HOME_DIR/current/api") && sudo -u $(q "${RUN_AS:-ecms}") node --env-file=$(q "${API_ENV:-/etc/ecms/api.env}") dist/cli/migrate.js --all" \
+      && echo "schema versions re-stamped by the live release" \
+      || echo "! WARN the schema versions were not re-stamped by the live release: run its dist/cli/migrate.js --all by hand (docs/OPS.md §5)"
+  fi
   exit 1
 fi
 

@@ -458,7 +458,13 @@ back before the code they depend on.
 2. **Code:** `bash scripts/deploy.sh --rollback` (the release before the live one) or `--rollback <timestamp>` (one of
    `ssh root@162.243.84.124 'ls /srv/ecms/releases'`). It switches the symlink, restarts ecms-api and (when its unit is
    installed) ecms-site, health-checks both like a deploy — and goes back to where it was if they fail. Migrations are
-   expand-only, so an older release runs on the migrated schema. A deploy whose checks fail rolls back by itself, both
+   expand-only, so an older release runs on the migrated schema. Every way back (`--rollback`, the automatic rollback
+   of a failed deploy, a failed migration that leaves the live release in place) first runs the target release's own
+   `dist/cli/migrate.js --all`: it applies nothing on a database that is ahead of it and re-stamps
+   `tenants.schema_version` with that release's newest migration — a release's jobs (monthly billing, the attendance
+   sweep, LMS sync) take only the centers stamped with exactly theirs, so without it an older release would skip every
+   center until the next deploy. A re-stamp that fails is a `! WARN` (run that migrate by hand) and never stops the
+   way back. A deploy whose checks fail rolls back by itself, both
    processes, and removes the failed release; so does one whose migration fails (nothing switched). An upload goes to
    `releases/.upload-<ts>` and is renamed `releases/<ts>` only once complete, so an upload cut short is never a release
    (the next deploy clears it); a rollback target must hold `VERSION`, `api/dist/main.js` and `web/index.html`.
