@@ -1316,6 +1316,41 @@ stays the file_server.
 14. Rollout item, not done here: the paused desktop app (`apps/desktop/src-tauri/src/lib.rs` opens `/`) must open
     `/admin` before any center publishes a site (§1.3) — the integrator's, with the next desktop build.
 
+### Phase 3 integration (`saas-p3-int`, the lead)
+
+Merged with `--no-ff` A5 (`f327b2a`), S2 (`ee0cb7d`), W5 (`e0869d7`), I2 (`4b9a25d`), all from `15ba05d`: no conflicts.
+Then the WPs' contract requests:
+
+- **cta-band `whatsapp` → `whatsappLink`** (`site/center-blocks.ts`): no forbidden key in a page document any more, so
+  A5's `payloadLeaks()` special case is gone (`assertPublishable()` refuses ANY `forbiddenPublicKeys()` hit) and S2 reads
+  `whatsappLink` only. No data migration: production is at tenant 0012 (no `site_pages` table yet).
+- **Shared additions** (W5's / A5's local copies deleted): `API.website.inquiryPrefill(id)`, `CenterSitePublishRequest
+  {rollback?}`, `site_page_fixed` in `CENTER_SITE_ERROR_CODES`, `CenterSiteStatus.availability` (`CenterSiteAvailability`,
+  `CenterSiteUnavailableReason`) + `canonicalDomain`, `TeacherProfileDto.name: L`, `GroupPublicDto.name: string` (both
+  read-only: omitted from the Write types), `SiteInquiryStudentPrefill`; `ModelDef.emptyHint?: L` (the engine list's
+  own empty message: «طلبات الالتحاق» says where its requests come from — create / import are off for it).
+- **One availability rule:** ecms-site imports `cms/center/availability.ts` (S2's copy deleted).
+- **Consent stamps:** `stampGuardianConsents()` keeps a stored stamp only on the SAME item (same section, same consent
+  subject, each stored stamp once): a stamp copied onto another item, a duplicate, or a changed student / photo is
+  stamped again by whoever saves it.
+- **The JSON inquiry intake requires a valid time-trap token** (400 `form_rejected`, `details.reason: 'missing'`;
+  site.js fetches a fresh one and posts once more); the no-JS form post has none and stays accepted.
+- **ecms-site:** `/center.css` is in `CENTER_NEVER_SITE_PATHS` and served by `devStatic` in development (S2's dev-only
+  handler path gone); a center page on a development `http:` origin drops `upgrade-insecure-requests` (WebKit on
+  `http://*.localhost`; a production origin is always https: unchanged); `RenderResult.skipped` gains `empty`; the
+  fail-open SPA index carries its weak ETag (a center's `/` revalidates as 304); a locked center's `sitemap.xml` answers
+  the 503 PAGE (HTML — Caddy takes a text/plain 503 for ecms-site failing).
+- **Provisioning:** a new center gets the starter site's DRAFTS (`generateStarterSiteFor()` in
+  `platform/tenants.service.ts` before `onProvisioned`; nothing published, the site off; a failure is logged and never
+  fails the signup). A center created before this release, or re-provisioned through «إعادة المحاولة», gets them from
+  the builder's «إنشاء موقع مبدئي».
+- **Web:** a live `inquiry.new` refetches the menu badges. **e2e:** `website` runs on both projects; part B always.
+- **Kept for the switch commit (I2 #1):** the links-regression change — docs/OPS.md §4.7 step 3 has the diff.
+- Also: `release.sh` refuses a web build without `center.css`; the kiosk HTTP spec runs on a fixed clock (it failed
+  between 00:00 and 00:15 Cairo).
+- **Deploy (Phase 3 code):** platform 0007 + tenant 0013 (expand-only), markers `admin-base-capable center-sites`, no
+  env change; the center-site switch stays OFF (`(centers)` = `import prod center`) — OPS §2.2 / §4.7 / §12.5.
+
 ### Phase 3 work-package ownership (exclusive; everything else read-only)
 | WP | Owns | Notes |
 |---|---|---|
