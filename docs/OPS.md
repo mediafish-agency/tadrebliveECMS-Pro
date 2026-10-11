@@ -422,7 +422,16 @@ The code always ships first, the switch after it, in its own `deploy-caddy.sh` r
    → `200 text/html; charset=utf-8` and `same` while demo has no published site).
 2. The desktop app opens `/admin` (§12.5).
 3. In a commit: `import prod center` → `import prod center_site` in `(centers)`;
-   `npx vitest run scripts/test/{caddy,caddy-center-site}.spec.ts`.
+   `npx vitest run scripts/test/{caddy,caddy-center-site}.spec.ts`. The SAME commit adapts the door's links regression
+   (a center's `/` is then ecms-site's fail-open answer — the SPA's bytes with `X-ECMS-Renderer: site` —, the other
+   staff paths stay Caddy's), `e2e/links-regression.spec.ts`, the center loop:
+   ```diff
+   -    expect(res.headers()[SITE_RENDERER_HEADER.toLowerCase()], `center ${path} is the SPA (Phase 1–2)`).toBeUndefined();
+   +    if (path !== '/') expect(res.headers()[SITE_RENDERER_HEADER.toLowerCase()], `center ${path} is Caddy's SPA`).toBeUndefined();
+   +    expect(await res.text(), `center ${path} is the SPA`).toContain('<base href="/">');
+   ```
+   and the door suites pass with the front door in production's new state (`e2e/helpers/stack.sh up` follows the
+   `(centers)` word; docs/QA.md).
 4. `bash scripts/deploy-caddy.sh --dry-run` (the pre-flight runs here too: the marker, ecms-site's answer for
    `PROBE_CENTER`, byte for byte), read the diff — the `(centers)` line only —, then `bash scripts/deploy-caddy.sh`.
    Note the backup name it prints (`Caddyfile.bak-<ts>`): it is the way back.
