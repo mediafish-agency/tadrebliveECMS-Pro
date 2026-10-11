@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  API, DEFAULT_PLATFORM_SETTINGS, DEFAULT_PORTAL_SETTINGS, PORTAL_ERRORS, PORTAL_LIMITS, PORTAL_LINK_TOKEN_RE, PORTAL_PATHS, PORTAL_PRIVACY_NOTICE,
+  API, CENTER_SPA_ROOT_PATHS, DEFAULT_PLATFORM_SETTINGS, ROBOTS_DISALLOW, SITE_PATHS, matchesAnyPath, DEFAULT_PORTAL_SETTINGS, PORTAL_ERRORS, PORTAL_LIMITS, PORTAL_LINK_TOKEN_RE, PORTAL_PATHS, PORTAL_PRIVACY_NOTICE,
   PORTAL_PROCESSOR_NOTICE, PORTAL_SECTIONS, PortalLinkSchema, PortalOtpRequestSchema, PortalSettingsWriteSchema, SEEDED_ROLES, SPECIAL_PERMS,
   canManagePortal, canManagePortalAccess, forbiddenPortalKeys, hasPerm, maskPortalPhone, parsePlatformSetting, portalAudience, portalAvailableFor,
   portalLoginUrl, portalSectionsView, renderPortalNotice, type PermUser,
@@ -62,6 +62,16 @@ describe('portal: phones, links, audience', () => {
     expect(portalAudience(5)).toBe('p:5');
     expect(portalAudience(5)).not.toBe('t:5');
     expect(portalAudience(5)).not.toBe('platform');
+  });
+});
+
+describe('portal: the SPA path on center hosts', () => {
+  it('/portal/** is an SPA root path, never a site page (Caddy: the SPA in both center states), and robots disallow it', () => {
+    for (const p of [PORTAL_PATHS.home, PORTAL_PATHS.login, PORTAL_PATHS.student(3), PORTAL_PATHS.devices]) {
+      expect(matchesAnyPath(CENTER_SPA_ROOT_PATHS, p), p).toBe(true);
+      expect(matchesAnyPath(SITE_PATHS, p), p).toBe(false);
+    }
+    expect(ROBOTS_DISALLOW.center).toContain('/portal');
   });
 });
 
