@@ -26,7 +26,7 @@
  * It also watches the published centers' availability (availability.ts): a change of `tenants.status` / `access` bumps
  * the center's `t:<id>` epoch so ecms-site re-reads it (the 503 page). Off under tests (they call tick()).
  */
-import { Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
+import { HttpException, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { eq, sql } from 'drizzle-orm';
 import { cairoToday, siteScopeForTenant, type CenterSitePayload } from '@ecms/shared';
@@ -40,12 +40,14 @@ import { guardPoolClients, tenantPools } from '../../db/tenant-pools.js';
 import * as tenantSchema from '../../db/tenant.schema.js';
 import type { PlatformDb, TenantDb, TenantRecord } from '../../db/types.js';
 import { declareJob, recordJobRun } from '../../platform/job-status.js';
+import { raiseOpsAlert } from '../../platform/ops-alerts.js';
 import { getHooks, registerHooks, type ModelHooks } from '../../registry/hooks.js';
 import { bumpSiteEpoch } from '../site-purge.js';
 import { centerSiteAvailability } from './availability.js';
 import { markSiteDirty, markSiteDirtyAfterCommit } from './dirty.js';
 import { loadSettings } from './settings.service.js';
-import { rebuildSnapshotData, refreshSnapshotData, type RefreshOutcome } from './snapshot.js';
+import { catalogMediaIds } from './public-catalog.js';
+import { rebuildSnapshotData, referencedMediaIds, refreshSnapshotData, type RefreshOutcome, type SnapshotData } from './snapshot.js';
 
 const START_DELAY_MS = 15_000;
 const EVERY_MS = 60_000;
@@ -87,6 +89,25 @@ function chain(model: string, key: 'afterCreate' | 'afterUpdate' | 'beforeDelete
 /** Chain the dirty marks onto the engine hooks of SITE_DATA_MODELS (idempotent; after every module registered its own). */
 export function registerSiteDataHooks(): void {
   for (const model of SITE_DATA_MODELS) for (const key of ['afterCreate', 'afterUpdate', 'beforeDelete'] as const) chain(model, key);
+}
+
+/* ------------------------------------------------------------------ a catalog that no longer fits */
+
+/** A refused write because the payload is over the cap (assertPublishable or the database's CHECK). */
+const isTooLarge = (e: unknown): boolean => e instanceof HttpException && (e.getResponse() as { code?: string } | null)?.code === 'site_payload_too_large';
+
+/**
+ * `data` without what the live payload does not show yet: only the courses and teachers already live (each as it is
+ * now, so a removal, a hidden photo or fee, a full group all apply), and the media they and the pages still use.
+ */
+export function withoutAdditions(data: SnapshotData, live: CenterSitePayload): SnapshotData {
+  const courses = new Set(live.catalog.courses.map((c) => c.slug));
+  const teachers = new Set(live.catalog.teachers.map((x) => x.slug));
+  const catalog = { ...data.catalog, courses: data.catalog.courses.filter((c) => courses.has(c.slug)), teachers: data.catalog.teachers.filter((x) => teachers.has(x.slug)) };
+  const ids = referencedMediaIds(live.pages.map((p) => p.doc));
+  if (live.settings.seoDefaults.ogImageMediaId) ids.add(live.settings.seoDefaults.ogImageMediaId);
+  for (const id of catalogMediaIds(catalog)) ids.add(id);
+  return { ...data, catalog, media: data.media.filter((m) => ids.has(m.id)) };
 }
 
 /* ------------------------------------------------------------------ the worker */
@@ -304,8 +325,24 @@ export class SiteDataRefresher implements OnApplicationBootstrap, OnModuleDestro
     return this.withTenantDb(t, db, async () => {
       const conn = maybeCtx()!.db!;
       const settings = await loadSettings(conn);
-      const data = await rebuildSnapshotData(conn, pub.payload as CenterSitePayload, settings);
-      return refreshSnapshotData(tenantId, data, pub.updatedAt);
+      const live = pub.payload as CenterSitePayload;
+      const data = await rebuildSnapshotData(conn, live, settings);
+      try {
+        return await refreshSnapshotData(tenantId, data, pub.updatedAt);
+      } catch (e) {
+        if (!isTooLarge(e)) throw e;
+        // The catalog grew past the cap: the full refresh will never fit until the center makes room. What it HID since
+        // the publish (a group taken off the site, a teacher's photo whose consent was withdrawn, a fee hidden) must
+        // still leave the live site, so the catalog goes out without its ADDITIONS — the courses and teachers already
+        // live, as they are now — and the operators are told; the additions come with the next refresh that fits.
+        const shrunk = withoutAdditions(data, live);
+        const out = await refreshSnapshotData(tenantId, shrunk, pub.updatedAt);
+        await raiseOpsAlert({
+          kind: 'site_payload_full', severity: 'warning', subject: siteScopeForTenant(tenantId),
+          details: { slug: t.slug, waiting: { courses: data.catalog.courses.length - shrunk.catalog.courses.length, teachers: data.catalog.teachers.length - shrunk.catalog.teachers.length } },
+        }, db);
+        return out;
+      }
     });
   }
 

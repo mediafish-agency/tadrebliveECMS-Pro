@@ -21,6 +21,9 @@ export const OPS_ALERT_KINDS = [
   // refused for good
   'billing_paused', 'billing_amount_mismatch', 'billing_overpaid', 'billing_refund_manual', 'billing_callback_forged', 'billing_reconcile',
   'billing_env_switch', 'billing_op_dead', 'billing_invoice_failed',
+  // Phase 3: a center's website data no longer fits under the snapshot's cap (cms/center/refresher.ts; subject `t:<id>`):
+  // what it hid still leaves the live site, its new courses / teachers wait
+  'site_payload_full',
 ] as const;
 export type OpsAlertKind = (typeof OPS_ALERT_KINDS)[number] | (string & {});
 export type OpsAlertSeverity = 'info' | 'warning' | 'critical';

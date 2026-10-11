@@ -204,4 +204,34 @@ describe.skipIf(!env.up)('A5 SiteDataRefresher', () => {
     expect(await refresher.watchAvailability(env.platform)).toEqual([]);
     await env.platform.update(tenants).set({ access: 'full' }).where(eq(tenants.id, c.tenant.id));
   });
+
+  it('a refresh that no longer fits under the 512 KB cap still takes what was hidden off the live site, and says so', async () => {
+    // A site near the cap whose catalog grows past it: the full refresh is refused (too large) on every pass. What the
+    // center HID since the publish — a group taken off the site, a teacher's photo whose consent was withdrawn — must
+    // still leave the live site; only the additions wait (and the operators hear about it).
+    const visibleBefore = (await payload()).catalog.courses.map((x) => x.slug);
+    expect(visibleBefore).toContain('physics-sec3');
+    // fill the snapshot up to just under what the database takes (its CHECK measures the stored jsonb)
+    const binOf = async (p: unknown) => Number((await env.platformPool.query('select pg_column_size($1::jsonb) as n', [JSON.stringify(p)])).rows[0].n);
+    const base = { ...(await payload()) };
+    base.settings = { ...base.settings, footer: { ...base.settings.footer, text: { ar: '', en: '' } } };
+    const filler = 'ا'.repeat(Math.floor((524_288 - (await binOf(base)) - 600) / 2)); // 2 bytes a letter
+    await env.platformPool.query(`update site_publications set payload = jsonb_set(payload, '{settings,footer,text,ar}', to_jsonb($1::text)) where tenant_id = $2`, [filler, c.tenant.id]);
+    expect(await binOf(await payload())).toBeLessThanOrEqual(524_288);
+
+    // three new public courses with long descriptions (they do not fit), and the old one hidden
+    for (let i = 0; i < 3; i++) {
+      const g = await mkGroup(c, { capacity: 20, startDate: '2026-11-15' });
+      await asAdmin(() => profiles.saveGroup(g, { visible: true, slug: `big-course-${i}`, description: { ar: 'و'.repeat(1900), en: 'w'.repeat(1900) } }));
+    }
+    await asAdmin(() => profiles.saveGroup(groupId, { visible: false }));
+    await waitForMark();
+    const run = await refresher.drain(env.platform);
+    expect(run.failed, JSON.stringify(run)).toEqual([]);
+    const live = (await payload()).catalog.courses.map((x) => x.slug);
+    expect(live).not.toContain('physics-sec3'); // the hidden group left the live site
+    expect(live.some((s) => s.startsWith('big-course-'))).toBe(false); // the additions wait for room
+    const alert = (await env.platform.execute(sql`select kind, subject from ops_alerts where kind = 'site_payload_full' and acked_at is null`)).rows;
+    expect(alert).toEqual([{ kind: 'site_payload_full', subject: `t:${c.tenant.id}` }]);
+  });
 });
