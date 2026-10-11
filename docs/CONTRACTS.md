@@ -1130,8 +1130,9 @@ to `/admin`) and `site_publications.published` (platform, set by A5's publish: e
     «تظهر فيها صور طلاب» (`showsStudents`) carry `guardianConsent` (the inspector's toggle) + `consentStamp {at, by}`.
     `consentTargets()` / `consentIssues()` (the publish check: issue code `consent_missing`, path
     `items.<i>.guardianConsent`), `CONSENT_BLOCK_TYPES`, and the SERVER's **`stampGuardianConsents(next, prev, by, at)`**
-    (A5 runs it on every draft save: a client never writes a stamp; on → stamped now unless the stored draft already
-    holds that exact stamp in the same section; off → null).
+    (A5 runs it on every draft save: a client never writes a stamp; on → stamped now unless the stored draft holds that
+    exact stamp on the SAME item — same section, same consent subject (an achievement's student name + photo, a
+    testimonial's author + kind + photo, a gallery's images), each stored stamp taken once —; off → null; integration).
   - **Pages:** `CENTER_PAGE_KINDS` = home, courses, teachers, schedule, about, contact, register, gallery, results,
     news, custom; `CENTER_PAGE_PATHS` (fixed kinds), `CENTER_PAGE_TITLES`, `centerPagePath(page, lang)` (`/p/<slug>`
     for custom; English under `/en`), `centerDetailPath('course' | 'teacher', slug, lang)` (`/courses/<slug>`,
@@ -1157,7 +1158,8 @@ to `/admin`) and `site_publications.published` (platform, set by A5's publish: e
   tokens: CenterThemeTokens}`, the public settings, published pages `CenterSitePageView`, `catalog`, referenced
   `media`), `CENTER_PAYLOAD_VERSION`. Inquiries: `SITE_INQUIRY_KINDS`, `SITE_INQUIRY_STATUSES`, `SITE_INQUIRY_LIMITS`
   (5 / hour per host + IP hash, 3 / day per phone, purge 12 months after closing), `SiteInquiryRequest` (consent `true`,
-  honeypot `website`, `formToken`, a course by its public SLUG — never a group id) / `SiteInquiryResponse`.
+  honeypot `website`, `formToken` — REQUIRED on the JSON post, none on the no-JS form post (integration) —, a course by
+  its public SLUG — never a group id) / `SiteInquiryResponse`.
   `CENTER_SITE_ERROR_CODES`.
 - **`site/themes.ts`** — `SITE_THEMES` gains `description`, `headerStyle`, `buttonShape`, `shadow` (`SiteThemeDef`):
   «إشارة» signal, «أكاديمي» academic, «نضارة» fresh, «هادئ» minimal; `SITE_FONT_STACKS` (Rubik, IBM Plex Sans Arabic,
@@ -1170,7 +1172,8 @@ to `/admin`) and `site_publications.published` (platform, set by A5's publish: e
   `/news/*` instead of the p1-0 prefixes `/courses*` …): `/`, `/en`, `/en/*`, `/about`, `/courses`, `/courses/*`,
   `/teachers`, `/teachers/*`, `/schedule`, `/gallery`, `/results`, `/contact`, `/register`, `/news`, `/news/*`, `/p/*`,
   `/robots.txt`, `/sitemap.xml`. **`CENTER_NEVER_SITE_PATHS`** (`/api/*`, `/files/*`, `/__preview/*`, `/__site/*`,
-  `/downloads/*`, `/media/*`, `/i18n/*`, `/boot/*`, `/brand/*`, `/site.css`, `/site.js`, `/favicon.ico`).
+  `/downloads/*`, `/media/*`, `/i18n/*`, `/boot/*`, `/brand/*`, `/site.css`, `/site.js`, `/center.css` (integration),
+  `/favicon.ico`).
 - **`perms.ts`** — `SPECIAL_PERMS['site:edit']` «تعديل الموقع الإلكتروني», `['site:publish']` «نشر الموقع
   الإلكتروني»; `canEditSite()` / `canPublishSite()` (never a teacher-limited user). `SEEDED_ROLES`: **admin** +
   `site:edit`, `site:publish` (and `site-inquiry:*` through the MODELS loop); **secretary** + `site-inquiry:read`,

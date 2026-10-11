@@ -71,15 +71,16 @@ export function createMockSite(seed: MockSeed): MockSite {
     status: {
       enabled: false, published: false, siteVersion: null, publishedAt: null, dataRefreshedAt: null, payloadBytes: null, url: seed.origin,
       media: { usedBytes: 0, maxBytes: CENTER_SITE_LIMITS.mediaQuotaBytes, usedCount: 0, maxCount: CENTER_SITE_LIMITS.mediaQuotaCount },
+      availability: { available: true, reason: null }, canonicalDomain: null,
     },
     pages: new Map(),
     media: [],
     teachers: (seed.teachers ?? []).map((x, i) => ({
-      teacherId: x.id, visible: false, slug: '', displayName: l(x.name), headline: l(''), bio: l(''), photoMediaId: null, photoConsent: false,
+      teacherId: x.id, name: l(x.name), visible: false, slug: '', displayName: l(x.name), headline: l(''), bio: l(''), photoMediaId: null, photoConsent: false,
       photoConsentAt: null, photoConsentBy: null, qualifications: [], yearsExperience: null, sort: i, updatedAt: null,
     })),
     groups: (seed.groups ?? []).map((x, i) => ({
-      groupId: x.id, visible: false, slug: '', title: l(x.name), description: l(''), coverMediaId: null, showFee: null, sort: i, updatedAt: null,
+      groupId: x.id, name: x.name, visible: false, slug: '', title: l(x.name), description: l(''), coverMediaId: null, showFee: null, sort: i, updatedAt: null,
     })),
     verifiedDomains: seed.verifiedDomains ?? [],
     conflictOn: new Set(),
