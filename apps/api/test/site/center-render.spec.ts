@@ -113,6 +113,36 @@ describe('every page and view, in every theme, Arabic and English', () => {
     expect(r.html).toContain('"rumSample":0');
     expect(view(site, { kind: 'unavailable' }, 'en').html).toContain('Back shortly.');
   });
+
+  it('every named landmark of a page is unique — the page head is no region of its own (axe landmark-unique, Q3-B6)', () => {
+    /** the named regions / navs of a page: `<tag>:<accessible name>` (aria-labelledby resolved, else aria-label) */
+    // (the header's `<details>` menu panel is the main nav at a phone's width: only one of the two is ever displayed)
+    const landmarks = (doc: string): string[] => [...doc.matchAll(/<(section|nav|aside|form)\b([^>]*)>/g)].flatMap(([, tag, attrs]) => {
+      if (attrs!.includes('class="menu-panel"')) return [];
+      const by = /aria-labelledby="([^"]+)"/.exec(attrs!)?.[1];
+      const name = by
+        ? (new RegExp(`id="${by}"[^>]*>(.*?)</`, 's').exec(doc)?.[1] ?? '').replace(/<[^>]*>/g, '')
+        : /aria-label="([^"]+)"/.exec(attrs!)?.[1];
+      return name ? [`${tag}:${name.replace(/[⁦-⁩]/g, '').trim().toLowerCase()}`] : [];
+    });
+    const site = demoPayload();
+    // a page whose section is titled like the page itself (a custom «الأسئلة الشائعة» page holding an untitled FAQ, an
+    // «عن المركز» page whose about block says «عن المركز»): the head's h1 and the section's title read the same
+    const about = site.pages.find((p) => p.kind === 'about')!;
+    about.title = { ar: 'عن مركز النور', en: 'About Al Nour' };
+    let checked = 0;
+    for (const lang of ['ar', 'en'] as const) {
+      for (const page of site.pages) {
+        const r = live(site, page, lang);
+        const names = landmarks(r.html);
+        expect(names.filter((n, i) => names.indexOf(n) !== i), `${lang} ${page.kind} ${page.slug}`).toEqual([]);
+        expect(r.html).not.toMatch(/<section class="page-head[^"]*"[^>]*aria-label/);
+        checked++;
+      }
+      expect(landmarks(view(site, { kind: 'not-found' }, lang).html).length).toBeGreaterThan(0);
+    }
+    expect(checked).toBeGreaterThan(10);
+  });
 });
 
 describe('the preview of a draft', () => {

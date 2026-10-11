@@ -124,11 +124,15 @@ export function composeCenterSections(rawSections: readonly unknown[], ctx: Cent
   return { html: html`${parts}`, skipped };
 }
 
-/** The page head of a page without its own hero: the breadcrumb and the page's title as the h1. */
+/**
+ * The page head of a page without its own hero: the breadcrumb and the page's title as the h1. An unnamed section (no
+ * region landmark): its h1 often reads like the title of a section below it (an «المجموعات الدراسية» page holding the
+ * courses block), and two regions of one name are ambiguous to a screen reader (axe landmark-unique).
+ */
 export function pageHead(ctx: CenterCtx, title: string, lead = '', crumbs: { label: string; href: string }[] = []): SafeHtml {
   const home = { label: CT.home[ctx.lang], href: centerLangPath('/', ctx.lang) };
   const trail = ctx.path === home.href ? [] : [home, ...crumbs];
-  return html`<section class="page-head band band-paper" aria-labelledby="page-title"><div class="wrap">${
+  return html`<section class="page-head band band-paper"><div class="wrap">${
     trail.length ? html`<nav class="crumbs" aria-label="${CT.breadcrumb[ctx.lang]}"><ol role="list">${trail.map((c) => html`<li><a href="${c.href}"><span>${numText(c.label)}</span></a></li>`)}<li aria-current="page"><span>${numText(title)}</span></li></ol></nav>` : ''}<h1 id="page-title">${
     numText(keepDash(title))}</h1>${lead ? html`<p class="lead">${numText(lead)}</p>` : ''}</div></section>`;
 }
