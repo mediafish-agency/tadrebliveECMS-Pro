@@ -451,7 +451,8 @@
       "enforcement": "Restrictions",
       "otp": "Verification codes",
       "integrations": "Integrations",
-      "billing": "Billing"
+      "billing": "Billing",
+      "portal": "Student & guardian portal"
     },
     "hints": {
       "signup": "Signup mode and caps",
@@ -459,7 +460,8 @@
       "enforcement": "Off, shadow or on",
       "otp": "Budgets and the message",
       "integrations": "Odoo and tests",
-      "billing": "Invoicing on/off and the test centers"
+      "billing": "Invoicing on/off and the test centers",
+      "portal": "The centers the portal is available to"
     },
     "signup": {
       "mode": "Signup mode",
@@ -631,6 +633,24 @@
       "confirmTitle": "Switch billing on",
       "confirmMessage": "Centers will be able to subscribe and pay, and renewal invoices will be issued automatically. Do you want to switch billing on?",
       "confirmOk": "Switch billing on"
+    },
+    "portal": {
+      "explain": "Making the portal available does not switch it on: the center owner accepts the data processing notice, then enables the portal in the center settings. Removing the availability closes the center’s portal at once.",
+      "all": "Make the portal available to every center",
+      "allOn": "The portal is available to every center, existing and new.",
+      "allOff": "The portal is available only to the centers chosen below.",
+      "listTitle": "Chosen centers",
+      "listHint": "Only these centers see the «Student & guardian portal» section in their settings.",
+      "listIgnored": "The portal is available to every center, so this list has no effect while that option is on.",
+      "none": "No center chosen yet: the portal is not available to any center.",
+      "add": "Add a center",
+      "confirmAllTitle": "Make the portal available to every center?",
+      "confirmAllMessage": "Every center sees the «Student & guardian portal» section in its settings; a portal works only once its owner accepts the data processing notice and enables it.",
+      "confirmAll": "Make available to all",
+      "confirmCloseTitle": "Remove the portal’s availability?",
+      "confirmCloseAll": "The portal closes at once in every center not on the list, and every guardian and student is signed out.",
+      "confirmCloseSome": "The portal closes at once in the centers you removed from the list, and every guardian and student is signed out.",
+      "confirmClose": "Remove availability"
     }
   },
   "staff": {
