@@ -5,7 +5,7 @@
  *     the contract checks of §1.2 — platform `/` answers with X-ECMS-Renderer: site, GET and POST /__site/purge → 404
  *     on every host, the legacy /m/tenant → 308 /admin/m/tenant, /downloads reaches the SPA; a center's `/` is the SPA
  *     (with ECMS_CENTER=center_site, Phase 3: ecms-site's fallback, the same bytes), its staff paths the SPA's, its
- *     /__preview/* the API's in center_site — plus the production CSP on the SPA's pages, the door's center state
+ *     /__preview/* the API's in both center states — plus the production CSP on the SPA's pages, the door's center state
  *     following production's switch, the Release 0 states (ECMS_PLATFORM=platform_spa, ECMS_CENTER=center), the centers'
  *     fail-open with ecms-site down, and what run.sh refuses;
  *   - FRONT_DOOR=http://127.0.0.1:4400 (opt-in): the same contract checks against a front door already running in front
@@ -105,14 +105,10 @@ async function contract(base: string, center: string, centers: 'center' | 'cente
   expect(centerLogin.headers['x-ecms-renderer']).toBeUndefined();
   expect(centerLogin.raw.equals(centerHome.raw), 'the fallback is the very same index.html').toBe(true);
   expect((await get(base, center, '/api/public/health')).body).toContain('"ok":true');
-  // the builder's draft preview runs on the center's own host from Phase 3 (the API's, never indexed)
+  // the builder's draft preview runs on the center's own host from Phase 3 (the API's, never indexed), in both states
   const preview = await get(base, center, '/__preview/x');
-  if (centers === 'center_site') {
-    expect(preview.body).not.toContain('<ecms-root');
-    expect(preview.headers['x-robots-tag']).toMatch(/^noindex/);
-  } else {
-    expect(preview.body).toContain('<ecms-root');
-  }
+  expect(preview.body).not.toContain('<ecms-root');
+  expect(preview.headers['x-robots-tag']).toMatch(/^noindex/);
 }
 
 describe('docs/OPS.md §4.6: the front door as documented', () => {

@@ -19,7 +19,8 @@
 # robots.txt, www, /files/*, /__preview/*) only when the shipped set has its rule, so an older Caddyfile ships (or
 # rolls back) too; in the M1.0 state the platform's `/` must be ecms-site's (X-ECMS-Renderer: site), /site.css a
 # stylesheet and its old console paths 308 to /admin; in the center-site state a center's `/` and robots.txt must be
-# ecms-site's (its fallback: the live index.html byte for byte) and its /__preview/* the API's.
+# ecms-site's (its fallback: the live index.html byte for byte); a center's /__preview/* must be the API's whenever the
+# set routes it there (center_site, or a (center) snippet importing the preview).
 # Env: DEPLOY_HOST (root@162.243.84.124), PLATFORM_HOST (ecms.tadreb.live), PROBE_CENTER (demo.ecms.tadreb.live: a live
 # center), CADDY_ETC (/etc/caddy), RELEASE_DIR (/srv/ecms/current), SITE_UPSTREAM (127.0.0.1:3001), CADDY_ENV_FILE
 # (/etc/caddy/caddy.env); CADDYFILE (deploy/Caddyfile; the caddy/ directory next to it ships with it), PROBE_SCHEME /
@@ -112,6 +113,12 @@ REDIRECTS=0; grep -qF '"/admin{http.request.uri}"' "$TMP/new.json" && REDIRECTS=
 MARKED=0; grep -qF '"ecms_upstream":"site"' "$TMP/new.json" && MARKED=1
 CENTERS=0; grep -qF '"ecms_upstream":"center"' "$TMP/new.json" && CENTERS=1
 DIALS=0; grep -qF "\"dial\":\"$SITE\"" "$TMP/new.json" && DIALS=1
+# the builder's draft preview on center hosts: center_site routes it, and so does a (center) snippet that imports it
+# (Phase 3: the preview and share links work while the center-site switch is off)
+CENTER_PREVIEW=$CENTERS
+if [ "$CENTER_PREVIEW" = 0 ] && [ -f "$NEW_SNIPS/center.caddy" ] && awk '/^\(center\) \{/{on=1; next} on && /^\}/{on=0} on && /import preview/{f=1} END{exit !f}' "$NEW_SNIPS/center.caddy"; then
+  CENTER_PREVIEW=1
+fi
 TO_SITE=0; { [ "$MARKED" = 1 ] || { [ "$DIALS" = 1 ] && [ "$CENTERS" = 0 ]; }; } && TO_SITE=1
 IDX=$RELEASE/web/index.html
 
@@ -292,8 +299,8 @@ if feature '"path":["/__preview/*"]' '/__preview/*' 'handle /__preview/*'; then
   # the API answers (its status for an unknown token is its own), never the SPA, and never indexed
   s=$(fetch "$PLATFORM" /__preview/x); [ "$s" != 000 ] && [ "$(notspa)" = 0 ] && [[ "$(header X-Robots-Tag)" == noindex* ]]
   check "platform /__preview/x (API, noindex)" "$s" "$s" "no answer, the SPA answered or no X-Robots-Tag" $?
-  if [ "$CENTERS" = 1 ]; then
-    # the builder's preview frame runs on the center's own host (center_site)
+  if [ "$CENTER_PREVIEW" = 1 ]; then
+    # the builder's preview frame runs on the center's own host (both center states)
     s=$(fetch "$CENTER" /__preview/x); [ "$s" != 000 ] && [ "$(notspa)" = 0 ] && [ "$(site)" != 0 ] && [[ "$(header X-Robots-Tag)" == noindex* ]]
     check "center /__preview/x (API, noindex)" "$s" "$s" "no answer, the SPA or ecms-site answered, or no X-Robots-Tag" $?
   fi

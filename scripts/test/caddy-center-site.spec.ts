@@ -6,9 +6,10 @@
  * The contract:
  *  - center host blocks (`<slug>.ecms.tadreb.live`, verified custom domains) keep `/__site/*` → 404 as their first rule;
  *  - ONE switch, `(centers)` in deploy/Caddyfile: `center` (Release 0, as shipped) or `center_site` (Phase 3);
+ *  - BOTH states: `/__preview/*` → the API (noindex, log_skip; the builder's live preview and share links work before
+ *    the switch too — the API's sandbox CSP, never the SPA's `frame-ancestors 'none'`);
  *  - center_site: exactly @ecms/shared SITE_PATHS → ecms-site (one `@centerSite path …` matcher equal to the list),
- *    robots.txt and sitemap.xml included; `/__preview/*` → the API (noindex, log_skip); everything else exactly as
- *    Release 0 (fixtures/Caddyfile.release0);
+ *    robots.txt and sitemap.xml included; everything else exactly as Release 0 (fixtures/Caddyfile.release0);
  *  - FAIL-OPEN: ecms-site answers the SPA's index.html bytes for a center without a published site and for any failure
  *    of its own (apps/api/src/site/center-seam.ts); when Caddy cannot reach it (dial failure, 502 / 503 / 504 raised by
  *    Caddy, a hang) or it answers with a 5xx other than its own 503 page, a center's `handle_errors` answers what the
@@ -83,9 +84,9 @@ describe('center hosts, Phase 3: the routing contract (static)', () => {
     }
   });
 
-  it('`center` (the switch off) is Release 0\'s center plus /files/* — nothing of Phase 3', () => {
+  it('`center` (the switch off) is Release 0\'s center plus /files/* and the draft preview (the builder works before the switch)', () => {
     expect(snippet('center').trim().split('\n').map((l) => l.trim())).toEqual([
-      'import common', 'import api {args[0]}', 'import files {args[3]}', 'import downloads {args[4]}', 'import robots_disallow', 'import spa {args[2]}',
+      'import common', 'import api {args[0]}', 'import preview {args[0]}', 'import files {args[3]}', 'import downloads {args[4]}', 'import robots_disallow', 'import spa {args[2]}',
     ]);
   });
 
@@ -109,7 +110,7 @@ describe('center hosts, Phase 3: the routing contract (static)', () => {
     expect(cs.indexOf('handle @centerSite')).toBeLessThan(cs.indexOf('import spa {args[2]}'));
   });
 
-  it('center_site: /__preview/* → the API, noindex (the API\'s own X-Robots-Tag wins), log_skip', () => {
+  it('both states: /__preview/* → the API, noindex (the API\'s own X-Robots-Tag wins), log_skip', () => {
     const preview = snippet('preview');
     expect(preview).toContain('@preview path /__preview/*');
     expect(preview).toContain('header @preview ?X-Robots-Tag "noindex, nofollow"');
@@ -596,28 +597,31 @@ describe.skipIf(!CADDY)('center hosts on a real Caddy: center (as shipped) and c
     expect(await cc('/nope.css?v=1')).toBe('no-cache');
   });
 
-  it('/__preview/* on center hosts → the API (the center\'s Host), its sandbox kept, noindex, never in the access log; before the switch the SPA\'s', async () => {
-    apiSeen.length = 0;
-    for (const host of [UNPUBLISHED, PUBLISHED, CUSTOM]) {
-      const r = await get(caddy.on, host, '/__preview/tok-center-1');
-      expect(r.body).toBe(`<p>preview ${host}/__preview/tok-center-1</p>`);
-      expect(r.headers['x-robots-tag']).toBe('noindex, nofollow');
-      expect(r.headers['content-security-policy']).toMatch(/^sandbox /);
-      expect(r.headers['x-frame-options']).toBe('SAMEORIGIN');
-      expect(r.headers['cache-control']).toBe('no-store');
-      expect(r.headers['x-ecms-renderer']).toBeUndefined();
-      expect((await get(caddy.on, host, '/__preview/own')).headers['x-robots-tag']).toBe('noindex');
+  it('/__preview/* on center hosts → the API (the center\'s Host), its sandbox kept, noindex, never in the access log — the switch off too', async () => {
+    // the builder's live preview and its share links (docs/OPS.md §4.7: the switch stays off after the deploy) run on
+    // the center's own host in BOTH states: never the SPA's index.html with `frame-ancestors 'none'`
+    for (const state of ['today', 'on'] as const) {
+      apiSeen.length = 0;
+      for (const host of [UNPUBLISHED, PUBLISHED, CUSTOM]) {
+        const r = await get(caddy[state], host, '/__preview/tok-center-1');
+        expect(r.body, `${state} ${host}`).toBe(`<p>preview ${host}/__preview/tok-center-1</p>`);
+        expect(r.raw.equals(fx.index)).toBe(false);
+        expect(r.headers['x-robots-tag']).toBe('noindex, nofollow');
+        expect(r.headers['content-security-policy']).toMatch(/^sandbox /);
+        expect(r.headers['content-security-policy']).not.toContain("frame-ancestors 'none'");
+        expect(r.headers['x-frame-options']).toBe('SAMEORIGIN');
+        expect(r.headers['cache-control']).toBe('no-store');
+        expect(r.headers['x-ecms-renderer']).toBeUndefined();
+        expect((await get(caddy[state], host, '/__preview/own')).headers['x-robots-tag']).toBe('noindex');
+      }
+      expect(apiSeen.map((s) => s.host), state).toEqual([UNPUBLISHED, UNPUBLISHED, PUBLISHED, PUBLISHED, CUSTOM, CUSTOM]);
+      // the sandboxed frame (an opaque origin) loads the fonts in CORS mode
+      expect((await get(caddy[state], PUBLISHED, '/media/ibm-plex-sans-arabic-arabic-400-normal-Bq2UfQ1x.woff2')).headers['access-control-allow-origin'], state).toBe('*');
+      await get(caddy[state], PUBLISHED, '/admin/preview-log-marker');
+      const log = () => readFileSync(join(dirs[state], 'access.log'), 'utf8');
+      await waitFor(async () => log().includes('preview-log-marker'));
+      expect(log(), state).not.toContain('tok-center-1');
     }
-    expect(apiSeen.map((s) => s.host)).toEqual([UNPUBLISHED, UNPUBLISHED, PUBLISHED, PUBLISHED, CUSTOM, CUSTOM]);
-    // the sandboxed frame (an opaque origin) loads the fonts in CORS mode
-    expect((await get(caddy.on, PUBLISHED, '/media/ibm-plex-sans-arabic-arabic-400-normal-Bq2UfQ1x.woff2')).headers['access-control-allow-origin']).toBe('*');
-    expect((await get(caddy.today, PUBLISHED, '/media/ibm-plex-sans-arabic-arabic-400-normal-Bq2UfQ1x.woff2')).headers['access-control-allow-origin']).toBeUndefined();
-    const before = await get(caddy.today, PUBLISHED, '/__preview/x');
-    expect(before.raw.equals(fx.index)).toBe(true);
-    await get(caddy.on, PUBLISHED, '/admin/preview-log-marker');
-    const log = () => readFileSync(join(dirs.on, 'access.log'), 'utf8');
-    await waitFor(async () => log().includes('preview-log-marker'));
-    expect(log()).not.toContain('tok-center-1');
   });
 
   it('/__site/* is 404 on every center host, both states, and never reaches ecms-site', async () => {

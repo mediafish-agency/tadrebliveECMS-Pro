@@ -135,7 +135,8 @@ What it does:
    set has the rule (so an older Caddyfile ships, or rolls back, too): `GET` and `POST /__site/purge` → 404 on both
    hosts (and `/__site/health/..` sent as is, `curl --path-as-is`), `/robots.txt` (`Disallow: /` on centers, and on the
    platform before M1.0; ecms-site's after, and on centers in the center-site state), `/files/` misses and non-images →
-   404 (never the SPA), `/__preview/x` → the API with `noindex` (on a center too in the center-site state),
+   404 (never the SPA), `/__preview/x` → the API with `noindex` (on a center too, whenever the set routes it there:
+   the center-site state, or a `(center)` snippet importing the preview — Phase 3, both states),
    `www.ecms.tadreb.live` → 308 (a warning only: its certificate comes in the background);
 5. any failure (swap, reload or a probe) → the backup goes back and Caddy reloads; exit 1.
 
@@ -158,11 +159,11 @@ and directories, the access log, and the two switches (the platform's state on i
 | File | Snippets | Used by |
 |---|---|---|
 | `common.caddy` | `(site_internal)` — `/__site/*` → 404, and any path with a `__site` segment as sent (`/__site/..` and the like, which Caddy's matchers clean to `/` but the proxy forwards as sent), the first import of every host block; `(common)` — compression (not the SSE stream), `/r/*` `/s/*` (and under `/admin`) noindex + no access log, nor any request whose `Referer` is such a page (docs/QA.md Q1-B2), HSTS, nosniff, the `?` defaults (`X-Frame-Options DENY`, `Referrer-Policy`, the SPA's CSP), each its own directive | every host |
-| `api.caddy` | `(api)` — `/api/*` (12 MB bodies) and the unbuffered SSE stream; `(preview)` — `/__preview/*` → the API, noindex, no access log; `/media/*` fonts with `Access-Control-Allow-Origin: *` (the sandboxed preview frame) | `api` every host; `preview` the platform, and the centers in `center_site` |
+| `api.caddy` | `(api)` — `/api/*` (12 MB bodies) and the unbuffered SSE stream; `(preview)` — `/__preview/*` → the API, noindex, no access log; `/media/*` fonts with `Access-Control-Allow-Origin: *` (the sandboxed preview frame) | `api` every host; `preview` the platform and the centers (both center states: the builder's preview and share links work before the switch) |
 | `files.caddy` | `(files)` — `/files/*` from `FILES_DIR`: PNG / JPEG / WebP names only, immutable, `default-src 'none'; sandbox`, any miss a plain uncached 404; `(downloads)` — `/downloads/*` as before | every host |
 | `spa.caddy` | `(spa)` — the SPA answers every path left (Release 0); `(spa_paths)` — `SPA_ROOT_PATHS` → `index.html`; `(assets)` — a file of the build (`@asset { file … ; not path */ /index.html }`), immutable when hashed or `?v=`; `(site_bundles)` — `/center.css?v=…` and `/site.js?v=…` immutable (the center sites' own bundles); `(robots_disallow)` | see the host snippets |
 | `platform.caddy` | `(platform_spa)` — Release 0's platform; `(platform_site)` — M1.0 (§4.2) | the platform host |
-| `center.caddy` | `(center)` — Release 0's center, plus `/files/*`; `(center_site)` — Phase 3: `SITE_PATHS` → ecms-site with the fail-open to the SPA's `index.html`, `/__preview/*` → the API (§4.7) | `(centers)` in deploy/Caddyfile: `https://` (centers, custom domains) and the wildcard block |
+| `center.caddy` | `(center)` — Release 0's center, plus `/files/*` and `/__preview/*` → the API; `(center_site)` — Phase 3: the same plus `SITE_PATHS` → ecms-site with the fail-open to the SPA's `index.html` (§4.7) | `(centers)` in deploy/Caddyfile: `https://` (centers, custom domains) and the wildcard block |
 | `wildcard-tls.caddy` | the `*.ecms.tadreb.live` block with DNS-01 (§4.4) | not imported (off) |
 | `static/site-fallback.html` | the page Caddy answers (503) when ecms-site does not | `platform_site` |
 
@@ -174,12 +175,13 @@ no snippet holds a production value (a test checks it). The path lists in the sn
 `caddy-center-site.spec.ts` keep them equal and check that the SPA's routes and the files of its build never overlap
 the site paths.
 
-**Center hosts answer exactly as in Release 0, `/files/*` aside** (the switch off, `center`), and the platform before
-M1.0 only gains `/files/*`, `/__preview/*` and the fonts' CORS header: the spec compares the adapted routes with the
+**Center hosts answer exactly as in Release 0, `/files/*` and the builder's `/__preview/*` (with the fonts' CORS header)
+aside** (the switch off, `center`), and the platform before M1.0 only gains `/files/*`, `/__preview/*` and the fonts'
+CORS header: the spec compares the adapted routes with the
 file Release 0 shipped (`scripts/test/fixtures/Caddyfile.release0`), apart from the rules that change no answer
 (`/__site/*` → 404 first, and the `log_skip` of requests whose `Referer` is a token page, Q1-B2). With the switch on
-(`center_site`, §4.7) a center gains exactly the site route (`SITE_PATHS`, robots.txt and sitemap.xml included),
-`/__preview/*`, the fonts' CORS header and the versioned site bundles; `caddy-center-site.spec.ts` compares that too.
+(`center_site`, §4.7) a center gains exactly the site route (`SITE_PATHS`, robots.txt and sitemap.xml included) and
+the versioned site bundles; `caddy-center-site.spec.ts` compares that too.
 
 ### 4.2 The M1.0 switch (the platform's root → ecms-site)
 
@@ -397,7 +399,8 @@ on), so one word switches them all, whichever certificate a center uses:
 `center_site` (Phase 3): **`SITE_PATHS`** (`@ecms/shared` site/paths.ts: `/`, `/en`, `/en/*`, `/about`, `/courses`,
 `/courses/*`, `/teachers`, `/teachers/*`, `/schedule`, `/gallery`, `/results`, `/contact`, `/register`, `/news`,
 `/news/*`, `/p/*`, `/robots.txt`, `/sitemap.xml` — exact paths, never a prefix) → ecms-site; `/__preview/*` → the API
-(the builder's preview frame runs on the center's own host; noindex, never logged) and the fonts' CORS header for it;
+(the builder's preview frame runs on the center's own host; noindex, never logged — `center` routes it too, so the
+builder's preview and share links work while the switch is off) and the fonts' CORS header for it;
 `/center.css?v=…` and `/site.js?v=…` immutable; **everything else exactly as `center`**: `/admin*`, `/login`, `/m/*`,
 `/pos`, `/kiosk`, `/r/*`, `/s/*`, `/print/*`, `/portal*`, `/subscription`, `/download*`, `/api/*`, `/files/*`,
 `/downloads/*`, the build's files. ecms-site answers a center without a published site (unpublished, or

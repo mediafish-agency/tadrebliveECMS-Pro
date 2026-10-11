@@ -6,7 +6,8 @@
  *     overlap the site paths, nor do the files the SPA's build copies; no production value inside a snippet;
  *   - with a Caddy binary (CADDY_BIN, the pinned one in .tmp/caddy-bin/ — docs/OPS.md §4.6 — or `caddy` on PATH): the
  *     adapted routes against the Caddyfile Release 0 shipped (fixtures/Caddyfile.release0: center hosts unchanged but
- *     for /files/*, the platform before M1.0 only gains /files/*, /__preview/* and the fonts' CORS header); the
+ *     for /files/* and the builder's /__preview/* with the fonts' CORS header, the platform before M1.0 only gains
+ *     /files/*, /__preview/* and the fonts' CORS header); the
  *     real configuration, rewritten for plain http on local ports, in front of an API stand-in and an ecms-site
  *     stand-in, probed host by host in both M1.0 states and with both upstreams down; then deploy-caddy.sh rehearsed
  *     against that Caddy (an `ssh` stand-in runs the "remote" part here): dry run, a good swap, a swap whose probes
@@ -318,7 +319,7 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     if (fx?.dir) rmSync(fx.dir, { recursive: true, force: true });
   });
 
-  it('center hosts route exactly as the Caddyfile Release 0 shipped, /files/* aside; so does the platform before M1.0, plus the preview', () => {
+  it('center hosts route exactly as the Caddyfile Release 0 shipped, /files/* and the draft preview aside; so does the platform before M1.0, plus the preview', () => {
     const r0 = adapt(join(fx.dir, 'adapt-r0'), readFileSync(join(__dirname, 'fixtures/Caddyfile.release0'), 'utf8'));
     // whichever state the file ships in (docs/OPS.md §4.2 flips it in a commit and runs this spec), its Release 0 state
     // is the comparison; the M1.0 state is probed below
@@ -335,12 +336,16 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     const others = (lines: string[], also: string[] = []) => withoutRoutes(lines, [siteRule, asSent, tokenReferer, ...also]);
     const center = hostRoutes(now, null);
     expect(center.join('\n')).toContain('"path":["/files/*"]');
+    // Phase 3: the builder's draft preview (and its fonts in CORS mode) on center hosts, the center-site switch off too
+    const centerAdded = ['"/files/*"', '"/__preview/*"', '"/media/*"'];
+    for (const m of centerAdded) expect(center.join('\n'), m).toContain(m);
+    for (const m of centerAdded) expect(hostRoutes(r0, null).join('\n'), m).not.toContain(m);
     for (const lines of [center, hostRoutes(now, 'ecms.tadreb.live')]) {
       const rule = lines.filter((l) => l.includes(tokenReferer));
       expect(rule).toEqual(['{"match":[{"header_regexp":{"Referer":{"name":"tokenReferer","pattern":"^https?://[^/]+(/admin)?/(r|s)/"}}}],"handle":[{"handler":"vars","log_skip":true}]}']);
     }
     for (const host of [null, 'ecms.tadreb.live']) expect(hostRoutes(r0, host).join('\n')).not.toContain(tokenReferer);
-    expect(others(center, ['"/files/*"'])).toEqual(others(hostRoutes(r0, null)));
+    expect(others(center, centerAdded)).toEqual(others(hostRoutes(r0, null)));
     const platform = hostRoutes(now, 'ecms.tadreb.live');
     const added = ['"/files/*"', '"/__preview/*"', '"/media/*"', asSent];
     for (const m of added) expect(platform.join('\n'), m).toContain(m);
@@ -444,9 +449,10 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     expect(gone.status).toBe(200);
     expect(gone.body).toContain('<ecms-root>');
     expect(gone.headers['cache-control']).toBe('no-cache');
-    // the app's fonts load in CORS mode inside the sandboxed preview frame (the platform's); center hosts as before
+    // the app's fonts load in CORS mode inside the sandboxed preview frame (the platform's, and a center's builder
+    // preview from Phase 3 in both center states)
     expect((await get(spa.port, 'ecms.localhost', '/media/rubik-latin-wght-normal-POJXRJOT.woff2')).headers['access-control-allow-origin']).toBe('*');
-    expect((await get(spa.port, 'uidemo.ecms.localhost', '/media/rubik-latin-wght-normal-POJXRJOT.woff2')).headers['access-control-allow-origin']).toBeUndefined();
+    expect((await get(spa.port, 'uidemo.ecms.localhost', '/media/rubik-latin-wght-normal-POJXRJOT.woff2')).headers['access-control-allow-origin']).toBe('*');
   });
 
   it('/files/*: uploaded images only, immutable, sandboxed; anything else a plain 404 (never the SPA, never cached)', async () => {
@@ -487,10 +493,12 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
       expect(res.headers['x-robots-tag']).toBe('noindex, nofollow');
       expect((await get(r.port, 'ecms.localhost', '/__preview/own')).headers['x-robots-tag']).toBe('noindex');
     }
-    // centers get the preview in Phase 3 only: today the SPA answers there, as before
-    const center = await get(spa.port, 'uidemo.ecms.localhost', '/__preview/x');
-    expect(center.body).toContain('<ecms-root>');
-    expect(center.headers['x-robots-tag']).toBeUndefined();
+    // centers: the builder's preview (Phase 3) is the API's in both center states — the switch off too
+    for (const r of [spa, site]) {
+      const center = await get(r.port, 'uidemo.ecms.localhost', '/__preview/x');
+      expect(center.body).toBe('{"path":"/__preview/x"}');
+      expect(center.headers['x-robots-tag']).toBe('noindex, nofollow');
+    }
   });
 
   it('the token pages and previews stay out of the access log, at the root and under /admin', async () => {
@@ -734,7 +742,7 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
       expect(r.stdout).not.toContain('✗');
       for (const probe of ['✓ center / (SPA)', '✓ center /admin/login (SPA)', '✓ platform GET /__site/purge', '✓ center /robots.txt', '✓ www → 308',
         '✓ platform /files/ miss → 404', '✓ center /files/*.svg → 404', '✓ platform /__preview/x (API, noindex)', '✓ platform GET /__site/health/.. (as sent)',
-        '✓ center GET /__site/health/.. (as sent)']) {
+        '✓ center GET /__site/health/.. (as sent)', '✓ center /__preview/x (API, noindex)']) {
         expect(r.stdout).toContain(probe);
       }
       expect(r.stdout).toMatch(/✓ hashed \/main-44L3RM36\.js immutable/);

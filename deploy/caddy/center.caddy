@@ -2,16 +2,19 @@
 # six arguments as the platform snippets (common.caddy); deploy/Caddyfile picks one with ONE word in its `(centers)`
 # snippet — the CENTER-SITE SWITCH (docs/OPS.md §4.7):
 #   center       Release 0 behaviour: the SPA at the root, the API, the installers, robots.txt `Disallow: /`, plus
-#                /files/*. Code with the center renderer can be live behind it.
+#                /files/* and /__preview/* → the API (the builder's live preview and its share links run on the center's
+#                own host: they work while the switch is off — the API's sandbox CSP, noindex, never logged; a token
+#                path was never an SPA route). Code with the center renderer can be live behind it.
 #   center_site  Phase 3: the centers' websites. SITE_PATHS → ecms-site ({args[1]}), which answers the SPA's index.html
 #                bytes for a center without a published site (src/site/center-seam.ts), so the switch changes nothing
-#                for such a center; /__preview/* → the API (the builder's iframe runs on the center's own host); every
-#                other path exactly as `center`. FAIL-OPEN: ecms-site down, hung or broken → the SPA's index.html.
+#                for such a center; every other path exactly as `center`. FAIL-OPEN: ecms-site down, hung or broken →
+#                the SPA's index.html.
 # The path list mirrors @ecms/shared site/paths.ts SITE_PATHS; scripts/test/caddy-center-site.spec.ts keeps them equal.
 
 (center) {
 	import common
 	import api {args[0]}
+	import preview {args[0]}
 	import files {args[3]}
 	import downloads {args[4]}
 	import robots_disallow

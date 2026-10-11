@@ -24,9 +24,10 @@ import caddy/center.caddy
 # Center hosts: THE CENTER-SITE SWITCH (Phase 3) is the snippet name on the `import prod` line below (docs/OPS.md §4.7).
 # Every center block imports (centers) — the `https://` block, and caddy/wildcard-tls.caddy once it is on — so one word
 # switches them all:
-#   center       Release 0 behaviour: the SPA at the root (code with the center renderer may already be live)
-#   center_site  the centers' websites: SITE_PATHS → ecms-site, failing open to the SPA's index.html; /__preview/* → the
-#                API. Needs the live release to carry the `center-sites` marker and ecms-site serving (docs/OPS.md §4.7).
+#   center       Release 0 behaviour: the SPA at the root (code with the center renderer may already be live), plus the
+#                builder's draft preview /__preview/* → the API
+#   center_site  the centers' websites: SITE_PATHS → ecms-site, failing open to the SPA's index.html; the preview as
+#                above. Needs the live release to carry the `center-sites` marker and ecms-site serving (docs/OPS.md §4.7).
 (centers) {
 	import prod center
 }
