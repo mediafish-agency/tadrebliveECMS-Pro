@@ -1,7 +1,13 @@
-# Center hosts (<slug>.ecms.tadreb.live and verified custom domains), docs/SAAS-DESIGN.md §1.2. Phase 1-2: exactly as
-# Release 0 — the SPA at the root, the API, the installers, robots.txt `Disallow: /` — plus /files/*. Same six
-# arguments as the platform snippets (common.caddy); ecms-site ({args[1]}) and the static pages ({args[5]}) are not
-# used before Phase 3, when SITE_PATHS move to ecms-site and /__preview/* to the API here.
+# Center hosts (<slug>.ecms.tadreb.live and verified custom domains), docs/SAAS-DESIGN.md §1.2, §6. Two states, the same
+# six arguments as the platform snippets (common.caddy); deploy/Caddyfile picks one with ONE word in its `(centers)`
+# snippet — the CENTER-SITE SWITCH (docs/OPS.md §4.7):
+#   center       Release 0 behaviour: the SPA at the root, the API, the installers, robots.txt `Disallow: /`, plus
+#                /files/*. Code with the center renderer can be live behind it.
+#   center_site  Phase 3: the centers' websites. SITE_PATHS → ecms-site ({args[1]}), which answers the SPA's index.html
+#                bytes for a center without a published site (src/site/center-seam.ts), so the switch changes nothing
+#                for such a center; /__preview/* → the API (the builder's iframe runs on the center's own host); every
+#                other path exactly as `center`. FAIL-OPEN: ecms-site down, hung or broken → the SPA's index.html.
+# The path list mirrors @ecms/shared site/paths.ts SITE_PATHS; scripts/test/caddy-center-site.spec.ts keeps them equal.
 
 (center) {
 	import common
@@ -10,4 +16,73 @@
 	import downloads {args[4]}
 	import robots_disallow
 	import spa {args[2]}
+}
+
+(center_site) {
+	import common
+	import api {args[0]}
+	import preview {args[0]}
+	import files {args[3]}
+	import downloads {args[4]}
+	import site_bundles {args[2]}
+
+	# The site's pages (SITE_PATHS: never a route of the SPA, an API or a file path), robots.txt and sitemap.xml included:
+	# ecms-site, which sends its own CSP (script-src 'self', a frame-src only on a page with a map or video facade),
+	# Referrer-Policy, Cache-Control and weak ETag (common.caddy's `?` defaults never replace them). Its fallback answers
+	# (the SPA's index.html, no CSP header) get the SPA's headers from those same defaults. A restart is covered by
+	# retrying for 2 s; ecms-site gives up on a slow center page itself after 3 s (its fallback), so a process that does
+	# not answer within 5 s is hung. The var marks the request as the site's: only its failures get the fallback below.
+	@centerSite path / /en /en/* /about /courses /courses/* /teachers /teachers/* /schedule /gallery /results /contact /register /news /news/* /p/* /robots.txt /sitemap.xml
+	handle @centerSite {
+		vars ecms_upstream center
+		reverse_proxy {args[1]} {
+			lb_try_duration 2s
+			transport http {
+				response_header_timeout 5s
+			}
+			# ecms-site answered with an error of its own: any 5xx but its 503 page (a locked or suspended center:
+			# HTML, Retry-After), which passes through like its 404 page. The error re-enters the fallback below.
+			@centerSiteFailed status 500 501 502 504 505 506 507 508 509 510 511
+			handle_response @centerSiteFailed {
+				error "ecms-site failed" 502
+			}
+			@centerSiteFailedPlain {
+				status 503
+				header Content-Type text/plain*
+			}
+			handle_response @centerSiteFailedPlain {
+				error "ecms-site failed" 502
+			}
+		}
+	}
+
+	import spa {args[2]}
+
+	# FAIL-OPEN (docs/SAAS-DESIGN.md §1.2, §6): ecms-site down (no answer within the 2 s retry: 502 / 503), hung (504) or
+	# broken (above) → what the center answered before Phase 3: robots.txt `Disallow: /`, every other site path the SPA's
+	# index.html — the identical file, 200, revalidated (the SPA routes `/` and has its own 404) — so `/` and every staff
+	# link keep working whatever happens to ecms-site. Never the platform's static fallback page. An API error passes as
+	# before (a plain 502). Error routes run without the host's header directives (common.caddy): the SPA's are set here.
+	handle_errors 502 503 504 {
+		@centerSiteDown vars ecms_upstream center
+		handle @centerSiteDown {
+			header {
+				Strict-Transport-Security "max-age=31536000"
+				X-Content-Type-Options "nosniff"
+				X-Frame-Options "DENY"
+				Referrer-Policy "strict-origin"
+				Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+				-Server
+			}
+			import robots_disallow
+			handle {
+				root * {args[2]}
+				header Cache-Control "no-cache"
+				rewrite * /index.html
+				file_server {
+					status 200
+				}
+			}
+		}
+	}
 }

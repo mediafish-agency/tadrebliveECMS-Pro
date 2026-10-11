@@ -3,8 +3,9 @@
 # center's address works at once: instant signup, M1.3). Custom domains keep on-demand TLS (the `https://` block).
 #
 # OFF until the owner supplies the Cloudflare token: deploy/Caddyfile imports this file only when its
-# `# import caddy/wildcard-tls.caddy` line is uncommented. Production only (it imports deploy/Caddyfile's `(prod)` and
-# `(access_log)`). Needs, before that line ships:
+# `# import caddy/wildcard-tls.caddy` line is uncommented. Production only (it imports deploy/Caddyfile's `(centers)` —
+# the center-site switch, so the centers' state is the same whichever certificate a center uses — and `(access_log)`).
+# Needs, before that line ships:
 #   - the pinned Caddy build with caddy-dns/cloudflare (`caddy list-modules` shows dns.providers.cloudflare); the
 #     standard build refuses this file (`caddy validate`: module not registered), so deploy-caddy.sh changes nothing;
 #   - CF_API_TOKEN (Zone:DNS:Edit on tadreb.live only) in /etc/caddy/caddy.env, loaded by Caddy's systemd drop-in, and
@@ -15,6 +16,6 @@
 	tls {
 		dns cloudflare {env.CF_API_TOKEN}
 	}
-	import prod center
+	import centers
 	import access_log
 }

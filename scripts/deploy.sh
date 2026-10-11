@@ -7,21 +7,28 @@
 #                                                             live one), with the same floors and checks; no build
 # Floors (docs/OPS.md §5), for a rollback and the automatic one alike: while the live Caddy config redirects the
 # console's old paths to /admin, never below a release with the `admin-base-capable` marker; while it routes the
-# platform to ecms-site, never to a release without dist/site/main.js. Roll Caddy back first (deploy-caddy.sh
-# --rollback), then the code.
+# platform or the centers' sites to ecms-site, never to a release without dist/site/main.js; while it routes the
+# centers' sites to ecms-site (center_site), never below a release with the `center-sites` marker (the center
+# renderer). Roll Caddy back first (deploy-caddy.sh --rollback), then the code.
 # Pre-flight (before the upload): refused while Caddy routes to an ecms-site whose unit is not installed (or SITE_SERVES=1
 # asks for a check of an ecms-site that has no unit), while the unit is installed without SITE_DATABASE_URL, while the
 # nightly backup runs (its pg_dump holds the locks a migration waits for), and for a release that stores uploaded media
 # (api/dist/core/media) while api.env has no absolute FILES_DIR that exists and the app's user can write (the API may
-# write only /var/lib/ecms: docs/OPS.md §12.4).
+# write only /var/lib/ecms: docs/OPS.md §12.4), or while a directory under it (the platform's p/, a center's t<id>/,
+# two levels deep) is not writable by the app's user or not readable by Caddy's (CADDY_USER, when it exists): Caddy
+# serves /files/* from there.
 # The upload goes to releases/.upload-<ts> and becomes releases/<ts> only once complete: a cut-short upload is never a
 # release (`--rollback` picks among releases/<ts>, and refuses one without VERSION, api/dist/main.js or web/index.html).
 # Everything on the VPS runs as one script that bash reads whole first and that ignores SIGHUP / SIGPIPE: a dropped
 # connection never stops it halfway (switch, checks and rollback included); its output also goes to
 # /srv/ecms/deploy-<ts>.log.
-# Env: DEPLOY_HOST (root@162.243.84.124), PLATFORM_HOST (ecms.tadreb.live), SITE_SERVES (1 = check ecms-site's `/` even
+# Once Caddy routes the centers' sites to ecms-site, ecms-site must also answer a center's `/` (PROBE_CENTER) with 200 HTML.
+# ecms-site restarts right after the switch, not after the API's health wait: it hands out the SPA's index.html it read
+# at its start as the centers' fallback, and the previous release's index.html names chunks the new one no longer has.
+# Env: DEPLOY_HOST (root@162.243.84.124), PLATFORM_HOST (ecms.tadreb.live), PROBE_CENTER (demo.ecms.tadreb.live: a live
+# center), SITE_SERVES (1 = check ecms-site's `/` even
 # before Caddy routes to it, e.g. the deploy right before the M1.0 switch; it never turns the check off); for a local
-# rehearsal only (scripts/test/deploy.spec.ts): ECMS_HOME
+# rehearsal only (scripts/test/deploy.spec.ts): CADDY_USER (caddy: who must read FILES_DIR), ECMS_HOME
 # (/srv/ecms), API_ENV (/etc/ecms/api.env), CADDY_ADMIN (http://127.0.0.1:2019), CADDY_CONFIG (/etc/caddy/Caddyfile),
 # API_HEALTH (http://127.0.0.1:3000/api/public/health), RUN_AS (ecms), HEALTH_WAIT (30), DEPLOY_SRC (.deploy).
 set -euo pipefail
@@ -44,13 +51,14 @@ remote() { # MODE REL [NEED_FILES] — the VPS part (below). ssh joins its argum
   local cmd
   printf -v cmd '%q ' bash -s -- "$1" "$2" "$HOME_DIR" "${API_ENV:-/etc/ecms/api.env}" "${CADDY_ADMIN:-http://127.0.0.1:2019}" \
     "${CADDY_CONFIG:-/etc/caddy/Caddyfile}" "${API_HEALTH:-http://127.0.0.1:3000/api/public/health}" "${RUN_AS:-ecms}" \
-    "${PLATFORM_HOST:-ecms.tadreb.live}" "${SITE_SERVES:-}" "${HEALTH_WAIT:-30}" "$TS" "${3:-}"
+    "${PLATFORM_HOST:-ecms.tadreb.live}" "${SITE_SERVES:-}" "${HEALTH_WAIT:-30}" "$TS" "${3:-}" "${PROBE_CENTER:-demo.ecms.tadreb.live}" \
+    "${CADDY_USER:-caddy}"
   "${SSH[@]}" "$cmd" <<'REMOTE'
 set -uo pipefail
 trap '' HUP PIPE
 main() {
 MODE=$1; REL=$2; HOME_DIR=$3; API_ENV=$4; CADDY_ADMIN=$5; CADDY_CONFIG=$6; API_HEALTH=$7; RUN_AS=$8; PLATFORM=$9
-SITE_SERVES=${10}; WAIT=${11}; TS=${12}; NEED_FILES=${13}
+SITE_SERVES=${10}; WAIT=${11}; TS=${12}; NEED_FILES=${13}; CENTER=${14}; CADDY_USER=${15}
 # canonical paths: the live release is compared with release paths
 HOME_DIR=$(readlink -f "$HOME_DIR"); [ -n "$REL" ] && [ -d "$REL" ] && REL=$(readlink -f "$REL")
 CUR_LINK=$HOME_DIR/current; RELEASES=$HOME_DIR/releases
@@ -73,19 +81,27 @@ SITE_PORT=$(sed -n 's/^SITE_PORT=//p' "$API_ENV" 2>/dev/null | tail -1 | tr -d '
 if [ -z "$CFG" ]; then
   # unknown: the floors assume the worst
   echo "! WARN the live Caddy config could not be read: assuming the /admin redirects and the ecms-site routes are on"
-  REDIRECTS=1; TO_SITE=1
+  REDIRECTS=1; TO_SITE=1; TO_CENTERS=1
 else
   REDIRECTS=0; case $CFG in *'"/admin{http.request.uri}"'*) REDIRECTS=1 ;; esac
-  # the platform_site snippet marks its ecms-site route (vars ecms_upstream site), whatever port it dials
-  TO_SITE=0; case $CFG in *'"ecms_upstream":"site"'*|*"\"dial\":\"127.0.0.1:$SITE_PORT\""*) TO_SITE=1 ;; esac
+  # the platform_site snippet marks its ecms-site route (vars ecms_upstream site), center_site its own (vars
+  # ecms_upstream center), whatever port they dial; a set dialing ecms-site unmarked is the platform's (before Phase 3)
+  TO_CENTERS=0; case $CFG in *'"ecms_upstream":"center"'*) TO_CENTERS=1 ;; esac
+  TO_SITE=0; case $CFG in *'"ecms_upstream":"site"'*) TO_SITE=1 ;; esac
+  if [ "$TO_CENTERS" = 0 ]; then case $CFG in *"\"dial\":\"127.0.0.1:$SITE_PORT\""*) TO_SITE=1 ;; esac; fi
 fi
 SERVES=$TO_SITE; [ "$SITE_SERVES" = 1 ] && SERVES=1
+# Caddy routes something to ecms-site: the platform, the centers' sites, or both
+NEEDS_SITE=0; { [ "$TO_SITE" = 1 ] || [ "$TO_CENTERS" = 1 ]; } && NEEDS_SITE=1
 SITE_UNIT=0; systemctl cat ecms-site >/dev/null 2>&1 && SITE_UNIT=1
-echo "live Caddy: /admin redirects $([ $REDIRECTS = 1 ] && echo on || echo off), platform → ecms-site $([ $TO_SITE = 1 ] && echo on || echo off); ecms-site unit $([ $SITE_UNIT = 1 ] && echo installed || echo 'not installed')"
+echo "live Caddy: /admin redirects $([ $REDIRECTS = 1 ] && echo on || echo off), platform → ecms-site $([ $TO_SITE = 1 ] && echo on || echo off), center sites → ecms-site $([ $TO_CENTERS = 1 ] && echo on || echo off); ecms-site unit $([ $SITE_UNIT = 1 ] && echo installed || echo 'not installed')"
 # the unit drops DB_PASSWORD: without SITE_DATABASE_URL ecms-site cannot reach its database (key name only, never a value)
 if [ "$SITE_UNIT" = 1 ] && ! grep -Eq '^SITE_DATABASE_URL=.' "$API_ENV" 2>/dev/null; then
   echo "REFUSED: the ecms-site unit is installed, but $API_ENV sets no SITE_DATABASE_URL (docs/OPS.md §12.2): nothing changed"; exit 1
 fi
+
+# what the live Caddy sends to ecms-site, for the messages
+routed() { if [ "$TO_SITE" = 1 ] && [ "$TO_CENTERS" = 1 ]; then echo "the platform and the centers' sites"; elif [ "$TO_SITE" = 1 ]; then echo "the platform"; else echo "the centers' sites"; fi; }
 
 # floor TARGET → 0 when TARGET may be live with this Caddy config (and is a whole release)
 floor() {
@@ -96,11 +112,14 @@ floor() {
   if [ "$REDIRECTS" = 1 ] && ! grep -Eqs '^markers=(.* )?admin-base-capable( |$)' "$1/VERSION"; then
     echo "REFUSED: $1 is below the admin-base-capable marker while Caddy redirects the console to /admin: roll Caddy back first (docs/OPS.md §5)"; return 1
   fi
-  if [ "$TO_SITE" = 1 ] && [ ! -f "$1/api/dist/site/main.js" ]; then
-    echo "REFUSED: $1 has no ecms-site (dist/site/main.js) while Caddy routes the platform to it: roll Caddy back first (docs/OPS.md §5)"; return 1
+  if [ "$NEEDS_SITE" = 1 ] && [ ! -f "$1/api/dist/site/main.js" ]; then
+    echo "REFUSED: $1 has no ecms-site (dist/site/main.js) while Caddy routes $(routed) to it: roll Caddy back first (docs/OPS.md §5)"; return 1
   fi
-  if [ "$TO_SITE" = 1 ] && [ "$SITE_UNIT" = 0 ]; then
-    echo "REFUSED: Caddy routes the platform to ecms-site, but its unit is not installed (docs/OPS.md §12.2)"; return 1
+  if [ "$TO_CENTERS" = 1 ] && ! grep -Eqs '^markers=(.* )?center-sites( |$)' "$1/VERSION"; then
+    echo "REFUSED: $1 is below the center-sites marker while Caddy routes the centers' sites to ecms-site: roll Caddy back first (docs/OPS.md §5)"; return 1
+  fi
+  if [ "$NEEDS_SITE" = 1 ] && [ "$SITE_UNIT" = 0 ]; then
+    echo "REFUSED: Caddy routes $(routed) to ecms-site, but its unit is not installed (docs/OPS.md §12.2)"; return 1
   fi
   return 0
 }
@@ -109,30 +128,50 @@ floor() {
 activate() {
   ln -sfn "$1" "$CUR_LINK"
   systemctl restart ecms-api
-  local ok=0
-  for _ in $(seq 1 "$WAIT"); do curl -fs "$API_HEALTH" >/dev/null 2>&1 && { ok=1; break; }; sleep 1; done
-  [ $ok = 1 ] || { echo "ecms-api UNHEALTHY on $1"; journalctl -u ecms-api -n 40 --no-pager 2>/dev/null; return 1; }
-  echo "ecms-api healthy: $(head -n1 "$1/VERSION")"
+  # ecms-site at once, not after the API's health wait: until it restarts it hands out, as the centers' fallback, the
+  # index.html of the release before, whose chunks this one no longer has (while it restarts Caddy's fail-open
+  # answers with this release's own)
+  local site=0
   if [ "$SITE_UNIT" = 1 ]; then
     if [ -f "$1/api/dist/site/main.js" ]; then
-      systemctl restart ecms-site
-      local check=$1/ops/site-check.mjs; [ -f "$check" ] || check=$NEWEST_CHECK
-      # as the app's user, like the migrations: release code never runs as root
-      if ! sudo -u "$RUN_AS" node --env-file="$API_ENV" "$check" --release "$1" --wait "$WAIT"; then
-        echo "ecms-site UNHEALTHY on $1"; journalctl -u ecms-site -n 40 --no-pager 2>/dev/null; return 1
-      fi
+      systemctl restart ecms-site; site=1
     else
       # an older release without the renderer (Caddy does not route to it: the floor)
       systemctl stop ecms-site; echo "ecms-site stopped: $1 has no renderer"
     fi
   fi
+  local ok=0
+  for _ in $(seq 1 "$WAIT"); do curl -fs "$API_HEALTH" >/dev/null 2>&1 && { ok=1; break; }; sleep 1; done
+  [ $ok = 1 ] || { echo "ecms-api UNHEALTHY on $1"; journalctl -u ecms-api -n 40 --no-pager 2>/dev/null; return 1; }
+  echo "ecms-api healthy: $(head -n1 "$1/VERSION")"
+  if [ "$site" = 1 ]; then
+    local check=$1/ops/site-check.mjs; [ -f "$check" ] || check=$NEWEST_CHECK
+    # as the app's user, like the migrations: release code never runs as root
+    if ! sudo -u "$RUN_AS" node --env-file="$API_ENV" "$check" --release "$1" --wait "$WAIT"; then
+      echo "ecms-site UNHEALTHY on $1"; journalctl -u ecms-site -n 40 --no-pager 2>/dev/null; return 1
+    fi
+  fi
+  local got
   if [ "$SERVES" = 1 ]; then
-    local got
     got=$(curl -sS -o /dev/null -w '%{http_code} %{content_type}' --max-time 10 -H "Host: $PLATFORM" "http://127.0.0.1:$SITE_PORT/" 2>/dev/null || true)
     case $got in
       "200 text/html"*) echo "ecms-site serves $PLATFORM/ (200 HTML)" ;;
       *) echo "ecms-site does NOT serve $PLATFORM/: HTTP ${got:-no answer}"; return 1 ;;
     esac
+  fi
+  # the centers' sites: a center's published home, or (no site) the SPA's index.html of THIS release, byte for byte
+  if [ "$TO_CENTERS" = 1 ]; then
+    local body; body=$(mktemp)
+    got=$(curl -sS -o "$body" -w '%{http_code} %{content_type}' --max-time 10 -H "Host: $CENTER" "http://127.0.0.1:$SITE_PORT/" 2>/dev/null || true)
+    case $got in
+      "200 text/html"*)
+        if grep -q '<ecms-root' "$body" && ! cmp -s "$body" "$1/web/index.html"; then
+          rm -f "$body"; echo "ecms-site's fallback for $CENTER/ is not $1/web/index.html (WEB_DIST_DIR?)"; return 1
+        fi
+        echo "ecms-site serves $CENTER/ (200 HTML)" ;;
+      *) rm -f "$body"; echo "ecms-site does NOT serve $CENTER/: HTTP ${got:-no answer}"; return 1 ;;
+    esac
+    rm -f "$body"
   fi
   return 0
 }
@@ -142,7 +181,7 @@ NEWEST_CHECK=$(ls -1d "$RELEASES"/2*/ops/site-check.mjs 2>/dev/null | sort | tai
 
 if [ "$MODE" = preflight ]; then
   # before the upload: a deploy must not start when Caddy routes to an ecms-site this box cannot run
-  if [ "$TO_SITE" = 1 ] && [ "$SITE_UNIT" = 0 ]; then echo "REFUSED: Caddy routes the platform to ecms-site, but its unit is not installed (docs/OPS.md §12.2): nothing changed"; exit 1; fi
+  if [ "$NEEDS_SITE" = 1 ] && [ "$SITE_UNIT" = 0 ]; then echo "REFUSED: Caddy routes $(routed) to ecms-site, but its unit is not installed (docs/OPS.md §12.2): nothing changed"; exit 1; fi
   if [ "$SITE_SERVES" = 1 ] && [ "$SITE_UNIT" = 0 ]; then echo "REFUSED: SITE_SERVES=1 checks ecms-site's \`/\`, but its unit is not installed (docs/OPS.md §12.2): nothing changed"; exit 1; fi
   # the nightly pg_dump holds a share lock on every table it dumps: a migration's ALTER would wait behind it (live
   # requests queued behind the ALTER) until lock_timeout, then fail the deploy
@@ -158,6 +197,15 @@ if [ "$MODE" = preflight ]; then
           sudo -u "$RUN_AS" test -w "$FILES" || { echo "REFUSED: FILES_DIR=$FILES is not writable by $RUN_AS (docs/OPS.md §12.4): nothing changed"; exit 1; } ;;
       *) echo "REFUSED: this release stores uploaded media, but $API_ENV sets no absolute FILES_DIR (production: FILES_DIR=/var/lib/ecms/files, docs/OPS.md §12.4): nothing changed"; exit 1 ;;
     esac
+    # what lies under it: the platform's p/<aa>/ and each center's t<id>/<aa>/ (docs/SAAS-DESIGN.md §6). The API writes
+    # new files into them (a directory restored or created as root would refuse every upload of that center), Caddy
+    # reads them for /files/* (one it cannot enter is a 404 for every image there)
+    bad=$(sudo -u "$RUN_AS" find "$FILES" -mindepth 1 -maxdepth 2 -type d ! -writable -print -quit 2>/dev/null)
+    [ -z "$bad" ] || { echo "REFUSED: $bad (under FILES_DIR) is not writable by $RUN_AS: chown -R $RUN_AS it (docs/OPS.md §12.4): nothing changed"; exit 1; }
+    if id "$CADDY_USER" >/dev/null 2>&1; then
+      bad=$(sudo -u "$CADDY_USER" find "$FILES" -type d \( ! -readable -o ! -executable \) -print -quit 2>/dev/null)
+      [ -z "$bad" ] || { echo "REFUSED: $bad (under FILES_DIR) cannot be read by $CADDY_USER, which serves /files/* (docs/OPS.md §12.4): nothing changed"; exit 1; }
+    fi
     echo "uploaded media: FILES_DIR=$FILES"
   fi
   exit 0

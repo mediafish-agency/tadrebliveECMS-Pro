@@ -6,15 +6,17 @@
  * and whose `/` answers 200 HTML or 503, the key helpers of the API and of ecms-site (agreeing or not).
  * Covered: the site key's derivation (a pinned vector), the first deploy, ecms-site restarted and health-checked with
  * the key (never printed), the helpers' cross-check, the page check once Caddy routes the platform to ecms-site, the
- * automatic rollback of both processes, the pre-flight refusals, --rollback with its floors (admin-base-capable,
- * ecms-site), an unreadable Caddy config, the 5 releases kept.
+ * automatic rollback of both processes, the pre-flight refusals (the media directories of the centers among them),
+ * --rollback with its floors (admin-base-capable, ecms-site, center-sites), the centers' check once Caddy routes their
+ * sites to ecms-site (its fallback is this release's index.html), ecms-site restarted before the API's health wait, an
+ * unreadable Caddy config, the 5 releases kept; and deploy/ecms-backup.sh's off-site copy of the centers' media.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
-import { tmpdir } from 'node:os';
+import { tmpdir, userInfo } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 // @ts-ignore -- plain JS shipped as is (deploy/site-check.mjs), no declaration file
@@ -44,6 +46,31 @@ describe('deploy/site-check.mjs: the site key', () => {
     const out = spawnSync(process.execPath, ['-e', line!], { env: { ...process.env, ECMS_SECRET_KEY: SECRET }, encoding: 'utf8' });
     expect(out.status, out.stderr).toBe(0);
     expect(out.stdout).toBe(siteKeyOf(SECRET));
+  });
+});
+
+describe('scripts/release.sh: the center-sites marker (docs/OPS.md §3)', () => {
+  it('is stamped exactly when the build has the center renderer (api/dist/site-kit/blocks/center/*.js), beside admin-base-capable', () => {
+    const release = readFileSync(join(ROOT, 'scripts/release.sh'), 'utf8');
+    const lines = release.split('\n').filter((l) => /^MARKERS(\+)?=|MARKERS\+=/.test(l) || l.includes('MARKERS+=('));
+    expect(lines).toEqual(['MARKERS=(admin-base-capable)', "compgen -G 'apps/api/dist/site-kit/blocks/center/*.js' >/dev/null && MARKERS+=(center-sites)"]);
+    // the two lines run as release.sh runs them (set -euo pipefail), from a build without and with the renderer
+    const dir = mkdtempSync(join(tmpdir(), 'ecms-release-'));
+    try {
+      const markers = () => spawnSync('bash', ['-c', `set -euo pipefail\n${lines.join('\n')}\necho "markers=\${MARKERS[*]}"`], { cwd: dir, encoding: 'utf8' });
+      let r = markers();
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout).toBe('markers=admin-base-capable\n');
+      mkdirSync(join(dir, 'apps/api/dist/site-kit/blocks/center'), { recursive: true });
+      r = markers();
+      expect(r.stdout).toBe('markers=admin-base-capable\n'); // an empty directory is no renderer
+      writeFileSync(join(dir, 'apps/api/dist/site-kit/blocks/center/hero.js'), 'export {};\n');
+      r = markers();
+      expect(r.stdout).toBe('markers=admin-base-capable center-sites\n');
+      expect(/^markers=(.* )?center-sites( |$)/m.test(r.stdout)).toBe(true); // what deploy.sh and deploy-caddy.sh grep for
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -149,6 +176,10 @@ interface ReleaseOpts {
   markers?: string;
   /** api/dist/core/media: the release stores uploaded media (every Phase 1 release; default true) */
   media?: boolean;
+  /** what ecms-site answers a center host's `/` with: its fallback (this release's index.html), or another build's */
+  centerIndex?: 'release' | 'stale';
+  /** the API answers its health check only after this long (ms) */
+  apiDelayMs?: number;
 }
 
 describe('scripts/deploy.sh, rehearsed on a temp "VPS"', { timeout: 60_000 }, () => {
@@ -159,7 +190,7 @@ describe('scripts/deploy.sh, rehearsed on a temp "VPS"', { timeout: 60_000 }, ()
   let sitePort = 0;
   let admin: Server;
   /** what Caddy's admin API answers: the live config's markers, or an error */
-  const caddy = { redirects: false, toSite: false, down: false };
+  const caddy = { redirects: false, toSite: false, toCenters: false, down: false };
   /** the "VPS"'s api.env (key names the scripts read; SITE_DATABASE_URL is a placeholder, never connected to) */
   const ENV = (o: { siteDb?: boolean; files?: string | null } = {}) =>
     `SITE_PORT=${sitePort}\nFAKE_API_PORT=${apiPort}\nECMS_SECRET_KEY=${SECRET}\nBIND=127.0.0.1\n` +
@@ -181,6 +212,8 @@ describe('scripts/deploy.sh, rehearsed on a temp "VPS"', { timeout: 60_000 }, ()
       const routes = [
         caddy.redirects ? '{"handler":"static_response","headers":{"Location":["/admin{http.request.uri}"]},"status_code":308}' : '',
         caddy.toSite ? '{"handler":"vars","ecms_upstream":"site"},{"handler":"reverse_proxy","upstreams":[{"dial":"127.0.0.1:3001"}]}' : '',
+        // deploy/caddy/center.caddy (center_site): the centers' SITE_PATHS, marked
+        caddy.toCenters ? '{"handler":"vars","ecms_upstream":"center"},{"handler":"reverse_proxy","upstreams":[{"dial":"127.0.0.1:3001"}]}' : '',
         '{"handler":"reverse_proxy","upstreams":[{"dial":"127.0.0.1:3000"}]}',
       ].filter(Boolean);
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(`{"apps":{"http":{"servers":{"srv0":{"routes":[${routes.join(',')}]}}}}}`);
@@ -231,7 +264,7 @@ esac
   });
 
   beforeEach(() => {
-    Object.assign(caddy, { redirects: false, toSite: false, down: false });
+    Object.assign(caddy, { redirects: false, toSite: false, toCenters: false, down: false });
     rmSync(join(dir, 'systemctl.log'), { force: true });
   });
 
@@ -243,9 +276,11 @@ esac
     writeFileSync(join(at, 'VERSION'), `${at.split('/').pop()}\nmarkers=${o.markers ?? 'admin-base-capable'}\n`);
     writeFileSync(join(at, 'api/package.json'), '{"type":"module"}');
     mkdirSync(join(at, 'web'), { recursive: true });
-    writeFileSync(join(at, 'web/index.html'), '<!doctype html><ecms-root></ecms-root>');
+    writeFileSync(join(at, 'web/index.html'), `<!doctype html><script src="main-${at.split('/').pop()}.js"></script><ecms-root></ecms-root>`);
     writeFileSync(join(api, 'main.js'), `import { createServer } from 'node:http';
-createServer((req, res) => res.writeHead(${o.healthy === false ? 500 : 200}).end('{"ok":${o.healthy !== false}}')).listen(Number(process.env.FAKE_API_PORT), '127.0.0.1');\n`);
+import { writeFileSync } from 'node:fs';
+setTimeout(() => createServer((req, res) => res.writeHead(${o.healthy === false ? 500 : 200}).end('{"ok":${o.healthy !== false}}'))
+  .listen(Number(process.env.FAKE_API_PORT), '127.0.0.1', () => writeFileSync(process.env.FAKE + '/api-listening', String(Date.now()))), ${o.apiDelayMs ?? 0});\n`);
     writeFileSync(join(api, 'cli/migrate.js'), `process.exit(${o.migrateFails ? 1 : 0});\n`);
     if (o.media !== false) {
       mkdirSync(join(api, 'core/media'), { recursive: true });
@@ -266,10 +301,18 @@ createServer((req, res) => res.writeHead(${o.healthy === false ? 500 : 200}).end
       // ECMS_SECRET_KEY. The p1-0 skeleton: health only, 405 for any POST.
       writeFileSync(join(api, 'site/main.js'), `import { createServer } from 'node:http';
 import { hkdfSync } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+writeFileSync(process.env.FAKE + '/site-started', String(Date.now()));
 const key = (${derive('ecms:site-key')})(${o.wrongSecret ? `'${randomBytes(32).toString('base64')}'` : 'process.env.ECMS_SECRET_KEY'});
 const skeleton = ${o.renderer === 'skeleton'};
+// the SPA's index.html of the release it runs from, read at its start (apps/api/src/site/assets.ts)
+const index = readFileSync('../web/index.html', 'utf8');
 createServer((req, res) => {
   res.setHeader('X-ECMS-Renderer', 'site');
+  // a center without a published site: the fallback (apps/api/src/site/center-seam.ts)
+  if (req.headers.host !== 'ecms.localhost' && req.url === '/') {
+    return void res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(${o.centerIndex === 'stale' ? "index.replace('main-', 'main-OLD')" : 'index'});
+  }
   if (req.method !== 'GET' && req.method !== 'HEAD' && (skeleton || !req.url.startsWith('/__site/'))) return void res.writeHead(405).end();
   if (req.url.startsWith('/__site/')) {
     if (req.headers['x-forwarded-for'] !== undefined || req.headers['via'] !== undefined) return void res.writeHead(404).end();
@@ -308,7 +351,8 @@ createServer((req, res) => {
     const env: Record<string, string> = {
       ...(process.env as Record<string, string>), PATH: `${bin}:${process.env['PATH']}`, FAKE: dir, DEPLOY_HOST: 'test', ECMS_HOME: vps,
       API_ENV: join(vps, 'api.env'), CADDY_ADMIN: `http://127.0.0.1:${(admin.address() as { port: number }).port}`, CADDY_CONFIG: join(dir, 'none'),
-      API_HEALTH: `http://127.0.0.1:${apiPort}/api/public/health`, RUN_AS: 'nobody', PLATFORM_HOST: 'ecms.localhost', HEALTH_WAIT: '8', ...extra,
+      API_HEALTH: `http://127.0.0.1:${apiPort}/api/public/health`, RUN_AS: 'nobody', PLATFORM_HOST: 'ecms.localhost', PROBE_CENTER: 'uidemo.ecms.localhost',
+      CADDY_USER: 'no-such-user-ecms', HEALTH_WAIT: '8', ...extra,
     };
     if (args[0] === '--skip-build') {
       const src = join(dir, 'src');
@@ -330,7 +374,7 @@ createServer((req, res) => {
   it('the first deploy: no live release, no ecms-site unit → the API is health-checked, the site skipped', async () => {
     const r = await run(['--skip-build'], { site: 503 });
     expect(r.status, r.out).toBe(0);
-    expect(r.out).toContain('live Caddy: /admin redirects off, platform → ecms-site off; ecms-site unit not installed');
+    expect(r.out).toContain('live Caddy: /admin redirects off, platform → ecms-site off, center sites → ecms-site off; ecms-site unit not installed');
     expect(r.out).toContain('ecms-api healthy');
     expect(current()).toBe(newest());
     expect(calls()).toEqual(['cat ecms-site', 'is-active ecms-backup', 'cat ecms-site', 'restart ecms-api']);
@@ -581,12 +625,106 @@ createServer((req, res) => {
     expect((await run(['--rollback', live.split('/').pop()!])).status).toBe(0);
   });
 
+  it('floors: while Caddy routes the centers\' sites to ecms-site, never below the center-sites marker, nor to a release without ecms-site', async () => {
+    const live = current();
+    writeFileSync(join(live, 'VERSION'), readFileSync(join(live, 'VERSION'), 'utf8').replace(/^markers=.*$/m, 'markers=admin-base-capable center-sites'));
+    existing('20200101000004', { markers: 'admin-base-capable' });
+    existing('20200101000005', { markers: 'admin-base-capable center-sites' });
+    caddy.toCenters = true;
+    let r = await run(['--rollback', '20200101000004']);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('center sites → ecms-site on');
+    expect(r.out).toContain("is below the center-sites marker while Caddy routes the centers' sites to ecms-site: roll Caddy back first");
+    r = await run(['--rollback', '20200101000002']); // no ecms-site at all
+    expect(r.status).toBe(1);
+    expect(r.out).toContain("has no ecms-site (dist/site/main.js) while Caddy routes the centers' sites to it");
+    expect(current()).toBe(live);
+    expect(calls().filter((c) => c.startsWith('restart'))).toEqual([]);
+    // a release with the marker: allowed, and ecms-site's fallback for a center checked
+    r = await run(['--rollback', '20200101000005']);
+    expect(r.status, r.out).toBe(0);
+    expect(r.out).toContain('ecms-site serves uidemo.ecms.localhost/ (200 HTML)');
+    // Caddy rolled back first: below the marker is fine again
+    caddy.toCenters = false;
+    r = await run(['--rollback', '20200101000004']);
+    expect(r.status, r.out).toBe(0);
+    expect(r.out).not.toContain('uidemo.ecms.localhost');
+    expect((await run(['--rollback', live.split('/').pop()!])).status).toBe(0);
+    for (const ts of ['20200101000004', '20200101000005']) rmSync(join(vps, 'releases', ts), { recursive: true });
+  });
+
+  it('center sites on: a deploy checks ecms-site\'s answer for a center — this release\'s index.html, byte for byte — and rolls back when it is another', async () => {
+    caddy.toCenters = true;
+    const before = current();
+    const stale = await run(['--skip-build'], { markers: 'admin-base-capable center-sites', centerIndex: 'stale' });
+    expect(stale.status).toBe(1);
+    expect(stale.out).toMatch(/ecms-site's fallback for uidemo\.ecms\.localhost\/ is not \S+\/web\/index\.html/);
+    expect(stale.out).toContain('rolled back');
+    expect(current()).toBe(before);
+    const ok = await run(['--skip-build'], { markers: 'admin-base-capable center-sites' });
+    expect(ok.status, ok.out).toBe(0);
+    expect(ok.out).toContain('ecms-site serves uidemo.ecms.localhost/ (200 HTML)');
+    expect(current()).toBe(newest());
+  });
+
+  it('ecms-site restarts right after the switch, not after the API\'s health wait (its fallback is the index.html it read at its start)', async () => {
+    rmSync(join(dir, 'site-started'), { force: true });
+    rmSync(join(dir, 'api-listening'), { force: true });
+    const r = await run(['--skip-build'], { apiDelayMs: 2500 });
+    expect(r.status, r.out).toBe(0);
+    const started = Number(readFileSync(join(dir, 'site-started'), 'utf8'));
+    const listening = Number(readFileSync(join(dir, 'api-listening'), 'utf8'));
+    expect(started).toBeLessThan(listening);
+    expect(calls().filter((c) => c.startsWith('restart'))).toEqual(['restart ecms-api', 'restart ecms-site']);
+  });
+
+  it('pre-flight: a media directory under FILES_DIR (p/, a center\'s t<id>/) the app cannot write, or Caddy cannot read → refused before the upload', async () => {
+    const files = join(dir, 'files');
+    const count = releases().length;
+    const live = current();
+    mkdirSync(join(files, 't7/ab'), { recursive: true });
+    mkdirSync(join(files, 'p/cd'), { recursive: true });
+    try {
+      chmodSync(join(files, 't7'), 0o555); // restored as another user: the API cannot add a file there
+      let r = await run(['--skip-build']);
+      expect(r.status).toBe(1);
+      expect(r.out).toContain(`REFUSED: ${join(files, 't7')} (under FILES_DIR) is not writable by nobody`);
+      expect(r.out).not.toContain('→ upload');
+      chmodSync(join(files, 't7'), 0o755);
+      // Caddy's user (the one running here, for the rehearsal) cannot list a center's directory: every image a 404
+      chmodSync(join(files, 't7/ab'), 0o300);
+      r = await run(['--skip-build'], {}, { CADDY_USER: userInfo().username });
+      expect(r.status).toBe(1);
+      expect(r.out).toContain(`REFUSED: ${join(files, 't7/ab')} (under FILES_DIR) cannot be read by ${userInfo().username}, which serves /files/*`);
+      // no such user on this box (a machine without Caddy): that check is skipped
+      r = await run(['--skip-build']);
+      expect(r.status, r.out).toBe(0);
+      chmodSync(join(files, 't7/ab'), 0o755);
+      r = await run(['--skip-build'], {}, { CADDY_USER: userInfo().username });
+      expect(r.status, r.out).toBe(0);
+      expect(r.out).toContain(`uploaded media: FILES_DIR=${files}`);
+    } finally {
+      chmodSync(join(files, 't7'), 0o755);
+      chmodSync(join(files, 't7/ab'), 0o755);
+    }
+    expect(releases().length).toBeGreaterThanOrEqual(count);
+    expect(current()).not.toBe(live);
+  });
+
   it('an unreadable Caddy config: the floors assume the worst', async () => {
     caddy.down = true;
+    // a release below the marker (the deploys above may have pruned the one the floor test made)
+    if (!existsSync(join(vps, 'releases', '20200101000001'))) existing('20200101000001', { markers: '' });
     const r = await run(['--rollback', '20200101000001']);
     expect(r.status).toBe(1);
     expect(r.out).toContain('! WARN the live Caddy config could not be read');
     expect(r.out).toContain('below the admin-base-capable marker');
+    // ...the center-sites one included
+    const centerless = existing('20200101000006', { markers: 'admin-base-capable' });
+    const c = await run(['--rollback', '20200101000006']);
+    expect(c.status).toBe(1);
+    expect(c.out).toContain('below the center-sites marker');
+    rmSync(centerless, { recursive: true });
   });
 
   it('the connection drops during the switch: the VPS part still runs to the end (checks included) and logs it', async () => {
@@ -613,5 +751,46 @@ createServer((req, res) => {
     expect(r.status, r.out).toBe(0);
     expect(releases()).toHaveLength(5);
     expect(releases()).toContain(current().split('/').pop());
+  });
+});
+
+describe('deploy/ecms-backup.sh: the centers\' media (FILES_DIR/t<id>/) go into the off-site copy', () => {
+  let dir = '';
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'ecms-backup-media-'));
+    const bin = join(dir, 'bin');
+    mkdirSync(bin);
+    script(join(bin, 'psql'), 'case "${@: -1}" in *to_regclass*) echo t ;; esac\n');
+    script(join(bin, 'pg_dump'), 'while [ $# -gt 0 ]; do case $1 in -f) out=$2; shift ;; esac; shift; done\necho dump > "$out"\n');
+    // rclone: logged; the remote is a crypt one
+    script(join(bin, 'rclone'), 'echo "$*" >> "$FAKE_LOG/rclone.log"\n[[ " $* " == *" listremotes --long "* ]] && echo "ecms-offsite: crypt"\nexit 0\n');
+  });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  const backup = (files: string) => {
+    const run = mkdtempSync(join(dir, 'run-'));
+    const r = spawnSync('bash', [join(ROOT, 'deploy/ecms-backup.sh')], {
+      encoding: 'utf8',
+      env: { PATH: `${join(dir, 'bin')}:${process.env['PATH']}`, HOME: run, FAKE_LOG: run, BACKUP_ROOT: join(run, 'backups'), DB_HOST: 'db.invalid', PGPASSFILE: '/dev/null', OFFSITE_REMOTE: 'ecms-offsite:', FILES_DIR: files },
+    });
+    const log = existsSync(join(run, 'rclone.log')) ? readFileSync(join(run, 'rclone.log'), 'utf8') : '';
+    return { ...r, sync: log.split('\n').filter((l) => l.includes(' sync ')) };
+  };
+
+  it('a FILES_DIR whose only files are a center\'s (t<id>/<aa>/…) is mirrored whole; one with empty directories only is left alone', () => {
+    const files = join(dir, 'files');
+    mkdirSync(join(files, 't7/ab'), { recursive: true });
+    mkdirSync(join(files, 'p'), { recursive: true });
+    const empty = backup(files);
+    expect(empty.status, empty.stdout + empty.stderr).toBe(0);
+    expect(empty.stdout).toContain(`offsite: ${files} holds no file; files skipped`);
+    expect(empty.sync).toEqual([]);
+    writeFileSync(join(files, `t7/ab/${'ab'.repeat(32)}-640.webp`), 'RIFF');
+    const r = backup(files);
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout).toContain('[ecms-backup] offsite ok files');
+    // the whole tree (rclone sync is recursive): every center's t<id>/ with the platform's p/, deletions kept 30 nights
+    expect(r.sync).toHaveLength(1);
+    expect(r.sync[0]).toMatch(new RegExp(`sync ${files} ecms-offsite:files/current --backup-dir ecms-offsite:files/changed/\\d{4}-\\d{2}-\\d{2} --max-delete 1000$`));
   });
 });
