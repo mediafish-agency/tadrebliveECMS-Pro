@@ -24,11 +24,11 @@
 # /srv/ecms/deploy-<ts>.log.
 # Once Caddy routes the centers' sites to ecms-site, ecms-site must also answer a center's `/` (PROBE_CENTER) with 200 HTML.
 # ecms-site restarts right after the switch, not after the API's health wait: it hands out the SPA's index.html it read
-# at its start as the centers' fallback, and the previous release's names chunks the new one no longer has.
+# at its start as the centers' fallback, and the previous release's index.html names chunks the new one no longer has.
 # Env: DEPLOY_HOST (root@162.243.84.124), PLATFORM_HOST (ecms.tadreb.live), PROBE_CENTER (demo.ecms.tadreb.live: a live
 # center), SITE_SERVES (1 = check ecms-site's `/` even
 # before Caddy routes to it, e.g. the deploy right before the M1.0 switch; it never turns the check off); for a local
-# rehearsal only (scripts/test/deploy.spec.ts): CADDY_USER (caddy), ECMS_HOME
+# rehearsal only (scripts/test/deploy.spec.ts): CADDY_USER (caddy: who must read FILES_DIR), ECMS_HOME
 # (/srv/ecms), API_ENV (/etc/ecms/api.env), CADDY_ADMIN (http://127.0.0.1:2019), CADDY_CONFIG (/etc/caddy/Caddyfile),
 # API_HEALTH (http://127.0.0.1:3000/api/public/health), RUN_AS (ecms), HEALTH_WAIT (30), DEPLOY_SRC (.deploy).
 set -euo pipefail
