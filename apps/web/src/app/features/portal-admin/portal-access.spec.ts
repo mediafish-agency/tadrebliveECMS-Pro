@@ -3,7 +3,8 @@
  *  - the student page's «البوابة» panel: portal:access — the front desk «السكرتير», «مدير المركز», the owner — only while
  *    the portal is switched on; never a teacher-limited user (even one a custom role gave portal:access);
  *  - the «بوابة الطلاب وأولياء الأمور» settings section: portal:manage — never the front desk or a teacher;
- *  - the console's availability section: settings:platform, a lazy (@defer) chunk of the platform settings page;
+ *  - the console's availability section: settings:platform, part of the (lazy) platform settings page — no @defer:
+ *    its runtime would put ~7 kB of @angular/core into the initial bundle;
  *  - everything W7 adds is lazy: nothing outside the lazy pages imports features/portal-admin.
  */
 import '@angular/compiler'; // JIT for the partially compiled Angular packages (no TestBed in these node tests)
@@ -78,11 +79,12 @@ describe('the panel and the section, by role', () => {
 });
 
 describe('the console\'s availability section (platform setting `portal`)', () => {
-  it('one entry of the platform settings page, settings:platform, drawn in a @defer block (its own lazy chunk)', () => {
+  it('one entry of the platform settings page (a lazy route), settings:platform; never a @defer block', () => {
     const page = readFileSync(resolve(APP, 'features/admin/settings/platform-settings.page.ts'), 'utf8');
     expect(page).toContain("{ key: 'portal', icon: 'smartphone', perms: ['settings:platform'] }");
-    expect(page).toContain("@case ('portal') { @defer (on immediate) { <ecms-platform-portal-section /> } }");
+    expect(page).toContain("@case ('portal') { <ecms-platform-portal-section /> }");
     expect(page.match(/ecms-platform-portal-section/g)).toHaveLength(1);
+    expect(page).not.toContain('@defer');
   });
 
   it('asks before a change takes the portal away from centers (their portals close at once)', () => {
@@ -111,7 +113,7 @@ describe('W7 is lazy', () => {
       .map((f) => relative(APP, f).split('\\').join('/'))
       .sort();
     expect(importers).toEqual([
-      'features/admin/settings/platform-settings.page.ts', // @defer only (above)
+      'features/admin/settings/platform-settings.page.ts', // the console's settings page (a lazy route)
       'features/settings/center/portal.section.ts', // itself loaded by EXTRA_SETTINGS_SECTIONS' import()
       'features/website/settings.page.ts', // the website builder (a lazy route): the header switch's helper
     ]);

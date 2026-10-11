@@ -31,7 +31,7 @@ const SECTIONS: readonly SectionDef[] = [
   { key: 'otp', icon: 'message-square-lock', perms: ['settings:platform'] },
   // Phase 2 (W4): invoicing on / off and the test centers
   { key: 'billing', icon: 'receipt-text', perms: ['settings:platform'] },
-  // Phase 4 (W7): which centers the student and guardian portal exists for (a lazy section: @defer below)
+  // Phase 4 (W7): which centers the student and guardian portal exists for (features/portal-admin; this page is lazy)
   { key: 'portal', icon: 'smartphone', perms: ['settings:platform'] },
   { key: 'integrations', icon: 'plug', perms: ['settings:platform', 'integrations:test'] },
 ];
@@ -88,7 +88,7 @@ function revealTab(tab: HTMLElement): void {
               @case ('enforcement') { <ecms-platform-enforcement-section /> }
               @case ('otp') { <ecms-platform-otp-section /> }
               @case ('billing') { <ecms-platform-billing-section /> }
-              @case ('portal') { @defer (on immediate) { <ecms-platform-portal-section /> } }
+              @case ('portal') { <ecms-platform-portal-section /> }
               @case ('integrations') { <ecms-platform-integrations-section /> }
             }
           </div>
