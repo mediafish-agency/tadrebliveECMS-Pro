@@ -13,7 +13,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { CenterSitePayload } from '@ecms/shared';
 import { tenantPools } from '../../src/db/tenant-pools.js';
 import type { WebAssets } from '../../src/site/assets.js';
-import { HtmlCache, PayloadCache } from '../../src/site/cache.js';
+import { HtmlCache, PAYLOAD_MAX_BYTES, PayloadCache } from '../../src/site/cache.js';
 import { CENTER_REVALIDATE_MS, createCenterSiteHandler } from '../../src/site/center-handler.js';
 import { centerSiteAvailability } from '../../src/cms/center/availability.js';
 import type { CenterSiteRequest } from '../../src/site/center-seam.js';
@@ -306,6 +306,20 @@ describe('an unavailable center (A5\'s rule: status ≠ active, or access billin
 });
 
 describe('the caches: per snapshot version, revalidated by its stamp, purged per center', () => {
+  it('the payload LRU counts a snapshot by its compact JSON — the API\'s 512 KB scale — not jsonb\'s longer text: a snapshot the API took stays cached', async () => {
+    // jsonb::text writes a space after every `:` and `,` (+20% on a real snapshot): the stand-in, a generously indented text
+    // (JSON.stringify indents 10 at most; its newlines are formatting only — a string's own are escaped)
+    const stored = JSON.stringify(demoPayload(), null, 10).replace(/\n/g, `\n${' '.repeat(200)}`);
+    expect(Buffer.byteLength(stored)).toBeGreaterThan(PAYLOAD_MAX_BYTES);
+    payloads.delete(7);
+    src.publish(7, stored);
+    src.calls.publication = 0;
+    expect((await ask('/'))!.status).toBe(200);
+    expect((await ask('/about'))!.status).toBe(200);
+    expect(src.calls.publication).toBe(1);
+    expect(payloads.bytes).toBe(Buffer.byteLength(JSON.stringify(JSON.parse(stored))));
+  });
+
   it('a cached snapshot is served without a query until 15 s, then its stamp is checked; a new version re-renders', async () => {
     await ask('/');
     await ask('/about');

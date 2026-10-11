@@ -535,13 +535,13 @@ Contract tests:
 
 - `site_publications`:
   - `tenant_id PK`, `version int`, `published bool`;
-  - `payload jsonb`, with a CHECK `pg_column_size(payload) <= 524288` (512 KB). It holds the settings, theme, canonical domain, 404 and 503 texts, published pages and whitelisted data (courses, teachers, schedule);
+  - `payload jsonb`, with a CHECK `pg_column_size(payload) <= 1048576` (1 MiB of jsonb: a backstop; the API caps the payload's compact JSON at 512 KB, which jsonb stores 12–22% bigger). It holds the settings, theme, canonical domain, 404 and 503 texts, published pages and whitelisted data (courses, teachers, schedule);
   - `data_refreshed_at`, `published_at`, `prev_payload` (one-step rollback).
 - `site_refresh_queue(tenant_id PK, dirty_since)`: durable dirty marks, written after commit by the tenant hooks.
 - A guarded block grants `SELECT` on `site_publications` (not `site_refresh_queue`) to `ecms_site_ro`.
 
 > **As built at p3-0 (`0007_site_publications.sql`; docs/CONTRACTS.md «Phase 3 — step 0»):** + `payload_bytes`,
-> `prev_version` (+ `prev_payload`, the same 512 KB cap) and `updated_at`; versions only grow (a rollback republishes the
+> `prev_version` (+ `prev_payload`, the same cap) and `updated_at`; versions only grow (a rollback republishes the
 > previous payload as a new version: CHECK `prev_version < version`); `published` needs a payload; the renderer role
 > gets COLUMN grants on the live columns only (never `prev_payload`) and nothing of the queue (a guarded REVOKE).
 > `site_refresh_queue` + `reason`, `attempts`, `lease_until`, `last_error`. The payload is `CenterSitePayload`

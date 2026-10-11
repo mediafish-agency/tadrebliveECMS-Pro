@@ -798,8 +798,9 @@ export const saasBillingCursor = pgTable('billing_cursor', {
 
 /**
  * One row per center that ever published its website (A5 writes it in runInPlatformTx(), then bumps `site_state`
- * `t:<tenantId>` and purges ecms-site after the commit). `payload` = CenterSitePayload (@ecms/shared site/center-dto.ts),
- * ≤ 512 KB (the CHECK; A5 refuses before with `site_payload_too_large`); a publish moves the current payload / version to
+ * `t:<tenantId>` and purges ecms-site after the commit). `payload` = CenterSitePayload (@ecms/shared site/center-dto.ts):
+ * A5 caps its COMPACT JSON at 512 KB (`site_payload_too_large`, `payload_bytes`); the CHECK is only a looser backstop
+ * on the stored jsonb (1 MiB: jsonb is 12–22% bigger on a real snapshot, up to twice on tiny objects); a publish moves the current payload / version to
  * `prev_*` (the one-step rollback «الرجوع إلى النسخة السابقة»); the data refresher rewrites `payload.catalog` in place
  * (same version, `data_refreshed_at`). `published` false (the site switched off, or never published) = ecms-site answers
  * the SPA for `/` exactly as before Phase 3. ecms_site_ro may SELECT (tenant_id, version, published, payload,
@@ -818,8 +819,8 @@ export const sitePublications = pgTable('site_publications', {
   dataRefreshedAt: ts(),
   updatedAt: ts().notNull().defaultNow(),
 }, (t) => [
-  check('site_publications_payload_size_chk', sql`${t.payload} is null or pg_column_size(${t.payload}) <= 524288`),
-  check('site_publications_prev_size_chk', sql`${t.prevPayload} is null or pg_column_size(${t.prevPayload}) <= 524288`),
+  check('site_publications_payload_size_chk', sql`${t.payload} is null or pg_column_size(${t.payload}) <= 1048576`),
+  check('site_publications_prev_size_chk', sql`${t.prevPayload} is null or pg_column_size(${t.prevPayload}) <= 1048576`),
   check('site_publications_published_chk', sql`not ${t.published} or ${t.payload} is not null`),
   check('site_publications_version_chk', sql`${t.version} >= 0 and (${t.prevVersion} is null or ${t.prevVersion} < ${t.version})`),
 ]);

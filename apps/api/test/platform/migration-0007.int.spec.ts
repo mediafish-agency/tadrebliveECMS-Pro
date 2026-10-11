@@ -1,8 +1,8 @@
 /**
  * Platform migration 0007_site_publications (integration, local docker Postgres on 5433, a throw-away platform
  * database): a database at 0006 with two centers; 0007 creates site_publications and site_refresh_queue; run again —
- * twice — it changes nothing (a publication already written stays); a later `migrate` is a no-op. Then the 512 KB
- * payload cap (current and previous), "published needs a payload", versions only grow, the cascade from tenants, the
+ * twice — it changes nothing (a publication already written stays); a later `migrate` is a no-op. Then the payload's
+ * backstop cap (1 MiB of jsonb, current and previous: looser than the API's 512 KB of compact JSON), "published needs a payload", versions only grow, the cascade from tenants, the
  * renderer role's grants (ecms_site_ro reads the live columns of site_publications — never prev_payload — and nothing
  * of the queue, even after a stray GRANT) and the NOWAIT preamble (it waits for a writer holding tenants instead of
  * queueing behind it). Skipped when the database is not reachable.
@@ -122,15 +122,24 @@ describe.skipIf(!up)('platform migration 0007_site_publications (integration)', 
     expect((await q(`select count(*)::int as n from drizzle.__drizzle_migrations`))[0]).toEqual({ n: JOURNAL_ENTRIES });
   });
 
-  it('caps the payload at 512 KB (current and previous); published needs a payload; versions only grow', async () => {
-    const big = payload(ids.b, 1, 530_000);
+  it('a looser backstop than the API\'s 512 KB of compact JSON: 1 MiB of jsonb (current and previous); published needs a payload; versions only grow', async () => {
+    // jsonb is bigger than the compact JSON the API caps (CENTER_SITE_LIMITS.payloadMaxBytes, payloadBytesOf): 12–22% on
+    // a real snapshot, twice on tiny objects — a snapshot the API took must never be refused here
+    const dense = JSON.stringify({ v: 1, tenantId: ids.b, slug: 'nour', version: 1, pages: [], items: Array.from({ length: 20_000 }, (_, i) => ({ k: i + 1, t: 'ab' })) });
+    expect(Buffer.byteLength(dense)).toBeLessThan(512 * 1024);
+    await q(`insert into site_publications (tenant_id, version, published, payload) values ($1, 1, true, $2)`, [ids.b, dense]);
+    // what the CHECK measures: the jsonb datum before it is stored (compressed on disk)
+    const [size] = await q(`select pg_column_size($1::jsonb) as n`, [dense]);
+    expect(Number(size!['n'])).toBeGreaterThan(512 * 1024);
+    await q(`delete from site_publications where tenant_id = $1`, [ids.b]);
+    const big = payload(ids.b, 1, 1_100_000);
     await expect(q(`insert into site_publications (tenant_id, version, published, payload) values ($1, 1, true, $2)`, [ids.b, big]))
       .rejects.toMatchObject({ code: '23514', constraint: 'site_publications_payload_size_chk' });
     await expect(q(`insert into site_publications (tenant_id, version, published) values ($1, 1, true)`, [ids.b]))
       .rejects.toMatchObject({ constraint: 'site_publications_published_chk' });
     // a switched-off site keeps no payload at all, or its last one
     await q(`insert into site_publications (tenant_id) values ($1)`, [ids.b]);
-    await q(`update site_publications set version = 1, published = true, payload = $2 where tenant_id = $1`, [ids.b, payload(ids.b, 1, 500_000)]);
+    await q(`update site_publications set version = 1, published = true, payload = $2 where tenant_id = $1`, [ids.b, payload(ids.b, 1, 1_000_000)]);
     // a publish moves the current one to prev (the one-step rollback); a rollback is a NEW version
     await q(`update site_publications set prev_version = version, prev_payload = payload, version = version + 1, payload = $2 where tenant_id = $1`, [ids.b, payload(ids.b, 2)]);
     await expect(q(`update site_publications set version = prev_version where tenant_id = $1`, [ids.b])).rejects.toMatchObject({ constraint: 'site_publications_version_chk' });

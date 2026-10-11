@@ -126,6 +126,10 @@ describe.skipIf(!env.up)('A5 center site — publish → snapshot', () => {
     const pub = await publication();
     expect(pub).toMatchObject({ version: 1, published: false, prevVersion: null }); // «تفعيل الموقع» is still off
     const p = pub!.payload as CenterSitePayload;
+    // one scale everywhere: the compact JSON the 512 KB cap is on — the publish answer, payload_bytes, the status (the
+    // stored jsonb is bigger; its CHECK is only a 1 MiB backstop)
+    expect(out.payloadBytes).toBe(Buffer.byteLength(JSON.stringify(p)));
+    expect((await asAdmin(() => status.status())).payloadBytes).toBe(out.payloadBytes);
     expect(p).toMatchObject({ v: 1, tenantId: c.tenant.id, slug: c.tenant.slug, version: 1, langs: ['ar'], canonicalDomain: null });
     expect(p.theme.key).toBe('signal');
     expect(p.pages.map((x) => x.kind)).toEqual(['home']);

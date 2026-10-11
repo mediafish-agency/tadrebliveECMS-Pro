@@ -6,7 +6,7 @@
  *  - host → center: a VERIFIED `tenant_domains` row (the `<slug>` subdomain or a custom domain), cached 60 s (30 s for
  *    an unknown host);
  *  - its snapshot: `site_publications` by NAMED columns over the read-only pool (center-source.ts), kept in the payload
- *    LRU (48 MB, ≤ 512 KB each; `/__site/purge {scope: 't:<id>'}` drops the entry — server.ts) and revalidated with a
+ *    LRU (48 MB, ≤ 512 KB of compact JSON each; `/__site/purge {scope: 't:<id>'}` drops the entry — server.ts) and revalidated with a
  *    payload-less stamp query at most every 15 s (a lost purge, the data refresher's catalog rewrite); a payload that is
  *    not v1, names another tenant, does not parse or has no renderable home page (damaged) → null; a page whose
  *    document is not one → null for that page;
@@ -128,8 +128,9 @@ export function createCenterSiteHandler(deps: CenterHandlerDeps): CenterSiteHand
         model = null;
       }
       const site: CachedSite = { stamp, payload, model, checkedAt: now() };
-      // the LRU counts the payload's UTF-8 size (a row without one still takes a few bytes); over 512 KB it is not kept
-      deps.payloads.set(tenantId, site, row?.payloadText || '{}');
+      // the LRU counts the payload's COMPACT JSON — the scale the API caps it on (512 KB), not jsonb's text, which writes
+      // a space after every `:` and `,` (+20%: a snapshot the API took would never be kept) — a row without one a few bytes
+      deps.payloads.set(tenantId, site, payload ? Buffer.byteLength(JSON.stringify(payload)) : 2);
       return site;
     })().finally(() => loading.delete(tenantId));
     loading.set(tenantId, p);

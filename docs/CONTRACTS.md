@@ -1214,7 +1214,8 @@ to `/admin`) and `site_publications.published` (platform, set by A5's publish: e
   **`apps/api/test/center-site/migration-0013.int.spec.ts`** (from 0012 with seeded roles, three runs, a later migrate
   no-op, the grants, the checks, cascades, the append-only versions, NOWAIT).
 - **Platform `drizzle/platform/0007_site_publications.sql`** + `db/platform.schema.ts` — `site_publications` (PK FK
-  tenants CASCADE; `version` ≥ 0, `published`, `payload` jsonb **CHECK pg_column_size ≤ 524288**, `payload_bytes`,
+  tenants CASCADE; `version` ≥ 0, `published`, `payload` jsonb **CHECK pg_column_size ≤ 1048576** (final follow-up: a
+  backstop looser than A5's 512 KB cap on the COMPACT JSON — jsonb is 12–22% bigger on a real snapshot), `payload_bytes`,
   **`prev_version` / `prev_payload`** (same cap) for the one-step rollback — a rollback is a NEW version: versions only
   grow, CHECK `prev_version < version`; `published` needs a payload; `published_at`, `data_refreshed_at`), and
   `site_refresh_queue` (PK FK tenants CASCADE, `dirty_since`, `reason`, `attempts`, `lease_until`, `last_error`).
