@@ -10,6 +10,11 @@
 //
 //   node scripts/test/lighthouse.mjs [--base=http://ecms.localhost:4400] [--runs=3] [--out=.tmp/qa/lighthouse] [path …]
 //
+// Phase 3 (Q3): `--centers[=.tmp/qa/center-sites.json]` runs the same budgets on the centers' websites instead — per
+// center of the manifest (e2e/center-site-seed.spec.ts: one per theme), its home, one course page and the contact
+// page (or the given paths), through the door in center_site mode; the center stylesheet (/center.css) takes the CSS
+// budget. The table gets a theme column.
+//
 // Lighthouse is not a repo dependency: it runs as `npx --yes lighthouse@13.5.0` (cached by npm after the first run; set
 // LIGHTHOUSE_BIN to use another binary), with the Chromium Playwright installed (CHROME_PATH).
 import { spawnSync } from 'node:child_process';
@@ -26,7 +31,13 @@ const base = opt('base', process.env.E2E_DOOR_URL ?? `http://ecms.localhost:${pr
 const runs = Math.max(1, Number(opt('runs', '3')));
 const out = resolve(root, opt('out', '.tmp/qa/lighthouse'));
 const paths = args.filter((a) => !a.startsWith('--'));
-const targets = paths.length ? paths : ['/', '/pricing', '/en', '/en/pricing'];
+// Phase 3: the centers' websites (one center per theme, from the manifest e2e/center-site-seed.spec.ts writes)
+const centersArg = args.find((a) => a === '--centers' || a.startsWith('--centers='));
+const centers = centersArg ? JSON.parse(readFileSync(resolve(root, centersArg.split('=')[1] ?? '.tmp/qa/center-sites.json'), 'utf8')).centers : null;
+/** every target: its origin, its path, the label of the table (and the theme on a center) */
+const targets = centers
+  ? centers.flatMap((c) => (paths.length ? paths : ['/', `/courses/${c.course}`, '/contact']).map((path) => ({ origin: c.url.replace(/\/+$/, ''), path, theme: c.theme, label: `${c.theme} ${path.startsWith('/courses/') ? '/courses/<slug>' : path}` })))
+  : (paths.length ? paths : ['/', '/pricing', '/en', '/en/pricing']).map((path) => ({ origin: base, path, theme: null, label: path }));
 mkdirSync(out, { recursive: true });
 
 const BUDGET = {
@@ -64,11 +75,12 @@ async function gzipKb(url) {
 const failures = [];
 const rows = [];
 let assets = null;
-for (const path of targets) {
-  const url = base + path;
+for (const { origin, path: p, theme, label } of targets) {
+  const path = label;
+  const url = origin + p;
   const reports = [];
   for (let i = 1; i <= runs; i++) {
-    const file = join(out, `${slug(path)}-${i}.json`);
+    const file = join(out, `${theme ? `${theme}-` : ''}${slug(p)}-${i}.json`);
     process.stdout.write(`lighthouse ${path} (${i}/${runs}) … `);
     const lhr = lighthouse(url, file);
     reports.push(lhr);
@@ -94,25 +106,26 @@ for (const path of targets) {
   if (page.kb > BUDGET.gzipKb.html) failures.push(`${path}: HTML ${row.htmlGzKb} KB gzipped > ${BUDGET.gzipKb.html}`);
   if (!assets) {
     const html = page.body.toString('utf8');
-    const css = /href="(\/site\.css\?v=[^"]+)"/.exec(html)?.[1];
+    const css = (centers ? /href="(\/center\.css\?v=[^"]+)"/ : /href="(\/site\.css\?v=[^"]+)"/).exec(html)?.[1];
     const js = /src="(\/site\.js\?v=[^"]+)"/.exec(html)?.[1];
-    if (!css || !js) failures.push(`${path}: no /site.css?v= or /site.js?v= link`);
+    if (!css || !js) failures.push(`${path}: no /${centers ? 'center' : 'site'}.css?v= or /site.js?v= link`);
     else {
-      assets = { css: Number((await gzipKb(base + css)).kb.toFixed(1)), js: Number((await gzipKb(base + js)).kb.toFixed(1)) };
-      if (assets.css > BUDGET.gzipKb.css) failures.push(`site.css ${assets.css} KB gzipped > ${BUDGET.gzipKb.css}`);
+      assets = { css: Number((await gzipKb(origin + css)).kb.toFixed(1)), js: Number((await gzipKb(origin + js)).kb.toFixed(1)) };
+      if (assets.css > BUDGET.gzipKb.css) failures.push(`${centers ? 'center' : 'site'}.css ${assets.css} KB gzipped > ${BUDGET.gzipKb.css}`);
       if (assets.js > BUDGET.gzipKb.js) failures.push(`site.js ${assets.js} KB gzipped > ${BUDGET.gzipKb.js}`);
     }
   }
   rows.push(row);
 }
 
-console.log('\npage            perf  a11y  bp   seo   LCP ms  CLS    TBT ms  HTML gz KB');
+const w = Math.max(15, ...rows.map((r) => r.path.length));
+console.log(`\n${'page'.padEnd(w)} perf  a11y  bp   seo   LCP ms  CLS    TBT ms  HTML gz KB`);
 for (const r of rows) {
-  console.log(`${r.path.padEnd(15)} ${String(r.performance).padEnd(5)} ${String(r.accessibility).padEnd(5)} ${String(r['best-practices']).padEnd(4)} ${String(r.seo).padEnd(5)} ${String(r['largest-contentful-paint']).padEnd(7)} ${String(r['cumulative-layout-shift']).padEnd(6)} ${String(r['total-blocking-time']).padEnd(7)} ${r.htmlGzKb}`);
+  console.log(`${r.path.padEnd(w)} ${String(r.performance).padEnd(5)} ${String(r.accessibility).padEnd(5)} ${String(r['best-practices']).padEnd(4)} ${String(r.seo).padEnd(5)} ${String(r['largest-contentful-paint']).padEnd(7)} ${String(r['cumulative-layout-shift']).padEnd(6)} ${String(r['total-blocking-time']).padEnd(7)} ${r.htmlGzKb}`);
   if (r.failedAudits.length) console.log(`                not at 100%: ${r.failedAudits.join(', ')}`);
 }
-if (assets) console.log(`site.css ${assets.css} KB, site.js ${assets.js} KB gzipped`);
-writeFileSync(join(out, 'summary.json'), JSON.stringify({ base, runs, at: new Date().toISOString(), rows, assets, failures }, null, 2));
+if (assets) console.log(`${centers ? 'center' : 'site'}.css ${assets.css} KB, site.js ${assets.js} KB gzipped`);
+writeFileSync(join(out, 'summary.json'), JSON.stringify({ base: centers ? 'centers' : base, runs, at: new Date().toISOString(), rows, assets, failures }, null, 2));
 if (failures.length) {
   console.error(`\n${failures.length} budget(s) failed:\n  ${failures.join('\n  ')}`);
   process.exit(1);
