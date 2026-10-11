@@ -393,14 +393,18 @@ test('the renderer throws on a published center: its `/` and site paths fall ope
   await broken.api.dispose();
 });
 
-test.fixme('Q3-B1 (S2): a published snapshot without a renderable home page answers `/` with the center\'s 404 instead of failing open', async ({ request }) => {
-  // Repro: publish a site, then `update site_publications set payload = jsonb_set(payload, '{pages}', '"broken"')` (or any
-  // payload whose home page the model drops): `/` → 404 «الصفحة غير موجودة» (X-ECMS-Renderer: site) — the staff and the
-  // students who type the center's address lose the app at `/`. A5 never publishes without a home page, so only a
-  // damaged snapshot gets here; the fail-open rule («a renderer problem never breaks a center's `/`») says null.
+test('a published snapshot without a renderable home page fails open: `/` and every other page are the SPA\'s index (Q3-B1)', async ({ request }) => {
+  // A damaged snapshot (`pages` not a list, or the home page gone — A5 never publishes one without it): never the
+  // center's 404 at `/` — the staff and the students who type the center's address keep the app. ecms-site sees the
+  // change within its 15 s stamp check.
   const broken = await buildCenterSite(owner, { rich: false, english: false, nameAr: 'مركز بلا صفحة رئيسية', nameEn: 'No Home Center' });
   platformSql(`update site_publications set payload = jsonb_set(payload, '{pages}', '"broken"'::jsonb), data_refreshed_at = now() where tenant_id = ${broken.center.tenantId}`);
   await expect.poll(async () => (await (await request.get(`${broken.center.url}/`)).body()).equals(INDEX), { timeout: 40_000 }).toBe(true);
+  for (const path of ['/courses', '/about', '/no-such-page']) {
+    const res = await request.get(`${broken.center.url}${path}`);
+    expect(res.status(), path).toBe(200);
+    expect((await res.body()).equals(INDEX), `${path} is the SPA index`).toBe(true);
+  }
 });
 
 /* ================================================================ 7. locked and suspended centers */

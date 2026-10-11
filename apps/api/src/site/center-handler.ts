@@ -8,7 +8,8 @@
  *  - its snapshot: `site_publications` by NAMED columns over the read-only pool (center-source.ts), kept in the payload
  *    LRU (48 MB, ≤ 512 KB each; `/__site/purge {scope: 't:<id>'}` drops the entry — server.ts) and revalidated with a
  *    payload-less stamp query at most every 15 s (a lost purge, the data refresher's catalog rewrite); a payload that is
- *    not v1, names another tenant or does not parse → null;
+ *    not v1, names another tenant, does not parse or has no renderable home page (damaged) → null; a page whose
+ *    document is not one → null for that page;
  *  - not published (or switched off) → null; a SITE_PATHS page of a published center → the page, its course / teacher
  *    views, robots.txt and sitemap.xml (on the canonical origin), the center's own 404 page (a real 404, never cached),
  *    a trailing slash → 301; an unavailable center (cms/center/availability.ts, A5's rule: `status ≠ 'active'` or
@@ -23,7 +24,7 @@ import { LRUCache } from 'lru-cache';
 import { CENTER_PAYLOAD_VERSION, SITE_RENDERER_HEADER, SITE_RENDERER_VALUE, type CenterSitePayload, type Lang } from '@ecms/shared';
 import type { pg } from '../db/pg.js';
 import { centerModel, type CenterModel } from '../site-kit/blocks/center/model.js';
-import { centerSitemapEntries, isCenterSitePath, resolveCenterRoute } from '../site-kit/blocks/center/routes.js';
+import { centerSitemapEntries, isCenterSitePath, pageOf, pageOffered, resolveCenterRoute } from '../site-kit/blocks/center/routes.js';
 import { renderCenterPage, renderCenterView, type CenterView, type RenderResult } from '../site-kit/center-api.js';
 import { robotsTxt, sitemapXml } from '../site-kit/sitemap.js';
 import type { SiteAssetUrls } from '../site-kit/types.js';
@@ -73,6 +74,12 @@ interface CachedSite {
 
 type HostEntry = { center: CenterHostRow } | { missing: true };
 
+/** Whether a snapshot can render its home page in Arabic (the main language): else it is damaged (see load()). */
+const hasHome = (m: CenterModel): boolean => {
+  const home = pageOf(m, 'home');
+  return !!home && pageOffered(m, home, 'ar');
+};
+
 const sameStamp = (a: CenterPublicationStamp, b: CenterPublicationStamp): boolean =>
   a.version === b.version && a.published === b.published && a.dataRefreshedAt === b.dataRefreshedAt && a.publishedAt === b.publishedAt;
 
@@ -112,7 +119,15 @@ export function createCenterSiteHandler(deps: CenterHandlerDeps): CenterSiteHand
           log('warn', 'site_center_payload_refused', { tenantId, reason: 'json' });
         }
       }
-      const site: CachedSite = { stamp, payload, model: payload ? centerModel(payload) : null, checkedAt: now() };
+      let model = payload ? centerModel(payload) : null;
+      // a damaged snapshot (A5 never publishes one without its home page): the whole site fails open, never the
+      // center's 404 at `/` — the staff and the students who type the center's address keep the app
+      if (model && !hasHome(model)) {
+        log('warn', 'site_center_payload_refused', { tenantId, reason: 'no_home' });
+        payload = null;
+        model = null;
+      }
+      const site: CachedSite = { stamp, payload, model, checkedAt: now() };
       // the LRU counts the payload's UTF-8 size (a row without one still takes a few bytes); over 512 KB it is not kept
       deps.payloads.set(tenantId, site, row?.payloadText || '{}');
       return site;
@@ -260,6 +275,11 @@ export function createCenterSiteHandler(deps: CenterHandlerDeps): CenterSiteHand
     }
     const page = payload.pages.find((p) => p.id === route.page.id);
     if (!page) return null;
+    // a page whose document is not one (its sections not a list): that page fails open, the rest of the site stays
+    if (!Array.isArray((page.doc as { sections?: unknown } | null | undefined)?.sections)) {
+      log('warn', 'site_center_page_damaged', { tenantId: m.tenantId, path });
+      return null;
+    }
     // a page with an inquiry form carries the landing URL's campaign keys in its no-JS post: then never stored
     const hasForm = route.page.sections.some((s) => !!s && typeof s === 'object' && (s as { type?: unknown }).type === 'inquiry-form');
     const tracking = hasForm ? trackingQuery(req.search) : {};

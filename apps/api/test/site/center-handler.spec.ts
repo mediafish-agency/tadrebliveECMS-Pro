@@ -230,6 +230,27 @@ describe('fail-open: null (the SPA index, exactly as before Phase 3)', () => {
     expect(logs.filter((l) => l.msg === 'site_center_payload_refused')).toHaveLength(3);
   });
 
+  it('a damaged snapshot (Q3-B1): no renderable home page → null on EVERY path (never the center\'s 404 at `/`); a damaged page → null', async () => {
+    const dropped = (pages: unknown) => JSON.stringify({ ...demoPayload(), pages });
+    const homeless = demoPayload().pages.filter((p) => p.kind !== 'home');
+    // `pages` not a list; the home page gone; the home page of another shape (the model drops it)
+    for (const payload of [dropped('broken'), dropped(homeless), dropped([{ ...demoPayload().pages.find((p) => p.kind === 'home')!, kind: 'landing' }, ...homeless])]) {
+      payloads.delete(7);
+      html.clear();
+      src.publish(7, payload);
+      for (const path of ['/', '/courses', '/about', '/no-such-page', '/robots.txt', '/sitemap.xml']) expect(await ask(path), `${payload.slice(0, 40)} ${path}`).toBeNull();
+    }
+    expect(logs.filter((l) => l.msg === 'site_center_payload_refused' && l.extra?.['reason'] === 'no_home')).toHaveLength(3);
+    // a page whose document is not one (its sections not a list): that page fails open, the rest of the site stays
+    payloads.delete(7);
+    html.clear();
+    const pages = demoPayload().pages.map((p) => (p.kind === 'about' ? { ...p, doc: { ...p.doc, sections: 'x' } } : p));
+    src.publish(7, dropped(pages));
+    expect(await ask('/about')).toBeNull();
+    expect((await ask('/'))?.status).toBe(200);
+    expect((await ask('/courses'))?.status).toBe(200);
+  });
+
   it('the database failing, a render that throws → null, logged; the handler never throws', async () => {
     src.fail = 'host';
     expect(await ask('/')).toBeNull();
