@@ -1,0 +1,205 @@
+{
+  "state": {
+    "on": "On",
+    "off": "Off"
+  },
+  "section": {
+    "loadError": "The portal settings could not be loaded.",
+    "saved": "Saved",
+    "noticeRequired": "Accept the data processing notice before enabling the portal.",
+    "invalid": "Check the highlighted fields before saving.",
+    "otpOff": "WhatsApp verification codes cannot be sent right now, so guardians and students sign in only with the login links the center sends from the student page."
+  },
+  "notice": {
+    "title": "Data processing notice",
+    "intro": "Before the portal can be enabled, the center owner accepts the data processing notice. It explains that the center is responsible for its students’ data and that the platform processes it on the center’s behalf.",
+    "version": "Version: {{v}}",
+    "accepted": "Notice accepted (version: {{v}}) on {{at}}",
+    "acceptedBy": "By: {{name}}",
+    "outdated": "A new version of the notice was published (version: {{v}}). Accept it before enabling the portal.",
+    "none": "The notice has not been accepted yet.",
+    "read": "Show the notice",
+    "hide": "Hide the notice",
+    "agree": "I have read the notice and accept it on behalf of the center",
+    "accept": "Accept the notice",
+    "acceptedToast": "Notice accepted",
+    "ownerOnly": "The center owner accepts this notice. Ask the owner to open this section and accept it.",
+    "terms": "Terms of service"
+  },
+  "enable": {
+    "label": "Enable the portal",
+    "on": "Guardians and students can sign in with the mobile numbers the center has on record.",
+    "off": "The portal is off: nobody can sign in, and its link does not show on the center’s website.",
+    "needsNotice": "Accept the data processing notice first.",
+    "confirmOnTitle": "Enable the portal?",
+    "confirmOnMessage": "Guardians and students will see the data of the students linked to their numbers, as set in this section.",
+    "confirmOn": "Enable the portal",
+    "confirmOffTitle": "Switch the portal off?",
+    "confirmOffMessage": "Every guardian and student loses access at once, and the portal link disappears from the center’s website.",
+    "confirmOff": "Switch off"
+  },
+  "url": {
+    "label": "Portal link",
+    "hint": "Share this link with guardians and students, or send each of them a login link from the student page.",
+    "open": "Open the portal",
+    "offHint": "The link works once the portal is enabled."
+  },
+  "who": {
+    "title": "Who can sign in",
+    "hint": "Everyone signs in with their own mobile number and sees only the students linked to it.",
+    "allowGuardians": "Guardians, with the guardian’s mobile number",
+    "allowGuardiansHint": "The guardian mobile number on the student’s record.",
+    "allowStudents": "Students, with their own mobile numbers",
+    "allowStudentsHint": "The student’s own mobile number on the record.",
+    "noneWarning": "Only the extra numbers added on the student page will be able to sign in.",
+    "contactsNote": "Extra mobile numbers can be added for each student on the «Portal» tab of the student page.",
+    "statuses": "Allowed student statuses",
+    "statusesHint": "The portal shows only students with one of these statuses.",
+    "statusesRequired": "Choose at least one status"
+  },
+  "show": {
+    "title": "What the portal shows",
+    "hint": "Choose the sections guardians and students see.",
+    "sections": {
+      "attendance": "Attendance",
+      "marks": "Recitation and homework",
+      "results": "Results",
+      "exams": "Published exams",
+      "schedule": "Schedule",
+      "lms": "Learning platform"
+    },
+    "money": "Show dues and receipts",
+    "moneyHint": "What the student owes and the links to the payment receipts.",
+    "moneyWarning": "When on, anyone signed in with a number linked to the student sees the student’s dues and receipts. Turn it on only if the mobile numbers on record are correct and belong to their holders.",
+    "moneyOff": "Off by default"
+  },
+  "otp": {
+    "title": "Verification code",
+    "hint": "The sign-in code is sent by WhatsApp.",
+    "sms": "Send by SMS when WhatsApp cannot deliver",
+    "smsHint": "SMS is used only when WhatsApp delivery fails.",
+    "cap": "Daily verification code limit",
+    "capHint": "Effective limit: {{n}} codes a day (the lower of the center’s and the platform’s: {{platform}}).",
+    "capInvalid": "Enter a whole number from 0 to {{max}}"
+  },
+  "privacy": {
+    "title": "Privacy notice",
+    "hint": "Every guardian or student reads and accepts it at their first sign-in.",
+    "version": "Current version: {{v}}",
+    "read": "Show the text",
+    "hide": "Hide the text"
+  },
+  "devices": {
+    "title": "Devices",
+    "hint": "This signs every guardian and student out on every device; each of them must sign in again.",
+    "endAll": "Sign out of all devices",
+    "confirmTitle": "Sign everyone out of the portal?",
+    "confirmMessage": "Every guardian and student is signed out of the portal on every device and must sign in again.",
+    "done": "Signed out of all devices"
+  },
+  "panel": {
+    "title": "Portal access",
+    "hint": "The numbers that can sign in to the portal to see this student.",
+    "refresh": "Refresh",
+    "settings": "Portal settings",
+    "otpOff": "Verification codes are unavailable right now: guardians and students sign in with a login link only.",
+    "loadError": "The portal data could not be loaded.",
+    "retry": "Retry",
+    "empty": "No mobile numbers are linked to this student.",
+    "emptyHint": "Add the guardian’s mobile number in the basic details, or add an extra number.",
+    "via": {
+      "guardian": "Guardian mobile",
+      "student": "Student mobile",
+      "contact": "Extra mobile number"
+    },
+    "state": {
+      "eligible": "Can sign in",
+      "blocked": "Access blocked",
+      "ineligible": "Cannot sign in now"
+    },
+    "reason": {
+      "blocked": "This number was blocked from seeing the student.",
+      "guardians_off": "Sign-in with guardians’ numbers is off in the portal settings.",
+      "students_off": "Sign-in with students’ own numbers is off in the portal settings.",
+      "status": "The student’s current status is not allowed in the portal settings."
+    },
+    "blockedAt": "Blocked on: {{at}}",
+    "blockedReason": "Reason: {{reason}}",
+    "lastLogin": "Last sign-in: {{at}}",
+    "neverLoggedIn": "Has not signed in yet",
+    "devices": "Devices: {{n}}",
+    "disabledIdentity": "Access for this number was revoked",
+    "sendLink": "Send login link",
+    "block": "Block access",
+    "unblock": "Unblock",
+    "remove": "Remove",
+    "endSessions": "Sign out of all its devices",
+    "more": "More actions",
+    "addContact": "Add an extra mobile number",
+    "contactsFull": "The maximum of extra numbers is reached: {{n}}",
+    "added": "Number added",
+    "removed": "Number removed",
+    "blocked": "Number blocked",
+    "unblocked": "Block removed",
+    "ended": "Signed out",
+    "linkInvalid": "The login link could not be created. Please try again.",
+    "confirmRemoveTitle": "Remove this extra number?",
+    "confirmRemoveMessage": "The holder of {{phone}} will no longer see this student in the portal.",
+    "confirmUnblockTitle": "Unblock this number?",
+    "confirmUnblockMessage": "The holder of {{phone}} will see the student again while the number stays linked to them.",
+    "confirmEndTitle": "Sign this number out of all its devices?",
+    "confirmEndMessage": "The holder of {{phone}} must sign in again; this covers every student linked to the number.",
+    "confirmEnd": "Sign out"
+  },
+  "sessions": {
+    "title": "Signed-in devices",
+    "hint": "The devices this student’s numbers are signed in on.",
+    "empty": "No device is signed in right now.",
+    "loadError": "The devices could not be loaded.",
+    "unknownDevice": "Unknown device",
+    "lastUsed": "Last used: {{at}}",
+    "since": "Signed in: {{at}}",
+    "endOne": "Sign out",
+    "endAll": "Sign out of all devices",
+    "confirmAllTitle": "Sign out every number of this student?",
+    "confirmAllMessage": "Every number linked to this student is signed out of the portal on every device and must sign in again.",
+    "allEnded": "Signed out of all devices"
+  },
+  "contact": {
+    "title": "Add an extra mobile number",
+    "hint": "The holder of this number can sign in to the portal to see this student.",
+    "phone": "Mobile number",
+    "phoneInvalid": "This mobile number is not valid",
+    "phoneLinked": "This number is already linked to the student",
+    "relation": "Relation",
+    "relationOptional": "Relation (optional)",
+    "relations": {
+      "mother": "Mother",
+      "father": "Father",
+      "other": "Another guardian"
+    },
+    "save": "Add"
+  },
+  "block": {
+    "title": "Block access",
+    "message": "Stop this number from seeing the student’s data",
+    "hint": "The holder of the number can no longer see this student in the portal, however they are linked, until the block is removed. Other students linked to the number are not affected.",
+    "reason": "Reason (optional)",
+    "confirm": "Block access"
+  },
+  "link": {
+    "title": "Portal login link",
+    "for": "For the holder of",
+    "qrAlt": "QR code of the portal login link",
+    "scan": "Scan the code with the phone’s camera to sign in to the portal, or send the link by WhatsApp.",
+    "expires": "Valid until {{at}}, for one use only.",
+    "warning": "Anyone who opens this link signs in with it until it is used, so send it only to the holder of the number.",
+    "whatsapp": "Send by WhatsApp",
+    "copy": "Copy link",
+    "print": "Print",
+    "message": "Message",
+    "printTitle": "Student and guardian portal",
+    "printScan": "Scan the code with the phone’s camera to sign in to the portal.",
+    "printKeep": "Give this sheet only to the holder of the number."
+  }
+}
