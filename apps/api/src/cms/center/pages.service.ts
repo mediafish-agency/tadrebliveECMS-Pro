@@ -36,7 +36,7 @@ import { CenterMediaService } from './media.service.js';
 import { centerPageIssues, centerSettingsIssues, type CenterLinkContext } from './publish-check.js';
 import { storedCenterDoc, validateCenterDoc, type CreatePageInput, type PublishPageInput, type SavePageDraftInput } from './schemas.js';
 import { loadSettings, type SettingsRow } from './settings.service.js';
-import { buildSitePayload, liveHeader, rebuildSnapshotData, rollbackSnapshot, writeSnapshot, type SnapshotWrite } from './snapshot.js';
+import { buildSitePayload, liveHeader, rebuildSnapshotData, rollbackSnapshot, withPortalOpen, writeSnapshot, type SnapshotWrite } from './snapshot.js';
 import { liveCanonical } from './canonical.js';
 
 export type PageRow = typeof sitePages.$inferSelect;
@@ -324,11 +324,11 @@ export class CenterPagesService {
           // publish (any page, the settings) would rebuild the snapshot from it and put it back on the site
           await this.followSnapshot(tx, pages);
           const base: CenterSitePayload = { ...prev, pages, settings: { ...prev.settings, header: liveHeader(prev.settings.header, pages) } };
-          const data = await rebuildSnapshotData(tx, base, settings);
-          return {
+          const data = await rebuildSnapshotData(tx, base, settings, pconn());
+          return withPortalOpen({
             ...base, catalog: data.catalog, media: data.media, settings: { ...base.settings, showFees: data.showFees, showSeats: data.showSeats },
             canonicalDomain: await liveCanonical(pconn(), t.id, prev.canonicalDomain), dataRefreshedAt: new Date().toISOString(),
-          };
+          }, data.portalOpen); // Phase 4: today's portal state (the header link), never the older snapshot's
         });
       });
       return { versionNo: out.version, publishedAt: out.publishedAt, siteVersion: out.version, payloadBytes: out.payloadBytes };

@@ -329,7 +329,7 @@ export class SiteDataRefresher implements OnApplicationBootstrap, OnModuleDestro
       const conn = maybeCtx()!.db!;
       const settings = await loadSettings(conn);
       const live = pub.payload as CenterSitePayload;
-      const data = await rebuildSnapshotData(conn, live, settings);
+      const data = await rebuildSnapshotData(conn, live, settings, db); // + `portalOpen` (Phase 4: the header link)
       try {
         return await refreshSnapshotData(tenantId, data, pub.updatedAt);
       } catch (e) {

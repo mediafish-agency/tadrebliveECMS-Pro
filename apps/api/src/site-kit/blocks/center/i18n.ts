@@ -20,6 +20,8 @@ export const CT = {
   homeOf: l('{{name}}، الصفحة الرئيسية', '{{name}}, home'),
   home: l('الرئيسية', 'Home'),
   staffLogin: l('دخول المركز', 'Staff sign-in'),
+  /** Phase 4: the portal's sign-in page (only while the portal is open and the center shows the link) */
+  portalLogin: l('بوابة أولياء الأمور', 'Parent portal'),
   langName: l('العربية', 'English'),
   breadcrumb: l('مسار التنقل', 'Breadcrumb'),
   rights: l('جميع الحقوق محفوظة.', 'All rights reserved.'),
