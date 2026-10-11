@@ -424,7 +424,9 @@ test('a locked center (access billing_only) and a suspended one answer the 503 p
   try {
     for (const c of [locked, suspended]) {
       await expect.poll(async () => (await request.get(`${c.center.url}/`)).status(), {
-        message: `${c.center.slug}: the 503 page (ecms-site's host cache lives 60 s)`, timeout: 100_000, intervals: [1000, 2000],
+        // the refresher's availability watch (every 60 s) bumps t:<id> and purges ecms-site, its host entry included
+        // (Q3-B2: the next request after that purge; apps/api/test/center-site/availability-purge.int.spec.ts)
+        message: `${c.center.slug}: the 503 page (the refresher's next pass, ≤ 60 s)`, timeout: 100_000, intervals: [1000, 2000],
       }).toBe(503);
       test.info().annotations.push({ type: 'unavailable after', description: `${c === locked ? 'locked' : 'suspended'}: ${((Date.now() - changedAt) / 1000).toFixed(1)} s` });
       console.log(`${c === locked ? 'locked' : 'suspended'} center → 503 after ${((Date.now() - changedAt) / 1000).toFixed(1)} s`);

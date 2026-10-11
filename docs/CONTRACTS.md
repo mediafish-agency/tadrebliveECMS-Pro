@@ -1376,6 +1376,39 @@ Contract changes made by the review's fixes (each with its failing test first):
   target release's own `migrate --all` (re-stamps `tenants.schema_version`; a release's jobs take only the centers
   stamped with exactly theirs — ffe4a7f's included). docs/OPS.md §5.
 
+### Phase 3 final follow-up (`saas-p3-int`: the review and Q3 merged, their open items)
+
+Merged with `--no-ff` `saas-p3-review` (12 commits) and `saas-q3` (7 commits): no conflicts. Then, each with its
+failing test first:
+- **Center pages (S2's renderer):** «نضارة» Arabic pages preload Tajawal's Latin 400 / 700 too (`CENTER_FONT_FILES`;
+  Q3-B3); the brand link without a logo draws its monogram as CSS generated content (`data-mono`, center.css
+  `content: attr(data-mono)`) so its visible text is the name its aria-label starts with (Q3-B4); the page head is an
+  unnamed `<section>` (no region landmark: its h1 often reads like a section's title; Q3-B6).
+- **ecms-site fails open on a damaged snapshot** (Q3-B1): no renderable home page (`pages` not a list, no home, a home
+  not offered in Arabic) → null on EVERY path (logged `site_center_payload_refused {reason: 'no_home'}`); a page whose
+  document is not one (its sections not a list) → null for that page (`site_center_page_damaged`).
+- **One size scale** (review): A5 caps a snapshot's COMPACT JSON at 512 KB (`payload_bytes`, the publish answer, the
+  status: all that scale); `site_publications`' CHECKs are a looser backstop, **`pg_column_size ≤ 1048576`** on the
+  stored jsonb (0007 edited: not in production yet); ecms-site's payload LRU counts compact JSON too
+  (`PAYLOAD_MAX_BYTES` = `CENTER_SITE_LIMITS.payloadMaxBytes`; `PayloadCache.set(id, value, bytes)`).
+- **`CENTER_DECORATIVE_MEDIA` / `isCenterDecorativeMedia(type, path)`** (shared): images a center page draws as
+  decoration in a named element — a video's `poster` — are never asked for alt text (the API's publish check and the
+  builder's, through `EditorApi.decorativeMedia`); the poster itself stays required, and its field says why (Q3-B6).
+- **The starter** applies the theme picked whenever no page was kept (the same theme picked again keeps the center's
+  colours), and with `overwrite` as before; the dialog offers «استبدال مسودات الصفحات الموجودة أيضًا» whenever pages
+  exist and says the theme stays otherwise (`TID.website.starterOverwrite`; Q3-B5). **`generateStarterSiteFor()`** (the
+  signup's) works on the pool the provisioning just used when it is open (no connection of its own), else one short
+  private connection retried ONCE after `STARTER_RETRY_MS` — never two at a time; a second failure throws (the
+  provisioning callback logs it, the signup goes on).
+- **Retention** (the owner's default): ANY inquiry 12 months after its last update (`SITE_INQUIRY_LIMITS
+  .purgeAfterMonths`, `purgeOldInquiries`; docs/PRIVACY.md R19).
+- **Caddy:** `(center)` imports `(preview)` too — a center's `/__preview/*` → the API in BOTH center states (the
+  builder's live preview and share links work while the switch is off; was the SPA with `frame-ancestors 'none'`);
+  `deploy-caddy.sh` probes it whenever the set routes it. The switch commit is still the `(centers)` line only.
+- **Q3-B2 verified:** the review's F8 makes a lock / unlock / suspension / reactivation reach the site on the request
+  right after the refresher's `t:<id>` purge (`apps/api/test/center-site/availability-purge.int.spec.ts`, through the
+  real ecms-site handler; it fails without F8). The refresher's availability watch runs every 60 s.
+
 ### Phase 3 work-package ownership (exclusive; everything else read-only)
 | WP | Owns | Notes |
 |---|---|---|
