@@ -111,3 +111,61 @@ baseline run before it logged 14 icon requests, each with the full `/r/…` or `
 |---|---|---|
 | Q1-B2 | The receipt / results tokens reached Caddy's access log. The /r/&lt;token&gt; and /s/&lt;token&gt; pages and their API calls are `log_skip`ped, but their Taiga icons are CSS masks whose `url(…)` Taiga sets inline, and Chromium (153, http and https alike) fetches the URLs of inline styles with the page's **full URL** as `Referer` whatever the page's referrer policy says — `strict-origin` (index.html) and `no-referrer` too, header or meta (checked on a bare page: `<style>` rules, `style` attributes, custom properties, `mask` and `background` alike; an external stylesheet's URLs carry the stylesheet's URL instead). Caddy logs request headers. | `saas-hotfix-q1`, both layers: **the app** — the token pages provide `providePublicLinkIcons()` (`apps/web/src/app/core/http/public-link-icons.ts`): each icon is fetched with `fetch(…, {referrerPolicy: 'no-referrer'})` and handed to the mask as a `data:` URL, so the masks make no request; and `usePublicLinkMeta()` turns the referrer meta to `no-referrer` while a token page is shown (a Caddy `Referrer-Policy` header would change nothing: index.html's meta overrides it). **Caddy** — `(common)` also `log_skip`s any request whose `Referer` is a token page (`@tokenReferer header_regexp Referer ^https?://[^/]+(/admin)?/(r\|s)/`); `caddy.spec.ts` compares the Release 0 routes without that log-only rule and probes it. Live once `scripts/deploy.sh` (the app) and `scripts/deploy-caddy.sh` (the rule) have run. `npm run e2e:links` checks every request's headers in Chromium and the door's log. |
 | Q1-C1 | Two published help articles showed raw `{{n}}` / `{{name}}` (take-attendance, self-check-in-and-cards, AR and EN): the seed was reworded (7acaa33), but it only writes an empty database. | Platform migration `0006_help_placeholders` (exact sentences only; `test/platform/migration-0006.int.spec.ts`); `test/cms-seed/seed-placeholders.spec.ts` renders every seeded page and view and finds no `{{`. |
+
+## 6. Phase 3: the centers' websites (Q3)
+
+The door in production's Phase 3 state (`ECMS_CENTER=center_site`: the centers' `SITE_PATHS` → ecms-site, failing open
+to the SPA; docs/OPS.md §4.7), with Q3's probe preloaded into the API and ecms-site for the crawl:
+
+```bash
+export PATH=$HOME/.nvm/versions/node/v22.22.3/bin:$PATH E2E_PLATFORM_DB=ecms_platform_<name> ECMS_DOOR_PORT=<port> ECMS_CENTER=center_site
+E2E_POOL_PROBE_DIR=$PWD/.tmp/q3-probe NODE_OPTIONS=--import=$PWD/e2e/helpers/pool-probe.mjs bash e2e/helpers/stack.sh up
+npx playwright test --project=front-door e2e/center-site.spec.ts e2e/center-site-builder.spec.ts   # same env: the spec restarts ecms-site
+E2E_CENTER_SITE_SEED=4 npx playwright test --project=front-door e2e/center-site-seed.spec.ts      # one published center per theme → .tmp/qa/center-sites.json
+node e2e/center-site-crawl.mjs --seconds=60 --concurrency=20        # never against the VPS; --centers=<manifest> (2–3 centers)
+node scripts/test/lighthouse.mjs --centers      # home, a course page, contact per theme
+node scripts/test/axe.mjs --centers             # every page AR / EN + the 404 per theme, 390 / 1440
+node scripts/test/visual.mjs --centers --webkit # every page AR / EN + the 404 per theme, Chromium 390 / 1440 + WebKit iPhone 13
+```
+
+| Spec / tool | What it guards |
+|---|---|
+| `center-site` | a center built and published through the real API (`helpers/center-site.ts`: catalog, teacher profiles, public courses, contact, gallery + video, results, news, a custom page, English on): every page AR / EN in each of the 4 themes (switched through the API + «نشر الموقع») — 200 from ecms-site, the theme applied, `<html lang dir>`, 0 console errors, 0 CSP violations, no request to another host, the published 404 (noindex, never stored); the map / video facades load on click only (frames allowed by the page's CSP); the phones as Egyptians write them; the inquiry form with JS and without JS, both in «طلبات الالتحاق»; `/login` → `/admin/`; `/pos`, `/kiosk`, `/r`, `/s`, `/print/*` unchanged (Caddy's SPA); a center without a published site (fresh; switched on, never published) answers every site path with the SPA's `index.html` byte for byte — also with ecms-site STOPPED (Caddy's fail-open) and, on a published center, when the renderer THROWS (the probe's fault, `<probe dir>/faults.json`) or the snapshot is one it refuses; a locked (access `billing_only`) and a suspended center → the 503 page; `/__site/*` 404 on center hosts and a custom domain; robots / sitemap per host; a custom domain, made canonical with «تعيينه نطاقًا أساسيًا للموقع» + «نشر الموقع», with the subdomain still unremovable; the XSS corpus over the editor's input (published pages and the editor's preview) |
+| `center-site-builder` | the builder at 1440 and 390 against the real API: «إنشاء موقع مبدئي» → «التصميم» → the hero edited (autosave) → «نشر» → «تفعيل الموقع» + «نشر الموقع» → an inquiry → «تسجيل طالب جديد بهذه البيانات» prefilled; 0 console errors; a screenshot per step (`.tmp/qa/center-site-builder`) |
+| `center-site-crawl.mjs` | every SITE_PATHS page of the manifest's centers + robots / sitemap + never-cached answers + revalidations, N workers × S seconds, RUM (and collect) beacons on the center hosts: 0 TenantPools get / lease / open in the API, 0 pg connections / queries of the API or ecms-site on the centers' DBs, no new `pg_stat_database` session, 0 errors, p95, ecms-site's RSS ≤ 512 MB |
+
+WebKit on this machine: launched from a VS Code snap terminal its network process loads the snap's GIO modules (and
+fails); `visual.mjs` drops those variables for it. The door is plain http while ecms-site (production mode) sends
+`upgrade-insecure-requests`, which WebKit applies to `http://*.localhost`: the WebKit shots take that one directive out
+(production is https).
+
+### 6.1 Results (2026-10-11, saas-q3 on saas-p3-int 3058d84, local stack, Caddy 2.11.7, Chromium 153, WebKit 2359)
+
+- **e2e (door, center_site):** `center-site` 17 passed + 1 `fixme` (Q3-B1), `center-site-builder` 2 passed; with them
+  `route-move`, `site-internal` green; `links-regression` fails only at the line docs/OPS.md §4.7 step 3 changes in the
+  switch commit (with that diff applied: 5/5).
+- **Crawl** (3 centers, 108 URLs, 20 workers, 60 s): 300,809 requests (≈ 4,990 / s), **0 errors**, p50 3.7 ms, **p95
+  6.9 ms**, p99 8.5 ms (never-cached renders p95 7.5 ms); 150 beacons (100 RUM + 50 collect) all 204; **tenant pools:
+  0 get / lease / open, 0 connections and 0 queries of the API and of ecms-site on the centers' DBs, 0 new sessions**;
+  ecms-site RSS 95 → 127 MB (peak 130 MB) of 512 MB.
+- **Lighthouse** mobile, median of 3 (perf / a11y / BP / SEO, LCP, CLS, TBT): «إشارة» 100/100/100/100 on home, course and
+  contact (LCP 1.35–1.50 s); «أكاديمي» 99/100/100/100 (LCP 1.80 s); «هادئ» 100/100/100/100; «نضارة» home 95 (TBT 247 ms,
+  over budget), **course page 90 (CLS 0.206)**, contact 100 — Q3-B3 (verified fix: 100 everywhere). HTML ≤ 5.6 KB,
+  center.css 10.9 KB, site.js 7.6 KB gzipped.
+- **axe** (4 themes × 16 pages × AR / EN × 390 / 1440 = 248 runs): Arabic clean of serious / critical; **English: 1
+  serious rule on every page** (Q3-B4, `label-content-name-mismatch` on the brand link without a logo) and 1 moderate
+  everywhere (`landmark-unique`, `.page-head`).
+- **Visual matrix:** 384 shots (4 themes × 32 pages × Chromium 390 / 1440 + WebKit iPhone 13), 0 console errors, 0
+  horizontal overflow; reviewed: no layout breakage.
+
+### 6.2 Findings
+
+| Id | Finding | Owner |
+|---|---|---|
+| Q3-P1 | The contact phones showed as stored, E.164 (`+201012345678`). | Fixed here: `phoneText()` (the staff app's `formatEgPhone`), «010 1234 5678» in one LTR isolate, `tel:` stays E.164; `apps/api/test/site/center-phones.spec.ts`. |
+| Q3-B1 | A published snapshot without a renderable home page answers `/` with the center's 404 instead of failing open (A5 never publishes one; a damaged snapshot does). `center-site.spec.ts` keeps the repro as `test.fixme`. | S2 (`center-handler.ts`: no home → null) |
+| Q3-B2 | A lock / suspension reaches the site only after ecms-site's 60 s host cache (measured 61 s): the refresher's `t:<id>` purge drops the payload, not the host entry that holds `status` / `access`. | S2 / lead (`center-handler.ts` + `server.ts` purge) |
+| Q3-B3 | «نضارة» (Tajawal): Arabic pages preload only the Arabic files; the page's Western digits pull the Latin files late → CLS 0.206 on a course page, TBT up to 390 ms on home. Adding `tajawal-latin-400-normal`, `tajawal-latin-700-normal` to `CENTER_FONT_FILES.tajawal.ar` gave 100 / 100 / 100 / 100, CLS 0, TBT 0, LCP 1.2 s on all three pages (verified locally, not committed). | S2 (`site-kit/themes/center.ts`) |
+| Q3-B4 | axe serious on English pages of a center without a logo: the brand link's visible text is the monogram + the name («AAl-Tafawok Center»), its `aria-label` «Al-Tafawok Center, home». Either dropping the `aria-label` or drawing the monogram as non-text clears it (checked with axe on the live page). | S2 (`blocks/center/layout.ts` `brand()`) |
+| Q3-B5 | «إنشاء موقع مبدئي» on a center with no pages whose site settings were saved before (e.g. a 404 text): the theme picked in the dialog is silently not applied (the starter sets the theme only on never-saved settings or with `overwrite`, and the dialog offers no overwrite when there are no pages). | A5 / W5 (low) |
+| Q3-B6 | Minor: axe `landmark-unique` (moderate) on `.page-head` of every page; a `video` section without a poster is refused at publish as `alt_missing` on `poster` (the schema allows `null`; the builder fetches a poster, so only the message is odd). | S2 / A5 (low) |
