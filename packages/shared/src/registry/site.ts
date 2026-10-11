@@ -20,6 +20,10 @@ export const SITE_INQUIRY_STATUS_OPTIONS = [
 export const siteInquiryModel: ModelDef = {
   name: 'site-inquiry', table: 'siteInquiries', scope: 'tenant', icon: 'inbox',
   label: { one: { ar: 'طلب التحاق', en: 'Inquiry' }, many: { ar: 'طلبات الالتحاق', en: 'Inquiries' } },
+  emptyHint: {
+    ar: 'لا توجد طلبات التحاق حتى الآن. تظهر هنا الطلبات المرسلة من موقع المركز.',
+    en: 'No inquiries yet. The requests sent from the center’s website appear here.',
+  },
   rec: 'studentName', order: 'id desc', searchText: true, exportable: true,
   crud: { create: false, delete: false },
   recordRules: [{ role: 'teacher', domain: ['status', 'not set'] }],

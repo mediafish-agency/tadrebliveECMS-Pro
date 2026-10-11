@@ -336,6 +336,9 @@ describe('permissions, the inquiry model, routes and the notification', () => {
     expect(m.recordRules).toEqual([{ role: 'teacher', domain: ['status', 'not set'] }]);
     expect(m.fields['status']!.options!.map((o) => o.value)).toEqual(['new', 'contacted', 'enrolled', 'closed', 'spam']);
     expect(m.fields['phoneE164']!.label.ar).toBe('رقم المحمول');
+    // its empty list never offers «add» / «import» (both off): it says where the requests come from
+    expect(m.emptyHint?.ar).toBe('لا توجد طلبات التحاق حتى الآن. تظهر هنا الطلبات المرسلة من موقع المركز.');
+    expect(m.emptyHint?.en).toMatch(/^No inquiries yet\./);
   });
 
   it('routes and the bell', () => {
@@ -343,6 +346,7 @@ describe('permissions, the inquiry model, routes and the notification', () => {
     expect(API.website.teacher(5)).toBe('/api/website/teachers/5');
     expect(API.website.group(9)).toBe('/api/website/groups/9');
     expect(API.website.starter).toBe('/api/website/starter');
+    expect(API.website.inquiryPrefill(12)).toBe('/api/website/inquiries/12/prefill');
     expect(API.publicSite.inquiries).toBe('/api/public/site/inquiries');
     expect(NOTIF_KINDS['inquiry.new']).toEqual({ category: 'system', severity: 'info', icon: 'inbox' });
   });
