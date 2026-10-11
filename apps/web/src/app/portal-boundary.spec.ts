@@ -51,9 +51,10 @@ describe('the portal\'s boundary', () => {
     expect(routes.slice(portal, routes.indexOf('\n', portal))).toMatch(/canMatch: \[centerHostOnly\], loadChildren: \(\) => import\('\.\/features\/portal\/portal\.routes'\)/);
     expect(portal).toBeLessThan(routes.indexOf('canMatch: [billingOnlyAccess]'));
     expect(portal).toBeLessThan(routes.indexOf("import('./core/layout/shell')"));
-    // nothing of the portal is imported statically by the app's initial code
+    // nothing of the portal (nor the staff's portal screens, nor the form extension registry) is imported statically by
+    // the app's initial code
     for (const f of ['app.routes.ts', 'app.config.ts', 'app.ts']) {
-      expect(readFileSync(join(APP, f), 'utf8'), f).not.toMatch(/^import[^;]*features\/portal\//m);
+      expect(readFileSync(join(APP, f), 'utf8'), f).not.toMatch(/^import[^;]*(?:features\/portal|features\/portal-admin|features\/form-extensions|engine\/form\/form-extension)/m);
     }
   });
 });

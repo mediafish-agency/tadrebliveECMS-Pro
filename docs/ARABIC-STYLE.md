@@ -220,6 +220,20 @@ Example from the owner: «رقم المحمول». Not the Gulf «رقم الج�
 | The center's phone numbers (contact block, footer) | أرقام التواصل | أرقام التليفون، الأرقام |
 | A teacher's public profile (site page title, builder) | الملف التعريفي («الملف التعريفي: أ. أحمد سمير») | البروفايل |
 | A public form whose time check expired (reload) | «تعذّر قبول الطلب. أعد تحميل الصفحة وحاول مرة أخرى.» | الطلب اترفض، اعمل ريفريش |
+| The student and guardian portal (Phase 4: menu, settings section, page titles) / short | بوابة الطلاب وأولياء الأمور / البوابة («بوابة أولياء الأمور» as the site header link) | بوابة الأهالي، البورتال |
+| Sign in to the portal / the button | الدخول إلى البوابة / «تسجيل الدخول» | لوج إن، ادخل |
+| The verification code (OTP) / send / resend | رمز التحقق / «إرسال الرمز» / «إعادة إرسال الرمز» | الكود، الـ OTP، ابعت الكود |
+| A staff-issued one-time login link (and its QR) | رابط الدخول إلى البوابة («إنشاء رابط دخول»، «رمز QR») | لينك الدخول، الماجيك لينك |
+| A second guardian's number on a student | رقم محمول إضافي («إضافة رقم محمول إضافي»؛ relation «الأم»، «الأب»، «ولي أمر آخر») | رقم تاني، رقم الأم بس |
+| Stop a number from seeing a student (portal block) / undo | منع الوصول («منع هذا الرقم من عرض بيانات الطالب») / إلغاء المنع | حظر، بلوك، إيقاف (that is a student status) |
+| Signed-in devices / sign out of the others | الأجهزة / «تسجيل الخروج من الأجهزة الأخرى» (staff: «تسجيل الخروج من جميع الأجهزة») | السيشنز، الجلسات (alone) |
+| The portal is off for the center (the neutral page) | «البوابة غير مفعّلة لهذا المركز» | البوابة مقفولة |
+| Switch the portal on / off | تفعيل البوابة / إيقاف البوابة | تشغيل البورتال |
+| The privacy notice a guardian accepts / the processor notice the owner accepts | إشعار الخصوصية («موافق») / إشعار معالجة البيانات («قبول الإشعار») | سياسة الخصوصية (that is the platform's legal page)، الـ DPA |
+| Show dues and receipts in the portal (center setting) | إظهار المستحقات والإيصالات | إظهار الفلوس |
+| SMS when WhatsApp cannot deliver (center setting) | الإرسال برسالة نصية عند تعذّر واتساب | SMS fallback، رسالة SMS |
+| The guardian's own masked number | «رقم المحمول: 010****5678» | |
+| The child switcher (the portal's home: the students this number sees) | الطلاب (never «أبنائي»: a student signs in too; «بطاقة الطالب» stays the printed card) | ولادي، العيال |
 
 When a term is missing here, choose the word an Egyptian ministry or school letter would use. Report the choice so that it can be added to this glossary.
 

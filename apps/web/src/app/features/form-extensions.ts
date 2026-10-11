@@ -1,13 +1,14 @@
 import { inject } from '@angular/core';
-import { TID, canManagePortalAccess } from '@ecms/shared';
+import { canManagePortalAccess } from '@ecms/shared';
 import { AuthService } from '../core/auth/auth.service';
 import { AppContext } from '../core/context/app-context';
 import type { FormExtension } from '../engine/form/form-extensions';
 
 /**
- * OWNER: the step-0 leads (p4-0). The registered form extensions (engine/form/form-extensions.ts), provided as
- * FORM_EXTENSIONS in app.config.ts. Each entry is a few closures: its panel is a lazy chunk. A work package fills ITS
- * panel's file and never edits this list (a change goes through the lead).
+ * OWNER: the step-0 leads (p4-0). The registered form extensions (engine/form/form-extensions.ts: the FORM_EXTENSIONS
+ * token's default). Only record pages — lazy chunks — read it, so the initial bundle carries none of it; each entry is a
+ * few closures and its panel a lazy chunk of its own. A work package fills ITS panel's file and never edits this list (a
+ * change goes through the lead). Keep `TID` out of this file: test ids are literals here (the spec checks them).
  */
 export const FORM_EXTENSION_LIST: readonly FormExtension[] = [
   /**
@@ -20,7 +21,7 @@ export const FORM_EXTENSION_LIST: readonly FormExtension[] = [
     model: 'student',
     title: { ar: 'البوابة', en: 'Portal' },
     icon: 'smartphone',
-    testId: TID.form.tab('portal'),
+    testId: 'form-tab-portal', // = TID.form.tab('portal')
     visible: () => inject(AppContext).portal().enabled && canManagePortalAccess(inject(AuthService).user()),
     load: () => import('./portal-admin/student-portal-panel').then((m) => m.StudentPortalPanel),
   },

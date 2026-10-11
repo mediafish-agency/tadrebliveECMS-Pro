@@ -1431,3 +1431,243 @@ failing test first:
 editor's API needs it. `site/server.ts` / `main.ts` stay the lead's (S2 plugs in through `center-handler.ts`).
 `cms/center/contracts.ts` is the lead's (A5 implements, the preview controller consumes). A5 owns the data in
 `site_publications`; S2 only reads it. `core/layout/menu.ts` is W5's for its two items in Phase 3.
+
+## Phase 4 (portal) — step 0 `p4-0` contracts
+
+Source of truth: `docs/SAAS-DESIGN.md` §7 (the portal), §2.5 (tenant `0014_portal`), §1.3 (cross-base links: staff
+links to `/portal` are ABSOLUTE URLs with full page loads), §3.7 (OTP), §9 «Phase 4». The design predates Phases 1–3;
+everything below is reconciled with the code AS BUILT and every difference is listed under «Deviations». Everything
+exists on branch **`saas-p4-0`** (from int 142aede = production 3abd75e + Phase 3 live with the center-site switch ON +
+docs), compiles and is covered by tests. Work packages build behind it and change ONLY their own files (table at the
+end); a needed change to a p4-0 file goes to the lead with the exact diff in the WP's final report.
+
+**The invariant every WP keeps: a center whose portal is not OPEN sees ZERO change.** The portal is OPEN only when the
+platform made it AVAILABLE to the center (platform setting `portal`, default: no center) AND the center switched it on
+(`portal_settings.enabled`, default off, only after the processor notice) AND the center is not `billing_only`.
+Otherwise: `/portal/**` shows the neutral page «البوابة غير مفعّلة لهذا المركز»; every `/api/portal/**` call answers
+404 `portal_disabled`; `/api/portal-admin/**` answers 404 too until the portal is available; the staff app shows no
+portal tab, no portal settings section, no portal permission in the roles editor; `/`, `/login`, `/admin`, `/pos`,
+`/kiosk`, `/r/:token`, `/s/:token`, `/print/*`, the center websites and the desktop app behave exactly as today.
+
+### Shared (`@ecms/shared`; read-only for every WP except P1's wording in `portal-notices.ts`)
+- **`portal.ts`** (plain TS, no zod — any chunk): `PORTAL_LIMITS` (access 15 min; refresh 60 days sliding; ≤ 5 sessions
+  per identity; login links 24 h; 10 failures an hour lock a phone 60 min; 30 link redemptions per IP hash an hour; the
+  center's daily code cap 50 default, ≤ 5000; ≤ 4 second guardians a student; retention 180 / 2 / 7 days; 50 attendance
+  rows a page), `PORTAL_REFRESH_COOKIE` `__Host-ecms_prt` (+ `ecms_prt` on plain-http development), `portalAudience(id)` =
+  `p:<id>`, `PORTAL_PATHS` (`/portal`, `/portal/login`, `/portal/s/:id`, `/portal/devices`), **`portalLoginUrl(origin,
+  token)`** = `https://<center host>/portal/login#t=<token>` (the token in the FRAGMENT), `PORTAL_LINK_TOKEN_RE` (43
+  base64url), `PORTAL_PHONE_RE` (E.164 Egyptian mobile), `maskPortalPhone()` (`010****5678`, the user's own only).
+  Settings: `PORTAL_SECTIONS` (attendance, marks, results, exams, schedule, lms — all on), `PORTAL_MONEY_SECTIONS`
+  (balance, receipts — `showMoney`, off), `PORTAL_STUDENT_STATUSES`, `DEFAULT_PORTAL_SETTINGS` (= the 0014 column
+  defaults), `PortalSectionsView` / `portalSectionsView()`, `PortalSettingsDto` / `PortalSettingsWrite`,
+  `PortalAcceptNoticeRequest`. The platform's availability: `PortalPlatformSetting` + `portalAvailableFor()`;
+  `PortalBootFlags`. Sign-in: `PortalAuthConfig`, `PortalOtpRequest` / `Response`, `PortalOtpVerifyRequest`,
+  `PortalLinkRequest`, `PortalAuthResponse` (`{accessToken, expiresIn, me}`), `PortalMe`, `PortalNoticeAcceptRequest`,
+  `PortalSessionDto`. Data (A7): `PortalChild` (`via` guardian | student | contact), `PortalChildrenResponse`,
+  `PortalSessionRef`, `PortalOverview`, `PortalAttendanceResponse` / `Row` (`PortalAttendanceStatus` incl. `covered`),
+  `PortalMarksResponse`, `PortalExamsResponse`, `PortalResultsResponse` (= `PublicResultsData`), `PortalScheduleResponse`,
+  `PortalLmsResponse` (statuses only), `PortalBalanceResponse`, `PortalReceiptsResponse` (absolute `/r/<token>` links),
+  `PORTAL_ROUTE_KEYS` (the access log's keys). Staff (W7 / A6 / A7): `PortalContactDto` / `Create`, `PortalBlockDto` /
+  `Create`, `PortalLoginLinkCreate` / `PortalLoginLinkResponse` (`url` absolute, `message` for wa.me), `PortalLinkedPhone`,
+  `PortalStudentAccessDto`, `PortalAdminSessionDto`. `PortalWebManifest`. **`PORTAL_ERRORS`** (status + bilingual message:
+  `portal_disabled` 404, `portal_no_access` 401, `portal_revoked` 401, `portal_locked` 429, `portal_link_invalid` 400,
+  `portal_otp_unavailable` 503, `portal_notice_required` 403, `portal_section_off` 404, `portal_student_not_found` 404,
+  `portal_processor_notice_required` 409, `portal_owner_only` 403, `portal_contact_exists` 409, `portal_contacts_full`
+  422, `portal_phone_not_linked` 422; token errors stay the staff's, code errors the commerce OTP's). **The leak check
+  `forbiddenPortalKeys(payload, {money})`** over `PORTAL_FORBIDDEN_KEYS` (phones, WhatsApp, guardian name, national ID,
+  notes, tokens, hashes, teacher ids / phones, shares, salaries, other students…) and `PORTAL_MONEY_KEYS` (allowed only
+  with `showMoney`). `PORTAL_PERMS`.
+- **`portal-notices.ts`** — versioned, CMS-free legal texts (Arabic Egyptian MSA + English; `{{center}}` only):
+  `PORTAL_PRIVACY_NOTICE` (v1, «إشعار الخصوصية», at a phone's first login) and `PORTAL_PROCESSOR_NOTICE` (v1, «إشعار
+  معالجة البيانات», the owner accepts it before the switch), `renderPortalNotice()`, `PORTAL_TERMS_PATH`. **P1 owns the
+  wording**: a change is a new entry with `version + 1`, never an edit of an accepted version.
+- **`portal-schemas.ts`** (zod; the API and lazy chunks only): `portalPhoneSchema` (any Egyptian format → E.164; a
+  landline is `invalid_phone`), `PortalOtpRequestSchema`, `PortalOtpVerifySchema`, `PortalLinkSchema`,
+  `PortalNoticeAcceptSchema`, `PortalSettingsWriteSchema` (strict), `PortalAcceptNoticeSchema`,
+  `PortalContactCreateSchema`, `PortalBlockCreateSchema`, `PortalLoginLinkCreateSchema`.
+- **`routes.ts`** — **`API.portal.*`** (`auth.{config, manifest, request, verify, refresh, logout, link}`, `me`, `notice`,
+  `sessions`, `session(id)`, `children`, `student(id).{overview, attendance, marks, results, exams, schedule, lms,
+  balance, receipts}`) and **`API.portalAdmin.*`** (`settings`, `acceptNotice`, `student(id)`, `contacts`, `contact(id)`,
+  `blocks`, `block(id)`, `links`, `sessions`, `identitySessions(identityId)`) — every comment names its DTO, permission and
+  owner. **`testids.ts`** `TID.portal.*` (W6) and `TID.portalAdmin.*` (W7).
+- **`perms.ts`** — `SPECIAL_PERMS['portal:manage']` «إدارة بوابة الطلاب وأولياء الأمور» and `['portal:access']` «إدارة
+  دخول الطلاب وأولياء الأمور إلى البوابة»; `canManagePortal()` / `canManagePortalAccess()` (never a teacher-limited user).
+  `SEEDED_ROLES`: **admin** + both; **secretary** (the front desk; there is no `reception` role) + `portal:access`.
+- **`api.ts`** `BootResponse.portal?: PortalBootFlags`. **`platform-settings.ts`** key **`portal`**
+  (`PortalPlatformSettingsSchema` `{allCenters, tenantIds}`, default `{false, []}`; no platform migration: a missing row
+  reads as the default; the console's generic `GET|PUT API.platform.settings('portal')` already serves it).
+- **`site/center-dto.ts`** — `CenterSiteHeader.portalLogin?` and `CenterSitePayload.portalOpen?` (both optional: absent =
+  off), the contract of the site header's «بوابة أولياء الأمور» link (W7).
+- Tests: `packages/shared/test/portal.spec.ts`.
+
+### Database: tenant `drizzle/tenant/0014_portal.sql` + `db/tenant.schema.ts`
+NEW TABLES ONLY: `portal_settings` (singleton `id = 1`, **inserted by the migration** with the portal OFF; CHECKs: the
+statuses ⊆ the four, ≥ 1; the cap 0–5000; **`not enabled or processor_notice_version is not null`**), `portal_identities`
+(UNIQUE E.164 mobile + CHECK, status active | disabled, `token_version`, the accepted privacy notice version + time,
+lang, last login), `portal_sessions` (the `user_sessions` shape + `device_label`, `ua_hash`, `ip_hash`, `last_used_at`;
+FK identity CASCADE), `portal_contacts` (FK students CASCADE, UNIQUE (student, phone), phone CHECK), `portal_blocks`
+(`id` + UNIQUE (phone, student), FK students CASCADE, reason, `blocked_by`, `blocked_at`), `portal_login_links` (token
+sha256 UNIQUE, phone, the issuing page's `student_id` — a plain id —, creator, 24 h CHECK `expires_at > created_at`,
+`used_at`), `portal_access_log` (bigint id, FK identity CASCADE, plain `student_id`, `route_key`, `at`; never a phone),
+`portal_auth_attempts` (bigint id, kind `otp_request | otp_verify | link`, `phone_hash`, `ip_hash` — HMACs only —,
+`success`, `at`). Data: system `admin` + `portal:manage`, `portal:access`; system `secretary` + `portal:access` —
+appended only where missing, a center's own roles untouched. NOWAIT preamble on `students` (SHARE ROW EXCLUSIVE for the
+two FKs; retried 60 s). Idempotent; spec **`apps/api/test/portal/migration-0014.int.spec.ts`** (from 0013 with seeded
+roles, three runs, a later migrate no-op, the grants, every check, the cascades, NOWAIT). **Production is at tenant
+0013 / platform 0007**: `scripts/deploy.sh` runs 0014 on every center (expand-only); no platform migration.
+**OTP challenges stay in the PLATFORM's `otp_challenges`** (purpose `portal_login` + `tenant_id`; Phase 1 built the
+per-center counting and the 60 / hour IP group): one code path, nothing in the tenant DB.
+
+### API wiring
+- **The gate — `auth/decorators.ts`** one key **`ecms:portal`** (`PORTAL_GATE`, three values) + `ecms:portal-notice`:
+  **`@PortalPublic()`** (`/api/portal/auth/*`: = `@Public()` + `public`), **`@PortalApi(opts?)`** (every other
+  `/api/portal/*`: `session`; `{notice: false}` = callable before the privacy notice), **`@PortalStaff()`**
+  (`/api/portal-admin/*`: `staff`, with `@Can('portal:manage' | 'portal:access')`).
+- **`portal/portal-auth.guard.ts` `PortalAuthGuard`** — global, in AuthModule right after JwtAuthGuard (order: RouteKind →
+  throttler → JwtAuthGuard → **PortalAuthGuard** → SubscriptionAccess → Permissions). Untagged routes: untouched.
+  `public`: the portal OPEN (`portal/portal-state.ts` `portalState()`: available + enabled + not billing_only, read on
+  every request, fail-closed) else 404 `portal_disabled`. `session`: OPEN, then the Bearer is verified as a PORTAL token
+  (`PortalTokens.verify`, audience `p:<tenantId>`; a staff / console / other center's token → 401 `token_invalid`; no
+  token → 401 `unauthenticated`), the identity exists (else `token_invalid`), is active (else 401 `portal_revoked`), is at
+  the token's `token_version` (else 401 `token_revoked`), sees ≥ 1 student NOW through `PORTAL_ACCESS_RESOLVER` (else 401
+  `portal_no_access`), and — unless `{notice: false}` — accepted the current `PORTAL_PRIVACY_NOTICE` (else 403
+  `portal_notice_required`); then **`ctx().portal`** = `PortalPrincipal` `{identityId, phoneE164, tokenVersion, familyId,
+  acceptedNoticeVersion, studentIds, settings}` and `ctx().user` stays UNSET (every staff check refuses a portal
+  request). `staff`: the platform's availability, else 404 `portal_disabled`; the staff token and `@Can` as on every
+  staff route. **`JwtAuthGuard`** skips `session` routes (a staff token never opens one) and never accepts a portal token
+  (audience).
+- **`portal/portal-token.ts` `PortalTokens`** (exported by AuthModule) — `sign(tenantId, {identityId, tokenVersion,
+  familyId})` / `verify(token, tenantId)`: HS256, 15 min, claims `{sub, aud: 'p:<id>', ver, fam}` (`fam` = the device's
+  refresh family: «الأجهزة» marks `current`).
+- **`portal/contracts.ts`** — `PortalPrincipal`, `PortalSettingsRow`, **`PortalAccessResolver`** (`studentIdsFor(conn,
+  phone, settings)`, `linksFor(…)` — the rule in its comment) + **`PORTAL_ACCESS_RESOLVER`** (A7's provider in
+  `PortalDataModule`, found lazily by the guard; the p4-0 stub sees nothing), `currentPortal()`,
+  **`PORTAL_REFRESH_TTL_MS`** (60 days).
+- **`portal/portal-http.ts`** — `portalError(code)` (PORTAL_ERRORS), the cookie helpers `portalRefreshCookieName()`,
+  `set/clear/has/readPortalRefreshCookie()` (HttpOnly, Secure in production, SameSite=Strict, Path=/, host-only; never
+  the staff's `__Host-ecms_rt`). The cookie endpoints call `assertSameOriginApiCall()` (`X-ECMS: 1` + Origin).
+- **`auth/refresh-tokens.ts`** — `new RefreshTokens(store, now?, ttlMs?)`: the portal passes `PORTAL_REFRESH_TTL_MS`
+  (every rotation restarts it = sliding); family reuse detection and stale families exactly as the staff's.
+- **`commerce/otp/**`** (the seam) — `OtpSendInput.budgetCap` (the center's `daily_otp_cap`; the budget is the smaller of
+  it and `platform_settings.otp.budgets.portalPerCenterDaily`); a `portal_login` send without `tenantId` throws; budget
+  alerts per center (`otpBudgetSubject()` = `portal_login:t<id>`). `budgetOf(purpose, otp, cap?)`,
+  `otpSendDecision(…, cap?)`.
+- **`core/http/portal-headers.ts`** (in `configureApp()`): `/api/portal*` and `/api/portal-admin*` answer
+  `Cache-Control: no-store` + `X-Robots-Tag: noindex, nofollow` before anything runs (errors and unknown paths
+  included). **`core/http/request-log.ts` `redactPath()`**: a `t=` parameter (query or fragment: the login link) →
+  `:token`.
+- **`auth/boot.controller.ts`** — `portal: {available, enabled}` on center hosts (one platform read; the center's switch
+  only when available; false on any failure).
+- **`portal/portal.module.ts` `PortalModule`** (in AppModule): imports `PortalAuthModule` (A6) and `PortalDataModule`
+  (A7); the lead's **`PortalPublicController`** (complete): `GET /api/portal/auth/config` (`PortalAuthConfig`: name, logo,
+  the website's theme tokens `resolveCenterTheme(site_settings)`, OTP availability `OtpService.deliveryAvailable()`, SMS
+  fallback, the notice version, the manifest URL) and `GET /api/portal/auth/manifest` (`application/manifest+json`);
+  registers P1's `purgePortalData` on the daily center pass (`registerDailyCenterHook`).
+- **Skeletons (501 `not_implemented`, final paths / methods / gates / permissions)** — A6: `portal/auth/
+  portal-auth.controller.ts` (request, verify, refresh, logout, link), `portal-me.controller.ts` (me, me/notice,
+  sessions GET / DELETE, sessions/:id DELETE), `portal-links-admin.controller.ts` (links POST, sessions GET / DELETE,
+  sessions/:identityId DELETE), `portal-auth.module.ts`; A7: `portal/data/portal-data.controller.ts` (children +
+  `student/:id/*`), `portal-admin.controller.ts` (settings GET / PUT, settings/accept-notice, students/:id, contacts,
+  contacts/:id, blocks, blocks/:id), `access.service.ts` (the resolver stub), `portal-data.module.ts`; P1:
+  `portal/retention.ts`. Each controller's header comment is its contract (status codes, rules, DTOs).
+- Route inventory: the snapshot lists every portal route; `route-inventory.spec.ts` «the portal (Phase 4)» enforces the
+  three gates on their prefixes (and nowhere else) and the five notice-exempt routes; `access-decisions.spec.ts` leaves
+  `session` routes to the portal gate and lists the nine `/api/portal-admin` writes as refused in read_only.
+- Specs: `apps/api/test/portal/{gate.int,seams,migration-0014.int}.spec.ts` (+ `fixtures.ts`, `admin-db.ts`): the
+  closed portal everywhere, the boot flags, config + manifest, no-store / noindex, and **both directions of the token
+  isolation** (staff / console / other-center tokens on portal routes; portal tokens on staff routes), the identity
+  checks, `portal_no_access` on the next call, the notice first, switching off ends sessions.
+
+### Web
+- **`app.routes.ts`** — `{ path: 'portal', canMatch: [centerHostOnly], loadChildren: → features/portal/portal.routes.ts
+  PORTAL_ROUTES }` ABOVE the paywall block and outside every staff shell (no staff guard). **`core/http/public-link.ts`**
+  `SESSION_FREE_PATH` gains `/portal` (no staff session restore). **`core/api/api.interceptor.ts`**: `/api/portal/*`
+  (`isPortalApiUrl`) gets `Accept-Language` only — never a staff token, never the staff refresh (`/api/portal-admin` is a
+  staff call). **`AppContext.portal()`** = `{available, enabled}` from the boot.
+- **W6's placeholders** (`features/portal/{portal.routes,portal-shell,portal-placeholder.page}.ts`): the shell asks
+  `API.portal.auth.config` first — any failure → the neutral page (`TID.portal.disabled`) and nothing else —, sets
+  noindex / no-referrer (`usePublicLinkMeta()`), uses the `portal` i18n scope. `portal-boundary.spec.ts`: nothing under
+  `features/portal/**` imports the engine, the staff layout / session / API client or another feature, and the route is
+  lazy, center-only, above the paywall and the shell.
+- **The engine form extension slot — `engine/form/form-extensions.ts`** (`FormExtension {key, model, title, icon,
+  visible(), load(), testId?}`, `FORM_EXTENSIONS` token, `formExtensionsFor()`) + **`form-extension-outlet.ts`**
+  (`<ecms-form-extension [extension] [recordId]>`: the lazy panel with `recordId` as its input). The generic `FormView`
+  draws visible extensions as cards for a saved record; the student page draws them as tabs after its own
+  (`StudentTabKey = StudentTab | 'ext:<key>'`). The registrations: **`features/form-extensions.ts`
+  `FORM_EXTENSION_LIST`** (the token's default — only record pages, lazy chunks, read it: the initial bundle carries
+  none of it; test ids are literals there, no `TID` import): `portal` on `student` → W7's
+  `features/portal-admin/student-portal-panel.ts`, visible only while `AppContext.portal().enabled` and
+  `canManagePortalAccess`.
+- **The center-settings section registry slot — `features/settings/center/extra-sections.ts`
+  `EXTRA_SETTINGS_SECTIONS`** (`{key, icon, allowed(user), visible(), load()}`), merged by `center-settings.page.ts` after
+  its own sections and drawn lazily (`NgComponentOutlet`); titles from `settings.center.sections|hints.<key>` (p4-0 added
+  `portal`). The registration: `portal` → W7's `features/settings/center/portal.section.ts`, `canManagePortal`, only
+  while `AppContext.portal().available`. The roles editor lists `portal:*` only while available (a role keeps what it holds).
+- i18n scope **`portal`** (`public/i18n/portal/{ar,en}.json`: title, the neutral page).
+- Specs: `portal-boundary.spec.ts`, `features/form-extensions.spec.ts`, the interceptor and `SESSION_FREE_PATH` specs.
+
+### Caddy, robots, logs (no change needed — verified)
+`/portal*` is not a SITE_PATH: on center hosts it is the SPA's `index.html` in BOTH center states (`center`,
+`center_site`); the center's robots.txt (`ROBOTS_DISALLOW.center`, ecms-site) already disallows `/portal`; the API's
+portal answers carry no-store + noindex; the login token rides in the URL fragment, which never reaches Caddy's log, a
+server or a Referer (and `redactPath` covers it anyway). The portal pages set `noindex` and `no-referrer` themselves.
+
+### Deviations from `docs/SAAS-DESIGN.md` (decided at p4-0)
+1. **The platform's availability gate** (new): platform setting `portal` `{allCenters, tenantIds}`, default none. The
+   portal exists for a center only once listed (the pilot: demo), so the release changes nothing for live centers, and
+   clearing it closes every portal at once. Staff see the portal's settings section only once available, the student
+   tab only once enabled (`BootResponse.portal`). W7 adds the console's section for the key.
+2. **One gate key, three values** instead of a lone `@PortalApi`: `@PortalPublic` (`/api/portal/auth/*`), `@PortalApi`
+   (sessions), `@PortalStaff` (`/api/portal-admin/*`). A closed portal answers **404 `portal_disabled`** on every portal
+   route; a `billing_only` center's portal is closed like its app (read_only keeps it open: guardians only read). The
+   privacy notice is enforced by the guard (403 `portal_notice_required`), not by each controller.
+3. **OTP purpose `portal_login`** (Phase 1's name; §3.7 said `portal`), in the platform `otp_challenges`. The center's
+   `daily_otp_cap` can only lower the platform's per-center budget (`budgetCap`); alerts per center.
+4. **Failures are counted in `portal_auth_attempts`** (phone hash / ip hash) instead of `portal_identities.failed_otps` /
+   `locked_until`: an unknown phone is locked exactly like a known one (no identity to create, nothing to leak), link
+   redemptions are counted too.
+5. **`portal_settings`**: `channels text[] {whatsapp, sms}` → **`sms_fallback boolean DEFAULT false`** (§7: SMS "when the
+   center enables it"; WhatsApp always first; the platform-wide order stays `platform_settings.otp.portalChannels`);
+   `sections` = the six switchable sections, the money pair is **`show_money` (false)**; `notice_version` → the shared
+   versioned `PORTAL_PRIVACY_NOTICE` (CMS-free, one text for every center); **the processor notice** columns + the DB
+   check `enabled → accepted` (accepted by the center OWNER only); `daily_otp_cap` 50 (≤ 5000).
+6. **`portal_blocks`** gets an `id` (UNIQUE (phone, student) instead of the PK): staff remove a block by id — a phone
+   never travels in a URL; `by` / `at` → `blocked_by` / `blocked_at`. **`portal_login_links`** + `student_id` (plain),
+   `created_at`. **`portal_identities`** + `updated_at`.
+7. **Permissions**: `portal:manage` (admin, as designed) **+ `portal:access`** (admin + secretary): the front desk issues
+   login links, second guardians and blocks from the student page; settings stay `portal:manage`.
+8. **Endpoints**: the per-student sections are `GET /api/portal/student/:id/<section>`; added `GET
+   /api/portal/auth/{config,manifest}` (public, the lead's), `GET /api/portal/me`, `POST /api/portal/me/notice`, `DELETE
+   /api/portal/sessions/:id`, staff `GET /api/portal-admin/students/:id` (the panel), `POST
+   /api/portal-admin/settings/accept-notice`, `DELETE /api/portal-admin/{contacts,blocks}/:id`, `DELETE
+   /api/portal-admin/sessions[/:identityId]`.
+9. **The access token carries `fam`** (its device's refresh family) for «الأجهزة».
+10. **The manifest is the API's** (`/api/portal/auth/manifest`, per center: name, theme colour, the logo + the app's
+    marks), linked by W6 at runtime — `index.html` is shared with the staff app.
+11. **The portal's look = the website's theme tokens** (`site_settings`, Phase 3; the default «إشارة» when never set),
+    delivered in `PortalAuthConfig.theme`; W6 applies them (`core/theme/**`).
+12. **The form extension slot is a DI registry** (`FORM_EXTENSIONS`, lazy panels) and the center-settings slot a lazy
+    registry (`EXTRA_SETTINGS_SECTIONS`): W7 never edits `center-settings.page.ts` or the student page (§9 gave W7 the page).
+13. **The site header link** is `CenterSiteHeader.portalLogin` + `CenterSitePayload.portalOpen` (drawn only while open);
+    W7 implements it across the Phase 3 files listed in the table (their Phase 3 owners are done).
+14. **Retention** (P1): access log 180 days (R18), auth attempts 2 days, login links 7 days after use / expiry, dead
+    sessions; on the daily center pass.
+15. `redactPath` redacts any `t=` parameter (query or fragment), not only on `/portal/login`.
+
+### Phase 4 work-package ownership (exclusive; everything else read-only)
+| WP | Owns | Notes |
+|---|---|---|
+| **p4-0 lead** | `packages/shared/**` (P1 owns the WORDING of `portal-notices.ts`), `apps/api/src/db/*.schema.ts`, `apps/api/drizzle/**`, `package.json` files + lockfile, `apps/api/src/app.module.ts`, `apps/api/src/core/**`, `apps/api/src/auth/{decorators,auth.module,boot.controller,refresh-tokens}.ts`, `apps/api/src/auth/guards/**`, `apps/api/src/commerce/otp/**`, `apps/api/src/portal/*.ts` except `retention.ts` (contracts, guard, state, token, http, public controller, module, not-implemented), `apps/web/src/app/{app.routes,app.config}.ts`, `apps/web/src/app/core/{context,http,api}/**`, `apps/web/src/app/engine/form/**`, `apps/web/src/app/features/form-extensions.ts`, `apps/web/src/app/features/settings/center-settings.page.ts`, `apps/web/src/app/features/settings/center/{extra-sections,roles.section}*`, `apps/web/src/app/features/students/**`, `apps/web/public/i18n/settings/**`, `docs/CONTRACTS.md`, `docs/SAAS-DESIGN.md`, `docs/ARABIC-STYLE.md`, the p4-0 specs (`packages/shared/test/portal.spec.ts`, `apps/api/test/portal/{gate.int,seams,migration-0014.int}.spec.ts` + `fixtures.ts` / `admin-db.ts`, `apps/api/test/auth/{route-inventory.spec.ts,routes-of.ts,access-decisions.spec.ts}`, `apps/web/src/app/{portal-boundary,features/form-extensions}.spec.ts`) | Contract changes only through the lead. |
+| **A6 portal auth** | `apps/api/src/portal/auth/**` (the BODIES of `PortalAuthController`, `PortalMeController`, `PortalLinksAdminController`, keeping paths, gates and `@Can`; new: the identity service — created at the first login, `last_login_at`, `lang`, the privacy notice acceptance —, a `RefreshStore` over `portal_sessions` (hashes of ua / ip, `device_label`, `last_used_at`) used with `RefreshTokens(…, PORTAL_REFRESH_TTL_MS)` and `newFamilyId(token_version)`, ≤ 5 live families (the oldest revoked), the OTP request / verify through `OtpService` (`purpose: 'portal_login'`, `tenantId`, `budgetCap`, `prefer` whatsapp_first / whatsapp_only, `deliver` only when `PORTAL_ACCESS_RESOLVER` links the phone now, `background: true` for one timing), the verified challenge's tenant and phone hash checked, login links (32 random bytes, sha256, 24 h, one use, absolute URL on the request's host), the DB-counted limits in `portal_auth_attempts`, `@Throttle`s, «تسجيل الخروج من الأجهزة الأخرى», the staff's session views and revocations (token_version + 1)), `apps/api/test/portal/auth/**` | Signs with `PortalTokens` (AuthModule), cookies with `portal-http.ts`, errors with `portalError()`. Updates the route inventory only if a route changes (it should not). |
+| **A7 portal data** | `apps/api/src/portal/data/**` (`PortalAccessService` = the resolver — ONE indexed query, live —, the BODIES of `PortalDataController` and `PortalAdminController`; the DTO builders — results through `modules/marks/results.ts` `buildResults(teacherId null)`, attendance with `ecms_covered_by`, schedule from active enrollments, LMS statuses, balance + receipts only with `showMoney` —, `forbiddenPortalKeys()` on every answer in its specs, the access log row per data call, the settings write (409 without the processor notice; the owner-only acceptance; a change of `enabled` enqueues `site_refresh_queue` for the header link), contacts (≤ 4), blocks, the student panel `PortalStudentAccessDto`), `apps/api/test/portal/data/**` | Reads A6's tables (identities, sessions) for the panel; never writes them. |
+| **W6 portal web** | `apps/web/src/app/features/portal/**` (the four pages, the portal client — its own Bearer in memory + single-flight `API.portal.auth.refresh`, the login flows incl. `#t=` links, the privacy notice step, the child switcher, the tabs, «الأجهزة», the manifest link from `config.manifestUrl`, mobile-first Taiga, Lighthouse mobile ≥ 90), `apps/web/public/i18n/portal/**`, `apps/web/src/app/core/theme/**` (the per-center portal theme from `PortalAuthConfig.theme`; additive — the staff app's theming unchanged), `e2e/portal.spec.ts` | Never imports staff code (`portal-boundary.spec.ts`); in-app buttons use the verbal noun (ARABIC-STYLE rule 12). |
+| **W7 staff management** | `apps/web/src/app/features/portal-admin/**` (the student page's «البوابة» panel — phones, second guardians, «منع الوصول», login link + QR as ABSOLUTE URLs sent through the existing wa.me flow, sessions —, and the console's availability section for the platform key `portal`), `apps/web/src/app/features/settings/center/portal.section.ts`, `apps/web/public/i18n/portal-admin/**` (new scope), the console's one section entry in `features/admin/settings/platform-settings.page.ts` + its labels in `public/i18n/platform/**`; **the site header link**: `apps/api/src/cms/center/schemas.ts` (`header.portalLogin`), the snapshot's `portalOpen` where A5's payload is built (`apps/api/src/cms/center/**`, that field only), `apps/api/src/site-kit/blocks/center/{layout,model,i18n}.ts` (the link, only while `portalOpen`), `apps/web/src/app/features/website/settings.page.ts` (the switch) + `public/i18n/website/**` (its labels); `e2e/portal-admin.spec.ts` | Uses `TID.portalAdmin.*`, `API.portalAdmin.*`, `canManagePortal` / `canManagePortalAccess`. The center-site renderer's other output stays byte-identical. |
+| **P1 privacy** | `docs/PORTAL.md` (the portal DPIA, extending `docs/PRIVACY.md`: roles, the processing inventory, minors, cross-border — hosting and Odoo receiving phones for OTP —, retention, requests), `docs/PRIVACY.md` (R18 + the portal rows), the WORDING of `packages/shared/src/portal-notices.ts` (versions bumped, never edited in place), `apps/api/src/portal/retention.ts` + `apps/api/test/portal/retention*.spec.ts` | Retention in bounded batches on the daily center pass (already registered). |
+| **Q4 QA** | `apps/api/test/portal/qa/**`, `e2e/portal-qa*.spec.ts`, `e2e/helpers/**` (additive), `scripts/test/{lighthouse,axe,visual}.mjs` (portal targets, additive) | Isolation (a staff token refused on portal routes and the reverse — p4-0's spec is the floor), guardian A never sees B, a changed guardian phone → 401 on the next call, `showMoney` respected (`forbiddenPortalKeys`), enumeration timing (request answers alike for linked / unknown phones), OTP abuse limits across restarts (all in the DB), the portal budget never starves signup, the closed portal = zero change (full, pos, kiosk, receipt, marks, door suites green). |
+
+**Overlaps resolved here:** `/api/portal-admin` is served by two controllers on one prefix — A6's
+`PortalLinksAdminController` (links, sessions) and A7's `PortalAdminController` (settings, students/:id, contacts,
+blocks). `/api/portal` likewise — A6's `PortalMeController` (me, notice, sessions) and A7's `PortalDataController`
+(children, student/:id/*) — and the lead's `PortalPublicController` with A6's `PortalAuthController` under `auth/`.
+Identities and sessions are A6's alone (A7 reads them for the panel); contacts, blocks, settings and the access log are
+A7's alone (A6 reads settings and asks the resolver). The site header link's files belong to W7 for that link only.

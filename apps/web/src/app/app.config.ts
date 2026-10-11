@@ -15,8 +15,6 @@ import { NAV_BADGES } from './core/notifications/nav-badges';
 import { NotificationsStore } from './core/notifications/notifications.store';
 import { SESSION_FREE_PATH, isSessionFreePath } from './core/http/public-link';
 import { provideAppBaseHref } from './core/context/app-base';
-import { FORM_EXTENSIONS } from './engine/form/form-extensions';
-import { FORM_EXTENSION_LIST } from './features/form-extensions';
 
 /** Public links (`/r/<token>`, `/s/<token>`), the signup wizard and the portal (`/portal`): no staff session restore there (core/http/public-link.ts). */
 export { SESSION_FREE_PATH };
@@ -28,8 +26,6 @@ export const appConfig: ApplicationConfig = {
     provideAppBaseHref(),
     // side-menu badges: the store's counts with the live unread total (the store runs only for a signed-in center user)
     { provide: NAV_BADGES, useFactory: () => inject(NotificationsStore).navBadges },
-    // the engine's form extension slot (Phase 4): features' lazy panels on record pages (the student page's «البوابة»)
-    { provide: FORM_EXTENSIONS, useValue: FORM_EXTENSION_LIST },
     ...provideEcmsTaiga(),
     provideRouter(routes, withComponentInputBinding(), withRouterConfig({ paramsInheritanceStrategy: 'always' })),
     provideHttpClient(withFetch(), withInterceptors([apiInterceptor])),

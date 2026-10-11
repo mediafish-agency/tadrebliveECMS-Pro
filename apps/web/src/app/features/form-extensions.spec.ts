@@ -6,7 +6,7 @@
 import '@angular/compiler'; // JIT for the partially compiled Angular packages (no TestBed in these node tests)
 import { Injector, runInInjectionContext, signal } from '@angular/core';
 import { describe, expect, it } from 'vitest';
-import { SEEDED_ROLES, type PortalBootFlags, type SessionUser } from '@ecms/shared';
+import { SEEDED_ROLES, TID, type PortalBootFlags, type SessionUser } from '@ecms/shared';
 import { AuthService } from '../core/auth/auth.service';
 import { AppContext } from '../core/context/app-context';
 import { FORM_EXTENSION_LIST } from './form-extensions';
@@ -28,8 +28,9 @@ describe('the student page\'s «البوابة» extension', () => {
   const ext = FORM_EXTENSION_LIST.find((e) => e.key === 'portal')!;
   const visible = (portal: PortalBootFlags, role: string | null) => runInInjectionContext(env(portal, role ? user(role) : null), () => ext.visible());
 
-  it('is the student model\'s, its panel a lazy chunk (no static import of it)', async () => {
+  it('is the student model\'s, its panel a lazy chunk (no static import of it), its test id TID.form.tab(\'portal\')', async () => {
     expect(ext.model).toBe('student');
+    expect(ext.testId).toBe(TID.form.tab('portal'));
     const { readFileSync } = await import('node:fs');
     const src = readFileSync(new URL('./form-extensions.ts', import.meta.url), 'utf8');
     expect(src).toContain("import('./portal-admin/student-portal-panel')");
