@@ -17,12 +17,13 @@ import {
   CENTER_PAGE_TITLES, emptySeo, newCenterSection, normalizeEgMobile,
   type CenterBlockType, type CenterPageDoc, type CenterPageKind, type CenterSection, type CenterSiteSettingsDto, type CenterStarterResponse, type L, type SiteThemeKey,
 } from '@ecms/shared';
+import { Logger } from '@nestjs/common';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { runInTx, runWithContext, type ReqCtx } from '../../core/tenancy/tenant-context.js';
 import { baseConn, pg } from '../../db/pg.js';
 import { platformDb } from '../../db/platform-db.js';
 import { tenants } from '../../db/platform.schema.js';
-import { guardPoolClients } from '../../db/tenant-pools.js';
+import { guardPoolClients, tenantPools } from '../../db/tenant-pools.js';
 import * as tenantSchema from '../../db/tenant.schema.js';
 import { sitePages, siteSettings } from '../../db/tenant.schema.js';
 import type { PlatformDb, TenantConn, TenantDb, TenantRecord } from '../../db/types.js';
@@ -207,20 +208,58 @@ export async function generateStarterSite(
   return runWithContext(c, () => runInTx((tx) => buildStarterSite(tx, target.tenant, opts.themeKey ?? 'signal', opts.overwrite ?? false)));
 }
 
+/** How long generateStarterSiteFor() waits before its one retry (a connection refused or timed out under load). */
+export const STARTER_RETRY_MS = 2_000;
+
+type StarterPoolFactory = (dbName: string) => pg.Pool;
+const privatePool: StarterPoolFactory = (dbName) =>
+  new pg.Pool({ ...baseConn(), database: dbName, max: 1, idleTimeoutMillis: 1_000, connectionTimeoutMillis: 8_000, application_name: 'ecms-site-starter' });
+let starterPool: StarterPoolFactory = privatePool;
+let starterRetryMs = STARTER_RETRY_MS;
+const log = new Logger('SiteStarter');
+
+/** Tests: the private connection's factory and the backoff (null: the defaults). */
+export function setStarterConnectionForTests(o: { pool?: StarterPoolFactory; retryMs?: number } | null): void {
+  starterPool = o?.pool ?? privatePool;
+  starterRetryMs = o?.retryMs ?? STARTER_RETRY_MS;
+}
+
+/** One run: on the center's pool when it is open right now (no connection of its own), else one short private one. */
+async function starterOnce(tenant: TenantRecord, opts: { themeKey?: SiteThemeKey }): Promise<CenterStarterResponse> {
+  const lease = tenantPools().leaseIfOpen(tenant.dbName);
+  if (lease) {
+    try {
+      return await generateStarterSite({ tenant, db: lease.db }, opts);
+    } finally {
+      lease.release();
+    }
+  }
+  const pool = starterPool(tenant.dbName);
+  guardPoolClients(pool, 'site-starter', { dbName: tenant.dbName });
+  try {
+    return await generateStarterSite({ tenant, db: drizzle({ client: pool, schema: tenantSchema, casing: 'snake_case' }) }, opts);
+  } finally {
+    await pool.end().catch(() => undefined);
+  }
+}
+
 /**
  * generateStarterSite() for a center known by its id (the provisioning callback's one line): loads the `tenants` row
- * and works through a short private connection to its database (closed after; the shared pool LRU is untouched).
+ * and works on the pool the provisioning just used (the seed's, still open: no new connection — the production
+ * database's connection budget), else through ONE short private connection (closed after; the pool LRU untouched).
+ * A failure (a connection refused or timed out under load) is retried ONCE after STARTER_RETRY_MS — sequentially, so
+ * never two connections of its own at a time; the second failure throws (the caller logs it: never fails the signup).
  * null when the center does not exist or is not active.
  *   await this.callback(() => generateStarterSiteFor(t.row.id), t.row.id);
  */
 export async function generateStarterSiteFor(tenantId: number, opts: { themeKey?: SiteThemeKey } = {}): Promise<CenterStarterResponse | null> {
   const [tenant] = await platformDb().select().from(tenants).where(eq(tenants.id, tenantId)).limit(1);
   if (!tenant || tenant.status !== 'active') return null;
-  const pool = new pg.Pool({ ...baseConn(), database: tenant.dbName, max: 1, idleTimeoutMillis: 1_000, connectionTimeoutMillis: 8_000, application_name: 'ecms-site-starter' });
-  guardPoolClients(pool, 'site-starter', { dbName: tenant.dbName });
   try {
-    return await generateStarterSite({ tenant, db: drizzle({ client: pool, schema: tenantSchema, casing: 'snake_case' }) }, opts);
-  } finally {
-    await pool.end().catch(() => undefined);
+    return await starterOnce(tenant, opts);
+  } catch (e) {
+    log.warn({ msg: 'starter site failed, retrying once', tenantId, err: String((e as Error)?.message ?? e) });
+    await new Promise((ok) => setTimeout(ok, starterRetryMs));
+    return starterOnce(tenant, opts);
   }
 }
