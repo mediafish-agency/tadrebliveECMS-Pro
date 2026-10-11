@@ -21,16 +21,22 @@
  *  7. a locked (access billing_only) and a suspended center → the 503 page (Retry-After, noindex, the center's text);
  *  8. `/__site/*` is a 404 on center hosts and a custom domain; robots / sitemap per host;
  *  9. a custom domain serves the site; «تعيينه نطاقًا أساسيًا للموقع» in the builder + «نشر الموقع» moves the
- *     canonical to it, and the center's own subdomain still cannot be removed.
+ *     canonical to it, and the center's own subdomain still cannot be removed;
+ * 10. the XSS corpus over the center editor's input (the center's name, page sections, Markdown, FAQ JSON-LD, teacher
+ *     and course texts, footer, 404 / 503 texts): unsafe links refused at save; on the published pages and in the
+ *     editor's preview nothing runs (no dialog, no CSP violation, no inline handler, no `javascript:` link).
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test';
-import { API, SITE_RENDERER_HEADER, TID, type TenantDomainInfo } from '@ecms/shared';
+import {
+  API, CMS_IF_MATCH_HEADER, SITE_RENDERER_HEADER, TID, cmsRevTag, newCenterSection,
+  type CenterSection, type CenterSitePageDto, type CmsPreviewTokenResponse, type TenantDomainInfo,
+} from '@ecms/shared';
 import { Api, DOOR, freshPage, ownerApi, provisionCenter, runStamp, signIn, uniqueMobile, type DoorCenter, type Watch } from './helpers/door.js';
-import { SITE_PHONES, THEMES, buildCenterSite, putSettings, setSiteTheme, sitePaths, type CenterSite } from './helpers/center-site.js';
+import { SITE_PHONES, THEMES, buildCenterSite, putSettings, savePublishPage, setSiteTheme, sitePaths, type CenterSite } from './helpers/center-site.js';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -521,4 +527,123 @@ test('a custom domain serves the site; «تعيينه نطاقًا أساسيً�
   expect(((await refused.json()) as { code: string }).code).toBe('domain_primary');
   expect((await request.get(`${site.center.url}/`)).headers()[RENDERER]).toBe('site');
   await ctx.close();
+});
+
+/* ================================================================ 10. the XSS corpus over the editor's input */
+
+/** Hostile strings a center's staff (or a stolen session) might type; none may run or break out anywhere. */
+const XSS = [
+  '<script>window.__xss=1</script>',
+  '"><img src=x onerror="window.__xss=2">',
+  "'><svg onload=window.__xss=3>",
+  '</script><script>window.__xss=4</script>',
+  '  </title><script>window.__xss=5</script>',
+  '{{constructor.constructor("window.__xss=6")()}}',
+  '<a href="javascript:window.__xss=7">x</a>',
+  '[click](javascript:window.__xss=8) ![x](javascript:window.__xss=9)',
+  '<iframe srcdoc="<script>parent.__xss=10</script>"></iframe>',
+  '&lt;script&gt;window.__xss=11&lt;/script&gt; %3Cscript%3E',
+];
+/** a bilingual hostile text of at most `max` characters (the field's limit) */
+const hostile = (i: number, max = 60) => ({ ar: `نص ${XSS[i % XSS.length]}`.slice(0, max), en: `text ${XSS[(i + 3) % XSS.length]}`.slice(0, max) });
+
+test('the XSS corpus over the center editor\'s input: unsafe links refused, nothing runs on the site or in the preview', async ({ browser }) => {
+  test.setTimeout(3 * 60_000);
+  const x = await buildCenterSite(owner, { rich: false, english: true, nameAr: `مركز ${XSS[1]}`.slice(0, 120), nameEn: `Center ${XSS[3]}`.slice(0, 120) });
+  const pages = x.pages;
+  const home = pages.find((p) => p.kind === 'home')!;
+  const contact = pages.find((p) => p.kind === 'contact')!;
+
+  // a javascript: / data: link is refused at save (isSafeHref)
+  const cur = await x.api.get<CenterSitePageDto>(API.website.pageDraft(home.id));
+  for (const href of ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', 'data:text/html,<script>alert(1)</script>', 'vbscript:x', '//evil.example/x']) {
+    const bad = newCenterSection('cta-band');
+    (bad.data as { primary: { label: { ar: string; en: string }; href: string } }).primary = { label: { ar: 'سجّل', en: 'Register' }, href };
+    const res = await x.api.raw('PUT', API.website.pageDraft(home.id), { draft: { ...cur.draft, sections: [...cur.draft.sections, bad] } }, { [CMS_IF_MATCH_HEADER]: cmsRevTag(cur.draftRev) });
+    expect(res.status(), `a link to ${href} is refused`).toBe(422);
+  }
+
+  // hostile text everywhere a center types (Markdown fields: `md`)
+  let n = 0;
+  const sections = (md: readonly string[]): CenterSection[] => {
+    const hero = newCenterSection('hero');
+    Object.assign(hero.data, { eyebrow: hostile(n++), title: hostile(n++), subtitle: hostile(n++) });
+    const rich = newCenterSection('rich-text');
+    Object.assign(rich.data, { body: { ar: md.join('\n\n'), en: md.join('\n\n') } });
+    const faq = newCenterSection('faq');
+    Object.assign(faq.data, { title: hostile(n++), jsonLd: true, items: XSS.map((_, i) => ({ q: hostile(i), a: { ar: `جواب ${md[i % md.length]}`, en: `answer ${md[(i + 1) % md.length]}` } })) });
+    const stats = newCenterSection('stats');
+    Object.assign(stats.data, { title: hostile(n++), items: [{ value: '15', prefix: { ar: '"><svg>', en: '<script>' }, suffix: { ar: '</script><b>', en: '"><img src=x>' }, label: hostile(n++) }] });
+    const news = newCenterSection('news');
+    Object.assign(news.data, { title: hostile(n++), items: [{ date: '2026-10-01', title: hostile(n++), text: { ar: md.join(' '), en: md.join(' ') }, media: null, link: null }] });
+    const testimonials = newCenterSection('testimonials');
+    Object.assign(testimonials.data, { title: hostile(n++), items: [{ quote: hostile(n++), name: hostile(n++), who: 'guardian', role: hostile(n++), photo: null, guardianConsent: false, consentStamp: null }] });
+    return [hero, rich, faq, stats, news, testimonials];
+  };
+  // A. a draft with `javascript:` links in its Markdown: saved (a draft may hold anything), refused at publish
+  //    (link_unsafe), and shown by the editor's preview without any of it
+  const draftA = await x.api.get<CenterSitePageDto>(API.website.pageDraft(home.id));
+  const savedA = await x.api.put<{ draftRev: number }>(API.website.pageDraft(home.id), { draft: { ...draftA.draft, sections: [...sections(XSS), ...draftA.draft.sections] }, langs: draftA.langs },
+    { [CMS_IF_MATCH_HEADER]: cmsRevTag(draftA.draftRev) });
+  const refused = await x.api.raw('POST', API.website.pagePublish(home.id), { draftRev: savedA.draftRev });
+  expect(refused.status()).toBe(422);
+  const issues = ((await refused.json()) as { details: { issues: { code: string }[] } }).details.issues;
+  expect(issues.length).toBeGreaterThan(0);
+  expect(issues.every((i) => i.code === 'link_unsafe'), JSON.stringify(issues)).toBe(true);
+  const previewToken = await x.api.post<CmsPreviewTokenResponse>(API.website.pagePreviewToken(home.id));
+
+  // B. the same corpus without the Markdown `javascript:` links, published on two pages; the data fields (teacher
+  //    bio, course description: Markdown too) keep the whole corpus; the settings texts
+  const md = XSS.filter((t) => !t.includes('](javascript:'));
+  await savePublishPage(x.api, home.id, (c) => ({ draft: { ...c.draft, sections: [...sections(md), ...draftA.draft.sections], seo: { ...c.draft.seo, title: hostile(n++), description: hostile(n++) } } }));
+  await savePublishPage(x.api, contact.id, (c) => ({ draft: { ...c.draft, sections: [...c.draft.sections, ...sections(md)] } }));
+  await putSettings(x.api, {
+    footer: { text: hostile(n++), links: [] }, notFoundText: hostile(n++), unavailableText: hostile(n++),
+    contact: { address: hostile(n++), phones: ['+201012345678'], whatsapp: '+201012345678', email: 'info@example.com', map: { lat: 30.04, lng: 31.2, url: null }, hours: hostile(n++) },
+  });
+  const teachers = await x.api.get<{ teacherId: number }[]>(API.website.teachers);
+  await x.api.put(API.website.teacher(teachers[0]!.teacherId), { bio: { ar: XSS.join('\n\n'), en: XSS.join(' ') }, headline: hostile(n++), displayName: hostile(n++) });
+  const groups = await x.api.get<{ groupId: number }[]>(API.website.groups);
+  await x.api.put(API.website.group(groups[0]!.groupId), { title: hostile(n++), description: { ar: XSS.join('\n\n'), en: XSS.join(' ') } });
+  await x.api.post(API.website.publish, {});
+
+  const { page, ctx, w } = await freshPage(browser);
+  await recordCsp(ctx);
+  const dialogs: string[] = [];
+  page.on('dialog', (d) => { dialogs.push(d.message()); void d.dismiss(); });
+  const checkPage = async (label: string) => {
+    await page.waitForLoadState('networkidle');
+    const found = await page.evaluate(() => {
+      const w = window as unknown as { __xss?: number };
+      const handlers = [...document.querySelectorAll('*')].flatMap((el) => [...el.attributes].filter((a) => /^on/i.test(a.name)).map((a) => `${el.tagName} ${a.name}`));
+      const jsLinks = [...document.querySelectorAll('[href],[src],[action],[formaction]')].map((el) => el.getAttribute('href') ?? el.getAttribute('src') ?? el.getAttribute('action') ?? el.getAttribute('formaction') ?? '')
+        .filter((u) => /^\s*(javascript|vbscript|data:text)/i.test(u));
+      const scripts = [...document.querySelectorAll('script')].filter((sc) => !(sc.getAttribute('type') === 'application/json' || sc.getAttribute('type') === 'application/ld+json' || /^\/site\.js(\?v=[0-9a-z]+)?$/.test(sc.getAttribute('src') ?? '')));
+      const frames = document.querySelectorAll('iframe').length;
+      return { xss: w.__xss ?? null, handlers, jsLinks, scripts: scripts.map((sc) => sc.outerHTML.slice(0, 120)), frames };
+    });
+    expect(found, `${label}: nothing hostile in the DOM`).toEqual({ xss: null, handlers: [], jsLinks: [], scripts: [], frames: 0 });
+    // the JSON-LD still parses (a `</script>` or U+2028 never breaks out of it)
+    for (const ld of await page.locator('script[type="application/ld+json"]').allTextContents()) expect(() => JSON.parse(ld), `${label}: JSON-LD`).not.toThrow();
+  };
+  for (const path of ['/', '/en', '/contact', '/en/contact', `/teachers/${x.teachers[0]}`, `/courses/${x.courses[0]}`, '/p/no-such-page']) {
+    await page.goto(`${x.center.url}${path}`);
+    await checkPage(path);
+    await expect(page).toHaveTitle(/.+/);
+    // the corpus is there, as text (escaped, not dropped)
+    if (path === '/' || path === '/contact') expect(await page.locator('main').innerText()).toContain('<script>window.__xss=1</script>');
+  }
+  // the editor's preview of draft A (its `javascript:` Markdown links included), on the center's own host (sandboxed)
+  const preview = await page.goto(`${x.center.url}${previewToken.url}`);
+  expect(preview?.status()).toBe(200);
+  expect(preview?.headers()['content-security-policy']).toMatch(/sandbox/);
+  await checkPage('preview');
+
+  expect(dialogs, 'dialogs').toEqual([]);
+  expect(await cspOf(page), 'CSP violations (an injected inline script or handler would report one)').toEqual([]);
+  // the published 404's own status is the one console line allowed
+  expect(w.errors.filter((e) => !/\/p\/no-such-page: Failed to load resource: the server responded with a status of 404/.test(e)), 'console errors').toEqual([]);
+  expect(w.thirdParty, 'third party').toEqual([]);
+  await ctx.close();
+  await x.api.dispose();
 });

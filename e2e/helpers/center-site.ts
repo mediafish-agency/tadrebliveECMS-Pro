@@ -183,7 +183,7 @@ export async function buildCenterSite(owner: Api, opts: BuildOptions = {}): Prom
     ...(opts.theme ? { themeKey: opts.theme } : {}),
     langs: english ? ['ar', 'en'] : ['ar'],
     contact: {
-      address: l('١٢ شارع التحرير، الدقي، الجيزة', '12 El-Tahrir St., Dokki, Giza'),
+      address: l('12 شارع التحرير، الدقي، الجيزة', '12 El-Tahrir St., Dokki, Giza'),
       phones: SITE_PHONES.map((p) => p.e164),
       whatsapp: SITE_PHONES[0].e164,
       email: 'info@example.com',
