@@ -4,13 +4,18 @@
  *    `/site.css?v=<sha8>`; Caddy serves them (immutable with `?v=`);
  *  - the Rubik woff2 subset each language's page preloads, read from site.css's `./media/…` URLs;
  *  - the SPA's `index.html`, read once: the Phase 3 fallback answers its identical bytes (no-cache, no CSP header) for
- *    an unpublished center or a render exception on a center path.
+ *    an unpublished center or a render exception on a center path;
+ *  - Phase 3 (S2, additive): the center sites' own stylesheet `center.css` (hashed the same way, `/center.css?v=<sha8>`)
+ *    and the woff2 file each center font pair's body text preloads per language, read from center.css's `./media/…`
+ *    URLs (site-kit/themes/center.ts CENTER_FONT_FILES). The platform's `urls` are unchanged.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SITE_FONT_PAIRS, type Lang, type SiteFontPair } from '@ecms/shared';
 import type { SiteAssetUrls } from '../site-kit/api.js';
+import { centerFontUrls } from '../site-kit/themes/center.js';
 
 /** The web build: WEB_DIST_DIR, else the release layout (`<release>/web`), else the repo's `apps/web/dist/web/browser`. */
 export function resolveWebDist(configured: string | undefined, here = dirname(fileURLToPath(import.meta.url))): string | null {
@@ -37,11 +42,32 @@ export function fontUrl(css: string, subset: 'arabic' | 'latin'): string | null 
   return m ? `/${m[1]}` : null;
 }
 
+/** The center sites' assets (Phase 3): their stylesheet, the shared site.js, the preload of each font pair. */
+export interface CenterAssetUrls {
+  css: string;
+  js: string;
+  /** the woff2 files each pair's pages preload per language (body weight first) */
+  fonts: Partial<Record<SiteFontPair, Partial<Record<Lang, string[]>>>>;
+}
+
 export interface WebAssets {
   urls: SiteAssetUrls;
   /** the SPA's index.html bytes (null when the build is missing: the fallback then answers 503) */
   spaIndex: Buffer | null;
   dir: string | null;
+  /** Phase 3: center.css and the center fonts (absent = `/center.css` unversioned, no preload) */
+  center?: CenterAssetUrls;
+}
+
+/** The center sites' asset URLs from the web build (`center.css?v=<sha8>`, the font pairs' woff2 per language). */
+export function centerAssets(dir: string | null, js: string): CenterAssetUrls {
+  const css = read(dir, 'center.css');
+  const text = css?.toString('utf8') ?? '';
+  const fonts: CenterAssetUrls['fonts'] = {};
+  for (const pair of SITE_FONT_PAIRS) {
+    fonts[pair] = { ar: centerFontUrls(text, pair, 'ar'), en: centerFontUrls(text, pair, 'en') };
+  }
+  return { css: css ? `/center.css?v=${sha8(css)}` : '/center.css', js, fonts };
 }
 
 export function loadWebAssets(dir: string | null): WebAssets {
@@ -53,11 +79,8 @@ export function loadWebAssets(dir: string | null): WebAssets {
   const en = fontUrl(cssText, 'latin');
   if (ar) fonts.ar = ar;
   if (en) fonts.en = en;
-  return {
-    urls: { css: css ? `/site.css?v=${sha8(css)}` : '/site.css', js: js ? `/site.js?v=${sha8(js)}` : '/site.js', fonts },
-    spaIndex: read(dir, 'index.html'),
-    dir,
-  };
+  const urls: SiteAssetUrls = { css: css ? `/site.css?v=${sha8(css)}` : '/site.css', js: js ? `/site.js?v=${sha8(js)}` : '/site.js', fonts };
+  return { urls, spaIndex: read(dir, 'index.html'), dir, center: centerAssets(dir, urls.js) };
 }
 
 /** The SPA-index fallback (Phase 3): the identical index.html bytes, no-cache, no CSP header (Caddy's default applies). */

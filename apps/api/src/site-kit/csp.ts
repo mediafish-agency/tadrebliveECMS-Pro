@@ -18,6 +18,11 @@ export interface CspNeeds {
    * `https://<slug>.<base>/admin/login`, and browsers enforce `form-action` on a form's redirects too)
    */
   formRedirect?: string;
+  /**
+   * the page is served over plain `http:` (development only: a production origin is always https): no
+   * `upgrade-insecure-requests`, which would send WebKit's subresource requests of an `http://*.localhost` page to https
+   */
+  plainHttp?: boolean;
 }
 
 const SITE_DIRECTIVES = [
@@ -38,5 +43,6 @@ export function buildCsp(mode: SiteCspMode, needs: CspNeeds = {}): string {
   const directives: string[] = [...SITE_DIRECTIVES];
   if (needs.formRedirect) directives[directives.indexOf("form-action 'self'")] = `form-action 'self' ${needs.formRedirect}`;
   if (frames.length) directives.splice(directives.indexOf("frame-ancestors 'none'"), 0, `frame-src ${frames.join(' ')}`);
+  if (needs.plainHttp) directives.splice(directives.indexOf('upgrade-insecure-requests'), 1);
   return directives.join('; ');
 }

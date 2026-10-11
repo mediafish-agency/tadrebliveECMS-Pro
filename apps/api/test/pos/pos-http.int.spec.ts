@@ -14,7 +14,7 @@
 import '../core/test-env.js';
 import 'reflect-metadata';
 import type { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi, type TestContext } from 'vitest';
 import { APP_FILTER } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -37,6 +37,13 @@ import { PosModule } from '../../src/modules/pos/pos.module.js';
 import { DashboardModule } from '../../src/modules/dashboard/dashboard.module.js';
 import { devTenantDb } from '../helpers/tenant-ctx.js';
 import { DB_NAME, TEST_TENANT, keepActive, mkStudent, mkTeacher, mkUser, openNotifDb, type TestUser } from '../notifications/fixtures.js';
+
+// A FIXED clock (Date only: timers and the database stay real), for the server too (same process): the session below
+// runs 00:00–23:59 today and the kiosk's answer is «متأخر» only past 00:00 + lateAfterMin, so the real clock made this
+// spec fail between 00:00 and 00:15 Cairo (and after 23:59). Today's noon in Cairo (10:00 UTC: 12:00 or 13:00 there),
+// moving on with real time from there.
+vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+vi.setSystemTime(new Date(`${cairoToday()}T10:00:00Z`));
 
 const { up, end } = await openNotifDb();
 const { db, pool } = devTenantDb(DB_NAME);
@@ -112,6 +119,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  vi.useRealTimers();
   if (up) await db.execute(sql`update users set active = false where id = any(${pgArray(Object.values(users).map((u) => u.id))}::int[])`);
   await app?.close().catch(() => undefined);
   await pool.end();

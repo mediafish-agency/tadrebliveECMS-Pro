@@ -17,7 +17,7 @@
     } @else if (isEmpty()) {
       <div class="panel" [attr.data-testid]="tid.list.empty">
         @if (pristine()) {
-          <ecms-empty-state [icon]="meta.icon || 'inbox'" [title]="emptyTitle()" [message]="t('engine.list.emptyMessage')">
+          <ecms-empty-state [icon]="meta.icon || 'inbox'" [title]="emptyTitle()" [message]="emptyMessage()">
             @if (store.createAction() && store.can('create')) {
               <button tuiButton type="button" appearance="secondary" iconStart="@tui.plus" (click)="openNew()">{{ addLabel() }}</button>
             }

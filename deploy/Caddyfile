@@ -21,6 +21,17 @@ import caddy/center.caddy
 	import {args[0]} 127.0.0.1:3000 127.0.0.1:3001 /srv/ecms/current/web /var/lib/ecms/files /srv/ecms/downloads /etc/caddy/caddy/static
 }
 
+# Center hosts: THE CENTER-SITE SWITCH (Phase 3) is the snippet name on the `import prod` line below (docs/OPS.md §4.7).
+# Every center block imports (centers) — the `https://` block, and caddy/wildcard-tls.caddy once it is on — so one word
+# switches them all:
+#   center       Release 0 behaviour: the SPA at the root (code with the center renderer may already be live), plus the
+#                builder's draft preview /__preview/* → the API
+#   center_site  the centers' websites: SITE_PATHS → ecms-site, failing open to the SPA's index.html; the preview as
+#                above. Needs the live release to carry the `center-sites` marker and ecms-site serving (docs/OPS.md §4.7).
+(centers) {
+	import prod center
+}
+
 (access_log) {
 	log {
 		output file /var/log/caddy/ecms.log {
@@ -51,12 +62,13 @@ www.ecms.tadreb.live {
 # Caddy build with caddy-dns/cloudflare is installed. Until then the centers' subdomains use on-demand TLS below.
 # import caddy/wildcard-tls.caddy
 
-# Centers: <slug>.ecms.tadreb.live and verified custom domains (on-demand TLS; tls-ask decides)
+# Centers: <slug>.ecms.tadreb.live and verified custom domains (on-demand TLS; tls-ask decides), in the state (centers)
+# above selects
 https:// {
 	import site_internal
 	tls {
 		on_demand
 	}
-	import prod center
+	import centers
 	import access_log
 }

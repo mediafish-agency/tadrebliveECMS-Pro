@@ -45,7 +45,7 @@ export interface SiteServerDeps {
   production: boolean;
   /** development: the web dev server's port in the center links (/signin redirects) */
   devWebPort: number;
-  /** development only: also serve site.css / site.js / media / brand / files (Caddy does it in production) */
+  /** development only: also serve site.css / site.js / center.css / media / brand / files (Caddy does it in production) */
   devStatic?: { filesDir: string } | null;
   limits: { signin: WindowLimiter; search: WindowLimiter };
   log: (level: 'info' | 'warn' | 'error', msg: string, extra?: Record<string, unknown>) => void;
@@ -112,6 +112,13 @@ type Planned =
   | { type: 'not-found'; lang: Lang; path: string };
 
 export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res: ServerResponse) => void {
+  /** The SPA index's weak ETag, computed once per index buffer (the fail-open answer of a center host). */
+  let spaTag: { body: Buffer; etag: string } | null = null;
+  const spaEtag = (body: Buffer): string => {
+    if (spaTag?.body !== body) spaTag = { body, etag: weakEtag(body) };
+    return spaTag.etag;
+  };
+
   const write = (res: ServerResponse, req: IncomingMessage, status: number, headers: Record<string, string>, body: Buffer | string) => {
     const buf = typeof body === 'string' ? Buffer.from(body) : body;
     res.writeHead(status, { ...headers, 'Content-Length': String(buf.byteLength) });
@@ -294,6 +301,8 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
       const m = /^t:(\d{1,9})$/.exec(scope);
       if (m) {
         d.payloads.delete(Number(m[1]));
+        // the center handler's own caches of it too: its hosts carry the status / access of the 503 page
+        try { d.center?.purge?.(Number(m[1])); } catch { /* a purge never fails on the handler */ }
         d.html.clear();
         return write(res, req, 200, { 'Content-Type': 'application/json', 'Cache-Control': NO_STORE }, JSON.stringify({ ok: true }));
       }
@@ -306,7 +315,7 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
     if (!d.devStatic) return false;
     let root: string | null = null;
     let rel = path;
-    if (path === '/site.css' || path === '/site.js' || path === '/favicon.ico' || path.startsWith('/media/') || path.startsWith('/brand/')) root = d.assets.dir;
+    if (path === '/site.css' || path === '/site.js' || path === '/center.css' || path === '/favicon.ico' || path.startsWith('/media/') || path.startsWith('/brand/')) root = d.assets.dir;
     else if (path.startsWith('/files/')) { root = d.devStatic.filesDir; rel = path.slice('/files'.length); }
     if (!root) return false;
     let file: string;
@@ -333,7 +342,7 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
 
     if (rawPath.startsWith(SITE_INTERNAL_PREFIX)) return internal(req, res, rawPath);
     if (req.method !== 'GET' && req.method !== 'HEAD') return write(res, req, 405, { ...TEXT, Allow: 'GET, HEAD' }, 'Method Not Allowed');
-    if (url.length > 2048) return write(res, req, 414, TEXT, 'URI Too Long');
+    const tooLong = url.length > 2048;
     if (devStatic(req, res, rawPath)) return;
 
     const hostHeader = String(req.headers.host ?? '').toLowerCase();
@@ -341,20 +350,27 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
     if (!host) return write(res, req, 400, TEXT, 'Bad Request');
     if (host !== d.platformHost) {
       // center hosts (Phase 3): the center handler's answer when it has one (a published site's page, its 404, the 503
-      // of a locked center)…
-      if (d.center) {
+      // of a locked center)… A long LINK (a campaign URL's query) is no reason to refuse a center's page: before Phase 3
+      // Caddy answered it with the SPA, and the handler reads only its own keys. Only an over-long PATH skips the
+      // handler (the fallback below, as before).
+      if (d.center && rawPath.length <= 2048) {
         const answer = await centerAnswerOrFallback(d.center, {
           method: req.method as 'GET' | 'HEAD', host, hostHeader, path: rawPath, search, ifNoneMatch: req.headers['if-none-match'] as string | undefined,
           clientIp: clientIp(req), raw: req,
         }, (reason) => d.log('error', 'site_center_failed', { host, path: rawPath, reason }));
         if (answer) return write(res, req, answer.status, answer.headers, answer.body);
       }
-      // …else FAIL-OPEN, exactly as before Phase 3: robots says nothing is published, everything else is the SPA
+      // …else FAIL-OPEN, exactly as before Phase 3: robots says nothing is published, everything else is the SPA — with
+      // the index's weak ETag, so a browser's revalidation of a center's `/` stays a 304 (as Caddy's file_server answers)
       if (rawPath === '/robots.txt') return write(res, req, 200, { ...TEXT, 'Cache-Control': REVALIDATE }, robotsTxt('unpublished', ''));
       const spa = spaIndexResponse(d.assets);
-      return write(res, req, spa.status, spa.headers, spa.body);
+      if (spa.status !== 200) return write(res, req, spa.status, spa.headers, spa.body);
+      const etag = spaEtag(spa.body);
+      if (etagMatches(req.headers['if-none-match'], etag)) return write(res, req, 304, { ETag: etag, 'Cache-Control': spa.headers['Cache-Control']! }, '');
+      return write(res, req, 200, { ...spa.headers, ETag: etag }, spa.body);
     }
 
+    if (tooLong) return write(res, req, 414, TEXT, 'URI Too Long');
     const snap = d.store.snapshot;
     const origin = originOf(hostHeader);
     // the cache key's host: production pages name the fixed origin, so any Host spelling (a port, a trailing dot) is one

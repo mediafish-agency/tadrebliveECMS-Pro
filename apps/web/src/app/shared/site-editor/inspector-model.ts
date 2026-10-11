@@ -3,13 +3,14 @@
  * never written per block (docs/SAAS-DESIGN.md §5.3): this module maps each hint to the control that edits it, decides
  * which fields a layout shows (`BlockField.variants` through blockFieldApplies), builds the empty value of a new list
  * item so the section stays valid against the block's zod schema, and turns missingRequired / zod issues into the
- * per-field completeness dots and errors. Pure; inspector-model.spec.ts walks EVERY block of the catalog.
+ * per-field completeness dots and errors. Pure; inspector-model.spec.ts walks EVERY block of the catalog. Every lookup
+ * takes the catalog of the editor's scope (`BlockCatalog`; the platform's by default, a center's in Phase 3).
  */
 import {
-  SITE_BLOCKS, blockFieldApplies, isSiteBlockType, missingRequired, parseSection,
-  type BlockDef, type BlockField, type BlockFieldOption, type L, type Lang, type SiteSection,
+  PLATFORM_BLOCK_CATALOG, blockFieldApplies,
+  type AnySection, type BlockCatalog, type BlockDef, type BlockField, type BlockFieldOption, type L, type Lang,
 } from '@ecms/shared';
-import { getAt, pathKey, type FieldPath } from './doc-ops';
+import { getAt, pathKey, setAt, type FieldPath } from './doc-ops';
 
 /** The control drawn for a field. Bilingual ones (`-l`) show Arabic and English side by side with «نسخ من العربية». */
 export type InspectorControl =
@@ -34,6 +35,16 @@ export type InspectorControl =
   /** a list of short codes (plan codes) */
   | 'tags';
 
+/** The data key of a center block's guardian-consent toggle; its stamp sits beside it (`consentStamp`, server-written). */
+export const CONSENT_KEY = 'guardianConsent';
+export const CONSENT_STAMP_KEY = 'consentStamp';
+
+/**
+ * The guardian's consent toggle of a center block (`guardianConsent`, site/center-blocks.ts): the inspector draws it as
+ * a switch with the server's stamp under it (who confirmed it and when) and a warning while publishing needs it.
+ */
+export const isConsentField = (field: Pick<BlockField, 'key' | 'kind'>): boolean => field.kind === 'toggle' && field.key === CONSENT_KEY;
+
 export const BILINGUAL_CONTROLS: ReadonlySet<InspectorControl> = new Set(['text-l', 'textarea-l', 'markdown-l']);
 
 export function controlOf(field: BlockField): InspectorControl {
@@ -47,11 +58,12 @@ export function controlOf(field: BlockField): InspectorControl {
 }
 
 /** The catalog entry of a section (null for an unknown type: the editor shows it read-only). */
-export const blockOf = (type: string): BlockDef | null => (isSiteBlockType(type) ? (SITE_BLOCKS[type] as BlockDef) : null);
+export const blockOf = (type: string, catalog: BlockCatalog = PLATFORM_BLOCK_CATALOG): BlockDef | null =>
+  (catalog.isBlockType(type) ? (catalog.blocks[type] ?? null) : null);
 
 /** The section's layout: its own `variant`, else the block's first. */
-export const variantOf = (section: Pick<SiteSection, 'type' | 'variant'>): string | null =>
-  section.variant ?? blockOf(section.type)?.variants[0]?.value ?? null;
+export const variantOf = (section: Pick<AnySection, 'type' | 'variant'>, catalog: BlockCatalog = PLATFORM_BLOCK_CATALOG): string | null =>
+  section.variant ?? blockOf(section.type, catalog)?.variants[0]?.value ?? null;
 
 /** The fields a layout uses (the others stay in the data, hidden, and are not checked for publish). */
 export const visibleFields = (fields: readonly BlockField[], variant: string | null): BlockField[] => fields.filter((f) => blockFieldApplies(f, variant));
@@ -94,6 +106,46 @@ export function newListItem(list: BlockField): unknown {
 }
 
 /**
+ * A new element of `list` that the section's own schema accepts (catalog-generic): a plain text the schema refuses as
+ * null starts as '' (a center achievement's optional «العام»), one that needs a date as today's (a news item); the
+ * fields the schema takes as they are stay untouched. `section` is the section before the item is added, `listPath`
+ * its data path, `parse` the catalog's section parser.
+ */
+export function newListItemIn(
+  list: BlockField, section: { type: string; variant?: string; data: unknown }, listPath: FieldPath, parse: (s: unknown) => { success: boolean; error?: { issues: { path: PropertyKey[] }[] } },
+  today: string,
+): unknown {
+  const item = newListItem(list);
+  if (list.scalar || !item || typeof item !== 'object') return item;
+  const current = getAt(section.data, listPath);
+  const index = Array.isArray(current) ? current.length : 0;
+  const failing = (candidate: Record<string, unknown>): Set<string> => {
+    const data = setAt(section.data, listPath, [...(Array.isArray(current) ? current : []), candidate]);
+    const r = parse({ id: 'probe0', type: section.type, ...(section.variant ? { variant: section.variant } : {}), data });
+    const out = new Set<string>();
+    const prefix = ['data', ...listPath, index].map(String).join('.');
+    for (const issue of r.success ? [] : (r.error?.issues ?? [])) {
+      const p = issue.path.map(String).join('.');
+      if (p.startsWith(`${prefix}.`)) out.add(p.slice(prefix.length + 1).split('.')[0]!);
+    }
+    return out;
+  };
+  let next = { ...(item as Record<string, unknown>) };
+  for (const key of failing(next)) {
+    const field = (list.item ?? []).find((f) => f.key === key);
+    if (!field || controlOf(field) !== 'text') continue;
+    for (const candidate of ['', today]) {
+      const tried = { ...next, [key]: candidate };
+      if (!failing(tried).has(key)) {
+        next = tried;
+        break;
+      }
+    }
+  }
+  return next;
+}
+
+/**
  * The item field whose value must exist before an item can be added (the item schema refuses null): the media of a
  * logo-strip logo. The list editor opens the media picker first and adds the item with the chosen media.
  */
@@ -115,10 +167,10 @@ export const optionLabel = (field: BlockField, value: unknown, lang: Lang): stri
 /* ------------------------------------------------------------------ completeness and errors */
 
 /** A section's required-but-empty paths per offered language (missingRequired skips a language the section hides). */
-export function missingByLang(section: SiteSection, langs: readonly Lang[]): Record<Lang, ReadonlySet<string>> {
+export function missingByLang(section: AnySection, langs: readonly Lang[], catalog: BlockCatalog = PLATFORM_BLOCK_CATALOG): Record<Lang, ReadonlySet<string>> {
   return {
-    ar: new Set(langs.includes('ar') ? missingRequired(section, 'ar') : []),
-    en: new Set(langs.includes('en') ? missingRequired(section, 'en') : []),
+    ar: new Set(langs.includes('ar') ? catalog.missingRequired(section, 'ar') : []),
+    en: new Set(langs.includes('en') ? catalog.missingRequired(section, 'en') : []),
   };
 }
 
@@ -133,7 +185,7 @@ export function missingUnder(set: ReadonlySet<string>, key: string): boolean {
 /** The completeness dot of a field / section in one language: 'off' when the language is not offered or hidden. */
 export type Completeness = 'complete' | 'missing' | 'off';
 
-export function completeness(section: SiteSection, langs: readonly Lang[], lang: Lang, set: ReadonlySet<string>, key?: string): Completeness {
+export function completeness(section: Pick<AnySection, 'hidden'>, langs: readonly Lang[], lang: Lang, set: ReadonlySet<string>, key?: string): Completeness {
   if (!langs.includes(lang) || section.hidden?.[lang]) return 'off';
   const missing = key === undefined ? set.size > 0 : missingUnder(set, key);
   return missing ? 'missing' : 'complete';
@@ -143,9 +195,9 @@ export function completeness(section: SiteSection, langs: readonly Lang[], lang:
  * The zod problems of a section as `dataPath → message` ('items.2.icon' → 'Invalid string…'), plus `''` for the
  * section itself (an unknown type, a bad id). Empty when the section is valid.
  */
-export function sectionIssues(section: unknown): Map<string, string> {
+export function sectionIssues(section: unknown, catalog: BlockCatalog = PLATFORM_BLOCK_CATALOG): Map<string, string> {
   const out = new Map<string, string>();
-  const r = parseSection(section);
+  const r = catalog.parseSection(section);
   if (r.success) return out;
   for (const issue of r.error.issues) {
     const p = issue.path.map((s) => (typeof s === 'symbol' ? String(s.description) : s));
@@ -206,8 +258,8 @@ export function parseYoutubeId(input: string): string | null {
  * The labels along a data path of a section, for messages: 'items.2.title' of a feature grid →
  * ['المزايا', '3', 'العنوان'] (list positions count from 1). Unknown steps are kept as they are.
  */
-export function fieldTrail(type: string, path: string, lang: Lang): string[] {
-  const block = blockOf(type);
+export function fieldTrail(type: string, path: string, lang: Lang, catalog: BlockCatalog = PLATFORM_BLOCK_CATALOG): string[] {
+  const block = blockOf(type, catalog);
   const out: string[] = [];
   let fields: readonly BlockField[] | undefined = block?.fields;
   let scalarItem = false;

@@ -96,8 +96,11 @@ export interface RenderResult {
   status: number;
   headers: Record<string, string>;
   html: string;
-  /** sections left out of a live page (invalid, hidden or failed to render): ecms-site logs the failures */
-  skipped?: { id: string; reason: 'invalid' | 'hidden' | 'error'; error?: unknown }[];
+  /**
+   * sections left out of a live page (invalid, hidden, failed to render, or — center sites — `empty`: a data-bound
+   * section with nothing to show, e.g. no published course yet): ecms-site logs the failures
+   */
+  skipped?: { id: string; reason: 'invalid' | 'hidden' | 'error' | 'empty'; error?: unknown }[];
 }
 
 /* ------------------------------------------------------------------ entry points */

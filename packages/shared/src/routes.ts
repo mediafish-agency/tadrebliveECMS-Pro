@@ -119,7 +119,7 @@ export const API = {
     pagePreviewToken: (id: number) => `/api/website/pages/${id}/preview-token`,
     /** POST (CmsPreviewTokenResponse): the 24-hour «معاينة على الهاتف» link */
     pageShareLink: (id: number) => `/api/website/pages/${id}/share-link`,
-    /** POST (CenterPublishResponse): site:publish — republish the settings / theme and rebuild the snapshot (also turns the site off when `enabled` is false) */
+    /** POST CenterSitePublishRequest (CenterPublishResponse): site:publish — republish the settings / theme and rebuild the snapshot (also turns the site off when `enabled` is false); `{rollback: true}` = the previous snapshot as a new version */
     publish: '/api/website/publish',
     /** GET (CenterMediaDto[]; `?before=&q=`) · POST multipart CMS_MEDIA_UPLOAD_FIELDS (CenterMediaDto); 409 site_media_quota */
     media: '/api/website/media',
@@ -137,6 +137,8 @@ export const API = {
     group: (groupId: number) => `/api/website/groups/${groupId}`,
     /** POST CenterStarterRequest (CenterStarterResponse): the starter site as drafts */
     starter: '/api/website/starter',
+    /** GET (SiteInquiryStudentPrefill): «تسجيل طالب جديد بهذه البيانات» — the student form's values; site-inquiry:read */
+    inquiryPrefill: (id: number) => `/api/website/inquiries/${id}/prefill`,
   },
   billing: {
     previewPlan: '/api/plans/preview',
@@ -417,7 +419,8 @@ export const API = {
     rum: '/api/public/rum',
     /**
      * GET (FormTokenResponse; any host, no-store): the signed time trap of the public forms (`formToken` of the lead
-     * form and of signup step 1), fetched when the form is shown; a request without one is still accepted
+     * form, of signup step 1 and of a center site's inquiry form), fetched when the form is shown; a lead / signup
+     * request without one is still accepted, a center inquiry's JSON post is not (SiteInquiryRequest)
      */
     formToken: '/api/public/form-token',
     /**

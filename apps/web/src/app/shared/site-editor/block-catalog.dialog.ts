@@ -2,20 +2,22 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
-import { BLOCK_GROUPS, BLOCK_GROUP_LABELS, PAGE_BLOCK_TYPES, SITE_BLOCKS, TID, type BlockDef, type SiteBlockType } from '@ecms/shared';
+import { BLOCK_GROUPS, BLOCK_GROUP_LABELS, TID, type BlockDef } from '@ecms/shared';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { LabelPipe } from '../../core/i18n/pipes';
 import { dialogContext } from '../../core/ui/dialogs';
 import { BlockThumb } from './block-thumb';
+import { SITE_EDITOR_CATALOG } from './editor-api';
 import { LabelFor } from './label-for';
 
 export interface BlockChoice {
-  type: SiteBlockType;
+  /** a page block type of the editor's catalog (SITE_EDITOR_CATALOG) */
+  type: string;
   variant: string;
 }
 
 /**
- * «إضافة قسم»: the page blocks of the catalog grouped like docs/SAAS-DESIGN.md §5.2 (hero, content, social proof,
+ * «إضافة قسم»: the page blocks of the editor's catalog (the platform's or a center's) grouped like docs/SAAS-DESIGN.md §5.2 (hero, content, social proof,
  * conversion, data-bound), each with a thumbnail per layout; a click adds that block in that layout.
  */
 @Component({
@@ -75,6 +77,7 @@ export class BlockCatalogDialog {
   protected readonly TID = TID;
   protected readonly ctx = dialogContext<void, BlockChoice>();
   private readonly i18n = inject(I18nService);
+  private readonly catalog = inject(SITE_EDITOR_CATALOG);
   protected readonly q = signal('');
 
   protected readonly groups = computed(() => {
@@ -84,7 +87,7 @@ export class BlockCatalogDialog {
     return BLOCK_GROUPS.map((key) => ({
       key,
       label: BLOCK_GROUP_LABELS[key],
-      blocks: PAGE_BLOCK_TYPES.map((t) => SITE_BLOCKS[t] as BlockDef).filter((b) => b.group === key && match(b)),
+      blocks: this.catalog.pageBlockTypes.map((t) => this.catalog.blocks[t]!).filter((b) => b.group === key && match(b)),
     })).filter((g) => g.blocks.length);
   });
 

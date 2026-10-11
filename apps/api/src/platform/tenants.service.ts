@@ -27,6 +27,7 @@ import { generatePassword, hashPassword } from '../auth/password.js';
 import { detachedContext } from '../commerce/common/request.js';
 import { convertLead } from '../commerce/leads/leads.service.js';
 import { SubscriptionsService } from '../commerce/subscriptions/subscriptions.service.js';
+import { generateStarterSiteFor } from '../cms/center/starter.js';
 import { platformAuditLog } from './audit.js';
 import { initialSteps, ProvisioningService, type TenantSettings } from './provisioning.service.js';
 import { tenantDbName, type CreateTenantInput } from './validation.js';
@@ -138,6 +139,9 @@ export class TenantsService {
 
     const run = own(() => this.provisioning.run(t.row.id)).then(
       async (done) => {
+        // the website's starter (Phase 3): DRAFTS of the fixed pages from the new center's data — nothing published, the
+        // site stays off until the owner turns it on; a failure is logged and never fails the signup
+        await this.callback(() => generateStarterSiteFor(t.row.id), t.row.id);
         await this.callback(() => opts.onProvisioned?.(done), t.row.id);
         return done;
       },

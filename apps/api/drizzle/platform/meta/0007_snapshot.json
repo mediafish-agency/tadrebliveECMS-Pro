@@ -4490,11 +4490,11 @@
       "checkConstraints": {
         "site_publications_payload_size_chk": {
           "name": "site_publications_payload_size_chk",
-          "value": "\"site_publications\".\"payload\" is null or pg_column_size(\"site_publications\".\"payload\") <= 524288"
+          "value": "\"site_publications\".\"payload\" is null or pg_column_size(\"site_publications\".\"payload\") <= 1048576"
         },
         "site_publications_prev_size_chk": {
           "name": "site_publications_prev_size_chk",
-          "value": "\"site_publications\".\"prev_payload\" is null or pg_column_size(\"site_publications\".\"prev_payload\") <= 524288"
+          "value": "\"site_publications\".\"prev_payload\" is null or pg_column_size(\"site_publications\".\"prev_payload\") <= 1048576"
         },
         "site_publications_published_chk": {
           "name": "site_publications_published_chk",

@@ -86,6 +86,11 @@ export class ListView {
     const many = this.i18n.lang() === 'ar' ? m.label.many.ar : m.label.many.en.toLowerCase();
     return this.copy.t('engine.list.emptyTitle', { model: many });
   });
+  /** the model's own hint (records that come from elsewhere: create / import off), else «add or import» */
+  protected readonly emptyMessage = computed(() => {
+    const hint = this.store.meta()?.emptyHint;
+    return hint ? this.i18n.l(hint) : this.copy.t('engine.list.emptyMessage');
+  });
   protected readonly addLabel = computed(() => this.copy.t('engine.list.add', { one: this.i18n.l(this.store.meta()?.label.one) }));
 
   constructor() {

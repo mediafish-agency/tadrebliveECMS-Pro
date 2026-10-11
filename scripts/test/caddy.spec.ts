@@ -6,7 +6,8 @@
  *     overlap the site paths, nor do the files the SPA's build copies; no production value inside a snippet;
  *   - with a Caddy binary (CADDY_BIN, the pinned one in .tmp/caddy-bin/ — docs/OPS.md §4.6 — or `caddy` on PATH): the
  *     adapted routes against the Caddyfile Release 0 shipped (fixtures/Caddyfile.release0: center hosts unchanged but
- *     for /files/*, the platform before M1.0 only gains /files/*, /__preview/* and the fonts' CORS header); the
+ *     for /files/* and the builder's /__preview/* with the fonts' CORS header, the platform before M1.0 only gains
+ *     /files/*, /__preview/* and the fonts' CORS header); the
  *     real configuration, rewritten for plain http on local ports, in front of an API stand-in and an ecms-site
  *     stand-in, probed host by host in both M1.0 states and with both upstreams down; then deploy-caddy.sh rehearsed
  *     against that Caddy (an `ssh` stand-in runs the "remote" part here): dry run, a good swap, a swap whose probes
@@ -14,81 +15,42 @@
  *     refusals and the switch itself, wildcard TLS on a build without the DNS module, a connection that drops halfway,
  *     a script cut short.
  */
-import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { createServer, request, type IncomingHttpHeaders, type Server } from 'node:http';
-import { createServer as createNetServer } from 'node:net';
+import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
-import { basename, join, relative, resolve } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import {
   CENTER_SPA_ROOT_PATHS, LEGACY_CONSOLE_PATHS, PLATFORM_SITE_PATHS, SITE_PATHS, SPA_ROOT_PATHS, legacyConsoleRedirect, matchesAnyPath,
 } from '@ecms/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  CADDY, CADDYFILE, LOCAL_CADDYFILE, PROD_LINE, ROOT, SNIPPETS, SNIPPET_DIR, SNIPPET_FILES, SPA_CSP, adapt, caddyEnv, freePort, get, hostRoutes,
+  localCaddyfile as harnessCaddyfile, matcherPaths, runCaddy, sample, siteBlocks, snippet, spaRoutePaths, waitFor, withoutRoutes, writeConfDir, type Adapted,
+  type Running,
+} from './fixtures/caddy-harness.js';
 
-const ROOT = resolve(__dirname, '../..');
 const DEPLOY = join(ROOT, 'deploy');
-const CADDYFILE = readFileSync(join(DEPLOY, 'Caddyfile'), 'utf8');
-const SNIPPET_DIR = join(DEPLOY, 'caddy');
-const SNIPPET_FILES = readdirSync(SNIPPET_DIR).filter((f) => f.endsWith('.caddy')).sort();
-const SNIPPETS = new Map(SNIPPET_FILES.map((f) => [f, readFileSync(join(SNIPPET_DIR, f), 'utf8')]));
-const ALL_SNIPPETS = [...SNIPPETS.values()].join('\n');
-const LOCAL_CADDYFILE = readFileSync(join(DEPLOY, 'local-caddy/Caddyfile'), 'utf8');
-
-/** The production arguments of `(prod)`, in the order of caddy/common.caddy. */
-const PROD_ARGS = ['127.0.0.1:3000', '127.0.0.1:3001', '/srv/ecms/current/web', '/var/lib/ecms/files', '/srv/ecms/downloads', '/etc/caddy/caddy/static'];
-const PROD_LINE = `import {args[0]} ${PROD_ARGS.join(' ')}`;
 
 /** Names from a production `ng build` (Angular 22, esbuild): hashes of [0-9A-Za-z_-], with `-` and `_` inside. */
 const HASHED = [
   'chunk-Bt0fa-qj.js', 'chunk-D_MeeKzo.js', 'chunk-4_zod2HZ.js', 'chunk-CtsQrVqp.js', 'chunk-27SKQGJB.js',
   'main-44L3RM36.js', 'styles-4SWBHYHM.css', 'media/rubik-latin-wght-normal-POJXRJOT.woff2', 'media/rubik-arabic-wght-normal-3Z32PKGB.woff2',
 ];
-const SPA_CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'";
 
 /** Every content-hash pattern of the SPA snippets (spa, assets): they must all be the same one. */
 function assetPatterns(): string[] {
   return [...SNIPPETS.get('spa.caddy')!.matchAll(/path_regexp (?:\w+ )?`([^`]+)`/g)].map((m) => m[1]!);
 }
 
+/** The file imports of a Caddyfile, as file names. */
+const fileImports = (src: string) => [...src.matchAll(/^import (\S+\.caddy)$/gm)].map((m) => basename(m[1]!));
+
 function filesUnder(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const p = join(dir, name);
     return statSync(p).isDirectory() ? filesUnder(p) : [p];
   });
-}
-
-/** The site blocks (address line → body), outside the snippets and the global options. */
-function siteBlocks(src: string): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const m of src.matchAll(/^([^\s#({][^\n]*?) \{\n([\s\S]*?)^\}/gm)) out.set(m[1]!.trim(), m[2]!);
-  return out;
-}
-
-/** A snippet's body, from whichever file defines it. */
-function snippet(name: string): string {
-  const m = new RegExp(`^\\(${name}\\) \\{\\n([\\s\\S]*?)^\\}`, 'm').exec(ALL_SNIPPETS);
-  if (!m) throw new Error(`no snippet (${name})`);
-  return m[1]!;
-}
-
-/** The paths of a `@name path …` matcher. */
-function matcherPaths(text: string, name: string): string[] {
-  const m = new RegExp(`@${name} path (.+)$`, 'm').exec(text);
-  if (!m) throw new Error(`no @${name} path matcher`);
-  return m[1]!.trim().split(/\s+/);
-}
-
-/** The file imports of a Caddyfile, as file names. */
-const fileImports = (src: string) => [...src.matchAll(/^import (\S+\.caddy)$/gm)].map((m) => basename(m[1]!));
-
-/** One concrete path for a Caddy-style pattern ('/x' exact, '/x/*' under, '/x*' prefix). */
-const sample = (p: string): string => (p.endsWith('/*') ? p.slice(0, -1) + 'probe' : p.endsWith('*') ? p.slice(0, -1) : p);
-
-/** The SPA's top-level routes as root paths (app.routes.ts, the shell's children, ADMIN_ROUTES, CONTENT_ROUTES). */
-function spaRoutePaths(): string[] {
-  const files = ['apps/web/src/app/app.routes.ts', 'apps/web/src/app/features/admin/admin.routes.ts'];
-  const paths = files.flatMap((f) => [...readFileSync(join(ROOT, f), 'utf8').matchAll(/\bpath: '([^']*)'/g)].map((m) => m[1]!));
-  return [...new Set(paths.filter((p) => p !== '**').map((p) => '/' + p.replace(/:[A-Za-z]+/g, 'x')))];
 }
 
 describe('deploy/Caddyfile + deploy/caddy: static rules', () => {
@@ -151,11 +113,13 @@ describe('deploy/Caddyfile + deploy/caddy: static rules', () => {
     expect(common).toContain(`header ?Content-Security-Policy "${SPA_CSP}"`);
     for (const [file, src] of [['Caddyfile', CADDYFILE], ...SNIPPETS] as const) {
       expect(src, file).not.toMatch(/^\s*\?/m);
-      // only as a `?` default; the static fallback page sets its own (error routes run without common.caddy's headers)
+      // only as a `?` default; the fallbacks set their own (error routes run without common.caddy's headers): the
+      // platform's static page, the centers' fail-open to the SPA
       const fixed = src.match(/^\s*X-Frame-Options "DENY"$/gm) ?? [];
-      expect(fixed, file).toHaveLength(file === 'platform.caddy' ? 1 : 0);
+      expect(fixed, file).toHaveLength(file === 'platform.caddy' || file === 'center.caddy' ? 1 : 0);
     }
     expect(snippet('platform_site')).toMatch(/handle_errors 502 503 504 \{[\s\S]*X-Frame-Options "DENY"[\s\S]*\}/);
+    expect(snippet('center_site')).toMatch(/handle_errors 502 503 504 \{[\s\S]*X-Frame-Options "DENY"[\s\S]*\}/);
     expect(snippet('robots_disallow')).toMatch(/handle \/robots\.txt \{[\s\S]*?User-agent: \*\n\s*Disallow: \/\n/);
   });
 
@@ -203,11 +167,18 @@ describe('deploy/Caddyfile + deploy/caddy: static rules', () => {
     expect(CADDYFILE).not.toMatch(/^import caddy\/wildcard-tls\.caddy$/m);
   });
 
-  it('the M1.0 switch is one word on the platform block; the front door has no default upstream', () => {
+  it('the M1.0 switch is one word on the platform block, the center-site switch one word in (centers); the front door has no default upstream', () => {
     const platform = siteBlocks(CADDYFILE).get('ecms.tadreb.live')!;
     expect(platform.match(/^\timport prod platform_(spa|site)$/gm)).toHaveLength(1);
-    expect(siteBlocks(CADDYFILE).get('https://')).toContain('\timport prod center\n');
+    // every center block takes its state from (centers), the wildcard one too: one word switches them all
+    expect(siteBlocks(CADDYFILE).get('https://')).toContain('\timport centers\n');
+    expect(siteBlocks(SNIPPETS.get('wildcard-tls.caddy')!).get('*.ecms.tadreb.live')).toContain('\timport centers\n');
+    expect(CADDYFILE.match(/^\(centers\) \{\n\timport prod center(_site)?\n\}$/gm)).toHaveLength(1);
+    expect(CADDYFILE.match(/import prod center/g)).toHaveLength(1);
+    // defined before the (commented) wildcard import that uses it
+    expect(CADDYFILE.indexOf('(centers) {')).toBeLessThan(CADDYFILE.indexOf('# import caddy/wildcard-tls.caddy'));
     expect(LOCAL_CADDYFILE).toContain('import {args[0]} {$ECMS_API} {$ECMS_SITE} {$ECMS_WEB} {$ECMS_FILES} {$ECMS_DOWNLOADS} {$ECMS_STATIC}');
+    expect(siteBlocks(LOCAL_CADDYFILE).get('http://:{$ECMS_DOOR_PORT}')).toContain('\timport local {$ECMS_CENTER:center}\n');
   });
 });
 
@@ -226,101 +197,6 @@ describe('scripts/deploy-caddy.sh: how it runs caddy on the VPS', () => {
 });
 
 // ── a real Caddy ──
-
-function findCaddy(): string | null {
-  const candidates = [process.env['CADDY_BIN'], join(ROOT, '.tmp/caddy-bin/caddy')].filter((c): c is string => !!c);
-  for (const c of candidates) if (existsSync(c)) return c;
-  const which = spawnSync('bash', ['-c', 'command -v caddy'], { encoding: 'utf8' });
-  return which.status === 0 ? which.stdout.trim() : null;
-}
-const CADDY = findCaddy();
-
-interface AdaptedRoute {
-  match?: Record<string, unknown>[];
-  handle?: ({ handler: string; routes?: AdaptedRoute[] } & Record<string, unknown>)[];
-}
-interface Adapted {
-  apps: { http: { servers: Record<string, { listen: string[]; routes: AdaptedRoute[] } & Record<string, unknown>> }; tls?: unknown };
-  logging?: unknown;
-}
-/** `caddy adapt` of a Caddyfile written into `dir` (with the snippet directory next to it). */
-function adapt(dir: string, caddyfile: string): Adapted {
-  writeConfDir(dir, caddyfile);
-  return JSON.parse(execFileSync(CADDY!, ['adapt', '--config', join(dir, 'Caddyfile'), '--adapter', 'caddyfile'], { encoding: 'utf8', env: caddyEnv(dir) })) as Adapted;
-}
-/**
- * One host's effective routes, one line per route (indented by depth), in the order Caddy runs them: what a request
- * meets. Group names and file_server's `hide` list (the config files' own paths) are left out: they differ by layout.
- */
-function hostRoutes(cfg: Adapted, host: string | null): string[] {
-  const server = Object.values(cfg.apps.http.servers).find((s) => s.listen.includes(':443'))!;
-  const top = server.routes.find((r) => (host ? (r.match ?? []).some((m) => (m['host'] as string[] | undefined)?.includes(host)) : !r.match));
-  expect(top, host ?? 'the catch-all').toBeDefined();
-  const lines: string[] = [];
-  const walk = (r: AdaptedRoute, depth: string) => {
-    for (const h of r.handle ?? []) {
-      if (h.handler !== 'subroute') continue;
-      for (const sub of h.routes ?? []) {
-        const own = { match: sub.match, handle: (sub.handle ?? []).filter((x) => x.handler !== 'subroute') };
-        lines.push(depth + JSON.stringify(own, (k, v: unknown) => (k === 'group' || k === 'hide' ? undefined : v)));
-        walk(sub, depth + '  ');
-      }
-    }
-  };
-  walk(top!, '');
-  return lines;
-}
-/** `lines` without the top-level routes that mention one of `markers`, and their sub-routes. */
-function withoutRoutes(lines: string[], markers: string[]): string[] {
-  const out: string[] = [];
-  let skipping = false;
-  for (const l of lines) {
-    if (!l.startsWith(' ')) skipping = markers.some((m) => l.includes(m));
-    if (!skipping) out.push(l);
-  }
-  return out;
-}
-
-function freePort(): Promise<number> {
-  return new Promise((ok, fail) => {
-    const s = createNetServer();
-    s.once('error', fail);
-    s.listen(0, '127.0.0.1', () => {
-      const { port } = s.address() as { port: number };
-      s.close(() => ok(port));
-    });
-  });
-}
-
-interface Reply {
-  status: number;
-  headers: IncomingHttpHeaders;
-  body: string;
-}
-function get(port: number, host: string, path: string, method = 'GET', headers: Record<string, string> = {}): Promise<Reply> {
-  return new Promise((ok, fail) => {
-    const req = request({ host: '127.0.0.1', port, path, method, headers: { Host: host, ...headers } }, (res) => {
-      let body = '';
-      res.setEncoding('utf8');
-      res.on('data', (c: string) => (body += c));
-      res.on('end', () => ok({ status: res.statusCode!, headers: res.headers, body }));
-    });
-    req.on('error', fail);
-    req.end();
-  });
-}
-
-/** Caddy keeps its state (autosave, storage) under XDG dirs: the temp dir's, never the developer's home. */
-const caddyEnv = (dir: string) => ({ ...process.env, XDG_DATA_HOME: join(dir, 'xdg-data'), XDG_CONFIG_HOME: join(dir, 'xdg-config') });
-
-async function waitFor(check: () => Promise<boolean>, ms = 10_000): Promise<void> {
-  const until = Date.now() + ms;
-  while (Date.now() < until) {
-    if (await check().catch(() => false)) return;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  throw new Error('timed out');
-}
 
 /** A SPA build, the media files and the installers' directory in miniature, shared by every Caddy below. */
 interface Fixture {
@@ -348,43 +224,9 @@ function makeFixture(): Fixture {
   return f;
 }
 
-/**
- * The production Caddyfile for plain http on 127.0.0.1:`port`: platform ecms.localhost, www.ecms.localhost, any other
- * host a center (the `https://` block); `(prod)`'s arguments moved to the stand-ins and the fixture, the log to `dir`.
- * The snippets ship unchanged (they hold no production value).
- */
-function localCaddyfile(src: string, o: { port: number; admin: number; api: number; site: number; fx: Fixture; dir: string; state?: 'platform_spa' | 'platform_site' }): string {
-  const out = src
-    .replace(/^\{\n[\s\S]*?\n\}\n/, `{\n\tadmin 127.0.0.1:${o.admin}\n\tauto_https off\n}\n`)
-    .replace(PROD_LINE, `import {args[0]} 127.0.0.1:${o.api} 127.0.0.1:${o.site} ${o.fx.web} ${o.fx.files} ${o.fx.downloads} ${join(o.dir, 'caddy/static')}`)
-    .replaceAll('ecms.tadreb.live', 'ecms.localhost')
-    .replace(/^ecms\.localhost \{$/m, `http://ecms.localhost:${o.port} {`)
-    .replace(/^www\.ecms\.localhost \{$/m, `http://www.ecms.localhost:${o.port} {`)
-    .replace(/^https:\/\/ \{$/m, `http://:${o.port} {`)
-    .replace(/\ttls \{\n\t\ton_demand\n\t\}\n/, '')
-    .replaceAll('/var/log/caddy/ecms.log', join(o.dir, 'access.log'));
-  return o.state ? out.replace(/^\timport prod platform_(spa|site)$/m, `\timport prod ${o.state}`) : out;
-}
-
-/** A configuration directory as on the VPS: Caddyfile + caddy/ (the snippets, the static pages). */
-function writeConfDir(dir: string, caddyfile: string): void {
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'Caddyfile'), caddyfile);
-  rmSync(join(dir, 'caddy'), { recursive: true, force: true });
-  cpSync(SNIPPET_DIR, join(dir, 'caddy'), { recursive: true });
-}
-
-interface Running {
-  dir: string;
-  port: number;
-  admin: number;
-  proc: ChildProcess;
-}
-async function runCaddy(dir: string, caddyfile: string, port: number, admin: number, readyHost = 'ecms.localhost'): Promise<Running> {
-  writeConfDir(dir, caddyfile);
-  const proc = spawn(CADDY!, ['run', '--config', join(dir, 'Caddyfile'), '--adapter', 'caddyfile'], { stdio: 'ignore', env: caddyEnv(dir) });
-  await waitFor(async () => (await get(port, readyHost, '/api/public/health').catch(() => ({ status: 0 }))).status > 0);
-  return { dir, port, admin, proc };
+/** The production Caddyfile for plain http on local ports, in front of the stand-ins and the fixture (caddy-harness.ts). */
+function localCaddyfile(src: string, o: { port: number; admin: number; api: number; site: number; fx: Fixture; dir: string; state?: 'platform_spa' | 'platform_site'; centers?: 'center' | 'center_site' }): string {
+  return harnessCaddyfile(src, { ...o, web: o.fx.web, files: o.fx.files, downloads: o.fx.downloads });
 }
 
 /** Stand-ins: the API (health, a header of its own Caddy's `?` defaults must keep, the preview) and ecms-site. */
@@ -397,9 +239,15 @@ interface StandIns {
   siteSeen: { path: string; headers: IncomingHttpHeaders }[];
   /** status ecms-site answers `/` with (the M1.0 pre-flight) */
   siteHome: { status: number };
+  /**
+   * what ecms-site answers a center host with (the center-site pre-flight): its fallback (the SPA's index.html of the
+   * build `web`, as apps/api/src/site/center-seam.ts), a 503, or the index.html of another build (an ecms-site left on
+   * an older release)
+   */
+  center: { mode: 'spa' | '503' | 'stale'; web: string };
 }
 async function standIns(): Promise<StandIns> {
-  const s = { siteSeen: [], siteHome: { status: 200 } } as unknown as StandIns;
+  const s = { siteSeen: [], siteHome: { status: 200 }, center: { mode: 'spa', web: '' } } as unknown as StandIns;
   s.api = createServer((req, res) => {
     if (req.url === '/api/csp-only') res.setHeader('Content-Security-Policy', "default-src 'none'");
     else if (req.url?.startsWith('/__preview/own')) res.setHeader('X-Robots-Tag', 'noindex');
@@ -415,6 +263,14 @@ async function standIns(): Promise<StandIns> {
     res.setHeader('X-ECMS-Renderer', 'site');
     if (req.method !== 'GET' && req.method !== 'HEAD') return void res.writeHead(405, { Allow: 'GET, HEAD' }).end();
     if (req.url?.startsWith('/__site/')) return void res.writeHead(req.headers['x-forwarded-for'] ? 404 : 200).end('internal');
+    if (req.headers.host !== 'ecms.localhost') {
+      // a center without a published site
+      if (s.center.mode === '503') return void res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' }).end('ECMS Pro');
+      if (req.url === '/robots.txt') return void res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }).end('User-agent: *\nDisallow: /\n');
+      const index = readFileSync(join(s.center.web, 'index.html'));
+      return void res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' })
+        .end(s.center.mode === 'stale' ? Buffer.from(index.toString().replace('main-44L3RM36.js', 'main-OLDOLDOL.js')) : index);
+    }
     if (req.url === '/robots.txt') return void res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }).end('User-agent: *\nAllow: /\n');
     if (req.url === '/' && s.siteHome.status !== 200) return void res.writeHead(s.siteHome.status, { 'Content-Type': 'text/plain' }).end('down');
     if (req.headers['if-none-match'] === 'W/"site-1"') return void res.writeHead(304, { ETag: 'W/"site-1"' }).end();
@@ -443,6 +299,7 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
   beforeAll(async () => {
     fx = makeFixture();
     up = await standIns();
+    up.center.web = fx.web;
     const conf = async (name: string, state: 'platform_spa' | 'platform_site', api: number, sitePort: number) => {
       const [port, admin] = [await freePort(), await freePort()];
       const dir = join(fx.dir, name);
@@ -462,7 +319,7 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     if (fx?.dir) rmSync(fx.dir, { recursive: true, force: true });
   });
 
-  it('center hosts route exactly as the Caddyfile Release 0 shipped, /files/* aside; so does the platform before M1.0, plus the preview', () => {
+  it('center hosts route exactly as the Caddyfile Release 0 shipped, /files/* and the draft preview aside; so does the platform before M1.0, plus the preview', () => {
     const r0 = adapt(join(fx.dir, 'adapt-r0'), readFileSync(join(__dirname, 'fixtures/Caddyfile.release0'), 'utf8'));
     // whichever state the file ships in (docs/OPS.md §4.2 flips it in a commit and runs this spec), its Release 0 state
     // is the comparison; the M1.0 state is probed below
@@ -479,12 +336,16 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     const others = (lines: string[], also: string[] = []) => withoutRoutes(lines, [siteRule, asSent, tokenReferer, ...also]);
     const center = hostRoutes(now, null);
     expect(center.join('\n')).toContain('"path":["/files/*"]');
+    // Phase 3: the builder's draft preview (and its fonts in CORS mode) on center hosts, the center-site switch off too
+    const centerAdded = ['"/files/*"', '"/__preview/*"', '"/media/*"'];
+    for (const m of centerAdded) expect(center.join('\n'), m).toContain(m);
+    for (const m of centerAdded) expect(hostRoutes(r0, null).join('\n'), m).not.toContain(m);
     for (const lines of [center, hostRoutes(now, 'ecms.tadreb.live')]) {
       const rule = lines.filter((l) => l.includes(tokenReferer));
       expect(rule).toEqual(['{"match":[{"header_regexp":{"Referer":{"name":"tokenReferer","pattern":"^https?://[^/]+(/admin)?/(r|s)/"}}}],"handle":[{"handler":"vars","log_skip":true}]}']);
     }
     for (const host of [null, 'ecms.tadreb.live']) expect(hostRoutes(r0, host).join('\n')).not.toContain(tokenReferer);
-    expect(others(center, ['"/files/*"'])).toEqual(others(hostRoutes(r0, null)));
+    expect(others(center, centerAdded)).toEqual(others(hostRoutes(r0, null)));
     const platform = hostRoutes(now, 'ecms.tadreb.live');
     const added = ['"/files/*"', '"/__preview/*"', '"/media/*"', asSent];
     for (const m of added) expect(platform.join('\n'), m).toContain(m);
@@ -506,11 +367,15 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     expect(servers(now)).toEqual(servers(r0));
   });
 
-  it('validates as it ships, in both M1.0 states (log path aside, which only exists on the VPS)', () => {
+  it('validates as it ships, in both M1.0 states and both center-site states (log path aside, which only exists on the VPS)', () => {
     for (const state of ['platform_spa', 'platform_site'] as const) {
-      const dir = join(fx.dir, `validate-${state}`);
-      writeConfDir(dir, CADDYFILE.replaceAll('/var/log/caddy/ecms.log', join(dir, 'validate.log')).replace(/^\timport prod platform_(spa|site)$/m, `\timport prod ${state}`));
-      expect(() => execFileSync(CADDY!, ['validate', '--config', join(dir, 'Caddyfile'), '--adapter', 'caddyfile'], { stdio: 'pipe', env: caddyEnv(dir) }), state).not.toThrow();
+      for (const centers of ['center', 'center_site'] as const) {
+        const dir = join(fx.dir, `validate-${state}-${centers}`);
+        writeConfDir(dir, CADDYFILE.replaceAll('/var/log/caddy/ecms.log', join(dir, 'validate.log'))
+          .replace(/^\timport prod platform_(spa|site)$/m, `\timport prod ${state}`).replace(/^\timport prod center(_site)?$/m, `\timport prod ${centers}`));
+        expect(readFileSync(join(dir, 'Caddyfile'), 'utf8')).toContain(`(centers) {\n\timport prod ${centers}\n}`);
+        expect(() => execFileSync(CADDY!, ['validate', '--config', join(dir, 'Caddyfile'), '--adapter', 'caddyfile'], { stdio: 'pipe', env: caddyEnv(dir) }), `${state} ${centers}`).not.toThrow();
+      }
     }
   });
 
@@ -584,9 +449,10 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     expect(gone.status).toBe(200);
     expect(gone.body).toContain('<ecms-root>');
     expect(gone.headers['cache-control']).toBe('no-cache');
-    // the app's fonts load in CORS mode inside the sandboxed preview frame (the platform's); center hosts as before
+    // the app's fonts load in CORS mode inside the sandboxed preview frame (the platform's, and a center's builder
+    // preview from Phase 3 in both center states)
     expect((await get(spa.port, 'ecms.localhost', '/media/rubik-latin-wght-normal-POJXRJOT.woff2')).headers['access-control-allow-origin']).toBe('*');
-    expect((await get(spa.port, 'uidemo.ecms.localhost', '/media/rubik-latin-wght-normal-POJXRJOT.woff2')).headers['access-control-allow-origin']).toBeUndefined();
+    expect((await get(spa.port, 'uidemo.ecms.localhost', '/media/rubik-latin-wght-normal-POJXRJOT.woff2')).headers['access-control-allow-origin']).toBe('*');
   });
 
   it('/files/*: uploaded images only, immutable, sandboxed; anything else a plain 404 (never the SPA, never cached)', async () => {
@@ -627,10 +493,12 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
       expect(res.headers['x-robots-tag']).toBe('noindex, nofollow');
       expect((await get(r.port, 'ecms.localhost', '/__preview/own')).headers['x-robots-tag']).toBe('noindex');
     }
-    // centers get the preview in Phase 3 only: today the SPA answers there, as before
-    const center = await get(spa.port, 'uidemo.ecms.localhost', '/__preview/x');
-    expect(center.body).toContain('<ecms-root>');
-    expect(center.headers['x-robots-tag']).toBeUndefined();
+    // centers: the builder's preview (Phase 3) is the API's in both center states — the switch off too
+    for (const r of [spa, site]) {
+      const center = await get(r.port, 'uidemo.ecms.localhost', '/__preview/x');
+      expect(center.body).toBe('{"path":"/__preview/x"}');
+      expect(center.headers['x-robots-tag']).toBe('noindex, nofollow');
+    }
   });
 
   it('the token pages and previews stay out of the access log, at the root and under /admin', async () => {
@@ -786,8 +654,10 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
       bin = join(fx.dir, 'bin');
       mkdirSync(bin);
       release = join(fx.dir, 'release');
-      mkdirSync(release);
+      mkdirSync(join(release, 'web'), { recursive: true });
       writeFileSync(join(release, 'VERSION'), 'abc1234\nmarkers=admin-base-capable\n');
+      // the live release's SPA, which Caddy serves (the fixture's web root) and ecms-site falls back to
+      cpSync(join(fx.web, 'index.html'), join(release, 'web/index.html'));
       // ssh: drop the options and the host, run the command here (the "VPS" is this machine). SSH_MODE, for the remote
       // script only: drop = the connection goes after the first line of output (the script goes on; ssh says 255),
       // truncate = only the first SSH_CUT bytes of the script arrive
@@ -837,6 +707,8 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     const opts = () => ({ port: spa.port, admin: spa.admin, api: up.apiPort, site: up.sitePort, fx, dir: etc });
     const good = () => localCaddyfile(CADDYFILE, { ...opts(), state: 'platform_spa' });
     const m10 = () => localCaddyfile(CADDYFILE, { ...opts(), state: 'platform_site' });
+    /** The center-site switch on (docs/OPS.md §4.7), with the platform before or after M1.0. */
+    const centersOn = (state: 'platform_spa' | 'platform_site' = 'platform_site') => localCaddyfile(CADDYFILE, { ...opts(), state, centers: 'center_site' });
     /** The same rules in ONE file (the snippets inlined), as before the split: no caddy/ directory ships with it. */
     const singleFile = (src: string) => src.replace(/^import caddy\/(\S+)$/gm, (_l, f: string) => SNIPPETS.get(f)!);
     /** A single-file Caddyfile from before Release 0: no /__site block, no robots.txt, no www block, no /files, no preview. */
@@ -870,7 +742,7 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
       expect(r.stdout).not.toContain('✗');
       for (const probe of ['✓ center / (SPA)', '✓ center /admin/login (SPA)', '✓ platform GET /__site/purge', '✓ center /robots.txt', '✓ www → 308',
         '✓ platform /files/ miss → 404', '✓ center /files/*.svg → 404', '✓ platform /__preview/x (API, noindex)', '✓ platform GET /__site/health/.. (as sent)',
-        '✓ center GET /__site/health/.. (as sent)']) {
+        '✓ center GET /__site/health/.. (as sent)', '✓ center /__preview/x (API, noindex)']) {
         expect(r.stdout).toContain(probe);
       }
       expect(r.stdout).toMatch(/✓ hashed \/main-44L3RM36\.js immutable/);
@@ -987,6 +859,74 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
       expect(back.status, back.stdout + back.stderr).toBe(0);
       expect((await get(spa.port, 'ecms.localhost', '/')).body).toContain('<ecms-root>');
       clean();
+    });
+
+    it('center-site pre-flight: refused without the center-sites marker, or while ecms-site does not answer a center\'s `/` with the live index.html', async () => {
+      const before = live();
+      const version = join(release, 'VERSION');
+      // the code first: a release with the center renderer
+      let r = await deploy(centersOn('platform_spa'));
+      expect(r.status).toBe(1);
+      expect(r.stdout).toMatch(/REFUSED: this set routes the centers' sites to ecms-site, but the live release \(\S+\/VERSION\) has no center-sites marker/);
+      writeFileSync(version, 'abc1234\nmarkers=admin-base-capable center-sites\n');
+      try {
+        // the set's route dials another address than the one the pre-flight would check
+        r = await run(centersOn('platform_spa'), [], { SITE_UPSTREAM: '127.0.0.1:1' });
+        expect(r.status).toBe(1);
+        expect(r.stdout).toContain("REFUSED: this set routes the centers' sites to ecms-site, but not at 127.0.0.1:1 (SITE_UPSTREAM)");
+        up.center.mode = '503';
+        r = await deploy(centersOn('platform_spa'));
+        expect(r.status).toBe(1);
+        expect(r.stdout).toContain(`REFUSED: this set routes the centers' sites to ecms-site, but 127.0.0.1:${up.sitePort} answers uidemo.ecms.localhost/ with HTTP 503`);
+        // an ecms-site left on an older release hands out an index.html whose chunks are gone
+        up.center.mode = 'stale';
+        r = await deploy(centersOn('platform_spa'));
+        expect(r.status).toBe(1);
+        expect(r.stdout).toContain(`REFUSED: this set routes the centers' sites to ecms-site, but its answer for uidemo.ecms.localhost/ (the SPA's fallback) is not the live release's ${release}/web/index.html: restart ecms-site`);
+        // a dry run shows the pre-flight passing once ecms-site is right
+        up.center.mode = 'spa';
+        r = await run(centersOn('platform_spa'), ['--dry-run']);
+        expect(r.status, r.stdout + r.stderr).toBe(0);
+        expect(r.stdout).toContain("pre-flight: ecms-site answers uidemo.ecms.localhost/ (200 HTML: the SPA's index.html, byte for byte)");
+        expect(r.stdout).toContain('+\timport prod center_site');
+      } finally {
+        up.center.mode = 'spa';
+        writeFileSync(version, 'abc1234\nmarkers=admin-base-capable\n');
+      }
+      expect(live()).toBe(before);
+      expect(calls()).toEqual([]);
+      expect(leftovers()).toEqual([]);
+    });
+
+    it('the center-site switch ships: a center\'s `/` and robots.txt are ecms-site\'s, its preview the API\'s, its staff paths the SPA\'s; then back, Caddy first', async () => {
+      writeFileSync(join(release, 'VERSION'), 'abc1234\nmarkers=admin-base-capable center-sites\n');
+      try {
+        const r = await deploy(centersOn());
+        expect(r.status, r.stdout + r.stderr).toBe(0);
+        for (const probe of ["pre-flight: ecms-site answers uidemo.ecms.localhost/ (200 HTML: the SPA's index.html, byte for byte)", '✓ center / (ecms-site)',
+          '✓ center /robots.txt (ecms-site)', '✓ center /__preview/x (API, noindex)', '✓ center /admin/login (SPA)', '✓ center /login (SPA)', '✓ platform / (ecms-site)',
+          '✓ center GET /__site/purge', '✓ center /files/*.svg → 404', '✓ center /r/x (noindex)']) {
+          expect(r.stdout).toContain(probe);
+        }
+        expect(r.stdout).not.toContain('✗');
+        const home = await get(spa.port, 'uidemo.ecms.localhost', '/');
+        expect(home.headers['x-ecms-renderer']).toBe('site');
+        expect(home.raw.equals(readFileSync(join(fx.web, 'index.html')))).toBe(true);
+        // a later set whose fallback goes stale after the swap: the probes catch it, the backup goes back
+        up.center.mode = 'stale';
+        const stale = await deploy(centersOn().replace('roll_keep 5', 'roll_keep 4'));
+        expect(stale.status).toBe(1); // refused by the pre-flight already
+        up.center.mode = 'spa';
+        // back: the set before (centers as in Release 0)
+        const back = await run('', ['--rollback', backups()[0]!]);
+        expect(back.status, back.stdout + back.stderr).toBe(0);
+        expect(back.stdout).toContain('✓ center / (SPA)');
+        expect((await get(spa.port, 'uidemo.ecms.localhost', '/')).headers['x-ecms-renderer']).toBeUndefined();
+      } finally {
+        up.center.mode = 'spa';
+        writeFileSync(join(release, 'VERSION'), 'abc1234\nmarkers=admin-base-capable\n');
+        clean();
+      }
     });
 
     it('wildcard TLS on a Caddy without caddy-dns/cloudflare: refused by validate, nothing changed', async () => {

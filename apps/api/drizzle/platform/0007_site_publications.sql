@@ -1,8 +1,9 @@
 -- Phase 3 center websites (docs/SAAS-DESIGN.md §2.3; p3-0). The design's planned `0004_site_publications` ships as 0007
 -- (0003 = the OTP SMS template, 0004 = signups.lang, 0005 = Odoo billing, 0006 = the help-text hotfix).
 -- New tables only (expand-only: the previous release never reads them):
---   site_publications — one row per center that published its site: `payload` (@ecms/shared CenterSitePayload) capped at
---     512 KB by a CHECK (pg_column_size), the previous payload / version kept for a one-step rollback (a rollback is a
+--   site_publications — one row per center that published its site: `payload` (@ecms/shared CenterSitePayload; the API
+--     caps its compact JSON at 512 KB) with a looser backstop CHECK on the stored jsonb, 1 MiB (pg_column_size: jsonb is
+--     12–22% bigger on a real snapshot, up to twice on tiny objects), the previous payload / version kept for a one-step rollback (a rollback is a
 --     new version: versions only grow), `published` false = `/` stays the SPA; site_refresh_queue — the data refresher's
 --     durable dirty marks (one row per center, the oldest mark kept).
 -- Grants: the renderer role ecms_site_ro (when it exists; a one-time DBA step, re-applied by scripts/dev/site-ro-grants.sql)
@@ -43,8 +44,8 @@ CREATE TABLE IF NOT EXISTS "site_publications" (
 	"published_at" timestamp with time zone,
 	"data_refreshed_at" timestamp with time zone,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "site_publications_payload_size_chk" CHECK ("site_publications"."payload" is null or pg_column_size("site_publications"."payload") <= 524288),
-	CONSTRAINT "site_publications_prev_size_chk" CHECK ("site_publications"."prev_payload" is null or pg_column_size("site_publications"."prev_payload") <= 524288),
+	CONSTRAINT "site_publications_payload_size_chk" CHECK ("site_publications"."payload" is null or pg_column_size("site_publications"."payload") <= 1048576),
+	CONSTRAINT "site_publications_prev_size_chk" CHECK ("site_publications"."prev_payload" is null or pg_column_size("site_publications"."prev_payload") <= 1048576),
 	CONSTRAINT "site_publications_published_chk" CHECK (not "site_publications"."published" or "site_publications"."payload" is not null),
 	CONSTRAINT "site_publications_version_chk" CHECK ("site_publications"."version" >= 0 and ("site_publications"."prev_version" is null or "site_publications"."prev_version" < "site_publications"."version"))
 );--> statement-breakpoint

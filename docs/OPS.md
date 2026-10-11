@@ -1,9 +1,10 @@
 # ECMS Pro operations
 
 How the app VPS is run: shipping Caddy, rolling back, backups and the restore drill, the VPS resize, the systemd
-memory settings, the API environment, the public-site renderer ecms-site and the live Odoo addons. The plan behind it is
-docs/SAAS-DESIGN.md §8; the release order is §9 ("Release 0", then Phase 1's milestones M1.0–M1.3). Commands run from
-the repository root on a developer machine unless they say `on the VPS`.
+memory settings, the API environment, the public-site renderer ecms-site (the marketing site and, from Phase 3, the
+centers' websites) and the live Odoo addons. The plan behind it is docs/SAAS-DESIGN.md §8; the release order is §9
+("Release 0", then Phase 1's milestones M1.0–M1.3, Phase 3's center sites §2.2). Commands run from the repository root
+on a developer machine unless they say `on the VPS`.
 
 Ground rules (unchanged): never build on the VPS; never restart the shared DB server (159.89.183.70); secrets live only
 in `/etc/ecms/*` on the VPS and are never committed, printed or pasted into a chat.
@@ -55,13 +56,31 @@ Code always before the Caddy set that routes to it; each step is its own run, wi
    setting, §5 step 4).
 6. **M1.3:** wildcard TLS (§4.4), then `OTP_DELIVERY=odoo` with the live Odoo (docs/ODOO-ECMS-API.md), restart.
 
+### 2.2 Phase 3 (center websites), in order
+
+Code first, the Caddy switch after it, each its own run with its own way back (§5); the full runbook is §12.5.
+1. **Code:** `bash scripts/deploy.sh` (platform 0007 and tenant 0013 run on every center; expand-only). The release
+   carries `markers=admin-base-capable center-sites` (§3). Nothing changes for any center: Caddy still sends their `/`
+   to the SPA (`center`, §4.7), and no center has a published site. 0007 grants `ecms_site_ro` its columns of
+   `site_publications` itself (the role exists); `scripts/dev/site-ro-grants.sql` re-applies them if in doubt (§12.1).
+2. **Caddy, the switch still OFF:** `deploy-caddy.sh --dry-run` (the diff: `caddy/center.caddy`'s `(center)` imports
+   `(preview)`, and comments), then for real: a center's `/__preview/*` → the API, so the builder's live preview and
+   its share links work before the switch (the probe `center /__preview/x (API, noindex)` runs). Nothing else changes.
+   Before it the builder works, but its preview frame shows the SPA's refusal.
+3. **The desktop app opens `/admin`** (docs/CONTRACTS.md, Phase 3 deviation 14): before any center publishes a site.
+4. **Caddy, the center-site switch:** `(centers)` → `import prod center_site` in a commit, `deploy-caddy.sh --dry-run`,
+   then for real (§4.7). Safe for every center at once: a center without a published site gets the SPA's index.html
+   from ecms-site, byte for byte (the spec proves it), and Caddy fails open to the same file when ecms-site cannot answer.
+5. **Pilot:** `demo` — the starter draft, «تفعيل الموقع» (staff move to `/admin`), publish; check §12.5's list. Then
+   each center opts in from its builder.
+
 ## 3. Release markers (`VERSION`)
 
 `scripts/release.sh` writes `.deploy/VERSION`:
 
 ```text
 <commit>
-markers=admin-base-capable
+markers=admin-base-capable center-sites
 ```
 
 Line 1 is the commit; `markers=` lists capabilities later tooling may rely on. A marker is never dropped: every later
@@ -70,11 +89,17 @@ release itself. Check what is live:
 
 ```bash
 ssh root@162.243.84.124 "grep -Eq '^markers=(.* )?admin-base-capable( |$)' /srv/ecms/current/VERSION && echo yes || echo no"
+ssh root@162.243.84.124 "grep -Eq '^markers=(.* )?center-sites( |$)' /srv/ecms/current/VERSION && echo yes || echo no"
 ```
 
 `admin-base-capable`: the web app runs under `/admin` as well as at the root (APP_BASE_HREF factory,
 `apps/web/src/app/core/context/app-base.ts`). Caddy may 308 the legacy console paths to `/admin` only while the live
 release has it, and from then on no rollback may go below it (§5).
+
+`center-sites` (Phase 3): ecms-site renders the centers' websites (the center renderer: `scripts/release.sh` stamps it
+when the build has `api/dist/site-kit/blocks/center/`). Caddy's center-site state (§4.7) may go live only while the
+live release has it, and from then on no rollback may go below it (§5): an older release would turn every published
+site back into the SPA's sign-in page and lose the inquiry form.
 
 ## 4. Caddy: `scripts/deploy-caddy.sh`
 
@@ -95,8 +120,13 @@ What it does:
 2. **pre-flight**, before anything changes (refused = the upload is deleted, exit 1): a set with the console's `/admin`
    308s needs the live release's `VERSION` to carry `admin-base-capable` (§3); a set that routes the platform to
    ecms-site needs ecms-site to answer `Host: ecms.tadreb.live` `/` with 200 HTML and `X-ECMS-Renderer: site` at
-   `SITE_UPSTREAM`, and its route must dial that address; a set with wildcard TLS needs `CF_API_TOKEN` in Caddy's env
-   file (§4.4). The script reads what a set routes from `caddy adapt` (its effective JSON), not from the files' text;
+   `SITE_UPSTREAM`, and its route must dial that address; a set that routes the centers' sites to ecms-site
+   (`center_site`, §4.7) needs the live release to carry `center-sites` (§3) and ecms-site to answer `Host:
+   <PROBE_CENTER>` `/` with 200 HTML and `X-ECMS-Renderer: site` — when that center has no published site, the live
+   release's `web/index.html` byte for byte (an ecms-site left on an older release would hand out an index.html whose
+   chunks are gone) —, its route dialing `SITE_UPSTREAM` too; a set with wildcard TLS needs `CF_API_TOKEN` in Caddy's
+   env file (§4.4). The script reads what a set routes from `caddy adapt` (its effective JSON), not from the files'
+   text;
 3. copies the live set to `/etc/caddy/Caddyfile.bak-<ts>` (+ `caddy.bak-<ts>/` when there is one; if a copy fails,
    nothing changes), moves the new set in, `systemctl reload caddy`;
 4. probes the live Caddy directly (`curl --resolve <host>:443:127.0.0.1`, no DNS or Cloudflare in the way).
@@ -104,11 +134,14 @@ What it does:
    stylesheet) and `/admin/login` (the SPA), `/api/public/health` on both hosts, center `/`, `/admin/login` and `/login`
    (SPA; `/login` with `X-Frame-Options: DENY`), center `/r/x` and `/s/x` (`X-Robots-Tag: noindex`), the SPA's
    `main-<hash>.js` → `Cache-Control: … immutable`; in the M1.0 state `/m/tenant?q=1` → 308 `/admin/m/tenant?q=1` and
-   `/downloads` → the SPA. Feature probes, only when the shipped set has the rule (so an older Caddyfile ships, or rolls
-   back, too): `GET` and `POST /__site/purge` → 404 on both hosts (and `/__site/health/..` sent as is, `curl
-   --path-as-is`), `/robots.txt` (`Disallow: /` on centers, and on the
-   platform before M1.0; ecms-site's after), `/files/` misses and non-images → 404 (never the SPA), `/__preview/x` →
-   the API with `noindex`, `www.ecms.tadreb.live` → 308 (a warning only: its certificate comes in the background);
+   `/downloads` → the SPA; in the center-site state a center's `/` is ecms-site's (`X-ECMS-Renderer: site`, HTML: its
+   published home, or the live `index.html` byte for byte) instead of Caddy's SPA. Feature probes, only when the shipped
+   set has the rule (so an older Caddyfile ships, or rolls back, too): `GET` and `POST /__site/purge` → 404 on both
+   hosts (and `/__site/health/..` sent as is, `curl --path-as-is`), `/robots.txt` (`Disallow: /` on centers, and on the
+   platform before M1.0; ecms-site's after, and on centers in the center-site state), `/files/` misses and non-images →
+   404 (never the SPA), `/__preview/x` → the API with `noindex` (on a center too, whenever the set routes it there:
+   the center-site state, or a `(center)` snippet importing the preview — Phase 3, both states),
+   `www.ecms.tadreb.live` → 308 (a warning only: its certificate comes in the background);
 5. any failure (swap, reload or a probe) → the backup goes back and Caddy reloads; exit 1.
 
 Everything after the upload runs on the VPS as one script that bash reads whole before running it and that ignores
@@ -123,17 +156,18 @@ Manual rollback, if the script itself cannot run (on the VPS): `ls -t /etc/caddy
 ### 4.1 Files and snippets
 
 `deploy/Caddyfile` holds only what is production's: the global options, the host blocks, TLS, the upstream addresses
-and directories, the access log. The rules are snippet files in `deploy/caddy/`, shared with the local front door
+and directories, the access log, and the two switches (the platform's state on its block, §4.2; the centers' in
+`(centers)`, §4.7). The rules are snippet files in `deploy/caddy/`, shared with the local front door
 (§4.6) so both run the same rules; on the VPS they live in `/etc/caddy/caddy/`.
 
 | File | Snippets | Used by |
 |---|---|---|
 | `common.caddy` | `(site_internal)` — `/__site/*` → 404, and any path with a `__site` segment as sent (`/__site/..` and the like, which Caddy's matchers clean to `/` but the proxy forwards as sent), the first import of every host block; `(common)` — compression (not the SSE stream), `/r/*` `/s/*` (and under `/admin`) noindex + no access log, nor any request whose `Referer` is such a page (docs/QA.md Q1-B2), HSTS, nosniff, the `?` defaults (`X-Frame-Options DENY`, `Referrer-Policy`, the SPA's CSP), each its own directive | every host |
-| `api.caddy` | `(api)` — `/api/*` (12 MB bodies) and the unbuffered SSE stream; `(preview)` — `/__preview/*` → the API, noindex, no access log; `/media/*` fonts with `Access-Control-Allow-Origin: *` (the sandboxed preview frame) | `api` every host; `preview` the platform |
+| `api.caddy` | `(api)` — `/api/*` (12 MB bodies) and the unbuffered SSE stream; `(preview)` — `/__preview/*` → the API, noindex, no access log; `/media/*` fonts with `Access-Control-Allow-Origin: *` (the sandboxed preview frame) | `api` every host; `preview` the platform and the centers (both center states: the builder's preview and share links work before the switch) |
 | `files.caddy` | `(files)` — `/files/*` from `FILES_DIR`: PNG / JPEG / WebP names only, immutable, `default-src 'none'; sandbox`, any miss a plain uncached 404; `(downloads)` — `/downloads/*` as before | every host |
-| `spa.caddy` | `(spa)` — the SPA answers every path left (Release 0); `(spa_paths)` — `SPA_ROOT_PATHS` → `index.html`; `(assets)` — a file of the build (`@asset { file … ; not path */ /index.html }`), immutable when hashed or `?v=`; `(robots_disallow)` | see the host snippets |
+| `spa.caddy` | `(spa)` — the SPA answers every path left (Release 0); `(spa_paths)` — `SPA_ROOT_PATHS` → `index.html`; `(assets)` — a file of the build (`@asset { file … ; not path */ /index.html }`), immutable when hashed or `?v=`; `(site_bundles)` — `/center.css?v=…` and `/site.js?v=…` immutable (the center sites' own bundles); `(robots_disallow)` | see the host snippets |
 | `platform.caddy` | `(platform_spa)` — Release 0's platform; `(platform_site)` — M1.0 (§4.2) | the platform host |
-| `center.caddy` | `(center)` — Release 0's center, plus `/files/*` | `https://` (centers, custom domains) |
+| `center.caddy` | `(center)` — Release 0's center, plus `/files/*` and `/__preview/*` → the API; `(center_site)` — Phase 3: the same plus `SITE_PATHS` → ecms-site with the fail-open to the SPA's `index.html` (§4.7) | `(centers)` in deploy/Caddyfile: `https://` (centers, custom domains) and the wildcard block |
 | `wildcard-tls.caddy` | the `*.ecms.tadreb.live` block with DNS-01 (§4.4) | not imported (off) |
 | `static/site-fallback.html` | the page Caddy answers (503) when ecms-site does not | `platform_site` |
 
@@ -141,14 +175,17 @@ Every host snippet takes the same six arguments, in this order: the API, ecms-si
 desktop installers, the static pages. `deploy/Caddyfile` passes production's through `(prod)`
 (`127.0.0.1:3000 127.0.0.1:3001 /srv/ecms/current/web /var/lib/ecms/files /srv/ecms/downloads /etc/caddy/caddy/static`);
 no snippet holds a production value (a test checks it). The path lists in the snippets are `@ecms/shared`
-`site/paths.ts` (`SPA_ROOT_PATHS`, `LEGACY_CONSOLE_PATHS`); `scripts/test/caddy.spec.ts` keeps them equal and checks
-that the SPA's routes and the files of its build never overlap the marketing paths.
+`site/paths.ts` (`SPA_ROOT_PATHS`, `LEGACY_CONSOLE_PATHS`, `SITE_PATHS`); `scripts/test/caddy.spec.ts` and
+`caddy-center-site.spec.ts` keep them equal and check that the SPA's routes and the files of its build never overlap
+the site paths.
 
-**Center hosts answer exactly as in Release 0, `/files/*` aside**, and the platform before M1.0 only gains `/files/*`,
-`/__preview/*` and the fonts' CORS header: the spec compares the adapted routes with the file Release 0 shipped
-(`scripts/test/fixtures/Caddyfile.release0`), apart from the rules that change no answer (`/__site/*` → 404 first, and
-the `log_skip` of requests whose `Referer` is a token page, Q1-B2). Center sites (`SITE_PATHS` → ecms-site, `/__preview/*` on centers) are
-Phase 3's.
+**Center hosts answer exactly as in Release 0, `/files/*` and the builder's `/__preview/*` (with the fonts' CORS header)
+aside** (the switch off, `center`), and the platform before M1.0 only gains `/files/*`, `/__preview/*` and the fonts'
+CORS header: the spec compares the adapted routes with the
+file Release 0 shipped (`scripts/test/fixtures/Caddyfile.release0`), apart from the rules that change no answer
+(`/__site/*` → 404 first, and the `log_skip` of requests whose `Referer` is a token page, Q1-B2). With the switch on
+(`center_site`, §4.7) a center gains exactly the site route (`SITE_PATHS`, robots.txt and sitemap.xml included) and
+the versioned site bundles; `caddy-center-site.spec.ts` compares that too.
 
 ### 4.2 The M1.0 switch (the platform's root → ecms-site)
 
@@ -309,7 +346,7 @@ sha256sum caddy_${V}_linux_amd64.tar.gz   # 727b91701a392de6ebc5027509f548bf3997
 tar -xzf caddy_${V}_linux_amd64.tar.gz -C ../caddy-bin caddy
 ```
 
-**Specs** (`npx vitest run scripts/test/{caddy,front-door,deploy}.spec.ts`):
+**Specs** (`npx vitest run scripts/test/{caddy,caddy-center-site,front-door,deploy}.spec.ts`):
 - `caddy.spec.ts` — the static rules (hash pattern, `/__site` first in every block, the path lists equal `@ecms/shared`,
   no overlap with the SPA's routes or files, no production value in a snippet, the wildcard file off); the adapted
   routes against Release 0's file; the real configuration (rewritten for plain http on local ports) in front of an API
@@ -317,6 +354,11 @@ tar -xzf caddy_${V}_linux_amd64.tar.gz -C ../caddy-bin caddy
   rehearsed against that Caddy: dry run, good swap, failing probes restored, an invalid snippet, an older single-file
   Caddyfile, `--rollback`, the M1.0 pre-flight refusals and the switch, wildcard TLS without the module (and, with
   `.tmp/caddy-cf-bin/caddy`, without a token), a dropped connection, a script cut short.
+- `caddy-center-site.spec.ts` — the centers' websites (§4.7): `SITE_PATHS` equal the `@centerSite` matcher, the switch
+  ships off; on a real Caddy in front of the real ecms-site request handler (apps/api/src/site/server.ts): the routing
+  table path by path for a slug host and a custom domain, a center without a site answering byte for byte as before
+  with the switch on (also when its renderer throws), the fail-open (ecms-site down, hung, broken, reset, stopped under
+  a running Caddy), the site's CSP and caching against the SPA's, the preview on center hosts, `/__site`, `/files/t<id>/`.
 - `front-door.spec.ts` — `deploy/local-caddy/run.sh` against stand-ins (the contract checks of
   docs/SAAS-DESIGN.md §1.2), and with `FRONT_DOOR=http://127.0.0.1:4400` the same checks against a running front door.
 - `deploy.spec.ts` — `scripts/deploy.sh` and `deploy/site-check.mjs` on a temp "VPS" (§5, §12.3).
@@ -338,39 +380,121 @@ deploy/local-caddy/run.sh --stop
 The icon sync copies `@taiga-ui/icons` into `apps/web/public/assets/taiga-ui/icons` (`npm run build -w @ecms/web` runs
 it as its `prebuild`); a bare `ng build` ships no icon, and every icon of the SPA is then a 404 at the door.
 Hosts: `ecms.localhost:4400` (platform), `www.ecms.localhost:4400`, `<slug>.ecms.localhost:4400` (any other host is a
-center). `run.sh` reads `PORT`, `SITE_PORT` and `FILES_DIR` from `apps/api/.env` (nothing else), refuses a dev build
-and an upstream that is not `host:port`, keeps Caddy's state and the access log in `.tmp/front-door/`;
-`ECMS_PLATFORM=platform_spa` runs the Release 0 state; `--validate`, `--print-env`, `--stop`.
+center, a custom domain too). `run.sh` reads `PORT`, `SITE_PORT` and `FILES_DIR` from `apps/api/.env` (nothing else),
+refuses a dev build and an upstream that is not `host:port`, keeps Caddy's state and the access log in
+`.tmp/front-door/`; `ECMS_PLATFORM=platform_spa` runs the platform's Release 0 state; the centers run the state
+production ships (the word in `deploy/Caddyfile`'s `(centers)`, §4.7: `center` today), `ECMS_CENTER=center_site` their
+websites (Phase 3: `SITE_PATHS` → ecms-site, failing open to the SPA — the Phase 3 suites run so:
+`ECMS_CENTER=center_site e2e/helpers/stack.sh up`), `ECMS_CENTER=center` the Release 0 state; `--validate`,
+`--print-env`, `--stop` (it waits until that Caddy is gone).
+
+### 4.7 The center-site switch (the centers' websites → ecms-site; Phase 3)
+
+One word in the `(centers)` snippet of `deploy/Caddyfile` selects the centers' state; every center block imports it (the
+`https://` block of `<slug>.ecms.tadreb.live` and the verified custom domains, and the wildcard block of §4.4 once it is
+on), so one word switches them all, whichever certificate a center uses:
+
+```text
+(centers) {
+	import prod center          # Release 0: Caddy's SPA at every center's root (as shipped)
+}
+```
+
+`center_site` (Phase 3): **`SITE_PATHS`** (`@ecms/shared` site/paths.ts: `/`, `/en`, `/en/*`, `/about`, `/courses`,
+`/courses/*`, `/teachers`, `/teachers/*`, `/schedule`, `/gallery`, `/results`, `/contact`, `/register`, `/news`,
+`/news/*`, `/p/*`, `/robots.txt`, `/sitemap.xml` — exact paths, never a prefix) → ecms-site; `/__preview/*` → the API
+(the builder's preview frame runs on the center's own host; noindex, never logged — `center` routes it too, so the
+builder's preview and share links work while the switch is off) and the fonts' CORS header for it;
+`/center.css?v=…` and `/site.js?v=…` immutable; **everything else exactly as `center`**: `/admin*`, `/login`, `/m/*`,
+`/pos`, `/kiosk`, `/r/*`, `/s/*`, `/print/*`, `/portal*`, `/subscription`, `/download*`, `/api/*`, `/files/*`,
+`/downloads/*`, the build's files. ecms-site answers a center without a published site (unpublished, or
+`site_settings.enabled` off) with the SPA's `index.html` bytes and robots `Disallow: /` — what Caddy answered before —
+so **turning the switch on changes nothing for such a center, and is safe for all of them at once**
+(`caddy-center-site.spec.ts` proves the bytes, the status and the caching and security headers equal, also when the
+renderer throws). Site pages carry ecms-site's own CSP (`script-src 'self'`, a `frame-src` only on a page with a map or
+video facade), Referrer-Policy, revalidation and weak ETag; Caddy's `?` defaults fill in only what a response lacks, so
+the fallback answers get the SPA's CSP.
+
+**Fail-open** (Caddy, `handle_errors` of `center_site`): when ecms-site cannot answer — down or restarting (no answer
+within the 2 s retry: 502 / 503), hung (no headers within 5 s: 504; ecms-site itself gives up on a slow page after
+3 s and falls back), or broken (any 5xx of its own but its 503 page) — a center's site path answers what it answered
+before Phase 3: the SPA's `index.html` (200, the same file, `no-cache`, the SPA's headers) and robots `Disallow: /`;
+never the platform's static fallback page. So staff and students never lose the app: at worst a center's `/` waits
+2 s for it while ecms-site is down. ecms-site's deliberate answers pass through: its 404 page (a published site's
+unknown page) and its 503 page for a locked or suspended center (HTML, `Retry-After`). An API error stays a plain 502.
+
+The code always ships first, the switch after it, in its own `deploy-caddy.sh` run (§2.2):
+1. The live release carries `center-sites` (§3) and ecms-site is healthy (§12.3). Check it answers a center (on the VPS:
+   `curl -s -o /tmp/c.html -w '%{http_code} %{content_type}\n' -H 'Host: demo.ecms.tadreb.live' http://127.0.0.1:3001/ && cmp /tmp/c.html /srv/ecms/current/web/index.html && echo same`
+   → `200 text/html; charset=utf-8` and `same` while demo has no published site).
+2. The desktop app opens `/admin` (§12.5).
+3. In a commit: `import prod center` → `import prod center_site` in `(centers)`;
+   `npx vitest run scripts/test/{caddy,caddy-center-site}.spec.ts`. The SAME commit adapts the door's links regression
+   (a center's `/` is then ecms-site's fail-open answer — the SPA's bytes with `X-ECMS-Renderer: site` —, the other
+   staff paths stay Caddy's), `e2e/links-regression.spec.ts`, the center loop:
+   ```diff
+   -    expect(res.headers()[SITE_RENDERER_HEADER.toLowerCase()], `center ${path} is the SPA (Phase 1–2)`).toBeUndefined();
+   +    if (path !== '/') expect(res.headers()[SITE_RENDERER_HEADER.toLowerCase()], `center ${path} is Caddy's SPA`).toBeUndefined();
+   +    expect(await res.text(), `center ${path} is the SPA`).toContain('<base href="/">');
+   ```
+   and the door suites pass with the front door in production's new state (`e2e/helpers/stack.sh up` follows the
+   `(centers)` word; docs/QA.md).
+4. `bash scripts/deploy-caddy.sh --dry-run` (the pre-flight runs here too: the marker, ecms-site's answer for
+   `PROBE_CENTER`, byte for byte), read the diff — the `(centers)` line only —, then `bash scripts/deploy-caddy.sh`.
+   Note the backup name it prints (`Caddyfile.bak-<ts>`): it is the way back.
+5. Check in a browser under the real CSP: `https://demo.ecms.tadreb.live/` (unchanged: the SPA, 0 console errors; its
+   response now carries `X-ECMS-Renderer: site`), `/admin/login`, `/login`, `/pos`, a receipt link `/r/<token>`, and a
+   custom domain if a center has one; `curl -s https://demo.ecms.tadreb.live/robots.txt` → `Disallow: /`. Add a center's
+   `/` to the uptime monitor (§9).
+
+Back: `bash scripts/deploy-caddy.sh --rollback Caddyfile.bak-<ts>` (§5): every center's root is Caddy's SPA again and
+every published site goes offline (its visitors get the SPA's sign-in page; inquiries stop). From the switch on,
+`scripts/deploy.sh` checks ecms-site's answer for a center on every deploy and refuses a rollback below `center-sites`.
 
 ## 5. Rollback order
 
 **Caddy first, then code.** Caddy routes to what the code serves (the `/admin` 308s need an `admin-base-capable`
-release; the ecms-site routes need ecms-site), so the routes go back before the code they depend on.
+release; the ecms-site routes need ecms-site; the centers' site routes need a `center-sites` release), so the routes go
+back before the code they depend on.
 1. **Caddy:** `bash scripts/deploy-caddy.sh --rollback Caddyfile.bak-<ts>` (the backup the deploy you undo printed;
    `ssh root@162.243.84.124 'ls -t /etc/caddy/Caddyfile.bak-* | head -3'`). It validates, backs up, swaps, reloads and
    probes like a deploy, the backup's snippet directory with it; the probes of a rule the older set lacks are skipped.
    Rolling back the M1.0 switch removes the `/admin` 308s and the ecms-site routes: the platform is the SPA again.
+   Rolling back the center-site switch (§4.7) sends every center's root back to Caddy's SPA: published sites go offline.
    Only if the script cannot run: the manual copy + reload of §4.
 2. **Code:** `bash scripts/deploy.sh --rollback` (the release before the live one) or `--rollback <timestamp>` (one of
    `ssh root@162.243.84.124 'ls /srv/ecms/releases'`). It switches the symlink, restarts ecms-api and (when its unit is
    installed) ecms-site, health-checks both like a deploy — and goes back to where it was if they fail. Migrations are
-   expand-only, so an older release runs on the migrated schema. A deploy whose checks fail rolls back by itself, both
+   expand-only, so an older release runs on the migrated schema. Every way back (`--rollback`, the automatic rollback
+   of a failed deploy, a failed migration that leaves the live release in place) first runs the target release's own
+   `dist/cli/migrate.js --all`: it applies nothing on a database that is ahead of it and re-stamps
+   `tenants.schema_version` with that release's newest migration — a release's jobs (monthly billing, the attendance
+   sweep, LMS sync) take only the centers stamped with exactly theirs, so without it an older release would skip every
+   center until the next deploy. A re-stamp that fails is a `! WARN` (run that migrate by hand) and never stops the
+   way back. A deploy whose checks fail rolls back by itself, both
    processes, and removes the failed release; so does one whose migration fails (nothing switched). An upload goes to
    `releases/.upload-<ts>` and is renamed `releases/<ts>` only once complete, so an upload cut short is never a release
    (the next deploy clears it); a rollback target must hold `VERSION`, `api/dist/main.js` and `web/index.html`.
 3. **Floors** (`scripts/deploy.sh` reads the live Caddy configuration from its admin API, else the adapted file; when
    it can read neither it assumes both are on). While the live configuration redirects the console's old paths to
    `/admin`, it refuses any release without the `admin-base-capable` marker (§3): that console would be redirected to
-   `/admin`, which it cannot serve. While it routes the platform to ecms-site, it refuses a release without
-   `api/dist/site/main.js`, and any deploy while the ecms-site unit is not installed. The message says
-   `roll Caddy back first`: step 1, then step 2 again. The automatic rollback of a failed deploy obeys the same floors
-   (when the previous release is below one, the new one stays live: fix forward, or roll Caddy back first).
+   `/admin`, which it cannot serve. While it routes the platform or the centers' sites to ecms-site, it refuses a
+   release without `api/dist/site/main.js`, and any deploy while the ecms-site unit is not installed. While it routes
+   the centers' sites to ecms-site (`center_site`, the `"ecms_upstream":"center"` mark of its config), it refuses a
+   release without the `center-sites` marker (§3), and after every switch it checks ecms-site's answer for a center
+   (`PROBE_CENTER`): 200 HTML, and when it is the SPA's fallback, that release's `web/index.html` byte for byte. The
+   message says `roll Caddy back first`: step 1, then step 2 again. The automatic rollback of a failed deploy obeys the
+   same floors (when the previous release is below one, the new one stays live: fix forward, or roll Caddy back first).
+   ecms-site restarts right after the symlink switch, not after the API's health wait: until it restarts it hands out
+   the previous release's `index.html` as the centers' fallback, whose chunks the new release no longer has (while it
+   restarts, Caddy's fail-open serves the new release's own).
 4. **Features:** runtime switches without a deploy (`signup.mode`, `billing.enabled`, `enforcement`, …).
 5. **Caddy binary** (wildcard TLS, §4.4): `/usr/bin/caddy.standard` is the old binary; roll the configuration back
    first (a set that imports the wildcard file does not run on the standard build).
 
 By hand, only if `deploy.sh` cannot run: check the floors yourself
-(`curl -s localhost:2019/config/ | grep -c 'admin{http.request.uri}'` on the VPS: 0 = no redirects; the release's
+(`curl -s localhost:2019/config/ | grep -c 'admin{http.request.uri}'` on the VPS: 0 = no redirects;
+`curl -s localhost:2019/config/ | grep -c '"ecms_upstream":"center"'`: 0 = the centers' sites are off; the release's
 `VERSION` markers), then `ln -sfn /srv/ecms/releases/<ts> /srv/ecms/current && systemctl restart ecms-api` (and
 `systemctl restart ecms-site` when it is installed), then `curl -fsS https://ecms.tadreb.live/api/public/health`.
 
@@ -403,7 +527,7 @@ nothing leaves the box unencrypted. The script checks the remote's type (`rclone
 |---|---|---|
 | `db/daily/<YYYY-MM-DD>/` | tonight's dumps | newest 30 (`OFFSITE_DAILY_KEEP`) |
 | `db/monthly/<YYYY-MM>/` | the month's first night that reached the remote | newest 12 (`OFFSITE_MONTHLY_KEEP`) |
-| `files/current/` | `/var/lib/ecms/files` (`FILES_DIR`) mirrored | — |
+| `files/current/` | `/var/lib/ecms/files` (`FILES_DIR`) mirrored, the whole tree: the platform's `p/` and every center's `t<id>/` | — |
 | `files/changed/<YYYY-MM-DD>/` | files deleted or replaced on the box that night | newest 30 |
 
 Setup (on the VPS, once the owner has created the Spaces bucket and an access key):
@@ -437,8 +561,10 @@ Setup (on the VPS, once the owner has created the Spaces bucket and an access ke
 rclone runs with `nice -n 19` and 2 transfers (it shares the box with the API). `OFFSITE_REMOTE` set without rclone
 installed, or naming a remote that is not `crypt`, fails the run on purpose.
 
-The files mirror deletes on the remote what the box no longer has (into `files/changed/<day>/`, kept 30 nights), so it
-never runs from a `FILES_DIR` that holds no file, nor (with `FILES_VOLUME=1`) from one that is not a mount point (a
+The files mirror (`rclone sync`, recursive) deletes on the remote what the box no longer has (into
+`files/changed/<day>/`, kept 30 nights): a center's deleted media item comes back from there for 30 nights. The local
+dumps hold no file: the media are backed up off-site only, so without `OFFSITE_REMOTE` they have no copy. It never runs
+from a `FILES_DIR` that holds no file (at any depth: one center's image is enough), nor (with `FILES_VOLUME=1`) from one that is not a mount point (a
 volume mounted `nofail` that failed leaves an empty directory: WARN, exit 1). One night moves at most
 `OFFSITE_MAX_DELETE` files (default 1000) out of `files/current`; more stops the sync (WARN, exit 1): check the box,
 then run it once with a higher value if the deletions are real.
@@ -501,7 +627,8 @@ Rollback: put the previous unit back (384 / 500M / 650M), `daemon-reload`, resta
 An external uptime check (owner's account) on `https://ecms.tadreb.live/api/public/health`, the platform `/admin/login`
 and `https://demo.ecms.tadreb.live/admin/login` (design §8.5; this release serves it), and from the M1.0 switch on the
 marketing home `https://ecms.tadreb.live/` (expect 200: the fallback page Caddy answers when ecms-site is down is a
-503); the backup unit's failed state, and ecms-site restarting in a loop, show in `systemctl --failed` /
+503), and from the center-site switch on a center's `https://demo.ecms.tadreb.live/` (200 whatever happens to
+ecms-site: the fail-open; check its `X-ECMS-Renderer: site` by hand, §12.5); the backup unit's failed state, and ecms-site restarting in a loop, show in `systemctl --failed` /
 `systemctl status ecms-site`.
 
 ## 10. API environment (`/etc/ecms/api.env`)
@@ -700,6 +827,23 @@ If `/var/lib/ecms` is not traversable by `caddy` (e.g. `0750 ecms:ecms`), grant 
 `setfacl -m u:caddy:--x /var/lib/ecms` (package `acl`), not a wider mode. After the first upload in the console, a
 `curl -sI https://ecms.tadreb.live/files/<path>` answers 200 `image/…` with `Cache-Control: … immutable`.
 
+**The centers' media (Phase 3):** each center's website images live in `FILES_DIR/t<tenantId>/<aa>/…` (the platform's
+in `p/<aa>/…`), served as `/files/t<id>/…` on every host by the same rule (PNG / JPEG / WebP names only, immutable,
+`default-src 'none'; sandbox`; anything else a plain uncached 404). The API creates `t<id>/` and its subdirectories
+itself (`0755`, group `caddy` through the setgid bit of `FILES_DIR`): nothing to create by hand. `scripts/deploy.sh`
+refuses a deploy, before the upload, while a directory two levels under `FILES_DIR` (`p/`, `t<id>/`, `t<id>/<aa>/`)
+is not writable by `ecms` — a directory restored or created as root would refuse every upload of that center — or any
+directory under it cannot be listed by `caddy` (every image there would be a 404). The fix it names:
+
+```bash
+chown -R ecms:caddy /var/lib/ecms/files/t<id> && find /var/lib/ecms/files/t<id> -type d -exec chmod 2755 {} +
+```
+
+A center's quota (300 MB, 300 items: `CENTER_SITE_LIMITS`) is counted by the API in its database; the disk as a whole:
+`du -sh /var/lib/ecms/files/t* | sort -h | tail` and `df -h /var/lib/ecms`. The off-site copy (§6.2) mirrors every
+`t<id>/` with the rest; restoring one center's media: `rclone --config /etc/ecms/rclone.conf copy
+ecms-offsite:files/current/t<id> /var/lib/ecms/files/t<id>` (as `ecms`, or chown afterwards as above).
+
 **The Volume** (optional, after the resize, §7): attach a 50 GB DigitalOcean Volume and format it ext4; mount it on
 a temporary path and `rsync -a /var/lib/ecms/files/ <tmp>/` (what is there already), unmount it, then mount it at
 `/var/lib/ecms/files` with `nofail` in `/etc/fstab` (`UUID=<uuid> /var/lib/ecms/files ext4 defaults,nofail,noatime 0 2`),
@@ -709,6 +853,52 @@ mirror never follows an unmounted, empty directory). Check `mountpoint /var/lib/
 **Spaces** (the encrypted off-site copy, §6.2): configured on 2026-10-08 with `scripts/ops/offsite-setup.sh` (the
 owner's keys never pass through anyone else); the nightly run mirrors `FILES_DIR` to `files/current/` with the
 deleted or replaced files kept 30 nights. Nothing changes for Phase 1 beyond `FILES_DIR` being set.
+
+### 12.5 Center websites (Phase 3)
+
+A center's website is ecms-site's (docs/SAAS-DESIGN.md §6): the API publishes a snapshot into `site_publications`,
+ecms-site renders it — never a tenant database, never an API call. Three switches, from the widest:
+- **Caddy's center-site switch** (`(centers)`, §4.7), for every center at once: `center_site` sends the centers'
+  `SITE_PATHS` to ecms-site. On by itself it changes nothing: a center without a published site gets the SPA's
+  `index.html` from ecms-site, byte for byte.
+- **«تفعيل الموقع»** (`site_settings.enabled`, the center's builder at `/admin/settings/website`): the center's staff
+  entry moves from `/` to `/admin` (the app opens `/admin<path>` with one full load; `/pos`, `/kiosk`, `/print/*`, `/r/*`,
+  `/s/*`, `/login` keep working at the root).
+- **«نشر الموقع»** (`site_publications.published`): ecms-site renders the center's `/` and its pages.
+
+**The desktop app first.** The paused desktop app opens the center's `/` (`apps/desktop/src-tauri/src/lib.rs`): once a
+center publishes, that is its website, not the console. Its next build must open `/admin` (docs/CONTRACTS.md, Phase 3
+deviation 14), and that build must be installed on the centers' machines **before any center publishes**. The Caddy
+switch itself does not wait for it (an unpublished `/` is still the SPA); publishing does.
+
+**Fail-open — what a center sees when ecms-site has trouble** (§4.7): its site paths answer the SPA's `index.html` (the
+staff's app, the SPA's own 404 for a site page) and robots `Disallow: /`; every other path never touched ecms-site.
+Which one answered: `curl -sI https://<center>/ | grep -i '^x-ecms-renderer'` — `site`: ecms-site (its page, or its
+own fallback for a center without a site); none on `/`: Caddy's fail-open, so ecms-site is down or failing:
+`systemctl status ecms-site`, `journalctl -u ecms-site -n 50 --no-pager` (`site_center_failed`: the renderer's own
+failures, answered with the fallback), §12.3's health check. While ecms-site is down a center's `/` waits 2 s (Caddy's
+retry) before the fallback.
+
+**Taking one center's site down:**
+- the normal way, by the center or by support signed in as it: the builder's «تفعيل الموقع» off (`site_settings.enabled`)
+  — the site stops being served (ecms-site answers its paths with the SPA fallback once the API's purge `t:<id>` reaches
+  it) and the staff entry moves back to the root;
+- an incident, when the builder cannot be used: on the platform DB, `UPDATE site_publications SET published = false
+  WHERE tenant_id = <id>;` (the center's next publish sets it again), then the purge of that center
+  (`{"scope":"t:<id>","epoch":0}` to `127.0.0.1:3001/__site/purge` with the site key, as §12.3's one-liner sends its
+  health check) or `systemctl restart ecms-site` (its caches go; every center fails open for the second it takes);
+- every center at once: roll the Caddy switch back (§4.7, below).
+
+**Rollback order — Caddy first, then code** (§5): `bash scripts/deploy-caddy.sh --rollback Caddyfile.bak-<ts>` (the
+set from before the switch: every center's root is Caddy's SPA again, published sites go offline), then, only if the
+code must go too, `bash scripts/deploy.sh --rollback` — it refuses a release without `center-sites` while the switch
+is on (`roll Caddy back first`). Migrations 0007 / 0013 are expand-only: an older release runs on them.
+
+**After a center publishes** (the pilot on `demo`, then each center): in a browser under the real CSP, its `/` and a
+few pages (0 console errors; a map or video loads on click only), `/admin/login` and a sign-in, `/pos`, `/kiosk`, a
+receipt link `/r/<token>`, a results link `/s/<token>`; `curl -s https://<center>/robots.txt` (its sitemap) and
+`/sitemap.xml`; the builder's preview (`/__preview/*` on the center's host); an inquiry from the contact page reaching
+«طلبات الالتحاق»; a verified custom domain shows the same site with the canonical the center chose.
 
 ## 13. The live Odoo addons (Phase 2; docs/SAAS-DESIGN.md §8.6)
 

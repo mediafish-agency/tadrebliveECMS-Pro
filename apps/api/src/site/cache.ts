@@ -4,15 +4,17 @@
  *    Tracking keys (utm_*, fbclid, gclid) and query keys the route does not read never reach the key, so random query
  *    strings cannot grow the cache; responses that depend on the query (`/help?q=`, `?sent=1`, `/signin?center=`) are
  *    never stored at all;
- *  - the payload LRU of the center sites (Phase 3): byte-bounded at 48 MB, measured with Buffer.byteLength, each payload
- *    capped at 512 KB.
+ *  - the payload LRU of the center sites (Phase 3): byte-bounded at 48 MB, each payload counted by its COMPACT JSON —
+ *    the scale the API caps it on (CENTER_SITE_LIMITS.payloadMaxBytes, 512 KB), never jsonb's longer text — and one over
+ *    that cap is not kept.
  */
 import { createHash } from 'node:crypto';
 import { LRUCache } from 'lru-cache';
+import { CENTER_SITE_LIMITS } from '@ecms/shared';
 
 export const HTML_TTL_MS = 10 * 60_000;
 export const PAYLOAD_CACHE_BYTES = 48 * 1024 * 1024;
-export const PAYLOAD_MAX_BYTES = 512 * 1024;
+export const PAYLOAD_MAX_BYTES = CENTER_SITE_LIMITS.payloadMaxBytes;
 
 /** A stored response: everything ecms-site writes back, plus the weak ETag of the body. */
 export interface CachedResponse {
@@ -87,9 +89,9 @@ export class PayloadCache<T> {
     this.lru = new LRUCache<number, { value: T; bytes: number }>({ maxSize: maxBytes, sizeCalculation: (v) => v.bytes });
   }
 
-  /** Store `value` (its serialized size is `raw`'s UTF-8 length); false when it is over the per-payload cap. */
-  set(tenantId: number, value: T, raw: string): boolean {
-    const bytes = Buffer.byteLength(raw);
+  /** Store `value` (its size: `raw`'s UTF-8 length, or the byte count given); false when it is over the per-payload cap. */
+  set(tenantId: number, value: T, raw: string | number): boolean {
+    const bytes = typeof raw === 'number' ? raw : Buffer.byteLength(raw);
     if (bytes > PAYLOAD_MAX_BYTES) return false;
     this.lru.set(tenantId, { value, bytes });
     return true;

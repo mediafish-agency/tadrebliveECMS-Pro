@@ -111,6 +111,11 @@ export interface ModelDef {
   /** Default order, e.g. 'id desc' or 'nameAr asc'. */
   order: string;
   icon?: string;
+  /**
+   * The empty list's message (no record yet, default filters) in place of the engine's «add your first record or import
+   * from Excel» — for a model whose records come from somewhere else (create / import off), e.g. the website's requests.
+   */
+  emptyHint?: L;
   /** Table has an Odoo-style `active` boolean (archive instead of delete). */
   archivable?: boolean;
   /** Table has a generated, Arabic-normalized `search_text` column (trigram indexed). */

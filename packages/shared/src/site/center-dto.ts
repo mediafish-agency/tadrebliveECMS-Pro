@@ -202,7 +202,11 @@ export interface CenterSiteSettingsDto {
   /** fees are hidden by default; group_public.show_fee overrides per course (null = inherit) */
   showFees: boolean;
   showSeats: boolean;
-  /** every active group is a published course (else only group_public.visible ones) */
+  /**
+   * every active group the center did not hide on purpose is a published course (no group_public row → slug
+   * `group-<id>`; a row with `visible` false stays hidden); off = only group_public.visible ones. Never an archived /
+   * closed group. Data, not layout: the refresher applies it (site:publish) without «نشر الموقع».
+   */
   autoPublishGroups: boolean;
   /** «Powered by tadreb.live» in the footer (on by default) */
   poweredBy: boolean;
@@ -295,6 +299,15 @@ export interface CenterPublishRequest {
   note?: string | null;
 }
 
+/**
+ * POST API.website.publish: «نشر الموقع» republishes the settings / theme with the published pages (site:publish);
+ * `rollback: true` = «التراجع عن آخر نشر» — the previous snapshot's pages and layout, published as a NEW version
+ * (versions only grow; today's catalog, media, visibility and canonical domain are kept). An empty body = `{}`.
+ */
+export interface CenterSitePublishRequest {
+  rollback?: boolean;
+}
+
 /** A publish problem: the CMS's, plus a missing guardian consent and an over-size snapshot. */
 export interface CenterPublishIssue extends Omit<CmsPublishIssue, 'code'> {
   code: CmsPublishIssue['code'] | 'consent_missing' | 'site_payload_too_large';
@@ -310,6 +323,18 @@ export interface CenterPublishResponse {
   payloadBytes: number;
 }
 
+/** Why a center's site answers the 503 page: `suspended` (tenants.status ≠ active), `locked` (access billing_only). */
+export type CenterSiteUnavailableReason = 'suspended' | 'locked';
+
+/**
+ * Whether visitors can reach a center's site (A5's apps/api/src/cms/center/availability.ts is the ONE rule; ecms-site's
+ * center handler imports it): a suspended or locked center's site answers the 503 page; a read_only center stays live.
+ */
+export interface CenterSiteAvailability {
+  available: boolean;
+  reason: CenterSiteUnavailableReason | null;
+}
+
 /** GET API.website.status: what the public sees right now. */
 export interface CenterSiteStatus {
   enabled: boolean;
@@ -322,6 +347,10 @@ export interface CenterSiteStatus {
   /** the site's public URL (the canonical domain, else the subdomain) */
   url: string;
   media: CenterMediaQuota;
+  /** whether visitors see the site or the 503 page right now */
+  availability: CenterSiteAvailability;
+  /** the canonical domain while it is still a verified custom domain of this center; null = the subdomain */
+  canonicalDomain: string | null;
 }
 
 export interface CenterMediaQuota {
@@ -345,6 +374,8 @@ export interface CenterStarterResponse {
 /** GET|PUT API.website.teacher(id): the public profile of a teacher (teacher:update + site:edit). */
 export interface TeacherProfileDto {
   teacherId: number;
+  /** the teacher record's own name (read-only here; English falls back to the Arabic) — the builder's list label */
+  name: L;
   visible: boolean;
   slug: string;
   displayName: L;
@@ -360,11 +391,13 @@ export interface TeacherProfileDto {
   sort: number;
   updatedAt: string | null;
 }
-export type TeacherProfileWrite = Partial<Omit<TeacherProfileDto, 'teacherId' | 'photoConsentAt' | 'photoConsentBy' | 'updatedAt'>>;
+export type TeacherProfileWrite = Partial<Omit<TeacherProfileDto, 'teacherId' | 'name' | 'photoConsentAt' | 'photoConsentBy' | 'updatedAt'>>;
 
 /** GET|PUT API.website.group(id): how a group shows as a public course (group:update + site:edit). */
 export interface GroupPublicDto {
   groupId: number;
+  /** the group's own (internal) name — the builder's list label; never in the public snapshot */
+  name: string;
   visible: boolean;
   slug: string;
   title: L;
@@ -375,7 +408,7 @@ export interface GroupPublicDto {
   sort: number;
   updatedAt: string | null;
 }
-export type GroupPublicWrite = Partial<Omit<GroupPublicDto, 'groupId' | 'updatedAt'>>;
+export type GroupPublicWrite = Partial<Omit<GroupPublicDto, 'groupId' | 'name' | 'updatedAt'>>;
 
 /** Media of a center site: the CMS media DTO (site_media rows; files under /files/t<tenantId>/…). */
 export type CenterMediaDto = CmsMediaDto;
@@ -442,8 +475,8 @@ export const SITE_INQUIRY_LIMITS = {
   /** counted in the DB (site_inquiries), so they survive restarts */
   perHostIpPerHour: 5,
   perPhonePerDay: 3,
-  /** closed / spam inquiries are purged this long after closing (A5's retention job) */
-  purgeAfterClosedMonths: 12,
+  /** ANY inquiry is purged this long after its last update (A5's retention job; docs/PRIVACY.md R19) */
+  purgeAfterMonths: 12,
 } as const;
 
 /**
@@ -472,11 +505,35 @@ export interface SiteInquiryRequest {
   /** «أوافق على أن يتواصل معي المركز بخصوص هذا الطلب» */
   consent: true;
   website?: string;
+  /**
+   * the time trap (GET API.publicSite.formToken): REQUIRED on the JSON post (without one: 400 form_rejected, `details.reason`
+   * `missing`; site.js fetches a fresh token and posts once more); the no-JS form post (`inquiriesForm`) has none
+   */
   formToken?: string;
 }
 
 export interface SiteInquiryResponse {
   ok: true;
+}
+
+/**
+ * GET API.website.inquiryPrefill(id) (site-inquiry:read): «تسجيل طالب جديد بهذه البيانات» — the student form's values
+ * (engine model `student` field names) from an inquiry; nothing is created until the staff member saves the form.
+ */
+export interface SiteInquiryStudentPrefill {
+  inquiryId: number;
+  values: {
+    nameAr: string;
+    phone: string | null;
+    guardianName: string | null;
+    guardianPhone: string | null;
+    gradeId: number | null;
+    source: 'other';
+    notes: string | null;
+  };
+  /** the requested course's group (enroll the new student in it), and its subject */
+  groupId: number | null;
+  subjectId: number | null;
 }
 
 /* ------------------------------------------------------------------ errors */
@@ -501,6 +558,8 @@ export const CENTER_SITE_ERROR_CODES = [
   'site_canonical_invalid',
   /** 422: the publish needs the guardian's consent first (CenterPublishIssue `consent_missing`) */
   'site_consent_missing',
+  /** 409: a fixed page (home, courses, …) cannot be deleted — only custom pages are archived */
+  'site_page_fixed',
   /** 501: an endpoint p3-0 declared and A5 has not filled yet */
   'not_implemented',
   /** inquiries: 422 invalid body, 429 limits (counted in the DB), 403 a foreign Origin, 400 the honeypot / time trap */

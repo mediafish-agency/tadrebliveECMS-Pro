@@ -5,8 +5,11 @@
  * throws, hangs or returns garbage. The platform host never reaches the handler. Also: the p3-0 placeholder handler
  * answers nothing, and the site-kit center seam's placeholder keeps the header contract (live / preview / 404 / 503).
  */
-import { request, type IncomingHttpHeaders } from 'node:http';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { request, type IncomingHttpHeaders, type OutgoingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_CENTER_SITE_SETTINGS, emptyCenterPageDoc, newCenterSection, resolveCenterTheme, type CenterSitePayload } from '@ecms/shared';
 import { renderCenterPage, renderCenterPreviewDocument, renderCenterView } from '../../src/site-kit/center-api.js';
@@ -53,9 +56,9 @@ const server = createSiteServer({
 let port = 0;
 
 interface Res { status: number; headers: IncomingHttpHeaders; body: string }
-function call(path: string, host = CENTER, method = 'GET'): Promise<Res> {
+function call(path: string, host = CENTER, method = 'GET', headers: OutgoingHttpHeaders = {}, on = port): Promise<Res> {
   return new Promise((done, fail) => {
-    const req = request({ host: '127.0.0.1', port, path, method, headers: { Host: host } }, (res) => {
+    const req = request({ host: '127.0.0.1', port: on, path, method, headers: { ...headers, Host: host } }, (res) => {
       const chunks: Buffer[] = [];
       res.on('data', (c: Buffer) => chunks.push(c));
       res.on('end', () => done({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
@@ -112,6 +115,68 @@ describe('the center-host seam: fail-open', () => {
     expect(r.headers['x-ecms-renderer']).toBe('site');
     const h = await call('/', CENTER, 'HEAD');
     expect(h.body).toBe('');
+  });
+
+  it('a long link (a campaign URL) is a center\'s page or the SPA index as before, never a 414; the platform keeps its 414', async () => {
+    const long = `/?utm_source=facebook&fbclid=${'IwAR'.repeat(560)}`;
+    mode = 'answer';
+    const page = await call(long);
+    expect([page.status, page.body]).toEqual([200, '<p>center site</p>']);
+    mode = 'null';
+    expectFallback(await call(long));
+    // an over-long PATH never reaches the handler: the fallback, as before Phase 3
+    const before = seen.length;
+    expectFallback(await call(`/p/${'a'.repeat(2100)}`));
+    expect(seen.length).toBe(before);
+    expect((await call(long, PLATFORM)).status).toBe(414);
+  });
+
+  it('the fallback carries the SPA index\'s weak ETag: a revalidation of a center\'s `/` is a 304', async () => {
+    mode = 'null';
+    const first = await call('/');
+    expectFallback(first);
+    const etag = String(first.headers['etag']);
+    expect(etag).toMatch(/^W\/"/);
+    expect((await call('/courses')).headers['etag']).toBe(etag); // one index, one tag
+    const again = await call('/', CENTER, 'GET', { 'If-None-Match': etag });
+    expect(again.status).toBe(304);
+    expect(again.body).toBe('');
+    expect(again.headers['etag']).toBe(etag);
+    expect(again.headers['cache-control']).toBe('no-cache');
+    expect((await call('/', CENTER, 'GET', { 'If-None-Match': 'W/"another"' })).status).toBe(200);
+    // a published page answers with its own tag, so a cached SPA index is never revalidated against the site
+    mode = 'answer';
+    const site = await call('/', CENTER, 'GET', { 'If-None-Match': etag });
+    expect([site.status, site.body]).toEqual([200, '<p>center site</p>']);
+  });
+
+  it('development: ecms-site serves /center.css (and site.css) itself on every host, before the center handler', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ecms-seam-web-'));
+    writeFileSync(join(dir, 'center.css'), '/* center.css */');
+    writeFileSync(join(dir, 'site.css'), '/* site.css */');
+    const dev = createSiteServer({
+      store, html: new HtmlCache(1024 * 1024), payloads: new PayloadCache(), assets: { ...assets, dir }, siteKey: null, platformHost: PLATFORM, tenantBaseDomain: PLATFORM,
+      production: false, devWebPort: 4300, devStatic: { filesDir: dir }, limits: { signin: new WindowLimiter(5, 60_000), search: new WindowLimiter(5, 60_000) },
+      log: () => undefined, center: handler,
+    });
+    await new Promise<void>((r) => dev.listen(0, '127.0.0.1', () => r()));
+    const devPort = (dev.address() as AddressInfo).port;
+    try {
+      mode = 'answer';
+      seen.length = 0;
+      for (const host of [CENTER, PLATFORM]) {
+        const css = await call('/center.css', host, 'GET', {}, devPort);
+        expect([css.status, css.body, css.headers['content-type']]).toEqual([200, '/* center.css */', 'text/css; charset=utf-8']);
+        expect((await call('/site.css', host, 'GET', {}, devPort)).body).toBe('/* site.css */');
+      }
+      expect(seen).toEqual([]); // never the handler's
+      // production: Caddy's file_server serves it; ecms-site's own server never does (the center host falls back)
+      mode = 'null';
+      expectFallback(await call('/center.css'));
+    } finally {
+      await new Promise<void>((r) => dev.close(() => r()));
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('the platform host never reaches the center handler', async () => {

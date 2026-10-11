@@ -10,7 +10,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { EcmsDialogs, dialogContext } from '../../core/ui/dialogs';
 import { BilingualText } from './bilingual-text';
 import { SITE_EDITOR_API } from './editor-api';
-import { normalizeHref, pagePublicPath, type LinkTargetKind } from './links';
+import { normalizeHref, publicPathIn, type LinkTargetKind } from './links';
 import { LabelFor } from './label-for';
 
 /** The anchors of the page being edited (the page editor provides it; a post has none). */
@@ -133,9 +133,12 @@ export class LinkDialog {
     const q = this.q().trim().toLowerCase();
     const lang = this.i18n.lang();
     const fromCms = this.pages()
-      .map((p) => ({ href: pagePublicPath(p), title: p.title[lang] || p.title.ar || p.slug, builtIn: false }))
+      .map((p) => ({ href: publicPathIn(this.api, p), title: p.title[lang] || p.title.ar || p.slug, builtIn: false }))
       .filter((p): p is { href: string; title: string; builtIn: boolean } => !!p.href);
-    const builtIn = BUILT_IN_TARGETS.map((b) => ({ href: b.href, title: this.i18n.t(`cms.link.builtIn.${b.key}`), builtIn: true }));
+    const texts = this.api?.texts;
+    const builtIn = (this.api?.builtInTargets ?? BUILT_IN_TARGETS).map((b) => ({
+      href: b.href, title: texts?.builtIn ? texts.builtIn(b.key) : this.i18n.t(`cms.link.builtIn.${b.key}`), builtIn: true,
+    }));
     return [...fromCms, ...builtIn].filter((p) => !q || p.title.toLowerCase().includes(q) || p.href.includes(q));
   });
 

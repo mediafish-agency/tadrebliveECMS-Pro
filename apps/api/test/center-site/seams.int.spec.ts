@@ -3,8 +3,8 @@
  *  - GET /api/boot says `siteEnabled` from site_settings.enabled (false on a new / migrated center: nothing changes);
  *  - the draft preview `GET /__preview/:token` hands a center page's token (`t:<tenantId>`) to A5's
  *    CENTER_PREVIEW_RENDERER — only on a host of THAT center, only for a page — and answers its 404 page otherwise
- *    (another center, the platform host, no provider yet), with the preview's protections forced on what A5 returns;
- *  - the builder routes and the inquiry intake exist and answer 501 `not_implemented` until A5 fills them.
+ *    (another center, the platform host, no provider yet), with the preview's protections forced on what A5 returns.
+ * (The builder routes and the inquiry intake are A5's: test/center-site/http.int.spec.ts.)
  */
 import '../cms/cms-test-env.js';
 import 'reflect-metadata';
@@ -14,8 +14,6 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { siteScopeForTenant, SITE_SCOPE_PLATFORM } from '@ecms/shared';
 import { BootController } from '../../src/auth/boot.controller.js';
 import { CENTER_PREVIEW_RENDERER, type CenterPreviewRenderer } from '../../src/cms/center/contracts.js';
-import { SiteInquiryController } from '../../src/cms/center/inquiry.controller.js';
-import { WebsiteController } from '../../src/cms/center/website.controller.js';
 import { runWithContext, type ReqCtx } from '../../src/core/tenancy/tenant-context.js';
 import { migrateDb } from '../../src/db/migrator.js';
 import { pg } from '../../src/db/pg.js';
@@ -87,16 +85,6 @@ const moduleRef = (provider: CenterPreviewRenderer | null) => ({
   },
 }) as never;
 
-const failure = async (fn: () => unknown) => {
-  try {
-    fn();
-  } catch (e) {
-    const ex = e as { getStatus?: () => number; getResponse?: () => { code?: string } };
-    return { status: ex.getStatus?.(), code: ex.getResponse?.()?.code };
-  }
-  throw new Error('expected a failure');
-};
-
 describe.skipIf(!up)('p3-0 center-site seams (integration)', () => {
   afterAll(async () => {
     await pool?.end();
@@ -152,13 +140,5 @@ describe.skipIf(!up)('p3-0 center-site seams (integration)', () => {
     const noProvider = fakeRes();
     await as('tenant', tenant(7), () => new PreviewController(new PreviewService(), moduleRef(null)).render(token(siteScopeForTenant(7)), undefined, noProvider.res));
     expect(noProvider.r.statusCode).toBe(404);
-  });
-
-  it('the builder routes and the inquiry intake answer 501 not_implemented until A5', async () => {
-    const w = new WebsiteController();
-    for (const fn of [() => w.status(), () => w.settings(), () => w.publishPage(1), () => w.saveTeacher(1), () => w.starter()]) {
-      expect(await failure(fn)).toEqual({ status: 501, code: 'not_implemented' });
-    }
-    expect(await failure(() => new SiteInquiryController().create())).toEqual({ status: 501, code: 'not_implemented' });
   });
 });

@@ -69,6 +69,8 @@ export const TENANT_MENU: readonly MenuSection[] = [
     items: [
       { key: 'student', label: 'nav.students', icon: 'graduation-cap', link: '/m/student', perms: read('student') },
       { key: 'enrollment', label: 'nav.enrollments', icon: 'user-check', link: '/m/enrollment', perms: read('enrollment') },
+      // «طلبات الالتحاق» (Phase 3, W5): the website's inquiries, the engine list of `site-inquiry`; never a teacher's (navCan)
+      { key: 'site-inquiry', label: 'nav.inquiries', icon: 'inbox', link: '/m/site-inquiry', perms: read('site-inquiry'), badge: 'inquiriesNew' },
     ],
   },
   {
@@ -114,6 +116,8 @@ export const TENANT_MENU: readonly MenuSection[] = [
     items: [
       { key: 'settings', label: 'nav.centerSettings', icon: 'settings', link: '/settings/center', perms: ['settings:center', 'users:manage'] },
       { key: 'announcements', label: 'nav.announcements', icon: 'megaphone', link: '/settings/center/announcements', perms: ['announcement:send'] },
+      // «الموقع الإلكتروني» (Phase 3, W5): the website builder (features/website); site:* never a teacher's (navCan)
+      { key: 'website', label: 'nav.website', icon: 'globe', link: '/settings/website', perms: ['site:edit', 'site:publish'] },
     ],
   },
 ];
@@ -196,15 +200,18 @@ const allowed = (perms: readonly string[] | undefined, can: (perm: string) => bo
 export const MONEY_MODELS: ReadonlySet<string> = new Set(['installment', 'payment', 'refund', 'student-plan']);
 
 /**
- * The menu's permission check for a signed-in user: `lms:manage` / `lms:sync` go through canManageLms / canSyncLms and
- * the money models' permissions are never a teacher-limited user's (whatever the roles grant: teachers never see money),
- * everything else through `userCan`.
+ * The menu's permission check for a signed-in user: `lms:manage` / `lms:sync` go through canManageLms / canSyncLms,
+ * and the money models', the website's (`site:*`, as canEditSite / canPublishSite) and the website inquiries'
+ * permissions are never a teacher-limited user's (whatever the roles grant: teachers never see money, and the
+ * inquiries' record rule shows them no row), everything else through `userCan`.
  */
 export function navCan(user: PermUser | null | undefined): (perm: string) => boolean {
   const teacher = !!user && isTeacherLimited(user);
   return (perm) => {
     if (perm === 'lms:manage') return canManageLms(user);
     if (perm === 'lms:sync') return canSyncLms(user);
+    // site:edit / site:publish = canEditSite / canPublishSite; the inquiries' record rule shows a teacher no row
+    if (teacher && (perm.startsWith('site:') || perm.startsWith('site-inquiry:'))) return false;
     if (teacher && MONEY_MODELS.has(perm.split(':')[0]!)) return false;
     return userCan(user, perm);
   };

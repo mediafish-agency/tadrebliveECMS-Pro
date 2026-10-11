@@ -215,6 +215,11 @@ Example from the owner: «رقم المحمول». Not the Gulf «رقم الج�
 | Make a custom domain the site's main address | «تعيينه نطاقًا أساسيًا للموقع» | خليه الدومين الأساسي |
 | A center site's public CTAs | «سجّل الآن»، «تعرّف على المجموعات»، «تواصل معنا» (imperative: public site only, rule 12) | |
 | A center site's 404 / 503 texts | «الصفحة التي تبحث عنها غير موجودة.» / «موقع المركز غير متاح الآن. حاول مرة أخرى لاحقًا.» | الصفحة مش موجودة |
+| A course's fee for the whole course (public course card; the payment plan «الدورة كاملة») | «2,500 ج.م للمجموعة كاملة» | للكورس كله |
+| A fee paid in installments (public course card) | «2,700 ج.م على دفعات (عدد الدفعات: 3)» | بالقسط، على أقساط مريحة |
+| The center's phone numbers (contact block, footer) | أرقام التواصل | أرقام التليفون، الأرقام |
+| A teacher's public profile (site page title, builder) | الملف التعريفي («الملف التعريفي: أ. أحمد سمير») | البروفايل |
+| A public form whose time check expired (reload) | «تعذّر قبول الطلب. أعد تحميل الصفحة وحاول مرة أخرى.» | الطلب اترفض، اعمل ريفريش |
 
 When a term is missing here, choose the word an Egyptian ministry or school letter would use. Report the choice so that it can be added to this glossary.
 

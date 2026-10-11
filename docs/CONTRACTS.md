@@ -1130,8 +1130,9 @@ to `/admin`) and `site_publications.published` (platform, set by A5's publish: e
     «تظهر فيها صور طلاب» (`showsStudents`) carry `guardianConsent` (the inspector's toggle) + `consentStamp {at, by}`.
     `consentTargets()` / `consentIssues()` (the publish check: issue code `consent_missing`, path
     `items.<i>.guardianConsent`), `CONSENT_BLOCK_TYPES`, and the SERVER's **`stampGuardianConsents(next, prev, by, at)`**
-    (A5 runs it on every draft save: a client never writes a stamp; on → stamped now unless the stored draft already
-    holds that exact stamp in the same section; off → null).
+    (A5 runs it on every draft save: a client never writes a stamp; on → stamped now unless the stored draft holds that
+    exact stamp on the SAME item — same section, same consent subject (an achievement's student name + photo, a
+    testimonial's author + kind + photo, a gallery's images), each stored stamp taken once —; off → null; integration).
   - **Pages:** `CENTER_PAGE_KINDS` = home, courses, teachers, schedule, about, contact, register, gallery, results,
     news, custom; `CENTER_PAGE_PATHS` (fixed kinds), `CENTER_PAGE_TITLES`, `centerPagePath(page, lang)` (`/p/<slug>`
     for custom; English under `/en`), `centerDetailPath('course' | 'teacher', slug, lang)` (`/courses/<slug>`,
@@ -1156,8 +1157,10 @@ to `/admin`) and `site_publications.published` (platform, set by A5's publish: e
   tenantId, slug, version, publishedAt, dataRefreshedAt, center name + logo, canonicalDomain, langs, theme `{key,
   tokens: CenterThemeTokens}`, the public settings, published pages `CenterSitePageView`, `catalog`, referenced
   `media`), `CENTER_PAYLOAD_VERSION`. Inquiries: `SITE_INQUIRY_KINDS`, `SITE_INQUIRY_STATUSES`, `SITE_INQUIRY_LIMITS`
-  (5 / hour per host + IP hash, 3 / day per phone, purge 12 months after closing), `SiteInquiryRequest` (consent `true`,
-  honeypot `website`, `formToken`, a course by its public SLUG — never a group id) / `SiteInquiryResponse`.
+  (5 / hour per host + IP hash, 3 / day per phone, `purgeAfterMonths`: ANY request purged 12 months after its last update —
+  final follow-up, docs/PRIVACY.md R19; was closed / spam only), `SiteInquiryRequest` (consent `true`,
+  honeypot `website`, `formToken` — REQUIRED on the JSON post, none on the no-JS form post (integration) —, a course by
+  its public SLUG — never a group id) / `SiteInquiryResponse`.
   `CENTER_SITE_ERROR_CODES`.
 - **`site/themes.ts`** — `SITE_THEMES` gains `description`, `headerStyle`, `buttonShape`, `shadow` (`SiteThemeDef`):
   «إشارة» signal, «أكاديمي» academic, «نضارة» fresh, «هادئ» minimal; `SITE_FONT_STACKS` (Rubik, IBM Plex Sans Arabic,
@@ -1170,7 +1173,8 @@ to `/admin`) and `site_publications.published` (platform, set by A5's publish: e
   `/news/*` instead of the p1-0 prefixes `/courses*` …): `/`, `/en`, `/en/*`, `/about`, `/courses`, `/courses/*`,
   `/teachers`, `/teachers/*`, `/schedule`, `/gallery`, `/results`, `/contact`, `/register`, `/news`, `/news/*`, `/p/*`,
   `/robots.txt`, `/sitemap.xml`. **`CENTER_NEVER_SITE_PATHS`** (`/api/*`, `/files/*`, `/__preview/*`, `/__site/*`,
-  `/downloads/*`, `/media/*`, `/i18n/*`, `/boot/*`, `/brand/*`, `/site.css`, `/site.js`, `/favicon.ico`).
+  `/downloads/*`, `/media/*`, `/i18n/*`, `/boot/*`, `/brand/*`, `/site.css`, `/site.js`, `/center.css` (integration),
+  `/favicon.ico`).
 - **`perms.ts`** — `SPECIAL_PERMS['site:edit']` «تعديل الموقع الإلكتروني», `['site:publish']` «نشر الموقع
   الإلكتروني»; `canEditSite()` / `canPublishSite()` (never a teacher-limited user). `SEEDED_ROLES`: **admin** +
   `site:edit`, `site:publish` (and `site-inquiry:*` through the MODELS loop); **secretary** + `site-inquiry:read`,
@@ -1211,7 +1215,8 @@ to `/admin`) and `site_publications.published` (platform, set by A5's publish: e
   **`apps/api/test/center-site/migration-0013.int.spec.ts`** (from 0012 with seeded roles, three runs, a later migrate
   no-op, the grants, the checks, cascades, the append-only versions, NOWAIT).
 - **Platform `drizzle/platform/0007_site_publications.sql`** + `db/platform.schema.ts` — `site_publications` (PK FK
-  tenants CASCADE; `version` ≥ 0, `published`, `payload` jsonb **CHECK pg_column_size ≤ 524288**, `payload_bytes`,
+  tenants CASCADE; `version` ≥ 0, `published`, `payload` jsonb **CHECK pg_column_size ≤ 1048576** (final follow-up: a
+  backstop looser than A5's 512 KB cap on the COMPACT JSON — jsonb is 12–22% bigger on a real snapshot), `payload_bytes`,
   **`prev_version` / `prev_payload`** (same cap) for the one-step rollback — a rollback is a NEW version: versions only
   grow, CHECK `prev_version < version`; `published` needs a payload; `published_at`, `data_refreshed_at`), and
   `site_refresh_queue` (PK FK tenants CASCADE, `dirty_since`, `reason`, `attempts`, `lease_until`, `last_error`).
@@ -1312,6 +1317,104 @@ stays the file_server.
     paths stay router-level; the full load is the caller's).
 14. Rollout item, not done here: the paused desktop app (`apps/desktop/src-tauri/src/lib.rs` opens `/`) must open
     `/admin` before any center publishes a site (§1.3) — the integrator's, with the next desktop build.
+
+### Phase 3 integration (`saas-p3-int`, the lead)
+
+Merged with `--no-ff` A5 (`f327b2a`), S2 (`ee0cb7d`), W5 (`e0869d7`), I2 (`4b9a25d`), all from `15ba05d`: no conflicts.
+Then the WPs' contract requests:
+
+- **cta-band `whatsapp` → `whatsappLink`** (`site/center-blocks.ts`): no forbidden key in a page document any more, so
+  A5's `payloadLeaks()` special case is gone (`assertPublishable()` refuses ANY `forbiddenPublicKeys()` hit) and S2 reads
+  `whatsappLink` only. No data migration: production is at tenant 0012 (no `site_pages` table yet).
+- **Shared additions** (W5's / A5's local copies deleted): `API.website.inquiryPrefill(id)`, `CenterSitePublishRequest
+  {rollback?}`, `site_page_fixed` in `CENTER_SITE_ERROR_CODES`, `CenterSiteStatus.availability` (`CenterSiteAvailability`,
+  `CenterSiteUnavailableReason`) + `canonicalDomain`, `TeacherProfileDto.name: L`, `GroupPublicDto.name: string` (both
+  read-only: omitted from the Write types), `SiteInquiryStudentPrefill`; `ModelDef.emptyHint?: L` (the engine list's
+  own empty message: «طلبات الالتحاق» says where its requests come from — create / import are off for it).
+- **One availability rule:** ecms-site imports `cms/center/availability.ts` (S2's copy deleted).
+- **Consent stamps:** `stampGuardianConsents()` keeps a stored stamp only on the SAME item (same section, same consent
+  subject, each stored stamp once): a stamp copied onto another item, a duplicate, or a changed student / photo is
+  stamped again by whoever saves it.
+- **The JSON inquiry intake requires a valid time-trap token** (400 `form_rejected`, `details.reason: 'missing'`;
+  site.js fetches a fresh one and posts once more); the no-JS form post has none and stays accepted.
+- **ecms-site:** `/center.css` is in `CENTER_NEVER_SITE_PATHS` and served by `devStatic` in development (S2's dev-only
+  handler path gone); a center page on a development `http:` origin drops `upgrade-insecure-requests` (WebKit on
+  `http://*.localhost`; a production origin is always https: unchanged); `RenderResult.skipped` gains `empty`; the
+  fail-open SPA index carries its weak ETag (a center's `/` revalidates as 304); a locked center's `sitemap.xml` answers
+  the 503 PAGE (HTML — Caddy takes a text/plain 503 for ecms-site failing).
+- **Provisioning:** a new center gets the starter site's DRAFTS (`generateStarterSiteFor()` in
+  `platform/tenants.service.ts` before `onProvisioned`; nothing published, the site off; a failure is logged and never
+  fails the signup). A center created before this release, or re-provisioned through «إعادة المحاولة», gets them from
+  the builder's «إنشاء موقع مبدئي».
+- **Web:** a live `inquiry.new` refetches the menu badges. **e2e:** `website` runs on both projects; part B always.
+- **Kept for the switch commit (I2 #1):** the links-regression change — docs/OPS.md §4.7 step 3 has the diff.
+- Also: `release.sh` refuses a web build without `center.css`; the kiosk HTTP spec runs on a fixed clock (it failed
+  between 00:00 and 00:15 Cairo).
+- **Deploy (Phase 3 code):** platform 0007 + tenant 0013 (expand-only), markers `admin-base-capable center-sites`, no
+  env change; the center-site switch stays OFF (`(centers)` = `import prod center`) — OPS §2.2 / §4.7 / §12.5.
+
+### Phase 3 independent review (`saas-p3-review`, from `saas-p3-int` 3058d84)
+
+Contract changes made by the review's fixes (each with its failing test first):
+- **The inquiry intake is open only while the center's site is live** (`site_publications.published` and
+  `centerSiteAvailability().available`): otherwise 400 `form_rejected` `{reason: 'site_off'}` (the no-JS form: 303
+  `?error=rejected`), nothing stored, nobody notified. **`CENTER_HOURLY_STORE_CAP`** (300 an hour per center): past it a
+  request gets the success answer and nothing is stored (past `CENTER_HOURLY_CAP` they are still kept as «غير جاد»).
+- **CSV exports** neutralize formula cells (`registry/export/columns.ts neutralizeFormula`: a leading `'` before `=`, `@`,
+  tab, CR, and `+` / `-` unless a plain number) — the inquiries and leads are typed by anyone.
+- **ecms-site:** the canonical domain of a snapshot is used only while it still resolves (a verified `tenant_domains`
+  row) to the same center, else the `<slug>` subdomain (the origin is in the HTML key); on a center host the 2048 cap
+  applies to the PATH only (a long campaign link is the page, or the SPA as before — never a 414);
+  **`CenterSiteHandler.purge?(tenantId)`** (seam, optional) forgets the center's host entries and snapshot, called by
+  `/__site/purge {scope: 't:<id>'}` — a lock / unlock shows at once.
+- **A rollback sticks** (`publishSite({rollback: true})`): the pages follow the snapshot put back — each points at the
+  version it shows (matched by its publish time), a page published since is a draft again, drafts kept — so the
+  builder shows what is live and the next publish never puts the rolled-back version back.
+- **The data refresher** writes a too-large refresh without its additions (the courses / teachers already live, as
+  they are now: every removal applies) and raises the ops alert **`site_payload_full`** (subject `t:<id>`).
+- **`scripts/deploy.sh`:** every way back (`--rollback`, the automatic rollback, a failed migration) first runs the
+  target release's own `migrate --all` (re-stamps `tenants.schema_version`; a release's jobs take only the centers
+  stamped with exactly theirs — ffe4a7f's included). docs/OPS.md §5.
+
+### Phase 3 final follow-up (`saas-p3-int`: the review and Q3 merged, their open items)
+
+Merged with `--no-ff` `saas-p3-review` (12 commits) and `saas-q3` (7 commits): no conflicts. Then, each with its
+failing test first:
+- **Center pages (S2's renderer):** «نضارة» Arabic pages preload Tajawal's Latin 400 / 700 too (`CENTER_FONT_FILES`;
+  Q3-B3); the brand link without a logo draws its monogram as CSS generated content (`data-mono`, center.css
+  `content: attr(data-mono)`) so its visible text is the name its aria-label starts with (Q3-B4); the page head is an
+  unnamed `<section>` (no region landmark: its h1 often reads like a section's title; Q3-B6).
+- **ecms-site fails open on a damaged snapshot** (Q3-B1): no renderable home page (`pages` not a list, no home, a home
+  not offered in Arabic) → null on EVERY path (logged `site_center_payload_refused {reason: 'no_home'}`); a page whose
+  document is not one (its sections not a list) → null for that page (`site_center_page_damaged`).
+- **One size scale** (review): A5 caps a snapshot's COMPACT JSON at 512 KB (`payload_bytes`, the publish answer, the
+  status: all that scale); `site_publications`' CHECKs are a looser backstop, **`pg_column_size ≤ 1048576`** on the
+  stored jsonb (0007 edited: not in production yet); ecms-site's payload LRU counts compact JSON too
+  (`PAYLOAD_MAX_BYTES` = `CENTER_SITE_LIMITS.payloadMaxBytes`; `PayloadCache.set(id, value, bytes)`).
+- **`CENTER_DECORATIVE_MEDIA` / `isCenterDecorativeMedia(type, path)`** (shared): images a center page draws as
+  decoration in a named element — a video's `poster` — are never asked for alt text (the API's publish check and the
+  builder's, through `EditorApi.decorativeMedia`); the poster itself stays required, and its field says why (Q3-B6).
+- **The starter** applies the theme picked whenever no page was kept (the same theme picked again keeps the center's
+  colours), and with `overwrite` as before; the dialog offers «استبدال مسودات الصفحات الموجودة أيضًا» whenever pages
+  exist and says the theme stays otherwise (`TID.website.starterOverwrite`; Q3-B5). **`generateStarterSiteFor()`** (the
+  signup's) works on the pool the provisioning just used when it is open (no connection of its own), else one short
+  private connection retried ONCE after `STARTER_RETRY_MS` — never two at a time; a second failure throws (the
+  provisioning callback logs it, the signup goes on).
+- **Retention** (the owner's default): ANY inquiry 12 months after its last update (`SITE_INQUIRY_LIMITS
+  .purgeAfterMonths`, `purgeOldInquiries`; docs/PRIVACY.md R19).
+- **Caddy:** `(center)` imports `(preview)` too — a center's `/__preview/*` → the API in BOTH center states (the
+  builder's live preview and share links work while the switch is off; was the SPA with `frame-ancestors 'none'`);
+  `deploy-caddy.sh` probes it whenever the set routes it. The switch commit is still the `(centers)` line only.
+- **Q3-B2 verified:** the review's F8 makes a lock / unlock / suspension / reactivation reach the site on the request
+  right after the refresher's `t:<id>` purge (`apps/api/test/center-site/availability-purge.int.spec.ts`, through the
+  real ecms-site handler; it fails without F8). The refresher's availability watch runs every 60 s; it now also bumps
+  a center already unavailable at its FIRST look of it (locked right after its publish, or while the API restarted:
+  the door e2e measured 59–60 s there — no «before» to compare, so no purge, and ecms-site's 60 s host TTL ruled).
+- **Deploy (Phase 3 code, unchanged otherwise):** platform 0007 + tenant 0013, markers `admin-base-capable
+  center-sites`, no env change; then `deploy-caddy.sh` with the switch still OFF (the `(center)` snippet's preview:
+  docs/OPS.md §2.2 step 2); the switch commit later is the `(centers)` line plus the links-regression diff (§4.7).
+- **Prose sections** (`rich-text`) are unnamed `<section>`s too (named after their page they collided with a FAQ
+  titled like the page: the last axe finding, moderate).
 
 ### Phase 3 work-package ownership (exclusive; everything else read-only)
 | WP | Owns | Notes |

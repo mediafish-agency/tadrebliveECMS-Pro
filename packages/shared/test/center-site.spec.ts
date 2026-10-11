@@ -154,6 +154,59 @@ describe('guardian consent «تم الحصول على موافقة ولي الأ
     // the stamped document still parses
     expect(parseCenterPageDoc(saved).success).toBe(true);
   });
+
+  it('a stored stamp is kept only on the SAME item: never copied onto another item, a duplicate or a changed subject', () => {
+    const doc = (...sections: CenterSection[]): CenterPageDoc => ({ ...emptyCenterPageDoc(), sections });
+    type LT = ReturnType<typeof L>;
+    type Item = { title: LT; studentName: LT; photo: unknown; guardianConsent: boolean; consentStamp: { at: string; by: number } | null };
+    const items = (d: CenterPageDoc, si = 0) => (d.sections[si]!.data as { items: Item[] }).items;
+    const later = '2026-10-12T09:00:00.000Z';
+    // two achievements stamped by user 7
+    const stored = stampGuardianConsents(doc(ach([
+      { studentName: L('يوسف'), guardianConsent: true }, { studentName: L('مريم'), photo: { mediaId: 4 }, guardianConsent: true },
+    ])), null, 7, at);
+    const [yousef, mariam] = items(stored);
+    expect(yousef!.consentStamp).toEqual({ at, by: 7 });
+
+    // a reorder and an unrelated edit (the title) keep both stamps
+    const reordered = structuredClone(stored);
+    (reordered.sections[0]!.data as { items: Item[] }).items = [{ ...mariam!, title: L('الأولى على الإدارة') }, yousef!];
+    expect(items(stampGuardianConsents(reordered, stored, 8, later)).map((i) => i.consentStamp)).toEqual([{ at, by: 7 }, { at, by: 7 }]);
+
+    // Yousef's stamp copied onto a NEW item (another student) → that item is stamped by whoever saves it
+    const copied = structuredClone(stored);
+    items(copied).push({ ...yousef!, studentName: L('سارة') });
+    expect(items(stampGuardianConsents(copied, stored, 8, later))[2]!.consentStamp).toEqual({ at: later, by: 8 });
+
+    // a duplicate of Yousef's item (same student, same stamp): the stored stamp is taken once
+    const dup = structuredClone(stored);
+    items(dup).push(structuredClone(yousef!));
+    const dupSaved = items(stampGuardianConsents(dup, stored, 8, later));
+    expect(dupSaved.map((i) => i.consentStamp)).toEqual([{ at, by: 7 }, { at, by: 7 }, { at: later, by: 8 }]);
+
+    // the subject changed (another student name, another photo) → stamped again
+    const renamed = structuredClone(stored);
+    items(renamed)[0]!.studentName = L('يوسف محمود');
+    items(renamed)[1]!.photo = { mediaId: 5 };
+    expect(items(stampGuardianConsents(renamed, stored, 8, later)).map((i) => i.consentStamp)).toEqual([{ at: later, by: 8 }, { at: later, by: 8 }]);
+
+    // the same item moved into ANOTHER section → stamped again
+    const other = ach([{ ...yousef! }]);
+    const moved = doc({ ...other, id: 'ach002' });
+    expect(items(stampGuardianConsents(moved, stored, 8, later))[0]!.consentStamp).toEqual({ at: later, by: 8 });
+
+    // a gallery: a caption edit keeps the stamp, a new image is stamped again
+    const g = newCenterSection('gallery', 'gal001');
+    Object.assign(g.data, { showsStudents: true, guardianConsent: true, images: [{ media: { mediaId: 1 }, caption: L('') }, { media: { mediaId: 2 }, caption: L('') }] });
+    const gStored = stampGuardianConsents(doc(g), null, 7, at);
+    const gStamp = (d: CenterPageDoc) => (d.sections[0]!.data as { consentStamp: unknown }).consentStamp;
+    const captioned = structuredClone(gStored);
+    const gd = captioned.sections[0]!.data as { images: { media: { mediaId: number }; caption: LT }[] };
+    gd.images = [{ ...gd.images[1]!, caption: L('حفل التكريم') }, gd.images[0]!];
+    expect(gStamp(stampGuardianConsents(captioned, gStored, 8, later))).toEqual({ at, by: 7 });
+    gd.images.push({ media: { mediaId: 3 }, caption: L('') });
+    expect(gStamp(stampGuardianConsents(captioned, gStored, 8, later))).toEqual({ at: later, by: 8 });
+  });
 });
 
 describe('themes «إشارة» «أكاديمي» «نضارة» «هادئ»', () => {
@@ -283,6 +336,9 @@ describe('permissions, the inquiry model, routes and the notification', () => {
     expect(m.recordRules).toEqual([{ role: 'teacher', domain: ['status', 'not set'] }]);
     expect(m.fields['status']!.options!.map((o) => o.value)).toEqual(['new', 'contacted', 'enrolled', 'closed', 'spam']);
     expect(m.fields['phoneE164']!.label.ar).toBe('رقم المحمول');
+    // its empty list never offers «add» / «import» (both off): it says where the requests come from
+    expect(m.emptyHint?.ar).toBe('لا توجد طلبات التحاق حتى الآن. تظهر هنا الطلبات المرسلة من موقع المركز.');
+    expect(m.emptyHint?.en).toMatch(/^No inquiries yet\./);
   });
 
   it('routes and the bell', () => {
@@ -290,6 +346,7 @@ describe('permissions, the inquiry model, routes and the notification', () => {
     expect(API.website.teacher(5)).toBe('/api/website/teachers/5');
     expect(API.website.group(9)).toBe('/api/website/groups/9');
     expect(API.website.starter).toBe('/api/website/starter');
+    expect(API.website.inquiryPrefill(12)).toBe('/api/website/inquiries/12/prefill');
     expect(API.publicSite.inquiries).toBe('/api/public/site/inquiries');
     expect(NOTIF_KINDS['inquiry.new']).toEqual({ category: 'system', severity: 'info', icon: 'inbox' });
   });

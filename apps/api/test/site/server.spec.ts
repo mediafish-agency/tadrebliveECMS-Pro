@@ -376,6 +376,30 @@ describe('the purge endpoint /__site/*', () => {
     expect((await purge({ scope: 't:12', epoch: 3 })).status).toBe(200);
   });
 
+  it('a center\'s purge (t:<id>) also reaches the center handler\'s own caches (its hosts: the status / access)', async () => {
+    const purged: number[] = [];
+    const s2 = createSiteServer({
+      store, html: new HtmlCache(1024 * 1024), payloads: new PayloadCache(), assets, siteKey: KEY, platformHost: HOST, tenantBaseDomain: HOST, production: true,
+      devWebPort: 4300, devStatic: null, limits: { signin: new WindowLimiter(5, 60_000), search: new WindowLimiter(5, 60_000) }, log: () => undefined,
+      center: { answer: async () => null, purge: (id) => void purged.push(id) },
+    });
+    await new Promise<void>((r) => s2.listen(0, '127.0.0.1', () => r()));
+    try {
+      const status = await new Promise<number>((done, fail) => {
+        const q = request({ host: '127.0.0.1', port: (s2.address() as AddressInfo).port, path: '/__site/purge', method: 'POST', headers: { 'Content-Type': 'application/json', 'X-ECMS-Site-Key': KEY } }, (res) => {
+          res.resume();
+          res.on('end', () => done(res.statusCode ?? 0));
+        });
+        q.on('error', fail);
+        q.end(JSON.stringify({ scope: 't:12', epoch: 3 }));
+      });
+      expect(status).toBe(200);
+      expect(purged).toEqual([12]);
+    } finally {
+      await new Promise<void>((r) => s2.close(() => r()));
+    }
+  });
+
   it('health answers details only with the key', async () => {
     const plain = JSON.parse((await call('/__site/health')).body);
     expect(plain).toEqual({ ok: true, renderer: 'site' });

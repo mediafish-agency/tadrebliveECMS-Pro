@@ -35,6 +35,8 @@ describe('CSP (§1.6)', () => {
     expect(buildCsp('site', { video: true })).toBe(SITE_CSP.replace("frame-ancestors 'none'", "frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'"));
     expect(buildCsp('site', { video: true, map: true })).toContain('frame-src https://www.youtube-nocookie.com https://www.google.com;');
     expect(buildCsp('preview')).toBe("sandbox allow-scripts allow-popups; frame-ancestors 'self'");
+    // development over plain http only (a center page on http://<slug>.ecms.localhost): no upgrade
+    expect(buildCsp('site', { plainHttp: true })).toBe(SITE_CSP.replace('; upgrade-insecure-requests', ''));
     const r = renderPlatformPage(live(page(docOf([hero()]))));
     expect(r.headers['Content-Security-Policy']).toBe(SITE_CSP);
     // nothing inline to allow: no inline script, no inline handler; scripts are data blocks or the one site.js

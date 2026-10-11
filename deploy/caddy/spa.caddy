@@ -65,8 +65,27 @@
 	}
 }
 
-# Nothing indexed: a real answer instead of the SPA's index.html with a 200. Center hosts in Phase 1-2 (their sites
-# come in Phase 3), and the platform host before the M1.0 switch; after it, ecms-site serves the platform's robots.txt.
+# Center hosts with their websites (center_site): the site's own bundles as ecms-site links them — `/center.css?v=<sha8>`
+# and `/site.js?v=<sha8>` (the SPA never loads either) — are versioned, so immutable. Anything else, a bundle without
+# `?v=` included, keeps the SPA's rules (spa): the only answer of a non-site path that center_site changes.
+(site_bundles) {
+	@siteBundle {
+		path /center.css /site.js
+		query v=*
+		file {
+			root {args[0]}
+		}
+	}
+	handle @siteBundle {
+		root * {args[0]}
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+}
+
+# Nothing indexed: a real answer instead of the SPA's index.html with a 200. Center hosts before their sites (`center`;
+# with `center_site` ecms-site answers robots.txt, and this is the fail-open's answer when it cannot), and the platform
+# host before the M1.0 switch; after it, ecms-site serves the platform's robots.txt.
 (robots_disallow) {
 	handle /robots.txt {
 		header Content-Type "text/plain; charset=utf-8"

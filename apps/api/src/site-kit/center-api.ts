@@ -10,18 +10,26 @@
  * A5 imports nothing from site-kit but this module (and api.ts's `RenderResult` type). Pure, like the rest of site-kit:
  * no Nest, no DB, no env, no I/O — the caller passes the data.
  *
- * Until S2 lands, the bodies are a PLACEHOLDER (an escaped page naming the sections and the catalog) with the real
- * headers, so A5's preview and the ecms-site seam work end to end. The headers are the contract:
+ * The bodies (S2) render through site-kit/blocks/center/** (blocks, layout, SEO, views) and site-kit/themes/center.ts
+ * (the theme's tokens → CSS). The snapshot is never trusted blindly: blocks/center/model.ts re-reads it into the
+ * whitelisted render model, every section is re-validated, and a failing section is left out (flagged in the preview).
+ * The headers are the contract:
  *  - live pages (`csp: 'site'`): the §1.6 CSP (frame-src only with a video / map facade), `Cache-Control: public,
  *    max-age=0, must-revalidate`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Robots-Tag: noindex` when the
  *    page says so; 404 for the not-found view, 503 + `Retry-After: 3600` + noindex for the unavailable view;
  *  - the preview (`csp: 'preview'`): always 200, `sandbox allow-scripts allow-popups; frame-ancestors 'self'`,
  *    `X-Frame-Options: SAMEORIGIN`, noindex, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`.
  */
-import { centerPagePath, type CenterSitePageView, type CenterSitePayload, type Lang } from '@ecms/shared';
+import { centerPagePath, type CenterSitePageView, type CenterSitePayload, type Lang, type SitePageType } from '@ecms/shared';
 import type { RenderResult } from './api.js';
-import { buildCsp } from './csp.js';
-import { html, join, toHtml } from './html.js';
+import { composeCenterSections, pageHead } from './blocks/center/index.js';
+import { renderCenterDocument } from './blocks/center/layout.js';
+import { centerModel, centerPageModel, type CenterModel, type CenterPageModel } from './blocks/center/model.js';
+import { pageOffered, pageTitleOf } from './blocks/center/routes.js';
+import { centerWebsite, educationalOrganization, tlOr } from './blocks/center/seo.js';
+import type { CenterCtx } from './blocks/center/types.js';
+import { courseView, notFoundView, teacherView, unavailableView, type CenterViewResult } from './blocks/center/views.js';
+import { buildCsp, type CspNeeds } from './csp.js';
 import type { SiteAssetUrls } from './types.js';
 
 export type { RenderResult } from './api.js';
@@ -43,8 +51,13 @@ interface CenterRenderBase {
   origin: string;
   /** the published snapshot (live), or one A5 built from the drafts (preview) */
   site: CenterSitePayload;
-  /** omitted = `/site.css` and `/site.js` unversioned (the preview) */
+  /** omitted = `/center.css` and `/site.js` unversioned (the preview); `fonts[lang]` = the one font preload */
   assets?: SiteAssetUrls;
+  /**
+   * S2 addition (optional): the font files to preload per language (the theme's pair: its body and heading weights),
+   * in place of `assets.fonts`; ecms-site passes them from the built center.css (site/assets.ts centerAssets)
+   */
+  fontPreloads?: Partial<Record<Lang, readonly string[]>>;
   /** the platform's origin, for «Powered by tadreb.live» (poweredByHref); default https://ecms.tadreb.live */
   platformOrigin?: string;
 }
@@ -80,63 +93,117 @@ export interface CenterViewRenderInput extends CenterRenderBase {
   csp: 'site';
 }
 
-/* ------------------------------------------------------------------ entry points (S2 replaces the bodies) */
+/* ------------------------------------------------------------------ entry points */
 
 /** Render a published center page. */
 export function renderCenterPage(input: CenterPageRenderInput): RenderResult {
-  return placeholderPage(input, input.page);
+  return renderPage(input);
 }
 
 /** Render a center page draft for the builder's preview: always 200, never indexed, never cached, sandboxed. */
 export function renderCenterPreviewDocument(input: CenterPreviewRenderInput): RenderResult {
-  return placeholderPage(input, input.page);
+  return renderPage(input);
 }
 
 /** Render one of the center site's own views (a course / teacher page, the 404 page, the 503 page). */
 export function renderCenterView(input: CenterViewRenderInput): RenderResult {
-  const { site, lang, view } = input;
-  const name = site.center.name[lang] || site.center.name.ar;
-  if (view.kind === 'not-found' || view.kind === 'unavailable') {
-    const text = (view.kind === 'not-found' ? site.settings.notFoundText : site.settings.unavailableText)[lang] || '';
-    const body = html`<main><h1>${name}</h1><p>${text}</p></main>`;
-    const headers = liveHeaders(true);
-    if (view.kind === 'unavailable') headers['Retry-After'] = '3600';
-    return { status: view.kind === 'not-found' ? 404 : 503, headers: { ...headers, 'Cache-Control': 'no-store' }, html: doc(lang, name, toHtml(body)) };
-  }
-  const found = view.kind === 'course' ? site.catalog.courses.find((c) => c.slug === view.slug) : site.catalog.teachers.find((t) => t.slug === view.slug);
-  if (!found) return renderCenterView({ ...input, view: { kind: 'not-found' } });
-  const title = 'title' in found ? found.title : found.displayName;
-  return { status: 200, headers: liveHeaders(false), html: doc(lang, name, toHtml(html`<main><h1>${title[lang] || title.ar}</h1></main>`)) };
+  const m = centerModel(input.site);
+  const ctx = contextOf(input, m, null);
+  const { view } = input;
+  let v: CenterViewResult;
+  let pageType: SitePageType = 'page';
+  if (view.kind === 'course') {
+    const c = m.courses.find((x) => x.slug === view.slug);
+    v = c ? courseView(ctx, c) : notFoundView(ctx);
+  } else if (view.kind === 'teacher') {
+    const t = m.teachers.find((x) => x.slug === view.slug);
+    v = t ? teacherView(ctx, t) : notFoundView(ctx);
+  } else if (view.kind === 'unavailable') v = unavailableView(ctx);
+  else v = notFoundView(ctx);
+  if (v.status === 404) pageType = 'not-found';
+  else if (v.status === 503) pageType = 'error';
+  const html = renderCenterDocument({
+    ctx, main: v.main, pageType, assets: input.assets, fontPreloads: input.fontPreloads, otherLangPath: v.otherLangPath, jsonLd: v.jsonLd, minimal: v.status === 503,
+    seo: { title: v.title, description: v.description, path: input.path, alternates: v.alternates, ogType: v.ogType, ogImageMediaId: v.ogImageMediaId, noindex: v.noindex },
+  });
+  const headers = liveHeaders(ctx, v.noindex);
+  if (v.status !== 200) headers['Cache-Control'] = 'no-store';
+  if (v.status === 503) headers['Retry-After'] = '3600';
+  return { status: v.status, headers, html };
 }
 
-/* ------------------------------------------------------------------ placeholder (p3-0) */
+/* ------------------------------------------------------------------ the page */
 
 const BASE_HEADERS = { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } as const;
 
-function liveHeaders(noindex: boolean): Record<string, string> {
+/** A live page's headers; an `http:` origin (development: ecms-site answers the Host as requested) drops the upgrade. */
+function liveHeaders(ctx: Pick<CenterCtx, 'needs' | 'origin'>, noindex: boolean): Record<string, string> {
+  const needs: CspNeeds = { ...ctx.needs, plainHttp: /^http:\/\//i.test(ctx.origin) };
   const h: Record<string, string> = {
-    ...BASE_HEADERS, 'Content-Security-Policy': buildCsp('site'), 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Cache-Control': 'public, max-age=0, must-revalidate',
+    ...BASE_HEADERS, 'Content-Security-Policy': buildCsp('site', needs), 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Cache-Control': 'public, max-age=0, must-revalidate',
   };
   if (noindex) h['X-Robots-Tag'] = 'noindex';
   return h;
 }
 
-const PREVIEW_HEADERS: Record<string, string> = {
-  ...BASE_HEADERS, 'Content-Security-Policy': buildCsp('preview'), 'X-Frame-Options': 'SAMEORIGIN', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer',
-  'Cache-Control': 'no-store',
+const PREVIEW_HEADERS: Readonly<Record<string, string>> = {
+  ...BASE_HEADERS, 'Content-Security-Policy': buildCsp('preview'), 'X-Frame-Options': 'SAMEORIGIN', 'X-Robots-Tag': 'noindex',
+  // the token is in the URL: never send it to anyone in a Referer
+  'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store',
 };
 
-function doc(lang: Lang, title: string, main: string): string {
-  return `<!doctype html><html lang="${lang === 'ar' ? 'ar' : 'en'}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}"><head><meta charset="utf-8">`
-    + `<meta name="viewport" content="width=device-width, initial-scale=1"><title>${toHtml(title)}</title></head><body>${main}</body></html>`;
+function contextOf(input: CenterRenderBase & { preview: boolean }, m: CenterModel, page: CenterPageModel | null): CenterCtx {
+  return {
+    lang: input.lang, preview: input.preview, origin: input.origin.replace(/\/+$/, ''), path: input.path, query: input.query ?? {}, tracking: input.tracking ?? {},
+    m, page, name: tlOr(m.name, input.lang) || m.slug, platformOrigin: input.platformOrigin ?? 'https://ecms.tadreb.live',
+    needs: {}, h1: false, jsonLd: [], forms: false,
+  };
 }
 
-function placeholderPage(input: CenterPageRenderInput | CenterPreviewRenderInput, page: CenterSitePageView): RenderResult {
-  const { lang, site } = input;
-  const name = site.center.name[lang] || site.center.name.ar;
-  const title = page.title[lang] || page.title.ar;
-  const sections = join(page.doc.sections.map((s) => html`<section data-section-id="${s.id}" data-type="${s.type}"><h2>${s.type}</h2></section>`));
-  const body = html`<header><p>${name}</p></header><main><h1>${title}</h1>${sections}</main><footer><p>${centerPagePath(page, lang) ?? ''}</p></footer>`;
-  const out = doc(lang, title ? `${title} | ${name}` : name, toHtml(body));
-  return input.preview ? { status: 200, headers: { ...PREVIEW_HEADERS }, html: out } : { status: 200, headers: liveHeaders(page.doc.seo.noindex), html: out };
+const PAGE_TYPES: Readonly<Record<CenterPageModel['kind'], SitePageType>> = {
+  home: 'home', about: 'about', contact: 'contact', custom: 'landing',
+  courses: 'page', teachers: 'page', schedule: 'page', register: 'page', gallery: 'page', results: 'page', news: 'page',
+};
+
+function renderPage(input: CenterPageRenderInput | CenterPreviewRenderInput): RenderResult {
+  const m = centerModel(input.site);
+  const page = centerPageModel(input.page as CenterSitePageView) ?? fallbackPage(input.page);
+  const ctx = contextOf(input, m, page);
+  const { lang } = input;
+  const title = pageTitleOf(page, lang) || ctx.name;
+  const composed = composeCenterSections(page.sections, ctx, () => pageHead(ctx, title, lt(page.seo.description, lang)));
+
+  // a language is offered when the site and the page list it and the page is complete there (hreflang, the switch)
+  const offered = (l: Lang) => pageOffered(m, page, l);
+  const alternates: Partial<Record<Lang, string>> = {};
+  if (offered('ar') && offered('en')) {
+    const ar = centerPagePath(page, 'ar');
+    const en = centerPagePath(page, 'en');
+    if (ar && en) Object.assign(alternates, { ar, en });
+  }
+  const other: Lang = lang === 'ar' ? 'en' : 'ar';
+  const otherLangPath = offered(other) ? centerPagePath(page, other) : null;
+  const noindex = page.seo.noindex;
+  const jsonLd = page.kind === 'home' ? [educationalOrganization(ctx), centerWebsite(ctx)] : page.kind === 'about' || page.kind === 'contact' ? [educationalOrganization(ctx)] : [];
+  const html = renderCenterDocument({
+    ctx, main: composed.html, pageType: PAGE_TYPES[page.kind], assets: input.assets, fontPreloads: input.fontPreloads, otherLangPath, jsonLd,
+    seo: {
+      title: lt(page.seo.title, lang) || (page.kind === 'home' ? '' : title), description: lt(page.seo.description, lang), path: input.path, alternates,
+      ogType: 'website', ogImageMediaId: page.seo.ogImageMediaId, noindex,
+    },
+  });
+  const { skipped } = composed;
+  if (input.preview) return { status: 200, headers: { ...PREVIEW_HEADERS }, html, skipped };
+  return { status: 200, headers: liveHeaders(ctx, noindex), html, skipped };
+}
+
+const lt = (v: { ar: string; en: string } | null | undefined, lang: Lang): string => (v ? (v[lang] || '').trim() : '');
+
+/** A page the model could not read (a preview of a half-made draft): rendered with what is there. */
+function fallbackPage(raw: CenterSitePageView): CenterPageModel {
+  const r = (raw ?? {}) as Partial<CenterSitePageView>;
+  return {
+    id: 0, kind: 'custom', slug: '', title: { ar: String(r.title?.ar ?? ''), en: String(r.title?.en ?? '') }, nav: { header: false, footer: false, order: 0 }, langs: ['ar'],
+    sections: Array.isArray(r.doc?.sections) ? r.doc.sections : [], seo: { title: { ar: '', en: '' }, description: { ar: '', en: '' }, ogImageMediaId: null, noindex: true }, publishedAt: null,
+  };
 }

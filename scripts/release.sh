@@ -14,7 +14,7 @@ rm -rf apps/api/dist && npm run build:api
 [[ -f apps/api/dist/site/main.js ]] || npm run build:site
 [[ -f apps/api/dist/site/main.js ]] || { echo "no apps/api/dist/site/main.js: ecms-site did not build"; exit 1; }
 (cd apps/web && node ../../scripts/sync-taiga-icons.mjs && npx ng build --configuration production)
-for f in index.html site.css site.js; do
+for f in index.html site.css site.js center.css; do
   [[ -f apps/web/dist/web/browser/$f ]] || { echo "no apps/web/dist/web/browser/$f: the web build is incomplete"; exit 1; }
 done
 
@@ -36,7 +36,11 @@ cp deploy/site-check.mjs .deploy/ops/
 #   grep -Eq '^markers=(.* )?admin-base-capable( |$)' /srv/ecms/current/VERSION
 #   admin-base-capable  the web app runs under /admin as well as at the root (docs/SAAS-DESIGN.md §1.3): Caddy's 308s
 #                       to /admin need it live, and no rollback may go below it while they are on (docs/OPS.md)
+#   center-sites        ecms-site renders the centers' websites (the center renderer, site-kit/blocks/center: Phase 3
+#                       S2): Caddy's center_site state needs it live (deploy-caddy.sh's pre-flight), and no rollback may
+#                       go below it while that state is on (docs/OPS.md §4.7, §5). Stamped when the build has it.
 # (ecms-site needs no marker: scripts/deploy.sh checks the release for dist/site/main.js itself.)
 MARKERS=(admin-base-capable)
+compgen -G 'apps/api/dist/site-kit/blocks/center/*.js' >/dev/null && MARKERS+=(center-sites)
 { git rev-parse --short HEAD; echo "markers=${MARKERS[*]}"; } > .deploy/VERSION
 du -sh .deploy/api .deploy/web

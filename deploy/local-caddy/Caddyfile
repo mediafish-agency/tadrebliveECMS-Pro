@@ -3,7 +3,7 @@
 # The marketing e2e suites run here (Q1's :4400 project); the existing specs stay on the dev server (:4300).
 #
 # Start it with deploy/local-caddy/run.sh, which sets every variable below from the worktree and checks them. Hosts:
-# ecms.localhost (platform), www.ecms.localhost, any other host = a center (<slug>.ecms.localhost).
+# ecms.localhost (platform), www.ecms.localhost, any other host = a center (<slug>.ecms.localhost, or a custom domain).
 {
 	admin off
 	auto_https off
@@ -43,9 +43,11 @@ http://www.ecms.localhost:{$ECMS_DOOR_PORT} {
 	}
 }
 
-# Centers: any other host
+# Centers: any other host, in the state of production's `(centers)` switch (run.sh reads it from deploy/Caddyfile,
+# docs/OPS.md §4.7): ECMS_CENTER=center_site runs the centers' websites (Phase 3: SITE_PATHS → ecms-site, failing open
+# to the SPA), ECMS_CENTER=center the Release 0 state.
 http://:{$ECMS_DOOR_PORT} {
 	import site_internal
-	import local center
+	import local {$ECMS_CENTER:center}
 	import access_log
 }

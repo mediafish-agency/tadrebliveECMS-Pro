@@ -30,6 +30,7 @@ import { platformDb } from '../../src/db/platform-db.js';
 import {
   cmsGlobals, cmsPageVersions, cmsPages, leads, otpChallenges, platformAudit, saasSubscriptions, signups, subscriptionEvents, tenants,
 } from '../../src/db/platform.schema.js';
+import pg from 'pg';
 import { TokenService } from '../../src/auth/token.service.js';
 import { startFakeOdooServer } from '../fakes/fake-odoo-server.js';
 
@@ -210,6 +211,26 @@ describe.skipIf(!h.up)('self-serve signup (integration)', () => {
       expect(events.map((e) => [e.kind, e.toState, e.actor])).toEqual([['trial_started', 'trialing', 'system']]);
       const row = await signupRow(signupId);
       expect(row).toMatchObject({ status: 'done', ownerPasswordHash: null, tenantId: t.id });
+
+      // the website's starter (Phase 3), before the signup is marked done: DRAFTS of the fixed pages, nothing published,
+      // the site switched off — the new center's `/` stays the staff app
+      const db = new pg.Client({ host: process.env.DB_HOST, port: Number(process.env.DB_PORT), user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: t.dbName });
+      await db.connect();
+      try {
+        const pages = (await db.query<{ kind: string; status: string; published_version_id: number | null; sections: number }>(
+          `select kind, status, published_version_id, jsonb_array_length(draft -> 'sections') as sections from site_pages order by id`)).rows;
+        expect(pages.map((p) => p.kind).sort()).toEqual(['about', 'contact', 'courses', 'home', 'register', 'schedule', 'teachers']);
+        for (const p of pages) {
+          expect(p, p.kind).toMatchObject({ status: 'draft', published_version_id: null });
+          expect(p.sections, p.kind).toBeGreaterThan(0);
+        }
+        expect(Number((await db.query('select count(*) as n from site_page_versions')).rows[0].n)).toBe(0);
+        expect((await db.query('select enabled from site_settings')).rows).toEqual([{ enabled: false }]);
+      } finally {
+        await db.end();
+      }
+      const pubs = await platformDb().execute(sql`select published, version from site_publications where tenant_id = ${t.id}`);
+      expect(pubs.rows.filter((p) => (p as { published: boolean }).published)).toEqual([]);
     }, 120_000);
 
     it('the handoff: center host only, X-ECMS + Origin, the owner signed in, single use', async () => {

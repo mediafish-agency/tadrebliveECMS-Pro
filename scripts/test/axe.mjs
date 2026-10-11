@@ -10,6 +10,10 @@
 //
 // axe-core is not a repo dependency: --axe= / AXE_CORE, else `npx --yes --package=axe-core@4.14.0` puts it in npm's
 // cache and the path is read from there.
+//
+// Phase 3 (Q3): `--centers[=.tmp/qa/center-sites.json]` checks the centers' websites instead — every page of each
+// center of the manifest (e2e/center-site-seed.spec.ts: one per theme), Arabic and English, at the same widths, the
+// published 404 included (or the given paths, on every center). The report names the theme of each run.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -26,6 +30,13 @@ const MAIN = ['/', '/features', '/features/attendance', '/pricing', '/demo', '/c
 const paths = args.filter((a) => !a.startsWith('--'));
 const targets = paths.length ? paths : [...MAIN, ...MAIN.map((p) => (p === '/' ? '/en' : `/en${p}`))];
 const spa = args.includes('--spa') ? ['/signup', '/admin/login'] : [];
+// Phase 3: the centers' websites (one center per theme, from the manifest e2e/center-site-seed.spec.ts writes)
+const centersArg = args.find((a) => a === '--centers' || a.startsWith('--centers='));
+const centers = centersArg ? JSON.parse(readFileSync(resolve(root, centersArg.split('=')[1] ?? '.tmp/qa/center-sites.json'), 'utf8')).centers : null;
+/** every run: the URL, the label of the report, the theme (centers) */
+const runsOf = centers
+  ? centers.flatMap((c) => (paths.length ? paths : [...c.paths.ar, '/p/no-such-page', ...c.paths.en]).map((path) => ({ url: c.url.replace(/\/+$/, '') + path, path, theme: c.theme, spa: false })))
+  : [...targets, ...spa].map((path) => ({ url: base + path, path, theme: null, spa: spa.includes(path) }));
 mkdirSync(out, { recursive: true });
 
 function axeSource() {
@@ -45,14 +56,15 @@ const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-prac
 const browser = await chromium.launch();
 const report = [];
 let serious = 0;
-for (const path of [...targets, ...spa]) {
+for (const { url, path, theme, spa: isSpa } of runsOf) {
   for (const width of widths) {
     const ctx = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, reducedMotion: 'reduce', locale: path.startsWith('/en') ? 'en-US' : 'ar-EG' });
     const p = await ctx.newPage();
-    const res = await p.goto(base + path, { waitUntil: 'networkidle' });
-    if (!res || res.status() !== 200) throw new Error(`${path} → ${res?.status()}`);
+    const res = await p.goto(url, { waitUntil: 'networkidle' });
+    // a center's published 404 is a page too (its own status)
+    if (!res || res.status() !== (centers && path === '/p/no-such-page' ? 404 : 200)) throw new Error(`${url} → ${res?.status()}`);
     // the SPA renders after load: wait for its first view
-    if (spa.includes(path)) await p.waitForSelector('[data-testid]', { timeout: 15_000 });
+    if (isSpa) await p.waitForSelector('[data-testid]', { timeout: 15_000 });
     await p.evaluate(() => document.fonts.ready);
     // every section laid out as once scrolled to (content-visibility: auto skips the off-screen ones at load)
     await p.addStyleTag({ content: 'main > section { content-visibility: visible !important; }' }).catch(() => undefined);
@@ -65,14 +77,14 @@ for (const path of [...targets, ...spa]) {
     }, TAGS);
     const bad = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
     serious += bad.length;
-    report.push({ path, width, violations });
-    console.log(`${path} @${width}: ${violations.length ? `${violations.length} rule(s), serious/critical ${bad.length}` : 'clean'}`);
+    report.push({ ...(theme ? { theme } : {}), path, width, violations });
+    console.log(`${theme ? `${theme} ` : ''}${path} @${width}: ${violations.length ? `${violations.length} rule(s), serious/critical ${bad.length}` : 'clean'}`);
     for (const v of violations) console.log(`   - ${v.impact} ${v.id} ×${v.n}: ${v.help} — ${v.targets.join(' ; ')}`);
     await ctx.close();
   }
 }
 await browser.close();
-writeFileSync(join(out, 'axe.json'), JSON.stringify({ base, at: new Date().toISOString(), tags: TAGS, report }, null, 2));
+writeFileSync(join(out, 'axe.json'), JSON.stringify({ base: centers ? 'centers' : base, at: new Date().toISOString(), tags: TAGS, report }, null, 2));
 if (serious) {
   console.error(`\n${serious} serious/critical violation(s) (report: ${join(out, 'axe.json')})`);
   process.exit(1);
