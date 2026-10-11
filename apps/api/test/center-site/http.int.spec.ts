@@ -91,9 +91,18 @@ const inquiry = (o: Record<string, unknown> = {}) => ({
 });
 const rowsCount = async (c: Center) => Number(((await c.db.execute(sql`select count(*)::int as n from site_inquiries`)).rows[0] as { n: number }).n);
 
+/** Whether a center's public site is live (site_publications.published): the intake is open only then. */
+async function setPublished(c: Center, published: boolean): Promise<void> {
+  await env.platform.execute(sql`
+    insert into site_publications (tenant_id, version, published, payload) values (${c.tenant.id}, 1, ${published}, '{}'::jsonb)
+    on conflict (tenant_id) do update set published = excluded.published`);
+}
+
 beforeAll(async () => {
   if (!env.up) return;
   for (const [k, u] of Object.entries(c1.users)) tok[k] = await tokens.signAccess(u.id, 0, `t:${c1.tenant.id}`);
+  // the second center's site is live from the start (the first one publishes its own in the first test)
+  await setPublished(c2, true);
   await startApp();
 });
 
@@ -298,5 +307,34 @@ describe.skipIf(!env.up)('A5 center site over HTTP', () => {
     for (let i = 0; i < 5; i++) await call('POST', API.publicSite.inquiriesForm, { form: { ...form, phone: phone() }, ip });
     const limited = await call('POST', API.publicSite.inquiriesForm, { form: { ...form, phone: phone() }, ip });
     expect(limited.headers.get('location')).toBe('/contact?error=rate_limited');
+  });
+
+  it('a center whose website is not live takes no request: nothing stored, nobody notified (JSON and the no-JS form)', async () => {
+    // a center that never published a site (or took it down) has no form anywhere: its host must not grow a public
+    // write endpoint that notifies its staff (the Phase 3 invariant: such a center sees no change)
+    await setPublished(c2, false);
+    try {
+      const rows = await rowsCount(c2);
+      const notes = async () => Number(((await c2.db.execute(sql`select count(*)::int as n from notifications where kind = 'inquiry.new'`)).rows[0] as { n: number }).n);
+      const notified = await notes();
+      const json = await call('POST', API.publicSite.inquiries, { body: inquiry(), ip: '192.0.2.150', center: 2 });
+      expect([json.status, code(json)], JSON.stringify(json.json)).toEqual([400, 'form_rejected']);
+      expect((json.json as { details?: { reason?: string } }).details?.reason).toBe('site_off');
+      const form = await call('POST', API.publicSite.inquiriesForm, {
+        form: { kind: 'inquiry', studentName: 'كريم حسن', phone: phone(), consent: 'on', sourcePath: '/contact', lang: 'ar' }, ip: '192.0.2.151', center: 2,
+      });
+      expect([form.status, form.headers.get('location')]).toEqual([303, '/contact?error=rejected']);
+      expect(await rowsCount(c2)).toBe(rows);
+      expect(await notes()).toBe(notified);
+      // a locked center (its site answers the 503 page) takes none either
+      await setPublished(c2, true);
+      c2.tenant.access = 'billing_only';
+      const locked = await call('POST', API.publicSite.inquiries, { body: inquiry(), ip: '192.0.2.152', center: 2 });
+      expect([locked.status, code(locked)]).toEqual([400, 'form_rejected']);
+      expect(await rowsCount(c2)).toBe(rows);
+    } finally {
+      c2.tenant.access = 'full';
+      await setPublished(c2, true);
+    }
   });
 });

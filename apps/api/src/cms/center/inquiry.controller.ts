@@ -6,7 +6,9 @@
  *
  *   POST /api/public/site/inquiries        JSON → 200 {ok: true}
  *        403 inquiry_origin (a cross-site / opaque Origin), 422 inquiry_invalid (`details.issues`; consent required),
- *        400 form_rejected (`details.reason`: `expired` time trap, or `missing` — the JSON post needs one), 429
+ *        400 form_rejected (`details.reason`: `expired` time trap, `missing` — the JSON post needs one —, or
+ *        `site_off`: the center's site is not live — never published, taken down, or answering its 503 page — so its
+ *        host takes no request and notifies nobody), 429
  *        inquiry_rate_limited (the DB-counted limits); a bot (honeypot, forged or too-fast time trap) gets exactly the
  *        success answer and nothing is stored (inquiries.service.ts).
  *   POST /api/public/site/inquiries/form   the no-JS form post (urlencoded, the same field names; `consent` = on / 1 /

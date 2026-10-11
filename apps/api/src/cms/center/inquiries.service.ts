@@ -9,6 +9,9 @@
  *    a JSON post WITHOUT a token is refused the same way (`reason: 'missing'`: the JSON intake is site.js's, which
  *    fetches a token first and posts once more with a fresh one); the no-JS form post has no token and is accepted
  *    without one (the honeypot and the DB-counted limits still apply);
+ *  - open only while the center's public site is live (site_publications.published, and the site available: not the
+ *    503 page of a locked / suspended center); otherwise 400 form_rejected (`reason: 'site_off'`) and nothing is
+ *    stored — a center without a website has no public form, so its host never takes requests that notify its staff;
  *  - consent «أوافق على أن يتواصل معي المركز بخصوص هذا الطلب» is required (422 inquiry_invalid);
  *  - limits COUNTED IN THE DATABASE (site_inquiries itself, so they survive restarts and hold across API processes):
  *    SITE_INQUIRY_LIMITS.perHostIpPerHour per daily-salted ip hash within this center ("per host": the center's own
@@ -27,17 +30,19 @@
  * requests 12 months after closing (daily, per center).
  */
 import { Injectable } from '@nestjs/common';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { SITE_INQUIRY_LIMITS, type SiteInquiryKind, type SiteInquiryStudentPrefill } from '@ecms/shared';
 import { checkFormToken, honeypotFilled } from '../../commerce/common/form-guard.js';
 import { ipHash } from '../../commerce/common/keys.js';
-import { currentTenant, queueAfterCommit, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
+import { currentTenant, pconn, queueAfterCommit, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
+import { sitePublications } from '../../db/platform.schema.js';
 import type { TenantConn } from '../../db/types.js';
 import { one, rows } from '../../modules/billing/sql.js';
 import { invalidateBadgeCache } from '../../modules/notifications/badge-cache.js';
 import { notify } from '../../modules/notifications/bus.js';
 import { registerHooks, type Values } from '../../registry/hooks.js';
 import { cmsError } from '../errors.js';
+import { centerSiteAvailability } from './availability.js';
 import { siteAudit } from './common.js';
 import { siteError } from './errors.js';
 import type { InquiryInput } from './schemas.js';
@@ -71,6 +76,12 @@ export function limitAddress(ip: string | null | undefined): string | null {
   return `${groups.slice(0, 4).map((g) => (parseInt(g || '0', 16) || 0).toString(16)).join(':')}::/64`;
 }
 
+/** Whether the center's public site is live (platform `site_publications.published`). */
+async function sitePublished(tenantId: number): Promise<boolean> {
+  const [row] = await pconn().select({ published: sitePublications.published }).from(sitePublications).where(eq(sitePublications.tenantId, tenantId)).limit(1);
+  return row?.published === true;
+}
+
 /** Refresh the «طلبات الالتحاق» badge counts of `tenantId` once the current transaction committed. */
 function badgesAfterCommit(tenantId: number): void {
   const run = () => invalidateBadgeCache(tenantId);
@@ -91,6 +102,9 @@ export class SiteInquiriesService {
     if (verdict === 'expired') throw siteError('form_rejected', { reason: 'expired' });
     if (verdict === 'missing' && via === 'json') throw siteError('form_rejected', { reason: 'missing' });
     const t = currentTenant();
+    // the intake is open exactly while the public site is: a center that never published one (or took it down), or
+    // whose site answers the 503 page, has no form anywhere — its host must not take requests that notify its staff
+    if (!centerSiteAvailability(t).available || !(await sitePublished(t.id))) throw siteError('form_rejected', { reason: 'site_off' });
     const ih = ipHash(limitAddress(ip), now);
     await runInTx(async (tx) => {
       // one submission at a time per address and per phone (always in this order: no deadlock), so parallel posts
