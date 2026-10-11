@@ -320,6 +320,9 @@ export class CenterPagesService {
         // the older pages and layout; today's data, domain and archive (never a hidden group or a withdrawn consent back)
         return rollbackSnapshot(t.id, async (prev) => {
           const pages = prev.pages.filter((p) => !archived.has(p.id));
+          // the pages follow the snapshot put back, or the builder would show the wrong version as live and the next
+          // publish (any page, the settings) would rebuild the snapshot from it and put it back on the site
+          await this.followSnapshot(tx, pages);
           const base: CenterSitePayload = { ...prev, pages, settings: { ...prev.settings, header: liveHeader(prev.settings.header, pages) } };
           const data = await rebuildSnapshotData(tx, base, settings);
           return {
@@ -344,6 +347,43 @@ export class CenterPagesService {
       const w = await this.rebuild(tx, t, settings); // last: the platform write commits before this transaction
       return { versionNo: w.version, publishedAt: w.publishedAt, siteVersion: w.version, payloadBytes: w.payloadBytes };
     });
+  }
+
+  /**
+   * A rollback's pages, on the tenant side: each page of the snapshot put back points at the version it shows (matched
+   * by its publish time; its title too), a page published since — absent from it — is a draft again. Drafts are kept
+   * as they are: what a re-pointed page's draft said about its own fields stays pending in `_meta`.
+   */
+  private async followSnapshot(tx: TenantConn, live: readonly CenterSitePayload['pages'][number][]): Promise<void> {
+    const wanted = new Map(live.map((p) => [p.id, p]));
+    const list = await tx.select().from(sitePages).where(ne(sitePages.status, 'archived')).for('update');
+    for (const page of list) {
+      const want = wanted.get(page.id);
+      if (!want) {
+        if (!isLive(page)) continue;
+        // published after the snapshot put back: not live any more (its draft, and its own fields, stay)
+        const meta = draftMeta(page);
+        const { _meta: _pending, ...draft } = page.draft as StoredDraft;
+        await tx.update(sitePages).set({ ...meta, draft, publishedVersionId: null, status: 'draft', updatedAt: sql`now()` }).where(eq(sitePages.id, page.id));
+        await siteAudit(tx, 'site-page', page.id, 'update', { publishedVersionId: [page.publishedVersionId, null] });
+        continue;
+      }
+      const [v] = await rows<{ id: number; title: L | null }>(tx, sql`
+        select id, doc -> 'title' as title from site_page_versions
+        where page_id = ${page.id} and abs(extract(epoch from published_at) - extract(epoch from ${want.publishedAt}::timestamptz)) < 0.001
+        order by id desc limit 1`);
+      if (!v || Number(v.id) === page.publishedVersionId) continue;
+      const meta = draftMeta(page);
+      const title = v.title && typeof v.title === 'object' ? v.title : page.title;
+      const cols = { ...columnsMeta(page), title };
+      const pending: Partial<PageMeta> = {};
+      for (const k of META_KEYS) if (!same(meta[k], cols[k])) (pending as Record<string, unknown>)[k] = meta[k];
+      const { _meta: _old, ...draft } = page.draft as StoredDraft;
+      const nextDraft: StoredDraft = Object.keys(pending).length ? { ...draft, _meta: pending } : draft;
+      await tx.update(sitePages).set({ title, draft: nextDraft, publishedVersionId: Number(v.id), status: 'published', updatedAt: sql`now()` })
+        .where(eq(sitePages.id, page.id));
+      await siteAudit(tx, 'site-page', page.id, 'update', { publishedVersionId: [page.publishedVersionId, Number(v.id)] });
+    }
   }
 
   /**

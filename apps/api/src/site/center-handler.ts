@@ -150,9 +150,18 @@ export function createCenterSiteHandler(deps: CenterHandlerDeps): CenterSiteHand
     return { assets: { css: c.css, js: c.js }, fontPreloads: fonts };
   };
 
-  const originOf = (m: CenterModel, hostHeader: string): string => {
+  /**
+   * The site's origin: the canonical domain of the snapshot only while it is still a verified domain of THIS center
+   * (the snapshot keeps the one of its publish: a domain removed since — and maybe verified by another center — must
+   * never stay the canonical URL, the sitemap's or the OG origin of these pages), else the `<slug>` subdomain.
+   */
+  const originOf = async (m: CenterModel, hostHeader: string): Promise<string> => {
     if (!deps.production) return `http://${hostHeader}`;
-    return `https://${m.canonicalDomain ?? `${m.slug}.${deps.tenantBaseDomain}`}`;
+    if (m.canonicalDomain) {
+      const owner = await hosts.fetch(m.canonicalDomain).catch(() => undefined);
+      if (owner && 'center' in owner && owner.center.tenantId === m.tenantId) return `https://${m.canonicalDomain}`;
+    }
+    return `https://${m.slug}.${deps.tenantBaseDomain}`;
   };
   const platformOrigin = deps.production ? `https://${deps.platformHost}` : `http://${deps.platformHost}`;
 
@@ -197,12 +206,13 @@ export function createCenterSiteHandler(deps: CenterHandlerDeps): CenterSiteHand
     if (!site.stamp.published || !site.model || !site.payload) return null;
     const m = site.model;
     const payload = site.payload;
-    const origin = originOf(m, req.hostHeader);
+    const origin = await originOf(m, req.hostHeader);
 
     if (trailing) {
       return { status: 301, headers: { ...TEXT, Location: path + (req.search ? `?${req.search}` : ''), 'Cache-Control': REVALIDATE, [SITE_RENDERER_HEADER]: SITE_RENDERER_VALUE }, body: '' };
     }
-    const keyBase = `c|${deps.production ? `t${m.tenantId}` : req.hostHeader}|v${site.stamp.version}:${site.stamp.dataRefreshedAt ?? ''}`;
+    // the origin is in the key: the pages name it (canonical, sitemap, OG), and it changes when the canonical domain goes
+    const keyBase = `c|${deps.production ? `t${m.tenantId}|${origin}` : req.hostHeader}|v${site.stamp.version}:${site.stamp.dataRefreshedAt ?? ''}`;
     if (path === '/robots.txt') {
       return respond(req, `${keyBase}|robots`, () => ({ status: 200, headers: { ...TEXT, 'Cache-Control': REVALIDATE }, body: robotsTxt('center', origin) }));
     }
@@ -263,6 +273,10 @@ export function createCenterSiteHandler(deps: CenterHandlerDeps): CenterSiteHand
   };
 
   return {
+    purge(tenantId: number) {
+      for (const [host, e] of hosts.entries()) if ('center' in e && e.center.tenantId === tenantId) hosts.delete(host);
+      deps.payloads.delete(tenantId);
+    },
     async answer(req) {
       try {
         return await answer(req);

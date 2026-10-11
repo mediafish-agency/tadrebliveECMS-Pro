@@ -70,6 +70,18 @@ async function ownerWithMock(browser: Browser, viewport = { width: 1440, height:
   return { ctx, page, site };
 }
 
+/** «تفعيل الموقع» + «نشر الموقع» (on) or «تفعيل الموقع» off, through A5's API; waits until the site is (not) live. */
+async function siteLive(on: boolean): Promise<void> {
+  const s = await centerApi.get<{ draftRev: number }>(API.website.settings);
+  const saved = await centerApi.raw('PUT', API.website.settings, { enabled: on }, { 'If-Match': `"${s.draftRev}"` });
+  expect(saved.ok(), await saved.text()).toBe(true);
+  if (on) {
+    const pub = await centerApi.raw('POST', API.website.publish, {});
+    expect(pub.ok(), await pub.text()).toBe(true);
+  }
+  await expect.poll(async () => (await centerApi.get<CenterSiteStatus>(API.website.status)).published).toBe(on);
+}
+
 /** Waits for the editor's autosave to answer. */
 async function saved(page: Page): Promise<void> {
   await expect(page.getByTestId(TID.cms.saved)).toBeVisible({ timeout: 15_000 });
@@ -264,10 +276,16 @@ test.describe('B. the builder against A5\'s website API', () => {
     // as site.js posts it: the time-trap token fetched when the form shows, the post at least 3 s later
     const { token } = (await (await request.get(`${center.url}${API.publicSite.formToken}`)).json()) as { token: string };
     await new Promise((done) => setTimeout(done, 3_500));
-    const res = await request.post(`${center.url}${API.publicSite.inquiries}`, {
+    const post = () => request.post(`${center.url}${API.publicSite.inquiries}`, {
       headers: { Origin: center.url, 'Content-Type': 'application/json' },
       data: { kind: 'registration', studentName: 'يوسف أحمد', phone: phone.local, lang: 'ar', consent: true, website: '', formToken: token },
     });
+    // the intake is open only while the site is live: refused now (the previous test switched it off)…
+    const off = await post();
+    expect(off.status(), await off.text()).toBe(400);
+    // …and taken while it is published
+    await siteLive(true);
+    const res = await post().finally(() => siteLive(false));
     expect(res.status(), await res.text()).toBeLessThan(300);
     const { page, ctx } = await freshPage(browser, { platform: t.platformUrl });
     await signInUi(page, center.url, center.ownerPhone, center.ownerPassword);

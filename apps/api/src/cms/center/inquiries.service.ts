@@ -9,13 +9,17 @@
  *    a JSON post WITHOUT a token is refused the same way (`reason: 'missing'`: the JSON intake is site.js's, which
  *    fetches a token first and posts once more with a fresh one); the no-JS form post has no token and is accepted
  *    without one (the honeypot and the DB-counted limits still apply);
+ *  - open only while the center's public site is live (site_publications.published, and the site available: not the
+ *    503 page of a locked / suspended center); otherwise 400 form_rejected (`reason: 'site_off'`) and nothing is
+ *    stored — a center without a website has no public form, so its host never takes requests that notify its staff;
  *  - consent «أوافق على أن يتواصل معي المركز بخصوص هذا الطلب» is required (422 inquiry_invalid);
  *  - limits COUNTED IN THE DATABASE (site_inquiries itself, so they survive restarts and hold across API processes):
  *    SITE_INQUIRY_LIMITS.perHostIpPerHour per daily-salted ip hash within this center ("per host": the center's own
  *    database; all its hosts share it) and perPhonePerDay per mobile — both answer the same 429 inquiry_rate_limited,
  *    so a caller cannot tell which one it hit (an IPv6 address counts by its /64: limitAddress); one submission per
  *    address and per phone at a time (advisory locks); past CENTER_HOURLY_CAP requests an hour (a flood from many
- *    addresses) the rest are kept as «غير جاد» without a notification;
+ *    addresses) the rest are kept as «غير جاد» without a notification, and past CENTER_HOURLY_STORE_CAP none is kept
+ *    (the same answer);
  *  - a course is named by its public slug (never a group id); an unknown slug, grade or subject is dropped silently
  *    (the answer never says what exists);
  *  - the row, an audit row (no personal data in it) and the `inquiry.new` notification (users with
@@ -27,17 +31,19 @@
  * requests 12 months after closing (daily, per center).
  */
 import { Injectable } from '@nestjs/common';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { SITE_INQUIRY_LIMITS, type SiteInquiryKind, type SiteInquiryStudentPrefill } from '@ecms/shared';
 import { checkFormToken, honeypotFilled } from '../../commerce/common/form-guard.js';
 import { ipHash } from '../../commerce/common/keys.js';
-import { currentTenant, queueAfterCommit, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
+import { currentTenant, pconn, queueAfterCommit, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
+import { sitePublications } from '../../db/platform.schema.js';
 import type { TenantConn } from '../../db/types.js';
 import { one, rows } from '../../modules/billing/sql.js';
 import { invalidateBadgeCache } from '../../modules/notifications/badge-cache.js';
 import { notify } from '../../modules/notifications/bus.js';
 import { registerHooks, type Values } from '../../registry/hooks.js';
 import { cmsError } from '../errors.js';
+import { centerSiteAvailability } from './availability.js';
 import { siteAudit } from './common.js';
 import { siteError } from './errors.js';
 import type { InquiryInput } from './schemas.js';
@@ -55,6 +61,13 @@ const CLOSING = new Set(['closed', 'spam', 'enrolled']);
 export const CENTER_HOURLY_CAP = 60;
 
 /**
+ * Requests a center STORES per hour at most: past it (a flood from many addresses and made-up mobiles, which the
+ * per-address and per-phone limits do not bound) a request is answered like any other and nothing is kept, so the
+ * table — on the shared database server — cannot be grown without bound.
+ */
+export const CENTER_HOURLY_STORE_CAP = 300;
+
+/**
  * The address the per-address limit counts: an IPv4 address as it is, an IPv6 one by its /64 (one subscriber's block:
  * a client rotating addresses inside it is still one client). null without an address.
  */
@@ -69,6 +82,12 @@ export function limitAddress(ip: string | null | undefined): string | null {
   const t = tail === undefined ? [] : tail ? tail.split(':') : [];
   const groups = tail === undefined ? h : [...h, ...Array<string>(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t];
   return `${groups.slice(0, 4).map((g) => (parseInt(g || '0', 16) || 0).toString(16)).join(':')}::/64`;
+}
+
+/** Whether the center's public site is live (platform `site_publications.published`). */
+async function sitePublished(tenantId: number): Promise<boolean> {
+  const [row] = await pconn().select({ published: sitePublications.published }).from(sitePublications).where(eq(sitePublications.tenantId, tenantId)).limit(1);
+  return row?.published === true;
 }
 
 /** Refresh the «طلبات الالتحاق» badge counts of `tenantId` once the current transaction committed. */
@@ -91,8 +110,11 @@ export class SiteInquiriesService {
     if (verdict === 'expired') throw siteError('form_rejected', { reason: 'expired' });
     if (verdict === 'missing' && via === 'json') throw siteError('form_rejected', { reason: 'missing' });
     const t = currentTenant();
+    // the intake is open exactly while the public site is: a center that never published one (or took it down), or
+    // whose site answers the 503 page, has no form anywhere — its host must not take requests that notify its staff
+    if (!centerSiteAvailability(t).available || !(await sitePublished(t.id))) throw siteError('form_rejected', { reason: 'site_off' });
     const ih = ipHash(limitAddress(ip), now);
-    await runInTx(async (tx) => {
+    const stored = await runInTx(async (tx): Promise<boolean> => {
       // one submission at a time per address and per phone (always in this order: no deadlock), so parallel posts
       // cannot both pass a count
       if (ih) await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`site_inquiry_ip:${ih}`}))`);
@@ -107,7 +129,8 @@ export class SiteInquiriesService {
         throw siteError('inquiry_rate_limited');
       }
       // a flood from many addresses: past the center's hourly cap, requests are kept as «غير جاد» (closed now, so the
-      // retention purges them) and nobody is notified — the answer stays the same
+      // retention purges them) and nobody is notified; past the storage cap none is kept — the answer stays the same
+      if (Number(c?.perCenter ?? 0) >= CENTER_HOURLY_STORE_CAP) return false;
       const flood = Number(c?.perCenter ?? 0) >= CENTER_HOURLY_CAP;
       const refs = await this.resolveRefs(tx, input);
       const row = await one<{ id: number }>(tx, sql`
@@ -120,14 +143,15 @@ export class SiteInquiriesService {
         returning id`);
       const id = Number(row!.id);
       await siteAudit(tx, 'site-inquiry', id, 'create', { kind: [null, input.kind], sourcePath: [null, input.sourcePath], ...(flood ? { status: [null, 'spam'] as [unknown, unknown] } : {}) });
-      if (flood) return;
+      if (flood) return true;
       await notify({
         kind: 'inquiry.new', params: { inquiryId: id, name: input.studentName, kind: input.kind satisfies SiteInquiryKind }, link: `/m/site-inquiry/${id}`,
         ref: { inquiryId: id }, audience: { perms: ['site-inquiry:read'], excludeTeacherLimited: true }, actorId: null,
       });
       badgesAfterCommit(t.id);
+      return true;
     });
-    return 'stored';
+    return stored ? 'stored' : 'ignored';
   }
 
   /** The course / grade / subject a request names, only when they exist (a published course's slug → its group). */

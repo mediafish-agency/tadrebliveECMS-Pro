@@ -281,7 +281,10 @@ esac
 import { writeFileSync } from 'node:fs';
 setTimeout(() => createServer((req, res) => res.writeHead(${o.healthy === false ? 500 : 200}).end('{"ok":${o.healthy !== false}}'))
   .listen(Number(process.env.FAKE_API_PORT), '127.0.0.1', () => writeFileSync(process.env.FAKE + '/api-listening', String(Date.now()))), ${o.apiDelayMs ?? 0});\n`);
-    writeFileSync(join(api, 'cli/migrate.js'), `process.exit(${o.migrateFails ? 1 : 0});\n`);
+    // the migrations: each run logged with the release it ran from (its working directory) and its arguments
+    writeFileSync(join(api, 'cli/migrate.js'), `import { appendFileSync } from 'node:fs';
+if (process.env.FAKE) appendFileSync(process.env.FAKE + '/migrate.log', process.cwd().replace(/\\/api$/, '') + ' ' + process.argv.slice(2).join(' ') + '\\n');
+process.exit(${o.migrateFails ? 1 : 0});\n`);
     if (o.media !== false) {
       mkdirSync(join(api, 'core/media'), { recursive: true });
       writeFileSync(join(api, 'core/media/media.module.js'), 'export {};\n');
@@ -474,6 +477,45 @@ createServer((req, res) => {
     expect(current()).toBe(before);
     // neither release stays behind (a later --rollback never picks one that failed)
     expect(newest()).toBe(before);
+  });
+
+  it('every way back runs the target release\'s own migrate --all: an older release\'s jobs skip a center whose schema version is not theirs', async () => {
+    // migrate.js stamps tenants.schema_version with ITS newest migration; the jobs of a release (monthly billing, the
+    // attendance sweep, LMS sync) take only the centers stamped with exactly theirs. After this release's migrate, an
+    // older release put back (rolled back by hand, by a failed deploy, or left live by a failed migration) would skip
+    // every center until the next deploy — so the way back re-stamps with that release's own migrate (a no-op on the
+    // schema: it is behind the database, and the migrations are expand-only)
+    const log = join(dir, 'migrate.log');
+    const migrations = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').filter(Boolean) : []);
+    const before = current();
+    rmSync(log, { force: true });
+    const r = await run(['--skip-build'], { healthy: false });
+    expect(r.status).toBe(1);
+    expect(current()).toBe(before);
+    expect(migrations().map((l) => l.split(' ')[0])).toEqual([expect.stringMatching(/\/releases\/\d{14}$/), before]);
+    expect(migrations()[1]).toBe(`${before} --all`);
+    expect(r.out).toContain(`schema versions re-stamped by ${before}`);
+
+    rmSync(log, { force: true });
+    const m = await run(['--skip-build'], { migrateFails: true });
+    expect(m.out).toContain('MIGRATION FAILED');
+    expect(migrations().at(-1)).toBe(`${before} --all`); // the live release re-stamps what did apply
+
+    const ok = await run(['--skip-build']);
+    expect(ok.status, ok.out).toBe(0);
+    const live = current();
+    rmSync(log, { force: true });
+    const back = await run(['--rollback']);
+    expect(back.status, back.out).toBe(0);
+    expect(current()).toBe(before);
+    expect(migrations()).toEqual([`${before} --all`]);
+    // a re-stamp that fails never blocks the way back (it says so)
+    makeRelease(live, { migrateFails: true });
+    rmSync(log, { force: true });
+    const fwd = await run(['--rollback', live.split('/').pop()!]);
+    expect(fwd.status, fwd.out).toBe(0);
+    expect(current()).toBe(live);
+    expect(fwd.out).toContain('! WARN the schema versions were not re-stamped');
   });
 
   it('pre-flight: Caddy routes to ecms-site but its unit is not installed → refused before anything is uploaded', async () => {

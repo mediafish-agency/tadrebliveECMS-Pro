@@ -117,6 +117,20 @@ describe('the center-host seam: fail-open', () => {
     expect(h.body).toBe('');
   });
 
+  it('a long link (a campaign URL) is a center\'s page or the SPA index as before, never a 414; the platform keeps its 414', async () => {
+    const long = `/?utm_source=facebook&fbclid=${'IwAR'.repeat(560)}`;
+    mode = 'answer';
+    const page = await call(long);
+    expect([page.status, page.body]).toEqual([200, '<p>center site</p>']);
+    mode = 'null';
+    expectFallback(await call(long));
+    // an over-long PATH never reaches the handler: the fallback, as before Phase 3
+    const before = seen.length;
+    expectFallback(await call(`/p/${'a'.repeat(2100)}`));
+    expect(seen.length).toBe(before);
+    expect((await call(long, PLATFORM)).status).toBe(414);
+  });
+
   it('the fallback carries the SPA index\'s weak ETag: a revalidation of a center\'s `/` is a 304', async () => {
     mode = 'null';
     const first = await call('/');

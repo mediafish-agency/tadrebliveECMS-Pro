@@ -1351,6 +1351,29 @@ Then the WPs' contract requests:
 - **Deploy (Phase 3 code):** platform 0007 + tenant 0013 (expand-only), markers `admin-base-capable center-sites`, no
   env change; the center-site switch stays OFF (`(centers)` = `import prod center`) — OPS §2.2 / §4.7 / §12.5.
 
+### Phase 3 independent review (`saas-p3-review`, from `saas-p3-int` 3058d84)
+
+Contract changes made by the review's fixes (each with its failing test first):
+- **The inquiry intake is open only while the center's site is live** (`site_publications.published` and
+  `centerSiteAvailability().available`): otherwise 400 `form_rejected` `{reason: 'site_off'}` (the no-JS form: 303
+  `?error=rejected`), nothing stored, nobody notified. **`CENTER_HOURLY_STORE_CAP`** (300 an hour per center): past it a
+  request gets the success answer and nothing is stored (past `CENTER_HOURLY_CAP` they are still kept as «غير جاد»).
+- **CSV exports** neutralize formula cells (`registry/export/columns.ts neutralizeFormula`: a leading `'` before `=`, `@`,
+  tab, CR, and `+` / `-` unless a plain number) — the inquiries and leads are typed by anyone.
+- **ecms-site:** the canonical domain of a snapshot is used only while it still resolves (a verified `tenant_domains`
+  row) to the same center, else the `<slug>` subdomain (the origin is in the HTML key); on a center host the 2048 cap
+  applies to the PATH only (a long campaign link is the page, or the SPA as before — never a 414);
+  **`CenterSiteHandler.purge?(tenantId)`** (seam, optional) forgets the center's host entries and snapshot, called by
+  `/__site/purge {scope: 't:<id>'}` — a lock / unlock shows at once.
+- **A rollback sticks** (`publishSite({rollback: true})`): the pages follow the snapshot put back — each points at the
+  version it shows (matched by its publish time), a page published since is a draft again, drafts kept — so the
+  builder shows what is live and the next publish never puts the rolled-back version back.
+- **The data refresher** writes a too-large refresh without its additions (the courses / teachers already live, as
+  they are now: every removal applies) and raises the ops alert **`site_payload_full`** (subject `t:<id>`).
+- **`scripts/deploy.sh`:** every way back (`--rollback`, the automatic rollback, a failed migration) first runs the
+  target release's own `migrate --all` (re-stamps `tenants.schema_version`; a release's jobs take only the centers
+  stamped with exactly theirs — ffe4a7f's included). docs/OPS.md §5.
+
 ### Phase 3 work-package ownership (exclusive; everything else read-only)
 | WP | Owns | Notes |
 |---|---|---|

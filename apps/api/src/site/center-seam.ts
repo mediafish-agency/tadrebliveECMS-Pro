@@ -43,6 +43,11 @@ export interface CenterAnswer {
 export interface CenterSiteHandler {
   /** The answer for a center-host request, or null = the fail-open fallback (today's behaviour). */
   answer(req: CenterSiteRequest): Promise<CenterAnswer | null>;
+  /**
+   * `/__site/purge {scope: 't:<id>'}` (server.ts): forget everything cached of this center — its snapshot AND its hosts
+   * (the status / access the 503 page depends on: the refresher's availability watch purges on a change). Optional.
+   */
+  purge?(tenantId: number): void;
 }
 
 /** A handler that never answers: everything falls back (ecms-site as before Phase 3). */
