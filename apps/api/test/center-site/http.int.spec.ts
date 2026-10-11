@@ -25,7 +25,7 @@ import { API, cmsRevTag, type CenterSiteSettingsDto, type NavBadges } from '@ecm
 import { AuthModule } from '../../src/auth/auth.module.js';
 import { TokenService } from '../../src/auth/token.service.js';
 import { CenterSiteModule } from '../../src/cms/center/center-site.module.js';
-import { CENTER_HOURLY_CAP, limitAddress, purgeClosedInquiries } from '../../src/cms/center/inquiries.service.js';
+import { CENTER_HOURLY_CAP, CENTER_HOURLY_STORE_CAP, limitAddress, purgeClosedInquiries } from '../../src/cms/center/inquiries.service.js';
 import { issueFormToken } from '../../src/commerce/common/form-guard.js';
 import { AllExceptionsFilter } from '../../src/core/http/all-exceptions.filter.js';
 import { configureApp } from '../../src/core/http/app-setup.js';
@@ -275,6 +275,20 @@ describe.skipIf(!env.up)('A5 center site over HTTP', () => {
     expect(row.closed_at).not.toBeNull();
     const notified = (await c2.db.execute(sql`select count(*)::int as n from notifications where kind = 'inquiry.new' and (params ->> 'inquiryId')::int = ${row.id}`)).rows[0] as { n: number };
     expect(notified.n).toBe(0);
+  });
+
+  it('a flood past the storage cap stores nothing more: the table cannot be grown without bound (same answer)', async () => {
+    // per-address and per-phone limits do not bound a flood from many addresses (an IPv6 /48 holds 65 536 /64s) with
+    // random valid mobiles: past the hourly cap rows are kept as «غير جاد», and past CENTER_HOURLY_STORE_CAP none are kept
+    await c2.db.execute(sql`
+      insert into site_inquiries (kind, status, closed_at, student_name, phone_e164, consent, ip_hash)
+      select 'inquiry', 'spam', now(), 'زائر ' || g, '+2011' || lpad(g::text, 8, '0'), '{}'::jsonb, md5('s' || g::text)
+      from generate_series(1, ${CENTER_HOURLY_STORE_CAP}) g`);
+    const before = await rowsCount(c2);
+    const r = await call('POST', API.publicSite.inquiries, { body: inquiry(), ip: '2001:db8:77:1::5', center: 2 });
+    expect([r.status, r.json]).toEqual([200, { ok: true }]);
+    expect(await rowsCount(c2)).toBe(before);
+    await c2.db.execute(sql`delete from site_inquiries where ip_hash like '%' and student_name like 'زائر %' and phone_e164 like '+2011%'`);
   });
 
   it('the per-address limit counts an IPv6 address by its /64', () => {

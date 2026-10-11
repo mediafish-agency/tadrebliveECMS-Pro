@@ -18,7 +18,8 @@
  *    database; all its hosts share it) and perPhonePerDay per mobile — both answer the same 429 inquiry_rate_limited,
  *    so a caller cannot tell which one it hit (an IPv6 address counts by its /64: limitAddress); one submission per
  *    address and per phone at a time (advisory locks); past CENTER_HOURLY_CAP requests an hour (a flood from many
- *    addresses) the rest are kept as «غير جاد» without a notification;
+ *    addresses) the rest are kept as «غير جاد» without a notification, and past CENTER_HOURLY_STORE_CAP none is kept
+ *    (the same answer);
  *  - a course is named by its public slug (never a group id); an unknown slug, grade or subject is dropped silently
  *    (the answer never says what exists);
  *  - the row, an audit row (no personal data in it) and the `inquiry.new` notification (users with
@@ -58,6 +59,13 @@ const CLOSING = new Set(['closed', 'spam', 'enrolled']);
 
 /** Requests a center takes per hour before the rest of the hour's are kept as «غير جاد» without a notification. */
 export const CENTER_HOURLY_CAP = 60;
+
+/**
+ * Requests a center STORES per hour at most: past it (a flood from many addresses and made-up mobiles, which the
+ * per-address and per-phone limits do not bound) a request is answered like any other and nothing is kept, so the
+ * table — on the shared database server — cannot be grown without bound.
+ */
+export const CENTER_HOURLY_STORE_CAP = 300;
 
 /**
  * The address the per-address limit counts: an IPv4 address as it is, an IPv6 one by its /64 (one subscriber's block:
@@ -106,7 +114,7 @@ export class SiteInquiriesService {
     // whose site answers the 503 page, has no form anywhere — its host must not take requests that notify its staff
     if (!centerSiteAvailability(t).available || !(await sitePublished(t.id))) throw siteError('form_rejected', { reason: 'site_off' });
     const ih = ipHash(limitAddress(ip), now);
-    await runInTx(async (tx) => {
+    const stored = await runInTx(async (tx): Promise<boolean> => {
       // one submission at a time per address and per phone (always in this order: no deadlock), so parallel posts
       // cannot both pass a count
       if (ih) await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`site_inquiry_ip:${ih}`}))`);
@@ -121,7 +129,8 @@ export class SiteInquiriesService {
         throw siteError('inquiry_rate_limited');
       }
       // a flood from many addresses: past the center's hourly cap, requests are kept as «غير جاد» (closed now, so the
-      // retention purges them) and nobody is notified — the answer stays the same
+      // retention purges them) and nobody is notified; past the storage cap none is kept — the answer stays the same
+      if (Number(c?.perCenter ?? 0) >= CENTER_HOURLY_STORE_CAP) return false;
       const flood = Number(c?.perCenter ?? 0) >= CENTER_HOURLY_CAP;
       const refs = await this.resolveRefs(tx, input);
       const row = await one<{ id: number }>(tx, sql`
@@ -134,14 +143,15 @@ export class SiteInquiriesService {
         returning id`);
       const id = Number(row!.id);
       await siteAudit(tx, 'site-inquiry', id, 'create', { kind: [null, input.kind], sourcePath: [null, input.sourcePath], ...(flood ? { status: [null, 'spam'] as [unknown, unknown] } : {}) });
-      if (flood) return;
+      if (flood) return true;
       await notify({
         kind: 'inquiry.new', params: { inquiryId: id, name: input.studentName, kind: input.kind satisfies SiteInquiryKind }, link: `/m/site-inquiry/${id}`,
         ref: { inquiryId: id }, audience: { perms: ['site-inquiry:read'], excludeTeacherLimited: true }, actorId: null,
       });
       badgesAfterCommit(t.id);
+      return true;
     });
-    return 'stored';
+    return stored ? 'stored' : 'ignored';
   }
 
   /** The course / grade / subject a request names, only when they exist (a published course's slug → its group). */
