@@ -9,14 +9,12 @@
  *        «إعادة التحميل»;
  *     4. the teachers' and groups' public sides; the settings (404 / 503 texts);
  *     5. permissions (real API, no mock): the secretary lands on «طلبات الالتحاق», a teacher sees nothing of the website.
- *  B. NEEDS A5 (the real website API; skipped while /api/website/status answers 501): starter → edit → publish → the
- *     site is published; the inquiry intake reaches «طلبات الالتحاق» and «تسجيل طالب جديد بهذه البيانات» opens the
- *     student form prefilled; a missing consent is refused by the server.
+ *  B. against A5's real website API: starter → edit → publish → the site is published; the inquiry intake (with its
+ *     time-trap token) reaches «طلبات الالتحاق» and «تسجيل طالب جديد بهذه البيانات» opens the student form prefilled;
+ *     a missing consent is refused by the server.
  *
- * Runs in the `chromium` project (playwright.config.ts). On the front door:
- *   E2E_PLATFORM_URL=http://ecms.localhost:<door> E2E_PLATFORM_EMAIL=admin@e2e.local E2E_PLATFORM_PASSWORD='E2e#Owner2026' \
- *   npx playwright test --project=chromium e2e/website.spec.ts
- * (integration: add `website` to playwright.config.ts BOTH so the front-door project runs it too.)
+ * Runs in both projects (playwright.config.ts BOTH): `chromium` on the dev servers, `front-door` on the door
+ * (`npx playwright test --project=front-door e2e/website.spec.ts`, docs/QA.md).
  */
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { API, TID, type CenterSitePageListItem, type CenterSiteStatus } from '@ecms/shared';
