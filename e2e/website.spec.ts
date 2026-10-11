@@ -263,9 +263,12 @@ test.describe('B. the builder against A5\'s website API (NEEDS A5)', () => {
 
   test('an inquiry from the site reaches «طلبات الالتحاق»; «تسجيل طالب جديد بهذه البيانات» opens the student form prefilled', async ({ browser, request }) => {
     const phone = uniqueMobile();
+    // as site.js posts it: the time-trap token fetched when the form shows, the post at least 3 s later
+    const { token } = (await (await request.get(`${center.url}${API.publicSite.formToken}`)).json()) as { token: string };
+    await new Promise((done) => setTimeout(done, 3_500));
     const res = await request.post(`${center.url}${API.publicSite.inquiries}`, {
       headers: { Origin: center.url, 'Content-Type': 'application/json' },
-      data: { kind: 'registration', studentName: 'يوسف أحمد', phone: phone.local, lang: 'ar', consent: true, website: '' },
+      data: { kind: 'registration', studentName: 'يوسف أحمد', phone: phone.local, lang: 'ar', consent: true, website: '', formToken: token },
     });
     expect(res.status(), await res.text()).toBeLessThan(300);
     const { page, ctx } = await freshPage(browser, { platform: t.platformUrl });

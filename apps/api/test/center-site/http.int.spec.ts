@@ -84,8 +84,10 @@ async function startApp(): Promise<void> {
 const tok: Record<string, string> = {};
 let seq = 0;
 const phone = () => `0101${String(1_000_000 + ++seq).slice(-7)}`;
+/** A JSON request as site.js posts it: with a time-trap token fetched 10 s before (the JSON intake requires one). */
 const inquiry = (o: Record<string, unknown> = {}) => ({
-  kind: 'registration', studentName: 'يوسف أحمد', guardianName: 'أحمد علي', phone: phone(), lang: 'ar', consent: true, sourcePath: '/register', ...o,
+  kind: 'registration', studentName: 'يوسف أحمد', guardianName: 'أحمد علي', phone: phone(), lang: 'ar', consent: true, sourcePath: '/register',
+  formToken: issueFormToken(new Date(Date.now() - 10_000)), ...o,
 });
 const rowsCount = async (c: Center) => Number(((await c.db.execute(sql`select count(*)::int as n from site_inquiries`)).rows[0] as { n: number }).n);
 
@@ -216,6 +218,14 @@ describe.skipIf(!env.up)('A5 center site over HTTP', () => {
     expect([expired.status, code(expired)]).toEqual([400, 'form_rejected']);
     const timed = await call('POST', API.publicSite.inquiries, { body: inquiry({ formToken: issueFormToken(new Date(Date.now() - 10_000)) }), ip: '203.0.113.25' });
     expect(timed.status).toBe(200);
+    // the JSON intake requires the time trap (site.js always fetches one, and posts once more with a fresh one on this
+    // answer); only the no-JS form post comes without one
+    const { formToken: _none, ...tokenless } = inquiry();
+    const missing = await call('POST', API.publicSite.inquiries, { body: tokenless, ip: '203.0.113.28' });
+    expect([missing.status, code(missing)]).toEqual([400, 'form_rejected']);
+    expect((missing.json as { details?: { reason?: string } }).details?.reason).toBe('missing');
+    const empty = await call('POST', API.publicSite.inquiries, { body: inquiry({ formToken: '' }), ip: '203.0.113.29' });
+    expect([empty.status, code(empty)]).toEqual([400, 'form_rejected']);
     const noConsent = await call('POST', API.publicSite.inquiries, { body: inquiry({ consent: false }), ip: '203.0.113.26' });
     expect([noConsent.status, code(noConsent)]).toEqual([422, 'inquiry_invalid']);
     const badPhone = await call('POST', API.publicSite.inquiries, { body: inquiry({ phone: '12345' }), ip: '203.0.113.26' });
@@ -269,10 +279,15 @@ describe.skipIf(!env.up)('A5 center site over HTTP', () => {
   });
 
   it('the no-JS form answers 303 back to its page', async () => {
+    // no time-trap token: a page without script cannot fetch one, and the form post is stored without it
     const form = { kind: 'inquiry', studentName: 'كريم حسن', phone: phone(), consent: 'on', sourcePath: '/contact?x=1#f', lang: 'ar' };
+    const before = await rowsCount(c1);
     const sent = await call('POST', API.publicSite.inquiriesForm, { form, ip: '192.0.2.40' });
     expect(sent.status).toBe(303);
     expect(sent.headers.get('location')).toBe('/contact?sent=1');
+    expect(await rowsCount(c1)).toBe(before + 1);
+    const stored = (await c1.db.execute(sql`select student_name from site_inquiries order by id desc limit 1`)).rows[0] as { student_name: string };
+    expect(stored.student_name).toBe('كريم حسن');
     const invalid = await call('POST', API.publicSite.inquiriesForm, { form: { ...form, phone: phone(), consent: '' }, ip: '192.0.2.41' });
     expect(invalid.headers.get('location')).toBe('/contact?error=invalid');
     const offsite = await call('POST', API.publicSite.inquiriesForm, { form: { ...form, phone: phone(), sourcePath: '//evil.example/x' }, ip: '192.0.2.42' });

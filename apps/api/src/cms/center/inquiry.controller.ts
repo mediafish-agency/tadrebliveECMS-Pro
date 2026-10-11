@@ -6,10 +6,11 @@
  *
  *   POST /api/public/site/inquiries        JSON → 200 {ok: true}
  *        403 inquiry_origin (a cross-site / opaque Origin), 422 inquiry_invalid (`details.issues`; consent required),
- *        400 form_rejected (an expired time trap), 429 inquiry_rate_limited (the DB-counted limits); a bot (honeypot,
- *        forged or too-fast time trap) gets exactly the success answer and nothing is stored (inquiries.service.ts).
+ *        400 form_rejected (`details.reason`: `expired` time trap, or `missing` — the JSON post needs one), 429
+ *        inquiry_rate_limited (the DB-counted limits); a bot (honeypot, forged or too-fast time trap) gets exactly the
+ *        success answer and nothing is stored (inquiries.service.ts).
  *   POST /api/public/site/inquiries/form   the no-JS form post (urlencoded, the same field names; `consent` = on / 1 /
- *        true) → 303 back to the form's page (`sourcePath`, same site only; `/contact` when absent) with `?sent=1`, or
+ *        true; no time-trap token: a page without script cannot fetch one) → 303 back to the form's page (`sourcePath`, same site only; `/contact` when absent) with `?sent=1`, or
  *        `?error=invalid | rate_limited | rejected`.
  * Both are throttled in memory on top of the DB-counted limits. A controller constructed without its service answers
  * 501 `not_implemented` (the p3-0 skeleton's answer).
@@ -60,7 +61,7 @@ export class SiteInquiryController {
       if (honeypotFilled(field(body, 'website'))) return { ok: true as const };
       const parsed = inquirySchema.safeParse(body ?? {});
       if (!parsed.success) throw siteError('inquiry_invalid', { issues: issuesOf(parsed.error.issues) });
-      await svc.submit(parsed.data, req!.ip ?? null);
+      await svc.submit(parsed.data, req!.ip ?? null, 'json');
       return { ok: true as const };
     })();
   }
@@ -82,7 +83,7 @@ export class SiteInquiryController {
         if (!parsed.success) outcome = 'error=invalid';
         else {
           try {
-            await svc.submit(parsed.data, req!.ip ?? null);
+            await svc.submit(parsed.data, req!.ip ?? null, 'form');
           } catch (e) {
             if (!(e instanceof HttpException)) throw e;
             const code = (e.getResponse() as { code?: string }).code;

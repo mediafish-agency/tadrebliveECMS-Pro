@@ -5,8 +5,10 @@
  * Intake (public, no sign-in; the only public site path that opens a tenant pool):
  *  - bots get the SAME answer as a person and nothing is stored: a filled honeypot `website`, a forged time-trap token
  *    or one posted faster than FORM_TOKEN_MIN_SEC (commerce/common/form-guard.ts); an EXPIRED token (a person who left
- *    the page open for hours) is refused with 400 form_rejected so the page can fetch a new one; no token at all (a
- *    no-JS form) is accepted;
+ *    the page open for hours) is refused with 400 form_rejected (`reason: 'expired'`) so the page can fetch a new one;
+ *    a JSON post WITHOUT a token is refused the same way (`reason: 'missing'`: the JSON intake is site.js's, which
+ *    fetches a token first and posts once more with a fresh one); the no-JS form post has no token and is accepted
+ *    without one (the honeypot and the DB-counted limits still apply);
  *  - consent «أوافق على أن يتواصل معي المركز بخصوص هذا الطلب» is required (422 inquiry_invalid);
  *  - limits COUNTED IN THE DATABASE (site_inquiries itself, so they survive restarts and hold across API processes):
  *    SITE_INQUIRY_LIMITS.perHostIpPerHour per daily-salted ip hash within this center ("per host": the center's own
@@ -42,6 +44,9 @@ import type { InquiryInput } from './schemas.js';
 
 export type InquiryOutcome = 'stored' | 'ignored';
 
+/** How a request came in: site.js's JSON post (a time-trap token required) or the no-JS form post (none possible). */
+export type InquiryChannel = 'json' | 'form';
+
 /** Statuses that close a request (closed_at set). */
 const CLOSING = new Set(['closed', 'spam', 'enrolled']);
 
@@ -76,13 +81,15 @@ function badgesAfterCommit(tenantId: number): void {
 export class SiteInquiriesService {
   /**
    * A public inquiry (the caller checked the Origin). 'ignored' = a bot (honeypot / time trap): answered like a success,
-   * nothing stored. Throws 400 form_rejected (expired time trap) and 429 inquiry_rate_limited.
+   * nothing stored. Throws 400 form_rejected (an expired time trap; a JSON post without one) and 429
+   * inquiry_rate_limited.
    */
-  async submit(input: InquiryInput, ip: string | null, now: Date = new Date()): Promise<InquiryOutcome> {
+  async submit(input: InquiryInput, ip: string | null, via: InquiryChannel, now: Date = new Date()): Promise<InquiryOutcome> {
     if (honeypotFilled(input.website)) return 'ignored';
     const verdict = checkFormToken(input.formToken, now);
     if (verdict === 'invalid' || verdict === 'too_fast') return 'ignored';
     if (verdict === 'expired') throw siteError('form_rejected', { reason: 'expired' });
+    if (verdict === 'missing' && via === 'json') throw siteError('form_rejected', { reason: 'missing' });
     const t = currentTenant();
     const ih = ipHash(limitAddress(ip), now);
     await runInTx(async (tx) => {

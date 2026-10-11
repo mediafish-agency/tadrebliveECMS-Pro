@@ -505,6 +505,10 @@ export interface SiteInquiryRequest {
   /** «أوافق على أن يتواصل معي المركز بخصوص هذا الطلب» */
   consent: true;
   website?: string;
+  /**
+   * the time trap (GET API.publicSite.formToken): REQUIRED on the JSON post (without one: 400 form_rejected, `details.reason`
+   * `missing`; site.js fetches a fresh token and posts once more); the no-JS form post (`inquiriesForm`) has none
+   */
   formToken?: string;
 }
 

@@ -419,7 +419,8 @@ export const API = {
     rum: '/api/public/rum',
     /**
      * GET (FormTokenResponse; any host, no-store): the signed time trap of the public forms (`formToken` of the lead
-     * form and of signup step 1), fetched when the form is shown; a request without one is still accepted
+     * form, of signup step 1 and of a center site's inquiry form), fetched when the form is shown; a lead / signup
+     * request without one is still accepted, a center inquiry's JSON post is not (SiteInquiryRequest)
      */
     formToken: '/api/public/form-token',
     /**

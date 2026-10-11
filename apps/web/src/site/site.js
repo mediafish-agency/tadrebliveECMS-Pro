@@ -788,9 +788,10 @@
       try {
         const endpoint = form.getAttribute('data-endpoint') || API.inquiries || '/api/public/site/inquiries';
         let r = await postJson(endpoint, body);
-        // the time trap refused the token (kept open too long, or sent within seconds): once more with a fresh one
+        // the time trap refused the token (kept open too long, sent within seconds, or none could be fetched): once more
+        // with a fresh one
         const reason = (r.status === 422 || r.status === 400) && r.body.code === 'form_rejected' && r.body.details ? r.body.details.reason : null;
-        if (reason === 'expired' || reason === 'invalid' || reason === 'too_fast') {
+        if (reason === 'expired' || reason === 'invalid' || reason === 'too_fast' || reason === 'missing') {
           if (reason === 'too_fast') await new Promise((done) => setTimeout(done, 3000));
           else {
             formToken = null;
