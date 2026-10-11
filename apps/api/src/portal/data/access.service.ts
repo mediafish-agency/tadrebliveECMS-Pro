@@ -42,8 +42,8 @@ const VIA_OF: Record<number, PortalLinkKind> = { 1: 'guardian', 2: 'student', 3:
 export function accessQuery(phoneE164: string, settings: AccessSettings): SQL {
   const branches: SQL[] = [];
   if (settings.allowGuardians) branches.push(sql`select s.id as student_id, ${sql.raw(String(VIA_RANK.guardian))} as rank from students s where s.guardian_phone = ${phoneE164}`);
-  if (settings.allowStudents) branches.push(sql`select s.id, ${sql.raw(String(VIA_RANK.student))} from students s where s.phone = ${phoneE164}`);
-  branches.push(sql`select c.student_id, ${sql.raw(String(VIA_RANK.contact))} from portal_contacts c where c.phone_e164 = ${phoneE164}`);
+  if (settings.allowStudents) branches.push(sql`select s.id as student_id, ${sql.raw(String(VIA_RANK.student))} as rank from students s where s.phone = ${phoneE164}`);
+  branches.push(sql`select c.student_id, ${sql.raw(String(VIA_RANK.contact))} as rank from portal_contacts c where c.phone_e164 = ${phoneE164}`);
   return sql`
     select l.student_id as "studentId", min(l.rank)::int as rank
     from (${sql.join(branches, sql` union all `)}) l
