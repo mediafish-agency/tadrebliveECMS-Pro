@@ -152,6 +152,8 @@ describe.skipIf(!w.up)('portal-admin: settings and the processor notice', () => 
     await platformDb().execute(sql`delete from site_refresh_queue`);
     const n = (await auditRows('portal-settings')).length;
     expect((await as('admin', 'PUT', '/api/portal-admin/settings', { enabled: true, allowedStatuses: ['active', 'suspended'] })).status).toBe(200);
+    // the sections in another key order are the same sections
+    expect((await as('admin', 'PUT', '/api/portal-admin/settings', { sections: { lms: false, schedule: true, exams: true, results: true, marks: false, attendance: true } })).status).toBe(200);
     expect((await auditRows('portal-settings')).length).toBe(n);
     // a change that is not `enabled` does not touch the site
     expect((await as('admin', 'PUT', '/api/portal-admin/settings', { smsFallback: true, dailyOtpCap: 20 })).json).toMatchObject({ smsFallback: true, dailyOtpCap: 20 });

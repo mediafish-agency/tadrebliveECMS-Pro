@@ -22,6 +22,7 @@ import { publicUrl } from '../../core/tenancy/host.js';
 import { maybeCtx, runInTx } from '../../core/tenancy/tenant-context.js';
 import { auditLog } from '../../db/tenant.schema.js';
 import type { TenantConn } from '../../db/types.js';
+import { sameJson } from '../../cms/center/common.js';
 import { markSiteDirtyAfterCommit } from '../../cms/center/dirty.js';
 import { isUniqueViolation, one, pgArray, rows, toIso } from '../../modules/billing/sql.js';
 import type { Changes } from '../../registry/write/audit.js';
@@ -94,7 +95,6 @@ export async function settingsDto(conn: TenantConn, e: PortalSettingsEnv, row?: 
   };
 }
 
-const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * PUT settings: any subset. Switching ON (false → true) needs the CURRENT processor notice accepted (409
