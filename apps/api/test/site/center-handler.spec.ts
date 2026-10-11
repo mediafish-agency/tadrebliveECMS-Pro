@@ -129,6 +129,26 @@ describe('a published center', () => {
     expect(text((await ask('/', { hostHeader: `nour.${BASE}:3432` }))!.body)).toContain(`<link rel="canonical" href="http://nour.${BASE}:3432/">`);
   });
 
+  it('a canonical domain the center no longer holds (removed, or verified since by another center) is never its canonical origin', async () => {
+    // the snapshot keeps the canonical domain of its publish: when the center removes that custom domain (and it may then
+    // be verified by someone else), its live pages must not keep naming it as their canonical URL, sitemap or OG origin
+    src.publish(7, demoPayload({ canonicalDomain: 'www.alnour-center.example' }));
+    payloads.delete(7);
+    expect(text((await ask('/'))!.body)).toContain('<link rel="canonical" href="https://www.alnour-center.example/">');
+    src.hosts.delete('www.alnour-center.example'); // removed from tenant_domains
+    src.hosts.set('www.alnour-center.example', { tenantId: 8, slug: 'other', status: 'active', access: 'full' }); // and claimed by center 8
+    // a minute later (the host cache's TTL): a new handler over the same rows
+    handler = createCenterSiteHandler({
+      pool: undefined as never, payloads: new PayloadCache(), html: new HtmlCache(8 * 1024 * 1024), assets, production: true, platformHost: BASE, tenantBaseDomain: BASE,
+      log: () => undefined, source: src, now: () => clock,
+    });
+    const home = text((await ask('/'))!.body);
+    expect(home).toContain('<link rel="canonical" href="https://nour.ecms.tadreb.live/">');
+    expect(home).not.toContain('alnour-center.example');
+    expect(text((await ask('/robots.txt'))!.body)).toContain('Sitemap: https://nour.ecms.tadreb.live/sitemap.xml');
+    expect(text((await ask('/sitemap.xml'))!.body)).not.toContain('alnour-center.example');
+  });
+
   it('a page that is not published, a bad slug, English while it is off: the center’s 404 — a real 404, never stored', async () => {
     const before = html.size;
     for (const path of ['/p/nope', '/courses/nope', '/teachers/nope', '/courses/a/b', '/news/2026', '/p/BAD_slug']) {
