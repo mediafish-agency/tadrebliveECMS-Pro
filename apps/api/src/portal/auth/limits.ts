@@ -4,12 +4,15 @@
  * as otp_challenges.phone_hash; `ip_hash` = the daily-salted ipHash), so every limit survives a restart and no phone or
  * address is ever stored in clear. P1 purges the rows after PORTAL_LIMITS.authAttemptRetentionDays.
  *
- *  - a PHONE is locked for PORTAL_LIMITS.lockMinutes once it collected PORTAL_LIMITS.failuresPerHourLock failed code
- *    checks / link redemptions within an hour (counted from its last success): known and unknown phones alike — nothing
- *    about the phone is looked up, so the lock never tells them apart. A locked phone gets no code (request) and no code
- *    check (verify); a valid staff login link still works (it is the center's way back in for a locked-out guardian);
- *  - an IP is locked for code checks after PORTAL_IP_FAILURES_PER_HOUR failures in an hour (many phones from one
- *    network: carrier NAT keeps the number generous);
+ *  - a PHONE is locked for PORTAL_LIMITS.lockMinutes once it collected PORTAL_LIMITS.failuresPerHourLock wrong codes
+ *    within an hour (counted since its last successful sign-in): known and unknown phones alike — every phone gets a
+ *    real challenge, nothing about the phone is looked up, so the lock never tells them apart. Only a code really
+ *    compared on a live challenge of that phone counts (failure rows carry the phone hash only then): made-up, foreign,
+ *    used or exhausted challenges and failed links count for the ip alone, so locking someone else's phone needs real
+ *    codes sent to it. A locked phone gets no code (request) and no code check (verify); a valid staff login link still
+ *    works (it is the center's way back in for a locked-out guardian);
+ *  - an IP is locked for code checks after PORTAL_IP_FAILURES_PER_HOUR failed checks / links in an hour (many phones
+ *    from one network: carrier NAT keeps the number generous);
  *  - login-link redemptions: PORTAL_LIMITS.linkAttemptsPerIpPerHour per IP and hour, any outcome.
  * The code sends themselves (3 / 15 min and 6 / day per phone, 60 / hour per IP, the center's daily cap) are counted by
  * the commerce OTP service in the platform's otp_challenges.
@@ -56,7 +59,7 @@ export async function phoneLockedUntil(conn: TenantConn, phoneHash: string, now:
     ), failures as (
       select a.at, count(*) over (order by a.at range between interval '1 hour' preceding and current row) as n
       from portal_auth_attempts a, last_ok
-      where a.phone_hash = ${phoneHash} and not a.success and a.kind in ('otp_verify', 'link')
+      where a.phone_hash = ${phoneHash} and not a.success and a.kind = 'otp_verify'
         and a.at > ${since}::timestamptz and a.at > coalesce(last_ok.at, '-infinity'::timestamptz)
     )
     select max(at) as "lockedAt" from failures where n >= ${PORTAL_LIMITS.failuresPerHourLock}`);

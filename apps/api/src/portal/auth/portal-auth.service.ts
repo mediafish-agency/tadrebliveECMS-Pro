@@ -103,21 +103,25 @@ export class PortalAuthService {
     const now = new Date();
     const ph = phoneHash(b.phone);
     if ((await phoneLockedUntil(conn, ph, now)) || (await ipVerifyLocked(conn, meta.ip, now))) throw portalError('portal_locked');
-    const failed = async (e: unknown): Promise<unknown> => {
-      await recordAttempt(conn, { kind: 'otp_verify', phoneHash: ph, ip: meta.ip, success: false }, now);
+    // A failure counts toward the PHONE's lock only when a code was really compared on a live challenge of this phone
+    // (the brute-force signal); a made-up, foreign, used, expired or exhausted challenge counts for the ip only — so
+    // locking someone else's phone needs real codes sent to it, never a stream of made-up ids.
+    const failed = async (e: unknown, compared: boolean): Promise<unknown> => {
+      await recordAttempt(conn, { kind: 'otp_verify', phoneHash: compared ? ph : null, ip: meta.ip, success: false }, now);
       return e;
     };
     // the challenge must be THIS center's and THIS phone's before its code is even compared (a code typed on the wrong
     // center is not consumed there)
     const c = await this.otp.get(b.challengeId);
-    if (!c || c.purpose !== 'portal_login' || c.tenantId !== tenant.id || !sameHex(c.phoneHash, ph)) throw await failed(saasError('otp_invalid'));
+    if (!c || c.purpose !== 'portal_login' || c.tenantId !== tenant.id || !sameHex(c.phoneHash, ph)) throw await failed(saasError('otp_invalid'), false);
+    const live = !c.consumedAt && c.attempts < c.maxAttempts && c.expiresAt.getTime() > now.getTime();
     let verified: Awaited<ReturnType<OtpService['verify']>>;
     try {
       verified = await this.otp.verify(b.challengeId, b.code, 'portal_login', now);
     } catch (e) {
-      throw await failed(e);
+      throw await failed(e, live);
     }
-    if (verified.tenantId !== tenant.id || !sameHex(verified.phoneHash, ph)) throw await failed(saasError('otp_invalid'));
+    if (verified.tenantId !== tenant.id || !sameHex(verified.phoneHash, ph)) throw await failed(saasError('otp_invalid'), false);
     await recordAttempt(conn, { kind: 'otp_verify', phoneHash: ph, ip: meta.ip, success: true }, now);
     const settings = await this.settings(conn);
     const { response, refresh } = await runInTx((tx) => this.signIn(tx, b.phone, settings, null, meta, priorRefresh, now));
@@ -131,8 +135,6 @@ export class PortalAuthService {
     const now = new Date();
     if (await ipLinkLocked(conn, meta.ip, now)) throw portalError('portal_locked');
     const token = typeof rawToken === 'string' && PORTAL_LINK_TOKEN_RE.test(rawToken) ? rawToken : null;
-    // the link's phone once known (a used / expired link's too): its failures count toward that phone's lock
-    const seen: { phone: string | null } = { phone: null };
     try {
       if (!token) throw portalError('portal_link_invalid');
       const tokenHash = hashToken(token);
@@ -144,18 +146,15 @@ export class PortalAuthService {
           where token_hash = ${tokenHash} and used_at is null and expires_at > ${now}::timestamptz
           returning phone_e164 as phone, student_id as "studentId"`);
         const link = r.rows[0] as { phone: string; studentId: number | null } | undefined;
-        if (!link) {
-          const [old] = (await tx.execute(sql`select phone_e164 as phone from portal_login_links where token_hash = ${tokenHash} limit 1`)).rows as { phone: string }[];
-          seen.phone = old?.phone ?? null;
-          throw portalError('portal_link_invalid');
-        }
-        seen.phone = link.phone;
+        if (!link) throw portalError('portal_link_invalid');
         return this.signIn(tx, link.phone, settings, link.studentId, meta, priorRefresh, now);
       });
+      // a success resets the phone's failure count; a failure counts for the ip only (a replayed old link must not lock
+      // its guardian out: a link token is 256 bits, there is nothing to guess per phone)
       await recordAttempt(conn, { kind: 'link', phoneHash: phoneHash(result.phone), ip: meta.ip, success: true }, now);
       return { response: result.response, refresh: result.refresh };
     } catch (e) {
-      await recordAttempt(conn, { kind: 'link', phoneHash: seen.phone ? phoneHash(seen.phone) : null, ip: meta.ip, success: false }, now);
+      await recordAttempt(conn, { kind: 'link', phoneHash: null, ip: meta.ip, success: false }, now);
       throw e;
     }
   }

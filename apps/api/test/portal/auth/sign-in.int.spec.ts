@@ -17,7 +17,7 @@ const w: World = await openWorld();
 
 afterAll(async () => {
   if (w.up) await w.end();
-});
+}, 120_000);
 
 describe.skipIf(!w.up)('portal sign-in: request → verify → session', () => {
   beforeEach(async () => {
@@ -112,10 +112,11 @@ describe.skipIf(!w.up)('portal sign-in: request → verify → session', () => {
     } finally {
       await w.c1.db.execute(sql`update students set guardian_phone = ${PHONES.G1} where guardian_phone = ${PHONES.CONTACT}`);
     }
-    // failures were counted in the DB (HMACs only)
-    const rows = (await w.c1.db.execute(sql`select kind, success, phone_hash as ph from portal_auth_attempts where kind = 'otp_verify' order by id`)).rows as { kind: string; success: boolean; ph: string }[];
-    expect(rows.filter((x) => !x.success).length).toBe(2);
-    expect(rows.every((x) => /^[0-9a-f]{64}$/.test(x.ph))).toBe(true);
+    // counted in the DB (HMACs only): the foreign phone's attempt for the ip alone, the compared wrong code for the
+    // phone, then the verified code (refused later for having no student) as a success
+    const rows = (await w.c1.db.execute(sql`select success, phone_hash as ph, ip_hash as ih from portal_auth_attempts where kind = 'otp_verify' order by id`)).rows as { success: boolean; ph: string | null; ih: string }[];
+    expect(rows.map((x) => [x.success, x.ph])).toEqual([[false, null], [false, phoneHash(PHONES.G1)], [true, phoneHash(PHONES.G1)]]);
+    expect(rows.every((x) => /^[0-9a-f]{64}$/.test(x.ih))).toBe(true);
   });
 
   it('resend: a NEW code for the same challenge after the cooldown; another center\'s challenge cannot be re-sent here', async () => {

@@ -7,8 +7,9 @@
  *   POST   links                     portal:access  PortalLoginLinkCreate → 200 PortalLoginLinkResponse: the phone must
  *                                                   see the student now (422 portal_phone_not_linked — also a blocked
  *                                                   pair or an unknown student); 32 random bytes, sha256 stored, 24 h,
- *                                                   one use; `url` ABSOLUTE on the request's own host (portalLoginUrl,
- *                                                   the token in the fragment), `message` ready for wa.me
+ *                                                   one use, the phone's earlier unused links ended; `url` ABSOLUTE on
+ *                                                   the request's own host (portalLoginUrl, the token in the fragment),
+ *                                                   `message` ready for wa.me
  *   GET    sessions?studentId=       portal:access  PortalAdminSessionDto[]: live sessions of the student's phones
  *                                                   (guardian, own, contacts), newest first; 422 validation without a
  *                                                   valid studentId

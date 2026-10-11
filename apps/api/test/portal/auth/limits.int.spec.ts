@@ -8,7 +8,8 @@
  *    an ip, 30 link redemptions an hour per ip.
  */
 import {
-  API_REQUEST, API_VERIFY, PHONES, freshIp, lastLoggedOtp, openWorld, otpSignIn, resetCounters, setPortalRequestFloorForTests, sql, type Res, type World,
+  API_REQUEST, API_VERIFY, PHONES, freshIp, lastLoggedOtp, openWorld, otpSignIn, resetCounters, setPortalRequestFloorForTests, sql, wrongCodes, type Res,
+  type World,
 } from './world.js';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { OTP_LIMITS, PORTAL_LIMITS, type PortalOtpRequestResponse } from '@ecms/shared';
@@ -21,7 +22,7 @@ const w: World = await openWorld();
 
 afterAll(async () => {
   if (w.up) await w.end();
-});
+}, 120_000);
 
 const request = (phone: string, ip?: string) => w.call<PortalOtpRequestResponse & { code?: string }>('POST', API_REQUEST, { body: { phone }, ...(ip ? { ip } : {}) });
 const verify = (phone: string, challengeId: string, code: string, ip?: string) =>
@@ -97,12 +98,10 @@ describe.skipIf(!w.up)('enumeration: one answer, one time, for linked and unknow
     expect(k.body).toMatchObject({ code: 'otp_rate_limited' });
     expect(shape(u)).toEqual(shape(k));
 
-    // the lock: 10 failed checks for each phone
+    // the lock: 10 wrong codes for each phone (an unknown phone has real challenges too)
     await resetCounters(w);
-    for (let i = 0; i < PORTAL_LIMITS.failuresPerHourLock; i++) {
-      await verify(PHONES.G1, BOGUS, '123456');
-      await verify(PHONES.NOBODY, BOGUS, '123456');
-    }
+    await wrongCodes(w, PHONES.G1, PORTAL_LIMITS.failuresPerHourLock);
+    await wrongCodes(w, PHONES.NOBODY, PORTAL_LIMITS.failuresPerHourLock);
     const lk = await request(PHONES.G1);
     const lu = await request(PHONES.NOBODY);
     expect(lk).toMatchObject({ status: 429, body: { code: 'portal_locked' } });
@@ -179,10 +178,12 @@ describe.skipIf(!w.up)('limits counted in the DB (they survive a restart)', () =
     expect((await verify(PHONES.G1, r.body.challengeId, code)).body).toMatchObject({ code: 'otp_attempts_exceeded' });
   });
 
-  it('10 failures in an hour lock the phone for an hour — no code, no check (even the right code), across a restart; then it opens', async () => {
+  it('10 wrong codes in an hour lock the phone for an hour — no code, no check (even the right code), across a restart; then it opens', async () => {
     const r = await request(PHONES.G3);
     const code = lastLoggedOtp(PHONES.G3)!;
-    for (let i = 0; i < PORTAL_LIMITS.failuresPerHourLock; i++) await verify(PHONES.G3, BOGUS, '123456');
+    await platformDb().execute(sql`update otp_challenges set created_at = created_at - interval '25 hours' where id = ${r.body.challengeId}`);
+    await wrongCodes(w, PHONES.G3, PORTAL_LIMITS.failuresPerHourLock);
+    await platformDb().execute(sql`update otp_challenges set created_at = created_at - interval '25 hours'`);
     expect((await verify(PHONES.G3, r.body.challengeId, code)).body).toMatchObject({ code: 'portal_locked' });
     expect((await request(PHONES.G3)).body).toMatchObject({ code: 'portal_locked' });
     await w.restart();
@@ -199,18 +200,33 @@ describe.skipIf(!w.up)('limits counted in the DB (they survive a restart)', () =
   });
 
   it('failures spread over more than an hour do not lock; a success starts the count again', async () => {
-    for (let i = 0; i < 6; i++) await verify(PHONES.G1, BOGUS, '123456');
+    await wrongCodes(w, PHONES.G1, 6);
     await w.c1.db.execute(sql`update portal_auth_attempts set at = at - interval '61 minutes'`);
-    for (let i = 0; i < 6; i++) await verify(PHONES.G1, BOGUS, '123456');
+    await wrongCodes(w, PHONES.G1, 6);
     expect((await request(PHONES.G1)).status).toBe(200);
     // 9 failures, a success, 9 more: never 10 since the success
     await resetCounters(w);
-    for (let i = 0; i < 9; i++) await verify(PHONES.G1, BOGUS, '123456');
+    await wrongCodes(w, PHONES.G1, 9);
     expect((await otpSignIn(w, w.c1, PHONES.G1)).status).toBe(200);
-    for (let i = 0; i < 9; i++) await verify(PHONES.G1, BOGUS, '123456');
+    await platformDb().execute(sql`update otp_challenges set created_at = created_at - interval '25 hours'`);
+    await wrongCodes(w, PHONES.G1, 9);
     expect((await request(PHONES.G1)).status).toBe(200);
-    await verify(PHONES.G1, BOGUS, '123456');
+    await wrongCodes(w, PHONES.G1, 1);
     expect((await request(PHONES.G1)).body).toMatchObject({ code: 'portal_locked' });
+  });
+
+  it('made-up, foreign or exhausted challenges never lock a phone (someone else\'s phone cannot be locked without real codes)', async () => {
+    for (let i = 0; i < 2 * PORTAL_LIMITS.failuresPerHourLock; i++) await verify(PHONES.G1, BOGUS, '123456');
+    const other = await request(PHONES.G3);
+    for (let i = 0; i < PORTAL_LIMITS.failuresPerHourLock; i++) await verify(PHONES.G1, other.body.challengeId, '123456');
+    const own = await request(PHONES.G1);
+    const code = lastLoggedOtp(PHONES.G1)!;
+    const wrong = code === '000000' ? '000001' : '000000';
+    for (let i = 0; i < OTP_LIMITS.maxAttempts + PORTAL_LIMITS.failuresPerHourLock; i++) await verify(PHONES.G1, own.body.challengeId, wrong);
+    // 5 compared codes only: not locked
+    expect((await request(PHONES.G1)).status).toBe(200);
+    const counted = (await w.c1.db.execute(sql`select count(*)::int as n from portal_auth_attempts where kind = 'otp_verify' and not success and phone_hash = ${phoneHash(PHONES.G1)}`)).rows[0];
+    expect(counted).toEqual({ n: OTP_LIMITS.maxAttempts });
   });
 
   it('an ip with 60 failed checks in an hour is locked for checks (any phone), across a restart; other ips are not', async () => {

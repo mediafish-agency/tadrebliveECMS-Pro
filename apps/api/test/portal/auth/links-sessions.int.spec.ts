@@ -8,7 +8,8 @@
  *  - staff vs portal token isolation; permissions (portal:access / portal:manage, never a teacher-limited user).
  */
 import {
-  API_LINK, API_REFRESH, IPHONE_SAFARI, PHONES, acceptNotice, cookieValue, issueLink, linkSignIn, openWorld, otpSignIn, prtCookie, resetCounters, sql, type World,
+  API_LINK, API_REFRESH, IPHONE_SAFARI, PHONES, acceptNotice, cookieValue, issueLink, linkSignIn, openWorld, otpSignIn, prtCookie, resetCounters, sql, wrongCodes,
+  type World,
 } from './world.js';
 import { createHash } from 'node:crypto';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
@@ -18,7 +19,7 @@ const w: World = await openWorld();
 
 afterAll(async () => {
   if (w.up) await w.end();
-});
+}, 120_000);
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
@@ -65,6 +66,15 @@ describe.skipIf(!w.up)('staff login links «رابط الدخول إلى الب�
       await w.c1.db.execute(sql`delete from portal_blocks`);
     }
     expect((await w.call('POST', '/api/portal-admin/links', { token: staff, body: { studentId: w.c1.students.s1, phone: '0223456789' } })).body).toMatchObject({ code: 'validation' });
+  });
+
+  it('one live link per phone: a new link ends the phone\'s earlier unused one (another phone\'s stays)', async () => {
+    const first = await issueLink(w, w.c1, w.c1.students.s1, PHONES.G1);
+    const other = await issueLink(w, w.c1, w.c1.students.s3, PHONES.G3);
+    const second = await issueLink(w, w.c1, w.c1.students.s2, PHONES.G1);
+    expect((await w.call('POST', API_LINK, { body: { token: first.token } })).body).toMatchObject({ code: 'portal_link_invalid' });
+    expect((await w.call('POST', API_LINK, { body: { token: second.token } })).status).toBe(200);
+    expect((await w.call('POST', API_LINK, { body: { token: other.token } })).status).toBe(200);
   });
 
   it('one use: the first redemption signs in (cookie + token), the second is portal_link_invalid', async () => {
@@ -114,15 +124,13 @@ describe.skipIf(!w.up)('staff login links «رابط الدخول إلى الب�
       await w.c1.db.execute(sql`delete from portal_blocks`);
     }
     expect((await w.call('POST', API_LINK, { body: { token: l.token } })).status).toBe(200);
-    // failures were counted (one per refused redemption) with the link's phone hash
-    const fails = (await w.c1.db.execute(sql`select count(*)::int as n from portal_auth_attempts where kind = 'link' and not success and phone_hash is not null`)).rows[0];
-    expect(fails).toEqual({ n: 2 });
+    // failures were counted (one per refused redemption) for the ip only: a link failure never locks its phone
+    const fails = (await w.c1.db.execute(sql`select count(*)::int as n, count(phone_hash)::int as phones from portal_auth_attempts where kind = 'link' and not success`)).rows[0];
+    expect(fails).toEqual({ n: 2, phones: 0 });
   });
 
   it('a valid link still signs in a phone locked by failed codes (the center\'s way back in)', async () => {
-    for (let i = 0; i < PORTAL_LIMITS.failuresPerHourLock; i++) {
-      await w.call('POST', '/api/portal/auth/verify', { body: { challengeId: '00000000-0000-4000-8000-000000000000', phone: PHONES.G3, code: '123456' } });
-    }
+    await wrongCodes(w, PHONES.G3, PORTAL_LIMITS.failuresPerHourLock);
     expect((await w.call('POST', '/api/portal/auth/request', { body: { phone: PHONES.G3 } })).body).toMatchObject({ code: 'portal_locked' });
     expect((await linkSignIn(w, w.c1, w.c1.students.s3, PHONES.G3)).status).toBe(200);
   });

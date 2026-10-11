@@ -9,7 +9,9 @@ import { vi } from 'vitest';
 
 vi.mock('../../../src/config/env.js', async (orig) => ({ ...(await orig<typeof import('../../../src/config/env.js')>()), isProd: () => true }));
 
-import { API_LINK, API_LOGOUT, API_REFRESH, API_REQUEST, API_VERIFY, PHONES, cookieValue, odoo, openWorld, resetCounters, setOtpDeliveryModeForTests, type World } from './world.js';
+import {
+  API_LINK, API_LOGOUT, API_REFRESH, API_REQUEST, API_VERIFY, PHONES, cookieValue, odoo, openWorld, resetCounters, setOtpDeliveryModeForTests, wrongCodes, type World,
+} from './world.js';
 import { afterAll, describe, expect, it } from 'vitest';
 import { PORTAL_LIMITS, PORTAL_PRIVACY_NOTICE, type PortalAuthResponse, type PortalLoginLinkResponse, type PortalOtpRequestResponse } from '@ecms/shared';
 
@@ -17,7 +19,7 @@ const w: World = await openWorld({ logLevels: ['log', 'error', 'warn', 'debug', 
 
 afterAll(async () => {
   if (w.up) await w.end();
-});
+}, 120_000);
 
 const NAME = '__Host-ecms_prt';
 const jar = (v: string | null) => (v ? `${NAME}=${encodeURIComponent(v)}` : null);
@@ -94,9 +96,7 @@ describe.skipIf(!w.up)('production mode: no phone, code or token in any log line
       expect((await w.call('DELETE', `/api/portal-admin/sessions/${identityId}`, { token: await w.staffToken(w.c1, 'admin') })).status).toBe(204);
       expect((await w.call('GET', '/api/portal/me', { token: redeemed.body.accessToken })).status).toBe(401);
       // a lock, and the off mode's 503 (logged as an error by the global filter)
-      for (let i = 0; i < PORTAL_LIMITS.failuresPerHourLock; i++) {
-        await w.call('POST', API_VERIFY, { body: { challengeId: '00000000-0000-4000-8000-000000000000', phone: PHONES.G3, code: '123456' } });
-      }
+      await wrongCodes(w, PHONES.G3, PORTAL_LIMITS.failuresPerHourLock);
       expect((await w.call('POST', API_REQUEST, { body: { phone: PHONES.G3 } })).status).toBe(429);
       setOtpDeliveryModeForTests('off');
       expect((await w.call('POST', API_REQUEST, { body: { phone: PHONES.G1 } })).status).toBe(503);

@@ -1,7 +1,8 @@
 /**
  * The staff side of sign-in (A6; the student page's «البوابة» panel, W7's screens):
  *  - a one-time login link «رابط الدخول إلى البوابة» for a phone linked to the student NOW (the live rule, A7's
- *    resolver): 32 random bytes (base64url, PORTAL_LINK_TOKEN_RE), only their sha256 stored, 24 hours, one use; the URL
+ *    resolver): 32 random bytes (base64url, PORTAL_LINK_TOKEN_RE), only their sha256 stored, 24 hours, one use, and
+ *    one live link per phone (a new one ends the phone's earlier unused ones); the URL
  *    is ABSOLUTE on the request's own center host with the token in the fragment (portalLoginUrl), with a WhatsApp
  *    message ready for the existing wa.me flow (and the panel's QR code). The fallback while codes cannot be sent;
  *  - the live sessions of the phones of a student; ending one identity's sessions, or every portal session of the
@@ -57,6 +58,10 @@ export class PortalStaffService {
     const now = new Date();
     const expiresAt = new Date(now.getTime() + PORTAL_LIMITS.loginLinkTtlHours * 3_600_000);
     await runInTx(async (tx) => {
+      // one live link per phone: a new one ends the phone's earlier unused links (a lost message stops working)
+      await tx.execute(sql`
+        update portal_login_links set expires_at = ${now}::timestamptz
+        where phone_e164 = ${phoneE164} and used_at is null and expires_at > ${now}::timestamptz and created_at < ${now}::timestamptz`);
       const [row] = await tx.insert(portalLoginLinks).values({
         tokenHash: hashToken(token), phoneE164, studentId, createdBy: currentUser().id, createdAt: now, expiresAt,
       }).returning({ id: portalLoginLinks.id });
