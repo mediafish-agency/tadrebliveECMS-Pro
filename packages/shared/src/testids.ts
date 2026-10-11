@@ -420,7 +420,7 @@ export const TID = {
    */
   website: {
     nav: (key: string) => `website-nav-${key}`, status: 'website-status', enable: 'website-enable', publishSite: 'website-publish-site',
-    viewSite: 'website-view-site', starter: 'website-starter', starterConfirm: 'website-starter-confirm',
+    viewSite: 'website-view-site', starter: 'website-starter', starterConfirm: 'website-starter-confirm', starterOverwrite: 'website-starter-overwrite',
     theme: (key: string) => `website-theme-${key}`, themeApply: 'website-theme-apply', color: (token: string) => `website-color-${token}`,
     radius: (r: string) => `website-radius-${r}`, fontPair: (f: string) => `website-font-${f}`, contrastIssue: (pair: string) => `website-contrast-${pair}`,
     pageRow: (id: number) => `website-page-${id}`, newPage: 'website-new-page', settingsField: (key: string) => `website-settings-${key}`,

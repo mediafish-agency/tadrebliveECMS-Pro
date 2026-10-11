@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CENTER_SITE_SETTINGS, SITE_THEMES, SITE_THEME_KEYS, type CenterSiteSettingsDto } from '@ecms/shared';
-import { checkDraft, contrastIssueKey, normalizeHex, pickTheme, previewTokens, radiusPx, sameChoice, themeDefaults, themeDraftOf } from './theme-model';
+import { checkDraft, contrastIssueKey, normalizeHex, pickTheme, previewTokens, radiusPx, sameChoice, starterAppliesTheme, themeDefaults, themeDraftOf } from './theme-model';
 
 const settings = (patch: Partial<CenterSiteSettingsDto> = {}) => ({ ...DEFAULT_CENTER_SITE_SETTINGS, draftRev: 1, updatedAt: '', ...patch }) as CenterSiteSettingsDto;
 
@@ -52,5 +52,16 @@ describe('theme gallery model', () => {
     expect(t).toMatchObject({ primary: '#F5D90A', headerStyle: SITE_THEMES.academic.headerStyle, buttonShape: 'square' });
     expect(t.onPrimary).toBe(SITE_THEMES.academic.tokens.ink);
     expect([radiusPx('none'), radiusPx('s'), radiusPx('pill')]).toEqual([0, 4, 999]);
+  });
+});
+
+describe('«إنشاء موقع مبدئي» and the theme picked (Q3-B5; the server\'s rule, cms/center/starter.ts)', () => {
+  it('no pages: the theme picked becomes the site\'s; pages exist: only when their drafts are replaced too', () => {
+    const page = (status: 'draft' | 'archived') => ({ status }) as never;
+    expect(starterAppliesTheme(null, false)).toBe(true);
+    expect(starterAppliesTheme([], false)).toBe(true);
+    expect(starterAppliesTheme([page('archived')], false)).toBe(true);
+    expect(starterAppliesTheme([page('draft')], false)).toBe(false);
+    expect(starterAppliesTheme([page('draft')], true)).toBe(true);
   });
 });

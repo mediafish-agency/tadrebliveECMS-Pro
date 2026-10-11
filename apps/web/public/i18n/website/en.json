@@ -83,6 +83,7 @@
     "dialogHint": "Pick the design to start with. You can change it and edit every page afterwards.",
     "create": "Create a starter site",
     "overwrite": "Also replace the drafts of existing pages",
+    "themeKept": "The existing pages and the site's design stay as they are; the design you pick applies only if you replace their drafts.",
     "note": "The pages are saved as drafts and stay hidden from visitors until you publish them.",
     "done": "Pages created: {{n}}",
     "failed": "The starter site could not be created. Please try again."

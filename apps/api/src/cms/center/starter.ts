@@ -5,9 +5,9 @@
  * published groups and teachers by themselves. It NEVER publishes anything.
  *
  * Idempotent: a page of a kind that exists is kept (`kept`), unless `overwrite` replaces its draft (its live version
- * stays until «نشر»); the site settings get the theme, the menu, the header button, the contact block and the SEO
- * description only where they are still empty / untouched (the theme while the settings were never saved, or with
- * `overwrite`). Every page and settings change is audited. One run at a time per center (advisory lock).
+ * stays until «نشر»); the site settings get the menu, the header button, the contact block and the SEO description
+ * only where they are still empty / untouched, and the theme picked whenever no page was kept (or with `overwrite`;
+ * see starterSettings). Every page and settings change is audited. One run at a time per center (advisory lock).
  *
  * New centers: generateStarterSite() is the hook the signup provisioning calls once the center's database is ready
  * (outside any request: it opens its own context on the given pool).
@@ -127,10 +127,16 @@ export function starterDocs(name: L, theme: SiteThemeKey): Record<(typeof STARTE
 
 const isBlankL = (v: L | null | undefined) => !v || (!v.ar.trim() && !v.en.trim());
 
-/** The settings the starter fills where they are still empty (and the theme while never saved, or with `overwrite`). */
-function starterSettings(s: CenterSiteSettingsDto, center: CenterRow, name: L, theme: SiteThemeKey, pristine: boolean, overwrite: boolean): Partial<CenterSiteSettingsDto> {
+/**
+ * The settings the starter fills where they are still empty, and the theme picked in the dialog: while the settings
+ * were never saved or with `overwrite` (the theme's own colours), and whenever the starter wrote every page itself
+ * (`fresh`: no page was kept — nothing of an old look to keep; the theme already saved keeps the center's colours).
+ */
+function starterSettings(
+  s: CenterSiteSettingsDto, center: CenterRow, name: L, theme: SiteThemeKey, o: { pristine: boolean; overwrite: boolean; fresh: boolean },
+): Partial<CenterSiteSettingsDto> {
   const out: Partial<CenterSiteSettingsDto> = {};
-  if (pristine || overwrite) {
+  if (o.pristine || o.overwrite || (o.fresh && s.themeKey !== theme)) {
     out.themeKey = theme;
     out.tokens = themeChoice(theme);
   }
@@ -180,7 +186,7 @@ export async function buildStarterSite(tx: TenantConn, t: Pick<TenantRecord, 'na
   }
   const settings = await loadSettings(tx, true);
   const dto = settingsDto(settings);
-  const next = starterSettings(dto, center, name, theme, settings.draftRev === 1, overwrite);
+  const next = starterSettings(dto, center, name, theme, { pristine: settings.draftRev === 1, overwrite, fresh: out.kept.length === 0 });
   const changes = jsonChanges(dto as unknown as Record<string, unknown>, next as Record<string, unknown>);
   if (Object.keys(changes).length) {
     await tx.update(siteSettings).set({ ...next, draftRev: sql`${siteSettings.draftRev} + 1`, updatedAt: sql`now()`, updatedBy: uid() }).where(eq(siteSettings.id, 1));

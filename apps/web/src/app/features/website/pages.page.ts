@@ -208,7 +208,7 @@ export class WebsitePagesPage {
 
   protected async starter(): Promise<void> {
     const res = await this.dialogs.open<StarterDialogResult>(StarterDialog, {
-      label: this.i18n.t('website.starter.title'), size: 'l', injector: this.injector, data: { overwriteOffered: false },
+      label: this.i18n.t('website.starter.title'), size: 'l', injector: this.injector,
     });
     if (res?.done) void this.store.refreshPages();
   }

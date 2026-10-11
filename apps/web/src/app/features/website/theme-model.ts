@@ -5,7 +5,7 @@
  */
 import {
   HEX_COLOR_RE, SITE_FONT_STACKS, SITE_THEMES, SITE_THEME_KEYS, checkCenterTheme, resolveCenterTheme,
-  type CenterSiteSettingsDto, type CenterThemeTokens, type SiteRadius, type SiteThemeChoice, type SiteThemeKey, type ThemeContrastIssue,
+  type CenterSitePageListItem, type CenterSiteSettingsDto, type CenterThemeTokens, type SiteRadius, type SiteThemeChoice, type SiteThemeKey, type ThemeContrastIssue,
 } from '@ecms/shared';
 
 export interface ThemeDraft {
@@ -67,3 +67,15 @@ export const fontStack = (d: ThemeDraft): string => SITE_FONT_STACKS[d.choice.fo
 export function contrastIssueKey(issue: ThemeContrastIssue): { key: string; params: { ratio: string; min: string } } {
   return { key: `website.theme.contrast.${issue.pair}`, params: { ratio: issue.ratio.toFixed(2), min: String(issue.min) } };
 }
+
+/** The center has pages the starter would keep (archived ones do not count; unknown = none). */
+export const starterPagesExist = (pages: readonly Pick<CenterSitePageListItem, 'status'>[] | null): boolean =>
+  !!pages?.some((p) => p.status !== 'archived');
+
+/**
+ * «إنشاء موقع مبدئي»: whether the theme picked in its dialog becomes the site's — the server's rule
+ * (cms/center/starter.ts starterSettings): always when the center has no pages (the starter writes every page itself),
+ * else only when their drafts are replaced too («استبدال مسودات الصفحات الموجودة أيضًا»).
+ */
+export const starterAppliesTheme = (pages: readonly Pick<CenterSitePageListItem, 'status'>[] | null, overwrite: boolean): boolean =>
+  !starterPagesExist(pages) || overwrite;

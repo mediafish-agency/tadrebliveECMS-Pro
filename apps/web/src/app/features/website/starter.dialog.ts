@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiCheckbox, TuiIcon } from '@taiga-ui/core';
@@ -9,11 +9,11 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { LabelPipe } from '../../core/i18n/pipes';
 import { dialogContext } from '../../core/ui/dialogs';
 import { ThemePreview } from './theme-preview';
-import { pickTheme, themeDraftOf } from './theme-model';
+import { pickTheme, starterAppliesTheme, starterPagesExist, themeDraftOf } from './theme-model';
 import { WebsiteStore } from './website.store';
 
 export interface StarterDialogData {
-  /** pages exist: offer to replace their drafts too (default: only the pages that do not exist yet) */
+  /** offer to replace the drafts of existing pages even when the store knows none (default: when pages exist) */
   overwriteOffered?: boolean;
 }
 export interface StarterDialogResult {
@@ -23,6 +23,8 @@ export interface StarterDialogResult {
 /**
  * «إنشاء موقع مبدئي» (docs/SAAS-DESIGN.md §6 «Starter site»): pick a theme; the server writes a DRAFT of every fixed
  * page from the center's data (name, logo, phones, address, the published groups and teachers). Nothing is published.
+ * The theme picked becomes the site's when the center has no pages; when pages exist the dialog offers to replace
+ * their drafts too, and says the theme stays as it is otherwise (starterAppliesTheme, the server's rule).
  */
 @Component({
   selector: 'ecms-website-starter-dialog',
@@ -39,9 +41,11 @@ export interface StarterDialogResult {
           </button>
         }
       </div>
-      @if (ctx.data?.overwriteOffered) {
-        <label class="check"><input tuiCheckbox type="checkbox" [ngModel]="overwrite()" (ngModelChange)="overwrite.set(!!$event)" />
+      @if (offerOverwrite()) {
+        <label class="check"><input tuiCheckbox type="checkbox" [ngModel]="overwrite()" (ngModelChange)="overwrite.set(!!$event)"
+                                    [attr.data-testid]="TID.website.starterOverwrite" />
           <span>{{ 'website.starter.overwrite' | transloco }}</span></label>
+        @if (!appliesTheme()) { <p class="note keep"><tui-icon icon="@tui.info" />{{ 'website.starter.themeKept' | transloco }}</p> }
       }
       <p class="note"><tui-icon icon="@tui.info" />{{ 'website.starter.note' | transloco }}</p>
       <div class="dialog-actions">
@@ -76,6 +80,9 @@ export class StarterDialog {
   protected readonly themes = SITE_THEMES;
   protected readonly key = signal<SiteThemeKey>(themeDraftOf(this.store.settings()).key);
   protected readonly overwrite = signal(false);
+  /** pages exist: the starter keeps them (and the site's theme) unless their drafts are replaced too */
+  protected readonly offerOverwrite = computed(() => !!this.ctx.data?.overwriteOffered || starterPagesExist(this.store.pages()));
+  protected readonly appliesTheme = computed(() => starterAppliesTheme(this.store.pages(), this.overwrite()));
   protected readonly busy = signal(false);
 
   protected draftOf(k: SiteThemeKey) {
