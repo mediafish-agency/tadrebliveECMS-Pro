@@ -458,6 +458,30 @@ describe('NotifEngine: server events', () => {
     expect(badgeCalls()).toBe(2);
   });
 
+  it('a live «طلب التحاق جديد» (inquiry.new) refetches the badges (inquiriesNew) like a hint; other kinds do not', async () => {
+    const h = harness(); // random() = 0.5 → 2.5 s of jitter
+    h.engine.start();
+    await flush();
+    h.last().event('hello', { unread: 0, lastId: 40 });
+    await flush();
+    const badgeCalls = () => h.deps.getJson.mock.calls.filter(([u]) => u === API.notifications.badges).length;
+    expect(badgeCalls()).toBe(1);
+    h.last().event('notification', { item: item(41) }, 41);
+    await flush();
+    await advance(NOTIF_TIMING.badgesDebounceMs + 2_500);
+    expect(badgeCalls()).toBe(1);
+    const inquiry = item(42, { kind: 'inquiry.new', category: 'system', severity: 'info', params: { inquiryId: 7, name: 'يوسف', kind: 'registration' }, link: '/m/site-inquiry/7' });
+    h.last().event('notification', { item: inquiry }, 42);
+    await flush();
+    await advance(NOTIF_TIMING.badgesDebounceMs + 2_500);
+    expect(badgeCalls()).toBe(2);
+    // a replay (counted by hello) is not live: no refetch
+    h.last().event('notification', { item: { ...inquiry, id: 39 }, replay: true }, 39);
+    await flush();
+    await advance(NOTIF_TIMING.badgesDebounceMs + 2_500);
+    expect(badgeCalls()).toBe(2);
+  });
+
   it('never more than one badges request in flight: a hint meanwhile asks for one more after it', async () => {
     const h = harness();
     let release!: () => void;

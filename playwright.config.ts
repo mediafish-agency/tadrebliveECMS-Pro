@@ -16,8 +16,8 @@ import { ENV } from './e2e/helpers/env.js';
  */
 /** The Phase 1 suites that need the front door (marketing site, ecms-site, Caddy's rules). */
 const DOOR_ONLY = /\/(marketing|signup|find-center|admin-cms|links-regression|site-internal)\.spec\.ts$/;
-/** Suites that run on both: the console and the /admin route move need only the SPA and the API. */
-const BOTH = /\/(admin-console|route-move)\.spec\.ts$/;
+/** Suites that run on both: the console, the /admin route move and the center website builder need only the SPA and the API. */
+const BOTH = /\/(admin-console|route-move|website)\.spec\.ts$/;
 
 const browser = { ...devices['Desktop Chrome'], locale: 'ar-EG', timezoneId: 'Africa/Cairo' };
 

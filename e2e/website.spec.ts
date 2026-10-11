@@ -225,10 +225,10 @@ test.describe('A. who sees the website', () => {
 
 /* ================================================================ B. against A5's API (needs A5) */
 
-test.describe('B. the builder against A5\'s website API (NEEDS A5)', () => {
+test.describe('B. the builder against A5\'s website API', () => {
   test.beforeAll(async () => {
     const res = await centerApi.raw('GET', API.website.status);
-    test.skip(res.status() === 501, 'A5 is not on this server yet: GET /api/website/status answers 501');
+    expect(res.status(), 'GET /api/website/status (A5)').toBe(200);
   });
 
   test('starter → edit → publish the home page → turn the site on → publish the site', async ({ browser }) => {

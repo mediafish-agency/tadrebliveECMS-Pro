@@ -358,6 +358,8 @@ export class NotifEngine {
     if (!p.replay && !item.readAt) {
       this.unread.update((n) => n + 1);
       this.deps.onLive(item);
+      // a new website request «طلبات الالتحاق»: its menu badge (inquiriesNew) counts it now, not at the next poll
+      if (item.kind === 'inquiry.new') this.badgesSoon();
     }
   }
 
