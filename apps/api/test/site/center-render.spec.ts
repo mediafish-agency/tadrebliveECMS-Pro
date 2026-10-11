@@ -442,4 +442,23 @@ describe('the menus and small helpers', () => {
     expect(initials('Al Nour Learning Center')).toBe('AN');
     expect(initials('Mr Ahmed Ali')).toBe('AA');
   });
+
+  it('the brand link: its visible text is part of its accessible name, with or without a logo (axe label-content-name-mismatch, Q3-B4)', () => {
+    const decode = (s: string) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+    for (const logoUrl of [null, '/files/t1/logo.png']) {
+      const site = demoPayload();
+      site.center.logoUrl = logoUrl;
+      const page = site.pages.find((p) => p.kind === 'home')!;
+      for (const lang of ['ar', 'en'] as const) {
+        const html = live(site, page, lang).html;
+        const m = /<a class="brand"[^>]*aria-label="([^"]*)"[^>]*>(.*?)<\/a>/s.exec(html);
+        expect(m, `${lang} ${logoUrl}`).not.toBeNull();
+        const visible = decode(m![2]!.replace(/<[^>]*>/g, '')).replace(/[⁦-⁩]/g, '').trim().toLowerCase();
+        expect(visible, `${lang} ${logoUrl}: the name`).toBe(site.center.name[lang].toLowerCase());
+        expect(decode(m![1]!).toLowerCase(), `${lang} ${logoUrl}`).toContain(visible);
+        // the monogram is drawn (CSS generated content of an aria-hidden box), never a text node
+        if (!logoUrl) expect(m![2]).toMatch(/<span class="brand-mono" aria-hidden="true" data-mono="[^"]+"><\/span>/);
+      }
+    }
+  });
 });

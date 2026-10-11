@@ -64,7 +64,9 @@ function langSwitch(ctx: CenterCtx, other: string | null, cls: string | null): S
 function brand(ctx: CenterCtx): SafeHtml {
   const logo = ctx.m.logoUrl
     ? html`<img class="brand-logo" src="${ctx.m.logoUrl}" alt="" width="40" height="40" decoding="async">`
-    : html`<span class="brand-mono" aria-hidden="true">${initials(ctx.name)}</span>`;
+    // the monogram is drawn (center.css `content: attr(data-mono)`), never a text node: the link's visible text stays
+    // the name its aria-label starts with (WCAG 2.5.3 label in name — axe label-content-name-mismatch)
+    : html`<span class="brand-mono" aria-hidden="true" data-mono="${initials(ctx.name)}"></span>`;
   return html`<a class="brand" href="${centerLangPath('/', ctx.lang)}" aria-label="${ct('homeOf', ctx.lang, { name: ctx.name })}">${logo}<span class="brand-name">${numText(ctx.name)}</span></a>`;
 }
 
