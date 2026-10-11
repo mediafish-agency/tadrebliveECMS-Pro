@@ -53,8 +53,10 @@ test.beforeAll(async ({}, info) => {
 
 /** The center owner signed in, with the website API answered by the mock (installed after the sign-in). */
 async function ownerWithMock(browser: Browser, viewport = { width: 1440, height: 900 }): Promise<{ ctx: BrowserContext; page: Page; site: MockSite }> {
-  const { page, ctx } = await freshPage(browser, { viewport, platform: t.platformUrl });
+  // the sign-in waits for the side menu, a closed drawer on a phone: sign in wide, then take the asked size
+  const { page, ctx } = await freshPage(browser, { platform: t.platformUrl });
   const auth = await signIn(page, center.url, center.ownerPhone, center.ownerPassword);
+  await page.setViewportSize(viewport);
   const site = createMockSite({ origin: center.url, teachers, groups, userId: auth.user.id });
   await installWebsiteMock(ctx, site);
   return { ctx, page, site };
