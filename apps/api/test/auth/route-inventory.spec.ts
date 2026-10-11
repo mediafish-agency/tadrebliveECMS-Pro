@@ -12,7 +12,11 @@
  *      other non-public @PlatformApi() route (a console route outside the prefix would otherwise be open to every role);
  *    - every permission of a platform route is one a platform role can be granted: a platform engine model's
  *      `<model>:<action>` or a PLATFORM_SPECIAL_PERMS entry (a misspelt permission would leave the route to `*` only);
- *    - no two routes share a method and a path.
+ *    - no two routes share a method and a path;
+ *    - the portal (Phase 4, p4-0; auth/decorators.ts PORTAL_GATE): every `/api/portal/auth/*` route is @PortalPublic();
+ *      every other `/api/portal/*` route is @PortalApi() (a portal session: never @Public, never @Can, so no staff token
+ *      opens it); every `/api/portal-admin/*` route is @PortalStaff() + @Can(portal:manage | portal:access); no portal
+ *      gate anywhere else; all on center hosts.
  */
 import 'reflect-metadata';
 import { RequestMethod } from '@nestjs/common';
@@ -21,6 +25,7 @@ import { describe, expect, it } from 'vitest';
 import { CRUD_ACTIONS, PLATFORM_MODELS, PLATFORM_SPECIAL_PERMS } from '@ecms/shared';
 import { AppModule } from '../../src/app.module.js';
 import { IS_PUBLIC, PERMISSION, ROUTE_KIND, ROUTE_META_PREFIX } from '../../src/auth/decorators.js';
+import { apiRoutes, routeKey } from './routes-of.js';
 
 type Ctor = abstract new (...args: never[]) => unknown;
 
@@ -144,5 +149,42 @@ describe('route inventory', () => {
   it('no two routes share a method and a path', () => {
     const keys = routes.map((r) => `${r.method} ${r.path}`);
     expect(keys.filter((k, i) => keys.indexOf(k) !== i)).toEqual([]);
+  });
+});
+
+describe('route inventory: the portal (Phase 4)', () => {
+  const all = apiRoutes();
+  const under = (prefix: string) => all.filter((r) => r.path === prefix || r.path.startsWith(`${prefix}/`));
+  const auth = under('/api/portal/auth');
+  const session = under('/api/portal').filter((r) => !auth.includes(r));
+  const staff = under('/api/portal-admin');
+
+  it('finds the portal\'s routes (sanity)', () => {
+    expect(auth.length).toBeGreaterThanOrEqual(7);
+    expect(session.length).toBeGreaterThanOrEqual(15);
+    expect(staff.length).toBeGreaterThanOrEqual(12);
+  });
+
+  it('/api/portal/auth/* is @PortalPublic(): public, no permission, center hosts', () => {
+    expect(auth.filter((r) => r.portal !== 'public' || !r.isPublic || r.can || r.kind !== 'tenant').map(routeKey)).toEqual([]);
+  });
+
+  it('every other /api/portal/* route is @PortalApi(): a portal session, never public, never a staff permission', () => {
+    expect(session.filter((r) => r.portal !== 'session' || r.isPublic || r.can || r.kind !== 'tenant' || r.access).map(routeKey)).toEqual([]);
+  });
+
+  it('/api/portal-admin/* is @PortalStaff() + @Can(portal:manage | portal:access), never public', () => {
+    expect(staff.filter((r) => r.portal !== 'staff' || r.isPublic || r.kind !== 'tenant' || !['portal:manage', 'portal:access'].includes(r.can ?? ''))
+      .map(routeKey)).toEqual([]);
+  });
+
+  it('no portal gate outside those prefixes', () => {
+    expect(all.filter((r) => r.portal && !auth.includes(r) && !session.includes(r) && !staff.includes(r)).map(routeKey)).toEqual([]);
+  });
+
+  it('only the identity\'s own routes are callable before the privacy notice is accepted', () => {
+    expect(session.filter((r) => r.portalNoticeExempt).map(routeKey).sort()).toEqual([
+      'DELETE /api/portal/sessions', 'DELETE /api/portal/sessions/:id', 'GET /api/portal/me', 'GET /api/portal/sessions', 'POST /api/portal/me/notice',
+    ]);
   });
 });

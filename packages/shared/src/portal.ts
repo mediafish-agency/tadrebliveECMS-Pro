@@ -527,7 +527,7 @@ export interface PortalWebManifest {
   display: 'standalone';
   theme_color: string;
   background_color: string;
-  icons: { src: string; sizes: string; type: string; purpose?: string }[];
+  icons: { src: string; sizes: string; type?: string; purpose?: string }[];
 }
 
 /* ------------------------------------------------------------------ errors */

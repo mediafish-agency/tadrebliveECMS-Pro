@@ -25,6 +25,7 @@ import { MediaModule } from './core/media/media.module.js';
 import { SitePreviewModule } from './site-preview/site-preview.module.js';
 import { PlatformConsoleModule } from './platform/console.module.js';
 import { CenterSiteModule } from './cms/center/center-site.module.js';
+import { PortalModule } from './portal/portal.module.js';
 
 /**
  * Root module. Routes are declared with FULL paths on each controller ('api/...', 'internal/...'):
@@ -42,6 +43,8 @@ import { CenterSiteModule } from './cms/center/center-site.module.js';
     SaasBillingModule,
     // Phase 3 «الموقع الإلكتروني»: center websites (A5 fills it: the builder API, publish, the catalog, inquiries)
     CenterSiteModule,
+    // Phase 4 «بوابة الطلاب وأولياء الأمور» (p4-0's frame; A6 auth, A7 data fill their modules inside it)
+    PortalModule,
   ],
 })
 export class AppModule {}

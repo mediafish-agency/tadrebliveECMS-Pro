@@ -76,6 +76,18 @@ const WRITES_REFUSED_IN_READ_ONLY: Record<string, string> = {
   'DELETE /api/website/media/:id': 'website media',
   'PUT /api/website/teachers/:id': "a teacher's public profile",
   'PUT /api/website/groups/:id': "a group's public page",
+  // «بوابة الطلاب وأولياء الأمور» (Phase 4, p4-0's skeletons; A6 / A7 bodies): the staff's portal management is closed
+  // while the center is read_only. The guardians' own routes (/api/portal/**) are not staff routes: the portal gate
+  // (PortalAuthGuard) decides them — open in read_only, closed (404 portal_disabled) in billing_only.
+  'PUT /api/portal-admin/settings': 'portal settings',
+  'POST /api/portal-admin/settings/accept-notice': 'the processor notice',
+  'POST /api/portal-admin/contacts': 'a second guardian',
+  'DELETE /api/portal-admin/contacts/:id': 'a second guardian',
+  'POST /api/portal-admin/blocks': 'a portal block',
+  'DELETE /api/portal-admin/blocks/:id': 'a portal block',
+  'POST /api/portal-admin/links': 'a portal login link',
+  'DELETE /api/portal-admin/sessions': "every portal session (a guardian's sign-in)",
+  'DELETE /api/portal-admin/sessions/:identityId': "a phone's portal sessions",
 };
 
 /**
@@ -109,8 +121,8 @@ const ALLOW_READ_ONLY = [
 ];
 
 const routes = apiRoutes();
-/** Routes the gate looks at: center (or any) host, signed in. */
-const gated = routes.filter((r) => r.kind !== 'platform' && !r.isPublic);
+/** Routes the gate looks at: center (or any) host, signed in staff (a portal session route is the portal gate's). */
+const gated = routes.filter((r) => r.kind !== 'platform' && !r.isPublic && r.portal !== 'session');
 const isRead = (r: ScannedRoute): boolean => r.method === 'GET' || r.method === 'HEAD';
 /** The paths whose tags belong to other work packages (auth: p2-0 / A4; subscription: B1 / B3). */
 const othersOwn = (r: ScannedRoute): boolean => r.path.startsWith('/api/auth/') || r.path === '/api/subscription' || r.path.startsWith('/api/subscription/');

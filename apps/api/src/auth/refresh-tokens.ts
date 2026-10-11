@@ -1,6 +1,7 @@
 /**
  * Rotating refresh tokens with reuse detection per family (pure logic over a RefreshStore; unit-tested).
- * - A token is 32 random bytes (base64url); only its sha256 is stored. 30 days.
+ * - A token is 32 random bytes (base64url); only its sha256 is stored. 30 days for staff (REFRESH_TTL_MS); the portal
+ *   passes its own 60 days (portal/contracts.ts PORTAL_REFRESH_TTL_MS) — every rotation restarts it (sliding).
  * - Every refresh revokes the presented token and issues a successor in the same family.
  * - Presenting an already-rotated token revokes the whole family (theft signal) — except within a short
  *   grace window while the family still has a live successor (two tabs refreshing at the same moment).
@@ -71,11 +72,11 @@ export function isStaleFamily(familyId: string, currentTokenVersion: number): bo
 }
 
 export class RefreshTokens {
-  constructor(private readonly store: RefreshStore, private readonly now: () => Date = () => new Date()) {}
+  constructor(private readonly store: RefreshStore, private readonly now: () => Date = () => new Date(), private readonly ttlMs: number = REFRESH_TTL_MS) {}
 
   async issue(subjectId: number, meta: SessionMeta = {}, familyId: string = randomUUID()): Promise<IssuedToken> {
     const token = newRefreshToken();
-    const expiresAt = new Date(this.now().getTime() + REFRESH_TTL_MS);
+    const expiresAt = new Date(this.now().getTime() + this.ttlMs);
     await this.store.insert({ subjectId, familyId, tokenHash: hashToken(token), expiresAt, ...meta });
     return { token, expiresAt, familyId };
   }

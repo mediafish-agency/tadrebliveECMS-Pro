@@ -7,7 +7,7 @@ import 'reflect-metadata';
 import { RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, MODULE_METADATA, PATH_METADATA } from '@nestjs/common/constants.js';
 import { AppModule } from '../../src/app.module.js';
-import { ACCESS_TAG, IS_PUBLIC, PERMISSION, ROUTE_KIND, type AccessTag } from '../../src/auth/decorators.js';
+import { ACCESS_TAG, IS_PUBLIC, PERMISSION, PORTAL_GATE, PORTAL_NOTICE, ROUTE_KIND, type AccessTag, type PortalGate } from '../../src/auth/decorators.js';
 
 type Ctor = abstract new (...args: never[]) => unknown;
 
@@ -18,6 +18,10 @@ export interface ScannedRoute {
   isPublic: boolean;
   can: string | null;
   access: AccessTag | null;
+  /** the portal's gate (Phase 4): public | session | staff, null elsewhere */
+  portal: PortalGate | null;
+  /** @PortalApi({notice: false}): callable before the privacy notice is accepted */
+  portalNoticeExempt: boolean;
   handler: string;
 }
 
@@ -77,6 +81,8 @@ function routesOf(cls: Ctor): ScannedRoute[] {
           isPublic: meta<boolean>(IS_PUBLIC, fn, cls) === true,
           can: meta<string>(PERMISSION, fn, cls) ?? null,
           access: meta<AccessTag>(ACCESS_TAG, fn, cls) ?? null,
+          portal: meta<PortalGate>(PORTAL_GATE, fn, cls) ?? null,
+          portalNoticeExempt: meta<boolean>(PORTAL_NOTICE, fn, cls) === false,
           handler: `${cls.name}.${name}`,
         });
       }

@@ -133,6 +133,40 @@ POST    /api/platform/tenants/:id/migrate  platform  can=tenant:provision  Tenan
 POST    /api/platform/tenants/:id/retry  platform  can=tenant:provision  TenantsController.retry
 GET     /api/platform/tenants/:id/status  platform  can=tenant:read  TenantsController.status
 POST    /api/platform/tenants/:id/suspend  platform  can=tenant:provision  TenantsController.suspend
+POST    /api/portal-admin/blocks  tenant  can=portal:access  portal="staff"  PortalAdminController.block
+DELETE  /api/portal-admin/blocks/:id  tenant  can=portal:access  portal="staff"  PortalAdminController.unblock
+POST    /api/portal-admin/contacts  tenant  can=portal:access  portal="staff"  PortalAdminController.addContact
+DELETE  /api/portal-admin/contacts/:id  tenant  can=portal:access  portal="staff"  PortalAdminController.removeContact
+POST    /api/portal-admin/links  tenant  can=portal:access  portal="staff"  PortalLinksAdminController.createLink
+DELETE  /api/portal-admin/sessions  tenant  can=portal:manage  portal="staff"  PortalLinksAdminController.endAll
+GET     /api/portal-admin/sessions  tenant  can=portal:access  portal="staff"  PortalLinksAdminController.sessions
+DELETE  /api/portal-admin/sessions/:identityId  tenant  can=portal:access  portal="staff"  PortalLinksAdminController.endIdentity
+GET     /api/portal-admin/settings  tenant  can=portal:access  portal="staff"  PortalAdminController.settings
+PUT     /api/portal-admin/settings  tenant  can=portal:manage  portal="staff"  PortalAdminController.saveSettings
+POST    /api/portal-admin/settings/accept-notice  tenant  can=portal:manage  portal="staff"  PortalAdminController.acceptNotice
+GET     /api/portal-admin/students/:id  tenant  can=portal:access  portal="staff"  PortalAdminController.student
+GET     /api/portal/auth/config  tenant  public  portal="public"  PortalPublicController.config
+POST    /api/portal/auth/link  tenant  public  portal="public"  PortalAuthController.link
+POST    /api/portal/auth/logout  tenant  public  portal="public"  PortalAuthController.logout
+GET     /api/portal/auth/manifest  tenant  public  portal="public"  PortalPublicController.manifest
+POST    /api/portal/auth/refresh  tenant  public  portal="public"  PortalAuthController.refresh
+POST    /api/portal/auth/request  tenant  public  portal="public"  PortalAuthController.request
+POST    /api/portal/auth/verify  tenant  public  portal="public"  PortalAuthController.verify
+GET     /api/portal/children  tenant  portal="session"  PortalDataController.children
+GET     /api/portal/me  tenant  portal="session"  portal-notice=false  PortalMeController.me
+POST    /api/portal/me/notice  tenant  portal="session"  portal-notice=false  PortalMeController.acceptNotice
+DELETE  /api/portal/sessions  tenant  portal="session"  portal-notice=false  PortalMeController.endOthers
+GET     /api/portal/sessions  tenant  portal="session"  portal-notice=false  PortalMeController.sessions
+DELETE  /api/portal/sessions/:id  tenant  portal="session"  portal-notice=false  PortalMeController.endOne
+GET     /api/portal/student/:id/attendance  tenant  portal="session"  PortalDataController.attendance
+GET     /api/portal/student/:id/balance  tenant  portal="session"  PortalDataController.balance
+GET     /api/portal/student/:id/exams  tenant  portal="session"  PortalDataController.exams
+GET     /api/portal/student/:id/lms  tenant  portal="session"  PortalDataController.lms
+GET     /api/portal/student/:id/marks  tenant  portal="session"  PortalDataController.marks
+GET     /api/portal/student/:id/overview  tenant  portal="session"  PortalDataController.overview
+GET     /api/portal/student/:id/receipts  tenant  portal="session"  PortalDataController.receipts
+GET     /api/portal/student/:id/results  tenant  portal="session"  PortalDataController.results
+GET     /api/portal/student/:id/schedule  tenant  portal="session"  PortalDataController.schedule
 GET     /api/pos/lookup  tenant  PosController.lookup
 GET     /api/pos/students/:studentId  tenant  PosController.student
 GET     /api/pos/summary  tenant  PosController.summary
