@@ -14,7 +14,7 @@
  * Limits: limits.ts (portal_auth_attempts) + the OTP service's own (otp_challenges); all in the DB.
  * Nothing here logs a phone, a code or a token.
  */
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { type HttpException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import {
   PORTAL_LIMITS, PORTAL_LINK_TOKEN_RE, type Lang, type OtpPrefer, type PlatformSettings, type PortalAuthResponse, type PortalOtpRequestResponse,
@@ -161,39 +161,48 @@ export class PortalAuthService {
 
   /* ------------------------------------------------------------------ refresh / logout */
 
+  /**
+   * One transaction: the rotation (revoke + successor) and every check commit together — a refused refresh commits its
+   * revocations and answers after the commit; a process stopping half-way leaves the old token valid, never a family
+   * without a live row.
+   */
   async refresh(token: string | null, meta: SessionMeta): Promise<PortalAuthResult> {
     if (!token) throw sessionEnded('refresh_missing');
     const tenant = currentTenant();
-    const conn = tdb();
     const now = new Date();
-    const rt = this.refreshTokens(conn, now);
-    const r = await rt.rotate(token, meta);
-    if (!r.ok) throw sessionEnded(r.reason === 'reused' ? 'refresh_reused' : 'refresh_invalid');
-    const identity = await loadIdentity(conn, r.subjectId);
-    if (!identity) {
-      await rt.revokeAll(r.subjectId);
-      throw sessionEnded('refresh_invalid');
-    }
-    if (identity.status !== 'active') {
-      await rt.revokeFamily(r.familyId);
-      throw portalError('portal_revoked');
-    }
-    if (isStaleFamily(r.familyId, identity.tokenVersion)) {
-      // signed in before «تسجيل الخروج من جميع الأجهزة» / a staff revocation: that sign-in is over
-      await rt.revokeFamily(r.familyId);
-      throw sessionEnded('refresh_invalid');
-    }
-    const ids = await this.studentIds(conn, identity.phoneE164, await this.settings(conn));
-    if (!ids.length) {
-      // the phone no longer sees any student (corrected on the record, blocked…): the device's session ends
-      await rt.revokeFamily(r.familyId);
-      throw portalError('portal_no_access');
-    }
-    const accessToken = await this.tokens.sign(tenant.id, { identityId: identity.id, tokenVersion: identity.tokenVersion, familyId: r.familyId });
-    return {
-      response: { accessToken, expiresIn: PORTAL_LIMITS.accessTtlSec, me: portalMe(identity, ids.length) },
-      refresh: { token: r.token, expiresAt: r.expiresAt, familyId: r.familyId },
-    };
+    const settings = await this.settings(tdb());
+    const out = await runInTx(async (tx): Promise<PortalAuthResult | { refused: HttpException }> => {
+      const rt = this.refreshTokens(tx, now);
+      const r = await rt.rotate(token, meta);
+      if (!r.ok) return { refused: sessionEnded(r.reason === 'reused' ? 'refresh_reused' : 'refresh_invalid') };
+      const identity = await loadIdentity(tx, r.subjectId);
+      if (!identity) {
+        await rt.revokeAll(r.subjectId);
+        return { refused: sessionEnded('refresh_invalid') };
+      }
+      if (identity.status !== 'active') {
+        await rt.revokeFamily(r.familyId);
+        return { refused: portalError('portal_revoked') };
+      }
+      if (isStaleFamily(r.familyId, identity.tokenVersion)) {
+        // signed in before a revocation of every session of the phone (token_version + 1): that sign-in is over
+        await rt.revokeFamily(r.familyId);
+        return { refused: sessionEnded('refresh_invalid') };
+      }
+      const ids = await this.studentIds(tx, identity.phoneE164, settings);
+      if (!ids.length) {
+        // the phone no longer sees any student (corrected on the record, blocked…): the device's session ends
+        await rt.revokeFamily(r.familyId);
+        return { refused: portalError('portal_no_access') };
+      }
+      const accessToken = await this.tokens.sign(tenant.id, { identityId: identity.id, tokenVersion: identity.tokenVersion, familyId: r.familyId });
+      return {
+        response: { accessToken, expiresIn: PORTAL_LIMITS.accessTtlSec, me: portalMe(identity, ids.length) },
+        refresh: { token: r.token, expiresAt: r.expiresAt, familyId: r.familyId },
+      };
+    });
+    if ('refused' in out) throw out.refused;
+    return out;
   }
 
   async logout(token: string | null): Promise<void> {

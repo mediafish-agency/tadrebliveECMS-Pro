@@ -9,7 +9,7 @@ import {
   setOtpDeliveryModeForTests, sql, type World,
 } from './world.js';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { PORTAL_ERRORS, PORTAL_LIMITS, PORTAL_PRIVACY_NOTICE, type PortalAuthResponse, type PortalMe, type PortalOtpRequestResponse } from '@ecms/shared';
+import { PORTAL_ERRORS, PORTAL_LIMITS, PORTAL_PRIVACY_NOTICE, forbiddenPortalKeys, type PortalAuthResponse, type PortalMe, type PortalOtpRequestResponse } from '@ecms/shared';
 import { phoneHash } from '../../../src/commerce/common/keys.js';
 import { platformDb } from '../../../src/db/platform-db.js';
 
@@ -43,6 +43,10 @@ describe.skipIf(!w.up)('portal sign-in: request → verify → session', () => {
     expect((await w.c1.db.execute(sql`select 1 from portal_identities where phone_e164 = ${PHONES.G1}`)).rows).toHaveLength(0);
     const v = await w.call<PortalAuthResponse>('POST', API_VERIFY, { body: { challengeId: r.body.challengeId, phone: PHONES.G1, code } });
     expect(v.status).toBe(200);
+    expect(forbiddenPortalKeys(v.body)).toEqual([]);
+    expect(forbiddenPortalKeys(r.body)).toEqual([]);
+    expect(v.headers['cache-control']).toBe('no-store');
+    expect(v.headers['x-robots-tag']).toBe('noindex, nofollow');
     expect(v.body.expiresIn).toBe(PORTAL_LIMITS.accessTtlSec);
     expect(v.body.me).toEqual({ phoneMasked: '010****0101', lang: 'ar', notice: { required: PORTAL_PRIVACY_NOTICE.version, accepted: null }, studentCount: 2 });
     const claims = await w.portalTokens.verify(v.body.accessToken, w.c1.tenant.id);
@@ -139,6 +143,7 @@ describe.skipIf(!w.up)('portal sign-in: request → verify → session', () => {
     await w.c1.db.execute(sql`update portal_identities set accepted_notice_version = null, accepted_at = null where phone_e164 = ${PHONES.G1}`);
     const s = await otpSignIn(w, w.c1, PHONES.G1, { lang: 'en' });
     const me = await w.call<PortalMe>('GET', '/api/portal/me', { token: s.access });
+    expect(forbiddenPortalKeys(me.body)).toEqual([]);
     expect(me.body).toEqual({ phoneMasked: '010****0101', lang: 'en', notice: { required: PORTAL_PRIVACY_NOTICE.version, accepted: null }, studentCount: 2 });
     expect(Object.keys(me.body)).not.toContain('phone');
     expect((await w.call('GET', '/api/portal/children', { token: s.access })).body).toMatchObject({ code: 'portal_notice_required' });
@@ -171,6 +176,8 @@ describe.skipIf(!w.up)('portal sessions: refresh rotation, reuse detection, logo
     const s = await otpSignIn(w, w.c1, PHONES.G1);
     const r = await w.call<PortalAuthResponse>('POST', API_REFRESH, { cookie: prtCookie(s.refresh) });
     expect(r.status).toBe(200);
+    expect(forbiddenPortalKeys(r.body)).toEqual([]);
+    expect(r.headers['cache-control']).toBe('no-store');
     const next = cookieValue(r.setCookie)!;
     expect(next).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(next).not.toBe(s.refresh);
@@ -230,9 +237,14 @@ describe.skipIf(!w.up)('portal sessions: refresh rotation, reuse detection, logo
     try {
       const r = await w.call('POST', API_REFRESH, { cookie: prtCookie(s.refresh) });
       expect(r).toMatchObject({ status: 401, body: { code: 'portal_no_access' } });
+      expect(cookieValue(r.setCookie)).toBe('');
     } finally {
       await w.c1.db.execute(sql`update students set guardian_phone = ${PHONES.G3} where code = 'ST00003'`);
     }
+    // the refused refresh committed its revocation (one transaction): no live row is left in that family
+    const fam = (await w.portalTokens.verify(s.access, w.c1.tenant.id)).familyId;
+    expect((await w.c1.db.execute(sql`select count(*)::int as n from portal_sessions where family_id = ${fam} and revoked_at is null`)).rows[0]).toEqual({ n: 0 });
+    expect((await w.call('POST', API_REFRESH, { cookie: prtCookie(s.refresh) })).status).toBe(401);
     const t = await otpSignIn(w, w.c1, PHONES.G3);
     await w.c1.db.execute(sql`update portal_identities set status = 'disabled' where phone_e164 = ${PHONES.G3}`);
     try {

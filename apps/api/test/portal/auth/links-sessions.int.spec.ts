@@ -13,7 +13,7 @@ import {
 } from './world.js';
 import { createHash } from 'node:crypto';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { PORTAL_LIMITS, PORTAL_LINK_TOKEN_RE, type PortalAdminSessionDto, type PortalLoginLinkResponse, type PortalSessionDto } from '@ecms/shared';
+import { PORTAL_LIMITS, PORTAL_LINK_TOKEN_RE, forbiddenPortalKeys, type PortalAdminSessionDto, type PortalLoginLinkResponse, type PortalSessionDto } from '@ecms/shared';
 
 const w: World = await openWorld();
 
@@ -165,6 +165,7 @@ describe.skipIf(!w.up)('devices «الأجهزة» and the 5-session cap', () =>
     const list = await w.call<PortalSessionDto[]>('GET', '/api/portal/sessions', { token: sixth.access });
     expect(list.status).toBe(200);
     expect(list.body).toHaveLength(PORTAL_LIMITS.maxSessionsPerIdentity);
+    expect(forbiddenPortalKeys(list.body)).toEqual([]);
     expect(list.body.filter((s) => s.current)).toHaveLength(1);
     expect(list.body.find((s) => s.current)!.deviceLabel).toBe('Safari على iPhone');
     for (const s of list.body) expect(Object.keys(s).sort()).toEqual(['createdAt', 'current', 'deviceLabel', 'id', 'lastUsedAt']);
