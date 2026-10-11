@@ -11,7 +11,7 @@ import { icon } from '../../icons.js';
 import { numText } from '../../num.js';
 import { AUDIENCE, CT, DAYS, WEEK_ORDER, ct, dateText, experienceText, feeText, seatLabel, timeRange } from './i18n.js';
 import type { CenterBlockRenderer, CenterCtx } from './types.js';
-import { avatar, centerLangPath, image, inlineLink, itemHeading, lt, sectionHead, sectionOpen, titleId } from './ui.js';
+import { avatar, centerLangPath, image, inlineLink, itemHeading, keepDash, lt, sectionHead, sectionOpen, titleId } from './ui.js';
 
 /* ------------------------------------------------------------------ shared pieces */
 
@@ -81,7 +81,7 @@ export function courseCard(ctx: CenterCtx, c: PublicCourse, titled: boolean, o: 
   const chips = [lt(ctx, c.subject.name), lt(ctx, c.grade.name)].filter(Boolean);
   return html`<li class="card course" data-grade="${c.grade.id}">${cover.html ? html`<div class="card-media">${cover}</div>` : ''}<div class="card-body"><div class="card-top"><p class="chips">${
     chips.map((x, i) => html`<span class="chip${i === 0 ? ' chip-accent' : ''}">${numText(x)}</span>`)}</p>${seatBadge(ctx, c)}</div>${
-    itemHeading(titled, html`<a class="card-link-main" href="${coursePath(ctx, c.slug)}">${numText(title)}</a>`, 'card-title')}${courseFacts(ctx, c)}<p class="card-more" aria-hidden="true"><span>${CT.details[ctx.lang]}</span>${icon('chevron-left')}</p></div></li>`;
+    itemHeading(titled, html`<a class="card-link-main" href="${coursePath(ctx, c.slug)}">${numText(keepDash(title))}</a>`, 'card-title')}${courseFacts(ctx, c)}<p class="card-more" aria-hidden="true"><span>${CT.details[ctx.lang]}</span>${icon('chevron-left')}</p></div></li>`;
 }
 
 /** A teacher card (photo only with the teacher's consent: the snapshot never holds it otherwise). */

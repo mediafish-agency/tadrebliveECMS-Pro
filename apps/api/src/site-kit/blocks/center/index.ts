@@ -16,7 +16,7 @@ import { renderHero } from './hero.js';
 import { CT } from './i18n.js';
 import { renderAchievements, renderStats, renderTestimonials } from './social.js';
 import type { CenterBand, CenterBlockArgs, CenterBlockRenderer, CenterCtx } from './types.js';
-import { centerLangPath } from './ui.js';
+import { centerLangPath, keepDash } from './ui.js';
 
 export const CENTER_BLOCK_RENDERERS: { [K in CenterBlockType]: CenterBlockRenderer<K> } = {
   hero: renderHero,
@@ -130,5 +130,5 @@ export function pageHead(ctx: CenterCtx, title: string, lead = '', crumbs: { lab
   const trail = ctx.path === home.href ? [] : [home, ...crumbs];
   return html`<section class="page-head band band-paper" aria-labelledby="page-title"><div class="wrap">${
     trail.length ? html`<nav class="crumbs" aria-label="${CT.breadcrumb[ctx.lang]}"><ol role="list">${trail.map((c) => html`<li><a href="${c.href}"><span>${numText(c.label)}</span></a></li>`)}<li aria-current="page"><span>${numText(title)}</span></li></ol></nav>` : ''}<h1 id="page-title">${
-    numText(title)}</h1>${lead ? html`<p class="lead">${numText(lead)}</p>` : ''}</div></section>`;
+    numText(keepDash(title))}</h1>${lead ? html`<p class="lead">${numText(lead)}</p>` : ''}</div></section>`;
 }

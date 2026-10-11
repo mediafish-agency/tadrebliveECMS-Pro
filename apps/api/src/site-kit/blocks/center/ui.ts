@@ -156,5 +156,8 @@ export function initials(name: string): string {
 
 export const avatar = (name: string, cls = 'avatar'): SafeHtml => html`<span class="${cls}" aria-hidden="true">${initials(name)}</span>`;
 
+/** A title's spaced dash stays with the word before it («الرياضيات – الثالث الثانوي» never starts a line with «–»). */
+export const keepDash = (text: string): string => text.replace(/ ([–—-]) /g, '\u00A0$1 ');
+
 /** A language-text helper: the text in the page's language (trimmed; '' when empty). */
 export const lt = (ctx: CenterCtx, v: L | null | undefined): string => tl(v, ctx.lang);
