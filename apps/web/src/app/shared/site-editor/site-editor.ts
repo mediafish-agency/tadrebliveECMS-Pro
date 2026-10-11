@@ -334,6 +334,7 @@ export class SiteEditor {
         doc, langs: this.state.langs(), media: this.media.byId(), pagePaths, page: { title: this.state.meta()!.title, kind: this.state.meta()!.kind },
         catalog: this.catalog, bilingualKinds: this.api.bilingualKinds, builtInPaths: this.api.builtInPaths,
         sectionIssues: this.api.sectionIssues ? (s) => this.api.sectionIssues!(s) : undefined,
+        decorativeMedia: this.api.decorativeMedia ? (t, p) => this.api.decorativeMedia!(t, p) : undefined,
       }),
       summary: changeSummary(this.state.baseline(), doc),
       baseline: this.state.baselineKind(),

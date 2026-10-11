@@ -1,7 +1,7 @@
 import { inject, signal, type Provider, type ProviderToken } from '@angular/core';
 import { catchError, map, throwError, type Observable } from 'rxjs';
 import {
-  CENTER_BLOCK_CATALOG, CENTER_SITE_LIMITS, CENTER_SLUG_RE, canEditSite, canPublishSite, centerPagePath, isCenterPageKind,
+  CENTER_BLOCK_CATALOG, CENTER_SITE_LIMITS, CENTER_SLUG_RE, canEditSite, canPublishSite, centerPagePath, isCenterDecorativeMedia, isCenterPageKind,
   type CenterPageDoc, type CenterSitePageDto, type CenterSitePageListItem, type CmsPageDoc, type CmsPageDto, type CmsPageKind,
   type CmsPageListItem, type CmsPublishResponse, type L,
 } from '@ecms/shared';
@@ -100,6 +100,7 @@ export function centerEditorApi(api: WebsiteApi, ctx: CenterEditorContext): Site
     canSchedule: false,
     siteName: () => ctx.siteName(),
     sectionIssues: centerConsentIssues,
+    decorativeMedia: isCenterDecorativeMedia,
     adoptServerDraft: adoptCenterDraft,
     texts: ctx.texts,
     media: {

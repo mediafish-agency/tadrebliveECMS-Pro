@@ -4,7 +4,7 @@
  * before anything is sent:
  *  - required fields in every offered language, unless the section is hidden in it (English is required on the
  *    marketing pages because they offer it);
- *  - alt text on every image (the use's own alt, else the library's);
+ *  - alt text on every image (the use's own alt, else the library's) the scope does not draw as decoration;
  *  - no broken internal link (a page path that does not exist, an anchor no section carries) and no unsafe link;
  *  - SEO title ≤ 60 and description ≤ 160 characters per offered language;
  *  - the page's title in every offered language, English offered on the marketing site's core pages, and a poster for
@@ -37,6 +37,8 @@ export interface PublishCheckInput {
   builtInPaths?: readonly string[];
   /** the scope's own checks of a section (a center: the guardian consent) */
   sectionIssues?: (section: AnySection) => EditorPublishIssue[];
+  /** images the scope draws as decoration (no alt text asked): a center's video poster; absent = none */
+  decorativeMedia?: (sectionType: string, path: string) => boolean;
 }
 
 /**
@@ -85,7 +87,7 @@ export function publishIssues(input: PublishCheckInput): EditorPublishIssue[] {
       if (value && typeof value === 'object' && !Array.isArray(value) && typeof (value as { mediaId?: unknown }).mediaId === 'number') {
         const ref = value as { mediaId: number; alt?: L };
         const row = media?.get(ref.mediaId);
-        if (row) {
+        if (row && !input.decorativeMedia?.(section.type, pathKey(path))) {
           for (const lang of langs) {
             if (section.hidden?.[lang]) continue;
             if (blank(ref.alt, lang) && blank(row.alt, lang)) out.push({ sectionId: section.id, path: pathKey(path), lang, code: 'alt_missing' });

@@ -407,7 +407,13 @@ export const CENTER_BLOCKS = {
     schema: videoSchema,
     fields: [
       f('youtubeId', 'video', 'رابط الفيديو على يوتيوب', 'YouTube video', { required: true, hint: l('يُعرض الفيديو بعد الضغط عليه فقط', 'The video loads only after a click') }),
-      f('title', 'text', 'العنوان', 'Title', { required: true, max: 120 }), MEDIA('poster', 'صورة الغلاف', 'Poster'),
+      f('title', 'text', 'العنوان', 'Title', { required: true, max: 120 }),
+      MEDIA('poster', 'صورة الغلاف', 'Poster', {
+        hint: l(
+          'مطلوبة للنشر: تظهر مكان الفيديو حتى يضغط الزائر عليه. تُؤخذ من يوتيوب تلقائيًا عند الحفظ، ويمكنك رفع صورة بدلًا منها.',
+          'Required to publish: shown in place of the video until a visitor clicks it. Taken from YouTube when you save, or upload your own.',
+        ),
+      }),
     ],
     defaults: () => ({ youtubeId: null, title: emptyL(), poster: null }),
   }),
@@ -457,6 +463,17 @@ export const parseCenterPageDoc = (input: unknown) => centerPageDocSchema.safePa
 
 /** Required fields left empty for `lang` (as missingRequired, over the center catalog). */
 export const centerMissingRequired = (section: SectionLike, lang: Lang): string[] => missingRequiredIn(BLOCKS, section, lang);
+
+/**
+ * Images a center page draws as decoration (`alt=""`) inside an element that carries the name — the video facade's
+ * poster sits in the link labelled with the video's title —, so the publish check (API and builder) never asks for
+ * their alt text. The poster itself is required (the facade shows the center's own picture until a click).
+ */
+export const CENTER_DECORATIVE_MEDIA: Readonly<Partial<Record<CenterBlockType, readonly string[]>>> = { video: ['poster'] };
+
+/** Whether the media at `path` of a section of `type` is decoration (see CENTER_DECORATIVE_MEDIA). */
+export const isCenterDecorativeMedia = (type: string, path: string): boolean =>
+  !!(CENTER_DECORATIVE_MEDIA as Record<string, readonly string[] | undefined>)[type]?.includes(path);
 
 /** The center catalog behind the BlockCatalog seam (site/blocks.ts). */
 export const CENTER_BLOCK_CATALOG: BlockCatalog<CenterSection, CenterPageDoc> = {

@@ -135,6 +135,8 @@ export interface SiteEditorApi {
   siteName?(): L | null;
   /** problems of a section the catalog's zod schema cannot see (a center: the guardian consent, `consent_missing`) */
   sectionIssues?(section: AnySection): EditorPublishIssue[];
+  /** images the scope draws as decoration, whose alt text the publish check never asks for (a center: a video's poster) */
+  decorativeMedia?(sectionType: string, path: string): boolean;
   /**
    * Takes the draft the server stored (its answer to a save) into the doc on screen; null = nothing to take. `clean` =
    * nothing changed on screen since that save was sent, so the server's draft may replace it as a whole (a center: the

@@ -161,6 +161,24 @@ describe('the publish check in scope \'center\'', () => {
     });
     expect(issues.map((i) => `${i.sectionId}:${i.code}:${i.path}`)).toEqual(['ach001:required:items.0.title', 'ach001:consent_missing:items.0.guardianConsent']);
   });
+
+  it('a video\'s poster is required, never its alt text (decoration inside the named link; the captured poster has none) — Q3-B6', () => {
+    const { api } = harness();
+    const video = (poster: { mediaId: number } | null) => {
+      const s = newCenterSection('video', 'vid001') as CenterSection;
+      Object.assign(s.data, { youtubeId: 'dQw4w9WgXcQ', title: L('جولة في المركز', 'A tour'), poster });
+      return s;
+    };
+    const about = newCenterSection('about', 'abt001') as CenterSection;
+    Object.assign(about.data, { title: L('عن المركز', 'About'), body: L('نص', 'Text'), media: { mediaId: 5 } });
+    const check = (...sections: CenterSection[]) => publishIssues({
+      doc: { ...emptyCenterPageDoc(), sections }, langs: ['ar', 'en'], catalog: CENTER_BLOCK_CATALOG, bilingualKinds: new Set(),
+      media: new Map([[5, { alt: L('', '') }]]), decorativeMedia: api.decorativeMedia,
+    }).map((i) => `${i.sectionId}:${i.code}:${i.path}:${i.lang}`);
+    expect(check(video({ mediaId: 5 }))).toEqual([]);
+    expect(check(video(null))).toEqual(['vid001:required:poster:null']);
+    expect(check(about)).toEqual(['abt001:alt_missing:media:ar', 'abt001:alt_missing:media:en']);
+  });
 });
 
 describe('a new list item is valid against the section\'s schema', () => {

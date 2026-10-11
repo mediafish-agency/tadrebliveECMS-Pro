@@ -11,11 +11,12 @@
  *    link to each other and are published one by one), a published course / teacher, the staff app's root routes
  *    (/admin…), the center's own files, or an anchor of the page; Markdown links and images likewise (images only from
  *    the center's own library);
- *  - SEO title ≤ 60 and description ≤ 160 characters; a video facade has its self-hosted poster.
+ *  - SEO title ≤ 60 and description ≤ 160 characters; a video facade has its self-hosted poster (decoration: no alt
+ *    text asked for it — CENTER_DECORATIVE_MEDIA).
  * Pure: the caller loads what links and media resolve against (CenterLinkContext).
  */
 import {
-  CENTER_BLOCK_CATALOG, CENTER_BLOCKS, CENTER_SPA_ROOT_PATHS, CMS_LIMITS, consentIssues, isAllowedImageSrc, isCenterBlockType, isSafeHref, matchesAnyPath,
+  CENTER_BLOCK_CATALOG, CENTER_BLOCKS, CENTER_SPA_ROOT_PATHS, CMS_LIMITS, consentIssues, isAllowedImageSrc, isCenterBlockType, isCenterDecorativeMedia, isSafeHref, matchesAnyPath,
   type BlockDef, type BlockField, type CenterPageDoc, type CenterPublishIssue, type CenterSection, type L, type Lang,
 } from '@ecms/shared';
 import { markdownRefs } from '../markdown.js';
@@ -91,7 +92,7 @@ function markdownIssues(md: string, lang: Lang, ctx: CenterLinkContext, sectionI
   return out;
 }
 
-function mediaIssues(data: unknown, sectionId: string | null, shown: readonly Lang[], ctx: CenterLinkContext): CenterPublishIssue[] {
+function mediaIssues(data: unknown, sectionId: string | null, shown: readonly Lang[], ctx: CenterLinkContext, type = ''): CenterPublishIssue[] {
   const out: CenterPublishIssue[] = [];
   walk(data, '', (v, path) => {
     if (!v || typeof v !== 'object' || Array.isArray(v)) return;
@@ -102,6 +103,7 @@ function mediaIssues(data: unknown, sectionId: string | null, shown: readonly La
       out.push(issue(sectionId, path, null, 'link_broken'));
       return;
     }
+    if (isCenterDecorativeMedia(type, path)) return; // drawn with alt="" inside the named element (a video's poster)
     for (const lang of shown) if (blank(ref.alt?.[lang]) && blank(media.alt[lang])) out.push(issue(sectionId, path, lang, 'alt_missing'));
   });
   return out;
@@ -136,7 +138,7 @@ export function centerPageIssues(doc: CenterPageDoc, page: { title: L; langs: re
       const v = section.data as { youtubeId: string | null; poster: unknown };
       if (v.youtubeId && !v.poster) out.push(issue(section.id, 'poster', null, 'required'));
     }
-    out.push(...mediaIssues(section.data, section.id, shown, ctx), ...linkIssues(section.data, section.id, ctx, anchors));
+    out.push(...mediaIssues(section.data, section.id, shown, ctx, section.type), ...linkIssues(section.data, section.id, ctx, anchors));
     for (const md of markdownFields(section)) for (const lang of shown) out.push(...markdownIssues(md.value[lang] ?? '', lang, ctx, section.id, md.path, anchors));
   }
   for (const lang of page.langs) {
