@@ -226,8 +226,11 @@ describe.skipIf(!env.up)('A5 SiteDataRefresher', () => {
     }
     await asAdmin(() => profiles.saveGroup(groupId, { visible: false }));
     await waitForMark();
+    // due now (a backoff an earlier pass under load may have left does not hold this one back)
+    await env.platform.update(siteRefreshQueue).set({ leaseUntil: null, attempts: 0 }).where(eq(siteRefreshQueue.tenantId, c.tenant.id));
     const run = await refresher.drain(env.platform);
     expect(run.failed, JSON.stringify(run)).toEqual([]);
+    expect(run.refreshed, JSON.stringify(run)).toEqual([c.tenant.id]);
     const live = (await payload()).catalog.courses.map((x) => x.slug);
     expect(live).not.toContain('physics-sec3'); // the hidden group left the live site
     expect(live.some((s) => s.startsWith('big-course-'))).toBe(false); // the additions wait for room
