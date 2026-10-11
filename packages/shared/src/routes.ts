@@ -431,4 +431,88 @@ export const API = {
     inquiries: '/api/public/site/inquiries',
     inquiriesForm: '/api/public/site/inquiries/form',
   },
+  /**
+   * The student and guardian portal «بوابة الطلاب وأولياء الأمور» (Phase 4; DTOs in portal.ts). Center hosts only. While
+   * the portal is closed for the center (portal.ts header) EVERY route here answers 404 `portal_disabled`. Every
+   * response is `Cache-Control: no-store` + `X-Robots-Tag: noindex, nofollow` (core/http/portal-headers.ts).
+   *  - `/api/portal/auth/*`: public (@PortalPublic), rate-limited, the cookie ones with X-ECMS + Origin (A6);
+   *  - every other `/api/portal/*`: @PortalApi() — a portal Bearer token (audience `p:<tenantId>`), never a staff one
+   *    (the route inventory enforces both rules). Data calls answer 403 portal_notice_required until the privacy
+   *    notice is accepted, 404 portal_student_not_found for a student the phone does not see (A7).
+   */
+  portal: {
+    auth: {
+      /** GET (PortalAuthConfig): the login page's / shell's needs (lead's PortalPublicController) */
+      config: '/api/portal/auth/config',
+      /** GET (PortalWebManifest, application/manifest+json): the per-center manifest (lead's PortalPublicController) */
+      manifest: '/api/portal/auth/manifest',
+      /** POST PortalOtpRequest (PortalOtpRequestResponse): the same answer for every phone (A6) */
+      request: '/api/portal/auth/request',
+      /** POST PortalOtpVerifyRequest (PortalAuthResponse + the refresh cookie) (A6) */
+      verify: '/api/portal/auth/verify',
+      /** POST (PortalAuthResponse + a rotated cookie; 204 without any cookie) (A6) */
+      refresh: '/api/portal/auth/refresh',
+      /** POST (204): ends this device's family, clears the cookie (A6) */
+      logout: '/api/portal/auth/logout',
+      /** POST PortalLinkRequest (PortalAuthResponse + the refresh cookie): redeem a staff login link (A6) */
+      link: '/api/portal/auth/link',
+    },
+    /** GET (PortalMe) (A6) */
+    me: '/api/portal/me',
+    /** POST PortalNoticeAcceptRequest (PortalMe): accept the privacy notice (A6) */
+    notice: '/api/portal/me/notice',
+    /** GET (PortalSessionDto[]) «الأجهزة»; DELETE (204) = «تسجيل الخروج من الأجهزة الأخرى» (every family but this one) (A6) */
+    sessions: '/api/portal/sessions',
+    /** DELETE (204): end one device (a family of this identity) (A6) */
+    session: (id: number) => `/api/portal/sessions/${id}`,
+    /** GET (PortalChildrenResponse) (A7) */
+    children: '/api/portal/children',
+    /** the student's sections (A7); each GET answers 404 portal_student_not_found / portal_section_off as the rule says */
+    student: (id: number) => ({
+      /** GET (PortalOverview) */
+      overview: `/api/portal/student/${id}/overview`,
+      /** GET ?page= (PortalAttendanceResponse) */
+      attendance: `/api/portal/student/${id}/attendance`,
+      /** GET (PortalMarksResponse) */
+      marks: `/api/portal/student/${id}/marks`,
+      /** GET (PortalResultsResponse = PublicResultsData) */
+      results: `/api/portal/student/${id}/results`,
+      /** GET (PortalExamsResponse) */
+      exams: `/api/portal/student/${id}/exams`,
+      /** GET (PortalScheduleResponse) */
+      schedule: `/api/portal/student/${id}/schedule`,
+      /** GET (PortalLmsResponse) */
+      lms: `/api/portal/student/${id}/lms`,
+      /** GET (PortalBalanceResponse), only with showMoney */
+      balance: `/api/portal/student/${id}/balance`,
+      /** GET (PortalReceiptsResponse), only with showMoney */
+      receipts: `/api/portal/student/${id}/receipts`,
+    }),
+  },
+  /**
+   * Staff management of the portal (center hosts, signed-in staff; W7's screens). `portal:manage` = settings; `portal:access`
+   * = the student page's «البوابة» panel. Untagged writes: refused in a read_only center like every center write.
+   */
+  portalAdmin: {
+    /** GET (PortalSettingsDto; portal:access) · PUT PortalSettingsWrite (PortalSettingsDto; portal:manage) (A7) */
+    settings: '/api/portal-admin/settings',
+    /** POST PortalAcceptNoticeRequest (PortalSettingsDto; portal:manage + the center owner) (A7) */
+    acceptNotice: '/api/portal-admin/settings/accept-notice',
+    /** GET (PortalStudentAccessDto; portal:access): the student page's panel (A7) */
+    student: (id: number) => `/api/portal-admin/students/${id}`,
+    /** POST PortalContactCreate (PortalContactDto; portal:access) (A7) */
+    contacts: '/api/portal-admin/contacts',
+    /** DELETE (204; portal:access) (A7) */
+    contact: (id: number) => `/api/portal-admin/contacts/${id}`,
+    /** POST PortalBlockCreate (PortalBlockDto; portal:access) (A7) */
+    blocks: '/api/portal-admin/blocks',
+    /** DELETE (204; portal:access) (A7) */
+    block: (id: number) => `/api/portal-admin/blocks/${id}`,
+    /** POST PortalLoginLinkCreate (PortalLoginLinkResponse; portal:access) (A6) */
+    links: '/api/portal-admin/links',
+    /** GET ?studentId= (PortalAdminSessionDto[]; portal:access) · DELETE (204; portal:manage): every portal session of the center (A6) */
+    sessions: '/api/portal-admin/sessions',
+    /** DELETE (204; portal:access): end every session of one identity (token_version + 1) (A6) */
+    identitySessions: (identityId: number) => `/api/portal-admin/sessions/${identityId}`,
+  },
 } as const;

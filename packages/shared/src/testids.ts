@@ -431,4 +431,33 @@ export const TID = {
     consent: (path: string) => `website-consent-${path}`, canonical: (domainId: number) => `website-canonical-${domainId}`,
     inquiryRow: (id: number) => `website-inquiry-${id}`, inquiryRegister: 'website-inquiry-register', mediaQuota: 'website-media-quota',
   },
+  /**
+   * «بوابة الطلاب وأولياء الأمور» — the portal's own pages (Phase 4, W6: /portal/**) — Q4's suites and W6's e2e use these.
+   * `disabled` = the neutral «البوابة غير مفعّلة لهذا المركز» page (p4-0's placeholder shell already renders it).
+   */
+  portal: {
+    shell: 'portal-shell', disabled: 'portal-disabled', loading: 'portal-loading', lang: 'portal-lang', logout: 'portal-logout',
+    phone: 'portal-phone', requestCode: 'portal-request-code', code: 'portal-code', verify: 'portal-verify', resend: 'portal-resend',
+    linkLogin: 'portal-link-login', loginError: 'portal-login-error', noOtp: 'portal-no-otp',
+    notice: 'portal-notice', noticeAccept: 'portal-notice-accept',
+    child: (id: number) => `portal-child-${id}`, tab: (key: string) => `portal-tab-${key}`, section: (key: string) => `portal-section-${key}`,
+    nextSession: 'portal-next-session', attendanceRate: 'portal-attendance-rate',
+    devices: 'portal-devices', device: (id: number) => `portal-device-${id}`, deviceEnd: (id: number) => `portal-device-end-${id}`,
+    endOthers: 'portal-end-others', installHint: 'portal-install-hint',
+  },
+  /**
+   * Staff side of the portal (Phase 4, W7): the center-settings section «بوابة الطلاب وأولياء الأمور», the student page's
+   * «البوابة» tab (the engine form extension `portal`), the console's availability section.
+   */
+  portalAdmin: {
+    section: 'portal-admin-section', enable: 'portal-admin-enable', acceptNotice: 'portal-admin-accept-notice', notice: 'portal-admin-notice',
+    field: (key: string) => `portal-admin-field-${key}`, sectionToggle: (key: string) => `portal-admin-section-${key}`, save: 'portal-admin-save',
+    endAll: 'portal-admin-end-all', portalUrl: 'portal-admin-url',
+    panel: 'portal-panel', phoneRow: (i: number) => `portal-phone-${i}`, addContact: 'portal-add-contact', contactPhone: 'portal-contact-phone',
+    contactRelation: 'portal-contact-relation', contactSave: 'portal-contact-save', removeContact: (id: number) => `portal-remove-contact-${id}`,
+    block: (i: number) => `portal-block-${i}`, unblock: (id: number) => `portal-unblock-${id}`, blockReason: 'portal-block-reason',
+    link: (i: number) => `portal-link-${i}`, linkUrl: 'portal-link-url', linkQr: 'portal-link-qr', linkWhatsapp: 'portal-link-whatsapp', linkCopy: 'portal-link-copy',
+    endSessions: (identityId: number) => `portal-end-sessions-${identityId}`,
+    consoleSection: 'portal-console-section', consoleAll: 'portal-console-all', consoleTenants: 'portal-console-tenants',
+  },
 } as const;

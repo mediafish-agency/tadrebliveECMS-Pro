@@ -38,6 +38,14 @@ export const SPECIAL_PERMS: Record<string, L> = {
    */
   'site:edit': { ar: 'تعديل الموقع الإلكتروني', en: 'Edit the website' },
   'site:publish': { ar: 'نشر الموقع الإلكتروني', en: 'Publish the website' },
+  /**
+   * «بوابة الطلاب وأولياء الأمور» (Phase 4, portal.ts PORTAL_PERMS): `portal:manage` = the center's portal settings (and
+   * ending every portal session; the processor notice is accepted by the OWNER only); `portal:access` = the student
+   * page's «البوابة» panel (second guardians, «منع الوصول», login links + QR, a phone's sessions). Never for a
+   * teacher-limited user (canManagePortal / canManagePortalAccess).
+   */
+  'portal:manage': { ar: 'إدارة بوابة الطلاب وأولياء الأمور', en: 'Manage the student and guardian portal' },
+  'portal:access': { ar: 'إدارة دخول الطلاب وأولياء الأمور إلى البوابة', en: 'Manage portal access for students and guardians' },
 };
 
 export const perm = (model: string, action: CrudAction | string): string => `${model}:${action}`;
@@ -100,6 +108,15 @@ export function canPublishSite(u: PermUser | null | undefined): boolean {
   return !!u && !isTeacherLimited(u) && userCan(u, 'site:publish');
 }
 
+/** The portal's settings (portal:manage): never a teacher-limited user. */
+export function canManagePortal(u: PermUser | null | undefined): boolean {
+  return !!u && !isTeacherLimited(u) && userCan(u, 'portal:manage');
+}
+/** The student page's «البوابة» panel (portal:access): never a teacher-limited user. */
+export function canManagePortalAccess(u: PermUser | null | undefined): boolean {
+  return !!u && !isTeacherLimited(u) && userCan(u, 'portal:access');
+}
+
 /**
  * The actions the roles matrix offers for a model: read always; create / update / delete unless the model switches
  * them off in `crud` (then only custom endpoints write) — or lists them in `grantable` because a custom endpoint
@@ -133,7 +150,7 @@ export const SEEDED_ROLES: RoleSeed[] = [
   { key: 'owner', nameAr: 'المالك', nameEn: 'Owner', permissions: ['*'] },
   {
     key: 'admin', nameAr: 'مدير المركز', nameEn: 'Administrator',
-    permissions: Object.keys(MODELS).flatMap((m) => CRUD_ACTIONS.map((a) => perm(m, a))).concat(['attendance:mark', 'payment:collect', 'payment:void', 'payment:refund', 'settings:center', 'users:manage', 'report:finance', 'reminder:send', 'announcement:send', 'lms:manage', 'lms:sync', 'exam:mark', 'result:send', 'kiosk:checkin', 'site:edit', 'site:publish']),
+    permissions: Object.keys(MODELS).flatMap((m) => CRUD_ACTIONS.map((a) => perm(m, a))).concat(['attendance:mark', 'payment:collect', 'payment:void', 'payment:refund', 'settings:center', 'users:manage', 'report:finance', 'reminder:send', 'announcement:send', 'lms:manage', 'lms:sync', 'exam:mark', 'result:send', 'kiosk:checkin', 'site:edit', 'site:publish', 'portal:manage', 'portal:access']),
   },
   {
     key: 'secretary', nameAr: 'السكرتير', nameEn: 'Secretary',
@@ -146,6 +163,8 @@ export const SEEDED_ROLES: RoleSeed[] = [
       'exam:read', 'exam:create', 'exam:update', 'exam-result:read', 'exam-result:export', 'exam:mark', 'result:send',
       // the front desk answers the website's inquiries «طلبات الالتحاق» (tenant migration 0013 grants existing centers)
       'site-inquiry:read', 'site-inquiry:update',
+      // the front desk gives guardians their portal login links and second numbers (tenant migration 0014 grants existing centers)
+      'portal:access',
     ],
   },
   {

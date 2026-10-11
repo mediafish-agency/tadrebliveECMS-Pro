@@ -1,3 +1,4 @@
+import type { PortalBootFlags } from './portal.js';
 import type { L, Lang } from './i18n.js';
 import type { M2O } from './model.js';
 import type { ScheduleSlot } from './eg/calendar.js';
@@ -46,6 +47,13 @@ export interface BootResponse {
    * becomes the public site once published. Absent / false: everything behaves exactly as before Phase 3.
    */
   siteEnabled?: boolean;
+  /**
+   * Center hosts (Phase 4, portal.ts): `available` = the platform made the student and guardian portal available to this
+   * center (platform setting `portal`); `enabled` = available and the center switched it on (`portal_settings.enabled`).
+   * The staff app shows the portal's settings section / roles permissions only while available, the student page's
+   * «البوابة» tab only while enabled. Absent / false (the default, and any read failure): nothing of the portal shows.
+   */
+  portal?: PortalBootFlags;
 }
 
 export interface UserSettings {
