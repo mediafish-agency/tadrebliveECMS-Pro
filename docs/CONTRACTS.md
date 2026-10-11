@@ -1365,6 +1365,9 @@ Contract changes made by the review's fixes (each with its failing test first):
   applies to the PATH only (a long campaign link is the page, or the SPA as before — never a 414);
   **`CenterSiteHandler.purge?(tenantId)`** (seam, optional) forgets the center's host entries and snapshot, called by
   `/__site/purge {scope: 't:<id>'}` — a lock / unlock shows at once.
+- **A rollback sticks** (`publishSite({rollback: true})`): the pages follow the snapshot put back — each points at the
+  version it shows (matched by its publish time), a page published since is a draft again, drafts kept — so the
+  builder shows what is live and the next publish never puts the rolled-back version back.
 - **The data refresher** writes a too-large refresh without its additions (the courses / teachers already live, as
   they are now: every removal applies) and raises the ops alert **`site_payload_full`** (subject `t:<id>`).
 - **`scripts/deploy.sh`:** every way back (`--rollback`, the automatic rollback, a failed migration) first runs the
