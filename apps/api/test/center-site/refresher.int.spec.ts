@@ -205,6 +205,24 @@ describe.skipIf(!env.up)('A5 SiteDataRefresher', () => {
     await env.platform.update(tenants).set({ access: 'full' }).where(eq(tenants.id, c.tenant.id));
   });
 
+  it('a center already unavailable at the watch\'s FIRST look of it (locked right after its publish, or while the API restarted) is bumped then too', async () => {
+    // e2e measured 60 s for a center locked before the watch had seen it: no "before" to compare, so no bump — ecms-site
+    // kept its host entry (the old status) until its 60 s TTL
+    const fresh = new SiteDataRefresher();
+    const epoch = async () => Number((await env.platform.execute(sql`select epoch from site_state where scope_key = ${siteScopeForTenant(c.tenant.id)}`)).rows[0]?.['epoch'] ?? 0);
+    expect(await fresh.watchAvailability(env.platform)).toEqual([]); // first look, available: nothing to purge
+    const other = new SiteDataRefresher();
+    await env.platform.update(tenants).set({ status: 'suspended' }).where(eq(tenants.id, c.tenant.id));
+    try {
+      const before = await epoch();
+      expect(await other.watchAvailability(env.platform)).toEqual([c.tenant.id]); // first look, unavailable: bumped
+      expect(await epoch()).toBe(before + 1);
+      expect(await other.watchAvailability(env.platform)).toEqual([]); // seen: no change, no bump
+    } finally {
+      await env.platform.update(tenants).set({ status: 'active' }).where(eq(tenants.id, c.tenant.id));
+    }
+  });
+
   it('a refresh that no longer fits under the 512 KB cap still takes what was hidden off the live site, and says so', async () => {
     // A site near the cap whose catalog grows past it: the full refresh is refused (too large) on every pass. What the
     // center HID since the publish — a group taken off the site, a teacher's photo whose consent was withdrawn — must

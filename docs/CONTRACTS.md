@@ -1407,7 +1407,9 @@ failing test first:
   `deploy-caddy.sh` probes it whenever the set routes it. The switch commit is still the `(centers)` line only.
 - **Q3-B2 verified:** the review's F8 makes a lock / unlock / suspension / reactivation reach the site on the request
   right after the refresher's `t:<id>` purge (`apps/api/test/center-site/availability-purge.int.spec.ts`, through the
-  real ecms-site handler; it fails without F8). The refresher's availability watch runs every 60 s.
+  real ecms-site handler; it fails without F8). The refresher's availability watch runs every 60 s; it now also bumps
+  a center already unavailable at its FIRST look of it (locked right after its publish, or while the API restarted:
+  the door e2e measured 59–60 s there — no «before» to compare, so no purge, and ecms-site's 60 s host TTL ruled).
 
 ### Phase 3 work-package ownership (exclusive; everything else read-only)
 | WP | Owns | Notes |

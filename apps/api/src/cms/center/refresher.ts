@@ -24,7 +24,8 @@
  * database is on another schema version, is skipped.
  *
  * It also watches the published centers' availability (availability.ts): a change of `tenants.status` / `access` bumps
- * the center's `t:<id>` epoch so ecms-site re-reads it (the 503 page). Off under tests (they call tick()).
+ * the center's `t:<id>` epoch so ecms-site re-reads it (the 503 page; its purge forgets the center's hosts too), and so
+ * does a center already unavailable at the watch's first look of it. Off under tests (they call tick()).
  */
 import { HttpException, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -238,7 +239,7 @@ export class SiteDataRefresher implements OnApplicationBootstrap, OnModuleDestro
     return marked;
   }
 
-  /** A published center whose status / access changed since the last pass: epoch + purge (ecms-site re-reads it). */
+  /** A published center whose status / access changed since the last pass, or unavailable at its first look: epoch + purge (ecms-site re-reads it). */
   async watchAvailability(db: PlatformDb = platformDb()): Promise<number[]> {
     const list = await db.select({ tenantId: sitePublications.tenantId, status: tenants.status, access: tenants.access })
       .from(sitePublications).innerJoin(tenants, eq(tenants.id, sitePublications.tenantId)).where(eq(sitePublications.published, true));
@@ -250,7 +251,9 @@ export class SiteDataRefresher implements OnApplicationBootstrap, OnModuleDestro
       const key = `${a.available}|${a.reason ?? ''}`;
       const before = this.availability.get(r.tenantId);
       this.availability.set(r.tenantId, key);
-      if (before !== undefined && before !== key) {
+      // a change since the last pass; or, at the first look of a center (published since, or the API restarted), one
+      // already unavailable — ecms-site may hold its host entry from before the change (60 s): a purge costs nothing
+      if (before === undefined ? !a.available : before !== key) {
         await runInPlatformTx((tx) => bumpSiteEpoch(tx, siteScopeForTenant(r.tenantId)), db);
         bumped.push(r.tenantId);
       }
