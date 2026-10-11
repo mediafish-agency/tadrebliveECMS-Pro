@@ -11,10 +11,17 @@
 //   node scripts/test/visual.mjs [--base=http://ecms.localhost:4400] [--widths=390,1440] [--all] [--no-admin]
 //                                [--out=.tmp/qa/visual]
 // The console screens need the e2e owner (E2E_PLATFORM_EMAIL / E2E_PLATFORM_PASSWORD, default the e2e stack's).
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+//
+// Phase 3 (Q3): `--centers[=.tmp/qa/center-sites.json]` shoots the centers' websites instead — every page of each
+// center of the manifest (e2e/center-site-seed.spec.ts: one per theme) and its 404, Arabic and English, at --widths in
+// Chromium, and with `--webkit` also in WebKit with the iPhone 13 profile (390 px). Groups `center-<theme>`.
+//   WebKit here: its network process must not load the VS Code snap's GIO modules (the launch drops those variables),
+//   and the door is plain http while ecms-site (production mode) sends `upgrade-insecure-requests`, which WebKit applies
+//   to http://*.localhost too — the WebKit shots take that one directive out of the page's CSP (production is https).
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { chromium, devices, webkit } from 'playwright';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const args = process.argv.slice(2);
@@ -26,6 +33,9 @@ const email = process.env.E2E_PLATFORM_EMAIL ?? 'admin@e2e.local';
 const password = process.env.E2E_PLATFORM_PASSWORD ?? 'E2e#Owner2026';
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
+// Phase 3: the centers' websites (one center per theme, from the manifest e2e/center-site-seed.spec.ts writes)
+const centersArg = args.find((a) => a === '--centers' || a.startsWith('--centers='));
+const centers = centersArg ? JSON.parse(readFileSync(resolve(root, centersArg.split('=')[1] ?? '.tmp/qa/center-sites.json'), 'utf8')).centers : null;
 
 const MAIN = ['/', '/features', '/features/attendance', '/features/reception', '/pricing', '/demo', '/contact', '/about', '/blog',
   '/blog/ecms-pro-launch', '/help', '/help/getting-started', '/help/getting-started/create-your-center', '/signin', '/signin?find=1',
@@ -67,7 +77,7 @@ function watch(page) {
 const browser = await chromium.launch();
 
 // 1. the marketing site (the consent banner shot once, then hidden: it is fixed to the viewport)
-for (const path of await marketingPaths()) {
+for (const path of centers ? [] : await marketingPaths()) {
   const en = path === '/en' || path.startsWith('/en/');
   for (const width of widths) {
     const ctx = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, reducedMotion: 'reduce', locale: en ? 'en-US' : 'ar-EG' });
@@ -87,7 +97,7 @@ for (const path of await marketingPaths()) {
 }
 
 // 2. the SPA's public pages and the console
-if (!args.includes('--no-admin')) {
+if (!args.includes('--no-admin') && !centers) {
   const ADMIN = [
     ['dashboard', '/admin/dashboard'], ['centers', '/admin/m/tenant'], ['center', null], ['subscriptions', '/admin/subscriptions'],
     ['plans', '/admin/plans'], ['plan', null], ['leads', '/admin/leads'], ['leads-board', '/admin/leads/board'], ['signups', '/admin/signups'],
@@ -145,6 +155,42 @@ if (!args.includes('--no-admin')) {
   }
   await setLang(page, startDir === 'ltr' ? 'en' : 'ar');
   await desktop.close();
+}
+// 3. the centers' websites: every page AR / EN per theme, Chromium at --widths (+ WebKit iPhone 13 with --webkit)
+if (centers) {
+  const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(GIO_|GTK_|GDK_|LOCPATH$|GSETTINGS_)/.test(k)));
+  const engines = [{ name: 'chromium', browser, widths }];
+  if (args.includes('--webkit')) engines.push({ name: 'webkit', browser: await webkit.launch({ env: clean }), widths: [390] });
+  for (const c of centers) {
+    const origin = c.url.replace(/\/+$/, '');
+    const pages = [...c.paths.ar, '/p/no-such-page', ...c.paths.en, '/en/p/no-such-page'];
+    for (const engine of engines) {
+      for (const width of engine.widths) {
+        const ctx = await engine.browser.newContext(engine.name === 'webkit'
+          ? { ...devices['iPhone 13'], reducedMotion: 'reduce', locale: 'ar-EG' }
+          : { viewport: { width, height: width < 600 ? 844 : 900 }, reducedMotion: 'reduce', locale: 'ar-EG' });
+        if (engine.name === 'webkit') {
+          await ctx.route((u) => u.origin === origin && !/\.(css|js|woff2|png|webp|jpg|svg)$/.test(u.pathname) && !u.pathname.startsWith('/files/'), async (route) => {
+            const res = await route.fetch();
+            const headers = { ...res.headers() };
+            if (headers['content-security-policy']) headers['content-security-policy'] = headers['content-security-policy'].replace(/;\s*upgrade-insecure-requests/, '');
+            await route.fulfill({ response: res, headers });
+          });
+        }
+        const page = await ctx.newPage();
+        const errors = watch(page);
+        for (const path of pages) {
+          const res = await page.goto(origin + path, { waitUntil: 'networkidle' });
+          if (res?.status() === 404) errors.splice(0, errors.length, ...errors.filter((e) => !/status of 404/.test(e)));
+          const en = path === '/en' || path.startsWith('/en/');
+          const label = `${en ? `${name(path.slice(3)).replace(/-[a-z0-9]{4}$/, '')}-en` : `${name(path).replace(/-[a-z0-9]{4}$/, '')}-ar`}${engine.name === 'webkit' ? '-webkit' : ''}`;
+          await shoot(page, `center-${c.theme}`, label, width, errors);
+        }
+        await ctx.close();
+      }
+    }
+  }
+  for (const e of engines) if (e.browser !== browser) await e.browser.close();
 }
 await browser.close();
 

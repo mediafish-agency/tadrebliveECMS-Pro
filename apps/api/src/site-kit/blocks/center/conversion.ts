@@ -1,16 +1,17 @@
 /**
  * Conversion blocks of the center sites (S2): contact and map, the inquiry / registration form, the CTA band.
- *  - contact: the center's published address, phones (tel: links, left to right), e-mail, hours and WhatsApp
+ *  - contact: the center's published address, phones (tel: links in E.164, shown as Egyptians write them — «010 1234
+ *    5678» — left to right), e-mail, hours and WhatsApp
  *    click-to-chat (site_settings.contact); the map is a FACADE — a drawn placeholder and a link to Google Maps, the
  *    embed loads only after a click (site.js), and only this page's CSP allows the frame (`frame-src www.google.com`);
  *  - the inquiry form works WITHOUT script (a form post to API.publicSite.inquiriesForm → 303 back with `?sent=1` /
  *    `?error=`), with a honeypot and the consent box, and progressively with it (site.js: the time trap token, JSON
  *    post, inline errors, the success message in place).
  */
-import { API, SITE_INQUIRY_LIMITS, TRACKING_QUERY_KEYS, type SiteLink } from '@ecms/shared';
+import { API, EG_LANDLINE_RE, EG_MOBILE_RE, SITE_INQUIRY_LIMITS, TRACKING_QUERY_KEYS, formatEgPhone, toLocalEgPhone, type SiteLink } from '@ecms/shared';
 import { attrs, html, type SafeHtml } from '../../html.js';
 import { icon } from '../../icons.js';
-import { numText } from '../../num.js';
+import { num, numText } from '../../num.js';
 import { CT, ct } from './i18n.js';
 import type { CenterBlockRenderer, CenterCtx } from './types.js';
 import { courseTitle } from './catalog.js';
@@ -24,6 +25,16 @@ export function telHref(phone: string): string | null {
   if (/^\+[1-9]\d{6,14}$/.test(digits)) return `tel:${digits}`;
   if (/^0\d{7,10}$/.test(digits)) return `tel:+20${digits.slice(1)}`;
   return null;
+}
+
+/**
+ * A phone as an Egyptian visitor reads it: the staff app's display format (@ecms/shared formatEgPhone, the `phone`
+ * pipe's) — «010 1234 5678», «02 2345 6789» — for an Egyptian mobile or landline, whether stored E.164 (+2010…) or
+ * local; anything else (a foreign number) as written. The `tel:` link keeps E.164 (telHref).
+ */
+export function phoneText(phone: string): string {
+  const local = toLocalEgPhone(phone);
+  return local && (EG_MOBILE_RE.test(local) || EG_LANDLINE_RE.test(local)) ? formatEgPhone(local) : phone.trim();
 }
 
 /** A mobile → `https://wa.me/<international digits>` (Egyptian 01… → 201…), or null. */
@@ -45,7 +56,7 @@ export function contactList(ctx: CenterCtx, o: { hours: boolean }): SafeHtml {
   const hours = o.hours ? lt(ctx, c.hours) : '';
   const phones = c.phones.flatMap((p) => {
     const href = telHref(p);
-    return href ? [html`<a class="phone" href="${href}" dir="ltr">${p}</a>`] : [html`<bdi dir="ltr">${p}</bdi>`];
+    return href ? [html`<a class="phone" href="${href}" dir="ltr">${num(phoneText(p))}</a>`] : [num(phoneText(p))];
   });
   const item = (ico: string, label: string, value: SafeHtml) => html`<li>${icon(ico)}<div><p class="label">${label}</p><div class="value">${value}</div></div></li>`;
   const rows = [
@@ -169,7 +180,7 @@ function contactAside(ctx: CenterCtx): SafeHtml {
   const tel = c.phones[0] ? telHref(c.phones[0]) : null;
   if (!wa && !tel) return html``;
   return html`<ul class="form-aside" role="list">${wa ? html`<li><a class="link" href="${wa}" rel="noopener" target="_blank">${icon('message-circle')}<span>${CT.whatsapp[ctx.lang]}</span></a></li>` : ''}${
-    tel ? html`<li><a class="link" href="${tel}">${icon('phone')}<bdi dir="ltr">${c.phones[0]!}</bdi></a></li>` : ''}</ul>`;
+    tel ? html`<li><a class="link" href="${tel}">${icon('phone')}${num(phoneText(c.phones[0]!))}</a></li>` : ''}</ul>`;
 }
 
 /* ------------------------------------------------------------------ the CTA band */

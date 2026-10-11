@@ -14,8 +14,8 @@ import { ENV } from './e2e/helpers/env.js';
  *   E2E_BASE_URL=https://demo.ecms.tadreb.live E2E_LOGIN=… E2E_PASSWORD=… npm run e2e:smoke
  * `*.localhost` resolves natively in Chromium, so every center gets its own origin locally too.
  */
-/** The Phase 1 suites that need the front door (marketing site, ecms-site, Caddy's rules). */
-const DOOR_ONLY = /\/(marketing|signup|find-center|admin-cms|links-regression|site-internal)\.spec\.ts$/;
+/** The suites that need the front door (marketing site, ecms-site, Caddy's rules; Phase 3's center-site*: ECMS_CENTER=center_site). */
+const DOOR_ONLY = /\/(marketing|signup|find-center|admin-cms|links-regression|site-internal|center-site(?:-[a-z]+)?)\.spec\.ts$/;
 /** Suites that run on both: the console, the /admin route move and the center website builder need only the SPA and the API. */
 const BOTH = /\/(admin-console|route-move|website)\.spec\.ts$/;
 
