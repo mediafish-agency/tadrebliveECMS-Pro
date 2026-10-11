@@ -63,11 +63,15 @@ Code first, the Caddy switch after it, each its own run with its own way back (�
    carries `markers=admin-base-capable center-sites` (§3). Nothing changes for any center: Caddy still sends their `/`
    to the SPA (`center`, §4.7), and no center has a published site. 0007 grants `ecms_site_ro` its columns of
    `site_publications` itself (the role exists); `scripts/dev/site-ro-grants.sql` re-applies them if in doubt (§12.1).
-2. **The desktop app opens `/admin`** (docs/CONTRACTS.md, Phase 3 deviation 14): before any center publishes a site.
-3. **Caddy, the center-site switch:** `(centers)` → `import prod center_site` in a commit, `deploy-caddy.sh --dry-run`,
+2. **Caddy, the switch still OFF:** `deploy-caddy.sh --dry-run` (the diff: `caddy/center.caddy`'s `(center)` imports
+   `(preview)`, and comments), then for real: a center's `/__preview/*` → the API, so the builder's live preview and
+   its share links work before the switch (the probe `center /__preview/x (API, noindex)` runs). Nothing else changes.
+   Before it the builder works, but its preview frame shows the SPA's refusal.
+3. **The desktop app opens `/admin`** (docs/CONTRACTS.md, Phase 3 deviation 14): before any center publishes a site.
+4. **Caddy, the center-site switch:** `(centers)` → `import prod center_site` in a commit, `deploy-caddy.sh --dry-run`,
    then for real (§4.7). Safe for every center at once: a center without a published site gets the SPA's index.html
    from ecms-site, byte for byte (the spec proves it), and Caddy fails open to the same file when ecms-site cannot answer.
-4. **Pilot:** `demo` — the starter draft, «تفعيل الموقع» (staff move to `/admin`), publish; check §12.5's list. Then
+5. **Pilot:** `demo` — the starter draft, «تفعيل الموقع» (staff move to `/admin`), publish; check §12.5's list. Then
    each center opts in from its builder.
 
 ## 3. Release markers (`VERSION`)

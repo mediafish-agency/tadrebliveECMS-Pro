@@ -1410,6 +1410,11 @@ failing test first:
   real ecms-site handler; it fails without F8). The refresher's availability watch runs every 60 s; it now also bumps
   a center already unavailable at its FIRST look of it (locked right after its publish, or while the API restarted:
   the door e2e measured 59–60 s there — no «before» to compare, so no purge, and ecms-site's 60 s host TTL ruled).
+- **Deploy (Phase 3 code, unchanged otherwise):** platform 0007 + tenant 0013, markers `admin-base-capable
+  center-sites`, no env change; then `deploy-caddy.sh` with the switch still OFF (the `(center)` snippet's preview:
+  docs/OPS.md §2.2 step 2); the switch commit later is the `(centers)` line plus the links-regression diff (§4.7).
+- **Prose sections** (`rich-text`) are unnamed `<section>`s too (named after their page they collided with a FAQ
+  titled like the page: the last axe finding, moderate).
 
 ### Phase 3 work-package ownership (exclusive; everything else read-only)
 | WP | Owns | Notes |

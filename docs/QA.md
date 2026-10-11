@@ -158,6 +158,17 @@ fails); `visual.mjs` drops those variables for it. The door is plain http while 
 - **Visual matrix:** 384 shots (4 themes × 32 pages × Chromium 390 / 1440 + WebKit iPhone 13), 0 console errors, 0
   horizontal overflow; reviewed: no layout breakage.
 
+**Final follow-up** (2026-10-11, saas-p3-int after the review and Q3 merged, every finding below fixed; door on 4439):
+- **e2e:** the door in production's `center` state — the whole front-door project 45 passed / 20 skipped (the
+  center-site suites, as designed) / 0 failed, `website` included; in `center_site` — `center-site` 17 / 17 (Q3-B1 a
+  test again), `center-site-builder` 2 / 2, `website` 10 / 10, `links-regression` 5 / 5 with docs/OPS.md §4.7 step 3's
+  diff applied (not committed); a lock / suspension reached the site in 19–45 s (the refresher's next pass; 59–60 s
+  before the first-look fix). Chromium on `ng serve`: full, pos, kiosk, receipt, marks 5 / 5.
+- **Lighthouse** mobile, median of 3: «إشارة» 100 / 100 / 100 / 100 (LCP 1.35–1.44 s), «أكاديمي» 99 / 100 / 100 / 100
+  (LCP 1.80 s), **«نضارة» 100 / 100 / 100 / 100 on home, course and contact (LCP 1.20–1.36 s, CLS 0, TBT 0)**, «هادئ»
+  100 / 100 / 100 / 100; HTML ≤ 5.6 KB, center.css 10.9 KB, site.js 7.6 KB gzipped.
+- **axe** (248 runs): **0 violations of any impact** (no serious, no moderate).
+
 ### 6.2 Findings
 
 | Id | Finding | Owner |
