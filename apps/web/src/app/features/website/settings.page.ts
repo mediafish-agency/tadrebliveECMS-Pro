@@ -9,6 +9,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { AppContext } from '../../core/context/app-context';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { withPortalLogin } from '../portal-admin/site-header';
 import { BilingualText } from '../../shared/site-editor/bilingual-text';
 import { LinkField } from '../../shared/site-editor/link-picker';
 import { MediaField } from '../../shared/site-editor/media-field';
@@ -278,14 +279,9 @@ export class WebsiteSettingsPage {
     this.f.update((f) => (f ? { ...f, social: { ...f.social, [k]: orNull(v) } } : f));
   }
 
-  /** The portal link on / off: off drops the key again unless the stored header has it (no change shows as unsaved). */
+  /** The portal link on / off (off drops the key again unless the stored header has it: no false «unsaved»). */
   protected setPortalLogin(on: boolean): void {
-    const stored = this.store.settings()?.header;
-    this.f.update((f) => {
-      if (!f) return f;
-      const { portalLogin: _was, ...header } = f.header;
-      return { ...f, header: on ? { ...header, portalLogin: true } : stored && 'portalLogin' in stored ? { ...header, portalLogin: false } : header };
-    });
+    this.f.update((f) => (f ? { ...f, header: withPortalLogin(f.header, on, this.store.settings()?.header) } : f));
   }
 
   protected setCta(link: SiteLink | null): void {
