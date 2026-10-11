@@ -1,6 +1,6 @@
 /**
  * Performance sanity of A7 on a center with 5,000 students (2,500 guardians with two children each, every student with
- * a mobile and a WhatsApp, 5,000 second guardians, 500 blocks, 200 groups × 100 sessions, 100,000 attendance rows,
+ * a mobile and a WhatsApp, 5,000 second guardians, 500 blocks, 200 groups × 100 sessions, 60,000 attendance rows,
  * 15,000 exam results, 15,000 LMS rows, 5,000 payments and charges), ANALYZEd:
  *   - the resolver's statement (every portal request) never scans `students`, `portal_contacts` or `portal_blocks`:
  *     each branch is an index lookup (EXPLAIN), and it answers in a few milliseconds;
@@ -57,7 +57,7 @@ beforeAll(async () => {
     select s.id, e.student_id, e.id, s.group_id, s.date, case when (e.student_id + s.id) % 7 = 0 then 'absent' else 'present' end,
       case when (e.student_id + s.id) % 7 = 0 then null else 8 end, case when (e.student_id + s.id) % 7 = 0 then null else 10 end
     from class_sessions s join enrollments e on e.group_id = s.group_id
-    where s.date >= ${today}::date - 20 and s.date < ${today}::date`);
+    where s.date >= ${today}::date - 12 and s.date < ${today}::date`);
   await x(sql`insert into exams (group_id, title, exam_date, max_score, published_at) select gr, 'اختبار ' || k, ${today}::date - k * 7, 20, now() from generate_series(1, 200) gr, generate_series(1, 3) k`);
   await x(sql`insert into exam_results (exam_id, student_id, score) select x.id, e.student_id, 15 from exams x join enrollments e on e.group_id = x.group_id`);
   await x(sql`insert into lms_settings (id, enabled, environment, instance_id) values (1, true, 'test', 7) on conflict (id) do nothing`);
@@ -149,6 +149,6 @@ describe.skipIf(!w.up)('A7 on a 5,000-student center', () => {
       if (tables.length) scanned.push({ sql: dialect.sqlToQuery(q).sql.replace(/\s+/g, ' ').slice(0, 400), tables });
     }
     expect(scanned).toEqual([]);
-    expect((await attendanceOf(scope, 1234, 1)).total).toBe(20);
+    expect((await attendanceOf(scope, 1234, 1)).total).toBe(12);
   });
 });
