@@ -155,6 +155,11 @@ export async function navBadges(conn: TenantConn, tenantId: number, user: AuthUs
       return r?.n ?? 0;
     });
   }
+  // «طلبات الالتحاق» (Phase 3, A5): new website requests, for site-inquiry:read holders (never a teacher-limited user)
+  if (userCan(user, 'site-inquiry:read') && !isTeacherLimited(user)) {
+    out.inquiriesNew = await cachedBadge(tenantId, 'inquiries', async () =>
+      (await one<{ n: number }>(conn, sql`select count(*)::int as n from site_inquiries where status = 'new'`))?.n ?? 0);
+  }
   return out;
 }
 

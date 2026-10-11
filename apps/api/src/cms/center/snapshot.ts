@@ -1,0 +1,303 @@
+/**
+ * The published snapshot of a center's website (platform `site_publications.payload`, @ecms/shared CenterSitePayload v1;
+ * docs/SAAS-DESIGN.md §1.4 item 5, §2.3, §6). ecms-site renders a center from this row only — never a tenant database —
+ * so everything public is in it and nothing else:
+ *
+ *   v, tenantId, slug, version, publishedAt, dataRefreshedAt
+ *   center      {name (center_settings), logoUrl (the logo copied to /files/t<id>/…-logo.<ext>: no API call per visit)}
+ *   canonicalDomain (still verified, else null), langs (site_settings.langs), theme {key, tokens: resolveCenterTheme()}
+ *   settings    header (the menu without unpublished pages), footer, contact, social, seoDefaults, notFoundText,
+ *               unavailableText, showFees, showSeats, poweredBy
+ *   pages       the PUBLISHED version of every page that is not archived (columns + version doc; never a draft)
+ *   catalog     the public catalog (public-catalog.ts: the whitelist)
+ *   media       the site_media items the pages, the SEO defaults and the catalog reference
+ *
+ * Writes (one runInPlatformTx each; the row locked, so publishes of one center never interleave; the `t:<id>` epoch
+ * bumped in the same transaction and ecms-site purged after the commit through cms/site-purge.ts):
+ *  - writeSnapshot: version + 1, the previous payload kept for the one-step rollback (prev_version / prev_payload);
+ *  - rollbackSnapshot: the previous payload's PAGES and layout republished as a NEW version (versions only grow), the
+ *    current one kept as the previous (so a second rollback undoes the first); pages archived since stay out, and the
+ *    data (catalog, media, visibility) and the canonical domain are today's — a hidden group or a withdrawn photo
+ *    consent never comes back with it;
+ *  - refreshSnapshotData: the data refresher — catalog, media and the catalog's visibility settings only, SAME version,
+ *    `dataRefreshedAt`; skipped when a publish wrote the row after the refresher read it.
+ * Every payload is ≤ CENTER_SITE_LIMITS.payloadMaxBytes (422 site_payload_too_large; the DB CHECK is the backstop) and
+ * is walked with forbiddenPublicKeys() before it is written: a hit outside the page documents' own block fields fails
+ * the write (500) — a leak never reaches the renderer.
+ */
+import { createHash } from 'node:crypto';
+import { stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import {
+  CENTER_PAGE_KINDS, CENTER_PAYLOAD_VERSION, CENTER_SITE_LIMITS, forbiddenPublicKeys, resolveCenterTheme, siteScopeForTenant,
+  type CenterPageKind, type CenterSiteHeader, type CenterSiteMediaView, type CenterSitePageView, type CenterSitePayload, type CmsMediaMime, type CmsPageNav,
+  type L, type Lang, type PublicCatalog,
+} from '@ecms/shared';
+import { checkMediaImage } from '../../core/media/image.js';
+import { filesRoot } from '../../core/media/storage.js';
+import { runInPlatformTx } from '../../core/tenancy/tenant-context.js';
+import { sitePublications } from '../../db/platform.schema.js';
+import { centerLogo, siteMedia } from '../../db/tenant.schema.js';
+import type { PlatformConn, TenantConn, TenantRecord } from '../../db/types.js';
+import { loadCenter, rows } from '../../modules/billing/sql.js';
+import { pgError } from '../../registry/write/pg-errors.js';
+import { bumpSiteEpoch } from '../site-purge.js';
+import { liveCanonical } from './canonical.js';
+import { canonicalJson } from './common.js';
+import { siteError } from './errors.js';
+import { buildPublicCatalog, catalogMediaIds } from './public-catalog.js';
+import { storedCenterDoc } from './schemas.js';
+import type { SettingsRow } from './settings.service.js';
+import { centerMediaPublicPath, centerMediaRelPath, writeCenterMediaFile } from './storage.js';
+
+export type PublicationRow = typeof sitePublications.$inferSelect;
+
+const KIND_ORDER = new Map<string, number>(CENTER_PAGE_KINDS.map((k, i) => [k, i]));
+
+/** Every `mediaId` / `ogImageMediaId` in a JSON value. */
+export function referencedMediaIds(value: unknown, out = new Set<number>()): Set<number> {
+  if (Array.isArray(value)) for (const v of value) referencedMediaIds(v, out);
+  else if (value && typeof value === 'object') {
+    for (const [k, v] of Object.entries(value)) {
+      if ((k === 'mediaId' || k === 'ogImageMediaId') && typeof v === 'number' && Number.isInteger(v) && v > 0) out.add(v);
+      else referencedMediaIds(v, out);
+    }
+  }
+  return out;
+}
+
+/** UTF-8 bytes of a payload's JSON text (what the cap is measured on; the DB CHECK measures the stored jsonb). */
+export const payloadBytesOf = (p: unknown): number => Buffer.byteLength(JSON.stringify(p), 'utf8');
+
+/**
+ * Forbidden keys (forbiddenPublicKeys) outside what the CENTER BLOCK CATALOG itself defines for a page section: the
+ * cta-band's `whatsapp` link is a public link the center typed (a block field), not data from its records.
+ */
+export function payloadLeaks(p: CenterSitePayload): string[] {
+  return forbiddenPublicKeys(p).filter((path) => {
+    const m = /^pages\.(\d+)\.doc\.sections\.(\d+)\.data\.whatsapp$/.exec(path);
+    return !(m && p.pages[Number(m[1])]?.doc.sections[Number(m[2])]?.type === 'cta-band');
+  });
+}
+
+/** The center's logo as a file of its website (`/files/t<id>/<aa>/<sha>-logo.<ext>`), written once; null without a (clean) logo. */
+export async function logoFileUrl(conn: TenantConn, tenantId: number): Promise<string | null> {
+  const [logo] = await conn.select({ data: centerLogo.data, mime: centerLogo.mime }).from(centerLogo).where(eq(centerLogo.id, 1));
+  if (!logo) return null;
+  // only a logo the media check accepts (metadata stripped): never the stored bytes as they came
+  const checked = checkMediaImage(logo.data);
+  if (!checked.ok) return null;
+  const bytes = checked.bytes;
+  const mime = checked.image.mime as CmsMediaMime;
+  const sha = createHash('sha256').update(bytes).digest('hex');
+  const rel = centerMediaRelPath(tenantId, sha, 'logo', mime);
+  const exists = await stat(join(filesRoot(), rel)).then((s) => s.isFile(), () => false);
+  if (!exists) await writeCenterMediaFile(tenantId, rel, bytes);
+  return centerMediaPublicPath(rel);
+}
+
+/** The live media rows of `ids` as the renderer needs them. */
+export async function mediaViews(conn: TenantConn, ids: Iterable<number>): Promise<CenterSiteMediaView[]> {
+  const list = [...new Set(ids)];
+  if (!list.length) return [];
+  const found = await conn.select().from(siteMedia).where(and(inArray(siteMedia.id, list), isNull(siteMedia.deletedAt))).orderBy(siteMedia.id);
+  return found.map((m) => ({ id: m.id, mime: m.mime, width: m.width, height: m.height, variants: m.variants, ogVariant: m.ogVariant ?? null, alt: m.alt, focal: m.focal ?? null }));
+}
+
+interface PublishedPageRow {
+  id: number;
+  kind: CenterPageKind;
+  slug: string;
+  title: L;
+  nav: CmsPageNav;
+  langs: Lang[];
+  doc: unknown;
+  publishedAt: Date | string;
+}
+
+/** The published version of every page that is not archived, in kind order (home first), then slug. */
+export async function publishedPages(conn: TenantConn, siteLangs: readonly Lang[]): Promise<CenterSitePageView[]> {
+  const list = await rows<PublishedPageRow>(conn, sql`
+    select p.id, p.kind, p.slug, p.title, p.nav, p.langs, v.doc, v.published_at as "publishedAt"
+    from site_pages p join site_page_versions v on v.id = p.published_version_id
+    where p.status <> 'archived'`);
+  return list
+    .map((p) => ({
+      id: Number(p.id), kind: p.kind, slug: p.slug, title: p.title, nav: p.nav,
+      langs: (p.langs ?? ['ar']).filter((l) => siteLangs.includes(l)) as Lang[],
+      doc: storedCenterDoc(p.doc).doc,
+      publishedAt: new Date(p.publishedAt).toISOString(),
+    }))
+    .sort((a, b) => (KIND_ORDER.get(a.kind) ?? 99) - (KIND_ORDER.get(b.kind) ?? 99) || a.slug.localeCompare(b.slug));
+}
+
+/** The header without menu items of pages that are not published. */
+export function liveHeader(header: CenterSiteHeader, pages: readonly CenterSitePageView[]): CenterSiteHeader {
+  const kinds = new Set(pages.filter((p) => p.kind !== 'custom').map((p) => p.kind));
+  const ids = new Set(pages.map((p) => p.id));
+  return { ...header, nav: header.nav.filter((n) => ('kind' in n ? kinds.has(n.kind) : 'pageId' in n ? ids.has(n.pageId) : true)) };
+}
+
+/**
+ * The whole payload from the tenant database as it is now (inside the caller's transaction: a consistent view) and the
+ * platform's domain rows. `version` is set by the write (writeSnapshot).
+ */
+export async function buildSitePayload(
+  conn: TenantConn, pconn: PlatformConn, t: Pick<TenantRecord, 'id' | 'slug' | 'nameAr' | 'nameEn'>, settings: SettingsRow, now: Date = new Date(),
+): Promise<CenterSitePayload> {
+  const langs = (settings.langs as Lang[]).includes('ar') ? (settings.langs as Lang[]) : ['ar' as Lang];
+  const center = await loadCenter(conn);
+  const pages = await publishedPages(conn, langs);
+  const catalog = await buildPublicCatalog(conn, settings);
+  const ids = referencedMediaIds(pages.map((p) => p.doc));
+  if (settings.seoDefaults.ogImageMediaId) ids.add(settings.seoDefaults.ogImageMediaId);
+  for (const id of catalogMediaIds(catalog)) ids.add(id);
+  const media = await mediaViews(conn, ids);
+  const live = new Set(media.map((m) => m.id));
+  const at = now.toISOString();
+  return {
+    v: CENTER_PAYLOAD_VERSION,
+    tenantId: t.id,
+    slug: t.slug,
+    version: 0,
+    publishedAt: at,
+    dataRefreshedAt: at,
+    center: {
+      name: { ar: center.nameAr || t.nameAr, en: center.nameEn?.trim() || t.nameEn?.trim() || center.nameAr || t.nameAr },
+      logoUrl: await logoFileUrl(conn, t.id),
+    },
+    canonicalDomain: await liveCanonical(pconn, t.id, settings.canonicalDomain),
+    langs,
+    theme: { key: settings.themeKey, tokens: resolveCenterTheme(settings.themeKey, settings.tokens) },
+    settings: {
+      header: liveHeader(settings.header, pages),
+      footer: settings.footer,
+      contact: settings.contact,
+      social: settings.social,
+      seoDefaults: { ...settings.seoDefaults, ogImageMediaId: settings.seoDefaults.ogImageMediaId && live.has(settings.seoDefaults.ogImageMediaId) ? settings.seoDefaults.ogImageMediaId : null },
+      notFoundText: settings.notFoundText,
+      unavailableText: settings.unavailableText,
+      showFees: settings.showFees,
+      showSeats: settings.showSeats,
+      poweredBy: settings.poweredBy,
+    },
+    pages,
+    catalog,
+    media,
+  };
+}
+
+/** Refuse a payload over the cap (422) or holding a forbidden key (500: a bug, never published). */
+export function assertPublishable(p: CenterSitePayload): number {
+  const leaks = payloadLeaks(p);
+  if (leaks.length) throw new Error(`center site payload holds forbidden keys: ${leaks.slice(0, 5).join(', ')}`);
+  const bytes = payloadBytesOf(p);
+  if (bytes > CENTER_SITE_LIMITS.payloadMaxBytes) throw siteError('site_payload_too_large', { payloadBytes: bytes, maxBytes: CENTER_SITE_LIMITS.payloadMaxBytes });
+  return bytes;
+}
+
+const mapCheck = (e: unknown): never => {
+  const pg = pgError(e) as { code?: string; constraint?: string } | undefined;
+  if (pg?.code === '23514' && pg.constraint?.includes('size')) throw siteError('site_payload_too_large', { maxBytes: CENTER_SITE_LIMITS.payloadMaxBytes });
+  throw e;
+};
+
+/** The row of a center, locked (created empty first so there is something to lock). */
+async function lockPublication(tx: PlatformConn, tenantId: number): Promise<PublicationRow> {
+  await tx.execute(sql`insert into site_publications (tenant_id) values (${tenantId}) on conflict (tenant_id) do nothing`);
+  const [row] = await tx.select().from(sitePublications).where(eq(sitePublications.tenantId, tenantId)).for('update');
+  return row!;
+}
+
+export interface SnapshotWrite {
+  version: number;
+  payloadBytes: number;
+  publishedAt: string;
+  published: boolean;
+}
+
+/** Publish `payload` as the next version (the current one becomes the previous); epoch + purge after the commit. */
+export function writeSnapshot(tenantId: number, payload: CenterSitePayload, published: boolean): Promise<SnapshotWrite> {
+  return runInPlatformTx(async (tx) => {
+    const row = await lockPublication(tx, tenantId);
+    const version = row.version + 1;
+    const out: CenterSitePayload = { ...payload, version };
+    const payloadBytes = assertPublishable(out);
+    await tx.update(sitePublications).set({
+      version, published, payload: out, payloadBytes,
+      prevVersion: row.payload ? row.version : row.prevVersion, prevPayload: row.payload ?? row.prevPayload,
+      publishedAt: new Date(out.publishedAt), dataRefreshedAt: new Date(out.dataRefreshedAt), updatedAt: sql`now()`,
+    }).where(eq(sitePublications.tenantId, tenantId)).catch(mapCheck);
+    await bumpSiteEpoch(tx, siteScopeForTenant(tenantId));
+    return { version, payloadBytes, publishedAt: out.publishedAt, published };
+  });
+}
+
+/**
+ * One step back: the previous payload as a new version (422 site_publish_invalid when there is none), passed through
+ * `adjust` first (the caller brings what is not content up to date: archived pages out, today's catalog, the domain).
+ */
+export function rollbackSnapshot(tenantId: number, adjust: (prev: CenterSitePayload) => Promise<CenterSitePayload>, now: Date = new Date()): Promise<SnapshotWrite> {
+  return runInPlatformTx(async (tx) => {
+    const row = await lockPublication(tx, tenantId);
+    if (!row.prevPayload || !row.payload) {
+      throw siteError('site_publish_invalid', { issues: [{ sectionId: null, path: 'rollback', lang: null, code: 'required' }] });
+    }
+    const version = row.version + 1;
+    const out: CenterSitePayload = { ...(await adjust(row.prevPayload)), version, publishedAt: now.toISOString() };
+    const payloadBytes = assertPublishable(out);
+    await tx.update(sitePublications).set({
+      version, payload: out, payloadBytes, prevVersion: row.version, prevPayload: row.payload, publishedAt: now, updatedAt: sql`now()`,
+    }).where(eq(sitePublications.tenantId, tenantId)).catch(mapCheck);
+    await bumpSiteEpoch(tx, siteScopeForTenant(tenantId));
+    return { version, payloadBytes, publishedAt: out.publishedAt, published: row.published };
+  });
+}
+
+/** What the data refresher rebuilt. */
+export interface SnapshotData {
+  catalog: PublicCatalog;
+  media: CenterSiteMediaView[];
+  showFees: boolean;
+  showSeats: boolean;
+}
+
+export type RefreshOutcome = 'refreshed' | 'unchanged' | 'unpublished' | 'stale';
+
+/** The data part of a payload (what a refresh compares). */
+const dataOf = (p: CenterSitePayload): string => canonicalJson([p.catalog, p.media, p.settings.showFees, p.settings.showSeats]);
+
+/**
+ * The data refresher's write: `data` into the published payload of `tenantId` when the row is still the one read at
+ * `readAt` (its updated_at) — same version, new `dataRefreshedAt`; epoch + purge after the commit when it changed.
+ */
+export function refreshSnapshotData(tenantId: number, data: SnapshotData, readUpdatedAt: Date, now: Date = new Date()): Promise<RefreshOutcome> {
+  return runInPlatformTx(async (tx) => {
+    const [row] = await tx.select().from(sitePublications).where(eq(sitePublications.tenantId, tenantId)).for('update');
+    if (!row || !row.published || !row.payload) return 'unpublished';
+    if (row.updatedAt.getTime() !== readUpdatedAt.getTime()) return 'stale';
+    const next: CenterSitePayload = {
+      ...row.payload, catalog: data.catalog, media: data.media,
+      settings: { ...row.payload.settings, showFees: data.showFees, showSeats: data.showSeats }, dataRefreshedAt: now.toISOString(),
+    };
+    if (dataOf(next) === dataOf(row.payload)) {
+      await tx.update(sitePublications).set({ dataRefreshedAt: now }).where(eq(sitePublications.tenantId, tenantId));
+      return 'unchanged';
+    }
+    const payloadBytes = assertPublishable(next);
+    await tx.update(sitePublications).set({ payload: next, payloadBytes, dataRefreshedAt: now, updatedAt: sql`now()` })
+      .where(eq(sitePublications.tenantId, tenantId)).catch(mapCheck);
+    await bumpSiteEpoch(tx, siteScopeForTenant(tenantId));
+    return 'refreshed';
+  });
+}
+
+/** The data part rebuilt from the tenant database for a published payload (its pages and SEO image keep their media). */
+export async function rebuildSnapshotData(conn: TenantConn, payload: CenterSitePayload, settings: Pick<SettingsRow, 'showFees' | 'showSeats' | 'autoPublishGroups'>): Promise<SnapshotData> {
+  const catalog = await buildPublicCatalog(conn, settings);
+  const ids = referencedMediaIds(payload.pages.map((p) => p.doc));
+  if (payload.settings.seoDefaults.ogImageMediaId) ids.add(payload.settings.seoDefaults.ogImageMediaId);
+  for (const id of catalogMediaIds(catalog)) ids.add(id);
+  return { catalog, media: await mediaViews(conn, ids), showFees: settings.showFees, showSeats: settings.showSeats };
+}
