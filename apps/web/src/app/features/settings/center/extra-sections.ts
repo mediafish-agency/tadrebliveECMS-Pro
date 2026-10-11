@@ -1,0 +1,34 @@
+import { inject, type Type } from '@angular/core';
+import { canManagePortal, type PermUser } from '@ecms/shared';
+import { AppContext } from '../../../core/context/app-context';
+
+/**
+ * OWNER: the step-0 leads (p4-0). The center-settings SECTION REGISTRY SLOT: sections a later phase adds to
+ * /settings/center/:section without editing the page (center-settings.page.ts merges them after its own). Each one is
+ * a lazy component (its own chunk), shown only while `visible()` (an injection-context read of signals) and for the
+ * users `allowed()` lets in. Its tab title / hint come from the `settings` scope (`settings.center.sections|hints.<key>`).
+ * A work package fills ITS section's file and never edits this list (a change goes through the lead).
+ */
+export interface ExtraSettingsSection {
+  key: string;
+  /** a Taiga icon name without the `@tui.` prefix */
+  icon: string;
+  allowed: (user: PermUser | null) => boolean;
+  visible: () => boolean;
+  load: () => Promise<Type<unknown>>;
+}
+
+export const EXTRA_SETTINGS_SECTIONS: readonly ExtraSettingsSection[] = [
+  /**
+   * «بوابة الطلاب وأولياء الأمور» (Phase 4, W7's section, portal:manage, never a teacher-limited user): the switch, the
+   * processor notice (the owner accepts it), the sections, money, SMS, the daily code cap, «تسجيل الخروج من جميع الأجهزة».
+   * Only once the platform made the portal available to the center.
+   */
+  {
+    key: 'portal',
+    icon: 'smartphone',
+    allowed: (u) => canManagePortal(u),
+    visible: () => inject(AppContext).portal().available,
+    load: () => import('./portal.section').then((m) => m.PortalSection),
+  },
+];

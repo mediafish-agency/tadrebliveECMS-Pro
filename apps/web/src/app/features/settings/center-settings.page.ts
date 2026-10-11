@@ -1,4 +1,8 @@
-import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, untracked } from '@angular/core';
+import { NgComponentOutlet } from '@angular/common';
+import {
+  ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, runInInjectionContext, signal, untracked,
+  type Type,
+} from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { TuiButton, TuiCell, TuiIcon, TuiTitle, tuiCellOptionsProvider } from '@taiga-ui/core';
 import { TuiAvatar, TuiProgress } from '@taiga-ui/kit';
@@ -14,6 +18,7 @@ import { SETTINGS_SCOPE } from './center/center-section.base';
 import { CenterSettingsStore } from './center/center-settings.store';
 import { ContactSection } from './center/contact.section';
 import { DomainSection } from './center/domain.section';
+import { EXTRA_SETTINGS_SECTIONS } from './center/extra-sections';
 import { FinanceSection } from './center/finance.section';
 import { IdentitySection } from './center/identity.section';
 import { LmsSection } from './center/lms.section';
@@ -24,7 +29,8 @@ import { UsersSection } from './center/users.section';
 import { WhatsappSection } from './center/whatsapp.section';
 
 interface SectionDef {
-  key: 'identity' | 'contact' | 'whatsapp' | 'marks' | 'finance' | 'academic' | 'domain' | 'users' | 'roles' | 'announcements' | 'lms' | 'subscription';
+  /** a built-in section's key, or an extra section's (center/extra-sections.ts, drawn lazily) */
+  key: 'identity' | 'contact' | 'whatsapp' | 'marks' | 'finance' | 'academic' | 'domain' | 'users' | 'roles' | 'announcements' | 'lms' | 'subscription' | (string & {});
   icon: string;
   /** a permission, or `owner` = the center owner only (users.is_owner) */
   perm: string;
@@ -57,7 +63,7 @@ const OWNER_ONLY = 'owner';
 @Component({
   selector: 'ecms-center-settings',
   imports: [
-    RouterLink, TranslocoPipe, TuiAvatar, TuiButton, TuiCell, TuiIcon, TuiProgress, TuiTitle, PageHeader,
+    NgComponentOutlet, RouterLink, TranslocoPipe, TuiAvatar, TuiButton, TuiCell, TuiIcon, TuiProgress, TuiTitle, PageHeader,
     IdentitySection, ContactSection, WhatsappSection, MarksSection, FinanceSection, AcademicSection, DomainSection, UsersSection, RolesSection,
     AnnouncementsSection, LmsSection, SubscriptionSection,
   ],
@@ -108,6 +114,10 @@ const OWNER_ONLY = 'owner';
               @case ('announcements') { <ecms-announcements-section /> }
               @case ('lms') { <ecms-lms-section /> }
               @case ('subscription') { <ecms-subscription-section /> }
+              @default {
+                <!-- an extra section (center/extra-sections.ts: Phase 4 «بوابة الطلاب وأولياء الأمور»), lazy -->
+                @if (extraComponent(); as c) { <ng-container *ngComponentOutlet="c" /> }
+              }
             }
           </div>
         </div>
@@ -164,12 +174,18 @@ export class CenterSettingsPage {
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
   private injector = inject(Injector);
 
-  readonly sections = computed(() => {
+  readonly sections = computed<readonly SectionDef[]>(() => {
     const user = this.auth.user();
-    return SECTIONS.filter((s) =>
+    const own = SECTIONS.filter((s) =>
       s.perm === OWNER_ONLY ? !!user?.isOwner : s.perm === 'lms:manage' ? canManageLms(user) : this.auth.can(s.perm),
     );
+    // the registry slot: an extra section while it is visible (signals read in an injection context) and allowed
+    const extra = EXTRA_SETTINGS_SECTIONS.filter((x) => x.allowed(user) && runInInjectionContext(this.injector, () => x.visible()))
+      .map((x): SectionDef => ({ key: x.key, icon: x.icon, perm: 'extra' }));
+    return [...own, ...extra];
   });
+  /** the current extra section's component, once its chunk is loaded */
+  protected readonly extraComponent = signal<Type<unknown> | null>(null);
   readonly current = computed(() => {
     const list = this.sections();
     return list.find((s) => s.key === this.section())?.key ?? list[0]?.key ?? null;
@@ -183,6 +199,12 @@ export class CenterSettingsPage {
     });
     effect(() => {
       if (!this.ctx.isPlatform() && this.needsSettings()) untracked(() => void this.store.load());
+    });
+    // an extra section's lazy chunk (center/extra-sections.ts)
+    effect(() => {
+      const extra = EXTRA_SETTINGS_SECTIONS.find((x) => x.key === this.current());
+      this.extraComponent.set(null);
+      if (extra) void extra.load().then((c) => { if (this.current() === extra.key) this.extraComponent.set(c); }, () => undefined);
     });
     // Keep the active tab visible in the horizontal (mobile) tab strip. Re-run when the tab labels change width
     // (scoped translations arriving, language switch): i18n.t() tracks both.

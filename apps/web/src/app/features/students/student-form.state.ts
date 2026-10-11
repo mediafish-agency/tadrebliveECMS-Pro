@@ -22,6 +22,8 @@ export function canReadStudentAccount(u: PermUser | null | undefined): boolean {
 }
 
 export type StudentTab = 'basic' | 'guardian' | 'groups' | 'attendance' | 'marks' | 'billing' | 'lms';
+/** A tab of the page: a built-in one, or a form extension's (`ext:<key>`, engine/form/form-extensions.ts; Phase 4 «البوابة»). */
+export type StudentTabKey = StudentTab | `ext:${string}`;
 /** `lms` («المنصة») shows only with lms:sync while the LMS integration is enabled (StudentTabs). */
 export const STUDENT_TABS: readonly StudentTab[] = ['basic', 'guardian', 'groups', 'attendance', 'marks', 'billing', 'lms'];
 export const isStudentTab = (v: unknown): v is StudentTab => typeof v === 'string' && (STUDENT_TABS as readonly string[]).includes(v);
@@ -37,7 +39,7 @@ export class StudentFormState {
   private auth = inject(AuthService);
 
   readonly studentId = signal<number | null>(null);
-  readonly tab = signal<StudentTab>('basic');
+  readonly tab = signal<StudentTabKey>('basic');
   /** bumped after enrollments / payments / plans change → embedded lists re-render */
   readonly version = signal(0);
 

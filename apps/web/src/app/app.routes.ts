@@ -21,6 +21,10 @@ import { unsavedChangesGuard } from './engine/form/pending-changes';
  * stay reachable.
  * Phase 3 seam (p3-0): `settings/website` → WEBSITE_ROUTES (W5's builder, center hosts, lazy). The staff entry of a
  * center whose website is on is `/admin` (core/auth/landing.ts staffEntryHref); every route here stays as it is.
+ * Phase 4 seam (p4-0): `portal` → PORTAL_ROUTES (W6's student and guardian portal, center hosts, lazy): above the
+ * paywall block and outside every staff shell — no staff guard, no staff session (SESSION_FREE_PATH), no staff chunk on
+ * its path. Staff link to it with ABSOLUTE URLs (`https://<host>/portal/…`, full page loads): under the `/admin` base a
+ * router link would make `/admin/portal`.
  */
 export const routes: Routes = [
   // DEV-ONLY design system showcase (docs/DESIGN.md); not linked anywhere, and no route at all in a production build.
@@ -35,6 +39,8 @@ export const routes: Routes = [
   { path: 'r/:token', loadComponent: () => import('./features/payments/receipt-pages').then((m) => m.PublicReceiptPage) },
   // A student's results «الدرجات» (the link in the marks WhatsApp messages): public, like /r/:token
   { path: 's/:token', loadComponent: () => import('./features/marks/public-results.page').then((m) => m.PublicResultsPage) },
+  // «بوابة الطلاب وأولياء الأمور» (Phase 4, W6): its own lazy shell and session; closed → the neutral page
+  { path: 'portal', canMatch: [centerHostOnly], loadChildren: () => import('./features/portal/portal.routes').then((m) => m.PORTAL_ROUTES) },
   // «اشتراك المركز» paywall (Phase 2): a `billing_only` center reaches only the subscription page, in the minimal shell
   {
     path: '',

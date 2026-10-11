@@ -4,6 +4,8 @@ import { AppContext } from '../../core/context/app-context';
 import { LabelPipe } from '../../core/i18n/pipes';
 import { resolveModel, statusField } from '../domain/model-meta';
 import { FieldWidget } from './field';
+import { FormExtensionOutlet } from './form-extension-outlet';
+import { formExtensionsFor } from './form-extensions';
 import { FormShell } from './form-shell';
 
 /** json widgets the generic form can edit (field.ts); other json fields are left out of the automatic layout */
@@ -31,7 +33,7 @@ export function autoFormFields(meta: ModelDef, status: string | null): string[] 
  *  <ecms-form-view model="teacher" recordId="new" /> */
 @Component({
   selector: 'ecms-form-view',
-  imports: [LabelPipe, FormShell, FieldWidget],
+  imports: [LabelPipe, FormShell, FieldWidget, FormExtensionOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host { display: block; }
@@ -55,6 +57,13 @@ export function autoFormFields(meta: ModelDef, status: string | null): string[] 
           </div>
         </section>
       }
+      <!-- the form extension slot (form-extensions.ts): a feature's lazy panel per saved record -->
+      @for (ext of extensions(); track ext.key) {
+        <section class="section" [attr.aria-label]="ext.title | l" [attr.data-testid]="ext.testId ?? null">
+          <h2 class="section-title">{{ ext.title | l }}</h2>
+          <ecms-form-extension [extension]="ext" [recordId]="savedId()!" />
+        </section>
+      }
     </ecms-form-shell>
   `,
 })
@@ -64,6 +73,12 @@ export class FormView {
   /** extra defaults for a new record */
   readonly defaults = input<Record<string, unknown> | null>(null);
   private ctx = inject(AppContext);
+  /** the record's id once saved (null for 'new') */
+  protected readonly savedId = computed(() => {
+    const id = Number(this.recordId());
+    return Number.isInteger(id) && id > 0 ? id : null;
+  });
+  protected readonly extensions = formExtensionsFor(() => this.model(), () => this.savedId() !== null);
 
   protected readonly sections = computed<SectionView[]>(() => {
     const meta = resolveModel(this.model(), this.ctx);
