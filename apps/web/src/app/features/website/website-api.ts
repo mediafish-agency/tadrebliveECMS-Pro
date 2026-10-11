@@ -5,7 +5,7 @@ import {
   API, CMS_IF_MATCH_HEADER, cmsRevTag,
   type CenterCreatePageRequest, type CenterMediaDto, type CenterPublishRequest, type CenterPublishResponse, type CenterSavePageDraftRequest,
   type CenterSitePageDto, type CenterSitePageListItem, type CenterSiteSettingsDto, type CenterSiteSettingsWrite,
-  type CenterSiteStatus, type CenterStarterRequest, type CenterStarterResponse, type CmsMediaUploadMeta, type CmsPreviewTokenResponse, type CmsSaveDraftResponse,
+  type CenterStarterRequest, type CenterStarterResponse, type CmsMediaUploadMeta, type CmsPreviewTokenResponse, type CmsSaveDraftResponse,
   type CmsVersionDto, type CmsYoutubePosterRequest, type GroupPublicDto, type GroupPublicWrite, type TeacherProfileDto, type TeacherProfileWrite,
 } from '@ecms/shared';
 import { mediaFormData, type PreparedMedia } from '../../shared/site-editor/image-prepare';

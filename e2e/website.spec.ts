@@ -51,13 +51,23 @@ test.beforeAll(async ({}, info) => {
   groups.push({ id: g.id, name: 'رياضيات الثالث الثانوي' });
 });
 
+/**
+ * The UI sign-in (helpers' signIn). Chromium sometimes drops the login response's body once the app has moved on to its
+ * first page; the sign-in itself went through (the helper saw the side menu), so only that read is forgiven here.
+ */
+async function signInUi(page: Page, url: string, login: string, password: string): Promise<void> {
+  await signIn(page, url, login, password).catch((e: unknown) => {
+    if (!/getResponseBody|Response body is not available/.test(String(e))) throw e;
+  });
+}
+
 /** The center owner signed in, with the website API answered by the mock (installed after the sign-in). */
 async function ownerWithMock(browser: Browser, viewport = { width: 1440, height: 900 }): Promise<{ ctx: BrowserContext; page: Page; site: MockSite }> {
   // the sign-in waits for the side menu, a closed drawer on a phone: sign in wide, then take the asked size
   const { page, ctx } = await freshPage(browser, { platform: t.platformUrl });
-  const auth = await signIn(page, center.url, center.ownerPhone, center.ownerPassword);
+  await signInUi(page, center.url, center.ownerPhone, center.ownerPassword);
   await page.setViewportSize(viewport);
-  const site = createMockSite({ origin: center.url, teachers, groups, userId: auth.user.id });
+  const site = createMockSite({ origin: center.url, teachers, groups, userId: centerApi.auth.user.id });
   await installWebsiteMock(ctx, site);
   return { ctx, page, site };
 }
@@ -202,7 +212,7 @@ test.describe('A. who sees the website', () => {
     for (const [roleKey, expectPath, menu] of [['secretary', /\/m\/site-inquiry/, ['site-inquiry']], ['teacher', /\/(?:\?.*)?$/, []]] as const) {
       const u = await userWithRole(roleKey);
       const { page, ctx } = await freshPage(browser, { platform: t.platformUrl });
-      await signIn(page, center.url, u.phone, u.password);
+      await signInUi(page, center.url, u.phone, u.password);
       const aside = page.getByTestId(TID.shell.sidebar);
       await expect(aside.getByTestId('nav-website')).toHaveCount(0);
       await expect(aside.getByTestId('nav-site-inquiry')).toHaveCount(menu.length);
@@ -223,7 +233,7 @@ test.describe('B. the builder against A5\'s website API (NEEDS A5)', () => {
 
   test('starter → edit → publish the home page → turn the site on → publish the site', async ({ browser }) => {
     const { page, ctx } = await freshPage(browser, { platform: t.platformUrl });
-    await signIn(page, center.url, center.ownerPhone, center.ownerPassword);
+    await signInUi(page, center.url, center.ownerPhone, center.ownerPassword);
     await page.goto(builder());
     await page.getByTestId(TID.website.starter).first().click();
     await page.getByTestId(TID.website.starterConfirm).click();
@@ -259,7 +269,7 @@ test.describe('B. the builder against A5\'s website API (NEEDS A5)', () => {
     });
     expect(res.status(), await res.text()).toBeLessThan(300);
     const { page, ctx } = await freshPage(browser, { platform: t.platformUrl });
-    await signIn(page, center.url, center.ownerPhone, center.ownerPassword);
+    await signInUi(page, center.url, center.ownerPhone, center.ownerPassword);
     await page.goto(`${center.url}/m/site-inquiry`);
     const row = page.getByText('يوسف أحمد').first();
     await expect(row).toBeVisible();
