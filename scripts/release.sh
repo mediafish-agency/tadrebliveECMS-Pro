@@ -14,7 +14,7 @@ rm -rf apps/api/dist && npm run build:api
 [[ -f apps/api/dist/site/main.js ]] || npm run build:site
 [[ -f apps/api/dist/site/main.js ]] || { echo "no apps/api/dist/site/main.js: ecms-site did not build"; exit 1; }
 (cd apps/web && node ../../scripts/sync-taiga-icons.mjs && npx ng build --configuration production)
-for f in index.html site.css site.js; do
+for f in index.html site.css site.js center.css; do
   [[ -f apps/web/dist/web/browser/$f ]] || { echo "no apps/web/dist/web/browser/$f: the web build is incomplete"; exit 1; }
 done
 
