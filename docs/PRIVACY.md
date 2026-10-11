@@ -86,6 +86,7 @@ Implemented by `apps/api/src/commerce/retention.job.ts` (daily) unless noted. Ro
 | R16 | Backups | Local 14 days; off-site encrypted 30 daily + 12 monthly, so deleted data leaves the backups within 12 months | `ecms-backup.sh` |
 | R17 | Consent cookie `ecms_consent` | 180 days (then the banner asks again) | browser |
 | R18 | Portal access log (Phase 4) | 180 days | `docs/PORTAL.md` |
+| R19 | Center websites' inquiries «طلبات الالتحاق» (Phase 3; the center is the controller) | **12 months after the request's last update, whatever its status** (new, contacted, enrolled, closed, spam), then deleted from the center's database; a request the front desk still works on keeps moving its clock; one registered as a student lives on as the student's record **[owner]** | daily center pass (`cms/center/inquiries.service.ts` `purgeOldInquiries`) |
 
 Deletion means removal from the live database; backup copies age out under R16 and are never restored selectively to
 revive deleted personal data. **[legal]** confirm that this backup window is acceptable.

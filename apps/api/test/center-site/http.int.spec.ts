@@ -25,7 +25,7 @@ import { API, cmsRevTag, type CenterSiteSettingsDto, type NavBadges } from '@ecm
 import { AuthModule } from '../../src/auth/auth.module.js';
 import { TokenService } from '../../src/auth/token.service.js';
 import { CenterSiteModule } from '../../src/cms/center/center-site.module.js';
-import { CENTER_HOURLY_CAP, CENTER_HOURLY_STORE_CAP, limitAddress, purgeClosedInquiries } from '../../src/cms/center/inquiries.service.js';
+import { CENTER_HOURLY_CAP, CENTER_HOURLY_STORE_CAP, limitAddress, purgeOldInquiries } from '../../src/cms/center/inquiries.service.js';
 import { issueFormToken } from '../../src/commerce/common/form-guard.js';
 import { AllExceptionsFilter } from '../../src/core/http/all-exceptions.filter.js';
 import { configureApp } from '../../src/core/http/app-setup.js';
@@ -209,10 +209,28 @@ describe.skipIf(!env.up)('A5 center site over HTTP', () => {
     await call('PATCH', API.record('site-inquiry', id), { token: tok['secretary'], body: { status: 'closed', notes: 'تم الرد مرة أخرى' } });
     const again = (await c1.db.execute(sql`select closed_at from site_inquiries where id = ${id}`)).rows[0] as { closed_at: Date };
     expect(new Date(again.closed_at).getTime()).toBe(new Date(after.closed_at!).getTime());
-    // the retention: closed for more than 12 months → purged
-    await c1.db.execute(sql`update site_inquiries set closed_at = now() - interval '13 months' where id = ${id}`);
-    expect(await runWithContext(centerCtx(env, c1), () => purgeClosedInquiries(c1.db))).toBe(1);
+    // the retention: untouched for more than 12 months → purged
+    await c1.db.execute(sql`update site_inquiries set updated_at = now() - interval '13 months' where id = ${id}`);
+    expect(await runWithContext(centerCtx(env, c1), () => purgeOldInquiries(c1.db))).toBe(1);
     expect(await rowsCount(c1)).toBe(before);
+  });
+
+  it('the retention (docs/PRIVACY.md R19): ANY request 12 months after its last update — new, contacted, closed alike; a newer one stays', async () => {
+    const before = await rowsCount(c1);
+    const ins = await c1.db.execute(sql`
+      insert into site_inquiries (kind, status, student_name, phone_e164, consent, updated_at, closed_at) values
+        ('inquiry', 'new', 'طلب لم يُرد عليه', '+201000000101', '{}'::jsonb, now() - interval '13 months', null),
+        ('inquiry', 'contacted', 'طلب تم التواصل فيه', '+201000000102', '{}'::jsonb, now() - interval '12 months 1 day', null),
+        ('registration', 'enrolled', 'طلب تم التسجيل منه', '+201000000103', '{}'::jsonb, now() - interval '400 days', null),
+        ('inquiry', 'closed', 'طلب مغلق قديم', '+201000000104', '{}'::jsonb, now() - interval '13 months', now() - interval '13 months'),
+        ('inquiry', 'new', 'طلب حديث', '+201000000105', '{}'::jsonb, now() - interval '11 months', null),
+        ('inquiry', 'closed', 'طلب أغلق منذ عام وعُدّل حديثًا', '+201000000106', '{}'::jsonb, now() - interval '1 month', now() - interval '13 months')
+      returning id`);
+    const ids = ins.rows.map((r) => Number((r as { id: number }).id));
+    expect(await runWithContext(centerCtx(env, c1), () => purgeOldInquiries(c1.db))).toBe(4);
+    const left = (await c1.db.execute(sql`select id from site_inquiries where id = any(${`{${ids.join(',')}}`}::int[]) order by id`)).rows.map((r) => Number((r as { id: number }).id));
+    expect(left).toEqual([ids[4], ids[5]]);
+    expect(await rowsCount(c1)).toBe(before + 2);
   });
 
   it('bots get the success answer and nothing is stored; an expired form is refused; consent and Origin are checked', async () => {

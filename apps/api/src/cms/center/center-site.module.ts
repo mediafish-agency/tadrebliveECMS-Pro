@@ -2,7 +2,7 @@ import { Module, type OnModuleInit } from '@nestjs/common';
 import { registerDailyCenterHook } from '../../modules/billing/monthly-billing.job.js';
 import { CENTER_PREVIEW_RENDERER } from './contracts.js';
 import { SiteInquiryController } from './inquiry.controller.js';
-import { purgeClosedInquiries, registerInquiryHooks, SiteInquiriesService } from './inquiries.service.js';
+import { purgeOldInquiries, registerInquiryHooks, SiteInquiriesService } from './inquiries.service.js';
 import { CenterMediaService } from './media.service.js';
 import { CenterPagesService } from './pages.service.js';
 import { CenterPreviewService } from './preview.js';
@@ -12,9 +12,9 @@ import { CenterSettingsService } from './settings.service.js';
 import { CenterStatusService } from './status.js';
 import { WebsiteController } from './website.controller.js';
 
-/** The daily center pass (monthly-billing.job.ts): the inquiries' retention (closed / spam, 12 months after closing). */
-const inquiryRetention = async (db: Parameters<typeof purgeClosedInquiries>[0]): Promise<void> => {
-  await purgeClosedInquiries(db);
+/** The daily center pass (monthly-billing.job.ts): the inquiries' retention (any request, 12 months after its last update). */
+const inquiryRetention = async (db: Parameters<typeof purgeOldInquiries>[0]): Promise<void> => {
+  await purgeOldInquiries(db);
 };
 
 /**

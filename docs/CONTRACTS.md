@@ -1157,7 +1157,8 @@ to `/admin`) and `site_publications.published` (platform, set by A5's publish: e
   tenantId, slug, version, publishedAt, dataRefreshedAt, center name + logo, canonicalDomain, langs, theme `{key,
   tokens: CenterThemeTokens}`, the public settings, published pages `CenterSitePageView`, `catalog`, referenced
   `media`), `CENTER_PAYLOAD_VERSION`. Inquiries: `SITE_INQUIRY_KINDS`, `SITE_INQUIRY_STATUSES`, `SITE_INQUIRY_LIMITS`
-  (5 / hour per host + IP hash, 3 / day per phone, purge 12 months after closing), `SiteInquiryRequest` (consent `true`,
+  (5 / hour per host + IP hash, 3 / day per phone, `purgeAfterMonths`: ANY request purged 12 months after its last update —
+  final follow-up, docs/PRIVACY.md R19; was closed / spam only), `SiteInquiryRequest` (consent `true`,
   honeypot `website`, `formToken` — REQUIRED on the JSON post, none on the no-JS form post (integration) —, a course by
   its public SLUG — never a group id) / `SiteInquiryResponse`.
   `CENTER_SITE_ERROR_CODES`.

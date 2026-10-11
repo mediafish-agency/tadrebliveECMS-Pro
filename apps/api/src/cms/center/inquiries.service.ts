@@ -27,8 +27,8 @@
  *
  * Staff side: the engine model's update hook keeps `closed_at` («تاريخ الإغلاق»: set when the request is closed, marked
  * not serious or registered; cleared when reopened) and refreshes the badge; prefill() gives the student form's values
- * for «تسجيل طالب جديد بهذه البيانات» (nothing is created automatically); purgeClosed() is the retention: closed / spam
- * requests 12 months after closing (daily, per center).
+ * for «تسجيل طالب جديد بهذه البيانات» (nothing is created automatically); purgeOldInquiries() is the retention: ANY
+ * request 12 months after its last update (daily, per center; docs/PRIVACY.md R19).
  */
 import { Injectable } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
@@ -201,11 +201,14 @@ export class SiteInquiriesService {
   }
 }
 
-/** Retention: closed / spam requests SITE_INQUIRY_LIMITS.purgeAfterClosedMonths after closing (the daily center pass). */
-export async function purgeClosedInquiries(conn: TenantConn): Promise<number> {
+/**
+ * Retention (docs/PRIVACY.md R19): ANY request — new, contacted, enrolled, closed or spam — SITE_INQUIRY_LIMITS
+ * .purgeAfterMonths after its last update (the daily center pass). A request somebody still works on keeps moving its
+ * clock; one left alone leaves the center's database within a year.
+ */
+export async function purgeOldInquiries(conn: TenantConn): Promise<number> {
   const r = await conn.execute(sql`
-    delete from site_inquiries where status in ('closed', 'spam') and closed_at is not null
-      and closed_at < now() - make_interval(months => ${SITE_INQUIRY_LIMITS.purgeAfterClosedMonths})`);
+    delete from site_inquiries where updated_at < now() - make_interval(months => ${SITE_INQUIRY_LIMITS.purgeAfterMonths})`);
   return r.rowCount ?? 0;
 }
 

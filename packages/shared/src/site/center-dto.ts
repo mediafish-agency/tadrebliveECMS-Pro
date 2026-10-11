@@ -475,8 +475,8 @@ export const SITE_INQUIRY_LIMITS = {
   /** counted in the DB (site_inquiries), so they survive restarts */
   perHostIpPerHour: 5,
   perPhonePerDay: 3,
-  /** closed / spam inquiries are purged this long after closing (A5's retention job) */
-  purgeAfterClosedMonths: 12,
+  /** ANY inquiry is purged this long after its last update (A5's retention job; docs/PRIVACY.md R19) */
+  purgeAfterMonths: 12,
 } as const;
 
 /**
