@@ -105,7 +105,7 @@ case "$CMD" in
     [[ -f $ROOT/apps/api/dist/main.js && -f $ROOT/apps/api/dist/site/main.js ]] || { echo "build the API first: npm run build:shared && npm run build:api"; exit 1; }
     [[ -f $ROOT/apps/web/dist/web/browser/assets/taiga-ui/icons/check.svg ]] \
       || { echo "no production web build with the Taiga icons: npm run build -w @ecms/web -- --configuration production"; exit 1; }
-    if [[ $FRESH == --fresh ]]; then "$0" down; drop_db; fi
+    if [[ $FRESH == --fresh ]]; then bash "$0" down; drop_db; fi
     db_exists || create_db
     mkdir -p "$FILES"
     start fake-odoo "$ODOO_PORT" "$ROOT" node apps/api/test/fakes/fake-odoo-server.ts --port "$ODOO_PORT"
@@ -119,12 +119,12 @@ case "$CMD" in
       ECMS_DOOR_PORT=$DOOR_PORT ECMS_DOOR_STATE=$STATE/door ECMS_API=127.0.0.1:$API_PORT ECMS_SITE=127.0.0.1:$SITE_PORT ECMS_FILES=$FILES \
         bash "$ROOT/deploy/local-caddy/run.sh" --background
     fi
-    "$0" status ;;
+    bash "$0" status ;;
   down)
     if [[ -f $STATE/door/caddy.pid ]]; then ECMS_DOOR_STATE=$STATE/door bash "$ROOT/deploy/local-caddy/run.sh" --stop; fi
     stop site; stop api; stop fake-odoo ;;
   drop)
-    "$0" down; drop_db ;;
+    bash "$0" down; drop_db ;;
   reset-limits)
     # every request through the door comes from 127.0.0.1, so the API's per-IP limits (counted in the DB: leads 5 /
     # hour, signup starts 10 / hour, OTP sends 20 / hour) would refuse a third run within the hour; this moves the e2e

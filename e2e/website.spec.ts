@@ -229,14 +229,14 @@ test.describe('B. the builder against A5\'s website API', () => {
     expect(res.status(), 'GET /api/website/status (A5)').toBe(200);
   });
 
-  test('starter → edit → publish the home page → turn the site on → publish the site', async ({ browser }) => {
+  test('the starter drafts (made at provisioning) → publish the home page → turn the site on → publish the site', async ({ browser }) => {
+    // a new center gets the starter site's DRAFTS when it is provisioned (platform/tenants.service.ts): nothing published
+    const pages = await centerApi.get<CenterSitePageListItem[]>(API.website.pages);
+    expect(pages.map((p) => p.kind).sort()).toEqual(['about', 'contact', 'courses', 'home', 'register', 'schedule', 'teachers']);
+    expect(pages.every((p) => p.publishedVersionId === null)).toBe(true);
     const { page, ctx } = await freshPage(browser, { platform: t.platformUrl });
     await signInUi(page, center.url, center.ownerPhone, center.ownerPassword);
-    await page.goto(builder());
-    await page.getByTestId(TID.website.starter).first().click();
-    await page.getByTestId(TID.website.starterConfirm).click();
-    await expect(page).toHaveURL(/\/settings\/website\/pages$/);
-    const pages = await centerApi.get<CenterSitePageListItem[]>(API.website.pages);
+    await page.goto(builder('/pages'));
     const home = pages.find((p) => p.kind === 'home')!;
     await page.getByTestId(TID.website.pageRow(home.id)).click();
     await page.getByTestId(TID.cms.publish).click();
