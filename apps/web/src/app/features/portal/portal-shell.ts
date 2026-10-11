@@ -11,8 +11,10 @@ import { I18N_PIPES } from '../../core/i18n/pipes';
 
 /**
  * OWNER: W6 (Phase 4). The portal's frame — p4-0 placeholder with the contract every page relies on:
- *  - GET API.portal.auth.config first: any failure (404 `portal_disabled` while the portal is closed, a network error)
- *    → the neutral page «البوابة غير مفعّلة لهذا المركز» and nothing else (no login form, no API call);
+ *  - closed by the boot (AppContext.portal().enabled false, or the center is billing_only) → the neutral page «البوابة
+ *    غير مفعّلة لهذا المركز» at once, with NO API call (a closed portal's 404 would be a console error);
+ *  - else GET API.portal.auth.config first: any failure (404 `portal_disabled` — switched off since the boot —, a network
+ *    error) → the same neutral page and nothing else (no login form, no other call);
  *  - never indexed, no Referer (usePublicLinkMeta: the login link's token is in the URL fragment);
  *  - no staff code: HttpClient, AppContext, the i18n pipes and Taiga only.
  * W6 adds the per-center theme (config.theme → core/theme/**), the web manifest link (config.manifestUrl), the portal
@@ -71,6 +73,10 @@ export class PortalShell {
   }
 
   private async load(): Promise<void> {
+    if (!this.ctx.portal().enabled || this.ctx.access() === 'billing_only') {
+      this.state.set('closed');
+      return;
+    }
     try {
       this.config.set(await firstValueFrom(this.http.get<PortalAuthConfig>(API.portal.auth.config)));
       this.state.set('open');

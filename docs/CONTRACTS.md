@@ -1584,8 +1584,10 @@ per-center counting and the 60 / hour IP group): one code path, nothing in the t
   `SESSION_FREE_PATH` gains `/portal` (no staff session restore). **`core/api/api.interceptor.ts`**: `/api/portal/*`
   (`isPortalApiUrl`) gets `Accept-Language` only — never a staff token, never the staff refresh (`/api/portal-admin` is a
   staff call). **`AppContext.portal()`** = `{available, enabled}` from the boot.
-- **W6's placeholders** (`features/portal/{portal.routes,portal-shell,portal-placeholder.page}.ts`): the shell asks
-  `API.portal.auth.config` first — any failure → the neutral page (`TID.portal.disabled`) and nothing else —, sets
+- **W6's placeholders** (`features/portal/{portal.routes,portal-shell,portal-placeholder.page}.ts`): closed by the boot
+  (`AppContext.portal().enabled` false or a `billing_only` center) → the neutral page (`TID.portal.disabled`) at once
+  with NO API call (a 404 would be a console error); else `API.portal.auth.config` first — any failure → the same page
+  and nothing else —; it sets
   noindex / no-referrer (`usePublicLinkMeta()`), uses the `portal` i18n scope. `portal-boundary.spec.ts`: nothing under
   `features/portal/**` imports the engine, the staff layout / session / API client or another feature, and the route is
   lazy, center-only, above the paywall and the shell.
