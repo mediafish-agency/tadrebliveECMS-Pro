@@ -1614,6 +1614,19 @@ per-center counting and the 60 / hour IP group): one code path, nothing in the t
 portal answers carry no-store + noindex; the login token rides in the URL fragment, which never reaches Caddy's log, a
 server or a Referer (and `redactPath` covers it anyway). The portal pages set `noindex` and `no-referrer` themselves.
 
+### Gates (p4-0, 2026-10-12)
+Typechecks clean (shared, api, api site, web app, web site, e2e). Vitest on fresh throw-away DBs: 343 files, 3751
+passed / 14 skipped / 0 failed (`--maxWorkers=6`; at full parallelism three runs each met ONE known load flake — the
+signup starter check, a refresher `afterAll`, R1's transport fault — each green alone). `npm run migrate` on a throw-away
+platform at 0007 + a center provisioned by the production code (142aede) at 0013: 0014 applied (admin +2, secretary +1
+permissions, the settings row OFF), the rerun a no-op. Production ng build: initial **982.74 kB** (+3.89 over 978.85:
+`API.portal*` and the two permissions; the portal is lazy — its route chunk 0.6 kB, its shell's path 33.7 kB with no
+staff code). e2e: full, pos, kiosk, receipt, marks 5/5 (dev server); the front door (center_site) 64 passed / 1 skipped.
+Browser through the door: a closed portal shows the neutral page on `/portal`, `/portal/login`, `/portal/s/1`,
+`/portal/devices` at 390 and 1440 with 0 console errors and NO API call; open, the config / manifest answer and the
+placeholders render; the staff side shows nothing (unavailable), the settings section + roles permissions (available),
+and the student tab with W7's placeholder panel (enabled), 0 console errors.
+
 ### Deviations from `docs/SAAS-DESIGN.md` (decided at p4-0)
 1. **The platform's availability gate** (new): platform setting `portal` `{allCenters, tenantIds}`, default none. The
    portal exists for a center only once listed (the pilot: demo), so the release changes nothing for live centers, and
