@@ -1,0 +1,88 @@
+/**
+ * The portal's sign-in limits counted in the DB (A6; docs/SAAS-DESIGN.md §7 «Login», docs/CONTRACTS.md «Phase 4» deviation
+ * 4): every attempt is a `portal_auth_attempts` row keyed by HMACs only (`phone_hash` = the platform's phoneHash, the same
+ * as otp_challenges.phone_hash; `ip_hash` = the daily-salted ipHash), so every limit survives a restart and no phone or
+ * address is ever stored in clear. P1 purges the rows after PORTAL_LIMITS.authAttemptRetentionDays.
+ *
+ *  - a PHONE is locked for PORTAL_LIMITS.lockMinutes once it collected PORTAL_LIMITS.failuresPerHourLock failed code
+ *    checks / link redemptions within an hour (counted from its last success): known and unknown phones alike — nothing
+ *    about the phone is looked up, so the lock never tells them apart. A locked phone gets no code (request) and no code
+ *    check (verify); a valid staff login link still works (it is the center's way back in for a locked-out guardian);
+ *  - an IP is locked for code checks after PORTAL_IP_FAILURES_PER_HOUR failures in an hour (many phones from one
+ *    network: carrier NAT keeps the number generous);
+ *  - login-link redemptions: PORTAL_LIMITS.linkAttemptsPerIpPerHour per IP and hour, any outcome.
+ * The code sends themselves (3 / 15 min and 6 / day per phone, 60 / hour per IP, the center's daily cap) are counted by
+ * the commerce OTP service in the platform's otp_challenges.
+ * The ip salt turns at Cairo midnight: an hour's window looks for both hashes that can name the address.
+ */
+import { PORTAL_LIMITS } from '@ecms/shared';
+import { sql, type SQL } from 'drizzle-orm';
+import { ipHash } from '../../commerce/common/keys.js';
+import { portalAuthAttempts } from '../../db/tenant.schema.js';
+import type { TenantConn } from '../../db/types.js';
+import { pgArray } from '../../modules/billing/sql.js';
+
+export type PortalAttemptKind = 'otp_request' | 'otp_verify' | 'link';
+
+/** Failed code checks of one IP (hash) in an hour that lock that IP's code checks for the rest of the hour. */
+export const PORTAL_IP_FAILURES_PER_HOUR = 60;
+
+const HOUR_MS = 3_600_000;
+
+/** The ip hashes that may name `ip` over the last hour (one, or two around Cairo midnight); [] without an ip. */
+export function ipHashesOfLastHour(ip: string | null | undefined, now: Date): string[] {
+  const a = ipHash(ip, now);
+  const b = ipHash(ip, new Date(now.getTime() - HOUR_MS));
+  return [...new Set([a, b].filter((h): h is string => !!h))];
+}
+
+export async function recordAttempt(
+  conn: TenantConn, a: { kind: PortalAttemptKind; phoneHash: string | null; ip: string | null | undefined; success: boolean }, now: Date,
+): Promise<void> {
+  await conn.insert(portalAuthAttempts).values({ kind: a.kind, phoneHash: a.phoneHash, ipHash: ipHash(a.ip, now), success: a.success, at: now });
+}
+
+/**
+ * Until when a phone (hash) is locked, or null. Locked = some failure F of the last lock period closed a window of
+ * `failuresPerHourLock` failures within an hour (failures after the phone's last success only): until F + lockMinutes.
+ */
+export async function phoneLockedUntil(conn: TenantConn, phoneHash: string, now: Date): Promise<Date | null> {
+  const lockMs = PORTAL_LIMITS.lockMinutes * 60_000;
+  const since = new Date(now.getTime() - lockMs - HOUR_MS);
+  const r = await conn.execute(sql`
+    with last_ok as (
+      select max(at) as at from portal_auth_attempts
+      where phone_hash = ${phoneHash} and success and kind in ('otp_verify', 'link') and at > ${since}::timestamptz
+    ), failures as (
+      select a.at, count(*) over (order by a.at range between interval '1 hour' preceding and current row) as n
+      from portal_auth_attempts a, last_ok
+      where a.phone_hash = ${phoneHash} and not a.success and a.kind in ('otp_verify', 'link')
+        and a.at > ${since}::timestamptz and a.at > coalesce(last_ok.at, '-infinity'::timestamptz)
+    )
+    select max(at) as "lockedAt" from failures where n >= ${PORTAL_LIMITS.failuresPerHourLock}`);
+  const at = (r.rows[0] as { lockedAt: Date | string | null } | undefined)?.lockedAt;
+  if (!at) return null;
+  const until = new Date(new Date(at).getTime() + lockMs);
+  return until.getTime() > now.getTime() ? until : null;
+}
+
+/** Failed code checks / link redemptions of an IP in the last hour. */
+async function ipCount(conn: TenantConn, hashes: string[], now: Date, filter: SQL): Promise<number> {
+  if (!hashes.length) return 0;
+  const r = await conn.execute(sql`
+    select count(*)::int as n from portal_auth_attempts
+    where ip_hash = any(${pgArray(hashes)}::text[]) and at > ${new Date(now.getTime() - HOUR_MS)}::timestamptz and ${filter}`);
+  return Number((r.rows[0] as { n: number }).n);
+}
+
+/** The IP failed too many code checks this hour. */
+export async function ipVerifyLocked(conn: TenantConn, ip: string | null | undefined, now: Date): Promise<boolean> {
+  const n = await ipCount(conn, ipHashesOfLastHour(ip, now), now, sql`not success and kind in ('otp_verify', 'link')`);
+  return n >= PORTAL_IP_FAILURES_PER_HOUR;
+}
+
+/** The IP redeemed (or tried) PORTAL_LIMITS.linkAttemptsPerIpPerHour links this hour. */
+export async function ipLinkLocked(conn: TenantConn, ip: string | null | undefined, now: Date): Promise<boolean> {
+  const n = await ipCount(conn, ipHashesOfLastHour(ip, now), now, sql`kind = 'link'`);
+  return n >= PORTAL_LIMITS.linkAttemptsPerIpPerHour;
+}
