@@ -49,6 +49,31 @@ describe('deploy/site-check.mjs: the site key', () => {
   });
 });
 
+describe('scripts/release.sh: the center-sites marker (docs/OPS.md §3)', () => {
+  it('is stamped exactly when the build has the center renderer (api/dist/site-kit/blocks/center/*.js), beside admin-base-capable', () => {
+    const release = readFileSync(join(ROOT, 'scripts/release.sh'), 'utf8');
+    const lines = release.split('\n').filter((l) => /^MARKERS(\+)?=|MARKERS\+=/.test(l) || l.includes('MARKERS+=('));
+    expect(lines).toEqual(['MARKERS=(admin-base-capable)', "compgen -G 'apps/api/dist/site-kit/blocks/center/*.js' >/dev/null && MARKERS+=(center-sites)"]);
+    // the two lines run as release.sh runs them (set -euo pipefail), from a build without and with the renderer
+    const dir = mkdtempSync(join(tmpdir(), 'ecms-release-'));
+    try {
+      const markers = () => spawnSync('bash', ['-c', `set -euo pipefail\n${lines.join('\n')}\necho "markers=\${MARKERS[*]}"`], { cwd: dir, encoding: 'utf8' });
+      let r = markers();
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout).toBe('markers=admin-base-capable\n');
+      mkdirSync(join(dir, 'apps/api/dist/site-kit/blocks/center'), { recursive: true });
+      r = markers();
+      expect(r.stdout).toBe('markers=admin-base-capable\n'); // an empty directory is no renderer
+      writeFileSync(join(dir, 'apps/api/dist/site-kit/blocks/center/hero.js'), 'export {};\n');
+      r = markers();
+      expect(r.stdout).toBe('markers=admin-base-capable center-sites\n');
+      expect(/^markers=(.* )?center-sites( |$)/m.test(r.stdout)).toBe(true); // what deploy.sh and deploy-caddy.sh grep for
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('deploy/systemd/ecms-site.service', () => {
   const unit = readFileSync(join(ROOT, 'deploy/systemd/ecms-site.service'), 'utf8');
   const values = (key: string) => [...unit.matchAll(new RegExp(`^${key}=(.*)$`, 'gm'))].map((m) => m[1]!);
