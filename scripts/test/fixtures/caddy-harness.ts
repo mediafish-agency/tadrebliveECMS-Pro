@@ -19,6 +19,24 @@ export const SNIPPETS = new Map(SNIPPET_FILES.map((f) => [f, readFileSync(join(S
 export const ALL_SNIPPETS = [...SNIPPETS.values()].join('\n');
 export const LOCAL_CADDYFILE = readFileSync(join(DEPLOY, 'local-caddy/Caddyfile'), 'utf8');
 
+/** The two states of the center-site switch (docs/OPS.md §4.7): Release 0's centers, or the centers' websites. */
+export type CenterWord = 'center' | 'center_site';
+const CENTERS_BLOCK = /^\(centers\) \{\n\timport prod (center_site|center)\n\}$/m;
+/** The word deploy/Caddyfile's `(centers)` ships: the state production runs. */
+export const COMMITTED_CENTERS: CenterWord = (() => {
+  const m = CENTERS_BLOCK.exec(CADDYFILE);
+  if (!m) throw new Error('deploy/Caddyfile has no `(centers) { import prod center|center_site }`');
+  return m[1] as CenterWord;
+})();
+/**
+ * `src` with its `(centers)` switch set to `word` — either state, built from the committed file whatever word it ships
+ * (the same text for that word; never a silent no-op: a file without the block throws).
+ */
+export function withCenters(src: string, word: CenterWord): string {
+  if (!CENTERS_BLOCK.test(src)) throw new Error('no `(centers)` block to switch');
+  return src.replace(CENTERS_BLOCK, `(centers) {\n\timport prod ${word}\n}`);
+}
+
 /** The production arguments of `(prod)`, in the order of caddy/common.caddy. */
 export const PROD_ARGS = ['127.0.0.1:3000', '127.0.0.1:3001', '/srv/ecms/current/web', '/var/lib/ecms/files', '/srv/ecms/downloads', '/etc/caddy/caddy/static'];
 export const PROD_LINE = `import {args[0]} ${PROD_ARGS.join(' ')}`;
@@ -136,9 +154,10 @@ export interface LocalTargets {
 /**
  * The production Caddyfile for plain http on 127.0.0.1:`port`: platform ecms.localhost, www.ecms.localhost, any other
  * host a center (the `https://` block); `(prod)`'s arguments moved to the stand-ins and the fixture, the log to `dir`.
- * The snippets ship unchanged (they hold no production value). `state` / `centers` flip the two switches.
+ * The snippets ship unchanged (they hold no production value). `state` / `centers` flip the two switches (left out:
+ * the state `src` ships).
  */
-export function localCaddyfile(src: string, o: LocalTargets & { state?: 'platform_spa' | 'platform_site'; centers?: 'center' | 'center_site' }): string {
+export function localCaddyfile(src: string, o: LocalTargets & { state?: 'platform_spa' | 'platform_site'; centers?: CenterWord }): string {
   let out = src
     .replace(/^\{\n[\s\S]*?\n\}\n/, `{\n\tadmin 127.0.0.1:${o.admin}\n\tauto_https off\n}\n`)
     .replace(PROD_LINE, `import {args[0]} 127.0.0.1:${o.api} 127.0.0.1:${o.site} ${o.web} ${o.files} ${o.downloads} ${join(o.dir, 'caddy/static')}`)
@@ -149,7 +168,7 @@ export function localCaddyfile(src: string, o: LocalTargets & { state?: 'platfor
     .replace(/\ttls \{\n\t\ton_demand\n\t\}\n/, '')
     .replaceAll('/var/log/caddy/ecms.log', join(o.dir, 'access.log'));
   if (o.state) out = out.replace(/^\timport prod platform_(spa|site)$/m, `\timport prod ${o.state}`);
-  if (o.centers) out = out.replace(/^\(centers\) \{\n\timport prod center(_site)?\n\}$/m, `(centers) {\n\timport prod ${o.centers}\n}`);
+  if (o.centers) out = withCenters(out, o.centers);
   return out;
 }
 

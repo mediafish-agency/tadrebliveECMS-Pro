@@ -174,7 +174,8 @@ test('/download and /downloads, the center\'s /login, /admin/login, / and robots
   for (const path of ['/login', '/admin/login', '/', '/m/student']) {
     const res = await request.get(`${center.url}${path}`, { maxRedirects: 0 });
     expect(res.status(), `center ${path}`).toBe(200);
-    expect(res.headers()[SITE_RENDERER_HEADER.toLowerCase()], `center ${path} is the SPA (Phase 1–2)`).toBeUndefined();
+    if (path !== '/') expect(res.headers()[SITE_RENDERER_HEADER.toLowerCase()], `center ${path} is Caddy's SPA`).toBeUndefined();
+    expect(await res.text(), `center ${path} is the SPA`).toContain('<base href="/">');
     expect(res.headers()['x-frame-options'], `center ${path}`).toBe('DENY');
   }
   const robots = await request.get(`${center.url}/robots.txt`);
