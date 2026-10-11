@@ -8,7 +8,7 @@
  */
 import { sql } from 'drizzle-orm';
 import {
-  DEFAULT_CENTER_SITE_SETTINGS,
+  DEFAULT_CENTER_SITE_SETTINGS, DEFAULT_PORTAL_SETTINGS, type PortalSections, type PortalStudentStatus,
   type CenterPageDoc, type CenterPageKind, type CenterSiteContact, type CenterSiteFooter, type CenterSiteHeader, type CenterSiteSeoDefaults,
   type CenterSiteSocial, type CmsMediaMime, type CmsMediaSource, type CmsMediaVariant, type CmsPageNav, type L, type Lang, type LmsAccountSource,
   type LmsCourseMeta, type LmsEnvironment, type LmsOp, type LmsSubscriptionType, type LmsSyncStatus, type LogoMime, type NavPrefs, type NotifCategory,
@@ -1062,4 +1062,154 @@ export const siteInquiries = pgTable('site_inquiries', {
   index('site_inquiries_status_idx').on(t.status, sql`${t.createdAt} desc`),
   index('site_inquiries_ip_idx').on(t.ipHash, sql`${t.createdAt} desc`),
   index('site_inquiries_phone_idx').on(t.phoneE164, sql`${t.createdAt} desc`),
+]);
+
+/* ------------------------------------------------------------------ the student and guardian portal (Phase 4, 0014_portal) */
+/*
+ * «بوابة الطلاب وأولياء الأمور» (docs/SAAS-DESIGN.md §7; contracts @ecms/shared portal.ts, p4-0). NEW TABLES ONLY. The
+ * portal's OTP challenges are the PLATFORM's otp_challenges (purpose `portal_login`, this center's tenant_id): one code
+ * path, the per-center daily budget counted there. Phones are E.164 Egyptian mobiles (PORTAL_PHONE_RE); a log never
+ * holds one (portal_access_log: ids only; portal_auth_attempts: phone_hash / ip_hash HMACs).
+ */
+const PORTAL = DEFAULT_PORTAL_SETTINGS;
+const PORTAL_PHONE_CHECK = "~ '^\\+201[0125][0-9]{8}$'";
+
+/** The center's portal settings (singleton id = 1, inserted by the migration: the portal OFF). */
+export const portalSettings = pgTable('portal_settings', {
+  id: smallint().primaryKey().default(1),
+  /** «تفعيل البوابة»: needs the processor notice accepted (portal_settings_notice_chk); the platform's availability comes first */
+  enabled: boolean().notNull().default(PORTAL.enabled),
+  /** students.guardian_phone signs in */
+  allowGuardians: boolean().notNull().default(PORTAL.allowGuardians),
+  /** students.phone (the student's own) signs in */
+  allowStudents: boolean().notNull().default(PORTAL.allowStudents),
+  allowedStatuses: text().array().$type<PortalStudentStatus[]>().notNull().default(sql`'{active}'::text[]`),
+  /** the switchable sections (PORTAL_SECTIONS), all on */
+  sections: jsonb().$type<PortalSections>().notNull().default(jsonDefault(PORTAL.sections)),
+  /** «إظهار المستحقات والإيصالات»: the balance and the receipt links */
+  showMoney: boolean().notNull().default(PORTAL.showMoney),
+  /** SMS when WhatsApp cannot deliver (Odoo send_otp prefer whatsapp_first; off = whatsapp_only) */
+  smsFallback: boolean().notNull().default(PORTAL.smsFallback),
+  dailyOtpCap: integer().notNull().default(PORTAL.dailyOtpCap),
+  /** the processor notice «إشعار معالجة البيانات» (PORTAL_PROCESSOR_NOTICE.version) the owner accepted, when, who */
+  processorNoticeVersion: integer(),
+  processorNoticeAcceptedAt: ts(),
+  processorNoticeAcceptedBy: integer(),
+  updatedAt: ts().notNull().defaultNow(),
+  updatedBy: integer(),
+}, (t) => [
+  check('portal_settings_singleton', sql`${t.id} = 1`),
+  check('portal_settings_statuses_chk', sql`${t.allowedStatuses} <@ array['active','suspended','graduated','withdrawn']::text[] and cardinality(${t.allowedStatuses}) >= 1`),
+  check('portal_settings_cap_chk', sql`${t.dailyOtpCap} between 0 and 5000`),
+  check('portal_settings_notice_chk', sql`not ${t.enabled} or ${t.processorNoticeVersion} is not null`),
+]);
+
+/** A verified phone that signed in (created at its first successful login). `token_version` + 1 ends every session. */
+export const portalIdentities = pgTable('portal_identities', {
+  id: id(),
+  phoneE164: text('phone_e164').notNull().unique(),
+  status: text().$type<'active' | 'disabled'>().notNull().default('active'),
+  tokenVersion: integer().notNull().default(0),
+  /** PORTAL_PRIVACY_NOTICE.version accepted at login, and when */
+  acceptedNoticeVersion: integer(),
+  acceptedAt: ts(),
+  lang: text().$type<Lang>(),
+  lastLoginAt: ts(),
+  createdAt: ts().notNull().defaultNow(),
+  updatedAt: ts().notNull().defaultNow(),
+}, (t) => [
+  check('portal_identities_phone_chk', sql.raw(`"portal_identities"."phone_e164" ${PORTAL_PHONE_CHECK}`)),
+  check('portal_identities_status_chk', sql`${t.status} in ('active','disabled')`),
+  check('portal_identities_lang_chk', sql`${t.lang} is null or ${t.lang} in ('ar','en')`),
+]);
+
+/** Refresh tokens of the portal (the user_sessions shape + the device): one family per device, 60 days sliding. */
+export const portalSessions = pgTable('portal_sessions', {
+  id: id(),
+  identityId: integer().notNull().references(() => portalIdentities.id, { onDelete: 'cascade' }),
+  tokenHash: text().notNull().unique(),
+  familyId: text().notNull(),
+  expiresAt: ts().notNull(),
+  revokedAt: ts(),
+  /** «Chrome على Android» (from the user agent at login; ≤ 120 characters) */
+  deviceLabel: text(),
+  uaHash: text(),
+  ipHash: text(),
+  lastUsedAt: ts(),
+  createdAt: ts().notNull().defaultNow(),
+}, (t) => [
+  index('portal_sessions_family_idx').on(t.familyId),
+  index('portal_sessions_identity_idx').on(t.identityId, t.revokedAt),
+]);
+
+/** Second guardians «رقم محمول إضافي» of a student (they see that student like its guardian phone). */
+export const portalContacts = pgTable('portal_contacts', {
+  id: id(),
+  studentId: integer().notNull().references(() => students.id, { onDelete: 'cascade' }),
+  phoneE164: text('phone_e164').notNull(),
+  relation: text(),
+  addedBy: integer(),
+  createdAt: ts().notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('portal_contacts_student_phone_uq').on(t.studentId, t.phoneE164),
+  index('portal_contacts_phone_idx').on(t.phoneE164),
+  check('portal_contacts_phone_chk', sql.raw(`"portal_contacts"."phone_e164" ${PORTAL_PHONE_CHECK}`)),
+]);
+
+/** «منع الوصول»: this phone never sees this student, whatever links them. */
+export const portalBlocks = pgTable('portal_blocks', {
+  id: id(),
+  phoneE164: text('phone_e164').notNull(),
+  studentId: integer().notNull().references(() => students.id, { onDelete: 'cascade' }),
+  reason: text(),
+  blockedBy: integer(),
+  blockedAt: ts().notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('portal_blocks_phone_student_uq').on(t.phoneE164, t.studentId),
+  index('portal_blocks_student_idx').on(t.studentId),
+]);
+
+/** Staff-issued one-time login links (24 h; only the token's sha256). `student_id` = the page it was issued from (no FK). */
+export const portalLoginLinks = pgTable('portal_login_links', {
+  id: id(),
+  tokenHash: text().notNull().unique(),
+  phoneE164: text('phone_e164').notNull(),
+  studentId: integer(),
+  createdBy: integer(),
+  createdAt: ts().notNull().defaultNow(),
+  expiresAt: ts().notNull(),
+  usedAt: ts(),
+}, (t) => [
+  index('portal_login_links_phone_idx').on(t.phoneE164, sql`${t.createdAt} desc`),
+  check('portal_login_links_expiry_chk', sql`${t.expiresAt} > ${t.createdAt}`),
+]);
+
+/** Who viewed what (A7, one row per data call; never a phone or a query). Purged after 180 days (P1). */
+export const portalAccessLog = pgTable('portal_access_log', {
+  id: bigint({ mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+  identityId: integer().notNull().references(() => portalIdentities.id, { onDelete: 'cascade' }),
+  studentId: integer(),
+  routeKey: text().notNull(),
+  at: ts().notNull().defaultNow(),
+}, (t) => [
+  index('portal_access_log_at_idx').on(t.at),
+  index('portal_access_log_identity_idx').on(t.identityId, sql`${t.at} desc`),
+  index('portal_access_log_student_idx').on(t.studentId, sql`${t.at} desc`),
+]);
+
+/**
+ * Sign-in attempts counted in the DB (A6): failed OTP verifications and link redemptions per phone hash / ip hash —
+ * the 10-failures-an-hour lock and the per-IP link limit survive restarts. HMACs only. Purged after 2 days (P1).
+ */
+export const portalAuthAttempts = pgTable('portal_auth_attempts', {
+  id: bigint({ mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+  kind: text().$type<'otp_request' | 'otp_verify' | 'link'>().notNull(),
+  phoneHash: text(),
+  ipHash: text(),
+  success: boolean().notNull(),
+  at: ts().notNull().defaultNow(),
+}, (t) => [
+  check('portal_auth_attempts_kind_chk', sql`${t.kind} in ('otp_request','otp_verify','link')`),
+  index('portal_auth_attempts_phone_idx').on(t.phoneHash, sql`${t.at} desc`),
+  index('portal_auth_attempts_ip_idx').on(t.ipHash, sql`${t.at} desc`),
 ]);

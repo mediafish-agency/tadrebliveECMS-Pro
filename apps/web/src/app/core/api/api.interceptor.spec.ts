@@ -161,3 +161,31 @@ describe('apiInterceptor: 401 → refresh → retry', () => {
     }
   });
 });
+
+describe('apiInterceptor: the portal\'s API is not the staff\'s (Phase 4)', () => {
+  it('a guardian call carries no staff token and a 401 never runs the staff refresh', async () => {
+    const h = harness();
+    h.auth.accessToken.set('staff-token');
+    h.backend.push(fails(401));
+    const res = h.run('/api/portal/children');
+    await expect(res).rejects.toMatchObject({ status: 401 });
+    expect(h.refreshes).toHaveLength(0);
+    expect(h.sent).toHaveLength(1);
+    expect(h.sent[0]!.headers.get('Authorization')).toBeNull();
+    expect(h.sent[0]!.headers.get('Accept-Language')).toBe('ar');
+  });
+
+  it('the staff\'s portal management (/api/portal-admin) is a staff call like any other', async () => {
+    const h = harness();
+    h.auth.accessToken.set('staff-token');
+    h.backend.push(ok());
+    await h.run('/api/portal-admin/settings');
+    expect(h.sent[0]!.headers.get('Authorization')).toBe('Bearer staff-token');
+  });
+
+  it('isPortalApiUrl: /api/portal and below only', async () => {
+    const { isPortalApiUrl } = await import('./api.interceptor');
+    for (const u of ['/api/portal', '/api/portal/me', '/api/portal/auth/config', '/api/portal?x=1']) expect(isPortalApiUrl(u), u).toBe(true);
+    for (const u of ['/api/portal-admin/settings', '/api/portals', '/api/auth/me', '/portal']) expect(isPortalApiUrl(u), u).toBe(false);
+  });
+});

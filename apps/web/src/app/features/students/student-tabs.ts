@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { FormExtensionOutlet } from '../../engine/form/form-extension-outlet';
+import { formExtensionsFor, type FormExtension } from '../../engine/form/form-extensions';
 import { TuiButton, TuiIcon, TuiNotification } from '@taiga-ui/core';
 import { TuiTabs } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
@@ -15,7 +17,7 @@ import { LmsStatusService } from '../lms/lms-status.service';
 import { StudentLmsPanel } from '../lms/student-lms-panel';
 import { StudentMarksPanel } from '../marks/student-marks-panel';
 import { StudentBilling } from './student-billing';
-import { STUDENT_TABS, StudentFormState, type StudentTab } from './student-form.state';
+import { STUDENT_TABS, StudentFormState, type StudentTab, type StudentTabKey } from './student-form.state';
 
 const GUARDIAN_FIELDS = new Set(['guardianName', 'guardianPhone', 'guardianRelation']);
 
@@ -32,7 +34,10 @@ const TAB_ICONS: Record<StudentTab, string> = {
 /** Student form body: البيانات الأساسية · ولي الأمر · المجموعات · الحضور · الدرجات · خطة الدفع والمدفوعات (relation tabs only once saved). */
 @Component({
   selector: 'ecms-student-tabs',
-  imports: [TuiButton, TuiIcon, TuiNotification, TuiTabs, TranslocoDirective, FieldWidget, ListView, StudentBilling, StudentLmsPanel, StudentMarksPanel, ...I18N_PIPES],
+  imports: [
+    TuiButton, TuiIcon, TuiNotification, TuiTabs, TranslocoDirective, FieldWidget, ListView, StudentBilling, StudentLmsPanel, StudentMarksPanel,
+    FormExtensionOutlet, ...I18N_PIPES,
+  ],
   templateUrl: './student-tabs.html',
   styleUrl: './student-tabs.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -64,9 +69,21 @@ export class StudentTabs {
     const n = this.store.record()?.['nameAr'];
     return typeof n === 'string' ? n : null;
   });
-  protected readonly tabIndex = computed(() => Math.max(0, this.tabs().indexOf(this.state.tab())));
+  /**
+   * The form extensions of the student page (engine/form/form-extensions.ts; Phase 4 «البوابة»), after the built-in
+   * tabs, for a saved student only; each keyed `ext:<key>` in the tab state.
+   */
+  protected readonly extensions = formExtensionsFor(() => 'student', () => this.saved());
+  /** every tab key in display order: the built-in ones, then the extensions' */
+  private readonly keys = computed<readonly StudentTabKey[]>(() => [...this.tabs(), ...this.extensions().map((e) => `ext:${e.key}` as const)]);
+  protected readonly tabIndex = computed(() => Math.max(0, this.keys().indexOf(this.state.tab())));
   /** the tab actually shown (falls back to «البيانات الأساسية» when the stored tab is not available yet) */
-  protected readonly current = computed(() => this.tabs()[this.tabIndex()] ?? 'basic');
+  protected readonly current = computed<StudentTabKey>(() => this.keys()[this.tabIndex()] ?? 'basic');
+  /** the extension shown, when the current tab is one */
+  protected readonly currentExtension = computed<FormExtension | null>(() => {
+    const cur = this.current();
+    return cur.startsWith('ext:') ? (this.extensions().find((e) => `ext:${e.key}` === cur) ?? null) : null;
+  });
 
   protected readonly enrollmentDomain = this.state.enrollmentDomain;
   protected readonly attendanceDomain = computed<Domain | null>(() => this.state.enrollmentDomain());
@@ -76,7 +93,7 @@ export class StudentTabs {
   }
 
   protected onTab(index: number) {
-    const tab = this.tabs()[index];
+    const tab = this.keys()[index];
     if (tab) this.state.tab.set(tab);
   }
 

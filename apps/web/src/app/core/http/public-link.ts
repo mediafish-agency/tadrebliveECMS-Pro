@@ -3,13 +3,14 @@ import { Meta } from '@angular/platform-browser';
 import { appPath } from '../context/app-base';
 
 /**
- * Pages anyone may open, signed in or not: the public receipt `/r/<token>`, a student's results `/s/<token>`, and the
- * self-serve signup wizard `/signup` (platform host; docs/SAAS-DESIGN.md §5.4). The app never restores a session there
- * (app.config.ts), so nothing authenticated runs (no refresh, no notification stream, no LMS status), a staff member
- * opening a student's link does not bring their own session into it, and a console session never runs inside the
- * public wizard.
+ * Pages anyone may open, signed in or not: the public receipt `/r/<token>`, a student's results `/s/<token>`, the
+ * self-serve signup wizard `/signup` (platform host; docs/SAAS-DESIGN.md §5.4), and the student and guardian portal
+ * `/portal` (Phase 4, §7: it has its own session — the `__Host-ecms_prt` cookie and a portal token — never a staff one).
+ * The app never restores a staff session there (app.config.ts), so nothing authenticated runs (no refresh, no
+ * notification stream, no LMS status), a staff member opening a student's link does not bring their own session into
+ * it, a console session never runs inside the public wizard, and a staff session never runs inside the portal.
  */
-export const SESSION_FREE_PATH = /^\/(?:[rs]\/|signup(?:\/|$))/;
+export const SESSION_FREE_PATH = /^\/(?:[rs]\/|signup(?:\/|$)|portal(?:\/|$))/;
 
 /** Whether the browser path is a public link's page, at the root or under the `/admin` base (core/context/app-base.ts). */
 export function isSessionFreePath(pathname: string): boolean {

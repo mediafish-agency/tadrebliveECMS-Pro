@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient, type HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { API, type AccessMode, type BootResponse, type L, type TenantPublicInfo } from '@ecms/shared';
+import { API, type AccessMode, type BootResponse, type L, type PortalBootFlags, type TenantPublicInfo } from '@ecms/shared';
 
 /** Why the host could not be booted. Values double as i18n keys under `errors.`. */
 export type BootErrorCode = 'tenant_not_found' | 'tenant_suspended' | 'tenant_unavailable' | 'network' | 'boot_failed';
@@ -27,6 +27,17 @@ export class AppContext {
    * (core/auth/landing.ts staffEntryHref). false on the platform host, before boot and for every center without one.
    */
   readonly siteEnabled = computed(() => this.boot()?.kind === 'tenant' && this.boot()?.siteEnabled === true);
+  /**
+   * The student and guardian portal (BootResponse.portal, Phase 4): `available` = the platform made it available to this
+   * center (the settings section «بوابة الطلاب وأولياء الأمور» and the portal permissions in the roles editor show);
+   * `enabled` = also switched on (the student page's «البوابة» tab shows). Both false on the platform host, before boot
+   * and for every center the platform has not listed: the staff app then shows nothing of the portal.
+   */
+  readonly portal = computed<PortalBootFlags>(() => {
+    const b = this.boot();
+    const p = b?.kind === 'tenant' ? b.portal : undefined;
+    return { available: p?.available === true, enabled: p?.available === true && p.enabled === true };
+  });
   /** Boot error code (see BootErrorCode) or null when the host resolved fine. */
   readonly error = signal<string | null>(null);
 

@@ -1,6 +1,8 @@
 /**
- * Bearer access token → ctx().user. Skips @Public() routes. Checks the audience against the resolved
- * host and the token_version against the (60 s cached) principal, so a password change or deactivation
+ * Bearer access token → ctx().user. Skips @Public() routes and the portal's session routes (@PortalApi(): the
+ * PortalAuthGuard verifies a PORTAL token there — a staff token never opens them, and a portal token, audience
+ * `p:<tenantId>`, never passes here: verifyAccess wants `t:<tenantId>` / `platform`). Checks the audience against the
+ * resolved host and the token_version against the (60 s cached) principal, so a password change or deactivation
  * cuts access within a minute (immediately in-process via invalidateUserCache).
  */
 import { type CanActivate, type ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
@@ -8,7 +10,7 @@ import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { ctx, type AuthUser } from '../../core/tenancy/tenant-context.js';
 import { accountsFor, type AccountRepo } from '../accounts.js';
-import { IS_PUBLIC } from '../decorators.js';
+import { IS_PUBLIC, PORTAL_GATE, type PortalGate } from '../decorators.js';
 import { TokenService } from '../token.service.js';
 import { getCachedUser, setCachedUser } from '../user-cache.js';
 
@@ -33,7 +35,9 @@ export class JwtAuthGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     if (context.getType() !== 'http') return true;
-    if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, [context.getHandler(), context.getClass()])) return true;
+    const targets = [context.getHandler(), context.getClass()];
+    if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets)) return true;
+    if (this.reflector.getAllAndOverride<PortalGate | undefined>(PORTAL_GATE, targets) === 'session') return true;
     const token = bearerToken(context.switchToHttp().getRequest<Request>());
     if (!token) throw new UnauthorizedException({ code: 'unauthenticated' });
     const c = ctx();

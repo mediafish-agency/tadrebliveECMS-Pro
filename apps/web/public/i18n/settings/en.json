@@ -73,7 +73,8 @@
       "users": "Users",
       "roles": "Roles & permissions",
       "announcements": "Announcements",
-      "lms": "LMS"
+      "lms": "LMS",
+      "portal": "Student & guardian portal"
     },
     "hints": {
       "identity": "Center name and logo",
@@ -86,7 +87,8 @@
       "users": "Who can sign in",
       "roles": "What each role can do",
       "announcements": "Send a notice to the center's users",
-      "lms": "Automatic subscriptions to LMS courses"
+      "lms": "Automatic subscriptions to LMS courses",
+      "portal": "Guardians and students follow attendance and marks"
     },
     "nameAr": "Center name (Arabic)",
     "nameEn": "Center name (English)",

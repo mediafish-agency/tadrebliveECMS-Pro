@@ -4,6 +4,7 @@ import type { Lang } from '@ecms/shared';
 import { hasPerm } from '@ecms/shared';
 import { platformDb } from '../../db/platform-db.js';
 import type { PlatformConn, PlatformDb, TenantConn, TenantDb, TenantRecord } from '../../db/types.js';
+import type { PortalPrincipal } from '../../portal/contracts.js';
 
 export interface AuthUser {
   id: number;
@@ -34,6 +35,11 @@ export interface ReqCtx {
   txFrames?: TxFrame[];
   platformDb: PlatformDb;
   user?: AuthUser;
+  /**
+   * The portal's signed-in phone (Phase 4): set by PortalAuthGuard on @PortalApi() routes only — never together with
+   * `user`, so every staff check (assertCan, currentUser) refuses a portal request.
+   */
+  portal?: PortalPrincipal;
   lang: Lang;
   host: string;
   ip?: string;

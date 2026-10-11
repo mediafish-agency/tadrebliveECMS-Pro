@@ -14,11 +14,15 @@ import { EcmsThrottlerGuard } from './guards/throttler.guard.js';
 import { TokenService } from './token.service.js';
 import { StaffTotpController, TotpController } from './totp.controller.js';
 import { TotpService } from './totp.service.js';
+import { PortalAuthGuard } from '../portal/portal-auth.guard.js';
+import { PortalTokens } from '../portal/portal-token.js';
 
 /**
  * Auth + RBAC. Global guards run in this order:
- *   RouteKindGuard (404 on the wrong host kind) → throttler (host+ip) → JwtAuthGuard (skips @Public) →
+ *   RouteKindGuard (404 on the wrong host kind) → throttler (host+ip) → JwtAuthGuard (skips @Public and @PortalApi) →
+ *   PortalAuthGuard (the portal's gate, Phase 4: only routes with PORTAL_GATE; portal/portal-auth.guard.ts) →
  *   SubscriptionAccessGuard (402 by the center's access mode, Phase 2) → PermissionsGuard (@Can).
+ * PortalTokens (the portal's access tokens, audience `p:<tenantId>`) is exported for A6's sign-in.
  */
 @Module({
   imports: [
@@ -30,12 +34,14 @@ import { TotpService } from './totp.service.js';
     TokenService,
     AuthService,
     TotpService,
+    PortalTokens,
     { provide: APP_GUARD, useClass: RouteKindGuard },
     { provide: APP_GUARD, useClass: EcmsThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: PortalAuthGuard },
     { provide: APP_GUARD, useClass: SubscriptionAccessGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
   ],
-  exports: [TokenService, AuthService],
+  exports: [TokenService, AuthService, PortalTokens],
 })
 export class AuthModule {}

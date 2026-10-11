@@ -16,7 +16,7 @@ import { NotificationsStore } from './core/notifications/notifications.store';
 import { SESSION_FREE_PATH, isSessionFreePath } from './core/http/public-link';
 import { provideAppBaseHref } from './core/context/app-base';
 
-/** Public links (`/r/<token>`, `/s/<token>`): no session restore there (core/http/public-link.ts). */
+/** Public links (`/r/<token>`, `/s/<token>`), the signup wizard and the portal (`/portal`): no staff session restore there (core/http/public-link.ts). */
 export { SESSION_FREE_PATH };
 
 export const appConfig: ApplicationConfig = {

@@ -40,18 +40,22 @@ export const perIpPerHour = (purpose: OtpPurpose): number => (purpose === 'porta
 /** Purposes that share an ip limit (the portal counts alone). */
 export const ipGroupOf = (purpose: OtpPurpose): OtpPurpose[] => (purpose === 'portal_login' ? ['portal_login'] : ['signup', 'find_center']);
 
-/** The daily budget of a purpose (`portal_login` per center). */
-export function budgetOf(purpose: OtpPurpose, otp: PlatformSettings['otp']): number {
+/**
+ * The daily budget of a purpose (`portal_login` per center). `cap` (the portal: the center's own
+ * `portal_settings.daily_otp_cap`) can only lower it: the platform's per-center budget stays the ceiling.
+ */
+export function budgetOf(purpose: OtpPurpose, otp: PlatformSettings['otp'], cap?: number | null): number {
   if (purpose === 'signup') return otp.budgets.signup;
   if (purpose === 'find_center') return otp.budgets.find_center;
-  return otp.budgets.portalPerCenterDaily;
+  const platform = otp.budgets.portalPerCenterDaily;
+  return cap === undefined || cap === null ? platform : Math.max(0, Math.min(platform, Math.floor(cap)));
 }
 
-/** May one more code be sent? The phone and ip limits first, then the budget. */
-export function otpSendDecision(purpose: OtpPurpose, c: OtpSendCounts, otp: PlatformSettings['otp']): OtpSendDecision {
+/** May one more code be sent? The phone and ip limits first, then the budget (`cap`: see budgetOf). */
+export function otpSendDecision(purpose: OtpPurpose, c: OtpSendCounts, otp: PlatformSettings['otp'], cap?: number | null): OtpSendDecision {
   if (c.phone15m >= OTP_LIMITS.perPhonePer15Min || c.phoneDay >= OTP_LIMITS.perPhonePerDay) return { ok: false, code: 'otp_rate_limited' };
   if (c.ipHour >= perIpPerHour(purpose)) return { ok: false, code: 'otp_rate_limited' };
-  const budget = budgetOf(purpose, otp);
+  const budget = budgetOf(purpose, otp, cap);
   if (c.purposeToday >= budget) return { ok: false, code: 'otp_budget_exhausted' };
   const threshold = Math.max(1, Math.ceil((budget * otp.alertAtPct) / 100));
   // only the send that crosses the threshold raises the alert (once per purpose and day)

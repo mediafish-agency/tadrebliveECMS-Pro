@@ -13,8 +13,11 @@ import { isAccess402 } from './access-402';
  */
 export const apiInterceptor: HttpInterceptorFn = (req, next) => {
   if (!req.url.startsWith('/api')) return next(req);
-  const auth = inject(AuthService);
   const i18n = inject(I18nService);
+  // the student and guardian portal (Phase 4): never a staff token, never the staff refresh — the portal's own client
+  // (features/portal, W6) sends its portal Bearer and refreshes through API.portal.auth.refresh (/api/portal-admin is staff)
+  if (isPortalApiUrl(req.url)) return next(req.clone({ setHeaders: { 'Accept-Language': i18n.lang() } }));
+  const auth = inject(AuthService);
   const injector = inject(Injector);
   const withAuth = (token: string | null) =>
     req.clone({ setHeaders: { 'Accept-Language': i18n.lang(), ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
@@ -53,3 +56,6 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
     }),
   );
 };
+
+/** `/api/portal` and `/api/portal/…` — the guardians' API (not `/api/portal-admin`, the staff's). */
+export const isPortalApiUrl = (url: string): boolean => /^\/api\/portal(?:[/?#]|$)/.test(url);

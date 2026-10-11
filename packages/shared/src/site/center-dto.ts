@@ -166,6 +166,12 @@ export interface CenterSiteHeader {
   cta: SiteLink | null;
   /** «دخول المركز» → /admin/login (absolute; always on unless the center hides it) */
   staffLogin: boolean;
+  /**
+   * Phase 4 (p4-0 contract, W7 implements the builder switch, the save schema and the renderer): «بوابة أولياء الأمور»
+   * → `/portal/login` in the site header. Absent = off (every stored header before Phase 4). Drawn only while the
+   * snapshot says the portal is open (CenterSitePayload.portalOpen), so a closed portal is never linked.
+   */
+  portalLogin?: boolean;
 }
 
 export interface CenterSiteFooter {
@@ -453,6 +459,12 @@ export interface CenterSitePayload {
   pages: CenterSitePageView[];
   catalog: PublicCatalog;
   media: CenterSiteMediaView[];
+  /**
+   * Phase 4 (p4-0 contract, W7 fills it): the portal was open (available + enabled) when this snapshot was built — the
+   * header's «بوابة أولياء الأمور» link (`settings.header.portalLogin`) is drawn only then. Absent = closed (every
+   * snapshot before Phase 4). Switching the portal on / off queues the center's site refresh (`site_refresh_queue`).
+   */
+  portalOpen?: boolean;
 }
 
 export const CENTER_PAYLOAD_VERSION = 1 as const;

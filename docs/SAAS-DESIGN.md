@@ -587,6 +587,17 @@ The NOWAIT preamble covers `groups` and `teachers`, which the new FKs reference.
 - Portal OTP challenges use the platform `otp_challenges` table with `tenant_id`. That keeps one OTP code path, with the `portal` budget derived from the per-center caps.
 - Portal phone matching uses the indexed `students.phone` and `students.guardian_phone` plus `portal_contacts`. **`students.whatsapp` is not used**, because it has no index (**[v]** `tenant.schema.ts`) and this migration adds none to the hot `students` table.
 
+> **As built at p4-0 (`0014_portal.sql`; docs/CONTRACTS.md «Phase 4 (portal) — step 0», Deviations):** the
+> `portal_settings` singleton is inserted by the migration (the portal OFF); `channels` became `sms_fallback` (false:
+> WhatsApp first, SMS only when the center allows it), the money pair one `show_money` (false), `notice_version` the
+> shared versioned `PORTAL_PRIVACY_NOTICE`, and the processor notice is three columns with a DB check (`enabled` only once
+> accepted); `daily_otp_cap` 50 (≤ 5000). `portal_identities` has no `failed_otps` / `locked_until`: failures are counted
+> in a new `portal_auth_attempts` (phone / ip HMACs) so an unknown phone is locked like a known one. `portal_blocks` has
+> an `id` (UNIQUE phone + student; `blocked_by` / `blocked_at`); `portal_login_links` + `student_id` (plain) and
+> `created_at`. Permissions: `portal:manage` (admin) **and `portal:access`** (admin + the front desk `secretary`: the
+> student page's panel). The OTP purpose is Phase 1's `portal_login`; the center's cap lowers the platform's per-center
+> budget. The platform's availability (platform setting `portal`, default none) comes before the center's switch.
+
 ### 2.6 Shared contracts (written only by the step-0 commits)
 
 - **Naming rule.** No bare `billing.*` or `plans` identifiers in shared exports. Those names belong to student-fee billing (**[v]** `API.billing` at `routes.ts:69`, `registry/billing.ts`, `/api/plans/preview`).
@@ -1268,6 +1279,18 @@ The types in `registry/hooks.ts` widen to `TenantConn | PlatformConn` (**[v]** `
   - `/portal/devices`
   - a web manifest per center for "Add to home screen".
 
+> **As built at p4-0 (docs/CONTRACTS.md «Phase 4 (portal) — step 0», it wins on names and paths):** the portal is OPEN
+> only when the platform made it available to the center (platform setting `portal`), the center switched it on (after
+> the owner accepted the processor notice) and the center is not `billing_only`; closed, every `/api/portal/**` call is
+> 404 `portal_disabled` and `/portal` the neutral page «البوابة غير مفعّلة لهذا المركز». One gate key, three values:
+> `@PortalPublic` (`/api/portal/auth/*`), `@PortalApi` (sessions; the token's audience `p:<tenantId>`, an active identity
+> at its `token_version`, ≥ 1 linked student NOW, the privacy notice accepted), `@PortalStaff` (`/api/portal-admin/*`),
+> all in one global `PortalAuthGuard` after `JwtAuthGuard`. The access token carries its refresh family (`fam`). The
+> per-student data is under `GET /api/portal/student/:id/<section>`; the public `config` / `manifest` sit under
+> `/api/portal/auth/`; the portal's look is the center website's theme tokens. The student-page panel plugs into the
+> engine's form extension slot (`FORM_EXTENSIONS`) and the settings section into a lazy registry
+> (`EXTRA_SETTINGS_SECTIONS`); staff links stay absolute URLs (`portalLoginUrl`, the token in the fragment `#t=`).
+
 ---
 
 ## 8. Infrastructure
@@ -1717,7 +1740,15 @@ Any host:
   - `GET /api/portal/{children,student/:id/overview,attendance,marks,results,exams,schedule,lms,balance,receipts}`
   - `GET|DELETE /api/portal/sessions`
   - staff: `/api/portal-admin/{settings,contacts,blocks,links,sessions}`
-- **Rollout:** a pilot on `demo`, then `ibrahiemel-tatawy` once the center has told its guardians.
+- **As built at p4-0:** the step-0 contracts, seams, file paths, the 15 deviations and the adjusted ownership table
+  (A6 / A7 / W6 / W7 / P1 / Q4 with real paths) are in docs/CONTRACTS.md «Phase 4 (portal) — step 0 `p4-0`»: the
+  staff API is split between A6 (`/api/portal-admin/{links,sessions}`) and A7 (`settings`, `students/:id`, `contacts`,
+  `blocks`); W7 never edits the student page or the settings page (the two registry slots) and also owns the console's
+  availability section and the site header's «بوابة أولياء الأمور» link; P1 owns the notices' wording and
+  `portal/retention.ts`.
+- **Rollout:** a pilot on `demo` (the platform lists it in /admin → الإعدادات, then the owner accepts the processor
+  notice and switches it on), then `ibrahiemel-tatawy` once the center has told its guardians. Deploy: tenant 0014 on
+  every center (expand-only; no platform migration); until a center is listed nothing changes for it.
 - **Acceptance:**
   - one guardian login lists every child;
   - WhatsApp OTP through the local Odoo works, and the staff-link fallback works without Odoo;

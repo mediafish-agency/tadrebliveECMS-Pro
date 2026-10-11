@@ -43,7 +43,16 @@ export interface OtpSendInput {
   /** deliver after answering (find-center: the same response time for any phone) */
   background?: boolean;
   prefer?: OtpPrefer;
+  /**
+   * The portal (Phase 4, A6): the center's own daily cap (`portal_settings.daily_otp_cap`); the budget is the smaller of
+   * it and the platform's per-center budget. `portal_login` must carry `tenantId` (its sends are counted per center).
+   */
+  budgetCap?: number | null;
 }
+
+/** The ops-alert subject of a purpose's budget: the portal's is per center (`portal_login:t<id>`), so one center never hides another's. */
+export const otpBudgetSubject = (purpose: OtpPurpose, tenantId: number | null | undefined): string =>
+  purpose === 'portal_login' && tenantId ? `portal_login:t${tenantId}` : purpose;
 
 export interface OtpSendResult {
   challengeId: string;
@@ -136,6 +145,7 @@ export class OtpService {
 
   private async send(i: OtpSendInput, resendOf: string | null): Promise<OtpSendResult> {
     const now = new Date();
+    if (i.purpose === 'portal_login' && !i.tenantId) throw new Error('otp: a portal_login code needs its tenantId');
     const otp = await getSetting('otp');
     const ph = phoneHash(i.phoneE164);
     const ih = ipHash(i.ip, now);
@@ -155,7 +165,7 @@ export class OtpService {
         existing = c;
       }
       const counts = await countSends(tx, i.purpose, ph, ih, i.tenantId ?? null, now);
-      const decision = otpSendDecision(i.purpose, counts, otp);
+      const decision = otpSendDecision(i.purpose, counts, otp, i.budgetCap);
       if (!decision.ok) return { blocked: decision.code, used: counts.purposeToday };
       const id = existing?.id ?? i.id ?? randomUUID();
       const values = {
@@ -177,12 +187,12 @@ export class OtpService {
 
     if ('blocked' in step) {
       if (step.blocked === 'otp_budget_exhausted') {
-        await raiseOpsAlert({ kind: 'otp_budget', severity: 'critical', subject: i.purpose, details: { day: cairoToday(now), used: step.used ?? null, budget: budgetOf(i.purpose, otp), exhausted: true } });
+        await raiseOpsAlert({ kind: 'otp_budget', severity: 'critical', subject: otpBudgetSubject(i.purpose, i.tenantId), details: { day: cairoToday(now), used: step.used ?? null, budget: budgetOf(i.purpose, otp, i.budgetCap), exhausted: true } });
       }
       throw saasError(step.blocked, step.retryAfterSec !== undefined ? { retryAfterSec: step.retryAfterSec } : undefined);
     }
     if (step.budgetAlert) {
-      await raiseOpsAlert({ kind: 'otp_budget', severity: 'warning', subject: i.purpose, details: { day: cairoToday(now), used: step.counts.purposeToday + 1, budget: budgetOf(i.purpose, otp), alertAtPct: otp.alertAtPct } });
+      await raiseOpsAlert({ kind: 'otp_budget', severity: 'warning', subject: otpBudgetSubject(i.purpose, i.tenantId), details: { day: cairoToday(now), used: step.counts.purposeToday + 1, budget: budgetOf(i.purpose, otp, i.budgetCap), alertAtPct: otp.alertAtPct } });
     }
 
     const info: OtpChallengeInfo = { channel: null, resendAfterSec: OTP_LIMITS.resendCooldownSec, expiresInSec: otp.ttlSec };

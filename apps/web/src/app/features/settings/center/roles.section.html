@@ -67,7 +67,7 @@
 
       <h3 class="special-title">{{ 'settings.center.roles.special' | transloco }}</h3>
       <div class="special">
-        @for (p of special; track p.key) {
+        @for (p of special(); track p.key) {
           <label class="special-item">
             <input tuiCheckbox type="checkbox" [ngModel]="has(p.key)" [ngModelOptions]="{ standalone: true }" (ngModelChange)="toggle(p.key, $event)"
                    [attr.data-testid]="'perm-' + p.key" />

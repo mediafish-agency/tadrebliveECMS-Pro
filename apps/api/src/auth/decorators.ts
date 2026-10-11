@@ -1,4 +1,4 @@
-import { SetMetadata } from '@nestjs/common';
+import { SetMetadata, applyDecorators } from '@nestjs/common';
 
 /**
  * Every route decorator's metadata key starts with this prefix: the route inventory (test/auth/route-inventory.spec.ts)
@@ -56,3 +56,34 @@ export const AllowReadOnly = () => SetMetadata(ACCESS_TAG, 'read_only' satisfies
  * needs (boot, me, refresh, logout) and the export the owner may still run (§4.3 "export only"). Implies @AllowReadOnly.
  */
 export const BillingAccess = () => SetMetadata(ACCESS_TAG, 'billing' satisfies AccessTag);
+
+/*
+ * «بوابة الطلاب وأولياء الأمور» (Phase 4, p4-0; docs/CONTRACTS.md «Phase 4 (portal) — step 0»). One metadata key, read
+ * by the global PortalAuthGuard (portal/portal-auth.guard.ts, after JwtAuthGuard) — the portal's gate:
+ *   public   @PortalPublic()  /api/portal/auth/*: no session; the portal must be OPEN for the center (else 404
+ *                             portal_disabled). Implies @Public() (JwtAuthGuard skips it).
+ *   session  @PortalApi()     every other /api/portal/*: the portal OPEN + a PORTAL Bearer token (audience
+ *                             `p:<tenantId>`; a staff token is refused) + an active identity at its token_version + at
+ *                             least one linked student NOW (PortalAccessResolver, live) → ctx().portal. JwtAuthGuard
+ *                             skips it (it is not @Public: no staff token ever opens it). Data routes also need the
+ *                             privacy notice accepted (403 portal_notice_required) unless @PortalApi({ notice: false }).
+ *   staff    @PortalStaff()   /api/portal-admin/*: staff routes (the staff token + @Can as usual) that exist only while
+ *                             the platform made the portal AVAILABLE to the center (else 404 portal_disabled).
+ * The route inventory (test/auth/route-inventory.spec.ts) checks every route under those prefixes carries its gate.
+ */
+export const PORTAL_GATE = 'ecms:portal';
+export const PORTAL_NOTICE = 'ecms:portal-notice';
+export type PortalGate = 'public' | 'session' | 'staff';
+
+/** /api/portal/auth/*: public, only while the portal is open for the center. */
+export const PortalPublic = () => applyDecorators(Public(), SetMetadata(PORTAL_GATE, 'public' satisfies PortalGate));
+/**
+ * Every other /api/portal/*: a portal session (never a staff token). `notice: false` = callable before the privacy
+ * notice is accepted (me, the notice itself, sessions, logout of devices).
+ */
+export const PortalApi = (opts: { notice?: boolean } = {}) =>
+  opts.notice === false
+    ? applyDecorators(SetMetadata(PORTAL_GATE, 'session' satisfies PortalGate), SetMetadata(PORTAL_NOTICE, false))
+    : SetMetadata(PORTAL_GATE, 'session' satisfies PortalGate);
+/** /api/portal-admin/*: staff routes that exist only while the portal is available to the center. */
+export const PortalStaff = () => SetMetadata(PORTAL_GATE, 'staff' satisfies PortalGate);

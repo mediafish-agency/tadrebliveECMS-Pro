@@ -75,6 +75,16 @@ export const BrandSettingsSchema = z.object({
   supportEmail: z.email().nullable(),
 });
 
+/**
+ * «بوابة الطلاب وأولياء الأمور» (Phase 4, portal.ts PortalPlatformSetting): which centers the portal exists for — every
+ * center, or the listed ones (the pilot). Default: none, so a deployed portal changes nothing until the platform lists a
+ * center; clearing it closes every portal at once. No platform migration: a missing row reads as the default.
+ */
+export const PortalPlatformSettingsSchema = z.object({
+  allCenters: z.boolean(),
+  tenantIds: z.array(z.number().int().positive()).max(500).refine((a) => new Set(a).size === a.length, { message: 'duplicate' }),
+});
+
 /** Written once by migration 0002 (`to_jsonb(now())`): centers created before it are founding centers. */
 export const FoundingCutoffSchema = z.iso.datetime({ offset: true });
 
@@ -86,6 +96,7 @@ export const PLATFORM_SETTINGS_SCHEMAS = {
   analytics: AnalyticsSettingsSchema,
   otp: OtpSettingsSchema,
   brand: BrandSettingsSchema,
+  portal: PortalPlatformSettingsSchema,
   founding_cutoff: FoundingCutoffSchema,
 } as const;
 
@@ -120,6 +131,7 @@ export const DEFAULT_PLATFORM_SETTINGS: Readonly<Omit<PlatformSettings, 'foundin
     },
   },
   brand: { productName: { ar: 'ECMS Pro', en: 'ECMS Pro' }, salesWhatsApp: null, supportEmail: null },
+  portal: { allCenters: false, tenantIds: [] },
 };
 
 /** Parse a stored value; null when it does not match its key's schema (the caller falls back to the default). */

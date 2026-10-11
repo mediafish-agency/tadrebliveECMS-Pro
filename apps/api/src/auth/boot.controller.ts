@@ -4,6 +4,9 @@
  * Subscription details come from the owner-only GET /api/subscription.
  * Phase 3 (p3-0): `siteEnabled` = the center's website is switched on (`site_settings.enabled`): the SPA then makes
  * `/admin` its staff entry (landing.ts staffEntryHref). Off (the default, and any read failure): nothing changes.
+ * Phase 4 (p4-0): `portal` = {available, enabled} of the student and guardian portal (portal/portal-state.ts: the
+ * platform's availability first — one platform read; the center's switch only when available). Both false by default
+ * and on any read failure: the staff app then shows nothing of the portal.
  */
 import { readFileSync } from 'node:fs';
 import { Controller, Get } from '@nestjs/common';
@@ -14,6 +17,7 @@ import { env } from '../config/env.js';
 import { ctx } from '../core/tenancy/tenant-context.js';
 import { centerSettings, siteSettings } from '../db/tenant.schema.js';
 import { AnyHost, Public } from './decorators.js';
+import { portalState } from '../portal/portal-state.js';
 
 function readVersion(): string {
   if (process.env.ECMS_VERSION) return process.env.ECMS_VERSION;
@@ -41,11 +45,15 @@ export class BootController {
       .from(centerSettings).where(eq(centerSettings.id, 1)).limit(1);
     // fail-closed to today's behaviour: a missing row (or any error) is "no website"
     const [site] = await c.db.select({ enabled: siteSettings.enabled }).from(siteSettings).where(eq(siteSettings.id, 1)).limit(1).catch(() => []);
+    const portal = await portalState(c.db, t);
     const tenant: TenantPublicInfo = {
       id: t.id, slug: t.slug, nameAr: s?.nameAr ?? t.nameAr, nameEn: s?.nameEn ?? t.nameEn,
       // only the uploaded logo (a same-origin path): the CSP blocks a link to another site anyway
       logoUrl: renderableLogo(s?.logoUrl), brand: s?.brand ?? null, status: t.status,
     };
-    return { kind: 'tenant', tenant, ...base, access: t.access, siteEnabled: site?.enabled === true };
+    return {
+      kind: 'tenant', tenant, ...base, access: t.access, siteEnabled: site?.enabled === true,
+      portal: { available: portal.available, enabled: portal.enabled },
+    };
   }
 }

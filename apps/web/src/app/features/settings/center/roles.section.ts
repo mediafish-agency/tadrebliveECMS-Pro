@@ -6,6 +6,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import { CRUD_ACTIONS, MODELS, SPECIAL_PERMS, roleMatrixActions, type CrudAction, type L, type ModelDef } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
+import { AppContext } from '../../../core/context/app-context';
 import { Toast } from '../../../core/feedback/toast.service';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { EcmsDialogs } from '../../../core/ui/dialogs';
@@ -55,7 +56,14 @@ export class RolesSection {
   private dialogs = inject(EcmsDialogs);
   protected readonly actions = CRUD_ACTIONS;
   protected readonly matrix = MATRIX;
-  protected readonly special = Object.entries(SPECIAL_PERMS).map(([key, label]) => ({ key, label }));
+  private ctx = inject(AppContext);
+  /**
+   * The special permissions; the portal's (`portal:*`, Phase 4) only once the platform made the portal available to the
+   * center (AppContext.portal) — before that the roles editor looks exactly as it did. A role keeps what it holds either way.
+   */
+  protected readonly special = computed(() => Object.entries(SPECIAL_PERMS)
+    .filter(([key]) => !key.startsWith('portal:') || this.ctx.portal().available)
+    .map(([key, label]) => ({ key, label })));
   protected readonly roleLabel = roleLabel;
   protected readonly isOwner = isOwnerRole;
 

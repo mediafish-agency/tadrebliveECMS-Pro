@@ -16,14 +16,18 @@ const RID_RE = /^[A-Za-z0-9._-]{8,64}$/;
 const SECRET_PATHS = /^(\/+[rs]|\/+__preview|\/+api\/+public\/+(?:receipts|results))\/+[^/?#]*/i;
 /** A signup's public id (`/api/public/signup/<id>/…`): it reads the signup's status, which carries the handoff link. */
 const SIGNUP_ID = /^(\/+api\/+public\/+signup)\/+(?!(?:start|slug)(?:[/?#]|$))[^/?#]+/i;
-/** Token-bearing query / fragment parameters (`?token=`, `#handoff=` of the signup → center handoff, `access_token`…). */
-const SECRET_PARAMS = /([?&#;](?:token|access_token|handoff|key|sig|signature)=)[^&#;]*/gi;
+/**
+ * Token-bearing query / fragment parameters (`?token=`, `#handoff=` of the signup → center handoff, `access_token`…,
+ * and `t` — the portal's login link `/portal/login#t=<token>`, Phase 4: a fragment never reaches a server, but a URL
+ * copied into a log line, an error report or a Referer-like field would carry it).
+ */
+const SECRET_PARAMS = /([?&#;](?:token|access_token|handoff|key|sig|signature|t)=)[^&#;]*/gi;
 
 /**
  * A request path (or originalUrl) safe to log: the token of a receipt link (`/r/<token>`,
  * `/api/public/receipts/<token>`), of a results link (`/s/<token>`, `/api/public/results/<token>`) or of a draft preview
  * (`/__preview/<token>`) becomes `:token`, a signup's public id `:id`, and the value of a token-bearing parameter
- * (`token`, `access_token`, `handoff`, `key`, `sig`, `signature`) `:token`; the rest (and the rest of the query) is
+ * (`token`, `access_token`, `handoff`, `key`, `sig`, `signature`, the portal login link's `t`) `:token`; the rest (and the rest of the query) is
  * kept. Anyone holding such a link sees what it opens, so it never reaches the logs.
  */
 export function redactPath(url: string): string {

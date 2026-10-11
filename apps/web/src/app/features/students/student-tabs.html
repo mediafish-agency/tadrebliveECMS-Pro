@@ -4,9 +4,13 @@
       <button tuiTab type="button" role="tab" [id]="'student-tab-' + tab" [attr.aria-selected]="tab === current()" aria-controls="student-tabpanel"
         [iconStart]="icons[tab]" [attr.data-testid]="tab === 'lms' ? TID.lms.student.tab : TID.form.tab(tab)">{{ t('students.tabs.' + tab) }}</button>
     }
+    @for (ext of extensions(); track ext.key) {
+      <button tuiTab type="button" role="tab" [id]="'student-tab-ext-' + ext.key" [attr.aria-selected]="'ext:' + ext.key === current()"
+        aria-controls="student-tabpanel" [iconStart]="'@tui.' + ext.icon" [attr.data-testid]="ext.testId ?? null">{{ ext.title | l }}</button>
+    }
   </tui-tabs>
 
-  <div class="pane" id="student-tabpanel" role="tabpanel" [attr.aria-labelledby]="'student-tab-' + current()">
+  <div class="pane" id="student-tabpanel" role="tabpanel" [attr.aria-labelledby]="currentExtension() ? 'student-tab-ext-' + currentExtension()!.key : 'student-tab-' + current()">
     @switch (current()) {
       @case ('basic') {
         @for (section of basicSections(); track $index) {
@@ -78,6 +82,13 @@
 
       @case ('lms') {
         <ecms-student-lms-panel [studentId]="state.studentId()!" [studentName]="studentName()" />
+      }
+
+      @default {
+        <!-- a form extension's panel (engine/form/form-extensions.ts; Phase 4 «البوابة») -->
+        @if (currentExtension(); as ext) {
+          <ecms-form-extension [extension]="ext" [recordId]="state.studentId()!" />
+        }
       }
     }
   </div>

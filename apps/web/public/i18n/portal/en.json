@@ -1,0 +1,7 @@
+{
+  "title": "Student and guardian portal",
+  "disabled": {
+    "title": "The portal is not enabled for this center",
+    "hint": "For questions, please contact the center."
+  }
+}
