@@ -781,8 +781,9 @@
         kind: form.getAttribute('data-inquiry-form') === 'registration' ? 'registration' : 'inquiry',
         studentName: val('studentName'), guardianName: val('guardianName') || null, phone: egMobile(val('phone')) || val('phone'),
         guardianPhone: guardianPhone ? egMobile(guardianPhone) || guardianPhone : null, gradeId: id('gradeId'), subjectId: id('subjectId'),
-        courseSlug: val('courseSlug') || null, message: val('message') || null, sourcePath: location.pathname, utm: utm(), lang: cfg.lang,
-        consent: true, website: val('website'), formToken: await tokenNow(),
+        // SiteInquiryRequest: `utm` and `formToken` are optional, not nullable (undefined keys are left out of the JSON)
+        courseSlug: val('courseSlug') || null, message: val('message') || null, sourcePath: location.pathname, utm: utm() || undefined, lang: cfg.lang,
+        consent: true, website: val('website'), formToken: (await tokenNow()) || undefined,
       };
       try {
         const endpoint = form.getAttribute('data-endpoint') || API.inquiries || '/api/public/site/inquiries';
@@ -793,7 +794,7 @@
           if (reason === 'too_fast') await new Promise((done) => setTimeout(done, 3000));
           else {
             formToken = null;
-            body.formToken = await tokenNow();
+            body.formToken = (await tokenNow()) || undefined;
           }
           r = await postJson(endpoint, body);
         }
