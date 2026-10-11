@@ -432,6 +432,17 @@ describe.skipIf(!CADDY)('center hosts on a real Caddy: center (as shipped) and c
     }
   });
 
+  it('the switch on, a center without a published site: odd paths and long links answer as before too', async () => {
+    // what a crawler, a scanner or a long campaign link sends: never anything but today's answer for such a center
+    const long = `/?utm_source=facebook&fbclid=${'IwAR'.repeat(560)}`; // a 2 KB+ landing link
+    for (const path of [long, `/en?${'x'.repeat(2100)}`, '//', '//courses', '/./', '/en/..', '/%2e/', '/COURSES', '/Courses/', '/courses/%2e%2e/api/x',
+      '/p/..%2f..%2fapi%2fwebsite%2fstatus', '/p/%2e%2e', '/courses//x', '/en//', '/about;x=1', '/%2Fevil.example/']) {
+      const [before, after] = [await get(caddy.today, UNPUBLISHED, path), await get(caddy.on, UNPUBLISHED, path)];
+      expect(after.status, path).toBe(before.status);
+      expect(after.raw.equals(before.raw), `${path}: identical bytes`).toBe(true);
+    }
+  });
+
   it('FAIL-OPEN: ecms-site down → every site path of a center answers the SPA\'s index.html as before (after the 2 s retry), robots `Disallow: /`', async () => {
     const today = await get(caddy.today, UNPUBLISHED, '/');
     const answers = await Promise.all(SITE_SAMPLES.map(async (path) => ({ path, r: await get(caddy.down, UNPUBLISHED, path) })));

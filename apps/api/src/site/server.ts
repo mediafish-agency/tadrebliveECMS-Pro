@@ -340,7 +340,7 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
 
     if (rawPath.startsWith(SITE_INTERNAL_PREFIX)) return internal(req, res, rawPath);
     if (req.method !== 'GET' && req.method !== 'HEAD') return write(res, req, 405, { ...TEXT, Allow: 'GET, HEAD' }, 'Method Not Allowed');
-    if (url.length > 2048) return write(res, req, 414, TEXT, 'URI Too Long');
+    const tooLong = url.length > 2048;
     if (devStatic(req, res, rawPath)) return;
 
     const hostHeader = String(req.headers.host ?? '').toLowerCase();
@@ -348,8 +348,10 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
     if (!host) return write(res, req, 400, TEXT, 'Bad Request');
     if (host !== d.platformHost) {
       // center hosts (Phase 3): the center handler's answer when it has one (a published site's page, its 404, the 503
-      // of a locked center)…
-      if (d.center) {
+      // of a locked center)… A long LINK (a campaign URL's query) is no reason to refuse a center's page: before Phase 3
+      // Caddy answered it with the SPA, and the handler reads only its own keys. Only an over-long PATH skips the
+      // handler (the fallback below, as before).
+      if (d.center && rawPath.length <= 2048) {
         const answer = await centerAnswerOrFallback(d.center, {
           method: req.method as 'GET' | 'HEAD', host, hostHeader, path: rawPath, search, ifNoneMatch: req.headers['if-none-match'] as string | undefined,
           clientIp: clientIp(req), raw: req,
@@ -366,6 +368,7 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
       return write(res, req, 200, { ...spa.headers, ETag: etag }, spa.body);
     }
 
+    if (tooLong) return write(res, req, 414, TEXT, 'URI Too Long');
     const snap = d.store.snapshot;
     const origin = originOf(hostHeader);
     // the cache key's host: production pages name the fixed origin, so any Host spelling (a port, a trailing dot) is one
