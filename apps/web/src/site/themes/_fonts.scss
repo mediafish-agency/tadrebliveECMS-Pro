@@ -1,0 +1,10 @@
+// The center themes' font pairs (S2; OFL-1.1, self-hosted). Only the weights the sites use; every face carries its
+// unicode-range (the per-weight files, all subsets), so a page downloads only the files of ITS pair and script:
+//  - Rubik (variable 300–900): «إشارة» and «هادئ» — the same files the SPA and the marketing site use;
+//  - IBM Plex Sans Arabic 400 / 600: «أكاديمي»;
+//  - Tajawal 400 / 700: «نضارة».
+@use '@fontsource-variable/rubik';
+@use '@fontsource/ibm-plex-sans-arabic/400' as plex-400;
+@use '@fontsource/ibm-plex-sans-arabic/600' as plex-600;
+@use '@fontsource/tajawal/400' as tajawal-400;
+@use '@fontsource/tajawal/700' as tajawal-700;

@@ -1,0 +1,48 @@
+// The inquiry / registration form of the center sites (S2): works without script (a form post), site.js adds the
+// inline checks and the in-place success. Inputs are 48px tall (44px targets and more), phone numbers left to right.
+
+.form-single { display: grid; gap: 0; max-inline-size: calc(820px + 2 * var(--s-gutter)); }
+.form-split { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: clamp(28px, 4vw, 64px); align-items: start; }
+.form-intro { display: grid; gap: var(--s-5); position: sticky; inset-block-start: 104px; }
+.form-intro .section-head { margin-block-end: 0; }
+@media (max-width: 900px) { .form-split { grid-template-columns: minmax(0, 1fr); } .form-intro { position: static; } }
+.form-card { background: var(--s-surface); color: var(--s-ink); border-radius: var(--s-card-radius); box-shadow: var(--s-elev-2); border: 1px solid var(--s-card-border); padding: clamp(20px, 3vw, 36px); }
+.band-surface .form-card { box-shadow: var(--s-card-shadow); }
+.inquiry-form { display: grid; gap: var(--s-5); }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4) var(--s-5); }
+.field { display: grid; gap: 6px; align-content: start; }
+.field-wide { grid-column: 1 / -1; }
+@media (max-width: 640px) { .form-grid { grid-template-columns: minmax(0, 1fr); } }
+.field > label { font-weight: 600; font-size: var(--s-fs-small); }
+.opt { font-weight: 400; color: var(--s-muted); }
+.field :is(input, select, textarea) {
+  inline-size: 100%; min-block-size: 48px; padding: 10px 14px; border-radius: var(--s-ctl-radius);
+  border: 1px solid var(--s-line-strong); background: var(--s-surface); color: var(--s-ink);
+  font: 400 16px/1.5 var(--s-font-body);
+}
+.field textarea { min-block-size: 104px; resize: vertical; }
+.field select {
+  appearance: none; padding-inline-end: 40px; background-repeat: no-repeat; background-size: 16px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23555' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+[dir='ltr'] .field select { background-position: right 14px center; }
+[dir='rtl'] .field select { background-position: left 14px center; }
+.field :is(input, select, textarea):hover { border-color: color-mix(in srgb, var(--s-ink) 50%, transparent); }
+.field :is(input, select, textarea):focus-visible { outline: 2px solid var(--s-ink); outline-offset: 1px; border-color: var(--s-ink); }
+.field ::placeholder { color: var(--s-muted); opacity: 1; }
+.field [aria-invalid='true'] { border-color: var(--s-bad); }
+.field-error { color: var(--s-bad); font-size: var(--s-fs-small); font-weight: 500; }
+.check { display: flex; gap: 10px; align-items: flex-start; min-block-size: 44px; cursor: pointer; font-size: var(--s-fs-small); color: var(--s-ink-2); }
+.check input { inline-size: 20px; block-size: 20px; margin: 3px 0 0; flex: none; accent-color: var(--s-ink); }
+.hp { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.form-status { padding: var(--s-3) var(--s-4); border-radius: var(--s-ctl-radius); background: var(--s-bad-bg); color: var(--s-bad); font-weight: 500; font-size: var(--s-fs-small); }
+.inquiry-form .btn { justify-self: start; min-inline-size: 200px; }
+@media (max-width: 640px) { .inquiry-form .btn { justify-self: stretch; } }
+.form-success { display: grid; gap: var(--s-3); padding: var(--s-2); }
+.form-success:focus { outline: none; }
+.form-success-title { display: flex; align-items: center; gap: var(--s-3); font: var(--s-weight-display) var(--s-fs-title)/1.4 var(--s-font-display); color: var(--s-ok); }
+.form-success-title svg.i { inline-size: 28px; block-size: 28px; }
+.form-aside { display: grid; gap: var(--s-3); }
+.form-aside a { font-weight: 600; }
+// phone numbers are typed left to right, but line up with the other fields of an Arabic form
+[dir='rtl'] .field input[dir='ltr'] { text-align: right; }

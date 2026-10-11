@@ -1,0 +1,114 @@
+// The chrome of the center sites (S2): the sticky header (logo + name, the menu, the CTA, «دخول المركز», the language
+// switch), the `<details>` menu below the desktop width, the page head with its breadcrumb, the «sent» notice, the
+// footer. The header's colours follow the theme's header style (_variants.scss: solid / light / brand).
+
+.site-header {
+  position: sticky; inset-block-start: 0; z-index: 50;
+  background: var(--s-header-bg, var(--s-surface)); color: var(--s-header-ink, var(--s-ink));
+  border-block-end: 1px solid var(--s-header-line, var(--s-line));
+}
+.site-header .wrap { display: flex; align-items: center; gap: var(--s-4); min-block-size: 72px; }
+.brand { display: inline-flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; flex: none; min-block-size: 44px; }
+.brand-logo { inline-size: 40px; block-size: 40px; object-fit: contain; border-radius: 8px; flex: none; }
+.brand-mono {
+  display: grid; place-items: center; flex: none; inline-size: 40px; block-size: 40px; border-radius: var(--s-ctl-radius);
+  background: var(--s-mono-bg, var(--s-primary)); color: var(--s-mono-ink, var(--s-on-primary)); font: 700 19px/1 var(--s-font-display);
+}
+.brand-name { font: var(--s-weight-display) 18px/1.3 var(--s-font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.main-nav { display: flex; gap: 2px; margin-inline-start: var(--s-3); }
+.main-nav a {
+  display: inline-flex; align-items: center; min-block-size: 44px; padding-inline: 10px; border-radius: var(--s-ctl-radius);
+  text-decoration: none; color: inherit; font-size: 15px; font-weight: 500; white-space: nowrap;
+}
+.main-nav a:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.main-nav a[aria-current='page'] { box-shadow: inset 0 -2px 0 var(--s-header-current, var(--s-primary)); border-radius: 0; }
+.header-actions { display: flex; align-items: center; gap: var(--s-2); margin-inline-start: auto; flex: none; }
+.staff-link svg.i { inline-size: 18px; block-size: 18px; }
+.menu { display: none; position: relative; }
+.menu > summary {
+  list-style: none; display: grid; place-items: center; inline-size: 44px; block-size: 44px; border-radius: var(--s-ctl-radius);
+  cursor: pointer; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); color: inherit;
+}
+.menu > summary::-webkit-details-marker { display: none; }
+.menu > summary svg.i { inline-size: 20px; block-size: 20px; }
+.menu-panel {
+  position: absolute; inset-inline-end: 0; inset-block-start: calc(100% + 8px); inline-size: min(320px, calc(100vw - 32px));
+  background: var(--s-surface); color: var(--s-ink); border-radius: var(--s-card-radius); box-shadow: var(--s-elev-3); padding: var(--s-3);
+  display: grid; gap: 2px; max-block-size: calc(100dvh - 96px); overflow-y: auto;
+}
+.menu-panel a:not(.btn) { display: flex; align-items: center; gap: var(--s-2); min-block-size: 48px; padding-inline: 12px; border-radius: var(--s-ctl-radius); text-decoration: none; font-weight: 500; }
+.menu-panel a:not(.btn):hover { background: color-mix(in srgb, var(--s-ink) 7%, transparent); }
+.menu-panel a[aria-current='page'] { background: var(--s-primary-tint); }
+.menu-panel .btn { margin-block-start: var(--s-2); }
+.menu-staff { border-block-start: 1px solid var(--s-line); margin-block-start: var(--s-1); }
+
+// the menu replaces the desktop nav below 1240px, and wherever the header's own items do not fit (site.js marks
+// `nav-fold` on <html> when the row overflows: long names, many pages, a wide font)
+.nav-fold .main-nav { display: none; }
+.nav-fold .menu { display: block; }
+@media (max-width: 1240px) {
+  .main-nav { display: none; }
+  .menu { display: block; }
+  // below the desktop width the name may give way to the menu button (an ellipsis, never an overflow)
+  .site-header .brand { flex: 0 1 auto; min-inline-size: 0; }
+}
+@media (max-width: 900px) { .header-actions .staff-link { display: none; } }
+@media (max-width: 720px) { .header-actions .lang-switch { display: none; } }
+@media (max-width: 560px) {
+  .header-actions > .btn-primary { display: none; }
+  .site-header .wrap { min-block-size: 64px; gap: var(--s-3); }
+  .brand-name { font-size: 17px; }
+}
+
+/* ---------------------------------------------------------------- page head */
+.page-head { padding-block: clamp(36px, 5vw, 72px) clamp(28px, 3.4vw, 48px); }
+.page-head .wrap { display: grid; gap: var(--s-3); }
+.page-head h1 { font-size: var(--s-fs-page); max-inline-size: 20em; }
+.page-head .lead { margin-block-start: var(--s-1); }
+.crumbs ol { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: var(--s-fs-small); color: var(--s-muted); }
+.crumbs li { display: inline-flex; align-items: center; gap: 8px; }
+.crumbs li + li::before { content: '›'; opacity: 0.7; }
+[dir='rtl'] .crumbs li + li::before { content: '‹'; }
+.crumbs a { color: inherit; text-underline-offset: 4px; display: inline-flex; align-items: center; min-block-size: 44px; }
+.crumbs [aria-current] { color: var(--s-ink); font-weight: 500; }
+
+.sent-notice { background: var(--s-ok-bg); color: var(--s-ok); font-weight: 600; }
+.sent-notice .wrap { display: flex; align-items: center; gap: var(--s-3); min-block-size: 56px; padding-block: var(--s-3); }
+
+/* ---------------------------------------------------------------- footer */
+.site-footer { background: var(--s-surface); border-block-start: 1px solid var(--s-line); font-size: var(--s-fs-small); }
+.footer-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.2fr); gap: var(--s-6) clamp(32px, 4vw, 64px); padding-block: var(--s-8) var(--s-7); }
+.footer-grid h2 { font-size: 15px; margin-block-end: var(--s-3); }
+.footer-about { display: grid; gap: var(--s-4); align-content: start; }
+.footer-about .brand { justify-self: start; }
+.footer-about p { color: var(--s-muted); max-inline-size: 34em; }
+.footer-links ul { display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); gap: 0 var(--s-6); }
+.footer-links a { display: inline-flex; align-items: center; min-block-size: 44px; color: var(--s-muted); text-decoration: none; }
+.footer-links a:hover { color: var(--s-ink); text-decoration: underline; text-underline-offset: 4px; }
+.footer-contact { display: grid; gap: var(--s-3); align-content: start; }
+.footer-contact .contact-list { gap: var(--s-3); }
+.footer-contact .contact-list svg.i { inline-size: 18px; block-size: 18px; }
+.social { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.social-link {
+  display: inline-flex; align-items: center; min-block-size: 44px; padding-inline: 16px; border-radius: 999px;
+  border: 1px solid var(--s-line-strong); text-decoration: none; font-weight: 500;
+}
+.social-link:hover { border-color: var(--s-ink); }
+.footer-bottom {
+  display: flex; flex-wrap: wrap; gap: var(--s-3) var(--s-6); align-items: center; justify-content: space-between;
+  padding-block: var(--s-4); border-block-start: 1px solid var(--s-line); color: var(--s-muted);
+}
+.footer-end { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-5); }
+.footer-bottom .lang { display: inline-flex; align-items: center; gap: 8px; min-block-size: 44px; color: var(--s-ink); font-weight: 500; text-decoration: none; }
+.footer-bottom .lang:hover { text-decoration: underline; text-underline-offset: 4px; }
+.powered { display: inline-flex; align-items: center; gap: 6px; direction: ltr; color: var(--s-muted); text-decoration: none; font-size: 13px; min-block-size: 44px; }
+.powered:hover { color: var(--s-ink); }
+.powered-mark { inline-size: 14px; block-size: 14px; }
+@media (max-width: 900px) {
+  .footer-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .footer-about { grid-column: 1 / -1; }
+}
+@media (max-width: 600px) {
+  .footer-grid { grid-template-columns: minmax(0, 1fr); padding-block: var(--s-7) var(--s-6); }
+  .footer-bottom { flex-direction: column; align-items: flex-start; }
+}
