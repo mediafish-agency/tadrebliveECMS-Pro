@@ -45,7 +45,7 @@ export interface SiteServerDeps {
   production: boolean;
   /** development: the web dev server's port in the center links (/signin redirects) */
   devWebPort: number;
-  /** development only: also serve site.css / site.js / media / brand / files (Caddy does it in production) */
+  /** development only: also serve site.css / site.js / center.css / media / brand / files (Caddy does it in production) */
   devStatic?: { filesDir: string } | null;
   limits: { signin: WindowLimiter; search: WindowLimiter };
   log: (level: 'info' | 'warn' | 'error', msg: string, extra?: Record<string, unknown>) => void;
@@ -112,6 +112,13 @@ type Planned =
   | { type: 'not-found'; lang: Lang; path: string };
 
 export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res: ServerResponse) => void {
+  /** The SPA index's weak ETag, computed once per index buffer (the fail-open answer of a center host). */
+  let spaTag: { body: Buffer; etag: string } | null = null;
+  const spaEtag = (body: Buffer): string => {
+    if (spaTag?.body !== body) spaTag = { body, etag: weakEtag(body) };
+    return spaTag.etag;
+  };
+
   const write = (res: ServerResponse, req: IncomingMessage, status: number, headers: Record<string, string>, body: Buffer | string) => {
     const buf = typeof body === 'string' ? Buffer.from(body) : body;
     res.writeHead(status, { ...headers, 'Content-Length': String(buf.byteLength) });
@@ -306,7 +313,7 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
     if (!d.devStatic) return false;
     let root: string | null = null;
     let rel = path;
-    if (path === '/site.css' || path === '/site.js' || path === '/favicon.ico' || path.startsWith('/media/') || path.startsWith('/brand/')) root = d.assets.dir;
+    if (path === '/site.css' || path === '/site.js' || path === '/center.css' || path === '/favicon.ico' || path.startsWith('/media/') || path.startsWith('/brand/')) root = d.assets.dir;
     else if (path.startsWith('/files/')) { root = d.devStatic.filesDir; rel = path.slice('/files'.length); }
     if (!root) return false;
     let file: string;
@@ -349,10 +356,14 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
         }, (reason) => d.log('error', 'site_center_failed', { host, path: rawPath, reason }));
         if (answer) return write(res, req, answer.status, answer.headers, answer.body);
       }
-      // …else FAIL-OPEN, exactly as before Phase 3: robots says nothing is published, everything else is the SPA
+      // …else FAIL-OPEN, exactly as before Phase 3: robots says nothing is published, everything else is the SPA — with
+      // the index's weak ETag, so a browser's revalidation of a center's `/` stays a 304 (as Caddy's file_server answers)
       if (rawPath === '/robots.txt') return write(res, req, 200, { ...TEXT, 'Cache-Control': REVALIDATE }, robotsTxt('unpublished', ''));
       const spa = spaIndexResponse(d.assets);
-      return write(res, req, spa.status, spa.headers, spa.body);
+      if (spa.status !== 200) return write(res, req, spa.status, spa.headers, spa.body);
+      const etag = spaEtag(spa.body);
+      if (etagMatches(req.headers['if-none-match'], etag)) return write(res, req, 304, { ETag: etag, 'Cache-Control': spa.headers['Cache-Control']! }, '');
+      return write(res, req, 200, { ...spa.headers, ETag: etag }, spa.body);
     }
 
     const snap = d.store.snapshot;

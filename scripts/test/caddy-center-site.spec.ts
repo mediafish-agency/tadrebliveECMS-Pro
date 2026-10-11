@@ -391,7 +391,7 @@ describe.skipIf(!CADDY)('center hosts on a real Caddy: center (as shipped) and c
       for (const p of ['/media/probe', '/i18n/probe', '/boot/probe', '/brand/probe', '/chunk-GONEaway.js', '/index.html', '/coursesX', '/about/', '/__siteX']) {
         expect(table[p], `${host}${p}`).toBe('spa'); // no such file: the SPA's index.html, as before
       }
-      for (const p of ['/site.css', '/site.js', '/favicon.ico', '/main-44L3RM36.js']) expect(table[p], `${host}${p}`).toMatch(/^file /);
+      for (const p of ['/site.css', '/site.js', '/center.css', '/favicon.ico', '/main-44L3RM36.js']) expect(table[p], `${host}${p}`).toMatch(/^file /);
     }
     // the disjointness at the Caddy level: ecms-site saw SITE_PATHS only, with the Host kept; the API the API's
     expect(site.seen.length).toBeGreaterThan(0);

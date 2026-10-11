@@ -19,8 +19,6 @@
  *  - ANY failure (the DB, a render, a bug) → logged and null: fail-open, a renderer problem never breaks a center's `/`.
  * NEVER a tenant database, never an API call: rendering reads the snapshot only (0 tenant pools on a crawl).
  */
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { LRUCache } from 'lru-cache';
 import { CENTER_PAYLOAD_VERSION, SITE_RENDERER_HEADER, SITE_RENDERER_VALUE, type CenterSitePayload, type Lang } from '@ecms/shared';
 import type { pg } from '../db/pg.js';
@@ -183,8 +181,6 @@ export function createCenterSiteHandler(deps: CenterHandlerDeps): CenterSiteHand
 
   const answer = async (req: CenterSiteRequest): Promise<CenterAnswer | null> => {
     const raw = req.path;
-    // development only: the center stylesheet (Caddy serves it in production, like site.css)
-    if (!deps.production && raw === '/center.css') return devCenterCss(deps.assets);
     // a plain path only (no encoded slashes or dots, no empty segments); anything odd is not a site page
     if (!/^\/[A-Za-z0-9\-._~%/!$&'()*+,;=:@]*$/.test(raw) || /\/\/|%2f|%5c|(^|\/)\.\.?(\/|$)/i.test(raw)) return null;
     const trailing = raw.length > 1 && raw.endsWith('/');
@@ -276,14 +272,4 @@ export function createCenterSiteHandler(deps: CenterHandlerDeps): CenterSiteHand
       }
     },
   };
-}
-
-/** Development only: `/center.css` from the web build (Caddy's file_server serves it in production). */
-function devCenterCss(assets: WebAssets): CenterAnswer | null {
-  if (!assets.dir) return null;
-  try {
-    return { status: 200, headers: { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' }, body: readFileSync(join(assets.dir, 'center.css')) };
-  } catch {
-    return null;
-  }
 }

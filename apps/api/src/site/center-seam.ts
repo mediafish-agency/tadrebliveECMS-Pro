@@ -4,7 +4,8 @@
  * not the platform's, and writes it. Anything else is the FAIL-OPEN fallback, exactly what ecms-site answered before
  * Phase 3 (docs/SAAS-DESIGN.md §1.2 / §6):
  *  - the handler answers null (an unknown host, an unpublished or switched-off center, a path that is not one of its
- *    pages) → robots.txt `Disallow: /`, every other path the SPA's index.html bytes (no-cache, no CSP header);
+ *    pages) → robots.txt `Disallow: /`, every other path the SPA's index.html bytes (no-cache, no CSP header; the index's
+ *    weak ETag, so a revalidation is a 304);
  *  - the handler THROWS, or takes longer than CENTER_ANSWER_TIMEOUT_MS → the same fallback, logged
  *    (`site_center_failed`), so a renderer bug never breaks a center's `/` or its staff links.
  * The handler never writes to the response itself: it returns the whole answer, so a failure half-way is impossible.

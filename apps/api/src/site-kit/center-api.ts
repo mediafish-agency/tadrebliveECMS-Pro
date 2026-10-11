@@ -126,7 +126,7 @@ export function renderCenterView(input: CenterViewRenderInput): RenderResult {
     ctx, main: v.main, pageType, assets: input.assets, fontPreloads: input.fontPreloads, otherLangPath: v.otherLangPath, jsonLd: v.jsonLd, minimal: v.status === 503,
     seo: { title: v.title, description: v.description, path: input.path, alternates: v.alternates, ogType: v.ogType, ogImageMediaId: v.ogImageMediaId, noindex: v.noindex },
   });
-  const headers = liveHeaders(ctx.needs, v.noindex);
+  const headers = liveHeaders(ctx, v.noindex);
   if (v.status !== 200) headers['Cache-Control'] = 'no-store';
   if (v.status === 503) headers['Retry-After'] = '3600';
   return { status: v.status, headers, html };
@@ -136,7 +136,9 @@ export function renderCenterView(input: CenterViewRenderInput): RenderResult {
 
 const BASE_HEADERS = { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } as const;
 
-function liveHeaders(needs: CspNeeds, noindex: boolean): Record<string, string> {
+/** A live page's headers; an `http:` origin (development: ecms-site answers the Host as requested) drops the upgrade. */
+function liveHeaders(ctx: Pick<CenterCtx, 'needs' | 'origin'>, noindex: boolean): Record<string, string> {
+  const needs: CspNeeds = { ...ctx.needs, plainHttp: /^http:\/\//i.test(ctx.origin) };
   const h: Record<string, string> = {
     ...BASE_HEADERS, 'Content-Security-Policy': buildCsp('site', needs), 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Cache-Control': 'public, max-age=0, must-revalidate',
   };
@@ -190,10 +192,9 @@ function renderPage(input: CenterPageRenderInput | CenterPreviewRenderInput): Re
       ogType: 'website', ogImageMediaId: page.seo.ogImageMediaId, noindex,
     },
   });
-  // RenderResult's reasons: a section with nothing to show live counts as hidden
-  const skipped = composed.skipped.map(({ id, reason, error }) => ({ id, reason: reason === 'empty' ? ('hidden' as const) : reason, error }));
+  const { skipped } = composed;
   if (input.preview) return { status: 200, headers: { ...PREVIEW_HEADERS }, html, skipped };
-  return { status: 200, headers: liveHeaders(ctx.needs, noindex), html, skipped };
+  return { status: 200, headers: liveHeaders(ctx, noindex), html, skipped };
 }
 
 const lt = (v: { ar: string; en: string } | null | undefined, lang: Lang): string => (v ? (v[lang] || '').trim() : '');

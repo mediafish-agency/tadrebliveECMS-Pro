@@ -37,11 +37,12 @@ export const CENTER_SPA_ROOT_PATHS = [
  * Center hosts: paths that are never a site page whatever the center publishes — the API (incl. the inquiry intake
  * `/api/public/site/inquiries`), uploaded files, the draft preview (the API's, on the center's own host: Phase 3), the
  * renderer's internal endpoints (Caddy: 404), the installers, and the SPA build's own files (fonts, i18n, boot scripts,
- * the site bundle). The disjointness spec (packages/shared/test/center-site.spec.ts, I2's caddy spec) checks SITE_PATHS
+ * the site bundles: site.css / site.js, and the center sites' center.css). The disjointness spec (packages/shared/test/center-site.spec.ts, I2's caddy spec) checks SITE_PATHS
  * against these and against every top-level route of the SPA.
  */
 export const CENTER_NEVER_SITE_PATHS = [
-  '/api/*', '/files/*', '/__preview/*', '/__site/*', '/downloads/*', '/media/*', '/i18n/*', '/boot/*', '/brand/*', '/site.css', '/site.js', '/favicon.ico',
+  '/api/*', '/files/*', '/__preview/*', '/__site/*', '/downloads/*', '/media/*', '/i18n/*', '/boot/*', '/brand/*', '/site.css', '/site.js', '/center.css',
+  '/favicon.ico',
 ] as const;
 
 /** Platform host: the marketing routes ecms-site serves (anything else there is ecms-site's 404 page). */

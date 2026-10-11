@@ -149,7 +149,8 @@ describe('the preview of a draft', () => {
     expect(p.html).toContain('section-flag');
     const l = live(site, page);
     for (const id of ['broken01', 'hiddenar1', 'videonone']) expect(l.html).not.toContain(`data-section-id="${id}"`);
-    expect(l.skipped?.map((s) => [s.id, s.reason])).toEqual([['broken01', 'invalid'], ['hiddenar1', 'hidden'], ['videonone', 'hidden']]);
+    // a section with nothing to show live (a video without its id) is `empty`, not hidden by the center
+    expect(l.skipped?.map((s) => [s.id, s.reason])).toEqual([['broken01', 'invalid'], ['hiddenar1', 'hidden'], ['videonone', 'empty']]);
   });
 
   it('a section that throws is left out live (logged by ecms-site) and flagged in the preview; the page still renders', () => {
@@ -269,6 +270,18 @@ describe('contact, map and video facades: no third-party request before a click,
     expect(about.headers['Content-Security-Policy']).toContain('frame-src https://www.youtube-nocookie.com;');
     const register = live(site, site.pages.find((p) => p.kind === 'register')!);
     expect(register.headers['Content-Security-Policy']).not.toContain('frame-src');
+  });
+
+  it('upgrade-insecure-requests: kept on the production (https) origin, dropped only on a development http origin', () => {
+    const home = site.pages.find((p) => p.kind === 'home')!;
+    const https = live(site, home).headers['Content-Security-Policy']!;
+    expect(https.endsWith("frame-ancestors 'none'; upgrade-insecure-requests")).toBe(true);
+    const dev = live(site, home, 'ar', { origin: 'http://nour.ecms.localhost:3435' }).headers['Content-Security-Policy']!;
+    expect(dev).not.toContain('upgrade-insecure-requests');
+    expect(dev).toBe(https.replace('; upgrade-insecure-requests', ''));
+    const notFound = renderCenterView({ lang: 'ar', path: '/nope', origin: 'http://nour.ecms.localhost:3435', site, view: { kind: 'not-found' }, preview: false, csp: 'site', assets: ASSETS });
+    expect(notFound.headers['Content-Security-Policy']).not.toContain('upgrade-insecure-requests');
+    expect(view(site, { kind: 'not-found' }, 'ar', '/nope').headers['Content-Security-Policy']).toContain('upgrade-insecure-requests');
   });
 
   it('every image is an uploaded file of THIS center (another center’s or a foreign URL never renders)', () => {
