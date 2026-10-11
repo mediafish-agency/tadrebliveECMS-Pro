@@ -29,13 +29,16 @@ const verify = (phone: string, challengeId: string, code: string, ip?: string) =
 const BOGUS = '00000000-0000-4000-8000-000000000000';
 /** What may differ between two answers that are otherwise the same. */
 const VOLATILE = new Set(['date', 'x-request-id', 'etag', 'connection', 'keep-alive']);
-const shape = (r: Res<Record<string, unknown>>) => ({
-  status: r.status,
-  keys: Object.keys(r.body ?? {}).sort(),
-  body: { ...r.body, challengeId: typeof r.body?.['challengeId'], details: r.body?.['details'] ? Object.keys(r.body['details'] as object).sort() : undefined },
-  headers: Object.fromEntries(Object.entries(r.headers).filter(([k]) => !VOLATILE.has(k)).sort(([a], [b]) => a.localeCompare(b))),
-  setCookie: r.setCookie,
-});
+const shape = (res: Res<object>) => {
+  const r = res as Res<Record<string, unknown>>;
+  return {
+    status: r.status,
+    keys: Object.keys(r.body ?? {}).sort(),
+    body: { ...r.body, challengeId: typeof r.body?.['challengeId'], details: r.body?.['details'] ? Object.keys(r.body['details'] as object).sort() : undefined },
+    headers: Object.fromEntries(Object.entries(r.headers).filter(([k]) => !VOLATILE.has(k)).sort(([a], [b]) => a.localeCompare(b))),
+    setCookie: r.setCookie,
+  };
+};
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
 
 describe.skipIf(!w.up)('enumeration: one answer, one time, for linked and unknown phones', () => {
