@@ -29,6 +29,16 @@ const as = async (user: StaffKey, method: string, path: string, body?: unknown, 
   w.call(method, path, { token: await w.staff(user), ...(body !== undefined ? { body } : {}), ...(access ? { access } : {}) });
 const auditRows = async (model: string) => (await w.db.execute(sql`
   select user_id as "userId", record_id as "recordId", action, changes from audit_log where model = ${model} order by id`)).rows as { userId: number; recordId: number; action: string; changes: Record<string, [unknown, unknown]> }[];
+/** Poll `fn` until it returns a non-empty array (or 5 s passed); returns the last value. */
+async function until<T>(fn: () => Promise<T[]>): Promise<T[]> {
+  const end = Date.now() + 5000;
+  let v = await fn();
+  while (!v.length && Date.now() < end) {
+    await new Promise((r) => setTimeout(r, 50));
+    v = await fn();
+  }
+  return v;
+}
 const portalSees = async (phone: keyof typeof PH, studentId: number) =>
   (await w.call('GET', `/api/portal/student/${studentId}/overview`, { token: await w.portal(phone) })).status === 200;
 
@@ -131,8 +141,8 @@ describe.skipIf(!w.up)('portal-admin: settings and the processor notice', () => 
     const r = await as('admin', 'PUT', '/api/portal-admin/settings', { enabled: true, allowedStatuses: ['active', 'suspended'], sections: { attendance: true, marks: false, results: true, exams: true, schedule: true, lms: false } });
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ enabled: true, allowedStatuses: ['active', 'suspended'], sections: { marks: false, lms: false, attendance: true } });
-    await new Promise((res) => setTimeout(res, 100));
-    expect((await platformDb().execute(sql`select reason from site_refresh_queue where tenant_id = 1`)).rows).toEqual([{ reason: 'portal' }]);
+    // the mark is written after the commit, without holding the answer: wait for it
+    expect(await until(async () => (await platformDb().execute(sql`select reason from site_refresh_queue where tenant_id = 1`)).rows)).toEqual([{ reason: 'portal' }]);
     const audits = await auditRows('portal-settings');
     expect(audits.at(-1)).toMatchObject({ userId: w.users.admin, action: 'update', changes: {
       enabled: [false, true], allowedStatuses: [['active'], ['active', 'suspended']],
@@ -145,7 +155,7 @@ describe.skipIf(!w.up)('portal-admin: settings and the processor notice', () => 
     expect((await auditRows('portal-settings')).length).toBe(n);
     // a change that is not `enabled` does not touch the site
     expect((await as('admin', 'PUT', '/api/portal-admin/settings', { smsFallback: true, dailyOtpCap: 20 })).json).toMatchObject({ smsFallback: true, dailyOtpCap: 20 });
-    await new Promise((res) => setTimeout(res, 100));
+    await new Promise((res) => setTimeout(res, 300));
     expect((await platformDb().execute(sql`select 1 from site_refresh_queue`)).rows).toEqual([]);
     // the strict body
     for (const bad of [{ nope: 1 }, { allowedStatuses: [] }, { allowedStatuses: ['active', 'active'] }, { allowedStatuses: ['archived'] }, { dailyOtpCap: 5001 },
