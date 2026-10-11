@@ -21,8 +21,8 @@ import { png } from './png.js';
 
 /**
  * Whether the door runs the centers in Phase 3's state (`ECMS_CENTER=center_site`): a center host's `/` is answered
- * by ecms-site (its fail-open answer carries X-ECMS-Renderer), not by Caddy's SPA as in Release 0 (`center`, the
- * state production ships until the switch commit; docs/OPS.md §4.7).
+ * by ecms-site (its fail-open answer carries X-ECMS-Renderer), not by Caddy's SPA as in Release 0 (`center`). The door
+ * runs production's state by default: `center_site` since 2026-10-11 (docs/OPS.md §4.7).
  */
 export async function centerSiteDoor(): Promise<boolean> {
   const ctx = await pwRequest.newContext();

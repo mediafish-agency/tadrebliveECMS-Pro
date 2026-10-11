@@ -44,10 +44,11 @@ http://www.ecms.localhost:{$ECMS_DOOR_PORT} {
 }
 
 # Centers: any other host, in the state of production's `(centers)` switch (run.sh reads it from deploy/Caddyfile,
-# docs/OPS.md §4.7): ECMS_CENTER=center_site runs the centers' websites (Phase 3: SITE_PATHS → ecms-site, failing open
-# to the SPA), ECMS_CENTER=center the Release 0 state.
+# docs/OPS.md §4.7; without run.sh the default below is that word too): ECMS_CENTER=center_site runs the centers'
+# websites (Phase 3, production's since 2026-10-11: SITE_PATHS → ecms-site, failing open to the SPA),
+# ECMS_CENTER=center the Release 0 state.
 http://:{$ECMS_DOOR_PORT} {
 	import site_internal
-	import local {$ECMS_CENTER:center}
+	import local {$ECMS_CENTER:center_site}
 	import access_log
 }

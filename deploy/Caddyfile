@@ -29,7 +29,7 @@ import caddy/center.caddy
 #   center_site  the centers' websites: SITE_PATHS → ecms-site, failing open to the SPA's index.html; the preview as
 #                above. Needs the live release to carry the `center-sites` marker and ecms-site serving (docs/OPS.md §4.7).
 (centers) {
-	import prod center
+	import prod center_site
 }
 
 (access_log) {
