@@ -8,7 +8,7 @@
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
-  CENTER_BLOCK_TYPES, CENTER_BLOCKS, SITE_THEME_KEYS, centerPagePath, resolveCenterTheme, type BlockDef, type CenterSitePageView, type CenterSitePayload, type Lang,
+  CENTER_BLOCK_TYPES, CENTER_BLOCKS, SITE_THEME_KEYS, centerPagePath, newCenterSection, resolveCenterTheme, type BlockDef, type CenterSitePageView, type CenterSitePayload, type Lang,
 } from '@ecms/shared';
 import { CENTER_BLOCK_RENDERERS, RENDERED_CENTER_BLOCK_TYPES } from '../../src/site-kit/blocks/center/index.js';
 import { centerModel } from '../../src/site-kit/blocks/center/model.js';
@@ -121,7 +121,7 @@ describe('every page and view, in every theme, Arabic and English', () => {
       if (attrs!.includes('class="menu-panel"')) return [];
       const by = /aria-labelledby="([^"]+)"/.exec(attrs!)?.[1];
       const name = by
-        ? (new RegExp(`id="${by}"[^>]*>(.*?)</`, 's').exec(doc)?.[1] ?? '').replace(/<[^>]*>/g, '')
+        ? (new RegExp(`id="${by}"[^>]*>(.*?)</h[1-6]>`, 's').exec(doc)?.[1] ?? '').replace(/<[^>]*>/g, '')
         : /aria-label="([^"]+)"/.exec(attrs!)?.[1];
       return name ? [`${tag}:${name.replace(/[⁦-⁩]/g, '').trim().toLowerCase()}`] : [];
     });
@@ -134,7 +134,11 @@ describe('every page and view, in every theme, Arabic and English', () => {
     // landmark-unique on the prose, which was named after the page)
     const camp = site.pages.find((p) => p.kind === 'custom')!;
     const faqTitle = { ar: 'الأسئلة الشائعة', en: 'FAQ' };
-    const sec = (type: string, id: string, data: Record<string, unknown>) => ({ id, type, variant: type === 'faq' ? 'accordion' : 'narrow', data });
+    const sec = (type: 'faq' | 'rich-text', id: string, data: Record<string, unknown>) => {
+      const s = newCenterSection(type, id);
+      Object.assign(s.data, data);
+      return s;
+    };
     site.pages.push({
       ...camp, id: 99, slug: 'faq', title: faqTitle,
       doc: { ...camp.doc, sections: [
