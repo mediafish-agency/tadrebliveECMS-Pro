@@ -277,6 +277,57 @@ describe.skipIf(!env.up)('A5 center site — publish → snapshot', () => {
     expect((audit.rows[0] as { n: number }).n).toBeGreaterThanOrEqual(1);
   });
 
+  it('a rollback sticks: the pages it put back are the live ones in the builder, and the next publish of another page keeps them', async () => {
+    // «التراجع عن آخر نشر»: the wrong page goes, the drafts stay. The tenant's pages must say so too — else the builder
+    // shows the wrong version as live and ANY later publish (another page, the settings) rebuilds the snapshot from the
+    // pages' published versions and silently puts the wrong one back on the site.
+    const home = await pageId('home');
+    const withTitle = async (title: string): Promise<CenterPageDoc> => {
+      const cur = await asAdmin(() => pages.get(home));
+      const hero = cur.draft.sections[0]!;
+      return { ...cur.draft, sections: [{ ...hero, data: { ...hero.data, title: { ar: title, en: '' } } } as typeof hero, ...cur.draft.sections.slice(1)] };
+    };
+    const good = await savePublish(home, await withTitle('النسخة الصحيحة'));
+    await savePublish(home, await withTitle('نسخة خاطئة نُشرت بالخطأ'));
+    await asAdmin(() => pages.publishSite(true));
+    const live = () => publication().then((p) => JSON.stringify(p!.payload));
+    expect(await live()).toContain('النسخة الصحيحة');
+    expect(await live()).not.toContain('نسخة خاطئة');
+    // the builder: the home page's live version is the one put back; the wrong one is its draft (unpublished changes)
+    const item = (await asAdmin(() => pages.list())).find((p) => p.id === home)!;
+    expect(item.publishedVersionNo).toBe(good.versionNo);
+    expect(item.publishState).toBe('changed');
+    // another page published afterwards: the rolled-back home page stays as it was put back
+    const about = await pageId('about');
+    await savePublish(about, (await asAdmin(() => pages.get(about))).draft);
+    expect(await live()).toContain('النسخة الصحيحة');
+    expect(await live()).not.toContain('نسخة خاطئة');
+    await asAdmin(() => pages.publishSite());
+    expect(await live()).not.toContain('نسخة خاطئة');
+  });
+
+  it('a rollback of a page\'s FIRST publish makes it a draft again (the next publish keeps it off the site); undoing the rollback brings it back', async () => {
+    const id = await asAdmin(async () => (await pages.create({ kind: 'custom', slug: 'rollback-new', title: L('صفحة جديدة') })).id);
+    const cur = await asAdmin(() => pages.get(id));
+    await savePublish(id, { ...cur.draft, sections: [newCenterSection('rich-text')].map((s) => ({ ...s, data: { ...s.data, body: L('محتوى الصفحة الجديدة') } })) as CenterPageDoc['sections'] });
+    const live = async () => ((await publication())!.payload as CenterSitePayload).pages.map((p) => p.slug);
+    expect(await live()).toContain('rollback-new');
+    await asAdmin(() => pages.publishSite(true));
+    expect(await live()).not.toContain('rollback-new');
+    const item = (await asAdmin(() => pages.list())).find((p) => p.id === id)!;
+    expect([item.publishedVersionId, item.publishState, item.status]).toEqual([null, 'draft', 'draft']);
+    expect((await asAdmin(() => pages.get(id))).draft.sections).toHaveLength(1); // the draft stays
+    // the rollback undone (one step back again): the page is live once more, and says so
+    await asAdmin(() => pages.publishSite(true));
+    expect(await live()).toContain('rollback-new');
+    const back = (await asAdmin(() => pages.list())).find((p) => p.id === id)!;
+    expect([back.publishedVersionNo, back.publishState, back.status]).toEqual([1, 'published', 'published']);
+    // and rolled back once more, the next publish keeps it off
+    await asAdmin(() => pages.publishSite(true));
+    await asAdmin(() => pages.publishSite());
+    expect(await live()).not.toContain('rollback-new');
+  });
+
   it('the theme must pass AA; the canonical domain must be a verified custom domain of the center', async () => {
     const s = await asAdmin(() => settings.get());
     const bad = await asAdmin(() => failure(settings.save(s.draftRev, { tokens: { ...s.tokens, primary: '#FFEE00' } })));
