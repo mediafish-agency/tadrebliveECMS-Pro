@@ -27,7 +27,7 @@ import { Can, PortalStaff } from '../../auth/decorators.js';
 import { OtpService } from '../../commerce/otp/otp.service.js';
 import { getSetting } from '../../commerce/settings/platform-settings.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
-import { ctx, currentTenant, currentUser, tdb, type AuthUser } from '../../core/tenancy/tenant-context.js';
+import { ctx, currentTenant, currentUser, runInTx, type AuthUser } from '../../core/tenancy/tenant-context.js';
 import { loadPortalSettings } from '../portal-state.js';
 import {
   acceptProcessorNotice, addBlock, addContact, removeBlock, removeContact, saveSettings, settingsDto, studentAccess, type PortalSettingsEnv,
@@ -58,7 +58,8 @@ export class PortalAdminController {
   @Get('settings')
   async settings(): Promise<PortalSettingsDto> {
     accessManager();
-    return settingsDto(tdb(), await this.env());
+    const e = await this.env();
+    return runInTx((tx) => settingsDto(tx, e));
   }
 
   @Can('portal:manage')
@@ -80,10 +81,12 @@ export class PortalAdminController {
   @Get('students/:id')
   async student(@Param('id', ParseIntPipe) id: number): Promise<PortalStudentAccessDto> {
     const u = accessManager();
-    const conn = tdb();
-    const settings = await loadPortalSettings(conn);
-    if (!settings) throw new Error('portal_settings: the singleton is missing');
-    return studentAccess(conn, id, settings, { otpAvailable: this.otp.deliveryAvailable(), canManage: canManagePortal(u) });
+    // one connection for the panel's reads (and one snapshot)
+    return runInTx(async (tx) => {
+      const settings = await loadPortalSettings(tx);
+      if (!settings) throw new Error('portal_settings: the singleton is missing');
+      return studentAccess(tx, id, settings, { otpAvailable: this.otp.deliveryAvailable(), canManage: canManagePortal(u) });
+    });
   }
 
   @Can('portal:access')

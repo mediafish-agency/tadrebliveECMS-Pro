@@ -10,6 +10,7 @@
  */
 import { openWorld } from './world.js';
 import { sql, type SQL } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
 import { addDays, cairoToday } from '@ecms/shared';
 import type { TenantConn } from '../../../src/db/types.js';
@@ -23,6 +24,7 @@ import { tenantRecord } from './world.js';
 const w = await openWorld({ seed: false, http: false });
 const need = (t: TestContext) => { if (!w.up) t.skip(); };
 const N = 5000;
+const dialect = new PgDialect();
 const guardian = (i: number) => `+2010${String(Math.ceil(i / 2)).padStart(8, '0')}`;
 const settings: PortalSettingsRow = {
   id: 1, enabled: true, allowGuardians: true, allowStudents: true, allowedStatuses: ['active'],
@@ -144,7 +146,7 @@ describe.skipIf(!w.up)('A7 on a 5,000-student center', () => {
     for (const q of sent) {
       const plan = ((await w.db.execute(sql`explain (format json) ${q}`)).rows[0] as { 'QUERY PLAN': { Plan: PlanNode }[] })['QUERY PLAN'][0]!.Plan;
       const tables = nodes(plan).filter((n) => n['Node Type'] === 'Seq Scan' && big.includes(n['Relation Name'] ?? '')).map((n) => n['Relation Name']);
-      if (tables.length) scanned.push({ sql: w.db.dialect.sqlToQuery(q).sql.replace(/\s+/g, ' ').slice(0, 400), tables });
+      if (tables.length) scanned.push({ sql: dialect.sqlToQuery(q).sql.replace(/\s+/g, ' ').slice(0, 400), tables });
     }
     expect(scanned).toEqual([]);
     expect((await attendanceOf(scope, 1234, 1)).total).toBe(20);

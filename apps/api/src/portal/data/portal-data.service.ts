@@ -33,6 +33,7 @@ import { receiptPublicUrl } from '../../modules/billing/receipt-link.js';
 import { loadCenter, one, pgArray, rows } from '../../modules/billing/sql.js';
 import { buildResults, resultsPeriod } from '../../modules/marks/results.js';
 import type { PortalSettingsRow } from '../contracts.js';
+import { portalError } from '../portal-http.js';
 import type { PortalLink } from './access.service.js';
 
 /** Caps of the lists that are not paged (the newest rows; a family never needs more on a phone). */
@@ -107,7 +108,7 @@ export async function overviewOf(scope: PortalReadScope, link: PortalLink): Prom
   const sections = portalSections(scope.settings);
   const [students, center] = await Promise.all([childRows(conn, [link.studentId], lang), loadCenter(conn)]);
   const student = students[0];
-  if (!student) throw new Error('portal overview: student vanished');
+  if (!student) throw portalError('portal_student_not_found'); // deleted between the guard and this read
   const period = resultsPeriod(center, cairoToday(scope.now));
   const [rate, next] = await Promise.all([
     sections.attendance
@@ -273,7 +274,7 @@ export async function examsOf(scope: PortalReadScope, studentId: number): Promis
 /** Exactly the `/s/<token>` page's whitelist (buildResults with teacherId null), for this student. */
 export async function resultsOf(scope: PortalReadScope, studentId: number): Promise<PortalResultsResponse> {
   const [student] = await childRows(scope.conn, [studentId], scope.lang);
-  if (!student) throw new Error('portal results: student vanished');
+  if (!student) throw portalError('portal_student_not_found');
   return buildResults(scope.conn, { id: student.id, code: student.code, name: student.name, grade: student.grade }, scope.lang, {
     teacherId: null, ...(scope.now ? { today: cairoToday(scope.now) } : {}),
   });
