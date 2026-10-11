@@ -103,7 +103,7 @@ import { WebsiteStore } from './website.store';
           <small>{{ 'website.overview.pagesCount' | transloco: { published: (published() | num), total: (total() | num) } }}</small></span>
       </a>
       @if (access().inquiries) {
-        <a class="tile" [routerLink]="inquiriesLink" [queryParams]="{ f: 'new' }">
+        <a class="tile" [routerLink]="inquiriesLink">
           <span class="t-ico"><tui-icon icon="@tui.inbox" /></span>
           <span class="t-text"><b>{{ 'website.nav.inquiries' | transloco }}</b><small>{{ 'website.overview.inquiriesHint' | transloco }}</small></span>
           @if (newInquiries()) { <tui-badge-notification size="m">{{ newInquiries() | num }}</tui-badge-notification> }
