@@ -257,7 +257,7 @@ html[lang='en'] .quote blockquote p::before { content: '“'; } html[lang='en'] 
 .contact-list .label { margin-block-end: 2px; }
 .contact-list .value { font-weight: 500; }
 .phones { display: flex; flex-wrap: wrap; gap: 4px var(--s-4); }
-.phone { color: inherit; text-decoration: underline; text-decoration-color: var(--s-line-strong); text-underline-offset: 4px; display: inline-flex; align-items: center; min-block-size: 32px; font-variant-numeric: tabular-nums; }
+.phone { color: inherit; text-decoration: underline; text-decoration-color: var(--s-line-strong); text-underline-offset: 4px; display: inline-flex; align-items: center; min-block-size: 44px; font-variant-numeric: tabular-nums; }
 .map-facade { display: grid; gap: var(--s-3); }
 .map-art, .map-frame {
   position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; border-radius: var(--s-card-radius); overflow: hidden; border: 0; inline-size: 100%;
