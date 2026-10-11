@@ -2,7 +2,7 @@
  * A5 center site API — publish → snapshot (integration, real local Postgres; throw-away `a5` databases):
  *  - the starter site writes DRAFTS only, is idempotent (a second run keeps every page) and `overwrite` rewrites them;
  *  - publishing a page writes site_publications (version 1, payload v1) whose catalog holds ONLY the whitelist:
- *    forbiddenPublicKeys finds nothing outside the page documents' own block fields, and no room, teacher phone /
+ *    forbiddenPublicKeys finds nothing anywhere in it, and no room, teacher phone /
  *    share / notes, group name / notes, roster or exact count appears anywhere in it; fees hidden by default, a group's
  *    show_fee override, seat buckets; a teacher's photo only with consent; the purge reaches ecms-site after the commit;
  *  - the 512 KB cap refuses a publish (and the page's version rolls back with it); one-step rollback as a new version;
@@ -32,7 +32,6 @@ import { CenterSettingsService } from '../../src/cms/center/settings.service.js'
 import { CenterStatusService } from '../../src/cms/center/status.js';
 import { CenterPreviewService } from '../../src/cms/center/preview.js';
 import { buildStarterSite } from '../../src/cms/center/starter.js';
-import { payloadLeaks } from '../../src/cms/center/snapshot.js';
 import { runInTx } from '../../src/core/tenancy/tenant-context.js';
 import { sitePublications, tenantDomains } from '../../src/db/platform.schema.js';
 import { siteMedia } from '../../src/db/tenant.schema.js';
@@ -133,8 +132,7 @@ describe.skipIf(!env.up)('A5 center site — publish → snapshot', () => {
     expect(p.settings.header.nav).toEqual([]); // the menu's pages are not published yet
 
     // the whitelist
-    expect(payloadLeaks(p)).toEqual([]);
-    expect(forbiddenPublicKeys({ ...p, pages: [] })).toEqual([]);
+    expect(forbiddenPublicKeys(p)).toEqual([]);
     const text = JSON.stringify(p);
     for (const secret of ['01099998888', 'ملاحظة داخلية سرية', 'ملاحظة المجموعة السرية', 'قاعة سرية', 'مجموعة السبت الداخلية', '01155556666', 'roomId', '"capacity"', '"enrolled"', 'shareValue', 'percent']) {
       expect(text, secret).not.toContain(secret);
@@ -184,7 +182,7 @@ describe.skipIf(!env.up)('A5 center site — publish → snapshot', () => {
     expect(p.media.map((m) => m.id)).toContain(p.catalog.teachers[0]!.photoMediaId);
     const profile = await asAdmin(() => profiles.teacher(c.teacherId));
     expect(profile.photoConsentBy).toBe(admin().id);
-    expect(payloadLeaks(p)).toEqual([]);
+    expect(forbiddenPublicKeys(p)).toEqual([]);
   });
 
   it('drafts: If-Match is required and checked', async () => {

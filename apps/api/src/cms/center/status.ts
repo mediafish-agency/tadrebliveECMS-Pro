@@ -9,18 +9,16 @@ import { eq, sql } from 'drizzle-orm';
 import type { CenterSiteStatus } from '@ecms/shared';
 import { currentTenant, pconn, tdb } from '../../core/tenancy/tenant-context.js';
 import { sitePublications } from '../../db/platform.schema.js';
-import { centerSiteAvailability, type CenterSiteAvailability } from './availability.js';
+import { centerSiteAvailability } from './availability.js';
 import { liveCanonical, siteUrl } from './canonical.js';
 import { CenterMediaService } from './media.service.js';
 import { loadSettings } from './settings.service.js';
-
-export type CenterSiteStatusView = CenterSiteStatus & { availability: CenterSiteAvailability; canonicalDomain: string | null };
 
 @Injectable()
 export class CenterStatusService {
   constructor(private readonly media: CenterMediaService) {}
 
-  async status(): Promise<CenterSiteStatusView> {
+  async status(): Promise<CenterSiteStatus> {
     const t = currentTenant();
     const conn = tdb();
     const settings = await loadSettings(conn);

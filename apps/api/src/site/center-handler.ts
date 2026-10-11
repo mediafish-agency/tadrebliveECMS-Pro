@@ -11,7 +11,7 @@
  *    not v1, names another tenant or does not parse → null;
  *  - not published (or switched off) → null; a SITE_PATHS page of a published center → the page, its course / teacher
  *    views, robots.txt and sitemap.xml (on the canonical origin), the center's own 404 page (a real 404, never cached),
- *    a trailing slash → 301; an unavailable center (center-availability.ts, A5's rule: `status ≠ 'active'` or
+ *    a trailing slash → 301; an unavailable center (cms/center/availability.ts, A5's rule: `status ≠ 'active'` or
  *    `access = 'billing_only'`; read_only stays live) → the neutral 503 page (Retry-After, noindex) on every page of its
  *    published site — its `/r`, `/s` links are not SITE_PATHS and keep working;
  *  - every page from the HTML LRU when the query does not change it (key: tenant + language + path + allowlisted query
@@ -32,7 +32,7 @@ import type { SiteAssetUrls } from '../site-kit/types.js';
 import { centerAssets, type WebAssets } from './assets.js';
 import { etagMatches, htmlCacheKey, weakEtag, type HtmlCache, type PayloadCache } from './cache.js';
 import { type CenterAnswer, type CenterSiteHandler, type CenterSiteRequest } from './center-seam.js';
-import { centerSiteAvailability } from './center-availability.js';
+import { centerSiteAvailability } from '../cms/center/availability.js';
 import { PgCenterSource, type CenterHostRow, type CenterPublicationStamp, type CenterSource } from './center-source.js';
 import { parseQuery, trackingQuery } from './server.js';
 
@@ -194,7 +194,7 @@ export function createCenterSiteHandler(deps: CenterHandlerDeps): CenterSiteHand
     const entry = await hosts.fetch(req.host);
     if (!entry || !('center' in entry)) return null;
     const center = entry.center;
-    // A5's rule (center-availability.ts): not active, or locked / ended → the neutral 503 of a PUBLISHED site
+    // A5's rule (cms/center/availability.ts): not active, or locked / ended → the neutral 503 of a PUBLISHED site
     const locked = !centerSiteAvailability(center).available;
 
     const site = await siteOf(center.tenantId);

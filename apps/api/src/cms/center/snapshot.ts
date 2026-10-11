@@ -22,8 +22,8 @@
  *  - refreshSnapshotData: the data refresher — catalog, media and the catalog's visibility settings only, SAME version,
  *    `dataRefreshedAt`; skipped when a publish wrote the row after the refresher read it.
  * Every payload is ≤ CENTER_SITE_LIMITS.payloadMaxBytes (422 site_payload_too_large; the DB CHECK is the backstop) and
- * is walked with forbiddenPublicKeys() before it is written: a hit outside the page documents' own block fields fails
- * the write (500) — a leak never reaches the renderer.
+ * is walked with forbiddenPublicKeys() before it is written: any hit fails the write (500) — a leak never reaches the
+ * renderer (the cta-band's own link is `whatsappLink`, never a forbidden key).
  */
 import { createHash } from 'node:crypto';
 import { stat } from 'node:fs/promises';
@@ -69,17 +69,6 @@ export function referencedMediaIds(value: unknown, out = new Set<number>()): Set
 
 /** UTF-8 bytes of a payload's JSON text (what the cap is measured on; the DB CHECK measures the stored jsonb). */
 export const payloadBytesOf = (p: unknown): number => Buffer.byteLength(JSON.stringify(p), 'utf8');
-
-/**
- * Forbidden keys (forbiddenPublicKeys) outside what the CENTER BLOCK CATALOG itself defines for a page section: the
- * cta-band's `whatsapp` link is a public link the center typed (a block field), not data from its records.
- */
-export function payloadLeaks(p: CenterSitePayload): string[] {
-  return forbiddenPublicKeys(p).filter((path) => {
-    const m = /^pages\.(\d+)\.doc\.sections\.(\d+)\.data\.whatsapp$/.exec(path);
-    return !(m && p.pages[Number(m[1])]?.doc.sections[Number(m[2])]?.type === 'cta-band');
-  });
-}
 
 /** The center's logo as a file of its website (`/files/t<id>/<aa>/<sha>-logo.<ext>`), written once; null without a (clean) logo. */
 export async function logoFileUrl(conn: TenantConn, tenantId: number): Promise<string | null> {
@@ -190,7 +179,7 @@ export async function buildSitePayload(
 
 /** Refuse a payload over the cap (422) or holding a forbidden key (500: a bug, never published). */
 export function assertPublishable(p: CenterSitePayload): number {
-  const leaks = payloadLeaks(p);
+  const leaks = forbiddenPublicKeys(p);
   if (leaks.length) throw new Error(`center site payload holds forbidden keys: ${leaks.slice(0, 5).join(', ')}`);
   const bytes = payloadBytesOf(p);
   if (bytes > CENTER_SITE_LIMITS.payloadMaxBytes) throw siteError('site_payload_too_large', { payloadBytes: bytes, maxBytes: CENTER_SITE_LIMITS.payloadMaxBytes });

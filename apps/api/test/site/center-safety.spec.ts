@@ -113,7 +113,7 @@ describe('the XSS corpus in every center text', () => {
     s.catalog.courses[0].startDate = '<script>';
     for (const p of s.pages) for (const sec of p.doc.sections) {
       const d = sec.data;
-      for (const k of ['primary', 'secondary', 'more', 'whatsapp']) if (d[k]) d[k] = { label: { ar: 'خبيث', en: 'evil' }, href: 'javascript:alert(1)' };
+      for (const k of ['primary', 'secondary', 'more', 'whatsappLink']) if (d[k]) d[k] = { label: { ar: 'خبيث', en: 'evil' }, href: 'javascript:alert(1)' };
       if (sec.type === 'video') d.youtubeId = '"><script>alert(1)</script>';
       if (sec.type === 'stats') for (const it of d.items) it.value = '1"><script>';
       if (sec.type === 'news') for (const it of d.items) it.date = '2026-13-45"><script>';
@@ -131,12 +131,8 @@ describe('the XSS corpus in every center text', () => {
 });
 
 describe('only whitelisted keys reach the HTML', () => {
-  it('the demo snapshot itself holds no forbidden key (but the CTA band\'s own `whatsapp` link field: contract request)', () => {
-    // CENTER_BLOCKS['cta-band'] has a `whatsapp` LINK field (the center's own click-to-chat line), and
-    // forbiddenPublicKeys() flags every `whatsapp` key outside settings.contact — even a null one. Reported to the lead
-    // (S2 contract requests): exempt the authored page documents' `cta-band` whatsapp link.
-    const found = forbiddenPublicKeys(demoPayload()).filter((p) => !/^pages\.\d+\.doc\.sections\.\d+\.data\.whatsapp$/.test(p));
-    expect(found).toEqual([]);
+  it('the demo snapshot itself holds no forbidden key (the CTA band\'s own link is `whatsappLink`)', () => {
+    expect(forbiddenPublicKeys(demoPayload())).toEqual([]);
   });
 
   it('a snapshot that carries a room, counts, a teacher’s phone, notes, a roster … never shows any of them', () => {

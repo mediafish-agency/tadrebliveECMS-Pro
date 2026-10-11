@@ -3,9 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { TuiSwitch } from '@taiga-ui/kit';
-import { catchError, firstValueFrom, map, of } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 import { TID, type TeacherProfileDto } from '@ecms/shared';
-import { ModelApi } from '../../core/api/model-api.service';
 import { initialsOf } from '../../core/layout/user-menu';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -81,7 +80,6 @@ import { WebsiteApi } from './website-api';
 export class WebsiteTeachersPage {
   protected readonly TID = TID;
   private readonly api = inject(WebsiteApi);
-  private readonly models = inject(ModelApi);
   private readonly dialogs = inject(EcmsDialogs);
   private readonly toast = inject(Toast);
   private readonly i18n = inject(I18nService);
@@ -105,14 +103,8 @@ export class WebsiteTeachersPage {
     this.error.set(false);
     try {
       const profiles = await firstValueFrom(this.api.teachers());
-      // A5's rows carry the teacher's own name; an older answer without it falls back to the teacher records
-      const names = new Map(profiles.filter((p) => p.name).map((p) => [p.teacherId, typeof p.name === 'string' ? p.name : this.i18n.l(p.name)] as const));
-      if (names.size < profiles.length) {
-        const rows = await firstValueFrom(this.models.search<{ nameAr: string }>('teacher', { fields: ['nameAr'], limit: 200 }).pipe(
-          map((r) => r.records), catchError(() => of([] as { id: number; nameAr: string }[])),
-        ));
-        for (const t of rows) if (!names.has(t.id)) names.set(t.id, t.nameAr);
-      }
+      // the rows carry the teacher's own name (TeacherProfileDto.name)
+      const names = new Map(profiles.map((p) => [p.teacherId, this.i18n.l(p.name)] as const));
       this.profiles.set(profiles);
       this.names.set(names);
     } catch {

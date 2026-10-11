@@ -12,12 +12,9 @@
  * not affected. A change of `tenants.status` / `access` is noticed by the data refresher, which bumps the center's
  * `t:<id>` epoch (purge) so a cached page does not outlive it (refresher.ts watchAvailability).
  */
-export type CenterSiteUnavailableReason = 'suspended' | 'locked';
+import type { CenterSiteAvailability } from '@ecms/shared';
 
-export interface CenterSiteAvailability {
-  available: boolean;
-  reason: CenterSiteUnavailableReason | null;
-}
+export type { CenterSiteAvailability, CenterSiteUnavailableReason } from '@ecms/shared';
 
 export function centerSiteAvailability(t: { status: string; access: string | null | undefined }): CenterSiteAvailability {
   if (t.status !== 'active') return { available: false, reason: 'suspended' };

@@ -8,10 +8,7 @@
 import type { CenterSiteErrorCode, L } from '@ecms/shared';
 import { tableError } from '../../core/http/errors.js';
 
-/** Codes of this API beyond the shared list (reported to the lead as a contract request). */
-export type CenterSiteExtraCode = 'site_page_fixed';
-
-export const SITE_ERRORS: Readonly<Record<CenterSiteErrorCode | CenterSiteExtraCode, { status: number; message: L }>> = {
+export const SITE_ERRORS: Readonly<Record<CenterSiteErrorCode, { status: number; message: L }>> = {
   site_publish_invalid: { status: 422, message: { ar: 'راجع الملاحظات قبل النشر', en: 'Fix the listed issues before publishing' } },
   site_payload_too_large: {
     status: 422,
@@ -36,4 +33,4 @@ export const SITE_ERRORS: Readonly<Record<CenterSiteErrorCode | CenterSiteExtraC
   site_page_fixed: { status: 409, message: { ar: 'لا يمكن حذف صفحات الموقع الأساسية', en: 'The website’s main pages cannot be deleted' } },
 };
 
-export const siteError = (code: CenterSiteErrorCode | CenterSiteExtraCode, details?: Record<string, unknown>) => tableError(SITE_ERRORS, code, details);
+export const siteError = (code: CenterSiteErrorCode, details?: Record<string, unknown>) => tableError(SITE_ERRORS, code, details);

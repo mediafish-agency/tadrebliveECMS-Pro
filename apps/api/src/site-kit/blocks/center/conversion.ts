@@ -181,9 +181,7 @@ export const renderCtaBand: CenterBlockRenderer<'cta-band'> = ({ s, ctx, band })
   const strong = band === 'ink' || band === 'brand';
   const actions = [button(ctx, d.primary, strong ? 'inverse' : 'primary'), button(ctx, d.secondary, 'secondary')].filter((b) => b.html);
   if (!title && !actions.length) return html``;
-  // A5 may rename the field `whatsappLink` at integration (forbiddenPublicKeys flags a `whatsapp` key): read either
-  const links = d as { whatsappLink?: SiteLink | null; whatsapp?: SiteLink | null };
-  const wa = inlineLink(ctx, links.whatsappLink ?? links.whatsapp);
+  const wa = inlineLink(ctx, d.whatsappLink);
   const id = titleId(s.id);
   const open = sectionOpen(s.id, s.anchor, { cls: 'c-cta', band, labelledBy: title ? id : null, label: title ? null : ct('contactUs', ctx.lang), spacing: s.design?.spacing });
   return html`${open}<div class="wrap cta-inner"><div class="cta-copy">${title ? html`<h2 id="${id}" class="cta-title">${numText(title)}</h2>` : ''}${text ? html`<p>${numText(text)}</p>` : ''}</div><div class="cta-actions"><div class="actions">${actions}</div>${

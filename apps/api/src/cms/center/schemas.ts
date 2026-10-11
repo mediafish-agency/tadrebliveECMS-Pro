@@ -10,7 +10,7 @@ import { z } from 'zod';
 import {
   CENTER_BLOCK_CATALOG, CENTER_PAGE_KINDS, CENTER_SITE_LIMITS, CENTER_SLUG_RE, SITE_INQUIRY_KINDS, SITE_INQUIRY_LIMITS, SITE_THEME_KEYS,
   VERIFICATION_META_NAMES, VERIFICATION_VALUE_RE, emptySeo, isSafeHref, jsonBytes, lText, normalizeEgMobile, siteLinkSchema, siteThemeChoiceSchema,
-  type CenterPageDoc, type CenterSection,
+  type CenterPageDoc, type CenterSection, type CenterSitePublishRequest,
 } from '@ecms/shared';
 import { EgMobileSchema, LangSchema, SourcePathSchema, UtmSchema } from '../../commerce/common/schemas.js';
 import { cmsError } from '../errors.js';
@@ -131,7 +131,7 @@ export const publishPageSchema = z.object({ draftRev: z.number().int().min(0), n
 export type PublishPageInput = z.infer<typeof publishPageSchema>;
 
 /** POST API.website.publish: the site's settings / theme into a new snapshot; `rollback` = back to the previous one. */
-export const publishSiteSchema = z.object({ rollback: z.boolean().optional() }).nullish().transform((v) => v ?? {});
+export const publishSiteSchema = z.object({ rollback: z.boolean().optional() }).nullish().transform((v): CenterSitePublishRequest => v ?? {});
 export type PublishSiteInput = z.infer<typeof publishSiteSchema>;
 
 export const starterSchema = z.object({ themeKey: z.enum(SITE_THEME_KEYS), overwrite: z.boolean().optional() });

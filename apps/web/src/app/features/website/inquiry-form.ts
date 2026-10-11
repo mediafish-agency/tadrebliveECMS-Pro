@@ -5,7 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import { TuiButtonLoading } from '@taiga-ui/kit';
-import { TID, userCan } from '@ecms/shared';
+import { API, TID, userCan, type SiteInquiryStudentPrefill } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { LabelPipe, PhonePipe } from '../../core/i18n/pipes';
@@ -14,7 +14,6 @@ import { FieldWidget } from '../../engine/form/field';
 import { FormShell } from '../../engine/form/form-shell';
 import { FormStore } from '../../engine/form/form-store';
 import { inquiryWhatsapp, prefillDefaults, studentDefaultsFrom } from './inquiry-model';
-import { WEBSITE_ROUTES_PENDING, type SiteInquiryStudentPrefill } from './website-contracts';
 
 /**
  * A website inquiry «طلب التحاق» (FORM_OVERRIDES['site-inquiry'], docs/SAAS-DESIGN.md §6 «Inquiries»): the engine form
@@ -110,7 +109,7 @@ export class InquiryForm {
     this.opening.set(true);
     let defaults: Record<string, unknown>;
     try {
-      const p = await firstValueFrom(this.http.get<SiteInquiryStudentPrefill>(WEBSITE_ROUTES_PENDING.inquiryPrefill(r.id)));
+      const p = await firstValueFrom(this.http.get<SiteInquiryStudentPrefill>(API.website.inquiryPrefill(r.id)));
       defaults = prefillDefaults(p);
     } catch {
       defaults = studentDefaultsFrom(r, this.i18n.t('website.inquiries.studentNote', { id: r.id }));

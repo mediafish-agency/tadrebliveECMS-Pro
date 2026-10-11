@@ -195,8 +195,9 @@ const newsSchema = z.object({
 });
 const ctaBandSchema = z.object({
   title: lText(120), text: lText(300), primary: siteLinkSchema, secondary: siteLinkSchema.nullable(),
-  /** a line under the buttons to the center's WhatsApp (a wa.me link) */
-  whatsapp: siteLinkSchema.nullable(),
+  /** a line under the buttons to the center's WhatsApp (a wa.me link). Named `whatsappLink`, never `whatsapp`: a
+   *  `whatsapp` key anywhere in a public payload is a leak (center-dto.ts CENTER_PUBLIC_FORBIDDEN_KEYS). */
+  whatsappLink: siteLinkSchema.nullable(),
 });
 const richTextSchema = z.object({ body: lText(20_000) });
 const videoSchema = z.object({ youtubeId: z.string().regex(YOUTUBE_ID_RE).nullable(), title: lText(120), poster: siteMediaRefSchema.nullable() });
@@ -389,9 +390,9 @@ export const CENTER_BLOCKS = {
     schema: ctaBandSchema,
     fields: [
       f('title', 'text', 'العنوان', 'Title', { required: true, max: 120 }), f('text', 'textarea', 'النص', 'Text', { max: 300 }),
-      LINK('primary', 'الزر الرئيسي', 'Primary button', { required: true }), LINK('secondary', 'الزر الثانوي', 'Secondary button'), LINK('whatsapp', 'رابط واتساب', 'WhatsApp link'),
+      LINK('primary', 'الزر الرئيسي', 'Primary button', { required: true }), LINK('secondary', 'الزر الثانوي', 'Secondary button'), LINK('whatsappLink', 'رابط واتساب', 'WhatsApp link'),
     ],
-    defaults: () => ({ title: emptyL(), text: emptyL(), primary: { label: l('سجّل الآن', 'Register now'), href: '/register' }, secondary: null, whatsapp: null }),
+    defaults: () => ({ title: emptyL(), text: emptyL(), primary: { label: l('سجّل الآن', 'Register now'), href: '/register' }, secondary: null, whatsappLink: null }),
   }),
   'rich-text': def({
     type: 'rich-text', group: 'content', label: l('نص منسّق', 'Rich text'), icon: 'text',
@@ -516,21 +517,36 @@ export const CONSENT_BLOCK_TYPES: readonly CenterBlockType[] = ['achievements', 
 /**
  * The SERVER's stamping of a saved draft (A5 runs it on every draft save, before storing): a client never writes a
  * stamp. For every consent holder of `next` (achievement and testimonial items, gallery sections): toggle off → stamp
- * null; toggle on with a stamp that the stored draft `prev` already holds in the same section → kept (a reorder or an
- * unrelated edit keeps who confirmed it); toggle on otherwise → `{at, by}` now. Returns a new document.
+ * null; toggle on with a stamp that the stored draft `prev` holds on the SAME item → kept (a reorder or an unrelated
+ * edit — a title, a caption — keeps who confirmed it); toggle on otherwise → `{at, by}` now. The same item = the same
+ * section, the same consent subject (consentSubject(): an achievement's student name + photo, a testimonial's author +
+ * kind + photo, a gallery's images) and that exact stamp, each stored stamp taken once: a stamp copied onto another
+ * item, a duplicated item, or an item whose student / photo changed is stamped again by whoever saves it. Returns a new
+ * document.
  */
 export function stampGuardianConsents(next: CenterPageDoc, prev: CenterPageDoc | null, by: number, at: string): CenterPageDoc {
-  const key = (s: ConsentStamp) => `${s.at}|${s.by}`;
-  const known = new Map<string, Set<string>>();
+  const key = (sectionId: string, type: CenterBlockType, h: ConsentHolder & Record<string, unknown>, s: ConsentStamp) =>
+    JSON.stringify([sectionId, consentSubject(type, h), s.at, s.by]);
+  /** the stored stamps, by item key → how many items hold it */
+  const known = new Map<string, number>();
   for (const s of prev?.sections ?? []) {
     if (!CONSENT_BLOCK_TYPES.includes(s.type)) continue;
-    const set = new Set<string>();
-    for (const h of holdersOf(s)) if (h.consentStamp) set.add(key(h.consentStamp));
-    known.set(s.id, set);
+    for (const h of holdersOf(s)) {
+      if (!h.consentStamp) continue;
+      const k = key(s.id, s.type, h, h.consentStamp);
+      known.set(k, (known.get(k) ?? 0) + 1);
+    }
   }
-  const stamp = (h: ConsentHolder, sectionId: string): ConsentHolder => {
+  const stamp = (h: ConsentHolder & Record<string, unknown>, s: CenterSection): ConsentHolder => {
     if (!h.guardianConsent) return { ...h, consentStamp: null };
-    if (h.consentStamp && known.get(sectionId)?.has(key(h.consentStamp))) return h;
+    if (h.consentStamp) {
+      const k = key(s.id, s.type, h, h.consentStamp);
+      const left = known.get(k) ?? 0;
+      if (left > 0) {
+        known.set(k, left - 1);
+        return h;
+      }
+    }
     return { ...h, consentStamp: { at, by } };
   };
   return {
@@ -538,17 +554,33 @@ export function stampGuardianConsents(next: CenterPageDoc, prev: CenterPageDoc |
     sections: next.sections.map((s) => {
       if (!CONSENT_BLOCK_TYPES.includes(s.type)) return s;
       const d = s.data as Record<string, unknown>;
-      if (s.type === 'gallery') return { ...s, data: stamp(d as ConsentHolder, s.id) } as CenterSection;
-      const items = (d['items'] as ConsentHolder[] | undefined) ?? [];
-      return { ...s, data: { ...d, items: items.map((it) => stamp(it, s.id)) } } as CenterSection;
+      if (s.type === 'gallery') return { ...s, data: stamp(d, s) } as CenterSection;
+      const items = (d['items'] as (ConsentHolder & Record<string, unknown>)[] | undefined) ?? [];
+      return { ...s, data: { ...d, items: items.map((it) => stamp(it, s)) } } as CenterSection;
     }),
   };
 }
 
-function holdersOf(s: CenterSection): ConsentHolder[] {
+/** What a holder's consent is about: the student / photo of an item, the images of a gallery (order-free). */
+function consentSubject(type: CenterBlockType, h: Record<string, unknown>): string {
+  const media = (m: unknown): number | null => {
+    const id = m && typeof m === 'object' ? (m as { mediaId?: unknown }).mediaId : null;
+    return typeof id === 'number' ? id : null;
+  };
+  const text = (v: unknown): [string, string] => {
+    const x = v && typeof v === 'object' ? (v as Partial<L>) : {};
+    return [String(x.ar ?? '').trim(), String(x.en ?? '').trim()];
+  };
+  if (type === 'achievements') return JSON.stringify([text(h['studentName']), media(h['photo'])]);
+  if (type === 'testimonials') return JSON.stringify([text(h['name']), h['who'] ?? null, media(h['photo'])]);
+  const images = Array.isArray(h['images']) ? (h['images'] as { media?: unknown }[]) : [];
+  return JSON.stringify(images.map((i) => media(i?.media)).sort((a, b) => (a ?? 0) - (b ?? 0)));
+}
+
+function holdersOf(s: CenterSection): (ConsentHolder & Record<string, unknown>)[] {
   const d = s.data as Record<string, unknown>;
-  if (s.type === 'gallery') return [d as ConsentHolder];
-  return ((d['items'] as ConsentHolder[] | undefined) ?? []);
+  if (s.type === 'gallery') return [d as ConsentHolder & Record<string, unknown>];
+  return ((d['items'] as (ConsentHolder & Record<string, unknown>)[] | undefined) ?? []);
 }
 
 /* ------------------------------------------------------------------ pages and their paths */

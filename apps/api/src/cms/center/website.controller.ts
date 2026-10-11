@@ -49,7 +49,7 @@ import {
   MEDIA_LIMITS, YOUTUBE_ID_RE, canPublishSite, isTeacherLimited, parseCmsRevTag, previewPath, siteScopeForTenant,
   type CenterMediaDto, type CenterPublishResponse, type CenterSitePageDto, type CenterSitePageListItem, type CenterSiteSettingsDto, type CenterStarterResponse,
   type CmsPreviewTokenResponse, type CmsSaveDraftResponse, type CmsVersionDto, type CmsYoutubePosterRequest, type CenterPageDoc, type GroupPublicDto,
-  type L, type TeacherProfileDto,
+  type CenterSiteStatus, type SiteInquiryStudentPrefill, type TeacherProfileDto,
 } from '@ecms/shared';
 import { Can } from '../../auth/decorators.js';
 import { MEDIA_FILE_FIELDS, MEDIA_UPLOAD_FIELDS, mediaPatchSchema, type UploadedParts } from '../../core/media/media.service.js';
@@ -60,7 +60,7 @@ import { mintPreviewToken, previewKey, type PreviewTokenKind } from '../../site-
 import { CMS_ERRORS, cmsError } from '../errors.js';
 import { assertAlso, assertSiteEditor, assertSitePublisher, siteAudit } from './common.js';
 import { siteError } from './errors.js';
-import { SiteInquiriesService, type SiteInquiryStudentPrefill } from './inquiries.service.js';
+import { SiteInquiriesService } from './inquiries.service.js';
 import { CenterMediaService } from './media.service.js';
 import { CenterPagesService } from './pages.service.js';
 import { CenterProfilesService } from './profiles.service.js';
@@ -71,7 +71,7 @@ import {
 } from './schemas.js';
 import { CenterSettingsService } from './settings.service.js';
 import { buildStarterSite } from './starter.js';
-import { CenterStatusService, type CenterSiteStatusView } from './status.js';
+import { CenterStatusService } from './status.js';
 
 const notImplemented = () => siteError('not_implemented');
 /** The If-Match revision, or null when the header is absent or malformed. */
@@ -120,7 +120,7 @@ export class WebsiteController {
   /* ---------------------------------------------------------------- site */
 
   @Get('status') @Can('site:edit')
-  status(): Promise<CenterSiteStatusView> {
+  status(): Promise<CenterSiteStatus> {
     const svc = this.need(this.statusSvc);
     assertSiteEditor();
     return svc.status();
@@ -291,14 +291,14 @@ export class WebsiteController {
   /* ---------------------------------------------------------------- teachers and groups */
 
   @Get('teachers') @Can('site:edit')
-  teachers(): Promise<(TeacherProfileDto & { name: L })[]> {
+  teachers(): Promise<(TeacherProfileDto)[]> {
     const svc = this.need(this.profilesSvc);
     assertSiteEditor();
     return svc.teachers();
   }
 
   @Get('teachers/:id') @Can('site:edit')
-  teacher(@Param('id', ParseIntPipe) id: number): Promise<TeacherProfileDto & { name: L }> {
+  teacher(@Param('id', ParseIntPipe) id: number): Promise<TeacherProfileDto> {
     const svc = this.need(this.profilesSvc);
     assertSiteEditor();
     assertAlso('teacher:update');
@@ -306,7 +306,7 @@ export class WebsiteController {
   }
 
   @Put('teachers/:id') @Can('site:edit')
-  saveTeacher(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(teacherProfileWriteSchema)) body?: TeacherProfileInput): Promise<TeacherProfileDto & { name: L }> {
+  saveTeacher(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(teacherProfileWriteSchema)) body?: TeacherProfileInput): Promise<TeacherProfileDto> {
     const svc = this.need(this.profilesSvc);
     assertSiteEditor();
     assertAlso('teacher:update');
@@ -314,14 +314,14 @@ export class WebsiteController {
   }
 
   @Get('groups') @Can('site:edit')
-  groups(): Promise<(GroupPublicDto & { name: string })[]> {
+  groups(): Promise<(GroupPublicDto)[]> {
     const svc = this.need(this.profilesSvc);
     assertSiteEditor();
     return svc.groups();
   }
 
   @Get('groups/:id') @Can('site:edit')
-  group(@Param('id', ParseIntPipe) id: number): Promise<GroupPublicDto & { name: string }> {
+  group(@Param('id', ParseIntPipe) id: number): Promise<GroupPublicDto> {
     const svc = this.need(this.profilesSvc);
     assertSiteEditor();
     assertAlso('group:update');
@@ -329,7 +329,7 @@ export class WebsiteController {
   }
 
   @Put('groups/:id') @Can('site:edit')
-  saveGroup(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(groupPublicWriteSchema)) body?: GroupPublicInput): Promise<GroupPublicDto & { name: string }> {
+  saveGroup(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(groupPublicWriteSchema)) body?: GroupPublicInput): Promise<GroupPublicDto> {
     const svc = this.need(this.profilesSvc);
     assertSiteEditor();
     assertAlso('group:update');

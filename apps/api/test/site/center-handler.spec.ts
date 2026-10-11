@@ -15,7 +15,7 @@ import { tenantPools } from '../../src/db/tenant-pools.js';
 import type { WebAssets } from '../../src/site/assets.js';
 import { HtmlCache, PayloadCache } from '../../src/site/cache.js';
 import { CENTER_REVALIDATE_MS, createCenterSiteHandler } from '../../src/site/center-handler.js';
-import { centerSiteAvailability } from '../../src/site/center-availability.js';
+import { centerSiteAvailability } from '../../src/cms/center/availability.js';
 import type { CenterSiteRequest } from '../../src/site/center-seam.js';
 import type { CenterHostRow, CenterPublicationRow, CenterPublicationStamp, CenterSource } from '../../src/site/center-source.js';
 import { WindowLimiter } from '../../src/site/limiter.js';

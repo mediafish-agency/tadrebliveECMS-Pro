@@ -13,7 +13,7 @@ import { EcmsDialogs } from '../../core/ui/dialogs';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { GroupDialog, type GroupDialogData } from './group.dialog';
 import { feeShown, groupProblems, groupPublished, groupWrite, m2oText, seatsShown } from './profile-model';
-import { WebsiteApi, type GroupPublicRow } from './website-api';
+import { WebsiteApi } from './website-api';
 import { WebsiteStore } from './website.store';
 
 interface GroupInfo {
@@ -119,7 +119,7 @@ export class WebsiteGroupsPage {
   protected readonly loading = signal(true);
   protected readonly error = signal(false);
   protected readonly busy = signal<number | null>(null);
-  private readonly groups = signal<GroupPublicRow[]>([]);
+  private readonly groups = signal<GroupPublicDto[]>([]);
   private readonly infos = signal<ReadonlyMap<number, GroupInfo>>(new Map());
 
   protected readonly rows = computed(() => {
@@ -150,7 +150,7 @@ export class WebsiteGroupsPage {
           catchError(() => of(new Map<number, GroupInfo>())),
         )),
       ]);
-      // A5's rows carry the group's own name (the engine's fields add the subject, grade and seats)
+      // the rows carry the group's own name (GroupPublicDto.name; the engine's fields add the subject, grade and seats)
       for (const g of groups) if (g.name && !infos.has(g.groupId)) infos.set(g.groupId, { name: g.name, subject: '', grade: '', teacher: '', active: true, enrolled: null, capacity: null });
       this.groups.set(groups);
       this.infos.set(infos);

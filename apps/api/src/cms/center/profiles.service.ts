@@ -42,7 +42,7 @@ const teacherName = (t: Pick<TeacherRow, 'title' | 'nameAr' | 'nameEn'>): L => {
   return { ar: `${p.ar}${t.nameAr}`, en: `${p.en}${t.nameEn?.trim() || t.nameAr}` };
 };
 
-function teacherDto(t: TeacherRow, p: ProfileRow | null): TeacherProfileDto & { name: L } {
+function teacherDto(t: TeacherRow, p: ProfileRow | null): TeacherProfileDto {
   return {
     teacherId: t.id,
     visible: p?.visible ?? false,
@@ -66,7 +66,7 @@ function teacherDto(t: TeacherRow, p: ProfileRow | null): TeacherProfileDto & { 
  * A group's public state. Without a group_public row it is visible exactly when auto-publish shows it (an active group
  * under `auto_publish_groups`), so the first save of its texts keeps it as it was on the site.
  */
-function groupDto(g: Pick<GroupRow, 'id' | 'name' | 'state'>, p: GroupPublicRow | null, autoPublish: boolean): GroupPublicDto & { name: string } {
+function groupDto(g: Pick<GroupRow, 'id' | 'name' | 'state'>, p: GroupPublicRow | null, autoPublish: boolean): GroupPublicDto {
   return {
     groupId: g.id,
     visible: p?.visible ?? (autoPublish && g.state === 'active'),
@@ -96,7 +96,7 @@ async function assertMedia(conn: TenantConn, id: number | null | undefined, path
 @Injectable()
 export class CenterProfilesService {
   /** GET API.website.teachers: every teacher (active first) with its public profile state (+ `name`). */
-  async teachers(): Promise<(TeacherProfileDto & { name: L })[]> {
+  async teachers(): Promise<(TeacherProfileDto)[]> {
     const list = await tdb().select({ t: teachers, p: teacherProfiles }).from(teachers)
       .leftJoin(teacherProfiles, eq(teacherProfiles.teacherId, teachers.id))
       .orderBy(sql`${teachers.active} desc`, sql`coalesce(${teacherProfiles.sort}, 0)`, teachers.nameAr, teachers.id);
@@ -104,7 +104,7 @@ export class CenterProfilesService {
   }
 
   /** GET API.website.teacher(id) */
-  async teacher(id: number, conn: TenantConn = tdb()): Promise<TeacherProfileDto & { name: L }> {
+  async teacher(id: number, conn: TenantConn = tdb()): Promise<TeacherProfileDto> {
     const [r] = await conn.select({ t: teachers, p: teacherProfiles }).from(teachers)
       .leftJoin(teacherProfiles, eq(teacherProfiles.teacherId, teachers.id)).where(eq(teachers.id, id));
     if (!r) throw cmsError('cms_not_found');
@@ -112,7 +112,7 @@ export class CenterProfilesService {
   }
 
   /** PUT API.website.teacher(id): the profile (created on the first save). */
-  async saveTeacher(id: number, input: TeacherProfileInput): Promise<TeacherProfileDto & { name: L }> {
+  async saveTeacher(id: number, input: TeacherProfileInput): Promise<TeacherProfileDto> {
     const tenantId = currentTenant().id;
     const by = currentUser().id;
     return runInTx(async (tx) => {
@@ -151,7 +151,7 @@ export class CenterProfilesService {
   }
 
   /** GET API.website.groups: every group that is not archived (running first) with its public state (+ `name`). */
-  async groups(): Promise<(GroupPublicDto & { name: string })[]> {
+  async groups(): Promise<(GroupPublicDto)[]> {
     const auto = (await loadSettings(tdb())).autoPublishGroups;
     const list = await tdb().select({ g: { id: groups.id, name: groups.name, state: groups.state }, p: groupPublic }).from(groups)
       .leftJoin(groupPublic, eq(groupPublic.groupId, groups.id))
@@ -161,7 +161,7 @@ export class CenterProfilesService {
   }
 
   /** GET API.website.group(id) */
-  async group(id: number, conn: TenantConn = tdb()): Promise<GroupPublicDto & { name: string }> {
+  async group(id: number, conn: TenantConn = tdb()): Promise<GroupPublicDto> {
     const [r] = await conn.select({ g: { id: groups.id, name: groups.name, state: groups.state }, p: groupPublic }).from(groups)
       .leftJoin(groupPublic, eq(groupPublic.groupId, groups.id)).where(eq(groups.id, id));
     if (!r) throw cmsError('cms_not_found');
@@ -169,7 +169,7 @@ export class CenterProfilesService {
   }
 
   /** PUT API.website.group(id): how the group shows as a public course (created on the first save). */
-  async saveGroup(id: number, input: GroupPublicInput): Promise<GroupPublicDto & { name: string }> {
+  async saveGroup(id: number, input: GroupPublicInput): Promise<GroupPublicDto> {
     const tenantId = currentTenant().id;
     const by = currentUser().id;
     return runInTx(async (tx) => {

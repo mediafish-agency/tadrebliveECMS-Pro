@@ -5,15 +5,12 @@ import {
   API, CMS_IF_MATCH_HEADER, cmsRevTag,
   type CenterCreatePageRequest, type CenterMediaDto, type CenterPublishRequest, type CenterPublishResponse, type CenterSavePageDraftRequest,
   type CenterSitePageDto, type CenterSitePageListItem, type CenterSiteSettingsDto, type CenterSiteSettingsWrite,
-  type CenterStarterRequest, type CenterStarterResponse, type CmsMediaUploadMeta, type CmsPreviewTokenResponse, type CmsSaveDraftResponse,
+  type CenterSiteStatus, type CenterSitePublishRequest, type CenterStarterRequest, type CenterStarterResponse, type CmsMediaUploadMeta, type CmsPreviewTokenResponse, type CmsSaveDraftResponse,
   type CmsVersionDto, type CmsYoutubePosterRequest, type GroupPublicDto, type GroupPublicWrite, type TeacherProfileDto, type TeacherProfileWrite,
 } from '@ecms/shared';
 import { mediaFormData, type PreparedMedia } from '../../shared/site-editor/image-prepare';
-import type { CenterSiteStatusView, GroupPublicRow, TeacherProfileRow } from './website-contracts';
 
 const ifMatch = (rev: number) => new HttpHeaders({ [CMS_IF_MATCH_HEADER]: cmsRevTag(rev) });
-
-export * from './website-contracts';
 
 /**
  * OWNER: W5. «الموقع الإلكتروني» — a center's website endpoints (API.website.*, docs/CONTRACTS.md «Phase 3 — step 0»;
@@ -27,8 +24,8 @@ export class WebsiteApi {
 
   /* ------------------------------------------------------------------ the site */
 
-  status(): Observable<CenterSiteStatusView> {
-    return this.http.get<CenterSiteStatusView>(API.website.status);
+  status(): Observable<CenterSiteStatus> {
+    return this.http.get<CenterSiteStatus>(API.website.status);
   }
   settings(): Observable<CenterSiteSettingsDto> {
     return this.http.get<CenterSiteSettingsDto>(API.website.settings);
@@ -42,7 +39,7 @@ export class WebsiteApi {
    * نشر» (the previous snapshot's pages and layout, published as a new version)
    */
   publishSite(rollback = false): Observable<CenterPublishResponse> {
-    return this.http.post<CenterPublishResponse>(API.website.publish, rollback ? { rollback: true } : {});
+    return this.http.post<CenterPublishResponse>(API.website.publish, (rollback ? { rollback: true } : {}) satisfies CenterSitePublishRequest);
   }
   /** «إنشاء موقع مبدئي»: a draft of every fixed page from the center's data */
   starter(body: CenterStarterRequest): Observable<CenterStarterResponse> {
@@ -110,15 +107,15 @@ export class WebsiteApi {
 
   /* ------------------------------------------------------------------ teachers and groups (the public catalog) */
 
-  teachers(): Observable<TeacherProfileRow[]> {
-    return this.http.get<TeacherProfileRow[]>(API.website.teachers);
+  teachers(): Observable<TeacherProfileDto[]> {
+    return this.http.get<TeacherProfileDto[]>(API.website.teachers);
   }
   /** teacher:update + site:edit */
   saveTeacher(teacherId: number, body: TeacherProfileWrite): Observable<TeacherProfileDto> {
     return this.http.put<TeacherProfileDto>(API.website.teacher(teacherId), body);
   }
-  groups(): Observable<GroupPublicRow[]> {
-    return this.http.get<GroupPublicRow[]>(API.website.groups);
+  groups(): Observable<GroupPublicDto[]> {
+    return this.http.get<GroupPublicDto[]>(API.website.groups);
   }
   /** group:update + site:edit */
   saveGroup(groupId: number, body: GroupPublicWrite): Observable<GroupPublicDto> {

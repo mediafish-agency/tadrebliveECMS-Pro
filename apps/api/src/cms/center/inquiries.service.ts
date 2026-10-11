@@ -26,7 +26,7 @@
  */
 import { Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
-import { SITE_INQUIRY_LIMITS, type SiteInquiryKind } from '@ecms/shared';
+import { SITE_INQUIRY_LIMITS, type SiteInquiryKind, type SiteInquiryStudentPrefill } from '@ecms/shared';
 import { checkFormToken, honeypotFilled } from '../../commerce/common/form-guard.js';
 import { ipHash } from '../../commerce/common/keys.js';
 import { currentTenant, queueAfterCommit, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
@@ -45,22 +45,6 @@ export type InquiryOutcome = 'stored' | 'ignored';
 /** Statuses that close a request (closed_at set). */
 const CLOSING = new Set(['closed', 'spam', 'enrolled']);
 
-/** The values «تسجيل طالب جديد بهذه البيانات» opens the student form with (engine model `student` field names). */
-export interface SiteInquiryStudentPrefill {
-  inquiryId: number;
-  values: {
-    nameAr: string;
-    phone: string | null;
-    guardianName: string | null;
-    guardianPhone: string | null;
-    gradeId: number | null;
-    source: 'other';
-    notes: string | null;
-  };
-  /** the requested course's group (enroll the new student in it), and its subject */
-  groupId: number | null;
-  subjectId: number | null;
-}
 
 /** Requests a center takes per hour before the rest of the hour's are kept as «غير جاد» without a notification. */
 export const CENTER_HOURLY_CAP = 60;

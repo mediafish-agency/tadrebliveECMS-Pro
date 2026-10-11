@@ -188,7 +188,7 @@ export function demoPages(): CenterSitePageView[] {
       { q: l('كيف أتابع مستوى ابني؟', 'How do I follow my child’s progress?'), a: l('تصلك رسالة على واتساب بعد كل اختبار بالدرجة والتقدير.', 'You get a WhatsApp message after every test with the mark.') },
     ],
   });
-  const cta = section('cta-band', { title: l('مكانك محجوز في المجموعة المناسبة', 'Your seat in the right group'), text: l('الأماكن محدودة في مجموعات الثالث الثانوي.', 'Places are limited in the Secondary 3 groups.'), primary: link('سجّل الآن', 'Register now', '/register'), secondary: link('تواصل معنا', 'Contact us', '/contact'), whatsapp: link('أو راسلنا عبر واتساب', 'Or message us on WhatsApp', 'https://wa.me/201012345678') }, { variant: 'brand' });
+  const cta = section('cta-band', { title: l('مكانك محجوز في المجموعة المناسبة', 'Your seat in the right group'), text: l('الأماكن محدودة في مجموعات الثالث الثانوي.', 'Places are limited in the Secondary 3 groups.'), primary: link('سجّل الآن', 'Register now', '/register'), secondary: link('تواصل معنا', 'Contact us', '/contact'), whatsappLink: link('أو راسلنا عبر واتساب', 'Or message us on WhatsApp', 'https://wa.me/201012345678') }, { variant: 'brand' });
   const contact = section('contact', { title: l('تواصل معنا', 'Contact us'), text: l('زُرنا في المركز أو اتصل بنا في مواعيد العمل.', 'Visit us or call during opening hours.') }, { variant: 'split' });
   const about = section('about', {
     title: l('عن مركز النور', 'About Al Nour'),
@@ -217,7 +217,7 @@ export function demoPages(): CenterSitePageView[] {
   const scheduleGrades = section('schedule', { title: l('المواعيد حسب الصف الدراسي', 'Times by grade'), subtitle: l('', ''), note: l('', '') }, { variant: 'by-grade' });
   const rich = section('rich-text', { body: l('## ماذا يقدم المعسكر؟\n\n- مراجعة مكثفة لمنهج الصف القادم\n- أنشطة علمية ومسابقات أسبوعية\n- شهادة حضور لكل طالب\n\nيبدأ المعسكر يوم **1 يوليو** ويستمر **6 أسابيع**.', '## What the camp offers\n\n- An intensive preview of next year’s syllabus\n- Science activities and weekly contests\n- A certificate for every student\n\nThe camp starts on **1 July** and runs for **6 weeks**.') });
   const campHero = section('hero', { eyebrow: l('صيف 2026', 'Summer 2026'), title: l('المعسكر الصيفي للمتفوقين', 'The summer camp for top students'), subtitle: l('ستة أسابيع من التعلم والمرح للمرحلة الإعدادية.', 'Six weeks of learning and fun for preparatory students.'), primary: link('احجز مكانك', 'Book your place', '/register'), secondary: null }, { variant: 'centered' });
-  const campCta = section('cta-band', { title: l('الأماكن محدودة', 'Places are limited'), text: l('سجّل قبل 20 يونيو.', 'Register before 20 June.'), primary: link('سجّل الآن', 'Register now', '/register'), secondary: null, whatsapp: null }, { variant: 'contrast' });
+  const campCta = section('cta-band', { title: l('الأماكن محدودة', 'Places are limited'), text: l('سجّل قبل 20 يونيو.', 'Register before 20 June.'), primary: link('سجّل الآن', 'Register now', '/register'), secondary: null, whatsappLink: null }, { variant: 'contrast' });
   const teachersAll = section('teachers', { title: l('', ''), subtitle: l('', ''), limit: 0, more: null }, { variant: 'grid' });
   const coursesTabs = section('courses', { title: l('', ''), subtitle: l('', ''), limit: 0, more: null }, { variant: 'grade-tabs' });
   const coursesList = section('courses', { title: l('كل المجموعات', 'Every course'), subtitle: l('', ''), limit: 0, more: null }, { variant: 'list' });
@@ -227,7 +227,7 @@ export function demoPages(): CenterSitePageView[] {
   const faq2 = section('faq', { ...faq.data, title: l('أسئلة عن التسجيل', 'Registration questions'), jsonLd: false }, { variant: 'two-columns' });
   const galleryGrid = section('gallery', { ...gallery.data, title: l('صور الفعاليات', 'Events') }, { variant: 'grid' });
   const contactStacked = section('contact', { title: l('العنوان والخريطة', 'Address and map'), text: l('', ''), showWhatsapp: false }, { variant: 'stacked' });
-  const ctaLight = section('cta-band', { title: l('هل لديك سؤال؟', 'Have a question?'), text: l('', ''), primary: link('تواصل معنا', 'Contact us', '/contact'), secondary: null, whatsapp: null }, { variant: 'light' });
+  const ctaLight = section('cta-band', { title: l('هل لديك سؤال؟', 'Have a question?'), text: l('', ''), primary: link('تواصل معنا', 'Contact us', '/contact'), secondary: null, whatsappLink: null }, { variant: 'light' });
   const newsList = section('news', { ...news.data, title: l('أرشيف الأخبار', 'News archive') }, { variant: 'list' });
   const richWide = section('rich-text', { body: l('**ملحوظة:** تُعلن نتائج الاختبارات الشهرية في أول أسبوع من كل شهر.', '**Note:** monthly test results are announced in the first week of each month.') }, { variant: 'wide' });
   const aboutText = section('about', { ...about.data, title: l('رسالتنا', 'Our mission'), media: null, highlights: [] }, { variant: 'text' });

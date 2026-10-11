@@ -1,10 +1,10 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type {
-  CenterPublishResponse, CenterSitePageListItem, CenterSiteSettingsDto, CenterSiteSettingsWrite, CenterStarterResponse, SiteThemeKey, ThemeContrastIssue,
+  CenterPublishResponse, CenterSitePageListItem, CenterSiteSettingsDto, CenterSiteStatus, CenterSiteSettingsWrite, CenterStarterResponse, SiteThemeKey, ThemeContrastIssue,
 } from '@ecms/shared';
 import { apiCode, httpStatus, isStale } from '../../shared/site-editor/draft-saver';
-import { WebsiteApi, type CenterSiteStatusView } from './website-api';
+import { WebsiteApi } from './website-api';
 
 export type WebsiteLoad = 'idle' | 'loading' | 'ready' | 'failed';
 
@@ -38,7 +38,7 @@ export const isNotImplemented = (e: unknown): boolean => httpStatus(e) === 501 |
 export class WebsiteStore {
   private readonly api = inject(WebsiteApi);
 
-  readonly status = signal<CenterSiteStatusView | null>(null);
+  readonly status = signal<CenterSiteStatus | null>(null);
   readonly settings = signal<CenterSiteSettingsDto | null>(null);
   readonly pages = signal<CenterSitePageListItem[] | null>(null);
   readonly load = signal<WebsiteLoad>('idle');
