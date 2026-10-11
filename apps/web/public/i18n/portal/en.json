@@ -3,5 +3,229 @@
   "disabled": {
     "title": "The portal is not enabled for this center",
     "hint": "For questions, please contact the center."
+  },
+  "loading": "Loading…",
+  "skip": "Skip to content",
+  "tools": "Account options",
+  "logout": "Sign out",
+  "offlineBanner": "You are offline right now.",
+  "retry": "Try again",
+  "more": "Show more",
+  "cancel": "Cancel",
+  "of": "{{score}} / {{max}}",
+  "errors": {
+    "offline": "Could not connect. Check your internet connection and try again.",
+    "offlineTitle": "Could not connect",
+    "otpInvalid": "The verification code is not correct.",
+    "otpInvalidLeft": "The verification code is not correct. Attempts left: {{n}}",
+    "otpExpired": "The verification code has expired. Ask for a new one.",
+    "otpAttempts": "Too many attempts for this code. Ask for a new one.",
+    "otpTooSoon": "You can ask for a new code when the countdown ends.",
+    "otpRateLimited": "Too many codes were sent. Try again later, or ask the center for a login link.",
+    "otpBudget": "Verification codes cannot be sent today. Try again tomorrow, or ask the center for a login link.",
+    "otpUnavailable": "Verification codes are unavailable right now. Ask the center for a login link.",
+    "otpDeliveryFailed": "The verification code could not be sent. Try again in a moment.",
+    "invalidPhone": "This mobile number is not valid. Enter an Egyptian number such as 010 1234 5678.",
+    "sessionEnded": "Your session has ended. Please sign in again.",
+    "tooMany": "Too many attempts. Please try again in a moment.",
+    "generic": "Something went wrong. Please try again."
+  },
+  "problem": {
+    "offline": {
+      "title": "Could not connect",
+      "hint": "Check your internet connection and try again."
+    },
+    "not_found": {
+      "title": "Student not found",
+      "hint": "This number cannot see this student's data."
+    },
+    "section_off": {
+      "title": "This section is not available",
+      "hint": "The center does not show this section in the portal."
+    },
+    "error": {
+      "title": "Could not load the data",
+      "hint": "Something went wrong. Please try again."
+    }
+  },
+  "login": {
+    "title": "Sign in to the portal",
+    "codeTitle": "Verification code",
+    "sub": "Enter the guardian's or the student's mobile number registered at the center.",
+    "subGuardians": "Enter the guardian's mobile number registered at the center.",
+    "subStudents": "Enter the student's mobile number registered at the center.",
+    "phone": "Mobile number",
+    "phoneHint": "You will receive the verification code on WhatsApp.",
+    "phoneHintSms": "You will receive the verification code on WhatsApp, or by SMS if WhatsApp is not available.",
+    "send": "Send code",
+    "linkHelp": "Not on WhatsApp? Ask the center for a login link.",
+    "sentWhatsapp": "The verification code was sent on WhatsApp to {{phone}}.",
+    "sentWhatsappSms": "The verification code was sent on WhatsApp or by SMS to {{phone}}.",
+    "resent": "The code was sent again.",
+    "codeLabel": "Verification code",
+    "codeHint": "Enter the {{n}}-digit code.",
+    "signIn": "Sign in",
+    "resendIn": "Resend the code in {{s}}",
+    "resend": "Resend code",
+    "changePhone": "Change number",
+    "noCode": "No code? Make sure this is the number registered at the center, or ask the center for a login link.",
+    "linking": "Signing you in…",
+    "linkFailedHint": "You can also sign in with the mobile number registered at the center.",
+    "offTitle": "Ask the center for a login link",
+    "offText": "Signing in with a verification code is not available right now. You can sign in with a personal link the center sends you.",
+    "offStep1": "Contact the center and ask for a «portal login link».",
+    "offStep2": "You will receive the link on WhatsApp. It works once, within 24 hours.",
+    "offStep3": "Open the link on this device to sign in directly.",
+    "expired": "Your session has ended. Please sign in again.",
+    "loggedOut": "You have signed out."
+  },
+  "notice": {
+    "lead": "Please read this notice before viewing the students' data.",
+    "terms": "Terms of service",
+    "version": "Version: {{n}}",
+    "accept": "I agree"
+  },
+  "home": {
+    "title": "Students",
+    "signedInAs": "Mobile number:",
+    "empty": "No students are linked to this number right now",
+    "emptyHint": "Contact the center to update the registered mobile number."
+  },
+  "install": {
+    "title": "Add to home screen",
+    "text": "Open the portal straight from your phone's home screen, like any app.",
+    "ios": "Tap the browser's Share button, then choose «Add to Home Screen».",
+    "action": "Add",
+    "dismiss": "Hide"
+  },
+  "overview": {
+    "attendanceRate": "Attendance rate",
+    "attended": "Sessions: {{n}} of {{of}}",
+    "noAttendance": "No attendance recorded yet",
+    "nextSession": "Next session",
+    "noNext": "No upcoming sessions",
+    "nextDetails": "Next session details"
+  },
+  "fields": {
+    "group": "Group",
+    "subject": "Subject",
+    "teacher": "Teacher",
+    "room": "Room",
+    "lesson": "Lesson",
+    "date": "Date",
+    "lessonNo": "Lesson {{n}}"
+  },
+  "tabs": {
+    "label": "The student's data",
+    "overview": "Overview",
+    "attendance": "Attendance",
+    "marks": "Recitation and homework",
+    "exams": "Exams",
+    "results": "Results",
+    "schedule": "Schedule",
+    "lms": "Learning platform",
+    "money": "Dues and receipts"
+  },
+  "status": {
+    "present": "Present",
+    "late": "Late",
+    "excused": "Excused",
+    "absent": "Absent",
+    "covered": "Attended in another group"
+  },
+  "attendance": {
+    "total": "Sessions: {{n}}",
+    "otherGroup": "In another group",
+    "empty": "No attendance records yet"
+  },
+  "marks": {
+    "recitation": "Recitation",
+    "homework": "Homework",
+    "empty": "No recitation or homework marks in this period"
+  },
+  "exams": {
+    "absent": "Absent",
+    "empty": "No published exam results yet"
+  },
+  "results": {
+    "periodYear": "Academic year: {{from}} to {{to}}",
+    "periodRecent": "Last four months: {{from}} to {{to}}",
+    "noSubject": "No subject",
+    "attendance": "Attendance",
+    "recitation": "Recitation",
+    "homework": "Homework",
+    "exams": "Exams",
+    "count": "Marks: {{n}}",
+    "examResults": "Exam results",
+    "empty": "No marks or results in this period"
+  },
+  "schedule": {
+    "groups": "Groups and schedule",
+    "noSlots": "No weekly sessions for this group",
+    "empty": "The student is not enrolled in any group right now",
+    "upcoming": "Upcoming sessions"
+  },
+  "days": {
+    "0": "Sunday",
+    "1": "Monday",
+    "2": "Tuesday",
+    "3": "Wednesday",
+    "4": "Thursday",
+    "5": "Friday",
+    "6": "Saturday"
+  },
+  "lms": {
+    "noCourse": "No course",
+    "empty": "No learning platform subscriptions",
+    "status": {
+      "active": "Subscribed",
+      "pending": "Being activated",
+      "removing": "Being cancelled",
+      "removed": "Cancelled",
+      "suspended": "Suspended",
+      "followUp": "The center is following up",
+      "notIncluded": "Not included"
+    }
+  },
+  "money": {
+    "balance": "Dues",
+    "dueNow": "Due now",
+    "overdue": "Overdue",
+    "totalOpen": "Total dues",
+    "nextDue": "Next due date",
+    "credit": "Credit",
+    "receipts": "Receipts",
+    "void": "Void",
+    "open": "View receipt",
+    "noReceipts": "No receipts yet",
+    "method": {
+      "cash": "Cash",
+      "vodafone_cash": "Vodafone Cash",
+      "instapay": "InstaPay",
+      "bank_transfer": "Bank transfer",
+      "card": "Card",
+      "other": "Other"
+    }
+  },
+  "devices": {
+    "title": "Devices",
+    "lead": "Devices signed in with the mobile number",
+    "unknown": "Unknown device",
+    "current": "This device",
+    "since": "Signed in:",
+    "lastUsed": "Last used:",
+    "endOthers": "Sign out of other devices",
+    "confirm": "Do you want to sign out of all other devices?",
+    "confirmAction": "Sign out",
+    "logoutHere": "Sign out of this device",
+    "endedOne": "The device was signed out.",
+    "endedOthers": "Your other devices were signed out."
+  },
+  "rating": {
+    "excellent": "Excellent",
+    "very_good": "Very good",
+    "good": "Good",
+    "pass": "Pass",
+    "weak": "Weak"
   }
 }
