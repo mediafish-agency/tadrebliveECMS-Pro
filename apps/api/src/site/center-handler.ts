@@ -273,6 +273,10 @@ export function createCenterSiteHandler(deps: CenterHandlerDeps): CenterSiteHand
   };
 
   return {
+    purge(tenantId: number) {
+      for (const [host, e] of hosts.entries()) if ('center' in e && e.center.tenantId === tenantId) hosts.delete(host);
+      deps.payloads.delete(tenantId);
+    },
     async answer(req) {
       try {
         return await answer(req);

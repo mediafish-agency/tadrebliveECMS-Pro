@@ -301,6 +301,8 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
       const m = /^t:(\d{1,9})$/.exec(scope);
       if (m) {
         d.payloads.delete(Number(m[1]));
+        // the center handler's own caches of it too: its hosts carry the status / access of the 503 page
+        try { d.center?.purge?.(Number(m[1])); } catch { /* a purge never fails on the handler */ }
         d.html.clear();
         return write(res, req, 200, { 'Content-Type': 'application/json', 'Cache-Control': NO_STORE }, JSON.stringify({ ok: true }));
       }

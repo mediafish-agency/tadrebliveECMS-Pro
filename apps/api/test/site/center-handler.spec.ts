@@ -309,6 +309,19 @@ describe('the caches: per snapshot version, revalidated by its stamp, purged per
     expect(await ask('/')).toBeNull();
   });
 
+  it('the purge forgets the center\'s hosts too: a lock (the refresher bumps its epoch) shows at once, not a minute later', async () => {
+    // refresher.ts watchAvailability bumps `t:<id>` when a published center's status / access changes, "so a cached page
+    // does not outlive it" — but the status / access come with the HOST entry (cached 60 s), not the snapshot
+    expect((await ask('/'))!.status).toBe(200);
+    src.hosts.set(`nour.${BASE}`, { tenantId: 7, slug: 'nour', status: 'active', access: 'billing_only' });
+    src.hosts.set('www.alnour-center.example', { tenantId: 7, slug: 'nour', status: 'active', access: 'billing_only' });
+    await ask('/', { host: 'www.alnour-center.example', hostHeader: 'www.alnour-center.example' });
+    expect(handler.purge).toBeTypeOf('function');
+    handler.purge!(7); // what /__site/purge {scope: 't:7'} does (server.ts)
+    expect((await ask('/'))!.status).toBe(503);
+    expect((await ask('/', { host: 'www.alnour-center.example', hostHeader: 'www.alnour-center.example' }))!.status).toBe(503);
+  });
+
   it('a stamp check that fails keeps serving the snapshot it has', async () => {
     await ask('/');
     clock += CENTER_REVALIDATE_MS + 1;
