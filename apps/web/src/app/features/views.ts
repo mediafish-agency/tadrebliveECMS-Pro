@@ -27,4 +27,6 @@ export const FORM_OVERRIDES: Record<string, () => Promise<Type<unknown>>> = {
   group: () => import('./groups/group-form').then((m) => m.GroupForm),
   'lms-subscription': () => import('./lms/lms-subscription-form').then((m) => m.LmsSubscriptionForm),
   exam: () => import('./marks/exam-form').then((m) => m.ExamForm),
+  /** «طلب التحاق» (Phase 3, W5): the website inquiry with call / WhatsApp and «تسجيل طالب جديد بهذه البيانات» */
+  'site-inquiry': () => import('./website/inquiry-form').then((m) => m.InquiryForm),
 };

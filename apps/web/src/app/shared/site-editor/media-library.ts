@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, Injector, computed, inj
 import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiHint, TuiInput, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
-import { TuiBadge, TuiButtonLoading } from '@taiga-ui/kit';
+import { TuiBadge, TuiButtonLoading, TuiProgress } from '@taiga-ui/kit';
 import { TID, type CmsMediaDto, type L } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
@@ -13,6 +13,7 @@ import { EmptyState } from '../ui/empty-state';
 import { apiCode } from './draft-saver';
 import { MEDIA_ACCEPT, MediaPrepareError } from './image-prepare';
 import { MediaEditDialog, type MediaEditData, type MediaEditResult } from './media-edit.dialog';
+import { SITE_EDITOR_API } from './editor-api';
 import { MediaStore, thumbSrc } from './media-store';
 import { LabelFor } from './label-for';
 
@@ -24,7 +25,7 @@ import { LabelFor } from './label-for';
  */
 @Component({
   selector: 'ecms-media-library',
-  imports: [TuiButtonLoading, FormsModule, TranslocoPipe, TuiBadge, TuiButton, TuiHint, TuiInput, TuiLabel, LabelFor, TuiLoader, TuiTextfield, EmptyState, NumPipe],
+  imports: [TuiButtonLoading, TuiProgress, FormsModule, TranslocoPipe, TuiBadge, TuiButton, TuiHint, TuiInput, TuiLabel, LabelFor, TuiLoader, TuiTextfield, EmptyState, NumPipe],
   template: `
     <div class="bar">
       <tui-textfield iconStart="@tui.search" class="search">
@@ -40,6 +41,12 @@ import { LabelFor } from './label-for';
       }
     </div>
 
+    @if (quotaView(); as qv) {
+      <div class="quota" [class.full]="qv.pct >= 90" [attr.data-testid]="TID.website.mediaQuota">
+        <span>{{ qv.line }}</span>
+        <progress tuiProgressBar size="xs" max="100" [value]="qv.pct"></progress>
+      </div>
+    }
     <tui-loader [loading]="store.loading() && !store.items().length" [overlay]="true">
       @if (store.error() && !store.items().length) {
         <ecms-empty-state icon="cloud-off" [title]="'cms.media.loadError' | transloco" [message]="'errors.generic' | transloco">
@@ -111,6 +118,9 @@ import { LabelFor } from './label-for';
     .actions { position: absolute; inset-block-start: 4px; inset-inline-end: 4px; display: flex; gap: 2px; border-radius: var(--ecms-radius-s);
       background: color-mix(in srgb, var(--ecms-surface) 88%, transparent); }
     .more { display: flex; justify-content: center; }
+    .quota { display: flex; flex-direction: column; gap: 4px; font: var(--ecms-font-caption); color: var(--ecms-text-2); }
+    .quota progress { max-inline-size: 320px; }
+    .quota.full { color: var(--ecms-warn); }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -140,6 +150,14 @@ export class MediaLibrary {
   /** the tile is cropped around the image's focal point, like the site's crops */
   protected readonly focalPos = (m: CmsMediaDto) => (m.focal ? `${Math.round(m.focal.x * 100)}% ${Math.round(m.focal.y * 100)}%` : null);
   protected readonly hasItems = computed(() => this.store.items().length > 0);
+  private readonly texts = inject(SITE_EDITOR_API, { optional: true })?.texts;
+  /** the scope's storage quota (a center's), with its line and how full it is */
+  protected readonly quotaView = computed(() => {
+    const q = this.store.quota();
+    if (!q || !this.texts?.quota) return null;
+    const pct = Math.min(100, Math.round(Math.max(q.maxBytes ? q.usedBytes / q.maxBytes : 0, q.maxCount ? q.usedCount / q.maxCount : 0) * 100));
+    return { line: this.texts.quota(q), pct };
+  });
 
   constructor() {
     void this.store.load();

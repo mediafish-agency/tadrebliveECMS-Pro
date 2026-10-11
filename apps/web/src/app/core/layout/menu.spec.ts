@@ -202,10 +202,10 @@ describe('menu model', () => {
     expect(PLATFORM_MENU.flatMap((s) => s.items).some((i) => i.key === 'notifications')).toBe(false);
   });
 
-  it('count badges: unread notifications, attendance pending, overdue students', () => {
+  it('count badges: unread notifications, attendance pending, overdue students, new website inquiries', () => {
     const badges = Object.fromEntries(TENANT_MENU.flatMap((s) => s.items).filter((i) => i.badge).map((i) => [i.key, i.badge]));
-    expect(badges).toEqual({ notifications: 'unread', attendance: 'attendancePending', installment: 'overdueStudents' });
-    const known: (keyof NavBadges)[] = ['unread', 'overdueStudents', 'attendancePending'];
+    expect(badges).toEqual({ notifications: 'unread', attendance: 'attendancePending', installment: 'overdueStudents', 'site-inquiry': 'inquiriesNew' });
+    const known: (keyof NavBadges)[] = ['unread', 'overdueStudents', 'attendancePending', 'inquiriesNew'];
     for (const b of Object.values(badges)) expect(known).toContain(b);
   });
 

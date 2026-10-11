@@ -1,0 +1,33 @@
+/* the two font pairs the app itself does not use (OFL, self-hosted; only the glyph ranges shown are fetched) */
+@use '@fontsource/ibm-plex-sans-arabic/400' as plex400;
+@use '@fontsource/ibm-plex-sans-arabic/700' as plex700;
+@use '@fontsource/tajawal/400' as tajawal400;
+@use '@fontsource/tajawal/700' as tajawal700;
+:host { display: block; }
+.site { display: flex; flex-direction: column; gap: 10px; padding-block-end: 10px; overflow: hidden; border-radius: var(--ecms-radius-m);
+  background: var(--s); color: var(--ink); font-family: var(--font); box-shadow: inset 0 0 0 1px var(--ecms-border); text-align: start; }
+.hdr { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--s); box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 10%, transparent); }
+.site[data-header='brand'] .hdr { background: var(--p); color: var(--op); box-shadow: none; }
+.site[data-header='solid'] .hdr { background: var(--ink); color: var(--s); box-shadow: none; }
+.logo { inline-size: 18px; block-size: 18px; border-radius: min(var(--r), 6px); background: var(--a); flex: none; }
+.links { display: flex; gap: 6px; flex: 1; }
+.links i { inline-size: 26px; block-size: 5px; border-radius: 3px; background: currentColor; opacity: .35; }
+.hcta { margin-inline-start: auto; padding: 3px 8px; border-radius: var(--btn-r); background: var(--p); color: var(--op); font-size: 10px; font-weight: 600;
+  white-space: nowrap; }
+.site[data-header='brand'] .hcta { background: var(--s); color: var(--p); }
+.hero { display: flex; flex-direction: column; gap: 6px; padding: 6px 12px 2px; }
+.h1 { font-size: 15px; line-height: 1.35; font-weight: 700; color: var(--p); }
+.txt { font-size: 11px; line-height: 1.5; color: var(--muted); }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.btn { padding: 4px 10px; border-radius: var(--btn-r); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.btn.primary { background: var(--p); color: var(--op); }
+.btn.ghost { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 30%, transparent); color: var(--ink); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 6px; padding-inline: 12px; }
+.card { display: flex; flex-direction: column; gap: 4px; padding: 7px; border-radius: var(--r); background: var(--s2); font-size: 10px; }
+.site[data-shadow='soft'] .card { background: var(--s); box-shadow: 0 1px 3px color-mix(in srgb, var(--ink) 18%, transparent); }
+.site[data-shadow='lifted'] .card { background: var(--s); box-shadow: 0 4px 10px color-mix(in srgb, var(--ink) 16%, transparent); }
+.card b { font-size: 11px; }
+.card i { block-size: 4px; border-radius: 2px; background: var(--muted); opacity: .45; }
+.card i.short { inline-size: 60%; }
+.badge { align-self: flex-start; padding: 1px 6px; border-radius: var(--btn-r); background: var(--a); color: var(--oa); font-size: 9px; font-weight: 600; }
+  

@@ -2,10 +2,11 @@ import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRend
 import { CdkDrag, CdkDragHandle, CdkDragPlaceholder, CdkDropList, type CdkDragDrop } from '@angular/cdk/drag-drop';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiHint, TuiIcon } from '@taiga-ui/core';
-import { TID, type SiteSection } from '@ecms/shared';
+import { TID, type AnySection } from '@ecms/shared';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { NumPipe } from '../../core/i18n/pipes';
 import { sectionCaption } from './doc-ops';
+import { SITE_EDITOR_CATALOG } from './editor-api';
 import { LangDots } from './editor-ui';
 import { blockOf, completeness, variantOf } from './inspector-model';
 import type { PageEditorState } from './page-editor.state';
@@ -26,7 +27,7 @@ import type { PageEditorState } from './page-editor.state';
       </button>
       <div class="head">
         <h2>{{ 'cms.outline.title' | transloco }}</h2>
-        <bdi dir="ltr" class="count">{{ rows().length | num }} / 40</bdi>
+        <bdi dir="ltr" class="count">{{ rows().length | num }} / {{ maxSections | num }}</bdi>
       </div>
       <ol class="rows" cdkDropList [cdkDropListDisabled]="readonly()" (cdkDropListDropped)="drop($event)">
         @for (r of rows(); track r.s.id; let i = $index) {
@@ -136,6 +137,8 @@ export class Outline {
   readonly selected = output<string>();
 
   private readonly i18n = inject(I18nService);
+  private readonly catalog = inject(SITE_EDITOR_CATALOG);
+  protected readonly maxSections = this.catalog.limits.maxSections;
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
@@ -143,9 +146,9 @@ export class Outline {
     const lang = this.i18n.lang();
     const st = this.state();
     const langs = st.langs();
-    return st.doc().sections.map((s: SiteSection) => {
-      const b = blockOf(s.type);
-      const v = b?.variants.find((x) => x.value === variantOf(s));
+    return st.doc().sections.map((s: AnySection) => {
+      const b = blockOf(s.type, this.catalog);
+      const v = b?.variants.find((x) => x.value === variantOf(s, this.catalog));
       const missing = st.missing().get(s.id);
       const hiddenAll = st.isHiddenEverywhere(s);
       const hiddenIn = !hiddenAll ? langs.find((l) => s.hidden?.[l]) ?? null : null;

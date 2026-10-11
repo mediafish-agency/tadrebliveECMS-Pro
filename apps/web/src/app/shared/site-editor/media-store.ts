@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type { CmsMediaDto, CmsMediaUploadMeta, CmsMediaVariant } from '@ecms/shared';
-import { SITE_EDITOR_API } from './editor-api';
+import { SITE_EDITOR_API, type MediaQuotaView } from './editor-api';
 import { prepareMedia } from './image-prepare';
 
 /** Rows per page of the library (the API answers 60 at a time; cursor paging: `before` = the last id). */
@@ -25,6 +25,8 @@ export const thumbSrc = (media: Pick<CmsMediaDto, 'variants'>): string | null =>
 @Injectable()
 export class MediaStore {
   private readonly api = inject(SITE_EDITOR_API).media;
+  /** the scope's storage quota (a center's site_media); null = none (the platform) or not known yet */
+  readonly quota = signal<MediaQuotaView | null>(null);
 
   readonly items = signal<CmsMediaDto[]>([]);
   readonly loading = signal(false);
@@ -45,6 +47,7 @@ export class MediaStore {
     if (this.loaded && !force && q === this.query()) return;
     this.query.set(q);
     this.loaded = true;
+    void this.refreshQuota();
     const req = ++this.request;
     this.loading.set(true);
     this.error.set(null);
@@ -84,7 +87,18 @@ export class MediaStore {
     const prepared = await prepareMedia(file, meta.focal ?? null);
     const row = await firstValueFrom(this.api.upload(prepared, meta));
     this.items.update((list) => [row, ...list.filter((m) => m.id !== row.id)]);
+    void this.refreshQuota();
     return row;
+  }
+
+  /** What the scope's quota says now (after a load, an upload, a delete); nothing without a quota. */
+  async refreshQuota(): Promise<void> {
+    if (!this.api.quota) return;
+    try {
+      this.quota.set(await firstValueFrom(this.api.quota()));
+    } catch {
+      // the line is informative only: the upload itself is refused by the server when the quota is used up
+    }
   }
 
   async update(id: number, meta: Partial<CmsMediaUploadMeta>): Promise<CmsMediaDto> {
@@ -97,6 +111,7 @@ export class MediaStore {
   async remove(id: number): Promise<void> {
     await firstValueFrom(this.api.remove(id));
     this.items.update((list) => list.filter((m) => m.id !== id));
+    void this.refreshQuota();
     if (this.extra().has(id)) this.extra.update((m) => { const n = new Map(m); n.delete(id); return n; });
   }
 

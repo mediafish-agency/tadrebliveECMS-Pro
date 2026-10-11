@@ -8,7 +8,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiHint, TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { TuiProgress, TuiSegmented } from '@taiga-ui/kit';
 import { catchError, firstValueFrom, map, of } from 'rxjs';
-import { SITE_DOC_LIMITS, TID, type Lang } from '@ecms/shared';
+import { TID, type Lang } from '@ecms/shared';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -17,13 +17,13 @@ import { EcmsDialogs } from '../../core/ui/dialogs';
 import { EmptyState } from '../ui/empty-state';
 import { BlockCatalogDialog, type BlockChoice } from './block-catalog.dialog';
 import { sectionCaption } from './doc-ops';
-import { SITE_EDITOR_ACCESS, SITE_EDITOR_API } from './editor-api';
+import { SITE_EDITOR_ACCESS, SITE_EDITOR_API, SITE_EDITOR_CATALOG } from './editor-api';
 import { PublishChip, SaveStateLine } from './editor-ui';
 import { HistoryDialog, type HistoryDialogData } from './history.dialog';
 import { Inspector } from './inspector';
 import { blockOf, fieldTrail } from './inspector-model';
 import { SITE_EDITOR_ANCHORS } from './link-picker';
-import { pagePublicPath } from './links';
+import { publicPathIn } from './links';
 import { MediaStore } from './media-store';
 import { Outline } from './outline';
 import { PageEditorState } from './page-editor.state';
@@ -36,8 +36,9 @@ import { ShareDialog, type ShareDialogData } from './share.dialog';
 type Pane = 'outline' | 'preview' | 'inspector';
 
 /**
- * The page editor (docs/SAAS-DESIGN.md §5.3) — reusable: scope 'platform' (the marketing site, /admin/content) now,
- * 'center' (a center's website) in Phase 3, through SITE_EDITOR_API. Outline (start) · live preview (centre) ·
+ * The page editor (docs/SAAS-DESIGN.md §5.3) — reusable: scope 'platform' (the marketing site, /admin/content) and
+ * 'center' (a center's website, /settings/website/pages/:id), through SITE_EDITOR_API and the scope's block catalog
+ * (SITE_EDITOR_CATALOG). Outline (start) · live preview (centre) ·
  * inspector (end); below 1100 px one pane at a time. The top bar carries the status chip, the save state, the
  * conflict notice, «معاينة على الهاتف», «سجل النشر» and «نشر».
  */
@@ -50,6 +51,10 @@ type Pane = 'outline' | 'preview' | 'inspector';
   providers: [
     MediaStore,
     { provide: SITE_EDITOR_ANCHORS, useFactory: () => { const ed = inject(SiteEditor); return () => ed.anchors(); } },
+    // the scope's API and catalog come from the route (an environment injector); the dialogs the editor opens get its
+    // element injector, which does not reach the route's providers: they are re-provided here for them
+    { provide: SITE_EDITOR_API, useFactory: () => inject(SITE_EDITOR_API, { skipSelf: true }) },
+    { provide: SITE_EDITOR_CATALOG, useFactory: () => inject(SITE_EDITOR_CATALOG, { skipSelf: true }) },
   ],
   host: { '(document:keydown)': 'shortcut($event)', '(window:beforeunload)': 'beforeUnload($event)' },
   template: `
@@ -166,6 +171,7 @@ export class SiteEditor {
   readonly backLink = input<string | unknown[]>('..');
 
   private readonly api = inject(SITE_EDITOR_API);
+  private readonly catalog = inject(SITE_EDITOR_CATALOG);
   protected readonly access = inject(SITE_EDITOR_ACCESS)();
   private readonly i18n = inject(I18nService);
   private readonly toast = inject(Toast);
@@ -176,7 +182,7 @@ export class SiteEditor {
   protected readonly origin = inject(DOCUMENT).location.origin;
 
   readonly state = new PageEditorState({
-    api: this.api, onSaveFailed: (e) => this.toast.error(e, 'cms.save.failed'), onSlugRefused: (e) => this.toast.error(e, 'cms.page.slugTaken'),
+    api: this.api, catalog: this.catalog, onSaveFailed: (e) => this.toast.error(e, 'cms.save.failed'), onSlugRefused: (e) => this.toast.error(e, 'cms.page.slugTaken'),
   });
   readonly keeper = new PreviewTokenKeeper(() => this.api.previewToken(this.pageId()));
   protected readonly previewLang = signal<Lang>('ar');
@@ -193,9 +199,9 @@ export class SiteEditor {
     const m = this.state.meta();
     if (!m) return null;
     // a refused address is not the page's: the top bar keeps the stored one
-    return pagePublicPath(this.state.slugError()?.slug === m.slug ? { kind: m.kind, slug: this.state.storedSlug() } : m);
+    return publicPathIn(this.api, this.state.slugError()?.slug === m.slug ? { kind: m.kind, slug: this.state.storedSlug() } : m);
   });
-  protected readonly sizePct = computed(() => Math.round((this.state.docBytes() / SITE_DOC_LIMITS.maxBytes) * 100));
+  protected readonly sizePct = computed(() => Math.round((this.state.docBytes() / this.catalog.limits.maxBytes) * 100));
   readonly anchors = computed(() => this.state.doc().sections.map((s) => s.anchor).filter((a): a is string => !!a));
   protected readonly firstInvalid = computed(() => {
     for (const [id, issues] of this.state.issues()) if (issues.size) return id;
@@ -295,7 +301,7 @@ export class SiteEditor {
     const i = this.state.doc().sections.findIndex((s) => s.id === id);
     const s = this.state.doc().sections[i];
     if (!s) return id;
-    const b = blockOf(s.type);
+    const b = blockOf(s.type, this.catalog);
     const caption = sectionCaption(s, this.i18n.lang());
     return `${i + 1}. ${b ? this.i18n.l(b.label) : s.type}${caption ? ` · ${caption}` : ''}`;
   }
@@ -307,7 +313,7 @@ export class SiteEditor {
       return this.i18n.t(key);
     }
     const s = this.state.doc().sections.find((x) => x.id === sectionId);
-    return s ? fieldTrail(s.type, path, this.i18n.lang()).join(' › ') : path;
+    return s ? fieldTrail(s.type, path, this.i18n.lang(), this.catalog).join(' › ') : path;
   }
 
   protected async publish(): Promise<void> {
@@ -319,12 +325,16 @@ export class SiteEditor {
       return;
     }
     await this.state.saver.flush();
-    const pagePaths = this.pages() ? new Set(this.pages()!.map((p) => pagePublicPath(p)).filter((p): p is string => !!p)) : null;
+    const pagePaths = this.pages() ? new Set(this.pages()!.map((p) => publicPathIn(this.api, p)).filter((p): p is string => !!p)) : null;
     if (pagePaths && this.path()) pagePaths.add(this.path()!);
     const doc = this.state.doc();
     const data: PublishDialogData = {
       title: this.title(),
-      issues: publishIssues({ doc, langs: this.state.langs(), media: this.media.byId(), pagePaths, page: { title: this.state.meta()!.title, kind: this.state.meta()!.kind } }),
+      issues: publishIssues({
+        doc, langs: this.state.langs(), media: this.media.byId(), pagePaths, page: { title: this.state.meta()!.title, kind: this.state.meta()!.kind },
+        catalog: this.catalog, bilingualKinds: this.api.bilingualKinds, builtInPaths: this.api.builtInPaths,
+        sectionIssues: this.api.sectionIssues ? (s) => this.api.sectionIssues!(s) : undefined,
+      }),
       summary: changeSummary(this.state.baseline(), doc),
       baseline: this.state.baselineKind(),
       scheduledAt: this.state.meta()?.publishAt ?? null,
@@ -332,6 +342,8 @@ export class SiteEditor {
       perLanguage: (issue) => issuePerLanguage(doc, issue),
       fieldName: (sid, p) => this.fieldName(sid, p),
       publish: (opts) => this.state.publish(opts),
+      canSchedule: this.api.canSchedule !== false,
+      issueText: this.api.texts?.issue ? (code) => this.api.texts!.issue!(code) : undefined,
     };
     const res = await this.dialogs.open<PublishDialogResult, PublishDialogData>(PublishDialog, {
       data, label: this.i18n.t('cms.publish.title', { title: data.title }), size: 'm', injector: this.injector,
