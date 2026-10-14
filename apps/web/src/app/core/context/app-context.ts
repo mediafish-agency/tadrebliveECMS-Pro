@@ -1,7 +1,8 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient, type HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { API, type AccessMode, type BootResponse, type L, type PortalBootFlags, type TenantPublicInfo } from '@ecms/shared';
+import { API, type AccessMode, type BootResponse, type L, type PortalAuthConfig, type PortalBootFlags, type TenantPublicInfo } from '@ecms/shared';
+import { PORTAL_PATH } from '../http/public-link';
 
 /** Why the host could not be booted. Values double as i18n keys under `errors.`. */
 export type BootErrorCode = 'tenant_not_found' | 'tenant_suspended' | 'tenant_unavailable' | 'network' | 'boot_failed';
@@ -52,13 +53,28 @@ export class AppContext {
   readonly logoUrl = computed(() => this.tenant()?.logoUrl ?? null);
   readonly brand = computed(() => this.tenant()?.brand ?? null);
 
+  /** The portal's config that came with the boot of a `/portal/**` page (BootResponse.portalConfig), until the portal takes it. */
+  private portalConfig: PortalAuthConfig | null = null;
+
   async load(): Promise<void> {
     try {
-      this.boot.set(await firstValueFrom(this.http.get<BootResponse>(API.boot)));
+      // a `/portal/**` page asks for the portal's config with the boot (one call instead of two in a row; Phase 4)
+      const portalPage = typeof location !== 'undefined' && PORTAL_PATH.test(location.pathname);
+      const boot = await firstValueFrom(this.http.get<BootResponse>(portalPage ? API.bootPortal : API.boot));
+      const { portalConfig, ...rest } = boot;
+      this.portalConfig = portalConfig ?? null;
+      this.boot.set(rest);
       this.error.set(null);
     } catch (e: unknown) {
       this.error.set(bootErrorCode(e as HttpErrorResponse));
     }
+  }
+
+  /** The portal's config from the boot, once (the portal shell; later shells ask API.portal.auth.config themselves). */
+  takePortalConfig(): PortalAuthConfig | null {
+    const c = this.portalConfig;
+    this.portalConfig = null;
+    return c;
   }
 
   /** Live-update the public tenant info after the center settings change (name, logo, brand). */

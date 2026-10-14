@@ -28,7 +28,8 @@ const isLoginUrl = (url: string): boolean => /^\/portal\/login(?:[/?#]|$)/.test(
  * «Phase 4»). In order:
  *  1. a login link's token (`#t=`) leaves the address bar at once (portal-link.ts), before anything else runs;
  *  2. closed by the boot (AppContext.portal().enabled false, or a `billing_only` center) → the neutral page «البوابة غير
- *     مفعّلة لهذا المركز» with NO API call; else GET API.portal.auth.config — any failure → the same page, nothing else;
+ *     مفعّلة لهذا المركز» with NO API call; else the config the boot brought (`/api/boot?portal=1`), or GET
+ *     API.portal.auth.config — any failure → the same page, nothing else;
  *  3. open: the center's look (core/theme: the website's theme tokens and font pair), the head (the per-center manifest,
  *     theme colour, title), then the session: a pending link goes to the login page, otherwise one silent refresh
  *     through the cookie (a network failure offers «إعادة المحاولة», never the login form);
@@ -270,7 +271,11 @@ export class PortalShell {
     }
     let config: PortalAuthConfig;
     try {
-      config = await this.api.config();
+      // the boot of a /portal page brought it (AppContext: /api/boot?portal=1); otherwise ask
+      const fromBoot = this.ctx.takePortalConfig();
+      // with the boot's config, yield once: the first render and the center's theme are separate tasks (no long task)
+      if (fromBoot) await new Promise((r) => setTimeout(r));
+      config = fromBoot ?? (await this.api.config());
     } catch {
       this.session.pendingLink.set(null);
       this.view.set('closed');

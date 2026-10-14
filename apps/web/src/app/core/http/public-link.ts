@@ -12,6 +12,9 @@ import { appPath } from '../context/app-base';
  */
 export const SESSION_FREE_PATH = /^\/(?:[rs]\/|signup(?:\/|$)|portal(?:\/|$))/;
 
+/** The student and guardian portal's pages (`/portal/**`, at the root of a center host only). */
+export const PORTAL_PATH = /^\/portal(?:\/|$)/;
+
 /** Whether the browser path is a public link's page, at the root or under the `/admin` base (core/context/app-base.ts). */
 export function isSessionFreePath(pathname: string): boolean {
   return SESSION_FREE_PATH.test(appPath(pathname));

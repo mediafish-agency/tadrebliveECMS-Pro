@@ -253,7 +253,9 @@ export function answer(m: PortalMock, method: string, path: string, headers: Rec
       tenant: { id: 6, slug: new URL(m.opts.origin).hostname.split('.')[0]!, nameAr: m.config.center.nameAr, nameEn: m.config.center.nameEn, logoUrl: null, brand: null, status: 'active' },
       portal: bootFlags,
     };
-    return { status: 200, body: boot };
+    // `/api/boot?portal=1` (a /portal page's boot) brings the config while the portal is open (the API as built)
+    const withConfig = new URLSearchParams(headers['x-query'] ?? '').get('portal') === '1' && m.opts.open && !m.opts.configDisabled;
+    return { status: 200, body: withConfig ? { ...boot, portalConfig: m.config } : boot };
   }
   if (!path.startsWith('/api/portal')) return { status: 404, body: { statusCode: 404, code: 'not_found' } };
   // a closed portal: every portal call is 404 portal_disabled (the SPA must not even ask)
