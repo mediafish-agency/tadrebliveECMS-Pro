@@ -14,7 +14,6 @@ import { PortalFonts } from '../../core/theme/portal-fonts';
 import { PortalTheme, portalThemeLook } from '../../core/theme/portal-theme';
 import { PortalNotice } from './notice/portal-notice';
 import { PortalApi } from './portal-api';
-import { PortalData } from './portal-data';
 import { usePortalHead } from './portal-head';
 import { PortalInstall } from './portal-install';
 import { takeLinkToken } from './portal-link';
@@ -186,7 +185,6 @@ export class PortalShell {
   protected readonly i18n = inject(I18nService);
   private readonly api = inject(PortalApi);
   private readonly session = inject(PortalSession);
-  private readonly data = inject(PortalData);
   private readonly router = inject(Router);
   private readonly theme = inject(PortalTheme);
   private readonly fonts = inject(PortalFonts);
@@ -256,12 +254,6 @@ export class PortalShell {
           void this.router.navigateByUrl(to && !isLoginUrl(to) ? to : '/portal', { replaceUrl: true });
         }
       });
-    });
-
-    // the language changes the names: the shared data starts over
-    effect(() => {
-      this.i18n.lang();
-      untracked(() => this.data.clear());
     });
 
     void this.load();
