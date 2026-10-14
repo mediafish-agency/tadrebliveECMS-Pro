@@ -122,7 +122,7 @@ const STATE_APPEARANCE = { eligible: 'positive', blocked: 'negative', ineligible
                   @if (r.canBlock || r.canRemove) {
                     <button tuiIconButton type="button" size="s" appearance="flat" iconStart="@tui.ellipsis-vertical" [disabled]="!!store.busy()"
                             [tuiDropdown]="menu" [tuiDropdownOpen]="menuFor() === r.index" (tuiDropdownOpenChange)="menuFor.set($event ? r.index : null)"
-                            tuiDropdownAlign="end" [attr.data-testid]="'portal-phone-actions-' + r.index">{{ 'portalAdmin.panel.more' | transloco }}</button>
+                            tuiDropdownAlign="end" [attr.data-testid]="TID.portalAdmin.phoneActions(r.index)">{{ 'portalAdmin.panel.more' | transloco }}</button>
                     <ng-template #menu>
                       <tui-data-list>
                         @if (r.canBlock) {
@@ -162,7 +162,7 @@ const STATE_APPEARANCE = { eligible: 'positive', blocked: 'negative', ineligible
             </div>
             @if (store.endable().length) {
               <button tuiButton type="button" size="s" appearance="flat" iconStart="@tui.log-out" class="danger" [loading]="store.busy() === 'end:all'"
-                      [disabled]="!!store.busy()" (click)="endAll()" data-testid="portal-end-student-sessions">{{ 'portalAdmin.sessions.endAll' | transloco }}</button>
+                      [disabled]="!!store.busy()" (click)="endAll()" [attr.data-testid]="TID.portalAdmin.endStudentSessions">{{ 'portalAdmin.sessions.endAll' | transloco }}</button>
             }
           </div>
           @if (store.sessionsFailed()) {
@@ -367,7 +367,7 @@ export class StudentPortalPanel {
       title: this.i18n.t('portalAdmin.sessions.confirmAllTitle'),
       message: this.i18n.t('portalAdmin.sessions.confirmAllMessage'),
       confirmText: this.i18n.t('portalAdmin.sessions.endAll'), danger: true, icon: 'log-out',
-      confirmTestId: 'portal-end-student-sessions-ok',
+      confirmTestId: `${TID.portalAdmin.endStudentSessions}-ok`,
     });
     if (!ok) return;
     await this.act(() => this.store.endAll(), 'portalAdmin.sessions.allEnded');

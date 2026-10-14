@@ -80,7 +80,8 @@ const isLoginUrl = (url: string): boolean => /^\/portal\/login(?:[/?#]|$)/.test(
                   <span class="tool-text" [attr.lang]="i18n.lang() === 'ar' ? 'en' : 'ar'">{{ i18n.lang() === 'ar' ? 'English' : 'العربية' }}</span>
                 </button>
                 @if (signedIn()) {
-                  <a tuiButton appearance="flat" size="s" class="tool" iconStart="@tui.smartphone" routerLink="/portal/devices">
+                  <a tuiButton appearance="flat" size="s" class="tool" iconStart="@tui.smartphone" routerLink="/portal/devices"
+                     [attr.data-testid]="TID.portal.devicesLink">
                     <span class="tool-text">{{ t('portal.devices.title') }}</span>
                   </a>
                   <button tuiButton type="button" appearance="flat" size="s" class="tool" iconStart="@tui.log-out" (click)="logout()" [attr.data-testid]="TID.portal.logout">

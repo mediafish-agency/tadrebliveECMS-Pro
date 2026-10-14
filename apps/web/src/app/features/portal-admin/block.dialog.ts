@@ -39,7 +39,7 @@ export interface BlockDialogData {
       </tui-textfield>
       <div class="dialog-actions">
         <button tuiButton type="button" appearance="secondary" (click)="ctx.dismiss()" [disabled]="busy()">{{ 'common.cancel' | transloco }}</button>
-        <button tuiButton type="submit" appearance="primary-destructive" iconStart="@tui.ban" [loading]="busy()" data-testid="portal-block-confirm">
+        <button tuiButton type="submit" appearance="primary-destructive" iconStart="@tui.ban" [loading]="busy()" [attr.data-testid]="TID.portalAdmin.blockConfirm">
           {{ 'portalAdmin.block.confirm' | transloco }}</button>
       </div>
     </form>

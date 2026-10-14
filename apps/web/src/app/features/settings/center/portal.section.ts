@@ -53,7 +53,7 @@ const sectionsGroup = (fb: NonNullableFormBuilder) =>
                            (save)="save()" (discard)="discard()" [attr.data-testid]="TID.portalAdmin.section">
       @if (settings(); as s) {
         <span sectionActions>
-          <span tuiBadge tuiStatus size="m" [appearance]="s.enabled ? 'positive' : 'neutral'" data-testid="portal-admin-state">
+          <span tuiBadge tuiStatus size="m" [appearance]="s.enabled ? 'positive' : 'neutral'" [attr.data-testid]="TID.portalAdmin.state">
             {{ (s.enabled ? 'portalAdmin.state.on' : 'portalAdmin.state.off') | transloco }}</span>
         </span>
       }
@@ -105,7 +105,7 @@ const sectionsGroup = (fb: NonNullableFormBuilder) =>
                 <div class="accept-row">
                   <label class="agree">
                     <input tuiCheckbox type="checkbox" [ngModel]="agreed()" (ngModelChange)="agreed.set($event)" [ngModelOptions]="{ standalone: true }"
-                           data-testid="portal-admin-agree" />
+                           [attr.data-testid]="TID.portalAdmin.agree" />
                     <span>{{ 'portalAdmin.notice.agree' | transloco }}</span>
                   </label>
                   <button tuiButton type="button" appearance="accent" size="m" iconStart="@tui.file-check" [disabled]="!agreed()" [loading]="store.accepting()"
@@ -187,7 +187,7 @@ const sectionsGroup = (fb: NonNullableFormBuilder) =>
                 <small>{{ 'portalAdmin.show.moneyHint' | transloco }}</small>
               </span>
             </label>
-            <p class="notice warn money-warning" [class.strong]="v().showMoney" role="note" data-testid="portal-admin-money-warning">
+            <p class="notice warn money-warning" [class.strong]="v().showMoney" role="note" [attr.data-testid]="TID.portalAdmin.moneyWarning">
               <tui-icon icon="@tui.shield-alert" /><span>{{ 'portalAdmin.show.moneyWarning' | transloco }}</span>
             </p>
           </section>

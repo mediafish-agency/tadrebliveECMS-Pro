@@ -287,10 +287,10 @@ test.describe('A. the staff screens (the stand-in API)', () => {
     await expect(link).toHaveAttribute('target', '_blank');
     // dues and receipts: off by default, the warning shown
     await expect(page.getByTestId(TID.portalAdmin.field('showMoney'))).not.toBeChecked();
-    await expect(page.getByTestId('portal-admin-money-warning')).toBeVisible();
+    await expect(page.getByTestId(TID.portalAdmin.moneyWarning)).toBeVisible();
     await shot(page, 'section-locked-1440');
 
-    await page.getByTestId('portal-admin-agree').check();
+    await page.getByTestId(TID.portalAdmin.agree).check();
     await page.getByTestId(TID.portalAdmin.acceptNotice).click();
     await expect(page.getByTestId(TID.portalAdmin.notice)).toHaveAttribute('data-state', 'accepted');
     await expect(enable).toBeEnabled();
@@ -299,7 +299,7 @@ test.describe('A. the staff screens (the stand-in API)', () => {
     await enable.check();
     await page.getByTestId(TID.portalAdmin.save).click();
     await page.getByTestId('portal-admin-confirm-enable').click();
-    await expect(page.getByTestId('portal-admin-state')).toHaveText(/مفعّلة/);
+    await expect(page.getByTestId(TID.portalAdmin.state)).toHaveText(/مفعّلة/);
     expect(m.settings.enabled).toBe(true);
     // the boot was read again: the student page has its «البوابة» tab now
     await page.goto(`${center.url}/m/student/${studentId}`);
@@ -358,10 +358,10 @@ test.describe('A. the staff screens (the stand-in API)', () => {
     await expect(panel.getByTestId(TID.portalAdmin.phoneRow(2))).toContainText('الأم');
 
     // «منع الوصول» the student's own number, then «إلغاء المنع»
-    await panel.getByTestId('portal-phone-actions-1').click();
+    await panel.getByTestId(TID.portalAdmin.phoneActions(1)).click();
     await page.getByTestId(TID.portalAdmin.block(1)).click();
     await page.getByTestId(TID.portalAdmin.blockReason).fill('بناءً على طلب ولي الأمر');
-    await page.getByTestId('portal-block-confirm').click();
+    await page.getByTestId(TID.portalAdmin.blockConfirm).click();
     await expect(panel.getByTestId(TID.portalAdmin.phoneRow(1))).toHaveAttribute('data-state', 'blocked');
     await expect(panel.getByTestId(TID.portalAdmin.link(1))).toHaveCount(0);
     await expect(panel.getByTestId(TID.portalAdmin.phoneRow(1))).toContainText('بناءً على طلب ولي الأمر');
@@ -434,12 +434,12 @@ test.describe('B. the real portal-admin API (A6 + A7)', () => {
   test('the owner accepts the notice and switches the portal on; the secretary\'s real login link signs a fresh browser in', async ({ browser }) => {
     const { page, ctx, w } = await staffPage(browser, 'owner', null);
     await page.goto(`${center.url}/settings/center/portal`);
-    await page.getByTestId('portal-admin-agree').check();
+    await page.getByTestId(TID.portalAdmin.agree).check();
     await page.getByTestId(TID.portalAdmin.acceptNotice).click();
     await page.getByTestId(TID.portalAdmin.enable).check();
     await page.getByTestId(TID.portalAdmin.save).click();
     await page.getByTestId('portal-admin-confirm-enable').click();
-    await expect(page.getByTestId('portal-admin-state')).toHaveText(/مفعّلة/);
+    await expect(page.getByTestId(TID.portalAdmin.state)).toHaveText(/مفعّلة/);
     expect(w.errors).toEqual([]);
     await done(ctx);
 
