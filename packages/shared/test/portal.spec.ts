@@ -129,7 +129,11 @@ describe('portal: defaults and the platform\'s availability', () => {
     expect(DEFAULT_PORTAL_SETTINGS.allowedStatuses).toEqual(['active']);
     expect(Object.values(DEFAULT_PORTAL_SETTINGS.sections).every(Boolean)).toBe(true);
     expect(Object.keys(DEFAULT_PORTAL_SETTINGS.sections).sort()).toEqual([...PORTAL_SECTIONS].sort());
-    expect(portalSectionsView(DEFAULT_PORTAL_SETTINGS)).toMatchObject({ balance: false, receipts: false, attendance: true });
+    expect(portalSectionsView(DEFAULT_PORTAL_SETTINGS)).toEqual({ ...DEFAULT_PORTAL_SETTINGS.sections });
+    expect(portalSectionsView({ ...DEFAULT_PORTAL_SETTINGS, showMoney: true })).toEqual({ ...DEFAULT_PORTAL_SETTINGS.sections, balance: true, receipts: true });
+    // the stored JSON: a missing key reads as on, an unknown one is dropped, false stays false
+    expect(portalSectionsView({ sections: { marks: false, extra: true } as never, showMoney: false }))
+      .toEqual({ attendance: true, marks: false, results: true, exams: true, schedule: true, lms: true });
   });
 
   it('the platform makes it available to no center by default; listed or all', () => {

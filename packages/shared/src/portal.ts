@@ -116,14 +116,20 @@ export const DEFAULT_PORTAL_SETTINGS = {
   dailyOtpCap: PORTAL_LIMITS.dailyOtpCapDefault,
 } as const;
 
-/** What a center can switch on — the sections as the portal shows them (the money ones are `showMoney`). */
+/**
+ * What a center can switch on — the sections as the portal shows them. The money pair (`balance`, `receipts`) is
+ * present ONLY while the center shows money (`showMoney`): with it off the keys are ABSENT, not false
+ * (forbiddenPortalKeys counts them as money keys); the SPA reads a missing key as off.
+ */
 export interface PortalSectionsView extends PortalSections {
-  balance: boolean;
-  receipts: boolean;
+  balance?: boolean;
+  receipts?: boolean;
 }
-export const portalSectionsView = (s: { sections: PortalSections; showMoney: boolean }): PortalSectionsView => ({
-  ...s.sections, balance: s.showMoney, receipts: s.showMoney,
-});
+/** The six switchable sections exactly (a key missing from the stored JSON reads as on, an unknown key is dropped) + the money pair only with `showMoney`. */
+export const portalSectionsView = (s: { sections: Partial<PortalSections> | null | undefined; showMoney: boolean }): PortalSectionsView => {
+  const view = Object.fromEntries(PORTAL_SECTIONS.map((k) => [k, s.sections?.[k] !== false])) as unknown as PortalSections;
+  return s.showMoney ? { ...view, balance: true, receipts: true } : view;
+};
 
 /**
  * GET API.portalAdmin.settings (portal:access — the student panel reads it too; PortalSettingsDto) — the center's portal
@@ -553,6 +559,8 @@ export const PORTAL_ERRORS = {
   portal_otp_unavailable: { status: 503, message: { ar: 'تعذّر إرسال رمز التحقق الآن. اطلب رابط الدخول من المركز.', en: 'Verification codes are unavailable right now. Ask the center for a login link.' } },
   /** data calls before the privacy notice is accepted */
   portal_notice_required: { status: 403, message: { ar: 'يجب الاطلاع على إشعار الخصوصية والموافقة عليه أولًا.', en: 'Please read and accept the privacy notice first.' } },
+  /** POST me/notice with a version that is not the current PORTAL_PRIVACY_NOTICE (a page opened before a new notice); details {current} */
+  portal_notice_outdated: { status: 409, message: { ar: 'تم تحديث إشعار الخصوصية. اطّلع على النسخة الحالية ثم وافق عليها.', en: 'The privacy notice was updated. Please read the current version and accept it.' } },
   /** a section the center switched off (or money while showMoney is off) */
   portal_section_off: { status: 404, message: { ar: 'هذا القسم غير متاح.', en: 'This section is not available.' } },
   /** a student this phone does not see (same answer as one that does not exist) */

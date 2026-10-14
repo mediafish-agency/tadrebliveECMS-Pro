@@ -20,7 +20,7 @@
  */
 import { sql } from 'drizzle-orm';
 import {
-  PORTAL_LIMITS, cairoToday, markPercent, markRating, renderableLogo,
+  PORTAL_LIMITS, cairoToday, markPercent, markRating, portalSectionsView, renderableLogo,
   type Lang, type MarkValue, type PortalAttendanceResponse, type PortalAttendanceRow, type PortalBalanceResponse, type PortalChild,
   type PortalChildrenResponse, type PortalExamsResponse, type PortalLmsResponse, type PortalMarksResponse, type PortalOverview,
   type PortalReceiptsResponse, type PortalResultsResponse, type PortalScheduleResponse, type PortalSectionsView, type PortalSessionRef,
@@ -46,19 +46,6 @@ export interface PortalReadScope {
   settings: PortalSettingsRow;
   tenant: Pick<TenantRecord, 'slug' | 'nameAr' | 'nameEn'>;
   now?: Date;
-}
-
-/**
- * The sections as the portal shows them. The money pair appears ONLY while the center shows money: with `showMoney`
- * off the keys `balance` / `receipts` are absent (forbiddenPortalKeys counts them as money keys; absent reads as off).
- */
-export function portalSections(settings: Pick<PortalSettingsRow, 'sections' | 'showMoney'>): PortalSectionsView {
-  const s = settings.sections ?? {};
-  const view = {
-    attendance: s.attendance !== false, marks: s.marks !== false, results: s.results !== false, exams: s.exams !== false,
-    schedule: s.schedule !== false, lms: s.lms !== false,
-  };
-  return (settings.showMoney ? { ...view, balance: true, receipts: true } : view) as PortalSectionsView;
 }
 
 /* ------------------------------------------------------------------ SQL fragments */
@@ -96,7 +83,7 @@ export async function childrenOf(scope: PortalReadScope, links: readonly PortalL
       const s = byId.get(l.studentId);
       return s ? [toChild(s, l.via)] : [];
     }),
-    sections: portalSections(scope.settings),
+    sections: portalSectionsView(scope.settings),
     center: { nameAr: center.nameAr || scope.tenant.nameAr, nameEn: center.nameEn ?? scope.tenant.nameEn ?? null, logoUrl: renderableLogo(center.logoUrl) },
   };
 }
@@ -105,7 +92,7 @@ export async function childrenOf(scope: PortalReadScope, links: readonly PortalL
 
 export async function overviewOf(scope: PortalReadScope, link: PortalLink): Promise<PortalOverview> {
   const { conn, lang } = scope;
-  const sections = portalSections(scope.settings);
+  const sections = portalSectionsView(scope.settings);
   const [students, center] = await Promise.all([childRows(conn, [link.studentId], lang), loadCenter(conn)]);
   const student = students[0];
   if (!student) throw portalError('portal_student_not_found'); // deleted between the guard and this read
