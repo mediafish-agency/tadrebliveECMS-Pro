@@ -1,6 +1,8 @@
 /** API route constants (all under /api; `/internal/*` is never proxied by Caddy). */
 export const API = {
   boot: '/api/boot',
+  /** the boot of a `/portal/**` page: + BootResponse.portalConfig while the portal is open (Phase 4) */
+  bootPortal: '/api/boot?portal=1',
   health: '/api/public/health',
   auth: {
     login: '/api/auth/login',

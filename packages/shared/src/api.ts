@@ -1,4 +1,4 @@
-import type { PortalBootFlags } from './portal.js';
+import type { PortalAuthConfig, PortalBootFlags } from './portal.js';
 import type { L, Lang } from './i18n.js';
 import type { M2O } from './model.js';
 import type { ScheduleSlot } from './eg/calendar.js';
@@ -54,6 +54,13 @@ export interface BootResponse {
    * «البوابة» tab only while enabled. Absent / false (the default, and any read failure): nothing of the portal shows.
    */
   portal?: PortalBootFlags;
+  /**
+   * Phase 4 (the startup of `/portal/**`): `GET /api/boot?portal=1` on a center host whose portal is OPEN also carries
+   * the portal's PortalAuthConfig (exactly API.portal.auth.config's answer), so the portal starts with one call instead
+   * of two in a row. Absent otherwise (closed, another host, no `?portal=1`, any read failure): the portal asks
+   * API.portal.auth.config as before.
+   */
+  portalConfig?: PortalAuthConfig;
 }
 
 export interface UserSettings {

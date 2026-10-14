@@ -123,9 +123,9 @@ afterAll(async () => {
   if (world.up) await world.end();
 }, 120_000);
 
-const boot = (tenantId = 1, access: 'full' | 'billing_only' = 'full') => {
+const boot = (tenantId = 1, access: 'full' | 'billing_only' = 'full', portal?: '1') => {
   const c: ReqCtx = { kind: 'tenant', tenant: tenantRecord(tenantId, access), db: world.db, platformDb: platformDb(), lang: 'ar', host: 'p4c1.ecms.localhost' };
-  return als.run(c, () => new BootController().boot()) as Promise<BootResponse>;
+  return als.run(c, () => new BootController().boot(portal)) as Promise<BootResponse>;
 };
 
 describe.skipIf(!world.up)('the portal gate: closed by default (zero change for a live center)', () => {
@@ -137,6 +137,7 @@ describe.skipIf(!world.up)('the portal gate: closed by default (zero change for 
     expect(await call('GET', '/api/portal/children', { token: await portal() })).toMatchObject({ status: 404, code: 'portal_disabled' });
     expect(await call('GET', '/api/portal-admin/settings', { token: await staff(world.users.admin) })).toMatchObject({ status: 404, code: 'portal_disabled' });
     expect((await boot()).portal).toEqual({ available: false, enabled: false });
+    expect('portalConfig' in (await boot(1, 'full', '1'))).toBe(false);
   });
 
   it('available but not switched on: the guardians\' routes stay 404, the staff\'s exist (with their permissions)', async (t) => {
@@ -151,6 +152,7 @@ describe.skipIf(!world.up)('the portal gate: closed by default (zero change for 
     expect(await call('GET', '/api/portal-admin/settings', { token: await staff(world.users.accountant) })).toMatchObject({ status: 403 });
     expect(await call('GET', '/api/portal-admin/settings')).toMatchObject({ status: 401 });
     expect((await boot()).portal).toEqual({ available: true, enabled: false });
+    expect('portalConfig' in (await boot(1, 'full', '1'))).toBe(false);
     // another center is not listed
     expect((await boot(2)).portal).toEqual({ available: false, enabled: false });
   });
@@ -171,6 +173,11 @@ describe.skipIf(!world.up)('the portal gate: closed by default (zero change for 
     expect(manifest.json).toMatchObject({ start_url: '/portal', scope: '/portal', display: 'standalone', lang: 'ar', dir: 'rtl' });
     expect(await call('POST', '/api/portal/auth/verify')).toMatchObject({ status: 422, code: 'validation' });
     expect((await boot()).portal).toEqual({ available: true, enabled: true });
+    // the portal's startup: /api/boot?portal=1 carries the same config (one call instead of two); never without ?portal=1
+    expect((await boot(1, 'full', '1')).portalConfig).toEqual(body);
+    expect('portalConfig' in (await boot())).toBe(false);
+    expect('portalConfig' in (await boot(1, 'billing_only', '1'))).toBe(false);
+    expect((await call('GET', '/api/boot?portal=1')).json).toMatchObject({ portalConfig: { manifestUrl: '/api/portal/auth/manifest' } });
     expect(await call('GET', '/api/portal/auth/config', { host: 'locked' })).toMatchObject({ status: 404, code: 'portal_disabled' });
     expect(await call('GET', '/api/portal/children', { host: 'locked', token: await portal() })).toMatchObject({ status: 404, code: 'portal_disabled' });
   });
