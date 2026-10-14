@@ -1648,7 +1648,9 @@ and the student tab with W7's placeholder panel (enabled), 0 console errors.
    center enables it"; WhatsApp always first; the platform-wide order stays `platform_settings.otp.portalChannels`);
    `sections` = the six switchable sections, the money pair is **`show_money` (false)**; `notice_version` → the shared
    versioned `PORTAL_PRIVACY_NOTICE` (CMS-free, one text for every center); **the processor notice** columns + the DB
-   check `enabled → accepted` (accepted by the center OWNER only); `daily_otp_cap` 50 (≤ 5000).
+   check `enabled → accepted` (accepted by the center OWNER only); `daily_otp_cap` 50 (≤ 5000). **`allow_students`
+   DEFAULT false** (decided at the Phase 4 integration, before 0014 reached production; the design said true): a
+   student's own number opens the portal only once the center switches it on.
 6. **`portal_blocks`** gets an `id` (UNIQUE (phone, student) instead of the PK): staff remove a block by id — a phone
    never travels in a URL; `by` / `at` → `blocked_by` / `blocked_at`. **`portal_login_links`** + `student_id` (plain),
    `created_at`. **`portal_identities`** + `updated_at`.
@@ -1668,14 +1670,16 @@ and the student tab with W7's placeholder panel (enabled), 0 console errors.
     registry (`EXTRA_SETTINGS_SECTIONS`): W7 never edits `center-settings.page.ts` or the student page (§9 gave W7 the page).
 13. **The site header link** is `CenterSiteHeader.portalLogin` + `CenterSitePayload.portalOpen` (drawn only while open);
     W7 implements it across the Phase 3 files listed in the table (their Phase 3 owners are done).
-14. **Retention** (P1): access log 180 days (R18), auth attempts 2 days, login links 7 days after use / expiry, dead
-    sessions; on the daily center pass.
+14. **Retention** (P1): access log 180 days (R18), auth attempts 2 days (R20), login links 7 days after use / expiry
+    (R21), dead refresh families 7 days after they died — a live family's rows kept (R22), active identities 12 months
+    after the last sign-in once nothing refers to them (R23); contacts / blocks / settings never by time (R24); bounded
+    batches on the daily center pass (docs/PORTAL.md §9).
 15. `redactPath` redacts any `t=` parameter (query or fragment), not only on `/portal/login`.
 
-### Phase 4 integration (`saas-p4-int`, the lead) — the API side (A6 + A7)
+### Phase 4 integration (`saas-p4-int`, the lead) — the API side (A6 + A7 + P1)
 
-Merged with `--no-ff` A6 (`7764c5d`) then A7 (`93d2934`), both from `191d484`: no conflicts. W6 (portal web), W7 (staff
-UI) and P1 (privacy / retention) merge later onto this branch. The WPs' contract requests:
+Merged with `--no-ff` A6 (`7764c5d`), A7 (`93d2934`) and P1 (`3f74015`), all from `191d484`: no conflicts. W6 (portal
+web) and W7 (staff UI) merge later onto this branch. The WPs' contract requests:
 
 - **`gate.int.spec.ts`** now runs A6's and A7's bodies behind the gate: staff settings 200 `{available: true, enabled:
   false}` while available-not-on (secretary 200, PUT still 403, teacher / accountant 403); `verify` and `me/notice`
@@ -1700,10 +1704,14 @@ UI) and P1 (privacy / retention) merge later onto this branch. The WPs' contract
 - **Verified:** A6's staff login link refuses through `PORTAL_ACCESS_RESOLVER.linksFor` (422 `portal_phone_not_linked`,
   a blocked pair included); `PortalMe.studentCount` = the guard's live `studentIds.length` (me, notice) and the
   resolver's answer at sign-in / refresh.
-- **Retention:** A7's `purgeAccessLog(conn, now?, {batch, maxBatches})` (`portal/data/access-log.ts`, exported, tested
-  in `data.int`) stays available; P1's `retention.ts` (saas-pv1) deletes the access log itself, so nothing is wired
-  here. P1 keeps the revoked rows of a LIVE family (reuse detection) and may delete only rows of dead families — a
-  live family's live row is that device's access now.
+- **P1 merged** (`saas-pv1` `3f74015`, `--no-ff`, no conflicts): `retention.ts` `purgePortalData` (deviation 14 as
+  built), the v1 notice wording, `docs/PORTAL.md` + `docs/PRIVACY.md` R18, R20–R24. The access log has ONE deleter:
+  `purgePortalData` (R18); A7's duplicate `purgeAccessLog` and its spec case were removed. P1 keeps a LIVE family's
+  rows (reuse detection) and deletes only dead families' — a live family's live row is that device's access now.
+- **`allow_students` defaults to OFF** (the owner's decision on P1's open item; 0014 is not in production yet):
+  `0014_portal.sql` (+ its snapshot) `DEFAULT false`, `DEFAULT_PORTAL_SETTINGS.allowStudents = false`; the specs that
+  need a student's own number set it explicitly (A6's world, A7's panel spec); `migration-0014`, `gate.int` and A7's
+  settings DTO spec expect the new default.
 
 **A7's choices, accepted:**
 1. Second guardians (`portal_contacts`) are NOT affected by `allowGuardians`: the switch covers the record's
@@ -1721,8 +1729,7 @@ the notice; refresh 204 without a cookie; the link page posts `{token}` from `#t
 pair is A7's block; deleting a missing contact / block is 404 `not_found`; the guardian relation is the raw
 `guardian_relation` key (e.g. `father`); accept-notice is OWNER only (403 `portal_owner_only`); ≤ 4 contacts a student;
 `POST /api/portal-admin/links` → `{url, expiresAt, message}` (absolute, `#t=`, 24 h, one use, a new link ends the
-phone's earlier unused one). P1 — see «Retention» above; `portal_sessions.created_at` = the family's sign-in time; a
-superseded login link has `expires_at` = the time it was superseded.
+phone's earlier unused one); `allowStudents` is OFF by default (a center switches it on in the settings section).
 
 ### Phase 4 work-package ownership (exclusive; everything else read-only)
 | WP | Owns | Notes |
