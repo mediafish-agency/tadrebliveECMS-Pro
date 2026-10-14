@@ -124,8 +124,8 @@ Most students are under 18; the PDPL treats children's data as **sensitive data*
   the others; staff can end every device of one number (`portal:access`) or of the whole center (`portal:manage`).
 - **No enumeration.** Asking for a code answers the same, in the same time, for every number; the code is **delivered
   only when the number is linked to a student now**.
-- **Limits, counted in the database** (they survive restarts): per number 3 codes per 15 minutes and 6 per day; 5 checks
-  per code; 10 wrong codes in an hour lock the number for 60 minutes; per IP 60 code requests an hour, 60 failed checks
+- **Limits, counted in the database** (they survive restarts): per number and center 3 codes per 15 minutes and 6 per day (a
+  portal's requests never use up the number's codes on another center or for the platform's signup); 5 checks per code; 10 wrong codes in an hour lock the number for 60 minutes; per IP 60 code requests an hour, 60 failed checks
   an hour, 30 link redemptions an hour; per center a daily code budget (`daily_otp_cap`, 50 by default, never above the
   platform's per-center budget), with alerts.
 - **Hashing.** Code and phone HMACs; sha256 of link and refresh tokens; HMACs of user agent and IP. Nothing that could
