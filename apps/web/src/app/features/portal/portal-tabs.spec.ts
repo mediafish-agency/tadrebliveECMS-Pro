@@ -21,6 +21,12 @@ describe('the student page\'s tabs', () => {
     expect(moneyParts({ ...view(false), receipts: true })).toEqual({ balance: false, receipts: true });
   });
 
+  it('A7 as built: money off = no `balance` / `receipts` keys at all → no money tab', () => {
+    const { balance: _b, receipts: _r, ...noMoney } = view(true);
+    expect(portalTabs(noMoney as never)).not.toContain('money');
+    expect(moneyParts(noMoney as never)).toEqual({ balance: false, receipts: false });
+  });
+
   it('a section the center switched off has no tab; no sections → the overview alone', () => {
     expect(portalTabs(view(false, ['marks', 'lms']))).toEqual(['overview', 'attendance', 'results', 'exams', 'schedule']);
     expect(portalTabs(null)).toEqual(['overview']);

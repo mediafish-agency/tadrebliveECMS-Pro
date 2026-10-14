@@ -10,7 +10,7 @@ import { PortalInstall } from '../portal-install';
 import { PortalSession } from '../portal-session';
 import { PortalProblem } from '../ui/portal-problem';
 import { initials } from '../ui/portal-format';
-import { PortalHomeStore } from './portal-home.store';
+import { PortalHomeStore, type CardFigures } from './portal-home.store';
 
 /**
  * OWNER: W6 (Phase 4). /portal «الطلاب»: every student this number sees — one guardian sign-in lists every child —, a card
@@ -81,6 +81,7 @@ import { PortalHomeStore } from './portal-home.store';
                       <tui-icon class="go" icon="@tui.chevron-right" aria-hidden="true" />
                     </div>
                     <dl class="figs">
+                      @if (showRate(f)) {
                       <div class="fig">
                         <dt><tui-icon icon="@tui.clipboard-check" />{{ t('portal.overview.attendanceRate') }}</dt>
                         @switch (f.state) {
@@ -96,6 +97,8 @@ import { PortalHomeStore } from './portal-home.store';
                           @default { <dd class="small none">—</dd> }
                         }
                       </div>
+                      }
+                      @if (showNext(f)) {
                       <div class="fig">
                         <dt><tui-icon icon="@tui.calendar-clock" />{{ t('portal.overview.nextSession') }}</dt>
                         @switch (f.state) {
@@ -111,6 +114,7 @@ import { PortalHomeStore } from './portal-home.store';
                           @default { <dd class="small none">—</dd> }
                         }
                       </div>
+                      }
                     </dl>
                   </a>
                 </li>
@@ -196,6 +200,15 @@ export class PortalHomePage {
       this.i18n.lang();
       untracked(() => void this.store.load());
     });
+  }
+
+  /** A7 leaves the rate / the next session out when the center switched that section off */
+  protected showRate(f: CardFigures): boolean {
+    return f.state !== 'ready' || (f.o.attendanceRate !== undefined && f.o.sections?.attendance !== false);
+  }
+
+  protected showNext(f: CardFigures): boolean {
+    return f.state !== 'ready' || (f.o.nextSession !== undefined && f.o.sections?.schedule !== false);
   }
 
   protected initialsOf(c: PortalChild): string {

@@ -258,6 +258,27 @@ test.describe('A. the portal against the API mock', () => {
     await ctx.close();
   });
 
+  test('sections the center switched off: no tab, no figure, no request; another family\'s student is «غير متاح»', async ({ browser }) => {
+    const { ctx, page, m, errors } = await portal(browser, { noticeAccepted: 1, sections: { attendance: false, lms: false } });
+    await page.goto(`${origin}/portal/login`);
+    await signInWithCode(page, m);
+    await expect(page.getByTestId(TID.portal.child(101))).toBeVisible();
+    await expect(page.getByTestId(TID.portal.child(101))).not.toContainText('نسبة الحضور');
+    await page.getByTestId(TID.portal.child(101)).click();
+    await expect(page.getByTestId(TID.portal.nextSession)).toBeVisible();
+    await expect(page.getByTestId(TID.portal.attendanceRate)).toHaveCount(0);
+    await expect(page.getByTestId(TID.portal.tab('attendance'))).toHaveCount(0);
+    await expect(page.getByTestId(TID.portal.tab('lms'))).toHaveCount(0);
+    await expect(page.getByTestId(TID.portal.tab('money'))).toHaveCount(0);
+    expect(m.calls.filter((c) => /\/(attendance|lms|balance|receipts)$/.test(c.path))).toEqual([]);
+    // a student this number does not see: the neutral page, the way back
+    await page.goto(`${origin}/portal/s/999`);
+    await expect(page.getByText('بيانات هذا الطالب غير متاحة')).toBeVisible();
+    await shot(page, 'student-not-found-390');
+    expect(errors).toEqual([]);
+    await ctx.close();
+  });
+
   test('the head: the per-center manifest, the theme colour; English', async ({ browser }) => {
     const { ctx, page, m, errors } = await portal(browser, { noticeAccepted: 1, theme: { key: 'fresh' } }, { width: 1440, height: 900 }, 'en');
     await page.goto(`${origin}/portal/login`);

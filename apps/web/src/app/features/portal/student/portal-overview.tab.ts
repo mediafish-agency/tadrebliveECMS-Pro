@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TuiIcon } from '@taiga-ui/core';
 import { TID, type PortalOverview } from '@ecms/shared';
@@ -7,7 +7,8 @@ import { SECTION_STYLES } from './section-styles';
 
 /**
  * OWNER: W6 (Phase 4). «نظرة عامة»: the attendance rate of the results period (own groups; attended / marked) and the
- * next session (day, time 12-hour, group, subject, teacher's display name, room, lesson number). From PortalOverview.
+ * next session (day, time 12-hour, group, subject, teacher's display name, room, lesson number). From PortalOverview;
+ * a figure whose section the center switched off is absent from the answer and from the page.
  */
 @Component({
   selector: 'ecms-portal-overview-tab',
@@ -15,27 +16,34 @@ import { SECTION_STYLES } from './section-styles';
   template: `
     <div class="panel" *transloco="let t" [attr.data-testid]="TID.portal.section('overview')">
       <dl class="kpis">
-        <div class="kpi box" [attr.data-testid]="TID.portal.attendanceRate">
-          <dt><span class="kpi-ico" aria-hidden="true"><tui-icon icon="@tui.clipboard-check" /></span>{{ t('portal.overview.attendanceRate') }}</dt>
-          @if (o().attendanceRate !== null) {
-            <dd class="kpi-value"><bdi dir="ltr">{{ o().attendanceRate | num: 1 : 'percent' }}</bdi></dd>
-            <dd class="kpi-sub">{{ t('portal.overview.attended', { n: (o().attended | num), of: (o().marked | num) }) }}</dd>
-          } @else {
-            <dd class="kpi-none">{{ t('portal.overview.noAttendance') }}</dd>
-          }
-        </div>
-        <div class="kpi box" [attr.data-testid]="TID.portal.nextSession">
-          <dt><span class="kpi-ico" aria-hidden="true"><tui-icon icon="@tui.calendar-clock" /></span>{{ t('portal.overview.nextSession') }}</dt>
-          @if (o().nextSession; as n) {
-            <dd class="kpi-when">{{ n.date | appDate: 'weekday' }}</dd>
-            <dd class="kpi-sub"><bdi>{{ n.startTime | appDate: 'time' }} – {{ n.endTime | appDate: 'time' }}</bdi></dd>
-          } @else {
-            <dd class="kpi-none">{{ t('portal.overview.noNext') }}</dd>
-          }
-        </div>
+        @if (showAttendance()) {
+          <div class="kpi box" [attr.data-testid]="TID.portal.attendanceRate">
+            <dt><span class="kpi-ico" aria-hidden="true"><tui-icon icon="@tui.clipboard-check" /></span>{{ t('portal.overview.attendanceRate') }}</dt>
+            @if (o().attendanceRate !== null) {
+              <dd class="kpi-value"><bdi dir="ltr">{{ o().attendanceRate | num: 1 : 'percent' }}</bdi></dd>
+              <dd class="kpi-sub">{{ t('portal.overview.attended', { n: (o().attended | num), of: (o().marked | num) }) }}</dd>
+            } @else {
+              <dd class="kpi-none">{{ t('portal.overview.noAttendance') }}</dd>
+            }
+          </div>
+        }
+        @if (showNext()) {
+          <div class="kpi box" [attr.data-testid]="TID.portal.nextSession">
+            <dt><span class="kpi-ico" aria-hidden="true"><tui-icon icon="@tui.calendar-clock" /></span>{{ t('portal.overview.nextSession') }}</dt>
+            @if (o().nextSession; as n) {
+              <dd class="kpi-when">{{ n.date | appDate: 'weekday' }}</dd>
+              <dd class="kpi-sub"><bdi>{{ n.startTime | appDate: 'time' }} – {{ n.endTime | appDate: 'time' }}</bdi></dd>
+            } @else {
+              <dd class="kpi-none">{{ t('portal.overview.noNext') }}</dd>
+            }
+          </div>
+        }
       </dl>
 
-      @if (o().nextSession; as n) {
+      @if (!showAttendance() && !showNext()) {
+        <div class="box empty"><tui-icon icon="@tui.layout-dashboard" /><strong>{{ t('portal.overview.nothing') }}</strong></div>
+      }
+      @if (showNext() && o().nextSession; as n) {
         <section class="box next" aria-labelledby="portal-next-title">
           <h2 id="portal-next-title">{{ t('portal.overview.nextDetails') }}</h2>
           <dl class="facts">
@@ -74,4 +82,7 @@ import { SECTION_STYLES } from './section-styles';
 export class PortalOverviewTab {
   protected readonly TID = TID;
   readonly o = input.required<PortalOverview>();
+  /** A7 leaves a figure out when its section is off (attendance → the rate, schedule → the next session) */
+  protected readonly showAttendance = computed(() => this.o().attendanceRate !== undefined && this.o().sections?.attendance !== false);
+  protected readonly showNext = computed(() => this.o().nextSession !== undefined && this.o().sections?.schedule !== false);
 }

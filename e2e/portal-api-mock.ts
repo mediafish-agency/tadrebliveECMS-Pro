@@ -213,10 +213,9 @@ export function createPortalMock(o: PortalMockOptions): PortalMock {
 
 /** The sections the center shows (all on by default; money only with showMoney). */
 export function mockSections(m: PortalMock): PortalSectionsView {
-  return {
-    attendance: true, marks: true, results: true, exams: true, schedule: true, lms: true, ...m.opts.sections,
-    balance: m.opts.showMoney, receipts: m.opts.showMoney,
-  };
+  const on = { attendance: true, marks: true, results: true, exams: true, schedule: true, lms: true, ...m.opts.sections };
+  // A7 as built: money off = no `balance` / `receipts` keys at all
+  return (m.opts.showMoney ? { ...on, balance: true, receipts: true } : on) as PortalSectionsView;
 }
 
 /** Signs in on the mock's side (a new device). */
@@ -358,7 +357,13 @@ function answer(m: PortalMock, method: string, path: string, headers: Record<str
     const section = data[2]!;
     if (section !== 'overview' && (sections as unknown as Record<string, boolean>)[section] !== true) return err(404, 'portal_section_off');
     switch (section) {
-      case 'overview': return { status: 200, body: { student: st.child, sections, ...st.overview } satisfies PortalOverview };
+      case 'overview': {
+        // A7 as built: a figure whose section is off is left out
+        const o: Partial<PortalOverview> = { student: st.child, sections, ...st.overview };
+        if (!sections.attendance) delete o.attendanceRate;
+        if (!sections.schedule) delete o.nextSession;
+        return { status: 200, body: o };
+      }
       case 'attendance': {
         const page = Number(new URLSearchParams(headers['x-query'] ?? '').get('page') ?? 1) || 1;
         return { status: 200, body: { rows: st.attendance.slice((page - 1) * 50, page * 50), page, total: st.attendance.length } satisfies PortalAttendanceResponse };
@@ -380,7 +385,7 @@ export async function installPortalMock(target: BrowserContext | Page, m: Portal
   await target.route((url) => url.pathname === '/api/boot' || url.pathname.startsWith('/api/portal'), async (route: Route) => {
     const req = route.request();
     const url = new URL(req.url());
-    const headers = { ...req.headers(), 'x-query': url.search.slice(1) };
+    const headers: Record<string, string> = { ...req.headers(), 'x-query': url.search.slice(1) };
     let body: unknown = null;
     try {
       body = req.postData() ? req.postDataJSON() : null;
