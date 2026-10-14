@@ -24,7 +24,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { API, PORTAL_ERRORS, PORTAL_PROCESSOR_NOTICE, SITE_THEMES, TID, type PortalLoginLinkResponse } from '@ecms/shared';
+import { API, PORTAL_ERRORS, PORTAL_PRIVACY_NOTICE, PORTAL_PROCESSOR_NOTICE, SITE_THEMES, TID, renderPortalNotice, type PortalLoginLinkResponse } from '@ecms/shared';
 import { Api, centerAt, freshPage, otpCode, ownerApi, provisionCenter, setPlatformSetting, target, uniqueMobile, type Target } from './helpers/door.js';
 import { expectTextContains } from './helpers/ui.js';
 import { createPortalMock, installPortalMock, linkToken, type PortalMock, type PortalMockOptions } from './portal-api-mock.js';
@@ -127,7 +127,8 @@ test.describe('A. the portal against the API mock', () => {
 
     // first sign-in: the privacy notice before any data
     await expect(page.getByTestId(TID.portal.notice)).toBeVisible();
-    await expect(page.getByTestId(TID.portal.notice)).toContainText('مركز النور التعليمي هو المسؤول عن هذه البيانات');
+    // P1's current text, every paragraph (however many), the center's name filled in
+    for (const para of renderPortalNotice(PORTAL_PRIVACY_NOTICE, 'ar', m.config.center.nameAr)) await expect(page.getByTestId(TID.portal.notice)).toContainText(para);
     await shot(page, 'notice-390');
     expect(m.calls.filter((c) => isData(c.path))).toEqual([]);
     await page.getByTestId(TID.portal.noticeAccept).click();

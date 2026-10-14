@@ -110,7 +110,8 @@ interface PortalMock {
 
 function createMock(): PortalMock {
   const s: PortalSettingsDto = {
-    available: true, ...structuredClone(DEFAULT_PORTAL_SETTINGS), allowedStatuses: ['active'], platformOtpCap: 50, otpAvailable: false,
+    // this center lets students sign in with their own numbers (off by default): the panel's second row is one
+    available: true, ...structuredClone(DEFAULT_PORTAL_SETTINGS), allowStudents: true, allowedStatuses: ['active'], platformOtpCap: 50, otpAvailable: false,
     processorNotice: { current: PORTAL_PROCESSOR_NOTICE.version, acceptedVersion: null, acceptedAt: null, acceptedBy: null },
     privacyNoticeVersion: 1, portalUrl: `${center.url}/portal`, updatedAt: null,
   } as PortalSettingsDto;
