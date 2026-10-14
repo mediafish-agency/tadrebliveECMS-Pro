@@ -1,76 +1,129 @@
 /**
- * Staff management of the portal (A7 fills the bodies; p4-0 fixed the paths, methods, gates and permissions; W7 builds
- * the screens). @PortalStaff(): 404 portal_disabled unless the platform made the portal available to the center.
+ * Staff management of the portal (A7; p4-0 fixed the paths, methods, gates and permissions; W7 builds the screens).
+ * @PortalStaff(): 404 portal_disabled unless the platform made the portal available to the center.
  *   GET    settings                portal:access  PortalSettingsDto
  *   PUT    settings                portal:manage  PortalSettingsWrite → PortalSettingsDto (enabled: true → 409
  *                                                 portal_processor_notice_required unless the current notice is
  *                                                 accepted; a change of `enabled` queues the center's site refresh)
  *   POST   settings/accept-notice  portal:manage  PortalAcceptNoticeRequest → PortalSettingsDto (the center OWNER only:
- *                                                 403 portal_owner_only; version = PORTAL_PROCESSOR_NOTICE.version)
+ *                                                 403 portal_owner_only; version = PORTAL_PROCESSOR_NOTICE.version, else
+ *                                                 409 portal_processor_notice_required)
  *   GET    students/:id            portal:access  PortalStudentAccessDto: the student page's «البوابة» panel
- *   POST   contacts                portal:access  PortalContactCreate → PortalContactDto
- *   DELETE contacts/:id            portal:access  204
- *   POST   blocks                  portal:access  PortalBlockCreate → PortalBlockDto
- *   DELETE blocks/:id              portal:access  204
- * Teacher-limited users never pass (canManagePortal / canManagePortalAccess in the bodies).
+ *   POST   contacts                portal:access  PortalContactCreate → PortalContactDto (404 portal_student_not_found,
+ *                                                 409 portal_contact_exists, 422 portal_contacts_full / invalid phone)
+ *   DELETE contacts/:id            portal:access  204 (404 not_found)
+ *   POST   blocks                  portal:access  PortalBlockCreate → PortalBlockDto (idempotent)
+ *   DELETE blocks/:id              portal:access  204 (404 not_found)
+ * Teacher-limited users never pass (canManagePortal / canManagePortalAccess: 403 forbidden). Every change is audited;
+ * the writes are untagged (a read_only center refuses them with 402, like every staff write).
  */
-import { Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, ParseIntPipe, Post, Put } from '@nestjs/common';
+import {
+  canManagePortal, canManagePortalAccess, PortalAcceptNoticeSchema, PortalBlockCreateSchema, PortalContactCreateSchema, PortalSettingsWriteSchema,
+  type PortalBlockDto, type PortalContactDto, type PortalSettingsDto, type PortalStudentAccessDto,
+} from '@ecms/shared';
+import type { z } from 'zod';
 import { Can, PortalStaff } from '../../auth/decorators.js';
-import { portalNotImplemented } from '../not-implemented.js';
+import { OtpService } from '../../commerce/otp/otp.service.js';
+import { getSetting } from '../../commerce/settings/platform-settings.js';
+import { ZodPipe } from '../../core/http/zod.pipe.js';
+import { ctx, currentTenant, currentUser, runInTx, type AuthUser } from '../../core/tenancy/tenant-context.js';
+import { loadPortalSettings } from '../portal-state.js';
+import {
+  acceptProcessorNotice, addBlock, addContact, removeBlock, removeContact, saveSettings, settingsDto, studentAccess, type PortalSettingsEnv,
+} from './portal-admin.service.js';
+
+const forbidden = (permission: string) => new ForbiddenException({ code: 'forbidden', details: { permission } });
+
+/** portal:manage, never a teacher-limited user. */
+function managerOnly(): AuthUser {
+  const u = currentUser();
+  if (!canManagePortal(u)) throw forbidden('portal:manage');
+  return u;
+}
+
+/** portal:access, never a teacher-limited user. */
+function accessManager(): AuthUser {
+  const u = currentUser();
+  if (!canManagePortalAccess(u)) throw forbidden('portal:access');
+  return u;
+}
 
 @PortalStaff()
 @Controller('api/portal-admin')
 export class PortalAdminController {
+  constructor(private readonly otp: OtpService) {}
+
   @Can('portal:access')
   @Get('settings')
-  settings(): never {
-    throw portalNotImplemented();
+  async settings(): Promise<PortalSettingsDto> {
+    accessManager();
+    const e = await this.env();
+    return runInTx((tx) => settingsDto(tx, e));
   }
 
   @Can('portal:manage')
   @Put('settings')
-  saveSettings(): never {
-    throw portalNotImplemented();
+  async saveSettings(@Body(new ZodPipe(PortalSettingsWriteSchema)) body: z.infer<typeof PortalSettingsWriteSchema>): Promise<PortalSettingsDto> {
+    const u = managerOnly();
+    return saveSettings(currentTenant().id, body, { userId: u.id }, await this.env());
   }
 
   @Can('portal:manage')
   @Post('settings/accept-notice')
   @HttpCode(200)
-  acceptNotice(): never {
-    throw portalNotImplemented();
+  async acceptNotice(@Body(new ZodPipe(PortalAcceptNoticeSchema)) body: z.infer<typeof PortalAcceptNoticeSchema>): Promise<PortalSettingsDto> {
+    const u = managerOnly();
+    return acceptProcessorNotice(body.version, { userId: u.id, isOwner: u.isOwner }, await this.env());
   }
 
   @Can('portal:access')
   @Get('students/:id')
-  student(@Param('id', ParseIntPipe) _id: number): never {
-    throw portalNotImplemented();
+  async student(@Param('id', ParseIntPipe) id: number): Promise<PortalStudentAccessDto> {
+    const u = accessManager();
+    // one connection for the panel's reads (and one snapshot)
+    return runInTx(async (tx) => {
+      const settings = await loadPortalSettings(tx);
+      if (!settings) throw new Error('portal_settings: the singleton is missing');
+      return studentAccess(tx, id, settings, { otpAvailable: this.otp.deliveryAvailable(), canManage: canManagePortal(u) });
+    });
   }
 
   @Can('portal:access')
   @Post('contacts')
   @HttpCode(200)
-  addContact(): never {
-    throw portalNotImplemented();
+  addContact(@Body(new ZodPipe(PortalContactCreateSchema)) body: z.infer<typeof PortalContactCreateSchema>): Promise<PortalContactDto> {
+    const u = accessManager();
+    return addContact(body, { userId: u.id });
   }
 
   @Can('portal:access')
   @Delete('contacts/:id')
   @HttpCode(204)
-  removeContact(@Param('id', ParseIntPipe) _id: number): never {
-    throw portalNotImplemented();
+  async removeContact(@Param('id', ParseIntPipe) id: number): Promise<void> {
+    const u = accessManager();
+    await removeContact(id, { userId: u.id });
   }
 
   @Can('portal:access')
   @Post('blocks')
   @HttpCode(200)
-  block(): never {
-    throw portalNotImplemented();
+  block(@Body(new ZodPipe(PortalBlockCreateSchema)) body: z.infer<typeof PortalBlockCreateSchema>): Promise<PortalBlockDto> {
+    const u = accessManager();
+    return addBlock(body, { userId: u.id });
   }
 
   @Can('portal:access')
   @Delete('blocks/:id')
   @HttpCode(204)
-  unblock(@Param('id', ParseIntPipe) _id: number): never {
-    throw portalNotImplemented();
+  async unblock(@Param('id', ParseIntPipe) id: number): Promise<void> {
+    const u = accessManager();
+    await removeBlock(id, { userId: u.id });
+  }
+
+  /** The platform's per-center OTP budget, the delivery state and the request's host (the settings DTO). */
+  private async env(): Promise<PortalSettingsEnv> {
+    const otp = await getSetting('otp');
+    return { platformOtpCap: otp.budgets.portalPerCenterDaily, otpAvailable: this.otp.deliveryAvailable(), host: ctx().host };
   }
 }
