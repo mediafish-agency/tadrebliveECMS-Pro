@@ -95,7 +95,7 @@ const KIND_ICONS: Record<AverageKind, string> = { recitation: '@tui.mic', homewo
     .sub-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
     .sub-head { display: flex; align-items: center; gap: 12px; }
     .sub-ico { display: grid; place-items: center; inline-size: 40px; block-size: 40px; border-radius: var(--ecms-radius-m); flex: none;
-      background: var(--portal-primary-tint, var(--ecms-surface-2)); color: var(--portal-primary-text, var(--ecms-text)); tui-icon { font-size: 20px; } }
+      background: var(--portal-primary-tint, var(--ecms-surface-2)); color: var(--portal-primary-on-tint, var(--ecms-text)); tui-icon { font-size: 20px; } }
     .sub-titles { min-inline-size: 0; h3 { margin: 0; font: var(--ecms-font-heading); } p { margin: 0; color: var(--ecms-text-2); font-size: 13px; } }
     h4 { margin: 4px 0 0; font: var(--ecms-font-label); color: var(--ecms-text-2); }
     .kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }

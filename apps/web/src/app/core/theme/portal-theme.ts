@@ -107,6 +107,9 @@ export function portalThemeVars(t: CenterThemeTokens): Record<string, string> {
   const font = PORTAL_FONT_STACKS[t.fontPair];
   const weight = DISPLAY_WEIGHT[t.fontPair];
   const link = readablePrimary(t.primary, t.surface, t.ink);
+  // the primary's 9% tint (avatars, icon tiles) and the primary as text on it, AA there too
+  const tint = mixHex(t.surface, t.primary, 0.09);
+  const onTint = readablePrimary(t.primary, tint, t.ink);
   const header = t.headerStyle === 'brand'
     ? { bg: t.primary, ink: t.onPrimary, line: 'transparent' }
     : t.headerStyle === 'light'
@@ -186,7 +189,8 @@ export function portalThemeVars(t: CenterThemeTokens): Record<string, string> {
     '--portal-primary': t.primary,
     '--portal-on-primary': t.onPrimary,
     '--portal-primary-text': link,
-    '--portal-primary-tint': `color-mix(in srgb, ${t.primary} 9%, ${t.surface})`,
+    '--portal-primary-tint': tint,
+    '--portal-primary-on-tint': onTint,
     '--portal-accent': t.accent,
     '--portal-on-accent': t.onAccent,
     '--portal-accent-tint': `color-mix(in srgb, ${t.accent} 14%, ${t.surface})`,

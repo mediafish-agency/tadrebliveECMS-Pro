@@ -244,8 +244,8 @@ function me(m: PortalMock): PortalMe {
 
 const err = (status: number, code: string, details?: Record<string, unknown>) => ({ status, body: { statusCode: status, code, message: code, ...(details ? { details } : {}) } });
 
-/** The answer of one API call (status + JSON body; 204 = no body). */
-function answer(m: PortalMock, method: string, path: string, headers: Record<string, string>, body: unknown): { status: number; body?: unknown; type?: string } {
+/** The answer of one API call (status + JSON body; 204 = no body). Also used by e2e/portal-mock-server.ts. */
+export function answer(m: PortalMock, method: string, path: string, headers: Record<string, string>, body: unknown): { status: number; body?: unknown; type?: string } {
   const bootFlags = { available: true, enabled: m.opts.open };
   if (path === '/api/boot') {
     const boot: BootResponse = {

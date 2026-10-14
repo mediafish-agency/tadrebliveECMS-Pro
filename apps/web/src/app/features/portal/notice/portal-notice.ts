@@ -58,7 +58,7 @@ import { PortalMessagePipe } from '../ui/portal-message.pipe';
     }
     .head { display: flex; gap: 12px; align-items: flex-start; }
     .ico { display: grid; place-items: center; flex: none; inline-size: 44px; block-size: 44px; border-radius: var(--ecms-radius-m);
-      background: var(--portal-primary-tint, var(--ecms-surface-2)); color: var(--portal-primary-text, var(--ecms-text)); tui-icon { font-size: 22px; } }
+      background: var(--portal-primary-tint, var(--ecms-surface-2)); color: var(--portal-primary-on-tint, var(--ecms-text)); tui-icon { font-size: 22px; } }
     h1 { margin: 0; font: var(--ecms-font-title); }
     .lead { margin: 4px 0 0; color: var(--ecms-text-2); }
     .text { margin-block: 16px; padding: 4px 16px; border-radius: var(--ecms-radius-m); background: var(--ecms-surface-2); }

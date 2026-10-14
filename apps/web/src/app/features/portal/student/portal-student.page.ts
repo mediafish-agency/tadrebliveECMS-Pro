@@ -119,7 +119,7 @@ const TAB_LOADERS: Readonly<Record<Exclude<PortalTabKey, 'overview'>, () => Prom
 
     .head { display: flex; align-items: center; gap: 14px; padding: 16px; min-inline-size: 0; }
     .avatar { display: grid; place-items: center; flex: none; inline-size: 56px; block-size: 56px; border-radius: 50%;
-      background: var(--portal-primary-tint, var(--ecms-surface-2)); color: var(--portal-primary-text, var(--ecms-text)); font-weight: 700; font-size: 20px; }
+      background: var(--portal-primary-tint, var(--ecms-surface-2)); color: var(--portal-primary-on-tint, var(--ecms-text)); font-weight: 700; font-size: 20px; }
     .grow { flex: 1 1 auto; min-inline-size: 0; display: flex; flex-direction: column; gap: 4px; }
     h1 { margin: 0; font: var(--ecms-font-title); overflow-wrap: anywhere; }
     .meta { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; color: var(--ecms-text-2); font-size: 13px;

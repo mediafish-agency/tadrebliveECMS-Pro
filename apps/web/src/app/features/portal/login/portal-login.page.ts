@@ -161,7 +161,7 @@ import { PortalLoginStore } from './portal-login.store';
     .off .note { align-self: stretch; text-align: start; }
     .off p { margin: 8px 0 0; color: var(--ecms-text-2); line-height: 1.7; }
     .off-ico { display: grid; place-items: center; inline-size: 56px; block-size: 56px; margin-block-start: 8px; border-radius: 18px;
-      background: var(--portal-primary-tint, var(--ecms-surface-2)); color: var(--portal-primary-text, var(--ecms-text)); tui-icon { font-size: 26px; } }
+      background: var(--portal-primary-tint, var(--ecms-surface-2)); color: var(--portal-primary-on-tint, var(--ecms-text)); tui-icon { font-size: 26px; } }
     .steps { margin: 16px 0 0; padding-inline-start: 1.25em; text-align: start; line-height: 1.8; align-self: stretch; }
     @media (min-width: 600px) { .card { padding: 36px 32px; } }
   `,

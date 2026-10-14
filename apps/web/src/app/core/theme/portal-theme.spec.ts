@@ -22,6 +22,7 @@ describe('the portal\'s center theme (the website\'s tokens)', () => {
       expect(v['--tui-background-accent-2']).toBe(t.primary);
       expect(v['--tui-text-primary-on-accent-2']).toBe(t.onPrimary);
       expect(contrast(v['--tui-text-action']!, t.surface)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(v['--portal-primary-on-tint']!, v['--portal-primary-tint']!)).toBeGreaterThanOrEqual(4.5);
       expect(v['--tui-typography-family-text']).toBe(SITE_FONT_STACKS[t.fontPair].stack);
       expect(v['--ecms-font-heading']).toContain(SITE_FONT_STACKS[t.fontPair].stack);
       expect(portalThemeLook(t)).toEqual({ header: SITE_THEMES[key].headerStyle, buttons: SITE_THEMES[key].buttonShape, shadow: SITE_THEMES[key].shadow, font: t.fontPair });

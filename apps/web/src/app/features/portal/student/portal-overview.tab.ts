@@ -64,7 +64,7 @@ import { SECTION_STYLES } from './section-styles';
     .kpi { display: flex; flex-direction: column; gap: 4px; padding: 16px; min-inline-size: 0; }
     dt { display: flex; align-items: center; gap: 8px; color: var(--ecms-text-2); font: var(--ecms-font-label); }
     .kpi-ico { display: grid; place-items: center; inline-size: 32px; block-size: 32px; border-radius: var(--ecms-radius-m);
-      background: var(--portal-primary-tint, var(--ecms-surface-2)); color: var(--portal-primary-text, var(--ecms-text)); tui-icon { font-size: 18px; } }
+      background: var(--portal-primary-tint, var(--ecms-surface-2)); color: var(--portal-primary-on-tint, var(--ecms-text)); tui-icon { font-size: 18px; } }
     dd { margin: 0; }
     .kpi-value { font: var(--ecms-font-kpi); font-variant-numeric: tabular-nums; color: var(--ecms-text); margin-block-start: 4px; }
     .kpi-when { font-size: 18px; font-weight: 600; margin-block-start: 6px; }

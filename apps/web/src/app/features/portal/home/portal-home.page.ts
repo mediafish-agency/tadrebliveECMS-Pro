@@ -30,30 +30,15 @@ import { PortalHomeStore, type CardFigures } from './portal-home.store';
         }
       </header>
 
-      @if (install.hint(); as hint) {
-        <aside class="install" [attr.data-testid]="TID.portal.installHint" [attr.data-kind]="hint">
-          <span class="install-ico" aria-hidden="true"><tui-icon icon="@tui.square-plus" /></span>
-          <div class="install-text">
-            <strong>{{ t('portal.install.title') }}</strong>
-            <span>{{ t(hint === 'ios' ? 'portal.install.ios' : 'portal.install.text') }}</span>
-          </div>
-          <div class="install-actions">
-            @if (hint === 'prompt') {
-              <button tuiButton type="button" appearance="secondary" size="s" (click)="install.install()">{{ t('portal.install.action') }}</button>
-            }
-            <button tuiButton type="button" appearance="flat" size="s" (click)="install.dismiss()">{{ t('portal.install.dismiss') }}</button>
-          </div>
-        </aside>
-      }
-
       @switch (store.state()) {
         @case ('loading') {
           <div class="cards" aria-busy="true" [attr.aria-label]="t('portal.loading')">
             @for (i of [0, 1]; track i) {
               <div class="card sk-card">
-                <span class="sk sk-avatar" [tuiSkeleton]="true"></span>
-                <span class="sk sk-line" [tuiSkeleton]="true">—</span>
-                <span class="sk sk-line short" [tuiSkeleton]="true">—</span>
+                <div class="who">
+                  <span class="sk sk-avatar" [tuiSkeleton]="true"></span>
+                  <div class="names"><span class="sk sk-line" [tuiSkeleton]="true">—</span><span class="sk sk-line short" [tuiSkeleton]="true">—</span></div>
+                </div>
                 <span class="sk sk-block" [tuiSkeleton]="true">—</span>
               </div>
             }
@@ -129,6 +114,22 @@ import { PortalHomeStore, type CardFigures } from './portal-home.store';
           }
         }
       }
+      @if (install.hint(); as hint) {
+        <aside class="install" [attr.data-testid]="TID.portal.installHint" [attr.data-kind]="hint">
+          <span class="install-ico" aria-hidden="true"><tui-icon icon="@tui.square-plus" /></span>
+          <div class="install-text">
+            <strong>{{ t('portal.install.title') }}</strong>
+            <span>{{ t(hint === 'ios' ? 'portal.install.ios' : 'portal.install.text') }}</span>
+          </div>
+          <div class="install-actions">
+            @if (hint === 'prompt') {
+              <button tuiButton type="button" appearance="secondary" size="s" (click)="install.install()">{{ t('portal.install.action') }}</button>
+            }
+            <button tuiButton type="button" appearance="flat" size="s" (click)="install.dismiss()">{{ t('portal.install.dismiss') }}</button>
+          </div>
+        </aside>
+      }
+
     </section>
   `,
   styles: `
@@ -138,10 +139,11 @@ import { PortalHomeStore, type CardFigures } from './portal-home.store';
     .me { margin: 4px 0 0; color: var(--ecms-text-2); font-size: 13px; }
     .num { font-variant-numeric: tabular-nums; }
 
-    .install { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-block-end: 16px; padding: 12px 14px; background: var(--ecms-surface);
+    /* below the cards: an offer that arrives late never pushes the page down */
+    .install { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-block-start: 16px; padding: 12px 14px; background: var(--ecms-surface);
       border-radius: var(--portal-card-radius, var(--ecms-radius-l)); box-shadow: var(--portal-card-shadow, var(--ecms-elevation-1)); }
     .install-ico { display: grid; place-items: center; inline-size: 36px; block-size: 36px; border-radius: var(--ecms-radius-m); flex: none;
-      background: var(--portal-primary-tint, var(--ecms-surface-2)); color: var(--portal-primary-text, var(--ecms-text)); tui-icon { font-size: 20px; } }
+      background: var(--portal-primary-tint, var(--ecms-surface-2)); color: var(--portal-primary-on-tint, var(--ecms-text)); tui-icon { font-size: 20px; } }
     .install-text { display: flex; flex-direction: column; flex: 1 1 14rem; min-inline-size: 0; font-size: 13px; line-height: 1.6; strong { font-weight: 600; } }
     .install-actions { display: flex; gap: 4px; margin-inline-start: auto; }
 
@@ -154,7 +156,7 @@ import { PortalHomeStore, type CardFigures } from './portal-home.store';
     .child:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: 2px; }
     .who { display: flex; align-items: center; gap: 12px; min-inline-size: 0; }
     .avatar { display: grid; place-items: center; flex: none; inline-size: 48px; block-size: 48px; border-radius: 50%;
-      background: var(--portal-primary-tint, var(--ecms-surface-2)); color: var(--portal-primary-text, var(--ecms-text)); font-weight: 700; font-size: 17px; }
+      background: var(--portal-primary-tint, var(--ecms-surface-2)); color: var(--portal-primary-on-tint, var(--ecms-text)); font-weight: 700; font-size: 17px; }
     .names { flex: 1 1 auto; min-inline-size: 0; }
     .name { margin: 0; font: var(--ecms-font-heading); font-size: 17px; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
     .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: 2px 0 0; color: var(--ecms-text-2); font-size: 13px; }
@@ -169,12 +171,12 @@ import { PortalHomeStore, type CardFigures } from './portal-home.store';
     .small { font-size: 12px; color: var(--ecms-text-2); overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
     .none { color: var(--ecms-text-3); white-space: normal; }
 
-    .sk-card { gap: 10px; }
+    .sk-card .names { display: flex; flex-direction: column; gap: 8px; }
     .sk { display: block; border-radius: var(--ecms-radius-s); }
     .sk-avatar { inline-size: 48px; block-size: 48px; border-radius: 50%; }
     .sk-line { block-size: 18px; inline-size: 60%; }
     .sk-line.short { inline-size: 35%; }
-    .sk-block { block-size: 64px; }
+    .sk-block { block-size: 88px; }
     .sk-fig { block-size: 24px; inline-size: 70%; }
 
     .empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 32px 16px; text-align: center; background: var(--ecms-surface);
