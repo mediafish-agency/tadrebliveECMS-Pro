@@ -1,20 +1,14 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiSkeleton } from '@taiga-ui/kit';
 import { TID, type PortalSessionDto } from '@ecms/shared';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
-import { PortalApi } from '../portal-api';
-import { loadProblem, portalMessage, type LoadProblem, type PortalMessage } from '../portal-errors';
 import { PortalSession } from '../portal-session';
 import { PortalMessagePipe } from '../ui/portal-message.pipe';
 import { PortalProblem } from '../ui/portal-problem';
-
-/** A device's icon from its label («Chrome على Android», «Safari على iPhone», «Edge على Windows»). */
-export function deviceIcon(label: string | null): string {
-  return label && /windows|mac|linux|chrome ?os/i.test(label) && !/android|iphone|ipad/i.test(label) ? '@tui.monitor' : '@tui.smartphone';
-}
+import { PortalDevicesStore, deviceIcon } from './portal-devices.store';
 
 /**
  * OWNER: W6 (Phase 4). /portal/devices «الأجهزة»: the devices signed in with this number (one per refresh family; at
@@ -35,17 +29,17 @@ export function deviceIcon(label: string | null): string {
         }
       </header>
 
-      @if (done(); as msg) { <p class="note ok" role="status"><tui-icon icon="@tui.circle-check" />{{ t(msg) }}</p> }
-      @if (error(); as err) { <p class="note bad" role="alert"><tui-icon icon="@tui.circle-alert" />{{ err | portalMessage }}</p> }
+      @if (store.done(); as msg) { <p class="note ok" role="status"><tui-icon icon="@tui.circle-check" />{{ t(msg) }}</p> }
+      @if (store.error(); as err) { <p class="note bad" role="alert"><tui-icon icon="@tui.circle-alert" />{{ err | portalMessage }}</p> }
 
-      @switch (state()) {
+      @switch (store.state()) {
         @case ('loading') {
           <div class="box list" aria-busy="true">@for (i of [0, 1]; track i) { <span class="sk sk-row" [tuiSkeleton]="true"></span> }</div>
         }
-        @case ('failed') { <div class="box"><ecms-portal-problem [problem]="problem()" (retry)="load()" /></div> }
+        @case ('failed') { <div class="box"><ecms-portal-problem [problem]="store.problem()" (retry)="store.load()" /></div> }
         @default {
           <ul class="box list" role="list">
-            @for (d of sessions(); track d.id) {
+            @for (d of store.sessions(); track d.id) {
               <li class="device" [attr.data-testid]="TID.portal.device(d.id)" [attr.data-current]="d.current || null">
                 <span class="dev-ico" aria-hidden="true"><tui-icon [icon]="iconOf(d)" /></span>
                 <div class="dev-main">
@@ -56,30 +50,30 @@ export function deviceIcon(label: string | null): string {
                   @if (d.lastUsedAt) { <span class="dev-sub">{{ t('portal.devices.lastUsed') }} <bdi>{{ d.lastUsedAt | appDate: 'datetime' }}</bdi></span> }
                 </div>
                 @if (!d.current) {
-                  <button tuiButton type="button" appearance="secondary-destructive" size="s" [loading]="busy() === d.id" [disabled]="busy() !== null"
-                          (click)="endOne(d)" [attr.data-testid]="TID.portal.deviceEnd(d.id)">{{ t('portal.logout') }}</button>
+                  <button tuiButton type="button" appearance="secondary-destructive" size="s" [loading]="store.busy() === d.id" [disabled]="store.busy() !== null"
+                          (click)="store.endOne(d.id)" [attr.data-testid]="TID.portal.deviceEnd(d.id)">{{ t('portal.logout') }}</button>
                 }
               </li>
             }
           </ul>
 
-          <div class="actions">
-            @if (others().length) {
+          <div class="btns">
+            @if (store.others().length) {
               @if (confirming()) {
                 <div class="confirm" role="group" aria-labelledby="portal-end-others-q">
                   <p id="portal-end-others-q">{{ t('portal.devices.confirm') }}</p>
                   <div class="confirm-actions">
-                    <button tuiButton type="button" appearance="primary-destructive" size="m" [loading]="busy() === 'others'" (click)="endOthers()"
+                    <button tuiButton type="button" appearance="primary-destructive" size="m" [loading]="store.busy() === 'others'" (click)="endOthers()"
                             [attr.data-testid]="TID.portal.endOthers">{{ t('portal.devices.confirmAction') }}</button>
-                    <button tuiButton type="button" appearance="flat" size="m" [disabled]="busy() !== null" (click)="confirming.set(false)">{{ t('portal.cancel') }}</button>
+                    <button tuiButton type="button" appearance="flat" size="m" [disabled]="store.busy() !== null" (click)="confirming.set(false)">{{ t('portal.cancel') }}</button>
                   </div>
                 </div>
               } @else {
-                <button tuiButton type="button" appearance="secondary" size="m" iconStart="@tui.log-out" [disabled]="busy() !== null" (click)="confirming.set(true)"
+                <button tuiButton type="button" appearance="secondary" size="m" iconStart="@tui.log-out" [disabled]="store.busy() !== null" (click)="confirming.set(true)"
                         [attr.data-testid]="TID.portal.endOthers">{{ t('portal.devices.endOthers') }}</button>
               }
             }
-            <button tuiButton type="button" appearance="flat" size="m" iconStart="@tui.log-out" [disabled]="busy() !== null" (click)="logout()">
+            <button tuiButton type="button" appearance="flat" size="m" iconStart="@tui.log-out" [disabled]="store.busy() !== null" (click)="store.logout()">
               {{ t('portal.devices.logoutHere') }}</button>
           </div>
         }
@@ -106,8 +100,8 @@ export function deviceIcon(label: string | null): string {
     .dev-name { font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
     .current { padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 20px; background: var(--ecms-ok-bg); color: var(--ecms-ok); }
     .dev-sub { color: var(--ecms-text-2); font-size: 12px; }
-    .actions { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
-    @media (min-width: 600px) { .actions { flex-direction: row; flex-wrap: wrap; align-items: center; } }
+    .btns { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+    @media (min-width: 600px) { .btns { flex-direction: row; flex-wrap: wrap; align-items: center; } }
     .confirm { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: var(--ecms-radius-m); background: var(--ecms-bad-bg); }
     .confirm p { margin: 0; color: var(--ecms-text); font-weight: 500; }
     .confirm-actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -118,77 +112,24 @@ export function deviceIcon(label: string | null): string {
     .sk { display: block; border-radius: var(--ecms-radius-s); }
     .sk-row { block-size: 44px; margin-block: 14px; }
   `,
+  providers: [PortalDevicesStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PortalDevicesPage {
   protected readonly TID = TID;
   protected readonly session = inject(PortalSession);
-  private readonly api = inject(PortalApi);
-
-  protected readonly state = signal<'loading' | 'ready' | 'failed'>('loading');
-  protected readonly problem = signal<LoadProblem>('error');
-  protected readonly sessions = signal<PortalSessionDto[]>([]);
-  protected readonly others = computed(() => this.sessions().filter((s) => !s.current));
-  /** the action in flight: a device id, 'others', or none */
-  protected readonly busy = signal<number | 'others' | null>(null);
+  protected readonly store = inject(PortalDevicesStore);
   protected readonly confirming = signal(false);
-  protected readonly error = signal<PortalMessage | null>(null);
-  /** the confirmation of the last action (an i18n key) */
-  protected readonly done = signal<string | null>(null);
 
   constructor() {
-    void this.load();
-  }
-
-  protected async load(): Promise<void> {
-    this.state.set(this.sessions().length ? 'ready' : 'loading');
-    try {
-      this.sessions.set(await this.api.sessions());
-      this.state.set('ready');
-    } catch (e) {
-      this.problem.set(loadProblem(e));
-      this.state.set('failed');
-    }
+    void this.store.load();
   }
 
   protected iconOf(d: PortalSessionDto): string {
     return deviceIcon(d.deviceLabel);
   }
 
-  protected async endOne(d: PortalSessionDto): Promise<void> {
-    if (this.busy() !== null) return;
-    this.busy.set(d.id);
-    this.error.set(null);
-    this.done.set(null);
-    try {
-      await this.api.endSession(d.id);
-      this.sessions.update((all) => all.filter((s) => s.id !== d.id));
-      this.done.set('portal.devices.endedOne');
-    } catch (e) {
-      this.error.set(portalMessage(e));
-    } finally {
-      this.busy.set(null);
-    }
-  }
-
   protected async endOthers(): Promise<void> {
-    if (this.busy() !== null) return;
-    this.busy.set('others');
-    this.error.set(null);
-    this.done.set(null);
-    try {
-      await this.api.endOtherSessions();
-      this.sessions.update((all) => all.filter((s) => s.current));
-      this.confirming.set(false);
-      this.done.set('portal.devices.endedOthers');
-    } catch (e) {
-      this.error.set(portalMessage(e));
-    } finally {
-      this.busy.set(null);
-    }
-  }
-
-  protected async logout(): Promise<void> {
-    await this.session.logout();
+    if (await this.store.endOthers()) this.confirming.set(false);
   }
 }

@@ -59,11 +59,11 @@ const METHODS = new Set(['cash', 'vodafone_cash', 'instapay', 'bank_transfer', '
                         <span class="row-sub">
                           <span>{{ r.date | appDate }}</span>
                           <span>{{ t('portal.money.method.' + method(r.method)) }}</span>
-                          @if (r.state === 'void') { <span class="chip plain tone-bad">{{ t('portal.money.void') }}</span> }
                         </span>
                       </div>
                       <div class="row-end">
                         <span class="amount num">{{ r.amount | money }}</span>
+                        @if (r.state === 'void') { <span class="chip plain tone-bad">{{ t('portal.money.void') }}</span> }
                         <a class="open" [href]="r.receiptUrl" target="_blank" rel="noopener noreferrer">{{ t('portal.money.open') }}<tui-icon icon="@tui.external-link" /></a>
                       </div>
                     </li>

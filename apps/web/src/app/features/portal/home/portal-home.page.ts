@@ -1,19 +1,16 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import { TuiSkeleton } from '@taiga-ui/kit';
-import { TID, type PortalChild, type PortalOverview } from '@ecms/shared';
+import { TID, type PortalChild } from '@ecms/shared';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
 import { I18nService } from '../../../core/i18n/i18n.service';
-import { PortalData } from '../portal-data';
-import { loadProblem, type LoadProblem } from '../portal-errors';
 import { PortalInstall } from '../portal-install';
 import { PortalSession } from '../portal-session';
 import { PortalProblem } from '../ui/portal-problem';
 import { initials } from '../ui/portal-format';
-
-type CardFigures = { state: 'loading' } | { state: 'ready'; o: PortalOverview } | { state: 'failed' };
+import { PortalHomeStore } from './portal-home.store';
 
 /**
  * OWNER: W6 (Phase 4). /portal «الطلاب»: every student this number sees — one guardian sign-in lists every child —, a card
@@ -49,7 +46,7 @@ type CardFigures = { state: 'loading' } | { state: 'ready'; o: PortalOverview } 
         </aside>
       }
 
-      @switch (state()) {
+      @switch (store.state()) {
         @case ('loading') {
           <div class="cards" aria-busy="true" [attr.aria-label]="t('portal.loading')">
             @for (i of [0, 1]; track i) {
@@ -63,13 +60,13 @@ type CardFigures = { state: 'loading' } | { state: 'ready'; o: PortalOverview } 
           </div>
         }
         @case ('failed') {
-          <ecms-portal-problem [problem]="problem()" (retry)="load(true)" />
+          <ecms-portal-problem [problem]="store.problem()" (retry)="store.load(true)" />
         }
         @default {
-          @if (children().length) {
+          @if (store.children().length) {
             <ul class="cards" role="list">
-              @for (c of children(); track c.id) {
-                @let f = figures()[c.id] ?? { state: 'loading' };
+              @for (c of store.children(); track c.id) {
+                @let f = store.figures()[c.id] ?? { state: 'loading' };
                 <li>
                   <a class="card child" [routerLink]="['/portal/s', c.id]" [attr.data-testid]="TID.portal.child(c.id)">
                     <div class="who">
@@ -163,7 +160,7 @@ type CardFigures = { state: 'loading' } | { state: 'ready'; o: PortalOverview } 
     .fig { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; padding: 10px 12px; border-radius: var(--ecms-radius-m); background: var(--ecms-surface-2); }
     dt { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ecms-text-2); tui-icon { font-size: 14px; } }
     dd { margin: 0; min-inline-size: 0; }
-    .big { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--portal-primary-text, var(--ecms-text)); }
+    .big { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ecms-text); }
     .when { font-weight: 600; font-size: 14px; }
     .small { font-size: 12px; color: var(--ecms-text-2); overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
     .none { color: var(--ecms-text-3); white-space: normal; }
@@ -183,51 +180,22 @@ type CardFigures = { state: 'loading' } | { state: 'ready'; o: PortalOverview } 
       tui-icon { font-size: 26px; } }
     @media (prefers-reduced-motion: reduce) { .child { transition: none; } }
   `,
+  providers: [PortalHomeStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PortalHomePage {
   protected readonly TID = TID;
   protected readonly session = inject(PortalSession);
   protected readonly install = inject(PortalInstall);
-  private readonly data = inject(PortalData);
+  protected readonly store = inject(PortalHomeStore);
   private readonly i18n = inject(I18nService);
-
-  protected readonly state = signal<'loading' | 'ready' | 'failed'>('loading');
-  protected readonly problem = signal<LoadProblem>('error');
-  protected readonly children = signal<PortalChild[]>([]);
-  protected readonly figures = signal<Record<number, CardFigures>>({});
-  private seq = 0;
-
-  protected readonly count = computed(() => this.children().length);
 
   constructor() {
     // names and grades come in the reader's language: a language switch reads them again
     effect(() => {
       this.i18n.lang();
-      untracked(() => void this.load());
+      untracked(() => void this.store.load());
     });
-  }
-
-  protected async load(force = false): Promise<void> {
-    const run = ++this.seq;
-    if (force || !this.children().length) this.state.set('loading');
-    try {
-      const r = await this.data.children(force);
-      if (run !== this.seq) return;
-      this.children.set(r.children);
-      this.state.set('ready');
-      this.figures.set(Object.fromEntries(r.children.map((c) => [c.id, { state: 'loading' } as CardFigures])));
-      for (const c of r.children) {
-        this.data.overview(c.id, force).then(
-          (o) => run === this.seq && this.figures.update((f) => ({ ...f, [c.id]: { state: 'ready', o } })),
-          () => run === this.seq && this.figures.update((f) => ({ ...f, [c.id]: { state: 'failed' } })),
-        );
-      }
-    } catch (e) {
-      if (run !== this.seq) return;
-      this.problem.set(loadProblem(e));
-      this.state.set('failed');
-    }
   }
 
   protected initialsOf(c: PortalChild): string {

@@ -58,13 +58,13 @@ import { SECTION_STYLES } from './section-styles';
     .kpi-ico { display: grid; place-items: center; inline-size: 32px; block-size: 32px; border-radius: var(--ecms-radius-m);
       background: var(--portal-primary-tint, var(--ecms-surface-2)); color: var(--portal-primary-text, var(--ecms-text)); tui-icon { font-size: 18px; } }
     dd { margin: 0; }
-    .kpi-value { font: var(--ecms-font-kpi); font-variant-numeric: tabular-nums; color: var(--portal-primary-text, var(--ecms-text)); margin-block-start: 4px; }
+    .kpi-value { font: var(--ecms-font-kpi); font-variant-numeric: tabular-nums; color: var(--ecms-text); margin-block-start: 4px; }
     .kpi-when { font-size: 18px; font-weight: 600; margin-block-start: 6px; }
     .kpi-sub { color: var(--ecms-text-2); font-size: 13px; }
     .kpi-none { color: var(--ecms-text-3); margin-block-start: 6px; }
     .next { padding: 16px; }
     .next h2 { margin: 0 0 8px; font: var(--ecms-font-heading); }
-    .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); gap: 8px 16px; margin: 0; }
+    .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)); gap: 12px 16px; margin: 0; }
     .facts div { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
     .facts dt { font: var(--ecms-font-caption); }
     .facts dd { font-weight: 500; overflow-wrap: anywhere; }

@@ -76,16 +76,16 @@ const isLoginUrl = (url: string): boolean => /^\/portal\/login(?:[/?#]|$)/.test(
                 </span>
               </a>
               <nav class="tools" [attr.aria-label]="t('portal.tools')">
-                <button tuiButton type="button" appearance="flat" size="s" class="lang" iconStart="@tui.languages" (click)="toggleLang()"
-                        [attr.lang]="i18n.lang() === 'ar' ? 'en' : 'ar'" [attr.data-testid]="TID.portal.lang">
-                  <span class="lang-text">{{ i18n.lang() === 'ar' ? 'English' : 'العربية' }}</span>
+                <button tuiButton type="button" appearance="flat" size="s" class="tool" iconStart="@tui.languages" (click)="toggleLang()"
+                        [attr.data-testid]="TID.portal.lang">
+                  <span class="tool-text" [attr.lang]="i18n.lang() === 'ar' ? 'en' : 'ar'">{{ i18n.lang() === 'ar' ? 'English' : 'العربية' }}</span>
                 </button>
                 @if (signedIn()) {
-                  <a tuiIconButton appearance="flat" size="s" iconStart="@tui.smartphone" routerLink="/portal/devices" [attr.data-testid]="TID.portal.devices">
-                    {{ t('portal.devices.title') }}
+                  <a tuiButton appearance="flat" size="s" class="tool" iconStart="@tui.smartphone" routerLink="/portal/devices">
+                    <span class="tool-text">{{ t('portal.devices.title') }}</span>
                   </a>
-                  <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@tui.log-out" (click)="logout()" [attr.data-testid]="TID.portal.logout">
-                    {{ t('portal.logout') }}
+                  <button tuiButton type="button" appearance="flat" size="s" class="tool" iconStart="@tui.log-out" (click)="logout()" [attr.data-testid]="TID.portal.logout">
+                    <span class="tool-text">{{ t('portal.logout') }}</span>
                   </button>
                 }
               </nav>
@@ -142,9 +142,9 @@ const isLoginUrl = (url: string): boolean => /^\/portal\/login(?:[/?#]|$)/.test(
     .closed h1, .problem h1 { margin: 8px 0; font: var(--ecms-font-heading); color: var(--ecms-text); }
     .closed .hint { margin: 0; color: var(--ecms-text-2); }
 
-    .skip { position: absolute; inset-inline-start: 8px; inset-block-start: -48px; z-index: 10; padding: 8px 12px; border-radius: var(--ecms-radius-m);
-      background: var(--ecms-surface); color: var(--ecms-text); box-shadow: var(--ecms-elevation-2); }
-    .skip:focus { inset-block-start: 8px; }
+    .skip { position: absolute; inset-inline-start: 8px; inset-block-start: 8px; z-index: 10; padding: 8px 12px; border-radius: var(--ecms-radius-m);
+      background: var(--ecms-surface); color: var(--ecms-text); transform: translateY(-200%); }
+    .skip:focus { transform: none; box-shadow: var(--ecms-elevation-2); }
 
     .bar { position: sticky; inset-block-start: 0; z-index: 5; background: var(--portal-header-bg, var(--ecms-surface)); color: var(--portal-header-ink, var(--ecms-text));
       border-block-end: 1px solid var(--portal-header-line, var(--ecms-border)); }
@@ -158,7 +158,7 @@ const isLoginUrl = (url: string): boolean => /^\/portal\/login(?:[/?#]|$)/.test(
     .center-name { font-weight: var(--portal-display-weight, 600); font-size: 15px; line-height: 1.4; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
     .sub { font-size: 12px; line-height: 1.4; opacity: .82; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
     .tools { display: flex; align-items: center; gap: 2px; flex: none; }
-    .tools [tuiButton], .tools [tuiIconButton] { color: var(--portal-header-ink, var(--ecms-text)); }
+    .tools [tuiButton] { color: var(--portal-header-ink, var(--ecms-text)); }
     .offline { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; padding: 8px 16px; background: var(--ecms-warn-bg); color: var(--ecms-warn);
       font-size: 13px; font-weight: 500; tui-icon { font-size: 16px; } }
 
@@ -171,8 +171,9 @@ const isLoginUrl = (url: string): boolean => /^\/portal\/login(?:[/?#]|$)/.test(
     .foot img { display: block; block-size: 18px; inline-size: auto; }
 
     @media (max-width: 599.98px) {
-      .lang-text { display: none; }
-      .lang { inline-size: 40px; padding: 0; justify-content: center; }
+      /* icon-only on a phone: the text stays the button's accessible name */
+      .tool { inline-size: 44px; block-size: 44px; padding: 0; justify-content: center; }
+      .tool-text { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
       .sub { display: none; }
     }
     @media (min-width: 600px) { .body { padding-block-start: 28px; } }

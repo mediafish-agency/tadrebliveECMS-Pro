@@ -63,6 +63,7 @@ export class PortalLoginStore {
     const phone = normalizeEgMobile(this.phoneText());
     this.error.set(null);
     this.resent.set(false);
+    this.linkFailed.set(false);
     if (!phone) {
       this.error.set({ kind: 'key', key: 'portal.errors.invalidPhone', code: 'invalid_phone' });
       return false;

@@ -22,7 +22,7 @@ import { PortalMessagePipe } from '../ui/portal-message.pipe';
   selector: 'ecms-portal-notice',
   imports: [TranslocoDirective, TuiButton, TuiButtonLoading, TuiIcon, PortalMessagePipe, ...I18N_PIPES],
   template: `
-    <article class="notice" *transloco="let t" [attr.data-testid]="TID.portal.notice" aria-labelledby="portal-notice-title">
+    <article class="privacy" *transloco="let t" [attr.data-testid]="TID.portal.notice" aria-labelledby="portal-notice-title">
       <header class="head">
         <span class="ico" aria-hidden="true"><tui-icon icon="@tui.shield-check" /></span>
         <div>
@@ -42,7 +42,7 @@ import { PortalMessagePipe } from '../ui/portal-message.pipe';
       @if (error(); as err) {
         <p class="error" role="alert"><tui-icon icon="@tui.circle-alert" />{{ err | portalMessage }}</p>
       }
-      <div class="actions">
+      <div class="btns">
         <button tuiButton type="button" appearance="accent" size="l" class="accept" [loading]="busy()" (click)="accept()"
                 [attr.data-testid]="TID.portal.noticeAccept">{{ t('portal.notice.accept') }}</button>
         <button tuiButton type="button" appearance="flat" size="m" [disabled]="busy()" (click)="declined.emit()">{{ t('portal.logout') }}</button>
@@ -51,7 +51,7 @@ import { PortalMessagePipe } from '../ui/portal-message.pipe';
   `,
   styles: `
     :host { display: block; }
-    .notice {
+    .privacy {
       max-inline-size: 640px; margin-inline: auto; padding: 24px 20px; box-sizing: border-box; background: var(--ecms-surface);
       border-radius: var(--portal-card-radius, var(--ecms-radius-l)); box-shadow: var(--portal-card-shadow, var(--ecms-elevation-1));
     }
@@ -67,10 +67,10 @@ import { PortalMessagePipe } from '../ui/portal-message.pipe';
     .version { color: var(--ecms-text-3); }
     .error { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 10px 12px; border-radius: var(--ecms-radius-m);
       background: var(--ecms-bad-bg); color: var(--ecms-bad); tui-icon { font-size: 18px; flex: none; } }
-    .actions { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+    .btns { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
     @media (min-width: 600px) {
-      .notice { padding: 32px; }
-      .actions { flex-direction: row-reverse; justify-content: flex-start; align-items: center; }
+      .privacy { padding: 32px; }
+      .btns { flex-direction: row-reverse; justify-content: flex-start; align-items: center; }
       .accept { min-inline-size: 160px; }
     }
   `,

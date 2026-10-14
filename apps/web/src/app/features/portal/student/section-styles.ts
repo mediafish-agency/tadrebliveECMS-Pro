@@ -15,7 +15,8 @@ export const SECTION_STYLES = `
   .row:last-child { border-block-end: 0; }
   .row-main { flex: 1 1 auto; min-inline-size: 0; display: flex; flex-direction: column; gap: 2px; }
   .row-title { font-weight: 600; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
-  .row-sub { color: var(--ecms-text-2); font-size: 13px; display: flex; flex-wrap: wrap; gap: 2px 8px; }
+  .row-sub { color: var(--ecms-text-2); font-size: 13px; display: flex; flex-wrap: wrap; gap: 2px 6px; }
+  .row-sub > * + *::before { content: '·'; margin-inline-end: 6px; color: var(--ecms-text-3); }
   .row-end { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: end; }
   .num { font-variant-numeric: tabular-nums; }
   .chip { --c: var(--ecms-text-2); display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;

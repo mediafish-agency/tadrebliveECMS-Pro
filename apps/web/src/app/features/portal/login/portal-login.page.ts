@@ -3,7 +3,7 @@ import { MaskitoDirective } from '@maskito/angular';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TuiButton, TuiIcon, TuiInput, TuiLabel, TuiLink, TuiLoader, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading } from '@taiga-ui/kit';
-import { PORTAL_ERRORS, TID, formatEgPhone } from '@ecms/shared';
+import { PORTAL_ERRORS, TID, formatEgPhone, type PortalAuthConfig } from '@ecms/shared';
 import { I18N_PIPES, ltrNumber } from '../../../core/i18n/pipes';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { PortalConfig } from '../portal-config';
@@ -61,11 +61,11 @@ import { PortalLoginStore } from './portal-login.store';
               <span class="off-ico" aria-hidden="true"><tui-icon icon="@tui.link-2" /></span>
               <h2>{{ t('portal.login.offTitle') }}</h2>
               <p>{{ t('portal.login.offText') }}</p>
-              <ul class="steps">
+              <ol class="steps">
                 <li>{{ t('portal.login.offStep1') }}</li>
                 <li>{{ t('portal.login.offStep2') }}</li>
                 <li>{{ t('portal.login.offStep3') }}</li>
-              </ul>
+              </ol>
             </div>
           }
 
@@ -107,7 +107,7 @@ import { PortalLoginStore } from './portal-login.store';
               <p class="sub">{{ t(audienceKey()) }}</p>
             }
             <form class="form" (submit)="$event.preventDefault(); request()" novalidate>
-              <tui-textfield iconStart="@tui.smartphone" [invalid]="!!store.error()">
+              <tui-textfield iconStart="@tui.smartphone" [invalid]="!!store.error() && !store.linkFailed()">
                 <label tuiLabel for="portal-phone">{{ t('portal.login.phone') }}</label>
                 <input tuiInput id="portal-phone" dir="ltr" inputmode="tel" autocomplete="tel-national" [maskito]="mask" placeholder="01X XXXX XXXX"
                        [value]="store.phoneText()" (input)="store.phoneText.set($any($event.target).value)" [attr.data-testid]="TID.portal.phone"
@@ -152,7 +152,7 @@ import { PortalLoginStore } from './portal-login.store';
     .note.ok { background: var(--ecms-ok-bg); color: var(--ecms-ok); }
     .note.info { background: var(--ecms-info-bg); color: var(--ecms-info); margin-block-end: 12px; }
     .sent { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 16px; padding: 12px; border-radius: var(--ecms-radius-m);
-      background: var(--portal-primary-tint, var(--ecms-surface-2)); line-height: 1.7;
+      background: var(--ecms-surface-2); line-height: 1.7;
       tui-icon { flex: none; font-size: 20px; color: var(--portal-primary-text, var(--ecms-text)); margin-block-start: 2px; } }
     .links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin-block-start: 16px; font-size: 14px; }
     .countdown { color: var(--ecms-text-2); }
@@ -181,7 +181,8 @@ export class PortalLoginPage {
 
   /** the number as the page shows it: «010 1234 5678», left to right */
   protected readonly phoneShown = computed(() => {
-    const s = formatEgPhone(this.store.phone());
+    // no-break spaces: the number never wraps in the middle («010 1234 / 5678»)
+    const s = formatEgPhone(this.store.phone()).replaceAll(' ', '\u00a0');
     return this.i18n.lang() === 'ar' ? ltrNumber(s) : s;
   });
   protected readonly wait = computed(() => secondsUntil(this.store.resendAt(), this.now()));
@@ -213,7 +214,19 @@ export class PortalLoginPage {
     const config = this.config();
     const link = this.session.pendingLink();
     this.session.pendingLink.set(null);
-    if (config) void this.store.init(config, link);
+    if (config) void this.start(config, link);
+  }
+
+  /** The config's sign-in, or the link; a refused link falls back to this browser's own session when it has one. */
+  private async start(config: PortalAuthConfig, link: string | null): Promise<void> {
+    const ok = await this.store.init(config, link);
+    if (link !== null && !ok) {
+      try {
+        await this.session.restore(); // signed in → the shell takes the visitor to /portal
+      } catch {
+        /* offline: the form stays with the link's message */
+      }
+    }
   }
 
   protected async request(): Promise<void> {
