@@ -19,7 +19,8 @@ export interface LoginLinkDialogData {
 }
 
 /**
- * «رابط الدخول إلى البوابة»: the one-time link (24 hours) as a QR to scan from this screen or print, as text to copy,
+ * «رابط الدخول إلى البوابة»: the one-time link (24 hours; a new one ends the number's earlier unused links — A6) as a QR
+ * to scan from this screen or print, as text to copy,
  * and «إرسال عبر واتساب» — the existing wa.me flow: a plain link to https://wa.me/<number>?text=<the message with the
  * ABSOLUTE link> (WhatsApp opens in a new tab, or the system browser in the desktop app). Staff never open the link
  * themselves (it would sign THEM in to the portal and use it up), so there is no «فتح» here.
@@ -40,6 +41,7 @@ export interface LoginLinkDialogData {
         <ecms-copy-button [value]="link.url" [testId]="TID.portalAdmin.linkCopy" />
       </div>
       <p class="note"><tui-icon icon="@tui.clock" />{{ 'portalAdmin.link.expires' | transloco: { at: (link.expiresAt | appDate: 'datetime') } }}</p>
+      <p class="note"><tui-icon icon="@tui.refresh-cw" />{{ 'portalAdmin.link.replaces' | transloco }}</p>
       <p class="note warn"><tui-icon icon="@tui.triangle-alert" />{{ 'portalAdmin.link.warning' | transloco }}</p>
       <div class="dialog-actions">
         <button tuiButton type="button" appearance="secondary" iconStart="@tui.printer" (click)="print()">{{ 'portalAdmin.link.print' | transloco }}</button>

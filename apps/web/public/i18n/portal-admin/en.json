@@ -193,6 +193,7 @@
     "qrAlt": "QR code of the portal login link",
     "scan": "Scan the code with the phone’s camera to sign in to the portal, or send the link by WhatsApp.",
     "expires": "Valid until {{at}}, for one use only.",
+    "replaces": "This link cancels any earlier unused login link of this number.",
     "warning": "Anyone who opens this link signs in with it until it is used, so send it only to the holder of the number.",
     "whatsapp": "Send by WhatsApp",
     "copy": "Copy link",
