@@ -362,6 +362,8 @@ test.describe('A. the staff screens (the stand-in API)', () => {
     await page.getByTestId('portal-block-confirm').click();
     await expect(panel.getByTestId(TID.portalAdmin.phoneRow(1))).toHaveAttribute('data-state', 'blocked');
     await expect(panel.getByTestId(TID.portalAdmin.link(1))).toHaveCount(0);
+    await expect(panel.getByTestId(TID.portalAdmin.phoneRow(1))).toContainText('بناءً على طلب ولي الأمر');
+    await shot(page, 'panel-blocked-1440');
     const blockId = m.phones[1]!.block!.id;
     await panel.getByTestId(TID.portalAdmin.unblock(blockId)).click();
     await page.getByTestId('confirm-ok').click();

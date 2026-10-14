@@ -79,7 +79,7 @@
     "sms": "Send by SMS when WhatsApp cannot deliver",
     "smsHint": "SMS is used only when WhatsApp delivery fails.",
     "cap": "Daily verification code limit",
-    "capHint": "Effective limit: {{n}} codes a day (the lower of the center’s and the platform’s: {{platform}}).",
+    "capHint": "Effective daily limit: {{n}} (the lower of the center’s and the platform’s: {{platform}}).",
     "capInvalid": "Enter a whole number from 0 to {{max}}"
   },
   "privacy": {
