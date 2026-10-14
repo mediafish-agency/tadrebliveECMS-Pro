@@ -58,9 +58,10 @@ beforeAll(async () => {
   if (!w.up) return;
   await w.setPortal(true, true);
 });
+// dropping the throw-away databases can take longer than the 10 s default while the full suite loads Postgres
 afterAll(async () => {
   if (w.up) await w.end();
-});
+}, 120_000);
 
 describe.skipIf(!w.up)('the access rule (PORTAL_ACCESS_RESOLVER, live)', () => {
   const resolver = new PortalAccessService();

@@ -49,9 +49,10 @@ beforeAll(async () => {
   await platformDb().execute(sql`insert into tenants (id, slug, name_ar, db_name, status) values (1, 'a7c1', 'مركز', ${TENANT_DB}, 'active') on conflict do nothing`);
   await platformDb().execute(sql`insert into site_publications (tenant_id, version, published, payload) values (1, 1, true, '{}'::jsonb) on conflict do nothing`);
 });
+// dropping the throw-away databases can take longer than the 10 s default while the full suite loads Postgres
 afterAll(async () => {
   if (w.up) await w.end();
-});
+}, 120_000);
 
 async function putAvailable(available: boolean): Promise<void> {
   const { putSetting } = await import('../../../src/commerce/settings/platform-settings.js');

@@ -121,7 +121,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await app?.close();
   if (world.up) await world.end();
-});
+}, 120_000);
 
 const boot = (tenantId = 1, access: 'full' | 'billing_only' = 'full') => {
   const c: ReqCtx = { kind: 'tenant', tenant: tenantRecord(tenantId, access), db: world.db, platformDb: platformDb(), lang: 'ar', host: 'p4c1.ecms.localhost' };

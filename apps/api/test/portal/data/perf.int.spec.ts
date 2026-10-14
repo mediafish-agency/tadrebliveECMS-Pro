@@ -67,9 +67,10 @@ beforeAll(async () => {
   await x(sql`insert into installments (student_id, kind, due_date, amount) select g, 'monthly', ${today}::date - 3, 300 from generate_series(1, ${N}) g`);
   await x(sql`analyze`);
 }, 120_000);
+// dropping the throw-away databases can take longer than the 10 s default while the full suite loads Postgres
 afterAll(async () => {
   if (w.up) await w.end();
-});
+}, 120_000);
 
 interface PlanNode { 'Node Type': string; 'Relation Name'?: string; 'Index Name'?: string; Plans?: PlanNode[] }
 const nodes = (p: PlanNode): PlanNode[] => [p, ...(p.Plans ?? []).flatMap(nodes)];
