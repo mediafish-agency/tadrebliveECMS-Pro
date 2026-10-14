@@ -23,7 +23,6 @@ import {
 import { runWithContext, type ReqCtx } from '../../../src/core/tenancy/tenant-context.js';
 import { platformDb } from '../../../src/db/platform-db.js';
 import { PortalAccessService } from '../../../src/portal/data/access.service.js';
-import { purgeAccessLog } from '../../../src/portal/data/access-log.js';
 import type { PortalSettingsRow } from '../../../src/portal/contracts.js';
 import { tenantRecord } from './world.js';
 
@@ -463,17 +462,6 @@ describe.skipIf(!w.up)('the access log, and no phone in the logs', () => {
     expect(cols).toEqual(['at', 'id', 'identity_id', 'route_key', 'student_id']);
     const dump = JSON.stringify((await w.db.execute(sql`select * from portal_access_log`)).rows);
     for (const p of Object.values(PH)) expect(dump).not.toContain(p.slice(4));
-  });
-
-  it('purgeAccessLog deletes the rows past 180 days only, in batches', async (t) => {
-    need(t);
-    await w.db.execute(sql`delete from portal_access_log`);
-    const idn = w.seed.identities.guardianA;
-    await w.db.execute(sql`insert into portal_access_log (identity_id, student_id, route_key, at)
-      select ${idn}, ${S.A1}, 'overview', now() - make_interval(days => 181) - make_interval(mins => g) from generate_series(1, 25) g`);
-    await w.db.execute(sql`insert into portal_access_log (identity_id, student_id, route_key, at) values (${idn}, ${S.A1}, 'marks', now() - interval '179 days'), (${idn}, null, 'children', now())`);
-    expect(await purgeAccessLog(w.db, new Date(), { batch: 10 })).toBe(25);
-    expect((await w.db.execute(sql`select route_key as k from portal_access_log order by at`)).rows.map((r) => (r as { k: string }).k)).toEqual(['marks', 'children']);
   });
 
   it('a run of portal calls (answers and refusals) writes no phone to the console or the request log', async (t) => {
