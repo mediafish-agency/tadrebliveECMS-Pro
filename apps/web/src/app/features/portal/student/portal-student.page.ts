@@ -126,9 +126,14 @@ const TAB_LOADERS: Readonly<Record<Exclude<PortalTabKey, 'overview'>, () => Prom
       span { display: inline-flex; align-items: center; gap: 4px; } tui-icon { font-size: 16px; color: var(--ecms-text-3); } }
 
     /* the tabs: one scrolling row on a phone, the open one underlined in the center's colour */
-    .tabbar { display: flex; gap: 4px; margin-block-start: -4px; overflow-x: auto; scrollbar-width: none; box-shadow: inset 0 -1px var(--ecms-border); }
+    .tabbar { display: flex; gap: 2px; margin-block-start: -4px; overflow-x: auto; scrollbar-width: none; box-shadow: inset 0 -1px var(--ecms-border); }
+    /* on a phone (three or four tabs at a time) the ones past the edge fade out */
+    @media (max-width: 599.98px) {
+      .tabbar { mask-image: linear-gradient(to var(--portal-tab-end, left), #000 calc(100% - 20px), transparent); }
+      :host-context([dir='ltr']) .tabbar { --portal-tab-end: right; }
+    }
     .tabbar::-webkit-scrollbar { display: none; }
-    .tab { position: relative; display: inline-flex; align-items: center; gap: 6px; flex: none; min-block-size: 44px; padding: 0 12px; border: 0; background: none;
+    .tab { position: relative; display: inline-flex; align-items: center; gap: 6px; flex: none; min-block-size: 44px; padding: 0 10px; border: 0; background: none;
       font: inherit; font-size: 14px; font-weight: 500; color: var(--ecms-text-2); cursor: pointer; white-space: nowrap; border-radius: var(--ecms-radius-s) var(--ecms-radius-s) 0 0;
       transition: color var(--ecms-dur) var(--ecms-ease), background var(--ecms-dur) var(--ecms-ease);
       tui-icon { font-size: 16px; } }

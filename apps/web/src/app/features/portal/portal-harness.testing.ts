@@ -1,5 +1,5 @@
 import { Injector, runInInjectionContext, signal, type Provider } from '@angular/core';
-import { HttpBackend, HttpErrorResponse, HttpResponse, type HttpRequest } from '@angular/common/http';
+import { HttpBackend, HttpClient, HttpErrorResponse, HttpResponse, type HttpRequest } from '@angular/common/http';
 import { Observable, of, throwError } from 'rxjs';
 import { I18nService } from '../../core/i18n/i18n.service';
 
@@ -45,6 +45,8 @@ export function portalHarness(reply: (req: HttpRequest<unknown>) => Reply | Prom
   const injector = Injector.create({
     providers: [
       { provide: HttpBackend, useValue: backend },
+      // straight to the backend: the app's interceptor has its own spec (and the portal's calls never need it)
+      { provide: HttpClient, useValue: new HttpClient(backend) },
       { provide: I18nService, useValue: { lang, l: (v: { ar: string; en?: string } | null) => (v ? (v as Record<string, string>)[lang()] || v.ar : ''), t: (k: string) => k } },
       ...providers,
     ],

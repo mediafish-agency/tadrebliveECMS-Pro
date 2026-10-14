@@ -134,12 +134,12 @@ import { PortalHomeStore } from './portal-home.store';
     .me { margin: 4px 0 0; color: var(--ecms-text-2); font-size: 13px; }
     .num { font-variant-numeric: tabular-nums; }
 
-    .install { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-block-end: 16px; padding: 12px 14px;
-      border-radius: var(--portal-card-radius, var(--ecms-radius-l)); background: var(--portal-primary-tint, var(--ecms-surface-2)); }
+    .install { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-block-end: 16px; padding: 12px 14px; background: var(--ecms-surface);
+      border-radius: var(--portal-card-radius, var(--ecms-radius-l)); box-shadow: var(--portal-card-shadow, var(--ecms-elevation-1)); }
     .install-ico { display: grid; place-items: center; inline-size: 36px; block-size: 36px; border-radius: var(--ecms-radius-m); flex: none;
-      background: var(--ecms-surface); color: var(--portal-primary-text, var(--ecms-text)); tui-icon { font-size: 20px; } }
+      background: var(--portal-primary-tint, var(--ecms-surface-2)); color: var(--portal-primary-text, var(--ecms-text)); tui-icon { font-size: 20px; } }
     .install-text { display: flex; flex-direction: column; flex: 1 1 14rem; min-inline-size: 0; font-size: 13px; line-height: 1.6; strong { font-weight: 600; } }
-    .install-actions { display: flex; gap: 4px; }
+    .install-actions { display: flex; gap: 4px; margin-inline-start: auto; }
 
     .cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
     @media (min-width: 640px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } }
