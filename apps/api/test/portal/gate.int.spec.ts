@@ -1,8 +1,8 @@
 /**
  * The portal's gate and token isolation (p4-0; docs/CONTRACTS.md «Phase 4 (portal) — step 0 p4-0»), over HTTP with the
  * real global guards (AuthModule: RouteKind → throttler → JwtAuthGuard → PortalAuthGuard → SubscriptionAccess →
- * Permissions), the real PortalModule (the p4-0 skeletons answer 501 once the gate lets a call through) and
- * configureApp() (the portal's no-store / noindex headers). A test middleware builds the request context (center 1,
+ * Permissions), the real PortalModule (A6's sign-in and A7's data behind the gate; the access rule is the spec's own
+ * stand-in) and configureApp() (the portal's no-store / noindex headers). A test middleware builds the request context (center 1,
  * center 2 on the same database, a billing_only center 1, or the platform host) — no tenant resolution.
  *
  * Both directions of the isolation: a staff token (and a console token, and center 2's portal token) never opens a
@@ -69,6 +69,11 @@ const staffTokens = new TokenService(jwt);
 const portalTokens = new PortalTokens(jwt);
 let identityFamily = 'fam-1.v0';
 
+/** A live refresh family (one device) of an identity: the gate refuses an access token whose family is not live. */
+const liveFamily = (identityId: number, familyId: string) => world.db.execute(sql`
+  insert into portal_sessions (identity_id, token_hash, family_id, expires_at)
+  values (${identityId}, ${`gate-${familyId}-${identityId}`}, ${familyId}, now() + interval '60 days')`);
+
 type Host = 'a' | 'b' | 'locked' | 'platform';
 async function call(method: string, path: string, o: { host?: Host; token?: string } = {}) {
   const headers: Record<string, string> = { 'x-test-host': o.host ?? 'a' };
@@ -80,8 +85,8 @@ async function call(method: string, path: string, o: { host?: Host; token?: stri
 }
 
 const staff = (userId: number, tenantId = 1) => staffTokens.signAccess(userId, 0, `t:${tenantId}`);
-const portal = (o: { tenantId?: number; identityId?: number; tokenVersion?: number } = {}) =>
-  portalTokens.sign(o.tenantId ?? 1, { identityId: o.identityId ?? world.identityId, tokenVersion: o.tokenVersion ?? 0, familyId: identityFamily });
+const portal = (o: { tenantId?: number; identityId?: number; tokenVersion?: number; familyId?: string } = {}) =>
+  portalTokens.sign(o.tenantId ?? 1, { identityId: o.identityId ?? world.identityId, tokenVersion: o.tokenVersion ?? 0, familyId: o.familyId ?? identityFamily });
 
 const setPortal = async (available: boolean, enabled: boolean) => {
   await putSetting('portal', { allCenters: false, tenantIds: available ? [1] : [] }, platformDb());
@@ -139,8 +144,8 @@ describe.skipIf(!world.up)('the portal gate: closed by default (zero change for 
     await setPortal(true, false);
     expect(await call('GET', '/api/portal/auth/config')).toMatchObject({ status: 404, code: 'portal_disabled' });
     expect(await call('GET', '/api/portal/me', { token: await portal() })).toMatchObject({ status: 404, code: 'portal_disabled' });
-    expect(await call('GET', '/api/portal-admin/settings', { token: await staff(world.users.admin) })).toMatchObject({ status: 501, code: 'not_implemented' });
-    expect(await call('GET', '/api/portal-admin/settings', { token: await staff(world.users.secretary) })).toMatchObject({ status: 501 });
+    expect(await call('GET', '/api/portal-admin/settings', { token: await staff(world.users.admin) })).toMatchObject({ status: 200, json: { available: true, enabled: false } });
+    expect(await call('GET', '/api/portal-admin/settings', { token: await staff(world.users.secretary) })).toMatchObject({ status: 200 });
     expect(await call('PUT', '/api/portal-admin/settings', { token: await staff(world.users.secretary) })).toMatchObject({ status: 403, code: 'forbidden' });
     expect(await call('GET', '/api/portal-admin/settings', { token: await staff(world.users.teacher) })).toMatchObject({ status: 403, code: 'forbidden' });
     expect(await call('GET', '/api/portal-admin/settings', { token: await staff(world.users.accountant) })).toMatchObject({ status: 403 });
@@ -164,7 +169,7 @@ describe.skipIf(!world.up)('the portal gate: closed by default (zero change for 
     expect(manifest.status).toBe(200);
     expect(manifest.headers.get('content-type')).toContain('application/manifest+json');
     expect(manifest.json).toMatchObject({ start_url: '/portal', scope: '/portal', display: 'standalone', lang: 'ar', dir: 'rtl' });
-    expect(await call('POST', '/api/portal/auth/verify')).toMatchObject({ status: 501, code: 'not_implemented' });
+    expect(await call('POST', '/api/portal/auth/verify')).toMatchObject({ status: 422, code: 'validation' });
     expect((await boot()).portal).toEqual({ available: true, enabled: true });
     expect(await call('GET', '/api/portal/auth/config', { host: 'locked' })).toMatchObject({ status: 404, code: 'portal_disabled' });
     expect(await call('GET', '/api/portal/children', { host: 'locked', token: await portal() })).toMatchObject({ status: 404, code: 'portal_disabled' });
@@ -189,6 +194,8 @@ describe.skipIf(!world.up)('the portal gate: sessions and the two-way token isol
   beforeAll(async () => {
     if (!app) return;
     await setPortal(true, true);
+    await liveFamily(world.identityId, 'fam-1.v0');
+    await liveFamily(world.identityId, 'fam-2.v0');
   });
 
   it('no token → 401; a STAFF token on a portal route → 401 token_invalid (and the console\'s, and center 2\'s portal token)', async (t) => {
@@ -228,6 +235,23 @@ describe.skipIf(!world.up)('the portal gate: sessions and the two-way token isol
     await world.db.execute(sql`update portal_identities set status = 'active' where id = ${world.identityId}`);
   });
 
+  it('the device: a token whose refresh family is not live (unknown, revoked, expired, another identity\'s) → 401 token_revoked', async (t) => {
+    need(t);
+    expect(await call('GET', '/api/portal/probe', { token: await portal({ familyId: 'fam-unknown.v0' }) })).toMatchObject({ status: 401, code: 'token_revoked' });
+    await liveFamily(world.identityId, 'fam-gone.v0');
+    // live: past the token checks (the privacy notice is not accepted yet)
+    expect(await call('GET', '/api/portal/probe', { token: await portal({ familyId: 'fam-gone.v0' }) })).toMatchObject({ status: 403, code: 'portal_notice_required' });
+    await world.db.execute(sql`update portal_sessions set revoked_at = now() where family_id = 'fam-gone.v0'`);
+    expect(await call('GET', '/api/portal/probe', { token: await portal({ familyId: 'fam-gone.v0' }) })).toMatchObject({ status: 401, code: 'token_revoked' });
+    await liveFamily(world.identityId, 'fam-old.v0');
+    await world.db.execute(sql`update portal_sessions set expires_at = now() - interval '1 second' where family_id = 'fam-old.v0'`);
+    expect(await call('GET', '/api/portal/probe', { token: await portal({ familyId: 'fam-old.v0' }) })).toMatchObject({ status: 401, code: 'token_revoked' });
+    const stranger = ((await world.db.execute(sql`insert into portal_identities (phone_e164) values ('+201212345678') returning id`)).rows[0] as { id: number }).id;
+    await liveFamily(stranger, 'fam-stranger.v0');
+    expect(await call('GET', '/api/portal/probe', { token: await portal({ familyId: 'fam-stranger.v0' }) })).toMatchObject({ status: 401, code: 'token_revoked' });
+    await world.db.execute(sql`delete from portal_identities where id = ${stranger}`);
+  });
+
   it('a phone that no longer sees any student → 401 portal_no_access on its next call', async (t) => {
     need(t);
     linked = false;
@@ -237,7 +261,8 @@ describe.skipIf(!world.up)('the portal gate: sessions and the two-way token isol
       linked = true;
     }
     const other = ((await world.db.execute(sql`insert into portal_identities (phone_e164) values (${OTHER_PHONE}) returning id`)).rows[0] as { id: number }).id;
-    expect(await call('GET', '/api/portal/me', { token: await portal({ identityId: other }) })).toMatchObject({ status: 401, code: 'portal_no_access' });
+    await liveFamily(other, 'fam-other.v0');
+    expect(await call('GET', '/api/portal/me', { token: await portal({ identityId: other, familyId: 'fam-other.v0' }) })).toMatchObject({ status: 401, code: 'portal_no_access' });
   });
 
   it('the privacy notice first: data 403 portal_notice_required, the identity\'s own routes pass; then the principal is set, never a staff user', async (t) => {
@@ -246,12 +271,12 @@ describe.skipIf(!world.up)('the portal gate: sessions and the two-way token isol
     const token = await portal();
     expect(await call('GET', '/api/portal/children', { token })).toMatchObject({ status: 403, code: 'portal_notice_required' });
     expect(await call('GET', `/api/portal/student/${world.studentId}/overview`, { token })).toMatchObject({ status: 403, code: 'portal_notice_required' });
-    expect(await call('GET', '/api/portal/me', { token })).toMatchObject({ status: 501 });
-    expect(await call('POST', '/api/portal/me/notice', { token })).toMatchObject({ status: 501 });
-    expect(await call('GET', '/api/portal/sessions', { token })).toMatchObject({ status: 501 });
+    expect(await call('GET', '/api/portal/me', { token })).toMatchObject({ status: 200 });
+    expect(await call('POST', '/api/portal/me/notice', { token })).toMatchObject({ status: 422, code: 'validation' });
+    expect(await call('GET', '/api/portal/sessions', { token })).toMatchObject({ status: 200 });
 
     await world.db.execute(sql`update portal_identities set accepted_notice_version = ${PORTAL_PRIVACY_NOTICE.version} where id = ${world.identityId}`);
-    expect(await call('GET', '/api/portal/children', { token })).toMatchObject({ status: 501, code: 'not_implemented' });
+    expect(await call('GET', '/api/portal/children', { token })).toMatchObject({ status: 200, json: { children: [{ id: world.studentId, via: 'guardian' }] } });
     const probe = await call('GET', '/api/portal/probe', { token });
     expect(probe.status).toBe(200);
     expect(probe.json).toEqual({
