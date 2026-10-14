@@ -187,7 +187,7 @@ const sectionsGroup = (fb: NonNullableFormBuilder) =>
                 <small>{{ 'portalAdmin.show.moneyHint' | transloco }}</small>
               </span>
             </label>
-            <p class="notice warn" [class.strong]="v().showMoney" role="note" data-testid="portal-admin-money-warning">
+            <p class="notice warn money-warning" [class.strong]="v().showMoney" role="note" data-testid="portal-admin-money-warning">
               <tui-icon icon="@tui.shield-alert" /><span>{{ 'portalAdmin.show.moneyWarning' | transloco }}</span>
             </p>
           </section>
@@ -285,7 +285,8 @@ const sectionsGroup = (fb: NonNullableFormBuilder) =>
       border-radius: var(--ecms-radius-m); border: 1px solid var(--ecms-border); }
     .money.on { border-color: var(--ecms-warn); }
     .notice { margin: 0; }
-    .notice.warn:not(.strong) { background: var(--ecms-surface-2); color: var(--ecms-text-2); }
+    /* the money warning is quiet while the switch is off, a real warning once it is on */
+    .money-warning:not(.strong) { background: var(--ecms-surface-2); color: var(--ecms-text-2); }
     .small { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--ecms-text-3); font: var(--ecms-font-caption); tui-icon { font-size: 14px; flex: none; } }
     .cap { max-inline-size: 360px; }
     .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2) var(--ecms-space-3); }

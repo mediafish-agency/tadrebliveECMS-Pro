@@ -121,6 +121,12 @@ describe('W7 is lazy', () => {
     expect(registry).toContain("import('./portal-admin/student-portal-panel')");
   });
 
+  it('every form of W7 is a [formGroup] (ReactiveFormsModule has no NgForm: a bare <form> would submit the page itself)', () => {
+    for (const f of [...files(HERE), resolve(APP, 'features/settings/center/portal.section.ts')]) {
+      for (const tag of readFileSync(f, 'utf8').match(/<form\b[^>]*>/g) ?? []) expect(tag, f).toContain('[formGroup]');
+    }
+  });
+
   it('never a router link to /portal (another base: absolute URLs only)', () => {
     for (const f of [...files(HERE), resolve(APP, 'features/settings/center/portal.section.ts')]) {
       const src = readFileSync(f, 'utf8');

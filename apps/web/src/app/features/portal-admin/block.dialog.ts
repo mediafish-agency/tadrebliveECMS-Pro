@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiIcon, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiTextarea } from '@taiga-ui/kit';
@@ -24,7 +24,7 @@ export interface BlockDialogData {
   imports: [ReactiveFormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiIcon, TuiLabel, TuiTextarea, TuiTextfield],
   providers: [PORTAL_ADMIN_SCOPE],
   template: `
-    <form class="dialog-form" (ngSubmit)="submit()" novalidate>
+    <form class="dialog-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
       <div class="head">
         <span class="ico" aria-hidden="true"><tui-icon icon="@tui.ban" /></span>
         <div class="txt">
@@ -35,7 +35,7 @@ export interface BlockDialogData {
       <p class="hint">{{ 'portalAdmin.block.hint' | transloco }}</p>
       <tui-textfield>
         <label tuiLabel>{{ 'portalAdmin.block.reason' | transloco }}</label>
-        <textarea tuiTextarea [formControl]="reason" [attr.maxlength]="reasonMax" [min]="2" [max]="4" [attr.data-testid]="TID.portalAdmin.blockReason"></textarea>
+        <textarea tuiTextarea formControlName="reason" [attr.maxlength]="reasonMax" [min]="2" [max]="4" [attr.data-testid]="TID.portalAdmin.blockReason"></textarea>
       </tui-textfield>
       <div class="dialog-actions">
         <button tuiButton type="button" appearance="secondary" (click)="ctx.dismiss()" [disabled]="busy()">{{ 'common.cancel' | transloco }}</button>
@@ -62,6 +62,8 @@ export class PortalBlockDialog {
   private toast = inject(Toast);
   private i18n = inject(I18nService);
   readonly reason = new FormControl('', { nonNullable: true, validators: [Validators.maxLength(PORTAL_LIMITS.reasonMax)] });
+  /** a form group: without one (ReactiveFormsModule has no NgForm) the browser would submit the page itself */
+  readonly form = new FormGroup({ reason: this.reason });
   readonly busy = signal(false);
 
   async submit(): Promise<void> {
