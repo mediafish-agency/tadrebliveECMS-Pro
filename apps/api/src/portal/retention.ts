@@ -36,7 +36,6 @@
 import { performance } from 'node:perf_hooks';
 import { PORTAL_LIMITS } from '@ecms/shared';
 import { sql, type SQL } from 'drizzle-orm';
-import { errorText } from '../db/migrator.js';
 import type { TenantConn } from '../db/types.js';
 
 const DAY_MS = 86_400_000;
@@ -147,6 +146,12 @@ function batches(now: Date): { table: Table; batch: (n: number) => SQL }[] {
   ];
 }
 
+/** A failure's own words (the driver's message, not drizzle's «Failed query: <the whole statement>»). */
+const reason = (e: unknown): string => {
+  const cause = (e as { cause?: unknown } | null)?.cause;
+  return cause instanceof Error ? cause.message : e instanceof Error ? e.message : String(e);
+};
+
 /** One batch in its own short transaction, with local lock / statement timeouts. */
 async function runBatch(conn: TenantConn, statement: SQL): Promise<number> {
   return conn.transaction(async (tx) => {
@@ -179,7 +184,7 @@ export async function purgePortalData(conn: TenantConn, now: Date = new Date(), 
       }
     } catch (e) {
       result.done = false;
-      failed.push(`${table}: ${errorText(e)}`);
+      failed.push(`${table}: ${reason(e)}`);
     }
   }
   if (failed.length) throw new Error(`portal retention: ${failed.join('; ')}`);
