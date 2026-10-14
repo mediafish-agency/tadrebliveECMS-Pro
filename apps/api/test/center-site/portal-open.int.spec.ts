@@ -19,7 +19,7 @@ import { markSiteDirty } from '../../src/cms/center/dirty.js';
 import { SiteDataRefresher } from '../../src/cms/center/refresher.js';
 import { buildStarterSite } from '../../src/cms/center/starter.js';
 import { runInTx } from '../../src/core/tenancy/tenant-context.js';
-import { sitePublications } from '../../src/db/platform.schema.js';
+import { sitePublications, tenants } from '../../src/db/platform.schema.js';
 import { tenantPools } from '../../src/db/tenant-pools.js';
 import { renderCenterPage } from '../../src/site-kit/center-api.js';
 import { asUser, openSiteTestEnv, type Center } from './fixtures.js';
@@ -95,6 +95,25 @@ describe.skipIf(!env.up)('the snapshot\'s portalOpen (W7: the site header\'s por
     expect((await payload()).version).toBe(version); // the data, never a new publish
     await available(true);
     await refresh();
+    expect((await payload()).portalOpen).toBe(true);
+  });
+
+  it('a locked (billing_only) center: no portalOpen (its portal is closed like its app); unlocked: back', async () => {
+    await available(true);
+    await switchOn(true);
+    await refresh();
+    expect((await payload()).portalOpen).toBe(true);
+    await env.platform.update(tenants).set({ access: 'billing_only' }).where(eq(tenants.id, c.tenant.id));
+    try {
+      await refresh();
+      expect('portalOpen' in (await payload())).toBe(false);
+      await refresher.watchAvailability(env.platform); // the watch sees the center locked
+    } finally {
+      await env.platform.update(tenants).set({ access: 'full' }).where(eq(tenants.id, c.tenant.id));
+    }
+    // unlocked: the watch sees the change and marks the center — the next drain brings the key back
+    expect(await refresher.watchAvailability(env.platform)).toEqual([c.tenant.id]);
+    expect((await refresher.drain(env.platform)).failed).toEqual([]);
     expect((await payload()).portalOpen).toBe(true);
   });
 

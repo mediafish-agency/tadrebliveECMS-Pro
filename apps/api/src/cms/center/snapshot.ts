@@ -37,11 +37,12 @@ import {
   type CenterPageKind, type CenterSiteHeader, type CenterSiteMediaView, type CenterSitePageView, type CenterSitePayload, type CmsMediaMime, type CmsPageNav,
   type L, type Lang, type PublicCatalog,
 } from '@ecms/shared';
-import { getSetting } from '../../commerce/settings/platform-settings.js';
+import { accessModeOf } from '../../auth/subscription-access.js';
+import { getSetting, platformConn } from '../../commerce/settings/platform-settings.js';
 import { checkMediaImage } from '../../core/media/image.js';
 import { filesRoot } from '../../core/media/storage.js';
 import { runInPlatformTx } from '../../core/tenancy/tenant-context.js';
-import { sitePublications } from '../../db/platform.schema.js';
+import { sitePublications, tenants } from '../../db/platform.schema.js';
 import { centerLogo, siteMedia } from '../../db/tenant.schema.js';
 import type { PlatformConn, TenantConn, TenantRecord } from '../../db/types.js';
 import { loadCenter, rows } from '../../modules/billing/sql.js';
@@ -135,13 +136,18 @@ export function liveHeader(header: CenterSiteHeader, pages: readonly CenterSiteP
 
 /**
  * Phase 4 (W7): is the portal open for the site header's «بوابة أولياء الأمور» link? = the platform made it available
- * to the center (platform setting `portal`) AND the center switched it on (`portal_settings.enabled`) — the contract of
- * CenterSitePayload.portalOpen («available + enabled»). The platform is read first: a center it has not listed costs no
- * tenant query at all. The tenant row is read only then (its database is at 0014 once a center can be listed), without
- * a catch — inside a publish transaction a failed read has already aborted it, so the real error is the one to raise.
+ * to the center (platform setting `portal`) AND the center switched it on (`portal_settings.enabled`) AND the center is
+ * not locked (`billing_only`: its portal is closed like its app — portal-state.ts) — the contract of
+ * CenterSitePayload.portalOpen. The platform is read first: a center it has not listed costs no tenant query at all.
+ * The tenant row is read only then (its database is at 0014 once a center can be listed), without a catch — inside a
+ * publish transaction a failed read has already aborted it, so the real error is the one to raise. A change of the
+ * center's access is followed by the refresher's availability watch (refresher.ts), a change of the platform's list by
+ * the settings write (platform-settings.service.ts).
  */
-export async function sitePortalOpen(conn: TenantConn, tenantId: number, pconn?: PlatformConn): Promise<boolean> {
+export async function sitePortalOpen(conn: TenantConn, tenantId: number, pconn: PlatformConn = platformConn()): Promise<boolean> {
   if (!portalAvailableFor(await getSetting('portal', pconn), tenantId)) return false;
+  const [t] = await pconn.select({ access: tenants.access }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+  if (accessModeOf(t) === 'billing_only') return false;
   return (await loadPortalSettings(conn))?.enabled === true;
 }
 

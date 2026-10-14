@@ -256,6 +256,8 @@ export class SiteDataRefresher implements OnApplicationBootstrap, OnModuleDestro
       if (before === undefined ? !a.available : before !== key) {
         await runInPlatformTx((tx) => bumpSiteEpoch(tx, siteScopeForTenant(r.tenantId)), db);
         bumped.push(r.tenantId);
+        // Phase 4: `portalOpen` is false while the center is locked — a change of access rebuilds the data part
+        if (before !== undefined) await markSiteDirty(r.tenantId, 'availability', db);
       }
     }
     for (const id of [...this.availability.keys()]) if (!seen.has(id)) this.availability.delete(id);
