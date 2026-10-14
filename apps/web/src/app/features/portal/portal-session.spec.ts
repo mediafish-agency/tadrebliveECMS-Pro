@@ -51,6 +51,11 @@ describe('PortalSession: the portal\'s own session (a token in memory, the refre
     const unlinked = world({ [`POST ${API.portal.auth.refresh}`]: apiError(401, 'portal_no_access') });
     expect(await unlinked.session.restore()).toBe(false);
     expect(unlinked.session.ended()).toBe('portal_no_access');
+    // the refused refresh cleared the cookie: a later refresh answers 204 — the login page still says why
+    const after = world({ [`POST ${API.portal.auth.refresh}`]: (n: number) => (n === 1 ? apiError(401, 'portal_no_access') : noContent()) });
+    expect(await after.session.restore()).toBe(false);
+    await expect(after.session.refresh()).rejects.toBeInstanceOf(NoPortalSession);
+    expect(after.session.ended()).toBe('portal_no_access');
 
     const down = world({ [`POST ${API.portal.auth.refresh}`]: offline() });
     await expect(down.session.restore()).rejects.toMatchObject({ status: 0 });

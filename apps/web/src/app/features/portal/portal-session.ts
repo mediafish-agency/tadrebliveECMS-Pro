@@ -131,8 +131,10 @@ export class PortalSession {
     this.expiresAt = 0;
     this.me.set(null);
     this.state.set('out');
-    // a visitor who simply has no session yet sees no notice; one whose session ended does
-    this.ended.set(wasIn || reason === 'portal_no_access' || reason === 'portal_revoked' ? reason : null);
+    // a visitor who simply has no session yet sees no notice; one whose session ended does — and keeps seeing why when
+    // something asks again afterwards (the refused refresh cleared the cookie: the next one answers 204)
+    const why = wasIn || reason === 'portal_no_access' || reason === 'portal_revoked' ? reason : null;
+    this.ended.set(why ?? this.ended());
     if (wasIn) this.epoch.update((n) => n + 1);
   }
 
