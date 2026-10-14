@@ -24,8 +24,8 @@ export interface PortalNotice {
 /**
  * v1 — wording finalized by P1 on 2026-10-15, BEFORE any release carried the portal (nothing was ever accepted, so v1
  * was completed in place); every later change is v2. Each paragraph matches docs/PORTAL.md (§2 the data, §3 who sees
- * it, §1 the roles, §6 sign-in and the messaging service, §9 retention, §10 requests). A change of a retention period
- * or of a recipient there needs a new version here.
+ * it, §1 the roles and §8 the hosting, §6 sign-in and the messaging service, §9 retention, §10 requests). A change of a
+ * retention period or of a recipient there needs a new version here.
  */
 export const PORTAL_PRIVACY_NOTICE: PortalNotice = {
   version: 1,

@@ -169,7 +169,8 @@ made available beyond the pilot, at every material change of what the portal sho
 | SMS (only when the center allows it) | e& Egypt | Number and the SMS text | Local | — |
 
 Both notices say that the data is stored with a cloud provider whose servers may be outside Egypt, and that only the
-number and the code reach the messaging service. A change of hosting region or provider is a change of sub-processor
+number and the code reach the messaging service (with the message's language and the purpose `portal_login`; never
+student data). A change of hosting region or provider is a change of sub-processor
 (notify the centers per the annex) and, if the notices' statements change, a new notice version.
 
 ## 9. Retention
