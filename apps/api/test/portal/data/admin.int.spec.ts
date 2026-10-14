@@ -186,6 +186,8 @@ describe.skipIf(!w.up)('portal-admin: the student panel, second guardians and bl
   beforeAll(async () => {
     if (!w.up) return;
     await w.setPortal(true, true);
+    // only the devices below: drop the world's token families (w.portal() makes them again when a test signs a token)
+    await w.db.execute(sql`delete from portal_sessions where token_hash like 'world-fam-%'`);
     // A1's guardian has signed in on two devices (one ended), the student once
     const sess = (identity: number, fam: string, revoked: boolean) => w.db.execute(sql`
       insert into portal_sessions (identity_id, token_hash, family_id, expires_at, revoked_at)

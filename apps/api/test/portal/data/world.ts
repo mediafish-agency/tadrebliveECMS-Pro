@@ -114,7 +114,10 @@ export interface World {
   users: Record<StaffKey, number>;
   seed: Seed;
   base: string;
-  /** a portal access token for the identity of `phone` */
+  /**
+   * a portal access token for the identity of `phone`, of its device family `fam-<phone>.v0` — a live portal_sessions
+   * row is created for it on first use (PortalAuthGuard refuses a token whose family is not live)
+   */
   portal(phone: PhoneKey, o?: { tokenVersion?: number }): Promise<string>;
   /** a staff access token */
   staff(user: StaffKey): Promise<string>;
@@ -303,7 +306,14 @@ export async function openWorld(o: { seed?: boolean; http?: boolean } = {}): Pro
 
   const world: World = {
     up: true, db, pool, users, seed, base,
-    portal: (phone, opts = {}) => portalTokens.sign(1, { identityId: seed.identities[phone], tokenVersion: opts.tokenVersion ?? 0, familyId: `fam-${phone}.v0` }),
+    async portal(phone, opts = {}) {
+      const familyId = `fam-${phone}.v0`;
+      await db.execute(sql`
+        insert into portal_sessions (identity_id, token_hash, family_id, expires_at)
+        values (${seed.identities[phone]}, ${`world-${familyId}`}, ${familyId}, now() + interval '60 days')
+        on conflict (token_hash) do nothing`);
+      return portalTokens.sign(1, { identityId: seed.identities[phone], tokenVersion: opts.tokenVersion ?? 0, familyId });
+    },
     staff: (user) => staffTokens.signAccess(users[user], 0, 't:1'),
     async call(method, path, opts = {}) {
       const headers: Record<string, string> = { 'x-test-access': opts.access ?? 'full', 'accept-language': opts.lang ?? 'ar' };

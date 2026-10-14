@@ -5,9 +5,13 @@
  *           `portal_disabled`;
  *   session (@PortalApi, the rest of /api/portal) OPEN, then a PORTAL Bearer token (PortalTokens.verify, audience
  *           `p:<tenantId>`: a staff token is 401 token_invalid), an identity that exists, is active (401 portal_revoked)
- *           and is at the token's token_version (401 token_revoked), then the students it sees NOW through
- *           PORTAL_ACCESS_RESOLVER (none → 401 portal_no_access), then — unless @PortalApi({notice: false}) — the
- *           current privacy notice accepted (403 portal_notice_required). → ctx().portal (PortalPrincipal);
+ *           and is at the token's token_version (401 token_revoked), whose refresh FAMILY (the token's `fam`, its
+ *           device's sign-in) is still live — a portal_sessions row of that family and identity, not revoked, not
+ *           expired — else 401 token_revoked: logout, «تسجيل الخروج من الأجهزة الأخرى», ending one device, the 5-session
+ *           cap and refresh-token reuse end the device's access AT ONCE, not when its ≤ 15-minute token expires;
+ *           then the students it sees NOW through PORTAL_ACCESS_RESOLVER (none → 401 portal_no_access), then — unless
+ *           @PortalApi({notice: false}) — the current privacy notice accepted (403 portal_notice_required).
+ *           → ctx().portal (PortalPrincipal);
  *           ctx().user stays unset, so no staff check ever passes on a portal request;
  *   staff   (@PortalStaff, /api/portal-admin/*)   the platform made the portal AVAILABLE to the center, else 404
  *           `portal_disabled` (the staff token and @Can are checked as on every staff route).
@@ -16,7 +20,7 @@
 import { type CanActivate, type ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ModuleRef, Reflector } from '@nestjs/core';
 import { PORTAL_PRIVACY_NOTICE } from '@ecms/shared';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import { PORTAL_GATE, PORTAL_NOTICE, type PortalGate } from '../auth/decorators.js';
 import { bearerToken } from '../auth/guards/jwt-auth.guard.js';
@@ -52,13 +56,19 @@ export class PortalAuthGuard implements CanActivate {
     const token = bearerToken(context.switchToHttp().getRequest<Request>());
     if (!token) throw new UnauthorizedException({ code: 'unauthenticated' });
     const claims = await this.tokens.verify(token, c.tenant.id);
+    const now = new Date();
+    // one round trip: the identity and whether the token's device family still has a live refresh row
+    // (portal_sessions_family_idx; the same rule as RefreshStore.familyHasLiveSession, bound to this identity)
     const [identity] = await db.select({
       id: portalIdentities.id, phoneE164: portalIdentities.phoneE164, status: portalIdentities.status, tokenVersion: portalIdentities.tokenVersion,
       acceptedNoticeVersion: portalIdentities.acceptedNoticeVersion,
+      // (spelled out: drizzle leaves the columns of a one-table select unqualified, which a subquery would misread)
+      familyLive: sql<boolean>`exists (select 1 from portal_sessions ps where ps.family_id = ${claims.familyId}
+        and ps.identity_id = ${claims.identityId} and ps.revoked_at is null and ps.expires_at > ${now.toISOString()}::timestamptz)`,
     }).from(portalIdentities).where(eq(portalIdentities.id, claims.identityId)).limit(1);
     if (!identity) throw new UnauthorizedException({ code: 'token_invalid' });
     if (identity.status !== 'active') throw portalError('portal_revoked');
-    if (identity.tokenVersion !== claims.tokenVersion) throw new UnauthorizedException({ code: 'token_revoked' });
+    if (identity.tokenVersion !== claims.tokenVersion || !identity.familyLive) throw new UnauthorizedException({ code: 'token_revoked' });
     const resolver = this.accessResolver();
     const studentIds = resolver ? await resolver.studentIdsFor(db, identity.phoneE164, state.settings) : [];
     if (!studentIds.length) throw portalError('portal_no_access');
