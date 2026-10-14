@@ -33,7 +33,8 @@ describe('the settings form', () => {
     expect(settingsWrite({ ...f, showMoney: true, dailyOtpCap: 20 }, s)).toEqual({ showMoney: true, dailyOtpCap: 20 });
     expect(settingsWrite({ ...f, allowedStatuses: ['suspended', 'active'] }, s)).toEqual({ allowedStatuses: ['active', 'suspended'] });
     expect(settingsWrite({ ...f, sections: { ...f.sections, lms: false } }, s)).toEqual({ sections: { ...f.sections, lms: false } });
-    expect(settingsWrite({ ...f, enabled: true, allowStudents: false, smsFallback: true }, s)).toEqual({ enabled: true, allowStudents: false, smsFallback: true });
+    // students' own numbers are off by default (0014): switching them on is a change
+    expect(settingsWrite({ ...f, enabled: true, allowStudents: true, smsFallback: true }, s)).toEqual({ enabled: true, allowStudents: true, smsFallback: true });
   });
 
   it('dues and receipts are off by default; at least one status; the cap 0…5000', () => {
