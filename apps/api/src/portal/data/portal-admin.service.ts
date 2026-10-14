@@ -13,11 +13,13 @@
 import { NotFoundException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import {
-  PORTAL_LIMITS, PORTAL_PHONE_RE, PORTAL_PRIVACY_NOTICE, PORTAL_PROCESSOR_NOTICE, PORTAL_PATHS, maskPortalPhone,
+  PORTAL_LIMITS, PORTAL_PHONE_RE, PORTAL_PRIVACY_NOTICE, PORTAL_PROCESSOR_NOTICE, PORTAL_PATHS, PORTAL_SECTIONS, maskPortalPhone,
   type PortalBlockDto, type PortalContactDto, type PortalLinkKind, type PortalLinkedPhone, type PortalSettingsDto, type PortalSettingsWrite,
   type PortalStudentAccessDto, type PortalStudentStatus,
 } from '@ecms/shared';
+import { accessMessage } from '../../auth/subscription-access.js';
 import { env, isProd } from '../../config/env.js';
+import { apiError } from '../../core/http/errors.js';
 import { publicUrl } from '../../core/tenancy/host.js';
 import { maybeCtx, runInTx } from '../../core/tenancy/tenant-context.js';
 import { auditLog } from '../../db/tenant.schema.js';
@@ -96,17 +98,39 @@ export async function settingsDto(conn: TenantConn, e: PortalSettingsEnv, row?: 
 }
 
 
+/** The settings a PUT can change (the stored row's shape). */
+type SettingsValues = Pick<PortalSettingsRow,
+  'enabled' | 'allowGuardians' | 'allowStudents' | 'allowedStatuses' | 'sections' | 'showMoney' | 'smsFallback' | 'dailyOtpCap'>;
+
+/**
+ * Whether `next` opens the portal WIDER than `row`: switched on, a way to sign in, a status, a section, money or SMS
+ * switched on, or a higher daily cap (a section missing from the stored JSON reads as on, as portalSectionsView does).
+ * A read_only center may only narrow (review R2: it can always take access away, never give more).
+ */
+export function settingsWiden(row: SettingsValues, next: SettingsValues): boolean {
+  const on = (s: SettingsValues['sections'] | null | undefined, k: (typeof PORTAL_SECTIONS)[number]) => (s as Record<string, unknown> | null | undefined)?.[k] !== false;
+  return (next.enabled && !row.enabled) || (next.allowGuardians && !row.allowGuardians) || (next.allowStudents && !row.allowStudents)
+    || next.allowedStatuses.some((x) => !row.allowedStatuses.includes(x)) || PORTAL_SECTIONS.some((k) => on(next.sections, k) && !on(row.sections, k))
+    || (next.showMoney && !row.showMoney) || (next.smsFallback && !row.smsFallback) || next.dailyOtpCap > row.dailyOtpCap;
+}
+
 /**
  * PUT settings: any subset. Switching ON (false → true) needs the CURRENT processor notice accepted (409
  * portal_processor_notice_required; the DB check `enabled → accepted` backs it). Nothing changed → no write, no audit.
+ * In a `read_only` center (the route is @AllowReadOnly) only a change that narrows is saved — the portal off, a switch
+ * off, fewer statuses or sections, a lower cap —; one that opens anything wider is 402 subscription_read_only, as the
+ * subscription gate answers every other write there (review R2: the guardians keep reading in read_only, so the center
+ * must keep every way to take access away).
  */
-export async function saveSettings(tenantId: number, body: PortalSettingsWrite, actor: PortalActor, e: PortalSettingsEnv): Promise<PortalSettingsDto> {
+export async function saveSettings(
+  tenantId: number, body: PortalSettingsWrite, actor: PortalActor & { readOnly?: boolean; isOwner?: boolean }, e: PortalSettingsEnv,
+): Promise<PortalSettingsDto> {
   return runInTx(async (tx) => {
     const row = await settingsRow(tx, true);
     if (body.enabled === true && !row.enabled && row.processorNoticeVersion !== PORTAL_PROCESSOR_NOTICE.version) {
       throw portalError('portal_processor_notice_required', { current: PORTAL_PROCESSOR_NOTICE.version });
     }
-    const next = {
+    const next: SettingsValues = {
       enabled: body.enabled ?? row.enabled,
       allowGuardians: body.allowGuardians ?? row.allowGuardians,
       allowStudents: body.allowStudents ?? row.allowStudents,
@@ -116,6 +140,9 @@ export async function saveSettings(tenantId: number, body: PortalSettingsWrite, 
       smsFallback: body.smsFallback ?? row.smsFallback,
       dailyOtpCap: body.dailyOtpCap ?? row.dailyOtpCap,
     };
+    if (actor.readOnly && settingsWiden(row, next)) {
+      throw apiError(402, 'subscription_read_only', accessMessage('subscription_read_only', actor.isOwner === true), { access: 'read_only' });
+    }
     const changes: Changes = {};
     for (const [k, v] of Object.entries(next)) {
       const before = (row as unknown as Record<string, unknown>)[k];

@@ -20,7 +20,10 @@ notice and manages their own devices.
 **When it runs.** The portal is **closed by default** for every center. It is open only when (1) the platform made it
 available to that center (platform setting `portal`, default: no center — the pilot first), (2) the center's owner
 accepted the processor notice (§11) and switched it on, and (3) the center is not locked (`billing_only`). Closed, every
-portal call answers 404 and nothing is processed.
+portal call answers 404 and nothing is processed. A `read_only` center (an unpaid subscription before the lock) keeps its
+portal open — guardians only read — and keeps every way to take access away: «منع الوصول», removing an extra number,
+signing numbers out, switching the portal off or narrowing its settings; what gives access (an extra number, removing a
+stop, a login link, switching on or widening the settings) waits for the subscription.
 
 ## 1. Roles
 

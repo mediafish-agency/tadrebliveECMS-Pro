@@ -3,7 +3,7 @@
  * center (world.ts):
  *   - settings GET (portal:access) / PUT (portal:manage): the DTO, the strict body, switching ON only once the CURRENT
  *     processor notice is accepted (409), a change of `enabled` marks the published site for a refresh, no-op writes
- *     write nothing, every change audited; read_only refuses the writes (402);
+ *     write nothing, every change audited; read_only refuses the writes that give access (402; review R2);
  *   - the processor notice: the center OWNER only (403 portal_owner_only), the current version only (409);
  *   - the student panel: who can sign in (guardian / own mobile / second guardians), `eligible` by the live rule,
  *     blocks and identities, `canManage`;
@@ -165,8 +165,9 @@ describe.skipIf(!w.up)('portal-admin: settings and the processor notice', () => 
       { sections: { attendance: true } }, { enabled: 'yes' }, { processorNoticeVersion: 1 }]) {
       expect((await as('admin', 'PUT', '/api/portal-admin/settings', bad)).status, JSON.stringify(bad)).toBe(422);
     }
-    // read_only: staff writes refused (402), reads fine
-    expect((await as('admin', 'PUT', '/api/portal-admin/settings', { smsFallback: false }, 'read_only')).status).toBe(402);
+    // read_only: a change that opens anything is refused (402), one that narrows is saved (review R2); reads fine
+    expect((await as('admin', 'PUT', '/api/portal-admin/settings', { dailyOtpCap: 21 }, 'read_only')).status).toBe(402);
+    expect((await as('admin', 'PUT', '/api/portal-admin/settings', { smsFallback: false }, 'read_only')).status).toBe(200);
     expect((await as('admin', 'GET', '/api/portal-admin/settings', undefined, 'read_only')).status).toBe(200);
     // back to the world's defaults, ON
     await as('admin', 'PUT', '/api/portal-admin/settings', { allowedStatuses: ['active'], smsFallback: false, dailyOtpCap: 50, sections: { attendance: true, marks: true, results: true, exams: true, schedule: true, lms: true } });
