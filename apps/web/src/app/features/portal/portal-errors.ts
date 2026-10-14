@@ -40,6 +40,7 @@ const KEYED: Readonly<Record<string, string>> = {
   otp_not_configured: 'otpUnavailable',
   otp_delivery_failed: 'otpDeliveryFailed',
   invalid_phone: 'invalidPhone',
+  portal_notice_outdated: 'noticeOutdated',
   validation: 'invalidPhone',
   token_expired: 'sessionEnded',
   token_invalid: 'sessionEnded',

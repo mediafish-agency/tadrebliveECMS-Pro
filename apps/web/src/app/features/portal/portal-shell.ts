@@ -229,6 +229,7 @@ export class PortalShell {
     usePublicLinkMeta();
     inject(PortalInstall).start();
     this.watchConnection();
+    this.watchLinks();
     inject(DestroyRef).onDestroy(() => this.releaseTheme());
 
     // the head follows the language (the title names the center in it)
@@ -317,6 +318,25 @@ export class PortalShell {
   protected skip(e: Event): void {
     e.preventDefault();
     (document.getElementById('portal-main') as HTMLElement | null)?.focus();
+  }
+
+  /**
+   * A login link opened in a tab that already shows the portal (a pasted link changes only the fragment: no page load):
+   * the token leaves the address bar at once and the login page redeems it.
+   */
+  private watchLinks(): void {
+    const w = typeof window === 'undefined' ? null : window;
+    if (!w) return;
+    const onHash = () => {
+      const token = takeLinkToken(location, history);
+      if (token === null) return;
+      this.session.pendingLink.set(token);
+      if (this.view() !== 'open') return;
+      if (this.session.state() !== 'out') this.session.reset();
+      if (!isLoginUrl(this.router.url)) void this.router.navigateByUrl('/portal/login', { replaceUrl: true });
+    };
+    w.addEventListener('hashchange', onHash);
+    inject(DestroyRef).onDestroy(() => w.removeEventListener('hashchange', onHash));
   }
 
   private watchConnection(): void {

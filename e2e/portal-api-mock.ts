@@ -14,7 +14,8 @@
  *  - verify: the code of a LINKED number signs in (PortalAuthResponse + the refresh "cookie"), anything else 400
  *    `otp_invalid` {attemptsLeft} (an unknown number never got a code); every POST must carry `X-ECMS: 1`;
  *  - link: a known unused token signs in once; anything else 400 `portal_link_invalid`;
- *  - refresh 200 with a fresh token while signed in, 204 otherwise; logout 204;
+ *  - refresh 200 with a fresh token while signed in, 204 (no body) otherwise, a 401 clears the cookie; logout 204;
+ *  - me/notice: 409 `portal_notice_outdated` {current} for a stale version (A6 as built);
  *  - every session call needs the CURRENT portal Bearer (else 401 `token_invalid`), data calls the privacy notice
  *    (403 `portal_notice_required`), a student of the number (404 `portal_student_not_found`), the section on (404
  *    `portal_section_off`; money only with `showMoney`); `revoke()` makes the next call 401 `portal_no_access`.
@@ -307,7 +308,10 @@ function answer(m: PortalMock, method: string, path: string, headers: Record<str
     }
     case 'POST /api/portal/auth/refresh': {
       if (!m.cookie || !m.phone) return { status: 204 };
-      if (m.revoked) return err(401, 'portal_no_access');
+      if (m.revoked) {
+        m.cookie = false; // A6 clears the cookie on any 401
+        return err(401, 'portal_no_access');
+      }
       m.token = `portal-token-${++m.seq}`;
       return { status: 200, body: { accessToken: m.token, expiresIn: 900, me: me(m) } satisfies PortalAuthResponse };
     }
@@ -324,7 +328,7 @@ function answer(m: PortalMock, method: string, path: string, headers: Record<str
   if (m.revoked) return err(401, 'portal_no_access');
   if (method === 'GET' && path === '/api/portal/me') return { status: 200, body: me(m) };
   if (method === 'POST' && path === '/api/portal/me/notice') {
-    if (b['version'] !== PORTAL_PRIVACY_NOTICE.version) return err(409, 'conflict');
+    if (b['version'] !== PORTAL_PRIVACY_NOTICE.version) return err(409, 'portal_notice_outdated', { current: PORTAL_PRIVACY_NOTICE.version });
     m.noticeAccepted = PORTAL_PRIVACY_NOTICE.version;
     return { status: 200, body: me(m) };
   }

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { MaskitoDirective } from '@maskito/angular';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TuiButton, TuiIcon, TuiInput, TuiLabel, TuiLink, TuiLoader, TuiTextfield } from '@taiga-ui/core';
@@ -211,10 +211,18 @@ export class PortalLoginPage {
   constructor() {
     const timer = setInterval(() => this.now.set(this.store.now()), 1000);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
-    const config = this.config();
-    const link = this.session.pendingLink();
-    this.session.pendingLink.set(null);
-    if (config) void this.start(config, link);
+    // the page's start, and a login link opened while it is on screen (the shell takes it from the address bar)
+    let started = false;
+    effect(() => {
+      const link = this.session.pendingLink();
+      const config = this.config();
+      if (!config || (started && link === null)) return;
+      started = true;
+      untracked(() => {
+        this.session.pendingLink.set(null);
+        void this.start(config, link);
+      });
+    });
   }
 
   /** The config's sign-in, or the link; a refused link falls back to this browser's own session when it has one. */

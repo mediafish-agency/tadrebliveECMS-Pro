@@ -7,7 +7,7 @@ import { AppContext } from '../../../core/context/app-context';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { PortalApi } from '../portal-api';
-import { portalMessage, type PortalMessage } from '../portal-errors';
+import { errorCode, portalMessage, type PortalMessage } from '../portal-errors';
 import { PortalSession } from '../portal-session';
 import { PortalMessagePipe } from '../ui/portal-message.pipe';
 
@@ -16,7 +16,8 @@ import { PortalMessagePipe } from '../ui/portal-message.pipe';
  * the text is @ecms/shared PORTAL_PRIVACY_NOTICE, P1's wording, `{{center}}` = the center's name). Until «موافق» no data
  * is asked for or shown: the shell draws this instead of any page while `PortalSession.noticeRequired()`, and the API
  * answers 403 `portal_notice_required` anyway. «موافق» posts the version the API requires (PortalMe.notice.required) and
- * the API records it; «تسجيل الخروج» leaves without accepting.
+ * the API records it (409 `portal_notice_outdated` when a newer version came meanwhile: `me` is read again and the
+ * reader asked again); «تسجيل الخروج» leaves without accepting.
  */
 @Component({
   selector: 'ecms-portal-notice',
@@ -106,6 +107,14 @@ export class PortalNotice {
       this.session.me.set(await this.api.acceptNotice(this.version()));
     } catch (e) {
       this.error.set(portalMessage(e));
+      // 409 portal_notice_outdated: a newer version since this page opened — read `me` again, ask again
+      if (errorCode(e) === 'portal_notice_outdated') {
+        try {
+          this.session.me.set(await this.api.me());
+        } catch {
+          /* the message stands; «موافق» tries again */
+        }
+      }
     } finally {
       this.busy.set(false);
     }

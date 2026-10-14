@@ -74,15 +74,18 @@ export class PortalSession {
     }
   }
 
-  /** A verify / link / refresh answer: the token in memory, `me`, signed in. */
-  signIn(r: PortalAuthResponse): void {
+  /**
+   * A verify / link / refresh answer: the token in memory, `me`, signed in. A NEW sign-in (verify, link — perhaps another
+   * number) starts the cached data over; a refresh (`renewal`) of the same session keeps it.
+   */
+  signIn(r: PortalAuthResponse, renewal = false): void {
     this.token = r.accessToken;
     this.expiresAt = this.now() + Math.max(0, r.expiresIn) * 1000;
     const wasIn = this.state() === 'in';
     this.me.set(r.me);
     this.ended.set(null);
     this.state.set('in');
-    if (!wasIn) this.epoch.update((n) => n + 1);
+    if (!wasIn || !renewal) this.epoch.update((n) => n + 1);
   }
 
   /** The current token, refreshed first when it is missing or about to expire. Throws NoPortalSession. */
@@ -101,7 +104,7 @@ export class PortalSession {
       try {
         const res = await firstValueFrom(this.http.post<PortalAuthResponse>(API.portal.auth.refresh, {}, { headers: X_ECMS, observe: 'response' }));
         if (res.status === 204 || !res.body?.accessToken) throw new NoPortalSession(this.state() === 'in' ? 'expired' : 'logged_out');
-        this.signIn(res.body);
+        this.signIn(res.body, true);
         return res.body.accessToken;
       } catch (e) {
         if (e instanceof NoPortalSession) {
@@ -131,6 +134,15 @@ export class PortalSession {
     // a visitor who simply has no session yet sees no notice; one whose session ended does
     this.ended.set(wasIn || reason === 'portal_no_access' || reason === 'portal_revoked' ? reason : null);
     if (wasIn) this.epoch.update((n) => n + 1);
+  }
+
+  /**
+   * Forget the session in memory without a word (a login link is about to sign in, perhaps as another number): signed
+   * out, no notice on the login page. The cookie's session is the link's to replace.
+   */
+  reset(): void {
+    this.end('logged_out');
+    this.ended.set(null);
   }
 
   /** «تسجيل الخروج»: ends this device's session on the server (best effort: offline still signs out here). */

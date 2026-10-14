@@ -28,7 +28,8 @@
     "invalidPhone": "This mobile number is not valid. Enter an Egyptian number such as 010 1234 5678.",
     "sessionEnded": "Your session has ended. Please sign in again.",
     "tooMany": "Too many attempts. Please try again in a moment.",
-    "generic": "Something went wrong. Please try again."
+    "generic": "Something went wrong. Please try again.",
+    "noticeOutdated": "The privacy notice was updated. Please read it, then select «I agree»."
   },
   "problem": {
     "offline": {
