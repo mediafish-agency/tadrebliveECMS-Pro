@@ -1560,7 +1560,8 @@ per-center counting and the 60 / hour IP group): one code path, nothing in the t
   included). **`core/http/request-log.ts` `redactPath()`**: a `t=` parameter (query or fragment: the login link) →
   `:token`.
 - **`auth/boot.controller.ts`** — `portal: {available, enabled}` on center hosts (one platform read; the center's switch
-  only when available; false on any failure).
+  only when available; false on any failure). Integration: `?portal=1` (`API.bootPortal`) adds `portalConfig` (=
+  GET config, `portal/portal-config.ts`) while the portal is OPEN — a `/portal/**` page starts with one call.
 - **`portal/portal.module.ts` `PortalModule`** (in AppModule): imports `PortalAuthModule` (A6) and `PortalDataModule`
   (A7); the lead's **`PortalPublicController`** (complete): `GET /api/portal/auth/config` (`PortalAuthConfig`: name, logo,
   the website's theme tokens `resolveCenterTheme(site_settings)`, OTP availability `OtpService.deliveryAvailable()`, SMS
@@ -1586,7 +1587,8 @@ per-center counting and the 60 / hour IP group): one code path, nothing in the t
   PORTAL_ROUTES }` ABOVE the paywall block and outside every staff shell (no staff guard). **`core/http/public-link.ts`**
   `SESSION_FREE_PATH` gains `/portal` (no staff session restore). **`core/api/api.interceptor.ts`**: `/api/portal/*`
   (`isPortalApiUrl`) gets `Accept-Language` only — never a staff token, never the staff refresh (`/api/portal-admin` is a
-  staff call). **`AppContext.portal()`** = `{available, enabled}` from the boot.
+  staff call). **`AppContext.portal()`** = `{available, enabled}` from the boot (integration: on `/portal/**` the boot is
+  `API.bootPortal` and `takePortalConfig()` hands its config to the portal shell once).
 - **W6's placeholders** (`features/portal/{portal.routes,portal-shell,portal-placeholder.page}.ts`): closed by the boot
   (`AppContext.portal().enabled` false or a `billing_only` center) → the neutral page (`TID.portal.disabled`) at once
   with NO API call (a 404 would be a console error); else `API.portal.auth.config` first — any failure → the same page
@@ -1746,6 +1748,53 @@ owner accepts and enables → the panel → a link for an unlinked pair 422 → 
 on every route (= an unknown id) → money on (balance, receipts with absolute `/r/` links) and off → blocking the pair
 404 at once, both pairs 401 `portal_no_access`, unblocked back → a rotation keeps the token in flight → logout: the old
 access token 401 `token_revoked` at once → tokens never cross; the access log has rows and no phone; no error logged.
+
+### Phase 4 integration — the screens (W7 + W6)
+
+Merged with `--no-ff` W7 (`c330b23`) then W6 (`f63ffd8`) onto the API side: no conflicts (W7's one field in
+`cms/center/{schemas,snapshot,pages.service,refresher}.ts` kept). The lead's requests:
+
+- **Playwright:** `BOTH = /\/(admin-console|route-move|website|portal|portal-admin)\.spec\.ts$/`. **TIDs:**
+  `TID.portal.devicesLink`; `TID.portalAdmin.{endStudentSessions, phoneActions(i), blockConfirm, agree, state,
+  moneyWarning}` replace W7's literals (templates and `e2e/portal-admin.spec.ts`).
+- **The site header's portal link follows at once:** saving the platform's `portal` marks (after the commit) the
+  published center sites whose availability changed (`platform-settings.service.ts`); `portalOpen` is false for a
+  locked (`billing_only`) center (`sitePortalOpen` reads `tenants.access`), and the refresher's availability watch marks
+  a center whose access changed, so the key comes back on unlock. Specs: `platform-admin/settings.int`,
+  `center-site/portal-open.int`.
+- **The notices:** W6 and W7 render P1's v1 texts paragraph by paragraph (`renderPortalNotice`, no fixed count — privacy
+  7, processor 8); the e2e checks every paragraph of the current text.
+- **The portal's startup** (lead files): `/api/boot?portal=1` brings the config (above); on `/portal/**` the app
+  initializer starts the portal's texts (`ar` + `portal/ar`) with the boot, and `app/portal-preload.ts` (called by
+  `main.ts`, dynamic imports only — `portal-boundary.spec.ts`) starts the portal's routes / shell / page chunks with the
+  bootstrap; the shell takes the boot's config (`AppContext.takePortalConfig()`) and yields once before applying the
+  center's theme. Initial bundle 983.75 kB (+1.0 over 982.74).
+- **Fixes found on the way:** the login page kept the reason a session ended only until something asked again (the
+  refused refresh clears the cookie; the next refresh's 204 wiped «لم يعد هذا الرقم مرتبطًا…») — `PortalSession.end()`
+  keeps it; W7's settings unit spec and its e2e stand-in follow `allowStudents` OFF by default.
+
+**Lighthouse mobile** (median of 3; signed-in pages through W6's mock API server behind the door). W6's method — the
+plain-HTTP door, i.e. HTTP/1.1: `/portal` 74, `/portal/s/101` 78, `/portal/devices` 79, `/portal/login` 72 (before
+the startup work on this machine: 78 / 78 / 78 / 77; W6: 77 / 78 / 79 / 75 — the same band; LCP −0.2 to −0.35 s, TBT
+moves with where the bootstrap's long task falls against FCP). The same build behind a TLS proxy (HTTP/2, as production
+serves it): **92 / 93 / 92 / 91** (before: 92 / 92 / 91 / 90); the staff `/login` 86–89 either way (before 86–90; on
+HTTP/1.1 72 vs 73) — unchanged. **What ≥ 90 needs on the HTTP/1.1 door:** Lantern caps HTTP/1.1 at 6 connections per
+host and the portal's first load is ~70 module requests (~45 initial + ~25 lazy, the staff app's initial bundle
+included); that is the LCP floor (~4.7–5 s) whatever the API chain. Reaching 90 there needs a separate lean portal entry
+(its own small initial bundle without the staff app's code) — an architecture change, not done; production's HTTP/2
+already scores ≥ 90.
+
+**Gates (screens, 2026-10-15):** typechecks clean (shared, api, api site, web app, web site, e2e). Vitest on fresh
+`p4i` databases: 370 files, **3969 passed / 14 skipped / 0 failed**. Production build: initial **983.75 kB** (238.21 kB
+transfer). Door project (`center_site`, `E2E_PORTAL_API=1`, OTP_DELIVERY=log + the fake Odoo `/__otp`): **80 passed /
+1 skipped** (the seed spec), part B of `portal` and `portal-admin` included; rerun after the last fix: portal +
+portal-admin + links-regression 22/22. Chromium core suites (dev server): full, pos, kiosk, receipt, marks **5/5**. A
+browser run at 390 px through the door against the real API (screenshots reviewed): the console lists the center →
+the owner accepts the processor notice and switches the portal on → the staff send a link from the student's
+«البوابة» tab (QR, wa.me, absolute URL) → the guardian opens it (the fragment gone) → the privacy notice (7 paragraphs)
+→ exactly the two children → every tab → another family's child «غير متاح» → «الأجهزة» → the staff block one pair (one
+child left) then the other → the guardian is signed out with «لم يعد هذا الرقم مرتبطًا بأي طالب…»; no horizontal
+scroll; console errors only the two answers the run asked for on purpose (the other family's 404, the cut-off's 401).
 
 ### Phase 4 work-package ownership (exclusive; everything else read-only)
 | WP | Owns | Notes |
