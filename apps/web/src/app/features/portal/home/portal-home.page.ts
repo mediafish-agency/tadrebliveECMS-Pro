@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, effect, inject, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TuiButton, TuiIcon } from '@taiga-ui/core';
@@ -16,7 +16,8 @@ import { PortalHomeStore, type CardFigures } from './portal-home.store';
  * OWNER: W6 (Phase 4). /portal «الطلاب»: every student this number sees — one guardian sign-in lists every child —, a card
  * each (name, code, grade; the attendance rate and the next session from the student's overview) opening
  * /portal/s/:id. The masked number of the signed-in user («رقم المحمول: 010****5678», the only phone the portal shows),
- * skeleton cards while loading, a kind empty state, and «إضافة إلى الشاشة الرئيسية» where the browser offers it.
+ * skeleton cards while loading, a kind empty state, and «إضافة إلى الشاشة الرئيسية» where the browser offers it (a small
+ * button below the cards: the iPhone steps open on a tap).
  */
 @Component({
   selector: 'ecms-portal-home',
@@ -24,10 +25,12 @@ import { PortalHomeStore, type CardFigures } from './portal-home.store';
   template: `
     <section class="home enter" *transloco="let t">
       <header class="page-head">
-        <h1>{{ t('portal.home.title') }}</h1>
-        @if (session.me(); as me) {
-          <p class="me">{{ t('portal.home.signedInAs') }} <bdi dir="ltr" class="num">{{ me.phoneMasked }}</bdi></p>
-        }
+        <div class="titles">
+          <h1>{{ t('portal.home.title') }}</h1>
+          @if (session.me(); as me) {
+            <p class="me">{{ t('portal.home.signedInAs') }} <bdi dir="ltr" class="num">{{ me.phoneMasked }}</bdi></p>
+          }
+        </div>
       </header>
 
       @switch (store.state()) {
@@ -114,22 +117,19 @@ import { PortalHomeStore, type CardFigures } from './portal-home.store';
           }
         }
       }
+    <!-- «إضافة إلى الشاشة الرئيسية»: one small button below the cards (an offer that arrives late moves nothing above it
+         and is never the page's largest paint); the iPhone steps open on a tap -->
       @if (install.hint(); as hint) {
-        <aside class="install" [attr.data-testid]="TID.portal.installHint" [attr.data-kind]="hint">
-          <span class="install-ico" aria-hidden="true"><tui-icon icon="@tui.square-plus" /></span>
-          <div class="install-text">
-            <strong>{{ t('portal.install.title') }}</strong>
-            <span>{{ t(hint === 'ios' ? 'portal.install.ios' : 'portal.install.text') }}</span>
-          </div>
-          <div class="install-actions">
-            @if (hint === 'prompt') {
-              <button tuiButton type="button" appearance="secondary" size="s" (click)="install.install()">{{ t('portal.install.action') }}</button>
-            }
-            <button tuiButton type="button" appearance="flat" size="s" (click)="install.dismiss()">{{ t('portal.install.dismiss') }}</button>
-          </div>
-        </aside>
+        <div class="install" [attr.data-testid]="TID.portal.installHint" [attr.data-kind]="hint">
+          <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.square-plus"
+                  (click)="hint === 'prompt' ? install.install() : iosHelp.set(!iosHelp())" [attr.aria-expanded]="hint === 'ios' ? iosHelp() : null">
+            {{ t('portal.install.title') }}</button>
+          <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@tui.x" (click)="install.dismiss()">{{ t('portal.install.dismiss') }}</button>
+        </div>
       }
-
+      @if (install.hint() === 'ios' && iosHelp()) {
+        <p class="ios-help" role="status"><tui-icon icon="@tui.share" />{{ t('portal.install.ios') }}</p>
+      }
     </section>
   `,
   styles: `
@@ -139,13 +139,10 @@ import { PortalHomeStore, type CardFigures } from './portal-home.store';
     .me { margin: 4px 0 0; color: var(--ecms-text-2); font-size: 13px; }
     .num { font-variant-numeric: tabular-nums; }
 
-    /* below the cards: an offer that arrives late never pushes the page down */
-    .install { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-block-start: 16px; padding: 12px 14px; background: var(--ecms-surface);
-      border-radius: var(--portal-card-radius, var(--ecms-radius-l)); box-shadow: var(--portal-card-shadow, var(--ecms-elevation-1)); }
-    .install-ico { display: grid; place-items: center; inline-size: 36px; block-size: 36px; border-radius: var(--ecms-radius-m); flex: none;
-      background: var(--portal-primary-tint, var(--ecms-surface-2)); color: var(--portal-primary-on-tint, var(--ecms-text)); tui-icon { font-size: 20px; } }
-    .install-text { display: flex; flex-direction: column; flex: 1 1 14rem; min-inline-size: 0; font-size: 13px; line-height: 1.6; strong { font-weight: 600; } }
-    .install-actions { display: flex; gap: 4px; margin-inline-start: auto; }
+    .install { display: flex; justify-content: center; align-items: center; gap: 2px; margin-block-start: 16px; }
+    .ios-help { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 0; padding: 10px 12px; border-radius: var(--ecms-radius-m);
+      background: var(--ecms-surface); box-shadow: var(--portal-card-shadow, var(--ecms-elevation-1)); font-size: 13px; line-height: 1.7;
+      tui-icon { flex: none; font-size: 18px; margin-block-start: 2px; color: var(--portal-primary-text, var(--ecms-text)); } }
 
     .cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
     @media (min-width: 640px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } }
@@ -195,6 +192,8 @@ export class PortalHomePage {
   protected readonly install = inject(PortalInstall);
   protected readonly store = inject(PortalHomeStore);
   private readonly i18n = inject(I18nService);
+  /** the iPhone steps «مشاركة» → «إضافة إلى الشاشة الرئيسية», opened from the button */
+  protected readonly iosHelp = signal(false);
 
   constructor() {
     // names and grades come in the reader's language: a language switch reads them again

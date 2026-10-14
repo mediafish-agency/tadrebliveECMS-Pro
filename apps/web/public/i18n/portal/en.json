@@ -94,9 +94,7 @@
   },
   "install": {
     "title": "Add to home screen",
-    "text": "Open the portal straight from your phone's home screen, like any app.",
     "ios": "Tap the browser's Share button, then choose «Add to Home Screen».",
-    "action": "Add",
     "dismiss": "Hide"
   },
   "overview": {
