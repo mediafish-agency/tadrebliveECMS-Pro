@@ -1,0 +1,287 @@
+# The student and guardian portal: DPIA, retention and requests
+
+> **Draft for a lawyer's review.** This is the data protection impact assessment of «بوابة الطلاب وأولياء الأمور»
+> (Phase 4). It was written by the engineering team from the code as built; it is **not legal advice** and must be
+> reviewed by a lawyer licensed in Egypt before the portal is opened to any center other than the pilot. Statements
+> marked **[legal]** need the lawyer; **[owner]** needs an owner decision. §13 lists them all.
+
+It **extends `docs/PRIVACY.md`** (the platform DPIA): the law, the definitions, the platform's own processing, the
+backup and log rules, the breach procedure and the sub-processor list there apply here unchanged; this file adds what
+the portal changes. Sources: `docs/SAAS-DESIGN.md` §7, `docs/CONTRACTS.md` «Phase 4 (portal) — step 0» (names and paths
+as built), `packages/shared/src/portal.ts` (the limits and the whitelisted DTOs), `packages/shared/src/portal-notices.ts`
+(the two notices, whose wording follows this file), `apps/api/src/portal/retention.ts` (the purge).
+
+**What the portal is.** A read-only web app on the center's own host (`https://<center>/portal`) where a guardian, or a
+student when the center allows it, signs in with the mobile number the center recorded and sees that student's
+attendance, marks, published results, exams, schedule and learning-platform status — and, only when the center turns it
+on, dues and receipts. Nothing about a student can be entered or changed there: a user only accepts the privacy
+notice and manages their own devices.
+
+**When it runs.** The portal is **closed by default** for every center. It is open only when (1) the platform made it
+available to that center (platform setting `portal`, default: no center — the pilot first), (2) the center's owner
+accepted the processor notice (§11) and switched it on, and (3) the center is not locked (`billing_only`). Closed, every
+portal call answers 404 and nothing is processed.
+
+## 1. Roles
+
+| Party | Role for the portal's data | What it does |
+|---|---|---|
+| **The center** (each education center that switches the portal on) | **Controller** | Decides whether the portal runs, who can sign in (guardians, students, extra numbers, blocks), what is shown (sections, money), and answers data subjects' requests. It records the underlying data (students, numbers, attendance, marks…) in its own ECMS database. |
+| **ECMS Pro** (the platform on `ecms.tadreb.live`, operated by [Company legal name] **[owner]**) | **Processor** on the center's instructions | Hosts the center's database, runs the portal, signs people in, purges the portal data on schedule, helps the center with requests and breaches. It uses the data for no other purpose. |
+| **The hosting provider** (DigitalOcean today: the app server, the shared database server, the encrypted backups) | Sub-processor | Stores everything (§8). |
+| **The Odoo operator** (the live Odoo that runs the OTP bridge, `send_otp`; operated by mediafish **[owner]: same legal entity as the ECMS operator or not**) | Sub-processor for **code delivery only**, under the Odoo DPA (`docs/SAAS-DESIGN.md` §10 Q6) **[legal]** | Receives a mobile number, the 6-digit code, the language and the purpose `portal_login` **in memory**, passes them to WhatsApp or SMS, keeps a masked delivery record (§9, R8). Never receives any student data or the center's name. |
+| **Meta** (WhatsApp Business, through Odoo) and **e& Egypt** (SMS, through Odoo, only when the center allows SMS) | Sub-processors of the Odoo operator | Carry the message that holds the code, under their own retention. |
+
+The center's acceptance of the processor notice (§11) is recorded in its database (version, time, the owner's user id)
+and the database refuses to switch the portal on without it. The notice summarizes the **data processing annex** of the
+terms of service, which is still to be drafted **[legal]** (`docs/PRIVACY.md` §1).
+
+The platform's own `otp_challenges` table (platform database) holds the portal's code challenges (purpose
+`portal_login` + the center's id): for those rows the platform acts as the center's processor too.
+
+## 2. The processing inventory
+
+Every row is the center's data processed on its behalf. The legal basis is the **center's** to establish; the column
+gives the basis we expect it to rely on **[legal]**.
+
+| # | Activity | Data subjects | Data | Where | Purpose | Expected basis (center) | Who sees it | Retention (§9) |
+|---|---|---|---|---|---|---|---|---|
+| PT1 | Showing a student's data | Students (mostly minors); teachers by display name | Only the whitelisted DTOs of `portal.ts`: the student's name, code and grade; attendance (date, time, group, subject, teacher's display name, status); session marks; published exam results; schedule; learning-platform statuses (never an account number); dues and receipt links **only with `showMoney`** | Read **live** from the center's database at each request; nothing is copied | Keep guardians (and students) informed of attendance and progress | The education service contract with the guardian; guardian consent for minors where the law requires it **[legal]** | The holders of the numbers linked to the student (§3) | Not stored by the portal |
+| PT2 | Portal identities | Whoever signs in (guardians, students, extra guardians) | Mobile number (E.164), status, `token_version`, the privacy notice version accepted and when, language, last sign-in, created / updated | `portal_identities` | Sign-in; proof that the notice was shown and accepted | Contract; legitimate interest (security); legal obligation (transparency) | The person (own number masked: `010****5678`); the center's staff with `portal:access` on the student's panel (numbers they already hold) | R23 |
+| PT3 | Devices (sessions) | Same | Identity id; the refresh token's sha256; the refresh family id; expiry, revocation; a coarse device label («Chrome على Android»: browser family and OS only); HMACs of the user agent and of the IP (daily salt); created / last used | `portal_sessions` | Keep a device signed in (60 days sliding), «الأجهزة», stolen-token detection | Contract; legitimate interest (security) | The person («الأجهزة»); staff (count and last use per number) | R22 |
+| PT4 | Code challenges | Anyone requesting a code | Phone HMAC (never the number), code HMAC, attempts, channel, delivery status, IP HMAC, center id | Platform `otp_challenges` | Verify that the person holds the number | Legitimate interest (security); contract | — | R7 (7 days) |
+| PT5 | Code delivery | Same | Number + code + language + purpose, **in memory**; Odoo keeps a masked number, channel, status, message id | Odoo bridge; WhatsApp / SMS | Deliver the code | Contract; legitimate interest | Odoo operator, Meta, e& | R8 |
+| PT6 | Sign-in attempts | Anyone trying to sign in | Kind (`otp_request`, `otp_verify`, `link`), phone HMAC (only on a failure that counts toward a phone, and on a success), IP HMAC, success, time | `portal_auth_attempts` | Lock brute force and abuse; counted in the database so limits survive restarts | Legitimate interest (security) | — | R20 |
+| PT7 | Login links «رابط الدخول إلى البوابة» | Guardians / students the staff invite | The token's sha256 (the token itself only in the link), the number, the issuing student page's id, the staff member, created / expires (24 h) / used; an audit entry | `portal_login_links`, the center's `audit_log` | Sign in without a code (no OTP, a locked-out guardian) | Contract | Staff who issue them | R21 |
+| PT8 | The access log «سجل الاطلاع» | Whoever signs in; the students viewed | Identity id, student id, the page (`children`, `overview`, `attendance`, `marks`, `results`, `exams`, `schedule`, `lms`, `balance`, `receipts`), time — **never a number, an IP or a query** | `portal_access_log` | Accountability: who viewed which student's data and when (breach assessment, disputes, access requests) | Legitimate interest (security); the controller's accountability duty | Platform support on the center's instruction (no screen shows it) | R18 (180 days) |
+| PT9 | Extra numbers «رقم محمول إضافي» | Second guardians | Student id, number, relation («الأم»، «الأب»…), staff member, time (≤ 4 per student) | `portal_contacts` | Let another guardian sign in | The center's instruction (the guardians' request) | Staff with `portal:access` | R24 |
+| PT10 | Access stops «منع الوصول» | Numbers stopped from a student | Number, student id, reason, staff member, time | `portal_blocks` | Stop a number from seeing a student (custody, a wrong number, a guardian's request) | Legal obligation / legitimate interest (protecting the child) | Staff with `portal:access` | R24 |
+| PT11 | Portal settings and the processor notice | The center's owner | Settings; the accepted notice version, time and owner's user id | `portal_settings` | The center's instructions; proof of acceptance | Contract | The center's managers | R24 |
+| PT12 | Server logs | Anyone | Path (a login token travels in the URL **fragment**, which never reaches a server; `redactPath` removes any `t=` anyway), status, IP, user agent — **no number, no code, no token** (tested in production mode) | journald, Caddy | Security, debugging | Legitimate interest | Platform operators | `docs/PRIVACY.md` R15 |
+| PT13 | Staff actions | Staff | Links issued, revocations, blocks, extra numbers, settings changes | The center's `audit_log` | Accountability | Legitimate interest | The center's managers | The center's audit log (no purge) |
+
+Backups (`docs/PRIVACY.md` P15 / R16) hold all of the above in encrypted form; deleted rows leave them within 12 months.
+
+## 3. Who sees a student's data
+
+The rule is computed **live on every request** (nothing cached), for the verified number P:
+
+- the students whose `guardian_phone` is P (while the center allows guardians), plus
+- the students whose own `phone` is P (only while the center allows students — §4), plus
+- the students to whom the center added P as an extra number (`portal_contacts`);
+- minus the students the center stopped P from (`portal_blocks`);
+- limited to the student statuses the center chose (default: «مستمر» only);
+- only while the portal is open. The student's `whatsapp` number is never used.
+
+Consequences: one guardian sign-in shows every child linked to that number; **correcting a number on the student's
+record cuts the old number's access at its next call** (401); a blocked number loses that student at once. Staff see
+the portal's numbers of a student on its page (`portal:access`: the center's admins and front desk; teachers never);
+settings need `portal:manage` (admins), and only the **owner** accepts the processor notice. Platform staff have no
+screen over a center's portal data; operators reach the database only for support and operations.
+
+## 4. Minors
+
+Most students are under 18; the PDPL treats children's data as **sensitive data** (`docs/PRIVACY.md` §1).
+
+- **Guardian-mediated by design.** Access follows the numbers the center recorded for the child; the guardian's number is
+  the default door, and a guardian can ask the center to stop any number — including the student's own — from seeing
+  the student («منع الوصول»).
+- **The student's own number** opens the portal only while the center allows students (`allow_students`). **Its 0014
+  default is ON**; what covers it today is the center's confirmation, in the processor notice, that a student under 18
+  signs in with their own number only with their guardian's knowledge. The platform does not check ages (birth dates
+  are optional). **Recommendation [owner] [legal]:** make it OFF by default, so that a center opens it deliberately for
+  older students; until then the settings section must make the choice visible.
+- **Nothing more about the child** than the whitelist: no photo, no national ID, no birth date, no address, no notes,
+  no guardian name, no other student; results are exactly the `/s/<token>` page's whitelist.
+- **Plain language.** The privacy notice is written for parents in plain Egyptian MSA (and English), short sentences,
+  shown before any data. The same text is shown to a student who signs in.
+- **Custody and family disputes.** The center handles them as controller: a court order or a guardian's documented
+  request is carried out with «منع الوصول» on the other number (immediate), and by removing an extra number.
+
+## 5. Data minimisation
+
+- **Whitelisted answers.** Every portal answer is a DTO of `portal.ts`; `forbiddenPortalKeys()` is run over every answer
+  in the data specs and fails on any phone, WhatsApp, guardian name, national ID, birth date, address, note, token,
+  hash, IP, user agent, staff id, teacher id or phone, share, salary, account number or other students' data.
+- **Money off by default.** Dues and receipts (`balance`, `receipts`) exist only with `showMoney`, which the center
+  turns on; otherwise those calls answer 404 and money keys are refused by the same check.
+- **Sections are switchable** (attendance, marks, results, exams, schedule, learning platform).
+- **Numbers.** A user sees only their own number, masked. The access log and the attempts never hold a number; the
+  attempts and the sessions hold HMACs only; the IP HMAC's salt changes every Cairo day, so it cannot link days.
+- **No copies.** Student data is read live; the portal stores only what sign-in and accountability need.
+- **No analytics, no third parties** on the portal (the platform's CSP allows no third-party script or image).
+- **Short-lived artefacts.** Codes: 5 minutes, single use, never stored in clear. Links: 24 hours, single use, one live
+  link per number (a new one ends the previous).
+
+## 6. Sign-in, code delivery and security measures
+
+- **Token isolation.** Portal access tokens have the audience `p:<centerId>`, 15 minutes, held in memory only; staff
+  (`t:<id>`) and console (`platform`) tokens are refused on portal routes and portal tokens on every staff route —
+  tested in both directions. The refresh token lives only in the `__Host-ecms_prt` cookie (HttpOnly, Secure,
+  SameSite=Strict, host-only), 60 days sliding, rotated at every refresh with **family reuse detection** (presenting a
+  rotated token ends that device's sign-in). CSRF: `X-ECMS: 1` + Origin on cookie calls.
+- **Devices.** At most 5 per identity (a 6th sign-in ends the least recently used); «الأجهزة» lets the user sign out of
+  the others; staff can end every device of one number (`portal:access`) or of the whole center (`portal:manage`).
+- **No enumeration.** Asking for a code answers the same, in the same time, for every number; the code is **delivered
+  only when the number is linked to a student now**.
+- **Limits, counted in the database** (they survive restarts): per number 3 codes per 15 minutes and 6 per day; 5 checks
+  per code; 10 wrong codes in an hour lock the number for 60 minutes; per IP 60 code requests an hour, 60 failed checks
+  an hour, 30 link redemptions an hour; per center a daily code budget (`daily_otp_cap`, 50 by default, never above the
+  platform's per-center budget), with alerts.
+- **Hashing.** Code and phone HMACs; sha256 of link and refresh tokens; HMACs of user agent and IP. Nothing that could
+  sign someone in is stored in clear.
+- **Logs.** No number in any format, no code, no token in any log line (A6's production-mode spec); `redactPath` covers
+  `t=`; `Cache-Control: no-store` and `X-Robots-Tag: noindex, nofollow` on every portal answer; the pages set
+  `noindex` and `no-referrer`.
+- **Live authorization** (§3), and **fail-closed state**: a portal whose state cannot be read is closed.
+- **Infrastructure** (`docs/PRIVACY.md` §8): one database per center; TLS to the database server (`DB_SSL=require` with
+  the CA); encrypted off-site backups; strict CSP; staff permissions with `@Can` on every route; an audit trail.
+
+## 7. Risks and controls
+
+| Risk | Before controls (likelihood / impact) | Controls | Residual |
+|---|---|---|---|
+| **A wrong or recycled number** on a student record (typing error; Egyptian operators reassign numbers after long inactivity) lets a stranger see a child's data | Medium / high | Only Egyptian mobile numbers sign in; the center confirms its numbers are correct (processor notice); live rule — a correction cuts access at the next call; «منع الوصول»; staff see each number's last sign-in on the student's page; the access log shows who viewed what | **Medium** — the main residual risk. Recommend [owner]: a reminder in the staff panel to confirm numbers at enrollment and each new academic year |
+| Account takeover through a forwarded code or link, a SIM swap or a shared phone | Medium / high | Codes 5 min, single use; links 24 h, single use, superseded by a newer one, token in the fragment; the notice warns not to share them; «الأجهزة» and staff revocation; reuse detection | Low–medium |
+| A stolen phone or browser with a live session | Medium / medium | 60-day sliding expiry; sign out of other devices; staff revocation (`token_version`); revoking a number ends its sessions at once | Low–medium |
+| Phone enumeration (is this number a parent at this center?) | Medium / medium | Identical answers and timing; delivery only to linked numbers; DB-counted limits | Low |
+| SMS / WhatsApp cost abuse | High / medium | Per-number, per-IP, per-center caps; platform budgets with alerts | Low |
+| Cross-center leakage | Low / critical | Audience per center; one database per center; tenant resolved by host | Low |
+| A guardian sees data a separated parent should not | Low / high | Blocks, extra numbers under the center's control; the center's documented process (§4) | Low |
+| A student sees data the guardian wanted to keep from them | Low / low | The student's own number only when the center allows; blocks | Low |
+| Over-retention | Medium / medium | The daily purge (§9), bounded and tested | Low |
+| Staff over-access | Medium / medium | `portal:access` / `portal:manage`, never teachers; the audit log | Low |
+| Hosting outside Egypt without a valid transfer basis | Medium / high | §8 | **Open** until §8 is settled |
+| A breach of the shared database server (it also hosts other clients' databases) | Low / critical | One database and role set per center; TLS from the API; `pg_hba` limits who may connect; **[owner]** confirm who administers it | Low, subject to §13 |
+
+**Conclusion.** With the controls above, the portal's processing is proportionate to its purpose (keeping guardians
+informed) **provided** the open items of §13 are closed — above all the transfer basis (§8), the data processing annex,
+the lawyer's review of both notices and the default for students' own numbers. Review this DPIA before the portal is
+made available beyond the pilot, at every material change of what the portal shows, and at least once a year.
+
+## 8. Cross-border transfers
+
+| Flow | Destination | Data | What is known | Action |
+|---|---|---|---|---|
+| Hosting: the app server, the shared database server, the encrypted backups (Spaces) | **DigitalOcean — outside Egypt** (DigitalOcean has no data centre in Egypt) | Everything in §2 (backups encrypted by us) | The two servers sit in different private networks (`docs/PLAN.md` §1), so possibly in two regions; **the regions are not recorded anywhere in the repository** | **[owner]** read the three regions from the DigitalOcean console and record them in `docs/PRIVACY.md` §5; **[legal]** confirm the PDPL conditions (adequate protection; a licence or permit from the PDPC) and whether the centers' guardians must be told more than the notices say ("servers that may be outside Egypt") |
+| Code delivery: the Odoo bridge | Wherever the live Odoo is hosted **[owner]** | Number + code + language + purpose, in memory; a masked record kept | — | The Odoo DPA (or the same entity's policy if mediafish operates both **[owner]**) |
+| WhatsApp | Meta (outside Egypt) | Number and the message holding the code | Authentication template | Covered by the Odoo operator's WhatsApp Business setup **[legal]** |
+| SMS (only when the center allows it) | e& Egypt | Number and the SMS text | Local | — |
+
+Both notices say that the data is stored with a cloud provider whose servers may be outside Egypt, and that only the
+number and the code reach the messaging service. A change of hosting region or provider is a change of sub-processor
+(notify the centers per the annex) and, if the notices' statements change, a new notice version.
+
+## 9. Retention
+
+Run once a day for every center by the daily center pass (`registerDailyCenterHook` → `purgePortalData`,
+`apps/api/src/portal/retention.ts`), whether the portal is open or not. Each table is emptied in batches of 2,000 rows,
+one short transaction a batch with a local 2-second lock timeout (a batch never queues behind a live request), at most
+50 batches a table and 20 seconds a center; what is left is taken the next day. Tested on a real database at every
+boundary (`apps/api/test/portal/retention.int.spec.ts`).
+
+| Rule | Data | Kept | Why this long |
+|---|---|---|---|
+| **R18** | Access log | **180 days**, then deleted | Long enough to investigate a complaint or a breach after a term; short enough not to profile families (`docs/SAAS-DESIGN.md` §7) |
+| **R20** | Sign-in attempts | **2 days** | The longest window the limits read is the number lock: 60 minutes back from a failure plus the hour of failures (2 hours); the IP windows are 1 hour. Two days never shortens a limit and leaves a day for the daily pass |
+| **R21** | Login links | **7 days after use, or after expiry** when never used (a link superseded by a newer one expires at that moment) | A week to answer "this link did not work" with the facts; the token itself is never stored |
+| **R22** | Devices (refresh families) | Rows of a **dead** family are deleted **7 days after it died** (its last row revoked — sign-out, reuse detection, staff revocation, the 5-device cap — or expired after 60 days without use). **Every row of a live family is kept**, revoked ones included: presenting an old rotated token is how a stolen one is detected | A week to investigate a reported takeover; a dead family can never come back (a new sign-in is a new family) **[owner]** |
+| **R23** | Portal identities | An **active** identity is deleted once its last sign-in is **12 months** old **and** nothing refers to it any more: no device row at all (so never one with a live session), no access-log row (the access log keeps its full 180 days; the identity's cascade never shortens it), no login link for its number. A **disabled** identity is a center decision and is kept. Signing in again later creates a new identity and shows the notice again | Covers a full academic year away (a guardian returning next year keeps the record of the notice they accepted) **[owner]** |
+| **R24** | Extra numbers, access stops, portal settings and the processor notice acceptance | The center's own records: **never purged by time**; extra numbers and stops go with the student's record when it is deleted; settings live with the center | A stop that expired by itself would reopen a child's data to a number the center stopped |
+| R7 | Code challenges (platform) | 7 days | `docs/PRIVACY.md` |
+| R8 | Odoo delivery records | 90 days **[owner]** | `docs/PRIVACY.md` |
+| R15, R16 | Server logs, backups | 30 days **[owner]**; backups age out within 12 months | `docs/PRIVACY.md` |
+
+The privacy notice states R18, R22 ("a week after that sign-in ends") and R23; the processor notice states R18 and
+R20–R24. **Changing any of these periods needs a new version of the notice(s) that state it.**
+
+## 10. Data subject requests
+
+The **center** is the controller and answers; the platform assists. A request that reaches the platform directly is
+forwarded to the center within 5 working days and the requester is told (`docs/PRIVACY.md` §6.4). Deadlines and the
+request log follow `docs/PRIVACY.md` §6.2 and §6.1. The center verifies the requester the way it knows its guardians
+(in person, the number on the record); the platform never acts on a guardian's direct request without the center's
+written instruction.
+
+| Right | How the center handles it | Platform help |
+|---|---|---|
+| **Information** | The privacy notice at the first sign-in (and at every new version); this file and the annex for the center | — |
+| **Access / copy** | The student's data: the center's usual export from the app. The portal data about a number: the student's page shows the linked numbers, their last sign-in and devices | On the center's written instruction, support exports the number's identity row, its devices (labels and dates, never hashes) and its access-log rows (which student, which page, when) |
+| **Correction** | The center corrects the student's record or the number; the effect is immediate (§3) | — |
+| **Deletion** | Stop future access first: remove the number from the record or the extra numbers, or «منع الوصول»; then sign the number out of every device. What is left ages out (R22 a week after, R23 after 12 months, R18 after 180 days) | When the person asks for erasure **before** those periods, support deletes, on the center's written instruction, the number's identity (its devices and access-log rows go with it) and its login links. **[legal]**: whether the access log may be kept until R18 as a security record despite the request |
+| **Objection / restriction** | «منع الوصول» for a student, removing the number, switching sections off, or switching the portal off | — |
+| **A minor's request, family disputes** | The center weighs the guardian's rights and the child's interest; court orders are applied with «منع الوصول» (§4) | — |
+
+**Follow-up [owner]:** a staff action that erases one number's portal data from the student's page (instead of the
+support procedure above).
+
+## 11. The processor notice
+
+«إشعار معالجة البيانات: بوابة الطلاب وأولياء الأمور» (`PORTAL_PROCESSOR_NOTICE`, version 1) is accepted by the center's
+**owner** in the portal settings before the portal can be switched on; the version, time and owner are recorded and a
+database check refuses `enabled` without an accepted version. It states, in Arabic and English:
+
+1. **Roles and instructions:** by switching the portal on, the center instructs the platform to show its students' and
+   guardians' data to them; the center is the controller, the platform the processor acting only on its instructions,
+   which are the portal settings (sections, who may sign in, money — hidden unless the center shows it).
+2. **The center's confirmations:** a lawful basis to show students' data to their guardians and to the students; correct
+   numbers that belong to their holders; a student under 18 signs in with their own number only with their guardian's
+   knowledge.
+3. **Requests:** the center answers them with the portal's tools (correct the number, stop access, sign out of every
+   device); the platform helps with the rest.
+4. **Sub-processors and transfers:** only numbers and codes reach the messaging service (WhatsApp; SMS when enabled);
+   the code is never stored; hosting may be outside Egypt; backups are encrypted.
+5. **Retention:** R18, R20–R24 as above.
+6. **The platform's duties:** confidentiality and security; breach notice without delay; information to show
+   compliance; deletion or return at the end of the contract, per the terms of service.
+7. **The center's controls:** switch off at any time; stop any number from a student; sign any number out of every
+   device.
+8. It completes the data processing annex of the terms of service **[legal: the annex is to be drafted]**.
+
+**Versions.** The text a center accepted is that version in `portal-notices.ts`, forever; a change is a new version.
+Switching the portal on needs the current version; **a portal already on keeps running under the version accepted**,
+and the settings section shows the new one for acceptance. For a material change (a new sub-processor, a new kind of
+data shown, a longer period) the platform also tells each owner of an open portal **[legal]: whether continued use may
+count as acceptance or the portal must pause until the owner accepts**.
+
+The **privacy notice** «إشعار الخصوصية» (`PORTAL_PRIVACY_NOTICE`, version 1) is shown at a number's first sign-in and
+again after every new version: no student data is answered (403 `portal_notice_required`) until the current version is
+accepted, and the identity records the version and time. It tells the reader what is shown, which numbers see it, who
+the controller and the processor are and that hosting may be outside Egypt, how sign-in works and what reaches the
+messaging service, how long the portal keeps what, not to share codes or links, and that the center handles requests.
+
+## 12. Breaches
+
+`docs/PRIVACY.md` §9 applies. For the portal:
+
+1. **Contain** at the right scale: the platform setting `portal` closes every portal at once (or one center's);
+   the center's switch closes its own; staff end every device of one number or of the whole center (`token_version`
+   + 1); «منع الوصول» stops one number from one student; rotating `ECMS_SECRET_KEY` (`docs/OPS.md`) also voids the
+   hash-based limits and open codes.
+2. **Assess** with the access log (which identities viewed which students' pages, and when — the reason it is kept 180
+   days), the devices, the attempts (2 days) and the center's audit log.
+3. **Notify the affected centers without delay** (they are the controllers) with what they need for their own
+   notifications: the students and numbers affected, the time window, the data categories, the measures taken. The
+   center notifies the PDPC within 72 hours and the guardians where required **[legal]**; the platform helps.
+4. **Record** every portal incident, notified or not, with the decision and its reasons.
+
+## 13. Open items for the owner and the lawyer
+
+1. **[legal]** Review this DPIA, the two notices (`portal-notices.ts`, version 1) and the processor notice's place in the
+   terms; draft the **data processing annex** it completes. Any wording change after review is version 2.
+2. **[legal]** The centers' legal basis for showing minors' data to guardians and to the students themselves; whether
+   guardian consent must be collected and recorded beyond the center's confirmation.
+3. **[owner] [legal]** The default of `allow_students` (ON in tenant migration 0014): recommended OFF (§4).
+4. **[owner]** The hosting regions of the app server, the database server and the backups; **[legal]** the transfer
+   basis (licence or permit, adequate protection) and whether the notices' "may be outside Egypt" is sufficient (§8).
+5. **[owner]** Whether mediafish (the Odoo operator) is the same legal entity as the ECMS Pro operator; where the live Odoo
+   is hosted; **[legal]** the Odoo DPA covering portal code delivery and Meta's WhatsApp transfer.
+6. **[owner]** The proposed periods: R22 (7 days after a device's sign-in ends), R23 (12 months), and R8, R15 from
+   `docs/PRIVACY.md`. R18 (180 days), R20 (2 days) and R21 (7 days) are fixed by the design.
+7. **[legal]** Whether proof that a guardian accepted the notice must outlive the identity (R23 deletes it after 12
+   months of disuse); the center could keep its own record.
+8. **[owner]** Who administers the shared database server that also hosts other clients' databases, and under which
+   terms (a sub-processor if a third party).
+9. **[owner]** A staff action to erase one number's portal data (§10), and a yearly «confirm the numbers» reminder (§7).
+10. **[legal]** How a material change of the processor notice reaches centers whose portal is already on (§11).
+11. **[legal]** Whether a data protection officer is required (`docs/PRIVACY.md` §10).

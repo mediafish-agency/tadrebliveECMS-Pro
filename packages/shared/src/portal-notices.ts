@@ -64,8 +64,9 @@ export const PORTAL_PRIVACY_NOTICE: PortalNotice = {
 
 /**
  * v1 — wording finalized by P1 on 2026-10-15, before any release (no center has accepted it). It summarizes the data
- * processing annex for the portal (docs/PORTAL.md §11 «The processor notice»); a change is v2, and the owner accepts
- * the new version before the switch can be turned on again.
+ * processing annex for the portal (docs/PORTAL.md §11 «The processor notice»). A change is v2: the settings section
+ * shows it for the owner to accept, and switching the portal on needs the current version (a portal already on keeps
+ * running under the version accepted — docs/PORTAL.md §11 says how a material change reaches the centers).
  */
 export const PORTAL_PROCESSOR_NOTICE: PortalNotice = {
   version: 1,
