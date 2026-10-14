@@ -1731,6 +1731,22 @@ pair is A7's block; deleting a missing contact / block is 404 `not_found`; the g
 `POST /api/portal-admin/links` → `{url, expiresAt, message}` (absolute, `#t=`, 24 h, one use, a new link ends the
 phone's earlier unused one); `allowStudents` is OFF by default (a center switches it on in the settings section).
 
+**Gates (API side, 2026-10-15):** typechecks clean (shared, api, api site, web app, web site, e2e). Vitest on fresh
+throw-away `p4i` databases (`--maxWorkers=6`): 354 files, **3859 passed / 14 skipped / 0 failed** (the run before met
+three load flakes, each green alone: `center-site/pages.int` afterAll, `portal/data/perf.int` afterAll — now 120 s —
+and `portal/auth/limits.int`'s timing median under load); the portal specs alone 16 files / 172 tests (P1's retention
+14 included); script specs with the real Caddy 145 passed / 3 skipped (one run met `caddy.spec`'s 2 s-retry timing,
+green alone and on rerun). `npm run migrate` on a throw-away platform at 0007 + a center provisioned by the production
+code at 0013: 0014 applied (admin +2, secretary +1 permissions, the settings row OFF with `allow_students` false), the
+rerun a no-op. API end-to-end on a local stack (API :3346 from `dist`, the center above): 79/79 — closed everywhere
+(boot, config, staff 404, no-store / noindex) → the console lists the center → 409 before the processor notice → the
+owner accepts and enables → the panel → a link for an unlinked pair 422 → the staff link (absolute, `#t=`, sha256 only)
+→ redeemed once (second time 400) → 403 before the privacy notice, 409 `portal_notice_outdated` → accepted → children
+= exactly the two → every section of both 200 with `forbiddenPortalKeys` empty, money 404 → a third family's child 404
+on every route (= an unknown id) → money on (balance, receipts with absolute `/r/` links) and off → blocking the pair
+404 at once, both pairs 401 `portal_no_access`, unblocked back → a rotation keeps the token in flight → logout: the old
+access token 401 `token_revoked` at once → tokens never cross; the access log has rows and no phone; no error logged.
+
 ### Phase 4 work-package ownership (exclusive; everything else read-only)
 | WP | Owns | Notes |
 |---|---|---|
