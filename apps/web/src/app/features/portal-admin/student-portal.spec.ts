@@ -20,7 +20,7 @@ import { portalQr } from './portal-qr';
 import { withPortalLogin } from './site-header';
 import {
   LOGIN_LINK_MESSAGE, absoluteLoginUrl, alreadyLinked, contactsFull, identitiesToEnd, ineligibleReason, loginLinkView, maskedPhone, phoneRows,
-  sessionGroups,
+  relationLabel, sessionGroups,
 } from './student-portal.model';
 import { StudentPortalStore } from './student-portal.store';
 
@@ -69,6 +69,14 @@ describe('who can sign in', () => {
     // a blocked number is never "eligible", whatever the server's flag says
     const odd = phoneRows(access([phone({ phone: GUARDIAN, via: 'guardian', eligible: true, block: { id: 1, reason: null, at: '2026-10-10T09:00:00Z' } })]), null);
     expect(odd[0]).toMatchObject({ eligible: false, canLink: false, canUnblock: true, reason: null });
+  });
+
+  it('the relation: the guardian\'s raw guardian_relation key translated; a second guardian\'s text as typed', () => {
+    expect(relationLabel('father')).toEqual({ ar: 'أب', en: 'Father' });
+    expect(relationLabel('grandparent')).toEqual({ ar: 'جد / جدة', en: 'Grandparent' });
+    expect(relationLabel('الأم')).toEqual({ ar: 'الأم', en: 'الأم' });
+    expect(relationLabel(null)).toBeNull();
+    expect(relationLabel('  ')).toBeNull();
   });
 
   it('second guardians: at most four; a number already linked adds nothing', () => {

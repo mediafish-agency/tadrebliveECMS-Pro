@@ -117,7 +117,8 @@ function createMock(): PortalMock {
   return {
     origin: center.url, settings: s, owner: true, calls: [], seq: 100,
     phones: [
-      { phone: guardian.e164, via: 'guardian', contactId: null, relation: null, block: null, eligible: true, identity: { id: 31, status: 'active', lastLoginAt: '2026-10-11T18:20:00Z', sessions: 2 } },
+      // A7 sends the guardian's relation as the record's raw guardian_relation key
+      { phone: guardian.e164, via: 'guardian', contactId: null, relation: 'father', block: null, eligible: true, identity: { id: 31, status: 'active', lastLoginAt: '2026-10-11T18:20:00Z', sessions: 2 } },
       { phone: own.e164, via: 'student', contactId: null, relation: null, block: null, eligible: true, identity: null },
     ],
     sessions: [
@@ -331,6 +332,7 @@ test.describe('A. the staff screens (the stand-in API)', () => {
     await expect(panel).toContainText(maskPortalPhone(guardian.e164));
     await expect(panel).not.toContainText(guardian.local.slice(3, 7));
     await expect(panel).toContainText('Chrome على Android');
+    await expect(panel.getByTestId(TID.portalAdmin.phoneRow(0))).toContainText('رقم محمول ولي الأمر (أب)');
     await shot(page, 'panel-1440');
 
     // «إرسال رابط الدخول»

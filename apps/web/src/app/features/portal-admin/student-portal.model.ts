@@ -5,7 +5,7 @@
  * host), and the live sessions grouped by phone.
  */
 import {
-  PORTAL_LIMITS, PORTAL_LINK_FRAGMENT_PARAM, PORTAL_LINK_TOKEN_RE, PORTAL_PATHS, maskPortalPhone, toArabicDigits, whatsappLink,
+  PORTAL_LIMITS, PORTAL_LINK_FRAGMENT_PARAM, PORTAL_LINK_TOKEN_RE, PORTAL_PATHS, maskPortalPhone, studentModel, toArabicDigits, whatsappLink,
   type L, type PortalAdminSessionDto, type PortalLinkKind, type PortalLinkedPhone, type PortalLoginLinkResponse, type PortalSettingsDto,
   type PortalStudentAccessDto,
 } from '@ecms/shared';
@@ -65,6 +65,17 @@ export function phoneRows(dto: PortalStudentAccessDto, settings: Pick<PortalSett
     canEndSessions: !!p.identity && p.identity.sessions > 0,
   }));
 }
+
+/**
+ * A number's relation as the panel shows it: the guardian's is the record's raw `guardian_relation` key (A7: `father`,
+ * `mother`…) → its label (the student model's options); a second guardian's is the staff's own text, shown as typed.
+ */
+export function relationLabel(relation: string | null): L | null {
+  if (!relation?.trim()) return null;
+  const o = GUARDIAN_RELATIONS.find((x) => x.value === relation);
+  return o ? o.label : { ar: relation, en: relation };
+}
+const GUARDIAN_RELATIONS = studentModel.fields['guardianRelation']?.options ?? [];
 
 /** Second guardians already at PORTAL_LIMITS.maxContactsPerStudent (the add button turns off). */
 export const contactsFull = (dto: PortalStudentAccessDto): boolean =>
