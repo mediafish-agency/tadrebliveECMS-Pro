@@ -6,8 +6,10 @@ import { TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '
 import { TuiButtonLoading, TuiSwitch } from '@taiga-ui/kit';
 import { DEFAULT_CENTER_SITE_TEXTS, POWERED_BY_TEXT, TID, type CenterSiteSocial, type SiteLink } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
+import { AppContext } from '../../core/context/app-context';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { withPortalLogin } from '../portal-admin/site-header';
 import { BilingualText } from '../../shared/site-editor/bilingual-text';
 import { LinkField } from '../../shared/site-editor/link-picker';
 import { MediaField } from '../../shared/site-editor/media-field';
@@ -21,8 +23,8 @@ const SOCIAL_KEYS: readonly (keyof CenterSiteSocial)[] = ['facebook', 'instagram
 
 /**
  * «الإعدادات» of the website (docs/SAAS-DESIGN.md §6): English on / off, fees (hidden by default) and seats on the
- * course cards, the automatic publishing of active groups, «Powered by tadreb.live», «دخول المركز» and the header
- * button, the contact details the contact block and the footer show, the social links, the SEO defaults, the 404 and
+ * course cards, the automatic publishing of active groups, «Powered by tadreb.live», «دخول المركز», «بوابة أولياء
+ * الأمور» (Phase 4: once the portal is available to the center) and the header button, the contact details the contact block and the footer show, the social links, the SEO defaults, the 404 and
  * 503 texts, and where the main address (the canonical domain) is chosen. One save for the screen (If-Match).
  */
 @Component({
@@ -54,6 +56,12 @@ const SOCIAL_KEYS: readonly (keyof CenterSiteSocial)[] = ['facebook', 'instagram
           <label class="switch"><input tuiSwitch type="checkbox" [disabled]="ro()" [ngModel]="f.header.staffLogin" (ngModelChange)="set({ header: { ...f.header, staffLogin: !!$event } })"
                  [attr.data-testid]="TID.website.settingsField('staffLogin')" />
             <span class="sw-text">{{ 'website.settings.staffLogin' | transloco }}<small>{{ 'website.settings.staffLoginHint' | transloco }}</small></span></label>
+          @if (portalAvailable()) {
+            <!-- Phase 4: «بوابة أولياء الأمور» in the header (drawn on the site only while the portal is switched on) -->
+            <label class="switch"><input tuiSwitch type="checkbox" [disabled]="ro()" [ngModel]="f.header.portalLogin === true" (ngModelChange)="setPortalLogin(!!$event)"
+                   [attr.data-testid]="TID.website.settingsField('portalLogin')" />
+              <span class="sw-text">{{ 'website.settings.portalLogin' | transloco }}<small>{{ (portalEnabled() ? 'website.settings.portalLoginHint' : 'website.settings.portalLoginOff') | transloco }}</small></span></label>
+          }
           <label class="switch"><input tuiSwitch type="checkbox" [disabled]="ro()" [ngModel]="f.poweredBy" (ngModelChange)="set({ poweredBy: !!$event })"
                  [attr.data-testid]="TID.website.settingsField('poweredBy')" />
             <span class="sw-text"><span>{{ 'website.settings.poweredBy' | transloco }} «<bdi dir="ltr" class="brand">{{ poweredByText }}</bdi>»</span>
@@ -230,6 +238,10 @@ export class WebsiteSettingsPage {
   protected readonly mapFrom = mapFrom;
 
   protected readonly ro = computed(() => !websiteAccess(this.auth.user()).edit);
+  private readonly app = inject(AppContext);
+  /** Phase 4: the header's portal link is offered once the platform made the portal available to the center */
+  protected readonly portalAvailable = computed(() => this.app.portal().available);
+  protected readonly portalEnabled = computed(() => this.app.portal().enabled);
   /** what visitors see of the catalog (fees, seats, automatic publishing) is site:publish's (A5) */
   protected readonly canPublish = computed(() => websiteAccess(this.auth.user()).publish);
   /** the form (starts from the stored settings; follows them after a save or a reload) */
@@ -265,6 +277,11 @@ export class WebsiteSettingsPage {
 
   protected social(k: keyof CenterSiteSocial, v: string): void {
     this.f.update((f) => (f ? { ...f, social: { ...f.social, [k]: orNull(v) } } : f));
+  }
+
+  /** The portal link on / off (off drops the key again unless the stored header has it: no false «unsaved»). */
+  protected setPortalLogin(on: boolean): void {
+    this.f.update((f) => (f ? { ...f, header: withPortalLogin(f.header, on, this.store.settings()?.header) } : f));
   }
 
   protected setCta(link: SiteLink | null): void {

@@ -76,7 +76,11 @@ export const settingsWriteSchema = z.object({
   themeKey: z.enum(SITE_THEME_KEYS),
   tokens: siteThemeChoiceSchema,
   langs: pageLangsSchema,
-  header: z.object({ nav: z.array(navEntrySchema).max(12), cta: siteLinkSchema.nullable(), staffLogin: z.boolean() }),
+  header: z.object({
+    nav: z.array(navEntrySchema).max(12), cta: siteLinkSchema.nullable(), staffLogin: z.boolean(),
+    /** Phase 4 (W7): «بوابة أولياء الأمور» → /portal/login in the site header, drawn only while the portal is open (absent = off) */
+    portalLogin: z.boolean().optional(),
+  }),
   footer: z.object({ text: lText(500), links: z.array(siteLinkSchema).max(12) }),
   contact: z.object({
     address: lText(300),
