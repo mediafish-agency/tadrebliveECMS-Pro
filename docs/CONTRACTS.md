@@ -1471,7 +1471,8 @@ portal tab, no portal settings section, no portal permission in the roles editor
   `Create`, `PortalLoginLinkCreate` / `PortalLoginLinkResponse` (`url` absolute, `message` for wa.me), `PortalLinkedPhone`,
   `PortalStudentAccessDto`, `PortalAdminSessionDto`. `PortalWebManifest`. **`PORTAL_ERRORS`** (status + bilingual message:
   `portal_disabled` 404, `portal_no_access` 401, `portal_revoked` 401, `portal_locked` 429, `portal_link_invalid` 400,
-  `portal_otp_unavailable` 503, `portal_notice_required` 403, `portal_section_off` 404, `portal_student_not_found` 404,
+  `portal_otp_unavailable` 503, `portal_notice_required` 403, `portal_notice_outdated` 409 (integration),
+  `portal_section_off` 404, `portal_student_not_found` 404,
   `portal_processor_notice_required` 409, `portal_owner_only` 403, `portal_contact_exists` 409, `portal_contacts_full`
   422, `portal_phone_not_linked` 422; token errors stay the staff's, code errors the commerce OTP's). **The leak check
   `forbiddenPortalKeys(payload, {money})`** over `PORTAL_FORBIDDEN_KEYS` (phones, WhatsApp, guardian name, national ID,
@@ -1529,7 +1530,9 @@ per-center counting and the 60 / hour IP group): one code path, nothing in the t
   every request, fail-closed) else 404 `portal_disabled`. `session`: OPEN, then the Bearer is verified as a PORTAL token
   (`PortalTokens.verify`, audience `p:<tenantId>`; a staff / console / other center's token → 401 `token_invalid`; no
   token → 401 `unauthenticated`), the identity exists (else `token_invalid`), is active (else 401 `portal_revoked`), is at
-  the token's `token_version` (else 401 `token_revoked`), sees ≥ 1 student NOW through `PORTAL_ACCESS_RESOLVER` (else 401
+  the token's `token_version` (else 401 `token_revoked`), whose device's refresh family (`fam`) is live — a
+  `portal_sessions` row of that family and identity, not revoked, not expired (else 401 `token_revoked`; integration) —,
+  sees ≥ 1 student NOW through `PORTAL_ACCESS_RESOLVER` (else 401
   `portal_no_access`), and — unless `{notice: false}` — accepted the current `PORTAL_PRIVACY_NOTICE` (else 403
   `portal_notice_required`); then **`ctx().portal`** = `PortalPrincipal` `{identityId, phoneE164, tokenVersion, familyId,
   acceptedNoticeVersion, studentIds, settings}` and `ctx().user` stays UNSET (every staff check refuses a portal
@@ -1668,6 +1671,58 @@ and the student tab with W7's placeholder panel (enabled), 0 console errors.
 14. **Retention** (P1): access log 180 days (R18), auth attempts 2 days, login links 7 days after use / expiry, dead
     sessions; on the daily center pass.
 15. `redactPath` redacts any `t=` parameter (query or fragment), not only on `/portal/login`.
+
+### Phase 4 integration (`saas-p4-int`, the lead) — the API side (A6 + A7)
+
+Merged with `--no-ff` A6 (`7764c5d`) then A7 (`93d2934`), both from `191d484`: no conflicts. W6 (portal web), W7 (staff
+UI) and P1 (privacy / retention) merge later onto this branch. The WPs' contract requests:
+
+- **`gate.int.spec.ts`** now runs A6's and A7's bodies behind the gate: staff settings 200 `{available: true, enabled:
+  false}` while available-not-on (secretary 200, PUT still 403, teacher / accountant 403); `verify` and `me/notice`
+  without a body 422 `validation`; `me` and `sessions` 200 before the notice; `children` 200 with the guardian's child
+  (`via: 'guardian'`). The closed portal (404 `portal_disabled` everywhere, the staff's too while unavailable), the
+  locked center, no-store / noindex and both directions of the token isolation are unchanged.
+- **`PORTAL_ERRORS.portal_notice_outdated`** (409, A6's wording; `details.current` = the current version): `POST
+  me/notice` with any other version. `PortalMeController` answers it with `portalError()`.
+- **`PortalSectionsView.balance?` / `.receipts?`** are optional and **`portalSectionsView()`** gives the six switchable
+  sections exactly (a key missing from the stored JSON reads as on, an unknown key is dropped) plus the money pair
+  ONLY while `showMoney` — absent otherwise, never `false` (`forbiddenPortalKeys` counts them as money keys); the SPA
+  reads a missing key as off. A7's local copy is gone.
+- **An access token lives only while its device's refresh family is live** (A6's request 3, `PortalAuthGuard`): after
+  the `token_version` check, a `portal_sessions` row of the token's `fam` AND identity, not revoked, not expired, must
+  exist (one round trip with the identity read: an `exists` on `portal_sessions_family_idx`), else 401
+  `token_revoked`. So logout, «تسجيل الخروج من الأجهزة الأخرى», ending one device, the 5-session cap, refresh-token
+  reuse and an expired family end the device's access AT ONCE, not after ≤ 15 minutes; a rotation keeps the family
+  (the token in flight stays valid). Specs: `gate.int` (unknown / revoked / expired / another identity's family) and
+  the lead's `apps/api/test/portal/live-family.int.spec.ts` over A6's real sign-in flows. **A test world that signs
+  portal tokens itself must give them a live family** (A7's `data/world.ts` inserts `world-fam-<phone>` rows on first
+  use; the panel spec drops them before counting devices).
+- **Verified:** A6's staff login link refuses through `PORTAL_ACCESS_RESOLVER.linksFor` (422 `portal_phone_not_linked`,
+  a blocked pair included); `PortalMe.studentCount` = the guard's live `studentIds.length` (me, notice) and the
+  resolver's answer at sign-in / refresh.
+- **Retention:** A7's `purgeAccessLog(conn, now?, {batch, maxBatches})` (`portal/data/access-log.ts`, exported, tested
+  in `data.int`) stays available; P1's `retention.ts` (saas-pv1) deletes the access log itself, so nothing is wired
+  here. P1 keeps the revoked rows of a LIVE family (reuse detection) and may delete only rows of dead families — a
+  live family's live row is that device's access now.
+
+**A7's choices, accepted:**
+1. Second guardians (`portal_contacts`) are NOT affected by `allowGuardians`: the switch covers the record's
+   `students.guardian_phone`; a contact is added by staff on purpose for one student and removed the same way.
+2. A block on a phone no longer linked to the student is not shown on the student panel (the row stays in
+   `portal_blocks` and applies again if the phone is linked again).
+3. The contact and block create schemas strip unknown keys (zod's default); only `PortalSettingsWriteSchema` is strict.
+
+**For the later merges:** W6 — `X-ECMS: 1` on every auth POST; `config.otp.available` first (503
+`portal_otp_unavailable` → «اطلب رابط الدخول من المركز»); 429 `portal_locked`; 409 `portal_notice_outdated` → reload
+the notice; refresh 204 without a cookie; the link page posts `{token}` from `#t=`; 401 `token_revoked` /
+`portal_no_access` / `portal_revoked` end the session (back to `/portal/login`); a missing `sections.balance` /
+`.receipts` is off; LMS months are `YYYY-MM`; receipts include voided ones (`state: 'void'`). W7 — `DELETE
+/api/portal-admin/sessions/:identityId` takes `PortalStudentAccessDto.phones[].identity.id`; ending a phone–student
+pair is A7's block; deleting a missing contact / block is 404 `not_found`; the guardian relation is the raw
+`guardian_relation` key (e.g. `father`); accept-notice is OWNER only (403 `portal_owner_only`); ≤ 4 contacts a student;
+`POST /api/portal-admin/links` → `{url, expiresAt, message}` (absolute, `#t=`, 24 h, one use, a new link ends the
+phone's earlier unused one). P1 — see «Retention» above; `portal_sessions.created_at` = the family's sign-in time; a
+superseded login link has `expires_at` = the time it was superseded.
 
 ### Phase 4 work-package ownership (exclusive; everything else read-only)
 | WP | Owns | Notes |
