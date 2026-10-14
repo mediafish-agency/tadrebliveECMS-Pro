@@ -87,10 +87,10 @@ Most students are under 18; the PDPL treats children's data as **sensitive data*
   the default door, and a guardian can ask the center to stop any number — including the student's own — from seeing
   the student («منع الوصول»).
 - **The student's own number** opens the portal only while the center allows students (`allow_students`). **Its 0014
-  default is ON**; what covers it today is the center's confirmation, in the processor notice, that a student under 18
-  signs in with their own number only with their guardian's knowledge. The platform does not check ages (birth dates
-  are optional). **Recommendation [owner] [legal]:** make it OFF by default, so that a center opens it deliberately for
-  older students; until then the settings section must make the choice visible.
+  default is OFF** (decided by the owner at the Phase 4 integration, before 0014 reached production): a center opens it
+  deliberately, for older students, in its portal settings; once open, what covers it is the center's confirmation, in
+  the processor notice, that a student under 18 signs in with their own number only with their guardian's knowledge.
+  The platform does not check ages (birth dates are optional).
 - **Nothing more about the child** than the whitelist: no photo, no national ID, no birth date, no address, no notes,
   no guardian name, no other student; results are exactly the `/s/<token>` page's whitelist.
 - **Plain language.** The privacy notice is written for parents in plain Egyptian MSA (and English), short sentences,
@@ -272,7 +272,7 @@ messaging service, how long the portal keeps what, not to share codes or links, 
    terms; draft the **data processing annex** it completes. Any wording change after review is version 2.
 2. **[legal]** The centers' legal basis for showing minors' data to guardians and to the students themselves; whether
    guardian consent must be collected and recorded beyond the center's confirmation.
-3. **[owner] [legal]** The default of `allow_students` (ON in tenant migration 0014): recommended OFF (§4).
+3. ~~**[owner] [legal]** The default of `allow_students`~~ — DECIDED: OFF in tenant migration 0014 (§4).
 4. **[owner]** The hosting regions of the app server, the database server and the backups; **[legal]** the transfer
    basis (licence or permit, adequate protection) and whether the notices' "may be outside Egypt" is sufficient (§8).
 5. **[owner]** Whether mediafish (the Odoo operator) is the same legal entity as the ECMS Pro operator; where the live Odoo

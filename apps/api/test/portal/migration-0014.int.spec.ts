@@ -120,7 +120,7 @@ describe.skipIf(!up)('tenant migration 0014_portal (integration)', () => {
     expect(first.constraints.every((c) => c['convalidated'] === true)).toBe(true);
     const [s] = await q(`select * from portal_settings`);
     expect(s).toMatchObject({
-      id: 1, enabled: false, allow_guardians: true, allow_students: true, allowed_statuses: ['active'], sections: DEFAULT_PORTAL_SETTINGS.sections,
+      id: 1, enabled: false, allow_guardians: true, allow_students: false, allowed_statuses: ['active'], sections: DEFAULT_PORTAL_SETTINGS.sections,
       show_money: false, sms_fallback: false, daily_otp_cap: DEFAULT_PORTAL_SETTINGS.dailyOtpCap, processor_notice_version: null,
     });
     // a settings row the API already changed survives a rerun

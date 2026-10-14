@@ -100,7 +100,7 @@ describe.skipIf(!w.up)('portal-admin: settings and the processor notice', () => 
     need(t);
     const r = await as('admin', 'GET', '/api/portal-admin/settings');
     expect(r.body).toEqual({
-      available: true, enabled: false, allowGuardians: true, allowStudents: true, allowedStatuses: ['active'],
+      available: true, enabled: false, allowGuardians: true, allowStudents: false, allowedStatuses: ['active'],
       sections: { attendance: true, marks: true, results: true, exams: true, schedule: true, lms: true }, showMoney: false, smsFallback: false,
       dailyOtpCap: 50, platformOtpCap: 50, otpAvailable: expect.any(Boolean),
       processorNotice: { current: PORTAL_PROCESSOR_NOTICE.version, acceptedVersion: null, acceptedAt: null, acceptedBy: null },
@@ -186,6 +186,8 @@ describe.skipIf(!w.up)('portal-admin: the student panel, second guardians and bl
   beforeAll(async () => {
     if (!w.up) return;
     await w.setPortal(true, true);
+    // the student's own mobile signs in only while the center allows students (default off): on for this panel
+    await w.settings({ allow_students: true });
     // only the devices below: drop the world's token families (w.portal() makes them again when a test signs a token)
     await w.db.execute(sql`delete from portal_sessions where token_hash like 'world-fam-%'`);
     // A1's guardian has signed in on two devices (one ended), the student once

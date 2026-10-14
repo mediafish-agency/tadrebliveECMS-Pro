@@ -181,7 +181,7 @@ async function mkCenter(n: number): Promise<Center> {
     s2: await student('ST00002', 'مريم أحمد', PHONES.G1, null),
     s3: await student('ST00003', 'عمر خالد', PHONES.G3, PHONES.ST3),
   };
-  await db.execute(sql`update portal_settings set processor_notice_version = 1, processor_notice_accepted_at = now(), enabled = true, daily_otp_cap = 5000`);
+  await db.execute(sql`update portal_settings set processor_notice_version = 1, processor_notice_accepted_at = now(), enabled = true, daily_otp_cap = 5000, allow_students = true`);
   return { n, tenant: tenant!, host, db, pool, users, students };
 }
 

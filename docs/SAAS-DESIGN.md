@@ -575,7 +575,7 @@ The NOWAIT preamble covers `groups` and `teachers`, which the new FKs reference.
 
 | Table | Columns |
 |---|---|
-| `portal_settings` (singleton) | `enabled bool DEFAULT false`, `allow_guardians bool DEFAULT true`, `allow_students bool DEFAULT true`, `allowed_statuses text[] DEFAULT {active}`, `sections jsonb {attendance, marks, results, exams, schedule, lms, balance:false, receipts:false}`, `channels text[] DEFAULT {whatsapp, sms}`, `daily_otp_cap`, `notice_version` |
+| `portal_settings` (singleton) | `enabled bool DEFAULT false`, `allow_guardians bool DEFAULT true`, `allow_students bool DEFAULT false` (decided at the Phase 4 integration; was true), `allowed_statuses text[] DEFAULT {active}`, `sections jsonb {attendance, marks, results, exams, schedule, lms, balance:false, receipts:false}`, `channels text[] DEFAULT {whatsapp, sms}`, `daily_otp_cap`, `notice_version` |
 | `portal_identities` | `id`, `phone_e164 UNIQUE`, `status`, `token_version`, `failed_otps`, `locked_until`, `accepted_notice_version`, `accepted_at`, `lang`, `last_login_at`, `created_at` |
 | `portal_sessions` | Same shape as `user_sessions` (`token_hash UNIQUE`, `family_id`, `expires_at` 60 days, `revoked_at`), plus `device_label`, `ua_hash`, `ip_hash`, `last_used_at` |
 | `portal_contacts` | `id`, `student_id FK`, `phone_e164`, `relation`, `added_by`, `created_at`. UNIQUE `(student_id, phone_e164)`, for a second guardian. |

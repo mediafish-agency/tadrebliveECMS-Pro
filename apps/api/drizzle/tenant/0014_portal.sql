@@ -116,7 +116,7 @@ CREATE TABLE IF NOT EXISTS "portal_settings" (
 	"id" smallint PRIMARY KEY DEFAULT 1 NOT NULL,
 	"enabled" boolean DEFAULT false NOT NULL,
 	"allow_guardians" boolean DEFAULT true NOT NULL,
-	"allow_students" boolean DEFAULT true NOT NULL,
+	"allow_students" boolean DEFAULT false NOT NULL,
 	"allowed_statuses" text[] DEFAULT '{active}'::text[] NOT NULL,
 	"sections" jsonb DEFAULT '{"attendance":true,"marks":true,"results":true,"exams":true,"schedule":true,"lms":true}'::jsonb NOT NULL,
 	"show_money" boolean DEFAULT false NOT NULL,

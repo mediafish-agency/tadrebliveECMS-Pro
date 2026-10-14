@@ -122,8 +122,10 @@ describe('portal: permissions', () => {
 });
 
 describe('portal: defaults and the platform\'s availability', () => {
-  it('the portal is off, money hidden, SMS off, active students only, every section on', () => {
+  it('the portal is off, money hidden, SMS off, students\' own numbers off, active students only, every section on', () => {
     expect(DEFAULT_PORTAL_SETTINGS.enabled).toBe(false);
+    expect(DEFAULT_PORTAL_SETTINGS.allowGuardians).toBe(true);
+    expect(DEFAULT_PORTAL_SETTINGS.allowStudents).toBe(false);
     expect(DEFAULT_PORTAL_SETTINGS.showMoney).toBe(false);
     expect(DEFAULT_PORTAL_SETTINGS.smsFallback).toBe(false);
     expect(DEFAULT_PORTAL_SETTINGS.allowedStatuses).toEqual(['active']);

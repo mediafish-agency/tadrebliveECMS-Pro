@@ -108,7 +108,7 @@ export type PortalStudentStatus = (typeof PORTAL_STUDENT_STATUSES)[number];
 export const DEFAULT_PORTAL_SETTINGS = {
   enabled: false,
   allowGuardians: true,
-  allowStudents: true,
+  allowStudents: false,
   allowedStatuses: ['active'] as PortalStudentStatus[],
   sections: { attendance: true, marks: true, results: true, exams: true, schedule: true, lms: true } as PortalSections,
   showMoney: false,

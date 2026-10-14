@@ -163,7 +163,7 @@ describe.skipIf(!world.up)('the portal gate: closed by default (zero change for 
     const body = cfg.json as unknown as PortalAuthConfig;
     expect(body.center).toEqual({ nameAr: 'مركز النور', nameEn: 'Al Nour Center', logoUrl: null });
     expect(body.theme.primary).toMatch(/^#[0-9A-Fa-f]{6}$/);
-    expect(body).toMatchObject({ allowGuardians: true, allowStudents: true, privacyNoticeVersion: PORTAL_PRIVACY_NOTICE.version, manifestUrl: '/api/portal/auth/manifest' });
+    expect(body).toMatchObject({ allowGuardians: true, allowStudents: false, privacyNoticeVersion: PORTAL_PRIVACY_NOTICE.version, manifestUrl: '/api/portal/auth/manifest' });
     expect(body.otp).toMatchObject({ smsFallback: false, codeLength: 6, resendAfterSec: 60 });
     const manifest = await call('GET', '/api/portal/auth/manifest');
     expect(manifest.status).toBe(200);
