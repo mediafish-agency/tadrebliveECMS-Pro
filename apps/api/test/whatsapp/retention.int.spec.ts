@@ -147,7 +147,7 @@ describe.skipIf(!up)('whatsapp retention (integration)', () => {
     const [r] = await q<{ id: number }>(`insert into reminder_log (kind, student_id, phone, message, channel, wa_message_id) values ('absence', $1, '01012345678', 'رسالة', 'wa_api', $2) returning id`, [s!.id, messageId]);
     return r!.id;
   }
-  const loginLink = (token = TOKEN) => `https://alnour.ecms.tadreb.live/portal/login#t=${token}`;
+  const loginLink = (token = TOKEN) => `https://p5p-center.ecms.tadreb.live/portal/login#t=${token}`;
 
   const purge = (now: Date = NOW, opts: WaPurgeOptions = {}) => purgeWhatsappData(db, TENANT, now, { store, ...opts });
   const failure = async (p: Promise<unknown>): Promise<WaRetentionError> => {
