@@ -247,10 +247,10 @@ describe('CMS seed: globals', () => {
 });
 
 describe('CMS seed: posts, categories, plan', () => {
-  it('3 blog posts and 11 help articles, each in an existing category of its kind', () => {
+  it('3 blog posts and 12 help articles, each in an existing category of its kind', () => {
     expect(BLOG_POSTS).toHaveLength(3);
-    expect(HELP_ARTICLES).toHaveLength(11);
-    expect(SEED_POSTS).toHaveLength(14);
+    expect(HELP_ARTICLES).toHaveLength(12);
+    expect(SEED_POSTS).toHaveLength(15);
     const cats = new Set(SEED_CATEGORIES.map((c) => `${c.kind}:${c.slug}`));
     expect(cats.size).toBe(SEED_CATEGORIES.length);
     for (const p of SEED_POSTS) {

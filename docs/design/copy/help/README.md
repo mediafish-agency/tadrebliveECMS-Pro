@@ -27,3 +27,4 @@ own labels (`public/i18n/**`), quoted with «» in Arabic and “” in English.
 | 9 | `09-whatsapp-messages.md` | messages | رسائل واتساب لأولياء الأمور | WhatsApp messages to parents |
 | 10 | `10-users-and-roles.md` | admin | المستخدمون والأدوار والصلاحيات | Users, roles and permissions |
 | 11 | `11-learning-platform.md` | admin | ربط المنصة التعليمية | Connecting your learning platform |
+| 12 | `12-whatsapp-business.md` | messages | ربط رقم المركز على واتساب للأعمال | Connect your center’s WhatsApp Business number |
