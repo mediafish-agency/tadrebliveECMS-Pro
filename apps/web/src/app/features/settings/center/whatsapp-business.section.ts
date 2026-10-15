@@ -17,7 +17,7 @@ import { EmptyState } from '../../../shared/ui/empty-state';
   imports: [TranslocoPipe, EmptyState],
   template: `
     <div [attr.data-testid]="TID.section">
-      <ecms-empty-state icon="message-circle" [title]="'common.comingSoonTitle' | transloco" [message]="'common.comingSoon' | transloco" />
+      <ecms-empty-state icon="message-circle-more" [title]="'common.comingSoonTitle' | transloco" [message]="'common.comingSoon' | transloco" />
     </div>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

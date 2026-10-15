@@ -2256,7 +2256,7 @@ message is today's wa.me link + `POST /api/reminders/log`; portal codes go throu
 - **`app.routes.ts`** — `{ path: 'chat', canMatch: [centerHostOnly], loadChildren: → features/chat/chat.routes.ts
   CHAT_ROUTES }` inside the shell (W2's file: `chatOpenGuard` — home unless the inbox is on and canReadChat — `''` and
   `':id'` → `chat-placeholder.page.ts` «قريبًا» until W2).
-- **`features/settings/center/extra-sections.ts`** — entry **`whatsapp-business`** (`message-circle`,
+- **`features/settings/center/extra-sections.ts`** — entry **`whatsapp-business`** (`message-circle-more`,
   canManageWhatsApp, visible while `AppContext.whatsapp()` is not null) → W1's
   `features/settings/center/whatsapp-business.section.ts` (placeholder). Titles `settings.center.sections|hints.
   whatsapp-business`. **`roles.section.ts`** lists `whatsapp:*` / `chat:*` only once available.

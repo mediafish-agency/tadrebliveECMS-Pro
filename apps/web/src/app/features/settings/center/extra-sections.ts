@@ -37,7 +37,7 @@ export const EXTRA_SETTINGS_SECTIONS: readonly ExtraSettingsSection[] = [
    */
   {
     key: WA_SETTINGS_SECTION,
-    icon: 'message-circle',
+    icon: 'message-circle-more',
     allowed: (u) => canManageWhatsApp(u),
     visible: () => inject(AppContext).whatsapp() !== null,
     load: () => import('./whatsapp-business.section').then((m) => m.WhatsappBusinessSection),
