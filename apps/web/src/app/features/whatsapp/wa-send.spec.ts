@@ -405,3 +405,16 @@ describe('WaSendService: the chip follows the message', () => {
     expect(deliveryBatches(new Map([['p', h.wa.delivery('portal_link:7:+201001234567')!]]))).toEqual([]);
   });
 });
+
+describe('WaSendService: a failed message is sent again on purpose', () => {
+  it('a plain «إرسال» of a failed message goes with force (never «recently sent»); the tab counts its sends as sent', async () => {
+    const h = harness();
+    await h.wa.send(item(), vi.fn());
+    const d = h.wa.delivery('absence:7:42')!;
+    expect(h.wa.sentAt().get('absence:7:42')).toBe(d.at);
+    h.status$.next({ messageId: d.messageId, logId: d.logId, status: 'failed' });
+    await h.wa.send(item(), vi.fn());
+    expect(h.posts.map((p) => p.body.force)).toEqual([undefined, true]);
+    expect(harness({ whatsapp: null }).wa.sentAt().size).toBe(0);
+  });
+});

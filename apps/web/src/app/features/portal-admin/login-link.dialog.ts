@@ -70,10 +70,10 @@ export const loginLinkKey = (studentId: number, phone: string): string => `porta
         @if (direct()) {
           @if (link.waHref) {
             <a tuiButton [appearance]="notSent() ? 'accent' : 'flat'" iconStart="@tui.external-link" [href]="link.waHref" target="_blank" rel="noopener noreferrer"
-               data-mode="link" [attr.data-testid]="TID.portalAdmin.linkWhatsapp + '-open'">{{ wt('whatsapp.link.open') }}</a>
+               data-wa-send="link" [attr.data-testid]="TID.portalAdmin.linkWhatsapp + '-open'">{{ wt('whatsapp.link.open') }}</a>
           }
           @if (!notSent()) {
-            <button tuiButton type="button" appearance="accent" iconStart="@tui.message-circle" [loading]="sending()" (click)="sendDirect()" data-mode="api"
+            <button tuiButton type="button" appearance="accent" iconStart="@tui.message-circle" [loading]="sending()" (click)="sendDirect()" data-wa-send="api"
                     [attr.data-testid]="TID.portalAdmin.linkWhatsapp">{{ wt('whatsapp.link.send') }}</button>
           }
         } @else if (link.waHref) {

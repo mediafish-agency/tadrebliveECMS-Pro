@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
-import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading } from '@taiga-ui/kit';
@@ -24,12 +24,12 @@ export interface WaRegisterDialogData {
   imports: [ReactiveFormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield],
   providers: [WHATSAPP_SCOPE],
   template: `
-    <form class="dialog-form" (ngSubmit)="submit()" novalidate>
+    <form class="dialog-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
       <p class="intro">{{ 'whatsapp.register.needed' | transloco }}</p>
       <div class="field">
         <tui-textfield>
           <label tuiLabel for="wa-pin">{{ 'whatsapp.register.pin' | transloco }}</label>
-          <input tuiInput id="wa-pin" [formControl]="pin" inputmode="numeric" autocomplete="one-time-code" dir="ltr" class="pin" maxlength="6"
+          <input tuiInput id="wa-pin" formControlName="pin" inputmode="numeric" autocomplete="one-time-code" dir="ltr" class="pin" maxlength="6"
                  (input)="clean()" [attr.data-testid]="TID.field('pin')" />
         </tui-textfield>
         @if (pin.touched && pin.invalid) {
@@ -59,6 +59,7 @@ export class WaRegisterDialog {
   protected readonly TID = WA_TID;
   protected readonly ctx = dialogContext<WaRegisterDialogData, boolean>();
   readonly pin = new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.pattern(PIN_RE)] });
+  readonly form = new FormGroup({ pin: this.pin });
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
 

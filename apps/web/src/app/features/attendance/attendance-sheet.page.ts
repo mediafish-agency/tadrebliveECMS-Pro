@@ -495,7 +495,9 @@ export class AttendanceSheetPage {
     const user = this.auth.user();
     const items = sheetMessageItems(this.store.rows(), { absent: this.store.savedAbsent(), results: this.store.savedResults() }, s, center,
       (kind) => canLogReminder(user, kind));
-    const sent = this.sent();
+    // what this sheet sent, and what this tab sent through the center's number (none while WhatsApp is not available)
+    const direct = this.wa.sentAt();
+    const sent = direct.size ? new Map([...[...direct].map(([k, at]) => [k, { at, logged: true }] as const), ...this.sent()]) : this.sent();
     return new Map([...items].map(([id, list]) => [id, withSent(list, sent)]));
   });
   /** every message in row order (the queue walks it) */

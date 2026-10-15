@@ -71,7 +71,7 @@ export class ExamSheetView {
       name: c?.nameAr || this.app.tenant()?.nameAr || '',
     }, (kind: ReminderKind) => canLogReminder(user, kind));
   });
-  protected readonly queue = computed(() => examQueue(this.store.sheet(), this.waRows(), this.sent(), (key) => this.wa.isOptedOut(key)));
+  protected readonly queue = computed(() => examQueue(this.store.sheet(), this.waRows(), this.allSent(), (key) => this.wa.isOptedOut(key)));
   /** the queue bar shows once the exam is published and the user may send results */
   protected readonly showQueue = computed(() => this.store.published() && this.waRows().size > 0);
 
@@ -113,8 +113,14 @@ export class ExamSheetView {
   }
 
   protected sentAt(row: ExamSheetRow, item: ExamWaItem): string | null {
-    return sentAt(row, item, this.sent());
+    return sentAt(row, item, this.allSent());
   }
+
+  /** what this page sent, and what this tab sent through the center's number (none while WhatsApp is not available) */
+  private readonly allSent = computed<ReadonlyMap<string, string>>(() => {
+    const direct = this.wa.sentAt();
+    return direct.size ? new Map([...direct, ...this.sent()]) : this.sent();
+  });
 
   /** The box shows the cleaned text (Latin digits, letters dropped), like the attendance sheet's score boxes. */
   protected onScore(row: ExamSheetRow, e: Event) {

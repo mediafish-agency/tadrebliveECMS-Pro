@@ -68,6 +68,11 @@ export class WaSendService {
 
   /** the platform made WhatsApp Business available to this center */
   readonly available = computed(() => this.app.whatsapp() !== null);
+  /**
+   * When each message of this tab's API sends went (by key): the screens count them as sent even before their lists
+   * are read again (after a reload the server's «آخر إرسال» may not be there yet; empty while WhatsApp is not available).
+   */
+  readonly sentAt = computed<ReadonlyMap<string, string>>(() => new Map([...this.sends()].map(([k, d]) => [k, d.at])));
 
   constructor() {
     const sub = inject(NotificationsStore).waStatus$.subscribe((e) => this.onStatus(e));
@@ -104,6 +109,8 @@ export class WaSendService {
    * «recently sent» window («إرسال مرة أخرى», «إعادة الإرسال»).
    */
   async send(item: WaSendItem, fallback: () => void, opts: { force?: boolean } = {}): Promise<WaSendResult> {
+    // a failed message is sent again on purpose: never «recently sent»
+    if (this.chip(item.key) === 'failed') opts = { ...opts, force: true };
     if (!item.link || !item.phone) return 'blocked';
     if (this.busy(item.key)) return 'busy';
     if (this.mode(item) !== 'api') return this.openFallback(item, fallback);

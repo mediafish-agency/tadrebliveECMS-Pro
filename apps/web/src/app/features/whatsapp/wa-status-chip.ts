@@ -21,18 +21,18 @@ import { WHATSAPP_SCOPE } from './whatsapp.scope';
     @if (compact()) {
       @if (v.canResend) {
         <button tuiIconButton type="button" size="xs" appearance="flat" class="compact-resend" [iconStart]="v.icon" [attr.data-tone]="v.tone"
-                [attr.data-state]="v.state" [tuiHint]="hint()" (click)="resend.emit()" [attr.data-testid]="testId()">{{ hint() }}</button>
+                [attr.data-wa-state]="v.state" [tuiHint]="hint()" (click)="resend.emit()" [attr.data-testid]="testId()">{{ hint() }}</button>
       } @else {
-        <span class="chip compact" role="status" [attr.data-state]="v.state" [attr.data-tone]="v.tone" [attr.aria-label]="hint()" [tuiHint]="hint()"
+        <span class="chip compact" role="status" [attr.data-wa-state]="v.state" [attr.data-tone]="v.tone" [attr.aria-label]="hint()" [tuiHint]="hint()"
               [attr.data-testid]="testId()"><tui-icon [icon]="v.icon" /></span>
       }
     } @else {
-      <span class="chip" role="status" [attr.data-state]="v.state" [attr.data-tone]="v.tone" [attr.data-testid]="testId()">
+      <span class="chip" role="status" [attr.data-wa-state]="v.state" [attr.data-tone]="v.tone" [attr.data-testid]="testId()">
         <tui-icon [icon]="v.icon" />
         <span class="label">{{ v.labelKey | transloco }}</span>
         @if (at(); as when) { <span class="at">· {{ when | appDate: 'time' }}</span> }
       </span>
-      @if (v.canResend) {
+      @if (v.canResend && resendable()) {
         <button tuiButton type="button" size="xs" appearance="flat" iconStart="@tui.rotate-cw" class="resend" (click)="resend.emit()"
                 [attr.data-testid]="testId() ? testId() + '-resend' : null">{{ 'whatsapp.send.resend' | transloco }}</button>
       }
@@ -61,6 +61,8 @@ export class WaStatusChip {
   /** when it was sent (ISO), shown as a time */
   readonly at = input<string | null>(null);
   readonly compact = input(false);
+  /** a failed message offers «إعادة الإرسال» here (false: the screen's own send button says it already) */
+  readonly resendable = input(true);
   readonly testId = input<string | null>(null);
   /** «إعادة الإرسال» of a failed message */
   readonly resend = output<void>();

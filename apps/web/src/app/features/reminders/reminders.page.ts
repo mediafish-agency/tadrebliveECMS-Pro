@@ -88,6 +88,15 @@ export class RemindersPage {
   readonly selected = signal<ReadonlySet<string>>(new Set());
   /** reminders sent from this screen: key → when, and whether it was recorded (until the list reloads from the server) */
   private readonly sent = signal<ReadonlyMap<string, SentMark>>(new Map());
+  /** …and the ones this tab sent through the center's number (WaSendService; none while WhatsApp is not available) */
+  private readonly allSent = computed<ReadonlyMap<string, SentMark>>(() => {
+    const local = this.sent();
+    const direct = this.wa.sentAt();
+    if (!direct.size) return local;
+    const all = new Map(local);
+    for (const [key, at] of direct) if (!all.has(key)) all.set(key, { at, logged: true });
+    return all;
+  });
   /** messages shown in full */
   readonly expanded = signal<ReadonlySet<string>>(new Set());
 
@@ -113,7 +122,7 @@ export class RemindersPage {
     const list = this.tab() === 'absence'
       ? absenceItems(this.absences.hasValue() ? this.absences.value() : [], { template: s?.waAbsenceTemplate ?? null, name })
       : dueItems(this.dues.hasValue() ? this.dues.value() : [], { template: s?.waDueTemplate ?? null, name });
-    return withSent(list, this.sent());
+    return withSent(list, this.allSent());
   });
   readonly visible = computed(() => visibleItems(this.items(), this.unsentOnly()));
   readonly sentCount = computed(() => this.items().filter(isSent).length);
@@ -216,17 +225,12 @@ export class RemindersPage {
   /**
    * «إرسال» of a kind sent through the center's WhatsApp Business number (WaSendService, mode `api`): no tab opens, the
    * row is marked sent and its status chip follows. A refusal falls back to the wa.me link + `send()` above, exactly
-   * as before Phase 5 (except a number that asked to stop messages).
+   * as before Phase 5 (except a number that asked to stop messages). The row's «إعادة الإرسال» of a failed message is
+   * this same call (WaSendService sends it with `force`).
    */
   async sendDirect(item: ReminderItem) {
     if (!item.phone || !item.link || item.tooLong) return;
     const r = await this.wa.send(item, () => this.send(item));
-    if (r === 'sent') this.setSent(item.key, { at: this.wa.delivery(item.key)?.at ?? new Date().toISOString(), logged: true });
-  }
-
-  /** «إعادة الإرسال» of a message that failed. */
-  async resend(item: ReminderItem) {
-    const r = await this.wa.resend(item, () => this.send(item));
     if (r === 'sent') this.setSent(item.key, { at: this.wa.delivery(item.key)?.at ?? new Date().toISOString(), logged: true });
   }
 

@@ -191,7 +191,7 @@
                       @if (m.kind === 'absence') {
                         @if (direct) {
                           <button tuiIconButton type="button" appearance="flat" size="s" [iconStart]="isSent(m) ? '@tui.message-circle-check' : '@tui.message-circle'"
-                                  class="wa" [loading]="wa.busy(m.key)" [disabled]="wa.isOptedOut(m.key)" (click)="sendDirect(m)" data-mode="api"
+                                  class="wa" [loading]="wa.busy(m.key)" [disabled]="wa.isOptedOut(m.key)" (click)="sendDirect(m)" data-wa-send="api"
                                   [attr.data-testid]="TID.attendance.whatsapp(row.studentId)" [attr.data-sent]="isSent(m) ? 'yes' : null"
                                   [tuiHint]="isSent(m) ? t('attendance.sheet.whatsappSent') : t('attendance.sheet.whatsapp')">{{ t('attendance.sheet.whatsapp') }}</button>
                         } @else {
@@ -203,7 +203,7 @@
                       } @else if (direct) {
                         <button tuiButton type="button" appearance="flat" size="xs" class="wa wa-to" [class.sent]="isSent(m)"
                                 [iconStart]="isSent(m) ? '@tui.message-circle-check' : '@tui.message-circle'" [loading]="wa.busy(m.key)"
-                                [disabled]="wa.isOptedOut(m.key)" (click)="sendDirect(m)" data-mode="api"
+                                [disabled]="wa.isOptedOut(m.key)" (click)="sendDirect(m)" data-wa-send="api"
                                 [attr.data-testid]="m.kind === 'result' ? TID.attendance.resultGuardian(row.studentId) : TID.attendance.resultStudent(row.studentId)"
                                 [attr.data-sent]="isSent(m) ? 'yes' : null"
                                 [tuiHint]="isSent(m) ? t('attendance.sheet.whatsappSent') : t(m.kind === 'result' ? 'attendance.wa.toGuardian' : 'attendance.wa.toStudent')">{{ audience(m) }}</button>
@@ -303,7 +303,7 @@
               <span class="wa-queue-text">{{ t('attendance.wa.queueLeft', { n: (q.remaining | num) }) }}</span>
               @if (wa.mode(q.next!) === 'api') {
                 <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.send" class="wa-queue-next" [loading]="wa.busy(q.next!.key)"
-                        (click)="sendDirect(q.next!)" data-mode="api" [attr.data-testid]="TID.attendance.waQueueNext">
+                        (click)="sendDirect(q.next!)" data-wa-send="api" [attr.data-testid]="TID.attendance.waQueueNext">
                   {{ t('attendance.wa.queueNext') }}: <bdi>{{ q.next!.studentName }}</bdi> — {{ q.next!.kind === 'absence' ? t('attendance.wa.absence') : audience(q.next!) }}
                 </button>
               } @else {

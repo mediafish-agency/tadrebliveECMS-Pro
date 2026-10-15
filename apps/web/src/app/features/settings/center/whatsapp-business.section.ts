@@ -64,7 +64,7 @@ const STEP_BLOCK: Record<WaStepKey, string> = { creds: 'wa-creds', webhook: 'wa-
                            [saving]="store.isBusy('save')" [saveTestId]="TID.save" (save)="save()" (discard)="discard()" [attr.data-testid]="TID.section">
       @if (settings(); as s) {
         <span sectionActions>
-          <span tuiBadge tuiStatus size="m" [appearance]="connAppearance[store.state()]" [attr.data-state]="store.state()">{{ 'whatsapp.state.' + store.state() | transloco }}</span>
+          <span tuiBadge tuiStatus size="m" [appearance]="connAppearance[store.state()]" [attr.data-conn]="store.state()" [attr.data-testid]="TID.section + '-state'">{{ 'whatsapp.state.' + store.state() | transloco }}</span>
         </span>
       }
 

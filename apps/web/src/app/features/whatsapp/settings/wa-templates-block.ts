@@ -79,7 +79,7 @@ import { WaSettingsStore } from '../wa-settings.store';
     .name { color: var(--ecms-text-3); font: var(--ecms-font-caption); font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; overflow-wrap: anywhere; }
     .status { justify-self: end; }
     .reason, .flag { grid-column: 1 / -1; margin: 0; font: var(--ecms-font-caption); line-height: 1.6; color: var(--ecms-text-2); }
-    .reason { color: var(--ecms-bad); }
+    .reason { color: var(--ecms-bad); bdi { margin-inline-start: 4px; } }
     .flag { display: flex; align-items: flex-start; gap: 6px; tui-icon { font-size: 16px; flex: none; margin-block-start: 1px; } }
     .flag.warn { color: var(--ecms-warn); }
     @media (max-width: 599.98px) {
