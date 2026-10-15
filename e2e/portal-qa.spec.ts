@@ -1,7 +1,8 @@
 /**
  * Q4 · 8 — the student and guardian portal in the browser, on the local FRONT DOOR (production's Caddy rules in the
  * center_site state, the production web build and its CSP, the real API: A6 / A7 / W6 / W7 integrated), against real
- * centers provisioned through the console API (docs/QA.md §7; run with `npx playwright test -c e2e/portal-qa.config.ts`):
+ * centers provisioned through the console API (docs/QA.md §7; run with `npx playwright test -c e2e/portal-qa.config.ts` —
+ * Chromium and WebKit — or in the main config's front-door project, DOOR_ONLY, Chromium only):
  *
  *  1. a closed portal (a center the platform did not list): the neutral page on every portal path with NO portal API
  *     call, and the staff app shows nothing of the portal (no settings tab, no student tab);
@@ -22,7 +23,7 @@ import { devices, expect, test, type Browser, type BrowserContext, type Page } f
 import { API, PORTAL_PRIVACY_NOTICE, PORTAL_PROCESSOR_NOTICE, TID, type PortalLoginLinkResponse } from '@ecms/shared';
 import { Api, doorAccessLog, freshPage, otpCode, ownerApi, provisionCenter, setPlatformSetting, target, uniqueMobile, watch, type DoorCenter, type Target, type Watch } from './helpers/door.js';
 
-test.describe.configure({ mode: 'serial' });
+test.describe.configure({ mode: 'serial', timeout: 120_000 });
 
 const PHONE = { width: 390, height: 844 };
 const SHOTS = '.tmp/qa/portal-qa';
@@ -37,11 +38,13 @@ const otherGuardian = uniqueMobile();
 const kids = { a1: 0, a2: 0, other: 0, closedKid: 0 };
 const NAMES = { a1: 'سارة أحمد Q4', a2: 'يوسف أحمد Q4', other: 'خالد محمود Q4' };
 
-const onDoorProject = (): boolean => test.info().project.name.startsWith('portal-qa');
+/** The door's projects: this file's own config (portal-qa, portal-qa-iphone) and the main config's front-door (DOOR_ONLY). */
+const isDoorProject = (name: string): boolean => name.startsWith('portal-qa') || name === 'front-door';
+const onDoorProject = (): boolean => isDoorProject(test.info().project.name);
 
 test.beforeAll(async ({}, info) => {
   t = target(info);
-  test.skip(!info.project.name.startsWith('portal-qa'), 'the door only: npx playwright test -c e2e/portal-qa.config.ts');
+  test.skip(!isDoorProject(info.project.name), 'the door only: npm run e2e:door, or npx playwright test -c e2e/portal-qa.config.ts');
   const owner = await ownerApi(t);
   open = await provisionCenter(owner, { nameAr: `مركز بوابة Q4 ${Date.now().toString(36).slice(-4)}`, platform: t.platformUrl });
   closed = await provisionCenter(owner, { nameAr: `مركز مغلق Q4 ${Date.now().toString(36).slice(-4)}`, platform: t.platformUrl });
@@ -54,7 +57,7 @@ test.beforeAll(async ({}, info) => {
   kids.a2 = (await staff.post<{ id: number }>(API.m('student'), { nameAr: NAMES.a2, gradeId: grade.id, guardianPhone: guardian.local })).id;
   kids.other = (await staff.post<{ id: number }>(API.m('student'), { nameAr: NAMES.other, gradeId: grade.id, guardianPhone: otherGuardian.local })).id;
   // the Lighthouse run of the portal (scripts/test/lighthouse.mjs --portal) uses this center
-  if (info.project.name === 'portal-qa') {
+  if (info.project.name === 'portal-qa' || info.project.name === 'front-door') {
     mkdirSync(SHOTS, { recursive: true });
     writeFileSync(`${SHOTS}/lighthouse-target.json`, JSON.stringify({
       doorOrigin: open.url, slug: open.slug, tenantId: open.tenantId, ownerPhone: open.ownerPhone, ownerPassword: open.ownerPassword, studentId: kids.a1,
@@ -230,6 +233,7 @@ test.describe('the portal on the door, against the real API', () => {
 
   test('4. @iphone WebKit (iPhone 13): the link, the notice, the family, every tab, «الأجهزة», sign-out', async ({ browser }) => {
     test.skip(!onDoorProject());
+    test.skip(test.info().project.name === 'front-door', 'WebKit: the portal-qa-iphone project of e2e/portal-qa.config.ts');
     const { url, token } = await issueLink(kids.a1, guardian.e164);
     const ctx = await newIphoneContext(browser);
     const w = watch(ctx, t.platformUrl);

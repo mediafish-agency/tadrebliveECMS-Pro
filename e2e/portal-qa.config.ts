@@ -5,7 +5,7 @@
  *
  *   npx playwright test -c e2e/portal-qa.config.ts
  *
- * The main config's `chromium` project also matches the spec file; it skips itself there (it needs the door).
+ * The main config runs it in its `front-door` project too (DOOR_ONLY; the WebKit test only here); `chromium` ignores it.
  */
 import { defineConfig, devices } from '@playwright/test';
 import { DOOR } from './helpers/door.js';
