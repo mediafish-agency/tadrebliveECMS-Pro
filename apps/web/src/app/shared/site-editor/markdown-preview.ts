@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import { mediaHref } from '@ecms/shared';
-import { AppContext } from '../../core/context/app-context';
 import { NgTemplateOutlet } from '@angular/common';
 import { TuiIcon } from '@taiga-ui/core';
+import { mediaHref } from '@ecms/shared';
+import { AppContext } from '../../core/context/app-context';
 import { parseMarkdownLite, type MdBlock, type MdInline } from './markdown-lite';
 
 const CALLOUT_ICON: Record<string, string> = { info: '@tui.info', tip: '@tui.lightbulb', warning: '@tui.triangle-alert' };
