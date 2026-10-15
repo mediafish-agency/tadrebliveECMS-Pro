@@ -36,7 +36,7 @@
           } @else {
             <span class="who"><span class="name-skel"></span></span>
           }
-          <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@tui.info" class="info" [disabled]="!c()" (click)="openContext()"
+          <button #infoBtn tuiIconButton type="button" appearance="flat" size="s" iconStart="@tui.info" class="info" [disabled]="!c()" (click)="openContext()"
                   [attr.aria-expanded]="ctxOpen()" [attr.data-testid]="TID2.info">{{ 'chat.thread.info' | transloco }}</button>
         </header>
 

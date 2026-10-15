@@ -50,6 +50,7 @@ export class ChatThreadPane {
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
   private readonly composer = viewChild(ChatComposer);
   private readonly ctxPanel = viewChild<ElementRef<HTMLElement>>('ctx');
+  private readonly infoBtn = viewChild<ElementRef<HTMLButtonElement>>('infoBtn');
 
   protected readonly c = this.store.conversation;
   protected readonly ctxOpen = signal(false);
@@ -185,8 +186,11 @@ export class ChatThreadPane {
     afterNextRender(() => this.ctxPanel()?.nativeElement.querySelector<HTMLElement>('button')?.focus(), { injector: this.injector });
   }
 
+  /** The side sheet closes (its ×, Esc, the backdrop): the focus goes back to «بيانات المحادثة». */
   closeContext(): void {
-    if (this.ctxOpen()) this.ctxOpen.set(false);
+    if (!this.ctxOpen()) return;
+    this.ctxOpen.set(false);
+    afterNextRender(() => this.infoBtn()?.nativeElement.focus(), { injector: this.injector });
   }
 
   /* ---------------------------------------------------------------- drop a file on the thread */

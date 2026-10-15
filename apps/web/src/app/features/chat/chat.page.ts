@@ -1,9 +1,9 @@
 import { DOCUMENT, ChangeDetectionStrategy, Component, DestroyRef, Injector, computed, effect, inject, untracked } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, Router, RouterOutlet } from '@angular/router';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { TuiButton } from '@taiga-ui/core';
-import { filter, map } from 'rxjs';
+import { filter, firstValueFrom, map } from 'rxjs';
 import { CHAT_TID, type ChatConversationDto } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -62,6 +62,7 @@ export class ChatPage {
   private readonly toast = inject(Toast);
   private readonly doc = inject(DOCUMENT);
   private readonly notif = inject(NotificationsStore);
+  private readonly transloco = inject(TranslocoService);
 
   private readonly url = toSignal(this.router.events.pipe(filter((e) => e instanceof NavigationEnd), map(() => this.router.url)), { initialValue: this.router.url });
   protected readonly threadId = computed(() => threadIdOf(this.url()));
@@ -104,6 +105,8 @@ export class ChatPage {
   /** «محادثة جديدة» (chat:reply): a student, one of their numbers, the `contact` template → the new conversation. */
   async startNew(studentId: number | null = null): Promise<void> {
     const { ChatStartDialog } = await import('./chat-start.dialog');
+    // opened from /chat?student= before the page drew anything: the scope's texts first (the dialog's title)
+    await firstValueFrom(this.transloco.load(`chat/${this.i18n.lang()}`)).catch(() => undefined);
     const c = await this.dialogs.open<ChatConversationDto, { studentId: number | null }>(ChatStartDialog, {
       label: this.i18n.t('chat.start.title'), size: 'm', injector: this.injector, data: { studentId },
     });

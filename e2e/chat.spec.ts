@@ -663,6 +663,14 @@ test.describe('A. the inbox (the stand-in API)', () => {
         const body = calls(w, 'POST', CHAT_PATHS.start)[0]!.body as Record<string, unknown>;
         expect(body).toMatchObject({ studentId, phone: guardian.e164 });
         await expect(page.getByTestId(CHAT_TID.message(1))).toContainText('بدء محادثة');
+        // /chat?student=<id> (a link other pages may use): the dialog opens with that student chosen
+        await page.goto(`${center.url}/chat?student=${studentId}`);
+        const again = page.getByRole('dialog');
+        await expect(again).toContainText('محادثة جديدة');
+        await expect(again).toContainText('مريم خالد عبد الله');
+        await expect(again.getByTestId(CHAT_TID.startPhone)).toContainText('رقم محمول ولي الأمر');
+        await again.getByRole('button', { name: 'إلغاء' }).click();
+        await expect(again).toBeHidden();
       }
       expect(watch.errors).toEqual([]);
       await done(ctx);
