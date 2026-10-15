@@ -65,7 +65,7 @@ export const WA_RETENTION = {
   conversationBatch: 50,
   /** storage objects removed by one batch */
   objectBatch: 100,
-  /** wa_media rows deleted by one statement (each is a scan of wa_messages for its media_id: no index there) */
+  /** wa_media rows deleted by one statement (each finds its messages' media_id through wa_messages_media_idx, tenant 0016) */
   mediaRowChunk: 25,
   /** objects checked at once after a delete */
   headConcurrency: 4,
