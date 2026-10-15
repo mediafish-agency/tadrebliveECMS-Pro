@@ -1,0 +1,290 @@
+{
+  "state": {
+    "notConfigured": "Not connected",
+    "off": "Off",
+    "on": "On",
+    "paused": "Paused"
+  },
+  "section": {
+    "loadError": "The WhatsApp Business settings could not be loaded.",
+    "saved": "Saved",
+    "invalid": "Check the highlighted fields, then save again.",
+    "noticeRequired": "The center owner must accept the data processing notice before WhatsApp Business is enabled.",
+    "notConfigured": "Save the connection details first.",
+    "unregistered": "Register the number on WhatsApp Business first (“Register the number”), then enable it."
+  },
+  "paused": {
+    "title": "Direct sending through WhatsApp Business is paused",
+    "since": "since {{when}}",
+    "reason": {
+      "token_invalid": "Meta refused the access token: it expired or was revoked.",
+      "account_locked": "Meta restricted the WhatsApp Business account."
+    },
+    "fix": {
+      "token_invalid": "Update the access token, then press “Save”.",
+      "account_locked": "Check the WhatsApp Business account in Meta, then press “Test connection”."
+    },
+    "fallback": "Messages now open in WhatsApp as they did before the connection, and verification codes come from the central number."
+  },
+  "steps": {
+    "title": "Setup steps",
+    "creds": "Save the connection details",
+    "webhook": "Set up receiving",
+    "templates": "Get the templates approved",
+    "notice": "Accept the data processing notice",
+    "enable": "Enable WhatsApp Business",
+    "done": "Done",
+    "todo": "Not done yet"
+  },
+  "help": {
+    "toggle": "How do I connect the center’s number?",
+    "hide": "Hide the steps",
+    "intro": "The center connects its own number through its own Meta account. You need a Meta Business account, a WhatsApp Business account and a mobile number that is not currently used in the WhatsApp phone app.",
+    "s1": "Create a “Business” app on Meta for Developers, add the WhatsApp product to it and link it to the center’s WhatsApp Business account.",
+    "s2": "Add the center’s number to the WhatsApp Business account and verify it, then turn on two-step verification and keep its 6-digit PIN.",
+    "s3": "In Meta Business Suite’s business settings, create a System User with the admin role and give it the app and the WhatsApp Business account.",
+    "s4": "Generate a permanent access token for the System User that never expires, with the permissions: whatsapp_business_messaging, whatsapp_business_management.",
+    "s5": "Copy the phone number ID and the WhatsApp Business account ID from the app’s API Setup page, and the app ID and app secret from App settings › Basic.",
+    "s6": "Enter them under “Connection details”, press “Test connection”, then “Save”. If the number is not registered, press “Register the number” and enter the PIN.",
+    "s7": "Press “Set up receiving automatically” so the system receives message statuses and replies, then “Submit templates for review” and wait for Meta to approve them.",
+    "s8": "The center owner accepts the data processing notice; then enable WhatsApp Business and save.",
+    "guide": "The full step-by-step guide",
+    "secrets": "The access token and the app secret are stored encrypted and are never shown to anyone after saving."
+  },
+  "creds": {
+    "title": "Connection details",
+    "hint": "From the center’s app on Meta for Developers. The connection is tested before anything is saved; nothing is stored if the test fails.",
+    "phoneNumberId": "Phone number ID",
+    "phoneNumberIdHint": "From the API Setup page",
+    "wabaId": "WhatsApp Business account ID",
+    "wabaIdHint": "From the API Setup page",
+    "appId": "App ID",
+    "appIdHint": "From App settings › Basic",
+    "token": "Permanent access token",
+    "newToken": "New access token",
+    "tokenHint": "A System User token with the permissions: whatsapp_business_messaging, whatsapp_business_management",
+    "tokenSaved": "Access token saved",
+    "tokenEnds": "Ends with:",
+    "tokenExpires": "Expires on {{when}}",
+    "tokenNoExpiry": "Never expires",
+    "changeToken": "Change the access token",
+    "appSecret": "App secret",
+    "newAppSecret": "New app secret",
+    "appSecretHint": "From App settings › Basic (32 characters)",
+    "appSecretSaved": "App secret saved",
+    "changeAppSecret": "Change the app secret",
+    "keep": "Keep the saved one",
+    "writeOnly": "The access token and the app secret are not shown again after saving.",
+    "invalid": {
+      "metaId": "Digits only (5 to 25).",
+      "token": "This access token is not valid.",
+      "appSecret": "The app secret is 32 characters: digits 0–9 and letters a–f."
+    }
+  },
+  "test": {
+    "run": "Test connection",
+    "ok": "Connected to Meta",
+    "failed": "Connection failed",
+    "typed": "This tests the details as typed. Press “Save” to keep them.",
+    "checks": {
+      "token": "Access token is valid",
+      "scopes": "Required permissions",
+      "appSecret": "App secret",
+      "phone": "Phone number",
+      "waba": "The number belongs to the WhatsApp Business account"
+    },
+    "displayPhone": "Number",
+    "verifiedName": "Verified name",
+    "quality": "Quality rating",
+    "tier": "Messaging limit",
+    "scopes": "Permissions",
+    "expires": "Access token expiry",
+    "never": "Never",
+    "registration": "Registration",
+    "registered": "Registered on WhatsApp Business",
+    "unregistered": "Not registered yet",
+    "last": "Last successful test: {{when}}",
+    "lastFail": "Last test failed: {{when}}",
+    "needs": "Enter the connection details, then test the connection."
+  },
+  "quality": {
+    "GREEN": "High",
+    "YELLOW": "Medium",
+    "RED": "Low",
+    "UNKNOWN": "Unknown"
+  },
+  "tier": {
+    "n": "{{n}} contacts per 24 hours",
+    "unlimited": "Unlimited"
+  },
+  "register": {
+    "needed": "This number is not registered on WhatsApp Business yet. Register it with its two-step verification PIN.",
+    "action": "Register the number",
+    "title": "Register the number",
+    "pin": "PIN",
+    "pinHint": "The 6-digit two-step verification PIN. It is used once and never stored.",
+    "pinInvalid": "Enter 6 digits.",
+    "submit": "Register",
+    "done": "The number is registered"
+  },
+  "webhook": {
+    "title": "Receiving",
+    "hint": "The system receives message statuses (delivered, read) and the replies of guardians and students from Meta.",
+    "url": "Callback URL",
+    "verifyToken": "Verify token",
+    "auto": "Set up receiving automatically",
+    "autoHint": "Subscribes the center’s app and WhatsApp Business account in one step.",
+    "autoDone": "Receiving is set up",
+    "verified": "The callback URL is verified",
+    "verifiedAt": "Meta verified the URL on {{when}}",
+    "notVerified": "Meta has not verified the callback URL yet.",
+    "subscribed": "Subscribed on {{when}}",
+    "lastEvent": "Last notification received: {{when}}",
+    "noEvents": "No notification has arrived from Meta yet.",
+    "manual": "To set it up by hand: paste the URL and the token on the Webhooks page of the Meta app, then subscribe to the messages field.",
+    "rotate": "Change the URL",
+    "rotateTitle": "Change the callback URL?",
+    "rotateMessage": "The current URL stops at once: statuses and replies do not arrive until receiving is set up again.",
+    "rotated": "The callback URL changed. Press “Set up receiving automatically”.",
+    "needsCreds": "Save the connection details first."
+  },
+  "templates": {
+    "title": "Message templates",
+    "hint": "Meta reviews message templates before they can be used. Each kind of message is sent directly once its template is approved; until then it opens in WhatsApp as it does now.",
+    "set": "Template set: version {{v}}",
+    "approved": "Approved: {{n}} of {{total}}",
+    "submit": "Submit templates for review",
+    "sync": "Refresh template statuses",
+    "submitted": "The templates were submitted for review",
+    "synced": "Template statuses refreshed",
+    "loadError": "The templates could not be loaded.",
+    "needsCreds": "Save the connection details first to submit the templates.",
+    "reason": "Rejection reason:",
+    "categoryChanged": "Meta changed the template’s category to “{{category}}”.",
+    "marketing": "Meta classified this template as marketing: its messages may cost more and do not reach people who did not agree to marketing messages. Please contact support to review it.",
+    "status": {
+      "missing": "Not submitted yet",
+      "draft": "Not submitted yet",
+      "pending": "In review",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "paused": "Paused",
+      "disabled": "Disabled"
+    },
+    "kind": {
+      "absence": "Absence",
+      "due": "Dues",
+      "result": "Marks to the guardian",
+      "result_student": "Marks to the student",
+      "exam": "Exam result to the guardian",
+      "exam_student": "Exam result to the student",
+      "portal_link": "Portal sign-in link",
+      "contact": "Start a conversation",
+      "otp": "Verification code"
+    },
+    "lang": {
+      "ar": "Arabic",
+      "en": "English"
+    },
+    "category": {
+      "UTILITY": "Utility",
+      "AUTHENTICATION": "Authentication",
+      "MARKETING": "Marketing"
+    }
+  },
+  "notice": {
+    "title": "Data processing notice",
+    "intro": "The center owner accepts it before enabling. It explains what the system keeps of messages and conversations, and the center’s duties towards guardians and students.",
+    "accepted": "Version {{v}} accepted on {{at}}",
+    "acceptedBy": "by {{name}}",
+    "outdated": "Version {{v}} of the notice is out; the center owner must accept it.",
+    "none": "The notice has not been accepted yet.",
+    "read": "Read the notice",
+    "hide": "Hide the notice",
+    "version": "Version {{v}}",
+    "agree": "I have read the notice and accept it on behalf of the center.",
+    "accept": "Accept the notice",
+    "ownerOnly": "The center owner accepts it.",
+    "acceptedToast": "Notice accepted"
+  },
+  "enable": {
+    "label": "Enable WhatsApp Business",
+    "on": "Messages are sent directly from the center’s number, with delivered and read statuses.",
+    "off": "Messages open in WhatsApp as they do now.",
+    "locked": "You can enable it once these are done:",
+    "needs": {
+      "notice": "Accept the data processing notice",
+      "token": "Save the access token",
+      "phone": "Save the phone number ID",
+      "registered": "Register the number"
+    },
+    "confirmOnTitle": "Enable WhatsApp Business?",
+    "confirmOnMessage": "The center’s messages will be sent directly from its own number once their templates are approved, with delivered and read statuses.",
+    "confirmOn": "Enable",
+    "confirmOffTitle": "Turn WhatsApp Business off?",
+    "confirmOffMessage": "Messages will open in WhatsApp as they did before the connection, automatic messages stop, and verification codes come from the central number. The connection details stay saved.",
+    "confirmOff": "Turn off"
+  },
+  "options": {
+    "title": "Sending",
+    "hint": "These options apply while WhatsApp Business is enabled.",
+    "otp": "Send portal verification codes from the center’s number",
+    "otpHint": "Once the verification code template is approved. If sending fails, the code comes from the central number.",
+    "autoTitle": "Automatic messages",
+    "autoHint": "The system sends the message itself after the delay, and checks first that it is still right and was not sent by hand.",
+    "autoAbsence": "Absence messages when the attendance sheet is saved",
+    "autoResults": "Marks messages when marks are saved",
+    "autoExams": "Exam results when an exam is published",
+    "delay": "Delay in minutes",
+    "delayHint": "0 to {{max}} minutes",
+    "delayInvalid": "Enter a number from 0 to {{max}}.",
+    "toStudents": "Send automatic messages to students too",
+    "toStudentsHint": "Only guardians receive them unless this is on.",
+    "cap": "Daily limit of direct messages",
+    "capHint": "Once reached, the rest of the day’s messages open in WhatsApp as they do now.",
+    "capInvalid": "Enter a number from 0 to {{max}}.",
+    "sentToday": "Sent today: {{n}}"
+  },
+  "chat": {
+    "title": "WhatsApp conversations",
+    "enabled": "Enable conversations",
+    "enabledHint": "“WhatsApp conversations” shows in the menu of the center owner, the administrator and the secretary — never teachers.",
+    "readReceipts": "Read receipts",
+    "readReceiptsHint": "The contact sees that their message was read when the conversation is opened."
+  },
+  "disconnect": {
+    "title": "Disconnect",
+    "hint": "Removes the connection details and the callback URL; messages open in WhatsApp again. Saved conversations are kept.",
+    "action": "Disconnect",
+    "confirmTitle": "Disconnect the center’s number?",
+    "confirmMessage": "The access token, the app secret and the callback URL are deleted and direct sending stops at once. To connect again, enter the details anew.",
+    "done": "Disconnected"
+  },
+  "send": {
+    "status": {
+      "received": "Received",
+      "pending": "Queued",
+      "accepted": "Sending",
+      "sent": "Sent",
+      "delivered": "Delivered",
+      "read": "Read",
+      "failed": "Not sent",
+      "opted_out": "Asked to stop messages"
+    },
+    "resend": "Resend",
+    "directHint": "Sent directly from the center’s number",
+    "fellBack": "Direct sending is not available for this message right now, so WhatsApp was opened.",
+    "clickAgain": "Direct sending is not available for this message right now. Press “Send” again to open WhatsApp.",
+    "recentTitle": "Send the message again?",
+    "recentAt": "This message was sent to the same number at {{time}}.",
+    "again": "Send again",
+    "optedOut": "The owner of this number asked to stop messages, so this message was not sent.",
+    "chip": "Message status: {{status}}"
+  },
+  "link": {
+    "send": "Send on WhatsApp",
+    "open": "Open WhatsApp",
+    "sent": "A new link was sent to the mobile number; it replaces the previous one.",
+    "notSent": "Direct sending is not available right now. Use “Open WhatsApp” to send the link."
+  }
+}

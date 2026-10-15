@@ -187,11 +187,26 @@
                 <span class="wa-links">
                   @for (m of msgs ?? []; track m.key) {
                     @if (m.link) {
+                      @let direct = wa.mode(m) === 'api';
                       @if (m.kind === 'absence') {
-                        <a tuiIconButton appearance="flat" size="s" [iconStart]="isSent(m) ? '@tui.message-circle-check' : '@tui.message-circle'" class="wa"
-                           [href]="m.link" target="_blank" rel="noopener noreferrer" (click)="logWhatsapp(m, $event)" (auxclick)="logWhatsapp(m, $event)"
-                           [attr.data-testid]="TID.attendance.whatsapp(row.studentId)" [attr.data-sent]="isSent(m) ? (m.notLogged ? 'not-logged' : 'yes') : null"
-                           [tuiHint]="isSent(m) ? t('attendance.sheet.whatsappSent') : t('attendance.sheet.whatsapp')">{{ t('attendance.sheet.whatsapp') }}</a>
+                        @if (direct) {
+                          <button tuiIconButton type="button" appearance="flat" size="s" [iconStart]="isSent(m) ? '@tui.message-circle-check' : '@tui.message-circle'"
+                                  class="wa" [loading]="wa.busy(m.key)" [disabled]="wa.isOptedOut(m.key)" (click)="sendDirect(m)" data-wa-send="api"
+                                  [attr.data-testid]="TID.attendance.whatsapp(row.studentId)" [attr.data-sent]="isSent(m) ? 'yes' : null"
+                                  [tuiHint]="isSent(m) ? t('attendance.sheet.whatsappSent') : t('attendance.sheet.whatsapp')">{{ t('attendance.sheet.whatsapp') }}</button>
+                        } @else {
+                          <a tuiIconButton appearance="flat" size="s" [iconStart]="isSent(m) ? '@tui.message-circle-check' : '@tui.message-circle'" class="wa"
+                             [href]="m.link" target="_blank" rel="noopener noreferrer" (click)="logWhatsapp(m, $event)" (auxclick)="logWhatsapp(m, $event)"
+                             [attr.data-testid]="TID.attendance.whatsapp(row.studentId)" [attr.data-sent]="isSent(m) ? (m.notLogged ? 'not-logged' : 'yes') : null"
+                             [tuiHint]="isSent(m) ? t('attendance.sheet.whatsappSent') : t('attendance.sheet.whatsapp')">{{ t('attendance.sheet.whatsapp') }}</a>
+                        }
+                      } @else if (direct) {
+                        <button tuiButton type="button" appearance="flat" size="xs" class="wa wa-to" [class.sent]="isSent(m)"
+                                [iconStart]="isSent(m) ? '@tui.message-circle-check' : '@tui.message-circle'" [loading]="wa.busy(m.key)"
+                                [disabled]="wa.isOptedOut(m.key)" (click)="sendDirect(m)" data-wa-send="api"
+                                [attr.data-testid]="m.kind === 'result' ? TID.attendance.resultGuardian(row.studentId) : TID.attendance.resultStudent(row.studentId)"
+                                [attr.data-sent]="isSent(m) ? 'yes' : null"
+                                [tuiHint]="isSent(m) ? t('attendance.sheet.whatsappSent') : t(m.kind === 'result' ? 'attendance.wa.toGuardian' : 'attendance.wa.toStudent')">{{ audience(m) }}</button>
                       } @else {
                         <a tuiButton appearance="flat" size="xs" class="wa wa-to" [class.sent]="isSent(m)"
                            [iconStart]="isSent(m) ? '@tui.message-circle-check' : '@tui.message-circle'"
@@ -199,6 +214,9 @@
                            [attr.data-testid]="m.kind === 'result' ? TID.attendance.resultGuardian(row.studentId) : TID.attendance.resultStudent(row.studentId)"
                            [attr.data-sent]="isSent(m) ? (m.notLogged ? 'not-logged' : 'yes') : null"
                            [tuiHint]="isSent(m) ? t('attendance.sheet.whatsappSent') : t(m.kind === 'result' ? 'attendance.wa.toGuardian' : 'attendance.wa.toStudent')">{{ audience(m) }}</a>
+                      }
+                      @if (wa.chip(m.key); as c) {
+                        <ecms-wa-status [state]="c" [compact]="true" (resend)="sendDirect(m, true)" [testId]="WA_TID.status(m.key)" />
                       }
                     }
                   }
@@ -283,11 +301,18 @@
           @switch (q.kind) {
             @case ('next') {
               <span class="wa-queue-text">{{ t('attendance.wa.queueLeft', { n: (q.remaining | num) }) }}</span>
-              <a tuiButton appearance="secondary" size="s" iconStart="@tui.send" class="wa-queue-next" [href]="q.next!.link" target="_blank"
-                 rel="noopener noreferrer" (click)="logWhatsapp(q.next!, $event)" (auxclick)="logWhatsapp(q.next!, $event)"
-                 [attr.data-testid]="TID.attendance.waQueueNext">
-                {{ t('attendance.wa.queueNext') }}: <bdi>{{ q.next!.studentName }}</bdi> — {{ q.next!.kind === 'absence' ? t('attendance.wa.absence') : audience(q.next!) }}
-              </a>
+              @if (wa.mode(q.next!) === 'api') {
+                <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.send" class="wa-queue-next" [loading]="wa.busy(q.next!.key)"
+                        (click)="sendDirect(q.next!)" data-wa-send="api" [attr.data-testid]="TID.attendance.waQueueNext">
+                  {{ t('attendance.wa.queueNext') }}: <bdi>{{ q.next!.studentName }}</bdi> — {{ q.next!.kind === 'absence' ? t('attendance.wa.absence') : audience(q.next!) }}
+                </button>
+              } @else {
+                <a tuiButton appearance="secondary" size="s" iconStart="@tui.send" class="wa-queue-next" [href]="q.next!.link" target="_blank"
+                   rel="noopener noreferrer" (click)="logWhatsapp(q.next!, $event)" (auxclick)="logWhatsapp(q.next!, $event)"
+                   [attr.data-testid]="TID.attendance.waQueueNext">
+                  {{ t('attendance.wa.queueNext') }}: <bdi>{{ q.next!.studentName }}</bdi> — {{ q.next!.kind === 'absence' ? t('attendance.wa.absence') : audience(q.next!) }}
+                </a>
+              }
             }
             @case ('blocked') {
               <span class="wa-queue-text">{{ t('attendance.wa.queueBlocked', { n: ((q.noPhone + q.tooLong) | num) }) }}</span>

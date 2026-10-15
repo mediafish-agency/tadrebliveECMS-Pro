@@ -2,10 +2,10 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signa
 import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { TuiButton, TuiHint, TuiIcon, TuiLoader } from '@taiga-ui/core';
-import { TuiSkeleton } from '@taiga-ui/kit';
+import { TuiButtonLoading, TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
 import {
-  EFFECTIVE_ATTENDANCE_STATUS, REMINDER_MESSAGE_MAX, TID, canLogReminder, markPercent, markRating, markRatingDef,
+  EFFECTIVE_ATTENDANCE_STATUS, REMINDER_MESSAGE_MAX, TID, WA_TID, canLogReminder, markPercent, markRating, markRatingDef,
   type AttendanceStatus, type ExamSheetRow, type ReminderKind,
 } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
@@ -19,6 +19,8 @@ import { RemindersApi } from '../reminders/reminders-api';
 import { readScore } from './exam-sheet.state';
 import { ExamSheetStore } from './exam-sheet.store';
 import { examQueue, examWaRows, sentAt, type ExamWaItem, type ExamWaRow } from './exam-wa';
+import { WaSendService } from '../whatsapp/wa-send.service';
+import { WaStatusChip } from '../whatsapp/wa-status-chip';
 
 const ATTENDANCE_ICON: Record<AttendanceStatus, string> = { present: 'circle-check', late: 'clock', excused: 'clipboard-pen', absent: 'circle-x' };
 
@@ -30,7 +32,7 @@ const ATTENDANCE_ICON: Record<AttendanceStatus, string> = { present: 'circle-che
  */
 @Component({
   selector: 'ecms-exam-sheet',
-  imports: [RouterLink, TuiButton, TuiHint, TuiIcon, TuiLoader, TuiSkeleton, TranslocoDirective, EmptyState, ...I18N_PIPES],
+  imports: [RouterLink, TuiButton, TuiButtonLoading, TuiHint, TuiIcon, TuiLoader, TuiSkeleton, TranslocoDirective, EmptyState, WaStatusChip, ...I18N_PIPES],
   templateUrl: './exam-sheet.html',
   styleUrl: './exam-sheet.scss',
   host: { '(window:beforeunload)': 'onBeforeUnload($event)' },
@@ -43,8 +45,11 @@ export class ExamSheetView {
   private toast = inject(Toast);
   private app = inject(AppContext);
   private reminders = inject(RemindersApi);
+  /** Phase 5: a kind in `api` mode is sent through the center's WhatsApp Business number (the plain wa.me link otherwise) */
+  protected readonly wa = inject(WaSendService);
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly TID = TID;
+  protected readonly WA_TID = WA_TID;
   protected readonly attendanceIcon = ATTENDANCE_ICON;
   protected readonly messageMax = REMINDER_MESSAGE_MAX;
 
@@ -58,7 +63,7 @@ export class ExamSheetView {
 
   protected readonly exam = computed(() => this.store.sheet()?.exam ?? null);
   /** the WhatsApp results of every saved score of a published exam, for the kinds the user may send */
-  protected readonly wa = computed<ReadonlyMap<number, ExamWaRow>>(() => {
+  protected readonly waRows = computed<ReadonlyMap<number, ExamWaRow>>(() => {
     const c = this.center();
     const user = this.auth.user();
     return examWaRows(this.store.sheet(), this.store.savedScores(), {
@@ -66,9 +71,14 @@ export class ExamSheetView {
       name: c?.nameAr || this.app.tenant()?.nameAr || '',
     }, (kind: ReminderKind) => canLogReminder(user, kind));
   });
-  protected readonly queue = computed(() => examQueue(this.store.sheet(), this.wa(), this.sent()));
+  protected readonly queue = computed(() => examQueue(this.store.sheet(), this.waRows(), this.allSent(), (key) => this.wa.isOptedOut(key)));
   /** the queue bar shows once the exam is published and the user may send results */
-  protected readonly showQueue = computed(() => this.store.published() && this.wa().size > 0);
+  protected readonly showQueue = computed(() => this.store.published() && this.waRows().size > 0);
+
+  constructor() {
+    // the statuses of the messages this tab sent through the center's number (nothing while WhatsApp is not available)
+    if (this.wa.available()) void this.wa.refresh();
+  }
 
   protected label(status: AttendanceStatus): string {
     const o = EFFECTIVE_ATTENDANCE_STATUS.find((s) => s.value === status);
@@ -103,8 +113,14 @@ export class ExamSheetView {
   }
 
   protected sentAt(row: ExamSheetRow, item: ExamWaItem): string | null {
-    return sentAt(row, item, this.sent());
+    return sentAt(row, item, this.allSent());
   }
+
+  /** what this page sent, and what this tab sent through the center's number (none while WhatsApp is not available) */
+  private readonly allSent = computed<ReadonlyMap<string, string>>(() => {
+    const direct = this.wa.sentAt();
+    return direct.size ? new Map([...direct, ...this.sent()]) : this.sent();
+  });
 
   /** The box shows the cleaned text (Latin digits, letters dropped), like the attendance sheet's score boxes. */
   protected onScore(row: ExamSheetRow, e: Event) {
@@ -148,6 +164,17 @@ export class ExamSheetView {
     this.reminders.log({ kind: item.kind, studentId: item.studentId, phone: item.phone, message: item.message, ref: item.ref }).subscribe({
       error: (err) => this.toast.error({ message: this.i18n.t('marks.exam.sheet.waNotLogged', { reason: this.toast.message(err) }) }),
     });
+  }
+
+  /**
+   * A result of a kind sent through the center's WhatsApp Business number (WaSendService, mode `api`): no tab opens, it
+   * is marked sent and its status chip follows; a refusal falls back to the wa.me link + send() exactly as before Phase 5
+   * (except a number that asked to stop messages). `force`: «إعادة الإرسال» of a failed one.
+   */
+  protected async sendDirect(item: ExamWaItem, force = false) {
+    if (!item.link || !item.phone) return;
+    const r = await this.wa.send(item, () => this.send(item), { force });
+    if (r === 'sent') this.sent.update((m) => new Map(m).set(item.key, this.wa.delivery(item.key)?.at ?? new Date().toISOString()));
   }
 
   protected onBeforeUnload(e: BeforeUnloadEvent) {
