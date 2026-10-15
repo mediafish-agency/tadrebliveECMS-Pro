@@ -29,8 +29,6 @@
  * renderer (the cta-band's own link is `whatsappLink`, never a forbidden key).
  */
 import { createHash } from 'node:crypto';
-import { stat } from 'node:fs/promises';
-import { join } from 'node:path';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
   CENTER_PAGE_KINDS, CENTER_PAYLOAD_VERSION, CENTER_SITE_LIMITS, forbiddenPublicKeys, portalAvailableFor, resolveCenterTheme, siteScopeForTenant,
@@ -40,7 +38,6 @@ import {
 import { accessModeOf } from '../../auth/subscription-access.js';
 import { getSetting, platformConn } from '../../commerce/settings/platform-settings.js';
 import { checkMediaImage } from '../../core/media/image.js';
-import { filesRoot } from '../../core/media/storage.js';
 import { runInPlatformTx } from '../../core/tenancy/tenant-context.js';
 import { sitePublications, tenants } from '../../db/platform.schema.js';
 import { centerLogo, siteMedia } from '../../db/tenant.schema.js';
@@ -55,7 +52,7 @@ import { siteError } from './errors.js';
 import { buildPublicCatalog, catalogMediaIds } from './public-catalog.js';
 import { storedCenterDoc } from './schemas.js';
 import type { SettingsRow } from './settings.service.js';
-import { centerMediaPublicPath, centerMediaRelPath, writeCenterMediaFile } from './storage.js';
+import { centerMediaFileExists, centerMediaPublicPath, centerMediaRelPath, writeCenterMediaFile } from './storage.js';
 
 export type PublicationRow = typeof sitePublications.$inferSelect;
 
@@ -76,7 +73,11 @@ export function referencedMediaIds(value: unknown, out = new Set<number>()): Set
 /** UTF-8 bytes of a payload's JSON text (what the cap is measured on; the DB CHECK measures the stored jsonb). */
 export const payloadBytesOf = (p: unknown): number => Buffer.byteLength(JSON.stringify(p), 'utf8');
 
-/** The center's logo as a file of its website (`/files/t<id>/<aa>/<sha>-logo.<ext>`), written once; null without a (clean) logo. */
+/**
+ * The center's logo as a file of its website (`/files/t<id>/<aa>/<sha>-logo.<ext>`), written once; null without a
+ * (clean) logo. The exists check is the public store's: a file on disk (local), a HEAD whose positive answer the
+ * Spaces store caches (spaces); a failed check writes it again (idempotent: content-addressed).
+ */
 export async function logoFileUrl(conn: TenantConn, tenantId: number): Promise<string | null> {
   const [logo] = await conn.select({ data: centerLogo.data, mime: centerLogo.mime }).from(centerLogo).where(eq(centerLogo.id, 1));
   if (!logo) return null;
@@ -87,7 +88,7 @@ export async function logoFileUrl(conn: TenantConn, tenantId: number): Promise<s
   const mime = checked.image.mime as CmsMediaMime;
   const sha = createHash('sha256').update(bytes).digest('hex');
   const rel = centerMediaRelPath(tenantId, sha, 'logo', mime);
-  const exists = await stat(join(filesRoot(), rel)).then((s) => s.isFile(), () => false);
+  const exists = await centerMediaFileExists(tenantId, rel).catch(() => false);
   if (!exists) await writeCenterMediaFile(tenantId, rel, bytes);
   return centerMediaPublicPath(rel);
 }

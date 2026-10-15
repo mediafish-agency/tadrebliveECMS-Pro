@@ -51,6 +51,8 @@ export interface SiteServerDeps {
   log: (level: 'info' | 'warn' | 'error', msg: string, extra?: Record<string, unknown>) => void;
   /** Phase 3: the center sites (site/center-handler.ts, S2); absent = every center host falls back (before Phase 3) */
   center?: CenterSiteHandler;
+  /** Phase 5: the media CDN the pages link uploaded files through (object-store.ts mediaCdnBase()); null / absent = `/files/…` */
+  mediaBase?: string | null;
 }
 
 /** /__site/* comes from the API on this machine only: never through Caddy (which answers 404 there anyway). */
@@ -152,6 +154,7 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
 
   const base = (snap: Snapshot, origin: string, lang: Lang, path: string, query: Record<string, string>) => ({
     lang, path, query, origin, globals: snap.globals, plans: snap.plans, settings: snap.settings, media: snap.media, assets: d.assets.urls, posts: snap.posts,
+    mediaBase: d.mediaBase ?? null,
   });
 
   const renderPage = (snap: Snapshot, origin: string, p: Extract<Planned, { type: 'page' }>): RenderResult => {

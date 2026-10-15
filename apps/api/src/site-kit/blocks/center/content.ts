@@ -10,6 +10,7 @@ import { icon } from '../../icons.js';
 import { faqJsonLd } from '../../jsonld.js';
 import { numText } from '../../num.js';
 import { markdown } from '../../richtext.js';
+import { mediaSrc } from '../../context.js';
 import { CT, ct, dateText } from './i18n.js';
 import type { CenterBlockRenderer, CenterCtx } from './types.js';
 import { blockLabel, image, inlineLink, itemHeading, largestSrc, lt, sectionHead, sectionOpen, titleId } from './ui.js';
@@ -23,7 +24,7 @@ export const mediaSizeOf = (ctx: CenterCtx) => (src: string): { width: number; h
   return null;
 };
 
-const md = (ctx: CenterCtx, text: string, idPrefix: string) => markdown(text, ctx.lang, { idPrefix, imageSize: mediaSizeOf(ctx) });
+const md = (ctx: CenterCtx, text: string, idPrefix: string) => markdown(text, ctx.lang, { idPrefix, imageSize: mediaSizeOf(ctx), mediaBase: ctx.mediaBase });
 
 export const renderAbout: CenterBlockRenderer<'about'> = ({ s, ctx, band, variant }) => {
   const d = s.data;
@@ -99,7 +100,7 @@ export const renderGallery: CenterBlockRenderer<'gallery'> = ({ s, ctx, band, va
     const full = largestSrc(ctx, im.media.mediaId);
     if (!pic.html || !full) return [];
     const caption = lt(ctx, im.caption);
-    return [html`<li><figure><a class="gallery-link"${attrs({ href: full, 'data-lightbox': s.id, 'data-index': i })}>${pic}<span class="sr-only">${CT.galleryOpen[ctx.lang]}${caption ? `: ${caption}` : ''}</span></a>${
+    return [html`<li><figure><a class="gallery-link"${attrs({ href: mediaSrc(ctx, full), 'data-lightbox': s.id, 'data-index': i })}>${pic}<span class="sr-only">${CT.galleryOpen[ctx.lang]}${caption ? `: ${caption}` : ''}</span></a>${
       caption ? html`<figcaption>${numText(caption)}</figcaption>` : ''}</figure></li>`];
   });
   if (!shots.length) return html``;

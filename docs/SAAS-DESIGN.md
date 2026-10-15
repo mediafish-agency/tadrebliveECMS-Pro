@@ -298,7 +298,8 @@ Contract tests:
      - A test checks that random query strings do not grow the LRU.
    - **Headers:** HTML responses carry `Cache-Control: public, max-age=0, must-revalidate` and a weak ETag, so revisits get a 304.
    - **Assets:** site assets (`?v=`) and `/files/*` are immutable for a year.
-   - No CDN.
+   - Uploaded images move to a CDN (DigitalOcean Spaces) in Phase 5 (docs/PHASE5-PLAN.md §C, docs/SITE.md §5.1); the
+     pages and the site's own assets stay on the box.
    - Total ecms-site cache memory stays under 160 MB.
 7. **Preview** (API, `/__preview/<token>`, on the platform host and, from Phase 3, on center hosts).
    - Tokens are stateless HMACs, keyed by HKDF from `ECMS_SECRET_KEY`. Editor tokens last 5 minutes. A shareable 24-hour link lets the owner review on a phone.
@@ -1817,7 +1818,7 @@ Any host:
 - Native apps (the portal is a PWA manifest only).
 - SSR of the staff app.
 - Odoo Website or the legacy `mf_ecms_*` modules.
-- A Cloudflare proxy or CDN.
+- A Cloudflare proxy (DNS stays DNS-only; the media CDN of Phase 5 is DigitalOcean's).
 - A public sandbox demo center (the trial is the demo).
 - Multi-branch.
 - Staff password reset by OTP (a recommended small follow-up after 1b).

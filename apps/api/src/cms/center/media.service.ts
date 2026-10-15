@@ -31,7 +31,7 @@ import { cmsError } from '../errors.js';
 import { siteAudit, uid } from './common.js';
 import { markSiteDirtyAfterCommit } from './dirty.js';
 import { siteError } from './errors.js';
-import { centerMediaPublicPath, centerRelFromPublicPath, removeCenterMediaFiles, writeCenterMediaFile } from './storage.js';
+import { centerMediaPublicPath, centerRelFromPublicPath, removeCenterMediaFiles, writeCenterMediaFiles } from './storage.js';
 
 type MediaRow = typeof siteMedia.$inferSelect;
 type Prepared = ReturnType<typeof prepareUpload>;
@@ -151,7 +151,7 @@ export class CenterMediaService {
     const fits = (q: CenterMediaQuota) => q.usedBytes + totalBytes <= maxBytes && q.usedCount + 1 <= maxCount;
     const before = await mediaQuota(conn, t);
     if (!fits(before)) throw quotaError(before);
-    for (const f of p.files) await writeCenterMediaFile(t.id, f.rel, f.bytes);
+    await writeCenterMediaFiles(t.id, p.files);
 
     const save = () => runInTx(async (tx) => {
       // one upload at a time per center: the quota check and the insert see the same library
@@ -188,7 +188,7 @@ export class CenterMediaService {
       throw e;
     }
     // a delete of this content that committed just before may have removed the files after we wrote them
-    if (out.revived) for (const f of p.files) await writeCenterMediaFile(t.id, f.rel, f.bytes);
+    if (out.revived) await writeCenterMediaFiles(t.id, p.files);
     return toMediaDto(out.row as never, out.created ? 0 : undefined);
   }
 

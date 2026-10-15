@@ -14,9 +14,13 @@
 #   db/monthly/<YYYY-MM>/    the month's first copied night      (the newest OFFSITE_MONTHLY_KEEP kept, default 12)
 #   files/current/           FILES_DIR mirrored (uploads are written once; a file deleted or replaced on the box
 #   files/changed/<date>/    moves here first)                   (the newest OFFSITE_DAILY_KEEP nights kept)
+#   media/current/           the media bucket (Phase 5, MEDIA_REMOTE=media:<bucket>: the [media] s3 remote of
+#   media/changed/<date>/    scripts/ops/media-setup.sh) mirrored the same way (the newest OFFSITE_DAILY_KEEP nights kept)
 # The mirror never follows a FILES_DIR without a file, nor one that should be a mounted volume (FILES_VOLUME=1) and
-# is not; one night moves at most OFFSITE_MAX_DELETE files (default 1000) out of files/current, else the sync stops
-# (exit 1).
+# is not, nor a media bucket that lists nothing; one night moves at most OFFSITE_MAX_DELETE files (default 1000) out of
+# files/current (and as many out of media/current), else that sync stops (exit 1). The media bucket is read with its
+# own limited key and copied into the backups' encrypted remote, which that key cannot reach: a misused media key can
+# never delete a backup. MEDIA_REMOTE set without OFFSITE_REMOTE, not `<remote>:<bucket>`, or not an s3 remote: exit 1.
 set -uo pipefail
 export LC_ALL=C.UTF-8
 
@@ -33,6 +37,7 @@ OFFSITE_MONTHLY_KEEP=${OFFSITE_MONTHLY_KEEP:-12}
 FILES_DIR=${FILES_DIR:-/var/lib/ecms/files}
 FILES_VOLUME=${FILES_VOLUME:-0}
 OFFSITE_MAX_DELETE=${OFFSITE_MAX_DELETE:-1000}
+MEDIA_REMOTE=${MEDIA_REMOTE:-}
 export RCLONE_CONFIG=${RCLONE_CONFIG:-/etc/ecms/rclone.conf}
 # the unit's ProtectSystem=strict leaves only the backup directory writable
 export RCLONE_CACHE_DIR=${RCLONE_CACHE_DIR:-$BACKUP_ROOT/.rclone-cache}
@@ -110,6 +115,8 @@ prune_remote() {
 
 if [ -z "$OFFSITE_REMOTE" ]; then
   log "offsite: OFFSITE_REMOTE not set; skipped"
+  # the media bucket's only copy goes to the encrypted remote: without it, it would have none
+  if [ -n "$MEDIA_REMOTE" ]; then log "WARN: offsite: MEDIA_REMOTE is set but OFFSITE_REMOTE is not: the media bucket is not copied"; FAIL=1; fi
 elif ! command -v rclone >/dev/null 2>&1; then
   log "WARN: offsite: OFFSITE_REMOTE is set but rclone is not installed; skipped"; FAIL=1
 elif ! RTYPE=$(rclone listremotes --long 2>/dev/null | awk -v n="${OFFSITE_REMOTE%%:*}:" '$1 == n { print $2 }') ||
@@ -144,6 +151,24 @@ else
     prune_remote "${R}files/changed" "$OFFSITE_DAILY_KEEP"
   else
     log "WARN: offsite: syncing $FILES_DIR failed (more than OFFSITE_MAX_DELETE=$OFFSITE_MAX_DELETE deletions stop it)"; FAIL=1
+  fi
+  # the media bucket (Phase 5): read with the media key's own s3 remote, mirrored into the encrypted remote
+  if [ -n "$MEDIA_REMOTE" ]; then
+    MREMOTE=${MEDIA_REMOTE%%:*}
+    if ! [[ "$MEDIA_REMOTE" =~ ^[A-Za-z0-9_-]+:[a-z0-9][a-z0-9-]{1,61}[a-z0-9]/?$ ]]; then
+      log "WARN: offsite: MEDIA_REMOTE='$MEDIA_REMOTE' is not <remote>:<bucket>; media skipped"; FAIL=1
+    elif ! MTYPE=$(rclone listremotes --long 2>/dev/null | awk -v n="$MREMOTE:" '$1 == n { print $2 }') || [ "$MTYPE" != s3 ]; then
+      log "WARN: offsite: '$MREMOTE' is not the media bucket's s3 remote (type '${MTYPE:-none}'); media skipped"; FAIL=1
+    elif ! MLIST=$(rcl lsf "${MEDIA_REMOTE%/}" --max-depth 1 2>/dev/null); then
+      log "WARN: offsite: cannot list $MEDIA_REMOTE; media skipped"; FAIL=1
+    elif [ -z "$MLIST" ]; then
+      log "offsite: $MEDIA_REMOTE holds no object; media skipped (the copy is kept as it is)"
+    elif rcl sync "${MEDIA_REMOTE%/}" "${R}media/current" --backup-dir "${R}media/changed/$DAY" --max-delete "$OFFSITE_MAX_DELETE"; then
+      log "offsite ok media"
+      prune_remote "${R}media/changed" "$OFFSITE_DAILY_KEEP"
+    else
+      log "WARN: offsite: syncing $MEDIA_REMOTE failed (more than OFFSITE_MAX_DELETE=$OFFSITE_MAX_DELETE deletions stop it)"; FAIL=1
+    fi
   fi
 fi
 

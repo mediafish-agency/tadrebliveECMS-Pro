@@ -18,7 +18,7 @@ import type { SitePageType } from './page-types.js';
 import type { HeadSeo } from './seo.js';
 import type { SiteCategoryView, SitePostView } from './types.js';
 import { langPath, whatsAppUrl } from './url.js';
-import { button, hrefOf, image, ogImage, type RenderCtx } from './context.js';
+import { button, hrefOf, image, mediaUrl, ogImage, type RenderCtx } from './context.js';
 
 export interface View {
   main: SafeHtml;
@@ -112,7 +112,7 @@ function blogPost(ctx: RenderCtx, p: SitePostView): View {
   const { lang } = ctx;
   const title = tl(p.title, lang);
   const md = tl(p.body, lang);
-  const body = renderMarkdown(md, { lang, idPrefix: 'p-', imageSize: mediaSizeOf(ctx) });
+  const body = renderMarkdown(md, { lang, idPrefix: 'p-', imageSize: mediaSizeOf(ctx), mediaBase: ctx.mediaBase });
   const path = `/blog/${p.slug}`;
   const url = ctx.origin + langPath(path, lang);
   const author = p.authorName ? tl(p.authorName, lang) : '';
@@ -132,7 +132,7 @@ function blogPost(ctx: RenderCtx, p: SitePostView): View {
   const main = html`${article}${relatedHtml}${postCta(ctx)}`;
   const og = ogImage(ctx, p.seo?.ogImageMediaId ?? p.coverMediaId);
   const jsonLd = [
-    blogPosting(ctx, { url, headline: title, description: tl(p.excerpt, lang) || plainText(md).slice(0, 200), datePublished: p.publishedAt, dateModified: p.updatedAt, author: author || null, image: og ? ctx.origin + og.path : null }),
+    blogPosting(ctx, { url, headline: title, description: tl(p.excerpt, lang) || plainText(md).slice(0, 200), datePublished: p.publishedAt, dateModified: p.updatedAt, author: author || null, image: og ? mediaUrl(ctx, og.path) : null }),
     breadcrumbList([{ name: t('blogH1', lang), url: ctx.origin + langPath('/blog', lang) }, { name: title, url }]),
   ];
   const alternates = p.langs.includes('en') && p.title.en && p.body.en ? both(path) : {};
@@ -189,7 +189,7 @@ function helpArticle(ctx: RenderCtx, c: SiteCategoryView, p: SitePostView): View
   const title = tl(p.title, lang);
   const cat = tl(c.name, lang);
   const md = tl(p.body, lang);
-  const body = renderMarkdown(md, { lang, idPrefix: 'a-', imageSize: mediaSizeOf(ctx) });
+  const body = renderMarkdown(md, { lang, idPrefix: 'a-', imageSize: mediaSizeOf(ctx), mediaBase: ctx.mediaBase });
   const path = `/help/${c.slug}/${p.slug}`;
   const url = ctx.origin + langPath(path, lang);
   const updated = dateText(p.updatedAt ?? p.publishedAt);

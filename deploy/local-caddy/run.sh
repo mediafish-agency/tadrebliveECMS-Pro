@@ -18,6 +18,10 @@
 #   ECMS_PLATFORM   platform_site (M1.0: ecms-site at the root) or platform_spa (Release 0)
 #   ECMS_CENTER     center_site (Phase 3: the centers' SITE_PATHS → ecms-site, fail-open to the SPA) or center (Release 0);
 #                   default: production's, the word in deploy/Caddyfile's (centers) — the door mirrors what ships
+#   ECMS_MEDIA_ORIGIN  the media CDN's origin the SPA's CSP allows in img-src (empty: today's policy); production's comes
+#                   from /etc/caddy/caddy.env (scripts/ops/media-setup.sh)
+#   ECMS_MEDIA_CDN  where a stored media file missing from ECMS_FILES is redirected (empty: a 404); for a
+#                   MEDIA_STORAGE=spaces run, the fake CDN of apps/api/test/fakes/fake-s3.ts (http://127.0.0.1:<cdn port>)
 #   CADDY_BIN       the Caddy binary (.tmp/caddy-bin/caddy, the pinned one of docs/OPS.md §4.6; else `caddy` on PATH)
 #   ECMS_DOOR_STATE its pid file, logs and Caddy's own state (.tmp/front-door)
 set -euo pipefail
@@ -54,12 +58,13 @@ export ECMS_PLATFORM=${ECMS_PLATFORM:-platform_site}
 # the centers' state production ships (docs/OPS.md §4.7): the door follows the switch when it flips
 PROD_CENTERS=$(sed -n 's/^\timport prod \(center_site\|center\)$/\1/p' "$ROOT/deploy/Caddyfile" | head -1)
 export ECMS_CENTER=${ECMS_CENTER:-${PROD_CENTERS:-center}}
+export ECMS_MEDIA_ORIGIN=${ECMS_MEDIA_ORIGIN:-} ECMS_MEDIA_CDN=${ECMS_MEDIA_CDN:-}
 export ECMS_ACCESS_LOG=$STATE/access.log
 # Caddy's own state (autosave, storage) stays in the worktree, never the developer's home
 export XDG_DATA_HOME=$STATE/xdg-data XDG_CONFIG_HOME=$STATE/xdg-config
 
 if [[ $MODE == --print-env ]]; then
-  env | grep -E '^ECMS_(DOOR_PORT|API|SITE|WEB|FILES|DOWNLOADS|STATIC|PLATFORM|CENTER|ACCESS_LOG)=' | sort; exit 0
+  env | grep -E '^ECMS_(DOOR_PORT|API|SITE|WEB|FILES|DOWNLOADS|STATIC|PLATFORM|CENTER|ACCESS_LOG|MEDIA_ORIGIN|MEDIA_CDN)=' | sort; exit 0
 fi
 
 CADDY=${CADDY_BIN:-}
@@ -71,6 +76,8 @@ fail() { echo "front door: $*" >&2; exit 1; }
 for v in ECMS_API ECMS_SITE; do [[ ${!v} =~ ^[A-Za-z0-9.-]+:[0-9]+$ ]] || fail "$v must be host:port (got '${!v}')"; done
 [[ $ECMS_PLATFORM == platform_site || $ECMS_PLATFORM == platform_spa ]] || fail "ECMS_PLATFORM: platform_site or platform_spa"
 [[ $ECMS_CENTER == center_site || $ECMS_CENTER == center ]] || fail "ECMS_CENTER: center_site or center"
+# pasted into the Caddyfile as it is read: a bare origin only (no path, quote or space)
+for v in ECMS_MEDIA_ORIGIN ECMS_MEDIA_CDN; do [[ -z ${!v} || ${!v} =~ ^https?://[a-z0-9.-]+(:[0-9]{1,5})?$ ]] || fail "$v must be an http(s) origin (got '${!v}')"; done
 [[ -f $ECMS_WEB/index.html ]] || fail "no web build at $ECMS_WEB (cd apps/web && npx ng build --configuration production)"
 shopt -s nullglob; MAINS=("$ECMS_WEB"/main-*.js); shopt -u nullglob
 [[ ${#MAINS[@]} -gt 0 && ${MAINS[0]##*/} =~ ^main-[0-9A-Za-z_-]{8}\.js$ ]] || fail "$ECMS_WEB is not a production build (no main-<hash>.js)"

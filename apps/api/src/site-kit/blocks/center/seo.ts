@@ -3,7 +3,8 @@
  * description (the page's, else the site's default), `rel=canonical` on the canonical origin (site_settings.canonical_
  * domain when set, else the `<slug>` subdomain: never the host a visitor happened to use), hreflang ar-EG / en /
  * x-default only when the center offers English and the page is complete in both, Open Graph / Twitter cards with the
- * 1200×630 JPEG variant, the allowlisted verification tags, noindex. JSON-LD: `EducationalOrganization` (address,
+ * 1200×630 JPEG variant (absolute: the media CDN's while the media live on Spaces), the allowlisted verification tags,
+ * noindex. JSON-LD: `EducationalOrganization` (address,
  * phones, logo, sameAs — the center's own published contact), `Course` with `hasCourseInstance.courseSchedule`,
  * `Person` for public teachers (name, headline, subjects, the consented photo — never a phone), `WebSite`, FAQPage and
  * BreadcrumbList from the shared builders. Only whitelisted catalog fields ever reach them.
@@ -12,6 +13,7 @@ import {
   HREFLANG, OG_IMAGE, VERIFICATION_META_NAMES, VERIFICATION_VALUE_RE, centerMissingRequired, parseCenterSection, seoTitle,
   type L, type Lang, type PublicCourse, type PublicTeacher,
 } from '@ecms/shared';
+import { mediaUrl } from '../../context.js';
 import { attrs, html, join, type SafeHtml } from '../../html.js';
 import { tl } from '../../i18n.js';
 import { plainText } from '../../jsonld.js';
@@ -66,11 +68,11 @@ export function centerHeadSeo(ctx: CenterCtx, s: CenterHeadSeo): SafeHtml {
     description ? html`<meta property="og:description" content="${description}">` : '',
     html`<meta property="og:url" content="${canonical}">`,
     html`<meta property="og:locale" content="${lang === 'ar' ? 'ar_EG' : 'en_US'}">`,
-    og ? html`<meta property="og:image" content="${origin + og.path}"><meta property="og:image:type" content="${OG_IMAGE.mime}"><meta property="og:image:width" content="${og.width}"><meta property="og:image:height" content="${og.height}">` : '',
+    og ? html`<meta property="og:image" content="${mediaUrl(ctx, og.path)}"><meta property="og:image:type" content="${OG_IMAGE.mime}"><meta property="og:image:width" content="${og.width}"><meta property="og:image:height" content="${og.height}">` : '',
     html`<meta name="twitter:card" content="${og ? 'summary_large_image' : 'summary'}">`,
     html`<meta name="twitter:title" content="${title}">`,
     description ? html`<meta name="twitter:description" content="${description}">` : '',
-    og ? html`<meta name="twitter:image" content="${origin + og.path}">` : '',
+    og ? html`<meta name="twitter:image" content="${mediaUrl(ctx, og.path)}">` : '',
   ]);
   const verification = m.settings.seoDefaults.verification
     .filter((v) => (VERIFICATION_META_NAMES as readonly string[]).includes(v.name) && VERIFICATION_VALUE_RE.test(v.value))
@@ -81,7 +83,8 @@ export function centerHeadSeo(ctx: CenterCtx, s: CenterHeadSeo): SafeHtml {
 
 /* ------------------------------------------------------------------ JSON-LD */
 
-const abs = (ctx: CenterCtx, path: string): string => ctx.origin + path;
+/** An uploaded file's absolute URL (the logo, a teacher's photo): the media CDN's while the media live on Spaces. */
+const abs = (ctx: CenterCtx, path: string): string => mediaUrl(ctx, path);
 const orgId = (ctx: CenterCtx): string => `${ctx.origin}/#org`;
 /** The center as a reference with its name (a course / teacher page does not carry the full organization node). */
 const orgRef = (ctx: CenterCtx): Json => ({ '@type': 'EducationalOrganization', '@id': orgId(ctx), name: ctx.name, url: `${ctx.origin}/` });

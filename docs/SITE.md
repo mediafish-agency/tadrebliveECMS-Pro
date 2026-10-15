@@ -101,7 +101,35 @@ it throws), so content can never take a page down. Markdown renders in linear ti
   dot is the same entry).
 - **Headers:** `Cache-Control: public, max-age=0, must-revalidate` and a weak `ETag` on HTML; a matching
   `If-None-Match` gets 304.
-- **Assets:** `?v=` assets, `/media/*` and `/files/*` are immutable for a year (Caddy). No CDN.
+- **Assets:** `?v=` assets, `/media/*` and `/files/*` are immutable for a year (Caddy). The pages and the site's own
+  assets are served from the box; uploaded images move to the media CDN once `MEDIA_STORAGE=spaces` (§5.1).
+
+### 5.1 Uploaded images and the media CDN (Phase 5)
+
+The database keeps every uploaded image as its relative `/files/…` path (`p/<aa>/<sha256>-<w>.<ext>` for the
+platform, `t<id>/…` for a center): nothing in the CMS documents, the center snapshots or the Markdown changes. The
+renderer resolves those paths when it writes them out, through `mediaBase` — a render input (`api.ts`,
+`center-api.ts`) that becomes `RenderCtx.mediaBase` / `CenterCtx.mediaBase`:
+
+- **ecms-site and both previews** pass `mediaCdnBase()` (`core/storage/object-store.ts`): `MEDIA_CDN_BASE` while
+  `MEDIA_STORAGE=spaces`, else nothing. Read once at the process's start: a change is a restart of `ecms-site` (which
+  drops its HTML cache) — and `media-migrate.js --bump-epoch` for good measure (docs/OPS.md §12.4).
+- **Where:** `<img src>` and `srcset` (`context.ts image()`, `blocks/center/ui.ts image()`), Markdown images
+  (`richtext.ts`, option `mediaBase`), og:image and twitter:image (`seo.ts`, `blocks/center/seo.ts`), JSON-LD (the
+  BlogPosting image, the center's logo, a teacher's photo), the center's logo and favicon (`blocks/center/layout.ts`),
+  the gallery's full images. `mediaSrc(ctx, path)` = @ecms/shared `mediaHref(path, base)`; `mediaUrl(ctx, path)` =
+  `absoluteMediaUrl(path, base, origin)`: the CDN's URL `<base>/files/<rel>`, else `<origin>/files/<rel>`.
+- **What stays relative:** the allow-lists (`isAllowedImageSrc`, the center model's `own()` check) and the Markdown size
+  lookup see the stored path; only the output changes. Without a base the output is byte for byte the one before
+  Phase 5 (`test/site/center-platform-bytes.spec.ts` pins the platform's against the base commit; the S1 specs in
+  `test/storage/site-*.spec.ts` check both cases).
+- **CSP:** with a base, a live page's `img-src` becomes `'self' data: <CDN origin>` (`csp.ts`, `CspNeeds.mediaOrigin`;
+  only an http(s) origin without credentials ever gets in). The preview's sandbox policy has no `img-src` to change.
+- **The staff app** (the site editor's thumbnails, the share-card preview, the Markdown preview, a post's cover) gets
+  the same base from `BootResponse.mediaBase` (`AppContext.mediaBase()`); what the editor stores stays `/files/…`.
+- **Old links** (a page cached before the switch, a shared image URL): Caddy still serves a file that is on disk; a
+  stored name that is not (after `--prune-local`) is a 302 to the CDN (`files_miss`, docs/OPS.md §12.4).
+- A deleted image may stay at the CDN's edge for up to a day (its edge TTL).
 
 ## 6. Security headers and client code
 
@@ -111,7 +139,7 @@ it throws), so content can never take a page down. Markdown renders in linear ti
   upgrade-insecure-requests`; `/signin` adds `https://*.<TENANT_BASE_DOMAIN>` to `form-action` (its answer is a 302 to
   the center's sign-in, and browsers apply form-action to a form's redirects); plus `frame-src
   https://www.youtube-nocookie.com` only on a page with a video facade
-  (the frame loads on click). No inline script: site.js reads three JSON data blocks — `#ecms-site` (SiteClientConfig),
+  (the frame loads on click); while the media live on Spaces, `img-src` also names the media CDN's origin (§5.1). No inline script: site.js reads three JSON data blocks — `#ecms-site` (SiteClientConfig),
   `#ecms-site-texts` (the copy-deck texts it shows) and `#ecms-site-api` (endpoints); JSON-LD is a data block too.
 - `Referrer-Policy: strict-origin-when-cross-origin`, `X-Content-Type-Options: nosniff`, `X-Robots-Tag: noindex` on
   noindex pages.

@@ -23,7 +23,7 @@ import { platformAuditLog } from '../../platform/audit.js';
 import { pgError } from '../../registry/write/pg-errors.js';
 import { maybeUser, pconn, runInPlatformTx } from '../tenancy/tenant-context.js';
 import { checkMediaImage, type SniffedImage } from './image.js';
-import { mediaPublicPath, mediaRelPath, relFromPublicPath, removeMediaFiles, writeMediaFile } from './storage.js';
+import { mediaPublicPath, mediaRelPath, relFromPublicPath, removeMediaFiles, writeMediaFiles } from './storage.js';
 import { posterFetch, youtubePosterUrl } from './youtube.js';
 
 /** Multipart field names of POST API.platform.cms.media (@ecms/shared CMS_MEDIA_UPLOAD_FIELDS). */
@@ -211,7 +211,7 @@ export class MediaService {
   private async store(p: PreparedMedia, meta: CmsMediaUploadMeta, source: CmsMediaSource): Promise<{ dto: CmsMediaDto; existing: boolean }> {
     const [live] = await pconn().select().from(cmsMedia).where(and(eq(cmsMedia.sha256, p.sha256), isNull(cmsMedia.deletedAt)));
     if (live) return { dto: toMediaDto(live), existing: true };
-    for (const f of p.files) await writeMediaFile(f.rel, f.bytes);
+    await writeMediaFiles(p.files);
     const uid = maybeUser()?.id ?? null;
     const save = () => runInPlatformTx(async (tx) => {
       const [existing] = await tx.select().from(cmsMedia).where(eq(cmsMedia.sha256, p.sha256)).for('update');
@@ -235,7 +235,7 @@ export class MediaService {
       out = await save(); // the same picture uploaded at the same moment: the other upload's row
     }
     // a delete of this content that committed just before may have removed the files after we wrote them
-    if (out.revived) for (const f of p.files) await writeMediaFile(f.rel, f.bytes);
+    if (out.revived) await writeMediaFiles(p.files);
     return { dto: toMediaDto(out.row, out.revived ? 0 : undefined), existing: false };
   }
 
