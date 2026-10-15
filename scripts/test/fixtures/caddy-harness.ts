@@ -40,11 +40,15 @@ export function withCenters(src: string, word: CenterWord): string {
 /** The production arguments of `(prod)`, in the order of caddy/common.caddy. */
 export const PROD_ARGS = ['127.0.0.1:3000', '127.0.0.1:3001', '/srv/ecms/current/web', '/var/lib/ecms/files', '/srv/ecms/downloads', '/etc/caddy/caddy/static'];
 export const PROD_LINE = `import {args[0]} ${PROD_ARGS.join(' ')}`;
+/** The SPA's CSP as Release 0 shipped it (and every release before Phase 5's inbox). */
+export const SPA_CSP_RELEASE0 = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'";
+/** Phase 5 (W2): the inbox plays voice notes and videos from blobs — the one directive the SPA's CSP gained. */
+export const SPA_CSP_MEDIA_SRC = "media-src 'self' blob:; ";
 /**
- * The SPA's CSP: common.caddy's `?` default (ecms-site's fallback answers and Caddy's own fail-open carry it) — as
- * before Phase 5 while ECMS_MEDIA_ORIGIN is unset or empty (its `@spaCspPlain` branch).
+ * The SPA's CSP: common.caddy's `?` default (ecms-site's fallback answers and Caddy's own fail-open carry it) — while
+ * ECMS_MEDIA_ORIGIN is unset or empty (its `@spaCspPlain` branch): Release 0's plus `media-src 'self' blob:`.
  */
-export const SPA_CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'";
+export const SPA_CSP = SPA_CSP_RELEASE0.replace("img-src 'self' data: blob:; ", `img-src 'self' data: blob:; ${SPA_CSP_MEDIA_SRC}`);
 /** The SPA's CSP with the media CDN's origin in img-src (ECMS_MEDIA_ORIGIN set: the `@spaCspMedia` branch; Phase 5). */
 export const spaCspWith = (origin: string): string => SPA_CSP.replace("img-src 'self' data: blob:", `img-src 'self' data: blob: ${origin}`);
 /** A snippet's `header @<matcher> [?]Content-Security-Policy "…"` value. */
@@ -253,7 +257,7 @@ export function hostRoutes(cfg: Adapted, host: string | null, errors = false): s
 
 /**
  * Phase 5: the SPA's CSP is a pair of `?` defaults, one per state of ECMS_MEDIA_ORIGIN (/etc/caddy/caddy.env). Unset — as
- * in every comparison with Release 0 — the plain one applies: Release 0's very directive, now under a matcher that is
+ * in every comparison with Release 0 — the plain one applies: Release 0's directive (+ the inbox's media-src), now under a matcher that is
  * always true, and so out of the route Caddy merges a host's unmatched header directives into. The markers of those
  * routes (left out of a route-by-route comparison), and the check that they still give Release 0's headers: the merged
  * route plus the plain CSP is Release 0's merged route.
@@ -269,7 +273,10 @@ export function expectSpaHeadersAsRelease0(r0: string[], now: string[], what: st
   expect(r0Headers, what).toHaveLength(1);
   expect(nowHeaders, what).toHaveLength(1);
   expect(nowCsp.map((r) => r.match?.[0]?.expression), what).toEqual([{ expr: '"" != ""', name: 'spaCspMedia' }, { expr: '"" == ""', name: 'spaCspPlain' }]);
-  expect({ handle: [...nowHeaders[0]!.handle, ...nowCsp[1]!.handle] }, what).toEqual(r0Headers[0]);
+  // the plain CSP is Release 0's but for the inbox's media-src (Phase 5, W2)
+  const plain = JSON.parse(JSON.stringify(nowCsp[1]!.handle).replace(SPA_CSP_MEDIA_SRC, '')) as unknown[];
+  expect(JSON.stringify(nowCsp[1]!.handle), what).toContain(SPA_CSP_MEDIA_SRC);
+  expect({ handle: [...nowHeaders[0]!.handle, ...plain] }, what).toEqual(r0Headers[0]);
 }
 
 /** `lines` without the top-level routes that mention one of `markers`, and their sub-routes. */

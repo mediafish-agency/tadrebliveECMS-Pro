@@ -78,9 +78,9 @@
 			}
 			# the SPA's CSP, as common.caddy gives it (with the media CDN's origin while ECMS_MEDIA_ORIGIN is set)
 			@spaErrCspMedia expression `"{$ECMS_MEDIA_ORIGIN}" != ""`
-			header @spaErrCspMedia Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: {$ECMS_MEDIA_ORIGIN}; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+			header @spaErrCspMedia Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: {$ECMS_MEDIA_ORIGIN}; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
 			@spaErrCspPlain expression `"{$ECMS_MEDIA_ORIGIN}" == ""`
-			header @spaErrCspPlain Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+			header @spaErrCspPlain Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
 			import robots_disallow
 			handle {
 				root * {args[2]}

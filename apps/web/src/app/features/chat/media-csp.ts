@@ -1,10 +1,10 @@
 /**
  * OWNER: W2. Can this page play a blob: audio / video? The inbox fetches every media object as a blob (no token ever
  * in a URL), and the SPA's Content-Security-Policy decides whether <audio> / <video> may play it: `media-src`, else
- * `default-src`. Production's policy today (deploy/caddy common.caddy / center.caddy) allows blob: for images only, so
- * a voice note or a video is then offered as «تنزيل» instead of a player — never a blocked load (a console error). The
- * policy is read once from the page's own response headers (a same-origin HEAD of the current address); no header (the
- * dev server) = allowed. Once the policy gains `media-src 'self' blob:` the players appear by themselves.
+ * `default-src`. The SPA's policy (deploy/caddy common.caddy / center.caddy) has `media-src 'self' blob:` since the
+ * Phase 5 integration; a policy without it (an older Caddy set) gets a voice note or a video offered as «تنزيل» instead
+ * of a player — never a blocked load (a console error). The policy is read once from the page's own response headers (a
+ * same-origin HEAD of the current address); no header (the dev server) = allowed.
  */
 
 /** Does a CSP header value (one or more policies, comma-separated) let blob: media load? */
