@@ -34,12 +34,8 @@
 
 .filters {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--ecms-space-1);
-  overflow-x: auto;
-  scrollbar-width: none;
-  margin-inline: calc(-1 * var(--ecms-space-3));
-  padding-inline: var(--ecms-space-3);
-  padding-block: 2px;
 }
 .chip {
   flex: none;
@@ -223,6 +219,15 @@
 }
 
 @media (max-width: 599.98px) {
+  // a phone: one row that scrolls sideways
+  .filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-inline: calc(-1 * var(--ecms-space-3));
+    padding-inline: var(--ecms-space-3);
+    padding-block: 2px;
+  }
   .conv {
     padding-inline: var(--ecms-space-4);
   }
