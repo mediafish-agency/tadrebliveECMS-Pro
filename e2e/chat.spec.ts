@@ -406,6 +406,12 @@ test.describe('A. the inbox (the stand-in API)', () => {
     // photos load as they come into view (a blob through the API, never a URL with a token)
     await thread.getByTestId(W2.image(MEDIA.photo)).scrollIntoViewIfNeeded();
     await expect(thread.getByTestId(W2.image(MEDIA.photo)).locator('img')).toHaveAttribute('src', /^blob:/);
+    // a tap opens it large (the same blob; «تنزيل» / «إغلاق»)
+    await thread.getByTestId(W2.image(MEDIA.photo)).click();
+    await expect(page.getByTestId('chat-lightbox').locator('img')).toHaveAttribute('src', /^blob:/);
+    await page.getByRole('dialog').getByRole('button', { name: 'إغلاق', exact: true }).last().click();
+    await expect(page.getByTestId('chat-lightbox')).toHaveCount(0);
+    expect(w.calls.filter((c) => c.path === CHAT_PATHS.mediaFile(MEDIA.photo))).toHaveLength(1);
     await expect(thread.getByTestId(CHAT_TID.message(7))).toContainText('جدول المراجعة.pdf');
     await expect(thread.getByTestId(CHAT_TID.message(8))).toContainText('جارٍ تنزيل الملف…');
     await thread.getByTestId(CHAT_TID.message(9)).scrollIntoViewIfNeeded();
