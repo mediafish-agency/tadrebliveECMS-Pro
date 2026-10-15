@@ -14,14 +14,16 @@ import { Toast } from '../../../core/feedback/toast.service';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { EcmsDialogs } from '../../../core/ui/dialogs';
-import { WaHelpPanel, WA_HELP_PATH } from '../../whatsapp/settings/wa-help-panel';
+import { WaHelpPanel } from '../../whatsapp/settings/wa-help-panel';
 import { WaNoticeText } from '../../whatsapp/settings/wa-notice-text';
 import { WaRegisterDialog, type WaRegisterDialogData } from '../../whatsapp/settings/wa-register.dialog';
 import { WaTemplatesBlock } from '../../whatsapp/settings/wa-templates-block';
 import { WaTestResultView } from '../../whatsapp/settings/wa-test-result';
 import { WaWebhookBlock } from '../../whatsapp/settings/wa-webhook-block';
 import { WaSettingsApi } from '../../whatsapp/wa-settings-api';
-import { CONN_APPEARANCE, canTest, settingsForm, settingsProblems, settingsWrite, type WaProblem, type WaSettingsForm, type WaStepKey } from '../../whatsapp/wa-settings.model';
+import {
+  CONN_APPEARANCE, WA_HELP_PATH, canTest, settingsForm, settingsProblems, settingsWrite, type WaProblem, type WaSettingsForm, type WaStepKey,
+} from '../../whatsapp/wa-settings.model';
 import { WaSettingsStore } from '../../whatsapp/wa-settings.store';
 import { WHATSAPP_SCOPE } from '../../whatsapp/whatsapp.scope';
 import { SettingsSection } from './settings-section';

@@ -11,9 +11,8 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { M2oAutocomplete } from '../../shared/ui/m2o-autocomplete';
 import { PlatformAccess } from '../admin/platform-access';
 import { settingResource } from '../admin/settings/setting-resource';
-import { sameIds } from '../portal-admin/console-portal.model';
 import { SettingsSection } from '../settings/center/settings-section';
-import { waAvailabilityLosses } from './console-whatsapp.model';
+import { sameIds, waAvailabilityLosses } from './console-whatsapp.model';
 
 /**
  * OWNER: W1 (Phase 5). /admin/settings/whatsapp «واتساب للأعمال» (platform_settings.whatsapp, WhatsappPlatformSetting;

@@ -216,6 +216,17 @@ export function setupSteps(s: WaSettingsDto, rows: readonly WaTemplateRow[]): Wa
   ];
 }
 
+/* ------------------------------------------------------------------ «كيف أربط رقم المركز؟» */
+
+/** The steps of «كيف أربط رقم المركز؟» (`whatsapp.help.s<n>`). */
+export const WA_HELP_STEPS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'] as const;
+
+/**
+ * The platform's help article with the full onboarding guide (docs/WHATSAPP.md, P's «the center's step-by-step Meta
+ * onboarding guide in Arabic», published as a help post on the platform site).
+ */
+export const WA_HELP_PATH = '/help/whatsapp-business';
+
 /* ------------------------------------------------------------------ the test */
 
 /** Meta's messaging tier (`TIER_1K`, `TIER_250`, `TIER_UNLIMITED`…) as a count, 'unlimited', or null when unknown. */

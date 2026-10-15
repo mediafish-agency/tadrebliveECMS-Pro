@@ -1,15 +1,8 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiIcon } from '@taiga-ui/core';
+import { WA_HELP_STEPS } from '../wa-settings.model';
 
-/** The steps of «كيف أربط رقم المركز؟» (`whatsapp.help.s<n>`). */
-export const WA_HELP_STEPS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'] as const;
-
-/**
- * The platform's help article with the full onboarding guide (docs/WHATSAPP.md, P's «the center's step-by-step Meta
- * onboarding guide in Arabic», published as a help post on the platform site).
- */
-export const WA_HELP_PATH = '/help/whatsapp-business';
 
 /**
  * OWNER: W1 (Phase 5). «كيف أربط رقم المركز؟»: the short version of the onboarding guide — a Meta Business app with

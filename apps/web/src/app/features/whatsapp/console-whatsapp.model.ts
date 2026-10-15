@@ -13,3 +13,11 @@ export function waAvailabilityLosses(prev: WhatsappPlatformSetting, next: Whatsa
   if (prev.allCenters) return 'all';
   return prev.tenantIds.some((id) => !whatsappAvailableFor(next, id)) ? 'some' : 'none';
 }
+
+/** The same ids, whatever the order. */
+export function sameIds(a: readonly number[], b: readonly number[]): boolean {
+  if (a.length !== b.length) return false;
+  const x = [...a].sort((p, q) => p - q);
+  const y = [...b].sort((p, q) => p - q);
+  return x.every((v, i) => v === y[i]);
+}
