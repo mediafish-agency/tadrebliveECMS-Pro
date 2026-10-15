@@ -14,9 +14,12 @@ import {
   type LmsCourseMeta, type LmsEnvironment, type LmsOp, type LmsSubscriptionType, type LmsSyncStatus, type LogoMime, type NavPrefs, type NotifCategory,
   type NotificationPrefs, type NotifKind, type NotifParams, type NotifSeverity, type ReceiptPaper, type ReminderKind, type ReminderRef,
   type SiteInquiryKind, type SiteInquiryStatus, type SiteThemeChoice, type SiteThemeKey, type StoredRefundBreakdown, type StudentBalance,
+  WA_LIMITS, type WaMediaStatus, type WaMessageKind, type WaMessageSource, type WaMessageStatus, type WaOutboxStatus, type WaPauseReason,
+  type WaQuality, type WaTemplateCategory, type WaTemplateKind, type WaTemplateStatus,
 } from '@ecms/shared';
 import {
   bigint, boolean, check, customType, date, index, integer, jsonb, numeric, pgTable, primaryKey, smallint, text, time, timestamp, uniqueIndex, uuid,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
 const ts = () => timestamp({ withTimezone: true });
@@ -279,6 +282,8 @@ export const students = pgTable('students', {
   index('students_status_idx').on(t.status),
   index('students_phone_idx').on(t.phone),
   index('students_guardian_phone_idx').on(t.guardianPhone),
+  /** Phase 5 (0015): the inbox matches a number against guardian_phone ∪ phone ∪ whatsapp ∪ portal contacts */
+  index('students_whatsapp_idx').on(t.whatsapp),
   /** the reception's scan lookup and the kiosk: codes match case-insensitively («st00012» for ST00012) */
   index('students_code_lower_idx').on(sql`lower(${t.code})`),
 ]);
@@ -615,7 +620,12 @@ export const reminderLog = pgTable('reminder_log', {
   channel: text().$type<'wa_link' | 'wa_api'>().notNull().default('wa_link'),
   sentBy: integer(),
   sentAt: ts().notNull().defaultNow(),
-}, (t) => [index('reminder_log_kind_student_sent_idx').on(t.kind, t.studentId, t.sentAt.desc())]);
+  /** Phase 5 (0015): a `wa_api` row's message (its status); null for wa.me rows and once the conversation was purged */
+  waMessageId: integer().references((): AnyPgColumn => waMessages.id, { onDelete: 'set null' }),
+}, (t) => [
+  index('reminder_log_kind_student_sent_idx').on(t.kind, t.studentId, t.sentAt.desc()),
+  index('reminder_log_wa_message_idx').on(t.waMessageId).where(sql`${t.waMessageId} is not null`),
+]);
 
 /* ------------------------------------------------------------------ notifications */
 /**
@@ -1212,4 +1222,272 @@ export const portalAuthAttempts = pgTable('portal_auth_attempts', {
   check('portal_auth_attempts_kind_chk', sql`${t.kind} in ('otp_request','otp_verify','link')`),
   index('portal_auth_attempts_phone_idx').on(t.phoneHash, sql`${t.at} desc`),
   index('portal_auth_attempts_ip_idx').on(t.ipHash, sql`${t.at} desc`),
+]);
+
+/* ------------------------------------------------------------------ WhatsApp Business + the inbox (Phase 5, 0015_whatsapp) */
+/*
+ * «واتساب للأعمال» and «المحادثات» (docs/PHASE5-PLAN.md; contracts @ecms/shared whatsapp.ts / chat.ts, wa-0). NEW TABLES
+ * plus reminder_log.wa_message_id and students_whatsapp_idx. The center's App Secret and the webhook route are the
+ * PLATFORM's wa_routes (webhooks are authenticated before any center DB is touched); the token is sealed here
+ * (secret-box, AAD `ecms:wa-token:<db>`). Phones are E.164 (any country: a guardian abroad may write in).
+ */
+const WA_PHONE_CHECK = "~ '^\\+[1-9][0-9]{6,14}$'";
+const waIn = (col: string, values: readonly string[]) => sql.raw(`${col} in (${values.map((v) => `'${v}'`).join(',')})`);
+
+/** The center's connection (singleton id = 1, inserted by the migration: OFF). */
+export const waSettings = pgTable('wa_settings', {
+  id: smallint().primaryKey().default(1),
+  /** «تفعيل»: needs the processor notice, a sealed token and the phone (wa_settings_enabled_chk); the platform's availability comes first */
+  enabled: boolean().notNull().default(false),
+  phoneNumberId: text(),
+  wabaId: text(),
+  appId: text(),
+  /** the System User token, sealed (secret-box v1.*, AAD `ecms:wa-token:<db>`); write-only */
+  tokenEnc: text(),
+  /** its last WA_LIMITS.tokenHintChars characters (WaSettingsDto.tokenHint) */
+  tokenHint: text(),
+  /** debug_token's expiry (null = never) */
+  tokenExpiresAt: ts(),
+  tokenUpdatedAt: ts(),
+  /** the last successful test: display number, verified name, quality, messaging tier, Cloud API registration */
+  displayPhone: text(),
+  verifiedName: text(),
+  quality: text().$type<WaQuality>(),
+  tier: text(),
+  registered: boolean(),
+  otpEnabled: boolean().notNull().default(false),
+  autoAbsence: boolean().notNull().default(false),
+  autoAbsenceDelayMin: smallint().notNull().default(WA_LIMITS.autoDelayMin.absence),
+  autoResults: boolean().notNull().default(false),
+  autoResultsDelayMin: smallint().notNull().default(WA_LIMITS.autoDelayMin.results),
+  autoExams: boolean().notNull().default(false),
+  autoToStudents: boolean().notNull().default(false),
+  chatEnabled: boolean().notNull().default(false),
+  readReceipts: boolean().notNull().default(false),
+  dailyCap: integer().notNull().default(WA_LIMITS.dailyCapDefault),
+  /** WHATSAPP_PROCESSOR_NOTICE.version the OWNER accepted, when, who */
+  noticeVersion: integer(),
+  noticeAcceptedAt: ts(),
+  noticeAcceptedBy: integer(),
+  /** Meta refused the token / the account: every kind falls back to wa.me / the central OTP until a save or a passing test */
+  pausedReason: text().$type<WaPauseReason>(),
+  pausedAt: ts(),
+  lastTestAt: ts(),
+  lastTestOk: boolean(),
+  /** 'ok' or a WaErrorCode */
+  lastTestCode: text(),
+  updatedAt: ts().notNull().defaultNow(),
+  updatedBy: integer(),
+}, (t) => [
+  check('wa_settings_singleton', sql`${t.id} = 1`),
+  check('wa_settings_enabled_chk', sql`not ${t.enabled} or (${t.noticeVersion} is not null and ${t.tokenEnc} is not null and ${t.phoneNumberId} is not null)`),
+  check('wa_settings_delays_chk', sql`${t.autoAbsenceDelayMin} between 0 and ${sql.raw(String(WA_LIMITS.autoDelayMaxMin))} and ${t.autoResultsDelayMin} between 0 and ${sql.raw(String(WA_LIMITS.autoDelayMaxMin))}`),
+  check('wa_settings_cap_chk', sql`${t.dailyCap} between 0 and ${sql.raw(String(WA_LIMITS.dailyCapMax))}`),
+  check('wa_settings_paused_chk', sql`${t.pausedReason} is null or ${waIn('"wa_settings"."paused_reason"', ['token_invalid', 'account_locked'])}`),
+  check('wa_settings_quality_chk', sql`${t.quality} is null or ${waIn('"wa_settings"."quality"', ['GREEN', 'YELLOW', 'RED', 'UNKNOWN'])}`),
+]);
+
+/** The center's templates: one row per (name, language) submitted or to submit (the set's kinds × languages). */
+export const waTemplates = pgTable('wa_templates', {
+  id: id(),
+  kind: text().$type<WaTemplateKind>().notNull(),
+  language: text().$type<'ar' | 'en'>().notNull(),
+  name: text().notNull(),
+  setVersion: smallint().notNull(),
+  category: text().$type<WaTemplateCategory>().notNull(),
+  /** Meta's template id once submitted */
+  metaId: text(),
+  status: text().$type<WaTemplateStatus>().notNull().default('draft'),
+  /** Meta's rejection reason */
+  reason: text(),
+  /** Meta moved it to another category (MARKETING is flagged) */
+  categoryChangedTo: text().$type<WaTemplateCategory>(),
+  /** the named parameters submitted (in order) */
+  params: jsonb().$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  submittedAt: ts(),
+  updatedAt: ts().notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('wa_templates_name_lang_uq').on(t.name, t.language),
+  index('wa_templates_kind_idx').on(t.kind, t.language, t.status),
+  check('wa_templates_kind_chk', waIn('"wa_templates"."kind"', ['absence', 'due', 'result', 'result_student', 'exam', 'exam_student', 'portal_link', 'contact', 'otp'])),
+  check('wa_templates_language_chk', sql`${t.language} in ('ar','en')`),
+  check('wa_templates_status_chk', waIn('"wa_templates"."status"', ['draft', 'pending', 'approved', 'rejected', 'paused', 'disabled'])),
+  check('wa_templates_category_chk', sql`${t.category} in ('UTILITY','AUTHENTICATION','MARKETING') and (${t.categoryChangedTo} is null or ${t.categoryChangedTo} in ('UTILITY','AUTHENTICATION','MARKETING'))`),
+]);
+
+/** One conversation per contact phone; every message with that number lives in it. Deleted 12 months after its last message. */
+export const waConversations = pgTable('wa_conversations', {
+  id: id(),
+  phoneE164: text('phone_e164').notNull().unique(),
+  /** Meta's wa_id of the contact (digits) */
+  waId: text(),
+  /** the contact's WhatsApp profile name, as Meta last sent it */
+  profileName: text(),
+  status: text().$type<'open' | 'closed'>().notNull().default('open'),
+  /** a chat:reply holder (a plain users.id: no lock on users; C1 checks the assignee) */
+  assignedTo: integer(),
+  unread: integer().notNull().default(0),
+  lastMessageAt: ts().notNull().defaultNow(),
+  /** the 24-hour window runs from here */
+  lastInboundAt: ts(),
+  lastPreview: text(),
+  createdAt: ts().notNull().defaultNow(),
+}, (t) => [
+  index('wa_conversations_last_idx').on(sql`${t.lastMessageAt} desc`, sql`${t.id} desc`),
+  index('wa_conversations_assigned_idx').on(t.assignedTo, sql`${t.lastMessageAt} desc`),
+  index('wa_conversations_unread_idx').on(sql`${t.lastMessageAt} desc`).where(sql`${t.unread} > 0`),
+  check('wa_conversations_phone_chk', sql.raw(`"wa_conversations"."phone_e164" ${WA_PHONE_CHECK}`)),
+  check('wa_conversations_status_chk', sql`${t.status} in ('open','closed')`),
+  check('wa_conversations_unread_chk', sql`${t.unread} >= 0`),
+]);
+
+/** A media object of a message (inbound: fetched from Meta into PRIVATE storage; outbound: uploaded by staff). */
+export const waMedia = pgTable('wa_media', {
+  id: id(),
+  conversationId: integer().notNull().references(() => waConversations.id, { onDelete: 'cascade' }),
+  direction: text().$type<'in' | 'out'>().notNull(),
+  /** Meta's media id */
+  metaMediaId: text(),
+  /** the PRIVATE object key (core/storage privateMedia(): `t<tenantId>/wa/…`); null until stored */
+  storageKey: text(),
+  mime: text(),
+  bytes: integer(),
+  sha256: text(),
+  filename: text(),
+  status: text().$type<WaMediaStatus>().notNull().default('pending'),
+  attempts: smallint().notNull().default(0),
+  nextAttemptAt: ts(),
+  error: text(),
+  createdAt: ts().notNull().defaultNow(),
+}, (t) => [
+  index('wa_media_conversation_idx').on(t.conversationId),
+  index('wa_media_pending_idx').on(t.nextAttemptAt).where(sql`${t.status} = 'pending'`),
+  check('wa_media_direction_chk', sql`${t.direction} in ('in','out')`),
+  check('wa_media_status_chk', waIn('"wa_media"."status"', ['pending', 'stored', 'failed', 'too_large', 'blocked'])),
+  check('wa_media_bytes_chk', sql`${t.bytes} is null or ${t.bytes} >= 0`),
+]);
+
+/** Every message with a number: reminders, automatic sends, login links, chat replies and inbound. */
+export const waMessages = pgTable('wa_messages', {
+  id: id(),
+  conversationId: integer().notNull().references(() => waConversations.id, { onDelete: 'cascade' }),
+  /** Meta's message id (null until Meta accepted an outbound one) */
+  wamid: text().unique(),
+  direction: text().$type<'in' | 'out'>().notNull(),
+  kind: text().$type<WaMessageKind>().notNull(),
+  /** the text (text, caption, the rendered template) */
+  body: text(),
+  templateKind: text().$type<WaTemplateKind>(),
+  templateName: text(),
+  templateLanguage: text(),
+  mediaId: integer().references(() => waMedia.id, { onDelete: 'set null' }),
+  /** Meta's context.id: the message this one replies to */
+  contextWamid: text(),
+  /** location {lat, lng, name, address} / reaction {emoji, targetWamid} / an unsupported type's name */
+  extra: jsonb().$type<Record<string, unknown>>(),
+  status: text().$type<WaMessageStatus>().notNull().default('pending'),
+  /** WA_STATUS_RANK[status]: a status only moves up (greatest()) */
+  statusRank: smallint().notNull().default(0),
+  statusAt: ts(),
+  errorCode: integer(),
+  errorTitle: text(),
+  source: text().$type<WaMessageSource>().notNull(),
+  /** the student it is about (a plain id: no lock on students) */
+  studentId: integer(),
+  /** ReminderRef / the automatic send's reference */
+  ref: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+  /** the wa_outbox row that sends it */
+  outboxId: integer(),
+  /** a chat send's per-click key (a retry never sends twice) */
+  clientKey: text(),
+  sentBy: integer(),
+  createdAt: ts().notNull().defaultNow(),
+}, (t) => [
+  index('wa_messages_conversation_idx').on(t.conversationId, sql`${t.id} desc`),
+  uniqueIndex('wa_messages_client_key_uq').on(t.clientKey).where(sql`${t.clientKey} is not null`),
+  index('wa_messages_outbox_idx').on(t.outboxId).where(sql`${t.outboxId} is not null`),
+  check('wa_messages_direction_chk', sql`${t.direction} in ('in','out')`),
+  check('wa_messages_kind_chk', waIn('"wa_messages"."kind"', ['text', 'image', 'document', 'audio', 'video', 'sticker', 'location', 'reaction', 'template', 'unsupported'])),
+  check('wa_messages_status_chk', waIn('"wa_messages"."status"', ['received', 'pending', 'accepted', 'sent', 'delivered', 'read', 'failed'])),
+  check('wa_messages_source_chk', waIn('"wa_messages"."source"', ['inbound', 'chat', 'reminder', 'auto', 'portal_link', 'system'])),
+]);
+
+/**
+ * The send queue (the lms-worker pattern): the intent is written BEFORE the Meta call; SKIP LOCKED claims with a lease
+ * and a lock token; an ambiguous answer → in_doubt (no blind retry; the status webhook's `o:<id>` resolves it, else
+ * failed_unknown after WA_LIMITS.inDoubtResolveMin). Automatic sends are queued `ON CONFLICT (idem_key) DO NOTHING`.
+ */
+export const waOutbox = pgTable('wa_outbox', {
+  id: id(),
+  idemKey: text().notNull().unique(),
+  /** what is sent: a template kind, or 'text' / 'media' / 'read' (a read receipt) */
+  kind: text().notNull(),
+  source: text().$type<WaMessageSource>().notNull(),
+  phoneE164: text('phone_e164').notNull(),
+  conversationId: integer().references(() => waConversations.id, { onDelete: 'cascade' }),
+  /** the wa_messages row it fills */
+  messageId: integer(),
+  studentId: integer(),
+  /** the Graph body; alt_payload = the template variant (window closed / 131047) */
+  payload: jsonb().$type<Record<string, unknown>>().notNull(),
+  altPayload: jsonb().$type<Record<string, unknown>>(),
+  dueAt: ts().notNull().defaultNow(),
+  status: text().$type<WaOutboxStatus>().notNull().default('queued'),
+  attempts: smallint().notNull().default(0),
+  leaseUntil: ts(),
+  lockToken: text(),
+  inDoubtAt: ts(),
+  lastError: text(),
+  sentAt: ts(),
+  createdAt: ts().notNull().defaultNow(),
+  updatedAt: ts().notNull().defaultNow(),
+}, (t) => [
+  index('wa_outbox_due_idx').on(t.dueAt).where(sql`${t.status} in ('queued','sending','in_doubt')`),
+  index('wa_outbox_terminal_idx').on(t.updatedAt).where(sql`${t.status} in ('sent','failed','failed_unknown','cancelled','expired')`),
+  check('wa_outbox_status_chk', waIn('"wa_outbox"."status"', ['queued', 'sending', 'in_doubt', 'sent', 'failed', 'failed_unknown', 'cancelled', 'expired'])),
+  check('wa_outbox_source_chk', waIn('"wa_outbox"."source"', ['inbound', 'chat', 'reminder', 'auto', 'portal_link', 'system'])),
+  check('wa_outbox_attempts_chk', sql`${t.attempts} >= 0`),
+]);
+
+/** Raw webhook events, stored deduplicated before processing (the API answers 200 fast); deleted 7 days after processing. */
+export const waWebhookEvents = pgTable('wa_webhook_events', {
+  id: bigint({ mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+  bodySha256: text().notNull().unique(),
+  payload: jsonb().notNull(),
+  receivedAt: ts().notNull().defaultNow(),
+  processedAt: ts(),
+  attempts: smallint().notNull().default(0),
+  error: text(),
+}, (t) => [
+  index('wa_webhook_events_pending_idx').on(t.receivedAt).where(sql`${t.processedAt} is null`),
+  index('wa_webhook_events_processed_idx').on(t.processedAt).where(sql`${t.processedAt} is not null`),
+]);
+
+/** OTP sends through the center's number: the idempotency record written before the Meta call. NO code, NO phone. Kept 7 days. */
+export const waOtpSends = pgTable('wa_otp_sends', {
+  id: bigint({ mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+  /** `otp:<challengeId>:<send_count>` */
+  idemKey: text().notNull().unique(),
+  language: text().$type<'ar' | 'en'>().notNull(),
+  wamid: text(),
+  /** pending → accepted | refused (fell back to central with the same code) | failed */
+  status: text().$type<'pending' | 'accepted' | 'refused' | 'failed'>().notNull().default('pending'),
+  errorCode: integer(),
+  createdAt: ts().notNull().defaultNow(),
+}, (t) => [
+  index('wa_otp_sends_created_idx').on(t.createdAt),
+  check('wa_otp_sends_status_chk', sql`${t.status} in ('pending','accepted','refused','failed')`),
+  check('wa_otp_sends_language_chk', sql`${t.language} in ('ar','en')`),
+]);
+
+/** Numbers that stopped messages («إيقاف الرسائل لهذا الرقم», or the exact keywords «إيقاف» / STOP): reminders and automatic sends skip them. */
+export const waOptouts = pgTable('wa_optouts', {
+  phoneE164: text('phone_e164').primaryKey(),
+  /** 'keyword' (the contact wrote it) or 'staff' */
+  source: text().$type<'keyword' | 'staff'>().notNull(),
+  optedOutBy: integer(),
+  at: ts().notNull().defaultNow(),
+}, (t) => [
+  check('wa_optouts_phone_chk', sql.raw(`"wa_optouts"."phone_e164" ${WA_PHONE_CHECK}`)),
+  check('wa_optouts_source_chk', sql`${t.source} in ('keyword','staff')`),
 ]);
