@@ -250,9 +250,17 @@ const TEST_CHECKS = ['token', 'scopes', 'appSecret', 'phone', 'waba'] as const;
 export type WaTestCheck = (typeof TEST_CHECKS)[number];
 export const WA_TEST_CHECKS: readonly WaTestCheck[] = TEST_CHECKS;
 
+/** The check a refusal names (M1's 422 codes): the ones before it passed. */
+const CODE_CHECK: Readonly<Record<string, WaTestCheck>> = {
+  wa_token_invalid: 'token', wa_scopes_missing: 'scopes', wa_app_secret_invalid: 'appSecret', wa_phone_not_in_waba: 'waba',
+};
+/** Refusals of valid credentials (every check passed): the number is another center's. */
+const CHECKS_PASSED: ReadonlySet<string> = new Set(['wa_phone_in_use']);
+
 /**
- * A refused test or save (4xx with `details {code, checks}`, e.g. 422 wa_test_failed / wa_token_invalid) as a failed
- * WaTestResult, so the section shows the same check list; null for anything else (the toast says it).
+ * A refused test or save (4xx: 422 wa_test_failed with `details {code, checks}`, wa_token_invalid, wa_scopes_missing,
+ * wa_app_secret_invalid, wa_phone_not_in_waba, 409 wa_phone_in_use) as a failed WaTestResult, so the section shows the
+ * same check list; without `details.checks` they follow from the code. null for anything else (the toast says it).
  */
 export function testFailure(e: unknown): WaTestResult | null {
   const body = (e as { error?: Partial<ApiError> | null } | null)?.error;
@@ -260,12 +268,24 @@ export function testFailure(e: unknown): WaTestResult | null {
   if (!body?.code?.startsWith('wa_') || status < 400 || status >= 500) return null;
   const d = body.details ?? {};
   const code = typeof d['code'] === 'string' ? (d['code'] as string) : body.code;
-  const raw = (d['checks'] ?? {}) as Partial<Record<WaTestCheck, unknown>>;
-  const checks = Object.fromEntries(TEST_CHECKS.map((k) => [k, raw[k] === true])) as WaTestResult['checks'];
+  const raw = d['checks'] && typeof d['checks'] === 'object' ? (d['checks'] as Partial<Record<WaTestCheck, unknown>>) : null;
+  const failed = CODE_CHECK[code];
+  const passed = (k: WaTestCheck): boolean => {
+    if (raw) return raw[k] === true;
+    if (CHECKS_PASSED.has(code)) return true;
+    return failed ? TEST_CHECKS.indexOf(k) < TEST_CHECKS.indexOf(failed) : false;
+  };
+  const checks = Object.fromEntries(TEST_CHECKS.map((k) => [k, passed(k)])) as WaTestResult['checks'];
   return { ok: false, code, checks, scopes: Array.isArray(d['scopes']) ? (d['scopes'] as string[]) : [], tokenExpiresAt: null, phone: null };
 }
 
-/** The check that failed first (the test's own order), for the list's emphasis. */
+/**
+ * The check that failed (for the list's emphasis): the one the code names, else the first not passed once some
+ * passed (a list Meta answered); null when nothing was checked (Meta unreachable, a refusal of valid credentials).
+ */
 export function firstFailedCheck(r: WaTestResult): WaTestCheck | null {
-  return r.ok ? null : (TEST_CHECKS.find((k) => !r.checks[k]) ?? null);
+  if (r.ok) return null;
+  const named = CODE_CHECK[r.code];
+  if (named && !r.checks[named]) return named;
+  return TEST_CHECKS.some((k) => r.checks[k]) ? (TEST_CHECKS.find((k) => !r.checks[k]) ?? null) : null;
 }

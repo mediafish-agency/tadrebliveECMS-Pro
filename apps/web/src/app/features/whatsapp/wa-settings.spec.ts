@@ -72,7 +72,7 @@ describe('the form: write-only secrets, only what changed', () => {
   });
 
   it('the field rules are the API\'s (WaSettingsWriteSchema accepts what passes here, refuses what fails)', () => {
-    const cases: [keyof typeof META_ID_RE | 'id' | 'token' | 'secret', string, boolean][] = [
+    const cases: ['id' | 'token' | 'secret', string, boolean][] = [
       ['id', '109876543210987', true], ['id', '1234', false], ['id', '12a45', false], ['id', '1'.repeat(26), false],
       ['token', TOKEN, true], ['token', 'short', false], ['token', `${TOKEN} x`, false],
       ['secret', SECRET, true], ['secret', SECRET.toUpperCase(), true], ['secret', SECRET.slice(1), false], ['secret', `${SECRET.slice(1)}g`, false],
@@ -194,7 +194,20 @@ describe('the test\'s answer', () => {
     const r = testFailure({ status: 422, error: { statusCode: 422, code: 'wa_test_failed', details: { code: 'wa_scopes_missing', checks: { token: true, scopes: false } } } });
     expect(r).toMatchObject({ ok: false, code: 'wa_scopes_missing', checks: { token: true, scopes: false, appSecret: false, phone: false, waba: false } });
     expect(firstFailedCheck(r!)).toBe('scopes');
-    expect(testFailure({ status: 422, error: { code: 'wa_token_invalid' } })).toMatchObject({ code: 'wa_token_invalid' });
+    const token = testFailure({ status: 422, error: { code: 'wa_token_invalid' } })!;
+    expect(token).toMatchObject({ code: 'wa_token_invalid', checks: { token: false } });
+    expect(firstFailedCheck(token)).toBe('token');
+    // without the list: the code names the check, the ones before it passed
+    const waba = testFailure({ status: 422, error: { code: 'wa_phone_not_in_waba' } })!;
+    expect(waba.checks).toEqual({ token: true, scopes: true, appSecret: true, phone: true, waba: false });
+    expect(firstFailedCheck(waba)).toBe('waba');
+    // valid credentials of a number another center uses: every check passed, none marked failed
+    const inUse = testFailure({ status: 409, error: { code: 'wa_phone_in_use' } })!;
+    expect(Object.values(inUse.checks).every(Boolean)).toBe(true);
+    expect(firstFailedCheck(inUse)).toBeNull();
+    // nothing checked (a bare wa_test_failed): no check is blamed
+    expect(firstFailedCheck(testFailure({ status: 422, error: { code: 'wa_test_failed' } })!)).toBeNull();
+    expect(firstFailedCheck({ ...r!, ok: false, code: 'wa_graph_unavailable', checks: { token: false, scopes: false, appSecret: false, phone: false, waba: false } })).toBeNull();
     expect(testFailure({ status: 503, error: { code: 'wa_graph_unavailable' } })).toBeNull();
     expect(testFailure({ status: 422, error: { code: 'validation' } })).toBeNull();
     expect(testFailure(null)).toBeNull();

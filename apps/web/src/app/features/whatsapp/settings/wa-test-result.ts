@@ -113,8 +113,6 @@ export class WaTestResultView {
   protected checkState(c: WaTestCheck): 'pass' | 'fail' | 'skip' {
     const r = this.view().result;
     if (r.checks[c]) return 'pass';
-    // Meta did not answer: nothing was refused
-    if (r.code === 'wa_graph_unavailable') return 'skip';
     const first = this.failed();
     if (first === c) return 'fail';
     return 'skip';
