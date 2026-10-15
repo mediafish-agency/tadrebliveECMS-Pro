@@ -248,7 +248,9 @@ async function handleS3(fake: FakeS3, req: IncomingMessage, res: ServerResponse)
   const body = await readBody(req);
   const op: FakeS3Op = method === 'PUT' ? 'put' : method === 'DELETE' ? 'delete' : method === 'HEAD' ? 'head' : !key ? 'list' : 'get';
   const signed = typeof req.headers['authorization'] === 'string';
-  const record = (status: number) => fake.calls.push({ at: new Date(fake.now()).toISOString(), method, key, op, status, signed });
+  const record = (status: number): void => {
+    fake.calls.push({ at: new Date(fake.now()).toISOString(), method, key, op, status, signed });
+  };
 
   if (bucket !== fake.env.bucket) {
     record(404);
@@ -331,7 +333,9 @@ async function handleCdn(fake: FakeS3, req: IncomingMessage, res: ServerResponse
   } catch {
     /* as received */
   }
-  const record = (status: number) => fake.calls.push({ at: new Date(fake.now()).toISOString(), method, key, op: 'cdn', status, signed: false });
+  const record = (status: number): void => {
+    fake.calls.push({ at: new Date(fake.now()).toISOString(), method, key, op: 'cdn', status, signed: false });
+  };
   if (method !== 'GET' && method !== 'HEAD') {
     record(405);
     return s3Error(res, 'MethodNotAllowed');
