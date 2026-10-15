@@ -105,8 +105,9 @@ Independent of the WhatsApp release and first; each step its own run, with its w
 («Spaces + CDN»): 1. deploy the release with `MEDIA_STORAGE` unset (= `local`: no change); 2. the owner creates the
 bucket, its CDN and a limited key, then runs `scripts/ops/media-setup.sh` until the probes pass; 3. `deploy-caddy.sh`
 (the SPA's CSP allows the CDN, a missing `/files/` file is a 302 to it) — before the flip; 4. `media-migrate.js --copy`
-and `--verify`; 5. the flip (`MEDIA_STORAGE=spaces`, both processes restarted, `--bump-epoch`) and its checks;
-6. `MEDIA_REMOTE` for the nightly copy; 7. `--prune-local` after 14 quiet days.
+and `--verify`; 5. the flip (`MEDIA_STORAGE=spaces`, both processes restarted, `--copy` + `--verify` again for what
+was uploaded meanwhile, `--bump-epoch`) and its checks; 6. `MEDIA_REMOTE` for the nightly copy; 7. `--prune-local` after
+14 quiet days.
 
 ## 3. Release markers (`VERSION`)
 
@@ -967,7 +968,9 @@ a lower priority, 4 transfers at a time, prints counts and the first errors only
 2. **Copy:** `--dry-run` (what would go), `--copy` (idempotent: run it again after any failure), `--verify` (every file
    in the bucket with its MD5; exit 0).
 3. **Flip:** `MEDIA_STORAGE=spaces` in `/etc/ecms/api.env`, then `systemctl restart ecms-api ecms-site`, then
-   `--bump-epoch` (ecms-site renders every page again within 15 s; its restart already dropped its cache). Check, in a
+   `--copy` once more and `--verify` (an image uploaded between step 2 and the restart is on disk only: the pages now
+   link it on the CDN, so it must go up now; from the restart on nothing new lands on disk), then `--bump-epoch`
+   (ecms-site renders every page again within 15 s; its restart already dropped its cache). Check, in a
    real browser under the real CSP: a center's site and the platform's pages show their images from the CDN (DevTools →
    Network: `…cdn.digitaloceanspaces.com/files/…`, 0 console errors), the og:image of a page
    (`curl -s https://demo.ecms.tadreb.live/ | grep og:image`) is the CDN's; an image uploaded in a builder shows at once
@@ -977,9 +980,9 @@ a lower priority, 4 transfers at a time, prints counts and the first errors only
    shows `offsite ok media` (§6.2).
 5. **After 14 quiet days:** `--prune-local --min-age-days 14` removes from `FILES_DIR` only the files whose very bytes
    the bucket has held for 14 days (it refuses while `MEDIA_STORAGE` is not `spaces`); a file the bucket lacks (deleted
-   in a library since the flip, or never copied) is kept and counted — check it with `--verify` before removing it. `scripts/deploy.sh`'s FILES_DIR
-   pre-flight only warns from the flip on. The nightly `files/current` copy stays as it was (it never follows an empty
-   directory); `media/current` is the copy from now on.
+   in a library since the flip, or never copied) is kept and counted — check it with `--verify` before removing it.
+   `scripts/deploy.sh`'s FILES_DIR pre-flight only warns from the flip on. The nightly `files/current` copy stays as it
+   was (it never follows an empty directory); `media/current` is the copy from now on.
 
 **The way back:**
 - *Before the prune:* `--pull` (brings back to `FILES_DIR` whatever the bucket has that the disk lacks — the uploads

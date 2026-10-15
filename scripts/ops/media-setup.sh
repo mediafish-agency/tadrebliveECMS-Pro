@@ -149,8 +149,8 @@ Next (docs/OPS.md §12.4, «The flip»), in this order:
   2. on the VPS, as ecms, from /srv/ecms/current/api:
        node --env-file=/etc/ecms/api.env dist/cli/media-migrate.js --copy
        node --env-file=/etc/ecms/api.env dist/cli/media-migrate.js --verify
-  3. the flip: MEDIA_STORAGE=spaces in /etc/ecms/api.env, then
-       systemctl restart ecms-api ecms-site && node --env-file=/etc/ecms/api.env dist/cli/media-migrate.js --bump-epoch
+  3. the flip: MEDIA_STORAGE=spaces in /etc/ecms/api.env, systemctl restart ecms-api ecms-site, then (as above)
+       media-migrate.js --copy, --verify (what was uploaded meanwhile), --bump-epoch
      and check: an og:image on https://$CDN_HOST, an upload lands in the bucket, a deleted image goes
   4. MEDIA_REMOTE=media:$BUCKET in /etc/ecms/backup.env (the nightly copy); check the first night's log
   5. after 14 quiet days: media-migrate.js --prune-local --min-age-days 14
