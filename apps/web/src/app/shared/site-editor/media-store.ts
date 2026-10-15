@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import type { CmsMediaDto, CmsMediaUploadMeta, CmsMediaVariant } from '@ecms/shared';
+import { mediaHref, type CmsMediaDto, type CmsMediaUploadMeta, type CmsMediaVariant } from '@ecms/shared';
 import { SITE_EDITOR_API, type MediaQuotaView } from './editor-api';
 import { prepareMedia } from './image-prepare';
 
@@ -13,8 +13,12 @@ export function variantFor(media: Pick<CmsMediaDto, 'variants'>, width: number):
   return list.find((v) => v.w >= width) ?? list.at(-1) ?? null;
 }
 
-/** A small preview of a media row (the 640 variant). */
-export const thumbSrc = (media: Pick<CmsMediaDto, 'variants'>): string | null => variantFor(media, 320)?.path ?? null;
+/**
+ * A small preview of a media row (the 640 variant), shown through the media CDN while the server stores media on Spaces
+ * (`base` = AppContext.mediaBase(), Phase 5; null = the same-origin `/files/…` path as before). Display only: what the
+ * editor stores (a Markdown image, a `{mediaId}`) never carries the base.
+ */
+export const thumbSrc = (media: Pick<CmsMediaDto, 'variants'>, base: string | null = null): string | null => mediaHref(variantFor(media, 320)?.path ?? null, base);
 
 /**
  * The media library as the editor sees it (one per editor page): the rows loaded so far (newest first, searchable,

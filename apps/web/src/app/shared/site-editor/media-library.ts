@@ -4,6 +4,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiHint, TuiInput, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
 import { TuiBadge, TuiButtonLoading, TuiProgress } from '@taiga-ui/kit';
 import { TID, type CmsMediaDto, type L } from '@ecms/shared';
+import { AppContext } from '../../core/context/app-context';
 import { Toast } from '../../core/feedback/toast.service';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -145,7 +146,8 @@ export class MediaLibrary {
   protected readonly uploading = signal(false);
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
 
-  protected readonly thumb = (m: CmsMediaDto) => thumbSrc(m) ?? '';
+  private readonly app = inject(AppContext);
+  protected readonly thumb = (m: CmsMediaDto) => thumbSrc(m, this.app.mediaBase()) ?? '';
   protected readonly altOf = (m: CmsMediaDto) => this.i18n.l(m.alt);
   /** the tile is cropped around the image's focal point, like the site's crops */
   protected readonly focalPos = (m: CmsMediaDto) => (m.focal ? `${Math.round(m.focal.x * 100)}% ${Math.round(m.focal.y * 100)}%` : null);
