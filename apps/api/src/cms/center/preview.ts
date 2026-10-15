@@ -14,6 +14,7 @@ import { Injectable } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import { centerPagePath, type CenterSitePageView, type CenterSitePayload, type Lang } from '@ecms/shared';
 import { env, isProd } from '../../config/env.js';
+import { mediaCdnBase } from '../../core/storage/object-store.js';
 import { publicUrl } from '../../core/tenancy/host.js';
 import { currentTenant, pconn, tdb } from '../../core/tenancy/tenant-context.js';
 import { sitePages } from '../../db/tenant.schema.js';
@@ -76,6 +77,8 @@ export class CenterPreviewService implements CenterPreviewRenderer {
       preview: true,
       csp: 'preview',
       platformOrigin: publicUrl(e.PLATFORM_HOST, isProd(), e.DEV_WEB_PORT),
+      // Phase 5: the draft's images through the media CDN while the media live on Spaces (as ecms-site links them)
+      mediaBase: mediaCdnBase(),
     });
   }
 }

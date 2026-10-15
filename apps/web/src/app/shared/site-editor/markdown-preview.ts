@@ -1,6 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { TuiIcon } from '@taiga-ui/core';
+import { mediaHref } from '@ecms/shared';
+import { AppContext } from '../../core/context/app-context';
 import { parseMarkdownLite, type MdBlock, type MdInline } from './markdown-lite';
 
 const CALLOUT_ICON: Record<string, string> = { info: '@tui.info', tip: '@tui.lightbulb', warning: '@tui.triangle-alert' };
@@ -55,7 +57,7 @@ const CALLOUT_ICON: Record<string, string> = { info: '@tui.info', tip: '@tui.lig
           @case ('em') { <em><ng-container [ngTemplateOutlet]="inl" [ngTemplateOutletContext]="{ $implicit: n.children }" /></em> }
           @case ('code') { <code dir="auto">{{ n.text }}</code> }
           @case ('link') { <span class="link" [attr.title]="n.href"><ng-container [ngTemplateOutlet]="inl" [ngTemplateOutletContext]="{ $implicit: n.children }" /></span> }
-          @case ('img') { <img [src]="n.src" [alt]="n.alt" loading="lazy" decoding="async" /> }
+          @case ('img') { <img [src]="imgSrc(n.src)" [alt]="n.alt" loading="lazy" decoding="async" /> }
         }
       }
     </ng-template>
@@ -87,6 +89,9 @@ const CALLOUT_ICON: Record<string, string> = { info: '@tui.info', tip: '@tui.lig
 })
 export class MarkdownPreview {
   readonly markdown = input('');
+  private readonly app = inject(AppContext);
+  /** an uploaded image (`/files/…`, the allow-list's) as the site shows it: through the media CDN while media live on Spaces */
+  protected readonly imgSrc = (src: string) => mediaHref(src, this.app.mediaBase());
   protected readonly blocks = computed(() => parseMarkdownLite(this.markdown()));
   protected readonly asBlocks = (v: unknown) => v as MdBlock[];
   protected readonly asInline = (v: unknown) => v as MdInline[];

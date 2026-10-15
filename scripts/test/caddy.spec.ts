@@ -27,7 +27,7 @@ import {
 } from '@ecms/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  CADDY, CADDYFILE, COMMITTED_CENTERS, LOCAL_CADDYFILE, PROD_LINE, ROOT, SNIPPETS, SNIPPET_DIR, SNIPPET_FILES, SPA_CSP, adapt, caddyEnv, freePort, get,
+  CADDY, CADDYFILE, COMMITTED_CENTERS, LOCAL_CADDYFILE, PROD_LINE, ROOT, SNIPPETS, SNIPPET_DIR, SNIPPET_FILES, SPA_CSP, SPA_HEADER_MARKERS, adapt, caddyEnv, expectSpaHeadersAsRelease0, freePort, get,
   hostRoutes, localCaddyfile as harnessCaddyfile, matcherPaths, runCaddy, sample, siteBlocks, snippet, spaRoutePaths, waitFor, withCenters, withoutRoutes,
   writeConfDir, type Adapted, type CenterWord, type Running,
 } from './fixtures/caddy-harness.js';
@@ -125,10 +125,12 @@ describe('deploy/Caddyfile + deploy/caddy: static rules', () => {
     expect(siteBlocks(CADDYFILE).get('www.ecms.tadreb.live')).toContain('redir https://ecms.tadreb.live{uri} 308');
     // each `?` default is its own directive: in one `header { }` block they would apply only when ALL are absent
     const common = snippet('common');
-    for (const field of ['X-Frame-Options', 'Referrer-Policy', 'Content-Security-Policy']) {
+    for (const field of ['X-Frame-Options', 'Referrer-Policy']) {
       expect(common).toMatch(new RegExp(`^\\theader \\?${field} "`, 'm'));
     }
-    expect(common).toContain(`header ?Content-Security-Policy "${SPA_CSP}"`);
+    // the CSP (Phase 5): one `?` default per state of ECMS_MEDIA_ORIGIN, each its own directive too (caddy-media.spec.ts)
+    expect(common).toContain(`header @spaCspPlain ?Content-Security-Policy "${SPA_CSP}"`);
+    expect(common).toMatch(/^\theader @spaCspMedia \?Content-Security-Policy "/m);
     for (const [file, src] of [['Caddyfile', CADDYFILE], ...SNIPPETS] as const) {
       expect(src, file).not.toMatch(/^\s*\?/m);
       // only as a `?` default; the fallbacks set their own (error routes run without common.caddy's headers): the
@@ -383,7 +385,9 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     // Phase 4 (Q4-B2): the portal's pages noindex, its login page and what it loads out of the access log — paths Release
     // 0 never had (/portal is new): present now, absent then, compared apart
     const portalRules = ['"/portal/*"', '"/portal/login*"', '"name":"portalLoginReferer"'];
-    const others = (lines: string[], also: string[] = []) => withoutRoutes(lines, [siteRule, asSent, tokenReferer, ...portalRules, ...also]);
+    // Phase 5: the SPA's CSP — a pair of `?` defaults, one per state of ECMS_MEDIA_ORIGIN — compared apart (caddy-harness.ts)
+    const others = (lines: string[], also: string[] = []) => withoutRoutes(lines, [siteRule, asSent, tokenReferer, ...SPA_HEADER_MARKERS, ...portalRules, ...also]);
+    for (const host of [null, 'ecms.tadreb.live']) expectSpaHeadersAsRelease0(hostRoutes(r0, host), hostRoutes(now, host), `${host}`);
     for (const host of [null, 'ecms.tadreb.live']) {
       for (const m of portalRules) {
         expect(hostRoutes(now, host).join('\n'), `${host} ${m}`).toContain(m);

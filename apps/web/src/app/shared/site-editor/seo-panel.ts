@@ -3,7 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiIcon } from '@taiga-ui/core';
 import { TuiSegmented, TuiSwitch } from '@taiga-ui/kit';
-import { CMS_LIMITS, SEO_LIMITS, TID, seoTitle, type L, type Lang, type SiteSeo } from '@ecms/shared';
+import { CMS_LIMITS, SEO_LIMITS, TID, mediaHref, seoTitle, type L, type Lang, type SiteSeo } from '@ecms/shared';
+import { AppContext } from '../../core/context/app-context';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { BilingualText } from './bilingual-text';
 import { englishPath } from './links';
@@ -163,6 +164,7 @@ export class SeoPanel {
 
   private readonly i18n = inject(I18nService);
   private readonly media = inject(MediaStore);
+  private readonly app = inject(AppContext);
   protected readonly clip = clip;
   protected readonly lang = signal<Lang>(this.i18n.lang());
   protected readonly dir = computed(() => (this.lang() === 'ar' ? 'rtl' : 'ltr'));
@@ -183,7 +185,7 @@ export class SeoPanel {
   protected readonly ogSrc = computed(() => {
     const id = this.ogId();
     const m = id ? this.media.byId().get(id) : null;
-    return m ? (m.ogVariant?.path ?? variantFor(m, 1200)?.path ?? null) : null;
+    return m ? mediaHref(m.ogVariant?.path ?? variantFor(m, 1200)?.path ?? null, this.app.mediaBase()) : null;
   });
 
   constructor() {

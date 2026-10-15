@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, Injector, computed, effect, inject,
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import type { L, SiteMediaRef } from '@ecms/shared';
+import { AppContext } from '../../core/context/app-context';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { BilingualText } from './bilingual-text';
 import { ALT_MAX } from './media-edit.dialog';
@@ -87,6 +88,7 @@ export class MediaField {
 
   protected readonly i18n = inject(I18nService);
   private readonly store = inject(MediaStore);
+  private readonly app = inject(AppContext);
   private readonly injector = inject(Injector);
   protected readonly ownAlt = signal(false);
   protected readonly media = computed(() => {
@@ -95,7 +97,7 @@ export class MediaField {
   });
   protected readonly thumb = computed(() => {
     const m = this.media();
-    return m ? (thumbSrc(m) ?? '') : '';
+    return m ? (thumbSrc(m, this.app.mediaBase()) ?? '') : '';
   });
   protected readonly altText = computed(() => {
     const own = this.value()?.alt;

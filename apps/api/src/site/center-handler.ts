@@ -47,6 +47,8 @@ export interface CenterHandlerDeps {
   /** TENANT_BASE_DOMAIN */
   tenantBaseDomain: string;
   log: (level: 'info' | 'warn' | 'error', msg: string, extra?: Record<string, unknown>) => void;
+  /** Phase 5: the media CDN the pages link uploaded files through (object-store.ts mediaCdnBase()); null / absent = `/files/…` */
+  mediaBase?: string | null;
   /** tests: another source than the SQL one over `pool` */
   source?: CenterSource;
   /** tests: the clock */
@@ -234,7 +236,7 @@ export function createCenterSiteHandler(deps: CenterHandlerDeps): CenterSiteHand
     }
 
     const { assets, fontPreloads } = assetsFor(m);
-    const base = { origin, site: payload, assets, fontPreloads, platformOrigin };
+    const base = { origin, site: payload, assets, fontPreloads, platformOrigin, mediaBase: deps.mediaBase ?? null };
     const view = (lang: Lang, v: CenterView, viewPath: string): RenderResult =>
       renderCenterView({ ...base, lang, path: viewPath, view: v, preview: false, csp: 'site' });
 

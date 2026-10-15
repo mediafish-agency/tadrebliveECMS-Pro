@@ -23,6 +23,7 @@ import { SITE_SCOPE_PLATFORM, previewPath, siteScopeForTenant, type CmsPreviewTo
 import { AnyHost, Can, PlatformApi, Public } from '../auth/decorators.js';
 import { CENTER_PREVIEW_RENDERER, type CenterPreviewRenderer } from '../cms/center/contracts.js';
 import { CMS_ERRORS, cmsError } from '../cms/errors.js';
+import { mediaCdnBase } from '../core/storage/object-store.js';
 import { ctx, pconn } from '../core/tenancy/tenant-context.js';
 import { cmsPages, cmsPosts } from '../db/platform.schema.js';
 import { platformAuditLog } from '../platform/audit.js';
@@ -121,7 +122,8 @@ export class PreviewController {
     if (c.kind !== 'platform') return notFoundPage(res);
     const input = claims.target === 'page' ? await this.preview.input(pconn(), claims.id, wanted) : await this.preview.postInput(pconn(), claims.id, wanted);
     if (!input) return notFoundPage(res);
-    const out = renderPreviewDocument(input);
+    // Phase 5: the draft's images through the media CDN while the media live on Spaces (as ecms-site links them)
+    const out = renderPreviewDocument({ ...input, mediaBase: mediaCdnBase() });
     res.status(out.status).set(previewResponseHeaders(out.headers)).send(out.html);
   }
 

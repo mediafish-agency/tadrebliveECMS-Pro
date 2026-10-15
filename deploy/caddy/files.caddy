@@ -5,6 +5,11 @@
 # `_` and `-` (no dot file, no directory, no other type); a name never changes content, so a hit is immutable. A file
 # is never run or framed: `nosniff` (common.caddy) and a CSP of `default-src 'none'; sandbox`. A miss is a plain 404
 # that is not cached (an upload in flight shows up at its next request), never the SPA.
+# Phase 5 (docs/OPS.md §12.4): a stored media name (`p/<aa>/<sha256>-<w|og>.<ext>`, `t<id>/<aa>/<sha256>-<w|og|logo>.
+# <ext>`) that is not on disk imports `files_miss`, which the importing file defines: production's sends it to the
+# media CDN (the file lives on Spaces once MEDIA_STORAGE=spaces; old links and pages cached with /files/… paths keep
+# working, and a rollback to local storage stays possible), the front door's too when it has a (fake) CDN; without a
+# CDN both answer the plain 404 above. Any other miss is that 404 everywhere.
 (files) {
 	handle_path /files/* {
 		root * {args[0]}
@@ -16,6 +21,10 @@
 		handle @media {
 			header Cache-Control "public, max-age=31536000, immutable"
 			file_server
+		}
+		@mediaMiss path_regexp mediaMiss ^/(p|t[1-9][0-9]{0,9})/[0-9a-f]{2}/[0-9a-f]{64}-([1-9][0-9]{0,4}|og|logo)\.(webp|jpg|png)$
+		handle @mediaMiss {
+			import files_miss
 		}
 		handle {
 			header Cache-Control "no-store"

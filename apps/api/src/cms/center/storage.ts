@@ -1,17 +1,19 @@
 /**
- * Files of a center's website media library (docs/SAAS-DESIGN.md §6 «Media»): stored at
- * `FILES_DIR/t<tenantId>/<aa>/<sha256>-<suffix>.<ext>` and served by Caddy at `/files/t<tenantId>/…` (immutable,
- * nosniff, sandboxed — the same file_server as the platform's `/files/p/…`). `<suffix>` is a variant's width, `og` (the
- * Open Graph crop) or `logo` (the center's logo, copied at publish so the public site never asks the API for it). Like
- * the platform library (core/media/storage.ts, which also gives the root), every file of an item is named after the
- * item's address — its stripped original's sha256 — so a path never changes meaning; writes go to a temp file renamed
- * into place. Paths are built here only, checked against one pattern, and never leave the center's own directory.
+ * Files of a center's website media library (docs/SAAS-DESIGN.md §6 «Media»): `t<tenantId>/<aa>/<sha256>-<suffix>.<ext>`,
+ * public as `/files/t<tenantId>/…` (immutable, nosniff, sandboxed — the same rule as the platform's `/files/p/…`).
+ * `<suffix>` is a variant's width, `og` (the Open Graph crop) or `logo` (the center's logo, copied at publish so the
+ * public site never asks the API for it). Like the platform library (core/media/storage.ts), every file of an item is
+ * named after the item's address — its stripped original's sha256 — so a path never changes meaning. Paths are built
+ * here only, checked against one pattern, and never leave the center's own directory.
+ *
+ * The bytes go through the public ObjectStore exactly as the platform's (core/media/storage.ts putPublicMediaFile):
+ * FILES_DIR/t<id>/… with MEDIA_STORAGE=local (a temp file renamed into place, as before Phase 5), the bucket key
+ * `files/t<id>/…` with MEDIA_STORAGE=spaces (a failed PUT answers 503 media_storage_unavailable; the service writes its
+ * row only after every PUT).
  */
-import { randomBytes } from 'node:crypto';
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve, sep } from 'node:path';
 import { FILES_PATH_PREFIX, type CmsMediaMime } from '@ecms/shared';
-import { filesRoot, MEDIA_EXT } from '../../core/media/storage.js';
+import { forEachUpload, MEDIA_EXT, putPublicMediaFile } from '../../core/media/storage.js';
+import { publicMedia } from '../../core/storage/object-store.js';
 
 const SHA_RE = /^[0-9a-f]{64}$/;
 const SUFFIX_RE = /^(?:[1-9][0-9]{0,4}|og|logo)$/;
@@ -43,35 +45,33 @@ export function centerShaOfPublicPath(tenantId: number, path: string): string | 
   return rel ? rel.split('/')[2]!.slice(0, 64) : null;
 }
 
-function absolute(tenantId: number, rel: string): string {
+function check(tenantId: number, rel: string): string {
   if (!relRe(tenantId).test(rel)) throw new Error('center media path: not a media file path of this center');
-  const root = filesRoot();
-  const abs = resolve(join(root, rel));
-  if (!abs.startsWith(root + sep + `t${tenantId}` + sep)) throw new Error('center media path: outside the center’s directory');
-  return abs;
+  return rel;
 }
 
 /** Write one file (idempotent: the name is its content's address). */
 export async function writeCenterMediaFile(tenantId: number, rel: string, bytes: Buffer): Promise<void> {
-  const abs = absolute(tenantId, rel);
-  await mkdir(dirname(abs), { recursive: true, mode: 0o755 });
-  const tmp = `${abs}.${randomBytes(6).toString('hex')}.tmp`;
-  try {
-    await writeFile(tmp, bytes, { mode: 0o644, flag: 'wx' });
-    await rename(tmp, abs);
-  } catch (e) {
-    await rm(tmp, { force: true }).catch(() => undefined);
-    throw e;
-  }
+  await putPublicMediaFile(check(tenantId, rel), bytes);
 }
 
-/** Remove files of a deleted item (best effort: a missing file is fine). */
+/** Write the files of one item (disk: in order; Spaces: ≤ 4 at once). */
+export async function writeCenterMediaFiles(tenantId: number, files: readonly { rel: string; bytes: Buffer }[]): Promise<void> {
+  for (const f of files) check(tenantId, f.rel);
+  await forEachUpload(files, (f) => putPublicMediaFile(f.rel, f.bytes));
+}
+
+/** Does a file of this center exist (the logo copy, cms/center/snapshot.ts)? Spaces: HEAD, positive answers cached. */
+export async function centerMediaFileExists(tenantId: number, rel: string): Promise<boolean> {
+  return (await publicMedia().head(check(tenantId, rel))) !== null;
+}
+
+/** Remove files of a deleted item (best effort: a missing file is fine; a failure is a warning line). */
 export async function removeCenterMediaFiles(tenantId: number, rels: readonly string[]): Promise<void> {
+  const ok: string[] = [];
   for (const rel of rels) {
-    try {
-      await rm(absolute(tenantId, rel), { force: true });
-    } catch (e) {
-      console.warn(JSON.stringify({ level: 'warn', msg: 'center media file not removed', tenantId, rel, err: e instanceof Error ? e.message : String(e) }));
-    }
+    if (relRe(tenantId).test(rel)) ok.push(rel);
+    else console.warn(JSON.stringify({ level: 'warn', msg: 'center media file not removed', tenantId, rel, err: 'center media path: not a media file path of this center' }));
   }
+  if (ok.length) await publicMedia().delete(ok);
 }

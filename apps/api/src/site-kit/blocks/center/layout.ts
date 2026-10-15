@@ -8,6 +8,7 @@
  * hosts; only the sampled, cookie-less Core Web Vitals beacon runs.
  */
 import { API, PORTAL_PATHS, POWERED_BY_TEXT, RUM_SAMPLE_RATE, SITE_CONFIG_SCRIPT_ID, poweredByHref, type Lang, type SiteClientConfig, type SitePageType } from '@ecms/shared';
+import { mediaSrc } from '../../context.js';
 import { attrs, html, join, trusted, type SafeHtml } from '../../html.js';
 import { icon, spriteFor } from '../../icons.js';
 import { jsonLdScript, scriptJson } from '../../jsonld.js';
@@ -63,7 +64,7 @@ function langSwitch(ctx: CenterCtx, other: string | null, cls: string | null): S
 /** The center's logo (an uploaded file) or a monogram, and its name. */
 function brand(ctx: CenterCtx): SafeHtml {
   const logo = ctx.m.logoUrl
-    ? html`<img class="brand-logo" src="${ctx.m.logoUrl}" alt="" width="40" height="40" decoding="async">`
+    ? html`<img class="brand-logo" src="${mediaSrc(ctx, ctx.m.logoUrl)}" alt="" width="40" height="40" decoding="async">`
     // the monogram is drawn (center.css `content: attr(data-mono)`), never a text node: the link's visible text stays
     // the name its aria-label starts with (WCAG 2.5.3 label in name — axe label-content-name-mismatch)
     : html`<span class="brand-mono" aria-hidden="true" data-mono="${initials(ctx.name)}"></span>`;
@@ -137,7 +138,7 @@ export const CENTER_CLIENT_API = {
 
 /** The favicon: the center's logo, else its monogram drawn in the theme's primary colour (a data: SVG, CSP img-src). */
 function favicon(ctx: CenterCtx): SafeHtml {
-  if (ctx.m.logoUrl) return html`<link rel="icon" href="${ctx.m.logoUrl}">`;
+  if (ctx.m.logoUrl) return html`<link rel="icon" href="${mediaSrc(ctx, ctx.m.logoUrl)}">`;
   const t = ctx.m.theme.tokens;
   const letter = initials(ctx.name).slice(0, 2);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="${t.primary}"/><text x="32" y="43" font-size="30" font-family="system-ui,sans-serif" font-weight="700" text-anchor="middle" fill="${t.onPrimary}">${letter.replace(/[<>&"']/g, '')}</text></svg>`;

@@ -7,7 +7,8 @@ import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiButton, TuiDataList, TuiDropdown, TuiError, TuiHint, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
 import { TuiChevron, TuiChip, TuiSegmented, TuiSelect, TuiSwitch, TuiTabs } from '@taiga-ui/kit';
 import { catchError, firstValueFrom, map, throwError } from 'rxjs';
-import { CMS_LIMITS, TID, type CmsPostKind, type L, type Lang } from '@ecms/shared';
+import { CMS_LIMITS, TID, mediaHref, type CmsPostKind, type L, type Lang } from '@ecms/shared';
+import { AppContext } from '../../../core/context/app-context';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
 import { Toast } from '../../../core/feedback/toast.service';
@@ -289,6 +290,7 @@ export class CmsPostEditPage {
   private readonly dialogs = inject(EcmsDialogs);
   private readonly confirm = inject(ConfirmService);
   private readonly media = inject(MediaStore);
+  private readonly app = inject(AppContext);
   private readonly injector = inject(Injector);
   protected readonly i18n = inject(I18nService);
   protected readonly access = injectCmsAccess();
@@ -340,7 +342,7 @@ export class CmsPostEditPage {
   protected readonly coverSrc = computed(() => {
     const id = this.state.draft()?.coverMediaId;
     const m = id ? this.media.byId().get(id) : null;
-    return m ? (variantFor(m, 1280)?.path ?? null) : null;
+    return m ? mediaHref(variantFor(m, 1280)?.path ?? null, this.app.mediaBase()) : null;
   });
   /** the post is on the site: everything but the body changes there as soon as it saves (A2) */
   protected readonly live = computed(() => !!this.state.post()?.publishedAt);

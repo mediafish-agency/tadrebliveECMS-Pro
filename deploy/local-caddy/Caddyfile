@@ -23,6 +23,21 @@ import ../caddy/center.caddy
 	import {args[0]} {$ECMS_API} {$ECMS_SITE} {$ECMS_WEB} {$ECMS_FILES} {$ECMS_DOWNLOADS} {$ECMS_STATIC}
 }
 
+# A stored media file that is not on disk (caddy/files.caddy imports this): with ECMS_MEDIA_CDN (run.sh: the fake
+# CDN of apps/api/test/fakes/fake-s3.ts, for MEDIA_STORAGE=spaces runs) a 302 there, never remembered (the fake's
+# port changes between runs); without it the plain uncached 404, as production before Phase 5.
+(files_miss) {
+	@toMediaCdn expression `"{$ECMS_MEDIA_CDN}" != ""`
+	handle @toMediaCdn {
+		header Cache-Control "no-store"
+		redir * {$ECMS_MEDIA_CDN}/files{path} 302
+	}
+	handle {
+		header Cache-Control "no-store"
+		respond 404
+	}
+}
+
 (access_log) {
 	log {
 		output file {$ECMS_ACCESS_LOG}
