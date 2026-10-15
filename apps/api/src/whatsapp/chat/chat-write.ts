@@ -7,7 +7,8 @@
  *   send     free text (≤ WA_LIMITS.textMax) only while the 24-hour window is open (409 wa_window_closed); else a template
  *            the inbox may use (chat-templates.ts: `contact`, about one of the conversation's matched students; 409
  *            wa_template_not_approved; 409 wa_opted_out — free text still answers an opted-out number, it wrote to us);
- *            `replyTo` = a message of this thread Meta knows (its wamid) → Meta's `context`.
+ *            `replyTo` = a message of this thread Meta knows (its wamid) → Meta's `context`. The STORED text (the thread,
+ *            the preview; a caption too) masks any portal login token (maskPortalLoginToken: `#t=…`); Meta gets it as typed.
  *   upload   a file (≤ WA_LIMITS.mediaOutMaxBytes, 413 wa_media_too_large) inside the window: sniffed and stored
  *            privately, uploaded to Meta (M1's uploadWaMedia: 415 wa_media_type), then queued as an image / audio /
  *            video / document message (the caption on all but audio; a document keeps its sanitized name).
@@ -27,8 +28,8 @@
  */
 import { sql, type SQL } from 'drizzle-orm';
 import {
-  ChatUploadFieldsSchema, WA_LIMITS, maskPortalPhone, type ChatConversationDto, type ChatEventKind, type ChatMessageDto, type ChatPatchRequest,
-  type ChatSendRequest, type ChatStartRequest, type ChatUserRef, type WaMessageKind,
+  ChatUploadFieldsSchema, WA_LIMITS, maskPortalLoginToken, maskPortalPhone, type ChatConversationDto, type ChatEventKind, type ChatMessageDto,
+  type ChatPatchRequest, type ChatSendRequest, type ChatStartRequest, type ChatUserRef, type WaMessageKind,
 } from '@ecms/shared';
 import { privateMedia } from '../../core/storage/object-store.js';
 import { runInTx } from '../../core/tenancy/tenant-context.js';
@@ -116,7 +117,8 @@ export async function sendMessage(conn: TenantConn, tenant: Tenant, actor: ChatA
     if (!conv.windowUntil) throw waError('wa_window_closed');
     const payload: WaGraphMessage = { type: 'text', text: { body: body.text, preview_url: false }, ...ctx };
     const q = await queue(conn, tenant, {
-      phoneE164: conv.phone, kind: 'text', body: body.text, payload, contextWamid: context, clientKey: body.clientKey, sentBy: actor.userId,
+      // stored (the thread, the preview) with any portal login token masked; Meta gets the text as typed
+      phoneE164: conv.phone, kind: 'text', body: maskPortalLoginToken(body.text), payload, contextWamid: context, clientKey: body.clientKey, sentBy: actor.userId,
     });
     return (await messageById(conn, q.conversationId, q.messageId))!;
   }
@@ -176,7 +178,8 @@ export async function sendMedia(conn: TenantConn, tenant: Tenant, actor: ChatAct
   if (kind === 'document') part['filename'] = safeFilename(filename, up.mediaId, up.mime);
   try {
     const q = await queue(conn, tenant, {
-      phoneE164: conv.phone, kind, body: caption, payload: { type: kind, [kind]: part }, mediaId: up.mediaId, clientKey: f.data.clientKey, sentBy: actor.userId,
+      phoneE164: conv.phone, kind, body: caption && maskPortalLoginToken(caption), payload: { type: kind, [kind]: part }, mediaId: up.mediaId,
+      clientKey: f.data.clientKey, sentBy: actor.userId,
     });
     return (await messageById(conn, q.conversationId, q.messageId))!;
   } catch (e) {

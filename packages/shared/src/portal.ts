@@ -79,6 +79,12 @@ export const PORTAL_PATHS = {
  * origin (`https://<slug>.ecms.tadreb.live`, or the verified custom domain the staff member is on).
  */
 export const portalLoginUrl = (origin: string, token: string): string => `${origin.replace(/\/+$/, '')}${PORTAL_PATHS.login}#t=${encodeURIComponent(token)}`;
+/**
+ * Text a center KEEPS (Phase 5: the inbox's stored messages and their previews) never holds a usable login link: every
+ * login token masked — `#t=<token>` → `#t=…`, also when the `#` (or the `=`) was percent-encoded on the way. What is
+ * SENT to Meta keeps the link (the outbox payload; retention masks it there after 24 hours).
+ */
+export const maskPortalLoginToken = (text: string): string => text.replace(/(#|%23)t(=|%3D)[A-Za-z0-9_-]+/gi, '$1t$2…');
 /** The fragment parameter of a login link. */
 export const PORTAL_LINK_FRAGMENT_PARAM = 't';
 /** A login link's token: 32 random bytes, base64url (43 characters). Only its sha256 is stored (portal_login_links.token_hash). */

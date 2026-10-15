@@ -101,6 +101,31 @@ describe.skipIf(!w.up)('compose', () => {
     expect(await send(999999, { text: 'x' })).toMatchObject({ status: 404, json: { code: 'chat_not_found' } });
   });
 
+  it('a portal login link in the inbox: stored and previewed with its token masked (`#t=…`, a percent-encoded `#` too) — out, in a caption and in; Meta gets the text as typed', async () => {
+    await chatOn(w);
+    const token = 'k3J9xQ2vT8mN4pR6wZ1aBcD5eF7gH9iJ0kL2mN4oP6q';
+    const link = `https://p5c.ecms.tadreb.live/portal/login#t=${token}`;
+    const { row } = await inbound(w, { from: P.guardian, text: `رابطي لا يعمل: ${link.replace('#', '%23')}` });
+    const id = row.conversation_id;
+    const [inb] = await rowsOf(w.a, sql`select body from wa_messages where id = ${row.id}`);
+    expect(inb.body).toBe('رابطي لا يعمل: https://p5c.ecms.tadreb.live/portal/login%23t=…');
+    const r = await send(id, { text: `جرّب هذا الرابط: ${link}` });
+    expect(r.status, r.text).toBe(200);
+    expect(r.json.body).toBe('جرّب هذا الرابط: https://p5c.ecms.tadreb.live/portal/login#t=…');
+    const img = await upload(id, { bytes: PNG, name: 'a.png' }, { caption: `الرابط ${link}` });
+    expect(img.json.body).toBe('الرابط https://p5c.ecms.tadreb.live/portal/login#t=…');
+    // nothing the inbox keeps or shows holds the token: messages, previews, the list
+    expect(JSON.stringify(await rowsOf(w.a, sql`select body from wa_messages`))).not.toContain(token);
+    expect(JSON.stringify(await rowsOf(w.a, sql`select last_preview from wa_conversations`))).not.toContain(token);
+    expect((await w.call('GET', '/api/chat/conversations')).text).not.toContain(token);
+    expect((await w.call('GET', `/api/chat/conversations/${id}/messages`)).text).not.toContain(token);
+    // what goes to Meta is the link itself (the outbox payload; retention masks it there after 24 hours)
+    await flush();
+    const sent = await metaMessages();
+    expect(sent.find((m: any) => m.type === 'text').body.text.body).toBe(`جرّب هذا الرابط: ${link}`);
+    expect(sent.find((m: any) => m.type === 'image').body.image.caption).toBe(`الرابط ${link}`);
+  });
+
   it('outside the window: 409 wa_window_closed → the contact template about a matched student (Meta\'s named parameters); not approved 409; GET templates', async () => {
     await chatOn(w);
     expect((await w.call('GET', '/api/chat/templates')).json).toEqual([]);

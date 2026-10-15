@@ -13,7 +13,7 @@
  * the link with its token masked (`#t=…`) — the inbox never shows a usable link; only the outbox payload Meta receives
  * holds it (no API reads it; purged with the outbox rows).
  */
-import type { PortalLoginLinkResponse } from '@ecms/shared';
+import { maskPortalLoginToken, type PortalLoginLinkResponse } from '@ecms/shared';
 import { runInTx } from '../../core/tenancy/tenant-context.js';
 import type { TenantConn, TenantRecord } from '../../db/types.js';
 import { waOutbox, waReady } from '../core/index.js';
@@ -34,7 +34,7 @@ export interface PortalLinkSend {
 }
 
 /** The stored form of a text carrying a login link: the token masked. */
-export const maskLoginToken = (text: string): string => text.replace(/#t=[A-Za-z0-9_-]+/g, '#t=…');
+export const maskLoginToken = maskPortalLoginToken;
 
 /** Send the login link (see the file comment): the message and its status, or null (not sent: wa.me). */
 export async function sendPortalLink(conn: TenantConn, tenant: TenantRecord, i: PortalLinkSend): Promise<NonNullable<PortalLoginLinkResponse['sent']> | null> {

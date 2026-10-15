@@ -13,7 +13,7 @@
  * events (wa-listeners.ts onWaCoreEvent) for its `chat` stream emits.
  */
 import { sql } from 'drizzle-orm';
-import type { WaMessageKind } from '@ecms/shared';
+import { maskPortalLoginToken, type WaMessageKind } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
 import { first } from './wa-sql.js';
 
@@ -97,6 +97,8 @@ const previewOf = (kind: WaMessageKind, body: string | null): string => (body ? 
 export async function storeInboundMessage(tx: TenantConn, m: WaInboundMessage): Promise<WaInboundStored | null> {
   if (!/^\+[1-9]\d{6,14}$/.test(m.fromE164)) return null;
   const shape = inboundShape(m);
+  // a portal login link written back to the center (a guardian forwarding theirs) is never kept usable in the inbox
+  const body = shape.body && maskPortalLoginToken(shape.body);
   const conv = await first<{ id: number }>(tx, sql`
     insert into wa_conversations (phone_e164, wa_id, profile_name, status, last_message_at, last_inbound_at)
     values (${m.fromE164}, ${m.waId}, ${m.profileName}, 'open', ${m.at}, ${m.at})
@@ -116,7 +118,7 @@ export async function storeInboundMessage(tx: TenantConn, m: WaInboundMessage): 
   }
   const msg = await first<{ id: number }>(tx, sql`
     insert into wa_messages (conversation_id, wamid, direction, kind, body, media_id, context_wamid, extra, status, status_rank, status_at, source, created_at)
-    values (${conversationId}, ${m.wamid}, 'in', ${shape.kind}, ${shape.body}, ${mediaId}, ${context}, ${shape.extra ? JSON.stringify(shape.extra) : null}::jsonb,
+    values (${conversationId}, ${m.wamid}, 'in', ${shape.kind}, ${body}, ${mediaId}, ${context}, ${shape.extra ? JSON.stringify(shape.extra) : null}::jsonb,
       'received', 0, ${m.at}, 'inbound', ${m.at})
     on conflict (wamid) do nothing returning id`);
   if (!msg) {
@@ -126,7 +128,7 @@ export async function storeInboundMessage(tx: TenantConn, m: WaInboundMessage): 
   const counts = shape.kind !== 'reaction';
   await tx.execute(sql`update wa_conversations set status = 'open',
       last_message_at = greatest(last_message_at, ${m.at}), last_inbound_at = greatest(coalesce(last_inbound_at, ${m.at}), ${m.at})
-      ${counts ? sql`, unread = unread + 1, last_preview = ${previewOf(shape.kind, shape.body)}` : sql``}
+      ${counts ? sql`, unread = unread + 1, last_preview = ${previewOf(shape.kind, body)}` : sql``}
     where id = ${conversationId}`);
   let optedOut = false;
   if (shape.kind === 'text' && isOptOutKeyword(shape.body)) {
