@@ -516,5 +516,7 @@ export const API = {
     sessions: '/api/portal-admin/sessions',
     /** DELETE (204; portal:access): end every session of one identity (token_version + 1) (A6) */
     identitySessions: (identityId: number) => `/api/portal-admin/sessions/${identityId}`,
+    // POST PortalEraseRequest (PortalEraseResult; portal:manage; open in read_only): PORTAL_ERASE_PATH in portal.ts — not
+    // here: this object is part of the staff app's initial bundle, the erase action is used by a lazy panel only
   },
 } as const;

@@ -112,6 +112,7 @@ const READ_ONLY_SAFE = [
 const ALLOW_READ_ONLY = [
   'DELETE /api/portal-admin/contacts/:id',
   'POST /api/portal-admin/blocks',
+  'POST /api/portal-admin/erase',
   'DELETE /api/portal-admin/sessions',
   'DELETE /api/portal-admin/sessions/:identityId',
   'PUT /api/portal-admin/settings',

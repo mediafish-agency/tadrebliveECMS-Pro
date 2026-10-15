@@ -64,3 +64,11 @@ export const PortalBlockCreateSchema = z.object({
 });
 
 export const PortalLoginLinkCreateSchema = z.object({ studentId, phone: portalPhoneSchema });
+
+/** POST PORTAL_ERASE_PATH (PortalEraseRequest): strict — a mistyped option of an erasure must not pass unnoticed. */
+export const PortalEraseSchema = z.object({
+  phone: portalPhoneSchema,
+  reason: z.string().trim().min(PORTAL_LIMITS.eraseReasonMin).max(PORTAL_LIMITS.reasonMax),
+  block: z.boolean().optional(),
+  contacts: z.boolean().optional(),
+}).strict();

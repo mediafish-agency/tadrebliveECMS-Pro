@@ -461,5 +461,7 @@ export const TID = {
     consoleSection: 'portal-console-section', consoleAll: 'portal-console-all', consoleTenants: 'portal-console-tenants',
     endStudentSessions: 'portal-end-student-sessions', phoneActions: (i: number) => `portal-phone-actions-${i}`, blockConfirm: 'portal-block-confirm',
     agree: 'portal-admin-agree', state: 'portal-admin-state', moneyWarning: 'portal-admin-money-warning',
+    erase: (i: number) => `portal-erase-${i}`, eraseReason: 'portal-erase-reason', eraseBlock: 'portal-erase-block',
+    eraseContacts: 'portal-erase-contacts', eraseConfirm: 'portal-erase-confirm', eraseResult: 'portal-erase-result', eraseDone: 'portal-erase-done',
   },
 } as const;
