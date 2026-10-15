@@ -8,6 +8,7 @@ import type { ChatMediaDto } from '@ecms/shared';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { EcmsDialogs } from '../../core/ui/dialogs';
 import { CHAT_PIPES } from './chat-format';
+import { ChatImageDialog } from './chat-image.dialog';
 import { CHAT_SCOPE, CHAT_TID_W2 } from './chat.scope';
 import { ChatStore } from './chat.store';
 import { blobMediaAllowed } from './media-csp';
@@ -178,7 +179,6 @@ export class ChatMedia {
   protected async openPhoto(): Promise<void> {
     const url = this.url();
     if (!url) return;
-    const { ChatImageDialog } = await import('./chat-image.dialog');
     await this.dialogs.open(ChatImageDialog, {
       label: this.i18n.t('chat.image.title'), size: 'l', injector: this.injector, data: { url, mediaId: this.media().id, filename: this.name() },
     });

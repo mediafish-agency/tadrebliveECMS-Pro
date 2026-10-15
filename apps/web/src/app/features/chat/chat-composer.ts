@@ -3,10 +3,11 @@ import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiIcon, TuiLoader, TuiTextfield } from '@taiga-ui/core';
 import { TuiTextarea } from '@taiga-ui/kit';
-import { CHAT_TID, WA_LIMITS, type ChatMessageDto, type WaTemplateKind } from '@ecms/shared';
+import { CHAT_TID, WA_LIMITS, type ChatMessageDto } from '@ecms/shared';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { EcmsDialogs } from '../../core/ui/dialogs';
 import { CHAT_PIPES, chatFormat } from './chat-format';
+import { ChatTemplateDialog, type ChatTemplateChoice } from './chat-template.dialog';
 import {
   ATTACH_ACCEPT, MAX_UPLOAD_MB, attachKind, attachProblem, composeLimit, composeProblem, sendsOnEnter, snippet, takesCaption, type AttachKind,
 } from './chat.model';
@@ -19,12 +20,6 @@ interface Picked {
   kind: AttachKind;
   /** an image's thumbnail (an object URL; revoked when the file goes) */
   preview: string | null;
-}
-
-export interface ChatTemplateChoice {
-  kind: WaTemplateKind;
-  studentId: number;
-  preview: string;
 }
 
 /**
@@ -169,7 +164,6 @@ export class ChatComposer {
   async pickTemplate(): Promise<void> {
     const c = this.store.conversation();
     if (!c) return;
-    const { ChatTemplateDialog } = await import('./chat-template.dialog');
     const choice = await this.dialogs.open<ChatTemplateChoice>(ChatTemplateDialog, {
       label: this.i18n.t('chat.templates.title'), size: 'm', injector: this.injector,
     });
