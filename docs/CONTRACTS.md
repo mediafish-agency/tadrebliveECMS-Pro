@@ -1918,6 +1918,23 @@ notice version.
 the env is unchanged; the portal stays **closed** (the platform setting `portal` lists no center); then
 `scripts/deploy-caddy.sh` ships the `(common)` change; the demo pilot is listed by the owner's decision.
 
+**Gates (final follow-up, 2026-10-15):** typechecks clean (shared, api, api site, web app, web site, e2e). Vitest on
+fresh `p4f` databases (`--maxWorkers=6`, CADDY_BIN set): 384 files, **4060 passed / 14 skipped / 0 failed / 0 expected
+failures** (no `it.fails` / `test.fail` left in the repo); the script specs with the real Caddy 147 passed / 3 skipped;
+the web specs at HEAD 1373 passed / 2 skipped. `npm run migrate` on a throw-away platform at 0007 + a center provisioned
+by the Phase 3 build (s-p3i, the production release's DB code) at 0013: 0014 applied (the eight portal tables, the
+settings row OFF with `allow_students` false and the cap 50, admin 160 → 162 and secretary 48 → 49 permissions), the
+rerun a no-op. Production build: initial **984.27 kB** (+0.52 over 983.75: the early link strip; a first cut that
+imported one `@ecms/shared` constant cost +4.4 kB — the module now imports nothing). Door project (`center_site`,
+`E2E_PORTAL_API=1`, OTP_DELIVERY=log + the fake Odoo): **84 passed / 2 skipped / 1 failed** — the failure the
+center-site builder at 1440 px (the published subtitle not on `/` within 15 s; the 390 px run of the same flow passed
+next), green alone; skipped: the seed spec and portal-qa's WebKit test (Chromium project). portal, portal-admin (A + B)
+and portal-qa (tests 1–3, 5, 6 — B2 and B3 plain tests now) green. `e2e/portal-qa.config.ts`: 7/7 (WebKit iPhone 13
+included). Chromium core suites on the dev server (the API's links on the dev server's port, `E2E_LINK_PORT`): full,
+pos, kiosk, receipt, marks **5/5**. **Lighthouse mobile** (median of 3, the real API through the HTTP/2 TLS proxy):
+`/portal/login` **91**, `/portal` **92**, `/portal/s/:id` **92**, `/portal/devices` **92** (accessibility and best
+practices 100; LCP ≈ 3.15 s, TBT 28–141 ms) — every page ≥ 90.
+
 ### Phase 4 work-package ownership (exclusive; everything else read-only)
 | WP | Owns | Notes |
 |---|---|---|
