@@ -1,9 +1,10 @@
 /**
  * The portal's two legal texts, versioned (docs/SAAS-DESIGN.md §7 «Privacy»; PDPL 151/2020). CMS-free on purpose: the
  * text a guardian or a center accepted is the text of that version in this file, forever. WORDING: P1 (privacy) owns
- * the texts; changing one = a new entry with `version + 1` (never an edit of an accepted version) — the shapes and the
- * rule are p4-0's. Arabic is Egyptian MSA (docs/ARABIC-STYLE.md). `{{center}}` = the center's name in the reader's
- * language; nothing else is interpolated.
+ * the texts (P in Phase 5); changing one = a new entry with `version + 1` (never an edit of an accepted version: every
+ * published version stays here, word for word: `PORTAL_*_NOTICE_V1`) — the shapes and the rule are p4-0's. Arabic is
+ * Egyptian MSA (docs/ARABIC-STYLE.md). `{{center}}` = the center's name in the reader's language; nothing else is
+ * interpolated. In force: v2 of both (Phase 5: codes may come from the center's own WhatsApp Business number).
  *
  *  - PORTAL_PRIVACY_NOTICE «إشعار الخصوصية»: shown at a phone's FIRST portal login (and again after a new version);
  *    the identity records the version it accepted (`portal_identities.accepted_notice_version` + `accepted_at`); data
@@ -23,11 +24,12 @@ export interface PortalNotice {
 
 /**
  * v1 — wording finalized by P1 on 2026-10-15, BEFORE any release carried the portal (nothing was ever accepted, so v1
- * was completed in place); every later change is v2. Each paragraph matches docs/PORTAL.md (§2 the data, §3 who sees
- * it, §1 the roles and §8 the hosting, §6 sign-in and the messaging service, §9 retention, §10 requests). A change of a
- * retention period or of a recipient there needs a new version here.
+ * was completed in place). PUBLISHED: accepted in production (the demo pilot's guardians) — kept here word for word,
+ * never edited; the version in force is PORTAL_PRIVACY_NOTICE below. Each paragraph matches docs/PORTAL.md (§2 the data,
+ * §3 who sees it, §1 the roles and §8 the hosting, §6 sign-in and the messaging service, §9 retention, §10 requests). A
+ * change of a retention period or of a recipient there needs a new version.
  */
-export const PORTAL_PRIVACY_NOTICE: PortalNotice = {
+export const PORTAL_PRIVACY_NOTICE_V1: PortalNotice = {
   version: 1,
   title: { ar: 'إشعار الخصوصية', en: 'Privacy notice' },
   body: [
@@ -63,12 +65,11 @@ export const PORTAL_PRIVACY_NOTICE: PortalNotice = {
 };
 
 /**
- * v1 — wording finalized by P1 on 2026-10-15, before any release (no center has accepted it). It summarizes the data
- * processing annex for the portal (docs/PORTAL.md §11 «The processor notice»). A change is v2: the settings section
- * shows it for the owner to accept, and switching the portal on needs the current version (a portal already on keeps
- * running under the version accepted — docs/PORTAL.md §11 says how a material change reaches the centers).
+ * v1 — wording finalized by P1 on 2026-10-15, before any release. PUBLISHED: accepted in production (the demo pilot's
+ * owner) — kept here word for word, never edited; the version in force is PORTAL_PROCESSOR_NOTICE below. It summarizes
+ * the data processing annex for the portal (docs/PORTAL.md §11 «The processor notice»).
  */
-export const PORTAL_PROCESSOR_NOTICE: PortalNotice = {
+export const PORTAL_PROCESSOR_NOTICE_V1: PortalNotice = {
   version: 1,
   title: { ar: 'إشعار معالجة البيانات: بوابة الطلاب وأولياء الأمور', en: 'Data processing notice: the student and guardian portal' },
   body: [
@@ -104,6 +105,54 @@ export const PORTAL_PROCESSOR_NOTICE: PortalNotice = {
       ar: 'تكمّل هذه البنود ملحق معالجة البيانات في الشروط والأحكام.',
       en: 'These terms complete the data processing annex of the terms of service.',
     },
+  ],
+};
+
+/**
+ * v2 — Phase 5 (P, 2026-10-15): ONLY the code-delivery paragraph (the 4th) changes: a center that connected its own
+ * WhatsApp Business number and turned codes on sends them from that number (its own Meta account), else — and whenever
+ * that send is refused — the platform's messaging service does, as in v1. Every other paragraph is v1's, word for word.
+ * A recipient changed, so it is a new version, and the portal ASKS AGAIN: a guardian who accepted v1 sees this text at
+ * the next visit and no student data is answered (403 portal_notice_required) until it is accepted (docs/PORTAL.md §11).
+ */
+export const PORTAL_PRIVACY_NOTICE: PortalNotice = {
+  version: 2,
+  title: PORTAL_PRIVACY_NOTICE_V1.title,
+  body: [
+    PORTAL_PRIVACY_NOTICE_V1.body[0]!,
+    PORTAL_PRIVACY_NOTICE_V1.body[1]!,
+    PORTAL_PRIVACY_NOTICE_V1.body[2]!,
+    {
+      ar: 'تدخل إلى البوابة برقم المحمول المسجّل لدى المركز، أو برابط دخول يرسله إليك المركز. ويصلك رمز التحقق عبر واتساب من رقم المركز أو من خدمة الرسائل التي تستخدمها المنصة، أو برسالة نصية إذا أتاح المركز ذلك. ولإرسال الرمز لا يصل إلى خدمة الرسائل إلا رقم المحمول والرمز، دون أي بيانات عن الطالب. ولا يظهر رقم المحمول كاملًا في البوابة.',
+      en: 'You sign in with the mobile number registered at the center, or with a login link the center sends you. The verification code reaches you by WhatsApp, from the center’s own number or from the messaging service the platform uses, or by SMS when the center allows it. To send it, only the mobile number and the code go to the messaging service, with no data about the student. Your full number is never shown in the portal.',
+    },
+    PORTAL_PRIVACY_NOTICE_V1.body[4]!,
+    PORTAL_PRIVACY_NOTICE_V1.body[5]!,
+    PORTAL_PRIVACY_NOTICE_V1.body[6]!,
+  ],
+};
+
+/**
+ * v2 — Phase 5 (P, 2026-10-15): ONLY the 4th paragraph (sub-processors and code delivery) changes, for the same reason
+ * as the privacy notice v2. Not a new sub-processor of the platform (Meta serves the center under the center's own
+ * contract, which the owner accepts separately in WHATSAPP_PROCESSOR_NOTICE), so a portal already on keeps running under
+ * v1; the settings section shows v2 for the owner to accept, and switching the portal on again needs v2.
+ */
+export const PORTAL_PROCESSOR_NOTICE: PortalNotice = {
+  version: 2,
+  title: PORTAL_PROCESSOR_NOTICE_V1.title,
+  body: [
+    PORTAL_PROCESSOR_NOTICE_V1.body[0]!,
+    PORTAL_PROCESSOR_NOTICE_V1.body[1]!,
+    PORTAL_PROCESSOR_NOTICE_V1.body[2]!,
+    {
+      ar: 'لإرسال رموز التحقق لا يُرسَل إلا رقم المحمول والرمز: عبر واتساب من رقم المركز إذا ربطه المركز على واتساب للأعمال وفعّل إرسال الرموز منه، وفي غير ذلك أو عند تعذّر الإرسال من رقم المركز عبر خدمة إرسال الرسائل التي تستخدمها المنصة (واتساب، والرسائل النصية إذا فعّلها المركز). ولا يُخزَّن الرمز. وتُستضاف المنصة لدى مزوّد خدمات سحابية قد تكون خوادمه خارج مصر، وتُحفظ النسخ الاحتياطية مشفّرة.',
+      en: 'To deliver verification codes only the mobile number and the code are sent: by WhatsApp from the center’s own number when the center has connected it through WhatsApp Business and turned on sending codes from it; otherwise, and whenever sending from the center’s number fails, through the messaging service the platform uses (WhatsApp, and SMS when the center enables it). The code itself is never stored. The platform is hosted by a cloud provider whose servers may be outside Egypt, and backups are encrypted.',
+    },
+    PORTAL_PROCESSOR_NOTICE_V1.body[4]!,
+    PORTAL_PROCESSOR_NOTICE_V1.body[5]!,
+    PORTAL_PROCESSOR_NOTICE_V1.body[6]!,
+    PORTAL_PROCESSOR_NOTICE_V1.body[7]!,
   ],
 };
 
