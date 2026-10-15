@@ -209,6 +209,17 @@ describe('SpacesStore: failures', () => {
     }
   });
 
+  it('a store never shows its credentials (a log line, an inspection, JSON)', async () => {
+    const { inspect } = await import('node:util');
+    const st = store('private');
+    for (const text of [inspect(st, { depth: 5 }), JSON.stringify(st), String(st), Object.keys(st).join(',')]) {
+      expect(text).not.toContain(env.secret);
+      expect(text).not.toContain(env.key);
+    }
+    await st.put('t1/wa/x', Buffer.from('x'), { contentType: 'text/plain' });
+    expect(s.fake.objectList()).toHaveLength(1);
+  });
+
   it('never follows a redirect', async () => {
     const hop = createServer((_req, res) => res.writeHead(302, { location: `${s.endpoint}/${env.bucket}/files/p/ab/a.webp` }).end());
     await new Promise<void>((r) => hop.listen(0, '127.0.0.1', r));

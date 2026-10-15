@@ -172,21 +172,22 @@ const putSlots = new Limiter(PUT_CONCURRENCY);
 export class SpacesStore implements ObjectStore {
   readonly kind = 'spaces' as const;
   readonly prefix: string;
-  private readonly aws: AwsClient;
+  readonly bucket: string;
+  /** the signer holds the key and the secret: never enumerable (no log line, inspection or JSON of a store shows them) */
+  private declare readonly aws: AwsClient;
   private readonly base: string;
   private readonly heads = new HeadCache(2000);
   private readonly t: SpacesTimeouts;
 
-  constructor(readonly visibility: MediaVisibility, private readonly cfg: SpacesConfig, timeouts: Partial<SpacesTimeouts> = {}) {
+  constructor(readonly visibility: MediaVisibility, cfg: SpacesConfig, timeouts: Partial<SpacesTimeouts> = {}) {
     this.prefix = SPACES_PREFIX[visibility];
+    this.bucket = cfg.bucket;
     // retries: 0 — aws4fetch would retry 10 times; this store retries once, itself, with a timeout per try
-    this.aws = new AwsClient({ accessKeyId: cfg.key, secretAccessKey: cfg.secret, service: 's3', region: cfg.region, retries: 0 });
+    Object.defineProperty(this, 'aws', {
+      value: new AwsClient({ accessKeyId: cfg.key, secretAccessKey: cfg.secret, service: 's3', region: cfg.region, retries: 0 }), enumerable: false,
+    });
     this.base = `${cfg.endpoint.replace(/\/+$/, '')}/${encodeURIComponent(cfg.bucket)}`;
     this.t = { ...DEFAULT_TIMEOUTS, ...timeouts };
-  }
-
-  get bucket(): string {
-    return this.cfg.bucket;
   }
 
   /** The bucket key of a store key (checked: relative, no `..`). */
