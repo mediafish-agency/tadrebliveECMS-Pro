@@ -3,6 +3,8 @@ name: int
 services:
   db:
     image: postgres:18-alpine
+    # comes back after a reboot (the test suites and the worktrees' stacks all need it)
+    restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
