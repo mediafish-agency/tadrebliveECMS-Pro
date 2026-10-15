@@ -34,7 +34,7 @@ export class PortalLinksAdminController {
   @HttpCode(200)
   createLink(@Body(new ZodPipe(PortalLoginLinkCreateSchema)) body: z.infer<typeof PortalLoginLinkCreateSchema>): Promise<PortalLoginLinkResponse> {
     assertPortalAccess();
-    return this.staff.issueLink(body.studentId, body.phone);
+    return this.staff.issueLink(body.studentId, body.phone, { send: body.send === true });
   }
 
   @Can('portal:access')

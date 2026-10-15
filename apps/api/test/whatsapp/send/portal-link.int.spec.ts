@@ -7,6 +7,7 @@
  */
 import { addStudent, approveTemplates, drain, inCenter, metaMessages, openM2World, resetM2, rowsOf, sql, until, type M2World } from './m2-world.js';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { PortalLinksAdminController } from '../../../src/portal/auth/portal-links-admin.controller.js';
 import { PortalStaffService } from '../../../src/portal/auth/portal-staff.service.js';
 import type { PortalAuthService } from '../../../src/portal/auth/portal-auth.service.js';
 
@@ -86,5 +87,16 @@ describe.skipIf(!w.up)('the portal login link through the center\'s number', () 
     r = await issue(st, phone, true);
     expect(r.sent).toBeNull();
     expect(await rowsOf(w.a, sql`select id from wa_outbox`)).toHaveLength(0);
+  });
+
+  it('POST /api/portal-admin/links hands `send` to issueLink (true only when the body says true)', async () => {
+    const seen: unknown[] = [];
+    const ctl = new PortalLinksAdminController({ issueLink: async (...a: unknown[]) => (seen.push(a), { url: 'u', message: 'm' }) } as unknown as PortalStaffService);
+    await inCenter(w.a, async () => {
+      await ctl.createLink({ studentId: 7, phone: '+201066600009', send: true });
+      await ctl.createLink({ studentId: 7, phone: '+201066600009' });
+      await ctl.createLink({ studentId: 7, phone: '+201066600009', send: false });
+    });
+    expect(seen).toEqual([[7, '+201066600009', { send: true }], [7, '+201066600009', { send: false }], [7, '+201066600009', { send: false }]]);
   });
 });

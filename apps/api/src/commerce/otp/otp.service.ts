@@ -86,12 +86,6 @@ type SendStep =
   | { id: string; sendCount: number; budgetAlert: boolean; counts: OtpSendCounts; route: OtpRoute; fallbackOk: boolean };
 
 /**
- * The seam's resolve() with the resend's challenge (wa-otp-route.ts reads it: a resend after a failed center send goes
- * central). An implementation without the third parameter simply ignores it.
- */
-type ResolveWithResend = (tenantId: number, lang: Lang, resend?: { challengeId: string }) => Promise<OtpCenterSender | null>;
-
-/**
  * Σ send_count per window (one query; the windows are anchored on created_at, see otp-policy.ts). The PHONE windows
  * count the purpose's phone group: signup + find-center together, per number; the portal's sends of THIS center only
  * (a portal is public on every center host: its requests can never use up a number's codes on another center or for
@@ -309,7 +303,8 @@ export class OtpService {
     const route = this.centerRoute();
     if (!route) return null;
     try {
-      return await (route.resolve as ResolveWithResend).call(route, tenantId, lang, resendOf ? { challengeId: resendOf } : undefined);
+      // the resend's challenge: wa-otp-route.ts sends a resend after a refused / failed center send centrally
+      return await route.resolve(tenantId, lang, resendOf ? { challengeId: resendOf } : undefined);
     } catch {
       return null;
     }

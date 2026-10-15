@@ -5,7 +5,8 @@
  *   ready(tenantId)        the route is usable now: WhatsApp ACTIVE for the center (available + notice + enabled + not
  *                          paused) + `wa_settings.otp_enabled` + the `otp` template APPROVED. Cached ≤
  *                          WA_LIMITS.otpReadinessCacheSec per center and dropped on any change of its settings / templates.
- *   resolve(tenantId, lang) the sender, or null (not ready → the central Odoo route).
+ *   resolve(tenantId, lang, resend?) the sender, or null (not ready → the central Odoo route; `resend` = a resend of that
+ *                          challenge: after a refused / later-failed center send of it → null, central).
  *
  * With NO provider registered (wa-0, and any build without M2) OtpService behaves exactly as before Phase 5:
  * deliveryAvailableFor(t) === deliveryAvailable(), every code goes through Odoo, `otp_challenges.route` = 'central'.
@@ -44,7 +45,8 @@ export interface OtpCenterSender {
 
 export interface OtpCenterRoute {
   ready(tenantId: number): Promise<boolean>;
-  resolve(tenantId: number, lang: Lang): Promise<OtpCenterSender | null>;
+  /** `resend`: a resend of this challenge — an earlier center send of it Meta refused or failed later → null (central) */
+  resolve(tenantId: number, lang: Lang, resend?: { challengeId: string }): Promise<OtpCenterSender | null>;
   /** Drop the cached readiness of a center (its settings or templates changed). */
   invalidate(tenantId: number): void;
 }
