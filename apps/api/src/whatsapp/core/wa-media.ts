@@ -134,9 +134,12 @@ export async function downloadWaMedia(db: TenantConn, tenant: { id: number; dbNa
     if (!r.ok) return 'skipped';
     c = r.creds;
   }
-  const done = async (status: 'stored' | 'too_large' | 'blocked' | 'failed', set: SQL = sql``, error: string | null = null): Promise<void> => {
-    await db.execute(sql`update wa_media set status = ${status}, attempts = attempts + 1, next_attempt_at = null, error = ${error} ${set} where id = ${row.id}`);
+  /** The outcome on the row; false = the row is gone (its conversation was deleted meanwhile): nothing emitted. */
+  const done = async (status: 'stored' | 'too_large' | 'blocked' | 'failed', set: SQL = sql``, error: string | null = null): Promise<boolean> => {
+    const r = await db.execute(sql`update wa_media set status = ${status}, attempts = attempts + 1, next_attempt_at = null, error = ${error} ${set} where id = ${row.id}`);
+    if (!r.rowCount) return false;
     emitWaCoreEvents([{ type: 'media', tenantId: tenant.id, conversationId: row.conversation_id, mediaId: row.id, status }]);
+    return true;
   };
   const retry = async (error: string): Promise<WaMediaOutcome> => {
     const delay = mediaRetryDelaySec(row.attempts + 1, new Date(row.created_at));
@@ -201,7 +204,12 @@ export async function downloadWaMedia(db: TenantConn, tenant: { id: number; dbNa
     log.warn({ msg: 'media not stored', tenant: tenant.id, media: row.id, err: e instanceof Error ? e.message : String(e) });
     return retry('storage');
   }
-  await done('stored', sql`, storage_key = ${key}, mime = ${type.mime}, bytes = ${bytes.length}, sha256 = ${sha}`);
+  if (!(await done('stored', sql`, storage_key = ${key}, mime = ${type.mime}, bytes = ${bytes.length}, sha256 = ${sha}`))) {
+    // the conversation was deleted while this downloaded (a «حذف المحادثة», retention): its rows are gone, so is the
+    // copy just stored — no object is ever left without a row (nothing would delete it)
+    await privateMedia().delete([key]);
+    return 'skipped';
+  }
   return 'stored';
 }
 
@@ -264,7 +272,14 @@ export async function uploadWaMedia(db: TenantConn, tenant: { id: number; dbName
     throw waError('wa_graph_unavailable');
   }
   const sha = createHash('sha256').update(input.bytes).digest('hex');
-  const row = await first<{ id: number }>(db, sql`insert into wa_media (conversation_id, direction, meta_media_id, storage_key, mime, bytes, sha256, filename, status, attempts)
-    values (${input.conversationId}, 'out', ${r.data.id}, ${key}, ${type.mime}, ${input.bytes.length}, ${sha}, ${input.filename ?? null}, 'stored', 1) returning id`);
+  let row: { id: number } | undefined;
+  try {
+    row = await first<{ id: number }>(db, sql`insert into wa_media (conversation_id, direction, meta_media_id, storage_key, mime, bytes, sha256, filename, status, attempts)
+      values (${input.conversationId}, 'out', ${r.data.id}, ${key}, ${type.mime}, ${input.bytes.length}, ${sha}, ${input.filename ?? null}, 'stored', 1) returning id`);
+  } catch (e) {
+    // the conversation was deleted meanwhile (the row's foreign key): the stored copy goes too
+    await privateMedia().delete([key]);
+    throw e;
+  }
   return { mediaId: row!.id, metaMediaId: r.data.id, mime: type.mime, bytes: input.bytes.length, storageKey: key };
 }

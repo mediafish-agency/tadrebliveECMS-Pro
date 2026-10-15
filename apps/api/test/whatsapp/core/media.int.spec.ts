@@ -6,10 +6,10 @@
  * sniffed, stored, Meta's media id).
  */
 import { connect, openWaWorld, resetWa, rowsOf, until, type WaWorld } from './wa-world.js';
-import { statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { sql } from 'drizzle-orm';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WA_LIMITS } from '@ecms/shared';
 import { privateMedia } from '../../../src/core/storage/object-store.js';
 import { waGraph } from '../../../src/whatsapp/core/graph.js';
@@ -98,6 +98,54 @@ describe.skipIf(!w.up)('media in', () => {
     expect(await downloadWaMedia(w.a.conn, w.a.tenant, m.id)).toBe('stored');
     [m] = await media();
     expect(m.status).toBe('stored');
+  });
+});
+
+describe.skipIf(!w.up)('a conversation deleted while its media is being stored (no object is ever left without a row)', () => {
+  /** The next put of the private store first runs `meanwhile` (the deletion lands while the bytes are written). */
+  const duringPut = (meanwhile: () => Promise<unknown>) => {
+    const store = privateMedia();
+    const put = store.put.bind(store);
+    const keys: string[] = [];
+    const spy = vi.spyOn(store, 'put').mockImplementationOnce(async (key, ...rest) => {
+      keys.push(key);
+      await meanwhile();
+      return put(key, ...rest);
+    });
+    return { keys, spy };
+  };
+
+  it('in: the download stores the copy, finds its row gone and removes the copy again (skipped, nothing emitted)', async () => {
+    await connect(w);
+    const id = await inbound('image', JPEG, { mime: 'image/jpeg' });
+    // the processor creates the conversation and the pending media row; its first download fails (tried again below)
+    await w.control('/__faults', { path: `/${id}`, kind: 'http500' });
+    await drainWaCenter(w.a.conn, w.a.tenant, { minGapMs: 0 });
+    const [m] = await media();
+    expect(m).toMatchObject({ status: 'pending' });
+    await w.a.db.execute(sql`update wa_media set next_attempt_at = now()`);
+    const p = duringPut(() => w.a.db.execute(sql`delete from wa_conversations`));
+    try {
+      expect(await downloadWaMedia(w.a.conn, w.a.tenant, m.id)).toBe('skipped');
+      expect(p.keys).toHaveLength(1);
+      expect(existsSync(join(w.mediaDir, p.keys[0]!))).toBe(false);
+      expect(await media()).toEqual([]);
+    } finally {
+      p.spy.mockRestore();
+    }
+  });
+
+  it('out: the upload stores the copy, cannot insert its row (the conversation is gone) and removes the copy again', async () => {
+    await connect(w);
+    const [conv] = await rowsOf(w.a, sql`insert into wa_conversations (phone_e164) values ('+201012345678') returning id`);
+    const p = duringPut(() => w.a.db.execute(sql`delete from wa_conversations where id = ${conv.id}`));
+    try {
+      await expect(uploadWaMedia(w.a.conn, w.a.tenant, { conversationId: conv.id, bytes: PNG, filename: 'واجب.png' })).rejects.toMatchObject({ cause: { code: '23503' } });
+      expect(p.keys).toHaveLength(1);
+      expect(existsSync(join(w.mediaDir, p.keys[0]!))).toBe(false);
+    } finally {
+      p.spy.mockRestore();
+    }
   });
 });
 
