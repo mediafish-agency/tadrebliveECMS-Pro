@@ -49,3 +49,48 @@ describe('env: sales & marketing keys', () => {
     expect(issues({ ECMS_SECRET_KEY: KEY, ODOO_API_URL: 'https://o/x', ECMS_INSTANCE_ID: 'Prod_1' })).toEqual(['ECMS_INSTANCE_ID']);
   });
 });
+
+describe('env: Phase 5 keys (media storage, the Graph API)', () => {
+  const SPACES = {
+    MEDIA_STORAGE: 'spaces', MEDIA_S3_ENDPOINT: 'https://fra1.digitaloceanspaces.com', MEDIA_S3_REGION: 'fra1', MEDIA_S3_BUCKET: 'ecms-media',
+    MEDIA_S3_KEY: 'DO00ABCDEFGH', MEDIA_S3_SECRET: 'secret', MEDIA_CDN_BASE: 'https://ecms-media.fra1.cdn.digitaloceanspaces.com',
+  };
+
+  it('boots with none of them: local storage, the pinned Graph version', () => {
+    const e = parseEnv(BASE);
+    expect(e).toMatchObject({ MEDIA_STORAGE: 'local', WA_GRAPH_URL: 'https://graph.facebook.com', WA_GRAPH_VERSION: 'v26.0' });
+    expect(e.MEDIA_CDN_BASE).toBeUndefined();
+    expect(e.PRIVATE_MEDIA_DIR).toBeUndefined();
+  });
+
+  it('spaces needs every bucket key and the CDN; a key never without its secret', () => {
+    expect(issues(SPACES)).toEqual([]);
+    expect(issues({ MEDIA_STORAGE: 'spaces' })).toEqual(['MEDIA_S3_ENDPOINT', 'MEDIA_S3_REGION', 'MEDIA_S3_BUCKET', 'MEDIA_S3_KEY', 'MEDIA_S3_SECRET', 'MEDIA_CDN_BASE']);
+    expect(issues({ ...SPACES, MEDIA_CDN_BASE: '' })).toEqual(['MEDIA_CDN_BASE']);
+    // the keys may be written before the flip (media-setup.sh): local storage still boots
+    expect(issues({ ...SPACES, MEDIA_STORAGE: 'local' })).toEqual([]);
+    expect(issues({ MEDIA_S3_KEY: 'k' })).toEqual(['MEDIA_S3_SECRET']);
+    expect(issues({ MEDIA_S3_SECRET: 's' })).toEqual(['MEDIA_S3_KEY']);
+    expect(issues({ MEDIA_STORAGE: 's3' })).toEqual(['MEDIA_STORAGE']);
+    expect(issues({ MEDIA_S3_ENDPOINT: 'https://x/path' })).toEqual(['MEDIA_S3_ENDPOINT']);
+    expect(issues({ MEDIA_S3_BUCKET: 'Bad_Bucket' })).toEqual(['MEDIA_S3_BUCKET']);
+  });
+
+  it('https in production for the bucket, the CDN and the Graph API; a version like v26.0', () => {
+    const prod = { NODE_ENV: 'production' };
+    expect(issues({ ...prod, ...SPACES })).toEqual([]);
+    expect(issues({ ...prod, ...SPACES, MEDIA_S3_ENDPOINT: 'http://127.0.0.1:3560', MEDIA_CDN_BASE: 'http://127.0.0.1:3561' })).toEqual(['MEDIA_S3_ENDPOINT', 'MEDIA_CDN_BASE']);
+    expect(issues({ ...prod, WA_GRAPH_URL: 'http://127.0.0.1:3570' })).toEqual(['WA_GRAPH_URL']);
+    expect(issues({ WA_GRAPH_URL: 'http://127.0.0.1:3570' })).toEqual([]); // the fake Graph in development / tests
+    expect(issues({ WA_GRAPH_VERSION: '26' })).toEqual(['WA_GRAPH_VERSION']);
+  });
+
+  it('the private media root is never FILES_DIR, inside it, or around it', () => {
+    expect(issues({ DATA_DIR: '/var/lib/ecms', FILES_DIR: '/var/lib/ecms/files' })).toEqual([]);
+    expect(issues({ FILES_DIR: '/srv/files', PRIVATE_MEDIA_DIR: '/srv/files/private' })).toEqual(['PRIVATE_MEDIA_DIR']);
+    expect(issues({ FILES_DIR: '/srv/files', PRIVATE_MEDIA_DIR: '/srv/files' })).toEqual(['PRIVATE_MEDIA_DIR']);
+    expect(issues({ FILES_DIR: '/srv/private/files', PRIVATE_MEDIA_DIR: '/srv/private' })).toEqual(['PRIVATE_MEDIA_DIR']);
+    expect(issues({ FILES_DIR: '/srv/files', PRIVATE_MEDIA_DIR: '/srv/files-private' })).toEqual([]);
+    expect(issues({ DATA_DIR: '/srv/files', FILES_DIR: '/srv/files' })).toEqual(['PRIVATE_MEDIA_DIR']);
+  });
+});

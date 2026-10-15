@@ -1,3 +1,4 @@
+import { resolve, sep } from 'node:path';
 import { z } from 'zod';
 
 /** An empty value in an env file (`KEY=`) counts as not set. */
@@ -78,6 +79,30 @@ const EnvSchema = z.object({
   OTP_DELIVERY: z.enum(['off', 'log', 'odoo']).default('off'),
   /** emergency stop: no invoice is issued and no checkout starts, whatever platform_settings.billing says */
   BILLING_KILL_SWITCH: flag(false),
+
+  /* ---- Phase 5 (docs/PHASE5-PLAN.md §C, §A); every key optional: without them the deployment behaves as before ---- */
+  /**
+   * Where uploaded media live (core/storage/object-store.ts): `local` (FILES_DIR, served by Caddy — the default, today's
+   * behaviour) or `spaces` (the DigitalOcean Spaces bucket behind its CDN; needs every MEDIA_S3_* key and MEDIA_CDN_BASE).
+   */
+  MEDIA_STORAGE: z.enum(['local', 'spaces']).default('local'),
+  /** the Spaces endpoint, e.g. https://fra1.digitaloceanspaces.com (https in production) */
+  MEDIA_S3_ENDPOINT: optionalText.refine((v) => v === undefined || /^https?:\/\/[^\s/]+\/?$/.test(v), 'MEDIA_S3_ENDPOINT must be an http(s) origin'),
+  /** the bucket's region, e.g. fra1 */
+  MEDIA_S3_REGION: optionalText.refine((v) => v === undefined || /^[a-z0-9-]{2,32}$/.test(v), 'MEDIA_S3_REGION: lowercase letters, digits and -'),
+  /** the media bucket (its own: never the backups' bucket) */
+  MEDIA_S3_BUCKET: optionalText.refine((v) => v === undefined || /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(v), 'MEDIA_S3_BUCKET is not a bucket name'),
+  /** a «Limited access» key with read / write / delete on that bucket only (scripts/ops/media-setup.sh writes both) */
+  MEDIA_S3_KEY: optionalText,
+  MEDIA_S3_SECRET: optionalText,
+  /** the CDN origin public media are linked through (BootResponse.mediaBase, the renderer's mediaHref), e.g. https://<bucket>.<region>.cdn.digitaloceanspaces.com */
+  MEDIA_CDN_BASE: optionalText.refine((v) => v === undefined || /^https?:\/\/[^\s/]+\/?$/.test(v), 'MEDIA_CDN_BASE must be an http(s) origin'),
+  /** private media with local storage (the inbox's files; default DATA_DIR/private-media) — NEVER under FILES_DIR (Caddy serves that) */
+  PRIVATE_MEDIA_DIR: optionalText,
+  /** Meta's Graph API (the centers' WhatsApp Business). Fixed per deployment, never from tenant input; https in production */
+  WA_GRAPH_URL: z.string().url().default('https://graph.facebook.com'),
+  /** the pinned Graph API version (v26.0: released 2026-07-29, Meta's newest on 2026-10-15; a calendar entry before its end of life) */
+  WA_GRAPH_VERSION: z.string().regex(/^v\d{2,3}\.0$/, 'WA_GRAPH_VERSION like v26.0').default('v26.0'),
 }).superRefine((e, ctx) => {
   if (e.NODE_ENV === 'production' && !e.LMS_API_URL.startsWith('https://')) {
     ctx.addIssue({ code: 'custom', path: ['LMS_API_URL'], message: 'LMS_API_URL must be https in production' });
@@ -93,6 +118,27 @@ const EnvSchema = z.object({
   }
   if (e.ODOO_API_URL && !e.ECMS_INSTANCE_ID) {
     ctx.addIssue({ code: 'custom', path: ['ECMS_INSTANCE_ID'], message: 'ODOO_API_URL needs ECMS_INSTANCE_ID (part of every ecms_ref sent to Odoo)' });
+  }
+  // Phase 5: the media bucket and the CDN (all of them, or none, while the storage is local)
+  if (e.MEDIA_STORAGE === 'spaces') {
+    for (const key of ['MEDIA_S3_ENDPOINT', 'MEDIA_S3_REGION', 'MEDIA_S3_BUCKET', 'MEDIA_S3_KEY', 'MEDIA_S3_SECRET', 'MEDIA_CDN_BASE'] as const) {
+      if (!e[key]) ctx.addIssue({ code: 'custom', path: [key], message: `MEDIA_STORAGE=spaces needs ${key}` });
+    }
+  }
+  if (!!e.MEDIA_S3_KEY !== !!e.MEDIA_S3_SECRET) {
+    ctx.addIssue({ code: 'custom', path: [e.MEDIA_S3_KEY ? 'MEDIA_S3_SECRET' : 'MEDIA_S3_KEY'], message: 'MEDIA_S3_KEY and MEDIA_S3_SECRET go together' });
+  }
+  if (e.NODE_ENV === 'production') {
+    for (const key of ['MEDIA_S3_ENDPOINT', 'MEDIA_CDN_BASE', 'WA_GRAPH_URL'] as const) {
+      const v = e[key];
+      if (v && !v.startsWith('https://')) ctx.addIssue({ code: 'custom', path: [key], message: `${key} must be https in production` });
+    }
+  }
+  // the private media root is never served: never FILES_DIR itself, never inside it, and FILES_DIR never inside it
+  const files = resolve(e.FILES_DIR);
+  const priv = resolve(e.PRIVATE_MEDIA_DIR ?? `${e.DATA_DIR}/private-media`);
+  if (priv === files || priv.startsWith(files + sep) || files.startsWith(priv + sep)) {
+    ctx.addIssue({ code: 'custom', path: ['PRIVATE_MEDIA_DIR'], message: 'PRIVATE_MEDIA_DIR must be outside FILES_DIR (Caddy serves FILES_DIR)' });
   }
   // OTP codes, Odoo secrets and the site purge / preview keys are all derived from ECMS_SECRET_KEY (HKDF)
   const needsKey = e.OTP_DELIVERY !== 'off' ? 'OTP_DELIVERY' : e.ODOO_API_URL ? 'ODOO_API_URL' : e.SITE_DATABASE_URL ? 'SITE_DATABASE_URL' : null;
