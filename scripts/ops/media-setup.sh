@@ -44,6 +44,9 @@ read -r -p "CDN hostname [${DEFAULT_CDN}]: " CDN_HOST
 CDN_HOST=${CDN_HOST:-$DEFAULT_CDN}
 read -r -p "Access key (Limited access, this bucket only): " KEY
 read -r -s -p "Secret (hidden): " SECRET; echo
+# a paste may carry a carriage return or spaces around the value (a function: no process ever sees the secret)
+trim() { local v=${1//$'\r'/}; v=${v#"${v%%[![:space:]]*}"}; printf '%s' "${v%"${v##*[![:space:]]}"}"; }
+REGION=$(trim "$REGION"); BUCKET=$(trim "$BUCKET"); CDN_HOST=$(trim "$CDN_HOST"); KEY=$(trim "$KEY"); SECRET=$(trim "$SECRET")
 CDN_HOST=${CDN_HOST#https://}; CDN_HOST=${CDN_HOST%/}
 
 # every value ends up in env files and in the Caddyfile (pasted as Caddy reads it): only plain characters get through

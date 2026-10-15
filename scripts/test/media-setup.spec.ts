@@ -141,6 +141,13 @@ describe('scripts/ops/media-setup.sh, rehearsed', () => {
     expect(read('etc/caddy/caddy.env')).toBe('CF_API_TOKEN=cf-token-value\nECMS_MEDIA_ORIGIN=https://media.cdn.example.com\nECMS_MEDIA_CDN=https://media.cdn.example.com\n');
   });
 
+  it('a pasted value with spaces or a carriage return around it is trimmed', () => {
+    const r = run([' fra1 ', 'ecms-media\r', ' https://ecms-media.fra1.cdn.digitaloceanspaces.com/ ', ` ${KEY}`, `${SECRET}\r`]);
+    expect(r.status, r.out).toBe(0);
+    expect(read('etc/ecms/api.env')).toContain(`MEDIA_S3_KEY=${KEY}\nMEDIA_S3_SECRET=${SECRET}\nMEDIA_CDN_BASE=${CDN}\n`);
+    expect(read('etc/caddy/caddy.env')).toContain(`ECMS_MEDIA_ORIGIN=${CDN}\n`);
+  });
+
   it('refuses a bad answer before any connection', () => {
     for (const answers of [
       ['FRA1', 'ecms-media', '', KEY, SECRET], ['fra1', 'Ecms_Media', '', KEY, SECRET], ['fra1', 'ecms.media', '', KEY, SECRET],
