@@ -2528,3 +2528,89 @@ them additively (with a spec) and reports it. `commerce/otp/otp-center-route.ts`
   is not empty, so the content team creates it in /admin from docs/design/copy/help/12-whatsapp-business.md. Docs:
   WHATSAPP.md (DPIA, inventory WA1–WA13, the onboarding guide), PRIVACY.md R25–R29 + the Spaces / CDN sub-processor rows,
   PORTAL.md.
+
+## Phase 5 integration (`saas-wa-int`, the lead)
+
+From 9e9a7c4 (int b993f72 + M1 + the gate / ops fixes). Merged with `--no-ff`, in order: `int` 5355456 (S1 + the seams
+fix + docs, = production 0579f20 + docs), W1 `saas-w1-wa` ddf61b5, M2 `saas-m2-send` 8b6ad50 (d8cbbe8 + a spec fix), C1
+`saas-c1-chat` d4dfd81, P `saas-p5-privacy` 7746614, W2 `saas-w2-inbox` 59219b4 — no textual conflict anywhere (the
+expected overlaps had stayed apart: each WP sent its diff to a lead file instead of editing it).
+
+**The contract requests, all applied:**
+- `gate.int.spec.ts` combines M2's and C1's diffs (+ the assignees route): every handler pins its real answer — M1's
+  REACHED, C1's `CHAT_REACHED` (status AND code), M2's send 404 `session_not_found` past the guards and delivery 200.
+- M1's pre-send hook / `waOutbox.refresh` / `waOutbox.cancel(…, reason)` (m2-contract-m1.diff + a spec); M2 registers
+  `waAutoPreSend` with `registerWaPreSend` (no wrapped drainer, `drainWithAutoChecks` gone) and goes through
+  `refresh` / `cancel` (it no longer writes M1's stored alt format or the skip reason itself).
+- m2-contract-other.diff: the login-link controller passes `{send: body.send === true}`; `OTP_CENTER_ROUTE.resolve(…,
+  resend?: {challengeId})` in the seam, M2's cast gone (+ a controller spec).
+- `NavBadges.chatUnread` = OPEN conversations (C1's wording).
+- W1: `ReminderLastWa` / `lastWa` filled server-side (`lastWaSql`, one correlated subquery per row on
+  reminder_log_kind_student_sent_idx; the field omitted when none) and adopted by `WaSendService`; `WaWebhookSetupResult`
+  optional fields; playwright `BOTH` += `whatsapp-settings` and `chat`; `WA_TID` confirmation ids; part B gets its
+  absence fixture (the sheet's one-click send reaches «تم التسليم» through the fake's status webhooks; a second tab shows
+  the chip from `lastWa`).
+- P: `WA_HELP_PATH` = `/help/messages/whatsapp-business`; **tenant migration 0016_wa_indexes** (0015 is in production);
+  the CONTRACTS entries above; **Caddy `log_skip` for `/api/public/wa/hook/*`** — inside api.caddy's `/api/*` block (a
+  top-level route makes Caddy re-sort the hosts' handle blocks, which the Release 0 comparison would rightly flag); no
+  deploy-caddy probe: a log-only rule answers nothing different (the portal login rule is likewise unprobed). C1's
+  suggestion: stored chat text masks portal login tokens (also inbound and captions). M1's suggestion: no media object
+  left without its row (download and upload races).
+- W2: `CHAT_PATHS.assignees` + `GET /api/chat/assignees`; `NotificationsStore.refreshBadges()`; the SPA CSP's `media-src
+  'self' blob:` (common.caddy's two variants + center.caddy's fail-open copy; the pins: `SPA_CSP_RELEASE0` +
+  `SPA_CSP_MEDIA_SRC`); `BOTH` += chat; the placeholder page gone; «محادثة واتساب» on the student page.
+- Hardened without weakening: M1's outbox «131047» spec (the fake's `autoStatuses` off there: each event count waits
+  for the failure it names; the pair-spacing precondition asserted); P's retention afterAll (120 s); the portal auth
+  world accepts the CURRENT processor notice; the portal QA stack's national ids unique by construction.
+
+**Deviations / decisions:** `ReminderLastWa.sentAt` added to W1's shape (the chip's time); a `lastWa` is dropped once a
+later reminder_log row of the message exists (a wa.me send after the API one); the assignees route is `chat:reply`
+(the inventory's «GETs are chat:read» rule names its one exception); re-enabling a portal after switching it off needs
+the CURRENT processor notice (v2 since P — the p4 rule; an enabled portal stays on with v1).
+
+**Gates (2026-10-16, on saas-wa-int):** typechecks clean (shared, api, api site, web app, web site, e2e). Vitest on
+fresh throw-away `p5i` databases (`--maxWorkers=6`, CADDY_BIN set; the throw-away PLATFORM_DB migrated): **427 files
+(426 + 1 skipped), 4537 passed / 14 skipped / 0 failed**, no `it.fails`. The earlier runs found, each fixed: an
+unmigrated throw-away PLATFORM_DB (tls-ask's deny cache — the environment, not the code), the portal auth world still
+accepting processor notice v1, the portal QA stack's random national ids colliding, P's retention afterAll at the 10 s
+default; one load flake met and green alone: `portal/auth/limits.int` (the timing median). Script specs on a real Caddy
+2.11.7: **169 passed / 3 skipped** (+1: the webhook's log rule). **`npm run migrate`** from production's state (a
+throw-away platform migrated and a center provisioned by the PRODUCTION code — int's dist built for 0579f20: platform 9
+migrations = 0008, center 16 = 0015, one wa_conversations row) → this branch's `migrate.js --all`: platform unchanged (no
+platform 0009), the center 17 (0016 applied: both indexes), the row kept; the rerun a no-op; dropped. Production ng
+build: initial **985.85 kB** (986.13 before; the inbox, the settings and the sends stay lazy). e2e on this worktree's
+ports (API 3368, ecms-site 3468, fake Odoo 3568, door 4468, `ng serve` 4368; the fake Meta Graph on 3668 as the API's
+`WA_GRAPH_URL` through stack.sh's new `E2E_WA_GRAPH_URL`): the whole **`front-door` project** (center_site,
+`E2E_PORTAL_API=1`, `E2E_WA_API=1`, `E2E_CHAT_API=1`: BOTH part Bs in one run) **102 passed / 2 skipped** (center-site-seed
+without E2E_CENTER_SITE_SEED; portal-qa's WebKit test) + 1 load flake green alone (center-site-builder's «live within
+15 s», 2 / 2 alone); `chromium` (dev server) **full, pos, kiosk, receipt, marks 5 / 5**. A manual end-to-end on the
+stack with the fake Meta (a temporary spec, not committed): **10 / 10** — not listed: the boot without `whatsapp`, 404
+`wa_unavailable` / `chat_disabled`, send 409 `wa_use_link`, rows without `lastWa`, the portal code through Odoo (route
+`central`), no outbox row → listed: credentials tested + sealed, the auto-webhook verified by the fake's handshake,
+every template approved by the fake, the owner's notice, «تفعيل» with OTP + the inbox → one-click absence: the template
+(window closed), «تم التسليم» through the fake's signed status webhooks, the list's `lastWa` → a fake inbound reply opens
+the window, the next send is free text (`preview_url: false`) → the automatic absence after a sheet save (the pre-send
+re-check, reminder_log `wa_api` by no one) and `skipped:student_not_absent` when re-marked present, nothing to Meta →
+the portal code from the center's number (`route center`, `wa_otp_sends` without a code) and, the fake refusing
+(132001), Odoo with the same request (`route central`) → the chat API (list, thread, reply delivered, upload + the
+private proxy with the same bytes and `nosniff`, an inbound image stored, assignees) → on the door a real Opus voice note
+and a VP9 video play from their blobs under the production CSP, 0 console errors → «إيقاف» → `wa_optouts`, the next
+send 409 `wa_opted_out` → unlisted again: exactly as before. Every database made for these runs was dropped.
+
+**Production (the next deploy of int after this branch merges):**
+1. **Migrations:** tenant **0016_wa_indexes** only (two partial indexes, `IF NOT EXISTS`, SHARE on wa_messages /
+   wa_outbox — empty in production); no platform migration (0008 is the latest). `scripts/deploy.sh` runs it.
+2. **Env:** nothing new (wa-0's keys: `WA_GRAPH_URL` default https://graph.facebook.com, `WA_GRAPH_VERSION` v26.0;
+   `ECMS_SECRET_KEY`, already set, seals the centers' tokens; `MEDIA_STORAGE` stays local).
+3. **Caddy:** api.caddy (the webhook's `log_skip`) and common.caddy + center.caddy (`media-src 'self' blob:`) →
+   `scripts/deploy-caddy.sh --dry-run`, then for real, after the app deploy; then the usual browser check of demo (0
+   console errors under the real CSP).
+4. **The zero-change invariant with the platform's `whatsapp` list empty** (checked by the gate spec, the e2e
+   invariants and the manual run): the boot carries no `whatsapp` / `mediaBase`; `/api/whatsapp/**` 404
+   `wa_unavailable`, `/api/chat/**` 404 `chat_disabled`; the reminder lists and the sheets answer the same JSON
+   (`lastWa` left out); no menu item, settings section, permission rows, student-page button or chip; portal codes
+   through Odoo (`route central`); the WhatsApp sweep reads the empty platform `wa_routes` once every 30 s. What
+   changes for EVERY center regardless: the SPA's CSP gains `media-src 'self' blob:` (after deploy-caddy); P's portal
+   notices v2 — a portal-enabled center's guardians see the privacy notice again (403 `portal_notice_required` until
+   they accept: the demo pilot only), and a center switching its portal back on accepts processor notice v2; the help
+   article is in the seed only (production's CMS is not empty: the content team publishes it).
