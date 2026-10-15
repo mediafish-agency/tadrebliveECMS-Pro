@@ -14,8 +14,11 @@
  *   DELETE contacts/:id            portal:access  204 (404 not_found)
  *   POST   blocks                  portal:access  PortalBlockCreate → PortalBlockDto (idempotent)
  *   DELETE blocks/:id              portal:access  204 (404 not_found)
- * Teacher-limited users never pass (canManagePortal / canManagePortalAccess: 403 forbidden). Every change is audited;
- * the writes are untagged (a read_only center refuses them with 402, like every staff write).
+ * Teacher-limited users never pass (canManagePortal / canManagePortalAccess: 403 forbidden). Every change is audited.
+ * read_only (the guardians keep reading there): what only takes access AWAY stays open — @AllowReadOnly on a block, on
+ * removing a contact and on PUT settings, which then saves only a change that narrows (saveSettings: 402
+ * subscription_read_only for one that opens anything); what gives access (a contact, an unblock, the processor notice)
+ * is untagged: 402 like every staff write (review R2).
  */
 import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, ParseIntPipe, Post, Put } from '@nestjs/common';
 import {
@@ -23,7 +26,8 @@ import {
   type PortalBlockDto, type PortalContactDto, type PortalSettingsDto, type PortalStudentAccessDto,
 } from '@ecms/shared';
 import type { z } from 'zod';
-import { Can, PortalStaff } from '../../auth/decorators.js';
+import { AllowReadOnly, Can, PortalStaff } from '../../auth/decorators.js';
+import { accessModeOf } from '../../auth/subscription-access.js';
 import { OtpService } from '../../commerce/otp/otp.service.js';
 import { getSetting } from '../../commerce/settings/platform-settings.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
@@ -63,10 +67,12 @@ export class PortalAdminController {
   }
 
   @Can('portal:manage')
+  @AllowReadOnly()
   @Put('settings')
   async saveSettings(@Body(new ZodPipe(PortalSettingsWriteSchema)) body: z.infer<typeof PortalSettingsWriteSchema>): Promise<PortalSettingsDto> {
     const u = managerOnly();
-    return saveSettings(currentTenant().id, body, { userId: u.id }, await this.env());
+    const t = currentTenant();
+    return saveSettings(t.id, body, { userId: u.id, readOnly: accessModeOf(t) === 'read_only', isOwner: u.isOwner }, await this.env());
   }
 
   @Can('portal:manage')
@@ -98,6 +104,7 @@ export class PortalAdminController {
   }
 
   @Can('portal:access')
+  @AllowReadOnly()
   @Delete('contacts/:id')
   @HttpCode(204)
   async removeContact(@Param('id', ParseIntPipe) id: number): Promise<void> {
@@ -106,6 +113,7 @@ export class PortalAdminController {
   }
 
   @Can('portal:access')
+  @AllowReadOnly()
   @Post('blocks')
   @HttpCode(200)
   block(@Body(new ZodPipe(PortalBlockCreateSchema)) body: z.infer<typeof PortalBlockCreateSchema>): Promise<PortalBlockDto> {

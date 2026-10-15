@@ -30,7 +30,7 @@ describe('OTP codes', () => {
 });
 
 describe('send limits and budgets', () => {
-  it('per phone: 3 sends in 15 minutes, 6 a day (every purpose together)', () => {
+  it('per phone: 3 sends in 15 minutes, 6 a day (counted per phone group: otp.service.ts countSends)', () => {
     expect(otpSendDecision('signup', { ...zero, phone15m: 2, phoneDay: 2 }, OTP)).toEqual({ ok: true, budgetAlert: false });
     expect(otpSendDecision('signup', { ...zero, phone15m: 3, phoneDay: 3 }, OTP)).toEqual({ ok: false, code: 'otp_rate_limited' });
     expect(otpSendDecision('find_center', { ...zero, phone15m: 0, phoneDay: OTP_LIMITS.perPhonePerDay }, OTP)).toEqual({ ok: false, code: 'otp_rate_limited' });

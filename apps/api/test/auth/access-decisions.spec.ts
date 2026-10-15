@@ -76,18 +76,14 @@ const WRITES_REFUSED_IN_READ_ONLY: Record<string, string> = {
   'DELETE /api/website/media/:id': 'website media',
   'PUT /api/website/teachers/:id': "a teacher's public profile",
   'PUT /api/website/groups/:id': "a group's public page",
-  // «بوابة الطلاب وأولياء الأمور» (Phase 4, p4-0's skeletons; A6 / A7 bodies): the staff's portal management is closed
-  // while the center is read_only. The guardians' own routes (/api/portal/**) are not staff routes: the portal gate
-  // (PortalAuthGuard) decides them — open in read_only, closed (404 portal_disabled) in billing_only.
-  'PUT /api/portal-admin/settings': 'portal settings',
+  // «بوابة الطلاب وأولياء الأمور» (Phase 4, p4-0's skeletons; A6 / A7 bodies): what GIVES access is closed while the
+  // center is read_only (what takes it away is @AllowReadOnly below: review R2). The guardians' own routes
+  // (/api/portal/**) are not staff routes: the portal gate (PortalAuthGuard) decides them — open in read_only, closed
+  // (404 portal_disabled) in billing_only.
   'POST /api/portal-admin/settings/accept-notice': 'the processor notice',
   'POST /api/portal-admin/contacts': 'a second guardian',
-  'DELETE /api/portal-admin/contacts/:id': 'a second guardian',
-  'POST /api/portal-admin/blocks': 'a portal block',
   'DELETE /api/portal-admin/blocks/:id': 'a portal block',
   'POST /api/portal-admin/links': 'a portal login link',
-  'DELETE /api/portal-admin/sessions': "every portal session (a guardian's sign-in)",
-  'DELETE /api/portal-admin/sessions/:identityId': "a phone's portal sessions",
 };
 
 /**
@@ -109,8 +105,16 @@ const READ_ONLY_SAFE = [
   'POST /api/refunds/preview',
 ];
 
-/** The user's own state: open in read_only. */
+/**
+ * The user's own state: open in read_only. And the portal's writes that only take access AWAY (review R2: the guardians
+ * keep reading in read_only, so the center keeps every way to stop them — PUT settings saves only a narrowing there).
+ */
 const ALLOW_READ_ONLY = [
+  'DELETE /api/portal-admin/contacts/:id',
+  'POST /api/portal-admin/blocks',
+  'DELETE /api/portal-admin/sessions',
+  'DELETE /api/portal-admin/sessions/:identityId',
+  'PUT /api/portal-admin/settings',
   'DELETE /api/notifications/:id',
   'POST /api/notifications/:id/read',
   'POST /api/notifications/read-all',

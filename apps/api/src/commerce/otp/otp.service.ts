@@ -74,15 +74,23 @@ type SendStep =
   | { blocked: 'otp_invalid' | 'otp_expired' | 'otp_resend_too_soon' | 'otp_rate_limited' | 'otp_budget_exhausted'; retryAfterSec?: number; used?: number }
   | { id: string; sendCount: number; budgetAlert: boolean; counts: OtpSendCounts };
 
-/** Σ send_count per window (one query; the windows are anchored on created_at, see otp-policy.ts). */
+/**
+ * Σ send_count per window (one query; the windows are anchored on created_at, see otp-policy.ts). The PHONE windows
+ * count the purpose's phone group (phoneScopeOf): the portal's sends of this center only, or signup + find-center
+ * together — never one another's, so code requests on one center's portal (anyone may post them, for any number) can
+ * never use up that number's codes on another center or for signup / «find my center».
+ */
 async function countSends(tx: PlatformConn, purpose: OtpPurpose, ph: string, ih: string | null, tenantId: number | null, now: Date): Promise<OtpSendCounts> {
   const day = cairoToday(now);
   const ipPurposes = sql.join(ipGroupOf(purpose).map((p) => sql`${p}`), sql`, `);
   const sameTenant = purpose === 'portal_login' ? sql`and tenant_id is not distinct from ${tenantId}::int` : sql``;
+  const phoneScope = purpose === 'portal_login'
+    ? sql`purpose = 'portal_login' and tenant_id is not distinct from ${tenantId}::int`
+    : sql`purpose <> 'portal_login'`;
   const r = await tx.execute(sql`
     select
-      coalesce(sum(send_count) filter (where phone_hash = ${ph} and created_at > ${now}::timestamptz - interval '15 minutes'), 0)::int as phone15m,
-      coalesce(sum(send_count) filter (where phone_hash = ${ph}), 0)::int as "phoneDay",
+      coalesce(sum(send_count) filter (where phone_hash = ${ph} and ${phoneScope} and created_at > ${now}::timestamptz - interval '15 minutes'), 0)::int as phone15m,
+      coalesce(sum(send_count) filter (where phone_hash = ${ph} and ${phoneScope}), 0)::int as "phoneDay",
       coalesce(sum(send_count) filter (where ${ih}::text is not null and ip_hash = ${ih} and purpose in (${ipPurposes})
         and created_at > ${now}::timestamptz - interval '1 hour'), 0)::int as "ipHour",
       coalesce(sum(send_count) filter (where purpose = ${purpose} ${sameTenant}

@@ -133,16 +133,16 @@ POST    /api/platform/tenants/:id/migrate  platform  can=tenant:provision  Tenan
 POST    /api/platform/tenants/:id/retry  platform  can=tenant:provision  TenantsController.retry
 GET     /api/platform/tenants/:id/status  platform  can=tenant:read  TenantsController.status
 POST    /api/platform/tenants/:id/suspend  platform  can=tenant:provision  TenantsController.suspend
-POST    /api/portal-admin/blocks  tenant  can=portal:access  portal="staff"  PortalAdminController.block
+POST    /api/portal-admin/blocks  tenant  can=portal:access  access="read_only"  portal="staff"  PortalAdminController.block
 DELETE  /api/portal-admin/blocks/:id  tenant  can=portal:access  portal="staff"  PortalAdminController.unblock
 POST    /api/portal-admin/contacts  tenant  can=portal:access  portal="staff"  PortalAdminController.addContact
-DELETE  /api/portal-admin/contacts/:id  tenant  can=portal:access  portal="staff"  PortalAdminController.removeContact
+DELETE  /api/portal-admin/contacts/:id  tenant  can=portal:access  access="read_only"  portal="staff"  PortalAdminController.removeContact
 POST    /api/portal-admin/links  tenant  can=portal:access  portal="staff"  PortalLinksAdminController.createLink
-DELETE  /api/portal-admin/sessions  tenant  can=portal:manage  portal="staff"  PortalLinksAdminController.endAll
+DELETE  /api/portal-admin/sessions  tenant  can=portal:manage  access="read_only"  portal="staff"  PortalLinksAdminController.endAll
 GET     /api/portal-admin/sessions  tenant  can=portal:access  portal="staff"  PortalLinksAdminController.sessions
-DELETE  /api/portal-admin/sessions/:identityId  tenant  can=portal:access  portal="staff"  PortalLinksAdminController.endIdentity
+DELETE  /api/portal-admin/sessions/:identityId  tenant  can=portal:access  access="read_only"  portal="staff"  PortalLinksAdminController.endIdentity
 GET     /api/portal-admin/settings  tenant  can=portal:access  portal="staff"  PortalAdminController.settings
-PUT     /api/portal-admin/settings  tenant  can=portal:manage  portal="staff"  PortalAdminController.saveSettings
+PUT     /api/portal-admin/settings  tenant  can=portal:manage  access="read_only"  portal="staff"  PortalAdminController.saveSettings
 POST    /api/portal-admin/settings/accept-notice  tenant  can=portal:manage  portal="staff"  PortalAdminController.acceptNotice
 GET     /api/portal-admin/students/:id  tenant  can=portal:access  portal="staff"  PortalAdminController.student
 GET     /api/portal/auth/config  tenant  public  portal="public"  PortalPublicController.config

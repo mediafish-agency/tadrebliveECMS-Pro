@@ -3,7 +3,7 @@
  *  - a linked and an unknown phone get the SAME answer (status, body shape, headers) in the same time — also when the
  *    access rule answers slower for a linked phone (the timing floor), and for every error (rate limit, lock, budget);
  *  - every limit is counted in the DB and survives a restart (a new app: the in-memory throttles are gone):
- *    3 codes / 15 min and 6 / day per phone, 60 / hour per ip (the OTP service), the center's daily cap, 5 checks per
+ *    3 codes / 15 min and 6 / day per phone and center, 60 / hour per ip (the OTP service), the center's daily cap, 5 checks per
  *    code, 10 failures an hour lock the phone for an hour (known or unknown phone alike), 60 failed checks an hour lock
  *    an ip, 30 link redemptions an hour per ip.
  */
@@ -127,12 +127,13 @@ describe.skipIf(!w.up)('limits counted in the DB (they survive a restart)', () =
     await resetCounters(w);
   });
 
-  it('per phone: 3 codes in 15 minutes, 6 a day — across centers and a restart', async () => {
+  it('per phone and center: 3 codes in 15 minutes, 6 a day — across a restart (another center counts its own: review R1)', async () => {
     for (let i = 0; i < 3; i++) expect((await request(PHONES.G1)).status).toBe(200);
     expect((await request(PHONES.G1)).body).toMatchObject({ code: 'otp_rate_limited' });
     await w.restart();
     expect((await request(PHONES.G1)).body).toMatchObject({ code: 'otp_rate_limited' });
-    expect((await w.call('POST', API_REQUEST, { center: w.c2, body: { phone: PHONES.G1 } })).body).toMatchObject({ code: 'otp_rate_limited' });
+    expect((await w.call('POST', API_REQUEST, { center: w.c2, body: { phone: PHONES.G1 } })).status).toBe(200);
+    await platformDb().execute(sql`delete from otp_challenges where tenant_id = ${w.c2.tenant.id}`);
     // 20 minutes later: 3 more, then the day's 6 are used
     await platformDb().execute(sql`update otp_challenges set created_at = created_at - interval '20 minutes', last_sent_at = last_sent_at - interval '20 minutes'`);
     for (let i = 0; i < 3; i++) expect((await request(PHONES.G1)).status).toBe(200);

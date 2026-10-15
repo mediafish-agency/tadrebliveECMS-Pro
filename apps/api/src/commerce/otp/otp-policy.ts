@@ -3,7 +3,9 @@
  * per-purpose budgets (counted in the DB by otp.service.ts, so they survive a restart), the resend cooldown, the
  * verification checks and the SMS text.
  *  - a code is 6 digits from crypto.randomInt; only its HMAC is stored;
- *  - per phone: 3 sends / 15 min and 6 / day (every purpose together);
+ *  - per phone: 3 sends / 15 min and 6 / day — signup and find-center together; the portal's per center, apart from
+ *    them (otp.service.ts countSends: a portal is public on every center host, so its requests must never use up a
+ *    number's codes on another center or for signup);
  *  - per ip hash: 20 / hour for signup and find-center, 60 / hour for the portal (carrier NAT);
  *  - per purpose and Cairo day: `platform_settings.otp.budgets` (the portal's per center); an alert at alertAtPct and a
  *    hard stop at 100 %, so portal traffic can never starve signups;
