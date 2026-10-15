@@ -3,8 +3,9 @@
  * real local Postgres (docker :5433): ONE throw-away center database `ecms_t_pv1_<run>`, migrated with the real tenant
  * migrations (0014 included), dropped at the end. Every rule at its boundary (a row just past it goes, one just inside
  * stays): the access log (180 days), the auth attempts (2 days — and that 2 days covers every window A6 reads), the login
- * links (7 days after use / expiry, a superseded link included), the dead refresh families (7 days after death; every
- * row of a LIVE family kept, and reuse detection still ends a family on an old token after the purge), the idle
+ * links (7 days after use / expiry, a superseded link included), the dead refresh families (7 days after death; a LIVE
+ * family's superseded rows kept for 30 days — the final follow-up's Q4 —, and reuse detection still ends a family on a
+ * token superseded within them, while an older one is an unknown token that leaves the family alone), the idle
  * identities (12 months, only once nothing refers to them; never one with a session), the center's contacts and blocks
  * untouched; the bounds (batch size, batches per run, the time budget, the next run finishing), idempotency, and a batch
  * meeting a lock giving up without stopping the other tables. Skipped when the database is not reachable.
@@ -172,12 +173,13 @@ describe.skipIf(!up)('portal retention (integration)', () => {
     expect([usedOld, expiredOld, superseded].some((id) => [usedRecent, expiredRecent, live, justUsed].includes(id))).toBe(false);
   });
 
-  it('R22 sessions: a dead family goes 7 days after its death; every row of a live family stays, revoked and expired ones included', async () => {
+  it('R22 sessions: a dead family goes 7 days after its death; a live family keeps its rows superseded within 30 days (Q4: older ones go)', async () => {
     const i = await identity({ lastLoginAt: ago(100) });
-    // a live family: rotated twice, its first row long expired and revoked — reuse detection needs them all
+    // a live family: rotated twice; its first row superseded 70 days ago goes (Q4), the second (20 days) stays —
+    // reuse detection looks those up
+    await session(i.id, 'live.v0', { issuedAt: ago(100), revokedAt: ago(70) }); // superseded 70 days ago
     const live = [
-      await session(i.id, 'live.v0', { issuedAt: ago(100), revokedAt: ago(70) }), // expired 40 days ago
-      await session(i.id, 'live.v0', { issuedAt: ago(70), revokedAt: ago(20) }), // expired 10 days ago
+      await session(i.id, 'live.v0', { issuedAt: ago(70), revokedAt: ago(20) }), // superseded 20 days ago (expired 10)
       await session(i.id, 'live.v0', { issuedAt: ago(20) }), // live for 40 more days
     ];
     // signed out 8 days ago (every row revoked) → gone; 6 days ago → kept for now
@@ -190,20 +192,20 @@ describe.skipIf(!up)('portal retention (integration)', () => {
     // a row revoked AFTER it expired (a refresh with an expired token revokes it): dead since its expiry, 10 days ago
     await session(i.id, 'late.v0', { issuedAt: ago(70), revokedAt: ago(1) });
     const r = await purge();
-    expect(r).toMatchObject({ sessions: 4, identities: 0, done: true });
+    expect(r).toMatchObject({ sessions: 5, identities: 0, done: true });
     expect(await ids('portal_sessions')).toEqual([...live, ...out6, ...exp3]);
     // a week later: out6 and exp3 have been dead for 7 days; the live family is still live
     expect(await purge(later(7))).toMatchObject({ sessions: 2, identities: 0 });
     expect(await ids('portal_sessions')).toEqual(live);
   });
 
-  it('R22 reuse detection after the purge: an old token of a live family still ends the family; once dead and past the grace the family goes', async () => {
+  it('R22 reuse detection after the purge: a token of a live family superseded within 30 days still ends the family; once dead and past the grace the family goes', async () => {
     const i = await identity({ lastLoginAt: ago(40) });
     let clock = ago(40);
     const store = new SqlRefreshStore(pool);
     const rt = new RefreshTokens(store, () => clock, PORTAL_REFRESH_TTL_MS);
     const first = await rt.issue(i.id, {}, 'fam.v0');
-    clock = ago(30);
+    clock = ago(29);
     const second = await rt.rotate(first.token);
     clock = ago(1);
     const third = await rt.rotate(second.ok ? second.token : '');
@@ -213,15 +215,59 @@ describe.skipIf(!up)('portal retention (integration)', () => {
     expect(await purge()).toMatchObject({ sessions: 0 });
     expect(await count('portal_sessions')).toBe(3);
 
-    // the thief presents the first (rotated 30 days ago) token: the whole family ends
+    // the thief presents the first (rotated 29 days ago) token: the whole family ends
     clock = NOW;
     expect(await rt.rotate(first.token)).toEqual({ ok: false, reason: 'reused' });
     expect(await count('portal_sessions', 'revoked_at is null')).toBe(0);
-    // dead now, kept for the grace, gone after it
-    expect(await purge(later(6))).toMatchObject({ sessions: 0 });
-    expect(await purge(later(7.01))).toMatchObject({ sessions: 3 });
+    // dead now, kept for the grace — but the row superseded 29 days ago passes its 30 days meanwhile (Q4) — gone after it
+    expect(await purge(later(6))).toMatchObject({ sessions: 1 });
+    expect(await purge(later(7.01))).toMatchObject({ sessions: 2 });
     clock = later(7.02);
     expect(await rt.rotate(first.token)).toEqual({ ok: false, reason: 'invalid' });
+  });
+
+  it('R22 (final follow-up Q4) a LIVE family\'s superseded rows go 30 days after they were rotated; presenting one then is an unknown token: refused, the family untouched', async () => {
+    const i = await identity({ lastLoginAt: ago(40) });
+    let clock = ago(40);
+    const rt = new RefreshTokens(new SqlRefreshStore(pool), () => clock, PORTAL_REFRESH_TTL_MS);
+    const first = await rt.issue(i.id, {}, 'q4.v0');
+    clock = ago(31);
+    const second = await rt.rotate(first.token); // the first rotated 31 days ago
+    clock = ago(29);
+    const third = await rt.rotate(second.ok ? second.token : ''); // the second 29 days ago
+    clock = ago(1);
+    const fourth = await rt.rotate(third.ok ? third.token : '');
+    expect(fourth.ok).toBe(true);
+    expect(PORTAL_RETENTION.supersededSessionDays).toBe(30);
+    // the family is live: only the row superseded more than 30 days ago goes
+    expect(await purge()).toMatchObject({ sessions: 1 });
+    expect(await count('portal_sessions')).toBe(3);
+    expect(await count('portal_sessions', 'revoked_at is null')).toBe(1);
+    clock = NOW;
+    // the purged token is unknown now: refused as invalid, and the device's family goes on
+    expect(await rt.rotate(first.token)).toEqual({ ok: false, reason: 'invalid' });
+    expect(await count('portal_sessions', 'revoked_at is null')).toBe(1);
+    // a superseded row younger than 30 days still ends the family when presented (reuse detection)
+    expect(await rt.rotate(second.ok ? second.token : '')).toEqual({ ok: false, reason: 'reused' });
+    expect(await count('portal_sessions', 'revoked_at is null')).toBe(0);
+  });
+
+  it('R22 (Q4) a live family keeps its live row whatever its age, and the family\'s sign-in time and device label survive the purge', async () => {
+    const i = await identity({ lastLoginAt: ago(100) });
+    // signed in 100 days ago, refreshed every few weeks: only its last row is live
+    const rows = [
+      await session(i.id, 'old.v0', { issuedAt: ago(100), revokedAt: ago(70) }),
+      await session(i.id, 'old.v0', { issuedAt: ago(70), revokedAt: ago(40) }),
+      await session(i.id, 'old.v0', { issuedAt: ago(40), revokedAt: ago(10) }),
+      await session(i.id, 'old.v0', { issuedAt: ago(10) }),
+    ];
+    await q(`update portal_sessions set created_at = $1 where family_id = 'old.v0'`, [iso(ago(100))]); // every row carries the sign-in time
+    expect(await purge()).toMatchObject({ sessions: 2 });
+    expect(await ids('portal_sessions')).toEqual(rows.slice(2));
+    const left = await q<{ created_at: Date; device_label: string }>(`select created_at, device_label from portal_sessions order by id`);
+    expect(left.map((r) => [new Date(r.created_at).toISOString(), r.device_label])).toEqual([[iso(ago(100)), 'Chrome على Android'], [iso(ago(100)), 'Chrome على Android']]);
+    // idempotent
+    expect(await purge()).toMatchObject({ sessions: 0 });
   });
 
   it('R23 identities: an active one idle for 12 months goes once no session, access-log row or login link refers to it; never one with a live session', async () => {
@@ -344,7 +390,8 @@ describe.skipIf(!up)('portal retention (integration)', () => {
       links: await q('select * from portal_login_links order by id'),
     });
     const r1 = await purge();
-    expect(r1).toEqual({ accessLog: 1, authAttempts: 1, loginLinks: 1, sessions: 1, identities: 0, done: true });
+    // sessions: the dead family d (9 days) and b's row superseded 40 days ago (Q4)
+    expect(r1).toEqual({ accessLog: 1, authAttempts: 1, loginLinks: 1, sessions: 2, identities: 0, done: true });
     const after1 = await snapshot();
     expect(await purge()).toEqual({ accessLog: 0, authAttempts: 0, loginLinks: 0, sessions: 0, identities: 0, done: true });
     expect(await snapshot()).toEqual(after1);

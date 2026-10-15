@@ -8,13 +8,18 @@
  *                              never shortens a limit;
  *   R21 portal_login_links     links used or expired more than PORTAL_LIMITS.loginLinkRetentionDays (7) ago (a link
  *                              superseded by a newer one had its expires_at set to that moment, so it ages out too);
- *   R22 portal_sessions        the rows of DEAD refresh families only, PORTAL_RETENTION.deadSessionDays (7) after the
+ *   R22 portal_sessions        the rows of DEAD refresh families, PORTAL_RETENTION.deadSessionDays (7) after the
  *                              family died. A family is one device's sign-in; it dies when its last row is revoked
  *                              (logout, reuse detection, «تسجيل الخروج من الأجهزة الأخرى», a staff revocation, the
- *                              5-device cap) or expires (60 days without a refresh) — a dead family never comes back
- *                              (a new sign-in is a new family). The revoked rows of a LIVE family are never touched:
- *                              presenting one of them is how reuse detection (auth/refresh-tokens.ts) spots a stolen
- *                              token and ends the family;
+ *                              5-device cap, the center switching the portal off) or expires (60 days without a
+ *                              refresh) — a dead family never comes back (a new sign-in is a new family). And the
+ *                              superseded (rotated) or expired rows of a LIVE family PORTAL_RETENTION.
+ *                              supersededSessionDays (30) after they were superseded (Phase 4 final follow-up Q4: a
+ *                              guardian who keeps coming leaves ~2 rows a day, which were never purged). Presenting a
+ *                              younger superseded row is how reuse detection (auth/refresh-tokens.ts) spots a stolen
+ *                              token and ends the family; a purged one is an unknown token — refused as invalid, the
+ *                              family untouched (a token stolen more than 30 days before its use). The live row (and
+ *                              with it the family's sign-in time and device label, carried by every row) always stays;
  *   R23 portal_identities      an ACTIVE identity whose last sign-in is older than PORTAL_RETENTION.idleIdentityMonths
  *                              (12) AND that nothing refers to any more: no portal_sessions row at all (so never one
  *                              with a live session, nor one inside its dead family's grace), no portal_access_log row
@@ -50,6 +55,8 @@ export const PORTAL_RETENTION = {
   loginLinkDays: PORTAL_LIMITS.loginLinkRetentionDays,
   /** R22: after the refresh family died (its last row revoked or expired) */
   deadSessionDays: 7,
+  /** R22 (Q4): a live family's superseded / expired row, after it was superseded */
+  supersededSessionDays: 30,
   /** R23: since the identity's last sign-in, once nothing refers to it */
   idleIdentityMonths: 12,
   /** rows deleted by one statement */
@@ -96,6 +103,7 @@ function batches(now: Date): { table: Table; batch: (n: number) => SQL }[] {
   const attemptsBefore = at(daysBefore(now, PORTAL_RETENTION.authAttemptDays));
   const linksBefore = at(daysBefore(now, PORTAL_RETENTION.loginLinkDays));
   const familiesBefore = at(daysBefore(now, PORTAL_RETENTION.deadSessionDays));
+  const supersededBefore = at(daysBefore(now, PORTAL_RETENTION.supersededSessionDays));
   const idleBefore = at(monthsBefore(now, PORTAL_RETENTION.idleIdentityMonths));
   const logBefore = at(daysBefore(now, PORTAL_RETENTION.accessLogDays));
   return [
@@ -113,15 +121,18 @@ function batches(now: Date): { table: Table; batch: (n: number) => SQL }[] {
           select id from portal_login_links where least(used_at, expires_at) < ${linksBefore} limit ${n})`,
     },
     {
-      // a row is dead from its revocation or its expiry, whichever came first; a family from its last row's death.
-      // A live row (not revoked, expiring after now) keeps its whole family: max() is then in the future.
+      // a row is dead from its revocation or its expiry, whichever came first (least() skips a null revoked_at); a
+      // family from its last row's death. A dead family goes whole after deadSessionDays; any family's row once it has
+      // been dead for supersededSessionDays — a live row (not revoked, expiring after now) never: its least() is then
+      // in the future, and so is its family's max().
       table: 'sessions',
       batch: (n) => sql`
         delete from portal_sessions where id in (
           select s.id from portal_sessions s
-          where s.family_id in (
-            select family_id from portal_sessions group by family_id
-            having max(least(revoked_at, expires_at)) < ${familiesBefore})
+          where least(s.revoked_at, s.expires_at) < ${supersededBefore}
+             or s.family_id in (
+               select family_id from portal_sessions group by family_id
+               having max(least(revoked_at, expires_at)) < ${familiesBefore})
           order by s.id limit ${n})`,
     },
     {
