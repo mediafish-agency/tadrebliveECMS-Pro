@@ -2,7 +2,7 @@ import { Logger, Module, type OnModuleDestroy, type OnModuleInit } from '@nestjs
 import { OTP_CENTER_ROUTE } from '../../commerce/otp/otp-center-route.js';
 import type { TenantConn, TenantRecord } from '../../db/types.js';
 import { registerWaAutoHooks } from '../contracts.js';
-import { drainWaCenter } from '../core/index.js';
+import { drainWaCenter, type WaDrainOptions } from '../core/index.js';
 import { registerWaDrainer } from '../core/wa-wake.js';
 import { waAutoHookImpl, waAutoPreSend } from './wa-auto.js';
 import { WaOtpCenterRoute } from './wa-otp-route.js';
@@ -15,11 +15,11 @@ const log = new Logger('WaSend');
  * never claims an automatic send that was not checked against the data now. Interim: M1 has no pre-send hook; this wraps
  * the drainer M1 registered with wa-wake.ts (the M2 report's contract request asks M1 for `registerWaPreSend`).
  */
-export async function drainWithAutoChecks(db: TenantConn, tenant: TenantRecord): ReturnType<typeof drainWaCenter> {
+export async function drainWithAutoChecks(db: TenantConn, tenant: TenantRecord, o?: WaDrainOptions): ReturnType<typeof drainWaCenter> {
   await waAutoPreSend(db, tenant).catch((e: unknown) => {
     log.warn({ msg: 'automatic sends not checked', tenant: tenant.slug, err: e instanceof Error ? e.message.split('\n')[0] : String(e) });
   });
-  return drainWaCenter(db, tenant);
+  return drainWaCenter(db, tenant, o);
 }
 
 /**
@@ -37,7 +37,7 @@ export async function drainWithAutoChecks(db: TenantConn, tenant: TenantRecord):
 export class WaSendModule implements OnModuleInit, OnModuleDestroy {
   onModuleInit(): void {
     registerWaAutoHooks(waAutoHookImpl);
-    registerWaDrainer(drainWithAutoChecks);
+    registerWaDrainer((db, tenant) => drainWithAutoChecks(db, tenant));
   }
 
   onModuleDestroy(): void {
