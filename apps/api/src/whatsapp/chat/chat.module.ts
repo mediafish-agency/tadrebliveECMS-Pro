@@ -1,7 +1,7 @@
 import { Module, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { registerChatUnreadBadge } from '../contracts.js';
-import { onWaCoreEvent } from '../core/index.js';
-import { chatUnreadBadge, onCoreEvent } from './chat-live.js';
+import { onWaConfigChanged, onWaCoreEvent } from '../core/index.js';
+import { chatUnreadBadge, onConfigChanged, onCoreEvent } from './chat-live.js';
 import { ChatController } from './chat.controller.js';
 
 /**
@@ -15,16 +15,15 @@ import { ChatController } from './chat.controller.js';
   controllers: [ChatController],
 })
 export class ChatModule implements OnModuleInit, OnModuleDestroy {
-  private off: (() => void) | null = null;
+  private readonly off: (() => void)[] = [];
 
   onModuleInit(): void {
     registerChatUnreadBadge(chatUnreadBadge);
-    this.off = onWaCoreEvent(onCoreEvent);
+    this.off.push(onWaCoreEvent(onCoreEvent), onWaConfigChanged(onConfigChanged));
   }
 
   onModuleDestroy(): void {
-    this.off?.();
-    this.off = null;
+    for (const off of this.off.splice(0)) off();
     registerChatUnreadBadge(null);
   }
 }

@@ -7,7 +7,9 @@
  *           fetches the delta. Kinds: `message` (a new message in c, inbound or sent; an inbound media object stored or
  *           given up), `status` (an outbound message's status moved), `read` (unread cleared), `assign`, `state` (closed /
  *           reopened / opted out or back in), `deleted`.
- *   core    onWaCoreEvent (M1, after its commit): inbound → `message` + the badge; status → `status`; media → `message`.
+ *   core    onWaCoreEvent (M1, after its commit): inbound → `message` + the badge; status → `status`; media → `message`;
+ *           onWaConfigChanged (a save / pause / template change): the badge's cache dropped + a hint (the inbox may have
+ *           been switched on or off).
  *   badge   NavBadges.chatUnread (registerChatUnreadBadge, whatsapp/contracts.ts): the OPEN conversations with unread
  *           inbound messages, while the center's inbox is on (wa-state.ts `chat`; else null = no badge). Cached 30 s per
  *           center with the other menu badges (badge-cache.ts cachedBadge, scope `chat`; −1 = the inbox is off), dropped
@@ -51,6 +53,11 @@ function chatBadgeChangedNow(tenantId: number): void {
   } catch {
     // best effort
   }
+}
+
+/** A center's connection changed (M1's onWaConfigChanged: a save — the inbox switched on / off —, a pause…): the badge again. */
+export function onConfigChanged(tenantId: number): void {
+  chatBadgeChangedNow(tenantId);
 }
 
 /** M1's after-commit events → the stream (see the file comment). */
