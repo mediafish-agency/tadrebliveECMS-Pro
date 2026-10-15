@@ -159,9 +159,6 @@
 }
 
 .day {
-  position: sticky;
-  inset-block-start: 4px;
-  z-index: 1;
   display: flex;
   justify-content: center;
   margin-block: var(--ecms-space-3) var(--ecms-space-1);

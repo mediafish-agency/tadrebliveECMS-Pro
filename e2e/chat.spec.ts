@@ -466,6 +466,15 @@ test.describe('A. the inbox (the stand-in API)', () => {
     expect(raw).toContain('name="caption"');
     expect(raw).toContain('الخطة الأسبوعية');
     expect(raw).toMatch(/name="clientKey"\r\n\r\n[A-Za-z0-9_-]{16,64}/);
+    // a large photo is compressed here first: ≤ 1600 px, re-encoded as JPEG (the metadata dropped)
+    const photo = png(2400, 1800, (x, y) => [(x * 7) % 256, (y * 5) % 256, ((x + y) * 3) % 256, 255]);
+    await page.getByTestId(W2.file).setInputFiles({ name: 'واجب.png', mimeType: 'image/png', buffer: photo });
+    await expect(page.getByTestId(W2.fileChip)).toContainText('واجب.jpg');
+    await page.getByTestId(CHAT_TID.send).click();
+    await expect.poll(() => calls(w, 'POST', CHAT_PATHS.upload(1)).length).toBe(2);
+    const rawPhoto = calls(w, 'POST', CHAT_PATHS.upload(1))[1]!.raw ?? '';
+    expect(rawPhoto).toContain('Content-Type: image/jpeg');
+    expect(rawPhoto).toContain('filename="واجب.jpg"');
 
     // the stream: a new inbound message appears (and is read out); a tick moves
     const thread1 = w.threads.get(1)!;
@@ -482,6 +491,10 @@ test.describe('A. the inbox (the stand-in API)', () => {
       await expect(page.getByTestId(CHAT_TID.window)).toContainText('Reply window open until');
       await shot(page, 'chat-1440-thread-en');
       await switchLanguage(page, 'ar');
+      // and dark
+      await page.getByTestId('theme-toggle').click();
+      await shot(page, 'chat-1440-thread-dark');
+      await page.getByTestId('theme-toggle').click();
     }
     expect(watch.errors).toEqual([]);
     await done(ctx);
@@ -539,7 +552,8 @@ test.describe('A. the inbox (the stand-in API)', () => {
     await details.getByTestId(CHAT_TID.optOut).click();
     await expect(page.getByRole('dialog')).toContainText('هل تريد إيقاف الرسائل لهذا الرقم؟');
     await page.getByTestId('confirm-ok').click();
-    await expect(details).toContainText('طلب صاحب هذا الرقم إيقاف الرسائل');
+    await expect(details).toContainText('طلب إيقاف الرسائل');
+    await expect(details.getByTestId(CHAT_TID.optOut)).toHaveText(/السماح بالرسائل مرة أخرى/);
     expect(calls(w, 'PATCH', CHAT_PATHS.conversation(3)).map((c) => c.body)).toEqual([{ assignTo: ownerId }, { status: 'closed' }, { status: 'open' }, { optedOut: true }]);
     // «حذف المحادثة» (the owner: whatsapp:manage): asked, then back to the list
     await details.getByTestId(CHAT_TID.delete).click();
@@ -610,6 +624,11 @@ test.describe('A. the inbox (the stand-in API)', () => {
     await page.getByTestId(W2.info).click();
     await expect(page.getByTestId(W2.context)).toBeVisible();
     await shot(page, 'chat-390-context');
+    if (SHOTS) {
+      await page.getByTestId('theme-toggle').click();
+      await shot(page, 'chat-390-context-dark');
+      await page.getByTestId('theme-toggle').click();
+    }
     await page.getByTestId(W2.ctxClose).click();
     await expect(page.getByTestId(W2.context)).toBeHidden();
     await page.getByTestId(CHAT_TID.back).click();

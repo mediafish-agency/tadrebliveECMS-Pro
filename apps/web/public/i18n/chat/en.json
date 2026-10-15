@@ -11,7 +11,7 @@
   },
   "search": {
     "label": "Search conversations",
-    "placeholder": "Student name, mobile number or WhatsApp name",
+    "placeholder": "Student name or mobile number",
     "min": "Type at least two characters to search."
   },
   "list": {
@@ -204,7 +204,6 @@
     "assignee": "Assignment",
     "unassigned": "Unassigned",
     "assignTo": "Assign to",
-    "me": "{{name}} (you)",
     "unassign": "Unassign",
     "assignHint": "You and the users conversations were assigned to are listed here.",
     "state": "Conversation status",
@@ -215,8 +214,7 @@
     "window": "Reply window",
     "windowOpen": "Open until {{time}}",
     "windowClosed": "Closed",
-    "messagesState": "Messages to this number",
-    "optedOut": "The owner of this number asked to stop messages",
+    "messagesState": "Messages",
     "optedOutHint": "Reminders and automatic messages are not sent to it.",
     "allowed": "Allowed",
     "optOut": "Stop messages to this number",
@@ -228,7 +226,8 @@
     "delete": "Delete conversation",
     "deleteConfirm": "Delete this conversation permanently?",
     "deleteMessage": "All of its messages and files will be deleted. This cannot be undone.",
-    "actions": "Actions"
+    "actions": "Actions",
+    "you": "(you)"
   },
   "start": {
     "title": "New conversation",

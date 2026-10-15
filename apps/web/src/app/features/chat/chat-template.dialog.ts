@@ -74,12 +74,13 @@ export interface ChatTemplateChoice {
     </div>
     <div class="dialog-actions">
       <button tuiButton type="button" appearance="secondary" (click)="ctx.dismiss()">{{ 'chat.templates.cancel' | transloco }}</button>
-      <button tuiButton type="button" appearance="accent" iconStart="@tui.send-horizontal" [disabled]="!ready()" (click)="send()" [attr.data-testid]="TID2.templateSend">
+      <button tuiButton type="button" appearance="accent" iconStart="@tui.send-horizontal" class="send-btn" [disabled]="!ready()" (click)="send()" [attr.data-testid]="TID2.templateSend">
         {{ 'chat.templates.send' | transloco }}
       </button>
     </div>
   `,
   styles: `
+    .send-btn::before { transform: scaleX(var(--tui-inline, 1)); }
     .intro { margin: 0; color: var(--ecms-text-2); }
     .state { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ecms-text-2); }
     .grow { flex: 1; align-self: center; }

@@ -79,11 +79,12 @@ import { ChatStore } from './chat.store';
     </div>
     <div class="dialog-actions">
       <button tuiButton type="button" appearance="secondary" (click)="ctx.dismiss()">{{ 'chat.start.cancel' | transloco }}</button>
-      <button tuiButton type="button" appearance="accent" iconStart="@tui.send-horizontal" [disabled]="!ready()" [loading]="store.busy() === 'start'"
+      <button tuiButton type="button" appearance="accent" iconStart="@tui.send-horizontal" class="send-btn" [disabled]="!ready()" [loading]="store.busy() === 'start'"
               (click)="send()" [attr.data-testid]="TID2.startSend">{{ 'chat.start.send' | transloco }}</button>
     </div>
   `,
   styles: `
+    .send-btn::before { transform: scaleX(var(--tui-inline, 1)); }
     .intro { margin: 0; color: var(--ecms-text-2); }
     .state { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 4px; color: var(--ecms-text-2); list-style: none; }
     .hits { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-block-size: 320px; overflow-y: auto; }

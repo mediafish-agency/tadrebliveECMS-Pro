@@ -50,11 +50,16 @@
             <a #row class="conv" [routerLink]="['/chat', c.id]" [class.on]="c.id === store.selectedId()" [class.unread]="c.unread > 0"
                [attr.aria-current]="c.id === store.selectedId() ? 'true' : null" [tabindex]="i === stop() ? 0 : -1" (focus)="onFocus(i)"
                [attr.data-testid]="TID.item(c.id)">
-              @if (initialsOf(c); as ini) {
-                <span tuiAvatar size="m" class="av" aria-hidden="true">{{ ini }}</span>
-              } @else {
-                <span [tuiAvatar]="'@tui.user-round'" size="m" class="av" aria-hidden="true"></span>
-              }
+              <span class="av-wrap">
+                @if (initialsOf(c); as ini) {
+                  <span tuiAvatar size="m" class="av" aria-hidden="true">{{ ini }}</span>
+                } @else {
+                  <span [tuiAvatar]="'@tui.user-round'" size="m" class="av" aria-hidden="true"></span>
+                }
+                @if (windowOpen(c)) {
+                  <span class="dot" [attr.title]="'chat.list.windowOpen' | transloco"><span class="sr-only">{{ 'chat.list.windowOpen' | transloco }}</span></span>
+                }
+              </span>
               <span class="body">
                 <span class="line">
                   @if (name(c); as n) {
@@ -79,11 +84,8 @@
                     <span class="sr-only">{{ 'chat.list.unread' | transloco: { n: c.unread } }}</span>
                   }
                 </span>
-                @if (c.matches.length || c.assignedTo || c.optedOut || windowOpen(c) || c.status === 'closed') {
+                @if (c.matches.length || c.assignedTo || c.optedOut || c.status === 'closed') {
                   <span class="tags">
-                    @if (windowOpen(c)) {
-                      <span class="dot" [attr.title]="'chat.list.windowOpen' | transloco"><span class="sr-only">{{ 'chat.list.windowOpen' | transloco }}</span></span>
-                    }
                     @for (m of c.matches.slice(0, 2); track m.studentId) {
                       <span class="match" [class.archived]="m.archived" [attr.title]="('chat.via.' + m.via) | transloco"><bdi class="trunc">{{ m.name }}</bdi></span>
                     }

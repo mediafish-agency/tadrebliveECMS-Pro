@@ -85,8 +85,13 @@ export function downloadName(media: Pick<ChatMediaDto, 'filename' | 'mime' | 'id
       <div class="file">
         <span class="file-ico" aria-hidden="true"><tui-icon [icon]="fileIcon()" /></span>
         <span class="file-text">
-          <bdi class="file-name">{{ name() }}</bdi>
-          <span class="file-meta">{{ ('chat.msg.kind.' + (kind() === 'document' ? 'document' : kind())) | transloco }}@if (media().bytes) { · {{ media().bytes | chatSize }} }</span>
+          @if (media().filename) {
+            <bdi class="file-name">{{ media().filename }}</bdi>
+            <span class="file-meta">{{ ('chat.msg.kind.' + kind()) | transloco }}@if (media().bytes) { · {{ media().bytes | chatSize }} }</span>
+          } @else {
+            <span class="file-name">{{ ('chat.msg.kind.' + kind()) | transloco }}</span>
+            @if (media().bytes) { <span class="file-meta">{{ media().bytes | chatSize }}</span> }
+          }
           @if ((kind() === 'audio' || kind() === 'video') && players() === false) { <span class="file-meta">{{ 'chat.msg.media.noPlayer' | transloco }}</span> }
         </span>
         <button tuiIconButton type="button" appearance="secondary" size="s" iconStart="@tui.download" (click)="download()"
