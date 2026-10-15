@@ -10,7 +10,8 @@
  *   --verify                        every file is in the bucket with its MD5 and size (exit 1 otherwise)
  *   --prune-local [--min-age-days N]  removes a local file only when MEDIA_STORAGE=spaces (the API serves from the bucket)
  *                                   and the bucket has held the very same bytes (ETag = MD5, same size) for N days
- *                                   (default 14, from the object's Last-Modified): «14 quiet days» after --copy
+ *                                   (default 14, from the object's Last-Modified): «14 quiet days» after --copy; a file
+ *                                   the bucket lacks is kept and counted, one with other bytes there is an error
  *   --pull                          the way back (MEDIA_STORAGE=local again): every `files/<rel>` object missing or
  *                                   different on disk is downloaded, its MD5 checked, and written as the API writes (a
  *                                   temp file renamed into place, 0644 / 0755); nothing in the bucket is touched
@@ -208,14 +209,17 @@ export async function mediaMigrate(argv: string[], deps: MigrateDeps = {}): Prom
   let removed = 0;
   let young = 0;
   let unsafe = 0;
+  let absent = 0;
   let freed = 0;
   await mapLimit(media, PUT_CONCURRENCY, async (f) => {
     try {
       const bytes = await readFile(f.abs);
       const h = await bucket.headFresh(f.rel);
-      if (!h || h.etag !== md5hex(bytes) || h.bytes !== bytes.length) {
+      // not in the bucket: deleted since the flip (its row is gone), or never copied — kept either way, and counted
+      if (!h) return void absent++;
+      if (h.etag !== md5hex(bytes) || h.bytes !== bytes.length) {
         unsafe++;
-        throw new Error(h ? 'the bucket holds other bytes: kept' : 'not in the bucket: kept');
+        throw new Error('the bucket holds other bytes: kept');
       }
       if (!h.lastModified || h.lastModified.getTime() > before) return void young++;
       await rm(f.abs, { force: true });
@@ -225,7 +229,8 @@ export async function mediaMigrate(argv: string[], deps: MigrateDeps = {}): Prom
       fail(f.rel, e);
     }
   });
-  log(`removed ${removed} (${mb(freed)}); kept: ${young} in the bucket for less than ${days} days, ${unsafe} without a matching copy`);
+  log(`removed ${removed} (${mb(freed)}); kept: ${young} in the bucket for less than ${days} days, ${unsafe} with other bytes in the bucket, ${absent} not in the bucket`);
+  if (absent) log('  (not in the bucket: deleted in the library since the flip, or never copied — `--verify` lists them; remove them by hand once checked)');
   return report();
 }
 

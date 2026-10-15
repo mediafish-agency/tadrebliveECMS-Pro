@@ -99,6 +99,15 @@ Code first, the Caddy change after it; the portal stays **closed** for every cen
    (§5) leaves 0014's tables in place (expand-only; the previous release ignores them); the Caddy rollback restores the
    previous `(common)` with `deploy-caddy.sh` from its backup.
 
+### 2.4 Phase 5 media (Spaces + CDN), in order
+
+Independent of the WhatsApp release and first; each step its own run, with its way back. The full runbook is §12.4
+(«Spaces + CDN»): 1. deploy the release with `MEDIA_STORAGE` unset (= `local`: no change); 2. the owner creates the
+bucket, its CDN and a limited key, then runs `scripts/ops/media-setup.sh` until the probes pass; 3. `deploy-caddy.sh`
+(the SPA's CSP allows the CDN, a missing `/files/` file is a 302 to it) — before the flip; 4. `media-migrate.js --copy`
+and `--verify`; 5. the flip (`MEDIA_STORAGE=spaces`, both processes restarted, `--bump-epoch`) and its checks;
+6. `MEDIA_REMOTE` for the nightly copy; 7. `--prune-local` after 14 quiet days.
+
 ## 3. Release markers (`VERSION`)
 
 `scripts/release.sh` writes `.deploy/VERSION`:
@@ -187,14 +196,21 @@ and directories, the access log, and the two switches (the platform's state on i
 
 | File | Snippets | Used by |
 |---|---|---|
-| `common.caddy` | `(site_internal)` — `/__site/*` → 404, and any path with a `__site` segment as sent (`/__site/..` and the like, which Caddy's matchers clean to `/` but the proxy forwards as sent), the first import of every host block; `(common)` — compression (not the SSE stream), `/r/*` `/s/*` (and under `/admin`) noindex + no access log, nor any request whose `Referer` is such a page (docs/QA.md Q1-B2), HSTS, nosniff, the `?` defaults (`X-Frame-Options DENY`, `Referrer-Policy`, the SPA's CSP), each its own directive | every host |
+| `common.caddy` | `(site_internal)` — `/__site/*` → 404, and any path with a `__site` segment as sent (`/__site/..` and the like, which Caddy's matchers clean to `/` but the proxy forwards as sent), the first import of every host block; `(common)` — compression (not the SSE stream), `/r/*` `/s/*` (and under `/admin`) noindex + no access log, nor any request whose `Referer` is such a page (docs/QA.md Q1-B2), HSTS, nosniff, the `?` defaults (`X-Frame-Options DENY`, `Referrer-Policy`, the SPA's CSP — a pair since Phase 5: `@spaCspPlain` while `ECMS_MEDIA_ORIGIN` is unset, byte for byte the policy before, `@spaCspMedia` with the media CDN's origin in `img-src`, §12.4), each its own directive | every host |
 | `api.caddy` | `(api)` — `/api/*` (12 MB bodies) and the unbuffered SSE stream; `(preview)` — `/__preview/*` → the API, noindex, no access log; `/media/*` fonts with `Access-Control-Allow-Origin: *` (the sandboxed preview frame) | `api` every host; `preview` the platform and the centers (both center states: the builder's preview and share links work before the switch) |
-| `files.caddy` | `(files)` — `/files/*` from `FILES_DIR`: PNG / JPEG / WebP names only, immutable, `default-src 'none'; sandbox`, any miss a plain uncached 404; `(downloads)` — `/downloads/*` as before | every host |
+| `files.caddy` | `(files)` — `/files/*` from `FILES_DIR`: PNG / JPEG / WebP names only, immutable, `default-src 'none'; sandbox`, any miss a plain uncached 404 — except a stored media name (`p/…`, `t<id>/…`, the API's patterns), which imports `(files_miss)`: defined by the importing file (deploy/Caddyfile: a 302 to `ECMS_MEDIA_CDN` cached a day, else the 404; the door: its fake CDN), §12.4; `(downloads)` — `/downloads/*` as before | every host |
 | `spa.caddy` | `(spa)` — the SPA answers every path left (Release 0); `(spa_paths)` — `SPA_ROOT_PATHS` → `index.html`; `(assets)` — a file of the build (`@asset { file … ; not path */ /index.html }`), immutable when hashed or `?v=`; `(site_bundles)` — `/center.css?v=…` and `/site.js?v=…` immutable (the center sites' own bundles); `(robots_disallow)` | see the host snippets |
 | `platform.caddy` | `(platform_spa)` — Release 0's platform; `(platform_site)` — M1.0 (§4.2) | the platform host |
 | `center.caddy` | `(center)` — Release 0's center, plus `/files/*` and `/__preview/*` → the API; `(center_site)` — Phase 3: the same plus `SITE_PATHS` → ecms-site with the fail-open to the SPA's `index.html` (§4.7) | `(centers)` in deploy/Caddyfile: `https://` (centers, custom domains) and the wildcard block |
 | `wildcard-tls.caddy` | the `*.ecms.tadreb.live` block with DNS-01 (§4.4) | not imported (off) |
 | `static/site-fallback.html` | the page Caddy answers (503) when ecms-site does not | `platform_site` |
+
+**Caddy's environment (Phase 5):** `ECMS_MEDIA_ORIGIN` and `ECMS_MEDIA_CDN` (both `https://<the media CDN host>`,
+written by `scripts/ops/media-setup.sh` to `/etc/caddy/caddy.env`, which the systemd drop-in `ecms-media.conf` makes the
+unit load) are pasted into the Caddyfile when Caddy reads it — at a start, and at a `reload` (`deploy-caddy.sh`'s
+`systemctl reload caddy` runs the unit's `caddy reload`, which reads the file with them). Unset or empty, every answer
+is the one before Phase 5. Only a bare https origin is ever written there (a quote would change the configuration);
+`deploy/local-caddy/run.sh` refuses anything else.
 
 Every host snippet takes the same six arguments, in this order: the API, ecms-site, the SPA build, `FILES_DIR`, the
 desktop installers, the static pages. `deploy/Caddyfile` passes production's through `(prod)`
@@ -571,6 +587,8 @@ nothing leaves the box unencrypted. The script checks the remote's type (`rclone
 | `db/monthly/<YYYY-MM>/` | the month's first night that reached the remote | newest 12 (`OFFSITE_MONTHLY_KEEP`) |
 | `files/current/` | `/var/lib/ecms/files` (`FILES_DIR`) mirrored, the whole tree: the platform's `p/` and every center's `t<id>/` | — |
 | `files/changed/<YYYY-MM-DD>/` | files deleted or replaced on the box that night | newest 30 |
+| `media/current/` | the media bucket (Phase 5, `MEDIA_REMOTE=media:<bucket>`): `files/` (the public images) and `private/` (the inbox's files), mirrored | — |
+| `media/changed/<YYYY-MM-DD>/` | objects deleted or replaced in the bucket that night | newest 30 |
 
 Setup (on the VPS, once the owner has created the Spaces bucket and an access key):
 1. Install rclone from its release zip, checking `SHA256SUMS` (e.g. v1.68.2: `grep rclone-v1.68.2-linux-amd64.zip
@@ -610,6 +628,16 @@ from a `FILES_DIR` that holds no file (at any depth: one center's image is enoug
 volume mounted `nofail` that failed leaves an empty directory: WARN, exit 1). One night moves at most
 `OFFSITE_MAX_DELETE` files (default 1000) out of `files/current`; more stops the sync (WARN, exit 1): check the box,
 then run it once with a higher value if the deletions are real.
+
+**The media bucket (Phase 5, §12.4):** with `MEDIA_REMOTE=media:<bucket>` in `/etc/ecms/backup.env` (the `[media]` s3
+remote `scripts/ops/media-setup.sh` writes into `rclone.conf`, with the media bucket's own limited key), the same run
+mirrors the bucket into `media/current/` of the encrypted remote, the night's deletions and replacements into
+`media/changed/<day>/` (30 nights), at most `OFFSITE_MAX_DELETE` deletions a night. The media key reads the bucket;
+only the backups' own key can write the encrypted copy, so a leaked or misused media key cannot destroy a backup. A
+bucket that lists nothing is left alone (the copy is kept); `MEDIA_REMOTE` without `OFFSITE_REMOTE`, not
+`<remote>:<bucket>`, naming a remote that is not s3, or a listing / sync that fails ends the run with exit 1. Restoring
+a public image: `rclone --config /etc/ecms/rclone.conf copyto ecms-offsite:media/current/files/<rel>
+/var/lib/ecms/files/<rel>` (as `ecms`), then `media-migrate.js --copy` puts it back public-read and immutable (§12.4).
 
 ### 6.3 Restoring one center (incident)
 
@@ -695,6 +723,9 @@ placeholders. The file is `root:ecms 0640`; after a change, `systemctl restart e
 | `SITE_DATABASE_URL` | ecms-site's database (the role `ecms_site_ro`, §12.1); set = the site process is on, which makes `ECMS_SECRET_KEY` required. Set before the unit is installed (§12.2). |
 | `WEB_DIST_DIR`, `SITE_CACHE_MB` | ecms-site: the web build it serves `index.html`, `site.css` and `site.js` from (default: the release's), its HTML cache (64 MB) |
 | `ODOO_API_URL`, `ODOO_ENV`, `ECMS_INSTANCE_ID`, `OTP_DELIVERY`, `BILLING_KILL_SWITCH` | the Odoo channel (docs/ODOO-ECMS-API.md): unset / `off` until the live Odoo is ready; `OTP_DELIVERY=log` is refused in production |
+| `MEDIA_STORAGE` | `local` (default: uploads under `FILES_DIR`, served by Caddy) or `spaces` (the media bucket behind its CDN; needs every `MEDIA_S3_*` and `MEDIA_CDN_BASE`). Flipped only by the §12.4 runbook |
+| `MEDIA_S3_ENDPOINT`, `MEDIA_S3_REGION`, `MEDIA_S3_BUCKET`, `MEDIA_S3_KEY`, `MEDIA_S3_SECRET`, `MEDIA_CDN_BASE` | the media bucket (`https://<region>.digitaloceanspaces.com`), its limited key and its CDN (`https://<bucket>.<region>.cdn.digitaloceanspaces.com`); written by `scripts/ops/media-setup.sh` (never by hand into a chat or a file in the repository); https in production. Set with `MEDIA_STORAGE=local` they change nothing |
+| `PRIVATE_MEDIA_DIR` | the inbox's private files with local storage (default `DATA_DIR/private-media`; never inside `FILES_DIR`) |
 
 **Rotating `ECMS_SECRET_KEY`** (docs/LMS.md): new key in `ECMS_SECRET_KEY`, old one in `ECMS_SECRET_KEYS_OLD`, restart;
 `node dist/cli/lms-reseal.js --all` and `lms-reseal --platform` (the Odoo keys, the analytics tokens and the staff's
@@ -892,9 +923,73 @@ a temporary path and `rsync -a /var/lib/ecms/files/ <tmp>/` (what is there alrea
 `chown ecms:caddy` and `chmod 2750` the mount point, and set `FILES_VOLUME=1` in `/etc/ecms/backup.env` (§6.2: the
 mirror never follows an unmounted, empty directory). Check `mountpoint /var/lib/ecms/files` and the `curl` above.
 
-**Spaces** (the encrypted off-site copy, §6.2): configured on 2026-10-08 with `scripts/ops/offsite-setup.sh` (the
-owner's keys never pass through anyone else); the nightly run mirrors `FILES_DIR` to `files/current/` with the
-deleted or replaced files kept 30 nights. Nothing changes for Phase 1 beyond `FILES_DIR` being set.
+**The off-site copy on Spaces** (§6.2): configured on 2026-10-08 with `scripts/ops/offsite-setup.sh` (the owner's
+keys never pass through anyone else); the nightly run mirrors `FILES_DIR` to `files/current/` with the deleted or
+replaced files kept 30 nights. Nothing changes for Phase 1 beyond `FILES_DIR` being set.
+
+#### Spaces + CDN for the media (Phase 5)
+
+With `MEDIA_STORAGE=spaces` the API writes every uploaded image (the platform's library, every center's, the logo's
+copy for its site) to its own bucket (`files/<rel>`, public-read, `Cache-Control: public, max-age=31536000, immutable`,
+Content-MD5) and the pages link them through the bucket's CDN; the inbox's files (Phase 5 WhatsApp) go to `private/…`
+(private: the CDN refuses them, only the API reads them). The database keeps the relative `/files/…` paths, so the
+switch is a setting, both ways (docs/SITE.md §5.1). Code: `core/storage/spaces-store.ts` (aws4fetch, ≤ 4 uploads at
+once, a HEAD cache), the media CLIs `dist/cli/media-check.js` and `dist/cli/media-migrate.js`. A failed upload answers
+503 `media_storage_unavailable` (no row is written; the editor tries again); a Spaces outage leaves the CDN serving
+what it has. A deleted image may stay at the CDN's edge for up to a day (the edge TTL).
+
+**Before the script (the owner, in the DigitalOcean console):**
+1. Spaces → create a bucket **for the media only** (never the backups' bucket), in the droplet's region (e.g. `fra1`),
+   with **«Restrict File Listing»** on; enable its **CDN** with an edge cache TTL of **1 day** (the CDN hostname is
+   `<bucket>.<region>.cdn.digitaloceanspaces.com`; a custom `cdn.ecms.tadreb.live` is a later decision: DNS is on
+   Cloudflare, so the DO CDN would need an uploaded certificate renewed by hand).
+2. API → Spaces Keys → a key of type **Limited access** with **read / write / delete on that bucket only**.
+
+**The script (the owner, from his own terminal):** `bash scripts/ops/media-setup.sh` — asks the region, the bucket, the
+CDN hostname (the default is DO's), the key and the secret (hidden); sends them over the SSH connection's standard
+input only; on the VPS refuses the backups' key or bucket, backs up and writes `MEDIA_S3_*` + `MEDIA_CDN_BASE` into
+`/etc/ecms/api.env` (`MEDIA_STORAGE` untouched: nothing changes for anyone), the `[media]` remote into
+`/etc/ecms/rclone.conf`, `ECMS_MEDIA_ORIGIN` / `ECMS_MEDIA_CDN` into `/etc/caddy/caddy.env` (+ the unit's drop-in), and
+runs the probes (`media-check.js`: a public object through the CDN, 200 and immutable; a private one 403 at the CDN
+and anonymously; anonymous listing 403; the probes deleted). Fix what a ✗ line names in the console and run it again
+(every step replaces what it wrote). The probes can be run at any time:
+`cd /srv/ecms/current/api && sudo -u ecms node --env-file=/etc/ecms/api.env dist/cli/media-check.js`.
+
+**The flip, in this order** (on the VPS, as root; every `media-migrate` line runs as
+`cd /srv/ecms/current/api && sudo -u ecms node --env-file=/etc/ecms/api.env dist/cli/media-migrate.js <mode>`; it runs at
+a lower priority, 4 transfers at a time, prints counts and the first errors only):
+1. **Caddy first** (from the repository): `bash scripts/deploy-caddy.sh --dry-run`, then `bash scripts/deploy-caddy.sh`.
+   Check: `curl -sI https://ecms.tadreb.live/admin/login | grep -i content-security-policy` names the CDN in `img-src`,
+   and a stored name that is not on disk answers 302 to the CDN:
+   `curl -sI https://ecms.tadreb.live/files/p/00/$(printf '0%.0s' {1..64})-640.webp` (`Location: https://<cdn>/files/…`).
+   If the CSP has no CDN, the reload did not see `/etc/caddy/caddy.env`: `systemctl daemon-reload && systemctl reload
+   caddy` (a restart, in a quiet minute, if still not).
+2. **Copy:** `--dry-run` (what would go), `--copy` (idempotent: run it again after any failure), `--verify` (every file
+   in the bucket with its MD5; exit 0).
+3. **Flip:** `MEDIA_STORAGE=spaces` in `/etc/ecms/api.env`, then `systemctl restart ecms-api ecms-site`, then
+   `--bump-epoch` (ecms-site renders every page again within 15 s; its restart already dropped its cache). Check, in a
+   real browser under the real CSP: a center's site and the platform's pages show their images from the CDN (DevTools →
+   Network: `…cdn.digitaloceanspaces.com/files/…`, 0 console errors), the og:image of a page
+   (`curl -s https://demo.ecms.tadreb.live/ | grep og:image`) is the CDN's; an image uploaded in a builder shows at once
+   through the CDN (its thumbnail's URL), and a deleted unused image is gone from the bucket (the CDN's edge may keep
+   it a day; its old copy in `FILES_DIR` stays until you remove it: `--verify` then lists it as not in the bucket).
+4. **Backups:** `MEDIA_REMOTE=media:<bucket>` in `/etc/ecms/backup.env`; the next night's `journalctl -u ecms-backup`
+   shows `offsite ok media` (§6.2).
+5. **After 14 quiet days:** `--prune-local --min-age-days 14` removes from `FILES_DIR` only the files whose very bytes
+   the bucket has held for 14 days (it refuses while `MEDIA_STORAGE` is not `spaces`); a file the bucket lacks (deleted
+   in a library since the flip, or never copied) is kept and counted — check it with `--verify` before removing it. `scripts/deploy.sh`'s FILES_DIR
+   pre-flight only warns from the flip on. The nightly `files/current` copy stays as it was (it never follows an empty
+   directory); `media/current` is the copy from now on.
+
+**The way back:**
+- *Before the prune:* `--pull` (brings back to `FILES_DIR` whatever the bucket has that the disk lacks — the uploads
+  since the flip —, MD5-checked, written as the API writes), `MEDIA_STORAGE=local`, `systemctl restart ecms-api
+  ecms-site`, `--bump-epoch`. Pages link `/files/…` again; Caddy serves them from disk, and a file the disk still lacks
+  is a 302 to the CDN, which keeps it.
+- *After the prune:* the same — `--pull` first, it brings everything back (check `df -h /var/lib/ecms`); then the flip
+  back. The bucket is never emptied by these tools.
+- *Caddy:* `deploy-caddy.sh --rollback Caddyfile.bak-<ts>` takes the CSP origin and the 302 out (only once the flip is
+  undone: with `MEDIA_STORAGE=spaces` the SPA would show broken thumbnails).
 
 ### 12.5 Center websites (Phase 3)
 

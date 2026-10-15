@@ -561,7 +561,8 @@ founding: always active, never invoiced
 - Third-party scripts or images, custom HTML/JS in sites, free-form layout.
 - Per-center analytics; a CRM beyond leads; email marketing.
 - Native apps (the portal gets a PWA manifest).
-- SSR of the staff app; Odoo Website or the legacy `mf_ecms_*` modules; a CDN; multi-branch.
+- SSR of the staff app; Odoo Website or the legacy `mf_ecms_*` modules; multi-branch. (The media CDN came with Phase 5:
+  docs/PHASE5-PLAN.md §C.)
 - A delegable center-billing permission (owner only for now).
 
 ## Critical files

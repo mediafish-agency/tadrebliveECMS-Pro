@@ -133,12 +133,25 @@ describe('media-migrate', () => {
     const later = await run(['--prune-local'], { kind: 'spaces', now: Date.now() + 15 * DAY });
     expect(later.code).toBe(1);
     expect(later.out).toContain('removed 2');
-    expect(later.out).toContain('1 without a matching copy');
+    expect(later.out).toContain('1 with other bytes in the bucket, 0 not in the bucket');
     expect(later.out).toContain(`✗ ${C}: the bucket holds other bytes: kept`);
     expect(existsSync(join(root, A))).toBe(false);
     expect(existsSync(join(root, B))).toBe(false);
     expect(existsSync(join(root, C))).toBe(true);
     expect(existsSync(join(root, 'notes.txt'))).toBe(true);
+    // a file the bucket lacks (deleted in the library since the flip, or never copied): kept and counted, no failure
+    s3.fake.objects.set(`files/${C}`, o);
+    s3.fake.objects.delete(`files/${A}`);
+    put(A);
+    const absent = await run(['--prune-local'], { kind: 'spaces', now: Date.now() + 15 * DAY });
+    expect(absent.code).toBe(0);
+    expect(absent.out).toContain('removed 1');
+    expect(absent.out).toContain('0 with other bytes in the bucket, 1 not in the bucket');
+    expect(existsSync(join(root, C))).toBe(false);
+    const gone = await run(['--prune-local'], { kind: 'spaces', now: Date.now() + 15 * DAY });
+    expect(gone.out).toContain('removed 0 (0.0 MB); kept: 0 in the bucket for less than 14 days, 0 with other bytes in the bucket, 1 not in the bucket');
+    expect(gone.out).toContain('--verify` lists them');
+    expect(existsSync(join(root, A))).toBe(true);
     for (const bad of [['--prune-local', '--min-age-days', '0'], ['--prune-local', '--min-age-days', 'x'], ['--copy', '--min-age-days', '3']]) {
       await expect(run(bad, { kind: 'spaces' }), bad.join(' ')).rejects.toBeInstanceOf(UsageError);
     }
