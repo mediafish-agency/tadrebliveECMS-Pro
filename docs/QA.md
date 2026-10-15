@@ -236,6 +236,10 @@ as production serves it.
   code, 0 token, 0 student name, 0 private field.
 - **Browser** (door, center_site): 5 Chromium tests + 1 WebKit iPhone 13 green, 2 expected failures (Q4-B2, Q4-B3); 0
   unexpected console errors (the other family's child's 404 is the one line, by design); no third-party request.
+- **Gates:** typechecks clean (shared, api, api site, web app, web site, e2e); the full vitest on fresh `q4` databases
+  (`--maxWorkers=6`, CADDY_BIN set): 378 files, 4019 passed / 14 skipped / 1 expected failure (Q4-B2) / 2 failed — the
+  two per-center expectations of R1, green once saas-p4-review is merged; the front-door project on this stack
+  (center_site, `E2E_PORTAL_API=1`): 80 passed / 1 skipped.
 - **Lighthouse mobile**, the real API through the HTTP/2 TLS proxy (median of 3, quiet machine): `/portal/login` 86,
   `/portal` 91, `/portal/s/:id` 90, `/portal/devices` 90 (a11y and best practices 100 everywhere; LCP 3.08–3.31 s, TBT
   52–307 ms, CLS ≤ 0.02). Median of 5 under another worktree's e2e load: 84 / 89 / 88 / 89. The difference to the
