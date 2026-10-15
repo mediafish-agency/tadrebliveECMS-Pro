@@ -1,9 +1,9 @@
 import { inject, type Type } from '@angular/core';
-import { canManagePortal, type PermUser } from '@ecms/shared';
+import { canManagePortal, canManageWhatsApp, WA_SETTINGS_SECTION, type PermUser } from '@ecms/shared';
 import { AppContext } from '../../../core/context/app-context';
 
 /**
- * OWNER: the step-0 leads (p4-0). The center-settings SECTION REGISTRY SLOT: sections a later phase adds to
+ * OWNER: the step-0 leads (p4-0, wa-0). The center-settings SECTION REGISTRY SLOT: sections a later phase adds to
  * /settings/center/:section without editing the page (center-settings.page.ts merges them after its own). Each one is
  * a lazy component (its own chunk), shown only while `visible()` (an injection-context read of signals) and for the
  * users `allowed()` lets in. Its tab title / hint come from the `settings` scope (`settings.center.sections|hints.<key>`).
@@ -30,5 +30,16 @@ export const EXTRA_SETTINGS_SECTIONS: readonly ExtraSettingsSection[] = [
     allowed: (u) => canManagePortal(u),
     visible: () => inject(AppContext).portal().available,
     load: () => import('./portal.section').then((m) => m.PortalSection),
+  },
+  /**
+   * «واتساب للأعمال» (Phase 5, W1's section, whatsapp:manage, never a teacher-limited user): the center's own WhatsApp
+   * Business number, its templates, automatic sends and inbox switch. Only once the platform made it available.
+   */
+  {
+    key: WA_SETTINGS_SECTION,
+    icon: 'message-circle-more',
+    allowed: (u) => canManageWhatsApp(u),
+    visible: () => inject(AppContext).whatsapp() !== null,
+    load: () => import('./whatsapp-business.section').then((m) => m.WhatsappBusinessSection),
   },
 ];

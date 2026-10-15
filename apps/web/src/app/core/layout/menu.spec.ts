@@ -195,17 +195,17 @@ describe('menu model', () => {
     }
   });
 
-  it('home stays on top; «الإشعارات», «شاشة الاستقبال» and «الحضور الذاتي» are top-level tenant items', () => {
+  it('home stays on top; «الإشعارات», «محادثات واتساب», «شاشة الاستقبال» and «الحضور الذاتي» are top-level tenant items', () => {
     expect(TENANT_MENU[0]!.label).toBeNull();
-    expect(TENANT_MENU[0]!.items.map((i) => i.key)).toEqual(['home', 'notifications', 'pos', 'kiosk']);
+    expect(TENANT_MENU[0]!.items.map((i) => i.key)).toEqual(['home', 'notifications', 'chat', 'pos', 'kiosk']);
     expect(TENANT_MENU[0]!.items[1]).toMatchObject({ link: '/notifications', icon: 'bell', badge: 'unread' });
     expect(PLATFORM_MENU.flatMap((s) => s.items).some((i) => i.key === 'notifications')).toBe(false);
   });
 
-  it('count badges: unread notifications, attendance pending, overdue students, new website inquiries', () => {
+  it('count badges: unread notifications, attendance pending, overdue students, new website inquiries, unread chats', () => {
     const badges = Object.fromEntries(TENANT_MENU.flatMap((s) => s.items).filter((i) => i.badge).map((i) => [i.key, i.badge]));
-    expect(badges).toEqual({ notifications: 'unread', attendance: 'attendancePending', installment: 'overdueStudents', 'site-inquiry': 'inquiriesNew' });
-    const known: (keyof NavBadges)[] = ['unread', 'overdueStudents', 'attendancePending', 'inquiriesNew'];
+    expect(badges).toEqual({ notifications: 'unread', chat: 'chatUnread', attendance: 'attendancePending', installment: 'overdueStudents', 'site-inquiry': 'inquiriesNew' });
+    const known: (keyof NavBadges)[] = ['unread', 'overdueStudents', 'attendancePending', 'inquiriesNew', 'chatUnread'];
     for (const b of Object.values(badges)) expect(known).toContain(b);
   });
 
@@ -350,5 +350,32 @@ describe('the platform console menu per staff role (platform-perms.ts)', () => {
 
   it('every role has the dashboard, every role exists in the role table', () => {
     for (const r of PLATFORM_ROLES) expect(menuOf(staff(r))).toContain('dashboard');
+  });
+});
+
+describe('«محادثات واتساب» (Phase 5): the inbox item', () => {
+  const role = (key: string) => SEEDED_ROLES.find((r) => r.key === key)!.permissions;
+  const user = (roles: string[], perms: string[], isOwner = false): PermUser => ({ isOwner, roles, perms });
+  const on = { features: (f: string) => f === 'chat' };
+
+  it('is hidden while the center\'s inbox is off (no features check, or it says no) — even for the owner', () => {
+    const owner = navCan(user([], [], true));
+    expect(keys(visibleMenu(TENANT_MENU, owner))).not.toContain('chat');
+    expect(keys(visibleMenu(TENANT_MENU, owner, { features: () => false }))).not.toContain('chat');
+    expect(keys(visibleMenu(TENANT_MENU, owner, on))).toContain('chat');
+  });
+
+  it('on: owner, admin and the front desk see it; a teacher (whatever the roles grant), the accountant, an assistant never', () => {
+    for (const k of ['admin', 'secretary']) expect(keys(visibleMenu(TENANT_MENU, navCan(user([k], role(k))), on)), k).toContain('chat');
+    for (const k of ['accountant', 'teacher', 'assistant']) expect(keys(visibleMenu(TENANT_MENU, navCan(user([k], role(k))), on)), k).not.toContain('chat');
+    expect(keys(visibleMenu(TENANT_MENU, navCan(user(['teacher'], ['*'])), on))).not.toContain('chat');
+  });
+
+  it('a top-level item with the chatUnread badge; the other items do not depend on the feature', () => {
+    const item = TENANT_MENU.flatMap((s) => s.items).find((i) => i.key === 'chat')!;
+    expect(item).toMatchObject({ link: '/chat', icon: 'message-circle', badge: 'chatUnread', perms: ['chat:read'], feature: 'chat' });
+    expect(TENANT_MENU.find((s) => s.items.includes(item))!.label).toBeNull();
+    const without = keys(visibleMenu(TENANT_MENU, all));
+    expect(keys(visibleMenu(TENANT_MENU, all, on)).filter((k) => k !== 'chat')).toEqual(without);
   });
 });

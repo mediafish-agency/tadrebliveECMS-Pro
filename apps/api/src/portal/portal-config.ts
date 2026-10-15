@@ -12,7 +12,7 @@ import { centerSettings, siteSettings } from '../db/tenant.schema.js';
 import type { TenantConn, TenantRecord } from '../db/types.js';
 import type { PortalSettingsRow } from './contracts.js';
 
-/** The config of an open portal (`otpAvailable`: OtpService.deliveryAvailable()). */
+/** The config of an open portal (`otpAvailable`: OtpService.deliveryAvailableFor(center)). */
 export async function portalAuthConfig(
   conn: TenantConn, tenant: Pick<TenantRecord, 'nameAr' | 'nameEn'> | null, settings: PortalSettingsRow, otpAvailable: boolean,
 ): Promise<PortalAuthConfig> {

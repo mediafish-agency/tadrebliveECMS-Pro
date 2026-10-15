@@ -9,6 +9,11 @@
  * and on any read failure: the staff app then shows nothing of the portal. `?portal=1` (API.bootPortal, the startup of a
  * `/portal/**` page) adds `portalConfig` (portal/portal-config.ts, = GET API.portal.auth.config) while the portal is OPEN:
  * the portal then starts with one call; a closed portal, or any failure building it, leaves it out.
+ * Phase 5 (wa-0): `whatsapp` = the center's WhatsApp Business flags (whatsapp/wa-state.ts) — ABSENT while the platform
+ * has not made it available (one platform read; nothing else read, and the answer is exactly as before); `mediaBase` =
+ * the media CDN origin while MEDIA_STORAGE=spaces (core/storage/object-store.ts mediaCdnBase), absent with local storage.
+ * The portal's `otp.available` asks OtpService.deliveryAvailableFor(center) (the central route, or — once M2 registers
+ * OTP_CENTER_ROUTE — the center's own number).
  */
 import { readFileSync } from 'node:fs';
 import { Controller, Get, Optional, Query } from '@nestjs/common';
@@ -21,8 +26,10 @@ import { ctx } from '../core/tenancy/tenant-context.js';
 import { centerSettings, siteSettings } from '../db/tenant.schema.js';
 import { AnyHost, Public } from './decorators.js';
 import { OtpService } from '../commerce/otp/otp.service.js';
+import { mediaCdnBase } from '../core/storage/object-store.js';
 import { portalAuthConfig } from '../portal/portal-config.js';
 import { portalState } from '../portal/portal-state.js';
+import { waBootFlags, waState } from '../whatsapp/wa-state.js';
 
 function readVersion(): string {
   if (process.env.ECMS_VERSION) return process.env.ECMS_VERSION;
@@ -45,7 +52,8 @@ export class BootController {
   @Get('boot')
   async boot(@Query('portal') withPortal?: string): Promise<BootResponse> {
     const c = ctx();
-    const base = { platformHost: env().PLATFORM_HOST, version: VERSION };
+    const mediaBase = mediaCdnBase();
+    const base = { platformHost: env().PLATFORM_HOST, version: VERSION, ...(mediaBase ? { mediaBase } : {}) };
     if (c.kind !== 'tenant' || !c.tenant || !c.db) return { kind: 'platform', tenant: null, ...base };
     const t = c.tenant;
     const [s] = await c.db.select({ nameAr: centerSettings.nameAr, nameEn: centerSettings.nameEn, logoUrl: centerSettings.logoUrl, brand: centerSettings.brand })
@@ -53,25 +61,27 @@ export class BootController {
     // fail-closed to today's behaviour: a missing row (or any error) is "no website"
     const [site] = await c.db.select({ enabled: siteSettings.enabled }).from(siteSettings).where(eq(siteSettings.id, 1)).limit(1).catch(() => []);
     const portal = await portalState(c.db, t);
+    const whatsapp = waBootFlags(await waState(c.db, t));
     const tenant: TenantPublicInfo = {
       id: t.id, slug: t.slug, nameAr: s?.nameAr ?? t.nameAr, nameEn: s?.nameEn ?? t.nameEn,
       // only the uploaded logo (a same-origin path): the CSP blocks a link to another site anyway
       logoUrl: renderableLogo(s?.logoUrl), brand: s?.brand ?? null, status: t.status,
     };
     const portalConfig = withPortal === '1' && portal.open && portal.settings
-      ? await portalAuthConfig(c.db, t, portal.settings, this.otpAvailable()).catch(() => undefined)
+      ? await portalAuthConfig(c.db, t, portal.settings, await this.otpAvailable(t.id)).catch(() => undefined)
       : undefined;
     return {
       kind: 'tenant', tenant, ...base, access: t.access, siteEnabled: site?.enabled === true,
       portal: { available: portal.available, enabled: portal.enabled },
       ...(portalConfig ? { portalConfig } : {}),
+      ...(whatsapp ? { whatsapp } : {}),
     };
   }
 
-  /** OtpService.deliveryAvailable() (found lazily: AuthModule does not import commerce); false without it. */
-  private otpAvailable(): boolean {
+  /** OtpService.deliveryAvailableFor(center) (found lazily: AuthModule does not import commerce); false without it. */
+  private async otpAvailable(tenantId: number): Promise<boolean> {
     try {
-      return this.moduleRef?.get(OtpService, { strict: false }).deliveryAvailable() ?? false;
+      return (await this.moduleRef?.get(OtpService, { strict: false }).deliveryAvailableFor(tenantId)) ?? false;
     } catch {
       return false;
     }

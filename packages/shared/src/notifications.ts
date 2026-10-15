@@ -7,6 +7,8 @@
  * web shows it in the viewer's language; an L param ({ar, en}) is picked by language, numbers go through ltrNumber.
  */
 import type { L } from './i18n.js';
+import type { ChatStreamEvent } from './chat.js';
+import type { WaStatusEvent } from './whatsapp.js';
 
 /* ------------------------------------------------------------------ categories & kinds */
 
@@ -77,6 +79,18 @@ export const NOTIF_KINDS = {
   'lms.no_account': { category: 'system', severity: 'warning', icon: 'user-x' },
   /** after a void: the LMS subscription was removed (not billed) or suspended (billed) */
   'lms.access_revoked': { category: 'system', severity: 'info', icon: 'shield-off' },
+  /*
+   * «واتساب للأعمال» (Phase 5, M1 sends them; whatsapp.ts WaNotifParams has the params): to the center owner and the
+   * `whatsapp:manage` holders (never a teacher-limited user), ONE per event (not per message). Link: /settings/center/whatsapp-business.
+   *   paused             reason (WaPauseReason)                      — every kind falls back to wa.me / the central OTP
+   *   template_rejected  kind, name, reason | null, category | null  — rejected, or reclassified (category = the new one)
+   *   cap_reached        cap                                          — the day's daily_cap: the rest of the day uses wa.me
+   *   quality_low        quality ('YELLOW' | 'RED'), tier | null     — Meta's quality rating of the number dropped
+   */
+  'whatsapp.paused': { category: 'system', severity: 'danger', icon: 'message-circle-off' },
+  'whatsapp.template_rejected': { category: 'system', severity: 'warning', icon: 'file-x' },
+  'whatsapp.cap_reached': { category: 'system', severity: 'warning', icon: 'gauge' },
+  'whatsapp.quality_low': { category: 'system', severity: 'warning', icon: 'signal-low' },
   /* account: about the recipient's own account, cannot be muted */
   'account.roles_changed': { category: 'account', severity: 'info', icon: 'shield-check' },
   'account.password_reset': { category: 'account', severity: 'warning', icon: 'key-round' },
@@ -191,6 +205,14 @@ export interface NotifStreamPayloads {
   reauth: Record<string, never>;
   /** the server closes the stream; reconnect after `retryMs` (not at all for signed_out / suspended) */
   bye: { reason: NotifByeReason; retryMs: number };
+  /**
+   * «المحادثات» (Phase 5, C1 emits it; chat.ts): something changed in conversation `c` (kind `k`) — a thin hint, the
+   * client fetches the delta. Only to streams whose user may read the inbox (StreamSee.chat = canReadChat); never stored
+   * as a notification (no row per message).
+   */
+  chat: ChatStreamEvent;
+  /** «واتساب للأعمال» (Phase 5, M1 / M2 emit it; whatsapp.ts): a sent message's status moved (the send buttons' chips) */
+  wa_status: WaStatusEvent;
 }
 
 /**
@@ -201,7 +223,7 @@ export interface NotifStreamPayloads {
 export type NotifByeReason = 'shutdown' | 'limit' | 'slow' | 'signed_out' | 'suspended';
 
 export type NotifStreamEventName = keyof NotifStreamPayloads;
-export const NOTIF_STREAM_EVENTS = ['hello', 'notification', 'read', 'badges', 'reauth', 'bye'] as const satisfies readonly NotifStreamEventName[];
+export const NOTIF_STREAM_EVENTS = ['hello', 'notification', 'read', 'badges', 'reauth', 'bye', 'chat', 'wa_status'] as const satisfies readonly NotifStreamEventName[];
 
 /** A parsed stream event (the web's SSE parser output). */
 export type NotifStreamEvent = { [K in NotifStreamEventName]: { event: K; data: NotifStreamPayloads[K]; id?: string } }[NotifStreamEventName];
@@ -211,7 +233,7 @@ export type NotifStreamEvent = { [K in NotifStreamEventName]: { event: K; data: 
 /**
  * GET API.notifications.badges: counts shown on side-menu items, permission-scoped (a key is absent when the user may
  * not see it). `unread` = notifications, `overdueStudents` = «المستحقات», `attendancePending` = «تسجيل الحضور»,
- * `inquiriesNew` = «طلبات الالتحاق».
+ * `inquiriesNew` = «طلبات الالتحاق», `chatUnread` = «المحادثات».
  */
 export interface NavBadges {
   unread?: number;
@@ -219,6 +241,11 @@ export interface NavBadges {
   attendancePending?: number;
   /** «طلبات الالتحاق» with status `new` (site-inquiry:read; Phase 3, A5) */
   inquiriesNew?: number;
+  /**
+   * «المحادثات» (Phase 5, C1's count through whatsapp/contracts.ts `chatUnreadBadge`): conversations with unread inbound
+   * messages (open or closed), for canReadChat users while the center's chat is on; absent otherwise.
+   */
+  chatUnread?: number;
 }
 export type NavBadgeKey = keyof NavBadges;
 

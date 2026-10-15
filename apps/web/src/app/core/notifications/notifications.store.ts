@@ -3,8 +3,8 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { Subject, firstValueFrom } from 'rxjs';
 import {
-  API, NOTIF_LIMITS, type NavBadges, type NotifCategory, type NotifStreamPayloads, type NotificationItem, type NotificationPage, type NotificationPoll,
-  type NotificationReadResponse,
+  API, NOTIF_LIMITS, type ChatStreamEvent, type NavBadges, type NotifCategory, type NotifStreamPayloads, type NotificationItem, type NotificationPage,
+  type NotificationPoll, type NotificationReadResponse, type WaStatusEvent,
 } from '@ecms/shared';
 import { AuthService, NoSessionError } from '../auth/auth.service';
 import { AppContext } from '../context/app-context';
@@ -125,6 +125,12 @@ export class NotifEngine {
   readonly arrivals$ = new Subject<NotificationItem>();
   readonly reads$ = new Subject<NotifReadChange>();
   readonly removed$ = new Subject<number>();
+  /**
+   * Phase 5: the inbox's thin `chat {c, k}` hints (W2's store fetches the delta) and the send chips' `wa_status` (W1's
+   * WaSendService). No consumer until those land: an event nobody listens to is dropped, the stream goes on.
+   */
+  readonly chat$ = new Subject<ChatStreamEvent>();
+  readonly waStatus$ = new Subject<WaStatusEvent>();
 
   private running = false;
   private mode: 'stream' | 'polling' = 'stream';
@@ -330,6 +336,16 @@ export class NotifEngine {
         return;
       case 'bye':
         return this.onBye(data as NotifStreamPayloads['bye']);
+      case 'chat': {
+        const e = data as Partial<ChatStreamEvent> | null;
+        if (e && typeof e.c === 'number' && typeof e.k === 'string') this.chat$.next({ c: e.c, k: e.k });
+        return;
+      }
+      case 'wa_status': {
+        const e = data as Partial<WaStatusEvent> | null;
+        if (e && typeof e.messageId === 'number' && typeof e.status === 'string') this.waStatus$.next({ messageId: e.messageId, logId: e.logId ?? null, status: e.status });
+        return;
+      }
       default:
     }
   }
@@ -621,6 +637,9 @@ export class NotificationsStore {
   readonly arrivals$ = this.engine.arrivals$.asObservable();
   readonly reads$ = this.engine.reads$.asObservable();
   readonly removed$ = this.engine.removed$.asObservable();
+  /** Phase 5: the inbox's `chat` hints (W2) and the send chips' `wa_status` (W1) */
+  readonly chat$ = this.engine.chat$.asObservable();
+  readonly waStatus$ = this.engine.waStatus$.asObservable();
   /** side-menu counts with the live unread total (the app's NAV_BADGES) */
   readonly navBadges = computed<NavBadges>(() => ({ ...this.engine.badges(), unread: this.engine.unread() }));
   /** the bell panel is open: live items show there, not as toasts */

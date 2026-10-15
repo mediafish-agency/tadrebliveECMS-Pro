@@ -67,8 +67,8 @@ export class PortalAuthService {
   /* ------------------------------------------------------------------ request a code */
 
   async requestCode(b: PortalOtpRequestInput, ip: string | null): Promise<PortalOtpRequestResponse> {
-    if (!this.otp.deliveryAvailable()) throw portalError('portal_otp_unavailable');
     const tenant = currentTenant();
+    if (!(await this.otp.deliveryAvailableFor(tenant.id))) throw portalError('portal_otp_unavailable');
     const conn = tdb();
     const now = new Date();
     const ph = phoneHash(b.phone);

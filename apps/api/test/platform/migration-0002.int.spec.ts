@@ -128,8 +128,8 @@ describe.skipIf(!up)('platform migration 0002_sales_cms (integration)', () => {
 
   it('writes the default settings (= DEFAULT_PLATFORM_SETTINGS), owners and center defaults', async () => {
     const rows = await q<{ key: PlatformSettingKey; value: unknown }>(`select key, value from platform_settings where key <> 'founding_cutoff' order by key`);
-    // keys added later without a migration (a missing row reads as its default): `portal` (Phase 4, p4-0)
-    const { portal: _addedLater, ...seeded } = DEFAULT_PLATFORM_SETTINGS;
+    // keys added later without a migration (a missing row reads as its default): `portal` (Phase 4, p4-0), `whatsapp` (Phase 5, wa-0)
+    const { portal: _addedLater, whatsapp: _addedInPhase5, ...seeded } = DEFAULT_PLATFORM_SETTINGS;
     expect(Object.fromEntries(rows.map((r) => [r.key, r.value]))).toEqual(seeded);
     for (const r of rows) expect(PLATFORM_SETTINGS_SCHEMAS[r.key].safeParse(r.value).success, r.key).toBe(true);
     expect(await q(`select role, totp_enabled from platform_admins`)).toEqual([{ role: 'owner', totp_enabled: false }]);

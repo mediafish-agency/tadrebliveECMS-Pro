@@ -1,6 +1,6 @@
 import {
-  KIOSK_PERM, POS_PERMS, TID, canManageLms, canSyncLms, hasPerm, isPlatformRole, isTeacherLimited, platformPermsFor, userCan,
-  type NavBadgeKey, type PermUser, type PlatformBadges,
+  KIOSK_PERM, POS_PERMS, TID, canManageLms, canManageWhatsApp, canReadChat, canReplyChat, canSyncLms, hasPerm, isPlatformRole, isTeacherLimited,
+  platformPermsFor, userCan, type NavBadgeKey, type PermUser, type PlatformBadges,
 } from '@ecms/shared';
 
 /**
@@ -32,7 +32,15 @@ export interface MenuItem {
    * the platform console a PlatformBadges key (GET API.platform.badges, features/admin/platform-badges.ts)
    */
   badge?: NavBadgeKey | PlatformBadgeKey;
+  /**
+   * Shown only while this feature of the center is on (visibleMenu's `features`; Phase 5): `chat` = the WhatsApp inbox
+   * (AppContext.whatsapp().chat). Hidden when the check is absent.
+   */
+  feature?: MenuFeature;
 }
+
+/** Center features a menu item can depend on (Phase 5). */
+export type MenuFeature = 'chat';
 
 /** The platform console's menu counters (new leads, signups awaiting approval, open alerts). */
 export type PlatformBadgeKey = keyof PlatformBadges;
@@ -57,6 +65,8 @@ export const TENANT_MENU: readonly MenuSection[] = [
     items: [
       { key: 'home', label: 'nav.home', icon: 'layout-dashboard', link: '/', exact: true },
       { key: 'notifications', label: 'nav.notifications', icon: 'bell', link: '/notifications', badge: 'unread' },
+      // «محادثات واتساب» (Phase 5, W2's inbox): chat:read (never a teacher: navCan), only while the center's inbox is on
+      { key: 'chat', label: 'nav.chat', icon: 'message-circle', link: '/chat', perms: ['chat:read'], badge: 'chatUnread', feature: 'chat' },
       // «شاشة الاستقبال»: the full-screen reception screen (/pos, outside the shell); any of its tabs' permissions
       { key: 'pos', label: 'nav.pos', icon: 'scan-line', link: '/pos', perms: POS_PERMS },
       // «الحضور الذاتي»: the self check-in screen (/kiosk, outside the shell) — the owner and roles granted kiosk:checkin
@@ -210,6 +220,10 @@ export function navCan(user: PermUser | null | undefined): (perm: string) => boo
   return (perm) => {
     if (perm === 'lms:manage') return canManageLms(user);
     if (perm === 'lms:sync') return canSyncLms(user);
+    // WhatsApp Business and the inbox (Phase 5): never a teacher-limited user
+    if (perm === 'chat:read') return canReadChat(user);
+    if (perm === 'chat:reply') return canReplyChat(user);
+    if (perm === 'whatsapp:manage') return canManageWhatsApp(user);
     // site:edit / site:publish = canEditSite / canPublishSite; the inquiries' record rule shows a teacher no row
     if (teacher && (perm.startsWith('site:') || perm.startsWith('site-inquiry:'))) return false;
     if (teacher && MONEY_MODELS.has(perm.split(':')[0]!)) return false;
@@ -232,12 +246,17 @@ export function platformNavCan(user: PermUser | null | undefined): (perm: string
 
 /**
  * Two-level filter: drop sections the user may not see, then items (permissions; browser-only items inside the
- * desktop app), then the sections left empty.
+ * desktop app; an item of a center feature while that feature is off), then the sections left empty.
  */
-export function visibleMenu(sections: readonly MenuSection[], can: (perm: string) => boolean, opts: { desktopApp?: boolean } = {}): MenuSection[] {
+export function visibleMenu(
+  sections: readonly MenuSection[], can: (perm: string) => boolean, opts: { desktopApp?: boolean; features?: (f: MenuFeature) => boolean } = {},
+): MenuSection[] {
   return sections
     .filter((s) => allowed(s.perms, can))
-    .map((s) => ({ ...s, items: s.items.filter((i) => allowed(i.perms, can) && !(opts.desktopApp && i.webOnly)) }))
+    .map((s) => ({
+      ...s,
+      items: s.items.filter((i) => allowed(i.perms, can) && !(opts.desktopApp && i.webOnly) && (!i.feature || opts.features?.(i.feature) === true)),
+    }))
     .filter((s) => s.items.length > 0);
 }
 

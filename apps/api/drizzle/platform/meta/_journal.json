@@ -57,6 +57,13 @@
       "when": 1791665239204,
       "tag": "0007_site_publications",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1792074266737,
+      "tag": "0008_whatsapp",
+      "breakpoints": true
     }
   ]
 }

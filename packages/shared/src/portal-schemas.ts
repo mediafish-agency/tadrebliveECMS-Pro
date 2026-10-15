@@ -63,7 +63,8 @@ export const PortalBlockCreateSchema = z.object({
   reason: shortText(PORTAL_LIMITS.reasonMax),
 });
 
-export const PortalLoginLinkCreateSchema = z.object({ studentId, phone: portalPhoneSchema });
+/** `send` (Phase 5): also send it through the center's WhatsApp Business while the `portal_link` kind is `api` (M2). */
+export const PortalLoginLinkCreateSchema = z.object({ studentId, phone: portalPhoneSchema, send: z.boolean().optional() });
 
 /** POST PORTAL_ERASE_PATH (PortalEraseRequest): strict — a mistyped option of an erasure must not pass unnoticed. */
 export const PortalEraseSchema = z.object({

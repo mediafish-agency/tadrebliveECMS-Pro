@@ -307,8 +307,11 @@ export const otpChallenges = pgTable('otp_challenges', {
   verifiedAt: ts(),
   consumedAt: ts(),
   createdAt: ts().notNull().defaultNow(),
+  /** Phase 5 (0008): who delivered the code — the central Odoo number, or the center's own WhatsApp Business number (M2) */
+  route: text().$type<'central' | 'center'>().notNull().default('central'),
 }, (t) => [
   check('otp_challenges_purpose_chk', sql`${t.purpose} in ('signup','find_center','portal_login')`),
+  check('otp_challenges_route_chk', sql`${t.route} in ('central','center')`),
   check('otp_challenges_channel_chk', sql`${t.channel} is null or ${t.channel} in ('sms','whatsapp')`),
   index('otp_challenges_phone_idx').on(t.phoneHash, sql`${t.createdAt} desc`),
   index('otp_challenges_ip_idx').on(t.ipHash, sql`${t.createdAt} desc`),
@@ -840,3 +843,41 @@ export const siteRefreshQueue = pgTable('site_refresh_queue', {
   leaseUntil: ts(),
   lastError: text(),
 }, (t) => [index('site_refresh_queue_dirty_idx').on(t.dirtySince)]);
+
+/* ------------------------------------------------------------------ WhatsApp Business webhook routes (Phase 5, 0008_whatsapp) */
+/**
+ * One row per center that connected its own WhatsApp Business number (docs/PHASE5-PLAN.md §A): the webhook arrives on
+ * the PLATFORM host at `/api/public/wa/hook/<hook_key>` and is authenticated here — X-Hub-Signature-256 with the sealed
+ * App Secret (secret-box, AAD `ecms:wa-app-secret:<tenantId>`) — before any center DB is touched; entries whose WABA or
+ * phone_number_id differ from the route's are dropped. `mode` = how the credentials came (`byo` = pasted by the center;
+ * `embedded` = a later Embedded Signup). phone_number_id is unique among ACTIVE routes (409 wa_phone_in_use). Never
+ * granted to ecms_site_ro.
+ */
+export const waRoutes = pgTable('wa_routes', {
+  id: integer().primaryKey().generatedByDefaultAsIdentity(),
+  tenantId: integer().notNull().unique().references(() => tenants.id, { onDelete: 'cascade' }),
+  mode: text().$type<'byo' | 'embedded'>().notNull().default('byo'),
+  /** 32 random bytes base64url (WA_HOOK_KEY_RE); «تغيير رابط الاستقبال» replaces it */
+  hookKey: text().notNull().unique(),
+  /** Meta's GET handshake token (hub.verify_token; compared in constant time) */
+  verifyToken: text().notNull(),
+  appId: text(),
+  appSecretEnc: text(),
+  wabaId: text(),
+  phoneNumberId: text(),
+  status: text().$type<'active' | 'disabled'>().notNull().default('active'),
+  /** the handshake answered («تم التحقق»), the app / WABA subscribed, the newest authentic event */
+  verifiedAt: ts(),
+  subscribedAt: ts(),
+  lastEventAt: ts(),
+  /** requests with a bad signature (an ops alert past a threshold) */
+  forgedCount: integer().notNull().default(0),
+  forgedAt: ts(),
+  createdAt: ts().notNull().defaultNow(),
+  updatedAt: ts().notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('wa_routes_phone_active_uq').on(t.phoneNumberId).where(sql`${t.status} = 'active' and ${t.phoneNumberId} is not null`),
+  index('wa_routes_waba_idx').on(t.wabaId),
+  check('wa_routes_mode_chk', sql`${t.mode} in ('byo','embedded')`),
+  check('wa_routes_status_chk', sql`${t.status} in ('active','disabled')`),
+]);

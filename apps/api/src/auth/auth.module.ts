@@ -16,11 +16,13 @@ import { StaffTotpController, TotpController } from './totp.controller.js';
 import { TotpService } from './totp.service.js';
 import { PortalAuthGuard } from '../portal/portal-auth.guard.js';
 import { PortalTokens } from '../portal/portal-token.js';
+import { WaGateGuard } from '../whatsapp/wa-gate.guard.js';
 
 /**
  * Auth + RBAC. Global guards run in this order:
  *   RouteKindGuard (404 on the wrong host kind) → throttler (host+ip) → JwtAuthGuard (skips @Public and @PortalApi) →
  *   PortalAuthGuard (the portal's gate, Phase 4: only routes with PORTAL_GATE; portal/portal-auth.guard.ts) →
+ *   WaGateGuard (WhatsApp Business / the inbox, Phase 5: only routes with WA_GATE; whatsapp/wa-gate.guard.ts) →
  *   SubscriptionAccessGuard (402 by the center's access mode, Phase 2) → PermissionsGuard (@Can).
  * PortalTokens (the portal's access tokens, audience `p:<tenantId>`) is exported for A6's sign-in.
  */
@@ -39,6 +41,7 @@ import { PortalTokens } from '../portal/portal-token.js';
     { provide: APP_GUARD, useClass: EcmsThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: PortalAuthGuard },
+    { provide: APP_GUARD, useClass: WaGateGuard },
     { provide: APP_GUARD, useClass: SubscriptionAccessGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
   ],

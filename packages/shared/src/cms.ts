@@ -376,6 +376,39 @@ export const MEDIA_LIMITS = {
 /** The public path prefix of uploaded files (Caddy file_server; never /media, which holds the app's fonts). */
 export const FILES_PATH_PREFIX = '/files/';
 
+/**
+ * Phase 5 (Spaces + CDN; docs/PHASE5-PLAN.md §C): the database keeps RELATIVE `/files/…` paths (no Markdown or payload
+ * rewrite); they are resolved at output. `base` = the media CDN origin (`MEDIA_CDN_BASE`, BootResponse.mediaBase, the
+ * renderer's RenderCtx / CenterCtx.mediaBase) while MEDIA_STORAGE=spaces, else null / empty — then every path stays as
+ * it is (byte-identical output to before Phase 5). Only a stored `/files/…` path moves to the CDN (the bucket key is
+ * `files/<rel>`, so the URL is `<base>/files/<rel>`); anything else (`/api/public/center-logo`, an absolute URL, data:)
+ * is returned unchanged. The allow-lists (isAllowedImageSrc, mediaOf) keep checking the relative path.
+ */
+export function mediaHref(path: string, base: string | null | undefined): string;
+export function mediaHref(path: string | null | undefined, base: string | null | undefined): string | null;
+export function mediaHref(path: string | null | undefined, base: string | null | undefined): string | null {
+  if (path === null || path === undefined) return null;
+  const b = base?.trim().replace(/\/+$/, '');
+  if (!b || !path.startsWith(FILES_PATH_PREFIX) || path.includes('..')) return path;
+  return `${b}${path}`;
+}
+
+/**
+ * An absolute URL of a media path (og:image, JSON-LD, the web manifest): the CDN's when `base` is set (mediaHref), else
+ * `origin` + the path; an absolute http(s) URL stays as it is; null for nothing.
+ */
+export function absoluteMediaUrl(path: string | null | undefined, base: string | null | undefined, origin: string): string | null {
+  if (!path) return null;
+  if (/^https?:\/\//i.test(path)) return path;
+  const href = mediaHref(path, base);
+  return /^https?:\/\//i.test(href) ? href : `${origin.replace(/\/+$/, '')}${href.startsWith('/') ? '' : '/'}${href}`;
+}
+
+/** An upload while MEDIA_STORAGE=spaces could not reach the bucket (S1): nothing was written; try again. */
+export const MEDIA_STORAGE_ERRORS = {
+  media_storage_unavailable: { status: 503, message: { ar: 'تعذّر حفظ الملف الآن. حاول مرة أخرى بعد قليل.', en: 'The file could not be stored right now. Please try again shortly.' } },
+} as const;
+
 export interface CmsMediaVariant {
   w: number;
   h?: number;

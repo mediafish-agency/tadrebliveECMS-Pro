@@ -84,6 +84,13 @@ const WRITES_REFUSED_IN_READ_ONLY: Record<string, string> = {
   'POST /api/portal-admin/contacts': 'a second guardian',
   'DELETE /api/portal-admin/blocks/:id': 'a portal block',
   'POST /api/portal-admin/links': 'a portal login link',
+  // «واتساب للأعمال» (Phase 5, wa-0's skeletons; M1's bodies): what connects or asks Meta for something new is closed while
+  // the center is read_only (what only takes away or mirrors Meta is @AllowReadOnly below; sends and the inbox stay open)
+  'POST /api/whatsapp/settings/accept-notice': 'the processor notice',
+  'POST /api/whatsapp/settings/register': 'registers the number on the Cloud API',
+  'POST /api/whatsapp/settings/test': 'records the test result and un-pauses',
+  'POST /api/whatsapp/settings/webhook': 'subscribes the app and the WABA',
+  'POST /api/whatsapp/templates/submit': 'submits templates to Meta',
 };
 
 /**
@@ -110,6 +117,20 @@ const READ_ONLY_SAFE = [
  * keep reading in read_only, so the center keeps every way to stop them — PUT settings saves only a narrowing there).
  */
 const ALLOW_READ_ONLY = [
+  // Phase 5: the one-click send (the message goes out, like /log records it), the inbox's writes (a read_only center keeps
+  // talking to its guardians), and the WhatsApp settings' narrowing (PUT saves only a narrowing in read_only: M1),
+  // disconnecting, a new hook key, the templates' status mirror, deleting a conversation
+  'POST /api/reminders/send',
+  'POST /api/chat/conversations/:id/messages',
+  'POST /api/chat/conversations/:id/media',
+  'PATCH /api/chat/conversations/:id',
+  'POST /api/chat/conversations/:id/read',
+  'POST /api/chat/start',
+  'DELETE /api/chat/conversations/:id',
+  'PUT /api/whatsapp/settings',
+  'DELETE /api/whatsapp/settings',
+  'POST /api/whatsapp/settings/rotate-hook',
+  'POST /api/whatsapp/templates/sync',
   'DELETE /api/portal-admin/contacts/:id',
   'POST /api/portal-admin/blocks',
   'POST /api/portal-admin/erase',

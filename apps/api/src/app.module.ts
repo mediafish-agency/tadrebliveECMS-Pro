@@ -26,6 +26,7 @@ import { SitePreviewModule } from './site-preview/site-preview.module.js';
 import { PlatformConsoleModule } from './platform/console.module.js';
 import { CenterSiteModule } from './cms/center/center-site.module.js';
 import { PortalModule } from './portal/portal.module.js';
+import { WhatsAppModule } from './whatsapp/whatsapp.module.js';
 
 /**
  * Root module. Routes are declared with FULL paths on each controller ('api/...', 'internal/...'):
@@ -45,6 +46,8 @@ import { PortalModule } from './portal/portal.module.js';
     CenterSiteModule,
     // Phase 4 «بوابة الطلاب وأولياء الأمور» (p4-0's frame; A6 auth, A7 data fill their modules inside it)
     PortalModule,
+    // Phase 5 «واتساب للأعمال» + «المحادثات» (wa-0's frame; M1 core, M2 sending, C1 chat fill their modules inside it)
+    WhatsAppModule,
   ],
 })
 export class AppModule {}

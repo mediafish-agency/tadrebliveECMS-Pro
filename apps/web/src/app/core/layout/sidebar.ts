@@ -293,7 +293,11 @@ export class Sidebar {
   readonly sections = computed<MenuSection[]>(() => {
     const user = this.auth.user(); // re-evaluate when the session/permissions change
     const platform = this.ctx.isPlatform();
-    return visibleMenu(platform ? PLATFORM_MENU : TENANT_MENU, platform ? platformNavCan(user) : navCan(user), { desktopApp: this.desktopApp });
+    // a center feature's item (Phase 5: the WhatsApp inbox) only while the boot says it is on
+    const chat = this.ctx.whatsapp()?.chat === true;
+    return visibleMenu(platform ? PLATFORM_MENU : TENANT_MENU, platform ? platformNavCan(user) : navCan(user), {
+      desktopApp: this.desktopApp, features: (f) => f === 'chat' && chat,
+    });
   });
   /** the one menu row of the current page (longest prefix), and its accordion group */
   protected readonly activeKey = computed(() => matchMenuItem(this.sections(), urlPath(this.nav.url()))?.key ?? null);

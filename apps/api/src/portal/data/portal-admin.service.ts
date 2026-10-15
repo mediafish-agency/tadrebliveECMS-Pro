@@ -35,7 +35,7 @@ import { portalError } from '../portal-http.js';
 export interface PortalSettingsEnv {
   /** platform_settings.otp.budgets.portalPerCenterDaily */
   platformOtpCap: number;
-  /** OtpService.deliveryAvailable() */
+  /** OtpService.deliveryAvailableFor(center) */
   otpAvailable: boolean;
   /** the request's own host (the center subdomain or its verified domain) */
   host: string;

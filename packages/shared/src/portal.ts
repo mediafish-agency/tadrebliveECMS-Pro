@@ -20,6 +20,7 @@ import type { MarkRating, MarkValue, PublicResultsData } from './marks.js';
 import type { L, Lang } from './i18n.js';
 import type { LmsSyncStatus } from './lms.js';
 import type { CenterThemeTokens } from './site/themes.js';
+import type { WaMessageStatus } from './whatsapp.js';
 
 /* ------------------------------------------------------------------ limits and constants */
 
@@ -475,6 +476,11 @@ export interface PortalBlockCreate {
 export interface PortalLoginLinkCreate {
   studentId: number;
   phone: string;
+  /**
+   * Phase 5 (M2, portal-staff.service.ts): also SEND it through the center's WhatsApp Business (the `portal_link`
+   * template) while that kind's mode is `api`; otherwise nothing is sent and the panel uses `message` with wa.me as before.
+   */
+  send?: boolean;
 }
 /**
  * The link as an ABSOLUTE URL (portalLoginUrl on the center's host) — the panel shows it as text and a QR code and sends
@@ -485,6 +491,8 @@ export interface PortalLoginLinkResponse {
   expiresAt: string;
   /** the WhatsApp message (the center's name and the link), ready for wa.me */
   message: string;
+  /** Phase 5: with `send: true` and the kind in `api` mode, the message ECMS sent (null = not sent: use `message` with wa.me) */
+  sent?: { messageId: number; status: WaMessageStatus } | null;
 }
 
 /** One phone that can (or could) see a student, on the student page's portal panel. */

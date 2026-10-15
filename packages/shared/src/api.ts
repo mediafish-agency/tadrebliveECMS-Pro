@@ -1,4 +1,5 @@
 import type { PortalAuthConfig, PortalBootFlags } from './portal.js';
+import type { WaBootFlags, WaMessageStatus } from './whatsapp.js';
 import type { L, Lang } from './i18n.js';
 import type { M2O } from './model.js';
 import type { ScheduleSlot } from './eg/calendar.js';
@@ -61,6 +62,18 @@ export interface BootResponse {
    * API.portal.auth.config as before.
    */
   portalConfig?: PortalAuthConfig;
+  /**
+   * Center hosts (Phase 5, whatsapp.ts): the center's WhatsApp Business — ABSENT while the platform has not made it
+   * available (platform setting `whatsapp`): then the staff app shows nothing of it (no settings section, no permissions in
+   * the roles editor, no «المحادثات» menu) and every message goes through wa.me exactly as before. Present: `active`,
+   * `paused`, `chat` and the send mode of each kind (`api` / `link`).
+   */
+  whatsapp?: WaBootFlags;
+  /**
+   * Phase 5 (Spaces + CDN): the media CDN origin while MEDIA_STORAGE=spaces (`MEDIA_CDN_BASE`); stored `/files/…` paths
+   * are shown through it (cms.ts mediaHref). Absent with local storage: paths stay same-origin, as before.
+   */
+  mediaBase?: string;
 }
 
 export interface UserSettings {
@@ -928,6 +941,8 @@ export interface ReminderLogEntry {
   sentBy: number | null;
   sentByName: string | null;
   sentAt: string;
+  /** Phase 5: a `wa_api` row's message status (reminder_log.wa_message_id → wa_messages; M2 fills it); absent for wa.me rows */
+  waStatus?: WaMessageStatus | null;
 }
 
 /* ------------------------------------------------------------------ platform */

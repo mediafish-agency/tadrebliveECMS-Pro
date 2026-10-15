@@ -16,7 +16,12 @@
  *    - the portal (Phase 4, p4-0; auth/decorators.ts PORTAL_GATE): every `/api/portal/auth/*` route is @PortalPublic();
  *      every other `/api/portal/*` route is @PortalApi() (a portal session: never @Public, never @Can, so no staff token
  *      opens it); every `/api/portal-admin/*` route is @PortalStaff() + @Can(portal:manage | portal:access); no portal
- *      gate anywhere else; all on center hosts.
+ *      gate anywhere else; all on center hosts;
+ *    - WhatsApp Business and the inbox (Phase 5, wa-0; auth/decorators.ts WA_GATE): every `/api/whatsapp/*` route is
+ *      @WaManage() + @Can(whatsapp:manage); every `/api/chat/*` route is @ChatApi() + @Can(chat:read | chat:reply |
+ *      whatsapp:manage), its writes @AllowReadOnly; no WhatsApp gate anywhere else; all on center hosts, never public;
+ *      the webhook `/api/public/wa/hook/:key` is the only public WhatsApp route (any host); API.reminders.send /
+ *      delivery carry no gate (M2 answers 409 wa_use_link).
  */
 import 'reflect-metadata';
 import { RequestMethod } from '@nestjs/common';
@@ -185,6 +190,45 @@ describe('route inventory: the portal (Phase 4)', () => {
   it('only the identity\'s own routes are callable before the privacy notice is accepted', () => {
     expect(session.filter((r) => r.portalNoticeExempt).map(routeKey).sort()).toEqual([
       'DELETE /api/portal/sessions', 'DELETE /api/portal/sessions/:id', 'GET /api/portal/me', 'GET /api/portal/sessions', 'POST /api/portal/me/notice',
+    ]);
+  });
+});
+
+describe('route inventory: WhatsApp Business and the inbox (Phase 5)', () => {
+  const all = apiRoutes();
+  const under = (prefix: string) => all.filter((r) => r.path === prefix || r.path.startsWith(`${prefix}/`));
+  const manage = under('/api/whatsapp');
+  const chat = under('/api/chat');
+  const hook = under('/api/public/wa');
+
+  it('finds the routes (sanity)', () => {
+    expect(manage.length).toBe(11);
+    expect(chat.length).toBe(11);
+    expect(hook.map(routeKey)).toEqual(['GET /api/public/wa/hook/:key', 'POST /api/public/wa/hook/:key']);
+  });
+
+  it('/api/whatsapp/* is @WaManage() + @Can(whatsapp:manage), never public, center hosts', () => {
+    expect(manage.filter((r) => r.wa !== 'manage' || r.isPublic || r.kind !== 'tenant' || r.can !== 'whatsapp:manage' || r.portal).map(routeKey)).toEqual([]);
+  });
+
+  it('/api/chat/* is @ChatApi() + @Can(chat:read | chat:reply | whatsapp:manage); reads chat:read, writes open in read_only', () => {
+    expect(chat.filter((r) => r.wa !== 'chat' || r.isPublic || r.kind !== 'tenant' || !['chat:read', 'chat:reply', 'whatsapp:manage'].includes(r.can ?? '') || r.portal)
+      .map(routeKey)).toEqual([]);
+    expect(chat.filter((r) => r.method === 'GET' && r.can !== 'chat:read').map(routeKey)).toEqual([]);
+    expect(chat.filter((r) => r.method !== 'GET' && r.access !== 'read_only').map(routeKey)).toEqual([]);
+    expect(chat.filter((r) => r.can === 'whatsapp:manage').map(routeKey)).toEqual(['DELETE /api/chat/conversations/:id']);
+  });
+
+  it('the webhook is public on any host with no gate; no WhatsApp gate outside the two prefixes', () => {
+    expect(hook.filter((r) => !r.isPublic || r.kind !== 'any' || r.can || r.wa || r.portal).map(routeKey)).toEqual([]);
+    expect(all.filter((r) => r.wa && !manage.includes(r) && !chat.includes(r)).map(routeKey)).toEqual([]);
+  });
+
+  it('the one-click send and its statuses: no gate, no class permission (each handler guards itself, like /log)', () => {
+    const send = all.filter((r) => ['POST /api/reminders/send', 'GET /api/reminders/delivery'].includes(routeKey(r)));
+    expect(send.map((r) => [routeKey(r), r.can, r.wa, r.access])).toEqual([
+      ['GET /api/reminders/delivery', null, null, null],
+      ['POST /api/reminders/send', null, null, 'read_only'],
     ]);
   });
 });
