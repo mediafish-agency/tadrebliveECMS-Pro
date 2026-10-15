@@ -53,7 +53,8 @@ describe('the portal\'s boundary', () => {
     expect(portal).toBeLessThan(routes.indexOf("import('./core/layout/shell')"));
     // nothing of the portal (nor the staff's portal screens, nor the form extension registry) is imported statically by
     // the app's initial code
-    for (const f of ['app.routes.ts', 'app.config.ts', 'app.ts']) {
+    // (portal-preload.ts starts the portal's chunks early on /portal/** — with dynamic imports only)
+    for (const f of ['app.routes.ts', 'app.config.ts', 'app.ts', 'portal-preload.ts']) {
       expect(readFileSync(join(APP, f), 'utf8'), f).not.toMatch(/^import[^;]*(?:features\/portal|features\/portal-admin|features\/form-extensions|engine\/form\/form-extension)/m);
     }
   });

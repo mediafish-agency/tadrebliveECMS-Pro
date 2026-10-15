@@ -20,7 +20,7 @@ platform DPIA, retention).
 |---|---|---|
 | Visitors, leads, signups, OTP challenges, consent, analytics, platform admins, center owners as customers, billing customers | **Controller** | [Company legal name] |
 | Everything a center enters into its own tenant database: students (mostly minors), guardians, staff, payments, marks, attendance, WhatsApp send logs, LMS links | **Processor** on the center's instructions | The center |
-| Center websites' inquiries (Phase 3) and portal identities (Phase 4) | Processor | The center |
+| Center websites' inquiries (Phase 3) and the portal's identities, devices, sign-in attempts, login links and access log (Phase 4, `docs/PORTAL.md` §1) | Processor | The center |
 
 Consequences:
 - The terms of service carry a **data processing annex** (to be drafted **[legal]**) covering: processing only on
@@ -58,7 +58,11 @@ LMS account links. Things the platform does with it, on the center's behalf:
 - WhatsApp messages are opened through `wa.me` on the staff member's own device; the platform sends nothing itself;
 - the LMS integration sends the student's or guardian's mobile number and the course to the center's own tadreb.live
   LMS when the center enables it;
-- teachers and assistants never receive money fields (API-level filtering).
+- teachers and assistants never receive money fields (API-level filtering);
+- the student and guardian portal (Phase 4, closed unless the platform made it available and the center's owner
+  accepted the processor notice): linked guardians and students see whitelisted views of a student's data; the portal
+  keeps identities, devices, sign-in attempts, login links and an access log, each purged on schedule (R18, R20–R24).
+  Its own DPIA, processing inventory, minors, cross-border and requests: `docs/PORTAL.md`.
 
 ## 3. Retention schedule
 
@@ -85,8 +89,13 @@ Implemented by `apps/api/src/commerce/retention.job.ts` (daily) unless noted. Ro
 | R15 | Server logs | 30 days **[owner]** (journald and Caddy log rotation) | I1 |
 | R16 | Backups | Local 14 days; off-site encrypted 30 daily + 12 monthly, so deleted data leaves the backups within 12 months | `ecms-backup.sh` |
 | R17 | Consent cookie `ecms_consent` | 180 days (then the banner asks again) | browser |
-| R18 | Portal access log (Phase 4) | 180 days | `docs/PORTAL.md` |
+| R18 | Portal access log «سجل الاطلاع» (Phase 4; the center is the controller): identity id, student id, page, time — never a number | **180 days**, then deleted | daily center pass (`portal/retention.ts` `purgePortalData`); `docs/PORTAL.md` §9 |
 | R19 | Center websites' inquiries «طلبات الالتحاق» (Phase 3; the center is the controller) | **12 months after the request's last update, whatever its status** (new, contacted, enrolled, closed, spam), then deleted from the center's database; a request the front desk still works on keeps moving its clock; one registered as a student lives on as the student's record **[owner]** | daily center pass (`cms/center/inquiries.service.ts` `purgeOldInquiries`) |
+| R20 | Portal sign-in attempts (`portal_auth_attempts`: HMACs of phone and IP only) | **2 days** (the longest limit window is 2 hours) | daily center pass (`purgePortalData`) |
+| R21 | Portal login links (`portal_login_links`: the token's sha256, the number) | **7 days after use, or after expiry** when never used | daily center pass (`purgePortalData`) |
+| R22 | Portal devices (`portal_sessions`, refresh families) | A **dead** family's rows **7 days after it died** (last row revoked or expired); a live family keeps its live row and the rows superseded within 30 days (reuse detection), older ones go **[owner]** | daily center pass (`purgePortalData`) |
+| R23 | Portal identities (`portal_identities`: the number, the accepted notice version) | An active identity **12 months after its last sign-in**, once no device row, access-log row or login link refers to it; a disabled one is kept **[owner]** | daily center pass (`purgePortalData`) |
+| R24 | Portal extra numbers, access stops, settings and the processor notice acceptance | The center's records: not purged by time; extra numbers and stops go with the student's record | center action |
 
 Deletion means removal from the live database; backup copies age out under R16 and are never restored selectively to
 revive deleted personal data. **[legal]** confirm that this backup window is acceptable.
@@ -133,7 +142,7 @@ With the controls above the processing is proportionate. Two items keep the asse
    (`docs/SAAS-DESIGN.md` §10, question 6).
 
 Review this DPIA before instant signup opens (M1.3), before billing goes live (Phase 2), before center websites and the
-portal ship, and at least once a year.
+portal ship, and at least once a year. The portal's own assessment is `docs/PORTAL.md` (its open items: §13 there).
 
 ## 5. Cross-border transfers
 
@@ -147,6 +156,9 @@ portal ship, and at least once a year.
 | Odoo (OTP bridge, invoicing) | [where `api.tadreb.live` / the live Odoo is hosted] | mobile number in memory; billing customers and invoices | Contract | DPA with the Odoo operator; confirm hosting location |
 | Fawry | Egypt | payment details (on Fawry's page) | Contract | Local |
 | Cloudflare | DNS only (no proxying) | none beyond DNS queries | — | Keep DNS-only (no CDN/proxy, a non-goal) |
+
+The portal (Phase 4) adds no destination: its codes go through the same Odoo bridge to WhatsApp (and SMS only when the
+center allows it), and its data lives in the centers' databases on the same hosting (`docs/PORTAL.md` §8).
 
 ## 6. Data-subject requests
 
@@ -231,3 +243,6 @@ Changes to this list are notified to centers per the processing annex **[legal]*
 4. Name a privacy contact (email) for requests; decide whether a formal data protection officer is required **[legal]**.
 5. Keep this document updated when a new processing activity starts (center websites, portal, notifications by
    WhatsApp utility templates).
+6. Close the portal's open items (`docs/PORTAL.md` §13) before the portal is made available beyond the pilot: the
+   lawyer's review of its two notices, the processing annex, the default for students' own numbers, the transfer basis,
+   and the proposed periods R22 and R23.

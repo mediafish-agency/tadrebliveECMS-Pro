@@ -443,7 +443,7 @@ export const TID = {
     child: (id: number) => `portal-child-${id}`, tab: (key: string) => `portal-tab-${key}`, section: (key: string) => `portal-section-${key}`,
     nextSession: 'portal-next-session', attendanceRate: 'portal-attendance-rate',
     devices: 'portal-devices', device: (id: number) => `portal-device-${id}`, deviceEnd: (id: number) => `portal-device-end-${id}`,
-    endOthers: 'portal-end-others', installHint: 'portal-install-hint',
+    endOthers: 'portal-end-others', installHint: 'portal-install-hint', devicesLink: 'portal-devices-link',
   },
   /**
    * Staff side of the portal (Phase 4, W7): the center-settings section «بوابة الطلاب وأولياء الأمور», the student page's
@@ -459,5 +459,7 @@ export const TID = {
     link: (i: number) => `portal-link-${i}`, linkUrl: 'portal-link-url', linkQr: 'portal-link-qr', linkWhatsapp: 'portal-link-whatsapp', linkCopy: 'portal-link-copy',
     endSessions: (identityId: number) => `portal-end-sessions-${identityId}`,
     consoleSection: 'portal-console-section', consoleAll: 'portal-console-all', consoleTenants: 'portal-console-tenants',
+    endStudentSessions: 'portal-end-student-sessions', phoneActions: (i: number) => `portal-phone-actions-${i}`, blockConfirm: 'portal-block-confirm',
+    agree: 'portal-admin-agree', state: 'portal-admin-state', moneyWarning: 'portal-admin-money-warning',
   },
 } as const;

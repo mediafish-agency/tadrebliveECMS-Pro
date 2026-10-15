@@ -19,9 +19,16 @@ const SIGNUP_ID = /^(\/+api\/+public\/+signup)\/+(?!(?:start|slug)(?:[/?#]|$))[^
 /**
  * Token-bearing query / fragment parameters (`?token=`, `#handoff=` of the signup → center handoff, `access_token`…,
  * and `t` — the portal's login link `/portal/login#t=<token>`, Phase 4: a fragment never reaches a server, but a URL
- * copied into a log line, an error report or a Referer-like field would carry it).
+ * copied into a log line, an error report or a Referer-like field would carry it). Also percent-encoded (Q4-B2: some
+ * messaging apps and link wrappers encode a link's `#` on the way, and `/portal/login%23t=<token>` reaches the server as a
+ * PATH): the separator `%23` `%3F` `%26` `%3B`, `t` as `%74` / `%54`, `=` as `%3D` — each also encoded once more
+ * (`%25…`); the value stops at the next separator, encoded or not.
  */
-const SECRET_PARAMS = /([?&#;](?:token|access_token|handoff|key|sig|signature|t)=)[^&#;]*/gi;
+const PCT = '%(?:25)?';
+const SEP = `(?:[?&#;]|${PCT}(?:23|26|3B|3F))`;
+const NAME = `(?:token|access_token|handoff|key|sig|signature|t|${PCT}(?:74|54))`;
+const EQ = `(?:=|${PCT}3D)`;
+const SECRET_PARAMS = new RegExp(`(${SEP}${NAME}${EQ})(?:(?!${PCT}(?:23|26|3B))[^&#;])*`, 'gi');
 
 /**
  * A request path (or originalUrl) safe to log: the token of a receipt link (`/r/<token>`,
@@ -40,6 +47,9 @@ export function requestIdFor(req: Request): string {
   return incoming && RID_RE.test(incoming) && isLoopback(req.socket.remoteAddress) ? incoming : randomUUID();
 }
 
+/** `res.locals` key the exception filter sets for an expected 5xx (error-mapping.ts EXPECTED_UNAVAILABLE): its line is a warning. */
+export const EXPECTED_ERROR_LOCAL = 'ecmsExpectedError';
+
 export function attachRequestLog(req: Request, res: Response, c: ReqCtx): void {
   const started = process.hrtime.bigint();
   const verbose = isProd();
@@ -56,7 +66,8 @@ export function attachRequestLog(req: Request, res: Response, c: ReqCtx): void {
       user: c.user?.id,
       ip: c.ip,
     };
-    if (res.statusCode >= 500) logger.error(entry);
+    if (res.statusCode >= 500 && res.locals?.[EXPECTED_ERROR_LOCAL] === true) logger.warn(entry);
+    else if (res.statusCode >= 500) logger.error(entry);
     else logger.log(entry);
   });
 }

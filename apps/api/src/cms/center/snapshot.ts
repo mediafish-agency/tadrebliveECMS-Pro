@@ -11,6 +11,8 @@
  *   pages       the PUBLISHED version of every page that is not archived (columns + version doc; never a draft)
  *   catalog     the public catalog (public-catalog.ts: the whitelist)
  *   media       the site_media items the pages, the SEO defaults and the catalog reference
+ *   portalOpen  Phase 4 (W7): `true` only while the portal is open (available + switched on) — the header's «بوابة أولياء
+ *               الأمور» link; ABSENT otherwise, so a center without the portal keeps the very same payload
  *
  * Writes (one runInPlatformTx each; the row locked, so publishes of one center never interleave; the `t:<id>` epoch
  * bumped in the same transaction and ecms-site purged after the commit through cms/site-purge.ts):
@@ -19,8 +21,9 @@
  *    current one kept as the previous (so a second rollback undoes the first); pages archived since stay out, and the
  *    data (catalog, media, visibility) and the canonical domain are today's — a hidden group or a withdrawn photo
  *    consent never comes back with it;
- *  - refreshSnapshotData: the data refresher — catalog, media and the catalog's visibility settings only, SAME version,
- *    `dataRefreshedAt`; skipped when a publish wrote the row after the refresher read it.
+ *  - refreshSnapshotData: the data refresher — catalog, media, the catalog's visibility settings and `portalOpen` only
+ *    (switching the portal on / off queues the center's refresh), SAME version, `dataRefreshedAt`; skipped when a
+ *    publish wrote the row after the refresher read it.
  * Every payload is ≤ CENTER_SITE_LIMITS.payloadMaxBytes (422 site_payload_too_large; the DB CHECK is the backstop) and
  * is walked with forbiddenPublicKeys() before it is written: any hit fails the write (500) — a leak never reaches the
  * renderer (the cta-band's own link is `whatsappLink`, never a forbidden key).
@@ -30,17 +33,20 @@ import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
-  CENTER_PAGE_KINDS, CENTER_PAYLOAD_VERSION, CENTER_SITE_LIMITS, forbiddenPublicKeys, resolveCenterTheme, siteScopeForTenant,
+  CENTER_PAGE_KINDS, CENTER_PAYLOAD_VERSION, CENTER_SITE_LIMITS, forbiddenPublicKeys, portalAvailableFor, resolveCenterTheme, siteScopeForTenant,
   type CenterPageKind, type CenterSiteHeader, type CenterSiteMediaView, type CenterSitePageView, type CenterSitePayload, type CmsMediaMime, type CmsPageNav,
   type L, type Lang, type PublicCatalog,
 } from '@ecms/shared';
+import { accessModeOf } from '../../auth/subscription-access.js';
+import { getSetting, platformConn } from '../../commerce/settings/platform-settings.js';
 import { checkMediaImage } from '../../core/media/image.js';
 import { filesRoot } from '../../core/media/storage.js';
 import { runInPlatformTx } from '../../core/tenancy/tenant-context.js';
-import { sitePublications } from '../../db/platform.schema.js';
+import { sitePublications, tenants } from '../../db/platform.schema.js';
 import { centerLogo, siteMedia } from '../../db/tenant.schema.js';
 import type { PlatformConn, TenantConn, TenantRecord } from '../../db/types.js';
 import { loadCenter, rows } from '../../modules/billing/sql.js';
+import { loadPortalSettings } from '../../portal/portal-state.js';
 import { pgError } from '../../registry/write/pg-errors.js';
 import { bumpSiteEpoch } from '../site-purge.js';
 import { liveCanonical } from './canonical.js';
@@ -129,6 +135,29 @@ export function liveHeader(header: CenterSiteHeader, pages: readonly CenterSiteP
 }
 
 /**
+ * Phase 4 (W7): is the portal open for the site header's «بوابة أولياء الأمور» link? = the platform made it available
+ * to the center (platform setting `portal`) AND the center switched it on (`portal_settings.enabled`) AND the center is
+ * not locked (`billing_only`: its portal is closed like its app — portal-state.ts) — the contract of
+ * CenterSitePayload.portalOpen. The platform is read first: a center it has not listed costs no tenant query at all.
+ * The tenant row is read only then (its database is at 0014 once a center can be listed), without a catch — inside a
+ * publish transaction a failed read has already aborted it, so the real error is the one to raise. A change of the
+ * center's access is followed by the refresher's availability watch (refresher.ts), a change of the platform's list by
+ * the settings write (platform-settings.service.ts).
+ */
+export async function sitePortalOpen(conn: TenantConn, tenantId: number, pconn: PlatformConn = platformConn()): Promise<boolean> {
+  if (!portalAvailableFor(await getSetting('portal', pconn), tenantId)) return false;
+  const [t] = await pconn.select({ access: tenants.access }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+  if (accessModeOf(t) === 'billing_only') return false;
+  return (await loadPortalSettings(conn))?.enabled === true;
+}
+
+/** `portalOpen` as the payload carries it: the key only when open (absent = closed, as in every pre-Phase 4 snapshot). */
+export const withPortalOpen = <P extends CenterSitePayload>(p: P, open: boolean | undefined): P => {
+  const { portalOpen: _was, ...rest } = p;
+  return (open ? { ...rest, portalOpen: true } : rest) as P;
+};
+
+/**
  * The whole payload from the tenant database as it is now (inside the caller's transaction: a consistent view) and the
  * platform's domain rows. `version` is set by the write (writeSnapshot).
  */
@@ -145,7 +174,8 @@ export async function buildSitePayload(
   const media = await mediaViews(conn, ids);
   const live = new Set(media.map((m) => m.id));
   const at = now.toISOString();
-  return {
+  const portalOpen = await sitePortalOpen(conn, t.id, pconn);
+  return withPortalOpen({
     v: CENTER_PAYLOAD_VERSION,
     tenantId: t.id,
     slug: t.slug,
@@ -174,7 +204,7 @@ export async function buildSitePayload(
     pages,
     catalog,
     media,
-  };
+  }, portalOpen);
 }
 
 /** Refuse a payload over the cap (422) or holding a forbidden key (500: a bug, never published). */
@@ -250,12 +280,14 @@ export interface SnapshotData {
   media: CenterSiteMediaView[];
   showFees: boolean;
   showSeats: boolean;
+  /** Phase 4: the portal is open (CenterSitePayload.portalOpen); undefined = closed */
+  portalOpen?: boolean;
 }
 
 export type RefreshOutcome = 'refreshed' | 'unchanged' | 'unpublished' | 'stale';
 
 /** The data part of a payload (what a refresh compares). */
-const dataOf = (p: CenterSitePayload): string => canonicalJson([p.catalog, p.media, p.settings.showFees, p.settings.showSeats]);
+const dataOf = (p: CenterSitePayload): string => canonicalJson([p.catalog, p.media, p.settings.showFees, p.settings.showSeats, p.portalOpen === true]);
 
 /**
  * The data refresher's write: `data` into the published payload of `tenantId` when the row is still the one read at
@@ -266,10 +298,10 @@ export function refreshSnapshotData(tenantId: number, data: SnapshotData, readUp
     const [row] = await tx.select().from(sitePublications).where(eq(sitePublications.tenantId, tenantId)).for('update');
     if (!row || !row.published || !row.payload) return 'unpublished';
     if (row.updatedAt.getTime() !== readUpdatedAt.getTime()) return 'stale';
-    const next: CenterSitePayload = {
+    const next: CenterSitePayload = withPortalOpen({
       ...row.payload, catalog: data.catalog, media: data.media,
       settings: { ...row.payload.settings, showFees: data.showFees, showSeats: data.showSeats }, dataRefreshedAt: now.toISOString(),
-    };
+    }, data.portalOpen);
     if (dataOf(next) === dataOf(row.payload)) {
       await tx.update(sitePublications).set({ dataRefreshedAt: now }).where(eq(sitePublications.tenantId, tenantId));
       return 'unchanged';
@@ -282,11 +314,17 @@ export function refreshSnapshotData(tenantId: number, data: SnapshotData, readUp
   });
 }
 
-/** The data part rebuilt from the tenant database for a published payload (its pages and SEO image keep their media). */
-export async function rebuildSnapshotData(conn: TenantConn, payload: CenterSitePayload, settings: Pick<SettingsRow, 'showFees' | 'showSeats' | 'autoPublishGroups'>): Promise<SnapshotData> {
+/**
+ * The data part rebuilt from the tenant database for a published payload (its pages and SEO image keep their media),
+ * and whether the portal is open now (`pconn`: the platform connection to read its setting on; default the pool).
+ */
+export async function rebuildSnapshotData(
+  conn: TenantConn, payload: CenterSitePayload, settings: Pick<SettingsRow, 'showFees' | 'showSeats' | 'autoPublishGroups'>, pconn?: PlatformConn,
+): Promise<SnapshotData> {
   const catalog = await buildPublicCatalog(conn, settings);
   const ids = referencedMediaIds(payload.pages.map((p) => p.doc));
   if (payload.settings.seoDefaults.ogImageMediaId) ids.add(payload.settings.seoDefaults.ogImageMediaId);
   for (const id of catalogMediaIds(catalog)) ids.add(id);
-  return { catalog, media: await mediaViews(conn, ids), showFees: settings.showFees, showSeats: settings.showSeats };
+  const portalOpen = await sitePortalOpen(conn, payload.tenantId, pconn);
+  return { catalog, media: await mediaViews(conn, ids), showFees: settings.showFees, showSeats: settings.showSeats, ...(portalOpen ? { portalOpen } : {}) };
 }

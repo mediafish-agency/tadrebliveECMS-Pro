@@ -12,7 +12,7 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_PLATFORM_SETTINGS, PLATFORM_SECRET_KEYS, type PlatformSecretStatus, type PlatformSettingDto } from '@ecms/shared';
 import { createSecretBox, setSecretBoxForTests } from '../../src/core/crypto/secret-box.js';
 import { platformDb } from '../../src/db/platform-db.js';
-import { platformAudit, platformSecrets, platformSettings, siteState } from '../../src/db/platform.schema.js';
+import { platformAudit, platformSecrets, platformSettings, sitePublications, siteRefreshQueue, siteState, tenants } from '../../src/db/platform.schema.js';
 import { SITE_SETTING_KEYS } from '../../src/platform/settings/platform-settings.service.js';
 import { platformSecretAad } from '../../src/core/crypto/secret-box.js';
 import { recordSitePurges } from '../fakes/fake-site-purge.js';
@@ -113,6 +113,35 @@ describe.skipIf(!h)('platform settings (integration)', () => {
     expect(await bump('billing', { enabled: false, testTenantIds: [1, 2] })).toBe(0);
     expect((await lastAudit())?.details).toMatchObject({ key: 'billing', changes: { testTenantIds: [[], [1, 2]] } });
     expect((await get('enforcement')).body.value).toBe('shadow');
+  });
+
+  it('saving `portal` marks the published center sites whose portal availability changed (their header link follows)', async () => {
+    const center = async (slug: string, published: boolean) => {
+      const [t] = await platformDb().insert(tenants).values({ slug, nameAr: slug, dbName: `ecms_t_${slug}`, status: 'active' }).returning({ id: tenants.id });
+      await platformDb().insert(sitePublications).values({ tenantId: t!.id, version: 1, published, payload: {} as never });
+      return t!.id;
+    };
+    const a = await center(`p4mark${Date.now() % 100000}a`, true);
+    const b = await center(`p4mark${Date.now() % 100000}b`, true);
+    const unpublished = await center(`p4mark${Date.now() % 100000}c`, false);
+    const marked = async () => (await platformDb().select({ id: siteRefreshQueue.tenantId, reason: siteRefreshQueue.reason }).from(siteRefreshQueue))
+      .filter((r) => [a, b, unpublished].includes(r.id)).map((r) => r.id).sort((x, y) => x - y);
+    const save = async (value: { allCenters: boolean; tenantIds: number[] }) => {
+      const cur = await get('portal');
+      expect((await put('portal', { version: cur.body.version, value })).status).toBe(200);
+    };
+    await save({ allCenters: false, tenantIds: [a] });
+    await expect.poll(marked).toEqual([a]);
+    await platformDb().delete(siteRefreshQueue);
+    await save({ allCenters: true, tenantIds: [] }); // b and the unpublished one become available: only b has a site
+    await expect.poll(marked).toEqual([b]);
+    await platformDb().delete(siteRefreshQueue);
+    await save({ allCenters: false, tenantIds: [a, b] }); // nobody's availability changes for a and b
+    await new Promise((r) => setTimeout(r, 200));
+    expect(await marked()).toEqual([]);
+    await save({ allCenters: false, tenantIds: [] });
+    await expect.poll(marked).toEqual([a, b]);
+    await platformDb().delete(siteRefreshQueue);
   });
 
   it('a key the site renders sends the renderer purge after the commit (cms/site-purge.ts); the others send none', async () => {

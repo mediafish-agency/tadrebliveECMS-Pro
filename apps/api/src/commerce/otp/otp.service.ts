@@ -71,26 +71,45 @@ type Row = typeof otpChallenges.$inferSelect;
 
 /** The outcome of a send's first (transactional) step. */
 type SendStep =
-  | { blocked: 'otp_invalid' | 'otp_expired' | 'otp_resend_too_soon' | 'otp_rate_limited' | 'otp_budget_exhausted'; retryAfterSec?: number; used?: number }
+  | { blocked: 'otp_invalid' | 'otp_expired' | 'otp_resend_too_soon' | 'otp_rate_limited' | 'otp_budget_exhausted'; retryAfterSec?: number; used?: number; ipShare?: true }
   | { id: string; sendCount: number; budgetAlert: boolean; counts: OtpSendCounts };
 
-/** Σ send_count per window (one query; the windows are anchored on created_at, see otp-policy.ts). */
+/**
+ * Σ send_count per window (one query; the windows are anchored on created_at, see otp-policy.ts). The PHONE windows
+ * count the purpose's phone group: signup + find-center together, per number; the portal's sends of THIS center only
+ * (a portal is public on every center host: its requests can never use up a number's codes on another center or for
+ * signup / «find my center»), per (number, ip hash) for the 3 / 15 min and 6 / day, and per number from any address
+ * for the ceiling (`phoneDayAll`). The portal's ip windows count this center only (`ipHour`, `ipToday`).
+ * A resend moves its challenge to the resending address (ip_hash): one person changing networks mid-sign-in.
+ */
 async function countSends(tx: PlatformConn, purpose: OtpPurpose, ph: string, ih: string | null, tenantId: number | null, now: Date): Promise<OtpSendCounts> {
   const day = cairoToday(now);
+  const portal = purpose === 'portal_login';
   const ipPurposes = sql.join(ipGroupOf(purpose).map((p) => sql`${p}`), sql`, `);
-  const sameTenant = purpose === 'portal_login' ? sql`and tenant_id is not distinct from ${tenantId}::int` : sql``;
+  const sameTenant = portal ? sql`and tenant_id is not distinct from ${tenantId}::int` : sql``;
+  const phoneScope = portal
+    ? sql`purpose = 'portal_login' and tenant_id is not distinct from ${tenantId}::int`
+    : sql`purpose <> 'portal_login'`;
+  // the portal's per-number windows are per (number, address); signup's per number
+  const sameIp = portal ? sql`and ip_hash is not distinct from ${ih}::text` : sql``;
+  const today = sql`created_at >= (${day}::date)::timestamp at time zone 'Africa/Cairo'`;
   const r = await tx.execute(sql`
     select
-      coalesce(sum(send_count) filter (where phone_hash = ${ph} and created_at > ${now}::timestamptz - interval '15 minutes'), 0)::int as phone15m,
-      coalesce(sum(send_count) filter (where phone_hash = ${ph}), 0)::int as "phoneDay",
-      coalesce(sum(send_count) filter (where ${ih}::text is not null and ip_hash = ${ih} and purpose in (${ipPurposes})
+      coalesce(sum(send_count) filter (where phone_hash = ${ph} and ${phoneScope} ${sameIp} and created_at > ${now}::timestamptz - interval '15 minutes'), 0)::int as phone15m,
+      coalesce(sum(send_count) filter (where phone_hash = ${ph} and ${phoneScope} ${sameIp}), 0)::int as "phoneDay",
+      coalesce(sum(send_count) filter (where phone_hash = ${ph} and ${phoneScope}), 0)::int as "phoneDayAll",
+      coalesce(sum(send_count) filter (where ${ih}::text is not null and ip_hash = ${ih} and purpose in (${ipPurposes}) ${sameTenant}
         and created_at > ${now}::timestamptz - interval '1 hour'), 0)::int as "ipHour",
-      coalesce(sum(send_count) filter (where purpose = ${purpose} ${sameTenant}
-        and created_at >= (${day}::date)::timestamp at time zone 'Africa/Cairo'), 0)::int as "purposeToday"
+      coalesce(sum(send_count) filter (where ${portal}::boolean and ${ih}::text is not null and ip_hash = ${ih} and purpose = 'portal_login' ${sameTenant}
+        and ${today}), 0)::int as "ipToday",
+      coalesce(sum(send_count) filter (where purpose = ${purpose} ${sameTenant} and ${today}), 0)::int as "purposeToday"
     from otp_challenges
     where created_at > ${now}::timestamptz - interval '1 day'`);
-  const row = r.rows[0] as { phone15m: number; phoneDay: number; ipHour: number; purposeToday: number };
-  return { phone15m: Number(row.phone15m), phoneDay: Number(row.phoneDay), ipHour: Number(row.ipHour), purposeToday: Number(row.purposeToday) };
+  const row = r.rows[0] as { phone15m: number; phoneDay: number; phoneDayAll: number; ipHour: number; ipToday: number; purposeToday: number };
+  return {
+    phone15m: Number(row.phone15m), phoneDay: Number(row.phoneDay), phoneDayAll: Number(row.phoneDayAll), ipHour: Number(row.ipHour),
+    ipToday: Number(row.ipToday), purposeToday: Number(row.purposeToday),
+  };
 }
 
 @Injectable()
@@ -166,7 +185,7 @@ export class OtpService {
       }
       const counts = await countSends(tx, i.purpose, ph, ih, i.tenantId ?? null, now);
       const decision = otpSendDecision(i.purpose, counts, otp, i.budgetCap);
-      if (!decision.ok) return { blocked: decision.code, used: counts.purposeToday };
+      if (!decision.ok) return { blocked: decision.code, used: counts.purposeToday, ...(decision.ipShare ? { ipShare: true as const } : {}) };
       const id = existing?.id ?? i.id ?? randomUUID();
       const values = {
         codeHmac: otpCodeHmac(id, code), attempts: 0, expiresAt, lastSentAt: now, deliveryStatus: 'pending', channel: null as OtpChannel | null,
@@ -186,7 +205,11 @@ export class OtpService {
     });
 
     if ('blocked' in step) {
-      if (step.blocked === 'otp_budget_exhausted') {
+      if (step.ipShare) {
+        // one address used its share of this center's codes today (Q1): a warning of its own — never the budget's
+        // critical alert (one network must not be able to page the team), no address in it
+        await raiseOpsAlert({ kind: 'otp_budget', severity: 'warning', subject: `${otpBudgetSubject(i.purpose, i.tenantId)}:ip_share`, details: { day: cairoToday(now), share: OTP_LIMITS.perIpPerDayPortal } });
+      } else if (step.blocked === 'otp_budget_exhausted') {
         await raiseOpsAlert({ kind: 'otp_budget', severity: 'critical', subject: otpBudgetSubject(i.purpose, i.tenantId), details: { day: cairoToday(now), used: step.used ?? null, budget: budgetOf(i.purpose, otp, i.budgetCap), exhausted: true } });
       }
       throw saasError(step.blocked, step.retryAfterSec !== undefined ? { retryAfterSec: step.retryAfterSec } : undefined);

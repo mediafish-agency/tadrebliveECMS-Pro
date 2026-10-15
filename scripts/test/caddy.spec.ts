@@ -105,6 +105,22 @@ describe('deploy/Caddyfile + deploy/caddy: static rules', () => {
     }
   });
 
+  it('the portal (Phase 4, Q4-B2): its pages never indexed; its login page — every spelling of a login link — and what it loads never in the access log', () => {
+    const common = snippet('common');
+    expect(common).toContain('\t@portalPages path /portal /portal/*\n\theader @portalPages X-Robots-Tag "noindex, nofollow"\n');
+    expect(common).toContain('\t@portalLogin path /portal/login*\n\tlog_skip @portalLogin\n');
+    expect(common).toContain('\t@portalLoginReferer header_regexp Referer (?i)^https?://[^/]+/portal/login\n\tlog_skip @portalLoginReferer\n');
+    const re = /^https?:\/\/[^/]+\/portal\/login/i; // the same expression (RE2 and JavaScript agree on it)
+    for (const ref of ['https://demo.ecms.tadreb.live/portal/login%23t=x', 'https://school.example.com/Portal/Login?t=x', 'http://demo.ecms.localhost:4450/portal/login']) {
+      expect(re.test(ref), ref).toBe(true);
+    }
+    for (const ref of ['https://demo.ecms.tadreb.live/portal', 'https://demo.ecms.tadreb.live/portal/s/1', 'https://demo.ecms.tadreb.live/admin/portal/login', '/portal/login']) {
+      expect(re.test(ref), ref).toBe(false);
+    }
+    // api.caddy no longer promises a rule "when it is routed": it is here
+    expect(snippet('api')).not.toContain('when it is routed');
+  });
+
   it('www → 308 to the platform host; X-Frame-Options is a default the upstream may override; robots.txt disallows all', () => {
     expect(siteBlocks(CADDYFILE).get('www.ecms.tadreb.live')).toContain('redir https://ecms.tadreb.live{uri} 308');
     // each `?` default is its own directive: in one `header { }` block they would apply only when ALL are absent
@@ -364,7 +380,16 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     // Q1-B2 (docs/QA.md): every host also keeps the requests whose Referer is a token page out of the access log — a
     // log rule only (a `vars` handler: log_skip), so it changes no answer: compared apart too
     const tokenReferer = '"name":"tokenReferer"';
-    const others = (lines: string[], also: string[] = []) => withoutRoutes(lines, [siteRule, asSent, tokenReferer, ...also]);
+    // Phase 4 (Q4-B2): the portal's pages noindex, its login page and what it loads out of the access log — paths Release
+    // 0 never had (/portal is new): present now, absent then, compared apart
+    const portalRules = ['"/portal/*"', '"/portal/login*"', '"name":"portalLoginReferer"'];
+    const others = (lines: string[], also: string[] = []) => withoutRoutes(lines, [siteRule, asSent, tokenReferer, ...portalRules, ...also]);
+    for (const host of [null, 'ecms.tadreb.live']) {
+      for (const m of portalRules) {
+        expect(hostRoutes(now, host).join('\n'), `${host} ${m}`).toContain(m);
+        expect(hostRoutes(r0, host).join('\n'), `${host} ${m}`).not.toContain(m);
+      }
+    }
     const center = hostRoutes(now, null);
     expect(center.join('\n')).toContain('"path":["/files/*"]');
     // Phase 3: the builder's draft preview (and its fonts in CORS mode) on center hosts, the center-site switch off too
@@ -596,6 +621,35 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     }
   });
 
+  it('the portal (Q4-B2): its login page in every spelling of a login link, and what it loads, never in the access log; every portal page noindex', async () => {
+    // a link whose `#` was percent-encoded on the way reaches the server as a PATH (/portal/login%23t=<token>)
+    const hidden = ['/portal/login%23t=tok-pl-1', '/portal/login?t=tok-pl-2', '/Portal/Login%23t%3Dtok-pl-3', '/portal/login%2523t%253Dtok-pl-4',
+      '/portal/login%3Ft%3Dtok-pl-5', '/portal/login/%23t=tok-pl-6', '/portal/%6Cogin%23t=tok-pl-7'];
+    for (const { r, centers } of every()) {
+      for (const host of ['uidemo.ecms.localhost', 'school.example.com', 'ecms.localhost']) {
+        for (const path of hidden) {
+          const res = await get(r.port, host, path);
+          expect(res.status, `${centers} ${host}${path}`).toBeLessThan(500);
+          expect(res.headers['x-robots-tag'], `${centers} ${host}${path}`).toBe('noindex, nofollow');
+        }
+        // what the page loads: Chromium sends inline styles' URLs with the page's full URL as Referer (Q1-B2)
+        await get(r.port, host, '/main-44L3RM36.js', 'GET', { Referer: `https://${host}/portal/login%23t=tok-pl-ref` });
+        await get(r.port, host, '/api/public/health', 'GET', { Referer: `http://${host}:4450/Portal/Login?t=tok-pl-ref2` });
+        for (const path of ['/portal', '/portal/', '/portal/s/12', '/portal/devices']) {
+          expect((await get(r.port, host, path)).headers['x-robots-tag'], `${centers} ${host}${path}`).toBe('noindex, nofollow');
+        }
+        for (const path of ['/portalx', '/login', '/admin/students']) expect((await get(r.port, host, path)).headers['x-robots-tag'], `${centers} ${host}${path}`).toBeUndefined();
+      }
+      // the other portal pages stay logged (they carry no secret), as does a Referer from them
+      await get(r.port, 'uidemo.ecms.localhost', '/portal/s/kept-pl-1');
+      await get(r.port, 'uidemo.ecms.localhost', '/m/portal-marker', 'GET', { Referer: 'https://uidemo.ecms.localhost/portal/devices?kept-pl-2' });
+      const logged = () => (existsSync(join(r.dir, 'access.log')) ? readFileSync(join(r.dir, 'access.log'), 'utf8') : '');
+      await waitFor(async () => logged().includes('/m/portal-marker'));
+      for (const t of ['tok-pl-1', 'tok-pl-2', 'tok-pl-3', 'tok-pl-4', 'tok-pl-5', 'tok-pl-6', 'tok-pl-7', 'tok-pl-ref', 'tok-pl-ref2']) expect(logged(), `${centers} ${t}`).not.toContain(t);
+      for (const t of ['kept-pl-1', 'kept-pl-2']) expect(logged(), `${centers} ${t}`).toContain(t);
+    }
+  });
+
   it('www → 308 https://<platform>{uri}', async () => {
     const r = await get(spa.port, 'www.ecms.localhost', '/m/student?q=1');
     expect(r.status).toBe(308);
@@ -807,7 +861,7 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
       const r = await deploy(shipped);
       expect(r.status, r.stdout + r.stderr).toBe(0);
       expect(r.stdout).not.toContain('✗');
-      for (const probe of [...centerProbes(COMMITTED_CENTERS), '✓ center /admin/login (SPA)', '✓ platform GET /__site/purge', '✓ www → 308',
+      for (const probe of [...centerProbes(COMMITTED_CENTERS), '✓ center /admin/login (SPA)', '✓ platform GET /__site/purge', '✓ www → 308', '✓ center /portal/login (SPA, noindex)',
         '✓ platform /files/ miss → 404', '✓ center /files/*.svg → 404', '✓ platform /__preview/x (API, noindex)', '✓ platform GET /__site/health/.. (as sent)',
         '✓ center GET /__site/health/.. (as sent)', '✓ center /__preview/x (API, noindex)']) {
         expect(r.stdout).toContain(probe);

@@ -592,6 +592,12 @@ export type OtpDeliveryMode = (typeof OTP_DELIVERY_MODES)[number];
 export const OTP_PREFER = ['sms_first', 'whatsapp_first', 'whatsapp_only'] as const;
 export type OtpPrefer = (typeof OTP_PREFER)[number];
 
+/**
+ * The code limits (apps/api/src/commerce/otp/otp-policy.ts). Signup and find-center count per NUMBER; the portal counts
+ * per CENTER and per (number, address) — 3 / 15 min and 6 / day — under a per-number ceiling of perPhonePerDayPortal a
+ * day from any address (Phase 4 final follow-up Q2: a stranger's requests from their own network never use up the
+ * guardian's codes, and a number still gets at most 12 codes × 5 checks a day — 60 guesses at a 6-digit code).
+ */
 export const OTP_LIMITS = {
   codeLength: 6,
   ttlSec: 300,
@@ -599,8 +605,16 @@ export const OTP_LIMITS = {
   resendCooldownSec: 60,
   perPhonePer15Min: 3,
   perPhonePerDay: 6,
+  /** the portal: a number's codes on one center in 24 hours from ANY address (the per-(number, address) limits sit under it) */
+  perPhonePerDayPortal: 12,
   perIpPerHourSignup: 20,
+  /** the portal: per address AND center (Q5; carrier NAT at platform scale) */
   perIpPerHourPortal: 60,
+  /**
+   * the portal: the codes one address may take of ONE center's daily budget (Cairo day), delivered or not (Q1: one
+   * network can no longer spend a center's whole budget); refused like an exhausted budget (503 otp_budget_exhausted)
+   */
+  perIpPerDayPortal: 10,
   /** challenges are purged after this many days */
   retentionDays: 7,
 } as const;

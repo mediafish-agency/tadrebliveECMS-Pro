@@ -675,7 +675,9 @@ describe.skipIf(!CADDY)('center hosts on a real Caddy: center (the switch off) a
     expect(hostRoutes(shipped, null, true)).toEqual(hostRoutes(its, null, true));
     expect(hostRoutes(on, null)).not.toEqual(hostRoutes(off, null));
     // rules that change no answer of Release 0's paths (caddy.spec.ts compares the switch-off state the same way)
-    const unchanged = ['"path":["/__site/*"]', '"name":"siteInternalAsSent"', '"name":"tokenReferer"'];
+    const unchanged = ['"path":["/__site/*"]', '"name":"siteInternalAsSent"', '"name":"tokenReferer"',
+      // Phase 4 (Q4-B2): /portal is a path Release 0 never had (caddy.spec.ts checks them present now, absent then)
+      '"/portal/*"', '"/portal/login*"', '"name":"portalLoginReferer"'];
     const added = ['"/sitemap.xml"', '"path":["/__preview/*"]', '"path":["/media/*"]', '"path":["/files/*"]', '"/center.css"'];
     const center = hostRoutes(on, null);
     for (const m of added) expect(center.join('\n'), m).toContain(m);

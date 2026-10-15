@@ -27,7 +27,19 @@ export interface MappedError {
   body: ApiError;
   /** true when the error is unexpected and must be logged with its stack */
   unexpected: boolean;
+  /**
+   * true for a 5xx that is an expected STATE of the service, not a fault (EXPECTED_UNAVAILABLE): logged as a warning
+   * without a stack, and its request log line too
+   */
+  expected?: boolean;
 }
+
+/**
+ * 503s the API answers on purpose (Phase 4 final follow-up): verification codes switched off or Odoo down
+ * (`portal_otp_unavailable` — «اطلب رابط الدخول من المركز»), a code budget spent for the day (`otp_budget_exhausted`, the
+ * center's, the platform's or an address's share; its ops alert is the signal). Never logged as unexpected errors.
+ */
+export const EXPECTED_UNAVAILABLE: ReadonlySet<string> = new Set(['portal_otp_unavailable', 'otp_budget_exhausted']);
 
 interface PgLikeError {
   code: string;
@@ -88,7 +100,12 @@ function fromHttpException(e: HttpException): MappedError {
   const res = e.getResponse();
   const fallbackCode = CODE_BY_STATUS[status] ?? (status >= 500 ? 'internal' : 'error');
   if (typeof res === 'string') return { unexpected: status >= 500, body: { statusCode: status, code: fallbackCode, message: status === 429 ? MSG.tooMany : res } };
-  const r = res as Record<string, unknown>;
+  const code = (res as Record<string, unknown>).code;
+  if (status === 503 && typeof code === 'string' && EXPECTED_UNAVAILABLE.has(code)) return { ...fromObjectResponse(status, res as Record<string, unknown>, fallbackCode), unexpected: false, expected: true };
+  return { ...fromObjectResponse(status, res as Record<string, unknown>, fallbackCode), unexpected: status >= 500 };
+}
+
+function fromObjectResponse(status: number, r: Record<string, unknown>, fallbackCode: string): Pick<MappedError, 'body'> {
   const body: ApiError = { statusCode: status, code: typeof r.code === 'string' ? r.code : fallbackCode };
   const msg = r.message;
   if (msg && typeof msg === 'object' && !Array.isArray(msg) && 'ar' in msg) body.message = msg as L;
@@ -97,7 +114,7 @@ function fromHttpException(e: HttpException): MappedError {
   if (status === 429 && (typeof r.code !== 'string' || !body.message)) body.message = MSG.tooMany;
   if (Array.isArray(r.issues)) body.issues = r.issues as ApiError['issues'];
   if (r.details && typeof r.details === 'object') body.details = r.details as Record<string, unknown>;
-  return { unexpected: status >= 500, body };
+  return { body };
 }
 
 export function mapError(e: unknown): MappedError {

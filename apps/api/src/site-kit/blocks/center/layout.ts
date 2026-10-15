@@ -1,13 +1,13 @@
 /**
  * The document around a center page (S2): `<head>` (SEO, the theme's `:root` rule, the one font preload, center.css
  * and the deferred site.js, JSON-LD as a data block), the skip link, the header (the center's logo and name, the menu
- * — a `<details>` below the desktop width —, the header CTA, «دخول المركز» → /admin/login, the language switch when
- * English is on), `<main id="main">`, the footer (contact, links, social, © line, «Powered by tadreb.live» with UTM
+ * — a `<details>` below the desktop width —, the header CTA, «دخول المركز» → /admin/login, «بوابة أولياء الأمور» →
+ * /portal/login while the portal is open and the center shows it (Phase 4), the language switch when English is on), `<main id="main">`, the footer (contact, links, social, © line, «Powered by tadreb.live» with UTM
  * tags when on) and the JSON data blocks site.js reads. No inline script, no third-party request: the theme is CSS
  * custom properties, the favicon the logo (or a drawn monogram), the analytics relay off (collect: false) on center
  * hosts; only the sampled, cookie-less Core Web Vitals beacon runs.
  */
-import { API, POWERED_BY_TEXT, RUM_SAMPLE_RATE, SITE_CONFIG_SCRIPT_ID, poweredByHref, type Lang, type SiteClientConfig, type SitePageType } from '@ecms/shared';
+import { API, PORTAL_PATHS, POWERED_BY_TEXT, RUM_SAMPLE_RATE, SITE_CONFIG_SCRIPT_ID, poweredByHref, type Lang, type SiteClientConfig, type SitePageType } from '@ecms/shared';
 import { attrs, html, join, trusted, type SafeHtml } from '../../html.js';
 import { icon, spriteFor } from '../../icons.js';
 import { jsonLdScript, scriptJson } from '../../jsonld.js';
@@ -71,6 +71,8 @@ function brand(ctx: CenterCtx): SafeHtml {
 }
 
 const STAFF_LOGIN = '/admin/login';
+/** Phase 4: the portal's sign-in page (PORTAL_PATHS.login; a full page load into the SPA on the same host) */
+const PORTAL_LOGIN = PORTAL_PATHS.login;
 
 function header(ctx: CenterCtx, other: string | null, minimal: boolean): SafeHtml {
   const { lang } = ctx;
@@ -78,12 +80,16 @@ function header(ctx: CenterCtx, other: string | null, minimal: boolean): SafeHtm
   const items = navLinks(ctx, headerNav(ctx.m, lang));
   const cta = ctx.m.settings.header.cta;
   const staff = ctx.m.settings.header.staffLogin;
+  // «بوابة أولياء الأمور» (Phase 4): only while the snapshot says the portal is open AND the center shows the link —
+  // otherwise not one byte of the header changes
+  const portal = ctx.m.portalOpen && ctx.m.settings.header.portalLogin === true;
   const ctaBtn = (cls: 's' | '') => button(ctx, cta, 'primary', cls);
   const staffLink = (cls: string | null) => (staff ? html`<a${attrs({ class: cls, href: STAFF_LOGIN, rel: 'nofollow' })}>${icon('circle-user')}<span>${CT.staffLogin[lang]}</span></a>` : '');
-  const menu = items.length || staff || other
-    ? html`<details class="menu" data-menu><summary aria-label="${CT.menu[lang]}">${icon('menu')}</summary><nav class="menu-panel" aria-label="${CT.mainNav[lang]}">${items}${langSwitch(ctx, other, null)}${staffLink('menu-staff')}${ctaBtn('')}</nav></details>`
+  const portalLink = (cls: string | null) => (portal ? html`<a${attrs({ class: cls, href: PORTAL_LOGIN, rel: 'nofollow', 'data-portal-login': true })}>${icon('smartphone')}<span>${CT.portalLogin[lang]}</span></a>` : '');
+  const menu = items.length || staff || other || portal
+    ? html`<details class="menu" data-menu><summary aria-label="${CT.menu[lang]}">${icon('menu')}</summary><nav class="menu-panel" aria-label="${CT.mainNav[lang]}">${items}${langSwitch(ctx, other, null)}${portalLink('menu-staff')}${staffLink('menu-staff')}${ctaBtn('')}</nav></details>`
     : '';
-  const actions = html`<div class="header-actions">${langSwitch(ctx, other, 'btn btn-quiet btn-s lang-switch')}${staffLink('btn btn-quiet btn-s staff-link')}${ctaBtn('s')}${menu}</div>`;
+  const actions = html`<div class="header-actions">${langSwitch(ctx, other, 'btn btn-quiet btn-s lang-switch')}${portalLink('btn btn-quiet btn-s staff-link')}${staffLink('btn btn-quiet btn-s staff-link')}${ctaBtn('s')}${menu}</div>`;
   return html`<header class="site-header"><div class="wrap">${brand(ctx)}${items.length ? html`<nav class="main-nav" aria-label="${CT.mainNav[lang]}">${items}</nav>` : ''}${actions}</div></header>`;
 }
 

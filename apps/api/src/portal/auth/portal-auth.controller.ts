@@ -1,62 +1,117 @@
 /**
- * The portal's sign-in «الدخول إلى البوابة» (A6 fills the bodies; p4-0 fixed the paths, methods and gates). All
- * @PortalPublic(): 404 portal_disabled while the portal is closed. Every POST checks assertSameOriginApiCall()
- * (auth/cookies.ts) and is rate-limited (@Throttle + the DB-counted limits). Contract (docs/CONTRACTS.md «Phase 4»):
- *   POST request  PortalOtpRequest → PortalOtpRequestResponse — the SAME answer and timing for every phone: OtpService
- *                 .issue/resend({purpose: 'portal_login', tenantId, budgetCap: settings.dailyOtpCap, prefer: smsFallback ?
- *                 'whatsapp_first' : 'whatsapp_only', deliver: <linked now>, background: true}); 503
- *                 portal_otp_unavailable when OtpService.deliveryAvailable() is false; 429 portal_locked after
- *                 PORTAL_LIMITS.failuresPerHourLock failures of the phone in an hour (portal_auth_attempts).
- *   POST verify   PortalOtpVerifyRequest → PortalAuthResponse + cookie: OtpService.verify(…, 'portal_login'), then the
- *                 verified challenge must be THIS center's (tenantId) and phoneHash(phone) its phone_hash; the phone must
- *                 still be linked (PORTAL_ACCESS_RESOLVER); the identity is created at its first login; a new refresh
- *                 family (newFamilyId(token_version), RefreshTokens with PORTAL_REFRESH_TTL_MS); ≤ 5 live families
- *                 (the oldest revoked); failures counted in portal_auth_attempts.
- *   POST refresh  → PortalAuthResponse + a rotated cookie; 204 (no body, no-store) without any portal cookie; reuse
- *                 detection and stale families exactly as auth.service.ts; a phone no longer linked → 401 portal_no_access.
- *   POST logout   → 204: revokes this cookie's family, clears the cookie.
- *   POST link     PortalLinkRequest → PortalAuthResponse + cookie: sha256(token) → an unused, unexpired
- *                 portal_login_links row (used_at set in the same transaction); one answer for unknown / used / expired
- *                 (400 portal_link_invalid); PORTAL_LIMITS.linkAttemptsPerIpPerHour per ip hash.
+ * The portal's sign-in «الدخول إلى البوابة» (A6; p4-0 fixed the paths, methods and gates). All @PortalPublic(): 404
+ * portal_disabled while the portal is closed. Every POST checks assertSameOriginApiCall() (auth/cookies.ts: `X-ECMS: 1`
+ * + a same-host Origin — 403 csrf_header_missing / bad_origin) and is rate-limited (@Throttle per host + ip in memory,
+ * and the DB-counted limits of limits.ts and the OTP service). Contract (docs/CONTRACTS.md «Phase 4»):
+ *   POST request  PortalOtpRequest → 200 PortalOtpRequestResponse — the SAME answer and timing for every phone (a code
+ *                 is created and counted for any phone, delivered only to a phone linked to a student now; the answer
+ *                 leaves after a fixed floor, timing.ts). Errors, alike for every phone: 503 portal_otp_unavailable
+ *                 (OTP_DELIVERY off / Odoo down: «اطلب رابط الدخول من المركز»), 429 portal_locked (10 failures in an
+ *                 hour from this address, 1 hour), the OTP service's 429 otp_rate_limited (3 / 15 min and 6 / day per
+ *                 phone and address, 12 / day per phone, 60 / hour per address — all per center), 503
+ *                 otp_budget_exhausted (the center's daily cap, or this address's share of it: 10 a day), 429
+ *                 otp_resend_too_soon, 422 otp_invalid / 410 otp_expired (resendOf), 422 validation (a phone that is
+ *                 not an Egyptian mobile).
+ *   POST verify   PortalOtpVerifyRequest → 200 PortalAuthResponse + the refresh cookie. The challenge must be this
+ *                 center's and this phone's (else 422 otp_invalid), then OtpService.verify (422 otp_invalid with
+ *                 attemptsLeft, 410 otp_expired, 429 otp_attempts_exceeded); 429 portal_locked (the phone on this
+ *                 address, or 60 failures an hour from the address); 401 portal_no_access (no student now); 401
+ *                 portal_revoked (a disabled identity).
+ *   POST refresh  → 200 PortalAuthResponse + a rotated cookie; 204 (no body) without any portal cookie; 401
+ *                 refresh_missing / refresh_invalid / refresh_reused (a reused token ends its whole family), 401
+ *                 portal_no_access (the family ends), 401 portal_revoked — the cookie cleared on every 401.
+ *   POST logout   → 204: this cookie's family revoked, the cookie cleared.
+ *   POST link     PortalLinkRequest → 200 PortalAuthResponse + cookie: one answer for an unknown, used, expired or
+ *                 malformed link (400 portal_link_invalid, also when the phone no longer sees the student the link was
+ *                 issued for); 401 portal_no_access (the phone sees no student); 429 portal_locked (30 redemptions an
+ *                 hour from one ip, any outcome).
+ * Verify and link end the browser's previous portal session (its cookie) before starting the new one.
  */
-import { Controller, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, HttpCode, Post, Req, Res } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { PortalOtpRequestSchema, PortalOtpVerifySchema, type PortalAuthResponse, type PortalOtpRequestResponse } from '@ecms/shared';
+import type { Request, Response } from 'express';
+import type { z } from 'zod';
+import { assertSameOriginApiCall } from '../../auth/cookies.js';
 import { PortalPublic } from '../../auth/decorators.js';
-import { portalNotImplemented } from '../not-implemented.js';
+import type { SessionMeta } from '../../auth/refresh-tokens.js';
+import { ZodPipe } from '../../core/http/zod.pipe.js';
+import { clearPortalRefreshCookie, hasPortalRefreshCookie, readPortalRefreshCookie, setPortalRefreshCookie } from '../portal-http.js';
+import { PortalAuthService, type PortalAuthResult } from './portal-auth.service.js';
+import { withTimingFloor } from './timing.js';
+
+/** In-memory first line (per host + ip); the DB-counted limits are the real ones. */
+const REQUEST_LIMIT = { default: { limit: 10, ttl: 60_000 } };
+const VERIFY_LIMIT = { default: { limit: 20, ttl: 60_000 } };
+const LINK_LIMIT = { default: { limit: 10, ttl: 60_000 } };
+/** Every portal page load restores the session through refresh (as the staff's: floods only; tokens are 256-bit). */
+const REFRESH_LIMIT = { default: { limit: 120, ttl: 60_000 } };
+
+const metaOf = (req: Request): SessionMeta => ({ ip: req.ip ?? null, userAgent: req.header('user-agent') ?? null });
 
 @Controller('api/portal/auth')
 export class PortalAuthController {
+  constructor(private readonly auth: PortalAuthService) {}
+
   @PortalPublic()
+  @Throttle(REQUEST_LIMIT)
   @Post('request')
   @HttpCode(200)
-  request(): never {
-    throw portalNotImplemented();
+  request(@Body(new ZodPipe(PortalOtpRequestSchema)) body: z.infer<typeof PortalOtpRequestSchema>, @Req() req: Request): Promise<PortalOtpRequestResponse> {
+    assertSameOriginApiCall(req);
+    return withTimingFloor(() => this.auth.requestCode(body, req.ip ?? null));
   }
 
   @PortalPublic()
+  @Throttle(VERIFY_LIMIT)
   @Post('verify')
   @HttpCode(200)
-  verify(): never {
-    throw portalNotImplemented();
+  async verify(
+    @Body(new ZodPipe(PortalOtpVerifySchema)) body: z.infer<typeof PortalOtpVerifySchema>, @Req() req: Request, @Res({ passthrough: true }) res: Response,
+  ): Promise<PortalAuthResponse> {
+    assertSameOriginApiCall(req);
+    return this.withCookie(res, await this.auth.verifyCode(body, metaOf(req), readPortalRefreshCookie(req)));
   }
 
   @PortalPublic()
+  @Throttle(REFRESH_LIMIT)
   @Post('refresh')
   @HttpCode(200)
-  refresh(): never {
-    throw portalNotImplemented();
+  async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<PortalAuthResponse | undefined> {
+    assertSameOriginApiCall(req);
+    if (!hasPortalRefreshCookie(req)) {
+      res.status(204);
+      return undefined;
+    }
+    try {
+      return this.withCookie(res, await this.auth.refresh(readPortalRefreshCookie(req), metaOf(req)));
+    } catch (e) {
+      clearPortalRefreshCookie(res);
+      throw e;
+    }
   }
 
   @PortalPublic()
   @Post('logout')
   @HttpCode(204)
-  logout(): never {
-    throw portalNotImplemented();
+  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
+    assertSameOriginApiCall(req);
+    await this.auth.logout(readPortalRefreshCookie(req));
+    clearPortalRefreshCookie(res);
   }
 
   @PortalPublic()
+  @Throttle(LINK_LIMIT)
   @Post('link')
   @HttpCode(200)
-  link(): never {
-    throw portalNotImplemented();
+  async link(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<PortalAuthResponse> {
+    assertSameOriginApiCall(req);
+    const token = body && typeof body === 'object' ? (body as { token?: unknown }).token : undefined;
+    return this.withCookie(res, await this.auth.redeemLink(token, metaOf(req), readPortalRefreshCookie(req)));
+  }
+
+  private withCookie(res: Response, r: PortalAuthResult): PortalAuthResponse {
+    setPortalRefreshCookie(res, r.refresh.token, r.refresh.expiresAt);
+    return r.response;
   }
 }

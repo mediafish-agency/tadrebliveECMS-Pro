@@ -6,10 +6,13 @@
  * `/admin` its staff entry (landing.ts staffEntryHref). Off (the default, and any read failure): nothing changes.
  * Phase 4 (p4-0): `portal` = {available, enabled} of the student and guardian portal (portal/portal-state.ts: the
  * platform's availability first — one platform read; the center's switch only when available). Both false by default
- * and on any read failure: the staff app then shows nothing of the portal.
+ * and on any read failure: the staff app then shows nothing of the portal. `?portal=1` (API.bootPortal, the startup of a
+ * `/portal/**` page) adds `portalConfig` (portal/portal-config.ts, = GET API.portal.auth.config) while the portal is OPEN:
+ * the portal then starts with one call; a closed portal, or any failure building it, leaves it out.
  */
 import { readFileSync } from 'node:fs';
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, Optional, Query } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { SkipThrottle } from '@nestjs/throttler';
 import { renderableLogo, type BootResponse, type TenantPublicInfo } from '@ecms/shared';
 import { eq } from 'drizzle-orm';
@@ -17,6 +20,8 @@ import { env } from '../config/env.js';
 import { ctx } from '../core/tenancy/tenant-context.js';
 import { centerSettings, siteSettings } from '../db/tenant.schema.js';
 import { AnyHost, Public } from './decorators.js';
+import { OtpService } from '../commerce/otp/otp.service.js';
+import { portalAuthConfig } from '../portal/portal-config.js';
 import { portalState } from '../portal/portal-state.js';
 
 function readVersion(): string {
@@ -32,11 +37,13 @@ const VERSION = readVersion();
 
 @Controller('api')
 export class BootController {
+  constructor(@Optional() private readonly moduleRef?: ModuleRef) {}
+
   @Public()
   @AnyHost()
   @SkipThrottle()
   @Get('boot')
-  async boot(): Promise<BootResponse> {
+  async boot(@Query('portal') withPortal?: string): Promise<BootResponse> {
     const c = ctx();
     const base = { platformHost: env().PLATFORM_HOST, version: VERSION };
     if (c.kind !== 'tenant' || !c.tenant || !c.db) return { kind: 'platform', tenant: null, ...base };
@@ -51,9 +58,22 @@ export class BootController {
       // only the uploaded logo (a same-origin path): the CSP blocks a link to another site anyway
       logoUrl: renderableLogo(s?.logoUrl), brand: s?.brand ?? null, status: t.status,
     };
+    const portalConfig = withPortal === '1' && portal.open && portal.settings
+      ? await portalAuthConfig(c.db, t, portal.settings, this.otpAvailable()).catch(() => undefined)
+      : undefined;
     return {
       kind: 'tenant', tenant, ...base, access: t.access, siteEnabled: site?.enabled === true,
       portal: { available: portal.available, enabled: portal.enabled },
+      ...(portalConfig ? { portalConfig } : {}),
     };
+  }
+
+  /** OtpService.deliveryAvailable() (found lazily: AuthModule does not import commerce); false without it. */
+  private otpAvailable(): boolean {
+    try {
+      return this.moduleRef?.get(OtpService, { strict: false }).deliveryAvailable() ?? false;
+    } catch {
+      return false;
+    }
   }
 }

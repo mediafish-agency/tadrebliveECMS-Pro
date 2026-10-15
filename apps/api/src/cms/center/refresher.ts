@@ -256,6 +256,8 @@ export class SiteDataRefresher implements OnApplicationBootstrap, OnModuleDestro
       if (before === undefined ? !a.available : before !== key) {
         await runInPlatformTx((tx) => bumpSiteEpoch(tx, siteScopeForTenant(r.tenantId)), db);
         bumped.push(r.tenantId);
+        // Phase 4: `portalOpen` is false while the center is locked — a change of access rebuilds the data part
+        if (before !== undefined) await markSiteDirty(r.tenantId, 'availability', db);
       }
     }
     for (const id of [...this.availability.keys()]) if (!seen.has(id)) this.availability.delete(id);
@@ -329,7 +331,7 @@ export class SiteDataRefresher implements OnApplicationBootstrap, OnModuleDestro
       const conn = maybeCtx()!.db!;
       const settings = await loadSettings(conn);
       const live = pub.payload as CenterSitePayload;
-      const data = await rebuildSnapshotData(conn, live, settings);
+      const data = await rebuildSnapshotData(conn, live, settings, db); // + `portalOpen` (Phase 4: the header link)
       try {
         return await refreshSnapshotData(tenantId, data, pub.updatedAt);
       } catch (e) {

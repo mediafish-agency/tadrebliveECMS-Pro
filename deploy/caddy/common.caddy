@@ -54,6 +54,18 @@
 	@tokenReferer header_regexp Referer ^https?://[^/]+(/admin)?/(r|s)/
 	log_skip @tokenReferer
 
+	# The student and guardian portal (Phase 4, /portal on center hosts; the SPA serves its pages): never indexed (the
+	# API's /api/portal answers say so themselves). A staff login link is /portal/login#t=<token>: the fragment never
+	# reaches a server, but a link whose `#` was percent-encoded on the way (some messaging apps and link wrappers do
+	# that) arrives as the PATH /portal/login%23t=<token> (docs/QA.md Q4-B2) — so the login page, matched on the decoded
+	# path in any case (every spelling of it), is never in the access log, nor is a request whose Referer is that page.
+	@portalPages path /portal /portal/*
+	header @portalPages X-Robots-Tag "noindex, nofollow"
+	@portalLogin path /portal/login*
+	log_skip @portalLogin
+	@portalLoginReferer header_regexp Referer (?i)^https?://[^/]+/portal/login
+	log_skip @portalLoginReferer
+
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"

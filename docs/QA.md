@@ -181,3 +181,77 @@ fails); `visual.mjs` drops those variables for it. The door is plain http while 
 | Q3-B4 | axe serious on English pages of a center without a logo: the brand link's visible text is the monogram + the name («AAl-Tafawok Center»), its `aria-label` «Al-Tafawok Center, home». Either dropping the `aria-label` or drawing the monogram as non-text clears it (checked with axe on the live page). | **Fixed**: the monogram is CSS generated content (`data-mono`), the aria-label kept |
 | Q3-B5 | «إنشاء موقع مبدئي» on a center with no pages whose site settings were saved before (e.g. a 404 text): the theme picked in the dialog is silently not applied (the starter sets the theme only on never-saved settings or with `overwrite`, and the dialog offers no overwrite when there are no pages). | **Fixed**: the theme picked applies whenever no page is kept (the same theme keeps the center's colours); with pages the dialog offers the overwrite and says the theme stays otherwise |
 | Q3-B6 | Minor: axe `landmark-unique` (moderate) on `.page-head` of every page; a `video` section without a poster is refused at publish as `alt_missing` on `poster` (the schema allows `null`; the builder fetches a poster, so only the message is odd). | **Fixed**: the page head is no named region; a video's poster is decoration (`CENTER_DECORATIVE_MEDIA`: never `alt_missing`), still required, and its field says why |
+
+## 7. Phase 4: the student and guardian portal (Q4)
+
+The portal's isolation QA (docs/SAAS-DESIGN.md §9 «Phase 4», Q4's row of docs/CONTRACTS.md). Two layers:
+
+**The API suite `apps/api/test/portal/qa/*` (vitest, part of the full run).** Its world (`stack.ts`) is the REAL API
+process — `node apps/api/dist/main.js` (rebuilt once, under a lock, when older than the sources) with its own env,
+background jobs, TenancyModule (host → center), A7's real resolver and its real logger — on throw-away `q4` databases
+(a platform DB and two registered centers whose students share the same ids, every private field of a record seeded so
+that a leak shows), with the fake Odoo in the test process (behind a local TLS proxy in production mode).
+`restart()` kills the process and starts a new one: only the databases remain.
+
+| Spec | What it guards |
+|---|---|
+| `tokens` | every staff route of the API (read from AppModule's metadata: 134 on a center host, 84 on the platform host) refuses portal tokens (center A's, B's, expired, alg none, another secret); the 15 `@PortalApi` routes refuse staff tokens of every role, the console's, center B's staff and portal tokens, expired and tampered ones (payload changed, HS512, `t:` / `p:` / `platform` / no audience, no family, a dead family, a sub without identity); the 12 `/api/portal-admin` routes refuse portal and console tokens; refresh cookies never cross centers or sides (names and values swapped), a refused replay ends nothing; the server signs one audience per side |
+| `family` | guardian A sees exactly A's children on every endpoint; every other id (sequential, B1, withdrawn, archived, huge, negative) answers byte for byte like an unknown id; non-integer ids never open another student; another center's same ids show that center's data only; every answer is clean down to its VALUES (no private field, no other family's name, no phone in any spelling, no results / receipt token without `showMoney`); the rule on the next call: a guardian phone corrected through the engine API, blocks, second guardians, students' own numbers on / off, allowed statuses, `showMoney`, each section; the access log |
+| `enumeration` | `request` / `verify` / `link` identical (status, body but the random id, headers, no cookie) for a linked and an unknown phone — success and every refusal; timing over 60 + 60 interleaved tries at production's 300 ms floor (`.tmp/qa/portal-qa/enumeration.json`) |
+| `abuse` | every limit through process restarts: 3 / 15 min and 6 / day per phone and address, per center (the final follow-up: another address still gets a code), 5 checks per code, the 10-failure lock for 60 minutes on that address (the right code too), 10 codes a day per address and center (its share of the budget, refused like the budget) over two processes, 60 an hour per address and center, 60 failed checks an hour per IP, 30 link redemptions an hour per IP, the center's daily cap with its own alert; every center's portal budget spent → signup and find-center still send (and the reverse) |
+| `sessions` | production mode: `__Host-ecms_prt` (HttpOnly, Secure, SameSite=Strict, Path=/, no Domain, 60 days sliding) on every Set-Cookie; CSRF on the five cookie endpoints; ≤ 5 devices (the least recently used goes); a rotated token presented after the 10 s two-tab grace ends the family; logout / other devices / one device / the staff's revocations / token_version / a disabled identity refuse the old access token on its next call; one identity never ends another's device |
+| `closed` | each closed state (not listed, switched off, processor notice not accepted, `billing_only`): all 22 guardian routes 404 `portal_disabled` with and without a token (no-store, noindex), the boot says closed; listing through the console API; the published site's `portalOpen` follows the list, the switch and a lock (the refresher's minute: ≈ 3.5 min for the spec) |
+| `logs` | production mode, every log level: the whole surface and its failure paths (the lock, the budget's 503, an Odoo failure, codes off after a restart) — no phone in any spelling (masked included), code, token, student name or private field on stdout / stderr; the access log and the attempts hold ids / hashes only (`.tmp/qa/portal-qa/production-api.log`) |
+| `redact` | `redactPath` over the login link's spellings |
+
+**The browser suite `e2e/portal-qa.spec.ts`** on the front door (center_site), with its own config:
+
+```bash
+E2E_PLATFORM_DB=ecms_platform_q4e2e ECMS_DOOR_PORT=4451 ECMS_CENTER=center_site bash e2e/helpers/stack.sh up --fresh
+ECMS_DOOR_PORT=4451 npx playwright test -c e2e/portal-qa.config.ts          # Chromium + WebKit (iPhone 13, the @iphone tests)
+```
+
+A closed portal shows the neutral page on every portal path with NO `/api/portal` call and the staff app shows nothing
+of it; the guardian flow at 390 (the WhatsApp code from the fake Odoo, the notice, exactly the family, every tab, another
+family's child «غير متاح», «الأجهزة», sign-out); a login link (the fragment gone before every portal call, the token in no
+URL, Referer or door log line); the same in WebKit. `portal-qa` is in the main config's `DOOR_ONLY` (the final
+follow-up): its front-door project runs the file too (Chromium; the WebKit test only in this config), `chromium` ignores it.
+
+**Lighthouse** (`node scripts/test/lighthouse.mjs --portal [--portal-origin=…]`): the four portal pages of the center
+the e2e wrote to `.tmp/qa/portal-qa/lighthouse-target.json`, a fresh session per signed-in run (a staff link redeemed,
+its refresh cookie as an extra header); `--portal-origin=https://<slug>.ecms.localhost:<port>` goes through a local
+HTTP/2 TLS proxy in front of the door (`tls internal`, `reverse_proxy 127.0.0.1:<door> { header_up Host {host}:<door> }`),
+as production serves it.
+
+### 7.1 Results (2026-10-15, saas-q4 on saas-p4-int 9637b7c, local stack, Caddy 2.11.7, Chromium 153, WebKit 2359)
+
+- **API suite** (`apps/api/test/portal/qa`, 9 files): tokens 9, family 13, enumeration 6, abuse 9, sessions 8, closed 5,
+  logs 1, redact 2 — green; with the review's R1 (saas-p4-review 523e345) the two per-center expectations pass too
+  (they fail on saas-q4 alone). Matrix sizes: 134 center + 84 platform staff routes × 5 portal-like tokens, 15 portal
+  routes × 24 staff / console / foreign / tampered tokens, 12 portal-admin routes × 4.
+- **Timing** (60 + 60 interleaved, the real process, production's 300 ms floor): `request` linked median 303.8 / p90
+  308.4 ms, unknown 303.8 / 307.6 (Δ 0 / 0.8 ms, measured during the full parallel run; idle: Δ 0.3 / 0.1); `verify` (a
+  wrong code, no floor) 8.4 / 9.3 vs 8.4 / 9.0 ms.
+- **Logs** (production mode, every level): 834 lines over two processes, 0 phone (any spelling, masked included), 0
+  code, 0 token, 0 student name, 0 private field.
+- **Browser** (door, center_site): 5 Chromium tests + 1 WebKit iPhone 13 green, 2 expected failures (Q4-B2, Q4-B3); 0
+  unexpected console errors (the other family's child's 404 is the one line, by design); no third-party request.
+- **Gates:** typechecks clean (shared, api, api site, web app, web site, e2e); the full vitest on fresh `q4` databases
+  (`--maxWorkers=6`, CADDY_BIN set): 378 files, 4019 passed / 14 skipped / 1 expected failure (Q4-B2) / 2 failed — the
+  two per-center expectations of R1, green once saas-p4-review is merged; the front-door project on this stack
+  (center_site, `E2E_PORTAL_API=1`): 80 passed / 1 skipped.
+- **Lighthouse mobile**, the real API through the HTTP/2 TLS proxy (median of 3, quiet machine): `/portal/login` 86,
+  `/portal` 91, `/portal/s/:id` 90, `/portal/devices` 90 (a11y and best practices 100 everywhere; LCP 3.08–3.31 s, TBT
+  52–307 ms, CLS ≤ 0.02). Median of 5 under another worktree's e2e load: 84 / 89 / 88 / 89. The difference to the
+  integration's 92 / 93 / 92 / 91 (W6's mock API) is TBT: the shared framework chunk's ~250 ms bootstrap task on the login
+  page — the lean portal entry docs/CONTRACTS.md «Phase 4 integration — the screens» describes is what lifts it.
+
+### 7.2 Findings
+
+| Id | Finding | Severity / owner |
+|---|---|---|
+| Q4-B1 | The per-phone send windows counted every purpose and every center: six portal requests for a number linked to nobody (nothing delivered) locked that number out of signup and find-center for a day (signup start answered 429 `otp_rate_limited`; `abuse.int` reproduces it). | Medium — **fixed by the review's R1** (per center, never shared with signup / find-center) |
+| Q4-B2 | A login link whose `#` was percent-encoded on the way (a messaging app, a link wrapper) reaches the server as `/portal/login%23t=<token>`: Caddy logs `/portal` paths (no `log_skip`; deploy/caddy/api.caddy's comment says the portal gets one when routed) and `redactPath` matches only the literal `#t=` / `?t=` (also `t%3D`, `%74=`). Single use and 24 h, but valid while it sits in the log. | Low — **fixed in the final follow-up**: `(common)` `@portalLogin path /portal/login*` → `log_skip`, a Referer from that page → `log_skip`, `X-Robots-Tag` on `/portal` and `/portal/*`; `SECRET_PARAMS` matches the encoded spellings; `redact.spec` and `portal-qa` test 5 are plain tests; a real-Caddy case in `caddy.spec` |
+| Q4-B3 | The app initializer's `/api/boot?portal=1` starts while `#t=<token>` is still in the address bar: the portal shell strips the fragment in its constructor, after the boot (the startup work moved the config into the boot). Nothing reaches the network (a fragment is never sent, nor in a Referer), but the token stays visible / in the history entry for the boot's round trip, and longer when the boot fails. | Low — **fixed in the final follow-up**: `main.ts` → `portal-preload.ts` strips it before `bootstrapApplication` and holds the token in memory for the shell (`core/http/portal-link-early.ts`); `portal-qa` test 6 is a plain test |
+| Q4-I1 | Expected 503 answers (`portal_otp_unavailable`, `otp_budget_exhausted`) are logged as unexpected errors with a stack trace (two error lines per guardian tap while codes are off). | Info — **fixed in the final follow-up**: `mapError` marks them expected — one warning, no stack, no request id; the request log's line a warning too |
+| Q4-I2 | A rotated refresh token presented again within 10 s gets a second live successor in the same family (the staff's two-tab grace, inherited); after 10 s it ends the family. | Info — by design (documented in `sessions.int`) |

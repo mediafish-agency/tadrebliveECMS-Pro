@@ -55,6 +55,11 @@ export interface CenterModel {
   theme: CenterThemeRender;
   themeKey: SiteThemeKey;
   settings: CenterSettingsModel;
+  /**
+   * Phase 4: the portal was open when the snapshot was built (CenterSitePayload.portalOpen; absent = closed). The
+   * header's «بوابة أولياء الأمور» link needs it AND `settings.header.portalLogin`.
+   */
+  portalOpen: boolean;
   pages: CenterPageModel[];
   courses: PublicCourse[];
   teachers: PublicTeacher[];
@@ -138,6 +143,7 @@ function build(p: Rec): CenterModel {
     theme,
     themeKey: theme.key,
     settings: settingsOf(rec(p['settings'])),
+    portalOpen: p['portalOpen'] === true,
     pages: arr(p['pages']).map(centerPageModel).filter((x): x is CenterPageModel => !!x),
     ...catalogOf(rec(p['catalog'])),
     media,
@@ -197,7 +203,7 @@ function settingsOf(s: Rec): CenterSettingsModel {
     return t.ar.trim() || t.en.trim() ? t : fallback;
   };
   return {
-    header: { nav, cta: link(header['cta']), staffLogin: bool(header['staffLogin'], true) },
+    header: { nav, cta: link(header['cta']), staffLogin: bool(header['staffLogin'], true), portalLogin: header['portalLogin'] === true },
     footer: { text: lText(footer['text'], 600), links: arr(footer['links']).map(link).filter((x): x is SiteLink => !!x).slice(0, 12) },
     contact: {
       address: lText(contact['address'], 400),

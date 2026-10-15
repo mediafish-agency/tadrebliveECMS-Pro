@@ -4,7 +4,7 @@ import { DrizzleQueryError } from 'drizzle-orm';
 import type { Request, Response } from 'express';
 import { maybeCtx } from '../tenancy/tenant-context.js';
 import { mapError } from './error-mapping.js';
-import { redactPath } from './request-log.js';
+import { EXPECTED_ERROR_LOCAL, redactPath } from './request-log.js';
 
 /**
  * What an unexpected error logs. Never a query's bound parameters (a receipt link's token, a phone number…):
@@ -38,13 +38,18 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const http = host.switchToHttp();
     const res = http.getResponse<Response>();
     const req = http.getRequest<Request>();
-    const { body, unexpected } = mapError(exception);
+    const { body, unexpected, expected } = mapError(exception);
     const c = maybeCtx() ?? req.ecms;
     if (unexpected) {
       const err = exception instanceof Error ? exception : new Error(String(exception));
       const { msg, stack } = loggableError(err);
       this.logger.error({ msg, rid: c?.requestId, tenant: c?.tenant?.slug, path: redactPath(req.originalUrl), stack });
       if (c?.requestId) body.details = { ...body.details, requestId: c.requestId };
+    } else if (expected) {
+      // a state of the service (codes off, a budget spent: error-mapping.ts EXPECTED_UNAVAILABLE), not a fault: a warning,
+      // no stack; the request log's line for it is a warning too
+      this.logger.warn({ msg: 'expected unavailable', code: body.code, rid: c?.requestId, tenant: c?.tenant?.slug, path: redactPath(req.originalUrl) });
+      if (res.locals) res.locals[EXPECTED_ERROR_LOCAL] = true;
     }
     if (res.headersSent) {
       res.end();

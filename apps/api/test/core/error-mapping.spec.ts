@@ -1,8 +1,13 @@
-import { ForbiddenException, HttpException, NotFoundException } from '@nestjs/common';
-import { describe, expect, it } from 'vitest';
+import './test-env.js';
+import { ForbiddenException, HttpException, Logger, NotFoundException, type ArgumentsHost } from '@nestjs/common';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { saasError } from '../../src/commerce/common/messages.js';
+import { AllExceptionsFilter } from '../../src/core/http/all-exceptions.filter.js';
 import { apiError } from '../../src/core/http/errors.js';
 import { fieldFromPgDetail, mapError } from '../../src/core/http/error-mapping.js';
+import { attachRequestLog } from '../../src/core/http/request-log.js';
+import { portalError } from '../../src/portal/portal-http.js';
 
 const pgErr = (code: string, extra: Record<string, unknown> = {}) => Object.assign(new Error('db'), { code, severity: 'ERROR', ...extra });
 
@@ -46,5 +51,64 @@ describe('error mapping → ApiError', () => {
     expect(fieldFromPgDetail('Key (national_id)=(2990101) already exists.')).toBe('nationalId');
     expect(fieldFromPgDetail('Key (group_id, student_id)=(1, 2) already exists.')).toBeUndefined();
     expect(fieldFromPgDetail(undefined)).toBeUndefined();
+  });
+});
+
+describe('expected 503s: a state of the service, not a fault (Phase 4 final follow-up)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** The filter's answer and log lines for one thrown error, and the request log's line for it. */
+  function run(e: unknown): { status: number; body: Record<string, unknown>; error: unknown[][]; warn: unknown[][]; access: 'error' | 'warn' | 'log' | null } {
+    vi.restoreAllMocks();
+    const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    let status = 0;
+    let body: Record<string, unknown> = {};
+    let finish: (() => void) | undefined;
+    const res = {
+      headersSent: false, statusCode: 200, locals: {} as Record<string, unknown>,
+      status(s: number) { this.statusCode = s; status = s; return this; },
+      json(b: Record<string, unknown>) { body = b; return this; },
+      end() { return this; },
+      on(ev: string, fn: () => void) { if (ev === 'finish') finish = fn; return this; },
+    };
+    const req = { originalUrl: '/api/portal/auth/request', method: 'POST', ecms: { requestId: 'rid-1', kind: 'tenant' } };
+    attachRequestLog(req as never, res as never, { requestId: 'rid-1', kind: 'tenant' } as never);
+    const host = { switchToHttp: () => ({ getResponse: () => res, getRequest: () => req }) } as unknown as ArgumentsHost;
+    new AllExceptionsFilter().catch(e, host);
+    const before = { error: error.mock.calls.length, warn: warn.mock.calls.length, log: log.mock.calls.length };
+    finish?.();
+    const access = error.mock.calls.length > before.error ? 'error' : warn.mock.calls.length > before.warn ? 'warn' : log.mock.calls.length > before.log ? 'log' : null;
+    return { status, body, error: error.mock.calls.slice(0, before.error), warn: warn.mock.calls.slice(0, before.warn), access };
+  }
+
+  it('portal_otp_unavailable and otp_budget_exhausted map as expected (not unexpected), any other 503 / 500 stays unexpected', () => {
+    for (const e of [portalError('portal_otp_unavailable'), saasError('otp_budget_exhausted')]) {
+      expect(mapError(e)).toMatchObject({ unexpected: false, expected: true, body: { statusCode: 503 } });
+    }
+    expect(mapError(apiError(503, 'secret_server_key_missing', { ar: 'x', en: 'x' }))).toMatchObject({ unexpected: true });
+    expect(mapError(new TypeError('boom'))).toMatchObject({ unexpected: true });
+    expect(mapError(saasError('otp_rate_limited')).expected ?? false).toBe(false);
+  });
+
+  it('logged as a warning without a stack (no error line, no request id in the body); an unexpected 503 keeps its error + stack', () => {
+    for (const e of [portalError('portal_otp_unavailable'), saasError('otp_budget_exhausted')]) {
+      const r = run(e);
+      expect(r.status).toBe(503);
+      expect(r.error).toEqual([]);
+      expect(r.warn).toHaveLength(1);
+      const line = r.warn[0]![0] as Record<string, unknown>;
+      expect(line).toMatchObject({ code: r.body['code'], path: '/api/portal/auth/request' });
+      expect(line).not.toHaveProperty('stack');
+      expect(r.body).not.toHaveProperty('details');
+      // the request log's line for it: a warning too (it is no server fault)
+      expect(r.access).toBe('warn');
+    }
+    const u = run(apiError(503, 'secret_server_key_missing', { ar: 'x', en: 'x' }));
+    expect(u.error).toHaveLength(1);
+    expect(u.error[0]![0]).toHaveProperty('stack');
+    expect(u.body).toMatchObject({ details: { requestId: 'rid-1' } });
+    expect(u.access).toBe('error');
   });
 });

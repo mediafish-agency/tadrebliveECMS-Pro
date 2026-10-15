@@ -3,8 +3,14 @@
  * per-purpose budgets (counted in the DB by otp.service.ts, so they survive a restart), the resend cooldown, the
  * verification checks and the SMS text.
  *  - a code is 6 digits from crypto.randomInt; only its HMAC is stored;
- *  - per phone: 3 sends / 15 min and 6 / day (every purpose together);
- *  - per ip hash: 20 / hour for signup and find-center, 60 / hour for the portal (carrier NAT);
+ *  - per phone: 3 sends / 15 min and 6 / day — signup and find-center together, per NUMBER; the portal's per center,
+ *    apart from them (otp.service.ts countSends: a portal is public on every center host, so its requests must never
+ *    use up a number's codes on another center or for signup), and per (number, ip hash) under a per-number ceiling
+ *    of OTP_LIMITS.perPhonePerDayPortal (12) a day from any address — a stranger's requests from their own network do
+ *    not stop the guardian's codes (Phase 4 final follow-up Q2), and a number still gets ≤ 12 codes a day;
+ *  - per ip hash: 20 / hour for signup and find-center; the portal per center: 60 / hour (Q5, carrier NAT at platform
+ *    scale) and a daily SHARE of the center's budget, OTP_LIMITS.perIpPerDayPortal (10) a Cairo day, delivered or not
+ *    (Q1: one network cannot spend a center's whole budget), refused like an exhausted budget;
  *  - per purpose and Cairo day: `platform_settings.otp.budgets` (the portal's per center); an alert at alertAtPct and a
  *    hard stop at 100 %, so portal traffic can never starve signups;
  *  - TTL (`otp.ttlSec`, 5 min), 5 attempts per code, 60 s between sends of one challenge, and a challenge may be re-sent
@@ -20,19 +26,24 @@ export const generateOtpCode = (): string => String(randomInt(0, 10 ** OTP_LIMIT
 
 /** What the DB counted for one send (sends = Σ send_count of the matching challenges). */
 export interface OtpSendCounts {
-  /** sends to this phone in the last 15 minutes */
+  /** sends to this phone in the last 15 minutes (the portal: of this center, from this ip hash) */
   phone15m: number;
   /** … in the last 24 hours */
   phoneDay: number;
-  /** sends from this ip hash in the last hour, for this purpose's ip group */
+  /** the portal: sends to this phone on this center in the last 24 hours from ANY address (the ceiling); else = phoneDay */
+  phoneDayAll?: number;
+  /** sends from this ip hash in the last hour, for this purpose's ip group (the portal: on this center) */
   ipHour: number;
+  /** the portal: sends from this ip hash on this center today (Cairo day) — its share of the center's budget */
+  ipToday?: number;
   /** sends of this purpose today (Cairo day; the portal: of this center) */
   purposeToday: number;
 }
 
 export type OtpSendDecision =
   | { ok: true; /** this send reaches the alert share of the budget */ budgetAlert: boolean }
-  | { ok: false; code: 'otp_rate_limited' | 'otp_budget_exhausted' };
+  /** `ipShare`: the portal's per-address share of the center's budget, not the budget itself (its own ops warning) */
+  | { ok: false; code: 'otp_rate_limited' | 'otp_budget_exhausted'; ipShare?: true };
 
 /** The per-IP hourly limit of a purpose. */
 export const perIpPerHour = (purpose: OtpPurpose): number => (purpose === 'portal_login' ? OTP_LIMITS.perIpPerHourPortal : OTP_LIMITS.perIpPerHourSignup);
@@ -51,12 +62,17 @@ export function budgetOf(purpose: OtpPurpose, otp: PlatformSettings['otp'], cap?
   return cap === undefined || cap === null ? platform : Math.max(0, Math.min(platform, Math.floor(cap)));
 }
 
-/** May one more code be sent? The phone and ip limits first, then the budget (`cap`: see budgetOf). */
+/**
+ * May one more code be sent? The phone and ip limits first, then the budget (`cap`: see budgetOf), then — the portal
+ * only — the address's share of the center's budget, answered exactly like the budget (one refusal, whoever asks).
+ */
 export function otpSendDecision(purpose: OtpPurpose, c: OtpSendCounts, otp: PlatformSettings['otp'], cap?: number | null): OtpSendDecision {
   if (c.phone15m >= OTP_LIMITS.perPhonePer15Min || c.phoneDay >= OTP_LIMITS.perPhonePerDay) return { ok: false, code: 'otp_rate_limited' };
+  if (purpose === 'portal_login' && (c.phoneDayAll ?? c.phoneDay) >= OTP_LIMITS.perPhonePerDayPortal) return { ok: false, code: 'otp_rate_limited' };
   if (c.ipHour >= perIpPerHour(purpose)) return { ok: false, code: 'otp_rate_limited' };
   const budget = budgetOf(purpose, otp, cap);
   if (c.purposeToday >= budget) return { ok: false, code: 'otp_budget_exhausted' };
+  if (purpose === 'portal_login' && (c.ipToday ?? 0) >= OTP_LIMITS.perIpPerDayPortal) return { ok: false, code: 'otp_budget_exhausted', ipShare: true };
   const threshold = Math.max(1, Math.ceil((budget * otp.alertAtPct) / 100));
   // only the send that crosses the threshold raises the alert (once per purpose and day)
   return { ok: true, budgetAlert: c.purposeToday < threshold && c.purposeToday + 1 >= threshold };

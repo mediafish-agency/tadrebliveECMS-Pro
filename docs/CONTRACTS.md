@@ -1471,7 +1471,8 @@ portal tab, no portal settings section, no portal permission in the roles editor
   `Create`, `PortalLoginLinkCreate` / `PortalLoginLinkResponse` (`url` absolute, `message` for wa.me), `PortalLinkedPhone`,
   `PortalStudentAccessDto`, `PortalAdminSessionDto`. `PortalWebManifest`. **`PORTAL_ERRORS`** (status + bilingual message:
   `portal_disabled` 404, `portal_no_access` 401, `portal_revoked` 401, `portal_locked` 429, `portal_link_invalid` 400,
-  `portal_otp_unavailable` 503, `portal_notice_required` 403, `portal_section_off` 404, `portal_student_not_found` 404,
+  `portal_otp_unavailable` 503, `portal_notice_required` 403, `portal_notice_outdated` 409 (integration),
+  `portal_section_off` 404, `portal_student_not_found` 404,
   `portal_processor_notice_required` 409, `portal_owner_only` 403, `portal_contact_exists` 409, `portal_contacts_full`
   422, `portal_phone_not_linked` 422; token errors stay the staff's, code errors the commerce OTP's). **The leak check
   `forbiddenPortalKeys(payload, {money})`** over `PORTAL_FORBIDDEN_KEYS` (phones, WhatsApp, guardian name, national ID,
@@ -1529,7 +1530,9 @@ per-center counting and the 60 / hour IP group): one code path, nothing in the t
   every request, fail-closed) else 404 `portal_disabled`. `session`: OPEN, then the Bearer is verified as a PORTAL token
   (`PortalTokens.verify`, audience `p:<tenantId>`; a staff / console / other center's token → 401 `token_invalid`; no
   token → 401 `unauthenticated`), the identity exists (else `token_invalid`), is active (else 401 `portal_revoked`), is at
-  the token's `token_version` (else 401 `token_revoked`), sees ≥ 1 student NOW through `PORTAL_ACCESS_RESOLVER` (else 401
+  the token's `token_version` (else 401 `token_revoked`), whose device's refresh family (`fam`) is live — a
+  `portal_sessions` row of that family and identity, not revoked, not expired (else 401 `token_revoked`; integration) —,
+  sees ≥ 1 student NOW through `PORTAL_ACCESS_RESOLVER` (else 401
   `portal_no_access`), and — unless `{notice: false}` — accepted the current `PORTAL_PRIVACY_NOTICE` (else 403
   `portal_notice_required`); then **`ctx().portal`** = `PortalPrincipal` `{identityId, phoneE164, tokenVersion, familyId,
   acceptedNoticeVersion, studentIds, settings}` and `ctx().user` stays UNSET (every staff check refuses a portal
@@ -1557,7 +1560,8 @@ per-center counting and the 60 / hour IP group): one code path, nothing in the t
   included). **`core/http/request-log.ts` `redactPath()`**: a `t=` parameter (query or fragment: the login link) →
   `:token`.
 - **`auth/boot.controller.ts`** — `portal: {available, enabled}` on center hosts (one platform read; the center's switch
-  only when available; false on any failure).
+  only when available; false on any failure). Integration: `?portal=1` (`API.bootPortal`) adds `portalConfig` (=
+  GET config, `portal/portal-config.ts`) while the portal is OPEN — a `/portal/**` page starts with one call.
 - **`portal/portal.module.ts` `PortalModule`** (in AppModule): imports `PortalAuthModule` (A6) and `PortalDataModule`
   (A7); the lead's **`PortalPublicController`** (complete): `GET /api/portal/auth/config` (`PortalAuthConfig`: name, logo,
   the website's theme tokens `resolveCenterTheme(site_settings)`, OTP availability `OtpService.deliveryAvailable()`, SMS
@@ -1583,7 +1587,8 @@ per-center counting and the 60 / hour IP group): one code path, nothing in the t
   PORTAL_ROUTES }` ABOVE the paywall block and outside every staff shell (no staff guard). **`core/http/public-link.ts`**
   `SESSION_FREE_PATH` gains `/portal` (no staff session restore). **`core/api/api.interceptor.ts`**: `/api/portal/*`
   (`isPortalApiUrl`) gets `Accept-Language` only — never a staff token, never the staff refresh (`/api/portal-admin` is a
-  staff call). **`AppContext.portal()`** = `{available, enabled}` from the boot.
+  staff call). **`AppContext.portal()`** = `{available, enabled}` from the boot (integration: on `/portal/**` the boot is
+  `API.bootPortal` and `takePortalConfig()` hands its config to the portal shell once).
 - **W6's placeholders** (`features/portal/{portal.routes,portal-shell,portal-placeholder.page}.ts`): closed by the boot
   (`AppContext.portal().enabled` false or a `billing_only` center) → the neutral page (`TID.portal.disabled`) at once
   with NO API call (a 404 would be a console error); else `API.portal.auth.config` first — any failure → the same page
@@ -1645,7 +1650,9 @@ and the student tab with W7's placeholder panel (enabled), 0 console errors.
    center enables it"; WhatsApp always first; the platform-wide order stays `platform_settings.otp.portalChannels`);
    `sections` = the six switchable sections, the money pair is **`show_money` (false)**; `notice_version` → the shared
    versioned `PORTAL_PRIVACY_NOTICE` (CMS-free, one text for every center); **the processor notice** columns + the DB
-   check `enabled → accepted` (accepted by the center OWNER only); `daily_otp_cap` 50 (≤ 5000).
+   check `enabled → accepted` (accepted by the center OWNER only); `daily_otp_cap` 50 (≤ 5000). **`allow_students`
+   DEFAULT false** (decided at the Phase 4 integration, before 0014 reached production; the design said true): a
+   student's own number opens the portal only once the center switches it on.
 6. **`portal_blocks`** gets an `id` (UNIQUE (phone, student) instead of the PK): staff remove a block by id — a phone
    never travels in a URL; `by` / `at` → `blocked_by` / `blocked_at`. **`portal_login_links`** + `student_id` (plain),
    `created_at`. **`portal_identities`** + `updated_at`.
@@ -1665,9 +1672,268 @@ and the student tab with W7's placeholder panel (enabled), 0 console errors.
     registry (`EXTRA_SETTINGS_SECTIONS`): W7 never edits `center-settings.page.ts` or the student page (§9 gave W7 the page).
 13. **The site header link** is `CenterSiteHeader.portalLogin` + `CenterSitePayload.portalOpen` (drawn only while open);
     W7 implements it across the Phase 3 files listed in the table (their Phase 3 owners are done).
-14. **Retention** (P1): access log 180 days (R18), auth attempts 2 days, login links 7 days after use / expiry, dead
-    sessions; on the daily center pass.
+14. **Retention** (P1): access log 180 days (R18), auth attempts 2 days (R20), login links 7 days after use / expiry
+    (R21), dead refresh families 7 days after they died — a live family's rows kept (R22), active identities 12 months
+    after the last sign-in once nothing refers to them (R23); contacts / blocks / settings never by time (R24); bounded
+    batches on the daily center pass (docs/PORTAL.md §9).
 15. `redactPath` redacts any `t=` parameter (query or fragment), not only on `/portal/login`.
+
+### Phase 4 integration (`saas-p4-int`, the lead) — the API side (A6 + A7 + P1)
+
+Merged with `--no-ff` A6 (`7764c5d`), A7 (`93d2934`) and P1 (`3f74015`), all from `191d484`: no conflicts. W6 (portal
+web) and W7 (staff UI) merge later onto this branch. The WPs' contract requests:
+
+- **`gate.int.spec.ts`** now runs A6's and A7's bodies behind the gate: staff settings 200 `{available: true, enabled:
+  false}` while available-not-on (secretary 200, PUT still 403, teacher / accountant 403); `verify` and `me/notice`
+  without a body 422 `validation`; `me` and `sessions` 200 before the notice; `children` 200 with the guardian's child
+  (`via: 'guardian'`). The closed portal (404 `portal_disabled` everywhere, the staff's too while unavailable), the
+  locked center, no-store / noindex and both directions of the token isolation are unchanged.
+- **`PORTAL_ERRORS.portal_notice_outdated`** (409, A6's wording; `details.current` = the current version): `POST
+  me/notice` with any other version. `PortalMeController` answers it with `portalError()`.
+- **`PortalSectionsView.balance?` / `.receipts?`** are optional and **`portalSectionsView()`** gives the six switchable
+  sections exactly (a key missing from the stored JSON reads as on, an unknown key is dropped) plus the money pair
+  ONLY while `showMoney` — absent otherwise, never `false` (`forbiddenPortalKeys` counts them as money keys); the SPA
+  reads a missing key as off. A7's local copy is gone.
+- **An access token lives only while its device's refresh family is live** (A6's request 3, `PortalAuthGuard`): after
+  the `token_version` check, a `portal_sessions` row of the token's `fam` AND identity, not revoked, not expired, must
+  exist (one round trip with the identity read: an `exists` on `portal_sessions_family_idx`), else 401
+  `token_revoked`. So logout, «تسجيل الخروج من الأجهزة الأخرى», ending one device, the 5-session cap, refresh-token
+  reuse and an expired family end the device's access AT ONCE, not after ≤ 15 minutes; a rotation keeps the family
+  (the token in flight stays valid). Specs: `gate.int` (unknown / revoked / expired / another identity's family) and
+  the lead's `apps/api/test/portal/live-family.int.spec.ts` over A6's real sign-in flows. **A test world that signs
+  portal tokens itself must give them a live family** (A7's `data/world.ts` inserts `world-fam-<phone>` rows on first
+  use; the panel spec drops them before counting devices).
+- **Verified:** A6's staff login link refuses through `PORTAL_ACCESS_RESOLVER.linksFor` (422 `portal_phone_not_linked`,
+  a blocked pair included); `PortalMe.studentCount` = the guard's live `studentIds.length` (me, notice) and the
+  resolver's answer at sign-in / refresh.
+- **P1 merged** (`saas-pv1` `3f74015`, `--no-ff`, no conflicts): `retention.ts` `purgePortalData` (deviation 14 as
+  built), the v1 notice wording, `docs/PORTAL.md` + `docs/PRIVACY.md` R18, R20–R24. The access log has ONE deleter:
+  `purgePortalData` (R18); A7's duplicate `purgeAccessLog` and its spec case were removed. P1 keeps a LIVE family's
+  rows (reuse detection) and deletes only dead families' — a live family's live row is that device's access now.
+- **`allow_students` defaults to OFF** (the owner's decision on P1's open item; 0014 is not in production yet):
+  `0014_portal.sql` (+ its snapshot) `DEFAULT false`, `DEFAULT_PORTAL_SETTINGS.allowStudents = false`; the specs that
+  need a student's own number set it explicitly (A6's world, A7's panel spec); `migration-0014`, `gate.int` and A7's
+  settings DTO spec expect the new default.
+
+**A7's choices, accepted:**
+1. Second guardians (`portal_contacts`) are NOT affected by `allowGuardians`: the switch covers the record's
+   `students.guardian_phone`; a contact is added by staff on purpose for one student and removed the same way.
+2. A block on a phone no longer linked to the student is not shown on the student panel (the row stays in
+   `portal_blocks` and applies again if the phone is linked again).
+3. The contact and block create schemas strip unknown keys (zod's default); only `PortalSettingsWriteSchema` is strict.
+
+**For the later merges:** W6 — `X-ECMS: 1` on every auth POST; `config.otp.available` first (503
+`portal_otp_unavailable` → «اطلب رابط الدخول من المركز»); 429 `portal_locked`; 409 `portal_notice_outdated` → reload
+the notice; refresh 204 without a cookie; the link page posts `{token}` from `#t=`; 401 `token_revoked` /
+`portal_no_access` / `portal_revoked` end the session (back to `/portal/login`); a missing `sections.balance` /
+`.receipts` is off; LMS months are `YYYY-MM`; receipts include voided ones (`state: 'void'`). W7 — `DELETE
+/api/portal-admin/sessions/:identityId` takes `PortalStudentAccessDto.phones[].identity.id`; ending a phone–student
+pair is A7's block; deleting a missing contact / block is 404 `not_found`; the guardian relation is the raw
+`guardian_relation` key (e.g. `father`); accept-notice is OWNER only (403 `portal_owner_only`); ≤ 4 contacts a student;
+`POST /api/portal-admin/links` → `{url, expiresAt, message}` (absolute, `#t=`, 24 h, one use, a new link ends the
+phone's earlier unused one); `allowStudents` is OFF by default (a center switches it on in the settings section).
+
+**Gates (API side, 2026-10-15):** typechecks clean (shared, api, api site, web app, web site, e2e). Vitest on fresh
+throw-away `p4i` databases (`--maxWorkers=6`): 354 files, **3859 passed / 14 skipped / 0 failed** (the run before met
+three load flakes, each green alone: `center-site/pages.int` afterAll, `portal/data/perf.int` afterAll — now 120 s —
+and `portal/auth/limits.int`'s timing median under load); the portal specs alone 16 files / 172 tests (P1's retention
+14 included); script specs with the real Caddy 145 passed / 3 skipped (one run met `caddy.spec`'s 2 s-retry timing,
+green alone and on rerun). `npm run migrate` on a throw-away platform at 0007 + a center provisioned by the production
+code at 0013: 0014 applied (admin +2, secretary +1 permissions, the settings row OFF with `allow_students` false), the
+rerun a no-op. API end-to-end on a local stack (API :3346 from `dist`, the center above): 79/79 — closed everywhere
+(boot, config, staff 404, no-store / noindex) → the console lists the center → 409 before the processor notice → the
+owner accepts and enables → the panel → a link for an unlinked pair 422 → the staff link (absolute, `#t=`, sha256 only)
+→ redeemed once (second time 400) → 403 before the privacy notice, 409 `portal_notice_outdated` → accepted → children
+= exactly the two → every section of both 200 with `forbiddenPortalKeys` empty, money 404 → a third family's child 404
+on every route (= an unknown id) → money on (balance, receipts with absolute `/r/` links) and off → blocking the pair
+404 at once, both pairs 401 `portal_no_access`, unblocked back → a rotation keeps the token in flight → logout: the old
+access token 401 `token_revoked` at once → tokens never cross; the access log has rows and no phone; no error logged.
+
+### Phase 4 integration — the screens (W7 + W6)
+
+Merged with `--no-ff` W7 (`c330b23`) then W6 (`f63ffd8`) onto the API side: no conflicts (W7's one field in
+`cms/center/{schemas,snapshot,pages.service,refresher}.ts` kept). The lead's requests:
+
+- **Playwright:** `BOTH = /\/(admin-console|route-move|website|portal|portal-admin)\.spec\.ts$/`. **TIDs:**
+  `TID.portal.devicesLink`; `TID.portalAdmin.{endStudentSessions, phoneActions(i), blockConfirm, agree, state,
+  moneyWarning}` replace W7's literals (templates and `e2e/portal-admin.spec.ts`).
+- **The site header's portal link follows at once:** saving the platform's `portal` marks (after the commit) the
+  published center sites whose availability changed (`platform-settings.service.ts`); `portalOpen` is false for a
+  locked (`billing_only`) center (`sitePortalOpen` reads `tenants.access`), and the refresher's availability watch marks
+  a center whose access changed, so the key comes back on unlock. Specs: `platform-admin/settings.int`,
+  `center-site/portal-open.int`.
+- **The notices:** W6 and W7 render P1's v1 texts paragraph by paragraph (`renderPortalNotice`, no fixed count — privacy
+  7, processor 8); the e2e checks every paragraph of the current text.
+- **The portal's startup** (lead files): `/api/boot?portal=1` brings the config (above); on `/portal/**` the app
+  initializer starts the portal's texts (`ar` + `portal/ar`) with the boot, and `app/portal-preload.ts` (called by
+  `main.ts`, dynamic imports only — `portal-boundary.spec.ts`) starts the portal's routes / shell / page chunks with the
+  bootstrap; the shell takes the boot's config (`AppContext.takePortalConfig()`) and yields once before applying the
+  center's theme. Initial bundle 983.75 kB (+1.0 over 982.74).
+- **Fixes found on the way:** the login page kept the reason a session ended only until something asked again (the
+  refused refresh clears the cookie; the next refresh's 204 wiped «لم يعد هذا الرقم مرتبطًا…») — `PortalSession.end()`
+  keeps it; W7's settings unit spec and its e2e stand-in follow `allowStudents` OFF by default.
+
+**Lighthouse mobile** (median of 3; signed-in pages through W6's mock API server behind the door). W6's method — the
+plain-HTTP door, i.e. HTTP/1.1: `/portal` 74, `/portal/s/101` 78, `/portal/devices` 79, `/portal/login` 72 (before
+the startup work on this machine: 78 / 78 / 78 / 77; W6: 77 / 78 / 79 / 75 — the same band; LCP −0.2 to −0.35 s, TBT
+moves with where the bootstrap's long task falls against FCP). The same build behind a TLS proxy (HTTP/2, as production
+serves it): **92 / 93 / 92 / 91** (before: 92 / 92 / 91 / 90); the staff `/login` 86–89 either way (before 86–90; on
+HTTP/1.1 72 vs 73) — unchanged. **What ≥ 90 needs on the HTTP/1.1 door:** Lantern caps HTTP/1.1 at 6 connections per
+host and the portal's first load is ~70 module requests (~45 initial + ~25 lazy, the staff app's initial bundle
+included); that is the LCP floor (~4.7–5 s) whatever the API chain. Reaching 90 there needs a separate lean portal entry
+(its own small initial bundle without the staff app's code) — an architecture change, not done; production's HTTP/2
+already scores ≥ 90.
+
+**Gates (screens, 2026-10-15):** typechecks clean (shared, api, api site, web app, web site, e2e). Vitest on fresh
+`p4i` databases: 370 files, **3969 passed / 14 skipped / 0 failed**. Production build: initial **983.75 kB** (238.21 kB
+transfer). Door project (`center_site`, `E2E_PORTAL_API=1`, OTP_DELIVERY=log + the fake Odoo `/__otp`): **80 passed /
+1 skipped** (the seed spec), part B of `portal` and `portal-admin` included; rerun after the last fix: portal +
+portal-admin + links-regression 22/22. Chromium core suites (dev server): full, pos, kiosk, receipt, marks **5/5**. A
+browser run at 390 px through the door against the real API (screenshots reviewed): the console lists the center →
+the owner accepts the processor notice and switches the portal on → the staff send a link from the student's
+«البوابة» tab (QR, wa.me, absolute URL) → the guardian opens it (the fragment gone) → the privacy notice (7 paragraphs)
+→ exactly the two children → every tab → another family's child «غير متاح» → «الأجهزة» → the staff block one pair (one
+child left) then the other → the guardian is signed out with «لم يعد هذا الرقم مرتبطًا بأي طالب…»; no horizontal
+scroll; console errors only the two answers the run asked for on purpose (the other family's 404, the cut-off's 401).
+
+### Phase 4 independent review (`saas-p4-review`, from `saas-p4-int` 9637b7c)
+
+Contract changes made by the review's fixes (each with its failing test first, `apps/api/test/portal/review/**`):
+- **R1 — a phone's code allowance is per center for the portal** (`commerce/otp/otp.service.ts countSends`): the
+  per-phone windows (3 / 15 min, 6 / day) of a `portal_login` send count the portal's sends of THIS center only;
+  signup and find-center count their own two purposes together, never the portal's. Before, six public requests on any
+  open portal (any number, no code needed) locked that number out of codes for 24 h on every center AND on signup /
+  «find my center». A6's limits spec now expects the other center to count its own. **Q4: `qa/abuse.int.spec.ts`
+  («the 4th refused … on the other center») must expect 200 on the other center.**
+- **R2 — a read_only center can still take access away**: `@AllowReadOnly` on `POST /api/portal-admin/blocks`,
+  `DELETE /api/portal-admin/contacts/:id`, `DELETE /api/portal-admin/sessions`, `DELETE /api/portal-admin/sessions/
+  :identityId` and `PUT /api/portal-admin/settings`, which in read_only saves only a change that narrows
+  (`settingsWiden`: anything that opens — switching on, a sign-in way, a status, a section, money, SMS, a higher cap —
+  is 402 `subscription_read_only`). What gives access (a contact, an unblock, a login link, the processor notice) stays
+  402. Before, the guardians kept reading in read_only while the center had no way at all to stop them.
+- **R3 — names are text**: `renderPortalNotice` and the login link's WhatsApp message (`portalLinkMessage`) insert the
+  center's name (and the URL) verbatim — `$&` / `$'` in a name were read as replacement patterns, and a name holding
+  `{{url}}` took the link's place.
+
+Checked and found sound (no change): token isolation both ways (audience `p:` / `t:` / `platform`, HS256 pinned, `fam`
+live-family check after logout / revocation / the cap), refresh rotation and the two-tab race (benign within the grace),
+no family fixation (every sign-in is a new family; `__Host-` cookie, SameSite=Strict, host-only), CSRF on every cookie
+POST (`X-ECMS` + Origin: null / foreign / missing-with-header cases; no CORS anywhere), link tokens (256 bits, sha256, one
+use under a row lock, bound to the issuing student, per-center tables), IDOR on every `/api/portal/student/:id/*` and
+`/api/portal-admin` route (forged / foreign / huge / negative ids → 404 / 422, never 500), the whitelist DTOs and error
+bodies, the resolver's combinations (E.164 everywhere, landlines never, blocks, statuses, archive, delete mid-session),
+retention (live families kept, the R23 race guarded; 300 k rows purged in 8.7 s on day one, 0.1 s after), X-Forwarded-For
+spoofing through the door (Caddy replaces it: one ip hash for any spoofed value), the web side (Angular escaping only,
+the `#t=` token gone before any request, internal-only return-to, no service worker), migration 0014 (idempotent, grants,
+`allow_students` off) and **the previous release (142aede) on a center migrated to 0014**: boot, login, students CRUD, a
+group, enrolment, sessions, attendance, an archive and a role save — all 2xx, portal rows kept.
+
+Open product questions (no change made): (1) the center's daily code budget counts undelivered codes, so ONE IP with 50
+made-up numbers (≈ 5 minutes under the in-memory throttle) leaves the center's guardians without codes for the rest of
+the Cairo day (proven; login links still work) — count only delivered codes (a weak, day-bounded oracle: the request
+that reaches exhaustion follows a linked number), add a per-IP daily share, or accept; (2) within one center six requests
+(any IP, no code) still stop a number's codes for 24 h, two requests and ten wrong codes lock it for an hour — accept
+(staff login links are the way back) or count per (number, ip); (3) switching the portal off (or the platform un-listing
+the center) pauses sessions, it does not end them: switched on again, every device signed in within 60 days is back —
+bump every identity's `token_version` on switch-off?; (4) R22 keeps every row of a live family (one row per page load:
+~2 rows a guardian a day, never purged while the guardian keeps coming) — purge a live family's rows once expired?;
+(5) the per-IP code limit (60 / hour) is platform-wide for the portal: carrier NAT at platform scale may need it per
+center; (6) `/api/boot` tells an anonymous visitor `portal.available` (the pilot list) — harmless today.
+
+Gates (review, 2026-10-15): typechecks clean (shared, api, api site, web app, web site, e2e; `apps/web/tsconfig.spec.json`
+has the same pre-existing node-types errors as 9637b7c). Vitest on fresh `p4r` databases (`--maxWorkers=6`, CADDY_BIN
+set): 373 files, **3979 passed / 14 skipped / 0 failed** (script specs with the real Caddy 145 passed / 3 skipped). Door
+project (`center_site`, `E2E_PORTAL_API=1`, OTP_DELIVERY=log + the fake Odoo): two full runs each met load flakes in
+specs outside the portal's code — run 1: 72 passed / 1 skipped / 2 failed (the no-JS lead form's 400, the console's
+`page.goto` timeout) / 6 not run; run 2: 75 passed / 1 skipped / 1 failed (admin-console role homes: Playwright
+`Network.getResponseBody`) / 4 not run — every one green alone (portal-admin + portal + marketing + center-site-builder
+26/26, admin-console 7/7). Production build: initial 983.75 kB (unchanged).
+
+### Phase 4 final follow-up (`saas-p4-int`, the lead) — the review's decided questions and Q4's findings
+
+Merged with `--no-ff` `saas-p4-review` (`4db9726`) then `saas-q4` (`ed8c1e7`): no conflicts; Q4's
+`qa/abuse.int.spec.ts` already expected R1 (the other center answers 200). Then, each with a spec that failed first:
+
+**The code limits (Q1, Q2, Q5)** — `commerce/otp/otp.service.ts` `countSends`, `otp-policy.ts` `otpSendDecision`,
+`portal/auth/limits.ts`; `OTP_LIMITS.perPhonePerDayPortal = 12`, `OTP_LIMITS.perIpPerDayPortal = 10` (shared). All the
+portal's windows are **per center**:
+- **Q2** — the portal's 3 / 15 min and 6 / day count per **(phone hash, ip hash)**; a phone gets at most **12 a day from
+  any address** (`phoneDayAll`), else 429 `otp_rate_limited`. The wrong-code lock (10 an hour → 60 minutes) counts per
+  **(phone, address)** (`phoneLockedUntil(conn, phoneHash, ip, now)`: the address's hashes over the 2-hour window; the
+  reset by a success from that address). A stranger's requests or wrong codes from their own network no longer stop the
+  guardian's codes; brute force stays bounded by ≤ 12 codes × 5 checks = **60 guesses a day** per number and center,
+  whatever the addresses (`final/otp-limits.int.spec.ts` proves it with a fresh address per send and per check, resends
+  included). A resend moves its challenge to the resending address. Signup and find-center keep counting per number.
+- **Q1** — one address takes at most **10 codes a Cairo day of a center's budget** (`ipToday`), delivered or not,
+  refused exactly like an exhausted budget: 503 `otp_budget_exhausted`, the same body for a linked and an unknown number
+  (no oracle). It raises its own ops warning (`otp_budget`, subject `portal_login:t<id>:ip_share`, no address in it),
+  never the budget's critical alert. A shared network (one Wi-Fi, carrier NAT) shares the share: login links never need a
+  code.
+- **Q5** — the per-address hourly limit (60) counts this center's sends only. At the default values the daily share
+  (10) is the binding per-address limit on one center; the hour stays as the burst guard.
+
+**Sessions (Q3, Q7)**:
+- **Q3** — `PUT /api/portal-admin/settings` with `enabled` true → false (read_only included) bumps **every identity's
+  `token_version`** and revokes every live `portal_sessions` row in the settings' transaction, audited as
+  `portal-identity` `{allSessions: live → ended, reason: portal_off}`: switched on again, nobody is signed in (the old
+  access token 401 `token_revoked`, the old cookie 401). **The platform un-listing a center and a locked
+  (`billing_only`) center stay a pause** (devices resume when it is back). A7's test world signs at the identity's
+  current version; A7's and Q4's «on again → the same token works» now expect the old token refused.
+- **Q7** — `lockIdentitySessions()` (`pg_advisory_xact_lock(hashtext('portal_sessions'), identity)`) serializes one
+  identity's refresh (in `PortalSessionStore.find`, which re-reads its row after the wait), logout (now in a
+  transaction), «تسجيل الخروج من الأجهزة الأخرى», ending one device (found by its family even if a just-committed
+  refresh rotated the row) and sign-in (before the 5-device cap; the browser's previous session is revoked without that
+  identity's lock: one identity lock per transaction). A sign-out racing a refresh now also ends the successor that
+  refresh inserted (made deterministic in `final/sessions.int.spec.ts` by holding the rotation's transaction open).
+  Concurrent sign-ins already kept the cap (the identity upsert's row lock); the lock makes it explicit.
+
+**Retention (Q4)** — `purgePortalData` also deletes any session row dead (revoked or expired) for
+`PORTAL_RETENTION.supersededSessionDays` (30), live family or not; a live family keeps its live row (and with it its
+sign-in time and device label); dead families go whole after 7 days as before. A token superseded within 30 days still
+ends its family when presented (reuse detection); an older one is an unknown token: 401 `refresh_invalid`, the family
+untouched (docs/PORTAL.md R22, docs/PRIVACY.md R22). Shorter than the notices' "a week after that sign-in ends": no new
+notice version.
+
+**Q4's findings**:
+- **B2** — `deploy/caddy/common.caddy` `(common)`: `@portalPages path /portal /portal/*` → `X-Robots-Tag "noindex,
+  nofollow"`; `@portalLogin path /portal/login*` → `log_skip` (the decoded path, any case: every spelling of a login
+  link); `@portalLoginReferer header_regexp Referer (?i)^https?://[^/]+/portal/login` → `log_skip`. `redactPath`'s
+  `SECRET_PARAMS` matches `%23` `%3F` `%26` `%3B` before the name, `%74` / `%54` for `t`, `%3D` for `=` (each once more
+  encoded as `%25…` too), the value ending at the next separator, encoded or not. `deploy-caddy.sh` probes `center
+  /portal/login (SPA, noindex)` when the shipped set has the rule. Q4's `it.fails` and e2e `test.fail` are plain tests.
+- **B3** — `main.ts` → `preloadPortal(location, history)` strips `#t=` (history.replaceState, path / query / state
+  kept) BEFORE `bootstrapApplication` and holds the token in memory (`core/http/portal-link-early.ts`: the parser moved
+  there from W6's `portal-link.ts`, which re-exports it); the shell takes it (`takeHeldLinkToken()`, once) or reads the
+  address bar for a link pasted into an open tab. Q4's e2e test 6 is a plain test.
+- **I1** — `mapError` marks a 503 whose code is in `EXPECTED_UNAVAILABLE` (`portal_otp_unavailable`,
+  `otp_budget_exhausted`) as expected: one warning `{msg: 'expected unavailable', code, rid, tenant, path}`, no stack,
+  no request id in the body; the request log's line for it is a warning too. A6's production-mode log world now really
+  prints the levels it asks for (Nest's TestingLogger printed errors only).
+- `playwright.config.ts`: `portal-qa` in `DOOR_ONLY` (the front-door project runs it in Chromium; its WebKit test stays
+  with `e2e/portal-qa.config.ts`).
+
+**Accepted (no change):** Q6 — `/api/boot` tells an anonymous visitor `portal.available` (the pilot list).
+
+**For production** (docs/OPS.md §2.3): `scripts/deploy.sh` runs tenant **0014** on every center (platform stays 0007);
+the env is unchanged; the portal stays **closed** (the platform setting `portal` lists no center); then
+`scripts/deploy-caddy.sh` ships the `(common)` change; the demo pilot is listed by the owner's decision.
+
+**Gates (final follow-up, 2026-10-15):** typechecks clean (shared, api, api site, web app, web site, e2e). Vitest on
+fresh `p4f` databases (`--maxWorkers=6`, CADDY_BIN set): 384 files, **4060 passed / 14 skipped / 0 failed / 0 expected
+failures** (no `it.fails` / `test.fail` left in the repo); the script specs with the real Caddy 147 passed / 3 skipped;
+the web specs at HEAD 1373 passed / 2 skipped. `npm run migrate` on a throw-away platform at 0007 + a center provisioned
+by the Phase 3 build (s-p3i, the production release's DB code) at 0013: 0014 applied (the eight portal tables, the
+settings row OFF with `allow_students` false and the cap 50, admin 160 → 162 and secretary 48 → 49 permissions), the
+rerun a no-op. Production build: initial **984.27 kB** (+0.52 over 983.75: the early link strip; a first cut that
+imported one `@ecms/shared` constant cost +4.4 kB — the module now imports nothing). Door project (`center_site`,
+`E2E_PORTAL_API=1`, OTP_DELIVERY=log + the fake Odoo): **84 passed / 2 skipped / 1 failed** — the failure the
+center-site builder at 1440 px (the published subtitle not on `/` within 15 s; the 390 px run of the same flow passed
+next), green alone; skipped: the seed spec and portal-qa's WebKit test (Chromium project). portal, portal-admin (A + B)
+and portal-qa (tests 1–3, 5, 6 — B2 and B3 plain tests now) green. `e2e/portal-qa.config.ts`: 7/7 (WebKit iPhone 13
+included). Chromium core suites on the dev server (the API's links on the dev server's port, `E2E_LINK_PORT`): full,
+pos, kiosk, receipt, marks **5/5**. **Lighthouse mobile** (median of 3, the real API through the HTTP/2 TLS proxy):
+`/portal/login` **91**, `/portal` **92**, `/portal/s/:id` **92**, `/portal/devices` **92** (accessibility and best
+practices 100; LCP ≈ 3.15 s, TBT 28–141 ms) — every page ≥ 90.
 
 ### Phase 4 work-package ownership (exclusive; everything else read-only)
 | WP | Owns | Notes |

@@ -5,7 +5,9 @@
  * Settings: one jsonb row per key, validated with the key's zod schema (platform-settings.ts) on every write; a missing
  * or invalid row reads as its default. Writes carry the version the editor loaded (409 setting_stale otherwise), bump
  * it, are audited with `{field: [old, new]}` (settings hold no secret: ecms_site_ro reads this table), and bump the
- * platform site epoch in the same transaction when the marketing site renders the key (SITE_SETTING_KEYS).
+ * platform site epoch in the same transaction when the marketing site renders the key (SITE_SETTING_KEYS). Saving
+ * `portal` (Phase 4) marks, after the commit, the published center sites whose portal availability changed: their
+ * header link «بوابة أولياء الأمور» (CenterSitePayload.portalOpen) follows within the refresher's minute.
  *
  * Secrets are write-only: sealed with the secret box (AES-256-GCM, AAD `ecms:platform-secret:<key>`), never returned,
  * never logged, never in an error or an audit row; the API only says whether a value is set. From /admin only the
@@ -15,8 +17,8 @@ import { Injectable } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import {
   ADMIN_SETTABLE_SECRET_KEYS, DEFAULT_PLATFORM_SETTINGS, EDITABLE_PLATFORM_SETTING_KEYS, PLATFORM_SECRET_KEYS, PLATFORM_SETTINGS_SCHEMAS,
-  PLATFORM_SETTING_KEYS, parsePlatformSetting,
-  type PlatformSecretKey, type PlatformSecretStatus, type PlatformSettingDto, type PlatformSettingKey, type PlatformSettings,
+  PLATFORM_SETTING_KEYS, parsePlatformSetting, portalAvailableFor,
+  type PlatformSecretKey, type PortalPlatformSetting, type PlatformSecretStatus, type PlatformSettingDto, type PlatformSettingKey, type PlatformSettings,
 } from '@ecms/shared';
 import { z } from 'zod';
 import { platformSecretAad, secretBox } from '../../core/crypto/secret-box.js';
@@ -24,7 +26,9 @@ import { apiError } from '../../core/http/errors.js';
 import { findPgError } from '../../core/http/error-mapping.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { assertCan, currentUser, pconn, runInPlatformTx } from '../../core/tenancy/tenant-context.js';
-import { platformSecrets, platformSettings } from '../../db/platform.schema.js';
+import { markSiteDirtyAfterCommit } from '../../cms/center/dirty.js';
+import { platformSecrets, platformSettings, sitePublications } from '../../db/platform.schema.js';
+import type { PlatformConn } from '../../db/types.js';
 import { diffChanges } from '../../registry/write/audit.js';
 import { consoleAudit } from '../admin-actions/console-audit.js';
 import { assertBillingWrite, billingEnableChecked } from './billing-rule.js';
@@ -67,6 +71,12 @@ function settingChanges(prev: unknown, next: unknown): Record<string, unknown> {
 
 const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
+/** The published center sites whose portal availability differs between `before` and `after`: a dirty mark each, after the commit. */
+async function markPortalSites(tx: PlatformConn, before: PortalPlatformSetting, after: PortalPlatformSetting): Promise<void> {
+  const published = await tx.select({ id: sitePublications.tenantId }).from(sitePublications).where(eq(sitePublications.published, true));
+  for (const { id } of published) if (portalAvailableFor(before, id) !== portalAvailableFor(after, id)) markSiteDirtyAfterCommit(id, 'portal');
+}
+
 @Injectable()
 export class PlatformSettingsService {
   async get(key: string): Promise<PlatformSettingDto> {
@@ -105,6 +115,7 @@ export class PlatformSettingsService {
         : await tx.insert(platformSettings).values({ key, value, version: 1, updatedBy: user.id }).returning();
       await consoleAudit(tx, 'settings.updated', { key, version: saved!.version, changes: settingChanges(before, value) });
       if (SITE_SETTING_KEYS.has(key)) await bumpPlatformSiteEpoch(tx);
+      if (key === 'portal') await markPortalSites(tx, before as PortalPlatformSetting, value as PortalPlatformSetting);
       return { key, value, version: saved!.version, updatedAt: saved!.updatedAt.toISOString() };
     }).catch((e: unknown) => {
       // two first writes of a key that has no row yet: the loser hits the primary key

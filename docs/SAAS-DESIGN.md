@@ -575,7 +575,7 @@ The NOWAIT preamble covers `groups` and `teachers`, which the new FKs reference.
 
 | Table | Columns |
 |---|---|
-| `portal_settings` (singleton) | `enabled bool DEFAULT false`, `allow_guardians bool DEFAULT true`, `allow_students bool DEFAULT true`, `allowed_statuses text[] DEFAULT {active}`, `sections jsonb {attendance, marks, results, exams, schedule, lms, balance:false, receipts:false}`, `channels text[] DEFAULT {whatsapp, sms}`, `daily_otp_cap`, `notice_version` |
+| `portal_settings` (singleton) | `enabled bool DEFAULT false`, `allow_guardians bool DEFAULT true`, `allow_students bool DEFAULT false` (decided at the Phase 4 integration; was true), `allowed_statuses text[] DEFAULT {active}`, `sections jsonb {attendance, marks, results, exams, schedule, lms, balance:false, receipts:false}`, `channels text[] DEFAULT {whatsapp, sms}`, `daily_otp_cap`, `notice_version` |
 | `portal_identities` | `id`, `phone_e164 UNIQUE`, `status`, `token_version`, `failed_otps`, `locked_until`, `accepted_notice_version`, `accepted_at`, `lang`, `last_login_at`, `created_at` |
 | `portal_sessions` | Same shape as `user_sessions` (`token_hash UNIQUE`, `family_id`, `expires_at` 60 days, `revoked_at`), plus `device_label`, `ua_hash`, `ip_hash`, `last_used_at` |
 | `portal_contacts` | `id`, `student_id FK`, `phone_e164`, `relation`, `added_by`, `created_at`. UNIQUE `(student_id, phone_e164)`, for a second guardian. |
@@ -1249,10 +1249,13 @@ The types in `registry/hooks.ts` widen to `TenantConn | PlatformConn` (**[v]** `
 - **Login:**
   - mobile number, then a WhatsApp OTP through `send_otp` (`whatsapp_first`, with SMS fallback when the center enables it);
   - **identical response for unknown phones; the code is sent only when the phone is linked**, and response timing is equalized;
-  - limits:
-    - per phone: 3 sends per 15 minutes and 6 per day, and 5 verify attempts;
-    - 10 failures in an hour lock the phone for 1 hour;
-    - per center: `portal_settings.daily_otp_cap`, which feeds the `portal` budget;
+  - limits (all per center; as built after the Phase 4 final follow-up, docs/CONTRACTS.md):
+    - per phone and IP: 3 sends per 15 minutes and 6 per day; per phone from any IP: 12 per day; 5 verify attempts per
+      code — so at most 60 guesses a day at a number's codes;
+    - 10 failures in an hour lock the phone **on that IP** for 1 hour (a stranger's wrong codes never lock the guardian
+      out); 60 failed checks an hour lock an IP;
+    - per center: `portal_settings.daily_otp_cap`, which feeds the `portal` budget; one IP takes at most 10 of a day's
+      codes, answered like the budget;
     - per IP: 60 per hour.
 
     All limits are counted in the DB.
@@ -1271,7 +1274,7 @@ The types in `registry/hooks.ts` widen to `TenantConn | PlatformConn` (**[v]** `
   - `no-store` and `noindex` on every portal response;
   - `redactPath` (`core/http/request-log.ts`) covers login-link tokens;
   - the portal DPIA in `docs/PORTAL.md` extends the platform DPIA in `docs/PRIVACY.md`. It covers cross-border transfers (the hosting region, and Odoo receiving guardians' phones for OTP under the Odoo DPA).
-- **Sessions:** at most 5 per identity (the oldest is revoked). A «الأجهزة» page offers «تسجيل الخروج من الأجهزة الأخرى». Staff can revoke an identity, a phone–student pair or all sessions (by bumping `token_version`).
+- **Sessions:** at most 5 per identity (the oldest is revoked). A «الأجهزة» page offers «تسجيل الخروج من الأجهزة الأخرى». Staff can revoke an identity, a phone–student pair or all sessions (by bumping `token_version`). The center switching the portal off ends every session (`token_version` + 1); the platform un-listing a center, or a locked center, only pauses them.
 - **UI:** `$R/apps/web/src/app/features/portal/**`, mobile-first Taiga styled with the center's theme tokens (W6 owns the `core/theme/**` changes):
   - `/portal/login`
   - `/portal` (child cards)

@@ -1,7 +1,7 @@
 import { type ApplicationConfig, inject, isDevMode, provideAppInitializer, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
 import { provideRouter, withComponentInputBinding, withRouterConfig } from '@angular/router';
-import { provideTransloco } from '@jsverse/transloco';
+import { TranslocoService, provideTransloco } from '@jsverse/transloco';
 import { routes } from './app.routes';
 import { apiInterceptor } from './core/api/api.interceptor';
 import { TranslocoHttpLoader } from './core/i18n/transloco-loader';
@@ -13,7 +13,7 @@ import { provideEcmsTaiga } from './core/ui/taiga.providers';
 import { UserPrefs } from './core/prefs/user-prefs.service';
 import { NAV_BADGES } from './core/notifications/nav-badges';
 import { NotificationsStore } from './core/notifications/notifications.store';
-import { SESSION_FREE_PATH, isSessionFreePath } from './core/http/public-link';
+import { PORTAL_PATH, SESSION_FREE_PATH, isSessionFreePath } from './core/http/public-link';
 import { provideAppBaseHref } from './core/context/app-base';
 
 /** Public links (`/r/<token>`, `/s/<token>`), the signup wizard and the portal (`/portal`): no staff session restore there (core/http/public-link.ts). */
@@ -47,6 +47,11 @@ export const appConfig: ApplicationConfig = {
       const auth = inject(AuthService);
       const prefs = inject(UserPrefs);
       inject(ThemeService);
+      if (PORTAL_PATH.test(location.pathname)) {
+        // the portal's texts download with the boot, not after its first render (Transloco keeps them for the shell)
+        const transloco = inject(TranslocoService);
+        for (const path of [i18n.lang(), `portal/${i18n.lang()}`]) transloco.load(path).subscribe({ error: () => undefined });
+      }
       await ctx.load();
       if (isSessionFreePath(location.pathname)) return;
       if (await auth.tryRestore()) {
