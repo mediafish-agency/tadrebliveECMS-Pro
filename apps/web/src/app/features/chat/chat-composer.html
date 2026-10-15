@@ -1,18 +1,18 @@
-@if (!store.can().reply) {
+@if (mode().mode === 'readonly') {
   <p class="notice muted line" role="note" [attr.data-testid]="TID2.readOnly">
     <tui-icon icon="@tui.eye" />{{ 'chat.composer.readOnly' | transloco }}
   </p>
 } @else {
   <div class="composer" [attr.data-testid]="TID.composer">
-    @if (store.paused()) {
+    @if (mode().paused) {
       <p class="notice warn line" role="status" [attr.data-testid]="TID2.paused"><tui-icon icon="@tui.circle-pause" />{{ 'chat.composer.paused' | transloco }}</p>
     }
-    @if (!win().open) {
+    @if (mode().mode === 'closed') {
       <div class="closed" [attr.data-testid]="TID.window" data-state="closed">
         <p class="notice warn line" role="status"><tui-icon icon="@tui.clock-alert" />{{ 'chat.composer.windowClosed' | transloco }}</p>
         @if (optedOut()) { <p class="notice muted line"><tui-icon icon="@tui.bell-off" />{{ 'chat.composer.optedOut' | transloco }}</p> }
         <button tuiButton type="button" appearance="accent" size="m" iconStart="@tui.file-text" class="pick"
-                [disabled]="optedOut() || store.paused()" (click)="pickTemplate()" [attr.data-testid]="TID.templatePicker">
+                [disabled]="!mode().templates" (click)="pickTemplate()" [attr.data-testid]="TID.templatePicker">
           {{ 'chat.composer.pickTemplate' | transloco }}
         </button>
       </div>
@@ -41,7 +41,7 @@
       @if (preparing()) { <p class="hint"><tui-loader size="xs" />{{ 'chat.composer.preparing' | transloco }}</p> }
       @if (fileError(); as err) { <p class="hint bad" role="alert" [attr.data-testid]="TID2.composeError">{{ err }}</p> }
       <div class="row">
-        <button tuiIconButton type="button" appearance="flat" size="m" iconStart="@tui.paperclip" class="attach" [disabled]="store.paused() || preparing()"
+        <button tuiIconButton type="button" appearance="flat" size="m" iconStart="@tui.paperclip" class="attach" [disabled]="!mode().send || preparing()"
                 (click)="browse()" [attr.data-testid]="TID.attach">{{ 'chat.composer.attach' | transloco }}</button>
         <input #picker type="file" class="sr-only" tabindex="-1" aria-hidden="true" [accept]="accept" (change)="onPick($event)" [attr.data-testid]="TID2.file" />
         <tui-textfield class="field" tuiTextfieldSize="m">

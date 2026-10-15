@@ -63,10 +63,10 @@
       @if (c.optedOut) { <p class="hint">{{ 'chat.context.optedOutHint' | transloco }}</p> }
     </section>
 
-    @if (store.can().reply || store.can().manage) {
+    @if (actions().length) {
       <section class="block actions">
         <h3 class="sr-only">{{ 'chat.context.actions' | transloco }}</h3>
-        @if (store.can().reply) {
+        @if (has('assign')) {
           <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.user-round-plus" tuiChevron class="act"
                   [tuiDropdown]="assignMenu" [tuiDropdownOpen]="assignOpen()" (tuiDropdownOpenChange)="openAssign($event)"
                   [loading]="store.busy() === 'assign'" [attr.data-testid]="TID.assign">
@@ -86,22 +86,24 @@
               @if (!hasAssigneeList) { <p class="menu-hint">{{ 'chat.context.assignHint' | transloco }}</p> }
             </tui-data-list>
           </ng-template>
-          @if (c.status === 'open') {
+        }
+        @if (has('close')) {
             <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.archive" class="act" [loading]="store.busy() === 'close'"
                     [disabled]="!!store.busy()" (click)="setClosed(true)" [attr.data-testid]="TID.close">{{ 'chat.context.closeConversation' | transloco }}</button>
-          } @else {
+        }
+        @if (has('reopen')) {
             <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.archive-restore" class="act" [loading]="store.busy() === 'reopen'"
                     [disabled]="!!store.busy()" (click)="setClosed(false)" [attr.data-testid]="TID.reopen">{{ 'chat.context.reopen' | transloco }}</button>
-          }
-          @if (c.optedOut) {
+        }
+        @if (has('optIn')) {
             <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.bell-ring" class="act" [loading]="store.busy() === 'optOut'"
                     [disabled]="!!store.busy()" (click)="optOut(false)" [attr.data-testid]="TID.optOut">{{ 'chat.context.optIn' | transloco }}</button>
-          } @else {
+        }
+        @if (has('optOut')) {
             <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.bell-off" class="act" [loading]="store.busy() === 'optOut'"
                     [disabled]="!!store.busy()" (click)="optOut(true)" [attr.data-testid]="TID.optOut">{{ 'chat.context.optOut' | transloco }}</button>
-          }
         }
-        @if (store.can().manage) {
+        @if (has('delete')) {
           <button tuiButton type="button" appearance="secondary-destructive" size="s" iconStart="@tui.trash-2" class="act" [loading]="store.busy() === 'delete'"
                   [disabled]="!!store.busy()" (click)="remove()" [attr.data-testid]="TID.delete">{{ 'chat.context.delete' | transloco }}</button>
         }

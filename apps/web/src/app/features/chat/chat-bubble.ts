@@ -3,8 +3,8 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { CHAT_TID, type ChatMessageDto } from '@ecms/shared';
 import { CHAT_PIPES } from './chat-format';
-import { ChatMedia, type ChatMediaKind } from './chat-media';
-import { TICK_ICON, mapLink, tickOf, type ReactionChip } from './chat.model';
+import { ChatMedia } from './chat-media';
+import { TICK_ICON, bubbleParts, mapLink, type ReactionChip } from './chat.model';
 import { CHAT_SCOPE, CHAT_TID_W2 } from './chat.scope';
 import type { LocalSend } from './chat.store';
 
@@ -13,8 +13,6 @@ export interface ChatQuote {
   who: string;
   text: string;
 }
-
-const MEDIA_KINDS: readonly string[] = ['image', 'sticker', 'audio', 'video', 'document'];
 
 /**
  * OWNER: W2. One message of a thread: the contact's on the start side, the center's on the end side (RTL-aware: logical
@@ -38,14 +36,15 @@ const MEDIA_KINDS: readonly string[] = ['image', 'sticker', 'audio', 'video', 'd
           <bdi class="q-text">{{ q.text }}</bdi>
         </button>
       }
-      @if (msg.template) {
-        <span class="tag"><tui-icon icon="@tui.file-text" aria-hidden="true" />{{ ('chat.templates.kind.' + msg.template.kind) | transloco }}</span>
+      @let parts = view();
+      @if (parts.templateTag; as tk) {
+        <span class="tag"><tui-icon icon="@tui.file-text" aria-hidden="true" />{{ ('chat.templates.kind.' + tk) | transloco }}</span>
       }
-      @if (mediaKind(); as k) {
+      @if (parts.media; as k) {
         @if (msg.media) { <ecms-chat-media [media]="msg.media" [kind]="k" (loaded)="loaded.emit()" /> }
         @else { <p class="muted-line"><tui-icon icon="@tui.file-x" />{{ ('chat.msg.kind.' + k) | transloco }}</p> }
       }
-      @if (msg.kind === 'location' && msg.location; as loc) {
+      @if (parts.location && msg.location; as loc) {
         <a class="loc" [href]="map()" target="_blank" rel="noopener noreferrer">
           <span class="loc-ico" aria-hidden="true"><tui-icon icon="@tui.map-pin" /></span>
           <span class="loc-text">
@@ -55,23 +54,23 @@ const MEDIA_KINDS: readonly string[] = ['image', 'sticker', 'audio', 'video', 'd
           </span>
         </a>
       }
-      @if (msg.kind === 'unsupported') {
+      @if (parts.unsupported) {
         <p class="muted-line"><tui-icon icon="@tui.circle-help" />{{ 'chat.msg.unsupported' | transloco }}</p>
       }
-      @if (msg.body && msg.kind !== 'unsupported') { <p class="text" dir="auto">{{ msg.body }}</p> }
+      @if (parts.text; as text) { <p class="text" dir="auto">{{ text }}</p> }
       <div class="meta">
         @if (msg.direction === 'out') {
           @if (msg.sentBy) { <bdi class="who">{{ msg.sentBy.name }}</bdi> }
-          @else if (sourceKey(); as s) { <span class="who">{{ ('chat.msg.source.' + s) | transloco }}</span> }
+          @else if (parts.source; as s) { <span class="who">{{ ('chat.msg.source.' + s) | transloco }}</span> }
         }
         <time class="time" [attr.datetime]="msg.at">{{ msg.at | chatTime }}</time>
-        @if (tick(); as t) {
+        @if (parts.tick; as t) {
           <span class="tick" [attr.data-tick]="t" [attr.title]="('chat.msg.status.' + t) | transloco" [attr.data-testid]="TID2.tick(msg.id)">
             <tui-icon [icon]="'@tui.' + icons[t]" aria-hidden="true" /><span class="sr-only">{{ ('chat.msg.status.' + t) | transloco }}</span>
           </span>
         }
       </div>
-      @if (tick() === 'failed') {
+      @if (parts.tick === 'failed') {
         <div class="fail" role="status">
           <tui-icon icon="@tui.circle-alert" aria-hidden="true" />
           <span [attr.title]="msg.error?.title || null">{{ 'chat.msg.status.failed' | transloco }}</span>
@@ -81,7 +80,7 @@ const MEDIA_KINDS: readonly string[] = ['image', 'sticker', 'audio', 'video', 'd
             </button>
           }
         </div>
-      } @else if (tick() === 'skipped') {
+      } @else if (parts.tick === 'skipped') {
         <p class="skipped">{{ 'chat.msg.status.skipped' | transloco }}</p>
       }
       @if (reactions().length) {
@@ -116,14 +115,9 @@ export class ChatBubble {
   readonly jump = output<number>();
   readonly loaded = output<void>();
 
-  protected readonly tick = computed(() => tickOf(this.m()));
-  protected readonly mediaKind = computed<ChatMediaKind | null>(() => (MEDIA_KINDS.includes(this.m().kind) ? (this.m().kind as ChatMediaKind) : null));
+  /** what this message shows (chat.model.ts bubbleParts: one rule per kind) */
+  protected readonly view = computed(() => bubbleParts(this.m()));
   protected readonly map = computed(() => (this.m().location ? mapLink(this.m().location!) : null));
-  /** an outbound message ECMS sent on its own (no staff member) */
-  protected readonly sourceKey = computed(() => {
-    const s = this.m().source;
-    return s === 'reminder' || s === 'auto' || s === 'portal_link' || s === 'system' ? s : null;
-  });
 }
 
 /**

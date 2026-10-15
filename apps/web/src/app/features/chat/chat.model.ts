@@ -409,3 +409,70 @@ export function fileSize(bytes: number | null | undefined): { n: number; unit: '
 
 /** The 10 MB of WA_LIMITS.mediaOutMaxBytes in the error text. */
 export const MAX_UPLOAD_MB = Math.round(WA_LIMITS.mediaOutMaxBytes / (1024 * 1024));
+
+/* ------------------------------------------------------------------ what a screen shows (the components' decisions) */
+
+/** The parts of a bubble, by message kind (ChatBubble renders exactly these). */
+export interface BubbleParts {
+  /** the media renderer's kind, or null */
+  media: 'image' | 'sticker' | 'audio' | 'video' | 'document' | null;
+  /** a media message whose object is missing (no media row) */
+  mediaMissing: boolean;
+  location: boolean;
+  unsupported: boolean;
+  /** the template's kind tag («قالب: …») */
+  templateTag: WaTemplateKind | null;
+  /** the text / caption / rendered template */
+  text: string | null;
+  /** an outbound message no staff member sent: its source label */
+  source: 'reminder' | 'auto' | 'portal_link' | 'system' | null;
+  tick: ChatTick | null;
+}
+
+const MEDIA_KINDS = ['image', 'sticker', 'audio', 'video', 'document'] as const;
+
+export function bubbleParts(m: ChatMessageDto): BubbleParts {
+  const media = (MEDIA_KINDS as readonly string[]).includes(m.kind) ? (m.kind as BubbleParts['media']) : null;
+  const src = m.direction === 'out' && !m.sentBy && (m.source === 'reminder' || m.source === 'auto' || m.source === 'portal_link' || m.source === 'system') ? m.source : null;
+  return {
+    media,
+    mediaMissing: media !== null && !m.media,
+    location: m.kind === 'location' && !!m.location,
+    unsupported: m.kind === 'unsupported',
+    templateTag: m.template?.kind ?? null,
+    text: m.kind === 'unsupported' || m.kind === 'reaction' ? null : m.body?.trim() ? m.body : null,
+    source: src,
+    tick: tickOf(m),
+  };
+}
+
+/**
+ * The composer: none for a reader (chat:read without chat:reply: «يمكنك قراءة هذه المحادثة فقط»), the template picker
+ * once the window is closed (none for an opted-out number), the field while it is open; nothing goes while paused.
+ */
+export interface ComposerMode {
+  mode: 'readonly' | 'closed' | 'open';
+  /** «اختيار قالب» may be used */
+  templates: boolean;
+  /** text / files may be sent now */
+  send: boolean;
+  paused: boolean;
+}
+
+export function composerMode(can: ChatAbilities, windowOpen: boolean, optedOut: boolean, paused: boolean): ComposerMode {
+  if (!can.reply) return { mode: 'readonly', templates: false, send: false, paused };
+  if (!windowOpen) return { mode: 'closed', templates: !optedOut && !paused, send: false, paused };
+  return { mode: 'open', templates: false, send: !paused, paused };
+}
+
+/** The details panel's actions for this user and conversation. */
+export type ChatAction = 'assign' | 'close' | 'reopen' | 'optOut' | 'optIn' | 'delete';
+
+export function contextActions(can: ChatAbilities, c: Pick<ChatConversationDto, 'status' | 'optedOut'>): ChatAction[] {
+  const out: ChatAction[] = [];
+  if (can.reply) {
+    out.push('assign', c.status === 'closed' ? 'reopen' : 'close', c.optedOut ? 'optIn' : 'optOut');
+  }
+  if (can.manage) out.push('delete');
+  return out;
+}

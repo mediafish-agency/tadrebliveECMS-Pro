@@ -9,7 +9,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { CopyButton } from '../../core/ui/copy-button';
 import { CHAT_ASSIGNEES_PATH } from './chat-api';
 import { CHAT_PIPES, chatFormat } from './chat-format';
-import { avatarName, contactName, initials } from './chat.model';
+import { avatarName, contactName, contextActions, initials, type ChatAction } from './chat.model';
 import { CHAT_SCOPE, CHAT_TID_W2 } from './chat.scope';
 import { ChatStore } from './chat.store';
 
@@ -48,6 +48,12 @@ export class ChatContext {
     this.store.now();
     return until ? this.i18n.t('chat.context.windowOpen', { time: this.f.windowEnd(until) }) : this.i18n.t('chat.context.windowClosed');
   });
+
+  /** the actions this user has on this conversation (chat.model.ts contextActions) */
+  protected readonly actions = computed(() => (this.c() ? contextActions(this.store.can(), this.c()!) : []));
+  protected has(a: ChatAction): boolean {
+    return this.actions().includes(a);
+  }
 
   protected isMe(u: ChatUserRef): boolean {
     return u.id === this.store.meId();

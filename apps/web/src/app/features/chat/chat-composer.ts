@@ -9,7 +9,8 @@ import { EcmsDialogs } from '../../core/ui/dialogs';
 import { CHAT_PIPES, chatFormat } from './chat-format';
 import { ChatTemplateDialog, type ChatTemplateChoice } from './chat-template.dialog';
 import {
-  ATTACH_ACCEPT, MAX_UPLOAD_MB, attachKind, attachProblem, composeLimit, composeProblem, sendsOnEnter, snippet, takesCaption, type AttachKind,
+  ATTACH_ACCEPT, MAX_UPLOAD_MB, attachKind, attachProblem, composeLimit, composeProblem, composerMode, sendsOnEnter, snippet, takesCaption,
+  type AttachKind,
 } from './chat.model';
 import { CHAT_SCOPE, CHAT_TID_W2 } from './chat.scope';
 import { ChatStore } from './chat.store';
@@ -75,7 +76,9 @@ export class ChatComposer {
   protected readonly countText = computed(() => this.i18n.t('chat.composer.count', { n: this.f.num(this.length()), max: this.f.num(this.limit()) }));
   protected readonly problem = computed(() => composeProblem(this.text(), !!this.picked()));
   protected readonly captionOff = computed(() => !!this.picked() && !takesCaption(this.picked()!.kind));
-  protected readonly canSend = computed(() => !this.store.paused() && !this.preparing() && (this.captionOff() ? !!this.picked() : this.problem() === null));
+  /** readonly / closed (the template picker) / open (chat.model.ts composerMode) */
+  protected readonly mode = computed(() => composerMode(this.store.can(), this.win().open, this.optedOut(), this.store.paused()));
+  protected readonly canSend = computed(() => this.mode().send && !this.preparing() && (this.captionOff() ? !!this.picked() : this.problem() === null));
   protected readonly replyWho = computed(() => {
     const m = this.replyTo();
     if (!m) return '';
@@ -93,7 +96,7 @@ export class ChatComposer {
   }
 
   async send(): Promise<void> {
-    if (!this.canSend() || !this.store.can().reply) return;
+    if (!this.canSend()) return;
     const p = this.picked();
     if (p) {
       const caption = takesCaption(p.kind) ? this.text().trim() || null : null;
@@ -124,7 +127,7 @@ export class ChatComposer {
 
   /** A picked or dropped file: checked, a photo compressed, then held until «إرسال». */
   async takeFile(f: File): Promise<void> {
-    if (!this.win().open || !this.store.can().reply) return;
+    if (this.mode().mode !== 'open') return;
     this.fileError.set(null);
     const problem = attachProblem(f);
     if (problem) {
