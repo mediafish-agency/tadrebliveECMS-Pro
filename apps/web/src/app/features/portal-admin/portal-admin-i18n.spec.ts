@@ -8,6 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { PORTAL_SECTIONS } from '@ecms/shared';
+import { ERASE_COUNT_KEYS } from './student-portal.model';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const I18N = resolve(HERE, '../../../../public/i18n');
@@ -51,6 +52,7 @@ describe('the portal-admin i18n scope', () => {
       ...['blocked', 'guardians_off', 'students_off', 'status'].map((k) => `panel.reason.${k}`),
       ...PORTAL_SECTIONS.map((k) => `show.sections.${k}`),
       ...['mother', 'father', 'other'].map((k) => `contact.relations.${k}`),
+      ...ERASE_COUNT_KEYS.map((k) => `erase.counts.${k}`),
       'state.on', 'state.off', 'enable.on', 'enable.off', 'enable.needsNotice',
     ];
     const missing = [...usedKeys('portalAdmin', W7_FILES), ...dynamic].filter((k) => !have.has(k));
@@ -63,10 +65,26 @@ describe('the portal-admin i18n scope', () => {
       'رقم محمول إضافي', 'منع الوصول', 'إلغاء المنع', 'رابط الدخول إلى البوابة', 'رمز QR', 'إشعار معالجة البيانات', 'قبول الإشعار', 'إشعار الخصوصية',
       'تفعيل البوابة', 'إيقاف البوابة', 'إظهار المستحقات والإيصالات', 'الإرسال برسالة نصية عند تعذّر واتساب', 'تسجيل الخروج من جميع الأجهزة',
       'رقم محمول ولي الأمر', 'رقم محمول الطالب', 'إرسال رابط الدخول', 'الأم', 'الأب', 'ولي أمر آخر',
+      'حذف بيانات البوابة لهذا الرقم', 'منع الوصول أيضًا', 'سجل الاطلاع', 'لا يمكن التراجع عن ذلك.',
     ]) expect(text, term).toContain(term);
     for (const avoid of ['البورتال', 'بوابة الأهالي', 'بلوك', 'حظر', 'الجوال', 'الموبايل', 'السنتر', 'الكود', 'لينك', 'السيشن', 'مش ', ' ده ', 'اللي', 'عشان']) {
       expect(text, avoid).not.toContain(avoid);
     }
+  });
+});
+
+describe('«حذف بيانات البوابة لهذا الرقم»: the dialog says what goes, what stays, and that the number can come back', () => {
+  const e = load('portal-admin', 'ar')['erase'] as Record<string, string>;
+  it('what is deleted: sign-ins, devices, links, the access history', () => {
+    for (const w of ['تسجيلات دخول', 'أجهزته', 'روابط الدخول', 'سجل الاطلاع']) expect(e['deleted'], w).toContain(w);
+  });
+  it('what is NOT: the student\'s data and the number stored on the student\'s record (corrected there)', () => {
+    for (const w of ['بيانات الطالب', 'رقم المحمول المسجّل في بيانات الطالب', 'البيانات الأساسية للطالب']) expect(e['kept'], w).toContain(w);
+  });
+  it('the number can sign in again while still linked, unless «منع الوصول أيضًا» is ticked', () => {
+    expect(e['again']).toContain('الدخول إلى البوابة من جديد');
+    expect(e['again']).toContain('«منع الوصول أيضًا»');
+    expect(e['block']).toBe('منع الوصول أيضًا');
   });
 });
 

@@ -202,5 +202,40 @@
     "printTitle": "Student and guardian portal",
     "printScan": "Scan the code with the phone’s camera to sign in to the portal.",
     "printKeep": "Give this sheet only to the holder of the number."
+  },
+  "erase": {
+    "menu": "Erase this number's portal data",
+    "title": "Erase this number's portal data",
+    "message": "Erase this number's portal data at the center",
+    "deletedTitle": "What is erased:",
+    "deleted": "this number's portal sign-ins, its devices, the login links sent to it, its access history (when it viewed each student's data), and its sign-in attempts and verification codes at this center.",
+    "keptTitle": "What is kept:",
+    "kept": "the student's data and the mobile number stored on the student's record: they are the center's student data — correct or remove the number in the student's basic data.",
+    "againTitle": "Afterwards:",
+    "again": "if the number is still linked to a student, its holder can sign in to the portal again and will see the privacy notice again, unless you tick «Also block access».",
+    "reason": "Reason for erasing",
+    "reasonHint": "For example: the guardian asked to erase their portal data. The reason is kept in the audit log.",
+    "reasonRequired": "Write the reason (at least {{n}} characters)",
+    "block": "Also block access",
+    "blockHint": "The number is blocked from every student it is linked to at the center, so it cannot sign in until the block is removed on the student's page.",
+    "contacts": "Also remove it from the extra numbers",
+    "contactsHint": "The number is removed from the extra numbers of this student and of any other student it was added to at the center.",
+    "irreversible": "This cannot be undone.",
+    "confirm": "Erase data",
+    "doneTitle": "This number's portal data was erased",
+    "nothing": "There was no portal data for this number at the center.",
+    "counts": {
+      "identities": "Portal account of the number: {{n}}",
+      "devices": "Devices: {{n}}",
+      "loginLinks": "Login links: {{n}}",
+      "accessLog": "Access history entries: {{n}}",
+      "attempts": "Sign-in attempts: {{n}}",
+      "codes": "Verification codes: {{n}}",
+      "contacts": "Extra numbers removed: {{n}}",
+      "blocks": "Blocks added: {{n}}"
+    },
+    "stillLinked": "The number is still linked to students whose data it can see ({{n}}), so its holder can sign in again. To prevent that, block access or correct the number on the student's record.",
+    "notLinked": "The number no longer sees any student at the center, so it cannot sign in to the portal.",
+    "close": "Close"
   }
 }
