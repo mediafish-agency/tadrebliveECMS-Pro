@@ -14,8 +14,9 @@ import { Controller, Get, HttpCode, Post } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { WaTemplatesResponse } from '@ecms/shared';
 import { AllowReadOnly, Can, WaManage } from '../../auth/decorators.js';
+import { ctx, currentTenant, tdb } from '../../core/tenancy/tenant-context.js';
 import { assertWaManage } from '../wa-access.js';
-import { waNotImplemented } from '../wa-http.js';
+import { listWaTemplates, submitWaTemplates, syncWaTemplates } from './wa-templates.service.js';
 
 @WaManage()
 @Controller('api/whatsapp/templates')
@@ -24,7 +25,7 @@ export class WaTemplatesController {
   @Get()
   list(): Promise<WaTemplatesResponse> {
     assertWaManage();
-    throw waNotImplemented();
+    return listWaTemplates(tdb());
   }
 
   @Can('whatsapp:manage')
@@ -32,8 +33,8 @@ export class WaTemplatesController {
   @Post('submit')
   @HttpCode(200)
   submit(): Promise<WaTemplatesResponse> {
-    assertWaManage();
-    throw waNotImplemented();
+    const u = assertWaManage();
+    return submitWaTemplates(currentTenant(), { userId: u.id, ip: ctx().ip ?? null });
   }
 
   @Can('whatsapp:manage')
@@ -42,7 +43,7 @@ export class WaTemplatesController {
   @Post('sync')
   @HttpCode(200)
   sync(): Promise<WaTemplatesResponse> {
-    assertWaManage();
-    throw waNotImplemented();
+    const u = assertWaManage();
+    return syncWaTemplates(currentTenant(), { userId: u.id, ip: ctx().ip ?? null });
   }
 }
