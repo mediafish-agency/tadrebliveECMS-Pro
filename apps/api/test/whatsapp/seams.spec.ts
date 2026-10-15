@@ -62,12 +62,14 @@ describe('the object store', () => {
   it('local public = FILES_DIR, written exactly as writeMediaFile writes it (bytes, 0644 / 0755, no temp left)', async () => {
     const a = join(dir, 'a');
     const b = join(dir, 'b');
+    // S1: writeMediaFile writes through publicMedia() (filesRoot() = localPublicRoot()); a LocalStore of its own on `b`
     setFilesRootForTests(a);
-    setLocalMediaRootsForTests({ public: b });
+    expect(localPublicRoot()).toBe(a);
     const rel = mediaRelPath(sha, 640, 'image/webp');
     const bytes = Buffer.from('RIFF....WEBPVP8 test bytes');
     await writeMediaFile(rel, bytes);
-    await publicMedia().put(rel, bytes, { contentType: 'image/webp' });
+    await new LocalStore('public', () => b).put(rel, bytes, { contentType: 'image/webp' });
+    setLocalMediaRootsForTests({ public: b });
     expect(readFileSync(join(b, rel))).toEqual(readFileSync(join(a, rel)));
     expect(statSync(join(b, rel)).mode & 0o777).toBe(statSync(join(a, rel)).mode & 0o777);
     expect(statSync(join(b, 'p', 'ab')).mode & 0o777).toBe(statSync(join(a, 'p', 'ab')).mode & 0o777);
@@ -114,11 +116,11 @@ describe('the object store', () => {
     await expect(publicMedia().put('p/ab/x.webp', Buffer.from('x'), { contentType: 'image/webp' })).rejects.toThrow();
   });
 
-  it('spaces is refused until S1 lands; the CDN base only with spaces', () => {
+  it('spaces needs its bucket (S1): without MEDIA_S3_* the keys are named; the CDN base only with spaces', () => {
     expect(mediaCdnBase()).toBeNull();
     setMediaStorageForTests('spaces');
-    expect(() => publicMedia()).toThrow(/not implemented yet \(S1\)/);
-    expect(() => privateMedia()).toThrow(/not implemented yet \(S1\)/);
+    expect(() => publicMedia()).toThrow(/the Spaces media store needs MEDIA_S3_ENDPOINT/);
+    expect(() => privateMedia()).toThrow(/the Spaces media store needs MEDIA_S3_ENDPOINT/);
     setMediaStorageForTests('local');
     expect(mediaCdnBase()).toBeNull();
   });
