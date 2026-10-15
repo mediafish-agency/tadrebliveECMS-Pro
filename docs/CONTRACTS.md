@@ -2349,3 +2349,182 @@ history; unchanged) and M2's WaSendController (send, delivery). `whatsapp/` hold
 one directory per WP (`core/` M1, `send/` M2, `chat/` C1) + P's `retention.ts`. The fakes are the lead's; a WP extends
 them additively (with a spec) and reports it. `commerce/otp/otp-center-route.ts` is the lead's (the seam); the rest of
 `commerce/otp/**` is M2's.
+
+## Phase 5 — S1 Spaces + CDN media (as built; `saas-s1-media`, in production since 0579f20 with `MEDIA_STORAGE=local`)
+
+- **`core/storage/spaces-store.ts` `createSpacesStore(visibility)` is REAL** (wa-0's stub is gone): `SpacesStore` over
+  `aws4fetch` 1.0.20 (SigV4, no SDK), path-style `<MEDIA_S3_ENDPOINT>/<bucket>/<key>`; public → bucket key
+  `files/<key>`, `x-amz-acl: public-read`, `PUBLIC_CACHE_CONTROL`, served at `MEDIA_CDN_BASE/files/<key>` (=
+  `mediaHref`); private → `private/<key>`, `x-amz-acl: private` (the CDN and anonymous reads 403), read back signed by
+  the API only (`SPACES_PREFIX`). Content-MD5 on every PUT + the answer's ETag checked; ≤ `PUT_CONCURRENCY` (4) PUTs a
+  process; a positive-HEAD LRU (keys are content-addressed; a delete evicts); DELETE best effort (DeleteObjects ≤ 1000
+  keys, else one DELETE per key); `list()` pages ListObjectsV2; 15 s timeouts (PUT 30 s), redirects refused, one retry
+  after 5xx / 429 / a network failure; errors name the operation / key / status / S3 code, never a header, a signature
+  or the secret (the signer is non-enumerable: no log, inspection or JSON of a store shows the key).
+- `core/media/storage.ts` and `cms/center/storage.ts` go through `publicMedia()` (`filesRoot()` = `localPublicRoot()`,
+  `setFilesRootForTests()` delegates to `setLocalMediaRootsForTests({public})`); rows written only after the PUTs; 503
+  `media_storage_unavailable` when the store refuses. `cms/center/snapshot.ts logoFileUrl()` checks the object with
+  `head()`.
+- **Output resolution:** `RenderCtx.mediaBase` / `CenterCtx.mediaBase` (`string | null`); the renderer's INPUTS take it
+  OPTIONAL — `mediaBase?: string | null` on `site-kit/api.ts`, `site-kit/center-api.ts`, `site-kit/richtext.ts`,
+  `site/server.ts`, `site/center-handler.ts` — absent = null = byte-identical output. Images, srcset, Markdown images,
+  og:image, twitter:image, JSON-LD, the logo, favicon and gallery; ecms-site and both previews pass `mediaCdnBase()`;
+  the live site CSP's img-src gains the CDN origin (`site-kit/csp.ts`). The SPA: `AppContext.mediaBase()` in the
+  editor's thumbnails, the share-card preview, the Markdown preview and a post's cover (display only; what is stored
+  stays `/files/…`).
+- **Caddy:** the SPA CSP is a pair of `?` defaults on `ECMS_MEDIA_ORIGIN` (`@spaCspPlain` / `@spaCspMedia`; unset =
+  Release 0's policy — plus, since the integration, `media-src 'self' blob:`), repeated in center.caddy's fail-open
+  route; `files.caddy` imports `files_miss`: production 302 to `ECMS_MEDIA_CDN/files/…` (a day) for a stored name
+  missing from disk, else the 404 of before; the door has a fake CDN.
+- **CLIs / ops:** `cli/media-migrate.ts` (`--dry-run`, `--copy`, `--verify`, `--prune-local --min-age-days`, `--pull`,
+  `--bump-epoch`), `cli/media-check.ts` (public via the CDN, private refused, anonymous listing refused, cleanup),
+  `scripts/ops/media-setup.sh` (owner-run: api.env `MEDIA_S3_*` + `MEDIA_CDN_BASE` with `MEDIA_STORAGE` untouched, the
+  `[media]` rclone remote, caddy.env + Caddy's systemd drop-in, the probes), `deploy/ecms-backup.sh` `MEDIA_REMOTE`,
+  `scripts/deploy.sh`'s FILES_DIR pre-flight (a warning with spaces). Runbook: docs/OPS.md §2.4 / §4.1 / §6.2 / §10 /
+  §12.4.
+- **Files touched beyond the ownership table** (all for the resolution above): `cms/center/{media.service,preview}.ts`,
+  `core/media/media.service.ts`, `site-kit/{api,center-api}.ts`, `site-kit/blocks/{data,media}.ts`,
+  `site-kit/blocks/center/{content,layout,types,ui}.ts`, `site-preview/preview.controller.ts`, `site/{main,server,
+  center-handler}.ts`; web `shared/site-editor/{media-store,media-field,media-library,seo-panel,markdown-preview}.ts`,
+  `features/admin/content/post-edit.page.ts`; `deploy/local-caddy/{Caddyfile,run.sh}`; `scripts/test/{deploy,
+  front-door,media-backup,media-setup}.spec.ts`. The seams spec follows S1 (`writeMediaFile` → `publicMedia()`; spaces
+  names the missing `MEDIA_S3_*` keys; int 0579f20).
+- Open (optional, S1's report): the fake S3 has no DeleteObjects (the store's per-key fallback is what the fake
+  exercises; DeleteObjects itself is specced against a stand-in); a `MEDIA_REMOTE` comment in units.txt.
+
+## Phase 5 — M1 Meta core (as built; `saas-m1-meta` 9da668e..5303b28)
+
+**The API for the other WPs is `whatsapp/core/index.ts` only:**
+- **Sending:** `waOutbox.queueMessage(tx, WaQueueMessageInput, tenant?)` (creates / touches the conversation + a pending
+  wa_messages row + the outbox row; idempotent by `idemKey`: the same key answers the first call's rows, nothing
+  touched), `waOutbox.enqueue(tx, WaEnqueueInput, tenant?)` (an existing outbound message), **`waOutbox.cancel(tx, id,
+  reason = 'cancelled')`** (a queued row nobody holds → `cancelled`, `last_error` = the reason unless the default; its
+  message `failed`, `error_title` = the reason), **`waOutbox.refresh(tx, id, {payload, altPayload?, alt?, dueAt?, kind,
+  body, templateKind?, templateName?, templateLanguage?})`** (re-render / re-time a queued row nobody holds; false once
+  claimed / cancelled / sent). `WaGraphMessage` = the Graph body without messaging_product / to /
+  biz_opaque_callback_data; `altPayload` = the template variant sent ONCE on 131047 (sync or by the failed webhook);
+  `alt` = how the message reads then (stored by M1 — callers never write that format). `waReady(conn, tenant)` →
+  `{…waState, locked, dailyCap, sentToday, capLeft, modes, mode(kind)}`. `waSendNow(conn, tenant, {to, payload,
+  opaque?, timeoutMs?})` → `accepted {wamid}` | `refused {code, reason, error}` (before acceptance: a fallback is safe)
+  | `ambiguous` (never fall back) — M2's OTP; not counted in the daily cap (M2's `daily_otp_cap` is). `sendWaReadReceipt`.
+- **The worker:** `drainWaCenter(db, tenant, opts?)` — events, media, then (only while the center may send: active, not
+  paused, not locked) **the pre-send hook `registerWaPreSend(fn): WaPreSend | null`** (returns the one it replaces; M2
+  registers its automatic sends' re-check; its failure is logged, never thrown) and the send loop (intent first, lease
+  180 s, `o:<outboxId>` opaque, in_doubt → resolved by the status webhook, never a blind second call; ≤ 3
+  definite-failure retries, never an OTP; pair spacing ≥ 6 s per number in process memory; ≤ 10 / s; the daily cap per
+  Cairo day + ONE `whatsapp.cap_reached` notification); `hasWaWork`, `waWake` (after-commit, 250 ms for interactive
+  sends), the 30 s sweep (≤ 2 centers at once).
+- **Inbound:** `registerWaInboundSink` / `storeInboundMessage` (the default sink: the conversation, the message, a pending
+  wa_media row, the opt-out keywords «إيقاف» / STOP), `onWaCoreEvent(fn)` after commit `{inbound | status | media}` (C1's
+  chat emits), `wa_status` broadcast with the reminder log id from `reminder_log.wa_message_id`.
+- **Media:** `downloadWaMedia` (≤ 16 MB, the Graph media id digits only, Meta's lookaside host only, sniffed against the
+  allow-list, private storage `t<id>/wa/in/…`, SHA-256 checked, retried within Meta's 30 days), `uploadWaMedia` (413 /
+  415 / 409 / 503; the stored copy removed on a refusal), `sniffMedia`.
+- **Config:** `onWaConfigChanged(fn)` (after any connection / template change: M2's OTP readiness and C1's badge listen),
+  `centerCredentials`, `byoCredentialsSource` (registered as `WA_CREDENTIALS_SOURCE`). `pauseWa` / `unpauseWa`
+  (`token_invalid` on 401 / 190, `account_locked` on 131031; the probe un-pauses; a reinstatement never pauses).
+- Endpoints (wa-0's paths): the settings (test-then-seal; the App Secret + ids + hook key / verify token in the
+  platform's `wa_routes`, the token in `wa_settings`; read_only saves only a narrowing; `accept-notice` owner-only),
+  templates submit / sync, the signed webhook (`X-Hub-Signature-256` with the route's App Secret, raw body, 7-day replay
+  window, other-WABA entries dropped, the forged counter + ops alert kind `whatsapp_webhook_forged`). Ignored:
+  `message_template_quality_update`. CLIs: `wa-reseal` (both seals to the current key, `--check`), `wa-credentials`
+  (stdin, test-then-seal).
+- M1 → M2: the processor marks `wa_otp_sends` failed by wamid on an async failure; `OTP_CENTER_ROUTE.invalidate()` is
+  looked up lazily on every configuration change.
+- **Integration changes** (the lead): the pre-send hook, `refresh`, `cancel`'s reason (m2-contract-m1.diff, + a spec);
+  a download whose conversation was deleted meanwhile removes the copy it stored (skipped, nothing emitted), an upload
+  whose row cannot be inserted removes its copy; inbound text stored with portal login tokens masked; the outbox
+  «131047» spec no longer races the accepted sends' status webhooks (the fake's `autoStatuses` off there).
+
+## Phase 5 — M2 sending (as built; `saas-m2-send` 6dd2552..8b6ad50)
+
+- **`POST /api/reminders/send`** (`ReminderSendRequest`, never a text): the order — the clientKey replay (under a lock)
+  → 404 `student_not_found` → the reference as `/log` checks it (404 / 422: `session_not_found`, not absent, cancelled,
+  no marks, exam not published) → 409 `wa_use_link {kind}` → 422 `wa_no_number` → 409 `wa_opted_out` → 409
+  `wa_recently_sent {sentAt}` (unless `force`; a failed send does not count) → 409 `wa_daily_cap {cap}`. The vars from
+  the DB (`reminder-vars.ts`); window open → the center's text as free text (`preview_url: false`) + the template as
+  altPayload; closed → the approved template. Answers `{logId, messageId, status: 'pending', replayed}`; writes
+  reminder_log (`wa_api`, `wa_message_id`), the message, the outbox row. **`GET /api/reminders/delivery?logIds=`** — the
+  history's scope (`reminderLogScope`). The history rows carry `waStatus`.
+- **`reminders.service.ts` exports** (M2 + the integration): `reminderRef`, `sentOk(alias)` (a `wa_api` row whose
+  message ended `failed` is not «sent»: every lastSent / lastSentAt query), `reminderLogScope`, and the integration's
+  `lastWaSql(same)` / `withLastWa` / `withLastWaKinds` (below).
+- **Automatic sends** (`wa-auto.ts`, the toggles in wa_settings): the hooks queue absences (today / yesterday's sheets
+  only, not covered by another group), results (present / late with marks; an edit while queued re-renders and pushes the
+  due time — `waOutbox.refresh`), exams on publish; source `auto`, `auto:<kind>:<ref>:<student>`. **The re-check is M1's
+  pre-send hook** (`registerWaPreSend(waAutoPreSend)` in `WaSendModule`): every queued auto row due within 90 s is
+  checked against the data NOW and re-rendered + logged, or cancelled with `skipped:<reason>` through `waOutbox.cancel`
+  (`wa_outbox.last_error` = `wa_messages.error_title`; reasons: `invalid`, `auto_off`, `template_not_approved`,
+  `already_sent`, `gone`, `no_number`, `number_changed`, `opted_out`, or the reference's code such as
+  `student_not_absent`, `session_cancelled`, `no_marks`, `exam_not_published`); a row it could not check waits 60 s
+  (never sent unchecked). The inbox shows such a message as failed with that title.
+- **OTP** (`commerce/otp/**` + `wa-otp-route.ts`): the route is resolved BEFORE the budget for every `portal_login`
+  (`OTP_CENTER_ROUTE.resolve(tenantId, lang, resend?: {challengeId})` — the seam declares `resend` since the
+  integration); a center-route send is exempt from the platform's per-center budget (its own `daily_otp_cap` + every
+  per-phone / per-IP limit apply); `wa_otp_sends` written before `waSendNow`; refused → the central Odoo route with the
+  SAME code (if the central budget has room); ambiguous → no fallback; a resend after a refused / later-failed center
+  send goes central. `otp_challenges.route` records it.
+- **Portal link:** `PortalStaffService.issueLink(studentId, phone, {send})` (the controller passes `{send: body.send ===
+  true}` since the integration) → `sent: {messageId, status} | null` (null = wa.me as before: kind `link` or opted
+  out; absent without `send`); the stored text masks the token (`#t=…`).
+- Files touched outside `whatsapp/send/**` and `commerce/otp/**`, as briefed: `reminders.service.ts` (the exports
+  above + `waStatus`), the lastSent subqueries of `attendance.service.ts` / `exams.service.ts`.
+- **Known gaps (accepted):** after a 131047 switch `reminder_log.message` keeps the free text while `wa_messages.body`
+  reads as the template; a portal link's outbox payload holds its token until retention masks it (24 h; the link is
+  one-use).
+
+## Phase 5 — C1 chat API (as built; `saas-c1-chat` 648aaef..d4dfd81)
+
+- The routes of wa-0 (`chat.controller.ts`'s header is the contract) + **`GET /api/chat/assignees`** (the integration:
+  `CHAT_PATHS.assignees`, `ChatUserRef[]`, `@Can('chat:reply')` + `assertChatReply()`; exactly whom `PATCH … {assignTo}`
+  accepts — `isChatAssignee`'s rule, one SQL: the active owner + chat:read ∧ chat:reply holders, never teacher-limited —
+  by name, ≤ 500). 12 routes under `/api/chat`; the route inventory's rule: reads `chat:read` except the assignees'
+  list.
+- Errors as answered (the gate spec pins them): an unknown conversation 404 `chat_not_found`, an unknown / foreign media
+  404 `chat_media_not_found`, an upload without a multipart body 422 `validation`, `start` without an approved `contact`
+  template 409 `wa_template_not_approved`; ids beyond the database's integers 422, never 500.
+- Matching = guardian_phone ∪ phone ∪ whatsapp ∪ portal_contacts (live, batched, indexed) → `ChatMatch` only. The media
+  proxy streams from `privateMedia()`: the sniffed type, `nosniff`, `default-src 'none'; sandbox`, inline for images /
+  audio / video, documents as attachments, `private, max-age=300` + `Vary: Authorization`. SSE `chat {c, k}` with `k` =
+  `ChatEventKind` (message | status | read | assign | state | deleted) to canReadChat streams only. **The badge counts
+  OPEN conversations with unread messages** (closing takes one off; an inbound reopens it; follows `onWaConfigChanged`).
+- **Integration:** the stored text of outbound messages and captions (and their previews) masks portal login tokens
+  (`maskPortalLoginToken`); Meta gets the text as typed.
+- **Residual (accepted, low):** multer buffers ≤ 10 MB before the handler's teacher check for a teacher-limited user
+  holding a custom chat:reply role; two concurrent requests with the same clientKey may get an empty 200 (untested).
+
+## Phase 5 — W1, W2 and P (as built)
+
+- **W1** (`saas-w1-wa` ac24ce9..ddf61b5): the «واتساب للأعمال» section (write-only secrets + test, PIN, receiving,
+  templates, the owner's notice, the activation lock, the options), the console's availability section
+  (`/admin/settings/whatsapp`), `WaSendService` (a fresh clientKey per click; the fallback matrix: `wa_use_link` /
+  `wa_template_not_approved` → the kind, `wa_daily_cap` / `wa_paused` / `wa_unavailable` / `wa_not_configured` → every
+  kind, anything else → that message, `wa_recently_sent` → «إرسال مرة أخرى» + force, `wa_opted_out` → said, no
+  fallback), the status chip, sends in reminders / the attendance sheet / exam results / the login-link dialog.
+  Integration: the rows' **`lastWa`** (shared `ReminderLastWa {logId, messageId, status, sentAt}` — `sentAt` added to
+  W1's shape for the chip's time; `AbsenceReminderRow` / `DueReminderRow.lastWa?`, `AttendanceSheetRow` /
+  `ExamSheetRow.lastWa?: Partial<Record<ReminderKind, ReminderLastWa>>`): the latest `wa_api` send of the message whose
+  wa_messages row exists, any status, NONE once a later row of it exists (a wa.me send after it) — the field is left
+  out when there is none (a center without WhatsApp: the same JSON); `WaSendService.adopt()` takes them (never stored
+  in the tab's memory, never counted as «sent» there; the newer log row wins; the stream moves them); `WA_TID` +=
+  `confirmEnable`, `disconnectOk`, `rotateOk`, `sendAgain`, `consoleConfirm`; `WA_HELP_PATH` =
+  `/help/messages/whatsapp-business`; `WaWebhookSetupResult.url / subscribedAt / verifiedAt` optional.
+- **W2** (`saas-w2-inbox` a8420a3..59219b4): the inbox under `features/chat/**`. Integration: `CHAT_PATHS.assignees`
+  (W2's picker reads it), `NotificationsStore.refreshBadges()` (W2's cast fallback removed), the SPA CSP's `media-src
+  'self' blob:` (W2's `media-csp.ts` probe then shows the players), the placeholder page and `CHAT_TID.placeholder`
+  removed, `CHAT_TID.fromStudent` + «محادثة واتساب» on the student page (→ `/chat?student=<id>`; inbox on + canReadChat).
+- **P** (`saas-p5-privacy` 2564c0f..7746614): `whatsapp/retention.ts` **`purgeWhatsappData(conn, tenantId, now = new
+  Date(), opts: WaPurgeOptions = {})` → `WaPurgeCounts {conversations, objects, objectsLeft, outbox, scrubbed,
+  webhookEvents, otpSends, done}`**; throws **`WaRetentionError(failures, counts)`** after trying every rule;
+  `WaPurgeOptions` = the bounds + `clock` + `store` (tests); **`WA_RETENTION`** (R25 chats 12 months after the last
+  message — objects removed and head-verified first, keys outside `t<id>/wa/` never deleted —, R26 webhook events 7 days,
+  R27 terminal outbox rows 30 days with login tokens masked after 24 h, R28 OTP sends 7 days; 2000 rows / 50
+  conversations / 100 objects a batch, 50 batches a rule, 20 s a center, `lock_timeout` 2 s, `statement_timeout` 15
+  s). Notices: `WHATSAPP_PROCESSOR_NOTICE` v1 final; `PORTAL_PRIVACY_NOTICE` v2 (forces re-acceptance: 403
+  `portal_notice_required` until accepted) and `PORTAL_PROCESSOR_NOTICE` v2 (not forced), only the code-delivery
+  paragraph changed; the published v1 texts stay word for word as **`PORTAL_PRIVACY_NOTICE_V1` /
+  `PORTAL_PROCESSOR_NOTICE_V1`**. The help article «ربط رقم المركز على واتساب للأعمال» is in the CMS seed
+  (`help.ts`, category `messages`, slug `whatsapp-business`; the seed counts 12 articles / 15 posts) — production's CMS
+  is not empty, so the content team creates it in /admin from docs/design/copy/help/12-whatsapp-business.md. Docs:
+  WHATSAPP.md (DPIA, inventory WA1–WA13, the onboarding guide), PRIVACY.md R25–R29 + the Spaces / CDN sub-processor rows,
+  PORTAL.md.
