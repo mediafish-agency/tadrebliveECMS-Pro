@@ -1849,6 +1849,75 @@ specs outside the portal's code — run 1: 72 passed / 1 skipped / 2 failed (the
 `Network.getResponseBody`) / 4 not run — every one green alone (portal-admin + portal + marketing + center-site-builder
 26/26, admin-console 7/7). Production build: initial 983.75 kB (unchanged).
 
+### Phase 4 final follow-up (`saas-p4-int`, the lead) — the review's decided questions and Q4's findings
+
+Merged with `--no-ff` `saas-p4-review` (`4db9726`) then `saas-q4` (`ed8c1e7`): no conflicts; Q4's
+`qa/abuse.int.spec.ts` already expected R1 (the other center answers 200). Then, each with a spec that failed first:
+
+**The code limits (Q1, Q2, Q5)** — `commerce/otp/otp.service.ts` `countSends`, `otp-policy.ts` `otpSendDecision`,
+`portal/auth/limits.ts`; `OTP_LIMITS.perPhonePerDayPortal = 12`, `OTP_LIMITS.perIpPerDayPortal = 10` (shared). All the
+portal's windows are **per center**:
+- **Q2** — the portal's 3 / 15 min and 6 / day count per **(phone hash, ip hash)**; a phone gets at most **12 a day from
+  any address** (`phoneDayAll`), else 429 `otp_rate_limited`. The wrong-code lock (10 an hour → 60 minutes) counts per
+  **(phone, address)** (`phoneLockedUntil(conn, phoneHash, ip, now)`: the address's hashes over the 2-hour window; the
+  reset by a success from that address). A stranger's requests or wrong codes from their own network no longer stop the
+  guardian's codes; brute force stays bounded by ≤ 12 codes × 5 checks = **60 guesses a day** per number and center,
+  whatever the addresses (`final/otp-limits.int.spec.ts` proves it with a fresh address per send and per check, resends
+  included). A resend moves its challenge to the resending address. Signup and find-center keep counting per number.
+- **Q1** — one address takes at most **10 codes a Cairo day of a center's budget** (`ipToday`), delivered or not,
+  refused exactly like an exhausted budget: 503 `otp_budget_exhausted`, the same body for a linked and an unknown number
+  (no oracle). It raises its own ops warning (`otp_budget`, subject `portal_login:t<id>:ip_share`, no address in it),
+  never the budget's critical alert. A shared network (one Wi-Fi, carrier NAT) shares the share: login links never need a
+  code.
+- **Q5** — the per-address hourly limit (60) counts this center's sends only. At the default values the daily share
+  (10) is the binding per-address limit on one center; the hour stays as the burst guard.
+
+**Sessions (Q3, Q7)**:
+- **Q3** — `PUT /api/portal-admin/settings` with `enabled` true → false (read_only included) bumps **every identity's
+  `token_version`** and revokes every live `portal_sessions` row in the settings' transaction, audited as
+  `portal-identity` `{allSessions: live → ended, reason: portal_off}`: switched on again, nobody is signed in (the old
+  access token 401 `token_revoked`, the old cookie 401). **The platform un-listing a center and a locked
+  (`billing_only`) center stay a pause** (devices resume when it is back). A7's test world signs at the identity's
+  current version; A7's and Q4's «on again → the same token works» now expect the old token refused.
+- **Q7** — `lockIdentitySessions()` (`pg_advisory_xact_lock(hashtext('portal_sessions'), identity)`) serializes one
+  identity's refresh (in `PortalSessionStore.find`, which re-reads its row after the wait), logout (now in a
+  transaction), «تسجيل الخروج من الأجهزة الأخرى», ending one device (found by its family even if a just-committed
+  refresh rotated the row) and sign-in (before the 5-device cap; the browser's previous session is revoked without that
+  identity's lock: one identity lock per transaction). A sign-out racing a refresh now also ends the successor that
+  refresh inserted (made deterministic in `final/sessions.int.spec.ts` by holding the rotation's transaction open).
+  Concurrent sign-ins already kept the cap (the identity upsert's row lock); the lock makes it explicit.
+
+**Retention (Q4)** — `purgePortalData` also deletes any session row dead (revoked or expired) for
+`PORTAL_RETENTION.supersededSessionDays` (30), live family or not; a live family keeps its live row (and with it its
+sign-in time and device label); dead families go whole after 7 days as before. A token superseded within 30 days still
+ends its family when presented (reuse detection); an older one is an unknown token: 401 `refresh_invalid`, the family
+untouched (docs/PORTAL.md R22, docs/PRIVACY.md R22). Shorter than the notices' "a week after that sign-in ends": no new
+notice version.
+
+**Q4's findings**:
+- **B2** — `deploy/caddy/common.caddy` `(common)`: `@portalPages path /portal /portal/*` → `X-Robots-Tag "noindex,
+  nofollow"`; `@portalLogin path /portal/login*` → `log_skip` (the decoded path, any case: every spelling of a login
+  link); `@portalLoginReferer header_regexp Referer (?i)^https?://[^/]+/portal/login` → `log_skip`. `redactPath`'s
+  `SECRET_PARAMS` matches `%23` `%3F` `%26` `%3B` before the name, `%74` / `%54` for `t`, `%3D` for `=` (each once more
+  encoded as `%25…` too), the value ending at the next separator, encoded or not. `deploy-caddy.sh` probes `center
+  /portal/login (SPA, noindex)` when the shipped set has the rule. Q4's `it.fails` and e2e `test.fail` are plain tests.
+- **B3** — `main.ts` → `preloadPortal(location, history)` strips `#t=` (history.replaceState, path / query / state
+  kept) BEFORE `bootstrapApplication` and holds the token in memory (`core/http/portal-link-early.ts`: the parser moved
+  there from W6's `portal-link.ts`, which re-exports it); the shell takes it (`takeHeldLinkToken()`, once) or reads the
+  address bar for a link pasted into an open tab. Q4's e2e test 6 is a plain test.
+- **I1** — `mapError` marks a 503 whose code is in `EXPECTED_UNAVAILABLE` (`portal_otp_unavailable`,
+  `otp_budget_exhausted`) as expected: one warning `{msg: 'expected unavailable', code, rid, tenant, path}`, no stack,
+  no request id in the body; the request log's line for it is a warning too. A6's production-mode log world now really
+  prints the levels it asks for (Nest's TestingLogger printed errors only).
+- `playwright.config.ts`: `portal-qa` in `DOOR_ONLY` (the front-door project runs it in Chromium; its WebKit test stays
+  with `e2e/portal-qa.config.ts`).
+
+**Accepted (no change):** Q6 — `/api/boot` tells an anonymous visitor `portal.available` (the pilot list).
+
+**For production** (docs/OPS.md §2.3): `scripts/deploy.sh` runs tenant **0014** on every center (platform stays 0007);
+the env is unchanged; the portal stays **closed** (the platform setting `portal` lists no center); then
+`scripts/deploy-caddy.sh` ships the `(common)` change; the demo pilot is listed by the owner's decision.
+
 ### Phase 4 work-package ownership (exclusive; everything else read-only)
 | WP | Owns | Notes |
 |---|---|---|

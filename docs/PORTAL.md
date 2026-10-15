@@ -125,12 +125,26 @@ Most students are under 18; the PDPL treats children's data as **sensitive data*
   rotated token ends that device's sign-in). CSRF: `X-ECMS: 1` + Origin on cookie calls.
 - **Devices.** At most 5 per identity (a 6th sign-in ends the least recently used); «الأجهزة» lets the user sign out of
   the others; staff can end every device of one number (`portal:access`) or of the whole center (`portal:manage`).
+  One identity's session changes run one at a time (a sign-out racing a refresh also ends the session that refresh just
+  issued). **Switching the portal off ends every session** of the center (every number's `token_version` + 1, every
+  device revoked): switched on again, everyone signs in again. The platform taking the portal away from a center, or
+  the center being locked (`billing_only`), only **pauses** it: every page is closed meanwhile, and the devices go on
+  when it is back — to end them, the center switches the portal off (or staff end the sessions) first.
 - **No enumeration.** Asking for a code answers the same, in the same time, for every number; the code is **delivered
   only when the number is linked to a student now**.
-- **Limits, counted in the database** (they survive restarts): per number and center 3 codes per 15 minutes and 6 per day (a
-  portal's requests never use up the number's codes on another center or for the platform's signup); 5 checks per code; 10 wrong codes in an hour lock the number for 60 minutes; per IP 60 code requests an hour, 60 failed checks
-  an hour, 30 link redemptions an hour; per center a daily code budget (`daily_otp_cap`, 50 by default, never above the
-  platform's per-center budget), with alerts.
+- **Limits, counted in the database** (they survive restarts), all **per center** (a portal's requests never use up a
+  number's codes on another center or for the platform's signup):
+  - per number **and network address**: 3 codes per 15 minutes and 6 per day; per number from any address: 12 a day.
+    So someone asking for codes for a stranger's number from their own network does not stop that guardian's codes,
+    and a number still gets at most 12 codes a day × 5 checks each — at most 60 guesses a day at a 6-digit code;
+  - 10 wrong codes in an hour lock the number **on that address** for 60 minutes (a stranger's wrong codes do not lock
+    the guardian out); 60 failed checks an hour lock an address; 30 link redemptions an hour per address;
+  - per address: 60 codes an hour, and at most **10 a day of the center's budget** — delivered or not, refused exactly
+    like an exhausted budget (one network cannot spend a center's whole day; the answer tells nothing about the number);
+  - per center a daily code budget (`daily_otp_cap`, 50 by default, never above the platform's per-center budget), with
+    alerts (and a warning when one address used its share).
+  A shared network (one Wi-Fi, carrier NAT) shares an address's limits: staff login links are the way in that never
+  needs a code.
 - **Hashing.** Code and phone HMACs; sha256 of link and refresh tokens; HMACs of user agent and IP. Nothing that could
   sign someone in is stored in clear.
 - **Logs.** No number in any format, no code, no token in any log line (A6's production-mode spec); `redactPath` covers
@@ -189,7 +203,7 @@ boundary (`apps/api/test/portal/retention.int.spec.ts`).
 | **R18** | Access log | **180 days**, then deleted | Long enough to investigate a complaint or a breach after a term; short enough not to profile families (`docs/SAAS-DESIGN.md` §7) |
 | **R20** | Sign-in attempts | **2 days** | The longest window the limits read is the number lock: 60 minutes back from a failure plus the hour of failures (2 hours); the IP windows are 1 hour. Two days never shortens a limit and leaves a day for the daily pass |
 | **R21** | Login links | **7 days after use, or after expiry** when never used (a link superseded by a newer one expires at that moment) | A week to answer "this link did not work" with the facts; the token itself is never stored |
-| **R22** | Devices (refresh families) | Rows of a **dead** family are deleted **7 days after it died** (its last row revoked — sign-out, reuse detection, staff revocation, the 5-device cap — or expired after 60 days without use). **Every row of a live family is kept**, revoked ones included: presenting an old rotated token is how a stolen one is detected | A week to investigate a reported takeover; a dead family can never come back (a new sign-in is a new family) **[owner]** |
+| **R22** | Devices (refresh families) | Rows of a **dead** family are deleted **7 days after it died** (its last row revoked — sign-out, reuse detection, staff revocation, the 5-device cap, the portal switched off — or expired after 60 days without use). A **live** family keeps its live row and the rows it **superseded within the last 30 days** (one row per refresh); older superseded or expired rows are deleted. Presenting a recently rotated token is how a stolen one is detected (the whole device is signed out); a token superseded more than 30 days before it is presented is simply unknown — refused, the device left signed in | A week to investigate a reported takeover; a dead family can never come back (a new sign-in is a new family); 30 days of a live device's history bound what a guardian who keeps coming leaves behind (~2 rows a day) **[owner]** |
 | **R23** | Portal identities | An **active** identity is deleted once its last sign-in is **12 months** old **and** nothing refers to it any more: no device row at all (so never one with a live session), no access-log row (the access log keeps its full 180 days; the identity's cascade never shortens it), no login link for its number. A **disabled** identity is a center decision and is kept. Signing in again later creates a new identity and shows the notice again | Covers a full academic year away (a guardian returning next year keeps the record of the notice they accepted) **[owner]** |
 | **R24** | Extra numbers, access stops, portal settings and the processor notice acceptance | The center's own records: **never purged by time**; extra numbers and stops go with the student's record when it is deleted; settings live with the center | A stop that expired by itself would reopen a child's data to a number the center stopped |
 | R7 | Code challenges (platform) | 7 days | `docs/PRIVACY.md` |
@@ -197,7 +211,9 @@ boundary (`apps/api/test/portal/retention.int.spec.ts`).
 | R15, R16 | Server logs, backups | 30 days **[owner]**; backups age out within 12 months | `docs/PRIVACY.md` |
 
 The privacy notice states R18, R22 ("a week after that sign-in ends") and R23; the processor notice states R18 and
-R20–R24. **Changing any of these periods needs a new version of the notice(s) that state it.**
+R20–R24. **Changing any of these periods needs a new version of the notice(s) that state it.** (R22's 30-day rule for a
+live device's superseded rows, added in the Phase 4 final follow-up, deletes data sooner than the stated "a week after
+that sign-in ends" — within the notices as written, so no new version.)
 
 ## 10. Data subject requests
 
@@ -258,8 +274,9 @@ messaging service, how long the portal keeps what, not to share codes or links, 
 
 `docs/PRIVACY.md` §9 applies. For the portal:
 
-1. **Contain** at the right scale: the platform setting `portal` closes every portal at once (or one center's);
-   the center's switch closes its own; staff end every device of one number or of the whole center (`token_version`
+1. **Contain** at the right scale: the platform setting `portal` closes every portal at once (or one center's) — a
+   pause: the devices come back with it, so end them too when they may be compromised; the center's switch closes its
+   own and ends every session there; staff end every device of one number or of the whole center (`token_version`
    + 1); «منع الوصول» stops one number from one student; rotating `ECMS_SECRET_KEY` (`docs/OPS.md`) also voids the
    hash-based limits and open codes.
 2. **Assess** with the access log (which identities viewed which students' pages, and when — the reason it is kept 180
@@ -280,7 +297,8 @@ messaging service, how long the portal keeps what, not to share codes or links, 
    basis (licence or permit, adequate protection) and whether the notices' "may be outside Egypt" is sufficient (§8).
 5. **[owner]** Whether mediafish (the Odoo operator) is the same legal entity as the ECMS Pro operator; where the live Odoo
    is hosted; **[legal]** the Odoo DPA covering portal code delivery and Meta's WhatsApp transfer.
-6. **[owner]** The proposed periods: R22 (7 days after a device's sign-in ends), R23 (12 months), and R8, R15 from
+6. **[owner]** The proposed periods: R22 (7 days after a device's sign-in ends; a live device's superseded rows after
+   30 days), R23 (12 months), and R8, R15 from
    `docs/PRIVACY.md`. R18 (180 days), R20 (2 days) and R21 (7 days) are fixed by the design.
 7. **[legal]** Whether proof that a guardian accepted the notice must outlive the identity (R23 deletes it after 12
    months of disuse); the center could keep its own record.

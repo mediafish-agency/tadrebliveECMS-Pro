@@ -7,13 +7,16 @@
  *                 is created and counted for any phone, delivered only to a phone linked to a student now; the answer
  *                 leaves after a fixed floor, timing.ts). Errors, alike for every phone: 503 portal_otp_unavailable
  *                 (OTP_DELIVERY off / Odoo down: «اطلب رابط الدخول من المركز»), 429 portal_locked (10 failures in an
- *                 hour, 1 hour), the OTP service's 429 otp_rate_limited (3 / 15 min, 6 / day per phone, 60 / hour per
- *                 ip), 503 otp_budget_exhausted (the center's daily cap), 429 otp_resend_too_soon, 422 otp_invalid /
- *                 410 otp_expired (resendOf), 422 validation (a phone that is not an Egyptian mobile).
+ *                 hour from this address, 1 hour), the OTP service's 429 otp_rate_limited (3 / 15 min and 6 / day per
+ *                 phone and address, 12 / day per phone, 60 / hour per address — all per center), 503
+ *                 otp_budget_exhausted (the center's daily cap, or this address's share of it: 10 a day), 429
+ *                 otp_resend_too_soon, 422 otp_invalid / 410 otp_expired (resendOf), 422 validation (a phone that is
+ *                 not an Egyptian mobile).
  *   POST verify   PortalOtpVerifyRequest → 200 PortalAuthResponse + the refresh cookie. The challenge must be this
  *                 center's and this phone's (else 422 otp_invalid), then OtpService.verify (422 otp_invalid with
- *                 attemptsLeft, 410 otp_expired, 429 otp_attempts_exceeded); 429 portal_locked (the phone, or 60 failures
- *                 an hour from the ip); 401 portal_no_access (no student now); 401 portal_revoked (a disabled identity).
+ *                 attemptsLeft, 410 otp_expired, 429 otp_attempts_exceeded); 429 portal_locked (the phone on this
+ *                 address, or 60 failures an hour from the address); 401 portal_no_access (no student now); 401
+ *                 portal_revoked (a disabled identity).
  *   POST refresh  → 200 PortalAuthResponse + a rotated cookie; 204 (no body) without any portal cookie; 401
  *                 refresh_missing / refresh_invalid / refresh_reused (a reused token ends its whole family), 401
  *                 portal_no_access (the family ends), 401 portal_revoked — the cookie cleared on every 401.

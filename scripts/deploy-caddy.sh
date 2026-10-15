@@ -16,7 +16,7 @@
 # to carry `center-sites` and ecms-site to answer a center's `/` with 200 HTML — the live release's index.html byte for
 # byte when that center has no published site; a set with wildcard TLS needs CF_API_TOKEN in Caddy's env file.
 # Probes: the health ones always (SPA, API, noindex, X-Frame-Options, immutable chunk); a feature's (/__site/* → 404,
-# robots.txt, www, /files/*, /__preview/*) only when the shipped set has its rule, so an older Caddyfile ships (or
+# robots.txt, www, /files/*, /__preview/*, the portal's noindex) only when the shipped set has its rule, so an older Caddyfile ships (or
 # rolls back) too; in the M1.0 state the platform's `/` must be ecms-site's (X-ECMS-Renderer: site), /site.css a
 # stylesheet and its old console paths 308 to /admin; in the center-site state a center's `/` and robots.txt must be
 # ecms-site's (its fallback: the live index.html byte for byte); a center's /__preview/* must be the API's whenever the
@@ -304,6 +304,11 @@ if feature '"path":["/__preview/*"]' '/__preview/*' 'handle /__preview/*'; then
     s=$(fetch "$CENTER" /__preview/x); [ "$s" != 000 ] && [ "$(notspa)" = 0 ] && [ "$(site)" != 0 ] && [[ "$(header X-Robots-Tag)" == noindex* ]]
     check "center /__preview/x (API, noindex)" "$s" "$s" "no answer, the SPA or ecms-site answered, or no X-Robots-Tag" $?
   fi
+fi
+# the portal (Phase 4): its pages are the SPA's, never indexed (the login page never in the access log: not probed)
+if feature '"/portal/login*"' 'the portal' '@portalLogin'; then
+  s=$(fetch "$CENTER" /portal/login); [ "$(spa)" = 0 ] && [[ "$(header X-Robots-Tag)" == noindex* ]]
+  check "center /portal/login (SPA, noindex)" 200 "$s" "not the SPA or no X-Robots-Tag" $?
 fi
 # www gets its certificate in the background after the reload: a warning only, retried for 30 s
 if feature "\"host\":[\"www.$PLATFORM\"]" www "www.$PLATFORM"; then

@@ -861,7 +861,7 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
       const r = await deploy(shipped);
       expect(r.status, r.stdout + r.stderr).toBe(0);
       expect(r.stdout).not.toContain('✗');
-      for (const probe of [...centerProbes(COMMITTED_CENTERS), '✓ center /admin/login (SPA)', '✓ platform GET /__site/purge', '✓ www → 308',
+      for (const probe of [...centerProbes(COMMITTED_CENTERS), '✓ center /admin/login (SPA)', '✓ platform GET /__site/purge', '✓ www → 308', '✓ center /portal/login (SPA, noindex)',
         '✓ platform /files/ miss → 404', '✓ center /files/*.svg → 404', '✓ platform /__preview/x (API, noindex)', '✓ platform GET /__site/health/.. (as sent)',
         '✓ center GET /__site/health/.. (as sent)', '✓ center /__preview/x (API, noindex)']) {
         expect(r.stdout).toContain(probe);

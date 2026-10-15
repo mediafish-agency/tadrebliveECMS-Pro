@@ -75,6 +75,30 @@ Code first, the Caddy switch after it, each its own run with its own way back (�
 5. **Pilot:** `demo` — the starter draft, «تفعيل الموقع» (staff move to `/admin`), publish; check §12.5's list. Then
    each center opts in from its builder.
 
+### 2.3 Phase 4 (the student and guardian portal), in order
+
+Code first, the Caddy change after it; the portal stays **closed** for every center until the console lists one
+(docs/PORTAL.md is the DPIA: its §13 owner / legal items come before any center beyond the pilot).
+1. **Code:** `bash scripts/deploy.sh` — tenant migration **0014** runs on every center (expand-only: the portal tables,
+   the settings row OFF with `allow_students` false, admin +2 / secretary +1 permissions); platform stays at 0007. The
+   env is unchanged (codes go through the existing `OTP_DELIVERY` / Odoo `send_otp`). Nothing changes for anyone: the
+   platform setting `portal` lists no center, so every `/api/portal/**` answers 404 `portal_disabled`, the staff see no
+   portal screen and the site header shows no portal link.
+2. **Caddy:** `deploy-caddy.sh --dry-run` (the diff: `caddy/common.caddy`'s `(common)` gains the portal's rules —
+   `/portal` and `/portal/*` `X-Robots-Tag: noindex, nofollow`; `/portal/login*` and any request whose Referer is that
+   page never in the access log, docs/QA.md Q4-B2 — and a comment in `caddy/api.caddy`), then for real. The new probe
+   `center /portal/login (SPA, noindex)` runs. Logging and one header only: no answer's body or status changes.
+3. **Pilot (`demo`), when the owner decides:** the console's «البوابة» section lists `demo` (platform setting `portal`,
+   `tenantIds: [<demo id>]`) → the demo owner reads and accepts «إشعار معالجة البيانات» and switches the portal on in
+   the center settings (`allowStudents` stays off unless the owner decides otherwise) → staff send a login link from a
+   student's «البوابة» tab (wa.me, absolute URL, 24 h, one use) → the guardian opens it, accepts the privacy notice and
+   sees exactly their children; then a WhatsApp code sign-in from the guardian's own phone. Watch `ops_alerts`
+   (`otp_budget`: `portal_login:t<id>` and its `:ip_share` warning) and the daily retention pass in the API log.
+4. **Ways back:** un-list the center in the console (a pause: every portal page closes at once, devices resume when it
+   is listed again), or the center switches the portal off (every session ends, `token_version` + 1). Code rollback
+   (§5) leaves 0014's tables in place (expand-only; the previous release ignores them); the Caddy rollback restores the
+   previous `(common)` with `deploy-caddy.sh` from its backup.
+
 ## 3. Release markers (`VERSION`)
 
 `scripts/release.sh` writes `.deploy/VERSION`:
