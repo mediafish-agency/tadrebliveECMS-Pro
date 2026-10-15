@@ -125,6 +125,8 @@ async function openCenter(slug: string, dbName: string): Promise<Center> {
 @Module({ providers: [{ provide: TenantResolver, useValue: {} }, { provide: TenantPools, useValue: {} }], exports: [TenantResolver, TenantPools] })
 class TestTenancyModule {}
 
+let callSeq = 1;
+
 export async function openWaWorld(): Promise<WaWorld> {
   const up = await createTestPlatformDb();
   if (!up) return { up: false } as WaWorld;
@@ -165,7 +167,8 @@ export async function openWaWorld(): Promise<WaWorld> {
     token: (who, host = 'a') => tokens.signAccess((host === 'b' ? b : a).users[who], 0, `t:${record(host).id}`),
     async call(method, path, o = {}) {
       const host = o.host ?? 'a';
-      const headers: Record<string, string> = { 'x-test-host': host, ...o.headers };
+      // a client address per call (trust proxy = loopback): the per-route rate limits (10 a minute) never trip the specs
+      const headers: Record<string, string> = { 'x-test-host': host, 'x-forwarded-for': `10.${callSeq >> 16 & 255}.${callSeq >> 8 & 255}.${callSeq++ & 255}`, ...o.headers };
       if (o.who !== null) headers['authorization'] = `Bearer ${await w.token(o.who ?? 'admin', host)}`;
       if (o.body !== undefined || o.raw !== undefined) headers['content-type'] ??= 'application/json';
       const res = await fetch(base + path, { method, headers, body: o.raw ?? (o.body === undefined ? undefined : JSON.stringify(o.body)) });

@@ -258,18 +258,43 @@ async function failMessage(db: TenantConn, tenantId: number, row: OutboxRow, cod
   if (r) await publishStatus(db, tenantId, row.message_id, r.conversation_id, 'failed');
 }
 
-/** Seconds until the pair spacing allows a send to this number (0 = now). */
-async function pairWait(db: TenantConn, row: OutboxRow): Promise<number> {
-  const r = await first<{ wait: number | null }>(db, sql`select ceil(extract(epoch from (max(updated_at) + make_interval(secs => ${WA_LIMITS.pairSpacingSec}) - now())))::int as wait
-    from wa_outbox where phone_e164 = ${row.phone_e164} and id <> ${row.id} and attempts > 0 and kind <> 'read'
-      and updated_at > now() - make_interval(secs => ${WA_LIMITS.pairSpacingSec})`);
-  return Math.max(0, r?.wait ?? 0);
+/**
+ * The last call to each (center, number) pair in this process: the sends of a center are serial in one process
+ * (wa-wake.ts), so this is exact; after a restart the first send of a pair simply does not wait (Meta's own 131056 is a
+ * temporary, retried failure).
+ */
+const lastPairCall = new Map<string, number>();
+const pairKey = (tenantId: number, phone: string): string => `${tenantId}|${phone}`;
+
+/** Seconds until the pair spacing allows a call to this number (0 = now). */
+export function pairWaitSec(tenantId: number, phone: string, now = Date.now()): number {
+  const last = lastPairCall.get(pairKey(tenantId, phone));
+  return last === undefined ? 0 : Math.max(0, Math.ceil((last + WA_LIMITS.pairSpacingSec * 1000 - now) / 1000));
+}
+
+/** Note a call to a pair; returns the undo (a definite refusal: Meta sent nothing, the pair's clock is not moved). */
+export function notePairCall(tenantId: number, phone: string): () => void {
+  const now = Date.now();
+  if (lastPairCall.size > 5000) for (const [k, t] of lastPairCall) if (now - t > WA_LIMITS.pairSpacingSec * 1000) lastPairCall.delete(k);
+  const key = pairKey(tenantId, phone);
+  const prev = lastPairCall.get(key);
+  lastPairCall.set(key, now);
+  return () => {
+    if (lastPairCall.get(key) !== now) return;
+    if (prev === undefined) lastPairCall.delete(key);
+    else lastPairCall.set(key, prev);
+  };
+}
+
+/** Tests: forget the pair calls. */
+export function resetPairSpacingForTests(): void {
+  lastPairCall.clear();
 }
 
 /** One claimed row (see the file comment). `lockToken` is the drain's claim token. */
 export async function sendOutboxRow(c: SendContext, row: OutboxRow, lockToken: string): Promise<SendOutcome> {
   const { db, tenant } = c;
-  const wait = await pairWait(db, row);
+  const wait = pairWaitSec(tenant.id, row.phone_e164);
   if (wait > 0) {
     await write(db, row.id, lockToken, sql`due_at = now() + make_interval(secs => ${wait})`);
     return 'deferred';
@@ -291,6 +316,7 @@ export async function sendOutboxRow(c: SendContext, row: OutboxRow, lockToken: s
     ...strip(row.payload), messaging_product: 'whatsapp', recipient_type: 'individual', to: row.phone_e164.replace(/^\+/, ''),
     biz_opaque_callback_data: waOpaqueRef(row.id),
   };
+  const undoPair = notePairCall(tenant.id, row.phone_e164);
   const r = await waGraph().call<{ messages?: { id?: string; message_status?: string }[] }>('POST', `${c.creds.phoneNumberId}/messages`, {
     auth: { token: c.token }, json: body, write: true,
   });
@@ -312,6 +338,7 @@ export async function sendOutboxRow(c: SendContext, row: OutboxRow, lockToken: s
     }
     return 'sent';
   }
+  if (r.error.definite) undoPair();
   return onFailure(c, row, lockToken, r.error, held.attempts);
 }
 

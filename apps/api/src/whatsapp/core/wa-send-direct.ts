@@ -15,7 +15,7 @@ import type { TenantConn, TenantRecord } from '../../db/types.js';
 import { waState, type WaState } from '../wa-state.js';
 import { waGraph, type WaGraphError } from './graph.js';
 import { centerCredentials } from './wa-creds.js';
-import type { WaGraphMessage } from './wa-outbox.js';
+import { notePairCall, type WaGraphMessage } from './wa-outbox.js';
 import { pauseWa } from './wa-pause.js';
 import { waSentToday } from './wa-sql.js';
 
@@ -70,9 +70,11 @@ export async function waSendNow(conn: TenantConn, tenant: Pick<TenantRecord, 'id
     ...m.payload, messaging_product: 'whatsapp', recipient_type: 'individual', to: m.to.replace(/^\+/, ''),
     ...(m.opaque ? { biz_opaque_callback_data: m.opaque.slice(0, 512) } : {}),
   };
+  const undoPair = notePairCall(tenant.id, m.to);
   const r = await waGraph().call<{ messages?: { id?: string }[] }>('POST', `${c.creds.phoneNumberId}/messages`, {
     auth: { token: c.creds.token }, json: body, write: true, timeoutMs: m.timeoutMs ?? 15_000,
   });
+  if (!r.ok && r.error.definite) undoPair();
   if (r.ok) {
     const wamid = r.data.messages?.[0]?.id;
     return typeof wamid === 'string' && wamid ? { kind: 'accepted', wamid } : { kind: 'ambiguous', reason: 'no_message_id' };
