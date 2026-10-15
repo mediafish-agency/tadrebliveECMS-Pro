@@ -47,6 +47,9 @@ export function requestIdFor(req: Request): string {
   return incoming && RID_RE.test(incoming) && isLoopback(req.socket.remoteAddress) ? incoming : randomUUID();
 }
 
+/** `res.locals` key the exception filter sets for an expected 5xx (error-mapping.ts EXPECTED_UNAVAILABLE): its line is a warning. */
+export const EXPECTED_ERROR_LOCAL = 'ecmsExpectedError';
+
 export function attachRequestLog(req: Request, res: Response, c: ReqCtx): void {
   const started = process.hrtime.bigint();
   const verbose = isProd();
@@ -63,7 +66,8 @@ export function attachRequestLog(req: Request, res: Response, c: ReqCtx): void {
       user: c.user?.id,
       ip: c.ip,
     };
-    if (res.statusCode >= 500) logger.error(entry);
+    if (res.statusCode >= 500 && res.locals?.[EXPECTED_ERROR_LOCAL] === true) logger.warn(entry);
+    else if (res.statusCode >= 500) logger.error(entry);
     else logger.log(entry);
   });
 }

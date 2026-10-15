@@ -95,7 +95,7 @@ describe.skipIf(!w.up)('production mode: no phone, code or token in any log line
       const identityId = (await w.portalTokens.verify(redeemed.body.accessToken, w.c1.tenant.id)).identityId;
       expect((await w.call('DELETE', `/api/portal-admin/sessions/${identityId}`, { token: await w.staffToken(w.c1, 'admin') })).status).toBe(204);
       expect((await w.call('GET', '/api/portal/me', { token: redeemed.body.accessToken })).status).toBe(401);
-      // a lock, and the off mode's 503 (logged as an error by the global filter)
+      // a lock, and the off mode's 503 (an expected state: a warning without a stack, the final follow-up's mapError)
       const lockedIp = await wrongCodes(w, PHONES.G3, PORTAL_LIMITS.failuresPerHourLock);
       expect((await w.call('POST', API_REQUEST, { body: { phone: PHONES.G3 }, ip: lockedIp })).status).toBe(429);
       setOtpDeliveryModeForTests('off');
@@ -105,6 +105,11 @@ describe.skipIf(!w.up)('production mode: no phone, code or token in any log line
 
     expect(log.length).toBeGreaterThan(0); // the verbose request log did write
     expect(log).toContain('/api/portal/auth/request');
+    expect((log.match(/\[http\]/g) ?? []).length).toBeGreaterThan(10); // every request's line (the world prints every level)
+    // the off mode's 503 is an expected state: one warning (no stack), its request line a warning too — no error line
+    expect(log).toContain('expected unavailable');
+    expect(log).not.toMatch(/\bERROR\b/);
+    expect(log).not.toContain('stack');
     for (const phone of [PHONES.G1, PHONES.G3, PHONES.ST3, PHONES.NOBODY]) {
       for (const form of phoneForms(phone)) expect(log.includes(form), `phone ${form} in the logs`).toBe(false);
     }

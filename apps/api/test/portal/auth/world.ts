@@ -31,6 +31,7 @@ export const odoo = await startFakeOdooServer(0);
 process.env.ODOO_API_URL = odoo.url;
 
 const { APP_FILTER } = await import('@nestjs/core');
+const { ConsoleLogger } = await import('@nestjs/common');
 const { JwtService } = await import('@nestjs/jwt');
 const { Test } = await import('@nestjs/testing');
 const { DEFAULT_PLATFORM_SETTINGS, PORTAL_PRIVACY_NOTICE, SEEDED_ROLES } = await import('@ecms/shared');
@@ -270,6 +271,9 @@ export async function openWorld(opts: WorldOptions = {}): Promise<World> {
       providers: [{ provide: APP_FILTER, useClass: AllExceptionsFilter }],
     }).overrideProvider(PORTAL_ACCESS_RESOLVER).useValue(resolver).compile();
     app = configureApp(moduleRef.createNestApplication<NestExpressApplication>({ logger: opts.logLevels ?? ['error', 'warn'] }));
+    // Nest's testing module installs a TestingLogger that prints errors only: a spec asking for log levels gets a real
+    // console logger with exactly those (the production-mode log spec must see every line it scans)
+    if (opts.logLevels) app.useLogger(new ConsoleLogger({ logLevels: opts.logLevels }));
     await app.listen(0, '127.0.0.1');
     port = (app.getHttpServer().address() as AddressInfo).port;
   };

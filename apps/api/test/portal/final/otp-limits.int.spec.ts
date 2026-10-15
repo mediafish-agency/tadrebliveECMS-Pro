@@ -144,9 +144,9 @@ describe.skipIf(!w.up)('Q1 one address takes at most its share of a center\'s da
     const linked = await request(PHONES.G3, { ip });
     const unknown = await request('+201277700103', { ip });
     expect(refused(linked)).toEqual([503, 'otp_budget_exhausted']);
-    // one answer (a request id aside, if any)
-    const plain = (r: Res<Answer>) => ({ status: r.status, code: r.body.code, message: (r.body as { message?: unknown }).message });
-    expect(plain(unknown)).toEqual(plain(linked));
+    // one answer, byte for byte (an expected 503 carries no request id: the final follow-up's mapError)
+    expect(unknown.status).toBe(linked.status);
+    expect(unknown.body).toEqual(linked.body);
     // another address goes on; the same address on another center too
     expect((await request(PHONES.G3)).status).toBe(200);
     expect((await request(PHONES.G1, { ip, center: w.c2 })).status).toBe(200);
