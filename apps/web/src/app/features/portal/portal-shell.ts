@@ -16,7 +16,7 @@ import { PortalNotice } from './notice/portal-notice';
 import { PortalApi } from './portal-api';
 import { usePortalHead } from './portal-head';
 import { PortalInstall } from './portal-install';
-import { takeLinkToken } from './portal-link';
+import { takeHeldLinkToken, takeLinkToken } from './portal-link';
 import { PortalSession } from './portal-session';
 import { PortalConfig } from './portal-config';
 
@@ -26,7 +26,8 @@ const isLoginUrl = (url: string): boolean => /^\/portal\/login(?:[/?#]|$)/.test(
 /**
  * OWNER: W6 (Phase 4). The frame of «بوابة الطلاب وأولياء الأمور» (/portal/**; docs/SAAS-DESIGN.md §7, docs/CONTRACTS.md
  * «Phase 4»). In order:
- *  1. a login link's token (`#t=`) leaves the address bar at once (portal-link.ts), before anything else runs;
+ *  1. a login link's token (`#t=`) left the address bar before the app started (main.ts → portal-preload.ts, Q4-B3); the
+ *     shell takes it from memory (portal-link.ts), or from the address bar for a link pasted into an open tab;
  *  2. closed by the boot (AppContext.portal().enabled false, or a `billing_only` center) → the neutral page «البوابة غير
  *     مفعّلة لهذا المركز» with NO API call; else the config the boot brought (`/api/boot?portal=1`), or GET
  *     API.portal.auth.config — any failure → the same page, nothing else;
@@ -223,8 +224,9 @@ export class PortalShell {
   private releaseTheme: () => void = () => undefined;
 
   constructor() {
-    // FIRST: a login link's token leaves the address bar before anything else runs (it never reaches a request either)
-    const link = typeof location === 'undefined' ? null : takeLinkToken(location, history);
+    // FIRST: a login link's token — taken out of the address bar by the startup, before the app started (main.ts →
+    // portal-preload.ts, Q4-B3), or still there (a test bed, a page that skipped the preload): never in a request URL
+    const link = takeHeldLinkToken() ?? (typeof location === 'undefined' ? null : takeLinkToken(location, history));
     if (link !== null) this.session.pendingLink.set(link);
     usePublicLinkMeta();
     inject(PortalInstall).start();

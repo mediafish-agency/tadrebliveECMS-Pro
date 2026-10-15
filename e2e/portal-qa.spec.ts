@@ -14,7 +14,8 @@
  *  4. @iphone — the same link flow in WebKit with the iPhone 13 profile, through every tab and «الأجهزة»;
  *  5. Q4-B2 (fixed in the final follow-up): a link whose `#` was percent-encoded on the way never puts its token in the
  *     door's log (Caddy's log_skip on /portal/login, every spelling) and the page is noindex;
- *  6. Q4-B3 (expected to fail): the fragment leaves the address bar before ANY request (today: after the boot's).
+ *  6. Q4-B3 (fixed in the final follow-up): the fragment leaves the address bar before ANY request, the boot's included
+ *     (main.ts → portal-preload.ts strips it before bootstrapApplication and hands the token to the shell in memory).
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { devices, expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
@@ -206,7 +207,7 @@ test.describe('the portal on the door, against the real API', () => {
     // the address bar: no fragment; the page's API calls were all made without it
     expect(new URL(page.url()).hash).toBe('');
     const calls = await page.evaluate(() => (window as unknown as { __q4calls: { url: string; hash: string; href: string }[] }).__q4calls);
-    // every PORTAL call went out with the fragment already gone (the boot before it: Q4-B3, test 6)
+    // every PORTAL call went out with the fragment already gone (every call at all: Q4-B3, test 6)
     const portalCalls = calls.filter((c) => c.url.includes('/api/portal'));
     expect(portalCalls.length).toBeGreaterThan(1);
     expect(portalCalls.filter((c) => c.hash !== '' || c.href.includes(token)), JSON.stringify(portalCalls.slice(0, 3))).toEqual([]);
@@ -259,9 +260,8 @@ test.describe('the portal on the door, against the real API', () => {
     await ctx.close();
   });
 
-  test('6. Q4-B3: the login link\'s fragment leaves the address bar before ANY request of the page (the boot included)', async ({ browser }) => {
+  test('6. Q4-B3 (fixed): the login link\'s fragment leaves the address bar before ANY request of the page (the boot included)', async ({ browser }) => {
     test.skip(!onDoorProject());
-    test.fail(true, 'Q4-B3 (open): /api/boot?portal=1 (the app initializer) starts before the portal shell strips #t=');
     const { url } = await issueLink(kids.a2, guardian.e164);
     const ctx = await browser.newContext({ viewport: PHONE, locale: 'ar-EG', timezoneId: 'Africa/Cairo' });
     await recordHashes(ctx);
@@ -270,6 +270,9 @@ test.describe('the portal on the door, against the real API', () => {
     await expect(page.getByTestId(TID.portal.child(kids.a2)).or(page.getByTestId(TID.portal.notice))).toBeVisible();
     const calls = await page.evaluate(() => (window as unknown as { __q4calls: { url: string; hash: string }[] }).__q4calls);
     await ctx.close();
+    // the boot was among them, and the link was still redeemed (the token handed over in memory)
+    expect(calls.some((c) => c.url.includes('/api/boot'))).toBe(true);
+    expect(calls.some((c) => c.url.includes(API.portal.auth.link))).toBe(true);
     expect(calls.filter((c) => c.hash !== '').map((c) => c.url)).toEqual([]);
   });
 
