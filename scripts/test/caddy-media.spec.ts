@@ -17,6 +17,7 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
+import { createServer as createNetServer, type Server as NetServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -81,6 +82,7 @@ interface Fixture {
 describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy: the media CDN', () => {
   let fx: Fixture;
   let api: Server;
+  let dead: NetServer;
   let apiPort = 0;
   const procs: ChildProcess[] = [];
   /** ports of the Caddys: production's file without / with the media variables, ecms-site down (the fail-open) */
@@ -110,16 +112,22 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy: the media CDN', () =>
       procs.push(r.proc);
       port[name] = p;
     };
+    // ecms-site "down": a port this spec holds and that resets every connection (a merely free port could be taken by
+    // another process meanwhile, which would then answer)
+    dead = createNetServer((sock) => sock.destroy());
+    await new Promise<void>((ok) => dead.listen(0, '127.0.0.1', ok));
+    const deadPort = (dead.address() as { port: number }).port;
     const media = { ECMS_MEDIA_ORIGIN: ORIGIN, ECMS_MEDIA_CDN: ORIGIN };
-    await start('plain', {}, await freePort());
-    await start('cdn', media, await freePort());
-    await start('plainDown', {}, await freePort());
-    await start('cdnDown', media, await freePort());
+    await start('plain', {}, deadPort);
+    await start('cdn', media, deadPort);
+    await start('plainDown', {}, deadPort);
+    await start('cdnDown', media, deadPort);
   }, 60_000);
 
   afterAll(async () => {
     for (const p of procs) p.kill('SIGTERM');
     await new Promise<void>((ok) => api?.close(() => ok()) ?? ok());
+    await new Promise<void>((ok) => dead?.close(() => ok()) ?? ok());
     if (fx?.dir) rmSync(fx.dir, { recursive: true, force: true });
   });
 
