@@ -193,6 +193,12 @@ describe.skipIf(!w.up)('the conversation list', () => {
     expect((await w.call('GET', `/api/chat/conversations/${never}`)).json).toMatchObject({ windowOpenUntil: null, lastInboundAt: null });
     expect(await w.call('GET', '/api/chat/conversations/999999')).toMatchObject({ status: 404, json: { code: 'chat_not_found' } });
     expect(await w.call('GET', '/api/chat/conversations/abc')).toMatchObject({ status: 400 });
+    // ids beyond the database's integers: a 4xx, never a 500
+    for (const p of ['/api/chat/conversations/99999999999', '/api/chat/conversations/99999999999/messages', '/api/chat/media/99999999999']) {
+      expect((await w.call('GET', p)).status, p).toBe(422);
+    }
+    expect((await w.call('GET', `/api/chat/conversations/${fresh}/messages?before=99999999999`)).status).toBe(422);
+    expect((await w.call('PATCH', `/api/chat/conversations/${fresh}`, { body: { assignTo: 99999999999 } })).status).toBe(422);
     // another center's conversation id is not this center's
     const inB = await conv({ phone: P.abroad }, 'b');
     if (!(await rowsOf(w.a, sql`select 1 from wa_conversations where id = ${inB}`)).length) {

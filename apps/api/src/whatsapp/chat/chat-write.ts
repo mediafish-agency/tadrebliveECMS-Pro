@@ -51,7 +51,7 @@ export interface ChatActor {
   ip: string | null;
 }
 
-type Tenant = Pick<TenantRecord, 'id' | 'dbName' | 'access' | 'status'>;
+type Tenant = TenantRecord;
 
 const idemKey = (clientKey: string): string => `chat:${clientKey}`;
 
@@ -86,7 +86,7 @@ async function assertCanSend(conn: TenantConn, tenant: Tenant): Promise<void> {
 /** Queue one chat send and emit after the commit; resolves the new message's DTO. */
 async function queue(conn: TenantConn, tenant: Tenant, i: Omit<WaQueueMessageInput, 'purpose' | 'idemKey' | 'interactive'> & { clientKey: string }, reopen = false): Promise<{ conversationId: number; messageId: number }> {
   const r = await runInTx(async (tx) => {
-    const q = await waOutbox.queueMessage(tx, { ...i, purpose: 'chat', idemKey: idemKey(i.clientKey), interactive: true }, tenant as TenantRecord);
+    const q = await waOutbox.queueMessage(tx, { ...i, purpose: 'chat', idemKey: idemKey(i.clientKey), interactive: true }, tenant);
     if (reopen) await tx.execute(sql`update wa_conversations set status = 'open' where id = ${q.conversationId} and status <> 'open'`);
     return q;
   });
