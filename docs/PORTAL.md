@@ -154,7 +154,8 @@ Most students are under 18; the PDPL treats children's data as **sensitive data*
 - **Code delivery (Phase 5).** The code goes by ONE route per request, chosen before any budget is spent: the center's
   own WhatsApp Business number when it is ready (active, codes turned on, the code template approved; readiness cached
   60 seconds), else the platform's Odoo bridge (WhatsApp, SMS when allowed). A center-route send refused before Meta
-  accepted it falls back in the same request to the bridge with the **same code**; an ambiguous one is not resent. The
+  accepted it falls back in the same request to the bridge with the **same code**; an ambiguous one is not resent
+  blindly, and one Meta reports failed after accepting it is sent again through the bridge (M2). The
   center route is exempt from the platform's per-center budget but keeps the center's `daily_otp_cap` and every
   per-number and per-address limit. `otp_challenges.route` records which route carried it; no code is stored anywhere.
 - **Logs.** No number in any format, no code, no token in any log line (A6's production-mode spec); `redactPath` covers
