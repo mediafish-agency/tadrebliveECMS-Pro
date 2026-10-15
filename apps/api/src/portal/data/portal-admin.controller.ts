@@ -14,16 +14,19 @@
  *   DELETE contacts/:id            portal:access  204 (404 not_found)
  *   POST   blocks                  portal:access  PortalBlockCreate → PortalBlockDto (idempotent)
  *   DELETE blocks/:id              portal:access  204 (404 not_found)
+ *   POST   erase                   portal:manage  PortalEraseRequest → 200 PortalEraseResult: «حذف بيانات البوابة لهذا
+ *                                                 الرقم» — one number's portal data at this center (portal-erase.ts;
+ *                                                 422 validation: a landline, no reason, an unknown key)
  * Teacher-limited users never pass (canManagePortal / canManagePortalAccess: 403 forbidden). Every change is audited.
  * read_only (the guardians keep reading there): what only takes access AWAY stays open — @AllowReadOnly on a block, on
- * removing a contact and on PUT settings, which then saves only a change that narrows (saveSettings: 402
+ * removing a contact, on the erase and on PUT settings, which then saves only a change that narrows (saveSettings: 402
  * subscription_read_only for one that opens anything); what gives access (a contact, an unblock, the processor notice)
  * is untagged: 402 like every staff write (review R2).
  */
-import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, ParseIntPipe, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, Inject, Param, ParseIntPipe, Post, Put } from '@nestjs/common';
 import {
-  canManagePortal, canManagePortalAccess, PortalAcceptNoticeSchema, PortalBlockCreateSchema, PortalContactCreateSchema, PortalSettingsWriteSchema,
-  type PortalBlockDto, type PortalContactDto, type PortalSettingsDto, type PortalStudentAccessDto,
+  canManagePortal, canManagePortalAccess, PortalAcceptNoticeSchema, PortalBlockCreateSchema, PortalContactCreateSchema, PortalEraseSchema,
+  PortalSettingsWriteSchema, type PortalBlockDto, type PortalContactDto, type PortalEraseResult, type PortalSettingsDto, type PortalStudentAccessDto,
 } from '@ecms/shared';
 import type { z } from 'zod';
 import { AllowReadOnly, Can, PortalStaff } from '../../auth/decorators.js';
@@ -32,7 +35,9 @@ import { OtpService } from '../../commerce/otp/otp.service.js';
 import { getSetting } from '../../commerce/settings/platform-settings.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { ctx, currentTenant, currentUser, runInTx, type AuthUser } from '../../core/tenancy/tenant-context.js';
+import { PORTAL_ACCESS_RESOLVER, type PortalAccessResolver } from '../contracts.js';
 import { loadPortalSettings } from '../portal-state.js';
+import { erasePortalPhone } from './portal-erase.js';
 import {
   acceptProcessorNotice, addBlock, addContact, removeBlock, removeContact, saveSettings, settingsDto, studentAccess, type PortalSettingsEnv,
 } from './portal-admin.service.js';
@@ -56,7 +61,7 @@ function accessManager(): AuthUser {
 @PortalStaff()
 @Controller('api/portal-admin')
 export class PortalAdminController {
-  constructor(private readonly otp: OtpService) {}
+  constructor(private readonly otp: OtpService, @Inject(PORTAL_ACCESS_RESOLVER) private readonly resolver: PortalAccessResolver) {}
 
   @Can('portal:access')
   @Get('settings')
@@ -127,6 +132,16 @@ export class PortalAdminController {
   async unblock(@Param('id', ParseIntPipe) id: number): Promise<void> {
     const u = accessManager();
     await removeBlock(id, { userId: u.id });
+  }
+
+  /** «حذف بيانات البوابة لهذا الرقم»: a data subject's erasure, carried out by the center (portal-erase.ts). */
+  @Can('portal:manage')
+  @AllowReadOnly()
+  @Post('erase')
+  @HttpCode(200)
+  erase(@Body(new ZodPipe(PortalEraseSchema)) body: z.infer<typeof PortalEraseSchema>): Promise<PortalEraseResult> {
+    const u = managerOnly();
+    return erasePortalPhone(currentTenant().id, body, { userId: u.id }, this.resolver);
   }
 
   /** The platform's per-center OTP budget, the delivery state and the request's host (the settings DTO). */

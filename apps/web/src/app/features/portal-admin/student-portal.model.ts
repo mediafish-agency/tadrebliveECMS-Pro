@@ -6,8 +6,8 @@
  */
 import {
   PORTAL_LIMITS, PORTAL_LINK_FRAGMENT_PARAM, PORTAL_LINK_TOKEN_RE, PORTAL_PATHS, maskPortalPhone, studentModel, toArabicDigits, whatsappLink,
-  type L, type PortalAdminSessionDto, type PortalLinkKind, type PortalLinkedPhone, type PortalLoginLinkResponse, type PortalSettingsDto,
-  type PortalStudentAccessDto,
+  type L, type PortalAdminSessionDto, type PortalEraseRequest, type PortalEraseResult, type PortalLinkKind, type PortalLinkedPhone,
+  type PortalLoginLinkResponse, type PortalSettingsDto, type PortalStudentAccessDto,
 } from '@ecms/shared';
 
 /** A phone shown masked (`010****5678`), with Arabic-Indic digits when the user reads them. */
@@ -38,6 +38,8 @@ export interface PhoneRow {
   canRemove: boolean;
   /** «تسجيل الخروج من جميع أجهزته»: the phone has live sessions */
   canEndSessions: boolean;
+  /** «حذف بيانات البوابة لهذا الرقم»: portal:manage only (the panel's `canManage`: «مدير المركز», the owner) */
+  canErase: boolean;
 }
 
 /**
@@ -63,6 +65,7 @@ export function phoneRows(dto: PortalStudentAccessDto, settings: Pick<PortalSett
     canUnblock: !!p.block,
     canRemove: p.via === 'contact' && p.contactId !== null,
     canEndSessions: !!p.identity && p.identity.sessions > 0,
+    canErase: dto.canManage,
   }));
 }
 
@@ -83,6 +86,54 @@ export const contactsFull = (dto: PortalStudentAccessDto): boolean =>
 
 /** The phone is already one this student is reached by (a second guardian would add nothing). */
 export const alreadyLinked = (dto: PortalStudentAccessDto, e164: string): boolean => dto.phones.some((p) => p.phone === e164);
+
+/* ------------------------------------------------------------------ «حذف بيانات البوابة لهذا الرقم» */
+
+/** What the erase dialog starts from, for one row of the panel. */
+export interface EraseDefaults {
+  /** the number is a second guardian «رقم محمول إضافي» of this student: offer to remove it from the extra numbers too */
+  contactsOption: boolean;
+  /** «منع الوصول أيضًا» ticked from the start: the center had disabled the number (the erase would forget that) */
+  block: boolean;
+}
+
+export const eraseDefaults = (row: Pick<PhoneRow, 'contactId' | 'identity'>): EraseDefaults =>
+  ({ contactsOption: row.contactId !== null, block: row.identity?.status === 'disabled' });
+
+/** The reason as sent (trimmed), or null while it is too short / too long to send. */
+export function eraseReason(raw: string): string | null {
+  const v = raw.trim();
+  return v.length >= PORTAL_LIMITS.eraseReasonMin && v.length <= PORTAL_LIMITS.reasonMax ? v : null;
+}
+
+/**
+ * The erase's body. The extra numbers go only when the dialog offered it and it stayed ticked — never as a hidden effect
+ * of erasing a guardian's or a student's own number (the API's default is to remove them).
+ */
+export const eraseRequest = (phone: string, reason: string, o: { block: boolean; contactsOption: boolean; contacts: boolean }): PortalEraseRequest =>
+  ({ phone, reason: reason.trim(), block: o.block, contacts: o.contactsOption && o.contacts });
+
+/** The counts the dialog shows after the erase (i18n `portalAdmin.erase.counts.<key>`), in this order. */
+export const ERASE_COUNT_KEYS = ['identities', 'devices', 'loginLinks', 'accessLog', 'attempts', 'codes', 'contacts', 'blocks'] as const;
+export type EraseCountKey = (typeof ERASE_COUNT_KEYS)[number];
+/** Always shown (zero included); the extra numbers and the blocks only when there are some. */
+const ALWAYS_SHOWN: ReadonlySet<EraseCountKey> = new Set(['identities', 'devices', 'loginLinks', 'accessLog', 'attempts', 'codes']);
+
+export interface EraseSummary {
+  counts: { key: EraseCountKey; n: number }[];
+  /** nothing at all was there to delete (an unknown number, or erased before) */
+  nothing: boolean;
+  /** students the number still sees: it can sign in again (> 0) */
+  linkedStudents: number;
+}
+
+export function eraseSummary(r: PortalEraseResult): EraseSummary {
+  return {
+    counts: ERASE_COUNT_KEYS.filter((k) => ALWAYS_SHOWN.has(k) || r[k] > 0).map((key) => ({ key, n: r[key] })),
+    nothing: ERASE_COUNT_KEYS.every((k) => k === 'blocks' || r[k] === 0) && r.sessions === 0,
+    linkedStudents: r.linkedStudents,
+  };
+}
 
 /* ------------------------------------------------------------------ the login link */
 

@@ -10,10 +10,13 @@
  *     3. the front desk (secretary): no settings section, the student's «البوابة» tab — numbers MASKED, «إرسال رابط
  *        الدخول» → the ABSOLUTE link in text, in the QR (decoded) and in the wa.me message; second guardian; block /
  *        unblock; sessions and «تسجيل الخروج»;
- *     4. a teacher: no tab, no section; 5. the website builder's «بوابة أولياء الأمور» switch (A5's real API).
+ *     4. a teacher: no tab, no section; 5. the website builder's «بوابة أولياء الأمور» switch (A5's real API);
+ *     6. «حذف بيانات البوابة لهذا الرقم» (the owner, at 390): what goes, what stays, a reason first, then the counts —
+ *        the front desk never has the item (test 3);
  *  B. against A6 / A7's real API (needs them: E2E_PORTAL_API=1; FOR THE INTEGRATOR): the owner accepts the notice and
- *     switches the portal on, a real login link signs a fresh browser in, the site header shows the link once
- *     published (front door, center_site), and switching the portal off removes it again.
+ *     switches the portal on, a real login link signs a fresh browser in, the owner erases that number's portal data at
+ *     390 (the guardian's browser is out at once), the site header shows the link once published (front door,
+ *     center_site), and switching the portal off removes it again.
  *
  * Runs on the dev servers or the door (`target(info)`); screenshots of every screen at 390 / 1440 go to E2E_SHOTS when
  * set (the W7 review).
@@ -22,7 +25,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Browser, type BrowserContext, type Page, type Route } from '@playwright/test';
 import {
-  API, DEFAULT_PORTAL_SETTINGS, PORTAL_LIMITS, PORTAL_PROCESSOR_NOTICE, TID, maskPortalPhone,
+  API, DEFAULT_PORTAL_SETTINGS, PORTAL_ERASE_PATH, PORTAL_LIMITS, PORTAL_PROCESSOR_NOTICE, TID, maskPortalPhone,
   type PortalAdminSessionDto, type PortalLinkedPhone, type PortalPlatformSetting, type PortalSettingsDto, type PortalStudentAccessDto,
 } from '@ecms/shared';
 import { Api, freshPage, ownerApi, provisionCenter, runStamp, setPlatformSetting, signIn, target, uniqueMobile, type DoorCenter, type Target } from './helpers/door.js';
@@ -78,6 +81,9 @@ async function done(ctx: BrowserContext): Promise<void> {
   await ctx.close();
 }
 
+/** «label: n» as the app writes a count (NumPipe isolates the number left-to-right in Arabic: U+2066 … U+2069). */
+const count = (label: string, n: number): RegExp => new RegExp(`${label}: \u2066?${n}\u2069?`);
+
 const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 
 test.beforeAll(async ({}, info) => {
@@ -102,9 +108,11 @@ interface PortalMock {
   settings: PortalSettingsDto;
   phones: PortalLinkedPhone[];
   sessions: PortalAdminSessionDto[];
-  /** the center owner may accept the notice (the API's portal_owner_only otherwise) */
+  /** the center owner may accept the notice (the API's portal_owner_only otherwise); portal:manage (the panel's canManage) */
   owner: boolean;
   calls: string[];
+  /** the bodies of POST PORTAL_ERASE_PATH */
+  erased: Record<string, unknown>[];
   seq: number;
 }
 
@@ -116,7 +124,7 @@ function createMock(): PortalMock {
     privacyNoticeVersion: 1, portalUrl: `${center.url}/portal`, updatedAt: null,
   } as PortalSettingsDto;
   return {
-    origin: center.url, settings: s, owner: true, calls: [], seq: 100,
+    origin: center.url, settings: s, owner: true, calls: [], erased: [], seq: 100,
     phones: [
       // A7 sends the guardian's relation as the record's raw guardian_relation key
       { phone: guardian.e164, via: 'guardian', contactId: null, relation: 'father', block: null, eligible: true, identity: { id: 31, status: 'active', lastLoginAt: '2026-10-11T18:20:00Z', sessions: 2 } },
@@ -209,6 +217,23 @@ async function handle(route: Route, m: PortalMock): Promise<void> {
     const token = `${'T'.repeat(20)}${String(++m.seq).padStart(23, '0')}`.slice(0, 43);
     const link = `${m.origin}/portal/login#t=${token}`;
     return json(200, { url: link, expiresAt: new Date(Date.now() + 24 * 3600_000).toISOString(), message: `مرحبًا، هذا رابط الدخول إلى بوابة الطلاب وأولياء الأمور في ${center.nameAr}:\n${link}` });
+  }
+  if (url.pathname === PORTAL_ERASE_PATH && method === 'POST') {
+    // A7's erase, as far as the panel sees it: the number's identity and devices go; a block on its rows; its extra numbers
+    if (!m.owner) return refuse(403, 'forbidden');
+    const b = body();
+    m.erased.push(b);
+    const rows = m.phones.filter((x) => x.phone === b['phone']);
+    const ids = new Set(rows.map((x) => x.identity?.id).filter((x): x is number => x !== undefined));
+    const devices = m.sessions.filter((x) => ids.has(x.identityId)).length;
+    m.sessions = m.sessions.filter((x) => !ids.has(x.identityId));
+    for (const x of rows) x.identity = null;
+    let blocks = 0;
+    if (b['block'] === true) for (const x of rows) if (!x.block) { x.block = { id: ++m.seq, reason: String(b['reason']), at: now }; blocks++; }
+    const before = m.phones.length;
+    if (b['contacts'] !== false) m.phones = m.phones.filter((x) => !(x.phone === b['phone'] && x.via === 'contact'));
+    const linkedStudents = accessOf(m).phones.some((x) => x.phone === b['phone'] && x.eligible) ? 1 : 0;
+    return json(200, { identities: ids.size, devices, sessions: devices * 3, accessLog: ids.size * 14, loginLinks: 1, attempts: 2, codes: 1, contacts: before - m.phones.length, blocks, linkedStudents });
   }
   if (p === '/sessions' && method === 'GET') return json(200, m.sessions);
   if (p === '/sessions' && method === 'DELETE') { m.sessions = []; return route.fulfill({ status: 204 }); }
@@ -360,6 +385,8 @@ test.describe('A. the staff screens (the stand-in API)', () => {
 
     // «منع الوصول» the student's own number, then «إلغاء المنع»
     await panel.getByTestId(TID.portalAdmin.phoneActions(1)).click();
+    await expect(page.getByTestId(TID.portalAdmin.block(1))).toBeVisible();
+    await expect(page.getByTestId(TID.portalAdmin.erase(1))).toHaveCount(0); // portal:manage only
     await page.getByTestId(TID.portalAdmin.block(1)).click();
     await page.getByTestId(TID.portalAdmin.blockReason).fill('بناءً على طلب ولي الأمر');
     await page.getByTestId(TID.portalAdmin.blockConfirm).click();
@@ -390,6 +417,51 @@ test.describe('A. the staff screens (the stand-in API)', () => {
     await expect(page.getByTestId(TID.portalAdmin.linkQr)).toBeVisible();
     expect(await noSideScroll(page)).toBe(true);
     await shot(page, 'link-dialog-390');
+    expect(w.errors).toEqual([]);
+    await done(ctx);
+  });
+
+  test('the owner: «حذف بيانات البوابة لهذا الرقم» at 390 — what goes, what stays, a reason first, then the counts', async ({ browser }) => {
+    const m = createMock();
+    m.settings = { ...m.settings, enabled: true, processorNotice: { ...m.settings.processorNotice, acceptedVersion: 1, acceptedAt: '2026-10-12T08:00:00Z', acceptedBy: 'أ. هالة سمير' } };
+    const { page, ctx, w } = await staffPage(browser, 'owner', m, PHONE);
+    await page.goto(`${center.url}/m/student/${studentId}`);
+    await page.getByTestId(TID.form.tab('portal')).click();
+    const panel = page.getByTestId(TID.portalAdmin.panel);
+    await panel.getByTestId(TID.portalAdmin.phoneActions(0)).click();
+    await page.getByTestId(TID.portalAdmin.erase(0)).click();
+    const dialog = page.getByRole('dialog');
+    for (const text of ['ما يُحذف:', 'سجل الاطلاع', 'ما لا يُحذف:', 'رقم المحمول المسجّل في بيانات الطالب', 'الدخول إلى البوابة من جديد', '«منع الوصول أيضًا»', 'لا يمكن التراجع عن ذلك.']) {
+      await expect(dialog, text).toContainText(text);
+    }
+    await expect(dialog).toContainText(maskPortalPhone(guardian.e164));
+    // the guardian's number is no extra number: no such box; «منع الوصول أيضًا» unticked
+    await expect(page.getByTestId(TID.portalAdmin.eraseContacts)).toHaveCount(0);
+    await expect(page.getByTestId(TID.portalAdmin.eraseBlock)).not.toBeChecked();
+    expect(await noSideScroll(page)).toBe(true);
+    await shot(page, 'erase-dialog-390');
+
+    // a reason first
+    await page.getByTestId(TID.portalAdmin.eraseConfirm).click();
+    await expect(dialog).toContainText('اكتب سبب الحذف');
+    expect(m.erased).toEqual([]);
+    await page.getByTestId(TID.portalAdmin.eraseReason).fill('طلب ولي الأمر حذف بياناته من البوابة');
+    await page.getByTestId(TID.portalAdmin.eraseBlock).check();
+    await page.getByTestId(TID.portalAdmin.eraseConfirm).click();
+
+    const result = page.getByTestId(TID.portalAdmin.eraseResult);
+    await expect(result).toContainText(count('الأجهزة', 2));
+    await expect(result).toContainText(count('حساب الرقم في البوابة', 1));
+    await expect(result).toContainText('لا يرى الرقم الآن بيانات أي طالب في المركز');
+    expect(m.erased).toEqual([{ phone: guardian.e164, reason: 'طلب ولي الأمر حذف بياناته من البوابة', block: true, contacts: false }]);
+    expect(await noSideScroll(page)).toBe(true);
+    await shot(page, 'erase-done-390');
+    await page.getByTestId(TID.portalAdmin.eraseDone).click();
+    await expect(result).toHaveCount(0);
+    // the panel read again: the number blocked, never signed in, its devices gone
+    await expect(panel.getByTestId(TID.portalAdmin.phoneRow(0))).toHaveAttribute('data-state', 'blocked');
+    await expect(panel.getByTestId(TID.portalAdmin.phoneRow(0))).toContainText('لم يدخل إلى البوابة بعد');
+    await expect(panel).toContainText('لا توجد أجهزة مسجّل دخولها الآن.');
     expect(w.errors).toEqual([]);
     await done(ctx);
   });
@@ -458,6 +530,46 @@ test.describe('B. the real portal-admin API (A6 + A7)', () => {
     await expect(guest.page).toHaveURL(new RegExp(`^${center.url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/portal`));
     await expect(guest.page.getByTestId(TID.portal.disabled)).toHaveCount(0);
     await done(guest.ctx);
+  });
+
+  test('the owner erases the guardian\'s portal data at 390: the guardian\'s browser is out at once; the counts; the number may sign in again', async ({ browser }) => {
+    // the guardian, signed in with a real login link, the privacy notice accepted
+    const link = await centerApi.post<{ url: string }>(API.portalAdmin.links, { studentId, phone: guardian.e164 });
+    const guest = await freshPage(browser, { platform: t.platformUrl, viewport: PHONE });
+    await guest.page.goto(link.url);
+    await guest.page.getByTestId(TID.portal.noticeAccept).click();
+    await expect(guest.page.getByTestId(TID.portal.notice)).toHaveCount(0);
+    await expect(guest.page).not.toHaveURL(/\/portal\/login/);
+
+    const { page, ctx, w } = await staffPage(browser, 'owner', null, PHONE);
+    await page.goto(`${center.url}/m/student/${studentId}`);
+    await page.getByTestId(TID.form.tab('portal')).click();
+    const panel = page.getByTestId(TID.portalAdmin.panel);
+    await expect(panel.getByTestId(TID.portalAdmin.phoneRow(0))).not.toContainText('لم يدخل إلى البوابة بعد');
+    await panel.getByTestId(TID.portalAdmin.phoneActions(0)).click();
+    await page.getByTestId(TID.portalAdmin.erase(0)).click();
+    await page.getByTestId(TID.portalAdmin.eraseReason).fill('طلب ولي الأمر حذف بياناته من البوابة');
+    await page.getByTestId(TID.portalAdmin.eraseConfirm).click();
+    const result = page.getByTestId(TID.portalAdmin.eraseResult);
+    await expect(result).toContainText(count('حساب الرقم في البوابة', 1));
+    await expect(result).toContainText('ما زال الرقم مرتبطًا بطلاب');
+    expect(await noSideScroll(page)).toBe(true);
+    await shot(page, 'erase-real-390');
+    await page.getByTestId(TID.portalAdmin.eraseDone).click();
+    await expect(panel.getByTestId(TID.portalAdmin.phoneRow(0))).toContainText('لم يدخل إلى البوابة بعد');
+    expect(w.errors).toEqual([]);
+    await done(ctx);
+
+    // the guardian's browser: signed out — its next load is the sign-in page
+    await guest.page.reload();
+    await expect(guest.page).toHaveURL(/\/portal\/login/);
+    await done(guest.ctx);
+    // still the guardian on the record: a new login link works (a new identity, the notice again)
+    const again = await centerApi.post<{ url: string }>(API.portalAdmin.links, { studentId, phone: guardian.e164 });
+    const back = await freshPage(browser, { platform: t.platformUrl, viewport: PHONE });
+    await back.page.goto(again.url);
+    await expect(back.page.getByTestId(TID.portal.noticeAccept)).toBeVisible();
+    await done(back.ctx);
   });
 
   test('the site header shows «بوابة أولياء الأمور» once published while the portal is open, and not after switching it off', async ({ browser }) => {

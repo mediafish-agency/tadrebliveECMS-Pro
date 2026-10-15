@@ -1,11 +1,12 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import type { PortalAdminSessionDto, PortalLoginLinkResponse, PortalSettingsDto, PortalStudentAccessDto } from '@ecms/shared';
+import type { PortalAdminSessionDto, PortalEraseRequest, PortalEraseResult, PortalLoginLinkResponse, PortalSettingsDto, PortalStudentAccessDto } from '@ecms/shared';
 import { PortalAdminApi } from './portal-admin-api';
 import { contactsFull, identitiesToEnd, phoneRows, sessionGroups } from './student-portal.model';
 
 /** The one action running on the panel (a second tap while it runs is ignored). */
-export type PanelBusy = `contact:add` | `contact:${number}` | `block:${string}` | `unblock:${number}` | `link:${string}` | `end:${number}` | 'end:all';
+export type PanelBusy =
+  | `contact:add` | `contact:${number}` | `block:${string}` | `unblock:${number}` | `link:${string}` | `end:${number}` | 'end:all' | `erase:${string}`;
 
 /**
  * OWNER: W7 (Phase 4). The student page's «البوابة» panel state (provided by the panel): the phones that can sign in
@@ -140,6 +141,18 @@ export class StudentPortalStore {
     const id = this.studentId();
     if (id === null) return Promise.resolve(undefined);
     return this.run(`link:${phone}`, () => firstValueFrom(this.api.createLink({ studentId: id, phone })));
+  }
+
+  /**
+   * «حذف بيانات البوابة لهذا الرقم» (portal:manage): the number's portal data at this center (PortalEraseResult: counts);
+   * then the panel and its sessions are read again (the number's identity and devices are gone).
+   */
+  erase(body: PortalEraseRequest): Promise<PortalEraseResult | undefined> {
+    return this.run(`erase:${body.phone}`, async () => {
+      const res = await firstValueFrom(this.api.erase(body));
+      await this.refresh(true);
+      return res;
+    });
   }
 
   /** Sign one phone (identity) out of every device. */

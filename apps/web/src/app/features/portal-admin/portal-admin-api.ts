@@ -2,10 +2,10 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import type { Observable } from 'rxjs';
 import {
-  API,
+  API, PORTAL_ERASE_PATH,
   type PortalAcceptNoticeRequest, type PortalAdminSessionDto, type PortalBlockCreate, type PortalBlockDto, type PortalContactCreate,
-  type PortalContactDto, type PortalLoginLinkCreate, type PortalLoginLinkResponse, type PortalSettingsDto, type PortalSettingsWrite,
-  type PortalStudentAccessDto,
+  type PortalContactDto, type PortalEraseRequest, type PortalEraseResult, type PortalLoginLinkCreate, type PortalLoginLinkResponse,
+  type PortalSettingsDto, type PortalSettingsWrite, type PortalStudentAccessDto,
 } from '@ecms/shared';
 
 /**
@@ -45,6 +45,10 @@ export class PortalAdminApi {
   }
   unblock(id: number): Observable<void> {
     return this.http.delete<void>(API.portalAdmin.block(id));
+  }
+  /** «حذف بيانات البوابة لهذا الرقم» (portal:manage): counts only */
+  erase(body: PortalEraseRequest): Observable<PortalEraseResult> {
+    return this.http.post<PortalEraseResult>(PORTAL_ERASE_PATH, body);
   }
 
   /** a one-time login link (A6): the ABSOLUTE url, its expiry and the WhatsApp message */

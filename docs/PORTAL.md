@@ -61,7 +61,7 @@ gives the basis we expect it to rely on **[legal]**.
 | PT10 | Access stops «منع الوصول» | Numbers stopped from a student | Number, student id, reason, staff member, time | `portal_blocks` | Stop a number from seeing a student (custody, a wrong number, a guardian's request) | Legal obligation / legitimate interest (protecting the child) | Staff with `portal:access` | R24 |
 | PT11 | Portal settings and the processor notice | The center's owner | Settings; the accepted notice version, time and owner's user id | `portal_settings` | The center's instructions; proof of acceptance | Contract | The center's managers | R24 |
 | PT12 | Server logs | Anyone | Path (a login token travels in the URL **fragment**, which never reaches a server; `redactPath` removes any `t=` anyway), status, IP, user agent — **no number, no code, no token** (tested in production mode) | journald, Caddy | Security, debugging | Legitimate interest | Platform operators | `docs/PRIVACY.md` R15 |
-| PT13 | Staff actions | Staff | Links issued, revocations, blocks, extra numbers, settings changes | The center's `audit_log` | Accountability | Legitimate interest | The center's managers | The center's audit log (no purge) |
+| PT13 | Staff actions | Staff | Links issued, revocations, blocks, extra numbers, settings changes, erasures of a number's portal data (`portal-erase`: the number masked, the reason, the counts — §10.1) | The center's `audit_log` | Accountability | Legitimate interest | The center's managers | The center's audit log (no purge) |
 
 Backups (`docs/PRIVACY.md` P15 / R16) hold all of the above in encrypted form; deleted rows leave them within 12 months.
 
@@ -210,6 +210,9 @@ boundary (`apps/api/test/portal/retention.int.spec.ts`).
 | R8 | Odoo delivery records | 90 days **[owner]** | `docs/PRIVACY.md` |
 | R15, R16 | Server logs, backups | 30 days **[owner]**; backups age out within 12 months | `docs/PRIVACY.md` |
 
+**Before these periods:** a center erases one number's portal data on request with «حذف بيانات البوابة لهذا الرقم»
+(§10.1) — R18 to R23 and R7 for that number, at once.
+
 The privacy notice states R18, R22 ("a week after that sign-in ends") and R23; the processor notice states R18 and
 R20–R24. **Changing any of these periods needs a new version of the notice(s) that state it.** (R22's 30-day rule for a
 live device's superseded rows, added in the Phase 4 final follow-up, deletes data sooner than the stated "a week after
@@ -228,12 +231,45 @@ written instruction.
 | **Information** | The privacy notice at the first sign-in (and at every new version); this file and the annex for the center | — |
 | **Access / copy** | The student's data: the center's usual export from the app. The portal data about a number: the student's page shows the linked numbers, their last sign-in and devices | On the center's written instruction, support exports the number's identity row, its devices (labels and dates, never hashes) and its access-log rows (which student, which page, when) |
 | **Correction** | The center corrects the student's record or the number; the effect is immediate (§3) | — |
-| **Deletion** | Stop future access first: remove the number from the record or the extra numbers, or «منع الوصول»; then sign the number out of every device. What is left ages out (R22 a week after, R23 after 12 months, R18 after 180 days) | When the person asks for erasure **before** those periods, support deletes, on the center's written instruction, the number's identity (its devices and access-log rows go with it) and its login links. **[legal]**: whether the access log may be kept until R18 as a security record despite the request |
+| **Deletion** | **«حذف بيانات البوابة لهذا الرقم»** on the student's page (§10.1): the center's managers erase the number's portal data at once — its identity, devices, access log, login links, sign-in attempts and code challenges —, optionally its extra-number rows and a stop on every student the record links it to. The student's own record (and the number stored on it) is corrected or deleted on the student's page, as for any student data | None needed. A request that reaches the platform is forwarded (above); support never erases on its own. **[legal]**: whether the access log may be kept until R18 as a security record despite the request — the action deletes it today (§13) |
 | **Objection / restriction** | «منع الوصول» for a student, removing the number, switching sections off, or switching the portal off | — |
 | **A minor's request, family disputes** | The center weighs the guardian's rights and the child's interest; court orders are applied with «منع الوصول» (§4) | — |
 
-**Follow-up [owner]:** a staff action that erases one number's portal data from the student's page (instead of the
-support procedure above).
+### 10.1 Erasing one number's portal data «حذف بيانات البوابة لهذا الرقم»
+
+The staff action that replaced the support procedure (built after Phase 4 went live; `POST /api/portal-admin/erase`,
+`apps/api/src/portal/data/portal-erase.ts`, docs/CONTRACTS.md «Portal erase action»). How a center handles an erasure
+request now:
+
+1. **Verify the requester** the way the center knows its guardians (in person, a call from the number on the record) and
+   note who asked and when — that note is the reason the action asks for.
+2. **Decide about the student's record first.** The guardian's and the student's numbers stored on a student are the
+   center's student data, not portal data: the action never touches them. If the person also wants the number off the
+   record (or the record deleted), the center does that on the student's page, as for any correction or deletion.
+3. **Erase:** the student's page → «البوابة» → the number's menu → «حذف بيانات البوابة لهذا الرقم» (managers only:
+   `portal:manage`, «مدير المركز» and the owner; never the front desk or a teacher; it also works while the center's
+   subscription is read-only, since it only takes access away). The dialog says what goes and what stays, asks for the
+   reason (required) and offers:
+   - **«منع الوصول أيضًا»** — a stop «منع الوصول» on every student the record links the number to (guardian's mobile,
+     the student's own, an extra number), with the reason: otherwise a number still on a record **can sign in again**
+     (a new portal account, the privacy notice shown again). Ticked from the start for a number the center had disabled;
+   - **«حذف الرقم من الأرقام الإضافية أيضًا»** — shown for an extra number «رقم محمول إضافي»: the number leaves the extra
+     numbers of every student of the center (ticked by default).
+4. **The answer** shows what was deleted — counts only — and whether the number still sees a student (so can come back).
+   Answer the requester in writing within the deadline (`docs/PRIVACY.md` §6.2).
+
+What the action deletes, for that number at this center only (one tenant transaction; the platform part in its own
+transaction committed just before it): the portal identity (its accepted notice version, language, last sign-in), every
+device of it (`portal_sessions`, signed in or not — a signed-in device is refused at its very next call), its access-log
+rows (R18), the number's login links (R21), its sign-in attempts (R20, by the phone HMAC), and its code challenges in the
+platform's `otp_challenges` (R7: purpose `portal_login`, this center). Never: the student records, another number, the same
+number at another center, the extra numbers (unless chosen), the stops already there, the audit log (the erase is one
+`portal-erase` row with the number **masked**, the reason and the counts). Repeating it deletes nothing more.
+
+What the action cannot reach, and the requester may be told: encrypted **backups** keep the rows until they age out
+(within 12 months, `docs/PRIVACY.md` R16); the Odoo bridge keeps a **masked** delivery record of each code (R8); server
+logs never hold a number (PT12). By design the number's sign-in limits at this center start again (its attempts and code
+challenges were what counted them).
 
 ## 11. The processor notice
 
@@ -304,6 +340,10 @@ messaging service, how long the portal keeps what, not to share codes or links, 
    months of disuse); the center could keep its own record.
 8. **[owner]** Who administers the shared database server that also hosts other clients' databases, and under which
    terms (a sub-processor if a third party).
-9. **[owner]** A staff action to erase one number's portal data (§10), and a yearly «confirm the numbers» reminder (§7).
+9. ~~**[owner]** A staff action to erase one number's portal data (§10)~~ — DONE: «حذف بيانات البوابة لهذا الرقم»
+   (§10.1). Still open **[owner]**: a yearly «confirm the numbers» reminder (§7); **[legal]** whether the access log
+   should survive an erasure until R18 as a security record (the action deletes it); at the next version of the
+   processor notice (after the lawyer's review), name the erase among the portal's tools in its §3 — version 1 stays
+   accurate («the platform helps with anything those tools do not cover»), so no new version is needed for it.
 10. **[legal]** How a material change of the processor notice reaches centers whose portal is already on (§11).
 11. **[legal]** Whether a data protection officer is required (`docs/PRIVACY.md` §10).

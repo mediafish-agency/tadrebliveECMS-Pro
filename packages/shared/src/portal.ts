@@ -53,6 +53,8 @@ export const PORTAL_LIMITS = {
   deviceLabelMax: 120,
   relationMax: 40,
   reasonMax: 200,
+  /** «حذف بيانات البوابة لهذا الرقم»: the required reason's shortest length (trimmed) */
+  eraseReasonMin: 3,
 } as const;
 
 /** The refresh cookie (HttpOnly, Secure, SameSite=Strict, Path=/, host-only). `__Host-` needs Secure: plain-http development uses the bare name. */
@@ -518,6 +520,57 @@ export interface PortalAdminSessionDto {
   deviceLabel: string | null;
   createdAt: string;
   lastUsedAt: string | null;
+}
+
+/**
+ * POST PORTAL_ERASE_PATH (portal:manage, never a teacher-limited user; open in a read_only center — it only takes
+ * access away): «حذف بيانات البوابة لهذا الرقم», a data subject's erasure request carried out by the center. For ONE
+ * mobile number, at this center only, it deletes the number's portal identity with everything hanging off it — its
+ * devices (portal_sessions), its access log «سجل الاطلاع» —, the number's login links, its sign-in attempts (by its
+ * phone HMAC) and its code challenges in the platform's otp_challenges (purpose `portal_login`, this center). It never
+ * touches the student records (the guardian's / student's number stored on a student is the center's student data:
+ * corrected there). The number can sign in again while it is still linked to a student, unless `block`.
+ * Idempotent: a second call answers zero counts. docs/PORTAL.md §10, docs/CONTRACTS.md «Portal erase action».
+ */
+export interface PortalEraseRequest {
+  /** any Egyptian mobile format (→ E.164); a landline is 422 validation */
+  phone: string;
+  /** why (the request and who made it): the audit row keeps it, and so do the blocks `block` adds */
+  reason: string;
+  /** also «منع الوصول» from every student the number is linked to (guardian / own / extra number), default false */
+  block?: boolean;
+  /** also remove the number from every student's extra numbers «رقم محمول إضافي», default true */
+  contacts?: boolean;
+}
+
+/**
+ * The route of PortalEraseRequest (POST; the API's PortalAdminController `erase`). Not in routes.ts' API object, which the
+ * staff app's initial bundle carries: only the lazy «البوابة» panel imports this.
+ */
+export const PORTAL_ERASE_PATH = '/api/portal-admin/erase';
+
+/** The answer of PORTAL_ERASE_PATH: counts only (what was deleted or added; never a phone, never an id). */
+export interface PortalEraseResult {
+  /** portal identities deleted (0 or 1) */
+  identities: number;
+  /** devices (refresh families) deleted, signed in or not — a signed-in one is refused at once */
+  devices: number;
+  /** portal_sessions rows deleted (a device holds one row per refresh) */
+  sessions: number;
+  /** access-log rows deleted */
+  accessLog: number;
+  /** login links deleted */
+  loginLinks: number;
+  /** sign-in attempts deleted */
+  attempts: number;
+  /** code challenges deleted from the platform */
+  codes: number;
+  /** extra-number rows removed (`contacts`) */
+  contacts: number;
+  /** blocks added (`block`; an existing block of a pair is not counted) */
+  blocks: number;
+  /** students the number still sees by the live rule after the erase: > 0 = it can sign in again */
+  linkedStudents: number;
 }
 
 /* ------------------------------------------------------------------ the per-center web manifest */

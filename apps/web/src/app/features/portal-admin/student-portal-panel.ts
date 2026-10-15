@@ -12,9 +12,10 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { EcmsDialogs } from '../../core/ui/dialogs';
 import { PortalBlockDialog, type BlockDialogData } from './block.dialog';
 import { PortalContactDialog, type ContactDialogData } from './contact.dialog';
+import { PortalEraseDialog, type EraseDialogData } from './erase.dialog';
 import { PortalLoginLinkDialog, type LoginLinkDialogData } from './login-link.dialog';
 import { PORTAL_ADMIN_SCOPE } from './portal-admin.scope';
-import { loginLinkView, maskedPhone, relationLabel, type PhoneRow, type SessionGroup } from './student-portal.model';
+import { eraseDefaults, loginLinkView, maskedPhone, relationLabel, type PhoneRow, type SessionGroup } from './student-portal.model';
 import { StudentPortalStore } from './student-portal.store';
 
 const VIA_ICON: Readonly<Record<PortalLinkKind, string>> = { guardian: '@tui.user-round', student: '@tui.graduation-cap', contact: '@tui.user-round-plus' };
@@ -28,7 +29,8 @@ const STATE_APPEARANCE = { eligible: 'positive', blocked: 'negative', ineligible
  *    «رقم محمول إضافي» — MASKED — each with whether it sees the student now and why not, its last sign-in;
  *  - «إضافة رقم محمول إضافي» (≤ 4) and «إزالة»; «منع الوصول» / «إلغاء المنع» per number;
  *  - «إرسال رابط الدخول»: a one-time link (24 h) as an ABSOLUTE URL — QR, copy, and the existing wa.me flow;
- *  - the live sessions of the student's numbers, «تسجيل الخروج» per number and «تسجيل الخروج من جميع الأجهزة».
+ *  - the live sessions of the student's numbers, «تسجيل الخروج» per number and «تسجيل الخروج من جميع الأجهزة»;
+ *  - «حذف بيانات البوابة لهذا الرقم» in a number's menu, for portal:manage only (erase.dialog.ts).
  * The «إعدادات البوابة» link is for portal:manage (the panel's `canManage`), inside the staff app (a router link).
  */
 @Component({
@@ -119,7 +121,7 @@ const STATE_APPEARANCE = { eligible: 'positive', blocked: 'negative', ineligible
                     <button tuiButton type="button" size="s" appearance="flat" iconStart="@tui.circle-check" [loading]="store.busy() === 'unblock:' + b.id"
                             [disabled]="!!store.busy()" (click)="unblock(r, b.id)" [attr.data-testid]="TID.portalAdmin.unblock(b.id)">{{ 'portalAdmin.panel.unblock' | transloco }}</button>
                   }
-                  @if (r.canBlock || r.canRemove) {
+                  @if (r.canBlock || r.canRemove || r.canErase) {
                     <button tuiIconButton type="button" size="s" appearance="flat" iconStart="@tui.ellipsis-vertical" [disabled]="!!store.busy()"
                             [tuiDropdown]="menu" [tuiDropdownOpen]="menuFor() === r.index" (tuiDropdownOpenChange)="menuFor.set($event ? r.index : null)"
                             tuiDropdownAlign="end" [attr.data-testid]="TID.portalAdmin.phoneActions(r.index)">{{ 'portalAdmin.panel.more' | transloco }}</button>
@@ -132,6 +134,10 @@ const STATE_APPEARANCE = { eligible: 'positive', blocked: 'negative', ineligible
                         @if (r.canRemove) {
                           <button tuiOption type="button" iconStart="@tui.trash-2" class="danger" (click)="removeContact(r)"
                                   [attr.data-testid]="TID.portalAdmin.removeContact(r.contactId!)">{{ 'portalAdmin.panel.remove' | transloco }}</button>
+                        }
+                        @if (r.canErase) {
+                          <button tuiOption type="button" iconStart="@tui.eraser" class="danger" (click)="erase(r)" [attr.data-testid]="TID.portalAdmin.erase(r.index)">
+                            {{ 'portalAdmin.erase.menu' | transloco }}</button>
                         }
                       </tui-data-list>
                     </ng-template>
@@ -327,6 +333,16 @@ export class StudentPortalPanel {
     await this.dialogs.open<boolean, BlockDialogData>(PortalBlockDialog, {
       data: { store: this.store, phone: r.phone, masked: this.masked(r.phone) },
       label: this.i18n.t('portalAdmin.block.title'), size: 's', destroyRef: this.destroyRef,
+    });
+  }
+
+  /** «حذف بيانات البوابة لهذا الرقم» (portal:manage): the dialog explains, asks for a reason, erases and shows the counts. */
+  protected async erase(r: PhoneRow): Promise<void> {
+    this.menuFor.set(null);
+    if (!r.canErase) return;
+    await this.dialogs.open<unknown, EraseDialogData>(PortalEraseDialog, {
+      data: { store: this.store, phone: r.phone, masked: this.masked(r.phone), ...eraseDefaults(r) },
+      label: this.i18n.t('portalAdmin.erase.title'), size: 'm', destroyRef: this.destroyRef,
     });
   }
 
