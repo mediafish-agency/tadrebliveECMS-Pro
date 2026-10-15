@@ -180,6 +180,8 @@ export const CHAT_PATHS = {
   start: '/api/chat/start',
   /** GET (ChatTemplateOption[]) */
   templates: '/api/chat/templates',
+  /** GET (ChatUserRef[]; chat:reply): the active owner + chat:read∧chat:reply holders, never teacher-limited */
+  assignees: '/api/chat/assignees',
   /** GET: the bytes (nosniff + sandbox; documents as attachments) — fetched as a blob by the SPA */
   mediaFile: (mediaId: number) => `/api/chat/media/${mediaId}`,
 } as const;

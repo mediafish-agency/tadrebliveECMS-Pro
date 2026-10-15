@@ -53,6 +53,7 @@ function routes(id: number, mediaId: number): { m: string; p: string; body?: unk
     { m: 'POST', p: `/api/chat/conversations/${id}/read` },
     { m: 'POST', p: '/api/chat/start', body: { studentId: w.a.students.s4 } },
     { m: 'GET', p: '/api/chat/templates' },
+    { m: 'GET', p: '/api/chat/assignees' },
     { m: 'GET', p: `/api/chat/media/${mediaId}` },
     { m: 'DELETE', p: `/api/chat/conversations/${id}`, manage: true },
   ];

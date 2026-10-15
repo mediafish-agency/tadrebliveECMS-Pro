@@ -25,10 +25,10 @@
  *            counts. The opt-out of the number stays (it is about the number, not the thread).
  * After each commit: the `chat {c, k}` stream event (chat-live.ts) and, when unread / open changed, the badge hint.
  */
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import {
   ChatUploadFieldsSchema, WA_LIMITS, maskPortalPhone, type ChatConversationDto, type ChatEventKind, type ChatMessageDto, type ChatPatchRequest,
-  type ChatSendRequest, type ChatStartRequest, type WaMessageKind,
+  type ChatSendRequest, type ChatStartRequest, type ChatUserRef, type WaMessageKind,
 } from '@ecms/shared';
 import { privateMedia } from '../../core/storage/object-store.js';
 import { runInTx } from '../../core/tenancy/tenant-context.js';
@@ -214,13 +214,21 @@ export async function startConversation(conn: TenantConn, tenant: Tenant, actor:
 
 /* ------------------------------------------------------------------ patch / read / remove */
 
-/** Is this user someone a conversation may be assigned to (see the file comment)? */
-export async function isChatAssignee(conn: TenantConn, userId: number): Promise<boolean> {
+/** Who a conversation may be assigned to (users `u`): an active user, never a teacher-limited one, the owner or a chat:read + chat:reply holder. */
+function assigneeRule(): SQL {
   const has = (p: string) => sql`exists (select 1 from user_roles ur join roles r on r.id = ur.role_id
     where ur.user_id = u.id and r.permissions && ${pgArray(expandPerms([p]))}::text[])`;
-  const r = await one(conn, sql`select u.id from users u where u.id = ${userId} and u.active and not ${TEACHER_LIMITED_SQL}
-    and (u.is_owner or (${has('chat:read')} and ${has('chat:reply')}))`);
-  return !!r;
+  return sql`u.active and not ${TEACHER_LIMITED_SQL} and (u.is_owner or (${has('chat:read')} and ${has('chat:reply')}))`;
+}
+
+/** Is this user someone a conversation may be assigned to (see the file comment)? */
+export async function isChatAssignee(conn: TenantConn, userId: number): Promise<boolean> {
+  return !!(await one(conn, sql`select u.id from users u where u.id = ${userId} and ${assigneeRule()}`));
+}
+
+/** GET assignees: everyone isChatAssignee accepts, by name (the «إسناد إلى» picker; a center has a handful of staff). */
+export function listChatAssignees(conn: TenantConn): Promise<ChatUserRef[]> {
+  return rows<ChatUserRef>(conn, sql`select u.id, u.name from users u where ${assigneeRule()} order by u.name, u.id limit 500`);
 }
 
 /** PATCH conversations/:id (see the file comment). */

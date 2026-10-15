@@ -69,7 +69,7 @@ const CHAT: [string, string][] = [
   ['GET', '/api/chat/conversations'], ['GET', '/api/chat/conversations/1'], ['GET', '/api/chat/conversations/1/messages'],
   ['POST', '/api/chat/conversations/1/messages'], ['POST', '/api/chat/conversations/1/media'], ['PATCH', '/api/chat/conversations/1'],
   ['POST', '/api/chat/conversations/1/read'], ['POST', '/api/chat/start'], ['DELETE', '/api/chat/conversations/1'], ['GET', '/api/chat/templates'],
-  ['GET', '/api/chat/media/1'],
+  ['GET', '/api/chat/media/1'], ['GET', '/api/chat/assignees'],
 ];
 
 /** Valid bodies, so each route reaches its handler's own answer (the zod pipes run before the body). */
@@ -91,7 +91,7 @@ const CHAT_REACHED: Record<string, { status: number; code: string | null }> = {
   'POST /api/chat/conversations/1/media': { status: 422, code: 'validation' }, 'PATCH /api/chat/conversations/1': { status: 404, code: 'chat_not_found' },
   'POST /api/chat/conversations/1/read': { status: 404, code: 'chat_not_found' }, 'POST /api/chat/start': { status: 409, code: 'wa_template_not_approved' },
   'DELETE /api/chat/conversations/1': { status: 404, code: 'chat_not_found' }, 'GET /api/chat/templates': { status: 200, code: null },
-  'GET /api/chat/media/1': { status: 404, code: 'chat_media_not_found' },
+  'GET /api/chat/media/1': { status: 404, code: 'chat_media_not_found' }, 'GET /api/chat/assignees': { status: 200, code: null },
 };
 
 const setWhatsapp = async (listed: boolean, s: { enabled?: boolean; chat?: boolean; paused?: boolean } = {}) => {

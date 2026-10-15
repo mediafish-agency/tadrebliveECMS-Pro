@@ -32,6 +32,9 @@
  *   DELETE conversations/:id             204 «حذف المحادثة»: whatsapp:manage (assertWaManage), the storage objects first,
  *                                        audited with a masked number; @AllowReadOnly (it only takes away).
  *   GET    templates                     ChatTemplateOption[]: the approved templates the composer may use (`contact`).
+ *   GET    assignees                     ChatUserRef[] «إسناد إلى»: whom PATCH accepts as assignTo (isChatAssignee: the active
+ *                                        owner + chat:read ∧ chat:reply holders, never teacher-limited), by name;
+ *                                        chat:reply (only a replier assigns).
  *   GET    media/:id                     the bytes, streamed from privateMedia() (chat-media.ts): the sniffed type,
  *                                        `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none';
  *                                        sandbox`, inline for images / audio / video, documents as attachments (a sanitized
@@ -47,7 +50,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import {
   ChatListQuerySchema, ChatMessagesQuerySchema, ChatPatchSchema, ChatSendSchema, ChatStartSchema, WA_ERRORS, WA_LIMITS,
-  type ChatConversationDto, type ChatConversationPage, type ChatMessageDto, type ChatMessagesPage, type ChatTemplateOption,
+  type ChatConversationDto, type ChatConversationPage, type ChatMessageDto, type ChatMessagesPage, type ChatTemplateOption, type ChatUserRef,
 } from '@ecms/shared';
 import type { Response } from 'express';
 import multer from 'multer';
@@ -59,7 +62,7 @@ import { assertChatRead, assertChatReply, assertWaManage } from '../wa-access.js
 import { sendChatMedia } from './chat-media.js';
 import { getConversation, listConversations, listMessages } from './chat-read.js';
 import { chatTemplateOptions } from './chat-templates.js';
-import { markRead, patchConversation, removeConversation, sendMedia, sendMessage, startConversation, type ChatActor } from './chat-write.js';
+import { listChatAssignees, markRead, patchConversation, removeConversation, sendMedia, sendMessage, startConversation, type ChatActor } from './chat-write.js';
 
 /** Multer's limits surface as 413 / 400: answer them with the inbox's codes. */
 @Catch(PayloadTooLargeException, BadRequestException)
@@ -172,6 +175,13 @@ export class ChatController {
   templates(): Promise<ChatTemplateOption[]> {
     assertChatRead();
     return chatTemplateOptions(tdb());
+  }
+
+  @Can('chat:reply')
+  @Get('assignees')
+  assignees(): Promise<ChatUserRef[]> {
+    assertChatReply();
+    return listChatAssignees(tdb());
   }
 
   @Can('chat:read')

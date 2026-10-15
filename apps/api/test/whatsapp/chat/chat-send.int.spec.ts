@@ -264,6 +264,28 @@ describe.skipIf(!w.up)('read, assign, close, opt-out, delete', () => {
     expect(await w.call('POST', '/api/chat/conversations/999999/read')).toMatchObject({ status: 404 });
   });
 
+  it('GET assignees: exactly whom assign accepts (the owner, chat:read + chat:reply holders), by name; never a teacher-limited user, the accountant, an inactive account; chat:reply only', async () => {
+    await chatOn(w);
+    const names = async (who: any = 'admin') => {
+      const r = await w.call('GET', '/api/chat/assignees', { who });
+      expect(r.status, `${who} ${r.text.slice(0, 200)}`).toBe(200);
+      return (r.json as { id: number; name: string }[]);
+    };
+    const list = await names();
+    expect(list.map((u) => u.id).sort((a, b) => a - b)).toEqual([w.a.users.owner, w.a.users.admin, w.a.users.secretary].sort((a, b) => a - b));
+    expect(list).toEqual([...list].sort((a, b) => a.name.localeCompare(b.name, 'en') || a.id - b.id));
+    expect(list.find((u) => u.id === w.a.users.secretary)).toEqual({ id: w.a.users.secretary, name: 'user secretary' });
+    expect(await names('secretary')).toEqual(list);
+    // a custom role with both inbox permissions joins the list (and assign accepts it), then leaves it
+    await w.a.db.execute(sql`update user_roles set role_id = (select id from roles where key = 'chatter') where user_id = ${w.a.users.accountant}`);
+    expect((await names()).map((u) => u.id)).toContain(w.a.users.accountant);
+    await w.a.db.execute(sql`update user_roles set role_id = (select id from roles where key = 'accountant') where user_id = ${w.a.users.accountant}`);
+    expect((await names()).map((u) => u.id)).not.toContain(w.a.users.accountant);
+    for (const who of ['teacher', 'teacherchat', 'accountant'] as const) {
+      expect(await w.call('GET', '/api/chat/assignees', { who }), who).toMatchObject({ status: 403, json: { code: 'forbidden' } });
+    }
+  });
+
   it('assign to a chat:reply holder only; unassign; close / reopen; opt-out on / off audited with the number masked', async () => {
     await chatOn(w);
     const { row } = await inbound(w, { from: P.guardian, text: 'مرحبًا' });

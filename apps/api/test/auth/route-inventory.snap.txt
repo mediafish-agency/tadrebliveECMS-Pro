@@ -15,6 +15,7 @@ POST    /api/auth/totp/disable  any  TotpController.disable
 POST    /api/auth/totp/recovery-codes  any  TotpController.recoveryCodes
 POST    /api/auth/totp/setup  any  TotpController.setup
 GET     /api/boot  any  public  BootController.boot
+GET     /api/chat/assignees  tenant  can=chat:reply  wa="chat"  ChatController.assignees
 GET     /api/chat/conversations  tenant  can=chat:read  wa="chat"  ChatController.list
 DELETE  /api/chat/conversations/:id  tenant  can=whatsapp:manage  access="read_only"  wa="chat"  ChatController.remove
 GET     /api/chat/conversations/:id  tenant  can=chat:read  wa="chat"  ChatController.conversation
