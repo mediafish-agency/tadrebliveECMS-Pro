@@ -20,39 +20,24 @@
 import { pipeline } from 'node:stream/promises';
 import { sql } from 'drizzle-orm';
 import type { Response } from 'express';
+import { CHAT_MEDIA_EXT, chatSafeFilename } from '@ecms/shared';
 import { privateMedia, privateWaPrefix } from '../../core/storage/object-store.js';
 import type { TenantConn } from '../../db/types.js';
 import { one } from '../../modules/billing/sql.js';
 import { waError } from '../wa-http.js';
 
-/** The types the inbox stores (wa-media.ts sniffMedia's allow-list) → their extension. */
-const EXT: Record<string, string> = {
-  'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
-  'application/pdf': 'pdf', 'text/plain': 'txt',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
-  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
-  'application/msword': 'doc', 'application/vnd.ms-excel': 'xls', 'application/vnd.ms-powerpoint': 'ppt',
-  'audio/ogg': 'ogg', 'audio/amr': 'amr', 'audio/mpeg': 'mp3', 'audio/aac': 'aac', 'audio/mp4': 'm4a',
-  'video/mp4': 'mp4', 'video/3gpp': '3gp',
-};
+/** The types the inbox stores (wa-media.ts sniffMedia's allow-list) → their extension (@ecms/shared, the SPA's too). */
+const EXT = CHAT_MEDIA_EXT;
 
 /** Shown in the page (an <img>, <audio>, <video> of a blob); everything else is a download. */
 export const isInlineType = (mime: string): boolean => /^(image\/(jpeg|png|webp)|audio\/[a-z0-9.+-]+|video\/[a-z0-9.+-]+)$/.test(mime) && mime in EXT;
 
 /**
  * A file name safe for Content-Disposition: the last path segment, no control / quote / reserved characters, ≤ 120,
- * ending with the sniffed type's extension; `media-<id>.<ext>` when nothing is left.
+ * ending with the sniffed type's extension; `media-<id>.<ext>` when nothing is left. The rule is @ecms/shared
+ * chatSafeFilename: the SPA's «تنزيل» saves the blob under the same name (R5).
  */
-export function safeFilename(raw: string | null | undefined, id: number, mime: string): string {
-  const ext = EXT[mime] ?? 'bin';
-  let base = String(raw ?? '').split(/[\\/]/).pop() ?? '';
-  // eslint-disable-next-line no-control-regex
-  base = base.normalize('NFC').replace(/[\u0000-\u001f\u007f-\u009f"';<>:*?|\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim();
-  base = base.replace(/^\.+/, '').replace(/\.[A-Za-z0-9]{1,8}$/, '').trim();
-  base = base.slice(0, 120 - ext.length - 1).trim();
-  return `${base || `media-${id}`}.${ext}`;
-}
+export const safeFilename = chatSafeFilename;
 
 /** `attachment; filename="<ascii>"; filename*=UTF-8''<utf-8>` (or inline). */
 export function contentDisposition(kind: 'inline' | 'attachment', name: string): string {
