@@ -25,3 +25,8 @@ export * from './saas-billing.js';
 export * from './portal.js';
 export * from './portal-notices.js';
 export * from './portal-schemas.js';
+export * from './whatsapp.js';
+export * from './whatsapp-templates.js';
+export * from './whatsapp-schemas.js';
+export * from './whatsapp-notices.js';
+export * from './chat.js';

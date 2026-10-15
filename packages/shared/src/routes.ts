@@ -237,6 +237,12 @@ export const API = {
     dues: '/api/reminders/dues',
     log: '/api/reminders/log',
     history: '/api/reminders/history',
+    /** Phase 5 (M2): POST ReminderSendRequest (ReminderSendResponse) — one-click send through the center's WhatsApp Business */
+    send: '/api/reminders/send',
+    /** Phase 5 (M2): GET ?logIds=1,2,3 (ReminderDeliveryResponse) — the API sends' statuses */
+    delivery: '/api/reminders/delivery',
+    // the WhatsApp Business settings / templates (WA_PATHS in whatsapp.ts) and the inbox (CHAT_PATHS in chat.ts) are NOT
+    // here: this object is in the staff app's initial bundle, those routes are used by lazy screens only
   },
   platform: {
     tenants: '/api/platform/tenants',

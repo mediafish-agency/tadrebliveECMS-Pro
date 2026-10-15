@@ -46,6 +46,16 @@ export const SPECIAL_PERMS: Record<string, L> = {
    */
   'portal:manage': { ar: 'إدارة بوابة الطلاب وأولياء الأمور', en: 'Manage the student and guardian portal' },
   'portal:access': { ar: 'إدارة دخول الطلاب وأولياء الأمور إلى البوابة', en: 'Manage portal access for students and guardians' },
+  /**
+   * «واتساب للأعمال» (Phase 5, whatsapp.ts / chat.ts): `whatsapp:manage` = the center's own WhatsApp Business number
+   * (credentials, templates, automatic sends, deleting a conversation; the processor notice is accepted by the OWNER
+   * only); `chat:read` = the inbox «المحادثات» (conversations, messages, media); `chat:reply` = answering, starting a
+   * conversation, assigning, closing, «إيقاف الرسائل لهذا الرقم». Never for a teacher-limited user, whatever their roles
+   * grant (canManageWhatsApp / canReadChat / canReplyChat): teachers keep their one-click sends, never the replies.
+   */
+  'whatsapp:manage': { ar: 'إدارة واتساب للأعمال', en: 'Manage WhatsApp Business' },
+  'chat:read': { ar: 'عرض محادثات واتساب', en: 'Read WhatsApp conversations' },
+  'chat:reply': { ar: 'الرد على محادثات واتساب', en: 'Reply to WhatsApp conversations' },
 };
 
 export const perm = (model: string, action: CrudAction | string): string => `${model}:${action}`;
@@ -117,6 +127,19 @@ export function canManagePortalAccess(u: PermUser | null | undefined): boolean {
   return !!u && !isTeacherLimited(u) && userCan(u, 'portal:access');
 }
 
+/** The center's WhatsApp Business number, templates and automatic sends (whatsapp:manage): never a teacher-limited user. */
+export function canManageWhatsApp(u: PermUser | null | undefined): boolean {
+  return !!u && !isTeacherLimited(u) && userCan(u, 'whatsapp:manage');
+}
+/** The inbox «المحادثات» (chat:read): never a teacher-limited user (teachers never see replies). */
+export function canReadChat(u: PermUser | null | undefined): boolean {
+  return !!u && !isTeacherLimited(u) && userCan(u, 'chat:read');
+}
+/** Answering in the inbox (chat:reply, which needs chat:read too): never a teacher-limited user. */
+export function canReplyChat(u: PermUser | null | undefined): boolean {
+  return canReadChat(u) && userCan(u, 'chat:reply');
+}
+
 /**
  * The actions the roles matrix offers for a model: read always; create / update / delete unless the model switches
  * them off in `crud` (then only custom endpoints write) — or lists them in `grantable` because a custom endpoint
@@ -150,7 +173,7 @@ export const SEEDED_ROLES: RoleSeed[] = [
   { key: 'owner', nameAr: 'المالك', nameEn: 'Owner', permissions: ['*'] },
   {
     key: 'admin', nameAr: 'مدير المركز', nameEn: 'Administrator',
-    permissions: Object.keys(MODELS).flatMap((m) => CRUD_ACTIONS.map((a) => perm(m, a))).concat(['attendance:mark', 'payment:collect', 'payment:void', 'payment:refund', 'settings:center', 'users:manage', 'report:finance', 'reminder:send', 'announcement:send', 'lms:manage', 'lms:sync', 'exam:mark', 'result:send', 'kiosk:checkin', 'site:edit', 'site:publish', 'portal:manage', 'portal:access']),
+    permissions: Object.keys(MODELS).flatMap((m) => CRUD_ACTIONS.map((a) => perm(m, a))).concat(['attendance:mark', 'payment:collect', 'payment:void', 'payment:refund', 'settings:center', 'users:manage', 'report:finance', 'reminder:send', 'announcement:send', 'lms:manage', 'lms:sync', 'exam:mark', 'result:send', 'kiosk:checkin', 'site:edit', 'site:publish', 'portal:manage', 'portal:access', 'whatsapp:manage', 'chat:read', 'chat:reply']),
   },
   {
     key: 'secretary', nameAr: 'السكرتير', nameEn: 'Secretary',
@@ -165,6 +188,8 @@ export const SEEDED_ROLES: RoleSeed[] = [
       'site-inquiry:read', 'site-inquiry:update',
       // the front desk gives guardians their portal login links and second numbers (tenant migration 0014 grants existing centers)
       'portal:access',
+      // the front desk answers guardians in the WhatsApp inbox «المحادثات» (tenant migration 0015 grants existing centers)
+      'chat:read', 'chat:reply',
     ],
   },
   {

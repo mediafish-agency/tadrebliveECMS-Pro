@@ -85,6 +85,17 @@ export const PortalPlatformSettingsSchema = z.object({
   tenantIds: z.array(z.number().int().positive()).max(500).refine((a) => new Set(a).size === a.length, { message: 'duplicate' }),
 });
 
+/**
+ * «واتساب للأعمال» (Phase 5, whatsapp.ts WhatsappPlatformSetting): which centers may connect their own WhatsApp Business
+ * number — every center, or the listed ones (the pilot: demo). Default: none, so the release changes nothing until the
+ * platform lists a center; clearing it sends every center back to wa.me and the central OTP at once. No platform
+ * migration: a missing row reads as the default.
+ */
+export const WhatsappPlatformSettingsSchema = z.object({
+  allCenters: z.boolean(),
+  tenantIds: z.array(z.number().int().positive()).max(500).refine((a) => new Set(a).size === a.length, { message: 'duplicate' }),
+});
+
 /** Written once by migration 0002 (`to_jsonb(now())`): centers created before it are founding centers. */
 export const FoundingCutoffSchema = z.iso.datetime({ offset: true });
 
@@ -97,6 +108,7 @@ export const PLATFORM_SETTINGS_SCHEMAS = {
   otp: OtpSettingsSchema,
   brand: BrandSettingsSchema,
   portal: PortalPlatformSettingsSchema,
+  whatsapp: WhatsappPlatformSettingsSchema,
   founding_cutoff: FoundingCutoffSchema,
 } as const;
 
@@ -132,6 +144,7 @@ export const DEFAULT_PLATFORM_SETTINGS: Readonly<Omit<PlatformSettings, 'foundin
   },
   brand: { productName: { ar: 'ECMS Pro', en: 'ECMS Pro' }, salesWhatsApp: null, supportEmail: null },
   portal: { allCenters: false, tenantIds: [] },
+  whatsapp: { allCenters: false, tenantIds: [] },
 };
 
 /** Parse a stored value; null when it does not match its key's schema (the caller falls back to the default). */
