@@ -8,7 +8,7 @@
 import { sql, type SQL } from 'drizzle-orm';
 import {
   DUE_REMINDER_WINDOW_DAYS, EXAM_ERRORS, REMINDER_MESSAGE_MAX, normalizeEgMobile, reminderPhone, reminderTooLong,
-  type AbsenceReminderRow, type DueReminderRow, type DueReminderScope, type ReminderLogEntry, type ReminderRef,
+  type AbsenceReminderRow, type DueReminderRow, type DueReminderScope, type ReminderKind, type ReminderLastWa, type ReminderLogEntry, type ReminderRef,
 } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
 import { apiError, tableError } from '../../core/http/errors.js';
@@ -29,6 +29,31 @@ const MAX_ROWS = 1000;
 export const sentOk = (alias: string): SQL =>
   sql.raw(`not exists (select 1 from wa_messages wm where wm.id = ${alias}.wa_message_id and wm.status = 'failed')`);
 
+/**
+ * Phase 5 (W1's status chips for sends from another tab, device or the automatic sends): the LATEST `wa_api` send of
+ * one message whose wa_messages row still exists — `same(alias)` is that message's condition on a reminder_log alias —
+ * unless a later reminder_log row of it exists (a wa.me send after it): jsonb {logId, messageId, status, sentAt} or
+ * null (shared ReminderLastWa). On (kind, student_id, sent_at) of reminder_log_kind_student_sent_idx; a center without
+ * WhatsApp Business has no wa_api row, so it is always null there (and the lists leave the field out).
+ */
+export const lastWaSql = (same: (alias: string) => SQL): SQL => sql`(
+  select jsonb_build_object('logId', w.id, 'messageId', w.wa_message_id, 'status', wm.status,
+      'sentAt', to_char(w.sent_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
+  from reminder_log w join wa_messages wm on wm.id = w.wa_message_id
+  where w.channel = 'wa_api' and w.wa_message_id is not null and ${same('w')}
+    and not exists (select 1 from reminder_log l where ${same('l')} and (l.sent_at, l.id) > (w.sent_at, w.id))
+  order by w.sent_at desc, w.id desc limit 1)`;
+
+/** A list row's lastWa: the field only when there is one (the answer of a center without WhatsApp stays as it was). */
+export function withLastWa<T extends object>(row: T, last: ReminderLastWa | null | undefined): T | (T & { lastWa: ReminderLastWa }) {
+  return last ? { ...row, lastWa: last } : row;
+}
+
+/** A sheet row's lastWa per kind (jsonb object of ReminderLastWa, or null): the field only when it has a kind. */
+export function withLastWaKinds<T extends object>(row: T, last: Partial<Record<ReminderKind, ReminderLastWa>> | null | undefined): T | (T & { lastWa: Partial<Record<ReminderKind, ReminderLastWa>> }) {
+  return last && Object.keys(last).length ? { ...row, lastWa: last } : row;
+}
+
 interface PhoneCols {
   guardianPhone: string | null;
   studentPhone: string | null;
@@ -42,7 +67,7 @@ function withPhone<T extends PhoneCols>(r: T): Omit<T, keyof PhoneCols> & Pick<A
   return { ...rest, phone, phoneSource: source };
 }
 
-type AbsenceSqlRow = Omit<AbsenceReminderRow, 'phone' | 'phoneSource' | 'lastSentAt'> & PhoneCols & { lastSentAt: Date | string | null };
+type AbsenceSqlRow = Omit<AbsenceReminderRow, 'phone' | 'phoneSource' | 'lastSentAt' | 'lastWa'> & PhoneCols & { lastSentAt: Date | string | null; lastWa: ReminderLastWa | null };
 
 /**
  * Absent marks of the sessions on `date` (cancelled sessions excluded); a teacher-limited user sees their own sessions
@@ -54,7 +79,8 @@ export async function absenceRows(conn: TenantConn, date: string, teacherId: num
       st.guardian_phone as "guardianPhone", st.phone as "studentPhone", st.whatsapp as "studentWhatsapp",
       s.group_id as "groupId", g.name as "groupName", s.id as "sessionId", s.date, to_char(s.start_time, 'HH24:MI') as "startTime",
       (select max(r.sent_at) from reminder_log r
-        where r.kind = 'absence' and r.student_id = a.student_id and r.ref->>'sessionId' = s.id::text and ${sentOk('r')}) as "lastSentAt"
+        where r.kind = 'absence' and r.student_id = a.student_id and r.ref->>'sessionId' = s.id::text and ${sentOk('r')}) as "lastSentAt",
+      ${lastWaSql((r) => sql.raw(`${r}.kind = 'absence' and ${r}.student_id = a.student_id and ${r}.ref->>'sessionId' = s.id::text`))} as "lastWa"
     from class_sessions s
     join groups g on g.id = s.group_id
     join attendance a on a.session_id = s.id
@@ -64,10 +90,10 @@ export async function absenceRows(conn: TenantConn, date: string, teacherId: num
       and ecms_covered_by(a.student_id, s.id) is null
     order by s.start_time, g.name, s.id, st.name_ar, st.id
     limit ${MAX_ROWS}`);
-  return list.map((r) => ({ ...withPhone(r), lastSentAt: toIso(r.lastSentAt) }));
+  return list.map(({ lastWa, ...r }) => withLastWa({ ...withPhone(r), lastSentAt: toIso(r.lastSentAt) }, lastWa));
 }
 
-type DueSqlRow = Omit<DueReminderRow, 'phone' | 'phoneSource' | 'lastSentAt'> & PhoneCols & { lastSentAt: Date | string | null };
+type DueSqlRow = Omit<DueReminderRow, 'phone' | 'phoneSource' | 'lastSentAt' | 'lastWa'> & PhoneCols & { lastSentAt: Date | string | null; lastWa: ReminderLastWa | null };
 
 /**
  * Students with money due (amounts from the student_balances view, like the dashboard and the student account):
@@ -83,7 +109,8 @@ export async function dueRows(conn: TenantConn, scope: DueReminderScope): Promis
         where i.student_id = st.id and i.state = 'open' and i.residual > 0 and i.due_date > current_date) as "nextDue",
       d.oldest as "oldestDueDate", coalesce(d.ids, '{}'::int[]) as "installmentIds",
       (select max(r.sent_at) from reminder_log r
-        where r.kind = 'due' and r.student_id = st.id and r.sent_at > now() - make_interval(days => ${DUE_REMINDER_WINDOW_DAYS}) and ${sentOk('r')}) as "lastSentAt"
+        where r.kind = 'due' and r.student_id = st.id and r.sent_at > now() - make_interval(days => ${DUE_REMINDER_WINDOW_DAYS}) and ${sentOk('r')}) as "lastSentAt",
+      ${lastWaSql((r) => sql`${sql.raw(r)}.kind = 'due' and ${sql.raw(r)}.student_id = st.id and ${sql.raw(r)}.sent_at > now() - make_interval(days => ${DUE_REMINDER_WINDOW_DAYS})`)} as "lastWa"
     from student_balances b
     join students st on st.id = b.student_id
     left join lateral (
@@ -94,7 +121,7 @@ export async function dueRows(conn: TenantConn, scope: DueReminderScope): Promis
     where ${scope === 'overdue' ? sql`b.overdue > 0` : sql`b.due_now > 0`}
     order by b.overdue desc, b.due_now desc, st.name_ar, st.id
     limit ${MAX_ROWS}`);
-  return list.map((r) => ({ ...withPhone(r), lastSentAt: toIso(r.lastSentAt) }));
+  return list.map(({ lastWa, ...r }) => withLastWa({ ...withPhone(r), lastSentAt: toIso(r.lastSentAt) }, lastWa));
 }
 
 interface LogSqlRow extends Omit<ReminderLogEntry, 'sentAt'> {

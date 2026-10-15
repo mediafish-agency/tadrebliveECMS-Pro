@@ -11,7 +11,7 @@ import { TranslocoService } from '@jsverse/transloco';
 import { Subject, of, throwError } from 'rxjs';
 import {
   API, WA_SEND_KINDS, clientKeySchema, waAllLink,
-  type ReminderSendRequest, type WaBootFlags, type WaMessageStatus, type WaSendKind, type WaStatusEvent,
+  type ReminderLastWa, type ReminderSendRequest, type WaBootFlags, type WaMessageStatus, type WaSendKind, type WaStatusEvent,
 } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { AppContext } from '../../core/context/app-context';
@@ -21,8 +21,8 @@ import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { NotificationsStore } from '../../core/notifications/notifications.store';
 import {
-  applyDelivery, chipView, deliveryBatches, newClientKey, parseDeliveries, sendFailure, serializeDeliveries, waMemoryKey, withStatus,
-  type WaDelivery, type WaSendItem,
+  adoptLastWa, applyDelivery, chipView, deliveryBatches, newClientKey, newestDelivery, parseDeliveries, sendFailure, serializeDeliveries, sheetLastWa,
+  waMemoryKey, withStatus, type WaDelivery, type WaSendItem,
 } from './wa-send.model';
 import { WaSendService } from './wa-send.service';
 
@@ -429,5 +429,60 @@ describe('WaSendService: a failed message is sent again on purpose', () => {
     await h.wa.send(item(), vi.fn());
     expect(h.posts.map((p) => p.body.force)).toEqual([undefined, true]);
     expect(harness({ whatsapp: null }).wa.sentAt().size).toBe(0);
+  });
+});
+
+describe('sends the lists report (lastWa: another tab, another device, the automatic sends)', () => {
+  const last = (logId: number, status: WaMessageStatus = 'sent'): ReminderLastWa => ({ logId, messageId: 500 + logId, status, sentAt: '2026-10-15T08:00:00.000Z' });
+
+  it('adoptLastWa: a newer send replaces the older, the same send only moves up, none = none any more; unchanged = the same map', () => {
+    const empty = new Map<string, WaDelivery>();
+    const a = adoptLastWa(empty, [['k1', last(3)], ['k2', null], ['k3', undefined]]);
+    expect([...a]).toEqual([['k1', { logId: 3, messageId: 503, status: 'sent', at: '2026-10-15T08:00:00.000Z', errorCode: null }]]);
+    expect(adoptLastWa(a, [['k1', last(3, 'pending')]])).toBe(a); // a late list never moves it down
+    expect(adoptLastWa(a, [['k1', last(3, 'read')]]).get('k1')!.status).toBe('read');
+    expect(adoptLastWa(a, [['k1', last(2, 'read')]])).toBe(a); // an older send never replaces a newer one
+    expect(adoptLastWa(a, [['k1', last(4, 'pending')]]).get('k1')).toMatchObject({ logId: 4, status: 'pending' });
+    expect(adoptLastWa(a, [['k1', null]]).size).toBe(0);
+    expect(adoptLastWa(a, [['k1', { ...last(5), status: 'nonsense' as WaMessageStatus }]])).toBe(a);
+  });
+
+  it('newestDelivery: the higher log row; the same row keeps the higher status; a tracked link (log 0) stays this tab\'s', () => {
+    const d = (logId: number, status: WaMessageStatus): WaDelivery => ({ logId, messageId: logId, status, at: 'x', errorCode: null });
+    expect(newestDelivery(undefined, undefined)).toBeNull();
+    expect(newestDelivery(d(1, 'sent'), undefined)).toEqual(d(1, 'sent'));
+    expect(newestDelivery(undefined, d(1, 'sent'))).toEqual(d(1, 'sent'));
+    expect(newestDelivery(d(1, 'read'), d(2, 'pending'))).toEqual(d(2, 'pending'));
+    expect(newestDelivery(d(3, 'pending'), d(2, 'read'))).toEqual(d(3, 'pending'));
+    expect(newestDelivery(d(2, 'sent'), d(2, 'delivered')).status).toBe('delivered');
+    expect(newestDelivery(d(0, 'accepted'), d(9, 'read'))).toEqual(d(0, 'accepted'));
+  });
+
+  it('sheetLastWa: each row\'s kinds as reminder keys of the sheet\'s session / exam', () => {
+    expect(sheetLastWa(42, [{ studentId: 7, lastWa: { absence: last(1), result: last(2) } }, { studentId: 8 }, { studentId: 9, lastWa: {} }]))
+      .toEqual([['a-42-7', last(1)], ['r-42-7', last(2)]]);
+  });
+
+  it('WaSendService.adopt: the chip shows a send made elsewhere and follows the stream; never stored, never counted as sent here; nothing while not available', async () => {
+    const h = harness();
+    h.wa.adopt([['absence:7:42', last(9)]]);
+    expect(h.wa.chip('absence:7:42')).toBe('sent');
+    expect(h.wa.delivery('absence:7:42')).toMatchObject({ logId: 9, messageId: 509, at: '2026-10-15T08:00:00.000Z' });
+    h.status$.next({ messageId: 509, logId: 9, status: 'delivered' });
+    expect(h.wa.chip('absence:7:42')).toBe('delivered');
+    expect(h.wa.sentAt().size).toBe(0);
+    expect(h.store.size).toBe(0);
+    // a failed send made elsewhere: «إرسال» here resends it on purpose (force)
+    h.status$.next({ messageId: 509, logId: 9, status: 'failed' });
+    h.replies.push(() => of({ logId: 10, messageId: 610, status: 'pending', replayed: false }));
+    await h.wa.send(item(), vi.fn());
+    expect(h.posts[0]!.body.force).toBe(true);
+    // this tab's newer send wins; the list saying none removes only the list's own
+    expect(h.wa.delivery('absence:7:42')!.logId).toBe(10);
+    h.wa.adopt([['absence:7:42', null]]);
+    expect(h.wa.chip('absence:7:42')).toBe('pending');
+    const off = harness({ whatsapp: null });
+    off.wa.adopt([['absence:7:42', last(9)]]);
+    expect(off.wa.chip('absence:7:42')).toBeNull();
   });
 });

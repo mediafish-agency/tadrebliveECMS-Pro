@@ -6,7 +6,7 @@ import { TuiDay } from '@taiga-ui/cdk';
 import { TuiButton, TuiCalendar, TuiCheckbox, TuiDropdown, TuiHint, TuiIcon } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiSegmented, TuiSkeleton, TuiSwitch, TuiTabs } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
-import { REMINDER_MESSAGE_MAX, TID, WA_TID, addDays, type DueReminderScope, type ReminderKind } from '@ecms/shared';
+import { REMINDER_MESSAGE_MAX, TID, WA_TID, addDays, reminderKey, type DueReminderScope, type ReminderKind } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
 import { AuthService } from '../../core/auth/auth.service';
 import { Toast } from '../../core/feedback/toast.service';
@@ -137,6 +137,16 @@ export class RemindersPage {
   constructor() {
     // the statuses of the messages this tab sent through the center's number (nothing while WhatsApp is not available)
     if (this.wa.available()) void this.wa.refresh();
+    // …and of those sent through it from another tab or device, or automatically: the rows' lastWa (none = none any more)
+    effect(() => {
+      if (!this.wa.available()) return;
+      const absences = this.absences.hasValue() ? this.absences.value() : null;
+      const dues = this.dues.hasValue() ? this.dues.value() : null;
+      untracked(() => {
+        if (absences) this.wa.adopt(absences.map((r) => [reminderKey('absence', r.studentId, r.sessionId), r.lastWa] as const));
+        if (dues) this.wa.adopt(dues.map((r) => [reminderKey('due', r.studentId), r.lastWa] as const));
+      });
+    });
     // a new list (date / tab / scope / reload) keeps only the selections that still exist
     effect(() => {
       const items = this.items();

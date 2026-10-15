@@ -12,7 +12,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import {
   EXAM_ERRORS, EXAM_KINDS, cairoToday, canLogReminder, canSendResults,
   type AttendanceStatus, type CreateExamsResponse, type ExamGroupOption, type ExamPublishResponse, type ExamResultRejectCode, type ExamSheet,
-  type ExamSheetRow, type Lang, type PermUser, type ReminderKind, type SaveExamResultsResponse,
+  type ExamSheetRow, type Lang, type PermUser, type ReminderKind, type ReminderLastWa, type SaveExamResultsResponse,
 } from '@ecms/shared';
 import type { TenantConn, TenantRecord } from '../../db/types.js';
 import { apiError, tableError } from '../../core/http/errors.js';
@@ -24,7 +24,7 @@ import { hasTwoDecimals, type CreateExamsInput, type SaveExamResultsInput } from
 import { resultsPublicUrl } from './results-link.js';
 import { membersOn } from './roster.js';
 import { runWaAutoHook } from '../../whatsapp/contracts.js';
-import { sentOk } from '../reminders/reminders.service.js';
+import { lastWaSql, sentOk, withLastWaKinds } from '../reminders/reminders.service.js';
 
 export interface Actor {
   userId: number | null;
@@ -122,10 +122,12 @@ export interface ExamSheetVisibility {
 
 type ExamHead = ExamSheet['exam'];
 
-type SheetSqlRow = Omit<ExamSheetRow, 'resultsUrl' | 'lastSent'> & {
+type SheetSqlRow = Omit<ExamSheetRow, 'resultsUrl' | 'lastSent' | 'lastWa'> & {
   resultsToken: string;
   sentExam: Date | string | null;
   sentExamStudent: Date | string | null;
+  waExam: ReminderLastWa | null;
+  waExamStudent: ReminderLastWa | null;
 };
 
 /** GET API.exams.sheet(id) — 404 exam_not_found when the exam does not exist or is outside the teacher's scope. */
@@ -167,7 +169,9 @@ export async function examSheet(
           where a.student_id = st.id and a.session_id in (select id from day) order by s.start_time, s.id limit 1) as attendance,
         r.score, coalesce(r.absent, false) as absent, r.note, st.results_token as "resultsToken",
         (select max(l.sent_at) from reminder_log l where l.kind = 'exam' and l.student_id = st.id and l.ref->>'examId' = ${String(examId)} and ${sentOk('l')}) as "sentExam",
-        (select max(l.sent_at) from reminder_log l where l.kind = 'exam_student' and l.student_id = st.id and l.ref->>'examId' = ${String(examId)} and ${sentOk('l')}) as "sentExamStudent"
+        (select max(l.sent_at) from reminder_log l where l.kind = 'exam_student' and l.student_id = st.id and l.ref->>'examId' = ${String(examId)} and ${sentOk('l')}) as "sentExamStudent",
+        ${lastWaSql((r) => sql`${sql.raw(r)}.kind = 'exam' and ${sql.raw(r)}.student_id = st.id and ${sql.raw(r)}.ref->>'examId' = ${String(examId)}`)} as "waExam",
+        ${lastWaSql((r) => sql`${sql.raw(r)}.kind = 'exam_student' and ${sql.raw(r)}.student_id = st.id and ${sql.raw(r)}.ref->>'examId' = ${String(examId)}`)} as "waExamStudent"
       from ids
       join students st on st.id = ids.student_id
       left join members m on m.student_id = st.id
@@ -180,14 +184,18 @@ export async function examSheet(
   return {
     exam: { ...head, publishedAt: toIso(head.publishedAt) },
     siblings: siblings.map((s) => ({ ...s, publishedAt: toIso(s.publishedAt) })),
-    rows: list.map(({ resultsToken, sentExam, sentExamStudent, ...r }) => {
+    rows: list.map(({ resultsToken, sentExam, sentExamStudent, waExam, waExamStudent, ...r }) => {
       const sent: Partial<Record<ReminderKind, string | null>> = { exam: toIso(sentExam), exam_student: toIso(sentExamStudent) };
+      const wa: Partial<Record<ReminderKind, ReminderLastWa | null>> = { exam: waExam, exam_student: waExamStudent };
       const lastSent: Partial<Record<ReminderKind, string>> = {};
+      const lastWa: Partial<Record<ReminderKind, ReminderLastWa>> = {};
       for (const k of loggable) {
         const at = sent[k];
         if (at) lastSent[k] = at;
+        const w = wa[k];
+        if (w) lastWa[k] = w;
       }
-      return { ...r, attendance: r.attendance as AttendanceStatus | null, resultsUrl: mayLink ? resultsPublicUrl(see.tenant, resultsToken) : null, lastSent };
+      return withLastWaKinds({ ...r, attendance: r.attendance as AttendanceStatus | null, resultsUrl: mayLink ? resultsPublicUrl(see.tenant, resultsToken) : null, lastSent }, lastWa);
     }),
   };
 }

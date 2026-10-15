@@ -265,10 +265,11 @@ export interface WaWebhookSetupResult {
   ok: boolean;
   /** 'ok' or a WaErrorCode */
   code: string;
-  url: string;
-  subscribedAt: string | null;
+  /** the three below: M1 sends them with every answer of its own; a client also reads a bare {ok, code} */
+  url?: string;
+  subscribedAt?: string | null;
   /** set once Meta's GET handshake hit the URL with the right verify token («تم التحقق») */
-  verifiedAt: string | null;
+  verifiedAt?: string | null;
 }
 
 /** One template of the center (`wa_templates`): what was submitted, Meta's status and its reason. */

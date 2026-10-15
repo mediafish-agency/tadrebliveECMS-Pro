@@ -6,13 +6,15 @@
  * clientKey replay; the teacher scope; read_only / billing_only; the reminder_log row + its status in the history and the
  * delivery answer (visible rows only); a failed API send is not «sent» in the lists.
  */
-import { addExam, addSession, addStudent, approveTemplates, connect, drain, mark, metaMessages, openM2World, resetM2, rowsOf, settle, sql, until, type M2World } from './m2-world.js';
+import { addExam, addSession, addStudent, approveTemplates, connect, drain, mark, metaMessages, openM2World, resetM2, rowsOf, settle, sql, until, userOf, type M2World } from './m2-world.js';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { randomBytes } from 'node:crypto';
 import { cairoToday } from '@ecms/shared';
 import { putSetting } from '../../../src/commerce/settings/platform-settings.js';
 import { platformDb } from '../../../src/db/platform-db.js';
-import { absenceRows, reminderHistory } from '../../../src/modules/reminders/reminders.service.js';
+import { attendanceSheet } from '../../../src/modules/attendance/attendance.service.js';
+import { examSheet } from '../../../src/modules/marks/exams.service.js';
+import { absenceRows, dueRows, reminderHistory } from '../../../src/modules/reminders/reminders.service.js';
 
 const w: M2World = await openM2World();
 
@@ -306,5 +308,70 @@ describe.skipIf(!w.up)('statuses: the history, the delivery answer, «sent» in 
     expect(rows.find((x) => x.studentId === g1.studentId)?.lastSentAt).toBeNull();
     d = await w.call('GET', `/api/reminders/delivery?logIds=${r1.json.logId}`, { who: 'admin' });
     expect(d.json.items[0].status).toBe('failed');
+  });
+});
+
+describe.skipIf(!w.up)('the lists\' lastWa (a chip for a send from another tab, device or the automatic sends)', () => {
+  const kinds = ['absence', 'result', 'result_student'] as const;
+  const sheet = (sessionId: number) => attendanceSheet(w.a.conn, sessionId, null, 'ar', { contacts: true, balances: true, logKinds: kinds });
+
+  it('absences, dues, the attendance and exam sheets: the latest API send (any status), none after a later wa.me send; absent without one', async () => {
+    await approveTemplates(w);
+    const a = await absentStudent();
+    const quiet = await absentStudent();
+    // nothing sent: the rows have no lastWa at all (the answer of a center without WhatsApp is unchanged)
+    let rows = await absenceRows(w.a.conn, cairoToday(), null);
+    for (const r of rows) expect(r).not.toHaveProperty('lastWa');
+    expect((await sheet(a.sessionId)).rows.find((x) => x.studentId === a.studentId)).not.toHaveProperty('lastWa');
+
+    const r1 = await send({ kind: 'absence', studentId: a.studentId, ref: { sessionId: a.sessionId } });
+    expect(r1.status, r1.text).toBe(200);
+    rows = await absenceRows(w.a.conn, cairoToday(), null);
+    expect(rows.find((x) => x.studentId === a.studentId)?.lastWa).toEqual({ logId: r1.json.logId, messageId: r1.json.messageId, status: 'pending', sentAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/) });
+    expect(rows.find((x) => x.studentId === quiet.studentId)).not.toHaveProperty('lastWa');
+    const [log] = await rowsOf(w.a, sql`select sent_at from reminder_log where id = ${r1.json.logId}`);
+    expect(new Date(rows.find((x) => x.studentId === a.studentId)!.lastWa!.sentAt).getTime()).toBe(new Date(log.sent_at).getTime());
+    expect((await sheet(a.sessionId)).rows.find((x) => x.studentId === a.studentId)?.lastWa).toEqual({ absence: { logId: r1.json.logId, messageId: r1.json.messageId, status: 'pending', sentAt: expect.any(String) } });
+    // the status follows Meta's (a failed one too: the chip offers «إعادة الإرسال»; lastSentAt ignores it)
+    expect((await drain(w.a)).sent).toBe(1);
+    await settle(w, w.a, 2);
+    rows = await absenceRows(w.a.conn, cairoToday(), null);
+    expect(rows.find((x) => x.studentId === a.studentId)?.lastWa?.status).toBe('delivered');
+    await w.a.db.execute(sql`update wa_messages set status = 'failed', status_rank = 60 where id = ${r1.json.messageId}`);
+    rows = await absenceRows(w.a.conn, cairoToday(), null);
+    expect(rows.find((x) => x.studentId === a.studentId)).toMatchObject({ lastSentAt: null, lastWa: { logId: r1.json.logId, status: 'failed' } });
+    // a later wa.me send of the same absence: no chip (the row's «تم الإرسال» is that send)
+    await w.a.db.execute(sql`insert into reminder_log (kind, student_id, phone, message, ref, channel, sent_at)
+      values ('absence', ${a.studentId}, ${a.phone}, 'wa.me', ${JSON.stringify({ sessionId: a.sessionId })}::jsonb, 'wa_link', now() + interval '1 second')`);
+    rows = await absenceRows(w.a.conn, cairoToday(), null);
+    expect(rows.find((x) => x.studentId === a.studentId)).toMatchObject({ lastSentAt: expect.any(String) });
+    expect(rows.find((x) => x.studentId === a.studentId)).not.toHaveProperty('lastWa');
+    expect((await sheet(a.sessionId)).rows.find((x) => x.studentId === a.studentId)).not.toHaveProperty('lastWa');
+    // the conversation deleted (wa_message_id SET NULL): no chip either
+    await w.a.db.execute(sql`delete from reminder_log where channel = 'wa_link'`);
+    await w.a.db.execute(sql`delete from wa_conversations`);
+    rows = await absenceRows(w.a.conn, cairoToday(), null);
+    expect(rows.find((x) => x.studentId === a.studentId)).not.toHaveProperty('lastWa');
+
+    // dues: within the reminder window only
+    await w.a.db.execute(sql`insert into installments (student_id, kind, due_date, amount) values (${quiet.studentId}, 'monthly', current_date - 3, 300)`);
+    const rd = await send({ kind: 'due', studentId: quiet.studentId, ref: {} });
+    expect(rd.status, rd.text).toBe(200);
+    let dues = await dueRows(w.a.conn, 'due');
+    expect(dues.find((x) => x.studentId === quiet.studentId)?.lastWa).toMatchObject({ logId: rd.json.logId, messageId: rd.json.messageId, status: 'pending' });
+    expect(dues.filter((x) => x.studentId !== quiet.studentId).every((x) => !('lastWa' in x))).toBe(true);
+    await w.a.db.execute(sql`update reminder_log set sent_at = now() - interval '8 days' where id = ${rd.json.logId}`);
+    dues = await dueRows(w.a.conn, 'due');
+    expect(dues.find((x) => x.studentId === quiet.studentId)).not.toHaveProperty('lastWa');
+
+    // the exam sheet: per kind, only the kinds the user may log
+    const s2 = await addStudent(w.a, { guardian: '+201077700001', phone: '+201077700002' });
+    const examId = await addExam(w.a, w.seedA.g1, { [s2]: 15 });
+    const re = await send({ kind: 'exam', studentId: s2, ref: { examId } });
+    expect(re.status, re.text).toBe(200);
+    const see = (who: 'admin' | 'teacher') => ({ contacts: true, user: userOf(w.a, who, who === 'teacher' ? w.seedA.teacher1 : null), tenant: w.a.tenant });
+    const ex = await examSheet(w.a.conn, examId, null, 'ar', see('admin'));
+    expect(ex.rows.find((x) => x.studentId === s2)?.lastWa).toEqual({ exam: { logId: re.json.logId, messageId: re.json.messageId, status: 'pending', sentAt: expect.any(String) } });
+    expect(ex.rows.find((x) => x.studentId === s2)?.lastSent).toEqual({ exam: expect.any(String) });
   });
 });

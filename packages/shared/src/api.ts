@@ -328,6 +328,12 @@ export interface AttendanceSheetRow {
    */
   lastSent?: Partial<Record<ReminderKind, string>>;
   /**
+   * Phase 5: per kind (the same kinds as lastSent), the latest send of that message through the center's WhatsApp
+   * Business number (ReminderLastWa) — the status chip of a send from another tab, device or the automatic sends.
+   * Absent when there is none (always, for a center without WhatsApp Business).
+   */
+  lastWa?: Partial<Record<ReminderKind, ReminderLastWa>>;
+  /**
    * A member without their own present / late / excused mark who attended this lesson (same lesson number) in another
    * equivalent group (same teacher, subject and grade): «حضر في مجموعة أخرى». Derived (ecms_covered_by), never stored;
    * null otherwise and for guests.
@@ -884,6 +890,8 @@ export interface AbsenceReminderRow {
   startTime: string;
   /** last reminder about this absence (this session), ISO timestamp */
   lastSentAt: string | null;
+  /** Phase 5: the latest send of it through the center's WhatsApp Business number (ReminderLastWa); absent = none */
+  lastWa?: ReminderLastWa | null;
 }
 
 /** GET /api/reminders/dues?scope= — one student with money due. */
@@ -906,6 +914,22 @@ export interface DueReminderRow {
   installmentIds: number[];
   /** last dues reminder within the last DUE_REMINDER_WINDOW_DAYS days, ISO timestamp */
   lastSentAt: string | null;
+  /** Phase 5: the latest dues send within that window through the center's WhatsApp Business number; absent = none */
+  lastWa?: ReminderLastWa | null;
+}
+
+/**
+ * Phase 5 (W1's chips): the LATEST send of one message through the center's WhatsApp Business number — a reminder_log
+ * `wa_api` row whose wa_messages row still exists — unless a later send of that message went another way (a wa.me
+ * link): then there is none. Any status, `failed` included (the chip offers «إعادة الإرسال»); the lists' «تم الإرسال»
+ * (lastSentAt / lastSent) still ignore failed sends.
+ */
+export interface ReminderLastWa {
+  logId: number;
+  messageId: number;
+  status: WaMessageStatus;
+  /** reminder_log.sent_at, ISO */
+  sentAt: string;
 }
 
 /** What a reminder was about. */

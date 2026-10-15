@@ -21,7 +21,7 @@ import { notify, notifyBadges } from '../notifications/bus.js';
 import { guestsJoined } from '../notifications/events.js';
 import { membersOn } from '../marks/roster.js';
 import { runWaAutoHook } from '../../whatsapp/contracts.js';
-import { sentOk } from '../reminders/reminders.service.js';
+import { lastWaSql, sentOk, withLastWaKinds } from '../reminders/reminders.service.js';
 import { classifyGuests, parallelSessions, studentArchived, studentInactive, studentNotFound } from './guests.js';
 import { sessionCoverage, suggestLessonNo } from './lessons.js';
 import { sessionCards, teacherFilter, toCard } from './session-cards.js';
@@ -54,7 +54,9 @@ export function sessionMarksSettings(center: Pick<CenterRow, 'marksRecitationEna
   };
 }
 
-type SheetSqlRow = AttendanceSheetRow & { checkInAt: Date | string | null; resultsToken?: string | null; sent?: Record<string, string> | null };
+type SheetSqlRow = AttendanceSheetRow & {
+  checkInAt: Date | string | null; resultsToken?: string | null; sent?: Record<string, string> | null; sentWa?: AttendanceSheetRow['lastWa'] | null;
+};
 
 export async function attendanceSheet(
   conn: TenantConn, sessionId: number, teacherId: number | null, lang: Lang, see: SheetVisibility = { contacts: true, balances: true },
@@ -95,7 +97,12 @@ export async function attendanceSheet(
             where r.student_id = st.id and r.kind = any(${pgArray(logKinds)}::text[]) and r.ref->>'sessionId' = ${String(sessionId)}
               and ${sentOk('r')}
             group by r.kind
-          ) x)` : sql`null`} as sent
+          ) x)` : sql`null`} as sent,
+        ${logKinds.length ? sql`(
+          select jsonb_object_agg(k.kind, k.wa) from (
+            select q.kind, ${lastWaSql((r) => sql`${sql.raw(r)}.kind = q.kind and ${sql.raw(r)}.student_id = st.id and ${sql.raw(r)}.ref->>'sessionId' = ${String(sessionId)}`)} as wa
+            from unnest(${pgArray(logKinds)}::text[]) as q(kind)
+          ) k where k.wa is not null)` : sql`null`} as "sentWa"
       from ids
       join students st on st.id = ids.student_id
       left join enr on enr.student_id = st.id
@@ -110,13 +117,13 @@ export async function attendanceSheet(
       ...session, topic, startsAt: toIso(startsAt)!, lateAfterMin: center.lateAfterMin, lessonNo, suggestedLessonNo, parallel,
       marks: sessionMarksSettings(center),
     },
-    rows: sheetRows.map(({ resultsToken, sent, ...r }) => ({
+    rows: sheetRows.map(({ resultsToken, sent, sentWa, ...r }) => withLastWaKinds({
       ...r,
       checkInAt: toIso(r.checkInAt),
       coveredBy: r.guest ? null : (covered.get(r.studentId) ?? null),
       resultsUrl: see.results && resultsToken ? resultsPublicUrl(see.results, resultsToken) : null,
       lastSent: Object.fromEntries(Object.entries(sent ?? {}).map(([k, v]) => [k, toIso(v)!])),
-    })),
+    }, sentWa)),
   };
 }
 

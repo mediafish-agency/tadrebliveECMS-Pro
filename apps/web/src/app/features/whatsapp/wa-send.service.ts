@@ -4,7 +4,8 @@ import { TranslocoService } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import {
   API, WA_ERRORS, waSendMode,
-  type ReminderDeliveryResponse, type ReminderSendRequest, type ReminderSendResponse, type WaSendKind, type WaSendMode, type WaStatusEvent,
+  type ReminderDeliveryResponse, type ReminderLastWa, type ReminderSendRequest, type ReminderSendResponse, type WaSendKind, type WaSendMode,
+  type WaStatusEvent,
 } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { AppContext } from '../../core/context/app-context';
@@ -15,8 +16,8 @@ import { AppDatePipe } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { NotificationsStore } from '../../core/notifications/notifications.store';
 import {
-  ALL_SEND_KINDS, applyDelivery, deliveryBatches, newClientKey, parseDeliveries, sendFailure, serializeDeliveries, waMemoryKey, withStatus,
-  type WaChipState, type WaDelivery, type WaSendItem,
+  ALL_SEND_KINDS, adoptLastWa, applyDelivery, deliveryBatches, newClientKey, newestDelivery, parseDeliveries, sendFailure, serializeDeliveries,
+  waMemoryKey, withStatus, type WaChipState, type WaDelivery, type WaSendItem,
 } from './wa-send.model';
 
 /**
@@ -58,6 +59,12 @@ export class WaSendService {
 
   /** the API sends of this tab, by the message's key (reminderKey) */
   private readonly sends = signal<ReadonlyMap<string, WaDelivery>>(new Map());
+  /**
+   * the API sends the screens' lists report (their rows' lastWa: another tab, another device, the automatic sends), by
+   * key — never stored in the tab's memory (the lists bring them again) and never counted as sent here (the rows'
+   * lastSentAt says that)
+   */
+  private readonly seen = signal<ReadonlyMap<string, WaDelivery>>(new Map());
   private readonly inFlight = signal<ReadonlySet<string>>(new Set());
   private readonly optedOut = signal<ReadonlySet<string>>(new Set());
   /** kinds / single messages that fell back to wa.me in this tab (the next tap is the plain link) */
@@ -85,14 +92,28 @@ export class WaSendService {
     return waSendMode(this.app.whatsapp(), item.kind);
   }
 
-  /** The chip of a message sent (or refused) from this tab; null = none (today's «تم الإرسال» chip, if any). */
+  /**
+   * The chip of a message sent (or refused) from this tab, or sent through the center's number elsewhere (the list's
+   * lastWa: adopt()); null = none (today's «تم الإرسال» chip, if any).
+   */
   chip(key: string): WaChipState | null {
     if (this.optedOut().has(key)) return 'opted_out';
-    return this.sends().get(key)?.status ?? null;
+    return this.delivery(key)?.status ?? null;
   }
 
   delivery(key: string): WaDelivery | null {
-    return this.sends().get(key) ?? null;
+    return newestDelivery(this.sends().get(key), this.seen().get(key));
+  }
+
+  /**
+   * The screens hand over their rows' lastWa when a list loads ([reminderKey, lastWa]; null = none any more): the chip
+   * of a send from another tab or device, or of an automatic send, then follows the stream like this tab's own.
+   */
+  adopt(entries: Iterable<readonly [string, ReminderLastWa | null | undefined]>): void {
+    if (!this.available()) return;
+    this.restore();
+    const next = adoptLastWa(this.seen(), entries);
+    if (next !== this.seen()) this.seen.set(next);
   }
 
   busy(key: string): boolean {
@@ -249,20 +270,11 @@ export class WaSendService {
   /* ---------------------------------------------------------------- statuses */
 
   private onStatus(e: WaStatusEvent): void {
-    const map = this.sends();
-    if (!map.size) return;
-    let changed = false;
-    const next = new Map(map);
-    for (const [key, d] of map) {
-      if (d.messageId !== e.messageId && (e.logId === null || d.logId !== e.logId)) continue;
-      const moved = withStatus(d, e.status);
-      if (moved !== d) {
-        next.set(key, moved);
-        changed = true;
-      }
-    }
-    if (!changed) return;
-    this.sends.set(next);
+    const seen = moved(this.seen(), e);
+    if (seen) this.seen.set(seen);
+    const own = moved(this.sends(), e);
+    if (!own) return;
+    this.sends.set(own);
     this.persist();
   }
 
@@ -303,6 +315,7 @@ export class WaSendService {
     if (switched) {
       this.optedOut.set(new Set());
       this.linkKeys.set(new Set());
+      this.seen.set(new Map());
     }
   }
 
@@ -315,6 +328,18 @@ export class WaSendService {
       /* private mode / quota: the chips still work for this page */
     }
   }
+}
+
+/** A status event applied to the deliveries it concerns (by message or log row); null = none moved. */
+function moved(map: ReadonlyMap<string, WaDelivery>, e: WaStatusEvent): Map<string, WaDelivery> | null {
+  if (!map.size) return null;
+  let next: Map<string, WaDelivery> | null = null;
+  for (const [key, d] of map) {
+    if (d.messageId !== e.messageId && (e.logId === null || d.logId !== e.logId)) continue;
+    const m = withStatus(d, e.status);
+    if (m !== d) (next ??= new Map(map)).set(key, m);
+  }
+  return next;
 }
 
 function without<T>(s: ReadonlySet<T>, v: T): ReadonlySet<T> {

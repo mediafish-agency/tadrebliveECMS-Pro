@@ -5,8 +5,8 @@
  * API sends (ids and statuses only — never a phone or a text).
  */
 import {
-  WA_SEND_KINDS, WA_STATUS_RANK, waStatusMax,
-  type ApiError, type ReminderDeliveryItem, type ReminderKind, type ReminderRef, type WaMessageStatus, type WaSendKind,
+  WA_SEND_KINDS, WA_STATUS_RANK, reminderKey, waStatusMax,
+  type ApiError, type ReminderDeliveryItem, type ReminderKind, type ReminderLastWa, type ReminderRef, type WaMessageStatus, type WaSendKind,
 } from '@ecms/shared';
 
 /**
@@ -113,6 +113,54 @@ export function applyDelivery(map: ReadonlyMap<string, WaDelivery>, items: reado
     if (i && i.messageId === d.messageId) out.set(key, withStatus(d, i.status, i.errorCode));
   }
   return out;
+}
+
+/* ------------------------------------------------------------------ sends the lists report (another tab, device, the automatic sends) */
+
+/** A list row's lastWa (the server's latest API send of that message) as a delivery: its status, its log row's time. */
+export const lastWaDelivery = (l: ReminderLastWa): WaDelivery => ({ logId: l.logId, messageId: l.messageId, status: l.status, at: l.sentAt, errorCode: null });
+
+/**
+ * The lists' answer merged into what the tab knows from them, by the message's key: a newer send replaces the older,
+ * the same send's status only moves up (the stream may already be ahead of the list), `null` = none any more (a later
+ * wa.me send of it). Returns `map` itself when nothing changed.
+ */
+export function adoptLastWa(
+  map: ReadonlyMap<string, WaDelivery>, entries: Iterable<readonly [string, ReminderLastWa | null | undefined]>,
+): ReadonlyMap<string, WaDelivery> {
+  let out: Map<string, WaDelivery> | null = null;
+  const edit = () => (out ??= new Map(map));
+  for (const [key, last] of entries) {
+    const cur = (out ?? map).get(key);
+    if (!last) {
+      if (cur) edit().delete(key);
+      continue;
+    }
+    if (!(last.status in WA_STATUS_RANK)) continue;
+    const next = cur && cur.logId === last.logId ? withStatus(cur, last.status) : cur && cur.logId > last.logId ? cur : lastWaDelivery(last);
+    if (next !== cur) edit().set(key, next);
+  }
+  return out ?? map;
+}
+
+/** A sheet's rows' lastWa per kind (the attendance sheet: its session; the exam sheet: its exam) as adopt() entries. */
+export function sheetLastWa(
+  refId: number, rows: readonly { studentId: number; lastWa?: Partial<Record<ReminderKind, ReminderLastWa>> }[],
+): [string, ReminderLastWa][] {
+  const out: [string, ReminderLastWa][] = [];
+  for (const r of rows) {
+    for (const [kind, last] of Object.entries(r.lastWa ?? {}) as [ReminderKind, ReminderLastWa | undefined][]) {
+      if (last) out.push([reminderKey(kind, r.studentId, refId), last]);
+    }
+  }
+  return out;
+}
+
+/** The newer of this tab's own send of a message and the one the lists report: the higher log row; the same row keeps the higher status. */
+export function newestDelivery(own: WaDelivery | undefined, seen: WaDelivery | undefined): WaDelivery | null {
+  if (!own) return seen ?? null;
+  if (!seen || seen.logId < own.logId || own.logId === 0) return own;
+  return seen.logId > own.logId ? seen : withStatus(own, seen.status, seen.errorCode);
 }
 
 /* ------------------------------------------------------------------ the per-click key */

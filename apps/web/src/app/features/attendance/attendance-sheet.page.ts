@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal,
-  viewChild, viewChildren,
+  untracked, viewChild, viewChildren,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -25,6 +25,7 @@ import { EmptyState } from '../../shared/ui/empty-state';
 import { BillingApi } from '../payments/billing-api';
 import { RemindersApi } from '../reminders/reminders-api';
 import { isSent, queueStatus, sheetMessageItems, withSent, type ReminderItem, type SentMark } from '../reminders/reminders.model';
+import { sheetLastWa } from '../whatsapp/wa-send.model';
 import { WaSendService } from '../whatsapp/wa-send.service';
 import { WaStatusChip } from '../whatsapp/wa-status-chip';
 import { AttendanceApi } from './attendance-api';
@@ -153,6 +154,11 @@ export class AttendanceSheetPage {
     });
     // the statuses of the messages this tab sent through the center's number (nothing while WhatsApp is not available)
     if (this.wa.available()) void this.wa.refresh();
+    // …and of those sent through it from another tab or device, or automatically (the rows' lastWa)
+    effect(() => {
+      const sheet = this.store.sheet();
+      if (sheet && this.wa.available()) untracked(() => this.wa.adopt(sheetLastWa(sheet.session.id, sheet.rows)));
+    });
     afterNextRender(() => this.focusScan());
     // the lesson fields follow the saved number / title (a reload, another sheet, a save)
     effect(() => {

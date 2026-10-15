@@ -170,7 +170,7 @@ describe.skipIf(!up)('whatsapp retention (integration)', () => {
     setMediaStorageForTests(null);
     rmSync(MEDIA_DIR, { recursive: true, force: true });
     await s3.close();
-  });
+  }, 120_000);
 
   beforeEach(async () => {
     store = privateMedia();

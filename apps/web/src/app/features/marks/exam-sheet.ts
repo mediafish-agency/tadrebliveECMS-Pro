@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { TuiButton, TuiHint, TuiIcon, TuiLoader } from '@taiga-ui/core';
@@ -19,6 +19,7 @@ import { RemindersApi } from '../reminders/reminders-api';
 import { readScore } from './exam-sheet.state';
 import { ExamSheetStore } from './exam-sheet.store';
 import { examQueue, examWaRows, sentAt, type ExamWaItem, type ExamWaRow } from './exam-wa';
+import { sheetLastWa } from '../whatsapp/wa-send.model';
 import { WaSendService } from '../whatsapp/wa-send.service';
 import { WaStatusChip } from '../whatsapp/wa-status-chip';
 
@@ -78,6 +79,11 @@ export class ExamSheetView {
   constructor() {
     // the statuses of the messages this tab sent through the center's number (nothing while WhatsApp is not available)
     if (this.wa.available()) void this.wa.refresh();
+    // …and of those sent through it from another tab or device, or automatically (the rows' lastWa)
+    effect(() => {
+      const sheet = this.store.sheet();
+      if (sheet && this.wa.available()) untracked(() => this.wa.adopt(sheetLastWa(sheet.exam.id, sheet.rows)));
+    });
   }
 
   protected label(status: AttendanceStatus): string {
