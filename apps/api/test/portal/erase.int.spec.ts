@@ -226,6 +226,33 @@ describe.skipIf(!w.up)('POST /api/portal-admin/erase', () => {
     expect(await footprint(c1, PHONES.CONTACT)).toEqual(ZERO_FOOTPRINT);
   });
 
+  it('a refresh in flight (its session lock held, its successor row being inserted) never deadlocks with the erase: the erase waits, then deletes that row too', async () => {
+    const { c1 } = w;
+    const a = await device(c1, c1.students.s1, PHONES.G1, 'link');
+    const { identityId } = await w.portalTokens.verify(a.access, c1.tenant.id);
+    const refresh = await c1.pool.connect();
+    try {
+      // what PortalSessionStore.find() then rotate() do in a refresh's transaction
+      await refresh.query('begin');
+      await refresh.query(`set local lock_timeout = '5s'`);
+      await refresh.query(`select pg_advisory_xact_lock(hashtext('portal_sessions'), $1::int)`, [identityId]);
+      const pending = erase(c1, { phone: PHONES.G1, reason: REASON });
+      // the erase now holds the identity row and waits for the session lock
+      await expect.poll(async () => n(c1, sql`select count(*)::int as n from pg_locks where locktype = 'advisory' and not granted`), { timeout: 5000 }).toBeGreaterThan(0);
+      // the successor's foreign key takes FOR KEY SHARE on the identity: granted (a FOR UPDATE erase would deadlock here)
+      await refresh.query(`insert into portal_sessions (identity_id, token_hash, family_id, expires_at) values ($1, 'race-successor', 'race-fam', now() + interval '1 day')`, [identityId]);
+      await refresh.query('commit');
+      const r = await pending;
+      expect(r.status).toBe(200);
+      expect(r.body).toMatchObject({ identities: 1, devices: 2 });
+      expect(await footprint(c1, PHONES.G1)).toMatchObject({ identities: 0, sessions: 0, devices: 0 });
+      expect(await n(c1, sql`select count(*)::int as n from portal_sessions where token_hash = 'race-successor'`)).toBe(0);
+    } finally {
+      await refresh.query('rollback').catch(() => undefined);
+      refresh.release();
+    }
+  });
+
   it('idempotent: a second erase answers zero counts (and is audited again)', async () => {
     const { c1 } = w;
     await device(c1, c1.students.s1, PHONES.G1, 'otp');

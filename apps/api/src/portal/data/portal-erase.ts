@@ -31,10 +31,14 @@
  * By design the number's sign-in limits at this center start again (its attempts and challenges were what counted them),
  * and the center's daily code budget and the sending addresses' shares give those codes back.
  *
- * Serialized with P's sign-ins and refreshes: the identity row is locked FOR UPDATE, then lockIdentitySessions() — the
- * order a sign-in takes (its identity upsert, then the session lock); a refresh waits on the session lock and then finds
- * its row gone. A sign-in that commits after the erase creates a fresh identity: the number was still linked, which is
- * the rule above (with `block`, the resolver refuses it on its first call).
+ * Serialized with P's sign-ins and refreshes, never deadlocking with them: the identity row is locked FOR NO KEY UPDATE,
+ * then lockIdentitySessions() — the order a sign-in takes (its upsert's row lock, then the session lock). NO KEY UPDATE,
+ * not FOR UPDATE: a refresh already holding the session lock inserts its successor session row, whose foreign key takes
+ * FOR KEY SHARE on the identity — compatible with NO KEY UPDATE, so that refresh finishes and the erase then deletes its
+ * successor too (FOR UPDATE would wait on it while it waits on the erase: a deadlock). A refresh arriving later waits on
+ * the session lock and then finds its row gone. The identity's DELETE takes FOR UPDATE at the end, after the readers of
+ * the identity (data calls logging their access) have committed. A sign-in that commits after the erase creates a fresh
+ * identity: the number was still linked, which is the rule above (with `block`, the resolver refuses it on its first call).
  */
 import { PORTAL_PHONE_RE, maskPortalPhone, type PortalEraseResult } from '@ecms/shared';
 import { sql } from 'drizzle-orm';
@@ -74,7 +78,7 @@ export async function erasePortalPhone(
   const masked = maskPortalPhone(phone);
 
   return runInTx(async (tx) => {
-    const identity = await one<{ id: number }>(tx, sql`select id from portal_identities where phone_e164 = ${phone} for update`);
+    const identity = await one<{ id: number }>(tx, sql`select id from portal_identities where phone_e164 = ${phone} for no key update`);
     if (identity) await lockIdentitySessions(tx, identity.id);
 
     // «منع الوصول» on every student the record links the number to — before its extra numbers go
