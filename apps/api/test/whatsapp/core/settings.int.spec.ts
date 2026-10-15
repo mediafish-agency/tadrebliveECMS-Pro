@@ -5,7 +5,8 @@
  * their AADs), the notice (owner only; enabling needs it), read_only narrowing, the test endpoint (last_test, un-pause),
  * the auto webhook setup (Meta's handshake reaches the hook: «تم التحقق»), rotate-hook, register (PIN once), disconnect.
  */
-import { connect, credsA, credsB, openWaWorld, resetWa, rowsOf, ACCOUNT_B, type WaWorld } from './wa-world.js';
+import { connect, credsA, credsB, openWaWorld, resetWa, rowsOf, ACCOUNT_B, WORLD_KEY, type WaWorld } from './wa-world.js';
+import { randomBytes } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { WHATSAPP_PROCESSOR_NOTICE } from '@ecms/shared';
@@ -15,6 +16,9 @@ import { waAppSecretAad, waTokenAad } from '../../../src/whatsapp/contracts.js';
 import { FAKE_META_ACCOUNT as A } from '../../fakes/fake-meta-graph.js';
 
 const w: WaWorld = await openWaWorld();
+/** A box whose current key is new and whose old key is the world's (WORLD_KEY): a rotation. */
+const NEW_KEY = randomBytes(32).toString('base64');
+const rotatedBox = () => createSecretBox(NEW_KEY, [WORLD_KEY]);
 const route = async (tenantId: number) => (await platformDb().execute(sql`select * from wa_routes where tenant_id = ${tenantId}`)).rows[0] as Record<string, any> | undefined;
 
 beforeAll(() => undefined);
@@ -205,6 +209,34 @@ describe.skipIf(!w.up)('settings: test, webhook, rotate, disconnect', () => {
     expect(g.json).toMatchObject({ configured: false, enabled: false, hasToken: false, appSecretSet: false, phoneNumberId: null, webhook: { url: null } });
     const [a] = await rowsOf(w.a, sql`select changes from audit_log where model = 'wa-settings' order by id desc limit 1`);
     expect(a.changes).toMatchObject({ disconnected: true, secretChanged: true });
+  });
+
+  it('wa-reseal: both seals (the center\'s token, the platform\'s App Secret) move to the new key; --check counts them first', async () => {
+    const { resealWhatsapp } = await import('../../../src/whatsapp/core/wa-reseal.js');
+    await connect(w, 'a', { enable: false, webhook: false });
+    const old = secretBox();
+    const tok = (await rowsOf(w.a, sql`select token_enc from wa_settings`))[0].token_enc as string;
+    const plainTok = old.open(tok, waTokenAad(w.a.tenant.dbName)).plain;
+    const list = [w.a.tenant, w.b.tenant];
+    const rotated = rotatedBox();
+    setSecretBoxForTests(rotated);
+    try {
+      const check = await resealWhatsapp(list, true, rotated);
+      expect(check).toMatchObject({ centers: 2, values: 2, old: 2, resealed: 0, failed: 0 });
+      expect(check.oldOnes.sort()).toEqual([`${w.a.tenant.slug} app_secret`, `${w.a.tenant.slug} token`]);
+      const done = await resealWhatsapp(list, false, rotated);
+      expect(done).toMatchObject({ values: 2, resealed: 2, failed: 0 });
+      expect(await resealWhatsapp(list, true, rotated)).toMatchObject({ old: 0, current: 2 });
+      const tok2 = (await rowsOf(w.a, sql`select token_enc from wa_settings`))[0].token_enc as string;
+      expect(rotated.needsReseal(tok2)).toBe(false);
+      expect(rotated.open(tok2, waTokenAad(w.a.tenant.dbName)).plain).toBe(plainTok);
+      expect(rotated.open((await route(w.a.tenant.id))!['app_secret_enc'], waAppSecretAad(w.a.tenant.id)).plain).toBe(A.appSecret);
+      expect(JSON.stringify(done)).not.toContain(A.token);
+      // the settings still work on the new key
+      expect((await w.call('POST', '/api/whatsapp/settings/test', { who: 'admin', body: {} })).json.ok).toBe(true);
+    } finally {
+      setSecretBoxForTests(old);
+    }
   });
 
   it('teachers and the front desk never reach the settings; another center\'s staff token is refused', async () => {

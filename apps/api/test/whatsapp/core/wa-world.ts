@@ -51,6 +51,8 @@ import { WhatsAppModule } from '../../../src/whatsapp/whatsapp.module.js';
 import { FAKE_META_ACCOUNT, startFakeMetaGraph, type FakeMeta, type FakeMetaAccount } from '../../fakes/fake-meta-graph.js';
 
 export const RUN = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
+/** The world's ECMS_SECRET_KEY (base64; a test key) — a spec rotates away from it (wa-reseal). */
+export const WORLD_KEY = randomBytes(32).toString('base64');
 export const V = 'v26.0';
 export type Who = 'owner' | 'admin' | 'secretary' | 'teacher' | 'accountant';
 export type Host = 'a' | 'b' | 'readonly' | 'locked';
@@ -130,7 +132,7 @@ let callSeq = 1;
 export async function openWaWorld(): Promise<WaWorld> {
   const up = await createTestPlatformDb();
   if (!up) return { up: false } as WaWorld;
-  setSecretBoxForTests(createSecretBox(randomBytes(32).toString('base64')));
+  setSecretBoxForTests(createSecretBox(WORLD_KEY));
   const mediaDir = mkdtempSync(join(tmpdir(), 'm1w-media-'));
   setLocalMediaRootsForTests({ private: mediaDir });
   const a = await openCenter(`m1wa${RUN}`.slice(0, 30), `ecms_t_m1w${RUN}a`);
