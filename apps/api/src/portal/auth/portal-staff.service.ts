@@ -33,6 +33,15 @@ const LINK_MESSAGE = {
   en: 'Your sign-in link to the {{center}} student and guardian portal:\n{{url}}\nThe link works once and expires in 24 hours. Do not share it.',
 } as const;
 
+/**
+ * The WhatsApp message of a login link in `lang`: the center's name and the URL inserted VERBATIM, in one pass (a
+ * replacement string would read `$&` / `$'` in a name as patterns, and a name holding `{{url}}` would take the link's
+ * place: review R3).
+ */
+export function portalLinkMessage(lang: Lang, center: string, url: string): string {
+  return LINK_MESSAGE[lang].replace(/\{\{(center|url)\}\}/g, (_m, key: string) => (key === 'center' ? center : url));
+}
+
 export function assertPortalAccess(): void {
   if (!canManagePortalAccess(currentUser())) throw new ForbiddenException({ code: 'forbidden', details: { permission: 'portal:access' } });
 }
@@ -71,7 +80,7 @@ export class PortalStaffService {
     const lang = await this.messageLang(conn, phoneE164);
     const center = await loadCenter(conn);
     const name = (lang === 'en' ? center.nameEn : null) || center.nameAr || ctx().tenant?.nameAr || '';
-    return { url, expiresAt: expiresAt.toISOString(), message: LINK_MESSAGE[lang].replace('{{center}}', name).replace('{{url}}', url) };
+    return { url, expiresAt: expiresAt.toISOString(), message: portalLinkMessage(lang, name, url) };
   }
 
   /** GET sessions?studentId=: the live sessions of every phone on the student's record (guardian, own, contacts). */

@@ -110,7 +110,10 @@ export const PORTAL_PROCESSOR_NOTICE: PortalNotice = {
 /** Where the full terms live (the platform host's legal page; the SPA builds the absolute URL with platformUrl()). */
 export const PORTAL_TERMS_PATH = '/legal/terms';
 
-/** A notice's paragraphs in one language with `{{center}}` filled (no other placeholder exists). */
+/**
+ * A notice's paragraphs in one language with `{{center}}` filled (no other placeholder exists). The name goes in
+ * VERBATIM (a function replacement: a replacement string would read `$&`, `$'`… in a center's name as patterns).
+ */
 export function renderPortalNotice(notice: PortalNotice, lang: 'ar' | 'en', centerName: string): string[] {
-  return notice.body.map((p) => (p[lang] || p.ar).replaceAll('{{center}}', centerName));
+  return notice.body.map((p) => (p[lang] || p.ar).replaceAll('{{center}}', () => centerName));
 }
