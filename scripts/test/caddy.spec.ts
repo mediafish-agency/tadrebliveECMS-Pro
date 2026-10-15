@@ -117,6 +117,8 @@ describe('deploy/Caddyfile + deploy/caddy: static rules', () => {
     for (const ref of ['https://demo.ecms.tadreb.live/portal', 'https://demo.ecms.tadreb.live/portal/s/1', 'https://demo.ecms.tadreb.live/admin/portal/login', '/portal/login']) {
       expect(re.test(ref), ref).toBe(false);
     }
+    // Phase 5: Meta's webhook — the hook key in the path, the verify token in the handshake's query (api.caddy's /api/* block)
+    expect(snippet('api')).toContain('\t\t@waHook path /api/public/wa/hook/*\n\t\tlog_skip @waHook\n');
     // api.caddy no longer promises a rule "when it is routed": it is here
     expect(snippet('api')).not.toContain('when it is routed');
   });
@@ -385,8 +387,12 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     // Phase 4 (Q4-B2): the portal's pages noindex, its login page and what it loads out of the access log — paths Release
     // 0 never had (/portal is new): present now, absent then, compared apart
     const portalRules = ['"/portal/*"', '"/portal/login*"', '"name":"portalLoginReferer"'];
+    // Phase 5: Meta's webhook out of the access log — a log rule only (a `vars` handler: log_skip) inside the /api/*
+    // block, on a path Release 0 never had: present now, absent then, compared apart
+    const waHook = '"path":["/api/public/wa/hook/*"]';
     // Phase 5: the SPA's CSP — a pair of `?` defaults, one per state of ECMS_MEDIA_ORIGIN — compared apart (caddy-harness.ts)
-    const others = (lines: string[], also: string[] = []) => withoutRoutes(lines, [siteRule, asSent, tokenReferer, ...SPA_HEADER_MARKERS, ...portalRules, ...also]);
+    const others = (lines: string[], also: string[] = []) =>
+      withoutRoutes(lines, [siteRule, asSent, tokenReferer, ...SPA_HEADER_MARKERS, ...portalRules, ...also]).filter((l) => !l.includes(waHook));
     for (const host of [null, 'ecms.tadreb.live']) expectSpaHeadersAsRelease0(hostRoutes(r0, host), hostRoutes(now, host), `${host}`);
     for (const host of [null, 'ecms.tadreb.live']) {
       for (const m of portalRules) {
@@ -405,6 +411,12 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
       expect(rule).toEqual(['{"match":[{"header_regexp":{"Referer":{"name":"tokenReferer","pattern":"^https?://[^/]+(/admin)?/(r|s)/"}}}],"handle":[{"handler":"vars","log_skip":true}]}']);
     }
     for (const host of [null, 'ecms.tadreb.live']) expect(hostRoutes(r0, host).join('\n')).not.toContain(tokenReferer);
+    for (const host of [null, 'ecms.tadreb.live', 'www.ecms.tadreb.live']) {
+      expect(hostRoutes(r0, host).join('\n'), `${host}`).not.toContain(waHook);
+      if (host !== 'www.ecms.tadreb.live') {
+        expect(hostRoutes(now, host).filter((l) => l.includes(waHook)), `${host}`).toEqual(['  {"match":[{"path":["/api/public/wa/hook/*"]}],"handle":[{"handler":"vars","log_skip":true}]}']);
+      }
+    }
     expect(others(center, centerAdded)).toEqual(others(hostRoutes(r0, null)));
     const platform = hostRoutes(now, 'ecms.tadreb.live');
     const added = ['"/files/*"', '"/__preview/*"', '"/media/*"', asSent];
@@ -651,6 +663,32 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
       await waitFor(async () => logged().includes('/m/portal-marker'));
       for (const t of ['tok-pl-1', 'tok-pl-2', 'tok-pl-3', 'tok-pl-4', 'tok-pl-5', 'tok-pl-6', 'tok-pl-7', 'tok-pl-ref', 'tok-pl-ref2']) expect(logged(), `${centers} ${t}`).not.toContain(t);
       for (const t of ['kept-pl-1', 'kept-pl-2']) expect(logged(), `${centers} ${t}`).toContain(t);
+    }
+  });
+
+  it('Meta\'s WhatsApp webhook (Phase 5): its hook key and the handshake\'s verify token never in the access log, on any host; look-alikes logged', async () => {
+    const key = 'k'.repeat(40) + 'w5a';
+    const hidden: [string, string, string][] = [
+      ['GET', 'ecms.localhost', `/api/public/wa/hook/${key}?hub.mode=subscribe&hub.verify_token=tok-vt-1&hub.challenge=1`],
+      ['POST', 'ecms.localhost', `/api/public/wa/hook/${key}1`],
+      ['POST', 'uidemo.ecms.localhost', `/api/public/wa/hook/${key}2`],
+      ['GET', 'school.example.com', `/API/Public/WA/Hook/${key}3?hub.verify_token=tok-vt-2`],
+      ['POST', 'ecms.localhost', `/api/public/wa/hook%2F${key}4`],
+      ['POST', 'ecms.localhost', `/api/public/wa//hook/${key}5`],
+    ];
+    const shown = ['/api/public/wa/hookx/kept-wa-1', '/api/public/wa/kept-wa-2', '/api/public/health?kept-wa-3'];
+    for (const { r, centers } of every()) {
+      for (const [method, host, path] of hidden) {
+        const res = await get(r.port, host, path, method);
+        expect(res.status, `${centers} ${method} ${host}${path}`).toBeLessThan(500); // answered as ever: only the log changes
+      }
+      for (const path of shown) await get(r.port, 'ecms.localhost', path);
+      await get(r.port, 'uidemo.ecms.localhost', '/m/wa-marker');
+      const logged = () => (existsSync(join(r.dir, 'access.log')) ? readFileSync(join(r.dir, 'access.log'), 'utf8') : '');
+      await waitFor(async () => logged().includes('/m/wa-marker'));
+      expect(logged(), centers).not.toContain(key);
+      for (const t of ['tok-vt-1', 'tok-vt-2']) expect(logged(), `${centers} ${t}`).not.toContain(t);
+      for (const t of ['kept-wa-1', 'kept-wa-2', 'kept-wa-3']) expect(logged(), `${centers} ${t}`).toContain(t);
     }
   });
 

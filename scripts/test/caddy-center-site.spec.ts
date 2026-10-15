@@ -685,7 +685,9 @@ describe.skipIf(!CADDY)('center hosts on a real Caddy: center (the switch off) a
     const center = hostRoutes(on, null);
     for (const m of added) expect(center.join('\n'), m).toContain(m);
     expect(center.join('\n')).not.toContain('"path":["/robots.txt"]'); // the site's now
-    expect(withoutRoutes(center, [...unchanged, ...added])).toEqual(withoutRoutes(hostRoutes(r0, null), [...unchanged, '"path":["/robots.txt"]']));
+    // Phase 5: Meta's webhook out of the access log — a log rule inside the /api/* block (caddy.spec.ts checks it)
+    const noHook = (lines: string[]) => lines.filter((l) => !l.includes('"path":["/api/public/wa/hook/*"]'));
+    expect(noHook(withoutRoutes(center, [...unchanged, ...added]))).toEqual(withoutRoutes(hostRoutes(r0, null), [...unchanged, '"path":["/robots.txt"]']));
     expectSpaHeadersAsRelease0(hostRoutes(r0, null), center, 'centers');
     // the site route: SITE_PATHS, marked, to ecms-site, after every other rule but the SPA's catch-all
     const top = center.filter((l) => !l.startsWith(' '));

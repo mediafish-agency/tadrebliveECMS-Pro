@@ -9,6 +9,12 @@
 	}
 
 	handle /api/* {
+		# WhatsApp Business (Phase 5): Meta's webhook /api/public/wa/hook/<key> carries a center's hook key in its path (a
+		# secret: it routes Meta's deliveries to that center) and, in its GET handshake, the verify token
+		# (hub.verify_token): never in the access log, on any host (the API's own request log writes the key as :token,
+		# request-log.ts). Inside this block, so the hosts' top-level routes stay as they were.
+		@waHook path /api/public/wa/hook/*
+		log_skip @waHook
 		request_body {
 			max_size 12MB
 		}
