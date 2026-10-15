@@ -1,5 +1,3 @@
-import { PORTAL_LINK_FRAGMENT_PARAM } from '@ecms/shared';
-
 /**
  * A staff-issued login link «رابط الدخول إلى البوابة» is `https://<center host>/portal/login#t=<token>` (@ecms/shared
  * portalLoginUrl): the token rides in the URL FRAGMENT, which never reaches a server, a log or a Referer. It leaves the
@@ -7,8 +5,12 @@ import { PORTAL_LINK_FRAGMENT_PARAM } from '@ecms/shared';
  * before bootstrapApplication(), whose app initializer already sends /api/boot?portal=1 — so no request of the page is
  * ever made from a URL holding it. The token then waits here, in memory only, for the portal shell (takeHeldLinkToken),
  * which posts it once to API.portal.auth.link. In the app's initial code on purpose (a few lines, no portal code: the
- * portal's own modules re-export these — features/portal/portal-link.ts).
+ * portal's own modules re-export these — features/portal/portal-link.ts). It imports nothing: one constant from
+ * @ecms/shared would bring the shared portal module (its errors, limits, notices…) into the initial bundle.
  */
+
+/** @ecms/shared PORTAL_LINK_FRAGMENT_PARAM (portal-preload.spec.ts keeps them equal). */
+export const LINK_FRAGMENT_PARAM = 't';
 
 /** The `t=` parameter of a fragment (`#t=…`, also `#x=1&t=…`), decoded; null when there is none. */
 export function linkTokenFromHash(hash: string): string | null {
@@ -16,7 +18,7 @@ export function linkTokenFromHash(hash: string): string | null {
   if (!raw) return null;
   for (const part of raw.split('&')) {
     const eq = part.indexOf('=');
-    if (eq < 0 || part.slice(0, eq) !== PORTAL_LINK_FRAGMENT_PARAM) continue;
+    if (eq < 0 || part.slice(0, eq) !== LINK_FRAGMENT_PARAM) continue;
     try {
       return decodeURIComponent(part.slice(eq + 1));
     } catch {
