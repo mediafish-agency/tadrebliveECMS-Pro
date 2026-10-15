@@ -1,9 +1,11 @@
 /**
  * The render context of one page, and the helpers every block shares: the band a section sits on, the section head
  * (the chevron title), buttons from CMS links (localized, allowlisted, signup CTAs following the signup mode), images
- * from uploaded media (srcset / sizes / intrinsic size / lazy).
+ * from uploaded media (srcset / sizes / intrinsic size / lazy). Media paths stay the stored relative `/files/…` until
+ * they are written out: mediaSrc() / mediaUrl() resolve them through `ctx.mediaBase` (the media CDN while
+ * MEDIA_STORAGE=spaces, Phase 5; null = the same `/files/…` paths, byte for byte, as before).
  */
-import { isAllowedImageSrc, type L, type Lang, type SaasPlansResponse, type SiteLink, type SiteMediaRef } from '@ecms/shared';
+import { absoluteMediaUrl, isAllowedImageSrc, mediaHref, type L, type Lang, type SaasPlansResponse, type SiteLink, type SiteMediaRef } from '@ecms/shared';
 import type { CspNeeds } from './csp.js';
 import { attrs, html, type HtmlValue, type SafeHtml } from './html.js';
 import { tl } from './i18n.js';
@@ -39,7 +41,24 @@ export interface RenderCtx {
   jsonLd: Record<string, unknown>[];
   /** the page has a lead form (site.js wires it) */
   forms: boolean;
+  /**
+   * the media CDN origin stored `/files/…` paths are linked through (Phase 5: MEDIA_CDN_BASE while MEDIA_STORAGE=spaces;
+   * the CSP's img-src gains its origin); null = same-origin `/files/…` as before
+   */
+  mediaBase: string | null;
 }
+
+/** What resolving a media path needs (the platform's RenderCtx and the centers' CenterCtx both have it). */
+export interface MediaCtx {
+  origin: string;
+  mediaBase: string | null;
+}
+
+/** A stored media path as the page links it: `/files/…` (no base) or `<base>/files/…` (@ecms/shared mediaHref). */
+export const mediaSrc = (ctx: Pick<MediaCtx, 'mediaBase'>, path: string): string => mediaHref(path, ctx.mediaBase);
+
+/** A stored media path as an absolute URL (og:image, twitter:image, JSON-LD): the CDN's, else the page's origin + path. */
+export const mediaUrl = (ctx: MediaCtx, path: string): string => absoluteMediaUrl(path, ctx.mediaBase, ctx.origin) ?? ctx.origin + path;
 
 export const EMPTY_POSTS: SitePostsView = { blog: [], help: [], categories: [] };
 
@@ -146,8 +165,8 @@ export function image(ctx: RenderCtx, ref: SiteMediaRef | null | undefined, o: I
   if (!m) return html``;
   const variants = [...m.variants].filter((v) => isAllowedImageSrc(v.path)).sort((a, b) => a.w - b.w);
   if (!variants.length) return html``;
-  const src = (variants.find((v) => v.w >= 1280) ?? variants[variants.length - 1]!).path;
-  const srcset = variants.map((v) => `${v.path} ${v.w}w`).join(', ');
+  const src = mediaSrc(ctx, (variants.find((v) => v.w >= 1280) ?? variants[variants.length - 1]!).path);
+  const srcset = variants.map((v) => `${mediaSrc(ctx, v.path)} ${v.w}w`).join(', ');
   const alt = tl(ref.alt, ctx.lang) || tl(m.alt, ctx.lang);
   return html`<img${attrs({
     class: o.cls ?? null, src, srcset, sizes: o.sizes ?? '(max-width: 1200px) 100vw, 1200px', width: m.width, height: m.height, alt,
@@ -155,7 +174,7 @@ export function image(ctx: RenderCtx, ref: SiteMediaRef | null | undefined, o: I
   })}>`;
 }
 
-/** The public path of the OG image (the 1200×630 JPEG variant) of a media id. */
+/** The stored path of the OG image (the 1200×630 JPEG variant) of a media id (written out through mediaUrl()). */
 export function ogImage(ctx: RenderCtx, mediaId: number | null | undefined): { path: string; width: number; height: number } | null {
   const m = mediaId ? ctx.media.get(mediaId) : undefined;
   const og = m?.ogVariant;

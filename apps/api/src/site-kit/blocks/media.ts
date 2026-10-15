@@ -27,7 +27,7 @@ export function mediaSizeOf(ctx: RenderCtx): (src: string) => { width: number; h
 
 export const renderRichText: BlockRenderer<'rich-text'> = ({ s, ctx, band, variant }) => {
   const body = tl(s.data.body, ctx.lang);
-  const prose = markdown(body, ctx.lang, { idPrefix: `${s.id}-`, imageSize: mediaSizeOf(ctx) });
+  const prose = markdown(body, ctx.lang, { idPrefix: `${s.id}-`, imageSize: mediaSizeOf(ctx), mediaBase: ctx.mediaBase });
   // running text of the page: an unnamed section (no landmark), so it never repeats the hero's name
   return html`${sectionOpen(s.id, s.anchor, { band, spacing: s.design?.spacing })}<div class="wrap"><div class="prose${variant === 'wide' ? '' : ' prose-narrow'}">${prose}</div></div></section>`;
 };

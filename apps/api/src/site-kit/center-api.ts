@@ -60,6 +60,13 @@ interface CenterRenderBase {
   fontPreloads?: Partial<Record<Lang, readonly string[]>>;
   /** the platform's origin, for «Powered by tadreb.live» (poweredByHref); default https://ecms.tadreb.live */
   platformOrigin?: string;
+  /**
+   * Phase 5 (S1 addition): the media CDN origin (MEDIA_CDN_BASE while MEDIA_STORAGE=spaces) the snapshot's stored
+   * `/files/t<id>/…` paths are linked through — images, the logo and favicon, the gallery's full images, Markdown
+   * images, og:image / twitter:image, JSON-LD — and the live CSP's img-src gains its origin. Omitted / null =
+   * same-origin `/files/…`: the output of before Phase 5, byte for byte.
+   */
+  mediaBase?: string | null;
 }
 
 /** ecms-site: a published page of a center site. */
@@ -137,8 +144,8 @@ export function renderCenterView(input: CenterViewRenderInput): RenderResult {
 const BASE_HEADERS = { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } as const;
 
 /** A live page's headers; an `http:` origin (development: ecms-site answers the Host as requested) drops the upgrade. */
-function liveHeaders(ctx: Pick<CenterCtx, 'needs' | 'origin'>, noindex: boolean): Record<string, string> {
-  const needs: CspNeeds = { ...ctx.needs, plainHttp: /^http:\/\//i.test(ctx.origin) };
+function liveHeaders(ctx: Pick<CenterCtx, 'needs' | 'origin' | 'mediaBase'>, noindex: boolean): Record<string, string> {
+  const needs: CspNeeds = { ...ctx.needs, plainHttp: /^http:\/\//i.test(ctx.origin), mediaOrigin: ctx.mediaBase };
   const h: Record<string, string> = {
     ...BASE_HEADERS, 'Content-Security-Policy': buildCsp('site', needs), 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Cache-Control': 'public, max-age=0, must-revalidate',
   };
@@ -156,7 +163,7 @@ function contextOf(input: CenterRenderBase & { preview: boolean }, m: CenterMode
   return {
     lang: input.lang, preview: input.preview, origin: input.origin.replace(/\/+$/, ''), path: input.path, query: input.query ?? {}, tracking: input.tracking ?? {},
     m, page, name: tlOr(m.name, input.lang) || m.slug, platformOrigin: input.platformOrigin ?? 'https://ecms.tadreb.live',
-    needs: {}, h1: false, jsonLd: [], forms: false,
+    needs: {}, h1: false, jsonLd: [], forms: false, mediaBase: input.mediaBase?.trim().replace(/\/+$/, '') || null,
   };
 }
 

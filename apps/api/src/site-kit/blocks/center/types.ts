@@ -32,6 +32,8 @@ export interface CenterCtx {
   jsonLd: Record<string, unknown>[];
   /** the page holds an inquiry form (site.js wires it) */
   forms: boolean;
+  /** the media CDN origin stored `/files/…` paths are linked through (Phase 5); null = same-origin, as before */
+  mediaBase: string | null;
 }
 
 export interface CenterBlockArgs<T extends CenterBlockType> {

@@ -4,6 +4,7 @@
  * images (srcset / sizes / intrinsic size / lazy; only the center's own files), the initials avatar.
  */
 import { CENTER_BLOCKS, SITE_PATHS, matchesAnyPath, type BlockDef, type CenterBlockType, type L, type Lang, type SiteLink, type SiteMediaRef } from '@ecms/shared';
+import { mediaSrc } from '../../context.js';
 import { attrs, html, type HtmlValue, type SafeHtml } from '../../html.js';
 import { tl } from '../../i18n.js';
 import { numText } from '../../num.js';
@@ -114,8 +115,8 @@ export function image(ctx: CenterCtx, ref: SiteMediaRef | { mediaId: number; alt
   if (!m) return html``;
   const variants = [...m.variants].sort((a, b) => a.w - b.w);
   if (!variants.length) return html``;
-  const src = (variants.find((v) => v.w >= 1280) ?? variants[variants.length - 1]!).path;
-  const srcset = variants.map((v) => `${v.path} ${v.w}w`).join(', ');
+  const src = mediaSrc(ctx, (variants.find((v) => v.w >= 1280) ?? variants[variants.length - 1]!).path);
+  const srcset = variants.map((v) => `${mediaSrc(ctx, v.path)} ${v.w}w`).join(', ');
   const alt = tl(ref.alt, ctx.lang) || tl(m.alt, ctx.lang) || o.alt || '';
   const focal = m.focal ? `object-position:${Math.round(m.focal.x * 100)}% ${Math.round(m.focal.y * 100)}%` : null;
   return html`<img${attrs({
@@ -124,14 +125,14 @@ export function image(ctx: CenterCtx, ref: SiteMediaRef | { mediaId: number; alt
   })}>`;
 }
 
-/** The largest variant of a media item (the lightbox's full image), or null. */
+/** The stored path of the largest variant of a media item (the lightbox's full image: written out through mediaSrc), or null. */
 export function largestSrc(ctx: CenterCtx, mediaId: number): string | null {
   const m = ctx.m.media.get(mediaId);
   if (!m?.variants.length) return null;
   return [...m.variants].sort((a, b) => b.w - a.w)[0]!.path;
 }
 
-/** The public path of the OG image (the 1200×630 JPEG variant) of a media id. */
+/** The stored path of the OG image (the 1200×630 JPEG variant) of a media id (written out through mediaUrl). */
 export function ogImage(ctx: CenterCtx, mediaId: number | null | undefined): { path: string; width: number; height: number } | null {
   const og = mediaId ? ctx.m.media.get(mediaId)?.ogVariant : null;
   if (!og) return null;

@@ -106,7 +106,7 @@ export function teacherView(ctx: CenterCtx, t: PublicTeacher): CenterViewResult 
     t.yearsExperience ? html`<p class="meta meta-i">${icon('award')}<span>${experienceText(t.yearsExperience, lang)}</span></p>` : ''}${
     quals.length ? html`<div><p class="label">${CT.qualifications[lang]}</p><ul class="checks" role="list">${quals.map((q) => html`<li>${numText(q)}</li>`)}</ul></div>` : ''}</aside>`;
   const body = html`<div class="detail-main">${bio ? html`<h2 class="s-title"><span class="mark" aria-hidden="true"></span><span>${CT.aboutTeacher[lang]}</span></h2><div class="prose">${
-    markdown(bio, lang, { idPrefix: `bio-`, imageSize: mediaSizeOf(ctx) })}</div>` : ''}${
+    markdown(bio, lang, { idPrefix: `bio-`, imageSize: mediaSizeOf(ctx), mediaBase: ctx.mediaBase })}</div>` : ''}${
     courses.length ? html`<h2 class="s-title"><span class="mark" aria-hidden="true"></span><span>${CT.teacherCourses[lang]}</span></h2><ul class="cards cards-2" role="list">${courses.map((c) => courseCard(ctx, c, true, { media: false }))}</ul>` : ''}</div>`;
   const main = html`${pageHead(ctx, name, headline, crumbs)}<section class="band band-surface c-detail" aria-label="${ct('profileOf', lang, { name })}"><div class="wrap detail-grid detail-grid-teacher">${aside}${body}</div></section>`;
   const url = ctx.origin + path;

@@ -1,12 +1,13 @@
 /**
  * The `<head>` SEO of a page (docs/SAAS-DESIGN.md §1.5): `<title>` and description per language, `rel=canonical` (the
  * public path, never the query), `hreflang` ar-EG / en / x-default ONLY when both languages are offered and complete,
- * Open Graph and Twitter cards with the 1200×630 JPEG variant, the allowlisted verification tags, noindex.
+ * Open Graph and Twitter cards with the 1200×630 JPEG variant (an absolute URL: the media CDN's while the media live
+ * on Spaces, else the site's own), the allowlisted verification tags, noindex.
  */
 import { HREFLANG, OG_IMAGE, VERIFICATION_META_NAMES, VERIFICATION_VALUE_RE, missingRequired, parseSection, seoTitle, type Lang, type SitePageDoc } from '@ecms/shared';
 import { attrs, html, join, type SafeHtml } from './html.js';
 import { fill, tl } from './i18n.js';
-import { ogImage, type RenderCtx } from './context.js';
+import { mediaUrl, ogImage, type RenderCtx } from './context.js';
 
 export interface HeadSeo {
   /** the page's own title ('' = the site name alone) */
@@ -61,11 +62,11 @@ export function headSeo(ctx: RenderCtx, s: HeadSeo): SafeHtml {
     description ? html`<meta property="og:description" content="${description}">` : '',
     html`<meta property="og:url" content="${canonical}">`,
     html`<meta property="og:locale" content="${lang === 'ar' ? 'ar_EG' : 'en_US'}">`,
-    og ? html`<meta property="og:image" content="${origin + og.path}"><meta property="og:image:type" content="${OG_IMAGE.mime}"><meta property="og:image:width" content="${og.width}"><meta property="og:image:height" content="${og.height}">` : '',
+    og ? html`<meta property="og:image" content="${mediaUrl(ctx, og.path)}"><meta property="og:image:type" content="${OG_IMAGE.mime}"><meta property="og:image:width" content="${og.width}"><meta property="og:image:height" content="${og.height}">` : '',
     html`<meta name="twitter:card" content="${og ? 'summary_large_image' : 'summary'}">`,
     html`<meta name="twitter:title" content="${title}">`,
     description ? html`<meta name="twitter:description" content="${description}">` : '',
-    og ? html`<meta name="twitter:image" content="${origin + og.path}">` : '',
+    og ? html`<meta name="twitter:image" content="${mediaUrl(ctx, og.path)}">` : '',
   ]);
   const verification = Object.entries(ctx.globals.seoDefaults?.verification ?? {})
     .filter(([name, value]) => (VERIFICATION_META_NAMES as readonly string[]).includes(name) && VERIFICATION_VALUE_RE.test(value))

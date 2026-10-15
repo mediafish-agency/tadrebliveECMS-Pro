@@ -5,7 +5,8 @@
  * links), `breaks: false` (a newline inside a paragraph is a space), `typographer: false` — and adds the site's rules:
  *  - links only to targets `isSafeHref` accepts (javascript:, data:, http:, protocol-relative … render as plain text),
  *    same-site paths localized for the English site, external ones with rel="noopener";
- *  - images only from uploaded files (`isAllowedImageSrc`: `/files/…`); anything else renders its alt text;
+ *  - images only from uploaded files (`isAllowedImageSrc`: `/files/…`); anything else renders its alt text; an allowed
+ *    one is linked through `mediaBase` when the page has one (the media CDN, Phase 5);
  *  - the body's highest heading becomes `h2` (the page owns its `h1`) and the others keep their distance (the outline
  *    never skips a level); h2 / h3 get ids for the table of contents;
  *  - a blockquote whose first line is `[!info]` / `[!tip]` / `[!warning]` is a callout;
@@ -18,7 +19,7 @@
  * linear-time drop-in for the subset the CMS editor offers (MARKDOWN_TOOLBAR) and the seeded posts use, and the only
  * place to change if it ever becomes one.
  */
-import { CALLOUT_RE, isAllowedImageSrc, type Lang } from '@ecms/shared';
+import { CALLOUT_RE, isAllowedImageSrc, mediaHref, type Lang } from '@ecms/shared';
 import { attrs, html, join, trusted, type SafeHtml } from './html.js';
 import { t } from './i18n.js';
 import { numText } from './num.js';
@@ -30,6 +31,11 @@ export interface MarkdownOptions {
   idPrefix?: string;
   /** the intrinsic size of an uploaded image (`/files/…`), when known (no layout shift) */
   imageSize?: (src: string) => { width: number; height: number } | null;
+  /**
+   * the media CDN an allowed image (`/files/…`) is linked through (Phase 5, the page's mediaBase); the allow-list and the
+   * size lookup keep the relative path; null / absent = the path as written
+   */
+  mediaBase?: string | null;
 }
 
 export interface MarkdownHeading {
@@ -360,7 +366,7 @@ class Inline {
   private image(alt: string, src: string): SafeHtml {
     if (!isAllowedImageSrc(src)) return numText(alt);
     const size = this.opts.imageSize?.(src) ?? null;
-    return html`<img${attrs({ src, alt, width: size?.width, height: size?.height, loading: 'lazy', decoding: 'async' })}>`;
+    return html`<img${attrs({ src: mediaHref(src, this.opts.mediaBase), alt, width: size?.width, height: size?.height, loading: 'lazy', decoding: 'async' })}>`;
   }
 }
 

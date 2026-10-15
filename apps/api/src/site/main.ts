@@ -11,6 +11,7 @@
  * Contracts: @ecms/shared site/dto.ts (headers, SitePurgeRequest), site/paths.ts (SITE_INTERNAL_PATHS).
  */
 import { env } from '../config/env.js';
+import { mediaCdnBase } from '../core/storage/object-store.js';
 import { normalizeHost } from '../core/tenancy/host.js';
 import { deriveSiteKey } from '../site-kit/api.js';
 import { loadWebAssets, resolveWebDist } from './assets.js';
@@ -40,15 +41,18 @@ const html = new HtmlCache(e.SITE_CACHE_MB * 1024 * 1024);
 const payloads = new PayloadCache();
 const platformHost = normalizeHost(e.PLATFORM_HOST) ?? e.PLATFORM_HOST;
 const tenantBaseDomain = e.TENANT_BASE_DOMAIN.toLowerCase();
+// Phase 5: uploaded files linked through the media CDN while MEDIA_STORAGE=spaces (read once: a change is a restart)
+const mediaBase = mediaCdnBase();
+if (mediaBase) log('info', 'ecms-site: media linked through the CDN', { mediaBase });
 
 const server = createSiteServer({
   store, html, payloads, assets, siteKey,
   platformHost, tenantBaseDomain, production, devWebPort: e.DEV_WEB_PORT,
   devStatic: production ? null : { filesDir: e.FILES_DIR },
   limits: { signin: new WindowLimiter(20, 60_000), search: new WindowLimiter(30, 60_000) },
-  log,
+  log, mediaBase,
   // Phase 3: the center sites (S2); every failure there falls back to the SPA index (site/center-seam.ts)
-  center: createCenterSiteHandler({ pool, payloads, html, assets, production, platformHost, tenantBaseDomain, log }),
+  center: createCenterSiteHandler({ pool, payloads, html, assets, production, platformHost, tenantBaseDomain, log, mediaBase }),
 });
 
 /** Load until the DB answers (the port stays closed meanwhile), then keep polling the epoch. */

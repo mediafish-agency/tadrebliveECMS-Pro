@@ -63,6 +63,12 @@ interface SiteRenderBase {
   assets?: SiteAssetUrls;
   /** published posts and categories for the data-bound blocks (`blog-latest`, `help-search`); omitted = none */
   posts?: SitePostsView;
+  /**
+   * Phase 5 (S1 addition): the media CDN origin (MEDIA_CDN_BASE while MEDIA_STORAGE=spaces) the stored `/files/…` paths
+   * are linked through — images, srcset, Markdown images, og:image / twitter:image, JSON-LD — and the live CSP's img-src
+   * gains its origin. Omitted / null = same-origin `/files/…`: the output of before Phase 5, byte for byte.
+   */
+  mediaBase?: string | null;
 }
 
 /** ecms-site: a published page of the platform site. */
@@ -133,13 +139,13 @@ function contextOf(input: Omit<SiteRenderBase, 'page'> & { preview: boolean }, p
     lang: input.lang, preview: input.preview, origin: input.origin.replace(/\/+$/, ''), path: input.path, query: input.query ?? {}, tracking: input.tracking ?? {}, page,
     globals: input.globals, plans: input.plans, settings: input.settings, media: input.media, posts: input.posts ?? EMPTY_POSTS,
     product: input.settings.brand.productName[input.lang] || input.settings.brand.productName.ar || 'ECMS Pro',
-    needs: {}, h1: false, jsonLd: [], forms: false,
+    needs: {}, h1: false, jsonLd: [], forms: false, mediaBase: input.mediaBase?.trim().replace(/\/+$/, '') || null,
   };
 }
 
 function liveHeaders(ctx: RenderCtx, noindex: boolean): Record<string, string> {
   const headers: Record<string, string> = {
-    ...BASE_HEADERS, 'Content-Security-Policy': buildCsp('site', ctx.needs), 'Referrer-Policy': 'strict-origin-when-cross-origin',
+    ...BASE_HEADERS, 'Content-Security-Policy': buildCsp('site', { ...ctx.needs, mediaOrigin: ctx.mediaBase }), 'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Cache-Control': 'public, max-age=0, must-revalidate',
   };
   if (noindex) headers['X-Robots-Tag'] = 'noindex';
