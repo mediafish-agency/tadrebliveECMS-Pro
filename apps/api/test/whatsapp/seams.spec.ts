@@ -31,10 +31,10 @@ describe('the webhook path', () => {
     expect(isPublicPath('/api/public/wa/hook/')).toBe(false);
     expect(isPublicPath('/api/public/wa/hook')).toBe(false);
     expect(isPublicPath('/api/public/wa')).toBe(false);
-    expect(classifyRequest(`/api/public/wa/hook/${KEY}`, 'alnour.ecms.localhost', 'ecms.localhost')).toBe('public');
+    expect(classifyRequest(`/api/public/wa/hook/${KEY}`, 'center1.ecms.localhost', 'ecms.localhost')).toBe('public');
     expect(classifyRequest(`/api/public/wa/hook/${KEY}`, 'ecms.localhost', 'ecms.localhost')).toBe('public');
     for (const p of ['/api/public/health', '/api/public/collect', '/api/public/rum', '/api/public/billing/odoo-events', '/internal/tls-ask']) expect(isPublicPath(p), p).toBe(true);
-    expect(classifyRequest('/api/public/receipts/x', 'alnour.ecms.localhost', 'ecms.localhost')).toBe('tenant');
+    expect(classifyRequest('/api/public/receipts/x', 'center1.ecms.localhost', 'ecms.localhost')).toBe('tenant');
   });
 
   it('its key and Meta\'s verify token never reach a log line', () => {
