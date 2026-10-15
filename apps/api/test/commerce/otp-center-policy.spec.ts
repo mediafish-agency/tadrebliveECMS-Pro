@@ -63,8 +63,8 @@ describe('the body of a send', () => {
   });
 
   it('a login link: the payload carries it, the stored text masks its token', () => {
-    const url = 'https://alnour.ecms.tadreb.live/portal/login#t=k3J9xQ2vT8mN4pR6wZ1aBcD5eF7gH9iJ0kL2mN4oP6q';
-    expect(maskLoginToken(`الرابط:\n${url}\nلا تشاركه`)).toBe('الرابط:\nhttps://alnour.ecms.tadreb.live/portal/login#t=…\nلا تشاركه');
+    const url = 'https://m2center.ecms.tadreb.live/portal/login#t=k3J9xQ2vT8mN4pR6wZ1aBcD5eF7gH9iJ0kL2mN4oP6q';
+    expect(maskLoginToken(`الرابط:\n${url}\nلا تشاركه`)).toBe('الرابط:\nhttps://m2center.ecms.tadreb.live/portal/login#t=…\nلا تشاركه');
     const closed = chooseBody({ templateKind: 'portal_link', vars: { center: 'مركز النور', link: url }, freeText: url, windowOpen: false, redact: maskLoginToken });
     expect(JSON.stringify(closed.payload)).toContain(url);
     expect(closed.body).not.toContain('k3J9xQ2v');
