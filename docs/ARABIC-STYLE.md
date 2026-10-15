@@ -234,6 +234,28 @@ Example from the owner: «رقم المحمول». Not the Gulf «رقم الج�
 | SMS when WhatsApp cannot deliver (center setting) | الإرسال برسالة نصية عند تعذّر واتساب | SMS fallback، رسالة SMS |
 | The guardian's own masked number | «رقم المحمول: 010****5678» | |
 | The child switcher (the portal's home: the students this number sees) | الطلاب (never «أبنائي»: a student signs in too; «بطاقة الطالب» stays the printed card) | ولادي، العيال |
+| The center's own WhatsApp Business number (Phase 5: settings section, notices) | واتساب للأعمال («ربط رقم المركز على واتساب للأعمال») | واتساب بيزنس، الـ API |
+| The WhatsApp inbox (menu, page title) / one conversation / a reply | محادثات واتساب («المحادثات» in a sentence) / المحادثة / الرد | الشات، الإنبوكس، الدردشة |
+| Sending through the center's number at once (vs. opening WhatsApp) | الإرسال المباشر («تم الإرسال مباشرة») | الإرسال عبر الـ API |
+| A sent message's status | تم الإرسال، تم التسليم، تمت القراءة، تعذّر الإرسال، قيد الإرسال | اتبعتت، وصلت، اتقرت |
+| The 24-hour reply window | نافذة الرد («نافذة الرد مفتوحة حتى {{time}}» / «انتهت نافذة الرد») | الـ 24 ساعة |
+| A Meta message template / submit / refresh | قالب الرسالة، القوالب / «إرسال القوالب للمراجعة» / «تحديث الحالة» | التمبلت |
+| Template statuses | لم يُرسل بعد، قيد المراجعة، معتمد، مرفوض، متوقف مؤقتًا، معطّل | بندنج، أبروفد |
+| Meta credentials | رمز الوصول (الدائم)، المفتاح السري للتطبيق، معرّف الرقم، معرّف حساب واتساب للأعمال، معرّف التطبيق | التوكن، السيكرت، الآي دي |
+| Webhook / its automatic setup / its verify token / verified | الاستقبال / «ضبط الاستقبال تلقائيًا» / رمز التحقق من الاستقبال / «تم التحقق» | الويب هوك |
+| Register the number on the Cloud API (two-step PIN) | تسجيل الرقم (رمز PIN) | |
+| Connect / disconnect the number | ربط الرقم / إلغاء الربط | |
+| Paused by Meta (token or account refused) | متوقف مؤقتًا («توقف الإرسال المباشر عبر واتساب للأعمال») | موقوف (that is a student status) |
+| A number that asked to stop messages (opt-out) / allow again | «إيقاف الرسائل لهذا الرقم» / «السماح بالرسائل مرة أخرى»; the contact's keyword «إيقاف» | بلوك، حظر |
+| Assign / unassign / the inbox filters | إسناد / إلغاء الإسناد / الكل، غير المقروءة، المسندة إليّ، غير المسندة، المغلقة | |
+| Close / reopen / delete a conversation | إغلاق المحادثة / إعادة فتح المحادثة / حذف المحادثة | |
+| Automatic sends (center toggles) / their delay | الإرسال التلقائي / «بعد {{n}} دقيقة» | الأوتو |
+| The daily cap of direct messages / sent today | الحد اليومي للرسائل المباشرة / «المرسلة اليوم: {{n}}» | |
+| Meta's quality rating / messaging limit | تقييم الجودة / حد المراسلة | الكواليتي، التير |
+| Read receipts (center setting) | إشعارات القراءة | علامة الصح الزرقاء |
+| An inbound message type ECMS cannot show | «رسالة من نوع غير مدعوم» | |
+| The processor notice of WhatsApp Business | إشعار معالجة بيانات واتساب للأعمال («قبول الإشعار») | |
+| Media storage / the CDN (Phase 5 operations) | مساحة تخزين الملفات / شبكة توصيل المحتوى (CDN) | البكت، السبيسز |
 
 When a term is missing here, choose the word an Egyptian ministry or school letter would use. Report the choice so that it can be added to this glossary.
 
