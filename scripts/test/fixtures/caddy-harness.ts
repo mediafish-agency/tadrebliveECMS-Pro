@@ -40,8 +40,19 @@ export function withCenters(src: string, word: CenterWord): string {
 /** The production arguments of `(prod)`, in the order of caddy/common.caddy. */
 export const PROD_ARGS = ['127.0.0.1:3000', '127.0.0.1:3001', '/srv/ecms/current/web', '/var/lib/ecms/files', '/srv/ecms/downloads', '/etc/caddy/caddy/static'];
 export const PROD_LINE = `import {args[0]} ${PROD_ARGS.join(' ')}`;
-/** The SPA's CSP: common.caddy's `?` default (ecms-site's fallback answers and Caddy's own fail-open carry it). */
+/**
+ * The SPA's CSP: common.caddy's `?` default (ecms-site's fallback answers and Caddy's own fail-open carry it) — as
+ * before Phase 5 while ECMS_MEDIA_ORIGIN is unset or empty (its `@spaCspPlain` branch).
+ */
 export const SPA_CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'";
+/** The SPA's CSP with the media CDN's origin in img-src (ECMS_MEDIA_ORIGIN set: the `@spaCspMedia` branch; Phase 5). */
+export const spaCspWith = (origin: string): string => SPA_CSP.replace("img-src 'self' data: blob:", `img-src 'self' data: blob: ${origin}`);
+/** A snippet's `header @<matcher> [?]Content-Security-Policy "…"` value. */
+export function cspOf(text: string, matcher: string): string {
+  const m = new RegExp(`^\\s*header @${matcher} \\??Content-Security-Policy "([^"]+)"$`, 'm').exec(text);
+  if (!m) throw new Error(`no header @${matcher} Content-Security-Policy`);
+  return m[1]!;
+}
 
 /** A snippet's body, from whichever file defines it. */
 export function snippet(name: string): string {
@@ -82,8 +93,14 @@ export function findCaddy(): string | null {
 }
 export const CADDY = findCaddy();
 
-/** Caddy keeps its state (autosave, storage) under XDG dirs: the temp dir's, never the developer's home. */
-export const caddyEnv = (dir: string) => ({ ...process.env, XDG_DATA_HOME: join(dir, 'xdg-data'), XDG_CONFIG_HOME: join(dir, 'xdg-config') });
+/**
+ * Caddy keeps its state (autosave, storage) under XDG dirs: the temp dir's, never the developer's home. The media CDN
+ * variables (/etc/caddy/caddy.env in production, Phase 5) are unset unless `extra` sets them.
+ */
+export const caddyEnv = (dir: string, extra: Record<string, string> = {}) => {
+  const { ECMS_MEDIA_ORIGIN: _o, ECMS_MEDIA_CDN: _c, ...outer } = process.env;
+  return { ...outer, XDG_DATA_HOME: join(dir, 'xdg-data'), XDG_CONFIG_HOME: join(dir, 'xdg-config'), ...extra };
+};
 
 export function freePort(): Promise<number> {
   return new Promise((ok, fail) => {
@@ -178,9 +195,9 @@ export interface Running {
   admin: number;
   proc: ChildProcess;
 }
-export async function runCaddy(dir: string, caddyfile: string, port: number, admin: number, readyHost = 'ecms.localhost'): Promise<Running> {
+export async function runCaddy(dir: string, caddyfile: string, port: number, admin: number, readyHost = 'ecms.localhost', env: Record<string, string> = {}): Promise<Running> {
   writeConfDir(dir, caddyfile);
-  const proc = spawn(CADDY!, ['run', '--config', join(dir, 'Caddyfile'), '--adapter', 'caddyfile'], { stdio: 'ignore', env: caddyEnv(dir) });
+  const proc = spawn(CADDY!, ['run', '--config', join(dir, 'Caddyfile'), '--adapter', 'caddyfile'], { stdio: 'ignore', env: caddyEnv(dir, env) });
   await waitFor(async () => (await get(port, readyHost, '/api/public/health').catch(() => ({ status: 0 }))).status > 0);
   return { dir, port, admin, proc };
 }
@@ -199,9 +216,9 @@ export interface Adapted {
   logging?: unknown;
 }
 /** `caddy adapt` of a Caddyfile written into `dir` (with the snippet directory next to it). */
-export function adapt(dir: string, caddyfile: string): Adapted {
+export function adapt(dir: string, caddyfile: string, env: Record<string, string> = {}): Adapted {
   writeConfDir(dir, caddyfile);
-  return JSON.parse(execFileSync(CADDY!, ['adapt', '--config', join(dir, 'Caddyfile'), '--adapter', 'caddyfile'], { encoding: 'utf8', env: caddyEnv(dir) })) as Adapted;
+  return JSON.parse(execFileSync(CADDY!, ['adapt', '--config', join(dir, 'Caddyfile'), '--adapter', 'caddyfile'], { encoding: 'utf8', env: caddyEnv(dir, env) })) as Adapted;
 }
 
 /** The :443 server's top-level route of `host` (null: the catch-all, i.e. the centers' block). */
@@ -232,6 +249,27 @@ export function hostRoutes(cfg: Adapted, host: string | null, errors = false): s
   };
   if (top) walk(top, '');
   return lines;
+}
+
+/**
+ * Phase 5: the SPA's CSP is a pair of `?` defaults, one per state of ECMS_MEDIA_ORIGIN (/etc/caddy/caddy.env). Unset — as
+ * in every comparison with Release 0 — the plain one applies: Release 0's very directive, now under a matcher that is
+ * always true, and so out of the route Caddy merges a host's unmatched header directives into. The markers of those
+ * routes (left out of a route-by-route comparison), and the check that they still give Release 0's headers: the merged
+ * route plus the plain CSP is Release 0's merged route.
+ */
+export const SPA_HEADER_MARKERS = ['"Content-Security-Policy":["default-src \'self\'; img-src', '"Referrer-Policy":["strict-origin"]'] as const;
+export function expectSpaHeadersAsRelease0(r0: string[], now: string[], what: string): void {
+  type Route = { match?: { expression?: { expr: string; name: string } }[]; handle: unknown[] };
+  const tops = (lines: string[], m: string) => lines.filter((l) => !l.startsWith(' ') && l.includes(m)).map((l) => JSON.parse(l) as Route);
+  const [cspRule, headersRule] = SPA_HEADER_MARKERS;
+  const r0Headers = tops(r0, headersRule);
+  const nowHeaders = tops(now, headersRule);
+  const nowCsp = tops(now, cspRule);
+  expect(r0Headers, what).toHaveLength(1);
+  expect(nowHeaders, what).toHaveLength(1);
+  expect(nowCsp.map((r) => r.match?.[0]?.expression), what).toEqual([{ expr: '"" != ""', name: 'spaCspMedia' }, { expr: '"" == ""', name: 'spaCspPlain' }]);
+  expect({ handle: [...nowHeaders[0]!.handle, ...nowCsp[1]!.handle] }, what).toEqual(r0Headers[0]);
 }
 
 /** `lines` without the top-level routes that mention one of `markers`, and their sub-routes. */

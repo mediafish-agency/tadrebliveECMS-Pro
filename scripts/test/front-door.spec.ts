@@ -22,7 +22,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const ROOT = resolve(__dirname, '../..');
 const RUN = join(ROOT, 'deploy/local-caddy/run.sh');
-const PROD_CSP = /^\theader \?Content-Security-Policy "([^"]+)"$/m.exec(readFileSync(join(ROOT, 'deploy/caddy/common.caddy'), 'utf8'))![1]!;
+// the SPA's CSP as the door serves it: common.caddy's `@spaCspPlain` default (run.sh leaves ECMS_MEDIA_ORIGIN empty unless
+// a run sets it: Phase 5's media CDN)
+const PROD_CSP = /^\theader @spaCspPlain \?Content-Security-Policy "([^"]+)"$/m.exec(readFileSync(join(ROOT, 'deploy/caddy/common.caddy'), 'utf8'))![1]!;
 /** The centers' state production ships (deploy/Caddyfile's `(centers)`): the door's default. */
 const PROD_CENTERS = /^\(centers\) \{\n\timport prod (center_site|center)\n\}$/m.exec(readFileSync(join(ROOT, 'deploy/Caddyfile'), 'utf8'))![1] as 'center' | 'center_site';
 

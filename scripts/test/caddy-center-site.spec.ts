@@ -41,12 +41,13 @@ import { WindowLimiter } from '../../apps/api/src/site/limiter.js';
 import { createSiteHandler } from '../../apps/api/src/site/server.js';
 import { SiteStore, type SiteSource } from '../../apps/api/src/site/store.js';
 import {
-  CADDY, CADDYFILE, COMMITTED_CENTERS, LOCAL_CADDYFILE, ROOT, SNIPPETS, SPA_CSP, adapt, freePort, get, hostRoutes, localCaddyfile, matcherPaths, runCaddy,
+  CADDY, CADDYFILE, COMMITTED_CENTERS, LOCAL_CADDYFILE, ROOT, SNIPPETS, SPA_CSP, SPA_HEADER_MARKERS, adapt, cspOf, expectSpaHeadersAsRelease0, freePort, get, hostRoutes, localCaddyfile, matcherPaths, runCaddy,
   sample, siteBlocks, snippet, spaRoutePaths, waitFor, withCenters, withoutRoutes, type Reply,
 } from './fixtures/caddy-harness.js';
 
 const CENTER_SNIPPET = SNIPPETS.get('center.caddy')!;
-const COMMON_SPA_CSP = /^\theader \?Content-Security-Policy "([^"]+)"$/m.exec(SNIPPETS.get('common.caddy')!)![1]!;
+// the SPA's CSP while ECMS_MEDIA_ORIGIN is unset (common.caddy's `@spaCspPlain` default; Phase 5 adds the media CDN's)
+const COMMON_SPA_CSP = cspOf(SNIPPETS.get('common.caddy')!, 'spaCspPlain');
 
 describe('center hosts, Phase 3: the routing contract (static)', () => {
   it('SITE_PATHS never shadow a route of the SPA (only `/` is shared: the fail-open fallback answers it)', () => {
@@ -677,12 +678,15 @@ describe.skipIf(!CADDY)('center hosts on a real Caddy: center (the switch off) a
     // rules that change no answer of Release 0's paths (caddy.spec.ts compares the switch-off state the same way)
     const unchanged = ['"path":["/__site/*"]', '"name":"siteInternalAsSent"', '"name":"tokenReferer"',
       // Phase 4 (Q4-B2): /portal is a path Release 0 never had (caddy.spec.ts checks them present now, absent then)
-      '"/portal/*"', '"/portal/login*"', '"name":"portalLoginReferer"'];
+      '"/portal/*"', '"/portal/login*"', '"name":"portalLoginReferer"',
+      // Phase 5: the SPA's CSP pair (one per state of ECMS_MEDIA_ORIGIN), checked apart below
+      ...SPA_HEADER_MARKERS];
     const added = ['"/sitemap.xml"', '"path":["/__preview/*"]', '"path":["/media/*"]', '"path":["/files/*"]', '"/center.css"'];
     const center = hostRoutes(on, null);
     for (const m of added) expect(center.join('\n'), m).toContain(m);
     expect(center.join('\n')).not.toContain('"path":["/robots.txt"]'); // the site's now
     expect(withoutRoutes(center, [...unchanged, ...added])).toEqual(withoutRoutes(hostRoutes(r0, null), [...unchanged, '"path":["/robots.txt"]']));
+    expectSpaHeadersAsRelease0(hostRoutes(r0, null), center, 'centers');
     // the site route: SITE_PATHS, marked, to ecms-site, after every other rule but the SPA's catch-all
     const top = center.filter((l) => !l.startsWith(' '));
     const siteRoute = top.findIndex((l) => l.includes('"/sitemap.xml"'));
