@@ -403,7 +403,7 @@ test.describe('A. the staff screens (the stand-in API)', () => {
     // taken off again (asked first): the rest of part A answers the boot itself; the last test needs the real one empty
     await page.getByRole('button', { name: /إزالة|Remove/ }).first().click();
     await page.getByTestId(TID.admin.settingsSave).click();
-    await page.getByTestId('wa-console-confirm').click();
+    await page.getByTestId(WA_TID.consoleConfirm).click();
     await expect.poll(async () => (await owner.get<{ value: WhatsappPlatformSetting }>(API.platform.settings('whatsapp'))).value.tenantIds).not.toContain(center.tenantId);
     expect(w.errors).toEqual([]);
     await done(ctx);
@@ -504,7 +504,7 @@ test.describe('A. the staff screens (the stand-in API)', () => {
     await page.getByTestId(WA_TID.field('autoAbsenceDelayMin')).fill('20');
     await page.getByTestId(WA_TID.field('dailyCap')).fill('300');
     await page.getByTestId(WA_TID.save).click();
-    await page.getByTestId('wa-confirm-enable').click();
+    await page.getByTestId(WA_TID.confirmEnable).click();
     await expect(state).toHaveAttribute('data-conn', 'on');
     expect(m.calls.filter((c) => c.method === 'PUT').at(-1)!.body).toEqual({ enabled: true, autoAbsence: true, autoAbsenceDelayMin: 20, dailyCap: 300 });
     expect(m.bootCalls).toBeGreaterThan(bootsBefore);
@@ -545,7 +545,7 @@ test.describe('A. the staff screens (the stand-in API)', () => {
     await page.setViewportSize(WIDE);
     await shot(page, 'section-paused-1440');
     await page.getByTestId(`${WA_TID.disconnect}-paused`).click();
-    await page.getByTestId('wa-disconnect-ok').click();
+    await page.getByTestId(WA_TID.disconnectOk).click();
     await expect(page.getByTestId(`${WA_TID.section}-state`)).toHaveAttribute('data-conn', 'notConfigured');
     expect(m.calls.some((c) => c.method === 'DELETE' && c.path === WA_PATHS.settings)).toBe(true);
     expect(w.errors).toEqual([]);
@@ -590,7 +590,7 @@ test.describe('A. the staff screens (the stand-in API)', () => {
 
     // 409 wa_recently_sent: «إرسال مرة أخرى» → the same send with force
     await send(900_001).click();
-    await page.getByTestId('wa-send-again').click();
+    await page.getByTestId(WA_TID.sendAgain).click();
     await expect(page.getByTestId(WA_TID.status(key(900_001)))).toContainText('قيد الإرسال');
     expect(sends(m).filter((c) => c.body['studentId'] === 900_001).map((c) => c.body['force'])).toEqual([undefined, true]);
 
@@ -765,7 +765,7 @@ test.describe('B. the real API and the fake Meta Graph (E2E_WA_API=1; for the in
     await page.getByTestId(WA_TID.acceptNotice).click();
     await page.getByTestId(WA_TID.enable).check();
     await page.getByTestId(WA_TID.save).click();
-    await page.getByTestId('wa-confirm-enable').click();
+    await page.getByTestId(WA_TID.confirmEnable).click();
     await expect(page.getByTestId(`${WA_TID.section}-state`)).toHaveAttribute('data-conn', 'on');
     // the one-click send itself needs a saved absence of this center (the attendance sheet): the integrator adds the
     // session / mark fixtures of e2e/helpers/attendance.ts here and expects WA_TID.status(key) to reach «تم التسليم».

@@ -232,7 +232,7 @@ export const WA_HELP_STEPS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'] as
  * The platform's help article with the full onboarding guide (docs/WHATSAPP.md, P's «the center's step-by-step Meta
  * onboarding guide in Arabic», published as a help post on the platform site).
  */
-export const WA_HELP_PATH = '/help/whatsapp-business';
+export const WA_HELP_PATH = '/help/messages/whatsapp-business';
 
 /* ------------------------------------------------------------------ the test */
 

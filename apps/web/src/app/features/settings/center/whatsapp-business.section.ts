@@ -661,7 +661,7 @@ export class WhatsappBusinessSection {
         title: this.i18n.t(on ? 'whatsapp.enable.confirmOnTitle' : 'whatsapp.enable.confirmOffTitle'),
         message: this.i18n.t(on ? 'whatsapp.enable.confirmOnMessage' : 'whatsapp.enable.confirmOffMessage'),
         confirmText: this.i18n.t(on ? 'whatsapp.enable.confirmOn' : 'whatsapp.enable.confirmOff'),
-        icon: on ? 'message-circle-more' : 'power-off', danger: !on, confirmTestId: 'wa-confirm-enable',
+        icon: on ? 'message-circle-more' : 'power-off', danger: !on, confirmTestId: WA_TID.confirmEnable,
       });
       if (!ok) return;
     }
@@ -698,7 +698,7 @@ export class WhatsappBusinessSection {
   async disconnect(): Promise<void> {
     const ok = await this.confirm.ask({
       title: this.i18n.t('whatsapp.disconnect.confirmTitle'), message: this.i18n.t('whatsapp.disconnect.confirmMessage'),
-      confirmText: this.i18n.t('whatsapp.disconnect.action'), danger: true, icon: 'unplug', confirmTestId: 'wa-disconnect-ok',
+      confirmText: this.i18n.t('whatsapp.disconnect.action'), danger: true, icon: 'unplug', confirmTestId: WA_TID.disconnectOk,
     });
     if (!ok) return;
     try {

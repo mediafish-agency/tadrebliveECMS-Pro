@@ -113,7 +113,7 @@ export class WaWebhookBlock {
   async rotate(): Promise<void> {
     const ok = await this.confirm.ask({
       title: this.i18n.t('whatsapp.webhook.rotateTitle'), message: this.i18n.t('whatsapp.webhook.rotateMessage'),
-      confirmText: this.i18n.t('whatsapp.webhook.rotate'), danger: true, icon: 'refresh-ccw', confirmTestId: 'wa-rotate-ok',
+      confirmText: this.i18n.t('whatsapp.webhook.rotate'), danger: true, icon: 'refresh-ccw', confirmTestId: WA_TID.rotateOk,
     });
     if (!ok) return;
     try {

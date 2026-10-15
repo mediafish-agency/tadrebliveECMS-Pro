@@ -457,8 +457,10 @@ export const WA_TID = {
   verifyToken: 'wa-verify-token', rotateHook: 'wa-rotate-hook', register: 'wa-register', disconnect: 'wa-disconnect', paused: 'wa-paused',
   templates: 'wa-templates', template: (kind: string) => `wa-template-${kind}`, templatesSubmit: 'wa-templates-submit', templatesSync: 'wa-templates-sync',
   toggle: (key: string) => `wa-toggle-${key}`, sentToday: 'wa-sent-today',
+  /** the confirmation dialogs' «تأكيد» buttons: «تفعيل» / «إيقاف», «إلغاء الربط», a new receiving link, «إرسال مرة أخرى» */
+  confirmEnable: 'wa-confirm-enable', disconnectOk: 'wa-disconnect-ok', rotateOk: 'wa-rotate-ok', sendAgain: 'wa-send-again',
   /** the send buttons' status chip (reminders, attendance sheet, exam messages, login link dialog) */
   status: (key: string) => `wa-status-${key}`,
   /** the platform console's availability section (key `whatsapp`) */
-  consoleSection: 'wa-console-section', consoleAll: 'wa-console-all', consoleTenants: 'wa-console-tenants',
+  consoleSection: 'wa-console-section', consoleAll: 'wa-console-all', consoleTenants: 'wa-console-tenants', consoleConfirm: 'wa-console-confirm',
 } as const;

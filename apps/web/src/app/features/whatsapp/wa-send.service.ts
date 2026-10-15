@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { TranslocoService } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import {
-  API, WA_ERRORS, waSendMode,
+  API, WA_ERRORS, WA_TID, waSendMode,
   type ReminderDeliveryResponse, type ReminderLastWa, type ReminderSendRequest, type ReminderSendResponse, type WaSendKind, type WaSendMode,
   type WaStatusEvent,
 } from '@ecms/shared';
@@ -223,7 +223,7 @@ export class WaSendService {
     try {
       again = await this.confirm.ask({
         title: this.i18n.t('whatsapp.send.recentTitle'), message, confirmText: this.i18n.t('whatsapp.send.again'), icon: 'message-circle',
-        confirmTestId: 'wa-send-again',
+        confirmTestId: WA_TID.sendAgain,
       });
     } finally {
       this.setBusy(item.key, false);

@@ -147,14 +147,14 @@ export class PlatformWhatsappSection {
     if (next.allCenters && !v.allCenters) {
       const ok = await this.confirm.ask({
         title: this.i18n.t('platform.settings.whatsapp.confirmAllTitle'), message: this.i18n.t('platform.settings.whatsapp.confirmAllMessage'),
-        confirmText: this.i18n.t('platform.settings.whatsapp.confirmAll'), icon: 'message-circle-more', confirmTestId: 'wa-console-confirm',
+        confirmText: this.i18n.t('platform.settings.whatsapp.confirmAll'), icon: 'message-circle-more', confirmTestId: WA_TID.consoleConfirm,
       });
       if (!ok) return;
     } else if (losses !== 'none') {
       const ok = await this.confirm.ask({
         title: this.i18n.t('platform.settings.whatsapp.confirmCloseTitle'),
         message: this.i18n.t(losses === 'all' ? 'platform.settings.whatsapp.confirmCloseAll' : 'platform.settings.whatsapp.confirmCloseSome'),
-        confirmText: this.i18n.t('platform.settings.whatsapp.confirmClose'), danger: true, icon: 'message-circle-off', confirmTestId: 'wa-console-confirm',
+        confirmText: this.i18n.t('platform.settings.whatsapp.confirmClose'), danger: true, icon: 'message-circle-off', confirmTestId: WA_TID.consoleConfirm,
       });
       if (!ok) return;
     }
