@@ -13,8 +13,8 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WA_TEMPLATE_SET, templateMessage, templateParams, type WaUtilityTemplateDef } from '@ecms/shared';
 import type { TenantConn } from '../../../src/db/types.js';
 import { notificationHub } from '../../../src/modules/notifications/hub.js';
-import { drainWaCenter } from '../../../src/whatsapp/core/wa-drain.js';
-import { resetPairSpacingForTests, waOutbox, type WaQueueMessageInput } from '../../../src/whatsapp/core/wa-outbox.js';
+import { drainWaCenter, registerWaPreSend } from '../../../src/whatsapp/core/wa-drain.js';
+import { pairWaitSec, resetPairSpacingForTests, waOutbox, type WaQueueMessageInput } from '../../../src/whatsapp/core/wa-outbox.js';
 import { waReady, waSendNow } from '../../../src/whatsapp/core/wa-send-direct.js';
 import { resetWaWakeForTests, setWaWakeEnabled } from '../../../src/whatsapp/core/wa-wake.js';
 import { FAKE_META_ACCOUNT as A } from '../../fakes/fake-meta-graph.js';
@@ -241,7 +241,9 @@ describe.skipIf(!w.up)('the outbox: pause, cap, spacing, the window', () => {
     await readyWithTemplates();
     const text = (body: string) => ({ type: 'text' as const, text: { body } });
     const alt = { body: 'نص القالب', templateKind: 'absence' as const, templateName: absence.name, templateLanguage: 'ar' };
-    await w.control('/__env', { windowErrors: 'sync' });
+    // no sent / delivered webhooks for the accepted sends: the only webhooks are the 131047 failures, so each count below
+    // waits for exactly the failure it names (an accepted send's late statuses raced those counts under load)
+    await w.control('/__env', { windowErrors: 'sync', autoStatuses: false });
     await queue({ key: 'chat:w1', kind: 'text', body: 'نص حر', payload: text('نص حر'), altPayload: tplPayload(), alt });
     // the same pass sends the template right after the refusal
     expect(await drain()).toMatchObject({ switched: 1, sent: 1 });
@@ -254,8 +256,9 @@ describe.skipIf(!w.up)('the outbox: pause, cap, spacing, the window', () => {
     await queue({ key: 'chat:w2', kind: 'text', body: 'نص حر', payload: text('نص حر'), altPayload: tplPayload(), alt, phone: '+201044444444' });
     const before = await eventsCount();
     expect((await drain()).sent).toBe(1);
-    await until(async () => (await eventsCount()) >= before + 1, 5000, 'the failed status');
+    await until(async () => (await eventsCount()) >= before + 1, 10_000, 'the failed status');
     // the template goes once the pair spacing allows (6 s after the free text Meta accepted)
+    expect(pairWaitSec(w.a.tenant.id, '+201044444444'), 'still inside the pair spacing').toBeGreaterThan(0);
     expect(await drain()).toMatchObject({ events: 1, deferred: 1, sent: 0 });
     resetPairSpacingForTests();
     await w.control('/__clock', { advanceMs: 7_000 });
@@ -269,9 +272,53 @@ describe.skipIf(!w.up)('the outbox: pause, cap, spacing, the window', () => {
     await queue({ key: 'chat:w3', kind: 'text', body: 'نص', payload: text('نص'), phone: '+201055555555' });
     const b2 = await eventsCount();
     await drain();
-    await until(async () => (await eventsCount()) >= b2 + 1, 5000, 'the failed status');
-    await drain();
+    await until(async () => (await eventsCount()) >= b2 + 1, 10_000, 'the failed status');
+    expect(await drain()).toMatchObject({ events: 1, switched: 0 });
     expect((await messages())[2]).toMatchObject({ status: 'failed', error_code: 131047 });
+    expect(await eventsCount()).toBe(b2 + 1);
+  });
+
+  it('the pre-send hook runs inside the drain before any row is claimed (only while the center may send); refresh re-renders / re-times a queued row; cancel fails its message with the reason', async () => {
+    await readyWithTemplates();
+    const q1 = await queue({ key: 'rem:hook' });
+    const seen: string[] = [];
+    const prev = registerWaPreSend(async (db) => {
+      // nothing of this pass is claimed yet: the hook may still re-render the row
+      seen.push(String((await rowsOf(w.a, sql`select status, lock_token from wa_outbox where id = ${q1.outboxId}`))[0]?.status));
+      expect(await waOutbox.refresh(db, q1.outboxId, {
+        payload: tplPayload(), altPayload: null, kind: 'template', body: 'نص محدث', templateKind: 'absence', templateName: absence.name, templateLanguage: 'ar',
+      })).toBe(true);
+    });
+    try {
+      expect(await drain()).toMatchObject({ sent: 1 });
+      expect(seen).toEqual(['queued']);
+      expect((await messages())[0]).toMatchObject({ body: 'نص محدث', status: 'accepted' });
+      registerWaPreSend(null);
+      // sent: no longer queued
+      expect(await waOutbox.refresh(w.a.conn, q1.outboxId, { payload: tplPayload(), kind: 'template', body: 'x' })).toBe(false);
+      // re-timed an hour later: not sent now
+      const q2 = await queue({ key: 'rem:later', phone: '+201044444444' });
+      expect(await waOutbox.refresh(w.a.conn, q2.outboxId, { payload: tplPayload(), kind: 'template', body: 'نص لاحق', dueAt: new Date(Date.now() + 3_600_000) })).toBe(true);
+      expect(await drain()).toMatchObject({ sent: 0 });
+      // cancelled with a reason: the row keeps it, the message fails with it; a second cancel / refresh does nothing
+      expect(await waOutbox.cancel(w.a.conn, q2.outboxId, 'skipped:test')).toBe(true);
+      expect(await waOutbox.cancel(w.a.conn, q2.outboxId, 'skipped:again')).toBe(false);
+      expect(await waOutbox.refresh(w.a.conn, q2.outboxId, { payload: tplPayload(), kind: 'template', body: 'x' })).toBe(false);
+      const q3 = await queue({ key: 'rem:plain', phone: '+201055555555' });
+      expect(await waOutbox.cancel(w.a.conn, q3.outboxId)).toBe(true);
+      const ob = await rowsOf(w.a, sql`select id, status, last_error from wa_outbox where id in (${q2.outboxId}, ${q3.outboxId}) order by id`);
+      expect(ob).toEqual([{ id: q2.outboxId, status: 'cancelled', last_error: 'skipped:test' }, { id: q3.outboxId, status: 'cancelled', last_error: null }]);
+      const ms = await messages();
+      expect(ms[1]).toMatchObject({ body: 'نص لاحق', status: 'failed', error_title: 'skipped:test' });
+      expect(ms[2]).toMatchObject({ status: 'failed', error_title: 'cancelled' });
+      // a center that may not send (billing_only) never runs the hook
+      registerWaPreSend(async () => void seen.push('locked'));
+      await queue({ key: 'rem:locked', phone: '+201066666666' });
+      expect(await drainWaCenter(w.a.conn, w.tenantA('billing_only'), { minGapMs: 0 })).toMatchObject({ skipped: 'locked', sent: 0 });
+      expect(seen).toEqual(['queued']);
+    } finally {
+      registerWaPreSend(prev);
+    }
   });
 
   it('an inactive center (not enabled) sends nothing; billing_only neither; waReady says link', async () => {

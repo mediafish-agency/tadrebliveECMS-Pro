@@ -182,13 +182,34 @@ export const waOutbox = {
     return { ...r, conversationId, messageId: msg!.id };
   },
 
-  /** Cancel a queued send (not one already sent / in flight); its message fails `cancelled`. */
-  async cancel(tx: TenantConn, outboxId: number): Promise<boolean> {
-    const r = await tx.execute(sql`with c as (update wa_outbox set status = 'cancelled', lease_until = null, lock_token = null, updated_at = now()
+  /** Cancel a queued send (not one already sent / in flight); its message fails with `reason` (default `cancelled`). */
+  async cancel(tx: TenantConn, outboxId: number, reason = 'cancelled'): Promise<boolean> {
+    const why = reason.slice(0, 120);
+    const r = await tx.execute(sql`with c as (update wa_outbox set status = 'cancelled', last_error = ${why === 'cancelled' ? null : why}, lease_until = null,
+        lock_token = null, updated_at = now()
         where id = ${outboxId} and status = 'queued' and lock_token is null returning message_id)
-      update wa_messages m set status = 'failed', status_rank = ${WA_STATUS_RANK.failed}, status_at = now(), error_title = 'cancelled'
+      update wa_messages m set status = 'failed', status_rank = ${WA_STATUS_RANK.failed}, status_at = now(), error_title = ${why}
       from c where m.id = c.message_id returning m.id`);
     return (r.rowCount ?? 0) > 0;
+  },
+
+  /**
+   * Re-render / re-time a QUEUED row nobody holds (M2's automatic sends: a marks edit, the re-check before the send): its
+   * payload, altPayload (+ how the message reads once it is sent), the message's text, and `dueAt` when given. Resolves
+   * false when the row is no longer queued (claimed, cancelled, sent).
+   */
+  async refresh(tx: TenantConn, outboxId: number, i: Pick<WaQueueMessageInput, 'payload' | 'altPayload' | 'alt' | 'dueAt' | 'kind' | 'body' | 'templateKind' | 'templateName' | 'templateLanguage'>): Promise<boolean> {
+    check({ idemKey: 'refresh', payload: i.payload, altPayload: i.altPayload });
+    const r = await first<{ message_id: number | null }>(tx, sql`update wa_outbox set payload = ${stored(i.payload)}::jsonb, alt_payload = ${stored(i.altPayload, i.alt)}::jsonb,
+        kind = ${i.payload.type}, due_at = coalesce(${i.dueAt ?? null}::timestamptz, due_at), updated_at = now()
+      where id = ${outboxId} and status = 'queued' and lock_token is null returning message_id`);
+    if (!r) return false;
+    if (r.message_id) {
+      await tx.execute(sql`update wa_messages set kind = ${i.kind}, body = ${i.body}, template_kind = ${i.templateKind ?? null}, template_name = ${i.templateName ?? null},
+          template_language = ${i.templateLanguage ?? null}
+        where id = ${r.message_id} and status = 'pending'`);
+    }
+    return true;
   },
 };
 

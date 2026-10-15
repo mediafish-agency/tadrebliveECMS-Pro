@@ -14,7 +14,7 @@ import { platformDb } from '../../../src/db/platform-db.js';
 import { runWithContext, type AuthUser, type ReqCtx } from '../../../src/core/tenancy/tenant-context.js';
 import type { TenantRecord } from '../../../src/db/types.js';
 import { resetPairSpacingForTests } from '../../../src/whatsapp/core/wa-outbox.js';
-import { drainWithAutoChecks } from '../../../src/whatsapp/send/wa-send.module.js';
+import { drainWaCenter } from '../../../src/whatsapp/core/index.js';
 
 export { connect, resetWa, rowsOf, sql, until, type Center, type WaWorld, type Who };
 
@@ -135,10 +135,10 @@ export async function approveTemplates(w: WaWorld, host: 'a' | 'b' = 'a'): Promi
   if (st.length !== 1 || st[0].status !== 'approved') throw new Error(`templates not approved: ${JSON.stringify(st)}`);
 }
 
-/** One pass of the center's worker as production runs it: the automatic sends' re-check, then M1's drain. */
+/** One pass of the center's worker as production runs it: M1's drain, whose pre-send hook is M2's re-check (WaSendModule registers it). */
 export function drain(c: Center, tenant?: TenantRecord) {
   resetPairSpacingForTests();
-  return drainWithAutoChecks(c.conn, tenant ?? c.tenant, { minGapMs: 0 });
+  return drainWaCenter(c.conn, tenant ?? c.tenant, { minGapMs: 0 });
 }
 
 /** Wait for the fake's status webhooks to be stored, then process them (a drain). */

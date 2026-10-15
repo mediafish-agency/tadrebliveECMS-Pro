@@ -31,6 +31,19 @@ import { registerWaDrainer } from './wa-wake.js';
 
 const log = new Logger('WaDrain');
 
+/**
+ * A check run right before a center's sends, inside the drain (serial per center: no send of this pass is claimed before
+ * it returns). M2 registers the automatic sends' re-check (whatsapp/send/wa-auto.ts waAutoPreSend); null = none.
+ */
+export type WaPreSend = (db: TenantConn, tenant: TenantRecord) => Promise<unknown>;
+let preSend: WaPreSend | null = null;
+/** Register (or clear) the pre-send check; returns the one it replaces. */
+export function registerWaPreSend(fn: WaPreSend | null): WaPreSend | null {
+  const prev = preSend;
+  preSend = fn;
+  return prev;
+}
+
 export const WA_DRAIN_BUDGET_MS = 60_000;
 export const WA_DRAIN_MAX_SENDS = 300;
 /** at most 10 messages a second per center */
@@ -187,7 +200,12 @@ export async function drainWaCenter(db: TenantConn, tenant: TenantRecord, o: WaD
     if (paused) out.skipped = 'paused';
     else if (!active) out.skipped = 'inactive';
     else if (locked) out.skipped = 'locked';
-    if (sendable) await sendLoop(db, tenant, c.creds, c.settings.dailyCap, o, out);
+    if (sendable) {
+      if (preSend) {
+        await preSend(db, tenant).catch((e: unknown) => log.warn({ msg: 'pre-send check failed', tenant: tenant.slug, err: e instanceof Error ? e.message.split('\n')[0] : String(e) }));
+      }
+      await sendLoop(db, tenant, c.creds, c.settings.dailyCap, o, out);
+    }
   }
   let next = out.paused ? WA_PAUSE_PROBE_MIN * 60_000 : await nextDueIn(db, sendable, mediaOk);
   const progressed = out.events + out.sent + out.failed + out.retried + out.inDoubt + out.switched + out.media + out.unknown + out.expired > 0;

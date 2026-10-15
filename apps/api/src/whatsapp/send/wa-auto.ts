@@ -17,15 +17,16 @@
  *   never a message already sent by hand. Rows are waOutbox.queueMessage (source `auto`, `ON CONFLICT (idem_key) DO
  *   NOTHING`): the message shows in the number's conversation as pending.
  *
- * RE-CHECK before the send — waAutoPreSend(db, tenant), run by the center's drain BEFORE M1's worker claims rows
- * (wa-send.module.ts wraps the registered drainer: M1 has no pre-send hook yet — the contract request in the M2 report).
+ * RE-CHECK before the send — waAutoPreSend(db, tenant), run by the center's drain BEFORE M1's worker claims rows (M1's
+ * pre-send hook: wa-send.module.ts registerWaPreSend).
  * Every queued `auto` row due within AUTO_CHECK_HORIZON_SEC is checked again against the data NOW: the toggle still on,
  * the template still approved, reminders.service.ts reminderRef (still absent and not covered / the session not
  * cancelled / the marks still there / the exam still published with a score), no send of that message logged since
  * (wa.me or API, failed ones ignored), the same number, not opted out. Valid → re-rendered from the current data (the
- * window decides text or template again) and its reminder_log row (channel `wa_api`, sent_by null) written; invalid →
- * cancelled with `skipped:<reason>` (wa_outbox.last_error, wa_messages.error_title). A row the pass could not check (a
- * database error, the time budget) is pushed AUTO_CHECK_POSTPONE_SEC later: never sent unchecked. While the center is
+ * window decides text or template again, M1's waOutbox.refresh) and its reminder_log row (channel `wa_api`, sent_by
+ * null) written; invalid → cancelled with `skipped:<reason>` (M1's waOutbox.cancel: wa_outbox.last_error,
+ * wa_messages.error_title). A row the pass could not check (a database error, the time budget) is pushed
+ * AUTO_CHECK_POSTPONE_SEC later: never sent unchecked. While the center is
  * locked or WhatsApp inactive nothing is checked: M1's worker sends nothing then and expires them after 24 hours.
  */
 import { HttpException, Logger } from '@nestjs/common';
@@ -99,25 +100,15 @@ async function alreadySent(conn: TenantConn, kind: ReminderKind, studentId: numb
   return r?.yes === true;
 }
 
-/** M1's stored form of an altPayload (wa-outbox.ts `stored`): the Graph body + how the message reads once it is sent. */
-const storedAlt = (b: WaBody): string | null => (b.altPayload ? JSON.stringify({ ...b.altPayload, _ecms: b.alt }) : null);
-
 /**
- * Re-render a QUEUED row (not claimed): its payload / altPayload / message text, and `dueAt` when given. Resolves false
- * when the row is no longer queued (claimed, cancelled, sent).
+ * Re-render a QUEUED row (not claimed) through M1's waOutbox.refresh: its payload / altPayload / message text, and
+ * `dueAt` when given. Resolves false when the row is no longer queued (claimed, cancelled, sent).
  */
-async function refreshQueued(tx: TenantConn, outboxId: number, messageId: number | null, b: WaBody, dueAt: Date | null): Promise<boolean> {
-  const r = await tx.execute(sql`update wa_outbox set payload = ${JSON.stringify(b.payload)}::jsonb, alt_payload = ${storedAlt(b)}::jsonb, kind = ${b.payload.type},
-      due_at = coalesce(${dueAt}::timestamptz, due_at), updated_at = now()
-    where id = ${outboxId} and status = 'queued' and lock_token is null`);
-  if (!r.rowCount) return false;
-  if (messageId) {
-    await tx.execute(sql`update wa_messages set kind = ${b.kind}, body = ${b.body}, template_kind = ${b.templateKind}, template_name = ${b.templateName},
-        template_language = ${b.templateLanguage}
-      where id = ${messageId} and status = 'pending'`);
-  }
-  return true;
-}
+const refreshQueued = (tx: TenantConn, outboxId: number, b: WaBody, dueAt: Date | null): Promise<boolean> =>
+  waOutbox.refresh(tx, outboxId, {
+    payload: b.payload, altPayload: b.altPayload, alt: b.alt, dueAt, kind: b.kind, body: b.body, templateKind: b.templateKind,
+    templateName: b.templateName, templateLanguage: b.templateLanguage,
+  });
 
 /* ------------------------------------------------------------------ queueing (the seams) */
 
@@ -163,7 +154,7 @@ async function queueOne(
     altPayload: body.altPayload, alt: body.alt, dueAt, studentId, ref: { kind, ...ref, auto: true }, interactive: false,
   }, q.tenant);
   if (r.created) return 'queued';
-  if (push && (await refreshQueued(tx, r.outboxId, r.messageId || null, body, dueAt))) return 'pushed';
+  if (push && (await refreshQueued(tx, r.outboxId, body, dueAt))) return 'pushed';
   return 'exists';
 }
 
@@ -266,7 +257,7 @@ async function recheck(db: TenantConn, tenant: TenantRecord, s: AutoSettings | n
   if (await optedOut(db, phone)) return 'opted_out';
   const body = await reminderBody(db, msg, phone);
   await db.transaction(async (tx) => {
-    if (!(await refreshQueued(tx as unknown as TenantConn, row.id, row.messageId, body, null))) return;
+    if (!(await refreshQueued(tx as unknown as TenantConn, row.id, body, null))) return;
     await tx.execute(sql`insert into reminder_log (kind, student_id, phone, message, ref, channel, sent_by, wa_message_id)
       select ${kind}, ${row.studentId}, ${phone}, ${body.body}, ${JSON.stringify(ref)}::jsonb, 'wa_api', null, ${row.messageId}
       where not exists (select 1 from reminder_log where wa_message_id = ${row.messageId})`);
@@ -274,15 +265,9 @@ async function recheck(db: TenantConn, tenant: TenantRecord, s: AutoSettings | n
   return null;
 }
 
-/** Cancel an automatic send that must not go (M1's cancel: the message fails), with its reason. */
+/** Cancel an automatic send that must not go (M1's cancel: the message fails with `skipped:<reason>`). */
 async function skip(db: TenantConn, row: AutoRow, reason: string): Promise<void> {
-  const why = `skipped:${reason}`.slice(0, 120);
-  await db.transaction(async (t) => {
-    const tx = t as unknown as TenantConn;
-    if (!(await waOutbox.cancel(tx, row.id))) return;
-    await tx.execute(sql`update wa_outbox set last_error = ${why} where id = ${row.id}`);
-    await tx.execute(sql`update wa_messages set error_title = ${why} where id = ${row.messageId}`);
-  });
+  await waOutbox.cancel(db, row.id, `skipped:${reason}`);
 }
 
 const errorCode = (e: HttpException): string => {
