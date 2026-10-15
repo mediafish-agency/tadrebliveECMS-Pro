@@ -82,10 +82,10 @@ export function sentAt(row: Pick<ExamSheetRow, 'lastSent'> | undefined, item: Ex
 
 /**
  * The send-next queue («إرسال للتالي»): every sendable message not sent yet, in sheet order (guardian first, then the
- * student), one tap each.
+ * student), one tap each. `skip` (Phase 5): messages left out altogether — a number that asked to stop messages.
  */
 export function examQueue(
-  sheet: ExamSheet | null, rows: ReadonlyMap<number, ExamWaRow>, local: ReadonlyMap<string, string>,
+  sheet: ExamSheet | null, rows: ReadonlyMap<number, ExamWaRow>, local: ReadonlyMap<string, string>, skip: (key: string) => boolean = () => false,
 ): { next: ExamWaItem | null; remaining: number; sent: number; blocked: number } {
   let next: ExamWaItem | null = null;
   let remaining = 0;
@@ -95,7 +95,7 @@ export function examQueue(
     const r = rows.get(row.studentId);
     if (!r) continue;
     for (const item of [r.guardian, r.student]) {
-      if (!item) continue;
+      if (!item || skip(item.key)) continue;
       if (sentAt(row, item, local)) sent++;
       else if (!item.link) blocked++;
       else {

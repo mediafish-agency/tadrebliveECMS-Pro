@@ -24,7 +24,7 @@
           @let d = store.draft(row.studentId);
           @let g = grade(row.studentId);
           @let problem = problemText(row.studentId);
-          @let w = wa().get(row.studentId);
+          @let w = waRows().get(row.studentId);
           <li class="row" [attr.data-testid]="TID.exam.row(row.studentId)" [class.is-absent]="d.absent" [class.has-problem]="!!problem"
               [class.unsaved]="store.dirty().has(row.studentId)">
             <div class="who">
@@ -70,19 +70,37 @@
                 @if (w.guardian; as gi) {
                   @if (gi.link) {
                     @let at = sentAt(row, gi);
-                    <a tuiButton appearance="flat" size="s" class="wa-link" [class.done]="!!at" [attr.data-sent]="at ? 'true' : null" [href]="gi.link" target="_blank" rel="noopener noreferrer"
-                       [iconStart]="at ? '@tui.message-circle-check' : '@tui.message-circle'" (click)="send(gi, $event)" (auxclick)="send(gi, $event)"
-                       [tuiHint]="at ? t('marks.exam.sheet.sentAt', { at: (at | appDate: 'datetime') }) : t('marks.exam.sheet.waGuardianHint')"
-                       [attr.data-testid]="TID.exam.waGuardian(row.studentId)">{{ t('marks.exam.sheet.waGuardian') }}</a>
+                    @if (wa.mode(gi) === 'api') {
+                      <button tuiButton type="button" appearance="flat" size="s" class="wa-link" [class.done]="!!at" [attr.data-sent]="at ? 'true' : null"
+                              [iconStart]="at ? '@tui.message-circle-check' : '@tui.message-circle'" [loading]="wa.busy(gi.key)" [disabled]="wa.isOptedOut(gi.key)"
+                              (click)="sendDirect(gi)" data-mode="api"
+                              [tuiHint]="at ? t('marks.exam.sheet.sentAt', { at: (at | appDate: 'datetime') }) : t('marks.exam.sheet.waGuardianHint')"
+                              [attr.data-testid]="TID.exam.waGuardian(row.studentId)">{{ t('marks.exam.sheet.waGuardian') }}</button>
+                    } @else {
+                      <a tuiButton appearance="flat" size="s" class="wa-link" [class.done]="!!at" [attr.data-sent]="at ? 'true' : null" [href]="gi.link" target="_blank" rel="noopener noreferrer"
+                         [iconStart]="at ? '@tui.message-circle-check' : '@tui.message-circle'" (click)="send(gi, $event)" (auxclick)="send(gi, $event)"
+                         [tuiHint]="at ? t('marks.exam.sheet.sentAt', { at: (at | appDate: 'datetime') }) : t('marks.exam.sheet.waGuardianHint')"
+                         [attr.data-testid]="TID.exam.waGuardian(row.studentId)">{{ t('marks.exam.sheet.waGuardian') }}</a>
+                    }
+                    @if (wa.chip(gi.key); as c) { <ecms-wa-status [state]="c" [compact]="true" (resend)="sendDirect(gi, true)" [testId]="WA_TID.status(gi.key)" /> }
                   }
                 }
                 @if (w.student; as si) {
                   @if (si.link) {
                     @let at = sentAt(row, si);
-                    <a tuiButton appearance="flat" size="s" class="wa-link" [class.done]="!!at" [attr.data-sent]="at ? 'true' : null" [href]="si.link" target="_blank" rel="noopener noreferrer"
-                       [iconStart]="at ? '@tui.message-circle-check' : '@tui.message-circle'" (click)="send(si, $event)" (auxclick)="send(si, $event)"
-                       [tuiHint]="at ? t('marks.exam.sheet.sentAt', { at: (at | appDate: 'datetime') }) : t('marks.exam.sheet.waStudentHint')"
-                       [attr.data-testid]="TID.exam.waStudent(row.studentId)">{{ t('marks.exam.sheet.waStudent') }}</a>
+                    @if (wa.mode(si) === 'api') {
+                      <button tuiButton type="button" appearance="flat" size="s" class="wa-link" [class.done]="!!at" [attr.data-sent]="at ? 'true' : null"
+                              [iconStart]="at ? '@tui.message-circle-check' : '@tui.message-circle'" [loading]="wa.busy(si.key)" [disabled]="wa.isOptedOut(si.key)"
+                              (click)="sendDirect(si)" data-mode="api"
+                              [tuiHint]="at ? t('marks.exam.sheet.sentAt', { at: (at | appDate: 'datetime') }) : t('marks.exam.sheet.waStudentHint')"
+                              [attr.data-testid]="TID.exam.waStudent(row.studentId)">{{ t('marks.exam.sheet.waStudent') }}</button>
+                    } @else {
+                      <a tuiButton appearance="flat" size="s" class="wa-link" [class.done]="!!at" [attr.data-sent]="at ? 'true' : null" [href]="si.link" target="_blank" rel="noopener noreferrer"
+                         [iconStart]="at ? '@tui.message-circle-check' : '@tui.message-circle'" (click)="send(si, $event)" (auxclick)="send(si, $event)"
+                         [tuiHint]="at ? t('marks.exam.sheet.sentAt', { at: (at | appDate: 'datetime') }) : t('marks.exam.sheet.waStudentHint')"
+                         [attr.data-testid]="TID.exam.waStudent(row.studentId)">{{ t('marks.exam.sheet.waStudent') }}</a>
+                    }
+                    @if (wa.chip(si.key); as c) { <ecms-wa-status [state]="c" [compact]="true" (resend)="sendDirect(si, true)" [testId]="WA_TID.status(si.key)" /> }
                   }
                 }
               </div>
@@ -127,9 +145,14 @@
           }
         </div>
         @if (q.next; as n) {
-          <a tuiButton appearance="accent" iconStart="@tui.send-horizontal" class="q-btn rtl-flip-icon" [href]="n.link" target="_blank" rel="noopener noreferrer"
-             (click)="send(n, $event)" (auxclick)="send(n, $event)" [tuiHint]="t('marks.exam.queue.hint')"
-             [attr.data-testid]="TID.exam.waQueueNext">{{ t('marks.exam.queue.next') }}</a>
+          @if (wa.mode(n) === 'api') {
+            <button tuiButton type="button" appearance="accent" iconStart="@tui.send-horizontal" class="q-btn rtl-flip-icon" [loading]="wa.busy(n.key)"
+                    (click)="sendDirect(n)" data-mode="api" [attr.data-testid]="TID.exam.waQueueNext">{{ t('marks.exam.queue.next') }}</button>
+          } @else {
+            <a tuiButton appearance="accent" iconStart="@tui.send-horizontal" class="q-btn rtl-flip-icon" [href]="n.link" target="_blank" rel="noopener noreferrer"
+               (click)="send(n, $event)" (auxclick)="send(n, $event)" [tuiHint]="t('marks.exam.queue.hint')"
+               [attr.data-testid]="TID.exam.waQueueNext">{{ t('marks.exam.queue.next') }}</a>
+          }
         } @else {
           <button tuiButton type="button" appearance="accent" iconStart="@tui.send-horizontal" class="q-btn rtl-flip-icon" disabled
                   [attr.data-testid]="TID.exam.waQueueNext">{{ t('marks.exam.queue.next') }}</button>

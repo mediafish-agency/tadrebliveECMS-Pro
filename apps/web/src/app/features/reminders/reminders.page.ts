@@ -4,9 +4,9 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { TuiDay } from '@taiga-ui/cdk';
 import { TuiButton, TuiCalendar, TuiCheckbox, TuiDropdown, TuiHint, TuiIcon } from '@taiga-ui/core';
-import { TuiSegmented, TuiSkeleton, TuiSwitch, TuiTabs } from '@taiga-ui/kit';
+import { TuiButtonLoading, TuiSegmented, TuiSkeleton, TuiSwitch, TuiTabs } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
-import { REMINDER_MESSAGE_MAX, TID, addDays, type DueReminderScope, type ReminderKind } from '@ecms/shared';
+import { REMINDER_MESSAGE_MAX, TID, WA_TID, addDays, type DueReminderScope, type ReminderKind } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
 import { AuthService } from '../../core/auth/auth.service';
 import { Toast } from '../../core/feedback/toast.service';
@@ -17,6 +17,8 @@ import { dayToIso, isoToDay } from '../../core/ui/taiga.providers';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { BillingApi } from '../payments/billing-api';
 import { cairoNow, injectCairoClock } from '../attendance/session-phase';
+import { WaSendService } from '../whatsapp/wa-send.service';
+import { WaStatusChip } from '../whatsapp/wa-status-chip';
 import { ReminderAccess, RemindersApi } from './reminders-api';
 import {
   absenceItems, canSend, dueItems, isSent, pruneSelection, queueStatus, selectionState, visibleItems, withSent,
@@ -38,8 +40,8 @@ const TAB_ICONS: Record<RemindersTab, string> = { absence: '@tui.user-x', due: '
 @Component({
   selector: 'ecms-reminders',
   imports: [
-    FormsModule, RouterLink, TuiButton, TuiCalendar, TuiCheckbox, TuiDropdown, TuiHint, TuiIcon, TuiSegmented, TuiSkeleton, TuiSwitch, TuiTabs,
-    TranslocoDirective, PageHeader, EmptyState, ...I18N_PIPES,
+    FormsModule, RouterLink, TuiButton, TuiButtonLoading, TuiCalendar, TuiCheckbox, TuiDropdown, TuiHint, TuiIcon, TuiSegmented, TuiSkeleton, TuiSwitch, TuiTabs,
+    TranslocoDirective, PageHeader, EmptyState, WaStatusChip, ...I18N_PIPES,
   ],
   providers: [provideTranslocoScope('reminders')],
   templateUrl: './reminders.page.html',
@@ -56,7 +58,10 @@ export class RemindersPage {
   private auth = inject(AuthService);
   private i18n = inject(I18nService);
   protected readonly access = inject(ReminderAccess);
+  /** Phase 5: a kind in `api` mode is sent through the center's WhatsApp Business number (the plain wa.me link otherwise) */
+  protected readonly wa = inject(WaSendService);
   protected readonly TID = TID;
+  protected readonly WA_TID = WA_TID;
   protected readonly messageMax = REMINDER_MESSAGE_MAX;
   protected readonly tabIcons = TAB_ICONS;
   private readonly clock = injectCairoClock();
@@ -112,7 +117,8 @@ export class RemindersPage {
   });
   readonly visible = computed(() => visibleItems(this.items(), this.unsentOnly()));
   readonly sentCount = computed(() => this.items().filter(isSent).length);
-  readonly queue = computed(() => queueStatus(this.visible(), this.selected()));
+  /** the queue never waits on a number that asked to stop messages (nothing to send it: WaSendService) */
+  readonly queue = computed(() => queueStatus(this.visible().filter((i) => !this.wa.isOptedOut(i.key)), this.selected()));
   readonly next = computed(() => this.queue().next);
   readonly selection = computed(() => selectionState(this.visible(), this.selected()));
   /** select-all checkbox value: null = some (Taiga shows a null model as indeterminate) */
@@ -120,6 +126,8 @@ export class RemindersPage {
   readonly selectable = computed(() => this.visible().some(canSend));
 
   constructor() {
+    // the statuses of the messages this tab sent through the center's number (nothing while WhatsApp is not available)
+    if (this.wa.available()) void this.wa.refresh();
     // a new list (date / tab / scope / reload) keeps only the selections that still exist
     effect(() => {
       const items = this.items();
@@ -203,6 +211,23 @@ export class RemindersPage {
         this.toast.error({ message: this.i18n.t('reminders.logError', { reason: this.toast.message(err) }) });
       },
     });
+  }
+
+  /**
+   * «إرسال» of a kind sent through the center's WhatsApp Business number (WaSendService, mode `api`): no tab opens, the
+   * row is marked sent and its status chip follows. A refusal falls back to the wa.me link + `send()` above, exactly
+   * as before Phase 5 (except a number that asked to stop messages).
+   */
+  async sendDirect(item: ReminderItem) {
+    if (!item.phone || !item.link || item.tooLong) return;
+    const r = await this.wa.send(item, () => this.send(item));
+    if (r === 'sent') this.setSent(item.key, { at: this.wa.delivery(item.key)?.at ?? new Date().toISOString(), logged: true });
+  }
+
+  /** «إعادة الإرسال» of a message that failed. */
+  async resend(item: ReminderItem) {
+    const r = await this.wa.resend(item, () => this.send(item));
+    if (r === 'sent') this.setSent(item.key, { at: this.wa.delivery(item.key)?.at ?? new Date().toISOString(), logged: true });
   }
 
   /** Middle click opens the link in a new tab without a click event: record it too. */

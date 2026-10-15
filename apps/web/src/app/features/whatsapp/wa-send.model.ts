@@ -158,7 +158,7 @@ export function parseDeliveries(text: string | null): Map<string, WaDelivery> {
 
 /** The log ids to ask GET API.reminders.delivery about, in calls of at most 100. */
 export function deliveryBatches(map: ReadonlyMap<string, WaDelivery>, size = 100): number[][] {
-  const ids = [...new Set([...map.values()].filter((d) => WA_STATUS_RANK[d.status] < WA_STATUS_RANK.read).map((d) => d.logId))];
+  const ids = [...new Set([...map.values()].filter((d) => d.logId > 0 && WA_STATUS_RANK[d.status] < WA_STATUS_RANK.read).map((d) => d.logId))];
   const out: number[][] = [];
   for (let i = 0; i < ids.length; i += size) out.push(ids.slice(i, i + size));
   return out;

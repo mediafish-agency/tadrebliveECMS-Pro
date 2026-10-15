@@ -1,5 +1,6 @@
 import { DOCUMENT, DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { TranslocoService } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import {
   API, WA_ERRORS, waSendMode,
@@ -52,6 +53,7 @@ export class WaSendService {
   private auth = inject(AuthService);
   private doc = inject(DOCUMENT);
   private desktop = inject(IS_DESKTOP_APP);
+  private transloco = inject(TranslocoService);
   private date = new AppDatePipe();
 
   /** the API sends of this tab, by the message's key (reminderKey) */
@@ -73,7 +75,7 @@ export class WaSendService {
   }
 
   /** `api` = the button sends through the center's number; `link` = today's wa.me link. */
-  mode(item: Pick<WaSendItem, 'key' | 'kind'>): WaSendMode {
+  mode(item: { key: string; kind: WaSendKind }): WaSendMode {
     if (this.linkKeys().has(item.key) || this.linkKinds().has(item.kind)) return 'link';
     return waSendMode(this.app.whatsapp(), item.kind);
   }
@@ -122,6 +124,15 @@ export class WaSendService {
     return 'sent';
   }
 
+  /**
+   * A message the API sent another way (the portal login link: PortalLoginLinkResponse.sent) — its chip follows the
+   * stream like the reminders' (no log row: `logId` 0, never asked of the delivery list).
+   */
+  track(key: string, sent: { messageId: number; status: WaDelivery['status'] }): void {
+    this.optedOut.update((s) => without(s, key));
+    this.put(key, { logId: 0, messageId: sent.messageId, status: sent.status, at: new Date().toISOString(), errorCode: null });
+  }
+
   /** «إعادة الإرسال» of a message that failed: a new message (`force`: it is not «recently sent»). */
   resend(item: WaSendItem, fallback: () => void): Promise<WaSendResult> {
     return this.send(item, fallback, { force: true });
@@ -133,6 +144,7 @@ export class WaSendService {
    */
   async refresh(): Promise<void> {
     if (!this.available()) return;
+    void this.texts();
     this.restore();
     for (const ids of deliveryBatches(this.sends())) {
       try {
@@ -145,27 +157,43 @@ export class WaSendService {
     this.persist();
   }
 
+  /**
+   * The `whatsapp` scope's texts in the current language (the toasts, «إرسال مرة أخرى»). Loaded here — only once
+   * WhatsApp is available — rather than by the screens' providers, so a center without it never fetches the file.
+   */
+  async texts(): Promise<void> {
+    try {
+      await firstValueFrom(this.transloco.load(`whatsapp/${this.i18n.lang()}`), { defaultValue: null });
+    } catch {
+      /* the shared WA_ERRORS texts and the core i18n still say it */
+    }
+  }
+
   /* ---------------------------------------------------------------- refusals */
 
   private async refused(item: WaSendItem, fallback: () => void, e: unknown): Promise<WaSendResult> {
     const f = sendFailure(e);
+    if (f.kind === 'link') {
+      if (f.scope === 'all') this.linkKinds.set(new Set(ALL_SEND_KINDS));
+      else if (f.scope === 'kind') this.linkKinds.update((s) => new Set(s).add(item.kind));
+      // opened first, while the click's user activation still holds; the explanation follows
+      const r = this.openFallback(item, fallback);
+      await this.texts();
+      this.toast.info(this.i18n.t(r === 'link' ? 'whatsapp.send.fellBack' : 'whatsapp.send.clickAgain'));
+      return r;
+    }
+    await this.texts();
     if (f.kind === 'opted_out') {
       this.optedOut.update((s) => new Set(s).add(item.key));
       this.toast.error({ message: this.text('whatsapp.send.optedOut', this.i18n.l(WA_ERRORS.wa_opted_out.message)) });
       return 'opted_out';
     }
-    if (f.kind === 'recent') {
-      const message = f.sentAt ? this.i18n.t('whatsapp.send.recentAt', { time: this.date.transform(f.sentAt, 'time') }) : this.i18n.l(WA_ERRORS.wa_recently_sent.message);
-      const again = await this.confirm.ask({
-        title: this.i18n.t('whatsapp.send.recentTitle'), message, confirmText: this.i18n.t('whatsapp.send.again'), icon: 'message-circle',
-        confirmTestId: 'wa-send-again',
-      });
-      return again ? this.send(item, fallback, { force: true }) : 'declined';
-    }
-    if (f.scope === 'all') this.linkKinds.set(new Set(ALL_SEND_KINDS));
-    else if (f.scope === 'kind') this.linkKinds.update((s) => new Set(s).add(item.kind));
-    else this.linkKeys.update((s) => new Set(s).add(item.key));
-    return this.openFallback(item, fallback, true);
+    const message = f.sentAt ? this.i18n.t('whatsapp.send.recentAt', { time: this.date.transform(f.sentAt, 'time') }) : this.i18n.l(WA_ERRORS.wa_recently_sent.message);
+    const again = await this.confirm.ask({
+      title: this.i18n.t('whatsapp.send.recentTitle'), message, confirmText: this.i18n.t('whatsapp.send.again'), icon: 'message-circle',
+      confirmTestId: 'wa-send-again',
+    });
+    return again ? this.send(item, fallback, { force: true }) : 'declined';
   }
 
   /**
@@ -173,14 +201,10 @@ export class WaSendService {
    * app hands it to the system browser) and let the screen record it. A browser that keeps the tab closed leaves the
    * button as the plain link for one more tap — nothing is recorded that did not open.
    */
-  private openFallback(item: WaSendItem, fallback: () => void, explain = false): 'link' | 'link_pending' {
+  private openFallback(item: WaSendItem, fallback: () => void): 'link' | 'link_pending' {
     this.linkKeys.update((s) => new Set(s).add(item.key));
-    if (!this.openWindow(item.link!)) {
-      this.toast.info(this.i18n.t('whatsapp.send.clickAgain'));
-      return 'link_pending';
-    }
+    if (!this.openWindow(item.link!)) return 'link_pending';
     fallback();
-    if (explain) this.toast.info(this.i18n.t('whatsapp.send.fellBack'));
     return 'link';
   }
 

@@ -131,7 +131,11 @@
                 </div>
 
                 <div class="act">
-                  @if (item.lastSentAt; as at) {
+                  @let waChip = wa.chip(item.key);
+                  @if (waChip) {
+                    <!-- Phase 5: sent through the center's number — its status (WaSendService) -->
+                    <ecms-wa-status [state]="waChip" [at]="wa.delivery(item.key)?.at ?? null" (resend)="resend(item)" [testId]="WA_TID.status(item.key)" />
+                  } @else if (item.lastSentAt; as at) {
                     <span class="sent-chip" [class.not-logged]="item.notLogged" [attr.data-testid]="TID.reminders.sent(item.key)">
                       <tui-icon [icon]="item.notLogged ? '@tui.refresh-cw-off' : '@tui.check-check'" />
                       @if (sentToday(at)) {
@@ -142,7 +146,13 @@
                       @if (item.notLogged) { <span class="nl">· {{ t('reminders.notLogged') }}</span> }
                     </span>
                   }
-                  @if (item.link; as link) {
+                  @if (item.link && wa.mode(item) === 'api') {
+                    <button tuiButton type="button" size="s" [appearance]="item.lastSentAt ? 'flat' : 'secondary'" iconStart="@tui.send-horizontal"
+                            class="send rtl-flip-icon" [loading]="wa.busy(item.key)" [disabled]="waChip === 'opted_out'" (click)="sendDirect(item)"
+                            [attr.data-testid]="TID.reminders.send(item.key)" data-mode="api">
+                      {{ item.lastSentAt ? t('reminders.sendAgain') : t('reminders.send') }}
+                    </button>
+                  } @else if (item.link; as link) {
                     <a tuiButton size="s" [appearance]="item.lastSentAt ? 'flat' : 'secondary'" iconStart="@tui.send-horizontal" class="send rtl-flip-icon"
                        [href]="link" target="_blank" rel="noopener noreferrer" (click)="send(item, $event)" (auxclick)="sendAux(item, $event)"
                        [attr.data-testid]="TID.reminders.send(item.key)">
@@ -217,9 +227,14 @@
           }
         </div>
         @if (next(); as n) {
-          <a tuiButton appearance="accent" iconStart="@tui.send-horizontal" class="q-btn rtl-flip-icon" [href]="n.link" target="_blank" rel="noopener noreferrer"
-             (click)="send(n, $event)" (auxclick)="sendAux(n, $event)" [tuiHint]="t('reminders.queue.hint')"
-             [attr.data-testid]="TID.reminders.queue">{{ t('reminders.queue.next') }}</a>
+          @if (wa.mode(n) === 'api') {
+            <button tuiButton type="button" appearance="accent" iconStart="@tui.send-horizontal" class="q-btn rtl-flip-icon" [loading]="wa.busy(n.key)"
+                    (click)="sendDirect(n)" [attr.data-testid]="TID.reminders.queue" data-mode="api">{{ t('reminders.queue.next') }}</button>
+          } @else {
+            <a tuiButton appearance="accent" iconStart="@tui.send-horizontal" class="q-btn rtl-flip-icon" [href]="n.link" target="_blank" rel="noopener noreferrer"
+               (click)="send(n, $event)" (auxclick)="sendAux(n, $event)" [tuiHint]="t('reminders.queue.hint')"
+               [attr.data-testid]="TID.reminders.queue">{{ t('reminders.queue.next') }}</a>
+          }
         } @else if (q.kind === 'selectionDone') {
           <button tuiButton type="button" appearance="secondary" iconStart="@tui.list-video" class="q-btn" (click)="clearSelection()"
                   [attr.data-testid]="TID.reminders.queueContinue">{{ t('reminders.queue.continue') }}</button>
